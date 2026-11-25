@@ -144,15 +144,22 @@ fn wanted(tiles: &FxMap<Col, (u64, DVec3)>, near: &FxMap<glam::IVec3, Vec<Col>>,
     want
 }
 
-/// The looks there are (ADR 0210): the stems of `data/models/ape *.toml`, sorted; none without the folder.
-fn looks_listed() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir("data/models")
+/// The looks of this build (build.rs).
+const BUILT_LOOKS: &[&str] = include!(concat!(env!("OUT_DIR"), "/looks.rs"));
+
+/// The looks there are (ADR 0210): the stems of `dir`'s `ape *.toml`, sorted; without the folder, or with none
+/// in it, the build's own (the home server's image holds no `data/`: the review of ADR 0210).
+fn looks_listed(dir: &std::path::Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
         .filter_map(|e| e.file_name().to_str()?.strip_suffix(".toml").filter(|n| n.starts_with(engine::net::LOOKS)).map(String::from))
         .collect();
     v.sort();
+    if v.is_empty() {
+        return BUILT_LOOKS.iter().map(|n| n.to_string()).collect();
+    }
     v
 }
 

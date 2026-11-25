@@ -74,11 +74,12 @@ fn a_first_join_gets_the_look_its_name_and_seed_give() {
     drop(links);
 }
 
-/// No looks listed (no data/models): none given, none sent.
+/// No looks at all (a build made without them): none given, none sent.
 #[test]
 fn without_looks_none_is_given_or_sent() {
     let (tx, rx) = channel();
     let mut s = Server::new(256, 32, 1, rx);
+    s.looks.clear();
     s.tick();
     let l = join(&mut s, &tx, "anna");
     assert_eq!(looks_in(&drain(&l)), None);
@@ -278,4 +279,16 @@ fn near_says_walking_flying_swimming_digging_and_swings() {
     let at = s.clients[1].phys.pos;
     let m = watch(&mut s, at);
     assert_eq!(m.swing, swing.wrapping_add(1), "{m:?}");
+}
+
+/// The review of ADR 0210: the home server's image holds the binary alone, no `data/`; its looks are the build's.
+#[test]
+fn a_server_without_a_data_folder_has_the_builds_looks() {
+    let v = looks_listed(std::path::Path::new("no/such/folder"));
+    assert_eq!(v.len(), 20, "{v:?}");
+    assert!(v.windows(2).all(|w| w[0] < w[1]) && v.iter().all(|n| n.starts_with(engine::net::LOOKS)));
+    assert!(v.contains(&"ape chimp white".to_string()));
+    // a folder with looks of its own is listed as it stands
+    let own = looks_listed(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/models")));
+    assert_eq!(own, v);
 }

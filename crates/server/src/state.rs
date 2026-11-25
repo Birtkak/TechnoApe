@@ -99,7 +99,7 @@ impl Server {
             fires_changed: Vec::new(),
             events: Vec::new(),
             loads: Default::default(),
-            looks: looks_listed(),
+            looks: looks_listed(std::path::Path::new("data/models")),
             worn: BTreeMap::new(),
             looks_due: false,
         }

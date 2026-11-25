@@ -21,7 +21,7 @@ const TREAD: f64 = 0.35;
 pub fn clip_at(speed: f64, state: u8, strode: f64, t: f64) -> (&'static str, f64, f32) {
     use engine::phys::{SPRINT, WALK as V};
     match speed {
-        _ if state & Mover::SWIMMING != 0 && state & Mover::GROUND == 0 => (WALK, strode / V + t * TREAD, SWIM_LEAN),
+        _ if state & Mover::SWIMMING != 0 && state & (Mover::GROUND | Mover::FLYING) == 0 => (WALK, strode / V + t * TREAD, SWIM_LEAN),
         _ if state & Mover::GROUND == 0 => (IDLE, t, 0.0),
         v if v > V * (1.0 + SPRINT) * 0.5 => (RUN, strode / (V * SPRINT), 0.0),
         v if v > 0.3 => (WALK, strode / V, 0.0),
@@ -91,16 +91,20 @@ impl Seen {
             Some(s) => s.swung,
             None => None,
         };
-        Seen { live: Some(now), state: m.state, pitch: m.pitch, swing: m.swing, swung, ..Seen::take(was, to, now, NEAR_SPAN) }
+        // (a pitch that is no number, or past straight up or down, is another client's garbage)
+        let pitch = if m.pitch.is_finite() { m.pitch.clamp(-1.55, 1.55) } else { 0.0 };
+        Seen { live: Some(now), state: m.state, pitch, swing: m.swing, swung, ..Seen::take(was, to, now, NEAR_SPAN) }
     }
 
     /// Its feet, its look and its speed at `now`.
     pub fn at(&self, now: Instant) -> (DVec3, DVec3, f64) {
         let k = now.duration_since(self.at).as_secs_f64() / self.span;
+        let speed = self.from.0.distance(self.to.0) / self.span;
         if k >= 1.0 {
-            return (self.to.0, self.to.1, 0.0);
+            // (there, and for a span more still on its way by its clip: the next message is only late)
+            return (self.to.0, self.to.1, if k < 2.0 { speed } else { 0.0 });
         }
-        (self.from.0.lerp(self.to.0, k), self.from.1.lerp(self.to.1, k).normalize_or(self.to.1), self.from.0.distance(self.to.0) / self.span)
+        (self.from.0.lerp(self.to.0, k), self.from.1.lerp(self.to.1, k).normalize_or(self.to.1), speed)
     }
 
     /// How far through its swing its arm is at `now` (0 at rest, 1 at its peak): once after each dig, place,
@@ -187,7 +191,14 @@ mod tests {
         }
         let now = t0 + ms(2050);
         let (p, _, v) = s.at(now);
-        assert!((4.3 * 2.05 - p.x) < 0.9, "at most a fifth of a second behind: {} of {}", p.x, 4.3 * 2.05);
+        assert!((0.0..0.9).contains(&(4.3 * 2.05 - p.x)), "at most a fifth of a second behind: {} of {}", p.x, 4.3 * 2.05);
+        // a `Near` that comes 80 ms late does not stop its walk meanwhile (the review of ADR 0210); a second
+        // without one does, and garbage for a pitch is no pitch
+        let late = s.at(t0 + ms(2180));
+        assert!(late.0 == s.to.0 && (3.5..5.0).contains(&late.2), "still walking: {late:?}");
+        assert_eq!(s.at(t0 + ms(3000)).2, 0.0);
+        assert_eq!(Seen::near(Some(s), &Mover { pitch: f32::NAN, ..mover(8.6, Mover::GROUND, 0) }, now).pitch, 0.0);
+        assert_eq!(Seen::near(Some(s), &Mover { pitch: 9.0, ..mover(8.6, Mover::GROUND, 0) }, now).pitch, 1.55);
         assert!((3.5..5.0).contains(&v), "going {v}");
         assert_eq!((s.state, s.pitch), (Mover::GROUND, 0.3));
         // the roster's word, a second old in its making, does not pull it back
@@ -212,6 +223,7 @@ mod tests {
         assert_eq!(clip_at(V * SPRINT, g | Mover::SPRINT, V * SPRINT * 2.0, 3.0), (RUN, 2.0, 0.0));
         assert_eq!(clip_at(V, 0, 7.0, 3.0), (IDLE, 3.0, 0.0), "in the air it does not walk");
         assert_eq!(clip_at(30.0, Mover::FLYING, 7.0, 3.0), (IDLE, 3.0, 0.0), "nor flying");
+        assert_eq!(clip_at(30.0, Mover::FLYING | Mover::SWIMMING, 7.0, 3.0), (IDLE, 3.0, 0.0), "a flyer through water stands");
         // a swimmer lies forward and kicks, also at rest; wading with its feet down it walks upright
         let (clip, t, lean) = clip_at(0.0, Mover::SWIMMING, 0.0, 10.0);
         assert!(clip == WALK && t > 0.0 && lean == SWIM_LEAN);

@@ -58,8 +58,8 @@ INDEX.md lists every number.
 - A joining player receives every edit in one message (`shortcut:` chunked sync when worlds grow) [0006].
 
 ### The players' looks kept by the server, and their figures ten times a second [0210, 2026-11-25]
-The server lists the looks at its start: the file stems of `data/models/ape *.toml`, sorted (no folder: none,
-then no look is given and no `Looks` sent). A name joining a universe with no look, or one no longer listed, is
+The server lists the looks at its start: the file stems of `data/models/ape *.toml`, sorted; with no folder beside it, as in the home
+server's image, the list its build was made with (`build.rs`: the same stems, compiled in). A name joining a universe with no look, or one no longer listed, is
 given `list[net::look_of(seed, name, len)]`; the look is kept by name, connected or absent, and saved as the save's
 ninth tail (`Save::looks`, (name, look) sorted by name, written only when there is any; save version stays 22, a
 save without it loads with none). `ToClient::Looks` (every connected player's look by id, a spectator's to itself
@@ -70,9 +70,11 @@ chooses the same), alive or dead, any mode. Looks are not in the state hash. Eve
 is sent `ToClient::Near`: the other players (never a spectator) within `SEE` of its feet, none if nobody: the
 feet (`phys.pos`), `fwd` (the body's look, level with the ground), `pitch` (radians over the ground, up positive,
 as `Input::pitch`), `state` (`GROUND` on_ground; `FLYING` creative with the last step's `fly` over 0; `SWIMMING`
-the feet 5 cm up in a fluid, `World::fluid_surface`; `SPRINT` the last step's gated sprint; `DIGGING` a dig held),
+a fluid at half the player's height, `World::fluid_surface`: waist deep, as the client judges its own; `SPRINT` the last step's gated sprint; `DIGGING` a dig held),
 `swing` (bumped on an applied `Edit`, a counted knapping or prospecting `Strike`, a `Take` and a `Bucket` that
 succeed).
+A client of a build before this entry is cut off by a server of this one (it cannot read `Looks` or `Near`, and
+the wire carries no version): the friends' client updates itself (ADR 0130).
 Replaces: 0209's look worked out on each client from the seed and the name (the client keeps the hash only
 for a server that sends no `Looks`).
 

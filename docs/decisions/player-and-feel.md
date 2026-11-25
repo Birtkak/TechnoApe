@@ -105,8 +105,8 @@ The client's side of ADR 0210 (multiplayer-saves-and-data.md, "The players' look
 figures ten times a second"). A player's look is the one `ToClient::Looks` gives its id when this client has a
 model of that name, else `look_of(seed, name)` as before (a server of before 0210, a look this build lacks). A
 player a `ToClient::Near` told of in the last 0.5 s is eased to that message's place over `looks::NEAR_SPAN`
-0.15 s and the roster's older word of it is passed over; any other is the roster's, over 1.1 s, walking, its head
-level. `looks::clip_at` by `Mover`'s bits: off the ground, or flying, the figure stands (`p.idle`); swimming with
+0.15 s (and keeps its walk a span more when the next is late) and the roster's older word of it is passed over; any other is the roster's, over 1.1 s, walking, its head
+level. `looks::clip_at` by `Mover`'s bits: off the ground, or flying, the figure stands (`p.idle`); swimming (waist deep, not flying) with
 its feet off the ground it lies forward 1.2 rad about its middle and kicks (`p.walk`, also at rest); on the ground
 it idles, walks or runs by its speed as in 0209. The head turns about its neck by the look's pitch; the right arm
 rises forward 1.4 rad at a swing's peak (`engine::hand`'s curve: once when `Mover::swing` changes, again and again

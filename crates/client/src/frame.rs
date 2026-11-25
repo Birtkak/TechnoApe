@@ -1175,8 +1175,8 @@ impl App {
             use engine::net::Mover;
             let feet = eye.pos - eye.up * phys::EYE;
             let speed = (self.me.vel - eye.up * self.me.vel.dot(eye.up)).length();
-            let wet = self.world.water_surface(feet + eye.up * (phys::HEIGHT * 0.5)).is_some();
-            let state = if self.flying { Mover::FLYING } else { 0 } | if self.me.on_ground { Mover::GROUND } else { 0 } | if wet { Mover::SWIMMING } else { 0 };
+            let wet = self.world.fluid_surface(feet + eye.up * (phys::HEIGHT * 0.5)).is_some();
+            let state = if self.flying { Mover::FLYING } else { 0 } | if self.me.on_ground && !self.flying { Mover::GROUND } else { 0 } | if wet { Mover::SWIMMING } else { 0 };
             let (clip, t, lean) = crate::looks::clip_at(speed, state, self.strode, clock);
             let held = self.inv.get(self.slot).copied().flatten().and_then(|s| item(s.item));
             let pitch = eye.fwd.dot(eye.up).clamp(-1.0, 1.0).asin() as f32;
