@@ -97,10 +97,25 @@ walk and sprint speeds for the plain ape and every look; the clip's time is the 
 the feet do not slide; over 1.25 times the walk speed it runs; this player's own figure stands in the air or
 flying. The bare arm of first person is the look's `arm_r`. `MAX_MQUADS` is 1 << 19 (8 MB) for the looks' quads.
 Alternatives rejected: a tint in the shader over one model (colours outside the palette, ADR 0081; no species).
-Open: the look kept in the server's save and sent with the roster (adding a look to the data moves the players'
-looks until then); the roster at the tick's rate to those near (a figure is up to a second late, and whoever
-moves walks, also a flyer or a swimmer); the head's pitch, the held item in the hand, the swing of a dig; the
-inventory's figure is still the plain ape; a way to choose a look.
+[amended 0210: the server keeps and sends the look, `/look` chooses one; near players are told ten times a second
+with what they do; the head pitches, the arm swings and holds; the inventory shows the look]
+
+### The figures live [0210, 2026-11-25]
+The client's side of ADR 0210 (multiplayer-saves-and-data.md, "The players' looks kept by the server, and their
+figures ten times a second"). A player's look is the one `ToClient::Looks` gives its id when this client has a
+model of that name, else `look_of(seed, name)` as before (a server of before 0210, a look this build lacks). A
+player a `ToClient::Near` told of in the last 0.5 s is eased to that message's place over `looks::NEAR_SPAN`
+0.15 s and the roster's older word of it is passed over; any other is the roster's, over 1.1 s, walking, its head
+level. `looks::clip_at` by `Mover`'s bits: off the ground, or flying, the figure stands (`p.idle`); swimming with
+its feet off the ground it lies forward 1.2 rad about its middle and kicks (`p.walk`, also at rest); on the ground
+it idles, walks or runs by its speed as in 0209. The head turns about its neck by the look's pitch; the right arm
+rises forward 1.4 rad at a swing's peak (`engine::hand`'s curve: once when `Mover::swing` changes, again and again
+while it holds a dig; this player's own by its own swing); the item in hand (the roster's `hand`), when a model
+has its name, stands in the right fist and turns with the arm. The inventory's figure is the player's look (every
+look has its large picture).
+Open: the look is chosen by `/look` only (no screen for it); a block in hand without a model of its name is not
+shown in the fist; a figure in space (between the bodies) is not drawn; the walk and run clips change phase once
+at the change between them.
 
 ## Sprint
 
@@ -612,6 +627,10 @@ Replaces: 0036's eclipse rows on `nav::next_eclipse` and the playtest set-ups (l
 
 ## No longer holds
 
+- 0209's look worked out on each client alone, from the universe's seed and the player's name, never sent or
+  saved: the server keeps and sends it (ADR 0210); the hash stays as the first look a name is given and as what a
+  client falls back to. And 0209's other players known only by the roster once a second: those near come ten
+  times a second.
 - 0036's playtest rows: the two eclipses from `nav::next_eclipse` (one sky cycle, Terra and Luna only) and the set-ups
   for light, the bars, death, flight and Luna: replaced by the sky's rows of ADR 0202, "Spectator mode, and the playtest
   menu rebuilt on the orbits' own times" (2026-11-24).
