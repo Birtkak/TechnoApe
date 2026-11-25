@@ -405,6 +405,11 @@ impl Server {
                 c.player.pos = c.phys.pos.to_array();
                 c.player.fwd = c.phys.fwd.as_vec3().to_array();
             }
+            // (the seat first: the client replays the steps after this You seated or not as it is told)
+            if c.sent_seat != c.seat {
+                c.sent_seat = c.seat;
+                c.link.send(ToClient::Seat(c.seat.map(|(s, t)| (s.to_array(), t.to_array()))));
+            }
             c.link.send(ToClient::You { step: c.acked, me: c.phys, time: self.world.time, warp: self.warp as f64, hunger: c.vitals.hunger });
         }
         // a death is an event (`Died`), and so is the pile its respawn lays (`Laid`, the Respawn arm)
@@ -435,7 +440,14 @@ impl Server {
         }
         // a torch a falling block took the cell of was knocked off first (ADR 0117): it drops as itself where the
         // block fell from
-        for (from, m) in std::mem::take(&mut self.falls.knocked) {
+        // (a door's other half goes with it, dropping nothing: one door, draft ADR one-wooden-door)
+        for (from, cell, m) in std::mem::take(&mut self.falls.knocked) {
+            if let Some(o) = engine::edit::partner(&self.world, cell, m) {
+                let was = self.world.block(o);
+                self.world.set_block(o, AIR);
+                changed.push((o, AIR));
+                self.events.push(Event::Edit { at: o, was, now: AIR, by: None });
+            }
             self.knock_off(from, m);
         }
         // a hanging block (a torch, ADR 0117) that this tick's edits left with no floor or wall drops as itself
@@ -909,7 +921,7 @@ fn sat(c: &mut Client, world: &World, inp: &Input) -> bool {
         c.seat = None;
         return false;
     }
-    if phys::sit(&mut c.phys, s, inp) {
+    if phys::sit(world, &mut c.phys, s, inp) {
         c.seat = None;
     }
     true

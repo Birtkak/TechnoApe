@@ -431,11 +431,18 @@ pub fn seat_at(world: &World, b: Block) -> DVec3 {
 /// A seated player's step (draft ADR sit-on-a-chair), `(seat, stand)` its feet on the seat and where it stood
 /// before: held on the seat with no speed, only the look turning; the jump or the down key stands it up where it
 /// stood. True: it stood up. (A player in a chair's cell is inside a solid block: the physics' step never runs.)
-pub fn sit(p: &mut Player, (seat, stand): (DVec3, DVec3), inp: &Input) -> bool {
+/// A stand point walled up since stands it on the chair's top; both walled up, it stays seated.
+pub fn sit(world: &World, p: &mut Player, (seat, stand): (DVec3, DVec3), inp: &Input) -> bool {
     p.vel = DVec3::ZERO;
     if inp.jump || inp.down {
-        p.pos = stand;
-        return true;
+        // the chair's top: the floor of the layer over it, a hair up (layers are not a metre exactly)
+        let (bi, face, g) = world.grid_at(seat);
+        let b = &world.bodies[bi];
+        let top = b.centre + b.dir(face, g.x, g.y) * (b.layer_r(g.z.floor() + 1.0) + 1e-3);
+        if let Some(to) = [stand, top].into_iter().find(|&q| !blocked(world, q)) {
+            p.pos = to;
+            return true;
+        }
     }
     p.pos = seat;
     p.on_ground = true;
@@ -661,8 +668,10 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
             if det > 1e-6 {
                 let (a, c) = ((level.dot(gi) - k * level.dot(gj)) / det, (level.dot(gj) - k * level.dot(gi)) / det);
                 let mut q = was;
-                level_move(&mut q, [gi * a, gj * c]);
-                if (q - was).dot(level) > (p.pos - was).dot(level) {
+                // (each part at most the wanted move: skewed lines near a cube corner make a part longer)
+                let cap = level.length();
+                level_move(&mut q, [(gi * a).clamp_length_max(cap), (gj * c).clamp_length_max(cap)]);
+                if (q - was).length() <= cap + 1e-9 && (q - was).dot(level) > (p.pos - was).dot(level) {
                     p.pos = q;
                 }
             }

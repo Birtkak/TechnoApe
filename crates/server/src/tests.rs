@@ -1257,6 +1257,141 @@ fn a_chair_is_sat_on_and_the_jump_stands_up() {
     assert!(drain(l).contains(&ToClient::Seat(None)));
 }
 
+/// Seated (the review of sit-on-a-chair): a second sit keeps where it stood; the seat goes, and the player is saved
+/// standing, when the chair is dug, it is put elsewhere or it dies; Seat is told before the step's You; a stand point
+/// walled up since stands it on the chair.
+#[test]
+fn a_seat_keeps_its_stand_point_and_ends_when_it_must() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Chat("/playmode survival".into()));
+    s.tick();
+    let chair = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
+    // (room over the chair to stand on it: the land may rise there)
+    for (di, dj, dl) in (-1..=1).flat_map(|i| (-1..=1).flat_map(move |j| (1..=3).map(move |l| (i, j, l)))) {
+        s.world.set_block(Block { pos: chair.pos + glam::IVec3::new(di, dj, dl), ..chair }, AIR);
+    }
+    s.world.set_block(chair, BLOCKS.id("chair"));
+    let t0 = s.world.time;
+    let inp = |k: u32, jump: bool| Input { fwd: [1.0, 0.0, 0.0], jump, t: t0 + k as f64 * phys::DT, ..Default::default() };
+    let mut k = 1;
+    let mut step = |s: &mut Server, jump: bool| {
+        l.send(ToServer::Steps { first: k, inputs: vec![inp(k, jump)] });
+        k += 1;
+        s.tick();
+    };
+    step(&mut s, false);
+    let stood = s.clients[0].phys.pos;
+    let seat = phys::seat_at(&s.world, chair);
+    l.send(ToServer::Use(chair));
+    s.tick();
+    l.send(ToServer::Use(chair));
+    s.tick();
+    assert_eq!(s.clients[0].seat.map(|x| x.1), Some(stood), "a second sit keeps where it stood");
+    // saved seated: saved where it stood, not in the chair
+    assert_eq!(saved(&s.clients[0]).pos, stood.to_array());
+    // the jump: Seat(None) is told before the You that stands it
+    drain(l);
+    step(&mut s, true);
+    let got = drain(l);
+    let (seat_at, you_at) = (got.iter().position(|m| *m == ToClient::Seat(None)), got.iter().position(|m| matches!(m, ToClient::You { .. })));
+    assert!(seat_at.is_some() && seat_at < you_at, "Seat before You: {seat_at:?} {you_at:?}");
+    // the stand point walled up since: it stands on the chair
+    l.send(ToServer::Use(chair));
+    s.tick();
+    let wall = s.world.block_at(stood + phys::up(&s.world, stood) * 0.5);
+    s.world.set_block(wall, BLOCKS.id("stone"));
+    step(&mut s, true);
+    assert_eq!(s.clients[0].seat, None);
+    let (_, _, g) = s.world.grid_at(s.clients[0].phys.pos);
+    assert!(!phys::blocked(&s.world, s.clients[0].phys.pos) && (g.z - (chair.pos.z as f64 + 1.0)).abs() < 0.01, "on the chair, not in the stone: {g:?}");
+    s.world.set_block(wall, AIR);
+    // the chair dug while seated: it stands and falls as ever
+    l.send(ToServer::Move { pos: stood.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    l.send(ToServer::Use(chair));
+    s.tick();
+    assert!(s.clients[0].seat.is_some());
+    s.world.set_block(chair, AIR);
+    step(&mut s, false);
+    assert_eq!(s.clients[0].seat, None, "no chair, no seat");
+    // put elsewhere (a teleport) while seated
+    s.world.set_block(chair, BLOCKS.id("chair"));
+    l.send(ToServer::Use(chair));
+    s.tick();
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    assert_eq!(s.clients[0].seat, None, "put elsewhere, no seat");
+    // dead while seated
+    l.send(ToServer::Move { pos: stood.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    l.send(ToServer::Use(chair));
+    s.tick();
+    assert!(s.clients[0].seat.is_some());
+    l.send(ToServer::Chat("/hurt 40".into()));
+    s.tick();
+    step(&mut s, false);
+    assert_eq!(s.clients[0].seat, None, "dead, no seat");
+}
+
+/// An open wooden door is knocked off by a falling block as one door, its other half with it (the review of
+/// one-wooden-door: the top was knocked off, then the sand fell on into the lower half for a second door).
+#[test]
+fn an_open_door_knocked_off_by_sand_drops_one_door() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let dirt = over_dirt(&mut s, l);
+    let (open, open_top, sand) = (BLOCKS.id("open wooden door"), BLOCKS.id("open wooden door top"), BLOCKS.id("sand"));
+    let at = |dl: i32| Block { pos: dirt.pos + glam::IVec3::new(2, 0, dl), ..dirt };
+    for dl in 1..=6 {
+        s.world.set_block(at(dl), AIR);
+    }
+    s.world.set_block(at(0), BLOCKS.id("stone"));
+    s.world.set_block(at(1), open);
+    s.world.set_block(at(2), open_top);
+    s.world.set_block(at(5), sand);
+    s.falls.wake(&s.world, at(5));
+    for _ in 0..60 {
+        s.tick();
+    }
+    assert_eq!((s.world.block(at(1)), s.world.block(at(2))), (sand, AIR));
+    let door = BLOCKS.id("wooden door");
+    let lying: u32 = s.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|st| st.item == door).map(|st| st.n as u32).sum();
+    assert_eq!(lying, 1, "one door knocked off");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
+/// An old save's doors (ADR 0213 before one-wooden-door): a block table naming `door` and `open door` loads as the
+/// wooden door, and doors stacked one high each swing alone (no top half: no partner).
+#[test]
+fn an_old_saves_one_high_doors_load_and_swing_alone() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let (door, open) = (BLOCKS.id("wooden door"), BLOCKS.id("open wooden door"));
+    let low = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
+    let high = Block { pos: low.pos + glam::IVec3::Z, ..low };
+    s.world.set_block(low, door);
+    s.world.set_block(high, door);
+    let mut save = s.snapshot();
+    for (id, name) in &mut save.blocks {
+        if *id == door {
+            *name = "door".into();
+        } else if *id == open {
+            *name = "open door".into();
+        }
+    }
+    let back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
+    assert_eq!((back.world.block(low), back.world.block(high)), (door, door));
+    l.send(ToServer::Use(low));
+    s.tick();
+    assert_eq!((s.world.block(low), s.world.block(high)), (open, door), "the lower swings alone");
+}
+
 fn under_of(b: Block) -> Block {
     Block { pos: b.pos - glam::IVec3::Z, ..b }
 }

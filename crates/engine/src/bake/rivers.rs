@@ -850,24 +850,27 @@ mod tests {
         let (mut next, mut wet, mut ticks) = (1, 0, 0);
         // a walker that stops making way sidesteps for a while, one way then the other (a bank's corner at a
         // bend catches its box, as it would a player's)
-        let (mut was, mut was_next, mut side, mut stalls) = (p.pos, 0, 0, 0.0f32);
+        let (mut was, mut passed, mut side, mut stalls) = (p.pos, 0, 0, 0.0f32);
         let length: f64 = pts.windows(2).map(|q| (q[1] - q[0]).length() * b.radius).sum();
         while next < pts.len() && ticks < (length * 60.0) as usize + 3600 {
             let to = b.centre + pts[next] * b.radius;
             let up = phys::up(&w, p.pos);
             let ahead = (to - p.pos) - up * (to - p.pos).dot(up);
             if ahead.length() < 1.5 {
-                next += 1;
+                (next, passed) = (next + 1, ticks);
                 continue;
             }
             if ticks % 60 == 0 {
-                // (no way made: it stood, or, since a wall met at a slant slides it along, went to and fro round a
-                // pillar between it and its point without passing a point; bug 2026-11-25_20-05-44)
-                if ((p.pos - was).length() < 1.0 || next == was_next) && side == 0 {
+                // (no way made: it stood a second, or, since a wall met at a slant slides it along, went to and fro
+                // round a pillar between it and its point for 2 s without passing a point, bug 2026-11-25_20-05-44:
+                // then a longer sidestep, to get round the pillar)
+                let (stood, circled) = ((p.pos - was).length() < 1.0, ticks - passed >= 120);
+                if (stood || circled) && side == 0 {
                     stalls += 1.0;
-                    side = 40;
+                    side = if circled { 120 } else { 40 };
+                    passed = ticks;
                 }
-                (was, was_next) = (p.pos, next);
+                was = p.pos;
             }
             let strafe = if side > 0 { side -= 1; if stalls % 2.0 == 1.0 { 1.0 } else { -1.0 } } else { 0.0 };
             let inp = Input { mv: [if side > 0 { 0.3 } else { 1.0 }, strafe], jump: true, fwd: ahead.normalize().as_vec3().to_array(), ..Default::default() };

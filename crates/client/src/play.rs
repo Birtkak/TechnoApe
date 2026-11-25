@@ -172,7 +172,7 @@ pub(crate) fn predict(world: &mut World, me: &mut phys::Player, hunger: &mut f64
     let g = engine::vitals::gate(*inp, *hunger, creative);
     let sprinted = match *seat {
         Some(s) => {
-            if phys::sit(me, s, &g) {
+            if phys::sit(world, me, s, &g) {
                 *seat = None;
             }
             false

@@ -332,7 +332,8 @@ impl Server {
             let seat = phys::seat_at(&self.world, at);
             let c = &mut self.clients[i];
             if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {
-                c.seat = Some((seat, c.phys.pos));
+                // (sat again while seated: it still stands up where it stood before the first)
+                c.seat = Some((seat, c.seat.map_or(c.phys.pos, |s| s.1)));
                 (c.phys.pos, c.phys.vel) = (seat, DVec3::ZERO);
                 c.player.pos = seat.to_array();
             }
