@@ -417,6 +417,17 @@ Open: models do not turn, so every door's panel lies along its cell's x at the -
 door should face the placer (a facing per cell, or turned twins). A two-high door shows a knob in each cell. The saw's
 cut by hand is a stand-in for `crafting.md`'s saw on a shaft.
 
+### The wooden door is one item, two blocks high [draft one-wooden-door, 2026-11-25]
+Bug 2026-11-25_20-00-42: a door should be one thing two blocks high, as a player knows doors. The item and block
+`door` is renamed `wooden door` (`was = ["door"]`, `open door` likewise, so old saves keep theirs); a block row's new
+`above` names the block placed with it in the cell over (`wooden door top`, `open wooden door top`, ids 246 and 247,
+each `drops` the wooden door and not in the creative tabs). Placing it needs the cell over empty of blocks and players
+(refused otherwise); a dig of either half clears the other and drops one door; the place button swings both halves
+into their `opens` twins as one. The recipe makes 1 (`["PP", "PP", "PP"]`). Old saves' one-high doors stay one high
+and swing alone. The top is drawn with the same draft model, knob and all, until it gets its own (art).
+Alternatives rejected: one block of 1 x 2 cells as a shape (models and collision are per cell; a pair of rows is the
+least change). Open: a falling block that knocks one half out leaves the other (rare; a check in the fall could take it).
+
 ## Block patterns with parts [0039]
 
 - A block's look can be a shader pattern drawn by `texel` in `crates/client/src/shader.wgsl`: plain, grass, stone and

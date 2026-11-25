@@ -40,6 +40,7 @@ impl Server {
         c.phys = phys::Player::at(p, phys::tangent(look, phys::up(&self.world, p), DVec3::X));
         (c.input, c.credit, c.was) = (None, 0, DVec3::ZERO);
         c.queue.clear();
+        c.seat = None;
         (c.player.pos, c.player.fwd) = (p.to_array(), c.phys.fwd.as_vec3().to_array());
     }
 

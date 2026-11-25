@@ -719,6 +719,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         held_name: (usize::MAX, Instant::now()),
         ground_label: ((usize::MAX, 0, 0, 0), None, Instant::now()),
         spectator: false,
+        seat: None,
+        seat_told: None,
         person: 0,
         seen: Default::default(),
         strode: 0.0,

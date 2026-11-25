@@ -1460,8 +1460,9 @@ amount = 0.18
 
 # Woodwork (ADR 0213): a copper saw cuts a log into four planks at the grid (the saw stays, worn a use); planks
 # make the furniture. Chair, table and door are drawn with their own models (tools/paint_clutter.py) and collide
-# as whole blocks. The place button swings a door: it and the door cells straight over and under it become their
-# twin, the open door, which is walked through. shortcut: a door's panel lies along its cell's x in every cell
+# as whole blocks. A wooden door is two blocks tall (draft ADR one-wooden-door): placed, its top half goes over it;
+# the place button swings both into their twins, the open door, which is walked through; the chair is a `seat`
+# (draft ADR sit-on-a-chair). shortcut: a door's panel lies along its cell's x in every cell
 # (models do not turn yet); a turned twin when doors face the way they are placed.
 [[block]]
 id = 241
@@ -1478,6 +1479,7 @@ pattern = "planks"
 id = 242
 name = "chair"
 model = "chair"
+seat = true
 hardness = 1.5
 tool = "axe"
 loose = true
@@ -1500,9 +1502,11 @@ pattern = "planks"
 
 [[block]]
 id = 244
-name = "door"
+name = "wooden door"
+was = ["door"]
 model = "door"
-opens = "open door"
+opens = "open wooden door"
+above = "wooden door top"
 hardness = 2.0
 tool = "axe"
 loose = true
@@ -1513,11 +1517,42 @@ pattern = "planks"
 
 [[block]]
 id = 245
-name = "open door"
+name = "open wooden door"
+was = ["open door"]
 solid = false
 model = "open door"
-opens = "door"
-drops = "door"
+opens = "wooden door"
+drops = "wooden door"
+above = "open wooden door top"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+# A wooden door's top half (draft ADR one-wooden-door): set over the door when it is placed, swung and dug with
+# it, never an item of its own (`drops` the door). shortcut: drawn with the door's own models, a knob in each half.
+[[block]]
+id = 246
+name = "wooden door top"
+model = "door"
+opens = "open wooden door top"
+drops = "wooden door"
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 247
+name = "open wooden door top"
+solid = false
+model = "open door"
+opens = "wooden door top"
+drops = "wooden door"
 loose = true
 sound = "dirt"
 colour = [0.55, 0.40, 0.24]

@@ -222,7 +222,13 @@ pub fn aim(world: &World, eye: DVec3, dir: DVec3, reach: f64) -> Option<(Block, 
     let mut t = 0.0;
     while t < reach {
         t += 0.05;
-        let b = world.block_at(eye + dir * t);
+        let p = eye + dir * t;
+        let b = world.block_at(p);
+        // snow, ice or rock in eighths (ADR 0189) stops it at its top: the block it lies on is aimed at (a dig takes
+        // the layer), its cell takes a place (bug 2026-11-25_20-15-39)
+        if world.snow.seen.get(&World::col(b)).is_some_and(|s| s.z == b.pos.z && world.grid_at(p).2.z - (b.pos.z as f64) < s.top as f64) {
+            return Some((Block { pos: b.pos - IVec3::Z, ..b }, b));
+        }
         if b == prev {
             continue;
         }
@@ -309,6 +315,15 @@ pub fn held(world: &crate::world::World, b: Block, old: u16) -> Option<u16> {
 /// swinging into its twin is not (ADR 0213).
 pub fn breaks(was: u16, now: u16) -> bool {
     BLOCKS.solid(was) && (!BLOCKS.solid(now) || BLOCKS.get(now).is_some_and(|d| d.rubble_of == Some(was))) && !swings(was, now)
+}
+
+/// The other half of the two-block thing whose half `old` was in cell `b` (a wooden door and its top, draft ADR
+/// one-wooden-door): the cell over or under it while it still holds that half, else None.
+pub fn partner(world: &World, b: Block, old: u16) -> Option<Block> {
+    let d = BLOCKS.get(old)?;
+    let (dz, want) = d.above.map(|a| (1, a)).or(d.below.map(|u| (-1, u)))?;
+    let p = Block { pos: b.pos + IVec3::new(0, 0, dz), ..b };
+    (p.pos.z >= 0 && world.block(p) == want).then_some(p)
 }
 
 /// Whether `was` going to `now` is a door swinging (ADR 0213): `now` is the twin `was` opens into.
@@ -639,6 +654,33 @@ mod tests {
         for dir in [glam::DVec3::Z, -glam::DVec3::Z, glam::DVec3::X] {
             assert_eq!(aim(&w, eye, dir, 8.0).map(|a| a.0), Some(head), "looking {dir}");
         }
+    }
+
+    /// Snow short of a block (ADR 0189) stops the aim at its top, not the ground past it: the block it lies on
+    /// is aimed at (a dig takes the snow), the snow's cell takes a place (bug 2026-11-25_20-15-39).
+    #[test]
+    fn snow_in_eighths_is_aimed_at_by_its_top() {
+        let mut w = World::new(256, 32, 1);
+        let g = surface(&w);
+        let at = |dx: i32, dz: i32| Block { pos: g.pos + IVec3::new(dx, 0, dz), ..g };
+        for dx in -7..=4 {
+            for dy in -2..=2 {
+                for dz in 0..=4 {
+                    w.set_block(Block { pos: g.pos + IVec3::new(dx, dy, dz), ..g }, if dz == 0 { 3 } else { AIR });
+                }
+            }
+        }
+        let snow = crate::snow::Seen { z: g.pos.z + 1, top: 0.5, eighths: 4, block: BLOCKS.id("snow") };
+        let eye = w.block_centre(at(-5, 2));
+        let up = (w.block_centre(at(0, 1)) - w.block_centre(g)).normalize();
+        // a shallow look into the snow's lower half: past it the floor one column on
+        let dir = (w.block_centre(at(0, 1)) - up * 0.25 - eye).normalize();
+        assert_eq!(aim(&w, eye, dir, 8.0).map(|a| a.0), Some(at(1, 0)), "no snow: the floor past it");
+        w.snow.apply(&[(World::col(g), Some(snow))]);
+        assert_eq!(aim(&w, eye, dir, 8.0), Some((g, at(0, 1))), "the snow's top");
+        // over its top the ray goes on
+        let over = (w.block_centre(at(0, 1)) + up * 0.2 - eye).normalize();
+        assert_ne!(aim(&w, eye, over, 8.0).map(|a| a.0), Some(g));
     }
 
     /// The block just under the surface at the planet's +z pole.

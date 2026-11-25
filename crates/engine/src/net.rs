@@ -212,6 +212,9 @@ pub enum ToClient {
     /// Every player's look by id (ADR 0212): the name of its model (`ape <species> <colour>`), kept in the save.
     /// To everyone when someone joins or changes its look.
     Looks(Vec<(u32, String)>),
+    /// This player sits (draft ADR sit-on-a-chair): its feet on the seat and where it stands up, or it stands. Sent
+    /// on a change; its steps are `phys::sit`'s while it sits. Last of the variants, as `Layers`.
+    Seat(Option<([f64; 3], [f64; 3])>),
 }
 
 /// Another player as its figure needs it (ADR 0212): the feet, the look's direction level with the ground and its
@@ -356,7 +359,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
         ToClient::Unedit(v) => v.iter().all(ok),
-        ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) => true,
+        ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) => true,
         ToClient::Layers(v) => v.iter().all(|(c, s)| {
             let b = Block { body: c.body(), face: c.face(), pos: glam::IVec3::new(c.i(), c.j(), s.map_or(0, |s| s.z)) };
             ok(&b) && s.is_none_or(|s| crate::blocks::BLOCKS.get(s.block).is_some())

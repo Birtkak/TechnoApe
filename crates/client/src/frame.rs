@@ -208,7 +208,7 @@ impl App {
                 let f0 = self.world.frame_at(self.me.pos);
                 let in_air = !self.me.on_ground;
                 let drains = !self.creative && !self.spectator && self.dead.is_none();
-                self.sprinted = crate::play::predict(&mut self.world, &mut self.me, &mut self.hunger, (self.creative, self.spectator), drains, &inp);
+                self.sprinted = crate::play::predict(&mut self.world, &mut self.me, &mut self.hunger, (self.creative, self.spectator), drains, &inp, &mut self.seat);
                 // the metres fallen since the ground was left (a flight or a swim is no fall)
                 // (nothing is added in the step that changes the frame the place is told in: `prev` is still
                 // in the old one)
@@ -283,7 +283,7 @@ impl App {
             let (up, fwd) = (tilt * up, tilt * fwd);
             let up = DQuat::from_axis_angle(fwd, self.roll) * up;
             let look = DQuat::from_axis_angle(fwd.cross(up), self.pitch) * fwd;
-            Pose { pos: pos + up * phys::EYE, fwd: look, up }
+            Pose { pos: pos + up * self.eye_h(), fwd: look, up }
         } else if let Some(v) = &self.view {
             v.pose(&self.world)
         } else {
@@ -423,6 +423,10 @@ impl App {
                 }
                 Recv::Msg(ToClient::You { .. }) => {}
                 // spectator mode on or off (ADR 0202): it flies from now on; out of it, flying is creative's again
+                Recv::Msg(ToClient::Seat(s)) => {
+                    let s = s.map(|(a, b)| (DVec3::from_array(a), DVec3::from_array(b)));
+                    (self.seat, self.seat_told) = (s, s);
+                }
                 Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),
                 Recv::Msg(ToClient::Inventory { creative, slots, water }) => {
                     (self.creative, self.bucket_water) = (creative, water);
@@ -1115,7 +1119,7 @@ impl App {
         } else {
             // where the camera is drawn (eased between two physics steps), not the last step's raw place: else the
             // shadow runs a step ahead of its body and trails it in a fast flight (the review of ADR 0119)
-            let me = (self.run == "play" && self.home() != Menu::Title).then(|| (self.globe.id, eye.pos - eye.up * phys::EYE, eye.fwd));
+            let me = (self.run == "play" && self.home() != Menu::Title).then(|| (self.globe.id, eye.pos - eye.up * self.eye_h(), eye.fwd));
             let extra: usize = self.args.get("bodies", 0usize);
             let side = up.any_orthonormal_vector();
             let fake = (0..extra).map(|k| {
@@ -1173,7 +1177,7 @@ impl App {
         let mut figures = Vec::new();
         if self.third() && self.home() != Menu::Title && p.pos.distance(eye.pos) > 0.6 {
             use engine::net::Mover;
-            let feet = eye.pos - eye.up * phys::EYE;
+            let feet = eye.pos - eye.up * self.eye_h();
             let speed = (self.me.vel - eye.up * self.me.vel.dot(eye.up)).length();
             let wet = self.world.fluid_surface(feet + eye.up * (phys::HEIGHT * 0.5)).is_some();
             let state = if self.flying { Mover::FLYING } else { 0 } | if self.me.on_ground && !self.flying { Mover::GROUND } else { 0 } | if wet { Mover::SWIMMING } else { 0 };

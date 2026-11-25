@@ -68,10 +68,10 @@ key = { P = "planks" }
 out = ["table", 1]
 
 [[recipe]]
-name = "door"
+name = "wooden door"
 grid = ["PP", "PP", "PP"]
 key = { P = "planks" }
-out = ["door", 2]
+out = ["wooden door", 1]
 
 # The copper tools (the Steam Age's first half hour): a head above a stick. The crucible casts the heads
 # (the casts below: pick 2 ingots, axe 2, shovel 1, knife 1, hammer 3).

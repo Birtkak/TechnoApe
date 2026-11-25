@@ -275,7 +275,8 @@ impl Items {
         let ores: Vec<u16> = crate::ore::MINERALS.kinds.iter().map(|k| k.block).collect();
         let rocks: Vec<u16> = crate::rock::ROCKS.provinces.iter().flat_map(|p| p.layers.iter().map(|l| l.0)).collect();
         let mut tabs = vec![Vec::new(); TABS.len()];
-        for d in BLOCKS.placeable() {
+        // (a block that drops another, an open door or a door's top half, is no item to take: never listed)
+        for d in BLOCKS.placeable().filter(|d| d.drops.is_none()) {
             let t = if d.light != [0.0; 3] {
                 4
             } else if ores.contains(&d.id) {
@@ -498,9 +499,12 @@ mod tests {
         // every block and item is in exactly one tab
         let mut tabbed: Vec<u16> = ITEMS.tabs.concat();
         tabbed.sort_unstable();
-        let mut want = all.clone();
+        let mut want: Vec<u16> = all.iter().copied().filter(|&i| BLOCKS.get(i).is_none_or(|d| d.drops.is_none())).collect();
         want.sort_unstable();
         assert_eq!(tabbed, want);
+        // one wooden door in the lists (bug 2026-11-25_20-00-42): its open twin and its top half are not
+        let door: Vec<&str> = tabbed.iter().map(|&i| ITEMS.name(i)).filter(|n| n.contains("door")).collect();
+        assert_eq!(door, ["wooden door"]);
         assert!(ITEMS.tabs.iter().all(|t| !t.is_empty()), "an empty tab");
         assert_eq!(ITEMS.named("Hide Pack").and_then(|i| ITEMS.get(i)).map(|d| d.pack), Some(18));
     }

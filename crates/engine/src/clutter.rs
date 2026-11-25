@@ -933,6 +933,16 @@ mod tests {
         assert!(dx(0).signum() != dx(1).signum() || dx(1).signum() != dx(2).signum(), "they lean by turns");
     }
 
+    /// The pebbles and twigs drawn on the ground look like a stone and a stick to take, and are (bug
+    /// 2026-11-25_19-49-14: the grey stones on a beach were decoration, aimed through to the sand).
+    #[test]
+    fn pebbles_and_twigs_are_taken_as_a_stone_and_a_stick() {
+        for (name, gives) in [("pebbles", "loose stone"), ("twigs", "stick")] {
+            let r = CLUTTER.iter().find(|r| r.name == name).unwrap();
+            assert_eq!((r.kind, r.gives.clone()), (Kind::Pickup, Some((gives.to_string(), 1))), "{name}");
+        }
+    }
+
     /// A thing on the ground is aimed at by its own faces (ADR 0144): a ray at it hits it before the
     /// ground behind; one through its cell beside it falls to the ground block; past the reach, or taken, it is
     /// not aimed at.
@@ -1205,7 +1215,8 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
     #[test]
     fn the_rows_load_and_the_biomes_name_them() {
         let rows = &*CLUTTER;
-        assert!(rows.iter().filter(|r| r.kind == Kind::Decoration).count() >= 3);
+        // (pebbles and twigs are pick-ups since draft things-that-look-taken)
+        assert!(rows.iter().filter(|r| r.kind == Kind::Decoration).count() >= 1);
         assert!(crate::biomes::ROWS.biomes.iter().filter(|b| !b.clutter.is_empty()).count() >= 4);
         // every row that gives something (a pick-up always, a plant when cut) names an item of data/items.toml
         for r in rows.iter().filter(|r| r.kind == Kind::Pickup || r.gives.is_some()) {
@@ -1473,7 +1484,8 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         let grass = crate::blocks::BLOCKS.id("grass");
         let w = crate::world::World::with_map(256, 32, 1, None);
         let body = &w.bodies[0];
-        let trees = [(100, 100)];
+        // trunks all over: the forest's decoration left is the fallen leaves near them (twigs and pebbles are pick-ups)
+        let trees: Vec<(i32, i32)> = (0..200).step_by(6).flat_map(|i| (0..200).step_by(6).map(move |j| (i, j))).collect();
         let (mut few, mut many, mut picks) = (0, 0, 0);
         let mut by_season = [0usize; 4];
         for i in 0..200 {

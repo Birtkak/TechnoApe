@@ -163,13 +163,22 @@ const SIGHT_S: f64 = 3.0;
 /// carried, the step, then that step's drain (`drains`: survival and alive). True when it sprinted. A spectator
 /// (`ghost`) steps as the server steps it, through everything at the input's time (`phys::ghost_at`, draft ADR
 /// spectator-and-sky), and drains nothing.
-pub(crate) fn predict(world: &mut World, me: &mut phys::Player, hunger: &mut f64, (creative, ghost): (bool, bool), drains: bool, inp: &Input) -> bool {
+/// Seated (`seat`, draft ADR sit-on-a-chair) it steps as `phys::sit`, as the server does, and stands on the jump.
+pub(crate) fn predict(world: &mut World, me: &mut phys::Player, hunger: &mut f64, (creative, ghost): (bool, bool), drains: bool, inp: &Input, seat: &mut Option<(DVec3, DVec3)>) -> bool {
     if ghost {
         phys::ghost_at(world, me, inp, phys::DT);
         return false;
     }
     let g = engine::vitals::gate(*inp, *hunger, creative);
-    let sprinted = phys::step_at(world, me, &g, phys::DT);
+    let sprinted = match *seat {
+        Some(s) => {
+            if phys::sit(world, me, s, &g) {
+                *seat = None;
+            }
+            false
+        }
+        None => phys::step_at(world, me, &g, phys::DT),
+    };
     if drains {
         *hunger = engine::vitals::drained(*hunger, engine::vitals::rate(&g, sprinted));
     }
@@ -178,10 +187,11 @@ pub(crate) fn predict(world: &mut World, me: &mut phys::Player, hunger: &mut f64
 
 /// Where the steps the server has not answered take a player from the server's last word on it (ADR 0019),
 /// and the hunger they leave (from the server's, `(hunger, creative, drains)` as `predict` takes them).
-pub(crate) fn replay(world: &mut World, server: phys::Player, (mut hunger, creative, drains): (f64, (bool, bool), bool), steps: &VecDeque<(u32, Input)>) -> (phys::Player, f64) {
+/// `seat`: the server's word on whether it sits.
+pub(crate) fn replay(world: &mut World, server: phys::Player, (mut hunger, creative, drains): (f64, (bool, bool), bool), steps: &VecDeque<(u32, Input)>, mut seat: Option<(DVec3, DVec3)>) -> (phys::Player, f64) {
     let mut me = server;
     for (_, inp) in steps {
-        predict(world, &mut me, &mut hunger, creative, drains, inp);
+        predict(world, &mut me, &mut hunger, creative, drains, inp, &mut seat);
     }
     (me, hunger)
 }
@@ -1320,6 +1330,11 @@ impl App {
         })
     }
 
+    /// The eye's height over the feet: lower seated (draft ADR sit-on-a-chair).
+    pub(crate) fn eye_h(&self) -> f64 {
+        if self.seat.is_some() { phys::SEAT_EYE } else { phys::EYE }
+    }
+
     /// The aimed thing is a plant (ADR 0147).
     pub(crate) fn aim_plant(&self) -> bool {
         self.aim_thing.is_some_and(|(_, th)| engine::clutter::CLUTTER[th.row].kind == engine::clutter::Kind::Plant)
@@ -1715,7 +1730,16 @@ impl App {
         if ghost != self.ghost_of || thing != self.ghost_thing {
             let verts = match thing {
                 Some((b, th)) => hud::thing_ghost(&self.world, &gpu.still, b, &th, [255, 255, 255, 150]),
-                None => ghost.map(|(s, c)| hud::ghost(&self.world, &s, c)).unwrap_or_default(),
+                None => ghost
+                    .map(|(s, c)| {
+                        // a block with snow in eighths on it: the outline is the snow's (ADR 0189)
+                        let over = Block { body: s.body, face: s.face, pos: s.min + glam::IVec3::Z };
+                        match self.world.snow.seen.get(&World::col(over)).filter(|l| s.min == s.max && l.z == over.pos.z) {
+                            Some(l) => hud::slab(&self.world, over, l.top, c),
+                            None => hud::ghost(&self.world, &s, c),
+                        }
+                    })
+                    .unwrap_or_default(),
             };
             gpu.queue.write_buffer(&gpu.ghost_buf, 0, bytemuck::cast_slice(&verts));
             (self.ghost_n, self.ghost_of, self.ghost_thing) = (verts.len() as u32, ghost, thing);
@@ -1998,7 +2022,7 @@ impl App {
         }
         self.steps.retain(|s| s.0 > step);
         // each step again at the time it was first taken (the server takes it at that time too)
-        let (me, h) = replay(&mut self.world, server, (hunger, (self.creative, self.spectator), !self.creative && !self.spectator && self.dead.is_none()), &self.steps);
+        let (me, h) = replay(&mut self.world, server, (hunger, (self.creative, self.spectator), !self.creative && !self.spectator && self.dead.is_none()), &self.steps, self.seat_told);
         self.hunger = h;
         let off = self.me.pos - me.pos;
         // a word from before the server took this player's last edit moves it only when it must (`takes_answer`)

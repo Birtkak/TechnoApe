@@ -117,6 +117,15 @@ Open: the look is chosen by `/look` only (no screen for it); a block in hand wit
 shown in the fist; a figure in space (between the bodies) is not drawn; the walk and run clips change phase once
 at the change between them.
 
+### Sitting on a chair [draft sit-on-a-chair, 2026-11-25]
+Bug 2026-11-25_20-00-56: the place button on a block whose row has `seat = true` (the chair) within `BENCH_REACH`
+sits the player on it: the server holds the body at the seat (0.45 m over the cell's floor, `phys::SEAT_H`) with no
+velocity, the eye 0.75 m over it (`phys::SEAT_EYE`), the look free; jump or shift (down) stands the player back where
+they were before sitting. The server keeps the seat and tells the client (`ToClient::Seat`, a new last variant), which
+predicts with the same `phys::sit`; the seat ends too when the chair is dug, the player is moved off it, or dies.
+Not saved: a player who joins again stands. Open: the seated eye height and whether the ape is drawn sitting (it is
+drawn standing at the seat; the figure's look is the renderer's).
+
 ## Sprint
 
 - Hold-only key "Sprint (hold)", default Left Ctrl, Keys > Moving, rebindable, `key.sprint=` in `settings.txt` [0118].
