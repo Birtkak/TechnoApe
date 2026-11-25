@@ -1,4 +1,4 @@
-//! The players' looks and their figures' motion (ADR 0209, ADR 0210): which species and colour of ape a player
+//! The players' looks and their figures' motion (ADR 0209, ADR 0212): which species and colour of ape a player
 //! is, and where another player's figure is between two messages of the server.
 use engine::net::{Mover, NEAR_EVERY, TICK_HZ};
 use glam::DVec3;
@@ -31,7 +31,7 @@ pub fn clip_at(speed: f64, state: u8, strode: f64, t: f64) -> (&'static str, f64
 
 /// Another player as the server tells it: eased from where its figure was at the last message to where that
 /// message put it, over `span`. Near ones come in `ToClient::Near` ten times a second with what they do; the
-/// rest (and all of them from a server of before ADR 0210) in the roster once a second (ADR 0117).
+/// rest (and all of them from a server of before ADR 0212) in the roster once a second (ADR 0117).
 #[derive(Clone, Copy, Debug)]
 pub struct Seen {
     pub from: (DVec3, DVec3),
@@ -177,7 +177,7 @@ mod tests {
         }
     }
 
-    /// ADR 0210: a near player's figure follows `Near` a tenth of a second behind, the roster's older word of it
+    /// ADR 0212: a near player's figure follows `Near` a tenth of a second behind, the roster's older word of it
     /// is passed over, and it is the roster's again once no `Near` tells of it.
     #[test]
     fn a_near_player_follows_the_tenths_not_the_roster() {
@@ -192,7 +192,7 @@ mod tests {
         let now = t0 + ms(2050);
         let (p, _, v) = s.at(now);
         assert!((0.0..0.9).contains(&(4.3 * 2.05 - p.x)), "at most a fifth of a second behind: {} of {}", p.x, 4.3 * 2.05);
-        // a `Near` that comes 80 ms late does not stop its walk meanwhile (the review of ADR 0210); a second
+        // a `Near` that comes 80 ms late does not stop its walk meanwhile (the review of ADR 0212); a second
         // without one does, and garbage for a pitch is no pitch
         let late = s.at(t0 + ms(2180));
         assert!(late.0 == s.to.0 && (3.5..5.0).contains(&late.2), "still walking: {late:?}");

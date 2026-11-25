@@ -102,7 +102,7 @@ pub struct Save {
     /// it asks generation again at the load's tide, as every save before it did.
     #[serde(skip)]
     pub gens: Vec<i64>,
-    /// Every player's look by name (ADR 0210: the model `ape <species> <colour>` it wears), sorted by name: a ninth
+    /// Every player's look by name (ADR 0212: the model `ape <species> <colour>` it wears), sorted by name: a ninth
     /// tail, written (with the eight before it) only when there is any; a save without it loads with none, and each
     /// player is given its first look again when it joins.
     #[serde(skip)]
@@ -460,7 +460,7 @@ impl Save {
                                                                                                         match postcard::take_from_bytes(gens) {
                                                                                                             Ok((v, looks)) => {
                                                                                                                 s.gens = v;
-                                                                                                                // the looks (ADR 0210): unread, each player is given its first again
+                                                                                                                // the looks (ADR 0212): unread, each player is given its first again
                                                                                                                 if !looks.is_empty() {
                                                                                                                     match postcard::from_bytes(looks) {
                                                                                                                         Ok(l) => s.looks = l,

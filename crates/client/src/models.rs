@@ -260,7 +260,7 @@ pub struct Figure {
     pub t: f64,
     pub pass: u32,
     /// Its head's pitch over the ground (radians, up positive), how far through its swing its right arm is (0 at
-    /// rest, 1 at the peak), how far it lies forward (a swimmer; radians), and the item in its hand (ADR 0210).
+    /// rest, 1 at the peak), how far it lies forward (a swimmer; radians), and the item in its hand (ADR 0212).
     pub pitch: f32,
     pub swing: f32,
     pub lean: f32,
@@ -271,7 +271,7 @@ pub struct Figure {
 const HEAD: &str = "head";
 const SWING_ARM: f32 = 1.4;
 
-/// A figure's pose with its head pitched and its right arm swung (ADR 0210): the head turned about its neck by
+/// A figure's pose with its head pitched and its right arm swung (ADR 0212): the head turned about its neck by
 /// `pitch` (radians, up positive), the arm raised forward about its shoulder by `swing` (0 at rest, 1 at the peak).
 fn tweak(m: &Model, poses: &mut [Mat4], pitch: f32, swing: f32) {
     let mut turn = |name: &str, a: f32| {
@@ -1726,7 +1726,7 @@ want {want:?}");
         assert!(l.pictures[0].is_some(), "and a slot's");
     }
 
-    /// ADR 0210: a figure's head looks up with its player and its right arm rises forward on a swing; the rest of
+    /// ADR 0212: a figure's head looks up with its player and its right arm rises forward on a swing; the rest of
     /// it stays as its clip has it.
     #[test]
     fn a_figures_head_pitches_and_its_arm_swings() {

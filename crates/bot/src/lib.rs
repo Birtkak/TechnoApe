@@ -207,7 +207,7 @@ pub struct Bot {
     welcome: Option<Welcome>,
     /// Bodies loaded on approach whose map this build cannot make (another build's): they stay stubs
     failed: Vec<usize>,
-    /// Its own look as the server last said (`ToClient::Looks`, ADR 0210), and how many others its last `Near` held.
+    /// Its own look as the server last said (`ToClient::Looks`, ADR 0212), and how many others its last `Near` held.
     pub look: Option<String>,
     pub near: usize,
 }
@@ -772,7 +772,7 @@ mod tests {
         assert!(parse("walk 1 x 3").is_err());
     }
 
-    /// The server's look for a bot and how many others its last `Near` held (ADR 0210), in its report.
+    /// The server's look for a bot and how many others its last `Near` held (ADR 0212), in its report.
     #[test]
     fn a_bot_reports_its_look_and_the_players_near() {
         let (tx, rx) = channel();

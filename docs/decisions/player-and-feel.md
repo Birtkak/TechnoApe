@@ -97,13 +97,13 @@ walk and sprint speeds for the plain ape and every look; the clip's time is the 
 the feet do not slide; over 1.25 times the walk speed it runs; this player's own figure stands in the air or
 flying. The bare arm of first person is the look's `arm_r`. `MAX_MQUADS` is 1 << 19 (8 MB) for the looks' quads.
 Alternatives rejected: a tint in the shader over one model (colours outside the palette, ADR 0081; no species).
-[amended 0210: the server keeps and sends the look, `/look` chooses one; near players are told ten times a second
+[amended 0212: the server keeps and sends the look, `/look` chooses one; near players are told ten times a second
 with what they do; the head pitches, the arm swings and holds; the inventory shows the look]
 
-### The figures live [0210, 2026-11-25]
-The client's side of ADR 0210 (multiplayer-saves-and-data.md, "The players' looks kept by the server, and their
+### The figures live [0212, 2026-11-25]
+The client's side of ADR 0212 (multiplayer-saves-and-data.md, "The players' looks kept by the server, and their
 figures ten times a second"). A player's look is the one `ToClient::Looks` gives its id when this client has a
-model of that name, else `look_of(seed, name)` as before (a server of before 0210, a look this build lacks). A
+model of that name, else `look_of(seed, name)` as before (a server of before 0212, a look this build lacks). A
 player a `ToClient::Near` told of in the last 0.5 s is eased to that message's place over `looks::NEAR_SPAN`
 0.15 s (and keeps its walk a span more when the next is late) and the roster's older word of it is passed over; any other is the roster's, over 1.1 s, walking, its head
 level. `looks::clip_at` by `Mover`'s bits: off the ground, or flying, the figure stands (`p.idle`); swimming (waist deep, not flying) with
@@ -628,7 +628,7 @@ Replaces: 0036's eclipse rows on `nav::next_eclipse` and the playtest set-ups (l
 ## No longer holds
 
 - 0209's look worked out on each client alone, from the universe's seed and the player's name, never sent or
-  saved: the server keeps and sends it (ADR 0210); the hash stays as the first look a name is given and as what a
+  saved: the server keeps and sends it (ADR 0212); the hash stays as the first look a name is given and as what a
   client falls back to. And 0209's other players known only by the roster once a second: those near come ten
   times a second.
 - 0036's playtest rows: the two eclipses from `nav::next_eclipse` (one sky cycle, Terra and Luna only) and the set-ups

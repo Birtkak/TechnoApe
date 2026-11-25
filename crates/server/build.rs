@@ -1,4 +1,4 @@
-//! The looks of this build (ADR 0210): the stems of `data/models/ape *.toml`, sorted, as a slice the server falls
+//! The looks of this build (ADR 0212): the stems of `data/models/ape *.toml`, sorted, as a slice the server falls
 //! back to where no `data/` folder stands beside it (the home server's image holds the binary alone).
 use std::path::Path;
 

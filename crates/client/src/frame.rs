@@ -372,7 +372,7 @@ impl App {
                     self.seen = ps.iter().map(|p| (p.id, crate::looks::Seen::roster(self.seen.get(&p.id).copied(), (DVec3::from_array(p.pos), DVec3::from_array(p.fwd.map(f64::from))), now))).collect();
                     (self.players, self.globe.others) = (ps.len(), ps);
                 }
-                // those near, ten times a second, with what they do (ADR 0210)
+                // those near, ten times a second, with what they do (ADR 0212)
                 Recv::Msg(ToClient::Near(v)) => {
                     let now = Instant::now();
                     for m in &v {
@@ -1158,7 +1158,7 @@ impl App {
         // each in the look its name has in this universe
         let looks = &self.models.looks;
         let seed = self.seed;
-        // a look is the one the server keeps for the player (ADR 0210), when this client has its model; else, and
+        // a look is the one the server keeps for the player (ADR 0212), when this client has its model; else, and
         // on a server of before, the one its name has in this universe
         let worn = &self.worn;
         let look = |id: u32, name: &str| {

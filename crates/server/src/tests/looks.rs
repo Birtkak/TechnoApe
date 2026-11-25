@@ -1,4 +1,4 @@
-//! The players' looks and their figures' places (ADR 0210): a look per player kept by the server, `/look`, and
+//! The players' looks and their figures' places (ADR 0212): a look per player kept by the server, `/look`, and
 //! `ToClient::Near` to those within `SEE`.
 use super::*;
 use engine::net::{look_of, Mover, NEAR_EVERY, SEE};
@@ -281,7 +281,7 @@ fn near_says_walking_flying_swimming_digging_and_swings() {
     assert_eq!(m.swing, swing.wrapping_add(1), "{m:?}");
 }
 
-/// The review of ADR 0210: the home server's image holds the binary alone, no `data/`; its looks are the build's.
+/// The review of ADR 0212: the home server's image holds the binary alone, no `data/`; its looks are the build's.
 #[test]
 fn a_server_without_a_data_folder_has_the_builds_looks() {
     let v = looks_listed(std::path::Path::new("no/such/folder"));

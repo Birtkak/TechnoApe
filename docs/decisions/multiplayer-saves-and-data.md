@@ -57,7 +57,7 @@ INDEX.md lists every number.
   0013; fields as in `net.rs`].
 - A joining player receives every edit in one message (`shortcut:` chunked sync when worlds grow) [0006].
 
-### The players' looks kept by the server, and their figures ten times a second [0210, 2026-11-25]
+### The players' looks kept by the server, and their figures ten times a second [0212, 2026-11-25]
 The server lists the looks at its start: the file stems of `data/models/ape *.toml`, sorted; with no folder beside it, as in the home
 server's image, the list its build was made with (`build.rs`: the same stems, compiled in). A name joining a universe with no look, or one no longer listed, is
 given `list[net::look_of(seed, name, len)]`; the look is kept by name, connected or absent, and saved as the save's

@@ -199,15 +199,15 @@ pub enum ToClient {
     /// everything with `phys::ghost` and acts on nothing. Sent on a change only (a join is never one). Last of the
     /// variants, as `Layers`.
     Spectator(bool),
-    /// The other players within `SEE` of this one (ADR 0210), every `NEAR_EVERY` ticks: where each is now, for
+    /// The other players within `SEE` of this one (ADR 0212), every `NEAR_EVERY` ticks: where each is now, for
     /// its figure. A spectator is in nobody's. After `Spectator`, as `Layers`.
     Near(Vec<Mover>),
-    /// Every player's look by id (ADR 0210): the name of its model (`ape <species> <colour>`), kept in the save.
+    /// Every player's look by id (ADR 0212): the name of its model (`ape <species> <colour>`), kept in the save.
     /// To everyone when someone joins or changes its look.
     Looks(Vec<(u32, String)>),
 }
 
-/// Another player as its figure needs it (ADR 0210): the feet, the look's direction level with the ground and its
+/// Another player as its figure needs it (ADR 0212): the feet, the look's direction level with the ground and its
 /// pitch over it (radians, up positive), what it does (`Mover::GROUND` ...), and `swing`, which counts its digs,
 /// places, strikes and pick-ups (the arm swings when it changes).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -235,7 +235,7 @@ pub const NEAR_EVERY: u64 = 2;
 /// A look's model is named `ape <species> <colour>` (data/models, painted by tools/paint_figures.py).
 pub const LOOKS: &str = "ape ";
 
-/// The look the player `name` is given when it first joins the universe of `seed` (ADR 0209, ADR 0210), one of
+/// The look the player `name` is given when it first joins the universe of `seed` (ADR 0209, ADR 0212), one of
 /// `n`: as good as random, another in another universe.
 pub fn look_of(seed: i32, name: &str, n: usize) -> usize {
     // FNV-1a over the seed and the name, then a mix so names that differ in their last letter spread

@@ -213,7 +213,7 @@ impl Server {
                         self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), before, (0, 0));
                         // a grid a save kept full (it was saved while the screen was open) goes into the pack
                         self.uncraft(i);
-                        // its look (ADR 0210): the one it wore, while it is listed, else its first
+                        // its look (ADR 0212): the one it wore, while it is listed, else its first
                         let name = &self.clients[i].player.name;
                         if !name.is_empty() && !self.looks.is_empty() && !self.worn.get(name).is_some_and(|l| self.looks.contains(l)) {
                             let first = self.looks[engine::net::look_of(self.seed, name, self.looks.len())].clone();
@@ -705,7 +705,7 @@ impl Server {
                 c.link.send(ToClient::Players(players.iter().filter(|(ghost, p)| !ghost || p.id == c.player.id).map(|p| p.1.clone()).collect()));
             }
         }
-        // every connected player's look (ADR 0210), when one joined or changed; a spectator's to itself only
+        // every connected player's look (ADR 0212), when one joined or changed; a spectator's to itself only
         if std::mem::take(&mut self.looks_due) && !self.looks.is_empty() {
             let worn: Vec<(bool, u32, &String)> = self.clients.iter().filter_map(|c| Some((c.spectator, c.player.id, self.worn.get(&c.player.name)?))).collect();
             for c in &self.clients {
@@ -741,7 +741,7 @@ impl Server {
         }
     }
 
-    /// Every `NEAR_EVERY` ticks, each client the other players within `SEE` of its feet (ADR 0210), a spectator
+    /// Every `NEAR_EVERY` ticks, each client the other players within `SEE` of its feet (ADR 0212), a spectator
     /// never one of them; nothing to one with nobody near.
     pub(super) fn send_near(&self) {
         if self.tick % engine::net::NEAR_EVERY != 0 {

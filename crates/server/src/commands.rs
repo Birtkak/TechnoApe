@@ -531,7 +531,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 }
                 format!("placed {name}: {} blocks, five ahead of you at face {} {} {}, layer {}", put.len(), foot.face, foot.pos.x, foot.pos.y, foot.pos.z)
             }
-            // a look (ADR 0210): any mode, alive or dead
+            // a look (ADR 0212): any mode, alive or dead
             Some("look") => {
                 let name = self.clients[i].player.name.clone();
                 let short = |l: &str| l.strip_prefix(engine::net::LOOKS).unwrap_or(l).to_string();

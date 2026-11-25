@@ -147,8 +147,8 @@ fn wanted(tiles: &FxMap<Col, (u64, DVec3)>, near: &FxMap<glam::IVec3, Vec<Col>>,
 /// The looks of this build (build.rs).
 const BUILT_LOOKS: &[&str] = include!(concat!(env!("OUT_DIR"), "/looks.rs"));
 
-/// The looks there are (ADR 0210): the stems of `dir`'s `ape *.toml`, sorted; without the folder, or with none
-/// in it, the build's own (the home server's image holds no `data/`: the review of ADR 0210).
+/// The looks there are (ADR 0212): the stems of `dir`'s `ape *.toml`, sorted; without the folder, or with none
+/// in it, the build's own (the home server's image holds no `data/`: the review of ADR 0212).
 fn looks_listed(dir: &std::path::Path) -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(dir)
         .into_iter()
@@ -295,7 +295,7 @@ struct Client {
     told: Option<Vec<engine::journal::State>>,
     /// Its save's journal entries data/journal.toml does not have (renamed, a typo), saved again untouched.
     kept: Vec<(String, engine::journal::State)>,
-    /// Counts its digs, places, counted strikes, takes and bucket uses (ADR 0210, `Mover::swing`), wrapping.
+    /// Counts its digs, places, counted strikes, takes and bucket uses (ADR 0212, `Mover::swing`), wrapping.
     swing: u8,
     /// The input of its last physics step, as taken (flight and sprint gated): its `Mover::state`.
     last: Input,
@@ -402,7 +402,7 @@ pub struct Server {
     events: Vec<engine::events::Event>,
     /// The bodies loaded on approach (step 6b, `lazy.rs`): loads running and what waits for them.
     pub(crate) loads: lazy::Loads,
-    /// The looks there are (ADR 0210): the models `data/models/ape *.toml` by name, sorted, read at the start
+    /// The looks there are (ADR 0212): the models `data/models/ape *.toml` by name, sorted, read at the start
     /// (none without the folder: then no look is given and none sent).
     pub looks: Vec<String>,
     /// Each player's look by name, connected or absent, kept in the save (`Save::looks`).
