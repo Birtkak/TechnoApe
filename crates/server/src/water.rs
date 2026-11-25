@@ -12,6 +12,12 @@ impl Server {
         h
     }
 
+    /// The units of `fluid` every full bucket holds (its payload), wherever it lies (draft ADR real-buckets).
+    pub(super) fn in_buckets(&self, fluid: &str) -> i64 {
+        let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots));
+        slots.flatten().flatten().filter(|st| ITEMS.get(st.item).and_then(|d| d.full.as_ref()).is_some_and(|f| f.0 == fluid)).map(|st| st.payload as i64).sum()
+    }
+
     /// The items' conservation law (ADR 0074, fundamentals 4.8): each item whose count over every player and
     /// pile is not what digs, places, creative's grid and /give made of it, as (item, held, made).
     /// shortcut: a ledger of items, not of matter; the planet's material ledger (ore-budget.md) counts the
@@ -125,11 +131,44 @@ impl Server {
         let c = &mut self.clients[i];
         let World { bodies, edits, water, sky, time, .. } = &mut self.world;
         let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        // survival's bucket is the one in hand (draft ADR real-buckets): an empty one takes a block of the fluid
+        // there into the full bucket of that fluid, a full one pours its block out and is empty again
+        let k = c.hand as usize;
+        let held = c.slots.get(k).copied().flatten().and_then(|s| ITEMS.get(s.item));
         let ok = match (fill, c.creative) {
             (true, false) => {
-                let took = water.scoop(&g, col, at.pos.z, U - c.water as i64);
-                c.water += took as u32;
-                took > 0
+                let Some((empty, melts)) = held.and_then(|d| Some((d.id, d.melts?))) else { return false };
+                let Some(kind) = water.kind_at(&g, col, at.pos.z as f64 + 0.5) else { return false };
+                let fluids = engine::fluids::FLUIDS.now();
+                let f = fluids.get(kind);
+                let Some(full) = ITEMS.filled(empty, &f.name) else {
+                    let why = if f.heat.as_ref().is_some_and(|h| h.pour >= melts) { "would melt in" } else { "does not hold" };
+                    c.link.send(ToClient::Chat(format!("the {} {why} {}", ITEMS.name(empty), f.name)));
+                    return false;
+                };
+                // up to a block: a shallow cell fills it part way, the units it holds kept as the stack's payload
+                let took = water.scoop_kind(&g, col, at.pos.z, U, kind);
+                if took <= 0 {
+                    return false;
+                }
+                c.slots[k] = Some(Stack { payload: took as u64, ..Stack::new(full, 1) });
+                *self.item_made.entry(empty).or_default() -= 1;
+                *self.item_made.entry(full).or_default() += 1;
+                true
+            }
+            (false, false) if held.is_some_and(|d| d.full.is_some()) => {
+                let d = held.unwrap();
+                let (fluid, empty) = d.full.clone().unwrap();
+                let kind = engine::fluids::FLUIDS.now().kind(&fluid).unwrap_or(engine::fluids::WATER);
+                // (one /give made holds nothing: it pours nothing, and stays)
+                let units = c.slots[k].map_or(0, |s| s.payload as i64);
+                if units <= 0 || !water.pour_kind(&g, col, at.pos.z, units, kind) {
+                    return false;
+                }
+                c.slots[k] = Some(Stack::new(empty, 1));
+                *self.item_made.entry(d.id).or_default() -= 1;
+                *self.item_made.entry(empty).or_default() += 1;
+                true
             }
             // creative's bucket takes and gives the fluid `/fluid` chose; `made` and `removed` count water's only
             // shortcut: another fluid's units creative made have no server ledger (`Liquids::counted_of` keeps them exact)

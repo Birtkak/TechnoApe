@@ -2244,11 +2244,16 @@ fn the_bucket_carries_water_and_none_is_lost() {
     let at = s.world.block_at(b.centre + d * (sea - 0.25));
     l.send(ToServer::Hello { name: "ape".into() });
     l.send(ToServer::Move { pos: (b.centre + d * (sea + 1.0)).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    // (survival scoops into a bucket in hand, draft ADR real-buckets)
+    empty_hands(&mut s, 0);
+    l.send(ToServer::Chat("/give bucket 1".into()));
+    s.tick();
     l.send(ToServer::Bucket { seq: 1, at, fill: true });
     s.tick();
     let got = drain(l);
     assert!(got.contains(&ToClient::Done { seq: 1, ok: true }), "{got:?}");
-    assert!(got.iter().any(|m| matches!(m, ToClient::Inventory { water, .. } if *water == U as u32)));
+    assert_eq!(s.clients[0].slots[s.clients[0].hand as usize].map(|st| st.item), ITEMS.named("water bucket"));
     assert!(got.iter().any(|m| matches!(m, ToClient::Water(v) if !v.is_empty())), "the scoop is sent");
     assert_eq!(s.water_ledger(), 0);
     // a second scoop fills nothing: the bucket is full
@@ -2281,6 +2286,106 @@ fn the_bucket_carries_water_and_none_is_lost() {
     assert!(drain(l).contains(&ToClient::Done { seq: 5, ok: false }));
     // settled level with the sea again: forgotten, what it brought booked to the sea
     assert_eq!((s.world.water.stored(), s.world.water.sea_extra), (0, U));
+}
+
+/// Real buckets (draft ADR real-buckets, bug 2026-11-25_20-17-58): a copper bucket in hand takes a block of water
+/// from the sea (the bucket in hand becomes a water bucket) and pours it on land, where the water enters the liquid
+/// sim; no unit or item appears or vanishes. Without a bucket in hand survival scoops nothing, and the copper bucket
+/// refuses lava (copper melts at 1085 C, lava pours at 1150 C).
+#[test]
+fn a_copper_bucket_carries_a_block_of_water_and_refuses_lava() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let b = s.world.bodies.clone();
+    let b = &b[0];
+    let sea = b.radius - engine::world::SEA_DEPTH;
+    let dirs = |want: &dyn Fn(f64) -> bool| {
+        (0..4000)
+            .map(|k| {
+                let z = 1.0 - 2.0 * (k as f64 + 0.5) / 4000.0;
+                let t = k as f64 * 2.4;
+                DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
+            })
+            .find(|&d| want(b.height(d)))
+            .unwrap()
+    };
+    let wet = dirs(&|h| h < sea - 2.0);
+    let at = s.world.block_at(b.centre + wet * (sea - 0.25));
+    let (bucket, full) = (ITEMS.named("bucket").unwrap(), ITEMS.named("water bucket").unwrap());
+    let hand = |s: &Server| s.clients[0].slots[s.clients[0].hand as usize].map(|st| st.item);
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Move { pos: (b.centre + wet * (sea + 1.0)).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    empty_hands(&mut s, 0);
+    // no bucket in hand: nothing scooped
+    l.send(ToServer::Bucket { seq: 1, at, fill: true });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 1, ok: false }));
+    l.send(ToServer::Chat("/give bucket 1".into()));
+    s.tick();
+    assert_eq!(hand(&s), Some(bucket));
+    let water0 = s.world.water.counted();
+    l.send(ToServer::Bucket { seq: 2, at, fill: true });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 2, ok: true }));
+    assert_eq!((hand(&s), s.clients[0].water), (Some(full), 0), "the bucket in hand is full");
+    assert_eq!(s.clients[0].slots[s.clients[0].hand as usize].map(|st| st.payload), Some(U as u64), "a block of water in it");
+    assert_eq!(s.world.water.counted(), water0 - U, "a block of water left the sea");
+    assert_eq!(s.water_ledger(), 0);
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    // a full one scoops no more
+    l.send(ToServer::Bucket { seq: 3, at, fill: true });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 3, ok: false }));
+    // poured on land, in a pit: the water is there, the bucket empty again
+    let dry = dirs(&|h| h > sea + 3.0);
+    let top = s.world.air_over_ground(0, dry);
+    // (two pits a column wide, apart: a block poured stays a block in its column)
+    for (di, dj, dz) in [0, 3].into_iter().flat_map(|i| [(i, 0, 1), (i, 0, 2)]) {
+        let c = Block { pos: top.pos + glam::IVec3::new(di, dj, -dz), ..top };
+        s.world.set_block(c, 0);
+        s.world.regap(c);
+    }
+    let pit = Block { pos: top.pos + glam::IVec3::new(0, 0, -2), ..top };
+    l.send(ToServer::Move { pos: s.world.block_centre(top).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Bucket { seq: 4, at: pit, fill: false });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 4, ok: true }));
+    assert_eq!(hand(&s), Some(bucket));
+    assert!(s.world.water.stored() > 0, "the water is in the pit's columns");
+    for _ in 0..100 {
+        s.tick();
+        assert_eq!(s.water_ledger(), 0);
+    }
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    // and taken back up from the pit: a block of it, as it went in
+    l.send(ToServer::Bucket { seq: 5, at: pit, fill: true });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 5, ok: true }));
+    assert_eq!(hand(&s), Some(full));
+    l.send(ToServer::Bucket { seq: 6, at: pit, fill: false });
+    s.tick();
+    drain(l);
+    // lava in the pit: the copper bucket refuses it, and says why
+    let lava = engine::fluids::FLUIDS.kind("lava").unwrap();
+    l.send(ToServer::Creative(true));
+    l.send(ToServer::Chat("/fluid lava".into()));
+    s.tick();
+    let over = Block { pos: pit.pos + glam::IVec3::new(3, 0, 0), ..pit };
+    l.send(ToServer::Bucket { seq: 7, at: over, fill: false });
+    l.send(ToServer::Creative(false));
+    s.tick();
+    let col = World::col(over);
+    let g = engine::world::Solid::at(&s.world.bodies, &s.world.edits, &s.world.sky, s.world.time);
+    let z = (0..3).map(|dz| over.pos.z + dz).find(|&z| s.world.water.kind_at(&g, col, z as f64 + 0.5) == Some(lava));
+    let lava_at = Block { pos: glam::IVec3::new(over.pos.x, over.pos.y, z.expect("lava in the pit")), ..over };
+    drain(l);
+    l.send(ToServer::Bucket { seq: 8, at: lava_at, fill: true });
+    s.tick();
+    let got = drain(l);
+    assert!(got.contains(&ToClient::Done { seq: 8, ok: false }), "{got:?}");
+    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("melt"))), "{got:?}");
+    assert_eq!(hand(&s), Some(bucket));
 }
 
 /// Creative's bucket pours lava (`/fluid lava`) on land: a client told of it over the wire (the messages through

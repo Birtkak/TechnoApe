@@ -85,6 +85,10 @@ struct Row {
     /// Hunger points one of it fills, eaten (ADR 0210); 0 or left out: not food.
     #[serde(default)]
     feeds: u8,
+    /// A bucket (draft ADR real-buckets): the heat its metal melts at, C.
+    melts: Option<f32>,
+    /// A full bucket: its fluid's name and the empty bucket it was.
+    full: Option<(String, String)>,
 }
 
 fn full() -> u16 {
@@ -168,6 +172,17 @@ pub struct Def {
     pub knap: Option<(u16, u8)>,
     /// Hunger points one of it fills, eaten (ADR 0210); 0: not food.
     pub feeds: u8,
+    /// An empty bucket (draft ADR real-buckets): the heat its metal melts at, C.
+    pub melts: Option<f32>,
+    /// A full bucket: a block of this fluid (`data/fluids.toml` name) in the empty bucket `.1`.
+    pub full: Option<(String, u16)>,
+}
+
+impl Items {
+    /// The bucket `empty` full of `fluid`, if a row makes one (none: it holds no such fluid).
+    pub fn filled(&self, empty: u16, fluid: &str) -> Option<u16> {
+        self.defs.iter().find(|d| d.full.as_ref().is_some_and(|f| f.1 == empty && f.0 == fluid)).map(|d| d.id)
+    }
 }
 
 /// Seconds between two strikes that count (ADR 0110): holding or hammering the button does not knap faster.
@@ -241,7 +256,7 @@ impl Items {
             if r.feeds > crate::vitals::MAX {
                 return Err(format!("item '{}': feeds 0 to {} hunger points", r.name, crate::vitals::MAX));
             }
-            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, knap: None, feeds: r.feeds });
+            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, knap: None, feeds: r.feeds, melts: r.melts, full: None });
         }
         for m in &f.material {
             if !(m.speed > 1.0 && m.speed <= 20.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {
@@ -263,6 +278,17 @@ impl Items {
                 let to = block(l).or_else(|| defs.iter().find(|d| &d.name == l).map(|d| d.id)).ok_or(format!("item '{}': leaves no item '{l}'", r.name))?;
                 let t = defs[k].tool.as_mut().ok_or(format!("item '{}': only a tool leaves something when worn", r.name))?;
                 t.leaves = Some(to);
+            }
+            // a full bucket: of a known fluid, in an empty bucket that survives its heat, both by ones
+            if let Some((fluid, empty)) = &r.full {
+                let (id, melts, stack) = defs.iter().find(|d| &d.name == empty).and_then(|d| Some((d.id, d.melts?, d.stack))).ok_or(format!("item '{}': full in no bucket '{empty}' (a row with `melts`)", r.name))?;
+                let fluids = crate::fluids::FLUIDS.now();
+                let kind = fluids.kind(fluid).ok_or(format!("item '{}': no fluid '{fluid}'", r.name))?;
+                let heat = fluids.get(kind).heat.as_ref().map_or(15.0, |h| h.pour);
+                if heat >= melts || r.stack != 1 || stack != 1 {
+                    return Err(format!("item '{}': '{empty}' melts at {melts} C, under {fluid}'s {heat} C, or a bucket stacks by more than one", r.name));
+                }
+                defs[k].full = Some((fluid.clone(), id));
             }
         }
         let made: Vec<u16> = f.made.iter().map(|n| block(n).ok_or(format!("made: no block '{n}'"))).collect::<Result<_, _>>()?;
@@ -526,6 +552,10 @@ mod tests {
             ("[[item]]\nname='x'\nstack=1\nlook='stone'\ntool='pick'", "both"),
             ("[[item]]\nname='x'\nlook='stone'\nknap=['y', 4]", "knaps into"),
             ("[[item]]\nname='x'\nlook='stone'\nknap=['x', 4]", "strikes"),
+            // (draft ADR real-buckets: a copper bucket full of lava melts; a full one needs a bucket row and a fluid)
+            ("[[item]]\nname='b'\nstack=1\nlook='copper'\nmelts=1085.0\n[[item]]\nname='x'\nstack=1\nlook='copper'\nfull=['lava', 'b']", "melts at"),
+            ("[[item]]\nname='x'\nstack=1\nlook='copper'\nfull=['water', 'stick']", "no bucket"),
+            ("[[item]]\nname='b'\nstack=1\nlook='copper'\nmelts=1085.0\n[[item]]\nname='x'\nstack=1\nlook='copper'\nfull=['mud', 'b']", "no fluid"),
             ("[[material]]\nname='m'\nspeed=2\ngrade=1\nuses=9\nprospect=-1", "prospect"),
             ("[[material]]\nname='m'\nspeed=2\ngrade=1\nuses=9\nprospect=500", "prospect"),
             ("[[material]]\nname='m'\nspeed=2\ngrade=1\nuses=9\n[[item]]\nname='x'\nstack=1\nlook='stone'\ntool='pick'\nhead='m'\nleaves='nothing'", "leaves"),

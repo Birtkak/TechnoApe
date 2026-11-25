@@ -468,6 +468,14 @@ impl App {
                     self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: before, fill: a == "L" });
                 }
             }
+            // a bucket in hand (draft ADR real-buckets): the place button takes a block of the fluid aimed at into an
+            // empty one, or pours a full one out before the face aimed at; the server judges both
+            "R" if !self.creative && self.bucket_in_hand().is_some() => {
+                if let Some((_, before)) = self.aim {
+                    let fill = self.bucket_in_hand() == Some(true);
+                    self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: before, fill });
+                }
+            }
             // knapping by doing (ADR 0110): the place button with a knapping stone in hand on hard rock strikes it
             "R" if self.knap_target().is_some() || self.prospect_target().is_some() => self.strike(),
             "L" | "R" => {
@@ -1328,6 +1336,16 @@ impl App {
             let mut slots = self.inv.clone();
             !engine::items::stacks(item, n as u32).any(|st| engine::items::give(&mut slots, st) > 0)
         })
+    }
+
+    /// A bucket in the hotbar slot in hand (draft ADR real-buckets): Some(true) an empty one, Some(false) a full one.
+    pub(crate) fn bucket_in_hand(&self) -> Option<bool> {
+        let d = engine::items::ITEMS.get(self.inv.get(self.slot).copied().flatten()?.item)?;
+        if d.melts.is_some() {
+            Some(true)
+        } else {
+            d.full.as_ref().map(|_| false)
+        }
     }
 
     /// The eye's height over the feet: lower seated (draft ADR sit-on-a-chair).
