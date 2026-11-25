@@ -508,6 +508,19 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
   menu's text keeps its pixel size at every resolution (the interface scale in ADR 0028 covers the HUD); no setting yet
   to hide the looked-at label or pick the outline's look (the Interface page of `docs/design/settings.md`) [0023].
 
+### The open chat scrolls and goes to places; one command list; creative's held hands [draft creative-hands-and-chat, 2026-11-25]
+The developer's calls (F9 reports of 2026-11-25 evening). While the chat is open the pointer is free and the wheel
+scrolls back through every kept line (3 rows a notch, 20 rows shown). A chat line with a place written `x,y,z` (three
+numbers, no spaces: the volcanoes' lines, /erupt's answer; `engine::net::place_in`) is marked green and underlined
+while the chat is open; a click on it sends `/goto x,y,z`, which in creative stands the player on Terra's ground over
+that direction (survival is refused, as `/goto sun`). /help's lines are `engine::net::HELP`, and the command line's
+completions take their commands from it, so the two never differ (/spawn added to /help). Creative's bare hands dig or
+place one block at the press and again every 0.25 s while held, with no held (green or red) ghost; the build hammer
+keeps its drag. /time and the top bar say the season where you stand on Terra. Making a universe or fetching a
+server's map is a plain loading screen (the logo, what, the stage, a bar), no menu's buttons.
+- Alternatives rejected: a click on the place's own characters only (a row is wide and a place is short; the line is
+  the target); repeat in survival (its dig keeps its dig time).
+
 ## Settings pages and key bindings
 
 - Every setting is a row of data (`settings::DEFS` in `crates/client/src/settings.rs`): key, label, kind (choice,

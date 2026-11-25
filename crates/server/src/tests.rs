@@ -2633,6 +2633,31 @@ fn goto_takes_a_player_to_the_bodies_and_the_sun() {
     }
 }
 
+/// /goto x,y,z (bugs/2026-11-25_20-15-07, a click on a place in the chat): creative stands on Terra's ground
+/// over that direction; survival stays.
+#[test]
+fn goto_a_place_stands_creative_on_the_ground_there() {
+    let (mut s, links) = server_with(1);
+    let me = |s: &Server| s.clients[0].phys.pos;
+    let d = (s.world.bodies[0].spawn + s.world.bodies[0].spawn.any_orthonormal_vector() * 0.05).normalize();
+    let to = format!("/goto {:.3},{:.3},{:.3}", d.x, d.y, d.z);
+    links[0].send(ToServer::Chat(to.clone()));
+    s.tick();
+    let b = &s.world.bodies[0];
+    assert!(((me(&s) - b.centre).normalize() - b.spawn.normalize()).length() < 0.01, "survival stays");
+    links[0].send(ToServer::Chat("/playmode creative".into()));
+    links[0].send(ToServer::Chat(to));
+    s.tick();
+    let b = &s.world.bodies[0];
+    let r = me(&s) - b.centre;
+    assert!((r.normalize() - d).length() < 1e-3, "{r}");
+    assert!((r.length() - b.top(r.normalize())).abs() < 3.0, "on the ground: {}", r.length() - b.top(r.normalize()));
+    assert!(!phys::inside(&s.world, &s.clients[0].phys));
+    let got: Vec<ToClient> = drain(&links[0]);
+    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.starts_with("going to a place is creative's"))));
+    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.starts_with("gone to ") && t.ends_with("on Terra"))));
+}
+
 /// Step 6a: what is laid on the giant (a death's pile, a throw, a dug block's drop) rests at the cloud tops where its
 /// player stands, not up to FALL layers under them for ever; a bucket is not poured there (nothing holds water).
 #[test]

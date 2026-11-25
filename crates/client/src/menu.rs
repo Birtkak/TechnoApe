@@ -963,15 +963,27 @@ impl App {
         }
         self.keys.clear();
         self.zoomed &= self.settings.at(S::ZoomMode) == 1;
-        if self.onscreen {
-            let win = &self.gpu.as_ref().unwrap().window;
-            if m.is_some() {
-                let _ = win.set_cursor_grab(CursorGrabMode::None);
-            } else {
-                let _ = win.set_cursor_grab(CursorGrabMode::Confined).or_else(|_| win.set_cursor_grab(CursorGrabMode::Locked));
-            }
-            win.set_cursor_visible(m.is_some());
+        // (set again on every page change, as before: a window may have lost its hold)
+        self.cursor_free = None;
+        self.sync_cursor();
+    }
+
+    /// The pointer free and shown over a menu and while the chat is open (bugs/2026-11-25_19-51-24: to scroll
+    /// and click its lines), else held in the window and hidden; asked every frame, it acts on a change only.
+    pub(crate) fn sync_cursor(&mut self) {
+        let free = self.menu.is_some() || self.typing.is_some();
+        if !self.onscreen || self.cursor_free == Some(free) {
+            return;
         }
+        let Some(gpu) = self.gpu.as_ref() else { return };
+        let win = &gpu.window;
+        if free {
+            let _ = win.set_cursor_grab(CursorGrabMode::None);
+        } else {
+            let _ = win.set_cursor_grab(CursorGrabMode::Confined).or_else(|_| win.set_cursor_grab(CursorGrabMode::Locked));
+        }
+        win.set_cursor_visible(free);
+        self.cursor_free = Some(free);
     }
 
     /// The window as the settings say: fullscreen at the screen's size, or a window of the chosen size.

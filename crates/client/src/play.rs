@@ -588,7 +588,7 @@ impl App {
             "t" | "/" if !self.texting() => {
                 self.typing = Some(if a == "/" { "/".into() } else { String::new() });
                 // the up arrow first recalls the lines sent before; typing shows the completions
-                (self.recall, self.pick) = (None, None);
+                (self.recall, self.pick, self.chat_scroll) = (None, None, 0);
                 (self.held, self.mouse) = (None, (0.0, 0.0));
                 self.keys.clear();
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
@@ -703,6 +703,27 @@ impl App {
                     self.typing = Some(at.map_or(String::new(), |k| self.sent[k].clone()));
                 }
                 (self.recall, self.pick) = (at, None);
+            }
+            // the open chat (bugs/2026-11-25_19-51-24): chatwheel:<n> scrolls n rows back (less than 0: on), the
+            // wheel's; chatclick, a click: on a line with a place (x,y,z) in creative, /goto there
+            // (bugs/2026-11-25_20-15-07)
+            a if a.starts_with("chatwheel:") && self.typing.is_some() => {
+                let n = a[10..].parse::<i64>().unwrap_or(0);
+                self.chat_scroll = (self.chat_scroll as i64 + n).max(0) as usize;
+            }
+            // (chatclick:<k> clicks the k-th row drawn, 0 the newest: a script's)
+            a if a.starts_with("chatclick") && self.typing.is_some() => {
+                let (x, y) = self.pointer;
+                let line = match a.strip_prefix("chatclick:").and_then(|k| k.parse::<usize>().ok()) {
+                    Some(k) => self.chat_rows.get(k).map(|r| r.1),
+                    None => self.chat_rows.iter().find(|(b, _)| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]).map(|r| r.1),
+                };
+                if let Some(d) = line.and_then(|k| self.chat.get(k)).and_then(|l| engine::net::place_in(&l.1)) {
+                    self.audio.play("ui.click", None, 1.0, 1.0, false);
+                    // the server says why not in survival
+                    self.link.send(ToServer::Chat(format!("/goto {:.4},{:.4},{:.4}", d.x, d.y, d.z)));
+                    self.typing = None;
+                }
             }
             "cancel" => (self.typing, self.bug, self.bug_shot, self.edit) = (None, None, None, None),
             // lclick: a left click at the pointer in the menu, let go at once (a slider jumps there)
@@ -1759,7 +1780,7 @@ impl App {
         let caret = self.start.elapsed().as_millis() / 400 % 2 == 0;
         let (at, hints) = complete(self.typing.as_deref().unwrap_or(""));
         if !title {
-            hud::chat(&mut paint, &lines, self.typing.as_deref(), caret, at, &hints, self.pick);
+            (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), caret, at, &hints, self.pick, self.chat_scroll);
         }
         // the compass and the waypoints (docs/design/navigation.md): in both modes; where you are in numbers
         // only in creative (ADR 0077)
@@ -2038,17 +2059,11 @@ fn complete(line: &str) -> (usize, Vec<String>) {
     complete_with(line, &structures, &creatures)
 }
 fn complete_with(line: &str, structures: &[String], creatures: &[String]) -> (usize, Vec<String>) {
-    let (at, mut v) = engine::net::complete(line);
+    let (at, v) = engine::net::complete(line);
     let Some(rest) = line.strip_prefix('/') else { return (at, v) };
     // (the place in the line is counted in the line as typed: a small letter may be longer or shorter than
     // its capital)
     match rest.split_once(' ') {
-        // the command itself: the two the engine's list has not
-        None => {
-            let low = rest.to_lowercase();
-            v.extend(["structure", "spawn"].iter().filter(|w| w.starts_with(low.as_str()) && **w != low).map(|w| w.to_string()));
-            (1, v)
-        }
         // its one name (what follows a name is a number: no list)
         Some((cmd, arg)) if ["structure", "spawn"].contains(&cmd.to_lowercase().as_str()) && !arg.trim_start().contains(' ') => {
             let (arg, names) = (arg.trim_start(), if cmd.eq_ignore_ascii_case("structure") { structures } else { creatures });
@@ -2088,7 +2103,7 @@ mod complete_tests {
         let (s, c) = (vec!["boulder".to_string(), "bush".into(), "oak".into()], creature_names(include_str!("../../../data/creatures.toml")));
         assert!(c.contains(&"boar".to_string()) && c.contains(&"ape".to_string()), "{c:?}");
         let f = |l: &str| complete_with(l, &s, &c);
-        // the commands themselves, beside the engine's
+        // the commands themselves, the engine's one list (/help's)
         assert_eq!(f("/s"), (1, vec!["structure".to_string(), "spawn".into()]));
         assert!(f("/").1.contains(&"spawn".to_string()) && f("/").1.contains(&"time".to_string()));
         assert_eq!(f("/structure "), (11, s.clone()));

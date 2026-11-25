@@ -255,6 +255,10 @@ impl ApplicationHandler for App {
                 if !f {
                     self.keys.clear();
                 }
+                // the pointer's hold is set again on coming back
+                if f {
+                    self.cursor_free = None;
+                }
             }
             WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } if self.menu.is_some() && !self.texting() => {
                 if self.rebind.is_some() {
@@ -272,6 +276,15 @@ impl ApplicationHandler for App {
                 };
                 self.scroll_by(if y > 0.0 { -1 } else { 1 });
             }
+            // the open chat: the wheel scrolls its lines, a click goes to a line's place
+            WindowEvent::MouseWheel { delta, .. } if self.typing.is_some() => {
+                let y = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => y as f64,
+                    MouseScrollDelta::PixelDelta(p) => p.y / 40.0,
+                };
+                self.act(&format!("chatwheel:{}", (y * 3.0).round() as i64));
+            }
+            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } if self.typing.is_some() => self.act("chatclick"),
             WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } if self.texting() || self.menu.is_some() => {}
             WindowEvent::MouseInput { state, button, .. } => {
                 if let Some(b) = mouse_bind(button) {
@@ -310,6 +323,9 @@ impl ApplicationHandler for App {
         }
         if self.revert.as_ref().is_some_and(|r| Instant::now() >= r.1) {
             self.undo_display();
+        }
+        if self.run == "play" {
+            self.sync_cursor();
         }
         // the frame cap (docs/design/settings.md, Display): sleep up to the next frame's time
         if let Some(hz) = self.cap_hz() {
@@ -789,6 +805,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         cap_prev: false,
         chat: Vec::new(),
         typing: None,
+        chat_scroll: 0,
+        chat_rows: Vec::new(),
+        cursor_free: None,
         sent: Vec::new(),
         recall: None,
         pick: None,

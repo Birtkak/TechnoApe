@@ -275,6 +275,11 @@ pub(crate) struct App {
     /// The chat (ADR 0023): its lines with when they came, and the line being typed (T, or / for a command).
     pub(crate) chat: Vec<(Instant, String)>,
     pub(crate) typing: Option<String>,
+    /// While the chat is open (bugs/2026-11-25_19-51-24): rows the wheel scrolled back, and the rows drawn last
+    /// frame (box, line in `chat`) for a click on a place; whether the cursor is free now (None: not set yet).
+    pub(crate) chat_scroll: usize,
+    pub(crate) chat_rows: Vec<([f32; 4], usize)>,
+    pub(crate) cursor_free: Option<bool>,
     /// The lines this player sent, oldest first, and the one the up arrow shows now.
     pub(crate) sent: Vec<String>,
     pub(crate) recall: Option<usize>,
