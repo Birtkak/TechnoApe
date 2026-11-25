@@ -191,7 +191,11 @@ impl Server {
                     format!("{:02}:{:02}", m / 60, m % 60)
                 };
                 match here {
-                    Some((f, up)) => format!("{what} {} here on {} (day {day}, {} at the spawn; world time {t:.0} s)", hm(self.world.local_hour(f, t, up)), self.world.bodies[f].name, hm(h)),
+                    Some((f, up)) => {
+                        // the season where you stand on the home, whose year it is (bugs/2026-11-25_20-12-18)
+                        let season = if f == 0 { format!(", {}", sky::season_name(up, t, self.world.sky.year)) } else { String::new() };
+                        format!("{what} {} here on {}{season} (day {day}, {} at the spawn; world time {t:.0} s)", hm(self.world.local_hour(f, t, up)), self.world.bodies[f].name, hm(h))
+                    }
                     None => format!("{what} day {day}, {} at the spawn (world time {t:.0} s)", hm(h)),
                 }
             }

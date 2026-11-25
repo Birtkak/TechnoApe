@@ -1794,6 +1794,8 @@ impl App {
                     Some(f) => format!("{text}  {:.1} °C", f.temp),
                     None => text,
                 };
+                // and on the home the season where you stand (bugs/2026-11-25_20-12-18): the year is the home's
+                let text = if on == 0 { format!("{text}  {}", nav::season_name(up, wd.time, wd.sky.year)) } else { text };
                 label_y = hud::compass(&mut paint, heading, &marks, &text) + 10.0;
                 // the ground's name beside it (its biome, else its kind of ground or province), looked up only when
                 // the column under the feet changes, faded in over 0.4 s when the name does

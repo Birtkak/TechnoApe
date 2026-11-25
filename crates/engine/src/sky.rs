@@ -280,7 +280,13 @@ pub fn day_length(lat: f64, decl: f64) -> f64 {
 
 /// The season names `/time set` takes: 0 the northern spring equinox, 1 its summer solstice, 2 autumn, 3 winter.
 pub fn season(name: &str) -> Option<u32> {
-    ["spring", "summer", "autumn", "winter"].iter().position(|&n| n == name).map(|q| q as u32)
+    SEASONS.iter().position(|&n| n == name).map(|q| q as u32)
+}
+pub const SEASONS: [&str; 4] = ["spring", "summer", "autumn", "winter"];
+
+/// The season's name where the home's body-frame up is `up` at world time t (`season_at`'s quarter).
+pub fn season_name(up: DVec3, t: f64, year: f64) -> &'static str {
+    SEASONS[season_at(up, t, year).0 as usize % 4]
 }
 
 /// The first world time from `t` on, whole days later so the clock shows the same hour, nearest the start of

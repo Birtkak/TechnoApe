@@ -2527,6 +2527,12 @@ fn chat_reaches_everyone_and_commands_answer_their_sender() {
     s.tick();
     let a = chat(&links[0]);
     assert!(a.iter().any(|l| l.contains("(day 14, 09:08 at the spawn")), "{a:?}");
+    // and the season where the player stands (bugs/2026-11-25_20-12-18)
+    s.tick();
+    let me = s.clients.iter().find(|c| c.player.name == "ape").unwrap().phys.pos;
+    let up = (me - s.world.bodies[0].centre).normalize();
+    let season = sky::season_name(up, s.world.time, s.world.sky.year);
+    assert!(a.iter().any(|l| l.contains(&format!("here on Terra, {season} (day 14"))), "{season}: {a:?}");
 }
 
 /// `/time` is the clock where the player stands, on any body: noon set on the far side of the home and on Luna is
