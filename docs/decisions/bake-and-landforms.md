@@ -632,7 +632,7 @@ its surplus pours from the crater as counted lava that freezes to basalt. Still 
   over, so a pre-merge branch build's 10 (with `luna` after it) is refused.
 - Bake time 2.0 to 2.5 s for the standard Luna; the map adds 57 MB of RAM; meshing her ground costs about 10 % more per
   job than her hills.
-- **A brighter Luna in Terra's night sky:** `shader.wgsl` `moon_gain` multiplies the sunlight on Luna (an eclipse's copper
+- **A brighter Luna in Terra's night sky:** `shader_light.wgsl` `moon_gain` multiplies the sunlight on Luna (an eclipse's copper
   with it, so an eclipse keeps its ratio to a full moon) by **`MOON_NIGHT_GAIN` = 4.5** (2.6 until 2026-11-25: a crescent
   was still hard to spot, bug 2026-11-25_20-06-42), the developer's to tune, when the camera is in another body's air and
   that body's night (faded in by the sun's height from 0.05 to -0.1), and **`MOON_DAY_GAIN` = 1.6** there by day (1 before).

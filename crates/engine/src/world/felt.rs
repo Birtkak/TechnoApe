@@ -197,8 +197,11 @@ impl World {
         if !body.air {
             let top = body.first_air(body.col_height(b.face, b.pos.x, b.pos.y)) as f64 - 0.5;
             let sun = self.dust_temp(b, 0.0);
-            // (a map's rock heat, a live crater's lake, where it is hotter)
-            return if body.heat(b.face, b.pos.x, b.pos.y, top).is_some() { sun.max(body.rest_heat(b.face, b.pos.x, b.pos.y, top) as f64) } else { sun };
+            // a live crater's lake where it is hotter: `rest_heat`'s own case, where it differs from the map's rock
+            // (or the no-map default). A map's climate is never maxed in, so it puts no floor under the dust's night
+            let rest = body.rest_heat(b.face, b.pos.x, b.pos.y, top);
+            let lake = rest != body.heat(b.face, b.pos.x, b.pos.y, top).unwrap_or(crate::liquid::AMBIENT);
+            return if lake { sun.max(rest as f64) } else { sun };
         }
         let f = move |_: Col, _: f64| live;
         let mut g = self.ground();
