@@ -3,26 +3,11 @@
 use glam::DVec3;
 use std::time::Instant;
 
-/// A look's model is named `ape <species> <colour>` (data/models, painted by tools/paint_figures.py).
-pub const LOOKS: &str = "ape ";
+pub use engine::net::{look_of, LOOKS};
 /// The clips a player's figure plays (models.rs makes them from the ape's row at the player's own speeds).
 pub const IDLE: &str = "p.idle";
 pub const WALK: &str = "p.walk";
 pub const RUN: &str = "p.run";
-
-/// The look of the player `name` in the universe of `seed`, one of `n`: as good as random, the same on every
-/// client and at every visit, another in another universe.
-// shortcut: worked out from the seed and the name, so a player's look moves when looks are added to data/models;
-// keep it in the server's save (and send it with the roster) once the looks are settled
-pub fn look_of(seed: i32, name: &str, n: usize) -> usize {
-    // FNV-1a over the seed and the name, then a mix so names that differ in their last letter spread
-    let mut h = 0xcbf29ce484222325u64;
-    for b in seed.to_le_bytes().into_iter().chain(name.bytes()) {
-        h = (h ^ b as u64).wrapping_mul(0x100000001b3);
-    }
-    h ^= h >> 32;
-    (h.wrapping_mul(0x9e3779b97f4a7c15) >> 33) as usize % n.max(1)
-}
 
 /// The clip of a figure moving at `speed` m/s over the ground, and the clip's time after `strode` metres walked
 /// in all and `t` seconds: a step's length is the same at any speed, so the feet do not slide.

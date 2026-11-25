@@ -199,6 +199,52 @@ pub enum ToClient {
     /// everything with `phys::ghost` and acts on nothing. Sent on a change only (a join is never one). Last of the
     /// variants, as `Layers`.
     Spectator(bool),
+    /// The other players within `SEE` of this one (ADR 0210), every `NEAR_EVERY` ticks: where each is now, for
+    /// its figure. A spectator is in nobody's. After `Spectator`, as `Layers`.
+    Near(Vec<Mover>),
+    /// Every player's look by id (ADR 0210): the name of its model (`ape <species> <colour>`), kept in the save.
+    /// To everyone when someone joins or changes its look.
+    Looks(Vec<(u32, String)>),
+}
+
+/// Another player as its figure needs it (ADR 0210): the feet, the look's direction level with the ground and its
+/// pitch over it (radians, up positive), what it does (`Mover::GROUND` ...), and `swing`, which counts its digs,
+/// places, strikes and pick-ups (the arm swings when it changes).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct Mover {
+    pub id: u32,
+    pub pos: [f64; 3],
+    pub fwd: [f32; 3],
+    pub pitch: f32,
+    pub state: u8,
+    pub swing: u8,
+}
+
+impl Mover {
+    /// On the ground; flying (creative); its feet in a fluid; sprinting; holding a dig (`ToServer::Dig`).
+    pub const GROUND: u8 = 1;
+    pub const FLYING: u8 = 2;
+    pub const SWIMMING: u8 = 4;
+    pub const SPRINT: u8 = 8;
+    pub const DIGGING: u8 = 16;
+}
+
+/// Ticks between the `ToClient::Near` a player is sent (10 a second).
+pub const NEAR_EVERY: u64 = 2;
+
+/// A look's model is named `ape <species> <colour>` (data/models, painted by tools/paint_figures.py).
+pub const LOOKS: &str = "ape ";
+
+/// The look the player `name` is given when it first joins the universe of `seed` (ADR 0209, ADR 0210), one of
+/// `n`: as good as random, another in another universe.
+pub fn look_of(seed: i32, name: &str, n: usize) -> usize {
+    // FNV-1a over the seed and the name, then a mix so names that differ in their last letter spread
+    let mut h = 0xcbf29ce484222325u64;
+    for b in seed.to_le_bytes().into_iter().chain(name.bytes()) {
+        h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+    }
+    h ^= h >> 32;
+    (h.wrapping_mul(0x9e3779b97f4a7c15) >> 33) as usize % n.max(1)
 }
 
 /// An animal as a client sees it (ADR 0083): `kind` indexes `ToClient::Kinds`, `pos` its feet in body 0's frame,
@@ -303,7 +349,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
         ToClient::Unedit(v) => v.iter().all(ok),
-        ToClient::Spectator(_) => true,
+        ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) => true,
         ToClient::Layers(v) => v.iter().all(|(c, s)| {
             let b = Block { body: c.body(), face: c.face(), pos: glam::IVec3::new(c.i(), c.j(), s.map_or(0, |s| s.z)) };
             ok(&b) && s.is_none_or(|s| crate::blocks::BLOCKS.get(s.block).is_some())
