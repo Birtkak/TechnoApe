@@ -379,6 +379,7 @@ impl Bot {
                 Recv::Msg(ToClient::Furnace { at, f }) => self.furnace = Some((at, f)),
                 // `say /playmode spectator` (ADR 0202): the server's word on it, in the report
                 Recv::Msg(ToClient::Spectator(on)) => self.spectator = on,
+                Recv::Msg(ToClient::Near(_) | ToClient::Looks(_)) => {}
                 Recv::Msg(ToClient::Prospect(v)) => {
                     let heard: Vec<String> = v.iter().map(|(e, b)| format!("[{e:?},{:?}]", engine::ore::BANDS.get(*b as usize).unwrap_or(&"?"))).collect();
                     self.notes.push(format!("{{\"bot\":{:?},\"prospect\":[{}]}}", self.name, heard.join(",")));

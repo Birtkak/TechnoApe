@@ -1067,7 +1067,7 @@ impl App {
         for (w, al) in [(110.0, 0.18), (80.0, 0.22), (52.0, 0.28)] {
             p.rect(cx - w / 2.0, floor - 3.0, w, 6.0, [0.0, 0.0, 0.0, al], 0);
         }
-        let Some(fig) = self.models.picture(crate::models::FIGURE, 1) else { return };
+        let Some(fig) = self.models.picture(&self.models.look, 1).or_else(|| self.models.picture(crate::models::FIGURE, 1)) else { return };
         let size = crate::models::FIGURE_PX as f32;
         let (x, y) = (cx - size / 2.0, floor - size + 4.0);
         // shortcut: the pack is a block of its look's colour behind the shoulders, placed by the ape's proportions;

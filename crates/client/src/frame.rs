@@ -369,9 +369,18 @@ impl App {
                 Recv::Msg(ToClient::Players(ps)) => {
                     // each one's figure sets off from where it is to where this roster puts it (ADR 0209)
                     let now = Instant::now();
-                    self.seen = ps.iter().map(|p| (p.id, crate::looks::Seen::take(self.seen.get(&p.id).copied(), (DVec3::from_array(p.pos), DVec3::from_array(p.fwd.map(f64::from))), now))).collect();
+                    self.seen = ps.iter().map(|p| (p.id, crate::looks::Seen::roster(self.seen.get(&p.id).copied(), (DVec3::from_array(p.pos), DVec3::from_array(p.fwd.map(f64::from))), now))).collect();
                     (self.players, self.globe.others) = (ps.len(), ps);
                 }
+                // those near, ten times a second, with what they do (ADR 0210)
+                Recv::Msg(ToClient::Near(v)) => {
+                    let now = Instant::now();
+                    for m in &v {
+                        let s = crate::looks::Seen::near(self.seen.get(&m.id).copied(), m, now);
+                        self.seen.insert(m.id, s);
+                    }
+                }
+                Recv::Msg(ToClient::Looks(v)) => self.worn = v.into_iter().collect(),
                 Recv::Msg(ToClient::Kinds(k)) => {
                     // shortcut: the creatures file is read here, once on join (small); the server's index wins
                     let rows = engine::creatures::rows(&std::fs::read_to_string("data/creatures.toml").unwrap_or_default()).unwrap_or_default();
@@ -1149,18 +1158,32 @@ impl App {
         // each in the look its name has in this universe
         let looks = &self.models.looks;
         let seed = self.seed;
-        let look = |name: &str| looks.get(crate::looks::look_of(seed, name, looks.len())).cloned().unwrap_or_else(|| crate::models::FIGURE.into());
-        let my_name = self.globe.others.iter().find(|o| o.id == self.globe.id).map_or_else(|| self.args.s("name", "player"), |o| o.name.clone());
-        self.models.look = look(&my_name);
+        // a look is the one the server keeps for the player (ADR 0210), when this client has its model; else, and
+        // on a server of before, the one its name has in this universe
+        let worn = &self.worn;
+        let look = |id: u32, name: &str| {
+            let kept = worn.get(&id).filter(|n| looks.binary_search(n).is_ok()).cloned();
+            kept.or_else(|| looks.get(crate::looks::look_of(seed, name, looks.len())).cloned()).unwrap_or_else(|| crate::models::FIGURE.into())
+        };
+        let me = self.globe.id;
+        let my_name = self.globe.others.iter().find(|o| o.id == me).map_or_else(|| self.args.s("name", "player"), |o| o.name.clone());
+        self.models.look = look(me, &my_name);
         let clock = self.start.elapsed().as_secs_f64();
+        let item = |id: u16| (id != 0).then(|| engine::items::ITEMS.name(id).to_string());
         let mut figures = Vec::new();
         if self.third() && self.home() != Menu::Title && p.pos.distance(eye.pos) > 0.6 {
+            use engine::net::Mover;
+            let feet = eye.pos - eye.up * phys::EYE;
             let speed = (self.me.vel - eye.up * self.me.vel.dot(eye.up)).length();
-            let (clip, t) = crate::looks::clip_at(speed, self.me.on_ground && !self.flying, self.strode, clock);
-            figures.push(crate::models::Figure { look: self.models.look.clone(), body: cf, at: eye.pos - eye.up * phys::EYE - p.pos, fwd: eye.fwd, up: eye.up, clip, t, pass: self.models.hand });
+            let wet = self.world.water_surface(feet + eye.up * (phys::HEIGHT * 0.5)).is_some();
+            let state = if self.flying { Mover::FLYING } else { 0 } | if self.me.on_ground { Mover::GROUND } else { 0 } | if wet { Mover::SWIMMING } else { 0 };
+            let (clip, t, lean) = crate::looks::clip_at(speed, state, self.strode, clock);
+            let held = self.inv.get(self.slot).copied().flatten().and_then(|s| item(s.item));
+            let pitch = eye.fwd.dot(eye.up).clamp(-1.0, 1.0).asin() as f32;
+            figures.push(crate::models::Figure { look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd: eye.fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing, lean, item: held });
         }
         // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
-        let (play, me) = (self.run == "play", self.globe.id);
+        let play = self.run == "play";
         for o in self.globe.others.iter().filter(|o| play && o.id != me) {
             let Some(s) = self.seen.get_mut(&o.id) else { continue };
             let (feet, fwd, speed) = s.at(now);
@@ -1170,9 +1193,21 @@ impl App {
             if feet.distance(cam.0) > 128.0 {
                 continue;
             }
-            // shortcut: the roster does not say who flies or swims: whoever moves walks
-            let (clip, t) = crate::looks::clip_at(speed, true, s.strode, clock + o.id as f64 * 0.37);
-            figures.push(crate::models::Figure { look: look(&o.name), body, at: feet - cam.0, fwd, up: (feet - b.centre).normalize_or(DVec3::Z), clip, t, pass: crate::proxy::holder(&proxies, o.id) as u32 });
+            let (clip, t, lean) = crate::looks::clip_at(speed, s.state, s.strode, clock + o.id as f64 * 0.37);
+            figures.push(crate::models::Figure {
+                look: look(o.id, &o.name),
+                body,
+                at: feet - cam.0,
+                fwd,
+                up: (feet - b.centre).normalize_or(DVec3::Z),
+                clip,
+                t,
+                pass: crate::proxy::holder(&proxies, o.id) as u32,
+                pitch: s.pitch,
+                swing: s.swing_at(now, clock),
+                lean,
+                item: item(o.hand),
+            });
         }
         self.models.figures = figures;
         self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| crate::models::Hand { item: n.as_deref(), swing }), &herd, &mut self.fx, &mut self.audio);

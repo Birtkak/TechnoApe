@@ -1,7 +1,8 @@
-//! The players' looks and their figures' motion (ADR 0209): which species and colour of ape a player is in a
-//! universe, and where another player's figure is between two rosters.
+//! The players' looks and their figures' motion (ADR 0209, ADR 0210): which species and colour of ape a player
+//! is, and where another player's figure is between two messages of the server.
+use engine::net::{Mover, NEAR_EVERY, TICK_HZ};
 use glam::DVec3;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub use engine::net::{look_of, LOOKS};
 /// The clips a player's figure plays (models.rs makes them from the ape's row at the player's own speeds).
@@ -9,49 +10,88 @@ pub const IDLE: &str = "p.idle";
 pub const WALK: &str = "p.walk";
 pub const RUN: &str = "p.run";
 
-/// The clip of a figure moving at `speed` m/s over the ground, and the clip's time after `strode` metres walked
-/// in all and `t` seconds: a step's length is the same at any speed, so the feet do not slide.
-pub fn clip_at(speed: f64, grounded: bool, strode: f64, t: f64) -> (&'static str, f64) {
+/// How far a swimmer's figure lies forward (radians from upright), and how fast its legs kick at rest in the
+/// water (of the walk's pace).
+pub const SWIM_LEAN: f32 = 1.2;
+const TREAD: f64 = 0.35;
+
+/// The clip of a figure moving at `speed` m/s that does `state` (`Mover`'s bits), the clip's time after `strode`
+/// metres moved in all and `t` seconds, and how far it lies forward: a walker's step is as long at any speed, so
+/// its feet do not slide; a swimmer lies in the water and kicks; a flyer or a faller stands.
+pub fn clip_at(speed: f64, state: u8, strode: f64, t: f64) -> (&'static str, f64, f32) {
     use engine::phys::{SPRINT, WALK as V};
     match speed {
-        _ if !grounded => (IDLE, t),
-        v if v > V * (1.0 + SPRINT) * 0.5 => (RUN, strode / (V * SPRINT)),
-        v if v > 0.3 => (WALK, strode / V),
-        _ => (IDLE, t),
+        _ if state & Mover::SWIMMING != 0 && state & Mover::GROUND == 0 => (WALK, strode / V + t * TREAD, SWIM_LEAN),
+        _ if state & Mover::GROUND == 0 => (IDLE, t, 0.0),
+        v if v > V * (1.0 + SPRINT) * 0.5 => (RUN, strode / (V * SPRINT), 0.0),
+        v if v > 0.3 => (WALK, strode / V, 0.0),
+        _ => (IDLE, t, 0.0),
     }
 }
 
-/// Another player as the rosters tell it (once a second, ADR 0117): eased from where its figure was at the last
-/// roster to where that roster put it, over `SPAN`.
-// shortcut: its figure is up to a roster late; send the players' moves at the tick's rate to those near when
-// the server's writer is free
+/// Another player as the server tells it: eased from where its figure was at the last message to where that
+/// message put it, over `span`. Near ones come in `ToClient::Near` ten times a second with what they do; the
+/// rest (and all of them from a server of before ADR 0210) in the roster once a second (ADR 0117).
 #[derive(Clone, Copy, Debug)]
 pub struct Seen {
     pub from: (DVec3, DVec3),
     pub to: (DVec3, DVec3),
     pub at: Instant,
     pub span: f64,
-    /// Metres its figure has walked in all: its walk clip's time.
+    /// Metres its figure has moved in all: its walk clip's time.
     pub strode: f64,
+    /// When a `Near` last told of it; then `state`, `pitch` and `swing` are the server's.
+    pub live: Option<Instant>,
+    pub state: u8,
+    pub pitch: f32,
+    pub swing: u8,
+    /// When its `swing` last changed: its arm's swing starts there.
+    pub swung: Option<Instant>,
 }
 
-/// Seconds a figure takes to the newest roster's place: a little over the second between rosters, so a walker
-/// is still on its way when the next comes and never stands in between (the review of ADR 0209).
+/// Seconds a figure takes to the roster's place: a little over the second between rosters, so a walker is still
+/// on its way when the next comes and never stands in between (the review of ADR 0209).
 pub const SPAN: f64 = 1.1;
+/// The same for a `Near`: half again its 0.1 s, so one late or lost does not stop the figure.
+pub const NEAR_SPAN: f64 = NEAR_EVERY as f64 / TICK_HZ * 1.5;
+/// A `Near` this old no longer holds: the player went out of sight, and the roster moves its figure again.
+const LIVE: Duration = Duration::from_millis(500);
 
-/// A jump this long between two rosters is a teleport: the figure is put there, not walked there.
+/// A jump this long between two messages is a teleport: the figure is put there, not walked there.
 const JUMP_M: f64 = 30.0;
 
 impl Seen {
-    /// The roster's newest `(feet, fwd)` at `now`.
-    pub fn take(was: Option<Seen>, to: (DVec3, DVec3), now: Instant) -> Seen {
+    /// The newest `(feet, fwd)` at `now`, to be reached in `span`.
+    pub fn take(was: Option<Seen>, to: (DVec3, DVec3), now: Instant, span: f64) -> Seen {
         match was {
             Some(s) if s.to.0.distance(to.0) < JUMP_M => {
                 let from = (s.at(now).0, s.at(now).1);
-                Seen { from, to, at: now, span: SPAN, strode: s.strode }
+                Seen { from, to, at: now, span, ..s }
             }
-            _ => Seen { from: to, to, at: now, span: SPAN, strode: 0.0 },
+            _ => Seen { from: to, to, at: now, span, strode: 0.0, live: None, state: Mover::GROUND, pitch: 0.0, swing: 0, swung: None },
         }
+    }
+
+    /// The roster's word of it: taken unless a `Near` tells of it these days, which knows better and sooner.
+    pub fn roster(was: Option<Seen>, to: (DVec3, DVec3), now: Instant) -> Seen {
+        match was {
+            Some(s) if s.live.is_some_and(|l| now.duration_since(l) < LIVE) => s,
+            // (out of a `Near`'s sight nothing says what it does: whoever moves walks, its head level)
+            _ => Seen { live: None, state: Mover::GROUND, pitch: 0.0, ..Seen::take(was, to, now, SPAN) },
+        }
+    }
+
+    /// A `Near`'s word of it.
+    pub fn near(was: Option<Seen>, m: &Mover, now: Instant) -> Seen {
+        let to = (DVec3::from_array(m.pos), DVec3::from_array(m.fwd.map(f64::from)));
+        // (the first one after the roster's: put, not walked from where the roster's late figure was)
+        let was = was.filter(|s| s.live.is_some());
+        let swung = match was {
+            Some(s) if s.swing != m.swing => Some(now),
+            Some(s) => s.swung,
+            None => None,
+        };
+        Seen { live: Some(now), state: m.state, pitch: m.pitch, swing: m.swing, swung, ..Seen::take(was, to, now, NEAR_SPAN) }
     }
 
     /// Its feet, its look and its speed at `now`.
@@ -62,12 +102,21 @@ impl Seen {
         }
         (self.from.0.lerp(self.to.0, k), self.from.1.lerp(self.to.1, k).normalize_or(self.to.1), self.from.0.distance(self.to.0) / self.span)
     }
+
+    /// How far through its swing its arm is at `now` (0 at rest, 1 at its peak): once after each dig, place,
+    /// strike or pick-up, and again and again while it holds a dig.
+    pub fn swing_at(&self, now: Instant, clock: f64) -> f32 {
+        let hand = &engine::hand::HAND;
+        if self.state & Mover::DIGGING != 0 {
+            return hand.curve(clock % (hand.seconds * 1.2));
+        }
+        self.swung.map_or(0.0, |s| hand.curve(now.duration_since(s).as_secs_f64()))
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     #[test]
     fn a_look_is_kept_per_universe_and_spread_over_the_players() {
@@ -88,23 +137,23 @@ mod tests {
     fn a_figure_walks_from_where_it_was_to_the_newest_roster() {
         let t0 = Instant::now();
         let fwd = DVec3::X;
-        let a = Seen::take(None, (DVec3::ZERO, fwd), t0);
+        let a = Seen::roster(None, (DVec3::ZERO, fwd), t0);
         assert_eq!(a.at(t0 + Duration::from_secs(5)), (DVec3::ZERO, fwd, 0.0), "first seen: it stands where it is");
         // a second later it is 4 m on: half a span after that roster the figure is half way
         let t1 = t0 + Duration::from_secs(1);
-        let b = Seen::take(Some(a), (DVec3::X * 4.0, fwd), t1);
+        let b = Seen::roster(Some(a), (DVec3::X * 4.0, fwd), t1);
         let (p, _, v) = b.at(t1 + Duration::from_secs_f64(SPAN / 2.0));
         assert!((p.x - 2.0).abs() < 1e-9 && (v - 4.0 / SPAN).abs() < 1e-9, "at {p} going {v}");
         // past the span it stands at the roster's place
         assert_eq!(b.at(t1 + Duration::from_secs(3)), (DVec3::X * 4.0, fwd, 0.0));
         // a roster that comes early (a change of hand) starts from where the figure is, not from the last roster
         let t2 = t1 + Duration::from_millis(500);
-        let c = Seen::take(Some(b), (DVec3::X * 6.0, fwd), t2);
+        let c = Seen::roster(Some(b), (DVec3::X * 6.0, fwd), t2);
         assert!((c.at(t2).0.x - b.at(t2).0.x).abs() < 1e-9, "no jump back or ahead: {}", c.at(t2).0);
         // and does not make it lurch: it goes on at about its speed (the review of ADR 0209)
         assert!((3.0..5.0).contains(&c.at(t2).2), "going {}", c.at(t2).2);
         // a teleport is not walked
-        let d = Seen::take(Some(c), (DVec3::X * 500.0, fwd), t2 + Duration::from_secs(1));
+        let d = Seen::roster(Some(c), (DVec3::X * 500.0, fwd), t2 + Duration::from_secs(1));
         assert_eq!(d.at(t2 + Duration::from_secs(1)).0, DVec3::X * 500.0);
     }
 
@@ -112,7 +161,7 @@ mod tests {
     #[test]
     fn a_walker_never_stands_between_its_rosters() {
         let t0 = Instant::now();
-        let mut s = Seen::take(None, (DVec3::ZERO, DVec3::X), t0);
+        let mut s = Seen::roster(None, (DVec3::ZERO, DVec3::X), t0);
         for k in 1..8u64 {
             // rosters a second apart, give or take a frame; just before each the figure still walks
             let late = Duration::from_millis(1000 * k + if k % 2 == 0 { 16 } else { 0 });
@@ -120,16 +169,52 @@ mod tests {
                 let v = s.at(t0 + late - Duration::from_millis(1)).2;
                 assert!((3.0..5.0).contains(&v), "before roster {k} it goes {v} m/s");
             }
-            s = Seen::take(Some(s), (DVec3::X * 4.0 * k as f64, DVec3::X), t0 + late);
+            s = Seen::roster(Some(s), (DVec3::X * 4.0 * k as f64, DVec3::X), t0 + late);
         }
     }
 
+    /// ADR 0210: a near player's figure follows `Near` a tenth of a second behind, the roster's older word of it
+    /// is passed over, and it is the roster's again once no `Near` tells of it.
     #[test]
-    fn the_clip_is_by_the_speed_and_its_time_by_the_metres_walked() {
+    fn a_near_player_follows_the_tenths_not_the_roster() {
+        let t0 = Instant::now();
+        let ms = Duration::from_millis;
+        let mover = |x: f64, state: u8, swing: u8| Mover { id: 7, pos: [x, 0.0, 0.0], fwd: [1.0, 0.0, 0.0], pitch: 0.3, state, swing };
+        let mut s = Seen::roster(None, (DVec3::ZERO, DVec3::X), t0);
+        // it walks 4.3 m/s: a `Near` every 100 ms
+        for k in 1..=20u64 {
+            s = Seen::near(Some(s), &mover(0.43 * k as f64, Mover::GROUND, 0), t0 + ms(100 * k));
+        }
+        let now = t0 + ms(2050);
+        let (p, _, v) = s.at(now);
+        assert!((4.3 * 2.05 - p.x) < 0.9, "at most a fifth of a second behind: {} of {}", p.x, 4.3 * 2.05);
+        assert!((3.5..5.0).contains(&v), "going {v}");
+        assert_eq!((s.state, s.pitch), (Mover::GROUND, 0.3));
+        // the roster's word, a second old in its making, does not pull it back
+        let r = Seen::roster(Some(s), (DVec3::X * 4.0, DVec3::X), now);
+        assert_eq!((r.to.0, r.at(now).0), (s.to.0, s.at(now).0));
+        // a dig: its arm swings from the moment the count changed, once
+        let d = Seen::near(Some(s), &mover(8.6, Mover::GROUND, 1), t0 + ms(2100));
+        assert_eq!(s.swing_at(t0 + ms(2100), 0.0), 0.0);
+        let peak = (1..20).map(|k| d.swing_at(t0 + ms(2100 + 20 * k), 0.0)).fold(0.0f32, f32::max);
+        assert!(peak > 0.8 && d.swing_at(t0 + ms(2100) + Duration::from_secs(3), 0.0) == 0.0, "peak {peak}");
+        // out of sight: after half a second without a `Near` the roster moves it again, walking, its head level
+        let far = Seen::roster(Some(s), (DVec3::X * 20.0, DVec3::X), now + ms(600));
+        assert_eq!((far.to.0, far.live, far.pitch), (DVec3::X * 20.0, None, 0.0));
+    }
+
+    #[test]
+    fn the_clip_is_by_what_it_does_and_its_time_by_the_metres_moved() {
         use engine::phys::{SPRINT, WALK as V};
-        assert_eq!(clip_at(0.0, true, 7.0, 3.0), (IDLE, 3.0));
-        assert_eq!(clip_at(V, true, V * 2.0, 3.0), (WALK, 2.0), "two seconds of walking is two seconds of the walk");
-        assert_eq!(clip_at(V * SPRINT, true, V * SPRINT * 2.0, 3.0), (RUN, 2.0));
-        assert_eq!(clip_at(V, false, 7.0, 3.0), (IDLE, 3.0), "in the air it does not walk");
+        let g = Mover::GROUND;
+        assert_eq!(clip_at(0.0, g, 7.0, 3.0), (IDLE, 3.0, 0.0));
+        assert_eq!(clip_at(V, g, V * 2.0, 3.0), (WALK, 2.0, 0.0), "two seconds of walking is two seconds of the walk");
+        assert_eq!(clip_at(V * SPRINT, g | Mover::SPRINT, V * SPRINT * 2.0, 3.0), (RUN, 2.0, 0.0));
+        assert_eq!(clip_at(V, 0, 7.0, 3.0), (IDLE, 3.0, 0.0), "in the air it does not walk");
+        assert_eq!(clip_at(30.0, Mover::FLYING, 7.0, 3.0), (IDLE, 3.0, 0.0), "nor flying");
+        // a swimmer lies forward and kicks, also at rest; wading with its feet down it walks upright
+        let (clip, t, lean) = clip_at(0.0, Mover::SWIMMING, 0.0, 10.0);
+        assert!(clip == WALK && t > 0.0 && lean == SWIM_LEAN);
+        assert_eq!(clip_at(V, Mover::SWIMMING | g, V * 2.0, 3.0), (WALK, 2.0, 0.0));
     }
 }

@@ -259,6 +259,29 @@ pub struct Figure {
     pub clip: &'static str,
     pub t: f64,
     pub pass: u32,
+    /// Its head's pitch over the ground (radians, up positive), how far through its swing its right arm is (0 at
+    /// rest, 1 at the peak), how far it lies forward (a swimmer; radians), and the item in its hand (ADR 0210).
+    pub pitch: f32,
+    pub swing: f32,
+    pub lean: f32,
+    pub item: Option<String>,
+}
+
+/// The figure's head, and how far its arm rises forward at a swing's peak (radians).
+const HEAD: &str = "head";
+const SWING_ARM: f32 = 1.4;
+
+/// A figure's pose with its head pitched and its right arm swung (ADR 0210): the head turned about its neck by
+/// `pitch` (radians, up positive), the arm raised forward about its shoulder by `swing` (0 at rest, 1 at the peak).
+fn tweak(m: &Model, poses: &mut [Mat4], pitch: f32, swing: f32) {
+    let mut turn = |name: &str, a: f32| {
+        if let Some(i) = m.parts.iter().position(|p| p.name == name) {
+            let c = Vec3::from(m.parts[i].pivot);
+            poses[i] = poses[i] * Mat4::from_translation(c) * Mat4::from_rotation_x(a) * Mat4::from_translation(-c);
+        }
+    };
+    turn(HEAD, -pitch);
+    turn(ARM, -swing * SWING_ARM);
 }
 
 /// The clip each `herds::Mind` plays, by its number: stand, graze, wander, flee, sleep.
@@ -750,7 +773,8 @@ impl Models {
         // feet, as tall as the player's box and its middle on the player's, as its shadow's boxes (proxy.rs), its +z
         // along the look
         // shortcut: empty-handed, the head level; hang the held item on the arm and pitch the head when wanted
-        let mut passes = std::collections::BTreeMap::new();
+        // (by model and place in its instances: the shadows' body to pass, the head's pitch, the arm's swing)
+        let mut tweaks: std::collections::BTreeMap<(usize, usize), (u32, f32, f32)> = std::collections::BTreeMap::new();
         for g in &self.figures {
             let Some(m) = by_name(&g.look).or_else(|| by_name(FIGURE)) else { continue };
             let l = &self.list[m].0;
@@ -759,8 +783,27 @@ impl Models {
             let turn = cams.get(g.body).map_or(DMat3::IDENTITY, |c| c.1);
             let f = DMat4::from_mat3(turn) * DMat4::from_cols(g.up.cross(z).extend(0.0), g.up.extend(0.0), z.extend(0.0), g.at.extend(1.0));
             let fit = Mat4::from_scale(Vec3::splat(engine::phys::HEIGHT as f32 / (hi.y - lo.y).max(1e-3))) * Mat4::from_translation(-Vec3::new((lo.x + hi.x) * 0.5, lo.y, (lo.z + hi.z) * 0.5));
-            passes.insert((m, inst[m].len()), g.pass);
-            inst[m].push((l.model.clips.iter().position(|k| k.name == g.clip), g.t, f.as_mat4() * fit, g.body as u32, 1.0));
+            // a swimmer lies forward about its middle
+            let mid = Vec3::Y * (engine::phys::HEIGHT as f32 * 0.5);
+            let whole = f.as_mat4() * Mat4::from_translation(mid) * Mat4::from_rotation_x(g.lean) * Mat4::from_translation(-mid) * fit;
+            let clip = l.model.clips.iter().position(|k| k.name == g.clip);
+            tweaks.insert((m, inst[m].len()), (g.pass, g.pitch, g.swing));
+            inst[m].push((clip, g.t, whole, g.body as u32, 1.0));
+            // what it holds, when a model has its name: in its right hand, standing in the fist, turned with the arm
+            let held_by = g.item.as_deref().and_then(|n| drawn(&self.list, n)).zip(l.model.parts.iter().position(|p| p.name == ARM));
+            if let Some((i, a)) = held_by {
+                let mut pose = l.model.pose(clip.map(|c| l.model.clips[c].name.as_str()), g.t as f32);
+                tweak(&l.model, &mut pose, g.pitch, g.swing);
+                let hand = whole * pose[a];
+                let part = &l.model.parts[a];
+                let at = hand.transform_point3(Vec3::new(part.size[0] as f32 * 0.5, 0.0, part.size[2] as f32 * 0.5));
+                let [x, y, z] = [hand.x_axis, hand.y_axis, hand.z_axis].map(|v| v.truncate().normalize_or_zero());
+                let s = self.list[i].0.model.item.unwrap_or(engine::models::ITEM_M);
+                let o = at - (x + z) * (s * 0.5) - y * (s * 0.25);
+                let cell = Mat4::from_cols((x * s).extend(0.0), (y * s).extend(0.0), (z * s).extend(0.0), o.extend(1.0));
+                tweaks.insert((i, inst[i].len()), (g.pass, 0.0, 0.0));
+                inst[i].push((idle(i), t, cell * self.list[i].0.held(), g.body as u32, 1.0));
+            }
         }
         // the effects' particles with a model look: at `size` times the model, resting on its first part's foot
         for (name, p) in fx.models() {
@@ -858,8 +901,12 @@ impl Models {
             // (then each painted box's: its part's, then the box's own frame)
             let poses: Vec<Vec<Mat4>> = list
                 .iter()
-                .map(|(c, t, _, _, _)| {
+                .enumerate()
+                .map(|(k, (c, t, _, _, _))| {
                     let mut p = l.model.pose(c.map(|c| l.model.clips[c].name.as_str()), *t as f32);
+                    if let Some(w) = tweaks.get(&(m, k)) {
+                        tweak(&l.model, &mut p, w.1, w.2);
+                    }
                     p.extend(l.boxes.iter().map(|(part, f)| p[*part] * *f).collect::<Vec<_>>());
                     p
                 })
@@ -872,7 +919,7 @@ impl Models {
                 for (k, (_, _, x, body, s)) in list.iter().enumerate() {
                     let r = (*x * sc(*s) * poses[k][pi]).transpose();
                     // (a figure too: its own shadow's boxes would shade it, ADR 0208)
-                    let hand = if held == Some((m, k)) { self.hand } else { passes.get(&(m, k)).copied().unwrap_or(0) };
+                    let hand = if held == Some((m, k)) { self.hand } else { tweaks.get(&(m, k)).map_or(0, |w| w.0) };
                     self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: *body, _p: [hand, 0] });
                 }
                 if let Some((_, _, x)) = bare.filter(|_| pi < rest.len() && arm(owner(pi))) {
@@ -912,7 +959,7 @@ fn picture_view(l: &Loaded) -> (f32, f32) {
 /// one, nearly level; both from its painting when it has painted boxes.
 fn pictures(l: &Loaded, paint: Option<&engine::models::Painting>) -> [Option<crate::sprite::Sprite>; 2] {
     let (yaw, pitch) = picture_view(l);
-    let figure = (l.name == FIGURE).then(|| crate::sprite::sprite(&l.model, paint, FIGURE_PX, 22.0, 8.0)).flatten();
+    let figure = (l.name == FIGURE || l.name.starts_with(crate::looks::LOOKS)).then(|| crate::sprite::sprite(&l.model, paint, FIGURE_PX, 22.0, 8.0)).flatten();
     [crate::sprite::sprite(&l.model, paint, ICON_PX, yaw, pitch), figure]
 }
 
@@ -1677,6 +1724,33 @@ want {want:?}");
         let filled: usize = fig.runs.iter().map(|r| r.2 as usize).sum();
         assert!(filled > (FIGURE_PX as usize).pow(2) / 8, "it fills its square: {filled} px");
         assert!(l.pictures[0].is_some(), "and a slot's");
+    }
+
+    /// ADR 0210: a figure's head looks up with its player and its right arm rises forward on a swing; the rest of
+    /// it stays as its clip has it.
+    #[test]
+    fn a_figures_head_pitches_and_its_arm_swings() {
+        let l = shipped(FIGURE);
+        let part = |n: &str| l.model.parts.iter().position(|p| p.name == n).unwrap();
+        let (head, arm, body) = (part(HEAD), part(ARM), part("body"));
+        let rest = l.model.pose(None, 0.0);
+        let mut p = rest.clone();
+        tweak(&l.model, &mut p, 0.6, 1.0);
+        // the middle of the face (the head's +z side) rises and the neck stays put
+        let size = |i: usize| Vec3::new(l.model.parts[i].size[0] as f32, l.model.parts[i].size[1] as f32, l.model.parts[i].size[2] as f32);
+        let face = size(head) * Vec3::new(0.5, 0.5, 1.0);
+        let neck = Vec3::from(l.model.parts[head].pivot);
+        assert!(p[head].transform_point3(face).y > rest[head].transform_point3(face).y + 0.02, "the face rises");
+        assert!(p[head].transform_point3(neck).distance(rest[head].transform_point3(neck)) < 1e-4, "about the neck");
+        // the hand (the arm's foot) goes forward and up, the shoulder stays
+        let hand = size(arm) * Vec3::new(0.5, 0.0, 0.5);
+        let (was, now) = (rest[arm].transform_point3(hand), p[arm].transform_point3(hand));
+        assert!(now.z > was.z + 0.2 && now.y > was.y + 0.1, "the hand from {was} to {now}");
+        assert_eq!(p[body], rest[body]);
+        // level and at rest nothing changes
+        let mut q = rest.clone();
+        tweak(&l.model, &mut q, 0.0, 0.0);
+        assert!(q.iter().zip(&rest).all(|(a, b)| a.abs_diff_eq(*b, 1e-5)));
     }
 
     /// ADR 0116: every model of `data/models` together stays under `MAX_MQUADS` with 30 % to spare.
