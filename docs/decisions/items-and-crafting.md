@@ -428,6 +428,21 @@ and swing alone. The top is drawn with the same draft model, knob and all, until
 Alternatives rejected: one block of 1 x 2 cells as a shape (models and collision are per cell; a pair of rows is the
 least change). Open: a falling block that knocks one half out leaves the other (rare; a check in the fall could take it).
 
+### Real buckets: copper, water only [draft real-buckets, 2026-11-26]
+Bug 2026-11-25_20-17-58: survival needs a bucket that is an item, to take a fluid and pour it elsewhere. A `bucket`
+is made at the workbench from 3 copper ingots (`["I I", " I "]`): copper is the first metal (progression.md) and a
+bucket is hammered sheet, not cast. In hand, the place button on a fluid takes up to a block of it (`liquid::U`) out
+of the liquid sim into the full bucket of that fluid (a shallow cell fills it part way; the units it holds are kept
+in the stack's payload, and the water ledger counts them); the place button on a face with a full one pours its
+units into the cell there, where they flow as any water. The server decides both (`ToServer::Bucket`). Items are
+data: an empty bucket names the heat its metal `melts` at, a full one its fluid and the empty one (`full`). A fluid
+that pours at or over the empty one's `melts` may have no full row (refused at load), and taking it is refused with
+a chat line: the copper bucket holds no lava (copper melts at 1085 C, lava pours at 1150 C), so lava waits for a
+metal or a ceramic that survives it. Survival's invisible V bucket no longer scoops (only pours what an old save
+held); creative's is unchanged. A full bucket from `/give` holds nothing: poured, it is an empty bucket again. One thrown onto creative's grid books its water as removed.
+Alternatives rejected: whole blocks only (a spread sea is under a block deep almost everywhere, so it was refused
+nearly always); a wooden bucket (no plank work is watertight yet). Open: a bucket's look (drawn as copper and as ice).
+
 ## Block patterns with parts [0039]
 
 - A block's look can be a shader pattern drawn by `texel` in `crates/client/src/shader.wgsl`: plain, grass, stone and
