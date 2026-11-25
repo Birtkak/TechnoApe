@@ -1715,7 +1715,16 @@ impl App {
         if ghost != self.ghost_of || thing != self.ghost_thing {
             let verts = match thing {
                 Some((b, th)) => hud::thing_ghost(&self.world, &gpu.still, b, &th, [255, 255, 255, 150]),
-                None => ghost.map(|(s, c)| hud::ghost(&self.world, &s, c)).unwrap_or_default(),
+                None => ghost
+                    .map(|(s, c)| {
+                        // a block with snow in eighths on it: the outline is the snow's (ADR 0189)
+                        let over = Block { body: s.body, face: s.face, pos: s.min + glam::IVec3::Z };
+                        match self.world.snow.seen.get(&World::col(over)).filter(|l| s.min == s.max && l.z == over.pos.z) {
+                            Some(l) => hud::slab(&self.world, over, l.top, c),
+                            None => hud::ghost(&self.world, &s, c),
+                        }
+                    })
+                    .unwrap_or_default(),
             };
             gpu.queue.write_buffer(&gpu.ghost_buf, 0, bytemuck::cast_slice(&verts));
             (self.ghost_n, self.ghost_of, self.ghost_thing) = (verts.len() as u32, ghost, thing);

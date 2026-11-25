@@ -737,6 +737,23 @@ pub fn ghost(world: &World, s: &Shape, colour: [u8; 4]) -> Vec<GhostVert> {
     out
 }
 
+/// The outline of a layer in eighths (snow, ADR 0189) lying in air cell `b`: the cell's box from its floor up
+/// to `top` of it (bug 2026-11-25_20-15-39: the outline was the block under the snow).
+pub fn slab(world: &World, b: engine::world::Block, top: f32, colour: [u8; 4]) -> Vec<GhostVert> {
+    let mut out = ghost(world, &Shape::one(b), colour);
+    let v = |g: &GhostVert| glam::Vec3::from_array(g.pos);
+    let corners: Vec<glam::Vec3> = out.iter().map(v).collect();
+    for g in &mut out {
+        let p = v(g);
+        // its column's other corner: the same way from the body's middle, nearer or further
+        let Some(q) = corners.iter().find(|q| q.normalize().cross(p.normalize()).length() < 1e-5 && (q.length() - p.length()).abs() > 1e-3) else { continue };
+        if p.length() > q.length() {
+            g.pos = q.lerp(p, top).to_array();
+        }
+    }
+    out
+}
+
 /// One hotbar slot: the block's colour and, in survival, how many are held.
 /// The compass (docs/design/navigation.md): a strip top middle showing 60 degrees either side of `heading`
 /// (degrees east of north). The four winds by their letters, north in the accent, the four between them
@@ -1609,6 +1626,22 @@ mod tests {
         assert_eq!(ghost(&w, &brush, [255; 4]).len(), 24 * 8, "a 2 x 2 x 2 cube shows its 24 outer faces");
         let big = Shape { max: b.pos + IVec3::new(31, 31, 1), kind: Kind::Box, ..Shape::one(b) };
         assert!(ghost(&w, &big, [255; 4]).len() <= GHOST_MAX);
+    }
+
+    /// Snow in eighths is outlined as a slab (bug 2026-11-25_20-15-39): the cell's box from its floor to `top`.
+    #[test]
+    fn a_slab_is_the_cell_cut_at_its_top() {
+        let w = World::new(6144, 256, 1);
+        let body = &w.bodies[0];
+        let b = Block { body: 0, face: 2, pos: IVec3::new(3000, 3000, 1500) };
+        let r = |v: &GhostVert| glam::Vec3::from_array(v.pos).length() as f64;
+        let full = ghost(&w, &Shape::one(b), [255; 4]);
+        let half = slab(&w, b, 0.375, [255; 4]);
+        assert_eq!(half.len(), full.len());
+        let (lo, hi) = (body.layer_r(1500.0), body.layer_r(1501.0));
+        let top = half.iter().map(r).fold(0.0, f64::max);
+        assert!((top - (lo + 0.375 * (hi - lo))).abs() < 0.01, "its top at {top}, the floor {lo}");
+        assert!((half.iter().map(r).fold(f64::MAX, f64::min) - lo).abs() < 0.01, "its floor the cell's");
     }
 
     #[test]
