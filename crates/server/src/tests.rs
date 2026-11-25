@@ -1157,38 +1157,61 @@ fn the_grid_makes_its_pattern_from_its_cells_or_nothing_changes() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
-/// A door (ADR 0213): the place button on either cell of a door two high swings both open, the open door walked
-/// through, and back; one the use is on alone swings alone. It does not close on a player, and a survival dig of
-/// an open door drops the door.
+/// A wooden door (ADR 0213; draft one-wooden-door, bug 2026-11-25_20-00-42): one item, placed two blocks tall (its
+/// top half over it, only where that cell is free), the place button on either half swings both, never shut on a
+/// player; digging either half takes both and drops one door.
 #[test]
-fn a_door_swings_open_and_shut_and_not_on_a_player() {
+fn a_wooden_door_is_two_high_swings_as_one_and_digs_as_one() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
-    let (door, open) = (BLOCKS.id("door"), BLOCKS.id("open door"));
+    let id = |n: &str| BLOCKS.id(n);
+    let (door, top, open, open_top) = (id("wooden door"), id("wooden door top"), id("open wooden door"), id("open wooden door top"));
     let (pole, under) = on_land(&s);
     l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Chat("/playmode survival".into()));
+    s.tick();
+    empty_hands(&mut s, 0);
     let low = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
     let high = Block { pos: low.pos + glam::IVec3::Z, ..low };
-    let lone = Block { pos: low.pos + glam::IVec3::new(0, 2, 0), ..low };
-    for b in [low, high, lone] {
-        s.world.set_block(b, door);
+    let over = |b: Block| Block { pos: b.pos + glam::IVec3::Z, ..b };
+    for b in [low, high, over(high)] {
+        s.world.set_block(b, AIR);
     }
+    s.world.set_block(under_of(low), BLOCKS.id("stone"));
+    l.send(ToServer::Chat("/give wooden_door 2".into()));
     s.tick();
-    drain(l);
+    // placed: two high, one door taken
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(low), material: door });
+    s.tick();
+    assert_eq!((s.world.block(low), s.world.block(high)), (door, top));
+    assert_eq!(items::count(&s.clients[0].slots, door), 1);
+    // the place button on the top half swings both, on the lower both back
     l.send(ToServer::Use(high));
     s.tick();
-    assert_eq!((s.world.block(low), s.world.block(high), s.world.block(lone)), (open, open, door));
-    let got = drain(l);
-    assert!([low, high].iter().all(|b| got.iter().any(|m| matches!(m, ToClient::Edits(v) if v.contains(&(*b, open))))), "both cells sent");
+    assert_eq!((s.world.block(low), s.world.block(high)), (open, open_top));
     l.send(ToServer::Use(low));
     s.tick();
-    assert_eq!((s.world.block(low), s.world.block(high)), (door, door));
-    // too far: nothing
-    l.send(ToServer::Move { pos: (pole + DVec3::X * 20.0).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
-    l.send(ToServer::Use(low));
-    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    assert_eq!((s.world.block(low), s.world.block(high)), (door, top));
+    // not where the cell over it is taken
+    let beside = Block { pos: low.pos + glam::IVec3::new(0, 2, 0), ..low };
+    for b in [beside, over(beside)] {
+        s.world.set_block(b, AIR);
+    }
+    s.world.set_block(under_of(beside), BLOCKS.id("stone"));
+    s.world.set_block(over(beside), BLOCKS.id("stone"));
+    l.send(ToServer::Edit { seq: 2, shape: Shape::one(beside), material: door });
     s.tick();
-    assert_eq!(s.world.block(low), door);
+    assert_eq!(s.world.block(beside), AIR, "no room for its top half");
+    // dug open by its top half: both go, one door drops
+    l.send(ToServer::Use(low));
+    s.tick();
+    assert_eq!(s.world.block(high), open_top);
+    l.send(ToServer::Edit { seq: 3, shape: Shape::one(high), material: AIR });
+    s.tick();
+    assert_eq!((s.world.block(low), s.world.block(high)), (AIR, AIR));
+    let dropped: Vec<(u16, u16)> = s.piles.values().flat_map(|p| p.slots.iter().flatten()).map(|x| (x.item, x.n)).collect();
+    assert_eq!(dropped, vec![(door, 1)], "one door drops");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
     // an open door where the player stands stays open
     let p = s.clients[0].phys.pos;
     let feet = s.world.block_at(p + engine::phys::up(&s.world, p) * 0.5);
@@ -1196,17 +1219,46 @@ fn a_door_swings_open_and_shut_and_not_on_a_player() {
     l.send(ToServer::Use(feet));
     s.tick();
     assert_eq!(s.world.block(feet), open, "it would shut on the player");
-    s.world.set_block(feet, AIR);
-    // dug in survival, the open door gives a door
-    l.send(ToServer::Chat("/playmode survival".into()));
-    l.send(ToServer::Use(lone));
+}
+
+/// A chair is sat on (draft ADR sit-on-a-chair, bug 2026-11-25_20-00-56): the place button on one within reach
+/// puts the feet on its seat and tells the client; walking moves it nowhere; the jump stands it up where it stood.
+#[test]
+fn a_chair_is_sat_on_and_the_jump_stands_up() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
-    assert_eq!(s.world.block(lone), open);
-    empty_hands(&mut s, 0);
-    l.send(ToServer::Edit { seq: 1, shape: Shape::one(lone), material: AIR });
+    let chair = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
+    s.world.set_block(chair, BLOCKS.id("chair"));
+    // (a step first: it steps by `Steps` from here)
+    let t0 = s.world.time;
+    let inp = |k: u32, jump: bool| Input { mv: [1.0, 0.0], jump, fwd: [1.0, 0.0, 0.0], t: t0 + k as f64 * phys::DT, ..Default::default() };
+    l.send(ToServer::Steps { first: 1, inputs: vec![inp(1, false)] });
     s.tick();
-    let dropped: Vec<u16> = s.piles.values().flat_map(|p| p.slots.iter().flatten()).map(|x| x.item).collect();
-    assert_eq!((s.world.block(lone), dropped), (AIR, vec![door]), "the door drops, not the open door");
+    let stood = s.clients[0].phys.pos;
+    drain(l);
+    l.send(ToServer::Use(chair));
+    s.tick();
+    let seat = phys::seat_at(&s.world, chair);
+    assert!(s.clients[0].phys.pos.distance(seat) < 1e-9, "on the seat");
+    assert!(drain(l).contains(&ToClient::Seat(Some((seat.to_array(), stood.to_array())))), "told it sits");
+    l.send(ToServer::Steps { first: 2, inputs: (2..40).map(|k| inp(k, false)).collect() });
+    for _ in 0..16 {
+        s.tick();
+    }
+    assert_eq!(s.clients[0].acked, 39);
+    assert!(s.clients[0].phys.pos.distance(seat) < 1e-9, "walking moves it nowhere");
+    l.send(ToServer::Steps { first: 40, inputs: vec![inp(40, true)] });
+    s.tick();
+    s.tick();
+    assert!(s.clients[0].phys.pos.distance(stood) < 1e-9, "stood up where it stood");
+    assert!(drain(l).contains(&ToClient::Seat(None)));
+}
+
+fn under_of(b: Block) -> Block {
+    Block { pos: b.pos - glam::IVec3::Z, ..b }
 }
 
 /// The workbench (ADR 0140): the grid's cells outside the 2 x 2 take nothing until the player uses

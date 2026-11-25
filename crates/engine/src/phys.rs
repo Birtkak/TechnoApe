@@ -417,6 +417,38 @@ pub const GHOST_FLY: f64 = 10.0;
 /// How far over a body's bottom layer (`r0`) a spectator is held: no cells lie under it.
 pub const GHOST_FLOOR: f64 = 2.0;
 
+/// Seated (draft ADR sit-on-a-chair): the eye this far over the feet, which rest on the seat.
+pub const SEAT_EYE: f64 = 0.75;
+/// A seat's height in its block, metres.
+pub const SEAT_H: f64 = 0.45;
+
+/// Where a player sits on the seat block `b` (a chair): its feet on the seat, in the middle of the cell.
+pub fn seat_at(world: &World, b: Block) -> DVec3 {
+    let c = world.block_centre(b);
+    c + up(world, c) * (SEAT_H - 0.5)
+}
+
+/// A seated player's step (draft ADR sit-on-a-chair), `(seat, stand)` its feet on the seat and where it stood
+/// before: held on the seat with no speed, only the look turning; the jump or the down key stands it up where it
+/// stood. True: it stood up. (A player in a chair's cell is inside a solid block: the physics' step never runs.)
+pub fn sit(p: &mut Player, (seat, stand): (DVec3, DVec3), inp: &Input) -> bool {
+    p.vel = DVec3::ZERO;
+    if inp.jump || inp.down {
+        p.pos = stand;
+        return true;
+    }
+    p.pos = seat;
+    p.on_ground = true;
+    let look = DVec3::new(inp.fwd[0] as f64, inp.fwd[1] as f64, inp.fwd[2] as f64);
+    if look.is_finite() && look != DVec3::ZERO {
+        p.fwd = tangent(look, p.up, p.fwd);
+    }
+    if inp.turn != 0.0 {
+        p.fwd = turned(p.up, inp.turn as f64, p.fwd);
+    }
+    false
+}
+
 /// A spectator's step at the input's own world time (`Input::t`), as `step_at`: where a frame crossing lands
 /// depends on where the bodies are, so the client and the server step it at the same moment.
 pub fn ghost_at(world: &mut World, p: &mut Player, inp: &Input, dt: f64) {

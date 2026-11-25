@@ -317,6 +317,15 @@ pub fn breaks(was: u16, now: u16) -> bool {
     BLOCKS.solid(was) && (!BLOCKS.solid(now) || BLOCKS.get(now).is_some_and(|d| d.rubble_of == Some(was))) && !swings(was, now)
 }
 
+/// The other half of the two-block thing whose half `old` was in cell `b` (a wooden door and its top, draft ADR
+/// one-wooden-door): the cell over or under it while it still holds that half, else None.
+pub fn partner(world: &World, b: Block, old: u16) -> Option<Block> {
+    let d = BLOCKS.get(old)?;
+    let (dz, want) = d.above.map(|a| (1, a)).or(d.below.map(|u| (-1, u)))?;
+    let p = Block { pos: b.pos + IVec3::new(0, 0, dz), ..b };
+    (p.pos.z >= 0 && world.block(p) == want).then_some(p)
+}
+
 /// Whether `was` going to `now` is a door swinging (ADR 0213): `now` is the twin `was` opens into.
 pub fn swings(was: u16, now: u16) -> bool {
     BLOCKS.get(was).is_some_and(|d| d.opens == Some(now))

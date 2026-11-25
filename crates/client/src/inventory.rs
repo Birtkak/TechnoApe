@@ -397,7 +397,8 @@ impl App {
     /// the crafting screen the recipe viewer's: every one whose name holds the search, those with a recipe first.
     pub(crate) fn grid_items(&self) -> Vec<u16> {
         let q = self.inv_query.to_lowercase();
-        let named = ITEMS.all().filter(|&i| ITEMS.name(i).to_lowercase().contains(&q));
+        // (not a block that drops another: an open door, a door's top half)
+        let named = ITEMS.all().filter(|&i| ITEMS.name(i).to_lowercase().contains(&q) && BLOCKS.get(i).is_none_or(|d| d.drops.is_none()));
         if self.crafting() {
             let mut v: Vec<u16> = named.collect();
             v.sort_by_key(|&i| RECIPES.making(i).is_none() && RECIPES.work_making(i).is_none());
@@ -438,7 +439,7 @@ impl App {
         let on_top = before.pos == hit.pos + glam::IVec3::Z && (before.face, before.body) == (hit.face, hit.body);
         let block_in_hand = !self.hammer && !self.bucket && self.inv.get(self.slot).copied().flatten().is_some_and(|s| BLOCKS.get(s.item).is_some());
         let door = |d: &engine::blocks::Def| d.opens.is_some() && !(on_top && block_in_hand);
-        (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| d.window.is_some() || door(d))).then_some(hit)
+        (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| d.window.is_some() || door(d) || d.seat && !(on_top && block_in_hand))).then_some(hit)
     }
 
     /// The bed aimed at that the place button would claim with the hand empty (draft death's cost; the server
@@ -453,8 +454,9 @@ impl App {
     pub(crate) fn use_block(&mut self) {
         let Some(b) = self.use_target() else { return };
         self.link.send(ToServer::Use(b));
-        // a door swings (ADR 0213): the server's edit shows it, no window opens
-        if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.opens.is_some()) {
+        // a door swings (ADR 0213): the server's edit shows it, no window opens; a chair is sat on, the server's
+        // `Seat` says so (draft ADR sit-on-a-chair)
+        if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.opens.is_some() || d.seat) {
             return;
         }
         if RECIPES.furnace(self.world.block(b)).is_some() {
@@ -677,7 +679,9 @@ impl App {
     /// else a stack of it goes into the slot in hand.
     pub(crate) fn pick_block(&mut self) {
         let Some((hit, _)) = self.aim.filter(|_| self.creative) else { return };
+        // (an open door or a door's top half picks the door: what it drops)
         let m = self.world.block(hit);
+        let m = BLOCKS.get(m).and_then(|d| d.drops).unwrap_or(m);
         if !ITEMS.known(m) {
             return;
         }
