@@ -124,6 +124,8 @@ impl Server {
                 heard: self.tick,
                 maps: Vec::new(),
                 fluid: engine::fluids::WATER,
+                swing: 0,
+                last: Input::default(),
             });
         }
         let mut changed: Vec<(Block, u16)> = Vec::new();
@@ -212,6 +214,13 @@ impl Server {
                         self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), before, (0, 0));
                         // a grid a save kept full (it was saved while the screen was open) goes into the pack
                         self.uncraft(i);
+                        // its look (ADR 0212): the one it wore, while it is listed, else its first
+                        let name = &self.clients[i].player.name;
+                        if !name.is_empty() && !self.looks.is_empty() && !self.worn.get(name).is_some_and(|l| self.looks.contains(l)) {
+                            let first = self.looks[engine::net::look_of(self.seed, name, self.looks.len())].clone();
+                            self.worn.insert(name.clone(), first);
+                        }
+                        self.looks_due = true;
                         let line = format!("{} joined", self.clients[i].player.name);
                         self.say(line);
                     }
@@ -264,6 +273,7 @@ impl Server {
                         }
                         let ok = self.edit(i, &shape, material, &mut changed);
                         self.clients[i].done.push((seq, ok));
+                        self.clients[i].swing = self.clients[i].swing.wrapping_add(ok as u8);
                         // the dig is done: its hold ends, and the others' cracks with it
                         if ok && self.clients[i].hold.shape() == Some(shape) {
                             self.clients[i].hold.done();
@@ -279,10 +289,12 @@ impl Server {
                     Recv::Msg(ToServer::Take { seq, at }) => {
                         let ok = self.take(i, at);
                         self.clients[i].done.push((seq, ok));
+                        self.clients[i].swing = self.clients[i].swing.wrapping_add(ok as u8);
                     }
                     Recv::Msg(ToServer::Bucket { seq, at, fill }) => {
                         let ok = self.bucket(i, at, fill);
                         self.clients[i].done.push((seq, ok));
+                        self.clients[i].swing = self.clients[i].swing.wrapping_add(ok as u8);
                     }
                     Recv::Msg(ToServer::Creative(on)) => {
                         let c = &mut self.clients[i];
@@ -376,6 +388,7 @@ impl Server {
                     let inp = vitals::gate(inp, c.vitals.hunger, c.creative);
                     let before = c.phys;
                     let sprinted = phys::step(&self.world, &mut c.phys, &inp, phys::DT);
+                    c.last = inp;
                     live(c, &self.world, &before, &inp, sprinted, &mut deaths);
                 }
                 c.player.pos = c.phys.pos.to_array();
@@ -711,6 +724,14 @@ impl Server {
                 c.link.send(ToClient::Players(players.iter().filter(|(ghost, p)| !ghost || p.id == c.player.id).map(|p| p.1.clone()).collect()));
             }
         }
+        // every connected player's look (ADR 0212), when one joined or changed; a spectator's to itself only
+        if std::mem::take(&mut self.looks_due) && !self.looks.is_empty() {
+            let worn: Vec<(bool, u32, &String)> = self.clients.iter().filter_map(|c| Some((c.spectator, c.player.id, self.worn.get(&c.player.name)?))).collect();
+            for c in &self.clients {
+                c.link.send(ToClient::Looks(worn.iter().filter(|(ghost, id, _)| !ghost || *id == c.player.id).map(|(_, id, l)| (*id, (*l).clone())).collect()));
+            }
+        }
+        self.send_near();
         self.tick += 1;
         if let Some((path, every)) = &self.autosave {
             if self.tick % every == 0 {
@@ -735,6 +756,38 @@ impl Server {
             if let Err(e) = self.rec.as_mut().unwrap().flush() {
                 eprintln!("[technoape-server] recording stopped: {e}");
                 self.rec = None;
+            }
+        }
+    }
+
+    /// Every `NEAR_EVERY` ticks, each client the other players within `SEE` of its feet (ADR 0212), a spectator
+    /// never one of them; nothing to one with nobody near.
+    pub(super) fn send_near(&self) {
+        if self.tick % engine::net::NEAR_EVERY != 0 {
+            return;
+        }
+        let world = &self.world;
+        let movers: Vec<(DVec3, engine::net::Mover)> = self
+            .clients
+            .iter()
+            .filter(|c| !c.spectator)
+            .map(|c| {
+                use engine::net::Mover;
+                let p = &c.phys;
+                let up = phys::up(world, p.pos);
+                let bit = |on: bool, b: u8| if on { b } else { 0 };
+                let state = bit(p.on_ground, Mover::GROUND)
+                    | bit(c.creative && c.last.fly > 0.0, Mover::FLYING)
+                    | bit(world.fluid_surface(p.pos + up * (engine::phys::HEIGHT * 0.5)).is_some(), Mover::SWIMMING)
+                    | bit(c.last.sprint, Mover::SPRINT)
+                    | bit(c.hold.shape().is_some(), Mover::DIGGING);
+                (p.pos, Mover { id: c.player.id, pos: p.pos.to_array(), fwd: p.fwd.as_vec3().to_array(), pitch: c.player.pitch, state, swing: c.swing })
+            })
+            .collect();
+        for c in &self.clients {
+            let near: Vec<engine::net::Mover> = movers.iter().filter(|(p, m)| m.id != c.player.id && (*p - c.phys.pos).length() < engine::net::SEE).map(|m| m.1).collect();
+            if !near.is_empty() {
+                c.link.send(ToClient::Near(near));
             }
         }
     }
@@ -833,6 +886,7 @@ fn queued_step(c: &mut Client, world: &mut World, warp: u64, dead: bool, deaths:
     let inp = vitals::gate(inp, c.vitals.hunger, c.creative);
     let before = c.phys;
     let sprinted = phys::step_at(world, &mut c.phys, &inp, phys::DT);
+    c.last = inp;
     live(c, world, &before, &inp, sprinted, deaths);
     (c.acked, c.player.pitch) = (seq, inp.pitch);
     true

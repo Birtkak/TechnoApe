@@ -153,8 +153,8 @@ class Figure(pc.Model):
 
 # ---------------------------------------------------------------- recipes
 
-def coat(ramp, seed, base=3.0, top=2.4, streak=0.45):
-    """Fur or hide: lit on top, from shade at a box's foot to light at its top, soft strands down the sides."""
+def coat(ramp, seed, base=3.0, top=2.4, streak=0.45, h=None):
+    """Fur or hide (`h`: a part-wide height to shade by, so stacked boxes share one gradient): lit on top, from shade at a box's foot to light at its top, soft strands down the sides."""
     def p(s):
         x, y, z = (int(v) for v in s.p)
         n = (rnd(seed, s.f, x, y, z) - 0.5) * 0.9
@@ -163,7 +163,7 @@ def coat(ramp, seed, base=3.0, top=2.4, streak=0.45):
         elif s.f == "bottom":
             t = base - 1.2
         else:
-            t = base - 0.8 + 2.0 * s.up() + (rnd(seed, "st", x, z, y // 3) - 0.5) * streak * 1.6
+            t = base - 0.8 + 2.0 * (s.p[1] / h if h else s.up()) + (rnd(seed, "st", x, z, y // 3) - 0.5) * streak * 1.6
         return R(ramp, t + n * 0.3)
     return p
 
@@ -241,8 +241,8 @@ SPECIES = {
                     arm=(8, 6, 8), leg=(3, 8, 9, 2), face=(6.0, 4.0, 4.0), eyes=(3.2, 6.0), chest=None),
     "chimp": dict(skin="chimp skin", body=((4, 4, 2), (12, 16, 7)), head=((4, 3, 3), (0, 4, 0), (12, 11, 11)),
                   arm=(6, 4, 6), leg=(3, 6, 7, 1), face=(5.0, 5.5, 4.5), eyes=(2.5, 6.0), chest=None),
-    "orangutan": dict(skin="orangutan skin", body=((6, 4, 3), (20, 16, 12)), head=((4, 3, 3), (1, 4, 0), (12, 11, 10)),
-                      arm=(7, 5, 8), leg=(3, 7, 8, 1), face=(4.0, 5.0, 5.0), eyes=(1.8, 6.5), chest=None),
+    "orangutan": dict(skin="orangutan skin", body=((4, 4, 3), (12, 16, 10)), head=((4, 3, 3), (1, 4, 0), (12, 11, 10)),
+                      arm=(8, 4, 8), leg=(4, 5, 8, 1), face=(4.0, 5.0, 5.0), eyes=(1.8, 6.5), chest=None),
     "mandrill": dict(skin="mandrill skin", body=((4, 4, 2), (16, 15, 8)), head=((4, 3, 3), (0, 4, 0), (12, 11, 10)),
                      arm=(5, 4, 8), leg=(4, 7, 8, 0), face=(4.0, 3.5, 6.5), eyes=(2.2, 7.0), chest=None),
 }
@@ -304,13 +304,18 @@ def look(m, species, fur_ramp):
             return R(skin_ramp, 3.0 + 0.2 * y + (rnd(species, "face", int(x), int(y)) - 0.5) * 0.4)
         return None
     eyes = lambda s: (eye("+z", hx + c - ex, ey, 0.9)(s) or eye("+z", hx + c + ex, ey, 0.9)(s))
-    m.add("head", (hx, 0, hz), (hw, hh, hd), over(fur, eyes, face))
+    if species == "gorilla":  # the crest is the head itself: one coat, shaded by the part's height, stepping up 1 px to the back
+        hfur = coat(fur_ramp, (species, "fur"), streak=0.45, h=hh + 4)
+        m.add("head", (hx, 0, hz), (hw, hh, hd), over(hfur, eyes, face))
+    else:
+        m.add("head", (hx, 0, hz), (hw, hh, hd), over(fur, eyes, face))
     front = hz + hd
     nostrils = lambda s: R(skin_ramp, 0.5) if s.f == "+z" and abs(s.q[1] - s.size[1] + 1.5) < 0.6 and abs(abs(s.q[0] - s.size[0] / 2) - 1.2) < 0.6 else None
     mouth = lambda s: R(skin_ramp, 0.6) if s.f == "+z" and abs(s.q[1] - 1.2) < 0.5 and abs(s.q[0] - s.size[0] / 2) < s.size[0] / 2 - 1 else None
     if species == "gorilla":
-        m.add("head", (hx + 2, hh, hz + 1), (hw - 4, 2, hd - 2), coat(fur_ramp, (species, "crest"), base=2.8))  # the crest
-        m.add("head", (hx + 4, hh + 2, hz + 2), (hw - 8, 2, hd - 5), coat(fur_ramp, (species, "crest top"), base=2.6))
+        crest = coat(fur_ramp, (species, "fur"), streak=0.45, h=hh + 4)  # a narrow ridge along the skull's middle, in the head's coat
+        m.add("head", (hx + c - 4, hh, hz), (8, 2, hd - 2), crest)  # a low ridge, behind the brow
+        m.add("head", (hx + c - 4, hh + 2, hz), (8, 2, 6), crest)  # twice as high at the back at the back
         m.add("head", (hx + 1, 6.5, front), (hw - 2, 2, 1), skin("brow", 1.6))
         m.add("head", (hx + c - 4, 0.5, front), (8, 5, 2), over(skin("muzzle", 2.4), nostrils, mouth))
     elif species == "chimp":
@@ -320,8 +325,8 @@ def look(m, species, fur_ramp):
         m.add("head", (hx + c - 3, 0, front), (6, 5, 3), over(skin("muzzle", 4.2), mouth, lambda s: R(skin_ramp, 5) if s.f == "top" else None))
     elif species == "orangutan":
         rim = lambda s: R(skin_ramp, 2.2) if s.f == "+z" and (s.q[0] < 0.8 or s.q[0] > s.size[0] - 0.8 or s.q[1] > s.size[1] - 0.8) else None
-        for x in (hx - 3, hx + hw - 1):  # the cheek pads framing the face
-            m.add("head", (x, 0.5, front - 2), (4, 10, 3), over(skin(("pad", x), 3.8), rim))
+        for x in (hx - 2, hx + hw - 1):  # the thin cheek pads framing the face
+            m.add("head", (x, 1.5, front - 1), (3, 7, 2), over(skin(("pad", x), 2.4), rim))
         m.add("head", (hx + c - 3, 0, front), (6, 4, 2), over(skin("muzzle", 3.0), mouth))
     elif species == "mandrill":
         def snout(s):
@@ -346,7 +351,7 @@ def look(m, species, fur_ramp):
     for arm, inner, x0 in (("arm_l", "-x", 1 - ox), ("arm_r", "+x", ox + 3 - t)):
         m.add(arm, (x0, 8, az), (t, al - 8, ad), armfur)
         if species == "orangutan":  # long shaggy hair over the upper arm
-            m.add(arm, (x0 - 1, al * 0.4, az - 1), (t + 2, round(al * 0.55), ad + 2), coat(fur_ramp, (arm, "shag"), base=2.6, streak=1.6))
+            m.add(arm, (x0 - (inner == "+x"), al * 0.4, az - 1), (t + 1, round(al * 0.55), ad + 2), coat(fur_ramp, (arm, "shag"), base=2.6, streak=1.6))
         knuckles = lambda s, inner=inner: R(skin_ramp, 4.6) if s.f not in (inner, "bottom") and s.q[1] < 1.2 and int(s.p[2]) % 2 == 0 else None
         m.add(arm, (x0, 3, az), (t, 5, ad), over(skin((arm, "palm"), 2.6), knuckles))
         for k in range(nf):

@@ -102,6 +102,11 @@ pub struct Save {
     /// it asks generation again at the load's tide, as every save before it did.
     #[serde(skip)]
     pub gens: Vec<i64>,
+    /// Every player's look by name (ADR 0212: the model `ape <species> <colour>` it wears), sorted by name: a ninth
+    /// tail, written (with the eight before it) only when there is any; a save without it loads with none, and each
+    /// player is given its first look again when it joins.
+    #[serde(skip)]
+    pub looks: Vec<(String, String)>,
 }
 
 /// `Liquids::chambers` and `Liquids::erupted`.
@@ -118,7 +123,7 @@ impl From<Save21> for Save {
     /// Terra and Luna, as a 21 or older names them.
     fn from(s: Save21) -> Save {
         let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen } = s;
-        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new() }
+        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new() }
     }
 }
 
@@ -379,7 +384,8 @@ impl Save21 {
 impl Save {
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut b = postcard::to_allocvec(self).expect("a save serialises");
-        let gens = !self.gens.is_empty();
+        let looks = !self.looks.is_empty();
+        let gens = !self.gens.is_empty() || looks;
         let ground = self.ground != GroundTail::default() || gens;
         let snow = self.snow != engine::snow::State::default() || ground;
         let crust = !self.crust.is_empty() || snow;
@@ -409,6 +415,9 @@ impl Save {
         }
         if gens {
             b.extend(postcard::to_allocvec(&self.gens).expect("the generated shares serialise"));
+        }
+        if looks {
+            b.extend(postcard::to_allocvec(&self.looks).expect("the looks serialise"));
         }
         b
     }
@@ -448,8 +457,17 @@ impl Save {
                                                                                                 Ok((g, gens)) => {
                                                                                                     s.ground = g;
                                                                                                     if !gens.is_empty() {
-                                                                                                        match postcard::from_bytes(gens) {
-                                                                                                            Ok(v) => s.gens = v,
+                                                                                                        match postcard::take_from_bytes(gens) {
+                                                                                                            Ok((v, looks)) => {
+                                                                                                                s.gens = v;
+                                                                                                                // the looks (ADR 0212): unread, each player is given its first again
+                                                                                                                if !looks.is_empty() {
+                                                                                                                    match postcard::from_bytes(looks) {
+                                                                                                                        Ok(l) => s.looks = l,
+                                                                                                                        Err(e) => eprintln!("the save's looks ({} bytes) unread, given again: {e}", looks.len()),
+                                                                                                                    }
+                                                                                                                }
+                                                                                                            }
                                                                                                             Err(e) => eprintln!("the save's generated shares ({} bytes) unread, asked again: {e}", gens.len()),
                                                                                                         }
                                                                                                     }
