@@ -1892,6 +1892,9 @@ impl App {
         } else if self.menu == Some(Menu::Book) {
             self.book_draw(&mut paint);
             self.menu_boxes.clear();
+        } else if self.loading.is_some() {
+            // a world being made or fetched is a plain loading screen: no menu's buttons under it
+            self.menu_boxes.clear();
         } else if let Some(m) = self.menu {
             let cause = self.dead.clone().unwrap_or_default();
             if m == Menu::Dead {
@@ -1947,12 +1950,7 @@ impl App {
         // a new world's bake or a server's map under way: the stage and a bar across the foot of the screen
         if let Some(l) = &self.loading {
             let (stage, f) = l.progress.get();
-            let (bw, bh, y) = ((lw * 0.5).min(720.0), 14.0, lh - 120.0);
-            let x = (lw - bw) / 2.0;
-            let s = format!("{}: {stage}  {:.0}%", l.what, f * 100.0);
-            paint.text(x, y - hud::LINE - 6.0, &s, [1.0, 1.0, 1.0, 0.95]);
-            paint.rect(x - 2.0, y - 2.0, bw + 4.0, bh + 4.0, [0.0, 0.0, 0.0, 0.6], 0);
-            paint.rect(x, y, bw * f, bh, [0.45, 0.8, 0.4, 0.95], 0);
+            hud::loading(&mut paint, l.what, &stage, f);
         }
         // the bug report's form over everything, the menus too
         if let Some(b) = &self.bug {

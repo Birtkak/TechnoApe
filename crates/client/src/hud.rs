@@ -549,6 +549,22 @@ pub const TINTS: [[f32; 3]; 8] = [
     [1.0, 0.42, 0.38],  // red
 ];
 pub const ACTION: u8 = 255;
+
+/// A world being made or fetched: the screen dimmed, the game's name, what is done (`what`), the stage and a
+/// bar with its share, centred, and nothing to press.
+pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32) {
+    p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.02, 0.05, 0.55], 0);
+    let (bw, bh) = ((p.w * 0.5).min(720.0), 14.0);
+    let (x, y) = ((p.w - bw) / 2.0, p.h * 0.55);
+    logo(p, (p.w - 9.0 * 7.0 * 12.0) / 2.0, y - 200.0, 12.0);
+    let title = what.to_uppercase();
+    p.text_px((p.w - title.len() as f32 * ADV * PX * 1.5) / 2.0, y - 60.0, &title, CYAN, PX * 1.5);
+    let s = format!("{stage}  {:.0}%", f * 100.0);
+    p.text_px((p.w - s.len() as f32 * ADV * PX) / 2.0, y - LINE - 6.0, &s, [0.85, 0.9, 0.95, 1.0], PX);
+    cut(p, x - 3.0, y - 3.0, bw + 6.0, bh + 6.0, PANEL);
+    p.rect(x, y, bw * f.clamp(0.0, 1.0), bh, [0.42, 0.86, 0.45, 0.95], 0);
+}
+
 pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], tones: &[u8], hint: &str, hover: Option<usize>, caret: bool, first: usize, ease: (f32, f32)) {
     // the world a little darker under any menu but the title's, whose backdrop is the picture
     if title != GAME_NAME {
