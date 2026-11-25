@@ -281,7 +281,9 @@ impl Server {
             *self.item_made.entry(m).or_default() += 1;
         }
         // the kept tool worn away (its `leaves` came back): told as a dig's is (ADR 0213)
-        for &worn in used.iter().filter(|&&m| ITEMS.get(m).is_some_and(|d| d.tool.is_some())) {
+        // (only a kept cell's: a tool a recipe takes as an ingredient is used up, not worn)
+        let kept = |m: u16| r.cells.iter().zip(&r.kept).any(|(cell, &k)| k && cell.as_ref().is_some_and(|any| any.contains(&m)));
+        for &worn in used.iter().filter(|&&m| kept(m) && ITEMS.get(m).is_some_and(|d| d.tool.is_some())) {
             self.events.push(Event::Worn { item: worn, by: c.player.id });
         }
         *self.item_made.entry(r.out.0).or_default() += made as i64 * r.out.1 as i64;
