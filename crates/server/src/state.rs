@@ -99,6 +99,9 @@ impl Server {
             fires_changed: Vec::new(),
             events: Vec::new(),
             loads: Default::default(),
+            looks: looks_listed(std::path::Path::new("data/models")),
+            worn: BTreeMap::new(),
+            looks_due: false,
         }
     }
 
@@ -216,6 +219,7 @@ impl Server {
         s.piles_changed.clear();
         s.taken =save.held.taken.iter().map(|(b, y)| (key(*b), *y)).collect();
         s.item_made = s.held_now();
+        s.worn = save.looks.iter().cloned().collect();
         s.loaded = Some(save);
         s
     }
@@ -255,6 +259,7 @@ impl Server {
             snow: if self.world.snow.bare() { Default::default() } else { self.world.snow.state() },
             ground: (self.world.water.ground_extra, self.world.water.rim, self.world.water.aquifer.iter().map(|(&k, c)| (k, c.clone())).collect()),
             gens: self.world.water.gens(),
+            looks: self.worn.iter().map(|(n, l)| (n.clone(), l.clone())).collect(),
         }
     }
 

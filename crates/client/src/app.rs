@@ -179,6 +179,8 @@ pub(crate) struct App {
     /// player has walked on the ground in all: its own figure's walk.
     pub(crate) seen: std::collections::BTreeMap<u32, crate::looks::Seen>,
     pub(crate) strode: f64,
+    /// Every player's look by id, as the server keeps them (`ToClient::Looks`, ADR 0212).
+    pub(crate) worn: std::collections::BTreeMap<u32, String>,
     /// An F10 row's look up to its sight (radians) and when it was asked, taken when the server's teleport lands
     /// within `play::SIGHT_S`, else dropped.
     pub(crate) sight_pitch: Option<(f64, std::time::Instant)>,

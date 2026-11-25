@@ -717,6 +717,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         person: 0,
         seen: Default::default(),
         strode: 0.0,
+        worn: Default::default(),
         sight_pitch: None,
         looks: Default::default(),
         fx,
