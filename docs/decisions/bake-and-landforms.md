@@ -227,6 +227,27 @@ its surplus pours from the crater as counted lava that freezes to basalt. Still 
 - **Open:** the frequency and the volume are defaults, not the developer's; a lake that follows the chamber's
   pressure; an `Event` with sound, ash and glow; explosive eruptions after gases.
 
+### An eruption is an event: 20 m3/s, ash, a fountain, glow and a rumble [draft eruption-event, 2026-11-25]
+The developer (bugs/2026-11-25_20-16-52): "eruptions don't do a whole lot". At 1 m3/s the 4 km planet's 1,650 m3
+took 28 minutes and was a trickle at the lip; nothing else showed. Now: `eruption.effuse` is 20 m3/s (a small
+basaltic fissure's), so that eruption pours for some 80 s and its flow runs down the cone while one watches (the
+small planet's 64 m3 in 3 s). The lava is poured at a flank vent (`volcano::vent`): the first column out along the
+ray from the crater's middle through its lip whose ground stands 8 layers under the lip's (within three crater
+radii). Poured on the lip itself at that rate it heaped over the rim a block or two above and ran back into the
+crater, where it stored the lake's generated lava and the chamber's (lava's `counted_of` went negative, some 6,000
+m3 of the lake froze); from the vent, seed 1337's 4 km volcano had lava on 500 surface columns up to 33 m from the
+vent after 40 s, none underground, the ledger whole. Each second a conduit is open the server sends `Event::Erupt { at }` (the events'
+tenth kind, at the crater's lake surface) to every client, however far (as `Edit`: a plume is seen from afar); the
+client plays `data/effects.toml`'s group `eruption` there for 1.2 s (`ash plume`: dark squares rising 9 m/s and
+spreading for 7 to 12 s; `lava fountain`: glowing squares thrown 8 to 16 m/s up a cone of 18 degrees, falling back;
+`eruption glow` over the lake; the glowing rows light as lamps) and `data/sounds.toml`'s `eruption` (a boom and a
+roar) in the head, fainter the further off, as thunder. Replaces: 0196's `effuse` 1 m3/s and its "no sound, ash or
+glow" and its pour on the lip. A world of generation 10 on erupts by these numbers from now (its recordings with an
+eruption in them replay differently). Open: the rate and the look are Claude's defaults (taste); the lake still does
+not rise; no quake; **the flow itself was not seen in a film**: the server holds it on the surface, but neither a
+`run=stand` nor a played run's filmstrip over the crater showed lava outside the lake (the plume, glow and sound do
+show), so the client's drawing of stored lava far from the spawn wants a look by the renderer's owner.
+
 ### Locked hashes and byte-identity
 
 - Terra's map bytes at seed 5, n 256 (v6 and v5 of it): `16ee32bb94308b73`, `065e789cbd17a892`, `5bfb7a403005f7d7`;

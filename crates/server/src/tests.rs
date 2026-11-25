@@ -5149,6 +5149,40 @@ fn an_eruption_on_the_server_comes_the_same_to_the_tick_twice() {
     assert!(a == b, "the same eruption twice");
 }
 
+/// An eruption is an event (bugs/2026-11-25_20-16-52, draft ADR eruption-event): each second its conduit is open
+/// every client, however far, is told of it at its crater's lake (`Event::Erupt`, its plume, glow and rumble), and
+/// its lava pours fast enough to run down the cone while one watches (tens of cubic metres a second, not one).
+#[test]
+fn an_eruption_tells_every_client_each_second_and_pours_fast() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked(768, engine::bodies::moon_columns(768), 2, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    let k = s.world.force_eruption(s.world.bodies[0].centre).expect("a live volcano");
+    let c = s.world.bodies[0].craters()[k].clone();
+    let lake = engine::world::Block { body: 0, face: c.face, pos: glam::IVec3::new(c.at.0.floor() as i32, c.at.1.floor() as i32, c.lake.unwrap()) };
+    let (mut told, mut open_s, mut poured_5s) = (0, 0, None);
+    for _ in 0..30 * TICK_HZ as usize {
+        s.tick();
+        for m in drain(&l) {
+            if let ToClient::Events(v) = m {
+                told += v.iter().filter(|e| **e == engine::events::Event::Erupt { at: lake }).count();
+            }
+        }
+        if s.tick % TICK_HZ as u64 == 0 && s.world.water.chambers[k].1 {
+            open_s += 1;
+            if open_s == 5 {
+                poured_5s = Some(s.world.water.erupted);
+            }
+        }
+    }
+    let far = s.world.block_centre(lake).distance(s.clients[0].phys.pos);
+    assert!(far > engine::events::PERCEIVE, "the client stands {far:.0} m off");
+    assert!(open_s > 0 && told >= open_s, "told {told} times over {open_s} open seconds");
+    // (a chamber spent within five seconds poured faster still)
+    assert!(poured_5s.map_or(open_s < 5, |n| n >= 50 * U), "five seconds poured {poured_5s:?}");
+}
+
 /// A recording started from a save taken mid-eruption replays to the same hash: the recording carries the save's
 /// tails (the chambers, the heats, what was booked), so the replay's chamber is open and pours as the recorded one.
 #[test]

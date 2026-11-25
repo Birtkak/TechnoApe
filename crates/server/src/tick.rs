@@ -570,7 +570,7 @@ impl Server {
             }
             // the volcanoes' chambers fill and erupt by the same clock (draft eruptions): their lava is poured in
             // the water's columns, which the step below runs and sends; the warning and the eruption are chat lines
-            // shortcut: a chat line to everyone, no sound, ash or glow, until an `Event` of its own has effects
+            // and each second a conduit is open its `Event::Erupt` at the crater's lake: the clients' ash, glow and rumble
             for (k, stage) in self.world.erupt(self.warp as f64) {
                 let b = &self.world.bodies[0];
                 let c = &b.craters()[k];
@@ -581,6 +581,12 @@ impl Server {
                     engine::world::Stage::Erupts => format!("{at} erupts"),
                     engine::world::Stage::Ends => format!("{at} is quiet again"),
                 });
+            }
+            let b = &self.world.bodies[0];
+            for (k, c) in b.craters().iter().enumerate() {
+                if let (Some(l), Some((_, true))) = (c.lake, self.world.water.chambers.get(k)) {
+                    self.events.push(Event::Erupt { at: Block { body: 0, face: c.face, pos: glam::IVec3::new(c.at.0.floor() as i32, c.at.1.floor() as i32, l) } });
+                }
             }
         }
         // water finds the new gaps of every column an edit changed, then flows: as many steps as the physics
@@ -824,7 +830,7 @@ impl Server {
     }
 
     /// Each client is sent, in their order and in parts of at most `EDITS_PART`, the events it can perceive
-    /// (ADR 0149): every `Edit` and `Fall`, as their edits go to every client (the effects of a cave-in
+    /// (ADR 0149): every `Edit`, `Fall` and `Erupt`, as their edits go to every client (and a plume is seen from afar) (the effects of a cave-in
     /// 300 m off played before the list, and play still), and of the rest those within `events::PERCEIVE` of
     /// it (where a player's own happened, where that player is) and every one of its own.
     pub(super) fn send_events(&self, events: &[Event]) {
@@ -834,7 +840,7 @@ impl Server {
         for c in &self.clients {
             let near = |p: DVec3| p.distance(c.phys.pos) <= engine::events::PERCEIVE;
             let sees = |e: &Event| match e {
-                Event::Edit { .. } | Event::Fall { .. } => true,
+                Event::Edit { .. } | Event::Fall { .. } | Event::Erupt { .. } => true,
                 _ if e.by() == Some(c.player.id) => true,
                 _ => match e.cell() {
                     Some(b) => near(self.world.block_centre(b)),
