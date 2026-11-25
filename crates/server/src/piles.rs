@@ -159,6 +159,7 @@ impl Server {
             return;
         }
         c.knap = (st.item, c.knap.1 + 1, tick);
+        c.swing = c.swing.wrapping_add(1);
         if c.knap.1 < strikes {
             return;
         }
@@ -202,7 +203,7 @@ impl Server {
                 *self.item_made.entry(l.item).or_default() += 1;
             }
         }
-        (c.prospected, c.inv_dirty) = (Some(tick), true);
+        (c.prospected, c.inv_dirty, c.swing) = (Some(tick), true, c.swing.wrapping_add(1));
         c.link.send(ToClient::Prospect(heard));
     }
 

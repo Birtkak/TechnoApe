@@ -57,6 +57,25 @@ INDEX.md lists every number.
   0013; fields as in `net.rs`].
 - A joining player receives every edit in one message (`shortcut:` chunked sync when worlds grow) [0006].
 
+### The players' looks kept by the server, and their figures ten times a second [draft, 2026-11-25]
+The server lists the looks at its start: the file stems of `data/models/ape *.toml`, sorted (no folder: none,
+then no look is given and no `Looks` sent). A name joining a universe with no look, or one no longer listed, is
+given `list[net::look_of(seed, name, len)]`; the look is kept by name, connected or absent, and saved as the save's
+ninth tail (`Save::looks`, (name, look) sorted by name, written only when there is any; save version stays 22, a
+save without it loads with none). `ToClient::Looks` (every connected player's look by id, a spectator's to itself
+only) goes to everyone on the tick a name joins, a look changes or a player enters or leaves spectator mode; a
+client finds its own id in it. `/look` answers the look and the list; `/look <species> <colour>` (with or without
+`ape `) sets one listed; `/look random` another listed, chosen from the seed, the tick and the name (the replay
+chooses the same), alive or dead, any mode. Looks are not in the state hash. Every `NEAR_EVERY` ticks each client
+is sent `ToClient::Near`: the other players (never a spectator) within `SEE` of its feet, none if nobody: the
+feet (`phys.pos`), `fwd` (the body's look, level with the ground), `pitch` (radians over the ground, up positive,
+as `Input::pitch`), `state` (`GROUND` on_ground; `FLYING` creative with the last step's `fly` over 0; `SWIMMING`
+the feet 5 cm up in a fluid, `World::fluid_surface`; `SPRINT` the last step's gated sprint; `DIGGING` a dig held),
+`swing` (bumped on an applied `Edit`, a counted knapping or prospecting `Strike`, a `Take` and a `Bucket` that
+succeed).
+Replaces: 0209's look worked out on each client from the seed and the name (the client keeps the hash only
+for a server that sends no `Looks`).
+
 ## Input steps and reconciliation
 
 - Numbered steps, each taken once, in order (the Quake/Overwatch model) [0019].

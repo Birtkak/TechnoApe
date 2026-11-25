@@ -2,6 +2,7 @@ use super::*;
 use engine::net::local;
 use std::sync::mpsc::channel;
 
+mod looks;
 mod spectator;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {

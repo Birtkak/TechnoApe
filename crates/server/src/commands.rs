@@ -134,6 +134,8 @@ impl Server {
                 "  /hurt <points>       takes health: 2 points a segment",
                 "  /journal [entry      your journal's entries; sets one",
                 "    unknown|noticed|known]  (known notices what it points at)",
+                "  /look [species colour]  your look and the looks there are;",
+                "    [random]           sets one, or another at random",
                 "  /help                this list",
                 "Creative: double space flies, the wheel sets the speed.",
             ]
@@ -366,6 +368,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let c = &mut self.clients[i];
                 if was != spectator {
                     c.link.send(ToClient::Spectator(spectator));
+                    self.looks_due = true;
                 }
                 (c.creative, c.spectator, c.inv_dirty) = (creative, spectator, true);
                 format!("play mode: {}", if spectator { "spectator" } else { mode(creative) })
@@ -517,6 +520,34 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     self.events.push(Event::Edit { at: b, was, now: id, by });
                 }
                 format!("placed {name}: {} blocks, five ahead of you at face {} {} {}, layer {}", put.len(), foot.face, foot.pos.x, foot.pos.y, foot.pos.z)
+            }
+            // a look (ADR 0210): any mode, alive or dead
+            Some("look") => {
+                let name = self.clients[i].player.name.clone();
+                let short = |l: &str| l.strip_prefix(engine::net::LOOKS).unwrap_or(l).to_string();
+                let all = self.looks.iter().map(|l| short(l)).collect::<Vec<_>>().join(", ");
+                if self.looks.is_empty() || name.is_empty() {
+                    return "this server has no looks (data/models/ape *.toml)".into();
+                }
+                let now = self.worn.get(&name).cloned();
+                let asked = w[1..].join(" ").to_lowercase();
+                let to = match asked.as_str() {
+                    "" => return format!("your look is {}\n  /look <species colour> or random: {all}", now.as_deref().map_or("none".into(), short)),
+                    // another, from the seed, the tick and the name: a replay chooses the same
+                    "random" => {
+                        let n = self.looks.len();
+                        let k = engine::net::look_of(self.seed ^ self.tick as i32, &name, n);
+                        let k = if Some(&self.looks[k]) == now.as_ref() { (k + 1) % n } else { k };
+                        self.looks[k].clone()
+                    }
+                    a => match self.looks.iter().find(|l| **l == a || short(l) == a) {
+                        Some(l) => l.clone(),
+                        None => return format!("no look '{a}': {all}"),
+                    },
+                };
+                self.worn.insert(name, to.clone());
+                self.looks_due = true;
+                format!("your look is {}", short(&to))
             }
             Some(other) => format!("unknown command /{other}\n  /help lists the commands"),
         }
