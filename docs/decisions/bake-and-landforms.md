@@ -632,10 +632,14 @@ its surplus pours from the crater as counted lava that freezes to basalt. Still 
   over, so a pre-merge branch build's 10 (with `luna` after it) is refused.
 - Bake time 2.0 to 2.5 s for the standard Luna; the map adds 57 MB of RAM; meshing her ground costs about 10 % more per
   job than her hills.
-- **A brighter Luna in Terra's night sky:** `shader.wgsl` `moon_gain` multiplies the sunlight on Luna (an eclipse's copper
-  with it, so an eclipse keeps its ratio to a full moon) by **`MOON_NIGHT_GAIN` = 2.6**, the developer's to tune, only when
-  the camera is in another body's air and that body's night (faded in by the sun's height from 0.05 to -0.1). By day, from
-  space, in orbit round Luna and standing on it the gain is 1. Luna's size, phases, the CPU's `moon_col` moonlight on
+- **A brighter Luna in Terra's night sky:** `shader_light.wgsl` `moon_gain` multiplies the sunlight on Luna (an eclipse's copper
+  with it, so an eclipse keeps its ratio to a full moon) by **`MOON_NIGHT_GAIN` = 4.5** (2.6 until 2026-11-25: a crescent
+  was still hard to spot, bug 2026-11-25_20-06-42), the developer's to tune, when the camera is in another body's air and
+  that body's night (faded in by the sun's height from 0.05 to -0.1), and **`MOON_DAY_GAIN` = 1.6** there by day (1 before).
+  From space, in orbit round Luna and standing on it the gain is 1. Since the same day an **aureole** round Luna at night in the air
+  (`shader_sky_fx.wgsl` `moon_aureole`, `MOON_HALO` = 0.5, the developer's to tune): on the sky only, by the square
+  root of her lit share and the sunlight left at her centre (none in a lunar eclipse), falling off over 2.5 of her
+  radii, so a crescent a few pixels wide is found. Luna's size, phases, the CPU's `moon_col` moonlight on
   Terra's ground and Terra's own light are untouched. (also rendering-and-lighting.md)
 - Open: `Ev::Start` should name Luna's map when recordings next change (a recording from a seed replays on this build's Luna;
   a `shortcut:`); a ragged shoreline of the maria would come from more crust noise at the basins' rims; the ambient term

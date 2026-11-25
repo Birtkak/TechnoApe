@@ -793,9 +793,11 @@ Open: the developer's look at it in play; from orbit at small windows the cells'
   middle. The sun's pairs lie on the disc's diagonals in a frame from the local up. A repeated lamp end takes the
   earlier ray's answer; the glass tint is the mean of the rays that got out. Up to 2 to 4 rays a lamp for the three
   strongest. At a bounce's hit (`seen`): one ray to the sun and one a lamp (`one_ray`).
-- **Bounce.** `gi_trace` leaves from the texel's middle, its direction from the texel's seed and the frame, so every
-  pixel of a texel shares one sample a frame; it snaps only where the normal is within about 8 degrees of a grid axis
-  (no slope, plant, model or effect snaps), else keeps the pixel's point and seed.
+- **Bounce.** `gi_trace` leaves from the texel's middle; it snaps only where the normal is within about 8 degrees of
+  a grid axis (no slope, plant, model or effect snaps), else keeps the pixel's point. Its direction is from the
+  pixel's own seed and the frame (2026-11-25, bug 2026-11-25_19-49-02: from the texel's seed every pixel of a texel
+  shared one sample a frame, an error the smoothing could not average out, and faces lit mostly by the bounce showed
+  blurred dark texel blotches).
 - **No texel grid** (plants' stills, models, particles, water, glass panes' own pixels): their own pixel's point, but
   the same noiseless `sun_seen` / `lamp_seen`. Sloped tops keep the pixel's point. `fs_still` passes a footprint of
   -1 to `terrain_lit` ("light where you are"); a test holds it.

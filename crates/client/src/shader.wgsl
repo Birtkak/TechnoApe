@@ -47,7 +47,10 @@ fn gi_trace(@builtin(global_invocation_id) id: vec3u) {
     let gs = tx_snap(tg.g, axis, k);
     let p = p0 + brot(bb, tx_point(tg.face, gs, gr) - tx_point(tg.face, tg.g, gr));
     let f = g.n_lamps.y;
-    let px = select(q, tx_seed(tg.face, gs, axis, k), k > 0.0) + vec2u(f * 7919u, f * 6271u);
+    // the direction from the pixel's own seed, not the texel's: a texel's pixels sharing one ray a frame left its
+    // error whole over the texel, which the smoothing (it averages neighbours, all the same texel) could not take
+    // out, so near faces lit mostly by the bounce showed blurred dark texel blotches (bug 2026-11-25_19-49-02)
+    let px = q + vec2u(f * 7919u, f * 6271u);
     // a cosine-weighted direction around n
     let t = normalize(cross(n, select(vec3f(0., 1., 0.), vec3f(1., 0., 0.), abs(n.y) > 0.9)));
     let bt = cross(n, t);
