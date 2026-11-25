@@ -24,6 +24,17 @@ pub const RAY_CELLS: u64 = 96;
 /// The cells the client's rays look at in one frame, at most (`World::march`): a full set takes a few dozen frames.
 pub const FRAME_PROBES: u64 = 400;
 
+/// Sunlight at the home's distance from the sun, W/m2 (the air model's `bake::air::Params::s0`, the solar constant).
+pub const S0: f64 = 1361.0;
+/// The Bond albedo of an airless body's dust (the Moon's, 0.12) and its emissivity (lunar regolith, 0.95).
+pub const DUST_ALBEDO: f64 = 0.12;
+pub const DUST_EPS: f64 = 0.95;
+/// The dust's temperature at night and in the shade, K: the heat its own top layer gave back after sunset (the Moon's
+/// equatorial night, Diviner: about 95 K).
+/// shortcut: one number for the heat the dust stored by day; a surface heat model (the dust's conductivity and heat
+/// capacity, cooling through the night, colder at the poles and in craters never lit) when nights must differ.
+pub const DUST_NIGHT_K: f64 = 95.0;
+
 /// The temperature felt at a point, C: the air there, the mean radiant temperature, and the operative temperature
 /// of the two (`operative`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -185,12 +196,43 @@ impl World {
         let body = &self.bodies[b.body as usize];
         if !body.air {
             let top = body.first_air(body.col_height(b.face, b.pos.x, b.pos.y)) as f64 - 0.5;
-            return body.rest_heat(b.face, b.pos.x, b.pos.y, top) as f64;
+            let sun = self.dust_temp(b, 0.0);
+            // (a map's rock heat, a live crater's lake, where it is hotter)
+            return if body.heat(b.face, b.pos.x, b.pos.y, top).is_some() { sun.max(body.rest_heat(b.face, b.pos.x, b.pos.y, top) as f64) } else { sun };
         }
         let f = move |_: Col, _: f64| live;
         let mut g = self.ground();
         g.air = Some(Air { sky: &self.sky, t: self.time, temp: Some(&f) });
         g.air(World::col(b), z).0
+    }
+
+    /// The dust's temperature on the top of column b of a body without air, C, its sun turned `turn` radians on
+    /// about the body's spin axis (+z) from now: the balance of the sunlight it takes, (1 - `DUST_ALBEDO`) S cos z,
+    /// S the solar constant over the square of the distance in the home's, and what it radiates, `DUST_EPS` sigma
+    /// T^4, over the night's `DUST_NIGHT_K`.
+    /// shortcut: the open sky's sun; a hill's or a wall's shade and Terra over the sun are not asked.
+    fn dust_temp(&self, b: Block, turn: f64) -> f64 {
+        let bi = b.body as usize;
+        let up = self.bodies[bi].dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5);
+        let (pose, sun) = (self.pose(bi, self.time), self.sky.sun(self.time));
+        let to_sun = DQuat::from_rotation_z(turn) * (pose.rot.inverse() * (sun - pose.centre));
+        let s = S0 * ((self.pose(0, self.time).centre - sun).length() / to_sun.length()).powi(2);
+        let cos = up.dot(to_sun.normalize()).max(0.0);
+        ((1.0 - DUST_ALBEDO) * s * cos / (DUST_EPS * SIGMA) + DUST_NIGHT_K.powi(4)).powf(0.25) - 273.15
+    }
+
+    /// The rock's temperature in cell b, C: `Body::rest_heat`; on a body without air or a map's rock heat, the dust's
+    /// mean over a whole day at the column (`dust_temp`): the rest state the heat conducted down from the top
+    /// reaches under the day's swing.
+    /// shortcut: no geotherm under it, a few K over the first kilometre on Luna.
+    fn ground_heat(&self, b: Block) -> f64 {
+        let body = &self.bodies[b.body as usize];
+        let z = b.pos.z as f64 + 0.5;
+        if body.air || body.heat(b.face, b.pos.x, b.pos.y, z).is_some() {
+            return body.rest_heat(b.face, b.pos.x, b.pos.y, z) as f64;
+        }
+        const N: usize = 48;
+        (0..N).map(|k| self.dust_temp(b, std::f64::consts::TAU * k as f64 / N as f64)).sum::<f64>() / N as f64
     }
 
     /// Whether rain or snow falling at world point p boils off (ADR 0205, hot ground): p is in a
@@ -232,10 +274,10 @@ impl World {
     }
 
     /// The temperature of the block in cell b, C (the look-at panel): in the ground the rock's (`Body::rest_heat`:
-    /// the geotherm, a volcano's heat), over it the air's there; a fluid's frozen block (ice) at most its freeze point.
+    /// the geotherm, a volcano's heat; `ground_heat`), over it the air's there; a fluid's frozen block (ice) at most
+    /// its freeze point.
     pub fn block_temp(&self, b: Block, live: Option<f64>) -> f64 {
-        let body = &self.bodies[b.body as usize];
-        let t = if self.in_ground(b) { body.rest_heat(b.face, b.pos.x, b.pos.y, b.pos.z as f64 + 0.5) as f64 } else { self.air_in(b, b.pos.z as f64 + 0.5, live) };
+        let t = if self.in_ground(b) { self.ground_heat(b) } else { self.air_in(b, b.pos.z as f64 + 0.5, live) };
         let m = self.block(b);
         let freeze = crate::fluids::FLUIDS.now().rows.iter().filter_map(|r| r.freeze.as_ref()).find(|f| BLOCKS.id(&f.into) == m).map(|f| f.at as f64);
         freeze.map_or(t, |f| t.min(f))
@@ -252,7 +294,7 @@ impl World {
         let row = crate::fluids::FLUIDS.now().get(kind).clone();
         let body = &self.bodies[b.body as usize];
         if kind == crate::fluids::WATER {
-            let t = if self.in_ground(b) { body.rest_heat(b.face, b.pos.x, b.pos.y, b.pos.z as f64 + 0.5) as f64 } else { self.air_in(b, b.pos.z as f64 + 0.5, live) };
+            let t = if self.in_ground(b) { self.ground_heat(b) } else { self.air_in(b, b.pos.z as f64 + 0.5, live) };
             return row.freeze.as_ref().map_or(t, |f| t.max(f.at as f64));
         }
         if self.water.column(c).is_none() {
@@ -372,16 +414,27 @@ mod tests {
     }
 
     /// On a body without air the felt temperature is its ground's at the surface under the point, whatever the
-    /// weather says.
+    /// weather says: the dust in the balance of the sunlight it takes and the heat it radiates, hot under the sun and
+    /// cold at night (bug 2026-11-25_20-10-39: Luna read a fixed 15 C), the rock under it at the day's mean.
     #[test]
-    fn on_a_body_without_air_it_is_the_grounds() {
+    fn on_a_body_without_air_it_is_the_dusts_balance_with_the_sun() {
         let w = World::new(768, crate::bodies::moon_columns(768), 1);
         let b = &w.bodies[1];
         assert!(!b.air);
-        let eye = b.centre + b.spawn * (b.height(b.spawn) + 1.6);
-        let c = w.block_at(eye);
-        let want = b.rest_heat(c.face, c.pos.x, c.pos.y, b.first_air(b.col_height(c.face, c.pos.x, c.pos.y)) as f64 - 0.5) as f64;
-        assert!(near(w.felt(eye, Some(30.0)).temp, want, 1e-9));
+        let pose = w.pose(1, w.time);
+        let sun = (pose.rot.inverse() * (w.sky.sun(w.time) - pose.centre)).normalize();
+        let (noon, night) = ((sun + DVec3::Z * 1e-3).normalize(), -sun);
+        let eye = |d: DVec3| b.centre + d * (b.height(d) + 1.6);
+        let (hot, cold) = (w.felt(eye(noon), Some(30.0)).temp, w.felt(eye(night), Some(30.0)).temp);
+        // the subsolar point: (1 - A) S / (eps sigma) + the night's, to the 1/4 (the Moon's, about 390 K)
+        let want = ((1.0 - DUST_ALBEDO) * S0 / (DUST_EPS * SIGMA) + DUST_NIGHT_K.powi(4)).powf(0.25) - 273.15;
+        assert!(near(hot, want, 1.5) && (100.0..125.0).contains(&hot), "under the sun: {hot} (want {want})");
+        assert!(near(cold, DUST_NIGHT_K - 273.15, 1e-6), "at night: {cold}");
+        // the look-at panel: the top block as the felt, a block 3 m down at the day's mean, between the two
+        let top = w.block_at(eye(noon) - noon * 2.1);
+        let deep = Block { pos: top.pos - glam::IVec3::Z * 3, ..top };
+        let (t_top, t_deep) = (w.block_temp(top, None), w.block_temp(deep, None));
+        assert!(t_top > 90.0 && (cold + 20.0..hot - 20.0).contains(&t_deep), "top {t_top}, 3 m down {t_deep}");
     }
 
     fn volcano_world() -> World {
