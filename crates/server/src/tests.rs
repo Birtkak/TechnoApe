@@ -1156,6 +1156,58 @@ fn the_grid_makes_its_pattern_from_its_cells_or_nothing_changes() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
+/// A door (ADR 0213): the place button on either cell of a door two high swings both open, the open door walked
+/// through, and back; one the use is on alone swings alone. It does not close on a player, and a survival dig of
+/// an open door drops the door.
+#[test]
+fn a_door_swings_open_and_shut_and_not_on_a_player() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (door, open) = (BLOCKS.id("door"), BLOCKS.id("open door"));
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    let low = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
+    let high = Block { pos: low.pos + glam::IVec3::Z, ..low };
+    let lone = Block { pos: low.pos + glam::IVec3::new(0, 2, 0), ..low };
+    for b in [low, high, lone] {
+        s.world.set_block(b, door);
+    }
+    s.tick();
+    drain(l);
+    l.send(ToServer::Use(high));
+    s.tick();
+    assert_eq!((s.world.block(low), s.world.block(high), s.world.block(lone)), (open, open, door));
+    let got = drain(l);
+    assert!([low, high].iter().all(|b| got.iter().any(|m| matches!(m, ToClient::Edits(v) if v.contains(&(*b, open))))), "both cells sent");
+    l.send(ToServer::Use(low));
+    s.tick();
+    assert_eq!((s.world.block(low), s.world.block(high)), (door, door));
+    // too far: nothing
+    l.send(ToServer::Move { pos: (pole + DVec3::X * 20.0).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Use(low));
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    assert_eq!(s.world.block(low), door);
+    // an open door where the player stands stays open
+    let p = s.clients[0].phys.pos;
+    let feet = s.world.block_at(p + engine::phys::up(&s.world, p) * 0.5);
+    s.world.set_block(feet, open);
+    l.send(ToServer::Use(feet));
+    s.tick();
+    assert_eq!(s.world.block(feet), open, "it would shut on the player");
+    s.world.set_block(feet, AIR);
+    // dug in survival, the open door gives a door
+    l.send(ToServer::Chat("/playmode survival".into()));
+    l.send(ToServer::Use(lone));
+    s.tick();
+    assert_eq!(s.world.block(lone), open);
+    empty_hands(&mut s, 0);
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(lone), material: AIR });
+    s.tick();
+    let dropped: Vec<u16> = s.piles.values().flat_map(|p| p.slots.iter().flatten()).map(|x| x.item).collect();
+    assert_eq!((s.world.block(lone), dropped), (AIR, vec![door]), "the door drops, not the open door");
+}
+
 /// The workbench (ADR 0140): the grid's cells outside the 2 x 2 take nothing until the player uses
 /// a workbench within `BENCH_REACH` (a use from too far, or of another block, opens nothing); there a pick is
 /// made in the far column. Walking away puts the cells back into the pack and the far column refuses again.

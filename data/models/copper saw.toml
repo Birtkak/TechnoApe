@@ -1,0 +1,49 @@
+# A draft copper saw (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a cast copper blade on a stick); made by tools/paint_clutter.py.
+colours = ["copper"]
+item = 0.9
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.0, 12.0, 15.5]
+size = [3, 18, 1]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [14.0, 13.0, 15.5]
+size = [1, 2, 1]
+uv = [8, 0]
+
+[[part.boxes]]
+at = [14.0, 16.0, 15.5]
+size = [1, 2, 1]
+uv = [12, 0]
+
+[[part.boxes]]
+at = [14.0, 19.0, 15.5]
+size = [1, 2, 1]
+uv = [16, 0]
+
+[[part.boxes]]
+at = [14.0, 22.0, 15.5]
+size = [1, 2, 1]
+uv = [20, 0]
+
+[[part.boxes]]
+at = [14.0, 25.0, 15.5]
+size = [1, 2, 1]
+uv = [24, 0]
+
+[[part.boxes]]
+at = [14.0, 28.0, 15.5]
+size = [1, 2, 1]
+uv = [28, 0]
+
+[[part.boxes]]
+at = [15.0, 0.0, 15.0]
+size = [2, 12, 2]
+uv = [32, 0]

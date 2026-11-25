@@ -1625,7 +1625,7 @@ pub fn changed(fx: &mut Fx, world: &World, b: Block, was: u16, now: u16) {
                 fx.play(id("break"), &at);
             }
         }
-    } else if play && BLOCKS.solid(now) && !BLOCKS.solid(was) {
+    } else if play && BLOCKS.solid(now) && !BLOCKS.solid(was) && !engine::edit::swings(was, now) {
         fx.play(id("place"), &At::cell(world, b, now));
     }
 }

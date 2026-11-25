@@ -1271,7 +1271,7 @@ sound = "grass"
 colour = [0.36, 0.62, 0.18]
 pattern = "leaves"
 
-# The workbench (ADR 0140): four logs make it; the place button on it opens the inventory with the
+# The workbench (ADR 0140, 0213): two flint and two logs make it; the place button on it opens the inventory with the
 # 3 x 3 crafting grid. Drawn with its own model (data/models/workbench.toml, tools/paint_clutter.py); the planks pattern is its look as an item.
 [[block]]
 id = 218
@@ -1457,3 +1457,69 @@ colour2 = [0.26, 0.23, 0.20]
 colour3 = [0.70, 0.72, 0.76]
 size = 1
 amount = 0.18
+
+# Woodwork (ADR 0213): a copper saw cuts a log into four planks at the grid (the saw stays, worn a use); planks
+# make the furniture. Chair, table and door are drawn with their own models (tools/paint_clutter.py) and collide
+# as whole blocks. The place button swings a door: it and the door cells straight over and under it become their
+# twin, the open door, which is walked through. shortcut: a door's panel lies along its cell's x in every cell
+# (models do not turn yet); a turned twin when doors face the way they are placed.
+[[block]]
+id = 241
+name = "planks"
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.62, 0.46, 0.28]
+colour2 = [0.40, 0.28, 0.16]
+pattern = "planks"
+
+[[block]]
+id = 242
+name = "chair"
+model = "chair"
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 243
+name = "table"
+model = "table"
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 244
+name = "door"
+model = "door"
+opens = "open door"
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 245
+name = "open door"
+solid = false
+model = "open door"
+opens = "door"
+drops = "door"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"

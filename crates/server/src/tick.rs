@@ -321,7 +321,7 @@ impl Server {
                     Recv::Msg(ToServer::Eat) => self.eat(i),
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
-                    Recv::Msg(ToServer::Use(at)) => self.use_block(i, at),
+                    Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
                     Recv::Msg(ToServer::Choose { at, cast }) => self.choose(i, at, cast),
                     Recv::Msg(ToServer::Sprints { .. } | ToServer::Sprint(..)) => unreachable!("unpacked above"),

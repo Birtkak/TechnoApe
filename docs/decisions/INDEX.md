@@ -148,7 +148,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0137 | The Steam Age is the first age; three furnaces | [vision-and-scope.md](vision-and-scope.md) - Ages and progression | in force |
 | 0138 | Ore samples on the ground and a prospecting strike | [rock-minerals-and-ore.md](rock-minerals-and-ore.md) - Ore samples and prospecting | in force |
 | 0139 | Hand crafting by a recipe list, and the copper tools | [items-and-crafting.md](items-and-crafting.md) - Copper tools [0139] | amended by 0140 |
-| 0140 | A crafting grid, a workbench and a recipe viewer | [items-and-crafting.md](items-and-crafting.md) - Crafting grid and workbench [0140] | amended by 0143 |
+| 0140 | A crafting grid, a workbench and a recipe viewer | [items-and-crafting.md](items-and-crafting.md) - Crafting grid and workbench [0140] | amended by 0143, 0213 |
 | 0141 | The crucible: the first furnace | [items-and-crafting.md](items-and-crafting.md) - The crucible [0141] | amended by 0142 |
 | 0142 | Tin and bronze: a furnace's second input | [items-and-crafting.md](items-and-crafting.md) - Tin and bronze [0142] | in force |
 | 0143 | Block windows apart from the inventory, the recipe viewer docked right | [items-and-crafting.md](items-and-crafting.md) - The inventory screens [0075] | in force |
@@ -220,3 +220,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0209 | The players' looks and figures: twenty apes (four species, five coats) by a hash of the universe's seed and the player's name; the other players drawn, eased between rosters; the figures walk and run | [player-and-feel.md](player-and-feel.md) - The players' looks and figures | in force |
 | 0210 | Eating: `feeds` on an item's row (berries 2, mushroom 3), the place button with a food in hand eats one (`ToServer::Eat`), empty hunger now kills | [player-and-feel.md](player-and-feel.md) - Eating | in force |
 | 0211 | Hurting animals: `health`, `meat`, `bite` on a creature row; the dig button on an animal hits it (`ToServer::Hit`); killed it leaves raw meat; a hurt boar charges and bites; wounds heal in 5 min | [plants-and-creatures.md](plants-and-creatures.md) - Hurting animals | in force |
+| 0213 | Flint tools, the saw, planks, furniture and doors: the workbench two flint over two logs; hafted flint pick, axe, shovel, knife; a cast copper saw kept in the grid (`keep`) cuts a log into 4 planks; chair, table, door; `opens`/`drops` swing a door | [items-and-crafting.md](items-and-crafting.md) - Flint tools, the saw, planks, furniture and doors | in force |

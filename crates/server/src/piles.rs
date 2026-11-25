@@ -76,7 +76,7 @@ impl Server {
                 let takes = |d: &engine::blocks::Def| d.loose || tool.is_some_and(|t| t.takes(d));
                 for &(b, old) in cells.iter().filter(|(_, old)| leave(*old) == AIR && BLOCKS.get(*old).is_some_and(takes)) {
                     if BLOCKS.get(old).is_none_or(|d| d.rubble_of.is_none()) {
-                        drops.push(old);
+                        drops.push(BLOCKS.get(old).and_then(|d| d.drops).unwrap_or(old));
                         // what a generated cell holds besides its block (ADR 0097: flint in gravel)
                         drops.extend(edit::held(&self.world, b, old));
                     } else if items::give(&mut slots, Stack::new(old, 1)) > 0 {
@@ -272,9 +272,16 @@ impl Server {
         let three = self.at_bench(i);
         let c = &mut self.clients[i];
         let Some(r) = engine::recipes::RECIPES.matched(&c.slots, three).filter(|r| r.name == recipe && c.vitals.dead.is_none()) else { return };
-        let (made, used) = engine::recipes::make(&mut c.slots, r, n as u32);
-        for m in used {
+        let (made, used, left) = engine::recipes::make(&mut c.slots, r, n as u32);
+        for &m in &used {
             *self.item_made.entry(m).or_default() -= 1;
+        }
+        for m in left {
+            *self.item_made.entry(m).or_default() += 1;
+        }
+        // the kept tool worn away (its `leaves` came back): told as a dig's is (ADR 0213)
+        for &worn in used.iter().filter(|&&m| ITEMS.get(m).is_some_and(|d| d.tool.is_some())) {
+            self.events.push(Event::Worn { item: worn, by: c.player.id });
         }
         *self.item_made.entry(r.out.0).or_default() += made as i64 * r.out.1 as i64;
         c.inv_dirty = true;
@@ -285,8 +292,15 @@ impl Server {
 
     /// Client i uses block `at` (`ToServer::Use`): alive, within `BENCH_REACH`, a block with a window. A workbench
     /// opens its 3 x 3; a furnace its window (ADR 0141), sent as it is at once and while it changes.
-    pub(super) fn use_block(&mut self, i: usize, at: Block) {
+    pub(super) fn use_block(&mut self, i: usize, at: Block, changed: &mut Vec<(Block, u16)>) {
         if !self.exists(at) {
+            return;
+        }
+        if let Some(to) = BLOCKS.get(self.world.block(at)).and_then(|d| d.opens) {
+            let c = &self.clients[i];
+            if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {
+                self.swing(i, at, to, changed);
+            }
             return;
         }
         let near = self.world.block_centre(at).distance(self.clients[i].phys.pos) <= items::BENCH_REACH;
@@ -311,6 +325,33 @@ impl Server {
                 "no sleeping place: leaves with a torch beside them, room to stand on them, out of the water and in sight"
             };
             c.link.send(ToClient::Chat(answer.into()));
+        }
+    }
+
+    /// Client i swings the door at `at` (ADR 0213): it and the cells of the same block straight over and under it
+    /// become `to`, its twin; a door that would close on a player stays open.
+    fn swing(&mut self, i: usize, at: Block, to: u16, changed: &mut Vec<(Block, u16)>) {
+        let from = self.world.block(at);
+        let mut cells = vec![at];
+        for dz in [1, -1] {
+            let mut b = at;
+            loop {
+                b.pos.z += dz;
+                if b.pos.z < 0 || self.world.block(b) != from {
+                    break;
+                }
+                cells.push(b);
+            }
+        }
+        let (world, clients) = (&self.world, &self.clients);
+        if BLOCKS.solid(to) && cells.iter().any(|&b| clients.iter().any(|c| !c.spectator && phys::holds(world, &c.phys, b))) {
+            return;
+        }
+        let id = self.clients[i].player.id;
+        for b in cells {
+            self.world.set_block(b, to);
+            changed.push((b, to));
+            self.events.push(Event::Edit { at: b, was: from, now: to, by: Some(id) });
         }
     }
 
@@ -401,6 +442,8 @@ impl Server {
     /// A hanging block (a torch, ADR 0117) knocked off its cell, already emptied or taken: one of it lies at `at`,
     /// counted as made so the ledger stays exact.
     pub(super) fn knock_off(&mut self, at: Block, m: u16) {
+        // an open door drops as the door (ADR 0213)
+        let m = BLOCKS.get(m).and_then(|d| d.drops).unwrap_or(m);
         *self.item_made.entry(m).or_default() += 1;
         self.lay(at, vec![Stack::new(m, 1)], (0, 0));
     }

@@ -305,9 +305,15 @@ pub fn held(world: &crate::world::World, b: Block, old: u16) -> Option<u16> {
     (crate::world::unit(h) < *chance).then(|| crate::items::ITEMS.named(name)).flatten()
 }
 
-/// Whether a cell going from `was` to `now` is a block dug: to an open cell, or to `was`'s own rubble.
+/// Whether a cell going from `was` to `now` is a block dug: to an open cell, or to `was`'s own rubble; a door
+/// swinging into its twin is not (ADR 0213).
 pub fn breaks(was: u16, now: u16) -> bool {
-    BLOCKS.solid(was) && (!BLOCKS.solid(now) || BLOCKS.get(now).is_some_and(|d| d.rubble_of == Some(was)))
+    BLOCKS.solid(was) && (!BLOCKS.solid(now) || BLOCKS.get(now).is_some_and(|d| d.rubble_of == Some(was))) && !swings(was, now)
+}
+
+/// Whether `was` going to `now` is a door swinging (ADR 0213): `now` is the twin `was` opens into.
+pub fn swings(was: u16, now: u16) -> bool {
+    BLOCKS.get(was).is_some_and(|d| d.opens == Some(now))
 }
 
 impl Predictor {

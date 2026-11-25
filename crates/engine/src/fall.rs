@@ -151,9 +151,9 @@ impl Falls {
                 (0..4).map(|s| SIDES[(r + s) % 4]).map(|(di, dj)| near(world, p, di, dj, 0)).find(|s| open(world, *s) && open(world, near(world, *s, 0, 0, -1))).map(|s| (s, (0, 0)))
             };
             let Some((q, state)) = to else { continue };
-            // a torch in the way is knocked off first (its cell is open: not solid)
+            // a torch or an open door in the way is knocked off first (its cell is open: not solid)
             let was = world.block(q);
-            if BLOCKS.get(was).is_some_and(|d| d.hangs) {
+            if BLOCKS.get(was).is_some_and(|d| d.hangs || d.model.is_some()) {
                 self.knocked.push((p, was));
             }
             world.set_block(p, AIR);

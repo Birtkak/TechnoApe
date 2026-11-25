@@ -433,7 +433,12 @@ impl App {
     pub(crate) fn use_target(&self) -> Option<Block> {
         let (hit, _) = self.aim.filter(|_| self.dead.is_none())?;
         let near = self.world.block_centre(hit).distance(self.me.pos) <= items::BENCH_REACH;
-        (near && BLOCKS.get(self.world.block(hit))?.window.is_some()).then_some(hit)
+        let (hit, before) = self.aim?;
+        // a door aimed at by its top with a block in hand takes the place: a door goes over a door (ADR 0213)
+        let on_top = before.pos == hit.pos + glam::IVec3::Z && (before.face, before.body) == (hit.face, hit.body);
+        let block_in_hand = !self.hammer && !self.bucket && self.inv.get(self.slot).copied().flatten().is_some_and(|s| BLOCKS.get(s.item).is_some());
+        let door = |d: &engine::blocks::Def| d.opens.is_some() && !(on_top && block_in_hand);
+        (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| d.window.is_some() || door(d))).then_some(hit)
     }
 
     /// The bed aimed at that the place button would claim with the hand empty (draft death's cost; the server
@@ -448,6 +453,10 @@ impl App {
     pub(crate) fn use_block(&mut self) {
         let Some(b) = self.use_target() else { return };
         self.link.send(ToServer::Use(b));
+        // a door swings (ADR 0213): the server's edit shows it, no window opens
+        if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.opens.is_some()) {
+            return;
+        }
         if RECIPES.furnace(self.world.block(b)).is_some() {
             self.furnace = Some((b, Default::default()));
         } else {
@@ -1328,10 +1337,11 @@ fn fill_lays_a_recipe_from_the_slots_and_marks_what_is_lacking() {
     let mut s = items::ape();
     items::give(&mut s, Stack::new(id("copper pick head"), 1));
     assert_eq!(fill_plan(&s, pick, false), Some((vec![(0, CRAFT_AT, 1)], vec![3])));
-    // any log for the workbench's four cells, from two kinds
+    // any log for the workbench's two log cells, from two kinds, the flint over them (ADR 0213)
     let mut s = items::ape();
-    items::give(&mut s, Stack::new(id("oak log"), 3));
+    items::give(&mut s, Stack::new(id("oak log"), 1));
     items::give(&mut s, Stack::new(id("pine log"), 5));
+    items::give(&mut s, Stack::new(id("flint"), 2));
     let (moves, lack) = fill_plan(&s, RECIPES.named("workbench").unwrap(), false).unwrap();
     assert_eq!((moves.iter().map(|m| m.1 - CRAFT_AT).collect::<Vec<_>>(), lack), (vec![0, 1, 3, 4], vec![]));
     // a recipe that needs the bench: nothing with the 2 x 2, laid out at a bench

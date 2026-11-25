@@ -84,7 +84,7 @@ what comes out, and the condition it holds now (ADR 0137).
 
 **Plant fibre** (the developer, 2026-11-14; ADR 0147): cut by hand from the small plants (grass, ferns,
 reeds; how many from which is `gives` in `data/clutter.toml`). It is for **cord** and for **hafting tools**: a
-head bound to its handle. Neither recipe exists yet; when cord and hafting are designed, they take fibre.
+head bound to its handle. The flint tools are hafted with it (ADR 0213); cord has no recipe yet.
 
 The megaproject at its end is a measurement (`progression.md`): **POWER!** is ingots out of a line over a
 day with no ape's input counted.

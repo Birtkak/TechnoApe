@@ -21,6 +21,9 @@ struct Row {
     name: String,
     grid: Vec<String>,
     key: BTreeMap<String, Key>,
+    /// Letters whose item stays in its cell, a tool worn a use a make (the saw, ADR 0213).
+    #[serde(default)]
+    keep: String,
     out: (String, u16),
 }
 
@@ -119,6 +122,8 @@ pub struct Recipe {
     pub h: usize,
     /// Row by row, `h` rows of `w`: the items a cell takes (any one of them), None for an empty cell.
     pub cells: Vec<Option<Vec<u16>>>,
+    /// Per cell, as `cells`: its item stays, a tool worn a use (`keep`).
+    pub kept: Vec<bool>,
     pub out: (u16, u16),
 }
 
@@ -222,7 +227,11 @@ impl Recipes {
             if cells.iter().flatten().any(|any| any.contains(&out.0)) {
                 return bad("it makes its own input");
             }
-            let me = Recipe { name: r.name.clone(), w, h, cells, out };
+            if r.keep.chars().any(|c| c == ' ' || !key.contains_key(&c) || key[&c].iter().any(|&i| items.get(i).is_none_or(|d| d.tool.is_none()))) {
+                return bad("keep names a letter of its key whose items are all tools");
+            }
+            let kept = letters.iter().map(|c| r.keep.contains(*c)).collect();
+            let me = Recipe { name: r.name.clone(), w, h, cells, kept, out };
             if let Some(o) = rows.iter().find(|o| o.overlaps(&me)) {
                 return bad(&format!("one grid could match it and '{}'", o.name));
             }
@@ -381,28 +390,63 @@ pub static RECIPES: std::sync::LazyLock<Recipes> = std::sync::LazyLock::new(|| R
 
 /// Makes `r` up to `n` times from the grid's cells in an ape's slots: each make takes one item from every full
 /// cell and puts the output into the usable slots (`items::give`). It stops when the cells no longer hold `r`
-/// or the output has no room (that make changes nothing). Returns how many were made and every item taken.
-pub fn make(slots: &mut Vec<Slot>, r: &Recipe, n: u32) -> (u32, Vec<u16>) {
-    let mut used = Vec::new();
+/// or the output has no room (that make changes nothing). A kept cell's tool is worn a use instead (`keep`);
+/// one worn away counts as taken and what it leaves (a saw's stick) as given. Returns how many were made, every
+/// item taken and every item a worn tool left.
+pub fn make(slots: &mut Vec<Slot>, r: &Recipe, n: u32) -> (u32, Vec<u16>, Vec<u16>) {
+    let (mut used, mut left) = (Vec::new(), Vec::new());
     for made in 0..n {
-        if !r.fits(&grid(slots)) {
-            return (made, used);
+        let g = grid(slots);
+        if !r.fits(&g) {
+            return (made, used, left);
         }
+        let kept = kept_cells(r, &g);
         let mut s = slots.clone();
-        let mut took = Vec::new();
-        for c in s[CRAFT_AT..CRAFT_AT + CRAFT].iter_mut() {
-            if let Some(st) = *c {
+        let (mut took, mut gave) = (Vec::new(), Vec::new());
+        for (k, c) in s[CRAFT_AT..CRAFT_AT + CRAFT].iter_mut().enumerate() {
+            let Some(st) = *c else { continue };
+            if kept[k] {
+                if items::wear(c) {
+                    took.push(st.item);
+                    gave.extend(c.map(|l| l.item));
+                }
+            } else {
                 took.push(st.item);
                 *c = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
             }
         }
         if items::give(&mut s, Stack::new(r.out.0, r.out.1)) > 0 {
-            return (made, used);
+            return (made, used, left);
         }
         *slots = s;
         used.extend(took);
+        left.extend(gave);
     }
-    (n, used)
+    (n, used, left)
+}
+
+/// Which of the grid's cells `g` (that hold `r`) are kept cells: the pattern found where `fits` finds it.
+fn kept_cells(r: &Recipe, g: &[Option<u16>; CRAFT]) -> [bool; CRAFT] {
+    let mut out = [false; CRAFT];
+    if !r.kept.contains(&true) {
+        return out;
+    }
+    let full: Vec<usize> = (0..CRAFT).filter(|&k| g[k].is_some()).collect();
+    let (r0, c0) = (full.iter().map(|k| k / SIDE).min().unwrap_or(0), full.iter().map(|k| k % SIDE).min().unwrap_or(0));
+    // mirrored only when the unmirrored reading does not hold it, as `fits` tries them
+    let holds = |m: bool| (0..r.h).all(|y| (0..r.w).all(|x| match (r.at(y, x, m), g[(r0 + y) * SIDE + c0 + x]) {
+        (None, None) => true,
+        (Some(any), Some(i)) => any.contains(&i),
+        _ => false,
+    }));
+    let m = !holds(false);
+    for y in 0..r.h {
+        for x in 0..r.w {
+            let cell = y * r.w + if m { r.w - 1 - x } else { x };
+            out[(r0 + y) * SIDE + c0 + x] = r.kept[cell];
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -419,7 +463,7 @@ mod tests {
     }
 
     #[test]
-    fn the_recipes_read_the_copper_tools_are_a_head_above_a_stick_and_four_logs_a_workbench() {
+    fn the_recipes_read_the_copper_tools_are_a_head_above_a_stick_and_flint_and_logs_a_workbench() {
         let tools = ["pick", "axe", "shovel", "knife", "hammer"].into_iter().zip(["pick head", "axe head", "shovel head", "knife blade", "hammer head"]);
         for (tool, head) in ["copper", "bronze"].into_iter().flat_map(|m| tools.clone().map(move |(t, h)| (format!("{m} {t}"), format!("{m} {h}")))) {
             let (tool, head) = (tool.as_str(), head.as_str());
@@ -429,7 +473,8 @@ mod tests {
         }
         let b = RECIPES.named("workbench").unwrap();
         assert_eq!((b.w, b.h, b.out, b.bench()), (2, 2, (id("workbench"), 1), false));
-        assert!(b.cells.iter().all(|c| c.as_ref().is_some_and(|any| any.contains(&id("log")) && any.contains(&id("oak log")))));
+        assert!(b.cells[..2].iter().all(|c| c.as_deref() == Some(&[id("flint")][..])), "two flint on top (ADR 0213)");
+        assert!(b.cells[2..].iter().all(|c| c.as_ref().is_some_and(|any| any.contains(&id("log")) && any.contains(&id("oak log")))));
         assert!(RECIPES.making(id("stick")).is_none());
     }
 
@@ -447,12 +492,13 @@ mod tests {
         assert!(!pick.fits(&g([h, "", "", s, "", "", "", "", "flint"])));
         assert!(!pick.fits(&g([h, "", "", "", "", "", s, "", ""])));
         assert!(!pick.fits(&g([""; 9])));
-        // alternatives: any log in any cell of the bench's 2 x 2
+        // alternatives: any log in either log cell of the bench's 2 x 2, the flint over them
         let bench = RECIPES.named("workbench").unwrap();
-        assert!(bench.fits(&g(["log", "oak log", "", "pine log", "palm log", "", "", "", ""])));
-        assert!(bench.fits(&g(["", "", "", "", "oak log", "oak log", "", "oak log", "oak log"])));
-        assert!(!bench.fits(&g(["log", "oak log", "", "pine log", "stick", "", "", "", ""])));
-        assert!(!bench.fits(&g(["log", "oak log", "", "pine log", "", "", "", "", ""])));
+        assert!(bench.fits(&g(["flint", "flint", "", "pine log", "palm log", "", "", "", ""])));
+        assert!(bench.fits(&g(["", "", "", "", "flint", "flint", "", "oak log", "oak log"])));
+        assert!(!bench.fits(&g(["flint", "flint", "", "pine log", "stick", "", "", "", ""])));
+        assert!(!bench.fits(&g(["pine log", "log", "", "flint", "flint", "", "", "", ""])));
+        assert!(!bench.fits(&g(["flint", "flint", "", "pine log", "", "", "", "", ""])));
         // mirrored left to right: an L of a test recipe and its mirror both match, never upside down
         let t = Recipes::parse("[[recipe]]\nname='l'\ngrid=['A ', 'AB']\nkey={A='stick', B='flint'}\nout=['hand axe', 1]\n", &ITEMS).unwrap();
         let l = &t.rows[0];
@@ -598,7 +644,7 @@ mod tests {
         s[CRAFT_AT + 1] = Some(Stack::new(head, 2));
         s[CRAFT_AT + 4] = Some(Stack::new(stick, 5));
         // three asked, two made: then the head's cell is empty and the grid holds no pick
-        let (made, used) = make(&mut s, r, 3);
+        let (made, used, _) = make(&mut s, r, 3);
         assert_eq!((made, used.len()), (2, 4));
         assert_eq!((items::count(&s, pick), s[CRAFT_AT + 1], s[CRAFT_AT + 4]), (2, None, Some(Stack::new(stick, 3))));
         assert!(items::ape_fits(&s));
@@ -611,7 +657,49 @@ mod tests {
         full[CRAFT_AT] = Some(Stack::new(head, 1));
         full[CRAFT_AT + 3] = Some(Stack::new(stick, 1));
         let before = full.clone();
-        assert_eq!(make(&mut full, r, 1), (0, vec![]));
+        assert_eq!(make(&mut full, r, 1), (0, vec![], vec![]));
         assert_eq!(full, before, "no room: nothing changes");
+    }
+
+    /// ADR 0213: the saw over a log, either column, cuts four planks a make and stays in its cell, worn a use; its
+    /// last cut leaves its stick there, counted as left, and the saw as taken.
+    #[test]
+    fn the_saw_stays_in_its_cell_and_wears_a_use_a_cut() {
+        let r = RECIPES.named("planks").unwrap();
+        let (saw, log, planks, stick) = (id("copper saw"), id("oak log"), id("planks"), id("stick"));
+        let uses = ITEMS.get(saw).unwrap().tool.as_ref().unwrap().uses as u64;
+        for col in [0, 1] {
+            let mut s = items::ape();
+            s[CRAFT_AT + col] = Some(Stack::new(saw, 1));
+            s[CRAFT_AT + 3 + col] = Some(Stack::new(log, 5));
+            let (made, used, left) = make(&mut s, r, 2);
+            assert_eq!((made, used, left), (2, vec![log, log], vec![]), "column {col}");
+            assert_eq!(items::count(&s, planks), 8);
+            assert_eq!(s[CRAFT_AT + col].map(|st| (st.item, st.payload)), Some((saw, 2)), "kept, worn twice");
+            // one cut left: the saw goes, its stick stays where it lay
+            s[CRAFT_AT + col].as_mut().unwrap().payload = uses - 1;
+            assert_eq!(make(&mut s, r, 1), (1, vec![saw, log], vec![stick]));
+            assert_eq!(s[CRAFT_AT + col], Some(Stack::new(stick, 1)));
+        }
+        // a kept letter must be one of the key's
+        let bad = "[[recipe]]\nname='x'\ngrid=['L']\nkey={L='log'}\nkeep='Q'\nout=['stick', 1]\n";
+        assert!(Recipes::parse(bad, &ITEMS).err().is_some_and(|e| e.contains("keep")));
+        // and its items tools: a kept log would never be used up
+        assert!(Recipes::parse(&bad.replace("keep='Q'", "keep='L'"), &ITEMS).err().is_some_and(|e| e.contains("keep")));
+    }
+
+    /// ADR 0213: the workbench is two flint over two logs, by hand; four logs make nothing now.
+    #[test]
+    fn the_workbench_is_two_flint_and_two_logs() {
+        let g = |cells: [&str; 9]| -> Vec<Slot> {
+            let mut s = items::ape();
+            for (k, c) in cells.iter().enumerate() {
+                s[CRAFT_AT + k] = (!c.is_empty()).then(|| Stack::new(id(c), 1));
+            }
+            s
+        };
+        let bench = g(["flint", "flint", "", "pine log", "log", "", "", "", ""]);
+        assert_eq!(RECIPES.matched(&bench, false).map(|r| r.out), Some((id("workbench"), 1)));
+        assert!(RECIPES.matched(&g(["log", "log", "", "log", "log", "", "", "", ""]), true).is_none());
     }
 }

@@ -283,7 +283,7 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
   0, a name twice, an output among its inputs, two recipes one grid could match.
 - A recipe needs the bench when wider or taller than 2 (`Recipe::bench`). No data recipe needs the bench yet except the
   crucible's (3 x 3 round an empty middle).
-- Data recipes: `workbench` (2 x 2 of any of the six logs; 4 logs to 1), the five copper tools and five bronze tools
+- Data recipes: `workbench` (2 x 2 of any of the six logs; 4 logs to 1; two flint over two logs since 0213), the five copper tools and five bronze tools
   (head above stick), `clay mould` (2 clay side by side), `crucible` (8 clay round an empty middle, at a workbench).
 - The workbench (`data/blocks.toml` id 218): axe, loose, planks pattern in wood colours, hardness 2.5 s by hand,
   `window = "workbench"`. `blocks::WINDOWS` lists the windows a row may name; refused otherwise or on a block not solid
@@ -392,6 +392,30 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
   each cut is one air edit in the save without bound; whether a cut should need a tool or give more with a knife;
   whether the outline should follow the planes; the client's season clock may differ from the server's at a half-season
   boundary (the Take is refused).
+
+### Flint tools, the saw, planks, furniture and doors [0213, 2026-11-25]
+The developer's call (2026-11-25), so survival can be played from the first minute:
+- The workbench is two `flint` over two logs (any of the six), by hand (`["FF", "LL"]`); four logs make nothing.
+- Hafted flint tools: material `hafted flint` (speed 3, grade 1, 100 uses, prospects 16 m; the hand axe's `flint` is 2,
+  1, 40), each leaves its stick. Flint pick `["FFF", " R ", " S "]`, axe `["FF", "FR", " S"]`, shovel
+  `["F", "R", "S"]` at the bench (R plant fibre, the binding 0147 left open); flint knife `["F", "S"]` by hand.
+- The copper saw: `cast saw blade` (2 copper ingots in the clay mould) and the blade above a stick. Tool kind `saw`
+  joins `blocks::TOOLS`; no block names it, so it digs as bare hands and never wears there (as the hammer).
+- `keep` on a recipe: the letters whose item stays in its cell; a tool there is worn a use a make
+  (`items::wear`), one worn away counts as taken and its `leaves` as given (`recipes::make` returns both; the server's
+  ledger moves them). Recipe `planks`: the saw above a log, 4 planks a cut, by hand.
+- Blocks 241-245: `planks` (planks pattern, axe, loose), `chair` (`["P ", "PP", "PP"]`), `table` (`["PPP", "P P"]`),
+  `door` (`["PP", "PP", "PP"]`, 2 doors), `open door`; the furniture at the bench. Each a draft model by
+  `tools/paint_clutter.py` and collides as a whole block.
+- Doors: a block's `opens` names its twin, which must name it back (refused otherwise, or with a `window`); `drops`
+  names what a dig gives in its place (the open door gives the door). The place button on one within `BENCH_REACH`
+  (`use_target`, no window opens) sends `ToServer::Use`; `Server::swing` turns it and the cells of the same block
+  straight over and under it into the twin, plain edits to everyone, and refuses to shut a solid twin on a player.
+  The open door is not solid (walked through) and is aimed at by its model, as the torch.
+- No wire or save change: new rows and fields only (old saves have none of the blocks).
+Open: models do not turn, so every door's panel lies along its cell's x at the -z edge, swung open along z; a placed
+door should face the placer (a facing per cell, or turned twins). A two-high door shows a knob in each cell. The saw's
+cut by hand is a stand-in for `crafting.md`'s saw on a shaft.
 
 ## Block patterns with parts [0039]
 
