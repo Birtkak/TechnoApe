@@ -593,16 +593,44 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     let n = if clear { 1.0 } else { (total.length() / SUBSTEP).ceil().max(1.0) };
     let d = total / n;
     let (dr, df, du) = (right * d.dot(right), fwd * d.dot(fwd), up * d.dot(up));
-    let mut on_ground = false;
-    for _ in 0..n as usize {
-        for h in [dr, df] {
-            let was = p.pos;
-            if slide(world, &mut p.pos, h) && p.on_ground && !flying {
+    // the level move in two parts, each slid; true when one was stopped short
+    let skim = p.on_ground && !flying;
+    let level_move = |pos: &mut DVec3, parts: [DVec3; 2]| {
+        let mut stopped = false;
+        for h in parts {
+            let was = *pos;
+            if slide(world, pos, h) {
                 // the floor itself can be in the way by a hair (up is the pull's, which another body tilts
                 // off the grid's): the same move from SKIM higher, then back down. A ledge still stops it.
                 let mut q = was + up * SKIM;
-                if !blocked(world, q) && !slide(world, &mut q, h) {
+                if skim && !blocked(world, q) && !slide(world, &mut q, h) {
                     slide(world, &mut q, up * -SKIM);
+                    *pos = q;
+                } else {
+                    stopped = true;
+                }
+            }
+        }
+        stopped
+    };
+    let mut on_ground = false;
+    for _ in 0..n as usize {
+        let was = p.pos;
+        if level_move(&mut p.pos, [dr, df]) {
+            // stopped: the move again along the grid's own two lines, so a walk or flight into a wall at a slant
+            // slides along it instead of stopping dead (bug 2026-11-25_20-05-44); whichever went further is kept.
+            // (the lines cross at a slant away from a face's middle: the level move is solved in their basis)
+            let (bi, face, g) = world.grid_at(was);
+            let b = &world.bodies[bi];
+            let along = |di: f64, dj: f64| (b.dir(face, g.x + di, g.y + dj) - b.dir(face, g.x - di, g.y - dj)).reject_from(up).normalize_or(right);
+            let (gi, gj) = (along(0.5, 0.0), along(0.0, 0.5));
+            let (level, k) = (dr + df, gi.dot(gj));
+            let det = 1.0 - k * k;
+            if det > 1e-6 {
+                let (a, c) = ((level.dot(gi) - k * level.dot(gj)) / det, (level.dot(gj) - k * level.dot(gi)) / det);
+                let mut q = was;
+                level_move(&mut q, [gi * a, gj * c]);
+                if (q - was).dot(level) > (p.pos - was).dot(level) {
                     p.pos = q;
                 }
             }
@@ -1069,8 +1097,9 @@ mod tests {
                 h = p.pos.to_array().iter().chain(&p.vel.to_array()).fold(h, |h, x| crate::world::fnv(h, &x.to_le_bytes()));
             }
         }
-        // the hash of the trace before fluid densities (main at 791a5003)
-        assert_eq!(h, 17861800262558682817, "the water's trace");
+        // the hash of the trace before fluid densities (main at 791a5003: 17861800262558682817), since the swim
+        // against the pit's wall slides along it (bug 2026-11-25_20-05-44)
+        assert_eq!(h, 5345746378952772843, "the water's trace");
     }
 
     #[test]
@@ -1202,6 +1231,42 @@ mod tests {
         assert!(along(&q) > 4.0 && hops <= 2, "auto jump clears it: {} m along, {hops} hops", along(&q));
         run(&w, &mut p, &Input { jump: true, ..walk }, 1.0);
         assert!(along(&p) > 4.0, "a jump clears it: {} m along", along(&p));
+    }
+
+    /// A walk or a flight into a wall at a slant slides along it, never stops dead nor lodges in it (bug
+    /// 2026-11-25_20-05-44): the move is met along the grid's own axes, not the look's.
+    #[test]
+    fn a_slanted_walk_or_flight_into_a_wall_slides_along_it() {
+        let mut w = World::new(6144, 256, 1337);
+        let d = w.bodies[0].spawn;
+        let b0 = w.block_at(w.bodies[0].centre + d * (w.bodies[0].height(d) - 0.5));
+        let at = |dx: i32, dy: i32| Block { pos: b0.pos + glam::IVec3::new(dx, dy, 0), ..b0 };
+        // a floor, and a wall three high across it two blocks ahead (along i), open along j
+        for dx in -3..=6 {
+            for dy in -10..=10 {
+                for dz in 0..=6 {
+                    w.set_block(Block { pos: b0.pos + glam::IVec3::new(dx, dy, dz), ..b0 }, if dz == 0 || dx == 2 && dz <= 3 { 3 } else { 0 });
+                }
+            }
+        }
+        let start = w.block_centre(b0);
+        let u = up(&w, start);
+        let ahead = (w.block_centre(at(1, 0)) - start).reject_from(u).normalize();
+        let side = (w.block_centre(at(0, 1)) - start).reject_from(u).normalize();
+        for (fly, look) in [(0.0, 40.0f64), (0.0, 60.0), (4.3, 45.0)] {
+            let dir = (ahead * look.to_radians().cos() + side * look.to_radians().sin()).normalize();
+            let f = dir.as_vec3().to_array();
+            let mut p = Player::at(start + u * 0.6, dir);
+            run(&w, &mut p, &Input { fwd: f, ..Default::default() }, 1.0);
+            let inp = Input { mv: [1.0, 0.0], fwd: f, fly, ..Default::default() };
+            for _ in 0..(2.0 / DT) as usize {
+                step(&w, &mut p, &inp, DT);
+                assert!(!inside(&w, &p), "fly {fly}, {look} degrees: inside the wall at {:?}", p.pos);
+            }
+            let (on, along) = ((p.pos - start).dot(ahead), (p.pos - start).dot(side));
+            assert!(on > 1.0 && on < 1.45, "fly {fly}, {look} degrees: at the wall, {on} m");
+            assert!(along > 4.0, "fly {fly}, {look} degrees: slid along the wall {along} m");
+        }
     }
 
     /// A level floor never stops a walk, whichever way it goes: the pull's up is a hair off the grid's
