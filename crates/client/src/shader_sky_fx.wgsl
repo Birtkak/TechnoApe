@@ -48,12 +48,36 @@ fn fs_sky(i: SkyOut) -> GOut {
         let behind = select(0.0, gi.a, i32(i) != i32(g.gas.x) && ls > gi_dist(d));
         c += f * (k / m) * exp(-r * r * 1.2) * step(0.0, dot(d, s)) * (1.0 - behind);
     }
+    c += moon_aureole(d);
     // the air in front of it lightens it as it does the sky; in space it hides the sun and the stars behind it
     c = mix(c, gi.rgb + g.sky.rgb * g.stars[0].w, gi.a);
     o.direct = vec4f(c, 1.0);
     o.albedo = vec4f(0.0);
     o.gbuf = vec2u(0u);
     return o;
+}
+
+// the moon's aureole at night in the air: its light scattered forward round its disc, as the sun's, by its lit
+// share (to the 0.5th power, as the eye sees it: a crescent's glow is not a tenth of a full moon's) and the sunlight
+// left at its centre (none in a lunar eclipse), so a crescent a few pixels wide is still found (bug
+// 2026-11-25_20-06-42). Drawn on the sky only; the disc is the terrain over it.
+const MOON_HALO: f32 = 0.5;
+fn moon_aureole(d: vec3f) -> vec3f {
+    let air = g.stars[0].w;
+    let night = 1.0 - smoothstep(-0.1, 0.05, g.stars[1].w);
+    let mi = u32(g.moon_col.w);
+    let mc = g.bodies[mi].ctr;
+    let ml = length(mc.xyz);
+    if (air * night <= 0.0 || mc.w <= 0.0 || ml <= mc.w) { return vec3f(0.0); }
+    let rm = asin(mc.w / ml);
+    let am = acos(clamp(dot(d, mc.xyz / ml), -1.0, 1.0));
+    if (am > rm * 12.0) { return vec3f(0.0); }
+    let lit = 0.5 * (1.0 - dot(normalize(g.sun_pos.xyz - mc.xyz), mc.xyz / ml));
+    var sun = 1.0;
+    for (var i = 0u; i < u32(g.gas2.y); i++) {
+        if (i != mi) { sun *= left_by(i, mc.xyz, g.sun_pos.xyz, g.sun_pos.w); }
+    }
+    return vec3f(0.85, 0.9, 1.0) * MOON_HALO * sqrt(max(lit, 0.0)) * sun * air * night * exp(-max(am - rm, 0.0) / (rm * 2.5));
 }
 
 // the air the sun's light passes on its way down: white in space, yellow by day, orange to red low down
