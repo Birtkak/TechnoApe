@@ -1284,7 +1284,6 @@ fn a_seat_keeps_its_stand_point_and_ends_when_it_must() {
     };
     step(&mut s, false);
     let stood = s.clients[0].phys.pos;
-    let seat = phys::seat_at(&s.world, chair);
     l.send(ToServer::Use(chair));
     s.tick();
     l.send(ToServer::Use(chair));
@@ -2386,6 +2385,28 @@ fn a_copper_bucket_carries_a_block_of_water_and_refuses_lava() {
     assert!(got.contains(&ToClient::Done { seq: 8, ok: false }), "{got:?}");
     assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("melt"))), "{got:?}");
     assert_eq!(hand(&s), Some(bucket));
+    // a full one thrown onto creative's grid: its water is booked as removed, the ledger holds (the review)
+    l.send(ToServer::Bucket { seq: 9, at: pit, fill: true });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 9, ok: true }));
+    assert_eq!(hand(&s), Some(full));
+    l.send(ToServer::Creative(true));
+    l.send(ToServer::Items { seq: 10, from: (Holder::Ape, s.clients[0].hand as u16), to: (Holder::Grid, 0), n: 1 });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 10, ok: true }));
+    assert_eq!(hand(&s), None);
+    assert_eq!(s.water_ledger(), 0, "the thrown bucket's water is booked");
+    // a full bucket holding nothing (/give, creative's grid) pours nothing and is an empty bucket again
+    l.send(ToServer::Creative(false));
+    let k = s.clients[0].hand as usize;
+    s.clients[0].slots[k] = Some(Stack::new(full, 1));
+    *s.item_made.entry(full).or_default() += 1;
+    l.send(ToServer::Bucket { seq: 11, at: pit, fill: false });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 11, ok: true }));
+    assert_eq!(hand(&s), Some(bucket));
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    assert_eq!(s.water_ledger(), 0);
 }
 
 /// Creative's bucket pours lava (`/fluid lava`) on land: a client told of it over the wire (the messages through

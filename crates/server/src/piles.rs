@@ -1,5 +1,6 @@
 //! Server: digs, strikes, edits, rubble, piles and moving items.
 use super::*;
+use super::water::water_in;
 
 /// Whether nothing solid but `except` lies on the straight line from `a` to `b` (looked at every 5 cm).
 fn clear_line(w: &World, a: DVec3, b: DVec3, except: Block) -> bool {
@@ -701,6 +702,7 @@ impl Server {
                 // creative's endless stack; whatever else lay in that slot is gone
                 if let Some(old) = slot.filter(|o| o.item != from.1) {
                     made.push((old.item, -(old.n as i64)));
+                    self.removed += water_in(&old);
                     *slot = None;
                 }
                 let before = slot.map_or(0, |o| o.n);
@@ -716,6 +718,8 @@ impl Server {
                 *s = Some(Stack { n: st.n - n, ..st }).filter(|o| o.n > 0);
                 if to.0 == Holder::Grid {
                     made.push((st.item, -(n as i64)));
+                    // (a full bucket's water goes with it: booked as removed, as creative's scoop is)
+                    self.removed += water_in(&st);
                 } else {
                     thrown = Some(Stack { n, ..st });
                 }

@@ -439,7 +439,7 @@ data: an empty bucket names the heat its metal `melts` at, a full one its fluid 
 that pours at or over the empty one's `melts` may have no full row (refused at load), and taking it is refused with
 a chat line: the copper bucket holds no lava (copper melts at 1085 C, lava pours at 1150 C), so lava waits for a
 metal or a ceramic that survives it. Survival's invisible V bucket no longer scoops (only pours what an old save
-held); creative's is unchanged. A full bucket from `/give` holds nothing and pours nothing.
+held); creative's is unchanged. A full bucket from `/give` holds nothing: poured, it is an empty bucket again. One thrown onto creative's grid books its water as removed.
 Alternatives rejected: whole blocks only (a spread sea is under a block deep almost everywhere, so it was refused
 nearly always); a wooden bucket (no plank work is watertight yet). Open: a bucket's look (drawn as copper and as ice).
 

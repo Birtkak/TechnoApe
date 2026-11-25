@@ -1,6 +1,11 @@
 //! Server: the item ledger, the water and sky sent to players, the bucket and shape checks.
 use super::*;
 
+/// The units of water a stack holds: a full water bucket's payload, else none.
+pub(super) fn water_in(st: &Stack) -> i64 {
+    ITEMS.get(st.item).and_then(|d| d.full.as_ref()).filter(|f| f.0 == "water").map_or(0, |_| st.payload as i64)
+}
+
 impl Server {
     /// Of each item, how many every player (online or not) and every pile holds.
     pub(super) fn held_now(&self) -> BTreeMap<u16, i64> {
@@ -160,9 +165,9 @@ impl Server {
                 let d = held.unwrap();
                 let (fluid, empty) = d.full.clone().unwrap();
                 let kind = engine::fluids::FLUIDS.now().kind(&fluid).unwrap_or(engine::fluids::WATER);
-                // (one /give made holds nothing: it pours nothing, and stays)
+                // (one /give or creative's grid made holds nothing: it pours nothing and is empty again)
                 let units = c.slots[k].map_or(0, |s| s.payload as i64);
-                if units <= 0 || !water.pour_kind(&g, col, at.pos.z, units, kind) {
+                if units > 0 && !water.pour_kind(&g, col, at.pos.z, units, kind) {
                     return false;
                 }
                 c.slots[k] = Some(Stack::new(empty, 1));
