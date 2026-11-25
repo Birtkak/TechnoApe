@@ -48,12 +48,36 @@ fn fs_sky(i: SkyOut) -> GOut {
         let behind = select(0.0, gi.a, i32(i) != i32(g.gas.x) && ls > gi_dist(d));
         c += f * (k / m) * exp(-r * r * 1.2) * step(0.0, dot(d, s)) * (1.0 - behind);
     }
+    c += moon_aureole(d);
     // the air in front of it lightens it as it does the sky; in space it hides the sun and the stars behind it
     c = mix(c, gi.rgb + g.sky.rgb * g.stars[0].w, gi.a);
     o.direct = vec4f(c, 1.0);
     o.albedo = vec4f(0.0);
     o.gbuf = vec2u(0u);
     return o;
+}
+
+// the moon's aureole at night in the air: its light scattered forward round its disc, as the sun's, by its lit
+// share (to the 0.5th power, as the eye sees it: a crescent's glow is not a tenth of a full moon's) and the sunlight
+// left at its centre (none in a lunar eclipse), so a crescent a few pixels wide is still found (bug
+// 2026-11-25_20-06-42). Drawn on the sky only; the disc is the terrain over it.
+const MOON_HALO: f32 = 0.5;
+fn moon_aureole(d: vec3f) -> vec3f {
+    let air = g.stars[0].w;
+    let night = 1.0 - smoothstep(-0.1, 0.05, g.stars[1].w);
+    let mi = u32(g.moon_col.w);
+    let mc = g.bodies[mi].ctr;
+    let ml = length(mc.xyz);
+    if (air * night <= 0.0 || mc.w <= 0.0 || ml <= mc.w) { return vec3f(0.0); }
+    let rm = asin(mc.w / ml);
+    let am = acos(clamp(dot(d, mc.xyz / ml), -1.0, 1.0));
+    if (am > rm * 12.0) { return vec3f(0.0); }
+    let lit = 0.5 * (1.0 - dot(normalize(g.sun_pos.xyz - mc.xyz), mc.xyz / ml));
+    var sun = 1.0;
+    for (var i = 0u; i < u32(g.gas2.y); i++) {
+        if (i != mi) { sun *= left_by(i, mc.xyz, g.sun_pos.xyz, g.sun_pos.w); }
+    }
+    return vec3f(0.85, 0.9, 1.0) * MOON_HALO * sqrt(max(lit, 0.0)) * sun * air * night * exp(-max(am - rm, 0.0) / (rm * 2.5));
 }
 
 // the air the sun's light passes on its way down: white in space, yellow by day, orange to red low down
@@ -89,14 +113,24 @@ fn sky_colour(d: vec3f) -> vec3f {
     let h = g.stars[1].w;
     let low = (1.0 - smoothstep(0.0, 0.3, h)) * smoothstep(-0.15, 0.0, h) * air;
     c = mix(c, vec3f(0.95, 0.45, 0.15) * max(g.sky.w, 0.15), 0.75 * exp(-ang * 1.6) * low);
-    // in the air the sun's glare makes it look bigger and softer-edged; in space it is its own size, sharp
-    let r = rs * (1.0 + 1.3 * air);
-    let edge = mix(0.02, 0.35, air);
+    // the disc is its own size, in the air too (its glare is the aureole round it, not a larger disc): drawn 2.3
+    // times as wide in the air, it stood out round the moon in a total eclipse (bug 2026-11-25_19-53-55)
+    let r = rs;
+    let edge = mix(0.02, 0.12, air);
+    // the glare is the disc's light scattered: as bright as the share of the disc no body hides (a moon in front
+    // of it; the camera's own body leaves it, `left_by`), so a total eclipse leaves no white ring round the moon
+    var left = 1.0;
+    var em = g.n_lamps.z;
+    while (em != 0u) {
+        let i = firstTrailingBit(em);
+        em &= em - 1u;
+        left *= left_by(i, vec3f(0.0), g.sun_pos.xyz, g.sun_pos.w);
+    }
     // the aureole: in the air a bright halo a few sun widths across, under the disc's soft edge too
-    c += tint * vec3f(1.0, 0.85, 0.6) * exp(-max(ang - r, 0.0) / (rs * 3.0)) * 0.6 * air;
+    c += tint * vec3f(1.0, 0.85, 0.6) * exp(-max(ang - r, 0.0) / (rs * 3.0)) * 0.6 * air * left;
     // out of the air nothing softens it: a glare tight round the disc and a faint wide one, so it reads as a
     // light and not a grey dot (bug 2026-11-10_20-45-58)
-    c += vec3f(1.0, 0.95, 0.88) * (exp(-max(ang - r, 0.0) / (rs * 1.5)) * 0.5 + exp(-ang * 25.0) * 0.05) * (1.0 - air);
+    c += vec3f(1.0, 0.95, 0.88) * (exp(-max(ang - r, 0.0) / (rs * 1.5)) * 0.5 + exp(-ang * 25.0) * 0.05) * (1.0 - air) * left;
     let disc = 1.0 - smoothstep(1.0 - edge, 1.0, ang / r);
     if (disc > 0.0) {
         // limb darkening: the disc dims towards its edge
@@ -155,7 +189,7 @@ fn stars(dc: vec3f, px: f32) -> vec3f {
     let dark = 1.0 - smoothstep(0.004, 0.08, dot(g.sky.rgb, vec3f(0.3, 0.5, 0.2)));
     // none in front of the sun's disc
     let to_sun = normalize(g.sun_pos.xyz);
-    let behind = dot(dc, to_sun) > cos(g.sun_pos.w / length(g.sun_pos.xyz) * (1.0 + 1.3 * g.stars[0].w));
+    let behind = dot(dc, to_sun) > cos(g.sun_pos.w / length(g.sun_pos.xyz));
     if (dark <= 0.0 || behind) { return vec3f(0.0); }
     let d = normalize(mat3x3f(g.stars[0].xyz, g.stars[1].xyz, g.stars[2].xyz) * dc);
     let gal = normalize(vec3f(0.31, -0.46, 0.83));

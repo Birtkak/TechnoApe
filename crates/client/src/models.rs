@@ -980,14 +980,16 @@ fn painting_of(m: &Model, bytes: Option<Vec<u8>>, palette: &engine::palette::Pal
 pub const PLACED: &str = "placed";
 
 /// A hanging block's model in its cell (ADR 0117): standing on a floor as it is; held from a side, its foot
-/// moved to that wall and its top leaned 30 degrees out from it. `from` is `fall::held_from`'s (di, dj, dl); the
-/// model's x is the grid's j and its z the grid's i (`cell_axes`).
+/// moved against that wall's face and its top leaned 12 degrees out from it, a sconce (at 30 degrees it read as
+/// crooked, bug 2026-11-25_20-03-31). `from` is `fall::held_from`'s (di, dj, dl); the model's x is the grid's j and
+/// its z the grid's i (`cell_axes`).
 pub fn hang(from: Option<(i32, i32, i32)>) -> Mat4 {
     match from {
         Some((di, dj, 0)) => {
             let wall = Vec3::new(dj as f32, 0.0, di as f32);
             let mid = Vec3::new(0.5, 0.0, 0.5);
-            Mat4::from_translation(mid + wall * 0.36 + Vec3::Y * 0.2) * Mat4::from_axis_angle(Vec3::Y.cross(-wall), 30f32.to_radians()) * Mat4::from_translation(-mid)
+            // the 6 cm stick's back 1 cm off the face, its middle 3 cm further in
+            Mat4::from_translation(mid + wall * 0.46 + Vec3::Y * 0.25) * Mat4::from_axis_angle(Vec3::Y.cross(-wall), 12f32.to_radians()) * Mat4::from_translation(-mid)
         }
         _ => Mat4::IDENTITY,
     }
@@ -1621,8 +1623,12 @@ want {want:?}");
             let m = hang(Some((di, dj, 0)));
             let wall = Vec3::new(dj as f32, 0.0, di as f32);
             let (foot, top) = (m.transform_point3(Vec3::new(0.5, 0.0, 0.5)), m.transform_point3(Vec3::new(0.5, 0.65, 0.5)));
-            assert!((foot - Vec3::new(0.5, 0.0, 0.5)).dot(wall) > 0.3, "{wall}: its foot by the wall: {foot}");
-            assert!((top - foot).dot(wall) < -0.2 && (top - foot).y > 0.5, "{wall}: its top out from it: {top}");
+            // its foot against the wall's face (the stick is 6 cm), and it reads as upright, a sconce's small lean out
+            // (bug 2026-11-25_20-03-31: at 30 degrees it looked crooked)
+            assert!((foot - Vec3::new(0.5, 0.0, 0.5)).dot(wall) > 0.42, "{wall}: its foot by the wall: {foot}");
+            assert!((top - foot).dot(wall) < -0.1 && (top - foot).y > 0.5, "{wall}: its top out from it: {top}");
+            assert!((top - foot).angle_between(Vec3::Y).to_degrees() < 20.0, "{wall}: near upright: {top} {foot}");
+            assert!((top - foot).dot(Vec3::new(wall.z, 0.0, wall.x)).abs() < 1e-4, "{wall}: no lean along the wall");
             assert!((0..3).all(|a| (-0.01..1.01).contains(&foot[a]) && (-0.01..1.01).contains(&top[a])), "{wall}: inside its cell: {foot} {top}");
         }
         // the client's drawing reads the placed cell's own world: a wall to -i

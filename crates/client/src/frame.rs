@@ -1719,6 +1719,19 @@ impl App {
                 s.vram_max = s.vram_max.max(sys::vram_mb());
             }
         }
+        // stream_log=1: the streamer's state every 30th frame, one JSON line on stderr (how long a /goto's ground takes)
+        if self.streamer.frame % 30 == 0 && self.args.get("stream_log", 0) == 1 {
+            eprintln!(
+                "{{\"stream_t\":{:.2},\"missing\":{},\"holes\":{},\"requests\":{},\"inflight\":{},\"slots\":{},\"rt_pending\":{}}}",
+                self.start.elapsed().as_secs_f64(),
+                st.missing,
+                st.holes,
+                st.requests,
+                self.streamer.inflight,
+                self.streamer.slot_count(),
+                rt_pending
+            );
+        }
         // a shot waits longer than a run for the whole world: one of half of it on a busy PC was compared (ADR 0073)
         if self.loaded_at.is_none() {
             let el = self.start.elapsed().as_secs_f64();

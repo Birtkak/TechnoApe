@@ -344,8 +344,12 @@ impl Bot {
                 }
                 // the list comes when it changes; this bot's own place every tick in `You`
                 Recv::Msg(ToClient::Players(p)) => self.players = p.len(),
-                Recv::Msg(ToClient::You { me, .. }) => {
+                Recv::Msg(ToClient::You { me, time, .. }) => {
                     self.ticks += 1;
+                    // the world's clock, as the client takes it: the sky's poses (the felt dust's sun on Luna)
+                    if let Some(w) = self.world.as_mut() {
+                        w.time = time;
+                    }
                     if !self.flying {
                         self.pos = me.pos;
                     }

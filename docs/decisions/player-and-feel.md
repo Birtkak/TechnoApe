@@ -355,8 +355,12 @@ the air's: view factors, what hides what, a hemisphere's 0.5 and a sum at or und
 clamp and no cosine. felt = (h_c T_air + h_r T_mrt) / (h_c + h_r), h_r = 4 eps sigma T_m^3 at the mean of the two
 (eps 0.95), h_c 3.1 W/m2K (a person at rest in still air, ASHRAE Fundamentals ch. 9). In a glowing fluid (an eye in
 lava) felt is the fluid's own temperature, not its crust's. On a body without air T_s is the ground's temperature at the
-surface under the point (`Body::rest_heat` at the column's top cell; `liquid::AMBIENT` without a map), h_c is 0 and felt
-is T_mrt. Sources add up by what they fill of the view: 2 columns beside a stream of lava 1 wide and 10 long about 52 C
+surface under the point, h_c is 0 and felt is T_mrt. That ground (2026-11-25, bug 2026-11-25_20-10-39: Luna read a
+fixed 15 C, `liquid::AMBIENT` for want of a map) is the dust's balance with the sun (`World::dust_temp`): (1 - 0.12)
+S cos z = 0.95 sigma T^4 over a night of 95 K (the Moon's albedo, emissivity and equatorial night), S 1361 W/m2 over the
+square of the distance in the home's; about 113 C under the sun, -178 C at night. The rock under the top cell, with no
+map's heat, is the day's mean of it there (the rest state of conduction). A live crater's lake wins where hotter; a map's climate
+is never maxed in, so it puts no floor under the night. Open: a hill's shade and Terra over the sun are not asked; one night temperature for all. Sources add up by what they fill of the view: 2 columns beside a stream of lava 1 wide and 10 long about 52 C
 by hand (F 0.042, 16 of 384 rays; by rays 46 to 48 C along it), half a metre over a floor of lava filling the lower
 half of the view 270.6 C mean radiant by hand (by rays 264.0 C, the planet's curve taking the floor's far
 edge under the rays nearest the horizon); the air over lava is the cell's own (no plume yet). Fire (0191) adds its cells as hits in the one

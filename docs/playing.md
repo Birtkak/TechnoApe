@@ -45,7 +45,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   settings file's meaning as JSON). `acts="t:action,..."`
   scripts those inputs off-screen (ADR 0017; `say:/time set noon`, `f3`, `f9`, `type:text`, `tab`, `enter`, `esc`, `click:1`, `point:x:y`, `C`/`c` the zoom, `next`/`prev`/`go`/`nudge+` the menu by keys, `bind:KeyW`, `key+:KeyW`/`key-:KeyW` a real key through the bindings;
   `lines=stdin` runs each line another program writes to the game as if typed and sent (the Studio's Try in game),
-  `seconds=` ends a play run, `settings=out/x.txt` keeps the real settings out of it), and a
+  `seconds=` ends a play run, `stream_log=1` prints the streamer's state every 30th frame as a JSON line on stderr (`stream_t`, chunks missing, holes, requests, jobs in flight, slots: how long a /goto's ground takes), `settings=out/x.txt` keeps the real settings out of it), and a
   filmstrip shows the result.
 - Bots (`technoape-bot`): `look dx dy dz` looks at the middle of the block there until the next walk (the server judges the journal's `look:` from it twice a second); `report` carries `"journal":{"flint":"known",..}` (every entry not unknown). `drink dx dy dz` holds the use button on the water there for 2.5 s; `eat` eats one of the food in hand (ADR 0210); `hit` hits the nearest animal it knows (ADR 0211); `report` carries
   `"vitals":[health,hunger,thirst,breath]`, `"death"` and `"home"` the centres of its death pile's cell and its sleeping place (null without); `use dx dy dz` on a bed claims it. `prospect dx dy dz` strikes the prospecting tool in hand on that block and prints the answer
