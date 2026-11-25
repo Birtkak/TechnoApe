@@ -553,6 +553,12 @@ impl App {
     /// The window of rows moves by `d` (the wheel).
     pub(crate) fn scroll_by(&mut self, d: i32) {
         if self.menu == Some(Menu::Inventory) {
+            // creative's viewer scrolls apart from its grid, by the pointer over it
+            if !self.crafting() && self.pointer_on_dock() {
+                let most = self.dock_items().len().div_ceil(inventory::VCOLS).saturating_sub(self.inv_layout().vrows);
+                self.dock_scroll = (self.dock_scroll as i32 + d).clamp(0, most as i32) as usize;
+                return;
+            }
             self.inv_scroll = (self.inv_scroll as i32 + d).clamp(0, self.inv_scroll_most() as i32) as usize;
             return;
         }
@@ -944,7 +950,7 @@ impl App {
             self.scroll = 0;
             // the viewer shares this with creative's grid: a block's window opened after scrolling there began
             // rows down its list (ADR 0143's review)
-            self.inv_scroll = 0;
+            (self.inv_scroll, self.dock_scroll) = (0, 0);
             self.menu_since = Instant::now();
             self.key_query.clear();
             self.edit = None;

@@ -111,6 +111,16 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
 - A new window kind adds a `Screen` variant, its arm in `top` (slots, boxes, width, height) and its drawing in
   `App::top_draw`. The layout test covers the five screens at four UI sizes.
 
+### Creative's item viewer, a long list [draft creative-viewer, 2026-11-25]
+The developer's call (bugs/2026-11-25_20-03-16: "no too many items menu on the right in creative"). Creative's grid
+has the docked viewer too, titled ITEMS: every item whose name holds its search (the grid's own search field moved
+there; while it is focused the grid shows what it finds), scrolled apart from the grid (the wheel over it); a click
+lifts a stack and shows its recipe, a right click one, shift-click sends a stack into the slots, a stack held let go
+over it is gone as over the grid. No Fill and no red cells in creative. On every screen the viewer's list fills the
+screen's height over the recipe (7 rows at the least; 13 at 1920 x 1080), with a count at the title's right, a thin
+scrollbar, and a tooltip on an item (its name and what a click does).
+- Replaces: 0143's "creative's grid has none".
+
 ## The look of the inventory [0113]
 
 Client only (`crates/client`); behaviour and wire unchanged.

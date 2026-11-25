@@ -766,6 +766,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         inv_tab: 0,
         inv_query: String::new(),
         inv_scroll: 0,
+        dock_scroll: 0,
         shift: false,
         bench: None,
         furnace: None,

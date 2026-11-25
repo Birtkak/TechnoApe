@@ -212,6 +212,8 @@ pub(crate) struct App {
     pub(crate) inv_tab: usize,
     pub(crate) inv_query: String,
     pub(crate) inv_scroll: usize,
+    /// Creative's recipe viewer: its rows scrolled apart from the grid's (bugs/2026-11-25_20-03-16).
+    pub(crate) dock_scroll: usize,
     pub(crate) shift: bool,
     /// The crafting grid (ADR 0140): the workbench used, while its screen is open; the item the
     /// recipe viewer shows; the grid's cells the last Fill found nothing for (drawn red until they get an item).
