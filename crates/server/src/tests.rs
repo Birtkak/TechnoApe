@@ -5021,9 +5021,15 @@ fn poured_lavas_heat_survives_a_save_and_water_alone_writes_the_bytes_it_did() {
     for kind in [lava, engine::fluids::WATER] {
         let mut s = Server::baked(1536, 32, 7, channel().1);
         let b = s.world.bodies[0].clone();
-        let (f, i, j) = b.locate(b.spawn);
-        let (f, i, j) = (f as u8, i as i32, j as i32);
-        let z0 = b.layer_of(b.col_height(f, i, j)).floor() as i32 - 3;
+        let (f, i0, j0) = b.locate(b.spawn);
+        let (f, i0, j0) = (f as u8, i0 as i32, j0 as i32);
+        let z_of = |i: i32, j: i32| b.layer_of(b.col_height(f, i, j)).floor() as i32 - 3;
+        // (a hole under the table near the spawn: the land decides where the table stands, so it is looked for)
+        let (i, j) = (0..64 * 64)
+            .map(|k| (i0 + k % 64 - 32, j0 + k / 64 - 32))
+            .find(|&(i, j)| b.aquifer(f, i, j).is_some() && b.table_at(f, i, j).is_some_and(|t| t > z_of(i, j) as f64 + 0.5))
+            .expect("a column near the spawn whose table stands in a 3 m hole");
+        let z0 = z_of(i, j);
         for z in 0..3 {
             s.world.set_block(Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z0 + z) }, AIR);
         }

@@ -68,13 +68,21 @@ pub struct Params {
     pub hill_m: f64,
     /// The peaks' stretch (`stretch`): the height it starts from and the metres over which it eases in.
     pub stretch: (f32, f32),
+    /// The gentle rise (`rise`, draft ADR gentle-rise): the share of `peak_extra_m` given as a broad rise of the land
+    /// (its height blurred over the radius, metres) in place of the stretch's steepening, and that radius. 0: the
+    /// maps before it (version 12 and older), all of the extra by the stretch.
+    pub rise: (f32, f64),
 }
 
 impl Params {
     /// The land of the maps before hill country (versions 10 and older): the shields' rise a third of today's, no
     /// hills, the peaks stretched from `STRETCH_FROM` up.
     pub fn before_hills() -> Params {
-        Params { shield_uplift: 0.35, hills: 0.0, stretch: (STRETCH_FROM, STRETCH_EASE), ..Params::default() }
+        Params { shield_uplift: 0.35, hills: 0.0, stretch: (STRETCH_FROM, STRETCH_EASE), ..Params::before_gentle() }
+    }
+    /// The land of the maps before the gentle rise (version 12, hill country): the whole extra by the stretch.
+    pub fn before_gentle() -> Params {
+        Params { rise: (0.0, 0.0), ..Params::default() }
     }
 }
 
@@ -110,6 +118,7 @@ impl Default for Params {
             hills: 2.0,
             hill_m: 700.0,
             stretch: (10.0, 90.0),
+            rise: (0.6, 1200.0),
         }
     }
 }
@@ -1119,23 +1128,101 @@ pub fn erosion(c: Crust, planet_n: u32, seed: u64, p: &Params) -> Bake {
     }
     // a lake shallower than `min_lake_m` everywhere is a puddle or a lagoon the rising sea left: its silt
     // fills it, flat ground at the water's level
-    let mut lakes = Vec::new();
+    let (mut lakes, mut kept) = (Vec::new(), Vec::new());
     for cells in found {
         let depth = cells.iter().map(|&c| lm[c as usize] - hm[c as usize]).fold(0f32, f32::max);
         if depth < p.min_lake_m {
             cells.iter().for_each(|&c| hm[c as usize] = lm[c as usize]);
         } else {
             lakes.push(Lake { cells: cells.len() as u32, level: lm[cells[0] as usize], depth });
+            kept.push(cells);
         }
     }
     // the lakes are found before the peaks are stretched (ADR 0105), so they are the unstretched bake's
     let lake = (0..gf.n()).map(|c| !d.ocean[c] && lm[c] - hm[c] > LAKE * scale.0).collect();
     let extra = p.peak_extra_m * (planet_n as f32 / 6144.0).min(1.0);
-    hm.iter_mut().chain(wm.iter_mut()).chain(lm.iter_mut()).for_each(|v| *v = stretch(*v, p.mountain_m, extra, p.stretch));
-    lakes.iter_mut().for_each(|l| l.level = stretch(l.level, p.mountain_m, extra, p.stretch));
+    // the gentle rise's share of the extra is not stretched: the broad rise below gives it
+    let local = extra * (1.0 - p.rise.0);
+    hm.iter_mut().chain(wm.iter_mut()).chain(lm.iter_mut()).for_each(|v| *v = stretch(*v, p.mountain_m, local, p.stretch));
+    lakes.iter_mut().for_each(|l| l.level = stretch(l.level, p.mountain_m, local, p.stretch));
     lap("rivers and lakes", &mut times);
+    if p.rise.0 > 0.0 {
+        let add = rise(&gc, &gf, &hm, &d.ocean, &d.order, &d.recv, &kept, p, p.mountain_m + extra);
+        for c in 0..gf.n() {
+            hm[c] += add[c];
+            wm[c] += add[c];
+            lm[c] += add[c];
+        }
+        for (l, cells) in lakes.iter_mut().zip(&kept) {
+            l.level += add[cells[0] as usize];
+        }
+        lap("gentle rise", &mut times);
+    }
     let (recv, area, ocean) = (d.recv, d.area, d.ocean);
     Bake { g: gf, h: hm, w: wm, lvl: lm, recv, area, ocean, lake, plate, boundary, continental, rock, rivers, lakes, times, converged: (conv_c, conv_f), scale, life: None }
+}
+
+/// The gentle rise (bugs/2026-11-25_19-58-17, draft ADR gentle-rise): what each fine cell is raised by, metres, so
+/// the highest land stands at `top`. Real highlands are broad swells of the crust with their ranges on them, not
+/// ranges whose every slope is stretched: the land's height (metres over the sea, the sea as 0, gathered
+/// on the coarse grid) is blurred over `p.rise.1` metres, and a cell is raised by that broad height, nothing at the
+/// coast and the sea, the most in the middle of the highlands. So the climb from the coast is long and even and a
+/// range's own slopes keep the steepness the erosion gave them. A lake is raised as one (by its least), and no cell
+/// is raised less than the one it drains to, so every river still runs down and every lake stays level.
+#[allow(clippy::too_many_arguments)]
+fn rise(gc: &Grid, gf: &Grid, hm: &[f32], ocean: &[bool], order: &[u32], recv: &[u32], lakes: &[Vec<u32>], p: &Params, top: f32) -> Vec<f32> {
+    // a step of averaging with the four neighbours spreads by 0.4 cells squared: so many steps blur over the radius
+    let cell = p.cell_m * p.coarse as f64;
+    let steps = (2.5 * (p.rise.1 / cell).powi(2)).ceil() as usize;
+    // the land's height and the land itself (1 on land, 0 on the sea), blurred together
+    // (gathered from the fine cells: the coarse erosion's heights do not stand on the fine sea's level)
+    let mut sum = vec![[0f32; 3]; gc.n()];
+    for c in 0..gf.n() {
+        let k = gc.locate(gf.d(c as u32)) as usize;
+        let land = !ocean[c] && hm[c] > 0.0;
+        sum[k][0] += if land { hm[c] } else { 0.0 };
+        sum[k][1] += land as u8 as f32;
+        sum[k][2] += 1.0;
+    }
+    let mut a: Vec<[f32; 2]> = sum.iter().map(|s| if s[2] > 0.0 { [s[0] / s[2], s[1] / s[2]] } else { [0.0; 2] }).collect();
+    let mut b = vec![[0f32; 2]; a.len()];
+    for _ in 0..steps {
+        b.par_iter_mut().enumerate().for_each(|(c, v)| {
+            let (s, n) = gc.around(c as u32).fold((a[c], 1.0f32), |(s, n), o| ([s[0] + a[o as usize][0], s[1] + a[o as usize][1]], n + 1.0));
+            *v = [s[0] / n, s[1] / n];
+        });
+        std::mem::swap(&mut a, &mut b);
+    }
+    let broad = upsample(gc, gf, &a.iter().map(|v| v[0]).collect::<Vec<f32>>());
+    let land = upsample(gc, gf, &a.iter().map(|v| v[1]).collect::<Vec<f32>>());
+    // the shape: the broad height, eased in from the coast (where the blurred land is a half) to a radius inland (all
+    // of it land), so the coast has no step and the climb starts gently; then a share of its highest
+    let ease = |m: f32| {
+        let x = ((m - 0.5) * 2.0).clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    };
+    let mut shape: Vec<f32> = (0..gf.n()).map(|c| if ocean[c] { 0.0 } else { broad[c].max(0.0) * ease(land[c]) }).collect();
+    let most = shape.iter().fold(0f32, |m, &v| m.max(v)).max(1e-3);
+    shape.iter_mut().for_each(|v| *v /= most);
+    for cells in lakes {
+        let least = cells.iter().map(|&c| shape[c as usize]).fold(f32::INFINITY, f32::min);
+        cells.iter().for_each(|&c| shape[c as usize] = least);
+    }
+    // receivers first (the flood's order): a cell is raised at least as much as the one it drains to
+    for &c in order {
+        let r = recv[c as usize];
+        if r != c && !ocean[c as usize] {
+            shape[c as usize] = shape[c as usize].max(shape[r as usize]);
+        }
+    }
+    // how much the broadest highland is raised: so the highest land stands at `top` (the raised top grows with it)
+    let high = |k: f32| (0..gf.n()).filter(|&c| !ocean[c]).map(|c| hm[c] + k * shape[c]).fold(f32::MIN, f32::max);
+    let (mut lo, mut hi) = (0f32, 4.0 * top);
+    for _ in 0..30 {
+        let mid = 0.5 * (lo + hi);
+        if high(mid) < top { lo = mid } else { hi = mid }
+    }
+    shape.iter().map(|&s| s * lo).collect()
 }
 
 /// Land under this height, metres over the sea, is never stretched (`stretch`).
@@ -1338,6 +1425,31 @@ mod tests {
         let (new, old) = (quart(&bake(3072, 5, &p(Params::default()))), quart(&bake(3072, 5, &p(Params::before_hills()))));
         assert!(new.0 > 1.2 * old.0 && new.1 > 1.3 * old.1, "half and a tenth of the land stand over {:?}, before {:?}", new, old);
         assert!((new.2 - old.2).abs() < 0.01, "the highest land {} against {}", new.2, old.2);
+        assert!((new.3 - old.3).abs() < 0.02, "the land's share {} against {}", new.3, old.3);
+    }
+
+    /// The gentle rise (bugs/2026-11-25_19-58-17, draft ADR gentle-rise): the land climbs from the coast to the
+    /// highland more gradually than hill country's, its steep ground (over 45 degrees, cell to cell) a smaller share,
+    /// with the highest land, the land's share and the half of it as high as before.
+    #[test]
+    fn the_gentle_rise_eases_the_slopes_and_keeps_the_heights() {
+        let look = |b: &Bake| {
+            let land: Vec<usize> = (0..b.g.n()).filter(|&c| b.land(c) && !b.lake(c)).collect();
+            let slope = |c: usize| b.g.around(c as u32).map(|o| (b.h[c] - b.h[o as usize]).abs() / b.g.dist(c as u32, o)).fold(0f32, f32::max);
+            let mut sl: Vec<f32> = land.iter().map(|&c| slope(c)).collect();
+            sl.sort_by(f32::total_cmp);
+            let steep = sl.iter().filter(|&&v| v > 1.0).count() as f32 / sl.len() as f32;
+            eprintln!("slopes p50 {:.2} p90 {:.2} p99 {:.2}; over 45 degrees {steep:.3}", sl[sl.len() / 2], sl[sl.len() * 9 / 10], sl[sl.len() * 99 / 100]);
+            let mut v: Vec<f32> = land.iter().map(|&c| b.h[c]).collect();
+            v.sort_by(f32::total_cmp);
+            (steep, v[v.len() / 2], v[v.len() - 1], land.len() as f32 / b.g.n() as f32)
+        };
+        let p = |p: Params| Params { volcanoes: false, ..p };
+        let (new, old) = (look(&bake(3072, 5, &p(Params::default()))), look(&bake(3072, 5, &p(Params::before_gentle()))));
+        eprintln!("steep share, half, top, land: {new:?} against {old:?}");
+        assert!(new.0 < 0.75 * old.0, "steep ground {} against {}", new.0, old.0);
+        assert!(new.2 >= old.2 - 0.01, "the highest land {} against {}", new.2, old.2);
+        assert!(new.1 >= 0.9 * old.1, "half the land over {} against {}", new.1, old.1);
         assert!((new.3 - old.3).abs() < 0.02, "the land's share {} against {}", new.3, old.3);
     }
 

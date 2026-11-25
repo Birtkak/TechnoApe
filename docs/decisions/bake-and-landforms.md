@@ -132,6 +132,28 @@ third of the way down, where the bed is two blocks wide and a tree stands at its
 land before the hills); Mars's highlands are as flat as they were (35 m, craters only); Luna and the icy moon
 are as they were.
 
+### The gentle rise: highlands as broad swells, world generation 16 [draft gentle-rise, 2026-11-25]
+The developer (bugs/2026-11-25_19-58-17): "the heights the world reach is fine but it should be more gradual".
+Hill country reached its peaks by the stretch alone (ADR 0105, 0207): over 10 m every height's relief was scaled,
+up to 3.1 times at the top, so every slope of the uplands was three times as steep as the erosion made it (on the
+test planet of 3,072 columns, seed 5, 45 % of the land was steeper than 45 degrees cell to cell, 11 % steeper than
+63). Real highlands are broad swells of the crust with their ranges on them. From map version 13, world generation
+16 (`world::GENTLE_RISE`; a world of generation 15 keeps its map of version 12, `Map::bake_v12`, `land::Params::
+before_gentle`), `land::Params::rise` = (0.6, 1200 m): six tenths of `peak_extra_m` are no longer stretched but given
+as a broad rise (`land::rise`): the land's height (0 on the sea) is blurred over 1,200 m on the coarse grid, eased
+in from the coast (from where the blurred land is a half to where it is all land, so the coast has no step), and
+each cell raised by that broad height's share of its highest, scaled so the highest land stands where it did. A
+lake is raised as one (by its least share) and no cell less than the one it drains to, so every river still runs
+down and every lake is level. On the same test planet: the top 235 m as before, half the land over 41.7 m (41.3),
+the land's share the same; steeper than 45 degrees 28.5 % of the land (was 45.3), steeper than 63 degrees 1.2 %
+(11.1); the slope's 99th percentile 2.06 (3.01). The 4 km planet's highest peak (seed 1337) is in the clouds' band
+as before (the test's 320 to 380 m). Bake time: one more blur (two fields, about 3,500 steps of the coarse grid);
+the 4 km planet of seed 1337 baked in 51.9 s on the release build with other work on the PC (about 49 s before,
+not measured side by side; the bug's seed on the play build 62.5 s, also shared). Open: the share and the radius are taste (`rise`); the local roughness of the erosion
+is untouched (half the land is still steeper than 36 degrees cell to cell); on the small planet of 1,536 columns,
+seed 5, the gentler land has no spring strong enough for a stream (the strongest 0.8 l/s, a stream needs a litre),
+so the springs' test keeps the land of version 12.
+
 ### The bake's year on an air grid twice as coarse [0204, 2026-11-25]
 A new world's minutes were its climate's year of weather: real gravity's year (ADR 0181) is 334 days on the 4 km
 planet and 472 on the 8 km one where the hand-set year was 54, and the air model stepped every one of them on the
