@@ -207,6 +207,9 @@ pub struct Bot {
     welcome: Option<Welcome>,
     /// Bodies loaded on approach whose map this build cannot make (another build's): they stay stubs
     failed: Vec<usize>,
+    /// Its own look as the server last said (`ToClient::Looks`, ADR 0210), and how many others its last `Near` held.
+    pub look: Option<String>,
+    pub near: usize,
 }
 
 /// A world told apart by its welcome: seed, every body's columns and map hash, generation (the grid's too, ADR 0131).
@@ -251,7 +254,7 @@ impl Bot {
     /// A bot sharing its world's bodies with the others of `shared` (one driver's bots)
     pub fn sharing(name: &str, link: Link<ToServer, ToClient>, shared: &Shared) -> Bot {
         link.send(ToServer::Hello { name: name.to_string() });
-        Bot { name: name.into(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, asking: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20, 20), marks: (None, None), drinking: None, journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new() }
+        Bot { name: name.into(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, asking: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20, 20), marks: (None, None), drinking: None, journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new(), look: None, near: 0 }
     }
 
     /// The tick `s` seconds of the server's time from now.
@@ -376,6 +379,8 @@ impl Bot {
                     self.animals.extend(seen.into_iter().map(|a| (a.id, a)));
                 }
                 Recv::Msg(ToClient::Sky { .. } | ToClient::Fires(_) | ToClient::Events(_) | ToClient::Layers(_)) => {}
+                Recv::Msg(ToClient::Near(v)) => self.near = v.len(),
+                Recv::Msg(ToClient::Looks(v)) => self.look = v.into_iter().find(|l| l.0 == self.id).map(|l| l.1),
                 Recv::Msg(ToClient::Furnace { at, f }) => self.furnace = Some((at, f)),
                 // `say /playmode spectator` (ADR 0202): the server's word on it, in the report
                 Recv::Msg(ToClient::Spectator(on)) => self.spectator = on,
@@ -540,7 +545,7 @@ impl Bot {
             }
             Cmd::Report => {
                 return Some(format!(
-                    "{{\"bot\":\"{}\",\"t\":{:.2},\"pos\":[{:.2},{:.2},{:.2}],\"players\":{},\"edits_applied\":{},\"refused\":{},\"vitals\":[{},{},{},{}],\"death\":{},\"home\":{},\"air\":{},\"felt\":{:.2},\"animals\":{},\"journal\":{{{}}},\"spectator\":{}}}",
+                    "{{\"bot\":\"{}\",\"t\":{:.2},\"pos\":[{:.2},{:.2},{:.2}],\"players\":{},\"edits_applied\":{},\"refused\":{},\"vitals\":[{},{},{},{}],\"death\":{},\"home\":{},\"air\":{},\"felt\":{:.2},\"animals\":{},\"journal\":{{{}}},\"spectator\":{},\"look\":{},\"near\":{}}}",
                     self.name,
                     self.start.elapsed().as_secs_f64(),
                     self.pos.x,
@@ -560,7 +565,9 @@ impl Bot {
                     w.felt(self.pos + phys::up(w, self.pos) * phys::EYE, self.air.map(|a| a.temp as f64)).temp,
                     self.animals_json(),
                     self.journal.iter().map(|(n, s)| format!("{n:?}:{:?}", s.name())).collect::<Vec<_>>().join(","),
-                    self.spectator
+                    self.spectator,
+                    self.look.as_ref().map_or("null".into(), |l| format!("{l:?}")),
+                    self.near
                 ));
             }
             Cmd::Say(t) => {
@@ -763,6 +770,36 @@ mod tests {
         assert_eq!((parse("sprint on"), parse("sprint off")), (Ok(Some(Cmd::Sprint(true))), Ok(Some(Cmd::Sprint(false)))));
         assert!(parse("sprint").is_err());
         assert!(parse("walk 1 x 3").is_err());
+    }
+
+    /// The server's look for a bot and how many others its last `Near` held (ADR 0210), in its report.
+    #[test]
+    fn a_bot_reports_its_look_and_the_players_near() {
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let mut s = Server::new(256, 32, 1, rx);
+            s.looks = vec!["ape chimp blue".into(), "ape gorilla white".into()];
+            s.run(TICK_HZ, &std::sync::atomic::AtomicBool::new(false))
+        });
+        let h = World::new(256, 32, 1).bodies[0].height(DVec3::Y);
+        let mut bots: Vec<Bot> = ["one", "two"]
+            .iter()
+            .map(|n| {
+                let (c, s) = local();
+                tx.send(s).unwrap();
+                Bot::new(n, c)
+            })
+            .collect();
+        let mut two = bots.pop().unwrap();
+        let mut one = bots.pop().unwrap();
+        let t = std::thread::spawn(move || two.run(parse_script(&format!("spawn 2 {h} 0; wait 1.5")).unwrap(), None, |_| {}));
+        let mut out = Vec::new();
+        one.run(parse_script(&format!("spawn 0 {h} 0; wait 1; report")).unwrap(), None, |l| out.push(l));
+        t.join().unwrap();
+        let report = out.iter().find(|l| l.contains("\"pos\"")).expect("a report");
+        let want = ["ape chimp blue", "ape gorilla white"][engine::net::look_of(1, "one", 2)];
+        assert!(report.contains(&format!("\"look\":\"{want}\"")), "{report}");
+        assert!(report.contains("\"near\":1"), "{report}");
     }
 
     #[test]

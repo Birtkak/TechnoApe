@@ -144,6 +144,18 @@ fn wanted(tiles: &FxMap<Col, (u64, DVec3)>, near: &FxMap<glam::IVec3, Vec<Col>>,
     want
 }
 
+/// The looks there are (ADR 0210): the stems of `data/models/ape *.toml`, sorted; none without the folder.
+fn looks_listed() -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir("data/models")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().to_str()?.strip_suffix(".toml").filter(|n| n.starts_with(engine::net::LOOKS)).map(String::from))
+        .collect();
+    v.sort();
+    v
+}
+
 /// What a save keeps of a connected player.
 fn saved(c: &Client) -> Saved {
     Saved { name: c.player.name.clone(), pos: c.phys.pos.to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal, &c.kept) }
@@ -276,6 +288,10 @@ struct Client {
     told: Option<Vec<engine::journal::State>>,
     /// Its save's journal entries data/journal.toml does not have (renamed, a typo), saved again untouched.
     kept: Vec<(String, engine::journal::State)>,
+    /// Counts its digs, places, counted strikes, takes and bucket uses (ADR 0210, `Mover::swing`), wrapping.
+    swing: u8,
+    /// The input of its last physics step, as taken (flight and sprint gated): its `Mover::state`.
+    last: Input,
 }
 
 impl Client {
@@ -379,6 +395,13 @@ pub struct Server {
     events: Vec<engine::events::Event>,
     /// The bodies loaded on approach (step 6b, `lazy.rs`): loads running and what waits for them.
     pub(crate) loads: lazy::Loads,
+    /// The looks there are (ADR 0210): the models `data/models/ape *.toml` by name, sorted, read at the start
+    /// (none without the folder: then no look is given and none sent).
+    pub looks: Vec<String>,
+    /// Each player's look by name, connected or absent, kept in the save (`Save::looks`).
+    worn: BTreeMap<String, String>,
+    /// A look was given or changed this tick: `ToClient::Looks` goes to everyone after it.
+    looks_due: bool,
 }
 
 #[cfg(test)]
