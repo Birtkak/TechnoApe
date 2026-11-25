@@ -1,0 +1,67 @@
+# Tests the quick gate (bash tools/check.sh fast) leaves out; the full gate runs them all. One per line, matched as a
+# substring of the test's path (cargo test's --skip). The bake modules bake planets cold; the rest ran over a minute
+# in the full gate of 2026-11-25 (42 minutes, 35 of them tests), where the quick gate was meant to take five.
+# A line out of this list takes its test back into the quick gate; tools/partest.py's log ends with the slowest.
+bake::
+world::baked_tests::
+world::ground_tests::
+soak::tests::
+clutter::tests::a_plant_is_aimed_at_by_its_box
+clutter::tests::a_plants_box_stands_where_its_planes_are_drawn
+clutter::tests::a_thing_is_aimed_at_by_its_own_faces
+clutter::tests::flint_lies_within_a_short_walk_of_every_spawn
+clutter::tests::samples_lie_over_the_bodies_and_not_away_from_them
+nav::tests::the_ground_is_named_by_its_biome_and_a_map_less_body_by_nothing
+audio::tests::a_cave_rings_on_after_the_sound_and_a_field_does_not
+audio::tests::every_row_makes_a_clean_sound
+sound::tests::a_row_reads_and_writes_back_and_the_game_takes_it
+map::tests::the_starter_maps_pass_the_check
+rows::tests::
+shell::tests::
+a_stop_line_saves_and_ends_the_server
+a_block_made_cutout_takes_the_eraser_and_undo_takes_the_kind_back
+a_fine_painting_paints_at_its_size_and_a_new_face_takes_it
+a_pending_set_goes_with_a_switch_of_face
+a_season_is_added_painted_and_removed
+effects_
+every_tab_is_drawn_inside_the_window_at_every_scale
+fauna_
+generate_variants_picks_a_set_and_a_variant_is_removed
+maps_
+models_
+palette_
+shell_search_find_and_the_close_question
+sounds_
+structures_
+# Over 40 s in the quick gate of 2026-11-25 18:19 on a quiet PC (tests 921 s of its 1,124), most of them a server
+# test's own 1536 bake (tools/partest.py's log times each test):
+herds::tests::a_world_before_hot_ground_keeps_its_herds_on_the_cone
+herds::tests::an_animal_on_hot_ground_flees_outward_and_one_in_lava_dies
+herds::tests::hares_in_the_crater_bowl_leave_the_hot_ground_or_die_and_none_flips
+herds::tests::hot_ground_is_two_crater_radii_in_metres_all_the_way_round
+herds::tests::no_animal_is_made_on_a_live_volcanos_hot_ground_or_walks_onto_it
+tests::a_chamber_survives_a_save_and_a_save_without_it_loads
+tests::a_client_told_generation_1_2_or_3_builds_that_worlds_rock
+tests::a_frozen_sheet_short_of_a_block_survives_a_save
+tests::a_generation_11_worlds_save_and_hash_hold_no_ground_water
+tests::a_generation_4_save_keeps_two_bodies_and_a_generation_5_world_has_mars
+tests::a_hole_to_the_metal_sea_is_a_light_and_stays_one_through_a_save
+tests::a_map_is_sent_once_however_often_it_is_asked
+tests::a_plant_cut_gives_fibre_is_gone_for_everyone_and_stays_gone_in_the_save
+tests::a_plant_over_a_pick_up_or_giving_nothing_is_not_cut
+tests::a_player_digs_at_the_mantles_floor_and_not_under_it
+tests::a_recording_replays_with_its_generation
+tests::a_save_keeps_the_snow_short_of_a_unit
+tests::a_save_mid_rain_carries_on_to_the_same_water
+tests::a_survival_bot_digs_flint_out_of_gravel
+tests::a_survival_bot_melts_gravel_casts_a_head_and_digs_with_the_pick
+tests::a_take_aimed_at_a_thing_takes_it_and_one_aimed_past_it_does_not
+tests::a_version_21_save_and_recordings_load_as_terra_and_luna
+tests::reeds_in_water_are_cut_and_the_water_is_unchanged
+tests::the_live_rain_feeds_the_rivers_and_both_ledgers_hold
+textures_kept_after_a_crash_are_offered_back
+textures_paint_undo_save
+the_pattern_panel_picks_bricks_three_colours_and_a_size
+the_wall_takes_its_keys_only_when_it_is_the_one_seen
+world::felt::tests::a_lava_lakes_felt_falls_with_distance_under_its_crust
+world::volcano::tests::a_stored_lake_and_a_pour_onto_it_stay_liquid_in_the_craters_heat
