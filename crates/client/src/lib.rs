@@ -611,7 +611,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         cutout: args.0.get("leaves").map_or(settings.at(S::Leaves) == 1, |v| v == "fancy"),
         horizon: args.get("horizon", 1) == 1,
         prefetch_s: args.get("prefetch", 0.5),
-        max_inflight: args.get("inflight", threads * 4),
+        // the queue is refilled once a frame: 4 a worker (about 8 ms of meshing) left them idle the rest of a slow
+        // frame, and a /goto's ground came in at half speed (bug 2026-11-25_19-56-57); 16 a worker keeps them busy
+        // through a 30 ms frame
+        max_inflight: args.get("inflight", threads * 16),
     };
     let cap: u32 = args.get("quad_cap_m", QUAD_CAP_M) * 1_000_000;
     let mut streamer = Streamer::new(&world, cap, opts);
