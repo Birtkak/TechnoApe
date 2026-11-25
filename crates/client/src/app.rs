@@ -13,6 +13,9 @@ pub(crate) const PICK_HOLD: f64 = 0.3;
 pub(crate) const STEP_M: f64 = 1.8;
 /// A survival dig's hits (ADR 0034): one every HIT_S held, chips and the dig's sound, softer and higher.
 pub(crate) const HIT_S: f64 = 0.25;
+/// Creative's held button digs or places a block every CREATIVE_REPEAT_S (bugs/2026-11-25_20-01-46: 4 a second,
+/// about Minecraft's creative pace).
+pub(crate) const CREATIVE_REPEAT_S: f64 = 0.25;
 pub(crate) const HIT_GAIN: f32 = 0.45;
 pub(crate) const HIT_PITCH: f32 = 1.3;
 /// A placed block grows into place this long (data/effects.toml's grow: its `grow` share of its life).
@@ -157,6 +160,8 @@ pub(crate) struct App {
     pub(crate) hold: edit::Hold,
     pub(crate) dig_hit: f64,
     pub(crate) dig_again: bool,
+    /// Creative's button held: dig (or place), and when it goes again.
+    pub(crate) repeat: Option<(bool, f64)>,
     pub(crate) digs: Vec<(u32, Shape, f32, f32, f64, f64)>,
     /// fxedit=: cells to change and when (seconds after loading), soonest last.
     pub(crate) fx_edits: Vec<(f64, Block, u16)>,

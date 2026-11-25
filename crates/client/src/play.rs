@@ -460,6 +460,13 @@ impl App {
             }
             // knapping by doing (ADR 0110): the place button with a knapping stone in hand on hard rock strikes it
             "R" if self.knap_target().is_some() || self.prospect_target().is_some() => self.strike(),
+            // creative's bare hands (bugs/2026-11-25_20-01-46): a block goes or comes at the press, and again every
+            // CREATIVE_REPEAT_S while held, with no held ghost; the hammer keeps its drag
+            "L" | "R" if self.creative && !self.hammer && !self.bucket => {
+                let dig = a == "L";
+                self.creative_hit(dig);
+                self.repeat = Some((dig, self.start.elapsed().as_secs_f64() + CREATIVE_REPEAT_S));
+            }
             "L" | "R" => {
                 let dig = a == "L";
                 if let Some(at) = self.aim.map(|(hit, before)| self.anchor(hit, before, dig)) {
@@ -470,6 +477,7 @@ impl App {
                 if a == "r" {
                     self.picking = None;
                 }
+                self.repeat = self.repeat.filter(|r| r.0 != (a == "l"));
                 if a == "l" {
                     self.dig_again = false;
                 }
@@ -1346,6 +1354,27 @@ impl App {
         self.aim_thing.is_some_and(|(_, th)| engine::clutter::CLUTTER[th.row].kind == engine::clutter::Kind::Plant)
     }
 
+    /// Creative's one block at the aim now: dug, or the slot's block placed against it.
+    pub(crate) fn creative_hit(&mut self, dig: bool) {
+        if let Some(s) = self.aim.and_then(|(hit, before)| self.shape(dig, hit, self.anchor(hit, before, dig))) {
+            self.apply(&s, dig);
+            self.swung(self.start.elapsed().as_secs_f64());
+        }
+    }
+
+    /// Each frame: creative's button held goes on digging or placing once a CREATIVE_REPEAT_S (`repeat`).
+    pub(crate) fn creative_repeat(&mut self, now: f64) {
+        // a menu, the chat or a change of mode or tool lets go (its release may never come)
+        if !self.creative || self.hammer || self.bucket || self.menu.is_some() || self.texting() {
+            self.repeat = None;
+        }
+        if let Some((dig, at)) = self.repeat.filter(|r| now >= r.1) {
+            self.creative_hit(dig);
+            // (a late frame does not bunch the repeats up)
+            self.repeat = Some((dig, at.max(now - CREATIVE_REPEAT_S) + CREATIVE_REPEAT_S));
+        }
+    }
+
     pub(crate) fn anchor(&self, hit: Block, before: Block, dig: bool) -> Block {
         if dig { hit } else { before }
     }
@@ -1721,6 +1750,7 @@ impl App {
             (None, None) => None,
         };
         self.dig_step(self.start.elapsed().as_secs_f64());
+        self.creative_repeat(self.start.elapsed().as_secs_f64());
         let ghost = ghost.filter(|(s, ..)| s.fits(&self.world)).map(|(s, dig, held)| {
             let colour = match (held, dig) {
                 (false, _) => [255, 255, 255, 150],

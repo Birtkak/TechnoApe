@@ -748,6 +748,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         hold: edit::Hold::default(),
         dig_hit: 0.0,
         dig_again: false,
+        repeat: None,
         digs: Vec::new(),
         fx_edits,
         pours,
