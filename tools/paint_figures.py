@@ -313,9 +313,9 @@ def look(m, species, fur_ramp):
     nostrils = lambda s: R(skin_ramp, 0.5) if s.f == "+z" and abs(s.q[1] - s.size[1] + 1.5) < 0.6 and abs(abs(s.q[0] - s.size[0] / 2) - 1.2) < 0.6 else None
     mouth = lambda s: R(skin_ramp, 0.6) if s.f == "+z" and abs(s.q[1] - 1.2) < 0.5 and abs(s.q[0] - s.size[0] / 2) < s.size[0] / 2 - 1 else None
     if species == "gorilla":
-        crest = coat(fur_ramp, (species, "fur"), streak=0.45, h=hh + 4)  # the head's own coat, so no band
-        m.add("head", (hx, hh, hz), (hw, 2, 9), crest)  # the crest: the head taller to the back, in two small steps
-        m.add("head", (hx, hh + 2, hz), (hw, 2, 5), crest)
+        crest = coat(fur_ramp, (species, "fur"), streak=0.45, h=hh + 4)  # a narrow ridge along the skull's middle, in the head's coat
+        m.add("head", (hx + c - 4, hh, hz), (8, 2, hd - 2), crest)  # a low ridge, behind the brow
+        m.add("head", (hx + c - 4, hh + 2, hz), (8, 2, 6), crest)  # twice as high at the back at the back
         m.add("head", (hx + 1, 6.5, front), (hw - 2, 2, 1), skin("brow", 1.6))
         m.add("head", (hx + c - 4, 0.5, front), (8, 5, 2), over(skin("muzzle", 2.4), nostrils, mouth))
     elif species == "chimp":
