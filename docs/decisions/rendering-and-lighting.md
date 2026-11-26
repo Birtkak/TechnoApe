@@ -28,6 +28,9 @@ and water are in `sky-weather-and-water.md`.
 - The block in hand should look like the placed block; a held light source should give light (F9 2026-11-13) [0098].
 - Taste calls made by default, open to the developer: the held lamp is as strong as the placed one [0098]; the
   sun-set fade is 7 degrees wide [0038, the developer answered "the sun dimming is fine"].
+- No seams: the cracks' lines along rock edges and the bedding grooves across rock faces are not drawn
+  (F9 2026-11-26_14-47-28, "remove the seams feature") [0233]. Hafted tools are held with the head ahead
+  (F9 2026-11-26_15-03-34) [0233].
 - The star drift when flying is left physical (13.5 degrees a second at 1 km/s); a damping setting would be a fake
   [0072].
 
@@ -282,6 +285,30 @@ Players' bodies are shadow proxies in the traced scene (`crates/client/src/proxy
   `clouds.wgsl` by a test) [0098, base amended 0105].
 - Cost of these fixes: none measurable (the composite's `screen` stage went 1.03 to 0.82 ms); no speed-debt row [0098].
 
+## View model, tools in hand, the sun's glint, no seams [0233, 2026-11-26]
+
+- **The view model in front:** the first person's held item and bare arm (`Piece::_p[1]` = 1, models.rs) have their
+  depth squeezed into the nearest tenth of the reversed-z range in `vs_model` (`z' = 0.9 w + 0.1 z`: drawn as if
+  within 0.11 m), so a wall or leaves closer than the hand never cut it (F9 2026-11-26_14-46-04). Lit where it truly
+  is; only its depth moves. Third person draws no view model, so nothing else is squeezed.
+- **Tools in hand:** a pick, axe or hammer (a head across its stick) is turned a quarter about its cell's up, its head
+  (the model's +x) pointing ahead, away from the eye (`models::tool_turn`; the developer's call, F9
+  2026-11-26_15-03-34). A shovel, knife or saw (a flat blade) and the hand axe (`any`, a flat stone) face the eye as
+  before: turned, a plate one pixel thick shows only its edge (amended the same day, with the tools' new look below).
+- **Tools' and logs' look** (the developer, 2026-11-26: "improve tool and log looks"; drafts, `data/drafts.txt`):
+  every tool's stick has grain and a grip wound round its lower 45 % (leather on cast tools, fibre on flint ones);
+  the heads were reshaped in `tools/paint_clutter.py` `COPPER` (a pick arcing down to points from a collar, an axe
+  with a poll and a flared bit, a socketed shovel, a knife with a guard, a hammer with faces). The species' logs
+  (oak, birch, pine, willow, palm, bamboo) get the 32 px bark and end rings `tools/paint_textures.py` already
+  painted but never wrote (`data/textures/hd/`); they drew the plain pattern before.
+- **The sun's glint on water:** by the half vector on the surface's normal (Blinn, 4x the old exponent), not a cone
+  about the mirrored ray: under a low sun it is a glitter path drawn out towards the eye, not a round blob with a
+  disc in it (F9 2026-11-26_14-52-46). Same cost.
+- **No seams:** the shader draws neither the cracks' dark edge texels nor the bedding grooves (ADR 0094's look; the
+  developer's call, F9 2026-11-26_14-47-28). The crack rule, the drop along cracks and the mesher's marks stay; the
+  marks are now unused (a marked face still never merges, so the mesh pays for them: a row in `docs/perf-debt.md`).
+- Replaces: 0094's look (moved to "No longer holds").
+
 ## Air read-out [0072]
 
 (also sky-weather-and-water)
@@ -300,6 +327,8 @@ Players' bodies are shadow proxies in the traced scene (`crates/client/src/proxy
 - The cubes (hotbar and others) show summer paint only [0098].
 
 ## No longer holds
+
+- The cracks' and bedding planes' lines on rock faces (0094's look): no longer drawn [0233, 2026-11-26].
 
 - 0022's "no axial tilt" and its orbit numbers (moon at 2.83 planet radii, 40 degree inclination, 20 minute day):
   replaced by 0041 (30 minute day, 2 degree inclination, Luna moved out), 0055 (tilt) and 0027; see bodies-and-orbits.md.

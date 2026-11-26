@@ -1430,6 +1430,10 @@ impl App {
         // its own seq: a refused item move's `Done` of a shared one would clear `taking`
         let seq = self.pred.fresh();
         self.link.send(ToServer::Take { seq, at });
+        // a plant cut is heard at the click; the server's delta of it is air to air, which `heard` passes over
+        if self.aim_plant() {
+            self.audio.play("dig.plant", Some(self.world.block_centre(at)), 1.0, 1.0, true);
+        }
         self.taking = Some((at, seq));
         self.swung(self.start.elapsed().as_secs_f64());
     }

@@ -130,6 +130,21 @@ pub struct Hand<'a> {
     pub swing: f32,
 }
 
+/// A tool in hand turned a quarter about its cell's up, so its head (the model's +x) points ahead, away from the
+/// eye, as a tool is held to strike (bug 2026-11-26_15-03-34: it stood across the view, its head out to the
+/// right). Only a tool whose head runs across its stick (pick, axe, hammer): a shovel's or knife's blade is a flat
+/// plate that turned would show the eye its edge, and the hand axe (`any`) is a flat stone; those and anything else
+/// as they are.
+fn tool_turn(item: &str) -> Mat4 {
+    let items = &engine::items::ITEMS;
+    let kind = items.named(item).and_then(|i| items.get(i)).and_then(|d| d.tool.as_ref()).and_then(|t| t.kind.as_deref());
+    if !matches!(kind, Some("pick" | "axe" | "hammer")) {
+        return Mat4::IDENTITY;
+    }
+    let c = Vec3::splat(0.5);
+    Mat4::from_translation(c) * Mat4::from_rotation_y(std::f32::consts::FRAC_PI_2) * Mat4::from_translation(-c)
+}
+
 /// The figure's part shown as the bare arm (ape.toml's `arm_r`), with any part hung from it.
 const ARM: &str = "arm_r";
 /// The model the inventory shows large, standing, and the pixels of its picture and of a slot's.
@@ -1002,7 +1017,7 @@ impl Models {
                         let o = fwd * 0.8 + right * 0.42 - up * 0.36 - (right + up - fwd) * (s * 0.5);
                         let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
                         held = Some((m, inst[m].len()));
-                        inst[m].push((idle(m), t, (turn * x).as_mat4() * self.list[m].0.held(), cf as u32, 1.0));
+                        inst[m].push((idle(m), t, (turn * x).as_mat4() * tool_turn(n) * self.list[m].0.held(), cf as u32, 1.0));
                     }
                 }
                 None => {
@@ -1092,11 +1107,12 @@ impl Models {
                     let r = (*x * sc(*s) * poses[k][pi]).transpose();
                     // (a figure too: its own shadow's boxes would shade it, ADR 0208)
                     let hand = if held == Some((m, k)) { self.hand } else { tweaks.get(&(m, k)).map_or(0, |w| w.0) };
-                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: *body, _p: [hand, 0] });
+                    // (1: the first person's view model, drawn in front of the world, vs_model)
+                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: *body, _p: [hand, (held == Some((m, k))) as u32] });
                 }
                 if let Some((_, _, x)) = bare.filter(|_| pi < rest.len() && arm(owner(pi))) {
                     let r = (x * rest[pi]).transpose();
-                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: cf as u32, _p: [self.hand, 0] });
+                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: cf as u32, _p: [self.hand, 1] });
                 }
                 let count = self.pieces.len() as u32 - first;
                 if count > 0 {
@@ -1532,6 +1548,19 @@ voxels = \"a\"
         for (r, row) in [want.x_axis, want.y_axis, want.z_axis].iter().enumerate() {
             assert!((Vec4::from(got.x[r]) - *row).length() < 1e-4, "row {r}: {:?} against {row}", got.x[r]);
         }
+    }
+
+    /// Bug 2026-11-26_15-03-34: a pick, axe or hammer in hand has its head (the model's +x) pointing ahead, away from the
+    /// eye (the hand's frame has the model's -z ahead), about its cell's middle; the hand axe and a non-tool face
+    /// the eye as before.
+    #[test]
+    fn a_hafted_tool_points_its_head_ahead() {
+        let t = tool_turn("bronze pick");
+        assert!(t.transform_vector3(Vec3::X).abs_diff_eq(-Vec3::Z, 1e-6), "the head points ahead");
+        assert!(t.transform_point3(Vec3::splat(0.5)).abs_diff_eq(Vec3::splat(0.5), 1e-6), "turned about its cell's middle");
+        assert_eq!(tool_turn("hand axe"), Mat4::IDENTITY);
+        assert_eq!(tool_turn("bronze shovel"), Mat4::IDENTITY, "a flat blade faces the eye");
+        assert_eq!(tool_turn("flint"), Mat4::IDENTITY);
     }
 
     /// Review of ADR 0114: of the models that can be in hand (an item or block of their name), only the flat ones

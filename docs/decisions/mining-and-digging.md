@@ -108,7 +108,8 @@ are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists every nu
   on the same plane and side, found breadth first in a fixed order, at most `SEARCH` = 32 cells looked at. They fall
   where open and are dug up as rubble. Off every crack a dig takes the one block. Creative unchanged. Good hits run
   about 2 digs in 3 in shale, 2 in 5 limestone, 1 in 3 sandstone, 4 in 9 granite, 5 in 9 basalt. [0094]
-- The look (level 0 chunks only): the mesher marks each face of jointed rock with the joint edges among its four sides
+- The look is no longer drawn (the developer's call, [0233] in rendering-and-lighting.md, 2026-11-26): the mesher
+  still marks the faces below, the shader ignores the marks. Was: the look (level 0 chunks only): the mesher marks each face of jointed rock with the joint edges among its four sides
   (bits 20-23 of the quad's high word; lamps' joins use 24-27 since "Block ids past 255") and the shader darkens that edge texel to 0.3. A bedding
   plane is a line across each open side face (bits 24-31, `crack::bed`) taken from the folded top at the face's two
   vertical edges, so it runs on through neighbouring faces and tilts with the fold. A marked face never merges. A cell

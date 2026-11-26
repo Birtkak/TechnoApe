@@ -393,9 +393,12 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
     var a = 1.0 - (1.0 - fres) * tm;
     var col = refl * fres + inside * (1.0 - tr) * (1.0 - fres);
     // the sun's glint where it reaches: sharp on the ripples near, a wide sheen far off where they are too
-    // small to see
-    let e = mix(60.0, 900.0, calm);
-    col += g.sun_col.rgb * l.sun * pow(max(dot(r, normalize(g.sun_pos.xyz - i.rel)), 0.0), e) * mix(0.6, 2.0, calm);
+    // small to see. By the half vector on the surface's normal (Blinn), not a cone about the mirrored ray: a cone
+    // drew a round blob with a sharp disc in it on a far calm sea, where the real glitter is a path drawn out
+    // towards the eye under a low sun (bug 2026-11-26_14-52-46); 4x the exponent is the same lobe head on
+    let sd = normalize(g.sun_pos.xyz - i.rel);
+    let e = 4.0 * mix(60.0, 900.0, calm);
+    col += g.sun_col.rgb * l.sun * pow(max(dot(n, normalize(v + sd)), 0.0), e) * mix(0.6, 2.0, calm);
     col /= max(a, 1e-3);
     let white = vec3f(0.85, 0.92, 1.0) * (l.l + ambient(l.day) * 1.3);
     col = mix(col, white, foam);
