@@ -126,6 +126,11 @@ pub(crate) struct App {
     pub(crate) aim: Option<(Block, Block)>,
     /// The rigid body aimed at when it is nearer than `aim`: its id, the distance, its cell hit and the one before.
     pub(crate) aim_body: Option<(u32, f64, glam::IVec3, glam::IVec3)>,
+    /// Survival's break of `aim_body`'s block: the button held, and the block and clock it was begun at.
+    pub(crate) body_held: bool,
+    pub(crate) body_dig: Option<(u32, glam::IVec3, f64)>,
+    /// The overlay buffers hold a body's outline (redrawn while one is aimed at, cleared after).
+    pub(crate) ghost_body: bool,
     /// The felt temperature at the eye and the look-at panel's target and lines, worked out a few times a second
     /// (`play::sense`, draft 2026-11-24 "Felt temperature"): when, the felt, the target with its name and note.
     pub(crate) sensed: crate::play::Sensed,
