@@ -176,6 +176,12 @@ pub trait Ground {
     fn tide_top(&self, _c: Col) -> i64 {
         i64::MAX
     }
+    /// The tide's equilibrium in column `c` at this moment, units over the mean: the height the tidal potential of
+    /// the bodies' real positions puts water at rest at (0177's formula; `sky::Tide::at`). Water flows by its head
+    /// less this (`Liquids::step`), so water at rest lies at its level plus it.
+    fn tide(&self, _c: Col) -> i64 {
+        0
+    }
     /// The pull water flows by on body `body`, m/s^2 (ADR 0180: its own from real gravity on; `EARTH_G` before).
     fn g(&self, _body: u8) -> f64 {
         EARTH_G
@@ -2766,6 +2772,8 @@ pub mod test_ground {
         pub sea: Option<(i64, Vec<i32>)>,
         /// `Ground::tide_epoch`: a test that moves the sea's level moves this with it.
         pub epoch: i64,
+        /// `Ground::tide`, units, by column (x + y nx; empty: none): generation's sea stands this over its level.
+        pub tide: Vec<i64>,
         /// `Ground::g`, every column's.
         pub g: f64,
         /// `Ground::heat`, everywhere, C.
@@ -2778,7 +2786,7 @@ pub mod test_ground {
 
     impl Box3 {
         pub fn new(nx: i32, ny: i32, nz: i32) -> Box3 {
-            Box3 { nx, ny, nz, solid: vec![false; (nx * ny * nz) as usize], sea: None, epoch: 0, g: EARTH_G, heat: AMBIENT, air: (AMBIENT as f64, phases::ATM), ice: Vec::new() }
+            Box3 { nx, ny, nz, solid: vec![false; (nx * ny * nz) as usize], sea: None, epoch: 0, tide: Vec::new(), g: EARTH_G, heat: AMBIENT, air: (AMBIENT as f64, phases::ATM), ice: Vec::new() }
         }
         /// Generation fills every column to `level` units over the terrain as it is now.
         pub fn with_sea(&mut self, level: i64) {
@@ -2835,12 +2843,15 @@ pub mod test_ground {
         }
         fn generated(&self, c: Col) -> (i64, i64) {
             match &self.sea {
-                Some((s, floors)) => (floors[(c.i() + c.j() * self.nx) as usize] as i64 * U, *s),
+                Some((s, floors)) => (floors[(c.i() + c.j() * self.nx) as usize] as i64 * U, *s + self.tide(c)),
                 None => (0, 0),
             }
         }
         fn tide_epoch(&self) -> i64 {
             self.epoch
+        }
+        fn tide(&self, c: Col) -> i64 {
+            self.tide.get((c.i() + c.j() * self.nx) as usize).copied().unwrap_or(0)
         }
         fn neighbours(&self, c: Col) -> [Option<Col>; 4] {
             let (x, y) = (c.i(), c.j());
@@ -4181,5 +4192,138 @@ mod tests {
             }
             println!("K {k}: cell 0 at {:.4} m over its rest after 200 s, {} cells touched", last as f64 / store, w.aquifer.len());
         }
+    }
+}
+
+/// The tide as a force (ADR 0236 stage 2; `prototypes/tide-force`, its four tests): a springs range of a metre on a
+/// sphere of Terra's radius, Luna's bulge turning once a lunar day, a thousand times Terra's derived tide (0.55 mm)
+/// so there is something to measure. Flat floors 2 blocks under the water, as the prototype's.
+#[cfg(test)]
+mod tide_tests {
+    use super::test_ground::*;
+    use super::*;
+
+    /// Terra's radius on the 4 km planet, m; the lunar day of the prototype's raiser, s.
+    const R: f64 = 4245.0;
+    const LUNAR_DAY: f64 = 1920.0;
+    /// The wire's dead band, the bar every test is held to.
+    const BAR: i64 = DEAD;
+
+    /// The equilibrium at column x (along the equator from longitude 0.3) with Luna's bulge at longitude `a`, units.
+    fn eta(x: i32, range: f64, a: f64) -> i64 {
+        let c = (0.3 + x as f64 / R - a).cos();
+        (range / 1.5 * (1.5 * c * c - 0.5) * U as f64).round() as i64
+    }
+    /// The box's tide at world second `s`, as `world::Solid` takes it: once a second.
+    fn set_tide(g: &mut Box3, range: f64, s: i64, frozen: Option<f64>) {
+        let a = frozen.unwrap_or(std::f64::consts::TAU * s as f64 / LUNAR_DAY);
+        g.tide = (0..g.ny).flat_map(|_| (0..g.nx).map(move |x| eta(x, range, a))).collect();
+        g.epoch = s;
+    }
+    fn surface(w: &Liquids, x: i32, y: i32) -> i64 {
+        w.column(col(x, y)).unwrap().last().unwrap().surface()
+    }
+    /// An nx x ny box, floor at layer 4, the sea generated 2 blocks deep in column x = 0 (if `sea`) and the rest
+    /// stored, laid at the formula of the tide at second 0 (`frozen`: Luna's bulge held there), all awake.
+    fn tidal(nx: i32, ny: i32, sea: bool, range: f64, frozen: Option<f64>) -> (Box3, Liquids) {
+        let mut g = Box3::new(nx, ny, 10);
+        g.fill(0..nx, 0..ny, 0..4, true);
+        // land over the stored columns while generation lays the sea, so it lays none there
+        g.fill(1..nx, 0..ny, 4..10, true);
+        g.with_sea(6 * U);
+        g.fill(1..nx, 0..ny, 4..10, false);
+        if !sea {
+            g.sea = None;
+        }
+        set_tide(&mut g, range, 0, frozen);
+        let mut w = Liquids::default();
+        let lo = if sea { 1 } else { 0 };
+        let cols: Vec<ColWater> = (0..ny).flat_map(|y| (lo..nx).map(move |x| (x, y))).map(|(x, y)| (col(x, y), vec![(4, OPEN, 2 * U + g.tide(col(x, y)))])).collect();
+        w.restore(&g, &cols);
+        for (c, _) in &cols {
+            w.wake_col(*c);
+        }
+        (g, w)
+    }
+    /// Steps the box `secs` seconds from second `from`, the tide taken each second; `each` after every second.
+    fn run(g: &mut Box3, w: &mut Liquids, range: f64, from: i64, secs: i64, frozen: Option<f64>, mut each: impl FnMut(&Box3, &mut Liquids, i64)) {
+        for s in from..from + secs {
+            set_tide(g, range, s, frozen);
+            for _ in 0..60 {
+                w.step(&*g);
+            }
+            each(&*g, w, s);
+        }
+    }
+
+    /// 1. A 200-column harbour beside the sea, half a tide: every stored column stays at the sea's level there (the
+    /// mean plus the tide), within the dead band. Without the term it is laid flat, off the sea's slope.
+    #[test]
+    fn a_stored_harbour_stays_level_with_the_sea() {
+        let (mut g, mut w) = tidal(201, 1, true, 1.0, None);
+        // (what was laid in is counted: carried in)
+        let (mut worst, count) = (0, w.counted());
+        run(&mut g, &mut w, 1.0, 0, LUNAR_DAY as i64 / 2, None, |g, w, s| {
+            if s >= 60 {
+                worst = worst.max((1..201).map(|x| (surface(w, x, 0) - 6 * U - g.tide(col(x, 0))).abs()).max().unwrap());
+            }
+            assert_eq!(w.counted(), count, "the count at {s} s");
+        });
+        println!("harbour: worst {:.2} mm off the sea", worst as f64 / U as f64 * 1e3);
+        assert!(worst < BAR, "{worst} units off the sea's level");
+    }
+
+    /// 2. A closed 200-column basin, half a tide: its tilt end to end follows the potential's, and not a unit is
+    /// made or lost.
+    #[test]
+    fn a_closed_basin_tilts_with_the_tide_and_keeps_its_units() {
+        let (mut g, mut w) = tidal(200, 1, false, 1.0, None);
+        let units = w.total();
+        let (mut worst, mut most) = (0, 0);
+        run(&mut g, &mut w, 1.0, 0, LUNAR_DAY as i64 / 2, None, |g, w, s| {
+            assert_eq!(w.total(), units, "the units at {s} s");
+            if s >= 60 {
+                let want = g.tide(col(199, 0)) - g.tide(col(0, 0));
+                worst = worst.max((surface(w, 199, 0) - surface(w, 0, 0) - want).abs());
+                most = most.max(want.abs());
+            }
+        });
+        println!("basin: the potential tilts it up to {:.1} mm; off that {:.2} mm", most as f64 / U as f64 * 1e3, worst as f64 / U as f64 * 1e3);
+        assert!(most > 2 * BAR, "a tide to see: {most}");
+        assert!(worst < BAR, "{worst} units off the potential's tilt");
+    }
+
+    /// 3. A 200 x 5 band behind its mouth: a block set in at a quarter tide leaves its neighbours at the sea's level
+    /// and the count whole.
+    #[test]
+    fn a_block_in_the_band_leaves_the_sea_whole() {
+        let (mut g, mut w) = tidal(201, 5, true, 1.0, None);
+        let count = w.counted();
+        let quarter = LUNAR_DAY as i64 / 4;
+        run(&mut g, &mut w, 1.0, 0, quarter, None, |_, _, _| {});
+        g.fill(100..101, 2..3, 4..10, true);
+        w.regap(&g, col(100, 2));
+        let mut worst = 0;
+        run(&mut g, &mut w, 1.0, quarter, quarter, None, |g, w, s| {
+            assert_eq!(w.counted(), count, "the count at {s} s");
+            worst = worst.max([(99, 2), (101, 2), (100, 1), (100, 3)].iter().map(|&(x, y)| (surface(w, x, y) - 6 * U - g.tide(col(x, y))).abs()).max().unwrap());
+        });
+        println!("block: its neighbours {:.2} mm off the sea", worst as f64 / U as f64 * 1e3);
+        assert!(worst < BAR, "{worst} units off");
+    }
+
+    /// 4. The rest rule (0177's exception): water laid at the formula, the tide frozen at its steepest over the
+    /// stretch, 10 m springs (so the slope a column is past VSTOP's), stepped 60 s, does not move.
+    #[test]
+    fn untouched_water_laid_at_the_formula_does_not_move() {
+        let steep = Some(0.3 + 100.0 / R - std::f64::consts::FRAC_PI_4);
+        let (mut g, mut w) = tidal(200, 1, false, 10.0, steep);
+        let (mut vmax, mut off) = (0i64, 0i64);
+        run(&mut g, &mut w, 10.0, 0, 60, steep, |g, w, _| {
+            vmax = vmax.max(w.nodes.iter().flat_map(|n| n.links.iter()).map(|l| l.v as i64).max().unwrap_or(0));
+            off = off.max((0..200).map(|x| (surface(w, x, 0) - 6 * U - g.tide(col(x, 0))).abs()).max().unwrap());
+        });
+        println!("rest: vmax {vmax}, {:.2} mm off the formula", off as f64 / U as f64 * 1e3);
+        assert!(vmax < VSTOP && off < 5, "vmax {vmax}, {off} units off");
     }
 }

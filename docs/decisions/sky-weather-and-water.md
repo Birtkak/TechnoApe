@@ -158,9 +158,12 @@ Replaces: 0020's counted sea and `sea_extra`, 0059's reach accounts and runoff (
 booking of displaced water, 0190's formula exchange at the table's edge, 0196 and 0220's counted pour, each when its
 stage is built.
 The developer's answers (2026-11-26): untouched sea and lakes stay generated at rest (0177's exception, a test per
-formula), stored only where something touches them; Luna's row is tuned so Terra's tide shows (about 1 to 2 m, gravity
-still derived from the masses and distances), its own entry when stage 2 is built; stage 1 starts now, with a world
-generation bump (old worlds keep their lakes).
+formula), stored only where something touches them; stage 1 starts now, with a world generation bump (old worlds
+keep their lakes). **Terra's tide stays real and small** (2026-11-26, "Keep tides real-small", replacing an earlier
+answer to tune Luna's row until it showed 1 to 2 m): the tide grows as the raiser's density times its apparent size
+cubed, so a metre needs Luna about 10 degrees wide, circling faster than Terra turns, and under the perfect eclipses
+of 0041 a sun as wide and a year of about 4 days. Luna and the sun stay as they are; Terra's springs are 0.55 mm.
+Stage 2 is proven on a test body with a large tide.
 
 ### Heat runs on two constants: a pace of 6 and blocks that store a fiftieth [0200, 2026-11-24]
 The developer: "pace 6, bulk 300". **No one speed can serve:** a process held back by a block's stored heat (a
