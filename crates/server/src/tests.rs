@@ -4329,6 +4329,22 @@ fn water_wanted_from_near_cells_equals_the_scan_of_every_tile() {
     }
 }
 
+/// An eruption's lava 138 m from a player looking at the volcano reached the server's world and never the client
+/// (F9 2026-11-26_14-53-31: smoke and sound, no lava): fluid is sent as far as an eruption is watched from.
+#[test]
+fn fluid_a_few_hundred_metres_off_is_sent() {
+    let (mut s, _links) = server_with(0);
+    let t = Col::new(0, 2, 100, 100);
+    s.water_changed(&[t]);
+    let at = s.tiles[&t.tile()].1;
+    let up = at.normalize();
+    let side = up.cross(DVec3::X).normalize();
+    for (d, h) in [(130.0, 80.0), (180.0, 120.0)] {
+        let me = at + side * d + up * h;
+        assert!(wanted(&s.tiles, &s.near, me, &FxMap::default()).iter().any(|w| w.1 == t.tile()), "a tile {d} m off and {h} m under is sent");
+    }
+}
+
 #[test]
 fn a_closed_link_removes_the_player() {
     let (mut s, mut links) = server_with(2);

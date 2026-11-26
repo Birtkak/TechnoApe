@@ -29,6 +29,10 @@ snow, wind, storms); the light snapped to texels; the globe map. What holds toda
   amplitude and no scale: the simulation is to be as close to real astrophysics as possible. The design and its steps: `docs/design/liquids.md` (a proposal; each step is
   spiked and measured before it is built). Replaces, when step 2 is built: 0067's tide as a level only (`retide`,
   the shader's offset on a sea meshed once). Open: equilibrium tides have no lag; the layer cap; gases near the ground.
+- **Only real liquids: every fake goes** [0236, 2026-11-26]: "Remove all fake liquid logic, only real things from
+  now" (the developer, after F9 reports of water glitching and a lake that should have been a waterfall). Water is
+  never made or destroyed to keep a ledger, and generation's water is what the simulation settles to or it is
+  stored. The plan and its stages: "Real water, in stages" under the water's simulation.
 - Open taste calls (colours and amounts are first guesses): every seasonal colour and how long autumn lasts [0061];
   the water's colours (`WATER_FOG`, the absorption) and how fast the underwater fog closes [0071]; foam as a thin
   broken line, not surf over the whole shelf [0071]; the Low preset does not set Water [0071]; cloud height, cell
@@ -60,6 +64,37 @@ The server simulates; clients show it [0020].
   full block every time, counted. Swimming is in `phys::step`: buoyancy holds a body 80 % under water, drag, jump
   held swims up at 2 m/s, walking is slower by how deep you are [0020]. (also player-and-feel: the sprint's `sub`
   share and the dive key are in 0118.)
+
+### Real water, in stages [0236, 2026-11-26]
+The developer's call (above): no fake liquid logic. What stays is 0177's one exception, held by a test per formula:
+untouched fluid follows a formula only where storing it and stepping it moves nothing. Everything else is stored and
+moved by the forces, and no unit is booked into an account to keep the books (`book`, `sea_extra`, `reach_extra`,
+`rain_held`, `lat`, the open sea's edge snap, the settle-back, `spill` to an account, the sunk-under-generation
+rule of 0071, `vapour` as a sink, `ground_extra`). Built one stage at a time, each with its red test and measured
+cost, each its own branch; the next waits for the last to be played:
+1. **Lakes and the sea are stored where they meet anything** (a lake by a breach, a shore, an edit): the bake levels a
+   lake to its spill point after the rivers carve their beds (F9 2026-11-26_14-55-44: lake 816 at layer 1629.2
+   stands 25 m over a canyon floor at 1603 that its rim does not hold), and a spill over a drop is stored water the
+   client's mesh draws as a fall. A block set into the sea displaces its water into the neighbours (0071's booking
+   goes). Test: that lake, stored and stepped, keeps its level, and its outflow runs down the canyon; a block in the
+   sea leaves the sea's units whole. World generation bump.
+2. **The tide is a force** (liquids.md step 2): the tidal potential's gradient a head offset on every link; `Tide`'s
+   fixed amplitudes, `tide_epoch`, `tide_top`, `retide`, `sea_high` and the client's `tidal` go. Terra's derived
+   tide is about half a millimetre (0181), so the test is a body with a large one.
+3. **Rivers run on their catchment**: inflow is rain and springs on stored columns, friction from depth and slope
+   (Manning), not `drag_for` and `steady_speed` at a generated speed; the reach accounts go.
+4. **The water cycle closes**: boiled and evaporated water goes into the air grid's vapour and rains back
+   (liquids.md step 6); the aquifer is a stored field that trades real units with open water.
+5. **Eruptions from the chamber**: its pressure lifts stored lava up the conduit; the counted pour at the lip goes.
+Alternatives rejected: patching each glitch inside the counted model (a drawn sheet over a generated drop): it is
+the kind of fake this replaces.
+Replaces: 0020's counted sea and `sea_extra`, 0059's reach accounts and runoff, 0067's tide as a level, 0071's
+booking of displaced water, 0190's formula exchange at the table's edge, 0196 and 0220's counted pour, each when its
+stage is built.
+The developer's answers (2026-11-26): untouched sea and lakes stay generated at rest (0177's exception, a test per
+formula), stored only where something touches them; Luna's row is tuned so Terra's tide shows (about 1 to 2 m, gravity
+still derived from the masses and distances), its own entry when stage 2 is built; stage 1 starts now, with a world
+generation bump (old worlds keep their lakes).
 
 ### Heat runs on two constants: a pace of 6 and blocks that store a fiftieth [0200, 2026-11-24]
 The developer: "pace 6, bulk 300". **No one speed can serve:** a process held back by a block's stored heat (a
