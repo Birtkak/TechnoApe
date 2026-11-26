@@ -224,6 +224,19 @@ impl Ground for Solid<'_> {
         let q = l.reaches.get(acct as usize).filter(|r| !r.lake).and_then(|r| r.segs.last()).map_or(0.0, |&k| l.segs[k as usize].q[1] as f64);
         q * crate::weather::BASE * U as f64
     }
+    fn cycle(&self) -> bool {
+        self.bodies[0].gen >= crate::world::WATER_CYCLE && self.bodies[0].baked.is_some()
+    }
+    fn coarse(&self, c: Col) -> u32 {
+        // Terra's map's water at the column's middle (Luna has no rivers): its river cell, else its lake
+        let b = &self.bodies[c.body() as usize];
+        let Some(bk) = b.baked.as_ref().filter(|_| c.body() == 0) else { return crate::liquid::SEA };
+        let (ci, cj) = (c.i() as f64 + 0.5, c.j() as f64 + 0.5);
+        let (mx, my) = b.map_xy(bk.map.m as f64 / b.n as f64, ci, cj);
+        let face = c.face() as usize;
+        let Some(w) = bk.map.water(face, mx, my, b.dir(face, ci, cj)) else { return crate::liquid::SEA };
+        crate::hydro::key(&bk.map, w.seg, w.reach)
+    }
     fn real_water(&self, c: Col) -> bool {
         self.bodies[c.body() as usize].gen >= crate::world::LAKE_SILLS
     }

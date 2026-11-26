@@ -111,6 +111,11 @@ pub struct Save {
     /// without it loads with none.
     #[serde(skip)]
     pub rigid: engine::rigid::Bodies,
+    /// The water cycle's coarse land (ADR 0236 stage 3, `hydro::State`: ground water, a store a river cell, a lake's
+    /// volume): an eleventh tail, written (with the ten before it) only in a world of the water cycle; a save without it
+    /// starts the land from the bake's rest.
+    #[serde(skip)]
+    pub land: Option<engine::hydro::State>,
 }
 
 /// `Liquids::chambers` and `Liquids::erupted`.
@@ -127,7 +132,7 @@ impl From<Save21> for Save {
     /// Terra and Luna, as a 21 or older names them.
     fn from(s: Save21) -> Save {
         let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen } = s;
-        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new(), rigid: Default::default() }
+        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new(), rigid: Default::default(), land: None }
     }
 }
 
@@ -388,7 +393,8 @@ impl Save21 {
 impl Save {
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut b = postcard::to_allocvec(self).expect("a save serialises");
-        let rigid = !self.rigid.list.is_empty();
+        let land = self.land.is_some();
+        let rigid = !self.rigid.list.is_empty() || land;
         let looks = !self.looks.is_empty() || rigid;
         let gens = !self.gens.is_empty() || looks;
         let ground = self.ground != GroundTail::default() || gens;
@@ -426,6 +432,9 @@ impl Save {
         }
         if rigid {
             b.extend(postcard::to_allocvec(&self.rigid).expect("the bodies serialise"));
+        }
+        if let Some(l) = &self.land {
+            b.extend(postcard::to_allocvec(l).expect("the land serialises"));
         }
         b
     }
@@ -475,8 +484,17 @@ impl Save {
                                                                                                                             s.looks = l;
                                                                                                                             // the rigid bodies (ADR 0226): unread, the world loads without them
                                                                                                                             if !rigid.is_empty() {
-                                                                                                                                match postcard::from_bytes(rigid) {
-                                                                                                                                    Ok(r) => s.rigid = r,
+                                                                                                                                match postcard::take_from_bytes(rigid) {
+                                                                                                                                    Ok((r, land)) => {
+                                                                                                                                        s.rigid = r;
+                                                                                                                                        // the water cycle's land (ADR 0236 stage 3): unread, it starts from the bake's rest
+                                                                                                                                        if !land.is_empty() {
+                                                                                                                                            match postcard::from_bytes(land) {
+                                                                                                                                                Ok(l) => s.land = Some(l),
+                                                                                                                                                Err(e) => eprintln!("the save's coarse land ({} bytes) unread, loaded at rest: {e}", land.len()),
+                                                                                                                                            }
+                                                                                                                                        }
+                                                                                                                                    }
                                                                                                                                     Err(e) => eprintln!("the save's rigid bodies ({} bytes) unread, loaded without them: {e}", rigid.len()),
                                                                                                                                 }
                                                                                                                             }

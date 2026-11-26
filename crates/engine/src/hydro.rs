@@ -28,6 +28,19 @@ const WEIR: f64 = 1.7;
 /// shortcut: one aquifer everywhere, the column's rock rows (data/rocks.toml) when built.
 pub const TAU_GROUND: f64 = 0.15 * 64.0 * 64.0 / (3.0 * 1e-5 * 20.0) / 52.49;
 
+/// The store a column's open water belongs to, as `liquid::Ground::coarse` names it: river cell `seg` (`Map::rivers`'
+/// order, one to a segment), its lake if the cell lies in one; else lake `reach` is of; else the sea (`liquid::SEA`).
+pub fn key(map: &Map, seg: u32, reach: u32) -> u32 {
+    let (nr, lines) = (map.rivers.len() as u32, &map.lines);
+    if let Some(r) = map.rivers.get(seg as usize) {
+        return lines.lake_of.get(&r.cell).map_or(seg, |&l| nr + l);
+    }
+    if reach >= lines.lake_reach && ((reach - lines.lake_reach) as usize) < lines.lake_level.len() {
+        return nr + reach - lines.lake_reach;
+    }
+    crate::liquid::SEA
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum To {
     River(u32),
@@ -41,6 +54,8 @@ pub struct State {
     pub ground: Vec<i64>,
     pub s: Vec<i64>,
     pub lakes: Vec<i64>,
+    /// what the land ran into the stores the stored water owns, not yet handed (`Land::handed`)
+    pub handed: Vec<(u32, i64)>,
 }
 
 pub struct Lake {
@@ -97,6 +112,10 @@ pub struct Land {
     pub out: Vec<i64>,
     pub counted: f64,
     pending: Vec<i64>,
+    /// The stores the stored water owns (`own`), by key (`key`: river cells, then lakes): not stepped, their store kept
+    /// as it was; what the land runs into them waits in `to_stored` for the stored water to take (`handed`).
+    owned: Vec<bool>,
+    to_stored: std::collections::BTreeMap<u32, i64>,
     /// the share of the land that drains to a pit of the map (no river, lake or sea below it: routed to the sea)
     pub pit_share: f64,
     frac: Vec<f64>,
@@ -286,7 +305,8 @@ impl Land {
             })
             .collect();
         let frac = tau.iter().map(|&t| 1.0 - (-DT_RIVER / t).exp()).collect();
-        Land { s, tau, to, q_rest: map.rivers.iter().map(|r| r.flow).collect(), channel, lakes, ground, split, lake_share, out: vec![0; nr], counted: 0.0, pit_share, pending: vec![0; nr], frac }
+        let owned = vec![false; nr + nl];
+        Land { s, tau, to, q_rest: map.rivers.iter().map(|r| r.flow).collect(), channel, lakes, ground, split, lake_share, out: vec![0; nr], counted: 0.0, pit_share, pending: vec![0; nr], owned, to_stored: Default::default(), frac }
     }
 
     /// The share of each column's land its rivers and lakes drain, summed over the planet: (drained, land), m^2.
@@ -296,9 +316,47 @@ impl Land {
             (d + land * self.split[c].iter().map(|x| x.1 as f64).sum::<f64>() / 65536.0, l + land)
         })
     }
-    /// Every unit the land holds.
+    /// Every unit the land holds, what waits for the stored water among it.
     pub fn held(&self) -> i128 {
-        self.s.iter().map(|&x| x as i128).sum::<i128>() + self.lakes.iter().map(|l| l.v as i128).sum::<i128>() + self.ground.iter().map(|&x| x as i128).sum::<i128>()
+        self.s.iter().map(|&x| x as i128).sum::<i128>()
+            + self.lakes.iter().map(|l| l.v as i128).sum::<i128>()
+            + self.ground.iter().map(|&x| x as i128).sum::<i128>()
+            + self.to_stored.values().map(|&x| x as i128).sum::<i128>()
+    }
+
+    /// The stores the stored water owns from now (keys, `key`): every other is the land's again.
+    pub fn own(&mut self, keys: &[u32]) {
+        self.owned.iter_mut().for_each(|o| *o = false);
+        for &k in keys {
+            if let Some(o) = self.owned.get_mut(k as usize) {
+                *o = true;
+            }
+        }
+    }
+    /// What the land ran into the stores the stored water owns since the last call, by key: out of the land.
+    pub fn handed(&mut self) -> std::collections::BTreeMap<u32, i64> {
+        std::mem::take(&mut self.to_stored)
+    }
+    /// Units the stored water gave store `key` (negative: took from it), into it; a store it owns keeps them for it
+    /// (`handed`), the sea's into the air's sea term.
+    pub fn take_in(&mut self, air: &mut Air, key: u32, x: i64) {
+        let nr = self.s.len() as u32;
+        if self.owned.get(key as usize) == Some(&true) {
+            *self.to_stored.entry(key).or_default() += x;
+        } else if key < nr {
+            self.s[key as usize] += x;
+        } else if let Some(l) = self.lakes.get_mut((key - nr) as usize) {
+            l.v += x;
+        } else {
+            air.sea += x;
+        }
+    }
+    fn key_of(&self, to: To) -> Option<u32> {
+        match to {
+            To::River(k) => Some(k),
+            To::Lake(l) => Some(self.s.len() as u32 + l),
+            To::Sea => None,
+        }
     }
 
     pub fn clear(&mut self) {
@@ -313,7 +371,7 @@ impl Land {
 
     /// What a save keeps: the stores, which every other field follows from the map.
     pub fn state(&self) -> State {
-        State { ground: self.ground.clone(), s: self.s.clone(), lakes: self.lakes.iter().map(|l| l.v).collect() }
+        State { ground: self.ground.clone(), s: self.s.clone(), lakes: self.lakes.iter().map(|l| l.v).collect(), handed: self.to_stored.iter().map(|(&k, &x)| (k, x)).collect() }
     }
     /// The stores of a save made on the same map; refused when its sizes are another map's.
     pub fn restore(&mut self, st: &State) -> Result<(), String> {
@@ -325,18 +383,23 @@ impl Land {
         for (l, &v) in self.lakes.iter_mut().zip(&st.lakes) {
             l.v = v;
         }
+        self.to_stored = st.handed.iter().copied().collect();
         Ok(())
     }
     /// FNV of the stores: the soak's state hash.
     pub fn hash(&self) -> u64 {
         let mut h = crate::world::FNV0;
-        for v in self.ground.iter().chain(&self.s).chain(self.lakes.iter().map(|l| &l.v)) {
+        for v in self.ground.iter().chain(&self.s).chain(self.lakes.iter().map(|l| &l.v)).chain(self.to_stored.values()) {
             h = crate::world::fnv(h, &v.to_le_bytes());
         }
         h
     }
 
     fn give(&mut self, air: &mut Air, to: To, x: i64) {
+        if let Some(k) = self.key_of(to).filter(|&k| self.owned[k as usize]) {
+            *self.to_stored.entry(k).or_default() += x;
+            return;
+        }
         match to {
             To::River(k) => self.pending[k as usize] += x,
             To::Lake(l) => self.lakes[l as usize].v += x,
@@ -383,13 +446,15 @@ impl Land {
             let e_c = evap_total as f64 * weight[c] / wsum;
             for i in 0..self.lake_share[c].len() {
                 let (l, share) = self.lake_share[c][i];
-                let lake = &mut self.lakes[l as usize];
                 let rain = (rain_w[c] as f64 * share) as i64;
                 let want = (e_c * share) as i64;
+                air.sea -= rain;
+                self.give(air, To::Lake(l), rain);
                 // (a lake dry under its column's evaporation evaporates only what it has)
-                let evap = want.min(lake.v + rain);
-                lake.v += rain - evap;
-                air.sea += evap - rain;
+                let lake = &mut self.lakes[l as usize];
+                let evap = want.min(lake.v);
+                lake.v -= evap;
+                air.sea += evap;
             }
         }
         // the runoff: BASE of it recharges the ground water, the rest and the ground's recession run to the channels
@@ -416,7 +481,7 @@ impl Land {
         for _ in 0..subs {
             for l in 0..self.lakes.len() {
                 let lake = &self.lakes[l];
-                let Some((to, b)) = lake.outlet else { continue };
+                let Some((to, b)) = lake.outlet.filter(|_| !self.owned[self.s.len() + l]) else { continue };
                 let over = lake.v - lake.rest;
                 if over <= 0 {
                     continue;
@@ -428,10 +493,11 @@ impl Land {
                 self.give(air, to, x);
             }
             for k in 0..self.s.len() {
-                if !self.channel[k] {
+                if !self.channel[k] || self.owned[k] {
                     continue;
                 }
-                let x = (self.s[k] as f64 * self.frac[k]) as i64;
+                // (a store the stored water took more from than it held runs nothing until it is back over 0)
+                let x = (self.s[k].max(0) as f64 * self.frac[k]) as i64;
                 self.s[k] -= x;
                 self.out[k] += x;
                 let to = self.to[k];

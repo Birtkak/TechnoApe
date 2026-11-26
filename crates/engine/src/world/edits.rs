@@ -128,6 +128,19 @@ impl World {
         let World { bodies, edits, water, sky, time, .. } = self;
         water.step(&Solid::at(bodies, edits, sky, *time));
     }
+    /// The water cycle's trade at a landing of the weather (ADR 0236 stage 3, `Weather::tick_world`): what the stored water
+    /// gave the coarse land's stores goes into them, what the land ran into the stores the stored water owns is poured at
+    /// their inlets, and the land is told which stores the stored water owns now. Whole units, so nothing is lost.
+    pub fn trade_water(&mut self, sim: &mut crate::weather::Sim) {
+        let World { bodies, edits, water, sky, time, .. } = self;
+        let g = Solid::at(bodies, edits, sky, *time);
+        let Some(land) = sim.land.as_mut() else { return };
+        for (k, x) in water.hand() {
+            land.take_in(&mut sim.air, k, x);
+        }
+        land.own(&water.own(&g));
+        water.take(land.handed());
+    }
     /// Block b changed: its column's water finds its new gaps.
     pub fn regap(&mut self, b: Block) {
         let World { bodies, edits, water, sky, time, .. } = self;

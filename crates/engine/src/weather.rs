@@ -166,12 +166,26 @@ impl Force {
     }
 }
 
+/// What a job steps: the air, and in the water cycle the coarse land under it (`hydro::Land`, ADR 0236 stage 3), each
+/// land step after its air step.
+pub struct Sim {
+    pub air: Air,
+    pub land: Option<crate::hydro::Land>,
+}
+
+impl Sim {
+    /// The air's ledger plus the land's stores: what the water cycle keeps.
+    fn ledger(&self) -> i128 {
+        self.air.ledger() + self.land.as_ref().map_or(0, |l| l.held())
+    }
+}
+
 enum Job {
-    Idle(Box<Air>),
+    Idle(Box<Sim>),
     /// handed over on a tick, back at `due`
-    Busy { back: Receiver<(Box<Air>, View)>, due: u64 },
+    Busy { back: Receiver<(Box<Sim>, View)>, due: u64 },
     /// back early (a save asked for the state), not yet shown: shown at `due`
-    Back { air: Box<Air>, view: View, due: u64 },
+    Back { air: Box<Sim>, view: View, due: u64 },
 }
 
 pub struct Weather {
@@ -217,7 +231,47 @@ impl Weather {
         let land = (0..a.n).map(|c| a.area[c] as f64 * (1.0 - a.water[c] as f64).max(0.0)).collect();
         let ledger = view.ledger;
         let (snow, has) = (snow_mm(&a), has(&a));
-        Ok(Weather { grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(a)))), view, land, split: Vec::new(), ledger, snow, has })
+        Ok(Weather { grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, land, split: Vec::new(), ledger, snow, has })
+    }
+
+    /// The water cycle on `map` (ADR 0236 stage 3, `world::WATER_CYCLE`): the coarse land under the air, at the bake's rest
+    /// or a save's (`land`), stepped with it; the runoff feeds it, not the reaches (`tick_world` trades with the stored water).
+    pub fn cycle(mut self, map: &crate::bake::Map, land: Option<&crate::hydro::State>) -> Result<Weather, String> {
+        let Some(Job::Idle(sim)) = self.job.get_mut().unwrap().as_mut() else { unreachable!("a new grid is idle") };
+        let mut l = crate::hydro::Land::new(map, &sim.air);
+        if let Some(st) = land {
+            l.restore(st)?;
+        }
+        sim.land = Some(l);
+        self.ledger = sim.ledger();
+        Ok(self)
+    }
+    /// The coarse land's state to save (the water cycle's; None before it), a job in flight waited for as `state` does.
+    pub fn land_state(&self) -> Option<crate::hydro::State> {
+        self.wait();
+        match self.job.lock().unwrap().as_ref() {
+            Some(Job::Idle(a)) | Some(Job::Back { air: a, .. }) => a.land.as_ref().map(|l| l.state()),
+            _ => unreachable!("not busy by now"),
+        }
+    }
+    fn wait(&self) {
+        let mut job = self.job.lock().unwrap();
+        if let Some(Job::Busy { .. }) = job.as_ref() {
+            let Some(Job::Busy { back, due }) = job.take() else { unreachable!() };
+            let (air, view) = back.recv().expect("the air's worker ends with its job");
+            *job = Some(Job::Back { air, view, due });
+        }
+    }
+
+    /// `tick_owing` with the world's clock and snow, and in the water cycle the trade with its stored water at each landing
+    /// (`liquid::Liquids::hand`, `take`, `own`): what the stored water gave the land goes into it, what the land ran into
+    /// the stores the stored water owns is poured at their inlets, and the land is told which those are now.
+    pub fn tick_world(&mut self, tick: u64, world: &mut crate::world::World) -> Vec<(u32, i64)> {
+        let time = world.time;
+        let mut owed = std::mem::take(&mut world.snow.owed);
+        let fed = self.tick_with(tick, time, &mut owed, Some(&mut |sim: &mut Sim| world.trade_water(sim)));
+        world.snow.owed = owed;
+        fed
     }
 
     /// Feeds `map`'s reaches from the runoff (W5, ADR 0059): a river cell's own catchment (its drained area less
@@ -286,6 +340,10 @@ impl Weather {
     /// what it gave back goes to the lying snow and the soil. What a column cannot give yet stays owed. The air's ledger
     /// moves by what was settled, so it plus the snow's `lent` less `owed` never changes.
     pub fn tick_owing(&mut self, tick: u64, time: f64, owed: &mut crate::snow::Owed) -> Vec<(u32, i64)> {
+        self.tick_with(tick, time, owed, None)
+    }
+
+    fn tick_with(&mut self, tick: u64, time: f64, owed: &mut crate::snow::Owed, trade: Option<&mut dyn FnMut(&mut Sim)>) -> Vec<(u32, i64)> {
         let job = self.job.get_mut().unwrap();
         let ready = match job.take() {
             Some(Job::Busy { back, due }) if tick >= due => {
@@ -303,7 +361,8 @@ impl Weather {
             }
         };
         let mut fed = std::collections::BTreeMap::<u32, i64>::new();
-        if let Some((mut air, view)) = ready {
+        if let Some((mut sim, view)) = ready {
+            let air = &mut sim.air;
             for (c, &r) in view.runoff.iter().enumerate().filter(|x| *x.1 > 0) {
                 for &(reach, f) in self.split.get(c).map_or(&[][..], |v| &v[..]) {
                     let u = (r as u64 * f as u64 >> 16) as i64;
@@ -334,19 +393,27 @@ impl Weather {
             owed.retain(|_, o| *o != (0, 0));
             self.ledger = view.ledger - handed as i128 - settled as i128;
             self.view = view;
-            self.snow = snow_mm(&air);
-            self.has = has(&air);
-            *job = Some(Job::Idle(air));
+            self.snow = snow_mm(air);
+            self.has = has(air);
+            if sim.land.is_some() {
+                if let Some(t) = trade {
+                    t(&mut sim);
+                }
+                // the water cycle: the air and the land, less what the land handed the stored water (counted there)
+                self.ledger = sim.ledger();
+            }
+            *job = Some(Job::Idle(sim));
         }
         let fed: Vec<(u32, i64)> = fed.into_iter().collect();
-        let Some(Job::Idle(mut air)) = job.take() else { unreachable!("idle by now") };
+        let Some(Job::Idle(mut sim)) = job.take() else { unreachable!("idle by now") };
+        let air = &mut sim.air;
         // a clock set back (/time set): the weather keeps its state and follows the clock from there
         if time < air.t {
             air.t = time;
         }
         let behind = time - air.t;
         if behind < DT as f64 {
-            *job = Some(Job::Idle(air));
+            *job = Some(Job::Idle(sim));
             return fed;
         }
         let steps = ((behind / DT as f64) as usize).min(MAX_STEPS);
@@ -358,17 +425,22 @@ impl Weather {
             .name("air".into())
             .spawn(move || {
                 let t0 = std::time::Instant::now();
-                let n = air.n;
+                let n = sim.air.n;
                 let (mut runoff, mut rain) = (vec![0u32; n], vec![0u64; n]);
                 for _ in 0..steps {
+                    let Sim { air, land } = &mut *sim;
+                    let sea = air.sea;
                     air.step(DT);
                     for c in 0..n {
                         runoff[c] = runoff[c].saturating_add(air.runoff[c]);
                         rain[c] += air.fell[c] as u64;
                     }
+                    if let Some(l) = land {
+                        l.step(air, sea, DT as f64);
+                    }
                 }
-                let view = View { ms: t0.elapsed().as_secs_f32() * 1000.0, ..View::of(&air, runoff, &rain, steps) };
-                let _ = done.send((air, view));
+                let view = View { ms: t0.elapsed().as_secs_f32() * 1000.0, ledger: sim.ledger(), ..View::of(&sim.air, runoff, &rain, steps) };
+                let _ = done.send((sim, view));
             })
             .expect("a thread for the air");
         *job = Some(Job::Busy { back, due: tick + LAG });
@@ -377,14 +449,9 @@ impl Weather {
 
     /// The grid's state to save: a job in flight is waited for, and its result still shows only when due.
     pub fn state(&self) -> State {
-        let mut job = self.job.lock().unwrap();
-        if let Some(Job::Busy { .. }) = job.as_ref() {
-            let Some(Job::Busy { back, due }) = job.take() else { unreachable!() };
-            let (air, view) = back.recv().expect("the air's worker ends with its job");
-            *job = Some(Job::Back { air, view, due });
-        }
-        match job.as_ref() {
-            Some(Job::Idle(a)) | Some(Job::Back { air: a, .. }) => a.state(),
+        self.wait();
+        match self.job.lock().unwrap().as_ref() {
+            Some(Job::Idle(a)) | Some(Job::Back { air: a, .. }) => a.air.state(),
             _ => unreachable!("not busy by now"),
         }
     }
@@ -543,8 +610,7 @@ mod tests {
     /// year at `DT` from where the bake left it, both brought to the map's cells the same way. Rows of (biome,
     /// cells, bake mm a day, live mm a day), biomes of at least `min_cells` cells.
     /// Also the live air at the spawn's ground at noon of the four seasons (the views' times), C.
-    pub(crate) fn rain_check(seed: i32, n: i32, min_cells: usize) -> (Vec<(u8, usize, f64, f64)>, Vec<f32>) {
-        let map = crate::bake::shared(seed, n);
+    pub(crate) fn rain_check(map: &crate::bake::Map, min_cells: usize) -> (Vec<(u8, usize, f64, f64)>, Vec<f32>) {
         let c = map.climate.clone().unwrap();
         let mut a = c.air().unwrap();
         let year = map.year();
@@ -593,18 +659,22 @@ mod tests {
     /// bake's in every biome of 100 cells or more, on the tests' small planet.
     #[test]
     fn the_bakes_rain_is_a_year_of_live_weather_in_every_biome() {
-        let (rows, _) = rain_check(5, 256, 100);
+        let (rows, _) = rain_check(&crate::bake::shared(5, 256), 100);
         let worst = rows.iter().map(|r| ((r.3 - r.2) / r.2).abs()).fold(0.0, f64::max);
         eprintln!("{rows:?}");
         assert!(rows.len() >= 4, "biomes seen: {rows:?}");
         assert!(worst <= RAIN_TOLERANCE, "worst biome off by {:.1} %: {rows:?}", worst * 100.0);
     }
 
-    /// The same on Terra (seed 1337): `cargo test --release -p engine -- --ignored terra_rain` (a minute).
+    /// The same on Terra (seed 1337): `cargo test --release -p engine -- --ignored terra_rain` (a few minutes). Its bake's
+    /// year on the live grid's own columns (`coarse_air` off): the check is of the live step against the bake's, and a map
+    /// of version 11 on runs its year on a grid twice as coarse, a climate of its own (ADR 0204: 6 % drier, borders moved;
+    /// against it the live year ran savanna +31.9 %).
     #[test]
     #[ignore]
     fn terra_rain_check() {
-        let (rows, noons) = rain_check(1337, 6144, 2000);
+        let map = crate::bake::Map::bake_with(1337, 6144, &crate::bake::land::Params { coarse_air: false, ..Default::default() });
+        let (rows, noons) = rain_check(&map, 2000);
         eprintln!("the spawn's air at noon, spring summer autumn winter: {noons:?} C");
         for r in &rows {
             eprintln!("{:<18} cells {:>8}  bake {:.3}  live {:.3} mm/day  {:+.1} %", crate::bake::life::BIOMES[r.0 as usize].0, r.1, r.2, r.3, (r.3 / r.2 - 1.0) * 100.0);

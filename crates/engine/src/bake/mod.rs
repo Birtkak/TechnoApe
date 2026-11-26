@@ -75,8 +75,10 @@ use std::sync::{Arc, LazyLock, Mutex, Weak};
 /// (`Map::bake_v10`); 12 is hill country (ADR 0207: the shields' rise, hills, the stretch from 10 m, the tree line at
 /// 150 m; the layout of 11): a world of generation 14 plays on an 11 (`Map::bake_v11`); 13 is the gentle rise (draft
 /// gentle-rise: part of the peaks' extra as a broad rise of the land, `land::rise`; the layout of 12): a world of
-/// generation 15 plays on a 12 (`Map::bake_v12`).
-pub const VERSION: u32 = 13;
+/// generation 15 plays on a 12 (`Map::bake_v12`); 14 takes the rivers' rest flow from the air's own runoff over the
+/// year (ADR 0236 stage 3, `land::Params::rest_from_air`; the layout of 13): a world before generation 22
+/// (`world::WATER_CYCLE`) plays on a 13 (`Map::bake_v13`).
+pub const VERSION: u32 = 14;
 
 /// How far in longitude from the +y meridian the spawn may lie, radians (about 26 degrees: 9 am at world
 /// time 0 is then between 7 and 11 am at the spawn). shortcut: until the sky's clock takes the spawn's own
@@ -176,6 +178,14 @@ impl Map {
         m.finish(&m.to_bytes());
         m
     }
+    /// The bake of version 13, the gentle rise with the rivers' rest by rain less evaporation: the map of the worlds of
+    /// generations 16 to 21.
+    pub fn bake_v13(seed: i32, n: i32) -> Map {
+        let mut m = run_with(&Stage::TERRA, seed, n, &land::Params::before_rest(), crate::world::year_of(n, crate::world::REAL));
+        m.version = 13;
+        m.finish(&m.to_bytes());
+        m
+    }
     /// The bake of version 12, hill country before the gentle rise: the map of the worlds of generation 15.
     pub fn bake_v12(seed: i32, n: i32) -> Map {
         let mut m = run_with(&Stage::TERRA, seed, n, &land::Params::before_gentle(), crate::world::year_of(n, crate::world::REAL));
@@ -201,7 +211,7 @@ impl Map {
     }
     /// The year its climate was baked over, seconds: real gravity's from version 8, else the hand-set YEAR.
     pub fn year(&self) -> f64 {
-        if self.version == VERSION || self.version == 12 || self.version == 11 || self.version == 10 || self.version == 9 || self.version == 8 { crate::world::year_of(self.n, crate::world::REAL) } else { crate::sky::YEAR }
+        if self.version == VERSION || self.version == 13 || self.version == 12 || self.version == 11 || self.version == 10 || self.version == 9 || self.version == 8 { crate::world::year_of(self.n, crate::world::REAL) } else { crate::sky::YEAR }
     }
     /// The map of a bake on plates once its `life` stage has run (`run_with`).
     fn of_life(seed: i32, n: i32, mut b: land::Bake, l: life::Life, volcanoes: Vec<volcano::Volcano>, (table, solve): (Vec<f32>, (u32, f32)), t: std::time::Instant) -> Map {
@@ -248,7 +258,7 @@ impl Map {
             3 => postcard::to_stdvec(&(3u32, self.seed, self.n, self.m, &self.h, &self.biome, self.spawn, rivers(), &self.climate)),
             4 => postcard::to_stdvec(&(4u32, self.seed, self.n, self.m, &self.h, &self.biome, self.spawn, &self.rivers, &self.lakes, &self.climate)),
             luna::VERSION | mars::VERSION | mars::CONES => postcard::to_stdvec(&(self, &self.tubes)),
-            VERSION | 12 | 11 | 10 => postcard::to_stdvec(&(self, &self.volcanoes, &self.table, self.solve)),
+            VERSION | 13 | 12 | 11 | 10 => postcard::to_stdvec(&(self, &self.volcanoes, &self.table, self.solve)),
             9 => postcard::to_stdvec(&(self, &self.volcanoes)),
             _ => postcard::to_stdvec(self),
         }
@@ -265,7 +275,7 @@ impl Map {
                 let (m, rest) = postcard::take_from_bytes::<Map>(b).map_err(|e| format!("not a map: {e}"))?;
                 Map { volcanoes: postcard::from_bytes(rest).map_err(|e| format!("not a map's volcanoes: {e}"))?, ..m }
             }
-            VERSION | 12 | 11 | 10 => {
+            VERSION | 13 | 12 | 11 | 10 => {
                 let (m, rest) = postcard::take_from_bytes::<Map>(b).map_err(|e| format!("not a map: {e}"))?;
                 let (volcanoes, rest) = postcard::take_from_bytes(rest).map_err(|e| format!("not a map's volcanoes: {e}"))?;
                 let (table, solve) = postcard::from_bytes(rest).map_err(|e| format!("not a map's water table: {e}"))?;
@@ -302,7 +312,7 @@ impl Map {
         if let Some(c) = &m.climate {
             c.check()?;
         }
-        let known = m.version == VERSION || m.version == 12 || m.version == 11 || m.version == 10 || m.version == 9 || m.version == 8 || m.version == 7 || m.version == luna::VERSION || mars::is(m.version) || m.version == icy::VERSION || m.version == 6 || m.version == 5 || m.version == 4 || m.version == 3 || (m.version == 2 && m.climate.is_none()) || (m.version == 1 && m.rivers.is_empty());
+        let known = m.version == VERSION || m.version == 13 || m.version == 12 || m.version == 11 || m.version == 10 || m.version == 9 || m.version == 8 || m.version == 7 || m.version == luna::VERSION || mars::is(m.version) || m.version == icy::VERSION || m.version == 6 || m.version == 5 || m.version == 4 || m.version == 3 || (m.version == 2 && m.climate.is_none()) || (m.version == 1 && m.rivers.is_empty());
         // a river drains into a neighbouring cell (bytes from a server: a far one would build a huge index)
         let mm = m.m as i32;
         let next_to = |r: &Reach| {
@@ -317,7 +327,7 @@ impl Map {
             || m.lakes.windows(2).any(|w| w[0].0 >= w[1].0)
             || m.tubes.iter().any(|&(c, d, r)| c as usize >= cells || !(d.is_finite() && d.abs() < 64.0) || !(r > 0.0 && r < 16.0))
             || m.volcanoes.iter().any(|v| !v.sane(cells))
-            || (m.version == VERSION || m.version == 12 || m.version == 11 || m.version == 10) != (m.table.len() == cells)
+            || (m.version == VERSION || m.version == 13 || m.version == 12 || m.version == 11 || m.version == 10) != (m.table.len() == cells)
             || m.table.iter().any(|t| !t.is_finite());
         // Luna's maps (`luna::VERSION`) hold no rock provinces: her rock is her kinds' (`Map::rock`); a Terra map's
         // are Terra's; a planet's crust (`mars::VERSION`) and an icy body's (`icy::VERSION`) have none yet (their
@@ -892,8 +902,11 @@ pub fn get(seed: i32, n: i32) -> Arc<Map> {
 /// `get` for a world of generation `gen`: before the ground water (`world::GROUND_WATER`) the map of version 9, before
 /// the volcanoes (`world::VOLCANOES`) the map of version 8, before real gravity (`world::REAL`) the map of version 7.
 pub fn get_at(seed: i32, n: i32, gen: u8) -> Arc<Map> {
-    if gen >= crate::world::GENTLE_RISE {
+    if gen >= crate::world::WATER_CYCLE {
         return get(seed, n);
+    }
+    if gen >= crate::world::GENTLE_RISE {
+        return find_in(seed, n, None, &[13]).unwrap_or_else(|| keep(Map::bake_v13(seed, n)));
     }
     if gen >= crate::world::HILL_COUNTRY {
         return find_in(seed, n, None, &[12]).unwrap_or_else(|| keep(Map::bake_v12(seed, n)));

@@ -52,7 +52,12 @@ impl Server {
     pub(super) fn with_world(mut world: World, seed: i32, accept: Receiver<ServerLink>) -> Server {
         world.open_ledger();
         let ore_open = world.ore_left.clone().unwrap_or_default();
-        let weather = world.bodies[0].map().and_then(|m| Some(engine::weather::Weather::new(m.climate.as_ref()?, None, world.sky.year).expect("a map's climate was checked on load").feeding(m)));
+        let cycle = world.bodies[0].gen >= engine::world::WATER_CYCLE;
+        let weather = world.bodies[0].map().and_then(|m| {
+            let w = engine::weather::Weather::new(m.climate.as_ref()?, None, world.sky.year).expect("a map's climate was checked on load");
+            // the water cycle (ADR 0236 stage 3): the coarse land under the air; before it, the reaches fed by the runoff
+            Some(if cycle { w.cycle(m, None).expect("a land at the bake's rest fits its map") } else { w.feeding(m) })
+        });
         Server {
             air0: weather.as_ref().map_or(0, |w| w.ledger()),
             weather,
@@ -167,7 +172,20 @@ impl Server {
         // the air carries on from the save; an older save on a map with a climate starts from the map's
         if let (Some(state), Some(m)) = (&save.air, s.world.bodies[0].map().filter(|m| m.climate.is_some())) {
             match engine::weather::Weather::new(m.climate.as_ref().unwrap(), Some(state), s.world.sky.year) {
-                Ok(w) => s.weather = Some(w.feeding(m).with_pending(save.rain.1.clone(), s.tick)),
+                Ok(w) => {
+                    let w = if s.world.bodies[0].gen >= engine::world::WATER_CYCLE {
+                        match w.cycle(m, save.land.as_ref()) {
+                            Ok(w) => w,
+                            Err(e) => {
+                                eprintln!("[technoape-server] the save's land does not fit its map ({e}): it starts from the bake's rest");
+                                engine::weather::Weather::new(m.climate.as_ref().unwrap(), Some(state), s.world.sky.year).unwrap().cycle(m, None).unwrap()
+                            }
+                        }
+                    } else {
+                        w.feeding(m)
+                    };
+                    s.weather = Some(w.with_pending(save.rain.1.clone(), s.tick));
+                }
                 Err(e) => eprintln!("[technoape-server] the save's air does not fit its map ({e}): it starts from the map's"),
             }
         }
@@ -271,6 +289,7 @@ impl Server {
             gens: self.world.water.gens(),
             looks: self.worn.iter().map(|(n, l)| (n.clone(), l.clone())).collect(),
             rigid: self.world.rigid.clone(),
+            land: self.weather.as_ref().and_then(|w| w.land_state()),
         }
     }
 

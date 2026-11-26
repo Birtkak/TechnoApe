@@ -132,7 +132,9 @@ impl World {
             }
             let q = out.max(0.0) / U as f64 / width.max(1) as f64;
             let head = ((1.5 * (q * q / g.g(0)).cbrt()) * U as f64).round() as i64;
-            if fresh && width > 0 && head > 0 {
+            // (in the water cycle the coarse land feeds it, `Liquids::inlets`: nothing is lifted or poured from nowhere)
+            let cycle = self.bodies[0].gen >= crate::world::WATER_CYCLE;
+            if fresh && width > 0 && head > 0 && !cycle {
                 for &d in &cols {
                     if let Some(a) = water.column_open(d) {
                         water.lift(a, head);
@@ -140,7 +142,7 @@ impl World {
                 }
                 shore.iter().for_each(|&d| water.wake_col(d));
             }
-            if out > 0.0 {
+            if out > 0.0 && !cycle {
                 if sum > 0.0 {
                     water.pours.extend(ins.iter().map(|&(d, q)| (d, (out * q / sum).round() as i64)));
                 } else {
