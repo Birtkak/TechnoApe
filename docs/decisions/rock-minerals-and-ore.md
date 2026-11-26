@@ -218,6 +218,13 @@ hot-and-cold walk.
   all a 64 m range needs. Replaces 0138's "only the struck face's bodies".
 - The fade holds: the bearing points at the strongest body after the fade, so a mined body's bearing coarsens
   with its band.
+- **Samples easier to spot** (the developer: "more defined so it's easier to spot"). `tools/paint_clutter.py` draws
+  every sample half as large again (`SAMPLE_GROW` 1.5, about the cell's middle) with a colour per metal: bright
+  native copper (its own ramp; the copper tools keep theirs) with a sparse teal malachite crust (green would hide
+  in grass), rust-red banded iron, dark tin crystal, blue-grey galena cubes, gold, black coal,
+  pitchblende under more yellow crust; lone near-white glint pixels on the metal and crystal faces (copper, tin,
+  lead, gold). shortcut: the glint is painted, not a sparkle that follows the sun; a shader sparkle waits for the
+  renderer's session.
 
   | Number | Value | Where |
   |---|---|---|

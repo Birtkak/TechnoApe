@@ -6527,3 +6527,43 @@ ramp = "glint rich"
 name = "glint r8"
 rgb = "#eeede8"
 ramp = "glint rich"
+
+[[colour]]
+name = "native copper r1"
+rgb = "#7b290e"
+ramp = "native copper rich"
+
+[[colour]]
+name = "native copper r2"
+rgb = "#9a370d"
+ramp = "native copper rich"
+
+[[colour]]
+name = "native copper r3"
+rgb = "#be490b"
+ramp = "native copper rich"
+
+[[colour]]
+name = "native copper r4"
+rgb = "#e55f07"
+ramp = "native copper rich"
+
+[[colour]]
+name = "native copper r5"
+rgb = "#f47d1d"
+ramp = "native copper rich"
+
+[[colour]]
+name = "native copper r6"
+rgb = "#f19a46"
+ramp = "native copper rich"
+
+[[colour]]
+name = "native copper r7"
+rgb = "#efb46d"
+ramp = "native copper rich"
+
+[[colour]]
+name = "native copper r8"
+rgb = "#f0cb93"
+ramp = "native copper rich"

@@ -36,7 +36,7 @@ RAMPS = {  # rich ramps, eight tones dark to light, shared with tools/paint_text
 # ore samples (ADR draft-ore-samples-and-prospecting): a lump of each, in its mineral's colour; the block it looks
 # like as an item
 SAMPLES = [("copper nugget", "copper"), ("tin pebble", "cassiterite"), ("iron pebble", "hematite"), ("coal lump", "coal"), ("lead pebble", "galena"), ("gold nugget", "gold quartz"), ("pitchblende pebble", "pitchblende")]
-RAMPS.update({"fired clay": rich_rgb(32, 0.24, 0.2), "ember": rich_rgb(18, 1.0, 0.1), "verdigris": rich_rgb(165, 0.5, 0.1), "bench wood": rich_rgb(30, 0.5, 0.06), "bronze": rich_rgb(31, 0.8, 0.06), "tin": rich_rgb(212, 0.06, 0.2), "copper nugget": rich_rgb(22, 0.9, 0.1), "tin pebble": rich_rgb(25, 0.3, -0.12), "iron pebble": rich_rgb(8, 0.8, 0.02), "coal lump": rich_rgb(220, 0.06, -0.08), "lead pebble": rich_rgb(212, 0.24, 0.08), "malachite": rich_rgb(158, 0.7, 0.1), "glint": rich_rgb(48, 0.2, 0.45), "gold nugget": rich_rgb(46, 0.95, 0.08), "pitchblende pebble": rich_rgb(35, 0.15, -0.04)})
+RAMPS.update({"fired clay": rich_rgb(32, 0.24, 0.2), "ember": rich_rgb(18, 1.0, 0.1), "verdigris": rich_rgb(165, 0.5, 0.1), "bench wood": rich_rgb(30, 0.5, 0.06), "bronze": rich_rgb(31, 0.8, 0.06), "tin": rich_rgb(212, 0.06, 0.2), "copper nugget": rich_rgb(22, 0.75, 0.04), "native copper": rich_rgb(20, 1.0, 0.18), "tin pebble": rich_rgb(25, 0.3, -0.12), "iron pebble": rich_rgb(8, 0.8, 0.02), "coal lump": rich_rgb(220, 0.06, -0.08), "lead pebble": rich_rgb(212, 0.24, 0.08), "malachite": rich_rgb(178, 0.7, 0.14), "glint": rich_rgb(48, 0.2, 0.45), "gold nugget": rich_rgb(46, 0.95, 0.08), "pitchblende pebble": rich_rgb(35, 0.15, -0.04)})
 
 
 def ramps():
@@ -319,9 +319,9 @@ SAMPLE_GROW = 1.5
 # The ore samples (ADR 0138), each to be told from the others at a glance on the ground and in a slot: its boxes
 # (x, y, z, sx, sy, sz, turn, painting) and a note for its file.
 ORE = {
-    "copper nugget": ([(11, 0, 12, 8, 3, 7, (0, 25, 5), glinted(spotted(lump("copper nugget"), "malachite", 0.3))),
-                       (13, 2, 14, 5, 3, 4, (0, 60, 0), glinted(spotted(lump("copper nugget", 0.8), "malachite", 0.22))),
-                       (17, 1, 11, 4, 3, 3, (0, 10, 8), glinted(lump("copper nugget", 1.2)))], "knobbly native copper, malachite green where it weathered, bright where it shows"),
+    "copper nugget": ([(11, 0, 12, 8, 3, 7, (0, 25, 5), glinted(spotted(lump("native copper"), "malachite", 0.14))),
+                       (13, 2, 14, 5, 3, 4, (0, 60, 0), glinted(spotted(lump("native copper", 0.8), "malachite", 0.1))),
+                       (17, 1, 11, 4, 3, 3, (0, 10, 8), glinted(lump("native copper", 1.2)))], "knobbly native copper, malachite green where it weathered, bright where it shows"),
     "tin pebble": ([(12, 0, 12, 8, 3, 8, (0, 20, 0), glinted(crystal("tin pebble", 2.5), 0.04)), (13, 3, 13, 6, 2, 6, (0, 20, 0), glinted(crystal("tin pebble", 2.5), 0.04)),
                     (14, 5, 14, 4, 2, 4, (0, 20, 0), glinted(crystal("tin pebble", 2.5), 0.04)), (15, 7, 15, 2, 1, 2, (0, 20, 0), glinted(crystal("tin pebble", 2.5), 0.04))], "a squat dark crystal stepping to a point"),
     "iron pebble": ([(11, 0, 12, 10, 3, 8, (0, 15, 0), banded("iron pebble", "pebble")), (12, 3, 13, 8, 2, 6, (0, 15, 0), banded("iron pebble", "pebble"))], "a rounded stone in red and grey beds"),
