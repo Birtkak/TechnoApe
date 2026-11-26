@@ -100,6 +100,21 @@ cost, each its own branch; the next waits for the last to be played:
    Its pace is open (a taste call): real refill takes weeks of game time against a 30 min day; the ground water
    already runs about 52 times fast (0190). Risks: determinism from the seed, a save format change, the hand-over at
    a moving edge. CPU: the coarse land is thousands of cells, not millions of columns.
+   *Spiked* (2026-11-26, `prototypes/water-cycle/README.md`, on the 303036600 bake): the engine's `Air` unchanged
+   and its `sea` term split into counted stores. These are ground water per air column (a linear store at 0190's pace),
+   a store for each of the 11,506 channel cells (holding its water for length over the rest speed, 1 s sub-steps),
+   each of the 987 lakes' volume over its beds spilling by the weir law, and the sea as what is left. Runoff goes down
+   each 8 m map cell's steepest descent to the first river cell, lake or sea: 72.5 % of the land reaches rivers and
+   lakes. `Weather::feeding`'s split gives them 15.9 %, because it caps a river cell's whole catchment at its own
+   column; that split goes. Three game years: the ledger to the unit; to the sea 38.7 m^3/s against the bake's 38.13;
+   a cell's flow 1.02 x the bake's at the median (0.66 to 1.53, q10 to q90); lakes a median 5.9 cm over their spill
+   (0.5 m at most); 0.15 to 0.37 ms of one thread a game second over the air's 0.7 to 1.6. The bake's rest flows are
+   to come from this model's year, not the rain-less-0.02 C rule. A drained lake is back at its spill in a median
+   19.8 game days (q90 223, the 64 largest over a year). This is at the air's pace, where a 30 min day rains a real
+   day's rain, so the land's fluxes run 48 x real; pace and river size are one knob. The hand-over plan is
+   `prototypes/water-cycle/HANDOVER.md`: one owner per river cell, the coarse store poured in at the inflow edge, a
+   free outfall back into the coarse store at the outflow edge, lakes whole on one side. The pace is the
+   developer's call.
 4. **Eruptions from the chamber**: its pressure lifts stored lava up the conduit; the counted pour at the lip goes.
 Alternatives rejected: patching each glitch inside the counted model (a drawn sheet over a generated drop): it is
 the kind of fake this replaces.
