@@ -45,6 +45,8 @@ pub enum Shape {
     Fissure,
     Karst,
     Sea,
+    /// A hillside cave (ADR 0237): a level passage into the foot of a steep face inland.
+    Hill,
 }
 
 #[derive(Deserialize)]
@@ -144,7 +146,7 @@ impl Kinds {
             // a cave of fewer than MIN_RUN balls is not made: a tube's are a metre apart, a fissure's half a metre
             let least = match k.shape {
                 Shape::Tube => MIN_RUN as f64,
-                Shape::Sea => SEA_RUN as f64,
+                Shape::Sea | Shape::Hill => SEA_RUN as f64,
                 _ => MIN_RUN as f64 * 0.5,
             };
             range(&format!("length (at least {least} m)"), k.length, least, 5000.0)?;
@@ -189,9 +191,10 @@ impl Kinds {
                     (hall, hall_height, sinkhole, shaft) = (h, hh, sk, sh);
                     (s, 0.0, b, 0.0, 0.0)
                 }
-                Shape::Sea => {
+                Shape::Sea | Shape::Hill => {
                     if tube.iter().any(|v| v.is_some()) || k.open.is_some() {
-                        return Err(format!("kind '{name}': a sea cave has no skylight, trench, branch, slope or open"));
+                        let what = if k.shape == Shape::Sea { "a sea cave" } else { "a hillside cave" };
+                        return Err(format!("kind '{name}': {what} has no skylight, trench, branch, slope or open"));
                     }
                     (0.0, 0.0, 0.0, 0.0, 0.0)
                 }
@@ -301,6 +304,7 @@ fn walk_face(b: &Body, seed: u64, k: usize, kind: &Kind, face: u8, slow: bool, o
                 Shape::Fissure => fissure(&mut probe, kind, k as u8, &mut rng, i, j, out),
                 Shape::Karst => karst(&mut probe, kind, k as u8, &mut rng, i, j, out),
                 Shape::Sea => sea_cave(&mut probe, kind, k as u8, &mut rng, i, j, out),
+                Shape::Hill => hill_cave(&mut probe, kind, k as u8, &mut rng, i, j, out),
             }
             // a column's rock and ground are asked again only near the next start
             if probe.cols.len() > 1 << 16 {
@@ -949,6 +953,16 @@ fn sea_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j:
     if !(2..=10).any(|d| b.ground_r(face, i + d as f64 * a0.cos(), j + d as f64 * a0.sin()) >= f + h0 + 1.0) {
         return;
     }
+    into_cliff(p, kind, k, i, j, a0, f, (w0, h0, len, phase), out);
+}
+
+/// A level passage from (i, j) on heading a0 into a cliff or a hillside, its floor at radius f (a sea cave's,
+/// `sea_cave`, and a hillside cave's, `hill_cave`): `shape` its mouth's width and height, its length past the mouth
+/// and its winding's phase. Its mouth is where it first cuts into the ground; from there `SEA_LIP` metres may cut the
+/// soil band; past that it ends where less than the kind's `depth[0]` of ground stands over its roof.
+#[allow(clippy::too_many_arguments)]
+fn into_cliff(p: &mut Probe, kind: &Kind, k: u8, mut i: f64, mut j: f64, a0: f64, f: f64, shape: (f64, f64, usize, f64), out: &mut Vec<System>) {
+    let (b, face, (w0, h0, len, phase)) = (p.b, p.face as usize, shape);
     // its middle 0.4 of its height over the floor, filled under it: flat at the floor, its roof `h` over it
     let pf = p.face;
     let ball = |i: f64, j: f64, w: f64, h: f64| Cave { face: pf, at: DVec3::new(i, j, b.layer_of(f) + 0.4 * h), r: w / 2.0, h: 0.6 * h, floor: 0.4 * h, kind: k };
@@ -986,6 +1000,41 @@ fn sea_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j:
     let me = out.len();
     p.keep(me, &axis, &rs);
     out.push(System { kind: k, face: p.face, mouths: vec![(axis[m], 0..m + SEA_LIP)], axis, openings: Vec::new(), balls, halls: Vec::new() });
+}
+
+/// A hillside cave looks for the foot of a steep face down the slope from its start, up to this many metres.
+const HILL_REACH: usize = 48;
+
+/// A hillside cave near (i, j) (generation 20, ADR 0237): where a valley or a slope has cut a steep face into a rock
+/// that water dissolves (limestone, marble: karst) or that is jointed (basalt flows, sandstone, granite...), water and
+/// frost working along its joints hollow a cave into the face's foot, and the slope's retreat opens it. From the start
+/// down the slope a metre a step, up to `HILL_REACH`, to the foot of a steep face: there the ground 2 to 10 m up the
+/// slope stands a block over the cave's roof, and 2 m on down it lies less than `MOUTH_DROP` under the foot (one
+/// walks up to the mouth, not up a cliff). From there a level passage runs into the face (`into_cliff`), its floor
+/// half a metre under the foot's ground. None on the shore (the sea caves'), at water, a seam or the spawn.
+fn hill_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64, out: &mut Vec<System>) {
+    let (b, face, sea) = (p.b, p.face as usize, shore(p.b));
+    let (w0, h0) = (lerp(rng, kind.width), lerp(rng, kind.height));
+    let len = lerp(rng, kind.length) as usize;
+    let phase = rng.f() * std::f64::consts::TAU;
+    for _ in 0..HILL_REACH {
+        let f = b.ground_r(face, i, j);
+        if p.off(i, j, w0) || p.wet(i, j) || f < sea + DRY + h0 {
+            return;
+        }
+        let (gx, gy) = p.grad(i, j);
+        let g = gx.hypot(gy);
+        if g < 1e-3 {
+            return;
+        }
+        let (ux, uy) = (gx / g, gy / g);
+        let steep = (2..=10).any(|d| b.ground_r(face, i + d as f64 * ux, j + d as f64 * uy) >= f + h0 + 1.0);
+        if steep && b.ground_r(face, i - 2.0 * ux, j - 2.0 * uy) > f - MOUTH_DROP {
+            into_cliff(p, kind, k, i, j, uy.atan2(ux), f - 0.5, (w0, h0, len, phase), out);
+            return;
+        }
+        (i, j) = (i - ux, j - uy);
+    }
 }
 
 /// A dry karst system near (i, j) (generation 3, 0161-karst-caves): a main passage from there down the slope of
@@ -1252,7 +1301,7 @@ mod tests {
     #[test]
     fn the_caves_file_loads_and_a_broken_one_is_refused_and_says_why() {
         let k = &CAVES.kinds;
-        assert_eq!(k.iter().map(|k| (k.name.as_str(), k.shape, k.generations)).collect::<Vec<_>>(), [("lava tube", Shape::Tube, [1, 1]), ("fissure", Shape::Fissure, [1, 255]), ("lava tube", Shape::Tube, [2, 255]), ("karst", Shape::Karst, [3, 255]), ("lunar lava tube", Shape::Tube, [4, 255]), ("sea cave", Shape::Sea, [19, 255])]);
+        assert_eq!(k.iter().map(|k| (k.name.as_str(), k.shape, k.generations)).collect::<Vec<_>>(), [("lava tube", Shape::Tube, [1, 1]), ("fissure", Shape::Fissure, [1, 255]), ("lava tube", Shape::Tube, [2, 255]), ("karst", Shape::Karst, [3, 255]), ("lunar lava tube", Shape::Tube, [4, 255]), ("sea cave", Shape::Sea, [19, 255]), ("karst cave", Shape::Hill, [20, 255]), ("lava cave", Shape::Hill, [20, 255]), ("rock shelter", Shape::Hill, [20, 255])]);
         // Luna's (0166-luna-ore-and-caves): her mare basalt, her body's; every other kind the home's
         let luna = crate::bodies::moon(&crate::bodies::BODIES).unwrap();
         assert_eq!((k[4].hosts.clone(), k[4].provinces.clone(), k[4].body), (vec![crate::blocks::BLOCKS.id("mare basalt")], vec![crate::bake::rock::LUNA_MARE], luna));
@@ -1299,6 +1348,34 @@ skylight = 50.0");
         assert!(e.contains("at most 16"), "{e}");
         assert!(Kinds::parse(&(good.clone() + &fissure.repeat(16 - CAVES.kinds.len()))).is_ok(), "16 kinds are refused");
     }
+}
+
+/// How findable a body's caves are from its surface (ADR 0237): its land (columns over the sea, every 8th each
+/// way, a column a square metre), the mouths away from the sea (every kind's but the sea caves'), their count per
+/// km2 of land, the median distance from a mouth to the next one, and the median distance from a land point (every
+/// 128th column each way) to its nearest mouth: what a player walks to find one.
+#[derive(Debug)]
+pub struct MouthStats {
+    pub land_km2: f64,
+    pub inland: usize,
+    pub per_km2: f64,
+    pub gap_m: f64,
+    pub reach_m: f64,
+}
+
+pub fn mouth_stats(b: &Body, sys: &[System]) -> MouthStats {
+    let sea = b.radius - SEA_DEPTH;
+    let land = |s: i32| (0..6u8).flat_map(move |f| (s / 2..b.n).step_by(s as usize).flat_map(move |i| (s / 2..b.n).step_by(s as usize).map(move |j| (f, i, j)))).filter(move |&(f, i, j)| b.col_height(f, i, j) > sea);
+    let land_km2 = land(8).count() as f64 * 64.0 / 1e6;
+    let ms: Vec<DVec3> = sys.iter().filter(|s| CAVES.kinds[s.kind as usize].shape != Shape::Sea).flat_map(|s| s.mouths.iter().map(|m| b.dir(s.face as usize, m.0.x, m.0.y))).collect();
+    let nearest = |d: DVec3, skip: Option<usize>| ms.iter().enumerate().filter(|(k, _)| Some(*k) != skip).map(|(_, m)| m.angle_between(d)).fold(f64::INFINITY, f64::min) * b.radius;
+    let median = |mut v: Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v.get(v.len() / 2).copied().unwrap_or(f64::INFINITY)
+    };
+    let gap_m = median(ms.iter().enumerate().map(|(k, &m)| nearest(m, Some(k))).collect());
+    let reach_m = median(land(128).map(|(f, i, j)| nearest(b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5), None)).collect());
+    MouthStats { land_km2, inland: ms.len(), per_km2: ms.len() as f64 / land_km2.max(1e-9), gap_m, reach_m }
 }
 
 /// Every cave of a baked planet, in a fixed order.

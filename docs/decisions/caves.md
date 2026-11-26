@@ -191,6 +191,46 @@ and the sea would drain into it).
 Open: taste: how many (836 on this seed) and their size; no waves wash in (the sea has no
 swell yet); fissures still have no mouths.
 
+## Hillside caves [0237, 2026-11-26]
+The developer (2026-11-26, playing a generation 19 world): "I could not find caves on the surface, maybe we need some
+more surface mouths." Measured on that world (seed 303036600, 4 km planet): 96 mouths away from the sea (79 on tubes, 17
+on karst) on 107 km2 of land, 0.9 a km2, the nearest 1,336 m from the spawn; every mouth but the sea caves' hangs on a
+tube or a karst passage, which lie only in rift and arc basalt and the basin's deep limestone. World generation 20
+(`world::HILL_CAVES`): a new shape `hill` (`caves::hill_cave`) and three rows of `data/caves.toml`, by rock:
+- **karst cave**: limestone and marble, basin and folded belt (water dissolves it along its joints); 3-6 m wide, 2.5-4.5
+  m tall, 15-60 m in.
+- **lava cave**: basalt, rift and volcanic arc (a flow front's drained tube); 4-7 m wide, 3-4.7 m tall, 15-80 m in.
+- **rock shelter**: sandstone, granite, gneiss, quartzite, schist, andesite, gabbro in every land province (frost and
+  water along the joints hollow the foot of a face); 4-9 m wide, 2.5-4 m tall, 8-20 m in, chance 0.6. Shale, slate and
+  tuff crumble and are left out.
+A start every 32 columns walks down the slope a metre a step, up to 48 m, to the foot of a steep face: 2 to 10 m up the
+slope the ground stands a block over the cave's roof, and 2 m on down it lies less than `MOUTH_DROP` (3 m) under the foot
+(one walks or climbs a block up to it, not up a cliff). On a slope steeper than some 30 degrees the start itself passes, so most mouths sit part way up a hillside, not at a cliff's foot. From there a level passage runs into the face, its floor half a
+metre under the foot's ground: the sea cave's passage (`into_cliff`, shared, to the bit): an arch over a flat floor,
+narrowing to half inward, its first 5 m may cut the soil band (the lip), past that it ends where less than 4.5 m of ground
+stands over its roof, at its host, water, a seam, the spawn keep-out or `WALL` from another cave of its kind on its face (a lava cave may meet a lava tube, a karst cave a karst passage: their air joins). None on the shore (under
+`DRY` + its height over the sea: the sea caves' place). Its mouth is in `System::mouths`. Nothing is placed for the spawn.
+`report=1` prints `inland_mouths` (`caves::mouth_stats`: mouths but the sea caves', land km2, a km2, the median gap from a
+mouth to the next, the median walk from a land point to the nearest) and the nearest mouth's own point and a stand line
+pitched at it.
+
+| seed 303036600, 4 km planet | generation 19 | generation 20 |
+|---|---|---|
+| inland mouths | 96 (0.9 a km2) | 1,764 (16.5 a km2) |
+| median walk from land to one | 905 m | 181 m |
+| median gap to the next mouth | 141 m | 52 m |
+| nearest to the spawn | 1,336 m | 262 m (a rock shelter) |
+| karst caves / lava caves / rock shelters | - | 47 / 36 / 1,585 (median 19 / 21 / 11 m) |
+| the cave walk a load | 1.61 s | 2.66 s |
+
+Seed 1337: 2,449 inland mouths, 24.5 a km2, median walk 148 m. The 1536 test planet: 6 -> 204 (0.9 -> 32 a km2, walk 674
+-> 109 m). Generation 19 worlds keep their caves to the bit (same `made_hash` and cave report).
+Alternatives rejected: more mouths a tube or karst passage (they lie in two provinces' rock only: the shield and the
+folded belt would still have none); a mouth wherever any slope falls under a passage (0223's rejected trenches).
+Open (taste): rock shelters are many and short (a dark overhang up a slope, often behind trees in a forest); karst caves
+are few because the basin's limestone lies under 40 m of sandstone and shale; a karst cave does not join a karst system;
+no dripstone or rubble.
+
 ## Luna's ore and caves
 - Luna's ores: `rock-minerals-and-ore.md` (Luna's rock and ore). Her caves: from generation 4 `with_luna` keeps
   `make`'s caves and drops the baked chains of ADR 0070; up to generation 3 the baked tubes are her caves as before.

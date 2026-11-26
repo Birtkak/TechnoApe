@@ -1352,7 +1352,7 @@ fn dense_kinds() -> Vec<crate::caves::Kind> {
         .iter()
         .cloned()
         .map(|mut k| {
-            (k.spacing, k.chance) = (if k.shape == crate::caves::Shape::Tube { 16 } else { 48 }, 1.0);
+            (k.spacing, k.chance) = (if matches!(k.shape, crate::caves::Shape::Tube | crate::caves::Shape::Hill) { 16 } else { 48 }, 1.0);
             k
         })
         .collect()
@@ -2499,4 +2499,33 @@ fn sea_caves_open_at_the_foot_of_cliffs_from_generation_19() {
     }
     eprintln!("sea caves: {n}, the longest {long} m");
     assert!(n >= 10, "{n} sea caves");
+}
+
+/// Findable caves (ADR 0237): the developer could not find a cave from the surface. On the planet as made, mouths
+/// away from the sea (hillside, cliff, sinkhole: every kind's but the sea caves') are common enough that a player
+/// walking a few minutes passes one: at least 8 a km2 of land.
+#[test]
+fn inland_cave_mouths_are_common_enough_to_find_on_foot() {
+    let w = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, GENERATION);
+    let b = &w.bodies[0];
+    let sys = crate::caves::systems(b, b.baked_seed().unwrap());
+    let m = crate::caves::mouth_stats(b, &sys);
+    eprintln!("inland mouths: {m:?}");
+    assert!(m.per_km2 >= 8.0, "{m:?}");
+    // a hillside cave's mouth is one walks into: open from its floor 2 m up, and a metre out the ground under its floor + 1
+    let mut bad = Vec::new();
+    for s in sys.iter().filter(|s| crate::caves::CAVES.kinds[s.kind as usize].shape == crate::caves::Shape::Hill) {
+        let [(q, _)] = &s.mouths[..] else { panic!("a hillside cave with {} mouths", s.mouths.len()) };
+        let (i, j) = (q.x.floor() as i32, q.y.floor() as i32);
+        let floor = b.layer_of(q.z);
+        let open = b.col_caves(s.face, i, j).iter().any(|&(lo, hi)| lo as f64 <= floor + 1.0 && hi as f64 >= floor + 2.0);
+        let out = 2.0 * *q - s.axis[1];
+        if !open || b.ground_r(s.face as usize, out.x, out.y) >= q.z + 1.0 {
+            bad.push((s.face, i, j, open));
+        }
+    }
+    assert!(bad.is_empty(), "{} hillside mouths not walkable, e.g. {:?}", bad.len(), &bad[..bad.len().min(4)]);
+    // the hillside caves alone carry it (the tubes' and karst's mouths lie in two provinces' rock only)
+    let hill = sys.iter().filter(|s| crate::caves::CAVES.kinds[s.kind as usize].shape == crate::caves::Shape::Hill).count();
+    assert!(hill as f64 >= 8.0 * m.land_km2, "{hill} hillside caves on {:.1} km2", m.land_km2);
 }

@@ -139,3 +139,48 @@ width = [4.0, 9.0]
 height = [3.0, 7.0]
 length = [12.0, 45.0]
 generations = [19, 255]
+
+# Hillside caves from generation 20 (ADR 0237): where a valley or a slope has cut a steep face into rock, water and frost
+# working along its joints hollow a cave into the face's foot, and the slope's retreat opens it. Each is a level passage
+# from the foot of a steep face into it, narrowing inward to half its mouth (caves.rs `hill_cave`); it ends where the
+# ground over its roof thins under `depth`'s first. By rock: karst caves where water dissolves limestone and marble (the
+# most and the longest); lava caves in basalt flows, a flow front's drained tube; rock shelters in jointed hard rock and
+# sandstone, short and wide. Shale, slate and tuff crumble and are left out.
+[[kind]]
+name = "karst cave"
+shape = "hill"
+hosts = ["limestone", "marble"]
+provinces = ["basin", "folded belt"]
+depth = [4.5, 60.0]
+spacing = 32
+chance = 1.0
+width = [3.0, 6.0]
+height = [2.5, 4.5]
+length = [15.0, 60.0]
+generations = [20, 255]
+
+[[kind]]
+name = "lava cave"
+shape = "hill"
+hosts = ["basalt"]
+provinces = ["rift", "volcanic arc"]
+depth = [4.5, 40.0]
+spacing = 32
+chance = 1.0
+width = [4.0, 7.0]
+height = [3.0, 4.7]
+length = [15.0, 80.0]
+generations = [20, 255]
+
+[[kind]]
+name = "rock shelter"
+shape = "hill"
+hosts = ["sandstone", "granite", "gneiss", "quartzite", "schist", "andesite", "gabbro"]
+provinces = ["shield", "basin", "folded belt", "volcanic arc", "rift"]
+depth = [4.5, 40.0]
+spacing = 32
+chance = 0.6
+width = [4.0, 9.0]
+height = [2.5, 4.0]
+length = [8.0, 20.0]
+generations = [20, 255]
