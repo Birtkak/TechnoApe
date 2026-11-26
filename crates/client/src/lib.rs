@@ -813,7 +813,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         shift: false,
         bench: None,
         furnace: None,
-        viewing: None,
+        recipe_view: Default::default(),
         lack: Vec::new(),
         bucket_water: 0,
         air: None,

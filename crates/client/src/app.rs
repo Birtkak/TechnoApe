@@ -244,7 +244,7 @@ pub(crate) struct App {
     pub(crate) bench: Option<Block>,
     /// The furnace used (ADR 0141), while its window is open, as the server last sent it.
     pub(crate) furnace: Option<(Block, engine::furnace::Furnace)>,
-    pub(crate) viewing: Option<u16>,
+    pub(crate) recipe_view: crate::inventory::Shown,
     pub(crate) lack: Vec<usize>,
     /// Units of water in the bucket (ADR 0020).
     pub(crate) bucket_water: u32,

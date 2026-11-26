@@ -683,9 +683,22 @@ impl App {
             "pick" if self.menu.is_none() => self.pick_block(),
             "sclick" if self.menu == Some(Menu::Inventory) => self.inv_click(false, true),
             "rclick" if self.menu == Some(Menu::Inventory) => self.inv_click(true, false),
-            // the recipe viewer by script (ADR 0140): view:<item> shows its recipe, fill presses Fill
-            a if a.starts_with("view:") && self.menu == Some(Menu::Inventory) => {
-                (self.viewing, self.lack) = (engine::items::ITEMS.named(&a[5..].replace('_', " ")), Vec::new());
+            // the recipe viewer by script (ADR 0140, JEI's since 2026-11-26): view:<item> shows its recipes,
+            // uses:<item> its uses, turn:1 / turn:-1 the next card or the one before, viewback goes back; fill presses Fill
+            a if (a.starts_with("view:") || a.starts_with("uses:")) && self.menu == Some(Menu::Inventory) => {
+                let (uses, name) = a.split_once(':').map(|(k, n)| (k == "uses", n)).unwrap_or_default();
+                if let Some(i) = engine::items::ITEMS.named(&name.replace('_', " ")) {
+                    self.recipe_view.show(i, uses);
+                }
+                self.lack.clear();
+            }
+            a if a.starts_with("turn:") && self.menu == Some(Menu::Inventory) => {
+                self.recipe_view.turn(a[5..].parse().unwrap_or(1));
+                self.lack.clear();
+            }
+            "viewback" if self.menu == Some(Menu::Inventory) => {
+                self.recipe_view.back();
+                self.lack.clear();
             }
             "fill" if self.menu == Some(Menu::Inventory) => self.fill(),
             // a furnace by script (ADR 0141): sslot:k shift-clicks the ape's slot k (into the furnace open),

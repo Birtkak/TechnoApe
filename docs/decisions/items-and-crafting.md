@@ -14,6 +14,8 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
 - A worn-out metal tool gives its stick back, a flint tool vanishes; bronze, not brass; no repair [0139].
 - Crafting is a shaped grid: 2 x 2 in the inventory, 3 x 3 at a workbench (a placed, used block); a recipe viewer
   like "Just Enough Items" with Fill [0140, replacing the list of 0139].
+- The viewer works as JEI's: an item's Recipes and its Uses on cards, paged, any item on a card clicked for its
+  own (a right click its uses), Back to the card before [draft, the developer 2026-11-26: "have it be like the JEI mod"].
 - The crucible is one placed block with a plain window (in, fuel, out, heat); 1100 C top; a furnace works only the
   recipes its heat reaches; a furnace's top heat and recipes are data; moulds last forever; wood is fuel enough for
   copper [0141].
@@ -467,6 +469,20 @@ the wire carries nothing new (bugs/2026-11-26_14-58-51).
 The inventory screens fade in rising 14 px over 0.16 s (on screen; off screen whole, so scripted pictures repeat), headings ruled across their section, a hovered icon a little larger, a tooltip edged in its first coloured line's colour, a creature's health bar green, amber under 60 %, red under 30 % (the developer, 2026-11-26: "even better and sexier").
 Alternatives rejected: Minecraft's `§` codes (unreadable in TOML); a health byte on `Animal` (the share already
 gives it whole).
+
+## The viewer as JEI's [draft, 2026-11-26]
+The recipe viewer shows cards, as the JEI mod does (the developer: "have it be like the JEI mod"). An item's
+**Recipes** are every way it is made (its grid recipes, then every furnace work giving it: copper ingot's four
+melts); its **Uses** every recipe taking it in (a grid cell, a work's metal or second metal, its mould). A card is
+the 3 x 3 of inputs (a work's in its first row), an arrow, the output with its count, and over it the station it
+needs (the workbench; the first furnace hot enough). Two tabs (Recipes, Uses) and `<` n/m `>` pages head it;
+a click on any item of the list or the card shows its recipes, a right click its uses (creative's list keeps its
+right click for one of the stack, its Uses through the tab); Back (at the foot of its lines) returns to the card before on its page (32
+remembered). Hovering a card's item names it. Fill lays the card in view when it is a grid recipe. Scripts:
+`view:<item>`, `uses:<item>`, `turn:1` / `turn:-1`, `viewback`, `fill`. `inventory::Shown`,
+`recipes_of`, `uses_of`.
+Alternatives rejected: JEI's R and U keys over any slot (a key while the inventory is open would need its own
+binding; the right click does it); a popup window over the screen (the dock already has the room).
 
 ## Block patterns with parts [0039]
 
