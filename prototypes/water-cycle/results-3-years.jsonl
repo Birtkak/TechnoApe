@@ -1,0 +1,14 @@
+{"loaded_s":0.8,"year_s":600927,"air_columns":13824,"map_m":768,"river_cells":14548,"channels":11506,"lakes":987,"lakes_with_outlet":364,"tau_ground_s":19508}
+{"cpu_one_thread_ms_per_game_s":{"air":1.568,"land":0.366},"air_step_ms":15.68,"land_step_ms":3.66}
+{"year":0,"wall_s":571.6,"ledger_drift":0,"flow_ratio_q10_q50_q90":[0.624,1.020,1.521],"flow_weighted_mean_abs_log":0.222,"cells_compared":10495,"to_sea_m3s":38.26,"to_sea_baked_m3s":38.13,"to_sea_daily_lo_hi":[18.20,50.36],"lake_head_m_q10_q50_q90_max":[0.001,0.058,0.213,0.512],"lakes_under_spill":10,"lake_evap_short":601985,"air_runoff_m3s":57.47,"routed_m3s":43.79}
+{"year":1,"wall_s":513.8,"ledger_drift":0,"flow_ratio_q10_q50_q90":[0.656,1.024,1.532],"flow_weighted_mean_abs_log":0.215,"cells_compared":10495,"to_sea_m3s":38.69,"to_sea_baked_m3s":38.13,"to_sea_daily_lo_hi":[27.99,50.35],"lake_head_m_q10_q50_q90_max":[0.001,0.059,0.213,0.512],"lakes_under_spill":10,"lake_evap_short":5202589,"air_runoff_m3s":57.52,"routed_m3s":43.79}
+{"year":2,"wall_s":287.7,"ledger_drift":0,"flow_ratio_q10_q50_q90":[0.053,0.975,1.519],"flow_weighted_mean_abs_log":1.134,"cells_compared":10495,"to_sea_m3s":24.50,"to_sea_baked_m3s":38.13,"to_sea_daily_lo_hi":[12.54,33.98],"lake_head_m_q10_q50_q90_max":[-7.909,0.033,0.209,0.424],"lakes_under_spill":76,"lake_evap_short":134276483,"air_runoff_m3s":57.54,"routed_m3s":43.81}
+{"refill_lakes":364,"back_to_spill_game_days_q10_q50_q90":[0.1,19.8,223.3],"not_back_in_a_year":64}
+{"lake":303,"cells":1127,"area_m2":63659,"volume_m3":3128722,"to_90pct_days":None,"to_spill_days":None}
+{"lake":839,"cells":970,"area_m2":57531,"volume_m3":2684804,"to_90pct_days":None,"to_spill_days":None}
+{"lake":944,"cells":1608,"area_m2":98433,"volume_m3":2580098,"to_90pct_days":None,"to_spill_days":None}
+{"lake":319,"cells":765,"area_m2":41853,"volume_m3":2471009,"to_90pct_days":None,"to_spill_days":None}
+{"lake":51,"cells":1538,"area_m2":95915,"volume_m3":2436893,"to_90pct_days":None,"to_spill_days":None}
+{"lake":3,"cells":1197,"area_m2":69131,"volume_m3":2191179,"to_90pct_days":None,"to_spill_days":None}
+{"lake":60,"cells":1076,"area_m2":68417,"volume_m3":1888376,"to_90pct_days":None,"to_spill_days":None}
+{"lake":510,"cells":874,"area_m2":52151,"volume_m3":1867823,"to_90pct_days":None,"to_spill_days":None}
