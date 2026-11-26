@@ -423,6 +423,7 @@ impl App {
                 }
                 Recv::Msg(ToClient::You { .. }) => {}
                 // spectator mode on or off (ADR 0202): it flies from now on; out of it, flying is creative's again
+                Recv::Msg(m @ ToClient::Rigid { .. }) => crate::rigid::take(&mut self.rigid, m, std::time::Instant::now()),
                 Recv::Msg(ToClient::Seat(s)) => {
                     let s = s.map(|(a, b)| (DVec3::from_array(a), DVec3::from_array(b)));
                     (self.seat, self.seat_told) = (s, s);
@@ -935,6 +936,7 @@ impl App {
             self.fx.step(&self.world, (dt as f32).min(0.1));
             self.cracks(self.start.elapsed().as_secs_f64());
             self.lay_piles();
+            self.lay_rigid();
             let now = self.start.elapsed().as_secs_f64();
             self.fx.lay_first(self.glides.iter().map(|(g, _)| g.gpu(now, self.world.bodies[g.to.body as usize].mantle)));
             let gpu = self.gpu.as_ref().unwrap();

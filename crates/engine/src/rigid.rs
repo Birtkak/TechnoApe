@@ -1,0 +1,950 @@
+//! Rigid bodies of blocks (ADR 0226, prototypes/rigid-bodies): everything that moves as a solid thing. A body is its
+//! own grid of 1 m blocks with an f64 pose (its centre of mass in shared coordinates, a quaternion), velocity and
+//! spin; it falls by `World::gravity` and collides with the planet's cells and with other bodies. The server steps
+//! them each tick (`Bodies::step`), saves them and sends them; debris at rest snaps back into the grid
+//! (`Bodies::settle`).
+//!
+//! Contacts are points probed against a grid: a body's surface lattice corners and its convex edges' quarters
+//! against the planet's cells (through `World::grid_at`, metres by the cell's own axes) and against other bodies'
+//! grids, both ways; the planet's lattice corners against a body of 27 blocks or more. Sequential impulses, soft
+//! contacts (Box2D v3's soft step), warm starting gated on an unchanged normal, speculative contacts, 4 substeps of 4
+//! iterations, deep pairs parted along their centres, sleeping, waking on approach only. Deterministic: f64, ordered
+//! maps, a fixed order, the same on every run.
+use crate::blocks::{AIR, BLOCKS};
+use crate::world::{fold, Block, FxMap, World};
+use glam::{DMat3, DQuat, DVec3, IVec3};
+use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+
+pub const DT: f64 = crate::phys::DT;
+/// shortcut: one mass a block (a stone's, kg) until blocks carry a density (the meteorite's step adds them).
+pub const BLOCK_KG: f64 = 2600.0;
+const SLOP: f64 = 0.002;
+const HERTZ: f64 = 30.0;
+const ZETA: f64 = 10.0;
+/// The soft contact's push out of an overlap at most, m/s.
+const MAX_PUSH: f64 = 2.0;
+/// A point this near a solid face is a speculative contact, m.
+const MARGIN: f64 = 0.1;
+/// A pair this deep in each other parts along its centres until clear (1 cm), m.
+const DEEP: f64 = 0.08;
+const MU: f64 = 0.6;
+const ITERS: usize = 4;
+const RELAX: usize = 3;
+const SUBSTEPS: usize = 4;
+const SLEEP_V: f64 = 0.05;
+const SLEEP_T: f64 = 0.5;
+/// A body of this many blocks or more also has the planet's lattice corners probed against it (a ridge into a
+/// ship's floor); smaller ones are held by their own points.
+const WORLD_POINTS_FROM: usize = 27;
+/// shortcut: the planet's corners are probed only when a body's box spans fewer lattice points than this; a larger
+/// awake body relies on its own points, until a coarse tree of the ground's surface replaces the box scan.
+const WORLD_POINTS_MAX: i64 = 20_000;
+/// A body's box holds at most this many cells (ADR 0226: about 100k blocks, a large ship).
+pub const MAX_CELLS: usize = 1 << 18;
+const DIRS: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
+
+/// One body. `cells` is x fastest, then y, then z, each a block id (`AIR` empty); its cell (x, y, z) spans
+/// [x, x+1) and so on in the body's own coordinates, turned by `rot` about its centre of mass at `pos`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Rigid {
+    pub id: u32,
+    pub dims: IVec3,
+    pub cells: Vec<u16>,
+    pub pos: DVec3,
+    pub rot: DQuat,
+    pub v: DVec3,
+    pub w: DVec3,
+    /// Snaps into the grid at rest (ejecta, broken ground); a build (a vehicle) sleeps instead.
+    pub debris: bool,
+    pub asleep: bool,
+    pub idle: f64,
+    #[serde(skip)]
+    pub shape: Option<Shape>,
+}
+
+/// Alike in everything kept (the shape is worked out again from the cells).
+impl PartialEq for Rigid {
+    fn eq(&self, o: &Rigid) -> bool {
+        (self.id, self.dims, &self.cells, self.pos, self.rot, self.v, self.w, self.debris, self.asleep, self.idle) == (o.id, o.dims, &o.cells, o.pos, o.rot, o.v, o.w, o.debris, o.asleep, o.idle)
+    }
+}
+
+/// What follows from a body's cells: rebuilt after loading (`Rigid::shape`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shape {
+    /// The centre of mass in the body's cell coordinates.
+    pub com: DVec3,
+    pub inv_mass: f64,
+    pub inv_ib: DMat3,
+    pub radius: f64,
+    pub points: Vec<DVec3>,
+    pub count: usize,
+}
+
+impl Rigid {
+    pub fn cell(&self, c: IVec3) -> u16 {
+        if c.cmplt(IVec3::ZERO).any() || c.cmpge(self.dims).any() {
+            return AIR;
+        }
+        self.cells[((c.z * self.dims.y + c.y) * self.dims.x + c.x) as usize]
+    }
+
+    pub fn solid(&self, c: IVec3) -> bool {
+        BLOCKS.solid(self.cell(c))
+    }
+
+    /// Its shape, worked out once.
+    pub fn shape(&mut self) -> &Shape {
+        if self.shape.is_none() {
+            self.shape = Some(self.make_shape());
+        }
+        self.shape.as_ref().unwrap()
+    }
+
+    fn sh(&self) -> &Shape {
+        self.shape.as_ref().expect("Bodies::step makes every shape first")
+    }
+
+    fn make_shape(&self) -> Shape {
+        let d = self.dims;
+        let (mut n, mut sum) = (0usize, DVec3::ZERO);
+        for z in 0..d.z {
+            for y in 0..d.y {
+                for x in 0..d.x {
+                    let c = IVec3::new(x, y, z);
+                    if self.solid(c) {
+                        n += 1;
+                        sum += c.as_dvec3() + 0.5;
+                    }
+                }
+            }
+        }
+        let com = if n > 0 { sum / n as f64 } else { d.as_dvec3() / 2.0 };
+        let mut ib = DMat3::ZERO;
+        let mut points = Vec::new();
+        let mut radius: f64 = 0.0;
+        let axes = [IVec3::X, IVec3::Y, IVec3::Z];
+        for z in 0..=d.z {
+            for y in 0..=d.y {
+                for x in 0..=d.x {
+                    let l = IVec3::new(x, y, z);
+                    if self.solid(l) {
+                        let r = l.as_dvec3() + 0.5 - com;
+                        ib += (DMat3::IDENTITY * (1.0 / 6.0 + r.dot(r)) - outer(r, r)) * BLOCK_KG;
+                    }
+                    let mut full = 0;
+                    for k in 0..8 {
+                        full += self.solid(l - IVec3::new(k & 1, (k >> 1) & 1, (k >> 2) & 1)) as i32;
+                    }
+                    if full > 0 && full < 8 {
+                        radius = radius.max((l.as_dvec3() - com).length());
+                        points.push(l.as_dvec3());
+                    }
+                    // a convex edge (one solid cell of its four) carries points at its quarters: two faces offset
+                    // on each other touch at their overlap's corners, which corners alone would make a line
+                    for (i, &a) in axes.iter().enumerate() {
+                        if (l + a).cmpgt(d).any() {
+                            continue;
+                        }
+                        let (u, v) = (axes[(i + 1) % 3], axes[(i + 2) % 3]);
+                        if [IVec3::ZERO, -u, -v, -u - v].iter().filter(|&&o| self.solid(l + o)).count() == 1 {
+                            for t in [0.25, 0.5, 0.75] {
+                                points.push(l.as_dvec3() + a.as_dvec3() * t);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let mass = n.max(1) as f64 * BLOCK_KG;
+        let inv_ib = if n > 0 { ib.inverse() } else { DMat3::IDENTITY / mass };
+        Shape { com, inv_mass: 1.0 / mass, inv_ib, radius, points, count: n }
+    }
+
+    /// A point of the body's cell coordinates in shared coordinates.
+    pub fn to_world(&self, p: DVec3) -> DVec3 {
+        self.pos + self.rot * (p - self.sh().com)
+    }
+
+    fn to_local(&self, p: DVec3) -> DVec3 {
+        self.rot.inverse() * (p - self.pos) + self.sh().com
+    }
+
+    fn inv_i(&self) -> DMat3 {
+        let r = DMat3::from_quat(self.rot);
+        r * self.sh().inv_ib * r.transpose()
+    }
+}
+
+fn outer(a: DVec3, b: DVec3) -> DMat3 {
+    DMat3::from_cols(a * b.x, a * b.y, a * b.z)
+}
+
+/// A grid's way out from a point in it: the nearest open face (outward normal, depth), or within MARGIN of a solid
+/// face a gap (negative depth). `to_face(d)` is the distance to the cell's face toward d in the grid's units.
+fn face_probe(solid: &dyn Fn(IVec3) -> bool, c: IVec3, to_face: &dyn Fn(IVec3) -> f64, near: bool) -> Option<(IVec3, f64)> {
+    let mut best: Option<(IVec3, f64)> = None;
+    if solid(c) {
+        for d in DIRS {
+            if !solid(c + d) {
+                let depth = to_face(d);
+                if best.is_none_or(|b| depth < b.1) {
+                    best = Some((d, depth));
+                }
+            }
+        }
+    } else if near {
+        for d in DIRS {
+            let gap = to_face(d);
+            if gap < MARGIN && solid(c + d) && best.is_none_or(|b| -gap > b.1) {
+                best = Some((-d, -gap));
+            }
+        }
+    }
+    best
+}
+
+/// A body's grid probed at local point p.
+fn probe_body(b: &Rigid, p: DVec3) -> Option<(DVec3, f64)> {
+    let c = p.floor().as_ivec3();
+    let f = p - c.as_dvec3();
+    let to_face = |d: IVec3| unit_face(f, d);
+    face_probe(&|c| b.solid(c), c, &to_face, true).map(|(d, depth)| (b.rot * d.as_dvec3(), depth))
+}
+
+fn unit_face(f: DVec3, d: IVec3) -> f64 {
+    match d {
+        IVec3::X => 1.0 - f.x,
+        IVec3::NEG_X => f.x,
+        IVec3::Y => 1.0 - f.y,
+        IVec3::NEG_Y => f.y,
+        IVec3::Z => 1.0 - f.z,
+        _ => f.z,
+    }
+}
+
+/// The planet's cells as the solver asks them: solidity cached for one tick (the ground does not change between
+/// substeps), and the grid's axes in metres at a point.
+pub struct Ground<'a> {
+    pub world: &'a World,
+    cache: RefCell<FxMap<Block, bool>>,
+}
+
+impl<'a> Ground<'a> {
+    pub fn new(world: &'a World) -> Ground<'a> {
+        Ground { world, cache: RefCell::new(FxMap::default()) }
+    }
+
+    /// Whether cell (face, i, j, layer) of body `bi` is solid; columns past the face's edge fold onto its neighbour,
+    /// layers under 0 are solid.
+    pub fn solid(&self, bi: usize, face: usize, c: IVec3) -> bool {
+        if c.z < 0 {
+            return true;
+        }
+        let n = self.world.bodies[bi].n;
+        let (f, i, j) = fold(face, c.x, c.y, n);
+        let b = Block { body: bi as u8, face: f as u8, pos: IVec3::new(i, j, c.z) };
+        if let Some(&s) = self.cache.borrow().get(&b) {
+            return s;
+        }
+        let s = BLOCKS.solid(self.world.block(b));
+        self.cache.borrow_mut().insert(b, s);
+        s
+    }
+
+    /// Shared coordinates of grid point g (columns i, j and layer, with fractions) on body bi's face.
+    pub fn at(&self, bi: usize, face: usize, g: DVec3) -> DVec3 {
+        let b = &self.world.bodies[bi];
+        b.centre + b.dir(face, g.x, g.y) * b.layer_r(g.z)
+    }
+
+    /// The grid's three axes at g, metres a cell: along i, along j, up a layer.
+    pub fn axes(&self, bi: usize, face: usize, g: DVec3) -> [DVec3; 3] {
+        let h = 0.01;
+        [DVec3::X, DVec3::Y, DVec3::Z].map(|e| (self.at(bi, face, g + e * h) - self.at(bi, face, g - e * h)) / (2.0 * h))
+    }
+
+    /// Where world point p leaves the planet's solid: the outward normal and the depth in metres, or a speculative
+    /// gap (negative). A point deep in rock with no open face beside it escapes up to the first open cell (4 at
+    /// most), so nothing falls through the ground.
+    pub fn probe(&self, p: DVec3) -> Option<(DVec3, f64)> {
+        let (bi, face, g) = self.world.grid_at(p);
+        if self.world.bodies[bi].gas || !self.world.loaded(bi) {
+            return None;
+        }
+        let c = g.floor().as_ivec3();
+        let f = g - c.as_dvec3();
+        let solid = |d: IVec3| self.solid(bi, face, d);
+        // grid units first: only a hit asks for the axes
+        let (d, units) = match face_probe(&solid, c, &|d| unit_face(f, d), true) {
+            Some(x) => x,
+            None if solid(c) => {
+                let k = (1..=4).find(|&k| !solid(c + IVec3::Z * k))?;
+                (IVec3::Z, k as f64 - f.z)
+            }
+            None => return None,
+        };
+        let ax = self.axes(bi, face, g);
+        let a = match d {
+            IVec3::X | IVec3::NEG_X => ax[0],
+            IVec3::Y | IVec3::NEG_Y => ax[1],
+            _ => ax[2],
+        };
+        let sign = (d.x + d.y + d.z) as f64;
+        Some((a.normalize() * sign, units * a.length()))
+    }
+}
+
+type Key = (u32, u32, u8, u64);
+const WORLD: u32 = u32::MAX;
+
+struct Raw {
+    a: usize,
+    b: Option<usize>,
+    p: DVec3,
+    n: DVec3,
+    depth: f64,
+    key: Key,
+}
+
+struct Contact {
+    a: usize,
+    b: Option<usize>,
+    n: DVec3,
+    depth: f64,
+    key: Key,
+    ra: DVec3,
+    rb: DVec3,
+    t: [DVec3; 2],
+    kn: f64,
+    kt: [f64; 2],
+    ln: f64,
+    lt: [f64; 2],
+}
+
+/// Every body of the world, in id order.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Bodies {
+    pub list: Vec<Rigid>,
+    pub next: u32,
+    #[serde(skip)]
+    warm: BTreeMap<Key, (DVec3, f64, [f64; 2])>,
+    #[serde(skip)]
+    deep: BTreeSet<(u32, u32)>,
+    /// Bodies made since the last `take_news` (sent whole), and gone (snapped, removed).
+    #[serde(skip)]
+    pub born: Vec<u32>,
+    #[serde(skip)]
+    pub gone: Vec<u32>,
+}
+
+impl Bodies {
+    /// A new body of `cells` (x fastest) with its centre of mass at `pos`, turned by `rot`; its id.
+    pub fn spawn(&mut self, dims: IVec3, cells: Vec<u16>, pos: DVec3, rot: DQuat, debris: bool) -> u32 {
+        assert_eq!(cells.len(), (dims.x * dims.y * dims.z) as usize);
+        assert!(cells.len() <= MAX_CELLS);
+        let id = self.next;
+        self.next += 1;
+        let mut b = Rigid { id, dims, cells, pos, rot, v: DVec3::ZERO, w: DVec3::ZERO, debris, asleep: false, idle: 0.0, shape: None };
+        b.shape();
+        self.list.push(b);
+        self.born.push(id);
+        id
+    }
+
+    pub fn get(&self, id: u32) -> Option<&Rigid> {
+        self.list.iter().find(|b| b.id == id)
+    }
+
+    pub fn awake(&self) -> usize {
+        self.list.iter().filter(|b| !b.asleep).count()
+    }
+
+    /// One tick (`DT`): every awake body falls, collides and moves; bodies at rest long enough fall asleep.
+    pub fn step(&mut self, world: &World) {
+        if self.list.iter().all(|b| b.asleep) {
+            return;
+        }
+        for b in &mut self.list {
+            b.shape();
+        }
+        let ground = Ground::new(world);
+        let vmax = self.list.iter().filter(|b| !b.asleep).map(|b| b.v.length() + b.w.length() * b.sh().radius).fold(0.0, f64::max);
+        // no body moves more than a quarter block a substep
+        let subs = ((vmax * DT / 0.25).ceil() as usize).clamp(SUBSTEPS, 8);
+        let h = DT / subs as f64;
+        for _ in 0..subs {
+            self.substep(&ground, h);
+        }
+        for b in &mut self.list {
+            if b.asleep {
+                continue;
+            }
+            if b.v.length() < SLEEP_V && b.w.length() * b.sh().radius.max(0.5) < SLEEP_V {
+                b.idle += DT;
+                if b.idle > SLEEP_T {
+                    b.asleep = true;
+                    b.v = DVec3::ZERO;
+                    b.w = DVec3::ZERO;
+                }
+            } else {
+                b.idle = 0.0;
+            }
+        }
+    }
+
+    fn gather(&self, ground: &Ground) -> Vec<Raw> {
+        let mut out = vec![];
+        for (ai, a) in self.list.iter().enumerate() {
+            if a.asleep {
+                continue;
+            }
+            let s = a.sh();
+            for (k, &lp) in s.points.iter().enumerate() {
+                let wp = a.to_world(lp);
+                if let Some((n, depth)) = ground.probe(wp) {
+                    out.push(Raw { a: ai, b: None, p: wp, n, depth, key: (a.id, WORLD, 0, k as u64) });
+                }
+            }
+            if s.count >= WORLD_POINTS_FROM {
+                self.world_points(ground, ai, &mut out);
+            }
+        }
+        // broadphase: sort and sweep on x by bounding spheres
+        let mut order: Vec<usize> = (0..self.list.len()).collect();
+        let lo = |b: &Rigid| b.pos.x - b.sh().radius;
+        order.sort_by(|&i, &j| lo(&self.list[i]).total_cmp(&lo(&self.list[j])).then(i.cmp(&j)));
+        for (oi, &i) in order.iter().enumerate() {
+            let a = &self.list[i];
+            for &j in &order[oi + 1..] {
+                let b = &self.list[j];
+                if lo(b) > a.pos.x + a.sh().radius + MARGIN {
+                    break;
+                }
+                if (a.asleep && b.asleep) || (a.pos - b.pos).length() > a.sh().radius + b.sh().radius + MARGIN {
+                    continue;
+                }
+                let (ai, bi) = (i.min(j), i.max(j));
+                let (a, b) = (&self.list[ai], &self.list[bi]);
+                for (k, &lp) in a.sh().points.iter().enumerate() {
+                    let wp = a.to_world(lp);
+                    if let Some((n, depth)) = probe_body(b, b.to_local(wp)) {
+                        out.push(Raw { a: ai, b: Some(bi), p: wp, n, depth, key: (a.id, b.id, 0, k as u64) });
+                    }
+                }
+                for (k, &lp) in b.sh().points.iter().enumerate() {
+                    let wp = b.to_world(lp);
+                    if let Some((n, depth)) = probe_body(a, a.to_local(wp)) {
+                        out.push(Raw { a: ai, b: Some(bi), p: wp, n: -n, depth, key: (a.id, b.id, 1, k as u64) });
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The planet's lattice corners that are on its surface (some of their 8 cells solid, some open) inside body
+    /// ai's box, probed against the body: a ridge or a step of the ground into a large body's face.
+    fn world_points(&self, ground: &Ground, ai: usize, out: &mut Vec<Raw>) {
+        let a = &self.list[ai];
+        let (bi, face, g0) = ground.world.grid_at(a.pos);
+        if ground.world.bodies[bi].gas || !ground.world.loaded(bi) {
+            return;
+        }
+        // the box in grid units: the body's radius over the shortest cell edge here
+        let ax = ground.axes(bi, face, g0);
+        let r = (a.sh().radius + MARGIN) / ax.iter().map(|e| e.length()).fold(f64::MAX, f64::min);
+        let (lo, hi) = ((g0 - r).floor().as_ivec3(), (g0 + r).ceil().as_ivec3());
+        let span = (hi - lo + 1).as_i64vec3();
+        if span.x * span.y * span.z > WORLD_POINTS_MAX {
+            return;
+        }
+        for z in lo.z.max(0)..=hi.z {
+            for y in lo.y..=hi.y {
+                for x in lo.x..=hi.x {
+                    let l = IVec3::new(x, y, z);
+                    let mut full = 0;
+                    for k in 0..8 {
+                        full += ground.solid(bi, face, l - IVec3::new(k & 1, (k >> 1) & 1, (k >> 2) & 1)) as i32;
+                    }
+                    if full == 0 || full == 8 {
+                        continue;
+                    }
+                    let wp = ground.at(bi, face, l.as_dvec3());
+                    if (wp - a.pos).length() > a.sh().radius + MARGIN {
+                        continue;
+                    }
+                    if let Some((n, depth)) = probe_body(a, a.to_local(wp)) {
+                        let key = ((face as u64) << 60) | ((x as u64 & 0xfffff) << 40) | ((y as u64 & 0xfffff) << 20) | (z as u64 & 0xfffff);
+                        out.push(Raw { a: ai, b: None, p: wp, n: -n, depth, key: (a.id, WORLD, 1, key) });
+                    }
+                }
+            }
+        }
+    }
+
+    fn substep(&mut self, ground: &Ground, h: f64) {
+        for b in &mut self.list {
+            if !b.asleep {
+                b.v += ground.world.gravity(b.pos) * h;
+            }
+        }
+        let mut raw = self.gather(ground);
+        // a pair deeper than DEEP has face normals that disagree and fight for ever: it parts along the line
+        // between its centres until it is out of itself
+        let mut deep: BTreeMap<(usize, usize), f64> = BTreeMap::new();
+        for r in &raw {
+            if let Some(b) = r.b {
+                let d = deep.entry((r.a, b)).or_insert(0.0);
+                *d = d.max(r.depth);
+            }
+        }
+        let touching: BTreeSet<(u32, u32)> = deep.keys().map(|&(a, b)| (self.list[a].id, self.list[b].id)).collect();
+        // a pair apart (or gone) leaves the set, so it never grows and a pair that meets again starts on its faces
+        self.deep.retain(|k| touching.contains(k));
+        for (&(a, b), &d) in &deep {
+            let k = (self.list[a].id, self.list[b].id);
+            if d > DEEP {
+                self.deep.insert(k);
+            } else if d < 0.01 {
+                self.deep.remove(&k);
+            }
+        }
+        for r in &mut raw {
+            if let Some(b) = r.b {
+                if self.deep.contains(&(self.list[r.a].id, self.list[b].id)) {
+                    r.n = (self.list[r.a].pos - self.list[b].pos).normalize_or(DVec3::Z);
+                    r.key.2 += 2;
+                }
+            }
+        }
+        // a sleeping body wakes when an awake one strikes it, never from resting depth
+        for r in &raw {
+            if let Some(bi) = r.b {
+                let (a, b) = (&self.list[r.a], &self.list[bi]);
+                if a.asleep != b.asleep {
+                    let dv = (a.v + a.w.cross(r.p - a.pos)) - (b.v + b.w.cross(r.p - b.pos));
+                    if dv.dot(r.n) < -0.1 {
+                        let s = if a.asleep { r.a } else { bi };
+                        self.list[s].asleep = false;
+                        self.list[s].idle = 0.0;
+                    }
+                }
+            }
+        }
+        let inv: Vec<(f64, DMat3)> = self.list.iter().map(|b| if b.asleep { (0.0, DMat3::ZERO) } else { (b.sh().inv_mass, b.inv_i()) }).collect();
+        let mut cs: Vec<Contact> = Vec::with_capacity(raw.len());
+        for r in raw {
+            if self.list[r.a].asleep && r.b.is_none_or(|b| self.list[b].asleep) {
+                continue;
+            }
+            let ra = r.p - self.list[r.a].pos;
+            let rb = r.b.map_or(DVec3::ZERO, |b| r.p - self.list[b].pos);
+            let (ia, ib) = (inv[r.a], r.b.map_or((0.0, DMat3::ZERO), |b| inv[b]));
+            let k = |d: DVec3| {
+                let x = ia.0 + ib.0 + (ia.1 * ra.cross(d)).cross(ra).dot(d) + (ib.1 * rb.cross(d)).cross(rb).dot(d);
+                if x > 0.0 { 1.0 / x } else { 0.0 }
+            };
+            let (t1, t2) = r.n.any_orthonormal_pair();
+            let (ln, lt) = match self.warm.get(&r.key) {
+                Some(&(n, ln, lt)) if n.dot(r.n) > 0.99 => (ln, lt),
+                _ => (0.0, [0.0; 2]),
+            };
+            cs.push(Contact { a: r.a, b: r.b, n: r.n, depth: r.depth, key: r.key, ra, rb, t: [t1, t2], kn: k(r.n), kt: [k(t1), k(t2)], ln, lt });
+        }
+        let mut vel: Vec<(DVec3, DVec3)> = self.list.iter().map(|b| (b.v, b.w)).collect();
+        for c in &cs {
+            apply(&mut vel, &inv, c, c.n * c.ln + c.t[0] * c.lt[0] + c.t[1] * c.lt[1]);
+        }
+        let soft = {
+            let omega = 2.0 * std::f64::consts::PI * HERTZ.min(0.25 / h);
+            let a1 = 2.0 * ZETA + h * omega;
+            let a2 = h * omega * a1;
+            let a3 = 1.0 / (1.0 + a2);
+            (omega / a1, a2 * a3, a3)
+        };
+        for _ in 0..ITERS {
+            solve(&mut cs, &mut vel, &inv, Some(soft), h);
+        }
+        for (b, &(v, w)) in self.list.iter_mut().zip(&vel) {
+            if !b.asleep {
+                b.pos += v * h;
+                b.rot = (b.rot + DQuat::from_xyzw(w.x, w.y, w.z, 0.0) * b.rot * (0.5 * h)).normalize();
+            }
+        }
+        for _ in 0..RELAX {
+            solve(&mut cs, &mut vel, &inv, None, h);
+        }
+        for (b, &(v, w)) in self.list.iter_mut().zip(&vel) {
+            if !b.asleep {
+                b.v = v;
+                b.w = w;
+            }
+        }
+        self.warm = cs.iter().map(|c| (c.key, (c.n, c.ln, c.lt))).collect();
+    }
+
+    /// Debris asleep goes back into the grid: each of its blocks into the nearest open cell round its middle, or the
+    /// first open one up to 8 layers over it; the edits into `changed`. A body any of whose blocks finds no room stays a
+    /// body (a build from then on), so no matter is lost.
+    pub fn settle(&mut self, world: &mut World, changed: &mut Vec<(Block, u16)>) {
+        let mut keep = Vec::with_capacity(self.list.len());
+        for mut b in std::mem::take(&mut self.list) {
+            if !(b.debris && b.asleep) {
+                keep.push(b);
+                continue;
+            }
+            b.shape();
+            let mut plan: Vec<(Block, u16)> = Vec::new();
+            let mut ok = true;
+            for z in 0..b.dims.z {
+                for y in 0..b.dims.y {
+                    for x in 0..b.dims.x {
+                        let c = IVec3::new(x, y, z);
+                        let m = b.cell(c);
+                        if m == AIR {
+                            continue;
+                        }
+                        let wp = b.to_world(c.as_dvec3() + 0.5);
+                        let at = world.block_at(wp);
+                        let open = |t: &Block| world.block(*t) == AIR && !plan.iter().any(|(p, _)| p == t);
+                        // the nearest open cell of the 27 round its middle (a column is 0.7 to 1 m, a body's block
+                        // 1 m: two blocks may ask for one cell), else the first open one over it
+                        // past a face's edge a cell folds onto its neighbour face, as `Ground::solid` asks it
+                        let n = world.bodies[at.body as usize].n;
+                        let real = |d: IVec3| {
+                            let p = at.pos + d;
+                            let (f, i, j) = fold(at.face as usize, p.x, p.y, n);
+                            (p.z >= 0).then_some(Block { face: f as u8, pos: IVec3::new(i, j, p.z), ..at })
+                        };
+                        let mut round: Vec<Block> = (0..27).filter_map(|k| real(IVec3::new(k % 3 - 1, (k / 3) % 3 - 1, k / 9 - 1))).collect();
+                        round.sort_by(|p, q| world.block_centre(*p).distance(wp).total_cmp(&world.block_centre(*q).distance(wp)));
+                        let free = round.into_iter().find(|t| open(t)).or_else(|| (2..8).filter_map(|k| real(IVec3::Z * k)).find(|t| open(t)));
+                        match free {
+                            Some(t) => plan.push((t, m)),
+                            None => ok = false,
+                        }
+                    }
+                }
+            }
+            if ok {
+                for &(t, m) in &plan {
+                    world.set_block(t, m);
+                    changed.push((t, m));
+                }
+                self.gone.push(b.id);
+            } else {
+                b.debris = false;
+                keep.push(b);
+            }
+        }
+        self.list = keep;
+    }
+
+    /// Wakes the sleeping bodies near cell `b`, whose ground just changed.
+    pub fn wake_near(&mut self, world: &World, b: Block) {
+        let p = world.block_centre(b);
+        for body in &mut self.list {
+            if body.asleep && (body.pos - p).length() < body.shape().radius + 1.5 {
+                body.asleep = false;
+                body.idle = 0.0;
+            }
+        }
+    }
+
+    /// Removes body `id`; whether it was there.
+    pub fn remove(&mut self, id: u32) -> bool {
+        let n = self.list.len();
+        self.list.retain(|b| b.id != id);
+        let gone = self.list.len() < n;
+        if gone {
+            self.gone.push(id);
+        }
+        gone
+    }
+
+    /// The bodies made and gone since the last call.
+    pub fn take_news(&mut self) -> (Vec<u32>, Vec<u32>) {
+        (std::mem::take(&mut self.born), std::mem::take(&mut self.gone))
+    }
+
+    /// A hash of every body's pose and motion: one on every run of the same ticks.
+    pub fn hash(&self) -> u64 {
+        let mut h: u64 = 0xcbf29ce484222325;
+        for b in &self.list {
+            for x in [b.pos.x, b.pos.y, b.pos.z, b.rot.x, b.rot.y, b.rot.z, b.rot.w, b.v.x, b.v.y, b.v.z] {
+                h = (h ^ x.to_bits()).wrapping_mul(0x100000001b3);
+            }
+        }
+        h
+    }
+}
+
+fn apply(vel: &mut [(DVec3, DVec3)], inv: &[(f64, DMat3)], c: &Contact, p: DVec3) {
+    vel[c.a].0 += p * inv[c.a].0;
+    vel[c.a].1 += inv[c.a].1 * c.ra.cross(p);
+    if let Some(b) = c.b {
+        vel[b].0 -= p * inv[b].0;
+        vel[b].1 -= inv[b].1 * c.rb.cross(p);
+    }
+}
+
+/// One pass over the contacts: friction, then the normal; with `soft` (rate, mass scale, impulse scale) the push out
+/// of overlaps, without it (the relax passes) only the speculative part.
+fn solve(cs: &mut [Contact], vel: &mut [(DVec3, DVec3)], inv: &[(f64, DMat3)], soft: Option<(f64, f64, f64)>, h: f64) {
+    for c in cs.iter_mut() {
+        let rel = |vel: &[(DVec3, DVec3)]| {
+            let va = vel[c.a].0 + vel[c.a].1.cross(c.ra);
+            let vb = c.b.map_or(DVec3::ZERO, |b| vel[b].0 + vel[b].1.cross(c.rb));
+            va - vb
+        };
+        for i in 0..2 {
+            let vt = rel(vel).dot(c.t[i]);
+            let lim = MU * c.ln;
+            let new = (c.lt[i] - c.kt[i] * vt).clamp(-lim, lim);
+            let d = new - c.lt[i];
+            c.lt[i] = new;
+            apply(vel, inv, c, c.t[i] * d);
+        }
+        let vn = rel(vel).dot(c.n);
+        let s = -c.depth + SLOP;
+        let (bias, ms, is) = match soft {
+            _ if s > 0.0 => (s / h, 1.0, 0.0),
+            Some((rate, ms, is)) => ((rate * s).max(-MAX_PUSH), ms, is),
+            None => (0.0, 1.0, 0.0),
+        };
+        let new = (c.ln - c.kn * ms * (vn + bias) - is * c.ln).max(0.0);
+        let d = new - c.ln;
+        c.ln = new;
+        apply(vel, inv, c, c.n * d);
+    }
+}
+
+/// The grid's frame at cell b as a turn: x along its columns i, z up its layers, y = z x x (right handed), so a body
+/// made of the grid's cells starts square with them. `flip` says whether y runs against the columns j there.
+pub fn cell_turn(world: &World, b: Block) -> (DQuat, bool) {
+    let ground = Ground::new(world);
+    let g = b.pos.as_dvec3() + 0.5;
+    let [ei, ej, el] = ground.axes(b.body as usize, b.face as usize, g);
+    let z = el.normalize();
+    let x = (ei - z * ei.dot(z)).normalize();
+    let y = z.cross(x);
+    (DQuat::from_mat3(&DMat3::from_cols(x, y, z)), y.dot(ej) < 0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A world with a stone floor 9 x 9 a dozen layers over the ground (`fall`'s test place), and the cell over its
+    /// middle.
+    fn floor() -> (World, Block) {
+        floor_on(512)
+    }
+
+    fn floor_on(n: i32) -> (World, Block) {
+        let mut w = World::new(n, 32, 5);
+        let g = w.air_over_ground(0, DVec3::new(0.3, 0.5, 0.8).normalize());
+        let base = Block { pos: g.pos + IVec3::Z * 12, ..g };
+        let stone = BLOCKS.id("stone");
+        for di in -4..=4 {
+            for dj in -4..=4 {
+                w.set_block(Block { pos: base.pos + IVec3::new(di, dj, 0), ..base }, stone);
+            }
+        }
+        (w, Block { pos: base.pos + IVec3::Z, ..base })
+    }
+
+    fn cube(n: i32) -> (IVec3, Vec<u16>) {
+        (IVec3::splat(n), vec![BLOCKS.id("stone"); (n * n * n) as usize])
+    }
+
+    fn run(bodies: &mut Bodies, w: &World, secs: f64) {
+        for _ in 0..(secs / DT) as usize {
+            bodies.step(w);
+        }
+    }
+
+    /// The height of a body's centre over the floor's top, m (the floor's top is the layer of cell `over`).
+    fn height(w: &World, over: Block, p: DVec3) -> f64 {
+        let body = &w.bodies[over.body as usize];
+        (p - body.centre).length() - body.layer_r(over.pos.z as f64)
+    }
+
+    #[test]
+    fn a_block_dropped_on_the_floor_comes_to_rest_on_it_and_sleeps() {
+        let (w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let mut bodies = Bodies::default();
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let (d, c) = cube(1);
+        bodies.spawn(d, c, w.block_centre(over) + up * 2.0, turn, false);
+        run(&mut bodies, &w, 3.0);
+        let b = &bodies.list[0];
+        let hgt = height(&w, over, b.pos);
+        assert!((hgt - 0.5).abs() < 0.03, "rests with its middle half a metre over the floor, not {hgt}");
+        assert!(b.asleep, "asleep after 3 s");
+    }
+
+    #[test]
+    fn a_tumbling_block_never_falls_through_the_ground_and_never_gains_energy() {
+        let (w, over) = floor();
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let mut bodies = Bodies::default();
+        let (d, c) = cube(1);
+        bodies.spawn(d, c, w.block_centre(over) + up * 3.0, DQuat::from_euler(glam::EulerRot::XYZ, 0.7, 1.1, 0.3), false);
+        bodies.list[0].w = DVec3::new(3.0, -5.0, 2.0);
+        bodies.list[0].v = up * -4.0;
+        let g = w.gravity(bodies.list[0].pos).length();
+        let energy = |b: &Rigid| {
+            let i = DMat3::from_quat(b.rot) * b.sh().inv_ib.inverse() * DMat3::from_quat(b.rot).transpose();
+            0.5 * b.v.length_squared() + 0.5 * b.w.dot(i * b.w) * b.sh().inv_mass + g * height(&w, over, b.pos)
+        };
+        let mut lowest = f64::MAX;
+        for _ in 0..300 {
+            let e0 = energy(&bodies.list[0]);
+            bodies.step(&w);
+            let b = &bodies.list[0];
+            assert!(energy(b) - e0 < 0.05, "gained {} J/kg in a tick", energy(b) - e0);
+            lowest = lowest.min(height(&w, over, b.pos));
+        }
+        assert!(lowest > 0.45, "its middle stayed over the floor: lowest {lowest}");
+    }
+
+    #[test]
+    fn a_stack_of_five_stands_and_two_runs_hash_alike() {
+        let go = || {
+            let (w, over) = floor();
+            let (turn, _) = cell_turn(&w, over);
+            let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+            let mut bodies = Bodies::default();
+            for k in 0..5 {
+                let (d, c) = cube(1);
+                let side = turn * DVec3::new(if k % 2 == 0 { 0.02 } else { -0.02 }, 0.0, 0.0);
+                bodies.spawn(d, c, w.block_centre(over) + up * (k as f64 * 1.01 + 0.02) + side, turn, false);
+            }
+            run(&mut bodies, &w, 6.0);
+            let top = height(&w, over, bodies.list[4].pos);
+            (top, bodies.awake(), bodies.hash())
+        };
+        let (top, awake, h1) = go();
+        assert!((top - 4.5).abs() < 0.05, "the top block's middle 4.5 m over the floor, not {top}");
+        assert_eq!(awake, 0, "all asleep");
+        assert_eq!(go().2, h1, "the same hash twice");
+    }
+
+    #[test]
+    fn debris_at_rest_snaps_into_the_grid_cell_by_cell_and_is_gone() {
+        let (mut w, over) = floor_on(6144);
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let mut bodies = Bodies::default();
+        let (d, c) = cube(2);
+        let id = bodies.spawn(d, c, w.block_centre(over) + up * 1.5, turn, true);
+        run(&mut bodies, &w, 3.0);
+        assert!(bodies.get(id).unwrap().asleep);
+        let mut changed = vec![];
+        bodies.settle(&mut w, &mut changed);
+        assert!(bodies.list.is_empty(), "the debris is gone");
+        assert_eq!(changed.len(), 8, "its 8 blocks are in the grid");
+        let stone = BLOCKS.id("stone");
+        for &(b, m) in &changed {
+            assert!(m == stone && w.block(b) == stone && (over.pos.z..over.pos.z + 3).contains(&b.pos.z), "{b:?} {m} over {over:?}");
+        }
+        let distinct: BTreeSet<_> = changed.iter().map(|(b, _)| (b.face, b.pos.to_array())).collect();
+        assert_eq!(distinct.len(), 8, "8 cells, none twice");
+        assert_eq!(bodies.take_news().1, vec![id]);
+    }
+
+    /// Debris at rest across a cube face's edge snaps into real cells of both faces, never into a column past the
+    /// edge (review of 0227: a cell on no face was written, lost, and its tick's edits refused by every client).
+    #[test]
+    fn debris_across_a_face_edge_snaps_into_real_cells() {
+        let mut w = World::new(512, 32, 5);
+        let n = w.bodies[0].n;
+        let g = w.air_over_ground(0, DVec3::new(1.0, 0.999, 0.2).normalize());
+        let base = Block { pos: g.pos + IVec3::Z * 12, ..g };
+        let stone = BLOCKS.id("stone");
+        for di in -6..=6 {
+            for dj in -6..=6 {
+                let (f, i, j) = fold(base.face as usize, base.pos.x + di, base.pos.y + dj, n);
+                w.set_block(Block { body: 0, face: f as u8, pos: IVec3::new(i, j, base.pos.z) }, stone);
+            }
+        }
+        let over = Block { pos: base.pos + IVec3::Z, ..base };
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let mut bodies = Bodies::default();
+        let (d, c) = cube(3);
+        bodies.spawn(d, c, w.block_centre(over) + up * 2.0, turn, true);
+        run(&mut bodies, &w, 4.0);
+        let mut changed = vec![];
+        bodies.settle(&mut w, &mut changed);
+        assert_eq!(changed.len(), 27);
+        let faces: BTreeSet<u8> = changed.iter().map(|(b, _)| b.face).collect();
+        assert!(faces.len() > 1, "it lies across the edge: {faces:?}");
+        for (b, _) in &changed {
+            assert!((0..n).contains(&b.pos.x) && (0..n).contains(&b.pos.y), "{b:?} is on no face");
+            assert_eq!(w.block(*b), stone);
+        }
+    }
+
+    /// A sleeping body wakes when the ground under it changes (review of 0227: a build over a dug hole floated).
+    #[test]
+    fn a_sleeping_body_wakes_and_falls_when_its_floor_is_dug() {
+        let (mut w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let mut bodies = Bodies::default();
+        let (d, c) = cube(1);
+        bodies.spawn(d, c, w.block_centre(over) + up * 0.6, turn, false);
+        run(&mut bodies, &w, 2.0);
+        assert!(bodies.list[0].asleep);
+        // a hole 3 x 3 under it: a column of this small planet is narrower than the body's metre
+        for di in -1..=1 {
+            for dj in -1..=1 {
+                let under = Block { pos: over.pos + IVec3::new(di, dj, -1), ..over };
+                w.set_block(under, AIR);
+                bodies.wake_near(&w, under);
+            }
+        }
+        run(&mut bodies, &w, 1.0);
+        let body = &w.bodies[0];
+        let hgt = (bodies.list[0].pos - body.centre).length() - body.layer_r(over.pos.z as f64);
+        assert!(hgt < 0.0, "it fell into the hole: {hgt}");
+    }
+
+    #[test]
+    fn a_build_at_rest_stays_a_body() {
+        let (mut w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let mut bodies = Bodies::default();
+        let (d, c) = cube(2);
+        bodies.spawn(d, c, w.block_centre(over) + up * 1.5, turn, false);
+        run(&mut bodies, &w, 3.0);
+        let mut changed = vec![];
+        bodies.settle(&mut w, &mut changed);
+        assert_eq!(bodies.list.len(), 1);
+        assert!(changed.is_empty());
+    }
+
+    #[test]
+    fn bodies_round_trip_through_postcard_and_carry_on_alike() {
+        let (w, over) = floor();
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let mut a = Bodies::default();
+        let (d, c) = cube(2);
+        a.spawn(d, c, w.block_centre(over) + up * 4.0, DQuat::from_rotation_x(0.3), false);
+        run(&mut a, &w, 0.2);
+        let mut b: Bodies = postcard::from_bytes(&postcard::to_stdvec(&a).unwrap()).unwrap();
+        // warm starts are not saved: both go on from cold
+        a.warm.clear();
+        a.deep.clear();
+        run(&mut a, &w, 1.0);
+        run(&mut b, &w, 1.0);
+        assert_eq!(a.hash(), b.hash());
+    }
+}

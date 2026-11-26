@@ -17,6 +17,7 @@ pub use hud::font_cells;
 mod menu;
 pub mod models;
 mod piles;
+mod rigid;
 mod looks;
 mod proxy;
 mod play;
@@ -777,6 +778,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         inv: engine::items::ape(),
         items_pending: Vec::new(),
         piles: Default::default(),
+        rigid: Default::default(),
         slabs: Vec::new(),
         slabs_at: None,
         lifted: None,

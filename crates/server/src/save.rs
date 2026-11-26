@@ -107,6 +107,10 @@ pub struct Save {
     /// player is given its first look again when it joins.
     #[serde(skip)]
     pub looks: Vec<(String, String)>,
+    /// The rigid bodies (ADR 0226): a tenth tail, written (with the nine before it) only when there is any; a save
+    /// without it loads with none.
+    #[serde(skip)]
+    pub rigid: engine::rigid::Bodies,
 }
 
 /// `Liquids::chambers` and `Liquids::erupted`.
@@ -123,7 +127,7 @@ impl From<Save21> for Save {
     /// Terra and Luna, as a 21 or older names them.
     fn from(s: Save21) -> Save {
         let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen } = s;
-        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new() }
+        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new(), rigid: Default::default() }
     }
 }
 
@@ -384,7 +388,8 @@ impl Save21 {
 impl Save {
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut b = postcard::to_allocvec(self).expect("a save serialises");
-        let looks = !self.looks.is_empty();
+        let rigid = !self.rigid.list.is_empty();
+        let looks = !self.looks.is_empty() || rigid;
         let gens = !self.gens.is_empty() || looks;
         let ground = self.ground != GroundTail::default() || gens;
         let snow = self.snow != engine::snow::State::default() || ground;
@@ -418,6 +423,9 @@ impl Save {
         }
         if looks {
             b.extend(postcard::to_allocvec(&self.looks).expect("the looks serialise"));
+        }
+        if rigid {
+            b.extend(postcard::to_allocvec(&self.rigid).expect("the bodies serialise"));
         }
         b
     }
@@ -462,8 +470,17 @@ impl Save {
                                                                                                                 s.gens = v;
                                                                                                                 // the looks (ADR 0212): unread, each player is given its first again
                                                                                                                 if !looks.is_empty() {
-                                                                                                                    match postcard::from_bytes(looks) {
-                                                                                                                        Ok(l) => s.looks = l,
+                                                                                                                    match postcard::take_from_bytes(looks) {
+                                                                                                                        Ok((l, rigid)) => {
+                                                                                                                            s.looks = l;
+                                                                                                                            // the rigid bodies (ADR 0226): unread, the world loads without them
+                                                                                                                            if !rigid.is_empty() {
+                                                                                                                                match postcard::from_bytes(rigid) {
+                                                                                                                                    Ok(r) => s.rigid = r,
+                                                                                                                                    Err(e) => eprintln!("the save's rigid bodies ({} bytes) unread, loaded without them: {e}", rigid.len()),
+                                                                                                                                }
+                                                                                                                            }
+                                                                                                                        }
                                                                                                                         Err(e) => eprintln!("the save's looks ({} bytes) unread, given again: {e}", looks.len()),
                                                                                                                     }
                                                                                                                 }

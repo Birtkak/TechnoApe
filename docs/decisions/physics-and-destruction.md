@@ -37,6 +37,30 @@ what our own solver gets by construction); bodies that only split when mined (a 
 - **The order of the work:** the solver's prototype; bodies in the engine and on the wire; bonds; the meteorite;
   melts and vapour as matter.
 
+## Bodies in the engine
+
+### Rigid bodies on the planet's grid, on the wire and in the save [0227, 2026-11-26]
+`engine::rigid` (the prototype's solver, prototypes/rigid-bodies) steps every body in the server's tick before the
+falls, so debris snapped at rest wakes them; gravity is `World::gravity` at the body's centre. The planet's cells are
+probed through `World::grid_at`: a cell's faces in grid units, turned into metres and normals by the grid's own axes
+there (`Ground::axes`), columns past a face's edge folded, layers under 0 solid, solidity cached for a tick. A point
+deep in rock escapes up its column. The planet's corners are probed against bodies of 27 blocks or more whose box
+spans under 20,000 lattice points (shortcut: a coarse tree of the surface later). A block weighs 2600 kg until
+blocks carry a density. A body's box holds at most 2^18 cells.
+- **Debris at rest** (`Bodies::settle`): each block to the nearest open cell of the 27 round its middle (a column
+  is 0.7 to 1 m, a body's block 1 m), else the first open one up to 8 layers over; a body with any block that finds
+  no room stays a body (a build from then on). The edits are the tick's own.
+- **Wire:** `ToClient::Rigid { full, poses, gone }`, last of the variants: bodies made since the last tick whole
+  (all of them on a join), the poses (centre, quaternion as f64) of the bodies awake as the tick began, the ids
+  gone. `net::fits` checks a body's cells fill its box with known blocks. Every tick at 60 Hz (shortcut: 20 Hz
+  with easing when a crater's ejecta make it heavy).
+- **Save:** a tenth tail after the looks (`Save::rigid`, postcard `Bodies`); warm starts are not kept.
+- **Client:** each block with a side that is not opaque is a particle cube, the debris look turned by the body's
+  axis and angle (bit 14 of the info, `rigid::BODY_BIT`) with its block's whole texture; the pose is eased from the
+  last tick's to this one's over a tick. Particles cast no shadow (shortcut: a body's own mesh when ships need it).
+- **Command:** `/body <n 1-8> [block] [build]` drops an n-cube body n+2 m ahead and up.
+Not yet: players stand on, are pushed by or walk in bodies (step 2b, ADR 0226's walking).
+
 ## No longer holds
 
 (Nothing yet.)

@@ -382,6 +382,8 @@ pub struct Server {
     herds_loaded: Option<Vec<u8>>,
     /// Loose blocks awake to fall or slide (ADR 0079).
     pub falls: engine::fall::Falls,
+    /// The rigid bodies (ADR 0226): stepped each tick before the falls, saved, sent.
+    pub rigid: engine::rigid::Bodies,
     /// The air as clients have been sent it (ADR 0076), the view's hash it was made from (None: make it
     /// again), and the weather `/weather` forces.
     sky: Vec<engine::weather::Cell>,

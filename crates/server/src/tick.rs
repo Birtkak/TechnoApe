@@ -67,6 +67,9 @@ impl Server {
             if !self.sky.is_empty() {
                 link.send(ToClient::Sky { t: self.world.time, all: self.sky.clone(), changed: Vec::new() });
             }
+            if !self.rigid.list.is_empty() {
+                link.send(ToClient::Rigid { full: self.rigid.list.clone(), poses: Vec::new(), gone: Vec::new() });
+            }
             let piles: Vec<(Block, Vec<Slot>)> = self.piles.iter().map(|(k, p)| (unkey(*k), p.slots.clone())).collect();
             for part in piles.chunks(EDITS_PART) {
                 link.send(ToClient::Piles(part.to_vec()));
@@ -418,6 +421,16 @@ impl Server {
             self.died(&line);
             self.say(line);
         }
+        // rigid bodies (ADR 0226): they move, and debris at rest goes back into the grid as this tick's edits, so the
+        // falls below wake over it
+        for (b, _) in &changed {
+            self.rigid.wake_near(&self.world, *b);
+        }
+        let was: Vec<u32> = self.rigid.list.iter().filter(|b| !b.asleep).map(|b| b.id).collect();
+        self.rigid.step(&self.world);
+        // a body that moved this tick: awake as it began, or woken in it by a strike
+        let moving: Vec<u32> = self.rigid.list.iter().filter(|b| !b.asleep || was.contains(&b.id)).map(|b| b.id).collect();
+        self.rigid.settle(&mut self.world, &mut changed);
         // loose blocks wake where this tick's edits changed the world, then fall and slide (ADR 0079), through
         // a player too: `live` takes the breath of one buried to the eyes
         for (b, _) in &changed {
@@ -657,6 +670,7 @@ impl Server {
                 c.link.send(ToClient::Unedit(part.to_vec()));
             }
         }
+        self.send_rigid(&moving);
         let cols: Vec<Col> = self.world.water.take_changes().into_iter().map(|w| w.0).collect();
         // a flame the water reached (a torch, ADR 0117) pops off as itself, in a message of its own
         // shortcut: every placed model is looked at when any water moved, and once a second; by the changed
@@ -876,6 +890,26 @@ impl Server {
 
     /// Client `i` leaves (its link closed, or its ghost taken over): its dig and grid end, a named player is kept
     /// in `absent`, an unnamed one's things are laid where it stood. Dropping its link closes the connection.
+    /// The bodies' news to every client (ADR 0226): the ones made since the last tick whole, the poses of those that
+    /// were awake as this tick began (one that fell asleep sends where it stopped), the ids of those gone.
+    fn send_rigid(&mut self, moving: &[u32]) {
+        let (born, gone) = self.rigid.take_news();
+        let full: Vec<engine::rigid::Rigid> = born.iter().filter_map(|id| self.rigid.get(*id).cloned()).collect();
+        let poses: Vec<(u32, [f64; 3], [f64; 4])> = moving
+            .iter()
+            .filter(|id| !born.contains(id))
+            .filter_map(|id| self.rigid.get(*id))
+            .map(|b| (b.id, b.pos.to_array(), b.rot.to_array()))
+            .collect();
+        if full.is_empty() && poses.is_empty() && gone.is_empty() {
+            return;
+        }
+        let m = ToClient::Rigid { full, poses, gone };
+        for c in &self.clients {
+            c.link.send(m.clone());
+        }
+    }
+
     fn leave(&mut self, i: usize) {
         self.tell_dig(i, None);
         self.uncraft(i);

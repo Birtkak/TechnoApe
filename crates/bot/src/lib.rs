@@ -396,6 +396,8 @@ impl Bot {
                 Recv::Msg(ToClient::Spectator(on)) => self.spectator = on,
                 // a chair sat on (ADR 0216): the server holds it there, a bot needs no more
                 Recv::Msg(ToClient::Seat(_)) => {}
+                // bots stand clear of bodies for now (ADR 0226)
+                Recv::Msg(ToClient::Rigid { .. }) => {}
                 Recv::Msg(ToClient::Prospect(v)) => {
                     let heard: Vec<String> = v.iter().map(|(e, b)| format!("[{e:?},{:?}]", engine::ore::BANDS.get(*b as usize).unwrap_or(&"?"))).collect();
                     self.notes.push(format!("{{\"bot\":{:?},\"prospect\":[{}]}}", self.name, heard.join(",")));
