@@ -62,6 +62,8 @@ struct RawProvince {
     body: Option<String>,
     chamber: Option<f32>,
     eruption: Option<Eruption>,
+    #[serde(default)]
+    cliff: f32,
 }
 
 /// How a live chamber of a province erupts (`data/rocks.toml`'s `eruption`, volcanoes.md "Eruptions";
@@ -145,6 +147,9 @@ pub struct Province {
     pub chamber: Option<f32>,
     /// How its live chambers erupt (`Eruption`); None: they never do.
     pub eruption: Option<Eruption>,
+    /// How tall a cliff its coast stands in where it faces the open sea, metres (`cliff`, 0 when not given: the sea
+    /// builds a beach; `Body::cliff`, generation 17).
+    pub cliff: f32,
 }
 
 pub struct Rocks {
@@ -225,7 +230,10 @@ impl Rocks {
                     return Err(format!("province '{}': an eruption needs a chamber, supply 0..1 chamber volumes a year, 0 < plug < bulk <= 1e6 MPa, effuse 0..1000 m3/s", p.name));
                 }
             }
-            provinces.push(Province { name: p.name.clone(), layers, fold: p.fold, heat: p.heat, caves: p.caves, flow, body, chamber: p.chamber, eruption: p.eruption });
+            if !(0.0..=60.0).contains(&p.cliff) {
+                return Err(format!("province '{}': a cliff 0..60 m", p.name));
+            }
+            provinces.push(Province { name: p.name.clone(), layers, fold: p.fold, heat: p.heat, caves: p.caves, flow, body, chamber: p.chamber, eruption: p.eruption, cliff: p.cliff });
         }
         let m = &f.mantle;
         let mut mantle: Vec<Deep> = Vec::new();

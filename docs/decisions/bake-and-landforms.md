@@ -39,7 +39,7 @@ Open taste calls (the numbers are defaults, not accepted looks):
 - How rough the ground is: the 0.1 base and the 0.8 grassland factor are the knobs if plains read too flat [0058].
 - Peak height (`peak_extra_m` 230, highest land 350 m on the 4 km planet), the landforms the survey proposed (snow line
   by temperature with a rock band, valleys and canyons incised in ranges, sea cliffs and fjords, mesas and volcano
-  cones, a deeper ocean floor, island arcs broken up) are taste or scope calls, none built [0105].
+  cones, a deeper ocean floor, island arcs broken up) are taste or scope calls; sea cliffs built (0222), the rest not [0105].
 - The cap rule's `polar_k` = 20 K (goes to 0 when the air model gets cold poles) [0107].
 - Desert is the largest biome (22 to 42 % of the land), wetland the rarest (about 1 %); both are thresholds if the
   developer wants otherwise [0042].
@@ -153,6 +153,29 @@ not measured side by side; the bug's seed on the play build 62.5 s, also shared)
 is untouched (half the land is still steeper than 36 degrees cell to cell); on the small planet of 1,536 columns,
 seed 5, the gentler land has no spring strong enough for a stream (the strongest 0.8 l/s, a stream needs a litre),
 so the springs' test keeps the land of version 12.
+
+### Coastal cliffs by rock and exposure, world generation 17 [0222, 2026-11-26]
+The developer (2026-11-26): cliffs, then sea caves; a coast gets a cliff "by rock and exposure" (hard rock facing
+open sea stands in a cliff, soft sediment keeps its beach). No new bake: generation 17 (`world::COAST_CLIFFS`) plays
+on the map of version 13. `Body::cliff`, in `height_at` before the river beds: a column whose smooth ground (the
+map's spline, without the detail) stands over `CLIFF_FOOT` = 0.3 m over the sea is raised by its provinces' `cliff`
+(`data/rocks.toml`, metres, bilinear over the four map cells round it; shield 24, volcanic arc 22, rift and ocean
+floor 20, folded belt 18; the basin none: its sediment keeps its beaches) times the exposure: the map's height blurred over `CLIFF_BLUR` = 128 m, all of it
+at `CLIFF_SEA` = -8 m and under (a headland), none at `CLIFF_LAND` = 0 m and over (a bay, inland, or a low plain
+or delta round the foot, which would otherwise step), smoothstep between. The face stands on the smooth shoreline, a column wide; the beach under it is the land under the foot; the
+raise eases out over a blur's width behind the cliff (the top falls gently inland); a river keeps its bed and cuts a
+gorge (the arc's basalt flow keeps its foot under the raised ground, so a gorge cuts into it); a lake's cells keep
+their bed (shortcut: its shore is raised round it; a river entering the lake wins `water`, so that part is raised).
+Far chunks take the same raise on the mip (its face may stand a coarse column off level 0's). The 512 planet of
+seed 5: 4,616 faces of 6 m or more in one column, the tallest 25.5 m (none at generation 16); the 4 km planet of
+seed 1337 (before the review set the basin to 0 and `CLIFF_LAND` to 0): 30 % of the coast's cells in a cliff over
+6 m, the tallest 24 m. Cost: `docs/perf-debt.md`.
+Alternatives rejected: cutting the coast back to a wave-cut platform (needs a distance to the shore at the columns'
+resolution; on coasts 19 % under 5 m it gives low cliffs only); a cliff by the rock at sea level (folded layers, a
+lookup a column) instead of by province.
+Open: the heights by province and the exposure's window are taste; the cliff top's 4 m soil band is the coast's
+biome (sand on a beach-biome coast over granite); a sheer face a column wide, no ledges or stacks yet; sea caves
+are the next step.
 
 ### The bake's year on an air grid twice as coarse [0204, 2026-11-25]
 A new world's minutes were its climate's year of weather: real gravity's year (ADR 0181) is 334 days on the 4 km
