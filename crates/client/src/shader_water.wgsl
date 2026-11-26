@@ -215,9 +215,10 @@ fn vs_water(@builtin(vertex_index) vi: u32) -> WOut {
 // settings' Water row: off draws the old sheet (`water_old`), simple shades without rays of its own.
 
 // the colour of the water's own light at noon (post.wgsl has the same, for the fog under water)
-const WATER_FOG: vec3f = vec3f(0.03, 0.16, 0.24);
+const WATER_FOG: vec3f = vec3f(0.015, 0.09, 0.30);
 // what the water takes of the light a metre: red first, blue last
-const WATER_ABSORB: vec3f = vec3f(0.7, 0.25, 0.16);
+// a deep blue that reads as water even a metre deep (the developer, 2026-11-26: darker, more defined)
+const WATER_ABSORB: vec3f = vec3f(1.4, 0.6, 0.22);
 // the ripples' texels a metre: the blocks' own
 const RIPPLE_PX: f32 = 16.0;
 // how often a second the ripples, foam and falls step on: they jump like pixel art, not glide (the developer)
@@ -334,7 +335,7 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
     }
     let l = light(i.rel, n, i.body);
     let cosv = max(dot(n, v), 0.0);
-    let fres = 0.02 + 0.98 * pow(1.0 - cosv, 5.0);
+    let fres = 0.04 + 0.96 * pow(1.0 - cosv, 5.0); // a sheen even looking straight down: the surface shows
     // the water's own light, scattered back from inside it
     let inside = WATER_FOG * (l.l * 0.8 + ambient(l.day) * 2.0);
     // texel noise for the foam, steady for a moment, then the next
@@ -371,7 +372,10 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
         len = 1.0;
     } else if (mode == 0u) {
         let m = mat3x3f(b.rot0.xyz, b.rot1.xyz, b.rot2.xyz);
-        let h = trace(to_body(b, i.rel - v * 0.01), -v * m, i.body, WATER_SEE, 0u);
+        // along the ray bent by the rippled surface (water's index 1.33): the depth, and so the bed's tint,
+        // wobbles with the ripples as a refraction would (the bed itself is drawn before and blended under)
+        let rd = refract(-v, n, 0.75);
+        let h = trace(to_body(b, i.rel - v * 0.01), rd * m, i.body, WATER_SEE, 0u);
         len = select(WATER_SEE, h.t + 0.01, h.kind != RAY_QUERY_INTERSECTION_NONE);
         // far off the coarse terrain meets the ray at the surface (shelves from 400 m showed as dry grey rock):
         // there, where the ripples have calmed too, at least the simple mode's guessed 3 m
@@ -382,12 +386,13 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
         // tried first: a beach shelves in whole steps, and within a metre they met no bank.)
         let lap = 0.2 + 0.15 * sin(t * 1.3 + (i.grid.x + i.grid.y) * 0.7);
         // and where the way itself is short: the view meets the bank's wall just under the surface
-        let thin = min(len * cos0, 0.5 * len);
+        let thin = min(len * max(dot(-rd, n0), 0.05), 0.5 * len); // the bent ray's depth, as the view's was
         foam = select(0.0, 1.0, abs(thin - lap) < 0.03 + 0.06 * grain && grain > 0.25) * (1.0 - smoothstep(0.1, 0.3, foot));
     }
     // rapids churn white, in texels
     foam = max(foam, select(0.0, 1.0, grain < 0.6 * smoothstep(1.5, 3.0, speed)));
-    let tr = exp(-WATER_ABSORB * max(len, 1.0)); // at least a metre's tint: thin sheets over a shelf read as sea
+    // at least 2.5 m's tint: a shallow sheet over sand reads as water, not a wet floor (the developer, 2026-11-26)
+    let tr = exp(-WATER_ABSORB * max(len, 2.5));
     let tm = dot(tr, vec3f(0.25, 0.45, 0.3));
     // blended over the terrain already drawn (the bed): what is left of it shows; the rest is the water
     var a = 1.0 - (1.0 - fres) * tm;

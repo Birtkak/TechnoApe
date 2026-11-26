@@ -451,3 +451,17 @@ data/textures/hd/palm log_side.png
 data/textures/hd/palm log.png
 data/textures/hd/bamboo_side.png
 data/textures/hd/bamboo.png
+data/models/basket.toml
+data/models/basket.png
+data/models/hide pack.toml
+data/models/hide pack.png
+data/models/frame pack.toml
+data/models/frame pack.png
+data/models/raw meat.toml
+data/models/raw meat.png
+data/models/bucket.toml
+data/models/bucket.png
+data/models/water bucket.toml
+data/models/water bucket.png
+data/models/clay mould.toml
+data/models/clay mould.png
