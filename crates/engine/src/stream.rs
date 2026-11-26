@@ -415,20 +415,31 @@ impl View {
         r * (p - c)
     }
     /// The look-ahead's view (prefetch): the camera at `now` moved by `step` in a straight line, stopped where the
-    /// line goes under a body's radius (or deeper than the camera already is). A fast landing's guess a kilometre
-    /// under Luna walked the rock round it, 280,000 slots and 30 ms of the frame thread (the gate's orbit spike).
+    /// line goes under the ground over its end (or deeper than the camera already is), or where it goes through a
+    /// body to come out on the far side. A fast landing's guess a kilometre under Luna walked the rock round it,
+    /// 280,000 slots and 30 ms of the frame thread (the gate's orbit spike).
+    /// shortcut: a camera lower than the ground at the end (flying up a valley into a hill) is not stopped at the
+    /// hill, and one already under the ground keeps no look-ahead downwards; neither walks a body's deep rock
     pub fn ahead(world: &World, now: DVec3, step: DVec3, planes: [Vec4; 6]) -> Self {
         let (a, g) = (View::new(now, planes, world), View::new(now + step, planes, world));
         let mut s = 1.0f64;
         for (b, body) in world.bodies.iter().enumerate().filter(|(_, b)| !b.gas) {
             // in the body's own frame, where the line is p + t d, t in 0..1
             let (p, d) = (a.cam_in(b as u8) - body.centre, g.cam_in(b as u8) - a.cam_in(b as u8));
-            let floor = p.length().min(body.radius);
-            if (p + d).length() >= floor {
-                continue;
+            let (e, qa) = (p + d, d.length_squared());
+            // the ground over the end, a peak up to AMP over the radius (a body not loaded has no map: its radius)
+            let ground = if world.loaded(b) && e.length() > 1.0 { body.top(e.normalize()) } else { body.radius };
+            let mut floor = p.length().min(ground);
+            if e.length() >= floor {
+                // the end is over the ground: it still went under if the line's nearest point to the centre is
+                let t = if qa > 0.0 { (-p.dot(d) / qa).clamp(0.0, 1.0) } else { 0.0 };
+                floor = p.length().min(body.radius);
+                if (p + d * t).length() >= floor {
+                    continue;
+                }
             }
             // the first t where |p + t d| = floor (p is on or over it)
-            let (qa, qb, qc) = (d.length_squared(), 2.0 * p.dot(d), p.length_squared() - floor * floor);
+            let (qb, qc) = (2.0 * p.dot(d), p.length_squared() - floor * floor);
             s = s.min(((-qb - (qb * qb - 4.0 * qa * qc).max(0.0).sqrt()) / (2.0 * qa)).clamp(0.0, 1.0));
         }
         if s < 1.0 { View::new(now + step * s, planes, world) } else { g }
@@ -1536,14 +1547,21 @@ mod tests {
         let b = &w.bodies[0];
         let planes = [Vec4::new(0.0, 0.0, 0.0, 1.0); 6];
         let height = |v: &View| (v.cam_in(0) - b.centre).length() - b.radius;
+        // the ground over the direction the line ends in, not the radius: a dive onto a peak stops on the peak
+        let over = |v: &View, end: DVec3| (v.cam_in(0) - b.centre).length() - b.top((end - b.centre).normalize());
         // 3 km up, falling at 7 km/s: half a second on is 500 m under
         let now = b.centre + b.spawn * (b.radius + 3000.0);
-        let h = height(&View::ahead(&w, now, -b.spawn * 3500.0, planes));
-        assert!(h.abs() < 1e-6, "the guess is {h:.0} m from the ground");
+        let h = over(&View::ahead(&w, now, -b.spawn * 3500.0, planes), now - b.spawn * 3500.0);
+        assert!(h.abs() < 1e-6 && b.top(b.spawn) > b.radius + 1.0, "the guess is {h:.0} m from the ground");
         // flying past at a slant ends on the ground too, along its line
         let side = b.spawn.any_orthonormal_vector();
-        let v = View::ahead(&w, now, (side * 0.1 - b.spawn) * 3500.0, planes);
-        assert!(height(&v).abs() < 1e-6 && (v.cam_in(0) - now).normalize().dot((side * 0.1 - b.spawn).normalize()) > 0.999);
+        let slant = (side * 0.1 - b.spawn) * 3500.0;
+        let v = View::ahead(&w, now, slant, planes);
+        assert!(over(&v, now + slant).abs() < 1e-6 && (v.cam_in(0) - now).normalize().dot(slant.normalize()) > 0.999);
+        // a step through the body that ends over the far side stops where it went in (the review)
+        let through = -b.spawn * (2.0 * b.radius + 3500.0);
+        let v = View::ahead(&w, now, through, planes);
+        assert!(height(&v).abs() < 1e-6 && (v.cam_in(0) - b.centre).dot(b.spawn) > 0.0, "{:.0} m from the radius", height(&v));
         // a climb, or a step that stays over the ground, is the straight line
         for step in [b.spawn * 3500.0, side * 3500.0, -b.spawn * 1000.0] {
             assert!((View::ahead(&w, now, step, planes).cam_in(0) - (now + step)).length() < 1e-6);
