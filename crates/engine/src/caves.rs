@@ -23,6 +23,8 @@ const DRY: f64 = 3.0;
 const SPAWN_KINDS: f64 = 64.0;
 /// A kind's cave shorter than this many balls is not made.
 const MIN_RUN: usize = 40;
+/// A sea cave's (`sea_cave`), metres.
+const SEA_RUN: usize = 8;
 
 struct Rng(u64);
 impl Rng {
@@ -42,6 +44,7 @@ pub enum Shape {
     Tube,
     Fissure,
     Karst,
+    Sea,
 }
 
 #[derive(Deserialize)]
@@ -139,8 +142,12 @@ impl Kinds {
             range("width", k.width, 0.5, 20.0)?;
             range("height", k.height, 1.0, k.depth[1] - k.depth[0])?;
             // a cave of fewer than MIN_RUN balls is not made: a tube's are a metre apart, a fissure's half a metre
-            let step = if k.shape == Shape::Tube { 1.0 } else { 0.5 };
-            range(&format!("length (at least {} m)", MIN_RUN as f64 * step), k.length, MIN_RUN as f64 * step, 5000.0)?;
+            let least = match k.shape {
+                Shape::Tube => MIN_RUN as f64,
+                Shape::Sea => SEA_RUN as f64,
+                _ => MIN_RUN as f64 * 0.5,
+            };
+            range(&format!("length (at least {least} m)"), k.length, least, 5000.0)?;
             if !(32..=4096).contains(&k.spacing) || !(0.0..=1.0).contains(&k.chance) {
                 return Err(format!("kind '{name}': spacing 32..4096 columns, chance 0..1"));
             }
@@ -181,6 +188,12 @@ impl Kinds {
                     range("shaft", sh, 2.0, 8.0)?;
                     (hall, hall_height, sinkhole, shaft) = (h, hh, sk, sh);
                     (s, 0.0, b, 0.0, 0.0)
+                }
+                Shape::Sea => {
+                    if tube.iter().any(|v| v.is_some()) || k.open.is_some() {
+                        return Err(format!("kind '{name}': a sea cave has no skylight, trench, branch, slope or open"));
+                    }
+                    (0.0, 0.0, 0.0, 0.0, 0.0)
                 }
             };
             let generations = k.generations.unwrap_or([1, u8::MAX]);
@@ -260,7 +273,7 @@ pub(crate) fn systems_of_slow(b: &Body, seed: u64, kinds: &[Kind]) -> Vec<System
 /// Whether a kind is made on this body: (a kind's index seeds it: a row made in other generations keeps its place
 /// in the file); each kind on its own body, and a karst, cut down to the water table, only where there is water (a sea).
 fn walked(b: &Body, kind: &Kind) -> bool {
-    (kind.generations[0]..=kind.generations[1]).contains(&b.gen) && kind.body == b.rock_body() && !(kind.shape == Shape::Karst && b.sea.is_none())
+    (kind.generations[0]..=kind.generations[1]).contains(&b.gen) && kind.body == b.rock_body() && !(matches!(kind.shape, Shape::Karst | Shape::Sea) && b.sea.is_none())
 }
 
 /// Kind k's systems on one face, after `out`'s; `slow` checks a ball as before (`Probe::fits_slow`, the tests').
@@ -287,6 +300,7 @@ fn walk_face(b: &Body, seed: u64, k: usize, kind: &Kind, face: u8, slow: bool, o
                 }
                 Shape::Fissure => fissure(&mut probe, kind, k as u8, &mut rng, i, j, out),
                 Shape::Karst => karst(&mut probe, kind, k as u8, &mut rng, i, j, out),
+                Shape::Sea => sea_cave(&mut probe, kind, k as u8, &mut rng, i, j, out),
             }
             // a column's rock and ground are asked again only near the next start
             if probe.cols.len() > 1 << 16 {
@@ -393,7 +407,7 @@ impl Probe<'_> {
             if n == 0 {
                 continue;
             }
-            if !kind.provinces.contains(&rock.province) || (-1..=1).any(|a| (-1..=1).any(|d| self.col(i + a, j + d).2)) {
+            if !kind.provinces.contains(&rock.province) || self.drains(i, j, lo, kind) {
                 return false;
             }
             let table = if kind.shape == Shape::Karst { self.table(i, j) } else { f64::NEG_INFINITY };
@@ -412,13 +426,20 @@ impl Probe<'_> {
         }
         true
     }
+    /// Whether a cave cut in column (i, j) from layer `lo` up would drain generated water over its ground or the eight
+    /// round it: any such water, but for a sea cave only water whose surface stands over layer `lo` (the sea under its
+    /// floor stays where it is).
+    fn drains(&mut self, i: i32, j: i32, lo: i32, kind: &Kind) -> bool {
+        let (b, f) = (self.b, self.face);
+        (-1..=1).any(|a| (-1..=1).any(|d| self.col(i + a, j + d).2 && (kind.shape != Shape::Sea || b.water_at(f, i + a, j + d).is_some_and(|w| w.0 > lo as f64))))
+    }
     /// `fits` cell by cell, as it was.
     #[cfg(test)]
     fn fits_slow(&mut self, c: &Cave, kind: &Kind, opening: bool, lip: bool) -> bool {
         let b = self.b;
         for (i, j, z) in cells_with(b, c, |i, j| self.col(i, j).1) {
             let (rock, ground, _) = self.col(i, j);
-            if !kind.provinces.contains(&rock.province) || (-1..=1).any(|a| (-1..=1).any(|d| self.col(i + a, j + d).2)) {
+            if !kind.provinces.contains(&rock.province) || self.drains(i, j, z, kind) {
                 return false;
             }
             let r = b.layer_r(z as f64 + 0.5);
@@ -876,6 +897,97 @@ fn mouths(p: &mut Probe, kind: &Kind, axis: &[DVec3], rs: &[f64], height: f64, e
     out
 }
 
+/// A sea cave looks for the sea down the slope from its start, up to this many metres, `SEA_STEP` a step; a start
+/// whose ground stands over `SEA_HIGH` metres over the sea is too far inland to look.
+const SEA_REACH: usize = 48;
+const SEA_STEP: f64 = 1.0;
+const SEA_HIGH: f64 = 40.0;
+/// Its mouth: its passage from where it first cuts into the ground and this many metres on, which may cut the soil
+/// band (the arch's lip).
+const SEA_LIP: usize = 5;
+
+/// A sea cave near (i, j) (generation 19, ADR 0225): from the start down the slope to the sea; there, if the ground a few
+/// metres back up the slope stands over the cave's roof and a block (a cliff, not a beach's gentle rise), a level passage
+/// runs from the water's edge into the cliff, its floor at the highest tide (`sky::TIDE_HIGH` over the sea: cut at the
+/// waterline by the waves, dry but for the high water's edge), narrowing and lowering to half its mouth's width and
+/// height at its end, its heading wandering a little. It ends where less than the kind's `depth[0]` of ground stands
+/// over its roof past its mouth, where the host or its province ends, at water past its mouth, near a seam or the
+/// spawn, or within `WALL` of another cave. It may cut beside the sea (`Probe::drains`). Its mouth is where it first
+/// cuts into the ground. shortcut: no waves in it; a swell that washes in once the sea has waves.
+fn sea_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64, out: &mut Vec<System>) {
+    let (b, face, sea) = (p.b, p.face as usize, shore(p.b));
+    let (w0, h0) = (lerp(rng, kind.width), lerp(rng, kind.height));
+    let len = lerp(rng, kind.length) as usize;
+    let phase = rng.f() * std::f64::consts::TAU;
+    if b.ground_r(face, i, j) > sea + SEA_HIGH {
+        return;
+    }
+    let mut shore = false;
+    for _ in 0..(SEA_REACH as f64 / SEA_STEP) as usize {
+        if p.off(i, j, w0) {
+            return;
+        }
+        if p.wet(i, j) {
+            // the sea's, not a river's or a lake's over the sea
+            shore = b.ground_r(face, i, j) < sea;
+            break;
+        }
+        let (gx, gy) = p.grad(i, j);
+        let g = gx.hypot(gy);
+        if g < 1e-3 {
+            return;
+        }
+        (i, j) = (i - SEA_STEP * gx / g, j - SEA_STEP * gy / g);
+    }
+    if !shore {
+        return;
+    }
+    let (gx, gy) = p.grad(i, j);
+    let a0 = gy.atan2(gx);
+    let f = sea + crate::sky::TIDE_HIGH;
+    // a cliff: somewhere 2 to 10 m up the slope the ground stands a block over the mouth's roof
+    if !(2..=10).any(|d| b.ground_r(face, i + d as f64 * a0.cos(), j + d as f64 * a0.sin()) >= f + h0 + 1.0) {
+        return;
+    }
+    // its middle 0.4 of its height over the floor, filled under it: flat at the floor, its roof `h` over it
+    let pf = p.face;
+    let ball = |i: f64, j: f64, w: f64, h: f64| Cave { face: pf, at: DVec3::new(i, j, b.layer_of(f) + 0.4 * h), r: w / 2.0, h: 0.6 * h, floor: 0.4 * h, kind: k };
+    let (mut axis, mut balls, mut rs, mut mouth) = (Vec::new(), Vec::new(), Vec::new(), None);
+    for s in 0..len + 12 {
+        // (narrowing from its mouth on)
+        let t = (mouth.map_or(0, |m| axis.len() - m) as f64 / len as f64).min(1.0);
+        let (w, h) = (w0 * (1.0 - 0.5 * t), h0 * (1.0 - 0.5 * t));
+        if p.off(i, j, w / 2.0) || p.crowds(i, j, w / 2.0, None) {
+            break;
+        }
+        let ground = b.ground_r(face, i, j);
+        // (the water's edge: on to where it meets the ground, at most a few metres)
+        if mouth.is_none() && ground >= f {
+            mouth = Some(axis.len());
+        }
+        let lip = mouth.is_none_or(|m| axis.len() < m + SEA_LIP);
+        if mouth.is_none() && s >= 12 || mouth.is_some() && axis.len() >= len || mouth.is_some() && p.wet(i, j) || !lip && ground < f + h + kind.depth[0] {
+            break;
+        }
+        let c = ball(i, j, w, h);
+        if !p.fits_with(&c, kind, false, lip) {
+            break;
+        }
+        axis.push(DVec3::new(i, j, f));
+        balls.push(c);
+        rs.push(w / 2.0);
+        let a = a0 + 0.4 * (s as f64 / 11.0 + phase).sin();
+        (i, j) = (i + a.cos(), j + a.sin());
+    }
+    let Some(m) = mouth else { return };
+    if axis.len() < m + SEA_RUN.max(SEA_LIP + 3) {
+        return;
+    }
+    let me = out.len();
+    p.keep(me, &axis, &rs);
+    out.push(System { kind: k, face: p.face, mouths: vec![(axis[m], 0..m + SEA_LIP)], axis, openings: Vec::new(), balls, halls: Vec::new() });
+}
+
 /// A dry karst system near (i, j) (generation 3, 0161-karst-caves): a main passage from there down the slope of
 /// the water table (toward the valley or the coast it drains to) at or just over the table, near-level, with
 /// branches up the slope (tributaries) and a hall where one leaves it; a passage ends where its limestone, its
@@ -1140,11 +1252,14 @@ mod tests {
     #[test]
     fn the_caves_file_loads_and_a_broken_one_is_refused_and_says_why() {
         let k = &CAVES.kinds;
-        assert_eq!(k.iter().map(|k| (k.name.as_str(), k.shape, k.generations)).collect::<Vec<_>>(), [("lava tube", Shape::Tube, [1, 1]), ("fissure", Shape::Fissure, [1, 255]), ("lava tube", Shape::Tube, [2, 255]), ("karst", Shape::Karst, [3, 255]), ("lunar lava tube", Shape::Tube, [4, 255])]);
+        assert_eq!(k.iter().map(|k| (k.name.as_str(), k.shape, k.generations)).collect::<Vec<_>>(), [("lava tube", Shape::Tube, [1, 1]), ("fissure", Shape::Fissure, [1, 255]), ("lava tube", Shape::Tube, [2, 255]), ("karst", Shape::Karst, [3, 255]), ("lunar lava tube", Shape::Tube, [4, 255]), ("sea cave", Shape::Sea, [19, 255])]);
         // Luna's (0166-luna-ore-and-caves): her mare basalt, her body's; every other kind the home's
         let luna = crate::bodies::moon(&crate::bodies::BODIES).unwrap();
         assert_eq!((k[4].hosts.clone(), k[4].provinces.clone(), k[4].body), (vec![crate::blocks::BLOCKS.id("mare basalt")], vec![crate::bake::rock::LUNA_MARE], luna));
-        assert!(k[..4].iter().all(|k| k.body == 0));
+        assert!(k.iter().enumerate().all(|(i, k)| i == 4 || k.body == 0));
+        let skylit = include_str!("../../../data/caves.toml").replace("shape = \"sea\"", "shape = \"sea\"
+skylight = 50.0");
+        assert!(Kinds::parse(&skylit).err().unwrap().contains("a sea cave has no skylight"));
         let mixed = include_str!("../../../data/caves.toml").replace("provinces = [\"mare\"]", "provinces = [\"mare\", \"rift\"]");
         assert!(Kinds::parse(&mixed).err().unwrap().contains("one body's"));
         assert_eq!((k[3].hosts.clone(), k[3].provinces.clone()), (vec![crate::blocks::BLOCKS.id("limestone")], vec![crate::bake::rock::NAMES.iter().position(|n| *n == "basin").unwrap() as u8]));

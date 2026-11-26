@@ -121,3 +121,21 @@ skylight = 150.0
 trench = 0.2
 branch = 0.3
 slope = 0.001
+
+# Sea caves from generation 19 (ADR 0225): where a coast of hard rock stands in a cliff (data/rocks.toml `cliff`), the
+# waves cut caves into its foot along its joints. A sea cave is a level passage from the cliff's foot into the cliff, its
+# floor the beach's ground there (a walk in from the shore), wide and tall at its mouth and narrowing inward to half of
+# that; it ends where the cliff over it thins (`depth`'s first: rock over its roof past the mouth). `length`: how far
+# it runs in; `spacing` and `chance`: its starts, each looking down the slope for a cliff's foot (caves.rs `sea_cave`).
+[[kind]]
+name = "sea cave"
+shape = "sea"
+hosts = ["granite", "gneiss", "slate", "marble", "quartzite", "schist", "tuff", "andesite", "basalt", "gabbro"]
+provinces = ["shield", "folded belt", "volcanic arc", "rift", "ocean floor"]
+depth = [4.5, 60.0]
+spacing = 32
+chance = 1.0
+width = [4.0, 9.0]
+height = [3.0, 7.0]
+length = [12.0, 45.0]
+generations = [19, 255]

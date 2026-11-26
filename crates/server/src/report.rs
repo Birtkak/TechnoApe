@@ -247,14 +247,18 @@ fn kinds(b: &engine::world::Body) -> Vec<String> {
                 let (lo, hi) = s.axis.iter().map(|q| b.ground_r(s.face as usize, q.x, q.y) - q.z).fold((f64::MAX, f64::MIN), |(l, h), d| (l.min(d), h.max(d)));
                 format!("{{\"length_m\": {:.0}, \"depth_m\": [{lo:.1}, {hi:.1}], \"halls\": {}, \"sinkholes\": {}}}", length_of(s), s.halls.len(), s.openings.len())
             });
-            // the hillside mouths (generation 18): how many, and a stand line 12 m out from the nearest, looking at it
+            // the hillside mouths (generation 18) and sea caves' (19): how many, and a stand line 12 m out from the nearest, looking at it
             let mouth = of.iter().flat_map(|s| s.mouths.iter().map(move |m| (s, m.0))).min_by(|x, y| {
                 let d = |c: &(&&engine::caves::System, glam::DVec3)| b.dir(c.0.face as usize, c.1.x, c.1.y).angle_between(b.spawn);
                 d(x).total_cmp(&d(y))
             });
             let mouth = mouth.map_or("null".to_string(), |(s, m)| {
                 let f = s.face as usize;
-                let q = s.axis.iter().min_by(|x, y| (x.truncate() - m.truncate()).length().total_cmp(&(y.truncate() - m.truncate()).length())).unwrap();
+                // (a side passage's station: the nearest axis point; a sea cave's mouth is on its axis: 3 m on in)
+                let q = match s.axis.iter().position(|x| *x == m) {
+                    Some(k) => &s.axis[(k + 3).min(s.axis.len() - 1)],
+                    None => s.axis.iter().min_by(|x, y| (x.truncate() - m.truncate()).length().total_cmp(&(y.truncate() - m.truncate()).length())).unwrap(),
+                };
                 let out = m.truncate() + (m.truncate() - q.truncate()).normalize_or_zero() * 12.0;
                 let up = b.dir(f, out.x, out.y);
                 let r = if up.y.abs() > 0.9 { glam::DVec3::Z } else { glam::DVec3::Y };
