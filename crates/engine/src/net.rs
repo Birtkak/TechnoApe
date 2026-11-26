@@ -584,6 +584,9 @@ pub const HELP: &[&str] = &[
     "  /body <n> [block]    an n-cube body (1 to 8) dropped ahead",
     "    [build]            (ADR 0226): debris snaps into the grid",
     "                       at rest, a build stays a body",
+    "  /meteor [ahead] [size a meteorite (ADR 0226) at the",
+    "    speed angle]       crosshair, or 60 m ahead: 1.9 m of",
+    "                       iron at 1000 m/s, 30 degrees up",
     "  /erupt               fills the nearest live volcano's",
     "                       chamber to bursting: it erupts",
     "  /heal, /feed [n]     full health, full hunger (or n)",
@@ -894,7 +897,7 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "fluid", "body", "erupt", "heal", "feed", "thirst", "hurt", "journal", "look", "help"];
+        let all = ["time", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "fluid", "body", "meteor", "erupt", "heal", "feed", "thirst", "hurt", "journal", "look", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
         assert_eq!(c("/h"), (1, ["heal", "hurt", "help"].map(String::from).to_vec()));

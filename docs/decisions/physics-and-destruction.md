@@ -61,6 +61,31 @@ blocks carry a density. A body's box holds at most 2^18 cells.
 - **Command:** `/body <n 1-8> [block] [build]` drops an n-cube body n+2 m ahead and up.
 Not yet: players stand on, are pushed by or walk in bodies (step 2b, ADR 0226's walking).
 
+## The meteorite
+
+### A meteorite digs its crater by the scaling law, throws and lays what it dug [0230, 2026-11-26]
+`engine::impact::dig`: the final crater is 1.25 times the transient one of Collins, Melosh and Marcus (2005, eq. 21),
+D_tc = 1.161 (7800/2600)^(1/3) L^0.78 v^0.44 g^-0.22 sin(angle)^(1/3), with g the world's pull at the point; at most
+40 m (an 80 m one held the server 3.1 s and a frame 131 ms; 40 m holds it 0.44 s, frames under 10.1 ms). Its centre is the ground under what the strike met (it goes through a crown). The bowl is a paraboloid a fifth
+as deep as wide; everything in it and over it to the crater's radius (at least 12 m) is cleared. The impactor's own
+matter, a sphere of its size in iron-nickel (a block at least), takes the deepest cells by the axis. Of the ground
+dug, 160 blocks picked evenly through the layers fly as one-block debris bodies from their cells, outward (and 0.3
+downrange), 40 to 60 degrees up, landing 1.2 to 3 radii off, the farther the nearer the axis they were (Housen);
+the rest is laid on the columns from the rim to 3 radii by (R/r)^3 in whole blocks (largest remainders), shallow
+ground farthest (the overturned flap), never from the impactor's own cells. What stood over the ground in the bowl,
+and on the blanket's columns, is flattened and lies under the ejecta; the ground is the generated surface, or the
+first solid cell under it where that was dug. Counted: every block dug is thrown or laid. Deterministic from the seed and the
+tick.
+The playtest: `/meteor [ahead] [size speed angle]` (0.3-6 m, 100-20,000 m/s, 10-90 degrees; creative or a
+spectator; 4 on their way at most) strikes the crosshair's cell or the ground 60 m ahead `METEOR_S` (5 s) later,
+coming from beyond it towards the player. Default 1.9 m at 1000 m/s, 30 degrees up: about 30 m on Terra (30 degrees
+so the fireball is in view of F10's row, which watches from 25 m up looking level). Wire: `Event::Meteor` (cell,
+direction, speed, seconds, size) at the command and `Event::Impact` (cell, radius) at the strike, the last two
+kinds; the client draws the fireball on its line each frame (`meteor fireball`, `meteor smoke`) and plays the
+`impact` group (flash, spray, dust) and a boom. `run=impact` is a played run with F10's row a second in, 25 s.
+Not yet: melt and vapour (ADR 0226's next step; a plant cell in the bowl is blown away uncounted), harm to players,
+bonds. A pending meteorite is not saved.
+
 ## No longer holds
 
 (Nothing yet.)

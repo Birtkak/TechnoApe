@@ -504,3 +504,90 @@ life = [6.0, 8.0]
 size = [0.04, 0.06]
 look = "square"
 colour = [0.95, 0.96, 1.0]
+
+# a meteorite coming in (ADR 0230): a burst a frame where it is, its glow and the smoke it leaves
+[[effect]]
+name = "meteor fireball"
+count = 3
+start = "point"
+speed = [0.0, 4.0]
+gravity = 0.0
+drag = 3.0
+life = [0.15, 0.35]
+size = [4.0, 8.0]
+size_curve = [[0.0, 1.0], [1.0, 0.3]]
+look = "square"
+gradient = [[0.0, "lamp light"], [0.4, "lamp"], [1.0, "copper"]]
+glow = 8.0
+
+[[effect]]
+name = "meteor smoke"
+count = 1
+start = "point"
+speed = [0.0, 1.0]
+gravity = 0.0
+rise = 0.3
+drag = 1.0
+life = [3.0, 5.0]
+size = [2.0, 4.0]
+size_curve = [[0.0, 0.5], [1.0, 2.5]]
+shrink = 0.4
+look = "square"
+gradient = [[0.0, "copper dark"], [0.2, "stone dark"], [1.0, "stone"]]
+noise = { strength = 1.0, scale = 4.0, speed = 0.4 }
+
+# its impact: the flash, rock flung out in a cone, and the cloud of dust that rolls out and hangs
+[[effect]]
+name = "impact flash"
+rate = 60
+start = "cone"
+angle = 70
+speed = [5.0, 30.0]
+gravity = 0.0
+drag = 2.0
+life = [0.2, 0.6]
+size = [2.0, 5.0]
+size_curve = [[0.0, 1.0], [1.0, 0.2]]
+look = "square"
+gradient = [[0.0, "lamp light"], [0.3, "lamp"], [1.0, "copper dark"]]
+glow = 8.0
+
+[[effect]]
+name = "impact spray"
+count = 120
+start = "cone"
+angle = 55
+speed = [15.0, 45.0]
+gravity = 1.0
+drag = 0.05
+ground = "die"
+life = [2.0, 5.0]
+size = [0.2, 0.6]
+look = "square"
+gradient = [[0.0, "stone dark"], [1.0, "dirt"]]
+spin = 6.0
+
+[[effect]]
+name = "impact dust"
+count = 40
+rate = 8
+start = "box"
+box = [10.0, 2.0, 10.0]
+speed = [2.0, 8.0]
+up = 5.0
+gravity = 0.05
+rise = 0.3
+spread = 1.0
+drag = 0.8
+life = [8.0, 14.0]
+size = [2.0, 4.0]
+size_curve = [[0.0, 0.5], [0.3, 1.0], [1.0, 1.8]]
+shrink = 0.3
+look = "square"
+gradient = [[0.0, "stone dark"], [0.4, "dirt"], [1.0, "dirt light"]]
+noise = { strength = 2.0, scale = 10.0, speed = 0.3 }
+spin = 0.3
+
+[[group]]
+name = "impact"
+rows = ["impact flash", "impact spray", "impact dust"]

@@ -384,6 +384,9 @@ pub struct Server {
     pub falls: engine::fall::Falls,
     /// The rigid bodies (ADR 0226): stepped each tick before the falls, saved, sent.
     pub rigid: engine::rigid::Bodies,
+    /// Meteorites on their way (ADR 0230): the cell each strikes, its flight's direction, the strike and
+    /// the tick it lands. shortcut: not saved; one on its way when the server stops never lands.
+    pub meteors: Vec<(Block, DVec3, engine::impact::Strike, u64)>,
     /// The air as clients have been sent it (ADR 0076), the view's hash it was made from (None: make it
     /// again), and the weather `/weather` forces.
     sky: Vec<engine::weather::Cell>,

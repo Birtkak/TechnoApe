@@ -197,6 +197,9 @@ pub(crate) struct App {
     /// An F10 row's look up to its sight (radians) and when it was asked, taken when the server's teleport lands
     /// within `play::SIGHT_S`, else dropped.
     pub(crate) sight_pitch: Option<(f64, std::time::Instant)>,
+    /// Meteorites on their way (ADR 0230): when told, the cell each strikes, its flight's direction, speed
+    /// (m/s) and the seconds it had to go.
+    pub(crate) meteors: Vec<(std::time::Instant, Block, DVec3, f64, f64)>,
     /// The compass's ground label: the column (body, face, i, j) it was looked up for, its name there
     /// (`nav::ground_name`) and since when it shows, for its fade.
     pub(crate) ground_label: ((usize, u8, i32, i32), Option<&'static str>, Instant),

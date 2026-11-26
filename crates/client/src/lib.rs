@@ -399,6 +399,17 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         }
         args.0.remove("moon");
     }
+    // run=impact (ADR 0230): a played run with no save that sets F10's meteorite off a second in
+    // and watches it for 25 s (acts= and seconds= add to or change that)
+    if args.s("run", "") == "impact" {
+        let acts = format!("1:playtest:{}", play::PLAYTEST.len());
+        let acts = args.0.get("acts").map_or(acts.clone(), |a| format!("{acts},{a}"));
+        args.0.insert("acts".into(), acts);
+        for (k, v) in [("run", "play"), ("save", "0"), ("seconds", "25")] {
+            args.0.entry(k.into()).or_insert(v.into());
+        }
+        args.0.insert("run".into(), "play".into());
+    }
     let run = args.s("run", "stand");
     let clips = (run == "play" || args.0.contains_key("gif")).then(clip::Clips::new);
     if run == "meshbench" {
@@ -757,6 +768,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         strode: 0.0,
         worn: Default::default(),
         sight_pitch: None,
+        meteors: Vec::new(),
         looks: Default::default(),
         fx,
         models,
