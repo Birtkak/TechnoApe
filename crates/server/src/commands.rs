@@ -6,7 +6,50 @@ pub const METEOR_S: f64 = 5.0;
 /// Bodies `/body` makes at most at once (ADR 0227).
 const MAX_BODIES: usize = 64;
 
+/// How far from its crater's launch point a lava bomb has flown when it has cooled to scoria, m (`bombs_step`): a
+/// flight of some 6 s. By distance, not age, so it needs no state of its own and is the same after a save.
+pub const BOMB_COOL_M: f64 = 70.0;
+/// Lava bombs in flight at most (`World::bombs`): a long eruption throws no more while this many fly.
+pub const MAX_BOMBS: usize = 24;
+
 impl Server {
+    /// A block thrown (ejecta, a lava bomb) made a body of one block, moving as it was thrown: its id.
+    pub(super) fn throw_body(&mut self, t: &engine::impact::Thrown) -> u32 {
+        let (turn, _) = engine::rigid::cell_turn(&self.world, self.world.block_at(t.pos));
+        let id = self.world.rigid.spawn(glam::IVec3::ONE, vec![t.block], t.pos, turn, true);
+        if let Some(b) = self.world.rigid.list.iter_mut().find(|b| b.id == id) {
+            (b.v, b.w) = (t.v, t.w);
+        }
+        id
+    }
+
+    /// The lava bombs among `rigid`'s bodies, after their step: one `BOMB_COOL_M` from the nearest crater's launch
+    /// point (`World::bomb_from`) has cooled to scoria (an ordinary block of debris from then on, laid in the grid at
+    /// rest); one at rest still hot nearer is gone into a splash of its melt (`World::splash`), or cools there when
+    /// the splash finds no room. Their count.
+    pub(super) fn bombs_step(&mut self, rigid: &mut engine::rigid::Bodies) -> usize {
+        let (hot, cold) = (BLOCKS.id("lava bomb"), BLOCKS.id("scoria"));
+        let from: Vec<DVec3> = (0..self.world.bodies[0].craters().len()).filter_map(|k| self.world.bomb_from(k)).collect();
+        let hot_ones: Vec<(u32, bool, DVec3)> = rigid.list.iter().filter(|b| b.cells.contains(&hot)).map(|b| (b.id, b.asleep, b.pos)).collect();
+        let mut flying = 0;
+        for &(id, rest, pos) in &hot_ones {
+            let cooled = from.iter().all(|f| f.distance(pos) >= BOMB_COOL_M);
+            if !cooled && !rest {
+                flying += 1;
+                continue;
+            }
+            if !cooled && self.world.splash(self.world.block_at(pos)) {
+                rigid.remove(id);
+                continue;
+            }
+            if let Some(b) = rigid.list.iter_mut().find(|b| b.id == id) {
+                b.cells.iter_mut().filter(|m| **m == hot).for_each(|m| *m = cold);
+            }
+            rigid.changed(id);
+        }
+        flying
+    }
+
     /// A meteorite strikes cell `hit` flying along `dir` (ADR 0230): the crater dug and its rim laid as this
     /// tick's edits, a share of what was dug thrown as bodies, the impact told and counted in the chat.
     pub(super) fn meteor_strike(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, changed: &mut Vec<(Block, u16)>) {
@@ -18,11 +61,7 @@ impl Server {
             changed.push((b, m));
         }
         for t in &c.thrown {
-            let (turn, _) = engine::rigid::cell_turn(&self.world, self.world.block_at(t.pos));
-            let id = self.world.rigid.spawn(glam::IVec3::ONE, vec![t.block], t.pos, turn, true);
-            if let Some(b) = self.world.rigid.list.iter_mut().find(|b| b.id == id) {
-                (b.v, b.w) = (t.v, t.w);
-            }
+            self.throw_body(t);
         }
         self.events.push(Event::Impact { at: hit, radius: c.radius as f32 });
         self.say(format!(

@@ -16,6 +16,49 @@ fn build(s: &mut Server, pole: DVec3) -> (u32, DVec3) {
     (id, ground)
 }
 
+/// Lava bombs (bugs/2026-11-26_14-53-31): an eruption throws glowing bombs from its crater as bodies; they fly on
+/// arcs under the planet's gravity, cool to scoria as they go and land as blocks (a hot one as a splash of lava);
+/// none is left flying, and few fly at once.
+#[test]
+fn an_eruption_throws_lava_bombs_that_land_as_blocks() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked(768, engine::bodies::moon_columns(768), 2, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::Chat("/erupt".into()));
+    let (bomb, scoria) = (BLOCKS.id("lava bomb"), BLOCKS.id("scoria"));
+    let is_bomb = |b: &engine::rigid::Rigid| b.cells.iter().all(|&m| m == bomb || m == scoria);
+    let mut born: std::collections::BTreeMap<u32, DVec3> = Default::default();
+    let (mut far, mut peak, mut glowed, mut splashed) = (0.0f64, 0, false, 0);
+    let mut hot_before: Vec<u32> = Vec::new();
+    for _ in 0..150 * TICK_HZ as usize {
+        let poured = s.world.water.erupted;
+        s.tick();
+        drain(&l);
+        // a hot bomb gone in a tick is a splash (or the pour of that second, which is far more than a cubic metre)
+        let gone = hot_before.iter().filter(|id| s.world.rigid.get(**id).is_none()).count();
+        if gone > 0 && s.world.water.erupted - poured == gone as i64 * engine::liquid::U {
+            splashed += gone;
+        }
+        hot_before = s.world.rigid.list.iter().filter(|b| b.cells.contains(&bomb)).map(|b| b.id).collect();
+        let flying: Vec<_> = s.world.rigid.list.iter().filter(|b| is_bomb(b)).collect();
+        peak = peak.max(flying.len());
+        for b in flying {
+            glowed |= b.cells.contains(&bomb);
+            let p0 = *born.entry(b.id).or_insert(b.pos);
+            far = far.max((b.pos - p0).length());
+        }
+    }
+    let laid = s.world.edits.values().flat_map(|m| m.values()).filter(|&&m| m == scoria).count();
+    eprintln!("{} bombs, {peak} at once, flew {far:.0} m at most, {laid} scoria laid, {splashed} splashed", born.len());
+    assert!(born.len() >= 10 && glowed, "bombs thrown: {}", born.len());
+    assert!(far > 20.0, "they fly: {far}");
+    assert!(peak <= crate::commands::MAX_BOMBS, "few at once: {peak}");
+    assert!(s.world.rigid.list.iter().all(|b| !is_bomb(b)), "every bomb landed");
+    assert!(laid >= born.len() / 3, "laid as blocks: {laid} of {}", born.len());
+    assert!(splashed >= 1, "a short one lands hot and splashes: {splashed}");
+}
+
 /// A player dropped over a body lands on its top, 3 m over the ground, and stands there.
 #[test]
 fn a_player_lands_on_a_body() {

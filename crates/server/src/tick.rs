@@ -456,6 +456,8 @@ impl Server {
             .collect();
         rigid.step(&self.world);
         self.carry(&rigid, &near);
+        // lava bombs cool as they fly, and one at rest still hot splashes (`bombs_step`), before debris settles
+        self.bombs = self.bombs_step(&mut rigid);
         // a body that moved this tick: awake as it began, or woken in it by a strike
         let moving: Vec<u32> = rigid.list.iter().filter(|b| !b.asleep || was.contains(&b.id)).map(|b| b.id).collect();
         rigid.settle(&mut self.world, &mut changed);
@@ -642,6 +644,17 @@ impl Server {
             for (k, c) in b.craters().iter().enumerate() {
                 if let (Some(l), Some((_, true))) = (c.lake, self.world.water.chambers.get(k)) {
                     self.events.push(Event::Erupt { at: Block { body: 0, face: c.face, pos: glam::IVec3::new(c.at.0.floor() as i32, c.at.1.floor() as i32, l) } });
+                }
+            }
+            // and throws its lava bombs (`World::bombs`), bodies that fly by the planet's gravity
+            // (only while the home is loaded, as its lava pours: a body falls through ground not there)
+            let open: Vec<usize> = self.world.water.chambers.iter().enumerate().filter(|(_, c)| c.1 && self.world.loaded(0)).map(|(k, _)| k).collect();
+            for k in open {
+                // (the world's clock, the same after a save: the session's tick starts at 0 again)
+                let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ self.tick0.wrapping_add(self.tick);
+                for t in self.world.bombs(k, seed).into_iter().take(crate::commands::MAX_BOMBS.saturating_sub(self.bombs)) {
+                    self.throw_body(&t);
+                    self.bombs += 1;
                 }
             }
         }

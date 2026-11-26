@@ -94,8 +94,32 @@ pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
 impl App {
     /// This frame's bodies among the particles.
     pub(crate) fn lay_rigid(&mut self) {
-        let cubes = cubes(&self.world, &self.rigid, self.me.pos, Instant::now());
+        let now = Instant::now();
+        let cubes = cubes(&self.world, &self.rigid, self.me.pos, now);
         self.fx.lay(cubes);
+        // a hot lava bomb glows and trails smoke (data/effects.toml `lava bomb`) until it cools or is gone
+        let hot = engine::blocks::BLOCKS.id("lava bomb");
+        let (rigid, fx) = (&self.rigid, &mut self.fx);
+        self.bomb_fx.retain(|id, h| {
+            let keep = rigid.get(id).is_some_and(|s| s.body.cells.contains(&hot));
+            if !keep {
+                fx.stop(*h);
+            }
+            keep
+        });
+        for s in self.rigid.values().filter(|s| s.body.cells.contains(&hot)) {
+            let (pos, _) = s.pose(now);
+            let bi = self.world.nearest(pos);
+            let at = fx::At::point(bi as u8, pos - self.world.bodies[bi].centre, DVec3::ZERO, 0.0);
+            match self.bomb_fx.get(&s.body.id) {
+                Some(&h) => self.fx.moved(h, &at),
+                None => {
+                    if let Some(h) = self.fx.start("lava bomb", &at) {
+                        self.bomb_fx.insert(s.body.id, h);
+                    }
+                }
+            }
+        }
     }
 }
 

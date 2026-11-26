@@ -106,6 +106,24 @@ kinds; the client draws the fireball on its line each frame (`meteor fireball`, 
 Not yet: melt and vapour (ADR 0226's next step; a plant cell in the bowl is blown away uncounted), harm to players,
 bonds. A pending meteorite is not saved.
 
+## Lava bombs
+
+### An eruption throws lava bombs as bodies that cool to scoria [0239, 2026-11-26]
+The developer (F9 2026-11-26_14-53-31): "maybe with our new bodies system eruptions can be cooler". Each second a
+crater's conduit is open (while the home is loaded), `World::bombs` throws `BOMBS` (4) blobs of melt, none while
+`MAX_BOMBS` (24) hot ones fly: each a one-block debris body of the new block `lava bomb` (id 62, glowing, `light`;
+dug out of the air it drops scoria), 2 m over the first open cell over its lake's middle (`World::bomb_from`), up at
+25..45 m/s within 34 degrees of the crater's up, tumbling, picked from the server's seed and the world's clock. They
+fly by `World::gravity` and collide as any body. After the bodies' step the server (`bombs_step`) turns a bomb's
+cells to `scoria` (id 63, the frothy rock) once it is `BOMB_COOL_M` (70 m, some 6 s of flight) from the nearest
+launch point: from then on it is ordinary debris, laid in the grid at rest. One that comes to rest still hot nearer
+is gone into a splash of its cubic metre of melt (`World::splash`: counted lava at its cell, in
+`Liquids::erupted`), which runs and freezes to basalt by the liquids' rules; with no room for it, it cools there.
+Cooled by distance, not age, so a bomb needs no state of its own and a loaded save throws and cools the same. The
+client draws a hot bomb's glow and smoke trail with the `lava bomb` group of `data/effects.toml`, following its body
+until it cools or is gone. Wire and save: nothing new (a body, its cells told again once as it cools). Not yet:
+bombs that break apart, the melt taken from the chamber, fire on what a hot one lands on, harm to players.
+
 ## No longer holds
 
 (Nothing yet.)

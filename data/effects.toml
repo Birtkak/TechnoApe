@@ -359,6 +359,45 @@ noise = { strength = 1.5, scale = 2.0, speed = 1.0 }
 name = "eruption"
 rows = ["ash plume", "lava fountain", "eruption glow"]
 
+# a lava bomb in flight (bugs/2026-11-26_14-53-31): its glow and the smoke it trails, following its body while it
+# is hot (the client's `lay_rigid`); the trail stays where it was left, the bomb flies on
+[[effect]]
+name = "lava bomb glow"
+rate = 30
+start = "box"
+box = [0.6, 0.6, 0.6]
+speed = [0.0, 0.3]
+gravity = 0.0
+drag = 2.0
+life = [0.2, 0.4]
+size = [0.5, 0.9]
+size_curve = [[0.0, 1.0], [1.0, 0.3]]
+look = "square"
+gradient = [[0.0, "lamp light"], [0.5, "copper light"], [1.0, "copper dark"]]
+glow = 3.0
+
+[[effect]]
+name = "lava bomb smoke"
+rate = 14
+start = "box"
+box = [0.5, 0.5, 0.5]
+speed = [0.1, 0.4]
+gravity = 0.0
+rise = 0.4
+spread = 0.1
+drag = 0.8
+life = [1.5, 2.5]
+size = [0.3, 0.5]
+size_curve = [[0.0, 0.5], [0.3, 1.0], [1.0, 1.8]]
+shrink = 0.3
+look = "square"
+gradient = [[0.0, "stone dark"], [1.0, "stone"]]
+noise = { strength = 0.6, scale = 2.0, speed = 0.5 }
+
+[[group]]
+name = "lava bomb"
+rows = ["lava bomb glow", "lava bomb smoke"]
+
 # a puff kicked up from the ground (a landing, a fall)
 [[effect]]
 name = "dust"

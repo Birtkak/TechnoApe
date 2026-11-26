@@ -802,6 +802,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         items_pending: Vec::new(),
         piles: Default::default(),
         rigid: Default::default(),
+        bomb_fx: Default::default(),
         slabs: Vec::new(),
         slabs_at: None,
         lifted: None,

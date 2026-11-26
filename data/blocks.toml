@@ -903,6 +903,41 @@ colour3 = [0.90, 0.95, 1.00]
 size = 1
 amount = 0.3
 
+# A lava bomb in flight (bugs/2026-11-26_14-53-31): a blob of melt an eruption throws, a body that glows; it
+# cools to scoria as it flies and is never laid in the grid as itself (the server's `bombs`). Draft look.
+[[block]]
+id = 62
+name = "lava bomb"
+drops = "scoria"
+hardness = 4.0
+tool = "pick"
+grade = 1
+stack = 16
+sound = "stone"
+colour = [1.0, 0.42, 0.08]
+pattern = "speckle"
+colour2 = [0.55, 0.10, 0.02]
+colour3 = [1.0, 0.85, 0.35]
+size = 2
+amount = 0.4
+light = [1.0, 0.38, 0.08]
+
+# Scoria: the frothy dark-red rock a lava bomb cools to, light and full of gas holes. Draft look.
+[[block]]
+id = 63
+name = "scoria"
+hardness = 4.0
+tool = "pick"
+grade = 1
+stack = 16
+sound = "stone"
+colour = [0.30, 0.15, 0.12]
+pattern = "speckle"
+colour2 = [0.14, 0.08, 0.07]
+colour3 = [0.45, 0.24, 0.18]
+size = 1
+amount = 0.5
+
 # a torch (ADR 0117): a stick with a burning head, warm and weaker than the lamp; it stands on a floor or leans from
 # a wall (`hangs`); walked through, broken by hand at once; no recipe yet (creative and /give)
 [[block]]
