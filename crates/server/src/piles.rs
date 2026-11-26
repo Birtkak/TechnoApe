@@ -577,11 +577,13 @@ impl Server {
         // (a spectator picks up nothing, ADR 0202)
         for c in clients.iter_mut().filter(|c| c.vitals.dead.is_none() && !c.spectator) {
             let feet = c.phys.pos;
+            // what it put down waits until it steps away from it (or it fell elsewhere)
+            c.laid.retain(|&b| piles.contains_key(&key(b)) && world.block_centre(b).distance(feet) <= PICK);
             let mid = world.block_at(feet + phys::up(world, feet) * 0.5);
             for (dz, dy, dx) in (-1..=1).flat_map(|z| (-1..=1).flat_map(move |y| (-1..=1).map(move |x| (z, y, x)))) {
                 let b = Block { pos: mid.pos + glam::IVec3::new(dx, dy, dz), ..mid };
                 let Some(p) = piles.get_mut(&key(b)) else { continue };
-                if (p.wait.0 == c.player.id && *tick < p.wait.1) || world.block_centre(b).distance(feet) > PICK {
+                if (p.wait.0 == c.player.id && *tick < p.wait.1) || c.laid.contains(&b) || world.block_centre(b).distance(feet) > PICK {
                     continue;
                 }
                 let mut took = false;
@@ -660,9 +662,85 @@ impl Server {
         true
     }
 
+    /// Client `i` breaks (`m` `AIR`) or places block `m` in cell `at` of rigid body `id` (`ToServer::Body`,
+    /// bugs/2026-11-26_14-51-04): a solid cell broken, an empty one beside a solid one filled, within `REACH` of the
+    /// feet, never into the ground nor where a player stands. Survival pays the block placed, and takes the one broken as its dig
+    /// would (loose, or the tool in hand takes it; else it breaks into nothing). The body comes to everyone whole
+    /// again (`Bodies::changed`), gone if nothing is left of it. shortcut: at once, a survival break too (no dig
+    /// time); a body broken in two stays one body.
+    pub(super) fn body_edit(&mut self, i: usize, id: u32, at: glam::IVec3, m: u16) -> bool {
+        let c = &self.clients[i];
+        let Some(b) = self.world.rigid.get(id).filter(|b| b.shape.is_some()) else { return false };
+        if c.vitals.dead.is_some() || c.spectator || b.to_world(at.as_dvec3() + 0.5).distance(c.phys.pos) > REACH || BLOCKS.get(m).is_none() {
+            return false;
+        }
+        let old = b.cell(at);
+        let beside = [glam::IVec3::X, glam::IVec3::NEG_X, glam::IVec3::Y, glam::IVec3::NEG_Y, glam::IVec3::Z, glam::IVec3::NEG_Z].iter().any(|&d| b.solid(at + d));
+        let fits = if m == AIR { BLOCKS.solid(old) } else { BLOCKS.solid(m) && old == AIR && beside };
+        if !fits {
+            return false;
+        }
+        let mut after = b.clone();
+        if !after.set_cell(at, m) {
+            return false;
+        }
+        // nor into the ground: the solver would throw the body out of it
+        let world = &self.world;
+        if m != AIR && (BLOCKS.solid(world.block(world.block_at(after.to_world((at - at.min(glam::IVec3::ZERO)).as_dvec3() + 0.5)))) || self.clients.iter().any(|c| !c.spectator && phys::box_in(&after, c.phys.pos, phys::up(world, c.phys.pos)))) {
+            return false;
+        }
+        let tool = self.clients[i].tool();
+        let c = &mut self.clients[i];
+        if !c.creative {
+            if m == AIR {
+                let d = BLOCKS.get(old).expect("a known block");
+                if d.loose || tool.is_some_and(|t| t.takes(d)) {
+                    let got = d.drops.unwrap_or(old);
+                    if items::give(&mut c.slots, Stack::new(got, 1)) > 0 {
+                        return false;
+                    }
+                    *self.item_made.entry(got).or_default() += 1;
+                }
+            } else {
+                if !items::take(&mut c.slots, m, 1) {
+                    return false;
+                }
+                *self.item_made.entry(m).or_default() -= 1;
+            }
+        }
+        let rigid = &mut self.world.rigid;
+        if let Some(b) = rigid.list.iter_mut().find(|b| b.id == id) {
+            *b = after;
+        }
+        rigid.changed(id);
+        true
+    }
+
+    /// Client `i` puts `n` of hotbar slot `k` down in air cell `at` within `PILE_REACH` (the place button with a
+    /// thing that is no block in hand, bugs/2026-11-26_14-45-48: a loose stone put back): laid there as a pile, which
+    /// it does not take back while it stands at it (`Client::laid`, `pick_up`).
+    fn put_down(&mut self, i: usize, k: usize, at: Block, n: u16) -> bool {
+        let c = &self.clients[i];
+        let Some(st) = c.slots.get(k).copied().flatten().filter(|st| k < items::HOTBAR && n > 0 && n <= st.n) else { return false };
+        if c.vitals.dead.is_some() || !self.exists(at) || BLOCKS.solid(self.world.block(at)) || self.world.block_centre(at).distance(c.phys.pos) > PILE_REACH {
+            return false;
+        }
+        let c = &mut self.clients[i];
+        c.slots[k] = Some(Stack { n: st.n - n, ..st }).filter(|o| o.n > 0);
+        let into = self.lay(at, vec![Stack { n, ..st }], (0, 0));
+        self.clients[i].laid.extend(into);
+        true
+    }
+
     /// Client `i` moves `n` of the stack in `from` to `to` (`ToServer::Items`, ADR 0074): all of it or nothing.
     /// A pile must lie within `PILE_REACH`; creative's grid is creative's; every holder keeps its rules after it.
     pub(super) fn items(&mut self, i: usize, from: (Holder, u16), to: (Holder, u16), n: u16) -> bool {
+        // a held thing put down where no pile lies yet (bugs/2026-11-26_14-45-48)
+        if let (Holder::Ape, Holder::Pile(at)) = (from.0, to.0) {
+            if !self.piles.contains_key(&key(at)) {
+                return self.put_down(i, from.1 as usize, at, n);
+            }
+        }
         let c = &self.clients[i];
         let (creative, feet) = (c.creative, c.phys.pos);
         let grid = from.0 == Holder::Grid || to.0 == Holder::Grid;

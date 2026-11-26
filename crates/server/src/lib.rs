@@ -211,7 +211,7 @@ const PICK: f64 = 1.5;
 /// Points a falling rock takes from the head it falls through (ADR 0094).
 const ROCK_HIT: u8 = 4;
 /// A pile can be opened from this far (m).
-const PILE_REACH: f64 = 4.0;
+const PILE_REACH: f64 = items::PILE_REACH;
 /// A throw lands this far ahead (m), and its thrower cannot take it back for this many ticks (2 s).
 const THROW: f64 = 2.0;
 const THROW_WAIT: u64 = 40;
@@ -242,6 +242,8 @@ struct Client {
     entered: DVec3,
     /// Its slots (`items::SLOTS`): the hotbar, the worn pack, the rows the pack opens, the crafting grid's cells.
     slots: Vec<Slot>,
+    /// The piles it put down (`Server::put_down`) and still stands at: not taken back until it has stepped away.
+    laid: Vec<Block>,
     /// The workbench it opened (`ToServer::Use`, ADR 0140): its grid's 3 x 3 counts while that is
     /// within `items::BENCH_REACH` (`Server::at_bench`).
     bench: Option<Block>,
@@ -384,8 +386,6 @@ pub struct Server {
     herds_loaded: Option<Vec<u8>>,
     /// Loose blocks awake to fall or slide (ADR 0079).
     pub falls: engine::fall::Falls,
-    /// The rigid bodies (ADR 0226): stepped each tick before the falls, saved, sent.
-    pub rigid: engine::rigid::Bodies,
     /// Meteorites on their way (ADR 0230): the cell each strikes, its flight's direction, the strike and
     /// the tick it lands. shortcut: not saved; one on its way when the server stops never lands.
     pub meteors: Vec<(Block, DVec3, engine::impact::Strike, u64)>,

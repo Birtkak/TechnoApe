@@ -86,7 +86,6 @@ impl Server {
             live_data: false,
             herds_loaded: None,
             falls: Default::default(),
-            rigid: Default::default(),
             meteors: Vec::new(),
             sky: Vec::new(),
             sky_at: None,
@@ -222,7 +221,11 @@ impl Server {
         s.taken =save.held.taken.iter().map(|(b, y)| (key(*b), *y)).collect();
         s.item_made = s.held_now();
         s.worn = save.looks.iter().cloned().collect();
-        s.rigid = save.rigid.clone();
+        s.world.rigid = save.rigid.clone();
+        // their shapes now: players step before the bodies do, and stand on them from the first tick
+        for b in &mut s.world.rigid.list {
+            b.shape();
+        }
         s.loaded = Some(save);
         s
     }
@@ -263,7 +266,7 @@ impl Server {
             ground: (self.world.water.ground_extra, self.world.water.rim, self.world.water.aquifer.iter().map(|(&k, c)| (k, c.clone())).collect()),
             gens: self.world.water.gens(),
             looks: self.worn.iter().map(|(n, l)| (n.clone(), l.clone())).collect(),
-            rigid: self.rigid.clone(),
+            rigid: self.world.rigid.clone(),
         }
     }
 
@@ -350,8 +353,8 @@ impl Server {
             h = fnv(h, &w.view().hash.to_le_bytes());
         }
         // the rigid bodies (ADR 0227), when there are any, so a replay sees one go astray before it settles
-        if !self.rigid.list.is_empty() {
-            h = fnv(h, &self.rigid.hash().to_le_bytes());
+        if !self.world.rigid.list.is_empty() {
+            h = fnv(h, &self.world.rigid.hash().to_le_bytes());
         }
         let w = &self.world.water;
         h = fnv(h, &postcard::to_allocvec(&(w.all(), self.made, self.removed, w.sea_extra, &w.reach_extra, &w.rain_held, w.rained)).unwrap());

@@ -19,8 +19,8 @@ impl Server {
         }
         for t in &c.thrown {
             let (turn, _) = engine::rigid::cell_turn(&self.world, self.world.block_at(t.pos));
-            let id = self.rigid.spawn(glam::IVec3::ONE, vec![t.block], t.pos, turn, true);
-            if let Some(b) = self.rigid.list.iter_mut().find(|b| b.id == id) {
+            let id = self.world.rigid.spawn(glam::IVec3::ONE, vec![t.block], t.pos, turn, true);
+            if let Some(b) = self.world.rigid.list.iter_mut().find(|b| b.id == id) {
                 (b.v, b.w) = (t.v, t.w);
             }
         }
@@ -381,7 +381,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 if !self.clients[i].creative {
                     return "/body is creative's: /playmode creative first".into();
                 }
-                if self.rigid.list.len() >= MAX_BODIES {
+                if self.world.rigid.list.len() >= MAX_BODIES {
                     return format!("already {MAX_BODIES} bodies: wait for the debris to settle");
                 }
                 let Some(n) = w.get(1).and_then(|s| s.parse::<i32>().ok()).filter(|n| (1..=8).contains(n)) else {
@@ -400,7 +400,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let ahead = engine::phys::tangent(c.phys.fwd, up, c.phys.fwd);
                 let at = c.phys.pos + ahead * (n as f64 + 2.0) + up * (n as f64 + 2.0);
                 let (turn, _) = engine::rigid::cell_turn(&self.world, self.world.block_at(at));
-                let id = self.rigid.spawn(glam::IVec3::splat(n), vec![d.id; (n * n * n) as usize], at, turn, !build);
+                let id = self.world.rigid.spawn(glam::IVec3::splat(n), vec![d.id; (n * n * n) as usize], at, turn, !build);
                 format!("body {id}: {n}x{n}x{n} {}, {}", d.name, if build { "a build" } else { "debris" })
             }
             Some("meteor") => {
@@ -480,8 +480,11 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 }
                 if was && !spectator {
                     // out of it standing on the open ground (`landing`); the input is cleared here only, as a
-                    // teleport's is, since the steps the client predicted were from the old place
-                    let (to, look) = (landing(&self.clients[i], &self.world), self.clients[i].phys.fwd);
+                    // teleport's is, since the steps the client predicted were from the old place. Creative flies:
+                    // it stays where the camera is when its box is free there (bugs/2026-11-26_15-00-57)
+                    let c = &self.clients[i];
+                    let stay = creative && !phys::blocked(&self.world, c.phys.pos);
+                    let (to, look) = (if stay { c.phys.pos } else { landing(c, &self.world) }, c.phys.fwd);
                     self.put(i, to, look);
                 }
                 let c = &mut self.clients[i];

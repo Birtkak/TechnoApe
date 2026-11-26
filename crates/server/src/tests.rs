@@ -4,6 +4,7 @@ use std::sync::mpsc::channel;
 
 mod looks;
 mod spectator;
+mod bodies;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {
     let (tx, rx) = channel();
@@ -710,6 +711,51 @@ fn moves_follow_the_rule_and_a_refused_one_changes_nothing() {
     assert!(got.contains(&ToClient::Done { seq: 7, ok: true }) && got.contains(&ToClient::Done { seq: 8, ok: false }));
     assert_eq!(items::count(&s.clients[0].slots, stone), 1070, "nine slots and nine more");
     assert_eq!(s.item_ledger(), vec![], "all given and held");
+}
+
+/// A held thing that is no block is put down (bugs/2026-11-26_14-45-48: a loose stone could not be put back): a
+/// move from the hand to a pile in an air cell within reach makes that pile, which the player does not take back
+/// while standing at it, only once it has stepped away and comes back.
+#[test]
+fn a_held_thing_is_put_down_as_a_pile() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, _) = on_land(&s);
+    let pole = phys::open_ground(&s.world, pole).unwrap();
+    let up = phys::up(&s.world, pole);
+    let t = phys::tangent(DVec3::X, up, DVec3::Z);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: t.as_vec3().to_array(), pitch: 0.0 });
+    l.send(ToServer::Chat("/give loose stone 2".into()));
+    wait(&mut s, 1.0);
+    drain(l);
+    let rock = ITEMS.named("loose stone").unwrap();
+    let k = s.clients[0].slots.iter().position(|x| x.is_some_and(|x| x.item == rock)).unwrap() as u16;
+    let feet = s.clients[0].phys.pos;
+    let at = s.world.block_at(feet + t * 1.0 + up * 0.5);
+    l.send(ToServer::Items { seq: 1, from: (Holder::Ape, k), to: (Holder::Pile(at), 0), n: 1 });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 1, ok: true }));
+    assert_eq!(items::count(&s.clients[0].slots, rock), 1);
+    let (pk, p) = s.piles.iter().next().map(|(k, p)| (*k, p.clone())).expect("a pile");
+    assert_eq!(p.slots[0], Some(Stack::new(rock, 1)));
+    assert!(s.world.block_centre(unkey(pk)).distance(feet) < 2.0, "where it was put");
+    wait(&mut s, 3.0);
+    assert_eq!(items::count(&s.clients[0].slots, rock), 1, "not taken back while standing at it");
+    // too far, or into a solid cell: refused
+    let far = s.world.block_at(feet + t * 6.0 + up * 0.5);
+    let under = s.world.block_at(feet - up * 3.0);
+    l.send(ToServer::Items { seq: 2, from: (Holder::Ape, k), to: (Holder::Pile(far), 0), n: 1 });
+    l.send(ToServer::Items { seq: 3, from: (Holder::Ape, k), to: (Holder::Pile(under), 0), n: 1 });
+    s.tick();
+    let got = drain(l);
+    assert!(got.contains(&ToClient::Done { seq: 2, ok: false }) && got.contains(&ToClient::Done { seq: 3, ok: false }), "{got:?}");
+    // away and back: taken
+    l.send(ToServer::Move { pos: (feet - t * 6.0).to_array(), fwd: t.as_vec3().to_array(), pitch: 0.0 });
+    s.tick();
+    l.send(ToServer::Move { pos: feet.to_array(), fwd: t.as_vec3().to_array(), pitch: 0.0 });
+    wait(&mut s, 0.5);
+    assert_eq!((items::count(&s.clients[0].slots, rock), s.piles.len()), (2, 0));
+    assert!(s.item_ledger().is_empty());
 }
 
 /// Creative's grid (ADR 0075): a click takes a stack of anything, a stack put back is gone; survival has none.
@@ -5940,10 +5986,10 @@ fn a_body_falls_debris_snaps_into_the_grid_and_a_build_is_saved() {
     let stone = BLOCKS.id("stone");
     let placed = got.iter().filter_map(|m| if let ToClient::Edits(v) = m { Some(v.clone()) } else { None }).flatten().any(|(b, m)| m == stone && s.world.block(b) == stone && (s.world.block_centre(b) - pole).length() < 12.0);
     assert!(placed, "the debris's block is in the grid near the player");
-    assert_eq!(s.rigid.list.len(), 1, "the build stays a body");
-    assert!(s.rigid.list[0].asleep, "asleep on the ground");
+    assert_eq!(s.world.rigid.list.len(), 1, "the build stays a body");
+    assert!(s.world.rigid.list[0].asleep, "asleep on the ground");
     let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
-    assert_eq!(back.rigid.list, s.rigid.list, "kept in the save");
+    assert_eq!(back.world.rigid.list, s.world.rigid.list, "kept in the save");
 }
 
 /// The meteorite playtest (ADR 0230): `/meteor ahead` is told to the player as it comes, strikes
@@ -5980,3 +6026,4 @@ fn a_meteorite_strikes_digs_its_crater_and_throws_ejecta() {
     assert!(thrown > 50 && born == thrown, "{thrown} thrown, {born} bodies told: {struck}");
     assert!((50.0..72.0).contains(&(s.world.block_centre(*at) - pole).length()), "60 m ahead");
 }
+
