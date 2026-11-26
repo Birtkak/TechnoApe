@@ -1845,7 +1845,11 @@ impl crate::app::App {
                 let feet = self.animal_at(*id, now).unwrap_or(feet);
                 self.animals.remove(id);
                 self.animal_hits.remove(id);
-                crate::models::Corpse { model, figure: false, id: *id, body: 0, feet, fwd: DVec3::from_array(fwd.map(f64::from)), scale, t: 0.0 }
+                // knocked away from the one who killed it, when that was you near it (ADR 0232)
+                let up = (feet - self.world.bodies[0].centre).normalize_or(DVec3::Z);
+                let away = (feet - self.me.pos).reject_from(up);
+                let push = if away.length() < 8.0 { away.normalize_or_zero() * 2.5 } else { DVec3::ZERO } + up * 1.5;
+                crate::models::Corpse { model, figure: false, id: *id, body: 0, feet, fwd: DVec3::from_array(fwd.map(f64::from)), scale, push, t: 0.0 }
             }
             Event::Died { by } => {
                 let name = self.globe.others.iter().find(|o| o.id == *by).map_or_else(String::new, |o| o.name.clone());
@@ -1860,7 +1864,11 @@ impl crate::app::App {
                 if let Some(s) = self.seen.get_mut(by) {
                     s.hurt = 255;
                 }
-                crate::models::Corpse { model, figure: true, id: *by, body: self.world.frame_at(feet), feet, fwd, scale: 1.0, t: 0.0 }
+                // no killer is known: it sags to a side of its own, a little up and back (ADR 0232)
+                let body = self.world.frame_at(feet);
+                let up = self.world.bodies.get(body).map_or(DVec3::Z, |b| (feet - b.centre).normalize_or(DVec3::Z));
+                let side = up.cross(fwd).normalize_or_zero() * if *by % 2 == 0 { 1.0 } else { -1.0 };
+                crate::models::Corpse { model, figure: true, id: *by, body, feet, fwd, scale: 1.0, push: side * 1.2 - fwd.reject_from(up).normalize_or_zero() * 0.5 + up, t: 0.0 }
             }
             _ => return,
         };

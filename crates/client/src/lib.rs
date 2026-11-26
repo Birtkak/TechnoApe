@@ -18,6 +18,7 @@ pub use hud::font_cells;
 mod menu;
 pub mod models;
 mod piles;
+mod ragdoll;
 mod rigid;
 mod looks;
 mod proxy;
