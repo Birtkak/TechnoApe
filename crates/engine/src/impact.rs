@@ -1,0 +1,320 @@
+//! A meteorite's impact (ADR 0230): the crater from the impactor's size, speed and angle by the
+//! scaling of Collins, Melosh and Marcus (2005), dug as a bowl; the impactor's own matter left in its floor; what was
+//! dug thrown out, a share as bodies on ballistic arcs, the rest laid as the rim and blanket, nearer for what lay
+//! deeper (the overturned flap). Matter is counted: every solid block dug lands somewhere.
+//! shortcut: melt and vapour (ADR 0226's next step) are not made yet; a plant or other non-solid block in the bowl
+//! is blown away uncounted.
+use crate::blocks::{AIR, BLOCKS};
+use crate::world::{fold, Block, World};
+use glam::{DVec3, IVec3};
+use std::collections::HashSet;
+
+/// A strike: the impactor's diameter (m), speed (m/s) and angle over the horizon (degrees).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Strike {
+    pub size: f64,
+    pub speed: f64,
+    pub angle: f64,
+}
+
+/// The playtest's meteorite: an iron 1.9 m across at 1 km/s, 30 degrees up (low enough to be seen coming from where
+/// F10's row watches): a crater of about 30 m on Terra.
+pub const DEFAULT: Strike = Strike { size: 1.9, speed: 1000.0, angle: 30.0 };
+/// What the impactor is made of, and its density and the ground's (kg/m³).
+pub const IMPACTOR: &str = "iron-nickel";
+const IMPACTOR_RHO: f64 = 7800.0;
+const GROUND_RHO: f64 = crate::rigid::BLOCK_KG;
+/// The largest crater dug (m across): its edits are one tick's.
+pub const MAX_DIAMETER: f64 = 80.0;
+/// Blocks thrown as bodies at most; the rest is laid at once. 500 ejecta cost the solver 3.5 ms a tick (ADR 0226).
+pub const THROWN: usize = 160;
+/// A simple crater's depth over its diameter (its bowl, rim to floor).
+const DEPTH: f64 = 0.2;
+/// The blanket reaches this many crater radii; its thickness falls as the cube of the distance.
+const BLANKET: f64 = 3.0;
+
+/// The final crater's diameter (m) on ground pulling `g` m/s²: 1.25 times the transient crater's,
+/// D_tc = 1.161 (ρi/ρt)^(1/3) L^0.78 v^0.44 g^-0.22 sin(θ)^(1/3) (Collins et al. 2005, eq. 21).
+pub fn diameter(s: &Strike, g: f64) -> f64 {
+    let tc = 1.161 * (IMPACTOR_RHO / GROUND_RHO).cbrt() * s.size.powf(0.78) * s.speed.powf(0.44) * g.powf(-0.22) * s.angle.to_radians().sin().cbrt();
+    (1.25 * tc).min(MAX_DIAMETER)
+}
+
+/// A block thrown out: its block, where it starts (world), its velocity and spin.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Thrown {
+    pub block: u16,
+    pub pos: DVec3,
+    pub v: DVec3,
+    pub w: DVec3,
+}
+
+/// What an impact does: the cells changed (each once, with its new block), the blocks thrown, the counts.
+#[derive(Clone, Debug, Default)]
+pub struct Crater {
+    pub radius: f64,
+    pub depth: f64,
+    pub edits: Vec<(Block, u16)>,
+    pub thrown: Vec<Thrown>,
+    /// Solid blocks dug out of the bowl (the ground and what stood on it), of those laid in the rim and blanket, and
+    /// of the impactor left in the floor. What stood on the blanket is flattened and lies under it, uncounted here.
+    pub dug: usize,
+    pub laid: usize,
+    pub impactor: usize,
+}
+
+/// An order of cells for ties, so the same strike digs the same everywhere.
+fn key(b: Block) -> (u8, i32, i32, i32) {
+    (b.face, b.pos.x, b.pos.y, b.pos.z)
+}
+
+/// `n` whole blocks shared by `weight`, the largest remainders taking what the floors leave, so they add up to n.
+fn share(weight: &[f64], n: usize) -> Vec<usize> {
+    let total: f64 = weight.iter().sum();
+    let exact: Vec<f64> = weight.iter().map(|w| w / total * n as f64).collect();
+    let mut count: Vec<usize> = exact.iter().map(|e| e.floor() as usize).collect();
+    let mut order: Vec<usize> = (0..weight.len()).collect();
+    order.sort_by(|&a, &b| (exact[b] - exact[b].floor()).total_cmp(&(exact[a] - exact[a].floor())).then(a.cmp(&b)));
+    for &k in order.iter().take(n - count.iter().sum::<usize>()) {
+        count[k] += 1;
+    }
+    count
+}
+
+/// A small deterministic stream (splitmix64).
+struct Rng(u64);
+impl Rng {
+    fn f(&mut self) -> f64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
+
+/// The crater strike `s` makes with its centre on cell `hit` (the first solid cell it meets, or the ground's top
+/// under it when that is a tree), coming along `dir`
+/// (its unit direction of flight, world). Nothing is changed: the caller applies `edits` and throws `thrown`.
+pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crater {
+    let mut rng = Rng(seed);
+    let body = &world.bodies[hit.body as usize];
+    let n = body.n;
+    // the ground's top cell in a column: what stands over it (a tree, a build) is flattened by the blast
+    let ground = |face: u8, i: i32, j: i32| {
+        let r = world.column_height(Block { body: hit.body, face, pos: IVec3::new(i, j, 0) });
+        (body.layer_of(r) - 0.5).floor() as i32
+    };
+    // a meteorite goes through a tree's crown to the ground
+    let hit = Block { pos: IVec3::new(hit.pos.x, hit.pos.y, hit.pos.z.min(ground(hit.face, hit.pos.x, hit.pos.y))), ..hit };
+    let p = world.block_centre(hit);
+    let up = (p - body.centre).normalize();
+    let g = world.gravity(p).length().max(0.1);
+    let radius = diameter(s, g) / 2.0;
+    let depth = DEPTH * 2.0 * radius;
+    // over the bowl everything in the way goes too (trees), up to this height
+    let clear = radius.max(12.0);
+    let column = |di: i32, dj: i32| {
+        let (f, i, j) = fold(hit.face as usize, hit.pos.x + di, hit.pos.y + dj, n);
+        (f as u8, i, j)
+    };
+    // the height over the hit and the distance from its axis, of a point
+    let place = |c: DVec3| {
+        let q = c - p;
+        let h = q.dot(up);
+        (h, (q - up * h).length())
+    };
+    // columns are 0.7 to 1 m wide (ADR 0033)
+    let reach = |r: f64| (r / 0.6).ceil() as i32 + 2;
+    let mut seen = HashSet::new();
+    // the ground dug (cell, block, height over the hit, distance from the axis), and what stood over it
+    let mut solid: Vec<(Block, u16, f64, f64)> = Vec::new();
+    let mut standing: Vec<u16> = Vec::new();
+    let mut edits: Vec<(Block, u16)> = Vec::new();
+    let k = reach(radius);
+    for di in -k..=k {
+        for dj in -k..=k {
+            let (face, i, j) = column(di, dj);
+            let top = ground(face, i, j);
+            for dl in -(depth.ceil() as i32 + 3)..=(clear.ceil() as i32 + 2) {
+                let b = Block { body: hit.body, face, pos: IVec3::new(i, j, hit.pos.z + dl) };
+                if b.pos.z < 0 || world.closed_floor(b) || !seen.insert(b) {
+                    continue;
+                }
+                let (h, r) = place(world.block_centre(b));
+                if r >= radius || h <= -depth * (1.0 - (r / radius).powi(2)) || h > clear {
+                    continue;
+                }
+                let m = world.block(b);
+                if m == AIR {
+                    continue;
+                }
+                if BLOCKS.solid(m) && b.pos.z > top {
+                    standing.push(m);
+                } else if BLOCKS.solid(m) {
+                    solid.push((b, m, h, r));
+                }
+                edits.push((b, AIR));
+            }
+        }
+    }
+    let dug = solid.len() + standing.len();
+    // the impactor's own matter (a sphere of its size, a block at least) in the deepest cells near the axis
+    let iron = BLOCKS.id(IMPACTOR);
+    let impactor = ((std::f64::consts::PI / 6.0 * s.size.powi(3)).round() as usize).max(1);
+    let mut floor: Vec<usize> = (0..solid.len()).collect();
+    floor.sort_by(|&a, &b| (solid[a].2 + solid[a].3).total_cmp(&(solid[b].2 + solid[b].3)));
+    let floor_cells: HashSet<Block> = floor.iter().take(impactor).map(|&k| solid[k].0).collect();
+    for e in edits.iter_mut() {
+        if floor_cells.contains(&e.0) {
+            e.1 = iron;
+        }
+    }
+    // what lay highest flies furthest: shallow first, then outward
+    solid.sort_by(|a, b| b.2.total_cmp(&a.2).then(b.3.total_cmp(&a.3)).then(key(a.0).cmp(&key(b.0))));
+    // a share of the ground thrown as bodies, picked evenly through the layers
+    let every = (solid.len() / THROWN).max(1);
+    let mut thrown = Vec::new();
+    let mut lay: Vec<u16> = Vec::new();
+    // sideways along the flight's own heading, a little (an oblique strike throws more downrange)
+    let ahead = (dir - up * dir.dot(up)).normalize_or_zero();
+    for (k, &(b, m, _, r)) in solid.iter().enumerate() {
+        if k % every == 0 && thrown.len() < THROWN {
+            let c = world.block_centre(b);
+            let side = (c - p) - up * (c - p).dot(up);
+            let out = if side.length() > 0.3 {
+                side.normalize()
+            } else {
+                let a = rng.f() * std::f64::consts::TAU;
+                let s0 = up.any_orthonormal_vector();
+                s0 * a.cos() + up.cross(s0) * a.sin()
+            };
+            let out = (out + ahead * 0.3).normalize();
+            // from near the middle the fastest (Housen: speed falls with the launch distance), landing 1.2 to 3 radii off
+            let range = radius * (1.2 + 1.8 * (1.0 - r / radius) * (0.6 + 0.4 * rng.f()));
+            let lift = (40.0 + 20.0 * rng.f()).to_radians();
+            let speed = (g * range / (2.0 * lift).sin()).sqrt();
+            let v = (out * lift.cos() + up * lift.sin()) * speed;
+            let w = DVec3::new(rng.f() - 0.5, rng.f() - 0.5, rng.f() - 0.5) * 8.0;
+            thrown.push(Thrown { block: m, pos: c, v, w });
+        } else {
+            lay.push(m);
+        }
+    }
+    // the rim and blanket: thickness as (R/r)^3 from the rim out to BLANKET radii, the furthest columns first
+    let k2 = reach(radius * BLANKET);
+    let mut cols: Vec<((u8, i32, i32), f64)> = Vec::new();
+    let mut seen_col = HashSet::new();
+    for di in -k2..=k2 {
+        for dj in -k2..=k2 {
+            let (face, i, j) = column(di, dj);
+            if !seen_col.insert((face, i, j)) {
+                continue;
+            }
+            let (_, r) = place(world.block_centre(Block { body: hit.body, face, pos: IVec3::new(i, j, hit.pos.z) }));
+            if (radius..radius * BLANKET).contains(&r) {
+                cols.push(((face, i, j), r));
+            }
+        }
+    }
+    cols.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    let weight: Vec<f64> = cols.iter().map(|c| (radius / c.1).powi(3)).collect();
+    let (on_ground, buried) = (share(&weight, lay.len()), share(&weight, standing.len()));
+    let (mut next, mut under) = (lay.into_iter(), standing.into_iter());
+    let mut laid = 0;
+    for (c, &((face, i, j), _)) in cols.iter().enumerate() {
+        // what stood here is flattened and lies under the blanket, with the bowl's trees allotted here, then the
+        // ground thrown out over it
+        let top = ground(face, i, j);
+        let at = |z: i32| Block { body: hit.body, face, pos: IVec3::new(i, j, z) };
+        let flat: Vec<u16> = (top + 1..=top + 1 + clear.ceil() as i32).map(|z| world.block(at(z))).filter(|m| BLOCKS.solid(*m)).collect();
+        let pile: Vec<u16> = flat.iter().copied().chain(under.by_ref().take(buried[c])).chain(next.by_ref().take(on_ground[c])).collect();
+        laid += pile.len() - flat.len();
+        let height = pile.len().max((top + 1..=top + 1 + clear.ceil() as i32).filter(|&z| BLOCKS.solid(world.block(at(z)))).last().map_or(0, |z| (z - top) as usize));
+        for n in 0..height {
+            let b = at(top + 1 + n as i32);
+            let now = pile.get(n).copied().unwrap_or(AIR);
+            // (a plant's cell under a block is overwritten; one over the pile stays)
+            if now != world.block(b) && (now != AIR || BLOCKS.solid(world.block(b))) {
+                edits.push((b, now));
+            }
+        }
+    }
+    Crater { radius, depth, edits, thrown, dug, laid, impactor }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_playtest_meteorite_digs_about_thirty_metres_on_terra() {
+        let d = diameter(&DEFAULT, 9.81 * 2.0);
+        assert!((25.0..35.0).contains(&d), "{d:.1} m");
+        // faster, bigger and steeper dig wider; stronger gravity narrower
+        let wider = |s: Strike| diameter(&s, 19.6) > d;
+        assert!(wider(Strike { speed: 2000.0, ..DEFAULT }) && wider(Strike { size: 2.0, ..DEFAULT }) && wider(Strike { angle: 90.0, ..DEFAULT }));
+        assert!(diameter(&DEFAULT, 40.0) < d);
+        assert_eq!(diameter(&Strike { size: 50.0, ..DEFAULT }, 19.6), MAX_DIAMETER);
+    }
+
+    /// Solid blocks over a patch of columns and layers around `hit`.
+    fn solids(w: &World, hit: Block, k: i32, layers: std::ops::RangeInclusive<i32>) -> usize {
+        let n = w.bodies[hit.body as usize].n;
+        let mut seen = HashSet::new();
+        let mut c = 0;
+        for di in -k..=k {
+            for dj in -k..=k {
+                let (f, i, j) = fold(hit.face as usize, hit.pos.x + di, hit.pos.y + dj, n);
+                for z in layers.clone() {
+                    let b = Block { body: hit.body, face: f as u8, pos: IVec3::new(i, j, hit.pos.z + z) };
+                    if seen.insert(b) && BLOCKS.solid(w.block(b)) {
+                        c += 1;
+                    }
+                }
+            }
+        }
+        c
+    }
+
+    #[test]
+    fn a_crater_is_a_bowl_and_counts_its_matter() {
+        let mut w = World::new(512, 32, 5);
+        let d = DVec3::new(0.3, 0.5, 0.8).normalize();
+        let top = w.air_over_ground(0, d);
+        let hit = Block { pos: top.pos - IVec3::Z, ..top };
+        let s = Strike { size: 0.8, ..DEFAULT };
+        let dir = -d;
+        let c = dig(&w, hit, &s, dir, 7);
+        assert!(c.radius > 4.0 && c.radius < 20.0, "{}", c.radius);
+        assert_eq!(c, dig(&w, hit, &s, dir, 7), "the same from the same seed");
+        assert!(c.thrown.len() <= THROWN && !c.thrown.is_empty());
+        assert_eq!(c.dug, c.laid + c.thrown.len(), "every block dug is thrown or laid");
+        let k = (c.radius * BLANKET / 0.6) as i32 + 4;
+        let layers = -(c.depth as i32 + 6)..=40;
+        let before = solids(&w, hit, k, layers.clone());
+        for &(b, m) in &c.edits {
+            w.set_block(b, m);
+        }
+        let after = solids(&w, hit, k, layers);
+        assert_eq!(after + c.thrown.len(), before + c.impactor, "nothing vanishes: what is thrown lands later");
+        // the middle is open down to the floor, which holds the impactor
+        let up = (w.block_centre(hit) - w.bodies[0].centre).normalize();
+        let deep = w.block_at(w.block_centre(hit) - up * (c.depth * 0.5));
+        assert_eq!(w.block(deep), AIR, "the bowl's middle is open half its depth down");
+        assert!(c.edits.iter().any(|e| e.1 == BLOCKS.id(IMPACTOR)));
+        // the rim stands over the ground it was laid on: just outside the crater more than far out
+        let near = c.edits.iter().filter(|e| e.1 != AIR && e.1 != BLOCKS.id(IMPACTOR)).count();
+        assert!(near >= c.laid, "the rim holds what was dug, over what stood there");
+        // thrown blocks leave upward and outward
+        for t in &c.thrown {
+            assert!(t.v.dot(up) > 0.0 && (t.pos - w.block_centre(hit)).dot(t.v - up * t.v.dot(up)) >= -1.0);
+        }
+    }
+}
+
+impl PartialEq for Crater {
+    fn eq(&self, o: &Self) -> bool {
+        (self.radius, self.depth, &self.edits, &self.thrown, self.dug, self.laid, self.impactor) == (o.radius, o.depth, &o.edits, &o.thrown, o.dug, o.laid, o.impactor)
+    }
+}

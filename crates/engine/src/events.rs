@@ -34,13 +34,18 @@ pub enum Event {
     /// The volcano whose crater's lake surface is at `at` is erupting: sent each second its conduit is open, to every
     /// client (a plume is seen from afar), which plays its ash, its fountain's glow and its rumble there.
     Erupt { at: Block },
+    /// A meteorite on its way (ADR 0230): it strikes cell `at` in `secs` seconds, flying along unit
+    /// `dir` (world) at `speed` m/s, `size` m across. The client draws its fireball coming in.
+    Meteor { at: Block, dir: [f32; 3], speed: f32, secs: f32, size: f32 },
+    /// It struck at `at`: a crater `radius` m. The flash, the dust and the boom.
+    Impact { at: Block, radius: f32 },
 }
 
 impl Event {
     /// Where it happened, a cell; None when it happened to a player (`by`), where that player is.
     pub fn cell(&self) -> Option<Block> {
         match self {
-            Event::Edit { at, .. } | Event::Taken { at, .. } | Event::Fire { at, .. } | Event::Laid { at, .. } | Event::Boil { at, .. } | Event::Erupt { at } => Some(*at),
+            Event::Edit { at, .. } | Event::Taken { at, .. } | Event::Fire { at, .. } | Event::Laid { at, .. } | Event::Boil { at, .. } | Event::Erupt { at } | Event::Meteor { at, .. } | Event::Impact { at, .. } => Some(*at),
             Event::Fall { to, .. } => Some(*to),
             Event::Worn { .. } | Event::Craft { .. } | Event::Died { .. } => None,
         }
@@ -50,7 +55,7 @@ impl Event {
         match self {
             Event::Edit { by, .. } => *by,
             Event::Worn { by, .. } | Event::Taken { by, .. } | Event::Craft { by, .. } | Event::Died { by } | Event::Laid { by, .. } => Some(*by),
-            Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } | Event::Erupt { .. } => None,
+            Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } | Event::Erupt { .. } | Event::Meteor { .. } | Event::Impact { .. } => None,
         }
     }
 }

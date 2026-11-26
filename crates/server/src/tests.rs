@@ -5905,3 +5905,38 @@ fn a_body_falls_debris_snaps_into_the_grid_and_a_build_is_saved() {
     let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
     assert_eq!(back.rigid.list, s.rigid.list, "kept in the save");
 }
+
+/// The meteorite playtest (ADR 0230): `/meteor ahead` is told to the player as it comes, strikes
+/// `METEOR_S` later, digs its crater as edits (the impactor's iron-nickel in the floor) and throws ejecta as bodies.
+#[test]
+fn a_meteorite_strikes_digs_its_crater_and_throws_ejecta() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links[0].send(ToServer::Chat("/meteor ahead".into()));
+    links[0].send(ToServer::Chat("/playmode creative".into()));
+    links[0].send(ToServer::Chat("/meteor ahead 50".into()));
+    links[0].send(ToServer::Chat("/meteor ahead".into()));
+    for _ in 0..(crate::commands::METEOR_S * TICK_HZ) as usize + 30 {
+        s.tick();
+    }
+    let got = drain(&links[0]);
+    let said: Vec<&String> = got.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+    assert!(said.iter().any(|t| t.contains("/meteor is a playtest's")), "survival makes no iron from nothing: {said:?}");
+    assert!(said.iter().any(|t| t.contains("usage: /meteor")), "{said:?}");
+    assert!(said.iter().any(|t| t.starts_with("meteorite: 1.9 m of iron-nickel")), "{said:?}");
+    let struck = said.iter().find(|t| t.starts_with("meteorite struck")).unwrap_or_else(|| panic!("{said:?}"));
+    let events: Vec<Event> = got.iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().collect();
+    assert!(events.iter().any(|e| matches!(e, Event::Meteor { secs, .. } if *secs == crate::commands::METEOR_S as f32)));
+    let Some(Event::Impact { at, radius }) = events.iter().find(|e| matches!(e, Event::Impact { .. })) else { panic!("no impact told") };
+    assert!((10.0..20.0).contains(radius), "{radius}: {struck}");
+    let edits: Vec<(Block, u16)> = got.iter().filter_map(|m| if let ToClient::Edits(v) = m { Some(v.clone()) } else { None }).flatten().collect();
+    let iron = BLOCKS.id(engine::impact::IMPACTOR);
+    assert!(edits.iter().filter(|e| e.1 == AIR).count() > 1000, "the bowl dug: {struck}");
+    assert!(edits.iter().any(|e| e.1 == iron && s.world.block(e.0) == iron && (s.world.block_centre(e.0) - s.world.block_centre(*at)).length() < 12.0), "iron-nickel in its floor");
+    let thrown: usize = struck.split(" thrown").next().and_then(|t| t.rsplit(' ').next()).and_then(|n| n.parse().ok()).unwrap();
+    let born: usize = got.iter().filter_map(|m| if let ToClient::Rigid { full, .. } = m { Some(full.len()) } else { None }).sum();
+    assert!(thrown > 50 && born == thrown, "{thrown} thrown, {born} bodies told: {struck}");
+    assert!((50.0..72.0).contains(&(s.world.block_centre(*at) - pole).length()), "60 m ahead");
+}

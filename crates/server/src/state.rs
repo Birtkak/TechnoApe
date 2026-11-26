@@ -87,6 +87,7 @@ impl Server {
             herds_loaded: None,
             falls: Default::default(),
             rigid: Default::default(),
+            meteors: Vec::new(),
             sky: Vec::new(),
             sky_at: None,
             force: None,

@@ -1,10 +1,43 @@
 //! Server: animals sent to players, chat and the commands.
 use super::*;
 
+/// Seconds a meteorite is seen coming before it strikes (ADR 0230).
+pub const METEOR_S: f64 = 5.0;
 /// Bodies `/body` makes at most at once (ADR 0227).
 const MAX_BODIES: usize = 64;
 
 impl Server {
+    /// A meteorite strikes cell `hit` flying along `dir` (ADR 0230): the crater dug and its rim laid as this
+    /// tick's edits, a share of what was dug thrown as bodies, the impact told and counted in the chat.
+    pub(super) fn meteor_strike(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, changed: &mut Vec<(Block, u16)>) {
+        let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ self.tick;
+        let t0 = Instant::now();
+        let c = engine::impact::dig(&self.world, hit, s, dir, seed);
+        for &(b, m) in &c.edits {
+            self.world.set_block(b, m);
+            changed.push((b, m));
+        }
+        for t in &c.thrown {
+            let (turn, _) = engine::rigid::cell_turn(&self.world, self.world.block_at(t.pos));
+            let id = self.rigid.spawn(glam::IVec3::ONE, vec![t.block], t.pos, turn, true);
+            if let Some(b) = self.rigid.list.iter_mut().find(|b| b.id == id) {
+                (b.v, b.w) = (t.v, t.w);
+            }
+        }
+        self.events.push(Event::Impact { at: hit, radius: c.radius as f32 });
+        self.say(format!(
+            "meteorite struck: a crater {:.0} m across, {:.0} m deep; {} blocks dug, {} thrown, {} laid as the rim; {} of {} in its floor ({:.0} ms)",
+            c.radius * 2.0,
+            c.depth,
+            c.dug,
+            c.thrown.len(),
+            c.laid,
+            c.impactor,
+            engine::impact::IMPACTOR,
+            t0.elapsed().as_secs_f64() * 1000.0
+        ));
+    }
+
     /// Each client's animal deltas (ADR 0083): those within `SEE` new to it, moved over 2 cm or doing
     /// something else, and the ids it no longer sees.
     pub(super) fn send_animals(&mut self, age: u64) {
@@ -367,6 +400,59 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let (turn, _) = engine::rigid::cell_turn(&self.world, self.world.block_at(at));
                 let id = self.rigid.spawn(glam::IVec3::splat(n), vec![d.id; (n * n * n) as usize], at, turn, !build);
                 format!("body {id}: {n}x{n}x{n} {}, {}", d.name, if build { "a build" } else { "debris" })
+            }
+            Some("meteor") => {
+                // the meteorite playtest (ADR 0230): at the crosshair, or `ahead` 60 m on the ground
+                // before you; it comes in from beyond that point, towards you, and strikes in METEOR_S
+                let usage = "usage: /meteor [ahead] [size m 0.3-6] [speed m/s 100-20000] [angle 10-90]";
+                let c = &self.clients[i];
+                // it makes iron from nothing and digs a crater: creative's, or a spectator's watching a playtest
+                if !c.creative && !c.spectator {
+                    return "/meteor is a playtest's: /playmode creative or spectator first".into();
+                }
+                if self.meteors.len() >= 4 {
+                    return "already 4 meteorites on their way".into();
+                }
+                let ahead = w.get(1).is_some_and(|s| s.eq_ignore_ascii_case("ahead"));
+                let Ok(v) = w.iter().skip(1 + ahead as usize).map(|s| s.parse::<f64>()).collect::<Result<Vec<f64>, _>>() else {
+                    return usage.into();
+                };
+                let d = engine::impact::DEFAULT;
+                let s = engine::impact::Strike { size: v.first().copied().unwrap_or(d.size), speed: v.get(1).copied().unwrap_or(d.speed), angle: v.get(2).copied().unwrap_or(d.angle) };
+                if v.len() > 3 || !(0.3..=6.0).contains(&s.size) || !(100.0..=20000.0).contains(&s.speed) || !(10.0..=90.0).contains(&s.angle) {
+                    return usage.into();
+                }
+                let world = &self.world;
+                let up = phys::up(world, c.phys.pos);
+                let flat = phys::tangent(c.phys.fwd, up, c.phys.fwd);
+                let hit = if ahead {
+                    edit::aim(world, c.phys.pos + flat * 60.0 + up * 100.0, -up, 400.0)
+                } else {
+                    let pitch = c.player.pitch as f64;
+                    edit::aim(world, c.phys.pos + up * phys::EYE, flat * pitch.cos() + up * pitch.sin(), 1000.0)
+                };
+                let Some((hit, _)) = hit else {
+                    return "no ground there to strike".into();
+                };
+                let a = s.angle.to_radians();
+                let up_hit = phys::up(world, world.block_centre(hit));
+                let dir = (-up_hit * a.sin() - flat * a.cos()).normalize();
+                let g = world.gravity(world.block_centre(hit)).length();
+                self.meteors.push((hit, dir, s, self.tick + (METEOR_S * TICK_HZ) as u64));
+                let f = |v: DVec3| v.as_vec3().to_array();
+                self.events.push(Event::Meteor { at: hit, dir: f(dir), speed: s.speed as f32, secs: METEOR_S as f32, size: s.size as f32 });
+                format!(
+                    "meteorite: {:.1} m of {} at {:.0} m/s, {:.0} degrees up, strikes in {METEOR_S:.0} s at face {} {} {}, layer {}: a crater of about {:.0} m",
+                    s.size,
+                    engine::impact::IMPACTOR,
+                    s.speed,
+                    s.angle,
+                    hit.face,
+                    hit.pos.x,
+                    hit.pos.y,
+                    hit.pos.z,
+                    engine::impact::diameter(&s, g)
+                )
             }
             Some("playmode") | Some("gamemode") => {
                 let c = &self.clients[i];

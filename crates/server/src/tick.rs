@@ -421,6 +421,12 @@ impl Server {
             self.died(&line);
             self.say(line);
         }
+        // meteorites that strike this tick (ADR 0230): the crater's edits are the tick's, its ejecta bodies
+        let due: Vec<_> = self.meteors.iter().filter(|m| m.3 <= self.tick).cloned().collect();
+        self.meteors.retain(|m| m.3 > self.tick);
+        for (hit, dir, s, _) in due {
+            self.meteor_strike(hit, dir, &s, &mut changed);
+        }
         // rigid bodies (ADR 0226): they move, and debris at rest goes back into the grid as this tick's edits, so the
         // falls below wake over it
         for (b, _) in &changed {

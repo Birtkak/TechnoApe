@@ -15,6 +15,7 @@ pub mod fall;
 pub mod fluids;
 pub mod furnace;
 pub mod hand;
+pub mod impact;
 pub mod interior;
 pub mod items;
 pub mod journal;
