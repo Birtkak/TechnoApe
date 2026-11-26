@@ -200,11 +200,6 @@ impl Body {
     pub fn tide_layers(&self, t: &Tide, d: DVec3) -> f64 {
         t.at(d) / (self.layer_r(self.sea.unwrap_or(0.0)) * self.lnq)
     }
-    /// The sea's level at the highest tide, a layer coordinate (`sea_quads`): in the layer over the mean's, as the
-    /// mean lies an eighth under a layer's top and `tide_high` (1 m at most) is under a layer and an eighth.
-    pub fn sea_high(&self) -> Option<f64> {
-        self.sea.map(|s| s + self.tide_high / (self.layer_r(s) * self.lnq))
-    }
     /// The sea's `ocean`: the mean of d d^T over 4096 even directions whose ground is under the sea.
     pub(super) fn ocean_moments(&self) -> glam::DMat3 {
         let r = self.layer_r(self.sea.expect("a sea"));
@@ -345,7 +340,7 @@ impl Body {
                 if let Some(b) = &self.baked {
                     // one jittered point for the ground and the rock (each looked it up for itself)
                     let at = self.map_point(b, pi, pj, d);
-                    (t.g[u + v * P], t.biome[u + v * P]) = self.ground_biome_from(b, f, pi, pj, d, hv, at);
+                    (t.g[u + v * P], t.biome[u + v * P]) = self.ground_biome_from(b, f, pi, pj, d, hv, at, level == 0);
                     t.rock[u + v * P] = if self.gen < 4 && b.map.version == crate::bake::luna::VERSION { Rock::NONE } else { self.rock_from(b, f, pi, pj, d, at) };
                     if level == 0 {
                         for (z, m) in self.plants_with(f, fi, fj, &mut spots) {

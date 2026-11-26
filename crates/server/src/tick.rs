@@ -679,6 +679,12 @@ impl Server {
         // the furnaces burn and work; one dug lays what it held (ADR 0141)
         self.furnaces();
         self.pick_up();
+        // lakes that spill over a drop near a player are stored, so their falls run (ADR 0236 stage 1)
+        if self.tick0.wrapping_add(self.tick) % (2 * TICK_HZ as u64) == 0 {
+            let at: Vec<glam::DVec3> = self.clients.iter().map(|c| glam::DVec3::from_array(c.player.pos)).collect();
+            self.world.store_falls(&at);
+        }
+        self.world.work_falls(engine::world::FALL_WORK);
         let can = (WATER_BUDGET / self.world.water.awake().max(1)) as u32;
         let wsteps = if can == 0 && self.tick % 4 == 0 { 1 } else { steps.min(can) };
         self.water_skipped += (steps - wsteps) as u64;

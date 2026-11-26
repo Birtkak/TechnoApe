@@ -1,5 +1,6 @@
 use super::*;
 use std::sync::LazyLock;
+use crate::liquid::{Ground, DEAD, OPEN};
 
 /// One small baked planet for these tests (a few seconds).
 static MAP: LazyLock<Arc<Map>> = LazyLock::new(|| Arc::new(Map::bake(5, 512)));
@@ -2499,6 +2500,178 @@ fn sea_caves_open_at_the_foot_of_cliffs_from_generation_19() {
     }
     eprintln!("sea caves: {n}, the longest {long} m");
     assert!(n >= 10, "{n} sea caves");
+}
+
+/// The columns of lake `acct` in `(i0..i1, j0..j1)` of `face` that stand over a lower neighbour: (i, j, the lake's
+/// top, the neighbour's ground's first air, layers): a river's water does not hold a lake.
+fn lake_leaks(b: &Body, face: u8, acct: u32, (i0, i1): (i32, i32), (j0, j1): (i32, i32)) -> Vec<(i32, i32, f64, f64)> {
+    let wet = |i: i32, j: i32| b.water_at(face, i, j).filter(|w| w.0 > b.first_air(b.col_height(face, i, j)) as f64);
+    let mut out = Vec::new();
+    for i in i0..i1 {
+        for j in j0..j1 {
+            let Some((top, a, _)) = wet(i, j) else { continue };
+            if a != acct {
+                continue;
+            }
+            for (di, dj) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                let (x, y) = (i + di, j + dj);
+                let s = b.first_air(b.col_height(face, x, y)) as f64;
+                if wet(x, y).is_none_or(|w| w.1 != acct) && s < top {
+                    out.push((i, j, top, s));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// F9 2026-11-26_14-55-44: lake 816 of seed 303036600 on the 4 km planet stood at layer 1629.2 over a canyon floor at
+/// 1603 its rim did not hold. From generation 21 (`LAKE_SILLS`) no lake column stands over a lower neighbour that
+/// is not its lake: the lake stands no higher than its lowest rim column.
+#[test]
+#[ignore = "needs seed 303036600's 4 km bake (about a minute to bake, or saves/bakes/ from the game's folder)"]
+fn lake_816_stands_no_higher_than_its_rim() {
+    let map = crate::bake::get_at(303036600, 6144, LAKE_SILLS);
+    let w = World::with_grid(6144, 32, 303036600, Some(map), None, grid_warp(LAKE_SILLS), LAKE_SILLS);
+    let b = w.bodies[0].clone();
+    assert_eq!(b.water_at(2, 365, 4426).map(|w| w.1), Some(816), "the report's lake");
+    let leaks = lake_leaks(&b, 2, 816, (300, 420), (4380, 4480));
+    assert!(leaks.is_empty(), "{} leaks, the first {:?}", leaks.len(), &leaks[..leaks.len().min(5)]);
+}
+
+/// Stores lake columns `cols` of world w with their shore, wakes them all and steps `steps`: the units the lake holds
+/// off what generation gave it, the lowest a column's surface stands under its generated top away from a river's
+/// mouth (8 columns from a shore column of another reach whose water moved), and the highest any stands over it.
+fn store_and_step(w: &mut World, cols: &[Col], steps: usize) -> (i64, i64, i64) {
+    {
+        let World { bodies, edits, water, sky, time, .. } = w;
+        let g = Solid::at(bodies, edits, sky, *time);
+        for &c in cols {
+            water.materialize(&g, c);
+            g.neighbours(c).into_iter().flatten().for_each(|d| water.materialize(&g, d));
+        }
+        cols.iter().for_each(|&c| water.wake_col(c));
+    }
+    for _ in 0..steps {
+        w.step_water();
+    }
+    let g = w.ground();
+    let held = |c: Col| w.water.column(c).map_or(0, |ns| ns.map(|n| n.water).sum::<i64>()) - (g.generated(c).1 - g.generated(c).0).max(0);
+    let lake: FxMap<Col, ()> = cols.iter().map(|&c| (c, ())).collect();
+    let acct = g.reach(cols[0]);
+    let mouths: Vec<Col> = cols.iter().flat_map(|&c| g.neighbours(c).into_iter().flatten()).filter(|d| !lake.contains_key(d) && g.reach(*d) != acct && held(*d) != 0).collect();
+    let off = cols.iter().map(|&c| held(c)).sum();
+    // (the gap that holds generation's top: a plant over the water closes a gap under it)
+    let surface = |c: Col| {
+        let top = g.generated(c).1;
+        w.water.column(c).and_then(|mut ns| ns.find(|n| n.floor as i64 * U <= top && (n.ceil == OPEN || n.ceil as i64 * U >= top))).map_or(0, |n| n.surface()) - top
+    };
+    let near = |c: Col| mouths.iter().any(|m| m.face() == c.face() && (m.i() - c.i()).abs().max((m.j() - c.j()).abs()) <= 8);
+    let lo = cols.iter().filter(|&&c| !near(c)).map(|&c| surface(c)).min().unwrap_or(0);
+    let hi = cols.iter().map(|&c| surface(c)).max().unwrap_or(0);
+    (off, lo, hi)
+}
+
+/// ADR 0236 stage 1: a lake's generated level is the state the water settles to. Every lake of the 1536 planet found
+/// on a coarse sample (the 512's has none), stored whole with its shore and stepped 10 s, keeps its water: it holds
+/// no less than generation gave it (no rim leaks), no column away from a river's mouth (where the inflow's jet draws
+/// the surface down) stands under its top, none rises more than a river's inflow lifts it, every unit counted.
+#[test]
+fn a_lakes_columns_stored_and_stepped_keep_their_level() {
+    let w0 = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, grid_warp(GENERATION), GENERATION);
+    let b = w0.bodies[0].clone();
+    let lines = &MAP_1536.lines;
+    let mut lakes: Vec<(u32, Col)> = Vec::new();
+    for f in 0..6u8 {
+        for i in (0..b.n).step_by(4) {
+            for j in (0..b.n).step_by(4) {
+                let c = Col::new(0, f, i, j);
+                let (lo, hi) = w0.ground().generated(c);
+                let a = w0.ground().reach(c);
+                if lo < hi && lines.reaches.get(a as usize).is_some_and(|r| r.lake) && !lakes.iter().any(|l| l.0 == a) {
+                    lakes.push((a, c));
+                }
+            }
+        }
+    }
+    assert!(lakes.len() >= 3, "{} lakes", lakes.len());
+    for &(a, c) in lakes.iter().take(6) {
+        let mut w = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, grid_warp(GENERATION), GENERATION);
+        let cols = w.lake_cols(c, 40_000).expect("a lake under 40,000 columns");
+        let (off, lo, hi) = store_and_step(&mut w, &cols, 600);
+        eprintln!("lake {a}: {} columns, {off} units off generation, surface {lo} .. {hi} units off its top", cols.len());
+        assert!(off > -DEAD, "lake {a} lost {off} units");
+        assert!(lo > -DEAD, "lake {a} drained {lo} units under its top away from a river's mouth");
+        assert!(hi < U / 8, "lake {a} rose {hi} units over its top");
+        assert_eq!(w.water.counted(), 0, "lake {a}: every unit counted");
+    }
+}
+
+/// F9 2026-11-26_14-55-44: lake 816 held stored near a player (`store_falls`) keeps its level, its rivers pour in,
+/// and its outflow falls over its sill into the canyon: water stands on canyon columns generation leaves dry.
+#[test]
+#[ignore = "needs seed 303036600's 4 km bake (about a minute to bake, or saves/bakes/ from the game's folder)"]
+fn lake_816_stored_falls_into_the_canyon() {
+    let map = crate::bake::get_at(303036600, 6144, LAKE_SILLS);
+    assert!(falls::falls_over(&map, 816), "lake 816 spills over a drop");
+    let mut w = World::with_grid(6144, 32, 303036600, Some(map), None, grid_warp(LAKE_SILLS), LAKE_SILLS);
+    let b = w.bodies[0].clone();
+    let at = b.centre + b.dir(2, 415.5, 4426.5) * b.layer_r(1627.0);
+    let t = std::time::Instant::now();
+    w.store_falls(&[at]);
+    // (stored a few columns a tick, never all at once: the server's tick does not stall on it)
+    assert!(w.water.stored() < falls::FALL_WORK * 5, "{} columns stored in one call", w.water.stored());
+    let (mut ticks, mut worst) = (0, 0.0f64);
+    loop {
+        let t = std::time::Instant::now();
+        let more = w.work_falls(falls::FALL_WORK);
+        worst = worst.max(t.elapsed().as_secs_f64() * 1e3);
+        ticks += 1;
+        if !more {
+            break;
+        }
+    }
+    eprintln!("stored {} columns in {:.0} ms over {ticks} ticks, the worst {worst:.1} ms", w.water.stored(), t.elapsed().as_secs_f64() * 1e3);
+    assert_eq!(w.water.falls.get(&816), Some(&true));
+    let t = std::time::Instant::now();
+    for _ in 0..60 * 30 {
+        w.step_water();
+    }
+    eprintln!("30 s in {:.0} ms, {} awake, {} poured", t.elapsed().as_secs_f64() * 1e3, w.water.awake(), w.water.poured);
+    let g = w.ground();
+    let canyon: i64 = (368..380).flat_map(|i| (4405..4440).map(move |j| Col::new(0, 2, i, j))).filter(|&c| g.generated(c).0 >= g.generated(c).1).map(|c| w.water.column(c).map_or(0, |ns| ns.map(|n| n.water).sum::<i64>())).sum();
+    eprintln!("{} units on the canyon's dry floor", canyon);
+    assert!(canyon > 0, "no outflow down the canyon");
+    assert_eq!(w.water.counted(), 0, "every unit counted");
+}
+
+/// A save made while lake 816's store was half done (jobs, `falls` and `pours` are not saved) is stored on after
+/// the load and lifted over its sills as a fresh one: it does not wait for its rivers to fill it.
+#[test]
+#[ignore]
+fn lake_816_saved_half_stored_is_lifted_after_the_load() {
+    let map = crate::bake::get_at(303036600, 6144, LAKE_SILLS);
+    let mut w = World::with_grid(6144, 32, 303036600, Some(map), None, grid_warp(LAKE_SILLS), LAKE_SILLS);
+    let b = w.bodies[0].clone();
+    let at = b.centre + b.dir(2, 415.5, 4426.5) * b.layer_r(1627.0);
+    w.store_falls(&[at]);
+    // the BFS and some of the storing
+    for _ in 0..150 {
+        w.work_falls(falls::FALL_WORK);
+    }
+    assert!(w.water.stored() > 0 && !w.fall_jobs.is_empty(), "half stored");
+    // as a load leaves it
+    w.fall_jobs.clear();
+    w.water.falls.clear();
+    w.water.pours.clear();
+    w.restore_falls();
+    while w.work_falls(falls::FALL_WORK) {}
+    let g = w.ground();
+    let lifted = w.water.all().into_iter().map(|x| x.0).filter(|&c| g.reach(c) == 816).filter(|&c| {
+        let (lo, hi) = g.generated(c);
+        lo < hi && w.water.column(c).is_some_and(|ns| ns.map(|n| n.water).sum::<i64>() > hi - lo)
+    }).count();
+    assert!(lifted > 1000, "{lifted} of the lake's columns stand over generation's level");
 }
 
 /// Findable caves (ADR 0237): the developer could not find a cave from the surface. On the planet as made, mouths

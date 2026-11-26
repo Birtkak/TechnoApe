@@ -15,7 +15,7 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
 - Crafting is a shaped grid: 2 x 2 in the inventory, 3 x 3 at a workbench (a placed, used block); a recipe viewer
   like "Just Enough Items" with Fill [0140, replacing the list of 0139].
 - The viewer works as JEI's: an item's Recipes and its Uses on cards, paged, any item on a card clicked for its
-  own (a right click its uses), Back to the card before [draft, the developer 2026-11-26: "have it be like the JEI mod"].
+  own (a right click its uses), Back to the card before [0240, the developer 2026-11-26: "have it be like the JEI mod"].
 - The crucible is one placed block with a plain window (in, fuel, out, heat); 1100 C top; a furnace works only the
   recipes its heat reaches; a furnace's top heat and recipes are data; moulds last forever; wood is fuel enough for
   copper [0141].
@@ -470,7 +470,7 @@ The inventory screens fade in rising 14 px over 0.16 s (on screen; off screen wh
 Alternatives rejected: Minecraft's `§` codes (unreadable in TOML); a health byte on `Animal` (the share already
 gives it whole).
 
-## The viewer as JEI's [draft, 2026-11-26]
+## The viewer as JEI's [0240, 2026-11-26]
 The recipe viewer shows cards, as the JEI mod does (the developer: "have it be like the JEI mod"). An item's
 **Recipes** are every way it is made (its grid recipes, then every furnace work giving it: copper ingot's four
 melts); its **Uses** every recipe taking it in (a grid cell, a work's metal or second metal, its mould). A card is
