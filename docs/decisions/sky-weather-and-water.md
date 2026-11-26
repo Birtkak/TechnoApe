@@ -995,6 +995,33 @@ sphere mesh in a pass of its own (a new pipeline for what one rectangle's ray ma
 Open: Jupiter's bands on its ball; a lazy body whose bake of the world's hash cannot be made keeps "drawing the
 map..." on its globe.
 
+### The map's view modes [0239, 2026-11-26]
+The developer: "add more view modes to the map, like heat, wind, height etc." The globe shows one of six modes
+(`globe::Mode`), switched by Tab on the map's page, a row of tabs along its top, or `acts=` `globe:mode` (the next) and
+`globe:mode:<name>`; each but Terrain has a legend with its units in the page's lower right.
+- **Terrain**: the picture of 0077 and 0201, unchanged. **Height**: the ground over the sea level, the sea pale to
+  dark by its depth to the body's deepest, the land green to tan to brown to white at its highest (`height_stops`,
+  scaled to the body's own range, which the worker returns beside the picture; an airless crust all land, lowest to
+  highest). **Heat**: the air at the ground, C (the server's sea-level temperature less `air::Params::cool` by the
+  height). **Wind**: the surface wind's speed, 0 to 15 m/s, with white streaks along it every 34 px of the screen (10 to 30 px long),
+  as long as it is strong. **Rain**: rain and snow, mm/h, from 0.05 up; under it the cloud cover over a dry tan.
+  **Rock**: the provinces (`bake::rock::NAMES`), a colour each, Terra's six or Luna's three in the legend.
+- **No new data on the wire.** Heat, wind and rain are live from the columns `ToClient::Sky` already sends every
+  client (ADR 0076: `weather::Cell`, temperature, rain, cover and wind a byte each), smoothed over the columns as the bake
+  smooths its climate (`land::upsample_at`); height and rock come from the map the client already holds. Without the
+  sky (another body, before the first columns) heat and rain fall back to the map's year of climate (`Climate`'s
+  means), wind to "no air on <body>"; a body with neither shows a flat grey.
+- **Same pipeline.** Each mode is a picture of the same layout made on the same worker (`globe::picture`): the same
+  heights in the top byte, so the relief, the marks and the picking are unchanged, its colour the field's; the
+  shader is untouched. A data mode is lit from the viewer (the head's sun set to the view's axis), so it reads on the
+  night side; the shader's slopes still shade it. The focused body's picture is made again when the mode changes or,
+  in a live mode, when new columns land (`weather::Sky::stamp`, every 10 s), one on a worker at a time: some tens of
+  ms of a worker's time, nothing on the frame thread but the copy into the buffer. Edited columns are drawn in Terrain
+  only.
+Alternatives rejected: colouring in the shader (a shader change in an area another session writes, and the picture
+already has a worker); a field sent by the server (the sky's columns already hold every live field the map needs).
+Open: a lazy body not yet loaded keeps its Terrain picture in every mode; a season slider for the year's means.
+
 ## No longer holds
 
 - 0187, "Weather-driven heat runs at the calendar's pace" (2026-11-23), both its paces: heat exchanged with the air
