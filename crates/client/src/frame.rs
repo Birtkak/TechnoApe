@@ -456,7 +456,7 @@ impl App {
                 Recv::Msg(m @ ToClient::Rigid { .. }) => {
                     // the physics' copy too: the player stands on them and aims at them as the server has them
                     if let ToClient::Rigid { full, poses, gone } = &m {
-                        self.world.rigid.news(full, poses, gone);
+                        self.carry_news(full, poses, gone);
                     }
                     crate::rigid::take(&mut self.rigid, m, std::time::Instant::now())
                 }

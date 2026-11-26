@@ -752,6 +752,26 @@ pub fn thing_ghost(world: &World, still: &engine::clutter::Still, b: engine::wor
     out
 }
 
+/// The twelve edges of cell `c` of rigid body `b` at its pose as the server last told it: the outline on a body's
+/// aimed block (bugs/2026-11-26_14-51-04).
+pub fn body_ghost(world: &World, b: &engine::rigid::Rigid, c: IVec3, colour: [u8; 4]) -> Vec<GhostVert> {
+    let bi = world.nearest(b.pos);
+    let centre = world.bodies[bi].centre;
+    let v = |k: IVec3| GhostVert { pos: (b.to_world((c + k).as_dvec3()) - centre).as_vec3().to_array(), body: bi as u32, colour };
+    let mut out = Vec::new();
+    for a in 0..3 {
+        for k in 0..4 {
+            let mut o = IVec3::ZERO;
+            (o[(a + 1) % 3], o[(a + 2) % 3]) = (k & 1, k >> 1);
+            let mut e = o;
+            e[a] = 1;
+            out.push(v(o));
+            out.push(v(e));
+        }
+    }
+    out
+}
+
 /// The edges of every face of the shape that has no shape cell beside it: its outline on the curved grid.
 pub fn ghost(world: &World, s: &Shape, colour: [u8; 4]) -> Vec<GhostVert> {
     let cells: FxMap<IVec3, ()> = s.cells().map(|b| (b.pos, ())).collect();
@@ -1686,6 +1706,24 @@ mod tests {
         assert_eq!(ghost(&w, &brush, [255; 4]).len(), 24 * 8, "a 2 x 2 x 2 cube shows its 24 outer faces");
         let big = Shape { max: b.pos + IVec3::new(31, 31, 1), kind: Kind::Box, ..Shape::one(b) };
         assert!(ghost(&w, &big, [255; 4]).len() <= GHOST_MAX);
+    }
+
+    /// A body's aimed block is outlined by its twelve edges, each a metre long and turned with the body.
+    #[test]
+    fn a_body_block_is_outlined_by_twelve_edges() {
+        let w = World::new(256, 32, 1);
+        let mut rigid = engine::rigid::Bodies::default();
+        let centre = w.bodies[0].centre + glam::DVec3::Y * (w.bodies[0].radius + 30.0);
+        let id = rigid.spawn(IVec3::splat(2), vec![engine::blocks::BLOCKS.id("stone"); 8], centre, glam::DQuat::from_rotation_x(0.7), false);
+        let b = rigid.get(id).unwrap();
+        let v = body_ghost(&w, b, IVec3::new(1, 0, 1), [255; 4]);
+        assert_eq!(v.len(), 24);
+        for e in v.chunks(2) {
+            let d = glam::Vec3::from_array(e[0].pos).distance(glam::Vec3::from_array(e[1].pos));
+            assert!((d - 1.0).abs() < 1e-3, "an edge {d} m long");
+        }
+        let mid = v.iter().map(|g| glam::Vec3::from_array(g.pos).as_dvec3()).sum::<glam::DVec3>() / 24.0 + w.bodies[0].centre;
+        assert!((mid - b.to_world(glam::DVec3::new(1.5, 0.5, 1.5))).length() < 1e-3, "round the cell's middle");
     }
 
     /// Snow in eighths is outlined as a slab (bug 2026-11-25_20-15-39): the cell's box from its floor to `top`.

@@ -261,6 +261,7 @@ impl ApplicationHandler for App {
                     self.repeat = None;
                     self.dig_again = false;
                     self.held = None;
+                    (self.body_held, self.body_dig) = (false, None);
                 }
                 // the pointer's hold is set again on coming back
                 if f {
@@ -752,6 +753,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         bucket: false,
         aim: None,
         aim_body: None,
+        body_held: false,
+        body_dig: None,
+        ghost_body: false,
         sensed: Default::default(),
         held: None,
         aim_thing: None,

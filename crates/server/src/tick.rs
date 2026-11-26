@@ -112,6 +112,7 @@ impl Server {
                 sent: None,
                 drink: None,
                 laid: Vec::new(),
+                body_dig: None,
                 hold: edit::Hold::default(),
                 animals: FxMap::default(),
                 hand: 0,
@@ -442,7 +443,19 @@ impl Server {
             rigid.wake_near(&self.world, *b);
         }
         let was: Vec<u32> = rigid.list.iter().filter(|b| !b.asleep).map(|b| b.id).collect();
+        // each player by each awake body near it, in the body's cells, as the tick began (`carry`)
+        let near: Vec<(usize, u32, DVec3, DVec3)> = self
+            .clients
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| !c.spectator)
+            .flat_map(|(i, c)| {
+                let p = c.phys.pos;
+                rigid.list.iter().filter(move |b| !b.asleep && b.shape.as_ref().is_some_and(|s| (b.pos - p).length() < s.radius + phys::HEIGHT + 1.0)).map(move |b| (i, b.id, b.to_local(p), b.rot.inverse() * c.phys.fwd))
+            })
+            .collect();
         rigid.step(&self.world);
+        self.carry(&rigid, &near);
         // a body that moved this tick: awake as it began, or woken in it by a strike
         let moving: Vec<u32> = rigid.list.iter().filter(|b| !b.asleep || was.contains(&b.id)).map(|b| b.id).collect();
         rigid.settle(&mut self.world, &mut changed);
@@ -923,6 +936,23 @@ impl Server {
         let m = ToClient::Rigid { full, poses, gone };
         for c in &self.clients {
             c.link.send(m.clone());
+        }
+    }
+
+    /// A moving body carries the players standing on it and pushes those it moved into (bugs/2026-11-26_14-51-04:
+    /// the players step before the bodies, so they would slide off or be overlapped): each is moved by the body's
+    /// own motion at its feet this tick, `near` (client, body, feet and look in the body's cells before its step),
+    /// unless the ground is in the way there. shortcut: one body's motion a player a tick, the
+    /// first in the list; its speed is not given the body's.
+    fn carry(&mut self, rigid: &engine::rigid::Bodies, near: &[(usize, u32, DVec3, DVec3)]) {
+        let mut moved = Vec::new();
+        for &(i, id, feet, look) in near {
+            let Some(b) = rigid.get(id).filter(|_| !moved.contains(&i)) else { continue };
+            let c = &mut self.clients[i];
+            let Some((to, fwd)) = phys::carried(&self.world, b, c.phys.pos, feet, look, c.phys.fwd) else { continue };
+            (c.phys.pos, c.phys.fwd) = (to, fwd);
+            c.player.pos = to.to_array();
+            moved.push(i);
         }
     }
 

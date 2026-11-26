@@ -450,6 +450,8 @@ impl App {
             "L" | "R" | "fly" if self.spectator => {}
             // a rigid body aimed at (bugs/2026-11-26_14-51-04): the dig button breaks its block, the place button
             // puts the block in hand on it; the server judges both and sends the body again
+            // (survival's break is held for the block's dig time: `body_dig_step`)
+            "L" if self.aim_body.is_some() && !self.creative => self.body_held = true,
             "L" | "R" if self.aim_body.is_some() => {
                 let (id, _, hit, before) = self.aim_body.unwrap();
                 let (at, material) = if a == "L" { (hit, AIR) } else { (before, self.slot_block(self.slot).unwrap_or(AIR)) };
@@ -521,6 +523,8 @@ impl App {
             "l" | "r" => {
                 if a == "r" {
                     self.picking = None;
+                } else {
+                    (self.body_held, self.body_dig) = (false, None);
                 }
                 self.repeat = self.repeat.filter(|r| r.0 != (a == "l"));
                 if a == "l" {
@@ -1673,6 +1677,44 @@ impl App {
     /// The survival dig (ADR 0034): the held dig gathers time on its shape (`edit::Hold`, as the server
     /// counts it), hits every `HIT_S`, and goes once it has its `edit::dig_time`; held on, the block under the
     /// aim is next.
+    /// A survival break of a rigid body's block, held (bugs/2026-11-26_14-51-04): begun at the press, sent again
+    /// once held for the block's dig time (`edit::block_time`, as the server counts it), then the next block under
+    /// the aim; let go or aimed elsewhere, begun again.
+    /// The bodies' news into the physics' copy, and the player carried by the one it stands on as the server
+    /// carries it (`phys::carried`): the server's `You` of a tick is sent before its bodies move, these after, so
+    /// the next `You` has this carry in it and the replay agrees.
+    pub(crate) fn carry_news(&mut self, full: &[engine::rigid::Rigid], poses: &[(u32, [f64; 3], [f64; 4])], gone: &[u32]) {
+        let p = self.me.pos;
+        let on: Vec<_> = if self.spectator || !self.spawned {
+            Vec::new()
+        } else {
+            poses.iter().filter_map(|(id, _, _)| self.world.rigid.get(*id)).map(|b| (b.id, b.to_local(p), b.rot.inverse() * self.me.fwd)).collect()
+        };
+        self.world.rigid.news(full, poses, gone);
+        if let Some((to, fwd)) = on.iter().find_map(|&(id, feet, look)| phys::carried(&self.world, self.world.rigid.get(id)?, p, feet, look, self.me.fwd)) {
+            self.prev += to - p;
+            (self.me.pos, self.me.fwd) = (to, fwd);
+        }
+    }
+
+    pub(crate) fn body_dig_step(&mut self, now: f64) {
+        let Some((id, _, hit, _)) = self.aim_body.filter(|_| self.body_held && !self.creative) else {
+            self.body_dig = None;
+            return;
+        };
+        let need = self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).map_or(0.0, |d| engine::edit::block_time(d, self.hand_tool()) as f64);
+        let begun = self.body_dig.filter(|&(i, c, _)| (i, c) == (id, hit)).map(|(_, _, t0)| t0);
+        if begun.is_some_and(|t0| now - t0 < need) {
+            return;
+        }
+        let seq = self.pred.fresh();
+        self.link.send(ToServer::Body { seq, id, at: hit.to_array(), material: AIR });
+        // (finished, or at once when shorter than the network's allowance: nothing more until the aim moves on)
+        let done = begun.is_some() || need <= engine::edit::DIG_LAG_S as f64;
+        self.body_dig = Some((id, hit, if done { f64::INFINITY } else { now }));
+        self.swung(now);
+    }
+
     pub(crate) fn dig_step(&mut self, now: f64) {
         // the slot in hand, for the server's tool (ADR 0110)
         if self.hand_sent != Some(self.slot) {
@@ -1889,6 +1931,7 @@ impl App {
             (None, None) => None,
         };
         self.dig_step(self.start.elapsed().as_secs_f64());
+        self.body_dig_step(self.start.elapsed().as_secs_f64());
         self.creative_repeat(self.start.elapsed().as_secs_f64());
         let ghost = ghost.filter(|(s, ..)| s.fits(&self.world)).map(|(s, dig, held)| {
             let colour = match (held, dig) {
@@ -1902,10 +1945,14 @@ impl App {
         let thing = self.aim_thing.filter(|_| self.held.is_none());
         let ghost = ghost.filter(|_| thing.is_none());
         let gpu = self.gpu.as_ref().unwrap();
-        if ghost != self.ghost_of || thing != self.ghost_thing {
-            let verts = match thing {
-                Some((b, th)) => hud::thing_ghost(&self.world, &gpu.still, b, &th, [255, 255, 255, 150]),
-                None => ghost
+        // a rigid body's aimed block (bugs/2026-11-26_14-51-04): drawn each frame, the body may move; red while held
+        let body = self.aim_body.and_then(|(id, _, hit, _)| self.world.rigid.get(id).map(|b| (b, hit)));
+        if body.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing {
+            let colour = if self.body_dig.is_some_and(|d| d.2.is_finite()) { [255, 90, 60, 230] } else { [255, 255, 255, 150] };
+            let verts = match (body, thing) {
+                (Some((b, hit)), _) => hud::body_ghost(&self.world, b, hit, colour),
+                (None, Some((b, th))) => hud::thing_ghost(&self.world, &gpu.still, b, &th, [255, 255, 255, 150]),
+                (None, None) => ghost
                     .map(|(s, c)| {
                         // a block with snow in eighths on it: the outline is the snow's (ADR 0189)
                         let over = Block { body: s.body, face: s.face, pos: s.min + glam::IVec3::Z };
@@ -1917,7 +1964,7 @@ impl App {
                     .unwrap_or_default(),
             };
             gpu.queue.write_buffer(&gpu.ghost_buf, 0, bytemuck::cast_slice(&verts));
-            (self.ghost_n, self.ghost_of, self.ghost_thing) = (verts.len() as u32, ghost, thing);
+            (self.ghost_n, self.ghost_of, self.ghost_thing, self.ghost_body) = (verts.len() as u32, ghost, thing, body.is_some());
         }
         let season = crate::gpu::season_here(&self.world, self.me.pos);
         // the hotbar's nine slots as they lie (ADR 0074), each drawn as the inventory draws it (ADR 0114)

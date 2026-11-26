@@ -87,7 +87,74 @@ fn a_body_is_broken_and_built_on() {
     l.send(body(6, before, AIR));
     s.tick();
     let got = drain(l);
-    assert!(got.contains(&ToClient::Done { seq: 5, ok: true }) && got.contains(&ToClient::Done { seq: 6, ok: true }), "{got:?}");
+    assert!(got.contains(&ToClient::Done { seq: 5, ok: true }) && got.contains(&ToClient::Done { seq: 6, ok: false }), "begun: {got:?}");
+    wait(&mut s, engine::edit::block_time(BLOCKS.get(stone).unwrap(), None));
+    l.send(body(8, before, AIR));
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 8, ok: true }), "broken once held");
     assert_eq!(items::count(&s.clients[0].slots, stone), 0);
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
+/// A survival break of a body's block takes the block's dig time (`edit::block_time`): the first `Body` starts it,
+/// one sent again before its time is refused, one after it breaks the block; loose dirt goes into the slots.
+#[test]
+fn a_survival_break_of_a_body_takes_its_dig_time() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, _) = on_land(&s);
+    let up = phys::up(&s.world, pole);
+    let ground = phys::open_ground(&s.world, pole).expect("land");
+    let at = ground + up * 1.5;
+    let (turn, _) = engine::rigid::cell_turn(&s.world, s.world.block_at(at));
+    let dirt = BLOCKS.id("dirt");
+    let id = s.world.rigid.spawn(glam::IVec3::splat(3), vec![dirt; 27], at, turn, false);
+    for _ in 0..100 {
+        s.tick();
+    }
+    let t = phys::tangent(DVec3::X, up, DVec3::Z);
+    l.send(ToServer::Move { pos: (ground + t * 4.0).to_array(), fwd: t.as_vec3().to_array(), pitch: 0.0 });
+    s.tick();
+    let (_, _, hit, _) = s.world.rigid.aim(ground + up * 6.0, -up, 8.0).expect("the body");
+    let need = engine::edit::block_time(BLOCKS.get(dirt).unwrap(), None) as f64;
+    assert!(need > 0.3, "dirt takes a while by hand: {need} s");
+    let body = |seq| ToServer::Body { seq, id, at: hit.to_array(), material: AIR };
+    l.send(body(1));
+    s.tick();
+    l.send(body(2));
+    s.tick();
+    wait(&mut s, need as f32);
+    l.send(body(3));
+    s.tick();
+    let got = drain(l);
+    let done: Vec<(u32, bool)> = got.iter().filter_map(|m| if let ToClient::Done { seq, ok } = m { Some((*seq, *ok)) } else { None }).collect();
+    assert_eq!(done, [(1, false), (2, false), (3, true)], "started, too soon, broken");
+    assert_eq!((s.world.rigid.get(id).unwrap().cell(hit), items::count(&s.clients[0].slots, dirt)), (AIR, 1));
+}
+
+/// A moving body carries a player standing on it and pushes one in its way (the player steps before the bodies do,
+/// so it is moved by the body's own motion at its feet): the rider keeps its place on the body.
+#[test]
+fn a_moving_body_carries_its_rider() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, _) = on_land(&s);
+    let (id, ground) = build(&mut s, pole);
+    let up = phys::up(&s.world, pole);
+    let t = phys::tangent(DVec3::X, up, DVec3::Z);
+    l.send(ToServer::Move { pos: (ground + up * 3.0).to_array(), fwd: t.as_vec3().to_array(), pitch: 0.0 });
+    l.send(ToServer::Input(Input { fwd: t.as_vec3().to_array(), ..Default::default() }));
+    wait(&mut s, 0.5);
+    let on = |s: &Server| s.world.rigid.get(id).unwrap().to_local(s.clients[0].phys.pos);
+    let start = on(&s);
+    let was = s.world.rigid.get(id).unwrap().pos;
+    // shoved along the ground, turning: it slides and slows on its own friction
+    let b = s.world.rigid.list.iter_mut().find(|b| b.id == id).unwrap();
+    (b.v, b.w, b.asleep) = (t * 4.0, up * 0.5, false);
+    wait(&mut s, 1.0);
+    let moved = (s.world.rigid.get(id).unwrap().pos - was).length();
+    assert!(moved > 0.2, "the body moved {moved} m");
+    let off = (on(&s) - start).length();
+    assert!(off < 0.1, "the rider kept its place on it: {off} m off (the body moved {moved} m)");
+    assert!(!phys::in_a_body(&s.world, s.clients[0].phys.pos));
 }
