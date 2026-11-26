@@ -197,8 +197,14 @@ impl Ground for Solid<'_> {
     fn river(&self, c: Col) -> Option<(f64, f64, f64)> {
         self.water(c).and_then(|w| w.2)
     }
-    fn tide_epoch(&self) -> i64 {
+    fn moment(&self) -> i64 {
         self.tide.map_or(0, |t| t.0)
+    }
+    fn tide(&self, c: Col) -> i64 {
+        // the home's sea alone has a tide (`Solid::at`); in the units its generated sea stands on it (`water_tide`)
+        let Some((_, t)) = self.tide.as_ref().filter(|_| c.body() == 0) else { return 0 };
+        let b = &self.bodies[0];
+        (b.tide_layers(t, b.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5)) * U as f64).round() as i64
     }
     fn g(&self, body: u8) -> f64 {
         // `step` asks for every slot up to `bodies::MAX`, more than a world may have
@@ -206,10 +212,6 @@ impl Ground for Solid<'_> {
             Some(b) if b.gen >= crate::world::REAL => b.interior.surface_g,
             _ => crate::liquid::EARTH_G,
         }
-    }
-    fn tide_top(&self, c: Col) -> i64 {
-        let b = &self.bodies[c.body() as usize];
-        b.sea.map_or(i64::MIN, |s| ((s + b.tide_high / (b.layer_r(s) * b.lnq)) * U as f64) as i64 + 1)
     }
     fn down(&self, acct: u32) -> (u32, f64) {
         // reaches are Terra's baked map's (Luna has none); the map's NONE (to the sea) is the sea's account
