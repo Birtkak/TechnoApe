@@ -453,7 +453,7 @@ held); creative's is unchanged. A full bucket from `/give` holds nothing: poured
 Alternatives rejected: whole blocks only (a spread sea is under a block deep almost everywhere, so it was refused
 nearly always); a wooden bucket (no plank work is watertight yet). Open: a bucket's look (drawn as copper and as ice).
 
-### Tooltip lines in the data, the item viewer's width a setting [draft, 2026-11-26]
+### Tooltip lines in the data, the item viewer's width a setting [0234, 2026-11-26]
 A row of `data/items.toml` or `data/blocks.toml` may carry `tip = ["line", "colour: line"]`: drawn under the
 name in an inventory's tooltip, above what the slot says (uses, stack); a line whose text before its first colon
 is one of `engine::items::TIP_COLOURS` (grey, white, green, red, yellow, gold, blue, purple) is drawn in that colour
