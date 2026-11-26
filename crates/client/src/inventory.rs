@@ -285,6 +285,33 @@ fn the_viewers_width_follows_its_grip_and_fits_the_usual_screen() {
     }
 }
 
+/// The inventory's opening, `t` seconds after it opened: its opacity and how many pixels under its place it
+/// stands; an ease out over `OPEN_S`, whole from then on.
+fn open_ease(t: f32) -> (f32, f32) {
+    let e = 1.0 - (1.0 - (t / OPEN_S).clamp(0.0, 1.0)).powi(3);
+    (e, 14.0 * (1.0 - e))
+}
+const OPEN_S: f32 = 0.16;
+
+#[test]
+fn the_inventory_fades_in_rising_and_then_stands_whole() {
+    assert_eq!(open_ease(0.0), (0.0, 14.0));
+    assert_eq!(open_ease(OPEN_S), (1.0, 0.0));
+    assert_eq!(open_ease(5.0), (1.0, 0.0));
+    let (a, rise) = open_ease(OPEN_S / 2.0);
+    assert!(a > 0.5 && a < 1.0 && rise > 0.0 && rise < 7.0, "eased out: more than half there halfway ({a}, {rise})");
+}
+
+/// A section's heading at (x, y) (over the slots at y) with a hairline of the accent on from it to `right`.
+fn rule(p: &mut hud::Paint, x: f32, y: f32, s: &str, right: f32) {
+    let px = hud::PX * 0.75;
+    p.text_px(x, y - 18.0, &s.to_uppercase(), [CYAN[0], CYAN[1], CYAN[2], 0.85], px);
+    let from = x + s.chars().count() as f32 * hud::ADV * px + 10.0;
+    if right > from {
+        p.rect(from, y - 13.0, right - from, 1.0, [CYAN[0], CYAN[1], CYAN[2], 0.18], 0);
+    }
+}
+
 fn hint_of(screen: Screen) -> &'static str {
     match screen {
         Screen::Creative => HINT_CREATIVE,
@@ -794,6 +821,15 @@ impl App {
         // drawn on a canvas 1 / k as large over the same screen: all of it smaller when the UI is small
         let mut scaled = hud::Paint::new(out.w / l.k, out.h / l.k);
         self.inv_draw_in(&mut scaled, &l, season);
+        // it fades in rising into place (off screen it stands still, so a scripted run's pictures repeat;
+        // motion=1 shows it there, as the menu's)
+        let moving = self.onscreen || self.args.get("motion", 0) == 1;
+        let (a, rise) = open_ease(if moving { self.menu_since.elapsed().as_secs_f32() } else { 1.0 });
+        let dy = 2.0 * rise / scaled.h;
+        for r in &mut scaled.out {
+            r.colour[3] *= a;
+            (r.xy[1], r.xy[3]) = (r.xy[1] - dy, r.xy[3] - dy);
+        }
         out.out.extend(scaled.out);
     }
 
@@ -831,13 +867,16 @@ impl App {
             let name = TABS[k];
             let tx = b[0] + (b[2] - hud::text_width(name)) / 2.0;
             if on {
+                hud::cut(p, b[0] - 1.0, b[1] - 1.0, b[2] + 2.0, b[3] + 4.0, [CYAN[0], CYAN[1], CYAN[2], 0.25]);
                 hud::cut(p, b[0], b[1], b[2], b[3], CYAN);
                 p.text_flat(tx, b[1] + 8.0, name, [0.01, 0.06, 0.12, 1.0], hud::PX);
             } else {
                 let lit = inside(*b, pointer);
-                hud::cut(p, b[0], b[1], b[2], b[3], if lit { [0.16, 0.22, 0.3, 1.0] } else { [0.09, 0.12, 0.17, 0.85] });
-                p.rect(b[0] + 2.0, b[1] + b[3] - 2.0, b[2] - 4.0, 2.0, [CYAN[0], CYAN[1], CYAN[2], 0.35], 0);
-                p.text_px(tx, b[1] + 8.0, name, [0.8, 0.86, 0.92, 1.0], hud::PX);
+                hud::cut(p, b[0], b[1], b[2], b[3], if lit { [0.13, 0.19, 0.27, 1.0] } else { [0.06, 0.085, 0.125, 0.9] });
+                if lit {
+                    p.rect(b[0] + 6.0, b[1] + b[3] - 2.0, b[2] - 12.0, 2.0, CYAN, 0);
+                }
+                p.text_px(tx, b[1] + 8.0, name, if lit { [0.95, 0.97, 1.0, 1.0] } else { [0.62, 0.7, 0.8, 1.0] }, hud::PX);
             }
         }
         if !self.crafting() {
@@ -857,18 +896,18 @@ impl App {
                 let s = format!("Nothing named '{}'", self.inv_query);
                 p.text(l.rows[0] + (l.rows[2] - hud::text_width(&s)) / 2.0, l.rows[1] + l.rows[3] / 2.0 - 10.0, &s, dim);
             }
-            head(p, l.hot[0], l.hot[1], "Hotbar");
+            rule(p, l.hot[0], l.hot[1], "Hotbar", l.hot[0] + l.hot[2]);
             if let Some(&(_, _, wb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)) {
                 head(p, wb[0], wb[1], "Pack");
                 if let Some(d) = self.inv.get(items::WORN).copied().flatten().and_then(|s| ITEMS.get(s.item)) {
-                    head(p, l.rows[0], l.rows[1] + l.rows[3] + 40.0, &format!("{} - {} slots", d.name, d.pack));
+                    rule(p, l.rows[0], l.rows[1] + l.rows[3] + 40.0, &format!("{} - {} slots", d.name, d.pack), l.hot[0] + l.hot[2]);
                 }
             }
             self.viewer_draw(p, l, season, pointer);
         } else {
             let worn = self.inv.get(items::WORN).copied().flatten().and_then(|s| ITEMS.get(s.item));
             match worn {
-                Some(d) => head(p, l.rows[0], l.rows[1], &format!("{} - {} slots", d.name, d.pack)),
+                Some(d) => rule(p, l.rows[0], l.rows[1], &format!("{} - {} slots", d.name, d.pack), l.rows[0] + l.rows[2]),
                 // a block's window has no room for a pack not worn
                 None if self.screen() != Screen::Inventory => {}
                 None => {
@@ -878,7 +917,7 @@ impl App {
                     p.text_px(l.rows[0] + (l.rows[2] - 41.0 * hud::ADV * small) / 2.0, l.rows[1] + l.rows[3] / 2.0 + 18.0, "a basket or a pack in the Pack slot opens rows", [0.55, 0.62, 0.7, 0.6], small);
                 }
             }
-            head(p, l.hot[0], l.hot[1], "Hotbar");
+            rule(p, l.hot[0], l.hot[1], "Hotbar", l.hot[0] + l.hot[2]);
             if l.own[2] > 0.0 {
                 p.rect(l.own[0], l.own[1], l.own[2], l.own[3], INSET, 0);
                 edge(p, l.own, [CYAN[0], CYAN[1], CYAN[2], 0.18]);
@@ -928,7 +967,8 @@ impl App {
                 }
             }
             if let Some(s) = st.filter(|s| s.n > 0) {
-                self.icon(p, s, b[0] + 6.0, b[1] + 6.0, 40.0, season, h != Holder::Grid);
+                let pop = if lit { 3.0 } else { 0.0 };
+                self.icon(p, s, b[0] + 6.0 - pop, b[1] + 6.0 - pop, 40.0 + 2.0 * pop, season, h != Holder::Grid);
                 if lit {
                     hover = Some((h, s, b));
                 }
@@ -958,7 +998,10 @@ impl App {
             let th = hud::LINE + 8.0 + 16.0 * lines.len() as f32;
             let (x, y) = tip_place(b, w, th, room);
             hud::glass(p, x, y, w, th);
-            p.rect(x, y, 2.0, th, CYAN, 0);
+            // edged in its row's first coloured line's colour (the accent when it has none)
+            let tint = lines.iter().map(|l| l.0).find(|c| *c != dim && c[..3] != items::TIP_COLOURS[0].1).unwrap_or(CYAN);
+            edge(p, [x - 1.0, y - 1.0, w + 2.0, th + 2.0], [tint[0], tint[1], tint[2], 0.45]);
+            p.rect(x, y, 2.0, th, tint, 0);
             p.text(x + 10.0, y + 5.0, name, [0.97, 0.97, 0.97, 1.0]);
             for (k, (c, m)) in lines.iter().enumerate() {
                 p.text_px(x + 10.0, y + hud::LINE + 4.0 + 16.0 * k as f32, m, *c, small);
