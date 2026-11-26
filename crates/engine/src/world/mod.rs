@@ -24,6 +24,7 @@ mod edits;
 mod far;
 mod water;
 mod falls;
+pub use falls::FALL_WORK;
 pub use water::*;
 mod generate;
 pub use generate::*;
@@ -718,6 +719,8 @@ pub struct World {
     /// The rigid bodies (ADR 0226): the server's own, stepped each tick; a client's as the server last told it
     /// (`Bodies::news`). Players stand on them and aim at them (bugs/2026-11-26_14-51-04).
     pub rigid: crate::rigid::Bodies,
+    /// Fall lakes being stored a few columns a tick (`World::work_falls`, ADR 0236 stage 1): the server's.
+    pub(crate) fall_jobs: Vec<falls::FallJob>,
 }
 
 /// A body loaded on approach (step 6b): the hash of the map it stands on, the world's seed, and whether its
