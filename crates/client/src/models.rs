@@ -318,9 +318,9 @@ fn mix(id: u32, k: u64) -> u64 {
     (h ^ h >> 31).wrapping_mul(0x94d0_49bb_1331_11eb)
 }
 
-/// A body where one died (ADR 0231): it topples onto its side, its limbs go slack, and after `CORPSE_S` it is
+/// A body where one died (ADR 0231): it falls as a ragdoll (ADR 0232, `crate::ragdoll`) and after `CORPSE_S` it is
 /// gone in a puff (frame.rs). `feet` in its body's frame; a player's figure is fit to the player's height, an
-/// animal drawn at its row's `scale`.
+/// animal drawn at its row's `scale`; `push` its start, m/s in the world's axes (a kill knocks it away).
 #[derive(Clone)]
 pub struct Corpse {
     pub model: String,
@@ -330,36 +330,13 @@ pub struct Corpse {
     pub feet: DVec3,
     pub fwd: DVec3,
     pub scale: f32,
+    pub push: DVec3,
     /// Seconds since it died.
     pub t: f32,
 }
 
-/// How long a body lies, and how long its fall takes.
+/// How long a body lies.
 pub const CORPSE_S: f32 = 3.0;
-const FALL_S: f32 = 0.45;
-
-/// How far a body has toppled `t` seconds after its death (radians): faster as it falls, a quarter turn when it
-/// lands, then a small bounce that dies away.
-pub fn topple(t: f32) -> f32 {
-    let q = std::f32::consts::FRAC_PI_2;
-    if t < FALL_S {
-        return q * (t / FALL_S).powi(2);
-    }
-    let u = t - FALL_S;
-    q - 0.17 * (-u * 7.0).exp() * (u * 14.0).sin().abs()
-}
-
-/// Its parts but the roots gone slack `t` seconds after its death: each turned about its pivot towards an angle
-/// of its own (up to 0.6 rad about x and z, by `id`), overshooting and settling as it falls.
-fn go_limp(m: &Model, poses: &mut [Mat4], id: u32, t: f32) {
-    let k = 1.0 - (-t * 6.0).exp() * (t * 11.0).cos();
-    for (i, p) in m.parts.iter().enumerate().filter(|(_, p)| !p.parent.is_empty()) {
-        let h = mix(id, 100 + i as u64);
-        let r = |s: u32| ((h >> s) & 0xffff) as f32 / 65535.0 - 0.5;
-        let c = Vec3::from(p.pivot);
-        poses[i] = poses[i] * Mat4::from_translation(c) * Mat4::from_rotation_z(r(0) * 1.2 * k) * Mat4::from_rotation_x(r(16) * 1.2 * k) * Mat4::from_translation(-c);
-    }
-}
 
 /// The wound model's frames for one drawn at `whole` in `pose` (its parts' frames) with `hurt`: each a clot
 /// centred on its spot, half in the part.
@@ -466,6 +443,8 @@ pub struct Models {
     /// in its frame (x its right, y up, z its look; from its feet), by (a figure, id).
     pub corpses: Vec<Corpse>,
     pub corpse_mids: std::collections::BTreeMap<(bool, u32), Vec3>,
+    /// Their falls, by (a figure, id).
+    rags: std::collections::BTreeMap<(bool, u32), crate::ragdoll::Rag>,
     pub look: String,
     /// The looks a player can have (ADR 0209), in the order of their names: the same list on every client.
     pub looks: Vec<String>,
@@ -542,6 +521,7 @@ impl Models {
             figures: Vec::new(),
             corpses: Vec::new(),
             corpse_mids: Default::default(),
+            rags: Default::default(),
             look: FIGURE.into(),
             looks: Vec::new(),
             states: Default::default(),
@@ -938,10 +918,12 @@ impl Models {
                 inst[i].push((idle(i), t, cell * self.list[i].0.held(), g.body as u32, 1.0));
             }
         }
-        // the dead (ADR 0231): toppled about the edge of their box they fall towards, limbs slack, at rest pose
-        // (the edge by id: half fall left, half right)
-        let mut limp: std::collections::BTreeMap<(usize, usize), (u32, f32)> = std::collections::BTreeMap::new();
+        // the dead (ADR 0231, 0232): each a ragdoll in its own frame (x its right, y up, z its look, from its feet)
+        // falling onto the ground as it is
+        let mut rag_poses: std::collections::BTreeMap<(usize, usize), Vec<Mat4>> = std::collections::BTreeMap::new();
         self.corpse_mids.clear();
+        // (a fall ahead of its body's time is an earlier death of the same one: it starts again)
+        self.rags.retain(|k, r| self.corpses.iter().any(|c| (c.figure, c.id) == *k && r.t <= c.t + 0.1));
         for c in &self.corpses {
             let Some(m) = by_name(&c.model).or_else(|| if c.figure { by_name(FIGURE) } else { None }) else { continue };
             let (Some(&(cam, turn)), Some(b)) = (cams.get(c.body), world.bodies.get(c.body)) else { continue };
@@ -960,17 +942,29 @@ impl Models {
             } else {
                 Mat4::from_scale(Vec3::splat(c.scale)) * Mat4::from_translation(-FLOOR)
             };
-            // the edge of its box on the side it falls to, from its feet
-            let side = if c.id % 2 == 0 { 1.0 } else { -1.0 };
-            let edge = Vec3::X * fit.transform_point3(if side > 0.0 { hi } else { lo }).x;
-            let fall = Mat4::from_translation(edge) * Mat4::from_rotation_z(-side * topple(c.t)) * Mat4::from_translation(-edge);
-            self.corpse_mids.insert((c.figure, c.id), (fall * fit).transform_point3((lo + hi) * 0.5));
-            let whole = f * fall * fit;
-            limp.insert((m, inst[m].len()), (c.id, c.t));
-            inst[m].push((None, 0.0, whole, c.body as u32, 1.0));
-            let mut pose = l.model.pose(None, 0.0);
-            go_limp(&l.model, &mut pose, c.id, c.t);
-            hurt.extend(wounds_on(&l.model, whole, &pose, c.id, 255).into_iter().map(|w| (w, c.body as u32, 0)));
+            let x = up.cross(z);
+            let rag = self.rags.entry((c.figure, c.id)).or_insert_with(|| {
+                let rest: Vec<Mat4> = l.model.pose(None, 0.0).into_iter().map(|p| fit * p).collect();
+                let size: Vec<Vec3> = l.model.parts.iter().map(|p| Vec3::from(p.size.map(|v| v as f32))).collect();
+                let pivot: Vec<Vec3> = l.model.parts.iter().map(|p| Vec3::from(p.pivot)).collect();
+                let push = Vec3::new(c.push.dot(x) as f32, c.push.dot(up) as f32, c.push.dot(z) as f32);
+                crate::ragdoll::Rag::new(&rest, &size, &l.model.up, &pivot, push, c.id)
+            });
+            // the ground under a point of its frame: the top of the solid block that holds it, as a height in the
+            // frame (each block looked up once a frame)
+            let tops = std::cell::RefCell::new(std::collections::HashMap::new());
+            let ground = |p: Vec3| -> Option<f32> {
+                let w = c.feet + x * p.x as f64 + up * p.y as f64 + z * p.z as f64;
+                let k = world.block_at(w);
+                let top = *tops.borrow_mut().entry(k).or_insert_with(|| BLOCKS.solid(world.block(k)).then(|| b.layer_r(k.pos.z as f64 + 1.0)));
+                top.map(|r| p.y + (r - (w - b.centre).length()) as f32)
+            };
+            rag.run(c.t, &ground);
+            let pose = rag.poses();
+            self.corpse_mids.insert((c.figure, c.id), rag.middle());
+            hurt.extend(wounds_on(&l.model, f, &pose, c.id, 255).into_iter().map(|w| (w, c.body as u32, 0)));
+            rag_poses.insert((m, inst[m].len()), pose);
+            inst[m].push((None, 0.0, f, c.body as u32, 1.0));
         }
         if let Some(w) = by_name(WOUND) {
             for (x, body, pass) in hurt {
@@ -1078,12 +1072,12 @@ impl Models {
                 .iter()
                 .enumerate()
                 .map(|(k, (c, t, _, _, _))| {
-                    let mut p = l.model.pose(c.map(|c| l.model.clips[c].name.as_str()), *t as f32);
+                    let mut p = match rag_poses.remove(&(m, k)) {
+                        Some(p) => p,
+                        None => l.model.pose(c.map(|c| l.model.clips[c].name.as_str()), *t as f32),
+                    };
                     if let Some(w) = tweaks.get(&(m, k)) {
                         tweak(&l.model, &mut p, w.1, w.2);
-                    }
-                    if let Some(&(id, t)) = limp.get(&(m, k)) {
-                        go_limp(&l.model, &mut p, id, t);
                     }
                     p.extend(l.boxes.iter().map(|(part, f)| p[*part] * *f).collect::<Vec<_>>());
                     p
@@ -1250,28 +1244,6 @@ mod tests {
             assert!(on(at.x, s.x) || on(at.y, s.y) || on(at.z, s.z), "{at} on a face of {s}");
         }
         assert_ne!(wound_spots(&m, 8, WOUNDS), all);
-    }
-
-    /// ADR 0231: a body stands at its death, lies a quarter turn over when it lands and never past it, bounces less
-    /// than 10 degrees; its limbs start as they were and go slack, its root never.
-    #[test]
-    fn a_body_falls_onto_its_side_and_goes_slack() {
-        let q = std::f32::consts::FRAC_PI_2;
-        assert_eq!(topple(0.0), 0.0);
-        assert!((topple(FALL_S) - q).abs() < 1e-5);
-        assert!((0..300).map(|k| k as f32 * 0.01).all(|t| (0.0..=q + 1e-5).contains(&topple(t))));
-        assert!((0..200).map(|k| FALL_S + k as f32 * 0.01).all(|t| topple(t) > q - 0.175));
-        let p = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
-        let m = Model::parse("boar.toml", &include_str!("../../../data/models/boar.toml").replace("\r\n", "\n"), &p).unwrap();
-        let rest = m.pose(None, 0.0);
-        let mut at0 = rest.clone();
-        go_limp(&m, &mut at0, 3, 0.0);
-        assert!(at0.iter().zip(&rest).all(|(a, b)| a.abs_diff_eq(*b, 1e-5)), "slack starts from the pose it had");
-        let mut later = rest.clone();
-        go_limp(&m, &mut later, 3, 1.0);
-        let root = m.parts.iter().position(|p| p.parent.is_empty()).unwrap();
-        assert_eq!(later[root], rest[root], "the root stays");
-        assert!(later.iter().zip(&rest).any(|(a, b)| !a.abs_diff_eq(*b, 1e-3)), "the limbs move");
     }
 
     fn furnace(effects: bool) -> Loaded {

@@ -531,6 +531,24 @@ kept as a delta, and not ticked when nobody is near. Design: `docs/design/creatu
   corpse is presentation only).
 - Open: whether this fall reads as a ragdoll (the developer's call, with a GIF); a body on a slope or in water.
 
+### The dead fall as a ragdoll [0232, 2026-11-26]
+- The developer, of 0231's fall: "make it better". The body is now a physics ragdoll on the client
+  (`crate::ragdoll`): each part of its model a rigid body of four verlet points (its box's centre and one along each
+  axis, their six distances held), joined to its parent at the child's pivot (the gap shared out by the pivot's
+  weights in the four points, so parts turn about it), never nearer its parent than 0.6 of their rest distance.
+  120 steps a second, 10 rounds a step, Terra's 9.81 m/s^2, a 0.995 damping a step.
+- Ground: each part's eight box corners are held above the top of the solid block that holds them, from the world
+  as it is (slopes, steps, ledges), each block looked up once a frame. A corner up to 0.3 m under the top is lifted
+  onto it with no speed gained and its fall stopped; one deeper is in a wall's side and goes back across to where
+  it was the step before (a lift to the top would throw the body off at tens of m/s). A part touching keeps 0.55
+  of its slide a step. Settles in about a second. At most 12 steps a frame: a body seen late catches up.
+- Start: a kill knocks the body 2.5 m/s away from this player when they are within 8 m, 1.5 m/s up; a player's
+  death (no killer known) sags it 1.2 m/s to a side by id, a little back and up. Each part gets a turn of its
+  own by id. Presentation only; nothing on the wire changed, so each client's fall can differ.
+- Alternatives rejected: 0231's scripted topple (no ground, no knock, every death alike); 0227's rigid-body solver
+  (the server's, blocks only).
+- Open: water does not hold a body. Cost not yet measured (a few hundred block lookups a frame a body, for 3 s).
+
 ## No longer holds
 
 - 0052's "small plants as models" (`voxel::plant`, the Models page's "Plant..."): removed with the voxel plant
@@ -547,4 +565,6 @@ kept as a delta, and not ticked when nobody is near. Design: `docs/design/creatu
   push and overhang).
 - 0092's "far levels draw no plant blocks (only `Tile::trees`)": replaced by 0100's canopy as ground.
 - 0091's voxel grass tuft, fern and flower models: replaced by painted planes of the same ADR.
+- 0231's scripted fall (`topple`, `go_limp`: a quarter turn about the box's edge, limbs slack towards set angles):
+  replaced by 0232's ragdoll.
 - 0091's short grass 0.4 m in all four outlines: replaced by 0099.
