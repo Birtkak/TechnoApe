@@ -620,6 +620,13 @@ impl App {
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
             }
             "f3" => self.f3 = !self.f3,
+            // the last 30 s to clips/<UTC time>.gif (ADR 0228); the chat says when it is written
+            "f8" => {
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                if self.clips.as_ref().is_some_and(|c| !c.save(format!("clips/{}.gif", sys::utc_stamp(now)))) {
+                    self.note("A clip is still being saved".into());
+                }
+            }
             // first person, from behind, from the front (ADR 0208)
             "f5" => self.person = (self.person + 1) % 3,
             // . and , step the time warp ten times up or down (the server's /timewarp answers)

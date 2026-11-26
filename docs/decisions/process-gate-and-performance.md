@@ -103,6 +103,19 @@ optimisation batches, features-first and sharing the PC. What holds today. Numbe
   that samples its cells draws it, `Streamer::shows`). The gate plays a scripted 10 s run (`acts=`): every click must show
   within 16.7 ms and 0 corrections are allowed. Landing jerk is reported, not gated [0018].
 - New controls get an `act` for `acts=` scripts [0018].
+
+### GIF clips of the last 30 s [0228, 2026-11-26]
+Play keeps the last 30 s as 480 px wide RGB frames at 12 fps (361 at most, 140 MB of RAM); F8 (the Keys page's
+"Save the last 30 s as a GIF") writes them to `clips/<UTC time>.gif` and the chat says where. Any run with
+`gif=out/x.gif` keeps them too and writes the run's last 30 s at its end: the way to show motion to the developer
+away from home, sent as a file (a moving 30 s clip about 10.5 MB, under the 30 MiB a file over Remote Control).
+The frame thread copies the frame to one of 3 readback buffers and maps it, never waits (no buffer free: the frame
+is skipped); the map's callback hands it to a `clips` thread that box-filters it down. A save encodes on its own
+thread: pixels within 6 of what the GIF already shows are left transparent, each frame gets its own 255-colour
+NeuQuant palette, frames quantised and LZW-packed in parallel, delays from the frames' times. Library: the `gif`
+crate (0.14, with its `color_quant`), the one `image` would bring for GIFs.
+Alternatives rejected: `image`'s GIF encoder (its transparency index can also be an opaque colour's, and it has no
+parallel LZW); quantising each frame as it comes (the ring would hold less, but a core would do it all game long).
 - **The gate** (`bash tools/check.sh`, the fast and full tiers and their times are in CLAUDE.md) runs `cargo test`, a
   soak on a fresh seed with recording, the replay of that recording (determinism and the recorder at once), the quick
   benchmark runs held to the speed guard (budget in all, no missing chunks in `fly`), the fixed viewpoints and the feel

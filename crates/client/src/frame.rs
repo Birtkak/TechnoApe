@@ -96,6 +96,9 @@ impl App {
         if self.done {
             return;
         }
+        while let Some(line) = self.clips.as_ref().and_then(|c| c.said.try_recv().ok()) {
+            self.note(line);
+        }
         // the Studio's view (ADR 0049): its commands first
         if self.run == "view" {
             self.view_take();
@@ -1619,6 +1622,18 @@ impl App {
         // F9: this frame, without the form, is the report's screenshot
         let bug_now = self.bug_grab && gpu.capture.is_some();
         let view_now = self.view.as_ref().is_some_and(|v| v.wants()) && self.loaded_at.is_some();
+        // a clip's frame (ADR 0228): its own buffer, mapped after the submit, read on the clips thread
+        let clip_slot = self.clips.as_mut().filter(|_| self.loaded_at.is_some()).and_then(|c| c.due(t, &gpu.device));
+        if let (Some(i), Some(c)) = (clip_slot, &self.clips) {
+            enc.copy_texture_to_buffer(
+                frame.texture.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer: c.buf(i),
+                    layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row_bytes()), rows_per_image: Some(h()) },
+                },
+                wgpu::Extent3d { width: w(), height: h(), depth_or_array_layers: 1 },
+            );
+        }
         if cap_now || bug_now || view_now {
             enc.copy_texture_to_buffer(
                 frame.texture.as_image_copy(),
@@ -1634,6 +1649,9 @@ impl App {
         gpu.queue.submit([enc.finish()]);
         let sub = tsub.elapsed().as_secs_f64();
         lap!("submit");
+        if let (Some(i), Some(c)) = (clip_slot, &mut self.clips) {
+            c.sent(i, t, matches!(gpu.config.format, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb));
+        }
         if let (Some(i), Some((_, _, ring))) = (ts_use, &gpu.ts) {
             let f = ring[i].1.clone();
             f.store(false, Ordering::Release);
