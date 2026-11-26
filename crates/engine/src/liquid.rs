@@ -380,8 +380,12 @@ pub struct Node {
     /// The tide's equilibrium in its column (`Ground::tide`, taken each second by `relay`), units: it flows by its
     /// head less this. And the tide it was last laid at rest by (`flatten`, or falling asleep): `relay` lays it
     /// again when the tide has moved BAND since.
+    /// shortcut: open lakes and rivers have no tide in their generated level, so a stored edge against one is held
+    /// untided while the body behind it flows by head less tide (2 units on Terra); give generation's lakes the
+    /// formula too if a body with a large tide gets lakes.
     /// shortcut: `laid` is not saved, so a loaded world may lay a sleeping body again a second apart from the
-    /// running one; only with a tide over BAND (Terra's is 2 units), save it if such a world needs exact replays.
+    /// running one: only with a tide over BAND, which today's Terra never has (2 units) but a world of a generation
+    /// before real gravity does (6.3 mm, 26 units); save it if such a world needs exact replays from a save.
     eta: i32,
     laid: i32,
 }
@@ -2391,7 +2395,7 @@ impl Liquids {
                 continue;
             }
             match self.gather(g, a, &mut seen) {
-                Some((body, sea)) if body.iter().all(|&b| self.nodes[b as usize].quiet == u16::MAX) => self.lay(g, &body, sea),
+                Some((body, sea)) if body.iter().all(|&b| self.nodes[b as usize].quiet == u16::MAX) => self.lay(&body, sea),
                 Some(_) => {}
                 None => self.wake(a),
             }
@@ -2456,7 +2460,7 @@ impl Liquids {
                 continue;
             }
             let near = sea.is_some();
-            self.lay(g, &body, sea);
+            self.lay(&body, sea);
             if near {
                 // columns back to what generation gives, wet or the dry shore around them, are not stored
                 for &a in &body {
@@ -2521,7 +2525,7 @@ impl Liquids {
     }
 
     /// Lays a calm `body` (`gather`) at rest, asleep (`flatten`), its layers sorted again.
-    fn lay(&mut self, _g: &impl Ground, body: &[u32], sea: Option<(i64, u32)>) {
+    fn lay(&mut self, body: &[u32], sea: Option<(i64, u32)>) {
         self.flatten(body, sea);
         if self.other {
             let mut cols: Vec<Col> = body.iter().filter(|&&a| self.nodes[a as usize].stack > 1).map(|&a| self.nodes[a as usize].col).collect();
