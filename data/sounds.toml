@@ -150,6 +150,78 @@ layer = [
   { wave = "noise", freq = [600, 350], q = 0.8, decay = 0.05, gain = 0.4, delay = 0.095 },
 ]
 
+# --- plants (shrubs, reed, leaves, and a cut plant of the ground's): a dry rustle and a stem's snap
+# (bug report 2026-11-26_14-46-24) ---
+[[sound]]
+name = "dig.plant"
+bus = "world"
+gain = 0.45
+variants = 4
+pitch = 0.12
+layer = [
+  { wave = "noise", freq = [2600, 4800], q = 0.8, attack = 0.012, decay = 0.17 },
+  { wave = "noise", freq = [3800, 1800], q = 1.4, attack = 0.001, decay = 0.015, gain = 0.8, delay = 0.035 },
+  { wave = "noise", freq = [4200, 3000], q = 0.9, attack = 0.02, decay = 0.12, gain = 0.5, delay = 0.09 },
+]
+chain = [{ highpass = 350 }]
+
+[[sound]]
+name = "place.plant"
+bus = "world"
+gain = 0.35
+variants = 3
+pitch = 0.1
+layer = [
+  { wave = "noise", freq = [2400, 3800], q = 0.8, attack = 0.01, decay = 0.1 },
+  { wave = "noise", freq = [900, 500], q = 0.8, decay = 0.05, gain = 0.4 },
+]
+chain = [{ highpass = 250 }]
+
+[[sound]]
+name = "step.plant"
+bus = "steps"
+reach = 16
+gain = 0.2
+variants = 8
+pitch = 0.12
+layer = [
+  { wave = "noise", freq = [2200, 3600], q = 0.9, attack = 0.015, decay = 0.1 },
+  { wave = "noise", freq = [3000, 2000], q = 1.0, attack = 0.01, decay = 0.07, gain = 0.6, delay = 0.08 },
+]
+chain = [{ highpass = 300 }]
+
+# --- water (bug report 2026-11-26_14-48-01): `step.water` for wading on any ground; `splash` for feet
+# going in fast, louder and lower the faster ---
+[[sound]]
+name = "step.water"
+bus = "steps"
+reach = 18
+gain = 0.3
+variants = 8
+pitch = 0.14
+layer = [
+  { wave = "noise", freq = [900, 450], q = 0.7, attack = 0.008, decay = 0.12 },
+  { wave = "noise", freq = [3200, 1900], q = 0.8, attack = 0.02, decay = 0.18, gain = 0.45, delay = 0.03 },
+  { wave = "sine", freq = [500, 1100], decay = 0.045, gain = 0.15, delay = 0.11 },
+]
+chain = [{ highpass = 120 }]
+
+[[sound]]
+name = "splash"
+bus = "world"
+reach = 30
+gain = 0.7
+variants = 4
+pitch = 0.08
+layer = [
+  { wave = "sine", freq = [220, 80], decay = 0.14, gain = 0.6 },
+  { wave = "noise", freq = [1500, 450], q = 0.7, attack = 0.006, decay = 0.35 },
+  { wave = "noise", freq = [4500, 2200], q = 0.7, attack = 0.03, decay = 0.55, gain = 0.5, delay = 0.03 },
+  { wave = "sine", freq = [700, 1500], decay = 0.05, gain = 0.12, delay = 0.3 },
+  { wave = "sine", freq = [950, 1900], decay = 0.04, gain = 0.08, delay = 0.42 },
+]
+chain = [{ lowpass = 6000 }]
+
 # --- metal: it rings ---
 [[sound]]
 name = "dig.metal"
