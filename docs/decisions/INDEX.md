@@ -102,7 +102,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0091 | Plants of crossed painted planes | [plants-and-creatures.md](plants-and-creatures.md) - Small plants | amended by 0099 |
 | 0092 | Trees with branches, tiers, sizes and more species | [plants-and-creatures.md](plants-and-creatures.md) - Trees of the planet | amended by 0100 |
 | 0093 | Mining (a): rock digs into rubble, small stacks | [mining-and-digging.md](mining-and-digging.md) - Rubble | in force |
-| 0094 | Mining (b): cracks in the rock and the drop along them | [mining-and-digging.md](mining-and-digging.md) - Cracks and the drop along them | in force |
+| 0094 | Mining (b): cracks in the rock and the drop along them | [mining-and-digging.md](mining-and-digging.md) - Cracks and the drop along them | its look replaced by 0233 |
 | 0095 | The changed rock around ore bodies | [rock-minerals-and-ore.md](rock-minerals-and-ore.md) - Alteration halos | in force |
 | 0096 | Features first, speed in batches; sharing the PC | [process-gate-and-performance.md](process-gate-and-performance.md) - Sharing the PC | in force |
 | 0097 | Flint: on the ground by water and limestone, and inside gravel | [mining-and-digging.md](mining-and-digging.md) - Flint | in force |
@@ -241,3 +241,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0230 | The meteorite: crater by the Collins et al. scaling law, bowl a fifth as deep, impactor in the floor, 160 ejecta bodies and the rest laid as rim and blanket by (R/r)^3, `/meteor`, F10 row, `run=impact`, `Event::Meteor`/`Impact` | [physics-and-destruction.md](physics-and-destruction.md) - The meteorite | in force |
 | 0231 | The dead fall and go: `Event::Killed`, `Died` on `/hurt`, a made-up ragdoll (topple onto the side, limbs slack) for 3 s, then a white puff | [plants-and-creatures.md](plants-and-creatures.md) - The dead fall and go | in force; its fall replaced by 0232 |
 | 0232 | The dead fall as a ragdoll: each model part four verlet points held rigid, joined at pivots, its box corners on the real ground, a kill knocks it away; client only | [plants-and-creatures.md](plants-and-creatures.md) - The dead fall as a ragdoll | in force |
+| 0233 | The view model drawn in front (its depth in the nearest tenth), hafted tools held head ahead, the sun's glint on water by the half vector, no crack or bedding lines on rock | [rendering-and-lighting.md](rendering-and-lighting.md) - View model, tools in hand, the sun's glint, no seams | in force |
