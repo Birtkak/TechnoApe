@@ -295,36 +295,8 @@ fn texel_a(mat: u32, dir: u32, cell: vec3i, t: vec2f, hgt: f32, sn: vec3f) -> ve
             c = vec4f(pattern_texel(lk, dir, cell, x, y, h, tone), select(1.0, glass_pane(x, y), is_glass(m)));
         }
     }
-    // a crack along an edge of the face (bits 20-23 of a rock's quad, u-, u+, v-, v+; a cutout block's are its twigs'; mesh.rs, ADR 0094): a dark line a
-    // texel wide on the edge, so the two faces beside a crack draw it as one line two texels wide
-    let ck = (mat >> 20u) & 15u;
-    if (ck != 0u && !cutout) {
-        let e = i32(n) - 1;
-        if (((ck & 1u) != 0u && ti.x == 0) || ((ck & 2u) != 0u && ti.x == e) || ((ck & 4u) != 0u && ti.y == 0) || ((ck & 8u) != 0u && ti.y == e)) {
-            c = vec4f(c.rgb * 0.3, c.a);
-        }
-    }
-    // a bedding plane across a side face (bits 24-31 of a rock's quad; a joining block's are its sides): its texel row
-    // at the face's low end + 8, the rows it climbs to the high end + 4 in the top three (`crack::bed`): neighbouring faces share their edges' rows, so the line runs
-    // on along the wall and tilts with the fold
-    let bd = select(mat >> 24u, 0u, joins);
-    if (bd != 0u && dir < 4u && !cutout) {
-        let ai = select(ti.x, ti.y, dir / 2u == 1u);
-        let along = (f32(ai) + 0.5) / n;
-        let row = floor(f32(i32(bd & 31u) - 8) + f32(i32(bd >> 5u) - 4) * along + 0.5);
-        // a groove between two beds, not a ruled line: its depth varies by the texel, it closes for a few texels
-        // here and there, the bed above shades it and the lower bed's lip catches the light.
-        // shortcut: the shade and the lip stop at the cell's edge, so a line on a cell's first or last row has one of them
-        let d = floor(hgt * n) - row;
-        let shut = hash(cell * i32(n) + vec3i(ai / 3, 13, i32(dir))) < 0.18;
-        if (d == 0.0) {
-            c = vec4f(c.rgb * select(0.4 + 0.22 * h, 0.82, shut), c.a);
-        } else if (d == 1.0) {
-            c = vec4f(c.rgb * 0.87, c.a);
-        } else if (d == -1.0 && !shut) {
-            c = vec4f(c.rgb * 1.1, c.a);
-        }
-    }
+    // (the cracks' lines along a rock face's edges and its bedding planes across it, ADR 0094, are no longer
+    // drawn: the developer did not like the seams, bug 2026-11-26_14-47-28; the mesher still marks them)
     // a block a season paints (bit 9 of its size, `looks_of`): the two nearest seasons' rows, each its paint of
     // this face or else the look above, mixed as look_in mixes; a row without paint is the summer look's face,
     // so a grass side a season does not paint stays its side block's
