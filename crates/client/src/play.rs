@@ -1076,7 +1076,7 @@ impl App {
                 self.chat_line(format!("> {line}"));
             }
             // /guide [name] opens a guide (ADR 0237), alone lists them
-            if let Some(n) = line.strip_prefix("/guide") {
+            if let Some(n) = line.strip_prefix("/guide").filter(|n| n.is_empty() || n.starts_with(' ')) {
                 match n.trim() {
                     "" => {
                         let all: Vec<String> = self.guide.guides.0.iter().map(|g| g.name.clone()).collect();

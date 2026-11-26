@@ -144,6 +144,9 @@ impl Guide {
             if s.text.trim().is_empty() {
                 return Err(at("no text".into()));
             }
+            if s.wait.is_some_and(|w| !(0.0..=60.0).contains(&w)) {
+                return Err(at(format!("wait {:?}: 0 to 60 seconds", s.wait.unwrap())));
+            }
             let read = s.wait.unwrap_or((1.5 + s.text.chars().count() as f32 / 18.0).min(8.0));
             let length = changes.len() as f32 * EVERY + if changes.is_empty() { 0.0 } else { FALL } + read;
             steps.push(Step { text: s.text, changes, callouts: s.callout, highlights: s.highlight, states: s.state, length });
@@ -257,6 +260,8 @@ wait = 1.0
         assert!(bad("block = \"granite\"", "block = \"cheese\"").contains("cheese"));
         assert!(bad("size = [3, 2, 3]", "size = [0, 2, 3]").contains("size"));
         assert!(bad("wait = 1.0", "wiat = 1.0").contains("wiat"), "an unknown key is an error");
+        assert!(bad("wait = 1.0", "wait = -1.0").contains("wait"), "a wait under 0 is refused");
+        assert!(bad("wait = 1.0", "wait = nan").contains("wait"), "and not a number");
     }
 
     #[test]

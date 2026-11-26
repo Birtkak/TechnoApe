@@ -27,8 +27,9 @@ const HINT: &str = "Drag: turn   Wheel: zoom   Left/Right: step   Space: pause  
 pub struct State {
     pub guides: Guides,
     pub open: Option<Open>,
-    /// When the guide key went down, while it is held outside a guide.
-    pub hold: Option<Instant>,
+    /// While the guide key is held outside a guide: since when it has been over the thing it is over now, and that
+    /// thing (the hold starts again when the thing changes).
+    pub hold: Option<(Instant, Option<String>)>,
     /// The item or block under the pointer in the inventory this frame (`inv_draw` sets it).
     pub hovered: std::cell::Cell<Option<u16>>,
 }
@@ -238,7 +239,8 @@ pub fn draw(c: &mut Canvas, cam: &Cam, g: &Guide, scene: &Scene, highlights: &[[
     }
     let model_of = |id: u16| BLOCKS.get(id).and_then(|d| d.model.as_deref()).and_then(|n| looks.models.iter().find(|m| m.name == n).copied());
     // a cell hides its neighbour's face when it is a whole opaque cube in its place
-    let whole = |k: [i32; 3]| cells.iter().any(|&(c, id, f)| c == k && f >= 1.0 && BLOCKS.opaque(id) && model_of(id).is_none());
+    let solid: std::collections::HashSet<[i32; 3]> = cells.iter().filter(|&&(_, id, f)| f >= 1.0 && BLOCKS.opaque(id) && model_of(id).is_none()).map(|c| c.0).collect();
+    let whole = |k: [i32; 3]| solid.contains(&k);
     for &(cell, id, fallen) in &cells {
         let Some(d) = BLOCKS.get(id) else { continue };
         let lift = (1.0 - fallen) * (1.0 - fallen) * 1.2;
@@ -351,7 +353,7 @@ impl App {
         if down && self.menu == Some(Menu::Guide) {
             return self.guide_close();
         }
-        self.guide.hold = down.then(Instant::now);
+        self.guide.hold = down.then(|| (Instant::now(), self.guide_target()));
     }
 
     /// The thing whose guide the held key would open: the item under the pointer in the inventory, the block
@@ -369,14 +371,25 @@ impl App {
 
     /// How far the key's hold is (0..1) while the thing under it has a guide.
     pub(crate) fn guide_holding(&self) -> Option<f32> {
-        let since = self.guide.hold?.elapsed().as_secs_f32();
-        self.guide_target().and_then(|t| self.guide.guides.of(&t))?;
+        let (since, on) = self.guide.hold.as_ref()?;
+        self.guide.guides.of(on.as_deref()?)?;
+        let since = since.elapsed().as_secs_f32();
         Some((since / HOLD).min(1.0))
     }
 
     /// A frame: a hold come to its end opens its guide; the open guide's time moves on, a step to the next at its
     /// end (the last holds at its end).
     pub(crate) fn guide_update(&mut self) {
+        // a key let go where it was not seen (a menu, the chat, another window) holds nothing
+        if !matches!(self.menu, None | Some(Menu::Inventory)) || self.typing.is_some() {
+            self.guide.hold = None;
+        }
+        if self.guide.hold.is_some() {
+            let target = self.guide_target();
+            if self.guide.hold.as_ref().is_some_and(|h| h.1 != target) {
+                self.guide.hold = Some((Instant::now(), target));
+            }
+        }
         if self.guide_holding().is_some_and(|f| f >= 1.0) {
             self.guide.hold = None;
             if let Some(g) = self.guide_target().and_then(|t| self.guide.guides.of(&t).map(|g| g.name.clone())) {
@@ -506,7 +519,7 @@ impl App {
             let (ax, ay) = (px + at.x * PIC, py + at.y * PIC);
             let text = keyed(&co.text, &self.settings);
             let tw = hud::text_width(&text) + 16.0;
-            let bx = (ax + if ax > px + cw as f32 * PIC / 2.0 { -tw - 40.0 } else { 40.0 }).clamp(px, px + cw as f32 * PIC - tw);
+            let bx = (ax + if ax > px + cw as f32 * PIC / 2.0 { -tw - 40.0 } else { 40.0 }).min(px + cw as f32 * PIC - tw).max(px);
             let by = (ay - 70.0 - k as f32 * 34.0).max(py + 4.0);
             let gold = [1.0, 0.82, 0.35, 1.0];
             let (lx, ly) = (if bx + tw / 2.0 < ax { bx + tw } else { bx }, by + 13.0);
@@ -530,7 +543,7 @@ impl App {
             p.rect(b[0], b[1], b[2], b[3], c, 0);
         }
         // how far this step is
-        let f = (o.t / step.length).min(1.0);
+        let f = (o.t / step.length.max(0.01)).min(1.0);
         p.rect(x + 20.0, y + h - 12.0, (w - 40.0) * f, 2.0, [1.0, 0.82, 0.35, 0.6], 0);
         let hint_px = hud::PX * 0.75;
         p.text_px(x + w - 20.0 - HINT.len() as f32 * hud::ADV * hint_px, y + h - 52.0, HINT, [0.6, 0.62, 0.66, 1.0], hint_px);
@@ -547,6 +560,10 @@ impl App {
 
     /// The tooltip's line for an item with a guide.
     pub(crate) fn guide_tip(&self, item: u16) -> Option<String> {
+        // (G types on creative's search tab)
+        if self.inv_tab == crate::inventory::SEARCH {
+            return None;
+        }
         self.guide.guides.of(engine::items::ITEMS.name(item))?;
         let key = settings::ACTS.iter().position(|d| d.key == "guide").and_then(|k| self.settings.binds[k].iter().flatten().next().map(|b| b.label()))?;
         Some(format!("hold {key}: its guide"))

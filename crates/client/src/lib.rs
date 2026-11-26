@@ -162,9 +162,12 @@ impl ApplicationHandler for App {
                 }
                 // the guide's key (ADR 0237): held over a thing opens its guide, in a guide it closes it (not while
                 // creative's search tab types)
+                // (in the world the key's other actions still go through `bind_event`)
                 if !repeat && self.settings.acts_of(Bind::Key(code)).any(|a| a == settings::Act::Guide) && !(self.menu == Some(Menu::Inventory) && self.inv_tab == inventory::SEARCH) && matches!(self.menu, None | Some(Menu::Inventory | Menu::Guide)) {
                     self.guide_key(state == ElementState::Pressed);
-                    return;
+                    if self.menu.is_some() {
+                        return;
+                    }
                 }
                 if self.menu == Some(Menu::Inventory) && state == ElementState::Pressed {
                     // the inventory (ADR 0075): its key or Esc closes it; on creative's search tab the keys type
@@ -270,6 +273,7 @@ impl ApplicationHandler for App {
                 // through an alt-tab sprinted on)
                 if !f {
                     self.keys.clear();
+                    self.guide.hold = None;
                     // nor a button: creative's held dig or place would go on every quarter second
                     self.repeat = None;
                     self.dig_again = false;
