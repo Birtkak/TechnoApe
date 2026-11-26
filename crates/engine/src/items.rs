@@ -29,6 +29,9 @@ pub const SLOTS: usize = CRAFT_AT + CRAFT;
 /// while its 3 x 3 counts: the server's rule, which the client keeps too.
 pub const BENCH_REACH: f64 = 6.0;
 
+/// A pile can be opened, or a thing put down into one, from this far (m): the server's rule, which the client keeps too.
+pub const PILE_REACH: f64 = 4.0;
+
 /// Whether grid cell k (0..9) is in the inventory's 2 x 2.
 pub fn in_two(k: usize) -> bool {
     k % 3 < 2 && k / 3 < 2

@@ -67,8 +67,8 @@ impl Server {
             if !self.sky.is_empty() {
                 link.send(ToClient::Sky { t: self.world.time, all: self.sky.clone(), changed: Vec::new() });
             }
-            if !self.rigid.list.is_empty() {
-                link.send(ToClient::Rigid { full: self.rigid.list.clone(), poses: Vec::new(), gone: Vec::new() });
+            if !self.world.rigid.list.is_empty() {
+                link.send(ToClient::Rigid { full: self.world.rigid.list.clone(), poses: Vec::new(), gone: Vec::new() });
             }
             let piles: Vec<(Block, Vec<Slot>)> = self.piles.iter().map(|(k, p)| (unkey(*k), p.slots.clone())).collect();
             for part in piles.chunks(EDITS_PART) {
@@ -111,6 +111,7 @@ impl Server {
                 was: DVec3::ZERO,
                 sent: None,
                 drink: None,
+                laid: Vec::new(),
                 hold: edit::Hold::default(),
                 animals: FxMap::default(),
                 hand: 0,
@@ -337,6 +338,12 @@ impl Server {
                     Recv::Msg(ToServer::Strike(at)) => self.strike(i, at),
                     Recv::Msg(ToServer::Eat) => self.eat(i),
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
+                    Recv::Msg(ToServer::Body { seq, id, at, material }) => {
+                        let ok = self.body_edit(i, id, glam::IVec3::from_array(at), material);
+                        self.clients[i].done.push((seq, ok));
+                        self.clients[i].swing = self.clients[i].swing.wrapping_add(ok as u8);
+                        self.clients[i].inv_dirty = true;
+                    }
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
@@ -429,14 +436,17 @@ impl Server {
         }
         // rigid bodies (ADR 0226): they move, and debris at rest goes back into the grid as this tick's edits, so the
         // falls below wake over it
+        // (out of the world while they step: they read its ground)
+        let mut rigid = std::mem::take(&mut self.world.rigid);
         for (b, _) in &changed {
-            self.rigid.wake_near(&self.world, *b);
+            rigid.wake_near(&self.world, *b);
         }
-        let was: Vec<u32> = self.rigid.list.iter().filter(|b| !b.asleep).map(|b| b.id).collect();
-        self.rigid.step(&self.world);
+        let was: Vec<u32> = rigid.list.iter().filter(|b| !b.asleep).map(|b| b.id).collect();
+        rigid.step(&self.world);
         // a body that moved this tick: awake as it began, or woken in it by a strike
-        let moving: Vec<u32> = self.rigid.list.iter().filter(|b| !b.asleep || was.contains(&b.id)).map(|b| b.id).collect();
-        self.rigid.settle(&mut self.world, &mut changed);
+        let moving: Vec<u32> = rigid.list.iter().filter(|b| !b.asleep || was.contains(&b.id)).map(|b| b.id).collect();
+        rigid.settle(&mut self.world, &mut changed);
+        self.world.rigid = rigid;
         // loose blocks wake where this tick's edits changed the world, then fall and slide (ADR 0079), through
         // a player too: `live` takes the breath of one buried to the eyes
         for (b, _) in &changed {
@@ -899,12 +909,12 @@ impl Server {
     /// The bodies' news to every client (ADR 0226): the ones made since the last tick whole, the poses of those that
     /// were awake as this tick began (one that fell asleep sends where it stopped), the ids of those gone.
     fn send_rigid(&mut self, moving: &[u32]) {
-        let (born, gone) = self.rigid.take_news();
-        let full: Vec<engine::rigid::Rigid> = born.iter().filter_map(|id| self.rigid.get(*id).cloned()).collect();
+        let (born, gone) = self.world.rigid.take_news();
+        let full: Vec<engine::rigid::Rigid> = born.iter().filter_map(|id| self.world.rigid.get(*id).cloned()).collect();
         let poses: Vec<(u32, [f64; 3], [f64; 4])> = moving
             .iter()
             .filter(|id| !born.contains(id))
-            .filter_map(|id| self.rigid.get(*id))
+            .filter_map(|id| self.world.rigid.get(*id))
             .map(|b| (b.id, b.pos.to_array(), b.rot.to_array()))
             .collect();
         if full.is_empty() && poses.is_empty() && gone.is_empty() {

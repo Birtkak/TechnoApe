@@ -267,3 +267,29 @@ fn a_spectator_is_no_player_to_the_herds_or_the_harm_but_keeps_them_awake() {
     s.tick();
     assert_eq!(s.clients[0].vitals.health, vitals::MAX);
 }
+
+/// Leaving the mode for creative keeps the camera's place when the box is free there: creative flies, so it is not
+/// dropped to the ground (bugs/2026-11-26_15-00-57: 270 m up, it came down far under where it had looked from);
+/// in rock it still comes out on the open ground.
+#[test]
+fn leaving_spectator_for_creative_stays_where_the_camera_is() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, t) = spectator(&mut s, l);
+    let up = phys::up(&s.world, pole);
+    let high = pole + up * 40.0 + t * 3.0;
+    l.send(ToServer::Move { pos: high.to_array(), fwd: t.as_vec3().to_array(), pitch: 0.0 });
+    l.send(ToServer::Chat("/playmode creative".into()));
+    s.tick();
+    let c = &s.clients[0];
+    assert!(!c.spectator && c.creative);
+    assert!((c.phys.pos - high).length() < 1e-6, "{} m from the camera", (c.phys.pos - high).length());
+    // in rock: out on the open ground over it
+    l.send(ToServer::Chat("/playmode spectator".into()));
+    l.send(ToServer::Move { pos: (pole - up * 8.0).to_array(), fwd: t.as_vec3().to_array(), pitch: 0.0 });
+    s.tick();
+    assert!(phys::inside(&s.world, &s.clients[0].phys), "in the rock");
+    l.send(ToServer::Chat("/playmode creative".into()));
+    s.tick();
+    assert!((s.clients[0].phys.pos - ground(&s, pole)).length() < 0.5, "on the open ground");
+}

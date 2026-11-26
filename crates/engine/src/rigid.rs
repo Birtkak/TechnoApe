@@ -168,8 +168,71 @@ impl Rigid {
         self.pos + self.rot * (p - self.sh().com)
     }
 
-    fn to_local(&self, p: DVec3) -> DVec3 {
+    /// A point in shared coordinates in the body's cell coordinates.
+    pub fn to_local(&self, p: DVec3) -> DVec3 {
         self.rot.inverse() * (p - self.pos) + self.sh().com
+    }
+
+    /// Sets cell `c` to block `m` (a break: `AIR`; a place: a cell outside the box grows it), every other block
+    /// staying where it is in the world: the box and the centre of mass move with it (bugs/2026-11-26_14-51-04).
+    /// False when the box would pass `MAX_CELLS`.
+    pub fn set_cell(&mut self, c: IVec3, m: u16) -> bool {
+        let old_com = self.shape().com;
+        let (lo, hi) = (c.min(IVec3::ZERO), (c + IVec3::ONE).max(self.dims));
+        let dims = hi - lo;
+        if (dims.x as i64 * dims.y as i64 * dims.z as i64) as usize > MAX_CELLS {
+            return false;
+        }
+        if dims != self.dims {
+            let mut cells = vec![AIR; (dims.x * dims.y * dims.z) as usize];
+            for z in 0..self.dims.z {
+                for y in 0..self.dims.y {
+                    for x in 0..self.dims.x {
+                        let n = IVec3::new(x, y, z) - lo;
+                        cells[((n.z * dims.y + n.y) * dims.x + n.x) as usize] = self.cell(IVec3::new(x, y, z));
+                    }
+                }
+            }
+            (self.cells, self.dims) = (cells, dims);
+        }
+        let n = c - lo;
+        self.cells[((n.z * dims.y + n.y) * dims.x + n.x) as usize] = m;
+        self.shape = None;
+        // a cell's world point stays: pos' + rot (q - lo - com') = pos + rot (q - com)
+        let com = self.shape().com;
+        self.pos += self.rot * (lo.as_dvec3() + com - old_com);
+        (self.asleep, self.idle) = (false, 0.0);
+        true
+    }
+
+    /// Where a ray from `eye` along unit `dir` first meets a solid block of the body within `reach` metres: the
+    /// distance, that cell and the cell before it (the face it came through), by a walk along the grid.
+    pub fn aim(&self, eye: DVec3, dir: DVec3, reach: f64) -> Option<(f64, IVec3, IVec3)> {
+        let sh = self.shape.as_ref()?;
+        if (self.pos - eye).length() > sh.radius + reach + 1.0 {
+            return None;
+        }
+        let (o, d) = (self.to_local(eye), self.rot.inverse() * dir);
+        let mut c = o.floor().as_ivec3();
+        let step = IVec3::new(d.x.signum() as i32, d.y.signum() as i32, d.z.signum() as i32);
+        let next = |k: usize| {
+            let (o, d, c) = (o[k], d[k], c[k] as f64);
+            if d > 0.0 { (c + 1.0 - o) / d } else if d < 0.0 { (c - o) / d } else { f64::INFINITY }
+        };
+        let mut t = DVec3::new(next(0), next(1), next(2));
+        let delta = DVec3::new(1.0 / d.x.abs(), 1.0 / d.y.abs(), 1.0 / d.z.abs());
+        let (mut before, mut at) = (c, 0.0);
+        while at <= reach {
+            if self.solid(c) {
+                return Some((at, c, before));
+            }
+            before = c;
+            let k = if t.x < t.y && t.x < t.z { 0 } else if t.y < t.z { 1 } else { 2 };
+            at = t[k];
+            t[k] += delta[k];
+            c[k] += step[k];
+        }
+        None
     }
 
     fn inv_i(&self) -> DMat3 {
@@ -654,6 +717,40 @@ impl Bodies {
         }
     }
 
+    /// The nearest body a ray from `eye` along unit `dir` meets within `reach` (`Rigid::aim`): its id, the distance,
+    /// the cell hit and the one before it.
+    pub fn aim(&self, eye: DVec3, dir: DVec3, reach: f64) -> Option<(u32, f64, IVec3, IVec3)> {
+        self.list.iter().filter_map(|b| b.aim(eye, dir, reach).map(|(d, c, n)| (b.id, d, c, n))).min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
+    /// Body `id` changed in its cells (`Rigid::set_cell`): told whole again with the next news, gone if empty.
+    pub fn changed(&mut self, id: u32) {
+        if self.get(id).is_some_and(|b| b.cells.iter().all(|&m| m == AIR)) {
+            self.remove(id);
+        } else if !self.born.contains(&id) {
+            self.born.push(id);
+        }
+    }
+
+    /// A `ToClient::Rigid`'s news taken in, as a client keeps the server's bodies: the whole ones replace or join
+    /// (in id order), the poses move, the gone go.
+    pub fn news(&mut self, full: &[Rigid], poses: &[(u32, [f64; 3], [f64; 4])], gone: &[u32]) {
+        for b in full {
+            let mut b = b.clone();
+            b.shape();
+            match self.list.binary_search_by_key(&b.id, |x| x.id) {
+                Ok(k) => self.list[k] = b,
+                Err(k) => self.list.insert(k, b),
+            }
+        }
+        for (id, p, q) in poses {
+            if let Some(b) = self.list.iter_mut().find(|b| b.id == *id) {
+                (b.pos, b.rot) = (DVec3::from_array(*p), DQuat::from_array(*q));
+            }
+        }
+        self.list.retain(|b| !gone.contains(&b.id));
+    }
+
     /// Removes body `id`; whether it was there.
     pub fn remove(&mut self, id: u32) -> bool {
         let n = self.list.len();
@@ -755,6 +852,40 @@ mod tests {
             }
         }
         (w, Block { pos: base.pos + IVec3::Z, ..base })
+    }
+
+    /// A cell set (bugs/2026-11-26_14-51-04): a break and a place outside the box keep every other block where it
+    /// is in the world, the box grown to hold it; a ray meets the nearest block and the cell before it; a client's
+    /// copy (`news`) follows the server's.
+    #[test]
+    fn a_set_cell_keeps_the_rest_in_place_and_a_ray_finds_the_body() {
+        let (dims, cells) = cube(2);
+        let rot = DQuat::from_rotation_y(0.4) * DQuat::from_rotation_x(0.3);
+        let mut b = Rigid { id: 3, dims, cells, pos: DVec3::new(5.0, 6.0, 7.0), rot, v: DVec3::ZERO, w: DVec3::ZERO, debris: false, asleep: true, idle: 0.0, shape: None };
+        b.shape();
+        let at = |b: &Rigid, c: IVec3, lo: IVec3| b.to_world((c - lo).as_dvec3() + 0.5);
+        let was: Vec<DVec3> = (0..8).map(|k| at(&b, IVec3::new(k & 1, (k >> 1) & 1, k >> 2), IVec3::ZERO)).collect();
+        assert!(b.set_cell(IVec3::new(0, 0, 0), AIR) && !b.asleep);
+        assert!(b.set_cell(IVec3::new(-1, 1, 1), BLOCKS.id("dirt")));
+        let lo = IVec3::new(-1, 0, 0);
+        assert_eq!(b.dims, IVec3::new(3, 2, 2));
+        for k in 1..8 {
+            let c = IVec3::new(k & 1, (k >> 1) & 1, k >> 2);
+            assert_eq!(b.cell(c - lo), BLOCKS.id("stone"));
+            assert!((at(&b, c, lo) - was[k as usize]).length() < 1e-9, "block {c} moved");
+        }
+        // along the body's own x from outside: the dirt first, the face before it
+        let eye = b.to_world(DVec3::new(-3.5, 1.5, 1.5));
+        let (d, hit, before) = b.aim(eye, b.rot * DVec3::X, 6.0).expect("a hit");
+        assert_eq!((hit, before), (IVec3::new(0, 1, 1), IVec3::new(-1, 1, 1)));
+        assert!((d - 3.5).abs() < 1e-9, "{d}");
+        assert!(b.aim(eye, -(b.rot * DVec3::X), 6.0).is_none(), "nothing behind");
+        let mut mine = Bodies::default();
+        mine.news(std::slice::from_ref(&b), &[], &[]);
+        mine.news(&[], &[(3, [1.0, 2.0, 3.0], DQuat::IDENTITY.to_array())], &[]);
+        assert_eq!((mine.list[0].cells.clone(), mine.list[0].pos), (b.cells.clone(), DVec3::new(1.0, 2.0, 3.0)));
+        mine.news(&[], &[], &[3]);
+        assert!(mine.list.is_empty());
     }
 
     fn cube(n: i32) -> (IVec3, Vec<u16>) {
