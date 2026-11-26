@@ -149,6 +149,25 @@ sinkhole = [9.0, 18.0]; shaft = [3.0, 5.0]
 - Next kinds in order proposed: sea caves (cliffs on the sea, cut at sea level), magma (chambers under arcs and
   rifts: needs lava as a liquid), deep caverns (the mantle's: geodes, gas, aquifers). [0159]
 
+## Hillside mouths [0223, 2026-11-26]
+The developer (2026-11-26): "there are no caves that have a mouth on the surface so they are difficult to find";
+chose hillside mouths (and sea caves in the new cliffs, next). World generation 18 (`world::CAVE_MOUTHS`):
+`caves::mouths` on each round lava tube (generation 2's walk, Luna's too) and each karst passage, after its
+skylights or sinkholes. From stations 10 m apart and its two ends, the ground is read metre by metre up to 40 m to
+either side (and ahead of an end); the nearest place where it lies under the floor plus half the passage's height,
+at most 3 m under the floor (`MOUTH_DROP`: one climbs a block in), on a steep face (4 m back toward the passage the
+ground stands a block over its roof: an arch in the slope, not a trench down a gentle one) is a mouth. A level side
+passage of the passage's own balls runs out to a metre past it; it may cut the soil band in every column (`fits_with`
+`lip`: a mouth has ground over its lip), and keeps the host rule, the water rule (none toward water), seams and the
+spawn. At most 2 a passage, 60 m apart. A mouth's point is in `System::mouths`, apart from the skylights' and
+sinkholes' `openings`; a system with a mouth and no other opening is made (a karst with no sinkhole too); `report=1` counts them by kind with a stand line 12 m
+out from the nearest. 4 km planet, seed 1337: 76 mouths on 185 tubes, 12 on 39 karst systems; the nearest 313 m
+from the spawn (the nearest opening of any kind was 760 m); the cave walk 0.26 -> 0.37 s a load.
+Alternatives rejected: wider or closer skylights (still holes from above); a mouth wherever the ground falls under
+the roof (on gentle slopes they were open trenches, about 2.6 times as many).
+Open: the counts are taste (a mouth needs a steep face: tubes along gentle flanks get few); fissures keep their
+open stretches; sea caves in the cliffs are the next step.
+
 ## Luna's ore and caves
 - Luna's ores: `rock-minerals-and-ore.md` (Luna's rock and ore). Her caves: from generation 4 `with_luna` keeps
   `make`'s caves and drops the baked chains of ADR 0070; up to generation 3 the baked tubes are her caves as before.

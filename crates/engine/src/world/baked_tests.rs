@@ -1494,12 +1494,16 @@ fn karst_passages_are_near_level_and_each_system_is_walkable_from_a_sinkhole() {
     assert!(worst <= 0.1 + 1e-9, "a passage's floor changes {worst:.3} m a metre");
     let mut bad = Vec::new();
     for s in &ks {
-        assert!(!s.openings.is_empty(), "a karst system without a sinkhole");
+        // from generation 18 a system may be entered by a hillside mouth alone (ADR 0223; its own test)
+        if s.openings.is_empty() {
+            assert!(!s.mouths.is_empty(), "a karst system without a sinkhole or a mouth");
+            continue;
+        }
         // each column's open cells of this system, and the columns of its passages and halls (balls deep under the
         // ground, not a sinkhole's bowl or shaft)
         let mut open: HashMap<(i32, i32), Vec<i32>> = HashMap::new();
         let mut deep = HashSet::new();
-        for c in &s.balls {
+        for c in s.balls.iter().enumerate().filter(|c| !in_mouth(s, c.0)).map(|c| c.1) {
             let under = b.layer_r(c.at.z) < b.ground_r(s.face as usize, c.at.x, c.at.y) - 4.0;
             for (i, j, z) in crate::caves::cells(b, c) {
                 open.entry((i, j)).or_default().push(z);
@@ -1610,6 +1614,11 @@ fn a_sinkhole_is_an_open_bowl_8_m_across_with_no_plant_in_it() {
     assert!(n >= 3 && bad.is_empty(), "{} columns of {n} sinkholes shut or planted, e.g. {:?}", bad.len(), &bad[..bad.len().min(4)]);
 }
 
+/// Whether ball k of system s is a hillside mouth's side passage (ADR 0223).
+fn in_mouth(s: &crate::caves::System, k: usize) -> bool {
+    s.mouths.iter().any(|m| m.1.contains(&k))
+}
+
 /// The column (i, j) a point lies in.
 fn col_of(p: DVec3) -> (i32, i32) {
     (p.x.floor() as i32, p.y.floor() as i32)
@@ -1618,7 +1627,8 @@ fn col_of(p: DVec3) -> (i32, i32) {
 /// A cave of a kind (`data/caves.toml`) is cut only in one of its hosts, in a column of one of its provinces: every
 /// cell under the ground of every ball of every kind's caves is, in the same world without them, a host block as
 /// generated (ore or its halo counts: ore is placed after the caves); the soil band only where that ball breaks
-/// through the ground in that column (a skylight, a trench, an open slot).
+/// through the ground in that column (a skylight, a trench, an open slot), or in a hillside mouth's side passage (it
+/// may cut the soil, ADR 0223).
 #[test]
 fn a_cave_kind_opens_only_its_host_rock_in_its_provinces() {
     let (w, sys) = dense_caves();
@@ -1634,7 +1644,7 @@ fn a_cave_kind_opens_only_its_host_rock_in_its_provinces() {
     let (mut bad, mut n, mut soil) = (Vec::new(), 0, 0);
     for s in &sys {
         let kind = &kinds[s.kind as usize];
-        for c in &s.balls {
+        for (k, c) in s.balls.iter().enumerate() {
             for (i, j, z) in crate::caves::cells(b, c) {
                 n += 1;
                 let ground = b.col_height(c.face, i, j);
@@ -1643,7 +1653,8 @@ fn a_cave_kind_opens_only_its_host_rock_in_its_provinces() {
                 let band = ground - b.layer_r(z as f64 + 0.5) < 4.0;
                 let ore = w0.bodies[0].ore_at(c.face, i, j, z, ground).is_some() || b.halo_at(c.face, i, j, z).is_some();
                 soil += (band && breaks) as usize;
-                let ok = if band { breaks } else { kind.hosts.contains(&m) || ore };
+                let lip = in_mouth(s, k);
+                let ok = if band { breaks || lip } else { kind.hosts.contains(&m) || ore };
                 if !ok || !kind.provinces.contains(&b.col_rock(c.face, i, j).province) {
                     bad.push(format!("{} ({i}, {j}, {z}) {:.1} m down: {}", kind.name, ground - b.layer_r(z as f64 + 0.5), BLOCKS.get(m).map_or("?", |d| d.name.as_str())));
                 }
@@ -1699,7 +1710,11 @@ fn lava_tubes_run_downhill_and_open_to_the_sky_at_skylights() {
                 last = lo;
             }
         }
-        assert!(!t.openings.is_empty(), "a tube without a skylight");
+        // from generation 18 a tube may be entered by a hillside mouth alone (ADR 0223; its own test)
+        if t.openings.is_empty() {
+            assert!(!t.mouths.is_empty(), "a tube without a skylight or a mouth");
+            continue;
+        }
         let starts: Vec<f64> = std::iter::once(0.0).chain(t.openings.iter().map(|o| o.0 as f64)).collect();
         assert!(starts.windows(2).all(|s| s[1] - s[0] <= 1.3 * kind.skylight), "openings {:?} over {} m", t.openings, t.axis.len());
         for &(a, e) in &t.openings {
@@ -2388,4 +2403,64 @@ fn hard_coasts_facing_the_sea_stand_in_cliffs() {
     let (old, new) = (faces(GENTLE_RISE), faces(COAST_CLIFFS));
     eprintln!("cliff faces: generation 16 {old:?}, 17 {new:?}");
     assert!(new.0 > 200 && new.0 > 20 * old.0.max(1), "generation 16 {old:?}, 17 {new:?}");
+}
+
+/// Hillside mouths (ADR 0223): from generation 18 a round lava tube or a karst passage near a hillside opens into it
+/// through a level side passage: at each mouth the ground lies under the passage's floor plus half its height and at
+/// most `MOUTH_DROP` under the floor (one walks or climbs a block in), and a cave's span in that column reaches over
+/// the ground (daylight comes in from the side). Generation 17 has none.
+#[test]
+fn tubes_and_karst_open_into_hillsides_from_generation_18() {
+    let (_, old) = dense_caves_of(COAST_CLIFFS);
+    assert!(old.iter().all(|s| s.mouths.is_empty()));
+    let (w, sys) = dense_caves_of(CAVE_MOUTHS);
+    let b = &w.bodies[0];
+    let kinds = dense_kinds();
+    let (mut tube, mut karst) = (0, 0);
+    for s in &sys {
+        for (m, _) in &s.mouths {
+            match kinds[s.kind as usize].shape {
+                crate::caves::Shape::Karst => karst += 1,
+                _ => tube += 1,
+            }
+            let (i, j) = (m.x.floor() as i32, m.y.floor() as i32);
+            let ground = b.col_height(s.face, i, j);
+            assert!(ground > m.z - crate::caves::MOUTH_DROP && ground < m.z + 4.0, "a mouth at face {} ({i}, {j}): ground {:.1} m over its floor", s.face, ground - m.z);
+            let (floor, top) = (b.layer_of(m.z), b.layer_of(ground));
+            assert!(b.col_caves(s.face, i, j).iter().any(|&(lo, hi)| lo as f64 <= floor + 1.0 && hi as f64 > top), "a mouth at face {} ({i}, {j}) not open: {:?}, floor {floor:.1}, ground {top:.1}", s.face, b.col_caves(s.face, i, j));
+        }
+    }
+    eprintln!("mouths: {tube} on tubes, {karst} on karst, {} systems", sys.len());
+    assert!(tube >= 5 && karst >= 10, "{tube} tube mouths, {karst} karst mouths");
+}
+
+/// Natural cliffs (ADR 0224): from generation 18 a cliff still stands where generation 17 had one, but its faces
+/// differ in height (the height and the tiers wander) and a cliff column is rock 2 m under its top, not the biome's
+/// soil band (the face is not a stripe of soil along each tier).
+#[test]
+fn natural_cliffs_vary_and_show_rock_under_a_thin_top() {
+    let w = World::with_grid(512, 32, 5, Some(MAP.clone()), None, 0.0, NATURAL_CLIFFS);
+    let b = &w.bodies[0];
+    let sea = b.radius - SEA_DEPTH;
+    let (mut faces, mut rock) = (Vec::new(), 0);
+    for face in 0..6u8 {
+        for j in 0..511 {
+            for i in 0..511 {
+                let (a, c) = (b.col_height(face, i, j), b.col_height(face, i + 1, j));
+                let ((lo, hi), (hi_i, hi_j)) = if a < c { ((a, c), (i + 1, j)) } else { ((c, a), (i, j)) };
+                if lo > sea && lo < sea + 4.0 && hi - lo > 6.0 {
+                    faces.push(hi - lo);
+                    let z = b.layer_of(hi - 2.0).floor() as i32;
+                    let m = w.generated_block(Block { body: 0, face, pos: IVec3::new(hi_i, hi_j, z) });
+                    let band = b.col_ground(face, hi_i, hi_j, None)[1];
+                    rock += (BLOCKS.get(m).is_some_and(|d| d.solid) && ROCKS.provinces.iter().any(|p| p.layers.iter().any(|l| l.0 == m)) && m == band) as usize;
+                }
+            }
+        }
+    }
+    faces.sort_by(f64::total_cmp);
+    let n = faces.len();
+    let (q1, q3) = (faces[n / 4], faces[3 * n / 4]);
+    eprintln!("natural cliffs: {n} faces, quartiles {q1:.1} to {q3:.1} m, {rock} with rock 2 m under the top");
+    assert!(n > 500 && q3 - q1 > 3.0 && rock * 10 > n * 8, "{n} faces, quartiles {q1:.1} to {q3:.1} m, {rock} with rock under the top");
 }

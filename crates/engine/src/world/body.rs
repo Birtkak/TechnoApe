@@ -298,9 +298,7 @@ impl Body {
             (h as f64 + detail(a as f64, noise()), h as f64)
         };
         // the coast's cliff (generation 17), before the river beds so a river cuts its gorge through it
-        if self.gen >= COAST_CLIFFS && smooth > CLIFF_FOOT {
-            h += self.cliff(b, face, i * s, j * s, d);
-        }
+        h += self.cliff_raise(b, face, i * s, j * s, d, smooth);
         // the river beds (ADR 0056), after the detail so a bed's line is the bed to the bit
         if let Some(c) = b.map.river(face, i * s, j * s, d, (1u32 << level) as f32) {
             h = h.min(c.cut as f64).max(c.floor as f64);
@@ -308,6 +306,43 @@ impl Body {
         // maps from before ADR 0105's peaks keep the clamp of AMP 140, so their worlds keep their ground to the bit
         let amp = if (6..=crate::bake::VERSION).contains(&b.map.version) || crate::bake::mars::is(b.map.version) { AMP } else { 140.0 };
         self.radius - SEA_DEPTH + h.clamp(-FLOOR, amp - SEA_DEPTH - 2.0 - TALLEST as f64)
+    }
+    /// What the coast's cliff adds to a column whose smooth ground (the map's, without the detail) stands `smooth` m
+    /// over the sea, at map point (x, y) in cells, d its direction: generation 17's one step at `CLIFF_FOOT` (ADR
+    /// 0222); from generation 18 (ADR 0224, the developer: "the cliffs look man made") a natural face: its height
+    /// wanders along the coast, its foot's line wanders (coves, buttresses, a stack), it stands in two tiers with a
+    /// ledge between them that comes and goes, and scree lies against its foot.
+    fn cliff_raise(&self, b: &Baked, face: usize, x: f64, y: f64, d: DVec3, smooth: f64) -> f64 {
+        if self.gen < COAST_CLIFFS {
+            return 0.0;
+        }
+        if self.gen < NATURAL_CLIFFS {
+            return if smooth > CLIFF_FOOT { self.cliff(b, face, x, y, d) } else { 0.0 };
+        }
+        // (the lowest a foot wanders to, less the scree's reach)
+        if smooth <= 0.0 {
+            return 0.0;
+        }
+        let c = self.cliff(b, face, x, y, d);
+        if c <= 0.0 {
+            return 0.0;
+        }
+        // the jitter noise (24 m) read at other scales: wavelength w metres, offset k so each is its own field
+        let p = d * self.radius;
+        let n = |w: f64, k: f32| b.jitter.get_noise_3d((p.x * 24.0 / w) as f32 + k, (p.y * 24.0 / w) as f32 - k, (p.z * 24.0 / w) as f32 + 2.0 * k) as f64;
+        let c = c * (0.7 + 0.3 * n(60.0, 101.0));
+        let foot = (CLIFF_FOOT + 0.45 * n(9.0, 211.0)).max(0.05);
+        let bench = foot + 0.15 + 0.4 * n(14.0, 307.0).abs();
+        let low = 0.4 + 0.25 * n(30.0, 401.0);
+        if smooth > bench {
+            c
+        } else if smooth > foot {
+            c * low
+        } else {
+            // scree: up to a sixth of the face against its foot, falling off over half a metre of the smooth ground
+            let t = ((smooth - (foot - SCREE)) / SCREE).max(0.0);
+            c * low * 0.35 * t * t
+        }
     }
     /// How much a column whose smooth ground (the map's, without the detail) stands over `CLIFF_FOOT` is raised
     /// at map point (x, y) in cells, d its direction (ADR 0222): its provinces' `cliff` (bilinear over the four
@@ -440,7 +475,7 @@ impl Body {
         let (mx, my) = self.map_xy(s, i, j);
         let h = b.map.height(face, mx, my, 0) as f64;
         // the coast's cliff raises the ground the flow lies on (generation 17)
-        let h = if self.gen >= COAST_CLIFFS && h > CLIFF_FOOT { h + self.cliff(b, face, mx, my, d) } else { h };
+        let h = h + self.cliff_raise(b, face, mx, my, d, h);
         (self.radius - SEA_DEPTH + h - f.thick as f64) as f32
     }
     /// The rock of level-0 column (i, j): from its tile when one is cached, else computed (as `col_height`).
@@ -484,7 +519,22 @@ impl Body {
         if let Some(bed) = self.bed(b, face, i, j, d, h, biome, row.ground) {
             return ([bed[0], bed[1], row.ground[2]], biome);
         }
-        ([row.top(roll, (h - (self.radius - SEA_DEPTH)) as f32), row.ground[1], row.ground[2]], biome)
+        ([row.top(roll, (h - (self.radius - SEA_DEPTH)) as f32), self.cliff_band(b, face, i, j, d, h, row.ground), row.ground[2]], biome)
+    }
+    /// The soil band of a dry column (ADR 0224): the biome's, but on a natural cliff (generation 18, raised 2 m or
+    /// more) the province's rock at the band's middle, so a cliff's face is rock under its top block, not a stripe of
+    /// soil 4 m deep along each tier.
+    #[allow(clippy::too_many_arguments)]
+    fn cliff_band(&self, b: &Baked, face: usize, i: f64, j: f64, d: DVec3, h: f64, ground: [u16; 3]) -> u16 {
+        if self.gen < NATURAL_CLIFFS {
+            return ground[1];
+        }
+        let (x, y) = self.map_xy(b.map.m as f64 / self.n as f64, i, j);
+        let smooth = b.map.height(face, x, y, 0) as f64;
+        if self.cliff_raise(b, face, x, y, d, smooth) < 2.0 {
+            return ground[1];
+        }
+        ROCKS.at(self.rock_at(face, i, j, d), (h - 2.0) as f32, ground[2])
     }
     /// The bed under standing or running water (ADR 0086), top and band, where the column's top block lies
     /// under the water; None on dry ground (the biome's, banks too). By what the bake knows: the slope of the

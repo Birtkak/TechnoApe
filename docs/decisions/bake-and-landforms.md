@@ -177,6 +177,22 @@ Open: the heights by province and the exposure's window are taste; the cliff top
 biome (sand on a beach-biome coast over granite); a sheer face a column wide, no ledges or stacks yet; sea caves
 are the next step.
 
+### Natural cliffs: wandering height and line, two tiers, scree, rock under the top [0224, 2026-11-26]
+The developer (2026-11-26) of 0222's cliffs: "The cliffs look man made instead of natural". From world generation
+18 (`world::NATURAL_CLIFFS`, on the branch of the cave mouths) `Body::cliff_raise` replaces 0222's one step (which
+generation 17 keeps to the bit): the cliff's height wanders along the coast (x 0.7 +- 0.3 by a 60 m field); its foot
+stands where the smooth ground passes `CLIFF_FOOT` + 0.45 m of a 9 m field (at least 0.05 m: coves, buttresses, a stack
+where a hump of the field stands over the beach); it stands in two tiers, the lower 0.4 +- 0.25 of it (a 30 m field),
+the upper from 0.15 to 0.55 m of the smooth ground over the foot (a 14 m field): a ledge that comes and goes; under
+the foot, over `SCREE` = 0.5 m of the smooth ground, scree up to 0.35 of the lower tier. The fields are the jitter
+noise read at those wavelengths. A column raised 2 m or more has the province's rock as its soil band
+(`Body::cliff_band`: `ROCKS.at` 2 m under its top) under the biome's top block: 0222's faces showed the band as a 4 m
+stripe of sand along every tier. The 512 planet of seed 5: 1,341 faces of 6 m or more in one column with the beach
+under 4 m, their heights' quartiles 7.4 and 13.6 m, every one rock 2 m under its top. The lava flow's foot takes the
+same raise.
+Open: the fields' sizes are taste; the band's rock is the one at 2 m (a folded layer boundary in it is not followed);
+the raise and the band cost every land column a spline and the rock lookups (`docs/perf-debt.md`).
+
 ### The bake's year on an air grid twice as coarse [0204, 2026-11-25]
 A new world's minutes were its climate's year of weather: real gravity's year (ADR 0181) is 334 days on the 4 km
 planet and 472 on the 8 km one where the hand-set year was 54, and the air model stepped every one of them on the

@@ -247,6 +247,23 @@ fn kinds(b: &engine::world::Body) -> Vec<String> {
                 let (lo, hi) = s.axis.iter().map(|q| b.ground_r(s.face as usize, q.x, q.y) - q.z).fold((f64::MAX, f64::MIN), |(l, h), d| (l.min(d), h.max(d)));
                 format!("{{\"length_m\": {:.0}, \"depth_m\": [{lo:.1}, {hi:.1}], \"halls\": {}, \"sinkholes\": {}}}", length_of(s), s.halls.len(), s.openings.len())
             });
+            // the hillside mouths (generation 18): how many, and a stand line 12 m out from the nearest, looking at it
+            let mouth = of.iter().flat_map(|s| s.mouths.iter().map(move |m| (s, m.0))).min_by(|x, y| {
+                let d = |c: &(&&engine::caves::System, glam::DVec3)| b.dir(c.0.face as usize, c.1.x, c.1.y).angle_between(b.spawn);
+                d(x).total_cmp(&d(y))
+            });
+            let mouth = mouth.map_or("null".to_string(), |(s, m)| {
+                let f = s.face as usize;
+                let q = s.axis.iter().min_by(|x, y| (x.truncate() - m.truncate()).length().total_cmp(&(y.truncate() - m.truncate()).length())).unwrap();
+                let out = m.truncate() + (m.truncate() - q.truncate()).normalize_or_zero() * 12.0;
+                let up = b.dir(f, out.x, out.y);
+                let r = if up.y.abs() > 0.9 { glam::DVec3::Z } else { glam::DVec3::Y };
+                let ahead = (r - up * r.dot(up)).normalize();
+                let to = b.dir(f, m.x, m.y) - up;
+                let yaw = to.dot(up.cross(ahead)).atan2(to.dot(ahead)).to_degrees();
+                format!("{{\"m\": {:.0}, \"outside\": \"at={:.6},{:.6},{:.6} yaw={yaw:.0} pitch=-5\"}}", b.radius * b.dir(f, m.x, m.y).angle_between(b.spawn), up.x, up.y, up.z)
+            });
+            let near = format!("{near}, \"mouths\": {}, \"nearest_mouth\": {mouth}", of.iter().map(|s| s.mouths.len()).sum::<usize>());
             let near = if karst { format!("{near}, \"halls\": {}, \"largest\": {largest}", of.iter().map(|s| s.halls.len()).sum::<usize>()) } else { near };
             format!("\"{}\": {{\"caves\": {}, \"open_cells\": {}, \"length_m\": {length:.0}, \"median_m\": {median:.0}, \"longest_m\": {:.0}, \"openings\": {}, \"nearest_opening\": {near}}}", kind.name, of.len(), open.len(), lengths.last().copied().unwrap_or(0.0), of.iter().map(|s| s.openings.len()).sum::<usize>())
         }))
