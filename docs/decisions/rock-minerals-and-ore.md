@@ -197,14 +197,36 @@ Alternatives rejected: a new number per body (an interior temperature): not need
 - **A mined body fades.** The distance is to the body as generated, but its band drops with the share of its ore
   still in the ground (ledger `left` over the opening count `ore_open`): at 1/2 or more unchanged, under 1/2 one band
   down, under 1/8 two, under 1/32 three; a band below traces is no answer. No wire or save change. [0138]
-- A strike hears only the struck face's bodies (bodies keep 6 columns from a seam); a body across the seam is not
-  heard. [0138]
+
+### Prospecting points the way; heads and the hammer reach further [0239, 2026-11-26]
+The developer chose "better prospecting" over an ore map: still a skill-based search, but no longer a blind
+hot-and-cold walk.
+- **A bearing.** `ToClient::Prospect(Vec<(element, band)>, Option<ore::Bearing>)` (a format on the wire): the way
+  from the struck cell to the middle of the strongest body heard (the highest band after the fade, the nearest on a
+  tie), as coarse as that band: traces none; some the nearest of 4 compass ways; strong and rich the nearest of 8,
+  with up or down past 30 degrees of elevation, else level; steeper than 60 degrees (`ore::STEEP_DEG`) only "above" or "below", where a compass way would be noise (`ways` 0). It points at the body's middle, not its nearest part: struck at a long vein's tip it points along the vein. On a tie the bearing goes to the element listed first. North is the body's +z, as on the compass
+  (`nav::north_east`); `Bearing { ways, sector, tilt }`, `sector` 0 north counting east. The client ends the chat
+  line with "-> NE, down" and shows an amber plus on the compass strip at that bearing for 8 s
+  (`play::PROSPECT_WAY_S`). The bot prints `"way":"NE, down"` (null without) and `follow m` walks m metres that way.
+- **Range by head.** Unchanged in the data: flint 16, copper 24, bronze 32 (`[[material]] prospect`; no iron
+  material yet: iron's head gets 48 when it is added). New: a **hammer** (the copper and bronze hammers that until
+  now did nothing, `tool = "hammer"`) is the prospector's tool: it prospects at `items::HAMMER_REACH` (1.5) times
+  its head's range within `PROSPECT_MAX` (copper 36, bronze 48). No new item or recipe.
+- **Across a seam.** A strike now hears bodies on other faces: within the reach by the straight distance to the
+  body's middle, then the strike's point laid into the body's face grid by the grid's tangents at its middle
+  (`OreBody::distance_from`) and measured to the ellipsoid as before. Close within a few tens of columns, which is
+  all a 64 m range needs. Replaces 0138's "only the struck face's bodies".
+- The fade holds: the bearing points at the strongest body after the fade, so a mined body's bearing coarsens
+  with its band.
 
   | Number | Value | Where |
   |---|---|---|
   | Samples a square metre at a body's middle | 1 / 40 | `ore::SAMPLE_EVERY_M2` |
   | Least half width of a body's sample spread | 6 m | `ore::SAMPLE_SPREAD_M` |
   | A flint head's prospecting range | 16 m | `data/items.toml` `[[material]] prospect` |
+  | A hammer's range over a pick of its metal | 1.5 x | `items::HAMMER_REACH` |
+  | Elevation past which a bearing says up or down | 30 degrees | `ore::bearing` |
+  | Seconds the way shows on the compass | 8 | `play::PROSPECT_WAY_S` |
   | Longest range a material may have | 64 m | `items::PROSPECT_MAX` |
   | Seconds between answered strikes | 1 | `items::PROSPECT_WAIT_S` |
   | Band edges | R/8, R/3, 2R/3, R | `ore::band` |
@@ -318,6 +340,7 @@ Locked hashes (`technoape-server report=1 seed=1 planet=6144` `made_hash`):
   once per tile. [0095, 0158, 0160]
 
 ## No longer holds
+- A strike hears only the struck face's bodies; a body across the seam is not heard [0138]: replaced by 0239.
 - 0063's `made_hash` 8ecb5dadddbbf9b5 as a lock: replaced by the table above.
 - 0063's "Luna has no minerals until her own budget" and "the ledger counts the planet only": replaced by 0166.
 - 0063's "caves by rock" worms as the only limestone and tube generators: see `caves.md` (0159, 0160, 0161).

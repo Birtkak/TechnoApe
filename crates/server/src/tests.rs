@@ -1955,7 +1955,7 @@ fn a_prospecting_strike_hears_the_ore_below_and_costs_a_use() {
     let strike = |s: &mut Server| {
         l.send(ToServer::Strike(cell));
         s.tick();
-        drain(&l).into_iter().filter_map(|m| if let ToClient::Prospect(v) = m { Some(v) } else { None }).collect::<Vec<_>>()
+        drain(&l).into_iter().filter_map(|m| if let ToClient::Prospect(v, _) = m { Some(v) } else { None }).collect::<Vec<_>>()
     };
     let lead = vec![("lead".to_string(), 2u8)];
     assert_eq!(strike(&mut s), vec![lead.clone()]);

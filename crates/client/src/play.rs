@@ -31,6 +31,8 @@ pub(crate) const METEOR_ROW: &str = "Meteorite: strikes 60 m ahead in 5 s";
 
 /// Stands for the first gas body in `PLAYTEST` (the rows are made before the world is): `playtest` looks it up.
 pub(crate) const GIANT: usize = usize::MAX;
+/// Seconds a prospecting answer's way stays on the compass (ADR 0239).
+pub(crate) const PROSPECT_WAY_S: f64 = 8.0;
 
 /// What the look-at panel shows (draft 2026-11-24, "Felt temperature"): its target, the name and the note under it.
 #[derive(Clone, Debug, PartialEq)]
@@ -2032,7 +2034,11 @@ impl App {
                 let b = &wd.bodies[on];
                 let rel = eye - b.centre;
                 let up = rel.normalize();
-                let marks: Vec<(f64, [f32; 3], usize)> = here.iter().map(|(p, at, _)| (nav::bearing(up, *at - eye), colour(p), p.icon)).collect();
+                let mut marks: Vec<(f64, [f32; 3], usize)> = here.iter().map(|(p, at, _)| (nav::bearing(up, *at - eye), colour(p), p.icon)).collect();
+                // the last prospecting answer's way, a while (ADR 0239): an amber plus
+                if let Some((deg, _)) = self.prospect_way.filter(|w| self.start.elapsed().as_secs_f64() < w.1) {
+                    marks.push((deg, [1.0, 0.72, 0.25], 2));
+                }
                 let heading = nav::bearing(up, fwd);
                 let text = if self.creative { format!("{}  {}  {:.0} m up", b.name, nav::geo_text(nav::geo(rel, self.meridian(on))), rel.length() - b.radius) } else { b.name.clone() };
                 // the felt temperature at the eye beside the place

@@ -16,8 +16,9 @@
 //! Tools (ADR 0110): `hold k` takes hotbar slot k in hand (a survival dig uses its tool); `strike dx dy dz` strikes
 //! what is in hand on that block (the place button with flint: knapping). `slots` gives a tool's digs left too.
 //! Prospecting (ADR 0138): `prospect dx dy dz` strikes the prospecting tool in hand on
-//! that block and waits (up to 2 s) for the answer, one JSON line: `{"bot":..,"prospect":[["copper","strong"],..]}`,
-//! an empty list when the rock rings empty.
+//! that block and waits (up to 2 s) for the answer, one JSON line: `{"bot":..,"prospect":[["copper","strong"],..],"way":"NE, down"}`,
+//! an empty list when the rock rings empty, `"way":null` when nothing stronger than traces points (ADR 0239).
+//! `follow m` walks m metres along the ground the way the last answer pointed (nothing without one).
 //! Crafting (ADR 0140), as a player does: the grid's cells are slots 37 to 45 (`items::CRAFT_AT`, a
 //! 3 x 3 row by row; 37, 38, 40, 41 the inventory's 2 x 2), filled by `move`; `craft [n]` takes the output n times
 //! (1 if left out; as many as the cells hold). `use dx dy dz` uses the block there (a workbench opens its 3 x 3),
@@ -70,6 +71,8 @@ pub enum Cmd {
     Strike(DVec3),
     /// A prospecting strike on the block at this offset, waiting for its answer.
     Prospect(DVec3),
+    /// Walk this many metres the way the last prospecting answer pointed (ADR 0239).
+    Follow(f64),
     /// Take the crafting grid's output n times; use the block at this offset; close the screen (draft ADR
     /// crafting-grid).
     Craft(u16),
@@ -127,6 +130,7 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
         "hold" => Cmd::Hold(num(1)? as u8),
         "strike" => Cmd::Strike(v()?),
         "prospect" => Cmd::Prospect(v()?),
+        "follow" => Cmd::Follow(num(1)?),
         "craft" if w.len() == 1 => Cmd::Craft(1),
         "craft" => Cmd::Craft(num(1)? as u16),
         "use" => Cmd::Use(v()?),
@@ -194,6 +198,8 @@ pub struct Bot {
     sprint: bool,
     /// A prospecting strike's answer awaited until that tick.
     asking: Option<u64>,
+    /// The last prospecting answer's way, degrees east of north (`follow`).
+    way: Option<f64>,
     /// The creature kinds by index and the animals the server has this bot see (ADR 0083).
     pub kinds: Vec<String>,
     pub animals: std::collections::BTreeMap<u32, engine::net::Animal>,
@@ -260,7 +266,7 @@ impl Bot {
     /// A bot sharing its world's bodies with the others of `shared` (one driver's bots)
     pub fn sharing(name: &str, link: Link<ToServer, ToClient>, shared: &Shared) -> Bot {
         link.send(ToServer::Hello { name: name.to_string() });
-        Bot { name: name.into(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, asking: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20, 20), marks: (None, None), drinking: None, journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new(), look: None, near: 0 }
+        Bot { name: name.into(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, asking: None, way: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20, 20), marks: (None, None), drinking: None, journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new(), look: None, near: 0 }
     }
 
     /// The tick `s` seconds of the server's time from now.
@@ -398,9 +404,11 @@ impl Bot {
                 Recv::Msg(ToClient::Seat(_)) => {}
                 // bots stand clear of bodies for now (ADR 0226)
                 Recv::Msg(ToClient::Rigid { .. }) => {}
-                Recv::Msg(ToClient::Prospect(v)) => {
+                Recv::Msg(ToClient::Prospect(v, way)) => {
                     let heard: Vec<String> = v.iter().map(|(e, b)| format!("[{e:?},{:?}]", engine::ore::BANDS.get(*b as usize).unwrap_or(&"?"))).collect();
-                    self.notes.push(format!("{{\"bot\":{:?},\"prospect\":[{}]}}", self.name, heard.join(",")));
+                    let said = way.map_or("null".to_string(), |b| format!("{:?}", b.text()));
+                    self.notes.push(format!("{{\"bot\":{:?},\"prospect\":[{}],\"way\":{said}}}", self.name, heard.join(",")));
+                    self.way = way.and_then(|b| b.deg());
                     self.asking = None;
                 }
                 Recv::Msg(ToClient::Chat(t)) => self.notes.push(format!("{{\"bot\":{:?},\"chat\":{t:?}}}", self.name)),
@@ -516,6 +524,16 @@ impl Bot {
                 self.link.send(ToServer::Hand(*k));
             }
             Cmd::Strike(d) => self.link.send(ToServer::Strike(w.block_at(self.feet() + *d))),
+            // along the ground the way the last answer pointed: north the body's +z, as the compass has it
+            Cmd::Follow(m) => {
+                if let Some(deg) = self.way {
+                    let up = phys::up(w, self.pos);
+                    let n = (DVec3::Z - up * up.z).try_normalize().unwrap_or(DVec3::X);
+                    let d = (n * deg.to_radians().cos() + n.cross(up) * deg.to_radians().sin()) * *m;
+                    let give_up = self.after(m.abs() / phys::WALK * 3.0 + 2.0);
+                    (self.flying, self.last_dist, self.target) = (false, f64::MAX, Some((self.pos + d, give_up)));
+                }
+            }
             Cmd::Prospect(d) => {
                 self.link.send(ToServer::Strike(w.block_at(self.feet() + *d)));
                 self.asking = Some(self.after(2.0));
@@ -1128,6 +1146,47 @@ mod tests {
         assert!(heard.iter().all(|l| l.contains("\"prospect\":[]")), "{out:?}");
         let uses = ITEMS.get(ITEMS.named("hand axe").unwrap()).unwrap().tool.as_ref().unwrap().uses;
         assert!(out.last().unwrap().contains(&format!("[0,\"hand axe\",1,{}]", uses - 2)), "{out:?}");
+    }
+
+    /// Following the bearing (ADR 0239): a lead lump lies 20 m east of the spawn and 5 m down; a bot with a
+    /// copper hammer (36 m) strikes granite under its feet, walks 6 m the way each answer points, and strikes
+    /// again: the band rises from some to rich and it ends over the lump.
+    #[test]
+    fn a_bot_follows_the_bearing_to_a_body() {
+        use engine::ore::{OreBody, MINERALS};
+        let mut w = World::new(256, 32, 1);
+        let b = &w.bodies[0];
+        let h = b.height(DVec3::Y);
+        // east at the +y pole is -x (the compass: north +z)
+        let q = DVec3::new(-20.0, h - 5.0, 0.25);
+        let (f, i, j) = b.locate(q);
+        let lead = MINERALS.kinds.iter().position(|k| k.name == "lead pocket").unwrap() as u16;
+        let lump = OreBody { kind: lead, face: f as u8, at: DVec3::new(i, j, b.layer_of(q.length())), a: 2.5, b: 2.5, h: 2.5, angle: 0.0 };
+        w.body_mut(0).set_ores(vec![lump]);
+        w.open_ledger();
+        // granite at the top of the ground along the way, to strike
+        for x in -26..=3 {
+            for z in -3..=3 {
+                let top = w.air_over_ground(0, DVec3::new(x as f64 + 0.5, h, z as f64 + 0.5).normalize());
+                w.set_block(engine::world::Block { pos: top.pos - glam::IVec3::Z, ..top }, engine::blocks::BLOCKS.id("granite"));
+            }
+        }
+        let (tx, rx) = channel();
+        std::thread::spawn(move || Server::with_world(w, 1, rx).run(TICK_HZ, &std::sync::atomic::AtomicBool::new(false)));
+        let (c, s) = local();
+        tx.send(s).unwrap();
+        let mut bot = Bot::new("prospector", c);
+        let step = "prospect 0 -0.5 0; follow 6; wait 0.3";
+        let script = format!("wait 0.5; say /playmode survival; spawn 0.25 {} 0.25; wait 0.5; say /give copper_hammer 1; hold 0; walk 0 0 0.5; wait 1; {step}; {step}; {step}; prospect 0 -0.5 0; report", h + 1.0);
+        let mut out = Vec::new();
+        bot.run(parse_script(&script).unwrap(), None, |l| out.push(l));
+        let heard: Vec<&String> = out.iter().filter(|l| l.contains("\"prospect\"")).collect();
+        eprintln!("{}", heard.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n"));
+        assert_eq!(heard.len(), 4, "{out:?}");
+        assert!(heard[0].contains("[\"lead\",\"some\"]") && heard[0].contains("\"way\":\"E\""), "{out:?}");
+        assert!(heard[3].contains("[\"lead\",\"rich\"]"), "{out:?}");
+        let end = bot.pos;
+        assert!((end - DVec3::new(-20.0, end.y, 0.25)).length() < 6.0, "ends over the lump: {end}");
     }
 
     /// A bot drives the items (ADR 0074): given stone, it moves some along its slots, throws some, and
