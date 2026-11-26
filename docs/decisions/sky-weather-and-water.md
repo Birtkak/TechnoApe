@@ -116,7 +116,12 @@ cost, each its own branch; the next waits for the last to be played:
    nothing_and_leaves_no_puddle` (0071 booked 3,583 units). Cost: `docs/perf-debt.md`.
 2. **The tide is a force** (liquids.md step 2): the tidal potential's gradient a head offset on every link; `Tide`'s
    fixed amplitudes, `tide_epoch`, `tide_top`, `retide`, `sea_high` and the client's `tidal` go. Terra's derived
-   tide is about half a millimetre (0181), so the test is a body with a large one.
+   tide is about half a millimetre (0181), so the test is a body with a large one. *Built* (2026-11-26, as
+   bodies-and-orbits.md "Tides" says): each node takes the formula once a second (`Node::eta`), the links, `settle`
+   and a once-a-second re-lay of sleeping bodies (`relay`) go by head less tide; `tide_epoch` became `moment`, the
+   second the ground's caches hold for. The four tests of `prototypes/tide-force` pass on a box with a metre's tide
+   (a harbour 3.7 mm off the sea, a basin 5.6 mm off the potential's tilt, a block's neighbours 3.4 mm, water at the
+   formula still), each seen failing first.
 3. **The water cycle, on two scales of one physics** (the developer, 2026-11-26: rivers must fill again and feed the
    falls, or the world goes static once loaded). Every unit is counted on both scales and crosses between them whole:
    - *The air:* each weather cell holds vapour. Open water evaporates into it by its temperature, the air's and the
@@ -629,9 +634,10 @@ Limits: oil in a cave reflects the open sky (no rays of its own).
 - **The sea** is generated from the seed: every column whose ground is under the sea level holds water up to it.
   The sea level is 4 m under the planet's radius [0020] (also grid-and-planets: snapped to 1/8 block under a layer
   top, ADR 0021). The moon has no sea [0020].
-- **Tide** (also bodies-and-orbits, ADR 0067 is another topic's number): the level in a column is the mean sea plus
-  the tide there; the shader and the physics (`World::water_surface`) ask the same function, so generation, swimming
-  and the underwater test agree [0020, amended 0067].
+- **Tide** (also bodies-and-orbits, ADR 0067 is another topic's number): untouched, the level in a column is the mean
+  sea plus the tide there, derived from the masses (0177's exception); the shader and the physics
+  (`World::water_surface`) ask the same function, so generation, swimming and the underwater test agree; stored water
+  flows by the same potential [0020, amended 0067, 0236].
 - A column is stored only once water near it moves. The edge of the stored region is open sea: a stored column next
   to unstored sea, within 1.5 cm of the sea's level, is held at that level and the difference goes to the counted
   reservoir `sea_extra`. A calm body touching the open sea is laid at the sea's level; columns that are as
@@ -657,9 +663,8 @@ Limits: oil in a cave reflects the open sky (no rays of its own).
   floor), and sides over lower water or floors (fronts, falls). Heights move from the last state to the new one over
   one tick on the GPU [0020].
 - Droplets fly off sides that drop over half a block and splash where they land [0020].
-- The sea's quads are meshed once for the highest tide (`sky::TIDE_HIGH`); the shader's `vs_sea` lays each vertex at
-  the mean plus the tide, and the client re-meshes its wet tiles' unstored sea columns every 4 s of world time, one
-  tile a frame. The tide never remeshes the sea [0020, amended 0067].
+- The sea's quads are meshed at the mean's cell; the shader's `vs_sea` lays each vertex at the mean plus the tide.
+  Nothing remeshes for the tide [0020, amended 0067, 0236].
 
 ## The water's look (`fs_water`, `shader_water.wgsl`, post.wgsl)
 
@@ -1011,7 +1016,8 @@ map..." on its globe.
   keeping a gap an edit joins; replaced by the draft "Fluids lie in layers by density; lava and water react".
 - 0020's blue veil over the screen under water: replaced by 0071's composite dimming and fog.
 - 0020's "the sea is one level": the level is the mean plus the tide, 0067.
-- 0020's water mesh drawn without tide re-meshing: amended by 0067 (every 4 s of world time for wet tiles).
+- 0020's water mesh drawn without tide re-meshing: amended by 0067 (every 4 s of world time for wet tiles); that
+  re-mesh went with 0236 stage 2 (the tide a force, a millimetre on Terra).
 - 0071's first foam by four rays across the surface: dropped before the build for depth at the view ray's hit.
 - 0076's cloud slab of 300 to 364 m, and its 8 m march step: replaced by 0098 (100 m, 4 m near the camera), then the
   base back at 250 m by 0105 (steps stay 4 m near the camera).

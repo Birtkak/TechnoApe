@@ -63,8 +63,8 @@ fn moons_are_locked_to_their_own_parent() {
 
 /// The tide follows from the masses and distances (`sky::tide_rise`): Luna's and the sun's rise on Terra are their
 /// masses over hers by the cube of her radius over their distance, millimetres; every other raiser's is under a
-/// micrometre, so the sea sums those two; the sea's quads are meshed for the derived range, not a metre. Before
-/// real gravity the hand-set metre at springs.
+/// micrometre, so the sea sums those two. In every world (ADR 0236 stage 2): before real gravity from that sky's
+/// masses too, the hand-set metre gone.
 #[test]
 fn tides_follow_from_the_masses() {
     let w = real();
@@ -78,12 +78,15 @@ fn tides_follow_from_the_masses() {
         let a = if b.parent == INERTIAL { b.orbit } else { w.bodies[b.parent].orbit };
         assert!(rise(b.interior.mass, (a - t.orbit).abs()) < 1e-6, "{}'s tide on Terra", b.name);
     }
-    assert_eq!(t.tide_high, 1.5 * (w.sky.tide_moon + w.sky.tide_sun));
     let tide = w.tide();
     assert_eq!((tide.h_luna, tide.h_sun), (w.sky.tide_moon, w.sky.tide_sun));
     let old = World::with_grid(6144, 1664, 1, None, None, 0.0, 7);
-    assert_eq!((old.sky.tide_moon, old.sky.tide_sun, old.bodies[0].tide_high), (crate::sky::TIDE_LUNA, crate::sky::TIDE_SUN, crate::sky::TIDE_HIGH));
-    println!("Terra's tide: Luna's range {:.3} mm, the sun's {:.3} mm, springs {:.3} mm", 1.5e3 * w.sky.tide_moon, 1.5e3 * w.sky.tide_sun, 1e3 * t.tide_high);
+    let (ot, ol) = (&old.bodies[0], &old.bodies[1]);
+    let orise = |m: f64, d: f64| crate::sky::tide_rise(m, ot.interior.mass, ot.radius, d);
+    assert_eq!((old.sky.tide_moon, old.sky.tide_sun), (orise(ol.interior.mass, old.sky.moon_orbit), orise(old.sun_mass(), old.sky.sun_dist)));
+    assert!(old.sky.tide_moon + old.sky.tide_sun < 0.01, "{} {}", old.sky.tide_moon, old.sky.tide_sun);
+    let springs = |w: &World| 1e3 * 1.5 * (w.sky.tide_moon + w.sky.tide_sun);
+    println!("Terra's tide: Luna's range {:.3} mm, the sun's {:.3} mm, springs {:.3} mm; generation 7's springs {:.3} mm", 1.5e3 * w.sky.tide_moon, 1.5e3 * w.sky.tide_sun, springs(&w), springs(&old));
 }
 
 /// The numbers of `docs/design/real-gravity-changes.md`, generation 7 against 8 on the 4 km planet
@@ -99,7 +102,7 @@ fn the_numbers() {
         // (before 8 Body::period of a moon is its month against the home's year)
         let synodic = if gen >= REAL { month } else { s.month };
         println!("generation {gen}: G {:.4e}, sun radius {:.0} m mass {:.4e} kg ({:.0} kg/m3, {:.3e} Terras), {:.3} deg from Terra; year {:.2} days, season {:.2} days; Luna's new-moon month {:.2} days, {:.2} new moons a year; tide Luna {:.4} m sun {:.4} m high {:.4} m",
-            t.interior.k, s.sun_radius, s.sun_mass, s.sun_mass / (4.0 / 3.0 * std::f64::consts::PI * s.sun_radius.powi(3)), s.sun_mass / t.interior.mass, 2.0 * (s.sun_radius / s.sun_dist).asin().to_degrees(), s.year / day, s.year / 4.0 / day, synodic / day, s.year / synodic, 1.5 * s.tide_moon, 1.5 * s.tide_sun, t.tide_high);
+            t.interior.k, s.sun_radius, s.sun_mass, s.sun_mass / (4.0 / 3.0 * std::f64::consts::PI * s.sun_radius.powi(3)), s.sun_mass / t.interior.mass, 2.0 * (s.sun_radius / s.sun_dist).asin().to_degrees(), s.year / day, s.year / 4.0 / day, synodic / day, s.year / synodic, 1.5 * s.tide_moon, 1.5 * s.tide_sun, 1.5 * (s.tide_moon + s.tide_sun));
         for (i, b) in w.bodies.iter().enumerate() {
             let size = if i == 0 { 0.0 } else { 2.0 * (b.radius / ((w.pose(i, 0.0).centre - w.pose(0, 0.0).centre).length())).asin().to_degrees() };
             println!("  {}: radius {:.0} m, mass {:.4e} ({:.4} Terras), mean {:.0} kg/m3, pull {:.3} m/s2 (weight {:.3}), orbit {:.0} m, period {:.0} s ({:.3} days), day {:.0} s, seen from Terra {:.4} deg at t 0, field {:.4}",

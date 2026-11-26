@@ -38,10 +38,18 @@ fn tide_cost() {
         t.elapsed().as_secs_f64() * 1e9 / (20 * cols.len()) as f64
     };
     let (gm, gt) = (time(&mean), time(&tidal));
+    // `Ground::tide`, what each stored node takes once a second (ADR 0236 stage 2)
+    let t = Instant::now();
+    for _ in 0..20 {
+        for &c in &cols {
+            black_box(tidal.tide(c));
+        }
+    }
+    let eta_ns = t.elapsed().as_secs_f64() * 1e9 / (20 * cols.len()) as f64;
     let bases: Vec<f64> = (0..2000).map(|k| w.sky.tide(k as f64 * crate::sky::MONTH / 2000.0, &b.ocean).base).collect();
-    let round = -0.5 * (crate::sky::TIDE_LUNA + crate::sky::TIDE_SUN);
+    let round = -0.5 * (w.sky.tide_moon + w.sky.tide_sun);
     println!(
-        "{{\"tide_at_ns\":{at_ns:.1},\"solid_at_ns\":{solid_ns:.0},\"generated_ns\":{gm:.0},\"generated_tide_ns\":{gt:.0},\"sea_cols\":{},\"ocean_trace\":{:.4},\"base_m\":[{:.4},{:.4}],\"round_base_m\":{round:.4}}}",
+        "{{\"tide_at_ns\":{at_ns:.1},\"solid_at_ns\":{solid_ns:.0},\"generated_ns\":{gm:.0},\"generated_tide_ns\":{gt:.0},\"eta_ns\":{eta_ns:.0},\"sea_cols\":{},\"ocean_trace\":{:.4},\"base_m\":[{:.4},{:.4}],\"round_base_m\":{round:.4}}}",
         cols.len(),
         b.ocean.x_axis.x + b.ocean.y_axis.y + b.ocean.z_axis.z,
         bases.iter().copied().fold(f64::MAX, f64::min),
@@ -82,38 +90,6 @@ fn tide_cost() {
     }
 }
 
-/// The tidal band (ADR 0067): a column whose ground's top is the layer over the mean sea's is dry at the mean
-/// and low tide and wet at high, and the sea's quads, meshed once for the highest tide, cover it.
-#[test]
-fn the_tidal_band_is_wet_at_high_water_and_meshed_for_it() {
-    let w = World::new(1536, 512, 1337);
-    let b = &w.bodies[0];
-    let band = b.sea.unwrap().floor() as i32 + 1;
-    let (i, j) = (0..b.n).flat_map(|i| (0..b.n).map(move |j| (i, j))).find(|&(i, j)| b.first_air(b.col_height(2, i, j)) == band).expect("a beach");
-    let c = Col::new(0, 2, i, j);
-    let d = b.dir(2, i as f64 + 0.5, j as f64 + 0.5);
-    // the tide there over a month, a minute apart: dry at its lows, wet at its highs
-    let tide = |t: f64| b.tide_layers(&w.sky.tide(t, &b.ocean), d);
-    let ts: Vec<f64> = (0..crate::sky::MONTH as usize / 60).map(|k| k as f64 * 60.0).collect();
-    let high = *ts.iter().max_by(|&&a, &&x| tide(a).total_cmp(&tide(x))).unwrap();
-    let low = *ts.iter().min_by(|&&a, &&x| tide(a).total_cmp(&tide(x))).unwrap();
-    let wet = |t: f64| {
-        let (lo, hi) = Solid::at(&w.bodies, &w.edits, &w.sky, t).generated(c);
-        lo < hi
-    };
-    assert!(wet(high) && !wet(low), "the tide at the band from {:.2} to {:.2} layers", tide(low), tide(high));
-    // its chunk's sea quads cover it, at level 0
-    let cz = b.sea_high().unwrap().floor() as i32;
-    let key = Key { body: 0, face: 2, level: 0, pos: IVec3::new(i.div_euclid(CS), j.div_euclid(CS), cz.div_euclid(CS)) };
-    let quads = sea_quads(b, key, &[], &generate(b, key, &[]));
-    let (x, y) = ((i - key.base().x) as u32, (j - key.base().y) as u32);
-    let covers = |q: &[u32; 2]| {
-        let (qx, qy, qw, qh) = (q[0] & 63, (q[0] >> 6) & 63, ((q[0] >> 18) & 31) + 1, ((q[0] >> 23) & 31) + 1);
-        (qx..qx + qw).contains(&x) && (qy..qy + qh).contains(&y)
-    };
-    assert!(quads.iter().any(covers), "{} quads, none over the band's column", quads.len());
-}
-
 /// A column's gaps follow the terrain and its edits: generated ground is solid up to the surface, a dug
 /// hollow under it is a closed gap, a placed block splits the open air.
 #[test]
@@ -152,11 +128,12 @@ fn the_sea_is_generated_where_the_ground_is_low() {
     assert_eq!(w.water_surface(p.normalize() * (b.radius + 5.0)), None);
     // the moon has no sea
     assert!(w.bodies[1].sea.is_none());
-    // a quarter of a lunar day on, the surface has moved with the tide, and swimming follows it
+    // a quarter of a lunar day on, the surface has moved with the derived tide (a fraction of a millimetre), and
+    // swimming follows it
     let t = 480.7;
     let tide = |w: &World, t: f64| w.bodies[0].tide_layers(&w.sky.tide(t, &w.bodies[0].ocean), d);
     let moved = tide(&w, 480.0) - tide(&w, 0.0);
-    assert!(moved.abs() > 0.05, "{moved}");
+    assert!(moved != 0.0, "{moved}");
     w.time = t;
     let r2 = w.water_surface(p).expect("under the sea");
     let b = &w.bodies[0];

@@ -57,6 +57,9 @@ const SETTLE_DH: i64 = U / 32;
 /// leaves through it.
 const SEA_DH: i64 = U / 32;
 const SETTLE_MAX: usize = 200_000;
+/// A sleeping body is laid again when its tide moved this far since it was laid (`relay`): 1/256 block (3.9 mm), a
+/// quarter of the dead band (`prototypes/tide-force`: a closed basin within 7.8 mm of the potential's tilt).
+const BAND: i64 = U / 256;
 
 /// Units a step that fall through one block of opening under `h` units of head under a pull of `g`: sqrt(2 g h) dt / dx.
 fn fall_cap(h: i64, g: f64) -> i64 {
@@ -166,15 +169,10 @@ pub trait Ground {
     fn base(&self, _acct: u32) -> f64 {
         0.0
     }
-    /// The tide's moment (ADR 0067): `generated` changes only when this does (the whole second of world time
-    /// the sea's tide was taken at; 0 for a sea without a tide).
-    fn tide_epoch(&self) -> i64 {
+    /// The moment its answers are for: `generated` and `tide` change only when this does (the whole second of world
+    /// time the ground was taken at; 0 for a ground that never changes).
+    fn moment(&self) -> i64 {
         0
-    }
-    /// The highest the generated sea can stand in column `c`'s body at any tide, units (MIN: no sea, MAX: unknown): stored
-    /// columns floored over it never meet the sea, whatever the tide does.
-    fn tide_top(&self, _c: Col) -> i64 {
-        i64::MAX
     }
     /// The tide's equilibrium in column `c` at this moment, units over the mean: the height the tidal potential of
     /// the bodies' real positions puts water at rest at (0177's formula; `sky::Tide::at`). Water flows by its head
@@ -379,6 +377,13 @@ pub struct Node {
     lacc: u32,
     /// Its generated surface, units (a river column's).
     top: i64,
+    /// The tide's equilibrium in its column (`Ground::tide`, taken each second by `relay`), units: it flows by its
+    /// head less this. And the tide it was last laid at rest by (`flatten`, or falling asleep): `relay` lays it
+    /// again when the tide has moved BAND since.
+    /// shortcut: `laid` is not saved, so a loaded world may lay a sleeping body again a second apart from the
+    /// running one; only with a tide over BAND (Terra's is 2 units), save it if such a world needs exact replays.
+    eta: i32,
+    laid: i32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -560,8 +565,8 @@ pub struct Liquids {
     /// Units of a fluid other than water an edit pushed out of a gap a denser one kept (`build`), by kind: counted.
     /// shortcut: not saved; with water and lava only, lava is never pushed out (it is the denser)
     pub spilt: std::collections::BTreeMap<u8, i64>,
-    /// `Ground::tide_epoch` at the last step: when it moves, `retide`.
-    tide_epoch: i64,
+    /// `Ground::moment` at the last step: when it moves, `relay`.
+    moment: i64,
     /// The heat of the nodes off their rest (`Therm`), by node: empty in a world of water only.
     heat: FxMap<u32, Therm>,
     /// Units of each fluid that froze (`cool`): into its `freeze` block, a block for every U, or, a sheet thinner
@@ -857,7 +862,7 @@ impl Liquids {
             return;
         }
         self.other |= gaps.iter().any(|g| unpack(g.2).0 != 0);
-        let ids = gaps.iter().map(|&(floor, ceil, w)| (floor, ceil, unpack(w))).map(|(floor, ceil, (kind, water))| self.alloc(Node { col: *c, floor, ceil, water, links: Vec::new(), quiet: u16::MAX, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, rim: true, seen: 0, sent: water, drag: 0, grad: 0, lat: 0, lacc: 0, top: 0 })).collect();
+        let ids = gaps.iter().map(|&(floor, ceil, w)| (floor, ceil, unpack(w))).map(|(floor, ceil, (kind, water))| self.alloc(Node { col: *c, floor, ceil, water, links: Vec::new(), quiet: u16::MAX, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, rim: true, seen: 0, sent: water, drag: 0, grad: 0, lat: 0, lacc: 0, top: 0, eta: 0, laid: 0 })).collect();
         self.cols.insert(*c, ids);
         self.tiles.entry(c.tile()).or_default().push(*c);
         if self.other {
@@ -899,7 +904,7 @@ impl Liquids {
         let ids = self.cols[&c].clone();
         let first = ids.iter().position(|&i| self.nodes[i as usize].floor == floor).expect("the gap is stored");
         let s = &self.nodes[ids[first] as usize];
-        let n = Node { col: c, floor, ceil: s.ceil, water: 0, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Vec::new(), quiet: 0, rim: s.rim, seen: 0, sent: 0, drag: s.drag, grad: s.grad, lat: 0, lacc: 0, top: s.top };
+        let n = Node { col: c, floor, ceil: s.ceil, water: 0, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Vec::new(), quiet: 0, rim: s.rim, seen: 0, sent: 0, drag: s.drag, grad: s.grad, lat: 0, lacc: 0, top: s.top, eta: s.eta, laid: s.laid };
         let a = self.alloc(n);
         let width = ids[first..].iter().take_while(|&&i| self.nodes[i as usize].floor == floor).count();
         self.cols.get_mut(&c).unwrap().insert(first + at.min(width), a);
@@ -1149,8 +1154,8 @@ impl Liquids {
 
     /// Stores columns as a save left them: their water poured into the gaps the terrain has now, asleep.
     pub fn restore(&mut self, g: &impl Ground, cols: &[ColWater]) {
-        // the save was taken after its second's `retide`: a loaded world steps as the running one did
-        self.tide_epoch = g.tide_epoch();
+        // the save was taken after its second's `relay`: a loaded world steps as the running one did
+        self.moment = g.moment();
         for (c, gaps) in cols {
             let wet = intervals(gaps.iter().map(|&(floor, ceil, w)| (floor, ceil, unpack(w))));
             self.other |= wet.iter().any(|w| w.3 != 0);
@@ -1255,6 +1260,7 @@ impl Liquids {
             }
         }
         let mut ids: Vec<u32> = Vec::with_capacity(gaps.len());
+        let eta = g.tide(c) as i32;
         for (&(floor, ceil), stack) in gaps.iter().zip(stacks) {
             let (lo, hi) = g.generated(c);
             let (drag, grad, lat) = match g.river(c) {
@@ -1263,7 +1269,7 @@ impl Liquids {
             };
             let layers = if stack.is_empty() { vec![(0, 0)] } else { stack };
             for (kind, water) in layers {
-                ids.push(self.alloc(Node { col: c, floor, ceil, water, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Vec::new(), quiet: 0, rim: false, seen: 0, sent: water, drag, grad, lat, lacc: 0, top: hi }));
+                ids.push(self.alloc(Node { col: c, floor, ceil, water, kind, base: 0, above: 0, press: 0, stack: 1, layer: 0, links: Vec::new(), quiet: 0, rim: false, seen: 0, sent: water, drag, grad, lat, lacc: 0, top: hi, eta, laid: eta }));
             }
         }
         let layered = ids.len() > gaps.len();
@@ -2045,9 +2051,9 @@ impl Liquids {
 
     /// One step of 1/60 s for every awake node.
     pub fn step(&mut self, g: &impl Ground) {
-        if g.tide_epoch() != self.tide_epoch {
-            self.tide_epoch = g.tide_epoch();
-            self.retide(g);
+        if g.moment() != self.moment {
+            self.moment = g.moment();
+            self.relay(g);
         }
         self.awake.sort_unstable();
         self.awake.dedup();
@@ -2116,7 +2122,8 @@ impl Liquids {
                 let mut v = l.v as i64;
                 let hb = if area > 0 && spreads(n, b) { carry(nodes, cols, &dens, most, n, b) } else { None };
                 if let Some(hb) = hb {
-                    let mut dh = ha - hb.max(lo);
+                    // the tide's force: the potential's slope between the two (ADR 0236 stage 2)
+                    let mut dh = ha - hb.max(lo) - (n.eta - b.eta) as i64;
                     if l.dir & 4 != 0 {
                         // over a fall the reach's surface runs on as if there were none: the lip passes the
                         // reach's flow when it stands at its generated level, more when higher
@@ -2305,7 +2312,7 @@ impl Liquids {
                 let (lo, hi) = window(n, b);
                 let push = |x: &Node, y: &Node| {
                     let Some(hy) = (if spreads(x, y) { carry(&self.nodes, &self.cols, &dens, most, x, y) } else { None }) else { return false };
-                    let (area, dh) = (x.surface().min(hi) - lo.max(x.bottom()), x.head() - hy.max(lo));
+                    let (area, dh) = (x.surface().min(hi) - lo.max(x.bottom()), x.head() - hy.max(lo) - (x.eta - y.eta) as i64);
                     let visc = rows[(x.kind as usize).min(rows.len() - 1)];
                     // a thick fluid: only while the speed a step gives it outlasts its friction (else it never sleeps)
                     let moving = if visc == 1 { moves(dh) } else { thick_moves(dh, cgs[x.col.body() as usize], visc, area) };
@@ -2323,7 +2330,7 @@ impl Liquids {
             if n.quiet < QUIET {
                 next.push(a);
             } else {
-                n.quiet = u16::MAX;
+                (n.quiet, n.laid) = (u16::MAX, n.eta);
                 self.slept.push(a);
                 for l in &mut n.links {
                     (l.v, l.out, l.frac, l.fin, l.vin) = (0, 0, 0, 0, 0);
@@ -2357,33 +2364,37 @@ impl Liquids {
         }
     }
 
-    /// The tide moved (ADR 0067; once a second): generation's levels are asked again, and stored water beside
-    /// open sea whose level moved by the dead band or more wakes, so its open end lets the sea in or out (the
-    /// difference booked to `sea_extra` as ever). Sleeping water away from the sea costs one comparison.
-    fn retide(&mut self, g: &impl Ground) {
+    /// A new second (`Ground::moment`): generation's water is asked again, every stored node takes the tide's
+    /// equilibrium now (`Node::eta`), and a sleeping body whose equilibrium moved BAND or more since it was laid is
+    /// laid again in place, asleep (`flatten`; beside the sea, at the sea's level, the difference to its account): the
+    /// tide's slope is under VSTOP's head a column, so links alone never raise it (`prototypes/tide-force`). A body
+    /// laid off calm (over SETTLE_DH) is woken instead. Sleeping water whose tide did not move costs a comparison.
+    fn relay(&mut self, g: &impl Ground) {
         self.gen_at.clear();
         self.river_at.clear();
-        let mut wake = Vec::new();
-        for (&c, ids) in &self.cols {
-            let Some(&a) = ids.iter().find(|&&a| self.nodes[a as usize].ceil == OPEN) else { continue };
-            let n = &self.nodes[a as usize];
-            if n.rim || n.quiet != u16::MAX || n.floor as i64 * U >= g.tide_top(c) {
-                continue;
-            }
-            // the level `open_ends` holds this column at: its own generated one where generation wets it (a river's
-            // mouth stands over the sea), else the open water's beside it
-            let own = g.generated(c);
-            for d in g.neighbours(c).into_iter().flatten().filter(|d| !self.cols.contains_key(d)) {
-                let (lo, hi) = g.generated(d);
-                let t = if own.0 < own.1 { own.1 } else { hi };
-                if lo < hi && t > n.floor as i64 * U && (t - n.surface()).abs() >= DEAD && g.reach(d) == SEA {
-                    wake.push(a);
-                    break;
+        let mut moved = Vec::new();
+        let (cols, nodes) = (&self.cols, &mut self.nodes);
+        for (&c, ids) in cols {
+            let eta = g.tide(c) as i32;
+            for &a in ids {
+                let n = &mut nodes[a as usize];
+                n.eta = eta;
+                if n.quiet == u16::MAX && n.water > 0 && (n.eta - n.laid).abs() as i64 >= BAND {
+                    moved.push(a);
                 }
             }
         }
-        for a in wake {
-            self.wake(a);
+        moved.sort_unstable();
+        let mut seen: FxMap<u32, ()> = FxMap::default();
+        for a in moved {
+            if seen.contains_key(&a) {
+                continue;
+            }
+            match self.gather(g, a, &mut seen) {
+                Some((body, sea)) if body.iter().all(|&b| self.nodes[b as usize].quiet == u16::MAX) => self.lay(g, &body, sea),
+                Some(_) => {}
+                None => self.wake(a),
+            }
         }
     }
 
@@ -2440,55 +2451,13 @@ impl Liquids {
             if seen.contains_key(&a) {
                 continue;
             }
-            // the body: nodes joined by links that are wet on both sides
-            let mut body = vec![a];
-            seen.insert(a, ());
-            let (mut k, mut calm) = (0, true);
-            let (mut lo_h, mut hi_h) = (i64::MAX, i64::MIN);
-            let mut sea = None;
-            while k < body.len() && calm {
-                let n = &self.nodes[body[k] as usize];
-                k += 1;
-                if n.water == 0 {
-                    continue;
-                }
-                // open sea next to it that is not stored: only a node whose rim was never stored can have it
-                // (only water: another fluid is never laid at the sea's level nor given to it)
-                // (a stack of layers is never laid at the sea's level: the sea is water alone)
-                calm &= n.stack == 1 || n.ceil == OPEN;
-                if !n.rim && n.ceil == OPEN && n.kind == crate::fluids::WATER && n.stack == 1 {
-                    for d in g.neighbours(n.col).into_iter().flatten().filter(|d| !self.cols.contains_key(d)) {
-                        let (lo, hi) = g.generated(d);
-                        if lo < hi && n.surface() > lo.max(n.floor as i64 * U) {
-                            sea = Some((hi, d));
-                        }
-                    }
-                }
-                let h = n.head();
-                (lo_h, hi_h) = (lo_h.min(h), hi_h.max(h));
-                for l in &n.links {
-                    calm &= (l.v as i64) < VSLOW;
-                    let b = &self.nodes[l.to as usize];
-                    let (lo, hi) = window(n, b);
-                    if n.surface().min(hi) > lo && b.surface().min(hi) > lo && b.kind == n.kind && !seen.contains_key(&l.to) {
-                        seen.insert(l.to, ());
-                        body.push(l.to);
-                    }
-                }
-                calm &= hi_h - lo_h < SETTLE_DH && body.len() <= SETTLE_MAX;
-            }
-            if !calm || body.len() < 2 || sea.is_some_and(|(l, _)| (lo_h - l).abs().max((hi_h - l).abs()) >= SETTLE_DH) {
+            let Some((body, sea)) = self.gather(g, a, &mut seen) else { continue };
+            if body.len() < 2 {
                 continue;
             }
-            body.sort_unstable();
-            let sea = sea.map(|(l, d)| (l, river_of(&mut self.river_at, g, d).0));
-            self.flatten(&body, sea);
-            if self.other {
-                let mut cols: Vec<Col> = body.iter().filter(|&&a| self.nodes[a as usize].stack > 1).map(|&a| self.nodes[a as usize].col).collect();
-                cols.dedup();
-                cols.into_iter().for_each(|c| self.restack(c));
-            }
-            if sea.is_some() {
+            let near = sea.is_some();
+            self.lay(g, &body, sea);
+            if near {
                 // columns back to what generation gives, wet or the dry shore around them, are not stored
                 for &a in &body {
                     let c = self.nodes[a as usize].col;
@@ -2500,6 +2469,65 @@ impl Liquids {
         let flat: FxMap<u32, ()> = seen;
         self.awake.retain(|a| self.nodes[*a as usize].quiet != u16::MAX || !flat.contains_key(a));
         self.forget(g, forget);
+    }
+
+    /// The body of water node `a` is in (nodes joined by links wet on both sides, of one fluid), sorted, if it is
+    /// calm (its flow under VSLOW, its heads less the tide within SETTLE_DH of each other and of the open sea beside
+    /// it, at most SETTLE_MAX nodes), and the open sea's level and account beside it: what `settle` and `relay` lay.
+    /// Every node it reaches is put in `seen`.
+    fn gather(&mut self, g: &impl Ground, a: u32, seen: &mut FxMap<u32, ()>) -> Option<(Vec<u32>, Option<(i64, u32)>)> {
+        let mut body = vec![a];
+        seen.insert(a, ());
+        let (mut k, mut calm) = (0, true);
+        let (mut lo_h, mut hi_h) = (i64::MAX, i64::MIN);
+        let mut sea = None;
+        while k < body.len() && calm {
+            let n = &self.nodes[body[k] as usize];
+            k += 1;
+            if n.water == 0 {
+                continue;
+            }
+            // open sea next to it that is not stored: only a node whose rim was never stored can have it
+            // (only water: another fluid is never laid at the sea's level nor given to it)
+            // (a stack of layers is never laid at the sea's level: the sea is water alone)
+            calm &= n.stack == 1 || n.ceil == OPEN;
+            if !n.rim && n.ceil == OPEN && n.kind == crate::fluids::WATER && n.stack == 1 {
+                for d in g.neighbours(n.col).into_iter().flatten().filter(|d| !self.cols.contains_key(d)) {
+                    let (lo, hi) = g.generated(d);
+                    if lo < hi && n.surface() > lo.max(n.floor as i64 * U) {
+                        // (the sea's head less its tide, with this column's: a neighbour's differs by under a unit)
+                        sea = Some((hi - n.eta as i64, d));
+                    }
+                }
+            }
+            let h = n.head() - n.eta as i64;
+            (lo_h, hi_h) = (lo_h.min(h), hi_h.max(h));
+            for l in &n.links {
+                calm &= (l.v as i64) < VSLOW;
+                let b = &self.nodes[l.to as usize];
+                let (lo, hi) = window(n, b);
+                if n.surface().min(hi) > lo && b.surface().min(hi) > lo && b.kind == n.kind && !seen.contains_key(&l.to) {
+                    seen.insert(l.to, ());
+                    body.push(l.to);
+                }
+            }
+            calm &= hi_h - lo_h < SETTLE_DH && body.len() <= SETTLE_MAX;
+        }
+        if !calm || sea.is_some_and(|(l, _)| (lo_h - l).abs().max((hi_h - l).abs()) >= SETTLE_DH) {
+            return None;
+        }
+        body.sort_unstable();
+        Some((body, sea.map(|(l, d)| (l, river_of(&mut self.river_at, g, d).0))))
+    }
+
+    /// Lays a calm `body` (`gather`) at rest, asleep (`flatten`), its layers sorted again.
+    fn lay(&mut self, _g: &impl Ground, body: &[u32], sea: Option<(i64, u32)>) {
+        self.flatten(body, sea);
+        if self.other {
+            let mut cols: Vec<Col> = body.iter().filter(|&&a| self.nodes[a as usize].stack > 1).map(|&a| self.nodes[a as usize].col).collect();
+            cols.dedup();
+            cols.into_iter().for_each(|c| self.restack(c));
+        }
     }
 
     /// The edge of the stored water against open water that is not stored (the sea, a lake, a river reach).
@@ -2709,9 +2737,11 @@ impl Liquids {
 
     /// Gives every node of `body` the water that puts all of them at one level, and puts them to sleep: the
     /// level its water reaches, or `sea` (in units) with the difference given to the open sea. A layer's level is its
-    /// head (its surface pressed by the layers over it), over the layers under it.
+    /// head (its surface pressed by the layers over it), over the layers under it, less its tide (`Node::eta`): at rest
+    /// water stands the tide over the level (0177's formula).
     fn flatten(&mut self, body: &[u32], sea: Option<(i64, u32)>) {
         let w = |n: &Node, l: i64| -> i64 {
+            let l = l + n.eta as i64;
             let f = n.floor as i64 * U + n.base + n.press;
             if l <= f {
                 0
@@ -2724,8 +2754,8 @@ impl Liquids {
         let total: i64 = body.iter().map(|&a| self.nodes[a as usize].water).sum();
         // the highest level that does not need more water than there is
         let ns = || body.iter().map(|&a| &self.nodes[a as usize]);
-        let mut lo = ns().map(|n| n.floor as i64 * U).min().unwrap();
-        let mut hi = ns().map(|n| if n.ceil == OPEN { n.floor } else { n.ceil } as i64 * U + n.base + n.press).max().unwrap() + total * K + 1;
+        let mut lo = ns().map(|n| n.floor as i64 * U - n.eta as i64).min().unwrap();
+        let mut hi = ns().map(|n| if n.ceil == OPEN { n.floor } else { n.ceil } as i64 * U + n.base + n.press - n.eta as i64).max().unwrap() + total * K + 1;
         if let Some((l, _)) = sea {
             lo = l;
         }
@@ -2745,7 +2775,7 @@ impl Liquids {
             let extra = (up - now).min(left);
             left -= extra;
             n.water = now + extra;
-            n.quiet = u16::MAX;
+            (n.quiet, n.laid) = (u16::MAX, n.eta);
             for l in &mut n.links {
                 (l.v, l.out, l.frac, l.fin, l.vin) = (0, 0, 0, 0, 0);
             }
@@ -2770,7 +2800,7 @@ pub mod test_ground {
         pub solid: Vec<bool>,
         /// The sea level and the floors it was generated over (the terrain before any edit).
         pub sea: Option<(i64, Vec<i32>)>,
-        /// `Ground::tide_epoch`: a test that moves the sea's level moves this with it.
+        /// `Ground::moment`: a test that moves the tide moves this with it.
         pub epoch: i64,
         /// `Ground::tide`, units, by column (x + y nx; empty: none): generation's sea stands this over its level.
         pub tide: Vec<i64>,
@@ -2847,7 +2877,7 @@ pub mod test_ground {
                 None => (0, 0),
             }
         }
-        fn tide_epoch(&self) -> i64 {
+        fn moment(&self) -> i64 {
             self.epoch
         }
         fn tide(&self, c: Col) -> i64 {
@@ -3284,11 +3314,12 @@ mod tests {
             g.fill(x..x + 1, y..y + 1, 4..8, false);
             w.regap(&g, col(x, y));
         }
-        // the sea a metre from low to high and back over 480 s, stepped once a second as `world::Solid` steps it
+        // the tide a metre from low to high and back over 480 s, the same everywhere (the box is small), taken once a
+        // second as `world::Solid` takes it
         let sea = |s: i64| 6 * U + (U as f64 / 2.0 * (std::f64::consts::TAU * s as f64 / 480.0).sin()) as i64;
         let (mut lo, mut hi) = (f64::MAX, f64::MIN);
         for s in 0..960 {
-            g.sea.as_mut().unwrap().0 = sea(s);
+            g.tide = vec![sea(s) - 6 * U; (g.nx * g.ny) as usize];
             g.epoch = s;
             for k in 0..60 {
                 w.step(&g);
@@ -4294,7 +4325,7 @@ mod tide_tests {
     }
 
     /// 3. A 200 x 5 band behind its mouth: a block set in at a quarter tide leaves its neighbours at the sea's level
-    /// and the count whole.
+    /// once its wave has passed, and the count whole.
     #[test]
     fn a_block_in_the_band_leaves_the_sea_whole() {
         let (mut g, mut w) = tidal(201, 5, true, 1.0, None);
@@ -4306,6 +4337,10 @@ mod tide_tests {
         let mut worst = 0;
         run(&mut g, &mut w, 1.0, quarter, quarter, None, |g, w, s| {
             assert_eq!(w.counted(), count, "the count at {s} s");
+            // (once the wave the displaced water raised has passed: stage 1 moves it into the neighbours)
+            if s < quarter + 120 {
+                return;
+            }
             worst = worst.max([(99, 2), (101, 2), (100, 1), (100, 3)].iter().map(|&(x, y)| (surface(w, x, y) - 6 * U - g.tide(col(x, y))).abs()).max().unwrap());
         });
         println!("block: its neighbours {:.2} mm off the sea", worst as f64 / U as f64 * 1e3);
@@ -4325,5 +4360,40 @@ mod tide_tests {
         });
         println!("rest: vmax {vmax}, {:.2} mm off the formula", off as f64 / U as f64 * 1e3);
         assert!(vmax < VSTOP && off < 5, "vmax {vmax}, {off} units off");
+    }
+
+    /// The cost (`cargo test -p engine --lib tide_force_cost -- --ignored --nocapture`, the test profile's opt-level 2):
+    /// 100,000 stored columns (500 x 200) beside the sea along x = 0, a metre's tide. A step with all of them awake, the
+    /// second's `relay` over them asleep with the tide unmoved (Terra's case: under BAND), and one that lays them all
+    /// again (the tide moved a quarter cycle).
+    #[test]
+    #[ignore]
+    fn tide_force_cost() {
+        use std::time::Instant;
+        let (mut g, mut w) = tidal(501, 200, true, 1.0, Some(0.0));
+        let t = Instant::now();
+        for _ in 0..30 {
+            w.step(&g);
+        }
+        let awake_ms = t.elapsed().as_secs_f64() * 1e3 / 30.0;
+        let stepped = w.awake();
+        // asleep, the tide frozen
+        let mut s = 0;
+        while w.awake() > 0 && s < 600 {
+            s += 1;
+            set_tide(&mut g, 1.0, s, Some(0.0));
+            for _ in 0..60 {
+                w.step(&g);
+            }
+        }
+        let still = |g: &mut Box3, w: &mut Liquids, s: i64, a: f64| {
+            set_tide(g, 1.0, s, Some(a));
+            let t = Instant::now();
+            w.step(&*g);
+            t.elapsed().as_secs_f64() * 1e3
+        };
+        let quiet_ms = still(&mut g, &mut w, s + 1, 0.0);
+        let relaid_ms = still(&mut g, &mut w, s + 2, std::f64::consts::FRAC_PI_4);
+        println!("{{\"stored\":{},\"awake_after_30\":{stepped},\"step_awake_ms\":{awake_ms:.2},\"asleep_after_s\":{s},\"relay_unmoved_ms\":{quiet_ms:.2},\"relay_all_ms\":{relaid_ms:.2},\"awake_after\":{}}}", w.stored(), w.awake());
     }
 }
