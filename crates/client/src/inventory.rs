@@ -568,13 +568,13 @@ impl App {
             }
         }
         if let Some(k) = l.tabs.iter().position(|b| inside(*b, p)) {
-            (self.inv_tab, self.inv_scroll) = (k, 0);
+            (self.inv_tab, self.inv_scroll, self.dock_scroll) = (k, 0, 0);
             return;
         }
         // the viewer's search field takes the keys until a click elsewhere (creative: until a tab is chosen, its
         // grid showing what is found meanwhile)
         if inside(l.search, p) {
-            (self.inv_tab, self.inv_scroll) = (SEARCH, 0);
+            (self.inv_tab, self.inv_scroll, self.dock_scroll) = (SEARCH, 0, 0);
             return;
         }
         if let Some(&(id, _)) = l.list.iter().find(|v| inside(v.1, p)) {

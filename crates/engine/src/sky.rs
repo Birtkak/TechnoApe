@@ -284,9 +284,13 @@ pub fn season(name: &str) -> Option<u32> {
 }
 pub const SEASONS: [&str; 4] = ["spring", "summer", "autumn", "winter"];
 
-/// The season's name where the home's body-frame up is `up` at world time t (`season_at`'s quarter).
+/// The season's name where the home's body-frame up is `up` at world time t (`season_at`'s quarter); "no season"
+/// within 10 degrees of the equator, where `season_at` gives none.
 pub fn season_name(up: DVec3, t: f64, year: f64) -> &'static str {
-    SEASONS[season_at(up, t, year).0 as usize % 4]
+    match season_at(up, t, year) {
+        (_, s) if s <= 0.0 => "no season",
+        (q, _) => SEASONS[q as usize % 4],
+    }
 }
 
 /// The first world time from `t` on, whole days later so the clock shows the same hour, nearest the start of

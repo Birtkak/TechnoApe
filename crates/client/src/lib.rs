@@ -254,6 +254,10 @@ impl ApplicationHandler for App {
                 // through an alt-tab sprinted on)
                 if !f {
                     self.keys.clear();
+                    // nor a button: creative's held dig or place would go on every quarter second
+                    self.repeat = None;
+                    self.dig_again = false;
+                    self.held = None;
                 }
                 // the pointer's hold is set again on coming back
                 if f {
@@ -282,7 +286,13 @@ impl ApplicationHandler for App {
                     MouseScrollDelta::LineDelta(_, y) => y as f64,
                     MouseScrollDelta::PixelDelta(p) => p.y / 40.0,
                 };
-                self.act(&format!("chatwheel:{}", (y * 3.0).round() as i64));
+                // a touchpad's small steps add up (each alone rounds to no line)
+                self.chat_wheel += y * 3.0;
+                let n = self.chat_wheel.trunc();
+                self.chat_wheel -= n;
+                if n != 0.0 {
+                    self.act(&format!("chatwheel:{}", n as i64));
+                }
             }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } if self.typing.is_some() => self.act("chatclick"),
             WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } if self.texting() || self.menu.is_some() => {}
@@ -767,6 +777,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         inv_query: String::new(),
         inv_scroll: 0,
         dock_scroll: 0,
+        chat_wheel: 0.0,
         shift: false,
         bench: None,
         furnace: None,

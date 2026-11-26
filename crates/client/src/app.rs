@@ -214,6 +214,8 @@ pub(crate) struct App {
     pub(crate) inv_scroll: usize,
     /// Creative's recipe viewer: its rows scrolled apart from the grid's (bugs/2026-11-25_20-03-16).
     pub(crate) dock_scroll: usize,
+    /// The open chat's wheel turned short of a line, lines (a touchpad's pixel steps).
+    pub(crate) chat_wheel: f64,
     pub(crate) shift: bool,
     /// The crafting grid (ADR 0140): the workbench used, while its screen is open; the item the
     /// recipe viewer shows; the grid's cells the last Fill found nothing for (drawn red until they get an item).

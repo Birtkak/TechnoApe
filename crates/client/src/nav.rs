@@ -282,6 +282,7 @@ mod tests {
         let (h0, h1) = (local_hour(&w, 0.0, up), local_hour(&w, engine::sky::DAY / 24.0, up));
         assert!(((h1 - h0).rem_euclid(24.0) - 1.0).abs() < 0.05, "{h0} {h1}");
         assert_eq!(season_name(DVec3::Z, 1.0, s.year), "spring");
+        assert_eq!(season_name(DVec3::X, 1.0, s.year), "no season", "the equator has none");
     }
 
     #[test]

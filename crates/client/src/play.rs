@@ -648,12 +648,12 @@ impl App {
             }
             "back" if self.menu == Some(Menu::Inventory) => {
                 self.inv_query.pop();
-                self.inv_scroll = 0;
+                (self.inv_scroll, self.dock_scroll) = (0, 0);
             }
             a if a.starts_with("type:") && self.menu == Some(Menu::Inventory) => {
                 if self.inv_tab == inventory::SEARCH && self.inv_query.chars().count() < 24 {
                     self.inv_query.extend(a[5..].chars().filter(|c| !c.is_control()));
-                    self.inv_scroll = 0;
+                    (self.inv_scroll, self.dock_scroll) = (0, 0);
                 }
             }
             "esc" => self.set_menu(match self.menu {
@@ -2003,7 +2003,8 @@ impl App {
         // a new world's bake or a server's map under way: the stage and a bar across the foot of the screen
         if let Some(l) = &self.loading {
             let (stage, f) = l.progress.get();
-            hud::loading(&mut paint, l.what, &stage, f);
+            let quit = hud::loading(&mut paint, l.what, &stage, f);
+            self.menu_boxes = vec![quit];
         }
         // the bug report's form over everything, the menus too
         if let Some(b) = &self.bug {

@@ -576,7 +576,8 @@ pub fn place_in(line: &str) -> Option<glam::DVec3> {
     line.split(|c: char| c.is_whitespace() || c == '(' || c == ')').find_map(|w| {
         let n: Vec<f64> = w.trim_end_matches(['.', ':', ';']).split(',').map(|v| v.parse::<f64>().ok()).collect::<Option<_>>()?;
         let d = (n.len() == 3).then(|| glam::DVec3::new(n[0], n[1], n[2]))?;
-        (d.is_finite() && d.length() > 1e-9).then(|| d.normalize())
+        // (try_normalize: a length that overflows to infinity gives none, not a zero vector and a NaN stand point)
+        d.try_normalize()
     })
 }
 
@@ -854,7 +855,7 @@ mod tests {
         assert!((d - glam::DVec3::new(0.6, 0.0, -0.8)).length() < 1e-9, "{d}");
         assert!((place_in("gone to (0,0,2).").unwrap() - glam::DVec3::Z).length() < 1e-9);
         assert_eq!(place_in("0,0,2"), Some(glam::DVec3::Z));
-        for none in ["it is 14:30 here", "1,2", "1,2,3,4", "0,0,0", "a,b,c", "nan,1,1", ""] {
+        for none in ["it is 14:30 here", "1,2", "1,2,3,4", "0,0,0", "a,b,c", "nan,1,1", "1e300,1e300,1e300", ""] {
             assert_eq!(place_in(none), None, "{none}");
         }
     }

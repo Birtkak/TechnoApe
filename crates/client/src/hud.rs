@@ -571,8 +571,8 @@ pub const TINTS: [[f32; 3]; 8] = [
 pub const ACTION: u8 = 255;
 
 /// A world being made or fetched: the screen dimmed, the game's name, what is done (`what`), the stage and a
-/// bar with its share, centred, and nothing to press.
-pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32) {
+/// bar with its share, centred, and one button under it to quit: its box (the review of bugs/2026-11-25_19-56-13).
+pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32) -> [f32; 4] {
     p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.02, 0.05, 0.55], 0);
     let (bw, bh) = ((p.w * 0.5).min(720.0), 14.0);
     let (x, y) = ((p.w - bw) / 2.0, p.h * 0.55);
@@ -583,6 +583,11 @@ pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32) {
     p.text_px((p.w - s.len() as f32 * ADV * PX) / 2.0, y - LINE - 6.0, &s, [0.85, 0.9, 0.95, 1.0], PX);
     cut(p, x - 3.0, y - 3.0, bw + 6.0, bh + 6.0, PANEL);
     p.rect(x, y, bw * f.clamp(0.0, 1.0), bh, [0.42, 0.86, 0.45, 0.95], 0);
+    let (qw, qh) = (160.0, 40.0);
+    let q = [(p.w - qw) / 2.0, y + bh + 48.0, qw, qh];
+    cut(p, q[0], q[1], qw, qh, PANEL);
+    p.text_px((p.w - 4.0 * ADV * PX) / 2.0, q[1] + (qh - LINE) / 2.0 + 4.0, "Quit", [0.85, 0.9, 0.95, 1.0], PX);
+    q
 }
 
 pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], tones: &[u8], hint: &str, hover: Option<usize>, caret: bool, first: usize, ease: (f32, f32)) {

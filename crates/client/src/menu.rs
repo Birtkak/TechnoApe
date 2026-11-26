@@ -494,6 +494,14 @@ impl App {
             return self.book_click();
         }
         let (x, y) = self.pointer;
+        // while a world is made or fetched the one button is the loading screen's Quit (its bake's file is written
+        // whole or not at all)
+        if self.loading.is_some() {
+            if self.menu_boxes.first().is_some_and(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]) {
+                self.finish();
+            }
+            return;
+        }
         let v = self.menu_boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
         // a click anywhere but on the row typed into keeps what was typed, as Enter does
         if self.edit.as_ref().is_some_and(|e| v.map(|v| v + self.scroll) != Some(e.0)) {
@@ -585,8 +593,8 @@ impl App {
 
     /// Button `k` of the open page pressed (`back`: with the right button, a value goes the other way).
     pub(crate) fn menu_press(&mut self, k: usize, back: bool) {
-        // while a world is made only Quit answers
-        if self.loading.is_some() && (self.menu, k) != (Some(Menu::Title), 2) {
+        // while a world is made only the loading screen's Quit answers (`menu_click`)
+        if self.loading.is_some() {
             return;
         }
         self.audio.play("ui.click", None, 1.0, 1.0, false);
