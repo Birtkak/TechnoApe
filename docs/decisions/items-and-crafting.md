@@ -464,6 +464,7 @@ by dragging the grip on its left edge too, and never more than fit beside the wi
 The look-at panel names a creature aimed at with its health left and most: worked out on the client from
 `Animal::hurt` and `data/creatures.toml`'s `health` (`max - hurt * max / 255`, exact for any most up to 255), so
 the wire carries nothing new (bugs/2026-11-26_14-58-51).
+The inventory screens fade in rising 14 px over 0.16 s (on screen; off screen whole, so scripted pictures repeat), headings ruled across their section, a hovered icon a little larger, a tooltip edged in its first coloured line's colour, a creature's health bar green, amber under 60 %, red under 30 % (the developer, 2026-11-26: "even better and sexier").
 Alternatives rejected: Minecraft's `§` codes (unreadable in TOML); a health byte on `Animal` (the share already
 gives it whole).
 
