@@ -954,7 +954,8 @@ fn sea_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j:
     let ball = |i: f64, j: f64, w: f64, h: f64| Cave { face: pf, at: DVec3::new(i, j, b.layer_of(f) + 0.4 * h), r: w / 2.0, h: 0.6 * h, floor: 0.4 * h, kind: k };
     let (mut axis, mut balls, mut rs, mut mouth) = (Vec::new(), Vec::new(), Vec::new(), None);
     for s in 0..len + 12 {
-        let t = (s as f64 / len as f64).min(1.0);
+        // (narrowing from its mouth on)
+        let t = (mouth.map_or(0, |m| axis.len() - m) as f64 / len as f64).min(1.0);
         let (w, h) = (w0 * (1.0 - 0.5 * t), h0 * (1.0 - 0.5 * t));
         if p.off(i, j, w / 2.0) || p.crowds(i, j, w / 2.0, None) {
             break;

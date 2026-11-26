@@ -254,8 +254,11 @@ fn kinds(b: &engine::world::Body) -> Vec<String> {
             });
             let mouth = mouth.map_or("null".to_string(), |(s, m)| {
                 let f = s.face as usize;
-                // (the nearest axis point 2 m or more from it: a side passage's station, or a sea cave's passage on in)
-                let q = s.axis.iter().filter(|x| (x.truncate() - m.truncate()).length() >= 2.0).min_by(|x, y| (x.truncate() - m.truncate()).length().total_cmp(&(y.truncate() - m.truncate()).length())).unwrap();
+                // (a side passage's station: the nearest axis point; a sea cave's mouth is on its axis: 3 m on in)
+                let q = match s.axis.iter().position(|x| *x == m) {
+                    Some(k) => &s.axis[(k + 3).min(s.axis.len() - 1)],
+                    None => s.axis.iter().min_by(|x, y| (x.truncate() - m.truncate()).length().total_cmp(&(y.truncate() - m.truncate()).length())).unwrap(),
+                };
                 let out = m.truncate() + (m.truncate() - q.truncate()).normalize_or_zero() * 12.0;
                 let up = b.dir(f, out.x, out.y);
                 let r = if up.y.abs() > 0.9 { glam::DVec3::Z } else { glam::DVec3::Y };

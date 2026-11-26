@@ -183,12 +183,12 @@ where less than 4.5 m of ground stands over its roof, and as every kind at its h
 and `WALL` from another sea cave. It may lie beside the sea where the water's surface is under every cell it cuts
 (`Probe::drains`: the sea at its mean stays where it is); every other kind keeps the old water rule. Its mouth is in
 `System::mouths` (one each), so `report=1` counts and finds them (the stand line looks back at the mouth from the
-sea). 4 km planet, seed 1337: 876 sea caves, median 24 m, longest 43 m, the nearest 367 m from the spawn; the cave
-walk 0.37 -> 0.76 s a load. Generation 18 worlds keep their caves to the bit (same report and `made_hash`).
+sea). 4 km planet, seed 1337: 836 sea caves, median 24 m, longest 43 m, the nearest 367 m from the spawn; the cave
+walk 0.37 -> 0.75 s a load. Generation 18 worlds keep their caves to the bit (same report and `made_hash`).
 Alternatives rejected: a dry beach at the cliff's foot as the start (the natural cliffs' scree runs into the sea:
 1 cave on the 1536 test planet, 61 from the water's edge); a floor at the mean sea (the tide would flood it twice a day
 and the sea would drain into it).
-Open: taste: how many (876 on this seed) and their size; no waves wash in (the sea has no
+Open: taste: how many (836 on this seed) and their size; no waves wash in (the sea has no
 swell yet); fissures still have no mouths.
 
 ## Luna's ore and caves
