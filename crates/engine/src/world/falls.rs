@@ -84,19 +84,20 @@ impl World {
             return;
         }
         self.water.falls.insert(acct, true);
-        let top = self.ground().generated(c).1;
-        // (stored already: a save's, its head kept; only its pours are set again)
-        let fresh = self.water.column_open(c).is_none();
+        let (lo, top) = self.ground().generated(c);
+        // (a lake that holds more than generation's water stands over its sills already: a save's, its head kept,
+        // only its pours set again; one saved before its job ended holds no more, and is lifted)
+        let fresh = self.water.column(c).map_or(true, |ns| ns.map(|n| n.water).sum::<i64>() <= top - lo);
         let seen = std::iter::once((c, ())).collect();
-        self.fall_jobs.push(FallJob { acct, c, top, fresh, cols: vec![c], seen, bfs: 0, mat: 0, fed: Vec::new(), shore: Vec::new(), width: 0 });
+        self.fall_jobs.push(FallJob { acct, c, top, fresh, cols: vec![c], seen, bfs: 0, mat: 0, fed: Vec::new(), wake: Vec::new(), shore: Vec::new(), width: 0 });
     }
 
     /// Works the fall jobs (`store_fall`) for `budget` steps, a step a lake column found or stored (about 30 us of
     /// the play build); whether any is left. By count, not time, so a replay steps the same.
     pub fn work_falls(&mut self, mut budget: usize) -> bool {
         while budget > 0 && !self.fall_jobs.is_empty() {
+            let Some(map) = self.bodies[0].map().cloned() else { return true };
             let mut j = self.fall_jobs.remove(0);
-            let Some(map) = self.bodies[0].map().cloned() else { return false };
             let World { bodies, edits, water, sky, time, .. } = self;
             let g = Solid::at(bodies, edits, sky, *time);
             // its columns, by their four neighbours (generation's water of its account)
@@ -134,7 +135,7 @@ impl World {
                     let (lo, hi) = g.generated(d);
                     let r = g.reach(d);
                     if lo < hi && hi > j.top && r != j.acct && map.lines.reaches.get(r as usize).is_some_and(|x| x.down == j.acct) {
-                        water.wake_col(d);
+                        j.wake.push(d);
                         if !j.fed.contains(&r) {
                             j.fed.push(r);
                         }
@@ -151,6 +152,8 @@ impl World {
                 self.fall_jobs.insert(0, j);
                 return true;
             }
+            // (its rivers woken only now, the lake whole: none pours into part of it while the job runs)
+            j.wake.iter().for_each(|&d| water.wake_col(d));
             // the rest of its through-flow (its outlet's baked flow) where its other inflows end, by their flow
             let l = &map.lines;
             let flow = |r: u32, end: bool| l.reaches.get(r as usize).and_then(|r| if end { r.segs.last() } else { r.segs.first() }).map_or(0.0, |&k| l.segs[k as usize].q[end as usize] as f64);
@@ -229,6 +232,7 @@ pub(crate) struct FallJob {
     bfs: usize,
     mat: usize,
     fed: Vec<u32>,
+    wake: Vec<Col>,
     shore: Vec<Col>,
     width: usize,
 }

@@ -2645,6 +2645,35 @@ fn lake_816_stored_falls_into_the_canyon() {
     assert_eq!(w.water.counted(), 0, "every unit counted");
 }
 
+/// A save made while lake 816's store was half done (jobs, `falls` and `pours` are not saved) is stored on after
+/// the load and lifted over its sills as a fresh one: it does not wait for its rivers to fill it.
+#[test]
+#[ignore]
+fn lake_816_saved_half_stored_is_lifted_after_the_load() {
+    let map = crate::bake::get_at(303036600, 6144, LAKE_SILLS);
+    let mut w = World::with_grid(6144, 32, 303036600, Some(map), None, grid_warp(LAKE_SILLS), LAKE_SILLS);
+    let b = w.bodies[0].clone();
+    let at = b.centre + b.dir(2, 415.5, 4426.5) * b.layer_r(1627.0);
+    w.store_falls(&[at]);
+    // the BFS and some of the storing
+    for _ in 0..150 {
+        w.work_falls(falls::FALL_WORK);
+    }
+    assert!(w.water.stored() > 0 && !w.fall_jobs.is_empty(), "half stored");
+    // as a load leaves it
+    w.fall_jobs.clear();
+    w.water.falls.clear();
+    w.water.pours.clear();
+    w.restore_falls();
+    while w.work_falls(falls::FALL_WORK) {}
+    let g = w.ground();
+    let lifted = w.water.all().into_iter().map(|x| x.0).filter(|&c| g.reach(c) == 816).filter(|&c| {
+        let (lo, hi) = g.generated(c);
+        lo < hi && w.water.column(c).is_some_and(|ns| ns.map(|n| n.water).sum::<i64>() > hi - lo)
+    }).count();
+    assert!(lifted > 1000, "{lifted} of the lake's columns stand over generation's level");
+}
+
 /// Findable caves (ADR 0237): the developer could not find a cave from the surface. On the planet as made, mouths
 /// away from the sea (hillside, cliff, sinkhole: every kind's but the sea caves') are common enough that a player
 /// walking a few minutes passes one: at least 8 a km2 of land.
