@@ -168,6 +168,29 @@ the roof (on gentle slopes they were open trenches, about 2.6 times as many).
 Open: the counts are taste (a mouth needs a steep face: tubes along gentle flanks get few); fissures keep their
 open stretches; sea caves in the cliffs are the next step.
 
+## Sea caves [0225, 2026-11-26]
+The developer (2026-11-26) chose sea caves in the cliff faces with the hillside mouths. World generation 19
+(`world::SEA_CAVES`): the "sea cave" row of `data/caves.toml`, a new shape `sea` (`caves::sea_cave`), in the hard
+provinces that stand in cliffs (every land province but the basin) and their rocks. A start (every 32 columns, every
+one tried) under 40 m over the sea walks down the slope a metre a step, up to 48 m, to the sea (water over ground under
+the sea level; a river or a lake ends it); there, if 2 to 10 m back up the slope the ground stands a block over the
+cave's roof (a cliff, not a beach), a level passage runs from the water's edge into the cliff. Its floor is at the
+highest tide (`sky::TIDE_HIGH`, 1 m over the mean sea: the waves cut at the waterline, the springs' high water reaches
+its floor); it is 4 to 9 m wide and 3 to 7 m tall at its mouth, a flat floor under an arch (an ellipsoid's upper 0.6),
+narrowing and lowering to half at its end, 12 to 45 m in, its heading wandering 0.4 rad. Its mouth is where it first
+cuts into the ground: from there 5 m in may cut the soil band (the arch's lip, as a hillside mouth's); past that it ends
+where less than 4.5 m of ground stands over its roof, and as every kind at its host, water inland, a seam, the spawn
+and `WALL` from another sea cave. It may lie beside the sea where the water's surface is under every cell it cuts
+(`Probe::drains`: the sea at its mean stays where it is); every other kind keeps the old water rule. Its mouth is in
+`System::mouths` (one each), so `report=1` counts and finds them (the stand line looks back at the mouth from the
+sea). 4 km planet, seed 1337: 876 sea caves, median 24 m, longest 43 m, the nearest 367 m from the spawn; the cave
+walk 0.37 -> 0.76 s a load. Generation 18 worlds keep their caves to the bit (same report and `made_hash`).
+Alternatives rejected: a dry beach at the cliff's foot as the start (the natural cliffs' scree runs into the sea:
+1 cave on the 1536 test planet, 61 from the water's edge); a floor at the mean sea (the tide would flood it twice a day
+and the sea would drain into it).
+Open: taste: how many (876 on this seed) and their size; no waves wash in (the sea has no
+swell yet); fissures still have no mouths.
+
 ## Luna's ore and caves
 - Luna's ores: `rock-minerals-and-ore.md` (Luna's rock and ore). Her caves: from generation 4 `with_luna` keeps
   `make`'s caves and drops the baked chains of ADR 0070; up to generation 3 the baked tubes are her caves as before.

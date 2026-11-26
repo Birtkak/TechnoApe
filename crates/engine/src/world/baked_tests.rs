@@ -1665,17 +1665,19 @@ fn a_cave_kind_opens_only_its_host_rock_in_its_provinces() {
 }
 
 /// No open cell of a kind's cave lies in or beside a column that holds generated water (sea, lake, river): a cave
-/// there would drain it through `Solid::gaps`.
+/// there would drain it through `Solid::gaps`. A sea cave's may lie beside water whose surface is under them (ADR 0225).
 #[test]
 fn a_cave_kind_keeps_clear_of_water() {
     let (w, sys) = dense_caves();
     let b = &w.bodies[0];
-    let wet = |f: u8, i: i32, j: i32| b.water_at(f, i, j).is_some_and(|x| b.layer_r(x.0) > b.col_height(f, i, j));
+    let kinds = dense_kinds();
+    let wet = |f: u8, i: i32, j: i32, over: Option<i32>| b.water_at(f, i, j).is_some_and(|x| b.layer_r(x.0) > b.col_height(f, i, j) && over.is_none_or(|z| x.0 > z as f64));
     let mut bad = Vec::new();
     for s in &sys {
+        let sea = kinds[s.kind as usize].shape == crate::caves::Shape::Sea;
         for c in &s.balls {
             for (i, j, z) in crate::caves::cells(b, c) {
-                if (-1..=1).any(|a| (-1..=1).any(|d| wet(c.face, i + a, j + d))) {
+                if (-1..=1).any(|a| (-1..=1).any(|d| wet(c.face, i + a, j + d, sea.then_some(z)))) {
                     bad.push((i, j, z));
                 }
             }
@@ -2463,4 +2465,38 @@ fn natural_cliffs_vary_and_show_rock_under_a_thin_top() {
     let (q1, q3) = (faces[n / 4], faces[3 * n / 4]);
     eprintln!("natural cliffs: {n} faces, quartiles {q1:.1} to {q3:.1} m, {rock} with rock 2 m under the top");
     assert!(n > 500 && q3 - q1 > 3.0 && rock * 10 > n * 8, "{n} faces, quartiles {q1:.1} to {q3:.1} m, {rock} with rock under the top");
+}
+
+/// Sea caves (ADR 0225): from generation 19 the waves have cut caves into the foot of the coast's cliffs. Each opens
+/// at its mouth a little over the sea (its floor at most 3 m over it): there a cave's span stands from the floor 2 m
+/// up at least (one walks in), and a metre toward the sea the ground lies under the floor (the shore, open to the
+/// sky); it runs in under the cliff, past its mouth at least `depth`'s first of ground over its roof somewhere.
+/// Generation 18 has none.
+#[test]
+fn sea_caves_open_at_the_foot_of_cliffs_from_generation_19() {
+    let kinds = dense_kinds();
+    let is_sea = |s: &crate::caves::System| kinds[s.kind as usize].shape == crate::caves::Shape::Sea;
+    let (_, old) = dense_caves_of(NATURAL_CLIFFS);
+    assert!(!old.iter().any(is_sea));
+    let (w, sys) = dense_caves_of(SEA_CAVES);
+    let b = &w.bodies[0];
+    let sea = b.radius - SEA_DEPTH;
+    let (mut n, mut long) = (0, 0usize);
+    for s in sys.iter().filter(|s| is_sea(s)) {
+        n += 1;
+        long = long.max(s.axis.len());
+        let [(m, _)] = &s.mouths[..] else { panic!("a sea cave with {} mouths", s.mouths.len()) };
+        assert!(m.z > sea && m.z < sea + 3.0, "a sea cave's floor {:.1} m over the sea", m.z - sea);
+        let (i, j) = (m.x.floor() as i32, m.y.floor() as i32);
+        let floor = b.layer_of(m.z);
+        assert!(b.col_caves(s.face, i, j).iter().any(|&(lo, hi)| lo as f64 <= floor + 1.0 && hi as f64 >= floor + 2.0), "a sea cave's mouth at face {} ({i}, {j}) not walkable: {:?}, floor {floor:.1}", s.face, b.col_caves(s.face, i, j));
+        let at = s.axis.iter().position(|q| q == m).unwrap();
+        let out = if at > 0 { s.axis[at - 1] } else { 2.0 * *m - s.axis[1] };
+        assert!(b.ground_r(s.face as usize, out.x, out.y) < m.z + 1.0, "a sea cave's mouth at face {} ({i}, {j}) not open toward the sea", s.face);
+        let kind = &kinds[s.kind as usize];
+        let under = s.axis.iter().zip(&s.balls).any(|(q, c)| b.ground_r(s.face as usize, q.x, q.y) >= q.z + 2.0 * c.h + kind.depth[0] - 0.01);
+        assert!(under, "a sea cave at face {} ({i}, {j}) never under its cliff", s.face);
+    }
+    eprintln!("sea caves: {n}, the longest {long} m");
+    assert!(n >= 10, "{n} sea caves");
 }
