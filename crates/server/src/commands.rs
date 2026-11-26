@@ -38,8 +38,8 @@ impl Server {
         ));
     }
 
-    /// Each client's animal deltas (ADR 0083): those within `SEE` new to it, moved over 2 cm or doing
-    /// something else, and the ids it no longer sees.
+    /// Each client's animal deltas (ADR 0083): those within `SEE` new to it, moved over 2 cm, doing
+    /// something else or hurt otherwise (ADR 0229), and the ids it no longer sees.
     pub(super) fn send_animals(&mut self, age: u64) {
         let herds = &self.herds;
         let world = &self.world;
@@ -52,9 +52,9 @@ impl Server {
             let mut here: engine::world::FxMap<u32, ()> = Default::default();
             for a in awake.iter().filter(|a| on && (a.p.pos - me).length() < engine::net::SEE) {
                 here.insert(a.id, ());
-                let v = engine::net::Animal { id: a.id, kind: a.kind, pos: a.p.pos.to_array(), fwd: a.p.fwd.as_vec3().to_array(), act: a.mind as u8, call: a.call };
+                let v = engine::net::Animal { id: a.id, kind: a.kind, pos: a.p.pos.to_array(), fwd: a.p.fwd.as_vec3().to_array(), act: a.mind as u8, call: a.call, hurt: engine::net::hurt_share(herds.wounds.get(&a.id).map_or(0, |w| w.taken), herds.kinds[a.kind as usize].health) };
                 let old = c.animals.get(&a.id);
-                if old.is_none_or(|o| o.act != v.act || o.call != v.call || (DVec3::from_array(o.pos) - a.p.pos).length() > 0.02) {
+                if old.is_none_or(|o| o.act != v.act || o.call != v.call || o.hurt != v.hurt || (DVec3::from_array(o.pos) - a.p.pos).length() > 0.02) {
                     c.animals.insert(a.id, v);
                     seen.push(v);
                 }

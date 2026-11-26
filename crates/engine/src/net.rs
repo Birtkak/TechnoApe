@@ -232,6 +232,8 @@ pub struct Mover {
     pub pitch: f32,
     pub state: u8,
     pub swing: u8,
+    /// How hurt it is (ADR 0229): its health taken as `hurt_share` of `vitals::MAX`.
+    pub hurt: u8,
 }
 
 impl Mover {
@@ -271,6 +273,16 @@ pub struct Animal {
     pub fwd: [f32; 3],
     pub act: u8,
     pub call: u8,
+    /// How hurt it is (ADR 0229): the share of its health taken, 0 whole to 255 at death (`hurt_share`).
+    pub hurt: u8,
+}
+
+/// `taken` points of `of` as a share of 255 (ADR 0229), rounded up so any hurt shows; 0 for nothing or none to take.
+pub fn hurt_share(taken: u8, of: u8) -> u8 {
+    if of == 0 {
+        return 0;
+    }
+    (taken.min(of) as u32 * 255).div_ceil(of as u32) as u8
 }
 
 /// A client is told of the animals this near (m).
@@ -885,7 +897,7 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "fluid", "body", "erupt", "heal", "feed", "thirst", "hurt", "journal", "look", "help"];
+        let all = ["time", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "fluid", "body", "meteor", "erupt", "heal", "feed", "thirst", "hurt", "journal", "look", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
         assert_eq!(c("/h"), (1, ["heal", "hurt", "help"].map(String::from).to_vec()));

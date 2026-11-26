@@ -9,6 +9,8 @@ pub use engine::net::{look_of, LOOKS};
 pub const IDLE: &str = "p.idle";
 pub const WALK: &str = "p.walk";
 pub const RUN: &str = "p.run";
+/// The flinch a hurt figure plays (ADR 0229; `creatures::act`'s "hurt").
+pub const HURT: &str = "p.hurt";
 
 /// How far a swimmer's figure lies forward (radians from upright), and how fast its legs kick at rest in the
 /// water (of the walk's pace).
@@ -47,6 +49,9 @@ pub struct Seen {
     pub swing: u8,
     /// When its `swing` last changed: its arm's swing starts there.
     pub swung: Option<Instant>,
+    /// How hurt a `Near` last said it is, and when that last rose (ADR 0229: its flinch and its cry).
+    pub hurt: u8,
+    pub hit: Option<Instant>,
 }
 
 /// Seconds a figure takes to the roster's place: a little over the second between rosters, so a walker is still
@@ -68,7 +73,7 @@ impl Seen {
                 let from = (s.at(now).0, s.at(now).1);
                 Seen { from, to, at: now, span, ..s }
             }
-            _ => Seen { from: to, to, at: now, span, strode: 0.0, live: None, state: Mover::GROUND, pitch: 0.0, swing: 0, swung: None },
+            _ => Seen { from: to, to, at: now, span, strode: 0.0, live: None, state: Mover::GROUND, pitch: 0.0, swing: 0, swung: None, hurt: 0, hit: None },
         }
     }
 
@@ -91,9 +96,15 @@ impl Seen {
             Some(s) => s.swung,
             None => None,
         };
+        // (one first seen hurt was hurt before: no flinch)
+        let hit = match was {
+            Some(s) if m.hurt > s.hurt => Some(now),
+            Some(s) => s.hit,
+            None => None,
+        };
         // (a pitch that is no number, or past straight up or down, is another client's garbage)
         let pitch = if m.pitch.is_finite() { m.pitch.clamp(-1.55, 1.55) } else { 0.0 };
-        Seen { live: Some(now), state: m.state, pitch, swing: m.swing, swung, ..Seen::take(was, to, now, NEAR_SPAN) }
+        Seen { live: Some(now), state: m.state, pitch, swing: m.swing, swung, hurt: m.hurt, hit, ..Seen::take(was, to, now, NEAR_SPAN) }
     }
 
     /// Its feet, its look and its speed at `now`.
@@ -177,13 +188,32 @@ mod tests {
         }
     }
 
+    /// ADR 0229: a rise of a near player's hurt is a hit (its flinch and cry); the same hurt again is not, nor is
+    /// the hurt it already had when first seen.
+    #[test]
+    fn a_rise_of_hurt_is_a_hit_and_nothing_else_is() {
+        let t0 = Instant::now();
+        let ms = Duration::from_millis;
+        let m = |hurt: u8| Mover { id: 7, pos: [0.0; 3], fwd: [1.0, 0.0, 0.0], pitch: 0.0, state: Mover::GROUND, swing: 0, hurt };
+        let s = Seen::near(None, &m(40), t0);
+        assert_eq!((s.hurt, s.hit), (40, None), "first seen hurt: no hit");
+        let s = Seen::near(Some(s), &m(40), t0 + ms(100));
+        assert_eq!(s.hit, None);
+        let s = Seen::near(Some(s), &m(90), t0 + ms(200));
+        assert_eq!(s.hit, Some(t0 + ms(200)), "hurt more: a hit");
+        let s = Seen::near(Some(s), &m(90), t0 + ms(300));
+        assert_eq!(s.hit, Some(t0 + ms(200)), "the same hurt keeps the hit's time");
+        let s = Seen::near(Some(s), &m(30), t0 + ms(400));
+        assert_eq!(s.hit, Some(t0 + ms(200)), "healing is no hit");
+    }
+
     /// ADR 0212: a near player's figure follows `Near` a tenth of a second behind, the roster's older word of it
     /// is passed over, and it is the roster's again once no `Near` tells of it.
     #[test]
     fn a_near_player_follows_the_tenths_not_the_roster() {
         let t0 = Instant::now();
         let ms = Duration::from_millis;
-        let mover = |x: f64, state: u8, swing: u8| Mover { id: 7, pos: [x, 0.0, 0.0], fwd: [1.0, 0.0, 0.0], pitch: 0.3, state, swing };
+        let mover = |x: f64, state: u8, swing: u8| Mover { id: 7, pos: [x, 0.0, 0.0], fwd: [1.0, 0.0, 0.0], pitch: 0.3, state, swing, hurt: 0 };
         let mut s = Seen::roster(None, (DVec3::ZERO, DVec3::X), t0);
         // it walks 4.3 m/s: a `Near` every 100 ms
         for k in 1..=20u64 {

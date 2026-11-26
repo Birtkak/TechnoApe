@@ -245,12 +245,17 @@ pub struct Beast {
     pub pos: DVec3,
     pub fwd: DVec3,
     pub scale: f32,
+    /// How hurt it is (`net::hurt_share`) and the seconds since that last rose (ADR 0229).
+    pub hurt: u8,
+    pub since: f32,
 }
 
 /// A player drawn as its figure (ADR 0208, ADR 0209): its look's model, the frame it is in and its feet from that
 /// frame's camera, its look's direction and its up, the clip it plays and the clip's time, and its place in the
 /// shadows' bodies plus one (0 none), so its own shadow's boxes do not shade it.
 pub struct Figure {
+    /// Its player (seeds where its wounds sit).
+    pub id: u32,
     pub look: String,
     pub body: usize,
     pub at: DVec3,
@@ -265,6 +270,60 @@ pub struct Figure {
     pub swing: f32,
     pub lean: f32,
     pub item: Option<String>,
+    /// How hurt it is (`net::hurt_share`) and the seconds since that last rose (ADR 0229).
+    pub hurt: u8,
+    pub since: f32,
+}
+
+/// How long a flinch plays (`creatures::act`'s "hurt", ADR 0229), and the wounds on one about to die.
+const FLINCH_S: f32 = 0.35;
+pub const WOUNDS: u32 = 6;
+/// The wound model (data/models/wound.toml) and its edge in its host part's voxels.
+const WOUND: &str = "wound";
+const WOUND_VOXELS: f32 = 1.0;
+
+/// How many wounds one `hurt` (`net::hurt_share`) shows: one at any hurt, `WOUNDS` at death.
+pub fn wounds(hurt: u8) -> u32 {
+    (hurt as u32 * WOUNDS).div_ceil(255)
+}
+
+/// Where one numbered `id`'s first `n` wounds sit (ADR 0229): each on its root part or, a third of them, its
+/// head, on a face of that part's box but its underside, in the part's voxels. Wound k is the same at any n, so
+/// a new wound adds to those there.
+pub fn wound_spots(m: &Model, id: u32, n: u32) -> Vec<(usize, Vec3)> {
+    let root = m.parts.iter().position(|p| p.parent.is_empty());
+    let head = m.parts.iter().position(|p| p.name == HEAD);
+    (0..n)
+        .filter_map(|k| {
+            let h = (id as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ (k as u64 + 1).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            let h = (h ^ h >> 31).wrapping_mul(0x94d0_49bb_1331_11eb);
+            let r = |s: u32| ((h >> s) & 0xffff) as f32 / 65535.0;
+            let i = if r(0) < 0.33 { head.or(root) } else { root }?;
+            let [x, y, z] = m.parts[i].size.map(|v| v as f32);
+            let (u, v) = (0.15 + 0.7 * r(16), 0.15 + 0.7 * r(32));
+            let p = match (h >> 48) % 5 {
+                0 => Vec3::new(0.0, u * y, v * z),
+                1 => Vec3::new(x, u * y, v * z),
+                2 => Vec3::new(u * x, y, v * z),
+                3 => Vec3::new(u * x, v * y, 0.0),
+                _ => Vec3::new(u * x, v * y, z),
+            };
+            Some((i, p))
+        })
+        .collect()
+}
+
+/// The wound model's frames for one drawn at `whole` in `pose` (its parts' frames) with `hurt`: each a clot
+/// centred on its spot, half in the part.
+fn wounds_on(m: &Model, whole: Mat4, pose: &[Mat4], id: u32, hurt: u8) -> Vec<Mat4> {
+    // (the wound model is 2 voxels a side, its middle 1 voxel in; `pose` maps a part's voxels to metres)
+    let fit = Mat4::from_scale(Vec3::splat(WOUND_VOXELS / 2.0)) * Mat4::from_translation(-Vec3::ONE);
+    wound_spots(m, id, wounds(hurt)).into_iter().map(|(i, p)| whole * pose[i] * Mat4::from_translation(p) * fit * Mat4::from_scale(Vec3::splat(1.0 / VOXEL))).collect()
+}
+
+/// Scaled by `s` about its cell's floor centre (a creature's scale).
+fn about_floor(s: f32) -> Mat4 {
+    Mat4::from_translation(FLOOR) * Mat4::from_scale(Vec3::splat(s)) * Mat4::from_translation(-FLOOR)
 }
 
 /// The figure's head, and how far its arm rises forward at a swing's peak (radians).
@@ -298,8 +357,8 @@ fn animal_clips(list: &mut [Loaded], text: &str) {
                 continue;
             }
             let (v, run) = (engine::phys::WALK as f32, (engine::phys::WALK * engine::phys::SPRINT) as f32);
-            let mut clips = vec![engine::creatures::idle(&l.model, &c), engine::creatures::walk(&l.model, &c, v), engine::creatures::walk(&l.model, &c, run)];
-            for (k, n) in clips.iter_mut().zip([crate::looks::IDLE, crate::looks::WALK, crate::looks::RUN]) {
+            let mut clips = vec![engine::creatures::idle(&l.model, &c), engine::creatures::walk(&l.model, &c, v), engine::creatures::walk(&l.model, &c, run), engine::creatures::act(&l.model, &c, "hurt")];
+            for (k, n) in clips.iter_mut().zip([crate::looks::IDLE, crate::looks::WALK, crate::looks::RUN, crate::looks::HURT]) {
                 k.name = n.into();
             }
             l.model.clips.retain(|k| !k.name.starts_with("p."));
@@ -309,8 +368,8 @@ fn animal_clips(list: &mut [Loaded], text: &str) {
         if c.check(Some(&l.model), &|_| true).is_err() {
             continue;
         }
-        let mut clips = vec![engine::creatures::idle(&l.model, &c), engine::creatures::act(&l.model, &c, "eat"), engine::creatures::walk(&l.model, &c, c.walk_speed), engine::creatures::walk(&l.model, &c, c.run_speed)];
-        for (k, n) in clips.iter_mut().zip(["a.idle", "a.eat", "a.walk", "a.run"]) {
+        let mut clips = vec![engine::creatures::idle(&l.model, &c), engine::creatures::act(&l.model, &c, "eat"), engine::creatures::walk(&l.model, &c, c.walk_speed), engine::creatures::walk(&l.model, &c, c.run_speed), engine::creatures::act(&l.model, &c, "hurt")];
+        for (k, n) in clips.iter_mut().zip(["a.idle", "a.eat", "a.walk", "a.run", "a.hurt"]) {
             k.name = n.into();
         }
         l.model.clips.retain(|k| !k.name.starts_with("a."));
@@ -752,6 +811,8 @@ impl Models {
                 inst[m].push((c, t, x, b.body as u32, 1.0));
             }
         }
+        // the wounds on the hurt (ADR 0229): their frames, bodies and shadow passes, drawn after the figures
+        let mut hurt: Vec<(Mat4, u32, u32)> = Vec::new();
         // the animals (ADR 0083): the clip of what each does, each a little out of step with the others; the
         // model's floor centre on its feet, its +z along its look
         for a in herd {
@@ -764,10 +825,19 @@ impl Models {
             if (o - cam).length() > NEAR_M {
                 continue;
             }
-            let clips = &self.list[m].0.model.clips;
-            let c = clips.iter().position(|k| k.name == ACT_CLIPS[(a.act as usize).min(ACT_CLIPS.len() - 1)]).or_else(|| idle(m));
+            let model = &self.list[m].0.model;
+            let c = model.clips.iter().position(|k| k.name == ACT_CLIPS[(a.act as usize).min(ACT_CLIPS.len() - 1)]).or_else(|| idle(m));
+            // just hurt: its flinch (ADR 0229)
+            let (c, ct) = match model.clips.iter().position(|k| k.name == "a.hurt") {
+                Some(h) if a.since < FLINCH_S => (Some(h), a.since as f64),
+                _ => (c, t + a.id as f64 * 0.37),
+            };
             let f = (DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), up.extend(0.0), z.extend(0.0), (o - cam).extend(1.0))).as_mat4();
-            inst[m].push((c, t + a.id as f64 * 0.37, f, 0, a.scale));
+            inst[m].push((c, ct, f, 0, a.scale));
+            if a.hurt > 0 {
+                let pose = model.pose(c.map(|c| model.clips[c].name.as_str()), ct as f32);
+                hurt.extend(wounds_on(model, f * about_floor(a.scale), &pose, a.id, a.hurt).into_iter().map(|w| (w, 0, 0)));
+            }
         }
         // the players' figures (ADR 0209; the camera's own in third person, ADR 0208): each its look's model on its
         // feet, as tall as the player's box and its middle on the player's, as its shadow's boxes (proxy.rs), its +z
@@ -786,13 +856,22 @@ impl Models {
             // a swimmer lies forward about its middle
             let mid = Vec3::Y * (engine::phys::HEIGHT as f32 * 0.5);
             let whole = f.as_mat4() * Mat4::from_translation(mid) * Mat4::from_rotation_x(g.lean) * Mat4::from_translation(-mid) * fit;
-            let clip = l.model.clips.iter().position(|k| k.name == g.clip);
+            // just hurt: its flinch (ADR 0229)
+            let (clip, gt) = match l.model.clips.iter().position(|k| k.name == crate::looks::HURT) {
+                Some(h) if g.since < FLINCH_S => (Some(h), g.since as f64),
+                _ => (l.model.clips.iter().position(|k| k.name == g.clip), g.t),
+            };
             tweaks.insert((m, inst[m].len()), (g.pass, g.pitch, g.swing));
-            inst[m].push((clip, g.t, whole, g.body as u32, 1.0));
+            inst[m].push((clip, gt, whole, g.body as u32, 1.0));
+            if g.hurt > 0 {
+                let mut pose = l.model.pose(clip.map(|c| l.model.clips[c].name.as_str()), gt as f32);
+                tweak(&l.model, &mut pose, g.pitch, g.swing);
+                hurt.extend(wounds_on(&l.model, whole, &pose, g.id, g.hurt).into_iter().map(|w| (w, g.body as u32, g.pass)));
+            }
             // what it holds, when a model has its name: in its right hand, standing in the fist, turned with the arm
             let held_by = g.item.as_deref().and_then(|n| drawn(&self.list, n)).zip(l.model.parts.iter().position(|p| p.name == ARM));
             if let Some((i, a)) = held_by {
-                let mut pose = l.model.pose(clip.map(|c| l.model.clips[c].name.as_str()), g.t as f32);
+                let mut pose = l.model.pose(clip.map(|c| l.model.clips[c].name.as_str()), gt as f32);
                 tweak(&l.model, &mut pose, g.pitch, g.swing);
                 let hand = whole * pose[a];
                 let part = &l.model.parts[a];
@@ -803,6 +882,14 @@ impl Models {
                 let cell = Mat4::from_cols((x * s).extend(0.0), (y * s).extend(0.0), (z * s).extend(0.0), o.extend(1.0));
                 tweaks.insert((i, inst[i].len()), (g.pass, 0.0, 0.0));
                 inst[i].push((idle(i), t, cell * self.list[i].0.held(), g.body as u32, 1.0));
+            }
+        }
+        if let Some(w) = by_name(WOUND) {
+            for (x, body, pass) in hurt {
+                if pass != 0 {
+                    tweaks.insert((w, inst[w].len()), (pass, 0.0, 0.0));
+                }
+                inst[w].push((idle(w), t, x, body, 1.0));
             }
         }
         // the effects' particles with a model look: at `size` times the model, resting on its first part's foot
@@ -897,7 +984,7 @@ impl Models {
                 continue;
             }
             // each one's scale about its cell's floor centre (a creature's in its cells only, never in hand or as a particle)
-            let sc = |s: f32| Mat4::from_translation(FLOOR) * Mat4::from_scale(Vec3::splat(s)) * Mat4::from_translation(-FLOOR);
+            let sc = about_floor;
             // (then each painted box's: its part's, then the box's own frame)
             let poses: Vec<Vec<Mat4>> = list
                 .iter()
@@ -1051,6 +1138,28 @@ mod tests {
     use super::*;
     use engine::hand::HAND;
     use glam::Vec4;
+
+    /// ADR 0229: no wound unhurt, one at any hurt, `WOUNDS` at death and never fewer for more; each on the boar's
+    /// body or head, on a face of its box but the underside, the same at any count and another for another id.
+    #[test]
+    fn wounds_grow_with_hurt_and_sit_on_the_body() {
+        let p = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let m = Model::parse("boar.toml", &include_str!("../../../data/models/boar.toml").replace("\r\n", "\n"), &p).unwrap();
+        assert_eq!((wounds(0), wounds(1), wounds(255)), (0, 1, WOUNDS));
+        assert!((0..255u8).all(|h| wounds(h) <= wounds(h + 1)));
+        let all = wound_spots(&m, 7, WOUNDS);
+        assert_eq!(all.len(), WOUNDS as usize);
+        assert_eq!(wound_spots(&m, 7, 3)[..], all[..3]);
+        for (i, at) in &all {
+            let part = &m.parts[*i];
+            assert!(part.parent.is_empty() || part.name == HEAD, "{}", part.name);
+            let s = Vec3::from(part.size.map(|v| v as f32));
+            let on = |a: f32, b: f32| a.abs() < 1e-4 || (a - b).abs() < 1e-4;
+            assert!(at.cmpge(Vec3::ZERO).all() && at.cmple(s).all() && at.y > 0.0, "{at} in {s}");
+            assert!(on(at.x, s.x) || on(at.y, s.y) || on(at.z, s.z), "{at} on a face of {s}");
+        }
+        assert_ne!(wound_spots(&m, 8, WOUNDS), all);
+    }
 
     fn furnace(effects: bool) -> Loaded {
         let p = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();

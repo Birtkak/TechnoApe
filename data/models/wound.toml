@@ -1,0 +1,17 @@
+# A draft wound (Claude's, listed in data/drafts.txt; ADR 0229): a small clot of blood the client sets half into
+# a hurt animal's or player's body, more of them the more it is hurt (models.rs `wound_spots`).
+colours = ["red petal r2", "red petal r4"]
+
+[[part]]
+name = "body"
+parent = ""
+at = [0, 0, 0]
+pivot = [1, 1, 1]
+box = [2, 2, 2]
+voxels = """
+ab
+ba
+
+ba
+ab
+"""
