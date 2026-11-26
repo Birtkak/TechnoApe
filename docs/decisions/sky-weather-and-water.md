@@ -91,8 +91,10 @@ the kind of fake this replaces.
 Replaces: 0020's counted sea and `sea_extra`, 0059's reach accounts and runoff, 0067's tide as a level, 0071's
 booking of displaced water, 0190's formula exchange at the table's edge, 0196 and 0220's counted pour, each when its
 stage is built.
-Open: whether the at-rest formula stays at all, or the whole sea is stored (cost: a 4 km planet's sea is about 10^8
-columns); stage 1's spike measures stored coasts first.
+The developer's answers (2026-11-26): untouched sea and lakes stay generated at rest (0177's exception, a test per
+formula), stored only where something touches them; Luna's row is tuned so Terra's tide shows (about 1 to 2 m, gravity
+still derived from the masses and distances), its own entry when stage 2 is built; stage 1 starts now, with a world
+generation bump (old worlds keep their lakes).
 
 ### Heat runs on two constants: a pace of 6 and blocks that store a fiftieth [0200, 2026-11-24]
 The developer: "pace 6, bulk 300". **No one speed can serve:** a process held back by a block's stored heat (a
