@@ -211,6 +211,9 @@ pub struct System {
     pub balls: Vec<Cave>,
     /// A karst's halls: indices into `balls`.
     pub halls: Vec<usize>,
+    /// Its hillside mouths (generation 18, `mouths`): each the point (i, j, floor radius) where its side passage
+    /// comes out of the ground, and that side passage's balls (indices into `balls`).
+    pub mouths: Vec<(DVec3, std::ops::Range<usize>)>,
 }
 
 /// The caves of `data/caves.toml`'s kinds on a planet with the mantle, in a fixed order: kind, face, start.
@@ -327,6 +330,19 @@ const FLANK: f64 = 16.0;
 /// A round tube looks for water this far ahead, metres.
 const AHEAD: f64 = 10.0;
 
+/// Hillside mouths (generation 18, ADR 0223): a passage opens where the ground beside it (or ahead of an end)
+/// falls under its floor plus `MOUTH_OPEN` of its height within `MOUTH_REACH` metres, and no more than `MOUTH_DROP`
+/// under its floor (a mouth one walks or climbs a block into, not one over a drop), on a steep face (`MOUTH_LIP`
+/// metres back toward the passage the ground stands a block over its roof); stations `MOUTH_EVERY` metres
+/// apart are tried, mouths of a passage `MOUTH_APART` apart, at most `MOUTHS` a passage.
+const MOUTH_REACH: usize = 40;
+const MOUTH_EVERY: usize = 10;
+const MOUTH_APART: usize = 60;
+const MOUTHS: usize = 2;
+const MOUTH_OPEN: f64 = 0.5;
+const MOUTH_LIP: f64 = 4.0;
+pub(crate) const MOUTH_DROP: f64 = 3.0;
+
 /// The soil band's thickness at level 0, metres: `generated_under` and `generate` lay the biome's ground there,
 /// not rock.
 const BAND: f64 = 4.0;
@@ -357,9 +373,14 @@ impl Probe<'_> {
     /// Column by column: a column's province, its water round it and its water table are asked once, not once a
     /// cell (`fits_slow`, to the bit: every check is a pure function of the column or the cell).
     fn fits(&mut self, c: &Cave, kind: &Kind, opening: bool) -> bool {
+        self.fits_with(c, kind, opening, false)
+    }
+    /// `fits` for a mouth's side passage (`lip`): it may cut the soil band in every column, as a cave's mouth in a
+    /// hillside has ground over its lip.
+    fn fits_with(&mut self, c: &Cave, kind: &Kind, opening: bool, lip: bool) -> bool {
         #[cfg(test)]
         if self.slow {
-            return self.fits_slow(c, kind, opening);
+            return self.fits_slow(c, kind, opening, lip);
         }
         let b = self.b;
         let r = c.r.ceil() as i32 + 1;
@@ -383,7 +404,7 @@ impl Probe<'_> {
                 if r < table {
                     return false;
                 }
-                let ok = if ground - r < BAND { opening && mouth } else { kind.hosts.contains(&b.rock(rock, r as f32, 0)) };
+                let ok = if ground - r < BAND { lip || opening && mouth } else { kind.hosts.contains(&b.rock(rock, r as f32, 0)) };
                 if !ok {
                     return false;
                 }
@@ -393,7 +414,7 @@ impl Probe<'_> {
     }
     /// `fits` cell by cell, as it was.
     #[cfg(test)]
-    fn fits_slow(&mut self, c: &Cave, kind: &Kind, opening: bool) -> bool {
+    fn fits_slow(&mut self, c: &Cave, kind: &Kind, opening: bool, lip: bool) -> bool {
         let b = self.b;
         for (i, j, z) in cells_with(b, c, |i, j| self.col(i, j).1) {
             let (rock, ground, _) = self.col(i, j);
@@ -405,7 +426,7 @@ impl Probe<'_> {
             if kind.shape == Shape::Karst && r < self.table(i, j) {
                 return false;
             }
-            let ok = if ground - r < BAND { opening && c.span(i, j).is_some_and(|(_, hi)| hi as f64 > b.layer_of(ground)) } else { kind.hosts.contains(&b.rock(rock, r as f32, 0)) };
+            let ok = if ground - r < BAND { lip || opening && c.span(i, j).is_some_and(|(_, hi)| hi as f64 > b.layer_of(ground)) } else { kind.hosts.contains(&b.rock(rock, r as f32, 0)) };
             if !ok {
                 return false;
             }
@@ -524,7 +545,7 @@ fn tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64
     if openings.is_empty() {
         return;
     }
-    out.push(System { kind: k, face, axis: axis.clone(), openings, balls, halls: Vec::new() });
+    out.push(System { kind: k, face, axis: axis.clone(), openings, balls, halls: Vec::new(), mouths: Vec::new() });
     for (q, heading) in forks {
         tube(p, kind, k, rng, axis[q].x, axis[q].y, heading, Some(axis[q].z), branches - 1, out);
     }
@@ -690,12 +711,24 @@ fn round_tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut 
         balls.extend(shaft);
         openings.push((s, e));
     }
-    if openings.is_empty() {
+    let mut ms = Vec::new();
+    if b.gen >= crate::world::CAVE_MOUTHS {
+        // round: its height over the floor is the radius and a third of it
+        for (_, m, side) in mouths(p, kind, &axis, &rs, 4.0 / 3.0, None, |i, j, f, r| Cave { face, at: DVec3::new(i, j, b.layer_of(f) + r / 3.0), r, h: r, floor: r / 3.0, kind: k }) {
+            ms.push((m, balls.len()..balls.len() + side.len()));
+            balls.extend(side);
+        }
+    }
+    if openings.is_empty() && ms.is_empty() {
         return;
     }
     let me = out.len();
     p.keep(me, &axis, &rs);
-    out.push(System { kind: k, face, axis: axis.clone(), openings, balls, halls: Vec::new() });
+    for m in &ms {
+        let side = &balls[m.1.clone()];
+        p.keep(me, &side.iter().map(|c| c.at).collect::<Vec<_>>(), &side.iter().map(|c| c.r).collect::<Vec<_>>());
+    }
+    out.push(System { kind: k, face, axis: axis.clone(), openings, balls, halls: Vec::new(), mouths: ms });
     for (q, heading, side) in forks {
         round_tube(p, kind, k, rng, axis[q].x, axis[q].y, Some((me, heading, axis[q].z, side)), branches - 1, out);
     }
@@ -769,7 +802,7 @@ fn fissure(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: 
         (i, j) = (i + 0.5 * a.cos(), j + 0.5 * a.sin());
     }
     if balls.len() >= MIN_RUN {
-        out.push(System { kind: k, face, axis, openings, balls, halls: Vec::new() });
+        out.push(System { kind: k, face, axis, openings, balls, halls: Vec::new(), mouths: Vec::new() });
     }
 }
 
@@ -784,6 +817,65 @@ const HALLS: usize = 80;
 /// The most a karst floor steps up or down between neighbouring columns, layers: what a player climbs.
 pub const STEP: i32 = 1;
 
+/// The hillside mouths of a passage (generation 18, ADR 0223): its axis (i, j, floor radius), each station's radius
+/// and its height over its floor as a share of its radius; `ball(i, j, floor, r)` makes one of its balls. From
+/// stations `MOUTH_EVERY` apart (and its ends) the ground is read to either side, and ahead of an end, metre by metre
+/// up to `MOUTH_REACH`; the nearest place where it has fallen under the floor plus `MOUTH_OPEN` of the height (and
+/// not past `MOUTH_DROP` under it) is a mouth, reached by a level side passage of the passage's balls out a metre
+/// past it. None toward water, a seam or the spawn, or where the side passage does not fit the host or comes within `WALL` of
+/// another passage (`except` its own, kept already). Each:
+/// its station, the mouth's point and the side passage's balls.
+fn mouths(p: &mut Probe, kind: &Kind, axis: &[DVec3], rs: &[f64], height: f64, except: Option<usize>, ball: impl Fn(f64, f64, f64, f64) -> Cave) -> Vec<(usize, DVec3, Vec<Cave>)> {
+    let (b, n) = (p.b, axis.len());
+    let mut out: Vec<(usize, DVec3, Vec<Cave>)> = Vec::new();
+    for s in (0..n).step_by(MOUTH_EVERY).chain(((n - 1) % MOUTH_EVERY != 0).then_some(n - 1)) {
+        if out.len() >= MOUTHS {
+            break;
+        }
+        if out.last().is_some_and(|m| s < m.0 + MOUTH_APART) {
+            continue;
+        }
+        let (q, r) = (axis[s], rs[s]);
+        let (a, c) = (axis[s.saturating_sub(2)], axis[(s + 2).min(n - 1)]);
+        let h = (c.y - a.y).atan2(c.x - a.x);
+        let half = std::f64::consts::FRAC_PI_2;
+        let mut dirs = vec![h + half, h - half];
+        if s == 0 {
+            dirs.push(h + std::f64::consts::PI);
+        }
+        if s == n - 1 {
+            dirs.push(h);
+        }
+        let mut best: Option<(usize, f64, f64)> = None;
+        for t in dirs {
+            let (dx, dy) = (t.cos(), t.sin());
+            for d in 1..=MOUTH_REACH {
+                let (x, y) = (q.x + dx * d as f64, q.y + dy * d as f64);
+                if best.is_some_and(|m| d >= m.0) || p.off(x, y, r) || p.wet(x, y) {
+                    break;
+                }
+                let g = b.ground_r(p.face as usize, x, y);
+                if g < q.z + MOUTH_OPEN * height * r {
+                    // a steep face: `MOUTH_LIP` back toward the passage the ground stands a block over its roof, so
+                    // the mouth is an arch in the slope, not a trench cut down a gentle one
+                    let lip = (d as f64 - MOUTH_LIP).max(0.0);
+                    if g > q.z - MOUTH_DROP && b.ground_r(p.face as usize, q.x + dx * lip, q.y + dy * lip) >= q.z + height * r + 1.0 {
+                        best = Some((d, dx, dy));
+                    }
+                    break;
+                }
+            }
+        }
+        let Some((d, dx, dy)) = best else { continue };
+        let side: Vec<Cave> = (1..=d + 1).map(|t| ball(q.x + dx * t as f64, q.y + dy * t as f64, q.z, r)).collect();
+        // it keeps its wall from other passages as they do (its own passage aside), and later ones keep from it
+        if side.iter().all(|c| !p.crowds(c.at.x, c.at.y, c.r, except) && p.fits_with(c, kind, true, true)) {
+            out.push((s, DVec3::new(q.x + dx * d as f64, q.y + dy * d as f64, q.z), side));
+        }
+    }
+    out
+}
+
 /// A dry karst system near (i, j) (generation 3, 0161-karst-caves): a main passage from there down the slope of
 /// the water table (toward the valley or the coast it drains to) at or just over the table, near-level, with
 /// branches up the slope (tributaries) and a hall where one leaves it; a passage ends where its limestone, its
@@ -793,10 +885,10 @@ pub const STEP: i32 = 1;
 /// and a shaft down to the passage. A system with no sinkhole is not made (nothing would lead into it).
 fn karst(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, i: f64, j: f64, out: &mut Vec<System>) {
     let first = p.next;
-    let mut sys = System { kind: k, face: p.face, axis: Vec::new(), openings: Vec::new(), balls: Vec::new(), halls: Vec::new() };
+    let mut sys = System { kind: k, face: p.face, axis: Vec::new(), openings: Vec::new(), balls: Vec::new(), halls: Vec::new(), mouths: Vec::new() };
     let (w, hgt) = (lerp(rng, kind.width), lerp(rng, kind.height));
     let len = lerp(rng, kind.length) as usize;
-    if !passage(p, kind, k, rng, i, j, None, len, 2, w, hgt, &mut sys) || sys.openings.is_empty() {
+    if !passage(p, kind, k, rng, i, j, None, len, 2, w, hgt, &mut sys) || sys.openings.is_empty() && sys.mouths.is_empty() {
         p.forget(first);
         return;
     }
@@ -907,6 +999,13 @@ fn passage(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: 
             s += (kind.skylight * (1.0 + 0.5 * rng.f())) as usize;
         } else {
             s += 3;
+        }
+    }
+    if b.gen >= crate::world::CAVE_MOUTHS {
+        for (_, m, side) in mouths(p, kind, &axis, &vec![r; n], hgt / r, Some(id), |i, j, f, r| Cave { face, at: DVec3::new(i, j, b.layer_of(f) + fl), r, h: hz, floor: fl, kind: k }) {
+            p.keep(id, &side.iter().map(|c| c.at).collect::<Vec<_>>(), &side.iter().map(|c| c.r).collect::<Vec<_>>());
+            sys.mouths.push((m, sys.balls.len()..sys.balls.len() + side.len()));
+            sys.balls.extend(side);
         }
     }
     // halls where the roof broke down: along the passage, where there is room under the ground and limestone
