@@ -6287,3 +6287,163 @@ ramp = "cord rich"
 name = "cord r8"
 rgb = "#c9bf9c"
 ramp = "cord rich"
+
+[[colour]]
+name = "reed r1"
+rgb = "#42381f"
+ramp = "reed rich"
+
+[[colour]]
+name = "reed r2"
+rgb = "#574b27"
+ramp = "reed rich"
+
+[[colour]]
+name = "reed r3"
+rgb = "#706030"
+ramp = "reed rich"
+
+[[colour]]
+name = "reed r4"
+rgb = "#8b7838"
+ramp = "reed rich"
+
+[[colour]]
+name = "reed r5"
+rgb = "#a38f45"
+ramp = "reed rich"
+
+[[colour]]
+name = "reed r6"
+rgb = "#b5a258"
+ramp = "reed rich"
+
+[[colour]]
+name = "reed r7"
+rgb = "#bfb175"
+ramp = "reed rich"
+
+[[colour]]
+name = "reed r8"
+rgb = "#c9bf92"
+ramp = "reed rich"
+
+[[colour]]
+name = "fat r1"
+rgb = "#776150"
+ramp = "fat rich"
+
+[[colour]]
+name = "fat r2"
+rgb = "#8a715a"
+ramp = "fat rich"
+
+[[colour]]
+name = "fat r3"
+rgb = "#9f8367"
+ramp = "fat rich"
+
+[[colour]]
+name = "fat r4"
+rgb = "#ae977c"
+ramp = "fat rich"
+
+[[colour]]
+name = "fat r5"
+rgb = "#bbaa93"
+ramp = "fat rich"
+
+[[colour]]
+name = "fat r6"
+rgb = "#c9bdab"
+ramp = "fat rich"
+
+[[colour]]
+name = "fat r7"
+rgb = "#d7d0c3"
+ramp = "fat rich"
+
+[[colour]]
+name = "fat r8"
+rgb = "#e6e3db"
+ramp = "fat rich"
+
+[[colour]]
+name = "water r1"
+rgb = "#100f29"
+ramp = "water rich"
+
+[[colour]]
+name = "water r2"
+rgb = "#151e40"
+ramp = "water rich"
+
+[[colour]]
+name = "water r3"
+rgb = "#1c395b"
+ramp = "water rich"
+
+[[colour]]
+name = "water r4"
+rgb = "#225f79"
+ramp = "water rich"
+
+[[colour]]
+name = "water r5"
+rgb = "#2c8f94"
+ramp = "water rich"
+
+[[colour]]
+name = "water r6"
+rgb = "#38ad95"
+ramp = "water rich"
+
+[[colour]]
+name = "water r7"
+rgb = "#4bc08a"
+ramp = "water rich"
+
+[[colour]]
+name = "water r8"
+rgb = "#6bc786"
+ramp = "water rich"
+
+[[colour]]
+name = "meat r1"
+rgb = "#3a0a0e"
+ramp = "meat rich"
+
+[[colour]]
+name = "meat r2"
+rgb = "#5c1016"
+ramp = "meat rich"
+
+[[colour]]
+name = "meat r3"
+rgb = "#7e1a1e"
+ramp = "meat rich"
+
+[[colour]]
+name = "meat r4"
+rgb = "#9c2628"
+ramp = "meat rich"
+
+[[colour]]
+name = "meat r5"
+rgb = "#b63634"
+ramp = "meat rich"
+
+[[colour]]
+name = "meat r6"
+rgb = "#cc5048"
+ramp = "meat rich"
+
+[[colour]]
+name = "meat r7"
+rgb = "#e07264"
+ramp = "meat rich"
+
+[[colour]]
+name = "meat r8"
+rgb = "#f09e90"
+ramp = "meat rich"

@@ -30,7 +30,7 @@ pub const GHOST_MAX: usize = engine::edit::MAX_CELLS as usize * 24;
 /// sixteen waypoints together: about 11,000 at the most, two rectangles (shadow and face) a character; the
 /// inventory screens' 54 cubes take some 11,000 more (ADR 0075), the item viewer's up to 12 a row down a 1440
 /// line screen some 60,000 (bugs/2026-11-26_15-02-59): 3.5 MB of vertex buffer.
-pub const RECTS_MAX: usize = 98304;
+pub const RECTS_MAX: usize = 4 * 98304; // 4x 2026-11-26: a slot's cube shows its painting's 16 x 16 texels from 32 px up (768 rects a cube)
 
 /// The game's own font (data/font.txt): 8 x 8 cells from ' ' to '~', then '°' (`DEGREE`), a byte a row from the top, the
 /// leftmost pixel the lowest bit. Errors name what is wrong with the file.
@@ -942,7 +942,7 @@ pub fn icon(p: &mut Paint, cx: f32, cy: f32, r: f32, kind: usize, c: [f32; 4]) {
 pub fn cube(rect: &mut dyn FnMut(f32, f32, f32, f32, [f32; 4], u32), x: f32, y: f32, size: f32, top: [f32; 3], side: [f32; 3], pattern: u8, dim: f32, painted: [Option<&engine::textures::Pixels>; 2]) {
     // n texels a face edge: a texel is 2u wide and u high on the top, u wide and u high on a side; the cube is
     // 2nu across and high
-    let n = if painted.iter().any(Option::is_some) && size >= 64.0 { 16u32 } else { 8 };
+    let n = if painted.iter().any(Option::is_some) && size >= 32.0 { 16u32 } else { 8 };
     let nf = n as f32;
     let u = (size / (2.0 * nf)).floor().max(1.0);
     let (x, y) = (x + (size - 2.0 * nf * u) / 2.0, y + (size - 2.0 * nf * u) / 2.0);
@@ -1552,12 +1552,13 @@ mod tests {
     }
 
     /// Bug 2026-11-13_14-31-01: a painted block's cube shows its painting, as the placed block does: every
-    /// texel at 16 x 16 when the cube is large (the block in hand), 8 x 8 of it in small ones (the hotbar).
+    /// texel at 16 x 16 from a slot's 32 px up (2026-11-26: at 8 x 8 every rock read as the same grey speckle in
+    /// the item list), 8 x 8 of it in smaller ones.
     #[test]
     fn a_painted_block_s_cube_shows_its_painting() {
         let red: engine::textures::Pixels = std::array::from_fn(|k| if k % 16 < 8 { [250, 10, 10, 255] } else { [120, 10, 10, 255] });
         let blue: engine::textures::Pixels = [[10, 10, 250, 255]; 256];
-        for (size, n) in [(176.0, 16 * 16), (32.0, 64)] {
+        for (size, n) in [(176.0, 16 * 16), (32.0, 16 * 16), (24.0, 64)] {
             let mut p = Paint::new(400.0, 400.0);
             let mut rect = |x: f32, y: f32, w: f32, h: f32, c: [f32; 4], g: u32| p.rect(x, y, w, h, c, g);
             cube(&mut rect, 10.0, 10.0, size, [0.5; 3], [0.5; 3], 0, 1.0, [Some(&red), Some(&blue)]);
@@ -1573,7 +1574,7 @@ mod tests {
         let mut p = Paint::new(400.0, 400.0);
         let mut rect = |x: f32, y: f32, w: f32, h: f32, c: [f32; 4], g: u32| p.rect(x, y, w, h, c, g);
         cube(&mut rect, 10.0, 10.0, 32.0, [0.2, 0.8, 0.2], [0.5; 3], 0, 1.0, [Some(&empty), None]);
-        assert_eq!(p.out.len(), 2 * 64, "the sides only");
+        assert_eq!(p.out.len(), 2 * 256, "the sides only");
     }
 
     #[test]
@@ -1783,8 +1784,8 @@ mod tests {
         for k in 0..128 {
             holed[k] = [0; 4];
         }
-        assert_eq!(count(&full), 3 * 64);
-        assert_eq!(count(&holed), 3 * 32, "the empty half of each face is not drawn");
+        assert_eq!(count(&full), 3 * 256);
+        assert_eq!(count(&holed), 3 * 128, "the empty half of each face is not drawn");
     }
 
     #[test]

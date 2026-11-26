@@ -301,6 +301,15 @@ Players' bodies are shadow proxies in the traced scene (`crates/client/src/proxy
   with a poll and a flared bit, a socketed shovel, a knife with a guard, a hammer with faces). The species' logs
   (oak, birch, pine, willow, palm, bamboo) get the 32 px bark and end rings `tools/paint_textures.py` already
   painted but never wrote (`data/textures/hd/`); they drew the plain pattern before.
+  Second round (2026-11-26, "fix them"): metal shaded once down a whole head (no band a box), a hammer with a
+  collar and faces, 4 px knife blades; flint tools their own smaller knapped heads lashed on with tan cord, the
+  grip wound in the same cord.
+- **What is what in a slot** (the developer, 2026-11-26: "not quite clear when going through the list what is
+  what"): a block's cube fills its slot's square (it was 0.8 of it, and whole-pixel texels made a 32 px slot's
+  cube 16 px) and shows its painting's 16 x 16 texels from 32 px up (8 x 8, a grey speckle for every rock,
+  before); a model's picture is fitted 1 px in, not 3; the seven carried things that drew as a block's cube
+  (basket, hide pack, frame pack, raw meat, bucket, water bucket, clay mould) have models of their own. The UI's
+  rectangles went from 98,304 to 4 x that (768 a cube); the name shows on hover as before.
 - **The sun's glint on water:** by the half vector on the surface's normal (Blinn, 4x the old exponent), not a cone
   about the mirrored ray: under a low sun it is a glitter path drawn out towards the eye, not a round blob with a
   disc in it (F9 2026-11-26_14-52-46). Same cost.
