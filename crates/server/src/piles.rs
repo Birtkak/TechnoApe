@@ -223,7 +223,7 @@ impl Server {
     }
 
     /// Client i hits animal `id` (ADR 0211, `ToServer::Hit`'s rules). A killed one leaves its meat in a pile
-    /// where it stood, the ledger counting it made.
+    /// where it stood, the ledger counting it made, and its kill is an event (ADR 0231).
     pub(super) fn hit(&mut self, i: usize, id: u32) {
         let (tick, world) = (self.tick, &self.world);
         let wait = (engine::herds::HIT_WAIT_S * TICK_HZ).round() as u64;
@@ -258,7 +258,9 @@ impl Server {
             }
             c.inv_dirty = true;
         }
-        if let engine::herds::Struck::Killed { kind, at } = struck {
+        if let engine::herds::Struck::Killed { kind, at, fwd } = struck {
+            // where its body falls (ADR 0231)
+            self.events.push(Event::Killed { id, kind, at: self.world.block_at(at), pos: at.to_array(), fwd: fwd.as_vec3().to_array() });
             let n = self.herds.kinds[kind as usize].meat as u16;
             if let Some(meat) = ITEMS.named("raw meat").filter(|_| n > 0) {
                 let b = self.world.block_at(at + phys::up(&self.world, at) * 0.3);

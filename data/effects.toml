@@ -80,6 +80,23 @@ size = [1.0, 1.0]
 size_curve = [[0.0, 0.6], [0.03, 1.06], [0.045, 0.99], [0.05, 1.0]]
 look = "block"
 
+# a body that lay its time gone in a puff of white at its middle (ADR 0231)
+[[effect]]
+name = "poof"
+count = 28
+start = "point"
+speed = [0.4, 1.6]
+up = 0.5
+gravity = 0.0
+drag = 2.5
+rise = 0.3
+life = [0.5, 1.0]
+size = [0.04, 0.09]
+shrink = 0.5
+look = "square"
+colour = [1.0, 1.0, 1.0]
+glow = 0.6
+
 # the block just broken, shrinking out of its cell as its debris flies (ADR 0229)
 [[effect]]
 name = "vanish"

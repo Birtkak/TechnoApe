@@ -48,7 +48,7 @@ pub enum Struck {
     Missed,
     Hurt,
     /// Dead and gone: its kind and where it stood, for what it leaves.
-    Killed { kind: u16, at: DVec3 },
+    Killed { kind: u16, at: DVec3, fwd: DVec3 },
 }
 
 /// A charge lasts this many ticks (6 s); a bite reaches this far from its feet to the player's (m), at most
@@ -352,7 +352,7 @@ impl Herds {
         if w.taken >= kind.health {
             self.wounds.remove(&id);
             let a = herd.animals.remove(k);
-            return Struck::Killed { kind: a.kind, at: a.p.pos };
+            return Struck::Killed { kind: a.kind, at: a.p.pos, fwd: a.p.fwd };
         }
         let bites = kind.bite > 0;
         let at = herd.animals[k].p.pos;
