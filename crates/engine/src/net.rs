@@ -212,6 +212,9 @@ pub enum ToClient {
     /// Every player's look by id (ADR 0212): the name of its model (`ape <species> <colour>`), kept in the save.
     /// To everyone when someone joins or changes its look.
     Looks(Vec<(u32, String)>),
+    /// This player sits (ADR 0216): its feet on the seat and where it stands up, or it stands. Sent
+    /// on a change; its steps are `phys::sit`'s while it sits. Last of the variants, as `Layers`.
+    Seat(Option<([f64; 3], [f64; 3])>),
 }
 
 /// Another player as its figure needs it (ADR 0212): the feet, the look's direction level with the ground and its
@@ -356,7 +359,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
         ToClient::Unedit(v) => v.iter().all(ok),
-        ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) => true,
+        ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) => true,
         ToClient::Layers(v) => v.iter().all(|(c, s)| {
             let b = Block { body: c.body(), face: c.face(), pos: glam::IVec3::new(c.i(), c.j(), s.map_or(0, |s| s.z)) };
             ok(&b) && s.is_none_or(|s| crate::blocks::BLOCKS.get(s.block).is_some())
@@ -528,6 +531,72 @@ where
     Ok(Link { tx: out_tx, rx: in_rx })
 }
 
+/// The commands' list (ADR 0023): the server's /help answers it, and the command line's completions take
+/// their commands from it (`commands`), so the two never differ (bugs/2026-11-25_20-15-07).
+pub const HELP: &[&str] = &[
+    "Commands:",
+    "  /time                the sun time and season where you stand",
+    "  /time set <when>     sunrise day noon sunset night",
+    "                       midnight, 14:30, or world seconds",
+    "                       or spring summer autumn winter",
+    "  /time add <seconds>  move the clock on",
+    "  /playmode <mode>     creative, survival or spectator",
+    "  /give <block> [n]    n blocks, 64 if left out",
+    "  /place <block>       one under your feet; or at",
+    "    [face i j layer]   that block of the body you are on (F3)",
+    "  /structure <name>    a file of data/structures stood five",
+    "    [seed]             blocks ahead (a grown one: that seed)",
+    "  /spawn <creature>    a row of data/creatures.toml ahead",
+    "    [:speed] [live]    (live: a real animal)",
+    "  /goto <where>        terra (home: the spawn), luna, mars,",
+    "                       jupiter (a new world's: its cloud",
+    "                       tops), or sun; in creative x,y,z:",
+    "                       Terra's ground over that direction",
+    "  /timewarp <n>        the clock n times faster (1 to 10000,",
+    "                       up, down); . and , step it too",
+    "  /weather <what>      clear cloudy rain storm snow, or auto",
+    "  /fluid <name>        what creative's bucket pours (water,",
+    "                       lava, oil: data/fluids.toml)",
+    "  /erupt               fills the nearest live volcano's",
+    "                       chamber to bursting: it erupts",
+    "  /heal, /feed [n]     full health, full hunger (or n)",
+    "  /thirst [n]          full thirst (or n)",
+    "  /hurt <points>       takes health: 2 points a segment",
+    "  /journal [entry      your journal's entries; sets one",
+    "    unknown|noticed|known]  (known notices what it points at)",
+    "  /look [species colour]  your look and the looks there are;",
+    "    [random]           sets one, or another at random",
+    "  /help                this list",
+    "Creative: double space flies, the wheel sets the speed.",
+    "While the chat is open: the wheel scrolls it, a click on a",
+    "place (x,y,z) goes there in creative.",
+];
+
+/// The first place written `x,y,z` in a chat line (three numbers with commas and no spaces, as the volcanoes'
+/// lines and run=stand's `at=` write them): a direction from a body's centre, made a unit long; none for a
+/// zero or not finite one.
+pub fn place_in(line: &str) -> Option<glam::DVec3> {
+    line.split(|c: char| c.is_whitespace() || c == '(' || c == ')').find_map(|w| {
+        let n: Vec<f64> = w.trim_end_matches(['.', ':', ';']).split(',').map(|v| v.parse::<f64>().ok()).collect::<Option<_>>()?;
+        let d = (n.len() == 3).then(|| glam::DVec3::new(n[0], n[1], n[2]))?;
+        // (try_normalize: a length that overflows to infinity gives none, not a zero vector and a NaN stand point)
+        d.try_normalize()
+    })
+}
+
+/// The commands HELP names, in its order: each `/word` of a line that starts with one.
+pub fn commands() -> Vec<&'static str> {
+    HELP.iter()
+        .filter(|l| l.trim_start().starts_with('/'))
+        .flat_map(|l| l.split_whitespace().filter_map(|w| w.strip_prefix('/')).map(|w| w.trim_end_matches(',')))
+        .fold(Vec::new(), |mut v, w| {
+            if !v.contains(&w) {
+                v.push(w);
+            }
+            v
+        })
+}
+
 /// The command line's completions (ADR 0023): where the word being typed starts in `line`, and what could
 /// stand there. The server's `command` runs the commands; `commands_complete_to_known_words` there checks
 /// that this list names only what it knows.
@@ -547,8 +616,9 @@ pub fn complete(line: &str) -> (usize, Vec<String>) {
             // /goto takes every body's name and words (data/bodies.toml), and the sun
             let names: Vec<String> = crate::bodies::BODIES.iter().flat_map(|r| std::iter::once(r.name.to_lowercase()).chain(r.words.clone())).collect();
             let places: Vec<&str> = names.iter().map(String::as_str).chain(["sun"]).collect();
+            let cmds = commands();
             let words: &[&str] = match (first, before.get(1).map(String::as_str), before.len()) {
-                (None, _, _) => &["time", "playmode", "give", "place", "goto", "timewarp", "heal", "feed", "thirst", "hurt", "help"],
+                (None, _, _) => &cmds,
                 (Some("timewarp" | "warp"), None, 1) => &["1", "10", "100", "1000", "10000", "up", "down"],
                 (Some("time"), None, 1) => &["set", "add"],
                 (Some("time"), Some("set"), 2) => &["sunrise", "day", "noon", "sunset", "night", "midnight", "spring", "summer", "autumn", "winter"],
@@ -780,10 +850,26 @@ mod tests {
         assert_eq!(p.get().1, 1.0);
     }
 
+    /// A chat line's place (bugs/2026-11-25_20-15-07): the volcanoes' x,y,z, made a unit long; words that are
+    /// not three numbers are none.
+    #[test]
+    fn a_chat_line_gives_its_place() {
+        let d = place_in("the volcano at 0.600,0.000,-0.800 erupts").unwrap();
+        assert!((d - glam::DVec3::new(0.6, 0.0, -0.8)).length() < 1e-9, "{d}");
+        assert!((place_in("gone to (0,0,2).").unwrap() - glam::DVec3::Z).length() < 1e-9);
+        assert_eq!(place_in("0,0,2"), Some(glam::DVec3::Z));
+        for none in ["it is 14:30 here", "1,2", "1,2,3,4", "0,0,0", "a,b,c", "nan,1,1", "1e300,1e300,1e300", ""] {
+            assert_eq!(place_in(none), None, "{none}");
+        }
+    }
+
     #[test]
     fn commands_complete() {
         let c = |l: &str| complete(l);
-        assert_eq!(c("/"), (1, ["time", "playmode", "give", "place", "goto", "timewarp", "heal", "feed", "thirst", "hurt", "help"].map(String::from).to_vec()));
+        // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
+        let all = ["time", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "fluid", "erupt", "heal", "feed", "thirst", "hurt", "journal", "look", "help"];
+        assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
+        assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
         assert_eq!(c("/h"), (1, ["heal", "hurt", "help"].map(String::from).to_vec()));
         assert_eq!(c("/g"), (1, vec!["give".to_string(), "goto".to_string()]));
         assert_eq!(c("/time "), (6, vec!["set".to_string(), "add".to_string()]));

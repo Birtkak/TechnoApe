@@ -8,12 +8,77 @@
 # every cell of the pattern. No two recipes may match the same grid, and none makes what it takes.
 # The furnaces' rows (`furnace`, `fuel`, `melt`, `cast`; ADR 0141) follow the grid's.
 
-# The workbench: four logs, any kind.
+# The workbench (ADR 0213, was four logs): two flint over two logs, any kind, by hand.
 [[recipe]]
 name = "workbench"
-grid = ["LL", "LL"]
-key = { L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log"] }
+grid = ["FF", "LL"]
+key = { F = "flint", L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log"] }
 out = ["workbench", 1]
+
+# Hafted flint tools (ADR 0213): flint bound (R, plant fibre) on a stick at the workbench; the knife by hand.
+[[recipe]]
+name = "flint pick"
+grid = ["FFF", " R ", " S "]
+key = { F = "flint", R = "plant fibre", S = "stick" }
+out = ["flint pick", 1]
+
+[[recipe]]
+name = "flint axe"
+grid = ["FF", "FR", " S"]
+key = { F = "flint", R = "plant fibre", S = "stick" }
+out = ["flint axe", 1]
+
+[[recipe]]
+name = "flint shovel"
+grid = ["F", "R", "S"]
+key = { F = "flint", R = "plant fibre", S = "stick" }
+out = ["flint shovel", 1]
+
+[[recipe]]
+name = "flint knife"
+grid = ["F", "S"]
+key = { F = "flint", S = "stick" }
+out = ["flint knife", 1]
+
+# Woodwork (ADR 0213): the copper saw over a log cuts four planks and stays in its cell (`keep`: those letters'
+# tool is worn a use a make, not taken); planks make the furniture at the workbench.
+[[recipe]]
+name = "copper saw"
+grid = ["B", "S"]
+key = { B = "copper saw blade", S = "stick" }
+out = ["copper saw", 1]
+
+[[recipe]]
+name = "planks"
+grid = ["W", "L"]
+key = { W = "copper saw", L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log"] }
+keep = "W"
+out = ["planks", 4]
+
+[[recipe]]
+name = "chair"
+grid = ["P ", "PP", "PP"]
+key = { P = "planks" }
+out = ["chair", 1]
+
+[[recipe]]
+name = "table"
+grid = ["PPP", "P P"]
+key = { P = "planks" }
+out = ["table", 1]
+
+# The bucket (ADR 0217): three copper ingots beaten into a pail at the workbench.
+[[recipe]]
+name = "bucket"
+grid = ["I I", " I "]
+key = { I = "copper ingot" }
+out = ["bucket", 1]
+
+[[recipe]]
+name = "wooden door"
+grid = ["PP", "PP", "PP"]
+key = { P = "planks" }
+out = ["wooden door", 1]
 
 # The copper tools (the Steam Age's first half hour): a head above a stick. The crucible casts the heads
 # (the casts below: pick 2 ingots, axe 2, shovel 1, knife 1, hammer 3).
@@ -251,6 +316,15 @@ shape = "hammer head"
 in = ["copper ingot", 3]
 mould = "clay mould"
 out = ["copper hammer head", 1]
+heat = 1085
+seconds = 5
+
+[[cast]]
+name = "cast saw blade"
+shape = "saw blade"
+in = ["copper ingot", 2]
+mould = "clay mould"
+out = ["copper saw blade", 1]
 heat = 1085
 seconds = 5
 

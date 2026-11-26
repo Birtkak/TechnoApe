@@ -1271,7 +1271,7 @@ sound = "grass"
 colour = [0.36, 0.62, 0.18]
 pattern = "leaves"
 
-# The workbench (ADR 0140): four logs make it; the place button on it opens the inventory with the
+# The workbench (ADR 0140, 0213): two flint and two logs make it; the place button on it opens the inventory with the
 # 3 x 3 crafting grid. Drawn with its own model (data/models/workbench.toml, tools/paint_clutter.py); the planks pattern is its look as an item.
 [[block]]
 id = 218
@@ -1457,3 +1457,104 @@ colour2 = [0.26, 0.23, 0.20]
 colour3 = [0.70, 0.72, 0.76]
 size = 1
 amount = 0.18
+
+# Woodwork (ADR 0213): a copper saw cuts a log into four planks at the grid (the saw stays, worn a use); planks
+# make the furniture. Chair, table and door are drawn with their own models (tools/paint_clutter.py) and collide
+# as whole blocks. A wooden door is two blocks tall (ADR 0215): placed, its top half goes over it;
+# the place button swings both into their twins, the open door, which is walked through; the chair is a `seat`
+# (ADR 0216). shortcut: a door's panel lies along its cell's x in every cell
+# (models do not turn yet); a turned twin when doors face the way they are placed.
+[[block]]
+id = 241
+name = "planks"
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.62, 0.46, 0.28]
+colour2 = [0.40, 0.28, 0.16]
+pattern = "planks"
+
+[[block]]
+id = 242
+name = "chair"
+model = "chair"
+seat = true
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 243
+name = "table"
+model = "table"
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 244
+name = "wooden door"
+was = ["door"]
+model = "door"
+opens = "open wooden door"
+above = "wooden door top"
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 245
+name = "open wooden door"
+was = ["open door"]
+solid = false
+model = "open door"
+opens = "wooden door"
+drops = "wooden door"
+above = "open wooden door top"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+# A wooden door's top half (ADR 0215): set over the door when it is placed, swung and dug with
+# it, never an item of its own (`drops` the door). shortcut: drawn with the door's own models, a knob in each half.
+[[block]]
+id = 246
+name = "wooden door top"
+model = "door"
+opens = "open wooden door top"
+drops = "wooden door"
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+
+[[block]]
+id = 247
+name = "open wooden door top"
+solid = false
+model = "open door"
+opens = "wooden door top"
+drops = "wooden door"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"

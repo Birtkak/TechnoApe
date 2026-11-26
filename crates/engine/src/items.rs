@@ -85,6 +85,10 @@ struct Row {
     /// Hunger points one of it fills, eaten (ADR 0210); 0 or left out: not food.
     #[serde(default)]
     feeds: u8,
+    /// A bucket (ADR 0217): the heat its metal melts at, C.
+    melts: Option<f32>,
+    /// A full bucket: its fluid's name and the empty bucket it was.
+    full: Option<(String, String)>,
 }
 
 fn full() -> u16 {
@@ -168,6 +172,17 @@ pub struct Def {
     pub knap: Option<(u16, u8)>,
     /// Hunger points one of it fills, eaten (ADR 0210); 0: not food.
     pub feeds: u8,
+    /// An empty bucket (ADR 0217): the heat its metal melts at, C.
+    pub melts: Option<f32>,
+    /// A full bucket: a block of this fluid (`data/fluids.toml` name) in the empty bucket `.1`.
+    pub full: Option<(String, u16)>,
+}
+
+impl Items {
+    /// The bucket `empty` full of `fluid`, if a row makes one (none: it holds no such fluid).
+    pub fn filled(&self, empty: u16, fluid: &str) -> Option<u16> {
+        self.defs.iter().find(|d| d.full.as_ref().is_some_and(|f| f.1 == empty && f.0 == fluid)).map(|d| d.id)
+    }
 }
 
 /// Seconds between two strikes that count (ADR 0110): holding or hammering the button does not knap faster.
@@ -241,7 +256,7 @@ impl Items {
             if r.feeds > crate::vitals::MAX {
                 return Err(format!("item '{}': feeds 0 to {} hunger points", r.name, crate::vitals::MAX));
             }
-            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, knap: None, feeds: r.feeds });
+            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, knap: None, feeds: r.feeds, melts: r.melts, full: None });
         }
         for m in &f.material {
             if !(m.speed > 1.0 && m.speed <= 20.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {
@@ -264,6 +279,17 @@ impl Items {
                 let t = defs[k].tool.as_mut().ok_or(format!("item '{}': only a tool leaves something when worn", r.name))?;
                 t.leaves = Some(to);
             }
+            // a full bucket: of a known fluid, in an empty bucket that survives its heat, both by ones
+            if let Some((fluid, empty)) = &r.full {
+                let (id, melts, stack) = defs.iter().find(|d| &d.name == empty).and_then(|d| Some((d.id, d.melts?, d.stack))).ok_or(format!("item '{}': full in no bucket '{empty}' (a row with `melts`)", r.name))?;
+                let fluids = crate::fluids::FLUIDS.now();
+                let kind = fluids.kind(fluid).ok_or(format!("item '{}': no fluid '{fluid}'", r.name))?;
+                let heat = fluids.get(kind).heat.as_ref().map_or(15.0, |h| h.pour);
+                if heat >= melts || r.stack != 1 || stack != 1 {
+                    return Err(format!("item '{}': '{empty}' melts at {melts} C, under {fluid}'s {heat} C, or a bucket stacks by more than one", r.name));
+                }
+                defs[k].full = Some((fluid.clone(), id));
+            }
         }
         let made: Vec<u16> = f.made.iter().map(|n| block(n).ok_or(format!("made: no block '{n}'"))).collect::<Result<_, _>>()?;
         // a mineral's sample lies on the ground as an item of this file (the minerals' rows read before these)
@@ -275,7 +301,8 @@ impl Items {
         let ores: Vec<u16> = crate::ore::MINERALS.kinds.iter().map(|k| k.block).collect();
         let rocks: Vec<u16> = crate::rock::ROCKS.provinces.iter().flat_map(|p| p.layers.iter().map(|l| l.0)).collect();
         let mut tabs = vec![Vec::new(); TABS.len()];
-        for d in BLOCKS.placeable() {
+        // (a block that drops another, an open door or a door's top half, is no item to take: never listed)
+        for d in BLOCKS.placeable().filter(|d| d.drops.is_none()) {
             let t = if d.light != [0.0; 3] {
                 4
             } else if ores.contains(&d.id) {
@@ -498,9 +525,12 @@ mod tests {
         // every block and item is in exactly one tab
         let mut tabbed: Vec<u16> = ITEMS.tabs.concat();
         tabbed.sort_unstable();
-        let mut want = all.clone();
+        let mut want: Vec<u16> = all.iter().copied().filter(|&i| BLOCKS.get(i).is_none_or(|d| d.drops.is_none())).collect();
         want.sort_unstable();
         assert_eq!(tabbed, want);
+        // one wooden door in the lists (bug 2026-11-25_20-00-42): its open twin and its top half are not
+        let door: Vec<&str> = tabbed.iter().map(|&i| ITEMS.name(i)).filter(|n| n.contains("door")).collect();
+        assert_eq!(door, ["wooden door"]);
         assert!(ITEMS.tabs.iter().all(|t| !t.is_empty()), "an empty tab");
         assert_eq!(ITEMS.named("Hide Pack").and_then(|i| ITEMS.get(i)).map(|d| d.pack), Some(18));
     }
@@ -522,6 +552,10 @@ mod tests {
             ("[[item]]\nname='x'\nstack=1\nlook='stone'\ntool='pick'", "both"),
             ("[[item]]\nname='x'\nlook='stone'\nknap=['y', 4]", "knaps into"),
             ("[[item]]\nname='x'\nlook='stone'\nknap=['x', 4]", "strikes"),
+            // (ADR 0217: a copper bucket full of lava melts; a full one needs a bucket row and a fluid)
+            ("[[item]]\nname='b'\nstack=1\nlook='copper'\nmelts=1085.0\n[[item]]\nname='x'\nstack=1\nlook='copper'\nfull=['lava', 'b']", "melts at"),
+            ("[[item]]\nname='x'\nstack=1\nlook='copper'\nfull=['water', 'stick']", "no bucket"),
+            ("[[item]]\nname='b'\nstack=1\nlook='copper'\nmelts=1085.0\n[[item]]\nname='x'\nstack=1\nlook='copper'\nfull=['mud', 'b']", "no fluid"),
             ("[[material]]\nname='m'\nspeed=2\ngrade=1\nuses=9\nprospect=-1", "prospect"),
             ("[[material]]\nname='m'\nspeed=2\ngrade=1\nuses=9\nprospect=500", "prospect"),
             ("[[material]]\nname='m'\nspeed=2\ngrade=1\nuses=9\n[[item]]\nname='x'\nstack=1\nlook='stone'\ntool='pick'\nhead='m'\nleaves='nothing'", "leaves"),

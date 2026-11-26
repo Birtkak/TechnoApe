@@ -254,6 +254,14 @@ impl ApplicationHandler for App {
                 // through an alt-tab sprinted on)
                 if !f {
                     self.keys.clear();
+                    // nor a button: creative's held dig or place would go on every quarter second
+                    self.repeat = None;
+                    self.dig_again = false;
+                    self.held = None;
+                }
+                // the pointer's hold is set again on coming back
+                if f {
+                    self.cursor_free = None;
                 }
             }
             WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } if self.menu.is_some() && !self.texting() => {
@@ -272,6 +280,21 @@ impl ApplicationHandler for App {
                 };
                 self.scroll_by(if y > 0.0 { -1 } else { 1 });
             }
+            // the open chat: the wheel scrolls its lines, a click goes to a line's place
+            WindowEvent::MouseWheel { delta, .. } if self.typing.is_some() => {
+                let y = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => y as f64,
+                    MouseScrollDelta::PixelDelta(p) => p.y / 40.0,
+                };
+                // a touchpad's small steps add up (each alone rounds to no line)
+                self.chat_wheel += y * 3.0;
+                let n = self.chat_wheel.trunc();
+                self.chat_wheel -= n;
+                if n != 0.0 {
+                    self.act(&format!("chatwheel:{}", n as i64));
+                }
+            }
+            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } if self.typing.is_some() => self.act("chatclick"),
             WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } if self.texting() || self.menu.is_some() => {}
             WindowEvent::MouseInput { state, button, .. } => {
                 if let Some(b) = mouse_bind(button) {
@@ -310,6 +333,9 @@ impl ApplicationHandler for App {
         }
         if self.revert.as_ref().is_some_and(|r| Instant::now() >= r.1) {
             self.undo_display();
+        }
+        if self.run == "play" {
+            self.sync_cursor();
         }
         // the frame cap (docs/design/settings.md, Display): sleep up to the next frame's time
         if let Some(hz) = self.cap_hz() {
@@ -611,7 +637,12 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         cutout: args.0.get("leaves").map_or(settings.at(S::Leaves) == 1, |v| v == "fancy"),
         horizon: args.get("horizon", 1) == 1,
         prefetch_s: args.get("prefetch", 0.5),
-        max_inflight: args.get("inflight", threads * 4),
+        // the queue is refilled once a frame: 4 a worker (about 8 ms of meshing) left them idle the rest of a slow
+        // frame, and a /goto's ground came in at half speed (bug 2026-11-25_19-56-57). 8 a worker keeps them busy
+        // through a 15 ms frame; more would load faster still (16: 3.2 s against 4.2 s at the bug's place), but an
+        // edit's remesh waits in rayon's queue behind every job in flight (`Slot::hurry` orders only what is not yet
+        // sent): about 7 ms behind 80 while the ground loads, 14 ms behind 160
+        max_inflight: args.get("inflight", threads * 8),
     };
     let cap: u32 = args.get("quad_cap_m", QUAD_CAP_M) * 1_000_000;
     let mut streamer = Streamer::new(&world, cap, opts);
@@ -714,6 +745,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         held_name: (usize::MAX, Instant::now()),
         ground_label: ((usize::MAX, 0, 0, 0), None, Instant::now()),
         spectator: false,
+        seat: None,
+        seat_told: None,
         person: 0,
         seen: Default::default(),
         strode: 0.0,
@@ -732,6 +765,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         hold: edit::Hold::default(),
         dig_hit: 0.0,
         dig_again: false,
+        repeat: None,
         digs: Vec::new(),
         fx_edits,
         pours,
@@ -749,6 +783,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         inv_tab: 0,
         inv_query: String::new(),
         inv_scroll: 0,
+        dock_scroll: 0,
+        chat_wheel: 0.0,
         shift: false,
         bench: None,
         furnace: None,
@@ -789,6 +825,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         cap_prev: false,
         chat: Vec::new(),
         typing: None,
+        chat_scroll: 0,
+        chat_rows: Vec::new(),
+        cursor_free: None,
         sent: Vec::new(),
         recall: None,
         pick: None,

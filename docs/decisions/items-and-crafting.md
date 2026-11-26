@@ -111,6 +111,16 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
 - A new window kind adds a `Screen` variant, its arm in `top` (slots, boxes, width, height) and its drawing in
   `App::top_draw`. The layout test covers the five screens at four UI sizes.
 
+### Creative's item viewer, a long list [0219, 2026-11-25]
+The developer's call (bugs/2026-11-25_20-03-16: "no too many items menu on the right in creative"). Creative's grid
+has the docked viewer too, titled ITEMS: every item whose name holds its search (the grid's own search field moved
+there; while it is focused the grid shows what it finds), scrolled apart from the grid (the wheel over it); a click
+lifts a stack and shows its recipe, a right click one, shift-click sends a stack into the slots, a stack held let go
+over it is gone as over the grid. No Fill and no red cells in creative. On every screen the viewer's list fills the
+screen's height over the recipe (7 rows at the least; 13 at 1920 x 1080), with a count at the title's right, a thin
+scrollbar, and a tooltip on an item (its name and what a click does).
+- Replaces: 0143's "creative's grid has none".
+
 ## The look of the inventory [0113]
 
 Client only (`crates/client`); behaviour and wire unchanged.
@@ -283,7 +293,7 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
   0, a name twice, an output among its inputs, two recipes one grid could match.
 - A recipe needs the bench when wider or taller than 2 (`Recipe::bench`). No data recipe needs the bench yet except the
   crucible's (3 x 3 round an empty middle).
-- Data recipes: `workbench` (2 x 2 of any of the six logs; 4 logs to 1), the five copper tools and five bronze tools
+- Data recipes: `workbench` (2 x 2 of any of the six logs; 4 logs to 1; two flint over two logs since 0213), the five copper tools and five bronze tools
   (head above stick), `clay mould` (2 clay side by side), `crucible` (8 clay round an empty middle, at a workbench).
 - The workbench (`data/blocks.toml` id 218): axe, loose, planks pattern in wood colours, hardness 2.5 s by hand,
   `window = "workbench"`. `blocks::WINDOWS` lists the windows a row may name; refused otherwise or on a block not solid
@@ -392,6 +402,56 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
   each cut is one air edit in the save without bound; whether a cut should need a tool or give more with a knife;
   whether the outline should follow the planes; the client's season clock may differ from the server's at a half-season
   boundary (the Take is refused).
+
+### Flint tools, the saw, planks, furniture and doors [0213, 2026-11-25]
+The developer's call (2026-11-25), so survival can be played from the first minute:
+- The workbench is two `flint` over two logs (any of the six), by hand (`["FF", "LL"]`); four logs make nothing.
+- Hafted flint tools: material `hafted flint` (speed 3, grade 1, 100 uses, prospects 16 m; the hand axe's `flint` is 2,
+  1, 40), each leaves its stick. Flint pick `["FFF", " R ", " S "]`, axe `["FF", "FR", " S"]`, shovel
+  `["F", "R", "S"]` at the bench (R plant fibre, the binding 0147 left open); flint knife `["F", "S"]` by hand.
+- The copper saw: `cast saw blade` (2 copper ingots in the clay mould) and the blade above a stick. Tool kind `saw`
+  joins `blocks::TOOLS`; no block names it, so it digs as bare hands and never wears there (as the hammer).
+- `keep` on a recipe: the letters whose item stays in its cell; a tool there is worn a use a make
+  (`items::wear`), one worn away counts as taken and its `leaves` as given (`recipes::make` returns both; the server's
+  ledger moves them). Recipe `planks`: the saw above a log, 4 planks a cut, by hand.
+- Blocks 241-245: `planks` (planks pattern, axe, loose), `chair` (`["P ", "PP", "PP"]`), `table` (`["PPP", "P P"]`),
+  `door` (`["PP", "PP", "PP"]`, 2 doors), `open door`; the furniture at the bench. Each a draft model by
+  `tools/paint_clutter.py` and collides as a whole block.
+- Doors: a block's `opens` names its twin, which must name it back (refused otherwise, or with a `window`); `drops`
+  names what a dig gives in its place (the open door gives the door). The place button on one within `BENCH_REACH`
+  (`use_target`, no window opens) sends `ToServer::Use`; `Server::swing` turns it and the cells of the same block
+  straight over and under it into the twin, plain edits to everyone, and refuses to shut a solid twin on a player.
+  The open door is not solid (walked through) and is aimed at by its model, as the torch.
+- No wire or save change: new rows and fields only (old saves have none of the blocks).
+Open: models do not turn, so every door's panel lies along its cell's x at the -z edge, swung open along z; a placed
+door should face the placer (a facing per cell, or turned twins). A two-high door shows a knob in each cell. The saw's
+cut by hand is a stand-in for `crafting.md`'s saw on a shaft.
+
+### The wooden door is one item, two blocks high [0215, 2026-11-25]
+Bug 2026-11-25_20-00-42: a door should be one thing two blocks high, as a player knows doors. The item and block
+`door` is renamed `wooden door` (`was = ["door"]`, `open door` likewise, so old saves keep theirs); a block row's new
+`above` names the block placed with it in the cell over (`wooden door top`, `open wooden door top`, ids 246 and 247,
+each `drops` the wooden door and not in the creative tabs). Placing it needs the cell over empty of blocks and players
+(refused otherwise); a dig of either half clears the other and drops one door; the place button swings both halves
+into their `opens` twins as one. The recipe makes 1 (`["PP", "PP", "PP"]`). Old saves' one-high doors stay one high
+and swing alone. The top is drawn with the same draft model, knob and all, until it gets its own (art).
+Alternatives rejected: one block of 1 x 2 cells as a shape (models and collision are per cell; a pair of rows is the
+least change). Open: a falling block that knocks one half out leaves the other (rare; a check in the fall could take it).
+
+### Real buckets: copper, water only [0217, 2026-11-26]
+Bug 2026-11-25_20-17-58: survival needs a bucket that is an item, to take a fluid and pour it elsewhere. A `bucket`
+is made at the workbench from 3 copper ingots (`["I I", " I "]`): copper is the first metal (progression.md) and a
+bucket is hammered sheet, not cast. In hand, the place button on a fluid takes up to a block of it (`liquid::U`) out
+of the liquid sim into the full bucket of that fluid (a shallow cell fills it part way; the units it holds are kept
+in the stack's payload, and the water ledger counts them); the place button on a face with a full one pours its
+units into the cell there, where they flow as any water. The server decides both (`ToServer::Bucket`). Items are
+data: an empty bucket names the heat its metal `melts` at, a full one its fluid and the empty one (`full`). A fluid
+that pours at or over the empty one's `melts` may have no full row (refused at load), and taking it is refused with
+a chat line: the copper bucket holds no lava (copper melts at 1085 C, lava pours at 1150 C), so lava waits for a
+metal or a ceramic that survives it. Survival's invisible V bucket no longer scoops (only pours what an old save
+held); creative's is unchanged. A full bucket from `/give` holds nothing: poured, it is an empty bucket again. One thrown onto creative's grid books its water as removed.
+Alternatives rejected: whole blocks only (a spread sea is under a block deep almost everywhere, so it was refused
+nearly always); a wooden bucket (no plank work is watertight yet). Open: a bucket's look (drawn as copper and as ice).
 
 ## Block patterns with parts [0039]
 

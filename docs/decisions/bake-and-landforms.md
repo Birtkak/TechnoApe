@@ -132,6 +132,28 @@ third of the way down, where the bed is two blocks wide and a tree stands at its
 land before the hills); Mars's highlands are as flat as they were (35 m, craters only); Luna and the icy moon
 are as they were.
 
+### The gentle rise: highlands as broad swells, world generation 16 [0221, 2026-11-25]
+The developer (bugs/2026-11-25_19-58-17): "the heights the world reach is fine but it should be more gradual".
+Hill country reached its peaks by the stretch alone (ADR 0105, 0207): over 10 m every height's relief was scaled,
+up to 3.1 times at the top, so every slope of the uplands was three times as steep as the erosion made it (on the
+test planet of 3,072 columns, seed 5, 45 % of the land was steeper than 45 degrees cell to cell, 11 % steeper than
+63). Real highlands are broad swells of the crust with their ranges on them. From map version 13, world generation
+16 (`world::GENTLE_RISE`; a world of generation 15 keeps its map of version 12, `Map::bake_v12`, `land::Params::
+before_gentle`), `land::Params::rise` = (0.6, 1200 m): six tenths of `peak_extra_m` are no longer stretched but given
+as a broad rise (`land::rise`): the land's height (0 on the sea) is blurred over 1,200 m on the coarse grid, eased
+in from the coast (from where the blurred land is a half to where it is all land, so the coast has no step), and
+each cell raised by that broad height's share of its highest, scaled so the highest land stands where it did. A
+lake is raised as one (by its least share) and no cell less than the one it drains to (a lake that pass leaves uneven levelled at its highest and the pass run again, until both hold), so every river still runs
+down and every lake is level. On the same test planet: the top 235 m as before, half the land over 41.7 m (41.3),
+the land's share the same; steeper than 45 degrees 28.5 % of the land (was 45.3), steeper than 63 degrees 1.2 %
+(11.1); the slope's 99th percentile 2.06 (3.01). The 4 km planet's highest peak (seed 1337) is in the clouds' band
+as before (the test's 320 to 380 m). Bake time: one more blur (two fields, about 3,500 steps of the coarse grid);
+the 4 km planet of seed 1337 baked in 51.9 s on the release build with other work on the PC (about 49 s before,
+not measured side by side; the bug's seed on the play build 62.5 s, also shared). Open: the share and the radius are taste (`rise`); the local roughness of the erosion
+is untouched (half the land is still steeper than 36 degrees cell to cell); on the small planet of 1,536 columns,
+seed 5, the gentler land has no spring strong enough for a stream (the strongest 0.8 l/s, a stream needs a litre),
+so the springs' test keeps the land of version 12.
+
 ### The bake's year on an air grid twice as coarse [0204, 2026-11-25]
 A new world's minutes were its climate's year of weather: real gravity's year (ADR 0181) is 334 days on the 4 km
 planet and 472 on the 8 km one where the hand-set year was 54, and the air model stepped every one of them on the
@@ -226,6 +248,29 @@ its surplus pours from the crater as counted lava that freezes to basalt. Still 
   the lake is a formula); holding an eruption until a player is near (more state for the same lava).
 - **Open:** the frequency and the volume are defaults, not the developer's; a lake that follows the chamber's
   pressure; an `Event` with sound, ash and glow; explosive eruptions after gases.
+
+### An eruption is an event: 20 m3/s, ash, a fountain, glow and a rumble [0220, 2026-11-25]
+The developer (bugs/2026-11-25_20-16-52): "eruptions don't do a whole lot". At 1 m3/s the 4 km planet's 1,650 m3
+took 28 minutes and was a trickle at the lip; nothing else showed. Now: `eruption.effuse` is 20 m3/s (a small
+basaltic fissure's), so that eruption pours for some 80 s and its flow runs down the cone while one watches (the
+small planet's 64 m3 in 3 s). The lava is poured at a flank vent (`volcano::vent`): the first column out along the
+ray from the crater's middle through its lip whose ground stands 8 layers under the lip's (within three crater
+radii and on the crater's face, else the lowest column passed); a pour refused at the vent and at the lip (gaps
+full of layers) ends the eruption, its melt left below. Poured on the lip itself at that rate it heaped over the rim a block or two above and ran back into the
+crater, where it stored the lake's generated lava and the chamber's (lava's `counted_of` went negative, some 6,000
+m3 of the lake froze); from the vent, seed 1337's 4 km volcano had lava on 500 surface columns up to 33 m from the
+vent after 40 s, none underground, the ledger whole. Each second a conduit is open the server sends `Event::Erupt { at }` (the events'
+tenth kind, at the crater's lake surface) to every client within 6 km (`events::ERUPT_SEEN`: not another body's); the
+client plays `data/effects.toml`'s group `eruption` there for 1.2 s (`ash plume`: dark squares rising 9 m/s and
+spreading for 7 to 12 s; `lava fountain`: glowing squares thrown 8 to 16 m/s up a cone of 18 degrees, falling back;
+`eruption glow` over the lake; the glowing rows light as lamps) and `data/sounds.toml`'s `eruption` (a boom and a
+roar) in the head, fainter the further off, as thunder, and none beyond 3 km (`ERUPT_HEARD`). The event's tag 9
+came without a protocol version: an older client would not decode a message holding it (noted, not changed). Replaces: 0196's `effuse` 1 m3/s and its "no sound, ash or
+glow" and its pour on the lip. A world of generation 10 on erupts by these numbers from now (its recordings with an
+eruption in them replay differently). Open: the rate and the look are Claude's defaults (taste); the lake still does
+not rise; no quake; **the flow itself was not seen in a film**: the server holds it on the surface, but neither a
+`run=stand` nor a played run's filmstrip over the crater showed lava outside the lake (the plume, glow and sound do
+show), so the client's drawing of stored lava far from the spawn wants a look by the renderer's owner.
 
 ### Locked hashes and byte-identity
 
@@ -632,10 +677,14 @@ its surplus pours from the crater as counted lava that freezes to basalt. Still 
   over, so a pre-merge branch build's 10 (with `luna` after it) is refused.
 - Bake time 2.0 to 2.5 s for the standard Luna; the map adds 57 MB of RAM; meshing her ground costs about 10 % more per
   job than her hills.
-- **A brighter Luna in Terra's night sky:** `shader.wgsl` `moon_gain` multiplies the sunlight on Luna (an eclipse's copper
-  with it, so an eclipse keeps its ratio to a full moon) by **`MOON_NIGHT_GAIN` = 2.6**, the developer's to tune, only when
-  the camera is in another body's air and that body's night (faded in by the sun's height from 0.05 to -0.1). By day, from
-  space, in orbit round Luna and standing on it the gain is 1. Luna's size, phases, the CPU's `moon_col` moonlight on
+- **A brighter Luna in Terra's night sky:** `shader_light.wgsl` `moon_gain` multiplies the sunlight on Luna (an eclipse's copper
+  with it, so an eclipse keeps its ratio to a full moon) by **`MOON_NIGHT_GAIN` = 4.5** (2.6 until 2026-11-25: a crescent
+  was still hard to spot, bug 2026-11-25_20-06-42), the developer's to tune, when the camera is in another body's air and
+  that body's night (faded in by the sun's height from 0.05 to -0.1), and **`MOON_DAY_GAIN` = 1.6** there by day (1 before).
+  From space, in orbit round Luna and standing on it the gain is 1. Since the same day an **aureole** round Luna at night in the air
+  (`shader_sky_fx.wgsl` `moon_aureole`, `MOON_HALO` = 0.5, the developer's to tune): on the sky only, by the square
+  root of her lit share and the sunlight left at her centre (none in a lunar eclipse), falling off over 2.5 of her
+  radii, so a crescent a few pixels wide is found. Luna's size, phases, the CPU's `moon_col` moonlight on
   Terra's ground and Terra's own light are untouched. (also rendering-and-lighting.md)
 - Open: `Ev::Start` should name Luna's map when recordings next change (a recording from a seed replays on this build's Luna;
   a `shortcut:`); a ragged shoreline of the maria would come from more crust noise at the basins' rims; the ambient term

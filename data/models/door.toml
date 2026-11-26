@@ -1,0 +1,28 @@
+# A draft door (Claude's, listed in data/drafts.txt): a block's model, ADR 0213. Painted
+# boxes at 32 px a metre (a plank door, battened, a copper knob); made by tools/paint_clutter.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [32, 32, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [1.0, 4.0, 4.0]
+size = [30, 3, 1]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [1.0, 26.0, 4.0]
+size = [30, 3, 1]
+uv = [62, 36]
+
+[[part.boxes]]
+at = [26.0, 15.0, 4.0]
+size = [2, 2, 2]
+uv = [0, 40]

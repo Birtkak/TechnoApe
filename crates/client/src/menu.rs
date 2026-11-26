@@ -494,6 +494,14 @@ impl App {
             return self.book_click();
         }
         let (x, y) = self.pointer;
+        // while a world is made or fetched the one button is the loading screen's Quit (its bake's file is written
+        // whole or not at all)
+        if self.loading.is_some() {
+            if self.menu_boxes.first().is_some_and(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]) {
+                self.finish();
+            }
+            return;
+        }
         let v = self.menu_boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
         // a click anywhere but on the row typed into keeps what was typed, as Enter does
         if self.edit.as_ref().is_some_and(|e| v.map(|v| v + self.scroll) != Some(e.0)) {
@@ -553,6 +561,12 @@ impl App {
     /// The window of rows moves by `d` (the wheel).
     pub(crate) fn scroll_by(&mut self, d: i32) {
         if self.menu == Some(Menu::Inventory) {
+            // creative's viewer scrolls apart from its grid, by the pointer over it
+            if !self.crafting() && self.pointer_on_dock() {
+                let most = self.dock_items().len().div_ceil(inventory::VCOLS).saturating_sub(self.inv_layout().vrows);
+                self.dock_scroll = (self.dock_scroll as i32 + d).clamp(0, most as i32) as usize;
+                return;
+            }
             self.inv_scroll = (self.inv_scroll as i32 + d).clamp(0, self.inv_scroll_most() as i32) as usize;
             return;
         }
@@ -579,8 +593,8 @@ impl App {
 
     /// Button `k` of the open page pressed (`back`: with the right button, a value goes the other way).
     pub(crate) fn menu_press(&mut self, k: usize, back: bool) {
-        // while a world is made only Quit answers
-        if self.loading.is_some() && (self.menu, k) != (Some(Menu::Title), 2) {
+        // while a world is made only the loading screen's Quit answers (`menu_click`)
+        if self.loading.is_some() {
             return;
         }
         self.audio.play("ui.click", None, 1.0, 1.0, false);
@@ -944,7 +958,7 @@ impl App {
             self.scroll = 0;
             // the viewer shares this with creative's grid: a block's window opened after scrolling there began
             // rows down its list (ADR 0143's review)
-            self.inv_scroll = 0;
+            (self.inv_scroll, self.dock_scroll) = (0, 0);
             self.menu_since = Instant::now();
             self.key_query.clear();
             self.edit = None;
@@ -963,15 +977,27 @@ impl App {
         }
         self.keys.clear();
         self.zoomed &= self.settings.at(S::ZoomMode) == 1;
-        if self.onscreen {
-            let win = &self.gpu.as_ref().unwrap().window;
-            if m.is_some() {
-                let _ = win.set_cursor_grab(CursorGrabMode::None);
-            } else {
-                let _ = win.set_cursor_grab(CursorGrabMode::Confined).or_else(|_| win.set_cursor_grab(CursorGrabMode::Locked));
-            }
-            win.set_cursor_visible(m.is_some());
+        // (set again on every page change, as before: a window may have lost its hold)
+        self.cursor_free = None;
+        self.sync_cursor();
+    }
+
+    /// The pointer free and shown over a menu and while the chat is open (bugs/2026-11-25_19-51-24: to scroll
+    /// and click its lines), else held in the window and hidden; asked every frame, it acts on a change only.
+    pub(crate) fn sync_cursor(&mut self) {
+        let free = self.menu.is_some() || self.typing.is_some();
+        if !self.onscreen || self.cursor_free == Some(free) {
+            return;
         }
+        let Some(gpu) = self.gpu.as_ref() else { return };
+        let win = &gpu.window;
+        if free {
+            let _ = win.set_cursor_grab(CursorGrabMode::None);
+        } else {
+            let _ = win.set_cursor_grab(CursorGrabMode::Confined).or_else(|_| win.set_cursor_grab(CursorGrabMode::Locked));
+        }
+        win.set_cursor_visible(free);
+        self.cursor_free = Some(free);
     }
 
     /// The window as the settings say: fullscreen at the screen's size, or a window of the chosen size.

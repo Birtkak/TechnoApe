@@ -256,6 +256,40 @@ impl Chamber {
     }
 }
 
+/// How far under the lip's ground an eruption's lava is poured (`vent`), layers.
+const VENT_DROP: i32 = 8;
+
+/// Where crater c's eruption pours its lava: the first column out along the ray from its middle through its lip whose
+/// ground stands `VENT_DROP` under the lip's, within three crater radii and on the crater's face (else the lowest of
+/// those it passed, the lip if none is lower; the review of ADR 0220: off the face `Col::new` masks it to a phantom
+/// column). Poured on the lip
+/// itself, a flow of tens of cubic metres a second heaped over the rim a block or two above and ran back into the
+/// crater (bugs/2026-11-25_20-16-52); there, it runs down the cone.
+/// shortcut: a flank vent a few metres out, not a lake that rises to spill, until the lake follows the chamber.
+fn vent(b: &Body, c: &Crater) -> (i32, i32) {
+    let (i, j) = c.lip;
+    let ground = |i: i32, j: i32| b.first_air(b.col_height(c.face, i, j));
+    let (dx, dy) = (i as f64 + 0.5 - c.at.0, j as f64 + 0.5 - c.at.1);
+    let l = dx.hypot(dy).max(1e-9);
+    let top = ground(i, j);
+    let mut low = ((i, j), top);
+    for s in 1..=(3.0 * c.v.crater as f64) as i32 {
+        let at = ((i as f64 + 0.5 + dx / l * s as f64).floor() as i32, (j as f64 + 0.5 + dy / l * s as f64).floor() as i32);
+        // shortcut: the ray stops at the face's edge, not crossing to the next face, until a crater by an edge pours badly
+        if !(0..b.n).contains(&at.0) || !(0..b.n).contains(&at.1) {
+            break;
+        }
+        let g = ground(at.0, at.1);
+        if g <= top - VENT_DROP {
+            return at;
+        }
+        if g < low.1 {
+            low = (at, g);
+        }
+    }
+    low.0
+}
+
 impl World {
     /// The chamber of the home's crater k (`Body::craters`' order), None for a dead one or a province that never
     /// erupts. A chamber not stepped yet starts filled a share of its plug's by a hash of the seed and its cell, so
@@ -310,12 +344,16 @@ impl World {
             }
             if ch.open && self.loaded(0) {
                 let n = (ch.flow * dt).min(ch.fill.floor()) as i64;
-                let (i, j) = c.lip;
-                let layer = b.first_air(b.col_height(c.face, i, j));
                 let World { bodies, edits, water, sky, time, .. } = self;
-                if n > 0 && water.pour_kind(&Solid::at(bodies, edits, sky, *time), Col::new(0, c.face, i, j), layer, n, lava) {
+                let g = Solid::at(bodies, edits, sky, *time);
+                // the vent, else the lip; refused at both (gaps full of layers), the eruption ends with its melt left
+                // below, rather than open and telling every second for ever (the review of ADR 0220)
+                let poured = n > 0 && [vent(&b, c), c.lip].iter().any(|&(i, j)| water.pour_kind(&g, Col::new(0, c.face, i, j), b.first_air(b.col_height(c.face, i, j)), n, lava));
+                if poured {
                     ch.fill -= n as f64;
                     water.erupted += n;
+                } else if n > 0 {
+                    ch.fill = 0.0;
                 }
                 if ch.fill < 1.0 {
                     ch.open = false;
@@ -902,10 +940,47 @@ mod tests {
             }
             (s, w.water.erupted)
         };
-        let (a, b) = (last(1.0), last(2.0));
+        let (a, b) = (last(5.0), last(10.0));
         eprintln!("{a:?} {b:?}");
         assert!(a.0 > 3 && (b.0 as f64 / a.0 as f64 - 2.0).abs() < 0.1, "seconds poured: {} and {}", a.0, b.0);
         assert!((b.1 as f64 / a.1 as f64 - 2.0).abs() < 0.01, "units poured: {} and {}", a.1, b.1);
+    }
+
+    /// A crater by its face's edge pours on its own face (the review of ADR 0220): the vent's ray stops at the last
+    /// column of the face, never a column under 0 or at n (`Col::new` masks it to a phantom column).
+    #[test]
+    fn a_vent_by_the_faces_edge_stays_on_the_face() {
+        let w = world(false);
+        let b = w.bodies[0].clone();
+        let mut c = b.craters()[live_k(&w)].clone();
+        for (lip, at) in [((1, 50), (6.5, 50.5)), ((b.n - 2, 50), (b.n as f64 - 6.5, 50.5)), ((50, 1), (50.5, 6.5)), ((50, b.n - 2), (50.5, b.n as f64 - 6.5))] {
+            (c.lip, c.at) = (lip, at);
+            let (i, j) = vent(&b, &c);
+            assert!((0..b.n).contains(&i) && (0..b.n).contains(&j), "lip {lip:?}: vent ({i}, {j}) off the face of {}", b.n);
+        }
+    }
+
+    /// An eruption whose pour is refused at the vent and the lip (their gaps hold all the layers they may) ends, not
+    /// open for ever telling every second (the review of ADR 0220).
+    #[test]
+    fn an_eruption_refused_everywhere_ends() {
+        let mut w = world(false);
+        let k = live_k(&w);
+        let b = w.bodies[0].clone();
+        let c = b.craters()[k].clone();
+        w.water.set_layers(1);
+        for (i, j) in [vent(&b, &c), c.lip] {
+            let layer = b.first_air(b.col_height(c.face, i, j));
+            let World { bodies, edits, water, sky, time, .. } = &mut w;
+            assert!(water.pour_kind(&Solid::at(bodies, edits, sky, *time), Col::new(0, c.face, i, j), layer, U, crate::fluids::WATER));
+        }
+        short_of(&mut w, k, 0.0);
+        let mut ended = false;
+        for _ in 0..30 {
+            ended |= w.erupt(1.0).contains(&(k, Stage::Ends));
+        }
+        assert!(ended && !w.chamber(k).unwrap().open, "still open: {:?}", w.chamber(k));
+        assert_eq!(w.water.erupted, 0, "nothing poured");
     }
 
     /// Two worlds of one seed erupt the same, to the step: the same stages at the same steps and the same lava where

@@ -208,7 +208,7 @@ impl App {
                 let f0 = self.world.frame_at(self.me.pos);
                 let in_air = !self.me.on_ground;
                 let drains = !self.creative && !self.spectator && self.dead.is_none();
-                self.sprinted = crate::play::predict(&mut self.world, &mut self.me, &mut self.hunger, (self.creative, self.spectator), drains, &inp);
+                self.sprinted = crate::play::predict(&mut self.world, &mut self.me, &mut self.hunger, (self.creative, self.spectator), drains, &inp, &mut self.seat);
                 // the metres fallen since the ground was left (a flight or a swim is no fall)
                 // (nothing is added in the step that changes the frame the place is told in: `prev` is still
                 // in the old one)
@@ -283,7 +283,7 @@ impl App {
             let (up, fwd) = (tilt * up, tilt * fwd);
             let up = DQuat::from_axis_angle(fwd, self.roll) * up;
             let look = DQuat::from_axis_angle(fwd.cross(up), self.pitch) * fwd;
-            Pose { pos: pos + up * phys::EYE, fwd: look, up }
+            Pose { pos: pos + up * self.eye_h(), fwd: look, up }
         } else if let Some(v) = &self.view {
             v.pose(&self.world)
         } else {
@@ -423,6 +423,10 @@ impl App {
                 }
                 Recv::Msg(ToClient::You { .. }) => {}
                 // spectator mode on or off (ADR 0202): it flies from now on; out of it, flying is creative's again
+                Recv::Msg(ToClient::Seat(s)) => {
+                    let s = s.map(|(a, b)| (DVec3::from_array(a), DVec3::from_array(b)));
+                    (self.seat, self.seat_told) = (s, s);
+                }
                 Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),
                 Recv::Msg(ToClient::Inventory { creative, slots, water }) => {
                     (self.creative, self.bucket_water) = (creative, water);
@@ -446,6 +450,18 @@ impl App {
                     for e in &v {
                         if let engine::events::Event::Boil { at, .. } = e {
                             self.fx.start_for("steam", &fx::At::cell(&self.world, *at, 0), 1.5);
+                        }
+                        // a volcano erupting (bugs/2026-11-25_20-16-52): its ash plume, lava fountain and glow at the crater's
+                        // lake for the second until the next, and its rumble, fainter the further off (as thunder's)
+                        // (the server sends it within `events::ERUPT_SEEN`; the rumble carries `ERUPT_HEARD`)
+                        if let engine::events::Event::Erupt { at } = e {
+                            let far = self.world.block_centre(*at).distance(self.me.pos);
+                            if far <= engine::events::ERUPT_SEEN {
+                                self.fx.start_for("eruption", &fx::At::cell(&self.world, *at, 0), 1.2);
+                            }
+                            if far <= engine::events::ERUPT_HEARD {
+                                self.audio.play("eruption", None, (1.4 - far / 2000.0).clamp(0.15, 1.2) as f32, 1.0, false);
+                            }
                         }
                     }
                 }
@@ -1115,7 +1131,7 @@ impl App {
         } else {
             // where the camera is drawn (eased between two physics steps), not the last step's raw place: else the
             // shadow runs a step ahead of its body and trails it in a fast flight (the review of ADR 0119)
-            let me = (self.run == "play" && self.home() != Menu::Title).then(|| (self.globe.id, eye.pos - eye.up * phys::EYE, eye.fwd));
+            let me = (self.run == "play" && self.home() != Menu::Title).then(|| (self.globe.id, eye.pos - eye.up * self.eye_h(), eye.fwd));
             let extra: usize = self.args.get("bodies", 0usize);
             let side = up.any_orthonormal_vector();
             let fake = (0..extra).map(|k| {
@@ -1173,7 +1189,7 @@ impl App {
         let mut figures = Vec::new();
         if self.third() && self.home() != Menu::Title && p.pos.distance(eye.pos) > 0.6 {
             use engine::net::Mover;
-            let feet = eye.pos - eye.up * phys::EYE;
+            let feet = eye.pos - eye.up * self.eye_h();
             let speed = (self.me.vel - eye.up * self.me.vel.dot(eye.up)).length();
             let wet = self.world.fluid_surface(feet + eye.up * (phys::HEIGHT * 0.5)).is_some();
             let state = if self.flying { Mover::FLYING } else { 0 } | if self.me.on_ground && !self.flying { Mover::GROUND } else { 0 } | if wet { Mover::SWIMMING } else { 0 };
@@ -1714,6 +1730,19 @@ impl App {
                 s.ram_max = s.ram_max.max(sys::ram_mb());
                 s.vram_max = s.vram_max.max(sys::vram_mb());
             }
+        }
+        // stream_log=1: the streamer's state every 30th frame, one JSON line on stderr (how long a /goto's ground takes)
+        if self.streamer.frame % 30 == 0 && self.args.get("stream_log", 0) == 1 {
+            eprintln!(
+                "{{\"stream_t\":{:.2},\"missing\":{},\"holes\":{},\"requests\":{},\"inflight\":{},\"slots\":{},\"rt_pending\":{}}}",
+                self.start.elapsed().as_secs_f64(),
+                st.missing,
+                st.holes,
+                st.requests,
+                self.streamer.inflight,
+                self.streamer.slot_count(),
+                rt_pending
+            );
         }
         // a shot waits longer than a run for the whole world: one of half of it on a busy PC was compared (ADR 0073)
         if self.loaded_at.is_none() {

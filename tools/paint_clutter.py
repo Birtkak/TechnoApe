@@ -471,8 +471,79 @@ def workbench():
     return files
 
 
+def block_model(name, note, adr="0213"):
+    """A block's model (not clutter): the note says so."""
+    path = OUT / f"{name}.toml"
+    path.write_text(path.read_text(encoding="utf-8").replace("clutter, ADR 0082", f"a block's model, ADR {adr}"), encoding="utf-8")
+
+
+def woodwork():
+    """The planks' furniture (ADR 0213): a chair, a table, a door and its open twin, each a block's model in the
+    workbench's sawn wood. The door's panel lies along the cell's x at its -z edge; open, it has swung about its
+    -x edge to lie along z."""
+    written = []
+    m = Model("chair", w=128)
+    m.box((5, 14, 5), (22, 3, 22), wood("seat", 6))
+    for k, (x, z) in enumerate([(6, 6), (23, 6), (6, 23), (23, 23)]):
+        m.box((x, 0, z), (3, 14, 3), wood(("chair leg", k)))
+    m.box((5, 17, 5), (22, 3, 3), wood("back rail low"))
+    m.box((5, 28, 5), (22, 3, 3), wood("back rail top"))
+    for k, x in enumerate([6, 12, 18, 23]):
+        m.box((x, 20, 5.5), (3, 8, 2), wood(("slat", k)))
+    written += m.write("log", "a plank chair, a slatted back")
+    block_model("chair", "")
+    m = Model("table", w=128)
+    m.box((0, 27, 0), (32, 3, 32), wood("table top", 8))
+    for k, (x, z) in enumerate([(2, 2), (27, 2), (2, 27), (27, 27)]):
+        m.box((x, 0, z), (3, 27, 3), wood(("table leg", k)))
+    written += m.write("log", "a plank table on four legs")
+    block_model("table", "")
+    for name, (sx, sz), knob in [("door", (32, 4), (26, 15, 4)), ("open door", (4, 32), (4, 15, 26))]:
+        m = Model(name, w=128)
+        m.box((0, 0, 0), (sx, 32, sz), wood((name, "panel"), 8))
+        for k, y in enumerate([4, 26]):  # the two battens across it, standing out on the room side
+            # 30 px, not 32: two battens' nets share one shelf and the painting stays within 128 px
+            m.box((1, y, sz) if sz < sx else (sx, y, 1), (30, 3, 1) if sz < sx else (1, 3, 30), wood((name, "batten", k)))
+        m.box(knob, (2, 2, 2), metal((name, "knob"), None))
+        written += m.write("log", "a plank door, battened, a copper knob" + (", swung open" if name == "open door" else ""))
+        block_model(name, "")
+    return written
+
+
+# The hafted flint tools (ADR 0213): the copper tools' shapes in knapped flint, bound to the stick with fibre.
+def flint_tools():
+    written = []
+    for kind in ["pick", "axe", "shovel", "knife"]:
+        boxes, handle, cell = COPPER[kind]
+        m = Model(f"flint {kind}")
+        m.box((15, 0, 15), (2, handle, 2), rock("twig", (kind, "flint shaft")))
+        for k, (x, y, z, sx, sy, sz, edge) in enumerate(boxes):
+            m.box((x, y, z), (sx, sy, sz), axe((kind, k), 4))
+        low = min(b[1] for b in boxes)
+        m.box((14.5, low - 2, 14.5), (3, 2, 3), rock("meadow green", (kind, "binding")))
+        written += m.write("slate", "knapped flint bound on a stick with fibre", item=cell)
+    return written
+
+
+def saw():
+    """The copper saw (ADR 0213): a long thin cast blade, its teeth along the bottom edge, on a stick handle; the
+    blade alone is its cast."""
+    written = []
+    for name, shaft in [("copper saw", True), ("copper saw blade", False)]:
+        m = Model(name)
+        y0 = 12 if shaft else 0
+        m.box((15, y0, 15.5), (3, 18, 1), metal((name, "blade"), "x-"))
+        for k in range(6):
+            m.box((14, y0 + 1 + 3 * k, 15.5), (1, 2, 1), metal((name, "tooth", k), "x-"))
+        if shaft:
+            m.box((15, 0, 15), (2, 12, 2), rock("twig", "saw handle"))
+        written += m.write("copper", "a cast copper blade" + (" on a stick" if shaft else ", alone"), item=0.9 if shaft else 0.5)
+    return written
+
+
 def make():
     written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + crucible() + workbench()
+    written += woodwork() + flint_tools() + saw()
     # (grass tuft, fern and flowers became plants of planes: tools/paint_plants.py, ADR 0091)
     m = Model("fallen leaves")
     for k, (x, z) in enumerate([(6, 8), (16, 14), (11, 20), (20, 6)]):

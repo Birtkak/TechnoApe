@@ -68,6 +68,47 @@ look = "slate"
 tool = "any"
 head = "flint"
 
+# Hafted flint (ADR 0213): a knapped flint bound to a stick with plant fibre at the workbench, one kind each,
+# faster and longer lived than the hand axe; a worn one leaves its stick.
+[[material]]
+name = "hafted flint"
+speed = 3.0
+grade = 1
+uses = 100
+prospect = 16
+
+[[item]]
+name = "flint pick"
+stack = 1
+look = "slate"
+tool = "pick"
+head = "hafted flint"
+leaves = "stick"
+
+[[item]]
+name = "flint axe"
+stack = 1
+look = "slate"
+tool = "axe"
+head = "hafted flint"
+leaves = "stick"
+
+[[item]]
+name = "flint shovel"
+stack = 1
+look = "slate"
+tool = "shovel"
+head = "hafted flint"
+leaves = "stick"
+
+[[item]]
+name = "flint knife"
+stack = 1
+look = "slate"
+tool = "knife"
+head = "hafted flint"
+leaves = "stick"
+
 # Foods (ADR 0210): `feeds` is the hunger points one fills (20 is full, a day standing); the place
 # button with one in hand eats it. Raw forage feeds little (needs.md "Food").
 [[item]]
@@ -145,6 +186,22 @@ prospect = 24
 name = "copper ingot"
 look = "copper"
 
+# Buckets (ADR 0217): an empty one names the heat its metal melts at (`melts`, C); a full one
+# names its fluid (data/fluids.toml) and the empty bucket it was (`full`). A full bucket holds up to a block of its
+# fluid (liquid::U), the units it took kept with it (a shallow cell fills it part way). A fluid poured at or over the empty one's `melts` has no row (refused at load): the copper bucket
+# holds no lava (copper melts at 1085 C, lava pours at 1150 C).
+[[item]]
+name = "bucket"
+stack = 1
+look = "copper"
+melts = 1085.0
+
+[[item]]
+name = "water bucket"
+stack = 1
+look = "ice"
+full = ["water", "bucket"]
+
 [[item]]
 name = "copper pick head"
 stack = 16
@@ -208,6 +265,21 @@ name = "copper hammer"
 stack = 1
 look = "copper"
 tool = "hammer"
+head = "copper"
+leaves = "stick"
+
+# The copper saw (ADR 0213): its blade cast in the clay mould, hafted on a stick. No block is dug with it (as
+# the hammer); at the grid it stays in its cell and cuts a log into planks, worn a use a cut.
+[[item]]
+name = "copper saw blade"
+stack = 16
+look = "copper"
+
+[[item]]
+name = "copper saw"
+stack = 1
+look = "copper"
+tool = "saw"
 head = "copper"
 leaves = "stick"
 

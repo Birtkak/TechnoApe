@@ -117,6 +117,15 @@ Open: the look is chosen by `/look` only (no screen for it); a block in hand wit
 shown in the fist; a figure in space (between the bodies) is not drawn; the walk and run clips change phase once
 at the change between them.
 
+### Sitting on a chair [0216, 2026-11-25]
+Bug 2026-11-25_20-00-56: the place button on a block whose row has `seat = true` (the chair) within `BENCH_REACH`
+sits the player on it: the server holds the body at the seat (0.45 m over the cell's floor, `phys::SEAT_H`) with no
+velocity, the eye 0.75 m over it (`phys::SEAT_EYE`), the look free; jump or shift (down) stands the player back where
+they were before sitting. The server keeps the seat and tells the client (`ToClient::Seat`, a new last variant), which
+predicts with the same `phys::sit`; the seat ends too when the chair is dug, the player is moved off it, or dies.
+Not saved: a player who joins again stands. Open: the seated eye height and whether the ape is drawn sitting (it is
+drawn standing at the seat; the figure's look is the renderer's).
+
 ## Sprint
 
 - Hold-only key "Sprint (hold)", default Left Ctrl, Keys > Moving, rebindable, `key.sprint=` in `settings.txt` [0118].
@@ -346,8 +355,12 @@ the air's: view factors, what hides what, a hemisphere's 0.5 and a sum at or und
 clamp and no cosine. felt = (h_c T_air + h_r T_mrt) / (h_c + h_r), h_r = 4 eps sigma T_m^3 at the mean of the two
 (eps 0.95), h_c 3.1 W/m2K (a person at rest in still air, ASHRAE Fundamentals ch. 9). In a glowing fluid (an eye in
 lava) felt is the fluid's own temperature, not its crust's. On a body without air T_s is the ground's temperature at the
-surface under the point (`Body::rest_heat` at the column's top cell; `liquid::AMBIENT` without a map), h_c is 0 and felt
-is T_mrt. Sources add up by what they fill of the view: 2 columns beside a stream of lava 1 wide and 10 long about 52 C
+surface under the point, h_c is 0 and felt is T_mrt. That ground (2026-11-25, bug 2026-11-25_20-10-39: Luna read a
+fixed 15 C, `liquid::AMBIENT` for want of a map) is the dust's balance with the sun (`World::dust_temp`): (1 - 0.12)
+S cos z = 0.95 sigma T^4 over a night of 95 K (the Moon's albedo, emissivity and equatorial night), S 1361 W/m2 over the
+square of the distance in the home's; about 113 C under the sun, -178 C at night. The rock under the top cell, with no
+map's heat, is the day's mean of it there (the rest state of conduction). A live crater's lake wins where hotter; a map's climate
+is never maxed in, so it puts no floor under the night. Open: a hill's shade and Terra over the sun are not asked; one night temperature for all. Sources add up by what they fill of the view: 2 columns beside a stream of lava 1 wide and 10 long about 52 C
 by hand (F 0.042, 16 of 384 rays; by rays 46 to 48 C along it), half a metre over a floor of lava filling the lower
 half of the view 270.6 C mean radiant by hand (by rays 264.0 C, the planet's curve taking the floor's far
 edge under the rays nearest the horizon); the air over lava is the cell's own (no plume yet). Fire (0191) adds its cells as hits in the one
@@ -507,6 +520,19 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
 - shortcuts: no cursor movement inside a line, ASCII only; the title lists six saves, no scrolling or renaming; the
   menu's text keeps its pixel size at every resolution (the interface scale in ADR 0028 covers the HUD); no setting yet
   to hide the looked-at label or pick the outline's look (the Interface page of `docs/design/settings.md`) [0023].
+
+### The open chat scrolls and goes to places; one command list; creative's held hands [0218, 2026-11-25]
+The developer's calls (F9 reports of 2026-11-25 evening). While the chat is open the pointer is free and the wheel
+scrolls back through every kept line (3 rows a notch, 20 rows shown). A chat line with a place written `x,y,z` (three
+numbers, no spaces: the volcanoes' lines, /erupt's answer; `engine::net::place_in`) is marked green and underlined
+while the chat is open; a click on it sends `/goto x,y,z`, which in creative stands the player on Terra's ground over
+that direction (survival is refused, as `/goto sun`). /help's lines are `engine::net::HELP`, and the command line's
+completions take their commands from it, so the two never differ (/spawn added to /help). Creative's bare hands dig or
+place one block at the press and again every 0.25 s while held, with no held (green or red) ghost; the build hammer
+keeps its drag. /time and the top bar say the season where you stand on Terra. Making a universe or fetching a
+server's map is a plain loading screen (the logo, what, the stage, a bar), no menu's buttons.
+- Alternatives rejected: a click on the place's own characters only (a row is wide and a place is short; the line is
+  the target); repeat in survival (its dig keeps its dig time).
 
 ## Settings pages and key bindings
 

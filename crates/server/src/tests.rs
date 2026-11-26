@@ -1157,6 +1157,244 @@ fn the_grid_makes_its_pattern_from_its_cells_or_nothing_changes() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
+/// A wooden door (ADR 0213; ADR 0215, bug 2026-11-25_20-00-42): one item, placed two blocks tall (its
+/// top half over it, only where that cell is free), the place button on either half swings both, never shut on a
+/// player; digging either half takes both and drops one door.
+#[test]
+fn a_wooden_door_is_two_high_swings_as_one_and_digs_as_one() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let id = |n: &str| BLOCKS.id(n);
+    let (door, top, open, open_top) = (id("wooden door"), id("wooden door top"), id("open wooden door"), id("open wooden door top"));
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Chat("/playmode survival".into()));
+    s.tick();
+    empty_hands(&mut s, 0);
+    let low = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
+    let high = Block { pos: low.pos + glam::IVec3::Z, ..low };
+    let over = |b: Block| Block { pos: b.pos + glam::IVec3::Z, ..b };
+    for b in [low, high, over(high)] {
+        s.world.set_block(b, AIR);
+    }
+    s.world.set_block(under_of(low), BLOCKS.id("stone"));
+    l.send(ToServer::Chat("/give wooden_door 2".into()));
+    s.tick();
+    // placed: two high, one door taken
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(low), material: door });
+    s.tick();
+    assert_eq!((s.world.block(low), s.world.block(high)), (door, top));
+    assert_eq!(items::count(&s.clients[0].slots, door), 1);
+    // the place button on the top half swings both, on the lower both back
+    l.send(ToServer::Use(high));
+    s.tick();
+    assert_eq!((s.world.block(low), s.world.block(high)), (open, open_top));
+    l.send(ToServer::Use(low));
+    s.tick();
+    assert_eq!((s.world.block(low), s.world.block(high)), (door, top));
+    // not where the cell over it is taken
+    let beside = Block { pos: low.pos + glam::IVec3::new(0, 2, 0), ..low };
+    for b in [beside, over(beside)] {
+        s.world.set_block(b, AIR);
+    }
+    s.world.set_block(under_of(beside), BLOCKS.id("stone"));
+    s.world.set_block(over(beside), BLOCKS.id("stone"));
+    l.send(ToServer::Edit { seq: 2, shape: Shape::one(beside), material: door });
+    s.tick();
+    assert_eq!(s.world.block(beside), AIR, "no room for its top half");
+    // dug open by its top half: both go, one door drops
+    l.send(ToServer::Use(low));
+    s.tick();
+    assert_eq!(s.world.block(high), open_top);
+    l.send(ToServer::Edit { seq: 3, shape: Shape::one(high), material: AIR });
+    s.tick();
+    assert_eq!((s.world.block(low), s.world.block(high)), (AIR, AIR));
+    let dropped: Vec<(u16, u16)> = s.piles.values().flat_map(|p| p.slots.iter().flatten()).map(|x| (x.item, x.n)).collect();
+    assert_eq!(dropped, vec![(door, 1)], "one door drops");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    // an open door where the player stands stays open
+    let p = s.clients[0].phys.pos;
+    let feet = s.world.block_at(p + engine::phys::up(&s.world, p) * 0.5);
+    s.world.set_block(feet, open);
+    l.send(ToServer::Use(feet));
+    s.tick();
+    assert_eq!(s.world.block(feet), open, "it would shut on the player");
+}
+
+/// A chair is sat on (ADR 0216, bug 2026-11-25_20-00-56): the place button on one within reach
+/// puts the feet on its seat and tells the client; walking moves it nowhere; the jump stands it up where it stood.
+#[test]
+fn a_chair_is_sat_on_and_the_jump_stands_up() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let chair = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
+    s.world.set_block(chair, BLOCKS.id("chair"));
+    // (a step first: it steps by `Steps` from here)
+    let t0 = s.world.time;
+    let inp = |k: u32, jump: bool| Input { mv: [1.0, 0.0], jump, fwd: [1.0, 0.0, 0.0], t: t0 + k as f64 * phys::DT, ..Default::default() };
+    l.send(ToServer::Steps { first: 1, inputs: vec![inp(1, false)] });
+    s.tick();
+    let stood = s.clients[0].phys.pos;
+    drain(l);
+    l.send(ToServer::Use(chair));
+    s.tick();
+    let seat = phys::seat_at(&s.world, chair);
+    assert!(s.clients[0].phys.pos.distance(seat) < 1e-9, "on the seat");
+    assert!(drain(l).contains(&ToClient::Seat(Some((seat.to_array(), stood.to_array())))), "told it sits");
+    l.send(ToServer::Steps { first: 2, inputs: (2..40).map(|k| inp(k, false)).collect() });
+    for _ in 0..16 {
+        s.tick();
+    }
+    assert_eq!(s.clients[0].acked, 39);
+    assert!(s.clients[0].phys.pos.distance(seat) < 1e-9, "walking moves it nowhere");
+    l.send(ToServer::Steps { first: 40, inputs: vec![inp(40, true)] });
+    s.tick();
+    s.tick();
+    assert!(s.clients[0].phys.pos.distance(stood) < 1e-9, "stood up where it stood");
+    assert!(drain(l).contains(&ToClient::Seat(None)));
+}
+
+/// Seated (the review of sit-on-a-chair): a second sit keeps where it stood; the seat goes, and the player is saved
+/// standing, when the chair is dug, it is put elsewhere or it dies; Seat is told before the step's You; a stand point
+/// walled up since stands it on the chair.
+#[test]
+fn a_seat_keeps_its_stand_point_and_ends_when_it_must() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Chat("/playmode survival".into()));
+    s.tick();
+    let chair = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
+    // (room over the chair to stand on it: the land may rise there)
+    for (di, dj, dl) in (-1..=1).flat_map(|i| (-1..=1).flat_map(move |j| (1..=3).map(move |l| (i, j, l)))) {
+        s.world.set_block(Block { pos: chair.pos + glam::IVec3::new(di, dj, dl), ..chair }, AIR);
+    }
+    s.world.set_block(chair, BLOCKS.id("chair"));
+    let t0 = s.world.time;
+    let inp = |k: u32, jump: bool| Input { fwd: [1.0, 0.0, 0.0], jump, t: t0 + k as f64 * phys::DT, ..Default::default() };
+    let mut k = 1;
+    let mut step = |s: &mut Server, jump: bool| {
+        l.send(ToServer::Steps { first: k, inputs: vec![inp(k, jump)] });
+        k += 1;
+        s.tick();
+    };
+    step(&mut s, false);
+    let stood = s.clients[0].phys.pos;
+    l.send(ToServer::Use(chair));
+    s.tick();
+    l.send(ToServer::Use(chair));
+    s.tick();
+    assert_eq!(s.clients[0].seat.map(|x| x.1), Some(stood), "a second sit keeps where it stood");
+    // saved seated: saved where it stood, not in the chair
+    assert_eq!(saved(&s.clients[0]).pos, stood.to_array());
+    // the jump: Seat(None) is told before the You that stands it
+    drain(l);
+    step(&mut s, true);
+    let got = drain(l);
+    let (seat_at, you_at) = (got.iter().position(|m| *m == ToClient::Seat(None)), got.iter().position(|m| matches!(m, ToClient::You { .. })));
+    assert!(seat_at.is_some() && seat_at < you_at, "Seat before You: {seat_at:?} {you_at:?}");
+    // the stand point walled up since: it stands on the chair
+    l.send(ToServer::Use(chair));
+    s.tick();
+    let wall = s.world.block_at(stood + phys::up(&s.world, stood) * 0.5);
+    s.world.set_block(wall, BLOCKS.id("stone"));
+    step(&mut s, true);
+    assert_eq!(s.clients[0].seat, None);
+    let (_, _, g) = s.world.grid_at(s.clients[0].phys.pos);
+    assert!(!phys::blocked(&s.world, s.clients[0].phys.pos) && (g.z - (chair.pos.z as f64 + 1.0)).abs() < 0.01, "on the chair, not in the stone: {g:?}");
+    s.world.set_block(wall, AIR);
+    // the chair dug while seated: it stands and falls as ever
+    l.send(ToServer::Move { pos: stood.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    l.send(ToServer::Use(chair));
+    s.tick();
+    assert!(s.clients[0].seat.is_some());
+    s.world.set_block(chair, AIR);
+    step(&mut s, false);
+    assert_eq!(s.clients[0].seat, None, "no chair, no seat");
+    // put elsewhere (a teleport) while seated
+    s.world.set_block(chair, BLOCKS.id("chair"));
+    l.send(ToServer::Use(chair));
+    s.tick();
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    assert_eq!(s.clients[0].seat, None, "put elsewhere, no seat");
+    // dead while seated
+    l.send(ToServer::Move { pos: stood.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    l.send(ToServer::Use(chair));
+    s.tick();
+    assert!(s.clients[0].seat.is_some());
+    l.send(ToServer::Chat("/hurt 40".into()));
+    s.tick();
+    step(&mut s, false);
+    assert_eq!(s.clients[0].seat, None, "dead, no seat");
+}
+
+/// An open wooden door is knocked off by a falling block as one door, its other half with it (the review of
+/// one-wooden-door: the top was knocked off, then the sand fell on into the lower half for a second door).
+#[test]
+fn an_open_door_knocked_off_by_sand_drops_one_door() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let dirt = over_dirt(&mut s, l);
+    let (open, open_top, sand) = (BLOCKS.id("open wooden door"), BLOCKS.id("open wooden door top"), BLOCKS.id("sand"));
+    let at = |dl: i32| Block { pos: dirt.pos + glam::IVec3::new(2, 0, dl), ..dirt };
+    for dl in 1..=6 {
+        s.world.set_block(at(dl), AIR);
+    }
+    s.world.set_block(at(0), BLOCKS.id("stone"));
+    s.world.set_block(at(1), open);
+    s.world.set_block(at(2), open_top);
+    s.world.set_block(at(5), sand);
+    s.falls.wake(&s.world, at(5));
+    for _ in 0..60 {
+        s.tick();
+    }
+    assert_eq!((s.world.block(at(1)), s.world.block(at(2))), (sand, AIR));
+    let door = BLOCKS.id("wooden door");
+    let lying: u32 = s.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|st| st.item == door).map(|st| st.n as u32).sum();
+    assert_eq!(lying, 1, "one door knocked off");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
+/// An old save's doors (ADR 0213 before one-wooden-door): a block table naming `door` and `open door` loads as the
+/// wooden door, and doors stacked one high each swing alone (no top half: no partner).
+#[test]
+fn an_old_saves_one_high_doors_load_and_swing_alone() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let (door, open) = (BLOCKS.id("wooden door"), BLOCKS.id("open wooden door"));
+    let low = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
+    let high = Block { pos: low.pos + glam::IVec3::Z, ..low };
+    s.world.set_block(low, door);
+    s.world.set_block(high, door);
+    let mut save = s.snapshot();
+    for (id, name) in &mut save.blocks {
+        if *id == door {
+            *name = "door".into();
+        } else if *id == open {
+            *name = "open door".into();
+        }
+    }
+    let back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
+    assert_eq!((back.world.block(low), back.world.block(high)), (door, door));
+    l.send(ToServer::Use(low));
+    s.tick();
+    assert_eq!((s.world.block(low), s.world.block(high)), (open, door), "the lower swings alone");
+}
+
+fn under_of(b: Block) -> Block {
+    Block { pos: b.pos - glam::IVec3::Z, ..b }
+}
+
 /// The workbench (ADR 0140): the grid's cells outside the 2 x 2 take nothing until the player uses
 /// a workbench within `BENCH_REACH` (a use from too far, or of another block, opens nothing); there a pick is
 /// made in the far column. Walking away puts the cells back into the pack and the far column refuses again.
@@ -2005,11 +2243,16 @@ fn the_bucket_carries_water_and_none_is_lost() {
     let at = s.world.block_at(b.centre + d * (sea - 0.25));
     l.send(ToServer::Hello { name: "ape".into() });
     l.send(ToServer::Move { pos: (b.centre + d * (sea + 1.0)).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    // (survival scoops into a bucket in hand, ADR 0217)
+    empty_hands(&mut s, 0);
+    l.send(ToServer::Chat("/give bucket 1".into()));
+    s.tick();
     l.send(ToServer::Bucket { seq: 1, at, fill: true });
     s.tick();
     let got = drain(l);
     assert!(got.contains(&ToClient::Done { seq: 1, ok: true }), "{got:?}");
-    assert!(got.iter().any(|m| matches!(m, ToClient::Inventory { water, .. } if *water == U as u32)));
+    assert_eq!(s.clients[0].slots[s.clients[0].hand as usize].map(|st| st.item), ITEMS.named("water bucket"));
     assert!(got.iter().any(|m| matches!(m, ToClient::Water(v) if !v.is_empty())), "the scoop is sent");
     assert_eq!(s.water_ledger(), 0);
     // a second scoop fills nothing: the bucket is full
@@ -2042,6 +2285,128 @@ fn the_bucket_carries_water_and_none_is_lost() {
     assert!(drain(l).contains(&ToClient::Done { seq: 5, ok: false }));
     // settled level with the sea again: forgotten, what it brought booked to the sea
     assert_eq!((s.world.water.stored(), s.world.water.sea_extra), (0, U));
+}
+
+/// Real buckets (ADR 0217, bug 2026-11-25_20-17-58): a copper bucket in hand takes a block of water
+/// from the sea (the bucket in hand becomes a water bucket) and pours it on land, where the water enters the liquid
+/// sim; no unit or item appears or vanishes. Without a bucket in hand survival scoops nothing, and the copper bucket
+/// refuses lava (copper melts at 1085 C, lava pours at 1150 C).
+#[test]
+fn a_copper_bucket_carries_a_block_of_water_and_refuses_lava() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let b = s.world.bodies.clone();
+    let b = &b[0];
+    let sea = b.radius - engine::world::SEA_DEPTH;
+    let dirs = |want: &dyn Fn(f64) -> bool| {
+        (0..4000)
+            .map(|k| {
+                let z = 1.0 - 2.0 * (k as f64 + 0.5) / 4000.0;
+                let t = k as f64 * 2.4;
+                DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
+            })
+            .find(|&d| want(b.height(d)))
+            .unwrap()
+    };
+    let wet = dirs(&|h| h < sea - 2.0);
+    let at = s.world.block_at(b.centre + wet * (sea - 0.25));
+    let (bucket, full) = (ITEMS.named("bucket").unwrap(), ITEMS.named("water bucket").unwrap());
+    let hand = |s: &Server| s.clients[0].slots[s.clients[0].hand as usize].map(|st| st.item);
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Move { pos: (b.centre + wet * (sea + 1.0)).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    empty_hands(&mut s, 0);
+    // no bucket in hand: nothing scooped
+    l.send(ToServer::Bucket { seq: 1, at, fill: true });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 1, ok: false }));
+    l.send(ToServer::Chat("/give bucket 1".into()));
+    s.tick();
+    assert_eq!(hand(&s), Some(bucket));
+    let water0 = s.world.water.counted();
+    l.send(ToServer::Bucket { seq: 2, at, fill: true });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 2, ok: true }));
+    assert_eq!((hand(&s), s.clients[0].water), (Some(full), 0), "the bucket in hand is full");
+    assert_eq!(s.clients[0].slots[s.clients[0].hand as usize].map(|st| st.payload), Some(U as u64), "a block of water in it");
+    assert_eq!(s.world.water.counted(), water0 - U, "a block of water left the sea");
+    assert_eq!(s.water_ledger(), 0);
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    // a full one scoops no more
+    l.send(ToServer::Bucket { seq: 3, at, fill: true });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 3, ok: false }));
+    // poured on land, in a pit: the water is there, the bucket empty again
+    let dry = dirs(&|h| h > sea + 3.0);
+    let top = s.world.air_over_ground(0, dry);
+    // (two pits a column wide, apart: a block poured stays a block in its column)
+    for (di, dj, dz) in [0, 3].into_iter().flat_map(|i| [(i, 0, 1), (i, 0, 2)]) {
+        let c = Block { pos: top.pos + glam::IVec3::new(di, dj, -dz), ..top };
+        s.world.set_block(c, 0);
+        s.world.regap(c);
+    }
+    let pit = Block { pos: top.pos + glam::IVec3::new(0, 0, -2), ..top };
+    l.send(ToServer::Move { pos: s.world.block_centre(top).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Bucket { seq: 4, at: pit, fill: false });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 4, ok: true }));
+    assert_eq!(hand(&s), Some(bucket));
+    assert!(s.world.water.stored() > 0, "the water is in the pit's columns");
+    for _ in 0..100 {
+        s.tick();
+        assert_eq!(s.water_ledger(), 0);
+    }
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    // and taken back up from the pit: a block of it, as it went in
+    l.send(ToServer::Bucket { seq: 5, at: pit, fill: true });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 5, ok: true }));
+    assert_eq!(hand(&s), Some(full));
+    l.send(ToServer::Bucket { seq: 6, at: pit, fill: false });
+    s.tick();
+    drain(l);
+    // lava in the pit: the copper bucket refuses it, and says why
+    let lava = engine::fluids::FLUIDS.kind("lava").unwrap();
+    l.send(ToServer::Creative(true));
+    l.send(ToServer::Chat("/fluid lava".into()));
+    s.tick();
+    let over = Block { pos: pit.pos + glam::IVec3::new(3, 0, 0), ..pit };
+    l.send(ToServer::Bucket { seq: 7, at: over, fill: false });
+    l.send(ToServer::Creative(false));
+    s.tick();
+    let col = World::col(over);
+    let g = engine::world::Solid::at(&s.world.bodies, &s.world.edits, &s.world.sky, s.world.time);
+    let z = (0..3).map(|dz| over.pos.z + dz).find(|&z| s.world.water.kind_at(&g, col, z as f64 + 0.5) == Some(lava));
+    let lava_at = Block { pos: glam::IVec3::new(over.pos.x, over.pos.y, z.expect("lava in the pit")), ..over };
+    drain(l);
+    l.send(ToServer::Bucket { seq: 8, at: lava_at, fill: true });
+    s.tick();
+    let got = drain(l);
+    assert!(got.contains(&ToClient::Done { seq: 8, ok: false }), "{got:?}");
+    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("melt"))), "{got:?}");
+    assert_eq!(hand(&s), Some(bucket));
+    // a full one thrown onto creative's grid: its water is booked as removed, the ledger holds (the review)
+    l.send(ToServer::Bucket { seq: 9, at: pit, fill: true });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 9, ok: true }));
+    assert_eq!(hand(&s), Some(full));
+    l.send(ToServer::Creative(true));
+    l.send(ToServer::Items { seq: 10, from: (Holder::Ape, s.clients[0].hand as u16), to: (Holder::Grid, 0), n: 1 });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 10, ok: true }));
+    assert_eq!(hand(&s), None);
+    assert_eq!(s.water_ledger(), 0, "the thrown bucket's water is booked");
+    // a full bucket holding nothing (/give, creative's grid) pours nothing and is an empty bucket again
+    l.send(ToServer::Creative(false));
+    let k = s.clients[0].hand as usize;
+    s.clients[0].slots[k] = Some(Stack::new(full, 1));
+    *s.item_made.entry(full).or_default() += 1;
+    l.send(ToServer::Bucket { seq: 11, at: pit, fill: false });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 11, ok: true }));
+    assert_eq!(hand(&s), Some(bucket));
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    assert_eq!(s.water_ledger(), 0);
 }
 
 /// Creative's bucket pours lava (`/fluid lava`) on land: a client told of it over the wire (the messages through
@@ -2475,6 +2840,12 @@ fn chat_reaches_everyone_and_commands_answer_their_sender() {
     s.tick();
     let a = chat(&links[0]);
     assert!(a.iter().any(|l| l.contains("(day 14, 09:08 at the spawn")), "{a:?}");
+    // and the season where the player stands (bugs/2026-11-25_20-12-18)
+    s.tick();
+    let me = s.clients.iter().find(|c| c.player.name == "ape").unwrap().phys.pos;
+    let up = (me - s.world.bodies[0].centre).normalize();
+    let season = sky::season_name(up, s.world.time, s.world.sky.year);
+    assert!(a.iter().any(|l| l.contains(&format!("here on Terra, {season} (day 14"))), "{season}: {a:?}");
 }
 
 /// `/time` is the clock where the player stands, on any body: noon set on the far side of the home and on Luna is
@@ -2573,6 +2944,31 @@ fn goto_takes_a_player_to_the_bodies_and_the_sun() {
     for line in ["gone to the sun", "gone to Luna", "gone to Terra"] {
         assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t == line)), "{line}");
     }
+}
+
+/// /goto x,y,z (bugs/2026-11-25_20-15-07, a click on a place in the chat): creative stands on Terra's ground
+/// over that direction; survival stays.
+#[test]
+fn goto_a_place_stands_creative_on_the_ground_there() {
+    let (mut s, links) = server_with(1);
+    let me = |s: &Server| s.clients[0].phys.pos;
+    let d = (s.world.bodies[0].spawn + s.world.bodies[0].spawn.any_orthonormal_vector() * 0.05).normalize();
+    let to = format!("/goto {:.3},{:.3},{:.3}", d.x, d.y, d.z);
+    links[0].send(ToServer::Chat(to.clone()));
+    s.tick();
+    let b = &s.world.bodies[0];
+    assert!(((me(&s) - b.centre).normalize() - b.spawn.normalize()).length() < 0.01, "survival stays");
+    links[0].send(ToServer::Chat("/playmode creative".into()));
+    links[0].send(ToServer::Chat(to));
+    s.tick();
+    let b = &s.world.bodies[0];
+    let r = me(&s) - b.centre;
+    assert!((r.normalize() - d).length() < 1e-3, "{r}");
+    assert!((r.length() - b.top(r.normalize())).abs() < 3.0, "on the ground: {}", r.length() - b.top(r.normalize()));
+    assert!(!phys::inside(&s.world, &s.clients[0].phys));
+    let got: Vec<ToClient> = drain(&links[0]);
+    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.starts_with("going to a place is creative's"))));
+    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.starts_with("gone to ") && t.ends_with("on Terra"))));
 }
 
 /// Step 6a: what is laid on the giant (a death's pile, a throw, a dug block's drop) rests at the cloud tops where its
@@ -4825,17 +5221,20 @@ fn a_version_21_save_and_recordings_load_as_terra_and_luna() {
     assert_eq!(Server::from_save(Save::from_bytes(&again.to_bytes()).unwrap(), channel().1).world.hash(), 0x6a8c4af3e597fcf6);
     // (v21-moving.rec: main 2fc59dbc's server on the noise land, a player walking and jumping on Terra for 200
     // ticks, then /goto luna and falling there for 300: every checkpoint hashes the player's motion)
-    for (name, checks, hash) in [("v21-save.rec", 2, 0xe96d62133385dd09u64), ("v21-seed.rec", 2, 0x169db21dd9b67e54)] {
+    // (v21-save.rec's player grazes a block's edge at a slant before its first checkpoint, tick 40, and slides along
+    // it since bug 2026-11-25_20-05-44, so its motion parts from the recording there; the world is the same)
+    for (name, parts, checks, hash) in [("v21-save.rec", Some(40), 2, 0xe96d62133385dd09u64), ("v21-seed.rec", None, 2, 0x169db21dd9b67e54)] {
         let r = replay(&dir.join(name), None).unwrap();
-        assert_eq!((r.diverged, r.checks, r.server.world.hash()), (None, checks, hash), "{name}");
+        assert_eq!((r.diverged.map(|d| d.0), r.checks, r.server.world.hash()), (parts, checks, hash), "{name}");
         assert_eq!(r.server.world.bodies.len(), 2);
     }
-    // The walk and jumps on Terra replay to the bit. The fall on that small Luna, whose pull is under FREE_G, does
+    // The walk and jumps on Terra replayed to the bit. The fall on that small Luna, whose pull is under FREE_G, does
     // not since bug 2026-11-21_18-02-54 was fixed: a body falling near a weak moon is held upright now.
     let r = replay(&dir.join("v21-moving.rec"), None).unwrap();
-    assert!(r.diverged.map_or(true, |d| d.0 > 200), "the Terra part: {:?}", r.diverged);
+    // Since bug 2026-11-25_20-05-44 the walk parts at its first checkpoint (tick 40): a jump grazes a block's edge at
+    // a slant and slides 1 mm along it. The replay stops there, so the goto to Luna is no longer reached.
+    assert_eq!(r.diverged.map(|d| d.0), Some(40), "the Terra part: {:?}", r.diverged);
     assert_eq!((r.server.world.hash(), r.server.world.bodies.len()), (0xcbf29ce484222325, 2));
-    assert_eq!(r.server.world.frame_at(r.server.clients[0].phys.pos), 1, "the player ends in Luna's frame");
 }
 
 /// A corrupt save with no bodies is refused with the count, not an index out of range.
@@ -4938,9 +5337,15 @@ fn poured_lavas_heat_survives_a_save_and_water_alone_writes_the_bytes_it_did() {
     for kind in [lava, engine::fluids::WATER] {
         let mut s = Server::baked(1536, 32, 7, channel().1);
         let b = s.world.bodies[0].clone();
-        let (f, i, j) = b.locate(b.spawn);
-        let (f, i, j) = (f as u8, i as i32, j as i32);
-        let z0 = b.layer_of(b.col_height(f, i, j)).floor() as i32 - 3;
+        let (f, i0, j0) = b.locate(b.spawn);
+        let (f, i0, j0) = (f as u8, i0 as i32, j0 as i32);
+        let z_of = |i: i32, j: i32| b.layer_of(b.col_height(f, i, j)).floor() as i32 - 3;
+        // (a hole under the table near the spawn: the land decides where the table stands, so it is looked for)
+        let (i, j) = (0..64 * 64)
+            .map(|k| (i0 + k % 64 - 32, j0 + k / 64 - 32))
+            .find(|&(i, j)| b.aquifer(f, i, j).is_some() && b.table_at(f, i, j).is_some_and(|t| t > z_of(i, j) as f64 + 0.5))
+            .expect("a column near the spawn whose table stands in a 3 m hole");
+        let z0 = z_of(i, j);
         for z in 0..3 {
             s.world.set_block(Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z0 + z) }, AIR);
         }
@@ -5064,6 +5469,53 @@ fn an_eruption_on_the_server_comes_the_same_to_the_tick_twice() {
     assert!(said.iter().any(|l| l.1.contains("chamber is full")) && said.iter().any(|l| l.1.ends_with("erupts")) && said.iter().any(|l| l.1.ends_with("quiet again")), "{said:?}");
     assert!(a.2 > 10 * U, "lava poured: {}", a.2);
     assert!(a == b, "the same eruption twice");
+}
+
+/// An eruption is an event (bugs/2026-11-25_20-16-52, ADR 0220): each second its conduit is open
+/// every client within `events::ERUPT_SEEN` (beyond `PERCEIVE`) is told of it at its crater's lake (`Event::Erupt`, its plume, glow and rumble), and
+/// its lava pours fast enough to run down the cone while one watches (tens of cubic metres a second, not one).
+#[test]
+fn an_eruption_tells_the_clients_in_sight_each_second_and_pours_fast() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked(768, engine::bodies::moon_columns(768), 2, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    let k = s.world.force_eruption(s.world.bodies[0].centre).expect("a live volcano");
+    let c = s.world.bodies[0].craters()[k].clone();
+    let lake = engine::world::Block { body: 0, face: c.face, pos: glam::IVec3::new(c.at.0.floor() as i32, c.at.1.floor() as i32, c.lake.unwrap()) };
+    let (mut told, mut open_s, mut poured_5s) = (0, 0, None);
+    for _ in 0..30 * TICK_HZ as usize {
+        s.tick();
+        for m in drain(&l) {
+            if let ToClient::Events(v) = m {
+                told += v.iter().filter(|e| **e == engine::events::Event::Erupt { at: lake }).count();
+            }
+        }
+        if s.tick % TICK_HZ as u64 == 0 && s.world.water.chambers[k].1 {
+            open_s += 1;
+            if open_s == 5 {
+                poured_5s = Some(s.world.water.erupted);
+            }
+        }
+    }
+    let far = s.world.block_centre(lake).distance(s.clients[0].phys.pos);
+    assert!(far > engine::events::PERCEIVE, "the client stands {far:.0} m off");
+    assert!(open_s > 0 && told >= open_s, "told {told} times over {open_s} open seconds");
+    // (a chamber spent within five seconds poured faster still)
+    assert!(poured_5s.map_or(open_s < 5, |n| n >= 50 * U), "five seconds poured {poured_5s:?}");
+    // and a client beyond `ERUPT_SEEN` (on another body) is not told (the review of ADR 0220: Luna heard Terra's)
+    while s.world.water.chambers[k].1 {
+        s.tick();
+    }
+    s.world.force_eruption(s.world.bodies[0].centre).unwrap();
+    let (mut away, mut open) = (0, 0);
+    for _ in 0..5 * TICK_HZ as usize {
+        s.clients[0].phys.pos = s.world.bodies[0].centre + glam::DVec3::X * 1e7;
+        s.tick();
+        open += s.world.water.chambers[k].1 as usize;
+        away += drain(&l).iter().map(|m| if let ToClient::Events(v) = m { v.iter().filter(|e| matches!(e, engine::events::Event::Erupt { .. })).count() } else { 0 }).sum::<usize>();
+    }
+    assert!(open > 0 && away == 0, "told {away} times from {} m off", 1e7);
 }
 
 /// A recording started from a save taken mid-eruption replays to the same hash: the recording carries the save's

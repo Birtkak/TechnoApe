@@ -113,6 +113,8 @@ impl Server {
                 hand: 0,
                 sent_hand: AIR,
                 knap: (0, 0, 0),
+                seat: None,
+                sent_seat: None,
                 prospected: None,
                 hit_at: None,
                 journal: engine::journal::JOURNAL.fresh(),
@@ -333,7 +335,7 @@ impl Server {
                     Recv::Msg(ToServer::Eat) => self.eat(i),
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
-                    Recv::Msg(ToServer::Use(at)) => self.use_block(i, at),
+                    Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
                     Recv::Msg(ToServer::Choose { at, cast }) => self.choose(i, at, cast),
                     Recv::Msg(ToServer::Sprints { .. } | ToServer::Sprint(..)) => unreachable!("unpacked above"),
@@ -387,7 +389,7 @@ impl Server {
                     // a sprint takes hunger over the floor, at the hunger of this step (ADR 0118)
                     let inp = vitals::gate(inp, c.vitals.hunger, c.creative);
                     let before = c.phys;
-                    let sprinted = phys::step(&self.world, &mut c.phys, &inp, phys::DT);
+                    let sprinted = if sat(c, &self.world, &inp) { false } else { phys::step(&self.world, &mut c.phys, &inp, phys::DT) };
                     c.last = inp;
                     live(c, &self.world, &before, &inp, sprinted, &mut deaths);
                 }
@@ -402,6 +404,11 @@ impl Server {
                 }
                 c.player.pos = c.phys.pos.to_array();
                 c.player.fwd = c.phys.fwd.as_vec3().to_array();
+            }
+            // (the seat first: the client replays the steps after this You seated or not as it is told)
+            if c.sent_seat != c.seat {
+                c.sent_seat = c.seat;
+                c.link.send(ToClient::Seat(c.seat.map(|(s, t)| (s.to_array(), t.to_array()))));
             }
             c.link.send(ToClient::You { step: c.acked, me: c.phys, time: self.world.time, warp: self.warp as f64, hunger: c.vitals.hunger });
         }
@@ -433,7 +440,14 @@ impl Server {
         }
         // a torch a falling block took the cell of was knocked off first (ADR 0117): it drops as itself where the
         // block fell from
-        for (from, m) in std::mem::take(&mut self.falls.knocked) {
+        // (a door's other half goes with it, dropping nothing: one door, ADR 0215)
+        for (from, cell, m) in std::mem::take(&mut self.falls.knocked) {
+            if let Some(o) = engine::edit::partner(&self.world, cell, m) {
+                let was = self.world.block(o);
+                self.world.set_block(o, AIR);
+                changed.push((o, AIR));
+                self.events.push(Event::Edit { at: o, was, now: AIR, by: None });
+            }
             self.knock_off(from, m);
         }
         // a hanging block (a torch, ADR 0117) that this tick's edits left with no floor or wall drops as itself
@@ -570,7 +584,7 @@ impl Server {
             }
             // the volcanoes' chambers fill and erupt by the same clock (draft eruptions): their lava is poured in
             // the water's columns, which the step below runs and sends; the warning and the eruption are chat lines
-            // shortcut: a chat line to everyone, no sound, ash or glow, until an `Event` of its own has effects
+            // and each second a conduit is open its `Event::Erupt` at the crater's lake: the clients' ash, glow and rumble
             for (k, stage) in self.world.erupt(self.warp as f64) {
                 let b = &self.world.bodies[0];
                 let c = &b.craters()[k];
@@ -581,6 +595,12 @@ impl Server {
                     engine::world::Stage::Erupts => format!("{at} erupts"),
                     engine::world::Stage::Ends => format!("{at} is quiet again"),
                 });
+            }
+            let b = &self.world.bodies[0];
+            for (k, c) in b.craters().iter().enumerate() {
+                if let (Some(l), Some((_, true))) = (c.lake, self.world.water.chambers.get(k)) {
+                    self.events.push(Event::Erupt { at: Block { body: 0, face: c.face, pos: glam::IVec3::new(c.at.0.floor() as i32, c.at.1.floor() as i32, l) } });
+                }
             }
         }
         // water finds the new gaps of every column an edit changed, then flows: as many steps as the physics
@@ -701,6 +721,11 @@ impl Server {
             if c.sent_marks != now {
                 c.sent_marks = now;
                 c.link.send(ToClient::Marks { death: now.0, home: now.1 });
+            }
+            // seated or standing (ADR 0216): its client steps as `phys::sit` while it sits
+            if c.sent_seat != c.seat {
+                c.sent_seat = c.seat;
+                c.link.send(ToClient::Seat(c.seat.map(|(s, t)| (s.to_array(), t.to_array()))));
             }
             // the journal once it has its name (a save's comes with it): all of it first, then what changed
             if !c.player.name.is_empty() && c.told.as_ref() != Some(&c.journal) {
@@ -824,7 +849,7 @@ impl Server {
     }
 
     /// Each client is sent, in their order and in parts of at most `EDITS_PART`, the events it can perceive
-    /// (ADR 0149): every `Edit` and `Fall`, as their edits go to every client (the effects of a cave-in
+    /// (ADR 0149): every `Edit` and `Fall`, as their edits go to every client, an `Erupt` within `events::ERUPT_SEEN` (a plume is seen from afar) (the effects of a cave-in
     /// 300 m off played before the list, and play still), and of the rest those within `events::PERCEIVE` of
     /// it (where a player's own happened, where that player is) and every one of its own.
     pub(super) fn send_events(&self, events: &[Event]) {
@@ -835,6 +860,7 @@ impl Server {
             let near = |p: DVec3| p.distance(c.phys.pos) <= engine::events::PERCEIVE;
             let sees = |e: &Event| match e {
                 Event::Edit { .. } | Event::Fall { .. } => true,
+                Event::Erupt { at } => self.world.block_centre(*at).distance(c.phys.pos) <= engine::events::ERUPT_SEEN,
                 _ if e.by() == Some(c.player.id) => true,
                 _ => match e.cell() {
                     Some(b) => near(self.world.block_centre(b)),
@@ -885,10 +911,26 @@ fn queued_step(c: &mut Client, world: &mut World, warp: u64, dead: bool, deaths:
     let inp = if dead { vitals::still(inp) } else { inp };
     let inp = vitals::gate(inp, c.vitals.hunger, c.creative);
     let before = c.phys;
-    let sprinted = phys::step_at(world, &mut c.phys, &inp, phys::DT);
+    let sprinted = if sat(c, world, &inp) { false } else { phys::step_at(world, &mut c.phys, &inp, phys::DT) };
     c.last = inp;
     live(c, world, &before, &inp, sprinted, deaths);
     (c.acked, c.player.pitch) = (seq, inp.pitch);
+    true
+}
+
+/// A seated client's step (ADR 0216): true when it sat this step (`phys::sit`), which then stands
+/// on the jump or the down key. One moved off its seat by anything else (a teleport, a respawn) or whose chair is
+/// gone stands at once, and steps as ever.
+fn sat(c: &mut Client, world: &World, inp: &Input) -> bool {
+    let Some(s) = c.seat else { return false };
+    let chair = BLOCKS.get(world.block(world.block_at(s.0))).is_some_and(|d| d.seat);
+    if !chair || c.phys.pos.distance(s.0) > 0.5 || c.vitals.dead.is_some() {
+        c.seat = None;
+        return false;
+    }
+    if phys::sit(world, &mut c.phys, s, inp) {
+        c.seat = None;
+    }
     true
 }
 

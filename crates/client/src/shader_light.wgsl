@@ -396,14 +396,16 @@ fn sun_on(body: u32) -> vec3f {
 const COPPER: vec3f = vec3f(0.65, 0.2, 0.06) * 0.35;
 // how much brighter the moon is drawn in the night sky of a body with air (ADR 0070, the developer's to tune):
 // the eye adapts to the night, and the moon, lit by the full sun, is far the brightest thing in it; drawn at
-// the ground's exposure it read grey. 1 draws it as it is.
-const MOON_NIGHT_GAIN: f32 = 2.6;
+// the ground's exposure it read grey. 1 draws it as it is. 2.6 until 2026-11-25, when a crescent was still
+// hard to find (bug 2026-11-25_20-06-42); MOON_DAY_GAIN the same by day, where it was 1
+const MOON_NIGHT_GAIN: f32 = 4.5;
+const MOON_DAY_GAIN: f32 = 1.6;
 // the gain on the sunlight on `body` as the camera sees it: MOON_NIGHT_GAIN on the moon from inside another
-// body's air at night, faded in with the dusk; 1 elsewhere (by day, from space, standing on the moon)
+// body's air at night, MOON_DAY_GAIN by day, faded between with the dusk; 1 from space and standing on the moon
 fn moon_gain(body: u32) -> f32 {
     if (body != u32(g.moon_col.w) || body == u32(g.sun_col.w)) { return 1.0; }
     let night = 1.0 - smoothstep(-0.1, 0.05, g.stars[1].w);
-    return mix(1.0, MOON_NIGHT_GAIN, night * g.stars[0].w);
+    return mix(1.0, mix(MOON_DAY_GAIN, MOON_NIGHT_GAIN, night), g.stars[0].w);
 }
 
 // where a shadow ray from o aims at lamp lp: the point of its block nearest o, 2 cm out from the faces o is

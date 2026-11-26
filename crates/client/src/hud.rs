@@ -266,29 +266,48 @@ fn chat_colour(line: &str) -> [f32; 3] {
 /// over the hotbar. While `typing` holds the line being written, the bar runs along the bottom with a caret
 /// and older lines show too; otherwise a line fades out after CHAT_SECS.
 /// `hints`: the command line's completions from byte `at` of the typed line, `pick` the one Tab takes (None:
-/// the list is hidden).
-pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, caret: bool, at: usize, hints: &[String], pick: Option<usize>) {
-    let mut rows: Vec<(f32, [f32; 3], String)> = Vec::new();
-    for (age, l) in lines {
+/// the list is hidden). `scroll`: while typing, how many rows back from the newest the list ends (the wheel's,
+/// held to what there is). Returns the rows drawn while typing, each its box and its line's place in `lines`,
+/// and the scroll as held.
+pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, caret: bool, at: usize, hints: &[String], pick: Option<usize>, scroll: usize) -> (Vec<([f32; 4], usize)>, usize) {
+    let mut rows: Vec<(f32, [f32; 3], String, usize)> = Vec::new();
+    for (k, (age, l)) in lines.iter().enumerate() {
         let a = if typing.is_some() { 1.0 } else { ((CHAT_SECS - age) / 2.0).clamp(0.0, 1.0) };
         if a > 0.0 {
             let c = chat_colour(l);
-            rows.extend(wrap(l, CHAT_COLS).into_iter().map(|r| (a, c, r)));
+            rows.extend(wrap(l, CHAT_COLS).into_iter().map(|r| (a, c, r, k)));
         }
     }
     let keep = if typing.is_some() { CHAT_LINES * 2 } else { CHAT_LINES };
-    let rows = &rows[rows.len().saturating_sub(keep)..];
+    let scroll = if typing.is_some() { scroll.min(rows.len().saturating_sub(keep)) } else { 0 };
+    let end = rows.len() - scroll;
+    let rows = &rows[end.saturating_sub(keep)..end];
     let width = rows.iter().map(|r| text_width(&r.2)).fold(0.0, f32::max) + 22.0;
     let bottom = p.h - 128.0;
-    for (k, (a, c, r)) in rows.iter().rev().enumerate() {
+    let mut boxes = Vec::new();
+    for (k, (a, c, r, line)) in rows.iter().rev().enumerate() {
         let y = bottom - (k + 1) as f32 * LINE;
         p.rect(4.0, y, width, LINE, [PANEL[0], PANEL[1], PANEL[2], PANEL[3] * a], 0);
-        p.rect(4.0, y, 3.0, LINE, [CYAN[0], CYAN[1], CYAN[2], 0.8 * a], 0);
+        // a line with a place to go to (x,y,z) is marked while the chat is open: a click there goes
+        let place = typing.is_some() && engine::net::place_in(lines[*line].1).is_some();
+        p.rect(4.0, y, 3.0, LINE, if place { [0.42, 0.86, 0.45, 1.0] } else { [CYAN[0], CYAN[1], CYAN[2], 0.8 * a] }, 0);
         p.text(12.0, y + 2.0, r, [c[0], c[1], c[2], *a]);
         // who said it, in the accent, over the line's own white
         if let Some(end) = r.find('>').filter(|_| r.starts_with('<')) {
             p.text(12.0, y + 2.0, &r[..=end], [CYAN[0], CYAN[1], CYAN[2], *a]);
         }
+        if place {
+            p.rect(12.0, y + LINE - 3.0, text_width(r), 1.0, [0.42, 0.86, 0.45, 0.8], 0);
+        }
+        if typing.is_some() {
+            boxes.push(([4.0, y, width, LINE], *line));
+        }
+    }
+    // older lines above the shown ones: a mark over the top row says the wheel brings them
+    if typing.is_some() && end > keep {
+        let y = bottom - (rows.len() + 1) as f32 * LINE;
+        let s = format!("{} older rows: the wheel scrolls", end - rows.len());
+        p.text(12.0, y + 2.0, &s, [0.62, 0.62, 0.62, 1.0]);
     }
     if let Some(t) = typing {
         // the end of a long line shows
@@ -315,6 +334,7 @@ pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, caret: b
             }
         }
     }
+    (boxes, scroll)
 }
 
 /// The F3 overlay: lines down the left and, right-aligned, down the right, each on a grey band.
@@ -549,6 +569,27 @@ pub const TINTS: [[f32; 3]; 8] = [
     [1.0, 0.42, 0.38],  // red
 ];
 pub const ACTION: u8 = 255;
+
+/// A world being made or fetched: the screen dimmed, the game's name, what is done (`what`), the stage and a
+/// bar with its share, centred, and one button under it to quit: its box (the review of bugs/2026-11-25_19-56-13).
+pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32) -> [f32; 4] {
+    p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.02, 0.05, 0.55], 0);
+    let (bw, bh) = ((p.w * 0.5).min(720.0), 14.0);
+    let (x, y) = ((p.w - bw) / 2.0, p.h * 0.55);
+    logo(p, (p.w - 9.0 * 7.0 * 12.0) / 2.0, y - 200.0, 12.0);
+    let title = what.to_uppercase();
+    p.text_px((p.w - title.len() as f32 * ADV * PX * 1.5) / 2.0, y - 60.0, &title, CYAN, PX * 1.5);
+    let s = format!("{stage}  {:.0}%", f * 100.0);
+    p.text_px((p.w - s.len() as f32 * ADV * PX) / 2.0, y - LINE - 6.0, &s, [0.85, 0.9, 0.95, 1.0], PX);
+    cut(p, x - 3.0, y - 3.0, bw + 6.0, bh + 6.0, PANEL);
+    p.rect(x, y, bw * f.clamp(0.0, 1.0), bh, [0.42, 0.86, 0.45, 0.95], 0);
+    let (qw, qh) = (160.0, 40.0);
+    let q = [(p.w - qw) / 2.0, y + bh + 48.0, qw, qh];
+    cut(p, q[0], q[1], qw, qh, PANEL);
+    p.text_px((p.w - 4.0 * ADV * PX) / 2.0, q[1] + (qh - LINE) / 2.0 + 4.0, "Quit", [0.85, 0.9, 0.95, 1.0], PX);
+    q
+}
+
 pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], tones: &[u8], hint: &str, hover: Option<usize>, caret: bool, first: usize, ease: (f32, f32)) {
     // the world a little darker under any menu but the title's, whose backdrop is the picture
     if title != GAME_NAME {
@@ -732,6 +773,23 @@ pub fn ghost(world: &World, s: &Shape, colour: [u8; 4]) -> Vec<GhostVert> {
         if out.len() >= GHOST_MAX {
             out.truncate(GHOST_MAX);
             break;
+        }
+    }
+    out
+}
+
+/// The outline of a layer in eighths (snow, ADR 0189) lying in air cell `b`: the cell's box from its floor up
+/// to `top` of it (bug 2026-11-25_20-15-39: the outline was the block under the snow).
+pub fn slab(world: &World, b: engine::world::Block, top: f32, colour: [u8; 4]) -> Vec<GhostVert> {
+    let mut out = ghost(world, &Shape::one(b), colour);
+    let v = |g: &GhostVert| glam::Vec3::from_array(g.pos);
+    let corners: Vec<glam::Vec3> = out.iter().map(v).collect();
+    for g in &mut out {
+        let p = v(g);
+        // its column's other corner: the same way from the body's middle, nearer or further
+        let Some(q) = corners.iter().find(|q| q.normalize().cross(p.normalize()).length() < 1e-5 && (q.length() - p.length()).abs() > 1e-3) else { continue };
+        if p.length() > q.length() {
+            g.pos = q.lerp(p, top).to_array();
         }
     }
     out
@@ -1611,6 +1669,22 @@ mod tests {
         assert!(ghost(&w, &big, [255; 4]).len() <= GHOST_MAX);
     }
 
+    /// Snow in eighths is outlined as a slab (bug 2026-11-25_20-15-39): the cell's box from its floor to `top`.
+    #[test]
+    fn a_slab_is_the_cell_cut_at_its_top() {
+        let w = World::new(6144, 256, 1);
+        let body = &w.bodies[0];
+        let b = Block { body: 0, face: 2, pos: IVec3::new(3000, 3000, 1500) };
+        let r = |v: &GhostVert| glam::Vec3::from_array(v.pos).length() as f64;
+        let full = ghost(&w, &Shape::one(b), [255; 4]);
+        let half = slab(&w, b, 0.375, [255; 4]);
+        assert_eq!(half.len(), full.len());
+        let (lo, hi) = (body.layer_r(1500.0), body.layer_r(1501.0));
+        let top = half.iter().map(r).fold(0.0, f64::max);
+        assert!((top - (lo + 0.375 * (hi - lo))).abs() < 0.01, "its top at {top}, the floor {lo}");
+        assert!((half.iter().map(r).fold(f64::MAX, f64::min) - lo).abs() < 0.01, "its floor the cell's");
+    }
+
     #[test]
     fn a_ghost_sits_where_the_mesh_draws_its_block() {
         // the shader places a vertex between the exact grid points of its lattice cell (`place`, ADR 0025 I2):
@@ -1648,13 +1722,33 @@ mod tests {
         let f = font_wgsl();
         assert_eq!(f.matches('u').count(), 2 * 96 + 1, "two words a character (ASCII and the degree sign), and the u of u32");
         let mut c = Paint::new(1920.0, 1080.0);
-        chat(&mut c, &[(1.0, "hello"), (30.0, "old")], None, false, 0, &[], None);
+        chat(&mut c, &[(1.0, "hello"), (30.0, "old")], None, false, 0, &[], None, 0);
         assert_eq!(c.out.iter().filter(|r| r.glyph >= 32).count(), 10, "the old line has faded");
         // the completions of "/ti" stand over the bar, on screen
         let n = c.out.len();
-        chat(&mut c, &[(30.0, "old")], Some("/ti"), true, 1, &["time".to_string(), "timewarp".to_string()], Some(1));
+        chat(&mut c, &[(30.0, "old")], Some("/ti"), true, 1, &["time".to_string(), "timewarp".to_string()], Some(1), 0);
         assert!(c.out.len() - n > 2 * 12, "the bar and both completions");
         assert!(c.out.iter().all(|r| r.xy.iter().all(|v| (-1.0..=1.0).contains(v))));
+    }
+
+    /// The open chat scrolls back through its older lines (bugs/2026-11-25_19-51-24): the rows drawn are the
+    /// newest without a scroll, earlier ones with one, held to the oldest; closed, it does not scroll.
+    #[test]
+    fn the_open_chat_scrolls_back_and_says_which_line_a_row_is() {
+        let text: Vec<String> = (0..50).map(|k| format!("line {k}")).collect();
+        let lines: Vec<(f32, &str)> = text.iter().map(|t| (100.0, t.as_str())).collect();
+        let mut p = Paint::new(1920.0, 1080.0);
+        let shown = |r: &[([f32; 4], usize)]| r.iter().map(|r| r.1).collect::<Vec<_>>();
+        let (rows, s) = chat(&mut p, &lines, Some(""), false, 0, &[], None, 0);
+        assert_eq!((rows.len(), rows[0].1, s), (CHAT_LINES * 2, 49, 0), "the newest at the bottom, drawn first");
+        let (rows, s) = chat(&mut p, &lines, Some(""), false, 0, &[], None, 7);
+        assert_eq!((rows[0].1, s), (42, 7));
+        let (rows, s) = chat(&mut p, &lines, Some(""), false, 0, &[], None, 999);
+        assert_eq!((*shown(&rows).iter().min().unwrap(), s), (0, 50 - CHAT_LINES * 2), "held at the oldest");
+        // each row's box is a line high, the newest lowest
+        assert!(rows[0].0[1] > rows[1].0[1] && (rows[0].0[3] - LINE).abs() < 1e-6);
+        let (rows, s) = chat(&mut p, &lines, None, false, 0, &[], None, 7);
+        assert_eq!((rows.len(), s), (0, 0), "closed: no rows to click, no scroll");
     }
 
     /// ADR 0114 second round: a painting's empty texels are holes in the cube (leaves), not its tone.

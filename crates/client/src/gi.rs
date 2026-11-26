@@ -573,9 +573,10 @@ mod tests {
     const SNAP: &str = " let at = tx_grid_of(c.xyz, gr);\n let gs = tx_snap(at.g, u32(c.w), 16.0);\n \
                         outs[id.x] = vec4f(tx_point(at.face, gs, gr), bitcast<f32>(tx_seed(at.face, gs, u32(c.w), 16.0).x));";
 
-    /// Every pixel of a texel takes its light at one point, the texel's middle, with one seed; the next texel's is
-    /// a texel away with a seed of its own (ADR 0108, bug 2026-11-14_01-59-35): on every cube face of the 4 km
-    /// planet, for all six ways a block face looks, found on the GPU from the body-frame point as `gi_trace` does.
+    /// Every pixel of a texel takes its light at one point, the texel's middle; the next texel's is a texel away
+    /// (ADR 0108, bug 2026-11-14_01-59-35): on every cube face of the 4 km planet, for all six ways a block face
+    /// looks, found on the GPU from the body-frame point as `gi_trace` does. The texel's seed `tx_seed` gives is
+    /// checked too, though `gi_trace` now takes its bounce direction from the pixel's own (bug 2026-11-25_19-49-02).
     #[test]
     fn the_light_is_one_a_texel() {
         // the 4 km planet's grid (frame.rs `Body`): 6144 columns a face edge, a layer about a metre at the sea

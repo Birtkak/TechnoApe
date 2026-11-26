@@ -1,0 +1,33 @@
+# A draft table (Claude's, listed in data/drafts.txt): a block's model, ADR 0213. Painted
+# boxes at 32 px a metre (a plank table on four legs); made by tools/paint_clutter.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 27.0, 0.0]
+size = [32, 3, 32]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 0.0, 2.0]
+size = [3, 27, 3]
+uv = [0, 35]
+
+[[part.boxes]]
+at = [27.0, 0.0, 2.0]
+size = [3, 27, 3]
+uv = [12, 35]
+
+[[part.boxes]]
+at = [2.0, 0.0, 27.0]
+size = [3, 27, 3]
+uv = [24, 35]
+
+[[part.boxes]]
+at = [27.0, 0.0, 27.0]
+size = [3, 27, 3]
+uv = [36, 35]

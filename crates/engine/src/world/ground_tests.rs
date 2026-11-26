@@ -196,8 +196,12 @@ fn a_hole_dug_under_the_table_fills_to_it_at_the_rule_and_the_ledger_holds() {
 /// in it.
 #[test]
 fn a_spring_where_the_table_meets_the_ground_starts_a_stream() {
-    // (the map without ground water is the same land with the table off: version 9 is the land before hill country)
-    let (new, old) = (&*MAP, crate::bake::Map::bake_with(5, 1536, &crate::bake::land::Params { ground_water: false, ..Default::default() }));
+    // (the map without ground water is the same land with the table off: version 9 is the land before hill country).
+    // The land is the one before the gentle rise: on this small planet the gentler land's strongest spring gives
+    // 0.8 l/s, under a stream's litre, so the rule is tested on the steeper land of map version 12.
+    let steep = Arc::new(crate::bake::Map::bake_v12(5, 1536));
+    let new = &*steep;
+    let old = crate::bake::Map::bake_with(5, 1536, &crate::bake::land::Params { ground_water: false, ..crate::bake::land::Params::before_gentle() });
     let seeping = (0..new.h.len()).filter(|&c| new.table[c] != crate::bake::ground::DRY && new.table[c] >= new.h[c] - 1e-3 && new.h[c] > 0.0).count();
     let was: std::collections::HashSet<u32> = old.rivers.iter().map(|r| r.cell).collect();
     let streams: Vec<&crate::bake::rivers::Reach> = new.rivers.iter().filter(|r| !was.contains(&r.cell)).collect();
@@ -213,7 +217,7 @@ fn a_spring_where_the_table_meets_the_ground_starts_a_stream() {
     // the reaches before are kept, each as it was
     assert!(old.rivers.iter().all(|r| new.rivers.iter().any(|n| n.cell == r.cell && n.to == r.to)));
     // and a stream holds water in the world
-    let w = world();
+    let w = World::with_grid(1536, 32, 5, Some(steep.clone()), None, 0.0, GROUND_WATER);
     let b = &w.bodies[0];
     let m = new.m as usize;
     let h = heads[0].cell as usize;

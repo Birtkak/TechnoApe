@@ -31,13 +31,16 @@ pub enum Event {
     /// Fluid `kind` (`data/fluids.toml`'s row) boiled off in cell `at` by a reaction (lava meeting water, liquids.md
     /// step 4): where its steam rises.
     Boil { at: Block, kind: u8 },
+    /// The volcano whose crater's lake surface is at `at` is erupting: sent each second its conduit is open, to every
+    /// client (a plume is seen from afar), which plays its ash, its fountain's glow and its rumble there.
+    Erupt { at: Block },
 }
 
 impl Event {
     /// Where it happened, a cell; None when it happened to a player (`by`), where that player is.
     pub fn cell(&self) -> Option<Block> {
         match self {
-            Event::Edit { at, .. } | Event::Taken { at, .. } | Event::Fire { at, .. } | Event::Laid { at, .. } | Event::Boil { at, .. } => Some(*at),
+            Event::Edit { at, .. } | Event::Taken { at, .. } | Event::Fire { at, .. } | Event::Laid { at, .. } | Event::Boil { at, .. } | Event::Erupt { at } => Some(*at),
             Event::Fall { to, .. } => Some(*to),
             Event::Worn { .. } | Event::Craft { .. } | Event::Died { .. } => None,
         }
@@ -47,14 +50,19 @@ impl Event {
         match self {
             Event::Edit { by, .. } => *by,
             Event::Worn { by, .. } | Event::Taken { by, .. } | Event::Craft { by, .. } | Event::Died { by } | Event::Laid { by, .. } => Some(*by),
-            Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } => None,
+            Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } | Event::Erupt { .. } => None,
         }
     }
 }
 
-/// A client is sent every `Edit` and `Fall` (their edits go to everyone), and of the other kinds those within
+/// A client is sent every `Edit` and `Fall` (their edits go to everyone), an `Erupt` within `ERUPT_SEEN`, and of
+/// the other kinds those within
 /// this many metres of it (`net::SEE`, as the animals) and every one that happened to itself.
 pub const PERCEIVE: f64 = crate::net::SEE;
+/// How far an eruption's plume is seen, m: a client further off (on another body, or round the planet) is not told
+/// (the review of ADR 0220: Luna heard Terra's). Its rumble carries `ERUPT_HEARD`.
+pub const ERUPT_SEEN: f64 = 6000.0;
+pub const ERUPT_HEARD: f64 = 3000.0;
 
 #[cfg(test)]
 mod tests {
@@ -79,6 +87,7 @@ mod tests {
             (Event::Died { by: 7 }, vec![6, 7]),
             (Event::Laid { at, by: 7 }, vec![7, 0, 2, 6, 7, 144, 3, 7]),
             (Event::Boil { at, kind: 0 }, vec![8, 0, 2, 6, 7, 144, 3, 0]),
+            (Event::Erupt { at }, vec![9, 0, 2, 6, 7, 144, 3]),
         ];
         for (e, want) in cases {
             assert_eq!(bytes(e.clone()), want, "{e:?}");

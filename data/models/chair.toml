@@ -1,0 +1,63 @@
+# A draft chair (Claude's, listed in data/drafts.txt): a block's model, ADR 0213. Painted
+# boxes at 32 px a metre (a plank chair, a slatted back); made by tools/paint_clutter.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.0, 14.0, 5.0]
+size = [22, 3, 22]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 0.0, 6.0]
+size = [3, 14, 3]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [23.0, 0.0, 6.0]
+size = [3, 14, 3]
+uv = [100, 0]
+
+[[part.boxes]]
+at = [6.0, 0.0, 23.0]
+size = [3, 14, 3]
+uv = [112, 0]
+
+[[part.boxes]]
+at = [23.0, 0.0, 23.0]
+size = [3, 14, 3]
+uv = [0, 25]
+
+[[part.boxes]]
+at = [5.0, 17.0, 5.0]
+size = [22, 3, 3]
+uv = [12, 25]
+
+[[part.boxes]]
+at = [5.0, 28.0, 5.0]
+size = [22, 3, 3]
+uv = [62, 25]
+
+[[part.boxes]]
+at = [6.0, 20.0, 5.5]
+size = [3, 8, 2]
+uv = [112, 25]
+
+[[part.boxes]]
+at = [12.0, 20.0, 5.5]
+size = [3, 8, 2]
+uv = [0, 42]
+
+[[part.boxes]]
+at = [18.0, 20.0, 5.5]
+size = [3, 8, 2]
+uv = [10, 42]
+
+[[part.boxes]]
+at = [23.0, 20.0, 5.5]
+size = [3, 8, 2]
+uv = [20, 42]

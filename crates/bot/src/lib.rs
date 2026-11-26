@@ -344,8 +344,12 @@ impl Bot {
                 }
                 // the list comes when it changes; this bot's own place every tick in `You`
                 Recv::Msg(ToClient::Players(p)) => self.players = p.len(),
-                Recv::Msg(ToClient::You { me, .. }) => {
+                Recv::Msg(ToClient::You { me, time, .. }) => {
                     self.ticks += 1;
+                    // the world's clock, as the client takes it: the sky's poses (the felt dust's sun on Luna)
+                    if let Some(w) = self.world.as_mut() {
+                        w.time = time;
+                    }
                     if !self.flying {
                         self.pos = me.pos;
                     }
@@ -390,6 +394,8 @@ impl Bot {
                 Recv::Msg(ToClient::Furnace { at, f }) => self.furnace = Some((at, f)),
                 // `say /playmode spectator` (ADR 0202): the server's word on it, in the report
                 Recv::Msg(ToClient::Spectator(on)) => self.spectator = on,
+                // a chair sat on (ADR 0216): the server holds it there, a bot needs no more
+                Recv::Msg(ToClient::Seat(_)) => {}
                 Recv::Msg(ToClient::Prospect(v)) => {
                     let heard: Vec<String> = v.iter().map(|(e, b)| format!("[{e:?},{:?}]", engine::ore::BANDS.get(*b as usize).unwrap_or(&"?"))).collect();
                     self.notes.push(format!("{{\"bot\":{:?},\"prospect\":[{}]}}", self.name, heard.join(",")));
@@ -994,7 +1000,7 @@ mod tests {
         assert!(reports[2].contains("\"journal\":{\"clay\":\"noticed\",\"flint\":\"known\",\"hand-axe\":\"noticed\"}"), "{out:?}");
     }
 
-    /// Crafting by script, end to end (ADR 0140): a survival bot moves four logs into the 2 x 2 and
+    /// Crafting by script, end to end (ADR 0140, 0213): a survival bot moves two flint over two logs into the 2 x 2 and
     /// takes a workbench, places it, uses it, lays a copper pick head over a stick in the far column (the bench's
     /// alone), takes a pick and digs copper with it (grade 2): one use less.
     #[test]
@@ -1010,8 +1016,8 @@ mod tests {
         let (bench, wb) = ("-1.5 0.5 0.25", engine::blocks::BLOCKS.id("workbench"));
         let g = engine::items::CRAFT_AT;
         let script = format!(
-            "wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; say /place copper {} {} {} {}; say /give oak_log 4; wait 0.5; \
-             move 0 {} 1; move 0 {} 1; move 0 {} 1; move 0 {} 1; wait 0.5; craft; wait 0.5; slots; \
+            "wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; say /place copper {} {} {} {}; say /give oak_log 2; say /give flint 2; wait 0.5; \
+             move 1 {} 1; move 1 {} 1; move 0 {} 1; move 0 {} 1; wait 0.5; craft; wait 0.5; slots; \
              place {bench} {wb}; wait 0.5; block {bench}; use {bench}; say /give copper_pick_head 1; say /give stick 1; wait 0.5; \
              move 0 {} 1; move 1 {} 1; wait 0.5; craft; wait 0.5; slots; hold 0; dig {d}; wait 0.5; slots; block {d}",
             at.face, at.pos.x, at.pos.y, at.pos.z, g, g + 1, g + 3, g + 4, g + 2, g + 5
@@ -1021,7 +1027,7 @@ mod tests {
         let slots: Vec<&String> = out.iter().filter(|l| l.contains("\"slots\"")).collect();
         let blocks: Vec<&String> = out.iter().filter(|l| l.contains("\"material\"")).collect();
         let uses = ITEMS.get(ITEMS.named("copper pick").unwrap()).unwrap().tool.as_ref().unwrap().uses;
-        assert!(slots[0].contains("[0,\"workbench\",1]") && !slots[0].contains("log"), "{out:?}");
+        assert!(slots[0].contains("[0,\"workbench\",1]") && !slots[0].contains("log") && !slots[0].contains("flint"), "{out:?}");
         assert!(blocks[0].contains(&format!("\"material\":{wb}")), "placed: {out:?}");
         assert!(slots[1].contains(&format!("[0,\"copper pick\",1,{uses}]")) && !slots[1].contains("head") && !slots[1].contains("stick") && !slots[1].contains("workbench"), "{out:?}");
         assert!(slots[2].contains(&format!("[0,\"copper pick\",1,{}]", uses - 1)), "{out:?} ({} refused)", bot.refused);
@@ -1049,8 +1055,8 @@ mod tests {
         let ring: String = [0, 1, 2, 3, 5, 6, 7, 8].iter().map(|k| format!("move 1 {} 1; ", g + k)).collect();
         let script = format!(
             "wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; say /place copper {} {} {} {}; \
-             say /give oak_log 6; say /give clay 10; say /give copper_gravel 4; say /give stick 1; wait 0.5; \
-             move 0 {g} 1; move 0 {} 1; move 0 {} 1; move 0 {} 1; wait 0.5; craft; wait 0.5; place {bench} {wb}; wait 0.5; use {bench}; wait 0.3; \
+             say /give oak_log 4; say /give clay 10; say /give copper_gravel 4; say /give stick 1; say /give flint 2; wait 0.5; \
+             move 4 {g} 1; move 4 {} 1; move 0 {} 1; move 0 {} 1; wait 0.5; craft; wait 0.5; place {bench} {wb}; wait 0.5; use {bench}; wait 0.3; \
              {ring}wait 0.5; craft; wait 0.5; place {cru} {cb}; wait 0.5; block {cru}; \
              move 1 {g} 1; move 1 {} 1; wait 0.5; craft; wait 0.5; slots; \
              use {cru}; wait 0.3; put 2 {cru} 0 4; put 0 {cru} 1 2; put 1 {cru} 2 1; cast {cru} cast pick head; wait 28; furnace; \

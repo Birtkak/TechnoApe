@@ -584,6 +584,22 @@ layer = [
 spread = { lowpass = 400 }
 chain = [{ lowpass = 2500 }]
 
+# --- a volcano erupting (bugs/2026-11-25_20-16-52): a deep boom and a roar, played each second its conduit is open,
+# in the head and fainter the further off, as thunder ---
+[[sound]]
+name = "eruption"
+bus = "world"
+gain = 0.9
+variants = 4
+pitch = 0.1
+layer = [
+  { wave = "sine", freq = [48, 30], attack = 0.05, decay = 1.6, gain = 0.8 },
+  { wave = "noise", freq = [180, 70], q = 0.7, attack = 0.15, decay = 2.2 },
+  { wave = "noise", freq = [900, 300], q = 0.8, attack = 0.1, decay = 0.8, gain = 0.25 },
+]
+spread = { lowpass = 300 }
+chain = [{ lowpass = 1800 }]
+
 # --- tools (ADR 0110): a flint struck on rock, a hard bright knock with a crack of the flake coming away; a
 # worn-out tool's last dig, a dull snap and a crunch. Claude's drafts, made from the bases ---
 [[sound]]

@@ -166,7 +166,7 @@ Circular orbits on rails, pure functions of the world's time, the same on every 
 - **Which way a wall torch leans** is derived, not stored: `fall::held_from` (the floor first, then the first solid
   side in the fixed `SIDES` order). The server's placing rule and the client's drawing read the same function; nothing
   new is saved or sent. A torch on a floor beside a wall stands upright; digging its wall can turn it to its next
-  wall. `models::hang` leans a wall torch 30 degrees out with its foot at the wall [0117].
+  wall. `models::hang` leans a wall torch 12 degrees out, a sconce, with its foot against the wall (30 degrees until 2026-11-25: it read as crooked, bug 2026-11-25_20-03-31) [0117].
 - Placing in water is refused (one clause in the server's `edit`). The tick drops each unheld one as a pile of one,
   counted in `item_made` (`fall::unheld`). A block entering a hanging block's cell (sand, a sliding pile) notes it in
   `Falls::knocked` and the server drops it as one torch (`knock_off`); a flame that water covers pops off the same way

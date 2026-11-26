@@ -1,5 +1,6 @@
 //! Server: digs, strikes, edits, rubble, piles and moving items.
 use super::*;
+use super::water::water_in;
 
 /// Whether nothing solid but `except` lies on the straight line from `a` to `b` (looked at every 5 cm).
 fn clear_line(w: &World, a: DVec3, b: DVec3, except: Block) -> bool {
@@ -63,6 +64,18 @@ impl Server {
         if BLOCKS.get(m).is_some_and(|d| d.hangs) && cells.iter().any(|&(b, _)| engine::fall::held_from(world, b).is_none() || world.water_surface(world.block_centre(b)).is_some()) {
             return false;
         }
+        // a block placed with its top half (a wooden door, ADR 0215): the cell over each is free
+        // too (air, no player, not another of the shape's cells), or nothing is placed
+        let tops: Vec<(Block, u16)> = match BLOCKS.get(m).and_then(|d| d.above).filter(|_| m != AIR) {
+            Some(a) => {
+                let over: Vec<Block> = cells.iter().map(|&(b, _)| Block { pos: b.pos + glam::IVec3::Z, ..b }).collect();
+                if over.iter().any(|&o| world.block(o) != AIR || cells.iter().any(|c| c.0 == o) || clients.iter().any(|c| !c.spectator && phys::holds(world, &c.phys, o))) {
+                    return false;
+                }
+                over.into_iter().map(|o| (o, a)).collect()
+            }
+            None => Vec::new(),
+        };
         let c = &mut self.clients[i];
         // a survival dig of rock or ore leaves its rubble in the cell (ADR 0093)
         let leave = |old: u16| if m == AIR { edit::dug(old, !c.creative) } else { m };
@@ -75,8 +88,13 @@ impl Server {
                 let (mut slots, mut taken) = (c.slots.clone(), Vec::new());
                 let takes = |d: &engine::blocks::Def| d.loose || tool.is_some_and(|t| t.takes(d));
                 for &(b, old) in cells.iter().filter(|(_, old)| leave(*old) == AIR && BLOCKS.get(*old).is_some_and(takes)) {
+                    // a door's top half dug with its lower one: the lower drops the door, once
+                    let pair = BLOCKS.get(old).is_some_and(|d| d.below.is_some()) && edit::partner(&self.world, b, old).is_some_and(|p| cells.iter().any(|c| c.0 == p));
+                    if pair {
+                        continue;
+                    }
                     if BLOCKS.get(old).is_none_or(|d| d.rubble_of.is_none()) {
-                        drops.push(old);
+                        drops.push(BLOCKS.get(old).and_then(|d| d.drops).unwrap_or(old));
                         // what a generated cell holds besides its block (ADR 0097: flint in gravel)
                         drops.extend(edit::held(&self.world, b, old));
                     } else if items::give(&mut slots, Stack::new(old, 1)) > 0 {
@@ -121,8 +139,19 @@ impl Server {
         } else {
             Vec::new()
         };
+        // a half of a two-block thing dug takes the other with it, which drops nothing (the dug half dropped the
+        // door); a placed one gets its top half (ADR 0215)
+        let halves: Vec<(Block, u16)> = if m == AIR { cells.iter().filter_map(|&(b, old)| edit::partner(&self.world, b, old)).map(|p| (p, AIR)).collect() } else { tops };
         for &(b, old) in cells.iter().chain(&loose) {
             let (m, was) = (leave(old), self.world.block(b));
+            if was != m {
+                self.world.set_block(b, m);
+                changed.push((b, m));
+                self.events.push(Event::Edit { at: b, was, now: m, by: Some(id) });
+            }
+        }
+        for (b, m) in halves {
+            let was = self.world.block(b);
             if was != m {
                 self.world.set_block(b, m);
                 changed.push((b, m));
@@ -273,9 +302,18 @@ impl Server {
         let three = self.at_bench(i);
         let c = &mut self.clients[i];
         let Some(r) = engine::recipes::RECIPES.matched(&c.slots, three).filter(|r| r.name == recipe && c.vitals.dead.is_none()) else { return };
-        let (made, used) = engine::recipes::make(&mut c.slots, r, n as u32);
-        for m in used {
+        let (made, used, left) = engine::recipes::make(&mut c.slots, r, n as u32);
+        for &m in &used {
             *self.item_made.entry(m).or_default() -= 1;
+        }
+        for m in left {
+            *self.item_made.entry(m).or_default() += 1;
+        }
+        // the kept tool worn away (its `leaves` came back): told as a dig's is (ADR 0213)
+        // (only a kept cell's: a tool a recipe takes as an ingredient is used up, not worn)
+        let kept = |m: u16| r.cells.iter().zip(&r.kept).any(|(cell, &k)| k && cell.as_ref().is_some_and(|any| any.contains(&m)));
+        for &worn in used.iter().filter(|&&m| kept(m) && ITEMS.get(m).is_some_and(|d| d.tool.is_some())) {
+            self.events.push(Event::Worn { item: worn, by: c.player.id });
         }
         *self.item_made.entry(r.out.0).or_default() += made as i64 * r.out.1 as i64;
         c.inv_dirty = true;
@@ -286,8 +324,27 @@ impl Server {
 
     /// Client i uses block `at` (`ToServer::Use`): alive, within `BENCH_REACH`, a block with a window. A workbench
     /// opens its 3 x 3; a furnace its window (ADR 0141), sent as it is at once and while it changes.
-    pub(super) fn use_block(&mut self, i: usize, at: Block) {
+    pub(super) fn use_block(&mut self, i: usize, at: Block, changed: &mut Vec<(Block, u16)>) {
         if !self.exists(at) {
+            return;
+        }
+        // a chair (ADR 0216): sat on, from where it stood, within reach and alive
+        if BLOCKS.get(self.world.block(at)).is_some_and(|d| d.seat) {
+            let seat = phys::seat_at(&self.world, at);
+            let c = &mut self.clients[i];
+            if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {
+                // (sat again while seated: it still stands up where it stood before the first)
+                c.seat = Some((seat, c.seat.map_or(c.phys.pos, |s| s.1)));
+                (c.phys.pos, c.phys.vel) = (seat, DVec3::ZERO);
+                c.player.pos = seat.to_array();
+            }
+            return;
+        }
+        if let Some(to) = BLOCKS.get(self.world.block(at)).and_then(|d| d.opens) {
+            let c = &self.clients[i];
+            if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {
+                self.swing(i, at, to, changed);
+            }
             return;
         }
         let near = self.world.block_centre(at).distance(self.clients[i].phys.pos) <= items::BENCH_REACH;
@@ -312,6 +369,30 @@ impl Server {
                 "no sleeping place: leaves with a torch beside them, room to stand on them, out of the water and in sight"
             };
             c.link.send(ToClient::Chat(answer.into()));
+        }
+    }
+
+    /// Client i swings the door at `at` (ADR 0213): it becomes `to`, its twin, and its other half its own; a door
+    /// that would close on a player stays open.
+    fn swing(&mut self, i: usize, at: Block, to: u16, changed: &mut Vec<(Block, u16)>) {
+        // it and its other half (a wooden door's top or bottom, ADR 0215), each into its own twin
+        let from = self.world.block(at);
+        let mut cells = vec![(at, from, to)];
+        if let Some(p) = edit::partner(&self.world, at, from) {
+            let other = self.world.block(p);
+            if let Some(t) = BLOCKS.get(other).and_then(|d| d.opens) {
+                cells.push((p, other, t));
+            }
+        }
+        let (world, clients) = (&self.world, &self.clients);
+        if cells.iter().any(|&(b, _, to)| BLOCKS.solid(to) && clients.iter().any(|c| !c.spectator && phys::holds(world, &c.phys, b))) {
+            return;
+        }
+        let id = self.clients[i].player.id;
+        for (b, from, to) in cells {
+            self.world.set_block(b, to);
+            changed.push((b, to));
+            self.events.push(Event::Edit { at: b, was: from, now: to, by: Some(id) });
         }
     }
 
@@ -402,6 +483,8 @@ impl Server {
     /// A hanging block (a torch, ADR 0117) knocked off its cell, already emptied or taken: one of it lies at `at`,
     /// counted as made so the ledger stays exact.
     pub(super) fn knock_off(&mut self, at: Block, m: u16) {
+        // an open door drops as the door (ADR 0213)
+        let m = BLOCKS.get(m).and_then(|d| d.drops).unwrap_or(m);
         *self.item_made.entry(m).or_default() += 1;
         self.lay(at, vec![Stack::new(m, 1)], (0, 0));
     }
@@ -619,6 +702,7 @@ impl Server {
                 // creative's endless stack; whatever else lay in that slot is gone
                 if let Some(old) = slot.filter(|o| o.item != from.1) {
                     made.push((old.item, -(old.n as i64)));
+                    self.removed += water_in(&old);
                     *slot = None;
                 }
                 let before = slot.map_or(0, |o| o.n);
@@ -634,6 +718,8 @@ impl Server {
                 *s = Some(Stack { n: st.n - n, ..st }).filter(|o| o.n > 0);
                 if to.0 == Holder::Grid {
                     made.push((st.item, -(n as i64)));
+                    // (a full bucket's water goes with it: booked as removed, as creative's scoop is)
+                    self.removed += water_in(&st);
                 } else {
                     thrown = Some(Stack { n, ..st });
                 }

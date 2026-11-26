@@ -123,6 +123,11 @@ struct Raw {
     #[serde(default)]
     later: bool,
     window: Option<String>,
+    opens: Option<String>,
+    drops: Option<String>,
+    above: Option<String>,
+    #[serde(default)]
+    seat: bool,
     spring: Option<RawTone>,
     autumn: Option<RawTone>,
     winter: Option<RawTone>,
@@ -211,7 +216,7 @@ fn full() -> u16 {
     crate::items::STACK
 }
 /// The kinds of tool a block may name (items.md "Tools"; saw and wrench come later).
-pub const TOOLS: [&str; 5] = ["axe", "pick", "shovel", "hammer", "knife"];
+pub const TOOLS: [&str; 6] = ["axe", "pick", "shovel", "hammer", "knife", "saw"];
 
 /// Seconds a rubble block takes by hand (mining.md: fast).
 pub const RUBBLE_S: f32 = 0.5;
@@ -310,6 +315,18 @@ pub struct Def {
     /// The window the place button opens on it (`WINDOWS`, ADR 0140): a use of the block, not a
     /// place against it. None for most blocks.
     pub window: Option<String>,
+    /// The block the place button turns it into, and back (a door and its open twin, ADR 0213): each of the pair
+    /// names the other. A use of the block, as a window is.
+    pub opens: Option<u16>,
+    /// What a dig gives in its place (an open door gives the door); None: itself.
+    pub drops: Option<u16>,
+    /// The block set in the cell over it with it, and dug with it (a door's top half, ADR 0215):
+    /// placed only where that cell is free too; either half dug takes both and drops the lower once.
+    pub above: Option<u16>,
+    /// The block this one is `above` of (a door's top half: its lower half), found from the rows.
+    pub below: Option<u16>,
+    /// The place button sits the player on it (a chair, ADR 0216).
+    pub seat: bool,
 }
 
 /// The windows a block may open: the workbench's (the inventory with the 3 x 3 grid) and a furnace's (its
@@ -452,7 +469,7 @@ impl Registry {
             if r.holds.as_ref().is_some_and(|h| !(h.1 > 0.0 && h.1 <= 1.0) || !r.loose) {
                 return Err(format!("block '{}': holds is for a loose block, with a chance over 0 and at most 1", r.name));
             }
-            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone() };
+            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, above: None, below: None, seat: r.seat };
             if r.window.as_ref().is_some_and(|w| !WINDOWS.contains(&w.as_str()) || !r.solid || r.falls) {
                 return Err(format!("block '{}': window is one of {WINDOWS:?}, on a solid block that does not fall", r.name));
             }
@@ -471,6 +488,28 @@ impl Registry {
                 return Err(format!("block id {} is used twice", r.id));
             }
             defs[r.id as usize] = Some(def);
+        }
+        // a door's pair and what a block drops are named, read once every row has its id (ADR 0213)
+        for r in &f.block {
+            let id = |n: &Option<String>| match n {
+                None => Ok(None),
+                Some(n) => f.block.iter().find(|o| &o.name == n).map(|o| Some(o.id)).ok_or(format!("block '{}': no block '{n}'", r.name)),
+            };
+            let (opens, drops, above) = (id(&r.opens)?, id(&r.drops)?, id(&r.above)?);
+            if let Some(o) = opens {
+                let back = f.block.iter().find(|x| x.id == o).and_then(|x| x.opens.as_deref());
+                if o == r.id || back != Some(r.name.as_str()) || r.window.is_some() {
+                    return Err(format!("block '{}': opens another block that opens back into it, and has no window", r.name));
+                }
+            }
+            if above == Some(r.id) {
+                return Err(format!("block '{}': above names itself", r.name));
+            }
+            let d = defs[r.id as usize].as_mut().unwrap();
+            (d.opens, d.drops, d.above) = (opens, drops, above);
+            if let Some(a) = above {
+                defs[a as usize].as_mut().unwrap().below = Some(r.id);
+            }
         }
         match &defs[0] {
             Some(d) if d.name == "air" && !d.solid => {}
@@ -778,7 +817,22 @@ see = \"glass\"
         // the lamp's, hangs on a floor or a wall, a flame, broken by hand into itself, a full stack of 64
         // and the crucible, drawn with its own model (ADR 0141), solid
         let with: Vec<&str> = BLOCKS.placeable().filter(|d| d.model.is_some()).map(|d| d.name.as_str()).collect();
-        assert_eq!(with, ["torch", "workbench", "crucible"]);
+        assert_eq!(with, ["torch", "workbench", "crucible", "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top"]);
+        // ADR 0213: the door and its open twin name each other; the open one is walked through and gives the door
+        let get = |n: &str| BLOCKS.get(BLOCKS.id(n)).unwrap();
+        let (door, open, top, open_top) = (get("wooden door"), get("open wooden door"), get("wooden door top"), get("open wooden door top"));
+        assert_eq!((door.opens, open.opens, open.drops, door.drops), (Some(open.id), Some(door.id), Some(door.id), None));
+        assert!(door.solid && !open.solid && top.solid && !open_top.solid);
+        // ADR 0215: each has its top half over it, which drops the door and knows its lower half
+        assert_eq!((door.above, open.above, top.below, open_top.below), (Some(top.id), Some(open_top.id), Some(door.id), Some(open.id)));
+        assert_eq!((top.opens, open_top.opens, top.drops, open_top.drops), (Some(open_top.id), Some(top.id), Some(door.id), Some(door.id)));
+        assert!(get("chair").seat && !door.seat);
+        // its swing is no dig: no break effect, no dig sound; a real dig of it still is one
+        assert!(crate::edit::swings(door.id, open.id) && !crate::edit::breaks(door.id, open.id) && crate::edit::breaks(door.id, AIR));
+        let pair = |a: &str, b: &str| format!("[[block]]\nid = 0\nname = \"air\"\nsolid = false\n[[block]]\nid = 1\nname = \"a\"\nhardness = 1\nopens = \"{a}\"\n[[block]]\nid = 2\nname = \"b\"\nhardness = 1\nopens = \"{b}\"\n");
+        assert!(Registry::parse(&pair("b", "a")).is_ok());
+        assert!(Registry::parse(&pair("b", "b")).is_err(), "b opens into itself, a gets no way back");
+        assert!(Registry::parse(&pair("c", "a")).is_err(), "no block c");
         assert!(BLOCKS.get(BLOCKS.id("crucible")).is_some_and(|d| d.solid && d.model.as_deref() == Some("crucible")));
         let (t, lamp) = (BLOCKS.get(BLOCKS.id("torch")).unwrap(), BLOCKS.get(BLOCKS.id("lamp")).unwrap());
         assert_eq!(t.model.as_deref(), Some("torch"));

@@ -418,3 +418,23 @@ data/models/ape mandrill white.toml
 data/models/ape mandrill white.png
 data/models/ape mandrill blue.toml
 data/models/ape mandrill blue.png
+data/models/chair.toml
+data/models/chair.png
+data/models/table.toml
+data/models/table.png
+data/models/door.toml
+data/models/door.png
+data/models/open door.toml
+data/models/open door.png
+data/models/flint pick.toml
+data/models/flint pick.png
+data/models/flint axe.toml
+data/models/flint axe.png
+data/models/flint shovel.toml
+data/models/flint shovel.png
+data/models/flint knife.toml
+data/models/flint knife.png
+data/models/copper saw.toml
+data/models/copper saw.png
+data/models/copper saw blade.toml
+data/models/copper saw blade.png

@@ -68,7 +68,7 @@ pub struct Falls {
     awake: BTreeMap<Key, (u32, u32)>,
     /// Hanging blocks (a torch, ADR 0117) a falling or sliding block took the cell of: (the cell it came from, the
     /// hanging block), for the server to drop as items there; the caller empties it.
-    pub knocked: Vec<(Block, u16)>,
+    pub knocked: Vec<(Block, Block, u16)>,
     /// Blocks moved and cells visited since the start (counted work, fundamentals).
     pub moves: u64,
     pub visits: u64,
@@ -151,10 +151,10 @@ impl Falls {
                 (0..4).map(|s| SIDES[(r + s) % 4]).map(|(di, dj)| near(world, p, di, dj, 0)).find(|s| open(world, *s) && open(world, near(world, *s, 0, 0, -1))).map(|s| (s, (0, 0)))
             };
             let Some((q, state)) = to else { continue };
-            // a torch in the way is knocked off first (its cell is open: not solid)
+            // a torch or an open door in the way is knocked off first (its cell is open: not solid)
             let was = world.block(q);
-            if BLOCKS.get(was).is_some_and(|d| d.hangs) {
-                self.knocked.push((p, was));
+            if BLOCKS.get(was).is_some_and(|d| d.hangs || d.model.is_some()) {
+                self.knocked.push((p, q, was));
             }
             world.set_block(p, AIR);
             world.set_block(q, m);
@@ -261,7 +261,7 @@ mod tests {
         f.wake(&w, up);
         settle(&mut f, &mut w, &mut Vec::new());
         assert_eq!(w.block(top), sand);
-        assert_eq!(f.knocked, vec![(at(top, 0, 0, 1), torch)], "knocked off from the cell over it");
+        assert_eq!(f.knocked, vec![(at(top, 0, 0, 1), top, torch)], "knocked off from the cell over it");
         // a pile's top slides into a wall torch's cell, its only open side
         let (mut w, top) = floor();
         let (hung, wall) = (at(top, 1, 0, 1), at(top, 2, 0, 1));
@@ -276,7 +276,7 @@ mod tests {
         f.wake(&w, at(top, 0, 0, 1));
         settle_as(&mut f, &mut w, &mut Vec::new(), true);
         assert_eq!(w.block(hung), AIR, "the sand slid on down from it");
-        assert_eq!(f.knocked, vec![(at(top, 0, 0, 1), torch)]);
+        assert_eq!(f.knocked, vec![(at(top, 0, 0, 1), hung, torch)]);
         // a fall onto stone notes nothing
         let (mut w, top) = floor();
         w.set_block(at(top, 0, 0, 2), sand);
