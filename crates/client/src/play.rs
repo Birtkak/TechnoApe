@@ -25,6 +25,10 @@ pub(crate) const PLAYTEST: &[(&str, sights::Event)] = {
     ]
 };
 
+/// The playtest menu's row after the sky's sights (ADR 0230): a meteorite 60 m ahead, watched
+/// from 25 m up (`acts="1:playtest:14"`, `run=impact`).
+pub(crate) const METEOR_ROW: &str = "Meteorite: strikes 60 m ahead in 5 s";
+
 /// Stands for the first gas body in `PLAYTEST` (the rows are made before the world is): `playtest` looks it up.
 pub(crate) const GIANT: usize = usize::MAX;
 
@@ -790,7 +794,7 @@ impl App {
             a if a.starts_with("say:") => self.link.send(ToServer::Chat(a[4..].to_string())),
             // playtest:<k>: F10's row k, as a click on it does (off-screen shots of the sky's sights)
             a if a.starts_with("playtest:") => {
-                if let Some(k) = a[9..].parse::<usize>().ok().filter(|k| *k < PLAYTEST.len()) {
+                if let Some(k) = a[9..].parse::<usize>().ok().filter(|k| *k <= PLAYTEST.len()) {
                     self.playtest(k);
                 }
             }
@@ -824,6 +828,9 @@ impl App {
     /// (`sights::find`), the clock set there (a total eclipse of the sun 20 s before, so the shadow comes over), the
     /// player stood where it is seen and turned to it, and a line saying what and when. Nothing is posed by hand.
     pub(crate) fn playtest(&mut self, k: usize) {
+        if k == PLAYTEST.len() {
+            return self.meteor_row();
+        }
         let (name, e) = PLAYTEST[k];
         // (the review) a dead player's click would move everyone's clock and nobody
         if self.dead.is_some() {
@@ -886,6 +893,38 @@ impl App {
         }
         self.flying |= self.creative;
         self.note(line);
+    }
+
+    /// F10's meteorite (ADR 0230): a survival player watches as a spectator, 25 m up and looking nearly level,
+    /// so the ground 60 m ahead where the server's `/meteor ahead` strikes (23 degrees down) and the meteorite coming
+    /// in at 30 degrees from beyond it are both in a 70 degree view.
+    pub(crate) fn meteor_row(&mut self) {
+        if self.dead.is_some() {
+            return self.note(format!("{METEOR_ROW}: you are dead, respawn first"));
+        }
+        if !self.creative && !self.spectator {
+            self.link.send(ToServer::Chat("/playmode spectator".into()));
+        }
+        let up = phys::up(&self.world, self.me.pos);
+        self.link.send(ToServer::Move { pos: (self.me.pos + up * 25.0).to_array(), fwd: self.me.fwd.as_vec3().to_array(), pitch: 0.0 });
+        self.sight_pitch = Some(((-2.0f64).to_radians(), Instant::now()));
+        self.link.send(ToServer::Chat("/meteor ahead".into()));
+        self.flying |= self.creative;
+    }
+
+    /// The meteorites on their way (ADR 0230): each frame a burst of its fireball and a puff of smoke where it
+    /// is, on its straight line to where it strikes; gone when it has.
+    pub(crate) fn meteor_trails(&mut self) {
+        let now = Instant::now();
+        self.meteors.retain(|m| now.duration_since(m.0).as_secs_f64() < m.4);
+        for &(t0, at, dir, speed, secs) in &self.meteors {
+            let left = secs - now.duration_since(t0).as_secs_f64();
+            let b = &self.world.bodies[at.body as usize];
+            let p = self.world.block_centre(at) - b.centre - dir * speed * left;
+            let here = fx::At::point(at.body, p, DVec3::ZERO, 0.0);
+            self.fx.play_named("meteor fireball", &here);
+            self.fx.play_named("meteor smoke", &here);
+        }
     }
 
     /// The server's health and hunger for this player (ADR 0040): a drop flashes and health's is heard;

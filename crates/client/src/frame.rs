@@ -99,6 +99,9 @@ impl App {
         while let Some(line) = self.clips.as_ref().and_then(|c| c.said.try_recv().ok()) {
             self.note(line);
         }
+        if !self.meteors.is_empty() {
+            self.meteor_trails();
+        }
         // the Studio's view (ADR 0049): its commands first
         if self.run == "view" {
             self.view_take();
@@ -470,6 +473,16 @@ impl App {
                         // a volcano erupting (bugs/2026-11-25_20-16-52): its ash plume, lava fountain and glow at the crater's
                         // lake for the second until the next, and its rumble, fainter the further off (as thunder's)
                         // (the server sends it within `events::ERUPT_SEEN`; the rumble carries `ERUPT_HEARD`)
+                        // a meteorite coming in, and its impact: the flash, the flung rock, the dust and the boom
+                        if let engine::events::Event::Meteor { at, dir, speed, secs, .. } = e {
+                            self.meteors.push((Instant::now(), *at, DVec3::from_array(dir.map(|v| v as f64)), *speed as f64, *secs as f64));
+                        }
+                        if let engine::events::Event::Impact { at, .. } = e {
+                            let far = self.world.block_centre(*at).distance(self.me.pos);
+                            self.fx.start_for("impact", &fx::At::cell(&self.world, *at, 0), 0.6);
+                            self.audio.play("eruption", None, (1.6 - far / 1500.0).clamp(0.2, 1.5) as f32, 0.7, false);
+                            self.audio.play("thunder", None, (1.4 - far / 1500.0).clamp(0.2, 1.3) as f32, 0.8, false);
+                        }
                         if let engine::events::Event::Erupt { at } = e {
                             let far = self.world.block_centre(*at).distance(self.me.pos);
                             if far <= engine::events::ERUPT_SEEN {
