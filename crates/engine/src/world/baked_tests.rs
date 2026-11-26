@@ -1867,6 +1867,13 @@ fn flow_basalt_lies_only_in_provinces_that_state_it_and_only_from_generation_2()
                 land += 1;
                 if r2.flow > 0.0 {
                     flowed += 1;
+                    // a river's cut lowers the ground through the flow (a gorge through a coast's cliff, ADR 0222)
+                    let bk = b2.baked.as_ref().unwrap();
+                    let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
+                    let (mx, my) = b2.map_xy(bk.map.m as f64 / b2.n as f64, ci, cj);
+                    if bk.map.river(f as usize, mx, my, b2.dir(f as usize, ci, cj), 1.0).is_some_and(|c| c.cut as f64 <= g - sea + 0.01) {
+                        continue;
+                    }
                     let depth = g - r2.flow as f64;
                     assert!((flow.thick as f64 - 6.0..flow.thick as f64 + 6.0).contains(&depth), "a flow {depth:.1} m thick at ({f}, {i}, {j})");
                     assert_eq!(b2.rock(r2, (g - 6.0) as f32, 0), flow.rock, "under the band");
@@ -2340,3 +2347,45 @@ fn live_rain_compare() {
     }
 }
 
+
+/// Coastal cliffs (ADR 0222): on a world of generation 17 the coasts of hard rock facing the open sea stand in
+/// cliffs, a face of 6 m or more from the beach in one column; a world of generation 16 has its coasts as before,
+/// with almost none. Each face counted lies in a province that holds a cliff.
+#[test]
+fn hard_coasts_facing_the_sea_stand_in_cliffs() {
+    let faces = |gen: u8| {
+        let w = World::with_grid(512, 32, 5, Some(MAP.clone()), None, 0.0, gen);
+        let b = &w.bodies[0];
+        let sea = b.radius - SEA_DEPTH;
+        let (mut n, mut tall) = (0, 0.0f64);
+        for face in 0..6u8 {
+            for j in 0..511 {
+                for i in 0..511 {
+                    let a = b.col_height(face, i, j);
+                    for (di, dj) in [(1, 0), (0, 1)] {
+                        let (bi, bj) = (i + di, j + dj);
+                        let c = b.col_height(face, bi, bj);
+                        let ((lo, hi), (li, lj)) = if a < c { ((a, c), (i, j)) } else { ((c, a), (bi, bj)) };
+                        if lo > sea && lo < sea + 2.0 && hi - lo > 6.0 {
+                            n += 1;
+                            tall = tall.max(hi - lo);
+                            if gen >= COAST_CLIFFS {
+                                // no taller than the tallest province's cliff round it (the cliff's own cells, not the
+                                // jittered border `col_rock` reads), with the detail's few metres; none in the basin
+                                let m = b.baked.as_ref().unwrap().map.clone();
+                                let s = m.m as f64 / b.n as f64;
+                                let (x, y) = b.map_xy(s, li as f64 + 0.5, lj as f64 + 0.5);
+                                let most = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)].iter().map(|(dx, dy)| ROCKS.provinces[m.rock(face as usize, x + dx, y + dy).unwrap() as usize].cliff).fold(0.0f32, f32::max);
+                                assert!(most > 0.0 && hi - lo < most as f64 + 6.0, "a face of {:.1} m at face {face} ({li}, {lj}) where the cliff is {most} m", hi - lo);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        (n, tall)
+    };
+    let (old, new) = (faces(GENTLE_RISE), faces(COAST_CLIFFS));
+    eprintln!("cliff faces: generation 16 {old:?}, 17 {new:?}");
+    assert!(new.0 > 200 && new.0 > 20 * old.0.max(1), "generation 16 {old:?}, 17 {new:?}");
+}

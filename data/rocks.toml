@@ -13,6 +13,9 @@
 # the province's layers: `rock` from the ground down `thick` metres, over about `share` of its ground, in fields some
 # `width` metres across (patchy, by the seed). A real arc volcano is andesite and tuff with basalt flows down its
 # flanks (the Cascades' Lava Beds, Etna); the flows are where its lava tubes run (data/caves.toml).
+# `cliff` (optional, 0: worlds of generation 17 on, `Body::cliff`): metres of cliff its coast stands in where it faces
+# the open sea; a headland gets all of it, a bay little. Hard crystalline and volcanic rock holds a cliff, a basin's
+# sediment is cut back to beaches. Exaggerated as the landforms are (real sea cliffs are some 10 to 100 m).
 
 datum = 60.0
 # The weight over a point (`Body::pressure`, MPa) is the rock and water above it with the gravity inside the
@@ -61,6 +64,7 @@ slope = -0.03
 
 [[province]]
 name = "shield"
+cliff = 24.0
 layers = [["granite", 80.0], ["gneiss", 0.0]]
 fold = [3.0, 500.0]
 heat = 0.12
@@ -75,6 +79,7 @@ caves = "limestone"
 
 [[province]]
 name = "folded belt"
+cliff = 18.0
 layers = [["slate", 25.0], ["marble", 15.0], ["quartzite", 20.0], ["schist", 50.0], ["gneiss", 0.0]]
 fold = [28.0, 180.0]
 heat = 0.18
@@ -82,6 +87,7 @@ caves = "none"
 
 [[province]]
 name = "volcanic arc"
+cliff = 22.0
 layers = [["tuff", 20.0], ["andesite", 90.0], ["granite", 0.0]]
 fold = [8.0, 300.0]
 heat = 0.35
@@ -105,6 +111,7 @@ eruption = { supply = 0.003333, plug = 10.0, bulk = 1000.0, effuse = 20.0 }
 
 [[province]]
 name = "rift"
+cliff = 20.0
 layers = [["basalt", 70.0], ["gabbro", 0.0]]
 fold = [4.0, 400.0]
 heat = 0.35
@@ -112,6 +119,7 @@ caves = "tubes"
 
 [[province]]
 name = "ocean floor"
+cliff = 20.0
 layers = [["basalt", 50.0], ["gabbro", 0.0]]
 fold = [3.0, 600.0]
 heat = 0.2

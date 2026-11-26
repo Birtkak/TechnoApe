@@ -65,6 +65,14 @@ const NOISE_AMP: f64 = 80.0;
 const FLOOR: f64 = CRUST - SEA_DEPTH - 4.0;
 /// The ground of a baked planet is this rough over its map's smooth 8 m cells, metres (ADR 0043).
 const DETAIL_M: f64 = 1.0;
+/// The coast's cliff (ADR 0222, `Body::cliff`): its face stands where the map's smooth ground is this many metres over
+/// the sea; how open the sea is is read from the map blurred over `CLIFF_BLUR` m, all of it where the blurred ground
+/// lies `CLIFF_SEA` m or more under the sea, none where it is at `CLIFF_LAND` or over (a low plain or delta
+/// standing round the foot gets no step).
+const CLIFF_FOOT: f64 = 0.3;
+const CLIFF_BLUR: f64 = 128.0;
+const CLIFF_SEA: f64 = -8.0;
+const CLIFF_LAND: f64 = 0.0;
 /// Biome borders and ground patches wander by about this many columns (ADR 0043).
 const JITTER: f64 = 6.0;
 /// A ground patch is about this many columns across.
@@ -108,7 +116,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// the basins' limestone in place of ADR 0063's worm (0161-karst-caves), 4 Luna's rock field (0165-bake-stages:
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5).
-pub const GENERATION: u8 = GENTLE_RISE;
+pub const GENERATION: u8 = COAST_CLIFFS;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's
 /// make-up, `bodies::Row::makeup_at`), the periods by Kepler's law from the masses, the sun's mass from its row,
 /// tides from the masses and distances, water by its body's pull, and Terra's map baked over that year. A world of
@@ -154,6 +162,10 @@ pub const HILL_COUNTRY: u8 = 15;
 /// the highlands instead of a steepening of every slope. A world of an earlier generation plays on its map of version
 /// 12 or older, baked as before.
 pub const GENTLE_RISE: u8 = 16;
+/// The generation of coastal cliffs (ADR 0222): a coast of hard rock facing the open sea stands in a cliff
+/// (`Body::cliff`), on the same map as generation 16 (version 13). A world of an earlier generation keeps its
+/// coasts as they were, to the bit.
+pub const COAST_CLIFFS: u8 = 17;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {

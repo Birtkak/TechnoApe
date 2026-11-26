@@ -284,17 +284,23 @@ impl Body {
         // (below, i and j only say where the map is read)
         let (i, j) = self.warp_col(i, j);
         let noise = || b.detail.get_noise_3d(p.x as f32, p.y as f32, p.z as f32) as f64;
-        let mut h = if b.map.version == 1 {
+        let (mut h, smooth) = if b.map.version == 1 {
             // a map of version 1: the uniform detail of ADR 0043, to the bit
-            b.map.height(face, i * s, j * s, k) as f64 + DETAIL_M * noise()
+            let h = b.map.height(face, i * s, j * s, k) as f64;
+            (h + DETAIL_M * noise(), h)
         } else if k.min(b.map.mips.len()) > 0 {
             // far columns wider than a cell: the mip alone (worldgen.md, "far chunks")
-            b.map.height(face, i * s, j * s, k) as f64
+            let h = b.map.height(face, i * s, j * s, k) as f64;
+            (h, h)
         } else {
             debug_assert!(!b.map.rough.is_empty(), "a map of version {} without its roughness", b.map.version);
             let (h, a) = b.map.height_rough(face, i * s, j * s);
-            h as f64 + detail(a as f64, noise())
+            (h as f64 + detail(a as f64, noise()), h as f64)
         };
+        // the coast's cliff (generation 17), before the river beds so a river cuts its gorge through it
+        if self.gen >= COAST_CLIFFS && smooth > CLIFF_FOOT {
+            h += self.cliff(b, face, i * s, j * s, d);
+        }
         // the river beds (ADR 0056), after the detail so a bed's line is the bed to the bit
         if let Some(c) = b.map.river(face, i * s, j * s, d, (1u32 << level) as f32) {
             h = h.min(c.cut as f64).max(c.floor as f64);
@@ -302,6 +308,36 @@ impl Body {
         // maps from before ADR 0105's peaks keep the clamp of AMP 140, so their worlds keep their ground to the bit
         let amp = if (6..=crate::bake::VERSION).contains(&b.map.version) || crate::bake::mars::is(b.map.version) { AMP } else { 140.0 };
         self.radius - SEA_DEPTH + h.clamp(-FLOOR, amp - SEA_DEPTH - 2.0 - TALLEST as f64)
+    }
+    /// How much a column whose smooth ground (the map's, without the detail) stands over `CLIFF_FOOT` is raised
+    /// at map point (x, y) in cells, d its direction (ADR 0222): its provinces' `cliff` (bilinear over the four
+    /// cells round it, so a border is no step), times how open the sea is round it: the map's height blurred over
+    /// `CLIFF_BLUR` m, 1 at `CLIFF_SEA` and under (a headland), 0 at `CLIFF_LAND` and over (a bay, or inland: the
+    /// raise eases out over a blur's width behind the cliff). The face stands where the smooth ground crosses the
+    /// foot, so the beach under it is the land the foot leaves. Not on a crust's map, nor under a lake.
+    fn cliff(&self, b: &Baked, face: usize, x: f64, y: f64, d: DVec3) -> f64 {
+        if b.map.crust() || b.map.rock.is_empty() {
+            return 0.0;
+        }
+        let (x0, y0) = ((x - 0.5).floor(), (y - 0.5).floor());
+        let (fx, fy) = (x - 0.5 - x0, y - 0.5 - y0);
+        let c = |dx: f64, dy: f64| b.map.rock(face, x0 + dx + 0.5, y0 + dy + 0.5).and_then(|p| ROCKS.provinces.get(p as usize)).map_or(0.0, |p| p.cliff as f64);
+        let top = (c(0.0, 0.0) * (1.0 - fx) + c(1.0, 0.0) * fx) * (1.0 - fy) + (c(0.0, 1.0) * (1.0 - fx) + c(1.0, 1.0) * fx) * fy;
+        if top <= 0.0 {
+            return 0.0;
+        }
+        let k = (CLIFF_BLUR * b.map.m as f64 / self.n as f64).log2().round().max(0.0) as usize;
+        let blur = b.map.height(face, x, y, k) as f64;
+        let t = ((CLIFF_LAND - blur) / (CLIFF_LAND - CLIFF_SEA)).clamp(0.0, 1.0);
+        if t == 0.0 {
+            return 0.0;
+        }
+        // shortcut: a lake by the sea keeps its bed and level (its shore is raised round it); a lake's level that
+        // follows the cliff when one is found walled in a pit
+        if b.map.maybe_wet(face, x, y) && b.map.water(face, x, y, d).is_some_and(|w| w.q == 0.0) {
+            return 0.0;
+        }
+        top * t * t * (3.0 - 2.0 * t)
     }
     /// Face point (i, j) moved by the jitter noise at d, in columns: biome borders and patches wander.
     pub(super) fn jittered(&self, b: &Baked, i: f64, j: f64, d: DVec3) -> (f64, f64) {
@@ -402,7 +438,10 @@ impl Body {
             return 0.0;
         }
         let (mx, my) = self.map_xy(s, i, j);
-        (self.radius - SEA_DEPTH + b.map.height(face, mx, my, 0) as f64 - f.thick as f64) as f32
+        let h = b.map.height(face, mx, my, 0) as f64;
+        // the coast's cliff raises the ground the flow lies on (generation 17)
+        let h = if self.gen >= COAST_CLIFFS && h > CLIFF_FOOT { h + self.cliff(b, face, mx, my, d) } else { h };
+        (self.radius - SEA_DEPTH + h - f.thick as f64) as f32
     }
     /// The rock of level-0 column (i, j): from its tile when one is cached, else computed (as `col_height`).
     pub fn col_rock(&self, face: u8, i: i32, j: i32) -> Rock {
