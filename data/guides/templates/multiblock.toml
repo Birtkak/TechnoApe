@@ -1,4 +1,4 @@
-# A template for a multiblock's guide (ADR 0237): copy it to data/guides/<name>.toml and change it. Files under
+# A template for a multiblock's guide (ADR 0239): copy it to data/guides/<name>.toml and change it. Files under
 # templates/ are not loaded in the game; a test reads this one so it stays valid.
 #
 # Lay it out layer by layer from the bottom: the reader sees each layer rise before the next. Cells are

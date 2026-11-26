@@ -454,7 +454,7 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
 
 ## Guides
 
-### Guides: how-to dioramas from data, drawn on the CPU [0237, 2026-11-26]
+### Guides: how-to dioramas from data, drawn on the CPU [0239, 2026-11-26]
 A guide is a file of `data/guides/` (engine `guides.rs`, schema checked, a test reads every one): a title, the
 blocks and items it is `of`, a `size` of up to 16 cells an axis over an optional `floor`, and `[[step]]`s of a text
 line each that `place` cells or boxes, `remove` cells, `callout` a cell, `highlight` cells, put a cell's model in a

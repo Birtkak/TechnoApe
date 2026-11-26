@@ -1,4 +1,4 @@
-//! Guides (ADR 0237): how-to scenes in `data/guides/*.toml`, a small diorama of blocks built up step by step with a
+//! Guides (ADR 0239): how-to scenes in `data/guides/*.toml`, a small diorama of blocks built up step by step with a
 //! line of text a step, callouts that point at cells, highlighted cells and models put in a state. The client
 //! plays them in its guide screen (client `guide.rs`); here are the file's rows, their checks and what the diorama
 //! holds at a moment of a step.

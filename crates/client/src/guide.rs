@@ -1,4 +1,4 @@
-//! The guide screen (ADR 0237): a guide of `data/guides/` (engine `guides.rs`) played as a small diorama, its
+//! The guide screen (ADR 0239): a guide of `data/guides/` (engine `guides.rs`) played as a small diorama, its
 //! blocks built up step by step, a line of text a step, callouts at cells. The diorama is drawn here on the CPU
 //! into a small picture, orthographic, from the blocks' paintings and the models' meshed quads (`models::Loaded`),
 //! z-buffered and handed to the UI as rects (a run of one colour a rect): no second GPU path through the
@@ -348,7 +348,7 @@ pub fn keyed(text: &str, s: &settings::Settings) -> String {
 }
 
 impl App {
-    /// The guide key went down or up (ADR 0237): in a guide it closes it; elsewhere holding it opens one.
+    /// The guide key went down or up (ADR 0239): in a guide it closes it; elsewhere holding it opens one.
     pub(crate) fn guide_key(&mut self, down: bool) {
         if down && self.menu == Some(Menu::Guide) {
             return self.guide_close();

@@ -160,7 +160,7 @@ impl ApplicationHandler for App {
                     }
                     return;
                 }
-                // the guide's key (ADR 0237): held over a thing opens its guide, in a guide it closes it (not while
+                // the guide's key (ADR 0239): held over a thing opens its guide, in a guide it closes it (not while
                 // creative's search tab types)
                 // (in the world the key's other actions still go through `bind_event`)
                 if !repeat && self.settings.acts_of(Bind::Key(code)).any(|a| a == settings::Act::Guide) && !(self.menu == Some(Menu::Inventory) && self.inv_tab == inventory::SEARCH) && matches!(self.menu, None | Some(Menu::Inventory | Menu::Guide)) {

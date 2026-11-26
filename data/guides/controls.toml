@@ -1,4 +1,4 @@
-# The basic controls (ADR 0237). `{act}` in a text is the key bound to that action now (data: the keys page
+# The basic controls (ADR 0239). `{act}` in a text is the key bound to that action now (data: the keys page
 # of the settings; the names are client settings.rs `acts!`).
 title = "The basic controls"
 size = [5, 3, 5]

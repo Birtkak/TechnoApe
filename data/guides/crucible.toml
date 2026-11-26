@@ -1,4 +1,4 @@
-# The crucible's guide (ADR 0237; the crucible ADR 0141, its numbers rows of data/recipes.toml).
+# The crucible's guide (ADR 0239; the crucible ADR 0141, its numbers rows of data/recipes.toml).
 # Cells are [x, y, z], y up, inside `size`; the floor lies under y = 0. Each [[step]] has a line of text and
 # may place (a cell, or a box with `to`), remove, call out a cell, highlight cells, put a model in a state, or
 # `wait` its own seconds.

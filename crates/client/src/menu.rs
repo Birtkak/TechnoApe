@@ -269,7 +269,7 @@ pub(crate) enum Menu {
     Inventory,
     /// The journal's book (J, draft ADR journal-book, book.rs): its own screen, no buttons.
     Book,
-    /// A guide (held G over a thing, ADR 0237, guide.rs): its own screen, no buttons.
+    /// A guide (held G over a thing, ADR 0239, guide.rs): its own screen, no buttons.
     Guide,
 }
 

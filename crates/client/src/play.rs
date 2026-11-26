@@ -591,7 +591,7 @@ impl App {
             }
             "nudge+" | "nudge-" if self.menu == Some(Menu::Guide) => self.guide_step(if a == "nudge+" { 1 } else { -1 }),
             "esc" if self.menu == Some(Menu::Guide) => self.guide_close(),
-            // a guide by script (ADR 0237): guide:<name> opens one, guide:next|back|pause|again|close|turn:<deg>|zoom:<x>
+            // a guide by script (ADR 0239): guide:<name> opens one, guide:next|back|pause|again|close|turn:<deg>|zoom:<x>
             a if a.starts_with("guide:") => self.guide_act(&a[6..]),
             "nudge+" | "nudge-" => self.nudge(a == "nudge-"),
             // pitch:deg looks up or down, a scripted shot's aim (the mouse's look)
@@ -1075,7 +1075,7 @@ impl App {
             if line.starts_with('/') {
                 self.chat_line(format!("> {line}"));
             }
-            // /guide [name] opens a guide (ADR 0237), alone lists them
+            // /guide [name] opens a guide (ADR 0239), alone lists them
             if let Some(n) = line.strip_prefix("/guide").filter(|n| n.is_empty() || n.starts_with(' ')) {
                 match n.trim() {
                     "" => {
@@ -1948,7 +1948,7 @@ impl App {
         self.dig_step(self.start.elapsed().as_secs_f64());
         self.body_dig_step(self.start.elapsed().as_secs_f64());
         self.creative_repeat(self.start.elapsed().as_secs_f64());
-        // the guide's time and the hold of its key (ADR 0237)
+        // the guide's time and the hold of its key (ADR 0239)
         self.guide_update();
         let ghost = ghost.filter(|(s, ..)| s.fits(&self.world)).map(|(s, dig, held)| {
             let colour = match (held, dig) {
@@ -2219,7 +2219,7 @@ impl App {
             hud::menu(&mut paint, title, items, sliders, tones, hint, hover, caret, self.scroll, ease);
             self.menu_boxes = boxes;
         }
-        // the guide's key held over a thing with a guide (ADR 0237): its bar fills, then the guide opens
+        // the guide's key held over a thing with a guide (ADR 0239): its bar fills, then the guide opens
         if let Some(f) = self.guide_holding() {
             self.guide_hold_draw(&mut paint, f);
         }
