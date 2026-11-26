@@ -453,6 +453,20 @@ held); creative's is unchanged. A full bucket from `/give` holds nothing: poured
 Alternatives rejected: whole blocks only (a spread sea is under a block deep almost everywhere, so it was refused
 nearly always); a wooden bucket (no plank work is watertight yet). Open: a bucket's look (drawn as copper and as ice).
 
+### Tooltip lines in the data, the item viewer's width a setting [draft, 2026-11-26]
+A row of `data/items.toml` or `data/blocks.toml` may carry `tip = ["line", "colour: line"]`: drawn under the
+name in an inventory's tooltip, above what the slot says (uses, stack); a line whose text before its first colon
+is one of `engine::items::TIP_COLOURS` (grey, white, green, red, yellow, gold, blue, purple) is drawn in that colour
+without the prefix, any other line plain grey and whole (bugs/2026-11-26_14-45-38: room for descriptions and stats).
+Creative's screen shows the worn Pack slot right of its hotbar and the pack's rows between the grid and the hotbar.
+The item viewer holds `item_list_columns` items a row (4 to 12, default 8, the Accessibility page; it was 5), set
+by dragging the grip on its left edge too, and never more than fit beside the window (bugs/2026-11-26_15-02-59).
+The look-at panel names a creature aimed at with its health left and most: worked out on the client from
+`Animal::hurt` and `data/creatures.toml`'s `health` (`max - hurt * max / 255`, exact for any most up to 255), so
+the wire carries nothing new (bugs/2026-11-26_14-58-51).
+Alternatives rejected: Minecraft's `§` codes (unreadable in TOML); a health byte on `Animal` (the share already
+gives it whole).
+
 ## Block patterns with parts [0039]
 
 - A block's look can be a shader pattern drawn by `texel` in `crates/client/src/shader.wgsl`: plain, grass, stone and

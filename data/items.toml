@@ -4,6 +4,9 @@
 # without a `was` (not needed yet: nothing has been renamed).
 # `stack`: how many make a full slot (1..64, 64 if left out). `pack`: slots it opens when worn (packs only).
 # `look`: the block whose colours it is drawn in, in a slot and lying in a pile, until items have pictures.
+# `tip`: the tooltip's lines under the name (a block's row in blocks.toml takes it too); a line `colour: text`
+# is drawn in that colour (grey, white, green, red, yellow, gold, blue, purple: engine::items::TIP_COLOURS),
+# any other line plain grey. Left out: the name alone.
 # shortcut: packs cannot be made yet (no recipes, crafting.md); /give hands them out.
 
 # The creative screen's tabs (ADR 0075): ore takes every block data/minerals.toml names, rock every layer of
@@ -44,6 +47,7 @@ look = "slate"
 # knapping (ADR 0110): struck this many times on hard rock (a block a pick digs and hands do not take) with the
 # place button in survival, one flint becomes the item named
 knap = ["hand axe", 4]
+tip = ["A hard stone that breaks to a sharp edge", "yellow: Strike it on hard rock to knap a hand axe"]
 
 # Tools (ADR 0110, items.md "Tools"): `tool` is the kind (axe, pick, shovel, hammer, knife, or "any": counts as
 # every kind) and `head` its material, a [[material]] row whose numbers it digs by: `speed` (dig time is

@@ -531,6 +531,13 @@ impl App {
 
     /// The dragged slider follows the pointer along its track.
     pub(crate) fn slide(&mut self) {
+        // the item viewer's grip (bugs/2026-11-26_15-02-59): its width follows the pointer
+        if self.dock_drag {
+            let l = self.inv_layout();
+            let cols = inventory::viewer_cols(self.ui_size().0 / l.k, self.pointer.0 / l.k);
+            self.settings.set(S::ViewerCols, cols);
+            return;
+        }
         let Some(k) = self.drag else { return };
         let (Some(Row::Set(s)), Some(b)) = (self.page_row(k), k.checked_sub(self.scroll).and_then(|v| self.menu_boxes.get(v))) else { return };
         let (t, _) = hud::slider_parts(*b, &self.menu_items()[k]);
@@ -563,7 +570,8 @@ impl App {
         if self.menu == Some(Menu::Inventory) {
             // creative's viewer scrolls apart from its grid, by the pointer over it
             if !self.crafting() && self.pointer_on_dock() {
-                let most = self.dock_items().len().div_ceil(inventory::VCOLS).saturating_sub(self.inv_layout().vrows);
+                let l = self.inv_layout();
+                let most = self.dock_items().len().div_ceil(l.cols).saturating_sub(l.vrows);
                 self.dock_scroll = (self.dock_scroll as i32 + d).clamp(0, most as i32) as usize;
                 return;
             }
