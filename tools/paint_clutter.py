@@ -28,7 +28,8 @@ RAMPS = {  # rich ramps, eight tones dark to light, shared with tools/paint_text
     "meadow green": MEADOW, "fern": rich_rgb(104, 0.9, -0.04), "berry bush": rich_rgb(104, 0.85, -0.06),
     "berry": RED, "mushroom cap": RED, "mushroom stem": rich_rgb(40, 0.3, 0.22),
     "red petal": rich_rgb(2, 0.85, 0.08), "yellow petal": rich_rgb(50, 0.95, 0.15),
-    "fallen leaves": rich_rgb(30, 0.85, 0.02), "twig": rich_rgb(28, 0.45, 0.0), "leather": rich_rgb(22, 0.5, -0.08), "cord": rich_rgb(40, 0.38, 0.12),
+    "fallen leaves": rich_rgb(30, 0.85, 0.02), "twig": rich_rgb(28, 0.45, 0.0), "leather": rich_rgb(22, 0.5, -0.08), "cord": rich_rgb(40, 0.38, 0.12), "reed": rich_rgb(45, 0.45, 0.1),
+    "meat": [tuple(v / 255 for v in q) for q in [(58, 10, 14), (92, 16, 22), (126, 26, 30), (156, 38, 40), (182, 54, 52), (204, 80, 72), (224, 114, 100), (240, 158, 144)]], "fat": rich_rgb(30, 0.25, 0.3), "water": rich_rgb(205, 0.6, 0.02),
     "pebble": rich_rgb(210, 0.08, 0.08), "flint": rich_rgb(225, 0.18, -0.02),
     "flint cortex": rich_rgb(42, 0.22, 0.24),
 }
@@ -540,6 +541,85 @@ def cord(seed):
     return p
 
 
+def weave(seed, ramp="reed"):
+    """Woven reed: over-under squares two pixels a side, alternately lit and shaded, the top a rim of bound ends."""
+    def p(face, x, y, w, h):
+        n = (rnd(seed, face, x, y) - 0.5) * 0.8
+        if face == "bottom":
+            return R(ramp, 1.5)
+        over = (x // 2 + y // 2) % 2
+        return R(ramp, (4.6 if over else 2.6) + (0.6 if face == "top" else 0) - (1 if x % 2 == over else 0) * 0.5 + n)
+    return p
+
+
+def topped(side, top):
+    """`side` painting a box's sides and bottom, `top` its top: a pot's or bucket's open mouth."""
+    return lambda face, x, y, w, h: top(face, x, y, w, h) if face == "top" else side(face, x, y, w, h)
+
+
+def mouth(ramp, t, rim_ramp, rim_t):
+    """A box's top seen as an open mouth: a rim one pixel wide in `rim_ramp`, the inside flat in `ramp`."""
+    def p(face, x, y, w, h):
+        if min(x, y, w - 1 - x, h - 1 - y) == 0:
+            return R(rim_ramp, rim_t)
+        return R(ramp, t + (0.8 if (x + y) % 5 == 0 else 0))
+    return p
+
+
+def meat(seed):
+    """A raw cut: deep red with paler streaks of muscle, a band of creamy fat along its top edge and its rim."""
+    def p(face, x, y, w, h):
+        n = (rnd(seed, face, x, y) - 0.5) * 0.9
+        if face == "bottom":
+            return R("meat", 1.5)
+        if (face == "top" and (y == 0 or x == 0)) or (face != "top" and y <= 1):
+            return R("fat", 4.5 + n)
+        return R("meat", (4.2 if (x + 2 * y) % 5 == 0 else 3) + n)
+    return p
+
+
+# Carried things that drew as a block's cube in a slot (2026-11-26, the developer: "not quite clear what is what"):
+# each its own model, so its picture says what it is.
+def carried():
+    written = []
+    m = Model("basket")
+    m.box((9, 0, 11), (14, 10, 10), topped(weave("basket"), mouth("reed", 1.5, "reed", 5)))
+    m.box((8, 10, 10), (16, 2, 12), topped(weave("basket rim"), mouth("reed", 1.5, "reed", 5.5)))
+    for k, (at, size) in enumerate([((9, 12, 15.5), (2, 8, 1)), ((21, 12, 15.5), (2, 8, 1)), ((11, 19, 15.5), (10, 2, 1))]):
+        m.box(at, size, weave(("basket handle", k)))
+    written += m.write("reed", "a woven reed basket with a handle", item=0.6)
+    m = Model("hide pack")
+    m.box((9, 0, 12), (14, 16, 8), rock("leather", "pack body", 0.5))
+    m.box((9, 9, 20), (14, 7, 1), rock("leather", "pack flap", 1.3))
+    m.box((15, 6, 20.5), (2, 4, 1), metal("pack buckle", None))
+    m.box((8, 16, 13), (16, 2, 6), cord("pack roll"))
+    written += m.write("mud", "a hide sack with a flap, a buckle and a rolled cord on top", item=0.7)
+    m = Model("frame pack")
+    for k, x in enumerate([8, 22]):
+        m.box((x, 0, 13), (2, 28, 2), wood(("frame post", k)))
+    for k, y in enumerate([4, 24]):
+        m.box((10, y, 13), (12, 2, 2), wood(("frame rung", k)))
+    m.box((10, 7, 12), (12, 14, 7), rock("leather", "frame load", 0.8))
+    for k, y in enumerate([10, 17]):
+        m.box((9, y, 19), (14, 1, 1), cord(("frame lash", k)))
+    written += m.write("log", "a wooden frame with a hide load lashed on", item=0.9)
+    m = Model("raw meat")
+    m.box((9, 0, 11), (14, 5, 10), meat("raw meat"))
+    m.box((23, 1.5, 14), (4, 2, 3), rock("fat", "meat bone", 1.5))
+    written += m.write("clay", "a raw cut, fat along its edge, the bone showing", item=0.4)
+    for name, inside in [("bucket", mouth("copper nugget", 1.2, "copper nugget", 6.5)), ("water bucket", mouth("water", 4.5, "copper nugget", 6.5))]:
+        m = Model(name)
+        m.box((10, 0, 12), (12, 12, 10), topped(metal((name, "body"), None), inside))
+        m.box((9, 11, 11), (14, 1, 12), topped(metal((name, "rim"), "y+"), inside))
+        for k, (at, size) in enumerate([((9, 12, 16.5), (1, 6, 1)), ((22, 12, 16.5), (1, 6, 1)), ((10, 17, 16.5), (12, 1, 1))]):
+            m.box(at, size, metal((name, "handle", k), None))
+        written += m.write("copper", "a beaten copper bucket" + (", full of water" if name == "water bucket" else ""), item=0.6)
+    m = Model("clay mould")
+    m.box((8, 0, 10), (16, 4, 12), topped(clay("mould"), mouth("fired clay", 1.5, "fired clay", 5.5)))
+    written += m.write("clay", "a fired clay slab with a cavity to cast in", item=0.5)
+    return written
+
+
 # The hafted flint tools (ADR 0213), reshaped 2026-11-26 (the developer: the copper shapes in stone looked wrong):
 # smaller knapped heads, chipped, lashed to the stick with cord wound over the joint: (x, y, z, sx, sy, sz) and
 # the handle's height; the lashing covers the stick from a row under the head to a row over it.
@@ -585,7 +665,7 @@ def saw():
 
 def make():
     written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + crucible() + workbench()
-    written += woodwork() + flint_tools() + saw()
+    written += woodwork() + flint_tools() + saw() + carried()
     # (grass tuft, fern and flowers became plants of planes: tools/paint_plants.py, ADR 0091)
     m = Model("fallen leaves")
     for k, (x, z) in enumerate([(6, 8), (16, 14), (11, 20), (20, 6)]):

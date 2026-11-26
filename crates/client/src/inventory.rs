@@ -1327,16 +1327,17 @@ impl App {
         let block = (item < items::ITEM_BASE).then(|| BLOCKS.get(item)).flatten();
         match look(item, block, &|n| self.models.picture(n, 0).is_some()) {
             Look::Model(name) => {
-                // 3 px in from the square's edge: a picture is fitted to its own edges (flint fills it)
+                // 1 px in from the square's edge: a picture is fitted to its own edges (flint fills it)
                 if let Some(pic) = self.models.picture(name, 0) {
-                    pic.draw(&mut |x, y, w, h, c| p.rect(x, y, w, h, c, 0), x + 3.0, y + 3.0, size - 6.0);
+                    pic.draw(&mut |x, y, w, h, c| p.rect(x, y, w, h, c, 0), x + 1.0, y + 1.0, size - 2.0);
                 }
             }
             Look::Cube => {
                 let Some(d) = BLOCKS.get(ITEMS.look(item)) else { return };
                 let (colour, side, pattern) = crate::gpu::shown(d, season);
                 let pt = crate::gpu::painting(d);
-                let k = size * 0.8;
+                // the whole square: the cube's texels are whole pixels, so at 0.8 of a 32 px slot it fell to 16 px
+                let k = size;
                 hud::cube(&mut |x, y, w, h, c, g| p.rect(x, y, w, h, c, g), x + (size - k) / 2.0, y + (size - k) / 2.0, k, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]);
                 if item >= items::ITEM_BASE {
                     p.rect(x - 2.0, y - 2.0, 7.0, 7.0, CYAN, 0);
