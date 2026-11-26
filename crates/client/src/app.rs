@@ -336,6 +336,8 @@ pub(crate) struct App {
     pub(crate) marks: Vec<nav::Waypoint>,
     /// The journal as the server told it, and the book's own state (book.rs).
     pub(crate) book: crate::book::Book,
+    /// The guides and the one open (ADR 0239, guide.rs).
+    pub(crate) guide: crate::guide::State,
     /// The globe map (M, ADR 0077).
     pub(crate) globe: crate::globe::State,
     /// What the keys page's search holds (bugs/2026-11-11_13-13-42); a new page starts it empty.

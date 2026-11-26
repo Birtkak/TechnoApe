@@ -817,6 +817,7 @@ impl App {
     /// under small headings, the slots and what they hold (pictures of their models where there are some),
     /// survival's ape, the lifted stack at the pointer and a tooltip on the one under it.
     pub(crate) fn inv_draw(&self, out: &mut hud::Paint, season: (f64, f64)) {
+        self.guide.hovered.set(None);
         let l = self.inv_layout();
         // drawn on a canvas 1 / k as large over the same screen: all of it smaller when the UI is small
         let mut scaled = hud::Paint::new(out.w / l.k, out.h / l.k);
@@ -983,6 +984,8 @@ impl App {
             l.list.iter().find(|v| inside(v.1, pointer)).map(|&(id, b)| (Holder::Ground, Stack::new(id, 1), b, [0.0, 0.0, p.w, p.h]))
         }) {
             let name = ITEMS.name(s.item);
+            self.guide.hovered.set(Some(s.item));
+            let guide = self.guide_tip(s.item);
             let more = if h == Holder::Ground {
                 Some(match (self.crafting(), RECIPES.making(s.item).is_some() || RECIPES.work_making(s.item).is_some()) {
                     (false, _) => "click: a stack  right: one  shift: to the slots".to_string(),
@@ -993,7 +996,7 @@ impl App {
                 tip(h, s)
             };
             // the row's own lines (its `tip`, each in its colour), then what the slot says
-            let lines: Vec<([f32; 4], &str)> = ITEMS.tip(s.item).iter().map(|t| items::tip_line(t)).map(|(c, t)| ([c[0], c[1], c[2], 1.0], t)).chain(more.as_deref().map(|m| (dim, m))).collect();
+            let lines: Vec<([f32; 4], &str)> = ITEMS.tip(s.item).iter().map(|t| items::tip_line(t)).map(|(c, t)| ([c[0], c[1], c[2], 1.0], t)).chain(more.as_deref().map(|m| (dim, m))).chain(guide.as_deref().map(|g| ([1.0, 0.82, 0.35, 1.0], g))).collect();
             let w = lines.iter().map(|l| l.1.chars().count() as f32 * hud::ADV * small).fold(hud::text_width(name), f32::max) + 20.0;
             let th = hud::LINE + 8.0 + 16.0 * lines.len() as f32;
             let (x, y) = tip_place(b, w, th, room);
