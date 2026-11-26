@@ -2,11 +2,10 @@
 use super::*;
 
 /// Generate the padded cell grid of a chunk: x, y, z = column i, column j, layer.
-/// The cell (at chunk `key`'s level) that holds the sea's surface, if it is in this chunk: at level 0 the one at
-/// the highest tide (the tidal band's columns are solid in the mean's), coarser the mean's, whose solid test
-/// stands for the shallows (a coarse cell is 2 layers or more: the band is inside it).
+/// The cell (at chunk `key`'s level) that holds the sea's mean surface, if it is in this chunk; the derived tide
+/// (ADR 0236 stage 2: a millimetre at most) never leaves it, as the mean lies an eighth under a layer's top.
 pub fn sea_cell(body: &Body, key: Key) -> Option<i32> {
-    let sea = if key.level == 0 { body.sea_high()? } else { body.sea? };
+    let sea = body.sea?;
     let cz = (sea / (1i32 << key.level) as f64).floor() as i32;
     (cz.div_euclid(CS) == key.pos.z).then_some(cz)
 }
@@ -19,9 +18,8 @@ pub fn sea_cell(body: &Body, key: Key) -> Option<i32> {
 pub fn sea_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]> {
     let Some(cz) = sea_cell(body, key) else { return Vec::new() };
     let s = 1i32 << key.level;
-    // meshed for the highest tide (ADR 0067): the shader lays each vertex at the tide's level and the ground hides
-    // the water where it stands higher, so the tide never meshes the sea again
-    let r = body.layer_r(body.sea_high().unwrap());
+    // the shader lays each vertex at the tide's level (ADR 0067), so the tide never meshes the sea again
+    let r = body.layer_r(body.sea.unwrap());
     let base = key.base();
     let n = CS as usize;
     let zl = (cz - key.pos.z * CS) as usize;
@@ -269,8 +267,8 @@ pub fn cave_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]
 /// The chunks (levels up to 4) that draw the generated water of tile `t`: the sea's and every river's and
 /// lake's level in it. When the tile turns wet or dry they are meshed again (`Streamer::touch_tile`).
 pub fn water_keys(body: &Body, t: Col) -> Vec<Key> {
-    // the sea's chunks: level 0's at the highest tide, the coarser ones' at the mean (`sea_cell`)
-    let mut tops: Vec<f64> = body.sea.into_iter().chain(body.sea_high()).collect();
+    // the sea's chunks (`sea_cell`)
+    let mut tops: Vec<f64> = body.sea.into_iter().collect();
     for j in t.j() * TILE..(t.j() + 1) * TILE {
         for i in t.i() * TILE..(t.i() + 1) * TILE {
             if let Some((top, acct, _)) = body.water_at(t.face(), i, j) {

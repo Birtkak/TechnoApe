@@ -21,8 +21,8 @@ What is fake today, by that rule:
 1. **Gravity.** Done from world generation 8 (real gravity): `Ground::g` gives each body's surface pull to the
    link speed-up, `fall_cap`, `drag_for` and `steady_speed`. Worlds before it keep 9.81 (`liquid::EARTH_G`)
    on every body. The pull does not yet fall off with depth.
-2. **The tide.** Stored water has no tidal term; `retide` nudges it at the stored edge. Under real gravity
-   Terra's tide is half a millimetre, so this waits for a body with a sea and a large tide.
+2. ~~**The tide.** Stored water has no tidal term; `retide` nudges it at the stored edge.~~ Done in step 2 (ADR 0236
+   stage 2): stored water flows by the tidal potential. Terra's tide stays half a millimetre (the developer).
 3. ~~**One liquid.** A gap holds one number, so nothing can lie on, sink through or react with water.~~ Done in
    step 4: a gap holds layers by density.
 
@@ -129,7 +129,7 @@ spans the three: a block is U units, and ice + water + vapour of a world is one 
 
 1. **Gravity per body** in `liquid.rs` (`CG`, `fall_cap` from the body). Small. Test: a dam break on Callisto
    runs slower than on Terra by sqrt of the pulls' ratio.
-2. **Tide as a force** (spike in `prototypes/` first): the head term on links, the general tide sum, `retide`
+2. **Tide as a force** (built, ADR 0236 stage 2; spiked in `prototypes/tide-force`): the head term on links, the general tide sum, `retide`
    removed. Test: a stored bay beside the open sea stays level with it through a tide; the F9 report's block in
    the band leaves the sea whole. Measure: awake nodes and tick time on a coast with 100,000 stored columns.
 3. **Fluid rows and one more fluid** (lava; done, ADR 0186) with no mixing: a kind per node, the ledger per fluid, the wire and

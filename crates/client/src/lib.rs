@@ -10,6 +10,7 @@ pub mod fx;
 mod gi;
 mod globe;
 mod globe_ui;
+mod guide;
 pub mod gpu;
 mod hud;
 mod inventory;
@@ -159,6 +160,15 @@ impl ApplicationHandler for App {
                     }
                     return;
                 }
+                // the guide's key (ADR 0239): held over a thing opens its guide, in a guide it closes it (not while
+                // creative's search tab types)
+                // (in the world the key's other actions still go through `bind_event`)
+                if !repeat && self.settings.acts_of(Bind::Key(code)).any(|a| a == settings::Act::Guide) && !(self.menu == Some(Menu::Inventory) && self.inv_tab == inventory::SEARCH) && matches!(self.menu, None | Some(Menu::Inventory | Menu::Guide)) {
+                    self.guide_key(state == ElementState::Pressed);
+                    if self.menu.is_some() {
+                        return;
+                    }
+                }
                 if self.menu == Some(Menu::Inventory) && state == ElementState::Pressed {
                     // the inventory (ADR 0075): its key or Esc closes it; on creative's search tab the keys type
                     let search = self.inv_tab == inventory::SEARCH;
@@ -204,10 +214,12 @@ impl ApplicationHandler for App {
                             KeyCode::ArrowLeft => self.act("nudge-"),
                             KeyCode::Enter | KeyCode::NumpadEnter => self.act("go"),
                             KeyCode::Delete => self.act("remove"),
-                            // Tab switches what the globe shows (ADR 0239)
+                            // Tab switches what the globe shows (ADR 0241)
                             KeyCode::Tab if !repeat && self.menu == Some(Menu::Globe) => self.act("globe:mode"),
                             // the globe's own key closes it as it opened it
                             c if !repeat && self.menu == Some(Menu::Globe) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Map) => self.act("map"),
+                            KeyCode::Space if self.menu == Some(Menu::Guide) => self.guide_act("pause"),
+                            KeyCode::KeyR if self.menu == Some(Menu::Guide) => self.guide_act("again"),
                             c if !repeat && self.menu == Some(Menu::Book) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Journal) => self.act("journal"),
                             _ => {}
                         }
@@ -236,6 +248,7 @@ impl ApplicationHandler for App {
             WindowEvent::ModifiersChanged(m) => self.shift = m.state().shift_key(),
             WindowEvent::CursorMoved { position, .. } => {
                 self.globe_move((position.x as f32 / self.ui(), position.y as f32 / self.ui()));
+                self.guide_move((position.x as f32 / self.ui(), position.y as f32 / self.ui()));
                 self.pointer = (position.x as f32 / self.ui(), position.y as f32 / self.ui());
                 self.sel = None;
                 self.slide();
@@ -243,6 +256,9 @@ impl ApplicationHandler for App {
             WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } if self.drag.is_some() || self.dock_drag => {
                 (self.drag, self.dock_drag) = (None, false);
                 self.save_settings();
+            }
+            WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } if self.guide.open.as_ref().is_some_and(|o| o.drag.is_some()) => {
+                self.guide.open.as_mut().unwrap().drag = None;
             }
             WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } if self.globe.drag.is_some() && self.menu == Some(Menu::Globe) => self.globe_release(),
             WindowEvent::MouseWheel { delta, .. } if self.menu == Some(Menu::Globe) && !self.texting() => {
@@ -259,6 +275,7 @@ impl ApplicationHandler for App {
                 // through an alt-tab sprinted on)
                 if !f {
                     self.keys.clear();
+                    self.guide.hold = None;
                     // nor a button: creative's held dig or place would go on every quarter second
                     self.repeat = None;
                     self.dig_again = false;
@@ -815,7 +832,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         shift: false,
         bench: None,
         furnace: None,
-        viewing: None,
+        recipe_view: Default::default(),
         lack: Vec::new(),
         bucket_water: 0,
         air: None,
@@ -867,6 +884,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         waypoints: waypoint_file.as_deref().and_then(|f| std::fs::read_to_string(f).ok()).map_or(Vec::new(), |t| nav::parse(&t)),
         marks: Vec::new(),
         book: Default::default(),
+        guide: Default::default(),
         globe,
         waypoint_file,
         key_query: String::new(),

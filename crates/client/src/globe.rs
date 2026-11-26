@@ -168,7 +168,7 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
     (out, relief)
 }
 
-/// What the globe's picture shows (ADR 0239, "The map's view modes"): the ground as it looks, or one field of the
+/// What the globe's picture shows (ADR 0241, "The map's view modes"): the ground as it looks, or one field of the
 /// bake or the air painted over the same relief. Tab or the tabs on the map's page switch it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Mode {
