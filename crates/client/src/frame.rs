@@ -949,8 +949,8 @@ impl App {
         let glass_args: Vec<DrawIndexed> = glass_args.into_iter().map(|a| a.1).skip(far).collect();
         still_args.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
         let still_args: Vec<DrawIndexed> = still_args.into_iter().map(|a| a.1).take(MAX_CHUNKS).collect();
-        // the water mesh when it changed, or the tide moved the sea in its tiles
-        self.water.retide(&self.world, self.start.elapsed().as_secs_f32());
+        // the water mesh when it changed
+        self.water.load_lava(&self.world, self.start.elapsed().as_secs_f32());
         let n = self.water.all.len().min(MAX_WQUADS);
         if std::mem::take(&mut self.water.changed) {
             // shortcut: past the cap the list is cut in map order, a far tile can go; when floods outgrow it

@@ -909,10 +909,13 @@ const SEA_HIGH: f64 = 40.0;
 /// Its mouth: its passage from where it first cuts into the ground and this many metres on, which may cut the soil
 /// band (the arch's lip).
 const SEA_LIP: usize = 5;
+/// A sea cave's floor over the mean sea, m: the hand-set highest tide it was cut at (ADR 0067's metre), kept when the
+/// tide became derived (ADR 0236 stage 2) so the caves of every generation stand as they did.
+const FLOOR_OVER_SEA: f64 = 1.0;
 
 /// A sea cave near (i, j) (generation 19, ADR 0225): from the start down the slope to the sea; there, if the ground a few
 /// metres back up the slope stands over the cave's roof and a block (a cliff, not a beach's gentle rise), a level passage
-/// runs from the water's edge into the cliff, its floor at the highest tide (`sky::TIDE_HIGH` over the sea: cut at the
+/// runs from the water's edge into the cliff, its floor `FLOOR_OVER_SEA` over the sea (cut at the
 /// waterline by the waves, dry but for the high water's edge), narrowing and lowering to half its mouth's width and
 /// height at its end, its heading wandering a little. It ends where less than the kind's `depth[0]` of ground stands
 /// over its roof past its mouth, where the host or its province ends, at water past its mouth, near a seam or the
@@ -948,7 +951,7 @@ fn sea_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j:
     }
     let (gx, gy) = p.grad(i, j);
     let a0 = gy.atan2(gx);
-    let f = sea + crate::sky::TIDE_HIGH;
+    let f = sea + FLOOR_OVER_SEA;
     // a cliff: somewhere 2 to 10 m up the slope the ground stands a block over the mouth's roof
     if !(2..=10).any(|d| b.ground_r(face, i + d as f64 * a0.cos(), j + d as f64 * a0.sin()) >= f + h0 + 1.0) {
         return;
