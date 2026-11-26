@@ -797,6 +797,20 @@ fn an_unnamed_leaver_leaves_its_things_lying() {
 }
 
 /// A save keeps the piles and the slots, and one from before slots puts what did not fit at its feet.
+/// What the rivers poured into stored water (ADR 0236 stage 1, `Liquids::poured`) is saved among the reaches' extras
+/// under `POURED` and read back into `poured`, not into a reach; a save without it reads 0.
+#[test]
+fn what_the_rivers_poured_is_saved() {
+    let (mut s, _links) = server_with(0);
+    s.world.water.poured = 12_345;
+    s.world.water.reach_extra.insert(7, -3);
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!((back.world.water.poured, back.world.water.reach_extra.get(&7), back.world.water.reach_extra.get(&engine::liquid::POURED)), (12_345, Some(&-3), None));
+    s.world.water.poured = 0;
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!((back.world.water.poured, back.snapshot().reaches.1.len()), (0, 1));
+}
+
 #[test]
 fn piles_and_slots_are_saved_and_old_counts_overflow_to_the_feet() {
     let (mut s, links) = server_with(1);
@@ -2176,7 +2190,7 @@ fn reeds_in_water_are_cut_and_the_water_is_unchanged() {
                         let (z, _, _) = engine::clutter::ground_under(b, &tile, f, i, j, engine::clutter::WADE)?;
                         let at = Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z) };
                         let th = engine::clutter::thing_at(w, at, 0.0, engine::clutter::VEGETATION[2], false, |_, _| true)?;
-                        (CLUTTER[th.row].wades && b.water_at(f, i, j).is_some_and(|w| z as f64 <= w.0)).then_some(at)
+                        (CLUTTER[th.row].wades && b.water_at(f, i, j).is_some_and(|w| (z as f64) < w.0)).then_some(at)
                     })
             })
         })

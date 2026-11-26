@@ -139,6 +139,12 @@ pub trait Ground {
     /// The four neighbouring columns as [-i, +i, -j, +j] in this column's own frame, so slot `k ^ 1` is
     /// straight on from slot `k` (none at the edge of a test box).
     fn neighbours(&self, c: Col) -> [Option<Col>; 4];
+    /// Whether column c's world is of real water (ADR 0236 stage 1, generation 21): a river's flow poured into
+    /// stored water is counted as carried in (`Liquids::poured`), not lent by its reach's account, and water a block
+    /// displaced rises into the gap above it, none booked to the sea's or a lake's account (0071's rule goes).
+    fn real_water(&self, _c: Col) -> bool {
+        false
+    }
     /// The account the open water of column `c` books against: a reach of a river or a lake, or `SEA`.
     fn reach(&self, _c: Col) -> u32 {
         SEA
@@ -329,6 +335,8 @@ fn steady_speed(dh: i64, f: i32, g: f64) -> i32 {
 
 /// The open sea's account (`Ground::reach`).
 pub const SEA: u32 = u32::MAX;
+/// The key `Liquids::poured` is saved under among the reaches' extras (no reach has it).
+pub const POURED: u32 = u32::MAX - 1;
 /// The wire's dead band: water this close to generation is generation (a reach's patch is forgotten).
 pub const DEAD: i64 = U / 64;
 
@@ -519,6 +527,17 @@ pub struct Liquids {
     pub reach_extra: std::collections::BTreeMap<u32, i64>,
     /// Water rain brought into the reaches (`rain`): counted, as water carried in.
     pub rained: i64,
+    /// Water a river's baked flow poured into stored water where it enters it (ADR 0236 stage 1, `Ground::real_water`):
+    /// counted, as water carried in. Saved among the reaches' as `POURED`'s.
+    pub poured: i64,
+    /// The lakes that spill over a drop held stored (`World::store_falls`), by account: never forgotten for matching
+    /// generation, so a fall lake that has not spilt yet is not given back. Not saved: the next `store_falls` holds them
+    /// again.
+    /// (false: a lake looked at that does not, or is too big to hold.)
+    pub falls: std::collections::BTreeMap<u32, bool>,
+    /// Rivers' baked flow poured into stored water no river column carries in (a fall lake's inflow, `store_falls`):
+    /// (column, units a second), counted in `poured`. Not saved: `store_falls` sets them again.
+    pub pours: Vec<(Col, i64)>,
     /// The rain each reach holds (W5, ADR 0059): kept apart from `reach_extra`, which also carries what the
     /// reach lends its live water and gets back, so the rain's flow (`reach_flow`) never feeds on itself. Live
     /// water upstream is poured it on top of generation's dry-weather base; the rest runs down to the sea.
@@ -675,7 +694,7 @@ impl Liquids {
     pub fn counted(&self) -> i64 {
         // (generation's water in caves under the table is `gen_other`'s, ADR 0190: 0 in a world without one)
         let caves = self.gen_other.get(&crate::fluids::WATER).copied().unwrap_or(0);
-        self.total() - self.gen_total - caves + self.sea_extra + self.reach_extra.values().sum::<i64>() + self.rain_held.values().sum::<i64>() - self.rained + self.ground_extra
+        self.total() - self.gen_total - caves + self.sea_extra + self.reach_extra.values().sum::<i64>() + self.rain_held.values().sum::<i64>() - self.rained - self.poured + self.ground_extra
     }
     /// The aquifer's own ledger (ADR 0190): its touched cells' water off rest and what they owe their wells, less what
     /// the rest round them gave and what it took in from stored water, in micro-units: always 0.
@@ -1155,6 +1174,25 @@ impl Liquids {
         }
     }
 
+    /// The open node of column c's water, if it is stored and has one.
+    pub fn column_open(&self, c: Col) -> Option<u32> {
+        self.cols.get(&c)?.iter().copied().find(|&a| self.nodes[a as usize].ceil == OPEN && self.nodes[a as usize].kind == crate::fluids::WATER)
+    }
+    /// Pours `units` of water onto node a, counted as carried in (`poured`), and sends it.
+    pub fn lift(&mut self, a: u32, units: i64) {
+        let n = &mut self.nodes[a as usize];
+        n.water += units;
+        self.poured += units;
+        let c = n.col;
+        self.dirty.insert(c, ());
+    }
+    /// Wakes column c's stored nodes, if it has any.
+    pub fn wake_col(&mut self, c: Col) {
+        for a in self.cols.get(&c).cloned().unwrap_or_default() {
+            self.wake(a);
+        }
+    }
+
     /// Stores column `c` (with the water generation gives it) if it is not stored yet.
     pub fn materialize(&mut self, g: &impl Ground, c: Col) {
         if self.cols.contains_key(&c) {
@@ -1204,7 +1242,7 @@ impl Liquids {
                 let gl = f as i64 * U;
                 let part = (hi.min(gl) - lo.max(below)).max(0);
                 // (only what lay under generation's level: water standing over it, poured or carried, still rises)
-                let sunk = if kind == crate::fluids::WATER && glo < ghi && gl >= ghi && g.river(c).is_none() { (hi.min(gl).min(ghi) - lo.max(below)).max(0) } else { 0 };
+                let sunk = if kind == crate::fluids::WATER && !g.real_water(c) && glo < ghi && gl >= ghi && g.river(c).is_none() { (hi.min(gl).min(ghi) - lo.max(below)).max(0) } else { 0 };
                 self.book(g.reach(c), sunk);
                 self.put(g, c, &mut stacks[k], part - sunk, kind);
                 below = if cl == OPEN { i64::MAX } else { cl as i64 * U };
@@ -2008,6 +2046,17 @@ impl Liquids {
         self.awake.sort_unstable();
         self.awake.dedup();
         self.open_ends(g, true);
+        // the poured flows, exact over each second
+        let s = (self.steps % 60) as i64;
+        for k in 0..self.pours.len() {
+            let (c, per_s) = self.pours[k];
+            let u = per_s * (s + 1) / 60 - per_s * s / 60;
+            let Some(a) = self.column_open(c) else { continue };
+            if u > 0 {
+                self.lift(a, u);
+                self.wake(a);
+            }
+        }
         self.awake.sort_unstable();
         self.awake.dedup();
         // the runoff a live river column gathers, from its reach's account
@@ -2526,7 +2575,11 @@ impl Liquids {
             if let Some(a) = open {
                 for (q, acct) in feed {
                     self.nodes[a as usize].water += q;
-                    self.book(acct, -q);
+                    if g.real_water(c) {
+                        self.poured += q;
+                    } else {
+                        self.book(acct, -q);
+                    }
                 }
                 for (q, acct) in rainfed {
                     let held = self.rain_held.get_mut(&acct).map_or(0, |x| *x);
@@ -2588,6 +2641,9 @@ impl Liquids {
                 }
             }
             if !ok || !open {
+                continue;
+            }
+            if !self.falls.is_empty() && body.iter().any(|&a| self.falls.get(&river_of(&mut self.river_at, g, self.nodes[a as usize].col).0) == Some(&true)) {
                 continue;
             }
             keep.extend(kept);

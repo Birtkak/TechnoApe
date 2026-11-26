@@ -157,10 +157,13 @@ impl Server {
         water.aquifer = save.ground.2.iter().cloned().collect();
         (s.made, s.removed, water.sea_extra) = (save.made, save.removed, save.sea_extra);
         water.rained = save.reaches.0;
-        water.reach_extra = save.reaches.1.iter().copied().collect();
+        water.reach_extra = save.reaches.1.iter().copied().filter(|r| r.0 != engine::liquid::POURED).collect();
+        water.poured = save.reaches.1.iter().find(|r| r.0 == engine::liquid::POURED).map_or(0, |r| r.1);
         water.rain_held = save.rain.0.iter().copied().collect();
         water.steps = save.rain.2;
         s.tick0 = save.tick;
+        // the stored lakes that fall are held and fed again (ADR 0236 stage 1; not saved)
+        s.world.restore_falls();
         // the air carries on from the save; an older save on a map with a climate starts from the map's
         if let (Some(state), Some(m)) = (&save.air, s.world.bodies[0].map().filter(|m| m.climate.is_some())) {
             match engine::weather::Weather::new(m.climate.as_ref().unwrap(), Some(state), s.world.sky.year) {
@@ -252,7 +255,8 @@ impl Server {
             sea_extra: self.world.water.sea_extra,
             tick: self.tick0.wrapping_add(self.tick),
             air: self.weather.as_ref().map(|w| w.state()),
-            reaches: (self.world.water.rained, self.world.water.reach_extra.iter().map(|(&a, &x)| (a, x)).collect()),
+            // (what the rivers poured, ADR 0236 stage 1, among them under a key no reach has: no new tail)
+            reaches: (self.world.water.rained, self.world.water.reach_extra.iter().map(|(&a, &x)| (a, x)).chain((self.world.water.poured != 0).then_some((engine::liquid::POURED, self.world.water.poured))).collect()),
             // after `air`: its `state` takes a job in flight back, which `pending` then names
             rain: (self.world.water.rain_held.iter().map(|(&a, &x)| (a, x)).collect(), self.weather.as_ref().and_then(|w| w.pending(self.tick)), self.world.water.steps),
             held: save::Held { items: ITEMS.table(), piles: self.piles.iter().map(|(k, p)| (unkey(*k), p.slots.clone())).collect(), taken: self.taken.iter().map(|(k, y)| (unkey(*k), *y)).collect(), furnaces: self.furnaces.iter().map(|(k, f)| (unkey(*k), f.clone())).collect() },

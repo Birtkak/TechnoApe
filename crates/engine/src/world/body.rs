@@ -266,6 +266,8 @@ impl Body {
         }
         let Some(w) = b.map.water(face as usize, mx, my, d.unwrap_or_else(|| self.dir(face as usize, ci, cj))) else { return sea };
         let top = self.layer_of(self.radius - SEA_DEPTH + w.level as f64);
+        // a lake stands at a whole layer from generation 21, the top of the sill that holds it (`sill`)
+        let top = if self.gen >= LAKE_SILLS && b.map.lines.reaches.get(w.reach as usize).is_some_and(|r| r.lake) { top.floor() } else { top };
         if sea.is_some_and(|s| s.0 >= top) {
             return sea;
         }
@@ -277,6 +279,108 @@ impl Body {
     /// The surface radius at face point (i, j) in columns, d its direction, for chunks of `level`: from the
     /// map's mip whose cells are about as wide as the columns, plus the detail; or the noise land.
     pub(crate) fn height_at(&self, face: usize, i: f64, j: f64, d: DVec3, level: u8) -> f64 {
+        let h = self.height_raw(face, i, j, d, level);
+        if level == 0 && self.gen >= LAKE_SILLS && self.baked.is_some() {
+            let (i, j) = (i.floor() as i32, j.floor() as i32);
+            if let Some((top, drop)) = self.sill(face, i, j, h) {
+                // a lip over a fall is ragged: 0 to 2 blocks over the lake, so it spills through its notches
+                // (every third column along a lip is a notch, so a narrow outlet always spills)
+                let bump = if drop && (i + j).rem_euclid(3) != 0 { (self.sill_noise(face, i, j, 7.0, 503.0) * 2.5).floor().max(0.0) } else { 0.0 };
+                return h.max(self.layer_r(top + bump));
+            }
+            if let Some(f) = self.sill_face(face, i, j, h) {
+                return h.max(f);
+            }
+        }
+        h
+    }
+    /// A lake column's sill (ADR 0236 stage 1, generation 21): where a lake's water stands over column (i, j) of
+    /// `face`, its ground at radius `h`, and a neighbour neither holds that lake nor has ground as high as its top (a
+    /// lower shore, a river's bed in or out, the sea's floor), the column is raised to the lake's top (a layer), so no
+    /// lake stands over a rim that would not hold it: stored and stepped, it keeps its level. `drop`: a neighbour lies
+    /// `FALL_M` or more under it, the sill is the lip of a fall. shortcut: a neighbour across a face's seam is not
+    /// looked at; a lake at a seam may leak there.
+    fn sill(&self, face: usize, i: i32, j: i32, h: f64) -> Option<(f64, bool)> {
+        let b = self.baked.as_ref()?;
+        let wet = |i: i32, j: i32, h: f64| self.water_at(face as u8, i, j).filter(|w| w.0 > self.first_air(h) as f64);
+        let (top, acct, _) = wet(i, j, h)?;
+        if !b.map.lines.reaches.get(acct as usize).is_some_and(|r| r.lake) {
+            return None;
+        }
+        let mut low: Option<f64> = None;
+        for (x, y) in [(i - 1, j), (i + 1, j), (i, j - 1), (i, j + 1)] {
+            if !(0..self.n).contains(&x) || !(0..self.n).contains(&y) {
+                continue;
+            }
+            let (ci, cj) = (x as f64 + 0.5, y as f64 + 0.5);
+            let hn = self.height_raw(face, ci, cj, self.dir(face, ci, cj), 0);
+            // (by its ground alone: a river's water does not hold a lake, it runs off once stored)
+            if wet(x, y, hn).is_some_and(|w| w.1 == acct) {
+                continue;
+            }
+            let g = self.first_air(hn) as f64;
+            if g < top {
+                low = Some(low.map_or(g, |l| l.min(g)));
+            }
+        }
+        low.map(|l| (top, top - l >= crate::world::falls::FALL_M))
+    }
+    /// The face under a fall's lip (the developer, 2026-11-26: "make it look like natural rock"): a dry column within
+    /// `FACE_REACH` columns of a lip (`sill` with a drop) and under it is raised to a ragged, stepped slope down from
+    /// the lip, `d` columns out 2 to 6 m a column lower with a metre and a half of wobble, so the face weathers back in
+    /// ledges and meets the canyon's walls; it stays under the lake's top, so the lake still holds and spills over the
+    /// steps. Its rock is the ground's own at that height. None elsewhere (one bit and a few river lines away from a lake).
+    fn sill_face(&self, face: usize, i: i32, j: i32, h: f64) -> Option<f64> {
+        let b = self.baked.as_ref()?;
+        let s = b.map.m as f64 / self.n as f64;
+        let (x, y) = self.map_xy(s, i as f64 + 0.5, j as f64 + 0.5);
+        let (cx, cy) = (x.floor() as i32, y.floor() as i32);
+        // (a lake's cells round it standing over it: a river's bank is never a fall's face)
+        let m = b.map.m as i32;
+        let l = &b.map.lines;
+        let hi = (cx - 1..=cx + 1).flat_map(|x| (cy - 1..=cy + 1).map(move |y| (x, y))).filter_map(|(x, y)| {
+            let (f, x, y) = fold(face, x, y, m);
+            l.lake_of.get(&((f as u32 * b.map.m + y as u32) * b.map.m + x as u32)).map(|&k| l.lake_level[k as usize])
+        }).fold(f32::MIN, f32::max);
+        if (hi as f64) < h - (self.radius - SEA_DEPTH) + 1.0 {
+            return None;
+        }
+        if self.water_at(face as u8, i, j).is_some_and(|w| w.0 > self.first_air(h) as f64) {
+            return None;
+        }
+        for d in 1..=FACE_REACH {
+            for (dx, dy) in (-d..=d).flat_map(|a| (-d..=d).map(move |e| (a, e))).filter(|&(a, e)| a.abs().max(e.abs()) == d) {
+                let (x, y) = (i + dx, j + dy);
+                if !(0..self.n).contains(&x) || !(0..self.n).contains(&y) {
+                    continue;
+                }
+                let (ci, cj) = (x as f64 + 0.5, y as f64 + 0.5);
+                let hx = self.height_raw(face, ci, cj, self.dir(face, ci, cj), 0);
+                if let Some((top, true)) = self.sill(face, x, y, hx) {
+                    let slope = 4.0 + 2.0 * self.sill_noise(face, i, j, 11.0, 601.0);
+                    let wobble = 0.75 * (1.0 + self.sill_noise(face, i, j, 3.0, 709.0));
+                    let t = self.layer_r(top) - d as f64 * slope - wobble;
+                    return (t > h).then_some(t);
+                }
+            }
+        }
+        None
+    }
+    /// Whether the column at face point (i, j), d its direction, its ground at radius `h`, is a lake's sill or a fall's
+    /// face (generation 21): its ground raised over its own (`height_raw`). Bare rock, no plant. One bit away from water.
+    pub(super) fn lip(&self, face: usize, i: f64, j: f64, d: DVec3, h: f64) -> bool {
+        let Some(b) = &self.baked else { return false };
+        let (x, y) = self.map_xy(b.map.m as f64 / self.n as f64, i, j);
+        self.gen >= LAKE_SILLS && b.map.maybe_wet(face, x, y) && h > self.height_raw(face, i.floor() + 0.5, j.floor() + 0.5, d, 0) + 0.01
+    }
+    /// The jitter noise (24 m) at column (i, j) read at wavelength `w` metres, offset `k` so each is its own field.
+    fn sill_noise(&self, face: usize, i: i32, j: i32, w: f64, k: f32) -> f64 {
+        let Some(b) = &self.baked else { return 0.0 };
+        let p = self.dir(face, i as f64 + 0.5, j as f64 + 0.5) * self.radius;
+        b.jitter.get_noise_3d((p.x * 24.0 / w) as f32 + k, (p.y * 24.0 / w) as f32 - k, (p.z * 24.0 / w) as f32 + 2.0 * k) as f64
+    }
+    /// `height_at` without the lakes' sills.
+    fn height_raw(&self, face: usize, i: f64, j: f64, d: DVec3, level: u8) -> f64 {
         let Some(b) = &self.baked else { return self.height(d) };
         let s = b.map.m as f64 / self.n as f64;
         let k = (level as i32 - (1.0 / s).log2().round() as i32).max(0) as usize;
@@ -497,7 +601,7 @@ impl Body {
     /// `ground_at` and the biome it is of (0 on a planet with no map).
     pub(crate) fn ground_biome_at(&self, face: usize, i: f64, j: f64, d: DVec3, h: f64) -> ([u16; 3], u8) {
         let Some(b) = &self.baked else { return (self.ground, 0) };
-        self.ground_biome_from(b, face, i, j, d, h, self.map_point(b, i, j, d))
+        self.ground_biome_from(b, face, i, j, d, h, self.map_point(b, i, j, d), true)
     }
     /// The jittered point of face point (i, j) in columns and in the map's cells: what the ground's and the
     /// rock's lookups both start from (two noise reads and a look at the grid's warp).
@@ -507,7 +611,9 @@ impl Body {
         (x, y, mx, my)
     }
     /// `ground_biome_at` from the column's `map_point`.
-    pub(super) fn ground_biome_from(&self, b: &Baked, face: usize, i: f64, j: f64, d: DVec3, h: f64, (x, y, mx, my): (f64, f64, f64, f64)) -> ([u16; 3], u8) {
+    /// `fine`: `h` is the column's level-0 height (a far tile's is its mip's).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn ground_biome_from(&self, b: &Baked, face: usize, i: f64, j: f64, d: DVec3, h: f64, (x, y, mx, my): (f64, f64, f64, f64), fine: bool) -> ([u16; 3], u8) {
         let biome = b.map.biome(face, mx, my);
         // a live volcano's upper cone is bare basalt (`volcano::BARE`)
         if !b.craters.is_empty() && self.bare_cone(face as u8, i.floor() as i32, j.floor() as i32) {
@@ -518,6 +624,12 @@ impl Body {
         let roll = unit(mix(b.seed ^ cell ^ (face as u64) << 56));
         if let Some(bed) = self.bed(b, face, i, j, d, h, biome, row.ground) {
             return ([bed[0], bed[1], row.ground[2]], biome);
+        }
+        // a lake's sill and a fall's face are the province's rock, its strata, to the top (at full detail: a far
+        // tile's mip height is not the column's)
+        if fine && self.lip(face, i, j, d, h) {
+            let rock = self.rock_at(face, i, j, d);
+            return ([ROCKS.at(rock, (h - 0.5) as f32, row.ground[2]), ROCKS.at(rock, (h - 2.0) as f32, row.ground[2]), row.ground[2]], biome);
         }
         ([row.top(roll, (h - (self.radius - SEA_DEPTH)) as f32), self.cliff_band(b, face, i, j, d, h, row.ground), row.ground[2]], biome)
     }
@@ -624,8 +736,13 @@ impl Body {
         if z as f64 <= self.sea? {
             return None;
         }
+        // nor on a lake's sill or a fall's face: bare rock
+        if self.lip(face, i as f64 + 0.5, j as f64 + 0.5, d, h) {
+            return None;
+        }
         // nor in a river or a lake (W5)
-        if self.water_at(face as u8, i, j).is_some_and(|w| z as f64 <= w.0) {
+        // (from generation 21 a lake's top is a whole layer: the cell at it is dry)
+        if self.water_at(face as u8, i, j).is_some_and(|w| z as f64 <= w.0 && (self.gen < LAKE_SILLS || (z as f64) < w.0)) {
             return None;
         }
         // nor in a volcano's crater, nor with its crown over it (a map of version 9 on): its lava lies in the gaps

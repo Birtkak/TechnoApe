@@ -200,6 +200,31 @@ fn a_bucket_in_the_sea_stays_local() {
     assert_eq!((w.water.stored(), w.water.counted()), (0, 4 * U));
 }
 
+/// ADR 0236 stage 1 (generation 21): a block placed in the sea displaces its water into the gap over it and on into
+/// the neighbours, none booked to the sea's account (0071's rule booked the part under the sea's level): right after
+/// the placing every unit is in stored water, and once settled none stands on the block as a puddle over the sea.
+#[test]
+fn a_block_placed_in_the_sea_books_nothing_and_leaves_no_puddle() {
+    let mut w = World::with_grid(1536, 512, 1, None, None, 0.0, GENERATION);
+    let b = &w.bodies[0];
+    let (i, j) = (0..b.n).step_by(2).flat_map(|i| (0..b.n).step_by(2).map(move |j| (i, j))).find(|&(i, j)| b.height(b.dir(2, i as f64 + 0.5, j as f64 + 0.5)) < b.radius - 7.0).unwrap();
+    let c = Col::new(0, 2, i, j);
+    let (lo, hi) = w.ground().generated(c);
+    // (the layer the sea's surface is in: 0071 booked the part of it under the surface)
+    let z = (hi / U) as i32;
+    let at = Block { body: 0, face: 2, pos: IVec3::new(i, j, z) };
+    w.set_block(at, BLOCKS.id("stone"));
+    w.regap(at);
+    assert_eq!((w.water.sea_extra, w.water.total() - w.water.generated_total()), (0, 0), "nothing booked: the displaced water is stored ({lo}..{hi})");
+    for _ in 0..60 * 30 {
+        w.step_water();
+    }
+    assert_eq!(w.water.counted(), 0, "settled, every unit counted");
+    let over: i64 = w.water.column(c).map_or(0, |ns| ns.filter(|n| n.floor > z).map(|n| n.water).sum());
+    let gen_over = (hi - (z as i64 + 1) * U).max(0);
+    assert!((over - gen_over).abs() <= U / 16, "{over} units over the block, the sea's {gen_over}");
+}
+
 /// A block placed in the sea, at the surface and on the bed, then dug again (the developer, 2026-11-12:
 /// "water also behaved weird when you placed blocks inside it", ADR 0071): the water it pushes out is
 /// counted, none stands on the block, the sea around stays level, and once it is dug the sea closes over
