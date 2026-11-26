@@ -24,8 +24,9 @@ pub const DEFAULT: Strike = Strike { size: 1.9, speed: 1000.0, angle: 30.0 };
 pub const IMPACTOR: &str = "iron-nickel";
 const IMPACTOR_RHO: f64 = 7800.0;
 const GROUND_RHO: f64 = crate::rigid::BLOCK_KG;
-/// The largest crater dug (m across): its edits are one tick's.
-pub const MAX_DIAMETER: f64 = 80.0;
+/// The largest crater dug (m across): its edits are one tick's. An 80 m one stalled the server 3.1 s and a frame
+/// 131 ms (36k cells, 2026-11-26); until the dig runs on a worker in the countdown (perf-debt.md), 40 m.
+pub const MAX_DIAMETER: f64 = 40.0;
 /// Blocks thrown as bodies at most; the rest is laid at once. 500 ejecta cost the solver 3.5 ms a tick (ADR 0226).
 pub const THROWN: usize = 160;
 /// A simple crater's depth over its diameter (its bowl, rim to floor).
@@ -100,10 +101,15 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
     let mut rng = Rng(seed);
     let body = &world.bodies[hit.body as usize];
     let n = body.n;
-    // the ground's top cell in a column: what stands over it (a tree, a build) is flattened by the blast
+    // the ground's top cell in a column: what stands over it (a tree, a build) is flattened by the blast; under the
+    // generated surface where that was dug (a pit, an earlier crater: the review)
     let ground = |face: u8, i: i32, j: i32| {
-        let r = world.column_height(Block { body: hit.body, face, pos: IVec3::new(i, j, 0) });
-        (body.layer_of(r) - 0.5).floor() as i32
+        let at = |z: i32| Block { body: hit.body, face, pos: IVec3::new(i, j, z) };
+        let mut z = (body.layer_of(world.column_height(at(0))) - 0.5).floor() as i32;
+        while z > 0 && !BLOCKS.solid(world.block(at(z))) {
+            z -= 1;
+        }
+        z
     };
     // a meteorite goes through a tree's crown to the ground
     let hit = Block { pos: IVec3::new(hit.pos.x, hit.pos.y, hit.pos.z.min(ground(hit.face, hit.pos.x, hit.pos.y))), ..hit };
@@ -179,7 +185,8 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
     // sideways along the flight's own heading, a little (an oblique strike throws more downrange)
     let ahead = (dir - up * dir.dot(up)).normalize_or_zero();
     for (k, &(b, m, _, r)) in solid.iter().enumerate() {
-        if k % every == 0 && thrown.len() < THROWN {
+        // (not from the impactor's cells, whose iron a body would start inside: the review)
+        if k % every == 0 && thrown.len() < THROWN && !floor_cells.contains(&b) {
             let c = world.block_centre(b);
             let side = (c - p) - up * (c - p).dot(up);
             let out = if side.length() > 0.3 {
@@ -218,6 +225,8 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
         }
     }
     cols.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    // (a crater of 0.6 m or more always has columns round it; none would lose what was dug)
+    debug_assert!(!cols.is_empty());
     let weight: Vec<f64> = cols.iter().map(|c| (radius / c.1).powi(3)).collect();
     let (on_ground, buried) = (share(&weight, lay.len()), share(&weight, standing.len()));
     let (mut next, mut under) = (lay.into_iter(), standing.into_iter());
@@ -316,5 +325,63 @@ mod tests {
 impl PartialEq for Crater {
     fn eq(&self, o: &Self) -> bool {
         (self.radius, self.depth, &self.edits, &self.thrown, self.dug, self.laid, self.impactor) == (o.radius, o.depth, &o.edits, &o.thrown, o.dug, o.laid, o.impactor)
+    }
+}
+
+#[cfg(test)]
+mod review {
+    use super::*;
+
+    fn place(w: &World) -> (Block, DVec3) {
+        let d = DVec3::new(0.3, 0.5, 0.8).normalize();
+        let top = w.air_over_ground(0, d);
+        (Block { pos: top.pos - IVec3::Z, ..top }, -d)
+    }
+
+    /// (the review) a large slow impactor's floor cells are many: none of them is thrown from, a body would start
+    /// inside its iron
+    #[test]
+    fn nothing_is_thrown_from_the_impactor_s_cells() {
+        let w = World::new(512, 32, 5);
+        let (hit, dir) = place(&w);
+        let c = dig(&w, hit, &Strike { size: 6.0, speed: 100.0, angle: 10.0 }, dir, 3);
+        let iron = BLOCKS.id(IMPACTOR);
+        let irons: HashSet<Block> = c.edits.iter().filter(|e| e.1 == iron).map(|e| e.0).collect();
+        assert!(irons.len() > 20, "{}", irons.len());
+        let from_iron = c.thrown.iter().filter(|t| irons.contains(&w.block_at(t.pos))).count();
+        assert_eq!(from_iron, 0, "of {} thrown", c.thrown.len());
+    }
+
+    /// (the review) a blanket column dug before (a pit, an earlier crater) gets its pile on what is left of its
+    /// ground, not hanging over the hole
+    #[test]
+    fn the_blanket_lies_on_ground_already_dug() {
+        let mut w = World::new(512, 32, 5);
+        let (hit, dir) = place(&w);
+        let r = dig(&w, hit, &DEFAULT, dir, 3).radius;
+        // a pit 4 deep over a ring of columns just outside the rim
+        let n = w.bodies[0].n;
+        let mut pits = Vec::new();
+        for di in -(r as i32 + 4)..=(r as i32 + 4) {
+            for dj in -(r as i32 + 4)..=(r as i32 + 4) {
+                let (f, i, j) = fold(hit.face as usize, hit.pos.x + di, hit.pos.y + dj, n);
+                let col = Block { body: 0, face: f as u8, pos: IVec3::new(i, j, 0) };
+                let d = w.block_centre(Block { pos: IVec3::new(i, j, hit.pos.z), ..col }) - w.block_centre(hit);
+                if (r * 1.1..r * 1.4).contains(&d.length()) {
+                    let top = w.air_over_ground(0, w.bodies[0].dir(f, i as f64 + 0.5, j as f64 + 0.5));
+                    for z in 1..=4 {
+                        w.set_block(Block { pos: top.pos - IVec3::Z * z, ..top }, AIR);
+                    }
+                    pits.push(top);
+                }
+            }
+        }
+        let c = dig(&w, hit, &DEFAULT, dir, 3);
+        for &(b, m) in &c.edits {
+            w.set_block(b, m);
+        }
+        let floating = c.edits.iter().filter(|e| e.1 != AIR && w.block(Block { pos: e.0.pos - IVec3::Z, ..e.0 }) == AIR).count();
+        assert!(!pits.is_empty());
+        assert_eq!(floating, 0, "blocks laid over air");
     }
 }
