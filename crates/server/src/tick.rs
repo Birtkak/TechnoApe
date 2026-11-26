@@ -423,8 +423,13 @@ impl Server {
         }
         // rigid bodies (ADR 0226): they move, and debris at rest goes back into the grid as this tick's edits, so the
         // falls below wake over it
-        let moving: Vec<u32> = self.rigid.list.iter().filter(|b| !b.asleep).map(|b| b.id).collect();
+        for (b, _) in &changed {
+            self.rigid.wake_near(&self.world, *b);
+        }
+        let was: Vec<u32> = self.rigid.list.iter().filter(|b| !b.asleep).map(|b| b.id).collect();
         self.rigid.step(&self.world);
+        // a body that moved this tick: awake as it began, or woken in it by a strike
+        let moving: Vec<u32> = self.rigid.list.iter().filter(|b| !b.asleep || was.contains(&b.id)).map(|b| b.id).collect();
         self.rigid.settle(&mut self.world, &mut changed);
         // loose blocks wake where this tick's edits changed the world, then fall and slide (ADR 0079), through
         // a player too: `live` takes the breath of one buried to the eyes

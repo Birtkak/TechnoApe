@@ -348,6 +348,10 @@ impl Server {
         if let Some(w) = &self.weather {
             h = fnv(h, &w.view().hash.to_le_bytes());
         }
+        // the rigid bodies (ADR 0227), when there are any, so a replay sees one go astray before it settles
+        if !self.rigid.list.is_empty() {
+            h = fnv(h, &self.rigid.hash().to_le_bytes());
+        }
         let w = &self.world.water;
         h = fnv(h, &postcard::to_allocvec(&(w.all(), self.made, self.removed, w.sea_extra, &w.reach_extra, &w.rain_held, w.rained)).unwrap());
         for p in self.absent.values() {

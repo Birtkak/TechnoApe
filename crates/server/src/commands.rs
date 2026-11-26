@@ -1,6 +1,9 @@
 //! Server: animals sent to players, chat and the commands.
 use super::*;
 
+/// Bodies `/body` makes at most at once (ADR 0227).
+const MAX_BODIES: usize = 64;
+
 impl Server {
     /// Each client's animal deltas (ADR 0083): those within `SEE` new to it, moved over 2 cm or doing
     /// something else, and the ids it no longer sees.
@@ -339,6 +342,13 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 // an n-cube body dropped a few metres ahead (ADR 0226): debris snaps into the grid at rest, a build
                 // stays a body
                 let usage = "usage: /body <n 1-8> [block] [build]";
+                // it makes blocks from nothing, and each costs the tick: creative's, and only so many at once
+                if !self.clients[i].creative {
+                    return "/body is creative's: /playmode creative first".into();
+                }
+                if self.rigid.list.len() >= MAX_BODIES {
+                    return format!("already {MAX_BODIES} bodies: wait for the debris to settle");
+                }
                 let Some(n) = w.get(1).and_then(|s| s.parse::<i32>().ok()).filter(|n| (1..=8).contains(n)) else {
                     return usage.into();
                 };

@@ -501,6 +501,9 @@ impl Bodies {
                 *d = d.max(r.depth);
             }
         }
+        let touching: BTreeSet<(u32, u32)> = deep.keys().map(|&(a, b)| (self.list[a].id, self.list[b].id)).collect();
+        // a pair apart (or gone) leaves the set, so it never grows and a pair that meets again starts on its faces
+        self.deep.retain(|k| touching.contains(k));
         for (&(a, b), &d) in &deep {
             let k = (self.list[a].id, self.list[b].id);
             if d > DEEP {
@@ -609,9 +612,16 @@ impl Bodies {
                         let open = |t: &Block| world.block(*t) == AIR && !plan.iter().any(|(p, _)| p == t);
                         // the nearest open cell of the 27 round its middle (a column is 0.7 to 1 m, a body's block
                         // 1 m: two blocks may ask for one cell), else the first open one over it
-                        let mut round: Vec<Block> = (0..27).map(|k| Block { pos: at.pos + IVec3::new(k % 3 - 1, (k / 3) % 3 - 1, k / 9 - 1), ..at }).collect();
+                        // past a face's edge a cell folds onto its neighbour face, as `Ground::solid` asks it
+                        let n = world.bodies[at.body as usize].n;
+                        let real = |d: IVec3| {
+                            let p = at.pos + d;
+                            let (f, i, j) = fold(at.face as usize, p.x, p.y, n);
+                            (p.z >= 0).then_some(Block { face: f as u8, pos: IVec3::new(i, j, p.z), ..at })
+                        };
+                        let mut round: Vec<Block> = (0..27).filter_map(|k| real(IVec3::new(k % 3 - 1, (k / 3) % 3 - 1, k / 9 - 1))).collect();
                         round.sort_by(|p, q| world.block_centre(*p).distance(wp).total_cmp(&world.block_centre(*q).distance(wp)));
-                        let free = round.into_iter().find(|t| open(t)).or_else(|| (2..8).map(|k| Block { pos: at.pos + IVec3::Z * k, ..at }).find(|t| open(t)));
+                        let free = round.into_iter().find(|t| open(t)).or_else(|| (2..8).filter_map(|k| real(IVec3::Z * k)).find(|t| open(t)));
                         match free {
                             Some(t) => plan.push((t, m)),
                             None => ok = false,
@@ -631,6 +641,17 @@ impl Bodies {
             }
         }
         self.list = keep;
+    }
+
+    /// Wakes the sleeping bodies near cell `b`, whose ground just changed.
+    pub fn wake_near(&mut self, world: &World, b: Block) {
+        let p = world.block_centre(b);
+        for body in &mut self.list {
+            if body.asleep && (body.pos - p).length() < body.shape().radius + 1.5 {
+                body.asleep = false;
+                body.idle = 0.0;
+            }
+        }
     }
 
     /// Removes body `id`; whether it was there.
@@ -835,6 +856,64 @@ mod tests {
         let distinct: BTreeSet<_> = changed.iter().map(|(b, _)| (b.face, b.pos.to_array())).collect();
         assert_eq!(distinct.len(), 8, "8 cells, none twice");
         assert_eq!(bodies.take_news().1, vec![id]);
+    }
+
+    /// Debris at rest across a cube face's edge snaps into real cells of both faces, never into a column past the
+    /// edge (review of 0227: a cell on no face was written, lost, and its tick's edits refused by every client).
+    #[test]
+    fn debris_across_a_face_edge_snaps_into_real_cells() {
+        let mut w = World::new(512, 32, 5);
+        let n = w.bodies[0].n;
+        let g = w.air_over_ground(0, DVec3::new(1.0, 0.999, 0.2).normalize());
+        let base = Block { pos: g.pos + IVec3::Z * 12, ..g };
+        let stone = BLOCKS.id("stone");
+        for di in -6..=6 {
+            for dj in -6..=6 {
+                let (f, i, j) = fold(base.face as usize, base.pos.x + di, base.pos.y + dj, n);
+                w.set_block(Block { body: 0, face: f as u8, pos: IVec3::new(i, j, base.pos.z) }, stone);
+            }
+        }
+        let over = Block { pos: base.pos + IVec3::Z, ..base };
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let mut bodies = Bodies::default();
+        let (d, c) = cube(3);
+        bodies.spawn(d, c, w.block_centre(over) + up * 2.0, turn, true);
+        run(&mut bodies, &w, 4.0);
+        let mut changed = vec![];
+        bodies.settle(&mut w, &mut changed);
+        assert_eq!(changed.len(), 27);
+        let faces: BTreeSet<u8> = changed.iter().map(|(b, _)| b.face).collect();
+        assert!(faces.len() > 1, "it lies across the edge: {faces:?}");
+        for (b, _) in &changed {
+            assert!((0..n).contains(&b.pos.x) && (0..n).contains(&b.pos.y), "{b:?} is on no face");
+            assert_eq!(w.block(*b), stone);
+        }
+    }
+
+    /// A sleeping body wakes when the ground under it changes (review of 0227: a build over a dug hole floated).
+    #[test]
+    fn a_sleeping_body_wakes_and_falls_when_its_floor_is_dug() {
+        let (mut w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let mut bodies = Bodies::default();
+        let (d, c) = cube(1);
+        bodies.spawn(d, c, w.block_centre(over) + up * 0.6, turn, false);
+        run(&mut bodies, &w, 2.0);
+        assert!(bodies.list[0].asleep);
+        // a hole 3 x 3 under it: a column of this small planet is narrower than the body's metre
+        for di in -1..=1 {
+            for dj in -1..=1 {
+                let under = Block { pos: over.pos + IVec3::new(di, dj, -1), ..over };
+                w.set_block(under, AIR);
+                bodies.wake_near(&w, under);
+            }
+        }
+        run(&mut bodies, &w, 1.0);
+        let body = &w.bodies[0];
+        let hgt = (bodies.list[0].pos - body.centre).length() - body.layer_r(over.pos.z as f64);
+        assert!(hgt < 0.0, "it fell into the hole: {hgt}");
     }
 
     #[test]

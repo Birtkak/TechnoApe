@@ -5881,6 +5881,8 @@ fn a_body_falls_debris_snaps_into_the_grid_and_a_build_is_saved() {
     let (pole, _) = on_land(&s);
     links[0].send(ToServer::Hello { name: "a".into() });
     links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links[0].send(ToServer::Chat("/body 1 sand".into()));
+    links[0].send(ToServer::Chat("/playmode creative".into()));
     links[0].send(ToServer::Chat("/body 1 stone".into()));
     links[0].send(ToServer::Chat("/body 2 dirt build".into()));
     links[0].send(ToServer::Chat("/body 9".into()));
@@ -5890,6 +5892,7 @@ fn a_body_falls_debris_snaps_into_the_grid_and_a_build_is_saved() {
     let got = drain(&links[0]);
     let said: Vec<&String> = got.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
     assert!(said.iter().any(|t| t.starts_with("body 0: 1x1x1 stone")) && said.iter().any(|t| t.contains("usage: /body")), "{said:?}");
+    assert!(said.iter().any(|t| t.contains("/body is creative's")), "survival makes no blocks from nothing: {said:?}");
     let rigid: Vec<_> = got.iter().filter_map(|m| if let ToClient::Rigid { full, poses, gone } = m { Some((full.clone(), poses.clone(), gone.clone())) } else { None }).collect();
     assert!(rigid.iter().any(|(f, _, _)| f.iter().any(|b| b.id == 0)), "told the debris whole");
     assert!(rigid.iter().filter(|(_, p, _)| p.iter().any(|(id, _, _)| *id == 0)).count() > 10, "and its poses as it fell");
