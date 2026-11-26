@@ -410,6 +410,24 @@ pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
     }
 }
 
+/// A health bar's colour at `f` of its most: green over 60 %, amber over 30 %, red under.
+pub fn health_colour(f: f32) -> [f32; 4] {
+    if f > 0.6 {
+        HEALTH
+    } else if f > 0.3 {
+        [1.0, 0.78, 0.3, 1.0]
+    } else {
+        [1.0, 0.4, 0.35, 1.0]
+    }
+}
+
+#[test]
+fn a_health_bar_goes_amber_then_red_as_it_empties() {
+    assert_eq!(health_colour(1.0), HEALTH);
+    assert_eq!(health_colour(0.5)[2], 0.3);
+    assert_eq!(health_colour(0.1), [1.0, 0.4, 0.35, 1.0]);
+}
+
 /// What the crosshair is on when it is a creature (bugs/2026-11-26_14-58-51): its name, its health left of its
 /// most as a number and a bar; one that cannot be hurt (`max` 0) its name alone.
 pub fn looking_at_creature(p: &mut Paint, name: &str, health: u8, max: u8, y: f32) {
@@ -421,10 +439,18 @@ pub fn looking_at_creature(p: &mut Paint, name: &str, health: u8, max: u8, y: f3
     brackets(p, [x - 4.0, y - 4.0, w + 8.0, h + 8.0], 8.0, false, CYAN);
     p.text(x + 10.0, y + 7.0, name, [0.95, 0.95, 0.95, 1.0]);
     if max > 0 {
-        p.text(x + 10.0, y + 7.0 + LINE, &note, HEALTH);
+        let c = health_colour(health as f32 / max as f32);
+        p.text(x + 10.0, y + 7.0 + LINE, &note, c);
+        // the bar on a dark track, a notch every point up to 20 (more would be a blur)
         let (bx, by, bw) = (x + 10.0, y + 9.0 + 2.0 * LINE, w - 20.0);
-        p.rect(bx, by, bw, 6.0, [1.0, 1.0, 1.0, 0.1], 0);
-        p.rect(bx, by, bw * health as f32 / max as f32, 6.0, HEALTH, 0);
+        p.rect(bx - 1.0, by - 1.0, bw + 2.0, 8.0, [0.0, 0.0, 0.0, 0.5], 0);
+        p.rect(bx, by, bw * health as f32 / max as f32, 6.0, c, 0);
+        p.rect(bx, by, bw * health as f32 / max as f32, 2.0, [1.0, 1.0, 1.0, 0.25], 0);
+        if max <= 20 {
+            for k in 1..max {
+                p.rect(bx + bw * k as f32 / max as f32, by, 1.0, 6.0, [0.0, 0.0, 0.0, 0.45], 0);
+            }
+        }
     }
 }
 
