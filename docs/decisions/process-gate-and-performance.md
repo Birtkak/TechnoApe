@@ -104,7 +104,7 @@ optimisation batches, features-first and sharing the PC. What holds today. Numbe
   within 16.7 ms and 0 corrections are allowed. Landing jerk is reported, not gated [0018].
 - New controls get an `act` for `acts=` scripts [0018].
 
-### GIF clips of the last 30 s [draft, 2026-11-26]
+### GIF clips of the last 30 s [0228, 2026-11-26]
 Play keeps the last 30 s as 480 px wide RGB frames at 12 fps (361 at most, 140 MB of RAM); F8 (the Keys page's
 "Save the last 30 s as a GIF") writes them to `clips/<UTC time>.gif` and the chat says where. Any run with
 `gif=out/x.gif` keeps them too and writes the run's last 30 s at its end: the way to show motion to the developer

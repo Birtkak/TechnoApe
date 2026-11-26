@@ -462,13 +462,21 @@ impl App {
             let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
             writeln!(f, "{}", line).unwrap();
         }
-        // gif= (draft ADR gif-clips): the frames in flight first, then the clip of the run's last 30 s
+        // gif= (ADR 0228): the frames in flight first, then the clip of the run's last 30 s
         if let (Some(path), Some(c)) = (a.0.get("gif"), &self.clips) {
             let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
-            c.save(path.clone());
-            match c.said.recv_timeout(std::time::Duration::from_secs(120)) {
-                Ok(line) => eprintln!("[technoape] {line}"),
-                Err(_) => eprintln!("[technoape] gif {path}: not written in 120 s"),
+            // (an F8 save still running is waited for once first; its line is printed too)
+            let wait = std::time::Duration::from_secs(120);
+            let mut sent = c.save(path.clone());
+            if !sent {
+                if let Ok(line) = c.said.recv_timeout(wait) {
+                    eprintln!("[technoape] {line}");
+                }
+                sent = c.save(path.clone());
+            }
+            match c.said.recv_timeout(wait) {
+                Ok(line) if sent => eprintln!("[technoape] {line}"),
+                _ => eprintln!("[technoape] gif {path}: not written in 120 s"),
             }
         }
         if !self.sheet.is_empty() {

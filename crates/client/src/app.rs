@@ -284,7 +284,7 @@ pub(crate) struct App {
     /// Since when visible chunks are drawn coarser than their level with the camera slow (ADR 0073).
     pub(crate) coarse_since: Option<f64>,
     pub(crate) sheet: Vec<image::RgbaImage>,
-    /// The last 30 s as small frames for a GIF clip (draft ADR gif-clips): play, or any run with gif=.
+    /// The last 30 s as small frames for a GIF clip (ADR 0228): play, or any run with gif=.
     pub(crate) clips: Option<clip::Clips>,
     pub(crate) next_cap: f64,
     pub(crate) done: bool,

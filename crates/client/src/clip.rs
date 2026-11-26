@@ -1,4 +1,4 @@
-//! GIF clips (draft ADR gif-clips): the last 30 s of frames, kept small, saved as an animated GIF by a key in play
+//! GIF clips (ADR 0228): the last 30 s of frames, kept small, saved as an animated GIF by a key in play
 //! or by `gif=` at the end of any run. The frame thread only copies the frame to a free readback buffer and maps it;
 //! the map's callback hands the buffer to the worker, which downscales it into the ring and unmaps it. Saving
 //! encodes on its own thread from a snapshot of the ring.
@@ -15,6 +15,15 @@ pub(crate) const WIDTH: u32 = 480;
 const SLOTS: usize = 3;
 /// A pixel within this of what the GIF already shows there is left transparent (unchanged).
 const SAME: u8 = 6;
+
+/// At `t`: whether a frame is due by `next`, which moves on a frame; after a stall it starts again from `t`.
+fn step(next: &mut f64, t: f64) -> bool {
+    if t < *next {
+        return false;
+    }
+    *next = if t - *next >= 1.0 / FPS { t } else { *next } + 1.0 / FPS;
+    true
+}
 
 /// A downscaled frame: RGB, `w * h * 3` bytes, at `t` seconds.
 pub(crate) struct Shot {
@@ -127,7 +136,7 @@ enum Msg {
     Frame { t: f64, buf: wgpu::Buffer, free: Arc<AtomicBool>, w: u32, h: u32, row: usize, bgra: bool },
     /// Write the clip to the path; the line saying how it went goes to the sender. With it the frame thread's
     /// cost: its seconds spent on clip frames, those frames, and the frames skipped.
-    Save(String, Sender<String>, (f64, u32, u32)),
+    Save(String, Sender<String>, (f64, u32, u32), Arc<AtomicBool>),
 }
 
 struct Slot {
@@ -148,6 +157,8 @@ pub(crate) struct Clips {
     skipped: u32,
     /// The frame thread's seconds spent on clip frames (`due` and `sent`), and how many.
     spent: (f64, u32),
+    /// A save is being encoded: another waits for it (they share the rayon pool with meshing).
+    saving: Arc<AtomicBool>,
 }
 
 impl Clips {
@@ -172,7 +183,7 @@ impl Clips {
                             free.store(true, Ordering::Release);
                             work = (work.0 + t0.elapsed().as_secs_f64(), work.1 + 1);
                         }
-                        Msg::Save(path, reply, (spent, n, skipped)) => {
+                        Msg::Save(path, reply, (spent, n, skipped), saving) => {
                             let shots: Vec<Arc<Shot>> = ring.0.iter().cloned().collect();
                             std::thread::spawn(move || {
                                 let t0 = std::time::Instant::now();
@@ -194,6 +205,7 @@ impl Clips {
                                     ),
                                     Err(e) => format!("Clip not saved: {e}"),
                                 });
+                                saving.store(false, Ordering::Release);
                             });
                         }
                     }
@@ -201,15 +213,14 @@ impl Clips {
             })
             .expect("clips thread");
         let (said_tx, said) = channel();
-        Clips { slots: Vec::new(), next: 0.0, tx, said, said_tx, skipped: 0, spent: (0.0, 0) }
+        Clips { slots: Vec::new(), next: 0.0, tx, said, said_tx, skipped: 0, spent: (0.0, 0), saving: Arc::default() }
     }
 
     /// At `t` seconds: the readback buffer this frame copies to, if a frame is due and one is free.
     pub(crate) fn due(&mut self, t: f64, device: &wgpu::Device) -> Option<usize> {
-        if t < self.next {
+        if !step(&mut self.next, t) {
             return None;
         }
-        self.next = (self.next + 1.0 / FPS).max(t);
         let t0 = std::time::Instant::now();
         let size = (crate::gpu::w(), crate::gpu::h());
         let i = self.slots.iter().position(|s| s.free.load(Ordering::Acquire));
@@ -255,9 +266,13 @@ impl Clips {
         self.spent = (self.spent.0 + t0.elapsed().as_secs_f64(), self.spent.1 + 1);
     }
 
-    /// Saves the last `SPAN` seconds to `path`; the line saying so comes on `said`.
-    pub(crate) fn save(&self, path: String) {
-        let _ = self.tx.send(Msg::Save(path, self.said_tx.clone(), (self.spent.0, self.spent.1, self.skipped)));
+    /// Saves the last `SPAN` seconds to `path`; the line saying so comes on `said`. False while another is saved.
+    pub(crate) fn save(&self, path: String) -> bool {
+        if self.saving.swap(true, Ordering::AcqRel) {
+            return false;
+        }
+        let _ = self.tx.send(Msg::Save(path, self.said_tx.clone(), (self.spent.0, self.spent.1, self.skipped), self.saving.clone()));
+        true
     }
 }
 
@@ -285,6 +300,13 @@ mod tests {
             r.push(shot(i as f64 * 0.001, 1, 1, |_, _| [0; 3]));
         }
         assert_eq!(r.0.len(), (SPAN * FPS) as usize + 1);
+    }
+
+    #[test]
+    fn a_stall_gives_one_frame_not_two_back_to_back() {
+        let mut n = 0.0;
+        let due: Vec<f64> = [0.0, 0.01, 0.09, 2.0, 2.01, 2.02, 2.09].into_iter().filter(|&t| step(&mut n, t)).collect();
+        assert_eq!(due, [0.0, 0.09, 2.0, 2.09]);
     }
 
     #[test]
