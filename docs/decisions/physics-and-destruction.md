@@ -27,7 +27,15 @@ come as multiblock structures:
   counted: nothing vanishes.
 Alternatives rejected: Rapier (a custom collider for the cube-sphere ground and a slower deterministic mode for
 what our own solver gets by construction); bodies that only split when mined (a ship could never crash apart).
-Open: the order of the work after the solver's prototype; how players stand and walk on a moving body.
+- **Players walk on and inside a moving body** in its own frame, as on the ground, while it flies or turns.
+- **A body holds up to about 100k blocks** (a large ship or a station, some 50 x 50 x 40 m), kept in chunks, collided
+  coarse to fine.
+- **At rest, debris snaps and builds stay:** ejecta and broken ground at rest snap into the grid, each block to its
+  nearest free cell, counted; a body built as a vehicle never rejoins the grid, it sleeps.
+- **The meteorite is set off** from the F10 playtest menu (a fixed distance ahead, a countdown), by `/meteor [size]
+  [speed] [angle]` at the crosshair, and headless by `run=impact`.
+- **The order of the work:** the solver's prototype; bodies in the engine and on the wire; bonds; the meteorite;
+  melts and vapour as matter.
 
 ## No longer holds
 
