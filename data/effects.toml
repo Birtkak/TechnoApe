@@ -491,16 +491,28 @@ colour = [0.95, 0.96, 1.0]
 # a meteorite coming in (ADR 0230): a burst a frame where it is, its glow and the smoke it leaves
 [[effect]]
 name = "meteor fireball"
-count = 3
+count = 4
 start = "point"
-speed = [0.0, 4.0]
+speed = [0.0, 3.0]
 gravity = 0.0
 drag = 3.0
-life = [0.15, 0.35]
-size = [4.0, 8.0]
+life = [0.04, 0.12]
+size = [3.0, 6.0]
 size_curve = [[0.0, 1.0], [1.0, 0.3]]
 look = "square"
-gradient = [[0.0, "lamp light"], [0.4, "lamp"], [1.0, "copper"]]
+gradient = [[0.0, "lamp"], [0.3, "copper"], [1.0, "copper dark"]]
+glow = 2.0
+
+[[effect]]
+name = "meteor glow"
+rate = 30
+start = "point"
+speed = [0.0, 1.0]
+gravity = 0.0
+life = [0.05, 0.1]
+size = [0.2, 0.3]
+look = "square"
+gradient = [[0.0, "lamp light"], [1.0, "lamp"]]
 glow = 8.0
 
 [[effect]]
@@ -509,17 +521,16 @@ count = 1
 start = "point"
 speed = [0.0, 1.0]
 gravity = 0.0
-rise = 0.3
+rise = 0.2
 drag = 1.0
-life = [3.0, 5.0]
-size = [2.0, 4.0]
-size_curve = [[0.0, 0.5], [1.0, 2.5]]
+life = [4.0, 7.0]
+size = [0.8, 1.6]
+size_curve = [[0.0, 0.6], [0.2, 1.0], [1.0, 3.0]]
 shrink = 0.4
 look = "square"
-gradient = [[0.0, "copper dark"], [0.2, "stone dark"], [1.0, "stone"]]
-noise = { strength = 1.0, scale = 4.0, speed = 0.4 }
+gradient = [[0.0, "copper dark"], [0.1, "stone dark"], [0.5, "stone"], [1.0, "stone light"]]
+noise = { strength = 1.5, scale = 6.0, speed = 0.4 }
 
-# its impact: the flash, rock flung out in a cone, and the cloud of dust that rolls out and hangs
 [[effect]]
 name = "impact flash"
 rate = 60
@@ -552,22 +563,22 @@ spin = 6.0
 
 [[effect]]
 name = "impact dust"
-count = 40
+count = 120
 rate = 8
 start = "box"
-box = [10.0, 2.0, 10.0]
-speed = [2.0, 8.0]
-up = 5.0
+box = [14.0, 2.0, 14.0]
+speed = [2.0, 10.0]
+up = 6.0
 gravity = 0.05
-rise = 0.3
+rise = 0.5
 spread = 1.0
 drag = 0.8
-life = [8.0, 14.0]
-size = [2.0, 4.0]
-size_curve = [[0.0, 0.5], [0.3, 1.0], [1.0, 1.8]]
+life = [10.0, 16.0]
+size = [0.6, 1.4]
+size_curve = [[0.0, 0.5], [0.3, 1.0], [1.0, 2.0]]
 shrink = 0.3
 look = "square"
-gradient = [[0.0, "stone dark"], [0.4, "dirt"], [1.0, "dirt light"]]
+gradient = [[0.0, "stone dark"], [0.5, "dirt"], [1.0, "stone"]]
 noise = { strength = 2.0, scale = 10.0, speed = 0.3 }
 spin = 0.3
 

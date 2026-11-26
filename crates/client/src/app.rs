@@ -197,7 +197,8 @@ pub(crate) struct App {
     pub(crate) sight_pitch: Option<(f64, std::time::Instant)>,
     /// Meteorites on their way (ADR 0230): when told, the cell each strikes, its flight's direction, speed
     /// (m/s) and the seconds it had to go.
-    pub(crate) meteors: Vec<(std::time::Instant, Block, DVec3, f64, f64)>,
+    /// (m/s), the seconds it had to go, and its glow (a lasting effect, the light it casts on its way).
+    pub(crate) meteors: Vec<(std::time::Instant, Block, DVec3, f64, f64, Option<crate::fx::Handle>)>,
     /// The compass's ground label: the column (body, face, i, j) it was looked up for, its name there
     /// (`nav::ground_name`) and since when it shows, for its fade.
     pub(crate) ground_label: ((usize, u8, i32, i32), Option<&'static str>, Instant),

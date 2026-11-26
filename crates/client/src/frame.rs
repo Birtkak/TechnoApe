@@ -475,7 +475,7 @@ impl App {
                         // (the server sends it within `events::ERUPT_SEEN`; the rumble carries `ERUPT_HEARD`)
                         // a meteorite coming in, and its impact: the flash, the flung rock, the dust and the boom
                         if let engine::events::Event::Meteor { at, dir, speed, secs, .. } = e {
-                            self.meteors.push((Instant::now(), *at, DVec3::from_array(dir.map(|v| v as f64)), *speed as f64, *secs as f64));
+                            self.meteors.push((Instant::now(), *at, DVec3::from_array(dir.map(|v| v as f64)), *speed as f64, *secs as f64, None));
                         }
                         if let engine::events::Event::Impact { at, .. } = e {
                             let far = self.world.block_centre(*at).distance(self.me.pos);
