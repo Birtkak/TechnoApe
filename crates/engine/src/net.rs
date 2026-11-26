@@ -215,6 +215,10 @@ pub enum ToClient {
     /// This player sits (ADR 0216): its feet on the seat and where it stands up, or it stands. Sent
     /// on a change; its steps are `phys::sit`'s while it sits. Last of the variants, as `Layers`.
     Seat(Option<([f64; 3], [f64; 3])>),
+    /// Rigid bodies (ADR 0226): `full` the bodies made since the last (on a join, all of them), whole; `poses` the
+    /// bodies that moved this tick, each its id, centre and turn (x, y, z, w); `gone` the bodies snapped into the
+    /// grid or removed. Last of the variants, as `Layers`.
+    Rigid { full: Vec<crate::rigid::Rigid>, poses: Vec<(u32, [f64; 3], [f64; 4])>, gone: Vec<u32> },
 }
 
 /// Another player as its figure needs it (ADR 0212): the feet, the look's direction level with the ground and its
@@ -360,6 +364,14 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Furnace { at, .. } => ok(at),
         ToClient::Unedit(v) => v.iter().all(ok),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) => true,
+        // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
+        ToClient::Rigid { full, .. } => full.iter().all(|b| {
+            let d = b.dims;
+            d.cmpgt(glam::IVec3::ZERO).all()
+                && (d.x as i64 * d.y as i64 * d.z as i64) <= crate::rigid::MAX_CELLS as i64
+                && b.cells.len() == (d.x * d.y * d.z) as usize
+                && b.cells.iter().all(|m| crate::blocks::BLOCKS.get(*m).is_some())
+        }),
         ToClient::Layers(v) => v.iter().all(|(c, s)| {
             let b = Block { body: c.body(), face: c.face(), pos: glam::IVec3::new(c.i(), c.j(), s.map_or(0, |s| s.z)) };
             ok(&b) && s.is_none_or(|s| crate::blocks::BLOCKS.get(s.block).is_some())
@@ -557,6 +569,9 @@ pub const HELP: &[&str] = &[
     "  /weather <what>      clear cloudy rain storm snow, or auto",
     "  /fluid <name>        what creative's bucket pours (water,",
     "                       lava, oil: data/fluids.toml)",
+    "  /body <n> [block]    an n-cube body (1 to 8) dropped ahead",
+    "    [build]            (ADR 0226): debris snaps into the grid",
+    "                       at rest, a build stays a body",
     "  /erupt               fills the nearest live volcano's",
     "                       chamber to bursting: it erupts",
     "  /heal, /feed [n]     full health, full hunger (or n)",

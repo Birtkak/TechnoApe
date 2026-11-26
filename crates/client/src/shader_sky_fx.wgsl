@@ -456,7 +456,11 @@ fn vs_fx(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fx
         // debris: a cube turned by `angle` about an axis of its own; a tumbling square (face 2) the same, a
         // tenth as thick
         let h = fx_hash(q.a);
-        let ax = normalize(vec3f(f32(h & 255u), f32((h >> 8u) & 255u), f32((h >> 16u) & 255u)) - 127.25);
+        var ax = normalize(vec3f(f32(h & 255u), f32((h >> 8u) & 255u), f32((h >> 16u) & 255u)) - 127.25);
+        if (((q.info >> 14u) & 1u) == 1u) {
+            // a block of a rigid body (ADR 0226, rigid.rs): turned by its body's turn, the axis packed in `a`
+            ax = normalize(vec3f(f32(q.a & 1023u), f32((q.a >> 10u) & 1023u), f32((q.a >> 20u) & 1023u)) / 511.5 - 1.0);
+        }
         let c = cube_corner(dir, k);
         let turn = turn_about(ax, cos(q.angle), sin(q.angle));
         pb = q.p + turn * ((c - 0.5) * q.size * vec3f(1.0, 1.0, select(1.0, 0.1, look == 1u)));
@@ -500,6 +504,11 @@ fn fx_colour(i: FxOut) -> vec3f {
     }
     if (look >= 2u) {
         let cell = vec3i(i32(i.a & 0x7fffu), i32((i.a >> 15u) & 0x7fffu), i32(i.b & 0xffffu)) + vec3i(i32(i.b >> 16u) * 977);
+        return texel(mat, dir, cell, select(uv, vec2f(0.5), flat_t), i.uvw.z, sn);
+    }
+    if (((i.info >> 14u) & 1u) == 1u) {
+        // a rigid body's block (ADR 0226): its block's whole texture, its seed the cell its variation is picked by
+        let cell = vec3i(i32(i.b & 0x3ffu), i32((i.b >> 10u) & 0x3ffu), i32(i.b >> 20u));
         return texel(mat, dir, cell, select(uv, vec2f(0.5), flat_t), i.uvw.z, sn);
     }
     let h = fx_hash(i.a);

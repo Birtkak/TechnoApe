@@ -86,6 +86,7 @@ impl Server {
             live_data: false,
             herds_loaded: None,
             falls: Default::default(),
+            rigid: Default::default(),
             sky: Vec::new(),
             sky_at: None,
             force: None,
@@ -220,6 +221,7 @@ impl Server {
         s.taken =save.held.taken.iter().map(|(b, y)| (key(*b), *y)).collect();
         s.item_made = s.held_now();
         s.worn = save.looks.iter().cloned().collect();
+        s.rigid = save.rigid.clone();
         s.loaded = Some(save);
         s
     }
@@ -260,6 +262,7 @@ impl Server {
             ground: (self.world.water.ground_extra, self.world.water.rim, self.world.water.aquifer.iter().map(|(&k, c)| (k, c.clone())).collect()),
             gens: self.world.water.gens(),
             looks: self.worn.iter().map(|(n, l)| (n.clone(), l.clone())).collect(),
+            rigid: self.rigid.clone(),
         }
     }
 

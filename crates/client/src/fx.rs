@@ -768,7 +768,7 @@ pub(crate) const fn look_bits(look: u32) -> u32 {
 }
 
 /// A particle as the shader reads it (`FxP` in shader.wgsl), 32 bytes: where, its edge now, the block
-/// (`block_bits`) | body << 8 (4 bits, `body_bits`) | look << 12 (`look_bits`) | face << 16 | texture << 18 | an offset in cells << 19 | glow << 24,
+/// (`block_bits`) | body << 8 (4 bits, `body_bits`) | look << 12 (`look_bits`) | a rigid body's block << 14 (`rigid::BODY_BIT`) | face << 16 | texture << 18 | an offset in cells << 19 | glow << 24,
 /// its turn, and `a`, `b` as `P` has them.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable, Debug, PartialEq)]

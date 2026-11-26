@@ -335,6 +335,29 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     },
                 }
             }
+            Some("body") => {
+                // an n-cube body dropped a few metres ahead (ADR 0226): debris snaps into the grid at rest, a build
+                // stays a body
+                let usage = "usage: /body <n 1-8> [block] [build]";
+                let Some(n) = w.get(1).and_then(|s| s.parse::<i32>().ok()).filter(|n| (1..=8).contains(n)) else {
+                    return usage.into();
+                };
+                let build = w.iter().skip(2).any(|s| s.eq_ignore_ascii_case("build"));
+                let name = w.iter().skip(2).find(|s| !s.eq_ignore_ascii_case("build")).copied().unwrap_or("stone");
+                let Some(d) = block_named(name) else {
+                    return format!("no block '{name}': {}", blocks());
+                };
+                if !BLOCKS.solid(d.id) {
+                    return format!("{} is not solid: a body is made of solid blocks", d.name);
+                }
+                let c = &self.clients[i];
+                let up = engine::phys::up(&self.world, c.phys.pos);
+                let ahead = engine::phys::tangent(c.phys.fwd, up, c.phys.fwd);
+                let at = c.phys.pos + ahead * (n as f64 + 2.0) + up * (n as f64 + 2.0);
+                let (turn, _) = engine::rigid::cell_turn(&self.world, self.world.block_at(at));
+                let id = self.rigid.spawn(glam::IVec3::splat(n), vec![d.id; (n * n * n) as usize], at, turn, !build);
+                format!("body {id}: {n}x{n}x{n} {}, {}", d.name, if build { "a build" } else { "debris" })
+            }
             Some("playmode") | Some("gamemode") => {
                 let c = &self.clients[i];
                 let now = if c.spectator { "spectator" } else { mode(c.creative) };

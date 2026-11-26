@@ -5872,3 +5872,33 @@ fn spawn_live_onto_lava_says_so() {
     }
 }
 
+
+/// Rigid bodies (ADR 0226): `/body` drops one ahead; the player is told it whole, then its poses as it falls; debris
+/// at rest goes into the grid as edits and is gone, a build stays a body and is kept in the save.
+#[test]
+fn a_body_falls_debris_snaps_into_the_grid_and_a_build_is_saved() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links[0].send(ToServer::Chat("/body 1 stone".into()));
+    links[0].send(ToServer::Chat("/body 2 dirt build".into()));
+    links[0].send(ToServer::Chat("/body 9".into()));
+    for _ in 0..600 {
+        s.tick();
+    }
+    let got = drain(&links[0]);
+    let said: Vec<&String> = got.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+    assert!(said.iter().any(|t| t.starts_with("body 0: 1x1x1 stone")) && said.iter().any(|t| t.contains("usage: /body")), "{said:?}");
+    let rigid: Vec<_> = got.iter().filter_map(|m| if let ToClient::Rigid { full, poses, gone } = m { Some((full.clone(), poses.clone(), gone.clone())) } else { None }).collect();
+    assert!(rigid.iter().any(|(f, _, _)| f.iter().any(|b| b.id == 0)), "told the debris whole");
+    assert!(rigid.iter().filter(|(_, p, _)| p.iter().any(|(id, _, _)| *id == 0)).count() > 10, "and its poses as it fell");
+    assert!(rigid.iter().any(|(_, _, g)| g.contains(&0)), "and that it is gone");
+    let stone = BLOCKS.id("stone");
+    let placed = got.iter().filter_map(|m| if let ToClient::Edits(v) = m { Some(v.clone()) } else { None }).flatten().any(|(b, m)| m == stone && s.world.block(b) == stone && (s.world.block_centre(b) - pole).length() < 12.0);
+    assert!(placed, "the debris's block is in the grid near the player");
+    assert_eq!(s.rigid.list.len(), 1, "the build stays a body");
+    assert!(s.rigid.list[0].asleep, "asleep on the ground");
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.rigid.list, s.rigid.list, "kept in the save");
+}
