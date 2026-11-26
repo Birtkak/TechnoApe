@@ -199,6 +199,25 @@ pub fn thump(drop: f64) -> Option<(f32, f32)> {
     (over >= 0.0).then(|| ((0.3 + over * 0.1).min(1.5), 1.0 - (over * 0.04).min(0.35)))
 }
 
+/// How loud the wind blows (the held row `wind`): by the metres over the ground, the body's own speed (only
+/// past a run's, so a walk or a sprint adds nothing: bug report 2026-11-26_14-44-11) and the weather's wind.
+pub fn wind(over_air: f64, speed: f64, blow: f64) -> f32 {
+    (0.03 + over_air.clamp(0.0, 400.0) / 400.0 * 0.2 + (speed - 8.0).max(0.0) / 150.0 + blow / 45.0).min(1.0) as f32
+}
+
+/// A splash (the row `splash`) for feet that go into water `sink` metres a second: none for stepping or
+/// sinking in, louder and lower the faster. `(gain, pitch)`.
+pub fn splash(sink: f64) -> Option<(f32, f32)> {
+    let over = (sink - 2.5) as f32;
+    (over >= 0.0).then(|| ((0.3 + over * 0.1).min(1.5), 1.1 - (over * 0.025).min(0.4)))
+}
+
+/// Whether a walker splashes (`step.water`, whatever the ground): water over the feet and not over the chest.
+/// `wet`: whether there is water so many metres over the feet.
+pub fn wading(wet: impl Fn(f64) -> bool) -> bool {
+    wet(0.05) && !wet(1.2)
+}
+
 /// Which take plays next: any but the one this row played last, so no sound is heard twice running.
 pub fn next_take(seed: &mut u32, variants: u32, last: u8) -> u8 {
     if variants < 2 {
@@ -1485,6 +1504,51 @@ mod tests {
         let (small, big) = (thump(2.0).expect("two blocks"), thump(8.0).expect("eight"));
         assert!(small.0 >= 0.2 && small.0 <= 0.6 && big.0 > small.0 * 1.5 && big.1 < small.1, "{small:?} {big:?}");
         assert!(thump(500.0).unwrap().0 <= 1.5);
+    }
+
+    /// Bug report 2026-11-26_14-44-11: the wind was too strong, and walking made it louder.
+    #[test]
+    fn the_wind_is_soft_and_walking_does_not_raise_it() {
+        let stand = wind(30.0, 0.0, 1.6);
+        assert!(stand < 0.1, "{stand}");
+        let sprint = engine::phys::WALK * engine::phys::SPRINT;
+        assert_eq!(wind(30.0, engine::phys::WALK, 1.6), stand);
+        assert_eq!(wind(30.0, sprint, 1.6), stand);
+        let (fast, storm) = (wind(30.0, 40.0, 1.6), wind(30.0, 0.0, 20.0));
+        assert!(fast > 2.0 * stand && fast < 0.4 && storm > 3.0 * stand, "a long fall or fast flight and a storm are still heard: {fast} {storm}");
+        assert!(wind(4000.0, 4000.0, 100.0) <= 1.0);
+    }
+
+    /// Bug report 2026-11-26_14-48-01: a splash by how fast the feet hit the water.
+    #[test]
+    fn falling_into_water_splashes_louder_the_faster() {
+        assert_eq!(splash(1.0), None, "walking down into a pond is no splash");
+        let (hop, dive) = (splash(4.5).expect("a jump"), splash(15.0).expect("a high fall"));
+        assert!(hop.0 > 0.25 && dive.0 > 1.8 * hop.0 && dive.1 < hop.1, "{hop:?} {dive:?}");
+        let top = splash(170.0).unwrap();
+        assert!(top.0 <= 1.5 && top.1 >= 0.7, "{top:?}");
+    }
+
+    /// And wading: water over the feet, not over the chest (heights over the feet, metres).
+    #[test]
+    fn wading_is_shallow_water_only() {
+        let depth = |d: f64| move |h: f64| h < d;
+        assert!(!wading(depth(0.0)), "dry");
+        assert!(wading(depth(0.2)) && wading(depth(0.9)), "ankle to waist");
+        assert!(!wading(depth(1.8)), "under water the ground's own step, dulled");
+    }
+
+    /// Bug report 2026-11-26_14-46-24: plants rustle and snap, and wading has its own step.
+    #[test]
+    fn plants_and_water_have_their_sounds() {
+        let rows = rows();
+        for name in ["dig.plant", "place.plant", "step.plant", "step.water", "splash"] {
+            assert!(rows.iter().any(|r| r.name == name), "{name}");
+        }
+        for name in ["shrub", "reed", "oak leaves", "spruce leaves"] {
+            let id = BLOCKS.id(name);
+            assert_eq!(BLOCKS.get(id).unwrap().sound, "plant", "{name}");
+        }
     }
 
     /// Bug report 2026-11-11_12-56-13 (fatigue): a row never plays the same take twice running.
