@@ -448,6 +448,16 @@ impl App {
         match a {
             // a spectator acts on nothing and always flies (ADR 0202): no dig, place, pick-up, use or drink, no landing
             "L" | "R" | "fly" if self.spectator => {}
+            // a rigid body aimed at (bugs/2026-11-26_14-51-04): the dig button breaks its block, the place button
+            // puts the block in hand on it; the server judges both and sends the body again
+            "L" | "R" if self.aim_body.is_some() => {
+                let (id, _, hit, before) = self.aim_body.unwrap();
+                let (at, material) = if a == "L" { (hit, AIR) } else { (before, self.slot_block(self.slot).unwrap_or(AIR)) };
+                if a == "L" || material != AIR {
+                    self.link.send(ToServer::Body { seq: self.pred.fresh(), id, at: at.to_array(), material });
+                    self.swung(self.start.elapsed().as_secs_f64());
+                }
+            }
             // a block with a window (a workbench, ADR 0140): the place button uses it, whatever is in
             // hand, before a pick-up, a drink, a pour, a strike or a place against it
             "R" if self.use_target().is_some() => self.use_block(),
@@ -488,6 +498,13 @@ impl App {
             }
             // knapping by doing (ADR 0110): the place button with a knapping stone in hand on hard rock strikes it
             "R" if self.knap_target().is_some() || self.prospect_target().is_some() => self.strike(),
+            // a held thing that is no block and no tool (a loose stone, a stick) is put down before the aim, a pile
+            // there (bugs/2026-11-26_14-45-48)
+            "R" if self.put_down_target().is_some() => {
+                let at = self.put_down_target().unwrap();
+                self.send_items((engine::items::Holder::Ape, self.slot as u16), (engine::items::Holder::Pile(at), 0), 1);
+                self.swung(self.start.elapsed().as_secs_f64());
+            }
             // creative's bare hands (bugs/2026-11-25_20-01-46): a block goes or comes at the press, and again every
             // CREATIVE_REPEAT_S while held, with no held ghost; the hammer keeps its drag
             "L" | "R" if self.creative && !self.hammer && !self.bucket => {
@@ -1538,6 +1555,15 @@ impl App {
         !self.creative && !self.hammer && !self.bucket && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0)
     }
 
+    /// The air cell before the aim, within `items::PILE_REACH`, where the thing in hand is put down: one that is no
+    /// block and no tool, the creative hammer and bucket off (the server's `put_down`).
+    pub(crate) fn put_down_target(&self) -> Option<Block> {
+        let st = self.inv.get(self.slot).copied().flatten()?;
+        let (_, before) = self.aim?;
+        let thing = self.slot_block(self.slot).is_none() && engine::items::tool(Some(st)).is_none() && !self.hammer && !self.bucket;
+        (thing && self.world.block_centre(before).distance(self.me.pos) <= engine::items::PILE_REACH).then_some(before)
+    }
+
     /// The hard rock aimed at while a knapping stone is in hand in survival, bare-handed (ADR 0110).
     pub(crate) fn knap_target(&self) -> Option<Block> {
         let st = self.inv.get(self.slot).copied().flatten()?;
@@ -1824,6 +1850,12 @@ impl App {
         }
         // a spectator aims at nothing: no outline, no look-at panel (it passes through blocks, ADR 0202)
         self.aim = if self.spectator { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
+        // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
+        // its cell yet, the planet's outline goes instead
+        self.aim_body = self.world.rigid.aim(p.pos, p.fwd, AIM_REACH).filter(|b| !self.spectator && self.aim.is_none_or(|(hit, _)| b.1 < (self.world.block_centre(hit) - p.pos).length() - 0.5));
+        if self.aim_body.is_some() {
+            self.aim = None;
+        }
         self.aim_animal = if self.spectator || self.creative && self.hammer { None } else { self.animal_aimed(p.pos, p.fwd) };
         let t = self.world.time;
         let still = &self.gpu.as_ref().unwrap().still;

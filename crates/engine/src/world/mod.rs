@@ -706,6 +706,9 @@ pub struct World {
     /// Per body, Some for one whose ground comes in on approach (step 6b, `World::of_sources`): its map's hash
     /// and whether it is in. One not in is a stub, the body before its map (no heights, caves or ores).
     pub lazy: Vec<Option<Lazy>>,
+    /// The rigid bodies (ADR 0226): the server's own, stepped each tick; a client's as the server last told it
+    /// (`Bodies::news`). Players stand on them and aim at them (bugs/2026-11-26_14-51-04).
+    pub rigid: crate::rigid::Bodies,
 }
 
 /// A body loaded on approach (step 6b): the hash of the map it stands on, the world's seed, and whether its

@@ -453,7 +453,13 @@ impl App {
                 }
                 Recv::Msg(ToClient::You { .. }) => {}
                 // spectator mode on or off (ADR 0202): it flies from now on; out of it, flying is creative's again
-                Recv::Msg(m @ ToClient::Rigid { .. }) => crate::rigid::take(&mut self.rigid, m, std::time::Instant::now()),
+                Recv::Msg(m @ ToClient::Rigid { .. }) => {
+                    // the physics' copy too: the player stands on them and aims at them as the server has them
+                    if let ToClient::Rigid { full, poses, gone } = &m {
+                        self.world.rigid.news(full, poses, gone);
+                    }
+                    crate::rigid::take(&mut self.rigid, m, std::time::Instant::now())
+                }
                 Recv::Msg(ToClient::Seat(s)) => {
                     let s = s.map(|(a, b)| (DVec3::from_array(a), DVec3::from_array(b)));
                     (self.seat, self.seat_told) = (s, s);

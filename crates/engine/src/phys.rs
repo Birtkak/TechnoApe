@@ -221,9 +221,10 @@ pub fn blocked(world: &World, pos: DVec3) -> bool {
     if world.bodies.iter().any(|g| g.gas && (pos - g.centre).length_squared() < g.radius * g.radius) {
         return true;
     }
+    // (the bodies last: most calls are settled by the ground, and a world without bodies pays one empty list)
     // `cells` walks the layers of one column after another: one terrain lookup per column, not per cell
     let mut col: Option<((u8, u8, i32, i32), f64)> = None;
-    cells(world, pos).any(|b| {
+    let ground = cells(world, pos).any(|b| {
         if let Some(m) = world.edit(b) {
             return BLOCKS.solid(m);
         }
@@ -234,7 +235,46 @@ pub fn blocked(world: &World, pos: DVec3) -> bool {
         };
         col = Some((key, h));
         world.generated_solid_under(b, h)
+    });
+    ground || in_a_body(world, pos)
+}
+
+/// True when the player's box with its feet at `pos` overlaps a solid block of a rigid body (ADR 0226;
+/// bugs/2026-11-26_14-51-04: it fell through one). shortcut: the box is met at points 0.3 m apart across and 0.45 m
+/// up, so a turned body's edge can poke between them by a few centimetres; an exact box against turned cubes when
+/// ships want it.
+pub fn in_a_body(world: &World, pos: DVec3) -> bool {
+    let mut near = world.rigid.list.iter().filter(|b| b.shape.as_ref().is_some_and(|s| (b.pos - pos).length_squared() < (s.radius + HEIGHT + 1.0).powi(2))).peekable();
+    if near.peek().is_none() {
+        return false;
+    }
+    let up = up(world, pos);
+    near.any(|b| box_in(b, pos, up))
+}
+
+/// Whether the player's box with its feet at `pos`, standing along `up`, overlaps a solid block of body `b`
+/// (`in_a_body`).
+pub fn box_in(b: &crate::rigid::Rigid, pos: DVec3, up: DVec3) -> bool {
+    let a = up.any_orthonormal_vector();
+    let (a, c, e) = (a * (WIDTH * 0.5 - 1e-3), up.cross(a) * (WIDTH * 0.5 - 1e-3), 1e-3);
+    (0..5).any(|k| {
+        let h = up * (e + (HEIGHT - 2.0 * e) * k as f64 / 4.0);
+        (-1..=1).any(|i| (-1..=1).any(|j| b.solid(b.to_local(pos + h + a * i as f64 + c * j as f64).floor().as_ivec3())))
     })
+}
+
+/// A player a rigid body moved into (or one put there) is lifted out of it along up, a quarter metre at a time, at
+/// most 4 m and only into a place free of the ground too: else it would be blocked every way and stuck in the body
+/// (deeper than that, or under rock, it stays).
+fn out_of_bodies(world: &World, p: &mut Player) {
+    if !in_a_body(world, p.pos) {
+        return;
+    }
+    let up = up(world, p.pos);
+    if let Some(k) = (1..=16).find(|&k| !blocked(world, p.pos + up * (0.25 * k as f64))) {
+        p.pos += up * (0.25 * k as f64);
+        p.vel -= up * p.vel.dot(up).min(0.0);
+    }
 }
 
 /// True when the player is inside a block: what the physics never lets happen by itself.
@@ -491,6 +531,7 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
             p.vel -= n * p.vel.dot(n).min(0.0);
         }
     }
+    out_of_bodies(world, p);
     let start = p.pos;
     let (up, pull) = pull(world, p.pos);
     let down = -up;
@@ -766,6 +807,32 @@ mod tests {
 
     fn world() -> World {
         World::new(256, 32, 1337)
+    }
+
+    /// What rigid bodies add to `blocked` (perf-debt.md): none, 160 far off (a meteorite's ejecta), one 3-cube at the
+    /// feet. `cargo test -p engine --profile play blocked_cost -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn blocked_cost() {
+        let mut w = world();
+        let feet = ground(&w) + DVec3::Y * 0.5;
+        let time = |w: &World| {
+            let t = std::time::Instant::now();
+            let mut n = 0;
+            for k in 0..20_000 {
+                n += blocked(w, feet + DVec3::X * (k % 7) as f64 * 1e-3) as u32;
+            }
+            (t.elapsed().as_nanos() as f64 / 20_000.0, n)
+        };
+        let none = time(&w);
+        let (d, c) = (glam::IVec3::ONE, vec![crate::blocks::BLOCKS.id("stone")]);
+        for k in 0..160 {
+            w.rigid.spawn(d, c.clone(), feet + DVec3::new(40.0 + k as f64, 30.0, 0.0), glam::DQuat::IDENTITY, true);
+        }
+        let far = time(&w);
+        w.rigid.spawn(glam::IVec3::splat(3), vec![crate::blocks::BLOCKS.id("stone"); 27], feet + DVec3::new(2.0, 1.0, 0.0), glam::DQuat::IDENTITY, false);
+        let near = time(&w);
+        eprintln!("blocked: no bodies {:.0} ns, 160 far {:.0} ns, and one near {:.0} ns ({} {} {})", none.0, far.0, near.0, none.1, far.1, near.1);
     }
 
     /// Feet position of the surface in the middle of face 2 (+y).
