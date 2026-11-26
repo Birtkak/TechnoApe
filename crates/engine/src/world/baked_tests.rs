@@ -2619,7 +2619,19 @@ fn lake_816_stored_falls_into_the_canyon() {
     let at = b.centre + b.dir(2, 415.5, 4426.5) * b.layer_r(1627.0);
     let t = std::time::Instant::now();
     w.store_falls(&[at]);
-    eprintln!("stored {} columns in {:.0} ms", w.water.stored(), t.elapsed().as_secs_f64() * 1e3);
+    // (stored a few columns a tick, never all at once: the server's tick does not stall on it)
+    assert!(w.water.stored() < falls::FALL_WORK * 5, "{} columns stored in one call", w.water.stored());
+    let (mut ticks, mut worst) = (0, 0.0f64);
+    loop {
+        let t = std::time::Instant::now();
+        let more = w.work_falls(falls::FALL_WORK);
+        worst = worst.max(t.elapsed().as_secs_f64() * 1e3);
+        ticks += 1;
+        if !more {
+            break;
+        }
+    }
+    eprintln!("stored {} columns in {:.0} ms over {ticks} ticks, the worst {worst:.1} ms", w.water.stored(), t.elapsed().as_secs_f64() * 1e3);
     assert_eq!(w.water.falls.get(&816), Some(&true));
     let t = std::time::Instant::now();
     for _ in 0..60 * 30 {

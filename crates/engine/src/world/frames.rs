@@ -180,6 +180,7 @@ impl World {
             far: None,
             lazy,
             rigid: Default::default(),
+            fall_jobs: Vec::new(),
         }
     }
     /// A new world on this one's bodies, shared, as `of_sources` made it: no edits, lights, models, water or
@@ -202,6 +203,7 @@ impl World {
             far: None,
             lazy: self.lazy.clone(),
             rigid: Default::default(),
+            fall_jobs: Vec::new(),
         }
     }
     /// Body `i` to change, in a test or as it is made: shared with no one yet.

@@ -94,7 +94,7 @@ cost, each its own branch; the next waits for the last to be played:
      canyon's walls, always under the lake's top; sills and faces are the province's rock to the top, its strata by
      height (`Body::lip`), and grow no plant. Clutter wades only where its cell is under the top (`<`, not `<=`: a
      lake's top is a whole layer now, so the cell at it is dry).
-   - *A lake that spills over a drop is stored* (`World::store_falls`, every 2 s round each player, 128 columns):
+   - *A lake that spills over a drop is stored* (`World::store_falls`, every 2 s round each player, 128 columns; stored a few hundred columns a tick by `World::work_falls`, `FALL_WORK`, so the tick never stalls):
      where its outlet river starts `FALL_M` = 2 m or more under its level (the developer, 2026-11-26: "2 m"; lake 816's drops 26 m), the
      whole lake (up to 60,000 columns; shortcut: a bigger one stays generated) and its shore are stored and held
      (`Liquids::falls`: not forgotten for matching generation). Rivers that touch it pour in through their open end;
