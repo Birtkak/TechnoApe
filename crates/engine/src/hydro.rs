@@ -494,6 +494,47 @@ mod tests {
         assert!(land.out.iter().sum::<i64>() > 0, "the rivers ran");
     }
 
+    /// Over a year from the bake's turn: (to the sea, the bake's flow at the mouths, m^3/s; the middle river cell's flow
+    /// over its baked flow, and the 10th and 90th; the flow-weighted mean |ln| of that).
+    fn year_against_the_bake(map: &Map) -> (f64, f64, [f64; 3], f64) {
+        let (mut air, mut land) = start(map);
+        for _ in 0..(air.year / DT as f64).round() as usize {
+            step(&mut air, &mut land);
+        }
+        let q = land.flows();
+        let mouths: Vec<usize> = (0..q.len()).filter(|&k| land.to[k] == To::Sea && land.channel[k]).collect();
+        let (got, baked) = mouths.iter().fold((0f64, 0f64), |(g, b), &k| (g + q[k] as f64, b + land.q_rest[k] as f64));
+        let cells: Vec<usize> = (0..q.len()).filter(|&k| land.channel[k] && land.q_rest[k] > 0.01).collect();
+        let mut ratio: Vec<f64> = cells.iter().map(|&k| q[k] as f64 / land.q_rest[k] as f64).collect();
+        ratio.sort_by(f64::total_cmp);
+        let wlog = cells.iter().map(|&k| land.q_rest[k] as f64 * (q[k] as f64 / land.q_rest[k] as f64).max(1e-6).ln().abs()).sum::<f64>() / cells.iter().map(|&k| land.q_rest[k] as f64).sum::<f64>();
+        let r = |f: f64| ratio[((ratio.len() - 1) as f64 * f) as usize];
+        let out = (got, baked, [r(0.5), r(0.1), r(0.9)], wlog);
+        eprintln!("to the sea {got:.3} against {baked:.3} m^3/s; a cell's flow over the bake's q50 {:.3} q10 {:.3} q90 {:.3}; weighted |ln| {wlog:.3}; {} cells", out.2[0], out.2[1], out.2[2], ratio.len());
+        out
+    }
+
+    /// The bake's rivers are the coarse land's rest (ADR 0236 stage 3, ADR 0177: the formula as the simulation's rest):
+    /// over a year from the bake's turn, the rivers carry to the sea the bake's flow at their mouths, and the middle river
+    /// cell its baked flow. With the formula's rest (rain less evaporation by the degree) the middle cell ran 1.095 of it
+    /// on this planet; from the air's runoff, 1.026.
+    #[test]
+    fn the_bakes_rivers_are_the_lands_year() {
+        let map = Map::bake_with(5, 1536, &crate::bake::land::Params { rest_from_air: true, ..Default::default() });
+        let (got, baked, q, _) = year_against_the_bake(&map);
+        assert!((got / baked - 1.0).abs() < 0.08 && (q[0] - 1.0).abs() < 0.05, "to the sea {got:.2} m^3/s against the bake's {baked:.2}; the middle cell {:.3} of its baked flow", q[0]);
+    }
+
+    /// The same on the 4 km planet, where the rivers are many: `cargo test --release -p engine --lib -- --ignored
+    /// --nocapture rivers_on_the_4km`. The formula's rest (the spike, map version 13): to the sea 38.7 against 38.13, q10 /
+    /// q50 / q90 0.66 / 1.02 / 1.53, weighted |ln| 0.215.
+    #[test]
+    #[ignore]
+    fn the_bakes_rivers_on_the_4km_planet() {
+        let map = Map::bake_with(303036600, 6144, &crate::bake::land::Params { rest_from_air: true, ..Default::default() });
+        year_against_the_bake(&map);
+    }
+
     /// A lake's volume and level are each other's inverse over its sorted beds.
     #[test]
     fn a_lakes_level_and_volume_agree() {

@@ -775,6 +775,9 @@ pub struct Means {
     pub swing: Vec<f32>,
     /// rain and snow, mm a day
     pub rain: Vec<f32>,
+    /// what the soil ran off (`Air::runoff`), mm a day over the column's land (0 where it has none): the rivers' rest
+    /// (ADR 0236 stage 3, the coarse land's year in the mean)
+    pub runoff: Vec<f32>,
 }
 
 impl Air {
@@ -797,7 +800,7 @@ impl Air {
             });
         }
         self.t = 0.0;
-        let (mut th, mut rain, mut swing) = (vec![0f64; n], vec![0f64; n], vec![0f64; n]);
+        let (mut th, mut rain, mut swing, mut ran) = (vec![0f64; n], vec![0f64; n], vec![0f64; n], vec![0f64; n]);
         for d in 0..days {
             super::within((spin + d) as f32 / (spin + days) as f32);
             let (mut lo, mut hi) = (vec![f32::MAX; n], vec![f32::MIN; n]);
@@ -807,6 +810,7 @@ impl Air {
                     for c in 0..n {
                         th[c] += self.theta[c * LAYERS] as f64;
                         rain[c] += self.fell[c] as f64;
+                        ran[c] += self.runoff[c] as f64;
                         let t = self.surface_t(c);
                         lo[c] = lo[c].min(t);
                         hi[c] = hi[c].max(t);
@@ -821,6 +825,12 @@ impl Air {
             theta: th.iter().map(|&v| (v / (per_day * days) as f64) as f32).collect(),
             swing: swing.iter().map(|&v| (v / days as f64) as f32).collect(),
             rain: (0..n).map(|c| (rain[c] / days as f64 / 4096.0 / self.area[c] as f64 * 1000.0) as f32).collect(),
+            runoff: (0..n)
+                .map(|c| {
+                    let land = self.area[c] as f64 * (1.0 - self.water[c] as f64);
+                    if land > 1.0 { (ran[c] / days as f64 / 4096.0 / land * 1000.0) as f32 } else { 0.0 }
+                })
+                .collect(),
         }
     }
 }

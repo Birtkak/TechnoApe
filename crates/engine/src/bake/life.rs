@@ -74,6 +74,9 @@ pub struct LifeParams {
     /// evaporation
     pub wet_slope: f32,
     pub wet_flow: f32,
+    /// The rivers' rest flow from the air's own runoff over the year (`Means::runoff`, ADR 0236 stage 3: the coarse
+    /// land's year in the mean, map version 14 on); false: rain less `pet_per_c` a degree, a tenth of the rain at least.
+    pub rest_from_air: bool,
     pub wet_humid: f32,
     pub wet_lake_m: f32,
     pub wet_coast_m: f32,
@@ -120,6 +123,7 @@ impl Default for LifeParams {
             pet_per_c: 0.02,
             wet_slope: 0.045,
             wet_flow: 0.003,
+            rest_from_air: true,
             wet_humid: 1.0,
             wet_lake_m: 40.0,
             wet_coast_m: 64.0,
@@ -251,6 +255,8 @@ pub struct Year {
     air: super::air::Air,
     m: super::air::Means,
     rain: Vec<f32>,
+    /// the air's runoff on the cells, mm a day of land
+    runoff: Vec<f32>,
     swing: Vec<f32>,
     temp: Vec<f32>,
     times: Vec<(&'static str, f64)>,
@@ -294,12 +300,13 @@ pub fn climate(b: &Bake, p: &LifeParams) -> Year {
     let water: Vec<f32> = (0..ga.n()).map(|a| 1.0 - land[a] as f32 / all[a].max(1) as f32).collect();
     let mut air = super::air::Air::new(ma, g.r, ground.clone(), water.clone(), super::air::Params::default());
     air.year = p.year;
-    let (m, theta, rain, swing) = if mb == ma {
+    let (m, theta, rain, swing, runoff) = if mb == ma {
         let m = air.year(p.air_dt, p.air_spin);
         lap("climate (air model)", &mut times);
         // to the fine cells: smooth, then the lapse by the cell's own height
         let (theta, rain, swing) = (upsample(&ga, g, &m.theta), upsample(&ga, g, &m.rain), upsample(&ga, g, &m.swing));
-        (m, theta, rain, swing)
+        let runoff = upsample(&ga, g, &m.runoff);
+        (m, theta, rain, swing, runoff)
     } else {
         // The year on a grid `air_coarse` times as coarse, in steps as many times as long: a year's means are
         // smooth over hundreds of metres and are smoothed onto the cells below either way, and the year is most of
@@ -357,20 +364,21 @@ pub fn climate(b: &Bake, p: &LifeParams) -> Year {
         // to the fine cells from the coarse year: smooth, then the lapse by the cell's own height; and to the
         // live grid's columns, what the map's climate keeps
         let (theta, rain, swing) = (upsample(&gb, g, &mc.theta), upsample(&gb, g, &mc.rain), upsample(&gb, g, &mc.swing));
-        let m = super::air::Means { theta: upsample(&gb, &ga, &mc.theta), swing: upsample(&gb, &ga, &mc.swing), rain: upsample(&gb, &ga, &mc.rain) };
-        (m, theta, rain, swing)
+        let runoff = upsample(&gb, g, &mc.runoff);
+        let m = super::air::Means { theta: upsample(&gb, &ga, &mc.theta), swing: upsample(&gb, &ga, &mc.swing), rain: upsample(&gb, &ga, &mc.rain), runoff: upsample(&gb, &ga, &mc.runoff) };
+        (m, theta, rain, swing, runoff)
     };
     let air_p = super::air::Params::default();
     let temp: Vec<f32> = (0..n).map(|c| theta[c] - air_p.cool(b.h[c])).collect();
     lap("climate to cells", &mut times);
     drop(lap);
-    Year { ma, ground, water, air, m, rain, swing, temp, times, t }
+    Year { ma, ground, water, air, m, rain, runoff, swing, temp, times, t }
 }
 
 /// The `life` stage on the year's climate: water on the land, soil and biomes (stages 6 to 8); the polar
 /// caps where `p` has them (the `ice` stage on a body with air, ADR 0107).
 pub fn life_of(b: &Bake, seed: u64, p: &LifeParams, y: Year) -> Life {
-    let Year { ma, ground, water, air, m, rain, swing, temp, mut times, mut t } = y;
+    let Year { ma, ground, water, air, m, rain, runoff, swing, temp, mut times, mut t } = y;
     let mut lap = |name: &'static str, times: &mut Vec<(&'static str, f64)>| lap_at(name, times, &mut t);
     let g = &b.g;
     let n = g.n();
@@ -392,7 +400,8 @@ pub fn life_of(b: &Bake, seed: u64, p: &LifeParams, y: Year) -> Life {
         k += 1;
         if b.land(c) {
             // mm a day over the cell's area to m^3/s
-            flow[c] += ((rain[c] - pet(c)).max(0.1 * rain[c]) as f64) * 1e-3 * g.area(c as u32) as f64 / 86400.0 * (86400.0 / super::air::DAY);
+            let mm = if p.rest_from_air { runoff[c].max(0.0) } else { (rain[c] - pet(c)).max(0.1 * rain[c]) };
+            flow[c] += (mm as f64) * 1e-3 * g.area(c as u32) as f64 / 86400.0 * (86400.0 / super::air::DAY);
         }
         let r = b.recv[c];
         if r != NONE {
