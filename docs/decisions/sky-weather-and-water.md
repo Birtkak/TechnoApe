@@ -56,7 +56,7 @@ The server simulates; clients show it [0020].
   exactly flat (binary search for its level, every unit kept) and put to sleep [0020].
 - **Budget.** At most 60 000 node-steps a tick (about 7 ms). Past that, water slows down instead of the server
   lagging. The count of skipped steps goes on the stats line [0020].
-- **Blocks set into water.** Water a block displaced whose gap above stands over the column's generated open water
+- **Blocks set into water** (to generation 20; from 21 the displaced water rises and runs off, 0236 stage 1). Water a block displaced whose gap above stands over the column's generated open water
   joins that water's account (`book(reach)`), only the part under that level and not in a river, so no puddle stays
   on the block and the ledger stays exact. After a dig the column closes and is forgotten (generation's sea again).
   Test: `a_block_placed_in_the_sea_and_dug_leaves_the_sea_as_it_was` [0071].
@@ -80,6 +80,40 @@ cost, each its own branch; the next waits for the last to be played:
    sea leaves the sea's units whole. World generation bump. Until stage 3, a river's baked flow is poured in as real
    units where it enters the stored region (the lake's inflow), so a stored lake and its fall keep running instead of
    draining once and going still.
+   **Built (2026-11-26), generation 21 (`world::LAKE_SILLS`); a world of an earlier one keeps its lakes and 0071:**
+   - *A lake holds by its ground* (`Body::sill`, world-side: after the rivers' beds are cut and the cliffs raised, so
+     the bake and the map, version 13, are unchanged): its level is a whole layer (the bake's floored), and a lake
+     column beside a column that is not its lake and whose ground stands under its top (a lower shore, a river's bed
+     in or out, the sea's floor, a canyon) is raised to the top as its sill. A river's water never holds a lake: once
+     stored it runs off. So untouched lakes are 0177's exception exactly: stored and stepped, they keep their level.
+     A seam's neighbour is not looked at (shortcut: a lake on a face's seam may leak there). **A fall's lip and face
+     are natural rock** (the developer, 2026-11-26, of the first film's flat grey 25 m wall: "make it look like natural
+     rock"): where a sill stands `FALL_M` or more over its neighbour, it rises 0 to 2 blocks more by a 7 m noise, so the
+     lake spills through notches; the dry ground within 4 columns under such a lip (`Body::sill_face`) is raised to a
+     slope down from it, 2 to 6 m a column with 1.5 m of wobble, so the face weathers back in ledges and meets the
+     canyon's walls, always under the lake's top; sills and faces are the province's rock to the top, its strata by
+     height (`Body::lip`), and grow no plant. Clutter wades only where its cell is under the top (`<`, not `<=`: a
+     lake's top is a whole layer now, so the cell at it is dry).
+   - *A lake that spills over a drop is stored* (`World::store_falls`, every 2 s round each player, 128 columns):
+     where its outlet river starts `FALL_M` = 2 m or more under its level (the developer, 2026-11-26: "2 m"; lake 816's drops 26 m), the
+     whole lake (up to 60,000 columns; shortcut: a bigger one stays generated) and its shore are stored and held
+     (`Liquids::falls`: not forgotten for matching generation). Rivers that touch it pour in through their open end;
+     the rest of its through-flow (its outlet's baked flow, at the dry-weather `BASE`) is poured where its other
+     inflows end (`Liquids::pours`). Fed, it stands over its sills by the head that passes that flow (a broad-crested
+     weir, 1.5 times the critical depth of the flow per metre of the sills' width), so on storing it is lifted to that
+     head once: the fall runs from the first step instead of after the lake has filled (lake 816: 7.8 cm, 14 M units).
+     Every unit poured or lifted is counted in `Liquids::poured` (water carried in, as `rained`; saved among the
+     reaches' extras under `liquid::POURED`, no new save tail). A river's open end upstream of any stored water pours
+     its flow the same way, counted, not lent by its reach's account. Shortcut: a fall lake once stored stays stored
+     after the players leave (stage 3's hand-over gives it back); where the fall's water reaches the generated river
+     below, the open end still books it to that reach (stage 3).
+   - *A block set into water displaces it into the gap over it* and on into the neighbours: 0071's booking of the
+     part under generation's level is gone (`Ground::real_water`).
+   Tests: `lake_816_stands_no_higher_than_its_rim` (51 leaks before, the canyon's 25 m among them),
+   `lake_816_stored_falls_into_the_canyon` (both need that seed's 4 km bake), `a_lakes_columns_stored_and_stepped_keep_
+   their_level` (six lakes of the 1536 planet; without the sills lake 29 loses 4,180 units in 10 s; a river's jet draws
+   the surface down by its mouth, so columns within 8 of one are not held to the top), `a_block_placed_in_the_sea_books_
+   nothing_and_leaves_no_puddle` (0071 booked 3,583 units). Cost: `docs/perf-debt.md`.
 2. **The tide is a force** (liquids.md step 2): the tidal potential's gradient a head offset on every link; `Tide`'s
    fixed amplitudes, `tide_epoch`, `tide_top`, `retide`, `sea_high` and the client's `tidal` go. Terra's derived
    tide is about half a millimetre (0181), so the test is a body with a large one.

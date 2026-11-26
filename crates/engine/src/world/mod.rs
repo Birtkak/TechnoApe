@@ -23,6 +23,7 @@ pub use frames::lazy_row;
 mod edits;
 mod far;
 mod water;
+mod falls;
 pub use water::*;
 mod generate;
 pub use generate::*;
@@ -75,6 +76,8 @@ const CLIFF_SEA: f64 = -8.0;
 const CLIFF_LAND: f64 = 0.0;
 /// How far under a natural cliff's foot (metres of the smooth ground) its scree reaches.
 const SCREE: f64 = 0.5;
+/// How far out from a fall's lip its face is weathered back (`Body::sill_face`), columns.
+const FACE_REACH: i32 = 4;
 /// Biome borders and ground patches wander by about this many columns (ADR 0043).
 const JITTER: f64 = 6.0;
 /// A ground patch is about this many columns across.
@@ -118,7 +121,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// the basins' limestone in place of ADR 0063's worm (0161-karst-caves), 4 Luna's rock field (0165-bake-stages:
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5).
-pub const GENERATION: u8 = HILL_CAVES;
+pub const GENERATION: u8 = LAKE_SILLS;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's
 /// make-up, `bodies::Row::makeup_at`), the periods by Kepler's law from the masses, the sun's mass from its row,
 /// tides from the masses and distances, water by its body's pull, and Terra's map baked over that year. A world of
@@ -183,6 +186,11 @@ pub const SEA_CAVES: u8 = 19;
 /// short caves into the foot of steep faces inland, by rock (`caves::hill_cave`, the "karst cave", "lava cave" and
 /// "rock shelter" rows of `data/caves.toml`). A world of an earlier generation has none.
 pub const HILL_CAVES: u8 = 20;
+/// The generation of lakes that hold (ADR 0236 stage 1): a lake's level is a whole layer and a lake column beside
+/// lower ground is raised to that level as its sill (`Body::sill`), so a lake stored and stepped keeps
+/// its level; a lake that spills over a drop is stored near a player and falls (`World::store_falls`). A world of an
+/// earlier generation keeps its lakes as they were.
+pub const LAKE_SILLS: u8 = 21;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
