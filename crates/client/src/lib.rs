@@ -4,6 +4,7 @@ mod app;
 pub mod audio;
 mod bench;
 mod book;
+mod clip;
 pub mod frame;
 pub mod fx;
 mod gi;
@@ -399,6 +400,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         args.0.remove("moon");
     }
     let run = args.s("run", "stand");
+    let clips = (run == "play" || args.0.contains_key("gif")).then(clip::Clips::new);
     if run == "meshbench" {
         sys::meshbench(&args.0);
         return None;
@@ -822,6 +824,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         last_pos: DVec3::ZERO,
         coarse_since: None,
         sheet: Vec::new(),
+        clips,
         next_cap: 0.0,
         done: false,
         cap_prev: false,
