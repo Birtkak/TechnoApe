@@ -28,8 +28,9 @@ pub struct Rect {
 pub const GHOST_MAX: usize = engine::edit::MAX_CELLS as usize * 24;
 /// Enough for F3, a full chat being typed, the hotbar's and the hand's cubes (192 rectangles each) and
 /// sixteen waypoints together: about 11,000 at the most, two rectangles (shadow and face) a character; the
-/// inventory screens' 54 cubes take some 11,000 more (ADR 0075).
-pub const RECTS_MAX: usize = 32768;
+/// inventory screens' 54 cubes take some 11,000 more (ADR 0075), the item viewer's up to 12 a row down a 1440
+/// line screen some 60,000 (bugs/2026-11-26_15-02-59): 3.5 MB of vertex buffer.
+pub const RECTS_MAX: usize = 98304;
 
 /// The game's own font (data/font.txt): 8 x 8 cells from ' ' to '~', then '°' (`DEGREE`), a byte a row from the top, the
 /// leftmost pixel the lowest bit. Errors name what is wrong with the file.
@@ -406,6 +407,24 @@ pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
     p.text(x + 10.0 + 34.0, y + 7.0, name, [0.95, 0.95, 0.95, 1.0]);
     if !note.is_empty() {
         p.text(x + 10.0 + 34.0, y + 7.0 + LINE, note, [0.62, 0.72, 0.82, 1.0]);
+    }
+}
+
+/// What the crosshair is on when it is a creature (bugs/2026-11-26_14-58-51): its name, its health left of its
+/// most as a number and a bar; one that cannot be hurt (`max` 0) its name alone.
+pub fn looking_at_creature(p: &mut Paint, name: &str, health: u8, max: u8, y: f32) {
+    let note = if max == 0 { String::new() } else { format!("Health {health} / {max}") };
+    let w = text_width(name).max(text_width(&note)).max(180.0) + 20.0;
+    let h = if max == 0 { LINE + 12.0 } else { 2.0 * LINE + 24.0 };
+    let x = (p.w - w) / 2.0;
+    glass(p, x, y, w, h);
+    brackets(p, [x - 4.0, y - 4.0, w + 8.0, h + 8.0], 8.0, false, CYAN);
+    p.text(x + 10.0, y + 7.0, name, [0.95, 0.95, 0.95, 1.0]);
+    if max > 0 {
+        p.text(x + 10.0, y + 7.0 + LINE, &note, HEALTH);
+        let (bx, by, bw) = (x + 10.0, y + 9.0 + 2.0 * LINE, w - 20.0);
+        p.rect(bx, by, bw, 6.0, [1.0, 1.0, 1.0, 0.1], 0);
+        p.rect(bx, by, bw * health as f32 / max as f32, 6.0, HEALTH, 0);
     }
 }
 

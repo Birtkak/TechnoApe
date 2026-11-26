@@ -29,7 +29,7 @@ snow, wind, storms); the light snapped to texels; the globe map. What holds toda
   amplitude and no scale: the simulation is to be as close to real astrophysics as possible. The design and its steps: `docs/design/liquids.md` (a proposal; each step is
   spiked and measured before it is built). Replaces, when step 2 is built: 0067's tide as a level only (`retide`,
   the shader's offset on a sea meshed once). Open: equilibrium tides have no lag; the layer cap; gases near the ground.
-- **Only real liquids: every fake goes** [0234, 2026-11-26]: "Remove all fake liquid logic, only real things from
+- **Only real liquids: every fake goes** [0235, 2026-11-26]: "Remove all fake liquid logic, only real things from
   now" (the developer, after F9 reports of water glitching and a lake that should have been a waterfall). Water is
   never made or destroyed to keep a ledger, and generation's water is what the simulation settles to or it is
   stored. The plan and its stages: "Real water, in stages" under the water's simulation.
@@ -65,7 +65,7 @@ The server simulates; clients show it [0020].
   held swims up at 2 m/s, walking is slower by how deep you are [0020]. (also player-and-feel: the sprint's `sub`
   share and the dive key are in 0118.)
 
-### Real water, in stages [0234, 2026-11-26]
+### Real water, in stages [0235, 2026-11-26]
 The developer's call (above): no fake liquid logic. What stays is 0177's one exception, held by a test per formula:
 untouched fluid follows a formula only where storing it and stepping it moves nothing. Everything else is stored and
 moved by the forces, and no unit is booked into an account to keep the books (`book`, `sea_extra`, `reach_extra`,

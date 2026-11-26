@@ -227,6 +227,15 @@ impl App {
                 } else {
                     self.fell + sunk.max(0.0)
                 };
+                // feet into water fast enough splash; the water is asked only then
+                if self.loaded_at.is_some() && !self.flying && sunk <= 3.0 {
+                    if let Some((gain, pitch)) = audio::splash(sunk / phys::DT) {
+                        let wet = |at: DVec3| self.world.water_surface(at + phys::up(&self.world, at) * 0.05).is_some();
+                        if wet(self.me.pos) && !wet(self.prev) {
+                            self.audio.play("splash", Some(self.me.pos), gain, pitch, true);
+                        }
+                    }
+                }
                 if self.loaded_at.is_some() && self.me.on_ground && !self.flying {
                     // a footstep every STEP_M walked and one on landing, in the sound of the block underfoot;
                     // a fall of two blocks or more thumps as well, louder and lower the further it was
@@ -240,7 +249,9 @@ impl App {
                         let feet = self.me.pos;
                         let under = self.world.block(self.world.block_at(feet - phys::up(&self.world, feet) * 0.25));
                         if let Some(d) = BLOCKS.get(under).filter(|d| d.solid) {
-                            self.audio.play(&format!("step.{}", d.sound), Some(feet), if land { 1.3 } else { 1.0 }, 1.0, true);
+                            let wet = |h: f64| self.world.water_surface(feet + phys::up(&self.world, feet) * h).is_some();
+                            let step = if audio::wading(wet) { "water" } else { d.sound.as_str() };
+                            self.audio.play(&format!("step.{step}"), Some(feet), if land { 1.3 } else { 1.0 }, 1.0, true);
                             if let Some((gain, pitch)) = thump {
                                 self.audio.play("land", Some(feet), gain, pitch, true);
                                 // bits of the ground thrown up round the feet, more from higher (bug report
@@ -394,6 +405,7 @@ impl App {
                 Recv::Msg(ToClient::Kinds(k)) => {
                     // shortcut: the creatures file is read here, once on join (small); the server's index wins
                     let rows = engine::creatures::rows(&std::fs::read_to_string("data/creatures.toml").unwrap_or_default()).unwrap_or_default();
+                    self.kind_info = k.iter().map(|n| (n.clone(), rows.iter().find(|c| &c.name == n).map_or(0, |c| c.health))).collect();
                     self.kinds = k.iter().map(|n| rows.iter().find(|c| &c.name == n).map(|c| (c.model.clone(), c.voice.clone(), c.scale))).collect();
                 }
                 Recv::Msg(ToClient::Animals { seen, gone }) => {
@@ -1034,7 +1046,7 @@ impl App {
         // the open sky over the head, dulled where a roof is between
         let here = self.air.filter(|_| !title && cf == 0).unwrap_or_default();
         let blow = here.wind[0].hypot(here.wind[1]) as f64;
-        let wind = if title { 0.0 } else { (0.05 + over_air.clamp(0.0, 400.0) / 400.0 * 0.3 + self.me.vel.length() / 50.0 + blow / 20.0).min(1.0) as f32 * air };
+        let wind = if title { 0.0 } else { audio::wind(over_air, self.me.vel.length(), blow) * air };
         self.audio.hold("wind", wind);
         // (no rain heard over the clouds it falls from, ADR 0108: weighed where the drops start)
         let b0 = &self.world.bodies[0];
