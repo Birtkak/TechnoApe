@@ -1273,5 +1273,7 @@ mod tests {
         // version 11 as the build of the morning of 2026-11-25 baked it (its server's report gave the same ground, made_hash
         // b7158ebf5fcc1f99, as this code's for gen=14)
         assert_eq!(format!("{:016x}", Map::bake_v11(5, 256).hash), "60048d69e7042ce8");
+        // and version 12 as main baked it before the gentle rise (its file of 2026-11-25 14:18 read back: the same)
+        assert_eq!(format!("{:016x}", Map::bake_v12(5, 256).hash), "8937193b3f6c46c5");
     }
 }

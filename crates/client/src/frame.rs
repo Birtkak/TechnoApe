@@ -453,10 +453,15 @@ impl App {
                         }
                         // a volcano erupting (bugs/2026-11-25_20-16-52): its ash plume, lava fountain and glow at the crater's
                         // lake for the second until the next, and its rumble, fainter the further off (as thunder's)
+                        // (the server sends it within `events::ERUPT_SEEN`; the rumble carries `ERUPT_HEARD`)
                         if let engine::events::Event::Erupt { at } = e {
-                            self.fx.start_for("eruption", &fx::At::cell(&self.world, *at, 0), 1.2);
                             let far = self.world.block_centre(*at).distance(self.me.pos);
-                            self.audio.play("eruption", None, (1.4 - far / 2000.0).clamp(0.15, 1.2) as f32, 1.0, false);
+                            if far <= engine::events::ERUPT_SEEN {
+                                self.fx.start_for("eruption", &fx::At::cell(&self.world, *at, 0), 1.2);
+                            }
+                            if far <= engine::events::ERUPT_HEARD {
+                                self.audio.play("eruption", None, (1.4 - far / 2000.0).clamp(0.15, 1.2) as f32, 1.0, false);
+                            }
                         }
                     }
                 }

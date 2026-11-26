@@ -143,7 +143,7 @@ before_gentle`), `land::Params::rise` = (0.6, 1200 m): six tenths of `peak_extra
 as a broad rise (`land::rise`): the land's height (0 on the sea) is blurred over 1,200 m on the coarse grid, eased
 in from the coast (from where the blurred land is a half to where it is all land, so the coast has no step), and
 each cell raised by that broad height's share of its highest, scaled so the highest land stands where it did. A
-lake is raised as one (by its least share) and no cell less than the one it drains to, so every river still runs
+lake is raised as one (by its least share) and no cell less than the one it drains to (a lake that pass leaves uneven levelled at its highest and the pass run again, until both hold), so every river still runs
 down and every lake is level. On the same test planet: the top 235 m as before, half the land over 41.7 m (41.3),
 the land's share the same; steeper than 45 degrees 28.5 % of the land (was 45.3), steeper than 63 degrees 1.2 %
 (11.1); the slope's 99th percentile 2.06 (3.01). The 4 km planet's highest peak (seed 1337) is in the clouds' band
@@ -255,15 +255,17 @@ took 28 minutes and was a trickle at the lip; nothing else showed. Now: `eruptio
 basaltic fissure's), so that eruption pours for some 80 s and its flow runs down the cone while one watches (the
 small planet's 64 m3 in 3 s). The lava is poured at a flank vent (`volcano::vent`): the first column out along the
 ray from the crater's middle through its lip whose ground stands 8 layers under the lip's (within three crater
-radii). Poured on the lip itself at that rate it heaped over the rim a block or two above and ran back into the
+radii and on the crater's face, else the lowest column passed); a pour refused at the vent and at the lip (gaps
+full of layers) ends the eruption, its melt left below. Poured on the lip itself at that rate it heaped over the rim a block or two above and ran back into the
 crater, where it stored the lake's generated lava and the chamber's (lava's `counted_of` went negative, some 6,000
 m3 of the lake froze); from the vent, seed 1337's 4 km volcano had lava on 500 surface columns up to 33 m from the
 vent after 40 s, none underground, the ledger whole. Each second a conduit is open the server sends `Event::Erupt { at }` (the events'
-tenth kind, at the crater's lake surface) to every client, however far (as `Edit`: a plume is seen from afar); the
+tenth kind, at the crater's lake surface) to every client within 6 km (`events::ERUPT_SEEN`: not another body's); the
 client plays `data/effects.toml`'s group `eruption` there for 1.2 s (`ash plume`: dark squares rising 9 m/s and
 spreading for 7 to 12 s; `lava fountain`: glowing squares thrown 8 to 16 m/s up a cone of 18 degrees, falling back;
 `eruption glow` over the lake; the glowing rows light as lamps) and `data/sounds.toml`'s `eruption` (a boom and a
-roar) in the head, fainter the further off, as thunder. Replaces: 0196's `effuse` 1 m3/s and its "no sound, ash or
+roar) in the head, fainter the further off, as thunder, and none beyond 3 km (`ERUPT_HEARD`). The event's tag 9
+came without a protocol version: an older client would not decode a message holding it (noted, not changed). Replaces: 0196's `effuse` 1 m3/s and its "no sound, ash or
 glow" and its pour on the lip. A world of generation 10 on erupts by these numbers from now (its recordings with an
 eruption in them replay differently). Open: the rate and the look are Claude's defaults (taste); the lake still does
 not rise; no quake; **the flow itself was not seen in a film**: the server holds it on the surface, but neither a

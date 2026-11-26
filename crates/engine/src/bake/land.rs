@@ -1208,11 +1208,26 @@ fn rise(gc: &Grid, gf: &Grid, hm: &[f32], ocean: &[bool], order: &[u32], recv: &
         let least = cells.iter().map(|&c| shape[c as usize]).fold(f32::INFINITY, f32::min);
         cells.iter().for_each(|&c| shape[c as usize] = least);
     }
-    // receivers first (the flood's order): a cell is raised at least as much as the one it drains to
-    for &c in order {
-        let r = recv[c as usize];
-        if r != c && !ocean[c as usize] {
-            shape[c as usize] = shape[c as usize].max(shape[r as usize]);
+    // receivers first (the flood's order): a cell is raised at least as much as the one it drains to; a lake raised
+    // unevenly by it (two spill cells) is levelled at its highest and the pass run again, until both hold (only
+    // raises, so it ends)
+    loop {
+        for &c in order {
+            let r = recv[c as usize];
+            if r != c && !ocean[c as usize] {
+                shape[c as usize] = shape[c as usize].max(shape[r as usize]);
+            }
+        }
+        let mut level = true;
+        for cells in lakes {
+            let most = cells.iter().map(|&c| shape[c as usize]).fold(f32::MIN, f32::max);
+            for &c in cells {
+                level &= shape[c as usize] == most;
+                shape[c as usize] = most;
+            }
+        }
+        if level {
+            break;
         }
     }
     // how much the broadest highland is raised: so the highest land stands at `top` (the raised top grows with it)

@@ -5472,10 +5472,10 @@ fn an_eruption_on_the_server_comes_the_same_to_the_tick_twice() {
 }
 
 /// An eruption is an event (bugs/2026-11-25_20-16-52, ADR 0220): each second its conduit is open
-/// every client, however far, is told of it at its crater's lake (`Event::Erupt`, its plume, glow and rumble), and
+/// every client within `events::ERUPT_SEEN` (beyond `PERCEIVE`) is told of it at its crater's lake (`Event::Erupt`, its plume, glow and rumble), and
 /// its lava pours fast enough to run down the cone while one watches (tens of cubic metres a second, not one).
 #[test]
-fn an_eruption_tells_every_client_each_second_and_pours_fast() {
+fn an_eruption_tells_the_clients_in_sight_each_second_and_pours_fast() {
     let (tx, rx) = channel();
     let mut s = Server::baked(768, engine::bodies::moon_columns(768), 2, rx);
     let (l, sv) = local();
@@ -5503,6 +5503,19 @@ fn an_eruption_tells_every_client_each_second_and_pours_fast() {
     assert!(open_s > 0 && told >= open_s, "told {told} times over {open_s} open seconds");
     // (a chamber spent within five seconds poured faster still)
     assert!(poured_5s.map_or(open_s < 5, |n| n >= 50 * U), "five seconds poured {poured_5s:?}");
+    // and a client beyond `ERUPT_SEEN` (on another body) is not told (the review of ADR 0220: Luna heard Terra's)
+    while s.world.water.chambers[k].1 {
+        s.tick();
+    }
+    s.world.force_eruption(s.world.bodies[0].centre).unwrap();
+    let (mut away, mut open) = (0, 0);
+    for _ in 0..5 * TICK_HZ as usize {
+        s.clients[0].phys.pos = s.world.bodies[0].centre + glam::DVec3::X * 1e7;
+        s.tick();
+        open += s.world.water.chambers[k].1 as usize;
+        away += drain(&l).iter().map(|m| if let ToClient::Events(v) = m { v.iter().filter(|e| matches!(e, engine::events::Event::Erupt { .. })).count() } else { 0 }).sum::<usize>();
+    }
+    assert!(open > 0 && away == 0, "told {away} times from {} m off", 1e7);
 }
 
 /// A recording started from a save taken mid-eruption replays to the same hash: the recording carries the save's

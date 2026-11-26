@@ -55,10 +55,14 @@ impl Event {
     }
 }
 
-/// A client is sent every `Edit`, `Fall` and `Erupt` (their edits go to everyone, a plume is seen from afar), and of
+/// A client is sent every `Edit` and `Fall` (their edits go to everyone), an `Erupt` within `ERUPT_SEEN`, and of
 /// the other kinds those within
 /// this many metres of it (`net::SEE`, as the animals) and every one that happened to itself.
 pub const PERCEIVE: f64 = crate::net::SEE;
+/// How far an eruption's plume is seen, m: a client further off (on another body, or round the planet) is not told
+/// (the review of ADR 0220: Luna heard Terra's). Its rumble carries `ERUPT_HEARD`.
+pub const ERUPT_SEEN: f64 = 6000.0;
+pub const ERUPT_HEARD: f64 = 3000.0;
 
 #[cfg(test)]
 mod tests {
