@@ -680,7 +680,7 @@ impl Server {
         self.furnaces();
         self.pick_up();
         // lakes that spill over a drop near a player are stored, so their falls run (ADR 0236 stage 1)
-        if self.tick % (2 * TICK_HZ as u64) == 0 {
+        if self.tick0.wrapping_add(self.tick) % (2 * TICK_HZ as u64) == 0 {
             let at: Vec<glam::DVec3> = self.clients.iter().map(|c| glam::DVec3::from_array(c.player.pos)).collect();
             self.world.store_falls(&at);
         }

@@ -284,7 +284,8 @@ impl Body {
             let (i, j) = (i.floor() as i32, j.floor() as i32);
             if let Some((top, drop)) = self.sill(face, i, j, h) {
                 // a lip over a fall is ragged: 0 to 2 blocks over the lake, so it spills through its notches
-                let bump = if drop { (self.sill_noise(face, i, j, 7.0, 503.0) * 2.5).floor().max(0.0) } else { 0.0 };
+                // (every third column along a lip is a notch, so a narrow outlet always spills)
+                let bump = if drop && (i + j).rem_euclid(3) != 0 { (self.sill_noise(face, i, j, 7.0, 503.0) * 2.5).floor().max(0.0) } else { 0.0 };
                 return h.max(self.layer_r(top + bump));
             }
             if let Some(f) = self.sill_face(face, i, j, h) {
@@ -334,7 +335,13 @@ impl Body {
         let s = b.map.m as f64 / self.n as f64;
         let (x, y) = self.map_xy(s, i as f64 + 0.5, j as f64 + 0.5);
         let (cx, cy) = (x.floor() as i32, y.floor() as i32);
-        let (_, hi) = b.map.wet_near(face, cx - 1, cy - 1, cx + 1, cy + 1)?;
+        // (a lake's cells round it standing over it: a river's bank is never a fall's face)
+        let m = b.map.m as i32;
+        let l = &b.map.lines;
+        let hi = (cx - 1..=cx + 1).flat_map(|x| (cy - 1..=cy + 1).map(move |y| (x, y))).filter_map(|(x, y)| {
+            let (f, x, y) = fold(face, x, y, m);
+            l.lake_of.get(&((f as u32 * b.map.m + y as u32) * b.map.m + x as u32)).map(|&k| l.lake_level[k as usize])
+        }).fold(f32::MIN, f32::max);
         if (hi as f64) < h - (self.radius - SEA_DEPTH) + 1.0 {
             return None;
         }
@@ -594,7 +601,7 @@ impl Body {
     /// `ground_at` and the biome it is of (0 on a planet with no map).
     pub(crate) fn ground_biome_at(&self, face: usize, i: f64, j: f64, d: DVec3, h: f64) -> ([u16; 3], u8) {
         let Some(b) = &self.baked else { return (self.ground, 0) };
-        self.ground_biome_from(b, face, i, j, d, h, self.map_point(b, i, j, d))
+        self.ground_biome_from(b, face, i, j, d, h, self.map_point(b, i, j, d), true)
     }
     /// The jittered point of face point (i, j) in columns and in the map's cells: what the ground's and the
     /// rock's lookups both start from (two noise reads and a look at the grid's warp).
@@ -604,7 +611,9 @@ impl Body {
         (x, y, mx, my)
     }
     /// `ground_biome_at` from the column's `map_point`.
-    pub(super) fn ground_biome_from(&self, b: &Baked, face: usize, i: f64, j: f64, d: DVec3, h: f64, (x, y, mx, my): (f64, f64, f64, f64)) -> ([u16; 3], u8) {
+    /// `fine`: `h` is the column's level-0 height (a far tile's is its mip's).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn ground_biome_from(&self, b: &Baked, face: usize, i: f64, j: f64, d: DVec3, h: f64, (x, y, mx, my): (f64, f64, f64, f64), fine: bool) -> ([u16; 3], u8) {
         let biome = b.map.biome(face, mx, my);
         // a live volcano's upper cone is bare basalt (`volcano::BARE`)
         if !b.craters.is_empty() && self.bare_cone(face as u8, i.floor() as i32, j.floor() as i32) {
@@ -616,8 +625,9 @@ impl Body {
         if let Some(bed) = self.bed(b, face, i, j, d, h, biome, row.ground) {
             return ([bed[0], bed[1], row.ground[2]], biome);
         }
-        // a lake's sill and a fall's face are the province's rock, its strata, to the top
-        if self.lip(face, i, j, d, h) {
+        // a lake's sill and a fall's face are the province's rock, its strata, to the top (at full detail: a far
+        // tile's mip height is not the column's)
+        if fine && self.lip(face, i, j, d, h) {
             let rock = self.rock_at(face, i, j, d);
             return ([ROCKS.at(rock, (h - 0.5) as f32, row.ground[2]), ROCKS.at(rock, (h - 2.0) as f32, row.ground[2]), row.ground[2]], biome);
         }
@@ -731,7 +741,8 @@ impl Body {
             return None;
         }
         // nor in a river or a lake (W5)
-        if self.water_at(face as u8, i, j).is_some_and(|w| z as f64 <= w.0) {
+        // (from generation 21 a lake's top is a whole layer: the cell at it is dry)
+        if self.water_at(face as u8, i, j).is_some_and(|w| z as f64 <= w.0 && (self.gen < LAKE_SILLS || (z as f64) < w.0)) {
             return None;
         }
         // nor in a volcano's crater, nor with its crown over it (a map of version 9 on): its lava lies in the gaps

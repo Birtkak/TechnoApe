@@ -45,10 +45,40 @@ impl World {
             }
         }
         for (acct, c) in found {
-            let cols = if falls_over(&map, acct) { self.lake_cols(c, FALL_COLS) } else { None };
+            self.store_fall(&map, acct, c);
+        }
+    }
+
+    /// After a load: every stored lake that spills over a drop is held and fed again (`Liquids::falls` and `pours` are
+    /// not saved), its head as saved, whether or not a player is near.
+    pub fn restore_falls(&mut self) {
+        let b = self.bodies[0].clone();
+        let Some(map) = b.map().cloned() else { return };
+        if b.gen < LAKE_SILLS {
+            return;
+        }
+        let mut found: Vec<(u32, Col)> = Vec::new();
+        {
+            let g = self.ground();
+            for (c, _) in self.water.all() {
+                let acct = g.reach(c);
+                if c.body() == 0 && !found.iter().any(|x| x.0 == acct) && map.lines.reaches.get(acct as usize).is_some_and(|r| r.lake) && falls_over(&map, acct) && g.generated(c).0 < g.generated(c).1 {
+                    found.push((acct, c));
+                }
+            }
+        }
+        for (acct, c) in found {
+            self.store_fall(&map, acct, c);
+        }
+    }
+
+    /// Stores lake `acct`, of which column c holds water, if it spills over a drop (`store_falls`).
+    fn store_fall(&mut self, map: &Map, acct: u32, c: Col) {
+        {
+            let cols = if falls_over(map, acct) { self.lake_cols(c, FALL_COLS) } else { None };
             let Some(cols) = cols else {
                 self.water.falls.insert(acct, false);
-                continue;
+                return;
             };
             let World { bodies, edits, water, sky, time, .. } = self;
             let g = Solid::at(bodies, edits, sky, *time);
@@ -63,7 +93,8 @@ impl World {
                     // a river over the lake's level: its open end upstream pours its flow in from the next step
                     let (lo, hi) = g.generated(d);
                     let r = g.reach(d);
-                    if lo < hi && hi > top && r != acct {
+                    // (a river that runs into it: one passing by on higher ground does not feed it)
+                    if lo < hi && hi > top && r != acct && map.lines.reaches.get(r as usize).is_some_and(|x| x.down == acct) {
                         water.wake_col(d);
                         if !fed.contains(&r) {
                             fed.push(r);

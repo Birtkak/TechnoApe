@@ -797,6 +797,20 @@ fn an_unnamed_leaver_leaves_its_things_lying() {
 }
 
 /// A save keeps the piles and the slots, and one from before slots puts what did not fit at its feet.
+/// What the rivers poured into stored water (ADR 0236 stage 1, `Liquids::poured`) is saved among the reaches' extras
+/// under `POURED` and read back into `poured`, not into a reach; a save without it reads 0.
+#[test]
+fn what_the_rivers_poured_is_saved() {
+    let (mut s, _links) = server_with(0);
+    s.world.water.poured = 12_345;
+    s.world.water.reach_extra.insert(7, -3);
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!((back.world.water.poured, back.world.water.reach_extra.get(&7), back.world.water.reach_extra.get(&engine::liquid::POURED)), (12_345, Some(&-3), None));
+    s.world.water.poured = 0;
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!((back.world.water.poured, back.snapshot().reaches.1.len()), (0, 1));
+}
+
 #[test]
 fn piles_and_slots_are_saved_and_old_counts_overflow_to_the_feet() {
     let (mut s, links) = server_with(1);

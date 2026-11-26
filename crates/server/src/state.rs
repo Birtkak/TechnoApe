@@ -162,6 +162,8 @@ impl Server {
         water.rain_held = save.rain.0.iter().copied().collect();
         water.steps = save.rain.2;
         s.tick0 = save.tick;
+        // the stored lakes that fall are held and fed again (ADR 0236 stage 1; not saved)
+        s.world.restore_falls();
         // the air carries on from the save; an older save on a map with a climate starts from the map's
         if let (Some(state), Some(m)) = (&save.air, s.world.bodies[0].map().filter(|m| m.climate.is_some())) {
             match engine::weather::Weather::new(m.climate.as_ref().unwrap(), Some(state), s.world.sky.year) {
