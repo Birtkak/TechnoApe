@@ -548,6 +548,7 @@ look = "square"
 gradient = [[0.0, "copper dark"], [0.1, "stone dark"], [0.5, "stone"], [1.0, "stone light"]]
 noise = { strength = 1.5, scale = 6.0, speed = 0.4 }
 
+# its impact (ADR 0230): the flash, the rock flung out, the dust
 [[effect]]
 name = "impact flash"
 rate = 60
