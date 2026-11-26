@@ -666,8 +666,8 @@ impl Server {
     /// bugs/2026-11-26_14-51-04): a solid cell broken, an empty one beside a solid one filled, within `REACH` of the
     /// feet, never into the ground nor where a player stands. Survival pays the block placed, and takes the one broken as its dig
     /// would (loose, or the tool in hand takes it; else it breaks into nothing). The body comes to everyone whole
-    /// again (`Bodies::changed`), gone if nothing is left of it. shortcut: at once, a survival break too (no dig
-    /// time); a body broken in two stays one body.
+    /// again (`Bodies::changed`), gone if nothing is left of it. A survival break is held for the block's dig time:
+    /// the first message begins it. shortcut: a tool wears no use on a body; a body broken in two stays one body.
     pub(super) fn body_edit(&mut self, i: usize, id: u32, at: glam::IVec3, m: u16) -> bool {
         let c = &self.clients[i];
         let Some(b) = self.world.rigid.get(id).filter(|b| b.shape.is_some()) else { return false };
@@ -689,11 +689,24 @@ impl Server {
         if m != AIR && (BLOCKS.solid(world.block(world.block_at(after.to_world((at - at.min(glam::IVec3::ZERO)).as_dvec3() + 0.5)))) || self.clients.iter().any(|c| !c.spectator && phys::box_in(&after, c.phys.pos, phys::up(world, c.phys.pos)))) {
             return false;
         }
-        let tool = self.clients[i].tool();
+        let (tool, now) = (self.clients[i].tool(), self.clock());
         let c = &mut self.clients[i];
         if !c.creative {
             if m == AIR {
                 let d = BLOCKS.get(old).expect("a known block");
+                // held for the block's dig time, as a dig of the ground: the first `Body` begins it, one after the
+                // time breaks it; one begun too long ago (let go) begins it again
+                let need = edit::block_time(d, tool) as f64;
+                let held = c.body_dig.filter(|&(b, cell, _)| (b, cell) == (id, at)).map(|(_, _, t0)| now - t0);
+                let enough = |h: f64| h + DIG_LAG_S as f64 + need * DIG_LAG_SHARE as f64 >= need && h <= need + 1.0;
+                if need > DIG_LAG_S as f64 && !held.is_some_and(enough) {
+                    // (one sent too soon keeps the hold as it was)
+                    if !held.is_some_and(|h| h < need) {
+                        c.body_dig = Some((id, at, now));
+                    }
+                    return false;
+                }
+                c.body_dig = None;
                 if d.loose || tool.is_some_and(|t| t.takes(d)) {
                     let got = d.drops.unwrap_or(old);
                     if items::give(&mut c.slots, Stack::new(got, 1)) > 0 {

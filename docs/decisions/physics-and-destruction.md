@@ -66,15 +66,19 @@ The developer's report (bugs/2026-11-26_14-51-04: fell through an 8-cube, could 
 cut trees, a thing to use before it settles). The bodies live in `World::rigid` (moved from the server), the client's
 copy kept from `ToClient::Rigid` by `Bodies::news`, so the server's step and the client's prediction meet the same.
 - **Standing:** `phys::blocked` counts a body's solid blocks (`in_a_body`: the box met at 3 x 3 points across,
-  5 up, in the body's cells); a step begins by lifting a player a body moved into out of it along up, at most 4 m.
-  `open_ground` (spectator's landing) stands on a body too. Bodies feel no player (shortcut: no push, no ride).
+  5 up, in the body's cells); a step begins by lifting a player a body moved into out of it along up, at most 4 m,
+  to its surface within 4 mm. `open_ground` (spectator's landing) stands on a body too. A moving body carries the
+  players standing on it and pushes those it moved into (`phys::carried`: each moved by the body's own motion at its
+  feet that tick, its look turned with it, unless the ground is in the way). The server carries after its `You` of
+  the tick, the client's prediction by the same rule when that tick's poses arrive, so the replay agrees. Bodies feel no player's weight (shortcut).
 - **Aim:** `Bodies::aim` walks the ray through each body's grid; nearer than the planet's block, it takes the aim.
 - **Wire:** `ToServer::Body { seq, id, at: [i32; 3], material }`, last of the variants: `AIR` breaks cell `at`, a
   block places it in an empty cell beside a solid one (the box grows, `Rigid::set_cell` keeps every other block where
   it is in the world), within `net::REACH`, never where a player's box is. Survival pays the block placed and takes the
   one broken as a dig would (loose, or the tool takes it; else nothing). The body wakes, is sent whole again
-  (`Bodies::changed`), and goes when empty. Shortcuts: at once, a survival break too; a body broken in two stays one;
-  no outline of a body's cell yet.
+  (`Bodies::changed`), and goes when empty. A survival break is held for the block's dig time (`edit::block_time`):
+  the first message begins it, one after the time breaks it. The aimed block is outlined (`hud::body_ghost`), red
+  while held. Shortcuts: a tool wears no use on a body; a body broken in two stays one.
 Amends: 0227's "Not yet" on standing (pushing and walking in moving bodies are still not done).
 
 ## The meteorite

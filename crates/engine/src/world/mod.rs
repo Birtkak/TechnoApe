@@ -182,11 +182,15 @@ pub const NATURAL_CLIFFS: u8 = 18;
 /// The generation of sea caves (ADR 0225): the waves have cut caves into the foot of the coast's cliffs
 /// (`caves::sea_cave`, the "sea cave" row of `data/caves.toml`). A world of an earlier generation has none.
 pub const SEA_CAVES: u8 = 19;
+/// The generation of hillside caves (ADR 0237, the developer 2026-11-26: "I could not find caves on the surface"):
+/// short caves into the foot of steep faces inland, by rock (`caves::hill_cave`, the "karst cave", "lava cave" and
+/// "rock shelter" rows of `data/caves.toml`). A world of an earlier generation has none.
+pub const HILL_CAVES: u8 = 20;
 /// The generation of lakes that hold (ADR 0236 stage 1): a lake's level is a whole layer and a lake column beside
-/// lower ground or lower water is raised to that level as its sill (`Body::sill`), so a lake stored and stepped keeps
+/// lower ground is raised to that level as its sill (`Body::sill`), so a lake stored and stepped keeps
 /// its level; a lake that spills over a drop is stored near a player and falls (`World::store_falls`). A world of an
 /// earlier generation keeps its lakes as they were.
-pub const LAKE_SILLS: u8 = 20;
+pub const LAKE_SILLS: u8 = 21;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {

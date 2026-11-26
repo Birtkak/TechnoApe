@@ -244,6 +244,8 @@ struct Client {
     slots: Vec<Slot>,
     /// The piles it put down (`Server::put_down`) and still stands at: not taken back until it has stepped away.
     laid: Vec<Block>,
+    /// A survival break of a rigid body's block begun (`Server::body_edit`): the body, its cell, the clock then.
+    body_dig: Option<(u32, glam::IVec3, f64)>,
     /// The workbench it opened (`ToServer::Use`, ADR 0140): its grid's 3 x 3 counts while that is
     /// within `items::BENCH_REACH` (`Server::at_bench`).
     bench: Option<Block>,
@@ -318,9 +320,7 @@ impl Client {
     }
 }
 
-/// Allowance on a survival dig's time for the network: the `Dig` and its `Edit` travel the same way, so most
-/// of their delays cancel; this covers the rest and a tick's step.
-const DIG_LAG_S: f32 = 0.15;
+use engine::edit::DIG_LAG_S;
 /// And a share of the dig's time: the server's clock drops the time of a late tick, the client's does not.
 const DIG_LAG_SHARE: f32 = 0.05;
 

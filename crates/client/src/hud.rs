@@ -410,6 +410,24 @@ pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
     }
 }
 
+/// A health bar's colour at `f` of its most: green over 60 %, amber over 30 %, red under.
+pub fn health_colour(f: f32) -> [f32; 4] {
+    if f > 0.6 {
+        HEALTH
+    } else if f > 0.3 {
+        [1.0, 0.78, 0.3, 1.0]
+    } else {
+        [1.0, 0.4, 0.35, 1.0]
+    }
+}
+
+#[test]
+fn a_health_bar_goes_amber_then_red_as_it_empties() {
+    assert_eq!(health_colour(1.0), HEALTH);
+    assert_eq!(health_colour(0.5)[2], 0.3);
+    assert_eq!(health_colour(0.1), [1.0, 0.4, 0.35, 1.0]);
+}
+
 /// What the crosshair is on when it is a creature (bugs/2026-11-26_14-58-51): its name, its health left of its
 /// most as a number and a bar; one that cannot be hurt (`max` 0) its name alone.
 pub fn looking_at_creature(p: &mut Paint, name: &str, health: u8, max: u8, y: f32) {
@@ -421,10 +439,18 @@ pub fn looking_at_creature(p: &mut Paint, name: &str, health: u8, max: u8, y: f3
     brackets(p, [x - 4.0, y - 4.0, w + 8.0, h + 8.0], 8.0, false, CYAN);
     p.text(x + 10.0, y + 7.0, name, [0.95, 0.95, 0.95, 1.0]);
     if max > 0 {
-        p.text(x + 10.0, y + 7.0 + LINE, &note, HEALTH);
+        let c = health_colour(health as f32 / max as f32);
+        p.text(x + 10.0, y + 7.0 + LINE, &note, c);
+        // the bar on a dark track, a notch every point up to 20 (more would be a blur)
         let (bx, by, bw) = (x + 10.0, y + 9.0 + 2.0 * LINE, w - 20.0);
-        p.rect(bx, by, bw, 6.0, [1.0, 1.0, 1.0, 0.1], 0);
-        p.rect(bx, by, bw * health as f32 / max as f32, 6.0, HEALTH, 0);
+        p.rect(bx - 1.0, by - 1.0, bw + 2.0, 8.0, [0.0, 0.0, 0.0, 0.5], 0);
+        p.rect(bx, by, bw * health as f32 / max as f32, 6.0, c, 0);
+        p.rect(bx, by, bw * health as f32 / max as f32, 2.0, [1.0, 1.0, 1.0, 0.25], 0);
+        if max <= 20 {
+            for k in 1..max {
+                p.rect(bx + bw * k as f32 / max as f32, by, 1.0, 6.0, [0.0, 0.0, 0.0, 0.45], 0);
+            }
+        }
     }
 }
 
@@ -749,6 +775,26 @@ pub fn thing_ghost(world: &World, still: &engine::clutter::Still, b: engine::wor
         }
     }
     out.truncate(GHOST_MAX);
+    out
+}
+
+/// The twelve edges of cell `c` of rigid body `b` at its pose as the server last told it: the outline on a body's
+/// aimed block (bugs/2026-11-26_14-51-04).
+pub fn body_ghost(world: &World, b: &engine::rigid::Rigid, c: IVec3, colour: [u8; 4]) -> Vec<GhostVert> {
+    let bi = world.nearest(b.pos);
+    let centre = world.bodies[bi].centre;
+    let v = |k: IVec3| GhostVert { pos: (b.to_world((c + k).as_dvec3()) - centre).as_vec3().to_array(), body: bi as u32, colour };
+    let mut out = Vec::new();
+    for a in 0..3 {
+        for k in 0..4 {
+            let mut o = IVec3::ZERO;
+            (o[(a + 1) % 3], o[(a + 2) % 3]) = (k & 1, k >> 1);
+            let mut e = o;
+            e[a] = 1;
+            out.push(v(o));
+            out.push(v(e));
+        }
+    }
     out
 }
 
@@ -1686,6 +1732,24 @@ mod tests {
         assert_eq!(ghost(&w, &brush, [255; 4]).len(), 24 * 8, "a 2 x 2 x 2 cube shows its 24 outer faces");
         let big = Shape { max: b.pos + IVec3::new(31, 31, 1), kind: Kind::Box, ..Shape::one(b) };
         assert!(ghost(&w, &big, [255; 4]).len() <= GHOST_MAX);
+    }
+
+    /// A body's aimed block is outlined by its twelve edges, each a metre long and turned with the body.
+    #[test]
+    fn a_body_block_is_outlined_by_twelve_edges() {
+        let w = World::new(256, 32, 1);
+        let mut rigid = engine::rigid::Bodies::default();
+        let centre = w.bodies[0].centre + glam::DVec3::Y * (w.bodies[0].radius + 30.0);
+        let id = rigid.spawn(IVec3::splat(2), vec![engine::blocks::BLOCKS.id("stone"); 8], centre, glam::DQuat::from_rotation_x(0.7), false);
+        let b = rigid.get(id).unwrap();
+        let v = body_ghost(&w, b, IVec3::new(1, 0, 1), [255; 4]);
+        assert_eq!(v.len(), 24);
+        for e in v.chunks(2) {
+            let d = glam::Vec3::from_array(e[0].pos).distance(glam::Vec3::from_array(e[1].pos));
+            assert!((d - 1.0).abs() < 1e-3, "an edge {d} m long");
+        }
+        let mid = v.iter().map(|g| glam::Vec3::from_array(g.pos).as_dvec3()).sum::<glam::DVec3>() / 24.0 + w.bodies[0].centre;
+        assert!((mid - b.to_world(glam::DVec3::new(1.5, 0.5, 1.5))).length() < 1e-3, "round the cell's middle");
     }
 
     /// Snow in eighths is outlined as a slab (bug 2026-11-25_20-15-39): the cell's box from its floor to `top`.

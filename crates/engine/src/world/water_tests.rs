@@ -200,7 +200,7 @@ fn a_bucket_in_the_sea_stays_local() {
     assert_eq!((w.water.stored(), w.water.counted()), (0, 4 * U));
 }
 
-/// ADR 0236 stage 1 (generation 20): a block placed in the sea displaces its water into the gap over it and on into
+/// ADR 0236 stage 1 (generation 21): a block placed in the sea displaces its water into the gap over it and on into
 /// the neighbours, none booked to the sea's account (0071's rule booked the part under the sea's level): right after
 /// the placing every unit is in stored water, and once settled none stands on the block as a puddle over the sea.
 #[test]

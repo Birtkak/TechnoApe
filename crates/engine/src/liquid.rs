@@ -139,7 +139,7 @@ pub trait Ground {
     /// The four neighbouring columns as [-i, +i, -j, +j] in this column's own frame, so slot `k ^ 1` is
     /// straight on from slot `k` (none at the edge of a test box).
     fn neighbours(&self, c: Col) -> [Option<Col>; 4];
-    /// Whether column c's world is of real water (ADR 0236 stage 1, generation 20): a river's flow poured into
+    /// Whether column c's world is of real water (ADR 0236 stage 1, generation 21): a river's flow poured into
     /// stored water is counted as carried in (`Liquids::poured`), not lent by its reach's account, and water a block
     /// displaced rises into the gap above it, none booked to the sea's or a lake's account (0071's rule goes).
     fn real_water(&self, _c: Col) -> bool {

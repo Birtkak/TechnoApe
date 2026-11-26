@@ -108,8 +108,16 @@ pub fn dig_time(world: &World, shape: &Shape) -> f32 {
 /// `dig_time` with `tool` in hand (ADR 0110): a cell whose block names the tool's kind takes `hardness / speed`,
 /// any other its bare-hand time.
 pub fn dig_time_with(world: &World, shape: &Shape, tool: Option<&crate::items::Tool>) -> f32 {
-    let time = |d: &crate::blocks::Def| tool.filter(|t| t.fits(d)).map_or(d.hardness, |t| d.hardness / t.speed);
-    shape.cells().filter(|&b| !world.closed_floor(b)).filter_map(|b| BLOCKS.get(world.block(b))).filter(|d| d.solid).map(time).fold(0.0, f32::max)
+    shape.cells().filter(|&b| !world.closed_floor(b)).filter_map(|b| BLOCKS.get(world.block(b))).filter(|d| d.solid).map(|d| block_time(d, tool)).fold(0.0, f32::max)
+}
+
+/// Allowance on a survival dig's time for the network: the `Dig` and its `Edit` travel the same way, so most
+/// of their delays cancel; this covers the rest and a tick's step. A dig shorter than it goes at the click.
+pub const DIG_LAG_S: f32 = 0.15;
+
+/// Seconds a survival dig of one block `d` takes with `tool` in hand (`dig_time_with`; a rigid body's block too).
+pub fn block_time(d: &crate::blocks::Def, tool: Option<&crate::items::Tool>) -> f32 {
+    tool.filter(|t| t.fits(d)).map_or(d.hardness, |t| d.hardness / t.speed)
 }
 
 /// Seconds a half-dug shape keeps its progress after its player looks away or lets go (ADR 0034).

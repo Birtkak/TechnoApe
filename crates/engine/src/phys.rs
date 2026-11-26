@@ -216,15 +216,33 @@ pub fn cells(world: &World, pos: DVec3) -> impl Iterator<Item = Block> + '_ {
 
 /// True when the player's box with its feet at `pos` overlaps a solid block.
 pub fn blocked(world: &World, pos: DVec3) -> bool {
+    // (the bodies last: most calls are settled by the ground, and a world without bodies pays one empty list)
+    in_ground(world, pos) || in_a_body(world, pos)
+}
+
+/// Where a player at `pos` standing on body `b` is taken by the body's move (bugs/2026-11-26_14-51-04: it slid off,
+/// or the client was corrected each tick): `feet` and `look` were in the body's cells before the move, `b` is after
+/// it. None when the player is not on or in it, or the ground is in the way. The server and the client's
+/// prediction both carry by it, so they agree.
+pub fn carried(world: &World, b: &crate::rigid::Rigid, pos: DVec3, feet: DVec3, look: DVec3, fwd: DVec3) -> Option<(DVec3, DVec3)> {
+    let u = up(world, pos);
+    if !box_in(b, pos - u * 0.05, u) {
+        return None;
+    }
+    let to = b.to_world(feet);
+    (!in_ground(world, to)).then(|| (to, tangent(b.rot * look, up(world, to), fwd)))
+}
+
+/// `blocked` by the ground (and a gas body's cloud tops) alone, not by rigid bodies.
+pub fn in_ground(world: &World, pos: DVec3) -> bool {
     // a gas body's cloud tops hold the box as a floor (step 6a): shortcut: the dive under them is its own run.
     // Its cells are all air, so only its sphere blocks; a world without gas pays nothing here.
     if world.bodies.iter().any(|g| g.gas && (pos - g.centre).length_squared() < g.radius * g.radius) {
         return true;
     }
-    // (the bodies last: most calls are settled by the ground, and a world without bodies pays one empty list)
     // `cells` walks the layers of one column after another: one terrain lookup per column, not per cell
     let mut col: Option<((u8, u8, i32, i32), f64)> = None;
-    let ground = cells(world, pos).any(|b| {
+    cells(world, pos).any(|b| {
         if let Some(m) = world.edit(b) {
             return BLOCKS.solid(m);
         }
@@ -235,8 +253,7 @@ pub fn blocked(world: &World, pos: DVec3) -> bool {
         };
         col = Some((key, h));
         world.generated_solid_under(b, h)
-    });
-    ground || in_a_body(world, pos)
+    })
 }
 
 /// True when the player's box with its feet at `pos` overlaps a solid block of a rigid body (ADR 0226;
@@ -272,7 +289,17 @@ fn out_of_bodies(world: &World, p: &mut Player) {
     }
     let up = up(world, p.pos);
     if let Some(k) = (1..=16).find(|&k| !blocked(world, p.pos + up * (0.25 * k as f64))) {
-        p.pos += up * (0.25 * k as f64);
+        // to the surface within 4 mm, not the quarter over it: a rider a body turned a hair into stays on it
+        let (mut lo, mut hi) = (0.25 * (k - 1) as f64, 0.25 * k as f64);
+        for _ in 0..6 {
+            let mid = 0.5 * (lo + hi);
+            if blocked(world, p.pos + up * mid) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        p.pos += up * hi;
         p.vel -= up * p.vel.dot(up).min(0.0);
     }
 }
@@ -833,6 +860,34 @@ mod tests {
         w.rigid.spawn(glam::IVec3::splat(3), vec![crate::blocks::BLOCKS.id("stone"); 27], feet + DVec3::new(2.0, 1.0, 0.0), glam::DQuat::IDENTITY, false);
         let near = time(&w);
         eprintln!("blocked: no bodies {:.0} ns, 160 far {:.0} ns, and one near {:.0} ns ({} {} {})", none.0, far.0, near.0, none.1, far.1, near.1);
+    }
+
+    #[test]
+    fn a_body_carries_who_stands_on_it_unless_the_ground_is_in_the_way() {
+        let mut w = world();
+        let g = ground(&w);
+        let u = up(&w, g);
+        let stone = vec![crate::blocks::BLOCKS.id("stone"); 27];
+        // a 3 m cube 10 m up, the rider on its top; it moves 0.3 m sideways
+        let id = w.rigid.spawn(glam::IVec3::splat(3), stone.clone(), g + u * 11.5, glam::DQuat::IDENTITY, false);
+        w.rigid.list.iter_mut().find(|b| b.id == id).unwrap().shape();
+        let b = w.rigid.get(id).unwrap().clone();
+        let side = tangent(DVec3::X, u, DVec3::Z);
+        let on = b.pos + u * 1.5;
+        let (feet, look) = (b.to_local(on), b.rot.inverse() * side);
+        let mut moved = b.clone();
+        moved.pos += side * 0.3;
+        let (to, fwd) = carried(&w, &moved, on, feet, look, side).expect("carried");
+        assert!((to - (on + side * 0.3)).length() < 1e-9, "{to} against {}", on + side * 0.3);
+        assert!(fwd.dot(side) > 0.99);
+        // not on it: stays
+        let off = on + side * 5.0;
+        assert!(carried(&w, &moved, off, b.to_local(off), look, side).is_none());
+        // a body moved down into the ground leaves the rider where it is
+        let mut sunk = b.clone();
+        sunk.pos -= u * 14.5;
+        assert!(in_ground(&w, sunk.pos + u * 1.5));
+        assert!(carried(&w, &sunk, sunk.pos + u * 1.5, feet, look, side).is_none());
     }
 
     /// Feet position of the surface in the middle of face 2 (+y).

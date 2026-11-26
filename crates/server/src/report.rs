@@ -178,6 +178,11 @@ fn kinds(b: &engine::world::Body) -> Vec<String> {
     let sys = b.baked_seed().filter(|_| b.mantle > 0 || b.rock_body() != 0).map_or(Vec::new(), |s| systems(b, s));
     // what making them costs a planet's load (`make` does the same once)
     let made = format!("\"made_s\": {:.3}", t.elapsed().as_secs_f64());
+    // how findable they are from the surface (ADR 0237): mouths away from the sea a km2 of land, their spacing, the walk to one
+    let m = engine::caves::mouth_stats(b, &sys);
+    // (none at all: null, not inf, which is no JSON)
+    let metres = |x: f64| if x.is_finite() { format!("{x:.0}") } else { "null".to_string() };
+    let made = format!("{made}, \"inland_mouths\": {{\"count\": {}, \"land_km2\": {:.1}, \"per_km2\": {:.2}, \"median_gap_m\": {}, \"median_walk_to_one_m\": {}}}", m.inland, m.land_km2, m.per_km2, metres(m.gap_m), metres(m.reach_m));
     std::iter::once(made).chain(CAVES
         .kinds
         .iter()
@@ -265,7 +270,10 @@ fn kinds(b: &engine::world::Body) -> Vec<String> {
                 let ahead = (r - up * r.dot(up)).normalize();
                 let to = b.dir(f, m.x, m.y) - up;
                 let yaw = to.dot(up.cross(ahead)).atan2(to.dot(ahead)).to_degrees();
-                format!("{{\"m\": {:.0}, \"outside\": \"at={:.6},{:.6},{:.6} yaw={yaw:.0} pitch=-5\"}}", b.radius * b.dir(f, m.x, m.y).angle_between(b.spawn), up.x, up.y, up.z)
+                let at = b.dir(f, m.x, m.y);
+                // (pitched at the mouth's middle from the eye, 1.6 m over the ground out there: a mouth may stand over a slope)
+                let pitch = (m.z + 1.5 - b.ground_r(f, out.x, out.y) - 1.6).atan2(12.0).to_degrees();
+                format!("{{\"m\": {:.0}, \"at\": [{:.6}, {:.6}, {:.6}], \"outside\": \"at={:.6},{:.6},{:.6} yaw={yaw:.0} pitch={pitch:.0}\"}}", b.radius * at.angle_between(b.spawn), at.x, at.y, at.z, up.x, up.y, up.z)
             });
             let near = format!("{near}, \"mouths\": {}, \"nearest_mouth\": {mouth}", of.iter().map(|s| s.mouths.len()).sum::<usize>());
             let near = if karst { format!("{near}, \"halls\": {}, \"largest\": {largest}", of.iter().map(|s| s.halls.len()).sum::<usize>()) } else { near };

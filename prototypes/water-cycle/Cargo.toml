@@ -1,0 +1,19 @@
+[package]
+name = "water-cycle"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Throwaway spike: ADR 0236 stage 3, the coarse water cycle (air vapour over counted land stores on the baked river graph)."
+
+# its own workspace: not a member of the game's
+[workspace]
+
+[dependencies]
+engine = { path = "../../crates/engine" }
+rayon = "1"
+
+[profile.release]
+codegen-units = 16
+
+[profile.test]
+opt-level = 3

@@ -266,7 +266,7 @@ impl Body {
         }
         let Some(w) = b.map.water(face as usize, mx, my, d.unwrap_or_else(|| self.dir(face as usize, ci, cj))) else { return sea };
         let top = self.layer_of(self.radius - SEA_DEPTH + w.level as f64);
-        // a lake stands at a whole layer from generation 20, the top of the sill that holds it (`sill`)
+        // a lake stands at a whole layer from generation 21, the top of the sill that holds it (`sill`)
         let top = if self.gen >= LAKE_SILLS && b.map.lines.reaches.get(w.reach as usize).is_some_and(|r| r.lake) { top.floor() } else { top };
         if sea.is_some_and(|s| s.0 >= top) {
             return sea;
