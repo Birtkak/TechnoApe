@@ -248,6 +248,8 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     // JEI's, bugs/2026-11-25_20-03-16)
     l.vrows = (((lh - (dh - (VROWS as f32 * vstep - VGAP))) + VGAP) / vstep).floor().max(VROWS as f32) as usize;
     l.view = [vx, TITLE_H + 38.0, vw, l.vrows as f32 * vstep - VGAP];
+    // a scroll from a narrower viewer kept inside the list (the review)
+    let dock_scroll = dock_scroll.min(dock.len().div_ceil(cols).saturating_sub(l.vrows));
     for (k, &id) in dock.iter().skip(dock_scroll * cols).take(l.vrows * cols).enumerate() {
         l.list.push((id, [vx + (k % cols) as f32 * vstep, l.view[1] + (k / cols) as f32 * vstep, VSIZE, VSIZE]));
     }

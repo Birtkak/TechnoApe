@@ -535,7 +535,10 @@ impl App {
         if self.dock_drag {
             let l = self.inv_layout();
             let cols = inventory::viewer_cols(self.ui_size().0 / l.k, self.pointer.0 / l.k);
-            self.settings.set(S::ViewerCols, cols);
+            // no more than fit beside the window, so the setting is what is drawn (the review)
+            self.settings.set(S::ViewerCols, 12.0);
+            let fit = self.inv_layout().cols as f64;
+            self.settings.set(S::ViewerCols, cols.min(fit));
             return;
         }
         let Some(k) = self.drag else { return };

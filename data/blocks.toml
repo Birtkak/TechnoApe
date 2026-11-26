@@ -73,8 +73,8 @@ colour = [0.47, 0.33, 0.20]
 [[block]]
 id = 3
 name = "stone"
-tip = ["Common rock of the crust"]
 hardness = 7.5
+tip = ["Common rock of the crust"]
 tool = "pick"
 grade = 1
 rubble = 160
