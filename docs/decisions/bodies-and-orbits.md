@@ -445,39 +445,38 @@ Open: Mars's axial tilt and seasons.
 
 ## Tides
 
-A sea level that follows Luna, a pure function of place and time. Nothing stored, nothing sent; no save or wire
-change. [0067]
+The sea's tide is the equilibrium of the tidal potential of the bodies' real positions; stored water moves by that
+potential as a force (ADR 0236 stage 2). [0067, amended 0236]
 
 - **The function** (`sky.rs`, `Sky::tide`, `Tide::at`): `tide(up, t) = 1.5 (A_L (up . luna)^2 + A_S (up . sun)^2) +
-  base`, Luna's and the sun's directions in Terra's body frame; `TIDE_LUNA` A_L = 0.5 m, `TIDE_SUN` A_S = A_L / 3, so
-  low to high is 1 m at springs, half at neaps. `base` = -1.5 (A_L l^T M l + A_S s^T M s), M the mean of d d^T over
-  `Body::ocean` (4096 even directions whose ground is under the sea, at load): the tide's mean over the ocean is 0
-  (to 1e-9 m).
+  base`, Luna's and the sun's directions in Terra's body frame. A_L and A_S are derived in every world from the
+  masses and distances (`sky::tide_rise`, `World::of_sources`; before real gravity from that sky's own masses).
+  Terra's springs: 0.55 mm (Luna's range 0.40 mm, the sun's 0.15 mm); generation 7's, 6.3 mm. The developer
+  (2026-11-26, "Keep tides real-small") kept them so rather than move Luna in (sky-weather-and-water.md, 0236).
+  `base` = -1.5 (A_L l^T M l + A_S s^T M s), M the mean of d d^T over `Body::ocean` (4096 even directions whose
+  ground is under the sea, at load): the tide's mean over the ocean is 0 (to 1e-9 m).
+- **Generated sea at rest takes the formula** (0177's exception): untouched, the sea's level in a column is the mean
+  plus the tide there (`Body::water_tide`, through `world::Solid`); swimming and the underwater test
+  (`World::water_surface`) follow it.
+- **Stored water flows by the potential** (`liquid.rs`): `Ground::tide(c)` is the formula in a column's units, taken
+  once a second into each node (`Node::eta`). A link speeds up by the difference of the two heads less their tides;
+  `settle` judges calm and lays a body by head less tide (beside the sea, at the sea's head less its tide), so water
+  at rest stands the tide over its level. Once a second (`relay`, when `Ground::moment` moves) a sleeping body whose
+  tide moved `BAND` (1/256 block) since it was laid is laid again in place, asleep (beside the sea, the difference
+  to its account); a body found off calm is woken instead. The tide's slope a column is under `VSTOP`'s head, so the
+  links alone would never raise it (`prototypes/tide-force`). Tests: `liquid::tide_tests` (a harbour beside the sea,
+  a closed basin, a block set in the band, water laid at the formula) on a box with a metre's tide.
 - **The water is not created or destroyed**: the bulge under Luna is the water of the low ring 90 degrees off it;
-  stored water trades with the open sea only at the stored edge, booked to `sea_extra`; a column forgotten books what
-  it holds against what generation gave it (`gen`), so `counted()` stays exact.
+  stored water trades with the open sea only at the stored edge, booked to `sea_extra` (until 0236 retires it).
 - **Two highs a lunar day** (1920 s), 16 minutes apart; Luna's orbit leans 2 degrees, so the two daily highs differ
   mostly by latitude and the sun's season.
-- **Asked at:** generation (`Body::water_tide`, through `world::Solid`): the sea's level in a column is the mean plus
-  the tide there; the tidal band (columns whose ground's top is the layer over the mean sea's) goes wet and dry with
-  no storage; a river's last columns are the sea's while it stands over them (estuaries at high water). Physics
-  (`World::water_surface`): swimming and the underwater test follow.
-- **Taken once a second:** `Solid::at` takes the tide at the whole second of world time; the water's caches hold for
-  that second; `Liquids::step` sees the second change (`Ground::tide_epoch`) and runs `retide`: caches dropped,
-  stored water beside the open sea whose level moved a dead band (1/64 block) or more is woken. A loaded save starts
-  at its own second (`restore`); the server sets the save's clock before restoring.
-- **The sea's quads are meshed once, for the highest tide** (`sky::TIDE_HIGH`, 1 m over the mean): at level 0 the cell
-  over the mean's, so the tidal band has water quads; coarser chunks keep the mean's cell and its solid test for the
-  shallows. The shader (`vs_sea`) lays each vertex at the mean plus the tide from Luna's and the sun's directions in
-  `Globals::tide`; where the ground stands higher it hides the water. **The tide never remeshes the sea.**
-- **Waterline rule:** the mean sea lies 1/8 under a layer's top; a moving sea crosses the tops; the shader keeps the
-  level 1/64 layer off any top and steps over it (3 cm, at once). The client re-meshes its stored-water mesh's wet
-  tiles' unstored sea columns every 4 s of world time, one tile a frame.
-- **Shortcuts:** under `/timewarp` `retide` runs every tick, O(stored columns); add a minimum interval if a warped
-  server with large floods shows it. A film under the dead band can stay on a beach node above a falling sea.
-- **Open for the developer:** a wet-sand look for the tidal band; plants are placed by the mean sea, so grass on the
-  band stands in water at high tide.
-- A tide mill needs no rule: a pond with a gate fills at high water and drains through a wheel at low.
+- **The sea's quads** are meshed at the mean's cell (the tide, a millimetre, never leaves it); the shader (`vs_sea`)
+  lays each vertex at the mean plus the tide from `Globals::tide`. **Nothing remeshes for the tide**: the client's
+  stored-water mesh follows the stored water it is sent.
+- **Waterline rule:** the mean sea lies 1/8 under a layer's top; the shader keeps the level 1/64 layer off any top.
+- **Shortcuts:** under `/timewarp` `relay` runs every tick, O(stored nodes). A node's `laid` is not saved, so a
+  loaded world may lay a sleeping body again a second apart from the running one, only with a tide over `BAND`.
+- A tide mill needs a body with a tide to see; on Terra a pond's gate holds a fraction of a millimetre.
 
 ## The magnetic field
 
@@ -571,6 +570,11 @@ Replaces: 0162's field of liquid share x spin alone.
 
 ## No longer holds
 
+- (0236 stage 2, 2026-11-26) 0067's tide as a level laid on the sea: the hand-set amplitudes (`TIDE_LUNA` 0.5 m,
+  `TIDE_SUN`, a metre at springs) in the worlds before real gravity (derived there too now), `TIDE_HIGH` and the sea's
+  quads meshed for it (`sea_high`), the tidal band going wet and dry, `Ground::tide_epoch`'s `retide` waking stored
+  water beside the sea, `tide_top`, and the client's re-mesh of tidal wet tiles every 4 s (`tidal`, `retide`).
+  Sea caves keep their floor a metre over the mean (`caves::FLOOR_OVER_SEA`), so they generate as they did.
 - (0181, real gravity) For generation 8 on: 0041's 16-day month and 54-day year and 0067's 1 m tide at springs
   (both kept, as they were, for the worlds before it); 0162's `weight_g` as a row value; 0163/0176's moon period
   scaled from Luna's month by density, against the home's year; `sky::period`'s rounding to 432 days.

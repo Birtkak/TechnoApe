@@ -89,12 +89,10 @@ pub struct Sky {
     /// The sun's mass, kg: its row's density in `sun_radius` under real gravity; before it, the mass Kepler's law
     /// needs for the hand-set YEAR (`world::World::of_sources`).
     pub sun_mass: f64,
-    /// The home's tide (`Tide`): the equilibrium rise its first moon and the sun raise, metres (`tide_rise`; the
-    /// hand-set TIDE_LUNA and TIDE_SUN before real gravity), and the highest it stands over the mean sea (what
-    /// the sea's quads are meshed for, `world::Body::tide_high`; TIDE_HIGH before).
+    /// The home's tide (`Tide`): the equilibrium rise its first moon and the sun raise, metres (`tide_rise`, from
+    /// their masses and distances, `world::World::of_sources`; 0 until it sets them).
     pub tide_moon: f64,
     pub tide_sun: f64,
-    pub tide_high: f64,
 }
 
 /// Where a body is and how it is turned at a moment: its frame to the inertial frame.
@@ -123,16 +121,16 @@ impl Sky {
         assert!(moon_radius < moon_orbit - planet_radius, "the moon touches or holds the planet's ground");
         let moon_seen = (moon_radius / (moon_orbit - planet_radius)).asin();
         let sun_radius = (sun_dist - planet_radius) * (SUN_UNDER_MOON * moon_seen).sin();
-        Sky { planet_radius, moon_radius, moon_orbit, sun_dist, sun_radius, tilt: TILT, year: YEAR, month: MONTH, against: YEAR, repeat: PERIOD, sun_mass: 0.0, tide_moon: TIDE_LUNA, tide_sun: TIDE_SUN, tide_high: TIDE_HIGH }
+        Sky { planet_radius, moon_radius, moon_orbit, sun_dist, sun_radius, tilt: TILT, year: YEAR, month: MONTH, against: YEAR, repeat: PERIOD, sun_mass: 0.0, tide_moon: 0.0, tide_sun: 0.0 }
     }
     /// This sky under real gravity (`world::REAL`): the home's `year` and its moon's sidereal `month` by Kepler's
-    /// law (whole fractions of `REPEAT`), and the tides its moon and the sun raise (`tide_rise`).
-    pub fn real(self, year: f64, month: f64, tide_moon: f64, tide_sun: f64) -> Sky {
-        Sky { year, month, against: f64::INFINITY, repeat: REPEAT, tide_moon, tide_sun, tide_high: 1.5 * (tide_moon + tide_sun), ..self }
+    /// law (whole fractions of `REPEAT`).
+    pub fn real(self, year: f64, month: f64) -> Sky {
+        Sky { year, month, against: f64::INFINITY, repeat: REPEAT, ..self }
     }
     /// A sky that only turns the home (the bake's air, `bake::air`): a sun of no size `year` long.
     pub fn bare(tilt: f64, year: f64) -> Sky {
-        Sky { planet_radius: 1.0, moon_radius: 0.0, moon_orbit: 0.0, sun_dist: 1.0, sun_radius: 0.0, tilt, year, month: MONTH, against: YEAR, repeat: if year == YEAR { PERIOD } else { REPEAT }, sun_mass: 0.0, tide_moon: 0.0, tide_sun: 0.0, tide_high: 0.0 }
+        Sky { planet_radius: 1.0, moon_radius: 0.0, moon_orbit: 0.0, sun_dist: 1.0, sun_radius: 0.0, tilt, year, month: MONTH, against: YEAR, repeat: if year == YEAR { PERIOD } else { REPEAT }, sun_mass: 0.0, tide_moon: 0.0, tide_sun: 0.0 }
     }
     /// The sun's centre: the inertial origin.
     pub fn sun(&self, _t: f64) -> DVec3 {
@@ -219,16 +217,6 @@ impl Sky {
 pub fn tide_rise(raiser: f64, mass: f64, radius: f64, dist: f64) -> f64 {
     raiser / mass * (radius / dist).powi(3) * radius
 }
-
-/// Before real gravity (`world::REAL`), set by hand: Luna's pull on the sea, metres: the bulge under Luna stands
-/// 1.5 * TIDE_LUNA over the ring 90 degrees off it. With the sun's a third of it (docs/design/rivers-and-tides.md),
-/// low to high at springs is 1.5 * (TIDE_LUNA + TIDE_SUN) = 1 m (the developer, 2026-11-12), at neaps half that.
-pub const TIDE_LUNA: f64 = 0.5;
-pub const TIDE_SUN: f64 = TIDE_LUNA / 3.0;
-/// The highest the tide stands over the mean sea anywhere, metres: both bulges at once (2/3 m with the ocean
-/// all around), and the most a lopsided ocean's `Tide::base` adds. What the sea's quads are meshed for
-/// (`world::sea_quads`), so they are never meshed again for the tide.
-pub const TIDE_HIGH: f64 = 1.0;
 
 /// The sea's tide at one moment (ADR 0067): Luna's and the sun's directions in the planet's body frame and the
 /// level that keeps the ocean's volume. `at` is a dozen multiplications, so the physics, the water and the
@@ -479,9 +467,13 @@ mod tests {
     }
 
     fn sky() -> Sky {
-        // the standard planet (ADR 0021) and the moon of `World::new`, by data/bodies.toml's rule
-        Sky::new(4244.0, 4244.0 / 3.7, 60.0, 23500.0)
+        // the standard planet (ADR 0021) and the moon of `World::new`, by data/bodies.toml's rule, with a test tide a
+        // thousand times Terra's derived one, so its shape can be measured: a metre at springs, the sun's a third
+        Sky { tide_moon: TIDE_LUNA, tide_sun: TIDE_LUNA / 3.0, ..Sky::new(4244.0, 4244.0 / 3.7, 60.0, 23500.0) }
     }
+    /// The test tide's Luna rise, metres, and the highest it stands over the mean anywhere.
+    const TIDE_LUNA: f64 = 0.5;
+    const TIDE_HIGH: f64 = 1.0;
 
     /// The sun and the moon from the planet's centre.
     fn sun(s: &Sky, t: f64) -> DVec3 {
