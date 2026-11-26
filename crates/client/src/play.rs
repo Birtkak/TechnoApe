@@ -916,14 +916,32 @@ impl App {
     /// is, on its straight line to where it strikes; gone when it has.
     pub(crate) fn meteor_trails(&mut self) {
         let now = Instant::now();
-        self.meteors.retain(|m| now.duration_since(m.0).as_secs_f64() < m.4);
-        for &(t0, at, dir, speed, secs) in &self.meteors {
+        // a fireball glares far beyond its size: it is drawn no smaller than it would look from this far, on the
+        // same line of sight
+        const GLARE_M: f64 = 300.0;
+        let fx = &mut self.fx;
+        self.meteors.retain(|m| {
+            let on = now.duration_since(m.0).as_secs_f64() < m.4;
+            if let Some(h) = m.5.filter(|_| !on) {
+                fx.stop(h);
+            }
+            on
+        });
+        for m in self.meteors.iter_mut() {
+            let (t0, at, dir, speed, secs) = (m.0, m.1, m.2, m.3, m.4);
             let left = secs - now.duration_since(t0).as_secs_f64();
-            let b = &self.world.bodies[at.body as usize];
-            let p = self.world.block_centre(at) - b.centre - dir * speed * left;
+            let c = self.world.bodies[at.body as usize].centre;
+            let p = self.world.block_centre(at) - c - dir * speed * left;
             let here = fx::At::point(at.body, p, DVec3::ZERO, 0.0);
-            self.fx.play_named("meteor fireball", &here);
+            let (eye, to) = (self.cam.0 - c, p - (self.cam.0 - c));
+            let seen = fx::At::point(at.body, eye + to * (GLARE_M / to.length()).min(1.0), DVec3::ZERO, 0.0);
+            self.fx.play_named("meteor fireball", &seen);
             self.fx.play_named("meteor smoke", &here);
+            // its light on what it passes over, where it really is
+            match m.5 {
+                Some(h) => self.fx.moved(h, &here),
+                None => m.5 = self.fx.start("meteor glow", &here),
+            }
         }
     }
 
