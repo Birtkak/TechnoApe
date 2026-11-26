@@ -1,0 +1,32 @@
+# The basic controls (ADR 0237). `{act}` in a text is the key bound to that action now (data: the keys page
+# of the settings; the names are client settings.rs `acts!`).
+title = "The basic controls"
+size = [5, 3, 5]
+floor = "grass"
+
+[[step]]
+text = "Walk with {forward} {left} {back} {right}, jump with {jump}, sprint holding {sprint}."
+place = [{ at = [0, 0, 0], to = [1, 0, 4], block = "dirt" }, { at = [0, 1, 0], to = [0, 1, 4], block = "dirt" }]
+
+[[step]]
+text = "Hold {dig} on the block you look at to dig it. Harder blocks take longer; some want a tool."
+place = [{ at = [3, 0, 2], block = "stone" }]
+highlight = [[3, 0, 2]]
+callout = [{ at = [3, 0, 2], text = "hold {dig}" }]
+
+[[step]]
+text = "Dug: what it dropped goes into your slots."
+remove = [[3, 0, 2]]
+
+[[step]]
+text = "{place} puts the block in hand where you look. {slot1} to {slot9} choose the hand's slot."
+place = [{ at = [3, 0, 2], to = [3, 1, 2], block = "planks" }]
+callout = [{ at = [3, 1, 2], text = "{place}" }]
+
+[[step]]
+text = "{inventory}: your slots and crafting. {journal}: the journal. {map}: the globe map."
+
+[[step]]
+text = "Hold {guide} over a thing, in the inventory or looking at it, to see its guide."
+place = [{ at = [3, 0, 4], block = "crucible" }]
+callout = [{ at = [3, 0, 4], text = "hold {guide}" }]

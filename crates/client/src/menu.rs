@@ -269,6 +269,8 @@ pub(crate) enum Menu {
     Inventory,
     /// The journal's book (J, draft ADR journal-book, book.rs): its own screen, no buttons.
     Book,
+    /// A guide (held G over a thing, ADR 0237, guide.rs): its own screen, no buttons.
+    Guide,
 }
 
 /// Window sizes the settings offer, those that fit the monitor.
@@ -371,7 +373,7 @@ impl App {
     pub(crate) fn menu_items(&self) -> Vec<String> {
         let s = &self.settings;
         match self.menu {
-            None | Some(Menu::Inventory) | Some(Menu::Book) => Vec::new(),
+            None | Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) => Vec::new(),
             Some(Menu::Title) => vec!["Singleplayer".into(), "Settings".into(), "Quit game".into()],
             Some(Menu::Worlds) => {
                 let names = self.worlds.iter().zip(&self.world_notes).map(|(p, n)| format!("{}   {n}", p.trim_start_matches("saves/").trim_end_matches(".sav")));
@@ -493,6 +495,9 @@ impl App {
         if self.menu == Some(Menu::Book) {
             return self.book_click();
         }
+        if self.menu == Some(Menu::Guide) {
+            return self.guide_click();
+        }
         let (x, y) = self.pointer;
         // while a world is made or fetched the one button is the loading screen's Quit (its bake's file is written
         // whole or not at all)
@@ -583,6 +588,9 @@ impl App {
         }
         if self.menu == Some(Menu::Book) {
             return self.book_scroll(d);
+        }
+        if self.menu == Some(Menu::Guide) {
+            return self.guide_act(if d < 0 { "zoom:1.15" } else { "zoom:0.87" });
         }
         let most = self.menu_items().len().saturating_sub(self.menu_fit());
         self.scroll = (self.scroll as i32 + d).clamp(0, most as i32) as usize;

@@ -1,0 +1,31 @@
+# A template for a multiblock's guide (ADR 0237): copy it to data/guides/<name>.toml and change it. Files under
+# templates/ are not loaded in the game; a test reads this one so it stays valid.
+#
+# Lay it out layer by layer from the bottom: the reader sees each layer rise before the next. Cells are
+# [x, y, z], y up, inside `size` (at most 16 a side); the floor lies under y = 0. A step can:
+#   place     = [{ at = [x, y, z], block = "name" }, { at = [..], to = [..], block = "name" }]  a cell or a box
+#   remove    = [[x, y, z], ...]
+#   callout   = [{ at = [x, y, z], text = "..." }]        text beside a cell, a line to it
+#   highlight = [[x, y, z], ...]                          cells that pulse
+#   state     = [{ at = [x, y, z], state = "working" }]   the cell's model plays a state ("" its rest)
+#   wait      = 3.0                                       seconds to read, else from the text's length
+# `{act}` in a text is the key bound to an action ({place}, {dig}, {inventory}, ...).
+title = "Template: a multiblock"
+of = []
+size = [3, 3, 3]
+floor = "stone"
+
+[[step]]
+text = "The base: a 3 x 3 of granite."
+place = [{ at = [0, 0, 0], to = [2, 0, 2], block = "granite" }]
+
+[[step]]
+text = "The walls: a ring of granite with an open middle."
+place = [{ at = [0, 1, 0], to = [2, 1, 0], block = "granite" }, { at = [0, 1, 2], to = [2, 1, 2], block = "granite" }, { at = [0, 1, 1], block = "granite" }, { at = [2, 1, 1], block = "granite" }]
+highlight = [[1, 1, 1]]
+callout = [{ at = [1, 1, 1], text = "left open" }]
+
+[[step]]
+text = "The heart goes in the middle; it works once the shell around it is whole."
+place = [{ at = [1, 1, 1], block = "crucible" }]
+state = [{ at = [1, 1, 1], state = "working" }]
