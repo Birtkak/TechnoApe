@@ -77,18 +77,33 @@ cost, each its own branch; the next waits for the last to be played:
    stands 25 m over a canyon floor at 1603 that its rim does not hold), and a spill over a drop is stored water the
    client's mesh draws as a fall. A block set into the sea displaces its water into the neighbours (0071's booking
    goes). Test: that lake, stored and stepped, keeps its level, and its outflow runs down the canyon; a block in the
-   sea leaves the sea's units whole. World generation bump.
+   sea leaves the sea's units whole. World generation bump. Until stage 3, a river's baked flow is poured in as real
+   units where it enters the stored region (the lake's inflow), so a stored lake and its fall keep running instead of
+   draining once and going still.
 2. **The tide is a force** (liquids.md step 2): the tidal potential's gradient a head offset on every link; `Tide`'s
    fixed amplitudes, `tide_epoch`, `tide_top`, `retide`, `sea_high` and the client's `tidal` go. Terra's derived
    tide is about half a millimetre (0181), so the test is a body with a large one.
-3. **Rivers run on their catchment**: inflow is rain and springs on stored columns, friction from depth and slope
-   (Manning), not `drag_for` and `steady_speed` at a generated speed; the reach accounts go.
-4. **The water cycle closes**: boiled and evaporated water goes into the air grid's vapour and rains back
-   (liquids.md step 6); the aquifer is a stored field that trades real units with open water.
-5. **Eruptions from the chamber**: its pressure lifts stored lava up the conduit; the counted pour at the lip goes.
+3. **The water cycle, on two scales of one physics** (the developer, 2026-11-26: rivers must fill again and feed the
+   falls, or the world goes static once loaded). Every unit is counted on both scales and crosses between them whole:
+   - *The air:* each weather cell holds vapour. Open water evaporates into it by its temperature, the air's and the
+     wind; the wind carries it; cooling air (lifted over mountains, a front) condenses it to cloud and rain. Boiled
+     water joins it too, so `vapour` stops being a sink (liquids.md step 6).
+   - *The coarse land* (the map's cells, everywhere): each holds soil water, ground water, lake volume and its
+     river's flow. Rain soaks the soil, its excess runs off, the soil drains to the ground water, the ground water
+     feeds springs and the rivers' base flow, a lake fills to its spill point and overflows into its river, and
+     every river runs down the baked river graph to the sea. Today's reach accounts become these stores.
+   - *The stored region* (near players and edits): water block by block, as now, with friction from depth and slope
+     (Manning) in place of `drag_for` and `steady_speed`. Where a river enters it, the coarse river's flow is poured
+     in as stored units; where it leaves, they go back to the coarse river downstream; rain on its columns lands as
+     stored water. The edges move as the region grows and shrinks, and the hand-over is the test: a unit in equals
+     a unit out, and a river stepped across an edge carries the same flow on both sides.
+   Its pace is open (a taste call): real refill takes weeks of game time against a 30 min day; the ground water
+   already runs about 52 times fast (0190). Risks: determinism from the seed, a save format change, the hand-over at
+   a moving edge. CPU: the coarse land is thousands of cells, not millions of columns.
+4. **Eruptions from the chamber**: its pressure lifts stored lava up the conduit; the counted pour at the lip goes.
 Alternatives rejected: patching each glitch inside the counted model (a drawn sheet over a generated drop): it is
 the kind of fake this replaces.
-Replaces: 0020's counted sea and `sea_extra`, 0059's reach accounts and runoff, 0067's tide as a level, 0071's
+Replaces: 0020's counted sea and `sea_extra`, 0059's reach accounts and runoff (stage 3), 0067's tide as a level, 0071's
 booking of displaced water, 0190's formula exchange at the table's edge, 0196 and 0220's counted pour, each when its
 stage is built.
 The developer's answers (2026-11-26): untouched sea and lakes stay generated at rest (0177's exception, a test per
