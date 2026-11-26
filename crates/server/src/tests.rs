@@ -3808,6 +3808,11 @@ fn a_hare_hit_with_the_hand_axe_dies_and_leaves_meat() {
     l.send(ToServer::Hit(deer));
     s.tick();
     assert_eq!(s.herds.wounds.get(&deer).map(|w| w.taken), Some(1), "a fist is a point, once");
+    // ADR 0229: the players are told how hurt it is
+    let health = s.herds.kinds[s.herds.find(deer).unwrap().kind as usize].health;
+    s.tick();
+    let told = drain(l).iter().rev().find_map(|m| if let ToClient::Animals { seen, .. } = m { seen.iter().find(|a| a.id == deer).copied() } else { None });
+    assert_eq!(told.map(|a| a.hurt), Some(engine::net::hurt_share(1, health)), "the deer's hurt is sent");
 }
 
 /// ADR 0210: `Eat` with a food in hand eats one of it and fills hunger by its `feeds`; full, creative,

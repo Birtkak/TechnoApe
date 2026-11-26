@@ -438,3 +438,4 @@ data/models/copper saw.toml
 data/models/copper saw.png
 data/models/copper saw blade.toml
 data/models/copper saw blade.png
+data/models/wound.toml

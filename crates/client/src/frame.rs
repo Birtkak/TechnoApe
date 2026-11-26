@@ -380,6 +380,10 @@ impl App {
                     let now = Instant::now();
                     for m in &v {
                         let s = crate::looks::Seen::near(self.seen.get(&m.id).copied(), m, now);
+                        // another hurt (ADR 0229): its cry where it stands (this player's own is `vitals_in`'s)
+                        if s.hit == Some(now) && m.id != self.globe.id && self.world.frame_at(self.me.pos) == 0 {
+                            self.audio.play("hurt", Some(DVec3::from_array(m.pos)), 1.0, 1.0, false);
+                        }
                         self.seen.insert(m.id, s);
                     }
                 }
@@ -392,6 +396,7 @@ impl App {
                 Recv::Msg(ToClient::Animals { seen, gone }) => {
                     for id in gone {
                         self.animals.remove(&id);
+                        self.animal_hits.remove(&id);
                     }
                     let now = Instant::now();
                     for a in seen {
@@ -402,6 +407,13 @@ impl App {
                                 if !voice.is_empty() {
                                     self.audio.play(voice, Some(DVec3::from_array(a.pos)), 1.0, 1.0, false);
                                 }
+                            }
+                        }
+                        // hurt more (ADR 0229): it flinches and cries out where it stands, a small one higher
+                        if was.is_some_and(|o| a.hurt > o.hurt) {
+                            self.animal_hits.insert(a.id, now);
+                            if let Some(Some((_, _, scale))) = self.kinds.get(a.kind as usize).filter(|_| self.world.frame_at(self.me.pos) == 0) {
+                                self.audio.play("hurt", Some(DVec3::from_array(a.pos)), 1.0, 1.0 / scale.max(0.25).sqrt(), false);
                             }
                         }
                         let from = self.animal_at(a.id, now).unwrap_or(DVec3::from_array(a.pos));
@@ -1171,7 +1183,8 @@ impl App {
             .iter()
             .filter_map(|(id, (a, _, _))| {
                 let (model, _, scale) = self.kinds.get(a.kind as usize)?.as_ref()?;
-                Some(crate::models::Beast { id: *id, model: model.clone(), act: a.act, pos: self.animal_at(*id, now)?, fwd: DVec3::from_array(a.fwd.map(f64::from)), scale: *scale })
+                let since = self.animal_hits.get(id).map_or(f32::MAX, |h| now.duration_since(*h).as_secs_f32());
+                Some(crate::models::Beast { id: *id, model: model.clone(), act: a.act, pos: self.animal_at(*id, now)?, fwd: DVec3::from_array(a.fwd.map(f64::from)), scale: *scale, hurt: a.hurt, since })
             })
             .collect();
         // the players' figures (ADR 0209): this player's own in third person, from the camera, not on the title nor
@@ -1201,7 +1214,10 @@ impl App {
             let (clip, t, lean) = crate::looks::clip_at(speed, state, self.strode, clock);
             let held = self.inv.get(self.slot).copied().flatten().and_then(|s| item(s.item));
             let pitch = eye.fwd.dot(eye.up).clamp(-1.0, 1.0).asin() as f32;
-            figures.push(crate::models::Figure { look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd: eye.fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing, lean, item: held });
+            // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
+            let max = engine::vitals::MAX;
+            let (hurt, since) = (engine::net::hurt_share(max - self.vitals.0.min(max), max), self.flash[0].0.elapsed().as_secs_f32());
+            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd: eye.fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing, lean, item: held, hurt, since });
         }
         // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
         let play = self.run == "play";
@@ -1216,6 +1232,7 @@ impl App {
             }
             let (clip, t, lean) = crate::looks::clip_at(speed, s.state, s.strode, clock + o.id as f64 * 0.37);
             figures.push(crate::models::Figure {
+                id: o.id,
                 look: look(o.id, &o.name),
                 body,
                 at: feet - cam.0,
@@ -1228,6 +1245,8 @@ impl App {
                 swing: s.swing_at(now, clock),
                 lean,
                 item: item(o.hand),
+                hurt: s.hurt,
+                since: s.hit.map_or(f32::MAX, |h| now.duration_since(h).as_secs_f32()),
             });
         }
         self.models.figures = figures;

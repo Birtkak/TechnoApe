@@ -87,6 +87,8 @@ pub(crate) struct App {
     /// (drawn lerped between them over a tick, ADR 0083).
     pub(crate) kinds: Vec<Option<(String, String, f32)>>,
     pub(crate) animals: std::collections::BTreeMap<u32, (engine::net::Animal, DVec3, Instant)>,
+    /// When each animal's hurt last rose (ADR 0229): its flinch starts there.
+    pub(crate) animal_hits: std::collections::BTreeMap<u32, Instant>,
     /// The animal the dig button would hit (ADR 0211): nearer than the aimed block, within `herds::HIT_REACH`.
     pub(crate) aim_animal: Option<u32>,
     pub(crate) streamer: Streamer,
