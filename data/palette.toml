@@ -6247,3 +6247,43 @@ ramp = "leather rich"
 name = "leather r8"
 rgb = "#b08b4f"
 ramp = "leather rich"
+
+[[colour]]
+name = "cord r1"
+rgb = "#463a25"
+ramp = "cord rich"
+
+[[colour]]
+name = "cord r2"
+rgb = "#5a4b2e"
+ramp = "cord rich"
+
+[[colour]]
+name = "cord r3"
+rgb = "#725f38"
+ramp = "cord rich"
+
+[[colour]]
+name = "cord r4"
+rgb = "#8c7542"
+ramp = "cord rich"
+
+[[colour]]
+name = "cord r5"
+rgb = "#a38b4f"
+ramp = "cord rich"
+
+[[colour]]
+name = "cord r6"
+rgb = "#b19e66"
+ramp = "cord rich"
+
+[[colour]]
+name = "cord r7"
+rgb = "#bcae82"
+ramp = "cord rich"
+
+[[colour]]
+name = "cord r8"
+rgb = "#c9bf9c"
+ramp = "cord rich"

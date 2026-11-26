@@ -28,7 +28,7 @@ RAMPS = {  # rich ramps, eight tones dark to light, shared with tools/paint_text
     "meadow green": MEADOW, "fern": rich_rgb(104, 0.9, -0.04), "berry bush": rich_rgb(104, 0.85, -0.06),
     "berry": RED, "mushroom cap": RED, "mushroom stem": rich_rgb(40, 0.3, 0.22),
     "red petal": rich_rgb(2, 0.85, 0.08), "yellow petal": rich_rgb(50, 0.95, 0.15),
-    "fallen leaves": rich_rgb(30, 0.85, 0.02), "twig": rich_rgb(28, 0.45, 0.0), "leather": rich_rgb(22, 0.5, -0.08),
+    "fallen leaves": rich_rgb(30, 0.85, 0.02), "twig": rich_rgb(28, 0.45, 0.0), "leather": rich_rgb(22, 0.5, -0.08), "cord": rich_rgb(40, 0.38, 0.12),
     "pebble": rich_rgb(210, 0.08, 0.08), "flint": rich_rgb(225, 0.18, -0.02),
     "flint cortex": rich_rgb(42, 0.22, 0.24),
 }
@@ -319,22 +319,24 @@ ORE = {
 }
 
 
-def metal(seed, edge=None, ramp="copper nugget"):
+def metal(seed, edge=None, ramp="copper nugget", span=None):
     """Cast copper (ADR 0139): warm and calm, lit from the top left with one bright streak down each side face, the
     bottom rows in shade, a rare pit from the mould; `edge`: "x+", "x-" or "y+", the side whose last pixels are a
-    worked edge and catch the light (a blade, a pick's point)."""
+    worked edge and catch the light (a blade, a pick's point); `span`: (rows above this box, the head's height), so
+    boxes stacked into one head share one shade from top to bottom instead of banding (2026-11-26)."""
     def p(face, x, y, w, h):
         n = (rnd(seed, face, x, y) - 0.5) * 0.7
         if face == "top":
             return R(ramp, 5.6 + n)
         if face == "bottom":
             return R(ramp, 1.8 + n * 0.5)
-        t = 4.6 - 2.2 * y / max(1, h - 1) - 0.8 * x / max(1, w - 1) + n
+        off, hh = span or (0, h)
+        t = 4.8 - 2.0 * (off + y) / max(1, hh - 1) - 0.6 * x / max(1, w - 1) + n * 0.6
         if w > 2 and x == max(1, w // 4):  # the streak
             t += 1.4
         if (edge == "x+" and x >= w - 1) or (edge == "x-" and x == 0) or (edge == "y+" and y == 0):
             t = 6.6 + n
-        if rnd(seed, face, x, y, "pit") > 0.97:
+        if rnd(seed, face, x, y, "pit") > 0.988:
             t -= 2
         return R(ramp, t)
     return p
@@ -349,11 +351,12 @@ COPPER = {  # reshaped 2026-11-26 (the developer: "improve tool looks"): a socke
               (26, 21, 15, 2, 2, 2, None), (3, 20, 15.5, 1, 2, 1, "x-"), (28, 20, 15.5, 1, 2, 1, "x+")], 26, 0.9),
     "axe": ([(11, 21, 15, 3, 4, 2, None), (14, 20, 14.5, 5, 6, 3, None), (19, 20, 15, 3, 6, 2, None),
              (22, 18, 15, 2, 10, 2, None), (24, 17, 15, 1, 12, 2, "x+")], 26, 0.9),
-    "shovel": ([(14, 15, 14.5, 4, 4, 3, None), (10, 19, 15.5, 12, 6, 1, None), (11, 25, 15.5, 10, 2, 1, None),
-                (12, 27, 15.5, 8, 2, 1, None), (14, 29, 15.5, 4, 1, 1, "y+")], 17, 0.9),
-    "knife": ([(14, 7, 14.5, 4, 1, 3, None), (15, 8, 15.5, 3, 8, 1, "x+"), (15, 16, 15.5, 2, 3, 1, "x+"),
-               (15, 19, 15.5, 1, 2, 1, "y+")], 7, 0.5),
-    "hammer": ([(10, 21, 13.5, 12, 6, 5, None), (9, 21.5, 14, 1, 5, 4, "x-"), (22, 21.5, 14, 1, 5, 4, "x+")], 25, 0.9),
+    "shovel": ([(14, 15, 14.5, 4, 4, 3, None), (10, 19, 15.5, 12, 7, 1, None), (11, 26, 15.5, 10, 2, 1, None),
+                (13, 28, 15.5, 6, 1, 1, "y+")], 17, 0.9),
+    "knife": ([(13, 7, 14.5, 6, 1, 3, None), (14, 8, 15.5, 4, 8, 1, "x+"), (14.5, 16, 15.5, 3, 3, 1, "x+"),
+               (15, 19, 15.5, 2, 2, 1, "y+")], 7, 0.5),
+    "hammer": ([(14, 19, 14.5, 4, 2, 3, None), (11, 21, 14, 10, 5, 4, None), (9, 20.5, 13.5, 2, 6, 5, "x-"),
+                (21, 20.5, 13.5, 2, 6, 5, "x+")], 25, 0.9),
 }
 HEADS = {"pick": "copper pick head", "axe": "copper axe head", "shovel": "copper shovel head", "knife": "copper knife blade", "hammer": "copper hammer head"}
 
@@ -362,13 +365,13 @@ def cast(metal_name="copper", ramp="copper nugget", look="copper"):
     """A metal's five tools, their heads and its ingot, in `ramp` (copper, ADR 0139; bronze as copper's shapes)."""
     written = []
     for kind, (boxes, handle, cell) in COPPER.items():
-        low = min(b[1] for b in boxes)
+        low, top = min(b[1] for b in boxes), max(b[1] + b[4] for b in boxes)
         for name, shaft, drop, size in [(f"{metal_name} {kind}", handle, 0, cell), (HEADS[kind].replace("copper", metal_name), 0, low, 0.45)]:
             m = Model(name)
             if shaft:
                 m.box((15, 0, 15), (2, shaft, 2), haft((name, "shaft")))
             for k, (x, y, z, sx, sy, sz, edge) in enumerate(boxes):
-                m.box((x, y - drop, z), (sx, sy, sz), metal((kind, k), edge, ramp))
+                m.box((x, y - drop, z), (sx, sy, sz), metal((kind, k), edge, ramp, (top - y - sy, top - low)))
             written += m.write(look, f"cast {metal_name}{', on a stick' if shaft else ', the head alone'}", item=size)
     return written + ingot(metal_name, ramp, look)
 
@@ -529,17 +532,37 @@ def woodwork():
     return written
 
 
-# The hafted flint tools (ADR 0213): the copper tools' shapes in knapped flint, bound to the stick with fibre.
+def cord(seed):
+    """Plant cord wound round: tan turns slanting across, a dark line between, a loose fibre now and then."""
+    def p(face, x, y, w, h):
+        band = (x + y) % 3
+        return R("cord", (2.0 if band == 0 else 4.2 + 0.6 * (band == 1)) + (rnd(seed, face, x, y) - 0.5) * 0.8)
+    return p
+
+
+# The hafted flint tools (ADR 0213), reshaped 2026-11-26 (the developer: the copper shapes in stone looked wrong):
+# smaller knapped heads, chipped, lashed to the stick with cord wound over the joint: (x, y, z, sx, sy, sz) and
+# the handle's height; the lashing covers the stick from a row under the head to a row over it.
+FLINT = {
+    "pick": ([(12, 21, 15, 8, 4, 2), (7, 21.5, 15, 5, 3, 2), (20, 21.5, 15, 5, 3, 2), (5, 22, 15.5, 2, 2, 1),
+              (25, 22, 15.5, 2, 2, 1)], 25),
+    "axe": ([(13, 21, 15, 3, 3, 2), (17, 18, 15, 4, 9, 2), (21, 19, 15, 2, 7, 2), (23, 20, 15.5, 1, 5, 1)], 25),
+    "shovel": ([(11, 17, 15.5, 10, 7, 1), (12, 24, 15.5, 8, 2, 1), (14, 26, 15.5, 4, 1, 1)], 18),
+    "knife": ([(14, 9, 15.5, 4, 7, 1), (14.5, 16, 15.5, 3, 3, 1), (15, 19, 15.5, 2, 1, 1)], 10),
+}
+
+
 def flint_tools():
     written = []
-    for kind in ["pick", "axe", "shovel", "knife"]:
-        boxes, handle, cell = COPPER[kind]
+    for kind, (boxes, handle) in FLINT.items():
+        cell = COPPER[kind][2]
         m = Model(f"flint {kind}")
-        m.box((15, 0, 15), (2, handle, 2), haft((kind, "flint shaft"), wrap="meadow green"))
-        for k, (x, y, z, sx, sy, sz, edge) in enumerate(boxes):
-            m.box((x, y, z), (sx, sy, sz), axe((kind, k), 4))
-        low = min(b[1] for b in boxes)
-        m.box((14.5, low - 2, 14.5), (3, 2, 3), rock("meadow green", (kind, "binding")))
+        m.box((15, 0, 15), (2, handle, 2), haft((kind, "flint shaft"), wrap="cord"))
+        low, top = min(b[1] for b in boxes), max(b[1] + b[4] for b in boxes)
+        for k, (x, y, z, sx, sy, sz) in enumerate(boxes):
+            m.box((x, y, z), (sx, sy, sz), axe((kind, k), int(top - y - sy)))
+        lash = (low - 2, min(top, low + 4)) if kind in ("shovel", "knife") else (low - 1, top + 1)
+        m.box((14.5, lash[0], 14.5), (3, int(lash[1] - lash[0]), 3), cord((kind, "binding")))
         written += m.write("slate", "knapped flint bound on a stick with fibre", item=cell)
     return written
 
