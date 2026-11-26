@@ -35,9 +35,9 @@ const SIDE: f32 = 1.0 / 16.0;
 #[derive(Default)]
 pub struct WaterMesh {
     tiles: FxMap<Col, Vec<WQuad>>,
-    /// The open surface (layers) of every column in a wet tile: what it was, what it is, since when; and the
-    /// floor it lies on.
-    surf: FxMap<Col, (f32, f32, f32, f32)>,
+    /// The water surface (layers) of every column in a wet tile: what it was, what it is, since when; and the
+    /// floor and the ceiling of the gap it lies in (`f32::MAX` open).
+    surf: FxMap<Col, (f32, f32, f32, f32, f32)>,
     /// The quads of all tiles, rebuilt when one changed.
     pub all: Vec<WQuad>,
     pub changed: bool,
@@ -79,14 +79,14 @@ impl WaterMesh {
             let mut sea = false;
             for c in tile_cols(t) {
                 match (wet, surface(world, &g, c)) {
-                    (true, Some((h, f))) => {
+                    (true, Some((h, f, top))) => {
                         // (the test `surface` made first: no stored column, the generated sea in it)
                         sea |= world.water.column(c).is_none() && {
                             let (lo, hi) = engine::liquid::Ground::generated(&g, c);
                             lo < hi
                         };
-                        let shown = self.surf.get(&c).map(|&(p, q, t0, _)| shown(p, q, t0, now));
-                        self.surf.insert(c, (shown.unwrap_or(h), h, now, f));
+                        let shown = self.surf.get(&c).map(|&(p, q, t0, _, _)| shown(p, q, t0, now));
+                        self.surf.insert(c, (shown.unwrap_or(h), h, now, f, top));
                     }
                     _ => {
                         self.surf.remove(&c);
@@ -177,22 +177,25 @@ impl WaterMesh {
         let info = info(t.face(), t.body(), 0);
         let g = world.ground();
         // shortcut: columns past the face's edge count as dry, so a cube edge has a seam
-        let at = |i: i32, j: i32| -> Option<(f32, f32)> {
+        // a neighbour's water, if its gap meets the gap (lo, hi) this column's water is in: a cave's water under a
+        // shore is not the lake's neighbour
+        let at = |i: i32, j: i32, lo: f32, hi: f32| -> Option<(f32, f32)> {
             if !(0..n).contains(&i) || !(0..n).contains(&j) {
                 return None;
             }
             let c = Col::new(t.body(), t.face(), i, j);
             match self.surf.get(&c) {
-                Some(&(p, q, _, _)) => Some((p, q)),
+                Some(&(p, q, _, f, top)) if f < hi && top > lo => Some((p, q)),
+                Some(_) => None,
                 // past the wet tiles: the generated sea, still
-                None if !world.water.wet(c.tile()) => surface(world, &g, c).map(|(h, _)| (h, h)),
+                None if !world.water.wet(c.tile()) => surface(world, &g, c).filter(|&(_, f, top)| f < hi && top > lo).map(|(h, _, _)| (h, h)),
                 None => None,
             }
         };
         let mut out = Vec::new();
         for c in tile_cols(t) {
             let (i, j) = (c.i(), c.j());
-            let Some(&(p, q, t0, fl)) = self.surf.get(&c) else {
+            let Some(&(p, q, t0, fl, ceil)) = self.surf.get(&c) else {
                 // a dry stored column still bounds its neighbours' sides through its floor, below
                 continue;
             };
@@ -201,7 +204,7 @@ impl WaterMesh {
                 let own = if now { q } else { p };
                 let (mut sum, mut k) = (0.0, 0.0);
                 for (a, b) in [(di - 1, dj - 1), (di, dj - 1), (di - 1, dj), (di, dj)] {
-                    if let Some((pp, qq)) = at(i + a, j + b) {
+                    if let Some((pp, qq)) = at(i + a, j + b, fl, ceil) {
                         let h = if now { qq } else { pp };
                         if (h - own).abs() < JOIN {
                             sum += h;
@@ -218,9 +221,9 @@ impl WaterMesh {
             out.push(WQuad { i, j, info, t0, prev: cp, cur: cq });
             // sides: toward -i, +i, -j, +j, over the two corners of that edge
             for (kind, (di, dj), (a, b)) in [(1u32, (-1, 0), (0, 3)), (2, (1, 0), (1, 2)), (3, (0, -1), (0, 1)), (4, (0, 1), (3, 2))] {
-                let below = match at(i + di, j + dj) {
+                let below = match at(i + di, j + dj, fl, ceil) {
                     Some(h) => Some(h),
-                    None => floor(world, Col::new(t.body(), t.face(), i + di, j + dj)).map(|f| (f, f)),
+                    None => floor(world, Col::new(t.body(), t.face(), i + di, j + dj), q).map(|f| (f, f)),
                 };
                 let Some((bp, bq)) = below else { continue };
                 if q - bq > SIDE || p - bp > SIDE {
@@ -291,16 +294,16 @@ fn tile_cols(t: Col) -> impl Iterator<Item = Col> {
 
 /// The water surface of column c in layers, and its floor: stored fluid (the top of the highest gap that holds any), else the
 /// generated sea, else the lava generation keeps in its open gap (a volcano's lake).
-fn surface(world: &World, g: &impl engine::liquid::Ground, c: Col) -> Option<(f32, f32)> {
+fn surface(world: &World, g: &impl engine::liquid::Ground, c: Col) -> Option<(f32, f32, f32)> {
     match world.water.column(c) {
         // the highest gap's that holds any: a tunnel's water under the ground is drawn too
-        Some(ns) => ns.filter(|n| n.water > 0).last().map(|n| (n.surface() as f32 / U as f32, n.floor as f32)),
+        Some(ns) => ns.filter(|n| n.water > 0).last().map(|n| (n.surface() as f32 / U as f32, n.floor as f32, if n.ceil == OPEN { f32::MAX } else { n.ceil as f32 })),
         None => {
             let (lo, hi) = g.generated(c);
             if lo < hi {
-                return Some((hi as f32 / U as f32, lo as f32 / U as f32));
+                return Some((hi as f32 / U as f32, lo as f32 / U as f32, f32::MAX));
             }
-            open_other(g, c).map(|(lo, hi, _)| (hi as f32 / U as f32, lo as f32 / U as f32))
+            open_other(g, c).map(|(lo, hi, _)| (hi as f32 / U as f32, lo as f32 / U as f32, f32::MAX))
         }
     }
 }
@@ -326,9 +329,10 @@ fn glow(world: &World, g: &impl engine::liquid::Ground, c: Col) -> u32 {
     if row.glows() { bits(row.light) } else { bits(row.colour.map(|v| v * 4.0)) | 1 << 31 }
 }
 
-/// The floor of a stored dry column's open air: what water next to it falls down to.
-fn floor(world: &World, c: Col) -> Option<f32> {
-    world.water.column(c)?.find(|n| n.ceil == OPEN).map(|n| n.floor as f32)
+/// The floor of a stored dry column's gap at layer `level` (a neighbour's water surface): what that water falls down
+/// to; None where the column is solid there.
+fn floor(world: &World, c: Col, level: f32) -> Option<f32> {
+    world.water.column(c)?.find(|n| (n.floor as f32) < level && (n.ceil == OPEN || n.ceil as f32 > level)).map(|n| n.floor as f32)
 }
 
 #[cfg(test)]
@@ -405,6 +409,36 @@ mod tests {
         m.update(&w, &[c.tile()], 1.0);
         let top = m.all.iter().find(|q| q.info >> 7 & 7 == 0).expect("the tunnel's water has a top");
         assert_eq!(top.cur, [(floor - 12) as f32 + 0.5; 4]);
+        // beside it a dry tunnel whose floor is lower: the water's front has a side down to that floor, not to the
+        // neighbour's open floor over it (the review of the fix)
+        let d = Col::new(0, 2, c.i() + 1, c.j());
+        w.water.set_column(&(d, vec![(floor - 14, floor - 6, 0), (floor, OPEN, 0)]));
+        m.update(&w, &[c.tile()], 2.0);
+        let side = m.all.iter().find(|q| q.info >> 7 & 7 == 2).expect("a side toward the lower tunnel");
+        assert_eq!(side.cur[2], (floor - 14) as f32);
+    }
+
+    /// A lake column beside a shore column whose open gap is dry and whose cave under it holds water: the shore stands
+    /// over the lake, so no side is drawn down to the cave's water (the review of the fix: a false fall and its spray).
+    #[test]
+    fn water_in_a_cave_under_a_shore_is_not_the_lakes_neighbour() {
+        use engine::liquid::Ground;
+        let mut w = World::new(256, 512, 1);
+        let n = w.bodies[0].n / TILE;
+        let (c, floor) = {
+            let g = w.ground();
+            let dry = |t: Col| tile_cols(t).all(|c| { let (lo, hi) = g.generated(c); lo >= hi });
+            let t = (0..n * n).map(|k| Col::new(0, 2, k % n, k / n)).find(|&t| dry(t)).expect("a dry tile");
+            let c = Col::new(0, 2, t.i() * TILE + 8, t.j() * TILE + 8);
+            (c, g.gaps(c).last().unwrap().0)
+        };
+        w.water.set_column(&(c, vec![(floor, OPEN, U / 2)]));
+        let d = Col::new(0, 2, c.i() + 1, c.j());
+        w.water.set_column(&(d, vec![(floor - 20, floor - 14, U / 2), (floor + 3, OPEN, 0)]));
+        let mut m = WaterMesh::default();
+        m.update(&w, &[c.tile()], 1.0);
+        let sides: Vec<_> = m.all.iter().filter(|q| q.info >> 7 & 7 == 2 && q.i == c.i()).map(|q| q.cur).collect();
+        assert!(sides.is_empty(), "no side from the lake down to the cave: {sides:?}");
     }
 
     #[test]

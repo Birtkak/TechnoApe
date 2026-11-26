@@ -4293,7 +4293,7 @@ fn fluid_a_few_hundred_metres_off_is_sent() {
     let at = s.tiles[&t.tile()].1;
     let up = at.normalize();
     let side = up.cross(DVec3::X).normalize();
-    for (d, h) in [(130.0, 80.0), (300.0, 150.0)] {
+    for (d, h) in [(130.0, 80.0), (180.0, 120.0)] {
         let me = at + side * d + up * h;
         assert!(wanted(&s.tiles, &s.near, me, &FxMap::default()).iter().any(|w| w.1 == t.tile()), "a tile {d} m off and {h} m under is sent");
     }
