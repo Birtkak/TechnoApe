@@ -97,8 +97,8 @@ cost, each its own branch; the next waits for the last to be played:
      in as stored units; where it leaves, they go back to the coarse river downstream; rain on its columns lands as
      stored water. The edges move as the region grows and shrinks, and the hand-over is the test: a unit in equals
      a unit out, and a river stepped across an edge carries the same flow on both sides.
-   Its pace is open (a taste call): real refill takes weeks of game time against a 30 min day; the ground water
-   already runs about 52 times fast (0190). Risks: determinism from the seed, a save format change, the hand-over at
+   Its pace was a taste call, settled below (48 times real, as built); the ground water already runs about 52
+   times fast (0190). Risks: determinism from the seed, a save format change, the hand-over at
    a moving edge. CPU: the coarse land is thousands of cells, not millions of columns.
    *Spiked* (2026-11-26, `prototypes/water-cycle/README.md`, on the 303036600 bake): the engine's `Air` unchanged
    and its `sea` term split into counted stores. These are ground water per air column (a linear store at 0190's pace),
@@ -113,8 +113,10 @@ cost, each its own branch; the next waits for the last to be played:
    19.8 game days (q90 223, the 64 largest over a year). This is at the air's pace, where a 30 min day rains a real
    day's rain, so the land's fluxes run 48 x real; pace and river size are one knob. The hand-over plan is
    `prototypes/water-cycle/HANDOVER.md`: one owner per river cell, the coarse store poured in at the inflow edge, a
-   free outfall back into the coarse store at the outflow edge, lakes whole on one side. The pace is the
-   developer's call.
+   free outfall back into the coarse store at the outflow edge, lakes whole on one side. **The pace** (the developer,
+   2026-11-26: "Keep 48x"): the water cycle runs as built, at the air's pace (land fluxes about 48 times real,
+   ground water at 0190's calendar pace), so the baked rivers keep their size and the median drained lake is back
+   in about 10 h of play.
 4. **Eruptions from the chamber**: its pressure lifts stored lava up the conduit; the counted pour at the lip goes.
 Alternatives rejected: patching each glitch inside the counted model (a drawn sheet over a generated drop): it is
 the kind of fake this replaces.
