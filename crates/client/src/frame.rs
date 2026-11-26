@@ -405,6 +405,7 @@ impl App {
                 Recv::Msg(ToClient::Kinds(k)) => {
                     // shortcut: the creatures file is read here, once on join (small); the server's index wins
                     let rows = engine::creatures::rows(&std::fs::read_to_string("data/creatures.toml").unwrap_or_default()).unwrap_or_default();
+                    self.kind_info = k.iter().map(|n| (n.clone(), rows.iter().find(|c| &c.name == n).map_or(0, |c| c.health))).collect();
                     self.kinds = k.iter().map(|n| rows.iter().find(|c| &c.name == n).map(|c| (c.model.clone(), c.voice.clone(), c.scale))).collect();
                 }
                 Recv::Msg(ToClient::Animals { seen, gone }) => {

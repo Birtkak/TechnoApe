@@ -92,6 +92,9 @@ struct Row {
     melts: Option<f32>,
     /// A full bucket: its fluid's name and the empty bucket it was.
     full: Option<(String, String)>,
+    /// The tooltip's lines under its name (`tip_line`): a description, stats; none by default.
+    #[serde(default)]
+    tip: Vec<String>,
 }
 
 fn full() -> u16 {
@@ -179,6 +182,8 @@ pub struct Def {
     pub melts: Option<f32>,
     /// A full bucket: a block of this fluid (`data/fluids.toml` name) in the empty bucket `.1`.
     pub full: Option<(String, u16)>,
+    /// The tooltip's lines under its name, each plain or `colour: text` (`tip_line`).
+    pub tip: Vec<String>,
 }
 
 impl Items {
@@ -259,7 +264,7 @@ impl Items {
             if r.feeds > crate::vitals::MAX {
                 return Err(format!("item '{}': feeds 0 to {} hunger points", r.name, crate::vitals::MAX));
             }
-            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, knap: None, feeds: r.feeds, melts: r.melts, full: None });
+            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, knap: None, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone() });
         }
         for m in &f.material {
             if !(m.speed > 1.0 && m.speed <= 20.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {
@@ -331,6 +336,14 @@ impl Items {
     /// A placeable block or an item of this build.
     pub fn known(&self, id: u16) -> bool {
         self.get(id).is_some() || (id != crate::blocks::AIR && id < ITEM_BASE && BLOCKS.get(id).is_some())
+    }
+
+    /// The tooltip's lines of an item or a block (its row's `tip`), none for most.
+    pub fn tip(&self, id: u16) -> &[String] {
+        match self.get(id) {
+            Some(d) => &d.tip,
+            None => BLOCKS.get(id).map_or(&[], |d| d.tip.as_slice()),
+        }
     }
 
     pub fn name(&self, id: u16) -> &str {
@@ -506,8 +519,46 @@ pub fn from_counts(counts: &[(u16, u32)]) -> Vec<Slot> {
     c.into_iter().flat_map(|(m, n)| stacks(m, n)).map(Some).collect()
 }
 
+/// The tooltip's line colours (`tip_line`): a line `name: text` is drawn in that colour, any other plain.
+pub const TIP_COLOURS: [(&str, [f32; 3]); 8] = [
+    ("grey", [0.62, 0.68, 0.75]),
+    ("white", [0.95, 0.95, 0.95]),
+    ("green", [0.45, 0.9, 0.5]),
+    ("red", [1.0, 0.45, 0.4]),
+    ("yellow", [1.0, 0.85, 0.35]),
+    ("gold", [1.0, 0.7, 0.2]),
+    ("blue", [0.45, 0.7, 1.0]),
+    ("purple", [0.8, 0.55, 1.0]),
+];
+
+/// A tooltip line's colour and text: `green: Grows by water` is green, a line with no colour's name before its
+/// colon (`Note: x`) is plain grey and kept whole.
+pub fn tip_line(line: &str) -> ([f32; 3], &str) {
+    line.split_once(':')
+        .and_then(|(c, t)| TIP_COLOURS.iter().find(|k| k.0 == c.trim()).map(|k| (k.1, t.trim_start())))
+        .unwrap_or((TIP_COLOURS[0].1, line))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_tip_line_takes_its_colour_from_a_known_name_only() {
+        assert_eq!(super::tip_line("green: Grows by water"), ([0.45, 0.9, 0.5], "Grows by water"));
+        assert_eq!(super::tip_line("Note: plain"), (super::TIP_COLOURS[0].1, "Note: plain"));
+        assert_eq!(super::tip_line("plain"), (super::TIP_COLOURS[0].1, "plain"));
+    }
+
+    #[test]
+    fn an_items_or_blocks_row_gives_its_tooltip_lines() {
+        let text = crate::live::ITEMS_TOML.replace("\r\n", "\n") + "\n[[item]]\nname = \"thing\"\nlook = \"stone\"\ntip = [\"A thing\", \"gold: rare\"]\n";
+        let d = super::Items::parse(&text).unwrap();
+        assert_eq!(d.tip(d.named("thing").unwrap()), ["A thing", "gold: rare"]);
+        let flint = super::ITEMS.named("flint").unwrap();
+        assert!(!super::ITEMS.tip(flint).is_empty(), "flint's row says what it is");
+        let stone = super::ITEMS.named("stone").unwrap();
+        assert!(!super::ITEMS.tip(stone).is_empty(), "a block's row's tip is shown too");
+    }
+
     use super::*;
 
     /// A block of full stacks of 64 (stone stacks by 16 since ADR 0093).

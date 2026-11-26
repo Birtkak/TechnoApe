@@ -74,6 +74,7 @@ colour = [0.47, 0.33, 0.20]
 id = 3
 name = "stone"
 hardness = 7.5
+tip = ["Common rock of the crust"]
 tool = "pick"
 grade = 1
 rubble = 160

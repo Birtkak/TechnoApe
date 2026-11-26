@@ -86,6 +86,8 @@ pub(crate) struct App {
     /// and the animals it has this client see, each with where it was before its last view and when that came
     /// (drawn lerped between them over a tick, ADR 0083).
     pub(crate) kinds: Vec<Option<(String, String, f32)>>,
+    /// Each kind's name and most health (the look-at panel's, bugs/2026-11-26_14-58-51).
+    pub(crate) kind_info: Vec<(String, u8)>,
     pub(crate) animals: std::collections::BTreeMap<u32, (engine::net::Animal, DVec3, Instant)>,
     /// When each animal's hurt last rose (ADR 0229): its flinch starts there.
     pub(crate) animal_hits: std::collections::BTreeMap<u32, Instant>,
@@ -367,6 +369,8 @@ pub(crate) struct App {
     pub(crate) menu_boxes: Vec<[f32; 4]>,
     /// The settings' slider being dragged, and the one whose number is being typed with the text so far.
     pub(crate) drag: Option<usize>,
+    /// The item viewer's grip held (its width follows the pointer).
+    pub(crate) dock_drag: bool,
     pub(crate) edit: Option<(usize, String)>,
     /// The first row the menu shows, the row the keyboard is on, the key row waiting for its key (and which
     /// of its two), and the display settings to go back to unless the change is kept by then.

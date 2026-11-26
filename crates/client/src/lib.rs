@@ -238,8 +238,8 @@ impl ApplicationHandler for App {
                 self.sel = None;
                 self.slide();
             }
-            WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } if self.drag.is_some() => {
-                self.drag = None;
+            WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } if self.drag.is_some() || self.dock_drag => {
+                (self.drag, self.dock_drag) = (None, false);
                 self.save_settings();
             }
             WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } if self.globe.drag.is_some() && self.menu == Some(Menu::Globe) => self.globe_release(),
@@ -731,6 +731,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         edits_applied: 0,
         players: 0,
         kinds: Vec::new(),
+        kind_info: Vec::new(),
         animals: Default::default(),
         animal_hits: Default::default(),
         corpses: Vec::new(),
@@ -900,6 +901,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         pointer: (0.0, 0.0),
         menu_boxes: Vec::new(),
         drag: None,
+        dock_drag: false,
         edit: None,
         scroll: 0,
         sel: None,

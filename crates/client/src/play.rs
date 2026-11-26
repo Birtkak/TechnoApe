@@ -105,6 +105,12 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
     }
 }
 
+/// A creature's health left (bugs/2026-11-26_14-58-51) from `net::Animal::hurt`, the share of its `max` taken
+/// rounded up (`net::hurt_share`): exact for any max up to 255, so the wire needs no number of its own.
+pub(crate) fn creature_health(hurt: u8, max: u8) -> u8 {
+    max - (hurt as u32 * max as u32 / 255) as u8
+}
+
 /// `s` with its first letter a capital.
 fn capital(s: &str) -> String {
     let mut c = s.chars();
@@ -783,7 +789,7 @@ impl App {
             // lclick: a left click at the pointer in the menu, let go at once (a slider jumps there)
             "lclick" => {
                 self.menu_click(false);
-                if self.drag.take().is_some() {
+                if self.drag.take().is_some() | std::mem::take(&mut self.dock_drag) {
                     self.save_settings();
                 }
             }
@@ -2045,7 +2051,11 @@ impl App {
         // what the crosshair is on (the developer, 2026-11-11), when no menu or overlay is over the top
         // (its lines from `sense`, made again in this frame when the aimed cell or its block changed, else every
         // `SENSE_S`: a block's temperature and hardness, a fluid's name)
-        if let (Some(l), None, false) = (&self.sensed.looked, self.menu, self.f3 || title) {
+        // a creature aimed at (bugs/2026-11-26_14-58-51), which stands before any block: its name and health
+        let creature = self.aim_animal.and_then(|id| self.animals.get(&id)).and_then(|(a, _, _)| Some((a.hurt, self.kind_info.get(a.kind as usize)?)));
+        if let (Some((hurt, (name, max))), None, false) = (creature, self.menu, self.f3 || title) {
+            hud::looking_at_creature(&mut paint, &capital(name), creature_health(hurt, *max), *max, label_y);
+        } else if let (Some(l), None, false) = (&self.sensed.looked, self.menu, self.f3 || title) {
             match l.what {
                 edit::Look::Block(hit) => {
                     if let Some(d) = BLOCKS.get(self.world.block(hit)) {
@@ -2303,6 +2313,16 @@ mod complete_tests {
 #[cfg(test)]
 mod looked_tests {
     use super::*;
+
+    /// A creature's health on the look-at panel is what the server took from it, not a share rounded off.
+    #[test]
+    fn a_creatures_health_comes_back_whole_from_its_hurt_share() {
+        for max in 1..=255u8 {
+            for taken in 0..=max {
+                assert_eq!(creature_health(engine::net::hurt_share(taken, max), max), max - taken, "{taken} of {max}");
+            }
+        }
+    }
 
     /// The look-at panel's lines (draft 2026-11-24): a granite block in the open air names itself with the air's
     /// temperature, its row's hardness and tool; lava poured in a pit names the fluid, its pour heat (a client keeps
