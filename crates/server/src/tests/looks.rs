@@ -279,6 +279,11 @@ fn near_says_walking_flying_swimming_digging_and_swings() {
     let at = s.clients[1].phys.pos;
     let m = watch(&mut s, at);
     assert_eq!(m.swing, swing.wrapping_add(1), "{m:?}");
+    // ADR 0228: how hurt it is
+    s.clients[1].vitals.hurt(5, String::new);
+    let at = s.clients[1].phys.pos;
+    let m = watch(&mut s, at);
+    assert_eq!(m.hurt, engine::net::hurt_share(5, engine::vitals::MAX), "{m:?}");
 }
 
 /// The review of ADR 0212: the home server's image holds the binary alone, no `data/`; its looks are the build's.

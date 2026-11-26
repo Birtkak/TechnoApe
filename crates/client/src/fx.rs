@@ -1623,6 +1623,10 @@ pub fn changed(fx: &mut Fx, world: &World, b: Block, was: u16, now: u16) {
             fx.fall_through(&at);
             if play {
                 fx.play(id("break"), &at);
+                // (rubble left standing in the cell: nothing vanishes)
+                if !BLOCKS.solid(now) {
+                    fx.play(id("vanish"), &at);
+                }
             }
         }
     } else if play && BLOCKS.solid(now) && !BLOCKS.solid(was) && !engine::edit::swings(was, now) {
@@ -2149,6 +2153,7 @@ mod tests {
     }
 
     #[test]
+    // (a break plays two rows since ADR 0228: its debris and the block vanishing)
     fn exactly_one_break_per_solid_to_air_delta_also_another_players() {
         let mut w = world();
         let mut pred = Predictor::default();
@@ -2162,19 +2167,19 @@ mod tests {
         let (seq, cells) = pred.edit(&mut w, &shape, AIR, false, |_, _| false);
         assert_eq!(cells, vec![mine]);
         changed(&mut fx, &w, mine, was, AIR);
-        assert_eq!(fx.played, 1);
+        assert_eq!(fx.played, 2);
         // the server's delta for it, and its Done: nothing more
         assert!(!server_edit(&mut fx, &mut pred, &mut w, mine, AIR, false).0);
         pred.done(&mut w, seq);
-        assert_eq!(fx.played, 1);
+        assert_eq!(fx.played, 2);
         // another player's dig arrives as a delta: one break
         let their_was = w.block(theirs);
         assert_eq!(server_edit(&mut fx, &mut pred, &mut w, theirs, AIR, false), (true, Some(their_was)));
-        assert_eq!(fx.played, 2);
-        assert_eq!(fx.live(), 24);
+        assert_eq!(fx.played, 4);
+        assert_eq!(fx.live(), 26, "two breaks of 12 chips and a vanishing block each");
         // the same delta again changes nothing and plays nothing
         server_edit(&mut fx, &mut pred, &mut w, theirs, AIR, false);
-        assert_eq!(fx.played, 2);
+        assert_eq!(fx.played, 4);
         // effects off (benchmarks, views): nothing
         let mut off = Fx::new(false, 4096, 1.0, 1);
         let deeper = Block { pos: theirs.pos - IVec3::Z, ..theirs };
@@ -2206,13 +2211,13 @@ mod tests {
         pending.take(&[Event::Edit { at: dug, was, now: AIR, by: Some(2) }, Event::Fall { from, to, block: was }]);
         // the dig: its break, and the cell read for its sound
         assert_eq!(server_cell(&mut fx, &mut pred, &mut w, &mut pending, dug, AIR, true), (true, Some(was), Some(Then::Edit)));
-        assert_eq!(fx.played, 1);
+        assert_eq!(fx.played, 2);
         // no event for it: the world changes, nothing plays, nothing is read
         assert_eq!(server_cell(&mut fx, &mut pred, &mut w, &mut pending, quiet, AIR, true), (true, None, None));
         // the fall: the cell left is silent, the one come to glides in from it
         assert_eq!(server_cell(&mut fx, &mut pred, &mut w, &mut pending, from, AIR, true).2, None);
         assert_eq!(server_cell(&mut fx, &mut pred, &mut w, &mut pending, to, was, true).2, Some(Then::Glide(from)));
-        assert_eq!(fx.played, 1, "one break in all");
+        assert_eq!(fx.played, 2, "one break in all");
         assert_eq!(pending.len(), 0, "every event met its edit");
         // a cell placed and dug in one tick: an event each, each met by the edit that made the cell what it says
         pending.take(&[Event::Edit { at: dug, was: AIR, now: was, by: None }, Event::Edit { at: dug, was, now: AIR, by: None }]);
@@ -2271,7 +2276,7 @@ mod tests {
         let mut fx = Fx::new(true, 4096, 1.0, 1);
         let (granite, rubble) = (BLOCKS.id("granite"), BLOCKS.id("granite rubble"));
         changed(&mut fx, &w, surface(&w), granite, rubble);
-        assert!(fx.played == 1 && fx.live() > 0, "the break and its chips");
+        assert!(fx.played == 1 && fx.live() > 0, "the break and its chips; rubble stands there, so no vanish (ADR 0228)");
         changed(&mut fx, &w, surface(&w), BLOCKS.id("basalt"), rubble);
         assert_eq!(fx.played, 1, "another rock's rubble is no dig");
     }
@@ -2384,7 +2389,7 @@ mod tests {
         }
         println!("{got:?}");
         // break's chips pile since ADR 0078
-        let want: [u64; 6] = [17591566305369780750, 12728753821768735219, 10756546070781930058, 5885070126393282328, 9628921545010191082, 7602677355907020114];
+        let want: [u64; 6] = [17591566305369780750, 12728753821768735219, 1967229433018481890, 5885070126393282328, 9628921545010191082, 7602677355907020114];
         assert_eq!(got.iter().map(|g| g.1).collect::<Vec<_>>(), want);
     }
 

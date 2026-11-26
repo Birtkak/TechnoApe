@@ -498,6 +498,25 @@ kept as a delta, and not ticked when nobody is near. Design: `docs/design/creatu
   fist (its tools are a builder's); a kill in one blow does not scare the rest of the herd; a boar boxed in stops its
   charge; the aim takes a block's centre less 0.5 m as its distance.
 
+### Wounds, the flinch and the cry [0228, 2026-11-26]
+- The developer asked for wounds on the hurt, more the more hurt, and a hurt sound. `net::Animal` and `net::Mover`
+  gain `hurt: u8` (appended; old clients cannot read the new messages, as with every wire change so far):
+  `net::hurt_share(taken, of)`, the share of health taken out of 255, rounded up. An animal's is its
+  `Herds::wounds` of its kind's health, and a change of it sends the animal again; a player's is
+  `vitals::MAX - health`, in every `Near`.
+- The client draws `models::wounds(hurt)` clots, 1 at any hurt up to 6 at death, of `data/models/wound.toml`
+  (2 voxels of two blood reds, set 1 voxel a side and half sunk), on the root part or (a third) the `head`, on a
+  face of its box but the underside. `wound_spots` places them by id, so one wound stays put as more come.
+  This player's own figure in third person shows its own.
+- When the hurt rises: the "hurt" sound at the animal (pitch 1/sqrt(scale)) or the other player, and a 0.35 s
+  flinch (`creatures::act` "hurt", as clips `a.hurt` and `p.hurt`) over whatever it was doing. This player's
+  own cry stays `vitals_in`'s.
+- Blocks: a break to air also plays `vanish` (the block shrinking out of its cell over 0.15 s); `grow`, a placed
+  block, pops from 0.6 past full (1.06) and back over its 0.1 s.
+- Open: a killing blow is silent and shows no flinch (the animal is gone in the tick it is struck; the review);
+  how the wounds, flinch and pop look in motion (the developer judges them with the GIF capture);
+  wounds that bleed, close or follow where a hit landed; another cry per kind (the voice rows).
+
 ## No longer holds
 
 - 0052's "small plants as models" (`voxel::plant`, the Models page's "Plant..."): removed with the voxel plant

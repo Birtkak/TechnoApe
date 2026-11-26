@@ -75,8 +75,20 @@ count = 1
 start = "point"
 gravity = 0.0
 life = [2.0, 2.0]
-size = [0.9, 1.0]
-grow = 0.05
+size = [1.0, 1.0]
+# (ADR 0228) a pop: from 0.6 past full and back over its first 0.1 s, when the mesh takes over (GROW_S)
+size_curve = [[0.0, 0.6], [0.03, 1.06], [0.045, 0.99], [0.05, 1.0]]
+look = "block"
+
+# the block just broken, shrinking out of its cell as its debris flies (ADR 0228)
+[[effect]]
+name = "vanish"
+count = 1
+start = "point"
+gravity = 0.0
+life = [0.15, 0.15]
+size = [1.0, 1.0]
+size_curve = [[0.0, 1.0], [0.3, 0.88], [1.0, 0.0]]
 look = "block"
 
 # the water's droplets over a fall or a front (water.rs), and their splash where they land
