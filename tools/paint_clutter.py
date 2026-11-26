@@ -28,7 +28,7 @@ RAMPS = {  # rich ramps, eight tones dark to light, shared with tools/paint_text
     "meadow green": MEADOW, "fern": rich_rgb(104, 0.9, -0.04), "berry bush": rich_rgb(104, 0.85, -0.06),
     "berry": RED, "mushroom cap": RED, "mushroom stem": rich_rgb(40, 0.3, 0.22),
     "red petal": rich_rgb(2, 0.85, 0.08), "yellow petal": rich_rgb(50, 0.95, 0.15),
-    "fallen leaves": rich_rgb(30, 0.85, 0.02), "twig": rich_rgb(28, 0.45, 0.0),
+    "fallen leaves": rich_rgb(30, 0.85, 0.02), "twig": rich_rgb(28, 0.45, 0.0), "leather": rich_rgb(22, 0.5, -0.08),
     "pebble": rich_rgb(210, 0.08, 0.08), "flint": rich_rgb(225, 0.18, -0.02),
     "flint cortex": rich_rgb(42, 0.22, 0.24),
 }
@@ -127,6 +127,22 @@ def rock(ramp, seed, lift=0.0):
         r = rnd(seed, face, x, y, "g")
         t = 7 if r < 0.05 and face != "bottom" else (t - 2 if r > 0.95 else t)
         return R(ramp, t + lift)
+    return p
+
+
+def haft(seed, grip=0.45, wrap="leather"):
+    """A tool's stick: straight grain along it (each column its own tone, a lit column on the left), the end grain
+    darker, and a grip wound round its lower `grip` share in `wrap`, diagonal turns with a dark line between."""
+    def p(face, x, y, w, h):
+        if face in ("top", "bottom"):
+            return R("twig", 1.6 + rnd(seed, face, x, y))
+        if y >= h * (1 - grip) and y < h - 1:
+            band = (x + y) % 3
+            return R(wrap, (2.4 if band == 0 else 3.8 + 0.6 * (band == 1)) + (rnd(seed, "w", x, y) - 0.5) * 0.6)
+        t = 3.4 + 1.2 * (x == 0) - 0.8 * (x == w - 1) + (rnd(seed, "col", face, x) - 0.5) * 1.2
+        if rnd(seed, face, x, y, "knot") > 0.96:
+            t -= 1.6
+        return R("twig", t)
     return p
 
 
@@ -327,14 +343,17 @@ def metal(seed, edge=None, ramp="copper nugget"):
 # The copper age's things (ADR 0139), each standing as the hand holds it, its face to +z (the eye in hand): the
 # head's boxes (x, y, z, sx, sy, sz, edge), the handle's height (a stick 2 px thick up the middle; 0 for none) and
 # the size of its cell as an item, metres. A head alone is its tool's head set down on the ground.
-COPPER = {
-    "pick": ([(11, 23, 14.5, 10, 4, 3, None), (6, 21, 15, 5, 3, 2, None), (21, 21, 15, 5, 3, 2, None),
-              (3, 19, 15, 3, 2, 2, "x-"), (26, 19, 15, 3, 2, 2, "x+")], 27, 0.9),
-    "axe": ([(13, 19, 14.5, 9, 7, 3, None), (22, 17, 15, 4, 11, 2, "x+")], 27, 0.9),
-    "shovel": ([(11, 18, 15, 10, 2, 2, None), (11, 20, 15.5, 10, 5, 1, None), (12, 25, 15.5, 8, 2, 1, None),
-                (13, 27, 15.5, 6, 2, 1, None), (14, 29, 15.5, 4, 1, 1, "y+")], 19, 0.9),
-    "knife": ([(14.5, 7, 15.5, 3, 8, 1, "x+"), (15, 15, 15.5, 2, 3, 1, "x+"), (15.5, 18, 15.5, 1, 2, 1, "y+")], 7, 0.5),
-    "hammer": ([(10, 21, 13.5, 12, 6, 5, None)], 26, 0.9),
+COPPER = {  # reshaped 2026-11-26 (the developer: "improve tool looks"): a socket or collar where the stick meets the head
+    "pick": ([(14, 22, 14.5, 4, 6, 3, None), (9, 23, 15, 5, 3, 2, None), (18, 23, 15, 5, 3, 2, None),
+              (6, 22, 15, 3, 3, 2, None), (23, 22, 15, 3, 3, 2, None), (4, 21, 15, 2, 2, 2, None),
+              (26, 21, 15, 2, 2, 2, None), (3, 20, 15.5, 1, 2, 1, "x-"), (28, 20, 15.5, 1, 2, 1, "x+")], 26, 0.9),
+    "axe": ([(11, 21, 15, 3, 4, 2, None), (14, 20, 14.5, 5, 6, 3, None), (19, 20, 15, 3, 6, 2, None),
+             (22, 18, 15, 2, 10, 2, None), (24, 17, 15, 1, 12, 2, "x+")], 26, 0.9),
+    "shovel": ([(14, 15, 14.5, 4, 4, 3, None), (10, 19, 15.5, 12, 6, 1, None), (11, 25, 15.5, 10, 2, 1, None),
+                (12, 27, 15.5, 8, 2, 1, None), (14, 29, 15.5, 4, 1, 1, "y+")], 17, 0.9),
+    "knife": ([(14, 7, 14.5, 4, 1, 3, None), (15, 8, 15.5, 3, 8, 1, "x+"), (15, 16, 15.5, 2, 3, 1, "x+"),
+               (15, 19, 15.5, 1, 2, 1, "y+")], 7, 0.5),
+    "hammer": ([(10, 21, 13.5, 12, 6, 5, None), (9, 21.5, 14, 1, 5, 4, "x-"), (22, 21.5, 14, 1, 5, 4, "x+")], 25, 0.9),
 }
 HEADS = {"pick": "copper pick head", "axe": "copper axe head", "shovel": "copper shovel head", "knife": "copper knife blade", "hammer": "copper hammer head"}
 
@@ -347,7 +366,7 @@ def cast(metal_name="copper", ramp="copper nugget", look="copper"):
         for name, shaft, drop, size in [(f"{metal_name} {kind}", handle, 0, cell), (HEADS[kind].replace("copper", metal_name), 0, low, 0.45)]:
             m = Model(name)
             if shaft:
-                m.box((15, 0, 15), (2, shaft, 2), rock("twig", (name, "shaft")))
+                m.box((15, 0, 15), (2, shaft, 2), haft((name, "shaft")))
             for k, (x, y, z, sx, sy, sz, edge) in enumerate(boxes):
                 m.box((x, y - drop, z), (sx, sy, sz), metal((kind, k), edge, ramp))
             written += m.write(look, f"cast {metal_name}{', on a stick' if shaft else ', the head alone'}", item=size)
@@ -516,7 +535,7 @@ def flint_tools():
     for kind in ["pick", "axe", "shovel", "knife"]:
         boxes, handle, cell = COPPER[kind]
         m = Model(f"flint {kind}")
-        m.box((15, 0, 15), (2, handle, 2), rock("twig", (kind, "flint shaft")))
+        m.box((15, 0, 15), (2, handle, 2), haft((kind, "flint shaft"), wrap="meadow green"))
         for k, (x, y, z, sx, sy, sz, edge) in enumerate(boxes):
             m.box((x, y, z), (sx, sy, sz), axe((kind, k), 4))
         low = min(b[1] for b in boxes)

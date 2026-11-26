@@ -132,11 +132,13 @@ pub struct Hand<'a> {
 
 /// A tool in hand turned a quarter about its cell's up, so its head (the model's +x) points ahead, away from the
 /// eye, as a tool is held to strike (bug 2026-11-26_15-03-34: it stood across the view, its head out to the
-/// right). A tool of one kind only: a hafted one; the hand axe (`any`, a flat stone with no head) and anything
-/// else as it is.
+/// right). Only a tool whose head runs across its stick (pick, axe, hammer): a shovel's or knife's blade is a flat
+/// plate that turned would show the eye its edge, and the hand axe (`any`) is a flat stone; those and anything else
+/// as they are.
 fn tool_turn(item: &str) -> Mat4 {
     let items = &engine::items::ITEMS;
-    if !items.named(item).and_then(|i| items.get(i)).and_then(|d| d.tool.as_ref()).is_some_and(|t| t.kind.is_some()) {
+    let kind = items.named(item).and_then(|i| items.get(i)).and_then(|d| d.tool.as_ref()).and_then(|t| t.kind.as_deref());
+    if !matches!(kind, Some("pick" | "axe" | "hammer")) {
         return Mat4::IDENTITY;
     }
     let c = Vec3::splat(0.5);
@@ -1548,7 +1550,7 @@ voxels = \"a\"
         }
     }
 
-    /// Bug 2026-11-26_15-03-34: a hafted tool in hand has its head (the model's +x) pointing ahead, away from the
+    /// Bug 2026-11-26_15-03-34: a pick, axe or hammer in hand has its head (the model's +x) pointing ahead, away from the
     /// eye (the hand's frame has the model's -z ahead), about its cell's middle; the hand axe and a non-tool face
     /// the eye as before.
     #[test]
@@ -1557,6 +1559,7 @@ voxels = \"a\"
         assert!(t.transform_vector3(Vec3::X).abs_diff_eq(-Vec3::Z, 1e-6), "the head points ahead");
         assert!(t.transform_point3(Vec3::splat(0.5)).abs_diff_eq(Vec3::splat(0.5), 1e-6), "turned about its cell's middle");
         assert_eq!(tool_turn("hand axe"), Mat4::IDENTITY);
+        assert_eq!(tool_turn("bronze shovel"), Mat4::IDENTITY, "a flat blade faces the eye");
         assert_eq!(tool_turn("flint"), Mat4::IDENTITY);
     }
 
