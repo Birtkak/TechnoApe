@@ -439,3 +439,15 @@ data/models/copper saw.png
 data/models/copper saw blade.toml
 data/models/copper saw blade.png
 data/models/wound.toml
+data/textures/hd/oak log_side.png
+data/textures/hd/oak log.png
+data/textures/hd/birch log_side.png
+data/textures/hd/birch log.png
+data/textures/hd/willow log_side.png
+data/textures/hd/willow log.png
+data/textures/hd/pine log_side.png
+data/textures/hd/pine log.png
+data/textures/hd/palm log_side.png
+data/textures/hd/palm log.png
+data/textures/hd/bamboo_side.png
+data/textures/hd/bamboo.png

@@ -6207,3 +6207,43 @@ ramp = "mandrill blue rich"
 name = "mandrill blue r8"
 rgb = "#6799d5"
 ramp = "mandrill blue rich"
+
+[[colour]]
+name = "leather r1"
+rgb = "#0e0806"
+ramp = "leather rich"
+
+[[colour]]
+name = "leather r2"
+rgb = "#190f0a"
+ramp = "leather rich"
+
+[[colour]]
+name = "leather r3"
+rgb = "#311e13"
+ramp = "leather rich"
+
+[[colour]]
+name = "leather r4"
+rgb = "#4c301b"
+ramp = "leather rich"
+
+[[colour]]
+name = "leather r5"
+rgb = "#664426"
+ramp = "leather rich"
+
+[[colour]]
+name = "leather r6"
+rgb = "#7f5a33"
+ramp = "leather rich"
+
+[[colour]]
+name = "leather r7"
+rgb = "#987240"
+ramp = "leather rich"
+
+[[colour]]
+name = "leather r8"
+rgb = "#b08b4f"
+ramp = "leather rich"

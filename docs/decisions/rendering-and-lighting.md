@@ -291,9 +291,16 @@ Players' bodies are shadow proxies in the traced scene (`crates/client/src/proxy
   depth squeezed into the nearest tenth of the reversed-z range in `vs_model` (`z' = 0.9 w + 0.1 z`: drawn as if
   within 0.11 m), so a wall or leaves closer than the hand never cut it (F9 2026-11-26_14-46-04). Lit where it truly
   is; only its depth moves. Third person draws no view model, so nothing else is squeezed.
-- **Tools in hand:** a tool with a kind (a hafted pick, axe, shovel, hammer, knife; not the hand axe, `any`, a flat
-  stone) is turned a quarter about its cell's up, its head (the model's +x) pointing ahead, away from the eye
-  (`models::tool_turn`; the developer's call, F9 2026-11-26_15-03-34).
+- **Tools in hand:** a pick, axe or hammer (a head across its stick) is turned a quarter about its cell's up, its head
+  (the model's +x) pointing ahead, away from the eye (`models::tool_turn`; the developer's call, F9
+  2026-11-26_15-03-34). A shovel, knife or saw (a flat blade) and the hand axe (`any`, a flat stone) face the eye as
+  before: turned, a plate one pixel thick shows only its edge (amended the same day, with the tools' new look below).
+- **Tools' and logs' look** (the developer, 2026-11-26: "improve tool and log looks"; drafts, `data/drafts.txt`):
+  every tool's stick has grain and a grip wound round its lower 45 % (leather on cast tools, fibre on flint ones);
+  the heads were reshaped in `tools/paint_clutter.py` `COPPER` (a pick arcing down to points from a collar, an axe
+  with a poll and a flared bit, a socketed shovel, a knife with a guard, a hammer with faces). The species' logs
+  (oak, birch, pine, willow, palm, bamboo) get the 32 px bark and end rings `tools/paint_textures.py` already
+  painted but never wrote (`data/textures/hd/`); they drew the plain pattern before.
 - **The sun's glint on water:** by the half vector on the surface's normal (Blinn, 4x the old exponent), not a cone
   about the mirrored ray: under a low sun it is a glitter path drawn out towards the eye, not a round blob with a
   disc in it (F9 2026-11-26_14-52-46). Same cost.
