@@ -464,6 +464,7 @@ impl App {
                     // water a reaction boiled off (lava meeting it, liquids.md step 4): its steam, a lasting row, for
                     // the second until the next boil there
                     for e in &v {
+                        self.died(e);
                         if let engine::events::Event::Boil { at, .. } = e {
                             self.fx.start_for("steam", &fx::At::cell(&self.world, *at, 0), 1.5);
                         }
@@ -1205,7 +1206,7 @@ impl App {
         let clock = self.start.elapsed().as_secs_f64();
         let item = |id: u16| (id != 0).then(|| engine::items::ITEMS.name(id).to_string());
         let mut figures = Vec::new();
-        if self.third() && self.home() != Menu::Title && p.pos.distance(eye.pos) > 0.6 {
+        if self.third() && self.home() != Menu::Title && p.pos.distance(eye.pos) > 0.6 && self.dead.is_none() {
             use engine::net::Mover;
             let feet = eye.pos - eye.up * self.eye_h();
             let speed = (self.me.vel - eye.up * self.me.vel.dot(eye.up)).length();
@@ -1222,7 +1223,8 @@ impl App {
         // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
         let play = self.run == "play";
         for o in self.globe.others.iter().filter(|o| play && o.id != me) {
-            let Some(s) = self.seen.get_mut(&o.id) else { continue };
+            // (a dead one lies as its body, ADR 0231)
+            let Some(s) = self.seen.get_mut(&o.id).filter(|s| s.hurt < 255) else { continue };
             let (feet, fwd, speed) = s.at(now);
             s.strode += speed * dt;
             let body = self.world.frame_at(feet);
@@ -1250,6 +1252,7 @@ impl App {
             });
         }
         self.models.figures = figures;
+        self.models.corpses = lying(&mut self.corpses, &self.world, &mut self.fx, now);
         self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| crate::models::Hand { item: n.as_deref(), swing }), &herd, &mut self.fx, &mut self.audio);
         self.models.upload(&gpu.queue, &gpu.mpieces);
         // the lamps: gathered again when they change or every 10 frames, placed and gridded every frame
@@ -1809,6 +1812,41 @@ impl App {
 }
 
 impl crate::app::App {
+    /// A death among the events (ADR 0231): an animal killed or a player died leaves its body where it fell, an
+    /// animal with its cry (a player's cry is its hurt's).
+    fn died(&mut self, e: &engine::events::Event) {
+        use engine::events::Event;
+        let now = Instant::now();
+        let corpse = match e {
+            Event::Killed { id, kind, pos, fwd, .. } => {
+                let Some(Some((model, _, scale))) = self.kinds.get(*kind as usize).cloned() else { return };
+                let feet = DVec3::from_array(*pos);
+                if self.world.frame_at(self.me.pos) == 0 {
+                    self.audio.play("hurt", Some(feet), 1.0, 1.0 / scale.max(0.25).sqrt(), false);
+                }
+                // its last drawn place, so it falls where it was seen
+                let feet = self.animal_at(*id, now).unwrap_or(feet);
+                self.animals.remove(id);
+                self.animal_hits.remove(id);
+                crate::models::Corpse { model, figure: false, id: *id, body: 0, feet, fwd: DVec3::from_array(fwd.map(f64::from)), scale, t: 0.0 }
+            }
+            Event::Died { by } => {
+                let name = self.globe.others.iter().find(|o| o.id == *by).map_or_else(String::new, |o| o.name.clone());
+                let look = self.worn.get(by).cloned().unwrap_or_else(|| self.models.looks.get(crate::looks::look_of(self.seed, &name, self.models.looks.len())).cloned().unwrap_or_else(|| crate::models::FIGURE.into()));
+                let (feet, fwd) = if *by == self.globe.id { (self.me.pos, self.me.fwd) } else {
+                    let Some(s) = self.seen.get(by) else { return };
+                    let (feet, fwd, _) = s.at(now);
+                    (feet, fwd)
+                };
+                let model = if *by == self.globe.id { self.models.look.clone() } else { look };
+                crate::models::Corpse { model, figure: true, id: *by, body: self.world.frame_at(feet), feet, fwd, scale: 1.0, t: 0.0 }
+            }
+            _ => return,
+        };
+        self.corpses.retain(|c| c.0.figure != corpse.figure || c.0.id != corpse.id);
+        self.corpses.push((corpse, now));
+    }
+
     /// Where animal `id` is drawn now (ADR 0083): lerped from where it was to its last view over one tick.
     pub(crate) fn animal_at(&self, id: u32, now: Instant) -> Option<DVec3> {
         let (a, from, at) = self.animals.get(&id)?;
@@ -2146,4 +2184,23 @@ mod tests {
 /// hashes, light seeds and f32 positions are an old world's; a chunk's or a cell look's layer counts from there.
 pub(crate) fn gpu_r0(b: &engine::world::Body) -> f64 {
     b.layer_r(b.mantle as f64)
+}
+
+/// The bodies lying at `now` (ADR 0231); one lain `models::CORPSE_S` is gone in a puff of white at its middle.
+fn lying(corpses: &mut Vec<(crate::models::Corpse, Instant)>, world: &engine::world::World, fx: &mut fx::Fx, now: Instant) -> Vec<crate::models::Corpse> {
+    let mut out = Vec::new();
+    for (mut c, at) in std::mem::take(corpses) {
+        c.t = now.duration_since(at).as_secs_f32();
+        if c.t < crate::models::CORPSE_S {
+            out.push(c.clone());
+            corpses.push((c, at));
+            continue;
+        }
+        let Some(b) = world.bodies.get(c.body) else { continue };
+        let up = (c.feet - b.centre).normalize_or(DVec3::Z);
+        let mid = c.feet + up * (0.25 * c.scale as f64);
+        let floor = b.layer_r(world.block_at(c.feet).pos.z as f64);
+        fx.play(fx::id("poof"), &fx::At::point(c.body as u8, mid - b.centre, DVec3::ZERO, floor));
+    }
+    out
 }

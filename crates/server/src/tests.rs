@@ -3793,6 +3793,9 @@ fn a_hare_hit_with_the_hand_axe_dies_and_leaves_meat() {
     l.send(ToServer::Hit(hare));
     s.tick();
     assert!(s.herds.find(hare).is_none(), "one blow of 4 kills a hare");
+    // ADR 0231: the players near are told where it fell
+    let killed = events(&drain(l)).into_iter().find_map(|e| if let Event::Killed { id, kind, .. } = e { Some((id, kind)) } else { None });
+    assert_eq!(killed.map(|k| (k.0, s.herds.kinds[k.1 as usize].name.as_str())), Some((hare, "hare")), "the kill is an event");
     let meat = ITEMS.named("raw meat").unwrap();
     let laid: u16 = s.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|st| st.item == meat).map(|st| st.n).sum();
     assert_eq!(laid, 1, "a hare's meat lies there");
@@ -3813,6 +3816,22 @@ fn a_hare_hit_with_the_hand_axe_dies_and_leaves_meat() {
     s.tick();
     let told = drain(l).iter().rev().find_map(|m| if let ToClient::Animals { seen, .. } = m { seen.iter().find(|a| a.id == deer).copied() } else { None });
     assert_eq!(told.map(|a| a.hurt), Some(engine::net::hurt_share(1, health)), "the deer's hurt is sent");
+}
+
+/// ADR 0231: a death by `/hurt` is a `Died` event, as every other death is: its body falls where it stood.
+#[test]
+fn a_death_by_command_is_an_event() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Input(Input::default()));
+    s.tick();
+    l.send(ToServer::Chat("/playmode survival".into()));
+    l.send(ToServer::Chat("/hurt 40".into()));
+    s.tick();
+    let id = s.clients[0].player.id;
+    assert!(s.clients[0].vitals.dead.is_some());
+    assert!(events(&drain(l)).contains(&Event::Died { by: id }), "the death is told");
 }
 
 /// ADR 0210: `Eat` with a food in hand eats one of it and fills hunger by its `feeds`; full, creative,

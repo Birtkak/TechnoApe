@@ -721,6 +721,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         kinds: Vec::new(),
         animals: Default::default(),
         animal_hits: Default::default(),
+        corpses: Vec::new(),
         aim_animal: None,
         streamer,
         run,

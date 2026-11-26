@@ -295,8 +295,7 @@ pub fn wound_spots(m: &Model, id: u32, n: u32) -> Vec<(usize, Vec3)> {
     let head = m.parts.iter().position(|p| p.name == HEAD);
     (0..n)
         .filter_map(|k| {
-            let h = (id as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ (k as u64 + 1).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-            let h = (h ^ h >> 31).wrapping_mul(0x94d0_49bb_1331_11eb);
+            let h = mix(id, k as u64);
             let r = |s: u32| ((h >> s) & 0xffff) as f32 / 65535.0;
             let i = if r(0) < 0.33 { head.or(root) } else { root }?;
             let [x, y, z] = m.parts[i].size.map(|v| v as f32);
@@ -311,6 +310,55 @@ pub fn wound_spots(m: &Model, id: u32, n: u32) -> Vec<(usize, Vec3)> {
             Some((i, p))
         })
         .collect()
+}
+
+/// A number of its own for thing `k` of one numbered `id` (its wounds, its limbs gone slack).
+fn mix(id: u32, k: u64) -> u64 {
+    let h = (id as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ (k + 1).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    (h ^ h >> 31).wrapping_mul(0x94d0_49bb_1331_11eb)
+}
+
+/// A body where one died (ADR 0231): it topples onto its side, its limbs go slack, and after `CORPSE_S` it is
+/// gone in a puff (frame.rs). `feet` in its body's frame; a player's figure is fit to the player's height, an
+/// animal drawn at its row's `scale`.
+#[derive(Clone)]
+pub struct Corpse {
+    pub model: String,
+    pub figure: bool,
+    pub id: u32,
+    pub body: usize,
+    pub feet: DVec3,
+    pub fwd: DVec3,
+    pub scale: f32,
+    /// Seconds since it died.
+    pub t: f32,
+}
+
+/// How long a body lies, and how long its fall takes.
+pub const CORPSE_S: f32 = 3.0;
+const FALL_S: f32 = 0.45;
+
+/// How far a body has toppled `t` seconds after its death (radians): faster as it falls, a quarter turn when it
+/// lands, then a small bounce that dies away.
+pub fn topple(t: f32) -> f32 {
+    let q = std::f32::consts::FRAC_PI_2;
+    if t < FALL_S {
+        return q * (t / FALL_S).powi(2);
+    }
+    let u = t - FALL_S;
+    q - 0.17 * (-u * 7.0).exp() * (u * 14.0).sin().abs()
+}
+
+/// Its parts but the roots gone slack `t` seconds after its death: each turned about its pivot towards an angle
+/// of its own (up to 0.6 rad about x and z, by `id`), overshooting and settling as it falls.
+fn go_limp(m: &Model, poses: &mut [Mat4], id: u32, t: f32) {
+    let k = 1.0 - (-t * 6.0).exp() * (t * 11.0).cos();
+    for (i, p) in m.parts.iter().enumerate().filter(|(_, p)| !p.parent.is_empty()) {
+        let h = mix(id, 100 + i as u64);
+        let r = |s: u32| ((h >> s) & 0xffff) as f32 / 65535.0 - 0.5;
+        let c = Vec3::from(p.pivot);
+        poses[i] = poses[i] * Mat4::from_translation(c) * Mat4::from_rotation_z(r(0) * 1.2 * k) * Mat4::from_rotation_x(r(16) * 1.2 * k) * Mat4::from_translation(-c);
+    }
 }
 
 /// The wound model's frames for one drawn at `whole` in `pose` (its parts' frames) with `hurt`: each a clot
@@ -414,6 +462,8 @@ pub struct Models {
     pub hand: u32,
     /// The players' figures this frame (ADR 0209), and this player's look: its bare arm's model.
     pub figures: Vec<Figure>,
+    /// The bodies of the dead to draw this frame (ADR 0231).
+    pub corpses: Vec<Corpse>,
     pub look: String,
     /// The looks a player can have (ADR 0209), in the order of their names: the same list on every client.
     pub looks: Vec<String>,
@@ -488,6 +538,7 @@ impl Models {
             spec_place: Mat4::IDENTITY,
             hand: 0,
             figures: Vec::new(),
+            corpses: Vec::new(),
             look: FIGURE.into(),
             looks: Vec::new(),
             states: Default::default(),
@@ -884,6 +935,37 @@ impl Models {
                 inst[i].push((idle(i), t, cell * self.list[i].0.held(), g.body as u32, 1.0));
             }
         }
+        // the dead (ADR 0231): toppled about the edge of their box they fall towards, limbs slack, at rest pose
+        // (the edge by id: half fall left, half right)
+        let mut limp: std::collections::BTreeMap<(usize, usize), (u32, f32)> = std::collections::BTreeMap::new();
+        for c in &self.corpses {
+            let Some(m) = by_name(&c.model).or_else(|| if c.figure { by_name(FIGURE) } else { None }) else { continue };
+            let (Some(&(cam, turn)), Some(b)) = (cams.get(c.body), world.bodies.get(c.body)) else { continue };
+            if (c.feet - cam).length() > NEAR_M {
+                continue;
+            }
+            let l = &self.list[m].0;
+            let [lo, hi] = l.bounds;
+            let up = (c.feet - b.centre).normalize_or(DVec3::Z);
+            let z = (c.fwd - up * c.fwd.dot(up)).normalize_or(up.any_orthonormal_vector());
+            let f = (DMat4::from_mat3(turn) * DMat4::from_cols(up.cross(z).extend(0.0), up.extend(0.0), z.extend(0.0), (c.feet - cam).extend(1.0))).as_mat4();
+            // the model's floor centre on the feet
+            let (fit, half) = if c.figure {
+                let k = engine::phys::HEIGHT as f32 / (hi.y - lo.y).max(1e-3);
+                (Mat4::from_scale(Vec3::splat(k)) * Mat4::from_translation(-Vec3::new((lo.x + hi.x) * 0.5, lo.y, (lo.z + hi.z) * 0.5)), (hi.x - lo.x) * 0.5 * k)
+            } else {
+                (Mat4::from_scale(Vec3::splat(c.scale)) * Mat4::from_translation(-FLOOR), (hi.x - lo.x) * 0.5 * c.scale)
+            };
+            let side = if c.id % 2 == 0 { 1.0 } else { -1.0 };
+            let edge = Vec3::X * side * half;
+            let fall = Mat4::from_translation(edge) * Mat4::from_rotation_z(-side * topple(c.t)) * Mat4::from_translation(-edge);
+            let whole = f * fall * fit;
+            limp.insert((m, inst[m].len()), (c.id, c.t));
+            inst[m].push((None, 0.0, whole, c.body as u32, 1.0));
+            let mut pose = l.model.pose(None, 0.0);
+            go_limp(&l.model, &mut pose, c.id, c.t);
+            hurt.extend(wounds_on(&l.model, whole, &pose, c.id, 255).into_iter().map(|w| (w, c.body as u32, 0)));
+        }
         if let Some(w) = by_name(WOUND) {
             for (x, body, pass) in hurt {
                 if pass != 0 {
@@ -993,6 +1075,9 @@ impl Models {
                     let mut p = l.model.pose(c.map(|c| l.model.clips[c].name.as_str()), *t as f32);
                     if let Some(w) = tweaks.get(&(m, k)) {
                         tweak(&l.model, &mut p, w.1, w.2);
+                    }
+                    if let Some(&(id, t)) = limp.get(&(m, k)) {
+                        go_limp(&l.model, &mut p, id, t);
                     }
                     p.extend(l.boxes.iter().map(|(part, f)| p[*part] * *f).collect::<Vec<_>>());
                     p
@@ -1159,6 +1244,28 @@ mod tests {
             assert!(on(at.x, s.x) || on(at.y, s.y) || on(at.z, s.z), "{at} on a face of {s}");
         }
         assert_ne!(wound_spots(&m, 8, WOUNDS), all);
+    }
+
+    /// ADR 0231: a body stands at its death, lies a quarter turn over when it lands and never past it, bounces less
+    /// than 10 degrees; its limbs start as they were and go slack, its root never.
+    #[test]
+    fn a_body_falls_onto_its_side_and_goes_slack() {
+        let q = std::f32::consts::FRAC_PI_2;
+        assert_eq!(topple(0.0), 0.0);
+        assert!((topple(FALL_S) - q).abs() < 1e-5);
+        assert!((0..300).map(|k| k as f32 * 0.01).all(|t| (0.0..=q + 1e-5).contains(&topple(t))));
+        assert!((0..200).map(|k| FALL_S + k as f32 * 0.01).all(|t| topple(t) > q - 0.175));
+        let p = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let m = Model::parse("boar.toml", &include_str!("../../../data/models/boar.toml").replace("\r\n", "\n"), &p).unwrap();
+        let rest = m.pose(None, 0.0);
+        let mut at0 = rest.clone();
+        go_limp(&m, &mut at0, 3, 0.0);
+        assert!(at0.iter().zip(&rest).all(|(a, b)| a.abs_diff_eq(*b, 1e-5)), "slack starts from the pose it had");
+        let mut later = rest.clone();
+        go_limp(&m, &mut later, 3, 1.0);
+        let root = m.parts.iter().position(|p| p.parent.is_empty()).unwrap();
+        assert_eq!(later[root], rest[root], "the root stays");
+        assert!(later.iter().zip(&rest).any(|(a, b)| !a.abs_diff_eq(*b, 1e-3)), "the limbs move");
     }
 
     fn furnace(effects: bool) -> Loaded {

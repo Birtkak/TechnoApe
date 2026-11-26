@@ -34,13 +34,16 @@ pub enum Event {
     /// The volcano whose crater's lake surface is at `at` is erupting: sent each second its conduit is open, to every
     /// client (a plume is seen from afar), which plays its ash, its fountain's glow and its rumble there.
     Erupt { at: Block },
+    /// Animal `id` of kind `kind` (`ToClient::Kinds`' index) was killed with its feet at `pos` in cell `at`, looking
+    /// along `fwd` (ADR 0231): where its body falls.
+    Killed { id: u32, kind: u16, at: Block, pos: [f64; 3], fwd: [f32; 3] },
 }
 
 impl Event {
     /// Where it happened, a cell; None when it happened to a player (`by`), where that player is.
     pub fn cell(&self) -> Option<Block> {
         match self {
-            Event::Edit { at, .. } | Event::Taken { at, .. } | Event::Fire { at, .. } | Event::Laid { at, .. } | Event::Boil { at, .. } | Event::Erupt { at } => Some(*at),
+            Event::Edit { at, .. } | Event::Taken { at, .. } | Event::Fire { at, .. } | Event::Laid { at, .. } | Event::Boil { at, .. } | Event::Erupt { at } | Event::Killed { at, .. } => Some(*at),
             Event::Fall { to, .. } => Some(*to),
             Event::Worn { .. } | Event::Craft { .. } | Event::Died { .. } => None,
         }
@@ -50,7 +53,7 @@ impl Event {
         match self {
             Event::Edit { by, .. } => *by,
             Event::Worn { by, .. } | Event::Taken { by, .. } | Event::Craft { by, .. } | Event::Died { by } | Event::Laid { by, .. } => Some(*by),
-            Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } | Event::Erupt { .. } => None,
+            Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } | Event::Erupt { .. } | Event::Killed { .. } => None,
         }
     }
 }
@@ -88,6 +91,7 @@ mod tests {
             (Event::Laid { at, by: 7 }, vec![7, 0, 2, 6, 7, 144, 3, 7]),
             (Event::Boil { at, kind: 0 }, vec![8, 0, 2, 6, 7, 144, 3, 0]),
             (Event::Erupt { at }, vec![9, 0, 2, 6, 7, 144, 3]),
+            (Event::Killed { id: 9, kind: 1, at, pos: [0.0; 3], fwd: [0.0; 3] }, [vec![10, 9, 1, 0, 2, 6, 7, 144, 3], vec![0; 36]].concat()),
         ];
         for (e, want) in cases {
             assert_eq!(bytes(e.clone()), want, "{e:?}");
