@@ -61,7 +61,7 @@ blocks carry a density. A body's box holds at most 2^18 cells.
 - **Command:** `/body <n 1-8> [block] [build]` drops an n-cube body n+2 m ahead and up.
 Not yet: players stand on, are pushed by or walk in bodies (step 2b, ADR 0226's walking).
 
-### Players stand on bodies, break and build on them [draft, 2026-11-26]
+### Players stand on bodies, break and build on them [0234, 2026-11-26]
 The developer's report (bugs/2026-11-26_14-51-04: fell through an 8-cube, could not break or build on it; like Noita's
 cut trees, a thing to use before it settles). The bodies live in `World::rigid` (moved from the server), the client's
 copy kept from `ToClient::Rigid` by `Bodies::news`, so the server's step and the client's prediction meet the same.
@@ -75,7 +75,7 @@ copy kept from `ToClient::Rigid` by `Bodies::news`, so the server's step and the
   one broken as a dig would (loose, or the tool takes it; else nothing). The body wakes, is sent whole again
   (`Bodies::changed`), and goes when empty. Shortcuts: at once, a survival break too; a body broken in two stays one;
   no outline of a body's cell yet.
-Replaces: 0227's "Not yet" on standing (pushing and walking in moving bodies are still not done).
+Amends: 0227's "Not yet" on standing (pushing and walking in moving bodies are still not done).
 
 ## The meteorite
 
