@@ -144,14 +144,14 @@ pub struct Tool {
 
 /// The longest a material's `prospect` may reach, metres.
 pub const PROSPECT_MAX: f32 = 64.0;
-/// How much further a hammer hears than a pick of its head (ADR 0239).
+/// How much further a hammer hears than a pick of its head (ADR 0241).
 pub const HAMMER_REACH: f32 = 1.5;
 /// Seconds between two prospecting strikes that are answered.
 pub const PROSPECT_WAIT_S: f64 = 1.0;
 
 impl Tool {
     /// A prospecting strike's range with it, metres: a pick's or an every-kind tool's whose head reaches, a
-    /// hammer's (the prospector's tool) `HAMMER_REACH` times that within `PROSPECT_MAX` (ADR 0239); None for any other.
+    /// hammer's (the prospector's tool) `HAMMER_REACH` times that within `PROSPECT_MAX` (ADR 0241); None for any other.
     pub fn prospects(&self) -> Option<f64> {
         let r = match self.kind.as_deref() {
             None | Some("pick") => self.prospect,
@@ -643,7 +643,7 @@ mod tests {
         assert_eq!(Tool { prospect: 0.0, ..axe }.prospects(), None);
     }
 
-    /// Range by head (ADR 0239): better heads reach further, and a hammer, the prospector's tool, half as far
+    /// Range by head (ADR 0241): better heads reach further, and a hammer, the prospector's tool, half as far
     /// again as a pick of its metal, never past `PROSPECT_MAX`.
     #[test]
     fn better_heads_and_the_hammer_reach_further() {

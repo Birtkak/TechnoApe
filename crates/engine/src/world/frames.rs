@@ -80,15 +80,18 @@ impl World {
         let real = gen >= REAL;
         let big_g = crate::interior::constant(rows[0].makeup_at(gen), r0);
         let kepler = |a: f64, mass: f64| crate::sky::period_in(std::f64::consts::TAU * (a.powi(3) / (big_g * mass)).sqrt(), crate::sky::REPEAT);
-        if real {
-            sky.sun_mass = rows[0].sun_density.unwrap_or(crate::bodies::SUN_DENSITY) * 4.0 / 3.0 * std::f64::consts::PI * sky.sun_radius.powi(3);
-        }
-        let repeat = if real { crate::sky::REPEAT } else { crate::sky::PERIOD };
-        // the home's tide from its moon's mass and the sun's, at their distances (`sky::tide_rise`); every other
-        // raiser's is under a micrometre (gravity_tests)
         let (home_mass, moon_mass) = (Interior::new(rows[0].makeup_at(gen), r0, 0.0, None).mass, Interior::new(rows[moon].makeup_at(gen), sky.moon_radius, 0.0, None).mass);
-        let tides = (crate::sky::tide_rise(moon_mass, home_mass, r0, sky.moon_orbit), crate::sky::tide_rise(sky.sun_mass, home_mass, r0, sky.sun_dist));
-        let tide_high = if real { 1.5 * (tides.0 + tides.1) } else { crate::sky::TIDE_HIGH };
+        sky.sun_mass = if real {
+            rows[0].sun_density.unwrap_or(crate::bodies::SUN_DENSITY) * 4.0 / 3.0 * std::f64::consts::PI * sky.sun_radius.powi(3)
+        } else {
+            // what Kepler's law needs for the hand-set year
+            (std::f64::consts::TAU / sky.year).powi(2) * sky.sun_dist.powi(3) / big_g - home_mass
+        };
+        let repeat = if real { crate::sky::REPEAT } else { crate::sky::PERIOD };
+        // the home's tide from its moon's mass and the sun's, at their distances (`sky::tide_rise`), in every world
+        // (ADR 0236 stage 2: the hand-set metre of the worlds before real gravity went); every other raiser's is
+        // under a micrometre (gravity_tests)
+        (sky.tide_moon, sky.tide_sun) = (crate::sky::tide_rise(moon_mass, home_mass, r0, sky.moon_orbit), crate::sky::tide_rise(sky.sun_mass, home_mass, r0, sky.sun_dist));
         let mut bodies: Vec<Arc<Body>> = Vec::with_capacity(rows.len());
         let mut lazy = vec![None; rows.len()];
         for (i, (row, (n, map))) in rows.iter().zip(list).enumerate() {
@@ -137,7 +140,6 @@ impl World {
                 b.day = row.day.map_or(0.0, |d| crate::sky::period_in(d * crate::sky::DAY, repeat));
             }
             b.year = if i == 0 { b.period } else { bodies[0].period };
-            b.tide_high = tide_high;
             b.interior = Interior::new(row.makeup_at(gen), b.radius, spin, first.as_ref());
             first.get_or_insert_with(|| b.interior.clone());
             // every body is of the world's generation (from 4 Luna's rock field asks it); the home's grid goes down
@@ -158,10 +160,9 @@ impl World {
             });
         }
         let sky = if real {
-            sky.real(bodies[0].period, bodies[moon].period, tides.0, tides.1)
+            sky.real(bodies[0].period, bodies[moon].period)
         } else {
-            // what Kepler's law needs for the hand-set year (a number for the record; nothing reads it there)
-            Sky { sun_mass: (std::f64::consts::TAU / sky.year).powi(2) * bodies[0].orbit.powi(3) / big_g - bodies[0].interior.mass, ..sky }
+            sky
         };
         debug_assert_eq!(sky.moon_orbit.to_bits(), bodies[moon].orbit.to_bits());
         World {
@@ -180,6 +181,7 @@ impl World {
             far: None,
             lazy,
             rigid: Default::default(),
+            fall_jobs: Vec::new(),
         }
     }
     /// A new world on this one's bodies, shared, as `of_sources` made it: no edits, lights, models, water or
@@ -202,6 +204,7 @@ impl World {
             far: None,
             lazy: self.lazy.clone(),
             rigid: Default::default(),
+            fall_jobs: Vec::new(),
         }
     }
     /// Body `i` to change, in a test or as it is made: shared with no one yet.

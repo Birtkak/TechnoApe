@@ -198,7 +198,7 @@ Alternatives rejected: a new number per body (an interior temperature): not need
   still in the ground (ledger `left` over the opening count `ore_open`): at 1/2 or more unchanged, under 1/2 one band
   down, under 1/8 two, under 1/32 three; a band below traces is no answer. No wire or save change. [0138]
 
-### Prospecting points the way; heads and the hammer reach further [0239, 2026-11-26]
+### Prospecting points the way; heads and the hammer reach further [0241, 2026-11-26]
 The developer chose "better prospecting" over an ore map: still a skill-based search, but no longer a blind
 hot-and-cold walk.
 - **A bearing.** `ToClient::Prospect(Vec<(element, band)>, Option<ore::Bearing>)` (a format on the wire): the way
@@ -347,7 +347,7 @@ Locked hashes (`technoape-server report=1 seed=1 planet=6144` `made_hash`):
   once per tile. [0095, 0158, 0160]
 
 ## No longer holds
-- A strike hears only the struck face's bodies; a body across the seam is not heard [0138]: replaced by 0239.
+- A strike hears only the struck face's bodies; a body across the seam is not heard [0138]: replaced by 0241.
 - 0063's `made_hash` 8ecb5dadddbbf9b5 as a lock: replaced by the table above.
 - 0063's "Luna has no minerals until her own budget" and "the ledger counts the planet only": replaced by 0166.
 - 0063's "caves by rock" worms as the only limestone and tube generators: see `caves.md` (0159, 0160, 0161).

@@ -299,7 +299,7 @@ def banded(ramp, other):
 
 def glinted(base, share=0.05):
     """`base`'s painting with a few lone pixels of near white on its upper faces: a metal or crystal face catching
-    the sun, so a sample shows on the ground from standing height (ADR 0239)."""
+    the sun, so a sample shows on the ground from standing height (ADR 0241)."""
     def make(seed):
         b = base(seed)
         def p(face, x, y, w, h):
@@ -314,7 +314,7 @@ def lump(name, lift=0.0):
     return lambda seed: rock(name, seed, lift)
 
 
-# How much larger the samples are drawn than their boxes below (ADR 0239).
+# How much larger the samples are drawn than their boxes below (ADR 0241).
 SAMPLE_GROW = 1.5
 # The ore samples (ADR 0138), each to be told from the others at a glance on the ground and in a slot: its boxes
 # (x, y, z, sx, sy, sz, turn, painting) and a note for its file.
@@ -740,7 +740,7 @@ def make():
         m = Model(name)
         shape, note = ORE[name]
         for k, (x, y, z, sx, sy, sz, turn, paint) in enumerate(shape):
-            # half as large again about the cell's middle (ADR 0239: easier to spot from standing height)
+            # half as large again about the cell's middle (ADR 0241: easier to spot from standing height)
             g = [max(1, round(v * SAMPLE_GROW)) for v in (sx, sy, sz)]
             at = (16 + (x + sx / 2 - 16) * SAMPLE_GROW - g[0] / 2, y * SAMPLE_GROW, 16 + (z + sz / 2 - 16) * SAMPLE_GROW - g[2] / 2)
             m.box(at, tuple(g), paint((name, k)), turn)

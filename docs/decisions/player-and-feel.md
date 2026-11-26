@@ -452,6 +452,26 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
 - Open: ordering open questions by the need they touch; a rest time for "the crosshair rested on it"; a soft sound and
   a line over the hotbar for a new question; saving the change marks [0150, 0151].
 
+## Guides
+
+### Guides: how-to dioramas from data, drawn on the CPU [0239, 2026-11-26]
+A guide is a file of `data/guides/` (engine `guides.rs`, schema checked, a test reads every one): a title, the
+blocks and items it is `of`, a `size` of up to 16 cells an axis over an optional `floor`, and `[[step]]`s of a text
+line each that `place` cells or boxes, `remove` cells, `callout` a cell, `highlight` cells, put a cell's model in a
+`state`, and `wait`. A step's changes come one every 0.12 s, each falling 0.3 s into place, then the text's reading
+time (1.5 s + a character / 18, at most 8). `{act}` in a text is the key bound to that action now.
+The guide key (G, a binding) held 0.5 s over an item in the inventory or viewer (its tooltip says so) or the block
+looked at opens that thing's guide as a menu page; `/guide [name]` lists or opens one; the first guides are the
+crucible and the basic controls, with a multiblock template under `data/guides/templates/` (not loaded).
+The diorama is drawn on the CPU (client `guide.rs`): orthographic, z-buffered, at 3 UI pixels a pixel, from the
+blocks' paintings and the models' already-meshed quads, handed to the UI as a rect a run of one colour, because the
+frame and GPU code are shared by other sessions and a second GPU pass would need its own lights, GI and targets
+for a few hundred cells; the pixel look also fits the HUD. A model's state shows as rising embers and a warm
+flicker, not its effects, sound or light. Cost: about 1.8 ms of the frame thread a frame while a guide is open
+(docs/perf-debt.md).
+Open: the developer's taste on the look (CPU pixels against a real GPU view); a guide index page; opening a guide
+from a crucible's window closes the window (it is the inventory menu's exit).
+
 ## Chat, commands and the debug UI
 
 - Font: the game's own `data/font.txt`: squared capitals 5 x 7, round ones with the top-left corner cut; ADR 0030

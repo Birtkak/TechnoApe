@@ -552,7 +552,7 @@ impl App {
                 Recv::Msg(ToClient::Sky { t, all, changed }) => self.sky.take(t, all, changed),
                 // a prospecting strike's answer (ADR 0138): a line to read, and the knock
                 // rings higher the stronger the best band; the way to the strongest body ends the line and shows
-                // on the compass for `PROSPECT_WAY_S` (ADR 0239)
+                // on the compass for `PROSPECT_WAY_S` (ADR 0241)
                 Recv::Msg(ToClient::Prospect(v, way)) => {
                     let line = if v.is_empty() { "the rock rings empty".to_string() } else { v.iter().map(|(e, b)| format!("{e}: {}", engine::ore::BANDS.get(*b as usize).unwrap_or(&"?"))).collect::<Vec<_>>().join(", ") };
                     let line = match way {
@@ -955,8 +955,8 @@ impl App {
         let glass_args: Vec<DrawIndexed> = glass_args.into_iter().map(|a| a.1).skip(far).collect();
         still_args.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
         let still_args: Vec<DrawIndexed> = still_args.into_iter().map(|a| a.1).take(MAX_CHUNKS).collect();
-        // the water mesh when it changed, or the tide moved the sea in its tiles
-        self.water.retide(&self.world, self.start.elapsed().as_secs_f32());
+        // the water mesh when it changed
+        self.water.load_lava(&self.world, self.start.elapsed().as_secs_f32());
         let n = self.water.all.len().min(MAX_WQUADS);
         if std::mem::take(&mut self.water.changed) {
             // shortcut: past the cap the list is cut in map order, a far tile can go; when floods outgrow it

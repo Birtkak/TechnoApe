@@ -322,7 +322,7 @@ impl OreBody {
         body.dir(self.face as usize, self.at.x, self.at.y) * r
     }
     /// Metres from point `p` of `body`'s frame to its surface, `p` laid into its face's grid about its middle by
-    /// the grid's tangents there (ADR 0239): a strike on another face, over the seam. Near `distance` on its own
+    /// the grid's tangents there (ADR 0241): a strike on another face, over the seam. Near `distance` on its own
     /// face; the grid bends across the seam, so it is close only within a few tens of columns.
     pub fn distance_from(&self, body: &Body, p: DVec3) -> f64 {
         let (c, f, x, y) = (self.middle(body), self.face as usize, self.at.x, self.at.y);
@@ -513,7 +513,7 @@ pub fn to_surface(p: [f64; 3], e: [f64; 3]) -> f64 {
     (0..3).map(|k| (p[k] - e[k] * e[k] * p[k] / (hi + e[k] * e[k])).powi(2)).sum::<f64>().sqrt()
 }
 
-/// Where a strike's strongest body lies (ADR 0239), as coarse as its band: `ways` sectors of the compass
+/// Where a strike's strongest body lies (ADR 0241), as coarse as its band: `ways` sectors of the compass
 /// (`sector` 0 is north, counting east), and with 8 ways `tilt` 1 up, 0 level, -1 down; `ways` 0 when it lies
 /// steeply above or below (`tilt` then says which), where a compass way would be noise. North is the body's +z,
 /// as on the compass (`nav::north_east`).
@@ -546,7 +546,7 @@ impl Bearing {
 /// What a prospecting strike on cell `at` of `w` with a tool of `range` metres hears: per element with ore left
 /// in the ground (the ledger's count, when it is open) within range of the cell, its band, strongest first, at
 /// most `PROSPECT_NAMES`; empty for none. A body fades by `FADE` with its ledger count over `open`, its blocks as
-/// generated (the server's `ore_open`). With it the way to the strongest body (`bearing`, ADR 0239); bodies over a
+/// generated (the server's `ore_open`). With it the way to the strongest body (`bearing`, ADR 0241); bodies over a
 /// face's seam are heard too (`OreBody::distance_from`).
 pub fn prospect(w: &crate::world::World, at: crate::world::Block, range: f64, open: &[i64]) -> (Vec<(String, u8)>, Option<Bearing>) {
     let Some(b) = w.bodies.get(at.body as usize) else { return (Vec::new(), None) };
@@ -595,7 +595,7 @@ pub fn prospect(w: &crate::world::World, at: crate::world::Block, range: f64, op
     (near, way)
 }
 
-/// The way from `p` to `to` (both in a body's frame) as coarse as `band` lets (ADR 0239): traces none; some the
+/// The way from `p` to `to` (both in a body's frame) as coarse as `band` lets (ADR 0241): traces none; some the
 /// nearest of 4 ways; strong and rich of 8, and up or down past 30 degrees; past `STEEP_DEG` above or below only.
 /// Steeper than this, degrees, a bearing says only above or below.
 pub const STEEP_DEG: f64 = 60.0;
@@ -812,7 +812,7 @@ mod tests {
         assert_eq!(hear(&w, 0), s(&[("tin", 1)]));
     }
 
-    /// The bearing (ADR 0239): a lump placed 8 m east and 6 m under a strike is "E" at some (4 ways, no tilt)
+    /// The bearing (ADR 0241): a lump placed 8 m east and 6 m under a strike is "E" at some (4 ways, no tilt)
     /// for a 16 m head, "E, down" at strong for a 32 m one; north-east of it "NE"; traces give none; a body
     /// mined past half drops a band and its bearing coarsens with it.
     #[test]
@@ -860,7 +860,7 @@ mod tests {
         }
     }
 
-    /// Across a face's seam (ADR 0239): a lump just over the edge of the struck face is heard and pointed at,
+    /// Across a face's seam (ADR 0241): a lump just over the edge of the struck face is heard and pointed at,
     /// about as far as a strike on its own face hears it.
     #[test]
     fn a_strike_hears_a_body_across_the_seam() {
