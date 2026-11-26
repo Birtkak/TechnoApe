@@ -87,7 +87,7 @@ pub(crate) struct App {
     /// (drawn lerped between them over a tick, ADR 0083).
     pub(crate) kinds: Vec<Option<(String, String, f32)>>,
     pub(crate) animals: std::collections::BTreeMap<u32, (engine::net::Animal, DVec3, Instant)>,
-    /// When each animal's hurt last rose (ADR 0228): its flinch starts there.
+    /// When each animal's hurt last rose (ADR 0229): its flinch starts there.
     pub(crate) animal_hits: std::collections::BTreeMap<u32, Instant>,
     /// The animal the dig button would hit (ADR 0211): nearer than the aimed block, within `herds::HIT_REACH`.
     pub(crate) aim_animal: Option<u32>,
@@ -286,6 +286,8 @@ pub(crate) struct App {
     /// Since when visible chunks are drawn coarser than their level with the camera slow (ADR 0073).
     pub(crate) coarse_since: Option<f64>,
     pub(crate) sheet: Vec<image::RgbaImage>,
+    /// The last 30 s as small frames for a GIF clip (ADR 0228): play, or any run with gif=.
+    pub(crate) clips: Option<clip::Clips>,
     pub(crate) next_cap: f64,
     pub(crate) done: bool,
     pub(crate) cap_prev: bool,

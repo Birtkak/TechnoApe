@@ -76,11 +76,11 @@ start = "point"
 gravity = 0.0
 life = [2.0, 2.0]
 size = [1.0, 1.0]
-# (ADR 0228) a pop: from 0.6 past full and back over its first 0.1 s, when the mesh takes over (GROW_S)
+# (ADR 0229) a pop: from 0.6 past full and back over its first 0.1 s, when the mesh takes over (GROW_S)
 size_curve = [[0.0, 0.6], [0.03, 1.06], [0.045, 0.99], [0.05, 1.0]]
 look = "block"
 
-# the block just broken, shrinking out of its cell as its debris flies (ADR 0228)
+# the block just broken, shrinking out of its cell as its debris flies (ADR 0229)
 [[effect]]
 name = "vanish"
 count = 1

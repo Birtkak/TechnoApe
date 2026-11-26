@@ -96,6 +96,9 @@ impl App {
         if self.done {
             return;
         }
+        while let Some(line) = self.clips.as_ref().and_then(|c| c.said.try_recv().ok()) {
+            self.note(line);
+        }
         // the Studio's view (ADR 0049): its commands first
         if self.run == "view" {
             self.view_take();
@@ -377,7 +380,7 @@ impl App {
                     let now = Instant::now();
                     for m in &v {
                         let s = crate::looks::Seen::near(self.seen.get(&m.id).copied(), m, now);
-                        // another hurt (ADR 0228): its cry where it stands (this player's own is `vitals_in`'s)
+                        // another hurt (ADR 0229): its cry where it stands (this player's own is `vitals_in`'s)
                         if s.hit == Some(now) && m.id != self.globe.id && self.world.frame_at(self.me.pos) == 0 {
                             self.audio.play("hurt", Some(DVec3::from_array(m.pos)), 1.0, 1.0, false);
                         }
@@ -406,7 +409,7 @@ impl App {
                                 }
                             }
                         }
-                        // hurt more (ADR 0228): it flinches and cries out where it stands, a small one higher
+                        // hurt more (ADR 0229): it flinches and cries out where it stands, a small one higher
                         if was.is_some_and(|o| a.hurt > o.hurt) {
                             self.animal_hits.insert(a.id, now);
                             if let Some(Some((_, _, scale))) = self.kinds.get(a.kind as usize).filter(|_| self.world.frame_at(self.me.pos) == 0) {
@@ -1211,7 +1214,7 @@ impl App {
             let (clip, t, lean) = crate::looks::clip_at(speed, state, self.strode, clock);
             let held = self.inv.get(self.slot).copied().flatten().and_then(|s| item(s.item));
             let pitch = eye.fwd.dot(eye.up).clamp(-1.0, 1.0).asin() as f32;
-            // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0228)
+            // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
             let max = engine::vitals::MAX;
             let (hurt, since) = (engine::net::hurt_share(max - self.vitals.0.min(max), max), self.flash[0].0.elapsed().as_secs_f32());
             figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd: eye.fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing, lean, item: held, hurt, since });
@@ -1638,6 +1641,18 @@ impl App {
         // F9: this frame, without the form, is the report's screenshot
         let bug_now = self.bug_grab && gpu.capture.is_some();
         let view_now = self.view.as_ref().is_some_and(|v| v.wants()) && self.loaded_at.is_some();
+        // a clip's frame (ADR 0228): its own buffer, mapped after the submit, read on the clips thread
+        let clip_slot = self.clips.as_mut().filter(|_| self.loaded_at.is_some()).and_then(|c| c.due(t, &gpu.device));
+        if let (Some(i), Some(c)) = (clip_slot, &self.clips) {
+            enc.copy_texture_to_buffer(
+                frame.texture.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer: c.buf(i),
+                    layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row_bytes()), rows_per_image: Some(h()) },
+                },
+                wgpu::Extent3d { width: w(), height: h(), depth_or_array_layers: 1 },
+            );
+        }
         if cap_now || bug_now || view_now {
             enc.copy_texture_to_buffer(
                 frame.texture.as_image_copy(),
@@ -1653,6 +1668,9 @@ impl App {
         gpu.queue.submit([enc.finish()]);
         let sub = tsub.elapsed().as_secs_f64();
         lap!("submit");
+        if let (Some(i), Some(c)) = (clip_slot, &mut self.clips) {
+            c.sent(i, t, matches!(gpu.config.format, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb));
+        }
         if let (Some(i), Some((_, _, ring))) = (ts_use, &gpu.ts) {
             let f = ring[i].1.clone();
             f.store(false, Ordering::Release);

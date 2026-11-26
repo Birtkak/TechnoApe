@@ -279,7 +279,7 @@ fn near_says_walking_flying_swimming_digging_and_swings() {
     let at = s.clients[1].phys.pos;
     let m = watch(&mut s, at);
     assert_eq!(m.swing, swing.wrapping_add(1), "{m:?}");
-    // ADR 0228: how hurt it is
+    // ADR 0229: how hurt it is
     s.clients[1].vitals.hurt(5, String::new);
     let at = s.clients[1].phys.pos;
     let m = watch(&mut s, at);

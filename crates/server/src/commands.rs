@@ -6,7 +6,7 @@ const MAX_BODIES: usize = 64;
 
 impl Server {
     /// Each client's animal deltas (ADR 0083): those within `SEE` new to it, moved over 2 cm, doing
-    /// something else or hurt otherwise (ADR 0228), and the ids it no longer sees.
+    /// something else or hurt otherwise (ADR 0229), and the ids it no longer sees.
     pub(super) fn send_animals(&mut self, age: u64) {
         let herds = &self.herds;
         let world = &self.world;

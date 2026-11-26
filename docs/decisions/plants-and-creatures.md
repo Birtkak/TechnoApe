@@ -498,7 +498,7 @@ kept as a delta, and not ticked when nobody is near. Design: `docs/design/creatu
   fist (its tools are a builder's); a kill in one blow does not scare the rest of the herd; a boar boxed in stops its
   charge; the aim takes a block's centre less 0.5 m as its distance.
 
-### Wounds, the flinch and the cry [0228, 2026-11-26]
+### Wounds, the flinch and the cry [0229, 2026-11-26]
 - The developer asked for wounds on the hurt, more the more hurt, and a hurt sound. `net::Animal` and `net::Mover`
   gain `hurt: u8` (appended; old clients cannot read the new messages, as with every wire change so far):
   `net::hurt_share(taken, of)`, the share of health taken out of 255, rounded up. An animal's is its

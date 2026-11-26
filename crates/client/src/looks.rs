@@ -9,7 +9,7 @@ pub use engine::net::{look_of, LOOKS};
 pub const IDLE: &str = "p.idle";
 pub const WALK: &str = "p.walk";
 pub const RUN: &str = "p.run";
-/// The flinch a hurt figure plays (ADR 0228; `creatures::act`'s "hurt").
+/// The flinch a hurt figure plays (ADR 0229; `creatures::act`'s "hurt").
 pub const HURT: &str = "p.hurt";
 
 /// How far a swimmer's figure lies forward (radians from upright), and how fast its legs kick at rest in the
@@ -49,7 +49,7 @@ pub struct Seen {
     pub swing: u8,
     /// When its `swing` last changed: its arm's swing starts there.
     pub swung: Option<Instant>,
-    /// How hurt a `Near` last said it is, and when that last rose (ADR 0228: its flinch and its cry).
+    /// How hurt a `Near` last said it is, and when that last rose (ADR 0229: its flinch and its cry).
     pub hurt: u8,
     pub hit: Option<Instant>,
 }
@@ -188,7 +188,7 @@ mod tests {
         }
     }
 
-    /// ADR 0228: a rise of a near player's hurt is a hit (its flinch and cry); the same hurt again is not, nor is
+    /// ADR 0229: a rise of a near player's hurt is a hit (its flinch and cry); the same hurt again is not, nor is
     /// the hurt it already had when first seen.
     #[test]
     fn a_rise_of_hurt_is_a_hit_and_nothing_else_is() {

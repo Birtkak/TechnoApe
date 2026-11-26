@@ -232,7 +232,7 @@ pub struct Mover {
     pub pitch: f32,
     pub state: u8,
     pub swing: u8,
-    /// How hurt it is (ADR 0228): its health taken as `hurt_share` of `vitals::MAX`.
+    /// How hurt it is (ADR 0229): its health taken as `hurt_share` of `vitals::MAX`.
     pub hurt: u8,
 }
 
@@ -273,11 +273,11 @@ pub struct Animal {
     pub fwd: [f32; 3],
     pub act: u8,
     pub call: u8,
-    /// How hurt it is (ADR 0228): the share of its health taken, 0 whole to 255 at death (`hurt_share`).
+    /// How hurt it is (ADR 0229): the share of its health taken, 0 whole to 255 at death (`hurt_share`).
     pub hurt: u8,
 }
 
-/// `taken` points of `of` as a share of 255 (ADR 0228), rounded up so any hurt shows; 0 for nothing or none to take.
+/// `taken` points of `of` as a share of 255 (ADR 0229), rounded up so any hurt shows; 0 for nothing or none to take.
 pub fn hurt_share(taken: u8, of: u8) -> u8 {
     if of == 0 {
         return 0;

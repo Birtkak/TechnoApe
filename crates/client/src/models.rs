@@ -245,7 +245,7 @@ pub struct Beast {
     pub pos: DVec3,
     pub fwd: DVec3,
     pub scale: f32,
-    /// How hurt it is (`net::hurt_share`) and the seconds since that last rose (ADR 0228).
+    /// How hurt it is (`net::hurt_share`) and the seconds since that last rose (ADR 0229).
     pub hurt: u8,
     pub since: f32,
 }
@@ -270,12 +270,12 @@ pub struct Figure {
     pub swing: f32,
     pub lean: f32,
     pub item: Option<String>,
-    /// How hurt it is (`net::hurt_share`) and the seconds since that last rose (ADR 0228).
+    /// How hurt it is (`net::hurt_share`) and the seconds since that last rose (ADR 0229).
     pub hurt: u8,
     pub since: f32,
 }
 
-/// How long a flinch plays (`creatures::act`'s "hurt", ADR 0228), and the wounds on one about to die.
+/// How long a flinch plays (`creatures::act`'s "hurt", ADR 0229), and the wounds on one about to die.
 const FLINCH_S: f32 = 0.35;
 pub const WOUNDS: u32 = 6;
 /// The wound model (data/models/wound.toml) and its edge in its host part's voxels.
@@ -287,7 +287,7 @@ pub fn wounds(hurt: u8) -> u32 {
     (hurt as u32 * WOUNDS).div_ceil(255)
 }
 
-/// Where one numbered `id`'s first `n` wounds sit (ADR 0228): each on its root part or, a third of them, its
+/// Where one numbered `id`'s first `n` wounds sit (ADR 0229): each on its root part or, a third of them, its
 /// head, on a face of that part's box but its underside, in the part's voxels. Wound k is the same at any n, so
 /// a new wound adds to those there.
 pub fn wound_spots(m: &Model, id: u32, n: u32) -> Vec<(usize, Vec3)> {
@@ -811,7 +811,7 @@ impl Models {
                 inst[m].push((c, t, x, b.body as u32, 1.0));
             }
         }
-        // the wounds on the hurt (ADR 0228): their frames, bodies and shadow passes, drawn after the figures
+        // the wounds on the hurt (ADR 0229): their frames, bodies and shadow passes, drawn after the figures
         let mut hurt: Vec<(Mat4, u32, u32)> = Vec::new();
         // the animals (ADR 0083): the clip of what each does, each a little out of step with the others; the
         // model's floor centre on its feet, its +z along its look
@@ -827,7 +827,7 @@ impl Models {
             }
             let model = &self.list[m].0.model;
             let c = model.clips.iter().position(|k| k.name == ACT_CLIPS[(a.act as usize).min(ACT_CLIPS.len() - 1)]).or_else(|| idle(m));
-            // just hurt: its flinch (ADR 0228)
+            // just hurt: its flinch (ADR 0229)
             let (c, ct) = match model.clips.iter().position(|k| k.name == "a.hurt") {
                 Some(h) if a.since < FLINCH_S => (Some(h), a.since as f64),
                 _ => (c, t + a.id as f64 * 0.37),
@@ -856,7 +856,7 @@ impl Models {
             // a swimmer lies forward about its middle
             let mid = Vec3::Y * (engine::phys::HEIGHT as f32 * 0.5);
             let whole = f.as_mat4() * Mat4::from_translation(mid) * Mat4::from_rotation_x(g.lean) * Mat4::from_translation(-mid) * fit;
-            // just hurt: its flinch (ADR 0228)
+            // just hurt: its flinch (ADR 0229)
             let (clip, gt) = match l.model.clips.iter().position(|k| k.name == crate::looks::HURT) {
                 Some(h) if g.since < FLINCH_S => (Some(h), g.since as f64),
                 _ => (l.model.clips.iter().position(|k| k.name == g.clip), g.t),
@@ -1139,7 +1139,7 @@ mod tests {
     use engine::hand::HAND;
     use glam::Vec4;
 
-    /// ADR 0228: no wound unhurt, one at any hurt, `WOUNDS` at death and never fewer for more; each on the boar's
+    /// ADR 0229: no wound unhurt, one at any hurt, `WOUNDS` at death and never fewer for more; each on the boar's
     /// body or head, on a face of its box but the underside, the same at any count and another for another id.
     #[test]
     fn wounds_grow_with_hurt_and_sit_on_the_body() {

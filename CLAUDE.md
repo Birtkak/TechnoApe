@@ -132,6 +132,8 @@ Plan: `docs/plans/roadmap.md`. Prototype results: `prototypes/*/README.md`.
   `fxplay=name[:n]` starts a lasting effect or group (`fire`, `smoke`, ...) n times on the ground ahead and
   `model=name@state` plays a model's state (clip, effects, sound, light; ADR 0050); `data/effects.toml` reloads live (`effects=file` another; `bash tools/reload-check.sh` times all four kinds' reloads end to end); `data/blocks.toml`, `items.toml`, `creatures.toml` and `herds.toml` reload live too (ADR 0134: a row changed or added, never removed, renamed or moved; `python -I tools/live-check.py` times it);
   `capture_ms=2500 sheet=out/x.png` writes a filmstrip, `capture_w=1280` makes its frames large. Read the sheet.
+  **To show motion, `gif=out/x.gif`** on any run writes its last 30 s as a GIF (480 px, 12 fps, about 10 MB moving;
+  `run=play save=0 seconds=N acts=...` films a feature): send that to the developer, decode a few frames to look yourself.
 - **The gate:** `bash tools/check.sh` (about 4.5 min, 5.5 after a release build; the soak and its replay run beside the tests and the fixed viewpoints: tests, a soak, its replay, the quick benchmark, the fixed
   viewpoints and a played run's feel report, ADR 0018) prints
   one JSON verdict; it is what "done" means (ADR 0011). **After every change: `bash tools/check.sh fast`**

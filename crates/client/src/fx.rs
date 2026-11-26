@@ -2153,7 +2153,7 @@ mod tests {
     }
 
     #[test]
-    // (a break plays two rows since ADR 0228: its debris and the block vanishing)
+    // (a break plays two rows since ADR 0229: its debris and the block vanishing)
     fn exactly_one_break_per_solid_to_air_delta_also_another_players() {
         let mut w = world();
         let mut pred = Predictor::default();
@@ -2276,7 +2276,7 @@ mod tests {
         let mut fx = Fx::new(true, 4096, 1.0, 1);
         let (granite, rubble) = (BLOCKS.id("granite"), BLOCKS.id("granite rubble"));
         changed(&mut fx, &w, surface(&w), granite, rubble);
-        assert!(fx.played == 1 && fx.live() > 0, "the break and its chips; rubble stands there, so no vanish (ADR 0228)");
+        assert!(fx.played == 1 && fx.live() > 0, "the break and its chips; rubble stands there, so no vanish (ADR 0229)");
         changed(&mut fx, &w, surface(&w), BLOCKS.id("basalt"), rubble);
         assert_eq!(fx.played, 1, "another rock's rubble is no dig");
     }
