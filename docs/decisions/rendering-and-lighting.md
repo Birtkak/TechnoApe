@@ -285,6 +285,15 @@ Players' bodies are shadow proxies in the traced scene (`crates/client/src/proxy
   `clouds.wgsl` by a test) [0098, base amended 0105].
 - Cost of these fixes: none measurable (the composite's `screen` stage went 1.03 to 0.82 ms); no speed-debt row [0098].
 
+### Water a darker, defined blue [0238, 2026-11-26]
+The developer's call ("make water a more dark blue so it's more defined... a bit more refraction"; "primarily
+shallow water"): the water's own light `WATER_FOG` (0.015, 0.09, 0.30) in `shader_water.wgsl` and `post.wgsl`,
+its absorption `WATER_ABSORB` (1.4, 0.6, 0.22) a metre, at least 2.5 m of tint however thin the sheet, and a
+Fresnel floor of 4 % so the surface shows looking straight down. The depth is traced along the ray bent by the
+rippled surface (`refract`, index 1.33), so the tint wobbles with the ripples; the bed itself is still blended
+under, not displaced.
+Alternatives rejected: re-shading the bed along the bent ray (true refraction) would lose its shadows and lights.
+
 ## View model, tools in hand, the sun's glint, no seams [0233, 2026-11-26]
 
 - **The view model in front:** the first person's held item and bare arm (`Piece::_p[1]` = 1, models.rs) have their

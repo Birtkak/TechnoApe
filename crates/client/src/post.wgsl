@@ -343,7 +343,7 @@ fn fs_composite(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 }
 
 // the colour of the water's own light at noon (shader.wgsl has the same)
-const WATER_FOG: vec3f = vec3f(0.03, 0.16, 0.24);
+const WATER_FOG: vec3f = vec3f(0.015, 0.09, 0.30);
 // the clouds over the screen after the water (which is under them: they are over the sea level), blended as
 // premultiplied; a pixel's distance is the G-buffer's, the water left out of it
 @fragment
