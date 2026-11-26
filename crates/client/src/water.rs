@@ -289,11 +289,12 @@ fn tile_cols(t: Col) -> impl Iterator<Item = Col> {
     (0..TILE * TILE).map(move |k| Col::new(t.body(), t.face(), t.i() * TILE + k % TILE, t.j() * TILE + k / TILE))
 }
 
-/// The open water surface of column c in layers, and its floor: stored fluid (its open gap's top layer), else the
+/// The water surface of column c in layers, and its floor: stored fluid (the top of the highest gap that holds any), else the
 /// generated sea, else the lava generation keeps in its open gap (a volcano's lake).
 fn surface(world: &World, g: &impl engine::liquid::Ground, c: Col) -> Option<(f32, f32)> {
     match world.water.column(c) {
-        Some(ns) => ns.filter(|n| n.ceil == OPEN && n.water > 0).last().map(|n| (n.surface() as f32 / U as f32, n.floor as f32)),
+        // the highest gap's that holds any: a tunnel's water under the ground is drawn too
+        Some(ns) => ns.filter(|n| n.water > 0).last().map(|n| (n.surface() as f32 / U as f32, n.floor as f32)),
         None => {
             let (lo, hi) = g.generated(c);
             if lo < hi {
@@ -315,7 +316,7 @@ fn open_other(g: &impl engine::liquid::Ground, c: Col) -> Option<(i64, i64, u8)>
 /// same bits (over 0..1) and bit 31 set, drawn opaque in the sun as it is (oil); 0 for water.
 fn glow(world: &World, g: &impl engine::liquid::Ground, c: Col) -> u32 {
     let k = match world.water.column(c) {
-        Some(ns) => ns.filter(|n| n.ceil == OPEN && n.water > 0).last().map(|n| n.kind),
+        Some(ns) => ns.filter(|n| n.water > 0).last().map(|n| n.kind),
         None => open_other(g, c).map(|w| w.2),
     };
     let Some(k) = k.filter(|&k| k != engine::fluids::WATER) else { return 0 };
@@ -382,6 +383,28 @@ mod tests {
         w.water.set_column(&(c, vec![(floor, OPEN, U / 2)]));
         m.update(&w, &[c.tile()], 2.0);
         assert_eq!(m.all[0].info >> 10, 0, "water alone: no look bits");
+    }
+
+    /// Water in a tunnel under the ground (a closed gap, the open one dry over it) is drawn at its own surface: the
+    /// mesh drew only open gaps, so a block placed in a dug tunnel's ground water stored it and it vanished from
+    /// sight (F9 2026-11-26_14-48-38).
+    #[test]
+    fn water_in_a_closed_gap_under_the_ground_is_meshed() {
+        use engine::liquid::Ground;
+        let mut w = World::new(256, 512, 1);
+        let n = w.bodies[0].n / TILE;
+        let (c, floor) = {
+            let g = w.ground();
+            let dry = |t: Col| tile_cols(t).all(|c| { let (lo, hi) = g.generated(c); lo >= hi });
+            let t = (0..n * n).map(|k| Col::new(0, 2, k % n, k / n)).find(|&t| dry(t)).expect("a dry tile");
+            let c = Col::new(0, 2, t.i() * TILE + 8, t.j() * TILE + 8);
+            (c, g.gaps(c).last().unwrap().0)
+        };
+        w.water.set_column(&(c, vec![(floor - 12, floor - 6, U / 2), (floor, OPEN, 0)]));
+        let mut m = WaterMesh::default();
+        m.update(&w, &[c.tile()], 1.0);
+        let top = m.all.iter().find(|q| q.info >> 7 & 7 == 0).expect("the tunnel's water has a top");
+        assert_eq!(top.cur, [(floor - 12) as f32 + 0.5; 4]);
     }
 
     #[test]
