@@ -163,7 +163,7 @@ const SIGHT_S: f64 = 3.0;
 /// carried, the step, then that step's drain (`drains`: survival and alive). True when it sprinted. A spectator
 /// (`ghost`) steps as the server steps it, through everything at the input's time (`phys::ghost_at`, draft ADR
 /// spectator-and-sky), and drains nothing.
-/// Seated (`seat`, draft ADR sit-on-a-chair) it steps as `phys::sit`, as the server does, and stands on the jump.
+/// Seated (`seat`, ADR 0216) it steps as `phys::sit`, as the server does, and stands on the jump.
 pub(crate) fn predict(world: &mut World, me: &mut phys::Player, hunger: &mut f64, (creative, ghost): (bool, bool), drains: bool, inp: &Input, seat: &mut Option<(DVec3, DVec3)>) -> bool {
     if ghost {
         phys::ghost_at(world, me, inp, phys::DT);
@@ -468,7 +468,7 @@ impl App {
                     self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: before, fill: a == "L" });
                 }
             }
-            // a bucket in hand (draft ADR real-buckets): the place button takes a block of the fluid aimed at into an
+            // a bucket in hand (ADR 0217): the place button takes a block of the fluid aimed at into an
             // empty one, or pours a full one out before the face aimed at; the server judges both
             "R" if !self.creative && self.bucket_in_hand().is_some() => {
                 if let Some((_, before)) = self.aim {
@@ -478,6 +478,13 @@ impl App {
             }
             // knapping by doing (ADR 0110): the place button with a knapping stone in hand on hard rock strikes it
             "R" if self.knap_target().is_some() || self.prospect_target().is_some() => self.strike(),
+            // creative's bare hands (bugs/2026-11-25_20-01-46): a block goes or comes at the press, and again every
+            // CREATIVE_REPEAT_S while held, with no held ghost; the hammer keeps its drag
+            "L" | "R" if self.creative && !self.hammer && !self.bucket => {
+                let dig = a == "L";
+                self.creative_hit(dig);
+                self.repeat = Some((dig, self.start.elapsed().as_secs_f64() + CREATIVE_REPEAT_S));
+            }
             "L" | "R" => {
                 let dig = a == "L";
                 if let Some(at) = self.aim.map(|(hit, before)| self.anchor(hit, before, dig)) {
@@ -488,6 +495,7 @@ impl App {
                 if a == "r" {
                     self.picking = None;
                 }
+                self.repeat = self.repeat.filter(|r| r.0 != (a == "l"));
                 if a == "l" {
                     self.dig_again = false;
                 }
@@ -606,7 +614,7 @@ impl App {
             "t" | "/" if !self.texting() => {
                 self.typing = Some(if a == "/" { "/".into() } else { String::new() });
                 // the up arrow first recalls the lines sent before; typing shows the completions
-                (self.recall, self.pick) = (None, None);
+                (self.recall, self.pick, self.chat_scroll) = (None, None, 0);
                 (self.held, self.mouse) = (None, (0.0, 0.0));
                 self.keys.clear();
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
@@ -658,12 +666,12 @@ impl App {
             }
             "back" if self.menu == Some(Menu::Inventory) => {
                 self.inv_query.pop();
-                self.inv_scroll = 0;
+                (self.inv_scroll, self.dock_scroll) = (0, 0);
             }
             a if a.starts_with("type:") && self.menu == Some(Menu::Inventory) => {
                 if self.inv_tab == inventory::SEARCH && self.inv_query.chars().count() < 24 {
                     self.inv_query.extend(a[5..].chars().filter(|c| !c.is_control()));
-                    self.inv_scroll = 0;
+                    (self.inv_scroll, self.dock_scroll) = (0, 0);
                 }
             }
             "esc" => self.set_menu(match self.menu {
@@ -721,6 +729,27 @@ impl App {
                     self.typing = Some(at.map_or(String::new(), |k| self.sent[k].clone()));
                 }
                 (self.recall, self.pick) = (at, None);
+            }
+            // the open chat (bugs/2026-11-25_19-51-24): chatwheel:<n> scrolls n rows back (less than 0: on), the
+            // wheel's; chatclick, a click: on a line with a place (x,y,z) in creative, /goto there
+            // (bugs/2026-11-25_20-15-07)
+            a if a.starts_with("chatwheel:") && self.typing.is_some() => {
+                let n = a[10..].parse::<i64>().unwrap_or(0);
+                self.chat_scroll = (self.chat_scroll as i64 + n).max(0) as usize;
+            }
+            // (chatclick:<k> clicks the k-th row drawn, 0 the newest: a script's)
+            a if a.starts_with("chatclick") && self.typing.is_some() => {
+                let (x, y) = self.pointer;
+                let line = match a.strip_prefix("chatclick:").and_then(|k| k.parse::<usize>().ok()) {
+                    Some(k) => self.chat_rows.get(k).map(|r| r.1),
+                    None => self.chat_rows.iter().find(|(b, _)| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]).map(|r| r.1),
+                };
+                if let Some(d) = line.and_then(|k| self.chat.get(k)).and_then(|l| engine::net::place_in(&l.1)) {
+                    self.audio.play("ui.click", None, 1.0, 1.0, false);
+                    // the server says why not in survival
+                    self.link.send(ToServer::Chat(format!("/goto {:.4},{:.4},{:.4}", d.x, d.y, d.z)));
+                    self.typing = None;
+                }
             }
             "cancel" => (self.typing, self.bug, self.bug_shot, self.edit) = (None, None, None, None),
             // lclick: a left click at the pointer in the menu, let go at once (a slider jumps there)
@@ -1338,7 +1367,7 @@ impl App {
         })
     }
 
-    /// A bucket in the hotbar slot in hand (draft ADR real-buckets): Some(true) an empty one, Some(false) a full one.
+    /// A bucket in the hotbar slot in hand (ADR 0217): Some(true) an empty one, Some(false) a full one.
     pub(crate) fn bucket_in_hand(&self) -> Option<bool> {
         let d = engine::items::ITEMS.get(self.inv.get(self.slot).copied().flatten()?.item)?;
         if d.melts.is_some() {
@@ -1348,7 +1377,7 @@ impl App {
         }
     }
 
-    /// The eye's height over the feet: lower seated (draft ADR sit-on-a-chair).
+    /// The eye's height over the feet: lower seated (ADR 0216).
     pub(crate) fn eye_h(&self) -> f64 {
         if self.seat.is_some() { phys::SEAT_EYE } else { phys::EYE }
     }
@@ -1356,6 +1385,27 @@ impl App {
     /// The aimed thing is a plant (ADR 0147).
     pub(crate) fn aim_plant(&self) -> bool {
         self.aim_thing.is_some_and(|(_, th)| engine::clutter::CLUTTER[th.row].kind == engine::clutter::Kind::Plant)
+    }
+
+    /// Creative's one block at the aim now: dug, or the slot's block placed against it.
+    pub(crate) fn creative_hit(&mut self, dig: bool) {
+        if let Some(s) = self.aim.and_then(|(hit, before)| self.shape(dig, hit, self.anchor(hit, before, dig))) {
+            self.apply(&s, dig);
+            self.swung(self.start.elapsed().as_secs_f64());
+        }
+    }
+
+    /// Each frame: creative's button held goes on digging or placing once a CREATIVE_REPEAT_S (`repeat`).
+    pub(crate) fn creative_repeat(&mut self, now: f64) {
+        // a menu, the chat or a change of mode or tool lets go (its release may never come)
+        if !self.creative || self.hammer || self.bucket || self.menu.is_some() || self.texting() {
+            self.repeat = None;
+        }
+        if let Some((dig, at)) = self.repeat.filter(|r| now >= r.1) {
+            self.creative_hit(dig);
+            // (a late frame does not bunch the repeats up)
+            self.repeat = Some((dig, at.max(now - CREATIVE_REPEAT_S) + CREATIVE_REPEAT_S));
+        }
     }
 
     pub(crate) fn anchor(&self, hit: Block, before: Block, dig: bool) -> Block {
@@ -1733,6 +1783,7 @@ impl App {
             (None, None) => None,
         };
         self.dig_step(self.start.elapsed().as_secs_f64());
+        self.creative_repeat(self.start.elapsed().as_secs_f64());
         let ghost = ghost.filter(|(s, ..)| s.fits(&self.world)).map(|(s, dig, held)| {
             let colour = match (held, dig) {
                 (false, _) => [255, 255, 255, 150],
@@ -1801,7 +1852,7 @@ impl App {
         let caret = self.start.elapsed().as_millis() / 400 % 2 == 0;
         let (at, hints) = complete(self.typing.as_deref().unwrap_or(""));
         if !title {
-            hud::chat(&mut paint, &lines, self.typing.as_deref(), caret, at, &hints, self.pick);
+            (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), caret, at, &hints, self.pick, self.chat_scroll);
         }
         // the compass and the waypoints (docs/design/navigation.md): in both modes; where you are in numbers
         // only in creative (ADR 0077)
@@ -1836,6 +1887,8 @@ impl App {
                     Some(f) => format!("{text}  {:.1} °C", f.temp),
                     None => text,
                 };
+                // and on the home the season where you stand (bugs/2026-11-25_20-12-18): the year is the home's
+                let text = if on == 0 { format!("{text}  {}", nav::season_name(up, wd.time, wd.sky.year)) } else { text };
                 label_y = hud::compass(&mut paint, heading, &marks, &text) + 10.0;
                 // the ground's name beside it (its biome, else its kind of ground or province), looked up only when
                 // the column under the feet changes, faded in over 0.4 s when the name does
@@ -1934,6 +1987,9 @@ impl App {
         } else if self.menu == Some(Menu::Book) {
             self.book_draw(&mut paint);
             self.menu_boxes.clear();
+        } else if self.loading.is_some() {
+            // a world being made or fetched is a plain loading screen: no menu's buttons under it
+            self.menu_boxes.clear();
         } else if let Some(m) = self.menu {
             let cause = self.dead.clone().unwrap_or_default();
             if m == Menu::Dead {
@@ -1989,12 +2045,8 @@ impl App {
         // a new world's bake or a server's map under way: the stage and a bar across the foot of the screen
         if let Some(l) = &self.loading {
             let (stage, f) = l.progress.get();
-            let (bw, bh, y) = ((lw * 0.5).min(720.0), 14.0, lh - 120.0);
-            let x = (lw - bw) / 2.0;
-            let s = format!("{}: {stage}  {:.0}%", l.what, f * 100.0);
-            paint.text(x, y - hud::LINE - 6.0, &s, [1.0, 1.0, 1.0, 0.95]);
-            paint.rect(x - 2.0, y - 2.0, bw + 4.0, bh + 4.0, [0.0, 0.0, 0.0, 0.6], 0);
-            paint.rect(x, y, bw * f, bh, [0.45, 0.8, 0.4, 0.95], 0);
+            let quit = hud::loading(&mut paint, l.what, &stage, f);
+            self.menu_boxes = vec![quit];
         }
         // the bug report's form over everything, the menus too
         if let Some(b) = &self.bug {
@@ -2080,17 +2132,11 @@ fn complete(line: &str) -> (usize, Vec<String>) {
     complete_with(line, &structures, &creatures)
 }
 fn complete_with(line: &str, structures: &[String], creatures: &[String]) -> (usize, Vec<String>) {
-    let (at, mut v) = engine::net::complete(line);
+    let (at, v) = engine::net::complete(line);
     let Some(rest) = line.strip_prefix('/') else { return (at, v) };
     // (the place in the line is counted in the line as typed: a small letter may be longer or shorter than
     // its capital)
     match rest.split_once(' ') {
-        // the command itself: the two the engine's list has not
-        None => {
-            let low = rest.to_lowercase();
-            v.extend(["structure", "spawn"].iter().filter(|w| w.starts_with(low.as_str()) && **w != low).map(|w| w.to_string()));
-            (1, v)
-        }
         // its one name (what follows a name is a number: no list)
         Some((cmd, arg)) if ["structure", "spawn"].contains(&cmd.to_lowercase().as_str()) && !arg.trim_start().contains(' ') => {
             let (arg, names) = (arg.trim_start(), if cmd.eq_ignore_ascii_case("structure") { structures } else { creatures });
@@ -2130,7 +2176,7 @@ mod complete_tests {
         let (s, c) = (vec!["boulder".to_string(), "bush".into(), "oak".into()], creature_names(include_str!("../../../data/creatures.toml")));
         assert!(c.contains(&"boar".to_string()) && c.contains(&"ape".to_string()), "{c:?}");
         let f = |l: &str| complete_with(l, &s, &c);
-        // the commands themselves, beside the engine's
+        // the commands themselves, the engine's one list (/help's)
         assert_eq!(f("/s"), (1, vec!["structure".to_string(), "spawn".into()]));
         assert!(f("/").1.contains(&"spawn".to_string()) && f("/").1.contains(&"time".to_string()));
         assert_eq!(f("/structure "), (11, s.clone()));

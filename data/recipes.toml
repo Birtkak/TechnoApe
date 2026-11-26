@@ -67,7 +67,7 @@ grid = ["PPP", "P P"]
 key = { P = "planks" }
 out = ["table", 1]
 
-# The bucket (draft ADR real-buckets): three copper ingots beaten into a pail at the workbench.
+# The bucket (ADR 0217): three copper ingots beaten into a pail at the workbench.
 [[recipe]]
 name = "bucket"
 grid = ["I I", " I "]

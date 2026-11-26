@@ -199,7 +199,7 @@ brings all three back unchanged. Revisit when a better fix for powders is found 
   seasons, `regrow = "year"`, a pick-up's item), checked by `clutter::parse`; a biome row lists its clutter as
   `[name, per 100 columns]` (held to the rows and to 100 by `biomes.rs`). Rows: grass tuft, fern, fallen leaves,
   flowers (decoration); stick, twigs, loose stone, pebbles, flint, mushroom, berries (pick-ups; items in
-  `data/items.toml`; twigs and pebbles since draft things-that-look-taken).
+  `data/items.toml`; twigs and pebbles since ADR 0214).
   Models are drafts from `tools/paint_clutter.py`, listed in `data/drafts.txt`. The clutter's models are read once at
   the start, not live. [0082]
 - The pick: one hashed roll per column. Pick-ups take the bottom of the roll at full weight; decoration the next
@@ -226,7 +226,7 @@ brings all three back unchanged. Revisit when a better fix for powders is found 
   cell's chunk (neither does the mesher). [0082]
 - Cost at normal: about 61 us on a level-0 surface chunk's job (816 quads, 6.5 kB a chunk). [0082]
 
-### Pebbles and twigs are pick-ups [draft things-that-look-taken, 2026-11-25]
+### Pebbles and twigs are pick-ups [0214, 2026-11-25]
 What looks like a thing to take can be taken: the pebbles are a pick-up of one loose stone and the twigs of one
 stick, aimed at and taken as any pick-up (ADR 0144). Bug 2026-11-25_19-49-14: the grey stones a player saw on a
 beach were decoration pebbles (3 a 100 columns there, against 0.42 loose stones), drawn like the loose stone and

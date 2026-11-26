@@ -1215,7 +1215,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
     #[test]
     fn the_rows_load_and_the_biomes_name_them() {
         let rows = &*CLUTTER;
-        // (pebbles and twigs are pick-ups since draft things-that-look-taken)
+        // (pebbles and twigs are pick-ups since ADR 0214)
         assert!(rows.iter().filter(|r| r.kind == Kind::Decoration).count() >= 1);
         assert!(crate::biomes::ROWS.biomes.iter().filter(|b| !b.clutter.is_empty()).count() >= 4);
         // every row that gives something (a pick-up always, a plant when cut) names an item of data/items.toml

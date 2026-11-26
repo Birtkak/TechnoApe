@@ -107,40 +107,7 @@ impl Server {
             return "a spectator changes nothing: /playmode survival or creative first".into();
         }
         match verb.as_deref() {
-            Some("help") | None => [
-                "Commands:",
-                "  /time                the sun time where you stand",
-                "  /time set <when>     sunrise day noon sunset night",
-                "                       midnight, 14:30, or world seconds",
-                "                       or spring summer autumn winter",
-                "  /time add <seconds>  move the clock on",
-                "  /playmode <mode>     creative, survival or spectator",
-                "  /give <block> [n]    n blocks, 64 if left out",
-                "  /place <block>       one under your feet; or at",
-                "    [face i j layer]   that block of the body you are on (F3)",
-                "  /structure <name>    a file of data/structures stood five",
-                "    [seed]             blocks ahead (a grown one: that seed)",
-                "  /goto <where>        terra (home: the spawn), luna, mars,",
-                "                       jupiter (a new world's: its cloud",
-                "                       tops), or sun",
-                "  /timewarp <n>        the clock n times faster (1 to 10000,",
-                "                       up, down); . and , step it too",
-                "  /weather <what>      clear cloudy rain storm snow, or auto",
-                "  /fluid <name>        what creative's bucket pours (water,",
-                "                       lava, oil: data/fluids.toml)",
-                "  /erupt               fills the nearest live volcano's",
-                "                       chamber to bursting: it erupts",
-                "  /heal, /feed [n]     full health, full hunger (or n)",
-                "  /thirst [n]          full thirst (or n)",
-                "  /hurt <points>       takes health: 2 points a segment",
-                "  /journal [entry      your journal's entries; sets one",
-                "    unknown|noticed|known]  (known notices what it points at)",
-                "  /look [species colour]  your look and the looks there are;",
-                "    [random]           sets one, or another at random",
-                "  /help                this list",
-                "Creative: double space flies, the wheel sets the speed.",
-            ]
-            .join("\n"),
+            Some("help") | None => engine::net::HELP.join("\n"),
             Some("time") => {
                 let now = self.tick0.wrapping_add(self.tick) as f64 / TICK_HZ;
                 let named = |v: &str| match v {
@@ -192,7 +159,11 @@ impl Server {
                     format!("{:02}:{:02}", m / 60, m % 60)
                 };
                 match here {
-                    Some((f, up)) => format!("{what} {} here on {} (day {day}, {} at the spawn; world time {t:.0} s)", hm(self.world.local_hour(f, t, up)), self.world.bodies[f].name, hm(h)),
+                    Some((f, up)) => {
+                        // the season where you stand on the home, whose year it is (bugs/2026-11-25_20-12-18)
+                        let season = if f == 0 { format!(", {}", sky::season_name(up, t, self.world.sky.year)) } else { String::new() };
+                        format!("{what} {} here on {}{season} (day {day}, {} at the spawn; world time {t:.0} s)", hm(self.world.local_hour(f, t, up)), self.world.bodies[f].name, hm(h))
+                    }
                     None => format!("{what} day {day}, {} at the spawn (world time {t:.0} s)", hm(h)),
                 }
             }
@@ -270,6 +241,18 @@ impl Server {
             Some("goto") if self.clients[i].vitals.dead.is_some() => "you are dead: respawn first".into(),
             Some("goto") => {
                 let to = w.get(1).map(|s| s.to_lowercase()).unwrap_or_default();
+                // x,y,z: Terra's ground over that direction from its centre, as chat lines give places (a volcano's;
+                // a click on one in the chat sends this, bugs/2026-11-25_20-15-07); creative's, as /goto sun
+                if let Some(d) = engine::net::place_in(&to) {
+                    if !self.clients[i].creative {
+                        return "going to a place is creative's: /playmode creative first".into();
+                    }
+                    let b = &self.world.bodies[0];
+                    let at = b.stand_point(d);
+                    let at = if phys::blocked(&self.world, at) { phys::open_ground(&self.world, at).unwrap_or(at) } else { at };
+                    self.put(i, at, d.any_orthonormal_vector());
+                    return format!("gone to {:.3},{:.3},{:.3} on {}", d.x, d.y, d.z, self.world.bodies[0].name);
+                }
                 if to == "sun" && !self.clients[i].creative {
                     return "the sun is creative's: there is nothing to stand on\n  /playmode creative, then /goto sun".into();
                 }
@@ -330,7 +313,11 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     if ch.open {
                         return "the nearest live volcano is erupting already".into();
                     }
-                    format!("the nearest live volcano's chamber is full: {:.0} m3 of lava will pour from its crater", ch.holds / engine::liquid::U as f64)
+                    // where, as the volcanoes' own lines write it: a click on it in the chat goes there
+                    let b = &self.world.bodies[0];
+                    let c = &b.craters()[k];
+                    let d = b.dir(c.face as usize, c.at.0, c.at.1);
+                    format!("the nearest live volcano's chamber is full: {:.0} m3 of lava will pour from its crater at {:.3},{:.3},{:.3}", ch.holds / engine::liquid::U as f64, d.x, d.y, d.z)
                 }
                 None => "no live volcano on this world".into(),
             },

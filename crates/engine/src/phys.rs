@@ -417,7 +417,7 @@ pub const GHOST_FLY: f64 = 10.0;
 /// How far over a body's bottom layer (`r0`) a spectator is held: no cells lie under it.
 pub const GHOST_FLOOR: f64 = 2.0;
 
-/// Seated (draft ADR sit-on-a-chair): the eye this far over the feet, which rest on the seat.
+/// Seated (ADR 0216): the eye this far over the feet, which rest on the seat.
 pub const SEAT_EYE: f64 = 0.75;
 /// A seat's height in its block, metres.
 pub const SEAT_H: f64 = 0.45;
@@ -428,7 +428,7 @@ pub fn seat_at(world: &World, b: Block) -> DVec3 {
     c + up(world, c) * (SEAT_H - 0.5)
 }
 
-/// A seated player's step (draft ADR sit-on-a-chair), `(seat, stand)` its feet on the seat and where it stood
+/// A seated player's step (ADR 0216), `(seat, stand)` its feet on the seat and where it stood
 /// before: held on the seat with no speed, only the look turning; the jump or the down key stands it up where it
 /// stood. True: it stood up. (A player in a chair's cell is inside a solid block: the physics' step never runs.)
 /// A stand point walled up since stands it on the chair's top; both walled up, it stays seated.

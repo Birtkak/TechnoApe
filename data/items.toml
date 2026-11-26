@@ -186,7 +186,7 @@ prospect = 24
 name = "copper ingot"
 look = "copper"
 
-# Buckets (draft ADR real-buckets): an empty one names the heat its metal melts at (`melts`, C); a full one
+# Buckets (ADR 0217): an empty one names the heat its metal melts at (`melts`, C); a full one
 # names its fluid (data/fluids.toml) and the empty bucket it was (`full`). A full bucket holds up to a block of its
 # fluid (liquid::U), the units it took kept with it (a shallow cell fills it part way). A fluid poured at or over the empty one's `melts` has no row (refused at load): the copper bucket
 # holds no lava (copper melts at 1085 C, lava pours at 1150 C).

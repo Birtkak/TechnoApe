@@ -1157,7 +1157,7 @@ fn the_grid_makes_its_pattern_from_its_cells_or_nothing_changes() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
-/// A wooden door (ADR 0213; draft one-wooden-door, bug 2026-11-25_20-00-42): one item, placed two blocks tall (its
+/// A wooden door (ADR 0213; ADR 0215, bug 2026-11-25_20-00-42): one item, placed two blocks tall (its
 /// top half over it, only where that cell is free), the place button on either half swings both, never shut on a
 /// player; digging either half takes both and drops one door.
 #[test]
@@ -1221,7 +1221,7 @@ fn a_wooden_door_is_two_high_swings_as_one_and_digs_as_one() {
     assert_eq!(s.world.block(feet), open, "it would shut on the player");
 }
 
-/// A chair is sat on (draft ADR sit-on-a-chair, bug 2026-11-25_20-00-56): the place button on one within reach
+/// A chair is sat on (ADR 0216, bug 2026-11-25_20-00-56): the place button on one within reach
 /// puts the feet on its seat and tells the client; walking moves it nowhere; the jump stands it up where it stood.
 #[test]
 fn a_chair_is_sat_on_and_the_jump_stands_up() {
@@ -2244,7 +2244,7 @@ fn the_bucket_carries_water_and_none_is_lost() {
     l.send(ToServer::Hello { name: "ape".into() });
     l.send(ToServer::Move { pos: (b.centre + d * (sea + 1.0)).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
-    // (survival scoops into a bucket in hand, draft ADR real-buckets)
+    // (survival scoops into a bucket in hand, ADR 0217)
     empty_hands(&mut s, 0);
     l.send(ToServer::Chat("/give bucket 1".into()));
     s.tick();
@@ -2287,7 +2287,7 @@ fn the_bucket_carries_water_and_none_is_lost() {
     assert_eq!((s.world.water.stored(), s.world.water.sea_extra), (0, U));
 }
 
-/// Real buckets (draft ADR real-buckets, bug 2026-11-25_20-17-58): a copper bucket in hand takes a block of water
+/// Real buckets (ADR 0217, bug 2026-11-25_20-17-58): a copper bucket in hand takes a block of water
 /// from the sea (the bucket in hand becomes a water bucket) and pours it on land, where the water enters the liquid
 /// sim; no unit or item appears or vanishes. Without a bucket in hand survival scoops nothing, and the copper bucket
 /// refuses lava (copper melts at 1085 C, lava pours at 1150 C).
@@ -2840,6 +2840,12 @@ fn chat_reaches_everyone_and_commands_answer_their_sender() {
     s.tick();
     let a = chat(&links[0]);
     assert!(a.iter().any(|l| l.contains("(day 14, 09:08 at the spawn")), "{a:?}");
+    // and the season where the player stands (bugs/2026-11-25_20-12-18)
+    s.tick();
+    let me = s.clients.iter().find(|c| c.player.name == "ape").unwrap().phys.pos;
+    let up = (me - s.world.bodies[0].centre).normalize();
+    let season = sky::season_name(up, s.world.time, s.world.sky.year);
+    assert!(a.iter().any(|l| l.contains(&format!("here on Terra, {season} (day 14"))), "{season}: {a:?}");
 }
 
 /// `/time` is the clock where the player stands, on any body: noon set on the far side of the home and on Luna is
@@ -2938,6 +2944,31 @@ fn goto_takes_a_player_to_the_bodies_and_the_sun() {
     for line in ["gone to the sun", "gone to Luna", "gone to Terra"] {
         assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t == line)), "{line}");
     }
+}
+
+/// /goto x,y,z (bugs/2026-11-25_20-15-07, a click on a place in the chat): creative stands on Terra's ground
+/// over that direction; survival stays.
+#[test]
+fn goto_a_place_stands_creative_on_the_ground_there() {
+    let (mut s, links) = server_with(1);
+    let me = |s: &Server| s.clients[0].phys.pos;
+    let d = (s.world.bodies[0].spawn + s.world.bodies[0].spawn.any_orthonormal_vector() * 0.05).normalize();
+    let to = format!("/goto {:.3},{:.3},{:.3}", d.x, d.y, d.z);
+    links[0].send(ToServer::Chat(to.clone()));
+    s.tick();
+    let b = &s.world.bodies[0];
+    assert!(((me(&s) - b.centre).normalize() - b.spawn.normalize()).length() < 0.01, "survival stays");
+    links[0].send(ToServer::Chat("/playmode creative".into()));
+    links[0].send(ToServer::Chat(to));
+    s.tick();
+    let b = &s.world.bodies[0];
+    let r = me(&s) - b.centre;
+    assert!((r.normalize() - d).length() < 1e-3, "{r}");
+    assert!((r.length() - b.top(r.normalize())).abs() < 3.0, "on the ground: {}", r.length() - b.top(r.normalize()));
+    assert!(!phys::inside(&s.world, &s.clients[0].phys));
+    let got: Vec<ToClient> = drain(&links[0]);
+    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.starts_with("going to a place is creative's"))));
+    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.starts_with("gone to ") && t.ends_with("on Terra"))));
 }
 
 /// Step 6a: what is laid on the giant (a death's pile, a throw, a dug block's drop) rests at the cloud tops where its
@@ -5306,9 +5337,15 @@ fn poured_lavas_heat_survives_a_save_and_water_alone_writes_the_bytes_it_did() {
     for kind in [lava, engine::fluids::WATER] {
         let mut s = Server::baked(1536, 32, 7, channel().1);
         let b = s.world.bodies[0].clone();
-        let (f, i, j) = b.locate(b.spawn);
-        let (f, i, j) = (f as u8, i as i32, j as i32);
-        let z0 = b.layer_of(b.col_height(f, i, j)).floor() as i32 - 3;
+        let (f, i0, j0) = b.locate(b.spawn);
+        let (f, i0, j0) = (f as u8, i0 as i32, j0 as i32);
+        let z_of = |i: i32, j: i32| b.layer_of(b.col_height(f, i, j)).floor() as i32 - 3;
+        // (a hole under the table near the spawn: the land decides where the table stands, so it is looked for)
+        let (i, j) = (0..64 * 64)
+            .map(|k| (i0 + k % 64 - 32, j0 + k / 64 - 32))
+            .find(|&(i, j)| b.aquifer(f, i, j).is_some() && b.table_at(f, i, j).is_some_and(|t| t > z_of(i, j) as f64 + 0.5))
+            .expect("a column near the spawn whose table stands in a 3 m hole");
+        let z0 = z_of(i, j);
         for z in 0..3 {
             s.world.set_block(Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z0 + z) }, AIR);
         }
@@ -5432,6 +5469,40 @@ fn an_eruption_on_the_server_comes_the_same_to_the_tick_twice() {
     assert!(said.iter().any(|l| l.1.contains("chamber is full")) && said.iter().any(|l| l.1.ends_with("erupts")) && said.iter().any(|l| l.1.ends_with("quiet again")), "{said:?}");
     assert!(a.2 > 10 * U, "lava poured: {}", a.2);
     assert!(a == b, "the same eruption twice");
+}
+
+/// An eruption is an event (bugs/2026-11-25_20-16-52, ADR 0220): each second its conduit is open
+/// every client, however far, is told of it at its crater's lake (`Event::Erupt`, its plume, glow and rumble), and
+/// its lava pours fast enough to run down the cone while one watches (tens of cubic metres a second, not one).
+#[test]
+fn an_eruption_tells_every_client_each_second_and_pours_fast() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked(768, engine::bodies::moon_columns(768), 2, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    let k = s.world.force_eruption(s.world.bodies[0].centre).expect("a live volcano");
+    let c = s.world.bodies[0].craters()[k].clone();
+    let lake = engine::world::Block { body: 0, face: c.face, pos: glam::IVec3::new(c.at.0.floor() as i32, c.at.1.floor() as i32, c.lake.unwrap()) };
+    let (mut told, mut open_s, mut poured_5s) = (0, 0, None);
+    for _ in 0..30 * TICK_HZ as usize {
+        s.tick();
+        for m in drain(&l) {
+            if let ToClient::Events(v) = m {
+                told += v.iter().filter(|e| **e == engine::events::Event::Erupt { at: lake }).count();
+            }
+        }
+        if s.tick % TICK_HZ as u64 == 0 && s.world.water.chambers[k].1 {
+            open_s += 1;
+            if open_s == 5 {
+                poured_5s = Some(s.world.water.erupted);
+            }
+        }
+    }
+    let far = s.world.block_centre(lake).distance(s.clients[0].phys.pos);
+    assert!(far > engine::events::PERCEIVE, "the client stands {far:.0} m off");
+    assert!(open_s > 0 && told >= open_s, "told {told} times over {open_s} open seconds");
+    // (a chamber spent within five seconds poured faster still)
+    assert!(poured_5s.map_or(open_s < 5, |n| n >= 50 * U), "five seconds poured {poured_5s:?}");
 }
 
 /// A recording started from a save taken mid-eruption replays to the same hash: the recording carries the save's

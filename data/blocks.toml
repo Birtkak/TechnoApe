@@ -1460,9 +1460,9 @@ amount = 0.18
 
 # Woodwork (ADR 0213): a copper saw cuts a log into four planks at the grid (the saw stays, worn a use); planks
 # make the furniture. Chair, table and door are drawn with their own models (tools/paint_clutter.py) and collide
-# as whole blocks. A wooden door is two blocks tall (draft ADR one-wooden-door): placed, its top half goes over it;
+# as whole blocks. A wooden door is two blocks tall (ADR 0215): placed, its top half goes over it;
 # the place button swings both into their twins, the open door, which is walked through; the chair is a `seat`
-# (draft ADR sit-on-a-chair). shortcut: a door's panel lies along its cell's x in every cell
+# (ADR 0216). shortcut: a door's panel lies along its cell's x in every cell
 # (models do not turn yet); a turned twin when doors face the way they are placed.
 [[block]]
 id = 241
@@ -1530,7 +1530,7 @@ colour = [0.55, 0.40, 0.24]
 colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
 
-# A wooden door's top half (draft ADR one-wooden-door): set over the door when it is placed, swung and dug with
+# A wooden door's top half (ADR 0215): set over the door when it is placed, swung and dug with
 # it, never an item of its own (`drops` the door). shortcut: drawn with the door's own models, a knob in each half.
 [[block]]
 id = 246

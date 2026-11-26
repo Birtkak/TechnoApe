@@ -320,12 +320,12 @@ pub struct Def {
     pub opens: Option<u16>,
     /// What a dig gives in its place (an open door gives the door); None: itself.
     pub drops: Option<u16>,
-    /// The block set in the cell over it with it, and dug with it (a door's top half, draft ADR one-wooden-door):
+    /// The block set in the cell over it with it, and dug with it (a door's top half, ADR 0215):
     /// placed only where that cell is free too; either half dug takes both and drops the lower once.
     pub above: Option<u16>,
     /// The block this one is `above` of (a door's top half: its lower half), found from the rows.
     pub below: Option<u16>,
-    /// The place button sits the player on it (a chair, draft ADR sit-on-a-chair).
+    /// The place button sits the player on it (a chair, ADR 0216).
     pub seat: bool,
 }
 
@@ -823,7 +823,7 @@ see = \"glass\"
         let (door, open, top, open_top) = (get("wooden door"), get("open wooden door"), get("wooden door top"), get("open wooden door top"));
         assert_eq!((door.opens, open.opens, open.drops, door.drops), (Some(open.id), Some(door.id), Some(door.id), None));
         assert!(door.solid && !open.solid && top.solid && !open_top.solid);
-        // draft one-wooden-door: each has its top half over it, which drops the door and knows its lower half
+        // ADR 0215: each has its top half over it, which drops the door and knows its lower half
         assert_eq!((door.above, open.above, top.below, open_top.below), (Some(top.id), Some(open_top.id), Some(door.id), Some(open.id)));
         assert_eq!((top.opens, open_top.opens, top.drops, open_top.drops), (Some(open_top.id), Some(top.id), Some(door.id), Some(door.id)));
         assert!(get("chair").seat && !door.seat);

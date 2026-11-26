@@ -256,6 +256,30 @@ impl Chamber {
     }
 }
 
+/// How far under the lip's ground an eruption's lava is poured (`vent`), layers.
+const VENT_DROP: i32 = 8;
+
+/// Where crater c's eruption pours its lava: the first column out along the ray from its middle through its lip whose
+/// ground stands `VENT_DROP` under the lip's, within three crater radii (else the furthest of them). Poured on the lip
+/// itself, a flow of tens of cubic metres a second heaped over the rim a block or two above and ran back into the
+/// crater (bugs/2026-11-25_20-16-52); there, it runs down the cone.
+/// shortcut: a flank vent a few metres out, not a lake that rises to spill, until the lake follows the chamber.
+fn vent(b: &Body, c: &Crater) -> (i32, i32) {
+    let (i, j) = c.lip;
+    let ground = |i: i32, j: i32| b.first_air(b.col_height(c.face, i, j));
+    let (dx, dy) = (i as f64 + 0.5 - c.at.0, j as f64 + 0.5 - c.at.1);
+    let l = dx.hypot(dy).max(1e-9);
+    let top = ground(i, j);
+    let mut at = (i, j);
+    for s in 1..=(3.0 * c.v.crater as f64) as i32 {
+        at = ((i as f64 + 0.5 + dx / l * s as f64).floor() as i32, (j as f64 + 0.5 + dy / l * s as f64).floor() as i32);
+        if ground(at.0, at.1) <= top - VENT_DROP {
+            break;
+        }
+    }
+    at
+}
+
 impl World {
     /// The chamber of the home's crater k (`Body::craters`' order), None for a dead one or a province that never
     /// erupts. A chamber not stepped yet starts filled a share of its plug's by a hash of the seed and its cell, so
@@ -310,7 +334,7 @@ impl World {
             }
             if ch.open && self.loaded(0) {
                 let n = (ch.flow * dt).min(ch.fill.floor()) as i64;
-                let (i, j) = c.lip;
+                let (i, j) = vent(&b, c);
                 let layer = b.first_air(b.col_height(c.face, i, j));
                 let World { bodies, edits, water, sky, time, .. } = self;
                 if n > 0 && water.pour_kind(&Solid::at(bodies, edits, sky, *time), Col::new(0, c.face, i, j), layer, n, lava) {
@@ -902,7 +926,7 @@ mod tests {
             }
             (s, w.water.erupted)
         };
-        let (a, b) = (last(1.0), last(2.0));
+        let (a, b) = (last(5.0), last(10.0));
         eprintln!("{a:?} {b:?}");
         assert!(a.0 > 3 && (b.0 as f64 / a.0 as f64 - 2.0).abs() < 0.1, "seconds poured: {} and {}", a.0, b.0);
         assert!((b.1 as f64 / a.1 as f64 - 2.0).abs() < 0.01, "units poured: {} and {}", a.1, b.1);

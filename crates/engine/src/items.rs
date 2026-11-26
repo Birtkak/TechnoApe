@@ -85,7 +85,7 @@ struct Row {
     /// Hunger points one of it fills, eaten (ADR 0210); 0 or left out: not food.
     #[serde(default)]
     feeds: u8,
-    /// A bucket (draft ADR real-buckets): the heat its metal melts at, C.
+    /// A bucket (ADR 0217): the heat its metal melts at, C.
     melts: Option<f32>,
     /// A full bucket: its fluid's name and the empty bucket it was.
     full: Option<(String, String)>,
@@ -172,7 +172,7 @@ pub struct Def {
     pub knap: Option<(u16, u8)>,
     /// Hunger points one of it fills, eaten (ADR 0210); 0: not food.
     pub feeds: u8,
-    /// An empty bucket (draft ADR real-buckets): the heat its metal melts at, C.
+    /// An empty bucket (ADR 0217): the heat its metal melts at, C.
     pub melts: Option<f32>,
     /// A full bucket: a block of this fluid (`data/fluids.toml` name) in the empty bucket `.1`.
     pub full: Option<(String, u16)>,
@@ -552,7 +552,7 @@ mod tests {
             ("[[item]]\nname='x'\nstack=1\nlook='stone'\ntool='pick'", "both"),
             ("[[item]]\nname='x'\nlook='stone'\nknap=['y', 4]", "knaps into"),
             ("[[item]]\nname='x'\nlook='stone'\nknap=['x', 4]", "strikes"),
-            // (draft ADR real-buckets: a copper bucket full of lava melts; a full one needs a bucket row and a fluid)
+            // (ADR 0217: a copper bucket full of lava melts; a full one needs a bucket row and a fluid)
             ("[[item]]\nname='b'\nstack=1\nlook='copper'\nmelts=1085.0\n[[item]]\nname='x'\nstack=1\nlook='copper'\nfull=['lava', 'b']", "melts at"),
             ("[[item]]\nname='x'\nstack=1\nlook='copper'\nfull=['water', 'stick']", "no bucket"),
             ("[[item]]\nname='b'\nstack=1\nlook='copper'\nmelts=1085.0\n[[item]]\nname='x'\nstack=1\nlook='copper'\nfull=['mud', 'b']", "no fluid"),

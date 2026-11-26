@@ -17,7 +17,7 @@ impl Server {
         h
     }
 
-    /// The units of `fluid` every full bucket holds (its payload), wherever it lies (draft ADR real-buckets).
+    /// The units of `fluid` every full bucket holds (its payload), wherever it lies (ADR 0217).
     pub(super) fn in_buckets(&self, fluid: &str) -> i64 {
         let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots));
         slots.flatten().flatten().filter(|st| ITEMS.get(st.item).and_then(|d| d.full.as_ref()).is_some_and(|f| f.0 == fluid)).map(|st| st.payload as i64).sum()
@@ -136,7 +136,7 @@ impl Server {
         let c = &mut self.clients[i];
         let World { bodies, edits, water, sky, time, .. } = &mut self.world;
         let g = engine::world::Solid::at(bodies, edits, sky, *time);
-        // survival's bucket is the one in hand (draft ADR real-buckets): an empty one takes a block of the fluid
+        // survival's bucket is the one in hand (ADR 0217): an empty one takes a block of the fluid
         // there into the full bucket of that fluid, a full one pours its block out and is empty again
         let k = c.hand as usize;
         let held = c.slots.get(k).copied().flatten().and_then(|s| ITEMS.get(s.item));

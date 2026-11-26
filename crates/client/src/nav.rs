@@ -184,10 +184,7 @@ pub fn phase_name(elong: f64) -> &'static str {
     PHASES[((elong.rem_euclid(360.0) + 22.5) / 45.0) as usize % 8]
 }
 
-/// The season at body-frame direction `up` on the home at t, by `sky::season_at`'s quarter (0 the spring there).
-pub fn season_name(up: DVec3, t: f64, year: f64) -> &'static str {
-    ["spring", "summer", "autumn", "winter"][engine::sky::season_at(up, t, year).0 as usize % 4]
-}
+pub use engine::sky::season_name;
 
 /// The local solar time at body-frame direction `up` on the home, hours 0 to 24 (12 when Sol is due south or north).
 /// Sol as the world poses the home (ADR 0177); the same angle as `Sky::hour_angle`, since body 0's pose is
@@ -285,6 +282,7 @@ mod tests {
         let (h0, h1) = (local_hour(&w, 0.0, up), local_hour(&w, engine::sky::DAY / 24.0, up));
         assert!(((h1 - h0).rem_euclid(24.0) - 1.0).abs() < 0.05, "{h0} {h1}");
         assert_eq!(season_name(DVec3::Z, 1.0, s.year), "spring");
+        assert_eq!(season_name(DVec3::X, 1.0, s.year), "no season", "the equator has none");
     }
 
     #[test]

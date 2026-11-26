@@ -64,7 +64,7 @@ impl Server {
         if BLOCKS.get(m).is_some_and(|d| d.hangs) && cells.iter().any(|&(b, _)| engine::fall::held_from(world, b).is_none() || world.water_surface(world.block_centre(b)).is_some()) {
             return false;
         }
-        // a block placed with its top half (a wooden door, draft ADR one-wooden-door): the cell over each is free
+        // a block placed with its top half (a wooden door, ADR 0215): the cell over each is free
         // too (air, no player, not another of the shape's cells), or nothing is placed
         let tops: Vec<(Block, u16)> = match BLOCKS.get(m).and_then(|d| d.above).filter(|_| m != AIR) {
             Some(a) => {
@@ -140,7 +140,7 @@ impl Server {
             Vec::new()
         };
         // a half of a two-block thing dug takes the other with it, which drops nothing (the dug half dropped the
-        // door); a placed one gets its top half (draft ADR one-wooden-door)
+        // door); a placed one gets its top half (ADR 0215)
         let halves: Vec<(Block, u16)> = if m == AIR { cells.iter().filter_map(|&(b, old)| edit::partner(&self.world, b, old)).map(|p| (p, AIR)).collect() } else { tops };
         for &(b, old) in cells.iter().chain(&loose) {
             let (m, was) = (leave(old), self.world.block(b));
@@ -328,7 +328,7 @@ impl Server {
         if !self.exists(at) {
             return;
         }
-        // a chair (draft ADR sit-on-a-chair): sat on, from where it stood, within reach and alive
+        // a chair (ADR 0216): sat on, from where it stood, within reach and alive
         if BLOCKS.get(self.world.block(at)).is_some_and(|d| d.seat) {
             let seat = phys::seat_at(&self.world, at);
             let c = &mut self.clients[i];
@@ -375,7 +375,7 @@ impl Server {
     /// Client i swings the door at `at` (ADR 0213): it becomes `to`, its twin, and its other half its own; a door
     /// that would close on a player stays open.
     fn swing(&mut self, i: usize, at: Block, to: u16, changed: &mut Vec<(Block, u16)>) {
-        // it and its other half (a wooden door's top or bottom, draft ADR one-wooden-door), each into its own twin
+        // it and its other half (a wooden door's top or bottom, ADR 0215), each into its own twin
         let from = self.world.block(at);
         let mut cells = vec![(at, from, to)];
         if let Some(p) = edit::partner(&self.world, at, from) {

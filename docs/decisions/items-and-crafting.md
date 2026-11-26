@@ -111,6 +111,16 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
 - A new window kind adds a `Screen` variant, its arm in `top` (slots, boxes, width, height) and its drawing in
   `App::top_draw`. The layout test covers the five screens at four UI sizes.
 
+### Creative's item viewer, a long list [0219, 2026-11-25]
+The developer's call (bugs/2026-11-25_20-03-16: "no too many items menu on the right in creative"). Creative's grid
+has the docked viewer too, titled ITEMS: every item whose name holds its search (the grid's own search field moved
+there; while it is focused the grid shows what it finds), scrolled apart from the grid (the wheel over it); a click
+lifts a stack and shows its recipe, a right click one, shift-click sends a stack into the slots, a stack held let go
+over it is gone as over the grid. No Fill and no red cells in creative. On every screen the viewer's list fills the
+screen's height over the recipe (7 rows at the least; 13 at 1920 x 1080), with a count at the title's right, a thin
+scrollbar, and a tooltip on an item (its name and what a click does).
+- Replaces: 0143's "creative's grid has none".
+
 ## The look of the inventory [0113]
 
 Client only (`crates/client`); behaviour and wire unchanged.
@@ -417,7 +427,7 @@ Open: models do not turn, so every door's panel lies along its cell's x at the -
 door should face the placer (a facing per cell, or turned twins). A two-high door shows a knob in each cell. The saw's
 cut by hand is a stand-in for `crafting.md`'s saw on a shaft.
 
-### The wooden door is one item, two blocks high [draft one-wooden-door, 2026-11-25]
+### The wooden door is one item, two blocks high [0215, 2026-11-25]
 Bug 2026-11-25_20-00-42: a door should be one thing two blocks high, as a player knows doors. The item and block
 `door` is renamed `wooden door` (`was = ["door"]`, `open door` likewise, so old saves keep theirs); a block row's new
 `above` names the block placed with it in the cell over (`wooden door top`, `open wooden door top`, ids 246 and 247,
@@ -428,7 +438,7 @@ and swing alone. The top is drawn with the same draft model, knob and all, until
 Alternatives rejected: one block of 1 x 2 cells as a shape (models and collision are per cell; a pair of rows is the
 least change). Open: a falling block that knocks one half out leaves the other (rare; a check in the fall could take it).
 
-### Real buckets: copper, water only [draft real-buckets, 2026-11-26]
+### Real buckets: copper, water only [0217, 2026-11-26]
 Bug 2026-11-25_20-17-58: survival needs a bucket that is an item, to take a fluid and pour it elsewhere. A `bucket`
 is made at the workbench from 3 copper ingots (`["I I", " I "]`): copper is the first metal (progression.md) and a
 bucket is hammered sheet, not cast. In hand, the place button on a fluid takes up to a block of it (`liquid::U`) out

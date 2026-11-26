@@ -440,7 +440,7 @@ impl Server {
         }
         // a torch a falling block took the cell of was knocked off first (ADR 0117): it drops as itself where the
         // block fell from
-        // (a door's other half goes with it, dropping nothing: one door, draft ADR one-wooden-door)
+        // (a door's other half goes with it, dropping nothing: one door, ADR 0215)
         for (from, cell, m) in std::mem::take(&mut self.falls.knocked) {
             if let Some(o) = engine::edit::partner(&self.world, cell, m) {
                 let was = self.world.block(o);
@@ -584,7 +584,7 @@ impl Server {
             }
             // the volcanoes' chambers fill and erupt by the same clock (draft eruptions): their lava is poured in
             // the water's columns, which the step below runs and sends; the warning and the eruption are chat lines
-            // shortcut: a chat line to everyone, no sound, ash or glow, until an `Event` of its own has effects
+            // and each second a conduit is open its `Event::Erupt` at the crater's lake: the clients' ash, glow and rumble
             for (k, stage) in self.world.erupt(self.warp as f64) {
                 let b = &self.world.bodies[0];
                 let c = &b.craters()[k];
@@ -595,6 +595,12 @@ impl Server {
                     engine::world::Stage::Erupts => format!("{at} erupts"),
                     engine::world::Stage::Ends => format!("{at} is quiet again"),
                 });
+            }
+            let b = &self.world.bodies[0];
+            for (k, c) in b.craters().iter().enumerate() {
+                if let (Some(l), Some((_, true))) = (c.lake, self.world.water.chambers.get(k)) {
+                    self.events.push(Event::Erupt { at: Block { body: 0, face: c.face, pos: glam::IVec3::new(c.at.0.floor() as i32, c.at.1.floor() as i32, l) } });
+                }
             }
         }
         // water finds the new gaps of every column an edit changed, then flows: as many steps as the physics
@@ -716,7 +722,7 @@ impl Server {
                 c.sent_marks = now;
                 c.link.send(ToClient::Marks { death: now.0, home: now.1 });
             }
-            // seated or standing (draft ADR sit-on-a-chair): its client steps as `phys::sit` while it sits
+            // seated or standing (ADR 0216): its client steps as `phys::sit` while it sits
             if c.sent_seat != c.seat {
                 c.sent_seat = c.seat;
                 c.link.send(ToClient::Seat(c.seat.map(|(s, t)| (s.to_array(), t.to_array()))));
@@ -843,7 +849,7 @@ impl Server {
     }
 
     /// Each client is sent, in their order and in parts of at most `EDITS_PART`, the events it can perceive
-    /// (ADR 0149): every `Edit` and `Fall`, as their edits go to every client (the effects of a cave-in
+    /// (ADR 0149): every `Edit`, `Fall` and `Erupt`, as their edits go to every client (and a plume is seen from afar) (the effects of a cave-in
     /// 300 m off played before the list, and play still), and of the rest those within `events::PERCEIVE` of
     /// it (where a player's own happened, where that player is) and every one of its own.
     pub(super) fn send_events(&self, events: &[Event]) {
@@ -853,7 +859,7 @@ impl Server {
         for c in &self.clients {
             let near = |p: DVec3| p.distance(c.phys.pos) <= engine::events::PERCEIVE;
             let sees = |e: &Event| match e {
-                Event::Edit { .. } | Event::Fall { .. } => true,
+                Event::Edit { .. } | Event::Fall { .. } | Event::Erupt { .. } => true,
                 _ if e.by() == Some(c.player.id) => true,
                 _ => match e.cell() {
                     Some(b) => near(self.world.block_centre(b)),
@@ -911,7 +917,7 @@ fn queued_step(c: &mut Client, world: &mut World, warp: u64, dead: bool, deaths:
     true
 }
 
-/// A seated client's step (draft ADR sit-on-a-chair): true when it sat this step (`phys::sit`), which then stands
+/// A seated client's step (ADR 0216): true when it sat this step (`phys::sit`), which then stands
 /// on the jump or the down key. One moved off its seat by anything else (a teleport, a respawn) or whose chair is
 /// gone stands at once, and steps as ever.
 fn sat(c: &mut Client, world: &World, inp: &Input) -> bool {

@@ -319,7 +319,7 @@ impl Server {
     /// changes. Zero when no unit appeared or vanished.
     pub fn water_ledger(&self) -> i64 {
         let held: i64 = self.clients.iter().map(|c| c.water as i64).chain(self.absent.values().map(|p| p.water as i64)).sum();
-        // and the units in every water bucket, wherever it lies (draft ADR real-buckets)
+        // and the units in every water bucket, wherever it lies (ADR 0217)
         let held = held + self.in_buckets("water");
         // (water a reaction or its heat boiled off is steam, water frozen is ice, both still counted: liquids.md
         // steps 4 and 5)

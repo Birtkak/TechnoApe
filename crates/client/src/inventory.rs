@@ -25,8 +25,6 @@ const SEP: f32 = 20.0;
 /// Survival's column of the ape: its picture's inset.
 const APE_W: f32 = 196.0;
 const APE_H: f32 = 196.0;
-/// Creative's search field on the title row.
-const SEARCH_W: f32 = 220.0;
 /// The hints' text size, and each screen's (short enough to fit its window).
 const HINT_PX: f32 = hud::PX * 0.75;
 const HINT_SURVIVAL: &str = "Click: lift, put    Right click: half, one    Shift-click: across, take all made    Click outside: throw";
@@ -98,6 +96,8 @@ pub(crate) struct Layout {
     pub pattern: [f32; 4],
     pub fill: [f32; 4],
     pub text: [f32; 4],
+    /// The viewer's rows of items in view.
+    pub vrows: usize,
     /// A furnace's window (ADR 0141), in its top part: its heat bar and the casts to choose from (its four slots
     /// are spots of `Holder::Furnace`, the output's at `out`).
     pub heat: [f32; 4],
@@ -141,13 +141,12 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
     }
 }
 
-/// The screen on a `lw` x `lh` UI. Creative: one window in the middle: the title and the search field, the
-/// tabs, `grid`'s items from row `scroll` on with a scrollbar, the hotbar under a divider. Otherwise the recipe
-/// viewer docked at the right edge (its search over `grid`'s items from row `scroll` on, the recipe shown under
-/// them) and the window in the room left of it: the inventory, the ape over the worn slot | the rows the worn
+/// The screen on a `lw` x `lh` UI: the recipe viewer docked at the right edge (its search over `dock`'s items
+/// from its row on, the recipe shown under them) and the window in the room left of it. Creative: the title, the
+/// tabs, `grid`'s items from its row on with a scrollbar, the hotbar under a divider. Otherwise the inventory, the ape over the worn slot | the rows the worn
 /// pack opens (`open`, `items::open`) over the hotbar | a pile's 4 slots over the 2 x 2 and its output; a block's
 /// window, its own part (`top`) over the pack's rows and the hotbar.
-pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, grid: &[u16], scroll: usize, open: usize, pile: Option<Block>) -> Layout {
+pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], usize), (dock, dock_scroll): (&[u16], usize), open: usize, pile: Option<Block>) -> Layout {
     let step = SIZE + GAP;
     let wide = COLS as f32 * step - GAP;
     let vstep = VSIZE + VGAP;
@@ -167,7 +166,7 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, grid: &[u16], scroll: usi
     let (pw, ph) = (iw + 2.0 * PAD, TITLE_H + ih + 18.0 + 8.0 * HINT_PX + 18.0);
     // the viewer's width and the height its parts need
     let pw3 = 3.0 * (PSIZE + VGAP) - VGAP;
-    let (dw, dh) = if screen == Screen::Creative { (0.0, 0.0) } else { (DOCK_W, TITLE_H + 38.0 + VROWS as f32 * vstep - VGAP + 20.0 + HEAD + pw3 + 10.0 + TEXT_LINES as f32 * TEXT_LH + 16.0) };
+    let (dw, dh) = (DOCK_W, TITLE_H + 38.0 + VROWS as f32 * vstep - VGAP + 20.0 + HEAD + pw3 + 10.0 + TEXT_LINES as f32 * TEXT_LH + 16.0);
     // a UI too small for the window (a small window at a large interface scale) draws all of it smaller, so every
     // slot stays on the screen and takes its click
     l.k = (lw / (pw + 16.0 + dw)).min(lh / (ph.max(dh) + 16.0)).min(1.0);
@@ -181,7 +180,6 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, grid: &[u16], scroll: usi
         Screen::Creative => {
             let tw = ((iw + GAP) / TABS.len() as f32 - GAP).floor();
             l.tabs = (0..TABS.len()).map(|k| [x0 + k as f32 * (tw + GAP), ct, tw, 30.0]).collect();
-            l.tabs.push([left + pw - PAD - SEARCH_W, top_y + 10.0, SEARCH_W, 30.0]);
             let gy = ct + 42.0;
             l.rows = [x0, gy, iw, GRID_ROWS as f32 * step - GAP];
             for (k, id) in grid.iter().skip(scroll * COLS).take(GRID_ROWS * COLS).enumerate() {
@@ -221,20 +219,24 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, grid: &[u16], scroll: usi
         for k in 0..open.saturating_sub(items::ROWS_AT) {
             l.spots.push((Holder::Ape, (items::ROWS_AT + k) as u16, [l.rows[0] + (k % COLS) as f32 * step, l.rows[1] + (k / COLS) as f32 * step, SIZE, SIZE]));
         }
-        // the viewer: the title, the search, the items in view, the recipe's pattern with Fill beside it, its lines
-        l.dock = [lw - dw, 0.0, dw, lh];
-        let (vx, vw) = (lw - dw + VPAD, dw - 2.0 * VPAD);
-        l.search = [vx, TITLE_H, vw, 30.0];
-        l.view = [vx, TITLE_H + 38.0, vw, VROWS as f32 * vstep - VGAP];
-        for (k, &id) in grid.iter().skip(scroll * VCOLS).take(VROWS * VCOLS).enumerate() {
-            l.list.push((id, [vx + (k % VCOLS) as f32 * vstep, l.view[1] + (k / VCOLS) as f32 * vstep, VSIZE, VSIZE]));
-        }
-        l.pattern = [vx, l.view[1] + l.view[3] + 20.0 + HEAD, pw3, pw3];
-        if !matches!(screen, Screen::Furnace(..)) {
-            l.fill = [vx + pw3 + 12.0, l.pattern[1] + pw3 - 30.0, vw - pw3 - 12.0, 30.0];
-        }
-        l.text = [vx, l.pattern[1] + pw3 + 10.0, vw, TEXT_LINES as f32 * TEXT_LH];
     }
+    // the viewer: the title, the search, the items in view, the recipe's pattern with Fill beside it (only where a
+    // crafting grid is open), its lines
+    l.dock = [lw - dw, 0.0, dw, lh];
+    let (vx, vw) = (lw - dw + VPAD, dw - 2.0 * VPAD);
+    l.search = [vx, TITLE_H, vw, 30.0];
+    // as many rows of items as the screen's height leaves over the recipe, VROWS at the least (a long list, as
+    // JEI's, bugs/2026-11-25_20-03-16)
+    l.vrows = (((lh - (dh - (VROWS as f32 * vstep - VGAP))) + VGAP) / vstep).floor().max(VROWS as f32) as usize;
+    l.view = [vx, TITLE_H + 38.0, vw, l.vrows as f32 * vstep - VGAP];
+    for (k, &id) in dock.iter().skip(dock_scroll * VCOLS).take(l.vrows * VCOLS).enumerate() {
+        l.list.push((id, [vx + (k % VCOLS) as f32 * vstep, l.view[1] + (k / VCOLS) as f32 * vstep, VSIZE, VSIZE]));
+    }
+    l.pattern = [vx, l.view[1] + l.view[3] + 20.0 + HEAD, pw3, pw3];
+    if matches!(screen, Screen::Inventory | Screen::Bench) {
+        l.fill = [vx + pw3 + 12.0, l.pattern[1] + pw3 - 30.0, vw - pw3 - 12.0, 30.0];
+    }
+    l.text = [vx, l.pattern[1] + pw3 + 10.0, vw, TEXT_LINES as f32 * TEXT_LH];
     l.hot = [hx, hot_y, wide, SIZE];
     for k in 0..items::HOTBAR {
         l.spots.push((Holder::Ape, k as u16, [hx + k as f32 * step, hot_y, SIZE, SIZE]));
@@ -264,7 +266,7 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
         // creative, the inventory bare and with a pack and a pile, a workbench's window and a crucible's (ADR 0141):
         // its five slots, the heat's bar and five casts
         for (screen, open, pile) in [(Screen::Creative, items::ROWS_AT, None), (Screen::Inventory, items::ROWS_AT, None), (Screen::Inventory, items::APE_SLOTS, Some(pile)), (Screen::Bench, items::APE_SLOTS, Some(pile)), (Screen::Furnace(pile, 5), items::APE_SLOTS, Some(pile))] {
-            let l = layout(lw, lh, screen, &grid, 0, open, pile);
+            let l = layout(lw, lh, screen, (&grid, 0), (&grid, 0), open, pile);
             let at = format!("{lw}x{lh} {screen:?}");
             let creative = screen == Screen::Creative;
             let furnace = matches!(screen, Screen::Furnace(..));
@@ -274,7 +276,9 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             if lw >= 1280.0 {
                 assert_eq!(l.k, 1.0, "{at}: drawn smaller");
             }
-            assert_eq!(l.list.len(), if creative { 0 } else { grid.len().min(VCOLS * VROWS) }, "{at}");
+            assert_eq!(l.list.len(), grid.len().min(VCOLS * l.vrows), "{at}");
+            // the viewer's list fills the screen's height: more rows on a tall screen
+            assert!(l.vrows >= VROWS && (lh < 1080.0 || l.vrows > VROWS + 4), "{at}: {} rows", l.vrows);
             assert_eq!(l.casts.len(), if furnace { 5 } else { 0 });
             // the window's own boxes: the crafting output or the heat's bar, the casts; in the panel, apart, over no slot
             let own: Vec<[f32; 4]> = if creative { vec![] } else { std::iter::once(if furnace { l.heat } else { l.out }).chain(l.casts.iter().copied()).collect() };
@@ -283,21 +287,19 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
                 assert!(own[..k].iter().all(|o| !over(*o, *b)) && l.spots.iter().all(|s| !over(s.2, *b)), "{at}: box {k} over another");
             }
             // the viewer: docked at the right edge, all the screen's height, beside the window and never over it; its
-            // search, items, pattern, Fill (none at a furnace) and text inside it and apart
-            if creative {
-                assert_eq!(l.dock, [0.0; 4]);
-            } else {
-                assert_eq!((l.dock[0] + l.dock[2], l.dock[1], l.dock[3]), (sw, 0.0, sh), "{at}: the viewer is not docked right");
-                assert!(!over(l.dock, l.panel) && l.panel[0] + l.panel[2] <= l.dock[0], "{at}: the window under the viewer");
-                assert_eq!(l.fill[2] > 0.0, !furnace, "{at}: Fill");
-                let boxes: Vec<[f32; 4]> = [l.search, l.pattern, l.text].into_iter().chain((!furnace).then_some(l.fill)).chain(l.list.iter().map(|v| v.1)).collect();
-                for (k, b) in boxes.iter().enumerate() {
-                    assert!(within(l.dock, *b), "{at}: viewer box {k} {b:?} out of the viewer");
-                    assert!(boxes[..k].iter().all(|o| !over(*o, *b)), "{at}: viewer box {k} over another");
-                }
-                // the window in the middle of the room left of the viewer
-                assert!((l.panel[0] - (l.dock[0] - l.panel[0] - l.panel[2])).abs() <= 2.0, "{at}: the window not centred left of the viewer");
+            // search, items, pattern, Fill (only with a crafting grid: none at a furnace or in creative) and text
+            // inside it and apart; creative has it too (bugs/2026-11-25_20-03-16)
+            assert_eq!((l.dock[0] + l.dock[2], l.dock[1], l.dock[3]), (sw, 0.0, sh), "{at}: the viewer is not docked right");
+            assert!(!over(l.dock, l.panel) && l.panel[0] + l.panel[2] <= l.dock[0], "{at}: the window under the viewer");
+            let fills = !furnace && !creative;
+            assert_eq!(l.fill[2] > 0.0, fills, "{at}: Fill");
+            let boxes: Vec<[f32; 4]> = [l.search, l.pattern, l.text].into_iter().chain(fills.then_some(l.fill)).chain(l.list.iter().map(|v| v.1)).collect();
+            for (k, b) in boxes.iter().enumerate() {
+                assert!(within(l.dock, *b), "{at}: viewer box {k} {b:?} out of the viewer");
+                assert!(boxes[..k].iter().all(|o| !over(*o, *b)), "{at}: viewer box {k} over another");
             }
+            // the window in the middle of the room left of the viewer
+            assert!((l.panel[0] - (l.dock[0] - l.panel[0] - l.panel[2])).abs() <= 2.0, "{at}: the window not centred left of the viewer");
             // which slots each window has: the inventory's own, a block window's top part over the pack and hotbar
             let has = |f: &dyn Fn(&(Holder, u16, [f32; 4])) -> bool| l.spots.iter().any(f);
             assert_eq!(has(&|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)), screen == Screen::Inventory, "{at}: the worn slot");
@@ -334,8 +336,8 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
                 let p = (b[0] + b[2] / 2.0, b[1] + b[3] / 2.0);
                 assert_eq!(l.spots.iter().find(|s| inside(s.2, p)).map(|s| (s.0, s.1)), Some((a.0, a.1)), "{at}: slot {k} misses its click");
             }
-            // creative's tabs and its search field (the last) side by side in the panel, over no slot
-            assert_eq!(l.tabs.len(), if creative { TABS.len() + 1 } else { 0 });
+            // creative's tabs side by side in the panel, over no slot (its search is the viewer's)
+            assert_eq!(l.tabs.len(), if creative { TABS.len() } else { 0 });
             for (k, t) in l.tabs.iter().enumerate() {
                 assert!(within(l.panel, *t), "{at}: tab {k} out of the panel");
                 assert!(l.tabs[..k].iter().all(|o| !over(*o, *t)), "{at}: tab {k} over another");
@@ -410,6 +412,27 @@ impl App {
         named.collect()
     }
 
+    /// The recipe viewer's items: the crafting screen's are the grid's (`grid_items`); creative's grid keeps its
+    /// tabs while its viewer lists every item whose name holds the search (bugs/2026-11-25_20-03-16).
+    pub(crate) fn dock_items(&self) -> Vec<u16> {
+        if self.crafting() {
+            return self.grid_items();
+        }
+        let q = self.inv_query.to_lowercase();
+        ITEMS.all().filter(|&i| ITEMS.name(i).to_lowercase().contains(&q)).collect()
+    }
+
+    /// The viewer's first row in view: the grid's scroll on the crafting screen, its own in creative.
+    fn dock_from(&self) -> usize {
+        if self.crafting() { self.inv_scroll } else { self.dock_scroll }
+    }
+
+    /// The pointer is over the docked viewer.
+    pub(crate) fn pointer_on_dock(&self) -> bool {
+        let l = self.inv_layout();
+        inside(l.dock, self.inv_pointer(&l))
+    }
+
     /// Whether the screen is survival's, with the crafting grid and the viewer: in survival, or at a workbench.
     pub(crate) fn crafting(&self) -> bool {
         !self.creative || self.bench.is_some() || self.furnace.is_some()
@@ -425,7 +448,7 @@ impl App {
 
     /// The rows the grid or the viewer scrolls by at most.
     pub(crate) fn inv_scroll_most(&self) -> usize {
-        let (cols, rows) = if self.crafting() { (VCOLS, VROWS) } else { (COLS, GRID_ROWS) };
+        let (cols, rows) = if self.crafting() { (VCOLS, self.inv_layout().vrows) } else { (COLS, GRID_ROWS) };
         self.grid_items().len().div_ceil(cols).saturating_sub(rows)
     }
 
@@ -455,7 +478,7 @@ impl App {
         let Some(b) = self.use_target() else { return };
         self.link.send(ToServer::Use(b));
         // a door swings (ADR 0213): the server's edit shows it, no window opens; a chair is sat on, the server's
-        // `Seat` says so (draft ADR sit-on-a-chair)
+        // `Seat` says so (ADR 0216)
         if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.opens.is_some() || d.seat) {
             return;
         }
@@ -503,7 +526,7 @@ impl App {
 
     pub(crate) fn inv_layout(&self) -> Layout {
         let (lw, lh) = self.ui_size();
-        layout(lw, lh, self.screen(), &self.grid_items(), self.inv_scroll, items::open(&self.inv), self.pile_near())
+        layout(lw, lh, self.screen(), (&self.grid_items(), self.inv_scroll), (&self.dock_items(), self.dock_from()), items::open(&self.inv), self.pile_near())
     }
 
     /// The pointer in the layout's pixels (`Layout::k`).
@@ -547,16 +570,38 @@ impl App {
             }
         }
         if let Some(k) = l.tabs.iter().position(|b| inside(*b, p)) {
-            (self.inv_tab, self.inv_scroll) = (k, 0);
+            (self.inv_tab, self.inv_scroll, self.dock_scroll) = (k, 0, 0);
+            return;
+        }
+        // the viewer's search field takes the keys until a click elsewhere (creative: until a tab is chosen, its
+        // grid showing what is found meanwhile)
+        if inside(l.search, p) {
+            (self.inv_tab, self.inv_scroll, self.dock_scroll) = (SEARCH, 0, 0);
+            return;
+        }
+        if let Some(&(id, _)) = l.list.iter().find(|v| inside(v.1, p)) {
+            if self.crafting() {
+                (self.inv_tab, self.viewing, self.lack) = (0, Some(id), Vec::new());
+                return;
+            }
+            // creative (bugs/2026-11-25_20-03-16): its recipe shown and a stack of it lifted, as from the grid (a
+            // right click: one; shift: into the slots); a stack held is let go there, one of the slots' gone
+            self.viewing = Some(id);
+            match self.lifted.take() {
+                Some((fh, fi, n)) if fh != Holder::Grid => self.send_items((fh, fi), (Holder::Grid, 0), n),
+                Some(_) => {}
+                None if shift => {
+                    let st = Stack::new(id, ITEMS.stack(id));
+                    if let Some(to) = self.across(Holder::Grid, id, st) {
+                        self.send_items((Holder::Grid, id), to, st.n);
+                    }
+                }
+                None => self.lifted = Some((Holder::Grid, id, if right { 1 } else { ITEMS.stack(id) })),
+            }
             return;
         }
         if self.crafting() {
-            // the viewer's search field takes the keys until a click elsewhere
-            self.inv_tab = if inside(l.search, p) { SEARCH } else { 0 };
-            if let Some(&(id, _)) = l.list.iter().find(|v| inside(v.1, p)) {
-                (self.viewing, self.lack) = (Some(id), Vec::new());
-                return;
-            }
+            self.inv_tab = 0;
             if inside(l.fill, p) {
                 return self.fill();
             }
@@ -725,23 +770,8 @@ impl App {
         let head = |p: &mut hud::Paint, x: f32, y: f32, s: &str| p.text_px(x, y - 18.0, &s.to_uppercase(), [CYAN[0], CYAN[1], CYAN[2], 0.85], hud::PX * 0.75);
         let dim = [0.55, 0.62, 0.7, 0.9];
         let small = hud::PX * 0.75;
-        let caret = self.start.elapsed().as_millis() / 500 % 2 == 0;
         for (k, b) in l.tabs.iter().enumerate() {
             let on = k == self.inv_tab;
-            if k == SEARCH {
-                // the search field: always there; lit, with a caret, while it is the open tab
-                p.rect(b[0], b[1], b[2], b[3], [0.01, 0.03, 0.06, 0.95], 0);
-                edge(p, *b, if on { CYAN } else { [1.0, 1.0, 1.0, 0.16] });
-                let cols = ((b[2] - 16.0) / (hud::ADV * hud::PX)) as usize;
-                let q: String = self.inv_query.chars().rev().take(cols.saturating_sub(1)).collect::<Vec<_>>().into_iter().rev().collect();
-                if q.is_empty() && !on {
-                    p.text_px(b[0] + 8.0, b[1] + 8.0, "Search...", dim, hud::PX);
-                } else {
-                    let shown = if on && caret { format!("{q}_") } else { q };
-                    p.text_px(b[0] + 8.0, b[1] + 8.0, &shown, [1.0; 4], hud::PX);
-                }
-                continue;
-            }
             let name = TABS[k];
             let tx = b[0] + (b[2] - hud::text_width(name)) / 2.0;
             if on {
@@ -765,12 +795,14 @@ impl App {
             p.rect(track[0], track[1] + track[3] * at, track[2], (track[3] * shown).max(12.0), if total > GRID_ROWS { CYAN } else { [CYAN[0], CYAN[1], CYAN[2], 0.3] }, 0);
             let n = all.len();
             let below = l.rows[1] + l.rows[3] + 8.0;
-            p.text_px(l.rows[0], below, &format!("{n} {}", if n == 1 { "item" } else { "items" }), dim, small);
-            p.rect(l.rows[0], l.hot[1] - 14.0, l.rows[2], 1.0, [CYAN[0], CYAN[1], CYAN[2], 0.25], 0);
+            let count = format!("{n} {}", if n == 1 { "item" } else { "items" });
+            p.text_px(l.rows[0] + l.rows[2] - count.len() as f32 * hud::ADV * small, below, &count, dim, small);
             if all.is_empty() {
                 let s = format!("Nothing named '{}'", self.inv_query);
                 p.text(l.rows[0] + (l.rows[2] - hud::text_width(&s)) / 2.0, l.rows[1] + l.rows[3] / 2.0 - 10.0, &s, dim);
             }
+            head(p, l.hot[0], l.hot[1], "Hotbar");
+            self.viewer_draw(p, l, season, pointer);
         } else {
             let worn = self.inv.get(items::WORN).copied().flatten().and_then(|s| ITEMS.get(s.item));
             match worn {
@@ -839,12 +871,23 @@ impl App {
             if let Some(s) = self.slot_at(fh, fi) {
                 self.icon(p, Stack { n, ..s }, pointer.0 - 20.0, pointer.1 - 20.0, 40.0, season, true);
             }
-        } else if let Some((h, s, b)) = hover {
+        } else if let Some((h, s, b, room)) = hover.map(|(h, s, b)| (h, s, b, l.panel)).or_else(|| {
+            // an item of the viewer (marked Ground: no slot holds it): its name and what a click does, beside it
+            l.list.iter().find(|v| inside(v.1, pointer)).map(|&(id, b)| (Holder::Ground, Stack::new(id, 1), b, [0.0, 0.0, p.w, p.h]))
+        }) {
             let name = ITEMS.name(s.item);
-            let more = tip(h, s);
+            let more = if h == Holder::Ground {
+                Some(match (self.crafting(), RECIPES.making(s.item).is_some() || RECIPES.work_making(s.item).is_some()) {
+                    (false, _) => "click: a stack  right: one  shift: to the slots".to_string(),
+                    (true, true) => "click: how it is made".to_string(),
+                    (true, false) => "click: where it comes from".to_string(),
+                })
+            } else {
+                tip(h, s)
+            };
             let w = hud::text_width(name).max(more.as_ref().map_or(0.0, |m| m.chars().count() as f32 * hud::ADV * small)) + 20.0;
             let th = hud::LINE + 8.0 + if more.is_some() { 16.0 } else { 0.0 };
-            let (x, y) = tip_place(b, w, th, l.panel);
+            let (x, y) = tip_place(b, w, th, room);
             hud::glass(p, x, y, w, th);
             p.text(x + 10.0, y + 5.0, name, [0.97, 0.97, 0.97, 1.0]);
             if let Some(m) = more {
@@ -902,7 +945,11 @@ impl App {
         p.rect(d[0], d[1], 1.0, d[3], [CYAN[0], CYAN[1], CYAN[2], 0.4], 0);
         let s = l.search;
         p.rect(s[0], 13.0, 3.0, 24.0, CYAN, 0);
-        p.text_px(s[0] + 14.0, 13.0, "RECIPES", [1.0; 4], hud::PX * 1.5);
+        p.text_px(s[0] + 14.0, 13.0, if self.crafting() { "RECIPES" } else { "ITEMS" }, [1.0; 4], hud::PX * 1.5);
+        // how many the search finds, at the title's right
+        let all = self.dock_items().len();
+        let count = format!("{all}");
+        p.text_px(s[0] + s[2] - count.len() as f32 * hud::ADV * small, 21.0, &count, dim, small);
         // the search field (lit while it takes the keys), the items
         let on = self.inv_tab == SEARCH;
         p.rect(s[0], s[1], s[2], s[3], [0.01, 0.03, 0.06, 1.0], 0);
@@ -922,6 +969,16 @@ impl App {
         }
         if l.list.is_empty() {
             p.text_px(l.view[0], l.view[1] + 8.0, &format!("Nothing named '{q}'"), dim, small);
+        }
+        // a thin scrollbar in the margin right of the items, when they do not all fit
+        let rows = all.div_ceil(VCOLS).max(1);
+        if rows > l.vrows {
+            let v = l.view;
+            let track = [v[0] + v[2] + 5.0, v[1], 3.0, v[3]];
+            p.rect(track[0], track[1], track[2], track[3], [1.0, 1.0, 1.0, 0.06], 0);
+            let shown = l.vrows as f32 / rows as f32;
+            let at = (self.dock_from() as f32 / rows as f32).min(1.0 - shown);
+            p.rect(track[0], track[1] + track[3] * at, track[2], (track[3] * shown).max(10.0), [CYAN[0], CYAN[1], CYAN[2], 0.8], 0);
         }
         // the recipe shown: its pattern from the top left of a 3 x 3, red where the slots hold none of a cell's
         // items; its lines under it
@@ -969,7 +1026,9 @@ impl App {
                             let b = [pt[0] + col as f32 * (PSIZE + VGAP), pt[1] + row as f32 * (PSIZE + VGAP), PSIZE, PSIZE];
                             let cell = (row < r.h && col < r.w).then(|| r.cells[row * r.w + col].as_ref()).flatten();
                             let has = cell.and_then(carried);
-                            p.rect(b[0], b[1], b[2], b[3], if cell.is_some() && has.is_none() { RED } else { [0.07, 0.1, 0.15, 1.0] }, 0);
+                            // (creative lacks nothing: no red)
+                            let lacks = cell.is_some() && has.is_none() && self.crafting();
+                            p.rect(b[0], b[1], b[2], b[3], if lacks { RED } else { [0.07, 0.1, 0.15, 1.0] }, 0);
                             edge(p, b, [1.0, 1.0, 1.0, 0.1]);
                             // a cell of alternatives shows the one carried, else each in turn
                             if let Some(any) = cell {
@@ -1245,7 +1304,7 @@ fn a_tooltip_stands_beside_its_slot_inside_the_panel() {
     // sizes, fits neither beside; it stands above (or below) its slot, inside the window, never over the slot
     for (lw, lh) in [(640.0 / 3.0, 120.0), (1280.0 / 1.5, 480.0), (1280.0, 720.0)] {
         for screen in [Screen::Creative, Screen::Inventory, Screen::Bench] {
-            let l = layout(lw, lh, screen, &[], 0, items::ROWS_AT, None);
+            let l = layout(lw, lh, screen, (&[], 0), (&[], 0), items::ROWS_AT, None);
             let hot: Vec<[f32; 4]> = l.spots.iter().filter(|s| s.0 == Holder::Ape && (s.1 as usize) < items::HOTBAR).map(|s| s.2).collect();
             for b in [hot[0], hot[4], hot[8]] {
                 let (w, h) = (300.0, 44.0);
