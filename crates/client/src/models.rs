@@ -462,8 +462,10 @@ pub struct Models {
     pub hand: u32,
     /// The players' figures this frame (ADR 0209), and this player's look: its bare arm's model.
     pub figures: Vec<Figure>,
-    /// The bodies of the dead to draw this frame (ADR 0231).
+    /// The bodies of the dead to draw this frame (ADR 0231), and where each lay last drawn: the middle of its box
+    /// in its frame (x its right, y up, z its look; from its feet), by (a figure, id).
     pub corpses: Vec<Corpse>,
+    pub corpse_mids: std::collections::BTreeMap<(bool, u32), Vec3>,
     pub look: String,
     /// The looks a player can have (ADR 0209), in the order of their names: the same list on every client.
     pub looks: Vec<String>,
@@ -539,6 +541,7 @@ impl Models {
             hand: 0,
             figures: Vec::new(),
             corpses: Vec::new(),
+            corpse_mids: Default::default(),
             look: FIGURE.into(),
             looks: Vec::new(),
             states: Default::default(),
@@ -938,6 +941,7 @@ impl Models {
         // the dead (ADR 0231): toppled about the edge of their box they fall towards, limbs slack, at rest pose
         // (the edge by id: half fall left, half right)
         let mut limp: std::collections::BTreeMap<(usize, usize), (u32, f32)> = std::collections::BTreeMap::new();
+        self.corpse_mids.clear();
         for c in &self.corpses {
             let Some(m) = by_name(&c.model).or_else(|| if c.figure { by_name(FIGURE) } else { None }) else { continue };
             let (Some(&(cam, turn)), Some(b)) = (cams.get(c.body), world.bodies.get(c.body)) else { continue };
@@ -950,15 +954,17 @@ impl Models {
             let z = (c.fwd - up * c.fwd.dot(up)).normalize_or(up.any_orthonormal_vector());
             let f = (DMat4::from_mat3(turn) * DMat4::from_cols(up.cross(z).extend(0.0), up.extend(0.0), z.extend(0.0), (c.feet - cam).extend(1.0))).as_mat4();
             // the model's floor centre on the feet
-            let (fit, half) = if c.figure {
+            let fit = if c.figure {
                 let k = engine::phys::HEIGHT as f32 / (hi.y - lo.y).max(1e-3);
-                (Mat4::from_scale(Vec3::splat(k)) * Mat4::from_translation(-Vec3::new((lo.x + hi.x) * 0.5, lo.y, (lo.z + hi.z) * 0.5)), (hi.x - lo.x) * 0.5 * k)
+                Mat4::from_scale(Vec3::splat(k)) * Mat4::from_translation(-Vec3::new((lo.x + hi.x) * 0.5, lo.y, (lo.z + hi.z) * 0.5))
             } else {
-                (Mat4::from_scale(Vec3::splat(c.scale)) * Mat4::from_translation(-FLOOR), (hi.x - lo.x) * 0.5 * c.scale)
+                Mat4::from_scale(Vec3::splat(c.scale)) * Mat4::from_translation(-FLOOR)
             };
+            // the edge of its box on the side it falls to, from its feet
             let side = if c.id % 2 == 0 { 1.0 } else { -1.0 };
-            let edge = Vec3::X * side * half;
+            let edge = Vec3::X * fit.transform_point3(if side > 0.0 { hi } else { lo }).x;
             let fall = Mat4::from_translation(edge) * Mat4::from_rotation_z(-side * topple(c.t)) * Mat4::from_translation(-edge);
+            self.corpse_mids.insert((c.figure, c.id), (fall * fit).transform_point3((lo + hi) * 0.5));
             let whole = f * fall * fit;
             limp.insert((m, inst[m].len()), (c.id, c.t));
             inst[m].push((None, 0.0, whole, c.body as u32, 1.0));

@@ -1162,7 +1162,8 @@ impl App {
         } else {
             // where the camera is drawn (eased between two physics steps), not the last step's raw place: else the
             // shadow runs a step ahead of its body and trails it in a fast flight (the review of ADR 0119)
-            let me = (self.run == "play" && self.home() != Menu::Title).then(|| (self.globe.id, eye.pos - eye.up * self.eye_h(), eye.fwd));
+            // (the dead cast none: their bodies lie, ADR 0231)
+            let me = (self.run == "play" && self.home() != Menu::Title && self.dead.is_none()).then(|| (self.globe.id, eye.pos - eye.up * self.eye_h(), eye.fwd));
             let extra: usize = self.args.get("bodies", 0usize);
             let side = up.any_orthonormal_vector();
             let fake = (0..extra).map(|k| {
@@ -1173,7 +1174,9 @@ impl App {
             });
             // (the others where their figures are drawn, eased between the rosters, ADR 0209)
             let at = Instant::now();
-            let eased = self.globe.others.iter().cloned().map(|mut o| {
+            let (me_id, dead) = (self.globe.id, self.dead.is_some());
+            let alive = |o: &&engine::net::Player| !(o.id == me_id && dead) && self.seen.get(&o.id).is_none_or(|s| s.hurt < 255);
+            let eased = self.globe.others.iter().filter(alive).cloned().map(|mut o| {
                 if let Some((feet, fwd, _)) = self.seen.get(&o.id).map(|s| s.at(at)) {
                     (o.pos, o.fwd) = (feet.to_array(), fwd.as_vec3().to_array());
                 }
@@ -1265,7 +1268,8 @@ impl App {
             });
         }
         self.models.figures = figures;
-        self.models.corpses = lying(&mut self.corpses, &self.world, &mut self.fx, now);
+        let lain = lying(&mut self.corpses, &self.world, &mut self.fx, &self.models.corpse_mids, now);
+        self.models.corpses = lain;
         self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| crate::models::Hand { item: n.as_deref(), swing }), &herd, &mut self.fx, &mut self.audio);
         self.models.upload(&gpu.queue, &gpu.mpieces);
         // the lamps: gathered again when they change or every 10 frames, placed and gridded every frame
@@ -1852,6 +1856,10 @@ impl crate::app::App {
                     (feet, fwd)
                 };
                 let model = if *by == self.globe.id { self.models.look.clone() } else { look };
+                // its live figure goes now, not at the next `Near` (the next after its respawn shows it again)
+                if let Some(s) = self.seen.get_mut(by) {
+                    s.hurt = 255;
+                }
                 crate::models::Corpse { model, figure: true, id: *by, body: self.world.frame_at(feet), feet, fwd, scale: 1.0, t: 0.0 }
             }
             _ => return,
@@ -2200,7 +2208,8 @@ pub(crate) fn gpu_r0(b: &engine::world::Body) -> f64 {
 }
 
 /// The bodies lying at `now` (ADR 0231); one lain `models::CORPSE_S` is gone in a puff of white at its middle.
-fn lying(corpses: &mut Vec<(crate::models::Corpse, Instant)>, world: &engine::world::World, fx: &mut fx::Fx, now: Instant) -> Vec<crate::models::Corpse> {
+/// `mids`: where each was last drawn lying, its middle in its own frame (`models::Models::corpse_mids`).
+fn lying(corpses: &mut Vec<(crate::models::Corpse, Instant)>, world: &engine::world::World, fx: &mut fx::Fx, mids: &std::collections::BTreeMap<(bool, u32), glam::Vec3>, now: Instant) -> Vec<crate::models::Corpse> {
     let mut out = Vec::new();
     for (mut c, at) in std::mem::take(corpses) {
         c.t = now.duration_since(at).as_secs_f32();
@@ -2211,7 +2220,9 @@ fn lying(corpses: &mut Vec<(crate::models::Corpse, Instant)>, world: &engine::wo
         }
         let Some(b) = world.bodies.get(c.body) else { continue };
         let up = (c.feet - b.centre).normalize_or(DVec3::Z);
-        let mid = c.feet + up * (0.25 * c.scale as f64);
+        let z = (c.fwd - up * c.fwd.dot(up)).normalize_or(up.any_orthonormal_vector());
+        let m = mids.get(&(c.figure, c.id)).copied().unwrap_or(glam::Vec3::Y * 0.25 * c.scale).as_dvec3();
+        let mid = c.feet + up.cross(z) * m.x + up * m.y + z * m.z;
         let floor = b.layer_r(world.block_at(c.feet).pos.z as f64);
         fx.play(fx::id("poof"), &fx::At::point(c.body as u8, mid - b.centre, DVec3::ZERO, floor));
     }
