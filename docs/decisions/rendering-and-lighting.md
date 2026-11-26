@@ -29,8 +29,8 @@ and water are in `sky-weather-and-water.md`.
 - Taste calls made by default, open to the developer: the held lamp is as strong as the placed one [0098]; the
   sun-set fade is 7 degrees wide [0038, the developer answered "the sun dimming is fine"].
 - No seams: the cracks' lines along rock edges and the bedding grooves across rock faces are not drawn
-  (F9 2026-11-26_14-47-28, "remove the seams feature") [draft]. Hafted tools are held with the head ahead
-  (F9 2026-11-26_15-03-34) [draft].
+  (F9 2026-11-26_14-47-28, "remove the seams feature") [0233]. Hafted tools are held with the head ahead
+  (F9 2026-11-26_15-03-34) [0233].
 - The star drift when flying is left physical (13.5 degrees a second at 1 km/s); a damping setting would be a fake
   [0072].
 
@@ -285,7 +285,7 @@ Players' bodies are shadow proxies in the traced scene (`crates/client/src/proxy
   `clouds.wgsl` by a test) [0098, base amended 0105].
 - Cost of these fixes: none measurable (the composite's `screen` stage went 1.03 to 0.82 ms); no speed-debt row [0098].
 
-## View model, tools in hand, the sun's glint, no seams [draft, 2026-11-26]
+## View model, tools in hand, the sun's glint, no seams [0233, 2026-11-26]
 
 - **The view model in front:** the first person's held item and bare arm (`Piece::_p[1]` = 1, models.rs) have their
   depth squeezed into the nearest tenth of the reversed-z range in `vs_model` (`z' = 0.9 w + 0.1 z`: drawn as if
@@ -321,7 +321,7 @@ Players' bodies are shadow proxies in the traced scene (`crates/client/src/proxy
 
 ## No longer holds
 
-- The cracks' and bedding planes' lines on rock faces (0094's look): no longer drawn, [draft, 2026-11-26].
+- The cracks' and bedding planes' lines on rock faces (0094's look): no longer drawn [0233, 2026-11-26].
 
 - 0022's "no axial tilt" and its orbit numbers (moon at 2.83 planet radii, 40 degree inclination, 20 minute day):
   replaced by 0041 (30 minute day, 2 degree inclination, Luna moved out), 0055 (tilt) and 0027; see bodies-and-orbits.md.
