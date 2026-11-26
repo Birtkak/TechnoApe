@@ -11,6 +11,7 @@ pub mod creatures;
 pub mod edit;
 pub mod events;
 pub mod herds;
+pub mod hydro;
 pub mod fall;
 pub mod fluids;
 pub mod furnace;
