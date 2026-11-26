@@ -513,9 +513,23 @@ kept as a delta, and not ticked when nobody is near. Design: `docs/design/creatu
   own cry stays `vitals_in`'s.
 - Blocks: a break to air also plays `vanish` (the block shrinking out of its cell over 0.15 s); `grow`, a placed
   block, pops from 0.6 past full (1.06) and back over its 0.1 s.
-- Open: a killing blow is silent and shows no flinch (the animal is gone in the tick it is struck; the review);
-  how the wounds, flinch and pop look in motion (the developer judges them with the GIF capture);
+- Open: how the wounds, flinch and pop look in motion (the developer judges them with the GIF capture);
   wounds that bleed, close or follow where a hit landed; another cry per kind (the voice rows).
+
+### The dead fall and go [0231, 2026-11-26]
+- The developer asked: a dead animal or player ragdolls for 3 s, then is gone in small white particles at its
+  middle. A kill is `Event::Killed { id, kind, at, pos, fwd }` (appended; sent as the other events, to those
+  within `PERCEIVE`), pushed by the server's hit; a player's death is the `Died` it already had, now also on
+  `/hurt` (it was missing there). The killed animal cries (the "hurt" row) where it fell.
+- The client draws the body (`models::Corpse`) where it was last drawn: at rest pose, toppled a quarter turn
+  about the edge of its box it falls to (by id, left or right), faster as it falls and bouncing up to 10 degrees
+  (`topple`), its parts but the roots going slack about their pivots towards angles of their own (`go_limp`),
+  with the wounds of one at death. A dead player's live figure is not drawn while its hurt is 255 (or, for this
+  player, while dead). After `CORPSE_S` = 3 s the `poof` row plays at its middle: 28 white squares, drifting.
+- Not a physics ragdoll: a made-up fall, no collision with the ground beyond its own box, no slope, no pile-up.
+  Alternatives rejected: the rigid-body solver of ADR 0227 for parts (bodies are blocks there, the server's; a
+  corpse is presentation only).
+- Open: whether this fall reads as a ragdoll (the developer's call, with a GIF); a body on a slope or in water.
 
 ## No longer holds
 

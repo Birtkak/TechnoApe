@@ -267,6 +267,8 @@ impl Server {
                         let name = if c.player.name.is_empty() { "?".to_string() } else { c.player.name.clone() };
                         if c.vitals.hurt(n.min(255) as u8, || format!("{name} was hurt by a command")) {
                             let line = c.vitals.dead.clone().unwrap_or_default();
+                            // an event as every death is (ADR 0231: its body falls)
+                            self.died(&line);
                             self.say(line);
                             return "you died".into();
                         }
