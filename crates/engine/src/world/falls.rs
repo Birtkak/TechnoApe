@@ -11,6 +11,9 @@ const FALL_STEP: usize = 8;
 /// The most columns a fall lake may have to be stored. shortcut: a bigger one stays generated (its fall unseen);
 /// store its part near the sill when lakes that large spill over drops.
 const FALL_COLS: usize = 60_000;
+/// The steps of storing fall lakes (`World::work_falls`) the server does a tick: a step a lake column found or
+/// stored, about 30 us of the play build, so some 12 ms of a 50 ms tick; lake 816 (45,000 columns) takes 11 s.
+pub const FALL_WORK: usize = 400;
 
 impl World {
     /// Stores every lake within `FALL_REACH` of a point of `at` that spills over a drop (`FALL_M`), whole, once: its
@@ -72,45 +75,94 @@ impl World {
         }
     }
 
-    /// Stores lake `acct`, of which column c holds water, if it spills over a drop (`store_falls`).
+    /// Starts storing lake `acct`, of which column c holds water, if it spills over a drop (`store_falls`): a job
+    /// `work_falls` does a few columns a tick, so the tick never stalls on a big lake. It is held (`Liquids::falls`)
+    /// from the start, so nothing gives its stored columns back while the job runs.
     fn store_fall(&mut self, map: &Map, acct: u32, c: Col) {
-        {
-            let cols = if falls_over(map, acct) { self.lake_cols(c, FALL_COLS) } else { None };
-            let Some(cols) = cols else {
-                self.water.falls.insert(acct, false);
-                return;
-            };
+        if !falls_over(map, acct) {
+            self.water.falls.insert(acct, false);
+            return;
+        }
+        self.water.falls.insert(acct, true);
+        let (lo, top) = self.ground().generated(c);
+        // (a lake that holds more than generation's water stands over its sills already: a save's, its head kept,
+        // only its pours set again; one saved before its job ended holds no more, and is lifted)
+        let fresh = self.water.column(c).map_or(true, |ns| ns.map(|n| n.water).sum::<i64>() <= top - lo);
+        let seen = std::iter::once((c, ())).collect();
+        self.fall_jobs.push(FallJob { acct, c, top, fresh, cols: vec![c], seen, bfs: 0, mat: 0, fed: Vec::new(), wake: Vec::new(), shore: Vec::new(), width: 0 });
+    }
+
+    /// Works the fall jobs (`store_fall`) for `budget` steps, a step a lake column found or stored (about 30 us of
+    /// the play build); whether any is left. By count, not time, so a replay steps the same.
+    pub fn work_falls(&mut self, mut budget: usize) -> bool {
+        while budget > 0 && !self.fall_jobs.is_empty() {
+            let Some(map) = self.bodies[0].map().cloned() else { return true };
+            let mut j = self.fall_jobs.remove(0);
             let World { bodies, edits, water, sky, time, .. } = self;
             let g = Solid::at(bodies, edits, sky, *time);
-            let top = g.generated(c).1;
-            // (stored already: a save's, its head kept; only its pours are set again)
-            let fresh = water.column_open(c).is_none();
-            let mut fed: Vec<u32> = Vec::new();
-            for &c in &cols {
+            // its columns, by their four neighbours (generation's water of its account)
+            let wet = |c: Col| {
+                let (lo, hi) = g.generated(c);
+                lo < hi && g.reach(c) == j.acct
+            };
+            while budget > 0 && j.bfs < j.cols.len() {
+                for d in g.neighbours(j.cols[j.bfs]).into_iter().flatten() {
+                    if !j.seen.contains_key(&d) && wet(d) {
+                        j.seen.insert(d, ());
+                        j.cols.push(d);
+                    }
+                }
+                j.bfs += 1;
+                budget -= 1;
+            }
+            if j.cols.len() > FALL_COLS {
+                // shortcut: a bigger one stays generated (its fall unseen); store its part near the sill when lakes
+                // that large spill over drops
+                water.falls.insert(j.acct, false);
+                continue;
+            }
+            // stored, with its dry shore; a river over the lake's level that runs into it is woken, so its open end
+            // upstream pours its flow in (one passing by on higher ground does not feed it); and the sills' width
+            let surface = |d: Col| g.gaps(d).last().map_or(i64::MAX, |&(f, _)| (f as i64 * U).max(g.generated(d).1));
+            while budget > 0 && j.bfs == j.cols.len() && j.mat < j.cols.len() {
+                let c = j.cols[j.mat];
                 water.materialize(&g, c);
                 for d in g.neighbours(c).into_iter().flatten() {
                     water.materialize(&g, d);
-                    // a river over the lake's level: its open end upstream pours its flow in from the next step
+                    if j.seen.contains_key(&d) {
+                        continue;
+                    }
                     let (lo, hi) = g.generated(d);
                     let r = g.reach(d);
-                    // (a river that runs into it: one passing by on higher ground does not feed it)
-                    if lo < hi && hi > top && r != acct && map.lines.reaches.get(r as usize).is_some_and(|x| x.down == acct) {
-                        water.wake_col(d);
-                        if !fed.contains(&r) {
-                            fed.push(r);
+                    if lo < hi && hi > j.top && r != j.acct && map.lines.reaches.get(r as usize).is_some_and(|x| x.down == j.acct) {
+                        j.wake.push(d);
+                        if !j.fed.contains(&r) {
+                            j.fed.push(r);
                         }
                     }
+                    j.shore.push(c);
+                    if surface(d) == j.top && g.neighbours(d).into_iter().flatten().any(|x| !j.seen.contains_key(&x) && surface(x) < j.top) {
+                        j.width += 1;
+                    }
                 }
+                j.mat += 1;
+                budget -= 1;
             }
+            if j.mat < j.cols.len() {
+                self.fall_jobs.insert(0, j);
+                return true;
+            }
+            // (its rivers woken only now, the lake whole: none pours into part of it while the job runs)
+            j.wake.iter().for_each(|&d| water.wake_col(d));
             // the rest of its through-flow (its outlet's baked flow) where its other inflows end, by their flow
             let l = &map.lines;
             let flow = |r: u32, end: bool| l.reaches.get(r as usize).and_then(|r| if end { r.segs.last() } else { r.segs.first() }).map_or(0.0, |&k| l.segs[k as usize].q[end as usize] as f64);
             let base = crate::weather::BASE * U as f64;
-            let out = flow(l.reaches[acct as usize].down, false) * base - fed.iter().map(|&r| flow(r, true) * base).sum::<f64>();
-            let ins: Vec<(Col, f64)> = (0..l.reaches.len() as u32).filter(|&r| l.reaches[r as usize].down == acct && !fed.contains(&r)).filter_map(|r| {
+            let out = flow(l.reaches[j.acct as usize].down, false) * base - j.fed.iter().map(|&r| flow(r, true) * base).sum::<f64>();
+            let ins: Vec<(Col, f64)> = (0..l.reaches.len() as u32).filter(|&r| l.reaches[r as usize].down == j.acct && !j.fed.contains(&r)).filter_map(|r| {
                 let k = *l.reaches[r as usize].segs.last()?;
-                let (f, i, j) = bodies[0].locate(l.segs[k as usize].b.normalize());
-                let near = cols.iter().filter(|d| d.face() as usize == f).min_by_key(|d| (d.i() - i as i32).pow(2) + (d.j() - j as i32).pow(2)).copied().unwrap_or(c);
+                let (f, i, jj) = bodies[0].locate(l.segs[k as usize].b.normalize());
+                let near = j.cols.iter().filter(|d| d.face() as usize == f).min_by_key(|d| (d.i() - i as i32).pow(2) + (d.j() - jj as i32).pow(2)).copied().unwrap_or(j.c);
                 Some((near, flow(r, true)))
             }).collect();
             let sum: f64 = ins.iter().map(|x| x.1).sum();
@@ -118,39 +170,27 @@ impl World {
             // passes its through-flow (a broad-crested weir: 1.5 times the critical depth of the flow a metre of
             // the sills' width), so it is lifted to it, counted as poured (the water a running lake holds over its
             // lip), and its shore is woken: the fall runs from the first step instead of after the lake has filled
-            let lake: FxMap<Col, ()> = cols.iter().map(|&d| (d, ())).collect();
-            let surface = |d: Col| g.gaps(d).last().map_or(i64::MAX, |&(f, _)| (f as i64 * U).max(g.generated(d).1));
-            let mut shore: Vec<Col> = Vec::new();
-            let mut width = 0;
-            for &d in &cols {
-                for e in g.neighbours(d).into_iter().flatten().filter(|e| !lake.contains_key(e)) {
-                    shore.push(d);
-                    if surface(e) == top && g.neighbours(e).into_iter().flatten().any(|x| !lake.contains_key(&x) && surface(x) < top) {
-                        width += 1;
-                    }
-                }
-            }
-            let q = out.max(0.0) / U as f64 / width.max(1) as f64;
+            let q = out.max(0.0) / U as f64 / j.width.max(1) as f64;
             let head = ((1.5 * (q * q / g.g(0)).cbrt()) * U as f64).round() as i64;
             // (in the water cycle the coarse land feeds it, `Liquids::inlets`: nothing is lifted or poured from nowhere)
             let cycle = self.bodies[0].gen >= crate::world::WATER_CYCLE;
-            if fresh && width > 0 && head > 0 && !cycle {
-                for &d in &cols {
+            if j.fresh && j.width > 0 && head > 0 && !cycle {
+                for &d in &j.cols {
                     if let Some(a) = water.column_open(d) {
                         water.lift(a, head);
                     }
                 }
-                shore.iter().for_each(|&d| water.wake_col(d));
+                j.shore.iter().for_each(|&d| water.wake_col(d));
             }
             if out > 0.0 && !cycle {
                 if sum > 0.0 {
                     water.pours.extend(ins.iter().map(|&(d, q)| (d, (out * q / sum).round() as i64)));
                 } else {
-                    water.pours.push((c, out.round() as i64));
+                    water.pours.push((j.c, out.round() as i64));
                 }
             }
-            water.falls.insert(acct, true);
         }
+        !self.fall_jobs.is_empty()
     }
 
     /// The columns the lake over column c holds (generation's water of c's account), by their four neighbours; None
@@ -180,6 +220,23 @@ impl World {
         }
         Some(out)
     }
+}
+
+/// A lake being stored (`World::store_fall`): its columns found by their neighbours (`bfs` of them looked round),
+/// then stored (`mat` of them), then fed and lifted.
+pub(crate) struct FallJob {
+    acct: u32,
+    c: Col,
+    top: i64,
+    fresh: bool,
+    cols: Vec<Col>,
+    seen: FxMap<Col, ()>,
+    bfs: usize,
+    mat: usize,
+    fed: Vec<u32>,
+    wake: Vec<Col>,
+    shore: Vec<Col>,
+    width: usize,
 }
 
 /// Whether lake `acct` of `map` spills over a drop: its outlet river starts `FALL_M` or more under its level.

@@ -38,7 +38,7 @@ const CRAFT2_W: f32 = 2.0 * (SIZE + GAP) - GAP + 34.0 + SIZE;
 const VSIZE: f32 = 40.0;
 const VGAP: f32 = 4.0;
 pub(crate) const VROWS: usize = 7;
-const PSIZE: f32 = 36.0;
+const PSIZE: f32 = 36.0; // its icon 2 px in: 32 px, from where a cube shows its whole painting
 const VPAD: f32 = 16.0;
 /// The viewer's width for `cols` items a row (the Item list width setting; bugs/2026-11-26_15-02-59).
 fn dock_w(cols: usize) -> f32 {
@@ -49,6 +49,8 @@ pub(crate) fn viewer_cols(right: f32, x: f32) -> f64 {
     ((right - x - 2.0 * VPAD + VGAP) / (VSIZE + VGAP)).round() as f64
 }
 const TEXT_LINES: usize = 5;
+/// The card's small text: its tabs, pages and Back.
+const CARD_PX: f32 = hud::PX * 0.75;
 const TEXT_LH: f32 = 18.0;
 /// A block window: the room between its own part's inset and the player's slots under it.
 const OWN_GAP: f32 = 12.0;
@@ -100,6 +102,14 @@ pub(crate) struct Layout {
     pub list: Vec<(u16, [f32; 4])>,
     pub view: [f32; 4],
     pub pattern: [f32; 4],
+    /// The card's parts (JEI's, 2026-11-26): its Recipes and Uses tabs, the pages' arrows (before, next), Back,
+    /// the 3 x 3 squares of its inputs (a work's in the first row), its output, and the station it needs.
+    pub card_tabs: [[f32; 4]; 2],
+    pub pages: [[f32; 4]; 2],
+    pub back: [f32; 4],
+    pub cells: [[f32; 4]; 9],
+    pub out_card: [f32; 4],
+    pub station: [f32; 4],
     pub fill: [f32; 4],
     pub text: [f32; 4],
     /// The viewer's rows of items in view, its items a row, and the grip on its left edge that drags its width.
@@ -260,6 +270,18 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
         l.fill = [vx + pw3 + 12.0, l.pattern[1] + pw3 - 30.0, vw - pw3 - 12.0, 30.0];
     }
     l.text = [vx, l.pattern[1] + pw3 + 10.0, vw, TEXT_LINES as f32 * TEXT_LH];
+    // the card: its tabs and pages in the heading's row, its squares, the arrow's room, the output in the middle
+    // row with the station over it, Back at the right of the name's line
+    let pt = l.pattern;
+    let (ty, tw) = (pt[1] - HEAD - 2.0, |s: &str| s.len() as f32 * hud::ADV * CARD_PX + 12.0);
+    l.card_tabs = [[vx, ty, tw("Recipes"), 20.0], [vx + tw("Recipes") + 4.0, ty, tw("Uses"), 20.0]];
+    l.pages = [[vx + vw - 18.0 - 56.0 - 18.0, ty, 18.0, 20.0], [vx + vw - 18.0, ty, 18.0, 20.0]];
+    for (k, c) in l.cells.iter_mut().enumerate() {
+        *c = [vx + (k % 3) as f32 * (PSIZE + VGAP), pt[1] + (k / 3) as f32 * (PSIZE + VGAP), PSIZE, PSIZE];
+    }
+    l.out_card = [vx + pw3 + 34.0, pt[1] + PSIZE + VGAP, PSIZE, PSIZE];
+    l.station = [vx + pw3 + 34.0, pt[1], PSIZE, PSIZE];
+    l.back = [vx + vw - tw("< Back"), l.text[1] + (TEXT_LINES - 1) as f32 * TEXT_LH - 3.0, tw("< Back"), 18.0];
     l.hot = [hx, hot_y, wide, SIZE];
     for k in 0..items::HOTBAR {
         l.spots.push((Holder::Ape, k as u16, [hx + k as f32 * step, hot_y, SIZE, SIZE]));
@@ -448,6 +470,86 @@ fn the_viewers_text_wraps_between_words() {
     assert_eq!(wrap("abcdefgh", 4), ["abcd"]);
 }
 
+/// A card of the viewer (JEI's, the developer 2026-11-26): a grid recipe or a furnace's work, by its index in
+/// `RECIPES.rows` or `RECIPES.works`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Card {
+    Craft(usize),
+    Work(usize),
+}
+
+/// Every way `item` is made: its grid recipes, then the furnace works that give it.
+pub(crate) fn recipes_of(item: u16) -> Vec<Card> {
+    let crafts = RECIPES.rows.iter().enumerate().filter(|r| r.1.out.0 == item).map(|r| Card::Craft(r.0));
+    crafts.chain(RECIPES.works.iter().enumerate().filter(|w| w.1.out.0 == item).map(|w| Card::Work(w.0))).collect()
+}
+
+/// Every recipe `item` goes into: a grid recipe with it in a cell, a work taking it in, as the second metal or as
+/// the mould.
+pub(crate) fn uses_of(item: u16) -> Vec<Card> {
+    let crafts = RECIPES.rows.iter().enumerate().filter(|r| r.1.cells.iter().flatten().any(|c| c.contains(&item))).map(|r| Card::Craft(r.0));
+    let takes = |w: &engine::recipes::Work| w.input.0 == item || w.with.is_some_and(|x| x.0 == item) || w.mould == Some(item);
+    crafts.chain(RECIPES.works.iter().enumerate().filter(|w| takes(w.1)).map(|w| Card::Work(w.0))).collect()
+}
+
+/// Where the viewer is (JEI's): the item shown, its recipes or its uses, the card in view, and the way back.
+#[derive(Default, Debug, Clone)]
+pub(crate) struct Shown {
+    pub item: Option<u16>,
+    pub uses: bool,
+    pub page: usize,
+    back: Vec<(u16, bool, usize)>,
+}
+
+/// How far back the viewer remembers.
+const BACK_MAX: usize = 32;
+
+impl Shown {
+    /// `item`'s recipes (`uses`: its uses) from their first card; what was shown kept for Back. The same view again
+    /// keeps its page.
+    pub(crate) fn show(&mut self, item: u16, uses: bool) {
+        if let Some(i) = self.item {
+            if (i, self.uses) == (item, uses) {
+                return;
+            }
+            if self.back.len() == BACK_MAX {
+                self.back.remove(0);
+            }
+            self.back.push((i, self.uses, self.page));
+        }
+        (self.item, self.uses, self.page) = (Some(item), uses, 0);
+    }
+
+    /// The view before this one, on the page it was left on; false when there is none.
+    pub(crate) fn back(&mut self) -> bool {
+        let Some((i, u, k)) = self.back.pop() else { return false };
+        (self.item, self.uses, self.page) = (Some(i), u, k);
+        true
+    }
+
+    pub(crate) fn can_go_back(&self) -> bool {
+        !self.back.is_empty()
+    }
+
+    pub(crate) fn cards(&self) -> Vec<Card> {
+        self.item.map_or_else(Vec::new, |i| if self.uses { uses_of(i) } else { recipes_of(i) })
+    }
+
+    /// The card in view (the page kept inside the cards there are).
+    pub(crate) fn card(&self) -> Option<Card> {
+        let c = self.cards();
+        c.get(self.page.min(c.len().saturating_sub(1))).copied()
+    }
+
+    /// The next page (`d` 1) or the one before (-1), round.
+    pub(crate) fn turn(&mut self, d: isize) {
+        let n = self.cards().len() as isize;
+        if n > 0 {
+            self.page = (self.page as isize + d).rem_euclid(n) as usize;
+        }
+    }
+}
+
 /// The viewer's cells for a furnace's work, left to right: its input, an alloy's second input beside it, the
 /// mould last (an empty cell where it has none).
 fn work_cells(w: &engine::recipes::Work) -> Vec<Option<(u16, u16)>> {
@@ -570,12 +672,51 @@ impl App {
     /// through the ordinary moves (`fill_plan`); the cells it found nothing for are drawn red.
     pub(crate) fn fill(&mut self) {
         // a furnace's window has no grid to fill
-        let Some(r) = self.viewing.and_then(|i| RECIPES.making(i)).filter(|_| self.furnace.is_none()) else { return };
+        let Some(Card::Craft(k)) = self.recipe_view.card().filter(|_| self.furnace.is_none()) else { return };
+        let r = &RECIPES.rows[k];
         let Some((moves, lack)) = fill_plan(&self.inv, r, self.bench.is_some()) else { return };
         for (a, b, n) in moves {
             self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
         }
         self.lack = lack;
+    }
+
+    /// The card in view laid on the viewer (JEI's): each square with the item shown there, its count, and whether
+    /// the slots lack it (red, survival only): its inputs (a cell of alternatives shows the one carried, else each
+    /// in turn), then its output, then the station it needs (the workbench, the furnace hot enough).
+    pub(crate) fn card_slots(&self, l: &Layout) -> Vec<([f32; 4], u16, u16, bool)> {
+        let t = self.start.elapsed().as_secs() as usize;
+        let mut v = Vec::new();
+        match self.recipe_view.card() {
+            None => {}
+            Some(Card::Craft(k)) => {
+                let r = &RECIPES.rows[k];
+                let carried = |any: &Vec<u16>| any.iter().copied().find(|&i| items::count(&self.inv, i) > 0 || engine::recipes::grid(&self.inv).contains(&Some(i)));
+                for (j, cell) in r.cells.iter().enumerate() {
+                    if let Some(any) = cell {
+                        let has = carried(any);
+                        v.push((l.cells[j / r.w * 3 + j % r.w], has.unwrap_or(any[t % any.len()]), 1, has.is_none() && self.crafting()));
+                    }
+                }
+                v.push((l.out_card, r.out.0, r.out.1, false));
+                if let Some(b) = ITEMS.named("workbench").filter(|_| r.bench()) {
+                    v.push((l.station, b, 1, false));
+                }
+            }
+            Some(Card::Work(k)) => {
+                let w = &RECIPES.works[k];
+                for (j, it) in work_cells(w).into_iter().enumerate() {
+                    if let Some((i, n)) = it {
+                        v.push((l.cells[j], i, n, false));
+                    }
+                }
+                v.push((l.out_card, w.out.0, w.out.1, false));
+                if let Some(f) = RECIPES.furnaces.iter().find(|f| f.top >= w.heat) {
+                    v.push((l.station, f.block, 1, false));
+                }
+            }
+        }
+        v
     }
 
     /// The nearest pile in reach of the feet, if any.
@@ -655,14 +796,39 @@ impl App {
             (self.inv_tab, self.inv_scroll, self.dock_scroll) = (SEARCH, 0, 0);
             return;
         }
+        // the viewer's card (JEI's): its tabs, its pages, Back, and any item on it (its recipes, a right click its uses)
+        if let Some(k) = l.card_tabs.iter().position(|b| inside(*b, p)) {
+            if let Some(i) = self.recipe_view.item {
+                self.recipe_view.show(i, k == 1);
+                self.lack.clear();
+            }
+            return;
+        }
+        if let Some(k) = l.pages.iter().position(|b| inside(*b, p)).filter(|_| self.recipe_view.cards().len() > 1) {
+            self.recipe_view.turn(if k == 0 { -1 } else { 1 });
+            self.lack.clear();
+            return;
+        }
+        if self.recipe_view.can_go_back() && inside(l.back, p) {
+            self.recipe_view.back();
+            self.lack.clear();
+            return;
+        }
+        if let Some(&(_, i, _, _)) = self.card_slots(&l).iter().find(|s| inside(s.0, p)) {
+            self.recipe_view.show(i, right);
+            self.lack.clear();
+            return;
+        }
         if let Some(&(id, _)) = l.list.iter().find(|v| inside(v.1, p)) {
             if self.crafting() {
-                (self.inv_tab, self.viewing, self.lack) = (0, Some(id), Vec::new());
+                self.inv_tab = 0;
+                self.recipe_view.show(id, right);
+                self.lack.clear();
                 return;
             }
             // creative (bugs/2026-11-25_20-03-16): its recipe shown and a stack of it lifted, as from the grid (a
             // right click: one; shift: into the slots); a stack held is let go there, one of the slots' gone
-            self.viewing = Some(id);
+            self.recipe_view.show(id, false);
             match self.lifted.take() {
                 Some((fh, fi, n)) if fh != Holder::Grid => self.send_items((fh, fi), (Holder::Grid, 0), n),
                 Some(_) => {}
@@ -817,6 +983,7 @@ impl App {
     /// under small headings, the slots and what they hold (pictures of their models where there are some),
     /// survival's ape, the lifted stack at the pointer and a tooltip on the one under it.
     pub(crate) fn inv_draw(&self, out: &mut hud::Paint, season: (f64, f64)) {
+        self.guide.hovered.set(None);
         let l = self.inv_layout();
         // drawn on a canvas 1 / k as large over the same screen: all of it smaller when the UI is small
         let mut scaled = hud::Paint::new(out.w / l.k, out.h / l.k);
@@ -981,19 +1148,25 @@ impl App {
         } else if let Some((h, s, b, room)) = hover.map(|(h, s, b)| (h, s, b, l.panel)).or_else(|| {
             // an item of the viewer (marked Ground: no slot holds it): its name and what a click does, beside it
             l.list.iter().find(|v| inside(v.1, pointer)).map(|&(id, b)| (Holder::Ground, Stack::new(id, 1), b, [0.0, 0.0, p.w, p.h]))
+        }).or_else(|| {
+            // an item on the viewer's card (JEI's): the same, a click its recipes
+            self.card_slots(l).into_iter().find(|v| inside(v.0, pointer)).map(|v| (Holder::Ground, Stack::new(v.1, v.2), v.0, [0.0, 0.0, p.w, p.h]))
         }) {
             let name = ITEMS.name(s.item);
+            let on_card = self.card_slots(l).iter().any(|v| inside(v.0, pointer));
+            self.guide.hovered.set(Some(s.item));
+            let guide = self.guide_tip(s.item);
             let more = if h == Holder::Ground {
-                Some(match (self.crafting(), RECIPES.making(s.item).is_some() || RECIPES.work_making(s.item).is_some()) {
+                Some(match (self.crafting() || on_card, RECIPES.making(s.item).is_some() || RECIPES.work_making(s.item).is_some()) {
                     (false, _) => "click: a stack  right: one  shift: to the slots".to_string(),
-                    (true, true) => "click: how it is made".to_string(),
-                    (true, false) => "click: where it comes from".to_string(),
+                    (true, true) => "click: recipes  right: uses".to_string(),
+                    (true, false) => "click: where it comes from  right: uses".to_string(),
                 })
             } else {
                 tip(h, s)
             };
             // the row's own lines (its `tip`, each in its colour), then what the slot says
-            let lines: Vec<([f32; 4], &str)> = ITEMS.tip(s.item).iter().map(|t| items::tip_line(t)).map(|(c, t)| ([c[0], c[1], c[2], 1.0], t)).chain(more.as_deref().map(|m| (dim, m))).collect();
+            let lines: Vec<([f32; 4], &str)> = ITEMS.tip(s.item).iter().map(|t| items::tip_line(t)).map(|(c, t)| ([c[0], c[1], c[2], 1.0], t)).chain(more.as_deref().map(|m| (dim, m))).chain(guide.as_deref().map(|g| ([1.0, 0.82, 0.35, 1.0], g))).collect();
             let w = lines.iter().map(|l| l.1.chars().count() as f32 * hud::ADV * small).fold(hud::text_width(name), f32::max) + 20.0;
             let th = hud::LINE + 8.0 + 16.0 * lines.len() as f32;
             let (x, y) = tip_place(b, w, th, room);
@@ -1048,7 +1221,6 @@ impl App {
     /// its lines under it.
     /// shortcut: a "hold to analyze" explainer for complicated items would stand in the recipe's lines.
     fn viewer_draw(&self, p: &mut hud::Paint, l: &Layout, season: (f64, f64), pointer: (f32, f32)) {
-        let head = |p: &mut hud::Paint, x: f32, y: f32, s: &str| p.text_px(x, y - 18.0, &s.to_uppercase(), [CYAN[0], CYAN[1], CYAN[2], 0.85], hud::PX * 0.75);
         let (small, dim) = (hud::PX * 0.75, [0.55, 0.62, 0.7, 0.9]);
         let faint = [0.55, 0.62, 0.7, 0.6];
         let three = self.bench.is_some();
@@ -1083,9 +1255,9 @@ impl App {
             p.text_px(s[0] + 8.0, s[1] + 8.0, &if on && caret { format!("{q}_") } else { q.clone() }, [1.0; 4], hud::PX);
         }
         for &(id, b) in &l.list {
-            let lit = inside(b, pointer) || self.viewing == Some(id);
+            let lit = inside(b, pointer) || self.recipe_view.item == Some(id);
             p.rect(b[0], b[1], b[2], b[3], if lit { [0.15, 0.23, 0.32, 1.0] } else { [0.035, 0.055, 0.085, 1.0] }, 0);
-            edge(p, b, if self.viewing == Some(id) { CYAN } else { [1.0, 1.0, 1.0, if RECIPES.making(id).is_some() || RECIPES.work_making(id).is_some() { 0.2 } else { 0.07 }] });
+            edge(p, b, if self.recipe_view.item == Some(id) { CYAN } else { [1.0, 1.0, 1.0, if RECIPES.making(id).is_some() || RECIPES.work_making(id).is_some() { 0.2 } else { 0.07 }] });
             self.icon(p, Stack::new(id, 1), b[0] + 4.0, b[1] + 4.0, VSIZE - 8.0, season, false);
         }
         if l.list.is_empty() {
@@ -1101,68 +1273,94 @@ impl App {
             let at = (self.dock_from() as f32 / rows as f32).min(1.0 - shown);
             p.rect(track[0], track[1] + track[3] * at, track[2], (track[3] * shown).max(10.0), [CYAN[0], CYAN[1], CYAN[2], 0.8], 0);
         }
-        // the recipe shown: its pattern from the top left of a 3 x 3, red where the slots hold none of a cell's
-        // items; its lines under it
+        // the card shown (JEI's, 2026-11-26): the Recipes and Uses tabs and the pages in the heading's row; the
+        // inputs, the arrow, the output with the station over it; red where the slots hold none of a cell's items;
+        // its lines under it, Back at the right of the first
         let pt = l.pattern;
         p.rect(pt[0], pt[1] - HEAD - 8.0, l.text[2], 1.0, [CYAN[0], CYAN[1], CYAN[2], 0.25], 0);
-        head(p, pt[0], pt[1], "Recipe");
+        let button = |p: &mut hud::Paint, b: [f32; 4], s: &str, on: bool, ink: [f32; 4]| {
+            let lit = inside(b, pointer);
+            p.rect(b[0], b[1], b[2], b[3], if on { [0.17, 0.24, 0.33, 1.0] } else if lit { [0.12, 0.17, 0.24, 1.0] } else { [0.05, 0.08, 0.12, 1.0] }, 0);
+            edge(p, b, if on { CYAN } else { [1.0, 1.0, 1.0, 0.14] });
+            p.text_px(b[0] + 6.0, b[1] + (b[3] - 8.0 * CARD_PX) / 2.0, s, ink, CARD_PX);
+        };
+        let cards = self.recipe_view.cards();
+        for (k, (b, s)) in l.card_tabs.iter().zip(["Recipes", "Uses"]).enumerate() {
+            let on = self.recipe_view.item.is_some() && self.recipe_view.uses == (k == 1);
+            button(p, *b, s, on, if on { [1.0; 4] } else { dim });
+        }
+        if cards.len() > 1 {
+            for (b, s) in l.pages.iter().zip(["<", ">"]) {
+                button(p, *b, s, false, [1.0; 4]);
+            }
+            let n = format!("{}/{}", self.recipe_view.page.min(cards.len() - 1) + 1, cards.len());
+            let mid = (l.pages[0][0] + l.pages[0][2] + l.pages[1][0]) / 2.0;
+            p.text_px(mid - n.len() as f32 * hud::ADV * CARD_PX / 2.0, l.pages[0][1] + 6.0, &n, dim, CARD_PX);
+        }
         let mut lines: Vec<(String, [f32; 4])> = Vec::new();
         // Fill: none at a furnace; dim for a furnace's work, or while the recipe needs the bench and only the 2 x 2 is open
         let mut fill = Some(false);
-        match self.viewing {
-            None => {
-                lines.push(("Click an item to see how it is made".into(), faint));
+        match (self.recipe_view.item, self.recipe_view.card()) {
+            (None, _) => {
+                lines.push(("Click an item for its recipes, right click for its uses".into(), faint));
                 fill = None;
             }
-            Some(item) => {
+            (Some(item), None) => {
                 lines.push((ITEMS.name(item).into(), [1.0; 4]));
-                // a furnace's work (ADR 0141): what goes in (both of an alloy's, and the mould) in the pattern's first
-                // cells, the furnace and heat it needs; several works of one output shown in turn; Fill lays nothing
-                let works: Vec<&engine::recipes::Work> = RECIPES.works.iter().filter(|w| w.out.0 == item).collect();
-                match RECIPES.making(item) {
-                    None if !works.is_empty() => {
-                        let w = works[self.start.elapsed().as_secs() as usize % works.len()];
-                        for (k, it) in work_cells(w).into_iter().enumerate() {
-                            let b = [pt[0] + k as f32 * (PSIZE + VGAP), pt[1], PSIZE, PSIZE];
-                            p.rect(b[0], b[1], b[2], b[3], [0.07, 0.1, 0.15, 1.0], 0);
-                            edge(p, b, [1.0, 1.0, 1.0, 0.1]);
-                            if let Some((i, n)) = it {
-                                self.icon(p, Stack::new(i, n), b[0] + 3.0, b[1] + 3.0, PSIZE - 6.0, season, true);
-                            }
-                        }
-                        let at = RECIPES.furnaces.iter().filter(|f| f.top >= w.heat).map(|f| ITEMS.name(f.block)).next().unwrap_or("no furnace yet");
-                        lines.push((format!("makes {}{}", w.out.1, if w.mould.is_some() { ", mould kept" } else { "" }), dim));
-                        lines.push((format!("in a {at}"), faint));
-                        lines.push((format!("at {:.0} C, {:.0} s", w.heat, w.secs), faint));
+                lines.push((if self.recipe_view.uses { "used in no recipe yet".into() } else { source(item) }, dim));
+                fill = None;
+            }
+            (Some(_), Some(card)) => {
+                // named by what the card makes (on the Uses tab not the item shown, which is one of its inputs)
+                let out = match card {
+                    Card::Craft(k) => RECIPES.rows[k].out.0,
+                    Card::Work(k) => RECIPES.works[k].out.0,
+                };
+                lines.push((ITEMS.name(out).into(), [1.0; 4]));
+                // the grid's squares (a work's: its first row), the arrow, the output's square lit
+                let n = if matches!(card, Card::Craft(_)) { 9 } else { 3 };
+                for b in &l.cells[..n] {
+                    p.rect(b[0], b[1], b[2], b[3], [0.07, 0.1, 0.15, 1.0], 0);
+                    edge(p, *b, [1.0, 1.0, 1.0, 0.1]);
+                }
+                let o = l.out_card;
+                let (ax, ay) = (pt[0] + pt[2] + 6.0, o[1] + o[3] / 2.0);
+                p.rect(ax, ay - 1.0, 16.0, 2.0, CYAN, 0);
+                for k in 0..4 {
+                    let k = k as f32;
+                    p.rect(ax + 16.0 + k * 1.5, ay - 5.0 + k * 1.25, 1.5, 10.0 - k * 2.5, CYAN, 0);
+                }
+                p.rect(o[0], o[1], o[2], o[3], [0.1, 0.15, 0.21, 1.0], 0);
+                edge(p, o, [CYAN[0], CYAN[1], CYAN[2], 0.6]);
+                for (b, i, n, lacks) in self.card_slots(l) {
+                    if lacks {
+                        p.rect(b[0], b[1], b[2], b[3], RED, 0);
                     }
-                    None => {
-                        lines.push((source(item), dim));
-                        fill = None;
+                    if b == l.station {
+                        p.rect(b[0], b[1], b[2], b[3], [0.05, 0.08, 0.12, 1.0], 0);
+                        edge(p, b, [1.0, 1.0, 1.0, 0.25]);
                     }
-                    Some(r) => {
-                        let carried = |any: &Vec<u16>| any.iter().copied().find(|&i| items::count(&self.inv, i) > 0 || engine::recipes::grid(&self.inv).contains(&Some(i)));
-                        let t = self.start.elapsed().as_secs() as usize;
-                        for k in 0..CRAFT {
-                            let (row, col) = (k / 3, k % 3);
-                            let b = [pt[0] + col as f32 * (PSIZE + VGAP), pt[1] + row as f32 * (PSIZE + VGAP), PSIZE, PSIZE];
-                            let cell = (row < r.h && col < r.w).then(|| r.cells[row * r.w + col].as_ref()).flatten();
-                            let has = cell.and_then(carried);
-                            // (creative lacks nothing: no red)
-                            let lacks = cell.is_some() && has.is_none() && self.crafting();
-                            p.rect(b[0], b[1], b[2], b[3], if lacks { RED } else { [0.07, 0.1, 0.15, 1.0] }, 0);
-                            edge(p, b, [1.0, 1.0, 1.0, 0.1]);
-                            // a cell of alternatives shows the one carried, else each in turn
-                            if let Some(any) = cell {
-                                self.icon(p, Stack::new(has.unwrap_or(any[t % any.len()]), 1), b[0] + 3.0, b[1] + 3.0, PSIZE - 6.0, season, false);
-                            }
-                        }
-                        lines.push((format!("makes {}", r.out.1), dim));
+                    // the count where more than one; no wear bar (a tool on a card is new)
+                    self.icon(p, Stack::new(i, n), b[0] + 2.0, b[1] + 2.0, PSIZE - 4.0, season, n > 1);
+                }
+                match card {
+                    Card::Craft(k) => {
+                        let r = &RECIPES.rows[k];
                         let need = r.bench() && !three;
-                        lines.push((if r.bench() { "needs a workbench" } else { "by hand, 2 x 2" }.into(), if need { [1.0, 0.55, 0.45, 0.95] } else { faint }));
+                        lines.push((if r.bench() { "on a workbench" } else { "by hand, 2 x 2" }.into(), if need { [1.0, 0.55, 0.45, 0.95] } else { faint }));
                         fill = Some(!need);
+                    }
+                    Card::Work(k) => {
+                        let w = &RECIPES.works[k];
+                        let at = RECIPES.furnaces.iter().filter(|f| f.top >= w.heat).map(|f| ITEMS.name(f.block)).next().unwrap_or("no furnace yet");
+                        lines.push((format!("in a {at}{}", if w.mould.is_some() { ", mould kept" } else { "" }), dim));
+                        lines.push((format!("at {:.0} C, {:.0} s", w.heat, w.secs), faint));
                     }
                 }
             }
+        }
+        if self.recipe_view.can_go_back() {
+            button(p, l.back, "< Back", false, [1.0; 4]);
         }
         let cols = (l.text[2] / (hud::ADV * small)) as usize;
         let shown = lines.iter().flat_map(|(s, c)| wrap(s, cols).into_iter().map(move |w| (w, *c))).take(TEXT_LINES);
@@ -1560,3 +1758,48 @@ fn an_item_with_no_recipe_says_where_it_comes_from_if_the_data_knows() {
 }
 
 use hud::CYAN;
+
+/// JEI's viewer (the developer, 2026-11-26: "have it be like the JEI mod"): an item's recipes are every way it is
+/// made, grid and furnace alike; its uses every recipe that takes it in, as a metal or as the mould.
+#[test]
+fn an_item_shows_every_recipe_and_every_use() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let ingot = recipes_of(id("copper ingot"));
+    assert!(ingot.len() >= 4 && ingot.iter().all(|c| matches!(c, Card::Work(_))), "copper's four melts: {ingot:?}");
+    let pick = recipes_of(id("copper pick"));
+    assert!(matches!(pick[..], [Card::Craft(k)] if RECIPES.rows[k].name == "copper pick"), "{pick:?}");
+    let uses = uses_of(id("copper ingot"));
+    let work = |c: &Card| match c {
+        Card::Work(k) => Some(RECIPES.works[*k].name.as_str()),
+        Card::Craft(_) => None,
+    };
+    assert!(uses.iter().filter_map(work).any(|n| n == "bronze") && uses.iter().filter_map(work).any(|n| n == "cast pick head"), "{uses:?}");
+    let mould = uses_of(id("clay mould"));
+    assert!(mould.iter().filter_map(work).any(|n| n == "cast pick head"), "the mould's uses: {mould:?}");
+    let head = uses_of(id("copper pick head"));
+    assert!(head.iter().any(|c| matches!(c, Card::Craft(k) if RECIPES.rows[*k].name == "copper pick")), "{head:?}");
+}
+
+/// JEI's way through the cards: an ingredient clicked shows its own recipes, Back returns to the card it came
+/// from, the pages turn round, and showing what is already shown changes nothing.
+#[test]
+fn the_viewer_goes_back_and_turns_pages() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let mut s = Shown::default();
+    assert_eq!(s.card(), None);
+    s.show(id("copper ingot"), false);
+    let n = s.cards().len();
+    s.turn(-1);
+    assert_eq!(s.page, n - 1, "back from the first page is the last");
+    s.turn(1);
+    s.turn(1);
+    assert_eq!(s.page, 1);
+    s.show(id("copper ingot"), false);
+    assert_eq!(s.page, 1, "the same view again keeps its page");
+    s.show(id("copper ingot"), true);
+    assert_eq!((s.uses, s.page), (true, 0));
+    s.show(id("bronze ingot"), false);
+    assert!(s.back() && (s.item, s.uses, s.page) == (Some(id("copper ingot")), true, 0));
+    assert!(s.back() && (s.item, s.uses, s.page) == (Some(id("copper ingot")), false, 1), "back to the page it was on");
+    assert!(!s.back(), "nothing further back");
+}

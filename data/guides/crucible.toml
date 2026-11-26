@@ -1,0 +1,50 @@
+# The crucible's guide (ADR 0239; the crucible ADR 0141, its numbers rows of data/recipes.toml).
+# Cells are [x, y, z], y up, inside `size`; the floor lies under y = 0. Each [[step]] has a line of text and
+# may place (a cell, or a box with `to`), remove, call out a cell, highlight cells, put a model in a state, or
+# `wait` its own seconds.
+title = "The crucible"
+of = ["crucible"]
+size = [6, 2, 5]
+floor = "grass"
+
+[[step]]
+text = "The crucible is the first furnace: it melts ore into metal and casts the metal into tool heads."
+place = [{ at = [0, 0, 2], block = "workbench" }]
+callout = [{ at = [0, 0, 2], text = "a workbench: 3 x 3 crafting" }]
+
+[[step]]
+text = "At a workbench, eight clay round an empty middle make one."
+place = [
+    { at = [2, 0, 1], to = [4, 0, 1], block = "clay" },
+    { at = [2, 0, 2], block = "clay" },
+    { at = [4, 0, 2], block = "clay" },
+    { at = [2, 0, 3], to = [4, 0, 3], block = "clay" },
+]
+highlight = [[3, 0, 2]]
+
+[[step]]
+text = "Set it down anywhere. It is loose: bare hands take it back up."
+remove = [[2, 0, 1], [3, 0, 1], [4, 0, 1], [2, 0, 2], [4, 0, 2], [2, 0, 3], [3, 0, 3], [4, 0, 3]]
+place = [{ at = [3, 0, 2], block = "crucible" }]
+callout = [{ at = [3, 0, 2], text = "the crucible" }]
+
+[[step]]
+text = "Use it with {place} to open its window: what goes in, the fuel, the mould, what comes out, and its heat."
+highlight = [[3, 0, 2]]
+
+[[step]]
+text = "Fuel it. Its fire climbs 100 C a second, up to 1100 C, and burns the next fuel only while there is work."
+state = [{ at = [3, 0, 2], state = "working" }]
+callout = [{ at = [3, 0, 2], text = "logs burn to 1150 C, sticks only to 700 C" }]
+
+[[step]]
+text = "Melting: malachite rubble, copper gravel or nuggets give copper ingots at 1085 C. Tin melts at only 232 C."
+callout = [{ at = [3, 0, 2], text = "copper wants logs" }]
+
+[[step]]
+text = "Casting: put in a clay mould (two clay side by side, by hand) and choose a shape. A cast keeps its mould."
+callout = [{ at = [3, 0, 2], text = "pick, axe, shovel, knife, hammer heads" }]
+
+[[step]]
+text = "With no fuel left its heat falls 25 C a second, back to the air's 20 C."
+state = [{ at = [3, 0, 2], state = "" }]

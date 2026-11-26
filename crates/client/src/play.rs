@@ -589,6 +589,10 @@ impl App {
                     }
                 }
             }
+            "nudge+" | "nudge-" if self.menu == Some(Menu::Guide) => self.guide_step(if a == "nudge+" { 1 } else { -1 }),
+            "esc" if self.menu == Some(Menu::Guide) => self.guide_close(),
+            // a guide by script (ADR 0239): guide:<name> opens one, guide:next|back|pause|again|close|turn:<deg>|zoom:<x>
+            a if a.starts_with("guide:") => self.guide_act(&a[6..]),
             "nudge+" | "nudge-" => self.nudge(a == "nudge-"),
             // pitch:deg looks up or down, a scripted shot's aim (the mouse's look)
             a if a.starts_with("pitch:") => self.pitch = a[6..].parse::<f64>().map_or(self.pitch, |d| d.to_radians().clamp(-1.55, 1.55)),
@@ -683,9 +687,22 @@ impl App {
             "pick" if self.menu.is_none() => self.pick_block(),
             "sclick" if self.menu == Some(Menu::Inventory) => self.inv_click(false, true),
             "rclick" if self.menu == Some(Menu::Inventory) => self.inv_click(true, false),
-            // the recipe viewer by script (ADR 0140): view:<item> shows its recipe, fill presses Fill
-            a if a.starts_with("view:") && self.menu == Some(Menu::Inventory) => {
-                (self.viewing, self.lack) = (engine::items::ITEMS.named(&a[5..].replace('_', " ")), Vec::new());
+            // the recipe viewer by script (ADR 0140, JEI's since 2026-11-26): view:<item> shows its recipes,
+            // uses:<item> its uses, turn:1 / turn:-1 the next card or the one before, viewback goes back; fill presses Fill
+            a if (a.starts_with("view:") || a.starts_with("uses:")) && self.menu == Some(Menu::Inventory) => {
+                let (uses, name) = a.split_once(':').map(|(k, n)| (k == "uses", n)).unwrap_or_default();
+                if let Some(i) = engine::items::ITEMS.named(&name.replace('_', " ")) {
+                    self.recipe_view.show(i, uses);
+                }
+                self.lack.clear();
+            }
+            a if a.starts_with("turn:") && self.menu == Some(Menu::Inventory) => {
+                self.recipe_view.turn(a[5..].parse().unwrap_or(1));
+                self.lack.clear();
+            }
+            "viewback" if self.menu == Some(Menu::Inventory) => {
+                self.recipe_view.back();
+                self.lack.clear();
             }
             "fill" if self.menu == Some(Menu::Inventory) => self.fill(),
             // a furnace by script (ADR 0141): sslot:k shift-clicks the ape's slot k (into the furnace open),
@@ -714,7 +731,7 @@ impl App {
             }
             "esc" => self.set_menu(match self.menu {
                 None => Some(Menu::Pause),
-                Some(Menu::Inventory) | Some(Menu::Book) => None,
+                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) => None,
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
                 Some(Menu::Settings) => Some(self.home()),
                 Some(Menu::Page(_)) => Some(Menu::Settings),
@@ -1070,6 +1087,17 @@ impl App {
             }
             if line.starts_with('/') {
                 self.chat_line(format!("> {line}"));
+            }
+            // /guide [name] opens a guide (ADR 0239), alone lists them
+            if let Some(n) = line.strip_prefix("/guide").filter(|n| n.is_empty() || n.starts_with(' ')) {
+                match n.trim() {
+                    "" => {
+                        let all: Vec<String> = self.guide.guides.0.iter().map(|g| g.name.clone()).collect();
+                        self.note(format!("Guides: {}. Hold {} over a thing for its own.", all.join(", "), crate::guide::keyed("{guide}", &self.settings)));
+                    }
+                    n => self.guide_open(&n.to_string()),
+                }
+                return;
             }
             // /sound <name> plays a row of data/sounds.toml here, for the developer's ears
             if let Some(n) = line.strip_prefix("/sound") {
@@ -1933,6 +1961,8 @@ impl App {
         self.dig_step(self.start.elapsed().as_secs_f64());
         self.body_dig_step(self.start.elapsed().as_secs_f64());
         self.creative_repeat(self.start.elapsed().as_secs_f64());
+        // the guide's time and the hold of its key (ADR 0239)
+        self.guide_update();
         let ghost = ghost.filter(|(s, ..)| s.fits(&self.world)).map(|(s, dig, held)| {
             let colour = match (held, dig) {
                 (false, _) => [255, 255, 255, 150],
@@ -2144,6 +2174,9 @@ impl App {
         } else if self.menu == Some(Menu::Book) {
             self.book_draw(&mut paint);
             self.menu_boxes.clear();
+        } else if self.menu == Some(Menu::Guide) {
+            self.guide_draw(&mut paint, season);
+            self.menu_boxes.clear();
         } else if self.loading.is_some() {
             // a world being made or fetched is a plain loading screen: no menu's buttons under it
             self.menu_boxes.clear();
@@ -2154,7 +2187,7 @@ impl App {
                 paint.rect(0.0, 0.0, lw, lh, [0.22, 0.0, 0.02, 0.4], 0);
             }
             let (title, hint) = match m {
-                Menu::Inventory | Menu::Book => unreachable!(),
+                Menu::Inventory | Menu::Book | Menu::Guide => unreachable!(),
                 Menu::Dead => ("You died", cause.as_str()),
                 Menu::Title => ("TechnoApe", "Pillars of Simulation Engine"),
                 Menu::Worlds => ("Singleplayer", "A world carries on from its save. Right click or Delete removes one."),
@@ -2198,6 +2231,10 @@ impl App {
             let ease = if moving { ((now - self.menu_since).as_secs_f32() / 0.14, (now - self.lit.1).as_secs_f32() / 0.1) } else { (1.0, 1.0) };
             hud::menu(&mut paint, title, items, sliders, tones, hint, hover, caret, self.scroll, ease);
             self.menu_boxes = boxes;
+        }
+        // the guide's key held over a thing with a guide (ADR 0239): its bar fills, then the guide opens
+        if let Some(f) = self.guide_holding() {
+            self.guide_hold_draw(&mut paint, f);
         }
         // a new world's bake or a server's map under way: the stage and a bar across the foot of the screen
         if let Some(l) = &self.loading {
