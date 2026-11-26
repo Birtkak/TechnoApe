@@ -785,7 +785,7 @@ impl App {
             let mut ahead_reqs = std::mem::take(&mut self.streamer.ahead_reqs);
             if self.streamer.frame % every == 0 {
                 ahead_reqs.clear();
-                let ahead = View::new(p.pos + vel * pf, view.planes, &self.world);
+                let ahead = View::ahead(&self.world, p.pos, vel * pf, view.planes);
                 let mut sink = Vec::new();
                 let mut st2 = FrameStats::default();
                 self.streamer.select(&self.world, &ahead, false, 1.5, &mut sink, &mut ahead_reqs, &mut st2);

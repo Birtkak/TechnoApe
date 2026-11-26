@@ -414,6 +414,25 @@ impl View {
         let (c, r) = self.at[body as usize];
         r * (p - c)
     }
+    /// The look-ahead's view (prefetch): the camera at `now` moved by `step` in a straight line, stopped where the
+    /// line goes under a body's radius (or deeper than the camera already is). A fast landing's guess a kilometre
+    /// under Luna walked the rock round it, 280,000 slots and 30 ms of the frame thread (the gate's orbit spike).
+    pub fn ahead(world: &World, now: DVec3, step: DVec3, planes: [Vec4; 6]) -> Self {
+        let (a, g) = (View::new(now, planes, world), View::new(now + step, planes, world));
+        let mut s = 1.0f64;
+        for (b, body) in world.bodies.iter().enumerate().filter(|(_, b)| !b.gas) {
+            // in the body's own frame, where the line is p + t d, t in 0..1
+            let (p, d) = (a.cam_in(b as u8) - body.centre, g.cam_in(b as u8) - a.cam_in(b as u8));
+            let floor = p.length().min(body.radius);
+            if (p + d).length() >= floor {
+                continue;
+            }
+            // the first t where |p + t d| = floor (p is on or over it)
+            let (qa, qb, qc) = (d.length_squared(), 2.0 * p.dot(d), p.length_squared() - floor * floor);
+            s = s.min(((-qb - (qb * qb - 4.0 * qa * qc).max(0.0).sqrt()) / (2.0 * qa)).clamp(0.0, 1.0));
+        }
+        if s < 1.0 { View::new(now + step * s, planes, world) } else { g }
+    }
     /// The camera in body `body`'s frame.
     pub fn cam_in(&self, body: u8) -> DVec3 {
         self.at[body as usize].0
@@ -1506,6 +1525,32 @@ mod tests {
             worst = worst.max(st.holes);
         }
         assert_eq!(worst, 0, "holes in the ground during the flight");
+    }
+
+    /// The gate's orbit spike (2026-11-26): landing on Luna at 7 km/s, the look-ahead's straight line put its camera
+    /// a kilometre under the ground, and its walk split the rock round it (280,000 slots, 30 ms on the frame thread).
+    /// The guess stops where the line meets the body's radius, or stays as deep as the camera already is.
+    #[test]
+    fn the_look_ahead_stops_at_the_ground() {
+        let w = World::new(1536, 64, 1337);
+        let b = &w.bodies[0];
+        let planes = [Vec4::new(0.0, 0.0, 0.0, 1.0); 6];
+        let height = |v: &View| (v.cam_in(0) - b.centre).length() - b.radius;
+        // 3 km up, falling at 7 km/s: half a second on is 500 m under
+        let now = b.centre + b.spawn * (b.radius + 3000.0);
+        let h = height(&View::ahead(&w, now, -b.spawn * 3500.0, planes));
+        assert!(h.abs() < 1e-6, "the guess is {h:.0} m from the ground");
+        // flying past at a slant ends on the ground too, along its line
+        let side = b.spawn.any_orthonormal_vector();
+        let v = View::ahead(&w, now, (side * 0.1 - b.spawn) * 3500.0, planes);
+        assert!(height(&v).abs() < 1e-6 && (v.cam_in(0) - now).normalize().dot((side * 0.1 - b.spawn).normalize()) > 0.999);
+        // a climb, or a step that stays over the ground, is the straight line
+        for step in [b.spawn * 3500.0, side * 3500.0, -b.spawn * 1000.0] {
+            assert!((View::ahead(&w, now, step, planes).cam_in(0) - (now + step)).length() < 1e-6);
+        }
+        // a camera already down a shaft is not lifted, nor sent deeper
+        let deep = b.centre + b.spawn * (b.radius - 200.0);
+        assert!((height(&View::ahead(&w, deep, -b.spawn * 300.0, planes)) + 200.0).abs() < 1e-6);
     }
 
     #[test]
