@@ -2176,7 +2176,7 @@ fn reeds_in_water_are_cut_and_the_water_is_unchanged() {
                         let (z, _, _) = engine::clutter::ground_under(b, &tile, f, i, j, engine::clutter::WADE)?;
                         let at = Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z) };
                         let th = engine::clutter::thing_at(w, at, 0.0, engine::clutter::VEGETATION[2], false, |_, _| true)?;
-                        (CLUTTER[th.row].wades && b.water_at(f, i, j).is_some_and(|w| z as f64 <= w.0)).then_some(at)
+                        (CLUTTER[th.row].wades && b.water_at(f, i, j).is_some_and(|w| (z as f64) < w.0)).then_some(at)
                     })
             })
         })

@@ -222,6 +222,9 @@ impl Ground for Solid<'_> {
         let q = l.reaches.get(acct as usize).filter(|r| !r.lake).and_then(|r| r.segs.last()).map_or(0.0, |&k| l.segs[k as usize].q[1] as f64);
         q * crate::weather::BASE * U as f64
     }
+    fn real_water(&self, c: Col) -> bool {
+        self.bodies[c.body() as usize].gen >= crate::world::LAKE_SILLS
+    }
     fn neighbours(&self, c: Col) -> [Option<Col>; 4] {
         let n = self.bodies[c.body() as usize].n;
         let (i, j) = (c.i(), c.j());
