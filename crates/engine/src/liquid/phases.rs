@@ -137,23 +137,28 @@ impl Phases {
     pub fn rest_ice(&self, t: f64) -> f64 {
         (self.ki * ((self.tf - t) / self.sea - 1.0 / self.h(t, ATM))).max(0.0)
     }
-    /// The vapour leaving its solid's surface at `ts` C into dry air at `p` Pa, kg/(m^2 s): at the kinetic limit
-    /// (Hertz-Knudsen) where its vapour pressure is at or over the air's (always in no air), else diffusing through
-    /// the air (the Lewis analogy from the free convection). shortcut: dry air (the air grid's vapour, step 6).
-    fn flux(&self, ts: f64, p: f64) -> f64 {
+    /// The vapour leaving its solid's surface at `ts` C into air at `p` Pa holding `pv` Pa of it, kg/(m^2 s): at the
+    /// kinetic limit (Hertz-Knudsen) where its vapour pressure is at or over the air's (always in no air), else
+    /// diffusing through the air (the Lewis analogy from the free convection); none where the air holds as much as
+    /// the surface would give (frost growing is not followed).
+    fn flux(&self, ts: f64, p: f64, pv: f64) -> f64 {
         let ps = self.p_sat(ts, true);
+        let drive = (ps - pv).max(0.0);
         if ps >= p {
-            ps * (self.molar / (2.0 * std::f64::consts::PI * R_GAS * (ts + T0K))).sqrt()
+            drive * (self.molar / (2.0 * std::f64::consts::PI * R_GAS * (ts + T0K))).sqrt()
         } else {
-            0.622 * H_AIR / (CP_AIR * p) * ps
+            0.622 * H_AIR / (CP_AIR * p) * drive
         }
     }
-    /// Units a second its solid sublimates from `area` m^2 of surface in air at `ta` C and `p` Pa under the triple
-    /// point's pressure, taking `ha` W/(m^2 K) from the air and `src` W from a hot fluid beside it: what carries the real
+    /// Units a second its solid sublimates from `area` m^2 of surface in air at `ta` C and `p` Pa, at `rh` of its
+    /// saturation over the liquid (the air grid's humidity; 0 dry, as no air always is), taking `ha` W/(m^2 K) from the
+    /// air and `src` W from a hot fluid beside it: what carries the real
     /// latent heat away at the pace, paid for from the block's stored (a `LIGHT`th), so HEAT_PACE x LIGHT times the real
     /// mass flux; the surface where it balances the heat coming in is the real one. (An ice block's, `thaw`; snow's.)
-    pub fn sublimation(&self, ha: f64, area: f64, ta: f64, p: f64, src: f64) -> f64 {
-        let vap = |ts: f64| self.flux(ts, p) * area * HEAT_PACE * LIGHT / self.mu;
+    pub fn sublimation(&self, ha: f64, area: f64, ta: f64, p: f64, src: f64, rh: f64) -> f64 {
+        // no air holds no vapour
+        let pv = if p > 0.0 { rh.clamp(0.0, 1.0) * self.p_sat(ta, false) } else { 0.0 };
+        let vap = |ts: f64| self.flux(ts, p, pv) * area * HEAT_PACE * LIGHT / self.mu;
         let (mut lo, mut hi) = (1.0 - T0K, self.tf);
         for _ in 0..48 {
             let ts = 0.5 * (lo + hi);
@@ -171,13 +176,14 @@ impl Liquids {
     /// Ice block `z` of column `c` is followed from now on (placed, frozen, or an edit beside it): its heat is
     /// stepped by `cool` until it melts or is dug.
     pub fn watch_ice(&mut self, c: Col, z: i32) {
-        self.ice.entry((c, z)).or_insert(0.0);
+        self.ice.entry((c, z)).or_insert((0.0, 0.0));
     }
     /// Ice block `z` of column `c` melted, but its water had no place (the gap at its most layers): it is ice again,
     /// booked, and followed melted through, so it tries again the next second.
     pub fn refreeze(&mut self, c: Col, z: i32, units: i64) {
         *self.froze.entry(crate::fluids::WATER).or_default() += units;
-        self.ice.insert((c, z), U as f64);
+        // all of it gone, the part not poured already booked to vapour
+        self.ice.insert((c, z), (U as f64, -((U - units) as f64)));
     }
     /// Ice short of a block on stored water (ADR 0189, "Snow and ice in eighths"): every node of water whose frozen
     /// progress (`Therm::frac`) makes at least an eighth of a block, as (column, its water's top in units, eighths
@@ -203,7 +209,7 @@ impl Liquids {
     }
     /// The units of ice block `z` of column `c` melted so far, if it is followed (tests, F3).
     pub fn ice_melted(&self, c: Col, z: i32) -> Option<f64> {
-        self.ice.get(&(c, z)).copied()
+        self.ice.get(&(c, z)).map(|m| m.0)
     }
 
     /// Stored water off its rest is given a heat: water alone in its gap, open to the air (or under ice) where the
@@ -430,12 +436,13 @@ impl Liquids {
 
     /// One heat step of `dt` s for every ice block followed: its open faces (air beside, over or under it) take heat
     /// from the air, a hot fluid beside it (lava) gives it through half a block of itself, both at `HEAT_PACE`.
-    /// Over the triple point's pressure what it takes melts it at the latent heat; under it, it sublimates, its
-    /// surface where the heat it takes pays for the vapour leaving. The melt is held in the block (its area shrinking
-    /// as a cube's, the last half unit at that cube's) until all of it went: the block is then its U units of water
-    /// poured where it stood, or its units in `vapour` (`thawed` for the caller). A block dug is forgotten.
-    /// shortcut: ice under freezing air keeps (its own cold and its sublimation into dry air are not followed, step 6);
-    /// water beside a block gives it no heat.
+    /// Over the triple point's pressure what it takes melts it at the latent heat; under it, or under freezing air
+    /// holding less vapour than the ice gives (`Ground::humidity`, ADR 0249), it sublimates, its surface where the heat
+    /// it takes pays for the vapour leaving (its own cold). What went is held in the block (its area shrinking as a
+    /// cube's, the last half unit at that cube's) until all of it went: the block is then the units that melted
+    /// poured where it stood and those that sublimated in `vapour` (`thawed` for the caller). A block dug is forgotten.
+    /// shortcut: water beside a block gives it no heat; frost growing on ice in air past its saturation is not
+    /// followed.
     pub(super) fn thaw(&mut self, g: &impl Ground, dt: f64, ph: &Phases) {
         if self.ice.is_empty() {
             return;
@@ -466,28 +473,28 @@ impl Liquids {
                     Some(_) => {}
                 }
             }
-            let m = self.ice[&(c, z)];
+            let (m, v) = self.ice[&(c, z)];
             let s = ((U as f64 - m).max(0.5) / U as f64).cbrt();
             let area = open as f64 * s * s;
             let ha = ph.h(ta, p);
-            let gone = if p >= ph.pt {
-                (ha * area * (ta - ph.tf) + src).max(0.0) * dt / ph.lf
+            let melt = (ha * area * (ta - ph.tf) + src).max(0.0) * dt / ph.lf;
+            let rh = g.humidity(c, z as f64 + 0.5);
+            let (m, v) = if p >= ph.pt && (melt > 0.0 || rh.is_none()) {
+                (m + melt, v)
             } else {
-                ph.sublimation(ha, area, ta, p, src) * dt
+                let gone = ph.sublimation(ha, area, ta, p, src, rh.unwrap_or(0.0)) * dt;
+                (m + gone, v + gone)
             };
-            let m = m + gone;
             if m < U as f64 {
-                self.ice.insert((c, z), m);
+                self.ice.insert((c, z), (m, v));
                 continue;
             }
             self.ice.remove(&(c, z));
-            *self.froze.entry(water).or_default() -= U;
-            if p >= ph.pt {
-                self.thawed.push((c, z, U));
-            } else {
-                *self.vapour.entry(water).or_default() += U;
-                self.thawed.push((c, z, 0));
-            }
+            // the vapour booked now (none for a block refrozen after its vapour went, `refreeze`), the rest poured
+            let (vu, left) = (v.max(0.0).round().min(U as f64) as i64, U - v.abs().round().min(U as f64) as i64);
+            *self.froze.entry(water).or_default() -= vu + left;
+            *self.vapour.entry(water).or_default() += vu;
+            self.thawed.push((c, z, left));
         }
     }
 

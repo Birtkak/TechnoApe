@@ -472,6 +472,13 @@ impl Air {
         p * (1.0 + tide.at(self.dir[c]) * gases.molar * g / (crate::liquid::phases::R_GAS * (t + 273.15)))
     }
 
+    /// The surface air's humidity in column c: its vapour over what it holds saturated (over water, `sat_g`), 0 to 1.
+    pub fn humidity(&self, c: usize) -> f32 {
+        let i = c * LAYERS;
+        let qs = sat_g(&self.p, self.theta[i] - self.cool[i]) as f64 * self.vol[i] as f64 / G_PER_UNIT;
+        (self.vap[i] as f64 / qs).clamp(0.0, 1.0) as f32
+    }
+
     /// The surface air's temperature at the column's mean ground, C.
     pub fn surface_t(&self, c: usize) -> f32 {
         self.theta[c * LAYERS] - self.cool[c * LAYERS]
@@ -1032,6 +1039,13 @@ mod tests {
         assert!(rise(top) > 0.0 && rise(low) < 0.0 && (rise(top) + 2.0 * rise(low)).abs() < 0.2 * rise(top), "{} {}", rise(top), rise(low));
         let mean = (0..a.n).map(|x| sphere.at(a.dir[x]) * a.area[x] as f64).sum::<f64>() / a.area.iter().map(|&s| s as f64).sum::<f64>();
         assert!(mean.abs() < 0.02 * 5e-4, "the sphere's mean rise {mean}");
+    }
+
+    /// A new grid's air starts at 0.6 of saturation (`Air::new`), and its humidity reads that back.
+    #[test]
+    fn a_new_grids_humidity_is_its_starting_share_of_saturation() {
+        let a = small();
+        assert!((0..a.n).all(|c| (a.humidity(c) - 0.6).abs() < 0.01), "{:?}", (0..4).map(|c| a.humidity(c)).collect::<Vec<_>>());
     }
 
     fn small() -> Air {
