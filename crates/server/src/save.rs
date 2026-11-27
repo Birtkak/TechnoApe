@@ -195,6 +195,8 @@ type Was<P, I = Held> = Save21<P, Option<u64>, Option<engine::bake::air::State>,
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct Held {
     pub items: Vec<(u16, String)>,
+    /// The piles on the ground, then the chests' slots (lane C: a list `items::CHEST_SLOTS` long is a chest's, one
+    /// `PILE_SLOTS` long a pile's; so a save kept its layout and version).
     pub piles: Vec<(Block, Vec<Slot>)>,
     /// The pick-ups taken (ADR 0082): the cell each lay in and the year, sorted by cell; none before 14.
     pub taken: Vec<(Block, u32)>,
@@ -578,7 +580,7 @@ impl Save {
         }
         // a stack over its item's size (a smaller `stack` in data/items.toml) loads: the server re-packs it
         let known = |v: &[Slot]| v.iter().flatten().all(|s| ITEMS.known(s.item));
-        if !players.iter().all(|p| known(&p.slots)) || !held.piles.iter().all(|p| p.1.len() == items::PILE_SLOTS && known(&p.1)) || !held.furnaces.iter().all(|f| known(&f.1.slots)) {
+        if !players.iter().all(|p| known(&p.slots)) || !held.piles.iter().all(|p| [items::PILE_SLOTS, items::CHEST_SLOTS].contains(&p.1.len()) && known(&p.1)) || !held.furnaces.iter().all(|f| known(&f.1.slots)) {
             return Err("the save holds a stack of an unknown block".into());
         }
         held.items = ITEMS.table();

@@ -371,6 +371,8 @@ impl Server {
             c.bench = Some(at);
         } else if furnace && c.vitals.dead.is_none() {
             (c.furnace, c.sent_furnace) = (Some(at), None);
+        } else if near && c.vitals.dead.is_none() && window == Some("chest") {
+            (c.chest, c.sent_chest) = (Some(at), None);
         } else if near && leaves && c.vitals.dead.is_none() && c.marks.home != Some(at) {
             // a sleeping place claimed (needs.md): a respawn wakes it here while it stands
             let answer = if bed {
@@ -417,7 +419,7 @@ impl Server {
     /// leave): its window closes and every cell goes into the usable slots, what does not fit at its feet.
     pub(super) fn uncraft(&mut self, i: usize) {
         let c = &mut self.clients[i];
-        (c.bench, c.furnace) = (None, None);
+        (c.bench, c.furnace, c.chest) = (None, None, None);
         let cells: Vec<Stack> = c.slots[items::CRAFT_AT..].iter_mut().filter_map(Option::take).collect();
         if cells.is_empty() {
             return;
@@ -782,6 +784,7 @@ impl Server {
         let reach = |h: Holder| match h {
             Holder::Pile(b) => self.piles.contains_key(&key(b)) && self.world.block_centre(b).distance(feet) <= PILE_REACH,
             Holder::Furnace(b) => self.reaches_furnace(b, feet),
+            Holder::Chest(b) => self.reaches_chest(b, feet),
             _ => true,
         };
         if c.vitals.dead.is_some() || (grid && !creative) || from.0 == Holder::Ground || !reach(from.0) || !reach(to.0) {
@@ -796,6 +799,7 @@ impl Server {
             Holder::Ape => Some(s.clients[i].slots.clone()),
             Holder::Pile(b) => s.piles.get(&key(b)).map(|p| p.slots.clone()),
             Holder::Furnace(b) => Some(s.furnace_slots(b)),
+            Holder::Chest(b) => Some(s.chests.get(&key(b)).cloned().unwrap_or_else(|| vec![None; items::CHEST_SLOTS])),
             _ => None,
         };
         let (fi, ti) = (from.1 as usize, to.1 as usize);
@@ -877,6 +881,9 @@ impl Server {
                     self.piles_changed.push(c);
                 }
                 Holder::Furnace(fb) => self.furnaces.entry(key(fb)).or_default().slots = s,
+                // (an empty chest is kept by nothing: its block alone)
+                Holder::Chest(cb) if s.iter().all(Option::is_none) => drop(self.chests.remove(&key(cb))),
+                Holder::Chest(cb) => drop(self.chests.insert(key(cb), s)),
                 _ => {}
             }
         }

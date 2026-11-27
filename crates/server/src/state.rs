@@ -112,6 +112,7 @@ impl Server {
             taken: BTreeMap::new(),
             taken_changed: Vec::new(),
             furnaces: BTreeMap::new(),
+            chests: BTreeMap::new(),
             fires_changed: Vec::new(),
             gas: Default::default(),
             gas_sources: Vec::new(),
@@ -224,7 +225,20 @@ impl Server {
         // the piles, and the players of a save from before slots (ADR 0074): their stacks into slots, what does
         // not fit laid at their feet
         // (any whose slots do not fit: a save from before slots, a pack or a stack made smaller in data/items.toml)
-        s.piles = save.held.piles.iter().filter(|p| items::stacks_fit(&p.1)).map(|(b, slots)| (key(*b), Pile { slots: slots.clone(), wait: (0, 0) })).collect();
+        // (a chest's slots lie in the same list, `CHEST_SLOTS` long where a pile's are `PILE_SLOTS`: lane C)
+        let chest = |p: &&(Block, Vec<Slot>)| p.1.len() == items::CHEST_SLOTS;
+        // (one whose stacks no longer fit, a stack made smaller in data/items.toml, packed again; what is over lies on it)
+        for (b, old) in save.held.piles.iter().filter(chest) {
+            if items::stacks_fit(old) {
+                s.chests.insert(key(*b), old.clone());
+                continue;
+            }
+            let mut slots = vec![None; items::CHEST_SLOTS];
+            let over: Vec<Stack> = old.iter().flatten().filter_map(|st| Some(Stack { n: items::add(&mut slots, 0..items::CHEST_SLOTS, *st), ..*st }).filter(|o| o.n > 0)).collect();
+            s.chests.insert(key(*b), slots);
+            s.lay(*b, over, (0, 0));
+        }
+        s.piles = save.held.piles.iter().filter(|p| !chest(p) && items::stacks_fit(&p.1)).map(|(b, slots)| (key(*b), Pile { slots: slots.clone(), wait: (0, 0) })).collect();
         for (b, slots) in save.held.piles.iter().filter(|p| !items::stacks_fit(&p.1)) {
             let over: Vec<Stack> = slots.iter().flatten().filter(|s| s.n > 0).flat_map(|s| items::stacks(s.item, s.n as u32).into_iter().map(|t| Stack { payload: s.payload, ..t })).collect();
             s.lay(*b, over, (0, 0));
@@ -290,7 +304,7 @@ impl Server {
             reaches: (self.world.water.rained, self.world.water.reach_extra.iter().map(|(&a, &x)| (a, x)).chain((self.world.water.poured != 0).then_some((engine::liquid::POURED, self.world.water.poured))).collect()),
             // after `air`: its `state` takes a job in flight back, which `pending` then names
             rain: (self.world.water.rain_held.iter().map(|(&a, &x)| (a, x)).collect(), self.weather.as_ref().and_then(|w| w.pending(self.tick)), self.world.water.steps),
-            held: save::Held { items: ITEMS.table(), piles: self.piles.iter().map(|(k, p)| (unkey(*k), p.slots.clone())).collect(), taken: self.taken.iter().map(|(k, y)| (unkey(*k), *y)).collect(), furnaces: self.furnaces.iter().map(|(k, f)| (unkey(*k), f.clone())).collect() },
+            held: save::Held { items: ITEMS.table(), piles: self.piles.iter().map(|(k, p)| (unkey(*k), p.slots.clone())).chain(self.chests.iter().map(|(k, c)| (unkey(*k), c.clone()))).collect(), taken: self.taken.iter().map(|(k, y)| (unkey(*k), *y)).collect(), furnaces: self.furnaces.iter().map(|(k, f)| (unkey(*k), f.clone())).collect() },
             gen: self.world.bodies[0].gen,
             heat: (self.world.water.heats(), self.world.water.froze.iter().map(|(&k, &u)| (k, u)).collect()),
             booked: (self.world.water.vapour.iter().map(|(&k, &u)| (k, u)).collect(), self.world.water.spilt.iter().map(|(&k, &u)| (k, u)).collect(), self.world.water.waiting.clone()),
@@ -402,6 +416,9 @@ impl Server {
         // only when there is one: an empty list's byte would change the hash of every recording from before the crucible
         if !self.furnaces.is_empty() {
             h = fnv(h, &postcard::to_allocvec(&self.furnaces).unwrap());
+        }
+        if !self.chests.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&self.chests).unwrap());
         }
         // the same for the volcanoes' chambers (a world without a live one keeps the hashes it had)
         if !w.chambers.is_empty() {

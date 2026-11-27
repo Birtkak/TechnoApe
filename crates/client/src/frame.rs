@@ -583,6 +583,11 @@ impl App {
                         self.furnace = Some((at, f.whole()));
                     }
                 }
+                Recv::Msg(ToClient::Chest { at, slots }) => {
+                    if self.chest.as_ref().is_some_and(|o| o.0 == at) {
+                        self.chest = Some((at, slots));
+                    }
+                }
                 Recv::Msg(ToClient::Marks { death, home }) => self.marks = crate::nav::game_marks(&self.world, death, home),
                 Recv::Msg(ToClient::Journal(v)) => {
                     for line in self.book.take(&v) {

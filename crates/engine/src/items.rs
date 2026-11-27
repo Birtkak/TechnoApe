@@ -38,6 +38,8 @@ pub fn in_two(k: usize) -> bool {
 }
 /// A pile's slots (items.md: up to 4 stacks a cell).
 pub const PILE_SLOTS: usize = 4;
+/// A chest's slots (lane C, the developer's call: two rows of nine).
+pub const CHEST_SLOTS: usize = 18;
 /// The creative screen's tabs (ADR 0075).
 pub const TABS: [&str; 6] = ["nature", "rock", "ore", "made", "lamps", "items"];
 
@@ -62,7 +64,7 @@ pub type Slot = Option<Stack>;
 /// What holds slots, as a move names it: the ape itself, the pile in a cell, creative's endless grid of every
 /// item (its slot is the item's id; a stack put there is gone), or the ground ahead (thrown: a new pile).
 /// A furnace's four slots in the world, by its block (ADR 0141: `furnace::Furnace`; slot `furnace::IN` on).
-/// shortcut: no containers (chests) yet; they become a holder here, items.md step 5.
+/// A chest's slots by its block (lane C, `CHEST_SLOTS`).
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 pub enum Holder {
     Ape,
@@ -70,6 +72,7 @@ pub enum Holder {
     Grid,
     Ground,
     Furnace(Block),
+    Chest(Block),
 }
 
 #[derive(Deserialize)]

@@ -132,6 +132,8 @@ impl Server {
                 bench: None,
                 furnace: None,
                 sent_furnace: None,
+                chest: None,
+                sent_chest: None,
                 heard: self.tick,
                 maps: Vec::new(),
                 fluid: engine::fluids::WATER,
@@ -702,6 +704,8 @@ impl Server {
         }
         // the furnaces burn and work; one dug lays what it held (ADR 0141)
         self.furnaces();
+        // the chests: one broken lays what it held; an open window told what changed (lane C)
+        self.chests();
         self.pick_up();
         // lakes that spill over a drop near a player are stored, so their falls run (ADR 0236 stage 1)
         if self.tick0.wrapping_add(self.tick) % (2 * TICK_HZ as u64) == 0 {

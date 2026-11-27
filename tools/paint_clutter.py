@@ -556,6 +556,20 @@ def workbench():
     return files
 
 
+def chest():
+    """The wooden chest (lane C, the developer's call): a plank box on the floor with a lid a little wider, two
+    copper bands round it and a copper hasp at the front (-z)."""
+    m = Model("chest", w=128)
+    m.box((3, 0, 5), (26, 18, 22), wood("chest body", 6))
+    m.box((2, 18, 4), (28, 6, 24), wood("chest lid", 6))
+    for k, x in enumerate([7, 23]):
+        m.box((x, -0.5, 4.5), (2, 25, 23), metal(("chest band", k)))
+    m.box((14, 15, 3.5), (4, 6, 1), metal("chest hasp"))
+    files = m.write("log", "a plank chest, a lid, copper bands and a hasp")
+    block_model("chest", "", "0261")
+    return files
+
+
 def block_model(name, note, adr="0213"):
     """A block's model (not clutter): the note says so."""
     path = OUT / f"{name}.toml"
@@ -730,7 +744,7 @@ def saw():
 
 
 def make():
-    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + crucible() + campfire() + workbench()
+    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + crucible() + campfire() + workbench() + chest()
     written += woodwork() + flint_tools() + saw() + carried()
     # (grass tuft, fern and flowers became plants of planes: tools/paint_plants.py, ADR 0091)
     m = Model("fallen leaves")

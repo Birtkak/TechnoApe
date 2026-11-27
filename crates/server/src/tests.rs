@@ -6343,3 +6343,38 @@ fn the_wind_sea_is_sent_to_the_clients_near_it() {
         assert!(!engine::waves::Waves::moved(*q, w.sent(k)), "cell {id}: told {q:?}, now {:?}", w.sent(k));
     }
 }
+
+/// Lane C: a wooden chest holds `items::CHEST_SLOTS` stacks. Used, it opens and its player is told what it
+/// holds; what goes in stays (the ledger exact), is kept by a save, and lies where it stood when it is broken.
+#[test]
+fn a_chest_keeps_its_stacks_through_a_save_and_spills_them_broken() {
+    let (mut s, links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("chest"));
+    let l = &links[0];
+    let stick = ITEMS.named("stick").unwrap();
+    drain(l);
+    l.send(ToServer::Use(at));
+    s.tick();
+    let told = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Chest { at: b, slots } = m { (b == at).then_some(slots) } else { None }).last();
+    assert_eq!(told(l), Some(vec![None; items::CHEST_SLOTS]), "opened empty, and told so");
+    l.send(ToServer::Chat("/give stick 10".into()));
+    s.tick();
+    let a = (0..items::APE_SLOTS).find(|&a| s.clients[0].slots[a].is_some_and(|t| t.item == stick)).unwrap();
+    l.send(ToServer::Items { seq: 1, from: (Holder::Ape, a as u16), to: (Holder::Chest(at), items::CHEST_SLOTS as u16), n: 10 });
+    s.tick();
+    assert!(s.clients[0].slots[a].is_some(), "no slot past its last");
+    l.send(ToServer::Items { seq: 2, from: (Holder::Ape, a as u16), to: (Holder::Chest(at), 17), n: 10 });
+    s.tick();
+    let mut want = vec![None; items::CHEST_SLOTS];
+    want[17] = Some(Stack::new(stick, 10));
+    assert_eq!(told(l), Some(want.clone()), "the window told what went in");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.chests.get(&key(at)), Some(&want), "kept by a save");
+    s.world.set_block(at, AIR);
+    s.tick();
+    // (laid where it stood, the pile falls to the floor, or the ape beside it takes it up)
+    let lying = s.piles.values().any(|p| p.slots.contains(&Some(Stack::new(stick, 10)))) || items::count(&s.clients[0].slots, stick) == 10;
+    assert!(s.chests.is_empty() && lying, "broken, it spills where it stood");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}

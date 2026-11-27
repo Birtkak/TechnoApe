@@ -69,6 +69,8 @@ pub(crate) enum Screen {
     Bench,
     /// A furnace (ADR 0141): its block and how many casts it offers.
     Furnace(Block, usize),
+    /// A chest (lane C): its `items::CHEST_SLOTS` slots in rows of nine.
+    Chest(Block),
 }
 
 /// Where the screen's parts lie, in UI pixels: each slot with its holder and index (creative's grid: the
@@ -154,6 +156,13 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
             l.casts = (0..casts).map(|k| [x + k as f32 * (VSIZE + VGAP), l.heat[1] + 30.0, VSIZE, VSIZE]).collect();
             // and the chosen cast's line under them
             (CRAFT_W, l.heat[1] + 30.0 + VSIZE + 20.0 - y)
+        }
+        Screen::Chest(b) => {
+            l.craft = [x, y0, COLS as f32 * step - GAP, (items::CHEST_SLOTS / COLS) as f32 * step - GAP];
+            for k in 0..items::CHEST_SLOTS {
+                l.spots.push((Holder::Chest(b), k as u16, [x + (k % COLS) as f32 * step, y0 + (k / COLS) as f32 * step, SIZE, SIZE]));
+            }
+            (l.craft[2], HEAD + l.craft[3])
         }
         Screen::Creative | Screen::Inventory => (0.0, 0.0),
     }
@@ -353,12 +362,12 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
     for (lw, lh) in [(640.0 / 3.0, 120.0), (1280.0 / 1.5, 480.0), (1280.0, 720.0), (1920.0, 1080.0)] {
         // creative, the inventory bare and with a pack and a pile, a workbench's window and a crucible's (ADR 0141):
         // its five slots, the heat's bar and five casts
-        for (screen, open, pile) in [(Screen::Creative, items::ROWS_AT, None), (Screen::Creative, items::APE_SLOTS, None), (Screen::Inventory, items::ROWS_AT, None), (Screen::Inventory, items::APE_SLOTS, Some(pile)), (Screen::Bench, items::APE_SLOTS, Some(pile)), (Screen::Furnace(pile, 5), items::APE_SLOTS, Some(pile))] {
+        for (screen, open, pile) in [(Screen::Creative, items::ROWS_AT, None), (Screen::Creative, items::APE_SLOTS, None), (Screen::Inventory, items::ROWS_AT, None), (Screen::Inventory, items::APE_SLOTS, Some(pile)), (Screen::Bench, items::APE_SLOTS, Some(pile)), (Screen::Furnace(pile, 5), items::APE_SLOTS, Some(pile)), (Screen::Chest(pile), items::APE_SLOTS, Some(pile))] {
             let l = layout(lw, lh, screen, (&grid, 0), (&grid, 0, 8), open, pile);
             let at = format!("{lw}x{lh} {screen:?}");
             let creative = screen == Screen::Creative;
             let furnace = matches!(screen, Screen::Furnace(..));
-            let block = matches!(screen, Screen::Bench | Screen::Furnace(..));
+            let block = matches!(screen, Screen::Bench | Screen::Furnace(..) | Screen::Chest(_));
             let (sw, sh) = (lw / l.k, lh / l.k);
             // the usual sizes need no shrinking (creative with a frame pack's three rows: 1080 lines and up)
             if lw >= 1280.0 && (!creative || open == items::ROWS_AT || lh >= 1080.0) {
@@ -370,7 +379,9 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             assert!(l.vrows >= VROWS && (lh < 1080.0 || l.vrows > VROWS + 4), "{at}: {} rows", l.vrows);
             assert_eq!(l.casts.len(), if furnace { 5 } else { 0 });
             // the window's own boxes: the crafting output or the heat's bar, the casts; in the panel, apart, over no slot
-            let own: Vec<[f32; 4]> = if creative { vec![] } else { std::iter::once(if furnace { l.heat } else { l.out }).chain(l.casts.iter().copied()).collect() };
+            // (a chest's part is its slots alone)
+            let chest = matches!(screen, Screen::Chest(_));
+            let own: Vec<[f32; 4]> = if creative || chest { vec![] } else { std::iter::once(if furnace { l.heat } else { l.out }).chain(l.casts.iter().copied()).collect() };
             for (k, b) in own.iter().enumerate() {
                 assert!(within(l.panel, *b), "{at}: box {k} {b:?} out of the panel");
                 assert!(own[..k].iter().all(|o| !over(*o, *b)) && l.spots.iter().all(|s| !over(s.2, *b)), "{at}: box {k} over another");
@@ -380,7 +391,7 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             // inside it and apart; creative has it too (bugs/2026-11-25_20-03-16)
             assert_eq!((l.dock[0] + l.dock[2], l.dock[1], l.dock[3]), (sw, 0.0, sh), "{at}: the viewer is not docked right");
             assert!(!over(l.dock, l.panel) && l.panel[0] + l.panel[2] <= l.dock[0], "{at}: the window under the viewer");
-            let fills = !furnace && !creative;
+            let fills = !furnace && !creative && !chest;
             assert_eq!(l.fill[2] > 0.0, fills, "{at}: Fill");
             let boxes: Vec<[f32; 4]> = [l.search, l.pattern, l.text].into_iter().chain(fills.then_some(l.fill)).chain(l.list.iter().map(|v| v.1)).collect();
             for (k, b) in boxes.iter().enumerate() {
@@ -400,6 +411,7 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             }
             let cells = match screen {
                 Screen::Furnace(..) => engine::furnace::SLOTS,
+                Screen::Chest(_) => items::CHEST_SLOTS,
                 Screen::Bench => 9,
                 Screen::Inventory => 4,
                 Screen::Creative => 0,
@@ -606,7 +618,7 @@ impl App {
 
     /// Whether the screen is survival's, with the crafting grid and the viewer: in survival, or at a workbench.
     pub(crate) fn crafting(&self) -> bool {
-        !self.creative || self.bench.is_some() || self.furnace.is_some()
+        !self.creative || self.open_block().is_some()
     }
 
     /// The open furnace's row (`recipes::FurnaceDef`) and the casts it offers, each shape once (the first row of
@@ -656,6 +668,8 @@ impl App {
         }
         if RECIPES.furnace(self.world.block(b)).is_some() {
             self.furnace = Some((b, Default::default()));
+        } else if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("chest")) {
+            self.chest = Some((b, vec![None; items::CHEST_SLOTS]));
         } else {
             self.bench = Some(b);
         }
@@ -665,7 +679,7 @@ impl App {
 
     /// The workbench or furnace open is gone or out of reach: its screen closes (the server puts the cells away too).
     pub(crate) fn bench_left(&self) -> bool {
-        self.bench.or(self.furnace.as_ref().map(|f| f.0)).is_some_and(|b| BLOCKS.get(self.world.block(b)).is_none_or(|d| d.window.is_none()) || self.world.block_centre(b).distance(self.me.pos) > items::BENCH_REACH)
+        self.open_block().is_some_and(|b| BLOCKS.get(self.world.block(b)).is_none_or(|d| d.window.is_none()) || self.world.block_centre(b).distance(self.me.pos) > items::BENCH_REACH)
     }
 
     /// Fill (the viewer's button): the recipe shown laid out in the grid from what the slots hold, one make's worth,
@@ -725,8 +739,16 @@ impl App {
         self.piles.keys().map(|b| (self.world.block_centre(*b).distance(me), *b)).filter(|(d, _)| *d <= PILE_SHOWN).min_by(|a, b| a.0.total_cmp(&b.0)).map(|p| p.1)
     }
 
-    /// The window open: a block's (a furnace's, a workbench's), else creative's grid or the inventory.
+    /// The block whose window is open: a workbench, a furnace or a chest.
+    pub(crate) fn open_block(&self) -> Option<Block> {
+        self.bench.or(self.furnace.as_ref().map(|f| f.0)).or(self.chest.as_ref().map(|c| c.0))
+    }
+
+    /// The window open: a block's (a furnace's, a workbench's, a chest's), else creative's grid or the inventory.
     pub(crate) fn screen(&self) -> Screen {
+        if let Some((b, _)) = &self.chest {
+            return Screen::Chest(*b);
+        }
         match (&self.furnace, self.bench) {
             (Some(f), _) => Screen::Furnace(f.0, self.furnace_def().map_or(0, |d| d.1.len())),
             (None, Some(_)) => Screen::Bench,
@@ -754,6 +776,7 @@ impl App {
             Holder::Grid => Some(Stack::new(i, ITEMS.stack(i))),
             Holder::Ground => None,
             Holder::Furnace(b) => self.furnace.as_ref().filter(|f| f.0 == b).and_then(|f| f.1.slots.get(i as usize).copied().flatten()),
+            Holder::Chest(b) => self.chest.as_ref().filter(|c| c.0 == b).and_then(|c| c.1.get(i as usize).copied().flatten()),
         }
     }
 
@@ -905,7 +928,7 @@ impl App {
     }
 
     /// Where shift-click sends the stack in slot `i` of `h`: from the hotbar to the pack's rows, from them to
-    /// the hotbar, from a pile or the grid into the ape; the first slot of the same item with room, else the
+    /// the hotbar, from a pile, a chest or the grid into the ape; the first slot of the same item with room, else the
     /// first empty one.
     fn across(&self, h: Holder, i: u16, st: Stack) -> Option<(Holder, u16)> {
         // a furnace open: from the ape's own slots into it, a fuel to its fuel, a mould to its mould, else into the
@@ -915,6 +938,11 @@ impl App {
             let fits = |k: usize| f.slots[k].is_none_or(|t| t.item == st.item);
             let k = if RECIPES.fuel(st.item).is_some() { FUEL } else if RECIPES.mould(st.item) { MOULD } else if !fits(IN) || f.slots[IN2].is_some_and(|t| t.item == st.item) { IN2 } else { IN };
             return fits(k).then_some((Holder::Furnace(*b), k as u16));
+        }
+        // a chest open: from the ape's own slots into it, the first of the same item with room, else the first empty
+        if let (Holder::Ape, Some((b, c))) = (h, self.chest.as_ref()) {
+            let room = |k: &usize| c[*k].is_some_and(|t| t.item == st.item && t.payload == st.payload && t.n < ITEMS.stack(t.item));
+            return (0..c.len()).find(room).or_else(|| (0..c.len()).find(|k| c[*k].is_none())).map(|k| (Holder::Chest(*b), k as u16));
         }
         let hot = (h, (i as usize) < items::HOTBAR) == (Holder::Ape, true);
         let to: Vec<usize> = match h {
@@ -1022,7 +1050,7 @@ impl App {
         let title = match self.screen() {
             Screen::Creative => "CREATIVE".to_string(),
             Screen::Inventory => "INVENTORY".to_string(),
-            _ => self.bench.or(self.furnace.as_ref().map(|f| f.0)).and_then(|b| BLOCKS.get(self.world.block(b))).map_or("BLOCK".into(), |d| d.name.to_uppercase()),
+            _ => self.open_block().and_then(|b| BLOCKS.get(self.world.block(b))).map_or("BLOCK".into(), |d| d.name.to_uppercase()),
         };
         p.text_px(px0 + PAD + 14.0, py0 + 13.0, &title, [1.0; 4], hud::PX * 1.5);
         p.rect(px0 + PAD, py0 + TITLE_H - 6.0, pw - 2.0 * PAD, 1.0, [CYAN[0], CYAN[1], CYAN[2], 0.25], 0);
@@ -1191,6 +1219,9 @@ impl App {
         let (small, dim) = (hud::PX * 0.75, [0.55, 0.62, 0.7, 0.9]);
         if self.furnace.is_some() {
             return self.furnace_draw(p, l, season, pointer);
+        }
+        if self.chest.is_some() {
+            return head(p, l.craft[0], l.craft[1], "Holds");
         }
         let three = self.bench.is_some();
         head(p, l.craft[0], l.craft[1], if three { "Craft 3 x 3" } else { "Craft 2 x 2" });

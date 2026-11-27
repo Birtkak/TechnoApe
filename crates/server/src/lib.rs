@@ -32,6 +32,7 @@ mod state;
 mod tick;
 mod commands;
 mod piles;
+mod chests;
 mod furnaces;
 mod gas;
 mod water;
@@ -290,6 +291,10 @@ struct Client {
     /// the furnace as it was last sent (`ToClient::Furnace`).
     furnace: Option<Block>,
     sent_furnace: Option<engine::furnace::Furnace>,
+    /// The chest whose window it opened (lane C), while within `BENCH_REACH`, and its slots as last sent
+    /// (`ToClient::Chest`).
+    chest: Option<Block>,
+    sent_chest: Option<Vec<Slot>>,
     /// The tick a message was last taken from it (`GHOST_TICKS`); a tick count, so a replay judges the same.
     heard: u64,
     /// The maps sent to it (`ToServer::Map`), by hash: each goes once a connection.
@@ -469,6 +474,8 @@ pub struct Server {
     /// Every furnace that holds something, burns, is warm or has a cast chosen, by its block (ADR 0141);
     /// one missing is a fresh one. And the fires lit or gone out this tick, told to everyone.
     furnaces: BTreeMap<PileKey, engine::furnace::Furnace>,
+    /// Every chest that holds something, its `items::CHEST_SLOTS` slots, by its block (lane C).
+    chests: BTreeMap<PileKey, Vec<Slot>>,
     fires_changed: Vec<(Block, bool)>,
     /// The gas near the ground (ADR 0254), the lava surfaces near players that heat it (ADR 0257: the place over
     /// each and its heat, C, found once a second), and whether warm air was sent last second (an empty list clears it).
