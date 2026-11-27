@@ -182,7 +182,7 @@ fn new_tlas(device: &wgpu::Device, cap: usize) -> wgpu::Tlas {
 
 impl Rt {
     /// `sfaces`: the still faces, which place a still quad (ADR 0091). `max`: the TLAS's slots at most.
-    pub fn new(device: &wgpu::Device, shader: &wgpu::ShaderModule, globals: &wgpu::Buffer, quads: &wgpu::Buffer, sfaces: &wgpu::Buffer, warp: &wgpu::TextureView, max: u32) -> Rt {
+    pub fn new(device: &wgpu::Device, shader: &wgpu::ShaderModule, globals: &wgpu::Buffer, quads: &wgpu::Buffer, sfaces: &wgpu::Buffer, warp: &wgpu::TextureView, max: u32, cache: Option<&wgpu::PipelineCache>) -> Rt {
         use wgpu::BufferUsages as U;
         let cap = TLAS_FIRST.min(max as usize);
         let tlas = new_tlas(device, cap);
@@ -195,7 +195,7 @@ impl Rt {
             module: shader,
             entry_point: Some("expand"),
             compilation_options: Default::default(),
-            cache: None,
+            cache,
         });
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
