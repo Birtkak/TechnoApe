@@ -214,6 +214,8 @@ impl ApplicationHandler for App {
                             KeyCode::ArrowLeft => self.act("nudge-"),
                             KeyCode::Enter | KeyCode::NumpadEnter => self.act("go"),
                             KeyCode::Delete => self.act("remove"),
+                            // Tab switches what the globe shows (ADR 0241)
+                            KeyCode::Tab if !repeat && self.menu == Some(Menu::Globe) => self.act("globe:mode"),
                             // the globe's own key closes it as it opened it
                             c if !repeat && self.menu == Some(Menu::Globe) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Map) => self.act("map"),
                             KeyCode::Space if self.menu == Some(Menu::Guide) => self.guide_act("pause"),
@@ -782,6 +784,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         hand_sent: None,
         struck: f64::MIN,
         struck_at: glam::DVec3::ZERO,
+        prospect_way: None,
         held_name: (usize::MAX, Instant::now()),
         ground_label: ((usize::MAX, 0, 0, 0), None, Instant::now()),
         spectator: false,
@@ -819,6 +822,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         items_pending: Vec::new(),
         piles: Default::default(),
         rigid: Default::default(),
+        bomb_fx: Default::default(),
         slabs: Vec::new(),
         slabs_at: None,
         lifted: None,

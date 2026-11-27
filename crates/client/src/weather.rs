@@ -49,6 +49,11 @@ impl Sky {
         ((self.cur.len() / 6) as f64).sqrt().round() as usize
     }
 
+    /// The world time the last columns landed: the map's live modes draw again when it moves (`globe::State::stale`).
+    pub fn stamp(&self) -> f64 {
+        self.t
+    }
+
     /// The share of the way from the last step to this one at world time `now`.
     fn blend(&self, now: f64) -> f64 {
         ((now - self.t) / DT as f64).clamp(0.0, 1.0)

@@ -282,7 +282,7 @@ impl Server {
         if !rock || c.vitals.dead.is_some() || c.prospected.is_some_and(|t| tick < t + wait) {
             return;
         }
-        let heard = engine::ore::prospect(&self.world, at, range, &self.ore_open);
+        let (heard, way) = engine::ore::prospect(&self.world, at, range, &self.ore_open);
         let c = &mut self.clients[i];
         let k = c.hand as usize;
         let worn = c.slots[k].map_or(AIR, |s| s.item);
@@ -294,7 +294,7 @@ impl Server {
             }
         }
         (c.prospected, c.inv_dirty, c.swing) = (Some(tick), true, c.swing.wrapping_add(1));
-        c.link.send(ToClient::Prospect(heard));
+        c.link.send(ToClient::Prospect(heard, way));
     }
 
     /// Client i takes its crafting grid's output up to `n` times (`ToServer::Craft`, ADR 0140):

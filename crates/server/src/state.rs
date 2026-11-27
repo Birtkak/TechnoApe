@@ -49,8 +49,11 @@ impl Server {
             .collect();
         Server::with_world(World::of_sources(rows, list, seed, 0.0, gen), seed, accept)
     }
-    pub(super) fn with_world(mut world: World, seed: i32, accept: Receiver<ServerLink>) -> Server {
-        world.open_ledger();
+    pub fn with_world(mut world: World, seed: i32, accept: Receiver<ServerLink>) -> Server {
+        // (a world handed over with its ledger open, as a test's edited one, keeps it)
+        if world.ore_left.is_none() {
+            world.open_ledger();
+        }
         let ore_open = world.ore_left.clone().unwrap_or_default();
         let cycle = world.bodies[0].gen >= engine::world::WATER_CYCLE;
         let weather = world.bodies[0].map().and_then(|m| {
@@ -92,6 +95,7 @@ impl Server {
             herds_loaded: None,
             falls: Default::default(),
             meteors: Vec::new(),
+            bombs: 0,
             sky: Vec::new(),
             sky_at: None,
             force: None,
