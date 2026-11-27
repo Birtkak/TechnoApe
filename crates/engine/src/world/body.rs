@@ -504,6 +504,13 @@ impl Body {
         let (x, y) = self.map_xy(s, i, j);
         b.map.climate_at(face, x, y)
     }
+    /// The share of open water round face point (i, j) in columns (`bake::Map::sea_share`); None without a map
+    /// that keeps a climate.
+    pub fn sea_share(&self, face: usize, i: f64, j: f64) -> Option<f32> {
+        let b = self.baked.as_ref()?;
+        let (x, y) = self.map_xy(b.map.m as f64 / self.n as f64, i, j);
+        b.map.sea_share(face, x, y)
+    }
     /// The baked year's mean air at the ground of column (face, i, j), C: what the bake chose the biome by
     /// (`bake::Map::temp`). None without a map that keeps a climate.
     pub fn year_air(&self, face: usize, i: i32, j: i32) -> Option<f32> {
