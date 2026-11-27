@@ -178,12 +178,12 @@ cost, each its own branch; the next waits for the last to be played:
      (`rained`) never changes. No reach pours its baked flow (`feed`, `rainfed`, `lat`, `run_reaches` and the fall
      lakes' `pours` and `lift` are off in the cycle).
    - Tests: `a_unit_in_is_a_unit_out_across_the_hand_over` (the 1536 planet, a river stored and grown every 30 s: the
-     ledger to the unit, 1.8 m^3 in and 3.4 out over 150 s); `lake_816_falls_fed_by_the_coarse_land` (the 4 km bake:
+     ledger to the unit, 1,770 m^3 in and 1,675 out over 150 s); `lake_816_falls_fed_by_the_coarse_land` (the 4 km bake:
      fed by the land, nothing poured from nowhere, the fall on the canyon floor; with the cycle off nothing is handed or
      fed and the fall never reaches the canyon, so it fails); `the_bakes_rivers_are_the_lands_year`, `every_unit_is_kept_over_a_year`, the save's.
    - Shortcuts: a store is owned by the stored water's open water in it, so a lake partly stored trades with its own
      coarse store (a circulation, units kept); `reach_flow` (a wheel's read) is the old accounts' only; Luna has no
-     coarse land; the inlet is one column a store.
+     coarse land; the inlet is one column a store; in the cycle every body's sea bookings (Luna's spills too) go into Terra's sea term (kept, but carried between bodies); an owned lake does not evaporate on the land (the sea term pays it).
 4. **Eruptions from the chamber**: its pressure lifts stored lava up the conduit; the counted pour at the lip goes.
 Alternatives rejected: patching each glitch inside the counted model (a drawn sheet over a generated drop): it is
 the kind of fake this replaces.

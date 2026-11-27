@@ -10,13 +10,20 @@ fn cycle_world() -> (World, Weather, Col) {
     let map = crate::bake::shared(5, 1536);
     let w = World::with_grid(1536, 32, 5, Some(map.clone()), None, grid_warp(WATER_CYCLE), WATER_CYCLE);
     let weather = Weather::new(map.climate.as_ref().unwrap(), None, w.sky.year).unwrap().cycle(&map, None).unwrap();
-    let k = (0..map.rivers.len()).filter(|&k| !map.lines.lake_of.contains_key(&map.rivers[k].cell)).max_by(|&a, &b| map.rivers[a].flow.total_cmp(&map.rivers[b].flow)).unwrap();
-    let s = &map.lines.segs[k];
+    // the river cell of most flow whose middle column is not under the sea (a mouth the sea stands over is the sea's)
+    let mut ks: Vec<usize> = (0..map.rivers.len()).filter(|&k| !map.lines.lake_of.contains_key(&map.rivers[k].cell)).collect();
+    ks.sort_by(|&a, &b| map.rivers[b].flow.total_cmp(&map.rivers[a].flow));
     let b = &w.bodies[0];
-    let (bi, face, gp) = w.grid_at(b.centre + ((s.a + s.b) * 0.5).normalize() * b.radius);
-    assert_eq!(bi, 0);
-    let c = Col::new(0, face as u8, gp.x.floor() as i32, gp.y.floor() as i32);
-    assert_ne!(w.ground().coarse(c), crate::liquid::SEA, "the river's column belongs to a store of the coarse land");
+    let c = ks
+        .iter()
+        .map(|&k| {
+            let s = &map.lines.segs[k];
+            let (bi, face, gp) = w.grid_at(b.centre + ((s.a + s.b) * 0.5).normalize() * b.radius);
+            assert_eq!(bi, 0);
+            Col::new(0, face as u8, gp.x.floor() as i32, gp.y.floor() as i32)
+        })
+        .find(|&c| w.ground().coarse(c) != crate::liquid::SEA)
+        .expect("a river's column belongs to a store of the coarse land");
     (w, weather, c)
 }
 
@@ -176,8 +183,8 @@ fn a_drained_lake_refills() {
     let mut frames = vec![(0u64, frame(&w))];
     let mut secs = 0;
     while secs < 3600 {
-        run(&mut w, &mut weather, 60, &mut tick);
-        secs += 60;
+        run(&mut w, &mut weather, 15, &mut tick);
+        secs += 15;
         let v = lake_water(&w);
         frames.push((secs, frame(&w)));
         eprintln!("{secs:>5} s: {:.1} m^3 ({:.0} %)", v as f64 / U as f64, 100.0 * v as f64 / full as f64);

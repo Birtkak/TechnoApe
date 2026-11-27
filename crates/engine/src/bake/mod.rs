@@ -780,8 +780,8 @@ pub fn file(seed: i32, n: i32) -> PathBuf {
 }
 /// Where the map of a world of generation `gen` is kept (`get_at`).
 pub fn file_at(seed: i32, n: i32, gen: u8) -> PathBuf {
-    use crate::world::{COARSE_AIR, GENTLE_RISE, GROUND_WATER, HILL_COUNTRY, REAL, VOLCANOES};
-    file_v(seed, n, if gen >= GENTLE_RISE { VERSION } else if gen >= HILL_COUNTRY { 12 } else if gen >= COARSE_AIR { 11 } else if gen >= GROUND_WATER { 10 } else if gen >= VOLCANOES { 9 } else if gen >= REAL { 8 } else { 7 })
+    use crate::world::{COARSE_AIR, GENTLE_RISE, GROUND_WATER, HILL_COUNTRY, REAL, VOLCANOES, WATER_CYCLE};
+    file_v(seed, n, if gen >= WATER_CYCLE { VERSION } else if gen >= GENTLE_RISE { 13 } else if gen >= HILL_COUNTRY { 12 } else if gen >= COARSE_AIR { 11 } else if gen >= GROUND_WATER { 10 } else if gen >= VOLCANOES { 9 } else if gen >= REAL { 8 } else { 7 })
 }
 fn file_v(seed: i32, n: i32, v: u32) -> PathBuf {
     PathBuf::from(DIR).join(format!("seed-{seed}-planet-{n}-v{v}.map"))
@@ -790,7 +790,7 @@ fn file_v(seed: i32, n: i32, v: u32) -> PathBuf {
 /// The map of (seed, n) if it is in memory or on disk, and its hash is `hash` (any of this version, when
 /// None; a save that names one of version 1 gets that too).
 pub fn find(seed: i32, n: i32, hash: Option<u64>) -> Option<Arc<Map>> {
-    find_in(seed, n, hash, if hash.is_some() { &[VERSION, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, luna::VERSION] } else { &[VERSION] }).or_else(|| mars::find(seed, n, hash?))
+    find_in(seed, n, hash, if hash.is_some() { &[VERSION, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, luna::VERSION] } else { &[VERSION] }).or_else(|| mars::find(seed, n, hash?))
 }
 
 /// `find` among maps of these versions.
@@ -841,6 +841,10 @@ pub fn for_hash(seed: i32, n: i32, hash: u64) -> Option<Arc<Map>> {
     let b = keep(Map::bake(seed, n));
     if b.hash == hash {
         return Some(b);
+    }
+    let b = Map::bake_v13(seed, n);
+    if b.hash == hash {
+        return Some(keep(b));
     }
     let b = Map::bake_v12(seed, n);
     if b.hash == hash {
@@ -1276,7 +1280,7 @@ mod tests {
     #[test]
     fn a_generations_map_is_kept_under_its_own_version() {
         use crate::world::{COARSE_AIR, CONFORMAL, GENTLE_RISE, HILL_COUNTRY as HILLS};
-        for (gen, v) in [(GENTLE_RISE, VERSION), (HILLS, 12), (COARSE_AIR, 11), (CONFORMAL, 10)] {
+        for (gen, v) in [(crate::world::WATER_CYCLE, VERSION), (GENTLE_RISE, 13), (HILLS, 12), (COARSE_AIR, 11), (CONFORMAL, 10)] {
             let m = get_at(5, 256, gen);
             assert_eq!(m.version, v, "generation {gen}");
             assert!(file_at(5, 256, gen).to_str().unwrap().ends_with(&format!("-v{v}.map")), "{:?}", file_at(5, 256, gen));

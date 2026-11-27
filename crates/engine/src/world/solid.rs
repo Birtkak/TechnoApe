@@ -231,6 +231,11 @@ impl Ground for Solid<'_> {
         // Terra's map's water at the column's middle (Luna has no rivers): its river cell, else its lake
         let b = &self.bodies[c.body() as usize];
         let Some(bk) = b.baked.as_ref().filter(|_| c.body() == 0) else { return crate::liquid::SEA };
+        // the sea where it stands over a river's or a lake's top at its tide: `water` gives the sea's (SEA, no river)
+        // (a river with flow always has its river part, so a reach id of NONE, SEA's value, is not mistaken for it)
+        if let Some((_, crate::liquid::SEA, None)) = self.water(c) {
+            return crate::liquid::SEA;
+        }
         let (ci, cj) = (c.i() as f64 + 0.5, c.j() as f64 + 0.5);
         let (mx, my) = b.map_xy(bk.map.m as f64 / b.n as f64, ci, cj);
         let face = c.face() as usize;

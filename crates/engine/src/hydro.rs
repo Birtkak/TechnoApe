@@ -56,6 +56,8 @@ pub struct State {
     pub lakes: Vec<i64>,
     /// what the land ran into the stores the stored water owns, not yet handed (`Land::handed`)
     pub handed: Vec<(u32, i64)>,
+    /// the stores the stored water owns (`Land::own`'s keys), so a loaded land does not step them before the first trade
+    pub owned: Vec<u32>,
 }
 
 pub struct Lake {
@@ -151,7 +153,10 @@ impl Land {
         let nl = lines.lake_level.len();
         let mut beds: Vec<Vec<f64>> = vec![Vec::new(); nl];
         let mut area_sum = vec![0f64; nl];
-        for (&cell, &l) in lines.lake_of.iter() {
+        // (in the cells' order: float sums in a hash map's order could differ by a unit between a baked map and a loaded one)
+        let mut lake_cells: Vec<(u32, u32)> = lines.lake_of.iter().map(|(&c, &l)| (c, l)).collect();
+        lake_cells.sort_unstable();
+        for &(cell, l) in &lake_cells {
             beds[l as usize].push(map.h[cell as usize] as f64);
             area_sum[l as usize] += cell_area(cell);
         }
@@ -286,7 +291,7 @@ impl Land {
             .collect();
         let pit_share = pit_a / land_a.max(1.0);
         let mut lake_in_col: Vec<FxMap<u32, f64>> = vec![FxMap::default(); n];
-        for (&cell, &l) in lines.lake_of.iter() {
+        for &(cell, l) in &lake_cells {
             *lake_in_col[col_of(cell)].entry(l).or_default() += cell_area(cell);
         }
         let lake_share = lake_in_col
@@ -361,10 +366,22 @@ impl Land {
     pub fn handed(&mut self) -> std::collections::BTreeMap<u32, i64> {
         std::mem::take(&mut self.to_stored)
     }
-    /// Units the stored water gave store `key` (negative: took from it), into it; a store it owns keeps them for it
-    /// (`handed`), the sea's into the air's sea term.
-    pub fn take_in(&mut self, air: &mut Air, key: u32, x: i64) {
+    /// Units the stored water gave store `key` (negative: took from it), into it, the sea's into the air's sea term.
+    /// Water given to a store the stored water owns has left the stored region at its edge: it goes on down to the
+    /// first store the land steps (kept for the stored water, `handed`, only where that way ends in owned stores, as a
+    /// lake without an outlet).
+    pub fn take_in(&mut self, air: &mut Air, mut key: u32, x: i64) {
         let nr = self.s.len() as u32;
+        for _ in 0..self.owned.len() {
+            if self.owned.get(key as usize) != Some(&true) {
+                break;
+            }
+            let down = if key < nr { Some(self.to[key as usize]) } else { self.lakes[(key - nr) as usize].outlet.map(|o| o.0) };
+            match down {
+                Some(t) => key = self.key_of(t).unwrap_or(crate::liquid::SEA),
+                None => break,
+            }
+        }
         if self.owned.get(key as usize) == Some(&true) {
             *self.to_stored.entry(key).or_default() += x;
         } else if key < nr {
@@ -395,11 +412,11 @@ impl Land {
 
     /// What a save keeps: the stores, which every other field follows from the map.
     pub fn state(&self) -> State {
-        State { ground: self.ground.clone(), s: self.s.clone(), lakes: self.lakes.iter().map(|l| l.v).collect(), handed: self.to_stored.iter().map(|(&k, &x)| (k, x)).collect() }
+        State { ground: self.ground.clone(), s: self.s.clone(), lakes: self.lakes.iter().map(|l| l.v).collect(), handed: self.to_stored.iter().map(|(&k, &x)| (k, x)).collect(), owned: (0..self.owned.len() as u32).filter(|&k| self.owned[k as usize]).collect() }
     }
     /// The stores of a save made on the same map; refused when its sizes are another map's.
     pub fn restore(&mut self, st: &State) -> Result<(), String> {
-        if st.ground.len() != self.ground.len() || st.s.len() != self.s.len() || st.lakes.len() != self.lakes.len() {
+        if st.ground.len() != self.ground.len() || st.s.len() != self.s.len() || st.lakes.len() != self.lakes.len() || st.owned.iter().any(|&k| k as usize >= self.owned.len()) {
             return Err(format!("the land's state is for another map: {} columns, {} river cells, {} lakes", st.ground.len(), st.s.len(), st.lakes.len()));
         }
         self.ground.clone_from(&st.ground);
@@ -408,6 +425,10 @@ impl Land {
             l.v = v;
         }
         self.to_stored = st.handed.iter().copied().collect();
+        self.owned.iter_mut().for_each(|o| *o = false);
+        for &k in &st.owned {
+            self.owned[k as usize] = true;
+        }
         Ok(())
     }
     /// FNV of the stores: the soak's state hash.
@@ -474,9 +495,13 @@ impl Land {
                 let want = (e_c * share) as i64;
                 air.sea -= rain;
                 self.give(air, To::Lake(l), rain);
-                // (a lake dry under its column's evaporation evaporates only what it has)
+                // (a lake dry under its column's evaporation evaporates only what it has; one the stored water owns
+                // holds its rest here, its water is the stored water's)
+                if self.owned[self.s.len() + l as usize] {
+                    continue;
+                }
                 let lake = &mut self.lakes[l as usize];
-                let evap = want.min(lake.v);
+                let evap = want.min(lake.v.max(0));
                 lake.v -= evap;
                 air.sea += evap;
             }
@@ -645,6 +670,23 @@ mod tests {
         eprintln!("{n} steps: air {:.3} ms, land {:.3} ms a step ({} cells, {} lakes)", ta * 1e3 / n as f64, tl * 1e3 / n as f64, land.to.len(), land.lakes.len());
     }
 
+    /// Water the stored water gives a store it owns left the stored region at its edge: it goes on to the store below,
+    /// not back to the stored water's own inlet (the review of stage 3).
+    #[test]
+    fn water_leaving_an_owned_store_goes_down() {
+        let map = crate::bake::shared(5, 1536);
+        let (mut air, mut land) = start(&map);
+        let k = (0..land.s.len()).find(|&k| land.channel[k] && matches!(land.to[k], To::River(d) if land.channel[d as usize])).unwrap();
+        let To::River(d) = land.to[k] else { unreachable!() };
+        land.own(&[k as u32]);
+        let _ = land.handed();
+        let (before, held) = (land.s[d as usize], land.held());
+        land.take_in(&mut air, k as u32, 1000);
+        assert!(land.handed().is_empty(), "nothing kept for the stored water");
+        assert_eq!(land.s[d as usize] - before, 1000, "into the cell below");
+        assert_eq!(land.held() - held, 1000);
+    }
+
     /// A lake's volume and level are each other's inverse over its sorted beds.
     #[test]
     fn a_lakes_level_and_volume_agree() {
@@ -674,6 +716,9 @@ mod tests {
         for _ in 0..200 {
             step(&mut air, &mut land);
         }
+        // (with a river cell owned by stored water: a loaded land must not step it either)
+        let k = (0..land.s.len()).find(|&k| land.channel[k]).unwrap() as u32;
+        land.own(&[k]);
         let (st, ast) = (land.state(), air.state());
         let (mut air2, mut land2) = start(&map);
         air2.restore(&ast).unwrap();
