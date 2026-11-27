@@ -374,8 +374,10 @@ pub struct Server {
     /// Far tiles' coarse copies (`send_far`) by the version they were made of, and their bytes on the wire: made once
     /// for every client.
     far_built: FxMap<Col, (u64, Vec<(u8, f32, u8)>, usize)>,
-    /// Tiles a client is due a copy of that is not made yet: `build_far` makes them a few a tick.
-    far_queue: Vec<Col>,
+    /// Tiles a client is due a copy of that is not made yet, in the order they fell due (nearest a client first):
+    /// `build_far` makes them a few a tick from the front; a tile is in it once.
+    far_queue: VecDeque<Col>,
+    far_queued: FxMap<Col, ()>,
     /// The same tiles by the cell of WATER_RANGE their centre is in: a client looks only at the 27 cells
     /// around its own, not at every tile that ever changed. shortcut: both only grow (a few dozen bytes a
     /// tile); forget tiles back at their generated water when a long-running server's memory shows them.

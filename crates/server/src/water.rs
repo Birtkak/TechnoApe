@@ -8,7 +8,8 @@ pub(super) fn water_in(st: &Stack) -> i64 {
 
 /// Tile t's coarse copy (`ToClient::FarWater`, ADR 0244): each cell of FAR_CELL x FAR_CELL columns of which a quarter
 /// or more hold stored fluid over what generation shows there (dry land, or a stored sea a quarter layer over its
-/// level), the cell, the mean surface of those (layers, their highest wet gap's) and the fluid of the last.
+/// level), the cell, the mean surface of those (layers, their gap open to the sky's: water in a cave under it is not
+/// seen from afar) and the fluid of the last.
 /// shortcut: a stored sea drained under its level is not in it, so far away it still shows full; a cell's mark of
 /// lower water when a drained sea is seen from afar
 fn far_cells(world: &World, g: &impl engine::liquid::Ground, t: Col) -> Vec<(u8, f32, u8)> {
@@ -19,7 +20,7 @@ fn far_cells(world: &World, g: &impl engine::liquid::Ground, t: Col) -> Vec<(u8,
         let (mut sum, mut n, mut kind) = (0.0, 0, 0);
         for m in 0..k * k {
             let c = Col::new(t.body(), t.face(), i0 + m % k, j0 + m / k);
-            let Some(top) = world.water.column(c).and_then(|ns| ns.filter(|n| n.water > 0).last()) else { continue };
+            let Some(top) = world.water.column(c).and_then(|ns| ns.filter(|n| n.water > 0 && n.ceil == engine::liquid::OPEN).last()) else { continue };
             let s = top.surface() as f64 / U as f64;
             let (lo, hi) = g.generated(c);
             if lo < hi && s < hi as f64 / U as f64 + 0.25 {
@@ -172,8 +173,8 @@ impl Server {
             for (_, t, v, held) in due {
                 // the newest copy made goes out (a flowing flood's is a round old), and one of now is queued
                 let built = self.far_built.get(&t);
-                if built.is_none_or(|b| b.0 != v) {
-                    self.far_queue.push(t);
+                if built.is_none_or(|b| b.0 != v) && self.far_queued.insert(t, ()).is_none() {
+                    self.far_queue.push_back(t);
                 }
                 let Some(&(made, ref cells, n)) = built else { continue };
                 let c = &mut self.clients[i];
@@ -196,8 +197,6 @@ impl Server {
                 self.clients[i].link.send(ToClient::FarWater(msg));
             }
         }
-        self.far_queue.sort_unstable();
-        self.far_queue.dedup();
     }
 
     /// Makes the queued far copies (`send_far`) of their tiles' latest versions, until FAR_BUILD_MS.
@@ -207,7 +206,8 @@ impl Server {
         }
         let (start, g) = (std::time::Instant::now(), self.world.ground());
         while start.elapsed().as_secs_f64() * 1e3 < FAR_BUILD_MS {
-            let Some(t) = self.far_queue.pop() else { break };
+            let Some(t) = self.far_queue.pop_front() else { break };
+            self.far_queued.remove(&t);
             let v = self.tiles[&t].0;
             if self.far_built.get(&t).is_some_and(|b| b.0 == v) {
                 continue;

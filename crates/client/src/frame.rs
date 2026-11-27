@@ -540,6 +540,7 @@ impl App {
                     for (t, cols) in &v {
                         let was = self.world.water.wet(*t);
                         self.world.water.set_tile(*t, cols);
+                        self.water.whole(*t);
                         if was != self.world.water.wet(*t) {
                             // the chunks' sea leaves this tile out, or covers it again
                             self.streamer.touch_tile(&self.world, *t);

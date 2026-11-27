@@ -144,6 +144,11 @@ impl WaterMesh {
         held
     }
 
+    /// Tile t came whole (`ToClient::Water`): its far copy is stale, and must not show once the tile drains.
+    pub fn whole(&mut self, t: Col) {
+        self.far.remove(&t);
+    }
+
     /// The lava lakes once the home's ground is in (`Body::lava_tiles`): generated, so no message brings them. The
     /// tide moves no mesh here: stored water follows it on the server (ADR 0236 stage 2), the chunks' sea in the
     /// shader, every frame.
@@ -388,6 +393,15 @@ mod tests {
         assert!(!m.set_far(&mut w, t, &[]));
         m.update(&w, &[t], 3.0);
         assert!(m.all.is_empty(), "an empty copy clears it");
+        // near again (the review): the whole tile comes, then drains; the old far copy must not come back
+        m.set_far(&mut w, t, &[(6, floor as f32 + 0.25, lava)]);
+        w.water.set_column(&(c, vec![(floor, OPEN, U / 2)]));
+        m.whole(t);
+        m.update(&w, &[t], 4.0);
+        w.water.set_tile(t, &[]);
+        m.whole(t);
+        m.update(&w, &[t], 5.0);
+        assert!(m.all.is_empty(), "a drained whole tile shows nothing: {:?}", m.all.iter().map(|q| q.info >> 7 & 7).collect::<Vec<_>>());
     }
 
     /// Oil on water (liquids.md step 4): the column's top is the stack's, drawn in oil's own colour (bit 31 and its

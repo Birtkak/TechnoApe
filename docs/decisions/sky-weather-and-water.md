@@ -700,7 +700,8 @@ once seen stayed as it was.
 Alternatives rejected: whole tiles to any range (16 KB a tick is already the near flood's); a mesh of the coarse
 cells with shared corners and sides (flat tops read the same from 256 m off).
 Open: a stored sea drained under its level still shows full from afar (no mark of lower water); a far copy is drawn
-over the coarse terrain chunks without cutting their sea.
+over the coarse terrain chunks without cutting their sea; a whole tile held 256 to 320 m off gets no news until it
+is taken back (the margin against swapping).
 - **Meshing** (`crates/client/src/water.rs`). The generated sea is the terrain chunks' trailing quads at the exact
   sea level (terrain LOD and streaming for free). Tiles holding stored water are left out of those quads (down to
   level 4) and drawn by the water mesh: a top per column with corners shared with wet neighbours (never below its
