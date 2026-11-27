@@ -99,12 +99,16 @@ pub struct Params {
     /// The pull, m/s2, and the spin, rad/s, the momentum step goes by. shortcut: Terra's (the grid runs on her alone).
     pub g: f32,
     pub spin: f32,
-    /// Roughness lengths of open water and of land, m (Charnock's sea at a few m/s; grass and crops), and the
+    /// Roughness lengths of open water and of land, m (Charnock's sea at a few m/s; open country, the standard 0.03 of
+    /// a weather station's site), and the
     /// turbulent viscosity that mixes momentum between layers, m2/s.
     pub z0_sea: f32,
     pub z0_land: f32,
     pub k_mix: f32,
-    /// spike: the push's scale (1: real)
+    /// The pressure push's share of the real one (ADR 0258): the world's equator and pole are 6 km apart, not Earth's
+    /// 10,000 km, so their contrast pushes the air about a thousand times harder than Earth's; at the real push the
+    /// sea's wind is 20 to 35 m/s and the poles warm by 25 K. 0.03 gives the sea about Earth's 6 to 7 m/s mean with
+    /// its storms. A declared rule of the world, as the heat's pace is.
     pub push_scale: f32,
 }
 
@@ -157,13 +161,13 @@ impl Default for Params {
             latent: 2.0,
             melt: 1.0 / 20000.0,
             washout: 1.0 / 300.0,
-            momentum: false,
+            momentum: true,
             g: 19.62,
             spin: (std::f64::consts::TAU / crate::sky::DAY) as f32,
             z0_sea: 2e-4,
-            z0_land: 0.1,
+            z0_land: 0.03,
             k_mix: 5.0,
-            push_scale: 1.0,
+            push_scale: 0.03,
         }
     }
 }
@@ -210,6 +214,9 @@ pub struct Air {
     pub dirt: Vec<u32>,
     /// wind along each edge a to b per layer, m/s (e * 4 + k)
     pub wind: Vec<f32>,
+    /// The momentum step's own state (ADR 0258): each column's wind per layer, a tangent vector, m/s. The edges'
+    /// winds are drawn from it each step; kept beside the saved state, a load fits it to the edges once (`fit`).
+    vel: Vec<[DVec3; LAYERS]>,
     /// ground potential temperature, C
     pub tg: Vec<f32>,
     pub soil: Vec<u32>,
@@ -375,6 +382,7 @@ impl Air {
             cloud: vec![0; n * LAYERS],
             dirt: vec![0; n * LAYERS],
             wind: vec![0.0; ne * LAYERS],
+            vel: vec![[DVec3::ZERO; LAYERS]; n],
             tg,
             soil,
             snow: vec![0; n],
@@ -429,6 +437,7 @@ impl Air {
         self.cloud.clone_from(&s.cloud);
         self.dirt.clone_from(&s.dirt);
         self.wind.clone_from(&s.wind);
+        self.vel = self.fit();
         self.tg.clone_from(&s.tg);
         self.soil.clone_from(&s.soil);
         self.snow.clone_from(&s.snow);
@@ -516,6 +525,9 @@ impl Air {
         let d = self.dir[c];
         let e = DVec3::Z.cross(d).try_normalize().unwrap_or(DVec3::X);
         let nn = d.cross(e);
+        if self.p.momentum {
+            return (self.vel[c][0].dot(e) as f32, self.vel[c][0].dot(nn) as f32);
+        }
         let mut v = DVec3::ZERO;
         let (lo, hi) = (self.adj_at[c] as usize, self.adj_at[c + 1] as usize);
         for &k in &self.adj[lo..hi] {
@@ -602,29 +614,11 @@ impl Air {
         });
     }
 
-    /// Pass 3 by the wind's forces (ADR 0258). Each column's wind per layer, a vector (rebuilt from its edges' as
-    /// `surface_wind`), is pushed by the pressure gradient, turned by the spin and mixed and dragged, then each edge's
-    /// wind is the mean of its two columns' along its normal, let through by the ground's gate.
-    /// - **Pressure:** hydrostatic under a rigid lid at the top of the grid: the pressure over the lid's at a layer's
-    ///   middle, over the air's density, is -(g/T0) times the heat (theta, K over any reference) the column holds over
-    ///   it, sum of theta h; so a warm column's surface air is low and air flows in at the bottom and out aloft. Its
-    ///   column mean is taken off each column's push (the lid carries no flow of the whole column: the air does not
-    ///   pile up). The gradient across a column is Green-Gauss over its edges.
-    /// - **Coriolis:** -2 Omega x V turned exactly through the step (a rotation by f dt about the local up), stable at
-    ///   any step.
-    /// - **Mixing and drag:** momentum diffuses between layers at `k_mix`; the surface layer is dragged by C_d |V| / h
-    ///   (implicit), C_d = (kappa / ln(z / z0))^2 at its middle, z0 by the column's open water (log-mean).
-    /// shortcut: momentum is not carried by the wind (no advection of it), and the upper air's heat still relaxes to
-    /// its radiative balance, so the overturning does not warm the air it sinks into.
-    fn momentum(&mut self, dt: f32) {
-        const T0: f32 = 288.0;
-        let p = &self.p;
-        let (edges, adj_at, adj, dir, area, thick, theta, water) = (&self.edges, &self.adj_at, &self.adj, &self.dir, &self.area, &self.thick, &self.theta, &self.water);
-        let n = self.n;
-        // each column's wind per layer, a tangent vector: the least-squares fit to its edges' normal winds (exact for
-        // a uniform wind on any cell's shape, so the step's round trip through the edges does not grow it)
-        let wind = &self.wind;
-        let vel: Vec<[DVec3; LAYERS]> = (0..n)
+    /// Each column's wind per layer fitted to its edges' normal winds by least squares (exact for a uniform wind on any
+    /// cell's shape): the momentum state of a grid loaded from a save, which keeps the edges.
+    fn fit(&self) -> Vec<[DVec3; LAYERS]> {
+        let (edges, adj_at, adj, dir, wind) = (&self.edges, &self.adj_at, &self.adj, &self.dir, &self.wind);
+        (0..self.n)
             .into_par_iter()
             .map(|c| {
                 let up = dir[c];
@@ -644,7 +638,29 @@ impl Air {
                 let det = m[0] * m[2] - m[1] * m[1];
                 r.map(|[a, b]| if det.abs() < 1e-12 { DVec3::ZERO } else { ex * ((m[2] * a - m[1] * b) / det) + ey * ((m[0] * b - m[1] * a) / det) })
             })
-            .collect();
+            .collect()
+    }
+
+    /// Pass 3 by the wind's forces (ADR 0258). Each column's wind per layer, a vector (`vel`), is pushed by the
+    /// pressure gradient, turned by the spin and mixed and dragged, then each edge's wind is the mean of its two columns' along its normal (the ground's gate lets through its share of what it
+    /// carries, `carry`).
+    /// - **Pressure:** hydrostatic under a rigid lid at the top of the grid: the pressure over the lid's at a layer's
+    ///   middle, over the air's density, is -(g/T0) times the heat (theta, K over any reference) the column holds over
+    ///   it, sum of theta h; so a warm column's surface air is low and air flows in at the bottom and out aloft. Its
+    ///   column mean is taken off each column's push (the lid carries no flow of the whole column: the air does not
+    ///   pile up). The gradient across a column is Green-Gauss over its edges.
+    /// - **Coriolis:** -2 Omega x V turned exactly through the step (a rotation by f dt about the local up), stable at
+    ///   any step.
+    /// - **Mixing and drag:** momentum diffuses between layers at `k_mix`; the surface layer is dragged by C_d |V| / h
+    ///   (implicit), C_d = (kappa / ln(z / z0))^2 at its middle, z0 by the column's open water (log-mean).
+    /// shortcut: momentum is not carried by the wind (no advection of it), and the upper air's heat still relaxes to
+    /// its radiative balance, so the overturning does not warm the air it sinks into.
+    fn momentum(&mut self, dt: f32) {
+        const T0: f32 = 288.0;
+        let p = &self.p;
+        let (edges, adj_at, adj, dir, area, thick, theta, water) = (&self.edges, &self.adj_at, &self.adj, &self.dir, &self.area, &self.thick, &self.theta, &self.water);
+        let n = self.n;
+        let vel = &self.vel;
         // the heat over each layer's middle, sum of theta h (the lid's pressure less this, times g / T0)
         let over: Vec<[f32; LAYERS]> = (0..n)
             .into_par_iter()
@@ -706,12 +722,24 @@ impl Air {
                 v
             })
             .collect();
+        // the wind kept as the columns' vectors: drawn to the edges each step, never fitted back (the round trip with
+        // the spin's turn grew a pattern by about 1 % a step)
+        let mut new = new;
+        for v in new.iter_mut().flatten() {
+            let l = v.length();
+            if l > 30.0 {
+                *v *= 30.0 / l;
+            }
+        }
         self.wind.par_chunks_mut(LAYERS).zip(edges.par_iter()).for_each(|(w, e)| {
             for k in 0..LAYERS {
                 let u = (0.5 * (new[e.a as usize][k] + new[e.b as usize][k])).dot(e.normal) as f32;
-                w[k] = (u * e.gate[k]).clamp(-30.0, 30.0);
+                // (ungated: the gate blocks what the wind carries, `carry`, not the wind's state, or a hillside would
+                // take its share of the wind every step)
+                w[k] = u;
             }
         });
+        self.vel = new;
     }
 
     /// Pass 4: heat, vapour, cloud and dirt move with the wind between neighbours, upwind, in whole units.
@@ -719,12 +747,14 @@ impl Air {
     fn carry(&mut self, dt: f32) {
         let ne = self.edges.len();
         let (edges, wind, vol, thick) = (&self.edges, &self.wind, &self.vol, &self.thick);
+        // the momentum step keeps the wind ungated: the ground's gate blocks its share here (the bands' is in the wind)
+        let gated = self.p.momentum;
         // the share of the donor's volume each edge moves, per layer
         let frac: Vec<f32> = (0..ne * LAYERS)
             .into_par_iter()
             .map(|i| {
                 let (e, k) = (&edges[i / LAYERS], i % LAYERS);
-                let u = wind[i];
+                let u = if gated { wind[i] * e.gate[k] } else { wind[i] };
                 let d = if u >= 0.0 { e.a } else { e.b } as usize;
                 let t = thick[e.a as usize * LAYERS + k].min(thick[e.b as usize * LAYERS + k]);
                 u.abs() * dt * e.width * t / vol[d * LAYERS + k]
@@ -1251,6 +1281,30 @@ mod tests {
             })
         };
         assert_eq!(run(1), run(4));
+    }
+
+    #[test]
+    #[ignore]
+    fn probe_operator() {
+        let (g, w) = test_world(48, 3900.0);
+        let mut p = Params::default();
+        p.push_scale = 0.0;
+        if std::env::var("NOSPIN").is_ok() { p.spin = 0.0; }
+        if std::env::var("NOMIX").is_ok() { p.k_mix = 0.0; }
+        let mut a = Air::new(48, 3900.0, g, w, p);
+        let mut x = 12345u64;
+        for v in a.wind.iter_mut() {
+            x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            *v = ((x >> 33) as f32 / (1u64 << 31) as f32 - 0.5) * 0.02;
+        }
+        a.vel = a.fit();
+        for k in 0..2000 {
+            if k % 250 == 0 {
+                let rms = |l: usize| (a.wind.iter().skip(l).step_by(LAYERS).map(|v| v * v).sum::<f32>() / (a.wind.len() / LAYERS) as f32).sqrt();
+                eprintln!("step {k}: rms by layer {:.2e} {:.2e} {:.2e} {:.2e}", rms(0), rms(1), rms(2), rms(3));
+            }
+            a.momentum(10.0);
+        }
     }
 
     #[test]
