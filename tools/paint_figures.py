@@ -153,9 +153,16 @@ class Figure(pc.Model):
 
 # ---------------------------------------------------------------- recipes
 
-def coat(ramp, seed, base=3.0, top=2.4, streak=0.45, h=None):
-    """Fur or hide (`h`: a part-wide height to shade by, so stacked boxes share one gradient): lit on top, from shade at a box's foot to light at its top, soft strands down the sides."""
+def coat(ramp, seed, base=3.0, top=2.4, streak=0.45, h=None, rim=0.0):
+    """Fur or hide (`h`: a part-wide height to shade by, so stacked boxes share one gradient): lit on top, from shade at a box's foot to light at its top, soft strands down the sides; `rim` darkens a side's outer pixels so the box reads round."""
     def p(s):
+        if rim and s.f not in ("top", "bottom"):
+            a, w = (s.q[0], s.size[0]) if s.f in ("+z", "-z") else (s.q[2], s.size[2])
+            if min(a, w - a) < 1:
+                return R(ramp, q(s) - rim)
+        return R(ramp, q(s))
+
+    def q(s):
         x, y, z = (int(v) for v in s.p)
         n = (rnd(seed, s.f, x, y, z) - 0.5) * 0.9
         if s.f == "top":
@@ -164,7 +171,7 @@ def coat(ramp, seed, base=3.0, top=2.4, streak=0.45, h=None):
             t = base - 1.2
         else:
             t = base - 0.8 + 2.0 * (s.p[1] / h if h else s.up()) + (rnd(seed, "st", x, z, y // 3) - 0.5) * streak * 1.6
-        return R(ramp, t + n * 0.3)
+        return t + n * 0.3
     return p
 
 
@@ -216,18 +223,22 @@ def ape(m):
         m.add("head", (x, 5, 5), (2, 4, 3), over(fur, lambda s: R("ape skin", 2.5) if s.f in ("+z", "-z") else None))
     # arms 4 x 20 x 8: a furred forearm to a cuff, a palm, four fingers along z and a thumb in front
     for arm, inner in (("arm_l", "-x"), ("arm_r", "+x")):
-        m.add(arm, (0, 8, 0), (4, 12, 8), fur)
+        hand = "fore" + arm[3:]
+        m.add(arm, (-0.5, 14, -0.5), (5, 6, 9), fur)  # the upper arm over the elbow at 14 px
+        m.add(hand, (0, 8, 0), (4, 7, 8), fur)
         knuckles = lambda s, inner=inner: R("ape skin", 4.8) if s.f not in (inner, "bottom") and s.q[1] < 1.2 and int(s.p[2]) % 2 == 0 else None
-        m.add(arm, (0, 3, 0), (4, 5, 8), over(coat("ape skin", arm, base=2.6, streak=0.2), knuckles))
+        m.add(hand, (0, 3, 0), (4, 5, 8), over(coat("ape skin", arm, base=2.6, streak=0.2), knuckles))
         for k in range(4):
-            m.add(arm, (0.5, 0, k * 2), (3, 3, 2), over(coat("ape skin", (arm, k), base=2.4 - 0.2 * k, streak=0.2), lambda s: R("ape skin", 5) if s.f == "bottom" else None))
+            m.add(hand, (0.5, 0, k * 2), (3, 3, 2), over(coat("ape skin", (arm, k), base=2.4 - 0.2 * k, streak=0.2), lambda s: R("ape skin", 5) if s.f == "bottom" else None))
         tx = 3 if inner == "+x" else -1
-        m.add(arm, (tx, 3, 6), (2, 3, 2), coat("ape skin", (arm, "thumb"), base=3.0, streak=0.2))
+        m.add(hand, (tx, 3, 6), (2, 3, 2), coat("ape skin", (arm, "thumb"), base=3.0, streak=0.2))
     # legs 8 x 16 x 8: fur to the ankle, a long dark foot with its toes forward
     for leg in ("leg_l", "leg_r"):
-        m.add(leg, (0, 3, 0), (8, 13, 8), fur)
+        shin = "shin" + leg[3:]
+        m.add(leg, (-0.5, 10, -0.5), (9, 6, 9), fur)  # the thigh over the knee at 10 px
+        m.add(shin, (0, 3, 0), (8, 8, 8), fur)
         toes = lambda s: R("ape skin", 1.0) if s.f in ("+z", "top") and s.p[2] > 9 and int(s.p[0]) % 2 == 1 else None
-        m.add(leg, (0, 0, -1), (8, 3, 11), over(coat("ape skin", (leg, "foot"), base=2.0, top=1.6, streak=0.2), toes))
+        m.add(shin, (0, 0, -1), (8, 3, 11), over(coat("ape skin", (leg, "foot"), base=2.0, top=1.6, streak=0.2), toes))
 
 
 # ---------------------------------------------------------------- the players' looks: species x coats
@@ -249,19 +260,38 @@ SPECIES = {
 COATS = ["brown", "black", "ginger", "white", "blue"]
 
 
+def joints(sp):
+    """The painted arm's and leg's lengths and joints in px (hand and foot at y 0), and their middles in z."""
+    (bx, by, bz), (bw, bh, bd) = sp["body"]
+    alen, _, ad = sp["arm"]
+    llen, _, ld, _ = sp["leg"]
+    al, ll = bh - 4 * by + 4 * alen, 4 * llen  # wrist at 8 px, ankle at 3
+    elbow, knee = round((8 + al) / 2), round((3 + ll) / 2)
+    az = (4 * bz - ad) / 2 - 4 * ((bz - 2) // 2)
+    lz = (4 * bz - ld) / 2 - 4 * ((bz - 2) // 2)
+    return dict(al=al, ll=ll, elbow=elbow, knee=knee, az=az, lz=lz, amid=az + ad / 2, lmid=lz + ld / 2)
+
+
 def rig(sp):
-    """A look's file before its boxes: the ape's six parts and parents, sized and placed from the species' table."""
+    """A look's file before its boxes: the ape's ten parts and parents (a forearm under each arm, a shin under each leg), sized and placed from the species' table."""
     (bx, by, bz), _ = sp["body"]
     hb, hat, _ = sp["head"]
     alen, llen = sp["arm"][0], sp["leg"][0]
     assert bx % 2 == 0 and by - alen >= -llen, "legs meet under the middle; the hands stay above the feet"
     az = (bz - 2) // 2
+    j = joints(sp)
+    fore = (0.5, j["elbow"] / 4, j["amid"] / 4)
+    shin = (1, j["knee"] / 4, j["lmid"] / 4)
     parts = [("body", "", (2, llen, 3), (bx / 2, 0, bz / 2), (bx, by, bz)),
              ("head", "body", hat, (hb[0] / 2, 0, hb[2] / 2), hb),
              ("arm_l", "body", (bx, by - alen, az), (0.5, alen, 1), (1, alen, 2)),
+             ("fore_l", "arm_l", (0, 0, 0), fore, (1, alen, 2)),
              ("arm_r", "body", (-1, by - alen, az), (0.5, alen, 1), (1, alen, 2)),
+             ("fore_r", "arm_r", (0, 0, 0), fore, (1, alen, 2)),
              ("leg_l", "body", (bx // 2, -llen, az), (1, llen, 1), (2, llen, 2)),
-             ("leg_r", "body", (bx // 2 - 2, -llen, az), (1, llen, 1), (2, llen, 2))]
+             ("shin_l", "leg_l", (0, 0, 0), shin, (2, llen, 2)),
+             ("leg_r", "body", (bx // 2 - 2, -llen, az), (1, llen, 1), (2, llen, 2)),
+             ("shin_r", "leg_r", (0, 0, 0), shin, (2, llen, 2))]
     num = lambda v: f"[{', '.join(f'{x:g}' for x in v)}]"
     text = ("# A player's look (Claude's, listed in data/drafts.txt), made with its rig by tools/paint_figures.py `look`:\n"
             "# the ape's parts for the `ape` row's walk, facing +z. Format: docs/design/studio-tools.md \"Models\".\n"
@@ -276,17 +306,20 @@ def look(m, species, fur_ramp):
     sp = SPECIES[species]
     skin_ramp = sp["skin"]
     m.base, m.own = rig(sp), True
-    fur = coat(fur_ramp, (species, "fur"), streak=0.9 if species == "orangutan" else 0.45)
+    shag = 0.9 if species == "orangutan" else 0.45
+    fur = coat(fur_ramp, (species, "fur"), streak=shag, rim=0.6)
     skin = lambda seed, base=3.0: coat(skin_ramp, (species, seed), base=base, streak=0.25)
     (bx, by, bz), (bw, bh, bd) = sp["body"]
     ox, oz = (4 * bx - bw) / 2, (4 * bz - bd) / 2  # the painted body's corner in the body part
+    bfur = coat(fur_ramp, (species, "fur"), streak=shag, h=bh, rim=0.6)  # one gradient up the body and its rounded shoulders
     # body: a bare chest where the species has one
     ch = sp["chest"]
     chest = (lambda s: R(skin_ramp, 2.2 + 2.0 * s.up() + (rnd(species, "ch", int(s.p[0]), int(s.p[1])) - 0.5) * 0.6)
              if s.f == "+z" and (abs(s.q[0] - bw / 2) - ch[3]) ** 2 / ch[0] ** 2 + (s.q[1] - ch[2]) ** 2 / ch[1] ** 2 < 1 else None) if ch else (lambda s: None)
     rump = lambda s: (R("mandrill red" if abs(s.q[0] - bw / 2) < 2.5 and s.q[1] < 3 else "mandrill blue", 2.5 + 2.5 * s.up() + rnd("rump", int(s.p[0]), int(s.p[1])) - 0.5)
                       if species == "mandrill" and s.f == "-z" and (s.q[0] - bw / 2) ** 2 / 25 + (s.q[1] - 3) ** 2 / 16 < 1 else None)
-    m.add("body", (ox, 0, oz), (bw, bh, bd), over(fur, chest, rump))
+    m.add("body", (ox, 0, oz), (bw, bh - 2, bd), over(bfur, chest, rump))
+    m.add("body", (ox + 1, bh - 2, oz + 1), (bw - 2, 2, bd - 2), bfur)  # the shoulders rounded in a step
     # head: the skin's face under a dark brow, two eyes; its corner (hx, hz) in the head part
     hb, _, (hw, hh, hd) = sp["head"]
     hx, hz = (4 * hb[0] - hw) / 2, (4 * hb[2] - hd) / 2
@@ -308,8 +341,13 @@ def look(m, species, fur_ramp):
         hfur = coat(fur_ramp, (species, "fur"), streak=0.45, h=hh + 4)
         m.add("head", (hx, 0, hz), (hw, hh, hd), over(hfur, eyes, face))
     else:
-        m.add("head", (hx, 0, hz), (hw, hh, hd), over(fur, eyes, face))
+        hfur = coat(fur_ramp, (species, "fur"), streak=shag, h=hh + 1, rim=0.6)
+        m.add("head", (hx, 0, hz), (hw, hh, hd), over(hfur, eyes, face))
+        m.add("head", (hx + 1, hh, hz + 1), (hw - 2, 1, hd - 2), hfur)  # the skull rounded in a step
     front = hz + hd
+    if species in ("gorilla", "mandrill"):  # small ears at the eyes' height
+        for x in (hx - 1, hx + hw):
+            m.add("head", (x, ey - 2, hz + hd / 2 - 1), (1, 3, 2), skin(("ear", x), 2.2))
     nostrils = lambda s: R(skin_ramp, 0.5) if s.f == "+z" and abs(s.q[1] - s.size[1] + 1.5) < 0.6 and abs(abs(s.q[0] - s.size[0] / 2) - 1.2) < 0.6 else None
     mouth = lambda s: R(skin_ramp, 0.6) if s.f == "+z" and abs(s.q[1] - 1.2) < 0.5 and abs(s.q[0] - s.size[0] / 2) < s.size[0] / 2 - 1 else None
     if species == "gorilla":
@@ -344,26 +382,31 @@ def look(m, species, fur_ramp):
         m.add("body", (ox + bw / 2 - 2, 3, oz - 5), (4, 4, 5), coat(fur_ramp, (species, "tail"), base=2.2))  # the short tail
     # arms: a furred arm to the wrist, a palm, the fingers along z, a thumb on the inside (as the ape's)
     alen, t, ad = sp["arm"]
-    al = bh - 4 * by + 4 * alen  # hand (y 0) to shoulder (the painted body's top)
-    az = (4 * bz - ad) / 2 - 4 * ((bz - 2) // 2)
+    j = joints(sp)
+    al, az, el = j["al"], j["az"], j["elbow"]  # hand (y 0) to shoulder (the painted body's top), the elbow between
     nf = min(4, ad // 2)
-    armfur = coat(fur_ramp, (species, "arm"), base=2.4)  # a shade darker than the body, a pixel out: the arm reads apart
+    armfur = coat(fur_ramp, (species, "arm"), base=2.4, h=al, rim=0.5)  # a shade darker than the body, a pixel out: the arm reads apart
     for arm, inner, x0 in (("arm_l", "-x", 1 - ox), ("arm_r", "+x", ox + 3 - t)):
-        m.add(arm, (x0, 8, az), (t, al - 8, ad), armfur)
+        hand = "fore" + arm[3:]
+        m.add(arm, (x0 - 0.5, el, az - 0.5), (t + 1, al - el, ad + 1), armfur)  # the upper arm, a pixel thicker
+        m.add(hand, (x0, 8, az), (t, el + 1 - 8, ad), armfur)  # the forearm, into the upper arm so a bent elbow shows no gap
         if species == "orangutan":  # long shaggy hair over the upper arm
             m.add(arm, (x0 - (inner == "+x"), al * 0.4, az - 1), (t + 1, round(al * 0.55), ad + 2), coat(fur_ramp, (arm, "shag"), base=2.6, streak=1.6))
         knuckles = lambda s, inner=inner: R(skin_ramp, 4.6) if s.f not in (inner, "bottom") and s.q[1] < 1.2 and int(s.p[2]) % 2 == 0 else None
-        m.add(arm, (x0, 3, az), (t, 5, ad), over(skin((arm, "palm"), 2.6), knuckles))
+        m.add(hand, (x0, 3, az), (t, 5, ad), over(skin((arm, "palm"), 2.6), knuckles))
         for k in range(nf):
-            m.add(arm, (x0 + 0.5, 0, az + k * (ad // nf)), (t - 1, 3, ad // nf), over(skin((arm, k), 2.4 - 0.2 * k), lambda s: R(skin_ramp, 5) if s.f == "bottom" else None))
-        m.add(arm, (x0 + t - 1 if inner == "+x" else x0 - 1, 3, az + ad - 2), (2, 3, 2), skin((arm, "thumb"), 3.0))
+            m.add(hand, (x0 + 0.5, 0, az + k * (ad // nf)), (t - 1, 3, ad // nf), over(skin((arm, k), 2.4 - 0.2 * k), lambda s: R(skin_ramp, 5) if s.f == "bottom" else None))
+        m.add(hand, (x0 + t - 1 if inner == "+x" else x0 - 1, 3, az + ad - 2), (2, 3, 2), skin((arm, "thumb"), 3.0))
     # legs: fur to the ankle, a long dark foot with its toes forward
     llen, lw, ld, gap = sp["leg"]
-    lz = (4 * bz - ld) / 2 - 4 * ((bz - 2) // 2)
+    lz, ll, kn = j["lz"], j["ll"], j["knee"]
+    legfur = coat(fur_ramp, (species, "leg"), streak=shag, h=ll, rim=0.5)
     for leg, x0 in (("leg_l", gap / 2), ("leg_r", 8 - lw - gap / 2)):
-        m.add(leg, (x0, 3, lz), (lw, 4 * llen - 3, ld), fur)
+        shin = "shin" + leg[3:]
+        m.add(leg, (x0 - 0.5, kn, lz - 0.5), (lw + 1, ll - kn, ld + 1), legfur)  # the thigh, a pixel thicker
+        m.add(shin, (x0, 3, lz), (lw, kn + 1 - 3, ld), legfur)  # the shin, into the thigh so a bent knee shows no gap
         toes = lambda s: R(skin_ramp, 1.0) if s.f in ("+z", "top") and s.q[2] > s.size[2] - 2 and int(s.p[0]) % 2 == 1 else None
-        m.add(leg, (x0, 0, lz - 1), (lw, 3, ld + 3), over(coat(skin_ramp, (species, leg, "foot"), base=2.0, top=1.6, streak=0.2), toes))
+        m.add(shin, (x0, 0, lz - 1), (lw, 3, ld + 3), over(coat(skin_ramp, (species, leg, "foot"), base=2.0, top=1.6, streak=0.2), toes))
     if species == "orangutan":
         belly = lambda s: R(fur_ramp, 3.4 + 2.0 * s.up() + (rnd("belly", int(s.p[0]), int(s.p[1])) - 0.5) * 0.5) if s.f != "bottom" else None
         m.add("body", (ox + 3, 1, oz + bd), (bw - 6, 10, 2), belly)  # the round belly

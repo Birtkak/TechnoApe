@@ -117,6 +117,20 @@ Open: the look is chosen by `/look` only (no screen for it); a block in hand wit
 shown in the fist; a figure in space (between the bodies) is not drawn; the walk and run clips change phase once
 at the change between them.
 
+### Knees, elbows and a run that leaves the ground; rounder apes [0253, 2026-11-27]
+The developer (2026-11-27): the figures should look better and their walk and run were too quick; chosen "knees and
+new shapes". A creature row may name `knees` (a part under each leg) and `elbows` (a part under each arm), none or
+one per leg/arm (checked). In `creatures::walk` the step grows with speed by Alexander's dynamic similarity
+(stride ~ v^0.6 for a fixed leg and gravity), so the cadence no longer doubles with the speed; a knee folds while its
+leg swings forward (35 degrees times the step's reach, at most 2.3), an elbow stays bent 20 degrees times the reach and
+bends 40 % more on its back swing, and past the walk-to-run speed (Froude 0.5: sqrt 2 times the row's walk) the body
+rises between footfalls instead of dipping, the run's flight. The apes (`tools/paint_figures.py`) get a thigh and
+shin, an upper arm and forearm (a pixel thicker above the joint, the lower part reaching into it so a bent joint
+shows no gap), stepped shoulders and skull, small ears on the gorilla and mandrill, and fur shaded as one gradient
+along each limb with its sides' outer pixels darker so the boxes read round. Cost: the twenty looks 166,540 quads
+in all; docs/perf-debt.md. Open: the Studio's Fauna page has no pickers for knees and elbows yet (the row keeps
+them); the foot slide at a sprint is still measured as if the foot were down half the cycle.
+
 ### Sitting on a chair [0216, 2026-11-25]
 Bug 2026-11-25_20-00-56: the place button on a block whose row has `seat = true` (the chair) within `BENCH_REACH`
 sits the player on it: the server holds the body at the seat (0.45 m over the cell's floor, `phys::SEAT_H`) with no
