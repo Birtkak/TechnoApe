@@ -45,6 +45,8 @@ impl Server {
             let was = f.burning();
             for (item, d) in f.step(def, &RECIPES, dt) {
                 *self.item_made.entry(item).or_default() += d;
+                // what burnt and the melts' slag leave the items (lane C's matter)
+                *self.matter_out.entry("fire").or_default() -= d as f64 * engine::recipes::mass(item);
             }
             if f.burning() != was {
                 self.fires_changed.push((b, f.burning()));

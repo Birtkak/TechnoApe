@@ -1,5 +1,5 @@
 //! Server: the gas near the ground (ADR 0254, `engine::gas`), stepped each tick while it holds cells or lava near a
-//! player heats the air over it (ADR 0255); the warm cells near each player sent to it once a second.
+//! player heats the air over it (ADR 0257); the warm cells near each player sent to it once a second.
 use super::*;
 use glam::IVec3;
 

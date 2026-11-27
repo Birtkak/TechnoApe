@@ -61,9 +61,18 @@ impl Server {
             // the water cycle (ADR 0236 stage 3): the coarse land under the air; before it, the reaches fed by the runoff
             Some(if cycle { w.cycle(m, None).expect("a land at the bake's rest fits its map") } else { w.feeding(m) })
         });
+        let waves = weather.as_ref().and_then(|_| engine::waves::Waves::new(&world.bodies[0]));
+        let wave_cols = match (&waves, &weather) {
+            (Some(v), Some(w)) => v.up.iter().map(|&d| w.column(d)).collect(),
+            _ => Vec::new(),
+        };
         Server {
             air0: weather.as_ref().map_or(0, |w| w.ledger()),
             weather,
+            waves,
+            wave_cols,
+            wave_t: f64::NAN,
+            wave_spin: None,
             world,
             seed,
             accept,
@@ -106,6 +115,7 @@ impl Server {
             piles: BTreeMap::new(),
             piles_changed: Vec::new(),
             item_made: BTreeMap::new(),
+            matter_out: BTreeMap::new(),
             taken: BTreeMap::new(),
             taken_changed: Vec::new(),
             furnaces: BTreeMap::new(),

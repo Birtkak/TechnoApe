@@ -1,6 +1,7 @@
 //! Server: digs, strikes, edits, rubble, piles and moving items.
 use super::*;
 use super::water::water_in;
+use engine::recipes::mass;
 
 /// Whether nothing solid but `except` lies on the straight line from `a` to `b` (looked at every 5 cm).
 fn clear_line(w: &World, a: DVec3, b: DVec3, except: Block) -> bool {
@@ -109,6 +110,7 @@ impl Server {
                 let worn = c.slots[c.hand as usize].map_or(AIR, |s| s.item);
                 if (0..fit).any(|_| items::wear(&mut slots[c.hand as usize])) {
                     *self.item_made.entry(worn).or_default() -= 1;
+                    *self.matter_out.entry("worn").or_default() += mass(worn) - slots[c.hand as usize].map_or(0.0, |l| mass(l.item));
                     self.events.push(Event::Worn { item: worn, by: id });
                     // what it leaves (a metal tool's stick) is in its slot now
                     if let Some(l) = slots[c.hand as usize] {
@@ -204,6 +206,7 @@ impl Server {
         c.inv_dirty = true;
         *self.item_made.entry(st.item).or_default() -= 1;
         *self.item_made.entry(into).or_default() += 1;
+        *self.matter_out.entry("chips").or_default() += mass(st.item) - mass(into);
         if over > 0 {
             self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), vec![made], (0, 0));
         }
@@ -220,6 +223,7 @@ impl Server {
         c.vitals.eat(feeds);
         c.inv_dirty = true;
         *self.item_made.entry(st.item).or_default() -= 1;
+        *self.matter_out.entry("eaten").or_default() += mass(st.item);
     }
 
     /// Client i hits animal `id` (ADR 0211, `ToServer::Hit`'s rules). A killed one leaves its meat in a pile
@@ -251,6 +255,7 @@ impl Server {
             let worn = c.slots[k].map_or(AIR, |s| s.item);
             if items::wear(&mut c.slots[k]) {
                 *self.item_made.entry(worn).or_default() -= 1;
+                *self.matter_out.entry("worn").or_default() += mass(worn) - c.slots[k].map_or(0.0, |l| mass(l.item));
                 self.events.push(Event::Worn { item: worn, by: c.player.id });
                 if let Some(l) = c.slots[k] {
                     *self.item_made.entry(l.item).or_default() += 1;
@@ -288,6 +293,7 @@ impl Server {
         let worn = c.slots[k].map_or(AIR, |s| s.item);
         if items::wear(&mut c.slots[k]) {
             *self.item_made.entry(worn).or_default() -= 1;
+            *self.matter_out.entry("worn").or_default() += mass(worn) - c.slots[k].map_or(0.0, |l| mass(l.item));
             self.events.push(Event::Worn { item: worn, by: c.player.id });
             if let Some(l) = c.slots[k] {
                 *self.item_made.entry(l.item).or_default() += 1;
@@ -308,7 +314,7 @@ impl Server {
         for &m in &used {
             *self.item_made.entry(m).or_default() -= 1;
         }
-        for m in left {
+        for &m in &left {
             *self.item_made.entry(m).or_default() += 1;
         }
         // the kept tool worn away (its `leaves` came back): told as a dig's is (ADR 0213)
@@ -318,6 +324,9 @@ impl Server {
             self.events.push(Event::Worn { item: worn, by: c.player.id });
         }
         *self.item_made.entry(r.out.0).or_default() += made as i64 * r.out.1 as i64;
+        // a grid keeps matter (`recipes::mass`): what it lost is the kept tool's wear
+        let lost = used.iter().map(|&m| mass(m)).sum::<f64>() - left.iter().map(|&m| mass(m)).sum::<f64>() - made as f64 * r.out.1 as f64 * mass(r.out.0);
+        *self.matter_out.entry("worn").or_default() += lost;
         c.inv_dirty = true;
         if made > 0 {
             self.events.push(Event::Craft { recipe: r.name.clone(), n: made as u32, by: c.player.id });
@@ -720,6 +729,7 @@ impl Server {
                 let worn = c.slots[k].map_or(AIR, |s| s.item);
                 if tool.is_some_and(|t| t.fits(d)) && items::wear(&mut c.slots[k]) {
                     *self.item_made.entry(worn).or_default() -= 1;
+                    *self.matter_out.entry("worn").or_default() += mass(worn) - c.slots[k].map_or(0.0, |l| mass(l.item));
                     self.events.push(Event::Worn { item: worn, by: c.player.id });
                     if let Some(l) = c.slots[k] {
                         *self.item_made.entry(l.item).or_default() += 1;

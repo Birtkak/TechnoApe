@@ -115,7 +115,7 @@ impl World {
             let t = self.fluid_temp(cell, k, live);
             return Felt { air: t, mrt: t, temp: t };
         }
-        // (the air over lava the near gas warmed, ADR 0255, by `air_in`)
+        // (the air over lava the near gas warmed, ADR 0257, by `air_in`)
         let air = self.air_in(cell, g.z, live);
         operative(air, b.air, r.mrt(air))
     }
@@ -209,7 +209,7 @@ impl World {
             let lake = rest != body.heat(b.face, b.pos.x, b.pos.y, top).unwrap_or(crate::liquid::AMBIENT);
             return if lake { sun.max(rest as f64) } else { sun };
         }
-        // the near gas's warm air over lava, where the server sent it (ADR 0255)
+        // the near gas's warm air over lava, where the server sent it (ADR 0257)
         if let Some(&t) = self.warm_air.get(&b) {
             return t as f64;
         }

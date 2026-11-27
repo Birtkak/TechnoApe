@@ -394,7 +394,7 @@ impl Bot {
                     }
                     self.animals.extend(seen.into_iter().map(|a| (a.id, a)));
                 }
-                // (the air over lava the near gas warmed, for the report's felt temperature: ADR 0255)
+                // (the air over lava the near gas warmed, for the report's felt temperature: ADR 0257)
                 Recv::Msg(ToClient::WarmAir(v)) => {
                     if let Some(w) = self.world.as_mut() {
                         w.warm_air = v.into_iter().collect();
@@ -437,6 +437,8 @@ impl Bot {
                         }
                     }
                 }
+                // (a bot draws no sea: ADR 0255)
+                Recv::Msg(ToClient::Waves { .. }) => {}
                 // a far tile's coarse copy takes the whole one back (ADR 0250)
                 Recv::Msg(ToClient::FarWater(v)) => {
                     if let Some(w) = self.world.as_mut() {
