@@ -146,7 +146,8 @@ spans the three: a block is U units, and ice + water + vapour of a world is one 
    air becomes ice; a pot over a fire loses to the air cell's vapour what it boils off; a stored patch of polar
    sea freezes as the bake's sea ice did. Then heat in every fluid, rock to lava, liquid metals; sludge as a
    pollutant.
-6. **Gases:** the tidal and gravity terms in the air grid; heavy gases near the ground.
+6. **Gases:** ~~the tidal and gravity terms in the air grid~~ (ADR 0245: `Air::pressure`, the equilibrium tide
+   is about 0.01 Pa on Terra, nothing reads it yet); heavy gases near the ground (the near-gas store, ADR 0191).
 
 Costs to watch (principle 8, and CPU before GPU): the tide wakes every stored column on a coast twice a day;
 layers multiply the links' work in mixed columns only; reactions are edits through the ordinary queue.

@@ -1104,6 +1104,16 @@ Alternatives rejected: one bool per body (Mars's thin air is neither); a table p
 Open: the Lewis analogy of `phases::flux` (its cp and 0.622) still breathes Earth's air on every body; the felt
 temperature reads Mars as airless (`air = false`).
 
+### A column's pressure: gravity and the tide in the air grid [0245, 2026-11-27]
+`bake::air::Air::pressure(c, gases, g, tide)` is the air's pressure at a column's mean ground, Pa: the body's own
+air (ADR 0244) thinned by its scale height H = R T / (M g) over the ground at the column's surface temperature, and
+the equilibrium tide on top, dp = p rise / H, where `rise` is the tidal potential's equipotential (`sky::Tide::at`,
+the whole sphere's, the same sum as the sea's). Terra's derived tide (half a millimetre) is about 0.01 Pa: the
+air's isobars follow the equipotentials, so the gravitational air tide is the sea's rise over H, not a few percent
+(the real atmosphere's daily pressure wave is the sun's heating, not gravity). Nothing reads it yet, as liquids.md
+proposed: no state, no step cost; a machine, balloon or boiling point that asks pays about 11 ns a column.
+Open: heavy gases near the ground (step 6's second half) are the near-gas store of ADR 0191, not built.
+
 ## No longer holds
 
 - 0187, "Weather-driven heat runs at the calendar's pace" (2026-11-23), both its paces: heat exchanged with the air

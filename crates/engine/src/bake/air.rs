@@ -460,6 +460,17 @@ impl Air {
         sky.sun_dir(self.hold.unwrap_or(self.t - self.p.season_lag)).z as f32
     }
 
+    /// The air's pressure at column c's mean ground, Pa (liquids.md "Gases", step 6; ADR 0245): the body's own air
+    /// (`gases`, pull `g`) thinned by its scale height H = R T / (M g) over the ground (`phases::pressure`), and the
+    /// tide's equilibrium rise there on top: the air's isobars follow the equipotentials as the sea does, so
+    /// dp = p rise / H. `tide` is the whole sphere's (`Sky::tide` with a third of the identity), body frame. Nothing
+    /// reads it yet (a machine, a balloon, a boiling point will); Terra's half-millimetre tide is about 0.01 Pa.
+    pub fn pressure(&self, c: usize, gases: &crate::bodies::Gases, g: f64, tide: &crate::sky::Tide) -> f64 {
+        let t = self.surface_t(c) as f64;
+        let p = crate::liquid::phases::pressure(gases, self.ground[c] as f64, t, g);
+        p * (1.0 + tide.at(self.dir[c]) * gases.molar * g / (8.314_462_618 * (t + 273.15)))
+    }
+
     /// The surface air's temperature at the column's mean ground, C.
     pub fn surface_t(&self, c: usize) -> f32 {
         self.theta[c * LAYERS] - self.cool[c * LAYERS]
@@ -994,6 +1005,22 @@ mod tests {
         }
         let us: Vec<String> = ["sun_ground", "winds", "carry", "lift", "rain_and_land"].iter().zip(&t).map(|(n2, v)| format!("{n2} {:.0}", v * 1e6 / n as f64)).collect();
         println!("air_passes us a step: {}", us.join(", "));
+    }
+
+    /// The air's pressure at a column's ground (liquids.md "Gases", step 6): the body's own air thinned by its own
+    /// scale height over the ground, and the tide's equilibrium rise on top (dp = p rise / H), as the sea's.
+    #[test]
+    fn a_columns_pressure_falls_with_its_ground_and_rises_under_the_moon() {
+        let a = small();
+        let (terra, g) = (crate::bodies::BODIES[0].gases.unwrap(), 19.62);
+        let c = (0..a.n).max_by(|&x, &y| a.ground[x].total_cmp(&a.ground[y])).unwrap();
+        let t = a.surface_t(c) as f64;
+        let still = a.pressure(c, &terra, g, &crate::sky::Tide::NONE);
+        assert!(a.ground[c] > 10.0 && (still - crate::liquid::phases::pressure(&terra, a.ground[c] as f64, t, g)).abs() < 1e-9, "{still}");
+        let tide = crate::sky::Tide { luna: a.dir[c], h_luna: 5e-4, ..crate::sky::Tide::NONE };
+        let h = 8.314_462_618 * (t + 273.15) / (terra.molar * g);
+        let lift = a.pressure(c, &terra, g, &tide) - still;
+        assert!((lift - still * 1.5 * 5e-4 / h).abs() < 1e-9 && lift > 0.0, "under Luna {lift} Pa");
     }
 
     fn small() -> Air {
