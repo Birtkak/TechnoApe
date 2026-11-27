@@ -369,7 +369,7 @@ impl World {
     }
 
     /// The lava bombs crater k throws this second of its eruption (bugs/2026-11-26_14-53-31; `seed` the server's
-    /// and the tick's): `BOMBS` blobs of melt, each a `lava bomb` block at `bomb_from`, thrown up at
+    /// and the tick's): `BOMBS` blobs of melt, each a `lava bomb` block 1.5 to 6 m out from `bomb_from` the way it flies, thrown up at
     /// 25..45 m/s within 34 degrees of its up, tumbling. The server makes them bodies, which fly by the planet's
     /// gravity. shortcut: the melt they carry is not taken from the chamber (a cubic metre each against tens a second
     /// poured), until bombs grow big or many.
@@ -387,8 +387,11 @@ impl World {
                 let r = |s: u32| ((h >> s) & 0xffff) as f64 / 65535.0;
                 let r2 = |s: u32| ((h2 >> s) & 0xffff) as f64 / 65535.0;
                 let (tilt, turn) = (r(0) * 0.6, r(16) * std::f64::consts::TAU);
-                let d = up * tilt.cos() + (s1 * turn.cos() + s2 * turn.sin()) * tilt.sin();
-                crate::impact::Thrown { block, pos: from, v: d * (25.0 + 20.0 * r(32)), w: (s1 * (r2(0) - 0.5) + s2 * (r2(16) - 0.5)) * 6.0 }
+                let side = s1 * turn.cos() + s2 * turn.sin();
+                let d = up * tilt.cos() + side * tilt.sin();
+                // each a step further out its own way (1.5 m apart), so a second's bombs never start in each other: bodies
+                // started overlapping are parted at great cost (24 at one point held a tick 61 ms)
+                crate::impact::Thrown { block, pos: from + side * (1.5 + 1.5 * n as f64), v: d * (25.0 + 20.0 * r(32)), w: (s1 * (r2(0) - 0.5) + s2 * (r2(16) - 0.5)) * 6.0 }
             })
             .collect()
     }

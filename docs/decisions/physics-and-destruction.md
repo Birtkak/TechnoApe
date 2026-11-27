@@ -113,7 +113,7 @@ The developer (F9 2026-11-26_14-53-31): "maybe with our new bodies system erupti
 crater's conduit is open (while the home is loaded), `World::bombs` throws `BOMBS` (4) blobs of melt, none while
 `MAX_BOMBS` (24) hot ones fly: each a one-block debris body of the new block `lava bomb` (id 62, glowing, `light`;
 dug out of the air it drops scoria), 2 m over the first open cell over its lake's middle (`World::bomb_from`), up at
-25..45 m/s within 34 degrees of the crater's up, tumbling, picked from the server's seed and the world's clock. They
+25..45 m/s within 34 degrees of the crater's up, each a step further out its own way (bodies started in each other cost 61 ms a tick to part), tumbling, picked from the server's seed and the world's clock. They
 fly by `World::gravity` and collide as any body. After the bodies' step the server (`bombs_step`) turns a bomb's
 cells to `scoria` (id 63, the frothy rock) once it is `BOMB_COOL_M` (70 m, some 6 s of flight) from the nearest
 launch point: from then on it is ordinary debris, laid in the grid at rest. One that comes to rest still hot nearer

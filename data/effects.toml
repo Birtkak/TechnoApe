@@ -370,11 +370,11 @@ speed = [0.0, 0.3]
 gravity = 0.0
 drag = 2.0
 life = [0.2, 0.4]
-size = [0.5, 0.9]
+size = [0.4, 0.7]
 size_curve = [[0.0, 1.0], [1.0, 0.3]]
 look = "square"
-gradient = [[0.0, "lamp light"], [0.5, "copper light"], [1.0, "copper dark"]]
-glow = 3.0
+gradient = [[0.0, "copper"], [1.0, "copper dark"]]
+glow = 1.5
 
 [[effect]]
 name = "lava bomb smoke"
@@ -387,11 +387,11 @@ rise = 0.4
 spread = 0.1
 drag = 0.8
 life = [1.5, 2.5]
-size = [0.3, 0.5]
-size_curve = [[0.0, 0.5], [0.3, 1.0], [1.0, 1.8]]
+size = [0.2, 0.35]
+size_curve = [[0.0, 0.5], [0.3, 1.0], [1.0, 1.6]]
 shrink = 0.3
 look = "square"
-gradient = [[0.0, "stone dark"], [1.0, "stone"]]
+gradient = [[0.0, "basalt dark"], [1.0, "stone dark"]]
 noise = { strength = 0.6, scale = 2.0, speed = 0.5 }
 
 [[group]]
