@@ -6227,6 +6227,94 @@ fn far_water_cost() {
     }
 }
 
+/// ADR 0257: lava poured into a pit beside a player warms the air over it, the near gas's plume, and the player is
+/// sent that warm air once a second: what its felt temperature and look-at panel read there.
+#[test]
+fn lava_beside_a_player_warms_the_air_it_feels() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let lava = engine::fluids::FLUIDS.now().kind("lava").unwrap();
+    let b = s.world.bodies[0].clone();
+    let (f, i, j) = b.locate(b.spawn);
+    let (f, i, j) = (f as u8, i as i32, j as i32);
+    let top = |x: i32, y: i32| b.first_air(b.col_height(f, x, y));
+    let pit: Vec<(i32, i32)> = (0..3).flat_map(|di| (0..3).map(move |dj| (i + 3 + di, j + dj))).collect();
+    for &(x, y) in &pit {
+        for z in 1..=2 {
+            s.world.set_block(Block { body: 0, face: f, pos: glam::IVec3::new(x, y, top(x, y) - z) }, AIR);
+        }
+    }
+    for &(x, y) in &pit {
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        assert!(water.pour_kind(&g, engine::liquid::Col::new(0, f, x, y), top(x, y) - 2, U, lava));
+    }
+    l.send(ToServer::Hello { name: "ape".into() });
+    let stand = s.world.block_centre(Block { body: 0, face: f, pos: glam::IVec3::new(i, j, top(i, j)) });
+    l.send(ToServer::Move { pos: stand.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    for _ in 0..(10 * TICK_HZ as usize) {
+        s.tick();
+    }
+    let warm: Vec<(Block, f32)> = drain(l).into_iter().filter_map(|m| if let ToClient::WarmAir(v) = m { Some(v) } else { None }).last().expect("warm air sent");
+    let (x, y) = pit[4];
+    let over = warm.iter().filter(|(c, _)| (c.pos.x, c.pos.y) == (x, y)).map(|&(c, t)| (c.pos.z - top(x, y), t)).max_by(|a, b| a.1.total_cmp(&b.1));
+    eprintln!("{} warm cells sent, {} in the store; the hottest over the pit's middle: {over:?}", warm.len(), s.gas.len());
+    let (dz, t) = over.expect("air over the lava warmer");
+    assert!(t > 40.0 && dz >= -1, "the air over the lava is hot: {t} C, {dz} layers over the ground");
+    // a client's world given it reads it as the air there
+    let (cell, t) = *warm.iter().find(|(c, _)| (c.pos.x, c.pos.y) == (x, y)).unwrap();
+    s.world.warm_air = warm.into_iter().collect();
+    assert_eq!(s.world.block_temp(cell, None), t as f64, "the look-at panel's air");
+}
+
+/// Lane C: matter is kept. What the items weigh with what fires, wear, knapping and eating took from them
+/// (`Server::matter`) is the same after a melt and its fuel burnt, a cast, a grid's craft, knapping and a meal.
+#[test]
+fn melting_casting_crafting_and_eating_keep_the_matter() {
+    use engine::furnace::{FUEL, IN, MOULD, OUT};
+    let (mut s, links, at, _) = at_crucible(1);
+    let l = &links[0];
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    l.send(ToServer::Use(at));
+    s.tick();
+    feed(&mut s, l, 0, at, "copper gravel", 2, IN as u16);
+    feed(&mut s, l, 0, at, "oak log", 2, FUEL as u16);
+    feed(&mut s, l, 0, at, "clay mould", 1, MOULD as u16);
+    let kept = |s: &Server, m: f64, why: &str| assert!((s.matter() - m).abs() < 1e-6 * m, "{why}: {} kg, was {m} kg ({:?})", s.matter(), s.matter_out);
+    let m = s.matter();
+    wait(&mut s, 20.0);
+    assert_eq!(furnace_of(&s, at).slots[OUT], Some(Stack::new(id("copper ingot"), 1)), "{:?}", furnace_of(&s, at));
+    assert!(s.matter_out.get("fire").is_some_and(|x| *x > 0.0), "the gravel's slag and the log's ash left: {:?}", s.matter_out);
+    kept(&s, m, "melted");
+    // the ingot cast into a knife blade, the blade hafted on a stick at the grid
+    l.send(ToServer::Items { seq: 1, from: (Holder::Furnace(at), OUT as u16), to: (Holder::Furnace(at), IN as u16), n: 1 });
+    l.send(ToServer::Choose { at, cast: Some("cast knife blade".into()) });
+    wait(&mut s, 30.0);
+    kept(&s, m, "cast");
+    l.send(ToServer::Chat("/give stick 1".into()));
+    l.send(ToServer::Chat("/give flint 1".into()));
+    l.send(ToServer::Chat("/give berries 1".into()));
+    s.tick();
+    let m = s.matter();
+    let at_ape = |s: &Server, item: &str| (0..items::APE_SLOTS).find(|&a| s.clients[0].slots[a].is_some_and(|t| t.item == id(item))).unwrap();
+    let (fl, st) = (at_ape(&s, "flint"), at_ape(&s, "stick"));
+    shift(&mut s, l, fl, items::CRAFT_AT + 1, 1);
+    shift(&mut s, l, st, items::CRAFT_AT + 4, 1);
+    l.send(ToServer::Craft { recipe: "flint knife".into(), n: 1 });
+    s.tick();
+    assert!(s.clients[0].slots.iter().flatten().any(|t| t.item == id("flint knife")), "crafted");
+    kept(&s, m, "crafted");
+    let hand = s.clients[0].hand as usize;
+    let b = at_ape(&s, "berries");
+    s.clients[0].slots.swap(b, hand);
+    s.clients[0].vitals.hunger = 1.0;
+    l.send(ToServer::Eat);
+    s.tick();
+    assert!(s.matter_out.get("eaten").is_some_and(|x| *x > 0.0), "{:?}", s.matter_out);
+    kept(&s, m, "eaten");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
 /// The wind sea (ADR 0255): a baked world's open sea carries waves from the air's wind from the first second (the
 /// field spun up to its rest state), the same on two servers of the same ticks, and a client is sent the cells
 /// near it, quantised (Hs in 4 cm, the peak period in 0.1 s, the direction in 256ths of a turn).

@@ -1728,7 +1728,7 @@ fn fill_lays_a_recipe_from_the_slots_and_marks_what_is_lacking() {
     let (moves, lack) = fill_plan(&s, RECIPES.named("workbench").unwrap(), false).unwrap();
     assert_eq!((moves.iter().map(|m| m.1 - CRAFT_AT).collect::<Vec<_>>(), lack), (vec![0, 1, 3, 4], vec![]));
     // a recipe that needs the bench: nothing with the 2 x 2, laid out at a bench
-    let t = engine::recipes::Recipes::parse("[[recipe]]\nname='tall'\ngrid=['S', 'S', 'S']\nkey={S='stick'}\nout=['hand axe', 1]\n", &ITEMS).unwrap();
+    let t = engine::recipes::Recipes::parse("[[recipe]]\nname='tall'\ngrid=['S', 'S', 'S']\nkey={S='stick'}\nout=['flint knife', 1]\n", &ITEMS).unwrap();
     assert_eq!(fill_plan(&s, &t.rows[0], false), None);
     assert_eq!(fill_plan(&s, &t.rows[0], true).map(|f| f.1), Some(vec![0, 3, 6]));
 }

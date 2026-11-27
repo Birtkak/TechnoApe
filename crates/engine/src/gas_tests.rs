@@ -103,3 +103,35 @@ fn gas_follows_a_block_placed_and_dug() {
     run(&mut gas, &g, 100);
     assert!(gas.probe(col(5, 5), 2).map_or(false, |p| p.share[CO2] > 0.001) || gas.cells().any(|((_, z), _)| z == 3), "the opened lid is open air again");
 }
+
+/// Free convection off a hot plate facing up, by hand (McAdams' turbulent Nu = 0.15 Ra^(1/3), the air's properties
+/// at the film's heat): lava at 1100 C under air at 15 C, film 830 K, k 0.059 W/(m K), nu 8.8e-5 m2/s, alpha 1.38e-4
+/// m2/s, under Terra's 19.62 m/s2: g beta dT / (nu alpha) = 2.1e9, its cube root 1280, h = 0.15 x 0.059 x 1280 =
+/// 11.3 W/(m2 K), 12 kW a square metre; under Earth's pull 2^(1/3) less. A pool of lava 4 x 4 m warms the air over it
+/// into a plume, every ledger closing; the store keeps only the cells it is told to.
+#[test]
+fn lava_warms_the_air_over_it_into_a_plume() {
+    let h = h_free(1100.0 + 273.15, 15.0 + 273.15, 19.62);
+    assert!((10.8..11.9).contains(&h), "h {h}");
+    assert!((h_free(1373.15, 288.15, 9.81) - h / 2f64.cbrt()).abs() < 0.01);
+    assert_eq!(h_free(288.15, 300.0, 19.62), 0.0, "a surface cooler than its air warms none");
+    let mut g = Box3::new(16, 16, 40);
+    g.fill(0..16, 0..16, 0..4, true);
+    let mut gas = Gas::default();
+    let mut watts = 0.0;
+    for _ in 0..400 {
+        watts = 0.0;
+        for (x, y) in (6..10).flat_map(|x| (6..10).map(move |y| (x, y))) {
+            watts += gas.hot_surface(&g, col(x, y), 4, 1100.0);
+        }
+        run(&mut gas, &g, 1);
+    }
+    let warm = gas.warm(0.5);
+    let top = warm.iter().filter(|&&(_, dt)| dt > 5.0).map(|&((_, z), _)| z).max().unwrap();
+    let over = gas.probe(col(8, 8), 4).unwrap().t - amb(&g, col(8, 8), 4).unwrap().t;
+    eprintln!("16 m2 of lava: {:.0} kW into the air, the cell over it {over:.0} K warmer, 5 K warmer up to layer {top}; {} cells", watts / 1e3, gas.len());
+    assert!((150e3..220e3).contains(&watts), "about 12 kW a square metre at first, less as the air warms: {watts} W");
+    assert!(over > 15.0 && top >= 9, "a plume: {over} K over the lava, to layer {top}");
+    gas.retain(|(c, z)| c.i() < 8 && z < 8);
+    assert!(gas.cells().all(|((c, z), _)| c.i() < 8 && z < 8) && gas.closes(), "only what is kept, given back whole");
+}

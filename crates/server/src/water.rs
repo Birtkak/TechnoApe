@@ -54,12 +54,21 @@ impl Server {
 
     /// The items' conservation law (ADR 0074, fundamentals 4.8): each item whose count over every player and
     /// pile is not what digs, places, creative's grid and /give made of it, as (item, held, made).
-    /// shortcut: a ledger of items, not of matter; the planet's material ledger (ore-budget.md) counts the
-    /// ground and does not see what is carried or lying in piles yet.
+    /// The matter they weigh is `matter`'s; the planet's material ledger (ore-budget.md) counts the ground only.
     pub fn item_ledger(&self) -> Vec<(u16, i64, i64)> {
         let held = self.held_now();
         let ids: std::collections::BTreeSet<u16> = held.keys().chain(self.item_made.keys()).copied().collect();
         ids.into_iter().map(|k| (k, held.get(&k).copied().unwrap_or(0), self.item_made.get(&k).copied().unwrap_or(0))).filter(|(_, a, b)| a != b).collect()
+    }
+
+    /// The matter's ledger (lane C): what every item held or lying weighs, kg, with what fires, wear, knapping and
+    /// eating took from them (`matter_out`). Crafting, melting, casting, dropping and taking leave it as it was;
+    /// a dig, a pick-up, a kill or /give adds to it what came into the items.
+    /// shortcut: what left is booked, not put anywhere (no ash, slag or chips lie in the world; the fire's air
+    /// is not the weather's), and a dug block is its whole cell (`recipes::mass`), a block placed its item's.
+    pub fn matter(&self) -> f64 {
+        let held: f64 = self.held_now().iter().map(|(k, n)| engine::recipes::mass(*k) * *n as f64).sum();
+        held + self.matter_out.values().sum::<f64>()
     }
 
     /// The water tiles client `i` has the latest version of.

@@ -33,6 +33,7 @@ mod tick;
 mod commands;
 mod piles;
 mod furnaces;
+mod gas;
 mod water;
 mod replay;
 pub use replay::*;
@@ -459,6 +460,9 @@ pub struct Server {
     /// Of each item, what digs, places, creative's grid and /give made since the start (or what was held at
     /// the load): the items' ledger (`item_ledger`).
     item_made: BTreeMap<u16, i64>,
+    /// The kg that left the items since the start (or the load), by what took it (lane C's matter, `matter`):
+    /// "fire" a furnace's burnt fuel and its melts' slag, "worn" a tool's wear, "chips" knapping, "eaten" food.
+    matter_out: BTreeMap<&'static str, f64>,
     /// The pick-ups taken (ADR 0082): the cell each lay in and the year, and those taken this tick.
     taken: BTreeMap<PileKey, u32>,
     taken_changed: Vec<(Block, u32)>,
@@ -466,6 +470,11 @@ pub struct Server {
     /// one missing is a fresh one. And the fires lit or gone out this tick, told to everyone.
     furnaces: BTreeMap<PileKey, engine::furnace::Furnace>,
     fires_changed: Vec<(Block, bool)>,
+    /// The gas near the ground (ADR 0254), the lava surfaces near players that heat it (ADR 0257: the place over
+    /// each and its heat, C, found once a second), and whether warm air was sent last second (an empty list clears it).
+    gas: engine::gas::Gas,
+    gas_sources: Vec<(engine::liquid::Col, i32, f64)>,
+    gas_sent: bool,
     /// What happened this tick (`engine::events`, ADR 0149), in the order the tick's systems pushed it;
     /// sent to the clients that perceive it before the tick's edits, then cleared.
     events: Vec<engine::events::Event>,

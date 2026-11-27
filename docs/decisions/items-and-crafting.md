@@ -390,6 +390,24 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
 - Open: lighting by hand (it burns as soon as fuel goes in); the flame's heat by the fire's own heat, not its top;
   heat to the air (warmth, needs step 5, and the air grid's); rain putting it out (crafting.md); fire spreading.
 
+### Items weigh their matter [0256, 2026-11-27]
+- Every item has a mass, kg (`recipes::mass`, built with the recipes). A block item is its whole cell (density x
+  1 m3, the density by its sound: stone 2600, dirt 1500, dust 1600, glass 2500, grass 1300, plant 200, metal 7800,
+  wood 600), unless a recipe makes it. An item row gives `mass` (a stick 0.5, flint 1, an ingot 1). What a grid
+  recipe or a cast makes weighs what it takes, a kept tool not, and a full bucket weighs its bucket (the fluid is in
+  the water's ledger). So a grid and a cast keep matter exactly. A melt, knapping and a worn tool's `leaves` may only
+  lose matter: a row that would make it is refused at load. Every item weighing something is checked by a test of
+  the shipped data, so a few rows still parse alone.
+- The server's matter ledger (`Server::matter`) is what every item held or lying weighs, plus what left the items,
+  booked by cause in `matter_out`: "fire" (a furnace's burnt fuel and its melts' slag, from its slots' change),
+  "worn" (a tool's wear, a grid's kept saw), "chips" (knapping) and "eaten". Crafting, melting, casting, knapping,
+  eating, dropping and taking keep it. A dig, a pick-up, a kill or /give adds what came in, and creative's grid takes
+  what goes into it. It is not saved: like the items' ledger it starts again at a load.
+- The developer's call (2026-11-27, option A of three): what leaves the items is booked, not placed (no ash, slag
+  or chips as items in the world), and a block item stays its whole cell. Rejected for now: losses as items (ash
+  and slag in the furnace's out slot, chips on the ground); a block item as a hand-sized piece. An ore weighs its
+  rock.
+
 ## Tin and bronze [0142]
 
 - A second input slot on every furnace (`furnace::IN2` = 4). A `[[melt]]` may carry `with = [item, n]`: both stacks are
