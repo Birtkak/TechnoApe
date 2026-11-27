@@ -68,7 +68,7 @@ fn main() {
             s
         }
         None => {
-            let planet = num("planet", engine::bodies::BODIES[0].n);
+            let planet = num("planet", engine::bodies::NEW_TERRA);
             // a new world of the newest generation, or `gen=` (mantle=0: generation 0, the 192 m floor before ADR 0152)
             Server::baked_warp(planet, num("moon", engine::bodies::moon_columns(planet)), num("seed", 1337), 0.0, server::gen_arg(num("mantle", 1), num("gen", -1)), rx)
         }

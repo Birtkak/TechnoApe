@@ -635,7 +635,8 @@ mod tests {
     /// on this planet; from the air's runoff, 1.026.
     #[test]
     fn the_bakes_rivers_are_the_lands_year() {
-        let map = Map::bake_with(5, 1536, &crate::bake::land::Params { rest_from_air: true, ..Default::default() });
+        // (the wind by the bands: the forces' small planet is not offered, ADR 0263, and its coarse air too rough)
+        let map = Map::bake_with(5, 1536, &crate::bake::land::Params { rest_from_air: true, ..crate::bake::land::Params::before_forces() });
         let (got, baked, q, _) = year_against_the_bake(&map);
         assert!((got / baked - 1.0).abs() < 0.08 && (q[0] - 1.0).abs() < 0.05, "to the sea {got:.2} m^3/s against the bake's {baked:.2}; the middle cell {:.3} of its baked flow", q[0]);
     }

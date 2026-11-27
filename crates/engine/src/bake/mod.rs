@@ -1176,7 +1176,8 @@ mod tests {
     #[test]
     #[ignore]
     fn probe_poles() {
-        for (name, m) in [("forces", get(933105400, 6144)), ("bands", get_at(933105400, 6144, crate::world::WATER_CYCLE))] {
+        let n: i32 = std::env::var("PLANET").ok().and_then(|x| x.parse().ok()).unwrap_or(6144);
+        for (name, m) in [("forces", get(933105400, n)), ("bands", get_at(933105400, n, crate::world::WATER_CYCLE))] {
             let g = grid::Grid::new(m.m as usize, 1.0);
             let lat = |c: usize| g.d(c as u32).z.clamp(-1.0, 1.0).asin().to_degrees();
             let c = m.climate.as_ref().unwrap();
@@ -1193,12 +1194,13 @@ mod tests {
         }
     }
 
-    /// ADR 0107: both poles carry a cap of ice (biome ICE) on land and on the sea. On the standard planet of two
-    /// seeds (the developer's world's and the tests' 1337; a smaller planet's coarse air has no cold poles) it
-    /// covers 4 to 14 % of the planet, nearly all of it poleward of 55 degrees, and most of each pole's last 10.
+    /// ADR 0107: both poles carry a cap of ice (biome ICE) on land and on the sea. On a new world's planet, the 8 km
+    /// one with the wind by its forces (ADR 0263), of two seeds (the developer's world's and the tests' 1337; a
+    /// smaller planet's coarse air has no cold poles, and under the forces the 4 km one's north ran warm) it covers 4 to
+    /// 14 % of the planet, nearly all of it poleward of 55 degrees, and most of each pole's last 10.
     #[test]
     fn both_poles_carry_an_ice_cap_on_land_and_sea() {
-        for (seed, n) in [(933105400, 6144), (1337, 6144)] {
+        for (seed, n) in [(933105400, crate::bodies::NEW_TERRA), (1337, crate::bodies::NEW_TERRA)] {
             let m = get(seed, n);
             let g = grid::Grid::new(m.m as usize, 1.0);
             let lakes: std::collections::HashSet<u32> = m.lakes.iter().map(|l| l.0).collect();

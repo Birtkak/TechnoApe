@@ -7,8 +7,10 @@ pub(crate) const TITLE_ARGS: [&str; 5] = ["run=play", "onscreen=1", "title=1", "
 pub(crate) const WORLDS_SHOWN: usize = 20;
 
 /// The planets a new world offers: columns per face edge (3 * 2^k, so every level of detail halves evenly)
-/// and the radius that gives. Luna is 3.7 times smaller (`engine::bodies::columns`: 1664 under the 4 km Terra, ADR 0041).
-pub(crate) const SIZES: [(i32, &str); 5] = [(1536, "1 km"), (3072, "2 km"), (6144, "4 km"), (12288, "8 km"), (24576, "16 km")];
+/// and the radius that gives. Luna is 3.7 times smaller (`engine::bodies::columns`: 3328 under the 8 km Terra, ADR 0041).
+/// Two (ADR 0263): the 8 km Terra and the 16 km giant; the smaller ones' north pole ran warm and lost its ice under
+/// the wind by its forces (ADR 0262). A world of another size still loads, and `planet=` still makes one.
+pub(crate) const SIZES: [(i32, &str); 2] = [(engine::bodies::NEW_TERRA, "8 km"), (24576, "16 km")];
 
 /// The new world page's rows: headings between them (`NW_HEADS`), so the choices stand in groups.
 pub(crate) const NW_NAME: usize = 1;
@@ -18,7 +20,7 @@ pub(crate) const NW_MODE: usize = 6;
 pub(crate) const NW_CREATE: usize = 8;
 const NW_HEADS: [usize; 4] = [0, 3, 5, 7];
 /// What a size is called, and its colour (`hud::TINTS`): the larger, the warmer.
-const SIZE_WORDS: [(&str, u8); 5] = [("tiny", 3), ("small", 4), ("medium", 5), ("large", 6), ("huge", 7)];
+const SIZE_WORDS: [(&str, u8); 2] = [("Terra", 6), ("giant Terra", 7)];
 
 /// The new world page's choices.
 pub(crate) struct NewWorld {
@@ -31,7 +33,7 @@ pub(crate) struct NewWorld {
 
 impl Default for NewWorld {
     fn default() -> Self {
-        NewWorld { name: String::new(), seed: String::new(), size: 2, creative: false }
+        NewWorld { name: String::new(), seed: String::new(), size: 0, creative: false }
     }
 }
 
@@ -93,9 +95,9 @@ fn a_new_world_starts_as_its_page_says() {
     assert_eq!((seed_of("5"), seed_of(" -12 ")), (Some(5), Some(-12)));
     let (a, b) = (seed_of("ape planet").unwrap(), seed_of("2147483647").unwrap());
     assert!(a > 0 && b > 0 && b < 0x4000_0000 && seed_of("ape planet") == Some(a) && seed_of("ape planer") != Some(a), "words and the ends of i32 are hashed: {a} {b}");
-    let w = NewWorld { name: " my/world: 1 ".into(), seed: "5".into(), size: 3, creative: true };
-    assert_eq!(new_world_args(&w, 99, |p| p == "saves/myworld 1.sav"), ["save=saves/myworld 1-2.sav", "seed=5", "planet=12288", "moon=3328", "mode=creative"]);
-    assert_eq!(new_world_args(&NewWorld::default(), 99, |_| false), ["save=saves/world.sav", "seed=99", "planet=6144", "moon=1664"]);
+    let w = NewWorld { name: " my/world: 1 ".into(), seed: "5".into(), size: 1, creative: true };
+    assert_eq!(new_world_args(&w, 99, |p| p == "saves/myworld 1.sav"), ["save=saves/myworld 1-2.sav", "seed=5", "planet=24576", "moon=6656", "mode=creative"]);
+    assert_eq!(new_world_args(&NewWorld::default(), 99, |_| false), ["save=saves/world.sav", "seed=99", "planet=12288", "moon=3328"]);
     assert!(SIZES.iter().all(|(n, _)| n % 768 == 0 && (n / 768).count_ones() == 1), "3 * 2^k columns");
 }
 
@@ -213,7 +215,8 @@ pub(crate) fn world_note(path: &str) -> String {
     match server::save::Save::read(std::path::Path::new(path)) {
         Ok(s) => {
             let n = s.bodies[0].0;
-            let size = SIZES.iter().find(|z| z.0 == n).map_or(format!("{n} columns"), |z| z.1.to_string());
+            // (a world of a size no longer offered by its radius: 1536 columns a km)
+            let size = SIZES.iter().find(|z| z.0 == n).map_or(if n % 1536 == 0 { format!("{} km", n / 1536) } else { format!("{n} columns") }, |z| z.1.to_string());
             format!("seed {}, {size}{played}", s.seed)
         }
         Err(_) => format!("{OLD_WORLD}{played}"),
@@ -679,7 +682,7 @@ impl App {
                 match row {
                     NW_NAME => self.edit = Some((NW_NAME, n.name.clone())),
                     NW_SEED => self.edit = Some((NW_SEED, n.seed.clone())),
-                    NW_SIZE => n.size = cycle(&[0, 1, 2, 3, 4], n.size, back),
+                    NW_SIZE => n.size = cycle(&[0, 1], n.size, back),
                     NW_MODE => n.creative = !n.creative,
                     k if NW_HEADS.contains(&k) => {}
                     NW_CREATE => {
