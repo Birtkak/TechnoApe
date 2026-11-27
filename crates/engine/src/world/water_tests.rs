@@ -279,3 +279,21 @@ fn the_metal_shows_only_down_a_hole_in_the_floor() {
     assert!(quads(&w, 1).is_empty(), "a chunk over the floor");
     assert!(quads(&World::new(1536, 32, 1), 0).is_empty(), "a world without the mantle");
 }
+
+/// A glowing fluid's lamps are found over a face's seam (ADR 0250): lava stored on the edge of face 2 lights a camera
+/// standing a few metres over the seam on the next face; they were looked for on the camera's face only.
+#[test]
+fn stored_lava_lights_a_camera_over_the_seam() {
+    let mut w = World::new(256, 32, 1);
+    let n = w.bodies[0].n;
+    let lava = crate::fluids::FLUIDS.kind("lava").unwrap();
+    let c = crate::liquid::Col::new(0, 2, n - 1, n / 2);
+    let floor = w.ground().gaps(c).last().unwrap().0;
+    w.water.set_column(&(c, vec![(floor, crate::liquid::OPEN, crate::liquid::pack(lava, crate::liquid::U))]));
+    let b = &w.bodies[0];
+    let lit = w.block_centre(Block { body: 0, face: 2, pos: IVec3::new(n - 1, n / 2, floor) });
+    let cam = (1..40).map(|k| b.centre + b.dir(2, n as f64 + k as f64 * 0.25, n as f64 / 2.0 + 0.5) * (lit - b.centre).length()).find(|&x| b.locate((x - b.centre).normalize()).0 != 2).expect("a point over the seam");
+    assert!(cam.distance(lit) < 12.0, "{} m off", cam.distance(lit));
+    let lamps = w.fluid_lamps(&[cam, cam], 48.0);
+    assert!(lamps.iter().any(|l| l.1.distance(lit) < 1.0), "the lava over the seam lights the camera: {lamps:?}");
+}
