@@ -1114,7 +1114,7 @@ air's isobars follow the equipotentials, so the gravitational air tide is the se
 proposed: no state, no step cost; a machine, balloon or boiling point that asks pays about 11 ns a column.
 Open: heavy gases near the ground (step 6's second half) are the near-gas store of ADR 0191, not built.
 
-### The season trails the sun by what holds the heat [0246, 2026-11-27]
+### The season trails the sun by what holds the heat [0248, 2026-11-27]
 The developer's call (2026-11-27, "derived per place"): the baked year's temperature (`sky::temperature`, where no
 live air gives one) takes the sun's declination `sky::season_lag(sea, year)` ago. The lag is the phase of a
 column's answer to the year's sunlight, arg(B + sea i w C + (1 - sea) e sqrt(i w)) / w: B the air model's outgoing

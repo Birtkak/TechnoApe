@@ -316,7 +316,7 @@ const MIXED_M: f64 = 50.0;
 const SEA_RHO_C: f64 = 1025.0 * 3990.0;
 
 /// How long the season's temperature trails the sun at a place whose share of open water is `sea` (0 land to 1
-/// sea), seconds of a `year` (ADR 0246, the developer's "derived per place"): the phase of a column's answer to the
+/// sea), seconds of a `year` (ADR 0248, the developer's "derived per place"): the phase of a column's answer to the
 /// year's sunlight, arg(B + sea i w C + (1 - sea) e sqrt(i w)) / w, with w the year's frequency, B the air model's
 /// outgoing heat a kelvin (`bake::air::Params::olr_b`), C the sea's mixed layer and e the rock's effusivity (its
 /// conduction into the ground, the year's skin), all on the world's heat (`interior::HEAT_PACE` on the flows,
@@ -417,7 +417,7 @@ pub fn hidden(eye: DVec3, at: DVec3, balls: &[(DVec3, f64)]) -> bool {
 mod tests {
     use super::*;
 
-    /// The season trails the sun by what holds the place's heat (ADR 0246): the sea's mixed layer nearly a quarter
+    /// The season trails the sun by what holds the place's heat (ADR 0248): the sea's mixed layer nearly a quarter
     /// turn of the year (12 to 13 of its 54 days), the rock's conduction a day or two, a coast between, and the
     /// warmest day at sea that long after the solstice.
     #[test]
