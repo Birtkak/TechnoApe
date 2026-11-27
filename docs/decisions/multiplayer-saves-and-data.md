@@ -374,6 +374,11 @@ From the audit of 2026-11-19 (a sleeping laptop stayed online for ever; one clie
 - Rejected: a role list in the save itself (a tail after the last one, or a version 23): a text file beside it
   is read and edited by hand on the box, and the save's layout stays. A per-command permission table: two roles
   are all the call asked for.
+- `ToServer::Creative` makes only an admin creative (the review: it went round the commands). A recording of a
+  dedicated server logs the roles at its start and on every console change (`Ev::Roles`), so its replay refuses
+  the same commands.
+- A role hangs on the name alone: whoever joins as an operator's name while it is away (or takes over its quiet
+  connection, `GHOST_TICKS`) is an admin. Fine behind Tailscale with friends; not for a public server.
 - Open: an admin from a password or a token on a public server (names are claimed by whoever says them first);
   creative's grid and the build hammer are refused through the mode, not each by role.
 

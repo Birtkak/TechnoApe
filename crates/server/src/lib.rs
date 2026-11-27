@@ -78,6 +78,9 @@ pub enum Ev {
     /// Right after `Loaded` when the save has tails (heats, booked, kinds, chambers; serde skips them): the whole
     /// save as `Save::to_bytes` writes it, which the replay starts from instead.
     Tails(Vec<u8>),
+    /// Lane C's roles, at the first tick of a server that gives no one admin by default and on every change on its
+    /// console: whether everyone is admin and the operators, from tick `tick` on, so a replay judges commands the same.
+    Roles { tick: u64, all: bool, ops: Vec<String> },
 }
 
 /// A new world's generation from the arguments: `gen=` when given (-1: not), else the newest, or 0 with

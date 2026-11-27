@@ -43,6 +43,10 @@ impl Server {
             if self.world.lazy.iter().any(Option::is_some) {
                 self.log(Ev::Lazy);
             }
+            // (only a server that gives no one admin by default: a recording without it is all admins)
+            if !self.admin_all {
+                self.log_roles();
+            }
         }
         // the player list changed this tick (a join, a name, a leave): it is sent only then
         let mut roster = false;
@@ -311,9 +315,11 @@ impl Server {
                         self.clients[i].done.push((seq, ok));
                         self.clients[i].swing = self.clients[i].swing.wrapping_add(ok as u8);
                     }
+                    // (creative only for an admin: lane C's roles; refused, its inventory is sent again to say so)
                     Recv::Msg(ToServer::Creative(on)) => {
+                        let admin = self.admin(i);
                         let c = &mut self.clients[i];
-                        (c.creative, c.inv_dirty) = (on, true);
+                        (c.creative, c.inv_dirty) = (on && admin, true);
                     }
                     Recv::Msg(ToServer::Chat(text)) => self.chat(i, &text, &mut changed),
                     Recv::Msg(ToServer::Respawn) => {

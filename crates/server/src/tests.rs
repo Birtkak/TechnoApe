@@ -6402,6 +6402,10 @@ fn only_an_operator_runs_the_creative_commands_and_the_ops_are_kept() {
     s.tick();
     assert!(!s.clients[0].creative && items::count(&s.clients[0].slots, ITEMS.named("stick").unwrap()) == 0, "refused");
     assert!(said(l).contains("operator"), "and told why");
+    // nor by the creative switch's own message (the review: it went round the commands)
+    l.send(ToServer::Creative(true));
+    s.tick();
+    assert!(!s.clients[0].creative, "no creative by its message either");
     l.send(ToServer::Chat("/help".into()));
     s.tick();
     assert!(!said(l).contains("operator"), "help is anyone's");
@@ -6419,4 +6423,33 @@ fn only_an_operator_runs_the_creative_commands_and_the_ops_are_kept() {
     assert!(!s.clients[0].creative, "no longer an operator: survival");
     assert!(std::fs::read_to_string(dir.join("world.ops")).unwrap().trim().is_empty());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Lane C, roles (the review): a recording of a server that gives no one admin by default replays its refusals and
+/// its console's `op` at the tick it came, so the replay holds what the server held.
+#[test]
+fn a_recording_replays_its_roles() {
+    let (tx, rx) = channel();
+    let mut s = Server::new(256, 32, 1, rx);
+    s.admin_all = false;
+    let rec = std::env::temp_dir().join(format!("technoape-roles-{}.rec", std::process::id()));
+    s.record(&rec).unwrap();
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    c.send(ToServer::Hello { name: "ape".into() });
+    c.send(ToServer::Chat("/give stone 3".into()));
+    for _ in 0..10 {
+        s.tick();
+    }
+    s.console("op ape");
+    c.send(ToServer::Chat("/give stone 2".into()));
+    for _ in 0..50 {
+        s.tick();
+        drain(&c);
+    }
+    let r = replay(&rec, None).unwrap();
+    std::fs::remove_file(&rec).unwrap();
+    let stone = |s: &Server| items::count(&s.clients[0].slots, BLOCKS.id("stone"));
+    assert_eq!(stone(&s), 2, "refused, then given as an operator");
+    assert_eq!((r.diverged, stone(&r.server)), (None, 2), "replayed the same");
 }

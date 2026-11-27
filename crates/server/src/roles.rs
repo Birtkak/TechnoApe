@@ -36,7 +36,8 @@ impl Server {
     /// survival again if online), `ops` lists them. The answer to print.
     pub fn console(&mut self, line: &str) -> String {
         let w: Vec<&str> = line.split_whitespace().collect();
-        let name = w.get(1..).map(|n| n.join(" ")).unwrap_or_default();
+        // (the name as typed after the verb, inner spaces kept: a name is matched whole)
+        let name = line.trim().split_once(char::is_whitespace).map_or("", |(_, n)| n.trim()).to_string();
         let answer = match (w.first().copied(), name.is_empty()) {
             (Some("op"), false) => {
                 self.ops.insert(name.clone());
@@ -52,6 +53,7 @@ impl Server {
             (Some("ops"), _) => return format!("operators: {}", self.ops.iter().cloned().collect::<Vec<_>>().join(", ")),
             _ => return "console: op <name>, deop <name>, ops, stop".into(),
         };
+        self.log_roles();
         if let Some(p) = self.ops_path() {
             let text: String = self.ops.iter().map(|n| format!("{n}\n")).collect();
             if let Err(e) = std::fs::write(&p, text) {
@@ -59,6 +61,12 @@ impl Server {
             }
         }
         answer
+    }
+
+    /// The roles now to the flight recorder (`Ev::Roles`).
+    pub(super) fn log_roles(&mut self) {
+        let ev = Ev::Roles { tick: self.tick, all: self.admin_all, ops: self.ops.iter().cloned().collect() };
+        self.log(ev);
     }
 
     /// Client `i` back to survival when it is no admin (joined in creative, or its operator taken back).
