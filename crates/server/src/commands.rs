@@ -171,9 +171,18 @@ impl Server {
         }
     }
 
-    /// The commands (ADR 0023), and the answer for the player who gave one. shortcut: anyone may run every
-    /// command; an operator role when servers go public.
+    /// The commands (ADR 0023), and the answer for the player who gave one: an admin's every one, any other
+    /// player's only those that change nothing but itself (`roles::anyones`).
     fn command(&mut self, i: usize, cmd: &str, changed: &mut Vec<(Block, u16)>) -> String {
+        if !self.admin(i) && !roles::anyones(cmd) {
+            let verb = cmd.split_whitespace().next().unwrap_or_default();
+            return format!("only an operator may /{verb} (the server's console: op <name>)");
+        }
+        self.order(i, cmd, changed)
+    }
+
+    /// A command run, whoever gave it (`command` judges who may).
+    pub(super) fn order(&mut self, i: usize, cmd: &str, changed: &mut Vec<(Block, u16)>) -> String {
         let w: Vec<&str> = cmd.split_whitespace().collect();
         let mode = |creative: bool| if creative { "creative" } else { "survival" };
         let block_named = |name: &str| BLOCKS.placeable().find(|d| d.name.eq_ignore_ascii_case(name));
@@ -563,8 +572,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
             Some("place") => {
                 // bugs/2026-11-11_13-03-12: the last four words, when numbers, are F3's "Feet in" (face, i, j,
                 // layer) on the body the player is on; without them the block under the feet. Free, like /give.
-                // shortcut: anyone may place any block anywhere on their body, as anyone may run every command;
-                // it becomes the owner's and creative's when the server has roles
+                // (an admin's, as every world-changing command: `roles`)
                 let nums: Vec<i32> = w.iter().skip(1).rev().take(4).map_while(|s| s.parse().ok()).collect();
                 let (words, at) = if nums.len() == 4 { (&w[1..w.len() - 4], Some(nums)) } else { (&w[1..], None) };
                 let name = words.join(" ");

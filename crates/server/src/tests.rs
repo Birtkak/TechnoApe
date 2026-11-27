@@ -6378,3 +6378,78 @@ fn a_chest_keeps_its_stacks_through_a_save_and_spills_them_broken() {
     assert!(s.chests.is_empty() && lying, "broken, it spills where it stood");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
+
+/// Lane C, roles (the developer's call): on a server that gives no one admin by default (a dedicated one), a
+/// player not an operator plays survival and runs no world-changing command; the console's `op <name>` makes one,
+/// kept beside the save (`<save>.ops`) and read again by the next server; `deop` takes it back and the player is in
+/// survival again.
+#[test]
+fn only_an_operator_runs_the_creative_commands_and_the_ops_are_kept() {
+    let (mut s, links) = server_with(1);
+    let dir = std::env::temp_dir().join(format!("technoape-ops-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let save = dir.join("world.sav");
+    s.autosave = Some((save.clone(), u64::MAX));
+    s.admin_all = false;
+    let l = &links[0];
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Input(Input::default()));
+    s.tick();
+    let said = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>().join("\n");
+    drain(l);
+    l.send(ToServer::Chat("/playmode creative".into()));
+    l.send(ToServer::Chat("/give stick 5".into()));
+    s.tick();
+    assert!(!s.clients[0].creative && items::count(&s.clients[0].slots, ITEMS.named("stick").unwrap()) == 0, "refused");
+    assert!(said(l).contains("operator"), "and told why");
+    // nor by the creative switch's own message (the review: it went round the commands)
+    l.send(ToServer::Creative(true));
+    s.tick();
+    assert!(!s.clients[0].creative, "no creative by its message either");
+    l.send(ToServer::Chat("/help".into()));
+    s.tick();
+    assert!(!said(l).contains("operator"), "help is anyone's");
+    assert!(s.console("op ape").contains("ape"));
+    l.send(ToServer::Chat("/playmode creative".into()));
+    s.tick();
+    assert!(s.clients[0].creative, "an operator may");
+    assert_eq!(std::fs::read_to_string(dir.join("world.ops")).unwrap().trim(), "ape", "kept beside the save");
+    let (mut t, _) = server_with(0);
+    (t.autosave, t.admin_all) = (Some((save.clone(), u64::MAX)), false);
+    t.read_ops();
+    assert!(t.ops.contains("ape"), "read again");
+    s.console("deop ape");
+    s.tick();
+    assert!(!s.clients[0].creative, "no longer an operator: survival");
+    assert!(std::fs::read_to_string(dir.join("world.ops")).unwrap().trim().is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Lane C, roles (the review): a recording of a server that gives no one admin by default replays its refusals and
+/// its console's `op` at the tick it came, so the replay holds what the server held.
+#[test]
+fn a_recording_replays_its_roles() {
+    let (tx, rx) = channel();
+    let mut s = Server::new(256, 32, 1, rx);
+    s.admin_all = false;
+    let rec = std::env::temp_dir().join(format!("technoape-roles-{}.rec", std::process::id()));
+    s.record(&rec).unwrap();
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    c.send(ToServer::Hello { name: "ape".into() });
+    c.send(ToServer::Chat("/give stone 3".into()));
+    for _ in 0..10 {
+        s.tick();
+    }
+    s.console("op ape");
+    c.send(ToServer::Chat("/give stone 2".into()));
+    for _ in 0..50 {
+        s.tick();
+        drain(&c);
+    }
+    let r = replay(&rec, None).unwrap();
+    std::fs::remove_file(&rec).unwrap();
+    let stone = |s: &Server| items::count(&s.clients[0].slots, BLOCKS.id("stone"));
+    assert_eq!(stone(&s), 2, "refused, then given as an operator");
+    assert_eq!((r.diverged, stone(&r.server)), (None, 2), "replayed the same");
+}
