@@ -10,7 +10,8 @@ impl Server {
     /// Every tick: a chest whose block is no chest any more (dug, replaced) lays what it held there, nothing lost;
     /// an open window is told its slots each tick they changed; one walked away from (or gone) closes.
     pub(super) fn chests(&mut self) {
-        let gone: Vec<PileKey> = self.chests.keys().copied().filter(|k| BLOCKS.get(self.world.block(unkey(*k))).is_none_or(|d| d.window.as_deref() != Some("chest"))).collect();
+        // (a body not loaded yet reads as air: its chests wait for it, not spilled at the spawn)
+        let gone: Vec<PileKey> = self.chests.keys().copied().filter(|k| self.world.loaded(unkey(*k).body as usize)).filter(|k| BLOCKS.get(self.world.block(unkey(*k))).is_none_or(|d| d.window.as_deref() != Some("chest"))).collect();
         for k in gone {
             let slots = self.chests.remove(&k).unwrap();
             self.lay(unkey(k), slots.into_iter().flatten().collect(), (0, 0));

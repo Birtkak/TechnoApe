@@ -227,7 +227,17 @@ impl Server {
         // (any whose slots do not fit: a save from before slots, a pack or a stack made smaller in data/items.toml)
         // (a chest's slots lie in the same list, `CHEST_SLOTS` long where a pile's are `PILE_SLOTS`: lane C)
         let chest = |p: &&(Block, Vec<Slot>)| p.1.len() == items::CHEST_SLOTS;
-        s.chests = save.held.piles.iter().filter(chest).filter(|p| items::stacks_fit(&p.1)).map(|(b, slots)| (key(*b), slots.clone())).collect();
+        // (one whose stacks no longer fit, a stack made smaller in data/items.toml, packed again; what is over lies on it)
+        for (b, old) in save.held.piles.iter().filter(chest) {
+            if items::stacks_fit(old) {
+                s.chests.insert(key(*b), old.clone());
+                continue;
+            }
+            let mut slots = vec![None; items::CHEST_SLOTS];
+            let over: Vec<Stack> = old.iter().flatten().filter_map(|st| Some(Stack { n: items::add(&mut slots, 0..items::CHEST_SLOTS, *st), ..*st }).filter(|o| o.n > 0)).collect();
+            s.chests.insert(key(*b), slots);
+            s.lay(*b, over, (0, 0));
+        }
         s.piles = save.held.piles.iter().filter(|p| !chest(p) && items::stacks_fit(&p.1)).map(|(b, slots)| (key(*b), Pile { slots: slots.clone(), wait: (0, 0) })).collect();
         for (b, slots) in save.held.piles.iter().filter(|p| !items::stacks_fit(&p.1)) {
             let over: Vec<Stack> = slots.iter().flatten().filter(|s| s.n > 0).flat_map(|s| items::stacks(s.item, s.n as u32).into_iter().map(|t| Stack { payload: s.payload, ..t })).collect();

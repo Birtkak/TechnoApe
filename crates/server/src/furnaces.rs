@@ -33,6 +33,10 @@ impl Server {
         let keys: Vec<PileKey> = self.furnaces.keys().copied().collect();
         for k in keys {
             let b = unkey(k);
+            // (a body not loaded yet reads as air: its furnaces wait for it, their stacks not laid at the spawn)
+            if !self.world.loaded(b.body as usize) {
+                continue;
+            }
             let Some(def) = RECIPES.furnace(self.world.block(b)) else {
                 let f = self.furnaces.remove(&k).unwrap();
                 if f.burning() {
