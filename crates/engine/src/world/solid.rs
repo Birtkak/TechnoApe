@@ -54,10 +54,10 @@ impl<'a> Solid<'a> {
         let b = &self.bodies[c.body() as usize];
         let (face, fi, fj) = (c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5);
         let ground = || b.heat(c.face(), c.i(), c.j(), z).map_or(crate::liquid::AMBIENT, |t| t) as f64;
-        if !b.air {
+        let Some(gases) = crate::bodies::BODIES.get(c.body() as usize).and_then(|r| r.gases) else {
             // no air: the ground's own heat, nothing to hold a liquid
             return (ground(), 0.0);
-        }
+        };
         let over = b.layer_r(z) - b.sea.map_or(b.radius, |s| b.layer_r(s));
         let t = match a.temp.and_then(|f| f(c, z)) {
             Some(t) => t,
@@ -76,7 +76,7 @@ impl<'a> Solid<'a> {
             }
             None => ground(),
         };
-        (t, crate::liquid::phases::pressure(over, t, self.g(c.body())))
+        (t, crate::liquid::phases::pressure(&gases, over, t, self.g(c.body())))
     }
     fn water(&self, c: Col) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
         let tide = if c.body() == 0 { self.tide.as_ref().map(|t| &t.1) } else { None };

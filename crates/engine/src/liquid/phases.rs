@@ -27,9 +27,9 @@ use super::*;
 pub const ATM: f64 = 101_325.0;
 const R_GAS: f64 = 8.314_462_618;
 const T0K: f64 = 273.15;
-/// Earth's air: its molar mass, kg/mol (its scale height), and heat capacity, J/(kg K) (the Lewis analogy's).
-/// shortcut: Earth's air on every body (Mars's CO2 would be 0.044); from a body's row once one carries its air.
-const M_AIR: f64 = 0.028_97;
+/// Earth's air's heat capacity, J/(kg K), the Lewis analogy's (`flux`; its 0.622 is water's molar mass over Earth air's).
+/// shortcut: the analogy breathes Earth's air on every body (a body's own is `bodies::Gases`); pass the body's gases
+/// through `Ground::air` once a body other than Terra keeps ice in an air it would change (Mars's 610 Pa is kinetic).
 const CP_AIR: f64 = 1005.0;
 /// The rock's conductivity, W/(m K) (`ROCK_EFFUSIVITY`'s rock, Turcotte and Schubert table 4.1), and the boundary layer
 /// of it a held rock warms a hollow's water through, m: steady conduction from a field held at its heat far off into
@@ -43,10 +43,10 @@ pub fn h_air(t: f64, e: f64, air: bool) -> f64 {
     4.0 * e * SIGMA * (t + T0K).max(0.0).powi(3) + if air { H_AIR } else { 0.0 }
 }
 
-/// The air's pressure `over` m over the sea at `t` C under a pull of `g`, Pa: one atmosphere at the sea and the
-/// isothermal scale height R T / (M g) (4.2 km on Terra at 19.62 m/s^2).
-pub fn pressure(over: f64, t: f64, g: f64) -> f64 {
-    ATM * (-over.max(0.0) * M_AIR * g / (R_GAS * (t + T0K).max(1.0))).exp()
+/// A body's air's pressure `over` m over its datum at `t` C under a pull of `g`, Pa: its row's at the datum and the
+/// isothermal scale height R T / (M g) of its own mix (4.2 km on Terra at 19.62 m/s^2; ADR 0244).
+pub fn pressure(air: &crate::bodies::Gases, over: f64, t: f64, g: f64) -> f64 {
+    air.pa * (-over.max(0.0) * air.molar * g / (R_GAS * (t + T0K).max(1.0))).exp()
 }
 
 /// A substance's numbers for its phases, from its row (`data/fluids.toml`), per unit (`U` a block).

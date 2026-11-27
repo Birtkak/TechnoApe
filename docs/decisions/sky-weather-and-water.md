@@ -1058,6 +1058,20 @@ Alternatives rejected: colouring in the shader (a shader change in an area anoth
 already has a worker); a field sent by the server (the sky's columns already hold every live field the map needs).
 Open: a lazy body not yet loaded keeps its Terrain picture in every mode; a season slider for the year's means.
 
+## Each body's air (lane B: the air's stand-ins made simulation, 2026-11-27)
+
+### Each body breathes its own air [0244, 2026-11-27]
+A body's air is its row's `[body.gases]` in `data/bodies.toml`: `pa`, the pressure at its datum (the sea, or its
+radius with none), and `mix`, mole fractions of `n2`, `o2`, `ar`, `co2` summing to 1 (within 0.01). The row's
+`bodies::Gases` derives the molar mass (sum of x M) and the heat capacity by mass from those four gases' numbers;
+`liquid::phases::pressure` falls from the body's `pa` by its own scale height R T / (M g). Terra: Earth's dry air,
+101,325 Pa, 0.02897 kg/mol (unchanged). Mars: 610 Pa, 95.3 % CO2 (the real datum's), 0.0435 kg/mol, under water's
+triple point, so ice there still goes straight to vapour. Luna, Callisto: no row, airless. `air` stays the sky's
+colour and thinning (ADR 0022); `air = true` needs gases, and Mars has gases with `air = false` until its sky is drawn.
+Alternatives rejected: one bool per body (Mars's thin air is neither); a table per gas in its own file (four gases).
+Open: the Lewis analogy of `phases::flux` (its cp and 0.622) still breathes Earth's air on every body; the felt
+temperature reads Mars as airless (`air = false`).
+
 ## No longer holds
 
 - 0187, "Weather-driven heat runs at the calendar's pace" (2026-11-23), both its paces: heat exchanged with the air
