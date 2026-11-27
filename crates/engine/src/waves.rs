@@ -1,9 +1,12 @@
-//! Waves on the open sea (ADR 0255, docs/decisions/sky-weather-and-water.md "Waves"): a coarse field of wind sea over
-//! the generated sea, apart from the stored water (`liquid`), which never sees it. Each cell of CELL x CELL columns
+//! Waves on open liquid (ADR 0255, docs/decisions/sky-weather-and-water.md "Waves"): a coarse field of wind sea over
+//! a body's generated seas and lakes, apart from the stored water (`liquid`), which never sees it. Nothing in it is
+//! Terra's: its gravity is the body's, the air's density (from its gases, pressure and temperature) and the liquid's
+//! density and viscosity (`data/fluids.toml`) set how fast a wind raises it and how fast it dies. Each cell of CELL x CELL columns
 //! holds its significant height squared (the wave energy over rho g / 16, m^2) and its mean direction. Each step the
 //! wind of the air grid grows it toward the fully developed sea (Pierson-Moskowitz), whitecapping takes what stands
 //! over that, it runs downwind at its group speed (so a short fetch keeps it low: JONSWAP's growth), and a shallow
-//! cell breaks it to BREAK of its depth. Land, sea ice and lakes hold none; the shore takes what runs onto it.
+//! cell breaks it to BREAK of its depth. Land and sea ice hold none; the shore takes what runs onto it, and a lake's
+//! waves never cross into water standing at another level.
 //! Deterministic: the same steps of the same wind give the same sea, at any dt.
 use crate::world::Body;
 use glam::DVec3;
@@ -14,8 +17,17 @@ pub const CELL: i32 = 64;
 pub const PM_HS: f64 = 0.21;
 /// The wind sea's growth time over U / g: a steady wind's sea grows as E_pm (1 - exp(-t / tau)), and over a fetch x
 /// at the group speed cg as E_pm (1 - exp(-x / (cg tau))). At 3.0e4 the small fetch's growth is JONSWAP's,
-/// E = 2.56e-6 U^2 x / g (Hs = 0.0016 U^2/g sqrt(g x / U^2)), with cg the developed sea's 0.57 U.
+/// E = 2.56e-6 U^2 x / g (Hs = 0.0016 U^2/g sqrt(g x / U^2)), with cg the developed sea's 0.57 U. That is water under
+/// Earth's air: the wind's input goes as the air's density over the liquid's (Miles), so the time as RATIO over it.
 pub const GROW: f64 = 3.0e4;
+/// The liquid's density over the air's that GROW was measured at: sea water under air at the sea, 1000 / 1.225.
+pub const RATIO: f64 = 1000.0 / 1.225;
+/// Water's kinematic viscosity, m^2/s: a fluid's row's `viscosity` is its friction in times water's.
+pub const NU_WATER: f64 = 1.0e-6;
+/// The gas constant, J/(mol K).
+const R_GAS: f64 = 8.314462618;
+/// Neighbouring cells whose surfaces stand further apart than this (m) are different waters: a lake and the sea.
+const SAME_WATER: f64 = 1.0;
 /// The least wind (m/s) the growth time is taken at: a calm sea's swell dies over GROW SWELL_U / g (51 min on Terra).
 pub const SWELL_U: f64 = 2.0;
 /// Waves break where their height passes this share of the depth.
@@ -24,19 +36,24 @@ pub const BREAK: f64 = 0.78;
 pub const STEEP: f64 = 0.0257;
 /// Advection sub-steps at most a step: a time warp's long step moves the sea at most this many half cells.
 const SUBSTEPS: usize = 16;
-/// No neighbour (land, ice, a lake): what runs onto it is gone.
+/// No neighbour (land, ice, other water): what runs onto it is gone.
 const NONE: u32 = u32::MAX;
 
 pub struct Waves {
     /// Cells a face edge, and gravity at the surface (m/s^2).
     pub m: i32,
     pub g: f64,
+    /// The liquid's density (kg/m^3) and kinematic viscosity (m^2/s).
+    rho: f64,
+    nu: f64,
     /// A cell's width, m.
     dx: f64,
     /// The sea cells: their index on the body (face m^2 + j m + i), depth (m), centre (unit direction), the sea cells
     /// next to them toward -i, +i, -j, +j (NONE for none) and the unit tangents toward those.
     pub cells: Vec<u32>,
     depth: Vec<f64>,
+    /// Each cell's surface over the body's datum (its sea, or its radius with none), m: where the air's pressure is read.
+    pub over: Vec<f64>,
     pub up: Vec<DVec3>,
     nb: Vec<[u32; 4]>,
     to: Vec<[DVec3; 4]>,
@@ -46,23 +63,24 @@ pub struct Waves {
 }
 
 impl Waves {
-    /// The field over body `b`'s open sea, calm; None on a body without a sea.
-    pub fn new(b: &Body) -> Option<Waves> {
-        b.sea?;
+    /// The field over body `b`'s seas and lakes of `liquid`, calm; None on a body with neither.
+    pub fn new(b: &Body, liquid: &crate::fluids::Fluid) -> Option<Waves> {
         let m = b.n / CELL;
         let dx = CELL as f64 * std::f64::consts::FRAC_PI_2 * b.radius / b.n as f64;
         let id = |f: usize, i: i32, j: i32| (f as i32 * m * m + j.clamp(0, m - 1) * m + i.clamp(0, m - 1)) as u32;
         let mut at = vec![NONE; (6 * m * m) as usize];
+        let mut surface = vec![f64::NAN; (6 * m * m) as usize];
         let (mut cells, mut depth, mut up, mut to) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-        let mut nbid = Vec::new();
+        let (mut nbid, mut over) = (Vec::new(), Vec::new());
+        let datum = b.sea.map_or(b.radius, |s| b.layer_r(s));
         for f in 0..6 {
             for cj in 0..m {
                 for ci in 0..m {
                     let (x, y) = ((ci as f64 + 0.5) * CELL as f64, (cj as f64 + 0.5) * CELL as f64);
                     let u = b.dir(f, x, y);
-                    let Some((top, reach, None)) = b.water_at(f as u8, x as i32, y as i32) else { continue };
+                    let Some((top, reach, _)) = b.water_at(f as u8, x as i32, y as i32) else { continue };
                     let h = b.layer_r(top) - b.ground_r(f, x, y);
-                    if reach != crate::liquid::SEA || h <= 0.0 || b.biome_at(f, x, y, u) == Some(crate::bake::life::ICE) {
+                    if !(reach == crate::liquid::SEA || b.lake(reach)) || h <= 0.0 || b.biome_at(f, x, y, u) == Some(crate::bake::life::ICE) {
                         continue;
                     }
                     let ti = (b.dir(f, x + 1.0, y) - b.dir(f, x - 1.0, y)).normalize();
@@ -75,20 +93,34 @@ impl Waves {
                         t4[q] = (p - u * p.dot(u)).normalize();
                     }
                     at[id(f, ci, cj) as usize] = cells.len() as u32;
+                    surface[id(f, ci, cj) as usize] = b.layer_r(top);
+                    over.push(b.layer_r(top) - datum);
                     cells.push(id(f, ci, cj));
                     (depth.push(h), up.push(u), to.push(t4), nbid.push(n4));
                 }
             }
         }
-        let nb = nbid.iter().map(|n4: &[u32; 4]| n4.map(|k| at[k as usize])).collect();
-        Some(Waves::from_cells(m, b.interior.surface_g, dx, cells, depth, up, nb, to))
+        if cells.is_empty() {
+            return None;
+        }
+        // (NaN for a dry neighbour: never the same water)
+        let same = |a: u32, k: u32| (surface[a as usize] - surface[k as usize]).abs() < SAME_WATER;
+        let nb = nbid.iter().zip(&cells).map(|(n4, &c): (&[u32; 4], &u32)| n4.map(|k| if same(c, k) { at[k as usize] } else { NONE })).collect();
+        let mut w = Waves::from_cells(m, b.interior.surface_g, dx, cells, depth, up, nb, to);
+        (w.rho, w.nu, w.over) = (liquid.density as f64, liquid.viscosity as f64 * NU_WATER, over);
+        Some(w)
+    }
+
+    /// The density (kg/m^3) of air of `gases` at pressure `pa` (Pa) and temperature `c` (C): p M / (R T).
+    pub fn air_density(gases: &crate::bodies::Gases, pa: f64, c: f64) -> f64 {
+        pa * gases.molar / (R_GAS * (c + 273.15).max(1.0))
     }
 
     #[allow(clippy::too_many_arguments)]
     fn from_cells(m: i32, g: f64, dx: f64, cells: Vec<u32>, depth: Vec<f64>, up: Vec<DVec3>, nb: Vec<[u32; 4]>, to: Vec<[DVec3; 4]>) -> Waves {
         let n = cells.len();
         let d = to.iter().map(|t| t[1]).collect();
-        Waves { m, g, dx, cells, depth, up, nb, to, e: vec![0.0; n], d }
+        Waves { m, g, rho: 1000.0, nu: NU_WATER, dx, cells, depth, over: vec![0.0; n], up, nb, to, e: vec![0.0; n], d }
     }
 
     /// Sea cell k's significant height, m.
@@ -119,8 +151,9 @@ impl Waves {
         (self.g * self.period(k) / (2.0 * std::f64::consts::TAU)).min((self.g * self.depth[k]).sqrt())
     }
 
-    /// `dt` seconds of wind sea: `wind(k)` the surface wind over sea cell k, a tangent in m/s.
-    pub fn step(&mut self, dt: f64, wind: impl Fn(usize) -> DVec3) {
+    /// `dt` seconds of wind sea: `air(k)` the surface wind over sea cell k (a tangent, m/s) and the air's density
+    /// there (kg/m^3; 0 for none).
+    pub fn step(&mut self, dt: f64, air: impl Fn(usize) -> (DVec3, f64)) {
         if dt <= 0.0 {
             return;
         }
@@ -128,10 +161,11 @@ impl Waves {
         // the wind's input and whitecapping: toward its developed sea, exactly over dt (bounded at any dt); what it
         // adds turns the sea toward it
         for k in 0..n {
-            let w = wind(k);
+            let (w, rho_air) = air(k);
             let u = w.length();
             let e_pm = (PM_HS * u * u / self.g).powi(2);
-            let a = 1.0 - (-dt * self.g / (GROW * u.max(SWELL_U))).exp();
+            // the growth time: GROW U / g for water under Earth's air, longer as the air is thinner or the liquid denser
+            let a = if rho_air > 0.0 { 1.0 - (-dt * self.g * RATIO * rho_air / (GROW * u.max(SWELL_U) * self.rho)).exp() } else { 0.0 };
             let grown = (e_pm - self.e[k]).max(0.0) * a;
             if grown > 0.0 {
                 self.d[k] = (self.d[k] * self.e[k] + w / u * grown).normalize_or(w / u);
@@ -171,8 +205,13 @@ impl Waves {
                 self.d[k] = v2[k].try_normalize().unwrap_or(self.d[k]);
             }
         }
-        // depth-induced breaking
+        // the liquid's viscosity takes the energy of waves of wavenumber k at 4 nu k^2 (Lamb), here at the peak's;
+        // then depth-induced breaking
         for k in 0..n {
+            if self.e[k] > 0.0 {
+                let kp = std::f64::consts::TAU * STEEP / self.hs(k);
+                self.e[k] *= (-4.0 * self.nu * kp * kp * dt).exp();
+            }
             self.e[k] = self.e[k].min((BREAK * self.depth[k]).powi(2));
         }
     }
@@ -198,8 +237,13 @@ mod tests {
     }
 
     fn run(w: &mut Waves, secs: f64, dt: f64, wind: DVec3) {
+        run_in(w, secs, dt, wind, 1.225);
+    }
+
+    /// `run` under air of density `rho_air`.
+    fn run_in(w: &mut Waves, secs: f64, dt: f64, wind: DVec3, rho_air: f64) {
         for _ in 0..(secs / dt) as usize {
-            w.step(dt, |_| wind);
+            w.step(dt, |_| (wind, rho_air));
         }
     }
 
@@ -255,6 +299,54 @@ mod tests {
         assert!(w.hs(2) > BREAK * 0.3, "the deep water stands higher than the shoal lets through: {}", w.hs(2));
     }
 
+    /// The air's density from its gases: Earth's dry air at the sea and 15 C is 1.225 kg/m^3; Titan's nitrogen at
+    /// 146.7 kPa and 94 K about 5.3.
+    #[test]
+    fn the_air_weighs_what_its_gases_say() {
+        let earth = crate::bodies::BODIES[0].gases.unwrap();
+        assert!((Waves::air_density(&earth, 101_325.0, 15.0) - 1.225).abs() < 0.005, "{}", Waves::air_density(&earth, 101_325.0, 15.0));
+        let titan = crate::bodies::Gases { molar: 0.028, ..earth };
+        let rho = Waves::air_density(&titan, 146_700.0, 94.0 - 273.15);
+        assert!((rho - 5.26).abs() < 0.05, "{rho}");
+    }
+
+    /// The wind raises a liquid as fast as the air's density over the liquid's lets it (Miles): liquid ammonia
+    /// (682 kg/m^3) under Titan-like air (5.3 kg/m^3) grows about six times faster than water under Earth's air,
+    /// toward the same developed sea; with no air it never grows.
+    #[test]
+    fn the_air_and_the_liquid_set_how_fast_it_grows() {
+        let (u, t) = (10.0, 3600.0);
+        let pm = PM_HS * u * u / 9.81;
+        let grown = |rho_l: f64, rho_a: f64, secs: f64| {
+            let mut w = ring(8, 64.0, 1000.0);
+            w.rho = rho_l;
+            run_in(&mut w, secs, 10.0, DVec3::X * u, rho_a);
+            w.hs(0)
+        };
+        let tau = |rho_l: f64, rho_a: f64| GROW * u / 9.81 * (rho_l / rho_a) / RATIO;
+        for (rho_l, rho_a) in [(1000.0, 1.225), (682.0, 5.3)] {
+            let want = pm * (1.0 - (-t / tau(rho_l, rho_a)).exp()).sqrt();
+            assert!((grown(rho_l, rho_a, t) / want - 1.0).abs() < 0.02, "{rho_l} under {rho_a}: {} against {want}", grown(rho_l, rho_a, t));
+        }
+        assert!(grown(682.0, 5.3, t) > 2.0 * grown(1000.0, 1.225, t), "ammonia under Titan's air outgrows water under Earth's");
+        assert!((grown(682.0, 5.3, 40.0 * 3600.0) / pm - 1.0).abs() < 0.02, "the same developed sea");
+        assert_eq!(grown(1000.0, 0.0, t), 0.0, "no air, no wind sea");
+    }
+
+    /// A viscous liquid keeps its waves lower: its friction takes their energy at 4 nu k^2.
+    #[test]
+    fn a_viscous_liquid_keeps_its_waves_down() {
+        let u = 10.0;
+        let developed = |nu: f64| {
+            let mut w = ring(8, 64.0, 1000.0);
+            w.nu = nu;
+            run(&mut w, 40.0 * 3600.0, 10.0, DVec3::X * u);
+            w.hs(0)
+        };
+        let (water, thick) = (developed(NU_WATER), developed(1e4 * NU_WATER));
+        assert!(thick < 0.9 * water && thick > 0.0, "{thick} against water's {water}");
+    }
+
     /// A time warp's long step stays bounded: never negative, never over the developed sea, never NaN.
     #[test]
     fn a_big_dt_stays_bounded() {
@@ -262,8 +354,8 @@ mod tests {
         let pm = PM_HS * u * u / 9.81;
         for dt in [1e3, 1e5, 1e7] {
             let mut w = channel(16, 64.0, 1000.0);
-            w.step(dt, |_| DVec3::X * u);
-            w.step(dt, |_| DVec3::Y * u);
+            w.step(dt, |_| (DVec3::X * u, 1.225));
+            w.step(dt, |_| (DVec3::Y * u, 1.225));
             assert!(w.e.iter().all(|&e| e.is_finite() && e >= 0.0 && e.sqrt() <= pm * (1.0 + 1e-9)), "dt {dt}: {:?}", w.e);
             assert!(w.d.iter().all(|d| d.is_finite() && (d.length() - 1.0).abs() < 1e-9));
             assert!(w.hs(15) > 0.0, "dt {dt}: the wind made a sea");

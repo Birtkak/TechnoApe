@@ -763,11 +763,32 @@ band's steepness (about 1.6 m) drawn at that; `fs_water` tilts the normal by its
 a coarse field because 1 m liquid nodes awake over a 256 m sea cost about 10 times the water budget and its wire.
 Alternatives rejected: waves in `liquid.rs` (its settling and dead band flatten them; cost above); a radius of
 simulated sea round each player (not the same sea for every player; costs per player).
-Open: the field is the planet's alone and is not saved (laid again from the wind at load); lakes and Luna get none;
-the sea caves' swell does not read it yet; each face phases its waves in its own columns, so crests step across the
+Open: the field is not saved (laid again from the wind at load); the sea caves' swell does not read it yet; each face phases its waves in its own columns, so crests step across the
 cube's edges at sea; the stored water's tops and the chunks' sea fade different bands, so their edge can step, and
 stored water's sides are not lifted; a direction is an angle in the face's grid, skewed near its corners, where
 cells are smaller and energy runs a little fast; seas over 1.6 m are drawn at 1.6 m (no longer bands yet); the bake's sea ice does not move; the air's wind over the sea is weak (about 2 m/s, so a sea of 5 to 25 cm).
+
+### The wind sea on every body's seas and lakes, from its air and its liquid [draft, 2026-11-27]
+The wind sea (0255) is no longer the planet's: the server keeps one field a body (`Server::seas`) wherever a body
+has generated seas or lakes under an air grid, and nothing in it is Terra's. Gravity is the body's; the air's density
+over each cell is its gases' (`[body.gases]`, ADR 0244: p M / (R T), the pressure fallen by `phases::pressure` to the
+liquid's surface, at the air grid's temperature there); the liquid's density and viscosity are its row's in
+`data/fluids.toml`. The wind's input goes as the air's density over the liquid's (Miles), so the growth time is the
+measured one (water under Earth's air) times that ratio over Earth's (1000 / 1.225): liquid ammonia under Titan's
+thick nitrogen grows about six times faster than water under ours, toward the same developed sea (Pierson-Moskowitz in
+U^2/g holds for any pair); no air, no wind sea. The liquid's viscosity takes the waves' energy at 4 nu k^2 at the peak
+(Lamb). Lakes are in the field: a lake's cells are joined only to cells whose surface stands within 1 m of theirs, so a
+lake's waves never cross into the sea or another lake (on the 4 km planet 423 of 30,439 cells are lakes, up to 205 m up).
+`ToClient::Waves` carries its body; the client keeps six texture layers a body (14 MB for the 16 the GPU holds) and
+draws the waves on any body's sea, lakes and stored water. Why: the developer asked that a lake of liquid ammonia
+under an exoplanet's air get its wind and waves from the same physics.
+Alternatives rejected: a table of wave constants per body (not physics); one field for all bodies (each has its own
+gravity, air and liquid).
+Open: only the planet has an air grid (`Server::air_of`, lane B's), so only its seas and lakes have waves until another
+body gets one; generation fills every body's seas and lakes with water, so the field is made with water's row until a
+body's row names its liquid; the onset of waves (a least wind set by the liquid's surface tension) is not modelled;
+a lake smaller than a 64 m cell, or one missed by a cell's centre, gets none; the temperature is the air grid's at the
+datum, not lapsed to a high lake.
 
 ## The water's look (`fs_water`, `shader_water.wgsl`, post.wgsl)
 
