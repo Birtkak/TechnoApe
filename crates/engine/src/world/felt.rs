@@ -205,7 +205,7 @@ impl World {
         }
         let f = move |_: Col, _: f64| live;
         let mut g = self.ground();
-        g.air = Some(Air { sky: &self.sky, t: self.time, temp: Some(&f) });
+        g.air = Some(Air { sky: &self.sky, t: self.time, temp: Some(&f), humid: None });
         g.air(World::col(b), z).0
     }
 

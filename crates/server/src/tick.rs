@@ -551,7 +551,12 @@ impl Server {
                 let d = b0.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5);
                 Some(w.here(d, b0.layer_r(z) - b0.sea.map_or(b0.radius, |s| b0.layer_r(s))).temp as f64)
             };
-            for (b, was, m) in world.cool_fluids_in(self.warp as f64, |b| taken.contains_key(&b), Some(&live)) {
+            // and its humidity, what ice sublimates into (ADR 0249)
+            let humid = |c: engine::liquid::Col, _z: f64| {
+                let w = weather.as_ref().filter(|_| c.body() == 0)?;
+                Some(w.humidity(b0.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5)) as f64)
+            };
+            for (b, was, m) in world.cool_fluids_with(self.warp as f64, |b| taken.contains_key(&b), Some(&live), Some(&humid)) {
                 changed.push((b, m));
                 self.events.push(Event::Edit { at: b, was, now: m, by: None });
             }

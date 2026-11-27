@@ -182,10 +182,15 @@ impl World {
     /// `cool_fluids` with the air's temperature at a place (column, layer) given by `temp` (the live air grid's).
     /// None from `temp`: the baked climate's there.
     pub fn cool_fluids_in(&mut self, dt: f64, busy: impl Fn(Block) -> bool, temp: Option<&dyn Fn(Col, f64) -> Option<f64>>) -> Vec<(Block, u16, u16)> {
+        self.cool_fluids_with(dt, busy, temp, None)
+    }
+    /// `cool_fluids_in` with the air's humidity at a place given by `humid` (the live air grid's, ADR 0249): what
+    /// ice sublimates into. None: dry.
+    pub fn cool_fluids_with(&mut self, dt: f64, busy: impl Fn(Block) -> bool, temp: Option<&dyn Fn(Col, f64) -> Option<f64>>, humid: Option<&dyn Fn(Col, f64) -> Option<f64>>) -> Vec<(Block, u16, u16)> {
         let cells = {
             let World { bodies, edits, water, sky, time, .. } = self;
             let mut g = Solid::at(bodies, edits, sky, *time);
-            g.air = Some(Air { sky, t: *time, temp });
+            g.air = Some(Air { sky, t: *time, temp, humid });
             // ground water at the same pace (ADR 0190): wells and caves trade with their cells
             water.seep(&g, dt);
             water.cool(&g, dt)

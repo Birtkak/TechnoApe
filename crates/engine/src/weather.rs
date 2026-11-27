@@ -204,12 +204,18 @@ pub struct Weather {
     /// What each column can give the live snow, units, as of the last landing: its lying snow and soil, and the water
     /// outside the grid (`snow::Here::has`; settled in that order).
     has: Vec<i64>,
+    /// Each column's surface humidity (`Air::humidity`), as of the last landing (not in the view, as `snow`).
+    humid: Vec<f32>,
 }
 
 fn has(a: &Air) -> Vec<i64> {
     // shortcut: every column counts the whole of the sea term, which dwarfs what live snow takes; a share each if a
     // world's sea is ever small enough to run dry
     (0..a.n).map(|c| a.snow[c] as i64 + a.soil[c] as i64 + a.sea.max(0)).collect()
+}
+
+fn humid(a: &Air) -> Vec<f32> {
+    (0..a.n).map(|c| a.humidity(c)).collect()
 }
 
 fn snow_mm(a: &Air) -> Vec<f32> {
@@ -230,8 +236,8 @@ impl Weather {
         let view = View::of(&a, vec![0; a.n], &vec![0; a.n], 0);
         let land = (0..a.n).map(|c| a.area[c] as f64 * (1.0 - a.water[c] as f64).max(0.0)).collect();
         let ledger = view.ledger;
-        let (snow, has) = (snow_mm(&a), has(&a));
-        Ok(Weather { grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, land, split: Vec::new(), ledger, snow, has })
+        let (snow, has, humid) = (snow_mm(&a), has(&a), humid(&a));
+        Ok(Weather { grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, land, split: Vec::new(), ledger, snow, has, humid })
     }
 
     /// The water cycle on `map` (ADR 0236 stage 3, `world::WATER_CYCLE`): the coarse land under the air, at the bake's rest
@@ -395,6 +401,7 @@ impl Weather {
             self.view = view;
             self.snow = snow_mm(air);
             self.has = has(air);
+            self.humid = humid(air);
             if sim.land.is_some() {
                 if let Some(t) = trade {
                     t(&mut sim);
@@ -470,6 +477,13 @@ impl Weather {
                 Some(f) => encode(f.cover, f.rain, f.wind(v.wind[c]), f.snow.map_or(self.snow[c], |s| s * SNOW_TOP), f.temp.unwrap_or(v.theta[c])),
             })
             .collect()
+    }
+    /// The surface air's humidity at unit direction `d`, 0 to 1 (`Air::humidity`), smoothed over the columns as
+    /// `here`: what ice sublimates into (ADR 0249).
+    pub fn humidity(&self, d: DVec3) -> f32 {
+        let d32 = d.as_vec3().to_array();
+        let k = self.grid.locate(DVec3::from_array(d32.map(f64::from)));
+        crate::bake::land::upsample_at(&self.grid, d32, k, &self.humid).clamp(0.0, 1.0)
     }
     /// Air column `c`'s lying snow, mm of water, as of the last landing: the snow's formula where no column is live.
     pub fn lying(&self, c: usize) -> f32 {

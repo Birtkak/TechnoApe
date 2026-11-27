@@ -293,7 +293,7 @@ impl Snow {
             let (ta, p) = g.air(c, l.floor as f64);
             let subl = p < ph.pt;
             let lose = if subl {
-                ph.sublimation(ph.h(ta, p), 1.0, ta, p, 0.0)
+                ph.sublimation(ph.h(ta, p), 1.0, ta, p, 0.0, g.humidity(c, l.floor as f64).unwrap_or(0.0))
             } else if ta > ph.tf {
                 ph.h(ta, p) * (ta - ph.tf) / ph.lf
             } else {
@@ -392,7 +392,7 @@ impl crate::world::World {
         let cells = {
             let crate::world::World { bodies, edits, water: liquids, sky, time, snow, .. } = self;
             let mut g = crate::world::Solid::at(bodies, edits, sky, *time);
-            g.air = Some(crate::world::Air { sky, t: *time, temp });
+            g.air = Some(crate::world::Air { sky, t: *time, temp, humid: None });
             let mut vap = 0;
             let cells = snow.step(&g, dt, live, here, &ph, &mut vap);
             if vap != 0 {
