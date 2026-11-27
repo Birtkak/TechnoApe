@@ -310,11 +310,33 @@ pub fn stagger_units(days: f32, year: f64) -> u32 {
     (days as f64 * DAY / (year / 4.0) * 1024.0).round() as u32
 }
 
+/// The depth of the sea's mixed layer, m, the water the year's sunlight warms and cools (the real one's 20 to 100 m),
+/// and its heat capacity a cubic metre, J/(m^3 K) (sea water's 1025 kg/m3 at 3990 J/(kg K)).
+const MIXED_M: f64 = 50.0;
+const SEA_RHO_C: f64 = 1025.0 * 3990.0;
+
+/// How long the season's temperature trails the sun at a place whose share of open water is `sea` (0 land to 1
+/// sea), seconds of a `year` (ADR 0246, the developer's "derived per place"): the phase of a column's answer to the
+/// year's sunlight, arg(B + sea i w C + (1 - sea) e sqrt(i w)) / w, with w the year's frequency, B the air model's
+/// outgoing heat a kelvin (`bake::air::Params::olr_b`), C the sea's mixed layer and e the rock's effusivity (its
+/// conduction into the ground, the year's skin), all on the world's heat (`interior::HEAT_PACE` on the flows,
+/// `LIGHT` under the stored heat). On the standard year: 12.7 days at sea, 1.3 inland.
+pub fn season_lag(sea: f64, year: f64) -> f64 {
+    use crate::interior::{HEAT_PACE, LIGHT};
+    let w = TAU / year;
+    let b = crate::bake::air::Params::default().olr_b as f64 * HEAT_PACE;
+    let (c, e) = (MIXED_M * SEA_RHO_C / LIGHT, crate::liquid::effusivity());
+    let sea = sea.clamp(0.0, 1.0);
+    let ground = (1.0 - sea) * e * (w / 2.0).sqrt();
+    (sea * w * c + ground).atan2(b + ground) / w
+}
+
 /// The air's temperature at the ground, C: the place's yearly mean `mean` and its day's swing `swing` (K,
 /// warmest to coldest) from the baked climate, with the season (latitude `lat` and the sun's declination
-/// `decl`, radians) and the hour (the sun's hour angle `hour`, `Sky::hour_angle`) on top.
-/// shortcut: no seasonal lag (the warmest day is the solstice, not a month after) and no live air (W3's air
-/// grid in play will replace the season and day terms with its own surface layer).
+/// `decl`, radians: the sun's `season_lag` ago, which the caller takes) and the hour (the sun's hour angle `hour`,
+/// `Sky::hour_angle`) on top.
+/// shortcut: no live air (W3's air grid in play will replace the season and day terms with its own surface layer);
+/// the season's swing is `SEASON_K` everywhere, though the same answer damps it at sea (B / |B + i w C|, to a tenth).
 pub fn temperature(mean: f64, swing: f64, lat: f64, decl: f64, hour: f64) -> f64 {
     mean + SEASON_K * lat.sin() * decl.sin() + swing / 2.0 * (hour - WARMEST).cos()
 }
@@ -397,6 +419,22 @@ mod tests {
 
     /// Step 6a's points: brighter as a body grows, nears, or shows more of its lit face; none by day or under the
     /// horizon; handed over to its disc without a jump; the planets among the brightest lights of Terra's night.
+    /// The season trails the sun by what holds the place's heat (ADR 0246): the sea's mixed layer nearly a quarter
+    /// turn of the year (12 to 13 of its 54 days), the rock's conduction a day or two, a coast between, and the
+    /// warmest day at sea that long after the solstice.
+    #[test]
+    fn the_season_trails_the_sun_by_what_holds_its_heat() {
+        let days = |sea: f64| season_lag(sea, YEAR) / DAY;
+        eprintln!("lag, days: sea {:.2}, coast {:.2}, land {:.2}", days(1.0), days(0.5), days(0.0));
+        assert!((12.0..13.5).contains(&days(1.0)) && (1.0..2.0).contains(&days(0.0)), "sea {} land {}", days(1.0), days(0.0));
+        let coast: Vec<f64> = (0..=10).map(|k| days(k as f64 / 10.0)).collect();
+        assert!(coast.windows(2).all(|w| w[0] < w[1]), "{coast:?}");
+        let s = sky();
+        let at = |t: f64| temperature(10.0, 0.0, 45f64.to_radians(), s.declination(t - season_lag(1.0, s.year)), 0.0);
+        let warmest = (0..5400).map(|k| k as f64 * s.year / 5400.0).max_by(|&x, &y| at(x).total_cmp(&at(y))).unwrap();
+        assert!(((warmest - s.year / 4.0) / DAY - days(1.0)).abs() < 0.2, "the warmest day {} days after the solstice", (warmest - s.year / 4.0) / DAY);
+    }
+
     #[test]
     fn a_far_body_is_a_point_by_its_size_distance_and_phase() {
         let px = 1.0e-3;

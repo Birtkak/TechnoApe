@@ -1114,6 +1114,22 @@ air's isobars follow the equipotentials, so the gravitational air tide is the se
 proposed: no state, no step cost; a machine, balloon or boiling point that asks pays about 11 ns a column.
 Open: heavy gases near the ground (step 6's second half) are the near-gas store of ADR 0191, not built.
 
+### The season trails the sun by what holds the heat [0246, 2026-11-27]
+The developer's call (2026-11-27, "derived per place"): the baked year's temperature (`sky::temperature`, where no
+live air gives one) takes the sun's declination `sky::season_lag(sea, year)` ago. The lag is the phase of a
+column's answer to the year's sunlight, arg(B + sea i w C + (1 - sea) e sqrt(i w)) / w: B the air model's outgoing
+heat a kelvin (`olr_b`, 4 W/(m^2 K)), C a 50 m mixed layer of sea water, e the rock's effusivity (conduction into
+the ground), all on the world's heat (HEAT_PACE on flows, LIGHT under stored heat), w the year's frequency. `sea`
+is the place's share of open water, the bake's air columns' `water` smoothed as its climate (`Map::sea_share`; 0
+on a map before the climate). On the 54-day year: 12.7 days at sea, 11.9 on a half-water coast, 1.3 inland. Both
+callers take it: the water's phases (`Solid::air`) and the F3 overlay.
+Alternatives rejected: one Earth-like month everywhere (the developer chose per place); the sea's lag alone by
+distance to the coast (the bake's water share is already the climate's own).
+Open: the same answer damps the season's swing at sea (B / |B + i w C|, to a tenth), and `SEASON_K` stays 40 K
+everywhere; the live air grid's sea holds about a tenth of this heat (`cap_sea`, sized for the day), so the live
+weather's sea lags about 6.6 days, and matching it changes every new bake; the blocks' seasonal look
+(`season_at`, ported in shader.wgsl) still follows the sun.
+
 ## No longer holds
 
 - 0187, "Weather-driven heat runs at the calendar's pace" (2026-11-23), both its paces: heat exchanged with the air
