@@ -72,6 +72,9 @@ pub struct Params {
     /// (its height blurred over the radius, metres) in place of the stretch's steepening, and that radius. 0: the
     /// maps before it (version 12 and older), all of the extra by the stretch.
     pub rise: (f32, f64),
+    /// The rivers' rest flow from the air's own runoff over the year (`life::LifeParams::rest_from_air`, ADR 0236
+    /// stage 3); false: the maps before it (version 13 and older), rain less evaporation by the degree.
+    pub rest_from_air: bool,
 }
 
 impl Params {
@@ -82,7 +85,11 @@ impl Params {
     }
     /// The land of the maps before the gentle rise (version 12, hill country): the whole extra by the stretch.
     pub fn before_gentle() -> Params {
-        Params { rise: (0.0, 0.0), ..Params::default() }
+        Params { rise: (0.0, 0.0), ..Params::before_rest() }
+    }
+    /// The maps before the rivers' rest from the air (version 13): rain less evaporation by the degree.
+    pub fn before_rest() -> Params {
+        Params { rest_from_air: false, ..Params::default() }
     }
 }
 
@@ -119,6 +126,7 @@ impl Default for Params {
             hill_m: 700.0,
             stretch: (10.0, 90.0),
             rise: (0.6, 1200.0),
+            rest_from_air: true,
         }
     }
 }

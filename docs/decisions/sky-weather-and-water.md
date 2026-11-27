@@ -156,6 +156,34 @@ cost, each its own branch; the next waits for the last to be played:
    2026-11-26: "Keep 48x"): the water cycle runs as built, at the air's pace (land fluxes about 48 times real,
    ground water at 0190's calendar pace), so the baked rivers keep their size and the median drained lake is back
    in about 10 h of play.
+   **Built (2026-11-27), generation 22 (`world::WATER_CYCLE`) on map version 14; a world of an earlier one keeps the
+   reaches' accounts and its map of version 13:**
+   - *The coarse land* is the spike's, in the engine (`hydro::Land`), stepped on the air's worker after each air step
+     (`weather::Sim`), saved as an eleventh tail (`Save::land`). Its lakes with an outlet start at the weir head their
+     outlet's baked flow gives (Q = 1.7 B H^1.5), the bake's rest by the same law.
+   - *The bake's rivers are its rest* (map version 14): the year's mean runoff per air column (`Means::runoff`) runs
+     down the receivers in place of rain less 0.02 mm a day per C. On the 4 km planet, over a year from the bake's turn,
+     a river cell's flow is 0.58 / 0.99 / 1.30 of its baked flow (q10 / q50 / q90; the old rule 0.66 / 1.02 / 1.53), the
+     sea gets 38.25 m^3/s against 40.72 baked (6 % short: lake evaporation and pits, which the bake does not count).
+     The wet biomes follow the flow, so they move a little too.
+   - *One owner a store*: a river cell or lake is the stored water's while a stored column with open water lies in it
+     (`Ground::coarse`, `Liquids::own` at each landing of the weather, `Land::own`). Taking a store hands the stored
+     water what it holds over its rest (generation's water is the rest; a fall lake stored is handed its head, lake 816
+     6.6 M units, so its fall runs from the first landing with nothing lifted from nowhere); the land keeps the rest
+     until the store is its own again. What the land runs into an owned store (an upstream cell's outflow, the runoff,
+     rain on an owned lake) is poured at its inlet, the stored column of it standing highest, over the next 10 s
+     (`Liquids::inlets`). What stored water hands open water (the level an open end holds, a body forgotten, a spill)
+     goes to the store of that column (`reach_extra`, so keyed), into the land at the next landing; the sea's into
+     `Air::sea`. Every unit is whole, so the air's ledger with the land's plus the stored water's carried-in count
+     (`rained`) never changes. No reach pours its baked flow (`feed`, `rainfed`, `lat`, `run_reaches` and the fall
+     lakes' `pours` and `lift` are off in the cycle).
+   - Tests: `a_unit_in_is_a_unit_out_across_the_hand_over` (the 1536 planet, a river stored and grown every 30 s: the
+     ledger to the unit, 1,770 m^3 in and 1,675 out over 150 s); `lake_816_falls_fed_by_the_coarse_land` (the 4 km bake:
+     fed by the land, nothing poured from nowhere, the fall on the canyon floor; with the cycle off nothing is handed or
+     fed and the fall never reaches the canyon, so it fails); `the_bakes_rivers_are_the_lands_year`, `every_unit_is_kept_over_a_year`, the save's.
+   - Shortcuts: a store is owned by the stored water's open water in it, so a lake partly stored trades with its own
+     coarse store (a circulation, units kept); `reach_flow` (a wheel's read) is the old accounts' only; Luna has no
+     coarse land; the inlet is one column a store; in the cycle every body's sea bookings (Luna's spills too) go into Terra's sea term (kept, but carried between bodies); an owned lake does not evaporate on the land (the sea term pays it).
 4. **Eruptions from the chamber**: its pressure lifts stored lava up the conduit; the counted pour at the lip goes.
 Alternatives rejected: patching each glitch inside the counted model (a drawn sheet over a generated drop): it is
 the kind of fake this replaces.

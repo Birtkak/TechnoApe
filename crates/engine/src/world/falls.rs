@@ -172,7 +172,9 @@ impl World {
             // lip), and its shore is woken: the fall runs from the first step instead of after the lake has filled
             let q = out.max(0.0) / U as f64 / j.width.max(1) as f64;
             let head = ((1.5 * (q * q / g.g(0)).cbrt()) * U as f64).round() as i64;
-            if j.fresh && j.width > 0 && head > 0 {
+            // (in the water cycle the coarse land feeds it, `Liquids::inlets`: nothing is lifted or poured from nowhere)
+            let cycle = self.bodies[0].gen >= crate::world::WATER_CYCLE;
+            if j.fresh && j.width > 0 && head > 0 && !cycle {
                 for &d in &j.cols {
                     if let Some(a) = water.column_open(d) {
                         water.lift(a, head);
@@ -180,7 +182,7 @@ impl World {
                 }
                 j.shore.iter().for_each(|&d| water.wake_col(d));
             }
-            if out > 0.0 {
+            if out > 0.0 && !cycle {
                 if sum > 0.0 {
                     water.pours.extend(ins.iter().map(|&(d, q)| (d, (out * q / sum).round() as i64)));
                 } else {

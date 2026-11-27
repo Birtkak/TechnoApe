@@ -147,7 +147,7 @@ pub struct Lines {
 }
 
 /// Direction of face point (x, y) of a map of m cells per edge (`Grid::dir_at`).
-fn dir(m: u32, f: usize, x: f64, y: f64) -> DVec3 {
+pub(crate) fn dir(m: u32, f: usize, x: f64, y: f64) -> DVec3 {
     let (h, th) = (m as f64 * 0.5, FRAC_PI_2 / m as f64);
     let [n, s, t] = AX[f].map(DVec3::from_array);
     (n + s * ((x - h) * th).tan() + t * ((y - h) * th).tan()).normalize()
@@ -442,6 +442,8 @@ pub struct Water {
     pub q: f32,
     pub fall: f32,
     pub gain: f32,
+    /// The river segment it is of (`Lines::segs`, one to a cell of `Map::rivers`), NONE on a lake.
+    pub seg: u32,
 }
 
 impl Map {
@@ -515,7 +517,7 @@ impl Map {
             for (di, dj) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
                 let (f, i, j) = fold(face, i0 + di, j0 + dj, m);
                 if let Some(&l) = self.lines.lake_of.get(&((f as u32 * self.m + j as u32) * self.m + i as u32)) {
-                    take(Water { level: self.lines.lake_level[l as usize], reach: self.lines.lake_reach + l, q: 0.0, fall: 0.0, gain: 0.0 });
+                    take(Water { level: self.lines.lake_level[l as usize], reach: self.lines.lake_reach + l, q: 0.0, fall: 0.0, gain: 0.0, seg: NONE });
                 }
             }
         }
@@ -535,7 +537,7 @@ impl Map {
             }
             let len = (g.b - g.a).length().max(1e-3) as f32;
             let w = 2.0 * hw;
-            near = Some((dist, Water { level: wl, reach: g.reach, q: at(g.q) / w, fall: (g.wl[0] - g.wl[1]) / len, gain: (g.q[1] - g.q[0]) / len / w }));
+            near = Some((dist, Water { level: wl, reach: g.reach, q: at(g.q) / w, fall: (g.wl[0] - g.wl[1]) / len, gain: (g.q[1] - g.q[0]) / len / w, seg: k }));
         }
         if let Some((_, w)) = near {
             take(w);

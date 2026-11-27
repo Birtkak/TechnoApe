@@ -12,7 +12,8 @@ impl Server {
         if let Some(w) = &mut self.weather {
             // the air's runoff into the rivers (W5, ADR 0059), already out of the air's sea term
             // (and what the live snow owes the air settled, ADR 0189)
-            for (reach, units) in w.tick_owing(self.tick, self.world.time, &mut self.world.snow.owed) {
+            // (in the water cycle, ADR 0236 stage 3, the trade with the coarse land at each landing instead)
+            for (reach, units) in w.tick_world(self.tick, &mut self.world) {
                 self.world.water.rain(reach, units);
             }
             self.send_sky();

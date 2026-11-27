@@ -148,6 +148,17 @@ pub trait Ground {
     fn real_water(&self, _c: Col) -> bool {
         false
     }
+    /// Whether the home's water runs in the water cycle (ADR 0236 stage 3, `world::WATER_CYCLE`): stored water gives what
+    /// it hands the open water to the coarse land's store of the column (`coarse`, in `reach_extra` keyed so) instead of
+    /// the reaches' accounts, and takes in what the coarse land runs into its stores (`rain_held`, so keyed); no reach
+    /// pours its baked flow.
+    fn cycle(&self) -> bool {
+        false
+    }
+    /// The coarse land's store open water at column `c` belongs to (`hydro::Land::key`): a river cell, a lake, or `SEA`.
+    fn coarse(&self, _c: Col) -> u32 {
+        SEA
+    }
     /// The account the open water of column `c` books against: a reach of a river or a lake, or `SEA`.
     fn reach(&self, _c: Col) -> u32 {
         SEA
@@ -320,6 +331,25 @@ fn surface(t: f64, ta: f64, r_in: f64, e: f64) -> f64 {
 fn river_of(cache: &mut FxMap<Col, (u32, Option<(f64, f64, f64)>)>, g: &impl Ground, c: Col) -> (u32, Option<(f64, f64, f64)>) {
     *cache.entry(c).or_insert_with(|| (g.reach(c), g.river(c)))
 }
+
+/// The account water given to the open water at column `c` goes to: its reach's (`Ground::reach`), or in the water cycle
+/// the coarse land's store there (`Ground::coarse`), so `reach_extra` holds what the stored water owes each store.
+fn acct_at(rivers: &mut FxMap<Col, (u32, Option<(f64, f64, f64)>)>, coarse: &mut FxMap<Col, u32>, g: &impl Ground, c: Col) -> u32 {
+    if g.cycle() {
+        *coarse.entry(c).or_insert_with(|| g.coarse(c))
+    } else {
+        river_of(rivers, g, c).0
+    }
+}
+
+/// Of `held` units waiting at an inlet, what a step pours: a linear store holding them `INLET_HOLD` steps, a unit at
+/// least, so it empties (negative: what the stored water owes back, taken).
+fn inlet_share(held: i64) -> i64 {
+    if held == 0 { 0 } else { held.signum() * (held.abs() / INLET_HOLD).max(1) }
+}
+/// Steps the water cycle's inlets hold what the coarse land ran in (`pour_inlets`): ten seconds at 60 a second, the air's
+/// step, so a landing's runoff is poured before the next lands.
+const INLET_HOLD: i64 = 600;
 
 /// The friction that makes water `depth` units deep on a surface falling `grad` units a column carry `q`
 /// units a step per column of width, in steady flow: there each link's speed-up from the slope equals its
@@ -532,6 +562,16 @@ pub struct Liquids {
     gen_at: FxMap<Col, (i64, i64)>,
     /// `Ground::reach` and `Ground::river` of the same columns, kept the same way (`open_ends` asks every step).
     river_at: FxMap<Col, (u32, Option<(f64, f64, f64)>)>,
+    /// `Ground::coarse` of the same columns, kept the same way (the water cycle's).
+    coarse_at: FxMap<Col, u32>,
+    /// The water cycle's (ADR 0236 stage 3): where what the coarse land ran into each store the stored water owns
+    /// (`rain_held`, by that store's key) is poured, the store's stored column standing highest (`own`). Not saved: the
+    /// next landing's `own` sets it again.
+    pub inlets: std::collections::BTreeMap<u32, Col>,
+    /// Units the coarse land ran into the stored water (`take`) and the stored water gave it (`hand`; net of what it took),
+    /// summed: the stats line's and the tests'.
+    pub cycle_in: i64,
+    pub cycle_out: i64,
     /// Units the open sea took in from stored water (negative: gave out). Calm water at sea level next to
     /// sea that is not stored settles to exactly sea level, the difference goes here, and columns equal to
     /// generation are forgotten again. shortcut: the sea's level does not rise with it; a whole sea holds
@@ -851,6 +891,79 @@ impl Liquids {
         }
         self.rained += units;
     }
+    /// The water cycle (ADR 0236 stage 3): the stores of the coarse land the stored water owns from now (`Ground::coarse`
+    /// of every stored column with open water; `hydro::Land::own`), each with its inlet, the column of it standing
+    /// highest, where what the land runs in is poured (`pour_inlets`).
+    pub fn own(&mut self, g: &impl Ground) -> Vec<u32> {
+        let mut best: std::collections::BTreeMap<u32, (i64, Col)> = Default::default();
+        let mut cols: Vec<Col> = self.cols.keys().copied().collect();
+        cols.sort_unstable();
+        for c in cols {
+            let Some(a) = self.column_open(c) else { continue };
+            let n = &self.nodes[a as usize];
+            if n.water == 0 {
+                continue;
+            }
+            let s = n.surface();
+            let key = acct_at(&mut self.river_at, &mut self.coarse_at, g, c);
+            if key != SEA && best.get(&key).is_none_or(|b| s > b.0) {
+                best.insert(key, (s, c));
+            }
+        }
+        self.inlets = best.iter().map(|(&k, &(_, c))| (k, c)).collect();
+        best.into_keys().collect()
+    }
+    /// What the stored water gave the coarse land's stores (negative: took) since the last call, by key (the sea's as
+    /// `SEA`): out of its books, as water carried out (`rained` less).
+    pub fn hand(&mut self) -> std::collections::BTreeMap<u32, i64> {
+        let mut out = std::mem::take(&mut self.reach_extra);
+        out.retain(|_, x| *x != 0);
+        if self.sea_extra != 0 {
+            *out.entry(SEA).or_default() += std::mem::take(&mut self.sea_extra);
+        }
+        let x = out.values().sum::<i64>();
+        self.rained -= x;
+        self.cycle_out += x;
+        out
+    }
+    /// What the coarse land ran into the stores the stored water owns (`hydro::Land::handed`): poured at their inlets,
+    /// counted as water carried in (`rained`).
+    pub fn take(&mut self, handed: std::collections::BTreeMap<u32, i64>) {
+        for (k, x) in handed {
+            *self.rain_held.entry(k).or_default() += x;
+            self.rained += x;
+            self.cycle_in += x;
+        }
+    }
+    /// A step of the inlets: each pours its share (`inlet_share`) of what it holds into its column's open water, or
+    /// takes what is owed from it; a store with no inlet stored any more gives what it holds back to the land.
+    fn pour_inlets(&mut self, g: &impl Ground) {
+        let keys: Vec<u32> = self.rain_held.keys().copied().collect();
+        for k in keys {
+            let held = self.rain_held[&k];
+            let at = self.inlets.get(&k).and_then(|&c| self.column_open(c));
+            let Some(a) = at else {
+                self.rain_held.remove(&k);
+                self.book(k, held);
+                continue;
+            };
+            let u = inlet_share(held).max(-self.nodes[a as usize].water);
+            if u != 0 {
+                let n = &mut self.nodes[a as usize];
+                n.water += u;
+                let c = n.col;
+                self.dirty.insert(c, ());
+                self.wake(a);
+            }
+            let left = held - u;
+            if left == 0 {
+                self.rain_held.remove(&k);
+            } else {
+                self.rain_held.insert(k, left);
+            }
+        }
+        let _ = g;
+    }
     fn book(&mut self, acct: u32, units: i64) {
         if acct == SEA {
             self.sea_extra += units;
@@ -1101,7 +1214,8 @@ impl Liquids {
     /// set into it, ADR 0071), another fluid to `spilt`. Counted either way.
     fn spill(&mut self, g: &impl Ground, c: Col, kind: u8, units: i64) {
         if kind == crate::fluids::WATER {
-            self.book(g.reach(c), units);
+            let acct = acct_at(&mut self.river_at, &mut self.coarse_at, g, c);
+            self.book(acct, units);
         } else {
             *self.spilt.entry(kind).or_default() += units;
         }
@@ -1258,7 +1372,10 @@ impl Liquids {
                 let part = (hi.min(gl) - lo.max(below)).max(0);
                 // (only what lay under generation's level: water standing over it, poured or carried, still rises)
                 let sunk = if kind == crate::fluids::WATER && !g.real_water(c) && glo < ghi && gl >= ghi && g.river(c).is_none() { (hi.min(gl).min(ghi) - lo.max(below)).max(0) } else { 0 };
-                self.book(g.reach(c), sunk);
+                if sunk != 0 {
+                    let acct = acct_at(&mut self.river_at, &mut self.coarse_at, g, c);
+                    self.book(acct, sunk);
+                }
                 self.put(g, c, &mut stacks[k], part - sunk, kind);
                 below = if cl == OPEN { i64::MAX } else { cl as i64 * U };
             }
@@ -2062,6 +2179,9 @@ impl Liquids {
         self.awake.sort_unstable();
         self.awake.dedup();
         self.open_ends(g, true);
+        if g.cycle() {
+            self.pour_inlets(g);
+        }
         // the poured flows, exact over each second
         let s = (self.steps % 60) as i64;
         for k in 0..self.pours.len() {
@@ -2078,7 +2198,7 @@ impl Liquids {
         // the runoff a live river column gathers, from its reach's account
         for k in 0..self.awake.len() {
             let n = &mut self.nodes[self.awake[k] as usize];
-            if n.lat > 0 && n.kind == crate::fluids::WATER {
+            if n.lat > 0 && n.kind == crate::fluids::WATER && !g.cycle() {
                 n.lacc += n.lat;
                 let add = (n.lacc >> 16) as i64;
                 n.lacc &= 0xFFFF;
@@ -2363,7 +2483,7 @@ impl Liquids {
             self.settle(g);
             self.forget_matching(g);
         }
-        if self.steps % 60 == 0 {
+        if self.steps % 60 == 0 && !g.cycle() {
             self.run_reaches(g);
         }
     }
@@ -2375,6 +2495,7 @@ impl Liquids {
     /// laid off calm (over SETTLE_DH) is woken instead. Sleeping water whose tide did not move costs a comparison.
     fn relay(&mut self, g: &impl Ground) {
         self.gen_at.clear();
+        self.coarse_at.clear();
         self.river_at.clear();
         let mut moved = Vec::new();
         let (cols, nodes) = (&self.cols, &mut self.nodes);
@@ -2521,7 +2642,7 @@ impl Liquids {
             return None;
         }
         body.sort_unstable();
-        Some((body, sea.map(|(l, d)| (l, river_of(&mut self.river_at, g, d).0))))
+        Some((body, sea.map(|(l, d)| (l, acct_at(&mut self.river_at, &mut self.coarse_at, g, d)))))
     }
 
     /// Lays a calm `body` (`gather`) at rest, asleep (`flatten`), its layers sorted again.
@@ -2568,6 +2689,8 @@ impl Liquids {
                             if !start {
                             } else if n.surface() > t + SEA_DH {
                                 grow.push(d);
+                            } else if g.cycle() {
+                                // the water cycle: what runs in is the coarse land's (`inlets`), none poured from nowhere
                             } else if let (acct, Some((q, grad, _))) = river_of(&mut self.river_at, g, d) {
                                 // its share of the reach's flow: all of it straight downstream, none across; the
                                 // dry-weather base from the reach's account, and the rain's flow on top from its rain
@@ -2580,7 +2703,7 @@ impl Liquids {
                                 }
                             }
                         } else if hi < t || (n.surface() - t).abs() < SEA_DH {
-                            sea = Some((t, river_of(&mut self.river_at, g, d).0));
+                            sea = Some((t, acct_at(&mut self.river_at, &mut self.coarse_at, g, d)));
                         } else if start {
                             grow.push(d);
                         }
@@ -2731,7 +2854,8 @@ impl Liquids {
             self.remove(c, false);
             let rec = self.gen.remove(&c).unwrap_or(0);
             self.gen_total -= rec;
-            self.book(g.reach(c), w - rec);
+            let acct = acct_at(&mut self.river_at, &mut self.coarse_at, g, c);
+            self.book(acct, w - rec);
             self.dirty.insert(c, ());
             if want == 0 {
                 todo.extend(g.neighbours(c).into_iter().flatten().filter(|d| !tried.contains_key(d)));
