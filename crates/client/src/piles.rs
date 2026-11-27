@@ -141,6 +141,9 @@ impl App {
         let (lying, still, shades) = lay(&self.world, &self.piles, self.me.pos, &|n, item, tool| models.lying_half(n, item, tool));
         self.models.piles = lying;
         self.fx.lay(still);
+        // this player's prints (ADR 0266) are contact shadows too
+        let mut shades = shades;
+        shades.extend(self.prints.shades(self.start.elapsed().as_secs_f64()));
         // last in the buffer: `vs_shade` draws them after the particles (frame.rs)
         self.fx.shades = shades.len();
         self.fx.lay(shades);

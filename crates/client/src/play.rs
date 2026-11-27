@@ -598,6 +598,8 @@ impl App {
             "nudge+" | "nudge-" => self.nudge(a == "nudge-"),
             // pitch:deg looks up or down, a scripted shot's aim (the mouse's look)
             a if a.starts_with("pitch:") => self.pitch = a[6..].parse::<f64>().map_or(self.pitch, |d| d.to_radians().clamp(-1.55, 1.55)),
+            // the body turned by that many degrees (to the left), as the mouse turns it: a filmed walk aimed (ADR 0266)
+            a if a.starts_with("yaw:") => self.turn += a[4..].parse::<f64>().map_or(0.0, f64::to_radians),
             a if a.starts_with("scroll:") => self.scroll_by(a[7..].parse().unwrap_or(0)),
             a if a.starts_with("bind:") => self.bind_to(Bind::parse(&a[5..])),
             // key+:name and key-:name press and let go of a key or button itself (KeyW, Mouse1), through the

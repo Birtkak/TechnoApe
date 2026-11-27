@@ -317,6 +317,40 @@ look = "square"
 gradient = [[0.0, "snow light"], [1.0, "snow"]]
 noise = { strength = 0.3, scale = 0.3, speed = 0.6 }
 
+# the ground answering the feet (ADR 0266): a sprint's step or a landing on dry loose ground kicks up a few of its own
+# grains round the feet; a step wading rings the water round the shins with droplets
+[[effect]]
+name = "kick"
+count = 6
+start = "ring"
+radius = 0.12
+speed = [0.15, 0.5]
+up = 0.6
+gravity = 0.7
+drag = 1.5
+ground = "die"
+life = [0.3, 0.6]
+size = [0.025, 0.05]
+shrink = 0.5
+look = "debris"
+spin = 6.0
+
+[[effect]]
+name = "ripple"
+count = 12
+start = "ring"
+radius = 0.22
+speed = [0.05, 0.15]
+up = 0.15
+gravity = 0.3
+drag = 2.0
+ground = "die"
+life = [0.35, 0.6]
+size = [0.03, 0.05]
+shrink = 0.5
+look = "square"
+colour = [0.75, 0.86, 0.95]
+
 # a volcano erupting (bugs/2026-11-25_20-16-52, ADR 0220): the server's Erupt event plays the group
 # at the crater's lake each second its conduit is open. A column of dark ash rising tens of metres and spreading,
 # lava thrown up in a fountain that glows (and lights the crater as a lamp) and falls back, and the lake's glow.

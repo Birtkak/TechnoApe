@@ -117,6 +117,19 @@ Open: the look is chosen by `/look` only (no screen for it); a block in hand wit
 shown in the fist; a figure in space (between the bodies) is not drawn; the walk and run clips change phase once
 at the change between them.
 
+### The ground answers the feet: prints, kicked grains, ripples [0266, 2026-11-27]
+The developer (2026-11-27) asked for more feedback from the world; "Ground reacts" second. At each of this player's
+footsteps (`client::ground`, where its step sounds, once a 1.8 m stride): on a block whose sound family is dirt or
+dust (sand, gravel, soil), or with snow in the feet's cell, two prints, left and right of the way walked half a stride
+apart, drawn as the piles' contact shadows (`piles::shade`: a round darkening of the ground's albedo in whole texels,
+lifted to the snow's top on snow, moved in from a cell's edge so it is never cut); the last 48 lie, each for 90 s,
+then go at once (no fade: a fade needs `fs_shade` to take a strength, the renderer's lane). A sprint's step or a
+landing on dust or bare dirt kicks up six grains of the block's own texels ("kick", data/effects.toml); a step wading
+rings the water's top round the feet with droplets ("ripple"). Grass and rock take no print. An acts command
+`yaw:deg` turns the body, so a filmed walk can be aimed. Open: only this player's own steps (other players' and the
+animals' footfalls play from their clips, not this hook); prints are round, not foot-shaped; the ripple is droplets on
+a ring, not a wave on the water's surface.
+
 ### The body felt through the eye: bob, sway, landing, shiver, breath [0263, 2026-11-27]
 The developer (2026-11-27) asked for more feedback from the world and chose "Body reacts" first. The first-person
 camera (never the eye: aim, digging, the shadow and the senses stay put) moves by `client::body`: a bob of 2.2 cm a
