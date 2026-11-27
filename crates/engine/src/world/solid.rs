@@ -168,7 +168,11 @@ impl Ground for Solid<'_> {
         Some(a)
     }
     fn heat(&self, c: Col, z: f64) -> f32 {
-        self.bodies[c.body() as usize].fluid_heat(c.face(), c.i(), c.j(), z)
+        self.bodies[c.body() as usize].rest_heat(c.face(), c.i(), c.j(), z)
+    }
+    fn heat_of(&self, c: Col, z: f64, kind: u8) -> f32 {
+        let b = &self.bodies[c.body() as usize];
+        if kind == super::volcano::lava().0 { b.fluid_heat(c.face(), c.i(), c.j(), z) } else { b.rest_heat(c.face(), c.i(), c.j(), z) }
     }
     fn held(&self, c: Col, z: i32) -> bool {
         // generated ground only: a block placed over it, a plant or ice is not held at the rock's heat

@@ -194,11 +194,13 @@ cost, each its own branch; the next waits for the last to be played:
      lip (`Crater::lip`) are gone. A call pours at most a second's flow: a coarse step (`/timewarp`) fills the chamber
      on the world's clock, but the lava's flow runs at its own steps (a coarse step's whole melt in the 2 m conduit
      stood 5.5 km tall over the bowl and froze to a pillar of basalt); so under `/timewarp` an eruption does not
-     finish sooner. A melt refused at the foot (its cell built over) ends the eruption, its melt left below.
-   - *The lake keeps its conduit's heat* (`Body::fluid_heat`, the liquids' `Ground::heat`): a fluid in a live crater's
-     bowl, from its ground up to the crater's depth over the lake, rests at the chamber's heat, so lava lifted over
-     the lake's rest level stays liquid (before, it rested at the air's and froze in the crater). The bowl's air and
-     rock keep `rest_heat`'s (what a player feels); water in the bowl boils over the lake.
+     finish sooner, and no melt arrives while the conduit is open (the review: a coarse step's supply outgrew a second's
+     pour and the eruption never ended; some 0.6 % of an eruption's melt). A melt refused at the foot (its cell built
+     over) ends the eruption, its melt left below.
+   - *The lake keeps its conduit's heat* (`Body::fluid_heat`, by the liquids' `Ground::heat_of` for lava alone): lava
+     in a live crater's bowl, from its ground up to the crater's depth over the lake, rests at the chamber's heat, so
+     lava lifted over the lake's rest level stays liquid (before, it rested at the air's and froze in the crater).
+     Water there, the bowl's air and its rock keep `rest_heat`'s (the review: water in the bowl had read 1,150 C).
    - *Bigger eruptions* (the developer, 2026-11-27, "Bigger eruptions", after the measure: a crater's lake stands some
      20 m under its lip and takes 50,000 to 104,000 m3 to overflow on two 4 km bakes, against 1,700 m3 an eruption
      held): the arc's `eruption` is `bulk` 12 MPa (was 1000), `supply` 0.2778 chamber volumes a year (one eruption
@@ -210,7 +212,8 @@ cost, each its own branch; the next waits for the last to be played:
    - Tests: `an_eruption_lifts_the_lake_up_its_conduit_and_spills_over_its_lip` (the first second's melt all in the
      conduit's column, 3,228 m3 over the lip from three plugs' melt on the small planet, nothing frozen in the crater;
      red before: the melt went to the flank vent), `an_eruption_refused_at_its_conduit_ends`; the ledger test now also
-     counts the crust a still-flowing node holds.
+     counts the crust a still-flowing node holds; `an_eruption_at_a_coarse_step_ends`,
+     `only_lava_rests_at_the_craters_heat_in_its_bowl` (the review's, each seen failing).
    - Shortcuts: the melt enters at a fixed flow, not one the overpressure drives through the conduit; the risen lake
      does not drain back as the chamber's pressure falls (it stays up, so the next eruption spills at once); lava
      bombs' melt is still not taken from the chamber (0243). Cost: `docs/perf-debt.md`.

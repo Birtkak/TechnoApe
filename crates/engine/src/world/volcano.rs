@@ -38,7 +38,7 @@ pub const BARE: f64 = 2.0;
 pub(super) static BASALT: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| crate::blocks::BLOCKS.id("basalt"));
 
 /// Lava's row of `data/fluids.toml` and its freeze point, C.
-fn lava() -> (u8, f32) {
+pub(super) fn lava() -> (u8, f32) {
     let rows = crate::fluids::FLUIDS.now();
     let k = rows.kind("lava").expect("data/fluids.toml has lava");
     (k, rows.get(k).freeze.as_ref().map_or(f32::INFINITY, |f| f.at))
@@ -183,11 +183,11 @@ impl Body {
         }
         self.heat(face, i, j, z).unwrap_or(crate::liquid::AMBIENT)
     }
-    /// The heat a fluid at layer z of column (face, i, j) rests at (`liquid::Ground::heat`): `rest_heat`, and in a
+    /// The heat lava at layer z of column (face, i, j) rests at (`liquid::Ground::heat_of`): `rest_heat`, and in a
     /// live crater's bowl over its lake's floor, up to the crater's depth over the lake, its chamber's heat: the lake
     /// is its conduit's lava turned over, so lava an eruption lifts over the lake's rest level stays as hot as the
-    /// lake (ADR 0236 stage 4; before it, lifted lava rested at the air's and froze in the crater). Only fluids
-    /// rest there: the air of the bowl and its rock stay `rest_heat`'s (`felt`).
+    /// lake (ADR 0236 stage 4; before it, lifted lava rested at the air's and froze in the crater). Only lava rests
+    /// there: water in the bowl, its air and its rock stay `rest_heat`'s (`felt`, the water's phases; the review).
     pub fn fluid_heat(&self, face: u8, i: i32, j: i32, z: f64) -> f32 {
         let bowl = self.craters().iter().find(|c| {
             c.face == face && c.lake.is_some_and(|l| z < (l as f64 + c.v.depth as f64)) && (i as f64 + 0.5 - c.at.0).hypot(j as f64 + 0.5 - c.at.1) < c.v.crater as f64
@@ -312,7 +312,12 @@ impl World {
                 self.water.chambers = all;
             }
             let was = ch.fill;
-            ch.fill += ch.supply * dt;
+            // shortcut: no melt arrives while the conduit is open (a call pours at most a second's flow, so a coarse
+            // step's supply outgrew the pour and it erupted for ever; the review): some 0.6 % of an eruption's melt at
+            // the world's pace, until the supply and the pour run on one clock
+            if !ch.open {
+                ch.fill += ch.supply * dt;
+            }
             if !ch.open && ch.fill > ch.holds {
                 ch.open = true;
                 out.push((k, Stage::Erupts));
@@ -925,7 +930,9 @@ mod tests {
         let mut supplied = 0.0;
         let mut basalt = 0;
         for _ in 0..600 {
-            supplied += w.chamber(k).unwrap().supply;
+            // (no melt arrives while the conduit is open)
+            let before = w.chamber(k).unwrap();
+            supplied += if before.open { 0.0 } else { before.supply };
             stages.extend(w.erupt(1.0));
             basalt += w.cool_fluids(1.0, |_| false).iter().filter(|e| e.2 == *BASALT).count();
             for _ in 0..60 {
@@ -1014,6 +1021,39 @@ mod tests {
         eprintln!("erupted {:.0} m3 in {s} s; {:.0} m3 over the lip", w.water.erupted as f64 / U as f64, out as f64 / U as f64);
         assert!(out > 0, "nothing ran over the lip");
         assert_eq!(lava_ledger(&w), w.water.erupted, "every unit from the chamber is counted");
+    }
+
+    /// Under a coarse step (100,000 s here; on the 4 km planet `/timewarp` past some 160) an eruption still ends (the review of ADR 0236 stage 4): a call pours
+    /// at most a second's flow, so a supply added on the world's clock while the conduit is open outgrew the pour and
+    /// it erupted for ever.
+    #[test]
+    fn an_eruption_at_a_coarse_step_ends() {
+        let mut w = world(false);
+        let k = live_k(&w);
+        let ch = short_of(&mut w, k, 0.0);
+        let dt = 1.0e5;
+        assert!(ch.supply * dt > ch.flow, "a coarse step's supply {} outgrows a second's flow {}", ch.supply * dt, ch.flow);
+        // (the call that opens it adds that step's supply first)
+        let calls = ((ch.holds + ch.supply * dt) / ch.flow).ceil() as usize + 3;
+        let ended = (0..calls).any(|_| w.erupt(dt).contains(&(k, Stage::Ends)));
+        assert!(ended, "still open after {calls} calls: {:?}", w.chamber(k));
+    }
+
+    /// Only lava rests at a live crater's heat in its bowl (the review of ADR 0236 stage 4): water there rests at the
+    /// rock's (`rest_heat`: warm by the conduit, far under the chamber's), so a puddle in the crater is not boiled off
+    /// at the chamber's heat.
+    #[test]
+    fn only_lava_rests_at_the_craters_heat_in_its_bowl() {
+        let w = world(false);
+        let c = live(&w);
+        let b = &w.bodies[0];
+        let (i, j) = (c.at.0.floor() as i32 + (c.v.crater * 0.8) as i32, c.at.1.floor() as i32);
+        let z = b.first_air(b.col_height(c.face, i, j)) as f64 + 0.5;
+        let g = w.ground();
+        let col = Col::new(0, c.face, i, j);
+        assert_eq!(g.heat_of(col, z, lava().0), c.heat, "lava in the bowl keeps the conduit's heat");
+        let t = g.heat_of(col, z, crate::fluids::WATER);
+        assert!(t == b.rest_heat(c.face, i, j, z) && t < c.heat - 500.0, "water in the bowl rests at {t} C");
     }
 
     /// It ends because the melt is spent, not on a timer: twice the melt over its rest pours twice as long.
