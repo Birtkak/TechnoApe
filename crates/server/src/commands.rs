@@ -26,7 +26,7 @@ impl Server {
     /// The lava bombs among `rigid`'s bodies, after their step: one `BOMB_COOL_M` from the nearest crater's launch
     /// point (`World::bomb_from`) has cooled to scoria (an ordinary block of debris from then on, laid in the grid at
     /// rest); one at rest still hot nearer is gone into a splash of its melt (`World::splash`), or cools there when
-    /// the splash finds no room. Their count.
+    /// the splash finds no room. The count of those still flying, hot or cooled.
     pub(super) fn bombs_step(&mut self, rigid: &mut engine::rigid::Bodies) -> usize {
         let (hot, cold) = (BLOCKS.id("lava bomb"), BLOCKS.id("scoria"));
         let from: Vec<DVec3> = (0..self.world.bodies[0].craters().len()).filter_map(|k| self.world.bomb_from(k)).collect();
@@ -47,7 +47,9 @@ impl Server {
             }
             rigid.changed(id);
         }
-        flying
+        // and those cooled to scoria still in the air: `MAX_BOMBS` caps every bomb flying, not only the hot (an
+        // eruption of minutes, ADR 0236 stage 4, threw 40 at once while the cooled ones flew on uncounted)
+        flying + rigid.list.iter().filter(|b| !b.asleep && b.cells.iter().all(|&m| m == cold)).count()
     }
 
     /// A meteorite strikes cell `hit` flying along `dir` (ADR 0230): the crater dug and its rim laid as this

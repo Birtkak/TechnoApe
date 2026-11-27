@@ -244,7 +244,7 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
   Survival shows the bars instead of the word SURVIVAL over the hotbar [0040].
 - Until food exists: `/heal`, `/feed [points]` (`/feed 0` empties hunger), `/hurt <points>` (survival only) [0040].
   Low thirst's "slower digging", heat's "half again faster" (warmth, needs step 5) and a salt bit per column when
-  water is carried far are not built [0145]; a mouthful takes its water from the world [0244].
+  water is carried far are not built [0145]; a mouthful takes its water from the world [0246].
 - The overlay (`hud::vitals`): two panes of the HUD's glass over the hotbar, health left, hunger right, 32 px high,
   smooth bars as above; a lost point flashes white for 0.6 s; health at 4 or less pulses and turns its corners the
   warning colour; empty hunger is outlined in it. Follows the interface scale and high contrast. F3's Player group has

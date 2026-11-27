@@ -227,7 +227,7 @@ fn open_water_on_held_rock_boils_at_its_steady_heats_rate_down_to_where_it_rests
 #[test]
 fn water_boils_colder_on_a_peak_and_at_mars_like_pressure() {
     let ph = Phases::water();
-    let peak = pressure(1000.0, 14.0, 19.62);
+    let peak = pressure(&crate::bodies::BODIES[0].gases.unwrap(), 1000.0, 14.0, 19.62);
     for (p, want) in [(ATM, 100.0), (peak, 93.75), (49_673.0, 81.87), (33_437.0, 72.55), (700.0, 1.96), (608.0, -0.07), (0.0, -273.15)] {
         let t = ph.boils_at(p);
         eprintln!("{p:.0} Pa: {t:.2} C");

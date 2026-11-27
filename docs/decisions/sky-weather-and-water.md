@@ -185,6 +185,38 @@ cost, each its own branch; the next waits for the last to be played:
      coarse store (a circulation, units kept); `reach_flow` (a wheel's read) is the old accounts' only; Luna has no
      coarse land; the inlet is one column a store; in the cycle every body's sea bookings (Luna's spills too) go into Terra's sea term (kept, but carried between bodies); an owned lake does not evaporate on the land (the sea term pays it).
 4. **Eruptions from the chamber**: its pressure lifts stored lava up the conduit; the counted pour at the lip goes.
+   **Built (2026-11-27), no world generation bump (every world with a live volcano erupts so from now, as 0220 changed
+   them):**
+   - *The melt enters at the conduit's foot* (`World::erupt`): while the conduit is open, the chamber's melt over its
+     rest is poured into the crater's middle column at the chamber's middle layer, counted as it arrives from below
+     (`Liquids::erupted`, as `rained` counts rain), and it lifts the stored lake up the conduit; the lake spills over its
+     rim's lowest notch and runs down the cone by the ordinary flow. 0220's flank vent (`vent`, `VENT_DROP`) and the
+     lip (`Crater::lip`) are gone. A call pours at most a second's flow: a coarse step (`/timewarp`) fills the chamber
+     on the world's clock, but the lava's flow runs at its own steps (a coarse step's whole melt in the 2 m conduit
+     stood 5.5 km tall over the bowl and froze to a pillar of basalt); so under `/timewarp` an eruption does not
+     finish sooner, and no melt arrives while the conduit is open (the review: a coarse step's supply outgrew a second's
+     pour and the eruption never ended; some 0.6 % of an eruption's melt). A melt refused at the foot (its cell built
+     over) ends the eruption, its melt left below.
+   - *The lake keeps its conduit's heat* (`Body::fluid_heat`, by the liquids' `Ground::heat_of` for lava alone): lava
+     in a live crater's bowl, from its ground up to the crater's depth over the lake, rests at the chamber's heat, so
+     lava lifted over the lake's rest level stays liquid (before, it rested at the air's and froze in the crater).
+     Water there, the bowl's air and its rock keep `rest_heat`'s (the review: water in the bowl had read 1,150 C).
+   - *Bigger eruptions* (the developer, 2026-11-27, "Bigger eruptions", after the measure: a crater's lake stands some
+     20 m under its lip and takes 50,000 to 104,000 m3 to overflow on two 4 km bakes, against 1,700 m3 an eruption
+     held): the arc's `eruption` is `bulk` 12 MPa (was 1000), `supply` 0.2778 chamber volumes a year (one eruption
+     every 3 game years still), `effuse` 80 m3/s (was 20): an eruption is 83 % of the chamber, 142,000 m3 on the 4 km
+     planet, 5,300 on the small one. On seed 303036600's first live crater, one eruption runs 1,775 s; the lake first
+     runs over its lip at 840 s and 9,600 m3 runs down the cone by the end, the first basalt setting; none freezes in
+     the crater. The small planet's lake stands 5.9 m higher after one and spills on the next.
+   - `MAX_BOMBS` (0243) caps every bomb in flight, hot or cooled to scoria: an eruption of minutes threw 40 at once.
+   - Tests: `an_eruption_lifts_the_lake_up_its_conduit_and_spills_over_its_lip` (the first second's melt all in the
+     conduit's column, 3,228 m3 over the lip from three plugs' melt on the small planet, nothing frozen in the crater;
+     red before: the melt went to the flank vent), `an_eruption_refused_at_its_conduit_ends`; the ledger test now also
+     counts the crust a still-flowing node holds; `an_eruption_at_a_coarse_step_ends`,
+     `only_lava_rests_at_the_craters_heat_in_its_bowl` (the review's, each seen failing).
+   - Shortcuts: the melt enters at a fixed flow, not one the overpressure drives through the conduit; the risen lake
+     does not drain back as the chamber's pressure falls (it stays up, so the next eruption spills at once); lava
+     bombs' melt is still not taken from the chamber (0243). Cost: `docs/perf-debt.md`.
 Alternatives rejected: patching each glitch inside the counted model (a drawn sheet over a generated drop): it is
 the kind of fake this replaces.
 Replaces: 0020's counted sea and `sea_extra`, 0059's reach accounts and runoff (stage 3), 0067's tide as a level, 0071's
@@ -1057,6 +1089,30 @@ The developer: "add more view modes to the map, like heat, wind, height etc." Th
 Alternatives rejected: colouring in the shader (a shader change in an area another session writes, and the picture
 already has a worker); a field sent by the server (the sky's columns already hold every live field the map needs).
 Open: a lazy body not yet loaded keeps its Terrain picture in every mode; a season slider for the year's means.
+
+## Each body's air (lane B: the air's stand-ins made simulation, 2026-11-27)
+
+### Each body breathes its own air [0244, 2026-11-27]
+A body's air is its row's `[body.gases]` in `data/bodies.toml`: `pa`, the pressure at its datum (the sea, or its
+radius with none), and `mix`, mole fractions of `n2`, `o2`, `ar`, `co2` summing to 1 (within 0.01). The row's
+`bodies::Gases` derives the molar mass (sum of x M) and the heat capacity by mass from those four gases' numbers;
+`liquid::phases::pressure` falls from the body's `pa` by its own scale height R T / (M g). Terra: Earth's dry air,
+101,325 Pa, 0.02897 kg/mol (unchanged). Mars: 610 Pa, 95.3 % CO2 (the real datum's), 0.0435 kg/mol, under water's
+triple point, so ice there still goes straight to vapour. Luna, Callisto: no row, airless. `air` stays the sky's
+colour and thinning (ADR 0022); `air = true` needs gases, and Mars has gases with `air = false` until its sky is drawn.
+Alternatives rejected: one bool per body (Mars's thin air is neither); a table per gas in its own file (four gases).
+Open: the Lewis analogy of `phases::flux` (its cp and 0.622) still breathes Earth's air on every body; the felt
+temperature reads Mars as airless (`air = false`).
+
+### A column's pressure: gravity and the tide in the air grid [0245, 2026-11-27]
+`bake::air::Air::pressure(c, gases, g, tide)` is the air's pressure at a column's mean ground, Pa: the body's own
+air (ADR 0244) thinned by its scale height H = R T / (M g) over the ground at the column's surface temperature, and
+the equilibrium tide on top, dp = p rise / H, where `rise` is the tidal potential's equipotential (`sky::Tide::at`,
+the whole sphere's, the same sum as the sea's). Terra's derived tide (half a millimetre) is about 0.01 Pa: the
+air's isobars follow the equipotentials, so the gravitational air tide is the sea's rise over H, not a few percent
+(the real atmosphere's daily pressure wave is the sun's heating, not gravity). Nothing reads it yet, as liquids.md
+proposed: no state, no step cost; a machine, balloon or boiling point that asks pays about 11 ns a column.
+Open: heavy gases near the ground (step 6's second half) are the near-gas store of ADR 0191, not built.
 
 ## No longer holds
 
