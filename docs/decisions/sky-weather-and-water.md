@@ -1146,6 +1146,20 @@ about three times slower.
 Open: snow's sublimation over the triple point (`snow.rs` reads the humidity only under it); the vapour goes to the
 liquids' `vapour` ledger, not into the air grid's cell (the hand-over to the grid is the water cycle's).
 
+### The airless dust's day from its regolith's heat [0250, 2026-11-27]
+The dust of a body without air (`World::dust_temp`, the felt temperature and the look-at panel) follows its
+regolith through the day (`regolith::Cycle`), not the sun's balance over a fixed 95 K night: the lunar thermal
+model of Hayne et al. 2017 (density 1100 to 1800 kg/m3 and contact conductivity 7.4e-4 to 3.4e-3 W/(m K) over a
+7 cm e-folding, radiative conductivity 2.7 (T/350)^3 of it, heat capacity by temperature, albedo 0.12, emissivity
+0.95, 0.018 W/m2 from below), a 1.2 m column solved by implicit steps to its day's periodic rest, per latitude
+(19, the equator to the pole). The real Moon's day gives Diviner's 385 K at noon and 95 K at the equator's dawn;
+at the world's heat pace a day of P world seconds is the real model's P x HEAT_PACE x LIGHT, so Luna's 16-day
+(28,800 s) day is 3.4 real ones long: 112 C at noon, -181 C at midnight, colder toward dawn and the poles. A body's
+table is keyed by its sunlight and solar day (each to 1 %, from its pose), solved once on a worker (63 ms) and
+read by latitude and hour (16 ns); until it lands the old balance stands in.
+Open: shade (a hill, a wall, a crater never lit) and the sun's declination (taken off the latitude); the year's
+wave and the geotherm under the column.
+
 ## No longer holds
 
 - 0187, "Weather-driven heat runs at the calendar's pace" (2026-11-23), both its paces: heat exchanged with the air
