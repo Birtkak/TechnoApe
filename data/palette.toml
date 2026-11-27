@@ -6447,3 +6447,123 @@ ramp = "meat rich"
 name = "meat r8"
 rgb = "#f09e90"
 ramp = "meat rich"
+
+[[colour]]
+name = "malachite r1"
+rgb = "#16484b"
+ramp = "malachite rich"
+
+[[colour]]
+name = "malachite r2"
+rgb = "#1a645c"
+ramp = "malachite rich"
+
+[[colour]]
+name = "malachite r3"
+rgb = "#1e8266"
+ramp = "malachite rich"
+
+[[colour]]
+name = "malachite r4"
+rgb = "#21a268"
+ramp = "malachite rich"
+
+[[colour]]
+name = "malachite r5"
+rgb = "#2abe62"
+ramp = "malachite rich"
+
+[[colour]]
+name = "malachite r6"
+rgb = "#3fcf5c"
+ramp = "malachite rich"
+
+[[colour]]
+name = "malachite r7"
+rgb = "#61d364"
+ramp = "malachite rich"
+
+[[colour]]
+name = "malachite r8"
+rgb = "#8ed982"
+ramp = "malachite rich"
+
+[[colour]]
+name = "glint r1"
+rgb = "#9c9477"
+ramp = "glint rich"
+
+[[colour]]
+name = "glint r2"
+rgb = "#aaa387"
+ramp = "glint rich"
+
+[[colour]]
+name = "glint r3"
+rgb = "#b9b29a"
+ramp = "glint rich"
+
+[[colour]]
+name = "glint r4"
+rgb = "#c8c3ae"
+ramp = "glint rich"
+
+[[colour]]
+name = "glint r5"
+rgb = "#d6d3c4"
+ramp = "glint rich"
+
+[[colour]]
+name = "glint r6"
+rgb = "#e5e4db"
+ramp = "glint rich"
+
+[[colour]]
+name = "glint r7"
+rgb = "#eeede7"
+ramp = "glint rich"
+
+[[colour]]
+name = "glint r8"
+rgb = "#eeede8"
+ramp = "glint rich"
+
+[[colour]]
+name = "native copper r1"
+rgb = "#7b290e"
+ramp = "native copper rich"
+
+[[colour]]
+name = "native copper r2"
+rgb = "#9a370d"
+ramp = "native copper rich"
+
+[[colour]]
+name = "native copper r3"
+rgb = "#be490b"
+ramp = "native copper rich"
+
+[[colour]]
+name = "native copper r4"
+rgb = "#e55f07"
+ramp = "native copper rich"
+
+[[colour]]
+name = "native copper r5"
+rgb = "#f47d1d"
+ramp = "native copper rich"
+
+[[colour]]
+name = "native copper r6"
+rgb = "#f19a46"
+ramp = "native copper rich"
+
+[[colour]]
+name = "native copper r7"
+rgb = "#efb46d"
+ramp = "native copper rich"
+
+[[colour]]
+name = "native copper r8"
+rgb = "#f0cb93"
+ramp = "native copper rich"
