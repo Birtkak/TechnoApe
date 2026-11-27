@@ -26,8 +26,6 @@ pub struct Crater {
     /// formula and never moves.
     pub lake_cols: Vec<(i32, i32)>,
     pub lamps: Vec<(DVec3, f32)>,
-    /// The column just outside its rim's lowest column (i, j): where an eruption's lava is poured (`World::erupt`).
-    pub lip: (i32, i32),
 }
 
 /// The most lamps a crater's lake gives (a 4 x 4 grid of patches over it), so torches beside it keep theirs.
@@ -40,7 +38,7 @@ pub const BARE: f64 = 2.0;
 pub(super) static BASALT: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| crate::blocks::BLOCKS.id("basalt"));
 
 /// Lava's row of `data/fluids.toml` and its freeze point, C.
-fn lava() -> (u8, f32) {
+pub(super) fn lava() -> (u8, f32) {
     let rows = crate::fluids::FLUIDS.now();
     let k = rows.kind("lava").expect("data/fluids.toml has lava");
     (k, rows.get(k).freeze.as_ref().map_or(f32::INFINITY, |f| f.at))
@@ -69,19 +67,14 @@ impl Body {
                 // grid's as they were, to the bit
                 let rc = if self.warp == 0.0 { v.crater as f64 } else { v.crater as f64 / self.col_m(f, ci, cj) };
                 let reach = rc.ceil() as i32 + 3;
-                let (mut rim, mut low) = (f64::INFINITY, (i0, j0));
+                let mut rim = f64::INFINITY;
                 for (i, j) in (i0 - reach..=i0 + reach).flat_map(|i| (j0 - reach..=j0 + reach).map(move |j| (i, j))) {
                     let d = (i as f64 + 0.5 - ci).hypot(j as f64 + 0.5 - cj);
                     if (rc..rc + 1.5).contains(&d) {
                         let h = self.col_height(face, i, j);
-                        if h < rim {
-                            (rim, low) = (h, (i, j));
-                        }
+                        rim = rim.min(h);
                     }
                 }
-                // the column on from the lowest rim column, away from the middle
-                let out = glam::DVec2::new(low.0 as f64 + 0.5 - ci, low.1 as f64 + 0.5 - cj).normalize_or_zero();
-                let lip = (low.0 + out.x.round() as i32, low.1 + out.y.round() as i32);
                 let level = (floor + v.depth as f64 / 3.0).min(rim - 2.0);
                 let lake = (self.layer_of(level).floor() as i32).max(0);
                 // shortcut: a crater too shallow for its lake has no lava at all (the bake's crater is deep enough on
@@ -113,7 +106,7 @@ impl Body {
                         }
                     }
                 }
-                Crater { v: *v, face, at: (ci, cj), chamber, top, heat, lake, lake_cols, lamps, lip }
+                Crater { v: *v, face, at: (ci, cj), chamber, top, heat, lake, lake_cols, lamps }
             })
             .collect()
     }
@@ -190,6 +183,20 @@ impl Body {
         }
         self.heat(face, i, j, z).unwrap_or(crate::liquid::AMBIENT)
     }
+    /// The heat lava at layer z of column (face, i, j) rests at (`liquid::Ground::heat_of`): `rest_heat`, and in a
+    /// live crater's bowl over its lake's floor, up to the crater's depth over the lake, its chamber's heat: the lake
+    /// is its conduit's lava turned over, so lava an eruption lifts over the lake's rest level stays as hot as the
+    /// lake (ADR 0236 stage 4; before it, lifted lava rested at the air's and froze in the crater). Only lava rests
+    /// there: water in the bowl, its air and its rock stay `rest_heat`'s (`felt`, the water's phases; the review).
+    pub fn fluid_heat(&self, face: u8, i: i32, j: i32, z: f64) -> f32 {
+        let bowl = self.craters().iter().find(|c| {
+            c.face == face && c.lake.is_some_and(|l| z < (l as f64 + c.v.depth as f64)) && (i as f64 + 0.5 - c.at.0).hypot(j as f64 + 0.5 - c.at.1) < c.v.crater as f64
+        });
+        match bowl {
+            Some(c) if z >= self.first_air(self.col_height(face, i, j)) as f64 => c.heat,
+            _ => self.rest_heat(face, i, j, z),
+        }
+    }
     /// The lava generation keeps in column (face, i, j), as `liquid::Ground::generated_other` gives it: in a live
     /// volcano's chamber and conduit (the column's hollows, which in a volcano's foot are its own) and its crater's
     /// lake, where the heat there is over lava's freeze point. A hollow closed under the ground is full and holds the
@@ -259,40 +266,6 @@ impl Chamber {
 /// Lava bombs a crater throws each second its conduit is open (`World::bombs`): few, so a server carries them.
 pub const BOMBS: u8 = 4;
 
-/// How far under the lip's ground an eruption's lava is poured (`vent`), layers.
-const VENT_DROP: i32 = 8;
-
-/// Where crater c's eruption pours its lava: the first column out along the ray from its middle through its lip whose
-/// ground stands `VENT_DROP` under the lip's, within three crater radii and on the crater's face (else the lowest of
-/// those it passed, the lip if none is lower; the review of ADR 0220: off the face `Col::new` masks it to a phantom
-/// column). Poured on the lip
-/// itself, a flow of tens of cubic metres a second heaped over the rim a block or two above and ran back into the
-/// crater (bugs/2026-11-25_20-16-52); there, it runs down the cone.
-/// shortcut: a flank vent a few metres out, not a lake that rises to spill, until the lake follows the chamber.
-fn vent(b: &Body, c: &Crater) -> (i32, i32) {
-    let (i, j) = c.lip;
-    let ground = |i: i32, j: i32| b.first_air(b.col_height(c.face, i, j));
-    let (dx, dy) = (i as f64 + 0.5 - c.at.0, j as f64 + 0.5 - c.at.1);
-    let l = dx.hypot(dy).max(1e-9);
-    let top = ground(i, j);
-    let mut low = ((i, j), top);
-    for s in 1..=(3.0 * c.v.crater as f64) as i32 {
-        let at = ((i as f64 + 0.5 + dx / l * s as f64).floor() as i32, (j as f64 + 0.5 + dy / l * s as f64).floor() as i32);
-        // shortcut: the ray stops at the face's edge, not crossing to the next face, until a crater by an edge pours badly
-        if !(0..b.n).contains(&at.0) || !(0..b.n).contains(&at.1) {
-            break;
-        }
-        let g = ground(at.0, at.1);
-        if g <= top - VENT_DROP {
-            return at;
-        }
-        if g < low.1 {
-            low = (at, g);
-        }
-    }
-    low.0
-}
-
 impl World {
     /// The chamber of the home's crater k (`Body::craters`' order), None for a dead one or a province that never
     /// erupts. A chamber not stepped yet starts filled a share of its plug's by a hash of the seed and its cell, so
@@ -316,12 +289,13 @@ impl World {
     }
 
     /// `dt` seconds of the home's live chambers (volcanoes.md "Eruptions"; the server's, once a second with its heat
-    /// step): each fills at its supply; past its plug its conduit opens and the melt over its rest is poured as
-    /// counted lava (`Liquids::erupted`) at its crater's lip, at its flow, until it is spent. A handful of numbers a
-    /// step, whatever the world's size.
-    /// shortcut: poured on the outer lip of the rim's lowest column, where a risen lake would spill, not by raising
-    /// the crater's lake (generation's formula at a fixed level; 1 % of a chamber raises it centimetres), until the
-    /// lake's level follows the chamber's pressure.
+    /// step): each fills at its supply; past its plug its conduit opens and the melt over its rest enters the stored
+    /// lava at its conduit's foot (the chamber's middle, in the crater's middle column), at its flow, until it is
+    /// spent: counted as it arrives from below (`Liquids::erupted`), it lifts the lake up the conduit, and the lake
+    /// spills over its rim's lowest notch by the ordinary flow (ADR 0236 stage 4). A handful of numbers a step,
+    /// whatever the world's size.
+    /// shortcut: the melt enters at a fixed flow, not one its overpressure drives through the conduit, until a
+    /// conduit's flow law; and the lake does not drain back as the chamber's pressure falls.
     /// shortcut: poured whether a player is near or not (the liquid step runs on every stored column of a loaded
     /// body, and the home always is); held while the home is not loaded.
     pub fn erupt(&mut self, dt: f64) -> Vec<(usize, Stage)> {
@@ -338,7 +312,12 @@ impl World {
                 self.water.chambers = all;
             }
             let was = ch.fill;
-            ch.fill += ch.supply * dt;
+            // shortcut: no melt arrives while the conduit is open (a call pours at most a second's flow, so a coarse
+            // step's supply outgrew the pour and it erupted for ever; the review): some 0.6 % of an eruption's melt at
+            // the world's pace, until the supply and the pour run on one clock
+            if !ch.open {
+                ch.fill += ch.supply * dt;
+            }
             if !ch.open && ch.fill > ch.holds {
                 ch.open = true;
                 out.push((k, Stage::Erupts));
@@ -346,12 +325,17 @@ impl World {
                 out.push((k, Stage::Stirs));
             }
             if ch.open && self.loaded(0) {
-                let n = (ch.flow * dt).min(ch.fill.floor()) as i64;
+                // at most a second's flow a call: a coarse step (`/timewarp`) fills the chamber on the world's clock, but
+                // the lava's flow runs at its own steps, and a coarse step's melt in one column stood kilometres
+                // tall over the bowl, at the air's heat, and froze to a pillar of basalt
+                let n = (ch.flow * dt.min(1.0)).min(ch.fill.floor()) as i64;
                 let World { bodies, edits, water, sky, time, .. } = self;
                 let g = Solid::at(bodies, edits, sky, *time);
-                // the vent, else the lip; refused at both (gaps full of layers), the eruption ends with its melt left
-                // below, rather than open and telling every second for ever (the review of ADR 0220)
-                let poured = n > 0 && [vent(&b, c), c.lip].iter().any(|&(i, j)| water.pour_kind(&g, Col::new(0, c.face, i, j), b.first_air(b.col_height(c.face, i, j)), n, lava));
+                // the conduit's foot; refused there (its cell built over, its gap full of layers), the eruption ends
+                // with its melt left below, rather than open and telling every second for ever (the review of ADR 0220)
+                let foot = Col::new(0, c.face, c.at.0.floor() as i32, c.at.1.floor() as i32);
+                let z = b.layer_of(c.chamber.length()).floor() as i32;
+                let poured = n > 0 && g.gaps(foot).iter().any(|&(lo, hi)| lo <= z && z < hi) && water.pour_kind(&g, foot, z, n, lava);
                 if poured {
                     ch.fill -= n as f64;
                     water.erupted += n;
@@ -938,12 +922,17 @@ mod tests {
         let mut w = world(false);
         let k = live_k(&w);
         let supply = w.chamber(k).unwrap().supply;
-        let f0 = short_of(&mut w, k, 0.5 * supply).fill;
+        // three eruptions' melt, so the small planet's lake spills over its crest and the flow freezes on the cone
+        let holds = short_of(&mut w, k, 0.0).holds;
+        w.water.chambers[k].0 = 3.0 * holds - 0.5 * supply;
+        let f0 = w.chamber(k).unwrap().fill;
         let mut stages = Vec::new();
         let mut supplied = 0.0;
         let mut basalt = 0;
         for _ in 0..600 {
-            supplied += w.chamber(k).unwrap().supply;
+            // (no melt arrives while the conduit is open)
+            let before = w.chamber(k).unwrap();
+            supplied += if before.open { 0.0 } else { before.supply };
             stages.extend(w.erupt(1.0));
             basalt += w.cool_fluids(1.0, |_| false).iter().filter(|e| e.2 == *BASALT).count();
             for _ in 0..60 {
@@ -958,7 +947,7 @@ mod tests {
         assert!((w.water.erupted as f64 - (f0 + supplied - end.fill)).abs() < 1e-6, "poured {} of {}", w.water.erupted, f0 + supplied - end.fill);
         let m3 = |u: i64| u as f64 / U as f64;
         eprintln!("poured {:.1} m3; at 600 s {:.1} m3 still lava, {:.1} froze, {basalt} blocks of basalt", m3(w.water.erupted), m3(w.water.counted_of(lava().0)), m3(w.water.froze.get(&lava().0).copied().unwrap_or(0)));
-        for _ in 0..3 * 1440 {
+        for _ in 0..1440 {
             basalt += w.cool_fluids(60.0, |_| false).iter().filter(|e| e.2 == *BASALT).count();
             for _ in 0..4 {
                 w.step_water();
@@ -975,7 +964,96 @@ mod tests {
         let rest: Vec<i64> = w.water.crust.iter().filter(|x| x.0 .1 == lava().0).map(|x| x.1 .1).collect();
         eprintln!("{} columns hold {} units short of a block", rest.len(), rest.iter().sum::<i64>());
         assert!(rest.iter().all(|&u| 0 < u && u < U), "each under a block: {rest:?}");
-        assert_eq!((basalt as i64 + waiting) * U + rest.iter().sum::<i64>(), froze, "blocks and remainders are what froze, to the unit");
+        // and the crust a node still flowing holds, short of a block (`Therm::solid`)
+        let held: i64 = w.water.heats().iter().zip(w.water.heat_kinds()).filter(|x| x.1 == lava().0).map(|x| x.0 .2.solid).sum();
+        assert_eq!((basalt as i64 + waiting) * U + rest.iter().sum::<i64>() + held, froze, "blocks and remainders are what froze, to the unit");
+    }
+
+    /// Lava stored in column `c` over what generation keeps there (`Body::lava_col`), units.
+    fn lava_over_rest(w: &World, c: Col) -> i64 {
+        let kind = lava().0;
+        let stored: i64 = w.water.column(c).map_or(0, |ns| ns.filter(|n| n.kind == kind).map(|n| n.water).sum());
+        let gen: i64 = w.bodies[0].lava_col(c.face(), c.i(), c.j()).iter().map(|x| x.1 - x.0 + x.2).sum();
+        if w.water.column(c).is_some() { stored - gen } else { 0 }
+    }
+
+    /// Water stage 4 (ADR 0236, the developer's "bigger eruptions"): the chamber's melt enters at its conduit's foot
+    /// and lifts the stored lake up the conduit; nothing is poured on the cone. The first second's melt is all in the
+    /// conduit's column; poured on, the lake rises over its lip and runs down the cone outside the crater, and every
+    /// unit stays lava (none freezes in the crater: the lifted lake keeps its conduit's heat, `fluid_heat`).
+    #[test]
+    fn an_eruption_lifts_the_lake_up_its_conduit_and_spills_over_its_lip() {
+        let mut w = world(false);
+        let k = live_k(&w);
+        let c = w.bodies[0].craters()[k].clone();
+        // three eruptions' melt at once: the small planet's crater lake stands further under its crest than one
+        // eruption lifts it (5.9 m of some 8), where a 4 km planet's spills on its first
+        let ch = short_of(&mut w, k, 0.0);
+        w.water.chambers[k].0 = 3.0 * ch.holds;
+        w.erupt(1.0);
+        let n = w.water.erupted;
+        let foot = Col::new(0, c.face, c.at.0.floor() as i32, c.at.1.floor() as i32);
+        assert!(n > 0 && lava_over_rest(&w, foot) == n, "the first second's {n} units in the conduit: {} there", lava_over_rest(&w, foot));
+        let r = c.v.crater as f64;
+        let ring: Vec<Col> = {
+            let (i0, j0, s) = (c.at.0.floor() as i32, c.at.1.floor() as i32, (3.0 * r) as i32);
+            (i0 - s..=i0 + s).flat_map(|i| (j0 - s..=j0 + s).map(move |j| (i, j))).filter(|&(i, j)| (i as f64 + 0.5 - c.at.0).hypot(j as f64 + 0.5 - c.at.1) > r + 1.5).map(|(i, j)| Col::new(0, c.face, i, j)).collect()
+        };
+        let mut s = 0;
+        let mut froze_in = 0;
+        let mut second = |w: &mut World| {
+            froze_in += w.cool_fluids(1.0, |_| false).iter().filter(|e| (e.0.pos.x as f64 + 0.5 - c.at.0).hypot(e.0.pos.y as f64 + 0.5 - c.at.1) < r - 1.5).count();
+            for _ in 0..60 {
+                w.step_water();
+            }
+        };
+        while w.chamber(k).unwrap().open && s < 3600 {
+            w.erupt(1.0);
+            second(&mut w);
+            s += 1;
+        }
+        // the lake runs over its lip on after the chamber is spent
+        for _ in 0..300 {
+            second(&mut w);
+        }
+        assert_eq!(froze_in, 0, "lava froze to basalt in the crater's lake");
+        let out: i64 = ring.iter().map(|&x| lava_over_rest(&w, x).max(0)).sum();
+        eprintln!("erupted {:.0} m3 in {s} s; {:.0} m3 over the lip", w.water.erupted as f64 / U as f64, out as f64 / U as f64);
+        assert!(out > 0, "nothing ran over the lip");
+        assert_eq!(lava_ledger(&w), w.water.erupted, "every unit from the chamber is counted");
+    }
+
+    /// Under a coarse step (100,000 s here; on the 4 km planet `/timewarp` past some 160) an eruption still ends (the review of ADR 0236 stage 4): a call pours
+    /// at most a second's flow, so a supply added on the world's clock while the conduit is open outgrew the pour and
+    /// it erupted for ever.
+    #[test]
+    fn an_eruption_at_a_coarse_step_ends() {
+        let mut w = world(false);
+        let k = live_k(&w);
+        let ch = short_of(&mut w, k, 0.0);
+        let dt = 1.0e5;
+        assert!(ch.supply * dt > ch.flow, "a coarse step's supply {} outgrows a second's flow {}", ch.supply * dt, ch.flow);
+        // (the call that opens it adds that step's supply first)
+        let calls = ((ch.holds + ch.supply * dt) / ch.flow).ceil() as usize + 3;
+        let ended = (0..calls).any(|_| w.erupt(dt).contains(&(k, Stage::Ends)));
+        assert!(ended, "still open after {calls} calls: {:?}", w.chamber(k));
+    }
+
+    /// Only lava rests at a live crater's heat in its bowl (the review of ADR 0236 stage 4): water there rests at the
+    /// rock's (`rest_heat`: warm by the conduit, far under the chamber's), so a puddle in the crater is not boiled off
+    /// at the chamber's heat.
+    #[test]
+    fn only_lava_rests_at_the_craters_heat_in_its_bowl() {
+        let w = world(false);
+        let c = live(&w);
+        let b = &w.bodies[0];
+        let (i, j) = (c.at.0.floor() as i32 + (c.v.crater * 0.8) as i32, c.at.1.floor() as i32);
+        let z = b.first_air(b.col_height(c.face, i, j)) as f64 + 0.5;
+        let g = w.ground();
+        let col = Col::new(0, c.face, i, j);
+        assert_eq!(g.heat_of(col, z, lava().0), c.heat, "lava in the bowl keeps the conduit's heat");
+        let t = g.heat_of(col, z, crate::fluids::WATER);
+        assert!(t == b.rest_heat(c.face, i, j, z) && t < c.heat - 500.0, "water in the bowl rests at {t} C");
     }
 
     /// It ends because the melt is spent, not on a timer: twice the melt over its rest pours twice as long.
@@ -1001,34 +1079,17 @@ mod tests {
         assert!((b.1 as f64 / a.1 as f64 - 2.0).abs() < 0.01, "units poured: {} and {}", a.1, b.1);
     }
 
-    /// A crater by its face's edge pours on its own face (the review of ADR 0220): the vent's ray stops at the last
-    /// column of the face, never a column under 0 or at n (`Col::new` masks it to a phantom column).
+    /// An eruption whose melt is refused at its conduit's foot (its cell built over) ends, not open for ever
+    /// telling every second (the review of ADR 0220).
     #[test]
-    fn a_vent_by_the_faces_edge_stays_on_the_face() {
-        let w = world(false);
-        let b = w.bodies[0].clone();
-        let mut c = b.craters()[live_k(&w)].clone();
-        for (lip, at) in [((1, 50), (6.5, 50.5)), ((b.n - 2, 50), (b.n as f64 - 6.5, 50.5)), ((50, 1), (50.5, 6.5)), ((50, b.n - 2), (50.5, b.n as f64 - 6.5))] {
-            (c.lip, c.at) = (lip, at);
-            let (i, j) = vent(&b, &c);
-            assert!((0..b.n).contains(&i) && (0..b.n).contains(&j), "lip {lip:?}: vent ({i}, {j}) off the face of {}", b.n);
-        }
-    }
-
-    /// An eruption whose pour is refused at the vent and the lip (their gaps hold all the layers they may) ends, not
-    /// open for ever telling every second (the review of ADR 0220).
-    #[test]
-    fn an_eruption_refused_everywhere_ends() {
+    fn an_eruption_refused_at_its_conduit_ends() {
         let mut w = world(false);
         let k = live_k(&w);
         let b = w.bodies[0].clone();
         let c = b.craters()[k].clone();
-        w.water.set_layers(1);
-        for (i, j) in [vent(&b, &c), c.lip] {
-            let layer = b.first_air(b.col_height(c.face, i, j));
-            let World { bodies, edits, water, sky, time, .. } = &mut w;
-            assert!(water.pour_kind(&Solid::at(bodies, edits, sky, *time), Col::new(0, c.face, i, j), layer, U, crate::fluids::WATER));
-        }
+        let cell = Block { body: 0, face: c.face, pos: IVec3::new(c.at.0.floor() as i32, c.at.1.floor() as i32, b.layer_of(c.chamber.length()).floor() as i32) };
+        w.set_block(cell, *BASALT);
+        w.regap(cell);
         short_of(&mut w, k, 0.0);
         let mut ended = false;
         for _ in 0..30 {
@@ -1127,40 +1188,6 @@ mod tests {
         let k = live_k(&w);
         assert_eq!(w.chamber(k), None);
         assert!(w.erupt(1.0e4).is_empty() && w.water.erupted == 0);
-    }
-
-    /// Where the lip lies and how the lava runs from it (a look, for the film).
-    #[test]
-    #[ignore]
-    fn where_the_lip_lies() {
-        let (seed, _) = crate::bake::volcano::tests::live_seed();
-        let mut w = world(false);
-        let k = live_k(&w);
-        let b = w.bodies[0].clone();
-        let c = b.craters()[k].clone();
-        let d = |i: i32, j: i32| (i as f64 + 0.5 - c.at.0).hypot(j as f64 + 0.5 - c.at.1);
-        let top = |i: i32, j: i32| b.first_air(b.col_height(c.face, i, j));
-        eprintln!("seed {seed}: crater r {:.1} m, foot {:.1}, lake layer {:?}, lip {:?} at {:.1} m from the middle, its first air {}", c.v.crater, c.v.radius, c.lake, c.lip, d(c.lip.0, c.lip.1), top(c.lip.0, c.lip.1));
-        let (ci, cj) = (c.at.0.floor() as i32, c.at.1.floor() as i32);
-        let dir = ((c.lip.0 - ci) as f64, (c.lip.1 - cj) as f64);
-        let len = dir.0.hypot(dir.1);
-        let prof: Vec<(i32, i32)> = (0..(c.v.radius as i32 + 5)).map(|s| (ci + (dir.0 / len * s as f64).round() as i32, cj + (dir.1 / len * s as f64).round() as i32)).collect();
-        eprintln!("ground along the lip's ray: {:?}", prof.iter().map(|&(i, j)| top(i, j)).collect::<Vec<_>>());
-        let (i, j) = prof[38];
-        let at = b.dir(c.face as usize, i as f64 + 0.5, j as f64 + 0.5);
-        eprintln!("38 m out along it: at={:.4},{:.4},{:.4}", at.x, at.y, at.z);
-        short_of(&mut w, k, 0.0);
-        for s in 0..80 {
-            w.erupt(1.0);
-            w.cool_fluids(1.0, |_| false);
-            for _ in 0..60 {
-                w.step_water();
-            }
-            if s % 10 == 9 {
-                let depth: Vec<i64> = prof.iter().map(|&(i, j)| w.water.column(Col::new(0, c.face, i, j)).map_or(0, |n| n.filter(|n| n.kind == lava().0).map(|n| n.water).sum::<i64>())).collect();
-                eprintln!("{} s: lava units along the ray {:?}", s + 1, depth);
-            }
-        }
     }
 
     /// A dead volcano never erupts, forced or not; a world without a live one (no map, or the map's volcanoes dead)

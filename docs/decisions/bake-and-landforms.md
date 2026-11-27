@@ -817,6 +817,10 @@ the sky, the renderer or world generation)
 
 ## No longer holds
 
+- 0196's 1 % of a chamber an eruption (`bulk` 1000 MPa) and its pour on the lip, and 0220's 20 m3/s from a flank vent 8
+  m under the lip (`vent`, `Crater::lip`): replaced by 0236 stage 4 (sky-weather-and-water.md, "Real water, in
+  stages"): the melt enters at the conduit's foot and lifts the lake over its lip, 83 % of a chamber at 80 m3/s.
+
 - 0042's air grid with no year and no tilt in the bake; its "20 day repeat, no drift": replaced by 0060's year with the sky's sun
   (25 degree tilt, seasons through the whole air).
 - 0042's "Phase 3 waits for the developer's look sheet": done by 0043.

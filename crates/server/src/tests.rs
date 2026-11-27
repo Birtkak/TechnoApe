@@ -5608,6 +5608,7 @@ fn an_eruption_tells_the_clients_in_sight_each_second_and_pours_fast() {
     // and a client beyond `ERUPT_SEEN` (on another body) is not told (the review of ADR 0220: Luna heard Terra's)
     while s.world.water.chambers[k].1 {
         s.tick();
+        drain(&l);
     }
     s.world.force_eruption(s.world.bodies[0].centre).unwrap();
     let (mut away, mut open) = (0, 0);
@@ -5668,10 +5669,14 @@ fn a_chamber_survives_a_save_and_a_save_without_it_loads() {
         (w.chambers.iter().map(|c| (c.0.to_bits(), c.1)).collect::<Vec<_>>(), w.erupted, booked - w.erupted)
     };
     assert_eq!(state(&back), state(&s), "through the save");
-    for _ in 0..60 * TICK_HZ as usize {
+    // (an eruption of 83 % of the chamber pours some 67 s on this planet: ADR 0236 stage 4)
+    for _ in 0..120 * TICK_HZ as usize {
         s.tick();
         back.tick();
         assert_eq!(state(&back), state(&s), "carried on, tick {}", s.tick);
+        if !s.world.water.chambers[k].1 {
+            break;
+        }
     }
     assert!(!s.world.water.chambers[k].1, "and ended");
     let tail = postcard::to_allocvec(&snap.chambers).unwrap();

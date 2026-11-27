@@ -389,7 +389,8 @@ pub struct Server {
     /// Meteorites on their way (ADR 0230): the cell each strikes, its flight's direction, the strike and
     /// the tick it lands. shortcut: not saved; one on its way when the server stops never lands.
     pub meteors: Vec<(Block, DVec3, engine::impact::Strike, u64)>,
-    /// Hot lava bombs in flight as of the last tick (`bombs_step`): a crater throws no more while `MAX_BOMBS` fly.
+    /// Lava bombs in flight as of the last tick, hot or cooled to scoria (`bombs_step`): a crater throws no more while
+    /// `MAX_BOMBS` fly. shortcut: any flying body all of scoria counts, until a body carries a bomb flag.
     pub bombs: usize,
     /// The air as clients have been sent it (ADR 0076), the view's hash it was made from (None: make it
     /// again), and the weather `/weather` forces.

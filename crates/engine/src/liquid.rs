@@ -200,6 +200,11 @@ pub trait Ground {
     fn heat(&self, _c: Col, _z: f64) -> f32 {
         AMBIENT
     }
+    /// `heat` for a node of fluid `kind`: where only that fluid is held hot (a live crater's bowl holds lava at its
+    /// chamber's heat, `Body::fluid_heat`; water there rests at the rock's).
+    fn heat_of(&self, c: Col, z: f64, _kind: u8) -> f32 {
+        self.heat(c, z)
+    }
     /// Whether solid cell `z` of column `c` is held at its `heat` (the planet's own ground, not ice): what gives water
     /// beside it held heat (`phases`).
     fn held(&self, c: Col, z: i32) -> bool {
@@ -1622,7 +1627,7 @@ impl Liquids {
     /// `Ground::heat` at the middle of node a's fluid.
     fn rest_of(&self, g: &impl Ground, a: u32) -> f64 {
         let n = &self.nodes[a as usize];
-        g.heat(n.col, n.floor as f64 + n.water.min(n.cap()) as f64 / U as f64 * 0.5) as f64
+        g.heat_of(n.col, n.floor as f64 + n.water.min(n.cap()) as f64 / U as f64 * 0.5, n.kind) as f64
     }
     /// The heat of the node holding layer `layer` of column `c`, if it is held off its rest (tests, F3).
     pub fn temp_at(&self, c: Col, layer: i32) -> Option<f64> {
