@@ -520,6 +520,18 @@ about 60 s to 5.0 s cold. Seed 1 because seed 1337's small planet spawns inside 
 - Cost: 200 deer or apes GPU p50 +0.5-0.6 ms against voxel models (row in `docs/perf-debt.md`) [0116].
 - Shortcut: a pixel a quad (the furnace is 6,912 quads). The look of each figure is the developer's to confirm [0116].
 
+
+### A creature's gait seen in the Studio; knees on the boar and the deer [0259, 2026-11-27]
+The developer (2026-11-27), on Claude filming figures in the world: improve the Studio so both of them see a
+creature clearly. The Fauna page gains: a pick of another model walked with the row's gait (`look:`, the players'
+twenty looks with the `ape` row), close cameras from the side, front and three-quarters (`view:`, held when the page
+re-aims), the cycle held still at a point (`phase:`, the Hold toggle and its slider), the speed slider up to 7 m/s
+(a player sprints at 6.45), pickers for ADR 0253's knees and elbows, and `scene:` as on the Models page. A shot with
+`frames=n` films n held points of the cycle in one interface context, each cut to the game's view where the work
+area shows it, laid four a row in one sheet. The shown creature's painting now goes beside it as `creature.png`
+(a painted model drew nothing in the Fauna view before). A shot waits 180 s for the game's renderer (the water
+shader took about 100 s to build on 2026-11-27, lane D's to fix). The boar and the deer get a shin under each leg,
+folding at the knee as the ape's do (`knees` in their rows); the hare's 4 px legs stay whole.
 ## No longer holds
 
 - 0044's "still to decide" list (texture array, shared renderer code, interface library, file layout, model drawing): decided

@@ -41,7 +41,13 @@ pub struct Fauna {
     wall: Option<Wall<Creature>>,
     walls: u64,
     gen: u64,
-    written: Option<(Creature, u32, Option<&'static str>)>,
+    written: Option<(Creature, u32, Option<&'static str>, Option<String>)>,
+    /// Another model shown with the row's walk (a player's look, `data/models/ape <species> <coat>`), or the row's own.
+    look: Option<String>,
+    /// A fixed point of the cycle (0 to 1) shown still, for a film a frame at a time (`phase:`), or the clock's.
+    phase: Option<f32>,
+    /// A close camera from the side, front or three-quarters (its yaw), kept as the page aims on opening a row.
+    preset: Option<f32>,
     /// One of `creatures::ACTS` shown in place of the walk (turn, eat, hurt).
     act: Option<&'static str>,
     aimed: Option<String>,
@@ -121,7 +127,7 @@ fn sketch(p: &egui::Painter, r: Rect, m: &Model, c: &Creature) {
 
 impl Fauna {
     pub fn new(app: &App) -> Fauna {
-        let mut f = Fauna { docs: BTreeMap::new(), open: None, refused: None, models: BTreeMap::new(), sounds: Vec::new(), speed: 1.0, merging: None, wall: None, walls: 0, gen: GEN0, written: None, act: None, aimed: None, start: std::time::Instant::now(), circle: true, show_player: false, dist: 0.0, last: std::time::Instant::now() };
+        let mut f = Fauna { docs: BTreeMap::new(), open: None, refused: None, models: BTreeMap::new(), sounds: Vec::new(), speed: 1.0, merging: None, wall: None, walls: 0, gen: GEN0, written: None, act: None, aimed: None, start: std::time::Instant::now(), circle: true, show_player: false, dist: 0.0, last: std::time::Instant::now(), look: None, phase: None, preset: None };
         f.read_disk(app);
         f.open = f.docs.keys().find(|n| n.as_str() == "boar").or(f.docs.keys().next()).cloned();
         f.speed = f.doc().map_or(1.0, |d| d.c.walk_speed);
@@ -220,23 +226,25 @@ impl Fauna {
     /// The open creature's model with its walk (or idle) at the slider's speed, written where the view reads.
     fn feed_view(&mut self, app: &mut App) -> Option<String> {
         let d = self.doc()?;
-        let m = self.models.get(&d.c.model)?;
+        let name = self.look.clone().filter(|l| self.models.contains_key(l)).unwrap_or_else(|| d.c.model.clone());
+        let m = self.models.get(&name)?;
         let c = d.c.clone();
         let (text, clip) = shown(m, &c, self.speed, self.act);
-        let now = Some((c.clone(), self.speed.to_bits(), self.act));
+        let now = Some((c.clone(), self.speed.to_bits(), self.act, self.look.clone()));
         if self.written != now {
-            let dir = format!("{DIR}/models");
-            let _ = std::fs::create_dir_all(&dir);
-            if std::fs::write(format!("{dir}/creature.toml"), text).is_ok() {
+            if write_shown(std::path::Path::new(&format!("{DIR}/models")), std::path::Path::new(MODELS), &name, &text).is_ok() {
                 self.gen += 1;
                 self.written = now;
             }
         }
         app.view.models(self.gen);
         // a clip that ends (hurt) plays again after a rest
-        let t = self.start.elapsed().as_secs_f32() % if clip.looping { f32::MAX } else { clip.length + 0.8 };
+        let t = match self.phase {
+            Some(f) => f * clip.length,
+            None => self.start.elapsed().as_secs_f32() % if clip.looping { f32::MAX } else { clip.length + 0.8 },
+        };
         // the way grows by the speed, so a change of speed carries on from where it is; an act stands
-        let speed = if self.act.is_some() { 0.0 } else { self.speed };
+        let speed = if self.act.is_some() || self.phase.is_some() { 0.0 } else { self.speed };
         self.dist = (self.dist + speed * self.last.elapsed().as_secs_f32().min(0.1)) % (RADIUS * std::f32::consts::TAU);
         self.last = std::time::Instant::now();
         app.view.show_model_placed(Some("creature"), Some(&clip.name), t, c.scale, self.circle.then(|| on_circle(self.dist)));
@@ -246,6 +254,13 @@ impl Fauna {
     }
 
     fn aim(&self, app: &mut App) {
+        if let (Some(yaw), false) = (self.preset, self.circle) {
+            // level with the middle of a body about a metre tall, close enough that a knee reads
+            let h = self.doc().map_or(1.0, |d| d.c.scale);
+            (app.view.orbit.yaw, app.view.orbit.pitch, app.view.orbit.dist) = (yaw, 0.06, 2.2 * h);
+            app.view.orbit.target = Vec3::new(0.5, 0.55 * h, 0.5);
+            return;
+        }
         app.view.orbit.target = Vec3::new(0.5, 0.4, 0.5);
         app.view.orbit.dist = if self.circle { 5.5 } else { 3.0 };
         app.view.orbit.pitch = if self.circle { 0.45 } else { 0.2 };
@@ -281,6 +296,20 @@ fn shown(m: &Model, c: &Creature, speed: f32, act: Option<&str>) -> (String, eng
     let steps = if act.is_none() { creatures::steps(c, speed) } else { Vec::new() };
     let life = engine::models::Life { events: vec![(clip.name.clone(), steps)], ..Default::default() };
     (engine::models::write_life(&shown, &life), clip)
+}
+
+/// The shown creature where the view reads it: its file as `creature.toml` and its model's painting beside it as
+/// `creature.png` (a painted model draws nothing without it), or no painting when the model has none.
+fn write_shown(dir: &std::path::Path, models: &std::path::Path, model: &str, text: &str) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let png = dir.join("creature.png");
+    match std::fs::read(models.join(format!("{model}.png"))) {
+        Ok(b) => std::fs::write(&png, b)?,
+        Err(_) => {
+            let _ = std::fs::remove_file(&png);
+        }
+    }
+    std::fs::write(dir.join("creature.toml"), text)
 }
 
 fn leg_names(plan: Plan) -> &'static [&'static str] {
@@ -359,6 +388,21 @@ impl Page for Fauna {
                     }
                 }
                 "hour" => app.view.hour = arg.parse().unwrap_or(app.view.hour),
+                "scene" => app.view.scene = super::viewport::Scene::named(arg),
+                // a player's look (a model's name) walking with the row's gait; `look:-` the row's own model
+                "look" => self.look = (arg != "-" && self.models.contains_key(arg)).then(|| arg.to_string()),
+                // the cycle held still at a fraction of it; `phase:-` runs on the clock again
+                "phase" => self.phase = arg.parse::<f32>().ok().filter(|f| f.is_finite()).map(|f| f.rem_euclid(1.0)),
+                // the camera from the creature's side, front or three-quarters, close, in place
+                "view" => {
+                    self.preset = Some(match arg {
+                        "side" => std::f32::consts::FRAC_PI_2,
+                        "front" => 0.0,
+                        _ => 0.6,
+                    });
+                    self.circle = false;
+                    self.aim(app);
+                }
                 "new" => self.new_creature(arg),
                 _ => {}
             }
@@ -418,7 +462,8 @@ impl Page for Fauna {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Speed").small());
             ui.spacing_mut().slider_width = (ui.available_width() - 260.0).clamp(80.0, 500.0);
-            let r = ui.add(egui::Slider::new(&mut self.speed, 0.0..=c.run_speed).fixed_decimals(2).suffix(" m/s"));
+            // up to 7 m/s at least: a player sprints at 6.45 (the ape row's own run is slower)
+            let r = ui.add(egui::Slider::new(&mut self.speed, 0.0..=c.run_speed.max(7.0)).fixed_decimals(2).suffix(" m/s"));
             look::tip(r, "From standing (0, the idle) through walking to running; the cycle follows so the feet keep pace", "0 1 2");
             let what = if self.speed <= 0.0 {
                 "stand"
@@ -437,6 +482,42 @@ impl Page for Fauna {
                 self.run(app, "circle");
             }
             look::tip(look::toggle(ui, &mut self.show_player, "Player"), "A player's outline (0.6 x 1.8 m) beside the creature, for scale", "P");
+        });
+        ui.horizontal(|ui| {
+            // another model with this row's walk: the players' twenty looks walk with the ape row's gait
+            let own = &c.model;
+            let fits: Vec<String> = self.models.iter().filter(|(n, m)| *n != own && c.check(Some(m), &|_| true).is_ok()).map(|(n, _)| n.clone()).collect();
+            if !fits.is_empty() {
+                ui.label(RichText::new("Look").small());
+                let shown = self.look.clone().unwrap_or_else(|| format!("{own} (its own)"));
+                let mut pick = None;
+                egui::ComboBox::from_id_salt("fauna-look").selected_text(shown).width(200.0).show_ui(ui, |ui| {
+                    if ui.selectable_label(self.look.is_none(), format!("{own} (its own)")).clicked() {
+                        pick = Some("-".to_string());
+                    }
+                    for n in &fits {
+                        if ui.selectable_label(self.look.as_ref() == Some(n), n).clicked() {
+                            pick = Some(n.clone());
+                        }
+                    }
+                });
+                if let Some(n) = pick {
+                    self.run(app, &format!("look:{n}"));
+                }
+            }
+            ui.label(RichText::new("View").small());
+            for (v, tip) in [("side", "From its side, close, walking in place: the gait's view"), ("front", "From the front, close, in place"), ("three", "Three-quarters, close, in place")] {
+                if look::tip(look::chip(ui, false, v), tip, "").clicked() {
+                    self.run(app, &format!("view:{v}"));
+                }
+            }
+            let mut held = self.phase.is_some();
+            if look::tip(look::toggle(ui, &mut held, "Hold"), "Hold the cycle still at this point (the slider beside steps through it)", "").changed() {
+                self.phase = held.then_some(0.0);
+            }
+            if let Some(f) = self.phase.as_mut() {
+                ui.add(egui::Slider::new(f, 0.0..=1.0).fixed_decimals(2).text("of the cycle"));
+            }
         });
         let total = ui.available_height();
         let m = self.models.get(&c.model).cloned();
@@ -485,6 +566,7 @@ impl Page for Fauna {
                 }));
                 if n.plan != c.plan {
                     n.legs.resize(n.plan.legs(), String::new());
+                    n.knees.clear();
                 }
             }
             if let Some(mut sec) = look::section(ui, "Parts") {
@@ -492,6 +574,21 @@ impl Page for Fauna {
                 for (i, label) in leg_names(n.plan).iter().enumerate() {
                     if let Some(slot) = n.legs.get_mut(i) {
                         Self::part_pick(ui, &format!("leg{i}"), label, &parts, slot);
+                    }
+                }
+                // ADR 0253: a part under each leg that folds at the knee, under each arm that bends at the elbow;
+                // none, or one for each (the row's check), so a row with only some set keeps them as empties
+                let legs = leg_names(n.plan);
+                let arm_names = if n.arms.is_empty() { &[][..] } else { &["left", "right"][..] };
+                for (list, names, what) in [(&mut n.knees, legs, "knee"), (&mut n.elbows, arm_names, "elbow")] {
+                    let mut all: Vec<String> = (0..names.len()).map(|i| list.get(i).cloned().unwrap_or_default()).collect();
+                    let mut ch = false;
+                    for (i, label) in names.iter().enumerate() {
+                        let label = format!("{} {what}", label.trim_end_matches(" leg"));
+                        ch |= Self::part_pick(ui, &format!("{what}{i}"), &label, &parts, &mut all[i]);
+                    }
+                    if ch {
+                        *list = if all.iter().all(|s| s.is_empty()) { vec![] } else { all };
                     }
                 }
                 for (what, list) in [("arm", &mut n.arms), ("wing", &mut n.wings)] {
@@ -622,13 +719,27 @@ impl Page for Fauna {
     }
 
     fn settle(&mut self, ctx: &egui::Context, app: &mut App) {
-        app.view.settle(ctx, std::time::Duration::from_secs(90));
+        app.view.settle(ctx, std::time::Duration::from_secs(180));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use engine::creatures;
+
+    /// The view draws a painted creature: its painting goes beside the shown file, and a model without one leaves
+    /// none behind from the creature shown before.
+    #[test]
+    fn the_shown_creature_takes_its_painting() {
+        let dir = std::env::temp_dir().join(format!("fauna-shown-{}", std::process::id()));
+        let models = std::path::Path::new("../../data/models");
+        super::write_shown(&dir, models, "ape chimp brown", "x").unwrap();
+        assert_eq!(std::fs::read(dir.join("creature.png")).unwrap(), std::fs::read(models.join("ape chimp brown.png")).unwrap());
+        super::write_shown(&dir, models, "no such model", "y").unwrap();
+        assert!(!dir.join("creature.png").exists());
+        assert_eq!(std::fs::read_to_string(dir.join("creature.toml")).unwrap(), "y");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn on_the_circle_the_front_points_along_the_way() {
