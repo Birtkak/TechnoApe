@@ -670,10 +670,12 @@ mod tests {
     }
 
     /// The bake's mean rain against a year of live weather, per biome (W3): within `RAIN_TOLERANCE` of the
-    /// bake's in every biome of 100 cells or more, on the tests' small planet.
+    /// bake's in every biome of 100 cells or more, on the tests' small planet, its wind by the bands (generation 22:
+    /// a small planet's air grid, 8 columns a face edge, is too coarse for the wind by its forces, ADR 0264).
+    /// shortcut: the forces' bake against their live year is not checked; on an 8 km planet, a day's run.
     #[test]
     fn the_bakes_rain_is_a_year_of_live_weather_in_every_biome() {
-        let (rows, _) = rain_check(&crate::bake::shared(5, 256), 100);
+        let (rows, _) = rain_check(&crate::bake::get_at(5, 256, crate::world::WATER_CYCLE), 100);
         let worst = rows.iter().map(|r| ((r.3 - r.2) / r.2).abs()).fold(0.0, f64::max);
         eprintln!("{rows:?}");
         assert!(rows.len() >= 4, "biomes seen: {rows:?}");

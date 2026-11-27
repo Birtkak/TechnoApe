@@ -72,7 +72,7 @@ def main():
     setup()
     model0, fx0, snd0 = text(FURNACE), text(FX), text(SND)
     assert 'size = [0.1, 0.2]\nsize_curve = [[0.0, 0.6]' in fx0 and 'spin = 2.0' in fx0 and 'decay = 0.11 }' in snd0 and '"stone dark", "stone", "stone light"' in model0, 'the data files no longer hold the lines this check edits'
-    args = [EXE, 'run=play', 'seconds=37', 'settings=out/reload/settings.txt', 'warmup=4', 'fx=1', 'fxplay=fire', 'model=furnace', 'sound=1', 'save=0',
+    args = [EXE, 'run=play', 'planet=6144', 'seconds=37', 'settings=out/reload/settings.txt', 'warmup=4', 'fx=1', 'fxplay=fire', 'model=furnace', 'sound=1', 'save=0',
             f'textures={R}/textures', f'models={R}/models', f'effects={FX}', f'sound_dir={R}/snd',
             f'capture_ms={int(CAP * 1000)}', f'sheet={R}/sheet.png', 'capture_w=640']
     p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')

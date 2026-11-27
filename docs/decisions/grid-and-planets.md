@@ -128,6 +128,22 @@ station fails on some seeds on either grid (seed 5 on 13, seed 6 on 12), a fault
   the level-0 rule is amended by 0067: the sea's quads are meshed for the highest tide, see bodies-and-orbits.md)
 - **A world keeps the bake it was made with**; generator changes only affect new worlds. [0026]
 
+### New worlds are the 8 km Terra or the 16 km giant [0265, 2026-11-27]
+A new world has two sizes (the developer, 2026-11-27): Terra of 8 km, 12288 columns a face edge (the title's choice, and
+what `run=play` and a new dedicated server make without `planet=`: `bodies::NEW_TERRA`), and "giant Terra" of 16 km,
+24576, by `planet=24576` only: the title shows it once the renderer fixes its frame thread's stall (below).
+The 1, 2 and 4 km planets are no longer offered: under the wind by its forces (ADR 0264) the 4 km planet's north pole
+ran a year of 11 C and lost its ice cap, the 8 km one's held.
+- Old worlds load as they were: a save carries its own sizes (`Save::bodies`), so a 4 km world (or any) loads from the
+  title's list, named by its radius, and carries on with the bands of its generation. `planet=` still makes a world of
+  any size (the tests', the benchmarks').
+- The measured runs (`run=stand|fly|orbit|...`, the gate, the views, `tests/perf/baseline.json`) and the tests keep the
+  4 km planet, `BODIES[0].n`, against which the other bodies' sizes are stated.
+- The 16 km planet: its bake took 972 s on the play build (once a seed; the 8 km one 360 s beside a test run); a quick stand
+  (seed 933105400) held 6,544 MB of RAM and 817 of VRAM, but its frames took 166 ms (p99 215), the frame thread choosing
+  chunks for 164 of them: playable only once that is fixed (a bug by principle 8, the renderer's lane). The 8 km planet's
+  quick stand: 3.6 ms frames (p99 4.5), 1,695 MB of RAM.
+
 ## Bodies are simulated once (the direction)
 
 - At world creation the server runs plates, uplift, erosion, rivers, climate and geology over a coarse map of the
@@ -189,6 +205,8 @@ station fails on some seeds on either grid (seed 5 on 13, seed 6 on 12), a fault
 
 ## No longer holds
 
+- 0021's choice of sizes for a new world (4 km standard, 8 km huge, and the menu's 1, 2 and 4 km): a new world is the 8 km
+  Terra or the 16 km giant, 0265; the 4 km planet stays the measured runs' and the tests'.
 - 0003's N = 3072 (1 km planet), 1536 (benchmark) and 512 (moon), the 0.5 m mean block, 12.5 cm cells at 4N with 4
   sub-layers, "layer 0 starts at the core 64 m under the nominal surface" and the 0.39-0.55 m block range: replaced
   by 0033's 1 m block and 8N fine cells, and by the floor of deep-world.md.

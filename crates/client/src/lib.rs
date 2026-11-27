@@ -451,7 +451,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         }
         None => {
             let (accept_tx, accept_rx) = std::sync::mpsc::channel();
-            let planet = args.get("planet", BODIES[0].n);
+            // a played world is the 8 km Terra unless planet= says (ADR 0265); the measured runs keep the 4 km one
+            let planet = args.get("planet", if run == "play" { engine::bodies::NEW_TERRA } else { BODIES[0].n });
             // Luna follows Terra's size (ADR 0041); moon= still overrides it, for tests
             let (moon, seed) = (args.get("moon", engine::bodies::moon_columns(planet)), args.get("seed", 1337));
             // the flight recorder (ADR 0011): on for play on screen, or wherever record= says

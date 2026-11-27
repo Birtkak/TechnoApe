@@ -1268,6 +1268,51 @@ face's edge from a player heats nothing; a plume off unwatched lava is not follo
 (`Ground::gaps`), so a cell may sit in the lava's top layer or in water (its warm air is not sent there); a player
 beside 20,000 warm cells would be sent about 360 KB a second.
 
+### The air grid's wind from its forces [0264, 2026-11-27]
+The air grid's wind (`bake::air`, the bake's year and the live weather) is no longer relaxed toward hand-set bands
+(easterly trades, westerlies, 2 m/s over the sea): each column's wind per layer is a vector stepped by its forces
+(`Air::momentum`, `Params::momentum`). The pressure gradient is hydrostatic under a rigid lid at the grid's top (the
+heat a column holds over a layer's middle, sum of theta h, times g / T0, by Green-Gauss over its edges, the column's
+thickness-weighted mean taken off so the air does not pile up); the spin's Coriolis turns it exactly through the step
+(f = 2 Omega sin lat); momentum mixes between layers at 5 m2/s and sideways between columns at 50 m2/s (`k_side`); the
+ground drags the surface layer by the log law, C_d = (0.4 / ln(z / z0))^2, z0 2e-4 m over open water and 0.03 m over
+land, log-mixed by the column's water (implicit). The columns' winds (east and north per layer) are the state and are
+saved in the state's wind slot (the cube grid has two edges a column, so no format changes), so a load steps on to the
+bit; each edge's wind is the mean of its two columns' along its normal, the ground's gate applied when heat, vapour and
+dirt are carried.
+- **The push is a declared share of the real one, scaled with the body's radius** (the developer chose Earth-like sea
+  winds, then the same rule for every size, 2026-11-27): the world's equator and pole are a few km apart, not Earth's
+  10,000 km, so the same contrast pushes about a thousand times harder; at the real push the wind sits at the 30 m/s
+  clamp. The share is 0.0335 at the 4 km planet's radius (`push_scale`, stated at `PUSH_AT` 3,900 m) times the radius
+  over it, so the 8 km planet's is 0.067 and every size feels the same push from the same heat (a test holds it).
+  The 8 km planet (seed 933105400, a live grid handed the bake's year): the sea's surface wind 4.9 m/s mean, p95 10.7,
+  peak 18; the 48-column test grid at its radius over days 10 to 20, 4.9, p95 11.3, the land 4.5.
+- **The same push is not the same wind:** the wind grows faster than the push and with the size. On the 8 km map the
+  unscaled 0.05 gave the sea 3.3 m/s and twice it, 0.10, gave 11 (p95 28, at the clamp); at the share chosen the 2 km
+  map's sea blows 2.4, and the 16 km giant's, at 0.134, is not measured (likely stormier). The base was read off the
+  8 km planet, new worlds' size, not off the test grids.
+- **The sideways mixing is what makes it a result, not a grid's:** without it each column's heat jitter drove wind no
+  neighbour evened out, and the sea's mean was 3.5, 6 and 12.5 m/s on grids of 24, 48 and 96 columns (the neighbours'
+  difference as large as the wind). At 50 m2/s (about Smagorinsky's for cells of a hundred metres) the grids agree
+  within a tenth.
+- **The poles** (seed 933105400, the year's mean poleward of 80 degrees): on the 8 km planet north -11.4 C and 0.89 mm a
+  day of rain, south -9.7 C and 0.03 (under the bands -1.0 C and 0.21, -6.4 C and 0.16; at the 0.10 share -7.0 and
+  -8.1 C), both caps whole. On the 4 km planet the north ran 11.1 C at 7.6 mm a day and kept 3 % of its cap, so new
+  worlds are 8 km or more (ADR 0265).
+- **The heat's reference is T0's** (288 K): the push is from the heat over it, so air at that heat rests over hills (a
+  test); over any other a high column's thinner surface layer pushed it along the slope.
+- **The live grid starts from the bake's wind** (`Air::take_wind`, each fine column its coarse parent's), not from rest,
+  which takes about ten days to stir up.
+- **New worlds only:** generation 23 (`world::WIND_FORCES`) and map version 15 bake their year with it and run it live
+  (`Climate::forces`, from the map's version, not in its bytes); a world of an earlier generation keeps the bands and
+  plays on a map of version 14 (`Map::bake_v14`, the same bytes as before).
+- What it does not make: no mid-latitude westerlies (easterlies at the surface there).
+- Shortcuts: momentum is not carried by the wind (no advection), so no eddies of their own and nothing to counter a
+  column's rain heating it (the 4 km north pole); the upper air's heat still relaxes to its radiative balance; one rigid
+  lid at 1.5 km; Terra's pull and spin on every body's grid; |V| clamped at 30 m/s; the sideways mixing explicit, held
+  under its stability bound (cells under about 30 m mix less); the bake's year against a year of live weather under the
+  forces is not checked (the rain and rivers tests run on small planets' maps by the bands).
+
 ## No longer holds
 
 - 0187, "Weather-driven heat runs at the calendar's pace" (2026-11-23), both its paces: heat exchanged with the air

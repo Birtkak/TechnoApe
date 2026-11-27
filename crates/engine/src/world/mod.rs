@@ -122,7 +122,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// the basins' limestone in place of ADR 0063's worm (0161-karst-caves), 4 Luna's rock field (0165-bake-stages:
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5).
-pub const GENERATION: u8 = WATER_CYCLE;
+pub const GENERATION: u8 = WIND_FORCES;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's
 /// make-up, `bodies::Row::makeup_at`), the periods by Kepler's law from the masses, the sun's mass from its row,
 /// tides from the masses and distances, water by its body's pull, and Terra's map baked over that year. A world of
@@ -197,6 +197,10 @@ pub const LAKE_SILLS: u8 = 21;
 /// region's edge (`liquid::Ground::cycle`); the rivers' rest is the air's runoff (map version 14). A world of an
 /// earlier generation keeps the reaches' accounts and plays on a map of version 13.
 pub const WATER_CYCLE: u8 = 22;
+/// The generation of the wind from its forces (ADR 0264): the air grid's wind is pushed by its pressure, turned by
+/// the spin and dragged by the ground (`bake::air::Params::momentum`), in the bake's year (map version 15) and live. A
+/// world of an earlier generation keeps the bands and plays on a map of version 14.
+pub const WIND_FORCES: u8 = 23;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {

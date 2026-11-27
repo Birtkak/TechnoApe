@@ -2345,7 +2345,7 @@ fn coarse_air_compare() {
 fn live_rain_compare() {
     for (name, map) in [("version 11", Map::bake(7, 1536)), ("version 10", Map::bake_v10(7, 1536))] {
         let c = map.climate.as_ref().unwrap();
-        let mut a = crate::bake::air::Air::new(c.m as usize, c.r, c.ground.clone(), c.water.clone(), crate::bake::air::Params::default());
+        let mut a = crate::bake::air::Air::new(c.m as usize, c.r, c.ground.clone(), c.water.clone(), crate::bake::air::Params { momentum: c.forces, ..Default::default() });
         a.year = map.year();
         a.restore(&c.state).unwrap();
         let area: f64 = a.area.iter().map(|x| *x as f64).sum();
