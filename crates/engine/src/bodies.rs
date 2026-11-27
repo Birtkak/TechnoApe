@@ -127,6 +127,48 @@ struct Raw {
     age: Option<f64>,
     #[serde(default)]
     since: u8,
+    gases: Option<RawGases>,
+}
+
+/// A row's `[body.gases]`: the pressure at its datum, Pa, and its mix by mole fraction, by gas.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+struct RawGases {
+    pa: f64,
+    mix: std::collections::BTreeMap<String, f64>,
+}
+
+/// The gases a mix may name: molar mass, kg/mol, and heat capacity at constant pressure near 250 K, J/(kg K).
+const GASES: [(&str, f64, f64); 4] = [("n2", 0.028_014, 1040.0), ("o2", 0.031_998, 915.0), ("ar", 0.039_948, 520.0), ("co2", 0.044_01, 800.0)];
+
+/// A body's air, from its row's mix: what its pressure falls by with height (`liquid::phases::pressure`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Gases {
+    /// At its datum (the sea, or its radius where it has none), Pa.
+    pub pa: f64,
+    /// The mix's molar mass, kg/mol (its scale height R T / (M g)), and its heat capacity by mass, J/(kg K).
+    pub molar: f64,
+    pub cp: f64,
+}
+
+impl RawGases {
+    fn gases(&self) -> Result<Gases, String> {
+        let (mut sum, mut molar, mut heat) = (0.0, 0.0, 0.0);
+        for (name, &x) in &self.mix {
+            let &(_, m, cp) = GASES.iter().find(|g| g.0 == name).ok_or(format!("gases: '{name}' is not one of {:?}", GASES.map(|g| g.0)))?;
+            if !(x > 0.0) {
+                return Err(format!("gases: {name}'s share {x} is over 0"));
+            }
+            (sum, molar, heat) = (sum + x, molar + x * m, heat + x * m * cp);
+        }
+        if (sum - 1.0).abs() > 0.01 {
+            return Err(format!("gases: the mix's shares sum to 1, not {sum}"));
+        }
+        if !(self.pa > 0.0) {
+            return Err(format!("gases: pa {} is over 0", self.pa));
+        }
+        Ok(Gases { pa: self.pa, molar: molar / sum, cp: heat / molar })
+    }
 }
 
 /// A row's make-up in the worlds before real gravity (`world::REAL`), where it was not its own: its `iron`,
@@ -207,6 +249,8 @@ pub struct Row {
     pub day: Option<f64>,
     /// The colour its point of light shines in when its disc is under a pixel (`sky::point_light`).
     pub colour: [f32; 3],
+    /// Its air (`[body.gases]`); None: airless. `air` is its sky's colour, which a thin air may not have yet (Mars).
+    pub gases: Option<Gases>,
 }
 
 /// The real Sun's mean density, kg/m3: the sun's when the home's row names none.
@@ -361,7 +405,12 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             None => crate::bake::luna::sun_high(r.size, orbit),
         };
         let planet = planet.map(|p| Planet { icy: p.icy.map(|_| high), ..p });
-        rows.push(Row { name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, colour: r.colour.unwrap_or([0.7; 3]) });
+        let gases = match &r.gases {
+            Some(g) => Some(g.gases().map_err(|e| format!("body '{}': {e}", r.name))?),
+            None if r.air => return Err(format!("body '{}': air = true needs its gases ([body.gases])", r.name)),
+            None => None,
+        };
+        rows.push(Row { gases, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, colour: r.colour.unwrap_or([0.7; 3]) });
     }
     if moon(&rows).is_none() {
         return Err(format!("body '{}': the home body needs a moon (its first sizes the sun)", rows[0].name));
@@ -449,6 +498,35 @@ pub fn find(w: &str) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_body_breathes_its_own_air() {
+        // Terra's mix gives Earth's air's molar mass and heat capacity; Mars's is nearly all CO2 at 610 Pa; Luna none
+        let g = |i: usize| BODIES[i].gases.unwrap_or_else(|| panic!("{} has air", BODIES[i].name));
+        let (terra, mars) = (g(0), g(2));
+        assert!((terra.molar - 0.028_97).abs() < 5e-5 && (terra.cp - 1005.0).abs() < 25.0 && terra.pa == 101_325.0, "{terra:?}");
+        assert!((mars.molar - 0.0435).abs() < 3e-4 && mars.pa == 610.0, "{mars:?}");
+        assert_eq!((BODIES[1].gases, BODIES[4].gases), (None, None), "Luna and Callisto are airless");
+        let bad = |mix: &str| parse(&format!("[[body]]
+name = \"A\"
+parent = \"sun\"
+home = true
+n = 512
+generator = \"hills\"
+ground = [\"stone\", \"stone\", \"stone\"]
+air = true
+sun = 100.0
+{MAKEUP}{mix}")).unwrap_err();
+        assert!(bad("").contains("air = true needs its gases"), "{}", bad(""));
+        assert!(bad("[body.gases]
+pa = 1000.0
+mix = { n2 = 0.5 }
+").contains("sum to 1"));
+        assert!(bad("[body.gases]
+pa = 1000.0
+mix = { xe = 1.0 }
+").contains("'xe'"));
+    }
 
     #[test]
     fn the_data_file_has_terra_luna_and_mars() {
