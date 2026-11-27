@@ -454,10 +454,18 @@ mod tests {
         eprintln!("Luna: noon {hot:.1} C, midnight {cold:.1} C");
         assert!((100.0..125.0).contains(&hot), "under the sun: {hot}");
         assert!((-195.0..-175.0).contains(&cold), "at night: {cold}");
-        // and the dust cools on through the night: before dawn (the sun a quarter turn round) colder than midnight
+        // the dust cools on through the night, by the world's own clock (so the hour's sign is the body's spin's,
+        // whichever way it turns): before dawn colder than midnight, and that colder than just after dusk
         let dark = w.block_at(eye(night));
-        let dawn = [1.55, -1.55].map(|turn| w.dust_temp_wait(dark, turn, true)).into_iter().fold(f64::MAX, f64::min);
-        assert!(dawn < cold - 2.0, "before dawn {dawn}, midnight {cold}");
+        let at = |w: &World, b: Block| w.dust_temp_wait(b, 0.0, true);
+        let mut then = World::new(768, crate::bodies::moon_columns(768), 1);
+        let hour = crate::sky::MONTH / 24.0;
+        then.time = w.time + 5.5 * hour;
+        let dawn = at(&then, dark);
+        then.time = w.time - 5.5 * hour;
+        let dusk = at(&then, dark);
+        eprintln!("Luna's night: dusk {dusk:.1} C, midnight {cold:.1}, dawn {dawn:.1}");
+        assert!(dawn < cold - 2.0 && cold < dusk - 2.0, "dusk {dusk}, midnight {cold}, dawn {dawn}");
         // the look-at panel: the top block as the felt, a block 3 m down at the day's mean, between the two
         let top = w.block_at(eye(noon) - noon * 2.1);
         let deep = Block { pos: top.pos - glam::IVec3::Z * 3, ..top };

@@ -107,7 +107,8 @@ pub fn cycle(body: usize, flux: f64, period: f64, wait: bool) -> Option<std::syn
 
 /// The column's day at latitude `lat`: implicit (backward Euler) steps of the heat equation, the conductivity and
 /// heat capacity at the last step's temperature and the radiation linearised about it, spun up until a day ends
-/// where it began (within 0.1 K, at most 30 days).
+/// where it began, at the top and at the bottom (within 0.05 K and 0.005 K a day, at most 400 days: the deep column
+/// settles over a hundred days or so).
 fn day(lat: f64, flux: f64, period: f64) -> Vec<f64> {
     let cs = cells();
     let n = cs.len();
@@ -120,8 +121,8 @@ fn day(lat: f64, flux: f64, period: f64) -> Vec<f64> {
     let mut t = vec![0.7 * noon.max(60.0); n];
     let mut out = vec![0.0; STEPS];
     let (mut a, mut b, mut c, mut d) = (vec![0.0; n], vec![0.0; n], vec![0.0; n], vec![0.0; n]);
-    for days in 0..30 {
-        let start = t[0];
+    for days in 0..400 {
+        let (start, deep) = (t[0], t[n - 1]);
         for s in 0..STEPS {
             let hour = (s as f64 + 1.0) / STEPS as f64 * std::f64::consts::TAU - std::f64::consts::PI;
             let sun = (1.0 - ALBEDO) * flux * (lat.cos() * hour.cos()).max(0.0);
@@ -148,7 +149,7 @@ fn day(lat: f64, flux: f64, period: f64) -> Vec<f64> {
             }
             out[(s + 1) % STEPS] = t[0];
         }
-        if days > 2 && (t[0] - start).abs() < 0.1 {
+        if days > 2 && (t[0] - start).abs() < 0.05 && (t[n - 1] - deep).abs() < 0.005 {
             break;
         }
     }
