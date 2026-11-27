@@ -19,6 +19,9 @@ pub const RAYS: usize = 384;
 /// before rays read 17 C at 60 m from a lake's edge in air at 15 C); a longer reach or a coarser far march when a
 /// glowing sight farther off matters.
 pub const RAY_REACH: f64 = 48.0;
+/// The emissivity a burning open fire's cell is seen with (ADR 0249): a wood fire's flame and embers fill little of
+/// its cell and its flame is thin, so a cell of it radiates about a third of a black body at the fire's heat.
+pub const FLAME_EPS: f64 = 0.3;
 /// The cells one ray looks at, at most (48 m across the grid's three axes takes up to 83).
 pub const RAY_CELLS: u64 = 96;
 /// The cells the client's rays look at in one frame, at most (`World::march`): a full set takes a few dozen frames.
@@ -172,6 +175,12 @@ impl World {
             looked += 1;
             *probes += 1;
             let m = self.block(cell);
+            // a burning open fire's flame (ADR 0249), at its furnace's top heat
+            if !self.fires.is_empty() && self.fires.contains(&cell) {
+                if let Some(f) = crate::recipes::RECIPES.furnace(m).filter(|f| f.open) {
+                    return Some((f.top as f64, FLAME_EPS));
+                }
+            }
             if BLOCKS.solid(m) {
                 if BLOCKS.opaque(m) {
                     return None;
@@ -481,6 +490,29 @@ mod tests {
         let c = Block { pos: IVec3::new(at.pos.x + di, at.pos.y + dj, at.pos.z), ..at };
         let up = (w.block_centre(c) - w.bodies[0].centre).normalize();
         w.block_centre(c) - up * 0.5 + up * h
+    }
+
+    /// ADR 0249: a burning cooking fire warms who sits by it, its flame seen by the rays at the fire's top heat; out,
+    /// it is a stone like any other. Two metres off it is felt, ten off hardly.
+    #[test]
+    fn a_burning_campfire_warms_who_sits_by_it() {
+        let mut w = lava_world();
+        let b = w.bodies[0].clone();
+        let (f, i, j) = b.locate(b.spawn);
+        let fire = Block { body: 0, face: f as u8, pos: IVec3::new(i as i32, j as i32, b.first_air(b.col_height(f as u8, i as i32, j as i32))) };
+        w.set_block(fire, BLOCKS.id("campfire"));
+        let by = |w: &World, d: i32| w.felt(eye(w, fire, d, 0, 1.0), Some(10.0)).temp;
+        let (cold2, cold10) = (by(&w, 2), by(&w, 10));
+        w.fires.insert(fire);
+        let (warm2, warm10) = (by(&w, 2), by(&w, 10));
+        let time = |w: &World| { let t0 = std::time::Instant::now(); for _ in 0..20 { by(w, 10); } t0.elapsed().as_secs_f64() / 20.0 * 1e6 };
+        let lit = time(&w);
+        let fire_set = std::mem::take(&mut w.fires);
+        let out = time(&w);
+        w.fires = fire_set;
+        eprintln!("by a campfire: 2 m {cold2:.1} -> {warm2:.1} C, 10 m {cold10:.1} -> {warm10:.1} C; a whole felt {out:.0} us, {lit:.0} us with a fire burning");
+        assert!(warm2 - cold2 > 5.0 && warm2 < 60.0, "two metres off: {cold2} -> {warm2}");
+        assert!(warm10 - cold10 < 2.0, "ten off: {cold10} -> {warm10}");
     }
 
     fn lava_world() -> World {

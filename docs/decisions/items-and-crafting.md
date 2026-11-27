@@ -371,6 +371,25 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
   nuggets and rubble smelt but the ore ledger never held that metal; one rubble gives one ingot (a crusher later should
   give more); the copper hammer head has no use; the air's heat is not the biome's.
 
+### The cooking fire [0249, 2026-11-27]
+- The developer's call (2026-11-27): a ring of stones round a few sticks, made by hand, a placed block, flames and
+  smoke while it burns. Block `campfire` (id 248): two loose stones and two sticks crossed in the 2 x 2 grid; its
+  model `data/models/campfire.toml` (eight stones round embers, four sticks; `working` plays fire, smoke, the
+  furnace's sound and a warm light), drawn by `tools/paint_clutter.py`.
+- It is a furnace (`[[furnace]] block = "campfire"`: top 600 C, rise 60, fall 30) and opens the crucible's window. A
+  furnace row's new `open = true` makes an open fire: its fuel burns with or without work (a closed furnace still
+  lights only for work), for warmth and light.
+- Cooking is a `melt` row: raw meat to `cooked meat` at 150 C in 15 s, in any furnace whose top reaches it. Cooked
+  meat feeds 6, raw 3 (needs.md: cooked about twice).
+- Its heat in the heat code: `World::fires` holds the furnaces burning now (the server rebuilds it from its furnaces
+  every tick; a client keeps it from `ToClient::Fires`, no wire change). A felt-temperature ray (`World::ray`) that
+  meets a burning open fire's cell sees it at the furnace's top with emissivity `FLAME_EPS` 0.3 (a thin flame
+  filling little of its cell): 10 C air feels 36.5 C two metres off, unchanged ten off.
+- A bed of leaves beside a cooking fire, lit or not (a hearth: one burnt out by morning keeps the home), is a
+  sleeping place as beside a torch (replaces 0145's torch-only shortcut).
+- Open: lighting by hand (it burns as soon as fuel goes in); the flame's heat by the fire's own heat, not its top;
+  heat to the air (warmth, needs step 5, and the air grid's); rain putting it out (crafting.md); fire spreading.
+
 ## Tin and bronze [0142]
 
 - A second input slot on every furnace (`furnace::IN2` = 4). A `[[melt]]` may carry `with = [item, n]`: both stacks are

@@ -298,8 +298,8 @@ pub fn still(inp: Input) -> Input {
 /// A sleeping place (needs.md "What death costs"): a bed of leaves (any leaves block) with a fire in one of
 /// the 26 cells around it, where the ape fits: the two cells over it empty (no block, no torch), its box where
 /// it wakes in no block (beside a narrow column of the conformal grid it reaches into the neighbours') and its
-/// eye, standing there, out of the water. shortcut: a torch is the only fire until the cooking fire (needs step 4),
-/// and only the bed's own face is looked at; the fire block joins here when it comes.
+/// eye, standing there, out of the water. The fire is a torch or a cooking fire (ADR 0249), lit or not (a hearth: a
+/// fire burnt out by morning keeps the home). shortcut: only the bed's own face is looked at.
 pub fn sleeping_place(w: &crate::world::World, bed: crate::world::Block) -> bool {
     let is = |b: crate::world::Block, f: fn(&str) -> bool| crate::blocks::BLOCKS.get(w.block(b)).is_some_and(|d| f(&d.name));
     let over = |k: i32| crate::world::Block { pos: bed.pos + glam::IVec3::Z * k, ..bed };
@@ -309,7 +309,7 @@ pub fn sleeping_place(w: &crate::world::World, bed: crate::world::Block) -> bool
         && (1..=2).all(|k| w.block(over(k)) == crate::blocks::AIR)
         && !phys::blocked(w, feet)
         && w.water_surface(eye).is_none()
-        && (-1..=1).flat_map(|x| (-1..=1).flat_map(move |y| (-1..=1).map(move |z| glam::IVec3::new(x, y, z)))).any(|d| d != glam::IVec3::ZERO && is(crate::world::Block { pos: bed.pos + d, ..bed }, |n| n == "torch"))
+        && (-1..=1).flat_map(|x| (-1..=1).flat_map(move |y| (-1..=1).map(move |z| glam::IVec3::new(x, y, z)))).any(|d| d != glam::IVec3::ZERO && is(crate::world::Block { pos: bed.pos + d, ..bed }, |n| n == "torch" || n == "campfire"))
 }
 
 /// Where an ape wakes on its bed: its feet just over the bed's top, in the cell over it.
@@ -334,6 +334,9 @@ mod tests {
         assert!(!sleeping_place(&w, bed), "leaves alone are no sleeping place");
         w.set_block(at(glam::IVec3::new(1, 1, 0)), torch);
         assert!(sleeping_place(&w, bed), "a torch beside it (corner too)");
+        w.set_block(at(glam::IVec3::new(1, 1, 0)), BLOCKS.id("campfire"));
+        assert!(sleeping_place(&w, bed), "a cooking fire beside it (ADR 0249)");
+        w.set_block(at(glam::IVec3::new(1, 1, 0)), torch);
         w.set_block(bed, stone);
         assert!(!sleeping_place(&w, bed), "stone is no bed");
         w.set_block(bed, leaves);

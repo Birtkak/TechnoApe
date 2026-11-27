@@ -4473,6 +4473,23 @@ fn furnace_of(s: &Server, at: Block) -> engine::furnace::Furnace {
     s.furnaces.get(&key(at)).cloned().unwrap_or_default()
 }
 
+/// ADR 0249: a cooking fire fed a log burns with nothing in it to cook; the world knows the cell burns (what the
+/// felt temperature's rays see), and forgets it when the fire is out.
+#[test]
+fn a_campfire_burns_its_log_and_the_world_knows_it() {
+    use engine::furnace::FUEL;
+    let (mut s, links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    let l = &links[0];
+    l.send(ToServer::Use(at));
+    s.tick();
+    feed(&mut s, l, 0, at, "stick", 1, FUEL as u16);
+    assert!(furnace_of(&s, at).burning() && s.world.fires.contains(&at), "lit, and the world knows");
+    wait(&mut s, 10.0);
+    assert!(!furnace_of(&s, at).burning() && !s.world.fires.contains(&at), "burnt out");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
 /// A crucible used and fed copper gravel and a log melts it at 1085 C into ingots, the open window told the heat
 /// as it rises, everyone told the fire; a mould and a cast chosen make a pick head and keep the mould. The
 /// items' ledger is exact at every step; the fire goes out and the heat falls when the work is done.

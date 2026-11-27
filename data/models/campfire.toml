@@ -1,0 +1,102 @@
+# A draft campfire (Claude's, listed in data/drafts.txt): a block's model, ADR 0249. Painted
+# boxes at 32 px a metre (a ring of stones round embers and crossed sticks); made by tools/paint_clutter.py.
+colours = ["stone"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 0.0, 8.0]
+size = [16, 1, 16]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [3.0, 0.0, 12.0]
+size = [5, 4, 5]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [6.0, 0.0, 5.0]
+size = [5, 4, 5]
+turn = [0.0, 35.0, 0.0]
+uv = [84, 0]
+
+[[part.boxes]]
+at = [12.0, 0.0, 2.0]
+size = [5, 4, 5]
+turn = [0.0, 70.0, 0.0]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [19.0, 0.0, 4.0]
+size = [5, 4, 5]
+turn = [0.0, 105.0, 0.0]
+uv = [0, 17]
+
+[[part.boxes]]
+at = [24.0, 0.0, 10.0]
+size = [5, 4, 5]
+turn = [0.0, 140.0, 0.0]
+uv = [20, 17]
+
+[[part.boxes]]
+at = [24.0, 0.0, 17.0]
+size = [5, 4, 5]
+turn = [0.0, 175.0, 0.0]
+uv = [40, 17]
+
+[[part.boxes]]
+at = [18.0, 0.0, 24.0]
+size = [5, 4, 5]
+turn = [0.0, 210.0, 0.0]
+uv = [60, 17]
+
+[[part.boxes]]
+at = [9.0, 0.0, 23.0]
+size = [5, 4, 5]
+turn = [0.0, 245.0, 0.0]
+uv = [80, 17]
+
+[[part.boxes]]
+at = [9.0, 1.0, 15.0]
+size = [10, 2, 2]
+turn = [0.0, 0.0, 25.0]
+uv = [100, 17]
+
+[[part.boxes]]
+at = [15.0, 1.0, 9.0]
+size = [10, 2, 2]
+turn = [0.0, 90.0, 25.0]
+uv = [0, 26]
+
+[[part.boxes]]
+at = [16.0, 1.0, 16.0]
+size = [10, 2, 2]
+turn = [0.0, 45.0, 25.0]
+uv = [24, 26]
+
+[[part.boxes]]
+at = [11.0, 1.0, 11.0]
+size = [10, 2, 2]
+turn = [0.0, -45.0, 25.0]
+uv = [48, 26]
+
+# the middle of the sticks, and over them (ADR 0050)
+[[point]]
+name = "flame"
+part = "body"
+at = [4, 0.75, 4]
+
+[[point]]
+name = "chimney"
+part = "body"
+at = [4, 2.5, 4]
+
+# working: the fire burns and smoke rises, it crackles and glows warm
+[[state]]
+name = "working"
+effects = [{ effect = "fire", point = "flame" }, { effect = "smoke", point = "chimney" }]
+sound = "furnace.burn"
+light = { point = "flame", colour = "lamp", strength = 0.9 }

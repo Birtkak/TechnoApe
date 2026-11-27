@@ -580,6 +580,12 @@ impl App {
                 Recv::Msg(ToClient::Fires(v)) => {
                     for (b, on) in v {
                         self.models.set_state(b, on.then_some("working"));
+                        // (what the felt temperature's rays see burn, ADR 0249)
+                        if on {
+                            self.world.fires.insert(b);
+                        } else {
+                            self.world.fires.remove(&b);
+                        }
                     }
                 }
                 // snow, ice and rock in eighths (ADR 0189): the slabs are laid again once, not each frame

@@ -88,13 +88,13 @@ impl Furnace {
     }
 
     /// One step of `dt` seconds: a fuel item is lit when the fire is out and there is work (none is burned with
-    /// nothing to work); the heat rises toward the fire's own heat held to the furnace's top, or falls toward the
+    /// nothing to work, but in an open fire, which burns for its warmth: ADR 0249); the heat rises toward the fire's own heat held to the furnace's top, or falls toward the
     /// air without a fire; the work counts its seconds while the heat is at its own, then takes its input and
     /// gives its output. Returns each item it used (-) or made (+), for the items' ledger.
     pub fn step(&mut self, f: &FurnaceDef, r: &Recipes, dt: f32) -> Vec<(u16, i64)> {
         let mut moved = Vec::new();
         let want = self.wants(f, r);
-        if !self.burning() && want.is_some() {
+        if !self.burning() && (want.is_some() || f.open) {
             if let Some((s, fuel)) = self.slots[FUEL].and_then(|s| Some((s, r.fuel(s.item)?))) {
                 self.slots[FUEL] = (s.n > 1).then_some(Stack { n: s.n - 1, ..s });
                 (self.burn, self.flame) = (fuel.secs, fuel.heat);
@@ -148,6 +148,30 @@ mod tests {
 
     fn id(n: &str) -> u16 {
         ITEMS.named(n).unwrap_or_else(|| panic!("no item {n}"))
+    }
+
+    /// ADR 0249: the cooking fire is an open furnace: a stick in it burns with nothing to work (for its warmth), and
+    /// raw meat in it cooks into cooked meat at its 600 C top, the ledger's moves exact.
+    #[test]
+    fn a_campfire_burns_on_its_own_and_cooks_meat() {
+        let f = RECIPES.furnace(crate::blocks::BLOCKS.id("campfire")).expect("the campfire is a furnace");
+        assert!(f.open && f.top == 600.0 && !crucible().open);
+        let mut c = Furnace::default();
+        c.slots[FUEL] = Some(Stack::new(id("oak log"), 2));
+        let moved = c.step(f, &RECIPES, 0.05);
+        assert!(c.burning() && moved == [(id("oak log"), -1)], "lit with nothing to work: {moved:?}");
+        c.slots[IN] = Some(Stack::new(id("raw meat"), 1));
+        let mut all = Vec::new();
+        for _ in 0..(40.0 / 0.05) as u32 {
+            all.extend(c.step(f, &RECIPES, 0.05));
+        }
+        assert_eq!(c.slots[OUT], Some(Stack::new(id("cooked meat"), 1)), "cooked");
+        assert!(all.contains(&(id("raw meat"), -1)) && all.contains(&(id("cooked meat"), 1)), "{all:?}");
+        assert!(ITEMS.get(id("cooked meat")).unwrap().feeds >= 2 * ITEMS.get(id("raw meat")).unwrap().feeds);
+        let mut idle = Furnace::default();
+        idle.slots[FUEL] = Some(Stack::new(id("oak log"), 1));
+        idle.step(crucible(), &RECIPES, 0.05);
+        assert!(!idle.burning(), "a closed furnace still burns nothing with nothing to work");
     }
 
     #[test]

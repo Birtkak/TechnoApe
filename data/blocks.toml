@@ -1594,3 +1594,21 @@ sound = "dirt"
 colour = [0.55, 0.40, 0.24]
 colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
+
+# The cooking fire (lane C, ADR 0249): a ring of stones round crossed sticks, two of each by hand. The place
+# button opens the crucible's window (in, fuel, out, heat); it is an open furnace (data/recipes.toml `open`): its
+# fuel burns with or without work, for warmth (the felt temperature's rays see it while it burns) and light, and it
+# cooks what its 600 C reaches. A bed of leaves beside it is a sleeping place, as beside a torch.
+# Drawn with its own model (data/models/campfire.toml, tools/paint_clutter.py), whose `working` state plays while it burns.
+[[block]]
+id = 248
+name = "campfire"
+window = "crucible"
+model = "campfire"
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.50, 0.48, 0.45]
+colour2 = [0.30, 0.22, 0.16]
+pattern = "bricks"
