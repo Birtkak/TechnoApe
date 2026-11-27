@@ -6227,7 +6227,7 @@ fn far_water_cost() {
     }
 }
 
-/// The wind sea (ADR 0252): a baked world's open sea carries waves from the air's wind from the first second (the
+/// The wind sea (ADR 0255): a baked world's open sea carries waves from the air's wind from the first second (the
 /// field spun up to its rest state), the same on two servers of the same ticks, and a client is sent the cells
 /// near it, quantised (Hs in 4 cm, the peak period in 0.1 s, the direction in 256ths of a turn).
 #[test]

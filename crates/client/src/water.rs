@@ -236,7 +236,7 @@ impl WaterMesh {
     }
 }
 
-/// The wind sea as the server last told it (ADR 0252, `ToClient::Waves`): a texel a cell, a face a layer, for the
+/// The wind sea as the server last told it (ADR 0255, `ToClient::Waves`): a texel a cell, a face a layer, for the
 /// GPU's `waves_tex` (`gpu::WAVES_TEX` a side): Hs in 4 cm and the peak period in 0.1 s as sent, and the direction's
 /// cosine and sine along the face's +i and +j as 0.5 + 0.5 x, so the sampler's blend between cells turns it smoothly.
 #[derive(Default)]
@@ -445,7 +445,7 @@ mod tests {
         assert!(m.all.is_empty(), "a drained whole tile shows nothing: {:?}", m.all.iter().map(|q| q.info >> 7 & 7).collect::<Vec<_>>());
     }
 
-    /// The wind sea's cells land in their face's layer at (i, j), the direction as its cosine and sine (ADR 0252).
+    /// The wind sea's cells land in their face's layer at (i, j), the direction as its cosine and sine (ADR 0255).
     #[test]
     fn the_sea_takes_a_cell_into_its_texel() {
         let mut s = Sea::default();

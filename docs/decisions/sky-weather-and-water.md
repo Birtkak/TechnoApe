@@ -743,7 +743,7 @@ is taken back (the margin against swapping).
 - The sea's quads are meshed at the mean's cell; the shader's `vs_sea` lays each vertex at the mean plus the tide.
   Nothing remeshes for the tide [0020, amended 0067, 0236].
 
-### The wind sea: a coarse wave field grown by the air's wind [0252, 2026-11-27]
+### The wind sea: a coarse wave field grown by the air's wind [0255, 2026-11-27]
 Waves are a field of their own over the planet's sea (`engine::waves`), not the stored liquid: `liquid.rs` with
 its settling, sleep and dead band is untouched, so nothing there flattens or resets them. A cell is 64 m (`CELL`, 96 a
 face edge on the 4 km planet, about 30,000 sea cells); a cell holds the waves' energy (Hs) and a direction, and is

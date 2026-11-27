@@ -605,7 +605,7 @@ pub(crate) struct Globals {
     /// its aurora oval's colatitude (0164's rule from its field); and x the oval's brightness.
     pub(crate) gas: [f32; 4],
     pub(crate) gas2: [f32; 4],
-    /// The wind sea (ADR 0252, frame.rs `Sea`): x the planet's surface gravity, m/s^2, y its cells a face edge, z the
+    /// The wind sea (ADR 0255, frame.rs `Sea`): x the planet's surface gravity, m/s^2, y its cells a face edge, z the
     /// texture's side (`WAVES_TEX`), w 1 once a cell came (0: a flat sea).
     pub(crate) waves: [f32; 4],
 }
@@ -706,7 +706,7 @@ pub(crate) struct Gpu {
     pub(crate) sky_tex: wgpu::Texture,
     pub(crate) sky_view: wgpu::TextureView,
     pub(crate) sky_samp: wgpu::Sampler,
-    /// The wind sea (ADR 0252): a texel a cell, a layer a face (`WAVES_TEX` a side), filled by frame.rs `Sea`.
+    /// The wind sea (ADR 0255): a texel a cell, a layer a face (`WAVES_TEX` a side), filled by frame.rs `Sea`.
     pub(crate) waves_tex: wgpu::Texture,
     pub(crate) waves_view: wgpu::TextureView,
     /// The warp's table (`warp_view`).

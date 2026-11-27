@@ -110,7 +110,7 @@ const FAR_TICKS: u64 = 100;
 const FAR_EVICT: f64 = 1.25;
 /// At most this many bytes of coarse copies a client a round; the rest waits for the next.
 const FAR_BYTES: usize = 64 * 1024;
-/// The wind sea (ADR 0252) steps every this many ticks (a second), and goes to a client within WAVE_RANGE (m) in the
+/// The wind sea (ADR 0255) steps every this many ticks (a second), and goes to a client within WAVE_RANGE (m) in the
 /// rounds of FAR_TICKS, half a round after the far water's, at most WAVE_BYTES a round, nearest first.
 const WAVE_TICKS: u64 = 20;
 const WAVE_RANGE: f64 = 2048.0;
@@ -409,7 +409,7 @@ pub struct Server {
     map_pieces: HashMap<u64, Vec<ToClient>>,
     /// The live air grid (W3), on a planet whose map keeps a climate.
     pub weather: Option<engine::weather::Weather>,
-    /// The wind sea on the planet's open sea (ADR 0252), with the air column over each of its cells and the world time
+    /// The wind sea on the planet's open sea (ADR 0255), with the air column over each of its cells and the world time
     /// it was stepped to (NaN: not yet; the first step lays its rest state). shortcut: the planet's alone, and not
     /// saved (a loaded world lays its rest state again from the wind it has).
     pub waves: Option<engine::waves::Waves>,

@@ -1,4 +1,4 @@
-//! Waves on the open sea (ADR 0252, docs/decisions/sky-weather-and-water.md "Waves"): a coarse field of wind sea over
+//! Waves on the open sea (ADR 0255, docs/decisions/sky-weather-and-water.md "Waves"): a coarse field of wind sea over
 //! the generated sea, apart from the stored water (`liquid`), which never sees it. Each cell of CELL x CELL columns
 //! holds its significant height squared (the wave energy over rho g / 16, m^2) and its mean direction. Each step the
 //! wind of the air grid grows it toward the fully developed sea (Pierson-Moskowitz), whitecapping takes what stands

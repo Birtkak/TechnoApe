@@ -59,7 +59,7 @@ fn frame_at(face: u32, b: Body, gi: f32, gj: f32) -> Frame {
     return f;
 }
 
-// ---- the wind sea (ADR 0252) ----
+// ---- the wind sea (ADR 0255) ----
 // The server's coarse field (engine waves.rs) gives each cell of the planet's open sea its significant height Hs, peak
 // period and direction (gpu.rs `waves_tex`, blended between cells by the sampler). The surface is a fixed set of
 // WAVE_BANDS wavelengths times WAVE_DIRS directions, the same everywhere so the phases never stretch across the map;
@@ -252,7 +252,7 @@ fn vs_water(@builtin(vertex_index) vi: u32) -> WOut {
         dv = cv[c] * wide;
         z = hh[c];
         if (kind == 0u && bi == 0u) {
-            // the wind sea over the stored sea near the players (ADR 0252), as `vs_sea` lays it
+            // the wind sea over the stored sea near the players (ADR 0255), as `vs_sea` lays it
             z += sea_wave(face, vec2f(f32(q.i) + du, f32(q.j) + dv), g.water.x, 1.0).x / (b.r0 * exp(b.sea * b.lnq) * b.lnq);
         }
     } else {
@@ -412,7 +412,7 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
     if (behind && !fall && !below) { discard; }
     let speed = length(i.gflow);
     if (!fall && i.body == 0u && speed == 0.0) {
-        // the wind sea's slope (ADR 0252), its bands finer than a few pixels left out
+        // the wind sea's slope (ADR 0255), its bands finer than a few pixels left out
         var fsv = array<vec3f, 6>(vec3f(0., 1., 0.), vec3f(0., 0., 1.), vec3f(0., 0., 1.), vec3f(1., 0., 0.), vec3f(1., 0., 0.), vec3f(0., 1., 0.));
         var ftv = array<vec3f, 6>(vec3f(0., 0., 1.), vec3f(0., 1., 0.), vec3f(1., 0., 0.), vec3f(0., 0., 1.), vec3f(0., 1., 0.), vec3f(1., 0., 0.));
         let sw = sea_wave(i.face, i.grid.xy, g.water.x, foot);

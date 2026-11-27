@@ -199,7 +199,7 @@ impl Server {
         }
     }
 
-    /// The wind sea (ADR 0252) on to the world's time with the air's surface wind over each cell; the first step lays
+    /// The wind sea (ADR 0255) on to the world's time with the air's surface wind over each cell; the first step lays
     /// its rest state (WAVE_SPIN steps of WAVE_SPIN_S of the wind there is).
     pub(super) fn step_waves(&mut self) {
         if let Some((_, at, cells)) = &self.wave_spin {
