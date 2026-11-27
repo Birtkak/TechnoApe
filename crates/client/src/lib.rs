@@ -848,6 +848,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         drinking: false,
         dead: None,
         water: water::WaterMesh::default(),
+        sea: water::Sea::default(),
         wquad_n: 0,
         ghost_of: None,
         ghost_thing: None,

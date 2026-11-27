@@ -6273,4 +6273,32 @@ fn melting_casting_crafting_and_eating_keep_the_matter() {
     assert!(s.matter_out.get("eaten").is_some_and(|x| *x > 0.0), "{:?}", s.matter_out);
     kept(&s, m, "eaten");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+
+/// The wind sea (ADR 0255): a baked world's open sea carries waves from the air's wind from the first second (the
+/// field spun up to its rest state), the same on two servers of the same ticks, and a client is sent the cells
+/// near it, quantised (Hs in 4 cm, the peak period in 0.1 s, the direction in 256ths of a turn).
+#[test]
+fn the_wind_sea_is_sent_to_the_clients_near_it() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked(256, 128, 5, rx);
+    let mut t = Server::baked(256, 128, 5, channel().1);
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    // past its rest state's laying, to a round's sending tick: the sea steps every WAVE_TICKS, so it stands as sent
+    for _ in 0..=2 * FAR_TICKS + FAR_TICKS / 2 {
+        s.tick();
+        t.tick();
+    }
+    let w = s.waves.as_ref().expect("the planet has a sea and air");
+    assert!(w.e.iter().any(|&e| e > 0.0), "the wind made a sea");
+    assert_eq!((w.e.clone(), w.d.clone()), (t.waves.as_ref().unwrap().e.clone(), t.waves.as_ref().unwrap().d.clone()), "deterministic");
+    let sent: Vec<(u32, [u8; 3])> = drain(&c).into_iter().filter_map(|m| if let ToClient::Waves { cells, .. } = m { Some(cells) } else { None }).flatten().collect();
+    // (this small planet's air makes a sea of a centimetre or two: under Hs's 4 cm step, but its period shows it)
+    assert!(sent.iter().any(|c| c.1[1] > 0), "a client is sent the sea near it: {} cells", sent.len());
+    // what the client last heard of each cell is the field now, to within the threshold it is sent past
+    let told: std::collections::BTreeMap<u32, [u8; 3]> = sent.iter().copied().collect();
+    for (id, q) in &told {
+        let k = w.cells.iter().position(|c| c == id).expect("a sea cell");
+        assert!(!engine::waves::Waves::moved(*q, w.sent(k)), "cell {id}: told {q:?}, now {:?}", w.sent(k));
+    }
 }

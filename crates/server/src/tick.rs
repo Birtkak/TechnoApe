@@ -103,6 +103,7 @@ impl Server {
                 water: 0,
                 tiles: FxMap::default(),
                 far: FxMap::default(),
+                waves: FxMap::default(),
                 done: Vec::new(),
                 inv_dirty: true,
                 vitals: Vitals::default(),
@@ -748,6 +749,12 @@ impl Server {
         self.water_changed(&cols);
         self.send_water();
         self.build_far();
+        if self.tick % WAVE_TICKS == 0 {
+            self.step_waves();
+        }
+        if self.tick % FAR_TICKS == FAR_TICKS / 2 {
+            self.send_waves();
+        }
         if self.tick % FAR_TICKS == 0 {
             self.send_far();
         }

@@ -1,0 +1,530 @@
+//! Gas near the ground (ADR 0191; the spike `prototypes/near-gas`, its store (i)): sparse 1 m gas cells only where
+//! the air is off its rest, the rest of the air the body's own at rest. Each cell holds each species as whole mass
+//! units (`MU_PER_KG` a kilogram, so a liquid unit of water is a whole number of them) and its sensible heat in
+//! millijoules from 0 K.
+//!
+//! One rule moves it: on every open face the speed is sped up by the pressure across it and, on an upright face, by
+//! gravity on the density against the air at rest (buoyancy), and slowed by a friction; whole units then move from
+//! the upwind cell, the face's share by van Leer's limited reconstruction. The pressure is the ideal gas's over the
+//! air at rest at the cell's place, stiffened to a slowed sound speed (`C_ART`) so a 20 Hz step is stable. Heavy gas
+//! running downhill, a warm plume, and pressure through openings all come from that one line.
+//!
+//! The air at rest at a place (`Amb`) is the body's mix (`bodies::Gases`) at the world's temperature and pressure
+//! there (`liquid::Ground::air`, leaned by the scale height). A cell is made by taking exactly that and dissolves by
+//! giving back exactly what it holds; what the store took from the air at rest is counted (`lent`), and what
+//! sources added (`made`), so per species `sum of the cells = lent + made` in whole units through every step.
+use crate::liquid::{Col, Ground, OPEN};
+use crate::world::FxMap;
+
+/// The step, s: the server's tick (20 Hz).
+pub const DT: f64 = 0.05;
+/// Mass units a kilogram: 1/8 mg, so a liquid unit (1000 kg / 4096) is exactly `LIQ_UNIT_MU`.
+pub const MU_PER_KG: i64 = 8_000_000;
+pub const LIQ_UNIT_MU: i64 = 1_953_125;
+const R: f64 = 8.314_462_618;
+/// The slowed sound speed, m/s: the explicit step is stable while C_ART DT / 1 m < 1/sqrt(3).
+/// shortcut: pressure waves run at 10 m/s, not 340; flows of a few m/s are right to Mach^2 (a few %), a burst from an
+/// opened over-pressured room is slow; an implicit pressure solve if blasts must be fast.
+pub const C_ART: f64 = 10.0;
+/// A face loses this share of its speed a step. shortcut: a stand-in for turbulent drag (the liquid's `FRICTION`),
+/// not derived; it decides how fast sloshing dies, not where gas goes.
+pub const FRICTION: f64 = 1.0 / 64.0;
+/// A cell gives at most this share of itself a step.
+const OUT_MAX: f64 = 0.5;
+/// Steps a cell a source gave to is kept, at rest or not (a second): a small steady source (a warm stone, a slow
+/// leak) gathers in it until it is off the rest, instead of being given back each step.
+const HOLD: u16 = 20;
+/// A cell is at rest within these of the air at rest: temperature, K; pressure, a share; its faces' speeds, m/s. The
+/// speed is what a parcel at `T_REST` keeps moving at on Terra (its buoyancy against `FRICTION`, about 0.03 m/s),
+/// twice over, so a stratification inside the tolerance does not keep its cells.
+const T_REST: f64 = 0.5;
+const P_REST: f64 = 3e-4;
+const V_REST: f64 = 0.05;
+/// The most cells the store holds: past it no new cell is made, and the cells at its edge trade with the air at rest
+/// through their faces (the ledger still closes). shortcut: a cap, not a budget by distance from players.
+pub const MAX_CELLS: usize = 200_000;
+
+pub const NS: usize = 6;
+pub const N2: usize = 0;
+pub const O2: usize = 1;
+pub const AR: usize = 2;
+pub const CO2: usize = 3;
+pub const H2O: usize = 4;
+pub const SMOKE: usize = 5;
+
+/// A gas species: the gas half of a substance row (ADR 0183).
+pub struct Species {
+    /// As a body's mix names it (`bodies::GASES`).
+    pub name: &'static str,
+    /// kg/mol; 0 for particles, which weigh but press nothing.
+    pub molar: f64,
+    /// J/(kg K) at constant pressure. shortcut: one value at every temperature.
+    pub cp: f64,
+    /// kg/m3 off the air at rest before a cell counts as off its rest.
+    pub tol: f64,
+}
+
+pub const SPECIES: [Species; NS] = [
+    Species { name: "n2", molar: 0.028_014, cp: 1040.0, tol: 1e-3 },
+    Species { name: "o2", molar: 0.031_998, cp: 918.0, tol: 1e-3 },
+    Species { name: "ar", molar: 0.039_948, cp: 520.0, tol: 1e-3 },
+    Species { name: "co2", molar: 0.044_01, cp: 844.0, tol: 1e-4 },
+    Species { name: "h2o", molar: 0.018_015, cp: 2010.0, tol: 1e-4 },
+    Species { name: "smoke", molar: 0.0, cp: 710.0, tol: 1e-7 },
+];
+
+/// The air at rest at one place, as a 1 m3 cell would hold it.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Amb {
+    pub m: [i64; NS],
+    pub e: i64,
+    pub rho: f64,
+    /// K and Pa.
+    pub t: f64,
+    pub p: f64,
+}
+
+pub fn heat_cap(m: &[i64; NS]) -> f64 {
+    (0..NS).map(|s| m[s] as f64 / MU_PER_KG as f64 * SPECIES[s].cp).sum()
+}
+pub fn moles(m: &[i64; NS]) -> f64 {
+    (0..NS).filter(|&s| SPECIES[s].molar > 0.0).map(|s| m[s] as f64 / MU_PER_KG as f64 / SPECIES[s].molar).sum()
+}
+pub fn mass(m: &[i64; NS]) -> f64 {
+    m.iter().sum::<i64>() as f64 / MU_PER_KG as f64
+}
+pub fn temp(m: &[i64; NS], e: i64) -> f64 {
+    e as f64 / 1000.0 / heat_cap(m)
+}
+
+/// The air at rest in layer `z` of column `c`: the body's mix at the world's air there; None where there is none.
+/// shortcut: dry (no vapour at rest: the weather's humidity not read), so steam lingers till it is under `tol`.
+pub fn amb(g: &dyn Ground, c: Col, z: i32) -> Option<Amb> {
+    let gases = crate::bodies::BODIES.get(c.body() as usize).and_then(|r| r.gases)?;
+    let (tc, p) = g.air(c, z as f64 + 0.5);
+    if !(p > 0.0) {
+        return None;
+    }
+    let t = tc + 273.15;
+    // mole shares to mass: rho = p M / (R T), each species its x M / M of it
+    let rho = p * gases.molar / (R * t);
+    let mut a = Amb { t, ..Default::default() };
+    for s in 0..4 {
+        a.m[s] = (gases.mix[s] * SPECIES[s].molar / gases.molar * rho * MU_PER_KG as f64) as i64;
+    }
+    a.e = (heat_cap(&a.m) * t * 1000.0) as i64;
+    a.rho = mass(&a.m);
+    a.p = moles(&a.m) * R * t;
+    Some(a)
+}
+
+const SOLID: u32 = u32::MAX;
+const BG: u32 = u32::MAX - 1;
+/// Slots: the four columns as `Ground::neighbours` gives them ([-i, +i, -j, +j], `k ^ 1` straight on from `k`),
+/// then up and down; `d ^ 1` is the opposite slot.
+const UP: usize = 4;
+const DOWN: usize = 5;
+
+type Pos = (Col, i32);
+
+#[derive(Clone, Debug)]
+pub struct Cell {
+    pub p: Pos,
+    pub m: [i64; NS],
+    pub e: i64,
+    /// The speed out of this cell through each face, m/s; a face between two cells is the same on both sides, its
+    /// sign turned.
+    v: [f64; 6],
+    /// What lies through each face: a cell, `SOLID` or `BG` (the air at rest); and the place there.
+    nb: [u32; 6],
+    np: [Option<Pos>; 6],
+    /// The slot of the cell through each face that faces back here.
+    back: [u8; 6],
+    /// Steps left that a source keeps it (`HOLD`).
+    hold: u16,
+}
+
+/// What a cell holds, as a reader sees it.
+#[derive(Clone, Copy, Debug)]
+pub struct Probe {
+    /// K, Pa (the ideal gas's), kg/m3, and each species' share by mass.
+    pub t: f64,
+    pub p: f64,
+    pub rho: f64,
+    pub share: [f64; NS],
+}
+
+#[derive(Default)]
+pub struct Gas {
+    cells: Vec<Cell>,
+    at: FxMap<Pos, u32>,
+    /// Mass units and mJ the store took from the air at rest (less what it gave back), and what sources added.
+    pub lent: [i64; NS],
+    pub lent_e: i64,
+    pub made: [i64; NS],
+    pub made_e: i64,
+    pub steps: u64,
+    /// Cells made and dissolved, for the stats.
+    pub made_cells: u64,
+    pub gone_cells: u64,
+    /// The air at rest at the cells and their neighbours, this step.
+    amb: FxMap<Pos, Amb>,
+}
+
+/// The value at a face from the cell behind the donor, the donor and the cell the flow goes to, at a Courant number
+/// c: the donor's, plus van Leer's limited slope (second order where smooth, first at a front).
+fn face(behind: f64, donor: f64, to: f64, c: f64) -> f64 {
+    let (a, b) = (donor - behind, to - donor);
+    let slope = if a * b <= 0.0 { 0.0 } else { 2.0 * a * b / (a + b) };
+    donor + 0.5 * (1.0 - c) * slope
+}
+
+/// x times f in whole units, down.
+fn part(x: i64, f: f64) -> i64 {
+    (x as f64 * f).floor() as i64
+}
+
+/// Whether layer z of column c is open (in one of its air runs).
+fn open(gaps: &[(i32, i32)], z: i32) -> bool {
+    gaps.iter().any(|&(f, c)| z >= f && (c == OPEN || z < c))
+}
+
+impl Gas {
+    pub fn is_empty(&self) -> bool {
+        self.cells.is_empty()
+    }
+    pub fn len(&self) -> usize {
+        self.cells.len()
+    }
+    /// Every cell's place and what it holds.
+    pub fn cells(&self) -> impl Iterator<Item = (Pos, Probe)> + '_ {
+        self.cells.iter().map(|c| (c.p, probe(c)))
+    }
+    /// What layer z of column c holds, if it is a cell.
+    pub fn probe(&self, c: Col, z: i32) -> Option<Probe> {
+        self.at.get(&(c, z)).map(|&i| probe(&self.cells[i as usize]))
+    }
+    /// Units of species s in the store, and its heat, mJ.
+    pub fn total(&self, s: usize) -> i64 {
+        self.cells.iter().map(|c| c.m[s]).sum()
+    }
+    pub fn energy(&self) -> i64 {
+        self.cells.iter().map(|c| c.e).sum()
+    }
+    /// Whether every ledger closes: each species' units and the heat in the cells are what was lent and made.
+    pub fn closes(&self) -> bool {
+        (0..NS).all(|s| self.total(s) == self.lent[s] + self.made[s]) && self.energy() == self.lent_e + self.made_e
+    }
+
+    /// Puts `kg` of species `s` at `t` K into layer z of column c (made a cell if it is not), booked as made; false
+    /// where it cannot be (solid, no air at rest).
+    pub fn release(&mut self, g: &dyn Ground, c: Col, z: i32, s: usize, kg: f64, t: f64) -> bool {
+        let Some(i) = self.activate(g, (c, z)) else { return false };
+        let units = (kg * MU_PER_KG as f64).round() as i64;
+        let e = (kg * SPECIES[s].cp * t * 1000.0).round() as i64;
+        let cell = &mut self.cells[i as usize];
+        cell.m[s] += units;
+        cell.e += e;
+        cell.hold = HOLD;
+        self.made[s] += units;
+        self.made_e += e;
+        true
+    }
+    /// Puts `joules` of heat into layer z of column c, booked as made.
+    pub fn heat(&mut self, g: &dyn Ground, c: Col, z: i32, joules: f64) -> bool {
+        let Some(i) = self.activate(g, (c, z)) else { return false };
+        let e = (joules * 1000.0).round() as i64;
+        self.cells[i as usize].e += e;
+        self.cells[i as usize].hold = HOLD;
+        self.made_e += e;
+        true
+    }
+
+    /// Layer z of column c was edited (a block placed or dug): a cell there that is now solid gives what it holds back
+    /// to the air at rest (the block displaced it), and the cells beside it see it shut or open.
+    /// shortcut: a scan of every cell; a map from place to the faces on it if edits under gas get many.
+    pub fn edited(&mut self, g: &dyn Ground, c: Col, z: i32) {
+        let p = (c, z);
+        let shut = !open(&g.gaps(c), z);
+        if let (true, Some(&i)) = (shut, self.at.get(&p)) {
+            self.dissolve(i);
+        }
+        for cell in &mut self.cells {
+            for d in 0..6 {
+                if cell.np[d] == Some(p) && cell.nb[d] >= BG {
+                    cell.nb[d] = if shut { SOLID } else { BG };
+                    cell.v[d] = 0.0;
+                }
+            }
+        }
+    }
+
+    fn amb_at(&mut self, g: &dyn Ground, p: Pos) -> Option<Amb> {
+        if let Some(a) = self.amb.get(&p) {
+            return Some(*a);
+        }
+        let a = amb(g, p.0, p.1)?;
+        self.amb.insert(p, a);
+        Some(a)
+    }
+
+    /// Makes the open place p a cell (it takes the air at rest there), or finds it.
+    fn activate(&mut self, g: &dyn Ground, p: Pos) -> Option<u32> {
+        if let Some(&i) = self.at.get(&p) {
+            return Some(i);
+        }
+        if self.cells.len() >= MAX_CELLS || !open(&g.gaps(p.0), p.1) {
+            return None;
+        }
+        let a = self.amb_at(g, p)?;
+        let n = self.cells.len() as u32;
+        let hz = g.neighbours(p.0);
+        let mut np = [None; 6];
+        for k in 0..4 {
+            np[k] = hz[k].map(|c| (c, p.1));
+        }
+        (np[UP], np[DOWN]) = (Some((p.0, p.1 + 1)), Some((p.0, p.1 - 1)));
+        let mut c = Cell { p, m: a.m, e: a.e, v: [0.0; 6], nb: [SOLID; 6], np, back: [0; 6], hold: 0 };
+        for d in 0..6 {
+            let Some(q) = np[d] else { continue };
+            if let Some(&o) = self.at.get(&q) {
+                let oc = &mut self.cells[o as usize];
+                let Some(b) = (0..6).find(|&b| oc.np[b] == Some(p)) else { continue };
+                // o's face to the air at rest here is ours now, turned
+                (c.nb[d], c.back[d], c.v[d]) = (o, b as u8, -oc.v[b]);
+                (oc.nb[b], oc.back[b]) = (n, d as u8);
+            } else if open(&g.gaps(q.0), q.1) {
+                c.nb[d] = BG;
+            }
+        }
+        for s in 0..NS {
+            self.lent[s] += a.m[s];
+        }
+        self.lent_e += a.e;
+        self.cells.push(c);
+        self.at.insert(p, n);
+        self.made_cells += 1;
+        Some(n)
+    }
+
+    /// Gives cell i back to the air at rest.
+    fn dissolve(&mut self, i: u32) {
+        let c = self.cells[i as usize].clone();
+        for s in 0..NS {
+            self.lent[s] -= c.m[s];
+        }
+        self.lent_e -= c.e;
+        for d in 0..6 {
+            if c.nb[d] < BG {
+                self.cells[c.nb[d] as usize].nb[c.back[d] as usize] = BG;
+            }
+        }
+        self.at.remove(&c.p);
+        let last = self.cells.len() as u32 - 1;
+        self.cells.swap_remove(i as usize);
+        if i != last {
+            let moved = self.cells[i as usize].clone();
+            self.at.insert(moved.p, i);
+            for d in 0..6 {
+                if moved.nb[d] < BG {
+                    self.cells[moved.nb[d] as usize].nb[moved.back[d] as usize] = i;
+                }
+            }
+        }
+        self.gone_cells += 1;
+    }
+
+    /// One step of `DT`: the faces' speeds, whole units upwind, then the cells made and dissolved. Costs nothing
+    /// while the store is empty.
+    pub fn step(&mut self, g: &dyn Ground) {
+        if self.cells.is_empty() {
+            return;
+        }
+        self.amb.clear();
+        for i in 0..self.cells.len() {
+            let c = self.cells[i].clone();
+            if self.amb_at(g, c.p).is_none() {
+                // shortcut: the world's air went at a cell (a body without air); its last at-rest air stands in
+                let a = Amb { m: c.m, e: c.e, rho: mass(&c.m), t: temp(&c.m, c.e), p: moles(&c.m) * R * temp(&c.m, c.e) };
+                self.amb.insert(c.p, a);
+            }
+            for d in 0..6 {
+                if let (BG, Some(q)) = (c.nb[d], c.np[d]) {
+                    if self.amb_at(g, q).is_none() {
+                        let a = self.amb[&c.p];
+                        self.amb.insert(q, a);
+                    }
+                }
+            }
+        }
+        self.transport(g);
+        self.rest(g);
+        self.steps += 1;
+    }
+
+    /// The pressure of cell i over the air at rest at its place, stiffened to `C_ART`, Pa.
+    fn over(&self, i: usize) -> f64 {
+        let c = &self.cells[i];
+        let a = &self.amb[&c.p];
+        mass(&c.m) * C_ART * C_ART * (moles(&c.m) * R * temp(&c.m, c.e) / a.p - 1.0)
+    }
+
+    fn transport(&mut self, g: &dyn Ground) {
+        let n = self.cells.len();
+        let rho: Vec<f64> = self.cells.iter().map(|c| mass(&c.m)).collect();
+        let pp: Vec<f64> = (0..n).map(|i| self.over(i)).collect();
+        // (cell, slot, the other side: a cell or BG, speed out of the cell)
+        let mut faces: Vec<(u32, usize, u32, f64)> = Vec::with_capacity(n * 3);
+        for a in 0..n {
+            for d in 0..6 {
+                let o = self.cells[a].nb[d];
+                // a face between two cells is stepped once, by the cell first in place order
+                if o == SOLID || (o != BG && self.cells[o as usize].p < self.cells[a].p) {
+                    continue;
+                }
+                let q = self.cells[a].np[d].unwrap();
+                let (ra, rb, pb) = if o == BG { (rho[a], self.amb[&q].rho, 0.0) } else { (rho[a], rho[o as usize], pp[o as usize]) };
+                let r = 0.5 * (ra + rb);
+                let mut f = pp[a] - pb;
+                if d >= UP {
+                    // gravity on the density over the air at rest's: up a face takes it against the pull
+                    let r_amb = 0.5 * (self.amb[&self.cells[a].p].rho + self.amb[&q].rho);
+                    f -= if d == UP { 1.0 } else { -1.0 } * (r - r_amb) * g.g(self.cells[a].p.0.body());
+                }
+                let v = &mut self.cells[a].v[d];
+                *v += DT * f / r;
+                *v -= *v * FRICTION;
+                let w = *v;
+                if o != BG {
+                    let b = self.cells[a].back[d] as usize;
+                    self.cells[o as usize].v[b] = -w;
+                }
+                faces.push((a as u32, d, o, w));
+            }
+        }
+        // a cell gives at most OUT_MAX of itself a step
+        let mut out = vec![0.0; n];
+        for &(a, d, o, w) in &faces {
+            let donor = if w > 0.0 { a } else { o };
+            let _ = d;
+            if donor < BG {
+                out[donor as usize] += w.abs() * DT;
+            }
+        }
+        let mut dm = vec![[0i64; NS]; n];
+        let mut de = vec![0i64; n];
+        let (mut lent, mut lent_e) = ([0i64; NS], 0i64);
+        for &(a, d, o, w) in &faces {
+            // the donor, the slot it gives through, the receiver
+            let (donor, dd, to) = if w > 0.0 { (a, d, o) } else { (o, self.cells[a as usize].back[d] as usize, a) };
+            let mut f = w.abs() * DT;
+            let (m, e) = if donor == BG {
+                let x = &self.amb[&self.cells[a as usize].np[d].unwrap()];
+                (x.m, x.e)
+            } else {
+                let i = donor as usize;
+                f *= (OUT_MAX / out[i]).min(1.0);
+                (self.cells[i].m, self.cells[i].e)
+            };
+            let mut mv = [0i64; NS];
+            let mut ev = part(e, f);
+            for s in 0..NS {
+                mv[s] = part(m[s], f);
+            }
+            if donor != BG {
+                // each species' share (and the heat a unit) at the face from the donor's and its neighbours' on the
+                // line of the flow, van Leer limited; whole units still leave the donor
+                let i = donor as usize;
+                let dc = &self.cells[i];
+                let share = |side: u32, at: Option<Pos>| -> ([f64; NS], f64) {
+                    let (m, e) = match side {
+                        SOLID => (dc.m, dc.e),
+                        BG => {
+                            let x = at.and_then(|q| self.amb.get(&q)).unwrap_or(&self.amb[&dc.p]);
+                            (x.m, x.e)
+                        }
+                        o => (self.cells[o as usize].m, self.cells[o as usize].e),
+                    };
+                    let t = m.iter().sum::<i64>() as f64;
+                    (m.map(|x| x as f64 / t), e as f64 / t)
+                };
+                let (qd, hd) = share(donor, None);
+                let (qb, hb) = share(dc.nb[dd ^ 1], dc.np[dd ^ 1]);
+                let (qt, ht) = share(to, dc.np[dd]);
+                let units = f * m.iter().sum::<i64>() as f64;
+                for s in 0..NS {
+                    mv[s] = ((face(qb[s], qd[s], qt[s], f) * units).floor() as i64).clamp(0, part(m[s], 2.0 * f));
+                }
+                ev = ((face(hb, hd, ht, f) * units).floor() as i64).clamp(0, part(e, 2.0 * f));
+            }
+            for (side, sign) in [(donor, -1), (to, 1)] {
+                if side == BG {
+                    // the air at rest gives (or takes) it: booked as lent
+                    for s in 0..NS {
+                        lent[s] -= sign * mv[s];
+                    }
+                    lent_e -= sign * ev;
+                } else {
+                    for s in 0..NS {
+                        dm[side as usize][s] += sign * mv[s];
+                    }
+                    de[side as usize] += sign * ev;
+                }
+            }
+        }
+        for i in 0..n {
+            let c = &mut self.cells[i];
+            for s in 0..NS {
+                c.m[s] += dm[i][s];
+            }
+            c.e += de[i];
+        }
+        for s in 0..NS {
+            self.lent[s] += lent[s];
+        }
+        self.lent_e += lent_e;
+    }
+
+    /// Cell i is off the air at rest: a species, its temperature, its pressure, or a face moving.
+    fn off(&self, i: usize) -> bool {
+        let c = &self.cells[i];
+        let a = &self.amb[&c.p];
+        if (0..NS).any(|s| ((c.m[s] - a.m[s]) as f64 / MU_PER_KG as f64).abs() > SPECIES[s].tol) {
+            return true;
+        }
+        let t = temp(&c.m, c.e);
+        (t - a.t).abs() > T_REST || (moles(&c.m) * R * t / a.p - 1.0).abs() > P_REST || c.v.iter().zip(c.nb).any(|(v, o)| o != SOLID && v.abs() > V_REST)
+    }
+
+    /// Dissolves cells at rest among cells at rest; grows cells into the air at rest beside cells off it.
+    fn rest(&mut self, g: &dyn Ground) {
+        let n = self.cells.len();
+        let off: Vec<bool> = (0..n).map(|i| self.off(i)).collect();
+        let (mut gone, mut grow) = (Vec::new(), Vec::new());
+        for i in 0..n {
+            let c = &mut self.cells[i];
+            c.hold = c.hold.saturating_sub(1);
+            let c = &self.cells[i];
+            if off[i] {
+                grow.extend((0..6).filter(|&d| c.nb[d] == BG).filter_map(|d| c.np[d]));
+            } else if c.hold == 0 && c.nb.iter().all(|&o| o >= BG || !off[o as usize]) {
+                gone.push(i as u32);
+            }
+        }
+        for &i in gone.iter().rev() {
+            self.dissolve(i);
+        }
+        for q in grow {
+            self.activate(g, q);
+        }
+    }
+}
+
+fn probe(c: &Cell) -> Probe {
+    let (t, total) = (temp(&c.m, c.e), c.m.iter().sum::<i64>() as f64);
+    Probe { t, p: moles(&c.m) * R * t, rho: mass(&c.m), share: c.m.map(|x| x as f64 / total) }
+}
+
+#[cfg(test)]
+#[path = "gas_tests.rs"]
+mod tests;
