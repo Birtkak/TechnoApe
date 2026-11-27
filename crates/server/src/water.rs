@@ -208,7 +208,7 @@ impl Server {
         }
     }
 
-    /// The wind seas (ADR 0255): one for each body with seas or lakes of its liquid and an air grid over them.
+    /// The wind seas (ADR 0255, 0258): one for each body with seas or lakes of its liquid and an air grid over them.
     pub(super) fn seas(world: &engine::world::World, weather: Option<&engine::weather::Weather>) -> Vec<Sea> {
         let fluids = engine::fluids::FLUIDS.now();
         // shortcut: generation fills every body's seas and lakes with water; take the body's own liquid once its row

@@ -768,7 +768,7 @@ cube's edges at sea; the stored water's tops and the chunks' sea fade different 
 stored water's sides are not lifted; a direction is an angle in the face's grid, skewed near its corners, where
 cells are smaller and energy runs a little fast; seas over 1.6 m are drawn at 1.6 m (no longer bands yet); the bake's sea ice does not move; the air's wind over the sea is weak (about 2 m/s, so a sea of 5 to 25 cm).
 
-### The wind sea on every body's seas and lakes, from its air and its liquid [draft, 2026-11-27]
+### The wind sea on every body's seas and lakes, from its air and its liquid [0258, 2026-11-27]
 The wind sea (0255) is no longer the planet's: the server keeps one field a body (`Server::seas`) wherever a body
 has generated seas or lakes under an air grid, and nothing in it is Terra's. Gravity is the body's; the air's density
 over each cell is its gases' (`[body.gases]`, ADR 0244: p M / (R T), the pressure fallen by `phases::pressure` to the
@@ -777,7 +777,9 @@ liquid's surface, at the air grid's temperature there); the liquid's density and
 measured one (water under Earth's air) times that ratio over Earth's (1000 / 1.225): liquid ammonia under Titan's
 thick nitrogen grows about six times faster than water under ours, toward the same developed sea (Pierson-Moskowitz in
 U^2/g holds for any pair); no air, no wind sea. The liquid's viscosity takes the waves' energy at 4 nu k^2 at the peak
-(Lamb). Lakes are in the field: a lake's cells are joined only to cells whose surface stands within 1 m of theirs, so a
+(Lamb); with k = 2 pi STEEP / Hs that is a fixed toll a second, folded into the exact relaxation (the sea settles at
+the developed sea less the toll over the growth rate), so a step of any length gives the same sea. On water it means
+a wind under about 1 m/s raises no wind sea, as observed. Lakes are in the field: a lake's cells are joined only to cells whose surface stands within 1 m of theirs, so a
 lake's waves never cross into the sea or another lake (on the 4 km planet 423 of 30,439 cells are lakes, up to 205 m up).
 `ToClient::Waves` carries its body; the client keeps six texture layers a body (14 MB for the 16 the GPU holds) and
 draws the waves on any body's sea, lakes and stored water. Why: the developer asked that a lake of liquid ammonia
@@ -786,7 +788,7 @@ Alternatives rejected: a table of wave constants per body (not physics); one fie
 gravity, air and liquid).
 Open: only the planet has an air grid (`Server::air_of`, lane B's), so only its seas and lakes have waves until another
 body gets one; generation fills every body's seas and lakes with water, so the field is made with water's row until a
-body's row names its liquid; the onset of waves (a least wind set by the liquid's surface tension) is not modelled;
+body's row names its liquid; the onset of waves by surface tension (capillary ripples) is not modelled, only the viscosity's;
 a lake smaller than a 64 m cell, or one missed by a cell's centre, gets none; the temperature is the air grid's at the
 datum, not lapsed to a high lake.
 

@@ -1,4 +1,4 @@
-//! Waves on open liquid (ADR 0255, docs/decisions/sky-weather-and-water.md "Waves"): a coarse field of wind sea over
+//! Waves on open liquid (ADR 0255, 0258, docs/decisions/sky-weather-and-water.md "Waves"): a coarse field of wind sea over
 //! a body's generated seas and lakes, apart from the stored water (`liquid`), which never sees it. Nothing in it is
 //! Terra's: its gravity is the body's, the air's density (from its gases, pressure and temperature) and the liquid's
 //! density and viscosity (`data/fluids.toml`) set how fast a wind raises it and how fast it dies. Each cell of CELL x CELL columns
@@ -24,6 +24,9 @@ pub const GROW: f64 = 3.0e4;
 pub const RATIO: f64 = 1000.0 / 1.225;
 /// Water's kinematic viscosity, m^2/s: a fluid's row's `viscosity` is its friction in times water's.
 pub const NU_WATER: f64 = 1.0e-6;
+/// The viscosity's toll on a wind sea's energy (Hs^2, m^2) a second, over the liquid's kinematic viscosity:
+/// 4 k^2 Hs^2 with k = 2 pi STEEP / Hs.
+const VISC: f64 = 4.0 * (std::f64::consts::TAU * STEEP) * (std::f64::consts::TAU * STEEP);
 /// The gas constant, J/(mol K).
 const R_GAS: f64 = 8.314462618;
 /// Neighbouring cells whose surfaces stand further apart than this (m) are different waters: a lake and the sea.
@@ -158,19 +161,29 @@ impl Waves {
             return;
         }
         let n = self.e.len();
-        // the wind's input and whitecapping: toward its developed sea, exactly over dt (bounded at any dt); what it
-        // adds turns the sea toward it
+        // the wind's input, whitecapping and the liquid's viscosity, exactly over dt (bounded at any dt): the sea
+        // relaxes at 1 / tau toward its developed sea, less what the viscosity takes meanwhile. The viscosity takes
+        // 4 nu k^2 of the energy at the peak's wavenumber (Lamb), and with k = 2 pi STEEP / Hs that is a fixed
+        // VISC nu a second whatever the sea. What the wind adds turns the sea toward it
+        let toll = VISC * self.nu;
         for k in 0..n {
             let (w, rho_air) = air(k);
             let u = w.length();
             let e_pm = (PM_HS * u * u / self.g).powi(2);
             // the growth time: GROW U / g for water under Earth's air, longer as the air is thinner or the liquid denser
-            let a = if rho_air > 0.0 { 1.0 - (-dt * self.g * RATIO * rho_air / (GROW * u.max(SWELL_U) * self.rho)).exp() } else { 0.0 };
-            let grown = (e_pm - self.e[k]).max(0.0) * a;
+            let rate = if rho_air > 0.0 { self.g * RATIO * rho_air / (GROW * u.max(SWELL_U) * self.rho) } else { 0.0 };
+            let e = self.e[k];
+            let next = if rate > 0.0 {
+                let target = (e_pm - toll / rate).max(0.0);
+                target + (e - target) * (-dt * rate).exp()
+            } else {
+                (e - toll * dt).max(0.0)
+            };
+            let grown = (next - e).max(0.0);
             if grown > 0.0 {
-                self.d[k] = (self.d[k] * self.e[k] + w / u * grown).normalize_or(w / u);
+                self.d[k] = (self.d[k] * e + w / u * grown).normalize_or(w / u);
             }
-            self.e[k] += (e_pm - self.e[k]) * a;
+            self.e[k] = next.max(0.0);
         }
         // downwind at the group speed, upwind (donor cell) in sub-steps of at most half a cell; a cell's energy
         // leaves toward its neighbours by how far its direction points at each, and brings its direction along
@@ -205,13 +218,8 @@ impl Waves {
                 self.d[k] = v2[k].try_normalize().unwrap_or(self.d[k]);
             }
         }
-        // the liquid's viscosity takes the energy of waves of wavenumber k at 4 nu k^2 (Lamb), here at the peak's;
-        // then depth-induced breaking
+        // depth-induced breaking
         for k in 0..n {
-            if self.e[k] > 0.0 {
-                let kp = std::f64::consts::TAU * STEEP / self.hs(k);
-                self.e[k] *= (-4.0 * self.nu * kp * kp * dt).exp();
-            }
             self.e[k] = self.e[k].min((BREAK * self.depth[k]).powi(2));
         }
     }
@@ -343,8 +351,26 @@ mod tests {
             run(&mut w, 40.0 * 3600.0, 10.0, DVec3::X * u);
             w.hs(0)
         };
-        let (water, thick) = (developed(NU_WATER), developed(1e4 * NU_WATER));
+        let (water, thick) = (developed(NU_WATER), developed(1e3 * NU_WATER));
         assert!(thick < 0.9 * water && thick > 0.0, "{thick} against water's {water}");
+    }
+
+    /// The viscosity's toll is part of the exact relaxation: one long step of a light wind over a viscous liquid gives
+    /// the sea that many short ones give, and over water a light breeze still raises one.
+    #[test]
+    fn viscosity_is_the_same_at_any_step() {
+        let (u, secs) = (2.0, 1e5);
+        let sea = |dt: f64| {
+            let mut w = ring(8, 64.0, 1000.0);
+            w.nu = 3.0 * NU_WATER;
+            run(&mut w, secs, dt, DVec3::X * u);
+            w.hs(0)
+        };
+        let (long, short) = (sea(secs), sea(100.0));
+        assert!(short > 0.0 && (long / short - 1.0).abs() < 0.02, "one step {long}, short steps {short}");
+        let mut w = ring(8, 64.0, 1000.0);
+        run(&mut w, secs, 10.0, DVec3::X * u);
+        assert!(w.hs(0) > 0.9 * PM_HS * u * u / 9.81, "a 2 m/s breeze over water: {}", w.hs(0));
     }
 
     /// A time warp's long step stays bounded: never negative, never over the developed sea, never NaN.

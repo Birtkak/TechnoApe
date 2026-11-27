@@ -89,14 +89,14 @@ fn sea_field(bi: u32, face: u32, gp: vec2f) -> vec4f {
 }
 
 // the wind sea at face point gp (columns) of body bi at time t, sampled `foot` metres apart (a pixel, or a mesh's
-// vertices; 0: every band):
+// vertices; 0: every band), its surface at `layer`:
 // x its height (m), yz its slope along +i and +j (m a m)
-fn sea_wave(bi: u32, face: u32, gp: vec2f, t: f32, foot: f32) -> vec3f {
+fn sea_wave(bi: u32, face: u32, gp: vec2f, layer: f32, t: f32, foot: f32) -> vec3f {
     let f = sea_field(bi, face, gp);
     if (f.x <= 0.0) { return vec3f(0.0); }
     let b = g.bodies[bi];
-    // a column's width at the sea, m
-    let colw = b.r0 * exp(b.sea * b.lnq) * b.theta;
+    // a column's width at the surface, m
+    let colw = b.r0 * exp(layer * b.lnq) * b.theta;
     let x = gp * colw;
     var w2 = 0.0;
     var out = vec3f(0.0);
@@ -191,7 +191,7 @@ fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) ->
         var layer = f32(c.base.z) + f32(q.y & 0x3ffffu) / 64.0 + dot(fall, (at * vec2f(w, h) - 0.5) * s);
         if (!metal && fall.x == 0.0 && fall.y == 0.0) {
             // a lake: the wind sea's height (ADR 0255), in layers at its surface
-            layer += sea_wave(bi, c.info & 7u, gp, g.water.x, max(w, h) * s / f32(SEA_SUB)).x / (b.r0 * exp(layer * b.lnq) * b.lnq);
+            layer += sea_wave(bi, c.info & 7u, gp, layer, g.water.x, max(w, h) * s / f32(SEA_SUB)).x / (b.r0 * exp(layer * b.lnq) * b.lnq);
         }
         let tilt = f.s * fall.x + f.t * fall.y;
         var o = wout(bi, f.up, layer, normalize(f.up - tilt * (b.lnq / b.theta)), select(0u, 2u, metal));
@@ -225,7 +225,7 @@ fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) ->
     }
     // the wind sea's height (ADR 0255), in layers at the sea (a layer is r lnq thick)
     // (bands finer than the pieces' spacing left out: they would alias)
-    layer += sea_wave(bi, c.info & 7u, gp, g.water.x, max(w, h) * s / f32(SEA_SUB)).x / (b.r0 * exp(layer * b.lnq) * b.lnq);
+    layer += sea_wave(bi, c.info & 7u, gp, layer, g.water.x, max(w, h) * s / f32(SEA_SUB)).x / (b.r0 * exp(layer * b.lnq) * b.lnq);
     var o = wout(bi, f.up, layer, f.up, 0u);
     o.grid = vec3f(gp, layer);
     o.face = c.info & 7u;
@@ -256,7 +256,7 @@ fn vs_water(@builtin(vertex_index) vi: u32) -> WOut {
         z = hh[c];
         if (kind == 0u) {
             // the wind sea over the stored water near the players (ADR 0255), as `vs_sea` lays it
-            z += sea_wave(bi, face, vec2f(f32(q.i) + du, f32(q.j) + dv), g.water.x, 1.0).x / (b.r0 * exp(z * b.lnq) * b.lnq);
+            z += sea_wave(bi, face, vec2f(f32(q.i) + du, f32(q.j) + dv), z, g.water.x, 1.0).x / (b.r0 * exp(z * b.lnq) * b.lnq);
         }
     } else {
         // the edge's two ends A and B; corners 0 A low, 1 B low, 2 B high, 3 A high
@@ -418,7 +418,7 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
         // the wind sea's slope (ADR 0255), its bands finer than a few pixels left out
         var fsv = array<vec3f, 6>(vec3f(0., 1., 0.), vec3f(0., 0., 1.), vec3f(0., 0., 1.), vec3f(1., 0., 0.), vec3f(1., 0., 0.), vec3f(0., 1., 0.));
         var ftv = array<vec3f, 6>(vec3f(0., 0., 1.), vec3f(0., 1., 0.), vec3f(1., 0., 0.), vec3f(0., 0., 1.), vec3f(0., 1., 0.), vec3f(1., 0., 0.));
-        let sw = sea_wave(i.body, i.face, i.grid.xy, g.water.x, foot);
+        let sw = sea_wave(i.body, i.face, i.grid.xy, i.grid.z, g.water.x, foot);
         n0 = normalize(n0 - brot(b, fsv[i.face]) * sw.y - brot(b, ftv[i.face]) * sw.z);
         if (dot(n0, v) < 0.02) { n0 = normalize(n0 + normalize(i.normal) * (0.02 - dot(n0, v))); }
     }
