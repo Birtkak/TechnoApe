@@ -6273,6 +6273,7 @@ fn melting_casting_crafting_and_eating_keep_the_matter() {
     assert!(s.matter_out.get("eaten").is_some_and(|x| *x > 0.0), "{:?}", s.matter_out);
     kept(&s, m, "eaten");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
 
 /// The wind sea (ADR 0255): a baked world's open sea carries waves from the air's wind from the first second (the
 /// field spun up to its rest state), the same on two servers of the same ticks, and a client is sent the cells
