@@ -429,7 +429,9 @@ def boar(m):
         m.add("head", (x, 12, 2), (3, 3, 2), coat("boar bristle", ("ear", x), base=1.6, streak=0.3))
     for leg in ("leg_fl", "leg_fr", "leg_bl", "leg_br"):
         hoof = lambda s: R("eye", 1) if s.p[1] < 1.5 and s.f != "top" else None
-        m.add(leg, (0, 0, 0), (4, 8, 4), over(coat("boar bristle", leg, base=1.8, streak=0.6), hoof))
+        bristle = coat("boar bristle", leg, base=1.8, streak=0.6, h=8, rim=0.4)
+        m.add(leg, (-0.5, 4, -0.5), (5, 4, 5), bristle)  # the upper leg over the knee at 4 px (ADR 0253)
+        m.add("shin" + leg[3:], (0, 0, 0), (4, 5, 4), over(bristle, hoof))
     m.add("tail", (1, 1, 2), (2, 2, 6), coat("boar bristle", "tail", base=1.6, streak=0.4))
     m.add("tail", (1, 0, 0), (2, 3, 2), coat("boar bristle", "tuft", base=0.8, streak=0.4))
 
@@ -455,7 +457,8 @@ def deer(m):
     for leg in ("leg_fl", "leg_fr", "leg_bl", "leg_br"):
         lower = lambda s: R("deer coat", 1.6 + s.p[1] / 10) if s.p[1] < 9 and s.p[1] >= 1.5 and s.f != "top" else None
         hoof = lambda s: R("eye", 1) if s.p[1] < 1.5 else None
-        m.add(leg, (0, 0, 0), (4, 20, 4), over(tan, hoof, lower))
+        m.add(leg, (-0.5, 10, -0.5), (5, 10, 5), tan)  # the upper leg over the knee at 10 px (ADR 0253)
+        m.add("shin" + leg[3:], (0, 0, 0), (4, 11, 4), over(tan, hoof, lower))
     m.add("tail", (2, -1, 1), (4, 5, 2), over(coat("deer pale", "tail", base=5.0, streak=0.2), lambda s: R("deer coat", 3.6) if s.f in ("top", "-z") and s.p[1] > 2 else None))
 
 

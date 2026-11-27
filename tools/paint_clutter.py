@@ -566,7 +566,7 @@ def chest():
         m.box((x, -0.5, 4.5), (2, 25, 23), metal(("chest band", k)))
     m.box((14, 15, 3.5), (4, 6, 1), metal("chest hasp"))
     files = m.write("log", "a plank chest, a lid, copper bands and a hasp")
-    block_model("chest", "", "0260")
+    block_model("chest", "", "0261")
     return files
 
 

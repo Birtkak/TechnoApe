@@ -1056,7 +1056,7 @@ impl App {
             gpu.capture = Some(capture_buf(&gpu.device));
         }
         let rt = self.rt.as_ref().unwrap();
-        self.gi = Some(gi::Gi::new(&gpu.device, &gpu.shader, gpu.shared(&rt.tlas),(&gpu.sky_view, &gpu.sky_samp), gpu.config.format, nw, nh));
+        self.gi = Some(gi::Gi::new(&gpu.device, &gpu.shader, gpu.shared(&rt.tlas),(&gpu.sky_view, &gpu.sky_samp), gpu.config.format, nw, nh, gpu.pipes.as_ref()));
         eprintln!("[technoape] the render size is {nw}x{nh}");
     }
 }

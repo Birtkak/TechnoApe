@@ -1,4 +1,4 @@
-# A draft chest (Claude's, listed in data/drafts.txt): a block's model, ADR 0260. Painted
+# A draft chest (Claude's, listed in data/drafts.txt): a block's model, ADR 0261. Painted
 # boxes at 32 px a metre (a plank chest, a lid, copper bands and a hasp); made by tools/paint_clutter.py.
 colours = ["log"]
 

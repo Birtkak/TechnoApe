@@ -327,6 +327,19 @@ Alternatives rejected: re-shading the bed along the bent ray (true refraction) w
   marks are now unused (a marked face still never merges, so the mesh pays for them: a row in `docs/perf-debt.md`).
 - Replaces: 0094's look (moved to "No longer holds").
 
+## The compiled pipelines kept on disk [0260, 2026-11-27]
+Every start compiled the shaders' pipelines anew: about 113 s on the RTX 3070, 65 to 70 s of it the water's
+fragment shader (`fs_water`, which inlines three of the scene's ray walks: the reflection's, the refraction's and the
+light's shadows), the same build run twice alike, so the driver's own disk cache did not keep them. The client now
+keeps a Vulkan pipeline cache of its own (`gpu.rs` `PipeCache`, wgpu's `PipelineCache`): `cache/pipelines-<adapter
+key>.bin` in the folder it runs in, read at the start and written whole (a temporary file renamed over it) when it
+grew; every render and compute pipeline is made through it. A start with the cache reaches its models in under a
+second (113 s without: `run=stand quick=1 planet=768`); the file is 4.9 MB. A file over 512 MB is started afresh.
+Alternatives rejected: leaving it to the driver (it missed); a shorter water shader alone (the first start after a
+shader change still pays it).
+Open: the first start after a change to a shader still compiles for about two minutes; `fs_water`'s ray walks could
+share one call site to cut that.
+
 ## Air read-out [0072]
 
 (also sky-weather-and-water)

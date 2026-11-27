@@ -408,7 +408,7 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
   and slag in the furnace's out slot, chips on the ground); a block item as a hand-sized piece. An ore weighs its
   rock.
 
-### The wooden chest [0260, 2026-11-27]
+### The wooden chest [0261, 2026-11-27]
 - The developer's call (2026-11-27): a wooden chest of 18 slots, two rows of nine, made from wood, opening in the
   block window as the furnace does. Block `chest` (id 249): eight planks round an empty middle at a workbench; an
   axe's, loose (hands take it back). Its model `data/models/chest.toml` (a plank box, a lid, two copper bands, a hasp),
