@@ -4473,7 +4473,7 @@ fn furnace_of(s: &Server, at: Block) -> engine::furnace::Furnace {
     s.furnaces.get(&key(at)).cloned().unwrap_or_default()
 }
 
-/// ADR 0249: a cooking fire fed a log burns with nothing in it to cook; the world knows the cell burns (what the
+/// ADR 0250: a cooking fire fed a log burns with nothing in it to cook; the world knows the cell burns (what the
 /// felt temperature's rays see), and forgets it when the fire is out.
 #[test]
 fn a_campfire_burns_its_log_and_the_world_knows_it() {

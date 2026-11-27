@@ -1130,6 +1130,22 @@ everywhere; the live air grid's sea holds about a tenth of this heat (`cap_sea`,
 weather's sea lags about 6.6 days, and matching it changes every new bake; the blocks' seasonal look
 (`season_at`, ported in shader.wgsl) still follows the sun.
 
+### Ice sublimates into the air's own vapour [0249, 2026-11-27]
+An ice block the water follows (`Liquids::thaw`) under freezing air that holds a liquid now sublimates into it at
+the same energy balance as under the triple point: its surface where the heat it takes from the air (and a hot
+fluid beside it) pays for the vapour leaving, so its own cold follows. The flux is driven by the ice's vapour
+pressure less the air's, pv = rh x p_sat(air, over water), diffusing (the Lewis analogy) or at the kinetic limit
+under the air's pressure; none where the air holds as much (frost growing is not followed); no air holds none. `rh`
+is the live air grid's surface humidity (`Air::humidity`, vapour over `sat_g`; `Weather::humidity`, kept beside the
+view as `snow` is, so the save's layout is unchanged), handed to `World::cool_fluids_with` by the server.
+`Ground::humidity` is None where nothing follows it (no live air: the baked year, Mars, a world without weather),
+and there the old rule holds (ice keeps). A block holds what went and of that what sublimated; when it is gone the
+sublimated units are booked to `vapour` and only the melted ones poured (`refreeze` keeps the ledger: what it
+refreezes is the poured part). At -10 C in dry air a placed block goes in 80 game days; in the grid's starting 0.6
+about three times slower.
+Open: snow's sublimation over the triple point (`snow.rs` reads the humidity only under it); the vapour goes to the
+liquids' `vapour` ledger, not into the air grid's cell (the hand-over to the grid is the water cycle's).
+
 ## No longer holds
 
 - 0187, "Weather-driven heat runs at the calendar's pace" (2026-11-23), both its paces: heat exchanged with the air

@@ -580,7 +580,7 @@ impl App {
                 Recv::Msg(ToClient::Fires(v)) => {
                     for (b, on) in v {
                         self.models.set_state(b, on.then_some("working"));
-                        // (what the felt temperature's rays see burn, ADR 0249)
+                        // (what the felt temperature's rays see burn, ADR 0250)
                         if on {
                             self.world.fires.insert(b);
                         } else {

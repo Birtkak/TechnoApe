@@ -371,7 +371,7 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
   nuggets and rubble smelt but the ore ledger never held that metal; one rubble gives one ingot (a crusher later should
   give more); the copper hammer head has no use; the air's heat is not the biome's.
 
-### The cooking fire [0249, 2026-11-27]
+### The cooking fire [0250, 2026-11-27]
 - The developer's call (2026-11-27): a ring of stones round a few sticks, made by hand, a placed block, flames and
   smoke while it burns. Block `campfire` (id 248): two loose stones and two sticks crossed in the 2 x 2 grid; its
   model `data/models/campfire.toml` (eight stones round embers, four sticks; `working` plays fire, smoke, the

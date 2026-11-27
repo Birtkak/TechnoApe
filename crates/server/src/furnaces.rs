@@ -67,7 +67,7 @@ impl Server {
                 c.sent_furnace = Some(f);
             }
         }
-        // (what burns, for the felt temperature's rays: ADR 0249; rebuilt so a loaded save's fires count too)
+        // (what burns, for the felt temperature's rays: ADR 0250; rebuilt so a loaded save's fires count too)
         self.world.fires.clear();
         self.world.fires.extend(self.furnaces.iter().filter(|(_, f)| f.burning()).map(|(k, _)| unkey(*k)));
         if !self.fires_changed.is_empty() {

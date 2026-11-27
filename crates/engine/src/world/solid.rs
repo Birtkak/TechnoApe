@@ -26,6 +26,8 @@ pub struct Air<'a> {
     pub sky: &'a Sky,
     pub t: f64,
     pub temp: Option<&'a dyn Fn(Col, f64) -> Option<f64>>,
+    /// The air's humidity at a place (`Ground::humidity`, the live air grid's); None or None from it: not followed.
+    pub humid: Option<&'a dyn Fn(Col, f64) -> Option<f64>>,
 }
 
 impl<'a> Solid<'a> {
@@ -186,6 +188,11 @@ impl Ground for Solid<'_> {
             Some(a) => self.air_at(a, c, z),
             None => (crate::liquid::AMBIENT as f64, crate::liquid::phases::ATM),
         }
+    }
+    fn humidity(&self, c: Col, z: f64) -> Option<f64> {
+        // shortcut: not followed where no live air gives it (the baked year keeps no humidity: Mars, Luna, a world
+        // without weather) and a hollow under the ground takes the open air's over it
+        self.air.as_ref().and_then(|a| a.humid).and_then(|f| f(c, z))
     }
     fn ice(&self, c: Col, z: i32) -> bool {
         let Some(f) = crate::fluids::FLUIDS.now().get(crate::fluids::WATER).freeze.as_ref() else { return false };

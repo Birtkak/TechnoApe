@@ -257,6 +257,79 @@ fn with_no_air_ice_goes_to_vapour_without_making_water() {
     assert_eq!((w.total(), w.vapour[&0], ledger(&w)), (0, U, 0), "all of it to vapour, booked from ice");
 }
 
+/// Ice under freezing air on Terra (ADR 0249): into dry air it sublimates, its units to `vapour` and no water made;
+/// in saturated air (saturated over water, so over ice it would frost) it keeps; one that went part way and then
+/// melts pours only what is left, the rest booked as vapour.
+#[test]
+fn ice_under_freezing_air_sublimates_into_dry_air_and_keeps_in_saturated() {
+    let run = |humid: f64, until: f64| {
+        let mut g = Box3::new(3, 3, 3);
+        (g.air, g.humid) = ((-10.0, ATM), Some(humid));
+        g.set(1, 1, 0, true);
+        g.ice.push((1, 1, 0));
+        let mut w = stored(&g);
+        w.watch_ice(col(1, 1), 0);
+        let mut t = 0.0;
+        while !g.ice.is_empty() && t < until {
+            let cells = w.cool(&g, 600.0);
+            apply(&mut g, &mut w, cells);
+            assert_eq!(w.total(), 0, "no water at {t} s");
+            t += 600.0;
+        }
+        (g, w, t)
+    };
+    let (g, w, t) = run(0.0, 1e8);
+    eprintln!("into dry air at -10 C: sublimated in {t:.0} s ({:.1} game days)", t / crate::sky::DAY);
+    assert!(g.ice.is_empty(), "it sublimated");
+    assert_eq!((w.total(), w.vapour[&0], ledger(&w)), (0, U, 0), "all of it to vapour, booked from ice");
+    let (g, w, _) = run(1.0, 2e6);
+    assert_eq!((g.ice.len(), w.ice_melted(col(1, 1), 0)), (1, Some(0.0)), "saturated air takes nothing");
+    // half way into dry air, then thawed in warm air: the rest is water
+    let (mut g, mut w, _) = run(0.0, t / 2.0);
+    let gone = w.ice_melted(col(1, 1), 0).unwrap();
+    assert!(gone > 0.3 * U as f64 && gone < 0.95 * U as f64, "part way (a shrinking cube goes faster): {gone}");
+    g.air = (10.0, ATM);
+    while !g.ice.is_empty() {
+        let cells = w.cool(&g, 60.0);
+        apply(&mut g, &mut w, cells);
+    }
+    let vap = w.vapour.get(&0).copied().unwrap_or(0);
+    assert!((vap - gone.round() as i64).abs() <= 1 && w.total() == U - vap, "vapour {vap}, water {}", w.total());
+    assert_eq!(ledger(&w), 0);
+}
+
+/// A block that went part way to vapour, melted, and found no place for its water (`refreeze`), then sits a
+/// second in freezing dry air: it still goes as what was poured and what was booked, no water made (the review).
+#[test]
+fn a_refrozen_block_in_freezing_dry_air_keeps_the_ledger() {
+    let mut g = Box3::new(3, 3, 3);
+    (g.air, g.humid) = ((-10.0, ATM), Some(0.0));
+    g.set(1, 1, 0, true);
+    g.ice.push((1, 1, 0));
+    let mut w = stored(&g);
+    w.watch_ice(col(1, 1), 0);
+    for _ in 0..100 {
+        let cells = w.cool(&g, 600.0);
+        apply(&mut g, &mut w, cells);
+    }
+    assert!(w.ice_melted(col(1, 1), 0).unwrap() > 0.2 * U as f64);
+    g.air = (10.0, ATM);
+    let (c, z, units) = loop {
+        w.cool(&g, 60.0);
+        if let Some(t) = w.thawed.pop() {
+            break t;
+        }
+    };
+    w.refreeze(c, z, units);
+    assert_eq!(ledger(&w), 0, "refrozen");
+    // a long second (a time warp's): what one step would sublimate off the last of a cube is many units
+    g.air = (-10.0, ATM);
+    let cells = w.cool(&g, 1e6);
+    apply(&mut g, &mut w, cells);
+    assert!(g.ice.is_empty() && w.total() == units, "poured {} of {units}", w.total());
+    assert_eq!(ledger(&w), 0);
+}
+
 /// A sea in a box: the bed at z < 3, the generated sea up to 4 7/8 (the cell the bake's sheet takes is 4), its
 /// middle column stored and the ring round it the open sea's.
 fn sea(air: f64) -> (Box3, Liquids) {

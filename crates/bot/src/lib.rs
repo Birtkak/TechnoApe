@@ -394,7 +394,7 @@ impl Bot {
                     }
                     self.animals.extend(seen.into_iter().map(|a| (a.id, a)));
                 }
-                // (what burns, for the report's felt temperature by the client's rule: ADR 0249)
+                // (what burns, for the report's felt temperature by the client's rule: ADR 0250)
                 Recv::Msg(ToClient::Fires(v)) => {
                     if let Some(w) = self.world.as_mut() {
                         for (b, on) in v {
