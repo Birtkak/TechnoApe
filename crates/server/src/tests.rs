@@ -5608,6 +5608,7 @@ fn an_eruption_tells_the_clients_in_sight_each_second_and_pours_fast() {
     // and a client beyond `ERUPT_SEEN` (on another body) is not told (the review of ADR 0220: Luna heard Terra's)
     while s.world.water.chambers[k].1 {
         s.tick();
+        drain(&l);
     }
     s.world.force_eruption(s.world.bodies[0].centre).unwrap();
     let (mut away, mut open) = (0, 0);
