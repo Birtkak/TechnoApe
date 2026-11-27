@@ -239,6 +239,9 @@ pub enum ToClient {
     /// bodies that moved this tick, each its id, centre and turn (x, y, z, w); `gone` the bodies snapped into the
     /// grid or removed. Last of the variants, as `Layers`.
     Rigid { full: Vec<crate::rigid::Rigid>, poses: Vec<(u32, [f64; 3], [f64; 4])>, gone: Vec<u32> },
+    /// The chest this player has open (`Use`, lane C) as it is now, its `items::CHEST_SLOTS` slots: sent on
+    /// opening and on every tick it changes while open.
+    Chest { at: Block, slots: Vec<crate::items::Slot> },
 }
 
 /// Another player as its figure needs it (ADR 0212): the feet, the look's direction level with the ground and its
@@ -395,6 +398,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
+        ToClient::Chest { at, slots } => ok(at) && slots.len() == crate::items::CHEST_SLOTS,
         ToClient::Unedit(v) => v.iter().all(ok),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded

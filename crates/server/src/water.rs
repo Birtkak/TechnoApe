@@ -39,7 +39,7 @@ impl Server {
     /// Of each item, how many every player (online or not) and every pile holds.
     pub(super) fn held_now(&self) -> BTreeMap<u16, i64> {
         let mut h: BTreeMap<u16, i64> = BTreeMap::new();
-        let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots));
+        let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots)).chain(self.chests.values());
         for st in slots.flatten().flatten() {
             *h.entry(st.item).or_default() += st.n as i64;
         }
@@ -48,7 +48,7 @@ impl Server {
 
     /// The units of `fluid` every full bucket holds (its payload), wherever it lies (ADR 0217).
     pub(super) fn in_buckets(&self, fluid: &str) -> i64 {
-        let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots));
+        let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots)).chain(self.chests.values());
         slots.flatten().flatten().filter(|st| ITEMS.get(st.item).and_then(|d| d.full.as_ref()).is_some_and(|f| f.0 == fluid)).map(|st| st.payload as i64).sum()
     }
 

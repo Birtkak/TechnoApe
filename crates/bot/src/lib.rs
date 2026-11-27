@@ -422,6 +422,8 @@ impl Bot {
                 Recv::Msg(ToClient::Seat(_)) => {}
                 // bots stand clear of bodies for now (ADR 0226)
                 Recv::Msg(ToClient::Rigid { .. }) => {}
+                // a chest's window (lane C): `take`/`put` reach its slots by its cell, as a furnace's
+                Recv::Msg(ToClient::Chest { .. }) => {}
                 Recv::Msg(ToClient::Prospect(v, way)) => {
                     let heard: Vec<String> = v.iter().map(|(e, b)| format!("[{e:?},{:?}]", engine::ore::BANDS.get(*b as usize).unwrap_or(&"?"))).collect();
                     let said = way.map_or("null".to_string(), |b| format!("{:?}", b.text()));
@@ -654,10 +656,16 @@ impl Bot {
                 return Some(format!("{{\"bot\":\"{}\",\"slots\":[{}]}}", self.name, held.join(",")));
             }
             Cmd::Shift(..) | Cmd::Drop(..) | Cmd::Take(..) | Cmd::Put(..) | Cmd::Grab(..) => {
-                // a furnace's cell reaches its slots, any other a pile's
+                // a furnace's cell reaches its slots, a chest's its, any other a pile's
                 let pile = |d: &DVec3| {
                     let b = w.block_at(self.feet() + *d);
-                    if engine::recipes::RECIPES.furnace(w.block(b)).is_some() { Holder::Furnace(b) } else { Holder::Pile(b) }
+                    if engine::recipes::RECIPES.furnace(w.block(b)).is_some() {
+                        Holder::Furnace(b)
+                    } else if engine::blocks::BLOCKS.get(w.block(b)).is_some_and(|d| d.window.as_deref() == Some("chest")) {
+                        Holder::Chest(b)
+                    } else {
+                        Holder::Pile(b)
+                    }
                 };
                 let (from, to, n) = match c {
                     Cmd::Shift(a, b, n) => ((Holder::Ape, *a), (Holder::Ape, *b), *n),
