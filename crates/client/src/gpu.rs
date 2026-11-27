@@ -706,9 +706,9 @@ pub(crate) struct Gpu {
     pub(crate) sky_tex: wgpu::Texture,
     pub(crate) sky_view: wgpu::TextureView,
     pub(crate) sky_samp: wgpu::Sampler,
-    /// The wind sea (ADR 0255): a texel a cell, a layer a face (`WAVES_TEX` a side), filled by frame.rs `Sea`.
     /// The pipelines' cache (`PipeCache`), for those made after the start.
     pub(crate) pipes: Option<wgpu::PipelineCache>,
+    /// The wind sea (ADR 0255): a texel a cell, a layer a face (`WAVES_TEX` a side), filled by frame.rs `Sea`.
     pub(crate) waves_tex: wgpu::Texture,
     pub(crate) waves_view: wgpu::TextureView,
     /// The warp's table (`warp_view`).

@@ -48,4 +48,4 @@ saves/
 # the Studio's map exports (docs/design/studio-maps.md)
 /exports/
 # compiled GPU pipelines kept between runs (gpu.rs `PipeCache`)
-/cache/
+cache/
