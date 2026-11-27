@@ -112,6 +112,7 @@ impl Server {
                 was: DVec3::ZERO,
                 sent: None,
                 drink: None,
+                sip: 0.0,
                 laid: Vec::new(),
                 body_dig: None,
                 hold: edit::Hold::default(),
@@ -273,7 +274,7 @@ impl Server {
                         let (c, warp) = (&mut self.clients[i], self.warp);
                         if c.input.is_none() && !c.queue.is_empty() {
                             let dead = c.vitals.dead.is_some();
-                            while c.credit > -(QUEUE_MAX as i32) && queued_step(c, &mut self.world, warp, dead, &mut deaths) {
+                            while c.credit > -(QUEUE_MAX as i32) && queued_step(c, &mut self.world, warp, dead, &mut deaths, &mut self.removed) {
                                 c.credit -= 1;
                             }
                             c.player.pos = c.phys.pos.to_array();
@@ -403,7 +404,7 @@ impl Server {
                     let before = c.phys;
                     let sprinted = if sat(c, &self.world, &inp) { false } else { phys::step(&self.world, &mut c.phys, &inp, phys::DT) };
                     c.last = inp;
-                    live(c, &self.world, &before, &inp, sprinted, &mut deaths);
+                    live(c, &mut self.world, &before, &inp, sprinted, &mut deaths, &mut self.removed);
                 }
                 c.player.pos = c.phys.pos.to_array();
                 c.player.fwd = c.phys.fwd.as_vec3().to_array();
@@ -411,7 +412,7 @@ impl Server {
             } else {
                 // each step once, at most as fast as real time; a late batch catches up within CREDIT_MAX
                 c.credit = (c.credit + steps as i32).min(CREDIT_MAX);
-                while c.credit > 0 && queued_step(c, &mut self.world, self.warp, dead, &mut deaths) {
+                while c.credit > 0 && queued_step(c, &mut self.world, self.warp, dead, &mut deaths, &mut self.removed) {
                     c.credit -= 1;
                 }
                 c.player.pos = c.phys.pos.to_array();
@@ -995,7 +996,7 @@ impl Server {
 /// something solid hard enough, and a step of hunger. Creative has neither: nothing drains, nothing hurts.
 /// A death's line for everyone goes to `deaths`.
 /// Takes client `c`'s next queued step, if any (`dead`: as it was when the tick's steps began).
-fn queued_step(c: &mut Client, world: &mut World, warp: u64, dead: bool, deaths: &mut Vec<String>) -> bool {
+fn queued_step(c: &mut Client, world: &mut World, warp: u64, dead: bool, deaths: &mut Vec<String>, removed: &mut i64) -> bool {
     let Some((seq, mut inp)) = c.queue.pop_front() else { return false };
     // at the client's time when it is near this clock (it predicted the step then), else at this one
     let near = 2.0 * warp as f64; // two seconds of real time
@@ -1013,7 +1014,7 @@ fn queued_step(c: &mut Client, world: &mut World, warp: u64, dead: bool, deaths:
     let before = c.phys;
     let sprinted = if sat(c, world, &inp) { false } else { phys::step_at(world, &mut c.phys, &inp, phys::DT) };
     c.last = inp;
-    live(c, world, &before, &inp, sprinted, deaths);
+    live(c, world, &before, &inp, sprinted, deaths, removed);
     (c.acked, c.player.pitch) = (seq, inp.pitch);
     true
 }
@@ -1034,7 +1035,7 @@ fn sat(c: &mut Client, world: &World, inp: &Input) -> bool {
     true
 }
 
-fn live(c: &mut Client, world: &World, before: &phys::Player, inp: &Input, sprinted: bool, deaths: &mut Vec<String>) {
+fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, sprinted: bool, deaths: &mut Vec<String>, removed: &mut i64) {
     let (now, hit) = vitals::impact(c.was, before, &c.phys, phys::DT);
     c.was = now;
     if c.creative {
@@ -1091,13 +1092,27 @@ fn live(c: &mut Client, world: &World, before: &phys::Player, inp: &Input, sprin
         deaths.extend(c.vitals.dead.clone());
     }
     // the use button held with a truly empty hand on fresh water within reach (ADR 0145)
-    // shortcut: a mouthful takes no water from the world; the ledger counts it once the water cycle gives it back
+    // a mouthful is the cell's water: a step's part of a unit, a whole unit taken when the sip runs short
+    // (booked as removed, as a bucket's is); a cell drunk dry gives no more
     // (death lets go, whatever killed: a command, an impact, thirst)
     if c.vitals.dead.is_some() {
         c.drink = None;
     }
     let empty = c.slots.get(c.hand as usize).copied().flatten().is_none();
-    if c.drink.is_some_and(|(b, fresh)| fresh && empty && world.block_centre(b).distance(c.phys.pos) <= items::BENCH_REACH) {
+    let Some((b, true)) = c.drink else { return };
+    if !empty || c.vitals.thirst >= vitals::MAX as f64 || world.block_centre(b).distance(c.phys.pos) > items::BENCH_REACH {
+        return;
+    }
+    // (what the step gives, so topping up a bar nearly full costs its part only)
+    let cost = vitals::DRINK.min(vitals::MAX as f64 - c.vitals.thirst) / vitals::MAX as f64 * vitals::BAR_UNITS;
+    if c.sip < cost {
+        let World { bodies, edits, water, sky, time, .. } = world;
+        let took = water.scoop(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(b), b.pos.z, 1);
+        *removed += took;
+        c.sip += took as f64;
+    }
+    if c.sip >= cost {
+        c.sip -= cost;
         c.vitals.drink();
     }
 }

@@ -243,8 +243,8 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
 - Creative has neither need: nothing drains, nothing hurts (creative flight is immune), the bars are not drawn [0040].
   Survival shows the bars instead of the word SURVIVAL over the hotbar [0040].
 - Until food exists: `/heal`, `/feed [points]` (`/feed 0` empties hunger), `/hurt <points>` (survival only) [0040].
-  Low thirst's "slower digging", heat's "half again faster" (warmth, needs step 5), a mouthful taking water from the
-  ledger, and a salt bit per column when water is carried far are not built [0145].
+  Low thirst's "slower digging", heat's "half again faster" (warmth, needs step 5) and a salt bit per column when
+  water is carried far are not built [0145]; a mouthful takes its water from the world [0244].
 - The overlay (`hud::vitals`): two panes of the HUD's glass over the hotbar, health left, hunger right, 32 px high,
   smooth bars as above; a lost point flashes white for 0.6 s; health at 4 or less pulses and turns its corners the
   warning colour; empty hunger is outlined in it. Follows the interface scale and high contrast. F3's Player group has
@@ -271,6 +271,17 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
   holding the button to eat on; the creatures that give meat (the next step: hurting animals). Known: a save
   from before 0210 left starving at the old floor (hunger 0, health 1) dies about 10 s after the load unless it eats;
   a food eaten at 19.9 hunger is spent for 0.1 point, and a right click at full hunger does nothing, unsaid.
+
+### Drinking takes its water from the world [0244, 2026-11-27]
+- A full thirst bar is `vitals::BAR_UNITS` = 8 of the water's units (`liquid::U` = 4,096 a cubic metre): about 2 litres,
+  two thirds of a day's need, as a bar lasts two thirds of a day. A drinking step costs its part of that for the thirst
+  it gives (a nearly full bar tops up for its part only); when the client's sip (`Client::sip`, water drunk ahead)
+  runs short one whole unit is scooped from the held cell (`Liquids::scoop`, the bucket's path) and booked as
+  `removed`, so the water ledger stays exact. A cell drunk dry gives no more. Full from empty: 8 units in 2 s.
+- The sip (under a unit, already booked) is not saved and not in the state hash: a load or a replay from a save
+  mid-drink scoops its next unit a few steps earlier than the live server did.
+- Open: the drunk water comes back only as the ape's need; sweat, breath and urine as water to the air and ground
+  (the water cycle's own) are not built.
 
 ## Death and what it costs
 

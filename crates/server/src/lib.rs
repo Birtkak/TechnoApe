@@ -283,6 +283,9 @@ struct Client {
     /// The water cell the use button is held on (`ToServer::Drink`) and whether it holds fresh water, judged
     /// once when the cell comes (`Server::hold_drink`); not saved, let go on death.
     drink: Option<(Block, bool)>,
+    /// Water units drunk ahead of the thirst they give (a step takes a part of a unit; a whole one is taken
+    /// from the cell when this runs short). Not saved: under a unit, already booked as removed.
+    sip: f64,
     /// The survival dig it holds (ADR 0034), on the server's clock.
     hold: edit::Hold,
     /// The animals as this client was last told of them (ADR 0083).
