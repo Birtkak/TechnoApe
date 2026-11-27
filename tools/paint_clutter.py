@@ -475,7 +475,7 @@ light = { point = "flame", colour = "lamp", strength = 0.7 }
 
 
 def campfire():
-    """The cooking fire as a block's model (ADR 0250): eight worn stones in a ring a little under a block wide, a bed
+    """The cooking fire as a block's model (ADR 0251): eight worn stones in a ring a little under a block wide, a bed
     of embers in it and four sticks leaning in over it. Its `working` state: fire and smoke from the middle, the
     furnace's sound, a warm light (the points are in the model's voxels, 4 px each)."""
     m = Model("campfire", w=128)
@@ -487,7 +487,7 @@ def campfire():
         m.box((x, 1, z), (10, 2, 2), rock("twig", ("fire stick", k)), (0, t, 25))
     files = m.write("stone", "a ring of stones round embers and crossed sticks")
     path = OUT / "campfire.toml"
-    path.write_text(path.read_text(encoding="utf-8").replace("clutter, ADR 0082", "a block's model, ADR 0250") + """
+    path.write_text(path.read_text(encoding="utf-8").replace("clutter, ADR 0082", "a block's model, ADR 0251") + """
 # the middle of the sticks, and over them (ADR 0050)
 [[point]]
 name = "flame"

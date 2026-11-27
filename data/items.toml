@@ -131,7 +131,7 @@ name = "raw meat"
 look = "clay"
 feeds = 3
 
-# Raw meat cooked at a fire (a `melt` of data/recipes.toml, ADR 0250): about twice the food (needs.md "Food").
+# Raw meat cooked at a fire (a `melt` of data/recipes.toml, ADR 0251): about twice the food (needs.md "Food").
 [[item]]
 name = "cooked meat"
 look = "mud"

@@ -4473,7 +4473,7 @@ fn furnace_of(s: &Server, at: Block) -> engine::furnace::Furnace {
     s.furnaces.get(&key(at)).cloned().unwrap_or_default()
 }
 
-/// ADR 0250: a cooking fire fed a log burns with nothing in it to cook; the world knows the cell burns (what the
+/// ADR 0251: a cooking fire fed a log burns with nothing in it to cook; the world knows the cell burns (what the
 /// felt temperature's rays see), and forgets it when the fire is out.
 #[test]
 fn a_campfire_burns_its_log_and_the_world_knows_it() {
@@ -6126,3 +6126,103 @@ fn a_meteorite_strikes_digs_its_crater_and_throws_ejecta() {
     assert!((50.0..72.0).contains(&(s.world.block_centre(*at) - pole).length()), "60 m ahead");
 }
 
+
+/// Stored fluid past WATER_RANGE is seen from afar (far water): a player who rose 1 km over the lava they poured
+/// is sent its coarse copy, 4 x 4 columns a cell at the lava's surface, and the whole tile is taken back; back
+/// down, the whole tile comes again.
+#[test]
+fn far_lava_is_sent_as_a_coarse_copy_and_the_whole_tile_comes_back_near() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let b = s.world.bodies.clone();
+    let b = &b[0];
+    let sea = b.radius - engine::world::SEA_DEPTH;
+    let d = (0..2000)
+        .map(|k| {
+            let z = 1.0 - 2.0 * (k as f64 + 0.5) / 2000.0;
+            let t = k as f64 * 2.4;
+            DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
+        })
+        .find(|&d| b.height(d) > sea + 3.0)
+        .expect("the planet has land");
+    // a pit 6 x 6 and one deep: it holds a whole cell of 4 x 4 columns wherever it lies
+    let top = s.world.air_over_ground(0, d);
+    for (di, dj) in (-3..=2).flat_map(|i| (-3..=2).map(move |j| (i, j))) {
+        let c = Block { pos: top.pos + glam::IVec3::new(di, dj, -1), ..top };
+        s.world.set_block(c, 0);
+        s.world.regap(c);
+    }
+    let at = Block { pos: top.pos + glam::IVec3::new(0, 0, -1), ..top };
+    let lava = engine::fluids::FLUIDS.kind("lava").unwrap();
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Move { pos: s.world.block_centre(top).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Creative(true));
+    l.send(ToServer::Chat("/fluid lava".into()));
+    for seq in 1..=18 {
+        l.send(ToServer::Bucket { seq, at, fill: false });
+    }
+    for _ in 0..3000 {
+        s.tick();
+        drain(l);
+        if s.world.water.awake() == 0 {
+            break;
+        }
+    }
+    s.tick();
+    drain(l);
+    let lit: Vec<Col> = s.world.water.all().iter().map(|w| w.0.tile()).collect();
+    assert!(!lit.is_empty() && lit.iter().all(|t| s.water_seen(0).contains(t)), "the client holds the lava's tiles");
+    let near = s.clients[0].player.pos;
+    let up = DVec3::from_array(near).normalize();
+    l.send(ToServer::Move { pos: (DVec3::from_array(near) + up * 1000.0).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    let mut far: Vec<(Col, Vec<(u8, f32, u8)>)> = Vec::new();
+    for _ in 0..=2 * FAR_TICKS {
+        s.tick();
+        far.extend(drain(l).into_iter().filter_map(|m| if let ToClient::FarWater(v) = m { Some(v) } else { None }).flatten());
+    }
+    let cells: Vec<(u8, f32, u8)> = far.iter().filter(|f| lit.contains(&f.0)).flat_map(|f| f.1.clone()).collect();
+    assert!(!cells.is_empty(), "the far copy holds the lava: {far:?}");
+    let z = at.pos.z as f32;
+    assert!(cells.iter().all(|c| c.2 == lava && c.1 > z && c.1 < z + 1.0), "at the lava's surface, in the pit's layer {z}: {cells:?}");
+    assert!(lit.iter().all(|t| !s.water_seen(0).contains(t)), "the whole tiles are taken back");
+    l.send(ToServer::Move { pos: near, fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    for _ in 0..5 {
+        s.tick();
+        drain(l);
+    }
+    assert!(lit.iter().all(|t| s.water_seen(0).contains(t)), "near again, the whole tiles come back");
+}
+
+/// Far water's cost (`cargo test --profile play -p server far_water_cost -- --ignored --nocapture`): one `send_far`
+/// round to a client 1 km over 1,536 far tiles of a flood (every tile of the small planet, a third of their columns wet) (first round: every copy built; then: nothing new), and
+/// the bytes.
+#[test]
+#[ignore]
+fn far_water_cost() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, _) = on_land(&s);
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Move { pos: (pole * 10.0).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    drain(l);
+    let g_cols: Vec<Col> = (0..1536i32).flat_map(|k| { let t = Col::new(0, (k % 6) as u8, (k / 6) % 16, (k / 96) % 16); (0..TILE * TILE).step_by(3).map(move |m| Col::new(0, t.face(), t.i() * TILE + m % TILE, t.j() * TILE + m / TILE)) }).collect();
+    for &c in &g_cols {
+        let floor = engine::liquid::Ground::gaps(&s.world.ground(), c).last().unwrap().0;
+        s.world.water.set_column(&(c, vec![(floor, engine::liquid::OPEN, U / 2)]));
+    }
+    s.water_changed(&g_cols);
+    for round in 0..4 {
+        let t = std::time::Instant::now();
+        s.send_far();
+        let ms = t.elapsed().as_secs_f64() * 1e3;
+        let bytes: usize = drain(l).iter().map(|m| postcard::to_allocvec(m).unwrap().len()).sum();
+        let (t, mut ticks, mut most) = (std::time::Instant::now(), 0, 0.0f64);
+        while !s.far_queue.is_empty() {
+            let b = std::time::Instant::now();
+            s.build_far();
+            (ticks, most) = (ticks + 1, most.max(b.elapsed().as_secs_f64() * 1e3));
+        }
+        eprintln!("round {round}: send {ms:.2} ms, {bytes} bytes; then {ticks} ticks' build_far, the longest {most:.2} ms, {:.1} ms in all", t.elapsed().as_secs_f64() * 1e3);
+    }
+}

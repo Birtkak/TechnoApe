@@ -19,7 +19,7 @@ pub const RAYS: usize = 384;
 /// before rays read 17 C at 60 m from a lake's edge in air at 15 C); a longer reach or a coarser far march when a
 /// glowing sight farther off matters.
 pub const RAY_REACH: f64 = 48.0;
-/// The emissivity a burning open fire's cell is seen with (ADR 0250): a wood fire's flame and embers fill little of
+/// The emissivity a burning open fire's cell is seen with (ADR 0251): a wood fire's flame and embers fill little of
 /// its cell and its flame is thin, so a cell of it radiates about a third of a black body at the fire's heat.
 pub const FLAME_EPS: f64 = 0.3;
 /// The cells one ray looks at, at most (48 m across the grid's three axes takes up to 83).
@@ -175,7 +175,7 @@ impl World {
             looked += 1;
             *probes += 1;
             let m = self.block(cell);
-            // a burning open fire's flame (ADR 0250), at its furnace's top heat
+            // a burning open fire's flame (ADR 0251), at its furnace's top heat
             if !self.fires.is_empty() && self.fires.contains(&cell) {
                 if let Some(f) = crate::recipes::RECIPES.furnace(m).filter(|f| f.open) {
                     return Some((f.top as f64, FLAME_EPS));
@@ -492,7 +492,7 @@ mod tests {
         w.block_centre(c) - up * 0.5 + up * h
     }
 
-    /// ADR 0250: a burning cooking fire warms who sits by it, its flame seen by the rays at the fire's top heat; out,
+    /// ADR 0251: a burning cooking fire warms who sits by it, its flame seen by the rays at the fire's top heat; out,
     /// it is a stone like any other. Two metres off it is felt, ten off hardly.
     #[test]
     fn a_burning_campfire_warms_who_sits_by_it() {

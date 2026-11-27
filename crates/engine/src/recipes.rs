@@ -109,7 +109,7 @@ pub struct FurnaceDef {
     pub top: f32,
     pub rise: f32,
     pub fall: f32,
-    /// An open fire (the cooking fire, ADR 0250): its fuel burns with or without work, for warmth and light, and
+    /// An open fire (the cooking fire, ADR 0251): its fuel burns with or without work, for warmth and light, and
     /// its flame radiates at its `top` (`World::fires`); a closed furnace burns only while it works.
     pub open: bool,
 }

@@ -540,6 +540,7 @@ impl App {
                     for (t, cols) in &v {
                         let was = self.world.water.wet(*t);
                         self.world.water.set_tile(*t, cols);
+                        self.water.whole(*t);
                         if was != self.world.water.wet(*t) {
                             // the chunks' sea leaves this tile out, or covers it again
                             self.streamer.touch_tile(&self.world, *t);
@@ -547,6 +548,16 @@ impl App {
                         ts.push(*t);
                     }
                     self.water.update(&self.world, &ts, self.start.elapsed().as_secs_f32());
+                }
+                Recv::Msg(ToClient::FarWater(v)) => {
+                    let now = self.start.elapsed().as_secs_f32();
+                    for (t, cells) in &v {
+                        if self.water.set_far(&mut self.world, *t, cells) {
+                            self.streamer.touch_tile(&self.world, *t);
+                        }
+                    }
+                    let ts: Vec<engine::liquid::Col> = v.iter().map(|w| w.0).collect();
+                    self.water.update(&self.world, &ts, now);
                 }
                 Recv::Msg(ToClient::Air(h)) => self.air = Some(h),
                 Recv::Msg(ToClient::Sky { t, all, changed }) => self.sky.take(t, all, changed),
@@ -580,7 +591,7 @@ impl App {
                 Recv::Msg(ToClient::Fires(v)) => {
                     for (b, on) in v {
                         self.models.set_state(b, on.then_some("working"));
-                        // (what the felt temperature's rays see burn, ADR 0250)
+                        // (what the felt temperature's rays see burn, ADR 0251)
                         if on {
                             self.world.fires.insert(b);
                         } else {

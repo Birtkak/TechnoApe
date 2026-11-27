@@ -394,7 +394,7 @@ impl Bot {
                     }
                     self.animals.extend(seen.into_iter().map(|a| (a.id, a)));
                 }
-                // (what burns, for the report's felt temperature by the client's rule: ADR 0250)
+                // (what burns, for the report's felt temperature by the client's rule: ADR 0251)
                 Recv::Msg(ToClient::Fires(v)) => {
                     if let Some(w) = self.world.as_mut() {
                         for (b, on) in v {
@@ -429,6 +429,12 @@ impl Bot {
                         for (t, cols) in &v {
                             w.water.set_tile(*t, cols);
                         }
+                    }
+                }
+                // a far tile's coarse copy takes the whole one back (ADR 0250)
+                Recv::Msg(ToClient::FarWater(v)) => {
+                    if let Some(w) = self.world.as_mut() {
+                        v.iter().for_each(|(t, _)| w.water.set_tile(*t, &[]));
                     }
                 }
                 Recv::Empty => return self.heard.elapsed() < SILENT,

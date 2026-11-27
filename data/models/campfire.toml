@@ -1,4 +1,4 @@
-# A draft campfire (Claude's, listed in data/drafts.txt): a block's model, ADR 0250. Painted
+# A draft campfire (Claude's, listed in data/drafts.txt): a block's model, ADR 0251. Painted
 # boxes at 32 px a metre (a ring of stones round embers and crossed sticks); made by tools/paint_clutter.py.
 colours = ["stone"]
 

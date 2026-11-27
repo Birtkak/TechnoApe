@@ -98,12 +98,21 @@ const CREDIT_MAX: i32 = 12;
 /// the server falling behind (ADR 0020).
 const WATER_BUDGET: usize = 60_000;
 /// Water tiles go to a client within this distance (m), nearest first, about this many bytes a tick.
-/// shortcut: far water is not sent, so a flood out of reach is not seen from orbit; a coarse far copy when
-/// views from orbit show water. 256 m, not 128: an eruption's lava watched from over the cone lay out of reach
+/// Past it a coarse copy goes out (`send_far`, ADR 0250). 256 m, not 128: an eruption's lava watched from over the cone lay out of reach
 /// (F9 2026-11-26_14-53-31); nearest first, so a burst of far tiles waits behind the near ones. Its cost is a row of
 /// docs/perf-debt.md (4 times the tiles a client is sent, keeps and the tide meshes again).
 const WATER_RANGE: f64 = 256.0;
 const WATER_BYTES: usize = 16 * 1024;
+/// How often (ticks: 5 s) stored water past WATER_RANGE goes to a client as a coarse copy (`ToClient::FarWater`).
+const FAR_TICKS: u64 = 100;
+/// A whole tile a client holds is taken back, its coarse copy sent instead, past this many WATER_RANGEs: a player on
+/// the edge does not swap one back and forth.
+const FAR_EVICT: f64 = 1.25;
+/// At most this many bytes of coarse copies a client a round; the rest waits for the next.
+const FAR_BYTES: usize = 64 * 1024;
+/// The time a tick may spend making far copies (`build_far`, ms; about 0.2 ms a tile with a third of it wet, play build):
+/// a big far flood's copies are made over a few seconds, not in one tick.
+const FAR_BUILD_MS: f64 = 2.0;
 
 /// Cells in one `ToClient::Edits`: about 1 MB, far under the TCP frame limit (16 MB, about 1.7 M cells).
 const EDITS_PART: usize = 100_000;
@@ -264,6 +273,8 @@ struct Client {
     water: u32,
     /// The version of each water tile this client has (`Server::tiles`).
     tiles: FxMap<Col, u64>,
+    /// The version of each water tile whose coarse copy this client was last sent (`send_far`).
+    far: FxMap<Col, u64>,
     /// The answers to this tick's edits, sent after its `Edits`.
     done: Vec<(u32, bool)>,
     /// The inventory changed this tick (or the player just joined).
@@ -363,6 +374,13 @@ pub struct Server {
     pub water_bytes: u64,
     /// Every water tile that ever changed: the tick it last changed (its version) and its centre.
     tiles: FxMap<Col, (u64, DVec3)>,
+    /// Far tiles' coarse copies (`send_far`) by the version they were made of, and their bytes on the wire: made once
+    /// for every client.
+    far_built: FxMap<Col, (u64, Vec<(u8, f32, u8)>, usize)>,
+    /// Tiles a client is due a copy of that is not made yet, in the order they fell due (nearest a client first):
+    /// `build_far` makes them a few a tick from the front; a tile is in it once.
+    far_queue: VecDeque<Col>,
+    far_queued: FxMap<Col, ()>,
     /// The same tiles by the cell of WATER_RANGE their centre is in: a client looks only at the 27 cells
     /// around its own, not at every tile that ever changed. shortcut: both only grow (a few dozen bytes a
     /// tile); forget tiles back at their generated water when a long-running server's memory shows them.
