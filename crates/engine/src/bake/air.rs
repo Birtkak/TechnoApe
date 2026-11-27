@@ -112,8 +112,9 @@ pub struct Params {
     pub k_side: f32,
     /// The pressure push's share of the real one (ADR 0264): the world's equator and pole are 6 km apart, not Earth's
     /// 10,000 km, so their contrast pushes the air about a thousand times harder than Earth's; at the real push the
-    /// sea's wind is held at the 30 m/s clamp. 0.05 gives the sea about Earth's 5 to 6 m/s mean (p95 about 11), the
-    /// poles about as the bands left them. A declared rule of the world, as the heat's pace is.
+    /// sea's wind is held at the 30 m/s clamp. Stated for the 4 km planet's radius (`PUSH_AT`) and scaled with the body's,
+    /// so every size feels the same push (the developer, 2026-11-27); 0.0335 gives the 8 km planet's sea 4.9 m/s mean
+    /// (p95 11), its poles colder than the bands left them. A declared rule of the world, as the heat's pace is.
     pub push_scale: f32,
 }
 
@@ -173,7 +174,7 @@ impl Default for Params {
             z0_land: 0.03,
             k_mix: 5.0,
             k_side: 50.0,
-            push_scale: 0.05,
+            push_scale: 0.0335,
         }
     }
 }
@@ -267,6 +268,9 @@ fn basis(up: DVec3) -> (DVec3, DVec3) {
     let e = DVec3::Z.cross(up).try_normalize().unwrap_or(DVec3::X);
     (e, up.cross(e))
 }
+
+/// The radius, m, `Params::push_scale` is stated for (the 4 km planet's).
+const PUSH_AT: f64 = 3900.0;
 
 fn sat_g(p: &Params, t: f32) -> f32 {
     p.sat0 * (p.sat_k * t.clamp(-60.0, 50.0)).exp()
@@ -630,6 +634,24 @@ impl Air {
         });
     }
 
+    /// Takes a coarser grid's wind (ADR 0264): each column the wind of its `parent` column of `from`, laid on its own
+    /// east and north; with the bands, nothing (their wind settles in minutes).
+    pub fn take_wind(&mut self, from: &Air, parent: &[usize]) {
+        if !(self.p.momentum && from.p.momentum) {
+            return;
+        }
+        for c in 0..self.n {
+            let (p, (ex, ey)) = (parent[c], basis(self.dir[c]));
+            let (px, py) = basis(from.dir[p]);
+            for k in 0..LAYERS {
+                let (i, j) = ((c * LAYERS + k) * 2, (p * LAYERS + k) * 2);
+                let v = px * from.vel[j] as f64 + py * from.vel[j + 1] as f64;
+                (self.vel[i], self.vel[i + 1]) = (v.dot(ex) as f32, v.dot(ey) as f32);
+            }
+        }
+        self.draw();
+    }
+
     /// Each edge's wind per layer, the mean of its two columns' (`vel`) along its normal: ungated, as the gate blocks
     /// what the wind carries (`carry`), not the wind's state, or a hillside would take its share every step.
     fn draw(&mut self) {
@@ -650,8 +672,8 @@ impl Air {
     /// pressure gradient, turned by the spin and mixed and dragged, then each edge's wind is the mean of its two columns' along its normal (the ground's gate lets through its share of what it
     /// carries, `carry`).
     /// - **Pressure:** hydrostatic under a rigid lid at the top of the grid: the pressure over the lid's at a layer's
-    ///   middle, over the air's density, is -(g/T0) times the heat (theta, K over any reference) the column holds over
-    ///   it, sum of theta h; so a warm column's surface air is low and air flows in at the bottom and out aloft. Its
+    ///   middle, over the air's density, is -(g/T0) times the heat (theta over T0, K) the column holds over
+    ///   it, sum of (theta - T0) h; so a warm column's surface air is low and air flows in at the bottom and out aloft. Its
     ///   column mean is taken off each column's push (the lid carries no flow of the whole column: the air does not
     ///   pile up). The gradient across a column is Green-Gauss over its edges.
     /// - **Coriolis:** -2 Omega x V turned exactly through the step (a rotation by f dt about the local up), stable at
@@ -667,21 +689,24 @@ impl Air {
         debug_assert_eq!(self.vel.len(), self.wind.len(), "two edges a column");
         let (n, r) = (self.n, self.r);
         let vel = &self.vel;
-        // the heat over each layer's middle, sum of theta h (the lid's pressure less this, times g / T0)
+        // the heat over each layer's middle, sum of (theta - T0) h (the lid's pressure less this, times g / T0)
         let over: Vec<[f32; LAYERS]> = (0..n)
             .into_par_iter()
             .map(|c| {
                 let mut s = [0f32; LAYERS];
                 let mut above = 0f32;
                 for k in (0..LAYERS).rev() {
-                    let (t, h) = (theta[c * LAYERS + k], thick[c * LAYERS + k]);
+                    // the heat over T0's, which the pressure's hydrostatic part (g z, dropped) balances: over any other
+                    // reference a column's thinner surface layer on high ground would push it along the slope
+                    let (t, h) = (theta[c * LAYERS + k] - (T0 - 273.15), thick[c * LAYERS + k]);
                     s[k] = above + 0.5 * t * h;
                     above += t * h;
                 }
                 s
             })
             .collect();
-        let gk = (p.g / T0 * p.push_scale) as f64;
+        // the share is stated for a body of PUSH_AT m; a larger one's equator-to-pole contrast spreads over more ground
+        let gk = (p.g / T0 * p.push_scale) as f64 * r / PUSH_AT;
         let new: Vec<[f32; LAYERS * 2]> = (0..n)
             .into_par_iter()
             .map(|c| {
@@ -1419,6 +1444,54 @@ mod tests {
         assert!(summer.3 > 1.3 * winter.3, "south westerlies: its winter {} its summer {}", summer.3, winter.3);
     }
 
+    /// Air of one heat over hills, the heat the pressure is reckoned from (T0), is pushed nowhere: a column's surface
+    /// layer is thinner over high ground, and its heat over a reference that is not the air's own would push it
+    /// along the slope (ADR 0264).
+    #[test]
+    fn air_at_the_reference_heat_rests_over_hills() {
+        let (g, w) = test_world(48, 3900.0);
+        assert!(g.iter().any(|&h| h > 50.0), "hills");
+        let mut a = Air::new(48, 3900.0, g, w, Params::default());
+        a.theta.iter_mut().for_each(|t| *t = 288.0 - 273.15);
+        a.momentum(10.0);
+        let most = a.vel.iter().fold(0f32, |m, v| m.max(v.abs()));
+        assert!(most < 1e-4, "pushed to {most} m/s in a step");
+    }
+
+    /// A fine grid handed a coarse one's wind (the bake's coarse year, ADR 0264) blows as the coarse one did, not from
+    /// rest.
+    #[test]
+    fn a_fine_grid_takes_the_coarse_ones_wind() {
+        let r = 3900.0;
+        let (g, w) = test_world(24, r);
+        let mut coarse = Air::new(24, r, g, w, Params::default());
+        for _ in 0..12 * 90 {
+            coarse.step(20.0);
+        }
+        let (g, w) = test_world(48, r);
+        let mut fine = Air::new(48, r, g, w, Params::default());
+        let gc = cube::Grid::new(24, r);
+        let parent: Vec<usize> = (0..fine.n).map(|c| gc.locate(fine.dir[c]) as usize).collect();
+        fine.take_wind(&coarse, &parent);
+        let mean = |a: &Air| (0..a.n).map(|c| { let (e, n) = a.surface_wind(c); (e * e + n * n).sqrt() }).sum::<f32>() / a.n as f32;
+        let (cm, fm) = (mean(&coarse), mean(&fine));
+        assert!(cm > 2.0 && (fm / cm - 1.0).abs() < 0.1, "coarse {cm} m/s, fine {fm}");
+    }
+
+    /// The push's share scales with the radius (ADR 0264): the same heat from equator to pole pushes the air of a
+    /// planet twice the size as hard, not half as hard, so every size's sea gets the same wind.
+    #[test]
+    fn a_larger_planets_air_is_pushed_as_hard() {
+        let mean = |r: f64| {
+            let (g, w) = test_world(24, r);
+            let mut a = Air::new(24, r, g, w, Params::default());
+            a.step(10.0);
+            (0..a.n).map(|c| { let (e, n) = a.surface_wind(c); (e * e + n * n).sqrt() }).sum::<f32>() / a.n as f32
+        };
+        let (small, large) = (mean(3900.0), mean(7800.0));
+        assert!(small > 0.0 && (large / small - 1.0).abs() < 0.1, "4 km {small} m/s after a step, 8 km {large}");
+    }
+
     /// A grid restored from its kept state steps on as the one that ran, to the bit (a save, a recording's replay).
     #[test]
     fn a_restored_grid_steps_on_to_the_bit() {
@@ -1441,8 +1514,9 @@ mod tests {
     /// ten days to stir up; the bake runs a year.
     #[test]
     fn the_wind_by_its_forces_blows_over_the_sea_as_earths() {
-        let (g, w) = test_world(48, 3900.0);
-        let mut a = Air::new(48, 3900.0, g, w, Params::default());
+        // on the 8 km planet's radius, new worlds' (ADR 0265; a smaller one's air blows weaker)
+        let (g, w) = test_world(48, 7800.0);
+        let mut a = Air::new(48, 7800.0, g, w, Params::default());
         let (mut sea, mut land) = (Vec::new(), Vec::new());
         let speed = |a: &Air, c: usize| {
             let (e, n) = a.surface_wind(c);

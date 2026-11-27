@@ -220,7 +220,7 @@ impl Map {
     }
     /// The year its climate was baked over, seconds: real gravity's from version 8, else the hand-set YEAR.
     pub fn year(&self) -> f64 {
-        if self.version == VERSION || self.version == 13 || self.version == 12 || self.version == 11 || self.version == 10 || self.version == 9 || self.version == 8 { crate::world::year_of(self.n, crate::world::REAL) } else { crate::sky::YEAR }
+        if self.version == VERSION || self.version == 14 || self.version == 13 || self.version == 12 || self.version == 11 || self.version == 10 || self.version == 9 || self.version == 8 { crate::world::year_of(self.n, crate::world::REAL) } else { crate::sky::YEAR }
     }
     /// The map of a bake on plates once its `life` stage has run (`run_with`).
     fn of_life(seed: i32, n: i32, mut b: land::Bake, l: life::Life, volcanoes: Vec<volcano::Volcano>, (table, solve): (Vec<f32>, (u32, f32)), t: std::time::Instant) -> Map {
@@ -337,7 +337,7 @@ impl Map {
             || m.lakes.windows(2).any(|w| w[0].0 >= w[1].0)
             || m.tubes.iter().any(|&(c, d, r)| c as usize >= cells || !(d.is_finite() && d.abs() < 64.0) || !(r > 0.0 && r < 16.0))
             || m.volcanoes.iter().any(|v| !v.sane(cells))
-            || (m.version == VERSION || m.version == 13 || m.version == 12 || m.version == 11 || m.version == 10) != (m.table.len() == cells)
+            || (m.version == VERSION || m.version == 14 || m.version == 13 || m.version == 12 || m.version == 11 || m.version == 10) != (m.table.len() == cells)
             || m.table.iter().any(|t| !t.is_finite());
         // Luna's maps (`luna::VERSION`) hold no rock provinces: her rock is her kinds' (`Map::rock`); a Terra map's
         // are Terra's; a planet's crust (`mars::VERSION`) and an icy body's (`icy::VERSION`) have none yet (their
@@ -1181,6 +1181,10 @@ mod tests {
             let g = grid::Grid::new(m.m as usize, 1.0);
             let lat = |c: usize| g.d(c as u32).z.clamp(-1.0, 1.0).asin().to_degrees();
             let c = m.climate.as_ref().unwrap();
+            let a = c.air().unwrap();
+            let mut sp: Vec<f32> = (0..a.n).filter(|&k| a.water[k] == 1.0).map(|k| { let (e, n) = a.surface_wind(k); (e * e + n * n).sqrt() }).collect();
+            sp.sort_by(f32::total_cmp);
+            eprintln!("{name}: the map's live sea wind mean {:.2} p95 {:.2} max {:.2} m/s", sp.iter().sum::<f32>() / sp.len() as f32, sp[sp.len() * 95 / 100], sp[sp.len() - 1]);
             for pole in [1.0, -1.0] {
                 let cs: Vec<usize> = (0..g.n()).filter(|&c| lat(c) * pole > 80.0).collect();
                 let ice = cs.iter().filter(|&&c| m.biome[c] == life::ICE).count() as f64 / cs.len() as f64;
@@ -1323,6 +1327,16 @@ mod tests {
     #[test]
     fn version_10_bakes_as_before() {
         assert_eq!(format!("{:016x}", Map::bake_v10(5, 256).hash), "ac21af4bc7501ea7");
+    }
+
+    /// A map of version 14 (the bands' last, generation 22's) reads back from its bytes, the same map, its year real
+    /// gravity's: a server of such a world sends them, and its file is read at each start.
+    #[test]
+    fn a_version_14_map_reads_back_from_its_bytes() {
+        let m = Map::bake_v14(5, 256);
+        let back = Map::from_bytes(&m.to_bytes()).expect("a version 14 map reads");
+        assert_eq!((back.version, back.hash, back.climate.as_ref().map(|c| c.forces)), (14, m.hash, Some(false)));
+        assert_eq!(back.year(), crate::world::year_of(256, crate::world::REAL));
     }
 
     /// A world of each generation is kept where its map is looked for: `file_at` names the version `get_at` gives.

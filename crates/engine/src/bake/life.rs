@@ -360,6 +360,8 @@ pub fn climate(b: &Bake, p: &LifeParams) -> Year {
         }
         // the shares are cut to whole units (and on grids that do not nest, the 1536 planet's 12 cells on 8, do
         // not add up to their coarse column): the sea takes the difference, so the water's count is the year's
+        // and the coarse year's wind (ADR 0264: the forces' wind, else nothing)
+        air.take_wind(&airb, &parent);
         air.sea = airb.sea;
         air.sea += (airb.ledger() - air.ledger()) as i64;
         (air.hold, air.t) = (None, -(p.air_settle as f64) * super::air::DAY);
@@ -578,6 +580,19 @@ pub fn shares(b: &Bake, l: &Life) -> [f64; 15] {
 #[cfg(test)]
 mod air_tests {
     use super::*;
+
+    /// A new world's air starts from the bake's year with its wind (ADR 0264): the live grid at the map's state blows as
+    /// the coarse year it was handed blew, not as two days from rest (the forces take about ten to stir up).
+    #[test]
+    fn the_maps_live_air_blows_as_its_year() {
+        // the 8 km planet new worlds are (ADR 0265; the ice caps' test bakes it too)
+        let map = crate::bake::get_at(1337, crate::bodies::NEW_TERRA, crate::world::GENERATION);
+        let a = map.climate.as_ref().unwrap().air().unwrap();
+        let sea: Vec<usize> = (0..a.n).filter(|&c| a.water[c] == 1.0).collect();
+        let mean = sea.iter().map(|&c| { let (e, n) = a.surface_wind(c); (e * e + n * n).sqrt() }).sum::<f32>() / sea.len() as f32;
+        eprintln!("the map's live sea wind {mean} m/s");
+        assert!(mean > 4.0, "the map's live sea wind {mean} m/s (2.4 from two days of rest)");
+    }
 
     /// The bake runs its air twice as coarse as the live grid from generation 14 (a year of weather was 147 s of
     /// the 4 km planet's 187, 531 of the 8 km one's): half the cells a face edge on the real planets, the same

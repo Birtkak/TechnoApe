@@ -169,7 +169,7 @@ pub fn game_line(page: &str, open: Option<&str>) -> Option<String> {
 /// thing standing ahead at the spawn; `extra` is what only the page knows (a creature's model).
 pub fn try_args(page: &str, open: Option<&str>, extra: &[String]) -> Vec<String> {
     // (lines=stdin: the game runs what the Studio sends it later, `game_line`)
-    let mut v: Vec<String> = ["run=play", "onscreen=1", "save=0", "lines=stdin"].map(String::from).into();
+    let mut v: Vec<String> = ["run=play", "planet=6144", "onscreen=1", "save=0", "lines=stdin"].map(String::from).into();
     let mut acts = "0.5:say:/playmode creative".to_string();
     match (page, open) {
         ("Models", Some(n)) => v.push(format!("model={n}")),
@@ -331,7 +331,7 @@ mod tests {
     fn try_in_game_starts_a_throwaway_creative_world_with_the_open_thing_ahead() {
         let a = |page, open, extra: &[&str]| try_args(page, open, &extra.iter().map(|s| s.to_string()).collect::<Vec<_>>());
         let plain = a("Palette", None, &[]);
-        assert_eq!(plain, ["run=play", "onscreen=1", "save=0", "lines=stdin", "acts=0.5:say:/playmode creative"]);
+        assert_eq!(plain, ["run=play", "planet=6144", "onscreen=1", "save=0", "lines=stdin", "acts=0.5:say:/playmode creative"]);
         assert!(a("Models", Some("furnace"), &[]).contains(&"model=furnace".to_string()));
         assert!(a("Effects", Some("fire"), &[]).contains(&"fxplay=fire".to_string()));
         assert!(a("Structures", Some("oak"), &[]).contains(&"structure=oak".to_string()));

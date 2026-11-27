@@ -129,8 +129,9 @@ station fails on some seeds on either grid (seed 5 on 13, seed 6 on 12), a fault
 - **A world keeps the bake it was made with**; generator changes only affect new worlds. [0026]
 
 ### New worlds are the 8 km Terra or the 16 km giant [0265, 2026-11-27]
-A new world offers two sizes (the developer, 2026-11-27): Terra of 8 km, 12288 columns a face edge (the first, and what
-`run=play` and a new dedicated server make without `planet=`: `bodies::NEW_TERRA`), and "giant Terra" of 16 km, 24576.
+A new world has two sizes (the developer, 2026-11-27): Terra of 8 km, 12288 columns a face edge (the title's choice, and
+what `run=play` and a new dedicated server make without `planet=`: `bodies::NEW_TERRA`), and "giant Terra" of 16 km,
+24576, by `planet=24576` only: the title shows it once the renderer fixes its frame thread's stall (below).
 The 1, 2 and 4 km planets are no longer offered: under the wind by its forces (ADR 0264) the 4 km planet's north pole
 ran a year of 11 C and lost its ice cap, the 8 km one's held.
 - Old worlds load as they were: a save carries its own sizes (`Save::bodies`), so a 4 km world (or any) loads from the
