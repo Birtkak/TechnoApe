@@ -202,9 +202,9 @@ impl Server {
     /// The wind sea (ADR 0252) on to the world's time with the air's surface wind over each cell; the first step lays
     /// its rest state (WAVE_SPIN steps of WAVE_SPIN_S of the wind there is).
     pub(super) fn step_waves(&mut self) {
-        if let Some((_, at)) = &self.wave_spin {
-            if self.tick >= at + WAVE_SPIN_LAG {
-                let (job, _) = self.wave_spin.take().unwrap();
+        if let Some((_, at, cells)) = &self.wave_spin {
+            if self.tick >= at + WAVE_SPIN_LAG + cells / WAVE_SPIN_CELLS {
+                let (job, ..) = self.wave_spin.take().unwrap();
                 self.waves = Some(job.join().expect("the wind sea's rest state"));
                 self.wave_t = self.world.time;
             }
@@ -225,13 +225,14 @@ impl Server {
             .collect();
         if self.wave_t.is_nan() {
             let mut w = self.waves.take().unwrap();
+            let cells = w.e.len() as u64;
             let job = std::thread::spawn(move || {
                 for _ in 0..WAVE_SPIN {
                     w.step(WAVE_SPIN_S, |k| wind[k]);
                 }
                 w
             });
-            self.wave_spin = Some((job, self.tick));
+            self.wave_spin = Some((job, self.tick, cells));
             return;
         }
         waves.step(self.world.time - self.wave_t, |k| wind[k]);

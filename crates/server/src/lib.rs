@@ -121,8 +121,10 @@ const WAVE_BYTES: usize = 64 * 1024;
 const WAVE_SPIN: usize = 144;
 const WAVE_SPIN_S: f64 = 300.0;
 /// The rest state is laid on a worker (2.5 s for the 4 km planet's 30,000 sea cells) and taken back this many ticks
-/// after it was handed over, waiting if it is not done: the same tick on every run.
+/// after it was handed over, plus one a WAVE_SPIN_CELLS sea cells, waiting if it is not done: the same tick on every
+/// run, with about four times the time it takes in hand (10 s for the 4 km planet, 25 s for the 8 km one).
 const WAVE_SPIN_LAG: u64 = 100;
+const WAVE_SPIN_CELLS: u64 = 300;
 /// The time a tick may spend making far copies (`build_far`, ms; about 0.2 ms a tile with a third of it wet, play build):
 /// a big far flood's copies are made over a few seconds, not in one tick.
 const FAR_BUILD_MS: f64 = 2.0;
@@ -413,8 +415,8 @@ pub struct Server {
     pub waves: Option<engine::waves::Waves>,
     wave_cols: Vec<usize>,
     wave_t: f64,
-    /// The rest state being laid on a worker, and the tick it was handed over (`step_waves`).
-    wave_spin: Option<(std::thread::JoinHandle<engine::waves::Waves>, u64)>,
+    /// The rest state being laid on a worker, the tick it was handed over and its cells (`step_waves`).
+    wave_spin: Option<(std::thread::JoinHandle<engine::waves::Waves>, u64, u64)>,
     /// The air's ledger plus the rain it handed the rivers when this server started (`air_ledger`).
     air0: i128,
     /// Each ore body's blocks as generated: the ledger's opening (`ore_ledger`).

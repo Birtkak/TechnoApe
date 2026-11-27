@@ -78,10 +78,12 @@ fn sea_field(face: u32, gp: vec2f) -> vec4f {
     let b = g.bodies[0];
     let m = g.waves.y;
     // (clamped to the face's own cells: past them the texture holds another size's or none)
+    // shortcut: each face phases its waves in its own columns, so on the cube's 12 edges through open sea the crests
+    // step (up to Hs); blend the two faces' surfaces near an edge when a seam is seen at sea
     let c = clamp(gp / (2.0 * b.half_n) * m, vec2f(0.5), vec2f(m - 0.5));
     let t = textureSampleLevel(waves_t, cl_samp, c / g.waves.z, face, 0.0);
     let d = t.zw * 2.0 - 1.0;
-    let hs = t.x * 5.1;
+    let hs = t.x * 10.2;
     return vec4f(hs, max(hs / WAVE_STEEP, 1.0), select(vec2f(1.0, 0.0), normalize(d), length(d) > 0.01));
 }
 
@@ -102,7 +104,10 @@ fn sea_wave(face: u32, gp: vec2f, t: f32, foot: f32) -> vec3f {
         let oct = log2(lam / f.y);
         let wb = exp(-oct * oct);
         let k = 6.2831853 / lam;
-        let om = sqrt(g.waves.x * k);
+        // whole turns an hour, so the clock's hourly wrap (frame.rs) leaves no jump
+        let om = round(sqrt(g.waves.x * k) * (3600.0 / 6.2831853)) * (6.2831853 / 3600.0);
+        // shortcut: the stored water's tops (foot 1) and the chunks' sea (foot their spacing) fade different bands, so
+        // their edge can step a little where they meet; give both the chunk spacing's fade when it shows
         let fade = select(1.0 - smoothstep(0.1 * lam, 0.5 * lam, foot), 1.0, foot <= 0.0);
         for (var di = 0u; di < WAVE_DIRS; di++) {
             let th = (f32(di) + 0.37 * f32(bi)) * (6.2831853 / f32(WAVE_DIRS));
@@ -116,7 +121,10 @@ fn sea_wave(face: u32, gp: vec2f, t: f32, foot: f32) -> vec3f {
     }
     if (w2 <= 0.0) { return vec3f(0.0); }
     // the components' variance sum(a^2) / 2 is (Hs / 4)^2
-    return out * (f.x * 0.25 * sqrt(2.0 / w2));
+    // shortcut: the longest band is 32 m, so a sea higher than its steepness allows (about 1.6 m) is drawn at that,
+    // not as spikes; add longer bands when the air's storms raise such seas
+    let hs = min(f.x, 2.0 * WAVE_STEEP * 4.0 * f32(1u << (WAVE_BANDS - 1u)));
+    return out * (hs * 0.25 * sqrt(2.0 / w2));
 }
 
 fn hash1(n: u32) -> f32 {

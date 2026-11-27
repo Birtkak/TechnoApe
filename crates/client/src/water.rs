@@ -237,7 +237,7 @@ impl WaterMesh {
 }
 
 /// The wind sea as the server last told it (ADR 0252, `ToClient::Waves`): a texel a cell, a face a layer, for the
-/// GPU's `waves_tex` (`gpu::WAVES_TEX` a side): Hs in 2 cm and the peak period in 0.1 s as sent, and the direction's
+/// GPU's `waves_tex` (`gpu::WAVES_TEX` a side): Hs in 4 cm and the peak period in 0.1 s as sent, and the direction's
 /// cosine and sine along the face's +i and +j as 0.5 + 0.5 x, so the sampler's blend between cells turns it smoothly.
 #[derive(Default)]
 pub struct Sea {

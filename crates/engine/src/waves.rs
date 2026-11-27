@@ -101,12 +101,12 @@ impl Waves {
         (std::f64::consts::TAU * self.hs(k) / STEEP / self.g).sqrt()
     }
 
-    /// Sea cell k as the wire carries it (`ToClient::Waves`): Hs in 2 cm, the peak period in 0.1 s (both at most
+    /// Sea cell k as the wire carries it (`ToClient::Waves`): Hs in 4 cm (a storm's 10 m fits), the peak period in 0.1 s (both at most
     /// 255), the direction in 256ths of a turn from the face's +i toward its +j.
     pub fn sent(&self, k: usize) -> [u8; 3] {
         let q = |v: f64| v.round().clamp(0.0, 255.0) as u8;
         let a = self.d[k].dot(self.to[k][3]).atan2(self.d[k].dot(self.to[k][1]));
-        [q(self.hs(k) / 0.02), q(self.period(k) / 0.1), (a / std::f64::consts::TAU * 256.0).round().rem_euclid(256.0) as u8]
+        [q(self.hs(k) / 0.04), q(self.period(k) / 0.1), (a / std::f64::consts::TAU * 256.0).round().rem_euclid(256.0) as u8]
     }
 
     /// Whether a client told `a` of a cell is to be told `b`: Hs or the period two steps off, the direction three.
