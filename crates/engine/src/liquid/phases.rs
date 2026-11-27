@@ -25,7 +25,7 @@ use super::*;
 
 /// One standard atmosphere, Pa.
 pub const ATM: f64 = 101_325.0;
-const R_GAS: f64 = 8.314_462_618;
+pub(crate) const R_GAS: f64 = 8.314_462_618;
 const T0K: f64 = 273.15;
 /// Earth's air's heat capacity, J/(kg K), the Lewis analogy's (`flux`; its 0.622 is water's molar mass over Earth air's).
 /// shortcut: the analogy breathes Earth's air on every body (a body's own is `bodies::Gases`); pass the body's gases
