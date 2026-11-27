@@ -138,7 +138,7 @@ fn a_hole_dug_under_the_table_fills_to_it_at_the_rule_and_the_ledger_holds() {
     let a = {
         let g = w.ground();
         let mut g = g;
-        g.air = Some(Air { sky: &w.sky, t: w.time, temp: None });
+        g.air = Some(Air { sky: &w.sky, t: w.time, temp: None, humid: None });
         (g.aquifer(c).unwrap(), g.calendar())
     };
     let (aq, pace) = a;

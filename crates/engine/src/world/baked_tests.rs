@@ -2156,7 +2156,7 @@ fn air_down_a_shaft_is_the_rocks_and_at_the_ground_the_open_airs() {
     let (w, c, _) = rock_at_least(0.0);
     let b = &w.bodies[0];
     let mut g = Solid::at(&w.bodies, &w.edits, &w.sky, w.time);
-    let a = Air { sky: &w.sky, t: w.time, temp: None };
+    let a = Air { sky: &w.sky, t: w.time, temp: None, humid: None };
     g.air = Some(a);
     let ground = b.col_height(c.face(), c.i(), c.j());
     for over in [0.0, 0.25, 3.0, 40.0] {
@@ -2217,7 +2217,7 @@ fn open_water_down_a_shaft_on_rock_over_its_boiling_point_boils_dry_at_the_hand_
     let d0 = units as f64 / U as f64;
     let (ta, p, tr, walls) = {
         let mut g = Solid::at(&w.bodies, &w.edits, &w.sky, w.time);
-        g.air = Some(Air { sky: &w.sky, t: w.time, temp: None });
+        g.air = Some(Air { sky: &w.sky, t: w.time, temp: None, humid: None });
         let (ta, p) = Ground::air(&g, c, z0 as f64 + d0);
         let walls: f64 = g.neighbours(c).into_iter().flatten().map(|d| Ground::heat(&g, d, z0 as f64 + d0 * 0.5) as f64).sum();
         (ta, p, Ground::heat(&g, c, z0 as f64) as f64, walls)

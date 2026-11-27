@@ -215,6 +215,12 @@ pub trait Ground {
     fn air(&self, _c: Col, _z: f64) -> (f64, f64) {
         (AMBIENT as f64, phases::ATM)
     }
+    /// The air's humidity at layer `z` of column `c`, its vapour over what it holds saturated over liquid water, 0 to
+    /// 1 (the weather's). What ice sublimates into (`phases`); None where nothing follows it: ice under freezing air
+    /// that holds a liquid keeps, as before the air's vapour was read.
+    fn humidity(&self, _c: Col, _z: f64) -> Option<f64> {
+        None
+    }
     /// Whether cell `z` of column `c` holds water's solid (its row's `freeze` block, ice).
     fn ice(&self, _c: Col, _z: i32) -> bool {
         false
@@ -640,9 +646,10 @@ pub struct Liquids {
     /// Layers a gap may hold (`LAYERS`; a test sets fewer, `set_layers`; 0: `LAYERS`).
     most: u8,
     /// Ice blocks whose heat is followed (`phases`; placed, frozen, or touched by an edit), by (column, layer): the units
-    /// of the block melted or sublimated so far, held in it until the whole block goes. shortcut: not saved (a reload
+    /// of the block melted or sublimated so far and of those the sublimated (negative: booked already, `refreeze`),
+    /// held in it until the whole block goes. shortcut: not saved (a reload
     /// starts each block's melt again, its units kept; the server watches every ice edit again on load).
-    ice: FxMap<(Col, i32), f64>,
+    ice: FxMap<(Col, i32), (f64, f64)>,
     /// Ice blocks gone since the caller last took them, (column, layer, units): the cell is air again and `units` of
     /// water are poured there (0: it sublimated, its units are in `vapour`).
     pub thawed: Vec<(Col, i32, i64)>,
@@ -2943,13 +2950,15 @@ pub mod test_ground {
         pub heat: f32,
         /// `Ground::air` (C, Pa), everywhere.
         pub air: (f64, f64),
+        /// `Ground::humidity`, everywhere (None: not followed).
+        pub humid: Option<f64>,
         /// The cells holding ice (`Ground::ice`), solid too.
         pub ice: Vec<(i32, i32, i32)>,
     }
 
     impl Box3 {
         pub fn new(nx: i32, ny: i32, nz: i32) -> Box3 {
-            Box3 { nx, ny, nz, solid: vec![false; (nx * ny * nz) as usize], sea: None, epoch: 0, tide: Vec::new(), g: EARTH_G, heat: AMBIENT, air: (AMBIENT as f64, phases::ATM), ice: Vec::new() }
+            Box3 { nx, ny, nz, solid: vec![false; (nx * ny * nz) as usize], sea: None, epoch: 0, tide: Vec::new(), g: EARTH_G, heat: AMBIENT, air: (AMBIENT as f64, phases::ATM), humid: None, ice: Vec::new() }
         }
         /// Generation fills every column to `level` units over the terrain as it is now.
         pub fn with_sea(&mut self, level: i64) {
@@ -2983,6 +2992,9 @@ pub mod test_ground {
         }
         fn air(&self, _c: Col, _z: f64) -> (f64, f64) {
             self.air
+        }
+        fn humidity(&self, _c: Col, _z: f64) -> Option<f64> {
+            self.humid
         }
         fn ice(&self, c: Col, z: i32) -> bool {
             self.ice.contains(&(c.i(), c.j(), z))
