@@ -1,0 +1,248 @@
+//! The body felt through the eye (ADR 0263): the head bobs a little at each step and sways once a stride, dips
+//! when the feet land from a fall, and shivers in the cold. Only the first-person camera moves: aiming, digging and
+//! the shadow stay the eye's. The setting "Head bob and sway" scales it, 0 none.
+
+/// A player's walking stride on Terra at the walk (4.3 m/s): about a body height's 0.75 m a step, longer as it runs
+/// (stride ~ speed^0.6 for one leg and gravity, Alexander's dynamic similarity, as the figures' walk).
+const STEP: f64 = 0.75;
+const WALK: f64 = 4.3;
+/// The head's rise and fall over a step at the walk, and its sway to a side over a stride, in metres.
+const BOB: f64 = 0.022;
+const SWAY: f64 = 0.012;
+/// The landing's spring: stiffness (1/s, critically damped) and the dip per m/s of the fall past `DIP_FROM`, at most
+/// `DIP_MAX`: a 1 m block stepped down (about 5.5 m/s under Terra's pull) dips 7 cm, a jump's landing about 10.
+const SPRING: f64 = 11.0;
+const DIP_PER: f64 = 0.03;
+const DIP_MAX: f64 = 0.22;
+/// A fall under this lands without a dip.
+const DIP_FROM: f64 = 3.0;
+/// The pant: after this many seconds of sprint, breaths a second, and the chest's heave on the camera (m).
+const PANT_AFTER: f64 = 10.0;
+const PANT_HZ: f64 = 2.0;
+const PANT_HEAVE: f64 = 0.006;
+
+/// The camera's offset from the eye: along the eye's up and to its right, in metres.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Offset {
+    pub up: f64,
+    pub side: f64,
+}
+
+#[derive(Default)]
+pub(crate) struct Body {
+    /// Metres walked on the ground: the steps' phase.
+    walked: f64,
+    /// The bob's size, eased toward the walking speed's so a stop settles rather than snaps.
+    amp: f64,
+    /// The landing spring: its offset (m) and speed (m/s).
+    dip: f64,
+    dip_v: f64,
+    was_ground: bool,
+    /// The last frame's speed along up (m/s), the fall a landing ends.
+    fall: f64,
+    /// Seconds of shivering, its tremor's clock.
+    t: f64,
+    /// Seconds sprinted (less what rest won back), how tired (0..1) and the pant's breaths so far.
+    sprint_t: f64,
+    tired: f64,
+    pant_ph: f64,
+}
+
+impl Body {
+    /// One frame: the speed over the ground and along up (m/s), whether the feet are down, the felt temperature (C,
+    /// none when not known), the frame's seconds and the setting's scale.
+    pub(crate) fn step(&mut self, ground: f64, along_up: f64, on_ground: bool, felt: Option<f64>, dt: f64, scale: f64) -> Offset {
+        let dt = dt.clamp(0.0, 0.1);
+        let speed = if on_ground { ground } else { 0.0 };
+        let step = STEP * (speed.max(0.1) / WALK).powf(0.6);
+        self.walked += speed * dt / step;
+        let want = (speed / WALK).min(1.6);
+        self.amp += (want - self.amp) * (1.0 - (-dt * 8.0).exp());
+        // a landing from a fall kicks the spring down; the spring brings the head back up
+        if on_ground && !self.was_ground && -self.fall > DIP_FROM {
+            // a critically damped spring kicked at v peaks at v / (e w): the kick that dips the wanted depth
+            self.dip_v -= ((-self.fall - DIP_FROM) * DIP_PER).min(DIP_MAX) * SPRING * std::f64::consts::E;
+        }
+        self.was_ground = on_ground;
+        self.fall = along_up;
+        // the critically damped spring's exact step, the same dip at any frame rate
+        let (x, v, w) = (self.dip, self.dip_v, SPRING);
+        let e = (-w * dt).exp();
+        self.dip = (x + (v + w * x) * dt) * e;
+        self.dip_v = (v - w * (v + w * x) * dt) * e;
+        let phase = std::f64::consts::PI * self.walked;
+        let mut up = BOB * self.amp * (phase.sin().powi(2) - 0.5) + self.dip;
+        let mut side = SWAY * self.amp * phase.sin();
+        // a shiver from 2 C down, full at -13 C: a few millimetres at about 16 Hz, uneven
+        let cold = felt.map_or(0.0, |c| ((-2.0 - c) / 15.0).clamp(0.0, 1.0));
+        if cold > 0.0 {
+            self.t += dt;
+            let w = std::f64::consts::TAU * self.t;
+            up += 0.004 * cold * ((16.0 * w).sin() * 0.7 + (23.0 * w).sin() * 0.3);
+            side += 0.003 * cold * ((19.0 * w).sin() * 0.6 + (11.0 * w).sin() * 0.4);
+        }
+        let k = scale.clamp(0.0, 1.0);
+        Offset { up: up * k, side: side * k }
+    }
+
+    /// One frame of the breath: whether the ape sprints. Past `PANT_AFTER` seconds of sprint it pants (the developer,
+    /// 2026-11-27: no stamina, a pant after 10 s of sprint).
+    pub(crate) fn pant(&mut self, sprinting: bool, dt: f64) -> Pant {
+        let dt = dt.clamp(0.0, 0.1);
+        // the sprint's seconds, won back twice as fast at rest: a moment's stop keeps the pant
+        self.sprint_t = (self.sprint_t + if sprinting { dt } else { -2.0 * dt }).clamp(0.0, 2.0 * PANT_AFTER);
+        self.tired = if self.sprint_t > PANT_AFTER { (self.tired + dt / 1.5).min(1.0) } else { (self.tired - dt / 6.0).max(0.0) };
+        if self.tired == 0.0 {
+            self.pant_ph = 0.0;
+            return Pant::default();
+        }
+        let before = self.pant_ph;
+        self.pant_ph += dt * PANT_HZ;
+        // a breath goes out as the chest falls, half way round each breath
+        let exhale = self.tired > 0.3 && (before - 0.5).floor() < (self.pant_ph - 0.5).floor();
+        Pant { heave: PANT_HEAVE * self.tired * (std::f64::consts::TAU * self.pant_ph).sin(), exhale }
+    }
+}
+
+/// A frame of panting: the chest's heave on the camera (m, along up) and whether a breath goes out this frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Pant {
+    pub heave: f64,
+    pub exhale: bool,
+}
+
+/// Seconds between two breaths seen in the cold: calmer standing, quicker running.
+pub(crate) fn breath_every(ground: f64) -> f64 {
+    3.6 / (1.0 + ground / WALK)
+}
+
+/// The air cold enough to see a breath in (C): the felt temperature under it.
+pub(crate) const BREATH_SEEN: f64 = 5.0;
+
+use engine::blocks::BLOCKS;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(b: &mut Body, secs: f64, ground: f64, up: f64, on: bool, felt: Option<f64>) -> Vec<Offset> {
+        (0..(secs * 60.0) as usize).map(|_| b.step(ground, up, on, felt, 1.0 / 60.0, 1.0)).collect()
+    }
+
+    #[test]
+    fn standing_still_in_mild_air_the_head_is_still() {
+        let mut b = Body::default();
+        let o = run(&mut b, 2.0, 0.0, 0.0, true, Some(15.0));
+        assert!(o.iter().all(|o| o.up.abs() < 1e-3 && o.side.abs() < 1e-3), "{:?}", o.last());
+    }
+
+    #[test]
+    fn walking_bobs_each_step_and_sways_each_stride() {
+        let mut b = Body::default();
+        run(&mut b, 2.0, WALK, 0.0, true, None);
+        let o = run(&mut b, 2.0, WALK, 0.0, true, None);
+        let (lo, hi) = o.iter().fold((f64::MAX, f64::MIN), |(l, h), o| (l.min(o.up), h.max(o.up)));
+        assert!(hi - lo > 0.015 && hi - lo < 0.03, "a step's bob of about 2 cm: {}", hi - lo);
+        let side = o.iter().map(|o| o.side.abs()).fold(0.0, f64::max);
+        assert!(side > 0.008 && side < 0.02, "a sway of about a centimetre: {side}");
+        // the up crosses its middle twice as often as the side: a bob a step, a sway a stride
+        let cross = |v: Vec<f64>| v.windows(2).filter(|w| (w[0] < 0.0) != (w[1] < 0.0)).count();
+        let (u, s) = (cross(o.iter().map(|o| o.up).collect()), cross(o.iter().map(|o| o.side).collect()));
+        assert!(u >= 2 * s - 1 && u <= 2 * s + 1 && s >= 3, "up {u} crossings, side {s}");
+    }
+
+    #[test]
+    fn a_landing_from_a_fall_dips_and_comes_back_and_a_step_down_does_not() {
+        let mut b = Body::default();
+        run(&mut b, 0.5, 0.0, -8.0, false, None);
+        let o = run(&mut b, 1.0, 0.0, 0.0, true, None);
+        let low = o.iter().map(|o| o.up).fold(0.0, f64::min);
+        assert!(low < -0.13 && low > -0.17, "an 8 m/s landing dips 15 cm: {low}");
+        assert!(o.last().unwrap().up.abs() < 0.005, "and comes back: {:?}", o.last());
+        let mut b = Body::default();
+        run(&mut b, 0.2, 0.0, -1.5, false, None);
+        let o = run(&mut b, 0.5, 0.0, 0.0, true, None);
+        assert!(o.iter().all(|o| o.up.abs() < 1e-3), "a step down is not a landing");
+    }
+
+    #[test]
+    fn the_cold_shivers_and_the_setting_scales_it_all() {
+        let mut b = Body::default();
+        let o = run(&mut b, 1.0, 0.0, 0.0, true, Some(-15.0));
+        let most = o.iter().map(|o| o.up.abs().max(o.side.abs())).fold(0.0, f64::max);
+        assert!(most > 0.002 && most < 0.008, "a shiver of millimetres: {most}");
+        let mut b = Body::default();
+        let o: Vec<Offset> = (0..120).map(|_| b.step(WALK, 0.0, true, Some(-15.0), 1.0 / 60.0, 0.0)).collect();
+        assert!(o.iter().all(|o| *o == Offset::default()), "the setting at 0 moves nothing");
+    }
+
+    fn sprint(b: &mut Body, secs: f64, on: bool) -> Vec<Pant> {
+        (0..(secs * 60.0) as usize).map(|_| b.pant(on, 1.0 / 60.0)).collect()
+    }
+
+    #[test]
+    fn ten_seconds_of_sprint_and_the_ape_pants_then_gets_its_breath_back() {
+        let mut b = Body::default();
+        let p = sprint(&mut b, 9.5, true);
+        assert!(p.iter().all(|p| p.heave.abs() < 1e-4 && !p.exhale), "no pant before 10 s");
+        let p = sprint(&mut b, 5.0, true);
+        let last: Vec<&Pant> = p.iter().skip(180).collect();
+        let heave = last.iter().map(|p| p.heave.abs()).fold(0.0, f64::max);
+        assert!(heave > 0.003 && heave < 0.01, "a pant's heave of half a centimetre: {heave}");
+        let outs = last.iter().filter(|p| p.exhale).count();
+        assert!((3..=5).contains(&outs), "a breath out about twice a second: {outs} in 2 s");
+        // a short stop does not undo a long sprint, a long rest does
+        sprint(&mut b, 1.0, false);
+        assert!(sprint(&mut b, 1.0, true).iter().any(|p| p.exhale), "still panting after a second's stop");
+        let p = sprint(&mut b, 12.0, false);
+        assert!(p.iter().skip(60 * 10).all(|p| p.heave.abs() < 5e-4 && !p.exhale), "breath back after 10 s rest");
+    }
+
+    #[test]
+    fn a_breath_comes_quicker_running() {
+        assert!(breath_every(0.0) > 3.0 && breath_every(6.45) < 1.6);
+    }
+}
+
+impl crate::app::App {
+    /// Every frame of a played run: the body stepped (so a landing or a sprint seen in third person is not felt late),
+    /// a breath seen ahead of the mouth in cold air or when panting, the pant heard; the first-person camera with
+    /// the body's motion on it, or the camera as it was.
+    pub(crate) fn felt_camera(&mut self, eye: &crate::bench::Pose, cam: crate::bench::Pose, dt: f64) -> crate::bench::Pose {
+        let up = eye.up;
+        // the way the eye really went since the last frame, not the body's velocity: one held against a wall keeps
+        // its speed but goes nowhere (a teleport's jump is cut to a run's)
+        let v = if dt > 0.0 && self.last_pos != glam::DVec3::ZERO { (eye.pos - self.last_pos) / dt } else { glam::DVec3::ZERO };
+        let along = v.dot(up).clamp(-60.0, 60.0);
+        let ground = (v - up * v.dot(up)).length().min(12.0);
+        let on = self.me.on_ground && !self.flying;
+        let b = self.world.block_at(eye.pos);
+        // breath, shiver and pant need air to breathe, a living ape and the head out of water: the felt temperature
+        // on an airless body is the ground's glow, and under water it is the water's
+        let breathes = self.world.bodies[b.body as usize].air && self.dead.is_none() && crate::frame::eye_fog(&self.world, eye.pos) == 0.0;
+        let felt = self.sensed.felt.map(|f| f.temp).filter(|_| breathes);
+        let scale = self.settings.get(crate::settings::S::HeadBob) / 100.0;
+        let o = self.body.step(ground, along, on, felt, dt, scale);
+        let pant = self.body.pant(self.sprinted, dt);
+        if pant.exhale && breathes {
+            self.audio.play("pant", None, 1.0, 1.0, false);
+        }
+        self.breath_in -= dt;
+        let cold = felt.is_some_and(|c| c < BREATH_SEEN);
+        if (cold && self.breath_in <= 0.0) || (cold && pant.exhale) {
+            self.breath_in = breath_every(ground);
+            let c = self.world.bodies[b.body as usize].centre;
+            let mouth = eye.pos - up * 0.18 + eye.fwd * 0.55;
+            let m = self.world.block_at(mouth);
+            // (not into a wall the face is against)
+            if !(m.pos.z >= 0 && BLOCKS.solid(self.world.block(m))) {
+                self.fx.play_named("breath", &crate::fx::At::point(b.body, mouth - c, self.me.vel + eye.fwd * 0.4, 0.0));
+            }
+        }
+        if self.third() || self.spectator {
+            return cam;
+        }
+        let side = eye.fwd.cross(up).normalize_or_zero();
+        crate::bench::Pose { pos: eye.pos + up * (o.up + pant.heave * scale.clamp(0.0, 1.0)) + side * o.side, ..*eye }
+    }
+}
