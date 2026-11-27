@@ -461,14 +461,15 @@ impl Air {
     }
 
     /// The air's pressure at column c's mean ground, Pa (liquids.md "Gases", step 6; ADR 0245): the body's own air
-    /// (`gases`, pull `g`) thinned by its scale height H = R T / (M g) over the ground (`phases::pressure`), and the
+    /// (`gases`, pull `g`) thinned by its scale height H = R T / (M g), T the surface air's (an isothermal column; the
+    /// layers' own would differ by under 3 % over a 1500 m column), over the ground (`phases::pressure`), and the
     /// tide's equilibrium rise there on top: the air's isobars follow the equipotentials as the sea does, so
     /// dp = p rise / H. `tide` is the whole sphere's (`Sky::tide` with a third of the identity), body frame. Nothing
     /// reads it yet (a machine, a balloon, a boiling point will); Terra's half-millimetre tide is about 0.01 Pa.
     pub fn pressure(&self, c: usize, gases: &crate::bodies::Gases, g: f64, tide: &crate::sky::Tide) -> f64 {
         let t = self.surface_t(c) as f64;
         let p = crate::liquid::phases::pressure(gases, self.ground[c] as f64, t, g);
-        p * (1.0 + tide.at(self.dir[c]) * gases.molar * g / (8.314_462_618 * (t + 273.15)))
+        p * (1.0 + tide.at(self.dir[c]) * gases.molar * g / (crate::liquid::phases::R_GAS * (t + 273.15)))
     }
 
     /// The surface air's temperature at the column's mean ground, C.
@@ -1021,6 +1022,16 @@ mod tests {
         let h = 8.314_462_618 * (t + 273.15) / (terra.molar * g);
         let lift = a.pressure(c, &terra, g, &tide) - still;
         assert!((lift - still * 1.5 * 5e-4 / h).abs() < 1e-9 && lift > 0.0, "under Luna {lift} Pa");
+        // the whole sphere's tide (`Sky::tide` with a third of the identity: base -h / 2): high under and opposite
+        // the body, low on the ring between, and no air made on the mean
+        let sphere = crate::sky::Tide { sun: glam::DVec3::new(0.6, 0.0, 0.8), h_sun: 5e-4, base: -2.5e-4, ..crate::sky::Tide::NONE };
+        let rise = |c: usize| a.pressure(c, &terra, g, &sphere) / a.pressure(c, &terra, g, &crate::sky::Tide::NONE) - 1.0;
+        let under = |x: usize| a.dir[x].dot(sphere.sun).abs();
+        let top = (0..a.n).max_by(|&x, &y| under(x).total_cmp(&under(y))).unwrap();
+        let low = (0..a.n).min_by(|&x, &y| under(x).total_cmp(&under(y))).unwrap();
+        assert!(rise(top) > 0.0 && rise(low) < 0.0 && (rise(top) + 2.0 * rise(low)).abs() < 0.2 * rise(top), "{} {}", rise(top), rise(low));
+        let mean = (0..a.n).map(|x| sphere.at(a.dir[x]) * a.area[x] as f64).sum::<f64>() / a.area.iter().map(|&s| s as f64).sum::<f64>();
+        assert!(mean.abs() < 0.02 * 5e-4, "the sphere's mean rise {mean}");
     }
 
     fn small() -> Air {
