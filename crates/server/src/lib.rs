@@ -22,7 +22,7 @@ use engine::vitals::{self, Vitals};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 use save::{Save, Saved};
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver};
@@ -33,6 +33,7 @@ mod tick;
 mod commands;
 mod piles;
 mod chests;
+mod roles;
 mod furnaces;
 mod gas;
 mod water;
@@ -399,6 +400,10 @@ pub struct Server {
     loaded: Option<Save>,
     /// Where and how often (in ticks) to save; the write runs on its own thread.
     pub autosave: Option<(std::path::PathBuf, u64)>,
+    /// Roles (lane C, the developer's call): every player an admin (singleplayer's server, the tests), or only the
+    /// operators in `ops` (a dedicated server: the console's `op <name>`, kept beside the save as `<save>.ops`).
+    pub admin_all: bool,
+    pub(crate) ops: BTreeSet<String>,
     /// The autosave thread still writing, if any: the next save waits for it, as both write one temp file.
     saving: Option<std::thread::JoinHandle<()>>,
     /// Water creative put in and took out, in units: what flowing never changes (`water_ledger`).

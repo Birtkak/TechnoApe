@@ -234,6 +234,8 @@ impl Server {
                             self.worn.insert(name.clone(), first);
                         }
                         self.looks_due = true;
+                        // no admin plays survival (lane C, roles)
+                        self.demote(i);
                         let line = format!("{} joined", self.clients[i].player.name);
                         self.say(line);
                     }
