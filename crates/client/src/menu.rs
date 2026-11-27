@@ -8,8 +8,8 @@ pub(crate) const WORLDS_SHOWN: usize = 20;
 
 /// The planets a new world offers: columns per face edge (3 * 2^k, so every level of detail halves evenly)
 /// and the radius that gives. Luna is 3.7 times smaller (`engine::bodies::columns`: 3328 under the 8 km Terra, ADR 0041).
-/// Two (ADR 0263): the 8 km Terra and the 16 km giant; the smaller ones' north pole ran warm and lost its ice under
-/// the wind by its forces (ADR 0262). A world of another size still loads, and `planet=` still makes one.
+/// Two (ADR 0265): the 8 km Terra and the 16 km giant; the smaller ones' north pole ran warm and lost its ice under
+/// the wind by its forces (ADR 0264). A world of another size still loads, and `planet=` still makes one.
 pub(crate) const SIZES: [(i32, &str); 2] = [(engine::bodies::NEW_TERRA, "8 km"), (24576, "16 km")];
 
 /// The new world page's rows: headings between them (`NW_HEADS`), so the choices stand in groups.

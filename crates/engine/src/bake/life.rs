@@ -77,7 +77,7 @@ pub struct LifeParams {
     /// The rivers' rest flow from the air's own runoff over the year (`Means::runoff`, ADR 0236 stage 3: the coarse
     /// land's year in the mean, map version 14 on); false: rain less `pet_per_c` a degree, a tenth of the rain at least.
     pub rest_from_air: bool,
-    /// The year's wind from its forces (`air::Params::momentum`, ADR 0262); false: the bands (maps of version 14 and
+    /// The year's wind from its forces (`air::Params::momentum`, ADR 0264); false: the bands (maps of version 14 and
     /// older).
     pub air_forces: bool,
     pub wet_humid: f32,

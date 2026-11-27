@@ -93,7 +93,7 @@ pub struct Params {
     pub melt: f32,
     /// rain washes this share of a layer's dirt down per second while it rains
     pub washout: f32,
-    /// The wind from its forces (ADR 0262) instead of the bands: the pressure gradient of the layers' heat, the
+    /// The wind from its forces (ADR 0264) instead of the bands: the pressure gradient of the layers' heat, the
     /// spin's Coriolis, mixing between layers and the ground's drag (`momentum`).
     pub momentum: bool,
     /// The pull, m/s2, and the spin, rad/s, the momentum step goes by. shortcut: Terra's (the grid runs on her alone).
@@ -110,7 +110,7 @@ pub struct Params {
     /// the wind; the sea's mean 3.5, 6 and 12.5 m/s on grids of 24, 48 and 96 columns a face edge); at 50 the three
     /// agree within a tenth. About Smagorinsky's for cells of a hundred metres.
     pub k_side: f32,
-    /// The pressure push's share of the real one (ADR 0262): the world's equator and pole are 6 km apart, not Earth's
+    /// The pressure push's share of the real one (ADR 0264): the world's equator and pole are 6 km apart, not Earth's
     /// 10,000 km, so their contrast pushes the air about a thousand times harder than Earth's; at the real push the
     /// sea's wind is held at the 30 m/s clamp. 0.05 gives the sea about Earth's 5 to 6 m/s mean (p95 about 11), the
     /// poles about as the bands left them. A declared rule of the world, as the heat's pace is.
@@ -220,7 +220,7 @@ pub struct Air {
     pub dirt: Vec<u32>,
     /// wind along each edge a to b per layer, m/s (e * 4 + k)
     pub wind: Vec<f32>,
-    /// The momentum step's own state (ADR 0262): each column's wind per layer, east and north on its `basis`, m/s
+    /// The momentum step's own state (ADR 0264): each column's wind per layer, east and north on its `basis`, m/s
     /// ((c * 4 + k) * 2). The edges' winds are drawn from it (`draw`); the saved state keeps it in place of the edges
     /// (the cube grid has two edges a column, so it is the same size), so a load steps on to the bit.
     vel: Vec<f32>,
@@ -646,7 +646,7 @@ impl Air {
         });
     }
 
-    /// Pass 3 by the wind's forces (ADR 0262). Each column's wind per layer, a vector (`vel`), is pushed by the
+    /// Pass 3 by the wind's forces (ADR 0264). Each column's wind per layer, a vector (`vel`), is pushed by the
     /// pressure gradient, turned by the spin and mixed and dragged, then each edge's wind is the mean of its two columns' along its normal (the ground's gate lets through its share of what it
     /// carries, `carry`).
     /// - **Pressure:** hydrostatic under a rigid lid at the top of the grid: the pressure over the lid's at a layer's
@@ -1151,9 +1151,9 @@ mod tests {
             let m = (planet / 128).max(8);
             let year = crate::world::year_of(planet as i32, crate::world::REAL);
             let (days, per_day) = ((year / DAY).round() as usize, (DAY / 10.0).round() as usize);
-            for threads in [0, 1] {
+            for (threads, momentum) in [(0, false), (0, true), (1, false), (1, true)] {
                 let (ground, water) = test_world(m, r);
-                let mut a = Air::new(m, r, ground, water, Params::default());
+                let mut a = Air::new(m, r, ground, water, Params { momentum, ..Params::default() });
                 a.year = year;
                 let mut run = || {
                     for _ in 0..200 {
@@ -1166,7 +1166,7 @@ mod tests {
                     t.elapsed().as_secs_f64() * 1e6 / 1000.0
                 };
                 let us = if threads == 0 { run() } else { rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap().install(run) };
-                println!("{{\"air_cost\":{{\"planet\":{planet},\"columns\":{},\"threads\":{threads},\"us_a_step\":{us:.0},\"days\":{days},\"steps_a_bake\":{},\"bake_s\":{:.1}}}}}", 6 * m * m, (days + 18) * per_day, (days + 18) as f64 * per_day as f64 * us / 1e6);
+                println!("{{\"air_cost\":{{\"planet\":{planet},\"momentum\":{momentum},\"columns\":{},\"threads\":{threads},\"us_a_step\":{us:.0},\"days\":{days},\"steps_a_bake\":{},\"bake_s\":{:.1}}}}}", 6 * m * m, (days + 18) * per_day, (days + 18) as f64 * per_day as f64 * us / 1e6);
             }
         }
     }
@@ -1239,7 +1239,7 @@ mod tests {
         let (g, w) = test_world(16, 1000.0);
         Air::new(16, 1000.0, g, w, Params::default())
     }
-    /// `small` with the wind by the bands (the maps before ADR 0262).
+    /// `small` with the wind by the bands (the maps before ADR 0264).
     fn bands() -> Air {
         let (g, w) = test_world(16, 1000.0);
         Air::new(16, 1000.0, g, w, Params { momentum: false, ..Params::default() })
@@ -1436,7 +1436,7 @@ mod tests {
         assert!(a.state() == b.state(), "the restored grid's wind went its own way");
     }
 
-    /// The wind by its forces (ADR 0262) blows over the sea as Earth's does, a few metres a second with storms
+    /// The wind by its forces (ADR 0264) blows over the sea as Earth's does, a few metres a second with storms
     /// (the bands gave 2 m/s, the sea's waves 5 to 25 cm), and the land's roughness slows it. From rest it takes about
     /// ten days to stir up; the bake runs a year.
     #[test]

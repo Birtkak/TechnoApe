@@ -77,7 +77,7 @@ use std::sync::{Arc, LazyLock, Mutex, Weak};
 /// gentle-rise: part of the peaks' extra as a broad rise of the land, `land::rise`; the layout of 12): a world of
 /// generation 15 plays on a 12 (`Map::bake_v12`); 14 takes the rivers' rest flow from the air's own runoff over the
 /// year (ADR 0236 stage 3, `land::Params::rest_from_air`; the layout of 13): a world before generation 22
-/// (`world::WATER_CYCLE`) plays on a 13 (`Map::bake_v13`); 15 blows the year's wind by its forces (ADR 0262,
+/// (`world::WATER_CYCLE`) plays on a 13 (`Map::bake_v13`); 15 blows the year's wind by its forces (ADR 0264,
 /// `land::Params::wind_forces`; the layout of 14): a world before generation 23 (`world::WIND_FORCES`) plays on a 14
 /// (`Map::bake_v14`).
 pub const VERSION: u32 = 15;
@@ -1171,7 +1171,7 @@ mod tests {
         assert!(seen > map.h.len() / 2);
     }
 
-    /// The poles' year under the bands and the forces (ADR 0262): ice and mean heat poleward of 80 degrees
+    /// The poles' year under the bands and the forces (ADR 0264): ice and mean heat poleward of 80 degrees
     /// (cargo test -p engine --profile play --lib probe_poles -- --ignored --nocapture).
     #[test]
     #[ignore]
@@ -1195,7 +1195,7 @@ mod tests {
     }
 
     /// ADR 0107: both poles carry a cap of ice (biome ICE) on land and on the sea. On a new world's planet, the 8 km
-    /// one with the wind by its forces (ADR 0263), of two seeds (the developer's world's and the tests' 1337; a
+    /// one with the wind by its forces (ADR 0265), of two seeds (the developer's world's and the tests' 1337; a
     /// smaller planet's coarse air has no cold poles, and under the forces the 4 km one's north ran warm) it covers 4 to
     /// 14 % of the planet, nearly all of it poleward of 55 degrees, and most of each pole's last 10.
     #[test]
@@ -1235,7 +1235,7 @@ mod tests {
         // version 3 (W3's: the climate, but no lakes or flows) reads with its climate and gives its bytes back
         let v3 = postcard::to_stdvec(&(3u32, fresh.seed, fresh.n, fresh.m, &fresh.h, &fresh.biome, fresh.spawn, &rivers, &fresh.climate)).unwrap();
         let old = Map::from_bytes(&v3).unwrap();
-        // (a climate of version 3 blows by the bands, ADR 0262: its bytes are the same)
+        // (a climate of version 3 blows by the bands, ADR 0264: its bytes are the same)
         let banded = fresh.climate.clone().map(|c| crate::bake::climate::Climate { forces: false, ..c });
         assert_eq!((old.version, old.climate == banded, old.lakes.len(), old.rivers.iter().all(|r| r.flow == 0.0)), (3, true, 0, true));
         assert_eq!(old.to_bytes(), v3, "the bytes it came in");

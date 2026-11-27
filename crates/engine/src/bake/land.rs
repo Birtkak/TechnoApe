@@ -75,7 +75,7 @@ pub struct Params {
     /// The rivers' rest flow from the air's own runoff over the year (`life::LifeParams::rest_from_air`, ADR 0236
     /// stage 3); false: the maps before it (version 13 and older), rain less evaporation by the degree.
     pub rest_from_air: bool,
-    /// The year's wind from its forces (`air::Params::momentum`, ADR 0262); false: the maps before it (version 14
+    /// The year's wind from its forces (`air::Params::momentum`, ADR 0264); false: the maps before it (version 14
     /// and older), the bands.
     pub wind_forces: bool,
 }

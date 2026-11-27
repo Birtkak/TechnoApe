@@ -197,7 +197,7 @@ pub const LAKE_SILLS: u8 = 21;
 /// region's edge (`liquid::Ground::cycle`); the rivers' rest is the air's runoff (map version 14). A world of an
 /// earlier generation keeps the reaches' accounts and plays on a map of version 13.
 pub const WATER_CYCLE: u8 = 22;
-/// The generation of the wind from its forces (ADR 0262): the air grid's wind is pushed by its pressure, turned by
+/// The generation of the wind from its forces (ADR 0264): the air grid's wind is pushed by its pressure, turned by
 /// the spin and dragged by the ground (`bake::air::Params::momentum`), in the bake's year (map version 15) and live. A
 /// world of an earlier generation keeps the bands and plays on a map of version 14.
 pub const WIND_FORCES: u8 = 23;

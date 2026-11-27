@@ -21,7 +21,7 @@ pub struct Climate {
     pub rain: Vec<f32>,
     /// The grid at the year's end.
     pub state: State,
-    /// Its wind from its forces (ADR 0262), else the bands: not in the bytes, it follows from the map's version
+    /// Its wind from its forces (ADR 0264), else the bands: not in the bytes, it follows from the map's version
     /// (15 on, `Map::from_bytes`).
     #[serde(skip)]
     pub forces: bool,

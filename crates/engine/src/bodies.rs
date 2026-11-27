@@ -490,7 +490,7 @@ pub fn columns(i: usize, first_n: i32) -> i32 {
     BODIES[i].size.map_or(first_n, |k| size_columns(first_n, k))
 }
 
-/// The columns a face edge of a new world's Terra (ADR 0263): the 8 km planet, the menu's first size and `run=play`'s
+/// The columns a face edge of a new world's Terra (ADR 0265): the 8 km planet, the menu's first size and `run=play`'s
 /// and the dedicated server's without `planet=`. The rows' own Terra (`BODIES[0].n`, the 4 km planet) stays the
 /// measured runs' and the tests' size, and the one the other bodies' sizes are stated against.
 pub const NEW_TERRA: i32 = 12288;
