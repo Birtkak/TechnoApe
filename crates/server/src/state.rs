@@ -85,6 +85,8 @@ impl Server {
             water_skipped: 0,
             water_bytes: 0,
             tiles: FxMap::default(),
+            far_built: FxMap::default(),
+            far_queue: Vec::new(),
             near: FxMap::default(),
             tick_ms: None,
             map_pieces: HashMap::new(),

@@ -6,6 +6,34 @@ pub(super) fn water_in(st: &Stack) -> i64 {
     ITEMS.get(st.item).and_then(|d| d.full.as_ref()).filter(|f| f.0 == "water").map_or(0, |_| st.payload as i64)
 }
 
+/// Tile t's coarse copy (`ToClient::FarWater`, ADR 0244): each cell of FAR_CELL x FAR_CELL columns of which a quarter
+/// or more hold stored fluid over what generation shows there (dry land, or a stored sea a quarter layer over its
+/// level), the cell, the mean surface of those (layers, their highest wet gap's) and the fluid of the last.
+/// shortcut: a stored sea drained under its level is not in it, so far away it still shows full; a cell's mark of
+/// lower water when a drained sea is seen from afar
+fn far_cells(world: &World, g: &impl engine::liquid::Ground, t: Col) -> Vec<(u8, f32, u8)> {
+    let (k, row) = (engine::net::FAR_CELL, TILE / engine::net::FAR_CELL);
+    let mut out = Vec::new();
+    for cell in 0..row * row {
+        let (i0, j0) = (t.i() * TILE + cell % row * k, t.j() * TILE + cell / row * k);
+        let (mut sum, mut n, mut kind) = (0.0, 0, 0);
+        for m in 0..k * k {
+            let c = Col::new(t.body(), t.face(), i0 + m % k, j0 + m / k);
+            let Some(top) = world.water.column(c).and_then(|ns| ns.filter(|n| n.water > 0).last()) else { continue };
+            let s = top.surface() as f64 / U as f64;
+            let (lo, hi) = g.generated(c);
+            if lo < hi && s < hi as f64 / U as f64 + 0.25 {
+                continue;
+            }
+            (sum, n, kind) = (sum + s, n + 1, top.kind);
+        }
+        if n * 4 >= k * k {
+            out.push((cell as u8, (sum / n as f64) as f32, kind));
+        }
+    }
+    out
+}
+
 impl Server {
     /// Of each item, how many every player (online or not) and every pile holds.
     pub(super) fn held_now(&self) -> BTreeMap<u16, i64> {
@@ -111,6 +139,7 @@ impl Server {
                 });
                 bytes += *n;
                 c.tiles.insert(t, self.tiles[&t].0);
+                c.far.remove(&t);
                 msg.push((t, cols.clone()));
                 if bytes >= WATER_BYTES {
                     break;
@@ -118,6 +147,74 @@ impl Server {
             }
             self.water_bytes += bytes as u64;
             c.link.send(ToClient::Water(msg));
+        }
+    }
+
+    /// Every FAR_TICKS: each client the coarse copy of the tiles past WATER_RANGE it lacks the latest of (ADR 0244),
+    /// whole tiles it holds past FAR_EVICT ranges taken back for theirs, until FAR_BYTES. A copy not made yet of the
+    /// tile's latest version is queued for `build_far`: the newest made goes out meanwhile, a round later the first.
+    pub(super) fn send_far(&mut self) {
+        for i in 0..self.clients.len() {
+            let me = DVec3::from_array(self.clients[i].player.pos);
+            let c = &self.clients[i];
+            // nearest first, as the whole tiles: a big flood's near end before its far one
+            let mut due: Vec<(u64, Col, u64, bool)> = self
+                .tiles
+                .iter()
+                .filter_map(|(&t, &(v, at))| {
+                    let d = at.distance(me);
+                    let held = c.tiles.contains_key(&t);
+                    (d >= WATER_RANGE * if held { FAR_EVICT } else { 1.0 } && (held || c.far.get(&t) != Some(&v))).then_some(((d * 16.0) as u64, t, v, held))
+                })
+                .collect();
+            due.sort_unstable();
+            let (mut msg, mut bytes) = (Vec::new(), 0);
+            for (_, t, v, held) in due {
+                // the newest copy made goes out (a flowing flood's is a round old), and one of now is queued
+                let built = self.far_built.get(&t);
+                if built.is_none_or(|b| b.0 != v) {
+                    self.far_queue.push(t);
+                }
+                let Some(&(made, ref cells, n)) = built else { continue };
+                let c = &mut self.clients[i];
+                if !held && c.far.get(&t) == Some(&made) {
+                    continue;
+                }
+                // a copy with nothing to show goes only to clear what the client was shown before
+                if c.far.insert(t, made).is_none() && !held && cells.is_empty() {
+                    continue;
+                }
+                c.tiles.remove(&t);
+                bytes += n;
+                msg.push((t, cells.clone()));
+                if bytes >= FAR_BYTES {
+                    break;
+                }
+            }
+            if !msg.is_empty() {
+                self.water_bytes += bytes as u64;
+                self.clients[i].link.send(ToClient::FarWater(msg));
+            }
+        }
+        self.far_queue.sort_unstable();
+        self.far_queue.dedup();
+    }
+
+    /// Makes the queued far copies (`send_far`) of their tiles' latest versions, until FAR_BUILD_MS.
+    pub(super) fn build_far(&mut self) {
+        if self.far_queue.is_empty() {
+            return;
+        }
+        let (start, g) = (std::time::Instant::now(), self.world.ground());
+        while start.elapsed().as_secs_f64() * 1e3 < FAR_BUILD_MS {
+            let Some(t) = self.far_queue.pop() else { break };
+            let v = self.tiles[&t].0;
+            if self.far_built.get(&t).is_some_and(|b| b.0 == v) {
+                continue;
+            }
+            let cells = far_cells(&self.world, &g, t);
+            let n = postcard::to_allocvec(&(t, &cells)).map_or(0, |b| b.len());
+            self.far_built.insert(t, (v, cells, n));
         }
     }
 

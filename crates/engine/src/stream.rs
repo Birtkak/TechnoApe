@@ -955,7 +955,7 @@ impl Streamer {
                 let near = |b: &&Block| b.body == k.body && b.face == k.face && b.pos.x.div_euclid(CS) == k.pos.x && b.pos.y.div_euclid(CS) == k.pos.y;
                 let taken: Vec<(IVec3, u32)> = if k.level == 0 { self.taken.iter().filter(|(b, _)| near(b)).map(|(b, y)| (b.pos, *y)).collect() } else { Vec::new() };
                 // tiles of stored water are the water mesh's; a coarse column lies within one tile up to level 4, and past
-                // that a far chunk's sea covers them (shortcut: a flood far away shows as sea level)
+                // that a far chunk's sea covers them and a far tile's coarse copy is drawn over it (ADR 0244)
                 let wet = if 1 << k.level <= TILE { world.water.wet_tiles(k.body, k.face, k.base().x, k.base().y, k.span()) } else { Vec::new() };
                 let queued = Instant::now();
                 rayon::spawn(move || {

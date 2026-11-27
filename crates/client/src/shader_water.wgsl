@@ -163,11 +163,14 @@ fn vs_water(@builtin(vertex_index) vi: u32) -> WOut {
     var du = 0.0;
     var dv = 0.0;
     var z = 0.0;
-    if (kind == 0u) {
+    // a far tile's coarse cell (water.rs `FAR`): a flat top FAR_CELL columns a side
+    let top = kind == 0u || kind == 5u;
+    let wide = select(1.0, 4.0, kind == 5u);
+    if (top) {
         var cu = array<f32, 4>(0., 1., 1., 0.);
         var cv = array<f32, 4>(0., 0., 1., 1.);
-        du = cu[c];
-        dv = cv[c];
+        du = cu[c] * wide;
+        dv = cv[c] * wide;
         z = hh[c];
     } else {
         // the edge's two ends A and B; corners 0 A low, 1 B low, 2 B high, 3 A high
@@ -184,7 +187,7 @@ fn vs_water(@builtin(vertex_index) vi: u32) -> WOut {
     }
     let f = frame_at(face, b, f32(q.i) + du, f32(q.j) + dv);
     var normal = f.up;
-    if (kind == 0u) {
+    if (top) {
         // the slope from the corners: a layer is r * lnq high, a column r * theta wide
         let k = b.lnq / b.theta;
         let gi = (hh.y + hh.z - hh.x - hh.w) * 0.5;
@@ -199,7 +202,7 @@ fn vs_water(@builtin(vertex_index) vi: u32) -> WOut {
     // fluid than water in its own colour (oil: info bit 31, side bit 8, `tinted`)
     let glow = q.info >> 10u;
     let tint = (glow >> 21u) != 0u;
-    var o = wout(bi, f.up, z, normal, u32(kind != 0u) | select(select(0u, 6u, glow != 0u), 8u, tint));
+    var o = wout(bi, f.up, z, normal, u32(!top) | select(select(0u, 6u, glow != 0u), 8u, tint));
     o.flow = vec4f(vec3f(f32(glow & 127u), f32((glow >> 7u) & 127u), f32((glow >> 14u) & 127u)) * select(4.0 / 127.0, 1.0 / 127.0, tint), 0.0);
     o.grid = vec3f(f32(q.i) + du, f32(q.j) + dv, z);
     o.face = face;

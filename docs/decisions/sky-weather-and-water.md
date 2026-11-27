@@ -680,11 +680,27 @@ Limits: oil in a cave reflects the open sky (no rays of its own).
 
 - **Tiles.** Water goes out in tiles of 16 x 16 columns (`TILE`), each sent whole. A tile is sent when it changed by
   more than a dead band (1/64 block), or settled, since this client last had it. Tiles go to a client within 128 m,
-  nearest first, about 16 KB a tick [0020].
+  nearest first, about 16 KB a tick [0020; 256 m since F9 2026-11-26_14-53-31; past it a coarse copy, ADR draft below].
 - A tile goes out as last listed: each column's water as of its last listed change (`tile_sent`), not its current
   water; otherwise a neighbour's change within the dead band leaks out and a later undo is never heard [0020].
 - Settled tiles reach a client exactly; the soak compares them with every bot [0020].
-- Shortcut: far floods are not sent, so they are not seen from orbit [0020].
+
+### Far water: a coarse copy past the whole tiles' reach [draft, 2026-11-27]
+Every 5 s (`FAR_TICKS`) a client is sent `ToClient::FarWater` for the stored tiles past `WATER_RANGE` (256 m) whose
+latest copy it lacks, nearest first, at most 64 KB a round. A copy is made once a version for every client, a few
+a tick (`build_far`, 2 ms a tick at most); a flowing flood's goes out a round old while the next is made. Per cell of 4 x 4 columns (`net::FAR_CELL`) of which a
+quarter or more hold stored fluid over what generation shows (dry land, or a stored sea a quarter layer over its level),
+the cell, the mean surface (layers) and the fluid. A stored sea at its generated level is left out: the chunks' sea
+draws it. A whole tile the client holds past 1.25 ranges (`FAR_EVICT`) is taken back: its copy replaces it on the
+client (the chunks' sea covers it again) and the server sends it whole again in reach, so far tiles are no longer kept
+stale. The client draws each cell as one flat top of 4 x 4 columns (water quad kind 5, `vs_water`), in its fluid's look
+(lava glows from orbit). The glowing fluids' lamps are looked for on every face within reach of the camera, over a
+seam too. Why: a flood or an eruption out of reach was not seen at all, from a hilltop or from orbit, and a far tile
+once seen stayed as it was.
+Alternatives rejected: whole tiles to any range (16 KB a tick is already the near flood's); a mesh of the coarse
+cells with shared corners and sides (flat tops read the same from 256 m off).
+Open: a stored sea drained under its level still shows full from afar (no mark of lower water); a far copy is drawn
+over the coarse terrain chunks without cutting their sea.
 - **Meshing** (`crates/client/src/water.rs`). The generated sea is the terrain chunks' trailing quads at the exact
   sea level (terrain LOD and streaming for free). Tiles holding stored water are left out of those quads (down to
   level 4) and drawn by the water mesh: a top per column with corners shared with wet neighbours (never below its

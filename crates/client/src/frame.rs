@@ -548,6 +548,16 @@ impl App {
                     }
                     self.water.update(&self.world, &ts, self.start.elapsed().as_secs_f32());
                 }
+                Recv::Msg(ToClient::FarWater(v)) => {
+                    let now = self.start.elapsed().as_secs_f32();
+                    for (t, cells) in &v {
+                        if self.water.set_far(&mut self.world, *t, cells) {
+                            self.streamer.touch_tile(&self.world, *t);
+                        }
+                    }
+                    let ts: Vec<engine::liquid::Col> = v.iter().map(|w| w.0).collect();
+                    self.water.update(&self.world, &ts, now);
+                }
                 Recv::Msg(ToClient::Air(h)) => self.air = Some(h),
                 Recv::Msg(ToClient::Sky { t, all, changed }) => self.sky.take(t, all, changed),
                 // a prospecting strike's answer (ADR 0138): a line to read, and the knock

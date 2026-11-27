@@ -10,6 +10,8 @@ use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 
 pub const DEFAULT_PORT: u16 = 7777;
 pub const TICK_HZ: f64 = 20.0;
+/// Columns a side of a cell of far water's coarse copy (`ToClient::FarWater`): 4 m, `liquid::TILE` / 4.
+pub const FAR_CELL: i32 = 4;
 /// How far from the player an edit may be; the server drops anything farther.
 pub const REACH: f64 = 16.0;
 
@@ -160,6 +162,11 @@ pub enum ToClient {
     /// than the dead band, or settled, since this client last had it: nearest first, within reach and a byte
     /// budget per tick.
     Water(Vec<(crate::liquid::Col, Vec<crate::liquid::ColWater>)>),
+    /// Far water (ADR 0244): tiles past the whole tiles' reach, each a coarse copy that replaces what the client held of it
+    /// (a whole tile too): per cell of `FAR_CELL` x `FAR_CELL` columns where stored fluid stands over what generation
+    /// shows (a flood on land, lava), the cell (`FAR_CELL` cells a row, in the tile's i then j), its mean surface in
+    /// layers and its fluid. Empty: the tile is as generation gives it.
+    FarWater(Vec<(crate::liquid::Col, Vec<(u8, f32, u8)>)>),
     /// A line for the chat (ADR 0023): a player's words, an answer to a command, someone joining or leaving.
     Chat(String),
     /// This player's health, hunger, thirst and breath, 0 to `vitals::MAX` (ADR 0040, 0145, draft breath; the

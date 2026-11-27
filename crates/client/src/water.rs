@@ -25,6 +25,8 @@ pub(crate) const fn info(face: u8, body: u8, kind: u32) -> u32 {
     face as u32 | (body as u32) << 3 | kind << 7
 }
 
+/// A water quad's kind (`info`'s bits 7..10) that is a far tile's coarse cell: a flat top FAR_CELL columns a side.
+const FAR: u32 = 5;
 /// Seconds a move takes: one server tick.
 pub const MOVE_S: f32 = 1.0 / engine::net::TICK_HZ as f32;
 /// Neighbours this close (layers) are one surface, and share their corners.
@@ -52,6 +54,9 @@ pub struct WaterMesh {
     /// The tiles of the volcanoes' lava lakes (`Body::lava_tiles`), meshed as stored ones are; None until the
     /// home's ground is in.
     lava: Option<Vec<Col>>,
+    /// The coarse copies of far tiles (ADR 0244, `ToClient::FarWater`), meshed: one top a cell, drawn while the tile is
+    /// not held whole.
+    far: FxMap<Col, Vec<WQuad>>,
 }
 
 impl WaterMesh {
@@ -88,8 +93,8 @@ impl WaterMesh {
         // rebuilt (the reference)
         let mut rebuild = false;
         for t in again {
-            if self.shown(world, t) {
-                let q = self.mesh(world, t);
+            let q = if self.shown(world, t) { Some(self.mesh(world, t)) } else { self.far.get(&t).cloned() };
+            if let Some(q) = q {
                 match self.at.get(&t) {
                     Some(r) if r.len() == q.len() => {
                         self.all[r.clone()].copy_from_slice(&q);
@@ -112,6 +117,31 @@ impl WaterMesh {
             }
             self.changed = true;
         }
+    }
+
+    /// Far tile t's coarse copy came (ADR 0244): what the client held of it whole is dropped (the server sends it again
+    /// in reach), and its cells are drawn, a top of FAR_CELL x FAR_CELL columns each, flat at their surface, once
+    /// `update` meshes t (one call for a message's tiles). Whether a whole tile was dropped.
+    pub fn set_far(&mut self, world: &mut World, t: Col, cells: &[(u8, f32, u8)]) -> bool {
+        let held = world.water.wet(t);
+        if held {
+            world.water.set_tile(t, &[]);
+        }
+        let k = engine::net::FAR_CELL;
+        let m = world.bodies[t.body() as usize].mantle as f32;
+        let q: Vec<WQuad> = cells
+            .iter()
+            .map(|&(c, h, kind)| {
+                let (i, j) = (t.i() * TILE + (c as i32 % (TILE / k)) * k, t.j() * TILE + (c as i32 / (TILE / k)) * k);
+                WQuad { i, j, info: info(t.face(), t.body(), FAR) | look(kind), t0: 0.0, prev: [h - m; 4], cur: [h - m; 4] }
+            })
+            .collect();
+        if q.is_empty() {
+            self.far.remove(&t);
+        } else {
+            self.far.insert(t, q);
+        }
+        held
     }
 
     /// The lava lakes once the home's ground is in (`Body::lava_tiles`): generated, so no message brings them. The
@@ -280,7 +310,14 @@ fn glow(world: &World, g: &impl engine::liquid::Ground, c: Col) -> u32 {
         Some(ns) => ns.filter(|n| n.water > 0).last().map(|n| n.kind),
         None => open_other(g, c).map(|w| w.2),
     };
-    let Some(k) = k.filter(|&k| k != engine::fluids::WATER) else { return 0 };
+    k.map_or(0, look)
+}
+
+/// A quad's look (`glow`) for fluid k: 0 for water.
+fn look(k: u8) -> u32 {
+    if k == engine::fluids::WATER {
+        return 0;
+    }
     let row = engine::fluids::FLUIDS.get(k);
     let q = |v: f32| ((v / 4.0 * 127.0).round() as u32).min(127);
     let bits = |l: [f32; 3]| (q(l[0]) | q(l[1]) << 7 | q(l[2]) << 14) << 10;
@@ -318,6 +355,39 @@ mod tests {
         let mut m = WaterMesh::default();
         m.update(&w, &[c.tile()], 1.0);
         assert_eq!(m.all[0].cur, [(floor - 1280) as f32 + 0.5; 4]);
+    }
+
+    /// A far tile's coarse copy (ADR 0244) replaces the whole tile the client held: the tile is dropped and each cell
+    /// is one flat top FAR_CELL columns a side at its corner, in the GPU's layers and its fluid's look; an empty copy
+    /// clears it.
+    #[test]
+    fn a_far_copy_replaces_the_whole_tile_with_a_top_a_cell() {
+        use engine::liquid::Ground;
+        let mut w = World::new(256, 512, 1);
+        let n = w.bodies[0].n / TILE;
+        let (c, floor) = {
+            let g = w.ground();
+            let dry = |t: Col| tile_cols(t).all(|c| { let (lo, hi) = g.generated(c); lo >= hi });
+            let t = (0..n * n).map(|k| Col::new(0, 2, k % n, k / n)).find(|&t| dry(t)).expect("a dry tile");
+            let c = Col::new(0, 2, t.i() * TILE + 8, t.j() * TILE + 8);
+            (c, g.gaps(c).last().unwrap().0)
+        };
+        let t = c.tile();
+        w.water.set_column(&(c, vec![(floor, OPEN, U / 2)]));
+        let mut m = WaterMesh::default();
+        m.update(&w, &[t], 1.0);
+        let lava = engine::fluids::FLUIDS.kind("lava").unwrap();
+        // cell 6: the second row's third, columns 8.. and 4.. of the tile
+        assert!(m.set_far(&mut w, t, &[(6, floor as f32 + 0.25, lava)]), "the whole tile was held");
+        m.update(&w, &[t], 2.0);
+        assert!(!w.water.wet(t), "and is dropped");
+        assert_eq!(m.all.len(), 1, "one top: {:?}", m.all.iter().map(|q| (q.i, q.j, q.info >> 7 & 7)).collect::<Vec<_>>());
+        let q = m.all[0];
+        assert_eq!((q.i, q.j, q.info >> 7 & 7, q.cur), (t.i() * TILE + 8, t.j() * TILE + 4, FAR, [floor as f32 + 0.25; 4]));
+        assert_eq!(q.info >> 10, look(lava) >> 10, "in lava's light");
+        assert!(!m.set_far(&mut w, t, &[]));
+        m.update(&w, &[t], 3.0);
+        assert!(m.all.is_empty(), "an empty copy clears it");
     }
 
     /// Oil on water (liquids.md step 4): the column's top is the stack's, drawn in oil's own colour (bit 31 and its
