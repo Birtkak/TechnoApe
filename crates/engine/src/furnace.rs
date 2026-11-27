@@ -77,6 +77,18 @@ impl Furnace {
         self.slots[k] = (s.n > n).then_some(Stack { n: s.n - n, ..s });
     }
 
+    /// Lights the next fuel item when the fire is out and there is one (the ledger's -1 in `moved`).
+    fn light(&mut self, r: &Recipes, moved: &mut Vec<(u16, i64)>) {
+        if self.burning() {
+            return;
+        }
+        if let Some((s, fuel)) = self.slots[FUEL].and_then(|s| Some((s, r.fuel(s.item)?))) {
+            self.slots[FUEL] = (s.n > 1).then_some(Stack { n: s.n - 1, ..s });
+            (self.burn, self.flame) = (fuel.secs, fuel.heat);
+            moved.push((s.item, -1));
+        }
+    }
+
     /// Its fire burns.
     pub fn burning(&self) -> bool {
         self.burn > 0.0
@@ -94,17 +106,18 @@ impl Furnace {
     pub fn step(&mut self, f: &FurnaceDef, r: &Recipes, dt: f32) -> Vec<(u16, i64)> {
         let mut moved = Vec::new();
         let want = self.wants(f, r);
-        if !self.burning() && (want.is_some() || f.open) {
-            if let Some((s, fuel)) = self.slots[FUEL].and_then(|s| Some((s, r.fuel(s.item)?))) {
-                self.slots[FUEL] = (s.n > 1).then_some(Stack { n: s.n - 1, ..s });
-                (self.burn, self.flame) = (fuel.secs, fuel.heat);
-                moved.push((s.item, -1));
-            }
+        let lights = want.is_some() || f.open;
+        if lights {
+            self.light(r, &mut moved);
         }
         if self.burning() {
             let to = self.flame.min(f.top);
             self.heat = if self.heat < to { (self.heat + f.rise * dt).min(to) } else { (self.heat - f.fall * dt).max(to) };
             self.burn = (self.burn - dt).max(0.0);
+            // the next fuel item catches as this one burns out, so the fire is never out a step between them
+            if lights {
+                self.light(r, &mut moved);
+            }
         } else {
             self.heat = (self.heat - f.fall * dt).max(AIR_C);
         }
@@ -168,6 +181,13 @@ mod tests {
         assert_eq!(c.slots[OUT], Some(Stack::new(id("cooked meat"), 1)), "cooked");
         assert!(all.contains(&(id("raw meat"), -1)) && all.contains(&(id("cooked meat"), 1)), "{all:?}");
         assert!(ITEMS.get(id("cooked meat")).unwrap().feeds >= 2 * ITEMS.get(id("raw meat")).unwrap().feeds);
+        // two logs burn back to back: the second is lit the step the first burns out, so the fire never goes out
+        // between them (the review: each gap told every client the fire went out and came back)
+        let mut two = Furnace::default();
+        two.slots[FUEL] = Some(Stack::new(id("oak log"), 2));
+        let steps = (60.0 / 0.05) as u32; // (60 s of the two logs' 80)
+        let lit = (0..steps).filter(|_| { two.step(f, &RECIPES, 0.05); two.burning() }).count() as u32;
+        assert_eq!(lit, steps, "out a step between two logs");
         let mut idle = Furnace::default();
         idle.slots[FUEL] = Some(Stack::new(id("oak log"), 1));
         idle.step(crucible(), &RECIPES, 0.05);
