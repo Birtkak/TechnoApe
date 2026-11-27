@@ -239,6 +239,8 @@ fn masses(items: &Items, rows: &[Recipe], works: &[Work]) -> Result<std::collect
 }
 
 /// What one of `item` weighs, kg (lane C); 0 for an id nothing names.
+/// shortcut: fixed when the recipes load; an items.toml reload that changes or adds a `mass` is not seen
+/// (held items keep the old weight), so reweigh with the recipes once they reload live.
 pub fn mass(item: u16) -> f64 {
     RECIPES.masses.get(&item).copied().unwrap_or(0.0)
 }
