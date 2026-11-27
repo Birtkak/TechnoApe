@@ -115,6 +115,8 @@ pub struct Land {
     /// The stores the stored water owns (`own`), by key (`key`: river cells, then lakes): not stepped, their store kept
     /// as it was; what the land runs into them waits in `to_stored` for the stored water to take (`handed`).
     owned: Vec<bool>,
+    /// each river cell's store at the bake's rest (what generation's stored water holds of it)
+    s_rest: Vec<i64>,
     to_stored: std::collections::BTreeMap<u32, i64>,
     /// the share of the land that drains to a pit of the map (no river, lake or sea below it: routed to the sea)
     pub pit_share: f64,
@@ -154,10 +156,12 @@ impl Land {
             area_sum[l as usize] += cell_area(cell);
         }
         let mut outlet: Vec<Option<(To, f64, f32)>> = vec![None; nl];
+        let mut q_out = vec![0f32; nl];
         for (k, rv) in map.rivers.iter().enumerate() {
             if let Some(l) = lake_at(rv.cell) {
                 if lake_at(rv.to) != Some(l) && outlet[l as usize].map_or(true, |o| o.2 < rv.area) {
                     outlet[l as usize] = Some((resolve(rv.to), (2.0 * lines.segs[k].hw[0] as f64).max(1.0), rv.area));
+                    q_out[l as usize] = rv.flow;
                 }
             }
         }
@@ -172,7 +176,10 @@ impl Land {
                 let cell_a = area_sum[l] / b.len().max(1) as f64;
                 let mut lake = Lake { cells: b.len() as u32, beds: b, pre, cell_a, spill: lines.lake_level[l] as f64, outlet: outlet[l].map(|o| (o.0, o.1)), v: 0, rest: 0 };
                 lake.rest = lake.vol(lake.spill);
-                lake.v = lake.rest;
+                // at the bake's rest a lake with an outlet stands over its spill by the weir head that passes its
+                // outlet's baked flow (Q = WEIR B H^1.5), so a lake stored running is handed that head (`own`)
+                let head = outlet[l].map_or(0.0, |o| (q_out[l] as f64 / (WEIR * o.1)).max(0.0).powf(2.0 / 3.0));
+                lake.v = lake.vol(lake.spill + head);
                 lake
             })
             .collect();
@@ -306,7 +313,8 @@ impl Land {
             .collect();
         let frac = tau.iter().map(|&t| 1.0 - (-DT_RIVER / t).exp()).collect();
         let owned = vec![false; nr + nl];
-        Land { s, tau, to, q_rest: map.rivers.iter().map(|r| r.flow).collect(), channel, lakes, ground, split, lake_share, out: vec![0; nr], counted: 0.0, pit_share, pending: vec![0; nr], owned, to_stored: Default::default(), frac }
+        let s_rest = s.clone();
+        Land { s_rest, s, tau, to, q_rest: map.rivers.iter().map(|r| r.flow).collect(), channel, lakes, ground, split, lake_share, out: vec![0; nr], counted: 0.0, pit_share, pending: vec![0; nr], owned, to_stored: Default::default(), frac }
     }
 
     /// The share of each column's land its rivers and lakes drain, summed over the planet: (drained, land), m^2.
@@ -324,12 +332,28 @@ impl Land {
             + self.to_stored.values().map(|&x| x as i128).sum::<i128>()
     }
 
-    /// The stores the stored water owns from now (keys, `key`): every other is the land's again.
+    /// The stores the stored water owns from now (keys, `key`): every other is the land's again. A store it takes
+    /// hands it what it holds over its rest (generation's stored water is the rest; negative: what it lacks, owed back),
+    /// so a lake stored running stands at the head its inflow gives it; it keeps the rest until it is the land's again.
     pub fn own(&mut self, keys: &[u32]) {
-        self.owned.iter_mut().for_each(|o| *o = false);
+        let was = std::mem::replace(&mut self.owned, vec![false; self.to.len() + self.lakes.len()]);
+        let nr = self.s.len();
         for &k in keys {
-            if let Some(o) = self.owned.get_mut(k as usize) {
-                *o = true;
+            let k = k as usize;
+            if k >= self.owned.len() {
+                continue;
+            }
+            self.owned[k] = true;
+            if !was[k] {
+                let x = if k < nr {
+                    std::mem::replace(&mut self.s[k], self.s_rest[k]) - self.s_rest[k]
+                } else {
+                    let l = &mut self.lakes[k - nr];
+                    std::mem::replace(&mut l.v, l.rest) - l.rest
+                };
+                if x != 0 {
+                    *self.to_stored.entry(k as u32).or_default() += x;
+                }
             }
         }
     }
@@ -599,6 +623,26 @@ mod tests {
     fn the_bakes_rivers_on_the_4km_planet() {
         let map = Map::bake_with(303036600, 6144, &crate::bake::land::Params { rest_from_air: true, ..Default::default() });
         year_against_the_bake(&map);
+    }
+
+    /// The land's step against the air's on the 4 km planet (docs/perf-debt.md): one thread, a game day of steps.
+    #[test]
+    #[ignore = "needs seed 303036600's 4 km bake of map version 14"]
+    fn land_step_cost() {
+        let map = crate::bake::get_at(303036600, 6144, crate::world::WATER_CYCLE);
+        let (mut air, mut land) = start(&map);
+        let (mut ta, mut tl) = (0.0, 0.0);
+        let n = (1800.0 * 48.0 / DT as f64) as usize;
+        for _ in 0..n {
+            let sea = air.sea;
+            let t = std::time::Instant::now();
+            air.step(DT);
+            ta += t.elapsed().as_secs_f64();
+            let t = std::time::Instant::now();
+            land.step(&mut air, sea, DT as f64);
+            tl += t.elapsed().as_secs_f64();
+        }
+        eprintln!("{n} steps: air {:.3} ms, land {:.3} ms a step ({} cells, {} lakes)", ta * 1e3 / n as f64, tl * 1e3 / n as f64, land.to.len(), land.lakes.len());
     }
 
     /// A lake's volume and level are each other's inverse over its sorted beds.

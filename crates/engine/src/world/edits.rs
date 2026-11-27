@@ -135,11 +135,14 @@ impl World {
         let World { bodies, edits, water, sky, time, .. } = self;
         let g = Solid::at(bodies, edits, sky, *time);
         let Some(land) = sim.land.as_mut() else { return };
-        for (k, x) in water.hand() {
+        let given = water.hand();
+        for (&k, &x) in &given {
             land.take_in(&mut sim.air, k, x);
         }
-        land.own(&water.own(&g));
-        water.take(land.handed());
+        let owned = water.own(&g);
+        land.own(&owned);
+        let handed = land.handed();
+        water.take(handed);
     }
     /// Block b changed: its column's water finds its new gaps.
     pub fn regap(&mut self, b: Block) {

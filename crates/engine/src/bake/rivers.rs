@@ -147,7 +147,7 @@ pub struct Lines {
 }
 
 /// Direction of face point (x, y) of a map of m cells per edge (`Grid::dir_at`).
-fn dir(m: u32, f: usize, x: f64, y: f64) -> DVec3 {
+pub(crate) fn dir(m: u32, f: usize, x: f64, y: f64) -> DVec3 {
     let (h, th) = (m as f64 * 0.5, FRAC_PI_2 / m as f64);
     let [n, s, t] = AX[f].map(DVec3::from_array);
     (n + s * ((x - h) * th).tan() + t * ((y - h) * th).tan()).normalize()

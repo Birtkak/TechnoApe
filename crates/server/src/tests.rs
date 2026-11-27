@@ -207,8 +207,8 @@ fn a_player_is_sent_the_live_air_and_a_save_carries_it_on() {
     assert!((sent.temp - want.temp).abs() < 0.05, "sent {} C, the air {} m over the sea is {} C", sent.temp, b.over_sea(pos).unwrap(), want.temp);
 }
 
-/// The live rain feeds the rivers (W5, ADR 0059): on a planet with rivers the air hands its runoff to the
-/// reaches, and the air's ledger plus the water's stays whole every tick.
+/// The live rain feeds the rivers (W5, ADR 0059; in the water cycle the coarse land, ADR 0236 stage 3): the air hands
+/// its runoff on, and the air's ledger plus the water's stays whole every tick.
 #[test]
 fn the_live_rain_feeds_the_rivers_and_both_ledgers_hold() {
     // (seed 5: on hill country seed 7's small planet has its reaches under 3 air cells, none rained on in 400 ticks;
@@ -218,7 +218,9 @@ fn the_live_rain_feeds_the_rivers_and_both_ledgers_hold() {
         s.tick();
         assert_eq!((s.air_ledger(), s.water_ledger()), (Some(0), 0), "tick {}", s.tick);
     }
-    assert!(s.world.water.rained > 0, "no rain reached a river");
+    // (in the water cycle, ADR 0236 stage 3, the runoff feeds the coarse land, not the reaches: stored water takes
+    // from it only at a hand-over, `world::cycle_tests`)
+    assert!(s.weather.as_ref().unwrap().land_state().is_some(), "the coarse land steps under the air");
 }
 
 /// A save mid-rain carries on (W5): saved while an air job is out and rain is in the reaches, the loaded
@@ -5466,7 +5468,7 @@ fn poured_lavas_heat_survives_a_save_and_water_alone_writes_the_bytes_it_did() {
             assert!(snap.ground != save::GroundTail::default(), "the dug hole's water touched the aquifer");
             // (and its stored columns' generated shares, the tail after it: kept so a load counts the water as it was)
             assert_eq!(snap.gens.len(), snap.water.len(), "a generated share a stored column");
-            let snap = Save { ground: Default::default(), gens: Vec::new(), ..snap };
+            let snap = Save { ground: Default::default(), gens: Vec::new(), land: None, ..snap };
             assert!(snap.heat == save::Heat::default() && snap.to_bytes() == postcard::to_allocvec(&snap).unwrap(), "water alone: the layout's bytes");
             continue;
         }
@@ -5674,7 +5676,7 @@ fn a_chamber_survives_a_save_and_a_save_without_it_loads() {
     assert!(!s.world.water.chambers[k].1, "and ended");
     let tail = postcard::to_allocvec(&snap.chambers).unwrap();
     // (an old save ends before the chambers: without the stored columns' generated shares, a later tail, either)
-    let bytes = Save { gens: Vec::new(), ..snap }.to_bytes();
+    let bytes = Save { gens: Vec::new(), land: None, ..snap }.to_bytes();
     let old = Server::from_save(Save::from_bytes(&bytes[..bytes.len() - tail.len()]).unwrap(), channel().1);
     assert!(old.world.water.chambers.is_empty() && old.world.water.erupted == 0, "an old save: no chambers");
     assert_eq!(old.world.chamber(k).map(|c| c.fill), Server::baked(768, engine::bodies::moon_columns(768), 2, channel().1).world.chamber(k).map(|c| c.fill), "where the seed starts it");
