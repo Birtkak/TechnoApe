@@ -6330,10 +6330,10 @@ fn the_wind_sea_is_sent_to_the_clients_near_it() {
         s.tick();
         t.tick();
     }
-    let w = s.waves.as_ref().expect("the planet has a sea and air");
+    let w = s.seas.iter().find(|s| s.body == 0).and_then(|s| s.waves.as_ref()).expect("the planet has a sea and air");
     assert!(w.e.iter().any(|&e| e > 0.0), "the wind made a sea");
-    assert_eq!((w.e.clone(), w.d.clone()), (t.waves.as_ref().unwrap().e.clone(), t.waves.as_ref().unwrap().d.clone()), "deterministic");
-    let sent: Vec<(u32, [u8; 3])> = drain(&c).into_iter().filter_map(|m| if let ToClient::Waves { cells, .. } = m { Some(cells) } else { None }).flatten().collect();
+    assert_eq!((w.e.clone(), w.d.clone()), (t.seas[0].waves.as_ref().unwrap().e.clone(), t.seas[0].waves.as_ref().unwrap().d.clone()), "deterministic");
+    let sent: Vec<(u32, [u8; 3])> = drain(&c).into_iter().filter_map(|m| if let ToClient::Waves { body: 0, cells, .. } = m { Some(cells) } else { None }).flatten().collect();
     // (this small planet's air makes a sea of a centimetre or two: under Hs's 4 cm step, but its period shows it)
     assert!(sent.iter().any(|c| c.1[1] > 0), "a client is sent the sea near it: {} cells", sent.len());
     // what the client last heard of each cell is the field now, to within the threshold it is sent past

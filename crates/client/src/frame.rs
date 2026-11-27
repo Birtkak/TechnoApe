@@ -559,7 +559,7 @@ impl App {
                     let ts: Vec<engine::liquid::Col> = v.iter().map(|w| w.0).collect();
                     self.water.update(&self.world, &ts, now);
                 }
-                Recv::Msg(ToClient::Waves { m, cells }) => self.sea.take(m as usize, &cells),
+                Recv::Msg(ToClient::Waves { body, m, cells }) => self.sea.take(body as usize, m as usize, &cells),
                 Recv::Msg(ToClient::Air(h)) => self.air = Some(h),
                 Recv::Msg(ToClient::Sky { t, all, changed }) => self.sky.take(t, all, changed),
                 // a prospecting strike's answer (ADR 0138): a line to read, and the knock
@@ -1151,7 +1151,11 @@ impl App {
             far: [[0.0; 4]; MAX_BODIES],
             gas: [-1.0, 0.0, 0.0, 0.0],
             gas2: [0.0; 4],
-            waves: [self.world.bodies[0].interior.surface_g as f32, self.sea.m as f32, crate::gpu::WAVES_TEX as f32, (self.sea.m > 0) as u32 as f32],
+            waves: std::array::from_fn(|bi| {
+                let m = self.sea.m(bi);
+                let g = self.world.bodies.get(bi).map_or(0.0, |b| b.interior.surface_g);
+                [g as f32, m as f32, crate::gpu::WAVES_TEX as f32, (m > 0) as u32 as f32]
+            }),
             view_proj: vp.to_cols_array_2d(),
             sun: [sun.x, sun.y, sun.z, clock],
             bodies: bytemuck::Zeroable::zeroed(),
@@ -1354,13 +1358,14 @@ impl App {
             gpu.queue.write_buffer(&gpu.lamps, 0, bytemuck::cast_slice(&lamps));
             gpu.queue.write_buffer(&gpu.lamp_cells, 0, bytemuck::cast_slice(&lamp_grid(&lamps)));
         }
+        // the wind seas (ADR 0255), every body's
+        self.sea.upload(&gpu.queue, &gpu.waves_tex);
         // the clouds (ADR 0076): their map blended to this moment, and where the planet and its sea are
         let clouds_on = self.settings.at(S::Clouds) > 0 && b0.sea.is_some() && self.sky.m() > 0 && !in_lava;
         if b0.sea.is_some() && self.sky.m() > 0 {
             // a shot's clock stands still, so it shows the newest map whole rather than a blend stuck where a
             // message's time left it (a forced weather= came in as a step: ADR 0073)
             self.sky.upload(&gpu.queue, &gpu.sky_tex, if self.shot.is_some() { f64::INFINITY } else { wt });
-            self.sea.upload(&gpu.queue, &gpu.waves_tex);
             // a shot's clouds stand at its time=, however long its load took (the views compare it by pixels)
             g.cloud = self.sky.cloud(if self.shot.is_some() { self.time0 } else { wt }, b0.layer_r(b0.sea.unwrap()));
             if !clouds_on {

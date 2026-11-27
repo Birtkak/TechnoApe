@@ -236,44 +236,64 @@ impl WaterMesh {
     }
 }
 
-/// The wind sea as the server last told it (ADR 0255, `ToClient::Waves`): a texel a cell, a face a layer, for the
+/// The wind seas as the server last told them, a body's in its own six layers (ADR 0255, `ToClient::Waves`): a texel a cell, a face a layer, for the
 /// GPU's `waves_tex` (`gpu::WAVES_TEX` a side): Hs in 4 cm and the peak period in 0.1 s as sent, and the direction's
 /// cosine and sine along the face's +i and +j as 0.5 + 0.5 x, so the sampler's blend between cells turns it smoothly.
+/// A body's six layers (body x 6 + face). Indexed by body; a body never sent any has m 0.
 #[derive(Default)]
 pub struct Sea {
+    pub bodies: Vec<SeaBody>,
+}
+
+#[derive(Default)]
+pub struct SeaBody {
     pub m: usize,
     pub texels: Vec<[u8; 4]>,
     pub dirty: bool,
 }
 
 impl Sea {
-    pub fn take(&mut self, m: usize, cells: &[(u32, [u8; 3])]) {
-        if m != self.m {
-            (self.m, self.texels) = (m, vec![[0, 0, 128, 128]; 6 * m * m]);
+    pub fn take(&mut self, body: usize, m: usize, cells: &[(u32, [u8; 3])]) {
+        if body >= crate::gpu::MAX_BODIES {
+            return;
+        }
+        if self.bodies.len() <= body {
+            self.bodies.resize_with(body + 1, SeaBody::default);
+        }
+        let s = &mut self.bodies[body];
+        if m != s.m {
+            (s.m, s.texels) = (m, vec![[0, 0, 128, 128]; 6 * m * m]);
         }
         let b = |v: f32| ((0.5 + 0.5 * v) * 255.0).round() as u8;
         for &(id, [hs, tp, dir]) in cells {
             let a = dir as f32 / 256.0 * std::f32::consts::TAU;
-            if let Some(t) = self.texels.get_mut(id as usize) {
+            if let Some(t) = s.texels.get_mut(id as usize) {
                 *t = [hs, tp, b(a.cos()), b(a.sin())];
             }
         }
-        self.dirty = true;
+        s.dirty = true;
+    }
+
+    /// Body `body`'s cells a face edge (0: none came).
+    pub fn m(&self, body: usize) -> usize {
+        self.bodies.get(body).map_or(0, |s| s.m)
     }
 
     /// The texture's layers written again where they changed.
     pub fn upload(&mut self, queue: &wgpu::Queue, tex: &wgpu::Texture) {
-        let m = self.m as u32;
-        if !self.dirty || m == 0 || m > crate::gpu::WAVES_TEX {
-            return;
+        for (body, s) in self.bodies.iter_mut().enumerate() {
+            let m = s.m as u32;
+            if !s.dirty || m == 0 || m > crate::gpu::WAVES_TEX {
+                continue;
+            }
+            queue.write_texture(
+                wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: wgpu::Origin3d { x: 0, y: 0, z: 6 * body as u32 }, aspect: wgpu::TextureAspect::All },
+                bytemuck::cast_slice(&s.texels),
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(m * 4), rows_per_image: Some(m) },
+                wgpu::Extent3d { width: m, height: m, depth_or_array_layers: 6 },
+            );
+            s.dirty = false;
         }
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-            bytemuck::cast_slice(&self.texels),
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(m * 4), rows_per_image: Some(m) },
-            wgpu::Extent3d { width: m, height: m, depth_or_array_layers: 6 },
-        );
-        self.dirty = false;
     }
 }
 
@@ -448,8 +468,10 @@ mod tests {
     /// The wind sea's cells land in their face's layer at (i, j), the direction as its cosine and sine (ADR 0255).
     #[test]
     fn the_sea_takes_a_cell_into_its_texel() {
-        let mut s = Sea::default();
-        s.take(4, &[(2 * 16 + 3 * 4 + 1, [25, 31, 64])]);
+        let mut sea = Sea::default();
+        sea.take(2, 4, &[(2 * 16 + 3 * 4 + 1, [25, 31, 64])]);
+        assert_eq!((sea.m(0), sea.m(2), sea.m(5)), (0, 4, 0), "only the body sent has a sea");
+        let s = &sea.bodies[2];
         assert_eq!(s.texels.len(), 6 * 16);
         let t = s.texels[2 * 16 + 3 * 4 + 1];
         assert!(t[..2] == [25, 31] && (127..=128).contains(&t[2]) && t[3] == 255, "a quarter turn: along +j: {t:?}");

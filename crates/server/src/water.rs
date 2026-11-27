@@ -208,71 +208,100 @@ impl Server {
         }
     }
 
-    /// The wind sea (ADR 0255) on to the world's time with the air's surface wind over each cell; the first step lays
-    /// its rest state (WAVE_SPIN steps of WAVE_SPIN_S of the wind there is).
-    pub(super) fn step_waves(&mut self) {
-        if let Some((_, at, cells)) = &self.wave_spin {
-            if self.tick >= at + WAVE_SPIN_LAG + cells / WAVE_SPIN_CELLS {
-                let (job, ..) = self.wave_spin.take().unwrap();
-                self.waves = Some(job.join().expect("the wind sea's rest state"));
-                self.wave_t = self.world.time;
-            }
-            return;
-        }
-        let (Some(waves), Some(air)) = (&mut self.waves, &self.weather) else { return };
-        let v = air.view();
-        // east and north as the air grid has them (`Air::surface_wind`)
-        let wind: Vec<DVec3> = waves
-            .up
-            .iter()
-            .zip(&self.wave_cols)
-            .map(|(&d, &c)| {
-                let e = DVec3::Z.cross(d).try_normalize().unwrap_or(DVec3::X);
-                let [u, n] = v.wind[c].map(f64::from);
-                e * u + d.cross(e) * n
+    /// The wind seas (ADR 0255, 0258): one for each body with seas or lakes of its liquid and an air grid over them.
+    pub(super) fn seas(world: &engine::world::World, weather: Option<&engine::weather::Weather>) -> Vec<Sea> {
+        let fluids = engine::fluids::FLUIDS.now();
+        // shortcut: generation fills every body's seas and lakes with water; take the body's own liquid once its row
+        // names one (liquid ammonia, methane): the field reads its density and viscosity from that liquid's row
+        let liquid = fluids.get(engine::fluids::WATER);
+        (world.bodies.iter().enumerate())
+            .filter_map(|(body, b)| {
+                let air = Self::air_of(body, weather)?;
+                let gases = engine::bodies::BODIES.iter().find(|r| r.name == b.name)?.gases?;
+                let waves = engine::waves::Waves::new(b, liquid)?;
+                let cols = waves.up.iter().map(|&d| air.column(d)).collect();
+                Some(Sea { body, waves: Some(waves), cols, gases, t: f64::NAN, spin: None })
             })
-            .collect();
-        if self.wave_t.is_nan() {
-            let mut w = self.waves.take().unwrap();
-            let cells = w.e.len() as u64;
-            let job = std::thread::spawn(move || {
-                for _ in 0..WAVE_SPIN {
-                    w.step(WAVE_SPIN_S, |k| wind[k]);
-                }
-                w
-            });
-            self.wave_spin = Some((job, self.tick, cells));
-            return;
-        }
-        waves.step(self.world.time - self.wave_t, |k| wind[k]);
-        self.wave_t = self.world.time;
+            .collect()
     }
 
-    /// Each client the wind sea's cells within WAVE_RANGE that moved past a step since it was told (`Waves::moved`),
-    /// nearest first, until WAVE_BYTES.
-    pub(super) fn send_waves(&mut self) {
-        let Some(waves) = &self.waves else { return };
-        let b = &self.world.bodies[0];
-        for c in &mut self.clients {
-            let me = DVec3::from_array(c.player.pos);
-            let mut due: Vec<(u64, u32, [u8; 3])> = (0..waves.cells.len())
-                .filter_map(|k| {
-                    let d = (b.centre + waves.up[k] * b.radius).distance(me);
-                    let q = waves.sent(k);
-                    let told = c.waves.get(&waves.cells[k]).copied().unwrap_or([0; 3]);
-                    (d < WAVE_RANGE && engine::waves::Waves::moved(told, q)).then_some((d as u64, waves.cells[k], q))
-                })
-                .collect();
-            due.sort_unstable();
-            // (a cell's id, 3 bytes and the varint's length)
-            due.truncate(WAVE_BYTES / 8);
-            if due.is_empty() {
+    /// Body `body`'s air grid. shortcut: the planet's alone has one (`weather`, lane B); a body given its own grid
+    /// joins here and its seas and lakes get their wind sea.
+    fn air_of(body: usize, weather: Option<&engine::weather::Weather>) -> Option<&engine::weather::Weather> {
+        weather.filter(|_| body == 0)
+    }
+
+    /// The wind seas on to the world's time, each with its air's surface wind and density over each cell; a sea's
+    /// first step lays its rest state (WAVE_SPIN steps of WAVE_SPIN_S of the wind there is) on a worker.
+    pub(super) fn step_waves(&mut self) {
+        let (time, tick) = (self.world.time, self.tick);
+        for s in &mut self.seas {
+            if let Some((_, at, cells)) = &s.spin {
+                if tick >= at + WAVE_SPIN_LAG + cells / WAVE_SPIN_CELLS {
+                    let (job, ..) = s.spin.take().unwrap();
+                    s.waves = Some(job.join().expect("the wind sea's rest state"));
+                    s.t = time;
+                }
                 continue;
             }
-            let cells: Vec<(u32, [u8; 3])> = due.into_iter().map(|(_, id, q)| (id, q)).collect();
-            c.waves.extend(cells.iter().copied());
-            self.water_bytes += postcard::to_allocvec(&cells).map_or(0, |v| v.len()) as u64;
-            c.link.send(ToClient::Waves { m: waves.m as u16, cells });
+            let (Some(waves), Some(air)) = (&mut s.waves, Self::air_of(s.body, self.weather.as_ref())) else { continue };
+            let v = air.view();
+            // east and north as the air grid has them (`Air::surface_wind`); the density from the body's gases at
+            // the pressure over the surface's height and the air's temperature there
+            let air: Vec<(DVec3, f64)> = (waves.up.iter().zip(&s.cols).zip(&waves.over))
+                .map(|((&d, &c), &over)| {
+                    let e = DVec3::Z.cross(d).try_normalize().unwrap_or(DVec3::X);
+                    let [u, n] = v.wind[c].map(f64::from);
+                    let t = v.theta[c] as f64;
+                    let pa = engine::liquid::phases::pressure(&s.gases, over, t, waves.g);
+                    (e * u + d.cross(e) * n, engine::waves::Waves::air_density(&s.gases, pa, t))
+                })
+                .collect();
+            if s.t.is_nan() {
+                let mut w = s.waves.take().unwrap();
+                let cells = w.e.len() as u64;
+                let job = std::thread::spawn(move || {
+                    for _ in 0..WAVE_SPIN {
+                        w.step(WAVE_SPIN_S, |k| air[k]);
+                    }
+                    w
+                });
+                s.spin = Some((job, tick, cells));
+                continue;
+            }
+            waves.step(time - s.t, |k| air[k]);
+            s.t = time;
+        }
+    }
+
+    /// Each client every wind sea's cells within WAVE_RANGE that moved past a step since it was told
+    /// (`Waves::moved`), nearest first, until WAVE_BYTES a sea.
+    pub(super) fn send_waves(&mut self) {
+        for s in &self.seas {
+            let Some(waves) = &s.waves else { continue };
+            let (b, bi) = (&self.world.bodies[s.body], s.body as u8);
+            for c in &mut self.clients {
+                let me = DVec3::from_array(c.player.pos);
+                // shortcut: every cell of every sea is looked at for every client each round (perf-debt: the wind sea)
+                let mut due: Vec<(u64, u32, [u8; 3])> = (0..waves.cells.len())
+                    .filter_map(|k| {
+                        let d = (b.centre + waves.up[k] * b.radius).distance(me);
+                        let q = waves.sent(k);
+                        let told = c.waves.get(&(bi, waves.cells[k])).copied().unwrap_or([0; 3]);
+                        (d < WAVE_RANGE && engine::waves::Waves::moved(told, q)).then_some((d as u64, waves.cells[k], q))
+                    })
+                    .collect();
+                due.sort_unstable();
+                // (a cell's id, 3 bytes and the varint's length)
+                due.truncate(WAVE_BYTES / 8);
+                if due.is_empty() {
+                    continue;
+                }
+                let cells: Vec<(u32, [u8; 3])> = due.into_iter().map(|(_, id, q)| (id, q)).collect();
+                c.waves.extend(cells.iter().map(|&(id, q)| ((bi, id), q)));
+                self.water_bytes += postcard::to_allocvec(&cells).map_or(0, |v| v.len()) as u64;
+                c.link.send(ToClient::Waves { body: bi, m: waves.m as u16, cells });
+            }
         }
     }
 

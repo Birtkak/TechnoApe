@@ -126,6 +126,18 @@ const WAVE_SPIN_S: f64 = 300.0;
 /// run, with about four times the time it takes in hand (10 s for the 4 km planet, 25 s for the 8 km one).
 const WAVE_SPIN_LAG: u64 = 100;
 const WAVE_SPIN_CELLS: u64 = 300;
+/// One body's wind sea (ADR 0255): its field (None while its rest state is laid), the air column over each cell, the
+/// body's gases (the air's density), the world time it was stepped to (NaN: not yet; the first step lays its rest state
+/// on a worker) and that job, with the tick it was handed over and its cells (`step_waves`).
+pub struct Sea {
+    pub body: usize,
+    pub waves: Option<engine::waves::Waves>,
+    cols: Vec<usize>,
+    gases: engine::bodies::Gases,
+    t: f64,
+    spin: Option<(std::thread::JoinHandle<engine::waves::Waves>, u64, u64)>,
+}
+
 /// The time a tick may spend making far copies (`build_far`, ms; about 0.2 ms a tile with a third of it wet, play build):
 /// a big far flood's copies are made over a few seconds, not in one tick.
 const FAR_BUILD_MS: f64 = 2.0;
@@ -291,8 +303,8 @@ struct Client {
     tiles: FxMap<Col, u64>,
     /// The version of each water tile whose coarse copy this client was last sent (`send_far`).
     far: FxMap<Col, u64>,
-    /// The wind sea's cells as this client was last told them (`send_waves`).
-    waves: FxMap<u32, [u8; 3]>,
+    /// The wind sea's cells as this client was last told them, by body and cell (`send_waves`).
+    waves: FxMap<(u8, u32), [u8; 3]>,
     /// The answers to this tick's edits, sent after its `Edits`.
     done: Vec<(u32, bool)>,
     /// The inventory changed this tick (or the player just joined).
@@ -410,14 +422,9 @@ pub struct Server {
     map_pieces: HashMap<u64, Vec<ToClient>>,
     /// The live air grid (W3), on a planet whose map keeps a climate.
     pub weather: Option<engine::weather::Weather>,
-    /// The wind sea on the planet's open sea (ADR 0255), with the air column over each of its cells and the world time
-    /// it was stepped to (NaN: not yet; the first step lays its rest state). shortcut: the planet's alone, and not
-    /// saved (a loaded world lays its rest state again from the wind it has).
-    pub waves: Option<engine::waves::Waves>,
-    wave_cols: Vec<usize>,
-    wave_t: f64,
-    /// The rest state being laid on a worker, the tick it was handed over and its cells (`step_waves`).
-    wave_spin: Option<(std::thread::JoinHandle<engine::waves::Waves>, u64, u64)>,
+    /// The wind sea of every body with seas or lakes under an air grid (ADR 0255; `water::seas`). shortcut: not saved
+    /// (a loaded world lays its rest state again from the wind it has).
+    pub seas: Vec<Sea>,
     /// The air's ledger plus the rain it handed the rivers when this server started (`air_ledger`).
     air0: i128,
     /// Each ore body's blocks as generated: the ledger's opening (`ore_ledger`).

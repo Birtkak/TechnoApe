@@ -605,9 +605,9 @@ pub(crate) struct Globals {
     /// its aurora oval's colatitude (0164's rule from its field); and x the oval's brightness.
     pub(crate) gas: [f32; 4],
     pub(crate) gas2: [f32; 4],
-    /// The wind sea (ADR 0255, frame.rs `Sea`): x the planet's surface gravity, m/s^2, y its cells a face edge, z the
+    /// The wind seas (ADR 0255, frame.rs `Sea`), by body: x its surface gravity, m/s^2, y its cells a face edge, z the
     /// texture's side (`WAVES_TEX`), w 1 once a cell came (0: a flat sea).
-    pub(crate) waves: [f32; 4],
+    pub(crate) waves: [[f32; 4]; MAX_BODIES],
 }
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -1241,7 +1241,8 @@ impl Gpu {
         let warp_view = warp_view(&device, &queue);
         let waves_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("waves"),
-            size: wgpu::Extent3d { width: WAVES_TEX, height: WAVES_TEX, depth_or_array_layers: 6 },
+            // six layers a body: 0.9 MB each, 14 MB for MAX_BODIES
+            size: wgpu::Extent3d { width: WAVES_TEX, height: WAVES_TEX, depth_or_array_layers: 6 * MAX_BODIES as u32 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,

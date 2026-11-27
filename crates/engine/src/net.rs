@@ -170,7 +170,7 @@ pub enum ToClient {
     /// The wind sea on the planet's open sea (ADR 0255, `waves::Waves`): `m` cells a face edge, and the cells that
     /// changed past a step since this client was last told, each (face m^2 + j m + i, `Waves::sent`: Hs in 2 cm, the
     /// peak period in 0.1 s, the direction in 256ths of a turn from the face's +i toward +j). A cell never sent is calm.
-    Waves { m: u16, cells: Vec<(u32, [u8; 3])> },
+    Waves { body: u8, m: u16, cells: Vec<(u32, [u8; 3])> },
     /// A line for the chat (ADR 0023): a player's words, an answer to a command, someone joining or leaving.
     Chat(String),
     /// This player's health, hunger, thirst and breath, 0 to `vitals::MAX` (ADR 0040, 0145, draft breath; the
