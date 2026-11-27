@@ -108,7 +108,7 @@ bonds. A pending meteorite is not saved.
 
 ## Lava bombs
 
-### An eruption throws lava bombs as bodies that cool to scoria [0239, 2026-11-26]
+### An eruption throws lava bombs as bodies that cool to scoria [0243, 2026-11-26]
 The developer (F9 2026-11-26_14-53-31): "maybe with our new bodies system eruptions can be cooler". Each second a
 crater's conduit is open (while the home is loaded), `World::bombs` throws `BOMBS` (4) blobs of melt, none while
 `MAX_BOMBS` (24) hot ones fly: each a one-block debris body of the new block `lava bomb` (id 62, glowing, `light`;

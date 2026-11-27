@@ -149,6 +149,8 @@ pub(crate) struct App {
     pub(crate) struck: f64,
     /// Where the last prospecting strike fell: its answer's knock plays there (ADR 0138).
     pub(crate) struck_at: glam::DVec3,
+    /// The last prospecting answer's way (degrees east of north) and until when the compass shows it (ADR 0242).
+    pub(crate) prospect_way: Option<(f64, f64)>,
     /// The effects (ADR 0031): the particle pool and the particles drawn this frame; the block in hand's dip
     /// (a track, from the clock `start`); `walked` bobs it.
     pub(crate) fx: fx::Fx,
@@ -246,7 +248,7 @@ pub(crate) struct App {
     pub(crate) bench: Option<Block>,
     /// The furnace used (ADR 0141), while its window is open, as the server last sent it.
     pub(crate) furnace: Option<(Block, engine::furnace::Furnace)>,
-    pub(crate) viewing: Option<u16>,
+    pub(crate) recipe_view: crate::inventory::Shown,
     pub(crate) lack: Vec<usize>,
     /// Units of water in the bucket (ADR 0020).
     pub(crate) bucket_water: u32,
@@ -338,6 +340,8 @@ pub(crate) struct App {
     pub(crate) marks: Vec<nav::Waypoint>,
     /// The journal as the server told it, and the book's own state (book.rs).
     pub(crate) book: crate::book::Book,
+    /// The guides and the one open (ADR 0239, guide.rs).
+    pub(crate) guide: crate::guide::State,
     /// The globe map (M, ADR 0077).
     pub(crate) globe: crate::globe::State,
     /// What the keys page's search holds (bugs/2026-11-11_13-13-42); a new page starts it empty.

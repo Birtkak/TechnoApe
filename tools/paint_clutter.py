@@ -36,7 +36,7 @@ RAMPS = {  # rich ramps, eight tones dark to light, shared with tools/paint_text
 # ore samples (ADR draft-ore-samples-and-prospecting): a lump of each, in its mineral's colour; the block it looks
 # like as an item
 SAMPLES = [("copper nugget", "copper"), ("tin pebble", "cassiterite"), ("iron pebble", "hematite"), ("coal lump", "coal"), ("lead pebble", "galena"), ("gold nugget", "gold quartz"), ("pitchblende pebble", "pitchblende")]
-RAMPS.update({"fired clay": rich_rgb(32, 0.24, 0.2), "ember": rich_rgb(18, 1.0, 0.1), "verdigris": rich_rgb(165, 0.5, 0.1), "bench wood": rich_rgb(30, 0.5, 0.06), "bronze": rich_rgb(31, 0.8, 0.06), "tin": rich_rgb(212, 0.06, 0.2), "copper nugget": rich_rgb(22, 0.75, 0.04), "tin pebble": rich_rgb(25, 0.25, -0.03), "iron pebble": rich_rgb(8, 0.55, 0.0), "coal lump": rich_rgb(220, 0.06, -0.05), "lead pebble": rich_rgb(215, 0.1, 0.06), "gold nugget": rich_rgb(46, 0.95, 0.08), "pitchblende pebble": rich_rgb(35, 0.15, -0.04)})
+RAMPS.update({"fired clay": rich_rgb(32, 0.24, 0.2), "ember": rich_rgb(18, 1.0, 0.1), "verdigris": rich_rgb(165, 0.5, 0.1), "bench wood": rich_rgb(30, 0.5, 0.06), "bronze": rich_rgb(31, 0.8, 0.06), "tin": rich_rgb(212, 0.06, 0.2), "copper nugget": rich_rgb(22, 0.75, 0.04), "native copper": rich_rgb(20, 1.0, 0.18), "tin pebble": rich_rgb(25, 0.3, -0.12), "iron pebble": rich_rgb(8, 0.8, 0.02), "coal lump": rich_rgb(220, 0.06, -0.08), "lead pebble": rich_rgb(212, 0.24, 0.08), "malachite": rich_rgb(178, 0.7, 0.14), "glint": rich_rgb(48, 0.2, 0.45), "gold nugget": rich_rgb(46, 0.95, 0.08), "pitchblende pebble": rich_rgb(35, 0.15, -0.04)})
 
 
 def ramps():
@@ -297,25 +297,40 @@ def banded(ramp, other):
     return make
 
 
+def glinted(base, share=0.05):
+    """`base`'s painting with a few lone pixels of near white on its upper faces: a metal or crystal face catching
+    the sun, so a sample shows on the ground from standing height (ADR 0242)."""
+    def make(seed):
+        b = base(seed)
+        def p(face, x, y, w, h):
+            if face != "bottom" and rnd(seed, face, x, y, "glint") < share:
+                return R("glint", 7.5)
+            return b(face, x, y, w, h)
+        return p
+    return make
+
+
 def lump(name, lift=0.0):
     return lambda seed: rock(name, seed, lift)
 
 
+# How much larger the samples are drawn than their boxes below (ADR 0242).
+SAMPLE_GROW = 1.5
 # The ore samples (ADR 0138), each to be told from the others at a glance on the ground and in a slot: its boxes
 # (x, y, z, sx, sy, sz, turn, painting) and a note for its file.
 ORE = {
-    "copper nugget": ([(11, 0, 12, 8, 3, 7, (0, 25, 5), spotted(lump("copper nugget"), "verdigris", 0.16)),
-                       (13, 2, 14, 5, 3, 4, (0, 60, 0), spotted(lump("copper nugget", 0.8), "verdigris", 0.1)),
-                       (17, 1, 11, 4, 3, 3, (0, 10, 8), lump("copper nugget", 1.2))], "knobbly native copper, green where it weathered"),
-    "tin pebble": ([(12, 0, 12, 8, 3, 8, (0, 20, 0), crystal("tin pebble", 2.5)), (13, 3, 13, 6, 2, 6, (0, 20, 0), crystal("tin pebble", 2.5)),
-                    (14, 5, 14, 4, 2, 4, (0, 20, 0), crystal("tin pebble", 2.5)), (15, 7, 15, 2, 1, 2, (0, 20, 0), crystal("tin pebble", 2.5))], "a squat dark crystal stepping to a point"),
+    "copper nugget": ([(11, 0, 12, 8, 3, 7, (0, 25, 5), glinted(spotted(lump("native copper"), "malachite", 0.14))),
+                       (13, 2, 14, 5, 3, 4, (0, 60, 0), glinted(spotted(lump("native copper", 0.8), "malachite", 0.1))),
+                       (17, 1, 11, 4, 3, 3, (0, 10, 8), glinted(lump("native copper", 1.2)))], "knobbly native copper, malachite green where it weathered, bright where it shows"),
+    "tin pebble": ([(12, 0, 12, 8, 3, 8, (0, 20, 0), glinted(crystal("tin pebble", 2.5), 0.04)), (13, 3, 13, 6, 2, 6, (0, 20, 0), glinted(crystal("tin pebble", 2.5), 0.04)),
+                    (14, 5, 14, 4, 2, 4, (0, 20, 0), glinted(crystal("tin pebble", 2.5), 0.04)), (15, 7, 15, 2, 1, 2, (0, 20, 0), glinted(crystal("tin pebble", 2.5), 0.04))], "a squat dark crystal stepping to a point"),
     "iron pebble": ([(11, 0, 12, 10, 3, 8, (0, 15, 0), banded("iron pebble", "pebble")), (12, 3, 13, 8, 2, 6, (0, 15, 0), banded("iron pebble", "pebble"))], "a rounded stone in red and grey beds"),
     "coal lump": ([(11, 0, 11, 9, 5, 8, (0, 30, 4), glossy("coal lump")), (15, 4, 13, 5, 3, 5, (6, 55, 0), glossy("coal lump"))], "a blocky black lump with a hard shine"),
-    "lead pebble": ([(11, 0, 13, 6, 6, 6, (0, 10, 0), crystal("lead pebble")), (16, 0, 10, 5, 5, 5, (0, 35, 0), crystal("lead pebble")),
-                     (14, 5, 13, 4, 4, 4, (0, 50, 0), crystal("lead pebble"))], "silver cubes grown into each other"),
-    "gold nugget": ([(13, 0, 13, 6, 3, 5, (0, 30, 6), lump("gold nugget", 1.5)), (15, 2, 14, 3, 2, 3, (0, 70, 0), lump("gold nugget", 2.2))], "a small bright nugget"),
-    "pitchblende pebble": ([(11, 0, 12, 8, 4, 7, (0, 25, 0), spotted(glossy("pitchblende pebble"), "yellow petal", 0.07, 6)),
-                            (13, 3, 13, 5, 3, 4, (0, 40, 0), spotted(glossy("pitchblende pebble"), "yellow petal", 0.07, 6)),
+    "lead pebble": ([(11, 0, 13, 6, 6, 6, (0, 10, 0), glinted(crystal("lead pebble"), 0.03)), (16, 0, 10, 5, 5, 5, (0, 35, 0), glinted(crystal("lead pebble"), 0.03)),
+                     (14, 5, 13, 4, 4, 4, (0, 50, 0), glinted(crystal("lead pebble"), 0.03))], "silver cubes grown into each other"),
+    "gold nugget": ([(13, 0, 13, 6, 3, 5, (0, 30, 6), glinted(lump("gold nugget", 1.5), 0.1)), (15, 2, 14, 3, 2, 3, (0, 70, 0), glinted(lump("gold nugget", 2.2), 0.1))], "a small bright nugget"),
+    "pitchblende pebble": ([(11, 0, 12, 8, 4, 7, (0, 25, 0), spotted(glossy("pitchblende pebble"), "yellow petal", 0.22, 6)),
+                            (13, 3, 13, 5, 3, 4, (0, 40, 0), spotted(glossy("pitchblende pebble"), "yellow petal", 0.22, 6)),
                             (17, 2, 15, 3, 3, 3, (0, 0, 0), glossy("pitchblende pebble"))], "black rounded lumps with a yellow crust"),
 }
 
@@ -725,7 +740,10 @@ def make():
         m = Model(name)
         shape, note = ORE[name]
         for k, (x, y, z, sx, sy, sz, turn, paint) in enumerate(shape):
-            m.box((x, y, z), (sx, sy, sz), paint((name, k)), turn)
+            # half as large again about the cell's middle (ADR 0242: easier to spot from standing height)
+            g = [max(1, round(v * SAMPLE_GROW)) for v in (sx, sy, sz)]
+            at = (16 + (x + sx / 2 - 16) * SAMPLE_GROW - g[0] / 2, y * SAMPLE_GROW, 16 + (z + sz / 2 - 16) * SAMPLE_GROW - g[2] / 2)
+            m.box(at, tuple(g), paint((name, k)), turn)
         written += m.write(look, note, item=0.4)
     return written
 

@@ -24,6 +24,7 @@ mod edits;
 mod far;
 mod water;
 mod falls;
+pub use falls::FALL_WORK;
 pub use water::*;
 mod generate;
 pub use generate::*;
@@ -376,9 +377,6 @@ pub struct Body {
     /// Its world's year (the home's period, `sky::Sky::year`), seconds: what its seasons and its plants' year
     /// turn by (`clutter::part`), so the mesher that has only the body has it.
     pub year: f64,
-    /// The highest its sea's tide stands over the mean, metres (`sky::Sky::tide_high`): its sea's quads are meshed
-    /// for it (`sea_high`).
-    pub tide_high: f64,
     /// Its turn in seconds, a whole fraction of `sky::PERIOD`, for one that circles the sun and is not home, from
     /// its row's `day` (0: it does not turn; the giant's bands turn in the client, so its pose does not).
     pub day: f64,
@@ -721,6 +719,8 @@ pub struct World {
     /// The rigid bodies (ADR 0226): the server's own, stepped each tick; a client's as the server last told it
     /// (`Bodies::news`). Players stand on them and aim at them (bugs/2026-11-26_14-51-04).
     pub rigid: crate::rigid::Bodies,
+    /// Fall lakes being stored a few columns a tick (`World::work_falls`, ADR 0236 stage 1): the server's.
+    pub(crate) fall_jobs: Vec<falls::FallJob>,
 }
 
 /// A body loaded on approach (step 6b): the hash of the map it stands on, the world's seed, and whether its

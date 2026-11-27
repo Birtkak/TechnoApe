@@ -697,6 +697,7 @@ impl Server {
             let at: Vec<glam::DVec3> = self.clients.iter().map(|c| glam::DVec3::from_array(c.player.pos)).collect();
             self.world.store_falls(&at);
         }
+        self.world.work_falls(engine::world::FALL_WORK);
         let can = (WATER_BUDGET / self.world.water.awake().max(1)) as u32;
         let wsteps = if can == 0 && self.tick % 4 == 0 { 1 } else { steps.min(can) };
         self.water_skipped += (steps - wsteps) as u64;

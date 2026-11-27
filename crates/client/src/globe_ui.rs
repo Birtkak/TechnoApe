@@ -62,6 +62,16 @@ impl App {
                 self.globe.ask_with(b, move || row.bake.as_ref()?.for_hash(seed, n, hash));
             }
         }
+        // the focused body's picture in the mode shown, again as the air's columns land in a live one (Terra's sky alone)
+        if self.menu == Some(Menu::Globe) {
+            let stamp = if b == 0 { self.sky.stamp() } else { 0.0 };
+            if self.globe.stale(b, stamp) {
+                if let Some(m) = self.world.bodies[b].map().cloned().or_else(|| self.globe.maps[b].clone()) {
+                    let sky = (b == 0 && self.globe.mode.live() && !self.sky.cur.is_empty()).then(|| self.sky.cur.clone());
+                    self.globe.redraw(b, m, sky, stamp);
+                }
+            }
+        }
         self.globe.refresh(&self.world, TOPS_A_FRAME);
         let (lw, lh) = self.ui_size();
         let w = &self.world;
@@ -77,7 +87,8 @@ impl App {
         (g.view.cx, g.view.cy, g.view.r) = (lw as f64 * 0.5, lh as f64 * 0.5, globe::fit(lh as f64) * g.zoom);
         let b = g.body;
         if let Some(slot) = g.slots.get(b).copied().flatten() {
-            let sun = w.from_inertial(b, w.sky.sun(w.time)) - w.bodies[b].centre;
+            // a data mode lit from the viewer, so its colours read on the night side too
+            let sun = if g.mode == globe::Mode::Terrain { w.from_inertial(b, w.sky.sun(w.time)) - w.bodies[b].centre } else { g.view.axes(g.zeros[b])[2] };
             let head = g.view.head(g.zeros[b], PX, sun, slot, self.creative, lw as f64, w.bodies[b].air, g.relief[b]);
             gpu.queue.write_buffer(&gpu.globe_buf, 0, bytemuck::cast_slice(&head));
         }
@@ -128,6 +139,11 @@ impl App {
                 }
             }
             "globe:click" | "globe:rclick" => self.globe_click(a == "globe:rclick"),
+            "globe:mode" => self.globe.mode = self.globe.mode.next(),
+            a if a.starts_with("globe:mode:") => match globe::Mode::ALL.iter().find(|m| m.name().eq_ignore_ascii_case(&a["globe:mode:".len()..])) {
+                Some(&m) => self.globe.mode = m,
+                None => self.note(format!("no map mode '{}'", &a["globe:mode:".len()..])),
+            },
             _ => {}
         }
     }
@@ -238,11 +254,13 @@ impl App {
         globe::order(&self.world.bodies.iter().map(|b| b.parent).collect::<Vec<_>>())
     }
 
-    /// Button k of the globe's page: a body's (its globe, from any zoom), then Back.
+    /// Button k of the globe's page: a body's (its globe, from any zoom), then Back, then the modes' tabs.
     pub(crate) fn globe_button(&mut self, k: usize) {
+        let n = self.globe_order().len();
         match self.globe_order().get(k) {
             Some(&(b, _)) => self.globe_focus(b, false),
-            None => self.set_menu(None),
+            None if k == n => self.set_menu(None),
+            None => self.globe.mode = globe::Mode::ALL[(k - n - 1).min(globe::Mode::ALL.len() - 1)],
         }
     }
 
@@ -253,15 +271,122 @@ impl App {
             0 => self.world.bodies[b].name.clone(),
             n => format!("{} ({n})", self.world.bodies[b].name),
         };
-        self.globe_order().iter().map(|&(b, _)| named(b)).chain(["Back to game".to_string()]).collect()
+        let modes = globe::Mode::ALL.iter().map(|m| m.name().to_string());
+        self.globe_order().iter().map(|&(b, _)| named(b)).chain(["Back to game".to_string()]).chain(modes).collect()
     }
 
-    /// The buttons' boxes: a body's a row, a moon's indented under its planet, then Back.
-    fn globe_boxes(&self) -> Vec<[f32; 4]> {
+    /// The buttons' boxes: a body's a row, a moon's indented under its planet, then Back; then the modes' tabs in a row
+    /// along the top, in the middle of a page `lw` wide.
+    fn globe_boxes(&self, lw: f32) -> Vec<[f32; 4]> {
         let order = self.globe_order();
         let mut boxes: Vec<[f32; 4]> = order.iter().enumerate().map(|(k, &(_, d))| [24.0 + 18.0 * d as f32, 70.0 + 36.0 * k as f32, 200.0 - 18.0 * d as f32, 30.0]).collect();
         boxes.push([24.0, 78.0 + 36.0 * order.len() as f32, 200.0, 30.0]);
+        let widths: Vec<f32> = globe::Mode::ALL.iter().map(|m| hud::text_width(m.name()) + 28.0).collect();
+        let mut x = (lw - widths.iter().sum::<f32>() - 6.0 * (widths.len() - 1) as f32) / 2.0;
+        for w in widths {
+            boxes.push([x, 16.0, w, 30.0]);
+            x += w + 6.0;
+        }
         boxes
+    }
+
+    /// The mode's legend in the page's lower right: its ramp with its units, or its swatches.
+    fn globe_legend(&self, p: &mut hud::Paint, lw: f32, lh: f32) {
+        use globe::Mode;
+        let (g, w) = (&self.globe, &self.world);
+        let b = g.body;
+        let live = b == 0 && !self.sky.cur.is_empty();
+        let (lo, hi) = g.range[b];
+        let (title, bar, unit, swatches): (&str, Vec<(f32, [f32; 3])>, &str, Vec<(String, [f32; 3])>) = match g.mode {
+            Mode::Terrain => return,
+            Mode::Height => ("Height over the sea", globe::height_stops(lo, hi, w.bodies[b].air), "m", Vec::new()),
+            Mode::Heat => (if live { "Air at the ground, now" } else { "Air at the ground, the year's mean" }, globe::HEAT.to_vec(), "C", Vec::new()),
+            Mode::Wind => ("Surface wind, now", globe::WIND.to_vec(), "m/s", Vec::new()),
+            Mode::Rain => (
+                if live { "Rain and snow, now" } else { "Rain and snow, the year's mean" },
+                globe::RAIN.to_vec(),
+                "mm/h",
+                vec![("clear".into(), globe::DRY), ("cloud".into(), globe::CLOUD)],
+            ),
+            Mode::Rock => {
+                // the provinces the map holds: Terra's six, Luna's three, none (a grey) on the rest
+                let map = w.bodies[b].map().or(g.maps[b].as_ref());
+                let ids = match map {
+                    Some(m) if m.version == engine::bake::luna::VERSION => 6..9,
+                    Some(m) if !m.rock.is_empty() => 0..6,
+                    _ => 0..0,
+                };
+                let names = ids.map(|k| (engine::bake::rock::NAMES[k].to_string(), globe::ROCK[k])).collect::<Vec<_>>();
+                let names = if names.is_empty() { vec![("no provinces on this body".to_string(), globe::NONE)] } else { names };
+                ("Rock provinces", Vec::new(), "", names)
+            }
+        };
+        // a live mode with neither the server's air nor the map's year of it
+        let none = g.mode.live() && !live && (g.mode == Mode::Wind || w.bodies[b].map().is_none_or(|m| m.climate.is_none()));
+        let rows = if none { 1 } else { usize::from(!bar.is_empty()) + swatches.len().div_ceil(2) };
+        let (pw, ph) = (300.0, 40.0 + 34.0 * rows as f32);
+        let (x0, y0) = (lw - pw - 24.0, lh - ph - 60.0);
+        p.rect(x0, y0, pw, ph, [0.08, 0.08, 0.11, 0.88], 0);
+        p.text_px(x0 + 12.0, y0 + 10.0, title, [1.0, 1.0, 1.0, 0.95], hud::PX * 0.8);
+        let ink = [0.85, 0.85, 0.9, 0.95];
+        let mut y = y0 + 32.0;
+        if none {
+            p.text_px(x0 + 12.0, y, &format!("no air on {}", w.bodies[b].name), ink, hud::PX * 0.75);
+            return;
+        }
+        if let (Some(a), Some(z)) = (bar.first(), bar.last()) {
+            let (bx, bw) = (x0 + 12.0, pw - 24.0);
+            for k in 0..64 {
+                let c = globe::ramp(&bar, a.0 + (z.0 - a.0) * (k as f32 + 0.5) / 64.0).map(|v| v / 255.0);
+                p.rect(bx + bw * k as f32 / 64.0, y, bw / 64.0 + 0.5, 10.0, [c[0], c[1], c[2], 1.0], 0);
+            }
+            let label = |v: f32| if v.abs() >= 100.0 || v == v.round() { format!("{v:.0}") } else { format!("{v:.1}") };
+            let (l, m, r) = (format!("{} {unit}", label(a.0)), label(0.5 * (a.0 + z.0)), format!("{} {unit}", label(z.0)));
+            p.text_px(bx, y + 14.0, &l, ink, hud::PX * 0.8);
+            p.text_px(bx + bw / 2.0 - hud::text_width(&m) * 0.4, y + 14.0, &m, ink, hud::PX * 0.8);
+            p.text_px(bx + bw - hud::text_width(&r) * 0.8, y + 14.0, &r, ink, hud::PX * 0.8);
+            y += 34.0;
+        }
+        for (k, (name, c)) in swatches.iter().enumerate() {
+            let (sx, sy) = (x0 + 12.0 + (k % 2) as f32 * (pw / 2.0 - 6.0), y + (k / 2) as f32 * 34.0);
+            let c = c.map(|v| v / 255.0);
+            p.rect(sx, sy, 14.0, 14.0, [c[0], c[1], c[2], 1.0], 0);
+            p.text_px(sx + 20.0, sy + 1.0, name, ink, hud::PX * 0.8);
+        }
+    }
+
+    /// The wind's streaks over the focused globe in the wind mode: one every `STREAK_GAP` pixels where the globe is,
+    /// from the server's column there, along the wind and as long as it is strong, its head bright.
+    fn globe_streaks(&self, p: &mut hud::Paint, lw: f32, lh: f32) {
+        const STREAK_GAP: f32 = 34.0;
+        let (g, b) = (&self.globe, self.globe.body);
+        if g.mode != globe::Mode::Wind || b != 0 || self.sky.cur.is_empty() || g.view.r < MARKS_PX {
+            return;
+        }
+        let (v, zero, r) = (g.view, g.zeros[b], self.world.bodies[b].radius);
+        let (nx, ny) = ((lw / STREAK_GAP) as usize, (lh / STREAK_GAP) as usize);
+        for (i, j) in (0..nx * ny).map(|k| (k % nx, k / nx)) {
+            let (x, y) = ((i as f32 + 0.5) * STREAK_GAP, (j as f32 + 0.5) * STREAK_GAP);
+            let Some(d) = v.pick(x as f64, y as f64, zero) else { continue };
+            let Some(cell) = globe::sky_at(&self.sky.cur, d) else { continue };
+            let wind = engine::weather::decode(cell).2;
+            let speed = wind[0].hypot(wind[1]);
+            if speed < 0.5 {
+                continue;
+            }
+            let along = crate::weather::wind_at(d, wind).normalize_or_zero();
+            let (Some(a), Some(e)) = (g.at(b, &v, d * r), g.at(b, &v, (d + along * 0.01 / g.zoom).normalize() * r)) else { continue };
+            let (dx, dy) = ((e.0 - a.0) as f32, (e.1 - a.1) as f32);
+            let len = dx.hypot(dy).max(1e-3);
+            let px = (8.0 + speed * 2.0).clamp(10.0, 30.0);
+            let (ux, uy) = (dx / len, dy / len);
+            let (ax, ay) = (a.0 as f32 - ux * px / 2.0, a.1 as f32 - uy * px / 2.0);
+            for t in 0..(px / 2.0) as usize {
+                let s = t as f32 * 2.0;
+                p.rect(ax + ux * s - 1.0, ay + uy * s - 1.0, 2.0, 2.0, [1.0, 1.0, 1.0, 0.35 + 0.5 * s / px], 0);
+            }
+            p.rect(ax + ux * px - 2.0, ay + uy * px - 2.0, 4.0, 4.0, [1.0, 1.0, 1.0, 0.95], 0);
+        }
     }
 
     /// The globe's page (`build`): the system when zoomed out past the globe, the focused globe, the marks on
@@ -323,7 +448,7 @@ impl App {
         let at = |rel: DVec3| g.at(b, &v, rel).map(|(x, y)| (x as f32, y as f32));
         // what building and digging made of the columns the client was told of, once a block is a pixel (a block at
         // the least `PX` wide, so one shows); survival's only on land it has seen
-        if !sys && s >= globe::EDITS_FROM {
+        if !sys && s >= globe::EDITS_FROM && g.mode == globe::Mode::Terrain {
             let seen = g.seen.get(b).and_then(Option::as_ref);
             let k = (s.max(PX) as f32).ceil();
             for t in g.visible(b, body, &v, (lw as f64, lh as f64), EDITS_MAX) {
@@ -338,6 +463,9 @@ impl App {
             }
         }
         let marks = v.r >= MARKS_PX;
+        if !sys {
+            self.globe_streaks(p, lw, lh);
+        }
         // the other players on this body, small and white with their names
         for o in &g.others {
             let pos = DVec3::from_array(o.pos);
@@ -424,22 +552,26 @@ impl App {
         }
         // the buttons (the focused body's lit), the body's name, and the place under the pointer in the compass's
         // notation
-        let boxes = self.globe_boxes();
+        let boxes = self.globe_boxes(lw);
         let items = self.globe_items();
         let order = self.globe_order();
         for (k, bx) in boxes.iter().enumerate() {
-            let lit = order.get(k).is_some_and(|o| o.0 == b) || self.pointer.0 >= bx[0] && self.pointer.0 < bx[0] + bx[2] && self.pointer.1 >= bx[1] && self.pointer.1 < bx[1] + bx[3];
+            let tab = k.checked_sub(order.len() + 1).map(|t| globe::Mode::ALL[t]);
+            let lit = order.get(k).is_some_and(|o| o.0 == b) || tab == Some(g.mode) || self.pointer.0 >= bx[0] && self.pointer.0 < bx[0] + bx[2] && self.pointer.1 >= bx[1] && self.pointer.1 < bx[1] + bx[3];
             p.rect(bx[0], bx[1], bx[2], bx[3], if lit { [0.95, 0.85, 0.45, 0.9] } else { [0.15, 0.15, 0.2, 0.85] }, 0);
             let ink = if lit { [0.05, 0.05, 0.08, 1.0] } else { [1.0, 1.0, 1.0, 0.95] };
             p.text_flat(bx[0] + 12.0, bx[1] + 8.0, &items[k], ink, hud::PX);
         }
         p.text_px(24.0, 20.0, &body.name, [1.0, 1.0, 1.0, 0.95], hud::PX * 1.5);
+        if !sys {
+            self.globe_legend(p, lw, lh);
+        }
         // the coordinates under the pointer are creative's, like the compass's read-out (ADR 0077)
         let under = g.pick(b, &v, self.pointer.0 as f64, self.pointer.1 as f64).filter(|_| self.creative && !sys).map(|d| format!("{} {}", body.name, nav::geo_text(nav::geo(d, zero))));
         let hint = if sys {
             "The system: a click on a body focuses it, the wheel zooms in to its globe. A button goes to a body's globe. M or Esc closes."
         } else {
-            "Drag turns the globe, the wheel zooms (out past the globe: the system). A click drops a waypoint or opens one, a right click takes one away. M or Esc closes."
+            "Drag turns the globe, the wheel zooms (out past the globe: the system). Tab or a tab above switches what it shows. A click drops a waypoint or opens one, a right click takes one away. M or Esc closes."
         };
         p.text(24.0, lh - 34.0, hint, [0.8, 0.8, 0.85, 0.85]);
         if let Some(s) = under {

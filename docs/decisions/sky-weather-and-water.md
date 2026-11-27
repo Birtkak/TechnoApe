@@ -94,7 +94,7 @@ cost, each its own branch; the next waits for the last to be played:
      canyon's walls, always under the lake's top; sills and faces are the province's rock to the top, its strata by
      height (`Body::lip`), and grow no plant. Clutter wades only where its cell is under the top (`<`, not `<=`: a
      lake's top is a whole layer now, so the cell at it is dry).
-   - *A lake that spills over a drop is stored* (`World::store_falls`, every 2 s round each player, 128 columns):
+   - *A lake that spills over a drop is stored* (`World::store_falls`, every 2 s round each player, 128 columns; stored a few hundred columns a tick by `World::work_falls`, `FALL_WORK`, so the tick never stalls):
      where its outlet river starts `FALL_M` = 2 m or more under its level (the developer, 2026-11-26: "2 m"; lake 816's drops 26 m), the
      whole lake (up to 60,000 columns; shortcut: a bigger one stays generated) and its shore are stored and held
      (`Liquids::falls`: not forgotten for matching generation). Rivers that touch it pour in through their open end;
@@ -116,7 +116,12 @@ cost, each its own branch; the next waits for the last to be played:
    nothing_and_leaves_no_puddle` (0071 booked 3,583 units). Cost: `docs/perf-debt.md`.
 2. **The tide is a force** (liquids.md step 2): the tidal potential's gradient a head offset on every link; `Tide`'s
    fixed amplitudes, `tide_epoch`, `tide_top`, `retide`, `sea_high` and the client's `tidal` go. Terra's derived
-   tide is about half a millimetre (0181), so the test is a body with a large one.
+   tide is about half a millimetre (0181), so the test is a body with a large one. *Built* (2026-11-26, as
+   bodies-and-orbits.md "Tides" says): each node takes the formula once a second (`Node::eta`), the links, `settle`
+   and a once-a-second re-lay of sleeping bodies (`relay`) go by head less tide; `tide_epoch` became `moment`, the
+   second the ground's caches hold for. The four tests of `prototypes/tide-force` pass on a box with a metre's tide
+   (a harbour 3.7 mm off the sea, a basin 5.6 mm off the potential's tilt, a block's neighbours 3.4 mm, water at the
+   formula still), each seen failing first.
 3. **The water cycle, on two scales of one physics** (the developer, 2026-11-26: rivers must fill again and feed the
    falls, or the world goes static once loaded). Every unit is counted on both scales and crosses between them whole:
    - *The air:* each weather cell holds vapour. Open water evaporates into it by its temperature, the air's and the
@@ -158,9 +163,12 @@ Replaces: 0020's counted sea and `sea_extra`, 0059's reach accounts and runoff (
 booking of displaced water, 0190's formula exchange at the table's edge, 0196 and 0220's counted pour, each when its
 stage is built.
 The developer's answers (2026-11-26): untouched sea and lakes stay generated at rest (0177's exception, a test per
-formula), stored only where something touches them; Luna's row is tuned so Terra's tide shows (about 1 to 2 m, gravity
-still derived from the masses and distances), its own entry when stage 2 is built; stage 1 starts now, with a world
-generation bump (old worlds keep their lakes).
+formula), stored only where something touches them; stage 1 starts now, with a world generation bump (old worlds
+keep their lakes). **Terra's tide stays real and small** (2026-11-26, "Keep tides real-small", replacing an earlier
+answer to tune Luna's row until it showed 1 to 2 m): the tide grows as the raiser's density times its apparent size
+cubed, so a metre needs Luna about 10 degrees wide, circling faster than Terra turns, and under the perfect eclipses
+of 0041 a sun as wide and a year of about 4 days. Luna and the sun stay as they are; Terra's springs are 0.55 mm.
+Stage 2 is proven on a test body with a large tide.
 
 ### Heat runs on two constants: a pace of 6 and blocks that store a fiftieth [0200, 2026-11-24]
 The developer: "pace 6, bulk 300". **No one speed can serve:** a process held back by a block's stored heat (a
@@ -626,9 +634,10 @@ Limits: oil in a cave reflects the open sky (no rays of its own).
 - **The sea** is generated from the seed: every column whose ground is under the sea level holds water up to it.
   The sea level is 4 m under the planet's radius [0020] (also grid-and-planets: snapped to 1/8 block under a layer
   top, ADR 0021). The moon has no sea [0020].
-- **Tide** (also bodies-and-orbits, ADR 0067 is another topic's number): the level in a column is the mean sea plus
-  the tide there; the shader and the physics (`World::water_surface`) ask the same function, so generation, swimming
-  and the underwater test agree [0020, amended 0067].
+- **Tide** (also bodies-and-orbits, ADR 0067 is another topic's number): untouched, the level in a column is the mean
+  sea plus the tide there, derived from the masses (0177's exception); the shader and the physics
+  (`World::water_surface`) ask the same function, so generation, swimming and the underwater test agree; stored water
+  flows by the same potential [0020, amended 0067, 0236].
 - A column is stored only once water near it moves. The edge of the stored region is open sea: a stored column next
   to unstored sea, within 1.5 cm of the sea's level, is held at that level and the difference goes to the counted
   reservoir `sea_extra`. A calm body touching the open sea is laid at the sea's level; columns that are as
@@ -654,9 +663,8 @@ Limits: oil in a cave reflects the open sky (no rays of its own).
   floor), and sides over lower water or floors (fronts, falls). Heights move from the last state to the new one over
   one tick on the GPU [0020].
 - Droplets fly off sides that drop over half a block and splash where they land [0020].
-- The sea's quads are meshed once for the highest tide (`sky::TIDE_HIGH`); the shader's `vs_sea` lays each vertex at
-  the mean plus the tide, and the client re-meshes its wet tiles' unstored sea columns every 4 s of world time, one
-  tile a frame. The tide never remeshes the sea [0020, amended 0067].
+- The sea's quads are meshed at the mean's cell; the shader's `vs_sea` lays each vertex at the mean plus the tide.
+  Nothing remeshes for the tide [0020, amended 0067, 0236].
 
 ## The water's look (`fs_water`, `shader_water.wgsl`, post.wgsl)
 
@@ -995,6 +1003,33 @@ sphere mesh in a pass of its own (a new pipeline for what one rectangle's ray ma
 Open: Jupiter's bands on its ball; a lazy body whose bake of the world's hash cannot be made keeps "drawing the
 map..." on its globe.
 
+### The map's view modes [0241, 2026-11-26]
+The developer: "add more view modes to the map, like heat, wind, height etc." The globe shows one of six modes
+(`globe::Mode`), switched by Tab on the map's page, a row of tabs along its top, or `acts=` `globe:mode` (the next) and
+`globe:mode:<name>`; each but Terrain has a legend with its units in the page's lower right.
+- **Terrain**: the picture of 0077 and 0201, unchanged. **Height**: the ground over the sea level, the sea pale to
+  dark by its depth to the body's deepest, the land green to tan to brown to white at its highest (`height_stops`,
+  scaled to the body's own range, which the worker returns beside the picture; an airless crust all land, lowest to
+  highest). **Heat**: the air at the ground, C (the server's sea-level temperature less `air::Params::cool` by the
+  height). **Wind**: the surface wind's speed, 0 to 15 m/s, with white streaks along it every 34 px of the screen (10 to 30 px long),
+  as long as it is strong. **Rain**: rain and snow, mm/h, from 0.05 up; under it the cloud cover over a dry tan.
+  **Rock**: the provinces (`bake::rock::NAMES`), a colour each, Terra's six or Luna's three in the legend.
+- **No new data on the wire.** Heat, wind and rain are live from the columns `ToClient::Sky` already sends every
+  client (ADR 0076: `weather::Cell`, temperature, rain, cover and wind a byte each), smoothed over the columns as the bake
+  smooths its climate (`land::upsample_at`); height and rock come from the map the client already holds. Without the
+  sky (another body, before the first columns) heat and rain fall back to the map's year of climate (`Climate`'s
+  means), wind to "no air on <body>"; a body with neither shows a flat grey.
+- **Same pipeline.** Each mode is a picture of the same layout made on the same worker (`globe::picture`): the same
+  heights in the top byte, so the relief, the marks and the picking are unchanged, its colour the field's; the
+  shader is untouched. A data mode is lit from the viewer (the head's sun set to the view's axis), so it reads on the
+  night side; the shader's slopes still shade it. The focused body's picture is made again when the mode changes or,
+  in a live mode, when new columns land (`weather::Sky::stamp`, every 10 s), one on a worker at a time: some tens of
+  ms of a worker's time, nothing on the frame thread but the copy into the buffer. Edited columns are drawn in Terrain
+  only.
+Alternatives rejected: colouring in the shader (a shader change in an area another session writes, and the picture
+already has a worker); a field sent by the server (the sky's columns already hold every live field the map needs).
+Open: a lazy body not yet loaded keeps its Terrain picture in every mode; a season slider for the year's means.
+
 ## No longer holds
 
 - 0187, "Weather-driven heat runs at the calendar's pace" (2026-11-23), both its paces: heat exchanged with the air
@@ -1008,7 +1043,8 @@ map..." on its globe.
   keeping a gap an edit joins; replaced by the draft "Fluids lie in layers by density; lava and water react".
 - 0020's blue veil over the screen under water: replaced by 0071's composite dimming and fog.
 - 0020's "the sea is one level": the level is the mean plus the tide, 0067.
-- 0020's water mesh drawn without tide re-meshing: amended by 0067 (every 4 s of world time for wet tiles).
+- 0020's water mesh drawn without tide re-meshing: amended by 0067 (every 4 s of world time for wet tiles); that
+  re-mesh went with 0236 stage 2 (the tide a force, a millimetre on Terra).
 - 0071's first foam by four rays across the surface: dropped before the build for depth at the view ray's hit.
 - 0076's cloud slab of 300 to 364 m, and its 8 m march step: replaced by 0098 (100 m, 4 m near the camera), then the
   base back at 250 m by 0105 (steps stay 4 m near the camera).
