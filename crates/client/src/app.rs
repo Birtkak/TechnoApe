@@ -272,6 +272,8 @@ pub(crate) struct App {
     pub(crate) dead: Option<String>,
     /// The mesh of the tiles that hold stored water, and how many of its quads the GPU has.
     pub(crate) water: water::WaterMesh,
+    /// The wind sea as the server last told it (ADR 0255).
+    pub(crate) sea: water::Sea,
     pub(crate) wquad_n: u32,
     /// The lamps near the camera (`gather_lamps`), and the frame and edit count they were gathered at.
     pub(crate) lamps: Vec<(u8, DVec3, [f32; 3])>,

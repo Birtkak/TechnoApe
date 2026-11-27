@@ -743,6 +743,32 @@ is taken back (the margin against swapping).
 - The sea's quads are meshed at the mean's cell; the shader's `vs_sea` lays each vertex at the mean plus the tide.
   Nothing remeshes for the tide [0020, amended 0067, 0236].
 
+### The wind sea: a coarse wave field grown by the air's wind [0255, 2026-11-27]
+Waves are a field of their own over the planet's sea (`engine::waves`), not the stored liquid: `liquid.rs` with
+its settling, sleep and dead band is untouched, so nothing there flattens or resets them. A cell is 64 m (`CELL`, 96 a
+face edge on the 4 km planet, about 30,000 sea cells); a cell holds the waves' energy (Hs) and a direction, and is
+sea where generation's sea lies, not under the bake's sea ice. Each second (`WAVE_TICKS`) the server steps it from
+the 10 m wind of the air grid (lane B): growth toward the fully developed Pierson-Moskowitz limit Hs = 0.21 U^2/g by
+an exponential relax (bounded at any dt), its rate calibrated to the JONSWAP fetch law; the energy carried downwind at
+the group speed min(g Tp / 4 pi, sqrt(g h)) by donor cells over the faces' seams (at most 16 sub-steps); breaking to
+Hs <= 0.78 h. The period follows from a fixed steepness (Hs / L = 0.0257). A new server lays the rest state for 12 h
+of its wind (144 steps of 300 s) on a worker, about 2.5 s on the 4 km planet, and takes it back 100 ticks later
+plus a tick a 300 cells (about four times what it takes), waiting if it is not done, so every run is the same. Every 5 s, between the far water's rounds, a client is sent
+`ToClient::Waves` for the cells within 2 km whose quantised Hs (4 cm, up to 10 m), peak period (0.1 s) or direction (1/256 turn)
+moved past two steps, nearest first, at most 64 KB. The client keeps them in a 6-layer texture (`Sea`, binding 22);
+`vs_sea` and the stored water's tops lift by a small spectrum of 4 bands (4 to 32 m) x 6 directions round the cell's
+direction and peak, deep-water dispersion, phased from the world's clock, scaled to the cell's Hs, bands finer than
+the pixels faded; the bands' speeds rounded to whole turns an hour (the clock wraps hourly); a sea over the 32 m
+band's steepness (about 1.6 m) drawn at that; `fs_water` tilts the normal by its slope. Why: the developer chose simulated waves over drawn ones;
+a coarse field because 1 m liquid nodes awake over a 256 m sea cost about 10 times the water budget and its wire.
+Alternatives rejected: waves in `liquid.rs` (its settling and dead band flatten them; cost above); a radius of
+simulated sea round each player (not the same sea for every player; costs per player).
+Open: the field is the planet's alone and is not saved (laid again from the wind at load); lakes and Luna get none;
+the sea caves' swell does not read it yet; each face phases its waves in its own columns, so crests step across the
+cube's edges at sea; the stored water's tops and the chunks' sea fade different bands, so their edge can step, and
+stored water's sides are not lifted; a direction is an angle in the face's grid, skewed near its corners, where
+cells are smaller and energy runs a little fast; seas over 1.6 m are drawn at 1.6 m (no longer bands yet); the bake's sea ice does not move; the air's wind over the sea is weak (about 2 m/s, so a sea of 5 to 25 cm).
+
 ## The water's look (`fs_water`, `shader_water.wgsl`, post.wgsl)
 
 Traced and clear, still on the pixel grid [0071].
