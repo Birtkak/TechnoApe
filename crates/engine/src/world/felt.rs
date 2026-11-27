@@ -30,12 +30,10 @@ pub const FRAME_PROBES: u64 = 400;
 /// Sunlight at the home's distance from the sun, W/m2 (the air model's `bake::air::Params::s0`, the solar constant).
 pub const S0: f64 = 1361.0;
 /// The Bond albedo of an airless body's dust (the Moon's, 0.12) and its emissivity (lunar regolith, 0.95).
-pub const DUST_ALBEDO: f64 = 0.12;
-pub const DUST_EPS: f64 = 0.95;
-/// The dust's temperature at night and in the shade, K: the heat its own top layer gave back after sunset (the Moon's
-/// equatorial night, Diviner: about 95 K).
-/// shortcut: one number for the heat the dust stored by day; a surface heat model (the dust's conductivity and heat
-/// capacity, cooling through the night, colder at the poles and in craters never lit) when nights must differ.
+pub const DUST_ALBEDO: f64 = crate::regolith::ALBEDO;
+pub const DUST_EPS: f64 = crate::regolith::EPS;
+/// The dust's night, K, only for the few frames before its body's day is solved (`regolith::cycle`, on a worker):
+/// the Moon's equatorial dawn, Diviner's about 95 K.
 pub const DUST_NIGHT_K: f64 = 95.0;
 
 /// The temperature felt at a point, C: the air there, the mean radiant temperature, and the operative temperature
@@ -219,18 +217,38 @@ impl World {
     }
 
     /// The dust's temperature on the top of column b of a body without air, C, its sun turned `turn` radians on
-    /// about the body's spin axis (+z) from now: the balance of the sunlight it takes, (1 - `DUST_ALBEDO`) S cos z,
-    /// S the solar constant over the square of the distance in the home's, and what it radiates, `DUST_EPS` sigma
-    /// T^4, over the night's `DUST_NIGHT_K`.
-    /// shortcut: the open sky's sun; a hill's or a wall's shade and Terra over the sun are not asked.
+    /// about the body's spin axis (+z) from now: its regolith's day (`regolith::Cycle`, ADR 0252) at the column's
+    /// latitude from the sun's path and its hour from local noon, under S, the solar constant over the square of the
+    /// distance in the home's, and the body's solar day (from its pose a minute on) at the world's heat pace.
+    /// shortcut: the open sky's sun (a hill's or a wall's shade and Terra over the sun are not asked) and the sun's
+    /// declination taken off the latitude (`Cycle` crosses the equator: a body with little tilt, Luna's).
     fn dust_temp(&self, b: Block, turn: f64) -> f64 {
+        self.dust_temp_wait(b, turn, false)
+    }
+    /// `dust_temp`, its body's day solved here if it is not yet (`wait`; tests).
+    pub(crate) fn dust_temp_wait(&self, b: Block, turn: f64, wait: bool) -> f64 {
         let bi = b.body as usize;
         let up = self.bodies[bi].dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5);
-        let (pose, sun) = (self.pose(bi, self.time), self.sky.sun(self.time));
-        let to_sun = DQuat::from_rotation_z(turn) * (pose.rot.inverse() * (sun - pose.centre));
+        let sun_at = |t: f64| {
+            let (pose, sun) = (self.pose(bi, t), self.sky.sun(t));
+            DQuat::from_rotation_z(turn) * (pose.rot.inverse() * (sun - pose.centre))
+        };
+        let to_sun = sun_at(self.time);
+        let sun = self.sky.sun(self.time);
         let s = S0 * ((self.pose(0, self.time).centre - sun).length() / to_sun.length()).powi(2);
-        let cos = up.dot(to_sun.normalize()).max(0.0);
-        ((1.0 - DUST_ALBEDO) * s * cos / (DUST_EPS * SIGMA) + DUST_NIGHT_K.powi(4)).powf(0.25) - 273.15
+        // the hour from local noon, and how fast it turns (a minute on)
+        let hour = |d: DVec3| (d.x * up.y - d.y * up.x).atan2(d.x * up.x + d.y * up.y);
+        let turned = (hour(sun_at(self.time + 60.0)) - hour(to_sun) + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+        let day = std::f64::consts::TAU / (turned.abs() / 60.0).max(1e-12);
+        let lat = up.z.clamp(-1.0, 1.0).asin() - to_sun.normalize().z.clamp(-1.0, 1.0).asin();
+        use crate::interior::{HEAT_PACE, LIGHT};
+        match crate::regolith::cycle(bi, s, day * HEAT_PACE * LIGHT, wait) {
+            Some(c) => c.at(lat, hour(to_sun) * turned.signum()) - 273.15,
+            None => {
+                let cos = up.dot(to_sun.normalize()).max(0.0);
+                ((1.0 - DUST_ALBEDO) * s * cos / (DUST_EPS * SIGMA) + DUST_NIGHT_K.powi(4)).powf(0.25) - 273.15
+            }
+        }
     }
 
     /// The rock's temperature in cell b, C: `Body::rest_heat`; on a body without air or a map's rock heat, the dust's
@@ -437,11 +455,26 @@ mod tests {
         let sun = (pose.rot.inverse() * (w.sky.sun(w.time) - pose.centre)).normalize();
         let (noon, night) = ((sun + DVec3::Z * 1e-3).normalize(), -sun);
         let eye = |d: DVec3| b.centre + d * (b.height(d) + 1.6);
+        // her regolith's day solved first (a client's first ask solves it on a worker)
+        w.dust_temp_wait(w.block_at(eye(noon)), 0.0, true);
         let (hot, cold) = (w.felt(eye(noon), Some(30.0)).temp, w.felt(eye(night), Some(30.0)).temp);
-        // the subsolar point: (1 - A) S / (eps sigma) + the night's, to the 1/4 (the Moon's, about 390 K)
-        let want = ((1.0 - DUST_ALBEDO) * S0 / (DUST_EPS * SIGMA) + DUST_NIGHT_K.powi(4)).powf(0.25) - 273.15;
-        assert!(near(hot, want, 1.5) && (100.0..125.0).contains(&hot), "under the sun: {hot} (want {want})");
-        assert!(near(cold, DUST_NIGHT_K - 273.15, 1e-6), "at night: {cold}");
+        // the subsolar point near the Moon's 390 K; her midnight the regolith's, colder than the real Moon's 100 K
+        // (her day at the world's heat pace is 3.4 times the real one)
+        eprintln!("Luna: noon {hot:.1} C, midnight {cold:.1} C");
+        assert!((100.0..125.0).contains(&hot), "under the sun: {hot}");
+        assert!((-195.0..-175.0).contains(&cold), "at night: {cold}");
+        // the dust cools on through the night, by the world's own clock (so the hour's sign is the body's spin's,
+        // whichever way it turns): before dawn colder than midnight, and that colder than just after dusk
+        let dark = w.block_at(eye(night));
+        let at = |w: &World, b: Block| w.dust_temp_wait(b, 0.0, true);
+        let mut then = World::new(768, crate::bodies::moon_columns(768), 1);
+        let hour = crate::sky::MONTH / 24.0;
+        then.time = w.time + 5.5 * hour;
+        let dawn = at(&then, dark);
+        then.time = w.time - 5.5 * hour;
+        let dusk = at(&then, dark);
+        eprintln!("Luna's night: dusk {dusk:.1} C, midnight {cold:.1}, dawn {dawn:.1}");
+        assert!(dawn < cold - 2.0 && cold < dusk - 2.0, "dusk {dusk}, midnight {cold}, dawn {dawn}");
         // the look-at panel: the top block as the felt, a block 3 m down at the day's mean, between the two
         let top = w.block_at(eye(noon) - noon * 2.1);
         let deep = Block { pos: top.pos - glam::IVec3::Z * 3, ..top };

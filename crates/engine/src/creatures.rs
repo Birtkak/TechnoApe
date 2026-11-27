@@ -225,14 +225,15 @@ fn body(m: &Model) -> Option<&str> {
 }
 
 /// The walk at `speed` m/s as an ordinary looping clip named "walk": one cycle is two steps, so it lasts
-/// 2 x step / speed and the feet keep pace with the ground. A speed under 1 cm/s (or not a number), or a step
+/// 2 x `step_at` / speed and the feet keep pace with the ground. A speed under 1 cm/s (or not a number), or a step
 /// not over 0, gives the idle; a speed over run_speed's top (25 m/s) walks at that. The row need not be checked
 /// (the Studio walks the row being edited): legs not matching the plan do not swing.
 pub fn walk(m: &Model, c: &Creature, speed: f32) -> Clip {
     let Some(length) = cycle(c, speed) else { return idle(m, c) };
     let speed = speed.min(25.0);
-    // a faster gait swings wider, a slower one narrower (at walking speed: the row's swing)
-    let amp = c.swing * (speed / c.walk_speed).sqrt().clamp(0.3, 1.6);
+    // a faster gait swings wider, a slower one narrower (at walking speed: the row's swing), as its step grows, so
+    // the feet sweep the ground they cover
+    let amp = c.swing * (step_at(c, speed) / c.step).clamp(0.3, 1.6);
     // (part, phase in cycles, turn axis 0..3, amplitude, sign)
     let mut swings: Vec<(&str, f32, usize, f32)> = Vec::new();
     let legs: Vec<&str> = c.legs.iter().map(String::as_str).collect();
@@ -308,9 +309,18 @@ pub fn steps(c: &Creature, speed: f32) -> Vec<Event> {
     }
 }
 
-/// A walk cycle's length at `speed`, None for the idle (see `walk`).
+/// A step's length at `speed`, m: the row's `step` at its walking speed, longer the faster as legged animals'
+/// are (Alexander's dynamic similarity, stride about 2.3 h (v^2 / g h)^0.3: for one leg and one gravity, as speed to
+/// the 0.6), so a run takes longer strides rather than only quicker ones (the developer, 2026-11-27: the walk and the
+/// run "too quick"; a player's ape at 4.3 m/s took 9.6 steps a second, now 4.2).
+fn step_at(c: &Creature, speed: f32) -> f32 {
+    if c.walk_speed > 0.0 { c.step * (speed / c.walk_speed).powf(0.6) } else { c.step }
+}
+
+/// A walk cycle's length at `speed`, None for the idle (see `walk`): two steps over the ground they cover.
 fn cycle(c: &Creature, speed: f32) -> Option<f32> {
-    (speed >= 0.01 && c.step > 0.0).then(|| 2.0 * c.step / speed.min(25.0))
+    let speed = speed.min(25.0);
+    (speed >= 0.01 && c.step > 0.0).then(|| 2.0 * step_at(c, speed) / speed)
 }
 
 /// The clips a creature has beside its walk and idle, made from its row as they are.
@@ -473,14 +483,21 @@ mod tests {
         (boar(), read(&row("quadruped", FOUR, "head = \"head\"\ntail = \"tail\"\n")).unwrap().remove(0))
     }
 
+    /// The cycle keeps pace with the ground, its steps longer the faster it goes as legged animals' are (Alexander's
+    /// dynamic similarity: stride as speed to the 0.6 for one leg and one gravity): the row's step at its walking
+    /// speed, and at four times that speed steps 4^0.6 = 2.3 times as long, so 1.7 times as many a second, not 4
+    /// (the developer, 2026-11-27: the walk and the run "too quick").
     #[test]
     fn the_cycle_keeps_pace_with_the_ground() {
         let (m, c) = quad();
-        for speed in [0.5, 1.2, 4.0] {
+        for speed in [0.5, 1.2, 4.8] {
             let w = walk(&m, &c, speed);
-            assert!((w.length - 2.0 * c.step / speed).abs() < 1e-6, "{} at {speed}", w.length);
+            let step = c.step * (speed / c.walk_speed).powf(0.6);
+            assert!((w.length - 2.0 * step / speed).abs() < 1e-5, "{} at {speed}, steps of {step} m", w.length);
             assert!(w.looping);
         }
+        let (slow, fast) = (walk(&m, &c, c.walk_speed).length, walk(&m, &c, 4.0 * c.walk_speed).length);
+        assert!((slow / fast - 4.0f32.powf(0.4)).abs() < 1e-4, "four times as fast: {:.2} times the steps a second", slow / fast);
     }
 
     #[test]
