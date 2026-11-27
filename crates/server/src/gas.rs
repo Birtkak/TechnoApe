@@ -45,9 +45,13 @@ impl Server {
             let x = centre(p);
             players.iter().any(|q| (x - *q).length() < KEEP)
         });
+        // (not a cell holding a fluid: the gas's cells take a fluid's layer for open, `Ground::gaps`; its heat is the
+        // fluid's own there)
+        let g = world.ground();
         let warm: Vec<(Block, f32, DVec3)> = gas
             .warm(SENT_K)
             .into_iter()
+            .filter(|&((c, z), _)| world.water.kind_at(&g, c, z as f64 + 0.5).is_none())
             .map(|((c, z), _)| {
                 let b = Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) };
                 let t = gas.probe(c, z).map_or(0.0, |p| p.t - 273.15);
@@ -67,7 +71,8 @@ impl Server {
         let w = &self.world;
         let rows = engine::fluids::FLUIDS.now();
         let g = w.ground();
-        let mut out: engine::world::FxMap<engine::liquid::Col, (i32, f64)> = Default::default();
+        // by the place over each surface: a pocket of lava under a lake's column and the lake both count, once each
+        let mut out: engine::world::FxMap<(engine::liquid::Col, i32), f64> = Default::default();
         for c in &self.clients {
             let p = c.phys.pos;
             let at = w.block_at(p);
@@ -82,7 +87,7 @@ impl Server {
             for (col, z, kind) in w.water.glowing_in(&tiles) {
                 let b = Block { body: col.body(), face: col.face(), pos: IVec3::new(col.i(), col.j(), z) };
                 if near(b) {
-                    out.insert(col, (z + 1, w.fluid_temp(b, kind, None)));
+                    out.insert((col, z + 1), w.fluid_temp(b, kind, None));
                 }
             }
             // a live crater's lake, by its formula where it is not stored
@@ -92,16 +97,16 @@ impl Server {
                 for &(i, j) in &cr.lake_cols {
                     let col = engine::liquid::Col::new(at.body, at.face, i, j);
                     let b = Block { body: at.body, face: at.face, pos: IVec3::new(i, j, lake) };
-                    if out.contains_key(&col) || !near(b) {
+                    // its surface's layer, open (not bridged, not stored: then counted above)
+                    let gaps = engine::liquid::Ground::gaps(&g, col);
+                    let open = gaps.iter().any(|&(f, top)| lake >= f && lake < top);
+                    if !open || out.contains_key(&(col, lake)) || !near(b) {
                         continue;
                     }
-                    // the first open layer at or over the lake's surface
-                    let gaps = engine::liquid::Ground::gaps(&g, col);
-                    let Some(z) = (lake..lake + 3).find(|&z| gaps.iter().any(|&(f, top)| z >= f && z < top)) else { continue };
-                    out.insert(col, (z, w.fluid_temp(Block { pos: IVec3::new(i, j, z - 1), ..b }, lava, None)));
+                    out.insert((col, lake), w.fluid_temp(Block { pos: IVec3::new(i, j, lake - 1), ..b }, lava, None));
                 }
             }
         }
-        out.into_iter().map(|(c, (z, t))| (c, z, t)).collect()
+        out.into_iter().map(|((c, z), t)| (c, z, t)).collect()
     }
 }

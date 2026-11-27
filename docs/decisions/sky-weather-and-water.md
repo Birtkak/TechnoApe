@@ -1215,7 +1215,9 @@ warm nine layers up in 20 s (4,620 cells); a 3 x 3 pit of lava beside a player w
 The cells' cap is now 20,000 (about 10 ms a step), so a crater's lake beside a player cannot stall the tick.
 Shortcuts: the surface at the lava's own heat (a lake's crust is cooler) and its heat not taken from the lava
 (`Liquids::cool` reckons the lava's loss to the air apart); the flux real, not at the world's heat pace; lava over a
-face's edge from a player heats nothing; a plume off unwatched lava is not followed.
+face's edge from a player heats nothing; a plume off unwatched lava is not followed; the gas takes a fluid's layer for open
+(`Ground::gaps`), so a cell may sit in the lava's top layer or in water (its warm air is not sent there); a player
+beside 20,000 warm cells would be sent about 360 KB a second.
 
 ## No longer holds
 
