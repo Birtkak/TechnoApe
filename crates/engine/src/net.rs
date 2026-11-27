@@ -162,7 +162,7 @@ pub enum ToClient {
     /// than the dead band, or settled, since this client last had it: nearest first, within reach and a byte
     /// budget per tick.
     Water(Vec<(crate::liquid::Col, Vec<crate::liquid::ColWater>)>),
-    /// Far water (ADR 0244): tiles past the whole tiles' reach, each a coarse copy that replaces what the client held of it
+    /// Far water (ADR 0250): tiles past the whole tiles' reach, each a coarse copy that replaces what the client held of it
     /// (a whole tile too): per cell of `FAR_CELL` x `FAR_CELL` columns where stored fluid stands over what generation
     /// shows (a flood on land, lava), the cell (`FAR_CELL` cells a row, in the tile's i then j), its mean surface in
     /// layers and its fluid. Empty: the tile is as generation gives it.

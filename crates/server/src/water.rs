@@ -6,7 +6,7 @@ pub(super) fn water_in(st: &Stack) -> i64 {
     ITEMS.get(st.item).and_then(|d| d.full.as_ref()).filter(|f| f.0 == "water").map_or(0, |_| st.payload as i64)
 }
 
-/// Tile t's coarse copy (`ToClient::FarWater`, ADR 0244): each cell of FAR_CELL x FAR_CELL columns of which a quarter
+/// Tile t's coarse copy (`ToClient::FarWater`, ADR 0250): each cell of FAR_CELL x FAR_CELL columns of which a quarter
 /// or more hold stored fluid over what generation shows there (dry land, or a stored sea a quarter layer over its
 /// level), the cell, the mean surface of those (layers, their gap open to the sky's: water in a cave under it is not
 /// seen from afar) and the fluid of the last.
@@ -151,7 +151,7 @@ impl Server {
         }
     }
 
-    /// Every FAR_TICKS: each client the coarse copy of the tiles past WATER_RANGE it lacks the latest of (ADR 0244),
+    /// Every FAR_TICKS: each client the coarse copy of the tiles past WATER_RANGE it lacks the latest of (ADR 0250),
     /// whole tiles it holds past FAR_EVICT ranges taken back for theirs, until FAR_BYTES. A copy not made yet of the
     /// tile's latest version is queued for `build_far`: the newest made goes out meanwhile, a round later the first.
     pub(super) fn send_far(&mut self) {

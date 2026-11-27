@@ -54,7 +54,7 @@ pub struct WaterMesh {
     /// The tiles of the volcanoes' lava lakes (`Body::lava_tiles`), meshed as stored ones are; None until the
     /// home's ground is in.
     lava: Option<Vec<Col>>,
-    /// The coarse copies of far tiles (ADR 0244, `ToClient::FarWater`), meshed: one top a cell, drawn while the tile is
+    /// The coarse copies of far tiles (ADR 0250, `ToClient::FarWater`), meshed: one top a cell, drawn while the tile is
     /// not held whole.
     far: FxMap<Col, Vec<WQuad>>,
 }
@@ -119,7 +119,7 @@ impl WaterMesh {
         }
     }
 
-    /// Far tile t's coarse copy came (ADR 0244): what the client held of it whole is dropped (the server sends it again
+    /// Far tile t's coarse copy came (ADR 0250): what the client held of it whole is dropped (the server sends it again
     /// in reach), and its cells are drawn, a top of FAR_CELL x FAR_CELL columns each, flat at their surface, once
     /// `update` meshes t (one call for a message's tiles). Whether a whole tile was dropped.
     pub fn set_far(&mut self, world: &mut World, t: Col, cells: &[(u8, f32, u8)]) -> bool {
@@ -362,7 +362,7 @@ mod tests {
         assert_eq!(m.all[0].cur, [(floor - 1280) as f32 + 0.5; 4]);
     }
 
-    /// A far tile's coarse copy (ADR 0244) replaces the whole tile the client held: the tile is dropped and each cell
+    /// A far tile's coarse copy (ADR 0250) replaces the whole tile the client held: the tile is dropped and each cell
     /// is one flat top FAR_CELL columns a side at its corner, in the GPU's layers and its fluid's look; an empty copy
     /// clears it.
     #[test]

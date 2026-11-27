@@ -261,7 +261,7 @@ impl World {
     /// The lamps of glowing fluids (`data/fluids.toml`'s `light`) within `reach` m of each body's camera `cams`, as
     /// a lamp block's (`lights`): a stored one's surface's top cells, one lamp a 2 x 2 columns' patch (its first cell
     /// in column order) at its row's light, from the tiles round the camera on every face within reach (over a seam
-    /// too: ADR 0244); a live crater's lake by its own few lamps (`Crater::lamps`), worked out when the map came in,
+    /// too: ADR 0250); a live crater's lake by its own few lamps (`Crater::lamps`), worked out when the map came in,
     /// its stored columns left to them.
     pub fn fluid_lamps(&self, cams: &[DVec3], reach: f64) -> Vec<(u8, DVec3, [f32; 3])> {
         let rows = crate::fluids::FLUIDS.now();

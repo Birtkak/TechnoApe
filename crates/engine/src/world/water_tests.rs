@@ -280,7 +280,7 @@ fn the_metal_shows_only_down_a_hole_in_the_floor() {
     assert!(quads(&World::new(1536, 32, 1), 0).is_empty(), "a world without the mantle");
 }
 
-/// A glowing fluid's lamps are found over a face's seam (ADR 0244): lava stored on the edge of face 2 lights a camera
+/// A glowing fluid's lamps are found over a face's seam (ADR 0250): lava stored on the edge of face 2 lights a camera
 /// standing a few metres over the seam on the next face; they were looked for on the camera's face only.
 #[test]
 fn stored_lava_lights_a_camera_over_the_seam() {

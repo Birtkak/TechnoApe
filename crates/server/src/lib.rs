@@ -98,7 +98,7 @@ const CREDIT_MAX: i32 = 12;
 /// the server falling behind (ADR 0020).
 const WATER_BUDGET: usize = 60_000;
 /// Water tiles go to a client within this distance (m), nearest first, about this many bytes a tick.
-/// Past it a coarse copy goes out (`send_far`, ADR 0244). 256 m, not 128: an eruption's lava watched from over the cone lay out of reach
+/// Past it a coarse copy goes out (`send_far`, ADR 0250). 256 m, not 128: an eruption's lava watched from over the cone lay out of reach
 /// (F9 2026-11-26_14-53-31); nearest first, so a burst of far tiles waits behind the near ones. Its cost is a row of
 /// docs/perf-debt.md (4 times the tiles a client is sent, keeps and the tide meshes again).
 const WATER_RANGE: f64 = 256.0;

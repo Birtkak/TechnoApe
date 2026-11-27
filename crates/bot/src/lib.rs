@@ -419,7 +419,7 @@ impl Bot {
                         }
                     }
                 }
-                // a far tile's coarse copy takes the whole one back (ADR 0244)
+                // a far tile's coarse copy takes the whole one back (ADR 0250)
                 Recv::Msg(ToClient::FarWater(v)) => {
                     if let Some(w) = self.world.as_mut() {
                         v.iter().for_each(|(t, _)| w.water.set_tile(*t, &[]));

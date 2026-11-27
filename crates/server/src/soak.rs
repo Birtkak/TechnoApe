@@ -370,7 +370,7 @@ pub fn run_warp(seed: u64, which: &[u32], ticks: u64, planet_n: i32, record: Opt
                             b.world.water.set_tile(*t, cols);
                         }
                     }
-                    // a far tile's coarse copy takes the whole one back (ADR 0244)
+                    // a far tile's coarse copy takes the whole one back (ADR 0250)
                     ToClient::FarWater(v) => v.iter().for_each(|(t, _)| b.world.water.set_tile(*t, &[])),
                     // a bot that dies (a survival bot's hard landing, ADR 0040) is back at the spawn at once
                     ToClient::Vitals { dead: Some(_), .. } => b.link.send(ToServer::Respawn),
