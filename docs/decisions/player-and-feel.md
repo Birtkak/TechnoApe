@@ -126,8 +126,13 @@ from a fall faster than 3 m/s, 3 cm per m/s past that and at most 22 cm, brought
 of 11/s stepped exactly (the same at any frame rate); a tremor of up to 4 mm at about 16 Hz from -2 C felt down, full
 at -13 C. Under 5 C felt a "breath" effect (data/effects.toml) puffs ahead of the mouth every 3.6 s standing, quicker
 moving. A setting "Head bob and sway" (Display and Accessibility, 0 to 100 %, default 100) scales the camera's
-motion, 0 holds it still. Only in a played run, first person, not flying or a spectator. Open: a pant when tired
-waits for stamina; the breath shows the cold only where the felt temperature drops under 5 C (on Mars' cold the
+motion, 0 holds it still. The speed is the eye's own travel since the last frame (one held against a wall goes
+nowhere and does not bob). The body is stepped every frame of a played run, the camera moved only in first person,
+not as a spectator. The developer (2026-11-27): no stamina; past 10 s of sprint the ape pants: the chest heaves the
+camera 6 mm twice a second, a "pant" huff (data/sounds.toml) is heard each breath out and a breath shows with it in
+the cold; rest wins the sprint's seconds back twice as fast as they came, and the pant eases out over 6 s. Breath,
+shiver and pant need air on the body, a living ape and the head out of water (review: on Luna the felt temperature
+is the ground's glow). Open: the breath shows the cold only where the felt temperature drops under 5 C (on Mars the
 felt temperature still read 13 C in a test run, a separate matter).
 
 ### Knees, elbows and a run that leaves the ground; rounder apes [0253, 2026-11-27]

@@ -16,6 +16,10 @@ const DIP_PER: f64 = 0.03;
 const DIP_MAX: f64 = 0.22;
 /// A fall under this lands without a dip.
 const DIP_FROM: f64 = 3.0;
+/// The pant: after this many seconds of sprint, breaths a second, and the chest's heave on the camera (m).
+const PANT_AFTER: f64 = 10.0;
+const PANT_HZ: f64 = 2.0;
+const PANT_HEAVE: f64 = 0.006;
 
 /// The camera's offset from the eye: along the eye's up and to its right, in metres.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -38,6 +42,10 @@ pub(crate) struct Body {
     fall: f64,
     /// Seconds of shivering, its tremor's clock.
     t: f64,
+    /// Seconds sprinted (less what rest won back), how tired (0..1) and the pant's breaths so far.
+    sprint_t: f64,
+    tired: f64,
+    pant_ph: f64,
 }
 
 impl Body {
@@ -76,6 +84,31 @@ impl Body {
         let k = scale.clamp(0.0, 1.0);
         Offset { up: up * k, side: side * k }
     }
+
+    /// One frame of the breath: whether the ape sprints. Past `PANT_AFTER` seconds of sprint it pants (the developer,
+    /// 2026-11-27: no stamina, a pant after 10 s of sprint).
+    pub(crate) fn pant(&mut self, sprinting: bool, dt: f64) -> Pant {
+        let dt = dt.clamp(0.0, 0.1);
+        // the sprint's seconds, won back twice as fast at rest: a moment's stop keeps the pant
+        self.sprint_t = (self.sprint_t + if sprinting { dt } else { -2.0 * dt }).clamp(0.0, 2.0 * PANT_AFTER);
+        self.tired = if self.sprint_t > PANT_AFTER { (self.tired + dt / 1.5).min(1.0) } else { (self.tired - dt / 6.0).max(0.0) };
+        if self.tired == 0.0 {
+            self.pant_ph = 0.0;
+            return Pant::default();
+        }
+        let before = self.pant_ph;
+        self.pant_ph += dt * PANT_HZ;
+        // a breath goes out as the chest falls, half way round each breath
+        let exhale = self.tired > 0.3 && (before - 0.5).floor() < (self.pant_ph - 0.5).floor();
+        Pant { heave: PANT_HEAVE * self.tired * (std::f64::consts::TAU * self.pant_ph).sin(), exhale }
+    }
+}
+
+/// A frame of panting: the chest's heave on the camera (m, along up) and whether a breath goes out this frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Pant {
+    pub heave: f64,
+    pub exhale: bool,
 }
 
 /// Seconds between two breaths seen in the cold: calmer standing, quicker running.
@@ -85,6 +118,8 @@ pub(crate) fn breath_every(ground: f64) -> f64 {
 
 /// The air cold enough to see a breath in (C): the felt temperature under it.
 pub(crate) const BREATH_SEEN: f64 = 5.0;
+
+use engine::blocks::BLOCKS;
 
 #[cfg(test)]
 mod tests {
@@ -141,6 +176,28 @@ mod tests {
         assert!(o.iter().all(|o| *o == Offset::default()), "the setting at 0 moves nothing");
     }
 
+    fn sprint(b: &mut Body, secs: f64, on: bool) -> Vec<Pant> {
+        (0..(secs * 60.0) as usize).map(|_| b.pant(on, 1.0 / 60.0)).collect()
+    }
+
+    #[test]
+    fn ten_seconds_of_sprint_and_the_ape_pants_then_gets_its_breath_back() {
+        let mut b = Body::default();
+        let p = sprint(&mut b, 9.5, true);
+        assert!(p.iter().all(|p| p.heave.abs() < 1e-4 && !p.exhale), "no pant before 10 s");
+        let p = sprint(&mut b, 5.0, true);
+        let last: Vec<&Pant> = p.iter().skip(180).collect();
+        let heave = last.iter().map(|p| p.heave.abs()).fold(0.0, f64::max);
+        assert!(heave > 0.003 && heave < 0.01, "a pant's heave of half a centimetre: {heave}");
+        let outs = last.iter().filter(|p| p.exhale).count();
+        assert!((3..=5).contains(&outs), "a breath out about twice a second: {outs} in 2 s");
+        // a short stop does not undo a long sprint, a long rest does
+        sprint(&mut b, 1.0, false);
+        assert!(sprint(&mut b, 1.0, true).iter().any(|p| p.exhale), "still panting after a second's stop");
+        let p = sprint(&mut b, 12.0, false);
+        assert!(p.iter().skip(60 * 10).all(|p| p.heave.abs() < 5e-4 && !p.exhale), "breath back after 10 s rest");
+    }
+
     #[test]
     fn a_breath_comes_quicker_running() {
         assert!(breath_every(0.0) > 3.0 && breath_every(6.45) < 1.6);
@@ -148,25 +205,44 @@ mod tests {
 }
 
 impl crate::app::App {
-    /// The first-person camera with the body's motion on it, and a breath seen ahead of the mouth in cold air.
-    pub(crate) fn felt_camera(&mut self, eye: &crate::bench::Pose, dt: f64) -> crate::bench::Pose {
+    /// Every frame of a played run: the body stepped (so a landing or a sprint seen in third person is not felt late),
+    /// a breath seen ahead of the mouth in cold air or when panting, the pant heard; the first-person camera with
+    /// the body's motion on it, or the camera as it was.
+    pub(crate) fn felt_camera(&mut self, eye: &crate::bench::Pose, cam: crate::bench::Pose, dt: f64) -> crate::bench::Pose {
         let up = eye.up;
-        let v = self.me.vel;
-        let along = v.dot(up);
-        let ground = (v - up * along).length();
+        // the way the eye really went since the last frame, not the body's velocity: one held against a wall keeps
+        // its speed but goes nowhere (a teleport's jump is cut to a run's)
+        let v = if dt > 0.0 && self.last_pos != glam::DVec3::ZERO { (eye.pos - self.last_pos) / dt } else { glam::DVec3::ZERO };
+        let along = v.dot(up).clamp(-60.0, 60.0);
+        let ground = (v - up * v.dot(up)).length().min(12.0);
         let on = self.me.on_ground && !self.flying;
-        let felt = self.sensed.felt.map(|f| f.temp);
+        let b = self.world.block_at(eye.pos);
+        // breath, shiver and pant need air to breathe, a living ape and the head out of water: the felt temperature
+        // on an airless body is the ground's glow, and under water it is the water's
+        let breathes = self.world.bodies[b.body as usize].air && self.dead.is_none() && crate::frame::eye_fog(&self.world, eye.pos) == 0.0;
+        let felt = self.sensed.felt.map(|f| f.temp).filter(|_| breathes);
         let scale = self.settings.get(crate::settings::S::HeadBob) / 100.0;
         let o = self.body.step(ground, along, on, felt, dt, scale);
-        let side = eye.fwd.cross(up).normalize_or_zero();
+        let pant = self.body.pant(self.sprinted, dt);
+        if pant.exhale && breathes {
+            self.audio.play("pant", None, 1.0, 1.0, false);
+        }
         self.breath_in -= dt;
-        if felt.is_some_and(|c| c < BREATH_SEEN) && self.breath_in <= 0.0 {
+        let cold = felt.is_some_and(|c| c < BREATH_SEEN);
+        if (cold && self.breath_in <= 0.0) || (cold && pant.exhale) {
             self.breath_in = breath_every(ground);
-            let b = self.world.block_at(eye.pos);
             let c = self.world.bodies[b.body as usize].centre;
             let mouth = eye.pos - up * 0.18 + eye.fwd * 0.55;
-            self.fx.play_named("breath", &crate::fx::At::point(b.body, mouth - c, v + eye.fwd * 0.4, 0.0));
+            let m = self.world.block_at(mouth);
+            // (not into a wall the face is against)
+            if !(m.pos.z >= 0 && BLOCKS.solid(self.world.block(m))) {
+                self.fx.play_named("breath", &crate::fx::At::point(b.body, mouth - c, self.me.vel + eye.fwd * 0.4, 0.0));
+            }
         }
-        crate::bench::Pose { pos: eye.pos + up * o.up + side * o.side, ..*eye }
+        if self.third() || self.spectator {
+            return cam;
+        }
+        let side = eye.fwd.cross(up).normalize_or_zero();
+        crate::bench::Pose { pos: eye.pos + up * (o.up + pant.heave * scale.clamp(0.0, 1.0)) + side * o.side, ..*eye }
     }
 }
