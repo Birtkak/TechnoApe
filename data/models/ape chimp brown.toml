@@ -25,8 +25,13 @@ voxels = """
 
 [[part.boxes]]
 at = [2.0, 0.0, 0.5]
-size = [12, 16, 7]
-uv = [0, 0]
+size = [12, 14, 7]
+uv = [46, 0]
+
+[[part.boxes]]
+at = [3.0, 14.0, 1.5]
+size = [10, 2, 5]
+uv = [96, 50]
 
 [[part]]
 name = "head"
@@ -51,22 +56,27 @@ voxels = """
 [[part.boxes]]
 at = [2.0, 0.0, 0.5]
 size = [12, 11, 11]
-uv = [38, 0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [3.0, 11.0, 1.5]
+size = [10, 1, 9]
+uv = [20, 50]
 
 [[part.boxes]]
 at = [-1.0, 4.0, 4.5]
 size = [3, 6, 2]
-uv = [40, 39]
+uv = [58, 50]
 
 [[part.boxes]]
 at = [14.0, 4.0, 4.5]
 size = [3, 6, 2]
-uv = [50, 39]
+uv = [68, 50]
 
 [[part.boxes]]
 at = [5.0, 0.0, 11.5]
 size = [6, 5, 3]
-uv = [60, 39]
+uv = [78, 50]
 
 [[part]]
 name = "arm_l"
@@ -95,34 +105,65 @@ voxels = """
 """
 
 [[part.boxes]]
-at = [-1.0, 8.0, 1.0]
-size = [4, 16, 6]
+at = [-1.5, 16.0, 0.5]
+size = [5, 8, 7]
 uv = [84, 0]
+
+[[part]]
+name = "fore_l"
+parent = "arm_l"
+at = [0, 0, 0]
+pivot = [0.5, 4, 1]
+box = [1, 6, 2]
+voxels = """
+.
+.
+
+.
+.
+
+.
+.
+
+.
+.
+
+.
+.
+
+.
+.
+"""
+
+[[part.boxes]]
+at = [-1.0, 8.0, 1.0]
+size = [4, 9, 6]
+uv = [108, 0]
 
 [[part.boxes]]
 at = [-1.0, 3.0, 1.0]
 size = [4, 5, 6]
-uv = [0, 39]
+uv = [92, 37]
 
 [[part.boxes]]
 at = [-0.5, 0.0, 1.0]
 size = [3, 3, 2]
-uv = [78, 39]
+uv = [0, 61]
 
 [[part.boxes]]
 at = [-0.5, 0.0, 3.0]
 size = [3, 3, 2]
-uv = [88, 39]
+uv = [10, 61]
 
 [[part.boxes]]
 at = [-0.5, 0.0, 5.0]
 size = [3, 3, 2]
-uv = [98, 39]
+uv = [20, 61]
 
 [[part.boxes]]
 at = [-2.0, 3.0, 5.0]
 size = [2, 3, 2]
-uv = [108, 39]
+uv = [30, 61]
 
 [[part]]
 name = "arm_r"
@@ -151,34 +192,65 @@ voxels = """
 """
 
 [[part.boxes]]
+at = [0.5, 16.0, 0.5]
+size = [5, 8, 7]
+uv = [0, 22]
+
+[[part]]
+name = "fore_r"
+parent = "arm_r"
+at = [0, 0, 0]
+pivot = [0.5, 4, 1]
+box = [1, 6, 2]
+voxels = """
+.
+.
+
+.
+.
+
+.
+.
+
+.
+.
+
+.
+.
+
+.
+.
+"""
+
+[[part.boxes]]
 at = [1.0, 8.0, 1.0]
-size = [4, 16, 6]
-uv = [104, 0]
+size = [4, 9, 6]
+uv = [24, 22]
 
 [[part.boxes]]
 at = [1.0, 3.0, 1.0]
 size = [4, 5, 6]
-uv = [20, 39]
+uv = [0, 50]
 
 [[part.boxes]]
 at = [1.5, 0.0, 1.0]
 size = [3, 3, 2]
-uv = [116, 39]
+uv = [38, 61]
 
 [[part.boxes]]
 at = [1.5, 0.0, 3.0]
 size = [3, 3, 2]
-uv = [0, 50]
+uv = [48, 61]
 
 [[part.boxes]]
 at = [1.5, 0.0, 5.0]
 size = [3, 3, 2]
-uv = [10, 50]
+uv = [58, 61]
 
 [[part.boxes]]
 at = [4.0, 3.0, 5.0]
 size = [2, 3, 2]
-uv = [20, 50]
+uv = [68, 61]
 
 [[part]]
 name = "leg_l"
@@ -198,14 +270,36 @@ voxels = """
 """
 
 [[part.boxes]]
+at = [0.0, 8.0, 0.0]
+size = [7, 4, 8]
+uv = [32, 37]
+
+[[part]]
+name = "shin_l"
+parent = "leg_l"
+at = [0, 0, 0]
+pivot = [1, 2, 1]
+box = [2, 3, 2]
+voxels = """
+..
+..
+
+..
+..
+
+..
+..
+"""
+
+[[part.boxes]]
 at = [0.5, 3.0, 0.5]
-size = [6, 9, 7]
-uv = [0, 23]
+size = [6, 6, 7]
+uv = [44, 22]
 
 [[part.boxes]]
 at = [0.5, 0.0, -0.5]
 size = [6, 3, 10]
-uv = [52, 23]
+uv = [70, 22]
 
 [[part]]
 name = "leg_r"
@@ -225,11 +319,33 @@ voxels = """
 """
 
 [[part.boxes]]
+at = [1.0, 8.0, 0.0]
+size = [7, 4, 8]
+uv = [62, 37]
+
+[[part]]
+name = "shin_r"
+parent = "leg_r"
+at = [0, 0, 0]
+pivot = [1, 2, 1]
+box = [2, 3, 2]
+voxels = """
+..
+..
+
+..
+..
+
+..
+..
+"""
+
+[[part.boxes]]
 at = [1.5, 3.0, 0.5]
-size = [6, 9, 7]
-uv = [26, 23]
+size = [6, 6, 7]
+uv = [102, 22]
 
 [[part.boxes]]
 at = [1.5, 0.0, -0.5]
 size = [6, 3, 10]
-uv = [84, 23]
+uv = [0, 37]
