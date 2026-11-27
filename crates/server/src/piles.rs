@@ -725,13 +725,13 @@ impl Server {
                         *self.item_made.entry(l.item).or_default() += 1;
                     }
                 }
-                c.inv_dirty = true;
             } else {
                 if !items::take(&mut c.slots, m, 1) {
                     return false;
                 }
                 *self.item_made.entry(m).or_default() -= 1;
             }
+            c.inv_dirty = true;
         }
         let rigid = &mut self.world.rigid;
         if let Some(b) = rigid.list.iter_mut().find(|b| b.id == id) {

@@ -256,7 +256,8 @@ fn a_tool_wears_breaking_a_body() {
     assert!(brk(&mut s));
     let uses = items::left(s.clients[0].slots[hand]).expect("a tool");
     assert_eq!(uses + 1, items::tool(s.clients[0].slots[hand]).unwrap().uses, "one use worn");
-    s.clients[0].slots[hand].as_mut().unwrap().payload = uses as u64; // (the one already worn and all but the last)
+    let all = items::tool(s.clients[0].slots[hand]).unwrap().uses;
+    s.clients[0].slots[hand].as_mut().unwrap().payload = all as u64 - 1; // (every use but the last had)
     assert_eq!(items::left(s.clients[0].slots[hand]), Some(1));
     assert!(brk(&mut s));
     assert_eq!(s.clients[0].slots[hand].map(|st| st.item), ITEMS.named("stick"), "worn away, the stick left");
