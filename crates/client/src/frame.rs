@@ -252,6 +252,7 @@ impl App {
                             let wet = |h: f64| self.world.water_surface(feet + phys::up(&self.world, feet) * h).is_some();
                             let step = if audio::wading(wet) { "water" } else { d.sound.as_str() };
                             self.audio.play(&format!("step.{step}"), Some(feet), if land { 1.3 } else { 1.0 }, 1.0, true);
+                            self.ground_step(feet, under, &d.sound, step == "water", land);
                             if let Some((gain, pitch)) = thump {
                                 self.audio.play("land", Some(feet), gain, pitch, true);
                                 // bits of the ground thrown up round the feet, more from higher (bug report

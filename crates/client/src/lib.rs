@@ -9,6 +9,7 @@ mod clip;
 pub mod frame;
 pub mod fx;
 mod gi;
+mod ground;
 mod globe;
 mod globe_ui;
 mod guide;
@@ -870,6 +871,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         last_pos: DVec3::ZERO,
         body: Default::default(),
         breath_in: 0.0,
+        prints: Default::default(),
         coarse_since: None,
         sheet: Vec::new(),
         clips,
