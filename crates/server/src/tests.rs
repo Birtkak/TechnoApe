@@ -4067,7 +4067,7 @@ fn drinking_takes_its_water_from_the_pond() {
         s.tick();
     }
     let t = s.clients[0].vitals.thirst;
-    assert!(t > 0.0 && t < vitals::MAX as f64 * 4.0 / vitals::BAR_UNITS, "three units give a part: {t}");
+    assert!(t > 0.0 && t < vitals::MAX as f64 * 4.0 / vitals::BAR_UNITS, "a few units give a part: {t}");
     assert_eq!(s.water_ledger(), ledger);
     assert_eq!(empty(&mut s), 0, "drunk dry");
 }

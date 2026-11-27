@@ -1105,7 +1105,8 @@ fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, s
     }
     // (what the step gives, so topping up a bar nearly full costs its part only)
     let cost = vitals::DRINK.min(vitals::MAX as f64 - c.vitals.thirst) / vitals::MAX as f64 * vitals::BAR_UNITS;
-    if c.sip < cost {
+    // (only while water is still in the held cell, its floor's: one drained down a pit is out of the mouth's reach)
+    if c.sip < cost && world.water.surface_at(&world.ground(), World::col(b), b.pos.z as f64).is_some() {
         let World { bodies, edits, water, sky, time, .. } = world;
         let took = water.scoop(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(b), b.pos.z, 1);
         *removed += took;
