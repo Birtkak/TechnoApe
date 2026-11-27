@@ -1206,6 +1206,28 @@ Open: shade (a hill, a wall, a crater never lit) and the sun's declination (take
 wave and the geotherm under the column; a bot's first report on an airless body may read the stand-in balance (its
 table not yet solved); a body whose sunlight or day crosses a 1 % step solves a second table.
 
+### The near-gas store, sparse 1 m cells by column and layer [0254, 2026-11-27]
+ADR 0191's store is built (`gas.rs`, the developer's call "build the store now", without fire): the spike's store (i)
+on the engine's columns, cells keyed by (column, layer), neighbours by `Ground::neighbours` with the slot that faces
+back kept a cell (a seam may turn the frame), up and down, open places by `Ground::gaps`. Species: n2, o2, ar, co2,
+h2o and smoke, as whole mass units (1/8 mg) and heat in mJ. The air at rest at a place is the body's own mix
+(`bodies::Gases::mix`, now kept from its row) at the world's temperature and pressure there (`Ground::air`, so the
+scale height's lean comes with it); a body without air holds no cell. A cell takes exactly that air and gives back
+exactly what it holds; `lent` counts what the store took, `made` what sources added, and per species and for the heat
+`cells = lent + made` closes in whole units every step (asserted in every test step). One rule moves it, the spike's:
+pressure plus buoyancy on each face, `C_ART` 10 m/s, `FRICTION` 1/64, whole units upwind, van Leer at the face. Two
+changes from the spike: a source holds its cell a second (`HOLD`), so a steady small one (1 kW) gathers instead of being
+handed back each step; and the rest's speed is 0.05 m/s, from its temperature's (a parcel 0.5 K warm keeps 0.03 m/s
+against the friction on Terra), so a stratification inside the tolerance does not keep its cells. Measured: half a kg
+of CO2 let out at a pit's bottom keeps 0.39 kg there after 60 s, the same of vapour 0.07 kg; a 1 kW source warms the
+air two layers up in 20 s; a disturbance inside the tolerance is handed back once its second is up. An empty store
+costs nothing (`step` returns).
+Shortcuts: the plume rises at the linear friction's terminal speed (0.15 m/s for 1 kW, real drag about 0.4); no mixing
+under a cell's size, so a warm remnant at the tolerance lingers till the scheme's own smearing spreads it (in a walled
+box, for ever); the air at rest is dry (the weather's humidity not read); a cell is 1 m3 whatever its column's width;
+edits reach it only through `Gas::edited` (a scan of the cells); a cube corner's columns, where one column may sit behind two slots, are not tested; cells cap at 200,000; not saved; nothing steps it yet: the server takes it in with its first source (the air over
+lava, then heavy gases and fire), a few lines in its tick.
+
 ## No longer holds
 
 - 0187, "Weather-driven heat runs at the calendar's pace" (2026-11-23), both its paces: heat exchanged with the air
