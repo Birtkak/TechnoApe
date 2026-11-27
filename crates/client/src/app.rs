@@ -248,6 +248,8 @@ pub(crate) struct App {
     pub(crate) bench: Option<Block>,
     /// The furnace used (ADR 0141), while its window is open, as the server last sent it.
     pub(crate) furnace: Option<(Block, engine::furnace::Furnace)>,
+    /// The chest used (lane C), while its window is open: its slots as the server last sent them.
+    pub(crate) chest: Option<(Block, Vec<engine::items::Slot>)>,
     pub(crate) recipe_view: crate::inventory::Shown,
     pub(crate) lack: Vec<usize>,
     /// Units of water in the bucket (ADR 0020).
@@ -303,6 +305,9 @@ pub(crate) struct App {
     /// When each correction came and how far it moved the player.
     pub(crate) snap_t: Vec<(f64, f64)>,
     pub(crate) last_pos: DVec3,
+    /// The body felt through the first-person camera (ADR 0263), and the seconds to the next breath seen.
+    pub(crate) body: crate::body::Body,
+    pub(crate) breath_in: f64,
     /// Since when visible chunks are drawn coarser than their level with the camera slow (ADR 0073).
     pub(crate) coarse_since: Option<f64>,
     pub(crate) sheet: Vec<image::RgbaImage>,

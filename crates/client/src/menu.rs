@@ -990,7 +990,7 @@ impl App {
         // crafting-grid)
         if self.menu == Some(Menu::Inventory) && m != Some(Menu::Inventory) {
             self.link.send(ToServer::Close);
-            (self.bench, self.furnace, self.lack) = (None, None, Vec::new());
+            (self.bench, self.furnace, self.chest, self.lack) = (None, None, None, Vec::new());
         }
         self.menu = m;
         (self.held, self.mouse, self.globe.drag) = (None, (0.0, 0.0), None);
@@ -1059,7 +1059,7 @@ impl App {
             gpu.capture = Some(capture_buf(&gpu.device));
         }
         let rt = self.rt.as_ref().unwrap();
-        self.gi = Some(gi::Gi::new(&gpu.device, &gpu.shader, gpu.shared(&rt.tlas),(&gpu.sky_view, &gpu.sky_samp), gpu.config.format, nw, nh));
+        self.gi = Some(gi::Gi::new(&gpu.device, &gpu.shader, gpu.shared(&rt.tlas),(&gpu.sky_view, &gpu.sky_samp), gpu.config.format, nw, nh, gpu.pipes.as_ref()));
         eprintln!("[technoape] the render size is {nw}x{nh}");
     }
 }

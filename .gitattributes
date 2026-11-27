@@ -4,3 +4,8 @@ docs/perf-debt.md merge=union
 # `bash tools/check.sh accept-perf` on main (needs `git config merge.ours.driver true`, set once a clone).
 tests/views/*.png merge=ours
 tests/perf/baseline.json merge=ours
+# paintings, sounds and maps are bytes, never text: a line-ending conversion broke campfire.png once
+*.png binary
+*.ogg binary
+*.wav binary
+*.map binary

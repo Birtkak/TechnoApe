@@ -6330,10 +6330,10 @@ fn the_wind_sea_is_sent_to_the_clients_near_it() {
         s.tick();
         t.tick();
     }
-    let w = s.waves.as_ref().expect("the planet has a sea and air");
+    let w = s.seas.iter().find(|s| s.body == 0).and_then(|s| s.waves.as_ref()).expect("the planet has a sea and air");
     assert!(w.e.iter().any(|&e| e > 0.0), "the wind made a sea");
-    assert_eq!((w.e.clone(), w.d.clone()), (t.waves.as_ref().unwrap().e.clone(), t.waves.as_ref().unwrap().d.clone()), "deterministic");
-    let sent: Vec<(u32, [u8; 3])> = drain(&c).into_iter().filter_map(|m| if let ToClient::Waves { cells, .. } = m { Some(cells) } else { None }).flatten().collect();
+    assert_eq!((w.e.clone(), w.d.clone()), (t.seas[0].waves.as_ref().unwrap().e.clone(), t.seas[0].waves.as_ref().unwrap().d.clone()), "deterministic");
+    let sent: Vec<(u32, [u8; 3])> = drain(&c).into_iter().filter_map(|m| if let ToClient::Waves { body: 0, cells, .. } = m { Some(cells) } else { None }).flatten().collect();
     // (this small planet's air makes a sea of a centimetre or two: under Hs's 4 cm step, but its period shows it)
     assert!(sent.iter().any(|c| c.1[1] > 0), "a client is sent the sea near it: {} cells", sent.len());
     // what the client last heard of each cell is the field now, to within the threshold it is sent past
@@ -6342,4 +6342,114 @@ fn the_wind_sea_is_sent_to_the_clients_near_it() {
         let k = w.cells.iter().position(|c| c == id).expect("a sea cell");
         assert!(!engine::waves::Waves::moved(*q, w.sent(k)), "cell {id}: told {q:?}, now {:?}", w.sent(k));
     }
+}
+
+/// Lane C: a wooden chest holds `items::CHEST_SLOTS` stacks. Used, it opens and its player is told what it
+/// holds; what goes in stays (the ledger exact), is kept by a save, and lies where it stood when it is broken.
+#[test]
+fn a_chest_keeps_its_stacks_through_a_save_and_spills_them_broken() {
+    let (mut s, links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("chest"));
+    let l = &links[0];
+    let stick = ITEMS.named("stick").unwrap();
+    drain(l);
+    l.send(ToServer::Use(at));
+    s.tick();
+    let told = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Chest { at: b, slots } = m { (b == at).then_some(slots) } else { None }).last();
+    assert_eq!(told(l), Some(vec![None; items::CHEST_SLOTS]), "opened empty, and told so");
+    l.send(ToServer::Chat("/give stick 10".into()));
+    s.tick();
+    let a = (0..items::APE_SLOTS).find(|&a| s.clients[0].slots[a].is_some_and(|t| t.item == stick)).unwrap();
+    l.send(ToServer::Items { seq: 1, from: (Holder::Ape, a as u16), to: (Holder::Chest(at), items::CHEST_SLOTS as u16), n: 10 });
+    s.tick();
+    assert!(s.clients[0].slots[a].is_some(), "no slot past its last");
+    l.send(ToServer::Items { seq: 2, from: (Holder::Ape, a as u16), to: (Holder::Chest(at), 17), n: 10 });
+    s.tick();
+    let mut want = vec![None; items::CHEST_SLOTS];
+    want[17] = Some(Stack::new(stick, 10));
+    assert_eq!(told(l), Some(want.clone()), "the window told what went in");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.chests.get(&key(at)), Some(&want), "kept by a save");
+    s.world.set_block(at, AIR);
+    s.tick();
+    // (laid where it stood, the pile falls to the floor, or the ape beside it takes it up)
+    let lying = s.piles.values().any(|p| p.slots.contains(&Some(Stack::new(stick, 10)))) || items::count(&s.clients[0].slots, stick) == 10;
+    assert!(s.chests.is_empty() && lying, "broken, it spills where it stood");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
+/// Lane C, roles (the developer's call): on a server that gives no one admin by default (a dedicated one), a
+/// player not an operator plays survival and runs no world-changing command; the console's `op <name>` makes one,
+/// kept beside the save (`<save>.ops`) and read again by the next server; `deop` takes it back and the player is in
+/// survival again.
+#[test]
+fn only_an_operator_runs_the_creative_commands_and_the_ops_are_kept() {
+    let (mut s, links) = server_with(1);
+    let dir = std::env::temp_dir().join(format!("technoape-ops-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let save = dir.join("world.sav");
+    s.autosave = Some((save.clone(), u64::MAX));
+    s.admin_all = false;
+    let l = &links[0];
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Input(Input::default()));
+    s.tick();
+    let said = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>().join("\n");
+    drain(l);
+    l.send(ToServer::Chat("/playmode creative".into()));
+    l.send(ToServer::Chat("/give stick 5".into()));
+    s.tick();
+    assert!(!s.clients[0].creative && items::count(&s.clients[0].slots, ITEMS.named("stick").unwrap()) == 0, "refused");
+    assert!(said(l).contains("operator"), "and told why");
+    // nor by the creative switch's own message (the review: it went round the commands)
+    l.send(ToServer::Creative(true));
+    s.tick();
+    assert!(!s.clients[0].creative, "no creative by its message either");
+    l.send(ToServer::Chat("/help".into()));
+    s.tick();
+    assert!(!said(l).contains("operator"), "help is anyone's");
+    assert!(s.console("op ape").contains("ape"));
+    l.send(ToServer::Chat("/playmode creative".into()));
+    s.tick();
+    assert!(s.clients[0].creative, "an operator may");
+    assert_eq!(std::fs::read_to_string(dir.join("world.ops")).unwrap().trim(), "ape", "kept beside the save");
+    let (mut t, _) = server_with(0);
+    (t.autosave, t.admin_all) = (Some((save.clone(), u64::MAX)), false);
+    t.read_ops();
+    assert!(t.ops.contains("ape"), "read again");
+    s.console("deop ape");
+    s.tick();
+    assert!(!s.clients[0].creative, "no longer an operator: survival");
+    assert!(std::fs::read_to_string(dir.join("world.ops")).unwrap().trim().is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Lane C, roles (the review): a recording of a server that gives no one admin by default replays its refusals and
+/// its console's `op` at the tick it came, so the replay holds what the server held.
+#[test]
+fn a_recording_replays_its_roles() {
+    let (tx, rx) = channel();
+    let mut s = Server::new(256, 32, 1, rx);
+    s.admin_all = false;
+    let rec = std::env::temp_dir().join(format!("technoape-roles-{}.rec", std::process::id()));
+    s.record(&rec).unwrap();
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    c.send(ToServer::Hello { name: "ape".into() });
+    c.send(ToServer::Chat("/give stone 3".into()));
+    for _ in 0..10 {
+        s.tick();
+    }
+    s.console("op ape");
+    c.send(ToServer::Chat("/give stone 2".into()));
+    for _ in 0..50 {
+        s.tick();
+        drain(&c);
+    }
+    let r = replay(&rec, None).unwrap();
+    std::fs::remove_file(&rec).unwrap();
+    let stone = |s: &Server| items::count(&s.clients[0].slots, BLOCKS.id("stone"));
+    assert_eq!(stone(&s), 2, "refused, then given as an operator");
+    assert_eq!((r.diverged, stone(&r.server)), (None, 2), "replayed the same");
 }

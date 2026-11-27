@@ -1612,3 +1612,19 @@ sound = "stone"
 colour = [0.50, 0.48, 0.45]
 colour2 = [0.30, 0.22, 0.16]
 pattern = "bricks"
+
+# The wooden chest (lane C, the developer's call): eight planks round an empty middle at a workbench. The place
+# button opens its window, its 18 slots (two rows of nine) over the player's; what it holds is saved with the world
+# and lies where it stood when it is broken. Drawn with its own model (data/models/chest.toml, tools/paint_clutter.py).
+[[block]]
+id = 249
+name = "chest"
+window = "chest"
+model = "chest"
+hardness = 2.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"

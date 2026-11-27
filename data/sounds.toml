@@ -377,6 +377,19 @@ layer = [
   { wave = "noise", freq = [700, 300], q = 0.8, attack = 0.01, decay = 0.18, gain = 0.5, delay = 0.03 },
 ]
 
+# --- the pant (ADR 0263): after 10 s of sprint, a breath out about twice a second, in the head; a soft huff of air ---
+[[sound]]
+name = "pant"
+bus = "world"
+gain = 0.22
+variants = 4
+pitch = 0.1
+layer = [
+  { wave = "noise", freq = [1100, 650], q = 0.7, attack = 0.04, decay = 0.32 },
+  { wave = "noise", freq = [2600, 1800], q = 1.2, attack = 0.03, decay = 0.2, gain = 0.35 },
+]
+chain = [{ lowpass = 3200, q = 0.7 }]
+
 # --- the interface: small and dry, in the head ---
 [[sound]]
 name = "ui.hover"

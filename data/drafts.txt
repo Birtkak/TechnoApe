@@ -469,3 +469,5 @@ data/models/campfire.toml
 data/models/campfire.png
 data/models/cooked meat.toml
 data/models/cooked meat.png
+data/models/chest.toml
+data/models/chest.png

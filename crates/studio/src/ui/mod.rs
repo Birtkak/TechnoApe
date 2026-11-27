@@ -729,6 +729,8 @@ impl Studio {
         // before the work area: a page's work refreshes from the palette (and would drop a colour not added yet)
         self.palette_commands(&ctx);
         egui::CentralPanel::default().frame(egui::Frame::central_panel(&ctx.global_style()).fill(look::BG)).show(ui, |ui| {
+            // the work area as seen (a film cuts the game's view to it: the view's own rect runs on under the inspector)
+            crate::drive::mark(ui.ctx(), "work", ui.max_rect());
             egui::ScrollArea::both().id_salt("work").auto_shrink([false, false]).show(ui, |ui| self.pages[self.page].work(ui, &mut self.app));
         });
         // only a drag of an edge sets the widths kept, not a panel squeezed by a large scale

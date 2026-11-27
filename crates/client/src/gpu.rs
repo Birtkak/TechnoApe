@@ -605,9 +605,9 @@ pub(crate) struct Globals {
     /// its aurora oval's colatitude (0164's rule from its field); and x the oval's brightness.
     pub(crate) gas: [f32; 4],
     pub(crate) gas2: [f32; 4],
-    /// The wind sea (ADR 0255, frame.rs `Sea`): x the planet's surface gravity, m/s^2, y its cells a face edge, z the
+    /// The wind seas (ADR 0255, frame.rs `Sea`), by body: x its surface gravity, m/s^2, y its cells a face edge, z the
     /// texture's side (`WAVES_TEX`), w 1 once a cell came (0: a flat sea).
-    pub(crate) waves: [f32; 4],
+    pub(crate) waves: [[f32; 4]; MAX_BODIES],
 }
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -706,6 +706,8 @@ pub(crate) struct Gpu {
     pub(crate) sky_tex: wgpu::Texture,
     pub(crate) sky_view: wgpu::TextureView,
     pub(crate) sky_samp: wgpu::Sampler,
+    /// The pipelines' cache (`PipeCache`), for those made after the start.
+    pub(crate) pipes: Option<wgpu::PipelineCache>,
     /// The wind sea (ADR 0255): a texel a cell, a layer a face (`WAVES_TEX` a side), filled by frame.rs `Sea`.
     pub(crate) waves_tex: wgpu::Texture,
     pub(crate) waves_view: wgpu::TextureView,
@@ -788,6 +790,49 @@ pub(crate) struct Gpu {
     pub(crate) capture: Option<wgpu::Buffer>,
     pub(crate) adapter_name: String,
     pub(crate) backend: String,
+}
+
+/// The compiled pipelines kept on disk between runs (`cache/pipelines-<adapter>.bin`): the driver's own disk cache
+/// missed (the water's pipeline, `fs_water` with its three ray walks inlined, took 65 to 70 s on every start, the same
+/// build run twice). A file over PIPES_MAX is started afresh: entries of shaders long changed are never dropped.
+struct PipeCache {
+    cache: wgpu::PipelineCache,
+    path: std::path::PathBuf,
+    /// The bytes read at the start (0: none).
+    had: usize,
+}
+
+const PIPES_MAX: u64 = 512 << 20;
+
+impl PipeCache {
+    fn open(device: &wgpu::Device, info: &wgpu::AdapterInfo) -> Option<PipeCache> {
+        if !device.features().contains(wgpu::Features::PIPELINE_CACHE) {
+            return None;
+        }
+        let path = std::path::Path::new("cache").join(format!("pipelines-{}.bin", wgpu::util::pipeline_cache_key(info)?));
+        let data = std::fs::metadata(&path).ok().filter(|m| m.len() < PIPES_MAX).and_then(|_| std::fs::read(&path).ok());
+        // SAFETY: the data is what `save` wrote from a cache of this adapter's key (its file name), and wgpu checks
+        // its header against the device; `fallback` makes a file it refuses an empty cache
+        let cache = unsafe { device.create_pipeline_cache(&wgpu::PipelineCacheDescriptor { label: Some("pipelines"), data: data.as_deref(), fallback: true }) };
+        Some(PipeCache { cache, path, had: data.map_or(0, |d| d.len()) })
+    }
+
+    /// Written whole when it grew (a new file, renamed over the old: another run reading it sees one or the other).
+    fn save(&self) {
+        let Some(data) = self.cache.get_data() else { return };
+        if data.len() == self.had {
+            return;
+        }
+        let tmp = self.path.with_extension(format!("{}.tmp", std::process::id()));
+        let done = std::fs::create_dir_all("cache").and_then(|_| std::fs::write(&tmp, &data)).and_then(|_| std::fs::rename(&tmp, &self.path));
+        match done {
+            Ok(()) => eprintln!("[technoape] pipelines: {} KB kept for the next start ({})", data.len() >> 10, self.path.display()),
+            Err(e) => {
+                let _ = std::fs::remove_file(&tmp);
+                eprintln!("[technoape] pipelines: not kept ({e})");
+            }
+        }
+    }
 }
 
 /// The wind sea's texture a side: the largest planet's cells a face edge (12288 / `waves::CELL`).
@@ -1142,6 +1187,7 @@ impl Gpu {
             info.name
         );
         let want = wgpu::Features::INDIRECT_FIRST_INSTANCE | wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS;
+        let want = want | wgpu::Features::PIPELINE_CACHE;
         let feats = (af & want) | wgpu::Features::EXPERIMENTAL_RAY_QUERY | wgpu::Features::RG11B10UFLOAT_RENDERABLE;
         let mut limits = wgpu::Limits::default().using_minimum_supported_acceleration_structure_values();
         let al = adapter.limits();
@@ -1163,6 +1209,8 @@ impl Gpu {
         // wgpu's own words on an error or a lost device, on stderr (else only the surface's failures show)
         device.on_uncaptured_error(std::sync::Arc::new(|e: wgpu::Error| eprintln!("[technoape] wgpu error: {e}")));
         device.set_device_lost_callback(|why, msg| eprintln!("[technoape] GPU device lost ({why:?}): {msg}"));
+        let pipes = PipeCache::open(&device, &info);
+        let pc = pipes.as_ref().map(|p| &p.cache);
         let caps = surface.get_capabilities(&adapter);
         let format = caps.formats.iter().copied().find(|f| !f.is_srgb()).unwrap_or(caps.formats[0]);
         let present_mode = if caps.present_modes.contains(&wgpu::PresentMode::Immediate) {
@@ -1241,7 +1289,8 @@ impl Gpu {
         let warp_view = warp_view(&device, &queue);
         let waves_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("waves"),
-            size: wgpu::Extent3d { width: WAVES_TEX, height: WAVES_TEX, depth_or_array_layers: 6 },
+            // six layers a body: 0.9 MB each, 14 MB for MAX_BODIES
+            size: wgpu::Extent3d { width: WAVES_TEX, height: WAVES_TEX, depth_or_array_layers: 6 * MAX_BODIES as u32 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -1340,7 +1389,7 @@ impl Gpu {
                 },
             ],
         });
-        let rt = rt::Rt::new(&device, &shader, &globals, &quads, &sfaces, &warp_view, MAX_CHUNKS as u32);
+        let rt = rt::Rt::new(&device, &shader, &globals, &quads, &sfaces, &warp_view, MAX_CHUNKS as u32, pc);
         let bind = main_bind(&device, &bgl, [&globals, &quads, &chunks, &looks, &wquads, &lamps, &lamp_cells, &fx_buf, &tex, &mquads, &mpieces, &globe_buf, &sfaces, &spaint], &rt.tlas, (&sky_view, &sky_samp), &warp_view, (&sway_view, &sway_samp), &waves_view);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
@@ -1372,7 +1421,7 @@ impl Gpu {
             }),
             multisample: Default::default(),
             multiview_mask: None,
-            cache: None,
+            cache: pc,
         });
         // the effects: into the G-buffer as the terrain, with its depth (ADR 0031)
         let gbuffer_pass = |vs: &'static str, fs: &'static str, cull, colour: bool, compare| {
@@ -1396,7 +1445,7 @@ impl Gpu {
                 }),
                 multisample: Default::default(),
                 multiview_mask: None,
-                cache: None,
+                cache: pc,
             })
         };
         let gbuffer_pipeline = |vs, fs, cull| gbuffer_pass(vs, fs, cull, true, wgpu::CompareFunction::Greater);
@@ -1428,7 +1477,7 @@ impl Gpu {
             }),
             multisample: Default::default(),
             multiview_mask: None,
-            cache: None,
+            cache: pc,
         });
         let cut_depth_pipeline = gbuffer_pass("vs_cut", "fs_cut_depth", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Greater);
         let cut_lit_pipeline = gbuffer_pass("vs_cut", "fs_cut_lit", Some(wgpu::Face::Back), true, wgpu::CompareFunction::Equal);
@@ -1461,7 +1510,7 @@ impl Gpu {
                 }),
                 multisample: Default::default(),
                 multiview_mask: None,
-                cache: None,
+                cache: pc,
             })
         };
         // the sky: first, behind everything, writing no depth
@@ -1485,7 +1534,7 @@ impl Gpu {
             }),
             multisample: Default::default(),
             multiview_mask: None,
-            cache: None,
+            cache: pc,
         });
         let sea_pipeline = liquid("vs_sea", "fs_water", None);
         let water_pipeline = liquid("vs_water", "fs_water", None);
@@ -1517,7 +1566,7 @@ impl Gpu {
                 }),
                 multisample: Default::default(),
                 multiview_mask: None,
-                cache: None,
+                cache: pc,
             })
         };
         let ghost_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Uint32, 2 => Unorm8x4];
@@ -1574,8 +1623,13 @@ impl Gpu {
             format,
             w(),
             h(),
+            pc,
         );
+        if let Some(p) = &pipes {
+            p.save();
+        }
         let gpu = Gpu {
+            pipes: pipes.map(|p| p.cache),
             waves_tex,
             waves_view,
             warp_view,

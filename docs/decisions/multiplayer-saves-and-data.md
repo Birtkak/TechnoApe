@@ -362,6 +362,26 @@ From the audit of 2026-11-19 (a sleeping laptop stayed online for ever; one clie
 - No sign-in: whoever reaches the box on the tailnet or the LAN reads the log and downloads the build [0130].
 - The dedicated server prints a JSON stats line every 5 s [CLAUDE.md, 0130].
 
+## Roles: operators on a dedicated server [0262, 2026-11-27]
+- The developer's call (2026-11-27): the server console types `op <name>` / `deop <name>`, saved with the world;
+  in singleplayer the local player is always admin; everyone else plays survival.
+- `Server::admin_all`: true on singleplayer's server (the client's, which takes no connection from outside) and in
+  tests; `technoape-server` sets it false and reads `Server::ops` from `<save>.ops` (one name a line, beside the
+  save; none with `save=0`). Its stdin's lines other than `stop` go to `Server::console`: `op`, `deop`, `ops`.
+- A player who is no admin runs only the commands that change nothing but itself (`roles::anyones`: help, look,
+  its journal listed, the time read); any other is refused with a line naming the console. Joining in creative or
+  spectator (a save's mode), or deopped while online, it is put in survival (`/playmode survival`'s path).
+- Rejected: a role list in the save itself (a tail after the last one, or a version 23): a text file beside it
+  is read and edited by hand on the box, and the save's layout stays. A per-command permission table: two roles
+  are all the call asked for.
+- `ToServer::Creative` makes only an admin creative (the review: it went round the commands). A recording of a
+  dedicated server logs the roles at its start and on every console change (`Ev::Roles`), so its replay refuses
+  the same commands.
+- A role hangs on the name alone: whoever joins as an operator's name while it is away (or takes over its quiet
+  connection, `GHOST_TICKS`) is an admin. Fine behind Tailscale with friends; not for a public server.
+- Open: an admin from a password or a token on a public server (names are claimed by whoever says them first);
+  creative's grid and the build hammer are refused through the mode, not each by role.
+
 ## Open
 
 - `Body::col_caves` cost at real cave counts: bucket caves by face and tile and cache spans per column; sea over open

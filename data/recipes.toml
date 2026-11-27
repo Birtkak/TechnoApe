@@ -157,6 +157,13 @@ grid = ["RS", "SR"]
 key = { R = "loose stone", S = "stick" }
 out = ["campfire", 1]
 
+# The wooden chest (lane C): eight planks round an empty middle, at a workbench.
+[[recipe]]
+name = "chest"
+grid = ["PPP", "P P", "PPP"]
+key = { P = "planks" }
+out = ["chest", 1]
+
 # The clay mould: two clay side by side, by hand. A cast keeps it.
 [[recipe]]
 name = "clay mould"

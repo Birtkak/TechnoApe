@@ -67,9 +67,9 @@ struct Globals {
     // w its aurora's colatitude; gas2.x the aurora's brightness, gas2.y the world's body count (the sky's loops)
     gas: vec4f,
     gas2: vec4f,
-    // the wind sea (ADR 0255, gpu.rs `Globals::waves`): x the planet's gravity, y its cells a face edge, z the
+    // the wind seas (ADR 0255, gpu.rs `Globals::waves`), by body: x its gravity, y its cells a face edge, z the
     // texture's side, w 1 once a cell came
-    waves: vec4f,
+    waves: array<vec4f, MAX_BODIES>,
 };
 // base in columns and layers; info = face | level << 3 | body << 8; off: its first quad
 // opq: its opaque land quads; the cutout ones follow them, the BLAS's second geometry (ADR 0069)

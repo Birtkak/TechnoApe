@@ -22,7 +22,7 @@ use engine::vitals::{self, Vitals};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 use save::{Save, Saved};
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver};
@@ -32,6 +32,8 @@ mod state;
 mod tick;
 mod commands;
 mod piles;
+mod chests;
+mod roles;
 mod furnaces;
 mod gas;
 mod water;
@@ -76,6 +78,9 @@ pub enum Ev {
     /// Right after `Loaded` when the save has tails (heats, booked, kinds, chambers; serde skips them): the whole
     /// save as `Save::to_bytes` writes it, which the replay starts from instead.
     Tails(Vec<u8>),
+    /// Lane C's roles, at the first tick of a server that gives no one admin by default and on every change on its
+    /// console: whether everyone is admin and the operators, from tick `tick` on, so a replay judges commands the same.
+    Roles { tick: u64, all: bool, ops: Vec<String> },
 }
 
 /// A new world's generation from the arguments: `gen=` when given (-1: not), else the newest, or 0 with
@@ -126,6 +131,18 @@ const WAVE_SPIN_S: f64 = 300.0;
 /// run, with about four times the time it takes in hand (10 s for the 4 km planet, 25 s for the 8 km one).
 const WAVE_SPIN_LAG: u64 = 100;
 const WAVE_SPIN_CELLS: u64 = 300;
+/// One body's wind sea (ADR 0255): its field (None while its rest state is laid), the air column over each cell, the
+/// body's gases (the air's density), the world time it was stepped to (NaN: not yet; the first step lays its rest state
+/// on a worker) and that job, with the tick it was handed over and its cells (`step_waves`).
+pub struct Sea {
+    pub body: usize,
+    pub waves: Option<engine::waves::Waves>,
+    cols: Vec<usize>,
+    gases: engine::bodies::Gases,
+    t: f64,
+    spin: Option<(std::thread::JoinHandle<engine::waves::Waves>, u64, u64)>,
+}
+
 /// The time a tick may spend making far copies (`build_far`, ms; about 0.2 ms a tile with a third of it wet, play build):
 /// a big far flood's copies are made over a few seconds, not in one tick.
 const FAR_BUILD_MS: f64 = 2.0;
@@ -278,6 +295,10 @@ struct Client {
     /// the furnace as it was last sent (`ToClient::Furnace`).
     furnace: Option<Block>,
     sent_furnace: Option<engine::furnace::Furnace>,
+    /// The chest whose window it opened (lane C), while within `BENCH_REACH`, and its slots as last sent
+    /// (`ToClient::Chest`).
+    chest: Option<Block>,
+    sent_chest: Option<Vec<Slot>>,
     /// The tick a message was last taken from it (`GHOST_TICKS`); a tick count, so a replay judges the same.
     heard: u64,
     /// The maps sent to it (`ToServer::Map`), by hash: each goes once a connection.
@@ -291,8 +312,8 @@ struct Client {
     tiles: FxMap<Col, u64>,
     /// The version of each water tile whose coarse copy this client was last sent (`send_far`).
     far: FxMap<Col, u64>,
-    /// The wind sea's cells as this client was last told them (`send_waves`).
-    waves: FxMap<u32, [u8; 3]>,
+    /// The wind sea's cells as this client was last told them, by body and cell (`send_waves`).
+    waves: FxMap<(u8, u32), [u8; 3]>,
     /// The answers to this tick's edits, sent after its `Edits`.
     done: Vec<(u32, bool)>,
     /// The inventory changed this tick (or the player just joined).
@@ -382,6 +403,10 @@ pub struct Server {
     loaded: Option<Save>,
     /// Where and how often (in ticks) to save; the write runs on its own thread.
     pub autosave: Option<(std::path::PathBuf, u64)>,
+    /// Roles (lane C, the developer's call): every player an admin (singleplayer's server, the tests), or only the
+    /// operators in `ops` (a dedicated server: the console's `op <name>`, kept beside the save as `<save>.ops`).
+    pub admin_all: bool,
+    pub(crate) ops: BTreeSet<String>,
     /// The autosave thread still writing, if any: the next save waits for it, as both write one temp file.
     saving: Option<std::thread::JoinHandle<()>>,
     /// Water creative put in and took out, in units: what flowing never changes (`water_ledger`).
@@ -410,14 +435,9 @@ pub struct Server {
     map_pieces: HashMap<u64, Vec<ToClient>>,
     /// The live air grid (W3), on a planet whose map keeps a climate.
     pub weather: Option<engine::weather::Weather>,
-    /// The wind sea on the planet's open sea (ADR 0255), with the air column over each of its cells and the world time
-    /// it was stepped to (NaN: not yet; the first step lays its rest state). shortcut: the planet's alone, and not
-    /// saved (a loaded world lays its rest state again from the wind it has).
-    pub waves: Option<engine::waves::Waves>,
-    wave_cols: Vec<usize>,
-    wave_t: f64,
-    /// The rest state being laid on a worker, the tick it was handed over and its cells (`step_waves`).
-    wave_spin: Option<(std::thread::JoinHandle<engine::waves::Waves>, u64, u64)>,
+    /// The wind sea of every body with seas or lakes under an air grid (ADR 0255; `water::seas`). shortcut: not saved
+    /// (a loaded world lays its rest state again from the wind it has).
+    pub seas: Vec<Sea>,
     /// The air's ledger plus the rain it handed the rivers when this server started (`air_ledger`).
     air0: i128,
     /// Each ore body's blocks as generated: the ledger's opening (`ore_ledger`).
@@ -462,6 +482,8 @@ pub struct Server {
     /// Every furnace that holds something, burns, is warm or has a cast chosen, by its block (ADR 0141);
     /// one missing is a fresh one. And the fires lit or gone out this tick, told to everyone.
     furnaces: BTreeMap<PileKey, engine::furnace::Furnace>,
+    /// Every chest that holds something, its `items::CHEST_SLOTS` slots, by its block (lane C).
+    chests: BTreeMap<PileKey, Vec<Slot>>,
     fires_changed: Vec<(Block, bool)>,
     /// The gas near the ground (ADR 0254), the lava surfaces near players that heat it (ADR 0257: the place over
     /// each and its heat, C, found once a second), and whether warm air was sent last second (an empty list clears it).

@@ -3,6 +3,7 @@
 mod app;
 pub mod audio;
 mod bench;
+mod body;
 mod book;
 mod clip;
 pub mod frame;
@@ -835,6 +836,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         shift: false,
         bench: None,
         furnace: None,
+        chest: None,
         recipe_view: Default::default(),
         lack: Vec::new(),
         bucket_water: 0,
@@ -866,6 +868,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         jerks: Vec::new(),
         snap_t: Vec::new(),
         last_pos: DVec3::ZERO,
+        body: Default::default(),
+        breath_in: 0.0,
         coarse_since: None,
         sheet: Vec::new(),
         clips,

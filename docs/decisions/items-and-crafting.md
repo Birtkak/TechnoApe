@@ -408,6 +408,25 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
   and slag in the furnace's out slot, chips on the ground); a block item as a hand-sized piece. An ore weighs its
   rock.
 
+### The wooden chest [0261, 2026-11-27]
+- The developer's call (2026-11-27): a wooden chest of 18 slots, two rows of nine, made from wood, opening in the
+  block window as the furnace does. Block `chest` (id 249): eight planks round an empty middle at a workbench; an
+  axe's, loose (hands take it back). Its model `data/models/chest.toml` (a plank box, a lid, two copper bands, a hasp),
+  drawn by `tools/paint_clutter.py`.
+- A new window kind `chest` (`blocks::WINDOWS`) and holder `Holder::Chest(Block)`, with `items::CHEST_SLOTS` = 18.
+  The server keeps `chests` (only those that hold something) by cell. The place button within `BENCH_REACH` opens
+  it, and `ToClient::Chest { at, slots }` tells its player the slots on opening and on every tick they change. A
+  chest whose block is gone (dug, replaced) lays what it held there, as a furnace does. The items' and matter's
+  ledgers count what it holds.
+- On disk (no new version): a chest's slots go in the save's `held.piles` list, told apart from a pile by their
+  length (18, a pile's 4). So the save's layout and version 22 stay as they were; an older build would refuse a
+  save holding a chest. Rejected: a version 23 with its own list (a copy of the whole save layout to read a 22).
+- The client: the chest's window is its two rows over the hotbar and pack (no crafting grid, no Fill), and
+  shift-click from the ape sends a stack into it (the first of the same item with room, else the first empty).
+  Bots `put`/`take` by its cell, as at a furnace.
+- Open: a lock or an owner (anyone within reach may use it); a chest wider than one block; carrying a chest with
+  its contents.
+
 ## Tin and bronze [0142]
 
 - A second input slot on every furnace (`furnace::IN2` = 4). A `[[melt]]` may carry `with = [item, n]`: both stacks are

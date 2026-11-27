@@ -298,6 +298,25 @@ gradient = [[0.0, "regolith light"], [1.0, "stone light"]]
 noise = { strength = 1.0, scale = 0.6, speed = 0.8 }
 spin = 0.5
 
+# a breath seen in cold air (ADR 0263): the player's own, a puff ahead of the mouth under 5 C felt, quicker running
+[[effect]]
+name = "breath"
+count = 14
+start = "box"
+box = [0.12, 0.06, 0.12]
+speed = [0.02, 0.12]
+gravity = 0.0
+rise = 0.06
+spread = 0.2
+drag = 2.5
+life = [0.7, 1.3]
+size = [0.012, 0.024]
+size_curve = [[0.0, 0.7], [1.0, 1.8]]
+shrink = 0.7
+look = "square"
+gradient = [[0.0, "snow light"], [1.0, "snow"]]
+noise = { strength = 0.3, scale = 0.3, speed = 0.6 }
+
 # a volcano erupting (bugs/2026-11-25_20-16-52, ADR 0220): the server's Erupt event plays the group
 # at the crater's lake each second its conduit is open. A column of dark ash rising tens of metres and spreading,
 # lava thrown up in a fountain that glows (and lights the crater as a lamp) and falls back, and the lake's glow.

@@ -252,6 +252,10 @@ impl Body {
     pub fn water_at(&self, face: u8, i: i32, j: i32) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
         self.water_tide(face, i, j, None)
     }
+    /// Whether the account `reach` (`water_at`'s) is a lake's.
+    pub fn lake(&self, reach: u32) -> bool {
+        self.baked.as_ref().is_some_and(|b| b.map.lines.reaches.get(reach as usize).is_some_and(|r| r.lake))
+    }
     /// `water_at` with the sea at `tide` (ADR 0067) instead of its mean: the tidal band goes wet and dry, and a
     /// river's last columns under the high sea are the sea's.
     pub fn water_tide(&self, face: u8, i: i32, j: i32, tide: Option<&Tide>) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
