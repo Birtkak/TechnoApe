@@ -14,6 +14,7 @@ pub mod herds;
 pub mod hydro;
 pub mod fall;
 pub mod fluids;
+pub mod gas;
 pub mod furnace;
 pub mod guides;
 pub mod hand;

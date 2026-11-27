@@ -149,13 +149,18 @@ pub struct Gases {
     /// The mix's molar mass, kg/mol (its scale height R T / (M g)), and its heat capacity by mass, J/(kg K).
     pub molar: f64,
     pub cp: f64,
+    /// The mix by mole fraction, in `GASES`' order (n2, o2, ar, co2; 0 where it names none), summing to 1: the air at
+    /// rest the near gas takes and gives back (`gas::amb`).
+    pub mix: [f64; 4],
 }
 
 impl RawGases {
     fn gases(&self) -> Result<Gases, String> {
-        let (mut sum, mut molar, mut heat) = (0.0, 0.0, 0.0);
+        let (mut sum, mut molar, mut heat, mut mix) = (0.0, 0.0, 0.0, [0.0; 4]);
         for (name, &x) in &self.mix {
-            let &(_, m, cp) = GASES.iter().find(|g| g.0 == name).ok_or(format!("gases: '{name}' is not one of {:?}", GASES.map(|g| g.0)))?;
+            let k = GASES.iter().position(|g| g.0 == name).ok_or(format!("gases: '{name}' is not one of {:?}", GASES.map(|g| g.0)))?;
+            let (_, m, cp) = GASES[k];
+            mix[k] = x;
             if !(x > 0.0) {
                 return Err(format!("gases: {name}'s share {x} is over 0"));
             }
@@ -167,7 +172,7 @@ impl RawGases {
         if !(self.pa > 0.0) {
             return Err(format!("gases: pa {} is over 0", self.pa));
         }
-        Ok(Gases { pa: self.pa, molar: molar / sum, cp: heat / molar })
+        Ok(Gases { pa: self.pa, molar: molar / sum, cp: heat / molar, mix: mix.map(|x| x / sum) })
     }
 }
 
