@@ -57,7 +57,14 @@ impl Climate {
     }
     /// `at`'s temperature alone.
     pub fn theta_at(&self, g: &Grid, d: glam::DVec3) -> f32 {
+        self.one_at(g, d, &self.theta)
+    }
+    /// The share of open water at unit direction `d`, 0 to 1, smoothed as `at` (what holds the season's heat).
+    pub fn water_at(&self, g: &Grid, d: glam::DVec3) -> f32 {
+        self.one_at(g, d, &self.water)
+    }
+    fn one_at(&self, g: &Grid, d: glam::DVec3, v: &[f32]) -> f32 {
         let d32 = d.as_vec3().to_array();
-        super::land::upsample_at(g, d32, g.locate(glam::DVec3::from_array(d32.map(f64::from))), &self.theta)
+        super::land::upsample_at(g, d32, g.locate(glam::DVec3::from_array(d32.map(f64::from))), v)
     }
 }

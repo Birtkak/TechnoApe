@@ -1184,7 +1184,10 @@ impl App {
                 // the live air (W3) where the server runs it, else the baked year with the season and hour on top
                 let c = match self.air {
                     Some(a) => a.temp as f64,
-                    None => engine::sky::temperature(mean, swing, up.z.clamp(-1.0, 1.0).asin(), w.sky.declination(w.time), w.sky.hour_angle(w.time, up)),
+                    None => {
+                        let lag = engine::sky::season_lag(b.sea_share(face, fi, fj).unwrap_or(0.0) as f64, w.sky.year);
+                        engine::sky::temperature(mean, swing, up.z.clamp(-1.0, 1.0).asin(), w.sky.declination(w.time - lag), w.sky.hour_angle(w.time, up))
+                    }
                 };
                 format!("{c:.1} °C, the year's mean here {mean:.0} °C")
             }

@@ -300,7 +300,7 @@ const REST_K: f64 = 0.5;
 /// The real one: `effusivity` is the world's (k times `HEAT_PACE`, its heat capacity over `LIGHT`).
 const ROCK_EFFUSIVITY: f64 = 2200.0;
 /// The world's rock effusivity, sqrt(HEAT_PACE k rho c / LIGHT).
-fn effusivity() -> f64 {
+pub(crate) fn effusivity() -> f64 {
     ROCK_EFFUSIVITY * (HEAT_PACE / LIGHT).sqrt()
 }
 /// W through one block face from a fluid at t, C, (conductivity `conduct`) into an ice block melting at tf: through

@@ -70,7 +70,10 @@ impl<'a> Solid<'a> {
                     None => b.biome_at(face, fi, fj, d).map(|bio| crate::sky::BIOME_CLIMATE[bio as usize]),
                 };
                 match clim {
-                    Some((mean, swing)) => crate::sky::temperature(mean, swing, d.z.clamp(-1.0, 1.0).asin(), a.sky.declination(a.t), a.sky.hour_angle(a.t, d)),
+                    Some((mean, swing)) => {
+                        let lag = crate::sky::season_lag(b.sea_share(face, fi, fj).unwrap_or(0.0) as f64, a.sky.year);
+                        crate::sky::temperature(mean, swing, d.z.clamp(-1.0, 1.0).asin(), a.sky.declination(a.t - lag), a.sky.hour_angle(a.t, d))
+                    }
                     None => ground(),
                 }
             }
