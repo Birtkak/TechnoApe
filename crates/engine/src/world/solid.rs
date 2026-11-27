@@ -26,6 +26,8 @@ pub struct Air<'a> {
     pub sky: &'a Sky,
     pub t: f64,
     pub temp: Option<&'a dyn Fn(Col, f64) -> Option<f64>>,
+    /// The air's humidity at a place (`Ground::humidity`, the live air grid's); None or None from it: not followed.
+    pub humid: Option<&'a dyn Fn(Col, f64) -> Option<f64>>,
 }
 
 impl<'a> Solid<'a> {
@@ -54,10 +56,10 @@ impl<'a> Solid<'a> {
         let b = &self.bodies[c.body() as usize];
         let (face, fi, fj) = (c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5);
         let ground = || b.heat(c.face(), c.i(), c.j(), z).map_or(crate::liquid::AMBIENT, |t| t) as f64;
-        if !b.air {
+        let Some(gases) = crate::bodies::BODIES.get(c.body() as usize).and_then(|r| r.gases) else {
             // no air: the ground's own heat, nothing to hold a liquid
             return (ground(), 0.0);
-        }
+        };
         let over = b.layer_r(z) - b.sea.map_or(b.radius, |s| b.layer_r(s));
         let t = match a.temp.and_then(|f| f(c, z)) {
             Some(t) => t,
@@ -70,13 +72,16 @@ impl<'a> Solid<'a> {
                     None => b.biome_at(face, fi, fj, d).map(|bio| crate::sky::BIOME_CLIMATE[bio as usize]),
                 };
                 match clim {
-                    Some((mean, swing)) => crate::sky::temperature(mean, swing, d.z.clamp(-1.0, 1.0).asin(), a.sky.declination(a.t), a.sky.hour_angle(a.t, d)),
+                    Some((mean, swing)) => {
+                        let lag = crate::sky::season_lag(b.sea_share(face, fi, fj).unwrap_or(0.0) as f64, a.sky.year);
+                        crate::sky::temperature(mean, swing, d.z.clamp(-1.0, 1.0).asin(), a.sky.declination(a.t - lag), a.sky.hour_angle(a.t, d))
+                    }
                     None => ground(),
                 }
             }
             None => ground(),
         };
-        (t, crate::liquid::phases::pressure(over, t, self.g(c.body())))
+        (t, crate::liquid::phases::pressure(&gases, over, t, self.g(c.body())))
     }
     fn water(&self, c: Col) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
         let tide = if c.body() == 0 { self.tide.as_ref().map(|t| &t.1) } else { None };
@@ -170,6 +175,10 @@ impl Ground for Solid<'_> {
     fn heat(&self, c: Col, z: f64) -> f32 {
         self.bodies[c.body() as usize].rest_heat(c.face(), c.i(), c.j(), z)
     }
+    fn heat_of(&self, c: Col, z: f64, kind: u8) -> f32 {
+        let b = &self.bodies[c.body() as usize];
+        if kind == super::volcano::lava().0 { b.fluid_heat(c.face(), c.i(), c.j(), z) } else { b.rest_heat(c.face(), c.i(), c.j(), z) }
+    }
     fn held(&self, c: Col, z: i32) -> bool {
         // generated ground only: a block placed over it, a plant or ice is not held at the rock's heat
         z < self.gen_floor(c) && !self.ice(c, z)
@@ -179,6 +188,11 @@ impl Ground for Solid<'_> {
             Some(a) => self.air_at(a, c, z),
             None => (crate::liquid::AMBIENT as f64, crate::liquid::phases::ATM),
         }
+    }
+    fn humidity(&self, c: Col, z: f64) -> Option<f64> {
+        // shortcut: not followed where no live air gives it (the baked year keeps no humidity: Mars, Luna, a world
+        // without weather) and a hollow under the ground takes the open air's over it
+        self.air.as_ref().and_then(|a| a.humid).and_then(|f| f(c, z))
     }
     fn ice(&self, c: Col, z: i32) -> bool {
         let Some(f) = crate::fluids::FLUIDS.now().get(crate::fluids::WATER).freeze.as_ref() else { return false };

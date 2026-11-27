@@ -294,6 +294,9 @@ struct Client {
     /// The water cell the use button is held on (`ToServer::Drink`) and whether it holds fresh water, judged
     /// once when the cell comes (`Server::hold_drink`); not saved, let go on death.
     drink: Option<(Block, bool)>,
+    /// Water units drunk ahead of the thirst they give (a step takes a part of a unit; a whole one is taken
+    /// from the cell when this runs short). Not saved: under a unit, already booked as removed.
+    sip: f64,
     /// The survival dig it holds (ADR 0034), on the server's clock.
     hold: edit::Hold,
     /// The animals as this client was last told of them (ADR 0083).
@@ -407,7 +410,8 @@ pub struct Server {
     /// Meteorites on their way (ADR 0230): the cell each strikes, its flight's direction, the strike and
     /// the tick it lands. shortcut: not saved; one on its way when the server stops never lands.
     pub meteors: Vec<(Block, DVec3, engine::impact::Strike, u64)>,
-    /// Hot lava bombs in flight as of the last tick (`bombs_step`): a crater throws no more while `MAX_BOMBS` fly.
+    /// Lava bombs in flight as of the last tick, hot or cooled to scoria (`bombs_step`): a crater throws no more while
+    /// `MAX_BOMBS` fly. shortcut: any flying body all of scoria counts, until a body carries a bomb flag.
     pub bombs: usize,
     /// The air as clients have been sent it (ADR 0076), the view's hash it was made from (None: make it
     /// again), and the weather `/weather` forces.

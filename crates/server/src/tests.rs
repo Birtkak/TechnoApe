@@ -4012,6 +4012,66 @@ fn a_player_drinks_fresh_water_and_not_the_sea() {
     assert!(s.clients[0].vitals.thirst < 5.0, "no drink after the respawn");
 }
 
+/// Lane C: a mouthful is water taken from the world. A full bar from empty takes `vitals::BAR_UNITS` from
+/// the pond and the water ledger stays as it was; a pond of a few units is drunk dry and gives no more.
+#[test]
+fn drinking_takes_its_water_from_the_pond() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Input(Input::default()));
+    s.tick();
+    let b = &s.world.bodies[0];
+    let sea = b.layer_r(b.sea.unwrap());
+    let land = (0..20000).map(|k| { let z = 1.0 - (k as f64 + 0.5) / 10000.0; let a = k as f64 * 2.399963; let r = (1.0 - z * z).sqrt(); DVec3::new(r * a.cos(), r * a.sin(), z) }).find(|d| b.height(*d) > sea + 6.0).expect("land");
+    let top = s.world.air_over_ground(0, land);
+    let pit = Block { pos: top.pos - glam::IVec3::Z, ..top };
+    s.world.set_block(pit, AIR);
+    s.world.regap(pit);
+    // (water set by hand: booked as made, so the ledger starts and must stay at its value)
+    let pour = |s: &mut Server, units: i64| {
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        assert!(water.pour(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(pit), pit.pos.z, units));
+    };
+    let empty = |s: &mut Server| {
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        water.scoop(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(pit), pit.pos.z, i64::MAX)
+    };
+    pour(&mut s, engine::liquid::U);
+    let p = s.world.block_centre(pit) + phys::up(&s.world, s.world.block_centre(pit)) * 1.5;
+    (s.clients[0].phys.pos, s.clients[0].phys.vel) = (p, DVec3::ZERO);
+    let (ledger, removed) = (s.water_ledger(), s.removed);
+    s.clients[0].vitals.thirst = 0.0;
+    l.send(ToServer::Drink(Some(pit)));
+    for _ in 0..(3.0 * TICK_HZ) as u32 {
+        s.tick();
+    }
+    assert_eq!(s.clients[0].vitals.thirst, vitals::MAX as f64, "full");
+    assert_eq!(s.water_ledger(), ledger, "the ledger books what was drunk");
+    l.send(ToServer::Drink(None));
+    s.tick();
+    // (what the pit lost besides is the ground's: it soaks in; the ledger above holds both)
+    let drunk = s.removed - removed;
+    empty(&mut s);
+    assert!((drunk as f64 - vitals::BAR_UNITS).abs() <= 1.0, "a full bar is {} units, took {drunk}", vitals::BAR_UNITS);
+    // a pond of three units (left so while the button is held: a cell this shallow is no surface to start on):
+    // drunk dry, then nothing more
+    pour(&mut s, engine::liquid::U);
+    l.send(ToServer::Drink(Some(pit)));
+    s.tick();
+    empty(&mut s);
+    pour(&mut s, 3);
+    let ledger = s.water_ledger();
+    (s.clients[0].vitals.thirst, s.clients[0].sip) = (0.0, 0.0);
+    for _ in 0..(2.0 * TICK_HZ) as u32 {
+        s.tick();
+    }
+    let t = s.clients[0].vitals.thirst;
+    assert!(t > 0.0 && t < vitals::MAX as f64 * 4.0 / vitals::BAR_UNITS, "a few units give a part: {t}");
+    assert_eq!(s.water_ledger(), ledger);
+    assert_eq!(empty(&mut s), 0, "drunk dry");
+}
+
 /// Breath through the protocol (draft breath): held under the sea, the breath goes in 30 s and then health a
 /// point a second, and the client is told both; surfaced, the breath is back in 2 s; held under, it drowns.
 #[test]
@@ -5608,6 +5668,7 @@ fn an_eruption_tells_the_clients_in_sight_each_second_and_pours_fast() {
     // and a client beyond `ERUPT_SEEN` (on another body) is not told (the review of ADR 0220: Luna heard Terra's)
     while s.world.water.chambers[k].1 {
         s.tick();
+        drain(&l);
     }
     s.world.force_eruption(s.world.bodies[0].centre).unwrap();
     let (mut away, mut open) = (0, 0);
@@ -5668,10 +5729,14 @@ fn a_chamber_survives_a_save_and_a_save_without_it_loads() {
         (w.chambers.iter().map(|c| (c.0.to_bits(), c.1)).collect::<Vec<_>>(), w.erupted, booked - w.erupted)
     };
     assert_eq!(state(&back), state(&s), "through the save");
-    for _ in 0..60 * TICK_HZ as usize {
+    // (an eruption of 83 % of the chamber pours some 67 s on this planet: ADR 0236 stage 4)
+    for _ in 0..120 * TICK_HZ as usize {
         s.tick();
         back.tick();
         assert_eq!(state(&back), state(&s), "carried on, tick {}", s.tick);
+        if !s.world.water.chambers[k].1 {
+            break;
+        }
     }
     assert!(!s.world.water.chambers[k].1, "and ended");
     let tail = postcard::to_allocvec(&snap.chambers).unwrap();

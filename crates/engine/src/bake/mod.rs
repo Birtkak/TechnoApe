@@ -372,6 +372,12 @@ impl Map {
         let (c, g) = (self.climate.as_ref()?, self.air.as_ref()?);
         Some(c.at(g, grid::Grid::bare(self.m as usize, c.r).dir_at(face, x, y)))
     }
+    /// The share of open water round face point (x, y), 0 to 1 (`Climate::water_at`): what sets how long the
+    /// season trails the sun there (`sky::season_lag`). None on a map from before the climate.
+    pub fn sea_share(&self, face: usize, x: f64, y: f64) -> Option<f32> {
+        let (c, g) = (self.climate.as_ref()?, self.air.as_ref()?);
+        Some(c.water_at(g, grid::Grid::bare(self.m as usize, c.r).dir_at(face, x, y)).clamp(0.0, 1.0))
+    }
     /// The baked year's mean temperature at the ground of the cell that holds face point (x, y), C: what the
     /// bake chose the biome by (`life::Life::temp`, a lake's cell at its level).
     pub fn temp(&self, face: usize, x: f64, y: f64) -> Option<f32> {
