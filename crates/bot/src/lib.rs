@@ -17,7 +17,7 @@
 //! what is in hand on that block (the place button with flint: knapping). `slots` gives a tool's digs left too.
 //! Prospecting (ADR 0138): `prospect dx dy dz` strikes the prospecting tool in hand on
 //! that block and waits (up to 2 s) for the answer, one JSON line: `{"bot":..,"prospect":[["copper","strong"],..],"way":"NE, down"}`,
-//! an empty list when the rock rings empty, `"way":null` when nothing stronger than traces points (ADR 0241).
+//! an empty list when the rock rings empty, `"way":null` when nothing stronger than traces points (ADR 0242).
 //! `follow m` walks m metres along the ground the way the last answer pointed (nothing without one).
 //! Crafting (ADR 0140), as a player does: the grid's cells are slots 37 to 45 (`items::CRAFT_AT`, a
 //! 3 x 3 row by row; 37, 38, 40, 41 the inventory's 2 x 2), filled by `move`; `craft [n]` takes the output n times
@@ -71,7 +71,7 @@ pub enum Cmd {
     Strike(DVec3),
     /// A prospecting strike on the block at this offset, waiting for its answer.
     Prospect(DVec3),
-    /// Walk this many metres the way the last prospecting answer pointed (ADR 0241).
+    /// Walk this many metres the way the last prospecting answer pointed (ADR 0242).
     Follow(f64),
     /// Take the crafting grid's output n times; use the block at this offset; close the screen (draft ADR
     /// crafting-grid).
@@ -1148,7 +1148,7 @@ mod tests {
         assert!(out.last().unwrap().contains(&format!("[0,\"hand axe\",1,{}]", uses - 2)), "{out:?}");
     }
 
-    /// Following the bearing (ADR 0241): a lead lump lies 20 m east of the spawn and 5 m down; a bot with a
+    /// Following the bearing (ADR 0242): a lead lump lies 20 m east of the spawn and 5 m down; a bot with a
     /// copper hammer (36 m) strikes granite under its feet, walks 6 m the way each answer points, and strikes
     /// again: the band rises from some to rich and it ends over the lump.
     #[test]

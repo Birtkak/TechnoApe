@@ -149,7 +149,7 @@ pub(crate) struct App {
     pub(crate) struck: f64,
     /// Where the last prospecting strike fell: its answer's knock plays there (ADR 0138).
     pub(crate) struck_at: glam::DVec3,
-    /// The last prospecting answer's way (degrees east of north) and until when the compass shows it (ADR 0241).
+    /// The last prospecting answer's way (degrees east of north) and until when the compass shows it (ADR 0242).
     pub(crate) prospect_way: Option<(f64, f64)>,
     /// The effects (ADR 0031): the particle pool and the particles drawn this frame; the block in hand's dip
     /// (a track, from the clock `start`); `walked` bobs it.
