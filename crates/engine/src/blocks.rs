@@ -822,7 +822,7 @@ see = \"glass\"
         // the lamp's, hangs on a floor or a wall, a flame, broken by hand into itself, a full stack of 64
         // and the crucible, drawn with its own model (ADR 0141), solid
         let with: Vec<&str> = BLOCKS.placeable().filter(|d| d.model.is_some()).map(|d| d.name.as_str()).collect();
-        assert_eq!(with, ["torch", "workbench", "crucible", "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top"]);
+        assert_eq!(with, ["torch", "workbench", "crucible", "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top", "campfire"]);
         // ADR 0213: the door and its open twin name each other; the open one is walked through and gives the door
         let get = |n: &str| BLOCKS.get(BLOCKS.id(n)).unwrap();
         let (door, open, top, open_top) = (get("wooden door"), get("open wooden door"), get("wooden door top"), get("open wooden door top"));
@@ -852,7 +852,7 @@ see = \"glass\"
     #[test]
     fn the_workbench_opens_its_window_and_other_windows_are_refused() {
         let with: Vec<(&str, &str)> = BLOCKS.placeable().filter_map(|d| Some((d.name.as_str(), d.window.as_deref()?))).collect();
-        assert_eq!(with, [("workbench", "workbench"), ("crucible", "crucible")]);
+        assert_eq!(with, [("workbench", "workbench"), ("crucible", "crucible"), ("campfire", "crucible")]);
         let b = BLOCKS.get(BLOCKS.id("workbench")).unwrap();
         assert!(b.solid && b.loose && !b.falls && b.tool.as_deref() == Some("axe") && !crate::items::knaps(b));
         // the crucible (ADR 0141): loose, so hands take it back; no knapping on it

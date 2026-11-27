@@ -102,6 +102,7 @@ impl Server {
                 slots: items::ape(),
                 water: 0,
                 tiles: FxMap::default(),
+                far: FxMap::default(),
                 done: Vec::new(),
                 inv_dirty: true,
                 vitals: Vitals::default(),
@@ -746,6 +747,10 @@ impl Server {
         }
         self.water_changed(&cols);
         self.send_water();
+        self.build_far();
+        if self.tick % FAR_TICKS == 0 {
+            self.send_far();
+        }
         if !self.taken_changed.is_empty() {
             let taken = std::mem::take(&mut self.taken_changed);
             for c in &self.clients {

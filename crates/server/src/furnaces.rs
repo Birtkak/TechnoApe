@@ -67,6 +67,9 @@ impl Server {
                 c.sent_furnace = Some(f);
             }
         }
+        // (what burns, for the felt temperature's rays: ADR 0251; rebuilt so a loaded save's fires count too)
+        self.world.fires.clear();
+        self.world.fires.extend(self.furnaces.iter().filter(|(_, f)| f.burning()).map(|(k, _)| unkey(*k)));
         if !self.fires_changed.is_empty() {
             let fires = std::mem::take(&mut self.fires_changed);
             self.events.extend(fires.iter().map(|&(at, on)| Event::Fire { at, on }));

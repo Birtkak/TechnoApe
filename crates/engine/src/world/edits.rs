@@ -260,9 +260,9 @@ impl World {
     }
     /// The lamps of glowing fluids (`data/fluids.toml`'s `light`) within `reach` m of each body's camera `cams`, as
     /// a lamp block's (`lights`): a stored one's surface's top cells, one lamp a 2 x 2 columns' patch (its first cell
-    /// in column order) at its row's light, from the tiles round the camera; a live crater's lake by its own few
-    /// lamps (`Crater::lamps`), worked out when the map came in, its stored columns left to them.
-    /// shortcut: stored fluid is looked for on the camera's face only; a seam's other side lights once crossed.
+    /// in column order) at its row's light, from the tiles round the camera on every face within reach (over a seam
+    /// too: ADR 0250); a live crater's lake by its own few lamps (`Crater::lamps`), worked out when the map came in,
+    /// its stored columns left to them.
     pub fn fluid_lamps(&self, cams: &[DVec3], reach: f64) -> Vec<(u8, DVec3, [f32; 3])> {
         let rows = crate::fluids::FLUIDS.now();
         let mut out = Vec::new();
@@ -270,15 +270,29 @@ impl World {
             let Some(&cam) = cams.get(bi) else { continue };
             let lakes: Vec<&super::volcano::Crater> = body.craters().iter().filter(|c| c.lake.is_some()).collect();
             if self.water.stored() > 0 && !body.gas {
-                let (f, i, j) = body.locate((cam - body.centre).normalize_or(DVec3::Y));
-                let span = (reach / (body.radius * std::f64::consts::FRAC_PI_2 / body.n as f64)).ceil() as i32 + 1;
-                let (i, j) = (i.floor() as i32, j.floor() as i32);
-                let mut cells: std::collections::BTreeMap<(i32, i32), (Block, u8)> = Default::default();
-                for (c, z, kind) in self.water.glowing_in(&self.water.wet_tiles(bi as u8, f as u8, (i - span).max(0), (j - span).max(0), 2 * span + 1)) {
+                // the columns within reach on each face: the box of the camera's and 8 points round it at reach
+                let up = (cam - body.centre).normalize_or(DVec3::Y);
+                let (a, b) = (up.any_orthonormal_vector(), up.cross(up.any_orthonormal_vector()));
+                let mut boxes: [Option<(i32, i32, i32, i32)>; 6] = [None; 6];
+                for (da, db) in (-1..=1).flat_map(|x| (-1..=1).map(move |y| (x as f64, y as f64))) {
+                    let (f, i, j) = body.locate(up + (a * da + b * db) * (reach / body.radius));
+                    let (i, j) = (i.floor() as i32, j.floor() as i32);
+                    let o = boxes[f].get_or_insert((i, j, i, j));
+                    *o = (o.0.min(i), o.1.min(j), o.2.max(i), o.3.max(j));
+                }
+                let mut tiles = Vec::new();
+                for (f, o) in boxes.iter().enumerate() {
+                    let Some((i0, j0, i1, j1)) = *o else { continue };
+                    // a tile's width over: the reach's points miss what lies past them on a face they barely touch
+                    let (i0, j0) = ((i0 - crate::liquid::TILE).max(0), (j0 - crate::liquid::TILE).max(0));
+                    tiles.extend(self.water.wet_tiles(bi as u8, f as u8, i0, j0, (i1 - i0).max(j1 - j0) + 2 * crate::liquid::TILE));
+                }
+                let mut cells: std::collections::BTreeMap<(u8, i32, i32), (Block, u8)> = Default::default();
+                for (c, z, kind) in self.water.glowing_in(&tiles) {
                     if lakes.iter().any(|l| l.face == c.face() && l.lake_cols.binary_search(&(c.i(), c.j())).is_ok()) {
                         continue;
                     }
-                    cells.entry((c.i().div_euclid(2), c.j().div_euclid(2))).or_insert((Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) }, kind));
+                    cells.entry((c.face(), c.i().div_euclid(2), c.j().div_euclid(2))).or_insert((Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) }, kind));
                 }
                 out.extend(cells.into_values().map(|(b, kind)| (b.body, self.block_centre(b), rows.get(kind).light)));
             }

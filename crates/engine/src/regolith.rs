@@ -1,4 +1,4 @@
-//! The dust of a body without air through its day (ADR 0250): the regolith's heat conducted down by day and given
+//! The dust of a body without air through its day (ADR 0252): the regolith's heat conducted down by day and given
 //! back by night, the lunar thermal model of Hayne et al. 2017 (JGR Planets 122, "Global regolith thermophysical
 //! properties of the Moon from the Diviner Lunar Radiometer Experiment"): density and contact conductivity rising
 //! with depth over an e-folding `H`, radiative conductivity through the pores as T^3, heat capacity by temperature,

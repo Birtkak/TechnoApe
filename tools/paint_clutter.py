@@ -474,6 +474,53 @@ light = { point = "flame", colour = "lamp", strength = 0.7 }
     return files
 
 
+def campfire():
+    """The cooking fire as a block's model (ADR 0251): eight worn stones in a ring a little under a block wide, a bed
+    of embers in it and four sticks leaning in over it. Its `working` state: fire and smoke from the middle, the
+    furnace's sound, a warm light (the points are in the model's voxels, 4 px each)."""
+    m = Model("campfire", w=128)
+    m.box((8, 0, 8), (16, 1, 16), coals("embers"))
+    ring = [(4, 13), (7, 6), (13, 3), (20, 5), (25, 11), (25, 18), (19, 25), (10, 24)]
+    for k, (x, z) in enumerate(ring):
+        m.box((x - 1, 0, z - 1), (5, 4, 5), stone(("ring", k)), (0, 35 * k, 0))
+    for k, (x, z, t) in enumerate([(9, 15, 0), (15, 9, 90), (16, 16, 45), (11, 11, -45)]):
+        m.box((x, 1, z), (10, 2, 2), rock("twig", ("fire stick", k)), (0, t, 25))
+    files = m.write("stone", "a ring of stones round embers and crossed sticks")
+    path = OUT / "campfire.toml"
+    path.write_text(path.read_text(encoding="utf-8").replace("clutter, ADR 0082", "a block's model, ADR 0251") + """
+# the middle of the sticks, and over them (ADR 0050)
+[[point]]
+name = "flame"
+part = "body"
+at = [4, 0.75, 4]
+
+[[point]]
+name = "chimney"
+part = "body"
+at = [4, 2.5, 4]
+
+# working: the fire burns and smoke rises, it crackles and glows warm
+[[state]]
+name = "working"
+effects = [{ effect = "fire", point = "flame" }, { effect = "smoke", point = "chimney" }]
+sound = "furnace.burn"
+light = { point = "flame", colour = "lamp", strength = 0.9 }
+""", encoding="utf-8")
+    return files
+
+
+def cooked(seed):
+    """A cooked cut: browned, darker at its edges, the fat gone golden, a char line or two across its top."""
+    def p(face, x, y, w, h):
+        n = (rnd(seed, face, x, y) - 0.5) * 0.9
+        if face == "top" and (x + y) % 6 == 0:
+            return R("coal lump", 2 + n)
+        if (face == "top" and (y == 0 or x == 0)) or (face != "top" and y <= 1):
+            return R("fat", 3 + n)
+        return R("leather", (2.4 if (x + 2 * y) % 5 == 0 else 3.2) + n)
+    return p
+
+
 def wood(seed, plank=0):
     """Sawn wood: grain in short streaks along x, lit from above; `plank`: a top face's boards, a dark seam every
     that many pixels, their ends staggered."""
@@ -622,6 +669,10 @@ def carried():
     m.box((9, 0, 11), (14, 5, 10), meat("raw meat"))
     m.box((23, 1.5, 14), (4, 2, 3), rock("fat", "meat bone", 1.5))
     written += m.write("clay", "a raw cut, fat along its edge, the bone showing", item=0.4)
+    m = Model("cooked meat")
+    m.box((9, 0, 11), (14, 4, 10), cooked("cooked meat"))
+    m.box((23, 1, 14), (4, 2, 3), rock("fat", "cooked bone", 0.5))
+    written += m.write("mud", "a cooked cut, browned and charred across, the bone showing", item=0.4)
     for name, inside in [("bucket", mouth("copper nugget", 1.2, "copper nugget", 6.5)), ("water bucket", mouth("water", 4.5, "copper nugget", 6.5))]:
         m = Model(name)
         m.box((10, 0, 12), (12, 12, 10), topped(metal((name, "body"), None), inside))
@@ -679,7 +730,7 @@ def saw():
 
 
 def make():
-    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + crucible() + workbench()
+    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + crucible() + campfire() + workbench()
     written += woodwork() + flint_tools() + saw() + carried()
     # (grass tuft, fern and flowers became plants of planes: tools/paint_plants.py, ADR 0091)
     m = Model("fallen leaves")
