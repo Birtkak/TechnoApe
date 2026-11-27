@@ -117,6 +117,19 @@ Open: the look is chosen by `/look` only (no screen for it); a block in hand wit
 shown in the fist; a figure in space (between the bodies) is not drawn; the walk and run clips change phase once
 at the change between them.
 
+### The body felt through the eye: bob, sway, landing, shiver, breath [0263, 2026-11-27]
+The developer (2026-11-27) asked for more feedback from the world and chose "Body reacts" first. The first-person
+camera (never the eye: aim, digging, the shadow and the senses stay put) moves by `client::body`: a bob of 2.2 cm a
+step and a sway of 1.2 cm a stride, both scaled by the speed over the ground (up to 1.6 times the walk's) and eased in
+and out over an eighth of a second, the step's length growing as speed^0.6 as the figures' (0253); a dip on landing
+from a fall faster than 3 m/s, 3 cm per m/s past that and at most 22 cm, brought back by a critically damped spring
+of 11/s stepped exactly (the same at any frame rate); a tremor of up to 4 mm at about 16 Hz from -2 C felt down, full
+at -13 C. Under 5 C felt a "breath" effect (data/effects.toml) puffs ahead of the mouth every 3.6 s standing, quicker
+moving. A setting "Head bob and sway" (Display and Accessibility, 0 to 100 %, default 100) scales the camera's
+motion, 0 holds it still. Only in a played run, first person, not flying or a spectator. Open: a pant when tired
+waits for stamina; the breath shows the cold only where the felt temperature drops under 5 C (on Mars' cold the
+felt temperature still read 13 C in a test run, a separate matter).
+
 ### Knees, elbows and a run that leaves the ground; rounder apes [0253, 2026-11-27]
 The developer (2026-11-27): the figures should look better and their walk and run were too quick; chosen "knees and
 new shapes". A creature row may name `knees` (a part under each leg) and `elbows` (a part under each arm), none or

@@ -315,6 +315,7 @@ impl App {
         // in third person off the head (ADR 0208)
         let eye = p;
         let p = if self.home() == Menu::Title { self.title_view(t) } else { self.camera(&eye) };
+        let p = if self.run == "play" && self.loaded_at.is_some() && !self.third() && !self.spectator && self.home() != Menu::Title { self.felt_camera(&eye, dt) } else { p };
         let vel = if dt > 0.0 && self.loaded_at.is_some() { (eye.pos - self.last_pos) / dt } else { DVec3::ZERO };
         self.last_pos = eye.pos;
         if self.home() != Menu::Title && self.loaded_at.is_some() {

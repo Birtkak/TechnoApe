@@ -3,6 +3,7 @@
 mod app;
 pub mod audio;
 mod bench;
+mod body;
 mod book;
 mod clip;
 pub mod frame;
@@ -866,6 +867,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         jerks: Vec::new(),
         snap_t: Vec::new(),
         last_pos: DVec3::ZERO,
+        body: Default::default(),
+        breath_in: 0.0,
         coarse_since: None,
         sheet: Vec::new(),
         clips,
