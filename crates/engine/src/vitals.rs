@@ -84,6 +84,9 @@ impl Breath {
 pub const THIRST_DRAIN: f64 = MAX as f64 / (crate::sky::DAY * 2.0 / 3.0 / phys::DT);
 /// Thirst a step of drinking fresh water gives: empty to full in two seconds.
 pub const DRINK: f64 = MAX as f64 / (2.0 / phys::DT);
+/// The water units (`liquid::U` a cubic metre) a full thirst bar holds: about 2 litres, two thirds of a
+/// day's need (a bar lasts two thirds of a day). Drinking takes them from the world (lane C).
+pub const BAR_UNITS: f64 = 8.0;
 /// At no thirst health goes a point every PARCH steps (10 s), to death.
 pub const PARCH: u32 = (10.0 / phys::DT) as u32;
 
