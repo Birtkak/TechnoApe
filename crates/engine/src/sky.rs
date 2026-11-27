@@ -417,8 +417,6 @@ pub fn hidden(eye: DVec3, at: DVec3, balls: &[(DVec3, f64)]) -> bool {
 mod tests {
     use super::*;
 
-    /// Step 6a's points: brighter as a body grows, nears, or shows more of its lit face; none by day or under the
-    /// horizon; handed over to its disc without a jump; the planets among the brightest lights of Terra's night.
     /// The season trails the sun by what holds the place's heat (ADR 0246): the sea's mixed layer nearly a quarter
     /// turn of the year (12 to 13 of its 54 days), the rock's conduction a day or two, a coast between, and the
     /// warmest day at sea that long after the solstice.
@@ -435,6 +433,8 @@ mod tests {
         assert!(((warmest - s.year / 4.0) / DAY - days(1.0)).abs() < 0.2, "the warmest day {} days after the solstice", (warmest - s.year / 4.0) / DAY);
     }
 
+    /// Step 6a's points: brighter as a body grows, nears, or shows more of its lit face; none by day or under the
+    /// horizon; handed over to its disc without a jump; the planets among the brightest lights of Terra's night.
     #[test]
     fn a_far_body_is_a_point_by_its_size_distance_and_phase() {
         let px = 1.0e-3;
