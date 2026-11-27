@@ -21,6 +21,10 @@ pub struct Climate {
     pub rain: Vec<f32>,
     /// The grid at the year's end.
     pub state: State,
+    /// Its wind from its forces (ADR 0262), else the bands: not in the bytes, it follows from the map's version
+    /// (15 on, `Map::from_bytes`).
+    #[serde(skip)]
+    pub forces: bool,
 }
 
 impl Climate {
@@ -43,7 +47,7 @@ impl Climate {
     }
     /// The live grid at the state the bake left it in.
     pub fn air(&self) -> Result<Air, String> {
-        let mut a = Air::new(self.m as usize, self.r, self.ground.clone(), self.water.clone(), Params::default());
+        let mut a = Air::new(self.m as usize, self.r, self.ground.clone(), self.water.clone(), Params { momentum: self.forces, ..Params::default() });
         a.restore(&self.state)?;
         Ok(a)
     }

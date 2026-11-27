@@ -75,6 +75,9 @@ pub struct Params {
     /// The rivers' rest flow from the air's own runoff over the year (`life::LifeParams::rest_from_air`, ADR 0236
     /// stage 3); false: the maps before it (version 13 and older), rain less evaporation by the degree.
     pub rest_from_air: bool,
+    /// The year's wind from its forces (`air::Params::momentum`, ADR 0262); false: the maps before it (version 14
+    /// and older), the bands.
+    pub wind_forces: bool,
 }
 
 impl Params {
@@ -89,7 +92,11 @@ impl Params {
     }
     /// The maps before the rivers' rest from the air (version 13): rain less evaporation by the degree.
     pub fn before_rest() -> Params {
-        Params { rest_from_air: false, ..Params::default() }
+        Params { rest_from_air: false, ..Params::before_forces() }
+    }
+    /// The maps before the wind from its forces (version 14): the bands.
+    pub fn before_forces() -> Params {
+        Params { wind_forces: false, ..Params::default() }
     }
 }
 
@@ -127,6 +134,7 @@ impl Default for Params {
             stretch: (10.0, 90.0),
             rise: (0.6, 1200.0),
             rest_from_air: true,
+            wind_forces: true,
         }
     }
 }

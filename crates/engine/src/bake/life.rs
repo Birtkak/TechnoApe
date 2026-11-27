@@ -77,6 +77,9 @@ pub struct LifeParams {
     /// The rivers' rest flow from the air's own runoff over the year (`Means::runoff`, ADR 0236 stage 3: the coarse
     /// land's year in the mean, map version 14 on); false: rain less `pet_per_c` a degree, a tenth of the rain at least.
     pub rest_from_air: bool,
+    /// The year's wind from its forces (`air::Params::momentum`, ADR 0262); false: the bands (maps of version 14 and
+    /// older).
+    pub air_forces: bool,
     pub wet_humid: f32,
     pub wet_lake_m: f32,
     pub wet_coast_m: f32,
@@ -124,6 +127,7 @@ impl Default for LifeParams {
             wet_slope: 0.045,
             wet_flow: 0.003,
             rest_from_air: true,
+            air_forces: true,
             wet_humid: 1.0,
             wet_lake_m: 40.0,
             wet_coast_m: 64.0,
@@ -298,7 +302,8 @@ pub fn climate(b: &Bake, p: &LifeParams) -> Year {
     }
     let ground: Vec<f32> = (0..ga.n()).map(|a| if land[a] > 0 { (sum[a] / land[a] as f64) as f32 } else { 0.0 }).collect();
     let water: Vec<f32> = (0..ga.n()).map(|a| 1.0 - land[a] as f32 / all[a].max(1) as f32).collect();
-    let mut air = super::air::Air::new(ma, g.r, ground.clone(), water.clone(), super::air::Params::default());
+    let air_p = super::air::Params { momentum: p.air_forces, ..Default::default() };
+    let mut air = super::air::Air::new(ma, g.r, ground.clone(), water.clone(), air_p.clone());
     air.year = p.year;
     let (m, theta, rain, swing, runoff) = if mb == ma {
         let m = air.year(p.air_dt, p.air_spin);
@@ -325,7 +330,7 @@ pub fn climate(b: &Bake, p: &LifeParams) -> Year {
         }
         let groundb: Vec<f32> = (0..gb.n()).map(|a| if land[a] > 0 { (sum[a] / land[a] as f64) as f32 } else { 0.0 }).collect();
         let waterb: Vec<f32> = (0..gb.n()).map(|a| 1.0 - land[a] as f32 / all[a].max(1) as f32).collect();
-        let mut airb = super::air::Air::new(mb, g.r, groundb, waterb, super::air::Params::default());
+        let mut airb = super::air::Air::new(mb, g.r, groundb, waterb, air_p.clone());
         airb.year = p.year;
         let mc = airb.year(p.air_dt * (ma / mb) as f32, p.air_spin);
         // the live grid at the year's turn: each of its columns takes its coarse column's air, ground heat, soil
@@ -368,7 +373,6 @@ pub fn climate(b: &Bake, p: &LifeParams) -> Year {
         let m = super::air::Means { theta: upsample(&gb, &ga, &mc.theta), swing: upsample(&gb, &ga, &mc.swing), rain: upsample(&gb, &ga, &mc.rain), runoff: upsample(&gb, &ga, &mc.runoff) };
         (m, theta, rain, swing, runoff)
     };
-    let air_p = super::air::Params::default();
     let temp: Vec<f32> = (0..n).map(|c| theta[c] - air_p.cool(b.h[c])).collect();
     lap("climate to cells", &mut times);
     drop(lap);
@@ -546,7 +550,7 @@ pub fn life_of(b: &Bake, seed: u64, p: &LifeParams, y: Year) -> Life {
         }
     }
     lap("biomes", &mut times);
-    let climate = super::climate::Climate { m: ma as u32, r: g.r, ground, water, theta: m.theta, swing: m.swing, rain: m.rain, state: air.state() };
+    let climate = super::climate::Climate { m: ma as u32, r: g.r, ground, water, theta: m.theta, swing: m.swing, rain: m.rain, state: air.state(), forces: p.air_forces };
     Life { temp, swing, rain, flow, wet, soil, biome, climate, times }
 }
 
