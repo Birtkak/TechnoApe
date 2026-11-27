@@ -465,3 +465,7 @@ data/models/water bucket.toml
 data/models/water bucket.png
 data/models/clay mould.toml
 data/models/clay mould.png
+data/models/campfire.toml
+data/models/campfire.png
+data/models/cooked meat.toml
+data/models/cooked meat.png

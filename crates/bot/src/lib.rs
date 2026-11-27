@@ -394,7 +394,19 @@ impl Bot {
                     }
                     self.animals.extend(seen.into_iter().map(|a| (a.id, a)));
                 }
-                Recv::Msg(ToClient::Sky { .. } | ToClient::Fires(_) | ToClient::Events(_) | ToClient::Layers(_)) => {}
+                // (what burns, for the report's felt temperature by the client's rule: ADR 0251)
+                Recv::Msg(ToClient::Fires(v)) => {
+                    if let Some(w) = self.world.as_mut() {
+                        for (b, on) in v {
+                            if on {
+                                w.fires.insert(b);
+                            } else {
+                                w.fires.remove(&b);
+                            }
+                        }
+                    }
+                }
+                Recv::Msg(ToClient::Sky { .. } | ToClient::Events(_) | ToClient::Layers(_)) => {}
                 Recv::Msg(ToClient::Near(v)) => self.near = v.len(),
                 Recv::Msg(ToClient::Looks(v)) => self.look = v.into_iter().find(|l| l.0 == self.id).map(|l| l.1),
                 Recv::Msg(ToClient::Furnace { at, f }) => self.furnace = Some((at, f)),

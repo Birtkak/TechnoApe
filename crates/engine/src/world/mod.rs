@@ -706,6 +706,9 @@ pub struct World {
     pub lights_rev: u64,
     /// The cells whose block names a model (ADR 0047), with the block: drawn as models, not cubes.
     pub models: FxMap<Block, u16>,
+    /// The furnaces' cells whose fire burns now (ADR 0251): the server's from its furnaces each tick, a client's
+    /// from `ToClient::Fires`. An open one's flame is what the felt temperature's rays see.
+    pub fires: std::collections::HashSet<Block>,
     /// Water (ADR 0020): on the server it flows; a client keeps the server's copy.
     pub water: Liquids,
     /// Snow, and ice and rock short of a block, in eighths (ADR 0189): the server's live columns; what every

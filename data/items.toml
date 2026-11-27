@@ -125,11 +125,17 @@ name = "berries"
 look = "coral"
 feeds = 2
 
-# What a killed animal leaves (data/creatures.toml `meat`, ADR 0211); raw it feeds little, cooking comes later.
+# What a killed animal leaves (data/creatures.toml `meat`, ADR 0211); raw it feeds little.
 [[item]]
 name = "raw meat"
 look = "clay"
 feeds = 3
+
+# Raw meat cooked at a fire (a `melt` of data/recipes.toml, ADR 0251): about twice the food (needs.md "Food").
+[[item]]
+name = "cooked meat"
+look = "mud"
+feeds = 6
 
 # Cut from the small plants (data/clutter.toml `gives` on a plant, ADR 0147): for cord and for hafting
 # tools (docs/design/crafting.md).

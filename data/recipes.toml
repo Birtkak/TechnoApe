@@ -150,6 +150,13 @@ grid = ["CCC", "C C", "CCC"]
 key = { C = "clay" }
 out = ["crucible", 1]
 
+# The cooking fire (ADR 0251): two loose stones and two sticks crossed, by hand.
+[[recipe]]
+name = "campfire"
+grid = ["RS", "SR"]
+key = { R = "loose stone", S = "stick" }
+out = ["campfire", 1]
+
 # The clay mould: two clay side by side, by hand. A cast keeps it.
 [[recipe]]
 name = "clay mould"
@@ -159,12 +166,21 @@ out = ["clay mould", 1]
 
 # Furnaces: a block whose window is a furnace's (data/blocks.toml `window`), its fire held to `top` (C); the
 # heat rises `rise` and falls `fall` C a second (down to the air's 20 C with no fire). A furnace works every melt
-# and cast whose `heat` is at most its top. The bloomery (1400) and the blast furnace (1600) are rows here later.
+# and cast whose `heat` is at most its top; `open = true` (an open fire) burns its fuel with or without work and warms
+# who stands by it while it burns (ADR 0251). The bloomery (1400) and the blast furnace (1600) are rows here later.
 [[furnace]]
 block = "crucible"
 top = 1100
 rise = 100
 fall = 25
+
+# The cooking fire (ADR 0251): a wood fire in the open, 600 C at most, quick to heat and to cool.
+[[furnace]]
+block = "campfire"
+top = 600
+rise = 60
+fall = 30
+open = true
 
 # Fuels: one item burns `seconds`, its fire heading for `heat` (C). A furnace lights the next one only while it
 # has something to work.
@@ -210,6 +226,14 @@ heat = 1300
 
 # Melts: `in` = [item, n] in the input slot becomes `out` after `seconds` at `heat` (C) or more; no two melts
 # of one input. Copper melts at 1085. shortcut: one ore rubble makes one ingot; a crusher later gives more.
+# Cooking (ADR 0251): any furnace whose heat reaches it, the cooking fire first.
+[[melt]]
+name = "cooked meat"
+in = ["raw meat", 1]
+out = ["cooked meat", 1]
+heat = 150
+seconds = 15
+
 [[melt]]
 name = "copper from nuggets"
 in = ["copper nugget", 4]

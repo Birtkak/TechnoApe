@@ -59,6 +59,8 @@ struct FurnaceRow {
     top: f32,
     rise: f32,
     fall: f32,
+    #[serde(default)]
+    open: bool,
 }
 
 #[derive(Deserialize)]
@@ -107,6 +109,9 @@ pub struct FurnaceDef {
     pub top: f32,
     pub rise: f32,
     pub fall: f32,
+    /// An open fire (the cooking fire, ADR 0251): its fuel burns with or without work, for warmth and light, and
+    /// its flame radiates at its `top` (`World::fires`); a closed furnace burns only while it works.
+    pub open: bool,
 }
 
 /// The hottest a fire, a work or a furnace may name (C).
@@ -355,7 +360,7 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if !(r.rise > 0.0 && r.fall > 0.0) {
             return Err(format!("{who}: rise and fall over 0"));
         }
-        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall });
+        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open });
     }
     Ok((works, fuels, furnaces))
 }
