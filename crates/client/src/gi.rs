@@ -100,6 +100,7 @@ impl Gi {
         screen: wgpu::TextureFormat,
         w: u32,
         h: u32,
+        cache: Option<&wgpu::PipelineCache>,
     ) -> Gi {
         use wgpu::TextureUsages as T;
         let tex_at = |label, format, usage, (w, h): (u32, u32)| {
@@ -136,7 +137,7 @@ impl Gi {
             module: shader,
             entry_point: Some("gi_trace"),
             compilation_options: Default::default(),
-            cache: None,
+            cache,
         });
         let trace0 = trace0(device, &trace, shared);
         fn view(v: &wgpu::TextureView) -> wgpu::BindingResource<'_> {
@@ -208,7 +209,7 @@ impl Gi {
                 module: &post,
                 entry_point: Some(entry),
                 compilation_options: Default::default(),
-                cache: None,
+                cache,
             })
         };
         let (temporal, atrous) = (compute("temporal"), compute("atrous"));
@@ -308,7 +309,7 @@ impl Gi {
             }),
             multisample: Default::default(),
             multiview_mask: None,
-            cache: None,
+            cache,
         });
         // the clouds over it all, premultiplied (post.wgsl fs_clouds)
         let clouds = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -331,7 +332,7 @@ impl Gi {
             }),
             multisample: Default::default(),
             multiview_mask: None,
-            cache: None,
+            cache,
         });
         // the clouds at half resolution (ADR 0206, post.wgsl fs_clouds_half): their colour, and each ray's two
         // distances with what the clouds hide up to each; then the upsample onto the screen in the full pass's place
@@ -345,7 +346,7 @@ impl Gi {
             depth_stencil: None,
             multisample: Default::default(),
             multiview_mask: None,
-            cache: None,
+            cache,
         });
         // (the colour filterable: where all four rays count whole, the clouds' sampler blends them in one read)
         let mut ucol = texture(0, fs);
@@ -377,7 +378,7 @@ impl Gi {
             }),
             multisample: Default::default(),
             multiview_mask: None,
-            cache: None,
+            cache,
         });
         Gi { direct, albedo, gbuf, trace, temporal, atrous, composite, clouds, clouds_half, clouds_up, cloud_half, cloud_up, trace0, trace1, passes, comp, ubufs, prev: None, frame: 0, size: (w, h) }
     }
