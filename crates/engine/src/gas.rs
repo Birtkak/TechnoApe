@@ -240,6 +240,25 @@ impl Gas {
         true
     }
 
+    /// Layer z of column c was edited (a block placed or dug): a cell there that is now solid gives what it holds back
+    /// to the air at rest (the block displaced it), and the cells beside it see it shut or open.
+    /// shortcut: a scan of every cell; a map from place to the faces on it if edits under gas get many.
+    pub fn edited(&mut self, g: &dyn Ground, c: Col, z: i32) {
+        let p = (c, z);
+        let shut = !open(&g.gaps(c), z);
+        if let (true, Some(&i)) = (shut, self.at.get(&p)) {
+            self.dissolve(i);
+        }
+        for cell in &mut self.cells {
+            for d in 0..6 {
+                if cell.np[d] == Some(p) && cell.nb[d] >= BG {
+                    cell.nb[d] = if shut { SOLID } else { BG };
+                    cell.v[d] = 0.0;
+                }
+            }
+        }
+    }
+
     fn amb_at(&mut self, g: &dyn Ground, p: Pos) -> Option<Amb> {
         if let Some(a) = self.amb.get(&p) {
             return Some(*a);
@@ -338,7 +357,7 @@ impl Gas {
                 }
             }
         }
-        self.transport(g.g(self.cells[0].p.0.body()));
+        self.transport(g);
         self.rest(g);
         self.steps += 1;
     }
@@ -350,7 +369,7 @@ impl Gas {
         mass(&c.m) * C_ART * C_ART * (moles(&c.m) * R * temp(&c.m, c.e) / a.p - 1.0)
     }
 
-    fn transport(&mut self, grav: f64) {
+    fn transport(&mut self, g: &dyn Ground) {
         let n = self.cells.len();
         let rho: Vec<f64> = self.cells.iter().map(|c| mass(&c.m)).collect();
         let pp: Vec<f64> = (0..n).map(|i| self.over(i)).collect();
@@ -370,7 +389,7 @@ impl Gas {
                 if d >= UP {
                     // gravity on the density over the air at rest's: up a face takes it against the pull
                     let r_amb = 0.5 * (self.amb[&self.cells[a].p].rho + self.amb[&q].rho);
-                    f -= if d == UP { 1.0 } else { -1.0 } * (r - r_amb) * grav;
+                    f -= if d == UP { 1.0 } else { -1.0 } * (r - r_amb) * g.g(self.cells[a].p.0.body());
                 }
                 let v = &mut self.cells[a].v[d];
                 *v += DT * f / r;

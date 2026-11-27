@@ -74,3 +74,32 @@ fn the_store_gives_back_what_is_at_rest() {
     gas.step(&g);
     assert_eq!(gas.steps, steps, "an empty store does not step");
 }
+
+/// A block placed into gas gives what that place held back to the air at rest and shuts the faces beside it; dug
+/// again, they open: the gas follows the world's edits, every ledger closing.
+#[test]
+fn gas_follows_a_block_placed_and_dug() {
+    let mut g = pit();
+    let t = crate::liquid::AMBIENT as f64 + 273.15;
+    let mut gas = Gas::default();
+    gas.release(&g, col(5, 5), 1, CO2, 0.5, t);
+    run(&mut gas, &g, 100);
+    // a lid over the pit: the CO2 under it can no longer leave
+    g.fill(5..7, 5..7, 3..4, true);
+    for (x, y) in [(5, 5), (5, 6), (6, 5), (6, 6)] {
+        gas.edited(&g, col(x, y), 3);
+    }
+    assert!(gas.probe(col(5, 5), 3).is_none() && gas.closes(), "the lid's places hold no gas");
+    run(&mut gas, &g, 400);
+    let under = excess(&gas, &g, CO2, true);
+    let out = gas.cells().filter(|((c, z), _)| !((5..7).contains(&c.i()) && (5..7).contains(&c.j()) && *z < 4)).count();
+    assert!(gas.cells().all(|((c, z), _)| !((5..7).contains(&c.i()) && (5..7).contains(&c.j()) && z == 3)), "no cell in the lid");
+    eprintln!("under the lid {under:.3} kg; {out} cells outside");
+    // dug: its faces open again
+    g.fill(5..7, 5..7, 3..4, false);
+    for (x, y) in [(5, 5), (5, 6), (6, 5), (6, 6)] {
+        gas.edited(&g, col(x, y), 3);
+    }
+    run(&mut gas, &g, 100);
+    assert!(gas.probe(col(5, 5), 2).map_or(false, |p| p.share[CO2] > 0.001) || gas.cells().any(|((_, z), _)| z == 3), "the opened lid is open air again");
+}
