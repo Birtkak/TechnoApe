@@ -147,6 +147,11 @@ fn tool_turn(item: &str) -> Mat4 {
 
 /// The figure's part shown as the bare arm (ape.toml's `arm_r`), with any part hung from it.
 const ARM: &str = "arm_r";
+/// The part whose end is the right hand: the forearm under `ARM` where the figure has one (ADR 0253), else the arm.
+const FORE: &str = "fore_r";
+fn hand_part(m: &engine::models::Model) -> Option<usize> {
+    m.parts.iter().position(|p| p.name == FORE).or_else(|| m.parts.iter().position(|p| p.name == ARM))
+}
 /// The model the inventory shows large, standing, and the pixels of its picture and of a slot's.
 pub const FIGURE: &str = "ape";
 
@@ -918,7 +923,7 @@ impl Models {
                 hurt.extend(wounds_on(&l.model, whole, &pose, g.id, g.hurt).into_iter().map(|w| (w, g.body as u32, g.pass)));
             }
             // what it holds, when a model has its name: in its right hand, standing in the fist, turned with the arm
-            let held_by = g.item.as_deref().and_then(|n| drawn(&self.list, n)).zip(l.model.parts.iter().position(|p| p.name == ARM));
+            let held_by = g.item.as_deref().and_then(|n| drawn(&self.list, n)).zip(hand_part(&l.model));
             if let Some((i, a)) = held_by {
                 let mut pose = l.model.pose(clip.map(|c| l.model.clips[c].name.as_str()), gt as f32);
                 tweak(&l.model, &mut pose, g.pitch, g.swing);
@@ -1784,9 +1789,11 @@ want {want:?}");
     /// thumb), every one of them and nothing else.
     #[test]
     fn an_empty_hand_draws_the_figures_arm_only() {
+        // ADR 0253: the arm is its upper arm and the forearm hung from it, the hand on the forearm
         let (m, l, [fwd, up, right]) = ape_hand(Some(Hand { item: None, swing: 0.0 }));
-        let arm = l.model.parts.iter().position(|p| p.name == "arm_r").unwrap();
-        let want: Vec<u32> = l.boxes.iter().enumerate().filter(|(_, b)| b.0 == arm).map(|(k, _)| (l.model.parts.len() + k) as u32 * 1000).collect();
+        let arm = |n: &str| l.model.parts.iter().position(|p| p.name == n).unwrap();
+        let (upper, fore) = (arm("arm_r"), arm("fore_r"));
+        let want: Vec<u32> = l.boxes.iter().enumerate().filter(|(_, b)| b.0 == upper || b.0 == fore).map(|(k, _)| (l.model.parts.len() + k) as u32 * 1000).collect();
         assert!(want.len() >= 3, "the arm is boxes: {want:?}");
         assert_eq!(m.pieces.iter().map(|p| p.q0).collect::<Vec<_>>(), want, "the right arm's boxes, once each");
         let h = hand_end(&m);
@@ -1993,5 +2000,22 @@ want {want:?}");
             total += l.quads.iter().map(Vec::len).sum::<usize>();
         }
         assert!(total * 10 <= MAX_MQUADS * 7, "{total} quads of {MAX_MQUADS}");
+    }
+}
+
+#[cfg(test)]
+mod hand_tests {
+    use super::*;
+
+    /// ADR 0253: an item is held at the forearm's end where the figure has a forearm (it bends at the elbow), else
+    /// at the arm's.
+    #[test]
+    fn the_hand_is_the_forearms_end() {
+        let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let (ape, _) = parse_life("ape.toml", include_str!("../../../data/models/ape.toml"), &pal, &|_| true, &|_| true).unwrap();
+        assert_eq!(hand_part(&ape).map(|i| ape.parts[i].name.as_str()), Some("fore_r"));
+        let mut old = ape.clone();
+        old.parts.retain(|p| p.name != "fore_r");
+        assert_eq!(hand_part(&old).map(|i| old.parts[i].name.as_str()), Some("arm_r"));
     }
 }
