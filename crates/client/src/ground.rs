@@ -86,14 +86,20 @@ impl crate::app::App {
         let centre = self.world.bodies[c.body as usize].centre;
         if a.print {
             let way = self.me.vel - up * self.me.vel.dot(up);
-            let way = if way.length() > 0.1 { way } else { self.me.fwd };
+            let moving = way.length() > 0.1;
+            let way = if moving { way } else { self.me.fwd };
             let now = self.start.elapsed().as_secs_f64();
-            // a footstep sounds once a stride (`STEP_M`): the other foot came down half a stride back
+            // a footstep sounds once a stride (`STEP_M`): the other foot came down half a stride back, if the body
+            // moved there and that foot stood on the same level of soft ground (not over a step, not on grass)
             let back = feet - way.normalize() * (crate::app::STEP_M / 2.0);
-            for f in [back, feet] {
-                let fc = self.world.block_at(f + up * 0.1);
-                self.prints.press(print_floor(&self.world, fc), (f - centre).as_vec3(), way.as_vec3(), now);
+            let bc = self.world.block_at(back + up * 0.1);
+            let b_under = self.world.block(Block { pos: bc.pos - glam::IVec3::Z, ..bc });
+            let b_sound = engine::blocks::BLOCKS.get(b_under).filter(|d| d.solid).map_or("", |d| d.sound.as_str());
+            let b_snow = self.world.snow.sunk(World::col(bc), bc.pos.z) > 0.0;
+            if moving && bc.pos.z == c.pos.z && bc.body == c.body && answer(b_sound, b_snow, false, false).print {
+                self.prints.press(print_floor(&self.world, bc), (back - centre).as_vec3(), way.as_vec3(), now);
             }
+            self.prints.press(print_floor(&self.world, c), (feet - centre).as_vec3(), way.as_vec3(), now);
         }
         if a.kick {
             let mut at = At::point(c.body, feet - centre, DVec3::ZERO, (feet - centre).length());
@@ -140,5 +146,5 @@ fn prints_lie_left_and_right_of_the_way_and_the_oldest_go() {
     let mut q = Prints::default();
     q.press(floor, floor.p + floor.axes[1] * (floor.half.y - 0.01), floor.axes[2], 0.0);
     let s = q.shades(1.0);
-    assert!(s.len() == 1 && s[0].size >= 0.1, "a print at the cell's edge is drawn whole: {:?}", s.first().map(|s| s.size));
+    assert!(s.len() == 1 && s[0].size >= 0.125, "a print at the cell's edge is drawn whole: {:?}", s.first().map(|s| s.size));
 }
