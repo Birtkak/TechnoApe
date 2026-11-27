@@ -115,8 +115,7 @@ impl World {
             let t = self.fluid_temp(cell, k, live);
             return Felt { air: t, mrt: t, temp: t };
         }
-        // shortcut: the air over a hot surface is the cell's own; the plume rising over lava would raise it here, once
-        // the gases step moves heat through the air
+        // (the air over lava the near gas warmed, ADR 0255, by `air_in`)
         let air = self.air_in(cell, g.z, live);
         operative(air, b.air, r.mrt(air))
     }
@@ -209,6 +208,10 @@ impl World {
             let rest = body.rest_heat(b.face, b.pos.x, b.pos.y, top);
             let lake = rest != body.heat(b.face, b.pos.x, b.pos.y, top).unwrap_or(crate::liquid::AMBIENT);
             return if lake { sun.max(rest as f64) } else { sun };
+        }
+        // the near gas's warm air over lava, where the server sent it (ADR 0255)
+        if let Some(&t) = self.warm_air.get(&b) {
+            return t as f64;
         }
         let f = move |_: Col, _: f64| live;
         let mut g = self.ground();

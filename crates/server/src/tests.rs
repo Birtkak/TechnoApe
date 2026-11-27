@@ -6226,3 +6226,43 @@ fn far_water_cost() {
         eprintln!("round {round}: send {ms:.2} ms, {bytes} bytes; then {ticks} ticks' build_far, the longest {most:.2} ms, {:.1} ms in all", t.elapsed().as_secs_f64() * 1e3);
     }
 }
+
+/// ADR 0255: lava poured into a pit beside a player warms the air over it, the near gas's plume, and the player is
+/// sent that warm air once a second: what its felt temperature and look-at panel read there.
+#[test]
+fn lava_beside_a_player_warms_the_air_it_feels() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let lava = engine::fluids::FLUIDS.now().kind("lava").unwrap();
+    let b = s.world.bodies[0].clone();
+    let (f, i, j) = b.locate(b.spawn);
+    let (f, i, j) = (f as u8, i as i32, j as i32);
+    let top = |x: i32, y: i32| b.first_air(b.col_height(f, x, y));
+    let pit: Vec<(i32, i32)> = (0..3).flat_map(|di| (0..3).map(move |dj| (i + 3 + di, j + dj))).collect();
+    for &(x, y) in &pit {
+        for z in 1..=2 {
+            s.world.set_block(Block { body: 0, face: f, pos: glam::IVec3::new(x, y, top(x, y) - z) }, AIR);
+        }
+    }
+    for &(x, y) in &pit {
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        assert!(water.pour_kind(&g, engine::liquid::Col::new(0, f, x, y), top(x, y) - 2, U, lava));
+    }
+    l.send(ToServer::Hello { name: "ape".into() });
+    let stand = s.world.block_centre(Block { body: 0, face: f, pos: glam::IVec3::new(i, j, top(i, j)) });
+    l.send(ToServer::Move { pos: stand.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    for _ in 0..(10 * TICK_HZ as usize) {
+        s.tick();
+    }
+    let warm: Vec<(Block, f32)> = drain(l).into_iter().filter_map(|m| if let ToClient::WarmAir(v) = m { Some(v) } else { None }).last().expect("warm air sent");
+    let (x, y) = pit[4];
+    let over = warm.iter().filter(|(c, _)| (c.pos.x, c.pos.y) == (x, y)).map(|&(c, t)| (c.pos.z - top(x, y), t)).max_by(|a, b| a.1.total_cmp(&b.1));
+    eprintln!("{} warm cells sent, {} in the store; the hottest over the pit's middle: {over:?}", warm.len(), s.gas.len());
+    let (dz, t) = over.expect("air over the lava warmer");
+    assert!(t > 40.0 && dz >= -1, "the air over the lava is hot: {t} C, {dz} layers over the ground");
+    // a client's world given it reads it as the air there
+    let (cell, t) = *warm.iter().find(|(c, _)| (c.pos.x, c.pos.y) == (x, y)).unwrap();
+    s.world.warm_air = warm.into_iter().collect();
+    assert_eq!(s.world.block_temp(cell, None), t as f64, "the look-at panel's air");
+}

@@ -1,0 +1,107 @@
+//! Server: the gas near the ground (ADR 0254, `engine::gas`), stepped each tick while it holds cells or lava near a
+//! player heats the air over it (ADR 0255); the warm cells near each player sent to it once a second.
+use super::*;
+use glam::IVec3;
+
+/// Lava within this of a player heats the air over it, and the warm air within it is sent to that player, m.
+const REACH: f64 = 24.0;
+/// Cells farther than this from every player are given back to the air at rest once a second, m.
+/// shortcut: the store follows players, not the whole world: a plume off unwatched lava is not followed.
+const KEEP: f64 = 40.0;
+/// Air this much warmer than at rest is sent, K (the store's rest tolerance).
+const SENT_K: f64 = 0.5;
+
+impl Server {
+    /// One tick of the near gas: once a second the lava surfaces near players found and what is far from them given
+    /// back; every tick the surfaces' free convection put in and the store stepped.
+    pub(crate) fn gas_tick(&mut self) {
+        let second = self.tick % TICK_HZ as u64 == 0;
+        if second {
+            self.gas_sources = self.lava_near();
+        }
+        if self.gas_sources.is_empty() && self.gas.is_empty() && !self.gas_sent {
+            return;
+        }
+        let Server { world, weather, gas, gas_sources, clients, .. } = self;
+        let b0 = &world.bodies[0];
+        // the air at rest the gas takes: the live air grid's on the planet, as the water's phases go by
+        let live = |c: engine::liquid::Col, z: f64| {
+            let w = weather.as_ref().filter(|_| c.body() == 0)?;
+            let d = b0.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5);
+            Some(w.here(d, b0.layer_r(z) - b0.sea.map_or(b0.radius, |s| b0.layer_r(s))).temp as f64)
+        };
+        let mut g = world.ground();
+        g.air = Some(engine::world::Air { sky: &world.sky, t: world.time, temp: Some(&live), humid: None });
+        for &(c, z, t) in gas_sources.iter() {
+            gas.hot_surface(&g, c, z, t);
+        }
+        gas.step(&g);
+        if !second {
+            return;
+        }
+        let centre = |(c, z): (engine::liquid::Col, i32)| world.block_centre(Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) });
+        let players: Vec<DVec3> = clients.iter().map(|c| c.phys.pos).collect();
+        gas.retain(|p| {
+            let x = centre(p);
+            players.iter().any(|q| (x - *q).length() < KEEP)
+        });
+        let warm: Vec<(Block, f32, DVec3)> = gas
+            .warm(SENT_K)
+            .into_iter()
+            .map(|((c, z), _)| {
+                let b = Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) };
+                let t = gas.probe(c, z).map_or(0.0, |p| p.t - 273.15);
+                (b, t as f32, centre((c, z)))
+            })
+            .collect();
+        for c in clients.iter() {
+            let near: Vec<(Block, f32)> = warm.iter().filter(|w| (w.2 - c.phys.pos).length() < REACH).map(|w| (w.0, w.1)).collect();
+            c.link.send(ToClient::WarmAir(near));
+        }
+        self.gas_sent = !warm.is_empty();
+    }
+
+    /// The open surfaces of glowing fluid (lava) within `REACH` of a player: the place over each and its heat, C.
+    /// shortcut: the tiles of the player's own face only, so lava over a face's edge from a player heats no air.
+    fn lava_near(&self) -> Vec<(engine::liquid::Col, i32, f64)> {
+        let w = &self.world;
+        let rows = engine::fluids::FLUIDS.now();
+        let g = w.ground();
+        let mut out: engine::world::FxMap<engine::liquid::Col, (i32, f64)> = Default::default();
+        for c in &self.clients {
+            let p = c.phys.pos;
+            let at = w.block_at(p);
+            let body = &w.bodies[at.body as usize];
+            if body.gas || !w.loaded(at.body as usize) {
+                continue;
+            }
+            let r = REACH as i32 + 1;
+            let near = |b: Block| (w.block_centre(b) - p).length() < REACH;
+            // stored lava (poured, flowed, a crater's lake once it was touched)
+            let tiles = w.water.wet_tiles(at.body, at.face, (at.pos.x - r).max(0), (at.pos.y - r).max(0), 2 * r);
+            for (col, z, kind) in w.water.glowing_in(&tiles) {
+                let b = Block { body: col.body(), face: col.face(), pos: IVec3::new(col.i(), col.j(), z) };
+                if near(b) {
+                    out.insert(col, (z + 1, w.fluid_temp(b, kind, None)));
+                }
+            }
+            // a live crater's lake, by its formula where it is not stored
+            let Some(lava) = rows.kind("lava") else { continue };
+            for cr in body.craters().iter().filter(|cr| cr.face == at.face) {
+                let Some(lake) = cr.lake else { continue };
+                for &(i, j) in &cr.lake_cols {
+                    let col = engine::liquid::Col::new(at.body, at.face, i, j);
+                    let b = Block { body: at.body, face: at.face, pos: IVec3::new(i, j, lake) };
+                    if out.contains_key(&col) || !near(b) {
+                        continue;
+                    }
+                    // the first open layer at or over the lake's surface
+                    let gaps = engine::liquid::Ground::gaps(&g, col);
+                    let Some(z) = (lake..lake + 3).find(|&z| gaps.iter().any(|&(f, top)| z >= f && z < top)) else { continue };
+                    out.insert(col, (z, w.fluid_temp(Block { pos: IVec3::new(i, j, z - 1), ..b }, lava, None)));
+                }
+            }
+        }
+        out.into_iter().map(|(c, (z, t))| (c, z, t)).collect()
+    }
+}

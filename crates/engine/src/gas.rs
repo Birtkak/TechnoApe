@@ -41,8 +41,10 @@ const T_REST: f64 = 0.5;
 const P_REST: f64 = 3e-4;
 const V_REST: f64 = 0.05;
 /// The most cells the store holds: past it no new cell is made, and the cells at its edge trade with the air at rest
-/// through their faces (the ledger still closes). shortcut: a cap, not a budget by distance from players.
-pub const MAX_CELLS: usize = 200_000;
+/// through their faces (the ledger still closes). 20,000 cells are about 10 ms a step (0.5 us a cell-step), a fifth of
+/// the server's tick: a crater's lake beside a player reaches it. shortcut: a cap, not a budget by distance from
+/// players or a coarser cell far up a plume.
+pub const MAX_CELLS: usize = 20_000;
 
 pub const NS: usize = 6;
 pub const N2: usize = 0;
@@ -116,6 +118,20 @@ pub fn amb(g: &dyn Ground, c: Col, z: i32) -> Option<Amb> {
     a.rho = mass(&a.m);
     a.p = moles(&a.m) * R * t;
     Some(a)
+}
+
+/// Free convection off a hot surface facing up into still air, W/(m2 K): McAdams' turbulent hot plate, Nu = 0.15
+/// Ra^(1/3), so h = 0.15 k (g beta dT / (nu alpha))^(1/3), whatever the plate's size; the air's conductivity,
+/// viscosity and diffusivity at the film's heat (power laws through their values at 300 K: k 0.0262 W/(m K), nu 1.57e-5
+/// and alpha 2.22e-5 m2/s), beta one over the film's heat. Surface `ts` and air `ta`, K; `g` the pull, m/s2.
+pub fn h_free(ts: f64, ta: f64, g: f64) -> f64 {
+    if ts <= ta {
+        return 0.0;
+    }
+    let tf = 0.5 * (ts + ta);
+    let r = tf / 300.0;
+    let (k, nu, alpha) = (0.0262 * r.powf(0.8), 1.57e-5 * r.powf(1.7), 2.22e-5 * r.powf(1.8));
+    0.15 * k * (g * (ts - ta) / tf / (nu * alpha)).cbrt()
 }
 
 const SOLID: u32 = u32::MAX;
@@ -238,6 +254,38 @@ impl Gas {
         self.cells[i as usize].hold = HOLD;
         self.made_e += e;
         true
+    }
+
+    /// A surface at `ts` C (a lava's) under layer z of column c gives one step's free convection (`h_free`, 1 m2)
+    /// to the air there, made a cell if it is not; returns the W. Booked as made.
+    /// shortcut: the surface at the fluid's own heat (a lake's crust is cooler) and the heat not taken from the fluid
+    /// (`Liquids::cool` reckons the fluid's own loss to the air apart); the flux real, not at the world's heat pace,
+    /// as the air moves at its real pace.
+    pub fn hot_surface(&mut self, g: &dyn Ground, c: Col, z: i32, ts: f64) -> f64 {
+        let ta = match self.at.get(&(c, z)) {
+            Some(&i) => temp(&self.cells[i as usize].m, self.cells[i as usize].e),
+            None => match amb(g, c, z) {
+                Some(a) => a.t,
+                None => return 0.0,
+            },
+        };
+        let ts = ts + 273.15;
+        let w = h_free(ts, ta, g.g(c.body())) * (ts - ta);
+        if w > 0.0 && self.heat(g, c, z, w * DT) { w } else { 0.0 }
+    }
+
+    /// Gives back to the air at rest every cell whose place `keep` refuses (what is far from every player).
+    pub fn retain(&mut self, keep: impl Fn(Pos) -> bool) {
+        for i in (0..self.cells.len()).rev() {
+            if !keep(self.cells[i].p) {
+                self.dissolve(i as u32);
+            }
+        }
+    }
+
+    /// The cells over `min` K warmer than the air at rest at their place (as of the last step), and by how much.
+    pub fn warm(&self, min: f64) -> Vec<(Pos, f64)> {
+        self.cells.iter().filter_map(|c| Some((c.p, temp(&c.m, c.e) - self.amb.get(&c.p)?.t))).filter(|&(_, dt)| dt > min).collect()
     }
 
     /// Layer z of column c was edited (a block placed or dug): a cell there that is now solid gives what it holds back

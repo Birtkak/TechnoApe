@@ -394,6 +394,12 @@ impl Bot {
                     }
                     self.animals.extend(seen.into_iter().map(|a| (a.id, a)));
                 }
+                // (the air over lava the near gas warmed, for the report's felt temperature: ADR 0255)
+                Recv::Msg(ToClient::WarmAir(v)) => {
+                    if let Some(w) = self.world.as_mut() {
+                        w.warm_air = v.into_iter().collect();
+                    }
+                }
                 // (what burns, for the report's felt temperature by the client's rule: ADR 0251)
                 Recv::Msg(ToClient::Fires(v)) => {
                     if let Some(w) = self.world.as_mut() {

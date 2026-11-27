@@ -199,6 +199,9 @@ pub enum ToClient {
     /// Furnaces whose fire was lit (true) or went out, to everyone; every burning one on join: the model's
     /// `working` state (its fire, smoke, sound and light) plays while it burns.
     Fires(Vec<(Block, bool)>),
+    /// The air near this player warmer than at rest (ADR 0255: over lava, the near gas's cells), C, once a second
+    /// while there is any and once empty after: the felt temperature's air there (`World::warm_air`).
+    WarmAir(Vec<(Block, f32)>),
     /// This player's two marks from the game (needs.md "What death costs"): the cell of the pile its last death
     /// left, until that pile is empty, and its sleeping place, where a respawn wakes it; sent when they change.
     Marks { death: Option<Block>, home: Option<Block> },
@@ -384,6 +387,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Taken(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Piles(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Fires(v) => v.iter().all(|(b, _)| ok(b)),
+        ToClient::WarmAir(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
