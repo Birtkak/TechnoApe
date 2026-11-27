@@ -106,7 +106,7 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
     };
     for ev in rest {
         let t = match ev {
-            Ev::Join { tick, .. } | Ev::Msg { tick, .. } | Ev::Leave { tick, .. } | Ev::Check { tick, .. } | Ev::Body { tick, .. } => *tick,
+            Ev::Join { tick, .. } | Ev::Msg { tick, .. } | Ev::Leave { tick, .. } | Ev::Check { tick, .. } | Ev::Body { tick, .. } | Ev::Roles { tick, .. } => *tick,
             Ev::Lazy => continue,
             Ev::Start { .. } | Ev::Start21 { .. } | Ev::Loaded(_) | Ev::Loaded21(_) | Ev::Herds(_) | Ev::Tails(_) | Ev::Mantle | Ev::Gen(_) => return Err(std::io::Error::other("a Start, Loaded, Herds or Mantle past the start")),
         };
@@ -129,6 +129,7 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
                 links.remove(id);
             }
             Ev::Body { body, .. } => r.server.loads.replay.push(*body as usize),
+            Ev::Roles { all, ops, .. } => (r.server.admin_all, r.server.ops) = (*all, ops.iter().cloned().collect()),
             Ev::Check { tick, hash } => {
                 r.checks += 1;
                 let got = r.server.hash();

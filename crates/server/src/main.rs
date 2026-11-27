@@ -45,13 +45,17 @@ fn main() {
     let listen = args.get("listen").cloned().unwrap_or_else(|| format!("0.0.0.0:{DEFAULT_PORT}"));
     // `stop` typed in the terminal, or written by the container's wrapper on docker stop (ADR 0130), saves
     // and ends the server. The end of stdin does not: a server started without one runs on.
-    // Read from the start, so a stop during the bake is taken once the world is up.
+    // Read from the start, so a stop during the bake is taken once the world is up. Any other line is the
+    // console's (`Server::console`: op, deop, ops; lane C's roles), taken by the loop.
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stopped = stop.clone();
+    let (said, console) = channel::<String>();
     std::thread::spawn(move || {
         for line in std::io::stdin().lines().map_while(Result::ok) {
             if line.trim() == "stop" {
                 stopped.store(true, std::sync::atomic::Ordering::Relaxed);
+            } else if !line.trim().is_empty() {
+                let _ = said.send(line);
             }
         }
     });
@@ -74,6 +78,9 @@ fn main() {
         }
     };
     server.autosave = (save != "0").then(|| (save.clone().into(), 30 * TICK_HZ as u64));
+    // a dedicated server's players are admins only when the console made them operators (lane C)
+    server.admin_all = false;
+    server.read_ops();
     server.live_data = true;
     let unix = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
     if let Some(rec) = record_path(args.get("record").map(String::as_str), unix) {
@@ -101,6 +108,9 @@ fn main() {
             server.save_now();
             eprintln!("[technoape-server] stopped");
             return;
+        }
+        for line in console.try_iter() {
+            eprintln!("[technoape-server] {}", server.console(&line));
         }
         server.tick();
         if report.elapsed() >= Duration::from_secs(5) {

@@ -81,6 +81,8 @@ impl Server {
             absent: BTreeMap::new(),
             loaded: None,
             autosave: None,
+            admin_all: true,
+            ops: BTreeSet::new(),
             saving: None,
             made: 0,
             removed: 0,

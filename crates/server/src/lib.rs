@@ -22,7 +22,7 @@ use engine::vitals::{self, Vitals};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 use save::{Save, Saved};
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver};
@@ -33,6 +33,7 @@ mod tick;
 mod commands;
 mod piles;
 mod chests;
+mod roles;
 mod furnaces;
 mod gas;
 mod water;
@@ -77,6 +78,9 @@ pub enum Ev {
     /// Right after `Loaded` when the save has tails (heats, booked, kinds, chambers; serde skips them): the whole
     /// save as `Save::to_bytes` writes it, which the replay starts from instead.
     Tails(Vec<u8>),
+    /// Lane C's roles, at the first tick of a server that gives no one admin by default and on every change on its
+    /// console: whether everyone is admin and the operators, from tick `tick` on, so a replay judges commands the same.
+    Roles { tick: u64, all: bool, ops: Vec<String> },
 }
 
 /// A new world's generation from the arguments: `gen=` when given (-1: not), else the newest, or 0 with
@@ -399,6 +403,10 @@ pub struct Server {
     loaded: Option<Save>,
     /// Where and how often (in ticks) to save; the write runs on its own thread.
     pub autosave: Option<(std::path::PathBuf, u64)>,
+    /// Roles (lane C, the developer's call): every player an admin (singleplayer's server, the tests), or only the
+    /// operators in `ops` (a dedicated server: the console's `op <name>`, kept beside the save as `<save>.ops`).
+    pub admin_all: bool,
+    pub(crate) ops: BTreeSet<String>,
     /// The autosave thread still writing, if any: the next save waits for it, as both write one temp file.
     saving: Option<std::thread::JoinHandle<()>>,
     /// Water creative put in and took out, in units: what flowing never changes (`water_ledger`).
