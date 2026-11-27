@@ -479,7 +479,10 @@ impl Liquids {
             let ha = ph.h(ta, p);
             let melt = (ha * area * (ta - ph.tf) + src).max(0.0) * dt / ph.lf;
             let rh = g.humidity(c, z as f64 + 0.5);
-            let (m, v) = if p >= ph.pt && (melt > 0.0 || rh.is_none()) {
+            // a block all gone already (refrozen, its part booked: `refreeze`) only finishes
+            let (m, v) = if m >= U as f64 {
+                (m, v)
+            } else if p >= ph.pt && (melt > 0.0 || rh.is_none()) {
                 (m + melt, v)
             } else {
                 let gone = ph.sublimation(ha, area, ta, p, src, rh.unwrap_or(0.0)) * dt;
