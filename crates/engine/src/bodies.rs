@@ -476,11 +476,16 @@ fn check(m: &Makeup) -> Result<(), String> {
 pub static BODIES: LazyLock<Vec<Row>> =
     LazyLock::new(|| parse(include_str!("../../../data/bodies.toml")).unwrap_or_else(|e| panic!("data/bodies.toml: {e}")));
 
-/// Columns per face edge of a body `size` times smaller than one of `first_n`: the nearest multiple of a chunk
-/// (on the offered planets 13 chunks times a power of two, which the chunk tree tiles), at least one chunk.
+/// Columns per face edge of a body `size` times smaller than one of `first_n`: the nearest multiple of a chunk, at
+/// least one, kept to six significant bits (an odd part of at most 63), so the chunk tree tiles a face edge in at
+/// most 63 roots: the nearest multiple alone gave the 16 km Terra's Mars 415 chunks, 415 roots an edge at level 0
+/// (218 million roots, `every_body_tiles_into_few_roots`; ADR 0267). Six bits leave every size the smaller planets had.
 fn size_columns(first_n: i32, size: f64) -> i32 {
     let cs = crate::world::CS;
-    ((first_n as f64 / size / cs as f64).round() as i32).max(1) * cs
+    let q = (first_n as f64 / size / cs as f64).max(1.0);
+    let shift = (q.round() as i32).ilog2().saturating_sub(5);
+    let m = (q / (1u32 << shift) as f64).round() as i32;
+    (m << shift) * cs
 }
 
 /// Body `i`'s columns per face edge in a world whose first body has `first_n`: the client, the server and a
@@ -508,6 +513,24 @@ pub fn find(w: &str) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The chunk tree's roots tile a face edge in (n / 32) >> trailing zeros: an odd count of chunks is that many roots
+    /// an edge at level 0 (the 16 km Terra's Mars, 415 chunks: 218 million roots, 164 ms a frame filtering them and
+    /// 3.5 GB of keys). Every body on every planet offered or measured is a few roots an edge; the smaller ones keep
+    /// the columns they had.
+    #[test]
+    fn every_body_tiles_into_few_roots() {
+        let cs = crate::world::CS;
+        for n in [768, 1536, 3072, 6144, 12288, 24576] {
+            for (i, r) in BODIES.iter().enumerate() {
+                let c = columns(i, n) / cs;
+                assert!(c >> c.trailing_zeros() <= 63, "{} under a {n} Terra: {c} chunks an edge, {} roots", r.name, c >> c.trailing_zeros());
+            }
+        }
+        let was: Vec<i32> = (0..BODIES.len()).map(|i| columns(i, 12288)).collect();
+        assert_eq!(was[..3], [12288, 3328, 6656], "the 8 km Terra's bodies as made before");
+        assert_eq!(columns(2, 24576), 13312, "the giant's Mars: 13 x 32 chunks");
+    }
 
     #[test]
     fn each_body_breathes_its_own_air() {

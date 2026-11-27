@@ -131,7 +131,7 @@ station fails on some seeds on either grid (seed 5 on 13, seed 6 on 12), a fault
 ### New worlds are the 8 km Terra or the 16 km giant [0265, 2026-11-27]
 A new world has two sizes (the developer, 2026-11-27): Terra of 8 km, 12288 columns a face edge (the title's choice, and
 what `run=play` and a new dedicated server make without `planet=`: `bodies::NEW_TERRA`), and "giant Terra" of 16 km,
-24576, by `planet=24576` only: the title shows it once the renderer fixes its frame thread's stall (below).
+24576, on the title's new-world page since ADR 0267 fixed its stall (below).
 The 1, 2 and 4 km planets are no longer offered: under the wind by its forces (ADR 0264) the 4 km planet's north pole
 ran a year of 11 C and lost its ice cap, the 8 km one's held.
 - Old worlds load as they were: a save carries its own sizes (`Save::bodies`), so a 4 km world (or any) loads from the
@@ -142,7 +142,22 @@ ran a year of 11 C and lost its ice cap, the 8 km one's held.
 - The 16 km planet: its bake took 972 s on the play build (once a seed; the 8 km one 360 s beside a test run); a quick stand
   (seed 933105400) held 6,544 MB of RAM and 817 of VRAM, but its frames took 166 ms (p99 215), the frame thread choosing
   chunks for 164 of them: playable only once that is fixed (a bug by principle 8, the renderer's lane). The 8 km planet's
-  quick stand: 3.6 ms frames (p99 4.5), 1,695 MB of RAM.
+  quick stand: 3.6 ms frames (p99 4.5), 1,695 MB of RAM. Fixed by ADR 0267: 3.3 ms frames (p99 4.2), 3,714 MB.
+
+### A body's columns kept to six significant bits [0267, 2026-11-27]
+A body sized from the home (`size_columns`: a row's `size` times smaller) has the nearest whole number of chunks a
+face edge rounded to six significant bits, an odd part of at most 63, so the chunk tree tiles a face edge in at most
+63 roots (`root_level` is the chunk count's trailing zeros). The nearest whole number alone gave the 16 km Terra's
+Mars 13280 columns, 415 chunks, odd: root level 0 and 218 million root keys, which every walk of the streamer filtered
+(the 164 ms a frame of ADR 0265's stall) and which held some 3.5 GB of RAM. Mars there is now 13312 (13 x 1024); no
+other body on any planet from 768 to 12288 columns changes (`every_body_tiles_into_few_roots`), so no other bake or
+save does. The 16 km quick stand (seed 933105400): select 163 -> 0.1 ms, frames 165 -> 3.3 ms (p99 4.2), RAM 6,575 ->
+3,714 MB, loaded in 60 -> 13 s.
+Alternatives rejected: roots built lazily or a root level of its own for odd sizes (the tree, the far summary and the
+water keys all assume a root tiles its face in whole chunks of 2^root_level); leaving Mars's size and fixing the walk
+alone (the keys' RAM stays).
+Open: a world made at 24576 before this keeps its 13280 Mars (a save keeps its columns); `planet=` and `moon=` are
+taken as given, so an odd one still makes many roots.
 
 ## Bodies are simulated once (the direction)
 
