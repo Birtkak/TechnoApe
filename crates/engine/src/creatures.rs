@@ -62,6 +62,13 @@ pub struct Creature {
     /// Left then right, swinging against the legs; none or two.
     #[serde(default)]
     pub arms: Vec<String>,
+    /// The part under each leg that folds at its knee (a shin, its parent the leg), in the legs' order; none, or one
+    /// a leg. It folds while its leg swings forward, further at a run.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub knees: Vec<String>,
+    /// The part under each arm that bends at its elbow (a forearm), in the arms' order; none, or one an arm.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub elbows: Vec<String>,
     /// "" for none.
     #[serde(default)]
     pub head: String,
@@ -162,7 +169,12 @@ impl Creature {
                 return Err(format!("{what}: none or two, the row names {}", list.len()));
             }
         }
-        let parts = self.legs.iter().chain(&self.arms).chain(&self.wings).chain([&self.head, &self.tail]).filter(|p| !p.is_empty());
+        for (what, list, of, n) in [("knees", &self.knees, "legs", self.legs.len()), ("elbows", &self.elbows, "arms", self.arms.len())] {
+            if !list.is_empty() && list.len() != n {
+                return Err(format!("{what}: none or one for each of the {n} {of}, the row names {}", list.len()));
+            }
+        }
+        let parts = self.legs.iter().chain(&self.arms).chain(&self.knees).chain(&self.elbows).chain(&self.wings).chain([&self.head, &self.tail]).filter(|p| !p.is_empty());
         for p in parts {
             if !m.parts.iter().any(|q| &q.name == p) {
                 return Err(format!("model '{}' has no part '{p}'", self.model));
@@ -264,6 +276,19 @@ pub fn walk(m: &Model, c: &Creature, speed: f32) -> Clip {
         // (at two beats a cycle, half a beat is a quarter cycle: 0.5 would put both wings in step)
         swings.extend([(c.wings[0].as_str(), 0.0, 2, amp * 0.5), (c.wings[1].as_str(), 0.25, 2, amp * 0.5)]);
     }
+    // a knee folds as its leg swings forward, an elbow stays bent: each further the longer the stride (at walking
+    // speed 35 and 20 degrees, about a person's; a run's knee to 80)
+    let reach = (step_at(c, speed) / c.step).clamp(1.0, 2.3);
+    let knees: Vec<(&str, f32)> = match c.plan {
+        Plan::Biped | Plan::Bird if c.knees.len() == 2 && legs.len() == 2 => vec![(c.knees[0].as_str(), 0.0), (c.knees[1].as_str(), 0.5)],
+        Plan::Quadruped if c.knees.len() == 4 && legs.len() == 4 => vec![(c.knees[0].as_str(), 0.0), (c.knees[3].as_str(), 0.0), (c.knees[1].as_str(), 0.5), (c.knees[2].as_str(), 0.5)],
+        _ => Vec::new(),
+    };
+    let fold = 35.0 * reach;
+    let elbow = -20.0 * reach;
+    // past a walk (from sqrt 2 times the walking speed, about where legged animals change gait: Froude 0.5 against a
+    // walk's 0.25) a run: in the air between footfalls, so the body is highest there and lowest as a leg passes under
+    let runs = c.walk_speed > 0.0 && speed > std::f32::consts::SQRT_2 * c.walk_speed;
     let mut key = Vec::new();
     for i in 0..=KEYS {
         let f = i as f32 / KEYS as f32;
@@ -278,6 +303,17 @@ pub fn walk(m: &Model, c: &Creature, speed: f32) -> Clip {
             let beats = if axis == 2 { 2.0 } else { 1.0 };
             turn(p, axis, a * wave(phase, beats), &mut key);
         }
+        // the leg's turn is a sin(cycle + phase), its foot swinging forward while that falls: a cos under 0
+        for &(p, phase) in &knees {
+            let k = (-((f + phase) * std::f32::consts::TAU).cos()).max(0.0);
+            turn(p, 0, fold * k * k, &mut key);
+        }
+        if c.elbows.len() == 2 && c.arms.len() == 2 {
+            for (p, phase) in [(c.elbows[0].as_str(), 0.5), (c.elbows[1].as_str(), 0.0)] {
+                // bent the most as its arm swings forward
+                turn(p, 0, elbow * (1.0 + 0.4 * (-((f + phase) * std::f32::consts::TAU).cos()).max(0.0)), &mut key);
+            }
+        }
         for &(p, phase) in &wave_parts {
             turn(p, 1, amp.min(c.swing) * wave(phase, 1.0), &mut key);
         }
@@ -291,7 +327,8 @@ pub fn walk(m: &Model, c: &Creature, speed: f32) -> Clip {
         }
         // the body lowest where the legs reach furthest (a quarter and three quarters in), so the feet stay down
         if let Some(b) = body(m).filter(|b| !swings.iter().any(|s| s.0 == *b) && c.plan != Plan::Snake) {
-            let dip = -c.bob * 0.5 * (1.0 - (f * 2.0 * std::f32::consts::TAU).cos());
+            let wave = 0.5 * (1.0 - (f * 2.0 * std::f32::consts::TAU).cos());
+            let dip = if runs { c.bob * 1.5 * wave } else { -c.bob * wave };
             key.push(Key { part: b.into(), t, shift: [0.0, dip, 0.0], turn: [0.0; 3], ease: Ease::Linear });
         }
     }
@@ -500,6 +537,75 @@ mod tests {
         assert!((slow / fast - 4.0f32.powf(0.4)).abs() < 1e-4, "four times as fast: {:.2} times the steps a second", slow / fast);
     }
 
+    /// An ape with knees and elbows (the developer, 2026-11-27: "knees and new shapes"): two-part legs and arms.
+    fn kneed() -> (Model, Creature) {
+        let m = model(&[("body", ""), ("head", "body"), ("arm_l", "body"), ("fore_l", "arm_l"), ("arm_r", "body"), ("fore_r", "arm_r"), ("leg_l", "body"), ("shin_l", "leg_l"), ("leg_r", "body"), ("shin_r", "leg_r")]);
+        let text = row("biped", "\"leg_l\", \"leg_r\"", "arms = [\"arm_l\", \"arm_r\"]
+knees = [\"shin_l\", \"shin_r\"]
+elbows = [\"fore_l\", \"fore_r\"]
+head = \"head\"
+");
+        let c = parse("c.toml", &text, &|_| Some(m.clone()), &|_| true).unwrap().remove(0);
+        (m, c)
+    }
+
+    /// A knee folds only while its leg swings forward (its foot lifted to pass under the body), never the wrong way,
+    /// and further at a run; an elbow stays bent, more at a run. A positive turn about x swings a part's foot back.
+    #[test]
+    fn a_knee_folds_while_its_leg_swings_forward() {
+        let (m, c) = kneed();
+        let mut most = [0.0f32; 2];
+        for (k, speed) in [c.walk_speed, 4.0 * c.walk_speed].into_iter().enumerate() {
+            let w = walk(&m, &c, speed);
+            let n = 64;
+            for i in 0..n {
+                let (t0, t1) = (i as f32 / n as f32 * w.length, (i as f32 + 0.5) / n as f32 * w.length);
+                for (leg, shin) in [("leg_l", "shin_l"), ("leg_r", "shin_r")] {
+                    let knee = sample(&w, shin, t0).1.x;
+                    assert!(knee >= -1e-3, "{shin} bent the wrong way: {knee} at {t0}");
+                    let forward = sample(&w, leg, t1).1.x < sample(&w, leg, t0).1.x;
+                    if knee > 5.0 {
+                        assert!(forward, "{shin} folded {knee} deg while its leg swung back at {t0}");
+                    }
+                    most[k] = most[k].max(knee);
+                }
+                for fore in ["fore_l", "fore_r"] {
+                    assert!(sample(&w, fore, t0).1.x < -5.0, "{fore} hangs straight at {t0}");
+                }
+            }
+        }
+        assert!(most[0] > 25.0 && most[1] > most[0] * 1.5, "the knees fold {most:?} (walk, run)");
+    }
+
+    /// A walk dips the body where the legs reach furthest (the feet down); past a walk (from the square root of 2
+    /// times the walking speed, where legged animals change to a run) the body rises there instead, in the air
+    /// between footfalls, and is lowest as a leg passes under it.
+    #[test]
+    fn a_run_rises_between_footfalls_where_a_walk_dips() {
+        let (m, c) = kneed();
+        let y = |speed: f32, f: f32| {
+            let w = walk(&m, &c, speed);
+            sample(&w, "body", f * w.length).0.y
+        };
+        let walk_at = c.walk_speed;
+        assert!(y(walk_at, 0.25) < y(walk_at, 0.0) - 0.1, "a walk dips at the footfall");
+        let run = 3.0 * c.walk_speed;
+        assert!(y(run, 0.25) > y(run, 0.0) + 0.1, "a run rises between footfalls: {} at a quarter, {} at none", y(run, 0.25), y(run, 0.0));
+    }
+
+    /// Knees and elbows: none, or one for each leg and each arm, each a part of the model.
+    #[test]
+    fn knees_and_elbows_match_the_legs_and_arms() {
+        let (m, c) = kneed();
+        assert!(c.check(Some(&m), &|_| true).is_ok());
+        let one = Creature { knees: vec!["shin_l".into()], ..c.clone() };
+        assert!(one.check(Some(&m), &|_| true).unwrap_err().contains("knees"));
+        let gone = Creature { elbows: vec!["fore_l".into(), "wrist".into()], ..c.clone() };
+        assert!(gone.check(Some(&m), &|_| true).unwrap_err().contains("no part 'wrist'"));
+        let plain = Creature { knees: Vec::new(), elbows: Vec::new(), ..c };
+        assert!(!write_row(&plain).contains("knees") && !write_row(&plain).contains("elbows"), "a row without them writes the bytes it did");
+    }
+
     #[test]
     fn diagonal_pairs_swing_together_and_against_the_others() {
         let (m, c) = quad();
@@ -611,7 +717,8 @@ mod tests {
     #[test]
     fn the_clip_loops_without_a_jump_and_the_model_takes_it() {
         let (mut m, c) = quad();
-        for clip in [walk(&m, &c, 1.7), idle(&m, &c)] {
+        // (1.5 m/s: a walk; from sqrt 2 times its 1.2 a run, which rises)
+        for clip in [walk(&m, &c, 1.5), idle(&m, &c)] {
             for p in ["body", "head", "fl", "fr", "bl", "br", "tail"] {
                 let (a, b) = (sample(&clip, p, 0.0), sample(&clip, p, clip.length));
                 assert!((a.0 - b.0).length() < 1e-3 && (a.1 - b.1).length() < 1e-3, "{} of {p}: {a:?} then {b:?}", clip.name);
