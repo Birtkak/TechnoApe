@@ -403,9 +403,10 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
   "worn" (a tool's wear, a grid's kept saw), "chips" (knapping) and "eaten". Crafting, melting, casting, knapping,
   eating, dropping and taking keep it. A dig, a pick-up, a kill or /give adds what came in, and creative's grid takes
   what goes into it. It is not saved: like the items' ledger it starts again at a load.
-- Not decided here, asked of the developer through the overseer: whether what left should lie in the world (ash
-  and slag in the out slot, chips on the ground) and whether a block item should stay a whole cell. Until then it is
-  booked, not placed. An ore weighs its rock.
+- The developer's call (2026-11-27, option A of three): what leaves the items is booked, not placed (no ash, slag
+  or chips as items in the world), and a block item stays its whole cell. Rejected for now: losses as items (ash
+  and slag in the furnace's out slot, chips on the ground); a block item as a hand-sized piece. An ore weighs its
+  rock.
 
 ## Tin and bronze [0142]
 
