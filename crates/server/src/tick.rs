@@ -531,6 +531,8 @@ impl Server {
             }
         }
         self.send_animals(t);
+        // the gas near the ground, and the air over lava it warms (ADR 0257)
+        self.gas_tick();
         // once a second stored lava gives its heat to the air and rock round it, and what froze through is basalt
         // (lava basics, draft decision): through the edits as any other block, so the clients and the save see it
         if self.tick % TICK_HZ as u64 == 0 {

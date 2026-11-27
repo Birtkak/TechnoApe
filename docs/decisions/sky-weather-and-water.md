@@ -1225,8 +1225,25 @@ costs nothing (`step` returns).
 Shortcuts: the plume rises at the linear friction's terminal speed (0.15 m/s for 1 kW, real drag about 0.4); no mixing
 under a cell's size, so a warm remnant at the tolerance lingers till the scheme's own smearing spreads it (in a walled
 box, for ever); the air at rest is dry (the weather's humidity not read); a cell is 1 m3 whatever its column's width;
-edits reach it only through `Gas::edited` (a scan of the cells); a cube corner's columns, where one column may sit behind two slots, are not tested; cells cap at 200,000; not saved; nothing steps it yet: the server takes it in with its first source (the air over
-lava, then heavy gases and fire), a few lines in its tick.
+edits reach it only through `Gas::edited` (a scan of the cells); a cube corner's columns, where one column may sit behind two slots, are not tested; cells cap at 200,000 (20,000 since 0257); not saved; nothing steps it yet: the server takes it in with its first
+source (the air over lava, then heavy gases and fire), a few lines in its tick.
+
+### The air over lava, warmed by the near gas [0257, 2026-11-27]
+Lava's open surfaces within 24 m of a player (stored lava, and a live crater's lake by its formula) give the air over
+them free convection every tick: McAdams' turbulent hot plate, Nu = 0.15 Ra^(1/3), so h = 0.15 k (g beta dT / (nu
+alpha))^(1/3) per square metre whatever the surface's size, the air's properties at the film's heat (`gas::h_free`:
+11.3 W/(m2 K) for lava at 1100 C under 15 C air on Terra, 12 kW a square metre). The server steps the near gas
+(ADR 0254) each tick while it holds cells or a source is near, the air at rest the live air grid's; once a second it
+gives back the cells 40 m from every player and sends each player the cells within 24 m over 0.5 K warmer than at rest
+(`ToClient::WarmAir`), which its world keeps (`World::warm_air`) and the felt temperature and the look-at panel read as
+the air in those cells. Measured: 16 m2 of lava puts 153 kW into the air, the cell over it 20 K warmer, a plume 5 K
+warm nine layers up in 20 s (4,620 cells); a 3 x 3 pit of lava beside a player warms the air in it to 91 C in 10 s.
+The cells' cap is now 20,000 (about 10 ms a step), so a crater's lake beside a player cannot stall the tick.
+Shortcuts: the surface at the lava's own heat (a lake's crust is cooler) and its heat not taken from the lava
+(`Liquids::cool` reckons the lava's loss to the air apart); the flux real, not at the world's heat pace; lava over a
+face's edge from a player heats nothing; a plume off unwatched lava is not followed; the gas takes a fluid's layer for open
+(`Ground::gaps`), so a cell may sit in the lava's top layer or in water (its warm air is not sent there); a player
+beside 20,000 warm cells would be sent about 360 KB a second.
 
 ## No longer holds
 

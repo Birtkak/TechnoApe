@@ -589,6 +589,8 @@ impl App {
                         self.chat_line(line);
                     }
                 }
+                // (the air over lava the near gas warmed, ADR 0257)
+                Recv::Msg(ToClient::WarmAir(v)) => self.world.warm_air = v.into_iter().collect(),
                 Recv::Msg(ToClient::Fires(v)) => {
                     for (b, on) in v {
                         self.models.set_state(b, on.then_some("working"));

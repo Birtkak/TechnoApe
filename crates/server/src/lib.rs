@@ -33,6 +33,7 @@ mod tick;
 mod commands;
 mod piles;
 mod furnaces;
+mod gas;
 mod water;
 mod replay;
 pub use replay::*;
@@ -462,6 +463,11 @@ pub struct Server {
     /// one missing is a fresh one. And the fires lit or gone out this tick, told to everyone.
     furnaces: BTreeMap<PileKey, engine::furnace::Furnace>,
     fires_changed: Vec<(Block, bool)>,
+    /// The gas near the ground (ADR 0254), the lava surfaces near players that heat it (ADR 0257: the place over
+    /// each and its heat, C, found once a second), and whether warm air was sent last second (an empty list clears it).
+    gas: engine::gas::Gas,
+    gas_sources: Vec<(engine::liquid::Col, i32, f64)>,
+    gas_sent: bool,
     /// What happened this tick (`engine::events`, ADR 0149), in the order the tick's systems pushed it;
     /// sent to the clients that perceive it before the tick's edits, then cleared.
     events: Vec<engine::events::Event>,
