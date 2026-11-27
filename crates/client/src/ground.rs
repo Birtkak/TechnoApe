@@ -1,0 +1,144 @@
+//! The ground answers the feet (ADR 0266): prints pressed into soft ground and snow, a kick of the ground's own grains
+//! on a sprint's steps and a landing on dry loose ground, a ring of ripples round the feet each step wading. The
+//! player's own steps (`frame.rs`, where its footsteps sound). A print is a contact shadow (`piles::shade`) at the
+//! foot, left and right of the way walked in turn, two a footstep sound (one a stride); it stays `PRINT_SECS` and the oldest go past `PRINTS`.
+
+use crate::fx::{At, FxGpu};
+use engine::world::{Block, World};
+use glam::DVec3;
+use std::collections::VecDeque;
+
+/// How many prints lie at once, and for how long (s).
+pub(crate) const PRINTS: usize = 48;
+pub(crate) const PRINT_SECS: f64 = 90.0;
+/// A print's half width (m) and how far it lies to the side of the way walked.
+const PRINT_HALF: f32 = 0.055;
+const PRINT_SIDE: f64 = 0.11;
+/// How far in from its cell's edge a print's middle lies at least (m): its shade's half width in whole texels.
+const PRINT_ROOM: f32 = 0.16;
+
+/// What the ground under a step does, by its block's sound family and the snow in the feet's cell.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Answer {
+    pub print: bool,
+    pub kick: bool,
+    pub ripple: bool,
+}
+
+/// A step's answer: `sound` the family of the block underfoot, `snow` whether snow lies where the feet stand,
+/// `wading` in water to the shins, `hard` a sprint's step or a landing.
+pub(crate) fn answer(sound: &str, snow: bool, wading: bool, hard: bool) -> Answer {
+    if wading {
+        return Answer { print: false, kick: false, ripple: true };
+    }
+    let soft = matches!(sound, "dirt" | "dust");
+    Answer { print: snow || soft, kick: hard && sound == "dust" || hard && sound == "dirt" && !snow, ripple: false }
+}
+
+#[derive(Default)]
+pub(crate) struct Prints {
+    /// Each print's floor, its offset along the floor's axes (m) and when it was pressed.
+    list: VecDeque<(At, (f32, f32), f64)>,
+    left: bool,
+}
+
+impl Prints {
+    /// A print where the foot came down: `floor` the floor of the feet's cell (lifted to the snow's top when on snow),
+    /// `feet` the body's point, `way` the way walked, `now` seconds.
+    pub(crate) fn press(&mut self, floor: At, feet: glam::Vec3, way: glam::Vec3, now: f64) {
+        self.left = !self.left;
+        let side = floor.axes[0].cross(way).normalize_or_zero() * if self.left { PRINT_SIDE as f32 } else { -PRINT_SIDE as f32 };
+        let d = feet + side - floor.p;
+        let off = (d.dot(floor.axes[1]), d.dot(floor.axes[2]));
+        self.list.push_back((floor, off, now));
+        while self.list.len() > PRINTS {
+            self.list.pop_front();
+        }
+    }
+
+    /// The prints still lying at `now`, as contact shadows.
+    pub(crate) fn shades(&mut self, now: f64) -> Vec<FxGpu> {
+        while self.list.front().is_some_and(|p| now - p.2 > PRINT_SECS) {
+            self.list.pop_front();
+        }
+        // a shade is cut to its cell (never over a step): a print near the edge is moved in so it stays whole
+        let room = |half: f32, v: f32| v.clamp(-(half - PRINT_ROOM).max(0.0), (half - PRINT_ROOM).max(0.0));
+        self.list.iter().filter_map(|(at, off, _)| crate::piles::shade(at, (room(at.half.y, off.0), room(at.half.z, off.1)), PRINT_HALF, true)).collect()
+    }
+}
+
+/// The floor a print lies on in the feet's cell `c`: lifted to the top of any snow in it.
+pub(crate) fn print_floor(world: &World, c: Block) -> At {
+    let mut at = At::floor_of(world, c);
+    if let Some(s) = world.snow.seen.get(&World::col(c)).filter(|s| s.z == c.pos.z) {
+        at.p += at.axes[0] * (s.top * 2.0 * at.half.x + 0.004);
+    }
+    at
+}
+
+impl crate::app::App {
+    /// The ground's answer to one of this player's footsteps: `feet` the body's point, `under` the block stood on.
+    pub(crate) fn ground_step(&mut self, feet: DVec3, under: u16, sound: &str, wading: bool, land: bool) {
+        let up = engine::phys::up(&self.world, feet);
+        let c = self.world.block_at(feet + up * 0.1);
+        let snow = self.world.snow.sunk(World::col(c), c.pos.z) > 0.0;
+        let a = answer(sound, snow, wading, land || self.sprinted);
+        let centre = self.world.bodies[c.body as usize].centre;
+        if a.print {
+            let way = self.me.vel - up * self.me.vel.dot(up);
+            let way = if way.length() > 0.1 { way } else { self.me.fwd };
+            let now = self.start.elapsed().as_secs_f64();
+            // a footstep sounds once a stride (`STEP_M`): the other foot came down half a stride back
+            let back = feet - way.normalize() * (crate::app::STEP_M / 2.0);
+            for f in [back, feet] {
+                let fc = self.world.block_at(f + up * 0.1);
+                self.prints.press(print_floor(&self.world, fc), (f - centre).as_vec3(), way.as_vec3(), now);
+            }
+        }
+        if a.kick {
+            let mut at = At::point(c.body, feet - centre, DVec3::ZERO, (feet - centre).length());
+            at.block = under;
+            self.fx.play_named("kick", &at);
+        }
+        if a.ripple {
+            if let Some(r) = self.world.water_surface(feet + up * 0.05) {
+                let p = (feet - centre).normalize() * r;
+                self.fx.play_named("ripple", &At::point(c.body, p, DVec3::ZERO, r));
+            }
+        }
+    }
+}
+
+#[test]
+fn soft_ground_takes_prints_dry_ground_kicks_and_water_ripples() {
+    assert_eq!(answer("dirt", false, false, false), Answer { print: true, kick: false, ripple: false });
+    assert_eq!(answer("dust", false, false, true), Answer { print: true, kick: true, ripple: false });
+    assert_eq!(answer("stone", false, false, true), Answer { print: false, kick: false, ripple: false });
+    assert_eq!(answer("grass", false, false, false).print, false, "grass springs back");
+    assert_eq!(answer("stone", true, false, false).print, true, "snow on rock takes a print");
+    assert_eq!(answer("dirt", true, false, true).kick, false, "snow is not kicked up as dust");
+    assert_eq!(answer("dirt", false, true, true), Answer { print: false, kick: false, ripple: true });
+}
+
+#[test]
+fn prints_lie_left_and_right_of_the_way_and_the_oldest_go() {
+    let w = World::new(768, 256, 1);
+    let c = w.air_over_ground(0, w.bodies[0].spawn);
+    let floor = At::floor_of(&w, c);
+    let mut p = Prints::default();
+    let way = floor.axes[1];
+    for k in 0..PRINTS + 5 {
+        p.press(floor, floor.p, way, k as f64);
+    }
+    assert_eq!(p.list.len(), PRINTS, "the oldest go past the cap");
+    let side = |i: usize| p.list[i].1 .1;
+    assert!(side(0) * side(1) < 0.0 && (side(0).abs() - PRINT_SIDE as f32).abs() < 1e-3, "{} {}", side(0), side(1));
+    assert!(p.list.iter().all(|q| q.1 .0.abs() < 1e-3), "beside the way, not along it");
+    assert_eq!(p.shades(PRINTS as f64 + 4.0).len(), PRINTS);
+    assert!(p.shades(1e6).is_empty(), "gone after {PRINT_SECS} s");
+    // one pressed right at its cell's edge is moved in and still drawn
+    let mut q = Prints::default();
+    q.press(floor, floor.p + floor.axes[1] * (floor.half.y - 0.01), floor.axes[2], 0.0);
+    let s = q.shades(1.0);
+    assert!(s.len() == 1 && s[0].size >= 0.1, "a print at the cell's edge is drawn whole: {:?}", s.first().map(|s| s.size));
+}

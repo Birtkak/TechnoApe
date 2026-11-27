@@ -308,6 +308,8 @@ pub(crate) struct App {
     /// The body felt through the first-person camera (ADR 0263), and the seconds to the next breath seen.
     pub(crate) body: crate::body::Body,
     pub(crate) breath_in: f64,
+    /// This player's prints in soft ground and snow (ADR 0266).
+    pub(crate) prints: crate::ground::Prints,
     /// Since when visible chunks are drawn coarser than their level with the camera slow (ADR 0073).
     pub(crate) coarse_since: Option<f64>,
     pub(crate) sheet: Vec<image::RgbaImage>,
