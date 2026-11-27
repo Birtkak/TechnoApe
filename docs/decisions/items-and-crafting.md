@@ -12,6 +12,8 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
 - The inventory opens with Tab; Q and E roll again [0075, decided 2026-11-13].
 - Knapping by doing: strike flint on rock, no menu [0110].
 - A worn-out metal tool gives its stick back, a flint tool vanishes; bronze, not brass; no repair [0139].
+- A tool wears one use an action, whatever it acts on (a cell dug, a body's cell broken, a hit, a prospect strike, a
+  craft that keeps it); no wear by hardness (the developer, 2026-11-27, asked with by-hardness as the default) [0247].
 - Crafting is a shaped grid: 2 x 2 in the inventory, 3 x 3 at a workbench (a placed, used block); a recipe viewer
   like "Just Enough Items" with Fill [0140, replacing the list of 0139].
 - The viewer works as JEI's: an item's Recipes and its Uses on cards, paged, any item on a card clicked for its
@@ -274,6 +276,11 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
   decay and is not tied to one rock.
 - Open: slot pictures for tools beyond the cube, hafting (needs a process runner), the worn-away row of the material
   ledger for metals.
+
+### A tool wears on a body's block as on the ground's [0247, 2026-11-27]
+- A survival break of a rigid body's cell (`Server::body_edit`) with a tool that fits the block (`Tool::fits`) costs
+  it one use (`items::wear`), as a dig of the ground's: the last leaves the row's `leaves`, the ledger books it worn
+  away and `Event::Worn` plays the break. One use an action stays the rate everywhere (the developer's call above).
 
 ## Copper tools [0139]
 

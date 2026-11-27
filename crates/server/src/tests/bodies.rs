@@ -218,6 +218,51 @@ fn a_survival_break_of_a_body_takes_its_dig_time() {
     assert_eq!((s.world.rigid.get(id).unwrap().cell(hit), items::count(&s.clients[0].slots, dirt)), (AIR, 1));
 }
 
+/// Lane C: a tool wears a use on a body's block as on the ground's (ADR 0047): a flint shovel that breaks a
+/// dirt cell has one use less; its last use leaves the stick and the ledger books the shovel worn away.
+#[test]
+fn a_tool_wears_breaking_a_body() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, _) = on_land(&s);
+    let up = phys::up(&s.world, pole);
+    let ground = phys::open_ground(&s.world, pole).expect("land");
+    let at = ground + up * 1.5;
+    let (turn, _) = engine::rigid::cell_turn(&s.world, s.world.block_at(at));
+    let dirt = BLOCKS.id("dirt");
+    let id = s.world.rigid.spawn(glam::IVec3::splat(3), vec![dirt; 27], at, turn, false);
+    for _ in 0..100 {
+        s.tick();
+    }
+    let t = phys::tangent(DVec3::X, up, DVec3::Z);
+    l.send(ToServer::Move { pos: (ground + t * 4.0).to_array(), fwd: t.as_vec3().to_array(), pitch: 0.0 });
+    s.tick();
+    let shovel = ITEMS.named("flint shovel").unwrap();
+    let hand = s.clients[0].hand as usize;
+    *s.item_made.entry(shovel).or_default() += 1;
+    s.clients[0].slots[hand] = Some(items::Stack::new(shovel, 1));
+    let need = engine::edit::block_time(BLOCKS.get(dirt).unwrap(), s.clients[0].tool()) as f32;
+    let mut seq = 0;
+    let mut brk = |s: &mut Server| {
+        let (_, _, hit, _) = s.world.rigid.aim(ground + up * 6.0, -up, 8.0).expect("the body");
+        for _ in 0..2 {
+            seq += 1;
+            l.send(ToServer::Body { seq, id, at: hit.to_array(), material: AIR });
+            s.tick();
+            wait(s, need + 0.1);
+        }
+        s.world.rigid.get(id).unwrap().cell(hit) == AIR
+    };
+    assert!(brk(&mut s));
+    let uses = items::left(s.clients[0].slots[hand]).expect("a tool");
+    assert_eq!(uses + 1, items::tool(s.clients[0].slots[hand]).unwrap().uses, "one use worn");
+    s.clients[0].slots[hand].as_mut().unwrap().payload = uses as u64; // (the one already worn and all but the last)
+    assert_eq!(items::left(s.clients[0].slots[hand]), Some(1));
+    assert!(brk(&mut s));
+    assert_eq!(s.clients[0].slots[hand].map(|st| st.item), ITEMS.named("stick"), "worn away, the stick left");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
 /// A moving body carries a player standing on it and pushes one in its way (the player steps before the bodies do,
 /// so it is moved by the body's own motion at its feet): the rider keeps its place on the body.
 #[test]

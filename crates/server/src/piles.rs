@@ -667,7 +667,8 @@ impl Server {
     /// feet, never into the ground nor where a player stands. Survival pays the block placed, and takes the one broken as its dig
     /// would (loose, or the tool in hand takes it; else it breaks into nothing). The body comes to everyone whole
     /// again (`Bodies::changed`), gone if nothing is left of it. A survival break is held for the block's dig time:
-    /// the first message begins it. shortcut: a tool wears no use on a body; a body broken in two stays one body.
+    /// the first message begins it; a tool that fits the block wears a use, as on the ground (ADR 0047).
+    /// shortcut: a body broken in two stays one body.
     pub(super) fn body_edit(&mut self, i: usize, id: u32, at: glam::IVec3, m: u16) -> bool {
         let c = &self.clients[i];
         let Some(b) = self.world.rigid.get(id).filter(|b| b.shape.is_some()) else { return false };
@@ -714,6 +715,17 @@ impl Server {
                     }
                     *self.item_made.entry(got).or_default() += 1;
                 }
+                // a use worn, as a dig of the ground's (its last leaves what its row says)
+                let k = c.hand as usize;
+                let worn = c.slots[k].map_or(AIR, |s| s.item);
+                if tool.is_some_and(|t| t.fits(d)) && items::wear(&mut c.slots[k]) {
+                    *self.item_made.entry(worn).or_default() -= 1;
+                    self.events.push(Event::Worn { item: worn, by: c.player.id });
+                    if let Some(l) = c.slots[k] {
+                        *self.item_made.entry(l.item).or_default() += 1;
+                    }
+                }
+                c.inv_dirty = true;
             } else {
                 if !items::take(&mut c.slots, m, 1) {
                     return false;
