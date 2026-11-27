@@ -95,6 +95,9 @@ struct Row {
     /// The tooltip's lines under its name (`tip_line`): a description, stats; none by default.
     #[serde(default)]
     tip: Vec<String>,
+    /// What one weighs, kg (lane C's matter, `recipes::mass`); left out: what its grid recipe or cast takes.
+    #[serde(default)]
+    mass: f64,
 }
 
 fn full() -> u16 {
@@ -191,6 +194,8 @@ pub struct Def {
     pub full: Option<(String, u16)>,
     /// The tooltip's lines under its name, each plain or `colour: text` (`tip_line`).
     pub tip: Vec<String>,
+    /// Its row's mass, kg; 0: its recipe's (`recipes::mass` is what it weighs).
+    pub mass: f64,
 }
 
 impl Items {
@@ -271,7 +276,7 @@ impl Items {
             if r.feeds > crate::vitals::MAX {
                 return Err(format!("item '{}': feeds 0 to {} hunger points", r.name, crate::vitals::MAX));
             }
-            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, knap: None, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone() });
+            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, knap: None, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass });
         }
         for m in &f.material {
             if !(m.speed > 1.0 && m.speed <= 20.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {

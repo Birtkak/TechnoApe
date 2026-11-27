@@ -6226,3 +6226,51 @@ fn far_water_cost() {
         eprintln!("round {round}: send {ms:.2} ms, {bytes} bytes; then {ticks} ticks' build_far, the longest {most:.2} ms, {:.1} ms in all", t.elapsed().as_secs_f64() * 1e3);
     }
 }
+
+/// Lane C: matter is kept. What the items weigh with what fires, wear, knapping and eating took from them
+/// (`Server::matter`) is the same after a melt and its fuel burnt, a cast, a grid's craft, knapping and a meal.
+#[test]
+fn melting_casting_crafting_and_eating_keep_the_matter() {
+    use engine::furnace::{FUEL, IN, MOULD, OUT};
+    let (mut s, links, at, _) = at_crucible(1);
+    let l = &links[0];
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    l.send(ToServer::Use(at));
+    s.tick();
+    feed(&mut s, l, 0, at, "copper gravel", 2, IN as u16);
+    feed(&mut s, l, 0, at, "oak log", 2, FUEL as u16);
+    feed(&mut s, l, 0, at, "clay mould", 1, MOULD as u16);
+    let kept = |s: &Server, m: f64, why: &str| assert!((s.matter() - m).abs() < 1e-6 * m, "{why}: {} kg, was {m} kg ({:?})", s.matter(), s.matter_out);
+    let m = s.matter();
+    wait(&mut s, 20.0);
+    assert_eq!(furnace_of(&s, at).slots[OUT], Some(Stack::new(id("copper ingot"), 1)), "{:?}", furnace_of(&s, at));
+    assert!(s.matter_out.get("fire").is_some_and(|x| *x > 0.0), "the gravel's slag and the log's ash left: {:?}", s.matter_out);
+    kept(&s, m, "melted");
+    // the ingot cast into a knife blade, the blade hafted on a stick at the grid
+    l.send(ToServer::Items { seq: 1, from: (Holder::Furnace(at), OUT as u16), to: (Holder::Furnace(at), IN as u16), n: 1 });
+    l.send(ToServer::Choose { at, cast: Some("cast knife blade".into()) });
+    wait(&mut s, 30.0);
+    kept(&s, m, "cast");
+    l.send(ToServer::Chat("/give stick 1".into()));
+    l.send(ToServer::Chat("/give flint 1".into()));
+    l.send(ToServer::Chat("/give berries 1".into()));
+    s.tick();
+    let m = s.matter();
+    let at_ape = |s: &Server, item: &str| (0..items::APE_SLOTS).find(|&a| s.clients[0].slots[a].is_some_and(|t| t.item == id(item))).unwrap();
+    let (fl, st) = (at_ape(&s, "flint"), at_ape(&s, "stick"));
+    shift(&mut s, l, fl, items::CRAFT_AT + 1, 1);
+    shift(&mut s, l, st, items::CRAFT_AT + 4, 1);
+    l.send(ToServer::Craft { recipe: "flint knife".into(), n: 1 });
+    s.tick();
+    assert!(s.clients[0].slots.iter().flatten().any(|t| t.item == id("flint knife")), "crafted");
+    kept(&s, m, "crafted");
+    let hand = s.clients[0].hand as usize;
+    let b = at_ape(&s, "berries");
+    s.clients[0].slots.swap(b, hand);
+    s.clients[0].vitals.hunger = 1.0;
+    l.send(ToServer::Eat);
+    s.tick();
+    assert!(s.matter_out.get("eaten").is_some_and(|x| *x > 0.0), "{:?}", s.matter_out);
+    kept(&s, m, "eaten");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}

@@ -138,6 +138,109 @@ pub struct Recipes {
     pub works: Vec<Work>,
     pub fuels: Vec<Fuel>,
     pub furnaces: Vec<FurnaceDef>,
+    /// What one of every item weighs, kg (lane C's matter): `mass`.
+    pub masses: std::collections::HashMap<u16, f64>,
+}
+
+/// A block's density, kg/m3, by its sound (lane C): a block item is its whole cell of it.
+/// shortcut: one density a sound and wood's, an ore no heavier than its rock; a block row's own `density` when
+/// carrying weight or a scale needs it.
+fn density(d: &crate::blocks::Def) -> f64 {
+    if d.wood {
+        return 600.0;
+    }
+    match d.sound.as_str() {
+        "dirt" => 1500.0,
+        "dust" => 1600.0,
+        "glass" => 2500.0,
+        "grass" => 1300.0,
+        "plant" => 200.0,
+        "metal" => 7800.0,
+        _ => 2600.0,
+    }
+}
+
+/// Every item's mass (lane C): a block's its cell's (unless a recipe makes it), an item's its row's; a grid recipe's or a cast's output weighs
+/// what it takes (a kept tool not), a full bucket its bucket (the fluid is in the water's ledger). So a grid or a
+/// cast keeps matter exactly; a melt, knapping and a worn tool may only lose it, never make it.
+fn masses(items: &Items, rows: &[Recipe], works: &[Work]) -> Result<std::collections::HashMap<u16, f64>, String> {
+    let mut m: std::collections::HashMap<u16, f64> = crate::blocks::BLOCKS.placeable().map(|d| (d.id, density(d))).collect();
+    let cast = |w: &&Work| w.mould.is_some();
+    // a made block (a workbench, a door) weighs what made it, not its cell
+    for r in rows {
+        m.remove(&r.out.0);
+    }
+    for d in &items.defs {
+        let made = rows.iter().any(|r| r.out.0 == d.id) || works.iter().filter(cast).any(|w| w.out.0 == d.id) || d.full.is_some();
+        if !(d.mass >= 0.0 && d.mass.is_finite()) || (d.mass > 0.0 && made) {
+            return Err(format!("item '{}': a mass is kg over 0, and none when a grid recipe or a cast makes it or it is a full bucket", d.name));
+        }
+        if d.mass > 0.0 {
+            m.insert(d.id, d.mass);
+        }
+    }
+    // what a made item takes, once all of it weighs something known (any of a cell's items: they weigh the same)
+    let takes = |m: &std::collections::HashMap<u16, f64>, r: &Recipe| -> Result<Option<f64>, String> {
+        let mut sum = 0.0;
+        for any in r.cells.iter().zip(&r.kept).filter(|(_, k)| !**k).filter_map(|(c, _)| c.as_ref()) {
+            let Some(w) = any.iter().map(|i| m.get(i).copied()).collect::<Option<Vec<f64>>>() else { return Ok(None) };
+            if w.iter().any(|x| (x - w[0]).abs() > 1e-9 * w[0]) {
+                return Err(format!("recipe '{}': a cell's items weigh {w:?} kg, not the same", r.name));
+            }
+            sum += w[0];
+        }
+        Ok(Some(sum))
+    };
+    loop {
+        let mut grew = false;
+        for r in rows {
+            if let (false, Some(w)) = (m.contains_key(&r.out.0), takes(&m, r)?) {
+                m.insert(r.out.0, w / r.out.1 as f64);
+                grew = true;
+            }
+        }
+        for w in works.iter().filter(cast) {
+            if let (false, Some(&x)) = (m.contains_key(&w.out.0), m.get(&w.input.0)) {
+                m.insert(w.out.0, x * w.input.1 as f64 / w.out.1 as f64);
+                grew = true;
+            }
+        }
+        for d in &items.defs {
+            if let (false, Some(&x)) = (m.contains_key(&d.id), d.full.as_ref().and_then(|f| m.get(&f.1))) {
+                m.insert(d.id, x);
+                grew = true;
+            }
+        }
+        if !grew {
+            break;
+        }
+    }
+    // (an item weighing nothing known is refused by the shipped data's test, so a few rows parse alone)
+    let close = |a: f64, b: f64| (a - b).abs() <= 1e-9 * a.max(b);
+    for r in rows {
+        if takes(&m, r)?.zip(m.get(&r.out.0)).is_some_and(|(w, o)| !close(w, o * r.out.1 as f64)) {
+            return Err(format!("recipe '{}': its {} of '{}' weigh other than what it takes", r.name, r.out.1, items.name(r.out.0)));
+        }
+    }
+    let kg = |(i, n): (u16, u16)| m.get(&i).map(|x| x * n as f64);
+    for w in works {
+        let (takes, gives) = (kg(w.input).zip(w.with.map_or(Some(0.0), kg)).map(|(a, b)| a + b), kg(w.out));
+        if let Some((takes, gives)) = takes.zip(gives).filter(|(t, g)| *g > t * (1.0 + 1e-9)) {
+            return Err(format!("work '{}': makes {gives} kg of {takes} kg", w.name));
+        }
+    }
+    for d in &items.defs {
+        let into = d.knap.map(|k| k.0).into_iter().chain(d.tool.as_ref().and_then(|t| t.leaves));
+        if let Some(i) = into.into_iter().find(|i| m.get(i).zip(m.get(&d.id)).is_some_and(|(a, b)| *a > b * (1.0 + 1e-9))) {
+            return Err(format!("item '{}': knapped or worn, it leaves '{}', heavier", d.name, items.name(i)));
+        }
+    }
+    Ok(m)
+}
+
+/// What one of `item` weighs, kg (lane C); 0 for an id nothing names.
+pub fn mass(item: u16) -> f64 {
+    RECIPES.masses.get(&item).copied().unwrap_or(0.0)
 }
 
 /// The grid's 9 cells as items, row by row (`items::CRAFT_AT`).
@@ -243,7 +346,8 @@ impl Recipes {
             rows.push(me);
         }
         let (works, fuels, furnaces) = works(&f, items, &rows)?;
-        Ok(Recipes { rows, works, fuels, furnaces })
+        let masses = masses(items, &rows, &works)?;
+        Ok(Recipes { rows, works, fuels, furnaces, masses })
     }
 
     /// The furnace work that makes `item`, if one does (the viewer's).
@@ -505,7 +609,7 @@ mod tests {
         assert!(!bench.fits(&g(["pine log", "log", "", "flint", "flint", "", "", "", ""])));
         assert!(!bench.fits(&g(["flint", "flint", "", "pine log", "", "", "", "", ""])));
         // mirrored left to right: an L of a test recipe and its mirror both match, never upside down
-        let t = Recipes::parse("[[recipe]]\nname='l'\ngrid=['A ', 'AB']\nkey={A='stick', B='flint'}\nout=['hand axe', 1]\n", &ITEMS).unwrap();
+        let t = Recipes::parse("[[recipe]]\nname='l'\ngrid=['A ', 'AB']\nkey={A='stick', B='flint'}\nout=['flint knife', 1]\n", &ITEMS).unwrap();
         let l = &t.rows[0];
         assert!(l.fits(&g(["stick", "", "", "stick", "flint", "", "", "", ""])));
         assert!(l.fits(&g(["", "", "stick", "", "flint", "stick", "", "", ""])));
@@ -529,7 +633,7 @@ mod tests {
         assert_eq!(RECIPES.matched(&far, false), None);
         assert_eq!(RECIPES.matched(&far, true).map(|r| r.name.as_str()), Some("copper pick"));
         // a recipe taller than 2 needs the bench even in the 2 x 2's own cells
-        let t = Recipes::parse("[[recipe]]\nname='tall'\ngrid=['S', 'S', 'S']\nkey={S='stick'}\nout=['hand axe', 1]\n", &ITEMS).unwrap();
+        let t = Recipes::parse("[[recipe]]\nname='tall'\ngrid=['S', 'S', 'S']\nkey={S='stick'}\nout=['flint knife', 1]\n", &ITEMS).unwrap();
         let mut tall = items::ape();
         for k in [0, 3, 6] {
             tall[CRAFT_AT + k] = Some(Stack::new(id("stick"), 1));
@@ -537,31 +641,53 @@ mod tests {
         assert!(t.rows[0].bench() && t.matched(&tall, false).is_none() && t.matched(&tall, true) == Some(&t.rows[0]));
     }
 
+    /// Lane C: every item weighs something; a made one what it takes (a block item its cell, a full bucket its
+    /// bucket), so a grid and a cast keep matter; a work that would make matter is refused.
+    #[test]
+    fn every_item_weighs_what_made_it() {
+        let id = |n: &str| ITEMS.named(n).unwrap_or_else(|| crate::blocks::BLOCKS.id(n));
+        let m = |n: &str| mass(id(n));
+        for i in ITEMS.all() {
+            assert!(mass(i) > 0.0, "'{}' weighs {} kg", ITEMS.name(i), mass(i));
+        }
+        assert_eq!((m("flint knife"), m("workbench"), m("planks")), (m("flint") + m("stick"), 2.0 * m("flint") + 2.0 * m("log"), m("log") / 4.0));
+        assert_eq!((m("water bucket"), m("copper pick head"), m("log")), (m("bucket"), 2.0 * m("copper ingot"), 600.0));
+        let melt = "[[melt]]
+name='gold'
+in=['copper nugget', 1]
+out=['copper ingot', 1]
+heat=1100
+seconds=8
+";
+        let e = Recipes::parse(melt, &ITEMS).err().unwrap_or_default();
+        assert!(e.contains("'gold'") && e.contains("kg"), "{e}");
+    }
+
     #[test]
     fn bad_recipes_are_refused_with_their_name() {
         let row = |name: &str, grid: &str, key: &str, out: &str| format!("[[recipe]]\nname='{name}'\ngrid=[{grid}]\nkey={{{key}}}\nout={out}\n");
-        let ok = row("r", "'H', 'S'", "H='flint', S='stick'", "['hand axe', 1]");
+        let ok = row("r", "'H', 'S'", "H='flint', S='stick'", "['flint knife', 1]");
         assert!(Recipes::parse(&ok, &ITEMS).is_ok());
         let other = row("q", "'SS'", "S='stick'", "['flint', 1]");
         for (text, says) in [
-            (row("r", "'H', 'S'", "H='spoon', S='stick'", "['hand axe', 1]"), "no item 'spoon'"),
-            (row("r", "'H', 'S'", "H=['flint', 'spoon'], S='stick'", "['hand axe', 1]"), "no item 'spoon'"),
+            (row("r", "'H', 'S'", "H='spoon', S='stick'", "['flint knife', 1]"), "no item 'spoon'"),
+            (row("r", "'H', 'S'", "H=['flint', 'spoon'], S='stick'", "['flint knife', 1]"), "no item 'spoon'"),
             (row("r", "'H', 'S'", "H='flint', S='stick'", "['spoon', 1]"), "no item 'spoon'"),
-            (row("r", "'H', 'S'", "H='flint', S='stick', X='flint'", "['hand axe', 1]"), "unused"),
-            (row("r", "'H', 'S'", "H='flint'", "['hand axe', 1]"), "no key"),
-            (row("r", "'HH', 'S'", "H='flint', S='stick'", "['hand axe', 1]"), "every row as long"),
-            (row("r", "'HHHH'", "H='flint'", "['hand axe', 1]"), "1 to 3"),
-            (row("r", "'H', 'S', 'S', 'S'", "H='flint', S='stick'", "['hand axe', 1]"), "1 to 3"),
-            (row("r", "", "", "['hand axe', 1]"), "1 to 3"),
-            (row("r", "'H ', 'S '", "H='flint', S='stick'", "['hand axe', 1]"), "edge"),
-            (row("r", "' ', 'H'", "H='flint'", "['hand axe', 1]"), "edge"),
-            (row("r", "'H', 'S'", "H='flint', S='stick'", "['hand axe', 0]"), "amount"),
+            (row("r", "'H', 'S'", "H='flint', S='stick', X='flint'", "['flint knife', 1]"), "unused"),
+            (row("r", "'H', 'S'", "H='flint'", "['flint knife', 1]"), "no key"),
+            (row("r", "'HH', 'S'", "H='flint', S='stick'", "['flint knife', 1]"), "every row as long"),
+            (row("r", "'HHHH'", "H='flint'", "['flint knife', 1]"), "1 to 3"),
+            (row("r", "'H', 'S', 'S', 'S'", "H='flint', S='stick'", "['flint knife', 1]"), "1 to 3"),
+            (row("r", "", "", "['flint knife', 1]"), "1 to 3"),
+            (row("r", "'H ', 'S '", "H='flint', S='stick'", "['flint knife', 1]"), "edge"),
+            (row("r", "' ', 'H'", "H='flint'", "['flint knife', 1]"), "edge"),
+            (row("r", "'H', 'S'", "H='flint', S='stick'", "['flint knife', 0]"), "amount"),
             (format!("{ok}{ok}"), "twice"),
             (row("r", "'H', 'S'", "H='flint', S='stick'", "['flint', 2]"), "its own input"),
             // two that one grid could match: the same pattern for another output, a mirror, a shared alternative
-            (format!("{other}{}", row("r", "'SS'", "S='stick'", "['hand axe', 1]")), "and 'q'"),
-            (format!("{}{}", row("q", "'A ', 'AB'", "A='stick', B='flint'", "['hand axe', 1]"), row("r", "' A', 'BA'", "A='stick', B='flint'", "['log', 1]")), "and 'q'"),
-            (format!("{other}{}", row("r", "'SL'", "S=['log', 'stick'], L=['flint', 'stick']", "['hand axe', 1]")), "and 'q'"),
+            (format!("{other}{}", row("r", "'SS'", "S='stick'", "['flint knife', 1]")), "and 'q'"),
+            (format!("{}{}", row("q", "'A ', 'AB'", "A='stick', B='flint'", "['flint knife', 1]"), row("r", "' A', 'BA'", "A='stick', B='flint'", "['log', 1]")), "and 'q'"),
+            (format!("{other}{}", row("r", "'SL'", "S=['log', 'stick'], L=['flint', 'stick']", "['flint knife', 1]")), "and 'q'"),
         ] {
             let e = Recipes::parse(&text, &ITEMS).err().unwrap_or_default();
             assert!(e.contains(says) && e.contains("recipe 'r'"), "{text}: {e}");

@@ -3,6 +3,8 @@
 # here, and saves keep them by name, so a row may be added anywhere without breaking a save. Never rename one
 # without a `was` (not needed yet: nothing has been renamed).
 # `stack`: how many make a full slot (1..64, 64 if left out). `pack`: slots it opens when worn (packs only).
+# `mass`: what one weighs, kg (ADR 0256); none on what a grid recipe or a cast makes, or a full bucket: they weigh
+# what made them. A block item is its whole cell (`recipes::mass`).
 # `look`: the block whose colours it is drawn in, in a slot and lying in a pile, until items have pictures.
 # `tip`: the tooltip's lines under the name (a block's row in blocks.toml takes it too); a line `colour: text`
 # is drawn in that colour (grey, white, green, red, yellow, gold, blue, purple: engine::items::TIP_COLOURS),
@@ -15,18 +17,21 @@ made = ["copper", "glass", "green glass", "amber glass"]
 
 [[item]]
 name = "basket"
+mass = 0.5
 stack = 1
 pack = 9
 look = "reed"
 
 [[item]]
 name = "hide pack"
+mass = 1.5
 stack = 1
 pack = 18
 look = "mud"
 
 [[item]]
 name = "frame pack"
+mass = 3.0
 stack = 1
 pack = 27
 look = "log"
@@ -34,14 +39,17 @@ look = "log"
 # The first age's pick-ups (ADR 0082): they lie on the ground as clutter (data/clutter.toml) and are taken by hand.
 [[item]]
 name = "stick"
+mass = 0.5
 look = "log"
 
 [[item]]
 name = "loose stone"
+mass = 2.0
 look = "stone"
 
 [[item]]
 name = "flint"
+mass = 1.0
 stack = 16
 look = "slate"
 # knapping (ADR 0110): struck this many times on hard rock (a block a pick digs and hands do not take) with the
@@ -67,6 +75,7 @@ prospect = 16
 # The first tool: a flint knapped on rock (ADR 0110), unhafted, so every kind at once, slow and soon worn
 [[item]]
 name = "hand axe"
+mass = 0.8
 stack = 1
 look = "slate"
 tool = "any"
@@ -117,23 +126,27 @@ leaves = "stick"
 # button with one in hand eats it. Raw forage feeds little (needs.md "Food").
 [[item]]
 name = "mushroom"
+mass = 0.1
 look = "coral"
 feeds = 3
 
 [[item]]
 name = "berries"
+mass = 0.05
 look = "coral"
 feeds = 2
 
 # What a killed animal leaves (data/creatures.toml `meat`, ADR 0211); raw it feeds little.
 [[item]]
 name = "raw meat"
+mass = 1.0
 look = "clay"
 feeds = 3
 
 # Raw meat cooked at a fire (a `melt` of data/recipes.toml, ADR 0251): about twice the food (needs.md "Food").
 [[item]]
 name = "cooked meat"
+mass = 0.7
 look = "mud"
 feeds = 6
 
@@ -141,6 +154,7 @@ feeds = 6
 # tools (docs/design/crafting.md).
 [[item]]
 name = "plant fibre"
+mass = 0.05
 look = "grass"
 
 # Ore samples (ADR 0138): loose bits lying on the ground over an ore body
@@ -148,36 +162,43 @@ look = "grass"
 # shortcut: samples are only a sign for now; nuggets become smeltable with the copper age's recipes.
 [[item]]
 name = "copper nugget"
+mass = 0.25
 stack = 16
 look = "copper"
 
 [[item]]
 name = "tin pebble"
+mass = 0.3
 stack = 16
 look = "cassiterite"
 
 [[item]]
 name = "iron pebble"
+mass = 0.3
 stack = 16
 look = "hematite"
 
 [[item]]
 name = "coal lump"
+mass = 0.3
 stack = 16
 look = "coal"
 
 [[item]]
 name = "lead pebble"
+mass = 0.3
 stack = 16
 look = "galena"
 
 [[item]]
 name = "gold nugget"
+mass = 0.05
 stack = 16
 look = "gold quartz"
 
 [[item]]
 name = "pitchblende pebble"
+mass = 0.3
 stack = 16
 look = "pitchblende"
 
@@ -194,6 +215,7 @@ prospect = 24
 
 [[item]]
 name = "copper ingot"
+mass = 1.0
 look = "copper"
 
 # Buckets (ADR 0217): an empty one names the heat its metal melts at (`melts`, C); a full one
@@ -298,6 +320,7 @@ leaves = "stick"
 # shortcut: bronze's items are drawn in copper's colours until their models are painted.
 [[item]]
 name = "tin ingot"
+mass = 1.0
 look = "cassiterite"
 
 [[material]]
@@ -309,6 +332,7 @@ prospect = 32
 
 [[item]]
 name = "bronze ingot"
+mass = 1.0
 look = "copper"
 
 [[item]]
