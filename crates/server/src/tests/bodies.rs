@@ -16,6 +16,92 @@ fn build(s: &mut Server, pole: DVec3) -> (u32, DVec3) {
     (id, ground)
 }
 
+/// Lava bombs (bugs/2026-11-26_14-53-31): an eruption throws glowing bombs from its crater as bodies; they fly on
+/// arcs under the planet's gravity, cool to scoria as they go and land as blocks (a hot one as a splash of lava);
+/// none is left flying, and few fly at once.
+#[test]
+fn an_eruption_throws_lava_bombs_that_land_as_blocks() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked(768, engine::bodies::moon_columns(768), 2, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::Chat("/erupt".into()));
+    let (bomb, scoria) = (BLOCKS.id("lava bomb"), BLOCKS.id("scoria"));
+    let is_bomb = |b: &engine::rigid::Rigid| b.cells.iter().all(|&m| m == bomb || m == scoria);
+    let mut born: std::collections::BTreeMap<u32, DVec3> = Default::default();
+    let (mut far, mut peak, mut glowed, mut splashed) = (0.0f64, 0, false, 0);
+    let mut hot_before: Vec<u32> = Vec::new();
+    // (the tick's time with bombs flying and without, for docs/perf-debt.md)
+    let (mut with, mut without) = (Vec::new(), Vec::new());
+    for _ in 0..150 * TICK_HZ as usize {
+        let poured = s.world.water.erupted;
+        let t0 = std::time::Instant::now();
+        s.tick();
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        if s.world.rigid.list.iter().any(|b| is_bomb(b)) { with.push(ms) } else { without.push(ms) }
+        drain(&l);
+        // a hot bomb gone in a tick is a splash (or the pour of that second, which is far more than a cubic metre)
+        let gone = hot_before.iter().filter(|id| s.world.rigid.get(**id).is_none()).count();
+        if gone > 0 && s.world.water.erupted - poured == gone as i64 * engine::liquid::U {
+            splashed += gone;
+        }
+        hot_before = s.world.rigid.list.iter().filter(|b| b.cells.contains(&bomb)).map(|b| b.id).collect();
+        let flying: Vec<_> = s.world.rigid.list.iter().filter(|b| is_bomb(b)).collect();
+        peak = peak.max(flying.len());
+        for b in flying {
+            glowed |= b.cells.contains(&bomb);
+            let p0 = *born.entry(b.id).or_insert(b.pos);
+            far = far.max((b.pos - p0).length());
+        }
+    }
+    let laid = s.world.edits.values().flat_map(|m| m.values()).filter(|&&m| m == scoria).count();
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len().max(1) as f64;
+    let max = |v: &[f64]| v.iter().copied().fold(0.0, f64::max);
+    eprintln!("{} bombs, {peak} at once, flew {far:.0} m at most, {laid} scoria laid, {splashed} splashed; tick {:.3} ms mean, {:.2} max over {} ticks with bombs, {:.3} / {:.2} over {} without", born.len(), mean(&with), max(&with), with.len(), mean(&without), max(&without), without.len());
+    assert!(born.len() >= 10 && glowed, "bombs thrown: {}", born.len());
+    assert!(far > 20.0, "they fly: {far}");
+    assert!(peak <= crate::commands::MAX_BOMBS, "few at once: {peak}");
+    assert!(s.world.rigid.list.iter().all(|b| !is_bomb(b)), "every bomb landed");
+    assert!(laid >= born.len() / 3, "laid as blocks: {laid} of {}", born.len());
+    assert!(splashed >= 1, "a short one lands hot and splashes: {splashed}");
+}
+
+/// The cost of lava bombs alone (docs/perf-debt.md): `MAX_BOMBS` thrown from the crater with no eruption (no lava
+/// pouring), the server's tick timed while they fly and land, against the same server's ticks before.
+#[test]
+#[ignore]
+fn bomb_cost() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked(768, engine::bodies::moon_columns(768), 2, rx);
+    drop(tx);
+    let time = |s: &mut Server, n: usize| {
+        let v: Vec<f64> = (0..n).map(|_| { let t0 = std::time::Instant::now(); s.tick(); t0.elapsed().as_secs_f64() * 1000.0 }).collect();
+        (v.iter().sum::<f64>() / n as f64, v.iter().copied().fold(0.0, f64::max))
+    };
+    let k = (0..s.world.bodies[0].craters().len()).find(|&k| s.world.bomb_from(k).is_some()).expect("a live volcano");
+    let quiet = time(&mut s, 5 * TICK_HZ as usize);
+    // (thrown as an eruption throws them, `BOMBS` a second, until `MAX_BOMBS`)
+    let mut flying = Vec::new();
+    for n in 0..12u64 {
+        if n < crate::commands::MAX_BOMBS as u64 / engine::world::BOMBS as u64 {
+            for t in s.world.bombs(k, n) {
+                s.throw_body(&t);
+            }
+        }
+        flying.push(time(&mut s, TICK_HZ as usize));
+    }
+    let (mean, max) = (flying.iter().map(|f| f.0).sum::<f64>() / flying.len() as f64, flying.iter().map(|f| f.1).fold(0.0, f64::max));
+    let left = |s: &Server| (s.world.rigid.list.len(), s.world.rigid.awake());
+    let at12 = left(&s);
+    let mut settled = 12.0;
+    while s.world.rigid.awake() > 0 && settled < 120.0 {
+        time(&mut s, TICK_HZ as usize);
+        settled += 1.0;
+    }
+    eprintln!("bodies (all, awake) at 12 s {at12:?}, at {settled} s {:?}; awake ones: {:?}", left(&s), s.world.rigid.list.iter().filter(|b| !b.asleep).map(|b| (b.cells.clone(), b.v.length())).collect::<Vec<_>>());
+    eprintln!("tick {:.3} ms mean, {:.2} max quiet; {mean:.3} / {max:.2} with {} bombs thrown over 6 s, flying and landing; each second's mean {:?}", quiet.0, quiet.1, crate::commands::MAX_BOMBS, flying.iter().map(|f| (f.0 * 100.0).round() / 100.0).collect::<Vec<_>>());
+}
+
 /// A player dropped over a body lands on its top, 3 m over the ground, and stands there.
 #[test]
 fn a_player_lands_on_a_body() {

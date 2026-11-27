@@ -256,6 +256,9 @@ impl Chamber {
     }
 }
 
+/// Lava bombs a crater throws each second its conduit is open (`World::bombs`): few, so a server carries them.
+pub const BOMBS: u8 = 4;
+
 /// How far under the lip's ground an eruption's lava is poured (`vent`), layers.
 const VENT_DROP: i32 = 8;
 
@@ -363,6 +366,58 @@ impl World {
             self.water.chambers[k] = (ch.fill, ch.open);
         }
         out
+    }
+
+    /// The lava bombs crater k throws this second of its eruption (bugs/2026-11-26_14-53-31; `seed` the server's
+    /// and the tick's): `BOMBS` blobs of melt, each a `lava bomb` block 1.5 to 6 m out from `bomb_from` the way it flies, thrown up at
+    /// 25..45 m/s within 34 degrees of its up, tumbling. The server makes them bodies, which fly by the planet's
+    /// gravity. shortcut: the melt they carry is not taken from the chamber (a cubic metre each against tens a second
+    /// poured), until bombs grow big or many.
+    pub fn bombs(&self, k: usize, seed: u64) -> Vec<crate::impact::Thrown> {
+        let b = &self.bodies[0];
+        let Some(from) = self.bomb_from(k) else { return Vec::new() };
+        let c = &b.craters()[k];
+        let up = b.dir(c.face as usize, c.at.0, c.at.1);
+        let (s1, s2) = up.any_orthonormal_pair();
+        let block = crate::blocks::BLOCKS.id("lava bomb");
+        (0..BOMBS)
+            .map(|n| {
+                let h = fnv(fnv(FNV0, &seed.to_le_bytes()), &[k as u8, (k >> 8) as u8, n]);
+                let h2 = fnv(h, &[1]);
+                let r = |s: u32| ((h >> s) & 0xffff) as f64 / 65535.0;
+                let r2 = |s: u32| ((h2 >> s) & 0xffff) as f64 / 65535.0;
+                let (tilt, turn) = (r(0) * 0.6, r(16) * std::f64::consts::TAU);
+                let side = s1 * turn.cos() + s2 * turn.sin();
+                let d = up * tilt.cos() + side * tilt.sin();
+                // each a step further out its own way (1.5 m apart), so a second's bombs never start in each other: bodies
+                // started overlapping are parted at great cost (24 at one point held a tick 61 ms)
+                crate::impact::Thrown { block, pos: from + side * (1.5 + 1.5 * n as f64), v: d * (25.0 + 20.0 * r(32)), w: (s1 * (r2(0) - 0.5) + s2 * (r2(16) - 0.5)) * 6.0 }
+            })
+            .collect()
+    }
+
+    /// Where crater k's lava bombs are thrown from: 2 m over the first open cell over its lake's middle (a crater
+    /// filled with rock or blocks throws from its top); None for a crater with no lake.
+    pub fn bomb_from(&self, k: usize) -> Option<DVec3> {
+        let b = &self.bodies[0];
+        let c = b.craters().get(k)?;
+        let mut at = Block { body: 0, face: c.face, pos: IVec3::new(c.at.0.floor() as i32, c.at.1.floor() as i32, c.lake?) };
+        while crate::blocks::BLOCKS.solid(self.block(at)) {
+            at.pos.z += 1;
+        }
+        Some(self.block_centre(at) + b.dir(c.face as usize, c.at.0, c.at.1) * 2.0)
+    }
+
+    /// A lava bomb came to rest hot at cell `at`: its cubic metre of melt poured there as counted lava
+    /// (`Liquids::erupted`), a small splash that runs; whether there was room.
+    pub fn splash(&mut self, at: Block) -> bool {
+        let World { bodies, edits, water, sky, time, .. } = self;
+        let g = Solid::at(bodies, edits, sky, *time);
+        let ok = water.pour_kind(&g, World::col(at), at.pos.z, U, lava().0);
+        if ok {
+            water.erupted += U;
+        }
+        ok
     }
 
     /// Tops the live chamber of the home's nearest to world point p up to its plug's strength, so it erupts by the

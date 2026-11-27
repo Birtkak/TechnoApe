@@ -226,6 +226,8 @@ pub(crate) struct App {
     pub(crate) piles: std::collections::HashMap<Block, Vec<engine::items::Slot>>,
     /// The rigid bodies as the server sent them (ADR 0226), by id.
     pub(crate) rigid: std::collections::BTreeMap<u32, crate::rigid::Seen>,
+    /// The glow and smoke following each hot lava bomb among them (`lay_rigid`).
+    pub(crate) bomb_fx: std::collections::BTreeMap<u32, crate::fx::Handle>,
     /// The slabs of snow, ice and rock in eighths near the player (`piles::slabs`, ADR 0189), and where they were
     /// laid from (None: lay them again, the server sent a change).
     pub(crate) slabs: Vec<crate::fx::FxGpu>,
