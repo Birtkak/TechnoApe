@@ -834,6 +834,7 @@ head = \"head\"
             }
         }
         let ape = model("ape").unwrap();
-        assert!(ape.parts.iter().find(|q| q.name == "arm_r").is_some_and(|q| q.boxes.len() >= 3), "the bare arm: a forearm, a hand, fingers");
+        let boxes = |n: &str| ape.parts.iter().find(|q| q.name == n).map_or(0, |q| q.boxes.len());
+        assert!(boxes("arm_r") >= 1 && boxes("fore_r") >= 3, "the bare arm: an upper arm, and a forearm with a hand and fingers (ADR 0253)");
     }
 }
