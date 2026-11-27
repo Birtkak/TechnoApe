@@ -199,6 +199,73 @@ impl Server {
         }
     }
 
+    /// The wind sea (ADR 0252) on to the world's time with the air's surface wind over each cell; the first step lays
+    /// its rest state (WAVE_SPIN steps of WAVE_SPIN_S of the wind there is).
+    pub(super) fn step_waves(&mut self) {
+        if let Some((_, at)) = &self.wave_spin {
+            if self.tick >= at + WAVE_SPIN_LAG {
+                let (job, _) = self.wave_spin.take().unwrap();
+                self.waves = Some(job.join().expect("the wind sea's rest state"));
+                self.wave_t = self.world.time;
+            }
+            return;
+        }
+        let (Some(waves), Some(air)) = (&mut self.waves, &self.weather) else { return };
+        let v = air.view();
+        // east and north as the air grid has them (`Air::surface_wind`)
+        let wind: Vec<DVec3> = waves
+            .up
+            .iter()
+            .zip(&self.wave_cols)
+            .map(|(&d, &c)| {
+                let e = DVec3::Z.cross(d).try_normalize().unwrap_or(DVec3::X);
+                let [u, n] = v.wind[c].map(f64::from);
+                e * u + d.cross(e) * n
+            })
+            .collect();
+        if self.wave_t.is_nan() {
+            let mut w = self.waves.take().unwrap();
+            let job = std::thread::spawn(move || {
+                for _ in 0..WAVE_SPIN {
+                    w.step(WAVE_SPIN_S, |k| wind[k]);
+                }
+                w
+            });
+            self.wave_spin = Some((job, self.tick));
+            return;
+        }
+        waves.step(self.world.time - self.wave_t, |k| wind[k]);
+        self.wave_t = self.world.time;
+    }
+
+    /// Each client the wind sea's cells within WAVE_RANGE that moved past a step since it was told (`Waves::moved`),
+    /// nearest first, until WAVE_BYTES.
+    pub(super) fn send_waves(&mut self) {
+        let Some(waves) = &self.waves else { return };
+        let b = &self.world.bodies[0];
+        for c in &mut self.clients {
+            let me = DVec3::from_array(c.player.pos);
+            let mut due: Vec<(u64, u32, [u8; 3])> = (0..waves.cells.len())
+                .filter_map(|k| {
+                    let d = (b.centre + waves.up[k] * b.radius).distance(me);
+                    let q = waves.sent(k);
+                    let told = c.waves.get(&waves.cells[k]).copied().unwrap_or([0; 3]);
+                    (d < WAVE_RANGE && engine::waves::Waves::moved(told, q)).then_some((d as u64, waves.cells[k], q))
+                })
+                .collect();
+            due.sort_unstable();
+            // (a cell's id, 3 bytes and the varint's length)
+            due.truncate(WAVE_BYTES / 8);
+            if due.is_empty() {
+                continue;
+            }
+            let cells: Vec<(u32, [u8; 3])> = due.into_iter().map(|(_, id, q)| (id, q)).collect();
+            c.waves.extend(cells.iter().copied());
+            self.water_bytes += postcard::to_allocvec(&cells).map_or(0, |v| v.len()) as u64;
+            c.link.send(ToClient::Waves { m: waves.m as u16, cells });
+        }
+    }
+
     /// Makes the queued far copies (`send_far`) of their tiles' latest versions, until FAR_BUILD_MS.
     pub(super) fn build_far(&mut self) {
         if self.far_queue.is_empty() {

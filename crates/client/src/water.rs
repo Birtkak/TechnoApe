@@ -236,6 +236,47 @@ impl WaterMesh {
     }
 }
 
+/// The wind sea as the server last told it (ADR 0252, `ToClient::Waves`): a texel a cell, a face a layer, for the
+/// GPU's `waves_tex` (`gpu::WAVES_TEX` a side): Hs in 2 cm and the peak period in 0.1 s as sent, and the direction's
+/// cosine and sine along the face's +i and +j as 0.5 + 0.5 x, so the sampler's blend between cells turns it smoothly.
+#[derive(Default)]
+pub struct Sea {
+    pub m: usize,
+    pub texels: Vec<[u8; 4]>,
+    pub dirty: bool,
+}
+
+impl Sea {
+    pub fn take(&mut self, m: usize, cells: &[(u32, [u8; 3])]) {
+        if m != self.m {
+            (self.m, self.texels) = (m, vec![[0, 0, 128, 128]; 6 * m * m]);
+        }
+        let b = |v: f32| ((0.5 + 0.5 * v) * 255.0).round() as u8;
+        for &(id, [hs, tp, dir]) in cells {
+            let a = dir as f32 / 256.0 * std::f32::consts::TAU;
+            if let Some(t) = self.texels.get_mut(id as usize) {
+                *t = [hs, tp, b(a.cos()), b(a.sin())];
+            }
+        }
+        self.dirty = true;
+    }
+
+    /// The texture's layers written again where they changed.
+    pub fn upload(&mut self, queue: &wgpu::Queue, tex: &wgpu::Texture) {
+        let m = self.m as u32;
+        if !self.dirty || m == 0 || m > crate::gpu::WAVES_TEX {
+            return;
+        }
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            bytemuck::cast_slice(&self.texels),
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(m * 4), rows_per_image: Some(m) },
+            wgpu::Extent3d { width: m, height: m, depth_or_array_layers: 6 },
+        );
+        self.dirty = false;
+    }
+}
+
 impl WaterMesh {
     /// The spray over every side that drops more than half a block (a fall or a front): droplets of the
     /// effects' `spray` row (ADR 0031), which splash where they land.
@@ -402,6 +443,17 @@ mod tests {
         m.whole(t);
         m.update(&w, &[t], 5.0);
         assert!(m.all.is_empty(), "a drained whole tile shows nothing: {:?}", m.all.iter().map(|q| q.info >> 7 & 7).collect::<Vec<_>>());
+    }
+
+    /// The wind sea's cells land in their face's layer at (i, j), the direction as its cosine and sine (ADR 0252).
+    #[test]
+    fn the_sea_takes_a_cell_into_its_texel() {
+        let mut s = Sea::default();
+        s.take(4, &[(2 * 16 + 3 * 4 + 1, [25, 31, 64])]);
+        assert_eq!(s.texels.len(), 6 * 16);
+        let t = s.texels[2 * 16 + 3 * 4 + 1];
+        assert!(t[..2] == [25, 31] && (127..=128).contains(&t[2]) && t[3] == 255, "a quarter turn: along +j: {t:?}");
+        assert_eq!(s.texels[0], [0, 0, 128, 128], "a cell never sent is calm");
     }
 
     /// Oil on water (liquids.md step 4): the column's top is the stack's, drawn in oil's own colour (bit 31 and its

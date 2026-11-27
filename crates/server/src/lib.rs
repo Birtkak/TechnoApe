@@ -110,6 +110,19 @@ const FAR_TICKS: u64 = 100;
 const FAR_EVICT: f64 = 1.25;
 /// At most this many bytes of coarse copies a client a round; the rest waits for the next.
 const FAR_BYTES: usize = 64 * 1024;
+/// The wind sea (ADR 0252) steps every this many ticks (a second), and goes to a client within WAVE_RANGE (m) in the
+/// rounds of FAR_TICKS, half a round after the far water's, at most WAVE_BYTES a round, nearest first.
+const WAVE_TICKS: u64 = 20;
+const WAVE_RANGE: f64 = 2048.0;
+const WAVE_BYTES: usize = 64 * 1024;
+/// The wind sea's rest state, laid when it starts (a new world, a loaded save): WAVE_SPIN steps of WAVE_SPIN_S of the
+/// wind there is, 12 h (three growth times of a 10 m/s wind on Terra). Short steps: an hour's step moves the sea at
+/// most 8 cells (`waves::SUBSTEPS`), too little lost on the shores, and it stood at twice the sea it settled to.
+const WAVE_SPIN: usize = 144;
+const WAVE_SPIN_S: f64 = 300.0;
+/// The rest state is laid on a worker (2.5 s for the 4 km planet's 30,000 sea cells) and taken back this many ticks
+/// after it was handed over, waiting if it is not done: the same tick on every run.
+const WAVE_SPIN_LAG: u64 = 100;
 /// The time a tick may spend making far copies (`build_far`, ms; about 0.2 ms a tile with a third of it wet, play build):
 /// a big far flood's copies are made over a few seconds, not in one tick.
 const FAR_BUILD_MS: f64 = 2.0;
@@ -275,6 +288,8 @@ struct Client {
     tiles: FxMap<Col, u64>,
     /// The version of each water tile whose coarse copy this client was last sent (`send_far`).
     far: FxMap<Col, u64>,
+    /// The wind sea's cells as this client was last told them (`send_waves`).
+    waves: FxMap<u32, [u8; 3]>,
     /// The answers to this tick's edits, sent after its `Edits`.
     done: Vec<(u32, bool)>,
     /// The inventory changed this tick (or the player just joined).
@@ -392,6 +407,14 @@ pub struct Server {
     map_pieces: HashMap<u64, Vec<ToClient>>,
     /// The live air grid (W3), on a planet whose map keeps a climate.
     pub weather: Option<engine::weather::Weather>,
+    /// The wind sea on the planet's open sea (ADR 0252), with the air column over each of its cells and the world time
+    /// it was stepped to (NaN: not yet; the first step lays its rest state). shortcut: the planet's alone, and not
+    /// saved (a loaded world lays its rest state again from the wind it has).
+    pub waves: Option<engine::waves::Waves>,
+    wave_cols: Vec<usize>,
+    wave_t: f64,
+    /// The rest state being laid on a worker, and the tick it was handed over (`step_waves`).
+    wave_spin: Option<(std::thread::JoinHandle<engine::waves::Waves>, u64)>,
     /// The air's ledger plus the rain it handed the rivers when this server started (`air_ledger`).
     air0: i128,
     /// Each ore body's blocks as generated: the ledger's opening (`ore_ledger`).

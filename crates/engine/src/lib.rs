@@ -39,5 +39,6 @@ pub mod structures;
 pub mod textures;
 pub mod vitals;
 pub mod warp;
+pub mod waves;
 pub mod weather;
 pub mod world;

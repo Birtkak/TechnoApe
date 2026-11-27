@@ -605,6 +605,9 @@ pub(crate) struct Globals {
     /// its aurora oval's colatitude (0164's rule from its field); and x the oval's brightness.
     pub(crate) gas: [f32; 4],
     pub(crate) gas2: [f32; 4],
+    /// The wind sea (ADR 0252, frame.rs `Sea`): x the planet's surface gravity, m/s^2, y its cells a face edge, z the
+    /// texture's side (`WAVES_TEX`), w 1 once a cell came (0: a flat sea).
+    pub(crate) waves: [f32; 4],
 }
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -703,6 +706,9 @@ pub(crate) struct Gpu {
     pub(crate) sky_tex: wgpu::Texture,
     pub(crate) sky_view: wgpu::TextureView,
     pub(crate) sky_samp: wgpu::Sampler,
+    /// The wind sea (ADR 0252): a texel a cell, a layer a face (`WAVES_TEX` a side), filled by frame.rs `Sea`.
+    pub(crate) waves_tex: wgpu::Texture,
+    pub(crate) waves_view: wgpu::TextureView,
     /// The warp's table (`warp_view`).
     pub(crate) warp_view: wgpu::TextureView,
     /// The plants' wind map (`sway_view`), its sampler, the field it holds and the watcher's newest; `sway` is
@@ -784,6 +790,9 @@ pub(crate) struct Gpu {
     pub(crate) backend: String,
 }
 
+/// The wind sea's texture a side: the largest planet's cells a face edge (12288 / `waves::CELL`).
+pub(crate) const WAVES_TEX: u32 = 12288 / engine::waves::CELL as u32;
+
 /// The painted faces' 16 x 16 layers (2 MB); a block past them keeps its pattern.
 const TEX_LAYERS: u32 = 2048;
 
@@ -792,7 +801,7 @@ const TEX_LAYERS: u32 = 2048;
 /// The terrain's bind group: `b` the buffers globals, quads, chunks, looks, water quads, lamps, lamp cells, effects,
 /// paintings, model quads, model pieces, globe, still faces, still paintings
 #[allow(clippy::too_many_arguments)]
-fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buffer; 14], tlas: &wgpu::Tlas, sky: (&wgpu::TextureView, &wgpu::Sampler), warp: &wgpu::TextureView, sway: (&wgpu::TextureView, &wgpu::Sampler)) -> wgpu::BindGroup {
+fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buffer; 14], tlas: &wgpu::Tlas, sky: (&wgpu::TextureView, &wgpu::Sampler), warp: &wgpu::TextureView, sway: (&wgpu::TextureView, &wgpu::Sampler), waves: &wgpu::TextureView) -> wgpu::BindGroup {
     let [globals, quads, chunks, looks, wquads, lamps, lamp_cells, fx_buf, tex, mquads, mpieces, globe_buf, sfaces, spaint] = b;
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: None,
@@ -818,6 +827,7 @@ fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buff
             wgpu::BindGroupEntry { binding: 18, resource: wgpu::BindingResource::TextureView(warp) },
             wgpu::BindGroupEntry { binding: 19, resource: wgpu::BindingResource::TextureView(sway.0) },
             wgpu::BindGroupEntry { binding: 21, resource: wgpu::BindingResource::Sampler(sway.1) },
+            wgpu::BindGroupEntry { binding: 22, resource: wgpu::BindingResource::TextureView(waves) },
         ],
     })
 }
@@ -845,7 +855,7 @@ impl Gpu {
     /// The terrain's bind group again with a new TLAS (rt.rs `grew`, ADR 0111).
     pub(crate) fn rebind(&mut self, tlas: &wgpu::Tlas) {
         let b = [&self.globals, &self.quads, &self.chunks, &self.looks, &self.wquads, &self.lamps, &self.lamp_cells, &self.fx_buf, &self.tex, &self.mquads, &self.mpieces, &self.globe_buf, &self.sfaces, &self.spaint];
-        self.bind = main_bind(&self.device, &self.bgl, b, tlas, (&self.sky_view, &self.sky_samp), &self.warp_view, (&self.sway_view, &self.sway_samp));
+        self.bind = main_bind(&self.device, &self.bgl, b, tlas, (&self.sky_view, &self.sky_samp), &self.warp_view, (&self.sway_view, &self.sway_samp), &self.waves_view);
     }
 }
 
@@ -1229,6 +1239,17 @@ impl Gpu {
         let sky_view = sky_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
         let sky_samp = device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
         let warp_view = warp_view(&device, &queue);
+        let waves_tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("waves"),
+            size: wgpu::Extent3d { width: WAVES_TEX, height: WAVES_TEX, depth_or_array_layers: 6 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let waves_view = waves_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
         // the plants' wind map (ADR 0157): the watcher's first look waited for here, at loading, so
         // the first frame already sways by it and pictures repeat (ADR 0031); it always sends one
         let sway_rx = watch_sway(std::path::PathBuf::from(a.get("effects", String::from("data/effects.toml"))));
@@ -1311,10 +1332,16 @@ impl Gpu {
                     count: None,
                 },
                 wgpu::BindGroupLayoutEntry { binding: 21, visibility: wgpu::ShaderStages::VERTEX, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 22,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false },
+                    count: None,
+                },
             ],
         });
         let rt = rt::Rt::new(&device, &shader, &globals, &quads, &sfaces, &warp_view, MAX_CHUNKS as u32);
-        let bind = main_bind(&device, &bgl, [&globals, &quads, &chunks, &looks, &wquads, &lamps, &lamp_cells, &fx_buf, &tex, &mquads, &mpieces, &globe_buf, &sfaces, &spaint], &rt.tlas, (&sky_view, &sky_samp), &warp_view, (&sway_view, &sway_samp));
+        let bind = main_bind(&device, &bgl, [&globals, &quads, &chunks, &looks, &wquads, &lamps, &lamp_cells, &fx_buf, &tex, &mquads, &mpieces, &globe_buf, &sfaces, &spaint], &rt.tlas, (&sky_view, &sky_samp), &warp_view, (&sway_view, &sway_samp), &waves_view);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
             bind_group_layouts: &[Some(&bgl)],
@@ -1549,6 +1576,8 @@ impl Gpu {
             h(),
         );
         let gpu = Gpu {
+            waves_tex,
+            waves_view,
             warp_view,
             sky_tex,
             sky_view,
