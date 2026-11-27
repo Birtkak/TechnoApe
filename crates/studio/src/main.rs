@@ -7,7 +7,9 @@
 //! `frame:keys`, `tool.shade`, `open:Models:furnace`, `part:door`, `time:0.4`; `season` sets the view's year and the Textures page's season tab; `query` opens the command box with
 //! that typed; `pointer` hovers there). Sounds: `page=Sounds cmd=open:Sounds:furnace.clank,start:metallic,mutate`
 //! (`add:<step>`, `toggle:<card>`, `take:<wall item>`); a shot never opens the sound card. Effects:
-//! `page=Effects cmd=open:Effects:flames,hour:22,vary,stop:1`. The game's view is drawn by `technoape run=view` (ADR 0049): the first there of
+//! `page=Effects cmd=open:Effects:flames,hour:22,vary,stop:1`. Fauna (ADR 0259): `page=Fauna cmd=open:Fauna:ape,look:ape chimp brown,view:side,speed:4.3,scene:none frames=8`
+//! films eight points of the cycle held still (`phase:f`), each cut to the game's view, in one sheet; `view:side|front|three`
+//! a close camera in place, `look:<model>` another model with the row's walk (a player's look). The game's view is drawn by `technoape run=view` (ADR 0049): the first there of
 //! `renderer=`, `target/release/technoape.exe`, the exe beside the Studio, `build/TechnoApe.exe`; `view=0` none.
 //! `input="move 400 300; down; drag @canvas:0.1,0.1 @canvas:0.9,0.1; key Ctrl+S"` drives the shot with real
 //! input first (`drive.rs`); `shot=-` draws nothing; `rects=1` adds the pages' named rects; `root=dir` works in
@@ -52,6 +54,38 @@ fn write_rgba(path: &str, w: u32, h: u32, rgba: &[u8]) -> Result<(), String> {
     import::put_file(path, Some(&buf))
 }
 
+/// `frames=n` with a shot: the page's cycle held at n points (`phase:k/n`, the Fauna page), each frame's game view
+/// cut out and laid in a row of up to 4, one sheet; for reading a gait without a window.
+fn film(studio: &mut ui::Studio, path: &str, w: u32, h: u32, n: u32) -> Result<String, String> {
+    let mut cut: Vec<(u32, u32, Vec<u8>)> = vec![];
+    let mut reel = Reel { ctx: egui::Context::default(), textures: vec![] };
+    for k in 0..n {
+        studio.run_command(&format!("phase:{}", k as f32 / n as f32));
+        let mut got = (vec![], None);
+        shot(studio, path, w, h, None, "", false, Some(&mut got), Some(&mut reel))?;
+        eprintln!("[studio] film frame {k}: the view at {:?} of {w} x {h}", got.1);
+        let [x0, y0, x1, y1] = got.1.filter(|r| r[2] > r[0] && r[3] > r[1]).unwrap_or([0, 0, w, h]);
+        let (cw, ch) = (x1 - x0, y1 - y0);
+        let px = (y0..y1).flat_map(|y| got.0[((y * w + x0) * 4) as usize..((y * w + x1) * 4) as usize].to_vec()).collect();
+        cut.push((cw, ch, px));
+    }
+    let (cw, ch) = (cut[0].0, cut[0].1);
+    let cols = n.min(4);
+    let rows = n.div_ceil(cols);
+    let (sw, sh) = (cw * cols, ch * rows);
+    let mut sheet = vec![0u8; (sw * sh * 4) as usize];
+    for (i, (fw, fh, px)) in cut.iter().enumerate() {
+        let (ox, oy) = ((i as u32 % cols) * cw, (i as u32 / cols) * ch);
+        for y in 0..(*fh).min(ch) {
+            let src = &px[(y * fw * 4) as usize..((y * fw + (*fw).min(cw)) * 4) as usize];
+            let at = (((oy + y) * sw + ox) * 4) as usize;
+            sheet[at..at + src.len()].copy_from_slice(src);
+        }
+    }
+    write_rgba(path, sw, sh, &sheet)?;
+    Ok(format!("{{\"film\":{},\"frames\":{n},\"frame\":[{cw},{ch}],\"sheet\":[{sw},{sh}],\"view\":{}}}", js(path), studio.view_report()))
+}
+
 fn check() -> Result<String, String> {
     let (pal, ok, mut bad) = art::check_data(Path::new("data"))?;
     bad.extend(import::check_credits(Path::new("data/sounds")));
@@ -71,11 +105,25 @@ fn render(file: &str, sheet: &str) -> Result<String, String> {
 }
 
 /// One frame of the window drawn off-screen by egui's own wgpu renderer, read back into a PNG.
-fn shot(studio: &mut ui::Studio, path: &str, w: u32, h: u32, pointer: Option<egui::Pos2>, input: &str, rects: bool) -> Result<String, String> {
-    let ctx = egui::Context::default();
+/// A film's frames share one interface context and its textures (fonts, the game view's picture), as a window does.
+struct Reel {
+    ctx: egui::Context,
+    textures: Vec<(egui::TextureId, egui::epaint::ImageDelta)>,
+}
+
+/// `keep`: the picture handed back with the game view's rect in pixels (a film's frame), not written; `reel` the
+/// context and textures carried from frame to frame.
+#[allow(clippy::too_many_arguments)]
+fn shot(studio: &mut ui::Studio, path: &str, w: u32, h: u32, pointer: Option<egui::Pos2>, input: &str, rects: bool, keep: Option<&mut (Vec<u8>, Option<[u32; 4]>)>, reel: Option<&mut Reel>) -> Result<String, String> {
+    let mut own = None;
+    let reel = match reel {
+        Some(r) => r,
+        None => own.insert(Reel { ctx: egui::Context::default(), textures: vec![] }),
+    };
+    let ctx = reel.ctx.clone();
     ctx.set_theme(egui::Theme::Dark);
     ctx.set_zoom_factor(studio.settings.scale);
-    let mut textures = vec![];
+    let textures = &mut reel.textures;
     let mut out = None;
     // a few passes, so sizes measured in one frame are laid out in the next; half a second apart, so a
     // tooltip under `pointer` shows
@@ -89,7 +137,7 @@ fn shot(studio: &mut ui::Studio, path: &str, w: u32, h: u32, pointer: Option<egu
         }
         time += dt;
         let mut o = ctx.run_ui(input, |ui| studio.show(ui));
-        textures.extend(std::mem::take(&mut o.textures_delta.set));
+        textures.extend(std::mem::take(&mut o.textures_delta.set).into_iter().flat_map(|(id, ds)| ds.into_iter().map(move |d| (id, d))));
         o.textures_delta.clear();
         out = Some(o);
     };
@@ -126,6 +174,12 @@ fn shot(studio: &mut ui::Studio, path: &str, w: u32, h: u32, pointer: Option<egu
     }
     drop(frame);
     let out = out.unwrap();
+    let marks = drive::rects(&ctx);
+    let work = marks.0.iter().find(|(k, _)| k.as_str() == "work").map(|(_, r)| *r);
+    let view_px = marks.0.iter().find(|(k, _)| k.as_str() == "view").map(|(_, r)| work.map_or(*r, |w| r.intersect(w))).map(|r| {
+        let k = studio.settings.scale;
+        [(r.min.x * k) as u32, (r.min.y * k) as u32, ((r.max.x * k) as u32).min(w), ((r.max.y * k) as u32).min(h)]
+    });
     let extra = format!(",\"frames\":{frames},\"slowest_ms\":{slowest:.1},\"state\":{}{}", studio.drive_report(), if rects { format!(",\"rects\":{}", drive::rects_json(&drive::rects(&ctx))) } else { String::new() });
     if path == "-" {
         return Ok(format!("{{\"shot\":\"-\"{extra}}}"));
@@ -153,10 +207,8 @@ fn shot(studio: &mut ui::Studio, path: &str, w: u32, h: u32, pointer: Option<egu
     });
     let view = tex.create_view(&Default::default());
     let mut r = egui_wgpu::Renderer::new(&device, format, egui_wgpu::RendererOptions::default());
-    for (id, delta) in &textures {
-        for d in delta {
-            r.update_texture(&device, &queue, *id, d);
-        }
+    for (id, d) in textures.iter() {
+        r.update_texture(&device, &queue, *id, d);
     }
     let jobs = ctx.tessellate(out.shapes, out.pixels_per_point);
     let sd = egui_wgpu::ScreenDescriptor { size_in_pixels: [w, h], pixels_per_point: out.pixels_per_point };
@@ -193,7 +245,10 @@ fn shot(studio: &mut ui::Studio, path: &str, w: u32, h: u32, pointer: Option<egu
     buf.slice(..).map_async(wgpu::MapMode::Read, |_| {});
     let _ = device.poll(wgpu::PollType::wait_indefinitely());
     let px: Vec<u8> = buf.slice(..).get_mapped_range().map_err(|e| e.to_string())?.chunks(row as usize).flat_map(|r| r[..(w * 4) as usize].to_vec()).collect();
-    write_rgba(path, w, h, &px)?;
+    match keep {
+        Some(k) => *k = (px, view_px),
+        None => write_rgba(path, w, h, &px)?,
+    }
     Ok(format!("{{\"shot\":{},\"width\":{w},\"height\":{h},\"adapter\":{},\"view\":{}{extra}}}", js(path), js(&adapter.get_info().name), studio.view_report()))
 }
 
@@ -262,7 +317,10 @@ fn main() {
             if let Some(q) = get("query") {
                 s.type_query(q);
             }
-            shot(&mut s, path, w, h, pointer, get("input").unwrap_or(""), get("rects") == Some("1"))
+            match get("frames").and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0) {
+                Some(n) => film(&mut s, path, w, h, n),
+                None => shot(&mut s, path, w, h, pointer, get("input").unwrap_or(""), get("rects") == Some("1"), None, None),
+            }
         })
     } else {
         let studio = match load() {

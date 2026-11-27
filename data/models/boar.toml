@@ -65,27 +65,27 @@ uv = [0, 36]
 [[part.boxes]]
 at = [4.0, 1.0, 12.0]
 size = [8, 6, 4]
-uv = [0, 60]
+uv = [56, 36]
 
 [[part.boxes]]
 at = [2.0, 2.0, 13.0]
 size = [1, 5, 1]
-uv = [40, 60]
+uv = [124, 60]
 
 [[part.boxes]]
 at = [13.0, 2.0, 13.0]
 size = [1, 5, 1]
-uv = [44, 60]
+uv = [0, 69]
 
 [[part.boxes]]
 at = [1.0, 12.0, 2.0]
 size = [3, 3, 2]
-uv = [48, 60]
+uv = [4, 69]
 
 [[part.boxes]]
 at = [12.0, 12.0, 2.0]
 size = [3, 3, 2]
-uv = [58, 60]
+uv = [14, 69]
 
 [[part]]
 name = "leg_fl"
@@ -100,9 +100,9 @@ voxels = """
 """
 
 [[part.boxes]]
-at = [0.0, 0.0, 0.0]
-size = [4, 8, 4]
-uv = [56, 36]
+at = [-0.5, 4.0, -0.5]
+size = [5, 4, 5]
+uv = [80, 36]
 
 [[part]]
 name = "leg_fr"
@@ -117,9 +117,9 @@ voxels = """
 """
 
 [[part.boxes]]
-at = [0.0, 0.0, 0.0]
-size = [4, 8, 4]
-uv = [72, 36]
+at = [-0.5, 4.0, -0.5]
+size = [5, 4, 5]
+uv = [0, 60]
 
 [[part]]
 name = "leg_bl"
@@ -134,9 +134,9 @@ voxels = """
 """
 
 [[part.boxes]]
-at = [0.0, 0.0, 0.0]
-size = [4, 8, 4]
-uv = [88, 36]
+at = [-0.5, 4.0, -0.5]
+size = [5, 4, 5]
+uv = [36, 60]
 
 [[part]]
 name = "leg_br"
@@ -151,9 +151,9 @@ voxels = """
 """
 
 [[part.boxes]]
-at = [0.0, 0.0, 0.0]
-size = [4, 8, 4]
-uv = [104, 36]
+at = [-0.5, 4.0, -0.5]
+size = [5, 4, 5]
+uv = [72, 60]
 
 [[part]]
 name = "tail"
@@ -169,10 +169,69 @@ voxels = """
 [[part.boxes]]
 at = [1.0, 1.0, 2.0]
 size = [2, 2, 6]
-uv = [24, 60]
+uv = [108, 60]
 
 [[part.boxes]]
 at = [1.0, 0.0, 0.0]
 size = [2, 3, 2]
-uv = [68, 60]
+uv = [24, 69]
 
+[[part]]
+name = "shin_fl"
+parent = "leg_fl"
+at = [0, 0, 0]
+pivot = [0.5, 1, 0.5]
+box = [1, 1, 1]
+voxels = """
+.
+"""
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [4, 5, 4]
+uv = [100, 36]
+
+[[part]]
+name = "shin_fr"
+parent = "leg_fr"
+at = [0, 0, 0]
+pivot = [0.5, 1, 0.5]
+box = [1, 1, 1]
+voxels = """
+.
+"""
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [4, 5, 4]
+uv = [20, 60]
+
+[[part]]
+name = "shin_bl"
+parent = "leg_bl"
+at = [0, 0, 0]
+pivot = [0.5, 1, 0.5]
+box = [1, 1, 1]
+voxels = """
+.
+"""
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [4, 5, 4]
+uv = [56, 60]
+
+[[part]]
+name = "shin_br"
+parent = "leg_br"
+at = [0, 0, 0]
+pivot = [0.5, 1, 0.5]
+box = [1, 1, 1]
+voxels = """
+.
+"""
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [4, 5, 4]
+uv = [92, 60]
