@@ -414,6 +414,32 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
   the drill is enough until space makes it moot.
 - Replaces: 0251's "it burns as soon as fuel goes in" (its Open's "lighting by hand").
 
+### Charcoal and iron from the bloomery [ADR 0284, 2026-11-28]
+- The developer's call (2026-11-28): "we cannot spend time on vintage story mechanics when we go to space a couple
+  hours later making the early forms completely obsolete", and "lets have iron just come out the bloomery like fine
+  ingots". So one action, one output: no charcoal pile or clamp, no bloom to hammer, no bellows to work.
+- Charcoal: a log of any kind in a lit furnace's input chars at 400 C in 20 s into 2 `charcoal` (0.5 kg each:
+  a work may lose matter). It is an ordinary melt row a kind of log, so the campfire, the crucible and the
+  bloomery all do it with no new code. Charcoal is a fuel of 30 s at 1450 C, the only one past 1400 C (coal
+  stays 1300 C): it is why charcoal is made.
+- Alternatives rejected: a charcoal clamp or pit of stacked logs covered in earth (a multiblock and a wait in the
+  world, the Vintage Story kind of step); logs burning down to charcoal as fuel (every fire would then leave it).
+- The bloomery: block id 250, a closed `[[furnace]]` row (top 1400 C, rise 80, fall 25) with the crucible's window
+  (In, Mould, Fuel, Out; no new window code), `["CCC", "S S", "SSS"]` of clay and loose stone at a workbench.
+  Lit with the bow drill as every furnace (ADR 0283). Drawn as a brick cube until it has a model. Like every
+  furnace it also works what is cooler (copper, casts, charcoal).
+- Iron: 1 bog iron, 1 hematite rubble or 4 iron pebbles melt to 1 `iron ingot` at 1400 C in 10 s, so on charcoal
+  only (log 1150 C, coal 1300 C fall short; the crucible is held to 1100 C). Counts as copper's. Ingots straight
+  out: no bloom, no hammering, no bellows.
+- Iron tools: iron does not melt at 1400 C (1538 C), so nothing is cast; ingots over sticks at the workbench make
+  the whole tool: pick 3 ingots, axe 3, shovel 1, knife 2, hammer 5. Material `iron`: speed 6.5, grade 3, 800
+  uses, prospect 40 (bronze 5.0, 2, 400, 32).
+- The call at review (2026-11-28): an iron pick does not dig the lower mantle or the core. Bridgmanite and
+  iron-nickel go up to grade 4 and keep `later`: core mining is a late megaproject, and draining the core
+  weakens the planet's field.
+- Replaces: progression.md's and crafting.md's bloom to hammer and shaft bellows (the design docs are amended).
+- Open: steel and the blast furnace (1600 C); the bloomery's model.
+
 ### Items weigh their matter [0256, 2026-11-27]
 - Every item has a mass, kg (`recipes::mass`, built with the recipes). A block item is its whole cell (density x
   1 m3, the density by its sound: stone 2600, dirt 1500, dust 1600, glass 2500, grass 1300, plant 200, metal 7800,
@@ -632,6 +658,11 @@ Replaces: 0240's card in the dock, its tabs, pages and Fill button, its station 
 - 0240's station of a work, the first furnace in the file hot enough: the coolest one hot enough (ADR 0278).
 - 0234's least of 5 items a row for the list beside the window: 4, to leave the favourites a column (ADR 0278).
 - 0251's fuel burning as soon as it goes into an open fire: fuel waits until a bow drill lights it (ADR 0283).
+- The design's bloomery iron as a spongy bloom hammered at a forge, blown by shaft bellows: ingots straight out of
+  the bloomery on charcoal (ADR 0284).
+- 0141's Open "the bloomery ... another `[[furnace]]` row and window plus rows (nothing built)": built, on the
+  crucible's window (ADR 0284).
+- 0110's iron-nickel at grade 3 (and bridgmanite's, an iron pick's): both grade 4, out of iron's reach (ADR 0284).
 
 - 0074's "a stack is 64 for every block": rock, rubble, ore and gossan stack 16 (0093).
 - 0039's hotbar and "looking at" cubes drawing "8 x 8 noise in the block's colour only": they take the top's and side's
