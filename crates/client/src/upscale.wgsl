@@ -146,7 +146,7 @@ fn fs_rcas(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     return vec4f((lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0), 1.0);
 }
 
-// FXAA (ADR 0276), after NVIDIA's FXAA 2 (Timothy Lottes): the edge's direction from the four corners' luma, two
+// FXAA (ADR 0277), after NVIDIA's FXAA 2 (Timothy Lottes): the edge's direction from the four corners' luma, two
 // and four taps along it, the four kept unless they stray past the neighbourhood's range
 const FXAA_REDUCE_MIN: f32 = 1.0 / 128.0;
 const FXAA_REDUCE_MUL: f32 = 1.0 / 8.0;

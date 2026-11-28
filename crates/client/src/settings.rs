@@ -59,7 +59,7 @@ settings! {
     RenderScale "render_scale" "Render scale" Kind::Choice(&["50%", "59%", "67%", "77%", "85%", "100%"]), 5.0;
     // off: no rays at all (the developer, 2026-11-28): no sun or lamp shadows, no bounce, sky-only reflections,
     // simple water; the shader's bit 64 (ADR 0273)
-    // the picture's edges (ADR 0276): FXAA over the scene; the upscale's sharpen, 0 none (only under 100 % scale)
+    // the picture's edges (ADR 0277): FXAA over the scene; the upscale's sharpen, 0 none (only under 100 % scale)
     Aa "anti_aliasing" "Anti-aliasing" Kind::Choice(&["off", "FXAA"]), 0.0;
     Sharpness "sharpness" "Sharpness" Kind::Slider { lo: 0.0, hi: 100.0, step: 5.0, max: 100.0, unit: Unit::Pct }, 85.0;
     RayTracing "ray_tracing" "Ray tracing" Kind::Choice(OFF_ON), 1.0;

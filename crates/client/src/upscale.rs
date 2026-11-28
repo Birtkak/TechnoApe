@@ -1,4 +1,4 @@
-//! The picture's last passes (ADR 0272, 0276): under a render scale below 100 % the scene's passes draw into `scene`
+//! The picture's last passes (ADR 0272, 0277): under a render scale below 100 % the scene's passes draw into `scene`
 //! at `gpu::sw()` x `gpu::sh()`; an edge-aware upscale (EASU) brings it to the window's size and a sharpen (RCAS, by
 //! the Sharpness setting) writes it to the swap chain. Anti-aliasing (FXAA) smooths the scene first; at 100 % it alone
 //! writes the swap chain. The ghost and the HUD draw after the last pass at full size. upscale.wgsl.

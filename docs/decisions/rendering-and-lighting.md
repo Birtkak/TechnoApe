@@ -364,7 +364,7 @@ NVIDIA cards if the developer accepts the SDK, its licence and the DLL. Streamli
 Vulkan loader and is not a fit with `dlss_wgpu` there.
 Open: DLSS (the developer's call above); a temporal upscale.
 
-## Anti-aliasing and sharpness [0276, 2026-11-28]
+## Anti-aliasing and sharpness [0277, 2026-11-28]
 Graphics' **Anti-aliasing** (off, FXAA; default off, which keeps the fixed views) and **Sharpness** (0 to 100 %,
 default 85, the developer's picks from the usual settings, 2026-11-28). `upscale.rs` now makes a chain of passes
 after the scene: FXAA (NVIDIA's FXAA 2: the edge's direction from four corner lumas, two and four taps along it,
