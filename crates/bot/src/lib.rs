@@ -1094,7 +1094,7 @@ mod tests {
 
     /// The copper age end to end (ADR 0141): a survival bot given logs, clay, copper gravel and a stick
     /// makes a workbench, at it a crucible and by hand a clay mould; fed gravel and logs the crucible melts two
-    /// ingots, which cast with the mould into a pick head; the head on the stick is a copper pick, which digs.
+    /// ingots (lit with tinder and the bow drill, ADR 0283), which cast with the mould into a pick head; the head on the stick is a copper pick, which digs.
     #[test]
     fn a_survival_bot_melts_gravel_casts_a_head_and_digs_with_the_pick() {
         let (tx, rx) = channel();
@@ -1115,7 +1115,7 @@ mod tests {
              move 4 {g} 1; move 4 {} 1; move 0 {} 1; move 0 {} 1; wait 0.5; craft; wait 0.5; place {bench} {wb}; wait 0.5; use {bench}; wait 0.3; \
              {ring}wait 0.5; craft; wait 0.5; place {cru} {cb}; wait 0.5; block {cru}; \
              move 1 {g} 1; move 1 {} 1; wait 0.5; craft; wait 0.5; slots; \
-             use {cru}; wait 0.3; put 2 {cru} 0 4; put 0 {cru} 1 2; put 1 {cru} 2 1; cast {cru} cast pick head; wait 28; furnace; \
+             use {cru}; wait 0.3; put 2 {cru} 0 4; put 0 {cru} 1 2; put 1 {cru} 2 1; cast {cru} cast pick head; say /give bow_drill 1; say /give tinder 1; wait 0.5; hold 0; strike {cru}; wait 0.3; drop 0 1; wait 28; furnace; \
              take {cru} 3 5 2; wait 0.3; put 5 {cru} 0 2; wait 6; furnace; take {cru} 3 6 1; wait 0.3; \
              move 6 {g} 1; move 3 {} 1; wait 0.5; craft; wait 0.5; slots; hold 0; dig {d}; wait 0.5; slots; block {d}",
             at.face, at.pos.x, at.pos.y, at.pos.z, g + 1, g + 3, g + 4, g + 1, g + 3
@@ -1152,7 +1152,7 @@ mod tests {
         let script = format!(
             "wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; say /place crucible {} {} {} {}; \
              say /give copper_ingot 3; say /give tin_ingot 1; say /give oak_log 1; wait 0.5; \
-             use {d}; wait 0.3; put 0 {d} 4 3; put 1 {d} 0 1; put 2 {d} 1 1; wait 26; furnace",
+             use {d}; wait 0.3; put 0 {d} 4 3; put 1 {d} 0 1; put 2 {d} 1 1; say /give bow_drill 1; say /give tinder 1; wait 0.5; hold 0; strike {d}; wait 26; furnace",
             at.face, at.pos.x, at.pos.y, at.pos.z
         );
         let mut out = Vec::new();
