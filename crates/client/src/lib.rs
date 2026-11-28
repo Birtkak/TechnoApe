@@ -159,6 +159,8 @@ impl ApplicationHandler for App {
                             KeyCode::Escape => self.act("cancel"),
                             // the console's own key closes it from its line
                             c if !repeat && self.menu == Some(Menu::Console) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Console) => self.act("console"),
+                            // F3 still works over the console (F9's form would need the typing line: close the console first)
+                            KeyCode::F3 if self.menu == Some(Menu::Console) => self.act("f3"),
                             KeyCode::Enter | KeyCode::NumpadEnter => self.act("enter"),
                             KeyCode::Backspace => self.act("back"),
                             KeyCode::ArrowUp => self.act("earlier"),
