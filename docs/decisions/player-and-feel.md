@@ -707,7 +707,7 @@ Alternatives rejected: the furnace's heat by its window only (the glow is for th
 crafting it (no record of crafts per ape; having the item is the journal's own trigger).
 Shortcuts: the third-person figure's tool keeps its shape; the wear shortens heads across x only (every tool's now).
 
-## Sound device, press-once sprint, an FPS counter [0278, 2026-11-28]
+## Sound device, press-once sprint, an FPS counter [0280, 2026-11-28]
 The developer picked these from a list of settings most games have and this one lacked. **Sound device** (Sound's
 first row, `sound_device`): 0 the system's default, k the k-th of the outputs the card's thread lists
 (`audio::pick`); the row shows the device's name, and a change opens the card again on the new device (the old
