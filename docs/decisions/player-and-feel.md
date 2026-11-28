@@ -186,7 +186,16 @@ the eye `LIE_EYE` 0.18 m over the mattress (`phys::seat_eye`); lying down turns 
 feet, and up, and it goes no lower than 20 degrees under the level. Every client draws a figure whose feet are at a
 bed's seat point on its back along it (`looks::lain`, the swimmer's lean at -90 degrees): derived from the block,
 nothing new on the wire. The third-person camera passes through seats. Open: a vote with its asker still lying
-never runs out; the 1.8 m ape overhangs the 1 m bed at its feet; the lying shadow is still the upright box.
+never runs out; the lying shadow is still the upright box.
+Two cells long (the developer, 2026-11-28: "ofc beds are 2 blocks"): the bed item places a foot in the aimed cell
+and a head one cell on, the way the grid's i or j nearest the player's look (`edit::facing`, the same on the client's
+prediction and the server); refused when the head's cell is not free (air, no player, on the face). The halves are
+rows 310-317, foot and head for four turns, each dropping "bed": a row's `turn` (quarter turns, `edit::TURNS`) turns
+its model about the cell's floor middle and sets where its other half lies; `head` is the door's `above` under
+another name, so `edit::partner`/`other_half` find either half and a dig, a fire or a fall takes both, one bed
+dropped, as a door. Lain on from either half, the seat point is on the head half by its pillow and the ape lies
+along both cells; it fits. A lone half (a crater took the other) is a one-cell bed: lain on in its own cell, dug for
+a bed. Home and `/sleep` take any `lie` block. Bed 251 stays the item and an old save's one-cell bed, as it was.
 
 ## Sprint
 

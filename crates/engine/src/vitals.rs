@@ -307,7 +307,7 @@ pub fn sleeping_place(w: &crate::world::World, bed: crate::world::Block) -> bool
     let over = |k: i32| crate::world::Block { pos: bed.pos + glam::IVec3::Z * k, ..bed };
     let feet = wake_at(w, bed);
     let eye = feet + (feet - w.block_centre(bed)).normalize() * phys::EYE;
-    let made = is(bed, |n| n == "bed");
+    let made = crate::blocks::BLOCKS.get(w.block(bed)).is_some_and(|d| d.lie);
     (made || is(bed, |n| n.ends_with(" leaves")))
         && (1..=2).all(|k| w.block(over(k)) == crate::blocks::AIR)
         && !phys::blocked(w, feet)
