@@ -316,6 +316,9 @@ pub struct Streamer {
     pub alloc: Alloc,
     pub frame: u64,
     roots: Vec<Key>,
+    /// Each root's place in the slab when the walk last made or met it (checked by key: it may have been evicted).
+    /// A walk at detail 8 starts from some 25,000 roots, and looking each up by its key was half its visits' hashing.
+    root_ids: Vec<u32>,
     pub opts: Opts,
     pub job_us_total: f64,
     pub jobs_done: u64,
@@ -490,6 +493,7 @@ impl Streamer {
             inflight: 0,
             alloc: Alloc::new(cap),
             frame: 0,
+            root_ids: vec![NONE; roots.len()],
             roots,
             opts,
             job_us_total: 0.0,
@@ -683,16 +687,24 @@ impl Streamer {
         }
         self.walk_no += 1;
         let (first, missing0, holes0) = (out.len(), st.missing, st.holes);
-        // (chunk, covered, its slot's place when its parent knew it)
-        let mut stack: Vec<(Key, bool, u32)> = self.roots.iter().filter(|k| self.on[k.body as usize]).map(|k| (*k, false, NONE)).collect();
+        // (chunk, covered, its slot's place when its parent knew it, which root it is or `NONE`)
+        let slots = &self.slots;
+        let known = |k: &Key, i: u32| (!self.slow_walk && i != NONE && slots.slab[i as usize].live && slots.slab[i as usize].key == *k).then_some(i);
+        let mut stack: Vec<(Key, bool, u32, u32)> = (self.roots.iter().zip(&self.root_ids).enumerate())
+            .filter(|(_, (k, _))| self.on[k.body as usize])
+            .map(|(r, (k, &i))| (*k, false, known(k, i).unwrap_or(NONE), r as u32))
+            .collect();
         let mut holes_on = vec![0u32; self.on.len()];
         // The look-ahead splits 10 % earlier: its camera is a straight-line guess, and a chunk the real camera
         // only grazes (a few frames inside the split distance) would otherwise never be requested ahead.
         let kk = if draw { self.opts.k } else { self.opts.k * 1.1 };
         let frame = self.frame;
-        while let Some((k, covered, id)) = stack.pop() {
+        while let Some((k, covered, id, root)) = stack.pop() {
             self.visits += 1;
             let id = if id == NONE { self.slots.make(k, frame, || world.bodies[k.body as usize].bounds(k)) } else { id };
+            if root != NONE {
+                self.root_ids[root as usize] = id;
+            }
             let slot = self.slots.at_mut(id);
             slot.last_seen = frame;
             let (bd, needs_job, pending, hurry) = (slot.bounds, slot.needs_job(), slot.state == State::Pending, slot.hurry());
@@ -776,7 +788,7 @@ impl Streamer {
                     continue;
                 }
                 for &(c, ci) in kids {
-                    stack.push((c, cov, ci));
+                    stack.push((c, cov, ci, NONE));
                 }
                 continue;
             }
@@ -1674,6 +1686,30 @@ mod tests {
             }
         }
         panic!("the visible chunks never came in");
+    }
+
+    /// The roots' remembered places (`root_ids`) are checked: after every slot is evicted and the slab is filled
+    /// again in another order, a walk asks for what the walk by keys does.
+    #[test]
+    fn a_walk_after_the_slots_are_evicted_asks_for_what_the_walk_by_keys_does() {
+        let w = World::new(1536, 64, 1337);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let mut s = Streamer::new(&w, 1 << 22, opts);
+        let b = &w.bodies[0];
+        settle(&mut s, &w, b.spawn_point() + b.spawn * 1.7);
+        let view = View::new(b.spawn_point() + b.spawn * 300.0, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
+        let walk = |s: &mut Streamer, slow: bool| {
+            (s.slow_walk, s.dirty, s.frame) = (slow, true, s.frame + 1);
+            s.evict(0);
+            let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
+            s.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
+            let mut r: Vec<_> = reqs.iter().map(|q| (q.1.face, q.1.level, q.1.pos.x, q.1.pos.y, q.1.pos.z, q.0.to_bits())).collect();
+            r.sort_unstable();
+            (r, st.requests, s.slots.len())
+        };
+        let slow = walk(&mut s, true);
+        assert!(slow.1 > 0, "nothing asked for");
+        assert_eq!(walk(&mut s, false), slow);
     }
 
     /// The empty leaves (the air over the ground, 400 m of it since ADR 0105, and the rock under it) are not
