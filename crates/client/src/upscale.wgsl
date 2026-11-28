@@ -1,6 +1,7 @@
 // The upscale (ADR 0272, upscale.rs): EASU and RCAS after AMD's FidelityFX Super Resolution 1 (MIT licence),
-// written again in WGSL with whole-texel loads in place of its gathers. Both read the swap chain's format, which is
-// not sRGB here, so the colours are already in the perceptual space FSR 1 wants.
+// written again in WGSL with whole-texel loads in place of its gathers. Both read the swap chain's format, which
+// gpu.rs picks non-sRGB where the surface offers one, so the colours are in the perceptual space FSR 1 wants
+// (an sRGB-only surface upscales in linear light: a little softer, not wrong).
 
 @group(0) @binding(0) var src: texture_2d<f32>;
 
