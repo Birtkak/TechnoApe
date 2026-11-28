@@ -18,6 +18,10 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
   like "Just Enough Items" with Fill [0140, replacing the list of 0139].
 - The viewer works as JEI's: an item's Recipes and its Uses on cards, paged, any item on a card clicked for its
   own (a right click its uses), Back to the card before [0240, the developer 2026-11-26: "have it be like the JEI mod"].
+- The recipes in a window in the middle, as JEI's and GregTech's: rows of recipes to scroll, the stations that make
+  them on its left, clicked for all they make; favourites on the left; JEI's keys [ADR 0278, the developer
+  2026-11-28: "make our JEI more like how it works in mc with things like gregtech", "make everything basically fit
+  more like JEI since they got the design completely right", "make it so u can favourite items on the left"].
 - The crucible is one placed block with a plain window (in, fuel, out, heat); 1100 C top; a furnace works only the
   recipes its heat reaches; a furnace's top heat and recipes are data; moulds last forever; wood is fuel enough for
   copper [0141].
@@ -546,6 +550,43 @@ remembered). Hovering a card's item names it. Fill lays the card in view when it
 `recipes_of`, `uses_of`.
 Alternatives rejected: JEI's R and U keys over any slot (a key while the inventory is open would need its own
 binding; the right click does it); a popup window over the screen (the dock already has the room).
+Amended by ADR 0278: the cards moved out of the dock into the recipe window.
+
+### The recipe window in the middle, stations on its left [ADR 0278, 2026-11-28]
+As JEI's recipe screen (the developer's call above). A click on an item of the item list or the favourites (on a
+crafting screen; creative's click still lifts a stack), any item in the window, or **R** / **U** over any item
+(list, favourites, slot, window) opens a window in the middle between the two docks, over the dimmed inventory, at
+most 680 x 640: its header the item's icon and name, the **Recipes** and **Uses** tabs, **< Back** (32 remembered,
+forgotten when it closes) and **x**; along its top a tab a **category**, its station's icon: the hand's 2 x 2 (a
+grid glyph), the workbench (a grid recipe wider or taller than 2), and a fire for each furnace by the **coolest
+furnace hot enough** for the work (a campfire's tin melt, the crucible's copper; a work no furnace reaches has a
+"?" tab), in that order; down its left the chosen category's **catalysts**, the stations that do it (the workbench
+for the hand's and the bench's; for a fire it and every hotter furnace). Under the tabs the category's name and
+`<` k/n `>`; then its cards as **rows** (as many as fit, the wheel scrolls them, a thin scrollbar): the inputs in
+the recipe's grid (a work's input, second metal and mould in a line), an arrow, the output with its count, the
+station, a work's heat and seconds; on the inventory and workbench screens a **+** at the row's lower right fills
+the grid with that row's recipe (`fill_plan`, the lacking cells red) and closes the window onto it, dim for a bench
+recipe at the 2 x 2. An item on it: a click its recipes, a right click its uses; a station's (a catalyst, a tab
+right clicked, the station on a row) **all its categories make**: a station's Uses are its own uses and every card
+of the categories it is a catalyst of. Esc or a click beside it closes the window, not the inventory; Backspace is
+Back. An item with no recipe says where it comes from, as 0240's card did.
+The item list becomes JEI's ingredient list: the search at its foot, `<` k/n `>` in its title row (the title only
+where it fits beside them), the wheel still scrolls it. **Favourites** (JEI's bookmarks) are docked at the left edge,
+the list's mirror (as many columns as the list, as the room allows, at least one): **A** over any item adds it or
+takes it out; a click there does what it does in the list; kept as item names, one a line, in `favourites.txt`
+beside the settings file (`favs=` names another; unknown names skipped; read and written only where the settings
+are). The inventory window stays centred between the two docks. To make room for a one-wide favourites column at
+1280 x 720 beside the inventory (992 px wide), the list narrows to 4 columns when it must (the setting's own least;
+0234's 5 was the floor).
+Keys: the Keys page's group "Recipes (in the inventory)": `key.recipes` R, `key.uses` U, `key.favourite` A; they
+act only with the inventory open, so sharing a key with a world action (A is Left) is no clash.
+Scripts: `view:<item>` and `uses:<item>` open it, `cat:<k>` a tab, `turn:1` / `turn:-1` its pages, `wheel:<n>` the
+wheel at the pointer, `viewback`, `fill` (the first row in view), `recipes`, `uses`, `favourite` (the keys over the
+pointer), `esc`. `inventory::Shown`, `Cat`, `cat_of`, `catalysts`, `win_layout`, `row_boxes`.
+Alternatives rejected: a work under the first furnace in the file as 0240's card had (the crucible stood for the
+tin melt a campfire does); clicking an item in creative's list opening the window (it lifts a stack; R and U do it);
+scrolling the favourites (shortcut: as many as fit are shown, the rest kept).
+Replaces: 0240's card in the dock, its tabs, pages and Fill button, its station "the first furnace hot enough".
 
 ## Block patterns with parts [0039]
 
@@ -566,6 +607,10 @@ binding; the right click does it); a popup window over the screen (the dock alre
   painting's mean when painted).
 
 ## No longer holds
+
+- 0240's card under the dock's list, with its Recipes and Uses tabs, pages, Back and Fill: the recipe window (ADR 0278).
+- 0240's station of a work, the first furnace in the file hot enough: the coolest one hot enough (ADR 0278).
+- 0234's least of 5 items a row for the list beside the window: 4, to leave the favourites a column (ADR 0278).
 
 - 0074's "a stack is 64 for every block": rock, rubble, ore and gossan stack 16 (0093).
 - 0039's hotbar and "looking at" cubes drawing "8 x 8 noise in the block's colour only": they take the top's and side's

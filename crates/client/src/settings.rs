@@ -217,6 +217,9 @@ acts! {
     Map "map" "Globe map" k(KeyCode::KeyM), "map" "";
     Journal "journal" "Journal" k(KeyCode::KeyJ), "journal" "";
     Guide "guide" "Guide (hold over a thing)" k(KeyCode::KeyG), "" "";
+    Recipes "recipes" "Recipes of the item (inventory)" k(KeyCode::KeyR), "" "";
+    Uses "uses" "Uses of the item (inventory)" k(KeyCode::KeyU), "" "";
+    Favourite "favourite" "Favourite the item (inventory)" k(KeyCode::KeyA), "" "";
     Playtest "playtest" "Playtest menu" k(KeyCode::F10), "f10" "";
     Slot1 "slot1" "Hotbar 1" k(KeyCode::Digit1), "1" "";
     Slot2 "slot2" "Hotbar 2" k(KeyCode::Digit2), "2" "";
@@ -227,6 +230,15 @@ acts! {
     Slot7 "slot7" "Hotbar 7" k(KeyCode::Digit7), "7" "";
     Slot8 "slot8" "Hotbar 8" k(KeyCode::Digit8), "8" "";
     Slot9 "slot9" "Hotbar 9" k(KeyCode::Digit9), "9" "";
+}
+
+/// The inventory's own keys (the recipe window's, JEI's R, U and A) work only while it is open, when the world's
+/// keys do nothing: sharing a key with a world's action is no clash (A is Left and Favourite). The inventory's key
+/// and the guide's work there too.
+fn apart(a: Act, o: Act) -> bool {
+    let screen = |a: Act| matches!(a, Act::Recipes | Act::Uses | Act::Favourite);
+    let both = |a: Act| matches!(a, Act::Inventory | Act::Guide);
+    screen(a) != screen(o) && !both(a) && !both(o)
 }
 
 /// A row of a settings page.
@@ -252,6 +264,7 @@ const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Bucket, Act::Inventory, Act::Pick]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Waypoint, Act::Marks, Act::Map, Act::Journal, Act::Guide, Act::Overlay, Act::Person]),
+    ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite]),
     ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest]),
 ];
 
@@ -396,13 +409,13 @@ impl Settings {
     pub fn key_text(&self, a: Act) -> String {
         let b = self.binds[a as usize];
         let name = |x: Option<Bind>| x.map_or("-".to_string(), |x| x.label());
-        let clash = b.iter().flatten().find_map(|x| self.acts_of(*x).find(|o| *o != a));
+        let clash = b.iter().flatten().find_map(|x| self.acts_of(*x).find(|o| *o != a && !apart(a, *o)));
         let also = clash.map_or(String::new(), |o| format!("  (also {})", ACTS[o as usize].label));
         format!("{:<23}{:<13}{}{also}", ACTS[a as usize].label, name(b[0]), name(b[1]))
     }
     /// A key of `a` is also another action's: the menu shows its row in red.
     pub fn clashes(&self, a: Act) -> bool {
-        self.binds[a as usize].iter().flatten().any(|x| self.acts_of(*x).any(|o| o != a))
+        self.binds[a as usize].iter().flatten().any(|x| self.acts_of(*x).any(|o| o != a && !apart(a, o)))
     }
     /// The keys page: the search, each group's heading and the actions under it that match `query` (a word of
     /// the action that starts with it, or a key named by it; all when it is empty), the defaults.
