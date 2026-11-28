@@ -318,7 +318,10 @@ pub(crate) fn mouse_bind(b: MouseButton) -> Option<Bind> {
 impl App {
     /// The interface's scale, and the screen's size in the interface's own pixels.
     pub(crate) fn ui(&self) -> f32 {
-        self.settings.get(S::UiScale) as f32
+        match self.settings.get(S::UiScale) {
+            0.0 => crate::settings::auto_scale(h()) as f32,
+            v => (v as f32).max(0.5),
+        }
     }
     pub(crate) fn ui_size(&self) -> (f32, f32) {
         (w() as f32 / self.ui(), h() as f32 / self.ui())
@@ -973,6 +976,12 @@ impl App {
             self.world_notes = self.worlds.iter().map(|p| world_note(p)).collect();
         }
         if m != self.menu {
+            // the inventory and the block windows open and close with a swish (2026-11-28)
+            match (self.menu == Some(Menu::Inventory), m == Some(Menu::Inventory)) {
+                (false, true) => _ = self.audio.play("ui.open", None, 1.0, 1.0, false),
+                (true, false) => _ = self.audio.play("ui.close", None, 1.0, 1.0, false),
+                _ => {}
+            }
             self.scroll = 0;
             // the viewer shares this with creative's grid: a block's window opened after scrolling there began
             // rows down its list (ADR 0143's review)

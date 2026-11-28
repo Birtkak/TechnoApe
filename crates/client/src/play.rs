@@ -1319,7 +1319,7 @@ impl App {
                         let lh = nav::local_hour(w, w.time, up);
                         let lm = (lh * 60.0).round() as u32 % (24 * 60);
                         // (past a polar circle in its winter or summer the hour says nothing of the light: it is said)
-                        rows.push(("Here", format!("{:02}:{:02} local sun time, {} ({}){}", lm / 60, lm % 60, nav::season_name(up, w.time, w.sky.year), if up.z >= 0.0 { "north" } else { "south" }, nav::polar(up, w.sky.declination(w.time))), 0));
+                        rows.push(("Here", format!("{:02}:{:02} local sun time, {} ({}){}", lm / 60, lm % 60, nav::season_tag(up, w.time, w.sky.year).0, if up.z >= 0.0 { "north" } else { "south" }, nav::polar(up, w.sky.declination(w.time))), 0));
                     }
                     // Luna's height over this horizon, and her phase by her elongation from Sol
                     let moon_up = if space { None } else { Some(w.up_at(pos).dot((w.from_inertial(bi, w.sky.moon(w.time).centre) - pos).normalize()).clamp(-1.0, 1.0).asin().to_degrees()) };
@@ -2089,14 +2089,16 @@ impl App {
                     marks.push((deg, [1.0, 0.72, 0.25], 2));
                 }
                 let heading = nav::bearing(up, fwd);
-                let text = if self.creative { format!("{}  {}  {:.0} m up", b.name, nav::geo_text(nav::geo(rel, self.meridian(on))), rel.length() - b.radius) } else { b.name.clone() };
-                // the felt temperature at the eye beside the place
-                let text = match &self.sensed.felt {
-                    Some(f) => format!("{text}  {:.1} °C", f.temp),
-                    None => text,
-                };
+                let place = if self.creative { format!("{}  {}  {:.0} m up", b.name, nav::geo_text(nav::geo(rel, self.meridian(on))), rel.length() - b.radius) } else { b.name.clone() };
+                let mut text = vec![(place, [0.85, 0.9, 0.95])];
+                // the felt temperature at the eye beside the place, cold blue to hot red
+                if let Some(f) = &self.sensed.felt {
+                    text.push((format!("{:.1} °C", f.temp), nav::temp_colour(f.temp as f32)));
+                }
                 // and on the home the season where you stand (bugs/2026-11-25_20-12-18): the year is the home's
-                let text = if on == 0 { format!("{text}  {}", nav::season_name(up, wd.time, wd.sky.year)) } else { text };
+                if on == 0 {
+                    text.push(nav::season_tag(up, wd.time, wd.sky.year));
+                }
                 label_y = hud::compass(&mut paint, heading, &marks, &text) + 10.0;
                 // the ground's name beside it (its biome, else its kind of ground or province), looked up only when
                 // the column under the feet changes, faded in over 0.4 s when the name does
@@ -2189,11 +2191,19 @@ impl App {
         if self.flying && !title {
             let s = format!("{} {:.0} m/s", if self.spectator { "Spectator, flying" } else { "Flying" }, self.fly_speed);
             // over the hotbar's right end (hud::layer: its pane ends 268 px right of the middle)
-            paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::PX * 0.75, lh - 110.0, &s, [1.0, 1.0, 1.0, 0.9], hud::PX * 0.75);
+            paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 110.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }
         if self.menu == Some(Menu::Globe) {
             self.menu_boxes = self.globe_draw(&mut paint, lw, lh, p.fwd);
         } else if self.menu == Some(Menu::Inventory) {
+            // a soft tick as the pointer comes onto a slot, an item or a button, as the menus' rows (2026-11-28)
+            let under = self.inv_under();
+            if under != self.inv_lit {
+                self.inv_lit = under;
+                if under.is_some() {
+                    self.audio.play("ui.hover", None, 1.0, 1.0, false);
+                }
+            }
             self.inv_draw(&mut paint, season);
             self.menu_boxes.clear();
         } else if self.menu == Some(Menu::Book) {

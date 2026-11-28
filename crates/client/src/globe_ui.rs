@@ -331,7 +331,7 @@ impl App {
         let ink = [0.85, 0.85, 0.9, 0.95];
         let mut y = y0 + 32.0;
         if none {
-            p.text_px(x0 + 12.0, y, &format!("no air on {}", w.bodies[b].name), ink, hud::PX * 0.75);
+            p.text_px(x0 + 12.0, y, &format!("no air on {}", w.bodies[b].name), ink, hud::SMALL);
             return;
         }
         if let (Some(a), Some(z)) = (bar.first(), bar.last()) {
@@ -475,7 +475,7 @@ impl App {
             if let Some((x, y)) = at(pos - body.centre) {
                 p.rect(x - 3.0, y - 3.0, 6.0, 6.0, [0.0, 0.0, 0.0, 0.8], 0);
                 p.rect(x - 2.0, y - 2.0, 4.0, 4.0, [1.0, 1.0, 1.0, 1.0], 0);
-                p.text_px(x + 6.0, y - 6.0, &o.name, [1.0, 1.0, 1.0, 0.85], hud::PX * 0.75);
+                p.text_px(x + 6.0, y - 6.0, &o.name, [1.0, 1.0, 1.0, 0.85], hud::SMALL);
             }
         }
         // the waypoints (K hides them)
@@ -485,7 +485,7 @@ impl App {
                     let c = nav::COLOURS[wp.colour % nav::COLOURS.len()];
                     hud::icon(p, x + 1.5, y + 1.5, 8.0, wp.icon, [0.0, 0.0, 0.0, 0.8]);
                     hud::icon(p, x, y, 8.0, wp.icon, [c[0], c[1], c[2], 1.0]);
-                    p.text_px(x + 11.0, y - 6.0, &wp.name, [c[0], c[1], c[2], 0.95], hud::PX * 0.75);
+                    p.text_px(x + 11.0, y - 6.0, &wp.name, [c[0], c[1], c[2], 0.95], hud::SMALL);
                 }
             }
         }
@@ -507,7 +507,7 @@ impl App {
                 }
                 p.rect(x - 9.0, y - 9.0, 18.0, 18.0, [0.0, 0.0, 0.0, 0.7], 0);
                 hud::icon(p, x, y, 8.0, 3, [1.0, 0.85, 0.2, 1.0]);
-                p.text_px(x + 12.0, y + 6.0, "you", [1.0, 0.85, 0.2, 0.95], hud::PX * 0.75);
+                p.text_px(x + 12.0, y + 6.0, "you", [1.0, 0.85, 0.2, 0.95], hud::SMALL);
             }
         }
         if sys {
@@ -517,8 +517,8 @@ impl App {
             for (d, l) in dots.iter().zip(globe::labels(&dots, &names, width)) {
                 if let Some(l) = l.filter(|_| on_screen(d.x, d.y, d.r)) {
                     let (x, y) = ((d.x + d.r) as f32 + 5.0, d.y as f32 - 6.0);
-                    p.text_px(x + 1.0, y + 1.0, &l, [0.0, 0.0, 0.0, 0.8], hud::PX * 0.75);
-                    p.text_px(x, y, &l, [0.92, 0.92, 0.96, 0.95], hud::PX * 0.75);
+                    p.text_px(x + 1.0, y + 1.0, &l, [0.0, 0.0, 0.0, 0.8], hud::SMALL);
+                    p.text_px(x, y, &l, [0.92, 0.92, 0.96, 0.95], hud::SMALL);
                 }
             }
             // every player: under each body's ball who is on it (the focused globe marks its own when it is large),
@@ -532,7 +532,7 @@ impl App {
                 let (x, y) = (d.x as f32 - 3.0, (d.y + d.r) as f32 + 6.0);
                 p.rect(x - 1.0, y - 1.0, 8.0, 8.0, [0.0, 0.0, 0.0, 0.8], 0);
                 p.rect(x, y, 6.0, 6.0, ink, 0);
-                p.text_px(x + 10.0, y - 1.0, &t, ink, hud::PX * 0.75);
+                p.text_px(x + 10.0, y - 1.0, &t, ink, hud::SMALL);
             }
             let c = w.pose(b, w.time).centre;
             let xy = |pos: DVec3| {
@@ -547,7 +547,7 @@ impl App {
                 let (x, y) = xy(self.me.pos);
                 p.rect(x - 7.0, y - 7.0, 14.0, 14.0, [0.0, 0.0, 0.0, 0.6], 0);
                 hud::icon(p, x, y, 6.0, 3, [1.0, 0.85, 0.2, 1.0]);
-                p.text_px(x - 8.0, y + 10.0, "you", [1.0, 0.85, 0.2, 0.95], hud::PX * 0.75);
+                p.text_px(x - 8.0, y + 10.0, "you", [1.0, 0.85, 0.2, 0.95], hud::SMALL);
             }
         }
         // the buttons (the focused body's lit), the body's name, and the place under the pointer in the compass's

@@ -11,9 +11,9 @@ pub fn geo(rel: DVec3, zero: DVec3) -> (f64, f64) {
     (lat, (lon + 540.0).rem_euclid(360.0) - 180.0)
 }
 
-/// "12.4 N 48.1 E".
+/// "12.4° N 48.1° E".
 pub fn geo_text((lat, lon): (f64, f64)) -> String {
-    format!("{:.1} {} {:.1} {}", lat.abs(), if lat < 0.0 { "S" } else { "N" }, lon.abs(), if lon < 0.0 { "W" } else { "E" })
+    format!("{:.1}° {} {:.1}° {}", lat.abs(), if lat < 0.0 { "S" } else { "N" }, lon.abs(), if lon < 0.0 { "W" } else { "E" })
 }
 
 /// North and east along the ground where up is `up`; at a pole, where north has no meaning, the body's +x.
@@ -184,7 +184,34 @@ pub fn phase_name(elong: f64) -> &'static str {
     PHASES[((elong.rem_euclid(360.0) + 22.5) / 45.0) as usize % 8]
 }
 
-pub use engine::sky::season_name;
+
+
+/// The season as the compass says it (the developer, 2026-11-28: "make more sense"): early, mid or late in its
+/// third of the quarter, in the season's colour (spring green, summer gold, autumn orange, winter ice); near the
+/// equator, where `season_at` gives none, "Tropics".
+pub fn season_tag(up: DVec3, t: f64, year: f64) -> (String, [f32; 3]) {
+    let (q, s) = engine::sky::season_at(up, t, year);
+    if s <= 0.0 {
+        return ("Tropics, no seasons".into(), [0.55, 0.88, 0.78]);
+    }
+    let k = q as usize % 4;
+    let part = ["Early", "Mid", "Late"][((q.fract() * 3.0) as usize).min(2)];
+    let colour = [[0.55, 0.92, 0.45], [1.0, 0.84, 0.35], [0.96, 0.58, 0.26], [0.68, 0.86, 1.0]][k];
+    (format!("{part} {}", engine::sky::SEASONS[k]), colour)
+}
+
+/// A felt temperature's colour (degrees C; the developer, 2026-11-28): a dark blue at -25 and under, brightening to
+/// 10, a neutral grey from 10 to 30, then warming to a bright deep red at 45 and over.
+pub fn temp_colour(c: f32) -> [f32; 3] {
+    const STOPS: [(f32, [f32; 3]); 6] = [(-25.0, [0.16, 0.3, 0.95]), (0.0, [0.38, 0.58, 1.0]), (10.0, [0.78, 0.8, 0.83]), (30.0, [0.78, 0.8, 0.83]), (37.0, [1.0, 0.5, 0.25]), (45.0, [0.95, 0.1, 0.1])];
+    let k = STOPS.iter().position(|s| c < s.0).unwrap_or(STOPS.len());
+    if k == 0 || k == STOPS.len() {
+        return STOPS[k.min(STOPS.len() - 1)].1;
+    }
+    let ((a, ca), (b, cb)) = (STOPS[k - 1], STOPS[k]);
+    let f = (c - a) / (b - a);
+    [0, 1, 2].map(|i| ca[i] + (cb[i] - ca[i]) * f)
+}
 
 /// The local solar time at body-frame direction `up` on the home, hours 0 to 24 (12 when Sol is due south or north).
 /// Sol as the world poses the home (ADR 0177); the same angle as `Sky::hour_angle`, since body 0's pose is
@@ -281,8 +308,18 @@ mod tests {
         let up = DVec3::Y;
         let (h0, h1) = (local_hour(&w, 0.0, up), local_hour(&w, engine::sky::DAY / 24.0, up));
         assert!(((h1 - h0).rem_euclid(24.0) - 1.0).abs() < 0.05, "{h0} {h1}");
-        assert_eq!(season_name(DVec3::Z, 1.0, s.year), "spring");
-        assert_eq!(season_name(DVec3::X, 1.0, s.year), "no season", "the equator has none");
+        assert_eq!(engine::sky::season_name(DVec3::Z, 1.0, s.year), "spring");
+        assert_eq!(engine::sky::season_name(DVec3::X, 1.0, s.year), "no season", "the equator has none");
+        // the compass's words: the season's third, and the tropics said as such
+        assert_eq!(season_tag(DVec3::Z, 1.0, s.year).0, "Early spring");
+        assert_eq!(season_tag(DVec3::Z, s.year * 0.12, s.year).0, "Mid spring");
+        assert_eq!(season_tag(-DVec3::Z, s.year * 0.2, s.year).0, "Late autumn", "the south half a year on");
+        assert_eq!(season_tag(DVec3::X, 1.0, s.year).0, "Tropics, no seasons");
+        // cold is blue, warm gold, hot red, and between them it runs smoothly
+        let (cold, hot) = (temp_colour(-30.0), temp_colour(50.0));
+        assert!(cold[2] > 0.9 && cold[0] < 0.2 && hot[0] > 0.9 && hot[1] < 0.15, "{cold:?} {hot:?}");
+        assert!([10.0, 20.0, 30.0].iter().all(|&c| temp_colour(c) == [0.78, 0.8, 0.83]), "grey from 10 to 30");
+        assert!((temp_colour(5.0)[0] - (0.38 + 0.78) / 2.0).abs() < 1e-5, "smooth between");
     }
 
     #[test]
@@ -323,8 +360,8 @@ mod tests {
         assert!(near(geo(-DVec3::X, zero), (0.0, 90.0)));
         assert!(near(geo(DVec3::X, zero), (0.0, -90.0)));
         assert!(near(geo(DVec3::new(0.0, -1.0, 1.0), zero), (45.0, 180.0)) || near(geo(DVec3::new(0.0, -1.0, 1.0), zero), (45.0, -180.0)));
-        assert_eq!(geo_text((-12.44, 48.06)), "12.4 S 48.1 E");
-        assert_eq!(geo_text((0.0, -179.96)), "0.0 N 180.0 W");
+        assert_eq!(geo_text((-12.44, 48.06)), "12.4° S 48.1° E");
+        assert_eq!(geo_text((0.0, -179.96)), "0.0° N 180.0° W");
         // standing on +y: north is +z, east is -x
         let up = DVec3::Y;
         assert!((bearing(up, DVec3::Z) - 0.0).abs() < 1e-9);

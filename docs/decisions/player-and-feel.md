@@ -675,6 +675,22 @@ server's map is a plain loading screen (the logo, what, the stage, a bar), no me
 - Open: the globe map waits for the bake (`worldgen-plan.md`) and the attitude ball for the jetpack [0030]; the look has
   no settings yet (the Interface page) [0030].
 
+## Interface scale Auto, clearer words and UI sounds [0274, 2026-11-28]
+The developer: "text can be a small bit bigger", "add GUI scale setting like in minecraft", "make gui scale auto by
+default", "find more text to colour code or have make more sense thing like the seasons". The interface scale gains
+**Auto** and has it by default: the window's height over 1080 to the nearest half, never under 1 (1080p 100 %, 1440p
+150 %, 4K 200 %), so the pixel font keeps whole pixels; a settings file still at the old default 100 % moves to Auto
+(file version 3). Small text (hints, tooltips' lines, the viewer's) is drawn at whole font pixels, as large as body
+text (`hud::SMALL`); the compass's in-between winds stay smaller. A window's hint wraps to the panel's width. Colour
+carries meaning: the felt temperature dark blue when cold, grey from 10 to 30 °C, a bright deep red when hot (`nav::temp_colour`), the season early, mid or late in its
+own colour, the tropics said as such (`nav::season_tag`), a furnace's heat as glowing metal, a tool's wear green, gold,
+red, a furnace's work green when working and red when too cold, its fire red in its last 5 s; Terra's name a deeper green. Words say what they
+mean: "Uses left: 34 / 40", "Worn: +27 slots", "Needs a workbench", degrees with their sign. The inventory sounds:
+a soft tick on hovering a slot or button, a knock up on a lift, down on a set-down, a swish open and closed, a tick on
+the viewer's buttons (`data/sounds.toml` `ui.*`). The research behind it: `docs/research/ui-attention.md`.
+Alternatives rejected: Auto in whole steps only (1440p would get 100 % or 200 %); a scale by width (an ultrawide
+screen would draw a giant HUD).
+
 ## The playtest menu (F10)
 
 - Action `playtest`: the clock goes to the row's moment with `/time set`, the player to where it is seen with `Move`,

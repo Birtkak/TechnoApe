@@ -26,9 +26,9 @@ const SEP: f32 = 20.0;
 const APE_W: f32 = 196.0;
 const APE_H: f32 = 196.0;
 /// The hints' text size, and each screen's (short enough to fit its window).
-const HINT_PX: f32 = hud::PX * 0.75;
-const HINT_SURVIVAL: &str = "Click: lift, put    Right click: half, one    Shift-click: across, take all made    Click outside: throw";
-const HINT_BLOCK: &str = "Click: lift  Right: half  Shift: across  Outside: throw";
+const HINT_PX: f32 = hud::SMALL;
+const HINT_SURVIVAL: &str = "Click: lift, put   Right: half, one   Shift: across, take all   Outside: throw";
+const HINT_BLOCK: &str = "Click: lift  Right: half  Shift: across";
 /// The crafting grid's room with its arrow and output: the workbench's 3 x 3 (also a furnace's top part's
 /// width), the inventory's 2 x 2.
 const CRAFT_W: f32 = 3.0 * (SIZE + GAP) - GAP + 34.0 + SIZE;
@@ -50,14 +50,14 @@ pub(crate) fn viewer_cols(right: f32, x: f32) -> f64 {
 }
 const TEXT_LINES: usize = 5;
 /// The card's small text: its tabs, pages and Back.
-const CARD_PX: f32 = hud::PX * 0.75;
+const CARD_PX: f32 = hud::SMALL;
 const TEXT_LH: f32 = 18.0;
 /// A block window: the room between its own part's inset and the player's slots under it.
 const OWN_GAP: f32 = 12.0;
 /// The dark inset behind a block window's own part, and how far it reaches round it.
 const INSET: [f32; 4] = [0.0, 0.01, 0.03, 0.45];
 const INSET_PAD: f32 = 4.0;
-const HINT_CREATIVE: &str = "Click: a stack  Right: one  Shift: to hotbar  Wheel: more";
+const HINT_CREATIVE: &str = "Click: stack  Right: one  Shift: hotbar  Wheel: more";
 
 /// Which window is open: creative's grid, survival's own inventory, or a block's window (the developer,
 /// 2026-11-17: a block's window apart from the inventory). A block's window is its own top part over the pack's
@@ -190,7 +190,8 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
         Screen::Inventory => (APE_W + SEP + wide + SEP + CRAFT2_W, pack_h),
         _ => (wide, INSET_PAD + th + INSET_PAD + OWN_GAP + rows_h + HEAD + SIZE),
     };
-    let (pw, ph) = (iw + 2.0 * PAD, TITLE_H + ih + 18.0 + 8.0 * HINT_PX + 18.0);
+    let hints = hint_lines(screen, iw).len() as f32;
+    let (pw, ph) = (iw + 2.0 * PAD, TITLE_H + ih + 18.0 + hints * 10.0 * HINT_PX - 2.0 * HINT_PX + 14.0);
     // the viewer's width and the height its parts need
     let pw3 = 3.0 * (PSIZE + VGAP) - VGAP;
     // as many items a row as asked, as many as fit beside the window at the least 5 (the window is never drawn
@@ -295,8 +296,9 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     for k in 0..items::HOTBAR {
         l.spots.push((Holder::Ape, k as u16, [hx + k as f32 * step, hot_y, SIZE, SIZE]));
     }
-    let hint = hint_of(screen);
-    l.hint = [x0, ct + ih + 18.0, hint.chars().count() as f32 * hud::ADV * HINT_PX, 8.0 * HINT_PX];
+    let hints = hint_lines(screen, iw);
+    let hw = hints.iter().map(|h| h.chars().count()).max().unwrap_or(0) as f32 * hud::ADV * HINT_PX;
+    l.hint = [x0, ct + ih + 18.0, hw, hints.len() as f32 * 10.0 * HINT_PX - 2.0 * HINT_PX];
     l
 }
 
@@ -335,12 +337,27 @@ fn the_inventory_fades_in_rising_and_then_stands_whole() {
 
 /// A section's heading at (x, y) (over the slots at y) with a hairline of the accent on from it to `right`.
 fn rule(p: &mut hud::Paint, x: f32, y: f32, s: &str, right: f32) {
-    let px = hud::PX * 0.75;
+    let px = hud::SMALL;
     p.text_px(x, y - 18.0, &s.to_uppercase(), [CYAN[0], CYAN[1], CYAN[2], 0.85], px);
     let from = x + s.chars().count() as f32 * hud::ADV * px + 10.0;
     if right > from {
         p.rect(from, y - 13.0, right - from, 1.0, [CYAN[0], CYAN[1], CYAN[2], 0.18], 0);
     }
+}
+
+/// The hint's lines for a window `w` UI pixels wide: its parts (split at a double space) as many to a line as fit.
+fn hint_lines(screen: Screen, w: f32) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for part in hint_of(screen).split("  ").map(str::trim).filter(|s| !s.is_empty()) {
+        match lines.last_mut() {
+            Some(l) if (l.chars().count() + 3 + part.chars().count()) as f32 * hud::ADV * HINT_PX <= w => {
+                l.push_str("   ");
+                l.push_str(part);
+            }
+            _ => lines.push(part.to_string()),
+        }
+    }
+    lines
 }
 
 fn hint_of(screen: Screen) -> &'static str {
@@ -733,6 +750,18 @@ impl App {
         v
     }
 
+    /// The part of the inventory's screen under the pointer that a click does something on: a slot, an item of
+    /// the viewer or on its card, a tab, a page's arrow, Back, Fill, a cast, the output.
+    pub(crate) fn inv_under(&self) -> Option<[f32; 4]> {
+        let l = self.inv_layout();
+        let p = self.inv_pointer(&l);
+        let back = self.recipe_view.can_go_back().then_some(l.back);
+        let pages = (self.recipe_view.cards().len() > 1).then_some(l.pages).into_iter().flatten();
+        let parts = l.spots.iter().map(|s| s.2).chain(l.list.iter().map(|v| v.1)).chain(self.card_slots(&l).into_iter().map(|v| v.0));
+        let parts = parts.chain(l.card_tabs).chain(pages).chain(back).chain([l.fill, l.out]).chain(l.tabs.iter().copied()).chain(l.casts.iter().copied());
+        parts.filter(|b| b[2] > 0.0).find(|b| inside(*b, p))
+    }
+
     /// The nearest pile in reach of the feet, if any.
     pub(crate) fn pile_near(&self) -> Option<Block> {
         let me = self.me.pos;
@@ -811,15 +840,25 @@ impl App {
         }
         if let Some(k) = l.tabs.iter().position(|b| inside(*b, p)) {
             (self.inv_tab, self.inv_scroll, self.dock_scroll) = (k, 0, 0);
+            self.audio.play("ui.tick", None, 1.0, 1.0, false);
             return;
         }
         // the viewer's search field takes the keys until a click elsewhere (creative: until a tab is chosen, its
         // grid showing what is found meanwhile)
         if inside(l.search, p) {
             (self.inv_tab, self.inv_scroll, self.dock_scroll) = (SEARCH, 0, 0);
+            self.audio.play("ui.tick", None, 1.0, 1.0, false);
             return;
         }
         // the viewer's card (JEI's): its tabs, its pages, Back, and any item on it (its recipes, a right click its uses)
+        let card = self.card_slots(&l);
+        let pages = (self.recipe_view.cards().len() > 1).then_some(l.pages).into_iter().flatten();
+        let back = self.recipe_view.can_go_back().then_some(l.back);
+        // creative's list lifts a stack (its own sound) instead
+        let list = l.list.iter().map(|v| v.1).filter(|_| self.screen() != Screen::Creative);
+        if l.card_tabs.into_iter().chain(pages).chain(back).chain(list).chain(card.iter().map(|v| v.0)).any(|b| inside(b, p)) {
+            self.audio.play("ui.tick", None, 1.0, 1.0, false);
+        }
         if let Some(k) = l.card_tabs.iter().position(|b| inside(*b, p)) {
             if let Some(i) = self.recipe_view.item {
                 self.recipe_view.show(i, k == 1);
@@ -853,15 +892,18 @@ impl App {
             // right click: one; shift: into the slots); a stack held is let go there, one of the slots' gone
             self.recipe_view.show(id, false);
             match self.lifted.take() {
-                Some((fh, fi, n)) if fh != Holder::Grid => self.send_items((fh, fi), (Holder::Grid, 0), n),
+                Some((fh, fi, n)) if fh != Holder::Grid => self.put_items((fh, fi), (Holder::Grid, 0), n),
                 Some(_) => {}
                 None if shift => {
                     let st = Stack::new(id, ITEMS.stack(id));
                     if let Some(to) = self.across(Holder::Grid, id, st) {
-                        self.send_items((Holder::Grid, id), to, st.n);
+                        self.put_items((Holder::Grid, id), to, st.n);
                     }
                 }
-                None => self.lifted = Some((Holder::Grid, id, if right { 1 } else { ITEMS.stack(id) })),
+                None => {
+                    self.lifted = Some((Holder::Grid, id, if right { 1 } else { ITEMS.stack(id) }));
+                    self.audio.play("ui.pick", None, 1.0, 1.0, false);
+                }
             }
             return;
         }
@@ -894,33 +936,35 @@ impl App {
                 let Some(st) = self.slot_at(h, i) else { return };
                 if shift {
                     if let Some(to) = self.across(h, i, st) {
-                        self.send_items((h, i), to, st.n);
+                        self.put_items((h, i), to, st.n);
                     }
                 } else {
                     let n = if h == Holder::Grid && right { 1 } else if right { st.n.div_ceil(2) } else { st.n };
                     self.lifted = Some((h, i, n));
+                    self.audio.play("ui.pick", None, 1.0, 1.0, false);
                 }
             }
             (Some((fh, fi, n)), Some((h, i))) => {
                 let k = if right { 1 } else { n };
                 if (fh, fi) == (h, i) {
                     self.lifted = None;
+                    self.audio.play("ui.put", None, 1.0, 1.0, false);
                     return;
                 }
                 if h == Holder::Grid {
                     // put into creative's grid: gone (a stack lifted from the grid is only let go)
                     if fh != Holder::Grid {
-                        self.send_items((fh, fi), (Holder::Grid, 0), n);
+                        self.put_items((fh, fi), (Holder::Grid, 0), n);
                     }
                     self.lifted = None;
                     return;
                 }
-                self.send_items((fh, fi), (h, i), k);
+                self.put_items((fh, fi), (h, i), k);
                 self.lifted = (right && n > 1).then_some((fh, fi, n - 1));
             }
             (Some((fh, fi, n)), None) if !inside(l.panel, p) && !inside(l.dock, p) => {
                 let k = if right { 1 } else { n };
-                self.send_items((fh, fi), (Holder::Ground, 0), k);
+                self.put_items((fh, fi), (Holder::Ground, 0), k);
                 self.lifted = (right && n > 1).then_some((fh, fi, n - 1));
             }
             _ => {}
@@ -957,6 +1001,12 @@ impl App {
 
     /// Sends a move and shows it at once: the ape's own slots with the server's rule; a pile's change comes
     /// with the server's answer (shortcut: piles are not predicted, they are a tick away).
+    /// `send_items` from a click of the inventory's: with the set-down's sound.
+    fn put_items(&mut self, from: (Holder, u16), to: (Holder, u16), n: u16) {
+        self.audio.play("ui.put", None, 1.0, 1.0, false);
+        self.send_items(from, to, n);
+    }
+
     pub(crate) fn send_items(&mut self, from: (Holder, u16), to: (Holder, u16), n: u16) {
         // its own seq: one `Done` clears one move (a shared one cleared two, and the second snapped back a tick)
         let seq = self.pred.fresh();
@@ -1054,9 +1104,9 @@ impl App {
         };
         p.text_px(px0 + PAD + 14.0, py0 + 13.0, &title, [1.0; 4], hud::PX * 1.5);
         p.rect(px0 + PAD, py0 + TITLE_H - 6.0, pw - 2.0 * PAD, 1.0, [CYAN[0], CYAN[1], CYAN[2], 0.25], 0);
-        let head = |p: &mut hud::Paint, x: f32, y: f32, s: &str| p.text_px(x, y - 18.0, &s.to_uppercase(), [CYAN[0], CYAN[1], CYAN[2], 0.85], hud::PX * 0.75);
+        let head = |p: &mut hud::Paint, x: f32, y: f32, s: &str| p.text_px(x, y - 18.0, &s.to_uppercase(), [CYAN[0], CYAN[1], CYAN[2], 0.85], hud::SMALL);
         let dim = [0.55, 0.62, 0.7, 0.9];
-        let small = hud::PX * 0.75;
+        let small = hud::SMALL;
         for (k, b) in l.tabs.iter().enumerate() {
             let on = k == self.inv_tab;
             let name = TABS[k];
@@ -1186,15 +1236,15 @@ impl App {
             let guide = self.guide_tip(s.item);
             let more = if h == Holder::Ground {
                 Some(match (self.crafting() || on_card, RECIPES.making(s.item).is_some() || RECIPES.work_making(s.item).is_some()) {
-                    (false, _) => "click: a stack  right: one  shift: to the slots".to_string(),
-                    (true, true) => "click: recipes  right: uses".to_string(),
-                    (true, false) => "click: where it comes from  right: uses".to_string(),
+                    (false, _) => "Click: a stack  Right: one  Shift: to the slots".to_string(),
+                    (true, true) => "Click: recipes  Right: uses".to_string(),
+                    (true, false) => "Click: where it comes from  Right: uses".to_string(),
                 })
             } else {
                 tip(h, s)
             };
             // the row's own lines (its `tip`, each in its colour), then what the slot says
-            let lines: Vec<([f32; 4], &str)> = ITEMS.tip(s.item).iter().map(|t| items::tip_line(t)).map(|(c, t)| ([c[0], c[1], c[2], 1.0], t)).chain(more.as_deref().map(|m| (dim, m))).chain(guide.as_deref().map(|g| ([1.0, 0.82, 0.35, 1.0], g))).collect();
+            let lines: Vec<([f32; 4], &str)> = ITEMS.tip(s.item).iter().map(|t| items::tip_line(t)).map(|(c, t)| ([c[0], c[1], c[2], 1.0], t)).chain(more.as_deref().map(|m| (wear_colour(s).unwrap_or(dim), m))).chain(guide.as_deref().map(|g| ([1.0, 0.82, 0.35, 1.0], g))).collect();
             let w = lines.iter().map(|l| l.1.chars().count() as f32 * hud::ADV * small).fold(hud::text_width(name), f32::max) + 20.0;
             let th = hud::LINE + 8.0 + 16.0 * lines.len() as f32;
             let (x, y) = tip_place(b, w, th, room);
@@ -1208,15 +1258,16 @@ impl App {
                 p.text_px(x + 10.0, y + hud::LINE + 4.0 + 16.0 * k as f32, m, *c, small);
             }
         }
-        let hint = hint_of(self.screen());
-        p.text_px(l.hint[0], l.hint[1], hint, [0.62, 0.72, 0.82, 0.8], HINT_PX);
+        for (k, h) in hint_lines(self.screen(), l.hint[2] + 0.5).iter().enumerate() {
+            p.text_px(l.hint[0], l.hint[1] + k as f32 * 10.0 * HINT_PX, h, [0.62, 0.72, 0.82, 0.8], HINT_PX);
+        }
     }
 
     /// A window's crafting part: the grid's heading, its arrow and output (what the cells hold now); a furnace's
     /// window instead (`furnace_draw`). A new block window's kind draws its top part here.
     fn top_draw(&self, p: &mut hud::Paint, l: &Layout, season: (f64, f64), pointer: (f32, f32)) {
-        let head = |p: &mut hud::Paint, x: f32, y: f32, s: &str| p.text_px(x, y - 18.0, &s.to_uppercase(), [CYAN[0], CYAN[1], CYAN[2], 0.85], hud::PX * 0.75);
-        let (small, dim) = (hud::PX * 0.75, [0.55, 0.62, 0.7, 0.9]);
+        let head = |p: &mut hud::Paint, x: f32, y: f32, s: &str| p.text_px(x, y - 18.0, &s.to_uppercase(), [CYAN[0], CYAN[1], CYAN[2], 0.85], hud::SMALL);
+        let (small, dim) = (hud::SMALL, [0.55, 0.62, 0.7, 0.9]);
         if self.furnace.is_some() {
             return self.furnace_draw(p, l, season, pointer);
         }
@@ -1252,7 +1303,7 @@ impl App {
     /// its lines under it.
     /// shortcut: a "hold to analyze" explainer for complicated items would stand in the recipe's lines.
     fn viewer_draw(&self, p: &mut hud::Paint, l: &Layout, season: (f64, f64), pointer: (f32, f32)) {
-        let (small, dim) = (hud::PX * 0.75, [0.55, 0.62, 0.7, 0.9]);
+        let (small, dim) = (hud::SMALL, [0.55, 0.62, 0.7, 0.9]);
         let faint = [0.55, 0.62, 0.7, 0.6];
         let three = self.bench.is_some();
         // its room, opaque, and a hairline of the accent down its left edge; the title row as the window's
@@ -1378,14 +1429,15 @@ impl App {
                     Card::Craft(k) => {
                         let r = &RECIPES.rows[k];
                         let need = r.bench() && !three;
-                        lines.push((if r.bench() { "on a workbench" } else { "by hand, 2 x 2" }.into(), if need { [1.0, 0.55, 0.45, 0.95] } else { faint }));
+                        lines.push((if need { "Needs a workbench" } else if r.bench() { "At a workbench" } else { "By hand, 2 x 2" }.into(), if need { [1.0, 0.55, 0.45, 0.95] } else { faint }));
                         fill = Some(!need);
                     }
                     Card::Work(k) => {
                         let w = &RECIPES.works[k];
-                        let at = RECIPES.furnaces.iter().filter(|f| f.top >= w.heat).map(|f| ITEMS.name(f.block)).next().unwrap_or("no furnace yet");
-                        lines.push((format!("in a {at}{}", if w.mould.is_some() { ", mould kept" } else { "" }), dim));
-                        lines.push((format!("at {:.0} C, {:.0} s", w.heat, w.secs), faint));
+                        let at = RECIPES.furnaces.iter().filter(|f| f.top >= w.heat).map(|f| ITEMS.name(f.block)).next();
+                        let line = at.map_or("No furnace gets this hot yet".into(), |at| format!("In a {at}{}", if w.mould.is_some() { ", the mould kept" } else { "" }));
+                        lines.push((format!("{:.0} °C, {:.0} s", w.heat, w.secs), glow_colour(w.heat)));
+                        lines.push((line, if at.is_some() { dim } else { [1.0, 0.55, 0.45, 0.95] }));
                     }
                 }
             }
@@ -1416,8 +1468,8 @@ impl App {
     /// needs it, and the casts to choose from (the chosen one lit, its ingots under it).
     fn furnace_draw(&self, p: &mut hud::Paint, l: &Layout, season: (f64, f64), pointer: (f32, f32)) {
         use engine::furnace::{FUEL, IN, IN2, MOULD};
-        let head = |p: &mut hud::Paint, x: f32, y: f32, s: &str| p.text_px(x, y - 18.0, &s.to_uppercase(), [CYAN[0], CYAN[1], CYAN[2], 0.85], hud::PX * 0.75);
-        let (small, dim, faint) = (hud::PX * 0.75, [0.55, 0.62, 0.7, 0.9], [0.55, 0.62, 0.7, 0.6]);
+        let head = |p: &mut hud::Paint, x: f32, y: f32, s: &str| p.text_px(x, y - 18.0, &s.to_uppercase(), [CYAN[0], CYAN[1], CYAN[2], 0.85], hud::SMALL);
+        let (small, dim, faint) = (hud::SMALL, [0.55, 0.62, 0.7, 0.9], [0.55, 0.62, 0.7, 0.6]);
         let (Some((_, f)), Some((def, casts))) = (self.furnace.as_ref(), self.furnace_def()) else { return };
         let spot = |k: usize| l.spots.iter().find(|s| matches!(s.0, Holder::Furnace(_)) && s.1 as usize == k).map_or([0.0; 4], |s| s.2);
         let (i, j, m, u) = (spot(IN), spot(IN2), spot(MOULD), spot(FUEL));
@@ -1436,18 +1488,30 @@ impl App {
             p.rect(ax + aw + k * 1.6, ay - 6.0 + k * 1.2, 1.6, 12.0 - k * 2.4, if done >= 1.0 { [1.0, 0.6, 0.25, 0.95] } else { [CYAN[0], CYAN[1], CYAN[2], 0.6] }, 0);
         }
         let doing = match want {
-            Some(w) if f.heat >= w.heat => format!("{} {:.0} %", ITEMS.name(w.out.0), done * 100.0),
-            Some(w) => format!("{}: needs {:.0} C", ITEMS.name(w.out.0), w.heat),
-            None if f.slots[IN].or(f.slots[IN2]).is_some_and(|s| RECIPES.works.iter().any(|w| w.mould.is_some() && w.input.0 == s.item)) => "choose a cast below".into(),
-            None => "nothing to work".into(),
+            Some(w) if f.heat >= w.heat => format!("Working {:.0} %", done * 100.0),
+            Some(w) => format!("Needs {:.0} °C", w.heat),
+            None if f.slots[IN].or(f.slots[IN2]).is_some_and(|s| RECIPES.works.iter().any(|w| w.mould.is_some() && w.input.0 == s.item)) => "Choose a cast below".into(),
+            None => "Nothing to work".into(),
         };
         // under the in and mould slots: beside the arrow it ran over the out slot and the window's edge
-        p.text_px(i[0], i[1] + SIZE + 8.0, &doing, dim, small);
+        // working: green; too cold for the work: red
+        let doing_c = match want {
+            Some(w) if f.heat >= w.heat => [0.55, 0.9, 0.5, 1.0],
+            Some(_) => [1.0, 0.55, 0.45, 1.0],
+            None => dim,
+        };
+        p.text_px(i[0], i[1] + SIZE + 8.0, &doing, doing_c, small);
         // the fire beside the fuel: its seconds left, or out
         // (short: the mould slot stands at the row's end)
-        let fire = if f.burning() { format!("fire {:.0} s left", f.burn.ceil()) } else { "fire out".into() };
-        p.text_px(u[0] + SIZE + 14.0, u[1] + 6.0, &fire, if f.burning() { [1.0, 0.7, 0.35, 1.0] } else { faint }, small);
-        p.text_px(u[0] + SIZE + 14.0, u[1] + 26.0, &format!("{:.0} C of {:.0}", f.heat, def.top), [1.0; 4], small);
+        let fire = if f.burning() { format!("Fire {:.0} s", f.burn.ceil()) } else { "Fire out".into() };
+        // the fire's seconds orange, the last five red; out red when there is work waiting, else faint
+        let fire_c = match (f.burning(), f.burn < 5.0, want.is_some()) {
+            (true, false, _) => [1.0, 0.7, 0.35, 1.0],
+            (true, true, _) | (false, _, true) => [1.0, 0.45, 0.38, 1.0],
+            (false, _, false) => faint,
+        };
+        p.text_px(u[0] + SIZE + 14.0, u[1] + 6.0, &fire, fire_c, small);
+        p.text_px(u[0] + SIZE + 14.0, u[1] + 26.0, &format!("{:.0} °C", f.heat), glow_colour(f.heat), small);
         // the heat's bar, marked at what the work needs
         let h = l.heat;
         p.rect(h[0], h[1], h[2], h[3], [1.0, 1.0, 1.0, 0.08], 0);
@@ -1456,7 +1520,7 @@ impl App {
         if let Some(w) = want {
             let x = h[0] + h[2] * share(w.heat);
             p.rect(x - 1.0, h[1] - 4.0, 2.0, h[3] + 8.0, [1.0; 4], 0);
-            p.text_px((x - 50.0).max(h[0]), h[1] - 16.0, &format!("{:.0} C", w.heat), faint, small);
+            p.text_px((x - 50.0).max(h[0]), h[1] - 16.0, &format!("{:.0} °C", w.heat), glow_colour(w.heat), small);
         }
         // the casts, each shape once, drawn as the row the metal in an input slot would run (else the first)
         let chosen = f.choice.as_deref().and_then(|c| RECIPES.shape(c));
@@ -1524,8 +1588,8 @@ impl App {
             hud::wear_bar(p, x + 2.0, y + size, size - 4.0, left);
         } else if count && s.n > 1 {
             let t = s.n.to_string();
-            let px = hud::PX * 0.75;
-            p.text_px(x + size + 2.0 - t.len() as f32 * hud::ADV * px, y + size - 8.0, &t, [1.0; 4], px);
+            let px = hud::SMALL;
+            p.text_px(x + size + 2.0 - t.len() as f32 * hud::ADV * px, y + size + 4.0 - 8.0 * px, &t, [1.0; 4], px);
         }
     }
 
@@ -1623,17 +1687,38 @@ fn edge(p: &mut hud::Paint, b: [f32; 4], c: [f32; 4]) {
 /// what a pack opens worn, a stack's count against its size (creative's grid: the size).
 fn tip(h: Holder, s: Stack) -> Option<String> {
     if let (Some(t), Some(left)) = (items::tool(Some(s)), items::left(Some(s))) {
-        return Some(format!("{left} of {} uses", t.uses));
+        return Some(format!("Uses left: {left} / {}", t.uses));
     }
     if let Some(d) = ITEMS.get(s.item).filter(|d| d.pack > 0) {
-        return Some(format!("worn: opens {} slots", d.pack));
+        return Some(format!("Worn: +{} slots", d.pack));
     }
     let stack = ITEMS.stack(s.item);
     match h {
         _ if stack <= 1 => None,
-        Holder::Grid => Some(format!("stacks to {stack}")),
-        _ => Some(format!("{} of {stack}", s.n)),
+        Holder::Grid => Some(format!("Stacks to {stack}")),
+        _ => Some(format!("Stack: {} / {stack}", s.n)),
     }
+}
+
+/// A tool's wear as its tooltip's line shows it: green while most is left, gold under half, red under a fifth.
+fn wear_colour(s: Stack) -> Option<[f32; 4]> {
+    let (t, left) = (items::tool(Some(s))?, items::left(Some(s))?);
+    let f = left as f32 / t.uses.max(1) as f32;
+    Some(if f < 0.2 { [1.0, 0.45, 0.38, 1.0] } else if f < 0.5 { [1.0, 0.8, 0.35, 1.0] } else { [0.55, 0.9, 0.5, 1.0] })
+}
+
+/// A furnace's heat (degrees C) as a glow: dull red at 500 and under, orange at 900, yellow at 1200, white-hot from
+/// 1500 (the colour hot metal shows).
+fn glow_colour(c: f32) -> [f32; 4] {
+    const STOPS: [(f32, [f32; 3]); 4] = [(500.0, [0.85, 0.32, 0.22]), (900.0, [1.0, 0.55, 0.22]), (1200.0, [1.0, 0.82, 0.35]), (1500.0, [1.0, 0.97, 0.88])];
+    let k = STOPS.iter().position(|s| c < s.0).unwrap_or(STOPS.len());
+    let rgb = if k == 0 || k == STOPS.len() {
+        STOPS[k.min(STOPS.len() - 1)].1
+    } else {
+        let ((a, ca), (b, cb)) = (STOPS[k - 1], STOPS[k]);
+        [0, 1, 2].map(|i| ca[i] + (cb[i] - ca[i]) * (c - a) / (b - a))
+    };
+    [rgb[0], rgb[1], rgb[2], 1.0]
 }
 
 /// ADR 0114 second round: a tooltip of `w` x `h` beside slot `b`, never over it nor over a heading (which stand
@@ -1691,10 +1776,14 @@ fn a_tooltip_says_a_tools_uses_and_what_a_pack_opens() {
     let axe = ITEMS.named("hand axe").unwrap();
     let pack = ITEMS.named("frame pack").unwrap();
     let granite = ITEMS.named("granite").unwrap();
-    assert_eq!(tip(Holder::Ape, Stack { payload: 6, ..Stack::new(axe, 1) }).as_deref(), Some("34 of 40 uses"));
-    assert_eq!(tip(Holder::Ape, Stack::new(pack, 1)).as_deref(), Some("worn: opens 27 slots"));
-    assert_eq!(tip(Holder::Ape, Stack::new(granite, 12)), Some(format!("12 of {}", ITEMS.stack(granite))));
-    assert_eq!(tip(Holder::Grid, Stack::new(granite, 64)), Some(format!("stacks to {}", ITEMS.stack(granite))));
+    assert_eq!(tip(Holder::Ape, Stack { payload: 6, ..Stack::new(axe, 1) }).as_deref(), Some("Uses left: 34 / 40"));
+    assert_eq!(wear_colour(Stack { payload: 6, ..Stack::new(axe, 1) }).map(|c| c[1]), Some(0.9), "most left: green");
+    assert_eq!(wear_colour(Stack { payload: 36, ..Stack::new(axe, 1) }).map(|c| c[0]), Some(1.0), "4 of 40: red");
+    assert!(wear_colour(Stack::new(granite, 1)).is_none());
+    assert!(glow_colour(300.0)[1] < glow_colour(1000.0)[1] && glow_colour(2000.0)[2] > 0.8);
+    assert_eq!(tip(Holder::Ape, Stack::new(pack, 1)).as_deref(), Some("Worn: +27 slots"));
+    assert_eq!(tip(Holder::Ape, Stack::new(granite, 12)), Some(format!("Stack: 12 / {}", ITEMS.stack(granite))));
+    assert_eq!(tip(Holder::Grid, Stack::new(granite, 64)), Some(format!("Stacks to {}", ITEMS.stack(granite))));
 }
 
 /// The red of a grid cell, or a pattern's cell, whose item the slots lack.
