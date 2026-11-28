@@ -376,6 +376,6 @@ mod tests {
     fn a_state_keeps_its_bytes() {
         assert_eq!(postcard::to_allocvec(&[State::Unknown, State::Noticed, State::Known]).unwrap(), [0, 1, 2]);
         let msg = crate::net::ToClient::Journal(vec![("flint".into(), State::Known)]);
-        assert_eq!(postcard::to_allocvec(&msg).unwrap(), [23, 1, 5, b'f', b'l', b'i', b'n', b't', 2]);
+        assert_eq!(postcard::to_allocvec(&msg).unwrap(), [26, 1, 5, b'f', b'l', b'i', b'n', b't', 2]);
     }
 }

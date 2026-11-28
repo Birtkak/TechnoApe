@@ -5029,11 +5029,12 @@ fn creative_never_dies_so_never_leaves_a_pile() {
     assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].slots == slots && s.piles.is_empty());
 }
 
-/// `ToClient::Marks` keeps its tag on the wire (appended last, after `Fires`: 21).
+/// `ToClient::Marks` keeps its tag on the wire: 24 (21 when it was appended after `Fires`; three variants were
+/// since put before it, 2026-11-28: a new variant goes last, or this test moves with it on purpose).
 #[test]
 fn the_marks_message_keeps_its_tag() {
     let at = Block { body: 0, face: 2, pos: glam::IVec3::new(1, 2, 3) };
-    assert_eq!(postcard::to_allocvec(&ToClient::Marks { death: Some(at), home: None }).unwrap(), vec![21, 1, 0, 2, 2, 4, 6, 0]);
+    assert_eq!(postcard::to_allocvec(&ToClient::Marks { death: Some(at), home: None }).unwrap(), vec![24, 1, 0, 2, 2, 4, 6, 0]);
 }
 
 /// The journal's cost (draft ADR journal-data): 50 named survival apes looking at the ground with full slots,
