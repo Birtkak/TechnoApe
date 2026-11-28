@@ -744,19 +744,21 @@ pub(crate) fn fav_toggle(favs: &mut Vec<u16>, item: u16) {
 }
 
 /// The favourites' file: an item's name a line.
-pub(crate) fn favs_text(favs: &[u16]) -> String {
-    favs.iter().map(|&i| format!("{}\n", ITEMS.name(i))).collect()
+pub(crate) fn favs_text(favs: &[u16], unknown: &[String]) -> String {
+    favs.iter().map(|&i| ITEMS.name(i)).chain(unknown.iter().map(String::as_str)).map(|n| format!("{n}\n")).collect()
 }
 
 /// The favourites from their file, names no item has (an item renamed or gone) skipped.
-pub(crate) fn favs_parse(s: &str) -> Vec<u16> {
-    let mut v = Vec::new();
-    for i in s.lines().filter_map(|n| ITEMS.named(n.trim())) {
-        if !v.contains(&i) {
-            v.push(i);
+pub(crate) fn favs_parse(s: &str) -> (Vec<u16>, Vec<String>) {
+    let (mut v, mut unknown) = (Vec::new(), Vec::new());
+    for n in s.lines().map(str::trim).filter(|n| !n.is_empty()) {
+        match ITEMS.named(n) {
+            Some(i) if !v.contains(&i) => v.push(i),
+            Some(_) => {}
+            None => unknown.push(n.to_string()),
         }
     }
-    v
+    (v, unknown)
 }
 
 #[test]
@@ -770,9 +772,24 @@ fn a_favourite_toggles_and_keeps_through_its_file() {
     fav_toggle(&mut f, a);
     assert_eq!(f, [b], "again: taken out");
     fav_toggle(&mut f, a);
-    let text = favs_text(&f);
+    let text = favs_text(&f, &[]);
     assert_eq!(text, "flint\ncopper ingot\n");
-    assert_eq!(favs_parse(&format!("{text}no such thing\n\n  copper ingot  \n")), [b, a], "unknown names skipped, each once");
+    // a name no item has (renamed, or a newer game's) is kept and written back through a toggle (the review)
+    let (mut f, unknown) = favs_parse(&format!("{text}no such thing\n\n  copper ingot  \n"));
+    assert_eq!((f.clone(), unknown.clone()), (vec![b, a], vec!["no such thing".to_string()]), "unknown names kept apart, each item once");
+    fav_toggle(&mut f, b);
+    assert_eq!(favs_text(&f, &unknown), "copper ingot\nno such thing\n");
+}
+
+/// Esc forgets what the window showed: the next item opened has no Back to it (the review).
+#[test]
+fn a_closed_window_leaves_no_way_back() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let mut s = Shown::default();
+    s.show(id("copper ingot"), false);
+    s.close();
+    s.show(id("tin ingot"), false);
+    assert!(!s.can_go_back(), "Back went to the closed copper ingot");
 }
 
 #[test]
@@ -947,7 +964,7 @@ impl Shown {
 
     /// The window closed (Esc), its way back forgotten.
     pub(crate) fn close(&mut self) {
-        self.open = false;
+        (self.open, self.item) = (false, None);
         self.back.clear();
     }
 
@@ -1230,12 +1247,15 @@ impl App {
     pub(crate) fn inv_under(&self) -> Option<[f32; 4]> {
         let l = self.inv_layout();
         let p = self.inv_pointer(&l);
-        let docks = l.list.iter().chain(&l.favs).map(|v| v.1).chain(l.list_pages);
+        let paged = self.dock_items().len().div_ceil(l.cols) > l.vrows;
+        let docks = l.list.iter().chain(&l.favs).map(|v| v.1).chain(l.list_pages.into_iter().filter(move |_| paged));
         if self.recipe_view.open {
             let v = &self.recipe_view;
-            let fills = (0..l.fit).filter_map(|k| v.in_view(k, l.fit).filter(|c| self.fills(*c).is_some()).zip(v.cat()).map(|(_, c)| row_boxes(&l, k, c).fill));
+            // (a dim "+" and hidden page arrows do nothing: no tick)
+            let fills = (0..l.fit).filter_map(|k| v.in_view(k, l.fit).filter(|c| self.fills(*c) == Some(true)).zip(v.cat()).map(|(_, c)| row_boxes(&l, k, c).fill));
             let back = v.can_go_back().then_some(l.win_back);
-            let parts = self.win_slots(&l).into_iter().map(|s| s.0).chain(l.win_tabs).chain(back).chain([l.win_close]).chain(l.cat_tabs.iter().copied()).chain(l.win_pages).chain(fills);
+            let pages = l.win_pages.into_iter().filter(|_| v.page(l.fit).1 > 1);
+            let parts = self.win_slots(&l).into_iter().map(|s| s.0).chain(l.win_tabs).chain(back).chain([l.win_close]).chain(l.cat_tabs.iter().copied()).chain(pages).chain(fills);
             return parts.chain(docks).filter(|b| b[2] > 0.0).find(|b| inside(*b, p));
         }
         let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out]).chain(l.tabs.iter().copied()).chain(l.casts.iter().copied());
@@ -1251,7 +1271,8 @@ impl App {
             return self.win_slots(&l).into_iter().find(|s| inside(s.0, p)).map(|s| s.1);
         }
         let docked = l.list.iter().chain(&l.favs).find(|v| inside(v.1, p)).map(|v| v.0);
-        docked.or_else(|| l.spots.iter().find(|s| !self.recipe_view.open && inside(s.2, p)).and_then(|s| self.slot_at(s.0, s.1)).map(|s| s.item))
+        // (a slot under the window returned above; one beside it, the outer hotbar, still acts)
+        docked.or_else(|| l.spots.iter().find(|s| inside(s.2, p)).and_then(|s| self.slot_at(s.0, s.1)).map(|s| s.item))
     }
 
     /// The recipe window's keys over an item: its recipes, its uses, or a favourite made or unmade (kept in its file).
@@ -1266,7 +1287,9 @@ impl App {
             _ => {
                 fav_toggle(&mut self.favs, i);
                 if let Some(f) = &self.favs_file {
-                    if let Err(e) = std::fs::write(f, favs_text(&self.favs)) {
+                    // through a file beside it renamed over it: a crash mid-write leaves the old list whole
+                    let tmp = format!("{f}.tmp");
+                    if let Err(e) = std::fs::write(&tmp, favs_text(&self.favs, &self.favs_unknown)).and_then(|_| std::fs::rename(&tmp, f)) {
                         let f = f.clone();
                         self.note(format!("the favourites could not be saved to {f}: {e}"));
                     }
@@ -1391,14 +1414,16 @@ impl App {
             self.audio.play("ui.tick", None, 1.0, 1.0, false);
             return;
         }
-        // the viewer's search field takes the keys until a click elsewhere (creative: until a tab is chosen, its
-        // grid showing what is found meanwhile)
+        // the list's search field takes the keys until a click elsewhere, Enter or Esc (JEI's); creative's grid
+        // shows what it finds until a tab is chosen
+        self.search_on = false;
         if inside(l.search, p) {
+            self.search_on = true;
             (self.inv_tab, self.inv_scroll, self.dock_scroll) = (SEARCH, 0, 0);
             self.audio.play("ui.tick", None, 1.0, 1.0, false);
             return;
         }
-        if let Some(k) = l.list_pages.iter().position(|b| inside(*b, p)) {
+        if let Some(k) = l.list_pages.iter().position(|b| inside(*b, p)).filter(|_| self.dock_items().len().div_ceil(l.cols) > l.vrows) {
             self.audio.play("ui.tick", None, 1.0, 1.0, false);
             return self.list_turn(if k == 0 { -1 } else { 1 });
         }
@@ -1497,7 +1522,7 @@ impl App {
         let slots = self.win_slots(l);
         let v = &self.recipe_view;
         let (cats, cat) = (v.cats(), v.cat());
-        let fill = (0..l.fit).filter_map(|k| Some((v.in_view(k, l.fit)?, row_boxes(l, k, cat?).fill))).find(|(c, b)| self.fills(*c).is_some() && inside(*b, p)).map(|f| f.0);
+        let fill = (0..l.fit).filter_map(|k| Some((v.in_view(k, l.fit)?, row_boxes(l, k, cat?).fill))).find(|(c, b)| self.fills(*c) == Some(true) && inside(*b, p)).map(|f| f.0);
         let back = v.can_go_back() && inside(l.win_back, p);
         let tab = l.win_tabs.iter().position(|b| inside(*b, p));
         let cat_tab = l.cat_tabs.iter().position(|b| inside(*b, p));
@@ -1754,7 +1779,7 @@ impl App {
         let mut hover = None;
         for &(h, i, b) in &l.spots {
             // (not lit under the recipe window)
-            let lit = inside(b, pointer) && !self.recipe_view.open;
+            let lit = inside(b, pointer) && !(self.recipe_view.open && inside(l.win, pointer));
             let on = (h, i as usize) == (Holder::Ape, self.slot);
             // a grid cell the last Fill found nothing for, while it is still empty: red
             let lacks = h == Holder::Ape && (i as usize) >= CRAFT_AT && self.lack.contains(&(i as usize - CRAFT_AT)) && self.slot_at(h, i).is_none();
@@ -1914,7 +1939,7 @@ impl App {
         }
         // the search field at the foot (lit while it takes the keys)
         let s = l.search;
-        let on = self.inv_tab == SEARCH;
+        let on = self.search_on;
         p.rect(s[0], s[1], s[2], s[3], [0.01, 0.03, 0.06, 1.0], 0);
         edge(p, s, if on { CYAN } else { [1.0, 1.0, 1.0, 0.16] });
         let q = &self.inv_query;
@@ -2354,6 +2379,58 @@ fn a_slot_shows_a_block_as_the_world_does() {
 }
 
 /// A one pixel edge round a box.
+/// A key pressed on the inventory's screen (ADR 0075), as the acts it plays: `text` what it types, `focused` the
+/// item list's search taking the keys (JEI's: only while focused, by a click on it; a click elsewhere, Enter or Esc
+/// let it go), `window` the recipe window open, `acts` the actions bound to the key. Its own key or Esc closes the
+/// screen; while focused the keys type; else R, U and A act over the hovered item.
+pub(crate) fn inv_key_acts(code: winit::keyboard::KeyCode, text: Option<&str>, focused: bool, window: bool, repeat: bool, acts: &[crate::settings::Act]) -> Vec<String> {
+    use crate::settings::Act;
+    use winit::keyboard::KeyCode as K;
+    let typed = text.filter(|t| !t.is_empty() && !t.chars().any(char::is_control));
+    let act = |s: &str| vec![s.to_string()];
+    match code {
+        K::Escape | K::Enter | K::NumpadEnter if focused => act("unfocus"),
+        K::Escape => act("esc"),
+        K::Backspace if focused => act("back"),
+        K::Backspace if window => act("viewback"),
+        K::F3 => act("f3"),
+        K::F9 => act("f9"),
+        // its key closes it, unless it types a letter into the focused search
+        _ if acts.contains(&Act::Inventory) && !(focused && typed.is_some()) => act("inventory"),
+        _ if focused => typed.map(|t| format!("type:{t}")).into_iter().collect(),
+        _ if repeat => Vec::new(),
+        _ => acts.iter().filter_map(|a| match a {
+            Act::Recipes => Some("recipes".to_string()),
+            Act::Uses => Some("uses".to_string()),
+            Act::Favourite => Some("favourite".to_string()),
+            _ => None,
+        }).collect(),
+    }
+}
+
+#[test]
+fn the_search_takes_the_keys_only_while_focused_and_r_u_a_act_otherwise() {
+    use crate::settings::Act;
+    use winit::keyboard::KeyCode as K;
+    // creative's search tab or survival's list alike: unfocused, R, U and A act over the hovered item
+    assert_eq!(inv_key_acts(K::KeyR, Some("r"), false, false, false, &[Act::Recipes]), ["recipes"]);
+    assert_eq!(inv_key_acts(K::KeyU, Some("u"), false, true, false, &[Act::Uses]), ["uses"]);
+    assert_eq!(inv_key_acts(K::KeyA, Some("a"), false, false, false, &[Act::Left, Act::Favourite]), ["favourite"]);
+    assert!(inv_key_acts(K::KeyR, Some("r"), false, false, true, &[Act::Recipes]).is_empty(), "held: no repeat");
+    // focused: they type
+    assert_eq!(inv_key_acts(K::KeyR, Some("r"), true, false, false, &[Act::Recipes]), ["type:r"]);
+    assert_eq!(inv_key_acts(K::Backspace, None, true, true, false, &[]), ["back"]);
+    // Enter and Esc let the search go; Esc then closes the window, then the screen
+    assert_eq!(inv_key_acts(K::Enter, None, true, false, false, &[]), ["unfocus"]);
+    assert_eq!(inv_key_acts(K::Escape, None, true, true, false, &[]), ["unfocus"]);
+    assert_eq!(inv_key_acts(K::Escape, None, false, true, false, &[]), ["esc"]);
+    // Backspace unfocused is the window's Back
+    assert_eq!(inv_key_acts(K::Backspace, None, false, true, false, &[]), ["viewback"]);
+    // the inventory's key closes it, unless it types a letter into the focused search
+    assert_eq!(inv_key_acts(K::Tab, None, false, false, false, &[Act::Inventory]), ["inventory"]);
+    assert_eq!(inv_key_acts(K::KeyE, Some("e"), true, false, false, &[Act::Inventory]), ["type:e"]);
+}
+
 /// What a hovered item of a dock or the recipe window is, for its tooltip's hints.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum HintOf {

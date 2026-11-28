@@ -692,6 +692,8 @@ impl App {
             "esc" if self.menu == Some(Menu::Confirm) => self.undo_display(),
             // Esc closes the recipe window back onto the inventory, not the inventory
             "esc" if self.menu == Some(Menu::Inventory) && self.recipe_view.open => self.recipe_view.close(),
+            // the item list's search lets the keys go (Enter, Esc)
+            "unfocus" => self.search_on = false,
             // the inventory (ADR 0075): its key, a pick in the world, the screen's clicks
             "inventory" => self.toggle_inventory(),
             // the journal's book (draft ADR journal-book): its key; entry:<name> chooses an entry in it (acts=)
@@ -746,7 +748,7 @@ impl App {
                 (self.inv_scroll, self.dock_scroll) = (0, 0);
             }
             a if a.starts_with("type:") && self.menu == Some(Menu::Inventory) => {
-                if self.inv_tab == inventory::SEARCH && self.inv_query.chars().count() < 24 {
+                if self.search_on && self.inv_query.chars().count() < 24 {
                     self.inv_query.extend(a[5..].chars().filter(|c| !c.is_control()));
                     (self.inv_scroll, self.dock_scroll) = (0, 0);
                 }

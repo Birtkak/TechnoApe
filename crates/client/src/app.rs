@@ -254,6 +254,10 @@ pub(crate) struct App {
     /// The favourites docked left (JEI's bookmarks) and their file beside the settings' (none off play).
     pub(crate) favs: Vec<u16>,
     pub(crate) favs_file: Option<String>,
+    /// The favourites file's lines that name no item (an item renamed, or from a newer game), written back as read.
+    pub(crate) favs_unknown: Vec<String>,
+    /// The item list's search field has the keys (JEI's: a click on it; a click elsewhere, Enter or Esc let go).
+    pub(crate) search_on: bool,
     /// The inventory's part under the pointer last frame, so the hover sound plays once as it comes on.
     pub(crate) inv_lit: Option<[f32; 4]>,
     pub(crate) lack: Vec<usize>,
