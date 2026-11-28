@@ -1280,9 +1280,26 @@ impl App {
             .filter_map(|(id, (a, _, _))| {
                 let (model, _, scale) = self.kinds.get(a.kind as usize)?.as_ref()?;
                 let since = self.animal_hits.get(id).map_or(f32::MAX, |h| now.duration_since(*h).as_secs_f32());
-                Some(crate::models::Beast { id: *id, model: model.clone(), act: a.act, pos: self.animal_at(*id, now)?, fwd: DVec3::from_array(a.fwd.map(f64::from)), scale: *scale, hurt: a.hurt, since })
+                Some(crate::models::Beast { id: *id, model: model.clone(), act: a.act, pos: self.animal_at(*id, now)?, fwd: DVec3::from_array(a.fwd.map(f64::from)), scale: *scale, hurt: a.hurt, since, look: 0.0 })
             })
             .collect();
+        // calm animals near watch this player (ADR 0269): each neck eased after them, not a spectator nor the dead
+        let mut herd = herd;
+        let watched = !self.spectator && self.dead.is_none() && self.run == "play" && self.world.frame_at(self.me.pos) == 0;
+        let dt_w = (self.start.elapsed().as_secs_f64() - self.watch_t).clamp(0.0, 0.1);
+        self.watch_t = self.start.elapsed().as_secs_f64();
+        let drawn: std::collections::HashSet<u32> = herd.iter().map(|b| b.id).collect();
+        self.watch.retain(|id, _| drawn.contains(id));
+        for b in &mut herd {
+            let up = engine::phys::up(&self.world, b.pos);
+            let want = if watched { crate::watch::target(b.act, self.me.pos - b.pos, up, b.fwd) } else { 0.0 };
+            // with nobody to watch, a standing one looks about now and then (ADR 0270)
+            // (played runs only: a filmed or measured one keeps its animals' heads ahead, the review of 0270)
+            let want = if want == 0.0 && b.act == 0 && self.run == "play" { crate::watch::glance(b.id, self.watch_t) } else { want };
+            let y = self.watch.entry(b.id).or_insert(0.0);
+            *y = crate::watch::ease(*y, want, dt_w);
+            b.look = if y.abs() < 1e-3 { 0.0 } else { *y };
+        }
         // the players' figures (ADR 0209): this player's own in third person, from the camera, not on the title nor
         // with the camera in its head (ADR 0208); and the roster's others within 128 m, eased between its rosters,
         // each in the look its name has in this universe

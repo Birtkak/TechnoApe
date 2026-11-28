@@ -17,6 +17,10 @@ pub const MAX_AWAKE: usize = 600;
 /// A player this near who comes at an animal faster than `SCARE` m/s makes it flee.
 pub const FEAR: f64 = 10.0;
 pub const SCARE: f64 = 2.5;
+/// A herd mate this near one that takes fright runs with it (ADR 0269).
+pub const ALARM: f64 = 12.0;
+/// A player's dig or place this near startles an animal (ADR 0269).
+pub const STARTLE: f64 = 8.0;
 /// Farther than this from home a wanderer heads home.
 pub const LEASH: f64 = 24.0;
 
@@ -286,9 +290,12 @@ impl Herds {
         // over the cap, each tick starts at another awake site, so none is left out for good
         let awake: Vec<Site> = self.sites.iter().filter(|(_, h)| tick.saturating_sub(h.near) <= SLEEP_TICKS && !h.animals.is_empty()).map(|(s, _)| *s).collect();
         let first = if awake.is_empty() { 0 } else { tick as usize % awake.len() };
+        // those that took fright this tick: where, and which way they run (ADR 0269)
+        let mut fright: Vec<(DVec3, DVec3, u16)> = Vec::new();
         for s in awake[first..].iter().chain(&awake[..first]) {
             let herd = self.sites.get_mut(s).expect("an awake site");
             for a in &mut herd.animals {
+                let was = a.mind;
                 if stepped >= MAX_AWAKE {
                     break;
                 }
@@ -298,6 +305,9 @@ impl Herds {
                     dead.push(a.id);
                 } else if dt > 0.0 {
                     move_on(world, a, kind, dt, tick);
+                }
+                if was != Mind::Flee && a.mind == Mind::Flee {
+                    fright.push((a.p.pos, a.go, a.kind));
                 }
                 // a charging biter next to a player bites, at most every BITE_EVERY
                 if a.mind == Mind::Charge && kind.bite > 0 {
@@ -316,6 +326,17 @@ impl Herds {
                 dead.clear();
             }
         }
+        // the mates near one that took fright (its own kind) run with it, the same way, silent, whatever site they
+        // are in (ADR 0269)
+        if !fright.is_empty() {
+            for s in &awake {
+                for a in self.sites.get_mut(s).expect("an awake site").animals.iter_mut() {
+                    if let Some((_, go, _)) = fright.iter().find(|(at, _, k)| *k == a.kind && (a.p.pos - *at).length() < ALARM).filter(|_| !matches!(a.mind, Mind::Flee | Mind::Charge)) {
+                        (a.mind, a.until, a.go) = (Mind::Flee, tick + 60 + (a.id as u64 % 41), *go);
+                    }
+                }
+            }
+        }
         // a wound left alone heals whole (and one of an animal gone otherwise is forgotten)
         if tick % 20 == 0 {
             self.wounds.retain(|_, w| tick < w.hit + HEAL_TICKS);
@@ -323,6 +344,29 @@ impl Herds {
         self.awake = stepped;
         self.clock = tick + 1;
         bites
+    }
+
+    /// A noise at `at` (a player's dig or place, ADR 0269): every calm animal within `STARTLE` flinches and flees
+    /// from it, the nearest of each herd crying out.
+    pub fn startle(&mut self, world: &World, at: DVec3, tick: u64) {
+        // (a sleeping site is not stepped: it is left as it is, the review of 0269)
+        for herd in self.sites.values_mut().filter(|h| tick.saturating_sub(h.near) <= SLEEP_TICKS) {
+            let mut first: Option<(usize, f64)> = None;
+            for (k, a) in herd.animals.iter_mut().enumerate() {
+                let d = (a.p.pos - at).length();
+                if d < STARTLE && !matches!(a.mind, Mind::Flee | Mind::Charge) {
+                    let up = phys::up(world, a.p.pos);
+                    (a.mind, a.until, a.go) = (Mind::Flee, tick + 60 + (a.id as u64 % 41), phys::tangent(a.p.pos - at, up, a.p.fwd));
+                    if first.is_none_or(|f| d < f.1) {
+                        first = Some((k, d));
+                    }
+                }
+            }
+            if let Some((k, _)) = first {
+                let a = &mut herd.animals[k];
+                a.call = a.call.wrapping_add(1);
+            }
+        }
     }
 
     /// Animal `id`, wherever it is.
@@ -565,6 +609,8 @@ fn think(world: &World, a: &mut Animal, kind: &Kind, home: DVec3, players: &[(DV
             a.go = phys::tangent(rel, up, a.p.fwd);
             if a.mind != Mind::Flee {
                 a.until = tick + 80 + r(1) % 41;
+                // its alarm call (ADR 0269): the client plays its voice
+                a.call = a.call.wrapping_add(1);
             }
             a.mind = Mind::Flee;
             return false;
@@ -836,6 +882,50 @@ mod tests {
         assert!(h.all().all(|a| a.mind == Mind::Sleep));
         let calls: u32 = h.all().map(|a| a.call as u32).sum();
         assert!(calls > 0, "some called in a minute");
+    }
+
+    #[test]
+    fn a_scared_one_cries_out_and_its_mates_run_with_it() {
+        let mut w = world();
+        noon(&mut w);
+        let mut h = herds();
+        let p = spawn(&w);
+        h.tick(&w, &[(p, DVec3::ZERO)], 0, 0.05);
+        let id = h.add(&w, "deer", (p - w.bodies[0].centre).normalize(), DVec3::X, 0).unwrap();
+        let a = h.find(id).unwrap().clone();
+        let up = phys::up(&w, a.p.pos);
+        let toward = phys::tangent(DVec3::X, up, DVec3::Y);
+        let side = up.cross(toward);
+        let mate = h.add(&w, "deer", (a.p.pos + side * 5.0 - w.bodies[0].centre).normalize(), DVec3::X, 0).unwrap();
+        let far = h.add(&w, "deer", (a.p.pos + side * 30.0 - w.bodies[0].centre).normalize(), DVec3::X, 0).unwrap();
+        // a walk at it, too slow to scare the mate off to the side by itself (ADR 0269)
+        let me = a.p.pos - toward * 6.0;
+        h.tick(&w, &[(me, toward * 3.0)], 1, 0.05);
+        let b = h.find(id).unwrap();
+        assert_eq!(b.mind, Mind::Flee);
+        assert_eq!(b.call, a.call.wrapping_add(1), "its alarm call");
+        assert_eq!(h.find(mate).unwrap().mind, Mind::Flee, "the mate near runs with it");
+        assert_ne!(h.find(far).unwrap().mind, Mind::Flee, "one 30 m off does not");
+    }
+
+    #[test]
+    fn a_dig_near_startles_and_one_far_does_not() {
+        let mut w = world();
+        noon(&mut w);
+        let mut h = herds();
+        let p = spawn(&w);
+        h.tick(&w, &[(p, DVec3::ZERO)], 0, 0.05);
+        let id = h.add(&w, "deer", (p - w.bodies[0].centre).normalize(), DVec3::X, 0).unwrap();
+        let a = h.find(id).unwrap().clone();
+        let up = phys::up(&w, a.p.pos);
+        let toward = phys::tangent(DVec3::X, up, DVec3::Y);
+        h.startle(&w, a.p.pos + toward * (STARTLE + 3.0), 1);
+        assert_ne!(h.find(id).unwrap().mind, Mind::Flee);
+        h.startle(&w, a.p.pos + toward * 5.0, 2);
+        let b = h.find(id).unwrap();
+        assert_eq!(b.mind, Mind::Flee);
+        assert!(b.go.dot(toward) < -0.9, "away from the noise: {}", b.go);
+        assert_eq!(b.call, a.call.wrapping_add(1));
     }
 
     #[test]
