@@ -247,15 +247,19 @@ pub fn systems_of(b: &Body, seed: u64, kinds: &[Kind]) -> Vec<System> {
     // in `axes` and a fork's parent are its place in the list, compared only with its own face's), so their lists
     // one after the other, kind by kind, are the one walk's, to the bit (`systems_of_slow`, the test's reference)
     let walks: Vec<(usize, u8)> = kinds.iter().enumerate().filter(|(_, kind)| walked(b, kind)).flat_map(|(k, _)| (0..6u8).map(move |f| (k, f))).collect();
-    let lists: Vec<Vec<System>> = walks
-        .into_par_iter()
-        .map(|(k, face)| {
-            let mut out = Vec::new();
-            walk_face(b, seed, k, &kinds[k], face, false, &mut out);
-            out
-        })
-        .collect();
-    lists.into_iter().flatten().collect()
+    // handed out the heaviest first (the closest spacing, a hillside's before the rest: `cave_walk_cost`), each to
+    // the next free worker: the hillside kinds, last in the file, started last and held a load 3.6 s where the walks
+    // are 20 s of work in all and 1.6 s at most one
+    let mut order: Vec<usize> = (0..walks.len()).collect();
+    order.sort_by_key(|&w| (kinds[walks[w].0].spacing, kinds[walks[w].0].shape != Shape::Hill));
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let lists: Vec<std::sync::Mutex<Vec<System>>> = walks.iter().map(|_| Default::default()).collect();
+    (0..rayon::current_num_threads().min(walks.len())).into_par_iter().for_each(|_| loop {
+        let Some(&w) = order.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) else { break };
+        let (k, face) = walks[w];
+        walk_face(b, seed, k, &kinds[k], face, false, &mut lists[w].lock().unwrap());
+    });
+    lists.into_iter().flat_map(|l| l.into_inner().unwrap()).collect()
 }
 
 /// `systems_of` as it was walked before, one face after the other into one list.
@@ -1278,6 +1282,27 @@ fn cells_with(b: &Body, c: &Cave, mut ground: impl FnMut(i32, i32) -> f64) -> Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each kind's face walks timed one by one on the 4 km planet (`systems_of` runs them side by side, so its
+    /// load is the slowest's); by hand: cargo test -p engine --profile play --lib cave_walk_cost -- --ignored --nocapture.
+    #[test]
+    #[ignore]
+    fn cave_walk_cost() {
+        let w = crate::world::World::baked(6144, crate::bodies::moon_columns(6144), 1337);
+        let b = &w.bodies[0];
+        let seed = b.baked_seed().unwrap();
+        let t = std::time::Instant::now();
+        let all = systems(b, seed);
+        println!("systems: {:.2} s, {} systems", t.elapsed().as_secs_f64(), all.len());
+        for (k, kind) in CAVES.kinds.iter().enumerate().filter(|(_, kind)| walked(b, kind)) {
+            let ms: Vec<String> = (0..6u8).map(|f| {
+                let (t, mut out) = (std::time::Instant::now(), Vec::new());
+                walk_face(b, seed, k, kind, f, false, &mut out);
+                format!("{:.0}", t.elapsed().as_secs_f64() * 1e3)
+            }).collect();
+            println!("{} ({:?}, spacing {}): faces {} ms", kind.name, kind.shape, kind.spacing, ms.join(" "));
+        }
+    }
 
     #[test]
     fn two_widest_round_tubes_converging_keep_the_full_wall() {

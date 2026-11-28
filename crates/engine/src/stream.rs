@@ -1898,6 +1898,31 @@ mod tests {
         println!("{{\"walk_cost\":{{\"k\":8,\"camera\":\"buffer full\",\"slots\":{},\"missing\":{missing},\"asked\":{asked},\"alloc_fail\":{},\"walk_us\":{:.0},\"dispatch_us\":{:.0},\"visits\":{}}}}}", s.slots.len(), s.alloc_fail, (total - td) * 1e6 / n as f64, td * 1e6 / n as f64, (s.visits - v0) / n);
     }
 
+    /// `walk_cost` on the baked 4 km planet the game plays, at detail 8 (the developer's settings), 40 m over the
+    /// spawn: some 90,000 slots, where the walk is the cache's (cargo test -p engine --profile play --lib
+    /// walk_cost_baked -- --ignored --nocapture; the bake cached in saves/bakes).
+    #[test]
+    #[ignore]
+    fn walk_cost_baked() {
+        println!("slot {} bytes, state {}, bounds {}, key {}", std::mem::size_of::<Slot>(), std::mem::size_of::<State>(), std::mem::size_of::<Bounds>(), std::mem::size_of::<Key>());
+        let w = World::baked(6144, crate::bodies::moon_columns(6144), 1337);
+        let b = &w.bodies[0];
+        let cam = b.spawn_point() + b.spawn * 40.0;
+        let opts = Opts { k: 8.0, greedy: true, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let mut s = Streamer::new(&w, 1 << 24, opts);
+        settle(&mut s, &w, cam);
+        for (what, at) in [("settled", cam), ("moved", cam + b.spawn.any_orthonormal_vector() * 30.0)] {
+            let view = View::new(at, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
+            let (v0, t, n) = (s.visits, Instant::now(), 100);
+            for _ in 0..n {
+                (s.dirty, s.frame) = (true, s.frame + 1);
+                let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
+                s.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
+            }
+            println!("{{\"walk_cost_baked\":{{\"camera\":\"{what}\",\"slots\":{},\"us\":{:.0},\"visits\":{}}}}}", s.slots.len(), t.elapsed().as_secs_f64() * 1e6 / n as f64, (s.visits - v0) / n);
+        }
+    }
+
     #[test]
     fn after_a_move_requests_radiate_out_from_the_camera() {
         let w = World::new(1536, 64, 1337);
