@@ -295,7 +295,11 @@ A fire's fuel waits until it is lit: a **bow drill** used on it catches a spark 
 Once lit it lights each next fuel itself while its embers are warm; burnt out and cold, it must be lit again.
 A log put in a lit fire as work, not fuel, chars at 400 °C into two **charcoal**, the hottest fuel.
 
-**Coming:** the bloomery, kiln and blast furnace, fire that spreads from block to block (it is designed:
+A **bloomery** (clay over stone) reaches 1,400 °C, and only charcoal's fire takes it there. Bog iron, haematite
+or iron pebbles come out as iron ingots; iron never melts in it (1,538 °C), so iron tools are made at the
+workbench, not cast.
+
+**Coming:** the kiln and blast furnace, fire that spreads from block to block (it is designed:
 about a minute a block of dry wood, and a forest can burn down), and rain that puts fires out. Depth:
 [`decisions/items-and-crafting.md`](decisions/items-and-crafting.md).
 

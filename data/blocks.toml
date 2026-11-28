@@ -658,15 +658,14 @@ colour3 = [0.22, 0.32, 0.55]
 size = 2
 amount = 0.4
 
-# bridgmanite: the lower mantle down to its floor; dark brown. Grade 3 (an iron pick, which no item is yet:
-# `later`), so the lower mantle waits for the iron age.
+# bridgmanite: the lower mantle down to its floor; dark brown. Grade 3 (an iron pick, the bloomery's), so the
+# lower mantle waits for the iron age.
 [[block]]
 id = 60
 name = "bridgmanite"
 hardness = 15.0
 tool = "pick"
 grade = 3
-later = true
 rubble = 193
 stack = 16
 colour = [0.22, 0.15, 0.10]
@@ -1002,7 +1001,6 @@ name = "iron-nickel"
 hardness = 20.0
 tool = "pick"
 grade = 3
-later = true
 rubble = 184
 stack = 16
 sound = "metal"
@@ -1628,3 +1626,18 @@ sound = "dirt"
 colour = [0.55, 0.40, 0.24]
 colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
+
+# The bloomery (ADR ????): a closed furnace to 1400 C, a shaft of clay on stone at a workbench. The crucible's
+# window; charcoal alone burns hot enough in it, and iron comes out as ingots. shortcut: drawn as a brick cube,
+# no model of its own yet.
+[[block]]
+id = 250
+name = "bloomery"
+window = "crucible"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.58, 0.36, 0.26]
+colour2 = [0.36, 0.22, 0.16]
+pattern = "bricks"

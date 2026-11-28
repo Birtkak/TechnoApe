@@ -294,16 +294,73 @@ mod tests {
     /// Steps `f` for `secs` at the server's tick, adding up what it used and made.
     /// A spark first, as a player's (`kindle` does nothing to a fire lit or with nothing to work).
     fn run(f: &mut Furnace, secs: f32, ledger: &mut std::collections::BTreeMap<u16, i64>) {
+        run_in(crucible(), f, secs, ledger);
+    }
+
+    /// `run` in the furnace `def`.
+    fn run_in(def: &FurnaceDef, f: &mut Furnace, secs: f32, ledger: &mut std::collections::BTreeMap<u16, i64>) {
         let mut sparked = Vec::new();
-        f.kindle(crucible(), &RECIPES, &mut sparked);
+        f.kindle(def, &RECIPES, &mut sparked);
         for (k, d) in sparked {
             *ledger.entry(k).or_default() += d;
         }
         for _ in 0..(secs * 20.0).round() as u32 {
-            for (k, d) in f.step(crucible(), &RECIPES, 0.05) {
+            for (k, d) in f.step(def, &RECIPES, 0.05) {
                 *ledger.entry(k).or_default() += d;
             }
         }
+    }
+
+    fn bloomery() -> &'static FurnaceDef {
+        RECIPES.furnace(crate::blocks::BLOCKS.id("bloomery")).expect("the bloomery is a furnace")
+    }
+
+    /// ADR ????: bog iron, haematite rubble or four iron pebbles give an iron ingot at 1400 C, so only in the
+    /// closed bloomery and only on charcoal: a log's fire (1150 C) falls short and the crucible never gets there.
+    /// The ledger exact.
+    #[test]
+    fn iron_comes_out_of_the_bloomery_as_ingots_only_at_its_heat() {
+        let b = bloomery();
+        assert!(b.top == 1400.0 && !b.open && crucible().top < 1400.0);
+        let fe = id("iron ingot");
+        for (n, k) in [("bog iron", 1), ("hematite rubble", 1), ("iron pebble", 4)] {
+            let w = RECIPES.works.iter().find(|w| w.input.0 == id(n)).unwrap_or_else(|| panic!("no melt of {n}"));
+            assert_eq!((w.input.1, w.with, w.out, w.heat), (k, None, (fe, 1), 1400.0), "{n}");
+            let mut f = holding(&[(IN, n, 2 * k), (FUEL, "charcoal", 3)]);
+            let mut led = Ledger::new();
+            run_in(b, &mut f, 60.0, &mut led);
+            assert_eq!((f.slots[IN], f.slots[OUT]), (None, Some(Stack::new(fe, 2))), "{n}: {f:?}");
+            assert_eq!(led, [(id("charcoal"), -2), (id(n), -2 * k as i64), (fe, 2)].into_iter().collect::<Ledger>(), "{n}");
+            // a log's fire: hot, but not hot enough
+            let mut l = holding(&[(IN, n, k), (FUEL, "oak log", 1)]);
+            run_in(b, &mut l, 40.0, &mut Ledger::new());
+            assert!(l.slots[OUT].is_none() && l.slots[IN].is_some(), "{n} on a log: {l:?}");
+            // the crucible on charcoal: held to its 1100
+            let mut c = holding(&[(IN, n, k), (FUEL, "charcoal", 1)]);
+            run(&mut c, 30.0, &mut Ledger::new());
+            assert!(c.slots[OUT].is_none() && !c.burning(), "{n} in a crucible: {c:?}");
+        }
+    }
+
+    /// ADR ????: the iron tools are made from ingots and sticks at the workbench (iron does not melt in a bloomery,
+    /// so it is not cast), weigh what made them, and beat bronze: grade 3, more uses, faster; an iron pick takes
+    /// the grade 3 rock.
+    #[test]
+    fn iron_tools_come_from_ingots_at_the_bench_and_beat_bronze() {
+        let tool = |n: &str| ITEMS.get(id(n)).unwrap().tool.clone().unwrap();
+        let bronze = tool("bronze pick");
+        for (n, ingots) in [("iron pick", 3), ("iron axe", 3), ("iron shovel", 1), ("iron knife", 2), ("iron hammer", 5)] {
+            let r = RECIPES.named(n).unwrap_or_else(|| panic!("no recipe {n}"));
+            let count = |i: &str| r.cells.iter().flatten().filter(|c| c.as_slice() == [id(i)]).count();
+            assert!(r.bench() && r.out == (id(n), 1) && count("iron ingot") == ingots && count("stick") > 0, "{n}");
+            assert_eq!(r.cells.iter().flatten().count(), ingots + count("stick"), "{n}: only ingots and sticks");
+            let t = tool(n);
+            assert!(t.grade == 3 && t.uses > bronze.uses && t.speed > bronze.speed && t.leaves == Some(id("stick")), "{n}: {t:?}");
+            let m = crate::recipes::mass;
+            assert!((m(id(n)) - (ingots as f64 * m(id("iron ingot")) + count("stick") as f64 * m(id("stick")))).abs() < 1e-9, "{n} weighs what made it");
+        }
+        let deep = crate::blocks::BLOCKS.get(crate::blocks::BLOCKS.id("bridgmanite")).unwrap();
+        assert!(tool("iron pick").takes(deep) && !bronze.takes(deep));
     }
 
     fn with(slots: [(usize, &str, u16); 2]) -> Furnace {

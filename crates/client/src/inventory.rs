@@ -805,6 +805,11 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     assert_eq!(s.cats(), [fire("crucible")]);
     s.show(id("tin ingot"), false);
     assert!(s.cats().contains(&fire("campfire")), "{:?}", s.cats());
+    // iron at 1400: the bloomery's alone; charcoal at 400: a campfire's
+    s.show(id("iron ingot"), false);
+    assert_eq!(s.cats(), [fire("bloomery")]);
+    s.show(id("charcoal"), false);
+    assert_eq!(s.cats(), [fire("campfire")]);
     // a copper ingot's uses: at the bench (the bucket) and in the crucible (bronze, the casts), each tab once in order
     s.show(id("copper ingot"), true);
     let c = s.cats();
@@ -829,12 +834,13 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
 fn a_categorys_catalysts_are_its_stations_and_a_stations_uses_are_all_of_it() {
     let id = |n: &str| ITEMS.named(n).unwrap();
     let fire = |block: &str| Cat::Fire(fires().iter().position(|&f| RECIPES.furnaces[f].block == id(block)).unwrap());
-    let (bench, campfire, crucible) = (id("workbench"), id("campfire"), id("crucible"));
+    let (bench, campfire, crucible, bloomery) = (id("workbench"), id("campfire"), id("crucible"), id("bloomery"));
     // the hand's recipes are made at a workbench too; a fire's by every furnace hot enough
     assert_eq!(catalysts(Cat::Hand), [bench]);
     assert_eq!(catalysts(Cat::Bench), [bench]);
-    assert_eq!(catalysts(fire("campfire")), [campfire, crucible]);
-    assert_eq!(catalysts(fire("crucible")), [crucible]);
+    assert_eq!(catalysts(fire("campfire")), [campfire, crucible, bloomery]);
+    assert_eq!(catalysts(fire("crucible")), [crucible, bloomery]);
+    assert_eq!(catalysts(fire("bloomery")), [bloomery]);
     assert!(catalysts(Cat::Fire(fires().len())).is_empty(), "none gets hot enough");
     // a station's uses: every card of the categories it does (JEI's catalyst), as well as its own uses
     for (station, cats) in [(bench, vec![Cat::Hand, Cat::Bench]), (crucible, vec![fire("campfire"), fire("crucible")]), (campfire, vec![fire("campfire")])] {

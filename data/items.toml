@@ -436,3 +436,58 @@ name = "charcoal"
 mass = 0.5
 look = "coal"
 tip = ["Wood burnt without air", "yellow: Burns hot enough for a bloomery's iron"]
+
+# Iron (ADR ????): the bloomery gives ingots straight from bog iron, haematite rubble or iron pebbles on charcoal
+# at 1400 C. Iron does not melt there (1538 C), so its tools are not cast: ingots and sticks at the workbench.
+# shortcut: drawn in haematite's colours until their models are painted.
+[[material]]
+name = "iron"
+speed = 6.5
+grade = 3
+uses = 800
+prospect = 40
+
+[[item]]
+name = "iron ingot"
+mass = 1.0
+look = "hematite"
+
+[[item]]
+name = "iron pick"
+stack = 1
+look = "hematite"
+tool = "pick"
+head = "iron"
+leaves = "stick"
+
+[[item]]
+name = "iron axe"
+stack = 1
+look = "hematite"
+tool = "axe"
+head = "iron"
+leaves = "stick"
+
+[[item]]
+name = "iron shovel"
+stack = 1
+look = "hematite"
+tool = "shovel"
+head = "iron"
+leaves = "stick"
+
+[[item]]
+name = "iron knife"
+stack = 1
+look = "hematite"
+tool = "knife"
+head = "iron"
+leaves = "stick"
+
+[[item]]
+name = "iron hammer"
+stack = 1
+look = "hematite"
+tool = "hammer"
+head = "iron"
+leaves = "stick"
