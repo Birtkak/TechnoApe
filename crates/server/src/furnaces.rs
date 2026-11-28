@@ -73,7 +73,7 @@ impl Server {
                 c.sent_furnace = Some(f);
             }
         }
-        // every furnace's heat to everyone as it passes a step; one gone or cold again as 0 (ADR 0275)
+        // every furnace's heat to everyone as it passes a step; one gone or cold again as 0 (ADR 0276)
         let mut heats = Vec::new();
         for (k, f) in &self.furnaces {
             let step = (f.heat / engine::net::HEAT_STEP).round() as u16 * engine::net::HEAT_STEP as u16;

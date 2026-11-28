@@ -138,7 +138,7 @@ pub struct Hand<'a> {
 /// plate that turned would show the eye its edge, and the hand axe (`any`) is a flat stone; those and anything else
 /// as they are.
 /// How strong a furnace's light is at heat `c` (C) against its state's own: a third at 300 and under, rising to
-/// twice from 1500 (ADR 0275).
+/// twice from 1500 (ADR 0276).
 fn glow_strength(c: f32) -> f32 {
     1.0 / 3.0 + (2.0 - 1.0 / 3.0) * ((c - 300.0) / 1200.0).clamp(0.0, 1.0)
 }
@@ -622,7 +622,7 @@ impl Models {
         };
     }
 
-    /// A furnace's heat at `b`, C (0: cold, forgotten): its state's light glows by it (ADR 0275).
+    /// A furnace's heat at `b`, C (0: cold, forgotten): its state's light glows by it (ADR 0276).
     pub fn set_heat(&mut self, b: Block, c: f32) {
         if c > 0.0 {
             self.heat.insert(b, c);
@@ -887,7 +887,7 @@ impl Models {
                 }
             }
             if let Some(li) = &s.light {
-                // a furnace's light by its heat (ADR 0275): glowing metal's colour, dim and red while it warms,
+                // a furnace's light by its heat (ADR 0276): glowing metal's colour, dim and red while it warms,
                 // twice as strong white-hot; the state's own colour where none is told
                 let rgb = match self.heat.get(&b) {
                     Some(&c) => {

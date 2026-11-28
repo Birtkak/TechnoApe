@@ -4510,7 +4510,7 @@ fn a_crucible_melts_gravel_and_casts_a_head_with_the_ledger_exact() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
     let got = drain(&links[1]);
     assert!(got.iter().any(|m| matches!(m, ToClient::Fires(v) if v.contains(&(at, true)))));
-    // the heat to everyone as it rises, in steps (ADR 0275): the other player hears it warm
+    // the heat to everyone as it rises, in steps (ADR 0276): the other player hears it warm
     wait(&mut s, 3.0);
     let heats: Vec<u16> = drain(&links[1]).into_iter().filter_map(|m| if let ToClient::Heats(v) = m { v.into_iter().find(|h| h.0 == at).map(|h| h.1) } else { None }).collect();
     assert!(heats.len() >= 2 && heats.windows(2).all(|w| w[1] > w[0]) && heats.iter().all(|h| h % 25 == 0), "{heats:?}");

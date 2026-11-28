@@ -243,7 +243,7 @@ pub enum ToClient {
     /// opening and on every tick it changes while open.
     Chest { at: Block, slots: Vec<crate::items::Slot> },
     /// Furnaces' heat, C in `HEAT_STEP`s, to everyone as it passes a step and every warm one on join; 0: cold again
-    /// (forgotten). The furnace glows by it: its light dull red to white-hot (ADR 0275). Last of the variants.
+    /// (forgotten). The furnace glows by it: its light dull red to white-hot (ADR 0276). Last of the variants.
     Heats(Vec<(Block, u16)>),
 }
 

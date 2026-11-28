@@ -139,7 +139,7 @@ impl Journal {
         Ok(Journal { entries, look, have })
     }
 
-    /// The recipes' pages (the developer's pick of diegetic ideas, 2026-11-28; ADR 0275): an entry for every item
+    /// The recipes' pages (the developer's pick of diegetic ideas, 2026-11-28; ADR 0276): an entry for every item
     /// a grid recipe or a furnace's work makes, after the file's, under the age "recipes", named "recipe:<item>",
     /// known once the item has been in the slots (made, found or given): its text every way it is made.
     pub fn with_recipes(mut self, r: &crate::recipes::Recipes, items: &Items) -> Journal {

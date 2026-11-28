@@ -424,7 +424,7 @@ impl Bot {
                 Recv::Msg(ToClient::Rigid { .. }) => {}
                 // a chest's window (lane C): `take`/`put` reach its slots by its cell, as a furnace's
                 Recv::Msg(ToClient::Chest { .. }) => {}
-                // furnaces' glow (ADR 0275): nothing a bot sees
+                // furnaces' glow (ADR 0276): nothing a bot sees
                 Recv::Msg(ToClient::Heats(_)) => {}
                 Recv::Msg(ToClient::Prospect(v, way)) => {
                     let heard: Vec<String> = v.iter().map(|(e, b)| format!("[{e:?},{:?}]", engine::ore::BANDS.get(*b as usize).unwrap_or(&"?"))).collect();
