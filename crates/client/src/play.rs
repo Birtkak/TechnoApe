@@ -714,6 +714,10 @@ impl App {
             "enter" => self.submit(),
             // the menu (ADR 0023): esc opens it, goes back a page or closes it; click:k and rclick:k press button k
             "esc" if self.menu == Some(Menu::Confirm) => self.undo_display(),
+            // Esc closes the recipe window back onto the inventory, not the inventory
+            "esc" if self.menu == Some(Menu::Inventory) && self.recipe_view.open => self.recipe_view.close(),
+            // the item list's search lets the keys go (Enter, Esc)
+            "unfocus" => self.search_on = false,
             // the inventory (ADR 0075): its key, a pick in the world, the screen's clicks
             "inventory" => self.toggle_inventory(),
             // the journal's book (draft ADR journal-book): its key; entry:<name> chooses an entry in it (acts=)
@@ -736,9 +740,14 @@ impl App {
                 self.lack.clear();
             }
             a if a.starts_with("turn:") && self.menu == Some(Menu::Inventory) => {
-                self.recipe_view.turn(a[5..].parse().unwrap_or(1));
+                let fit = self.inv_layout().fit;
+                self.recipe_view.turn(a[5..].parse().unwrap_or(1), fit);
                 self.lack.clear();
             }
+            // the recipe window's tab k (cat:k), its rows scrolled (wheel:n), JEI's keys over the pointer
+            a if a.starts_with("cat:") && self.menu == Some(Menu::Inventory) => self.recipe_view.choose(a[4..].parse().unwrap_or(0)),
+            a if a.starts_with("wheel:") && self.menu == Some(Menu::Inventory) => self.scroll_by(a[6..].parse().unwrap_or(1)),
+            "recipes" | "uses" | "favourite" if self.menu == Some(Menu::Inventory) => self.screen_key(a),
             "viewback" if self.menu == Some(Menu::Inventory) => {
                 self.recipe_view.back();
                 self.lack.clear();
@@ -763,7 +772,7 @@ impl App {
                 (self.inv_scroll, self.dock_scroll) = (0, 0);
             }
             a if a.starts_with("type:") && self.menu == Some(Menu::Inventory) => {
-                if self.inv_tab == inventory::SEARCH && self.inv_query.chars().count() < 24 {
+                if self.search_on && self.inv_query.chars().count() < 24 {
                     self.inv_query.extend(a[5..].chars().filter(|c| !c.is_control()));
                     (self.inv_scroll, self.dock_scroll) = (0, 0);
                 }
@@ -879,6 +888,16 @@ impl App {
             a if a.starts_with("playtest:") => {
                 if let Some(k) = a[9..].parse::<usize>().ok().filter(|k| *k <= PLAYTEST.len() + COMMAND_ROWS.len()) {
                     self.playtest(k);
+                }
+            }
+            // size:<w>:<h>: the window resized to w x h, as a drag of its edge does (ADR 0279; off-screen checks)
+            a if a.starts_with("size:") => {
+                if let Some((nw, nh)) = a[5..].split_once(':').and_then(|(x, y)| Some((x.parse::<u32>().ok()?, y.parse::<u32>().ok()?))) {
+                    let (nw, nh) = (nw.clamp(64, 7680), nh.clamp(64, 4320));
+                    // the window itself too, off-screen as well: a surface of another size than its window is
+                    // outdated every frame
+                    let _ = self.gpu.as_ref().unwrap().window.request_inner_size(winit::dpi::PhysicalSize::new(nw, nh));
+                    self.resize(nw, nh);
                 }
             }
             // fly:<m/s> as the playtest menu's step: flying at that speed, for scripted flights (ADR 0073)
@@ -2282,7 +2301,7 @@ impl App {
             let (items, sliders) = (&items[self.scroll..end], &sliders[self.scroll..end]);
             // (the tones end before the page's last row, Back, which has none)
             let tones = tones.get(self.scroll.min(tones.len())..end.min(tones.len())).unwrap_or(&[]);
-            let boxes = hud::menu_boxes(lh, items, sliders);
+            let boxes = hud::menu_boxes(lw, lh, items, sliders);
             let (x, y) = self.pointer;
             let under = boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
             // the keyboard's row is the lit one until the pointer moves

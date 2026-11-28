@@ -973,7 +973,7 @@ pub fn clip(a: (f64, f64), b: (f64, f64), (w, h): (f64, f64)) -> Option<((f64, f
     (t0 <= t1).then(|| ((a.0 + dx * t0, a.1 + dy * t0), (a.0 + dx * t1, a.1 + dy * t1)))
 }
 
-/// The radius at which the whole globe fits a screen of height h, pixels.
+/// The radius at which the whole globe fits a screen whose shorter side is h, pixels.
 pub fn fit(h: f64) -> f64 {
     h * 0.4
 }
