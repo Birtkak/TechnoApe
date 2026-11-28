@@ -353,6 +353,15 @@ impl Server {
                 c.seat = Some((seat, c.seat.map_or(c.phys.pos, |s| s.1)));
                 (c.phys.pos, c.phys.vel) = (seat, DVec3::ZERO);
                 c.player.pos = seat.to_array();
+                // a bed (the developer, 2026-11-28): lain on, it is Home, and the hours to sleep are asked
+                if BLOCKS.get(self.world.block(at)).is_some_and(|d| d.name == "bed") {
+                    let home = vitals::sleeping_place(&self.world, at);
+                    if home {
+                        c.marks.home = Some(at);
+                    }
+                    let line = if home { "you will wake here: /sleep <hours> to sleep (1 to 24)" } else { "lying down: /sleep <hours> to sleep (1 to 24); no room to stand on it, so not Home" };
+                    c.link.send(ToClient::Chat(line.into()));
+                }
             }
             return;
         }

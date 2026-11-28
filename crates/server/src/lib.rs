@@ -389,6 +389,9 @@ pub struct Server {
     pub data: String,
     /// The world's age when this server started (from its save): the sky's clock runs on from it.
     tick0: u64,
+    /// A sleep asked for on a bed (`/sleep`): its hours and the ids of the players who said yes.
+    /// shortcut: it never runs out; a new /sleep replaces it.
+    sleep_vote: Option<(u32, Vec<u32>)>,
     /// The time warp (/timewarp): world ticks per tick, 1 is real time. A restart is back at 1.
     /// shortcut: only the clock runs faster, not the physics, so a player leaving a body's frame under warp
     /// keeps its real-time velocity; physics steps under warp when ships fly orbits.

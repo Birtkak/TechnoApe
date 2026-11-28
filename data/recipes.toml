@@ -62,6 +62,12 @@ key = { P = "planks" }
 out = ["chair", 1]
 
 [[recipe]]
+name = "bed"
+grid = ["FFF", "PPP"]
+key = { F = "plant fibre", P = "planks" }
+out = ["bed", 1]
+
+[[recipe]]
 name = "table"
 grid = ["PPP", "P P"]
 key = { P = "planks" }
