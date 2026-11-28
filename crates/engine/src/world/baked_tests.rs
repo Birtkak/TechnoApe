@@ -787,7 +787,7 @@ fn far_tile_cost() {
 /// over the edge goes on in the next face's columns, block for block.
 #[test]
 fn trees_grow_over_face_seams() {
-    let w = world();
+    let w = world_bands();
     let b = &w.bodies[0];
     let n = b.n;
     let (mut edge, mut inner) = (0, 0);

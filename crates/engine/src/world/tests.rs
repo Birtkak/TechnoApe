@@ -560,6 +560,7 @@ fn the_air_ends_1500_m_over_terra_and_luna_has_none() {
 const FOUR: &str = "
 [[body]]\nname = \"A\"\nparent = \"sun\"\nhome = true\nn = 512\ngenerator = \"hills\"\nground = [\"stone\", \"stone\", \"stone\"]\nair = true\nsun = 2000.0
 kind = \"rocky\"\niron = 0.5\nheat = 0.5\ndensity = [2700.0, 3300.0, 7900.0]
+[body.gases]\npa = 101325.0\nmix = { n2 = 0.78, o2 = 0.21, ar = 0.01 }
 [[body]]\nname = \"B\"\nparent = \"A\"\nsize = 4.0\norbit = 30.0\ngenerator = \"hills\"\nground = [\"stone\", \"stone\", \"stone\"]\nair = false
 kind = \"rocky\"\niron = 0.5\nheat = 0.5\ndensity = [2700.0, 3300.0, 7900.0]
 [[body]]\nname = \"C\"\nparent = \"B\"\nsize = 16.0\norbit = 8.0\ngenerator = \"hills\"\nground = [\"stone\", \"stone\", \"stone\"]\nair = false
