@@ -486,6 +486,8 @@ pub struct Server {
     /// Every chest that holds something, its `items::CHEST_SLOTS` slots, by its block (lane C).
     chests: BTreeMap<PileKey, Vec<Slot>>,
     fires_changed: Vec<(Block, bool)>,
+    /// Each warm furnace's heat as everyone was last told it (`ToClient::Heats`), C in `net::HEAT_STEP`s.
+    heats: BTreeMap<PileKey, u16>,
     /// The gas near the ground (ADR 0254), the lava surfaces near players that heat it (ADR 0257: the place over
     /// each and its heat, C, found once a second), and whether warm air was sent last second (an empty list clears it).
     gas: engine::gas::Gas,

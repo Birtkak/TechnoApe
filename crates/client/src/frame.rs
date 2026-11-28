@@ -609,6 +609,12 @@ impl App {
                 }
                 // (the air over lava the near gas warmed, ADR 0257)
                 Recv::Msg(ToClient::WarmAir(v)) => self.world.warm_air = v.into_iter().collect(),
+                // furnaces' heat (ADR 0275): their light glows by it
+                Recv::Msg(ToClient::Heats(v)) => {
+                    for (b, h) in v {
+                        self.models.set_heat(b, h as f32);
+                    }
+                }
                 Recv::Msg(ToClient::Fires(v)) => {
                     for (b, on) in v {
                         self.models.set_state(b, on.then_some("working"));

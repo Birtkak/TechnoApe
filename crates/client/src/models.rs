@@ -137,6 +137,12 @@ pub struct Hand<'a> {
 /// right). Only a tool whose head runs across its stick (pick, axe, hammer): a shovel's or knife's blade is a flat
 /// plate that turned would show the eye its edge, and the hand axe (`any`) is a flat stone; those and anything else
 /// as they are.
+/// How strong a furnace's light is at heat `c` (C) against its state's own: a third at 300 and under, rising to
+/// twice from 1500 (ADR 0275).
+fn glow_strength(c: f32) -> f32 {
+    1.0 / 3.0 + (2.0 - 1.0 / 3.0) * ((c - 300.0) / 1200.0).clamp(0.0, 1.0)
+}
+
 fn tool_turn(item: &str) -> Mat4 {
     let items = &engine::items::ITEMS;
     let kind = items.named(item).and_then(|i| items.get(i)).and_then(|d| d.tool.as_ref()).and_then(|t| t.kind.as_deref());
@@ -491,6 +497,8 @@ pub struct Models {
     held: Vec<String>,
     reach: std::collections::HashMap<String, f32>,
     lamps: Vec<(u8, DVec3, [f32; 3])>,
+    /// Furnaces' heat as the server tells it, C (`set_heat`).
+    heat: std::collections::HashMap<Block, f32>,
     cells: Vec<Block>,
     pieces: Vec<Piece>,
     pub draws: Vec<Draw>,
@@ -563,6 +571,7 @@ impl Models {
             held: Vec::new(),
             reach,
             lamps: Vec::new(),
+            heat: std::collections::HashMap::new(),
             cells: Vec::new(),
             pieces: Vec::new(),
             draws: Vec::new(),
@@ -578,6 +587,15 @@ impl Models {
             Some(s) => self.states.insert(b, s.to_string()),
             None => self.states.remove(&b),
         };
+    }
+
+    /// A furnace's heat at `b`, C (0: cold, forgotten): its state's light glows by it (ADR 0275).
+    pub fn set_heat(&mut self, b: Block, c: f32) {
+        if c > 0.0 {
+            self.heat.insert(b, c);
+        } else {
+            self.heat.remove(&b);
+        }
     }
 
     /// The Studio's view: the shown model drawn at `scale` (set after `show`).
@@ -836,7 +854,16 @@ impl Models {
                 }
             }
             if let Some(li) = &s.light {
-                self.lamps.push((b.body, point(Some(&li.point)), li.rgb.map(|v| v * li.strength)));
+                // a furnace's light by its heat (ADR 0275): glowing metal's colour, dim and red while it warms,
+                // twice as strong white-hot; the state's own colour where none is told
+                let rgb = match self.heat.get(&b) {
+                    Some(&c) => {
+                        let (g, k) = (crate::inventory::glow_colour(c), li.strength * glow_strength(c));
+                        [g[0] * k, g[1] * k, g[2] * k]
+                    }
+                    None => li.rgb.map(|v| v * li.strength),
+                };
+                self.lamps.push((b.body, point(Some(&li.point)), rgb));
             }
             posed.insert(b, (ci, ct));
         }

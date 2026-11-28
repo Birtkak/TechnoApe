@@ -73,6 +73,27 @@ impl Server {
                 c.sent_furnace = Some(f);
             }
         }
+        // every furnace's heat to everyone as it passes a step; one gone or cold again as 0 (ADR 0275)
+        let mut heats = Vec::new();
+        for (k, f) in &self.furnaces {
+            let step = (f.heat / engine::net::HEAT_STEP).round() as u16 * engine::net::HEAT_STEP as u16;
+            let step = if f.heat <= engine::furnace::AIR_C + engine::net::HEAT_STEP { 0 } else { step };
+            if self.heats.get(k).copied().unwrap_or(0) != step {
+                heats.push((unkey(*k), step));
+            }
+        }
+        heats.extend(self.heats.keys().filter(|k| !self.furnaces.contains_key(k)).map(|k| (unkey(*k), 0)));
+        if !heats.is_empty() {
+            for &(b, h) in &heats {
+                match h {
+                    0 => self.heats.remove(&key(b)),
+                    h => self.heats.insert(key(b), h),
+                };
+            }
+            for c in &self.clients {
+                c.link.send(ToClient::Heats(heats.clone()));
+            }
+        }
         // (what burns, for the felt temperature's rays: ADR 0251; rebuilt so a loaded save's fires count too)
         self.world.fires.clear();
         self.world.fires.extend(self.furnaces.iter().filter(|(_, f)| f.burning()).map(|(k, _)| unkey(*k)));
