@@ -693,7 +693,7 @@ mod tests {
         assert_eq!((s.edits.clone(), s.players[0].slots.clone()), (vec![(b, stone)], vec![Some(items::Stack::new(stone, 5))]));
         assert_eq!(s.blocks, then);
         let mut bad = Save21 { version: VERSION, ..s.clone() };
-        bad.players[0].slots.push(Some(items::Stack::new(300, 1)));
+        bad.players[0].slots.push(Some(items::Stack::new(4000, 1)));
         assert!(load(&bad.to_bytes()).unwrap_err().contains("unknown block"));
     }
 

@@ -428,3 +428,63 @@ look = "log"
 tool = "fire"
 head = "drill wood"
 tip = ["A bow, a spindle and a hearth board", "yellow: Use it on a fire with fuel and tinder to light it"]
+
+# Simple farming (ADR ????; crates/engine/src/farm.rs). A crop is its own seed, as in Minecraft: food eaten, or
+# planted with the place button on farmland. `crop`: the blocks of its growth, the last ripe (`stages`), the seasons
+# it grows a stage in (`seasons`; it waits out the rest) and the air it lives in, C (`lives`; outside it dies).
+# Wild ones lie on the ground, rarely (data/clutter.toml "wild potato", "wild carrot").
+[[item]]
+name = "potato"
+mass = 0.2
+look = "dirt"
+feeds = 3
+crop = { stages = ["potato sprout", "young potato", "grown potato", "ripe potato"], seasons = ["spring", "autumn"], lives = [0.0, 32.0] }
+tip = ["Food, and its own seed", "yellow: Plant it on farmland: it grows in spring and autumn", "yellow: Frost (under 0 C) or over 32 C kills it"]
+
+[[item]]
+name = "carrot"
+mass = 0.1
+look = "dirt"
+feeds = 3
+crop = { stages = ["carrot sprout", "young carrot", "grown carrot", "ripe carrot"], seasons = ["spring", "summer"], lives = [-4.0, 28.0] }
+tip = ["Food, and its own seed", "yellow: Plant it on farmland: it grows in spring and summer", "yellow: Hardy to -4 C, killed over 28 C"]
+
+# Hoes (ADR ????): the place button on dirt or grass with its top open tills it into farmland, a use a till. No
+# block names `tool = "hoe"`, so it digs as bare hands. Flint at the workbench as the other flint tools; copper and
+# bronze a cast head on a stick.
+[[item]]
+name = "flint hoe"
+stack = 1
+look = "slate"
+tool = "hoe"
+head = "hafted flint"
+leaves = "stick"
+tip = ["yellow: Use it on dirt or grass to till farmland"]
+
+[[item]]
+name = "copper hoe head"
+stack = 16
+look = "copper"
+
+[[item]]
+name = "copper hoe"
+stack = 1
+look = "copper"
+tool = "hoe"
+head = "copper"
+leaves = "stick"
+tip = ["yellow: Use it on dirt or grass to till farmland"]
+
+[[item]]
+name = "bronze hoe head"
+stack = 16
+look = "copper"
+
+[[item]]
+name = "bronze hoe"
+stack = 1
+look = "copper"
+tool = "hoe"
+head = "bronze"
+leaves = "stick"
+tip = ["yellow: Use it on dirt or grass to till farmland"]

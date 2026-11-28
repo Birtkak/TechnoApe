@@ -1,0 +1,35 @@
+# A draft ripe potato (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a potato plant, stage 4 of 4, ripe); made by tools/paint_clutter.py.
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 0.0, 16.0]
+size = [24, 18, 0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 0.0, 16.0]
+size = [24, 18, 0]
+turn = [0.0, 60.0, 0.0]
+uv = [0, 18]
+
+[[part.boxes]]
+at = [4.0, 0.0, 16.0]
+size = [24, 18, 0]
+turn = [0.0, 120.0, 0.0]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [9.0, 0.0, 10.0]
+size = [4, 3, 4]
+uv = [48, 36]
+
+[[part.boxes]]
+at = [19.0, 0.0, 18.0]
+size = [4, 3, 4]
+uv = [0, 54]

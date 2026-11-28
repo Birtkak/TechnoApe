@@ -1,0 +1,190 @@
+//! Simple farming (ADR ????): tilling with a hoe, planting a crop's item on farmland, the crops' growth and
+//! death, what breaking one gives, and a save keeping a crop's stage.
+use super::*;
+use engine::farm;
+
+/// A survival player on dry land over a grass cell (made grass, the cell over it air), and the cell.
+fn over_grass(s: &mut Server, l: &Link<ToServer, ToClient>) -> Block {
+    let cell = over_dirt(s, l);
+    s.world.set_block(cell, BLOCKS.id("grass"));
+    s.world.set_block(up(cell), AIR);
+    cell
+}
+
+fn up(b: Block) -> Block {
+    Block { pos: b.pos + glam::IVec3::Z, ..b }
+}
+
+/// Puts `item` (given one) in hand and strikes it on `at`, a tick.
+fn use_on(s: &mut Server, l: &Link<ToServer, ToClient>, item: &str, at: Block) -> usize {
+    let id = ITEMS.named(item).unwrap();
+    if items::count(&s.clients[0].slots, id) == 0 {
+        l.send(ToServer::Chat(format!("/give {} 1", item.replace(' ', "_"))));
+        s.tick();
+    }
+    let k = (0..items::HOTBAR).find(|&k| s.clients[0].slots[k].is_some_and(|t| t.item == id)).unwrap();
+    l.send(ToServer::Hand(k as u8));
+    l.send(ToServer::Strike(at));
+    s.tick();
+    k
+}
+
+/// Of `item`, what the player holds and what lies in piles.
+fn found(s: &Server, item: u16) -> u32 {
+    items::count(&s.clients[0].slots, item) + s.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|t| t.item == item).map(|t| t.n as u32).sum::<u32>()
+}
+
+/// The world's clock set to the middle of the season the cell has as `q` (0 spring .. 3 winter), and the crops
+/// looked at `looks` times, the clock moving on a look's seconds each.
+fn looks(s: &mut Server, b: Block, q: u8, looks: u32) {
+    let year = s.world.sky.year;
+    let every = (farm::EVERY_S * TICK_HZ) as u64;
+    let body = &s.world.bodies[b.body as usize];
+    let d = body.dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5);
+    let start = (0..8).map(|k| k as f64 * year / 8.0 + year / 16.0).find(|&t| engine::clutter::season(d, t, year) == q).unwrap();
+    // (the server's clock is tick0 + tick: tick0 moved so that sum lands on a look)
+    let now = s.tick0.wrapping_add(s.tick);
+    if engine::clutter::season(d, now as f64 / TICK_HZ, year) != q {
+        s.tick0 = (((start * TICK_HZ) as u64 / every) * every).wrapping_sub(s.tick);
+    } else {
+        s.tick0 = s.tick0.wrapping_add(every - now % every);
+    }
+    for _ in 0..looks {
+        s.world.time = s.tick0.wrapping_add(s.tick) as f64 / TICK_HZ;
+        let mut changed = Vec::new();
+        s.grow(&mut changed);
+        s.note_crops(&changed);
+        s.tick0 += every;
+    }
+}
+
+/// A hoe on grass or dirt with its top open tills it into farmland and wears a use; with a block on top, or on
+/// stone, nothing changes and nothing wears.
+#[test]
+fn a_hoe_tills_open_grass_and_dirt_into_farmland_and_wears() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let cell = over_grass(&mut s, l);
+    let farmland = BLOCKS.id(farm::FARMLAND);
+    // a block on top: refused
+    s.world.set_block(up(cell), BLOCKS.id("stone"));
+    let k = use_on(&mut s, l, "flint hoe", cell);
+    assert_eq!((s.world.block(cell), s.clients[0].slots[k].unwrap().payload), (BLOCKS.id("grass"), 0), "covered: not tilled");
+    s.world.set_block(up(cell), AIR);
+    use_on(&mut s, l, "flint hoe", cell);
+    assert_eq!((s.world.block(cell), s.clients[0].slots[k].unwrap().payload), (farmland, 1), "grass tilled, a use worn");
+    let dirt = Block { pos: cell.pos + glam::IVec3::X, ..cell };
+    s.world.set_block(dirt, BLOCKS.id("dirt"));
+    s.world.set_block(up(dirt), AIR);
+    use_on(&mut s, l, "flint hoe", dirt);
+    assert_eq!(s.world.block(dirt), farmland, "dirt too");
+    let stone = Block { pos: cell.pos - glam::IVec3::X, ..cell };
+    s.world.set_block(stone, BLOCKS.id("stone"));
+    s.world.set_block(up(stone), AIR);
+    use_on(&mut s, l, "flint hoe", stone);
+    assert_eq!((s.world.block(stone), s.clients[0].slots[k].unwrap().payload), (BLOCKS.id("stone"), 2), "stone is not tilled");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
+/// A potato on farmland plants it, one used: its first stage over the farmland. On grass, or on farmland
+/// covered, nothing is planted and nothing used.
+#[test]
+fn planting_a_potato_on_farmland_uses_it() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let cell = over_grass(&mut s, l);
+    let potato = ITEMS.named("potato").unwrap();
+    l.send(ToServer::Chat("/give potato 3".into()));
+    s.tick();
+    use_on(&mut s, l, "potato", cell);
+    assert_eq!((s.world.block(up(cell)), items::count(&s.clients[0].slots, potato)), (AIR, 3), "on grass: nothing");
+    use_on(&mut s, l, "flint hoe", cell);
+    use_on(&mut s, l, "potato", cell);
+    let first = ITEMS.get(potato).unwrap().crop.as_ref().unwrap().stages[0];
+    assert_eq!((s.world.block(up(cell)), items::count(&s.clients[0].slots, potato)), (first, 2), "planted, one used");
+    use_on(&mut s, l, "potato", cell);
+    assert_eq!(items::count(&s.clients[0].slots, potato), 2, "the cell over it is taken: nothing used");
+    assert!(s.crops.contains(&key(up(cell))), "on the list the growth looks at");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
+/// A potato planted grows a stage at a time to ripe in its season (spring) in about a day and a half, waits in
+/// summer, and frost kills it; broken ripe it gives 2 to 4 potatoes, unripe the one planted, dead nothing.
+#[test]
+fn a_crop_grows_in_season_waits_out_of_it_dies_in_frost_and_gives_by_its_stage() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let cell = over_grass(&mut s, l);
+    let potato = ITEMS.named("potato").unwrap();
+    let stages = ITEMS.get(potato).unwrap().crop.as_ref().unwrap().stages.clone();
+    use_on(&mut s, l, "flint hoe", cell);
+    use_on(&mut s, l, "potato", cell);
+    let at = up(cell);
+    s.world.warm_air.insert(at, 15.0);
+    looks(&mut s, at, 1, 2000);
+    assert_eq!(s.world.block(at), stages[0], "summer: it waits");
+    // in spring, every stage seen on the way to ripe, in about a day and a half (three stages of STAGE_S)
+    let (mut seen, mut took) = (vec![stages[0]], None);
+    for k in 1..2000 {
+        looks(&mut s, at, 0, 1);
+        if *seen.last().unwrap() != s.world.block(at) {
+            seen.push(s.world.block(at));
+        }
+        if s.world.block(at) == stages[3] {
+            took = Some(k as f64 * farm::EVERY_S);
+            break;
+        }
+    }
+    assert_eq!(seen, stages, "a stage at a time");
+    let took = took.expect("ripe");
+    assert!(took > 0.2 * 1800.0 && took < 5.0 * 1800.0, "ripe after {took} s");
+    looks(&mut s, at, 0, 50);
+    assert_eq!(s.world.block(at), stages[3], "ripe stays ripe");
+    // broken ripe: 2 to 4 potatoes, in a pile where it stood
+    let before = found(&s, potato);
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(at), material: AIR });
+    s.tick();
+    let got = found(&s, potato) - before;
+    assert!((2..=4).contains(&got), "ripe gave {got}");
+    // replanted and broken unripe: the one planted back
+    use_on(&mut s, l, "potato", cell);
+    let before = found(&s, potato);
+    l.send(ToServer::Edit { seq: 2, shape: Shape::one(at), material: AIR });
+    s.tick();
+    assert_eq!(found(&s, potato), before + 1, "unripe: its seed back");
+    // planted again, frost: dead, and broken it gives nothing
+    use_on(&mut s, l, "potato", cell);
+    s.world.warm_air.insert(at, -3.0);
+    looks(&mut s, at, 0, 1);
+    assert_eq!(s.world.block(at), BLOCKS.id(farm::DEAD), "frost kills it");
+    let before = found(&s, potato);
+    l.send(ToServer::Edit { seq: 3, shape: Shape::one(at), material: AIR });
+    s.tick();
+    assert_eq!((s.world.block(at), found(&s, potato)), (AIR, before), "dead: nothing");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
+/// A save keeps a crop's stage (it is a block), and after the load the crop is looked at again and grows on.
+#[test]
+fn a_save_keeps_a_crops_stage_and_it_grows_on_after_the_load() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let cell = over_grass(&mut s, l);
+    let carrot = ITEMS.named("carrot").unwrap();
+    let stages = ITEMS.get(carrot).unwrap().crop.as_ref().unwrap().stages.clone();
+    let at = up(cell);
+    s.world.set_block(cell, BLOCKS.id(farm::FARMLAND));
+    s.world.set_block(at, stages[1]);
+    s.note_crops(&[(at, stages[1])]);
+    drop(links);
+    s.tick();
+    let path = std::env::temp_dir().join(format!("technoape-crop-{}.sav", std::process::id()));
+    s.snapshot().write(&path).unwrap();
+    let mut back = Server::from_save(Save::read(&path).unwrap(), channel().1);
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(back.world.block(at), stages[1], "the stage kept");
+    assert!(back.crops.contains(&key(at)), "found again among the edits");
+    back.world.warm_air.insert(at, 12.0);
+    looks(&mut back, at, 0, 2000);
+    assert_eq!(back.world.block(at), stages[3], "and it grows on");
+}

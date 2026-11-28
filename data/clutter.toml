@@ -176,3 +176,26 @@ on = ["grass", "meadow grass", "cold grass"]
 near = "open"
 season = ["spring", "summer", "autumn"]
 looks = { bloom = ["late spring"], fruit = ["late summer"] }
+
+# Simple farming (ADR ????): wild potatoes and carrots, rare, in the climates each likes (data/biomes.toml lists
+# them: potatoes in the temperate forest and the grassland, carrots in the cold forest, the grassland and the
+# tundra). `least`: a pick-up gives between this many and `gives`' count, by its own roll.
+[[clutter]]
+name = "wild potato"
+kind = "pickup"
+gives = ["potato", 3]
+least = 1
+on = ["grass", "meadow grass", "dirt"]
+near = "open"
+season = ["spring", "summer", "autumn"]
+regrow = "year"
+
+[[clutter]]
+name = "wild carrot"
+kind = "pickup"
+gives = ["carrot", 3]
+least = 1
+on = ["grass", "meadow grass", "cold grass", "tundra grass", "dirt"]
+near = "open"
+season = ["spring", "summer", "autumn"]
+regrow = "year"

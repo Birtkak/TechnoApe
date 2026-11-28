@@ -67,6 +67,8 @@ struct RawRow {
     water: Option<i32>,
     #[serde(default)]
     over: Vec<String>,
+    #[serde(default)]
+    least: Option<u16>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -93,6 +95,9 @@ pub struct Row {
     /// sea), or over one of `over`'s rocks (the rock under the soil band). Neither set: anywhere its ground is.
     pub water: Option<i32>,
     pub over: Vec<u16>,
+    /// A pick-up that gives between this many and `gives`' count, by the thing's own roll (`Row::count`; a wild
+    /// potato's 1 to 3); `gives`' count when the row names none.
+    pub least: u16,
 }
 
 /// Reads and checks the rows: names unique, ground blocks and items that exist, a pick-up gives something and a
@@ -136,6 +141,11 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         if r.wades && r.kind != Kind::Plant {
             return Err(format!("{who}: wades is a plant's"));
         }
+        let most = gives.as_ref().map_or(0, |g| g.1);
+        let least = r.least.unwrap_or(most);
+        if r.least.is_some() && !(r.kind == Kind::Pickup && (1..=most).contains(&least)) {
+            return Err(format!("{who}: least is a pick-up's, 1 to its count"));
+        }
         let mut looks = Vec::new();
         for (n, parts) in &r.looks {
             let mut m = 0u8;
@@ -144,7 +154,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             }
             looks.push((n.clone(), m));
         }
-        out.push(Row { name: r.name, kind: r.kind, gives, on, near: r.near, seasons, regrow, planes, looks, wades: r.wades, water: r.water, over });
+        out.push(Row { name: r.name, kind: r.kind, gives, on, near: r.near, seasons, regrow, planes, looks, wades: r.wades, water: r.water, over, least });
     }
     Ok(out)
 }
@@ -154,7 +164,15 @@ impl Row {
     pub fn item(&self) -> Option<(u16, u16)> {
         self.gives.as_ref().and_then(|(n, k)| Some((crate::items::ITEMS.named(n)?, *k)))
     }
+
+    /// How many the thing of hash `h` gives: `least` to `gives`' count by a roll of its own, the same every time
+    /// it is asked (the server's take and the save agree).
+    pub fn count(&self, h: u64) -> u16 {
+        let most = self.gives.as_ref().map_or(0, |g| g.1);
+        self.least + (mix(h ^ COUNT_ROLL) % (most - self.least.min(most) + 1) as u64) as u16
+    }
 }
+const COUNT_ROLL: u64 = 0xc0_0a7_0000_0001;
 
 pub static CLUTTER: LazyLock<Vec<Row>> = LazyLock::new(|| parse(include_str!("../../../data/clutter.toml")).unwrap_or_else(|e| panic!("data/clutter.toml: {e}")));
 
@@ -1514,5 +1532,36 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         assert!(few > 0 && many > 3 * few, "few {few}, many {many}");
         assert!(picks > 0);
         assert!(by_season.iter().all(|&n| n > 0), "{by_season:?}");
+    }
+
+    /// Simple farming (ADR ????): the wild crops lie only in the biomes whose climate suits each, rarely (a few
+    /// tens a km2 of open ground there, none elsewhere), and one gives 1 to 3 of its crop, by its own roll.
+    #[test]
+    fn wild_crops_lie_rarely_where_their_climate_suits_and_give_one_to_three() {
+        let rows = &*CLUTTER;
+        let biomes = &crate::biomes::ROWS.biomes;
+        let row = |n: &str| rows.iter().position(|r| r.name == n).unwrap();
+        for (crop, suits) in [("wild potato", &["temperate forest", "grassland"][..]), ("wild carrot", &["tundra", "cold forest", "grassland"][..])] {
+            let k = row(crop);
+            let lists: Vec<&str> = biomes.iter().filter(|b| b.clutter.iter().any(|c| c.0 == k)).map(|b| b.name.as_str()).collect();
+            assert_eq!(lists, suits, "{crop}: only where its climate suits");
+            assert_eq!((rows[k].kind, rows[k].least, rows[k].gives.as_ref().map(|g| g.1)), (Kind::Pickup, 1, Some(3)), "{crop}");
+        }
+        let w = crate::world::World::with_map(2048, 32, 1, None);
+        let (body, grass) = (&w.bodies[0], crate::blocks::BLOCKS.id("grass"));
+        let bi = biomes.iter().position(|b| b.name == "grassland").unwrap() as u8;
+        let desert = biomes.iter().position(|b| b.name == "desert").unwrap() as u8;
+        let (potato, mut found, mut counts) = (row("wild potato"), 0, [0; 4]);
+        for i in 0..1000 {
+            for j in 0..1000 {
+                if let Some(t) = pick(body, 7, 2, i, j, bi, grass, 0, 1.0, &[]).filter(|t| t.row == potato) {
+                    found += 1;
+                    counts[rows[t.row].count(t.h) as usize] += 1;
+                }
+                assert!(pick(body, 7, 2, i, j, desert, grass, 0, 1.0, &[]).is_none_or(|t| !rows[t.row].name.starts_with("wild ")));
+            }
+        }
+        assert!((5..=60).contains(&found), "{found} wild potatoes a km2 of open grassland");
+        assert!(counts[0] == 0 && counts[1..].iter().all(|&n| n > 0), "1 to 3 each: {counts:?}");
     }
 }
