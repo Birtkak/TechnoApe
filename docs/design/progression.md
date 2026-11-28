@@ -58,7 +58,7 @@ Steam Age's first half hour, so the hours go to steam, cogs and logistics.
 | **Cogs, shafts, gearboxes** | wood first, bronze later | one engine drives many machines; trade speed for force |
 | **Shaft machines** | crusher, saw, bellows, trip hammer, fan, a slow conveyor | planks, plates, more metal per ore, items that move without hands |
 | **Farm, mill and oven** | crops on rain or a dug channel | food goes from a chore to a small line |
-| **Iron** | a bloomery furnace (below) blown by shaft bellows; lodestone | iron tools, a hand cart on rails, and the magnets a dynamo needs |
+| **Iron** | a bloomery furnace (below) on charcoal; lodestone | iron tools, a hand cart on rails, and the magnets a dynamo needs |
 | **Steam generator** | a steam engine turning a dynamo of magnets and copper windings | the first electricity: LV. The Steam Age is over. |
 
 A water wheel and a windmill are side power, not a step: rotation without fuel, at the mercy of the weather.
@@ -70,7 +70,7 @@ only works what its heat reaches.
 | Furnace | Heat | Works | When |
 |---|---|---|---|
 | **Crucible** | 1100 C | copper (melts at 1085 C), tin, bronze, gold | the first half hour |
-| **Bloomery** | 1400 C | iron as a bloom: it never melts (1538 C), it is hammered | the end of the Steam Age |
+| **Bloomery** | 1400 C | iron as ingots straight out (ADR 0284: no bloom to hammer); it never melts (1538 C), so its tools are made at the workbench | the end of the Steam Age |
 | **Blast furnace** | 1600 C | molten iron, steel | LV, with an electric blower; a multiblock one later reaches 2200 C (a hot blast) and makes more at a time |
 
 ### LV

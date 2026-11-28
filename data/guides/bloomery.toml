@@ -1,0 +1,28 @@
+# The bloomery's guide (ADR 0239; the bloomery ADR 0284, its numbers rows of data/recipes.toml).
+title = "The bloomery"
+of = ["bloomery"]
+size = [6, 2, 5]
+floor = "grass"
+
+[[step]]
+text = "The bloomery is the iron furnace: 1400 C, hot enough to win iron from its ore, though not to melt it."
+place = [{ at = [0, 0, 2], block = "workbench" }]
+callout = [{ at = [0, 0, 2], text = "a workbench: 3 x 3 crafting" }]
+
+[[step]]
+text = "At a workbench, a row of three clay, two loose stones under its ends and three under them make one."
+place = [{ at = [3, 0, 2], block = "bloomery" }]
+callout = [{ at = [3, 0, 2], text = "the bloomery" }]
+
+[[step]]
+text = "Its fuel is charcoal: a log put in a lit campfire's input chars into two. Logs and coal fall short of 1400 C."
+highlight = [[3, 0, 2]]
+callout = [{ at = [3, 0, 2], text = "charcoal burns to 1450 C" }]
+
+[[step]]
+text = "Bog iron, haematite rubble or four iron pebbles in, charcoal in the fuel, light it with the bow drill: iron ingots come out."
+callout = [{ at = [3, 0, 2], text = "one ore, one ingot" }]
+
+[[step]]
+text = "Iron does not melt here, so it is not cast: ingots and sticks at the workbench make the iron tools."
+callout = [{ at = [0, 0, 2], text = "pick, axe, shovel, knife, hammer" }]

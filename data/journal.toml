@@ -174,3 +174,31 @@ title = "Bronze"
 question = "Copper is soft. Something mixed in might harden it."
 text = "Copper and tin melted together in the crucible give bronze, harder than either; its tools outlast copper's."
 known_by = ["have:bronze ingot"]
+
+[[entry]]
+name = "charcoal"
+age = "steam"
+title = "Charcoal"
+question = "A log left in the embers comes out black and light."
+text = "A log in a lit fire's input chars at 400 C into two charcoal. Charcoal burns hotter than coal, to 1450 C: the heat a bloomery needs for iron."
+noticed_by = ["have:campfire", "have:crucible"]
+known_by = ["have:charcoal"]
+points_at = ["bloomery"]
+
+[[entry]]
+name = "bloomery"
+age = "steam"
+title = "Bloomery"
+question = "Red-brown stone that no log fire will give up. Hotter, then?"
+text = "A row of three clay over loose stone at the workbench makes a bloomery, a furnace to 1400 C. On charcoal, bog iron, haematite rubble or four iron pebbles come out as iron ingots."
+noticed_by = ["look:block:bog iron", "look:block:hematite", "have:iron pebble", "have:bog iron"]
+known_by = ["have:bloomery"]
+points_at = ["iron-tools"]
+
+[[entry]]
+name = "iron-tools"
+age = "steam"
+title = "Iron tools"
+question = "Iron will not melt in a bloomery. How is it shaped?"
+text = "Iron ingots beaten onto sticks at the workbench make the iron pick, axe, shovel, knife and hammer: harder than bronze, they dig the deepest rock."
+known_by = ["have:iron pick", "have:iron axe", "have:iron shovel", "have:iron knife", "have:iron hammer"]

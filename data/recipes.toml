@@ -157,7 +157,7 @@ grid = ["RS", "SR"]
 key = { R = "loose stone", S = "stick" }
 out = ["campfire", 1]
 
-# Fire-making (ADR ????): tinder, two plant fibre side by side; the bow drill, three sticks and a fibre cord.
+# Fire-making (ADR 0283): tinder, two plant fibre side by side; the bow drill, three sticks and a fibre cord.
 # Both by hand.
 [[recipe]]
 name = "tinder"
@@ -170,6 +170,45 @@ name = "bow drill"
 grid = ["RS", "SS"]
 key = { R = "plant fibre", S = "stick" }
 out = ["bow drill", 1]
+
+# The bloomery (ADR 0284): a row of clay over loose stone, at a workbench.
+[[recipe]]
+name = "bloomery"
+grid = ["CCC", "S S", "SSS"]
+key = { C = "clay", S = "loose stone" }
+out = ["bloomery", 1]
+
+# The iron tools (ADR 0284): iron does not melt in a bloomery, so no cast: ingots (I) beaten onto sticks at the
+# workbench, the tool whole.
+[[recipe]]
+name = "iron pick"
+grid = ["III", " S ", " S "]
+key = { I = "iron ingot", S = "stick" }
+out = ["iron pick", 1]
+
+[[recipe]]
+name = "iron axe"
+grid = ["II", "IS", " S"]
+key = { I = "iron ingot", S = "stick" }
+out = ["iron axe", 1]
+
+[[recipe]]
+name = "iron shovel"
+grid = ["I", "S", "S"]
+key = { I = "iron ingot", S = "stick" }
+out = ["iron shovel", 1]
+
+[[recipe]]
+name = "iron knife"
+grid = ["  I", " I ", "S  "]
+key = { I = "iron ingot", S = "stick" }
+out = ["iron knife", 1]
+
+[[recipe]]
+name = "iron hammer"
+grid = ["III", "ISI", " S "]
+key = { I = "iron ingot", S = "stick" }
+out = ["iron hammer", 1]
 
 # The wooden chest (lane C): eight planks round an empty middle, at a workbench.
 [[recipe]]
@@ -188,7 +227,7 @@ out = ["clay mould", 1]
 # Furnaces: a block whose window is a furnace's (data/blocks.toml `window`), its fire held to `top` (C); the
 # heat rises `rise` and falls `fall` C a second (down to the air's 20 C with no fire). A furnace works every melt
 # and cast whose `heat` is at most its top; `open = true` (an open fire) burns its fuel with or without work and warms
-# who stands by it while it burns (ADR 0251). The bloomery (1400) and the blast furnace (1600) are rows here later.
+# who stands by it while it burns (ADR 0251). The blast furnace (1600) is a row here later.
 [[furnace]]
 block = "crucible"
 top = 1100
@@ -203,9 +242,16 @@ rise = 60
 fall = 30
 open = true
 
+# The bloomery (ADR 0284): closed, to 1400 C, which only charcoal's fire reaches.
+[[furnace]]
+block = "bloomery"
+top = 1400
+rise = 80
+fall = 25
+
 # Fuels: one item burns `seconds`, its fire heading for `heat` (C). A furnace lights the next one only while it
 # has something to work (an open fire always), and only once lit: a cold one waits for a spark, the bow drill's
-# (ADR ????).
+# (ADR 0283).
 [[fuel]]
 item = "tinder"
 seconds = 3
@@ -251,6 +297,12 @@ item = "coal lump"
 seconds = 80
 heat = 1300
 
+# Charcoal (ADR 0284): the one fuel past the bloomery's 1400 C.
+[[fuel]]
+item = "charcoal"
+seconds = 30
+heat = 1450
+
 # Melts: `in` = [item, n] in the input slot becomes `out` after `seconds` at `heat` (C) or more; no two melts
 # of one input. Copper melts at 1085. shortcut: one ore rubble makes one ingot; a crusher later gives more.
 # Cooking (ADR 0251): any furnace whose heat reaches it, the cooking fire first.
@@ -260,6 +312,50 @@ in = ["raw meat", 1]
 out = ["cooked meat", 1]
 heat = 150
 seconds = 15
+
+# Charcoal (ADR 0284): a log of any kind in the input slot of a lit fire chars into two charcoal at 400 C, in
+# the campfire or any furnace. shortcut: one row a kind of log; a melt takes one item, not a list.
+[[melt]]
+name = "charcoal from log"
+in = ["log", 1]
+out = ["charcoal", 2]
+heat = 400
+seconds = 20
+
+[[melt]]
+name = "charcoal from birch log"
+in = ["birch log", 1]
+out = ["charcoal", 2]
+heat = 400
+seconds = 20
+
+[[melt]]
+name = "charcoal from oak log"
+in = ["oak log", 1]
+out = ["charcoal", 2]
+heat = 400
+seconds = 20
+
+[[melt]]
+name = "charcoal from pine log"
+in = ["pine log", 1]
+out = ["charcoal", 2]
+heat = 400
+seconds = 20
+
+[[melt]]
+name = "charcoal from willow log"
+in = ["willow log", 1]
+out = ["charcoal", 2]
+heat = 400
+seconds = 20
+
+[[melt]]
+name = "charcoal from palm log"
+in = ["palm log", 1]
+out = ["charcoal", 2]
+heat = 400
+seconds = 20
 
 [[melt]]
 name = "copper from nuggets"
@@ -310,6 +406,29 @@ in = ["cassiterite rubble", 1]
 out = ["tin ingot", 1]
 heat = 232
 seconds = 4
+
+# Iron (ADR 0284): the bloomery's, at 1400 C (so on charcoal); ingots straight out, no bloom to hammer. As
+# copper's: one ore block or rubble an ingot, four pebbles an ingot.
+[[melt]]
+name = "iron from bog iron"
+in = ["bog iron", 1]
+out = ["iron ingot", 1]
+heat = 1400
+seconds = 10
+
+[[melt]]
+name = "iron from hematite"
+in = ["hematite rubble", 1]
+out = ["iron ingot", 1]
+heat = 1400
+seconds = 10
+
+[[melt]]
+name = "iron from pebbles"
+in = ["iron pebble", 4]
+out = ["iron ingot", 1]
+heat = 1400
+seconds = 10
 
 # Alloys: `with` = [item, n] is a second input. Both are needed, one in each of the two input slots, either
 # order. A melt or cast of one input runs only while the other input slot is empty, so what runs is never in
