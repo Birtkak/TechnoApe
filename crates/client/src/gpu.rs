@@ -11,12 +11,24 @@ pub(crate) fn w() -> u32 {
 pub(crate) fn h() -> u32 {
     SIZE.load(Ordering::Relaxed) as u32
 }
-/// The depth buffer at the render size.
+/// The render scale in percent (ADR 0272): the scene's passes draw at `sw()` x `sh()`, the window's size times it.
+pub(crate) static SCALE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(100);
+/// The scene's size: the render size at the render scale.
+pub(crate) fn sw() -> u32 {
+    scaled(w(), SCALE.load(Ordering::Relaxed))
+}
+pub(crate) fn sh() -> u32 {
+    scaled(h(), SCALE.load(Ordering::Relaxed))
+}
+pub(crate) fn scaled(n: u32, pct: u32) -> u32 {
+    (n * pct).div_ceil(100).clamp(1, n.max(1))
+}
+/// The depth buffer at the scene's size.
 pub(crate) fn depth_view(device: &wgpu::Device) -> wgpu::TextureView {
     device
         .create_texture(&wgpu::TextureDescriptor {
             label: None,
-            size: wgpu::Extent3d { width: w(), height: h(), depth_or_array_layers: 1 },
+            size: wgpu::Extent3d { width: sw(), height: sh(), depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -803,6 +815,8 @@ pub(crate) struct Gpu {
     /// Six indices a quad over its four corners, for QUAD_INDEX quads (ADR 0103).
     pub(crate) quad_index: wgpu::Buffer,
     pub(crate) depth: wgpu::TextureView,
+    /// The scene's target and the upscale to the window under a render scale below 100 % (ADR 0272).
+    pub(crate) up: Option<crate::upscale::Upscale>,
     /// The terrain's shader and the block looks: the bounce light is built again from them on a resize.
     pub(crate) shader: wgpu::ShaderModule,
     pub(crate) looks: wgpu::Buffer,
@@ -1645,10 +1659,11 @@ impl Gpu {
             ],
             (&sky_view, &sky_samp),
             format,
-            w(),
-            h(),
+            sw(),
+            sh(),
             pc,
         );
+        let up = crate::upscale::Upscale::new(&device, format, pc);
         if let Some(p) = &pipes {
             p.save();
         }
@@ -1702,6 +1717,7 @@ impl Gpu {
             indirect,
             quad_index,
             depth,
+            up,
             shader: shader.clone(),
             looks: looks.clone(),
             tex,
