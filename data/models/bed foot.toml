@@ -1,0 +1,33 @@
+# A draft bed foot (Claude's, listed in data/drafts.txt): a block's model, ADR 0287. Painted
+# boxes at 32 px a metre (a bed's foot half: a low plank frame, a woven mattress, a footboard); made by tools/paint_clutter.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.0, 0.0, 1.0]
+size = [3, 6, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [28.0, 0.0, 1.0]
+size = [3, 6, 3]
+uv = [12, 0]
+
+[[part.boxes]]
+at = [0.0, 6.0, 0.0]
+size = [32, 4, 32]
+uv = [0, 9]
+
+[[part.boxes]]
+at = [1.0, 10.4, 2.0]
+size = [30, 4, 30]
+uv = [0, 45]
+
+[[part.boxes]]
+at = [0.0, 10.0, 0.0]
+size = [32, 6, 2]
+uv = [0, 79]

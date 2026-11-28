@@ -529,3 +529,7 @@ data/models/bow drill.toml
 data/models/bow drill.png
 data/models/charcoal.toml
 data/models/charcoal.png
+data/models/bed foot.toml
+data/models/bed foot.png
+data/models/bed head.toml
+data/models/bed head.png

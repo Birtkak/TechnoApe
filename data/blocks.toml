@@ -1882,3 +1882,150 @@ colour = [0.42, 0.41, 0.40]
 colour2 = [0.30, 0.29, 0.28]
 colour3 = [0.56, 0.55, 0.53]
 pattern = "speckle"
+
+# The two-cell bed (the developer, 2026-11-28: "ofc beds are 2 blocks"): a place of the bed item puts its foot in the
+# aimed cell, turned the way the player looks, and its head one cell further on (`edit::facing`; refused when that
+# cell is not free); a dig of either half takes both and drops one bed (`head` names the other half, as a door's
+# `above`, along the row's `turn`: quarter turns, 0 the grid's +i, 1 +j, 2 -i, 3 -j; its model turns with it).
+# Lain on, the ape lies along both cells, its head on the pillow. "bed" (251) stays the item and an old save's
+# one-cell bed.
+[[block]]
+id = 310
+name = "bed foot"
+model = "bed foot"
+turn = 0
+head = "bed head"
+drops = "bed"
+seat = true
+lie = true
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.78, 0.70, 0.52]
+colour2 = [0.55, 0.40, 0.24]
+pattern = "planks"
+[[block]]
+id = 311
+name = "bed head"
+model = "bed head"
+turn = 0
+drops = "bed"
+seat = true
+lie = true
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.78, 0.70, 0.52]
+colour2 = [0.55, 0.40, 0.24]
+pattern = "planks"
+[[block]]
+id = 312
+name = "bed foot 1"
+model = "bed foot"
+turn = 1
+head = "bed head 1"
+drops = "bed"
+seat = true
+lie = true
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.78, 0.70, 0.52]
+colour2 = [0.55, 0.40, 0.24]
+pattern = "planks"
+[[block]]
+id = 313
+name = "bed head 1"
+model = "bed head"
+turn = 1
+drops = "bed"
+seat = true
+lie = true
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.78, 0.70, 0.52]
+colour2 = [0.55, 0.40, 0.24]
+pattern = "planks"
+[[block]]
+id = 314
+name = "bed foot 2"
+model = "bed foot"
+turn = 2
+head = "bed head 2"
+drops = "bed"
+seat = true
+lie = true
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.78, 0.70, 0.52]
+colour2 = [0.55, 0.40, 0.24]
+pattern = "planks"
+[[block]]
+id = 315
+name = "bed head 2"
+model = "bed head"
+turn = 2
+drops = "bed"
+seat = true
+lie = true
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.78, 0.70, 0.52]
+colour2 = [0.55, 0.40, 0.24]
+pattern = "planks"
+[[block]]
+id = 316
+name = "bed foot 3"
+model = "bed foot"
+turn = 3
+head = "bed head 3"
+drops = "bed"
+seat = true
+lie = true
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.78, 0.70, 0.52]
+colour2 = [0.55, 0.40, 0.24]
+pattern = "planks"
+[[block]]
+id = 317
+name = "bed head 3"
+model = "bed head"
+turn = 3
+drops = "bed"
+seat = true
+lie = true
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.78, 0.70, 0.52]
+colour2 = [0.55, 0.40, 0.24]
+pattern = "planks"
