@@ -100,7 +100,7 @@ pub struct Row {
     /// A pick-up that gives between this many and `gives`' count, by the thing's own roll (`Row::count`; a wild
     /// potato's 1 to 3); `gives`' count when the row names none.
     pub least: u16,
-    /// A wild crop (ADR ????): rolled apart from the old rows, by a hash and at a rate of its own (`wild`), so
+    /// A wild crop (ADR 0285): rolled apart from the old rows, by a hash and at a rate of its own (`wild`), so
     /// adding one moves no other thing of any world.
     pub wild: bool,
 }
@@ -236,7 +236,7 @@ pub fn sample(body: &Body, seed: u64, face: u8, i: i32, j: i32) -> Option<Thing>
 }
 const SAMPLE_ROLL: u64 = 0x5a3b_1e00_0063;
 
-/// The wild crop on the column (ADR ????), if one is: a roll of its own (`WILD_ROLL`) over the biome's wild rows
+/// The wild crop on the column (ADR 0285), if one is: a roll of its own (`WILD_ROLL`) over the biome's wild rows
 /// that fit the ground and the season, each at its weight, and the `near` rule. Apart from `choose`, which never
 /// counts a wild row, so listing one moved no other thing of any world.
 fn wild(h: u64, i: i32, j: i32, list: &[(usize, f32)], ground: u16, season: u8, trees: &[(i32, i32)]) -> Option<Thing> {
@@ -1567,7 +1567,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         assert!(by_season.iter().all(|&n| n > 0), "{by_season:?}");
     }
 
-    /// Simple farming (ADR ????): the wild crops lie only in the biomes whose climate suits each, rarely (a few
+    /// Simple farming (ADR 0285): the wild crops lie only in the biomes whose climate suits each, rarely (a few
     /// tens a km2 of open ground there, none elsewhere), and one gives 1 to 3 of its crop, by its own roll.
     #[test]
     fn wild_crops_lie_rarely_where_their_climate_suits_and_give_one_to_three() {

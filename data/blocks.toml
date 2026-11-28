@@ -1645,7 +1645,7 @@ colour = [0.58, 0.36, 0.26]
 colour2 = [0.36, 0.22, 0.16]
 pattern = "bricks"
 
-# Simple farming (ADR ????; crates/engine/src/farm.rs). Ids from 300 so the blocks appended before them keep theirs.
+# Simple farming (ADR 0285; crates/engine/src/farm.rs). Ids from 300 so the blocks appended before them keep theirs.
 # Farmland: dirt or grass with its top open, turned by a hoe's place button; dug, it gives dirt back.
 [[block]]
 id = 300

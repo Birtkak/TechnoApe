@@ -101,7 +101,7 @@ struct Row {
     /// What one weighs, kg (lane C's matter, `recipes::mass`); left out: what its grid recipe or cast takes.
     #[serde(default)]
     mass: f64,
-    /// A crop's seed (simple farming, ADR ????): its blocks, the seasons it grows in, the air it lives in.
+    /// A crop's seed (simple farming, ADR 0285): its blocks, the seasons it grows in, the air it lives in.
     crop: Option<CropRow>,
 }
 
@@ -113,7 +113,7 @@ struct CropRow {
     lives: [f32; 2],
 }
 
-/// What an item planted on farmland grows into (simple farming, ADR ????; `farm`).
+/// What an item planted on farmland grows into (simple farming, ADR 0285; `farm`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Crop {
     /// Its blocks from planted to ripe (the last), each a block that is not solid.
@@ -171,7 +171,7 @@ pub struct Tool {
 
 /// The kind of a fire tool (ADR 0283): no block names it, so it digs nothing faster and wears on no dig.
 pub const FIRE: &str = "fire";
-/// The kind of a hoe (simple farming, ADR ????): no block names it either; the place button tills with it.
+/// The kind of a hoe (simple farming, ADR 0285): no block names it either; the place button tills with it.
 pub const HOE: &str = "hoe";
 /// The item a fire tool's light uses up.
 pub const TINDER: &str = "tinder";
@@ -237,7 +237,7 @@ pub struct Def {
     pub tip: Vec<String>,
     /// Its row's mass, kg; 0: its recipe's (`recipes::mass` is what it weighs).
     pub mass: f64,
-    /// Planted on farmland it grows (simple farming, ADR ????).
+    /// Planted on farmland it grows (simple farming, ADR 0285).
     pub crop: Option<Crop>,
 }
 

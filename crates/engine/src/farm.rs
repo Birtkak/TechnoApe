@@ -1,4 +1,4 @@
-//! Simple farming (ADR ????): a hoe's place button tills dirt or grass with its top open into farmland; a crop's
+//! Simple farming (ADR 0285): a hoe's place button tills dirt or grass with its top open into farmland; a crop's
 //! item (data/items.toml `crop`: a potato, a carrot) planted on it grows a stage at a time, by a roll each look,
 //! in the seasons it grows in, waiting out the rest; air colder or warmer than it lives in kills it. Every stage
 //! is a block of its own, so a save and a replay keep it as they keep any edit. Broken, a ripe crop gives 2 to 4

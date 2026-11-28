@@ -490,7 +490,7 @@ pub struct Server {
     furnaces: BTreeMap<PileKey, engine::furnace::Furnace>,
     /// Every chest that holds something, its `items::CHEST_SLOTS` slots, by its block (lane C).
     chests: BTreeMap<PileKey, Vec<Slot>>,
-    /// Every crop in the world (simple farming, ADR ????), by its cell: what `grow` looks at. Not saved: the
+    /// Every crop in the world (simple farming, ADR 0285), by its cell: what `grow` looks at. Not saved: the
     /// stages are blocks, so a load finds them again among the edits.
     crops: BTreeSet<PileKey>,
     fires_changed: Vec<(Block, bool)>,

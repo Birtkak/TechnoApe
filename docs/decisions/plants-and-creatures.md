@@ -318,7 +318,7 @@ A plant is a clutter row of kind `plant` (`data/clutter.toml`), a few crossed pa
   grassland river's bank (`near = "water"`); a meadow's edge fraying into tufts on a biome border; a covered grass
   block still shows the fringe far away [0091].
 
-### Simple farming [ADR ????, 2026-11-28]
+### Simple farming [ADR 0285, 2026-11-28]
 - The developer's ask: "simple farming for now so i can do playthroughs": wild potatoes and carrots, rare, breaking
   one for 1 to 3; a hoe tills dirt or grass into farmland; a crop right clicked on it plants it, as Minecraft's. Each
   crop has its own temperatures and seasons, so they can be alternated. Kept to the fewest steps (the developer,

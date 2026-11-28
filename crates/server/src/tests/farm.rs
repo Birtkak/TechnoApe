@@ -1,4 +1,4 @@
-//! Simple farming (ADR ????): tilling with a hoe, planting a crop's item on farmland, the crops' growth and
+//! Simple farming (ADR 0285): tilling with a hoe, planting a crop's item on farmland, the crops' growth and
 //! death, what breaking one gives, and a save keeping a crop's stage.
 use super::*;
 use engine::farm;

@@ -95,7 +95,7 @@ impl Server {
                         continue;
                     }
                     if let Some(d) = engine::farm::drops(old, cell_hash(b, self.tick0.wrapping_add(self.tick))) {
-                        // a crop (simple farming, ADR ????): ripe 2 to 4 of its item, unripe its seed, dead nothing
+                        // a crop (simple farming, ADR 0285): ripe 2 to 4 of its item, unripe its seed, dead nothing
                         drops.extend(d);
                     } else if BLOCKS.get(old).is_none_or(|d| d.rubble_of.is_none()) {
                         drops.push(BLOCKS.get(old).and_then(|d| d.drops).unwrap_or(old));

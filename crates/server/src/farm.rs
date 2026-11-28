@@ -1,4 +1,4 @@
-//! Server: simple farming (ADR ????, `engine::farm`): tilling and planting by the place button (`ToServer::Strike`),
+//! Server: simple farming (ADR 0285, `engine::farm`): tilling and planting by the place button (`ToServer::Strike`),
 //! and the crops in the world looked at every `farm::EVERY_S`.
 use super::*;
 use engine::farm;

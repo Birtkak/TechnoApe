@@ -492,7 +492,7 @@ tool = "hammer"
 head = "iron"
 leaves = "stick"
 
-# Simple farming (ADR ????; crates/engine/src/farm.rs). A crop is its own seed, as in Minecraft: food eaten, or
+# Simple farming (ADR 0285; crates/engine/src/farm.rs). A crop is its own seed, as in Minecraft: food eaten, or
 # planted with the place button on farmland. `crop`: the blocks of its growth, the last ripe (`stages`), the seasons
 # it grows a stage in (`seasons`; it waits out the rest) and the air it lives in, C (`lives`; outside it dies).
 # Wild ones lie on the ground, rarely (data/clutter.toml "wild potato", "wild carrot").
@@ -512,7 +512,7 @@ feeds = 3
 crop = { stages = ["carrot sprout", "young carrot", "grown carrot", "ripe carrot"], seasons = ["spring", "summer"], lives = [-4.0, 28.0] }
 tip = ["Food, and its own seed", "yellow: Plant it on farmland: it grows in spring and summer", "yellow: Hardy to -4 C, killed over 28 C"]
 
-# Hoes (ADR ????): the place button on dirt or grass with its top open tills it into farmland, a use a till. No
+# Hoes (ADR 0285): the place button on dirt or grass with its top open tills it into farmland, a use a till. No
 # block names `tool = "hoe"`, so it digs as bare hands. Flint at the workbench as the other flint tools; copper and
 # bronze a cast head on a stick.
 [[item]]

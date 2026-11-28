@@ -543,7 +543,7 @@ out = ["bronze hammer head", 1]
 heat = 950
 seconds = 5
 
-# Hoes (simple farming, ADR ????): flint bound on a stick at the workbench as the other flint tools; copper and
+# Hoes (simple farming, ADR 0285): flint bound on a stick at the workbench as the other flint tools; copper and
 # bronze a head above a stick, the heads cast from one ingot.
 [[recipe]]
 name = "flint hoe"
