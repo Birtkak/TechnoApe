@@ -36,6 +36,10 @@ RAMPS = {  # rich ramps, eight tones dark to light, shared with tools/paint_text
 # ore samples (ADR draft-ore-samples-and-prospecting): a lump of each, in its mineral's colour; the block it looks
 # like as an item
 SAMPLES = [("copper nugget", "copper"), ("tin pebble", "cassiterite"), ("iron pebble", "hematite"), ("coal lump", "coal"), ("lead pebble", "galena"), ("gold nugget", "gold quartz"), ("pitchblende pebble", "pitchblende")]
+# simple farming (ADR ????): the crops' leaves, tubers, roots and flowers
+RAMPS.update({"potato leaf": rich_rgb(108, 0.7, -0.05), "carrot leaf": rich_rgb(88, 0.8, 0.0), "potato skin": rich_rgb(34, 0.42, 0.06),
+              "carrot root": rich_rgb(24, 1.0, 0.1), "dead leaf": rich_rgb(36, 0.4, -0.02), "white petal": rich_rgb(60, 0.2, 0.34),
+              "potato flower": rich_rgb(280, 0.35, 0.22)})
 RAMPS.update({"fired clay": rich_rgb(32, 0.24, 0.2), "ember": rich_rgb(18, 1.0, 0.1), "verdigris": rich_rgb(165, 0.5, 0.1), "bench wood": rich_rgb(30, 0.5, 0.06), "bronze": rich_rgb(31, 0.8, 0.06), "tin": rich_rgb(212, 0.06, 0.2), "copper nugget": rich_rgb(22, 0.75, 0.04), "native copper": rich_rgb(20, 1.0, 0.18), "tin pebble": rich_rgb(25, 0.3, -0.12), "iron pebble": rich_rgb(8, 0.8, 0.02), "coal lump": rich_rgb(220, 0.06, -0.08), "lead pebble": rich_rgb(212, 0.24, 0.08), "malachite": rich_rgb(178, 0.7, 0.14), "glint": rich_rgb(48, 0.2, 0.45), "gold nugget": rich_rgb(46, 0.95, 0.08), "pitchblende pebble": rich_rgb(35, 0.15, -0.04)})
 
 
@@ -350,7 +354,7 @@ def metal(seed, edge=None, ramp="copper nugget", span=None):
         t = 4.8 - 2.0 * (off + y) / max(1, hh - 1) - 0.6 * x / max(1, w - 1) + n * 0.6
         if w > 2 and x == max(1, w // 4):  # the streak
             t += 1.4
-        if (edge == "x+" and x >= w - 1) or (edge == "x-" and x == 0) or (edge == "y+" and y == 0):
+        if (edge == "x+" and x >= w - 1) or (edge == "x-" and x == 0) or (edge == "y+" and y == 0) or (edge == "y-" and y >= h - 1):
             t = 6.6 + n
         if rnd(seed, face, x, y, "pit") > 0.988:
             t -= 2
@@ -373,8 +377,10 @@ COPPER = {  # reshaped 2026-11-26 (the developer: "improve tool looks"): a socke
                (15, 19, 15.5, 2, 2, 1, "y+")], 7, 0.5),
     "hammer": ([(14, 19, 14.5, 4, 2, 3, None), (11, 21, 14, 10, 5, 4, None), (9, 20.5, 13.5, 2, 6, 5, "x-"),
                 (21, 20.5, 13.5, 2, 6, 5, "x+")], 25, 0.9),
+    # simple farming (ADR ????): a socket at the stick's top, a neck out to +x and a broad blade hanging from it
+    "hoe": ([(14, 24, 14.5, 4, 4, 3, None), (18, 25, 15, 4, 2, 2, None), (21, 17, 15.5, 7, 9, 1, "y-")], 26, 0.9),
 }
-HEADS = {"pick": "copper pick head", "axe": "copper axe head", "shovel": "copper shovel head", "knife": "copper knife blade", "hammer": "copper hammer head"}
+HEADS = {"pick": "copper pick head", "axe": "copper axe head", "shovel": "copper shovel head", "knife": "copper knife blade", "hammer": "copper hammer head", "hoe": "copper hoe head"}
 
 
 def cast(metal_name="copper", ramp="copper nugget", look="copper"):
@@ -709,6 +715,7 @@ FLINT = {
     "axe": ([(13, 21, 15, 3, 3, 2), (17, 18, 15, 4, 9, 2), (21, 19, 15, 2, 7, 2), (23, 20, 15.5, 1, 5, 1)], 25),
     "shovel": ([(11, 17, 15.5, 10, 7, 1), (12, 24, 15.5, 8, 2, 1), (14, 26, 15.5, 4, 1, 1)], 18),
     "knife": ([(14, 9, 15.5, 4, 7, 1), (14.5, 16, 15.5, 3, 3, 1), (15, 19, 15.5, 2, 1, 1)], 10),
+    "hoe": ([(17, 22, 15, 5, 3, 2), (21, 16, 15, 6, 8, 2), (22, 14, 15.5, 4, 2, 1)], 25),
 }
 
 
@@ -743,9 +750,86 @@ def saw():
     return written
 
 
+def sprig(ramp, seed, fill=0.8, bloom=None, holes=0.0):
+    """A plane of a crop's leaves: a mound of soft clumps from a stem, lit at the top, darker at the root; `fill` how
+    much of its box it fills (a young plant is thin), `holes` a feathery leaf's gaps (a carrot's), `bloom` a flower
+    ramp dotted over its top."""
+    def p(face, x, y, w, h):
+        dx, dy = (x + 0.5 - w / 2) / (w / 2), (h - y - 0.5) / h
+        edge = rnd(seed, x // 2, y // 2, "e") * 0.25
+        if dx * dx * (0.6 + dy) + (dy - 0.3) ** 2 > fill * 0.7 - edge:
+            # the stem stands up the middle under the leaves
+            return R(ramp, 1.5 + 2 * dy) if abs(dx) < 1.5 / w and dy < 0.5 else None
+        if holes and rnd(seed, x, y, "h") < holes:
+            return None
+        if bloom and dy > 0.6 and rnd(seed, x // 2, y // 2, "f") < 0.18:
+            return R(bloom, 5 + (x + y) % 2)
+        return R(ramp, 1.8 + 3.2 * dy - 0.8 * dx + rnd(seed, x // 3, y // 3) * 1.6 + (rnd(seed, x, y) - 0.5))
+    return p
+
+
+def umbel(seed):
+    """A wild carrot's flower head seen from the side: a flat white plate, lit on top."""
+    def p(face, x, y, w, h):
+        return R("white petal", (6 if face == "top" else 4) + (rnd(seed, face, x, y) - 0.5) * 1.5)
+    return p
+
+
+def crossed(m, w, h, paint, turns=(0, 90), y0=0):
+    """Planes `w` x `h` px crossed about the cell's middle (a crop, a wild plant)."""
+    for k, t in enumerate(turns):
+        m.box((16 - w / 2, y0, 16), (w, h, 0), paint(k), (0, t, 0))
+
+
+def farming():
+    """Simple farming (ADR ????): the potato and the carrot, their wild plants on the ground, the four stages of each
+    crop on farmland and the dead crop. Crop stages are blocks' models, so `block_model`'s note."""
+    written = []
+    m = Model("potato")
+    m.box((10, 0, 12), (10, 6, 8), rock("potato skin", "potato", 0.6))
+    m.box((11, 6, 13), (8, 1, 6), rock("potato skin", "potato top", 1.0))
+    m.box((19, 0, 14), (4, 4, 4), rock("potato skin", "potato end", 0.4))
+    written += m.write("dirt", "a brown tuber, two lumps", item=0.4)
+    m = Model("carrot")
+    for k, (x, y, s) in enumerate([(6, 0, 5), (11, 0.5, 4), (15, 1, 3), (18, 1.5, 2), (20, 2, 1)]):
+        m.box((x, y, 16 - s / 2), (s if k == 0 else 4, s, s), rock("carrot root", ("carrot", k), 1.2))
+    # its leaves stand up from the thick end
+    for k, t in enumerate((0, 90)):
+        m.box((4, 1, 16), (6, 8, 0), sprig("carrot leaf", ("carrot top", k), 0.9, holes=0.25), (0, t, 0))
+    written += m.write("dirt", "an orange root, its leaves at the top", item=0.4)
+    # the crops on farmland: (width, height, fill) a stage, the last ripe
+    for crop, leaf, holes, bloom in [("potato", "potato leaf", 0.0, "potato flower"), ("carrot", "carrot leaf", 0.3, None)]:
+        for s, (w, h, fill) in enumerate([(8, 5, 0.6), (14, 10, 0.75), (20, 15, 0.85), (24, 18, 0.95)], 1):
+            m = Model([f"{crop} sprout", f"young {crop}", f"grown {crop}", f"ripe {crop}"][s - 1])
+            ripe = s == 4
+            crossed(m, w, h, lambda k: sprig(leaf, (crop, s, k), fill, bloom if ripe else None, holes), turns=(0, 60, 120) if s > 2 else (0, 90))
+            if ripe and crop == "potato":
+                for k, (x, z) in enumerate([(9, 10), (19, 18)]):
+                    m.box((x, 0, z), (4, 3, 4), rock("potato skin", ("crop tuber", k), 0.6))
+            if ripe and crop == "carrot":
+                for k, (x, z) in enumerate([(12, 13), (17, 17)]):
+                    m.box((x, 0, z), (3, 2, 3), rock("carrot root", ("crop root", k), 1.4))
+            written += m.write("grass", f"a {crop} plant, stage {s} of 4" + (", ripe" if ripe else ""))
+    m = Model("dead crop")
+    crossed(m, 18, 8, lambda k: sprig("dead leaf", ("dead", k), 0.7, holes=0.2))
+    written += m.write("dirt", "a withered plant")
+    # the wild ones: a potato bush in flower, a carrot's tall stems under white umbels (seen from afar)
+    m = Model("wild potato")
+    crossed(m, 22, 16, lambda k: sprig("potato leaf", ("wild potato", k), 0.9, "potato flower"), turns=(0, 60, 120))
+    m.box((10, 0, 18), (4, 3, 4), rock("potato skin", "wild tuber", 0.6))
+    written += m.write("grass", "a leafy potato plant in flower, a tuber showing")
+    m = Model("wild carrot")
+    crossed(m, 14, 10, lambda k: sprig("carrot leaf", ("wild carrot", k), 0.85, holes=0.3))
+    for k, (x, z, h) in enumerate([(14, 14, 22), (18, 17, 18), (12, 18, 16)]):
+        m.box((x, 0, z), (1, h, 1), rock("carrot leaf", ("wild stem", k), 0.5))
+        m.box((x - 3, h, z - 3), (7, 1, 7), umbel(("umbel", k)))
+    written += m.write("grass", "feathery leaves under white flower heads")
+    return written
+
+
 def make():
     written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + crucible() + campfire() + workbench() + chest()
-    written += woodwork() + flint_tools() + saw() + carried()
+    written += woodwork() + flint_tools() + saw() + carried() + farming()
     # (grass tuft, fern and flowers became plants of planes: tools/paint_plants.py, ADR 0091)
     m = Model("fallen leaves")
     for k, (x, z) in enumerate([(6, 8), (16, 14), (11, 20), (20, 6)]):

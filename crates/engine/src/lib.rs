@@ -10,6 +10,7 @@ pub mod ore;
 pub mod creatures;
 pub mod edit;
 pub mod events;
+pub mod farm;
 pub mod herds;
 pub mod hydro;
 pub mod fall;

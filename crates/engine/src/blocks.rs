@@ -706,7 +706,8 @@ holds = [\"flint\", 1.5]
     #[test]
     fn plants_are_soft_and_ground_is_not() {
         for d in BLOCKS.placeable() {
-            let plant = d.name.ends_with("leaves") || ["shrub", "reed"].contains(&d.name.as_str());
+            // (and the crops, simple farming)
+            let plant = d.name.ends_with("leaves") || crate::farm::crop_of(d.id).is_some() || d.name == crate::farm::DEAD || ["shrub", "reed"].contains(&d.name.as_str());
             assert_eq!(d.soft, plant, "{}", d.name);
         }
     }
@@ -823,7 +824,7 @@ see = \"glass\"
         // the lamp's, hangs on a floor or a wall, a flame, broken by hand into itself, a full stack of 64
         // and the crucible, drawn with its own model (ADR 0141), solid
         let with: Vec<&str> = BLOCKS.placeable().filter(|d| d.model.is_some()).map(|d| d.name.as_str()).collect();
-        assert_eq!(with, ["torch", "workbench", "crucible", "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top", "campfire", "chest"]);
+        assert_eq!(with, ["torch", "workbench", "crucible", "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top", "campfire", "chest", "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop"]);
         // ADR 0213: the door and its open twin name each other; the open one is walked through and gives the door
         let get = |n: &str| BLOCKS.get(BLOCKS.id(n)).unwrap();
         let (door, open, top, open_top) = (get("wooden door"), get("open wooden door"), get("wooden door top"), get("open wooden door top"));

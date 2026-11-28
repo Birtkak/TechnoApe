@@ -94,7 +94,10 @@ impl Server {
                     if pair {
                         continue;
                     }
-                    if BLOCKS.get(old).is_none_or(|d| d.rubble_of.is_none()) {
+                    if let Some(d) = engine::farm::drops(old, cell_hash(b, self.tick0.wrapping_add(self.tick))) {
+                        // a crop (simple farming, ADR 0285): ripe 2 to 4 of its item, unripe its seed, dead nothing
+                        drops.extend(d);
+                    } else if BLOCKS.get(old).is_none_or(|d| d.rubble_of.is_none()) {
                         drops.push(BLOCKS.get(old).and_then(|d| d.drops).unwrap_or(old));
                         // what a generated cell holds besides its block (ADR 0097: flint in gravel)
                         drops.extend(edit::held(&self.world, b, old));
@@ -501,10 +504,11 @@ impl Server {
     /// A hanging block (a torch, ADR 0117) knocked off its cell, already emptied or taken: one of it lies at `at`,
     /// counted as made so the ledger stays exact.
     pub(super) fn knock_off(&mut self, at: Block, m: u16) {
-        // an open door drops as the door (ADR 0213)
-        let m = BLOCKS.get(m).and_then(|d| d.drops).unwrap_or(m);
-        *self.item_made.entry(m).or_default() += 1;
-        self.lay(at, vec![Stack::new(m, 1)], (0, 0));
+        // a crop drops what breaking it gives (simple farming); an open door drops as the door (ADR 0213)
+        let ms = engine::farm::drops(m, cell_hash(at, self.tick0.wrapping_add(self.tick))).unwrap_or_else(|| vec![BLOCKS.get(m).and_then(|d| d.drops).unwrap_or(m)]);
+        let Some(&m) = ms.first() else { return };
+        *self.item_made.entry(m).or_default() += ms.len() as i64;
+        self.lay(at, items::stacks(m, ms.len() as u32).collect(), (0, 0));
     }
 
     /// Lays `stacks` in cell `at` (ADR 0074): out of a solid block upwards, down to the first floor, into that
@@ -654,7 +658,9 @@ impl Server {
         let Some(th) = engine::clutter::thing_at(&self.world, at, t, VEGETATION[VEGETATION.len() - 1], false, lies) else { return false };
         let row = &CLUTTER[th.row];
         // what it gives, an item that exists, or nothing is taken or cut (a plant is never cut for nothing)
-        let Some((item, n)) = row.item() else { return false };
+        let Some((item, _)) = row.item() else { return false };
+        // (a wild crop gives 1 to 3, by the thing's own roll)
+        let n = row.count(th.h);
         let mut slots = c.slots.clone();
         if items::stacks(item, n as u32).any(|st| items::give(&mut slots, st) > 0) {
             return false;
