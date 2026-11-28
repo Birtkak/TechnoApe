@@ -2145,11 +2145,12 @@ pub(crate) fn aurora_post(world: &World, scale: f64, day: f32, clock: f64) -> [f
     let x = ((day - 0.02) / 0.25).clamp(0.0, 1.0);
     let b0 = &world.bodies[0];
     let sea = b0.sea.map_or(b0.radius, |s| b0.layer_r(s));
-    [a.colat as f32, a.bright as f32 * (1.0 - x * x * (3.0 - 2.0 * x)), sea as f32, clock.rem_euclid(3600.0) as f32]
+    // (at 70 % of the field's brightness: the developer found it too intense, 2026-11-28)
+    [a.colat as f32, 0.7 * a.bright as f32 * (1.0 - x * x * (3.0 - 2.0 * x)), sea as f32, clock.rem_euclid(3600.0) as f32]
 }
 
 /// Whether any of the aurora's light can reach the screen this frame (0164-magnetic-field, Speed): false only when
-/// no piece of either oval's band (post.wgsl `aurora`: 450 to 1150 m over the sea, `AU_BAND` either side of the
+/// no piece of either oval's band (post.wgsl `aurora`: 450 to 900 m over the sea, `AU_BAND` either side of the
 /// oval) is at once in the frustum, over the sea's horizon and where its own sun is down. Conservative: each of
 /// `AU_SEGS` pieces a ring is tested as a sphere round it. `planes` are `frustum_planes` of the camera-centred
 /// view-projection; `ctr`, `rot` and `sun` as `Post` (the planet's centre from the camera, its frame's columns,
@@ -2159,7 +2160,7 @@ pub(crate) fn aurora_seen(planes: &[Vec4; 6], ctr: Vec3, rot: [Vec3; 3], sun: Ve
     let (colat, sea) = (post[0] as f64, post[2] as f64);
     let (ctr, sun) = (ctr.as_dvec3(), sun.as_dvec3().normalize());
     let o = -ctr; // the camera from the planet's centre
-    let (r0, r1) = (sea + 450.0, sea + 1150.0);
+    let (r0, r1) = (sea + 450.0, sea + 900.0);
     // under the sea level the shader draws none; the horizon: how far round the planet the shell can be seen
     if post[1] <= 0.0 || o.length() < sea {
         return false;
@@ -2233,7 +2234,7 @@ mod tests {
             'b: for i in 0..=8 {
                 let th = lo + (hi - lo) * i as f64 / 8.0;
                 for h in 0..=4 {
-                    let r = sea + 450.0 + 700.0 * h as f64 / 4.0;
+                    let r = sea + 450.0 + 450.0 * h as f64 / 4.0;
                     for j in 0..720 {
                         let ph = j as f64 / 720.0 * std::f64::consts::TAU;
                         for pole in [1.0, -1.0] {
@@ -2294,7 +2295,7 @@ mod tests {
         for scale in [1.0, 0.4, 0.2] {
             let a = engine::sky::aurora(w.field(0) * scale);
             let u = aurora_post(&w, scale, 0.0, 4000.0);
-            assert_eq!((u[0], u[1]), (a.colat as f32, a.bright as f32), "field={scale}");
+            assert_eq!((u[0], u[1]), (a.colat as f32, 0.7 * a.bright as f32), "field={scale}");
             assert!(u[1] > 0.0 && u[2] > 0.0 && u[3] == 400.0, "{u:?}");
         }
         assert_eq!(aurora_post(&w, 0.0, 0.0, 0.0)[1], 0.0, "field=0: none");
