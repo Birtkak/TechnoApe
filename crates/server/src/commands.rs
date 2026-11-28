@@ -150,7 +150,6 @@ impl Server {
         }
     }
 
-    /// One line to everyone's chat.
     /// Sets the world's clock to world time t (`/time`, `/sleep`); the next tick shows it. The time set.
     fn set_clock(&mut self, t: f64) -> f64 {
         // a time before this session's start wraps the tick counter
@@ -160,6 +159,7 @@ impl Server {
         self.world.time
     }
 
+    /// One line to everyone's chat.
     pub(super) fn say(&self, line: String) {
         for c in &self.clients {
             c.link.send(ToClient::Chat(line.clone()));
@@ -209,16 +209,21 @@ impl Server {
             // players say yes (the asker's own yes counted; alone, at once)
             Some("sleep") => {
                 let me = self.clients[i].player.id;
-                let on_bed = self.clients[i].seat.is_some_and(|s| BLOCKS.get(self.world.block(self.world.block_at(s.0))).is_some_and(|d| d.name == "bed"));
+                let lying = |s: &Server, id: u32| s.clients.iter().find(|c| c.player.id == id).and_then(|c| c.seat).is_some_and(|s0| BLOCKS.get(s.world.block(s.world.block_at(s0.0))).is_some_and(|d| d.name == "bed"));
+                let on_bed = lying(self, me);
+                // (a sleep whose asker has left the bed, or the server, is over)
+                if self.sleep_vote.as_ref().is_some_and(|v| !lying(self, v.1)) {
+                    self.sleep_vote = None;
+                }
                 match w.get(1).map(|v| v.to_lowercase()) {
                     Some(v) if v == "yes" => match &mut self.sleep_vote {
                         None => return "no sleep to vote on".into(),
-                        Some((_, yes)) if !yes.contains(&me) => yes.push(me),
+                        Some((_, _, yes)) if !yes.contains(&me) => yes.push(me),
                         Some(_) => {}
                     },
                     Some(v) => match v.parse::<u32>() {
                         Ok(h @ 1..=24) if on_bed => {
-                            self.sleep_vote = Some((h, vec![me]));
+                            self.sleep_vote = Some((h, me, vec![me]));
                             if self.clients.len() > 1 {
                                 let name = &self.clients[i].player.name;
                                 self.say(format!("{} wants to sleep {h} hours: /sleep yes to agree", if name.is_empty() { "?" } else { name }));
@@ -231,7 +236,7 @@ impl Server {
   /sleep <hours>   lying on a bed, 1 to 24
   /sleep yes       agree to another's".into(),
                 }
-                let (h, yes) = self.sleep_vote.clone().unwrap();
+                let (h, _, yes) = self.sleep_vote.clone().unwrap();
                 // (yes votes of players still here only)
                 let n = yes.iter().filter(|id| self.clients.iter().any(|c| c.player.id == **id)).count();
                 if n * 2 > self.clients.len() {

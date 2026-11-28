@@ -178,9 +178,9 @@ The place button lies on it (the chair's seat, ADR 0216) and claims it as Home w
 no fire needed (`vitals::sleeping_place`). Lying there, `/sleep <hours>` (1 to 24, any player, not only an
 operator) asks; the others are told and answer `/sleep yes`; once the yes votes of players still connected are
 more than half of those connected (alone: at once), the world clock moves on that many hours (`/time add`'s path)
-and everyone is told "slept N hours". One vote at a time; a new `/sleep` replaces it.
+and everyone is told "slept N hours". One vote at a time; a new `/sleep` replaces it, and it ends when its asker leaves the bed.
 Replaces: 0047's "a sleeping place does not skip the night" (needs.md).
-Open: the vote never runs out; a bed model (drawn as a planks cube); the ape not drawn lying.
+Open: a vote with its asker still lying never runs out; a bed model (drawn as a planks cube); the ape not drawn lying.
 
 ## Sprint
 

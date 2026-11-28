@@ -6637,4 +6637,12 @@ fn a_bed_sleeps_the_hours_more_than_half_the_players_vote_for() {
     links[2].send(ToServer::Chat("/sleep yes".into()));
     s.tick();
     assert!(said(&links[2], "no sleep to vote on"), "the vote is over");
+    // (a sleep asked, then the asker off the bed: a yes after it sleeps nothing)
+    links[0].send(ToServer::Chat("/sleep 8".into()));
+    s.tick();
+    s.clients[0].seat = None;
+    let t1 = s.world.time;
+    links[1].send(ToServer::Chat("/sleep yes".into()));
+    s.tick();
+    assert!(said(&links[1], "no sleep to vote on") && s.world.time - t1 < 1.0, "the asker left the bed");
 }
