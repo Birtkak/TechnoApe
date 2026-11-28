@@ -274,7 +274,7 @@ pub(crate) enum Menu {
     Book,
     /// A guide (held G over a thing, ADR 0239, guide.rs): its own screen, no buttons.
     Guide,
-    /// F1's console (ADR console-window, console.rs): the game's output, no buttons.
+    /// F1's console (ADR 0281, console.rs): the game's output, no buttons.
     Console,
 }
 
@@ -305,6 +305,11 @@ pub(crate) fn cycle<T: Copy + PartialEq>(list: &[T], cur: T, back: bool) -> T {
     list[if back { (i + list.len() - 1) % list.len() } else { (i + 1) % list.len() }]
 }
 
+/// How many menu rows fit under a page's title on a UI `h` pixels high.
+pub(crate) fn menu_fit(h: f32) -> usize {
+    (((h - (h * 0.36).max(200.0) - 76.0) / 60.0) as usize).max(3) // clear of the hotbar
+}
+
 /// A mouse button as a binding.
 pub(crate) fn mouse_bind(b: MouseButton) -> Option<Bind> {
     Some(Bind::Mouse(match b {
@@ -320,10 +325,7 @@ pub(crate) fn mouse_bind(b: MouseButton) -> Option<Bind> {
 impl App {
     /// The interface's scale, and the screen's size in the interface's own pixels.
     pub(crate) fn ui(&self) -> f32 {
-        match self.settings.get(S::UiScale) {
-            0.0 => crate::settings::auto_scale(h()) as f32,
-            v => (v as f32).max(0.5),
-        }
+        crate::settings::ui_scale(self.settings.get(S::UiScale), w(), h()) as f32
     }
     pub(crate) fn ui_size(&self) -> (f32, f32) {
         (w() as f32 / self.ui(), h() as f32 / self.ui())
@@ -457,6 +459,13 @@ impl App {
                 .map(|r| match r {
                     Row::Resolution if s.name(S::Display) == "windowed fullscreen" => format!("Resolution: {}x{} (native)", w(), h()),
                     Row::Resolution => format!("Resolution: {}x{}", s.get(S::Width), s.get(S::Height)),
+                    Row::Set(S::SoundDevice) => {
+                        let names = self.audio.stats.devices.lock().unwrap();
+                        match s.at(S::SoundDevice).checked_sub(1).and_then(|k| names.get(k)) {
+                            Some(n) => format!("Sound device: {n}"),
+                            None => "Sound device: the system's default".into(),
+                        }
+                    }
                     Row::Set(S::Monitor) => match s.at(S::Monitor).min(self.monitors().len()) {
                         0 => "Monitor: the one the window is on".into(),
                         k => format!("Monitor: {k} of {}", self.monitors().len()),
@@ -478,8 +487,7 @@ impl App {
 
     /// How many rows fit under the page's title.
     pub(crate) fn menu_fit(&self) -> usize {
-        let h = self.ui_size().1;
-        (((h - (h * 0.36).max(230.0) - 76.0) / 60.0) as usize).max(3) // clear of the hotbar
+        menu_fit(self.ui_size().1)
     }
 
     /// The open page's sliders, row by row.
@@ -587,6 +595,10 @@ impl App {
     /// The window of rows moves by `d` (the wheel).
     pub(crate) fn scroll_by(&mut self, d: i32) {
         if self.menu == Some(Menu::Inventory) {
+            // the recipe window's rows under the pointer
+            if let Some(fit) = self.pointer_on_win() {
+                return self.recipe_view.scroll(d as isize, fit);
+            }
             // creative's viewer scrolls apart from its grid, by the pointer over it
             if !self.crafting() && self.pointer_on_dock() {
                 let l = self.inv_layout();
@@ -760,6 +772,13 @@ impl App {
                     (Some(i), true) => (i + 3) % 4,
                 };
                 self.settings.set_preset(n);
+            }
+            Row::Set(S::SoundDevice) => {
+                // 0 (the default), then each output the card's thread found
+                // (never fewer than the one set: a list not yet read, or unread, must not reset it to the default)
+                let n = self.audio.stats.devices.lock().unwrap().len().max(self.settings.at(S::SoundDevice)) + 1;
+                let i = self.settings.at(S::SoundDevice).min(n - 1);
+                self.settings.set(S::SoundDevice, ((i + if back { n - 1 } else { 1 }) % n) as f64);
             }
             Row::Set(S::Monitor) => {
                 // 0 (the window's own), then each screen
@@ -1006,6 +1025,8 @@ impl App {
         if self.menu == Some(Menu::Inventory) && m != Some(Menu::Inventory) {
             self.link.send(ToServer::Close);
             (self.bench, self.furnace, self.chest, self.lack) = (None, None, None, Vec::new());
+            self.recipe_view.close();
+            self.search_on = false;
         }
         self.menu = m;
         (self.held, self.mouse, self.globe.drag) = (None, (0.0, 0.0), None);
@@ -1049,6 +1070,7 @@ impl App {
         let windowed = fs.is_none();
         win.set_fullscreen(fs);
         win.set_decorations(windowed);
+        win.set_resizable(windowed);
         if windowed {
             // a window moves to the settings' monitor when it is on another
             if let Some(m) = mon.filter(|m| self.settings.at(S::Monitor) > 0 && Some(m) != win.current_monitor().as_ref()) {
@@ -1065,7 +1087,18 @@ impl App {
         if nw == 0 || nh == 0 || (nw, nh) == (w(), h()) {
             return; // minimised, or no change
         }
+        let ui = self.ui();
         SIZE.store((nw as u64) << 32 | nh as u64, Ordering::Relaxed);
+        // the pointer is kept in the UI's pixels: it stays over the same window pixel at the new scale
+        let k = ui / self.ui();
+        self.pointer = (self.pointer.0 * k, self.pointer.1 * k);
+        // and a guide's drag, kept in the same pixels (the review: the camera jumped once)
+        if let Some(d) = self.guide.open.as_mut().and_then(|o| o.drag.as_mut()) {
+            *d = (d.0 * k, d.1 * k);
+        }
+        if let Some(d) = self.globe.drag.as_mut() {
+            d.0 = (d.0 .0 * k, d.0 .1 * k);
+        }
         let gpu = self.gpu.as_mut().unwrap();
         (gpu.config.width, gpu.config.height) = (nw, nh);
         gpu.surface.configure(&gpu.device, &gpu.config);

@@ -1,4 +1,4 @@
-//! One window from the double-click to the world (ADR console-window): a played session's slow start (its planet
+//! One window from the double-click to the world (ADR 0281): a played session's slow start (its planet
 //! baked or read from the disk, the server made, the world's maps fetched) runs on a worker while this draws the
 //! loading screen into the window the game then takes over. Nothing on the GPU yet: `hud::loading`'s rectangles are
 //! painted on the CPU and put on the window with GDI, so no second device or surface comes and goes.
@@ -63,7 +63,7 @@ impl ApplicationHandler for Boot<'_> {
         let attrs = Window::default_attributes()
             .with_title("TechnoApe")
             .with_inner_size(winit::dpi::PhysicalSize::new(self.settings.get(S::Width) as u32, self.settings.get(S::Height) as u32))
-            .with_resizable(false)
+            .with_resizable(self.onscreen && fs.is_none())
             .with_decorations(fs.is_none())
             .with_fullscreen(fs.filter(|_| self.onscreen))
             .with_position(winit::dpi::PhysicalPosition::new(if self.onscreen { 0 } else { -30000 }, if self.onscreen { 0 } else { -30000 }));

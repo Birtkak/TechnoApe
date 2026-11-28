@@ -242,7 +242,13 @@ pub enum ToClient {
     /// The chest this player has open (`Use`, lane C) as it is now, its `items::CHEST_SLOTS` slots: sent on
     /// opening and on every tick it changes while open.
     Chest { at: Block, slots: Vec<crate::items::Slot> },
+    /// Furnaces' heat, C in `HEAT_STEP`s, to everyone as it passes a step and every warm one on join; 0: cold again
+    /// (forgotten). The furnace glows by it: its light dull red to white-hot (ADR 0276). Last of the variants.
+    Heats(Vec<(Block, u16)>),
 }
+
+/// The step a furnace's heat is told to everyone in (`ToClient::Heats`), C.
+pub const HEAT_STEP: f32 = 25.0;
 
 /// Another player as its figure needs it (ADR 0212): the feet, the look's direction level with the ground and its
 /// pitch over it (radians, up positive), what it does (`Mover::GROUND` ...), and `swing`, which counts its digs,
@@ -399,6 +405,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
         ToClient::Chest { at, slots } => ok(at) && slots.len() == crate::items::CHEST_SLOTS,
+        ToClient::Heats(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Unedit(v) => v.iter().all(ok),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded

@@ -57,7 +57,7 @@ number. Light and the shader side are in `rendering-and-lighting.md`.
 - (also player-and-feel) The outline's Accessibility row **Outline colours: moving | still** (`outline_colours`, bit 16
   of `opt.x`) holds the hues where they are; "still" keeps the rainbow, frozen [0073].
 
-### No console window; boot loading screen; F1 console [draft, 2026-11-28]
+### No console window; boot loading screen; F1 console [0281, 2026-11-28]
 The developer's call (2026-11-28): a double-click gives one window, from the start to the title to the world, with
 loading screens and no console beside it. `technoape.exe` is a windows-subsystem program
 (`#![windows_subsystem = "windows"]`): the cmd window that opened beside it was the console subsystem's. At its start

@@ -40,6 +40,8 @@ mod sys;
 mod upscale;
 mod view;
 mod water;
+#[cfg(test)]
+mod ui_fit;
 mod weather;
 
 /// The quad buffer in millions of quads (8 bytes each; `quad_cap_m=` on a run): 32 since ADR 0120. At 16 a forest
@@ -92,6 +94,7 @@ impl ApplicationHandler for App {
         self.onscreen = onscreen;
         // sound where someone listens: play on screen (sound=0 keeps it quiet, sound=1 opens the card anywhere)
         if self.args.get("sound", (onscreen && self.run == "play") as i32) == 1 {
+            self.audio.device = self.settings.at(S::SoundDevice);
             self.audio.open();
         }
         // play on screen as the settings say (ADR 0023): a window with a title bar, or fullscreen
@@ -103,7 +106,8 @@ impl ApplicationHandler for App {
             .with_fullscreen(fs.clone())
             .with_title("TechnoApe")
             .with_inner_size(winit::dpi::PhysicalSize::new(w(), h()))
-            .with_resizable(false)
+            // a played window is dragged to any size (ADR 0279): `resize` follows, the UI's scale and layouts with it
+            .with_resizable(play && fs.is_none())
             .with_decorations(play && fs.is_none())
             .with_position({
                 // off-screen runs keep the window far outside every monitor
@@ -170,31 +174,23 @@ impl ApplicationHandler for App {
                 // the guide's key (ADR 0239): held over a thing opens its guide, in a guide it closes it (not while
                 // creative's search tab types)
                 // (in the world the key's other actions still go through `bind_event`)
-                if !repeat && self.settings.acts_of(Bind::Key(code)).any(|a| a == settings::Act::Guide) && !(self.menu == Some(Menu::Inventory) && self.inv_tab == inventory::SEARCH) && matches!(self.menu, None | Some(Menu::Inventory | Menu::Guide)) {
+                if !repeat && self.settings.acts_of(Bind::Key(code)).any(|a| a == settings::Act::Guide) && !(self.menu == Some(Menu::Inventory) && self.search_on) && matches!(self.menu, None | Some(Menu::Inventory | Menu::Guide)) {
                     self.guide_key(state == ElementState::Pressed);
                     if self.menu.is_some() {
                         return;
                     }
                 }
                 if self.menu == Some(Menu::Inventory) && state == ElementState::Pressed {
-                    // the inventory (ADR 0075): its key or Esc closes it; on creative's search tab the keys type
-                    let search = self.inv_tab == inventory::SEARCH;
-                    let own = self.settings.acts_of(Bind::Key(code)).any(|a| a == settings::Act::Inventory);
-                    // its key closes it even while searching, unless that key types a letter there
-                    let types = search && text.as_ref().is_some_and(|t| !t.chars().any(char::is_control));
-                    match code {
-                        KeyCode::Escape => self.act("esc"),
-                        c if !repeat && !types && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Console) => self.act("console"),
-                        KeyCode::Backspace if search => self.act("back"),
-                        KeyCode::F3 => self.act("f3"),
-                        KeyCode::F9 => self.act("f9"),
-                        _ if own && !types => self.act("inventory"),
-                        _ if search => {
-                            if let Some(t) = text.filter(|t| !t.chars().any(char::is_control)) {
-                                self.act(&format!("type:{t}"));
-                            }
-                        }
-                        _ => {}
+                    // the inventory (ADR 0075): `inventory::inv_key_acts` routes the key (its key or Esc closes it,
+                    // the focused search types, R, U and A over an item)
+                    let acts: Vec<settings::Act> = self.settings.acts_of(Bind::Key(code)).collect();
+                    // F1's console over the inventory too, unless its search is typing (ADR 0281)
+                    if !repeat && !self.search_on && acts.contains(&settings::Act::Console) {
+                        self.act("console");
+                        return;
+                    }
+                    for a in inventory::inv_key_acts(code, text.as_deref(), self.search_on, self.recipe_view.open, repeat, &acts) {
+                        self.act(&a);
                     }
                     return;
                 }
@@ -213,7 +209,7 @@ impl ApplicationHandler for App {
                         // the menus take Esc, the arrows and Enter; F3 and F9 (a bug report) work in them too
                         match code {
                             KeyCode::Escape => self.act("esc"),
-                            // F1's console opens over any page and closes with its key (ADR console-window)
+                            // F1's console opens over any page and closes with its key (ADR 0281)
                             c if !repeat && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Console) => self.act("console"),
                             KeyCode::F3 => self.act("f3"),
                             KeyCode::F9 => self.act("f9"),
@@ -594,7 +590,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         }
         Ok((link, local_server, tick_log, save_path, rec_path, my_id, world, seed))
     };
-    // one window from the double-click on (ADR console-window): a played session's slow start under a loading
+    // one window from the double-click on (ADR 0281): a played session's slow start under a loading
     // screen in it; the measured runs start as before, with no window till the world is there (boot=1 takes this
     // way off-screen too, to check it)
     let started = if run == "play" && (args.get("onscreen", 0) == 1 || args.get("boot", 0) == 1) {
@@ -680,6 +676,18 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     // another screen size)
     let settings_file = args.s("settings", "settings.txt");
     let settings = if run == "play" || args.0.contains_key("settings") { Settings::parse(&std::fs::read_to_string(&settings_file).unwrap_or_default()) } else { Settings::default() };
+    // the favourites beside them, read and kept on the same terms (favs= names another file)
+    let favs_file = (run == "play" || args.0.contains_key("settings") || args.0.contains_key("favs")).then(|| args.0.get("favs").cloned().unwrap_or_else(|| std::path::Path::new(&settings_file).with_file_name("favourites.txt").to_string_lossy().into_owned()));
+    // a file there but unreadable is never written over (the review: a failed read saved an empty list over it)
+    let (favs_file, (favs, favs_unknown)) = match favs_file.as_ref().map(std::fs::read_to_string) {
+        Some(Ok(s)) => (favs_file, inventory::favs_parse(&s)),
+        Some(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => (favs_file, Default::default()),
+        Some(Err(e)) => {
+            eprintln!("[technoape] favourites {}: {e}; not kept this session", favs_file.unwrap_or_default());
+            (None, Default::default())
+        }
+        None => (None, Default::default()),
+    };
     if let Some(d) = args.0.get("sound_dir") {
         let _ = audio::DIR.set(d.into());
     }
@@ -695,6 +703,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     }
     SIZE.store((settings.get(S::Width) as u64) << 32 | settings.get(S::Height) as u64, Ordering::Relaxed);
     gpu::SCALE.store(upscale::percent(&args, &settings), Ordering::Relaxed);
+    upscale::POST.store(upscale::post(&args, &settings), Ordering::Relaxed);
     let opts = Opts {
         k: args.get("k", settings.get(S::Detail)),
         // merging inside a lattice with interpolated corners (ADR 0025 I2); greedy=0 draws every face
@@ -867,7 +876,12 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         furnace: None,
         chest: None,
         recipe_view: Default::default(),
+        favs,
+        favs_unknown,
+        favs_file,
+        search_on: false,
         inv_lit: None,
+        heart_from: None,
         lack: Vec::new(),
         bucket_water: 0,
         air: None,
@@ -974,6 +988,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         rebind: None,
         revert: None,
         zoomed: false,
+        sprint_latch: false,
         focused: true,
         audio: audio::Audio::new(),
         walked: 0.0,

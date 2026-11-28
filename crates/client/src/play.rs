@@ -1,6 +1,9 @@
 //! run=play: building, digging and the bucket, `acts=` scripted input, chat and commands, F3 and F9, reconciling with the server (ADR 0025 L: moved out of main.rs).
 use super::*;
 
+/// Seconds a heartbeat, as `heartbeat`'s loop in data/sounds.toml: the hurt screen edge beats with it.
+pub(crate) const HEART_S: f32 = 0.9;
+
 /// The playtest menu's rows (F10, rebuilt for the sky, ADR 0202): a name and the sight it takes you to. Each is
 /// found in the world's own orbits from now on (`sights::find`): the clock goes to that moment and the player to a
 /// place it is seen from, looking at it. An annular eclipse of the sun by Luna is not a row: from no ground on
@@ -260,6 +263,26 @@ const SPRINT_EASE: f64 = 0.15;
 pub(crate) fn sprint_fov(cur: f64, on: bool, dt: f64) -> f64 {
     let (want, most) = (if on { SPRINT_FOV } else { 0.0 }, SPRINT_FOV * dt / SPRINT_EASE);
     cur + (want - cur).clamp(-most, most)
+}
+
+/// Whether the ape sprints: the key held, or under the Sprint setting's "press once" the latch its press set, which
+/// a stop (no walk ahead) lets go, as most games do.
+pub(crate) fn sprinting(press_once: bool, held: bool, latch: &mut bool, ahead: bool) -> bool {
+    *latch &= press_once && ahead;
+    if press_once { *latch } else { held }
+}
+
+#[test]
+fn a_pressed_sprint_lasts_until_the_walk_ahead_stops() {
+    let mut latch = false;
+    assert!(sprinting(false, true, &mut latch, true), "held");
+    assert!(!sprinting(false, false, &mut latch, true));
+    latch = true;
+    assert!(sprinting(true, false, &mut latch, true), "pressed once, key let go");
+    assert!(!sprinting(true, false, &mut latch, false), "the walk stopped");
+    assert!(!sprinting(true, false, &mut latch, true), "and it stays off");
+    latch = true;
+    assert!(!sprinting(false, false, &mut latch, true) && !latch, "back to hold drops the latch");
 }
 
 #[test]
@@ -563,6 +586,7 @@ impl App {
             // the zoom's key: held, or pressed once to stay (the settings' choice)
             "zoom" => self.zoomed = self.settings.at(S::ZoomMode) == 0 || !self.zoomed,
             "unzoom" => self.zoomed &= self.settings.at(S::ZoomMode) == 1,
+            "sprint" => self.sprint_latch = !self.sprint_latch,
             // the menu by keys: next and prev move along the rows, go presses one (a slider: types its number),
             // nudge+ and nudge- change a value; scroll:n moves the window of rows; bind:name gives a waiting
             // key row its key (bind:none clears it)
@@ -690,6 +714,10 @@ impl App {
             "enter" => self.submit(),
             // the menu (ADR 0023): esc opens it, goes back a page or closes it; click:k and rclick:k press button k
             "esc" if self.menu == Some(Menu::Confirm) => self.undo_display(),
+            // Esc closes the recipe window back onto the inventory, not the inventory
+            "esc" if self.menu == Some(Menu::Inventory) && self.recipe_view.open => self.recipe_view.close(),
+            // the item list's search lets the keys go (Enter, Esc)
+            "unfocus" => self.search_on = false,
             // the inventory (ADR 0075): its key, a pick in the world, the screen's clicks
             "inventory" => self.toggle_inventory(),
             // the journal's book (draft ADR journal-book): its key; entry:<name> chooses an entry in it (acts=)
@@ -713,9 +741,14 @@ impl App {
                 self.lack.clear();
             }
             a if a.starts_with("turn:") && self.menu == Some(Menu::Inventory) => {
-                self.recipe_view.turn(a[5..].parse().unwrap_or(1));
+                let fit = self.inv_layout().fit;
+                self.recipe_view.turn(a[5..].parse().unwrap_or(1), fit);
                 self.lack.clear();
             }
+            // the recipe window's tab k (cat:k), its rows scrolled (wheel:n), JEI's keys over the pointer
+            a if a.starts_with("cat:") && self.menu == Some(Menu::Inventory) => self.recipe_view.choose(a[4..].parse().unwrap_or(0)),
+            a if a.starts_with("wheel:") && self.menu == Some(Menu::Inventory) => self.scroll_by(a[6..].parse().unwrap_or(1)),
+            "recipes" | "uses" | "favourite" if self.menu == Some(Menu::Inventory) => self.screen_key(a),
             "viewback" if self.menu == Some(Menu::Inventory) => {
                 self.recipe_view.back();
                 self.lack.clear();
@@ -740,7 +773,7 @@ impl App {
                 (self.inv_scroll, self.dock_scroll) = (0, 0);
             }
             a if a.starts_with("type:") && self.menu == Some(Menu::Inventory) => {
-                if self.inv_tab == inventory::SEARCH && self.inv_query.chars().count() < 24 {
+                if self.search_on && self.inv_query.chars().count() < 24 {
                     self.inv_query.extend(a[5..].chars().filter(|c| !c.is_control()));
                     (self.inv_scroll, self.dock_scroll) = (0, 0);
                 }
@@ -857,6 +890,16 @@ impl App {
             a if a.starts_with("playtest:") => {
                 if let Some(k) = a[9..].parse::<usize>().ok().filter(|k| *k <= PLAYTEST.len() + COMMAND_ROWS.len()) {
                     self.playtest(k);
+                }
+            }
+            // size:<w>:<h>: the window resized to w x h, as a drag of its edge does (ADR 0279; off-screen checks)
+            a if a.starts_with("size:") => {
+                if let Some((nw, nh)) = a[5..].split_once(':').and_then(|(x, y)| Some((x.parse::<u32>().ok()?, y.parse::<u32>().ok()?))) {
+                    let (nw, nh) = (nw.clamp(64, 7680), nh.clamp(64, 4320));
+                    // the window itself too, off-screen as well: a surface of another size than its window is
+                    // outdated every frame
+                    let _ = self.gpu.as_ref().unwrap().window.request_inner_size(winit::dpi::PhysicalSize::new(nw, nh));
+                    self.resize(nw, nh);
                 }
             }
             // fly:<m/s> as the playtest menu's step: flying at that speed, for scripted flights (ADR 0073)
@@ -2043,6 +2086,16 @@ impl App {
         if !title && !self.creative && !self.spectator {
             // health and hunger over the hotbar (ADR 0040): survival's, and how it is told from creative
             let mut p = hud::Paint::new(lw, lh);
+            // the body told at the screen's edge, under the bars: hurt, a dark red that beats with the heart; cold
+            // from -2 C felt, frost; hot from 35 C, an orange glow (2026-11-28)
+            let t = self.heart_from.map_or(0.0, |s| s.elapsed().as_secs_f32());
+            let hurt = if self.dead.is_some() { 0.0 } else { crate::body::hurt(self.vitals.0) as f32 };
+            let beat = 0.7 + 0.3 * (std::f32::consts::PI * t / HEART_S).cos().powi(8);
+            hud::edge_glow(&mut p, [0.22, 0.0, 0.01], 0.8 * hurt * beat);
+            if let Some(f) = self.sensed.felt.filter(|_| self.dead.is_none()) {
+                hud::edge_glow(&mut p, [0.78, 0.9, 1.0], 0.5 * ((-2.0 - f.temp as f32) / 18.0).clamp(0.0, 1.0));
+                hud::edge_glow(&mut p, [1.0, 0.5, 0.15], 0.4 * ((f.temp as f32 - 35.0) / 12.0).clamp(0.0, 1.0));
+            }
             let ages = self.flash.map(|(at, from)| (at.elapsed().as_secs_f32(), from));
             hud::vitals(&mut p, self.vitals, ages, self.start.elapsed().as_secs_f32());
             hud::breath(&mut p, self.breath);
@@ -2053,6 +2106,10 @@ impl App {
         if self.f3 {
             let (l, r) = self.debug_sections();
             hud::panels(&mut paint, &l, &r);
+        } else if !title && self.settings.on(S::ShowFps) {
+            let avg = self.recent.iter().sum::<f32>() / self.recent.len().max(1) as f32;
+            let s = format!("{:.0} fps", 1000.0 / avg.max(0.01));
+            paint.text(lw - hud::text_width(&s) - 10.0, 10.0, &s, [1.0, 1.0, 1.0, 0.9]);
         }
         let lines: Vec<(f32, &str)> = self.chat.iter().map(|(at, l)| (at.elapsed().as_secs_f32(), l.as_str())).collect();
         let caret = self.start.elapsed().as_millis() / 400 % 2 == 0;
@@ -2249,7 +2306,7 @@ impl App {
             let (items, sliders) = (&items[self.scroll..end], &sliders[self.scroll..end]);
             // (the tones end before the page's last row, Back, which has none)
             let tones = tones.get(self.scroll.min(tones.len())..end.min(tones.len())).unwrap_or(&[]);
-            let boxes = hud::menu_boxes(lh, items, sliders);
+            let boxes = hud::menu_boxes(lw, lh, items, sliders);
             let (x, y) = self.pointer;
             let under = boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
             // the keyboard's row is the lit one until the pointer moves

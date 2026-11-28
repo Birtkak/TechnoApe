@@ -51,6 +51,7 @@ settings! {
     FrameCap "frame_cap" "Frame cap" Kind::Choice(&["refresh rate", "half refresh rate", "30", "60", "120", "144", "240", "none"]), 0.0;
     BackCap "background_cap" "Cap in the background" Kind::Choice(&["30", "same"]), 0.0;
     Vsync "vsync" "Wait for the display" Kind::Choice(OFF_ON), 0.0;
+    ShowFps "show_fps" "FPS counter" Kind::Choice(OFF_ON), 0.0; // the frame rate at the top right, F3 or not
     Fov "fov" "Field of view" Kind::Slider { lo: 30.0, hi: 130.0, step: 1.0, max: 130.0, unit: Unit::Deg }, 70.0;
     // the first-person camera's step bob, sway, landing dip and shiver (ADR 0263); 0 holds it still
     HeadBob "head_bob" "Head bob and sway" Kind::Slider { lo: 0.0, hi: 100.0, step: 10.0, max: 100.0, unit: Unit::Pct }, 100.0;
@@ -59,6 +60,9 @@ settings! {
     RenderScale "render_scale" "Render scale" Kind::Choice(&["50%", "59%", "67%", "77%", "85%", "100%"]), 5.0;
     // off: no rays at all (the developer, 2026-11-28): no sun or lamp shadows, no bounce, sky-only reflections,
     // simple water; the shader's bit 64 (ADR 0273)
+    // the picture's edges (ADR 0277): FXAA over the scene; the upscale's sharpen, 0 none (only under 100 % scale)
+    Aa "anti_aliasing" "Anti-aliasing" Kind::Choice(&["off", "FXAA"]), 0.0;
+    Sharpness "sharpness" "Sharpness" Kind::Slider { lo: 0.0, hi: 100.0, step: 5.0, max: 100.0, unit: Unit::Pct }, 85.0;
     RayTracing "ray_tracing" "Ray tracing" Kind::Choice(OFF_ON), 1.0;
     // light through the air (ADR 0275): a march along each half-resolution pixel's ray, lit by the sun's traced
     // shadow (shafts) and the sky; low 8 steps to 160 m, high 20 to 320 m
@@ -87,9 +91,10 @@ settings! {
     ZoomSens "zoom_sensitivity" "Zoomed sensitivity" Kind::Slider { lo: 0.25, hi: 3.0, step: 0.05, max: 3.0, unit: Unit::Times }, 1.0;
     InvertY "invert_look" "Invert look up and down" Kind::Choice(OFF_ON), 0.0;
     ZoomMode "zoom_mode" "Zoom" Kind::Choice(&["hold", "press once"]), 0.0;
+    SprintMode "sprint_mode" "Sprint" Kind::Choice(&["hold", "press once"]), 0.0; // press once: until the walk ahead stops
     AutoJump "auto_jump" "Auto jump" Kind::Choice(OFF_ON), 0.0;
     FlyTap "fly_tap" "Double tap to fly" Kind::Slider { lo: 0.15, hi: 0.6, step: 0.05, max: 0.6, unit: Unit::Secs }, 0.3;
-    // 0 is Auto (the developer, 2026-11-28: a GUI scale as Minecraft's, Auto by default): `auto_scale`
+    // 0 is Auto (the developer, 2026-11-28: a GUI scale as Minecraft's, Auto by default): `ui_scale`
     UiScale "interface_scale" "Interface scale" Kind::Steps { list: &[0.0, 0.75, 1.0, 1.25, 1.5, 2.0], lo: 0.0, hi: 3.0 }, 0.0;
     Contrast "high_contrast" "High contrast interface" Kind::Choice(OFF_ON), 0.0;
     // the item viewer's items a row (bugs/2026-11-26_15-02-59): its grip drags it too
@@ -98,6 +103,7 @@ settings! {
     // the aimed-at outline's rainbow wave (ADR 0073); still holds its colours where they are
     Outline "outline_colours" "Outline colours" Kind::Choice(&["moving", "still"]), 0.0;
     Volume "volume" "Master volume" VOLUME, 100.0;
+    SoundDevice "sound_device" "Sound device" Kind::Steps { list: &[], lo: 0.0, hi: 16.0 }, 0.0; // 0: the system's default
     VolWorld "volume_world" "World" VOLUME, 100.0;
     VolSteps "volume_footsteps" "Footsteps" VOLUME, 100.0;
     VolUi "volume_interface" "Interface" VOLUME, 100.0;
@@ -189,7 +195,7 @@ acts! {
     Left "left" "Left" k(KeyCode::KeyA), "" "";
     Right "right" "Right" k(KeyCode::KeyD), "" "";
     Jump "jump" "Jump, swim up, fly up" k(KeyCode::Space), "space" "";
-    Sprint "sprint" "Sprint (hold)" k(KeyCode::ControlLeft), "" "";
+    Sprint "sprint" "Sprint" k(KeyCode::ControlLeft), "sprint" "";
     Down "down" "Fly down, swim down" [Some(Bind::Key(KeyCode::ShiftLeft)), Some(Bind::Key(KeyCode::ShiftRight))], "" "";
     RollLeft "roll_left" "Roll left (space)" k(KeyCode::KeyQ), "" "";
     RollRight "roll_right" "Roll right (space)" k(KeyCode::KeyE), "" "";
@@ -214,6 +220,9 @@ acts! {
     Map "map" "Globe map" k(KeyCode::KeyM), "map" "";
     Journal "journal" "Journal" k(KeyCode::KeyJ), "journal" "";
     Guide "guide" "Guide (hold over a thing)" k(KeyCode::KeyG), "" "";
+    Recipes "recipes" "Recipes of the item (inventory)" k(KeyCode::KeyR), "" "";
+    Uses "uses" "Uses of the item (inventory)" k(KeyCode::KeyU), "" "";
+    Favourite "favourite" "Favourite the item (inventory)" k(KeyCode::KeyA), "" "";
     Playtest "playtest" "Playtest menu" k(KeyCode::F10), "f10" "";
     Console "console" "Console (the game's output)" k(KeyCode::F1), "console" "";
     Slot1 "slot1" "Hotbar 1" k(KeyCode::Digit1), "1" "";
@@ -225,6 +234,15 @@ acts! {
     Slot7 "slot7" "Hotbar 7" k(KeyCode::Digit7), "7" "";
     Slot8 "slot8" "Hotbar 8" k(KeyCode::Digit8), "8" "";
     Slot9 "slot9" "Hotbar 9" k(KeyCode::Digit9), "9" "";
+}
+
+/// The inventory's own keys (the recipe window's, JEI's R, U and A) work only while it is open, when the world's
+/// keys do nothing: sharing a key with a world's action is no clash (A is Left and Favourite). The inventory's key
+/// and the guide's work there too.
+fn apart(a: Act, o: Act) -> bool {
+    let screen = |a: Act| matches!(a, Act::Recipes | Act::Uses | Act::Favourite);
+    let both = |a: Act| matches!(a, Act::Inventory | Act::Guide);
+    screen(a) != screen(o) && !both(a) && !both(o)
 }
 
 /// A row of a settings page.
@@ -250,6 +268,7 @@ const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Bucket, Act::Inventory, Act::Pick]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Waypoint, Act::Marks, Act::Map, Act::Journal, Act::Guide, Act::Overlay, Act::Person]),
+    ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite]),
     ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest, Act::Console]),
 ];
 
@@ -266,11 +285,11 @@ pub const PAGES: &[(&str, &str)] = &[
 pub fn page_rows(page: usize) -> Vec<Row> {
     use Row::Set;
     match page {
-        0 => vec![Row::Resolution, Set(S::Monitor), Set(S::Display), Set(S::FrameCap), Set(S::BackCap), Set(S::Vsync), Set(S::Fov), Set(S::HeadBob), Set(S::Brightness)],
-        1 => vec![Set(S::RenderScale), Set(S::RayTracing), Set(S::Fog), Row::Preset, Set(S::Detail), Set(S::Shadows), Set(S::Bounce), Set(S::Reflections), Set(S::Lamps), Set(S::Particles), Set(S::Clouds), Set(S::Rain), Set(S::Textures), Set(S::Leaves), Set(S::Water), Set(S::Clutter), Set(S::Vegetation), Set(S::Stars)],
-        2 => vec![Set(S::Sensitivity), Set(S::ZoomSens), Set(S::InvertY), Set(S::ZoomMode), Set(S::AutoJump), Set(S::FlyTap)],
+        0 => vec![Row::Resolution, Set(S::Monitor), Set(S::Display), Set(S::FrameCap), Set(S::BackCap), Set(S::Vsync), Set(S::ShowFps), Set(S::Fov), Set(S::HeadBob), Set(S::Brightness)],
+        1 => vec![Set(S::RenderScale), Set(S::Sharpness), Set(S::Aa), Set(S::RayTracing), Set(S::Fog), Row::Preset, Set(S::Detail), Set(S::Shadows), Set(S::Bounce), Set(S::Reflections), Set(S::Lamps), Set(S::Particles), Set(S::Clouds), Set(S::Rain), Set(S::Textures), Set(S::Leaves), Set(S::Water), Set(S::Clutter), Set(S::Vegetation), Set(S::Stars)],
+        2 => vec![Set(S::Sensitivity), Set(S::ZoomSens), Set(S::InvertY), Set(S::ZoomMode), Set(S::SprintMode), Set(S::AutoJump), Set(S::FlyTap)],
         3 => Settings::default().key_rows(""),
-        4 => vec![Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic), Set(S::MuteBack), Set(S::SpaceSound)],
+        4 => vec![Set(S::SoundDevice), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic), Set(S::MuteBack), Set(S::SpaceSound)],
         _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Marks), Set(S::Outline), Set(S::ZoomMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
     }
 }
@@ -394,13 +413,13 @@ impl Settings {
     pub fn key_text(&self, a: Act) -> String {
         let b = self.binds[a as usize];
         let name = |x: Option<Bind>| x.map_or("-".to_string(), |x| x.label());
-        let clash = b.iter().flatten().find_map(|x| self.acts_of(*x).find(|o| *o != a));
+        let clash = b.iter().flatten().find_map(|x| self.acts_of(*x).find(|o| *o != a && !apart(a, *o)));
         let also = clash.map_or(String::new(), |o| format!("  (also {})", ACTS[o as usize].label));
         format!("{:<23}{:<13}{}{also}", ACTS[a as usize].label, name(b[0]), name(b[1]))
     }
     /// A key of `a` is also another action's: the menu shows its row in red.
     pub fn clashes(&self, a: Act) -> bool {
-        self.binds[a as usize].iter().flatten().any(|x| self.acts_of(*x).any(|o| o != a))
+        self.binds[a as usize].iter().flatten().any(|x| self.acts_of(*x).any(|o| o != a && !apart(a, o)))
     }
     /// The keys page: the search, each group's heading and the actions under it that match `query` (a word of
     /// the action that starts with it, or a key named by it; all when it is empty), the defaults.
@@ -532,10 +551,19 @@ pub fn gfx_bits(s: &Settings) -> u32 {
         | ((s.at(S::Outline) == 1) as u32) << 16
 }
 
-/// The interface's scale for Auto at a window `h` pixels high: its height over 1080 to the nearest half (the pixel
-/// font's pixels stay whole: 1080p 1, 1440p 1.5, 4K 2), never under 1.
-pub fn auto_scale(h: u32) -> f64 {
-    ((h as f64 / 1080.0 * 2.0).round() / 2.0).max(1.0)
+/// The smallest UI, in its own pixels, every screen is laid out for (ADR 0279): the interface's scale never leaves
+/// less, so a screen need only fit `UI_MIN` and up, of any shape.
+pub const UI_MIN: (f64, f64) = (1024.0, 600.0);
+
+/// The interface's scale on a `w` x `h` window, `chosen` the setting (0 Auto). Auto: the window over 1920 x 1080 (its
+/// tighter side) to the nearest half (the pixel font's pixels stay whole: 1080p 1, 1440p 1.5, 4K 2), never under 1.
+/// Either is held to the largest half step that leaves `UI_MIN`; a window smaller than `UI_MIN` draws the UI smaller
+/// still, by as much as it lacks (ADR 0279: any size, a window dragged to any size).
+pub fn ui_scale(chosen: f64, w: u32, h: u32) -> f64 {
+    let (w, h) = (w.max(1) as f64, h.max(1) as f64);
+    let want = if chosen == 0.0 { ((h / 1080.0).min(w / 1920.0) * 2.0).round() / 2.0 } else { chosen }.max(if chosen == 0.0 { 1.0 } else { 0.5 });
+    let fit = (w / UI_MIN.0).min(h / UI_MIN.1);
+    want.min(if fit < 1.0 { fit } else { (fit * 2.0).floor() / 2.0 })
 }
 
 #[cfg(test)]
@@ -547,7 +575,8 @@ mod tests {
     #[test]
     fn the_interface_scale_is_auto_by_default_and_follows_the_height() {
         assert_eq!(Settings::default().get(S::UiScale), 0.0, "Auto by default");
-        assert_eq!([720, 1080, 1200, 1440, 1600, 2160, 4320].map(auto_scale), [1.0, 1.0, 1.0, 1.5, 1.5, 2.0, 4.0]);
+        let auto = |h: u32| ui_scale(0.0, h * 16 / 9, h);
+        assert_eq!([720, 1080, 1200, 1440, 1600, 2160, 4320].map(auto), [1.0, 1.0, 1.0, 1.5, 1.5, 2.0, 4.0]);
         assert_eq!(Settings::parse("version=2\ninterface_scale=1\n").get(S::UiScale), 0.0, "the old default moves to Auto");
         assert_eq!(Settings::parse("version=2\ninterface_scale=1.25\n").get(S::UiScale), 1.25, "a chosen scale stays");
         assert_eq!(Settings::parse(&Settings::parse("interface_scale=1\n").text()).get(S::UiScale), 0.0);

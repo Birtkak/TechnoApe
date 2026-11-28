@@ -1,5 +1,5 @@
 //! The TechnoApe client binary: the library (lib.rs) does the work.
-// a windowed program, so a double-click opens no console beside the game (ADR console-window); a terminal that
+// a windowed program, so a double-click opens no console beside the game (ADR 0281); a terminal that
 // starts it gets its output back (`console::attach`)
 #![windows_subsystem = "windows"]
 

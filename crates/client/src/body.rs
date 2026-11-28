@@ -23,6 +23,8 @@ const PANT_HEAVE: f64 = 0.006;
 /// A resting breath: seconds a breath, and the head's rise and fall, m (ADR 0270).
 const REST_BREATH_S: f64 = 4.2;
 const REST_HEAVE: f64 = 0.0025;
+/// The limp of a hurt ape (m): every other step lands this much heavier, leaning a share of it aside (2026-11-28).
+const LIMP: f64 = 0.025;
 
 /// The camera's offset from the eye: along the eye's up and to its right, in metres.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -53,6 +55,15 @@ pub(crate) struct Body {
     rest_t: f64,
     /// No breath now: dead, the head under water, or no air (the review of 0270).
     pub(crate) breathless: bool,
+    /// How hurt the ape is, 0 to 1 (`hurt`): it limps.
+    pub(crate) hurt: f64,
+}
+
+/// How hurt an ape at `health` of `engine::vitals::MAX` feels, 0 to 1: nothing from 40 % up, full at 10 % and under.
+/// It limps, its heart is heard and the screen's edge darkens red (the developer's pick of diegetic ideas, 2026-11-28).
+pub(crate) fn hurt(health: u8) -> f64 {
+    let f = health as f64 / engine::vitals::MAX as f64;
+    ((0.4 - f) / 0.3).clamp(0.0, 1.0)
 }
 
 impl Body {
@@ -80,6 +91,14 @@ impl Body {
         let phase = std::f64::consts::PI * self.walked;
         let mut up = BOB * self.amp * (phase.sin().powi(2) - 0.5) + self.dip;
         let mut side = SWAY * self.amp * phase.sin();
+        // hurt, every other step lands heavy and leans to that side
+        if self.hurt > 0.0 {
+            // a step's low is at a whole `walked`: cos(phase / 2)^2 is 1 at every other one, 0 between (the review
+            // of 0276: a sine's half made it one step in four)
+            let c = (0.5 * phase).cos().powi(2);
+            up -= LIMP * self.hurt * self.amp * c;
+            side += 0.4 * LIMP * self.hurt * self.amp * c;
+        }
         // a shiver from 2 C down, full at -13 C: a few millimetres at about 16 Hz, uneven
         let cold = felt.map_or(0.0, |c| ((-2.0 - c) / 15.0).clamp(0.0, 1.0));
         if cold > 0.0 {
@@ -143,6 +162,33 @@ mod tests {
 
     fn run(b: &mut Body, secs: f64, ground: f64, up: f64, on: bool, felt: Option<f64>) -> Vec<Offset> {
         (0..(secs * 60.0) as usize).map(|_| b.step(ground, up, on, felt, 1.0 / 60.0, 1.0)).collect()
+    }
+
+    #[test]
+    fn a_hurt_ape_limps_on_every_other_step() {
+        assert_eq!((hurt(engine::vitals::MAX), hurt(8), hurt(2)), (0.0, 0.0, 1.0));
+        // walking, the lowest point of each step: even when well, every other one deeper when hurt
+        let lows = |hurt: f64| {
+            let mut b = Body { hurt, ..Default::default() };
+            // each step's low where `walked` passes a whole number, after 2 s (the walk's amplitude settled)
+            let mut v = Vec::new();
+            for k in 0..600 {
+                let before = b.walked;
+                let o = b.step(WALK, 0.0, true, None, 1.0 / 120.0, 1.0);
+                if k >= 240 && before.floor() < b.walked.floor() {
+                    v.push(o.up);
+                }
+            }
+            v
+        };
+        let spread = |v: Vec<f64>| v.iter().cloned().fold(f64::MIN, f64::max) - v.iter().cloned().fold(f64::MAX, f64::min);
+        assert!(spread(lows(0.0)) < 0.003, "well: the steps alike");
+        assert!(spread(lows(1.0)) > 0.015, "hurt: a heavy step and a light one");
+        // every other step, not one in four: about half the lows are the heavy ones
+        let v = lows(1.0);
+        let lo = v.iter().cloned().fold(f64::MAX, f64::min);
+        let heavy = v.iter().filter(|&&x| x < lo + 0.5 * spread(v.clone())).count() as f64 / v.len() as f64;
+        assert!((0.4..=0.6).contains(&heavy), "{heavy} of the steps heavy");
     }
 
     #[test]
@@ -248,6 +294,7 @@ impl crate::app::App {
         let felt = self.sensed.felt.map(|f| f.temp).filter(|_| breathes);
         let scale = self.settings.get(crate::settings::S::HeadBob) / 100.0;
         self.body.breathless = !breathes;
+        self.body.hurt = if self.creative || self.spectator || self.dead.is_some() { 0.0 } else { hurt(self.vitals.0) };
         let o = self.body.step(ground, along, on, felt, dt, scale);
         let pant = self.body.pant(self.sprinted, dt);
         if pant.exhale && breathes {

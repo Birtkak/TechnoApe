@@ -1,4 +1,4 @@
-//! The game's output where a double-click can see it (ADR console-window): the exe is a windowed program, so a
+//! The game's output where a double-click can see it (ADR 0281): the exe is a windowed program, so a
 //! terminal that started it gets its output back (`attach`), and one started with nowhere to write has its stdout
 //! and stderr kept in a ring of lines (`capture`) that F1's console (`Menu::Console`) shows.
 

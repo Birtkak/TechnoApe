@@ -691,6 +691,49 @@ the viewer's buttons (`data/sounds.toml` `ui.*`). The research behind it: `docs/
 Alternatives rejected: Auto in whole steps only (1440p would get 100 % or 200 %); a scale by width (an ultrawide
 screen would draw a giant HUD).
 
+## The body and the world tell what the HUD told [0276, 2026-11-28]
+The developer picked five diegetic ideas of the round's list (2, 4, 5, 6, 8). The HUD's numbers stay; the world says
+it as well. **Low health** (from 40 % down, full at 10 %, `body::hurt`): the ape limps (every other step 25 mm
+heavier, leaning to it), its heart is heard (`heartbeat`, a 0.9 s loop, louder the worse) and the screen's edge
+darkens blood red, beating with it (`hud::edge_glow`). **The felt air**: from -2 C the edge frosts pale blue (full at
+-20), from 35 C it glows orange (full at 47), beside the breath and the shiver already there (ADR 0263, 0266).
+**A furnace glows by its heat**: the server tells everyone each furnace's heat in 25 C steps (`ToClient::Heats`,
+appended last, a cold or gone one as 0; every warm one on join), and the model's working light takes glowing metal's
+colour, a third as strong at 300 C to twice at 1500 C. **Recipes in the journal**: every made item has a page
+under RECIPES, "How to make <item>", known once the item has been in the slots; its text every way it is made
+(`Journal::with_recipes`, saved by name as every entry). **A tool wears down**: the tool in hand's head ends
+shorten toward the head as it wears, to 40 % at worn out (`models::worn`), first person.
+Alternatives rejected: the furnace's heat by its window only (the glow is for those who pass by); a recipe learned by
+crafting it (no record of crafts per ape; having the item is the journal's own trigger).
+Shortcuts: the third-person figure's tool keeps its shape; the wear shortens heads across x only (every tool's now).
+## The UI at any window size [0279, 2026-11-28]
+The developer: "Have all our UI be dynamic so it doesn't matter what resolution u have or if u drag the window size
+around". One scale for the whole UI from the window's size and the setting (`settings::ui_scale`): Auto is the window
+over 1920 x 1080, its tighter side, to the nearest half, at least 1 (as 0274 on 16:9; a tall window goes by its
+width, an ultrawide by its height). Auto or a chosen scale is then held to the largest half step that leaves the UI
+at least **1024 x 600** of its own pixels (`UI_MIN`, as Minecraft's GUI scale is held to what fits); a window smaller
+than that draws the UI smaller by what it lacks, so every screen is laid out only for 1024 x 600 and up, of any shape.
+Every layout is computed from the current size each frame. A played window is resizable (it was not); a resize keeps
+the pointer over the same pixel, remakes the surface and the scene's targets at the render scale (0272). The menu's
+rows come in from 96 px only as far as the widest fits, its hint wraps to two lines; the map's globe fits the shorter
+side. `acts=` gains `size:<w>:<h>` (the window resized, off-screen too); a filmstrip of a resized run takes the
+tallest frame's height. Tests: `ui_fit.rs` paints the hotbar, every menu and settings page, chat, F3, the bug form,
+the loading screen, the journal and a guide, and the inventory's test lays out every screen, at 17 window sizes
+(1024 x 600 to 5120 x 1440, 1080 x 1920, 300 x 200) times every scale choice: no text off the screen, every box on it.
+Replaces: 0274's Auto by height alone.
+
+## Sound device, press-once sprint, an FPS counter [0280, 2026-11-28]
+The developer picked these from a list of settings most games have and this one lacked. **Sound device** (Sound's
+first row, `sound_device`): 0 the system's default, k the k-th of the outputs the card's thread lists
+(`audio::pick`); the row shows the device's name, and a change opens the card again on the new device (the old
+thread closes as its sender is dropped). A run's JSON lists the outputs (`"devices"`). **Sprint** (Controls,
+`sprint_mode`): hold, or press once, which latches until the walk ahead stops (`play::sprinting`), the zoom's
+pattern. **FPS counter** (Display, `show_fps`, off): the 240-frame average F3 shows, at the top right without F3.
+Alternatives rejected: storing the device's name (settings are numbers; the Monitor row counts the same way);
+a latched sprint that only a second press ends (running into a wall would keep it on).
+Shortcuts: a device plugged in ahead of the chosen one in the system's list moves the choice; the list is read when
+the card opens, so a device plugged in later shows after the next change of the row.
+
 ## The playtest menu (F10)
 
 - Action `playtest`: the clock goes to the row's moment with `/time set`, the player to where it is seen with `Move`,

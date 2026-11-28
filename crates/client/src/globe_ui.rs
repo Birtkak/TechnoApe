@@ -84,7 +84,8 @@ impl App {
             return;
         }
         let g = &mut self.globe;
-        (g.view.cx, g.view.cy, g.view.r) = (lw as f64 * 0.5, lh as f64 * 0.5, globe::fit(lh as f64) * g.zoom);
+        // by the shorter side: a tall window (ADR 0279) holds the whole globe too
+        (g.view.cx, g.view.cy, g.view.r) = (lw as f64 * 0.5, lh as f64 * 0.5, globe::fit(lw.min(lh) as f64) * g.zoom);
         let b = g.body;
         if let Some(slot) = g.slots.get(b).copied().flatten() {
             // a data mode lit from the viewer, so its colours read on the night side too

@@ -463,6 +463,18 @@ layer = [
   { wave = "noise", freq = [1100, 1100], q = 0.8, gain = 0.3 },
 ]
 
+# --- the hurt ape's heart: lub-dub, 0.9 s round (play.rs `HEART_S`), its loudness how hurt (2026-11-28) ---
+[[sound]]
+name = "heartbeat"
+bus = "world"
+loop = 0.9
+gain = 0.9
+layer = [
+  { wave = "sine", freq = [62, 44], decay = 0.16 },
+  { wave = "noise", freq = [140, 90], q = 1.2, decay = 0.07, gain = 0.5 },
+  { wave = "sine", freq = [56, 40], decay = 0.14, delay = 0.26, gain = 0.7 },
+]
+
 # --- the title's music: slow chords that go round, soft and far away ---
 [[sound]]
 name = "music.menu"

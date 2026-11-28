@@ -4510,6 +4510,10 @@ fn a_crucible_melts_gravel_and_casts_a_head_with_the_ledger_exact() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
     let got = drain(&links[1]);
     assert!(got.iter().any(|m| matches!(m, ToClient::Fires(v) if v.contains(&(at, true)))));
+    // the heat to everyone as it rises, in steps (ADR 0276): the other player hears it warm
+    wait(&mut s, 3.0);
+    let heats: Vec<u16> = drain(&links[1]).into_iter().filter_map(|m| if let ToClient::Heats(v) = m { v.into_iter().find(|h| h.0 == at).map(|h| h.1) } else { None }).collect();
+    assert!(heats.len() >= 2 && heats.windows(2).all(|w| w[1] > w[0]) && heats.iter().all(|h| h % 25 == 0), "{heats:?}");
     assert!(events(&got).contains(&Event::Fire { at, on: true }), "a fire lit is an event (ADR 0149)");
     drain(l);
     wait(&mut s, 5.0);
@@ -5025,11 +5029,12 @@ fn creative_never_dies_so_never_leaves_a_pile() {
     assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].slots == slots && s.piles.is_empty());
 }
 
-/// `ToClient::Marks` keeps its tag on the wire (appended last, after `Fires`: 21).
+/// `ToClient::Marks` keeps its tag on the wire: 24 (21 when it was appended after `Fires`; three variants were
+/// since put before it, 2026-11-28: a new variant goes last, or this test moves with it on purpose).
 #[test]
 fn the_marks_message_keeps_its_tag() {
     let at = Block { body: 0, face: 2, pos: glam::IVec3::new(1, 2, 3) };
-    assert_eq!(postcard::to_allocvec(&ToClient::Marks { death: Some(at), home: None }).unwrap(), vec![21, 1, 0, 2, 2, 4, 6, 0]);
+    assert_eq!(postcard::to_allocvec(&ToClient::Marks { death: Some(at), home: None }).unwrap(), vec![24, 1, 0, 2, 2, 4, 6, 0]);
 }
 
 /// The journal's cost (draft ADR journal-data): 50 named survival apes looking at the ground with full slots,

@@ -571,7 +571,7 @@ impl App {
     /// The tooltip's line for an item with a guide.
     pub(crate) fn guide_tip(&self, item: u16) -> Option<String> {
         // (G types on creative's search tab)
-        if self.inv_tab == crate::inventory::SEARCH {
+        if self.search_on {
             return None;
         }
         self.guide.guides.of(engine::items::ITEMS.name(item))?;
