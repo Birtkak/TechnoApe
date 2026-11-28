@@ -183,9 +183,22 @@ impl ApplicationHandler for App {
                     match code {
                         KeyCode::Escape => self.act("esc"),
                         KeyCode::Backspace if search => self.act("back"),
+                        // the recipe window's Back (JEI's)
+                        KeyCode::Backspace if self.recipe_view.open => self.act("viewback"),
                         KeyCode::F3 => self.act("f3"),
                         KeyCode::F9 => self.act("f9"),
                         _ if own && !types => self.act("inventory"),
+                        // JEI's keys over an item: R its recipes, U its uses, A a favourite (bound on the Keys page)
+                        _ if !search && !repeat && self.settings.acts_of(Bind::Key(code)).any(|a| matches!(a, settings::Act::Recipes | settings::Act::Uses | settings::Act::Favourite)) => {
+                            for a in self.settings.acts_of(Bind::Key(code)).collect::<Vec<_>>() {
+                                match a {
+                                    settings::Act::Recipes => self.act("recipes"),
+                                    settings::Act::Uses => self.act("uses"),
+                                    settings::Act::Favourite => self.act("favourite"),
+                                    _ => {}
+                                }
+                            }
+                        }
                         _ if search => {
                             if let Some(t) = text.filter(|t| !t.chars().any(char::is_control)) {
                                 self.act(&format!("type:{t}"));
@@ -656,6 +669,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
     // another screen size)
     let settings_file = args.s("settings", "settings.txt");
     let settings = if run == "play" || args.0.contains_key("settings") { Settings::parse(&std::fs::read_to_string(&settings_file).unwrap_or_default()) } else { Settings::default() };
+    // the favourites beside them, read and kept on the same terms (favs= names another file)
+    let favs_file = (run == "play" || args.0.contains_key("settings") || args.0.contains_key("favs")).then(|| args.0.get("favs").cloned().unwrap_or_else(|| std::path::Path::new(&settings_file).with_file_name("favourites.txt").to_string_lossy().into_owned()));
     if let Some(d) = args.0.get("sound_dir") {
         let _ = audio::DIR.set(d.into());
     }
@@ -843,6 +858,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         furnace: None,
         chest: None,
         recipe_view: Default::default(),
+        favs: favs_file.as_ref().map_or_else(Vec::new, |f| inventory::favs_parse(&std::fs::read_to_string(f).unwrap_or_default())),
+        favs_file,
         inv_lit: None,
         lack: Vec::new(),
         bucket_water: 0,

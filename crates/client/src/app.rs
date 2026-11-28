@@ -251,6 +251,9 @@ pub(crate) struct App {
     /// The chest used (lane C), while its window is open: its slots as the server last sent them.
     pub(crate) chest: Option<(Block, Vec<engine::items::Slot>)>,
     pub(crate) recipe_view: crate::inventory::Shown,
+    /// The favourites docked left (JEI's bookmarks) and their file beside the settings' (none off play).
+    pub(crate) favs: Vec<u16>,
+    pub(crate) favs_file: Option<String>,
     /// The inventory's part under the pointer last frame, so the hover sound plays once as it comes on.
     pub(crate) inv_lit: Option<[f32; 4]>,
     pub(crate) lack: Vec<usize>,

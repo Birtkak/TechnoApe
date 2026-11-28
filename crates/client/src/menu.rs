@@ -582,6 +582,10 @@ impl App {
     /// The window of rows moves by `d` (the wheel).
     pub(crate) fn scroll_by(&mut self, d: i32) {
         if self.menu == Some(Menu::Inventory) {
+            // the recipe window's rows under the pointer
+            if let Some(fit) = self.pointer_on_win() {
+                return self.recipe_view.scroll(d as isize, fit);
+            }
             // creative's viewer scrolls apart from its grid, by the pointer over it
             if !self.crafting() && self.pointer_on_dock() {
                 let l = self.inv_layout();
@@ -996,6 +1000,7 @@ impl App {
         if self.menu == Some(Menu::Inventory) && m != Some(Menu::Inventory) {
             self.link.send(ToServer::Close);
             (self.bench, self.furnace, self.chest, self.lack) = (None, None, None, Vec::new());
+            self.recipe_view.close();
         }
         self.menu = m;
         (self.held, self.mouse, self.globe.drag) = (None, (0.0, 0.0), None);

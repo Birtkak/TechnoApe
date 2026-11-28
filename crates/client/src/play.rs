@@ -690,6 +690,8 @@ impl App {
             "enter" => self.submit(),
             // the menu (ADR 0023): esc opens it, goes back a page or closes it; click:k and rclick:k press button k
             "esc" if self.menu == Some(Menu::Confirm) => self.undo_display(),
+            // Esc closes the recipe window back onto the inventory, not the inventory
+            "esc" if self.menu == Some(Menu::Inventory) && self.recipe_view.open => self.recipe_view.close(),
             // the inventory (ADR 0075): its key, a pick in the world, the screen's clicks
             "inventory" => self.toggle_inventory(),
             // the journal's book (draft ADR journal-book): its key; entry:<name> chooses an entry in it (acts=)
@@ -712,9 +714,14 @@ impl App {
                 self.lack.clear();
             }
             a if a.starts_with("turn:") && self.menu == Some(Menu::Inventory) => {
-                self.recipe_view.turn(a[5..].parse().unwrap_or(1));
+                let fit = self.inv_layout().fit;
+                self.recipe_view.turn(a[5..].parse().unwrap_or(1), fit);
                 self.lack.clear();
             }
+            // the recipe window's tab k (cat:k), its rows scrolled (wheel:n), JEI's keys over the pointer
+            a if a.starts_with("cat:") && self.menu == Some(Menu::Inventory) => self.recipe_view.choose(a[4..].parse().unwrap_or(0)),
+            a if a.starts_with("wheel:") && self.menu == Some(Menu::Inventory) => self.scroll_by(a[6..].parse().unwrap_or(1)),
+            "recipes" | "uses" | "favourite" if self.menu == Some(Menu::Inventory) => self.screen_key(a),
             "viewback" if self.menu == Some(Menu::Inventory) => {
                 self.recipe_view.back();
                 self.lack.clear();
