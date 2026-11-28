@@ -116,6 +116,7 @@ impl Server {
             furnaces: BTreeMap::new(),
             chests: BTreeMap::new(),
             fires_changed: Vec::new(),
+            heats: BTreeMap::new(),
             gas: Default::default(),
             gas_sources: Vec::new(),
             gas_sent: false,

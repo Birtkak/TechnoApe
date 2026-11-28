@@ -1,6 +1,9 @@
 //! run=play: building, digging and the bucket, `acts=` scripted input, chat and commands, F3 and F9, reconciling with the server (ADR 0025 L: moved out of main.rs).
 use super::*;
 
+/// Seconds a heartbeat, as `heartbeat`'s loop in data/sounds.toml: the hurt screen edge beats with it.
+pub(crate) const HEART_S: f32 = 0.9;
+
 /// The playtest menu's rows (F10, rebuilt for the sky, ADR 0202): a name and the sight it takes you to. Each is
 /// found in the world's own orbits from now on (`sights::find`): the clock goes to that moment and the player to a
 /// place it is seen from, looking at it. An annular eclipse of the sun by Luna is not a row: from no ground on
@@ -2050,6 +2053,16 @@ impl App {
         if !title && !self.creative && !self.spectator {
             // health and hunger over the hotbar (ADR 0040): survival's, and how it is told from creative
             let mut p = hud::Paint::new(lw, lh);
+            // the body told at the screen's edge, under the bars: hurt, a dark red that beats with the heart; cold
+            // from -2 C felt, frost; hot from 35 C, an orange glow (2026-11-28)
+            let t = self.heart_from.map_or(0.0, |s| s.elapsed().as_secs_f32());
+            let hurt = if self.dead.is_some() { 0.0 } else { crate::body::hurt(self.vitals.0) as f32 };
+            let beat = 0.7 + 0.3 * (std::f32::consts::PI * t / HEART_S).cos().powi(8);
+            hud::edge_glow(&mut p, [0.22, 0.0, 0.01], 0.8 * hurt * beat);
+            if let Some(f) = self.sensed.felt.filter(|_| self.dead.is_none()) {
+                hud::edge_glow(&mut p, [0.78, 0.9, 1.0], 0.5 * ((-2.0 - f.temp as f32) / 18.0).clamp(0.0, 1.0));
+                hud::edge_glow(&mut p, [1.0, 0.5, 0.15], 0.4 * ((f.temp as f32 - 35.0) / 12.0).clamp(0.0, 1.0));
+            }
             let ages = self.flash.map(|(at, from)| (at.elapsed().as_secs_f32(), from));
             hud::vitals(&mut p, self.vitals, ages, self.start.elapsed().as_secs_f32());
             hud::breath(&mut p, self.breath);

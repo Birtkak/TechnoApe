@@ -4,6 +4,7 @@
 // (an sRGB-only surface upscales in linear light: a little softer, not wrong).
 
 @group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var samp: sampler;
 
 @vertex
 fn vs_full(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
@@ -121,8 +122,8 @@ fn fs_easu(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     return vec4f(clamp(ac / aw, mn, mx), 1.0);
 }
 
-// the sharpen: how far each pixel may be pushed from its four neighbours before it clips, in stops (0 is the most)
-const RCAS_SHARPNESS: f32 = 0.25;
+// the sharpen's strength, 0 none to 1 FSR's most (the Sharpness setting, upscale.rs; 0.85 is about 0.25 stops)
+override sharp: f32;
 const RCAS_LIMIT: f32 = 0.25 - 1.0 / 16.0;
 
 //    b
@@ -141,6 +142,37 @@ fn fs_rcas(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let hit_min = min(mn4, e) / (4.0 * mx4 + 1e-5);
     let hit_max = (1.0 - max(mx4, e)) / (4.0 * mn4 - 4.0 - 1e-5);
     let lobe3 = max(-hit_min, hit_max);
-    let lobe = max(-RCAS_LIMIT, min(max(lobe3.r, max(lobe3.g, lobe3.b)), 0.0)) * exp2(-RCAS_SHARPNESS);
+    let lobe = max(-RCAS_LIMIT, min(max(lobe3.r, max(lobe3.g, lobe3.b)), 0.0)) * sharp;
     return vec4f((lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0), 1.0);
+}
+
+// FXAA (ADR 0277), after NVIDIA's FXAA 2 (Timothy Lottes): the edge's direction from the four corners' luma, two
+// and four taps along it, the four kept unless they stray past the neighbourhood's range
+const FXAA_REDUCE_MIN: f32 = 1.0 / 128.0;
+const FXAA_REDUCE_MUL: f32 = 1.0 / 8.0;
+const FXAA_SPAN: f32 = 8.0;
+
+fn fx(uv: vec2f) -> vec3f {
+    return textureSampleLevel(src, samp, uv, 0.0).rgb;
+}
+
+@fragment
+fn fs_fxaa(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+    let px = 1.0 / vec2f(textureDimensions(src));
+    let uv = pos.xy * px;
+    let lw = vec3f(0.299, 0.587, 0.114);
+    let nw = dot(fx(uv + vec2f(-0.5, -0.5) * px), lw);
+    let ne = dot(fx(uv + vec2f(0.5, -0.5) * px), lw);
+    let sw = dot(fx(uv + vec2f(-0.5, 0.5) * px), lw);
+    let se = dot(fx(uv + vec2f(0.5, 0.5) * px), lw);
+    let lm = dot(textureLoad(src, vec2i(pos.xy), 0).rgb, lw);
+    let lo = min(lm, min(min(nw, ne), min(sw, se)));
+    let hi = max(lm, max(max(nw, ne), max(sw, se)));
+    var dir = vec2f(-((nw + ne) - (sw + se)), (nw + sw) - (ne + se));
+    let reduce = max((nw + ne + sw + se) * 0.25 * FXAA_REDUCE_MUL, FXAA_REDUCE_MIN);
+    dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + reduce), vec2f(-FXAA_SPAN), vec2f(FXAA_SPAN)) * px;
+    let a = 0.5 * (fx(uv + dir * (1.0 / 3.0 - 0.5)) + fx(uv + dir * (2.0 / 3.0 - 0.5)));
+    let b = a * 0.5 + 0.25 * (fx(uv - dir * 0.5) + fx(uv + dir * 0.5));
+    let lb = dot(b, lw);
+    return vec4f(select(b, a, lb < lo || lb > hi), 1.0);
 }

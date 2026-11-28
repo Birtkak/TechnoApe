@@ -364,6 +364,17 @@ NVIDIA cards if the developer accepts the SDK, its licence and the DLL. Streamli
 Vulkan loader and is not a fit with `dlss_wgpu` there.
 Open: DLSS (the developer's call above); a temporal upscale.
 
+## Anti-aliasing and sharpness [0277, 2026-11-28]
+Graphics' **Anti-aliasing** (off, FXAA; default off, which keeps the fixed views) and **Sharpness** (0 to 100 %,
+default 85, the developer's picks from the usual settings, 2026-11-28). `upscale.rs` now makes a chain of passes
+after the scene: FXAA (NVIDIA's FXAA 2: the edge's direction from four corner lumas, two and four taps along it,
+`fs_fxaa`) on the scene at its own size, then under a render scale EASU and RCAS; the last pass writes the swap chain
+and the HUD follows it. The sharpen's strength is the setting over 100 (an override constant; 85 % is close to 0272's
+fixed 0.25 stops), so it acts only where the picture is upscaled. A change of either makes the targets again
+(`upscale::POST`, as the scale). FXAA's cost at 2560 x 1440 is within the run's noise (under 0.2 ms).
+Alternatives rejected: TAA or SMAA (TAA needs motion vectors and jitter, open with DLSS in 0272; SMAA three passes
+and two lookup textures, for little over FXAA on block edges). FXAA also softens the texels' own edges a little.
+
 ## Ray tracing off [0273, 2026-11-28]
 Graphics' **Ray tracing** (on, off; default on; the developer's call, 2026-11-28: off means no rays at all, not shadow
 maps). Off sets the shader's bit 64 (`settings::gfx_bits`): `trace()` in shader_light.wgsl, through which every ray
@@ -373,6 +384,25 @@ say. The TLAS is still built (its CPU cost stays). Developer's settings at 100 %
 fps (GPU p50 7.27 -> 5.39 ms: no trace, temporal, atrous; G-buffer -0.3), fly 140 -> 163.
 Alternatives rejected: shadow maps for RT off (the developer chose none); a preset row only.
 Open: skip the TLAS build while off.
+
+## Volumetric fog [0275, 2026-11-28]
+Graphics' **Volumetric fog** (off, low, high; default off, which keeps the fixed views and the speed baseline; built on the developer's word, 2026-11-28). `fog_march`
+(shader.wgsl, a compute pass after the bounce light, bound to the terrain's whole group 0, whose layout is now
+visible to compute) marches one ray per 2 x 2 scene pixels from the eye to what the pixel shows, at most 160 m in 8
+steps (low) or 320 m in 20 (high), jittered by pixel and frame. The air's density: a mist of scale height 30 m lying
+on the ground's height under the camera (`Body::ground_r`, so it fills the player's valley, not only the coast),
+0.0008/m rising to 0.0048/m as the sun sinks to the horizon (dawn, dusk), and a haze of 0.00025/m over the sea level
+(scale height 600 m), both times the air at the eye (none in space). Each step is lit by the sun times a
+Henyey-Greenstein phase (g 0.45) through a traced shadow ray of 256 m (the shafts; none with ray tracing off) and by
+the sky. `fs_fog_up` (post.wgsl) blends it over the screen after the water and glass and under the clouds, from the
+four nearest rays weighted by how near their distances are to the pixel's; none under water or in lava.
+Cost (developer's settings, 100 %, release, quick; the march is timed in the `atrous` stage): stand low +0.9 ms,
+high +1.8; fly +0.2 / +0.4; the blend about 0.15 (`docs/perf-debt.md`).
+Alternatives rejected: a froxel volume (more memory and a second pass, for light the half-resolution march gives).
+Below the sea level there is no fog (the eye sees the sea's surface there, which the G-buffer does not hold); only
+on the planet (body 0) for now. Open: the clouds are drawn over the fog undimmed by it; the density's numbers are a first guess for the developer to judge (`fog_k=`); weather (rain, cloud) does not
+thicken it yet; no temporal accumulation (its grain is averaged only by the upsample); the shafts were not yet seen
+in a shot with the sun behind trees.
 
 ## Air read-out [0072]
 
