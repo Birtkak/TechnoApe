@@ -1,4 +1,4 @@
-# The bloomery's guide (ADR 0239; the bloomery ADR ????, its numbers rows of data/recipes.toml).
+# The bloomery's guide (ADR 0239; the bloomery ADR 0284, its numbers rows of data/recipes.toml).
 title = "The bloomery"
 of = ["bloomery"]
 size = [6, 2, 5]

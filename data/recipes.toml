@@ -157,7 +157,7 @@ grid = ["RS", "SR"]
 key = { R = "loose stone", S = "stick" }
 out = ["campfire", 1]
 
-# Fire-making (ADR ????): tinder, two plant fibre side by side; the bow drill, three sticks and a fibre cord.
+# Fire-making (ADR 0283): tinder, two plant fibre side by side; the bow drill, three sticks and a fibre cord.
 # Both by hand.
 [[recipe]]
 name = "tinder"
@@ -171,14 +171,14 @@ grid = ["RS", "SS"]
 key = { R = "plant fibre", S = "stick" }
 out = ["bow drill", 1]
 
-# The bloomery (ADR ????): a row of clay over loose stone, at a workbench.
+# The bloomery (ADR 0284): a row of clay over loose stone, at a workbench.
 [[recipe]]
 name = "bloomery"
 grid = ["CCC", "S S", "SSS"]
 key = { C = "clay", S = "loose stone" }
 out = ["bloomery", 1]
 
-# The iron tools (ADR ????): iron does not melt in a bloomery, so no cast: ingots (I) beaten onto sticks at the
+# The iron tools (ADR 0284): iron does not melt in a bloomery, so no cast: ingots (I) beaten onto sticks at the
 # workbench, the tool whole.
 [[recipe]]
 name = "iron pick"
@@ -242,7 +242,7 @@ rise = 60
 fall = 30
 open = true
 
-# The bloomery (ADR ????): closed, to 1400 C, which only charcoal's fire reaches.
+# The bloomery (ADR 0284): closed, to 1400 C, which only charcoal's fire reaches.
 [[furnace]]
 block = "bloomery"
 top = 1400
@@ -251,7 +251,7 @@ fall = 25
 
 # Fuels: one item burns `seconds`, its fire heading for `heat` (C). A furnace lights the next one only while it
 # has something to work (an open fire always), and only once lit: a cold one waits for a spark, the bow drill's
-# (ADR ????).
+# (ADR 0283).
 [[fuel]]
 item = "tinder"
 seconds = 3
@@ -297,7 +297,7 @@ item = "coal lump"
 seconds = 80
 heat = 1300
 
-# Charcoal (ADR ????): the one fuel past the bloomery's 1400 C.
+# Charcoal (ADR 0284): the one fuel past the bloomery's 1400 C.
 [[fuel]]
 item = "charcoal"
 seconds = 30
@@ -313,7 +313,7 @@ out = ["cooked meat", 1]
 heat = 150
 seconds = 15
 
-# Charcoal (ADR ????): a log of any kind in the input slot of a lit fire chars into two charcoal at 400 C, in
+# Charcoal (ADR 0284): a log of any kind in the input slot of a lit fire chars into two charcoal at 400 C, in
 # the campfire or any furnace. shortcut: one row a kind of log; a melt takes one item, not a list.
 [[melt]]
 name = "charcoal from log"
@@ -407,7 +407,7 @@ out = ["tin ingot", 1]
 heat = 232
 seconds = 4
 
-# Iron (ADR ????): the bloomery's, at 1400 C (so on charcoal); ingots straight out, no bloom to hammer. As
+# Iron (ADR 0284): the bloomery's, at 1400 C (so on charcoal); ingots straight out, no bloom to hammer. As
 # copper's: one ore block or rubble an ingot, four pebbles an ingot.
 [[melt]]
 name = "iron from bog iron"

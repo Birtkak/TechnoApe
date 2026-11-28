@@ -70,7 +70,7 @@ only works what its heat reaches.
 | Furnace | Heat | Works | When |
 |---|---|---|---|
 | **Crucible** | 1100 C | copper (melts at 1085 C), tin, bronze, gold | the first half hour |
-| **Bloomery** | 1400 C | iron as ingots straight out (ADR ????: no bloom to hammer); it never melts (1538 C), so its tools are made at the workbench | the end of the Steam Age |
+| **Bloomery** | 1400 C | iron as ingots straight out (ADR 0284: no bloom to hammer); it never melts (1538 C), so its tools are made at the workbench | the end of the Steam Age |
 | **Blast furnace** | 1600 C | molten iron, steel | LV, with an electric blower; a multiblock one later reaches 2200 C (a hot blast) and makes more at a time |
 
 ### LV

@@ -254,7 +254,7 @@ mod tests {
         assert!(c.burning() && c.slots[FUEL].is_none(), "{c:?}");
     }
 
-    /// ADR ????: a log of any kind worked in a lit fire turns into two charcoal at 400 C, the ledger exact; charcoal
+    /// ADR 0284: a log of any kind worked in a lit fire turns into two charcoal at 400 C, the ledger exact; charcoal
     /// is a fuel hotter than coal, past a bloomery's 1400 C (a log's fire is not).
     #[test]
     fn a_log_in_a_fire_turns_to_charcoal_and_charcoal_burns_past_a_bloomerys_heat() {
@@ -315,7 +315,7 @@ mod tests {
         RECIPES.furnace(crate::blocks::BLOCKS.id("bloomery")).expect("the bloomery is a furnace")
     }
 
-    /// ADR ????: bog iron, haematite rubble or four iron pebbles give an iron ingot at 1400 C, so only in the
+    /// ADR 0284: bog iron, haematite rubble or four iron pebbles give an iron ingot at 1400 C, so only in the
     /// closed bloomery and only on charcoal: a log's fire (1150 C) falls short and the crucible never gets there.
     /// The ledger exact.
     #[test]
@@ -342,7 +342,7 @@ mod tests {
         }
     }
 
-    /// ADR ????: the iron tools are made from ingots and sticks at the workbench (iron does not melt in a bloomery,
+    /// ADR 0284: the iron tools are made from ingots and sticks at the workbench (iron does not melt in a bloomery,
     /// so it is not cast), weigh what made them, and beat bronze: grade 3, more uses, faster; an iron pick takes
     /// the grade 3 rock.
     #[test]

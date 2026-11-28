@@ -414,7 +414,7 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
   the drill is enough until space makes it moot.
 - Replaces: 0251's "it burns as soon as fuel goes in" (its Open's "lighting by hand").
 
-### Charcoal and iron from the bloomery [ADR ????, 2026-11-28]
+### Charcoal and iron from the bloomery [ADR 0284, 2026-11-28]
 - The developer's call (2026-11-28): "we cannot spend time on vintage story mechanics when we go to space a couple
   hours later making the early forms completely obsolete", and "lets have iron just come out the bloomery like fine
   ingots". So one action, one output: no charcoal pile or clamp, no bloom to hammer, no bellows to work.
@@ -659,10 +659,10 @@ Replaces: 0240's card in the dock, its tabs, pages and Fill button, its station 
 - 0234's least of 5 items a row for the list beside the window: 4, to leave the favourites a column (ADR 0278).
 - 0251's fuel burning as soon as it goes into an open fire: fuel waits until a bow drill lights it (ADR 0283).
 - The design's bloomery iron as a spongy bloom hammered at a forge, blown by shaft bellows: ingots straight out of
-  the bloomery on charcoal (ADR ????).
+  the bloomery on charcoal (ADR 0284).
 - 0141's Open "the bloomery ... another `[[furnace]]` row and window plus rows (nothing built)": built, on the
-  crucible's window (ADR ????).
-- 0110's iron-nickel at grade 3 (and bridgmanite's, an iron pick's): both grade 4, out of iron's reach (ADR ????).
+  crucible's window (ADR 0284).
+- 0110's iron-nickel at grade 3 (and bridgmanite's, an iron pick's): both grade 4, out of iron's reach (ADR 0284).
 
 - 0074's "a stack is 64 for every block": rock, rubble, ore and gossan stack 16 (0093).
 - 0039's hotbar and "looking at" cubes drawing "8 x 8 noise in the block's colour only": they take the top's and side's
