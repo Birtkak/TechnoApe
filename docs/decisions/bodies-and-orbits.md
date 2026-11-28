@@ -491,7 +491,7 @@ potential as a force (ADR 0236 stage 2). [0067, amended 0236]
   = sqrt((field - 0.02) / 0.98)**: 1 at 1, 0.63 at 0.4, 0.43 at 0.2, none at and under 0.02 (so none on Luna). A
   stronger field draws a smaller, brighter ring. The magnetic poles are the spin poles (both hemispheres). [0164]
 - **The look** (`post.wgsl` `aurora`, drawn in the clouds' pass, behind the clouds, in front of the sky and of a
-  planet seen from orbit): curtains in a shell 450 to 1150 m over the sea, in a band 4 degrees either side of the
+  planet seen from orbit): curtains in a shell 450 to 900 m over the sea (1150 m until 2026-11-28; the developer: too tall and too bright, so the ground view's light is 70 % of the field's since then), in a band 4 degrees either side of the
   oval; marched only where the ray is in the shell and the band, up to 48 steps a piece, jittered per pixel; two
   curtains (the second poleward and dimmer); rays of 6 m with their own top, lower edge and beat (52 to 120 s);
   green low, red-violet at the top; every motion is whole turns an hour of the world clock, so every client sees the
