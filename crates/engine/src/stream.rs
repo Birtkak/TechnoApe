@@ -16,13 +16,20 @@ type Job = Box<dyn FnOnce() + Send>;
 /// for the jobs already running, and the queue can be long enough to keep the workers busy through a fast flight.
 #[derive(Default)]
 struct Jobs {
-    urgent: VecDeque<Job>,
-    rest: VecDeque<Job>,
+    urgent: VecDeque<(Key, Job)>,
+    rest: VecDeque<(Key, Job)>,
 }
 
 impl Jobs {
     fn take(&mut self) -> Option<Job> {
-        self.urgent.pop_front().or_else(|| self.rest.pop_front())
+        self.urgent.pop_front().or_else(|| self.rest.pop_front()).map(|j| j.1)
+    }
+    /// An edit in a chunk whose job waits: that job goes first (its slot takes no new job until it is back).
+    fn hurry(&mut self, k: Key) {
+        if let Some(i) = self.rest.iter().position(|j| j.0 == k) {
+            let j = self.rest.remove(i).unwrap();
+            self.urgent.push_back(j);
+        }
     }
 }
 
@@ -489,6 +496,15 @@ fn horizon_hidden(v: DVec3, h: &Horizon, b: &Bounds) -> bool {
     }
     let across = (v.length_squared() - along * along).max(0.0).sqrt();
     h.sin * along - h.cos * across >= b.rad
+}
+
+impl Drop for Streamer {
+    /// Its jobs not started are dropped: a new world's (a teleport, the next session) do not wait behind them.
+    fn drop(&mut self) {
+        let mut q = self.jobs.lock().unwrap();
+        q.urgent.clear();
+        q.rest.clear();
+    }
 }
 
 impl Streamer {
@@ -1047,7 +1063,7 @@ impl Streamer {
                     let _ = tx.send(JobResult { key: k, version, mesh, us: t.elapsed().as_secs_f64() * 1e6, wait_us, clim });
                 });
                 let mut q = self.jobs.lock().unwrap();
-                if hurry { q.urgent.push_back(job) } else { q.rest.push_back(job) }
+                if hurry { q.urgent.push_back((k, job)) } else { q.rest.push_back((k, job)) }
                 drop(q);
                 let jobs = self.jobs.clone();
                 rayon::spawn(move || {
@@ -1170,6 +1186,9 @@ impl Streamer {
             if let Some(sl) = self.slots.get_mut(&k) {
                 sl.want_v += 1;
                 sl.urgent = sl.want_v;
+                if sl.inflight {
+                    self.jobs.lock().unwrap().hurry(k);
+                }
                 self.touched.push(k);
             }
         }
@@ -1225,7 +1244,8 @@ impl Streamer {
 mod tests {
     use super::*;
 
-    /// A worker takes an edit's job before the ones sent ahead of it, and the rest in the order sent.
+    /// A worker takes an edit's job before the ones sent ahead of it, also one sent before the edit, and the rest in
+    /// the order sent.
     #[test]
     fn a_worker_takes_an_edits_job_first() {
         let ran = Arc::new(Mutex::new(Vec::new()));
@@ -1233,14 +1253,18 @@ mod tests {
             let ran = ran.clone();
             Box::new(move || ran.lock().unwrap().push(n))
         };
+        let key = |x: i32| Key { body: 0, face: 0, level: 0, pos: IVec3::new(x, 0, 0) };
         let mut q = Jobs::default();
-        q.rest.push_back(job(1));
-        q.rest.push_back(job(2));
-        q.urgent.push_back(job(3));
+        for n in 1..=4 {
+            q.rest.push_back((key(n as i32), job(n)));
+        }
+        q.urgent.push_back((key(5), job(5)));
+        // an edit in chunk 3, whose job was sent before it and waits
+        q.hurry(key(3));
         while let Some(j) = q.take() {
             j();
         }
-        assert_eq!(*ran.lock().unwrap(), [3, 1, 2]);
+        assert_eq!(*ran.lock().unwrap(), [5, 3, 1, 2, 4]);
     }
 
     #[test]
