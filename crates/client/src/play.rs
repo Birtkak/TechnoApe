@@ -418,10 +418,11 @@ impl App {
             return *eye;
         }
         let w = &self.world;
-        // (a seat is no wall: lain on a bed the eye is in its cell, and the camera would stay in the head)
+        // (this player's own seat is no wall: lain on a bed the eye is in its cell, and the camera would stay in the head)
+        let mine = self.seat.map(|(s, _)| w.block_at(s));
         let solid = |p: DVec3| {
             let b = w.block_at(p);
-            b.pos.z >= 0 && BLOCKS.solid(w.block(b)) && !BLOCKS.get(w.block(b)).is_some_and(|d| d.seat)
+            b.pos.z >= 0 && BLOCKS.solid(w.block(b)) && Some(b) != mine
         };
         third_person(solid, eye, self.person)
     }
