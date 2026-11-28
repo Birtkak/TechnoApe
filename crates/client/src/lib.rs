@@ -671,6 +671,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
     }
     SIZE.store((settings.get(S::Width) as u64) << 32 | settings.get(S::Height) as u64, Ordering::Relaxed);
     gpu::SCALE.store(upscale::percent(&args, &settings), Ordering::Relaxed);
+    upscale::POST.store(upscale::post(&args, &settings), Ordering::Relaxed);
     let opts = Opts {
         k: args.get("k", settings.get(S::Detail)),
         // merging inside a lattice with interpolated corners (ADR 0025 I2); greedy=0 draws every face
