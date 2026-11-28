@@ -204,7 +204,8 @@ impl App {
                 down: self.settings.held(&self.keys, Act::Down),
                 t: self.world.time,
                 // held; each step's prediction refuses it below the floor as the server will (ADR 0118)
-                sprint: !self.flying && self.settings.held(&self.keys, Act::Sprint),
+                // (a press in flight is let go, not kept for the landing)
+                sprint: crate::play::sprinting(self.settings.at(S::SprintMode) == 1, self.settings.held(&self.keys, Act::Sprint), &mut self.sprint_latch, !self.flying && (auto || k(Act::Forward) > k(Act::Back))) && !self.flying,
                 ..Default::default()
             };
             // a sprint widens the view while the last step sprinted (not a refused or blocked one)
@@ -1089,6 +1090,11 @@ impl App {
         let air = (1.0 - over_air.max(0.0) / engine::world::AIR_TOP_M).clamp(0.0, 1.0) as f32;
         // what the head hears (docs/design/sound.md): where it is, how much the air here carries (the
         // settings' "Sound in space"), dull under water; the volumes; and the wind, with height and speed
+        if self.audio.is_open() && self.audio.device != self.settings.at(S::SoundDevice) {
+            // the Sound device setting changed: the old card's thread closes as its sender is dropped
+            self.audio.device = self.settings.at(S::SoundDevice);
+            self.audio.open();
+        }
         self.audio.ear = [p.pos, p.fwd.cross(p.up).normalize_or_zero(), p.up, p.fwd];
         self.audio.carry = [air, air.max(0.4), 1.0][self.settings.at(S::SpaceSound).min(2)];
         self.audio.dull = if self.world.water_surface(p.pos).is_some() { 0.8 } else { 0.0 };

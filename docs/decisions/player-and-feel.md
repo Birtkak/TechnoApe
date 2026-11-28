@@ -722,6 +722,18 @@ the loading screen, the journal and a guide, and the inventory's test lays out e
 (1024 x 600 to 5120 x 1440, 1080 x 1920, 300 x 200) times every scale choice: no text off the screen, every box on it.
 Replaces: 0274's Auto by height alone.
 
+## Sound device, press-once sprint, an FPS counter [0280, 2026-11-28]
+The developer picked these from a list of settings most games have and this one lacked. **Sound device** (Sound's
+first row, `sound_device`): 0 the system's default, k the k-th of the outputs the card's thread lists
+(`audio::pick`); the row shows the device's name, and a change opens the card again on the new device (the old
+thread closes as its sender is dropped). A run's JSON lists the outputs (`"devices"`). **Sprint** (Controls,
+`sprint_mode`): hold, or press once, which latches until the walk ahead stops (`play::sprinting`), the zoom's
+pattern. **FPS counter** (Display, `show_fps`, off): the 240-frame average F3 shows, at the top right without F3.
+Alternatives rejected: storing the device's name (settings are numbers; the Monitor row counts the same way);
+a latched sprint that only a second press ends (running into a wall would keep it on).
+Shortcuts: a device plugged in ahead of the chosen one in the system's list moves the choice; the list is read when
+the card opens, so a device plugged in later shows after the next change of the row.
+
 ## The playtest menu (F10)
 
 - Action `playtest`: the clock goes to the row's moment with `/time set`, the player to where it is seen with `Move`,
