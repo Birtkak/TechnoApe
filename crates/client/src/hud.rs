@@ -128,6 +128,26 @@ impl Looks {
     }
 }
 
+/// A glow in from the screen's edges, `rgb` at opacity `a` at the very edge and gone a fifth of the way in (the shorter
+/// side's): bands of rects, each a little fainter. Low health's red, the cold's frost, the heat's orange (2026-11-28).
+pub fn edge_glow(p: &mut Paint, rgb: [f32; 3], a: f32) {
+    const BANDS: usize = 32;
+    if a <= 0.0 {
+        return;
+    }
+    let (w, h) = (p.w, p.h);
+    let band = 0.2 * w.min(h) / BANDS as f32;
+    for k in 0..BANDS {
+        let (o, f) = (k as f32 * band, 1.0 - k as f32 / BANDS as f32);
+        // the bands are rings side by side: each its own opacity, fading as the square inwards
+        let c = [rgb[0], rgb[1], rgb[2], a * f * f];
+        p.rect(o, o, w - 2.0 * o, band, c, 0);
+        p.rect(o, h - o - band, w - 2.0 * o, band, c, 0);
+        p.rect(o, o + band, band, h - 2.0 * o - 2.0 * band, c, 0);
+        p.rect(w - o - band, o + band, band, h - 2.0 * o - 2.0 * band, c, 0);
+    }
+}
+
 /// The places and the colours their names are written in: Terra a deeper green (2026-11-28: "a bit darker"), Luna a light grey, Mars rust, Sol yellow.
 /// shortcut: a table here; a colour per row of data/bodies.toml when there are more bodies than these.
 pub const PLACES: [(&str, [f32; 3]); 4] = [("Terra", [0.30, 0.68, 0.33]), ("Luna", [0.82, 0.84, 0.88]), ("Mars", [0.93, 0.48, 0.30]), ("Sol", [1.0, 0.85, 0.25])];
@@ -349,7 +369,7 @@ pub fn panels(p: &mut Paint, left: &[Section], right: &[Section]) {
         // side by side, the left column clear of the chat under it
         l.0 + r.0 + 24.0 <= p.w && l.1 + chat <= p.h && r.1 + 6.0 <= p.h
     };
-    // a short UI (ADR 0276) gives up the chat's room before the columns run off the bottom, and where even the
+    // a short UI (ADR 0279) gives up the chat's room before the columns run off the bottom, and where even the
     // smallest text is too tall, a column goes on in another beside it
     let steps = [PX, PX * 0.75, PX * 0.5];
     let px = steps.into_iter().find(|px| fits(*px, CHAT_LINES as f32 * LINE + 60.0)).or_else(|| steps.into_iter().find(|px| fits(*px, 6.0)));
@@ -519,7 +539,7 @@ const SLIDER_LABEL: usize = 17;
 
 /// The menu's buttons on a `h` pixels high screen: x, y, width and height in pixels, a column on the left,
 /// each as wide as its number and label (and a slider's track and value): what is drawn lit takes the click.
-/// The rows stand 96 px in, nearer the edge where the widest would not fit a narrow UI (ADR 0276).
+/// The rows stand 96 px in, nearer the edge where the widest would not fit a narrow UI (ADR 0279).
 pub fn menu_boxes(w: f32, h: f32, items: &[String], sliders: &[Slider]) -> Vec<[f32; 4]> {
     let (bh, gap, glyph) = (50.0, 10.0, ADV * MENU_PX);
     let top = (h * 0.36).max(200.0);

@@ -137,6 +137,12 @@ pub struct Hand<'a> {
 /// right). Only a tool whose head runs across its stick (pick, axe, hammer): a shovel's or knife's blade is a flat
 /// plate that turned would show the eye its edge, and the hand axe (`any`) is a flat stone; those and anything else
 /// as they are.
+/// How strong a furnace's light is at heat `c` (C) against its state's own: a third at 300 and under, rising to
+/// twice from 1500 (ADR 0276).
+fn glow_strength(c: f32) -> f32 {
+    1.0 / 3.0 + (2.0 - 1.0 / 3.0) * ((c - 300.0) / 1200.0).clamp(0.0, 1.0)
+}
+
 fn tool_turn(item: &str) -> Mat4 {
     let items = &engine::items::ITEMS;
     let kind = items.named(item).and_then(|i| items.get(i)).and_then(|d| d.tool.as_ref()).and_then(|t| t.kind.as_deref());
@@ -382,6 +388,38 @@ const SWING_ARM: f32 = 1.4;
 /// A figure's pose with its head pitched and its right arm swung (ADR 0212): the head turned about its neck by
 /// `pitch` (radians, up positive), the arm raised forward about its shoulder by `swing` (0 at rest, 1 at the peak).
 /// `look` turns an animal's neck about its up (ADR 0269, `watch::part`), radians to its right.
+/// A painted tool worn (the developer's pick of diegetic ideas, 2026-11-28): the boxes at the ends of its head
+/// across x (those reaching within 3 px of the farthest from the boxes' middle, and at least 6 px out) shortened
+/// toward where they join the head, to 40 % at worn out, each end's boxes together (a point stays on its flint).
+/// Each as its box's index and the matrix after its frame (box pixels).
+/// shortcut: across x and unturned boxes only, as every tool's head is drawn; a blade along y keeps its length.
+fn worn(m: &Model, wear: f32) -> Vec<(usize, Mat4)> {
+    let boxes: Vec<&engine::models::Bx> = m.parts.iter().flat_map(|p| p.boxes.iter()).collect();
+    if wear <= 0.0 || boxes.is_empty() {
+        return Vec::new();
+    }
+    let lo = boxes.iter().map(|b| b.at[0]).fold(f32::MAX, f32::min);
+    let hi = boxes.iter().map(|b| b.at[0] + b.size[0] as f32).fold(f32::MIN, f32::max);
+    let mid = (lo + hi) / 2.0;
+    let out = |b: &engine::models::Bx| (b.at[0] - mid).abs().max((b.at[0] + b.size[0] as f32 - mid).abs());
+    let far = boxes.iter().map(|b| out(b)).fold(0.0, f32::max);
+    let s = 1.0 - 0.6 * wear.clamp(0.0, 1.0);
+    // (a box across the middle is no end: a shovel's blade, the hand axe's stone; the review of 0276)
+    let across = |b: &engine::models::Bx| b.at[0] < mid && b.at[0] + b.size[0] as f32 > mid;
+    let ends: Vec<(usize, &&engine::models::Bx)> = boxes.iter().enumerate().filter(|(_, b)| b.turn == [0.0; 3] && b.size[0] > 0 && !across(b) && out(b) >= (far - 3.0).max(6.0)).collect();
+    let right = |b: &engine::models::Bx| b.at[0] + b.size[0] as f32 / 2.0 > mid;
+    // where each end joins the head: the innermost edge of its boxes
+    let join_r = ends.iter().filter(|(_, b)| right(b)).map(|(_, b)| b.at[0]).fold(f32::MAX, f32::min);
+    let join_l = ends.iter().filter(|(_, b)| !right(b)).map(|(_, b)| b.at[0] + b.size[0] as f32).fold(f32::MIN, f32::max);
+    ends.into_iter()
+        .map(|(k, b)| {
+            // model x' = join + (x - join) s; in the box's own pixels (x = at + lx): lx s + (join - at)(1 - s)
+            let join = if right(b) { join_r } else { join_l };
+            (k, Mat4::from_translation(Vec3::new((join - b.at[0]) * (1.0 - s), 0.0, 0.0)) * Mat4::from_scale(Vec3::new(s, 1.0, 1.0)))
+        })
+        .collect()
+}
+
 fn tweak(m: &Model, poses: &mut [Mat4], pitch: f32, swing: f32, look: f32) {
     let mut turn = |i: Option<usize>, r: Mat4| {
         if let Some(i) = i {
@@ -471,6 +509,8 @@ pub struct Models {
     /// The body the bare arm and the held item pass through on their way to the sun and the lamps (ADR 0119):
     /// the camera's own player's place in the proxy list plus one, 0 none.
     pub hand: u32,
+    /// How worn the tool in hand is, 0 new to 1 worn out (`worn`): its head's ends worn back.
+    pub held_wear: f32,
     /// The players' figures this frame (ADR 0209), and this player's look: its bare arm's model.
     pub figures: Vec<Figure>,
     /// The bodies of the dead to draw this frame (ADR 0231), and where each lay last drawn: the middle of its box
@@ -491,6 +531,8 @@ pub struct Models {
     held: Vec<String>,
     reach: std::collections::HashMap<String, f32>,
     lamps: Vec<(u8, DVec3, [f32; 3])>,
+    /// Furnaces' heat as the server tells it, C (`set_heat`).
+    heat: std::collections::HashMap<Block, f32>,
     cells: Vec<Block>,
     pieces: Vec<Piece>,
     pub draws: Vec<Draw>,
@@ -552,6 +594,7 @@ impl Models {
             spec_scale: None,
             spec_place: Mat4::IDENTITY,
             hand: 0,
+            held_wear: 0.0,
             figures: Vec::new(),
             corpses: Vec::new(),
             corpse_mids: Default::default(),
@@ -563,6 +606,7 @@ impl Models {
             held: Vec::new(),
             reach,
             lamps: Vec::new(),
+            heat: std::collections::HashMap::new(),
             cells: Vec::new(),
             pieces: Vec::new(),
             draws: Vec::new(),
@@ -578,6 +622,15 @@ impl Models {
             Some(s) => self.states.insert(b, s.to_string()),
             None => self.states.remove(&b),
         };
+    }
+
+    /// A furnace's heat at `b`, C (0: cold, forgotten): its state's light glows by it (ADR 0276).
+    pub fn set_heat(&mut self, b: Block, c: f32) {
+        if c > 0.0 {
+            self.heat.insert(b, c);
+        } else {
+            self.heat.remove(&b);
+        }
     }
 
     /// The Studio's view: the shown model drawn at `scale` (set after `show`).
@@ -836,7 +889,16 @@ impl Models {
                 }
             }
             if let Some(li) = &s.light {
-                self.lamps.push((b.body, point(Some(&li.point)), li.rgb.map(|v| v * li.strength)));
+                // a furnace's light by its heat (ADR 0276): glowing metal's colour, dim and red while it warms,
+                // twice as strong white-hot; the state's own colour where none is told
+                let rgb = match self.heat.get(&b) {
+                    Some(&c) => {
+                        let (g, k) = (crate::inventory::glow_colour(c), li.strength * glow_strength(c));
+                        [g[0] * k, g[1] * k, g[2] * k]
+                    }
+                    None => li.rgb.map(|v| v * li.strength),
+                };
+                self.lamps.push((b.body, point(Some(&li.point)), rgb));
             }
             posed.insert(b, (ci, ct));
         }
@@ -1120,6 +1182,13 @@ impl Models {
                         tweak(&l.model, &mut p, w.1, w.2, w.3);
                     }
                     p.extend(l.boxes.iter().map(|(part, f)| p[*part] * *f).collect::<Vec<_>>());
+                    // the tool in hand worn back as it is used (first person)
+                    if held == Some((m, k)) {
+                        let n = p.len() - l.boxes.len();
+                        for (b, w) in worn(&l.model, self.held_wear).into_iter().filter(|(b, _)| *b < l.boxes.len()) {
+                            p[n + b] *= w;
+                        }
+                    }
                     p
                 })
                 .collect();
@@ -1493,6 +1562,40 @@ mod tests {
 
     /// Review of ADR 0114: a painted model's painting missing, unreadable or too small for its boxes refuses the
     /// model (a reload keeps its last good one); a voxel model reads without one.
+    /// A flint pick worn: nothing changes new; worn, its four tip boxes (the two points and the flint either
+    /// side) shorten toward where they join the head, each end still one piece, and the handle and binding stay.
+    #[test]
+    fn a_worn_pick_loses_its_points_and_keeps_its_handle() {
+        let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let pick = Model::parse("flint pick.toml", &include_str!("../../../data/models/flint pick.toml").replace("\r\n", "\n"), &pal).unwrap();
+        assert!(worn(&pick, 0.0).is_empty());
+        let w = worn(&pick, 1.0);
+        assert_eq!(w.iter().map(|v| v.0).collect::<Vec<_>>(), [2, 3, 4, 5], "the ends of the head");
+        let boxes: Vec<_> = pick.parts.iter().flat_map(|p| p.boxes.iter()).collect();
+        // each box's span in model pixels after the wear
+        let span = |k: usize, m: &Mat4| {
+            let (b, sz) = (boxes[k], boxes[k].size[0] as f32);
+            (b.at[0] + m.transform_point3(Vec3::ZERO).x, b.at[0] + m.transform_point3(Vec3::new(sz, 0.0, 0.0)).x)
+        };
+        let s: Vec<(f32, f32)> = w.iter().map(|(k, m)| span(*k, m)).collect();
+        for (k, (a, b)) in w.iter().map(|v| v.0).zip(&s) {
+            assert!((b - a - 0.4 * boxes[k].size[0] as f32).abs() < 1e-4, "{k}: 40 % long");
+        }
+        // boxes 2 and 4 the left end (flint 7..12, point 5..7), 3 and 5 the right (20..25, 25..27): still touching,
+        // their joins (12, 20) kept, each end 40 % as long
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
+        assert!(near(s[0].1, 12.0) && near(s[2].1, s[0].0) && near(s[2].0, 12.0 - 0.4 * 7.0), "left {s:?}");
+        assert!(near(s[1].0, 20.0) && near(s[3].0, s[1].1) && near(s[3].1, 20.0 + 0.4 * 7.0), "right {s:?}");
+        // a shovel's blade and the hand axe's stone lie across the middle: no end, nothing worn away
+        for name in ["copper shovel", "hand axe"] {
+            let text = std::fs::read_to_string(format!("{}/../../data/models/{name}.toml", env!("CARGO_MANIFEST_DIR"))).unwrap().replace("\r\n", "\n");
+            let m = Model::parse(&format!("{name}.toml"), &text, &pal).unwrap();
+            let bs: Vec<_> = m.parts.iter().flat_map(|p| p.boxes.iter()).collect();
+            let mid = (bs.iter().map(|b| b.at[0]).fold(f32::MAX, f32::min) + bs.iter().map(|b| b.at[0] + b.size[0] as f32).fold(f32::MIN, f32::max)) / 2.0;
+            assert!(worn(&m, 1.0).iter().all(|(k, _)| !(bs[*k].at[0] < mid && bs[*k].at[0] + bs[*k].size[0] as f32 > mid)), "{name}");
+        }
+    }
+
     #[test]
     fn a_painted_model_without_a_good_painting_is_refused() {
         let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();

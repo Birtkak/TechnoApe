@@ -1,6 +1,9 @@
 //! run=play: building, digging and the bucket, `acts=` scripted input, chat and commands, F3 and F9, reconciling with the server (ADR 0025 L: moved out of main.rs).
 use super::*;
 
+/// Seconds a heartbeat, as `heartbeat`'s loop in data/sounds.toml: the hurt screen edge beats with it.
+pub(crate) const HEART_S: f32 = 0.9;
+
 /// The playtest menu's rows (F10, rebuilt for the sky, ADR 0202): a name and the sight it takes you to. Each is
 /// found in the world's own orbits from now on (`sights::find`): the clock goes to that moment and the player to a
 /// place it is seen from, looking at it. An annular eclipse of the sun by Luna is not a row: from no ground on
@@ -690,6 +693,10 @@ impl App {
             "enter" => self.submit(),
             // the menu (ADR 0023): esc opens it, goes back a page or closes it; click:k and rclick:k press button k
             "esc" if self.menu == Some(Menu::Confirm) => self.undo_display(),
+            // Esc closes the recipe window back onto the inventory, not the inventory
+            "esc" if self.menu == Some(Menu::Inventory) && self.recipe_view.open => self.recipe_view.close(),
+            // the item list's search lets the keys go (Enter, Esc)
+            "unfocus" => self.search_on = false,
             // the inventory (ADR 0075): its key, a pick in the world, the screen's clicks
             "inventory" => self.toggle_inventory(),
             // the journal's book (draft ADR journal-book): its key; entry:<name> chooses an entry in it (acts=)
@@ -712,9 +719,14 @@ impl App {
                 self.lack.clear();
             }
             a if a.starts_with("turn:") && self.menu == Some(Menu::Inventory) => {
-                self.recipe_view.turn(a[5..].parse().unwrap_or(1));
+                let fit = self.inv_layout().fit;
+                self.recipe_view.turn(a[5..].parse().unwrap_or(1), fit);
                 self.lack.clear();
             }
+            // the recipe window's tab k (cat:k), its rows scrolled (wheel:n), JEI's keys over the pointer
+            a if a.starts_with("cat:") && self.menu == Some(Menu::Inventory) => self.recipe_view.choose(a[4..].parse().unwrap_or(0)),
+            a if a.starts_with("wheel:") && self.menu == Some(Menu::Inventory) => self.scroll_by(a[6..].parse().unwrap_or(1)),
+            "recipes" | "uses" | "favourite" if self.menu == Some(Menu::Inventory) => self.screen_key(a),
             "viewback" if self.menu == Some(Menu::Inventory) => {
                 self.recipe_view.back();
                 self.lack.clear();
@@ -739,7 +751,7 @@ impl App {
                 (self.inv_scroll, self.dock_scroll) = (0, 0);
             }
             a if a.starts_with("type:") && self.menu == Some(Menu::Inventory) => {
-                if self.inv_tab == inventory::SEARCH && self.inv_query.chars().count() < 24 {
+                if self.search_on && self.inv_query.chars().count() < 24 {
                     self.inv_query.extend(a[5..].chars().filter(|c| !c.is_control()));
                     (self.inv_scroll, self.dock_scroll) = (0, 0);
                 }
@@ -857,7 +869,7 @@ impl App {
                     self.playtest(k);
                 }
             }
-            // size:<w>:<h>: the window resized to w x h, as a drag of its edge does (ADR 0276; off-screen checks)
+            // size:<w>:<h>: the window resized to w x h, as a drag of its edge does (ADR 0279; off-screen checks)
             a if a.starts_with("size:") => {
                 if let Some((nw, nh)) = a[5..].split_once(':').and_then(|(x, y)| Some((x.parse::<u32>().ok()?, y.parse::<u32>().ok()?))) {
                     let (nw, nh) = (nw.clamp(64, 7680), nh.clamp(64, 4320));
@@ -2051,6 +2063,16 @@ impl App {
         if !title && !self.creative && !self.spectator {
             // health and hunger over the hotbar (ADR 0040): survival's, and how it is told from creative
             let mut p = hud::Paint::new(lw, lh);
+            // the body told at the screen's edge, under the bars: hurt, a dark red that beats with the heart; cold
+            // from -2 C felt, frost; hot from 35 C, an orange glow (2026-11-28)
+            let t = self.heart_from.map_or(0.0, |s| s.elapsed().as_secs_f32());
+            let hurt = if self.dead.is_some() { 0.0 } else { crate::body::hurt(self.vitals.0) as f32 };
+            let beat = 0.7 + 0.3 * (std::f32::consts::PI * t / HEART_S).cos().powi(8);
+            hud::edge_glow(&mut p, [0.22, 0.0, 0.01], 0.8 * hurt * beat);
+            if let Some(f) = self.sensed.felt.filter(|_| self.dead.is_none()) {
+                hud::edge_glow(&mut p, [0.78, 0.9, 1.0], 0.5 * ((-2.0 - f.temp as f32) / 18.0).clamp(0.0, 1.0));
+                hud::edge_glow(&mut p, [1.0, 0.5, 0.15], 0.4 * ((f.temp as f32 - 35.0) / 12.0).clamp(0.0, 1.0));
+            }
             let ages = self.flash.map(|(at, from)| (at.elapsed().as_secs_f32(), from));
             hud::vitals(&mut p, self.vitals, ages, self.start.elapsed().as_secs_f32());
             hud::breath(&mut p, self.breath);

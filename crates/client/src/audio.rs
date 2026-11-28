@@ -1305,7 +1305,7 @@ mod tests {
                 h = (h ^ s.to_bits() as u64).wrapping_mul(0x100000001b3);
             }
         }
-        assert_eq!(h, 14175532340700081607, "the rows' samples changed");
+        assert_eq!(h, 16721077569596352598, "the rows' samples changed");
     }
 
     #[test]
@@ -1317,7 +1317,7 @@ mod tests {
                 assert!(rows.iter().any(|r| r.name == name), "block '{}' needs the sound '{name}'", d.name);
             }
         }
-        for name in ["ui.hover", "ui.click", "ui.tick", "wind", "land", "hurt", "music.menu"] {
+        for name in ["ui.hover", "ui.click", "ui.tick", "wind", "land", "hurt", "heartbeat", "music.menu"] {
             assert!(rows.iter().any(|r| r.name == name), "{name}");
         }
     }

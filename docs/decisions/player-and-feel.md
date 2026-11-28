@@ -691,7 +691,22 @@ the viewer's buttons (`data/sounds.toml` `ui.*`). The research behind it: `docs/
 Alternatives rejected: Auto in whole steps only (1440p would get 100 % or 200 %); a scale by width (an ultrawide
 screen would draw a giant HUD).
 
-## The UI at any window size [0276, 2026-11-28]
+## The body and the world tell what the HUD told [0276, 2026-11-28]
+The developer picked five diegetic ideas of the round's list (2, 4, 5, 6, 8). The HUD's numbers stay; the world says
+it as well. **Low health** (from 40 % down, full at 10 %, `body::hurt`): the ape limps (every other step 25 mm
+heavier, leaning to it), its heart is heard (`heartbeat`, a 0.9 s loop, louder the worse) and the screen's edge
+darkens blood red, beating with it (`hud::edge_glow`). **The felt air**: from -2 C the edge frosts pale blue (full at
+-20), from 35 C it glows orange (full at 47), beside the breath and the shiver already there (ADR 0263, 0266).
+**A furnace glows by its heat**: the server tells everyone each furnace's heat in 25 C steps (`ToClient::Heats`,
+appended last, a cold or gone one as 0; every warm one on join), and the model's working light takes glowing metal's
+colour, a third as strong at 300 C to twice at 1500 C. **Recipes in the journal**: every made item has a page
+under RECIPES, "How to make <item>", known once the item has been in the slots; its text every way it is made
+(`Journal::with_recipes`, saved by name as every entry). **A tool wears down**: the tool in hand's head ends
+shorten toward the head as it wears, to 40 % at worn out (`models::worn`), first person.
+Alternatives rejected: the furnace's heat by its window only (the glow is for those who pass by); a recipe learned by
+crafting it (no record of crafts per ape; having the item is the journal's own trigger).
+Shortcuts: the third-person figure's tool keeps its shape; the wear shortens heads across x only (every tool's now).
+## The UI at any window size [0279, 2026-11-28]
 The developer: "Have all our UI be dynamic so it doesn't matter what resolution u have or if u drag the window size
 around". One scale for the whole UI from the window's size and the setting (`settings::ui_scale`): Auto is the window
 over 1920 x 1080, its tighter side, to the nearest half, at least 1 (as 0274 on 16:9; a tall window goes by its

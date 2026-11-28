@@ -96,10 +96,12 @@ impl App {
         if self.done {
             return;
         }
-        // the render scale (ADR 0272): the scene's targets made again when it changes
+        // the render scale (ADR 0272), anti-aliasing and sharpness (ADR 0277): the scene's targets made again on a change
         let pct = crate::upscale::percent(&self.args, &self.settings);
-        if self.gpu.is_some() && pct != crate::gpu::SCALE.load(Ordering::Relaxed) {
+        let post = crate::upscale::post(&self.args, &self.settings);
+        if self.gpu.is_some() && crate::upscale::differs((pct, post), (crate::gpu::SCALE.load(Ordering::Relaxed), crate::upscale::POST.load(Ordering::Relaxed))) {
             crate::gpu::SCALE.store(pct, Ordering::Relaxed);
+            crate::upscale::POST.store(post, Ordering::Relaxed);
             self.scene_targets();
         }
         while let Some(line) = self.clips.as_ref().and_then(|c| c.said.try_recv().ok()) {
@@ -609,6 +611,12 @@ impl App {
                 }
                 // (the air over lava the near gas warmed, ADR 0257)
                 Recv::Msg(ToClient::WarmAir(v)) => self.world.warm_air = v.into_iter().collect(),
+                // furnaces' heat (ADR 0276): their light glows by it
+                Recv::Msg(ToClient::Heats(v)) => {
+                    for (b, h) in v {
+                        self.models.set_heat(b, h as f32);
+                    }
+                }
                 Recv::Msg(ToClient::Fires(v)) => {
                     for (b, on) in v {
                         self.models.set_state(b, on.then_some("working"));
@@ -1116,6 +1124,10 @@ impl App {
             self.audio.play("bird", Some(at), 1.0, 1.0, false);
         }
         self.audio.hold("crickets", crate::ambience::crickets(day, here.temp, here.rain, life, air, room));
+        // a hurt ape hears its heart, louder the worse (2026-11-28)
+        let hurt = if title || self.creative || self.spectator || self.dead.is_some() { 0.0 } else { crate::body::hurt(self.vitals.0) };
+        self.audio.hold("heartbeat", hurt as f32);
+        self.heart_from = if hurt > 0.0 { self.heart_from.or(Some(Instant::now())) } else { None };
         // (no rain heard over the clouds it falls from, ADR 0108: weighed where the drops start)
         let b0 = &self.world.bodies[0];
         let from = (p.pos - b0.centre).length() + crate::weather::RAIN_UP + 2.5;
@@ -1372,6 +1384,8 @@ impl App {
         self.models.figures = figures;
         let lain = lying(&mut self.corpses, &self.world, &mut self.fx, &self.models.corpse_mids, now);
         self.models.corpses = lain;
+        // the tool in hand's wear, its head worn back (2026-11-28)
+        self.models.held_wear = self.inv.get(self.slot).copied().flatten().and_then(crate::play::wear).map_or(0.0, |left| 1.0 - left);
         self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| crate::models::Hand { item: n.as_deref(), swing }), &herd, &mut self.fx, &mut self.audio);
         self.models.upload(&gpu.queue, &gpu.mpieces);
         // the lamps: gathered again when they change or every 10 frames, placed and gridded every frame

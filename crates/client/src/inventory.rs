@@ -48,8 +48,15 @@ fn dock_w(cols: usize) -> f32 {
 pub(crate) fn viewer_cols(right: f32, x: f32) -> f64 {
     ((right - x - 2.0 * VPAD + VGAP) / (VSIZE + VGAP)).round() as f64
 }
-const TEXT_LINES: usize = 5;
-/// The card's small text: its tabs, pages and Back.
+/// The favourites' dock: its margin when it is one item wide (else the list's).
+const FPAD: f32 = 4.0;
+fn fav_w(cols: usize) -> f32 {
+    cols as f32 * (VSIZE + VGAP) - VGAP + 2.0 * if cols > 1 { VPAD } else { FPAD }
+}
+/// The recipe window's largest size.
+const WIN_W: f32 = 680.0;
+const WIN_H: f32 = 640.0;
+/// The small text of the window's tabs, pages and Back.
 const CARD_PX: f32 = hud::SMALL;
 const TEXT_LH: f32 = 18.0;
 /// A block window: the room between its own part's inset and the player's slots under it.
@@ -96,28 +103,40 @@ pub(crate) struct Layout {
     pub out: [f32; 4],
     /// A block window: the inset behind its own part.
     pub own: [f32; 4],
-    /// The recipe viewer, docked right (none in creative): its room, its search field, each item in view with its
-    /// square, the room they fill, the recipe's pattern (3 x 3 squares), the Fill button (none at a furnace, which
-    /// has no grid) and the lines of text under them.
+    /// The item list docked right (JEI's ingredient list): its room, its search field at the foot, each item in
+    /// view with its square, the room they fill, and the pages' arrows (before, next) in its title row.
     pub dock: [f32; 4],
     pub search: [f32; 4],
     pub list: Vec<(u16, [f32; 4])>,
     pub view: [f32; 4],
-    pub pattern: [f32; 4],
-    /// The card's parts (JEI's, 2026-11-26): its Recipes and Uses tabs, the pages' arrows (before, next), Back,
-    /// the 3 x 3 squares of its inputs (a work's in the first row), its output, and the station it needs.
-    pub card_tabs: [[f32; 4]; 2],
-    pub pages: [[f32; 4]; 2],
-    pub back: [f32; 4],
-    pub cells: [[f32; 4]; 9],
-    pub out_card: [f32; 4],
-    pub station: [f32; 4],
-    pub fill: [f32; 4],
-    pub text: [f32; 4],
-    /// The viewer's rows of items in view, its items a row, and the grip on its left edge that drags its width.
+    pub list_pages: [[f32; 4]; 2],
+    /// The list's title, where the room beside the pages' arrows holds it (none four items wide).
+    pub list_title: [f32; 4],
+    /// The list's rows of items in view, its items a row, and the grip on its left edge that drags its width.
     pub vrows: usize,
     pub cols: usize,
     pub grip: [f32; 4],
+    /// The favourites docked left (JEI's bookmarks): its room, its items a row, each favourite in view.
+    pub fav_dock: [f32; 4],
+    pub fcols: usize,
+    pub favs: Vec<(u16, [f32; 4])>,
+    /// The recipe window in the middle (`win_layout`; JEI's recipe screen): its room, the item's icon in its
+    /// header, the Recipes and Uses tabs, Back, the close button, a tab a category along its top, the category's
+    /// catalysts down its left, the category's name line with the pages' arrows, the rows' room with its
+    /// scrollbar, a row's height and how many rows fit.
+    pub win: [f32; 4],
+    pub win_icon: [f32; 4],
+    pub win_tabs: [[f32; 4]; 2],
+    pub win_back: [f32; 4],
+    pub win_close: [f32; 4],
+    pub cat_tabs: Vec<[f32; 4]>,
+    pub catalysts: Vec<[f32; 4]>,
+    pub win_name: [f32; 4],
+    pub win_pages: [[f32; 4]; 2],
+    pub body: [f32; 4],
+    pub bar: [f32; 4],
+    pub row_h: f32,
+    pub fit: usize,
     /// A furnace's window (ADR 0141), in its top part: its heat bar and the casts to choose from (its four slots
     /// are spots of `Holder::Furnace`, the output's at `out`).
     pub heat: [f32; 4],
@@ -173,7 +192,7 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
 /// tabs, `grid`'s items from its row on with a scrollbar, the hotbar under a divider. Otherwise the inventory, the ape over the worn slot | the rows the worn
 /// pack opens (`open`, `items::open`) over the hotbar | a pile's 4 slots over the 2 x 2 and its output; a block's
 /// window, its own part (`top`) over the pack's rows and the hotbar.
-pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], usize), (dock, dock_scroll, cols): (&[u16], usize, usize), open: usize, pile: Option<Block>) -> Layout {
+pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], usize), (dock, dock_scroll, cols): (&[u16], usize, usize), favs: &[u16], open: usize, pile: Option<Block>) -> Layout {
     let step = SIZE + GAP;
     let wide = COLS as f32 * step - GAP;
     let vstep = VSIZE + VGAP;
@@ -192,18 +211,20 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     };
     let hints = hint_lines(screen, iw).len() as f32;
     let (pw, ph) = (iw + 2.0 * PAD, TITLE_H + ih + 18.0 + hints * 10.0 * HINT_PX - 2.0 * HINT_PX + 14.0);
-    // the viewer's width and the height its parts need
-    let pw3 = 3.0 * (PSIZE + VGAP) - VGAP;
-    // as many items a row as asked, as many as fit beside the window at the least 5 (the window is never drawn
-    // smaller for the viewer's width)
-    let cols = cols.min(((lw - pw - 16.0 - 2.0 * VPAD + VGAP) / vstep).floor().max(5.0) as usize);
-    let (dw, dh) = (dock_w(cols), TITLE_H + 38.0 + VROWS as f32 * vstep - VGAP + 20.0 + HEAD + pw3 + 10.0 + TEXT_LINES as f32 * TEXT_LH + 16.0);
+    // the item list's width and the height its parts need: as many items a row as asked, as many as fit beside
+    // the window and the favourites one item wide, at the least 4, the setting's least (the window is never drawn smaller for the
+    // list's width)
+    let cols = cols.min(((lw - pw - 16.0 - fav_w(1) - 2.0 * VPAD + VGAP) / vstep).floor().max(4.0) as usize);
+    let (dw, dh) = (dock_w(cols), TITLE_H + VROWS as f32 * vstep - VGAP + 8.0 + 30.0 + VPAD);
     // a UI too small for the window (a small window at a large interface scale) draws all of it smaller, so every
     // slot stays on the screen and takes its click
-    l.k = (lw / (pw + 16.0 + dw)).min(lh / (ph.max(dh) + 16.0)).min(1.0);
+    l.k = (lw / (pw + 16.0 + dw + fav_w(1))).min(lh / (ph.max(dh) + 16.0)).min(1.0);
     let (lw, lh) = (lw / l.k, lh / l.k);
-    // the window in the middle of the room left of the viewer
-    let (left, top_y) = (((lw - dw - pw) / 2.0).floor(), ((lh - ph) / 2.0).max(8.0).floor());
+    // the favourites as wide as the list, or as the room left of the window lets them
+    let fcols = (1..=cols).rev().find(|&c| fav_w(c) <= lw - pw - 16.0 - dw).unwrap_or(1);
+    let fw = fav_w(fcols);
+    // the window in the middle of the room between the favourites and the list
+    let (left, top_y) = ((fw + (lw - dw - fw - pw) / 2.0).floor(), ((lh - ph) / 2.0).max(8.0).floor());
     l.panel = [left, top_y, pw, ph];
     let (x0, ct) = (left + PAD, top_y + TITLE_H);
     let (hx, hot_y);
@@ -259,15 +280,15 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
             l.spots.push((Holder::Ape, (items::ROWS_AT + k) as u16, [l.rows[0] + (k % COLS) as f32 * step, l.rows[1] + (k / COLS) as f32 * step, SIZE, SIZE]));
         }
     }
-    // the viewer: the title, the search, the items in view, the recipe's pattern with Fill beside it (only where a
-    // crafting grid is open), its lines
+    // the item list (JEI's ingredient list): the title with the pages' arrows at its right, the items, the search
+    // at the foot; the recipes are the window's (`win_layout`)
     l.dock = [lw - dw, 0.0, dw, lh];
     let (vx, vw) = (lw - dw + VPAD, dw - 2.0 * VPAD);
-    l.search = [vx, TITLE_H, vw, 30.0];
-    // as many rows of items as the screen's height leaves over the recipe, VROWS at the least (a long list, as
-    // JEI's, bugs/2026-11-25_20-03-16)
-    l.vrows = (((lh - (dh - (VROWS as f32 * vstep - VGAP))) + VGAP) / vstep).floor().max(VROWS as f32) as usize;
-    l.view = [vx, TITLE_H + 38.0, vw, l.vrows as f32 * vstep - VGAP];
+    l.search = [vx, lh - VPAD - 30.0, vw, 30.0];
+    // as many rows of items as the screen's height holds, VROWS at the least (a long list, as JEI's,
+    // bugs/2026-11-25_20-03-16)
+    l.vrows = ((l.search[1] - 8.0 - TITLE_H + VGAP) / vstep).floor().max(VROWS as f32) as usize;
+    l.view = [vx, TITLE_H, vw, l.vrows as f32 * vstep - VGAP];
     // a scroll from a narrower viewer kept inside the list (the review)
     let dock_scroll = dock_scroll.min(dock.len().div_ceil(cols).saturating_sub(l.vrows));
     for (k, &id) in dock.iter().skip(dock_scroll * cols).take(l.vrows * cols).enumerate() {
@@ -275,23 +296,20 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     }
     l.cols = cols;
     l.grip = [lw - dw - 5.0, 0.0, 10.0, lh];
-    l.pattern = [vx, l.view[1] + l.view[3] + 20.0 + HEAD, pw3, pw3];
-    if matches!(screen, Screen::Inventory | Screen::Bench) {
-        l.fill = [vx + pw3 + 12.0, l.pattern[1] + pw3 - 30.0, vw - pw3 - 12.0, 30.0];
+    l.list_pages = [[vx + vw - 18.0 - 64.0 - 18.0, 14.0, 18.0, 20.0], [vx + vw - 18.0, 14.0, 18.0, 20.0]];
+    let title_w = 14.0 + 7.0 * hud::ADV * hud::PX;
+    if vx + title_w + 8.0 <= l.list_pages[0][0] {
+        l.list_title = [vx, 13.0, title_w, 24.0];
     }
-    l.text = [vx, l.pattern[1] + pw3 + 10.0, vw, TEXT_LINES as f32 * TEXT_LH];
-    // the card: its tabs and pages in the heading's row, its squares, the arrow's room, the output in the middle
-    // row with the station over it, Back at the right of the name's line
-    let pt = l.pattern;
-    let (ty, tw) = (pt[1] - HEAD - 2.0, |s: &str| s.len() as f32 * hud::ADV * CARD_PX + 12.0);
-    l.card_tabs = [[vx, ty, tw("Recipes"), 20.0], [vx + tw("Recipes") + 4.0, ty, tw("Uses"), 20.0]];
-    l.pages = [[vx + vw - 18.0 - 56.0 - 18.0, ty, 18.0, 20.0], [vx + vw - 18.0, ty, 18.0, 20.0]];
-    for (k, c) in l.cells.iter_mut().enumerate() {
-        *c = [vx + (k % 3) as f32 * (PSIZE + VGAP), pt[1] + (k / 3) as f32 * (PSIZE + VGAP), PSIZE, PSIZE];
+    // the favourites (JEI's bookmarks), the list's mirror at the left edge: as many as fit
+    // shortcut: no scroll of the favourites; more than fit are kept but not shown, when players keep so many
+    l.fav_dock = [0.0, 0.0, fw, lh];
+    l.fcols = fcols;
+    let fx = (fw - (fcols as f32 * vstep - VGAP)) / 2.0;
+    let frows = ((lh - TITLE_H - 8.0 + VGAP) / vstep).floor().max(0.0) as usize;
+    for (k, &id) in favs.iter().take(frows * fcols).enumerate() {
+        l.favs.push((id, [fx + (k % fcols) as f32 * vstep, TITLE_H + (k / fcols) as f32 * vstep, VSIZE, VSIZE]));
     }
-    l.out_card = [vx + pw3 + 34.0, pt[1] + PSIZE + VGAP, PSIZE, PSIZE];
-    l.station = [vx + pw3 + 34.0, pt[1], PSIZE, PSIZE];
-    l.back = [vx + vw - tw("< Back"), l.text[1] + (TEXT_LINES - 1) as f32 * TEXT_LH - 3.0, tw("< Back"), 18.0];
     l.hot = [hx, hot_y, wide, SIZE];
     for k in 0..items::HOTBAR {
         l.spots.push((Holder::Ape, k as u16, [hx + k as f32 * step, hot_y, SIZE, SIZE]));
@@ -302,6 +320,145 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     l
 }
 
+/// The recipe window (JEI's recipe screen) laid in `l` (a `layout`'s), in the middle of the room between the two
+/// docks: its header (the item's icon and name, the Recipes and Uses tabs, Back, close), `cats` category tabs along
+/// its top, `catalysts` stations down its left (as many as fit), the category's name line with the pages' arrows,
+/// and the rows' room under it, `fit` rows of category `cat`'s height.
+pub(crate) fn win_layout(l: &mut Layout, cats: usize, catalysts: usize, cat: Option<Cat>) {
+    let sh = l.dock[3];
+    let (a, b) = (l.fav_dock[0] + l.fav_dock[2], l.dock[0]);
+    let (w, h) = ((b - a - 24.0).min(WIN_W).floor(), (sh - 32.0).min(WIN_H).floor());
+    let (x, y) = ((a + (b - a - w) / 2.0).floor(), ((sh - h) / 2.0).floor());
+    l.win = [x, y, w, h];
+    let tw = |s: &str| s.len() as f32 * hud::ADV * CARD_PX + 12.0;
+    l.win_icon = [x + 16.0, y + 8.0, 32.0, 32.0];
+    l.win_close = [x + w - 16.0 - 24.0, y + 12.0, 24.0, 24.0];
+    l.win_back = [l.win_close[0] - 8.0 - tw("< Back"), y + 14.0, tw("< Back"), 20.0];
+    let uses = [l.win_back[0] - 12.0 - tw("Uses"), y + 14.0, tw("Uses"), 20.0];
+    l.win_tabs = [[uses[0] - 4.0 - tw("Recipes"), y + 14.0, tw("Recipes"), 20.0], uses];
+    l.cat_tabs = (0..cats).map(|k| [x + 16.0 + k as f32 * 46.0, y + 56.0, 42.0, 38.0]).collect();
+    // the catalysts' column at the left under the tabs, the name line and the rows right of it
+    let top = y + 132.0;
+    let cx = x + 16.0 + VSIZE + 16.0;
+    let fitc = ((y + h - 12.0 - top + VGAP) / (VSIZE + VGAP)).floor().max(0.0) as usize;
+    l.catalysts = (0..catalysts.min(fitc)).map(|k| [x + 16.0, top + k as f32 * (VSIZE + VGAP), VSIZE, VSIZE]).collect();
+    let right = x + w - 16.0;
+    l.win_pages = [[right - 18.0 - 64.0 - 18.0, y + 100.0, 18.0, 20.0], [right - 18.0, y + 100.0, 18.0, 20.0]];
+    l.win_name = [cx, y + 100.0, l.win_pages[0][0] - 8.0 - cx, 20.0];
+    l.body = [cx, top, right - cx, y + h - 12.0 - top];
+    l.bar = [right - 3.0, top, 3.0, l.body[3]];
+    l.row_h = row_h(cat);
+    l.fit = ((l.body[3] / l.row_h).floor() as usize).max(1);
+}
+
+/// A row's height in the window: its grid's (a work's one line, the hand's 2 x 2, the bench's 3 x 3) and a margin.
+fn row_h(cat: Option<Cat>) -> f32 {
+    let rows = match cat {
+        Some(Cat::Bench) => 3.0,
+        Some(Cat::Hand) => 2.0,
+        _ => 1.0,
+    };
+    rows * (PSIZE + VGAP) - VGAP + 16.0
+}
+
+/// The boxes of the window's `k`th row in view for a card of `cat`: its 3 x 3 squares (as a grid recipe's cells,
+/// a work's in the first row), its output, the station it needs, its text, and its Fill ("+", JEI's) at its lower
+/// right.
+#[derive(Default, Clone, Copy, Debug)]
+pub(crate) struct RowBoxes {
+    pub cells: [[f32; 4]; 9],
+    pub out: [f32; 4],
+    pub station: [f32; 4],
+    pub text: [f32; 4],
+    pub fill: [f32; 4],
+}
+
+pub(crate) fn row_boxes(l: &Layout, k: usize, cat: Cat) -> RowBoxes {
+    let s = PSIZE + VGAP;
+    let (g, rows) = match cat {
+        Cat::Hand => (2.0, 2.0),
+        Cat::Bench => (3.0, 3.0),
+        Cat::Fire(_) => (3.0, 1.0),
+    };
+    let (x, y) = (l.body[0] + 8.0, l.body[1] + k as f32 * l.row_h + 8.0);
+    let mut r = RowBoxes::default();
+    for (j, c) in r.cells.iter_mut().enumerate() {
+        *c = [x + (j % 3) as f32 * s, y + (j / 3) as f32 * s, PSIZE, PSIZE];
+    }
+    let gh = rows * s - VGAP;
+    r.out = [x + g * s - VGAP + 40.0, y + (gh - PSIZE) / 2.0, PSIZE, PSIZE];
+    r.station = [r.out[0] + PSIZE + 16.0, r.out[1], PSIZE, PSIZE];
+    let right = l.body[0] + l.body[2] - l.bar[2] - 2.0;
+    r.fill = [right - 8.0 - 20.0, y + gh - 20.0, 20.0, 20.0];
+    let tx = r.station[0] + PSIZE + 12.0;
+    r.text = [tx, y, r.fill[0] - 8.0 - tx, PSIZE];
+    r
+}
+
+/// The cells a row of `cat` draws: the hand's 2 x 2, the bench's 3 x 3, a work's line of three.
+fn used_cells(cat: Cat) -> &'static [usize] {
+    match cat {
+        Cat::Hand => &[0, 1, 3, 4],
+        Cat::Bench => &[0, 1, 2, 3, 4, 5, 6, 7, 8],
+        Cat::Fire(_) => &[0, 1, 2],
+    }
+}
+
+#[test]
+fn the_recipe_window_fits_between_the_docks_its_parts_apart() {
+    let grid: Vec<u16> = ITEMS.tabs[0].clone();
+    let pile = Block { body: 0, face: 0, pos: glam::IVec3::ZERO };
+    let within = |o: [f32; 4], b: [f32; 4]| inside(o, (b[0], b[1])) && inside(o, (b[0] + b[2] - 1.0, b[1] + b[3] - 1.0));
+    let over = |a: [f32; 4], b: [f32; 4]| a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+    let n_fires = fires().len();
+    for (lw, lh) in [(640.0 / 3.0, 120.0), (1280.0 / 1.5, 480.0), (1280.0, 720.0), (1600.0, 900.0), (1920.0, 1080.0), (2560.0, 1440.0)] {
+        for screen in [Screen::Creative, Screen::Inventory, Screen::Bench, Screen::Furnace(pile, 5), Screen::Chest(pile)] {
+            for cat in [Cat::Hand, Cat::Bench, Cat::Fire(0), Cat::Fire(n_fires)] {
+                let mut l = layout(lw, lh, screen, (&grid, 0), (&grid, 0, 8), &grid[..3], items::APE_SLOTS, Some(pile));
+                win_layout(&mut l, 2 + n_fires + 1, 3, Some(cat));
+                let at = format!("{lw}x{lh} {screen:?} {cat:?}");
+                let (sw, sh) = (lw / l.k, lh / l.k);
+                // on the screen, between the docks, over neither
+                assert!(within([0.0, 0.0, sw, sh], l.win), "{at}: the window {:?} off the screen", l.win);
+                assert!(!over(l.win, l.dock) && !over(l.win, l.fav_dock), "{at}: the window over a dock");
+                let mid = l.win[0] + l.win[2] / 2.0;
+                assert!((mid - (l.fav_dock[2] + l.dock[0]) / 2.0).abs() <= 2.0, "{at}: not in the middle between the docks");
+                // its parts inside it and apart
+                let mut parts: Vec<[f32; 4]> = vec![l.win_icon, l.win_tabs[0], l.win_tabs[1], l.win_back, l.win_close, l.win_name, l.win_pages[0], l.win_pages[1], l.body];
+                parts.extend(l.cat_tabs.iter().copied());
+                parts.extend(l.catalysts.iter().copied());
+                assert_eq!(l.cat_tabs.len(), 2 + n_fires + 1, "{at}: a tab a category");
+                assert!(!l.catalysts.is_empty(), "{at}: no catalyst shown");
+                for (k, b) in parts.iter().enumerate() {
+                    assert!(b[2] > 0.0 && within(l.win, *b), "{at}: part {k} {b:?} out of the window {:?}", l.win);
+                    assert!(parts[..k].iter().all(|o| !over(*o, *b)), "{at}: part {k} {b:?} over another");
+                }
+                assert!(within(l.body, l.bar), "{at}: the scrollbar out of the rows' room");
+                // the rows' room clear of the category's name line and the tabs, with a gap (bugs: a row's icons sat
+                // under the name)
+                assert!(l.body[1] >= l.win_name[1] + l.win_name[3] + 10.0, "{at}: the rows {:?} against the name line {:?}", l.body, l.win_name);
+                // the rows fit the rows' room, one at the least; each row's boxes inside its row and apart
+                assert!(l.fit >= 1 && l.fit as f32 * l.row_h <= l.body[3], "{at}: {} rows of {} in {}", l.fit, l.row_h, l.body[3]);
+                for k in 0..l.fit {
+                    let row = [l.body[0], l.body[1] + k as f32 * l.row_h, l.body[2] - l.bar[2] - 2.0, l.row_h];
+                    let r = row_boxes(&l, k, cat);
+                    let fills = !matches!(cat, Cat::Fire(_));
+                    let mut boxes: Vec<[f32; 4]> = used_cells(cat).iter().map(|&j| r.cells[j]).chain([r.out, r.station, r.text]).collect();
+                    if fills {
+                        boxes.push(r.fill);
+                    }
+                    for (j, b) in boxes.iter().enumerate() {
+                        assert!(b[2] > 0.0 && within(row, *b), "{at}: row {k} box {j} {b:?} out of its row {row:?}");
+                        assert!(boxes[..j].iter().all(|o| !over(*o, *b)), "{at}: row {k} box {j} over another");
+                    }
+                    // the text has room for "1085 °C, 20 s"
+                    assert!(r.text[2] >= 13.0 * hud::ADV * hud::SMALL, "{at}: the row's text {:?}", r.text);
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn the_viewers_width_follows_its_grip_and_fits_the_usual_screen() {
     use crate::settings::{Kind, DEFS, S};
@@ -309,7 +466,7 @@ fn the_viewers_width_follows_its_grip_and_fits_the_usual_screen() {
     // bigger than the old 5 by default (bugs/2026-11-26_15-02-59)
     assert!(DEFS[S::ViewerCols as usize].default > 5.0);
     for cols in [lo as usize, 8, hi as usize] {
-        let l = layout(1920.0, 1080.0, Screen::Inventory, (&[], 0), (&[], 0, cols), items::APE_SLOTS, None);
+        let l = layout(1920.0, 1080.0, Screen::Inventory, (&[], 0), (&[], 0, cols), &[], items::APE_SLOTS, None);
         assert_eq!(l.k, 1.0, "{cols} columns drawn smaller");
         assert_eq!(l.cols, cols);
         // the grip dragged to the viewer's edge keeps its width; a column's width further left adds one
@@ -375,13 +532,14 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
     let within = |o: [f32; 4], b: [f32; 4]| inside(o, (b[0], b[1])) && inside(o, (b[0] + b[2] - 1.0, b[1] + b[3] - 1.0));
     let over = |a: [f32; 4], b: [f32; 4]| a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
     // the settings' smallest window (640 x 360) at their largest interface scale (3), a 1280 x 720 window at 1.5,
-    // and the usual sizes; and every window size at every interface scale (ADR 0276: small, 4K, ultrawide, tall)
+    // and the usual sizes; and every window size at every interface scale (ADR 0279: small, 4K, ultrawide, tall)
     let sizes = crate::ui_fit::ui_sizes().into_iter().map(|s| (s.3, s.4));
     for (lw, lh) in [(640.0 / 3.0, 120.0), (1280.0 / 1.5, 480.0), (1280.0, 720.0), (1920.0, 1080.0)].into_iter().chain(sizes) {
         // creative, the inventory bare and with a pack and a pile, a workbench's window and a crucible's (ADR 0141):
         // its five slots, the heat's bar and five casts
         for (screen, open, pile) in [(Screen::Creative, items::ROWS_AT, None), (Screen::Creative, items::APE_SLOTS, None), (Screen::Inventory, items::ROWS_AT, None), (Screen::Inventory, items::APE_SLOTS, Some(pile)), (Screen::Bench, items::APE_SLOTS, Some(pile)), (Screen::Furnace(pile, 5), items::APE_SLOTS, Some(pile)), (Screen::Chest(pile), items::APE_SLOTS, Some(pile))] {
-            let l = layout(lw, lh, screen, (&grid, 0), (&grid, 0, 8), open, pile);
+            let favs = &grid[..grid.len().min(30)];
+            let l = layout(lw, lh, screen, (&grid, 0), (&grid, 0, 8), favs, open, pile);
             let at = format!("{lw}x{lh} {screen:?}");
             let creative = screen == Screen::Creative;
             let furnace = matches!(screen, Screen::Furnace(..));
@@ -391,7 +549,7 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             if lw >= 1280.0 && (!creative || open == items::ROWS_AT || lh >= 1080.0) {
                 assert_eq!(l.k, 1.0, "{at}: drawn smaller");
             }
-            assert!(l.cols >= 5 && l.cols <= 8, "{at}: {} columns", l.cols);
+            assert!(l.cols >= 4 && l.cols <= 8, "{at}: {} columns", l.cols);
             assert_eq!(l.list.len(), grid.len().min(l.cols * l.vrows), "{at}");
             // the viewer's list fills the screen's height: more rows on a tall screen
             assert!(l.vrows >= VROWS && (lh < 1080.0 || l.vrows > VROWS + 4), "{at}: {} rows", l.vrows);
@@ -404,20 +562,33 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
                 assert!(within(l.panel, *b), "{at}: box {k} {b:?} out of the panel");
                 assert!(own[..k].iter().all(|o| !over(*o, *b)) && l.spots.iter().all(|s| !over(s.2, *b)), "{at}: box {k} over another");
             }
-            // the viewer: docked at the right edge, all the screen's height, beside the window and never over it; its
-            // search, items, pattern, Fill (only with a crafting grid: none at a furnace or in creative) and text
-            // inside it and apart; creative has it too (bugs/2026-11-25_20-03-16)
+            // the item list: docked at the right edge, all the screen's height, beside the window and never over it;
+            // its pages' arrows (right of its title), items and search (at its foot) inside it and apart; creative
+            // has it too (bugs/2026-11-25_20-03-16)
             assert_eq!((l.dock[0] + l.dock[2], l.dock[1], l.dock[3]), (sw, 0.0, sh), "{at}: the viewer is not docked right");
             assert!(!over(l.dock, l.panel) && l.panel[0] + l.panel[2] <= l.dock[0], "{at}: the window under the viewer");
-            let fills = !furnace && !creative && !chest;
-            assert_eq!(l.fill[2] > 0.0, fills, "{at}: Fill");
-            let boxes: Vec<[f32; 4]> = [l.search, l.pattern, l.text].into_iter().chain(fills.then_some(l.fill)).chain(l.list.iter().map(|v| v.1)).collect();
+            assert!(!over(l.list_title, l.list_pages[0]) && (l.list_title[2] == 0.0 || within(l.dock, l.list_title)), "{at}: the pages' arrows over the title");
+            assert_eq!(l.list_title[2] > 0.0, l.cols > 4, "{at}: the list's title");
+            assert!(l.search[1] + l.search[3] > sh - 2.0 * VPAD - 30.0, "{at}: the search not at the foot");
+            let boxes: Vec<[f32; 4]> = [l.search, l.list_pages[0], l.list_pages[1]].into_iter().chain(l.list.iter().map(|v| v.1)).collect();
             for (k, b) in boxes.iter().enumerate() {
                 assert!(within(l.dock, *b), "{at}: viewer box {k} {b:?} out of the viewer");
                 assert!(boxes[..k].iter().all(|o| !over(*o, *b)), "{at}: viewer box {k} over another");
             }
-            // the window in the middle of the room left of the viewer
-            assert!((l.panel[0] - (l.dock[0] - l.panel[0] - l.panel[2])).abs() <= 2.0, "{at}: the window not centred left of the viewer");
+            // the favourites: docked at the left edge, all the height, never over the window; each in it and apart
+            assert_eq!((l.fav_dock[0], l.fav_dock[1], l.fav_dock[3]), (0.0, 0.0, sh), "{at}: the favourites are not docked left");
+            assert!(l.fav_dock[2] > 0.0 && l.fav_dock[2] <= l.panel[0], "{at}: the window under the favourites");
+            assert!(l.fcols >= 1 && l.fcols <= l.cols && !l.favs.is_empty(), "{at}: {} favourites a row", l.fcols);
+            for (k, (_, b)) in l.favs.iter().enumerate() {
+                assert!(within(l.fav_dock, *b), "{at}: favourite {k} {b:?} out of its dock");
+                assert!(l.favs[..k].iter().all(|o| !over(o.1, *b)), "{at}: favourite {k} over another");
+            }
+            // on a wide screen the favourites as wide as the list
+            if lw >= 1920.0 && !creative {
+                assert_eq!(l.fcols, l.cols, "{at}");
+            }
+            // the window in the middle of the room between the docks
+            assert!((l.panel[0] - l.fav_dock[2] - (l.dock[0] - l.panel[0] - l.panel[2])).abs() <= 2.0, "{at}: the window not centred between the docks");
             // which slots each window has: the inventory's own, a block window's top part over the pack and hotbar
             let has = |f: &dyn Fn(&(Holder, u16, [f32; 4])) -> bool| l.spots.iter().any(f);
             assert_eq!(has(&|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)), matches!(screen, Screen::Inventory | Screen::Creative), "{at}: the worn slot");
@@ -443,7 +614,7 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             // everything that takes a click on the screen, in UI pixels
             let shown = |b: [f32; 4]| b.map(|v| v * l.k);
             assert!(l.k > 0.0 && l.k <= 1.0, "{at}: scale {}", l.k);
-            for b in [l.panel, l.dock].into_iter().filter(|b| b[2] > 0.0).chain(l.spots.iter().map(|s| s.2)).chain(l.tabs.iter().copied()) {
+            for b in [l.panel, l.dock, l.fav_dock].into_iter().filter(|b| b[2] > 0.0).chain(l.spots.iter().map(|s| s.2)).chain(l.tabs.iter().copied()) {
                 assert!(within([0.0, 0.0, lw, lh], shown(b)), "{at}: {b:?} off the screen at scale {}", l.k);
             }
             for (k, a) in l.spots.iter().enumerate() {
@@ -502,10 +673,232 @@ fn the_viewers_text_wraps_between_words() {
 
 /// A card of the viewer (JEI's, the developer 2026-11-26): a grid recipe or a furnace's work, by its index in
 /// `RECIPES.rows` or `RECIPES.works`.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Card {
     Craft(usize),
     Work(usize),
+}
+
+/// A recipe category (JEI's), a tab of the recipe window: the hand's 2 x 2, the workbench's 3 x 3, or a fire's
+/// works by the coolest furnace hot enough for them (its rank in `fires`; `fires().len()`: none is yet).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Cat {
+    Hand,
+    Bench,
+    Fire(usize),
+}
+
+/// The furnaces (indexes of `RECIPES.furnaces`) from the coolest to the hottest.
+pub(crate) fn fires() -> Vec<usize> {
+    let mut f: Vec<usize> = (0..RECIPES.furnaces.len()).collect();
+    f.sort_by(|a, b| RECIPES.furnaces[*a].top.total_cmp(&RECIPES.furnaces[*b].top));
+    f
+}
+
+/// The category a card is in.
+pub(crate) fn cat_of(c: Card) -> Cat {
+    match c {
+        Card::Craft(k) if RECIPES.rows[k].bench() => Cat::Bench,
+        Card::Craft(_) => Cat::Hand,
+        Card::Work(k) => {
+            let f = fires();
+            Cat::Fire(f.iter().position(|&i| RECIPES.furnaces[i].top >= RECIPES.works[k].heat).unwrap_or(f.len()))
+        }
+    }
+}
+
+/// A category's catalysts (JEI's): the stations that do its recipes, the coolest first.
+pub(crate) fn catalysts(cat: Cat) -> Vec<u16> {
+    match cat {
+        // the hand's 2 x 2 recipes are laid at a workbench too
+        Cat::Hand | Cat::Bench => ITEMS.named("workbench").into_iter().collect(),
+        // a fire's by it and every hotter one
+        Cat::Fire(k) => fires().into_iter().skip(k).map(|i| RECIPES.furnaces[i].block).collect(),
+    }
+}
+
+/// A category's name over its rows.
+pub(crate) fn cat_name(cat: Cat) -> String {
+    match cat {
+        Cat::Hand => "Crafting by hand, 2 x 2".into(),
+        Cat::Bench => "Workbench, 3 x 3".into(),
+        Cat::Fire(k) => fires().get(k).map_or("Too hot for any furnace yet".into(), |&f| format!("{}, to {:.0} °C", cap(ITEMS.name(RECIPES.furnaces[f].block)), RECIPES.furnaces[f].top)),
+    }
+}
+
+fn cap(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+}
+
+/// Every card there is, in order.
+fn all_cards() -> impl Iterator<Item = Card> {
+    (0..RECIPES.rows.len()).map(Card::Craft).chain((0..RECIPES.works.len()).map(Card::Work))
+}
+
+/// The favourites (JEI's bookmarks): `item` added at the end, or taken out when it is one.
+pub(crate) fn fav_toggle(favs: &mut Vec<u16>, item: u16) {
+    match favs.iter().position(|&f| f == item) {
+        Some(k) => _ = favs.remove(k),
+        None => favs.push(item),
+    }
+}
+
+/// The favourites' file: an item's name a line.
+pub(crate) fn favs_text(favs: &[u16], unknown: &[String]) -> String {
+    favs.iter().map(|&i| ITEMS.name(i)).chain(unknown.iter().map(String::as_str)).map(|n| format!("{n}\n")).collect()
+}
+
+/// The favourites from their file, names no item has (an item renamed or gone) skipped.
+pub(crate) fn favs_parse(s: &str) -> (Vec<u16>, Vec<String>) {
+    let (mut v, mut unknown) = (Vec::new(), Vec::new());
+    for n in s.lines().map(str::trim).filter(|n| !n.is_empty()) {
+        match ITEMS.named(n) {
+            Some(i) if !v.contains(&i) => v.push(i),
+            Some(_) => {}
+            None => unknown.push(n.to_string()),
+        }
+    }
+    (v, unknown)
+}
+
+#[test]
+fn a_favourite_toggles_and_keeps_through_its_file() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let (a, b) = (id("copper ingot"), id("flint"));
+    let mut f = Vec::new();
+    fav_toggle(&mut f, a);
+    fav_toggle(&mut f, b);
+    assert_eq!(f, [a, b], "added at the end");
+    fav_toggle(&mut f, a);
+    assert_eq!(f, [b], "again: taken out");
+    fav_toggle(&mut f, a);
+    let text = favs_text(&f, &[]);
+    assert_eq!(text, "flint\ncopper ingot\n");
+    // a name no item has (renamed, or a newer game's) is kept and written back through a toggle (the review)
+    let (mut f, unknown) = favs_parse(&format!("{text}no such thing\n\n  copper ingot  \n"));
+    assert_eq!((f.clone(), unknown.clone()), (vec![b, a], vec!["no such thing".to_string()]), "unknown names kept apart, each item once");
+    fav_toggle(&mut f, b);
+    assert_eq!(favs_text(&f, &unknown), "copper ingot\nno such thing\n");
+}
+
+/// Esc forgets what the window showed: the next item opened has no Back to it (the review).
+#[test]
+fn a_closed_window_leaves_no_way_back() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let mut s = Shown::default();
+    s.show(id("copper ingot"), false);
+    s.close();
+    s.show(id("tin ingot"), false);
+    assert!(!s.can_go_back(), "Back went to the closed copper ingot");
+}
+
+#[test]
+fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let fire = |block: &str| Cat::Fire(fires().iter().position(|&f| RECIPES.furnaces[f].block == id(block)).unwrap());
+    let fs = fires();
+    assert!(fs.len() == RECIPES.furnaces.len() && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
+    let mut s = Shown::default();
+    // copper melts at 1085: the crucible's alone; tin at 232: a campfire does it, the coolest hot enough
+    s.show(id("copper ingot"), false);
+    assert_eq!(s.cats(), [fire("crucible")]);
+    s.show(id("tin ingot"), false);
+    assert!(s.cats().contains(&fire("campfire")), "{:?}", s.cats());
+    // a copper ingot's uses: at the bench (the bucket) and in the crucible (bronze, the casts), each tab once in order
+    s.show(id("copper ingot"), true);
+    let c = s.cats();
+    assert!(c.windows(2).all(|w| w[0] < w[1]), "sorted, each once: {c:?}");
+    assert!(c.contains(&Cat::Bench) && c.contains(&fire("crucible")), "{c:?}");
+    // every card under one tab; a tab's rows are its own cards
+    let mut n = 0;
+    for (k, cat) in c.iter().enumerate() {
+        s.choose(k);
+        let rows = s.rows();
+        assert!(!rows.is_empty() && rows.iter().all(|r| cat_of(*r) == *cat), "{cat:?}: {rows:?}");
+        n += rows.len();
+    }
+    assert_eq!(n, s.cards().len());
+    // the copper pick by hand (two tall), the bucket at the bench (three wide)
+    assert_eq!(recipes_of(id("copper pick")).iter().map(|c| cat_of(*c)).collect::<Vec<_>>(), [Cat::Hand]);
+    assert_eq!(recipes_of(id("bucket")).iter().map(|c| cat_of(*c)).collect::<Vec<_>>(), [Cat::Bench]);
+    assert!(recipes_of(id("flint knife")).iter().any(|c| cat_of(*c) == Cat::Hand));
+}
+
+#[test]
+fn a_categorys_catalysts_are_its_stations_and_a_stations_uses_are_all_of_it() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let fire = |block: &str| Cat::Fire(fires().iter().position(|&f| RECIPES.furnaces[f].block == id(block)).unwrap());
+    let (bench, campfire, crucible) = (id("workbench"), id("campfire"), id("crucible"));
+    // the hand's recipes are made at a workbench too; a fire's by every furnace hot enough
+    assert_eq!(catalysts(Cat::Hand), [bench]);
+    assert_eq!(catalysts(Cat::Bench), [bench]);
+    assert_eq!(catalysts(fire("campfire")), [campfire, crucible]);
+    assert_eq!(catalysts(fire("crucible")), [crucible]);
+    assert!(catalysts(Cat::Fire(fires().len())).is_empty(), "none gets hot enough");
+    // a station's uses: every card of the categories it does (JEI's catalyst), as well as its own uses
+    for (station, cats) in [(bench, vec![Cat::Hand, Cat::Bench]), (crucible, vec![fire("campfire"), fire("crucible")]), (campfire, vec![fire("campfire")])] {
+        let uses = uses_of(station);
+        let want: Vec<Card> = all_cards().filter(|c| cats.contains(&cat_of(*c))).collect();
+        assert!(!want.is_empty() && want.iter().all(|c| uses.contains(c)), "{}: {uses:?}", ITEMS.name(station));
+    }
+    // and a station shown takes the category asked for
+    let mut s = Shown::default();
+    s.show_station(crucible, fire("crucible"));
+    assert_eq!((s.item, s.uses, s.cat()), (Some(crucible), true, Some(fire("crucible"))));
+}
+
+#[test]
+fn the_windows_rows_scroll_and_turn_pages_within_the_cards() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let mut s = Shown::default();
+    s.show(id("copper ingot"), false);
+    let rows = s.rows();
+    let n = rows.len();
+    assert!(n >= 4, "copper's melts: {n}");
+    s.scroll(-1, 2);
+    assert_eq!(s.row, 0, "not above the first");
+    s.scroll(100, 2);
+    assert_eq!(s.row, n - 2, "the last two in view, no further");
+    assert_eq!((s.in_view(0, 2), s.in_view(1, 2), s.in_view(2, 2)), (Some(rows[n - 2]), Some(rows[n - 1]), None));
+    assert_eq!(s.page(2).1, n.div_ceil(2));
+    assert_eq!(s.page(2).0, n.div_ceil(2) - 1, "at the end: the last page");
+    // the pages turn round
+    s.scroll(-100, 2);
+    s.turn(1, 2);
+    assert_eq!((s.row, s.page(2).0), (2, 1));
+    s.scroll(-100, 2);
+    s.turn(-1, 2);
+    assert_eq!(s.page(2).0, n.div_ceil(2) - 1, "back from the first page is the last");
+    // all fit: nothing scrolls
+    s.scroll(5, n + 3);
+    assert_eq!(s.row, 0);
+    // a tab chosen starts at its first row; Back returns to the tab and row it was on
+    s.scroll(1, 2);
+    s.show(id("bronze ingot"), false);
+    assert!(s.back() && (s.item, s.row) == (Some(id("copper ingot")), 1));
+}
+
+/// JEI's "+" on a row: the recipe of the row it is on, scrolled anywhere, is the one laid in the grid.
+#[test]
+fn a_rows_fill_fills_that_rows_recipe() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let mut s = Shown::default();
+    s.show(id("stick"), true);
+    let k = s.cats().iter().position(|c| *c == Cat::Hand).unwrap();
+    s.choose(k);
+    let at = s.rows().iter().position(|c| matches!(c, Card::Craft(r) if RECIPES.rows[*r].name == "copper pick")).unwrap();
+    s.scroll(at as isize, 1);
+    let Some(Card::Craft(r)) = s.in_view(0, 1) else { panic!("no craft in view") };
+    let pick = &RECIPES.rows[r];
+    assert_eq!(pick.name, "copper pick");
+    let mut slots = items::ape();
+    items::give(&mut slots, Stack::new(id("copper pick head"), 1));
+    items::give(&mut slots, Stack::new(id("stick"), 1));
+    for (a, b, n) in fill_plan(&slots, pick, true).unwrap().0 {
+        assert!(items::shift(&mut slots, a, None, b, n));
+    }
+    assert_eq!(RECIPES.matched(&slots, true).map(|r| r.name.as_str()), Some("copper pick"));
 }
 
 /// Every way `item` is made: its grid recipes, then the furnace works that give it.
@@ -519,25 +912,37 @@ pub(crate) fn recipes_of(item: u16) -> Vec<Card> {
 pub(crate) fn uses_of(item: u16) -> Vec<Card> {
     let crafts = RECIPES.rows.iter().enumerate().filter(|r| r.1.cells.iter().flatten().any(|c| c.contains(&item))).map(|r| Card::Craft(r.0));
     let takes = |w: &engine::recipes::Work| w.input.0 == item || w.with.is_some_and(|x| x.0 == item) || w.mould == Some(item);
-    crafts.chain(RECIPES.works.iter().enumerate().filter(|w| takes(w.1)).map(|w| Card::Work(w.0))).collect()
+    let mut v: Vec<Card> = crafts.chain(RECIPES.works.iter().enumerate().filter(|w| takes(w.1)).map(|w| Card::Work(w.0))).collect();
+    // a station's uses are all its categories make (JEI's catalyst)
+    let cats: Vec<Cat> = [Cat::Hand, Cat::Bench].into_iter().chain((0..fires().len()).map(Cat::Fire)).filter(|c| catalysts(*c).contains(&item)).collect();
+    if !cats.is_empty() {
+        v.extend(all_cards().filter(|c| cats.contains(&cat_of(*c))));
+        v.sort();
+        v.dedup();
+    }
+    v
 }
 
-/// Where the viewer is (JEI's): the item shown, its recipes or its uses, the card in view, and the way back.
+/// Where the recipe window is (JEI's): open or not, the item shown, its recipes or its uses, the category tab
+/// chosen, its first row in view, and the way back.
 #[derive(Default, Debug, Clone)]
 pub(crate) struct Shown {
     pub item: Option<u16>,
     pub uses: bool,
-    pub page: usize,
-    back: Vec<(u16, bool, usize)>,
+    pub cat: usize,
+    pub row: usize,
+    pub open: bool,
+    back: Vec<(u16, bool, usize, usize)>,
 }
 
 /// How far back the viewer remembers.
 const BACK_MAX: usize = 32;
 
 impl Shown {
-    /// `item`'s recipes (`uses`: its uses) from their first card; what was shown kept for Back. The same view again
-    /// keeps its page.
+    /// The window opened on `item`'s recipes (`uses`: its uses) from their first tab and row; what was shown kept
+    /// for Back. The same view again keeps its tab and row.
     pub(crate) fn show(&mut self, item: u16, uses: bool) {
+        self.open = true;
         if let Some(i) = self.item {
             if (i, self.uses) == (item, uses) {
                 return;
@@ -545,15 +950,29 @@ impl Shown {
             if self.back.len() == BACK_MAX {
                 self.back.remove(0);
             }
-            self.back.push((i, self.uses, self.page));
+            self.back.push((i, self.uses, self.cat, self.row));
         }
-        (self.item, self.uses, self.page) = (Some(item), uses, 0);
+        (self.item, self.uses, self.cat, self.row) = (Some(item), uses, 0, 0);
     }
 
-    /// The view before this one, on the page it was left on; false when there is none.
+    /// A station's uses on the tab of category `cat` (JEI's catalyst clicked: everything it makes).
+    pub(crate) fn show_station(&mut self, item: u16, cat: Cat) {
+        self.show(item, true);
+        if let Some(k) = self.cats().iter().position(|c| *c == cat) {
+            self.choose(k);
+        }
+    }
+
+    /// The window closed (Esc), its way back forgotten.
+    pub(crate) fn close(&mut self) {
+        (self.open, self.item) = (false, None);
+        self.back.clear();
+    }
+
+    /// The view before this one, on the tab and row it was left on; false when there is none.
     pub(crate) fn back(&mut self) -> bool {
-        let Some((i, u, k)) = self.back.pop() else { return false };
-        (self.item, self.uses, self.page) = (Some(i), u, k);
+        let Some((i, u, c, r)) = self.back.pop() else { return false };
+        (self.item, self.uses, self.cat, self.row) = (Some(i), u, c, r);
         true
     }
 
@@ -561,22 +980,59 @@ impl Shown {
         !self.back.is_empty()
     }
 
+    /// Every card of the view, all its tabs'.
     pub(crate) fn cards(&self) -> Vec<Card> {
         self.item.map_or_else(Vec::new, |i| if self.uses { uses_of(i) } else { recipes_of(i) })
     }
 
-    /// The card in view (the page kept inside the cards there are).
-    pub(crate) fn card(&self) -> Option<Card> {
-        let c = self.cards();
-        c.get(self.page.min(c.len().saturating_sub(1))).copied()
+    /// The categories its cards fall in, in order: the window's tabs.
+    pub(crate) fn cats(&self) -> Vec<Cat> {
+        let mut c: Vec<Cat> = self.cards().into_iter().map(cat_of).collect();
+        c.sort();
+        c.dedup();
+        c
+    }
+
+    /// The tab chosen (kept inside the tabs there are).
+    pub(crate) fn cat(&self) -> Option<Cat> {
+        let c = self.cats();
+        c.get(self.cat.min(c.len().saturating_sub(1))).copied()
+    }
+
+    /// The chosen tab's cards: the window's rows.
+    pub(crate) fn rows(&self) -> Vec<Card> {
+        let cat = self.cat();
+        self.cards().into_iter().filter(|c| Some(cat_of(*c)) == cat).collect()
+    }
+
+    /// Tab `k` chosen, from its first row.
+    pub(crate) fn choose(&mut self, k: usize) {
+        (self.cat, self.row) = (k, 0);
+    }
+
+    /// The rows moved by `d` (the wheel), `fit` in view: never above the first nor past where the last is in view.
+    pub(crate) fn scroll(&mut self, d: isize, fit: usize) {
+        let most = self.rows().len().saturating_sub(fit);
+        self.row = (self.row as isize + d).clamp(0, most as isize) as usize;
+    }
+
+    /// The page in view and how many there are, `fit` rows a page (at the end: the last).
+    pub(crate) fn page(&self, fit: usize) -> (usize, usize) {
+        let n = self.rows().len();
+        let pages = n.div_ceil(fit.max(1)).max(1);
+        (if self.row >= n.saturating_sub(fit) && self.row > 0 { pages - 1 } else { self.row / fit.max(1) }, pages)
     }
 
     /// The next page (`d` 1) or the one before (-1), round.
-    pub(crate) fn turn(&mut self, d: isize) {
-        let n = self.cards().len() as isize;
-        if n > 0 {
-            self.page = (self.page as isize + d).rem_euclid(n) as usize;
-        }
+    pub(crate) fn turn(&mut self, d: isize, fit: usize) {
+        let (k, n) = self.page(fit);
+        let most = self.rows().len().saturating_sub(fit);
+        self.row = ((k as isize + d).rem_euclid(n as isize) as usize * fit).min(most);
+    }
+
+    /// The card in the `k`th row in view.
+    pub(crate) fn in_view(&self, k: usize, fit: usize) -> Option<Card> {
+        (k < fit).then(|| self.rows().get(self.row + k).copied()).flatten()
     }
 }
 
@@ -626,6 +1082,12 @@ impl App {
     /// The viewer's first row in view: the grid's scroll on the crafting screen, its own in creative.
     fn dock_from(&self) -> usize {
         if self.crafting() { self.inv_scroll } else { self.dock_scroll }
+    }
+
+    /// The pointer is over the open recipe window: the rows it fits (the wheel scrolls them).
+    pub(crate) fn pointer_on_win(&self) -> Option<usize> {
+        let l = self.inv_layout();
+        (self.recipe_view.open && inside(l.win, self.inv_pointer(&l))).then_some(l.fit)
     }
 
     /// The pointer is over the docked viewer.
@@ -700,67 +1162,159 @@ impl App {
         self.open_block().is_some_and(|b| BLOCKS.get(self.world.block(b)).is_none_or(|d| d.window.is_none()) || self.world.block_centre(b).distance(self.me.pos) > items::BENCH_REACH)
     }
 
-    /// Fill (the viewer's button): the recipe shown laid out in the grid from what the slots hold, one make's worth,
-    /// through the ordinary moves (`fill_plan`); the cells it found nothing for are drawn red.
+    /// Fill by script (`acts` fill): the window's first row in view.
     pub(crate) fn fill(&mut self) {
-        // a furnace's window has no grid to fill
-        let Some(Card::Craft(k)) = self.recipe_view.card().filter(|_| self.furnace.is_none()) else { return };
+        let l = self.inv_layout();
+        if let Some(c) = self.recipe_view.in_view(0, l.fit) {
+            self.fill_card(c);
+        }
+    }
+
+    /// A row's Fill ("+", JEI's): its recipe laid out in the grid from what the slots hold, one make's worth,
+    /// through the ordinary moves (`fill_plan`); the cells it found nothing for are drawn red, and the window
+    /// closes onto the grid, as JEI's does. Only where a crafting grid is open, a grid recipe that fits it.
+    pub(crate) fn fill_card(&mut self, c: Card) {
+        let Card::Craft(k) = c else { return };
+        if !matches!(self.screen(), Screen::Inventory | Screen::Bench) {
+            return;
+        }
         let r = &RECIPES.rows[k];
         let Some((moves, lack)) = fill_plan(&self.inv, r, self.bench.is_some()) else { return };
         for (a, b, n) in moves {
             self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
         }
         self.lack = lack;
+        self.recipe_view.close();
     }
 
-    /// The card in view laid on the viewer (JEI's): each square with the item shown there, its count, and whether
-    /// the slots lack it (red, survival only): its inputs (a cell of alternatives shows the one carried, else each
-    /// in turn), then its output, then the station it needs (the workbench, the furnace hot enough).
-    pub(crate) fn card_slots(&self, l: &Layout) -> Vec<([f32; 4], u16, u16, bool)> {
+    /// Whether a row's Fill is drawn for card `c` (a grid recipe on a crafting screen), and whether it can fill
+    /// (not a bench recipe at the 2 x 2).
+    fn fills(&self, c: Card) -> Option<bool> {
+        let Card::Craft(k) = c else { return None };
+        matches!(self.screen(), Screen::Inventory | Screen::Bench).then(|| !RECIPES.rows[k].bench() || self.bench.is_some())
+    }
+
+    /// Every item the recipe window shows, with its square, its count, whether the slots lack it (red, on a
+    /// crafting screen) and what a click on it does: the item in the header; the category's catalysts; each row
+    /// in view's inputs (a cell of alternatives shows the one carried, else each in turn), its output and the
+    /// station it needs.
+    pub(crate) fn win_slots(&self, l: &Layout) -> Vec<([f32; 4], u16, u16, bool, On)> {
+        let v = &self.recipe_view;
+        let mut out = Vec::new();
+        let Some(item) = v.item.filter(|_| v.open) else { return out };
+        out.push((l.win_icon, item, 1, false, On::Item));
+        let Some(cat) = v.cat() else { return out };
+        for (b, s) in l.catalysts.iter().zip(catalysts(cat)) {
+            out.push((*b, s, 1, false, On::Station(cat)));
+        }
         let t = self.start.elapsed().as_secs() as usize;
-        let mut v = Vec::new();
-        match self.recipe_view.card() {
-            None => {}
-            Some(Card::Craft(k)) => {
-                let r = &RECIPES.rows[k];
-                let carried = |any: &Vec<u16>| any.iter().copied().find(|&i| items::count(&self.inv, i) > 0 || engine::recipes::grid(&self.inv).contains(&Some(i)));
-                for (j, cell) in r.cells.iter().enumerate() {
-                    if let Some(any) = cell {
-                        let has = carried(any);
-                        v.push((l.cells[j / r.w * 3 + j % r.w], has.unwrap_or(any[t % any.len()]), 1, has.is_none() && self.crafting()));
+        let carried = |any: &Vec<u16>| any.iter().copied().find(|&i| items::count(&self.inv, i) > 0 || engine::recipes::grid(&self.inv).contains(&Some(i)));
+        for k in 0..l.fit {
+            let Some(card) = v.in_view(k, l.fit) else { break };
+            let rb = row_boxes(l, k, cat);
+            match card {
+                Card::Craft(i) => {
+                    let r = &RECIPES.rows[i];
+                    for (j, cell) in r.cells.iter().enumerate() {
+                        if let Some(any) = cell {
+                            let has = carried(any);
+                            out.push((rb.cells[j / r.w * 3 + j % r.w], has.unwrap_or(any[t % any.len()]), 1, has.is_none() && self.crafting(), On::Item));
+                        }
+                    }
+                    out.push((rb.out, r.out.0, r.out.1, false, On::Item));
+                    if let Some(b) = ITEMS.named("workbench").filter(|_| r.bench()) {
+                        out.push((rb.station, b, 1, false, On::Station(Cat::Bench)));
                     }
                 }
-                v.push((l.out_card, r.out.0, r.out.1, false));
-                if let Some(b) = ITEMS.named("workbench").filter(|_| r.bench()) {
-                    v.push((l.station, b, 1, false));
-                }
-            }
-            Some(Card::Work(k)) => {
-                let w = &RECIPES.works[k];
-                for (j, it) in work_cells(w).into_iter().enumerate() {
-                    if let Some((i, n)) = it {
-                        v.push((l.cells[j], i, n, false));
+                Card::Work(i) => {
+                    let w = &RECIPES.works[i];
+                    for (j, it) in work_cells(w).into_iter().enumerate() {
+                        if let Some((i, n)) = it {
+                            out.push((rb.cells[j], i, n, false, On::Item));
+                        }
                     }
-                }
-                v.push((l.out_card, w.out.0, w.out.1, false));
-                if let Some(f) = RECIPES.furnaces.iter().find(|f| f.top >= w.heat) {
-                    v.push((l.station, f.block, 1, false));
+                    out.push((rb.out, w.out.0, w.out.1, false, On::Item));
+                    if let Some(&f) = catalysts(cat).first() {
+                        out.push((rb.station, f, 1, false, On::Station(cat)));
+                    }
                 }
             }
         }
-        v
+        out
     }
 
     /// The part of the inventory's screen under the pointer that a click does something on: a slot, an item of
-    /// the viewer or on its card, a tab, a page's arrow, Back, Fill, a cast, the output.
+    /// a dock or of the recipe window, a tab, a page's arrow, Back, Fill, a cast, the output.
     pub(crate) fn inv_under(&self) -> Option<[f32; 4]> {
         let l = self.inv_layout();
         let p = self.inv_pointer(&l);
-        let back = self.recipe_view.can_go_back().then_some(l.back);
-        let pages = (self.recipe_view.cards().len() > 1).then_some(l.pages).into_iter().flatten();
-        let parts = l.spots.iter().map(|s| s.2).chain(l.list.iter().map(|v| v.1)).chain(self.card_slots(&l).into_iter().map(|v| v.0));
-        let parts = parts.chain(l.card_tabs).chain(pages).chain(back).chain([l.fill, l.out]).chain(l.tabs.iter().copied()).chain(l.casts.iter().copied());
+        let paged = self.dock_items().len().div_ceil(l.cols) > l.vrows;
+        let docks = l.list.iter().chain(&l.favs).map(|v| v.1).chain(l.list_pages.into_iter().filter(move |_| paged));
+        if self.recipe_view.open {
+            let v = &self.recipe_view;
+            // (a dim "+" and hidden page arrows do nothing: no tick)
+            let fills = (0..l.fit).filter_map(|k| v.in_view(k, l.fit).filter(|c| self.fills(*c) == Some(true)).zip(v.cat()).map(|(_, c)| row_boxes(&l, k, c).fill));
+            let back = v.can_go_back().then_some(l.win_back);
+            let pages = l.win_pages.into_iter().filter(|_| v.page(l.fit).1 > 1);
+            let parts = self.win_slots(&l).into_iter().map(|s| s.0).chain(l.win_tabs).chain(back).chain([l.win_close]).chain(l.cat_tabs.iter().copied()).chain(pages).chain(fills);
+            return parts.chain(docks).filter(|b| b[2] > 0.0).find(|b| inside(*b, p));
+        }
+        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out]).chain(l.tabs.iter().copied()).chain(l.casts.iter().copied());
         parts.filter(|b| b[2] > 0.0).find(|b| inside(*b, p))
+    }
+
+    /// The item under the pointer, for the recipe window's keys (JEI's R, U and A): on the window, in a dock, or
+    /// in a slot (not while the window is over them).
+    pub(crate) fn hovered_item(&self) -> Option<u16> {
+        let l = self.inv_layout();
+        let p = self.inv_pointer(&l);
+        if self.recipe_view.open && inside(l.win, p) {
+            return self.win_slots(&l).into_iter().find(|s| inside(s.0, p)).map(|s| s.1);
+        }
+        let docked = l.list.iter().chain(&l.favs).find(|v| inside(v.1, p)).map(|v| v.0);
+        // (a slot under the window returned above; one beside it, the outer hotbar, still acts)
+        docked.or_else(|| l.spots.iter().find(|s| inside(s.2, p)).and_then(|s| self.slot_at(s.0, s.1)).map(|s| s.item))
+    }
+
+    /// The recipe window's keys over an item: its recipes, its uses, or a favourite made or unmade (kept in its file).
+    pub(crate) fn screen_key(&mut self, a: &str) {
+        let Some(i) = self.hovered_item() else { return };
+        self.audio.play("ui.tick", None, 1.0, 1.0, false);
+        match a {
+            "recipes" | "uses" => {
+                self.recipe_view.show(i, a == "uses");
+                self.lack.clear();
+            }
+            _ => {
+                fav_toggle(&mut self.favs, i);
+                if let Some(f) = &self.favs_file {
+                    // through a file beside it renamed over it: a crash mid-write leaves the old list whole
+                    let tmp = format!("{f}.tmp");
+                    if let Err(e) = std::fs::write(&tmp, favs_text(&self.favs, &self.favs_unknown)).and_then(|_| std::fs::rename(&tmp, f)) {
+                        let f = f.clone();
+                        self.note(format!("the favourites could not be saved to {f}: {e}"));
+                    }
+                }
+            }
+        }
+    }
+
+    /// The item list's page arrows: a page on (`d` 1) or back (-1), round.
+    fn list_turn(&mut self, d: isize) {
+        let l = self.inv_layout();
+        let most = self.dock_items().len().div_ceil(l.cols).saturating_sub(l.vrows);
+        let from = self.dock_from().min(most);
+        let to = match d {
+            1 if from >= most => 0,
+            1 => (from + l.vrows).min(most),
+            _ if from == 0 => most,
+            _ => from.saturating_sub(l.vrows),
+        };
+        if self.crafting() {
+            self.inv_scroll = to;
+        } else {
+            self.dock_scroll = to;
+        }
     }
 
     /// The nearest pile in reach of the feet, if any.
@@ -790,7 +1344,13 @@ impl App {
     pub(crate) fn inv_layout(&self) -> Layout {
         let (lw, lh) = self.ui_size();
         let cols = self.settings.get(crate::settings::S::ViewerCols) as usize;
-        layout(lw, lh, self.screen(), (&self.grid_items(), self.inv_scroll), (&self.dock_items(), self.dock_from(), cols), items::open(&self.inv), self.pile_near())
+        let mut l = layout(lw, lh, self.screen(), (&self.grid_items(), self.inv_scroll), (&self.dock_items(), self.dock_from(), cols), &self.favs, items::open(&self.inv), self.pile_near());
+        let v = &self.recipe_view;
+        if v.open {
+            let cat = v.cat();
+            win_layout(&mut l, v.cats().len(), cat.map_or(0, |c| catalysts(c).len()), cat);
+        }
+        l
     }
 
     /// The pointer in the layout's pixels (`Layout::k`).
@@ -839,59 +1399,46 @@ impl App {
             self.dock_drag = true;
             return;
         }
+        // the recipe window (JEI's) takes the clicks on it; one beside it, off the docks, closes it
+        if self.recipe_view.open {
+            if inside(l.win, p) {
+                return self.win_click(&l, p, right);
+            }
+            if !inside(l.dock, p) && !inside(l.fav_dock, p) {
+                self.recipe_view.close();
+                self.audio.play("ui.tick", None, 1.0, 1.0, false);
+                return;
+            }
+        }
         if let Some(k) = l.tabs.iter().position(|b| inside(*b, p)) {
             (self.inv_tab, self.inv_scroll, self.dock_scroll) = (k, 0, 0);
             self.audio.play("ui.tick", None, 1.0, 1.0, false);
             return;
         }
-        // the viewer's search field takes the keys until a click elsewhere (creative: until a tab is chosen, its
-        // grid showing what is found meanwhile)
+        // the list's search field takes the keys until a click elsewhere, Enter or Esc (JEI's); creative's grid
+        // shows what it finds until a tab is chosen
+        self.search_on = false;
         if inside(l.search, p) {
+            self.search_on = true;
             (self.inv_tab, self.inv_scroll, self.dock_scroll) = (SEARCH, 0, 0);
             self.audio.play("ui.tick", None, 1.0, 1.0, false);
             return;
         }
-        // the viewer's card (JEI's): its tabs, its pages, Back, and any item on it (its recipes, a right click its uses)
-        let card = self.card_slots(&l);
-        let pages = (self.recipe_view.cards().len() > 1).then_some(l.pages).into_iter().flatten();
-        let back = self.recipe_view.can_go_back().then_some(l.back);
-        // creative's list lifts a stack (its own sound) instead
-        let list = l.list.iter().map(|v| v.1).filter(|_| self.screen() != Screen::Creative);
-        if l.card_tabs.into_iter().chain(pages).chain(back).chain(list).chain(card.iter().map(|v| v.0)).any(|b| inside(b, p)) {
+        if let Some(k) = l.list_pages.iter().position(|b| inside(*b, p)).filter(|_| self.dock_items().len().div_ceil(l.cols) > l.vrows) {
             self.audio.play("ui.tick", None, 1.0, 1.0, false);
+            return self.list_turn(if k == 0 { -1 } else { 1 });
         }
-        if let Some(k) = l.card_tabs.iter().position(|b| inside(*b, p)) {
-            if let Some(i) = self.recipe_view.item {
-                self.recipe_view.show(i, k == 1);
-                self.lack.clear();
-            }
-            return;
-        }
-        if let Some(k) = l.pages.iter().position(|b| inside(*b, p)).filter(|_| self.recipe_view.cards().len() > 1) {
-            self.recipe_view.turn(if k == 0 { -1 } else { 1 });
-            self.lack.clear();
-            return;
-        }
-        if self.recipe_view.can_go_back() && inside(l.back, p) {
-            self.recipe_view.back();
-            self.lack.clear();
-            return;
-        }
-        if let Some(&(_, i, _, _)) = self.card_slots(&l).iter().find(|s| inside(s.0, p)) {
-            self.recipe_view.show(i, right);
-            self.lack.clear();
-            return;
-        }
-        if let Some(&(id, _)) = l.list.iter().find(|v| inside(v.1, p)) {
+        // an item of the list or the favourites: its recipes, a right click its uses (creative: a stack lifted)
+        if let Some(&(id, _)) = l.list.iter().chain(&l.favs).find(|v| inside(v.1, p)) {
             if self.crafting() {
                 self.inv_tab = 0;
+                self.audio.play("ui.tick", None, 1.0, 1.0, false);
                 self.recipe_view.show(id, right);
                 self.lack.clear();
                 return;
             }
-            // creative (bugs/2026-11-25_20-03-16): its recipe shown and a stack of it lifted, as from the grid (a
-            // right click: one; shift: into the slots); a stack held is let go there, one of the slots' gone
-            self.recipe_view.show(id, false);
+            // creative (bugs/2026-11-25_20-03-16): a stack of it lifted, as from the grid (a right click: one;
+            // shift: into the slots); a stack held is let go there, one of the slots' gone; R and U show its recipes
             match self.lifted.take() {
                 Some((fh, fi, n)) if fh != Holder::Grid => self.put_items((fh, fi), (Holder::Grid, 0), n),
                 Some(_) => {}
@@ -910,9 +1457,6 @@ impl App {
         }
         if self.crafting() {
             self.inv_tab = 0;
-            if inside(l.fill, p) {
-                return self.fill();
-            }
             // a furnace's cast: chosen, or (clicked again) none
             if let (Some(k), Some((b, f)), Some((_, casts))) = (l.casts.iter().position(|c| inside(*c, p)), self.furnace.as_ref(), self.furnace_def()) {
                 let name = casts[k].name.clone();
@@ -970,6 +1514,53 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    /// A click on the recipe window at `p`: close, the Recipes and Uses tabs, Back, a category's tab (a right click:
+    /// all its station makes), the pages, a row's Fill, and any item on it (its recipes, a right click its uses; a
+    /// station's: all it makes).
+    fn win_click(&mut self, l: &Layout, p: (f32, f32), right: bool) {
+        let slots = self.win_slots(l);
+        let v = &self.recipe_view;
+        let (cats, cat) = (v.cats(), v.cat());
+        let fill = (0..l.fit).filter_map(|k| Some((v.in_view(k, l.fit)?, row_boxes(l, k, cat?).fill))).find(|(c, b)| self.fills(*c) == Some(true) && inside(*b, p)).map(|f| f.0);
+        let back = v.can_go_back() && inside(l.win_back, p);
+        let tab = l.win_tabs.iter().position(|b| inside(*b, p));
+        let cat_tab = l.cat_tabs.iter().position(|b| inside(*b, p));
+        let page = l.win_pages.iter().position(|b| inside(*b, p)).filter(|_| v.page(l.fit).1 > 1);
+        let slot = slots.iter().find(|s| inside(s.0, p)).copied();
+        if back || tab.is_some() || cat_tab.is_some() || page.is_some() || slot.is_some() || fill.is_some() || inside(l.win_close, p) {
+            self.audio.play("ui.tick", None, 1.0, 1.0, false);
+        }
+        let v = &mut self.recipe_view;
+        if inside(l.win_close, p) {
+            v.close();
+        } else if let (Some(k), Some(i)) = (tab, v.item) {
+            v.show(i, k == 1);
+        } else if back {
+            v.back();
+        } else if let Some(k) = cat_tab {
+            match (right, cats.get(k)) {
+                (true, Some(&c)) => {
+                    if let Some(&s) = catalysts(c).first() {
+                        v.show_station(s, c);
+                    }
+                }
+                _ => v.choose(k),
+            }
+        } else if let Some(k) = page {
+            v.turn(if k == 0 { -1 } else { 1 }, l.fit);
+        } else if let Some(c) = fill {
+            return self.fill_card(c);
+        } else if let Some((_, i, _, _, on)) = slot {
+            match on {
+                On::Item => v.show(i, right),
+                On::Station(c) => v.show_station(i, c),
+            }
+        } else {
+            return;
+        }
+        self.lack.clear();
     }
 
     /// Where shift-click sends the stack in slot `i` of `h`: from the hotbar to the pack's rows, from them to
@@ -1188,7 +1779,8 @@ impl App {
         }
         let mut hover = None;
         for &(h, i, b) in &l.spots {
-            let lit = inside(b, pointer);
+            // (not lit under the recipe window)
+            let lit = inside(b, pointer) && !(self.recipe_view.open && inside(l.win, pointer));
             let on = (h, i as usize) == (Holder::Ape, self.slot);
             // a grid cell the last Fill found nothing for, while it is still empty: red
             let lacks = h == Holder::Ape && (i as usize) >= CRAFT_AT && self.lack.contains(&(i as usize - CRAFT_AT)) && self.slot_at(h, i).is_none();
@@ -1220,34 +1812,48 @@ impl App {
                 }
             }
         }
+        for (k, h) in hint_lines(self.screen(), l.hint[2] + 0.5).iter().enumerate() {
+            p.text_px(l.hint[0], l.hint[1] + k as f32 * 10.0 * HINT_PX, h, [0.62, 0.72, 0.82, 0.8], HINT_PX);
+        }
+        // the recipe window over all of it but the lifted stack and the tooltip
+        self.win_draw(p, l, season, pointer);
+        let on_win = self.win_slots(l).into_iter().find(|v| inside(v.0, pointer));
         if let Some((fh, fi, n)) = self.lifted {
             if let Some(s) = self.slot_at(fh, fi) {
                 self.icon(p, Stack { n, ..s }, pointer.0 - 20.0, pointer.1 - 20.0, 40.0, season, true);
             }
         } else if let Some((h, s, b, room)) = hover.map(|(h, s, b)| (h, s, b, l.panel)).or_else(|| {
-            // an item of the viewer (marked Ground: no slot holds it): its name and what a click does, beside it
-            l.list.iter().find(|v| inside(v.1, pointer)).map(|&(id, b)| (Holder::Ground, Stack::new(id, 1), b, [0.0, 0.0, p.w, p.h]))
+            // an item of a dock (marked Ground: no slot holds it): its name and what a click does, beside it
+            l.list.iter().chain(&l.favs).find(|v| inside(v.1, pointer)).map(|&(id, b)| (Holder::Ground, Stack::new(id, 1), b, [0.0, 0.0, p.w, p.h]))
         }).or_else(|| {
-            // an item on the viewer's card (JEI's): the same, a click its recipes
-            self.card_slots(l).into_iter().find(|v| inside(v.0, pointer)).map(|v| (Holder::Ground, Stack::new(v.1, v.2), v.0, [0.0, 0.0, p.w, p.h]))
+            // an item on the recipe window (JEI's): the same, a click its recipes
+            on_win.map(|v| (Holder::Ground, Stack::new(v.1, v.2), v.0, [0.0, 0.0, p.w, p.h]))
         }) {
             let name = ITEMS.name(s.item);
-            let on_card = self.card_slots(l).iter().any(|v| inside(v.0, pointer));
+            let on_card = on_win.is_some();
             self.guide.hovered.set(Some(s.item));
             let guide = self.guide_tip(s.item);
-            let more = if h == Holder::Ground {
-                Some(match (self.crafting() || on_card, RECIPES.making(s.item).is_some() || RECIPES.work_making(s.item).is_some()) {
-                    (false, _) => "Click: a stack  Right: one  Shift: to the slots".to_string(),
-                    (true, true) => "Click: recipes  Right: uses".to_string(),
-                    (true, false) => "Click: where it comes from  Right: uses".to_string(),
-                })
+            let more = if h == Holder::Ground { None } else { tip(h, s) };
+            // a dock's or the window's item: a short line a key, in plain words, by the keys it is bound to
+            let hints = if h == Holder::Ground {
+                let of = match (self.crafting() || on_card, RECIPES.making(s.item).is_some() || RECIPES.work_making(s.item).is_some()) {
+                    _ if matches!(on_win, Some((_, _, _, _, On::Station(_)))) => HintOf::Station,
+                    (false, _) => HintOf::Creative,
+                    (true, true) => HintOf::Made,
+                    (true, false) => HintOf::Unmade,
+                };
+                use crate::settings::Act;
+                let key = |a: Act| self.settings.binds[a as usize].iter().flatten().next().map(|b| b.label());
+                key_hints(of, [key(Act::Recipes), key(Act::Uses), key(Act::Favourite)], self.favs.contains(&s.item))
             } else {
-                tip(h, s)
+                Vec::new()
             };
-            // the row's own lines (its `tip`, each in its colour), then what the slot says
+            // the row's own lines (its `tip`, each in its colour), then what the slot says, then the hints after a gap
             let lines: Vec<([f32; 4], &str)> = ITEMS.tip(s.item).iter().map(|t| items::tip_line(t)).map(|(c, t)| ([c[0], c[1], c[2], 1.0], t)).chain(more.as_deref().map(|m| (wear_colour(s).unwrap_or(dim), m))).chain(guide.as_deref().map(|g| ([1.0, 0.82, 0.35, 1.0], g))).collect();
-            let w = lines.iter().map(|l| l.1.chars().count() as f32 * hud::ADV * small).fold(hud::text_width(name), f32::max) + 20.0;
-            let th = hud::LINE + 8.0 + 16.0 * lines.len() as f32;
+            const HINT_GAP: f32 = 6.0;
+            let gap = if hints.is_empty() { 0.0 } else { HINT_GAP };
+            let w = lines.iter().map(|l| l.1).chain(hints.iter().map(String::as_str)).map(|l| l.chars().count() as f32 * hud::ADV * small).fold(hud::text_width(name), f32::max) + 20.0;
+            let th = hud::LINE + 8.0 + 16.0 * lines.len() as f32 + 20.0 * hints.len() as f32 + gap;
             let (x, y) = tip_place(b, w, th, room);
             hud::glass(p, x, y, w, th);
             // edged in its row's first coloured line's colour (the accent when it has none)
@@ -1258,9 +1864,11 @@ impl App {
             for (k, (c, m)) in lines.iter().enumerate() {
                 p.text_px(x + 10.0, y + hud::LINE + 4.0 + 16.0 * k as f32, m, *c, small);
             }
-        }
-        for (k, h) in hint_lines(self.screen(), l.hint[2] + 0.5).iter().enumerate() {
-            p.text_px(l.hint[0], l.hint[1] + k as f32 * 10.0 * HINT_PX, h, [0.62, 0.72, 0.82, 0.8], HINT_PX);
+            // the hints in a dim grey-blue, readable, apart from the item's own coloured lines
+            let hy = y + hud::LINE + 4.0 + 16.0 * lines.len() as f32 + gap;
+            for (k, m) in hints.iter().enumerate() {
+                p.text_px(x + 10.0, hy + 20.0 * k as f32, m, [0.68, 0.74, 0.82, 0.95], small);
+            }
         }
     }
 
@@ -1299,14 +1907,10 @@ impl App {
         }
     }
 
-    /// The recipe viewer docked at the right (ADR 0140; the developer, 2026-11-17: on the right, opaque): its
-    /// title, the search, the items, and the recipe of the one clicked with its Fill button (none at a furnace) and
-    /// its lines under it.
-    /// shortcut: a "hold to analyze" explainer for complicated items would stand in the recipe's lines.
+    /// The item list docked at the right (ADR 0140; JEI's ingredient list): its title with the pages' arrows and
+    /// k/n, the items, a thin scrollbar, the search at its foot; and the favourites docked at the left.
     fn viewer_draw(&self, p: &mut hud::Paint, l: &Layout, season: (f64, f64), pointer: (f32, f32)) {
         let (small, dim) = (hud::SMALL, [0.55, 0.62, 0.7, 0.9]);
-        let faint = [0.55, 0.62, 0.7, 0.6];
-        let three = self.bench.is_some();
         // its room, opaque, and a hairline of the accent down its left edge; the title row as the window's
         let d = l.dock;
         p.rect(d[0], d[1], d[2], d[3], [hud::PANEL[0], hud::PANEL[1], hud::PANEL[2], 1.0], 0);
@@ -1319,15 +1923,24 @@ impl App {
         for k in 0..3 {
             p.rect(d[0] - 2.0, gy - 8.0 + 7.0 * k as f32, 4.0, 2.0, if grip { [0.01, 0.06, 0.12, 1.0] } else { [CYAN[0], CYAN[1], CYAN[2], 0.8] }, 0);
         }
-        let s = l.search;
-        p.rect(s[0], 13.0, 3.0, 24.0, CYAN, 0);
-        p.text_px(s[0] + 14.0, 13.0, if self.crafting() { "RECIPES" } else { "ITEMS" }, [1.0; 4], hud::PX * 1.5);
-        // how many the search finds, at the title's right
+        let vx = l.view[0];
+        if l.list_title[2] > 0.0 {
+            p.rect(vx, 13.0, 3.0, 24.0, CYAN, 0);
+            p.text_px(vx + 14.0, 17.0, if self.crafting() { "RECIPES" } else { "ITEMS" }, [1.0; 4], hud::PX);
+        }
+        // the pages: < k/n > at the title's right, when they do not all fit
         let all = self.dock_items().len();
-        let count = format!("{all}");
-        p.text_px(s[0] + s[2] - count.len() as f32 * hud::ADV * small, 21.0, &count, dim, small);
-        // the search field (lit while it takes the keys), the items
-        let on = self.inv_tab == SEARCH;
+        let rows = all.div_ceil(l.cols).max(1);
+        if rows > l.vrows {
+            let most = rows - l.vrows;
+            let from = self.dock_from().min(most);
+            let n = rows.div_ceil(l.vrows);
+            let k = if from >= most { n } else { from / l.vrows + 1 };
+            pages(p, l.list_pages, &format!("{k}/{n}"), pointer);
+        }
+        // the search field at the foot (lit while it takes the keys)
+        let s = l.search;
+        let on = self.search_on;
         p.rect(s[0], s[1], s[2], s[3], [0.01, 0.03, 0.06, 1.0], 0);
         edge(p, s, if on { CYAN } else { [1.0, 1.0, 1.0, 0.16] });
         let q = &self.inv_query;
@@ -1337,130 +1950,220 @@ impl App {
         } else {
             p.text_px(s[0] + 8.0, s[1] + 8.0, &if on && caret { format!("{q}_") } else { q.clone() }, [1.0; 4], hud::PX);
         }
+        let shown = self.recipe_view.item.filter(|_| self.recipe_view.open);
         for &(id, b) in &l.list {
-            let lit = inside(b, pointer) || self.recipe_view.item == Some(id);
-            p.rect(b[0], b[1], b[2], b[3], if lit { [0.15, 0.23, 0.32, 1.0] } else { [0.035, 0.055, 0.085, 1.0] }, 0);
-            edge(p, b, if self.recipe_view.item == Some(id) { CYAN } else { [1.0, 1.0, 1.0, if RECIPES.making(id).is_some() || RECIPES.work_making(id).is_some() { 0.2 } else { 0.07 }] });
-            self.icon(p, Stack::new(id, 1), b[0] + 4.0, b[1] + 4.0, VSIZE - 8.0, season, false);
+            self.dock_item(p, id, b, shown == Some(id), pointer, season);
         }
         if l.list.is_empty() {
             p.text_px(l.view[0], l.view[1] + 8.0, &format!("Nothing named '{q}'"), dim, small);
         }
-        // a thin scrollbar in the margin right of the items, when they do not all fit
-        let rows = all.div_ceil(l.cols).max(1);
+        // a thin scrollbar in the margin right of the items
         if rows > l.vrows {
             let v = l.view;
             let track = [v[0] + v[2] + 5.0, v[1], 3.0, v[3]];
             p.rect(track[0], track[1], track[2], track[3], [1.0, 1.0, 1.0, 0.06], 0);
-            let shown = l.vrows as f32 / rows as f32;
-            let at = (self.dock_from() as f32 / rows as f32).min(1.0 - shown);
-            p.rect(track[0], track[1] + track[3] * at, track[2], (track[3] * shown).max(10.0), [CYAN[0], CYAN[1], CYAN[2], 0.8], 0);
+            let part = l.vrows as f32 / rows as f32;
+            let at = (self.dock_from() as f32 / rows as f32).min(1.0 - part);
+            p.rect(track[0], track[1] + track[3] * at, track[2], (track[3] * part).max(10.0), [CYAN[0], CYAN[1], CYAN[2], 0.8], 0);
         }
-        // the card shown (JEI's, 2026-11-26): the Recipes and Uses tabs and the pages in the heading's row; the
-        // inputs, the arrow, the output with the station over it; red where the slots hold none of a cell's items;
-        // its lines under it, Back at the right of the first
-        let pt = l.pattern;
-        p.rect(pt[0], pt[1] - HEAD - 8.0, l.text[2], 1.0, [CYAN[0], CYAN[1], CYAN[2], 0.25], 0);
-        let button = |p: &mut hud::Paint, b: [f32; 4], s: &str, on: bool, ink: [f32; 4]| {
-            let lit = inside(b, pointer);
-            p.rect(b[0], b[1], b[2], b[3], if on { [0.17, 0.24, 0.33, 1.0] } else if lit { [0.12, 0.17, 0.24, 1.0] } else { [0.05, 0.08, 0.12, 1.0] }, 0);
-            edge(p, b, if on { CYAN } else { [1.0, 1.0, 1.0, 0.14] });
-            p.text_px(b[0] + 6.0, b[1] + (b[3] - 8.0 * CARD_PX) / 2.0, s, ink, CARD_PX);
+        // the favourites (JEI's bookmarks), the list's mirror at the left edge
+        let f = l.fav_dock;
+        p.rect(f[0], f[1], f[2], f[3], [hud::PANEL[0], hud::PANEL[1], hud::PANEL[2], 1.0], 0);
+        p.rect(f[0], f[1], f[2], TITLE_H - 6.0, [CYAN[0], CYAN[1], CYAN[2], 0.05], 0);
+        p.rect(f[0] + f[2] - 1.0, f[1], 1.0, f[3], [CYAN[0], CYAN[1], CYAN[2], 0.4], 0);
+        let x = l.favs.first().map_or(FPAD, |v| v.1[0]);
+        let title = if f[2] >= 10.0 * hud::ADV * hud::PX + 30.0 { "FAVOURITES" } else { "FAV" };
+        p.rect(x, 13.0, 3.0, 24.0, CYAN, 0);
+        p.text_px(x + 8.0, 21.0, title, [1.0; 4], small);
+        for &(id, b) in &l.favs {
+            self.dock_item(p, id, b, shown == Some(id), pointer, season);
+        }
+        if l.favs.is_empty() {
+            let cols = ((f[2] - 2.0 * FPAD) / (hud::ADV * small)) as usize;
+            for (k, s) in wrap("A over an item adds it", cols.max(3)).iter().enumerate() {
+                p.text_px(x, TITLE_H + 4.0 + k as f32 * TEXT_LH, s, [0.55, 0.62, 0.7, 0.6], small);
+            }
+        }
+    }
+
+    /// An item's square in a dock: lit under the pointer or while the window shows it, edged brighter when it has
+    /// a recipe.
+    fn dock_item(&self, p: &mut hud::Paint, id: u16, b: [f32; 4], on: bool, pointer: (f32, f32), season: (f64, f64)) {
+        let lit = inside(b, pointer) || on;
+        p.rect(b[0], b[1], b[2], b[3], if lit { [0.15, 0.23, 0.32, 1.0] } else { [0.035, 0.055, 0.085, 1.0] }, 0);
+        edge(p, b, if on { CYAN } else { [1.0, 1.0, 1.0, if RECIPES.making(id).is_some() || RECIPES.work_making(id).is_some() { 0.2 } else { 0.07 }] });
+        self.icon(p, Stack::new(id, 1), b[0] + 4.0, b[1] + 4.0, VSIZE - 8.0, season, false);
+    }
+
+    /// The recipe window (JEI's recipe screen, the developer 2026-11-28) over the dimmed inventory: the item's
+    /// icon and name, the Recipes and Uses tabs, Back and close; a tab a category along its top, its catalysts
+    /// down the left, its name and pages, and its cards as rows (inputs, an arrow, the output and its count, the
+    /// station, the heat and time of a work, Fill's "+" at a row's lower right), with a scrollbar.
+    fn win_draw(&self, p: &mut hud::Paint, l: &Layout, season: (f64, f64), pointer: (f32, f32)) {
+        let v = &self.recipe_view;
+        let Some(item) = v.item.filter(|_| v.open) else { return };
+        let (small, dim, faint) = (hud::SMALL, [0.55, 0.62, 0.7, 0.9], [0.55, 0.62, 0.7, 0.6]);
+        // what is under it dimmer, the docks left lit to click their items
+        let (a, b) = (l.fav_dock[2], l.dock[0]);
+        p.rect(a, 0.0, b - a, p.h, [0.0, 0.01, 0.03, 0.6], 0);
+        let w = l.win;
+        for k in 1..=4 {
+            let r = 6.0 * k as f32;
+            hud::cut(p, w[0] - r + 4.0, w[1] - r + 8.0, w[2] + 2.0 * r, w[3] + 2.0 * r, [0.0, 0.0, 0.0, 0.09]);
+        }
+        hud::cut(p, w[0], w[1], w[2], w[3], [hud::PANEL[0], hud::PANEL[1], hud::PANEL[2], 1.0]);
+        hud::glass(p, w[0], w[1], w[2], w[3]);
+        p.rect(w[0] + 2.0, w[1] + 1.0, w[2] - 4.0, 46.0, [CYAN[0], CYAN[1], CYAN[2], 0.05], 0);
+        hud::brackets(p, [w[0] - 4.0, w[1] - 4.0, w[2] + 8.0, w[3] + 8.0], 14.0, false, CYAN);
+        // the header: the item and its name (cut to the room before the tabs), the tabs, Back, close
+        let ic = l.win_icon;
+        self.icon(p, Stack::new(item, 1), ic[0], ic[1], ic[2], season, false);
+        let cols = ((l.win_tabs[0][0] - 12.0 - (ic[0] + ic[2] + 10.0)) / (hud::ADV * hud::PX)) as usize;
+        let name: String = ITEMS.name(item).to_uppercase().chars().take(cols).collect();
+        p.text_px(ic[0] + ic[2] + 10.0, ic[1] + 8.0, &name, [1.0; 4], hud::PX);
+        for (k, (b, s)) in l.win_tabs.iter().zip(["Recipes", "Uses"]).enumerate() {
+            let on = v.uses == (k == 1);
+            button(p, *b, s, on, if on { [1.0; 4] } else { dim }, pointer);
+        }
+        if v.can_go_back() {
+            button(p, l.win_back, "< Back", false, [1.0; 4], pointer);
+        }
+        button(p, l.win_close, "x", false, [1.0; 4], pointer);
+        p.rect(w[0] + 16.0, w[1] + 47.0, w[2] - 32.0, 1.0, [CYAN[0], CYAN[1], CYAN[2], 0.25], 0);
+        let cats = v.cats();
+        let cat = v.cat();
+        let mut tip_of: Option<(String, [f32; 4])> = None;
+        // the categories' tabs, each its station's icon (the hand's a 2 x 2 glyph), the chosen one lit
+        for (b, c) in l.cat_tabs.iter().zip(&cats) {
+            let on = Some(*c) == cat;
+            let lit = inside(*b, pointer);
+            if on {
+                hud::cut(p, b[0] - 1.0, b[1] - 1.0, b[2] + 2.0, b[3] + 4.0, [CYAN[0], CYAN[1], CYAN[2], 0.25]);
+            }
+            hud::cut(p, b[0], b[1], b[2], b[3], if on { [0.15, 0.23, 0.32, 1.0] } else if lit { [0.12, 0.17, 0.24, 1.0] } else { [0.05, 0.08, 0.12, 0.95] });
+            p.rect(b[0] + 4.0, b[1] + b[3] - 2.0, b[2] - 8.0, 2.0, if on { CYAN } else { [CYAN[0], CYAN[1], CYAN[2], if lit { 0.6 } else { 0.15 }] }, 0);
+            self.cat_icon(p, *c, [b[0] + (b[2] - 32.0) / 2.0, b[1] + 2.0, 32.0, 32.0], season);
+            if lit {
+                tip_of = Some((cat_name(*c), *b));
+            }
+        }
+        let Some(cat) = cat else {
+            // an item with no recipe (or used in none): where it comes from
+            let body = l.body;
+            let s = if v.uses { "Used in no recipe yet".to_string() } else { cap(&source(item)) };
+            p.text_px(body[0], body[1], &s, dim, small);
+            return;
         };
-        let cards = self.recipe_view.cards();
-        for (k, (b, s)) in l.card_tabs.iter().zip(["Recipes", "Uses"]).enumerate() {
-            let on = self.recipe_view.item.is_some() && self.recipe_view.uses == (k == 1);
-            button(p, *b, s, on, if on { [1.0; 4] } else { dim });
+        // the catalysts down the left, on a faint inset
+        if let (Some(f), Some(last)) = (l.catalysts.first(), l.catalysts.last()) {
+            p.rect(f[0] - 4.0, f[1] - 4.0, f[2] + 8.0, last[1] + last[3] - f[1] + 8.0, INSET, 0);
         }
-        if cards.len() > 1 {
-            for (b, s) in l.pages.iter().zip(["<", ">"]) {
-                button(p, *b, s, false, [1.0; 4]);
-            }
-            let n = format!("{}/{}", self.recipe_view.page.min(cards.len() - 1) + 1, cards.len());
-            let mid = (l.pages[0][0] + l.pages[0][2] + l.pages[1][0]) / 2.0;
-            p.text_px(mid - n.len() as f32 * hud::ADV * CARD_PX / 2.0, l.pages[0][1] + 6.0, &n, dim, CARD_PX);
+        // the category's name and the pages
+        let rows = v.rows();
+        let (k, n) = v.page(l.fit);
+        p.text_px(l.win_name[0], l.win_name[1] + 2.0, &cat_name(cat).to_uppercase(), [CYAN[0], CYAN[1], CYAN[2], 0.85], small);
+        if n > 1 {
+            pages(p, l.win_pages, &format!("{}/{n}", k + 1), pointer);
         }
-        let mut lines: Vec<(String, [f32; 4])> = Vec::new();
-        // Fill: none at a furnace; dim for a furnace's work, or while the recipe needs the bench and only the 2 x 2 is open
-        let mut fill = Some(false);
-        match (self.recipe_view.item, self.recipe_view.card()) {
-            (None, _) => {
-                lines.push(("Click an item for its recipes, right click for its uses".into(), faint));
-                fill = None;
+        // the rows
+        let body = l.body;
+        for k in 0..l.fit {
+            let Some(card) = v.in_view(k, l.fit) else { break };
+            let r = row_boxes(l, k, cat);
+            let y = body[1] + k as f32 * l.row_h;
+            if k > 0 {
+                p.rect(body[0], y, body[2] - 8.0, 1.0, [1.0, 1.0, 1.0, 0.07], 0);
             }
-            (Some(item), None) => {
-                lines.push((ITEMS.name(item).into(), [1.0; 4]));
-                lines.push((if self.recipe_view.uses { "used in no recipe yet".into() } else { source(item) }, dim));
-                fill = None;
+            for &j in used_cells(cat) {
+                let c = r.cells[j];
+                p.rect(c[0], c[1], c[2], c[3], [0.035, 0.055, 0.085, 0.95], 0);
+                edge(p, c, [1.0, 1.0, 1.0, 0.11]);
             }
-            (Some(_), Some(card)) => {
-                // named by what the card makes (on the Uses tab not the item shown, which is one of its inputs)
-                let out = match card {
-                    Card::Craft(k) => RECIPES.rows[k].out.0,
-                    Card::Work(k) => RECIPES.works[k].out.0,
-                };
-                lines.push((ITEMS.name(out).into(), [1.0; 4]));
-                // the grid's squares (a work's: its first row), the arrow, the output's square lit
-                let n = if matches!(card, Card::Craft(_)) { 9 } else { 3 };
-                for b in &l.cells[..n] {
-                    p.rect(b[0], b[1], b[2], b[3], [0.07, 0.1, 0.15, 1.0], 0);
-                    edge(p, *b, [1.0, 1.0, 1.0, 0.1]);
+            let o = r.out;
+            let (ax, ay) = (o[0] - 32.0, o[1] + o[3] / 2.0);
+            p.rect(ax, ay - 1.0, 16.0, 2.0, CYAN, 0);
+            for k in 0..4 {
+                let k = k as f32;
+                p.rect(ax + 16.0 + k * 1.5, ay - 5.0 + k * 1.25, 1.5, 10.0 - k * 2.5, CYAN, 0);
+            }
+            p.rect(o[0], o[1], o[2], o[3], [0.1, 0.15, 0.21, 1.0], 0);
+            edge(p, o, [CYAN[0], CYAN[1], CYAN[2], 0.6]);
+            let mut lines: Vec<(String, [f32; 4])> = Vec::new();
+            match card {
+                Card::Craft(i) if RECIPES.rows[i].bench() && self.screen() == Screen::Inventory => lines.push(("Needs a workbench".into(), [1.0, 0.55, 0.45, 0.95])),
+                Card::Craft(_) => {}
+                Card::Work(i) => {
+                    let w = &RECIPES.works[i];
+                    lines.push((format!("{:.0} °C, {:.0} s", w.heat, w.secs), glow_colour(w.heat)));
+                    if w.mould.is_some() {
+                        lines.push(("the mould kept".into(), faint));
+                    }
                 }
-                let o = l.out_card;
-                let (ax, ay) = (pt[0] + pt[2] + 6.0, o[1] + o[3] / 2.0);
-                p.rect(ax, ay - 1.0, 16.0, 2.0, CYAN, 0);
+            }
+            let cols = (r.text[2] / (hud::ADV * small)) as usize;
+            for (j, (s, c)) in lines.iter().flat_map(|(s, c)| wrap(s, cols).into_iter().map(move |w| (w, *c))).take(2).enumerate() {
+                p.text_px(r.text[0], r.text[1] + 4.0 + j as f32 * TEXT_LH, &s, c, small);
+            }
+            // JEI's "+": lit to press, dim where it cannot fill (a bench recipe at the 2 x 2)
+            if let Some(live) = self.fills(card) {
+                let f = r.fill;
+                let lit = live && inside(f, pointer);
+                hud::cut(p, f[0], f[1], f[2], f[3], if !live { [0.09, 0.12, 0.17, 1.0] } else if lit { CYAN } else { [0.16, 0.22, 0.3, 1.0] });
+                let ink = if lit { [0.01, 0.06, 0.12, 1.0] } else if live { [0.9, 0.95, 1.0, 1.0] } else { [0.5, 0.55, 0.6, 0.5] };
+                p.rect(f[0] + 5.0, f[1] + f[3] / 2.0 - 1.0, f[2] - 10.0, 2.0, ink, 0);
+                p.rect(f[0] + f[2] / 2.0 - 1.0, f[1] + 5.0, 2.0, f[3] - 10.0, ink, 0);
+                if inside(f, pointer) {
+                    tip_of = Some((if live { "Fill the grid from the pack" } else { "Needs a workbench" }.into(), f));
+                }
+            }
+        }
+        // the items on it: inputs (red where the slots lack them), outputs, stations, catalysts
+        for (b, i, n, lacks, on) in self.win_slots(l) {
+            if lacks {
+                p.rect(b[0], b[1], b[2], b[3], RED, 0);
+            }
+            if matches!(on, On::Station(_)) {
+                p.rect(b[0], b[1], b[2], b[3], [0.05, 0.08, 0.12, 1.0], 0);
+                edge(p, b, if inside(b, pointer) { CYAN } else { [1.0, 1.0, 1.0, 0.25] });
+            }
+            if b != l.win_icon {
+                self.icon(p, Stack::new(i, n), b[0] + 2.0, b[1] + 2.0, b[2] - 4.0, season, n > 1);
+            }
+        }
+        // the scrollbar: where the rows in view are among them
+        if rows.len() > l.fit {
+            let t = l.bar;
+            p.rect(t[0], t[1], t[2], t[3], [1.0, 1.0, 1.0, 0.06], 0);
+            let part = l.fit as f32 / rows.len() as f32;
+            let at = (v.row as f32 / rows.len() as f32).min(1.0 - part);
+            p.rect(t[0], t[1] + t[3] * at, t[2], (t[3] * part).max(10.0), [CYAN[0], CYAN[1], CYAN[2], 0.8], 0);
+        }
+        // a tab's or the "+"'s name beside it
+        if let Some((s, b)) = tip_of {
+            let tw = s.chars().count() as f32 * hud::ADV * small + 20.0;
+            let (x, y) = tip_place(b, tw, 26.0, [0.0, 0.0, p.w, p.h]);
+            hud::glass(p, x, y, tw, 26.0);
+            p.rect(x, y, 2.0, 26.0, CYAN, 0);
+            p.text_px(x + 10.0, y + 5.0, &s, [0.97, 0.97, 0.97, 1.0], small);
+        }
+    }
+
+    /// A category's icon: its station's, the hand's a small 2 x 2 grid, none's a question mark.
+    fn cat_icon(&self, p: &mut hud::Paint, c: Cat, b: [f32; 4], season: (f64, f64)) {
+        let station = match c {
+            Cat::Hand => None,
+            _ => catalysts(c).first().copied(),
+        };
+        match (c, station) {
+            (_, Some(s)) => self.icon(p, Stack::new(s, 1), b[0], b[1], b[2], season, false),
+            (Cat::Hand, _) => {
                 for k in 0..4 {
-                    let k = k as f32;
-                    p.rect(ax + 16.0 + k * 1.5, ay - 5.0 + k * 1.25, 1.5, 10.0 - k * 2.5, CYAN, 0);
-                }
-                p.rect(o[0], o[1], o[2], o[3], [0.1, 0.15, 0.21, 1.0], 0);
-                edge(p, o, [CYAN[0], CYAN[1], CYAN[2], 0.6]);
-                for (b, i, n, lacks) in self.card_slots(l) {
-                    if lacks {
-                        p.rect(b[0], b[1], b[2], b[3], RED, 0);
-                    }
-                    if b == l.station {
-                        p.rect(b[0], b[1], b[2], b[3], [0.05, 0.08, 0.12, 1.0], 0);
-                        edge(p, b, [1.0, 1.0, 1.0, 0.25]);
-                    }
-                    // the count where more than one; no wear bar (a tool on a card is new)
-                    self.icon(p, Stack::new(i, n), b[0] + 2.0, b[1] + 2.0, PSIZE - 4.0, season, n > 1);
-                }
-                match card {
-                    Card::Craft(k) => {
-                        let r = &RECIPES.rows[k];
-                        let need = r.bench() && !three;
-                        lines.push((if need { "Needs a workbench" } else if r.bench() { "At a workbench" } else { "By hand, 2 x 2" }.into(), if need { [1.0, 0.55, 0.45, 0.95] } else { faint }));
-                        fill = Some(!need);
-                    }
-                    Card::Work(k) => {
-                        let w = &RECIPES.works[k];
-                        let at = RECIPES.furnaces.iter().filter(|f| f.top >= w.heat).map(|f| ITEMS.name(f.block)).next();
-                        let line = at.map_or("No furnace gets this hot yet".into(), |at| format!("In a {at}{}", if w.mould.is_some() { ", the mould kept" } else { "" }));
-                        lines.push((format!("{:.0} °C, {:.0} s", w.heat, w.secs), glow_colour(w.heat)));
-                        lines.push((line, if at.is_some() { dim } else { [1.0, 0.55, 0.45, 0.95] }));
-                    }
+                    let (x, y) = (b[0] + 5.0 + (k % 2) as f32 * 12.0, b[1] + 5.0 + (k / 2) as f32 * 12.0);
+                    p.rect(x, y, 10.0, 10.0, [0.035, 0.055, 0.085, 1.0], 0);
+                    edge(p, [x, y, 10.0, 10.0], [CYAN[0], CYAN[1], CYAN[2], 0.8]);
                 }
             }
-        }
-        if self.recipe_view.can_go_back() {
-            button(p, l.back, "< Back", false, [1.0; 4]);
-        }
-        let cols = (l.text[2] / (hud::ADV * small)) as usize;
-        let shown = lines.iter().flat_map(|(s, c)| wrap(s, cols).into_iter().map(move |w| (w, *c))).take(TEXT_LINES);
-        for (k, (s, c)) in shown.enumerate() {
-            p.text_px(l.text[0], l.text[1] + k as f32 * TEXT_LH, &s, c, small);
-        }
-        let f = l.fill;
-        let (Some(live), true) = (fill, f[2] > 0.0) else { return };
-        let lit = live && inside(f, pointer);
-        hud::cut(p, f[0], f[1], f[2], f[3], if !live { [0.09, 0.12, 0.17, 1.0] } else if lit { CYAN } else { [0.16, 0.22, 0.3, 1.0] });
-        let label = "Fill";
-        let lx = f[0] + (f[2] - hud::text_width(label)) / 2.0;
-        if lit {
-            p.text_flat(lx, f[1] + 8.0, label, [0.01, 0.06, 0.12, 1.0], hud::PX);
-        } else {
-            p.text_px(lx, f[1] + 8.0, label, if live { [0.9, 0.95, 1.0, 1.0] } else { [0.5, 0.55, 0.6, 0.5] }, hud::PX);
+            _ => p.text_px(b[0] + 10.0, b[1] + 8.0, "?", [1.0, 0.55, 0.45, 0.95], hud::PX),
         }
     }
 
@@ -1677,6 +2380,129 @@ fn a_slot_shows_a_block_as_the_world_does() {
 }
 
 /// A one pixel edge round a box.
+/// A key pressed on the inventory's screen (ADR 0075), as the acts it plays: `text` what it types, `focused` the
+/// item list's search taking the keys (JEI's: only while focused, by a click on it; a click elsewhere, Enter or Esc
+/// let it go), `window` the recipe window open, `acts` the actions bound to the key. Its own key or Esc closes the
+/// screen; while focused the keys type; else R, U and A act over the hovered item.
+pub(crate) fn inv_key_acts(code: winit::keyboard::KeyCode, text: Option<&str>, focused: bool, window: bool, repeat: bool, acts: &[crate::settings::Act]) -> Vec<String> {
+    use crate::settings::Act;
+    use winit::keyboard::KeyCode as K;
+    let typed = text.filter(|t| !t.is_empty() && !t.chars().any(char::is_control));
+    let act = |s: &str| vec![s.to_string()];
+    match code {
+        K::Escape | K::Enter | K::NumpadEnter if focused => act("unfocus"),
+        K::Escape => act("esc"),
+        K::Backspace if focused => act("back"),
+        K::Backspace if window => act("viewback"),
+        K::F3 => act("f3"),
+        K::F9 => act("f9"),
+        // its key closes it, unless it types a letter into the focused search
+        _ if acts.contains(&Act::Inventory) && !(focused && typed.is_some()) => act("inventory"),
+        _ if focused => typed.map(|t| format!("type:{t}")).into_iter().collect(),
+        _ if repeat => Vec::new(),
+        _ => acts.iter().filter_map(|a| match a {
+            Act::Recipes => Some("recipes".to_string()),
+            Act::Uses => Some("uses".to_string()),
+            Act::Favourite => Some("favourite".to_string()),
+            _ => None,
+        }).collect(),
+    }
+}
+
+#[test]
+fn the_search_takes_the_keys_only_while_focused_and_r_u_a_act_otherwise() {
+    use crate::settings::Act;
+    use winit::keyboard::KeyCode as K;
+    // creative's search tab or survival's list alike: unfocused, R, U and A act over the hovered item
+    assert_eq!(inv_key_acts(K::KeyR, Some("r"), false, false, false, &[Act::Recipes]), ["recipes"]);
+    assert_eq!(inv_key_acts(K::KeyU, Some("u"), false, true, false, &[Act::Uses]), ["uses"]);
+    assert_eq!(inv_key_acts(K::KeyA, Some("a"), false, false, false, &[Act::Left, Act::Favourite]), ["favourite"]);
+    assert!(inv_key_acts(K::KeyR, Some("r"), false, false, true, &[Act::Recipes]).is_empty(), "held: no repeat");
+    // focused: they type
+    assert_eq!(inv_key_acts(K::KeyR, Some("r"), true, false, false, &[Act::Recipes]), ["type:r"]);
+    assert_eq!(inv_key_acts(K::Backspace, None, true, true, false, &[]), ["back"]);
+    // Enter and Esc let the search go; Esc then closes the window, then the screen
+    assert_eq!(inv_key_acts(K::Enter, None, true, false, false, &[]), ["unfocus"]);
+    assert_eq!(inv_key_acts(K::Escape, None, true, true, false, &[]), ["unfocus"]);
+    assert_eq!(inv_key_acts(K::Escape, None, false, true, false, &[]), ["esc"]);
+    // Backspace unfocused is the window's Back
+    assert_eq!(inv_key_acts(K::Backspace, None, false, true, false, &[]), ["viewback"]);
+    // the inventory's key closes it, unless it types a letter into the focused search
+    assert_eq!(inv_key_acts(K::Tab, None, false, false, false, &[Act::Inventory]), ["inventory"]);
+    assert_eq!(inv_key_acts(K::KeyE, Some("e"), true, false, false, &[Act::Inventory]), ["type:e"]);
+}
+
+/// What a hovered item of a dock or the recipe window is, for its tooltip's hints.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum HintOf {
+    /// A station on the window (a catalyst, a row's station).
+    Station,
+    /// Creative's list or favourites: a click lifts a stack.
+    Creative,
+    /// An item with a recipe, or with none.
+    Made,
+    Unmade,
+}
+
+/// The tooltip's hints (the developer, 2026-11-28: the one green line "not clear enough"): a short line a key in
+/// plain words, `keys` the names the Recipes, Uses and Favourite actions are bound to (none: its line says the
+/// click alone), `fav` whether the item is a favourite.
+pub(crate) fn key_hints(of: HintOf, keys: [Option<String>; 3], fav: bool) -> Vec<String> {
+    let [r, u, a] = keys;
+    let or = |click: &str, k: &Option<String>| k.as_ref().map_or(click.to_string(), |k| format!("{click} / {k}"));
+    let mut v = match of {
+        HintOf::Station => vec!["Left click: everything it makes".to_string()],
+        HintOf::Creative => {
+            let mut c = vec!["Left click: take a stack".to_string(), "Right click: take one".to_string()];
+            c.extend(r.as_ref().map(|k| format!("{k}: how to make it")));
+            c.extend(u.as_ref().map(|k| format!("{k}: what it is used in")));
+            c
+        }
+        HintOf::Made => vec![format!("{}: how to make it", or("Left click", &r)), format!("{}: what it is used in", or("Right click", &u))],
+        HintOf::Unmade => vec![format!("{}: where it comes from", or("Left click", &r)), format!("{}: what it is used in", or("Right click", &u))],
+    };
+    v.extend(a.map(|k| format!("{k}: {} favourites", if fav { "remove from" } else { "add to" })));
+    v
+}
+
+#[test]
+fn the_tooltips_hints_say_in_plain_words_what_each_key_does() {
+    let k = |r: &str, u: &str, a: &str| [Some(r.to_string()), Some(u.to_string()), Some(a.to_string())];
+    assert_eq!(key_hints(HintOf::Made, k("R", "U", "A"), false), ["Left click / R: how to make it", "Right click / U: what it is used in", "A: add to favourites"]);
+    assert_eq!(key_hints(HintOf::Made, k("R", "U", "A"), true)[2], "A: remove from favourites");
+    // a rebound key shows its own name; an unbound one drops out of its line
+    assert_eq!(key_hints(HintOf::Made, [Some("K".into()), None, Some("F".into())], false), ["Left click / K: how to make it", "Right click: what it is used in", "F: add to favourites"]);
+    assert_eq!(key_hints(HintOf::Unmade, k("R", "U", "A"), false)[0], "Left click / R: where it comes from");
+    assert_eq!(key_hints(HintOf::Station, k("R", "U", "A"), false)[0], "Left click: everything it makes");
+    let c = key_hints(HintOf::Creative, k("R", "U", "A"), false);
+    assert_eq!(c[..2], ["Left click: take a stack".to_string(), "Right click: take one".to_string()]);
+    assert!(c.contains(&"R: how to make it".to_string()) && c.contains(&"U: what it is used in".to_string()));
+}
+
+/// What a click on an item of the recipe window does: its recipes (a right click its uses), or a station's whole
+/// category (JEI's catalyst).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum On {
+    Item,
+    Station(Cat),
+}
+
+/// A small button of the window or a dock: its name, lit while `on` or under the pointer.
+fn button(p: &mut hud::Paint, b: [f32; 4], s: &str, on: bool, ink: [f32; 4], pointer: (f32, f32)) {
+    let lit = inside(b, pointer);
+    p.rect(b[0], b[1], b[2], b[3], if on { [0.17, 0.24, 0.33, 1.0] } else if lit { [0.12, 0.17, 0.24, 1.0] } else { [0.05, 0.08, 0.12, 1.0] }, 0);
+    edge(p, b, if on || lit { CYAN } else { [1.0, 1.0, 1.0, 0.14] });
+    p.text_px(b[0] + (b[2] - s.chars().count() as f32 * hud::ADV * CARD_PX) / 2.0, b[1] + (b[3] - 8.0 * CARD_PX) / 2.0, s, ink, CARD_PX);
+}
+
+/// The pages' arrows with "k/n" between them.
+fn pages(p: &mut hud::Paint, b: [[f32; 4]; 2], n: &str, pointer: (f32, f32)) {
+    button(p, b[0], "<", false, [1.0; 4], pointer);
+    button(p, b[1], ">", false, [1.0; 4], pointer);
+    let mid = (b[0][0] + b[0][2] + b[1][0]) / 2.0;
+    p.text_px(mid - n.len() as f32 * hud::ADV * CARD_PX / 2.0, b[0][1] + (b[0][3] - 8.0 * CARD_PX) / 2.0, n, [0.55, 0.62, 0.7, 0.9], CARD_PX);
+}
+
 fn edge(p: &mut hud::Paint, b: [f32; 4], c: [f32; 4]) {
     p.rect(b[0], b[1], b[2], 1.0, c, 0);
     p.rect(b[0], b[1] + b[3] - 1.0, b[2], 1.0, c, 0);
@@ -1710,7 +2536,7 @@ fn wear_colour(s: Stack) -> Option<[f32; 4]> {
 
 /// A furnace's heat (degrees C) as a glow: dull red at 500 and under, orange at 900, yellow at 1200, white-hot from
 /// 1500 (the colour hot metal shows).
-fn glow_colour(c: f32) -> [f32; 4] {
+pub(crate) fn glow_colour(c: f32) -> [f32; 4] {
     const STOPS: [(f32, [f32; 3]); 4] = [(500.0, [0.85, 0.32, 0.22]), (900.0, [1.0, 0.55, 0.22]), (1200.0, [1.0, 0.82, 0.35]), (1500.0, [1.0, 0.97, 0.88])];
     let k = STOPS.iter().position(|s| c < s.0).unwrap_or(STOPS.len());
     let rgb = if k == 0 || k == STOPS.len() {
@@ -1741,7 +2567,7 @@ fn a_tooltip_stands_beside_its_slot_inside_the_panel() {
     // sizes, fits neither beside; it stands above (or below) its slot, inside the window, never over the slot
     for (lw, lh) in [(640.0 / 3.0, 120.0), (1280.0 / 1.5, 480.0), (1280.0, 720.0)] {
         for screen in [Screen::Creative, Screen::Inventory, Screen::Bench] {
-            let l = layout(lw, lh, screen, (&[], 0), (&[], 0, 8), items::ROWS_AT, None);
+            let l = layout(lw, lh, screen, (&[], 0), (&[], 0, 8), &[], items::ROWS_AT, None);
             let hot: Vec<[f32; 4]> = l.spots.iter().filter(|s| s.0 == Holder::Ape && (s.1 as usize) < items::HOTBAR).map(|s| s.2).collect();
             for b in [hot[0], hot[4], hot[8]] {
                 let (w, h) = (300.0, 44.0);
@@ -1899,28 +2725,4 @@ fn an_item_shows_every_recipe_and_every_use() {
     assert!(mould.iter().filter_map(work).any(|n| n == "cast pick head"), "the mould's uses: {mould:?}");
     let head = uses_of(id("copper pick head"));
     assert!(head.iter().any(|c| matches!(c, Card::Craft(k) if RECIPES.rows[*k].name == "copper pick")), "{head:?}");
-}
-
-/// JEI's way through the cards: an ingredient clicked shows its own recipes, Back returns to the card it came
-/// from, the pages turn round, and showing what is already shown changes nothing.
-#[test]
-fn the_viewer_goes_back_and_turns_pages() {
-    let id = |n: &str| ITEMS.named(n).unwrap();
-    let mut s = Shown::default();
-    assert_eq!(s.card(), None);
-    s.show(id("copper ingot"), false);
-    let n = s.cards().len();
-    s.turn(-1);
-    assert_eq!(s.page, n - 1, "back from the first page is the last");
-    s.turn(1);
-    s.turn(1);
-    assert_eq!(s.page, 1);
-    s.show(id("copper ingot"), false);
-    assert_eq!(s.page, 1, "the same view again keeps its page");
-    s.show(id("copper ingot"), true);
-    assert_eq!((s.uses, s.page), (true, 0));
-    s.show(id("bronze ingot"), false);
-    assert!(s.back() && (s.item, s.uses, s.page) == (Some(id("copper ingot")), true, 0));
-    assert!(s.back() && (s.item, s.uses, s.page) == (Some(id("copper ingot")), false, 1), "back to the page it was on");
-    assert!(!s.back(), "nothing further back");
 }

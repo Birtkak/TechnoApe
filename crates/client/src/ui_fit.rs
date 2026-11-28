@@ -1,4 +1,4 @@
-//! Every screen at every window size (ADR 0276): the interface's scale from the window's size and the setting,
+//! Every screen at every window size (ADR 0279): the interface's scale from the window's size and the setting,
 //! and each screen's text and boxes inside the screen at the UI size that leaves.
 
 use crate::hud::{self, Paint, Rect, Section};

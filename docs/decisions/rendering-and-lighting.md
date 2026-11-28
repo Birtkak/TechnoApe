@@ -364,6 +364,17 @@ NVIDIA cards if the developer accepts the SDK, its licence and the DLL. Streamli
 Vulkan loader and is not a fit with `dlss_wgpu` there.
 Open: DLSS (the developer's call above); a temporal upscale.
 
+## Anti-aliasing and sharpness [0277, 2026-11-28]
+Graphics' **Anti-aliasing** (off, FXAA; default off, which keeps the fixed views) and **Sharpness** (0 to 100 %,
+default 85, the developer's picks from the usual settings, 2026-11-28). `upscale.rs` now makes a chain of passes
+after the scene: FXAA (NVIDIA's FXAA 2: the edge's direction from four corner lumas, two and four taps along it,
+`fs_fxaa`) on the scene at its own size, then under a render scale EASU and RCAS; the last pass writes the swap chain
+and the HUD follows it. The sharpen's strength is the setting over 100 (an override constant; 85 % is close to 0272's
+fixed 0.25 stops), so it acts only where the picture is upscaled. A change of either makes the targets again
+(`upscale::POST`, as the scale). FXAA's cost at 2560 x 1440 is within the run's noise (under 0.2 ms).
+Alternatives rejected: TAA or SMAA (TAA needs motion vectors and jitter, open with DLSS in 0272; SMAA three passes
+and two lookup textures, for little over FXAA on block edges). FXAA also softens the texels' own edges a little.
+
 ## Ray tracing off [0273, 2026-11-28]
 Graphics' **Ray tracing** (on, off; default on; the developer's call, 2026-11-28: off means no rays at all, not shadow
 maps). Off sets the shader's bit 64 (`settings::gfx_bits`): `trace()` in shader_light.wgsl, through which every ray

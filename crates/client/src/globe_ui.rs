@@ -84,7 +84,7 @@ impl App {
             return;
         }
         let g = &mut self.globe;
-        // by the shorter side: a tall window (ADR 0276) holds the whole globe too
+        // by the shorter side: a tall window (ADR 0279) holds the whole globe too
         (g.view.cx, g.view.cy, g.view.r) = (lw as f64 * 0.5, lh as f64 * 0.5, globe::fit(lw.min(lh) as f64) * g.zoom);
         let b = g.body;
         if let Some(slot) = g.slots.get(b).copied().flatten() {
