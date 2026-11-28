@@ -979,7 +979,9 @@ mod tests {
                 assert!(((gu - g).length() - word(4)).abs() < 2e-3 && ((gv - g).length() - word(8)).abs() < 2e-3, "face {k}: its edges' lengths {} {} against {} {}", (gu - g).length(), (gv - g).length(), word(4), word(8));
                 assert!(g.min_element() > -0.3 && g.x < 1.3 && g.y < 1.3 && g.z > -0.05, "face {k} lies in its cell, on its floor: {g:?}");
             }
-            let mid = faces.iter().flatten().sum::<DVec3>() / (faces.len() * 3) as f64;
+            // the middle of its first face (a heap of pebbles has gaps: the mean of all its corners can fall between them)
+            let [_, u, v] = faces[0];
+            let mid = (u + v) * 0.5;
             let up = b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5);
             let eye = w.block_centre(at) + up * 1.8 + up.any_orthonormal_vector() * 0.3;
             // from above the cell: open sky between (no leaves), the block ray meets the ground under
