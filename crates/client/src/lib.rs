@@ -157,6 +157,8 @@ impl ApplicationHandler for App {
                     if state == ElementState::Pressed {
                         match code {
                             KeyCode::Escape => self.act("cancel"),
+                            // the console's own key closes it from its line
+                            c if !repeat && self.menu == Some(Menu::Console) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Console) => self.act("console"),
                             KeyCode::Enter | KeyCode::NumpadEnter => self.act("enter"),
                             KeyCode::Backspace => self.act("back"),
                             KeyCode::ArrowUp => self.act("earlier"),
@@ -302,7 +304,7 @@ impl ApplicationHandler for App {
                     self.menu_click(button == MouseButton::Right);
                 }
             }
-            WindowEvent::MouseWheel { delta, .. } if self.menu.is_some() && !self.texting() => {
+            WindowEvent::MouseWheel { delta, .. } if self.menu.is_some() && (!self.texting() || self.menu == Some(Menu::Console)) => {
                 let y = match delta {
                     MouseScrollDelta::LineDelta(_, y) => y as f64,
                     MouseScrollDelta::PixelDelta(p) => p.y / 40.0,
@@ -323,7 +325,7 @@ impl ApplicationHandler for App {
                     self.act(&format!("chatwheel:{}", n as i64));
                 }
             }
-            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } if self.typing.is_some() => self.act("chatclick"),
+            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } if self.typing.is_some() && self.menu != Some(Menu::Console) => self.act("chatclick"),
             WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } if self.texting() || self.menu.is_some() => {}
             WindowEvent::MouseInput { state, button, .. } => {
                 if let Some(b) = mouse_bind(button) {
