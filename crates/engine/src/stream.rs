@@ -793,7 +793,10 @@ impl Streamer {
                 continue;
             }
             // wanted leaf
-            let hidden = self.hidden(view, k.body, &bd);
+            // (an empty one that wants no job never reads it: most of a walk's leaves at detail 8, the air and rock
+            // of the far roots)
+            let empty = self.slots.at(id).state == State::Empty;
+            let hidden = (needs_job || (draw && !empty && (pending || !covered))) && self.hidden(view, k.body, &bd);
             // stand-in from finer chunks left over from before, as deep as a fast camera left them (ADR 0038 B)
             let stand_in = pending && !covered && k.level > 0 && self.kids_below(world, &k);
             if needs_job {
