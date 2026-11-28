@@ -658,6 +658,32 @@ def woodwork():
     m.box((0, 10, 0), (32, 12, 3), wood("headboard"))
     written += m.write("log", "a low plank bed, a woven fibre mattress, a headboard")
     block_model("bed", "", "0287")
+    return written + bed_halves()
+
+
+def bed_halves():
+    """The two-cell bed (ADR 0287, the developer: "beds are 2 blocks"): its foot half and its head half, each a
+    cell's model, the head at +z in both, so laid end to end along a turn they read as one bed 2 m long: a low plank
+    frame on four legs, a woven mattress whose top is the seat's height (14.4 px), a low footboard, a fibre pillow
+    and a headboard at the head end."""
+    written = []
+    m = Model("bed foot", w=128)
+    for k, x in enumerate([1, 28]):
+        m.box((x, 0, 1), (3, 6, 3), wood(("bed foot leg", k)))
+    m.box((0, 6, 0), (32, 4, 32), wood("bed foot frame", 8))
+    m.box((1, 10.4, 2), (30, 4, 30), weave("bed foot mattress", "reed"))
+    m.box((0, 10, 0), (32, 6, 2), wood("footboard"))
+    written += m.write("log", "a bed's foot half: a low plank frame, a woven mattress, a footboard")
+    block_model("bed foot", "", "0287")
+    m = Model("bed head", w=128)
+    for k, x in enumerate([1, 28]):
+        m.box((x, 0, 28), (3, 6, 3), wood(("bed head leg", k)))
+    m.box((0, 6, 0), (32, 4, 32), wood("bed head frame", 8))
+    m.box((1, 10.4, 0), (30, 4, 29), weave("bed head mattress", "reed"))
+    m.box((5, 14.4, 19), (22, 4, 9), weave("pillow", "reed"))
+    m.box((0, 10, 29), (32, 14, 3), wood("bed headboard"))
+    written += m.write("log", "a bed's head half: a low plank frame, a woven mattress, a pillow, a headboard")
+    block_model("bed head", "", "0287")
     return written
 
 

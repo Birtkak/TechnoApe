@@ -497,19 +497,25 @@ pub const LIE_HEAD: f64 = 0.3;
 /// Where a player sits on the seat block `b` (a chair): its feet on the seat, in the middle of the cell. On one
 /// lain on (a bed) the point is the head's end instead, the eye over it.
 pub fn seat_at(world: &World, b: Block) -> DVec3 {
-    let c = world.block_centre(b);
+    // a two-cell bed is lain on from its head half, whichever half was used (ADR 0287)
+    let m = world.block(b);
+    let head = match BLOCKS.get(m) {
+        Some(d) if d.lie && d.above.is_some() => crate::edit::partner(world, b, m).unwrap_or(b),
+        _ => b,
+    };
+    let c = world.block_centre(head);
     c + up(world, c) * (SEAT_H - 0.5) - lie_dir(world, b).unwrap_or(DVec3::ZERO) * LIE_HEAD
 }
 
 /// The way from head to feet of one lying on the block `b` (unit, level), or None for a seat sat on. Along the
 /// grid's i, its model's z (`models::cell_axes`), away from the headboard at the model's z 0.
 pub fn lie_dir(world: &World, b: Block) -> Option<DVec3> {
-    if !crate::blocks::BLOCKS.get(world.block(b)).is_some_and(|d| d.lie) {
-        return None;
-    }
+    let d = crate::blocks::BLOCKS.get(world.block(b)).filter(|d| d.lie)?;
+    // a two-cell bed's head to feet: against its turn (ADR 0287); an old save's one-cell bed: the grid's +i
+    let [si, sj] = if d.above.is_some() || d.below.is_some() { crate::edit::TURNS[d.turn as usize].map(|v| -v as f64 * 0.5) } else { [0.5, 0.0] };
     let body = &world.bodies[b.body as usize];
     let c = b.pos.as_dvec3() + 0.5;
-    let i = body.dir(b.face as usize, c.x + 0.5, c.y) - body.dir(b.face as usize, c.x - 0.5, c.y);
+    let i = body.dir(b.face as usize, c.x + si, c.y + sj) - body.dir(b.face as usize, c.x - si, c.y - sj);
     let u = up(world, world.block_centre(b));
     Some((i - u * i.dot(u)).normalize())
 }

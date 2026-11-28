@@ -209,7 +209,7 @@ impl Server {
             // players say yes (the asker's own yes counted; alone, at once)
             Some("sleep") => {
                 let me = self.clients[i].player.id;
-                let lying = |s: &Server, id: u32| s.clients.iter().find(|c| c.player.id == id).and_then(|c| c.seat).is_some_and(|s0| BLOCKS.get(s.world.block(s.world.block_at(s0.0))).is_some_and(|d| d.name == "bed"));
+                let lying = |s: &Server, id: u32| s.clients.iter().find(|c| c.player.id == id).and_then(|c| c.seat).is_some_and(|s0| BLOCKS.get(s.world.block(s.world.block_at(s0.0))).is_some_and(|d| d.lie));
                 let on_bed = lying(self, me);
                 // (a sleep whose asker has left the bed, or the server, is over)
                 if self.sleep_vote.as_ref().is_some_and(|v| !lying(self, v.1)) {

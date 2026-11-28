@@ -1285,6 +1285,65 @@ fn a_wooden_door_is_two_high_swings_as_one_and_digs_as_one() {
     assert_eq!(s.world.block(feet), open, "it would shut on the player");
 }
 
+/// The two-cell bed (the developer, 2026-11-28): the bed item places its foot in the aimed cell turned the way
+/// the player looks and its head one cell on, one bed taken; refused when the head's cell is taken; lain on from
+/// either half, on the head half and Home; digging either half takes both and drops one bed.
+#[test]
+fn a_bed_is_two_cells_placed_along_the_look_and_dug_as_one() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let bed = BLOCKS.id("bed");
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Chat("/playmode survival".into()));
+    s.tick();
+    empty_hands(&mut s, 0);
+    let foot = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
+    let at = |b: Block, d: glam::IVec3| Block { pos: b.pos + d, ..b };
+    // room all round, two cells high, on stone
+    for di in -1..=1 {
+        for dj in -1..=1 {
+            for dl in 0..3 {
+                s.world.set_block(at(foot, glam::IVec3::new(di, dj, dl)), AIR);
+            }
+            s.world.set_block(at(foot, glam::IVec3::new(di, dj, -1)), BLOCKS.id("stone"));
+        }
+    }
+    l.send(ToServer::Chat("/give bed 2".into()));
+    s.tick();
+    let put = engine::edit::facing(&s.world, foot, bed, s.clients[0].phys.fwd);
+    let (head, hid) = engine::edit::other_half(&s.world, foot, put).expect("a head half");
+    assert_ne!(put, bed, "a two-cell bed's foot, not the old one-cell bed");
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(foot), material: bed });
+    s.tick();
+    assert_eq!((s.world.block(foot), s.world.block(head)), (put, hid), "foot and head");
+    assert_eq!(items::count(&s.clients[0].slots, bed), 1, "one bed taken");
+    // lain on from its foot: on the head half, and Home
+    l.send(ToServer::Use(foot));
+    s.tick();
+    let seat = s.clients[0].seat.expect("lying").0;
+    assert_eq!(s.world.block_at(seat), head);
+    assert_eq!(s.clients[0].marks.home, Some(foot));
+    l.send(ToServer::Steps { first: 1, inputs: vec![Input { jump: true, t: s.world.time + phys::DT, ..Default::default() }] });
+    s.tick();
+    s.tick();
+    // dug by its head: both go, one bed drops
+    l.send(ToServer::Dig(Some(Shape::one(head))));
+    s.tick();
+    let need = edit::dig_time(&s.world, &Shape::one(head));
+    wait(&mut s, need * 1.05);
+    l.send(ToServer::Edit { seq: 2, shape: Shape::one(head), material: AIR });
+    s.tick();
+    assert_eq!((s.world.block(foot), s.world.block(head)), (AIR, AIR));
+    let dropped: Vec<(u16, u16)> = s.piles.values().flat_map(|p| p.slots.iter().flatten()).map(|x| (x.item, x.n)).collect();
+    assert_eq!(dropped, vec![(bed, 1)], "one bed drops");
+    // refused where the head's cell is taken
+    s.world.set_block(head, BLOCKS.id("stone"));
+    l.send(ToServer::Edit { seq: 3, shape: Shape::one(foot), material: bed });
+    s.tick();
+    assert_eq!(s.world.block(foot), AIR, "no room for its head");
+}
+
 /// A chair is sat on (ADR 0216, bug 2026-11-25_20-00-56): the place button on one within reach
 /// puts the feet on its seat and tells the client; walking moves it nowhere; the jump stands it up where it stood.
 #[test]

@@ -60,26 +60,27 @@ impl Server {
         }
         // a solid block never goes where it would trap a player (a spectator is in no cell: it passes through)
         let (world, clients) = (&self.world, &self.clients);
-        let cells = edit::changes(world, shape, m, |b| clients.iter().any(|c| !c.spectator && phys::holds(world, &c.phys, b)));
+        // the bed item puts a bed's foot turned the way the player looks (ADR 0287); the item is still `m`
+        let put = if m != AIR && shape.min == shape.max { edit::facing(world, Block { body: shape.body, face: shape.face, pos: shape.min }, m, clients[i].phys.fwd) } else { m };
+        let cells = edit::changes(world, shape, put, |b| clients.iter().any(|c| !c.spectator && phys::holds(world, &c.phys, b)));
         // a block that hangs (a torch, ADR 0117) goes only where a floor or a wall holds it, and never into water
         if BLOCKS.get(m).is_some_and(|d| d.hangs) && cells.iter().any(|&(b, _)| engine::fall::held_from(world, b).is_none() || world.water_surface(world.block_centre(b)).is_some()) {
             return false;
         }
-        // a block placed with its top half (a wooden door, ADR 0215): the cell over each is free
-        // too (air, no player, not another of the shape's cells), or nothing is placed
-        let tops: Vec<(Block, u16)> = match BLOCKS.get(m).and_then(|d| d.above).filter(|_| m != AIR) {
-            Some(a) => {
-                let over: Vec<Block> = cells.iter().map(|&(b, _)| Block { pos: b.pos + glam::IVec3::Z, ..b }).collect();
-                if over.iter().any(|&o| world.block(o) != AIR || cells.iter().any(|c| c.0 == o) || clients.iter().any(|c| !c.spectator && phys::holds(world, &c.phys, o))) {
-                    return false;
-                }
-                over.into_iter().map(|o| (o, a)).collect()
+        // a block placed with its other half (a wooden door's top, ADR 0215; a bed's head, ADR 0287): that cell is
+        // free too (on the face, air, no player, not another of the shape's cells), or nothing is placed
+        let tops: Vec<(Block, u16)> = if BLOCKS.get(put).is_some_and(|d| d.above.is_some()) && m != AIR {
+            let over: Vec<Option<(Block, u16)>> = cells.iter().map(|&(b, _)| edit::other_half(world, b, put)).collect();
+            if over.iter().any(|o| o.is_none_or(|(o, _)| world.block(o) != AIR || cells.iter().any(|c| c.0 == o) || clients.iter().any(|c| !c.spectator && phys::holds(world, &c.phys, o)))) {
+                return false;
             }
-            None => Vec::new(),
+            over.into_iter().flatten().collect()
+        } else {
+            Vec::new()
         };
         let c = &mut self.clients[i];
         // a survival dig of rock or ore leaves its rubble in the cell (ADR 0093)
-        let leave = |old: u16| if m == AIR { edit::dug(old, !c.creative) } else { m };
+        let leave = |old: u16| if m == AIR { edit::dug(old, !c.creative) } else { put };
         let mut drops = Vec::new();
         if !c.creative && !cells.is_empty() {
             if m == AIR {
@@ -89,7 +90,7 @@ impl Server {
                 let (mut slots, mut taken) = (c.slots.clone(), Vec::new());
                 let takes = |d: &engine::blocks::Def| d.loose || tool.is_some_and(|t| t.takes(d));
                 for &(b, old) in cells.iter().filter(|(_, old)| leave(*old) == AIR && BLOCKS.get(*old).is_some_and(takes)) {
-                    // a door's top half dug with its lower one: the lower drops the door, once
+                    // a door's top half dug with its lower one (a bed's head with its foot): the lower drops it, once
                     let pair = BLOCKS.get(old).is_some_and(|d| d.below.is_some()) && edit::partner(&self.world, b, old).is_some_and(|p| cells.iter().any(|c| c.0 == p));
                     if pair {
                         continue;
@@ -362,7 +363,7 @@ impl Server {
                 (c.phys.pos, c.phys.vel) = (seat, DVec3::ZERO);
                 c.player.pos = seat.to_array();
                 // a bed (the developer, 2026-11-28): lain on, it is Home, and the hours to sleep are asked
-                if BLOCKS.get(self.world.block(at)).is_some_and(|d| d.name == "bed") {
+                if BLOCKS.get(self.world.block(at)).is_some_and(|d| d.lie) {
                     let home = vitals::sleeping_place(&self.world, at);
                     if home {
                         c.marks.home = Some(at);
