@@ -57,6 +57,9 @@ settings! {
     Brightness "brightness" "Brightness" Kind::Slider { lo: 0.5, hi: 1.5, step: 0.05, max: 1.5, unit: Unit::Times }, 1.0;
     // the scene drawn at this share of the window's size and upscaled to it (ADR 0272): fewer pixels to light
     RenderScale "render_scale" "Render scale" Kind::Choice(&["50%", "59%", "67%", "77%", "85%", "100%"]), 5.0;
+    // off: no rays at all (the developer, 2026-11-28): no sun or lamp shadows, no bounce, sky-only reflections,
+    // simple water; the shader's bit 64 (ADR 0273)
+    RayTracing "ray_tracing" "Ray tracing" Kind::Choice(OFF_ON), 1.0;
     Detail "detail" "Detail distance" Kind::Steps { list: &[3.0, 4.0, 5.0, 6.0, 8.0], lo: 2.0, hi: 12.0 }, 4.0;
     Shadows "shadows" "Sun shadows" Kind::Choice(&["sharp", "soft"]), 1.0;
     Bounce "bounce" "Bounce light" Kind::Choice(OFF_ON), 1.0;
@@ -259,7 +262,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
     use Row::Set;
     match page {
         0 => vec![Row::Resolution, Set(S::Monitor), Set(S::Display), Set(S::FrameCap), Set(S::BackCap), Set(S::Vsync), Set(S::Fov), Set(S::HeadBob), Set(S::Brightness)],
-        1 => vec![Set(S::RenderScale), Row::Preset, Set(S::Detail), Set(S::Shadows), Set(S::Bounce), Set(S::Reflections), Set(S::Lamps), Set(S::Particles), Set(S::Clouds), Set(S::Rain), Set(S::Textures), Set(S::Leaves), Set(S::Water), Set(S::Clutter), Set(S::Vegetation), Set(S::Stars)],
+        1 => vec![Set(S::RenderScale), Set(S::RayTracing), Row::Preset, Set(S::Detail), Set(S::Shadows), Set(S::Bounce), Set(S::Reflections), Set(S::Lamps), Set(S::Particles), Set(S::Clouds), Set(S::Rain), Set(S::Textures), Set(S::Leaves), Set(S::Water), Set(S::Clutter), Set(S::Vegetation), Set(S::Stars)],
         2 => vec![Set(S::Sensitivity), Set(S::ZoomSens), Set(S::InvertY), Set(S::ZoomMode), Set(S::AutoJump), Set(S::FlyTap)],
         3 => Settings::default().key_rows(""),
         4 => vec![Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic), Set(S::MuteBack), Set(S::SpaceSound)],
@@ -504,9 +507,39 @@ impl Settings {
     }
 }
 
+/// The shader's graphics bits (`g.opt.x`): 1 sharp shadows, 2 no reflections, 4 flat colours, 8 no stars, 16-32
+/// the water's quality (0 traced), 64 no rays, 65536 the outline's colours moving.
+/// The bounce light: its setting, and never without rays.
+pub fn bounce_on(s: &Settings) -> bool {
+    s.on(S::Bounce) && s.on(S::RayTracing)
+}
+pub fn gfx_bits(s: &Settings) -> u32 {
+    let rays = s.on(S::RayTracing);
+    (s.at(S::Shadows) == 0) as u32 | (!(s.on(S::Reflections) && rays) as u32) << 1 | ((s.at(S::Textures) == 0) as u32) << 2 | (!s.on(S::Stars) as u32) << 3
+        // the water's quality, 0 traced (ADR 0071); without rays simple at best
+        | ((2 - s.at(S::Water).min(if rays { 2 } else { 1 })) as u32) << 4
+        | (!rays as u32) << 6
+        | ((s.at(S::Outline) == 1) as u32) << 16
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ray_tracing_off_casts_no_ray_and_asks_for_no_traced_look() {
+        let mut s = Settings::default();
+        s.set(S::Water, 2.0);
+        s.set(S::Reflections, 1.0);
+        let on = gfx_bits(&s);
+        assert_eq!((on & 64, on & 2, (on >> 4) & 3), (0, 0, 0), "on: rays, reflections, traced water");
+        s.set(S::RayTracing, 0.0);
+        let off = gfx_bits(&s);
+        assert_eq!((off & 64, off & 2, (off >> 4) & 3), (64, 2, 1), "off: no rays, no reflections, simple water");
+        s.set(S::Water, 0.0);
+        assert_eq!((gfx_bits(&s) >> 4) & 3, 2, "water off stays off");
+        assert!(!bounce_on(&s) && { s.set(S::RayTracing, 1.0); bounce_on(&s) });
+    }
 
     #[test]
     fn the_file_reads_back_and_keeps_what_it_does_not_know() {
