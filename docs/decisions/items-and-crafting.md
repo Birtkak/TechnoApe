@@ -414,6 +414,17 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
   the drill is enough until space makes it moot.
 - Replaces: 0251's "it burns as soon as fuel goes in" (its Open's "lighting by hand").
 
+### Charcoal and iron from the bloomery [ADR ????, 2026-11-28]
+- The developer's call (2026-11-28): "we cannot spend time on vintage story mechanics when we go to space a couple
+  hours later making the early forms completely obsolete", and "lets have iron just come out the bloomery like fine
+  ingots". So one action, one output: no charcoal pile or clamp, no bloom to hammer, no bellows to work.
+- Charcoal: a log of any kind in a lit furnace's input chars at 400 C in 20 s into 2 `charcoal` (0.5 kg each:
+  a work may lose matter). It is an ordinary melt row a kind of log, so the campfire, the crucible and the
+  bloomery all do it with no new code. Charcoal is a fuel of 30 s at 1450 C, the only one past 1400 C (coal
+  stays 1300 C): it is why charcoal is made.
+- Alternatives rejected: a charcoal clamp or pit of stacked logs covered in earth (a multiblock and a wait in the
+  world, the Vintage Story kind of step); logs burning down to charcoal as fuel (every fire would then leave it).
+
 ### Items weigh their matter [0256, 2026-11-27]
 - Every item has a mass, kg (`recipes::mass`, built with the recipes). A block item is its whole cell (density x
   1 m3, the density by its sound: stone 2600, dirt 1500, dust 1600, glass 2500, grass 1300, plant 200, metal 7800,

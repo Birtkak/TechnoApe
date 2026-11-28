@@ -251,6 +251,12 @@ item = "coal lump"
 seconds = 80
 heat = 1300
 
+# Charcoal (ADR ????): the one fuel past the bloomery's 1400 C.
+[[fuel]]
+item = "charcoal"
+seconds = 30
+heat = 1450
+
 # Melts: `in` = [item, n] in the input slot becomes `out` after `seconds` at `heat` (C) or more; no two melts
 # of one input. Copper melts at 1085. shortcut: one ore rubble makes one ingot; a crusher later gives more.
 # Cooking (ADR 0251): any furnace whose heat reaches it, the cooking fire first.
@@ -260,6 +266,50 @@ in = ["raw meat", 1]
 out = ["cooked meat", 1]
 heat = 150
 seconds = 15
+
+# Charcoal (ADR ????): a log of any kind in the input slot of a lit fire chars into two charcoal at 400 C, in
+# the campfire or any furnace. shortcut: one row a kind of log; a melt takes one item, not a list.
+[[melt]]
+name = "charcoal from log"
+in = ["log", 1]
+out = ["charcoal", 2]
+heat = 400
+seconds = 20
+
+[[melt]]
+name = "charcoal from birch log"
+in = ["birch log", 1]
+out = ["charcoal", 2]
+heat = 400
+seconds = 20
+
+[[melt]]
+name = "charcoal from oak log"
+in = ["oak log", 1]
+out = ["charcoal", 2]
+heat = 400
+seconds = 20
+
+[[melt]]
+name = "charcoal from pine log"
+in = ["pine log", 1]
+out = ["charcoal", 2]
+heat = 400
+seconds = 20
+
+[[melt]]
+name = "charcoal from willow log"
+in = ["willow log", 1]
+out = ["charcoal", 2]
+heat = 400
+seconds = 20
+
+[[melt]]
+name = "charcoal from palm log"
+in = ["palm log", 1]
+out = ["charcoal", 2]
+heat = 400
+seconds = 20
 
 [[melt]]
 name = "copper from nuggets"

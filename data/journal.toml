@@ -174,3 +174,12 @@ title = "Bronze"
 question = "Copper is soft. Something mixed in might harden it."
 text = "Copper and tin melted together in the crucible give bronze, harder than either; its tools outlast copper's."
 known_by = ["have:bronze ingot"]
+
+[[entry]]
+name = "charcoal"
+age = "steam"
+title = "Charcoal"
+question = "A log left in the embers comes out black and light."
+text = "A log in a lit fire's input chars at 400 C into two charcoal. Charcoal burns hotter than coal, to 1450 C: the heat a bloomery needs for iron."
+noticed_by = ["have:campfire", "have:crucible"]
+known_by = ["have:charcoal"]

@@ -428,3 +428,11 @@ look = "log"
 tool = "fire"
 head = "drill wood"
 tip = ["A bow, a spindle and a hearth board", "yellow: Use it on a fire with fuel and tinder to light it"]
+
+# Charcoal (ADR ????): a log worked in a lit fire (the campfire or any furnace) at 400 C turns into two. A fuel
+# hotter than coal, the bloomery's (data/recipes.toml).
+[[item]]
+name = "charcoal"
+mass = 0.5
+look = "coal"
+tip = ["Wood burnt without air", "yellow: Burns hot enough for a bloomery's iron"]

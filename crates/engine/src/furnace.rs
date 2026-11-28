@@ -254,6 +254,33 @@ mod tests {
         assert!(c.burning() && c.slots[FUEL].is_none(), "{c:?}");
     }
 
+    /// ADR ????: a log of any kind worked in a lit fire turns into two charcoal at 400 C, the ledger exact; charcoal
+    /// is a fuel hotter than coal, past a bloomery's 1400 C (a log's fire is not).
+    #[test]
+    fn a_log_in_a_fire_turns_to_charcoal_and_charcoal_burns_past_a_bloomerys_heat() {
+        let coal = id("charcoal");
+        for log in ["log", "birch log", "oak log", "pine log", "willow log", "palm log"] {
+            let w = RECIPES.works.iter().find(|w| w.input.0 == id(log) && w.mould.is_none()).unwrap_or_else(|| panic!("no charcoal from {log}"));
+            assert_eq!((w.input.1, w.with, w.out, w.heat), (1, None, (coal, 2), 400.0), "{log}");
+        }
+        let f = RECIPES.furnace(crate::blocks::BLOCKS.id("campfire")).unwrap();
+        let mut c = holding(&[(IN, "oak log", 1), (FUEL, "stick", 4)]);
+        let mut led = Ledger::new();
+        let mut sparked = Vec::new();
+        assert!(c.kindle(f, &RECIPES, &mut sparked));
+        for (k, d) in sparked.into_iter().chain((0..(40.0 / 0.05) as u32).flat_map(|_| c.step(f, &RECIPES, 0.05))) {
+            *led.entry(k).or_default() += d;
+        }
+        assert_eq!((c.slots[IN], c.slots[OUT]), (None, Some(Stack::new(coal, 2))), "{c:?}");
+        assert_eq!(led, [(id("stick"), -4), (id("oak log"), -1), (coal, 2)].into_iter().collect::<Ledger>());
+        let (char, log, lump) = (RECIPES.fuel(coal).expect("charcoal burns"), RECIPES.fuel(id("oak log")).unwrap(), RECIPES.fuel(id("coal lump")).unwrap());
+        assert!(char.heat >= 1400.0 && char.heat > lump.heat && log.heat < 1400.0, "{} {} {}", char.heat, lump.heat, log.heat);
+        // in the crucible too, and the crucible's copper is as it was
+        let mut k = holding(&[(IN, "pine log", 1), (FUEL, "oak log", 1)]);
+        run(&mut k, 30.0, &mut Ledger::new());
+        assert_eq!(k.slots[OUT], Some(Stack::new(coal, 2)), "{k:?}");
+    }
+
     #[test]
     fn a_four_slot_furnace_from_an_older_server_is_made_whole() {
         let f = Furnace { slots: vec![None; 4], ..Default::default() }.whole();
