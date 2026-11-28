@@ -1712,10 +1712,12 @@ pattern = "bricks"
 
 # The bed (the developer, 2026-11-28): planks under a mattress of plant fibre, at a workbench. The place button lies
 # down on it (a `seat`, ADR 0216) and claims it as Home, no fire needed; lying there, `/sleep <hours>` sleeps the
-# world that long once more than half the players say yes (ADR 0287). shortcut: drawn as a cube, no model yet.
+# world that long once more than half the players say yes (ADR 0287). Its model (tools/paint_clutter.py)
+# is a low frame whose mattress top is the seat's height, so the ape rests on it, not sunk in a metre cube.
 [[block]]
 id = 251
 name = "bed"
+model = "bed"
 seat = true
 burns = 50.0
 catches = 0.08

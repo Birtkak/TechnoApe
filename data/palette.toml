@@ -6847,3 +6847,43 @@ ramp = "potato flower rich"
 name = "potato flower r8"
 rgb = "#bedad9"
 ramp = "potato flower rich"
+
+[[colour]]
+name = "wrought iron r1"
+rgb = "#0c0c0e"
+ramp = "wrought iron rich"
+
+[[colour]]
+name = "wrought iron r2"
+rgb = "#1a1a1d"
+ramp = "wrought iron rich"
+
+[[colour]]
+name = "wrought iron r3"
+rgb = "#292b2f"
+ramp = "wrought iron rich"
+
+[[colour]]
+name = "wrought iron r4"
+rgb = "#393e43"
+ramp = "wrought iron rich"
+
+[[colour]]
+name = "wrought iron r5"
+rgb = "#4a5456"
+ramp = "wrought iron rich"
+
+[[colour]]
+name = "wrought iron r6"
+rgb = "#5c6a69"
+ramp = "wrought iron rich"
+
+[[colour]]
+name = "wrought iron r7"
+rgb = "#6f7e79"
+ramp = "wrought iron rich"
+
+[[colour]]
+name = "wrought iron r8"
+rgb = "#839188"
+ramp = "wrought iron rich"

@@ -509,3 +509,23 @@ data/models/wild carrot.toml
 data/models/wild carrot.png
 data/textures/farmland.png
 data/textures/farmland_top.png
+data/models/iron pick.toml
+data/models/iron pick.png
+data/models/iron axe.toml
+data/models/iron axe.png
+data/models/iron shovel.toml
+data/models/iron shovel.png
+data/models/iron knife.toml
+data/models/iron knife.png
+data/models/iron hammer.toml
+data/models/iron hammer.png
+data/models/iron ingot.toml
+data/models/iron ingot.png
+data/models/bed.toml
+data/models/bed.png
+data/models/tinder.toml
+data/models/tinder.png
+data/models/bow drill.toml
+data/models/bow drill.png
+data/models/charcoal.toml
+data/models/charcoal.png

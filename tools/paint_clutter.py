@@ -40,7 +40,7 @@ SAMPLES = [("copper nugget", "copper"), ("tin pebble", "cassiterite"), ("iron pe
 RAMPS.update({"potato leaf": rich_rgb(108, 0.7, -0.05), "carrot leaf": rich_rgb(88, 0.8, 0.0), "potato skin": rich_rgb(34, 0.42, 0.06),
               "carrot root": rich_rgb(24, 1.0, 0.1), "dead leaf": rich_rgb(36, 0.4, -0.02), "white petal": rich_rgb(60, 0.2, 0.34),
               "potato flower": rich_rgb(280, 0.35, 0.22)})
-RAMPS.update({"fired clay": rich_rgb(32, 0.24, 0.2), "ember": rich_rgb(18, 1.0, 0.1), "verdigris": rich_rgb(165, 0.5, 0.1), "bench wood": rich_rgb(30, 0.5, 0.06), "bronze": rich_rgb(31, 0.8, 0.06), "tin": rich_rgb(212, 0.06, 0.2), "copper nugget": rich_rgb(22, 0.75, 0.04), "native copper": rich_rgb(20, 1.0, 0.18), "tin pebble": rich_rgb(25, 0.3, -0.12), "iron pebble": rich_rgb(8, 0.8, 0.02), "coal lump": rich_rgb(220, 0.06, -0.08), "lead pebble": rich_rgb(212, 0.24, 0.08), "malachite": rich_rgb(178, 0.7, 0.14), "glint": rich_rgb(48, 0.2, 0.45), "gold nugget": rich_rgb(46, 0.95, 0.08), "pitchblende pebble": rich_rgb(35, 0.15, -0.04)})
+RAMPS.update({"fired clay": rich_rgb(32, 0.24, 0.2), "ember": rich_rgb(18, 1.0, 0.1), "verdigris": rich_rgb(165, 0.5, 0.1), "bench wood": rich_rgb(30, 0.5, 0.06), "bronze": rich_rgb(31, 0.8, 0.06), "tin": rich_rgb(212, 0.06, 0.2), "copper nugget": rich_rgb(22, 0.75, 0.04), "native copper": rich_rgb(20, 1.0, 0.18), "tin pebble": rich_rgb(25, 0.3, -0.12), "iron pebble": rich_rgb(8, 0.8, 0.02), "coal lump": rich_rgb(220, 0.06, -0.08), "lead pebble": rich_rgb(212, 0.24, 0.08), "malachite": rich_rgb(178, 0.7, 0.14), "glint": rich_rgb(48, 0.2, 0.45), "gold nugget": rich_rgb(46, 0.95, 0.08), "pitchblende pebble": rich_rgb(35, 0.15, -0.04), "wrought iron": rich_rgb(215, 0.08, -0.04)})
 
 
 def ramps():
@@ -398,6 +398,42 @@ def cast(metal_name="copper", ramp="copper nugget", look="copper"):
     return written + ingot(metal_name, ramp, look)
 
 
+def forged_iron():
+    """Iron's five tools and its ingot (ADR 0284): copper's shapes in wrought grey. Forged at the workbench, not
+    cast, so no heads alone and no hoe; the items' `look` stays hematite (2026-11-28: drawn as a hematite cube till now)."""
+    written = []
+    for kind in ("pick", "axe", "shovel", "knife", "hammer"):
+        boxes, shaft, cell = COPPER[kind]
+        low, top = min(b[1] for b in boxes), max(b[1] + b[4] for b in boxes)
+        m = Model(f"iron {kind}")
+        m.box((15, 0, 15), (2, shaft, 2), haft((f"iron {kind}", "shaft")))
+        for k, (x, y, z, sx, sy, sz, edge) in enumerate(boxes):
+            m.box((x, y, z), (sx, sy, sz), metal((kind, k), edge, "wrought iron", (top - y - sy, top - low)))
+        written += m.write("hematite", "forged iron, on a stick", item=cell)
+    return written + ingot("iron", "wrought iron", "hematite")
+
+
+def fire_kit():
+    """Fire lighting's and charcoal's items (ADR 0283, 0284), without a model till 2026-11-28 and so drawn as
+    nothing in hand or in a pile: tinder, the bow drill and charcoal."""
+    written = []
+    m = Model("tinder")
+    m.box((10, 0, 10), (12, 3, 12), weave("tinder", "reed"))
+    m.box((12, 3, 12), (8, 2, 8), weave("tinder top", "reed"))
+    written += m.write("grass", "a dry nest of fibre", item=0.4)
+    m = Model("bow drill")
+    m.box((6, 0, 12), (20, 2, 7), wood("hearth board"))
+    m.box((15, 2, 15), (2, 16, 2), rock("twig", "spindle"))
+    m.box((4, 10, 14), (24, 2, 2), rock("twig", "bow"), (0, 0, 8))
+    m.box((5, 8, 15.5), (22, 1, 1), cord("bow cord"))
+    written += m.write("log", "a hearth board, a spindle and a corded bow", item=0.6)
+    m = Model("charcoal")
+    m.box((9, 0, 12), (14, 5, 6), rock("coal lump", "charcoal"), (0, 20, 0))
+    m.box((12, 5, 13), (9, 4, 5), rock("coal lump", "charcoal top"), (0, 50, 0))
+    written += m.write("coal", "two charred sticks of wood, black and dull", item=0.4)
+    return written
+
+
 def ingot(metal_name, ramp, look):
     m = Model(f"{metal_name} ingot")
     m.box((10, 0, 13), (12, 4, 6), metal("ingot", None, ramp))
@@ -612,6 +648,16 @@ def woodwork():
         m.box(knob, (2, 2, 2), metal((name, "knob"), None))
         written += m.write("log", "a plank door, battened, a copper knob" + (", swung open" if name == "open door" else ""))
         block_model(name, "")
+    # the bed (ADR 0287): a low plank frame, a woven fibre mattress whose top is the seat's height (phys::SEAT_H,
+    # 0.45 m: 14.4 px), and a headboard at -z; till now drawn as a planks cube a metre high
+    m = Model("bed", w=128)
+    for k, (x, z) in enumerate([(1, 1), (28, 1), (1, 28), (28, 28)]):
+        m.box((x, 0, z), (3, 6, 3), wood(("bed leg", k)))
+    m.box((0, 6, 0), (32, 4, 32), wood("bed frame", 8))
+    m.box((1, 10.4, 4), (30, 4, 27), weave("mattress", "reed"))
+    m.box((0, 10, 0), (32, 12, 3), wood("headboard"))
+    written += m.write("log", "a low plank bed, a woven fibre mattress, a headboard")
+    block_model("bed", "", "0287")
     return written
 
 
@@ -828,7 +874,7 @@ def farming():
 
 
 def make():
-    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + crucible() + campfire() + workbench() + chest()
+    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged_iron() + fire_kit() + crucible() + campfire() + workbench() + chest()
     written += woodwork() + flint_tools() + saw() + carried() + farming()
     # (grass tuft, fern and flowers became plants of planes: tools/paint_plants.py, ADR 0091)
     m = Model("fallen leaves")

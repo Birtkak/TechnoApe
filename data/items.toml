@@ -439,7 +439,7 @@ tip = ["Wood burnt without air", "yellow: Burns hot enough for a bloomery's iron
 
 # Iron (ADR 0284): the bloomery gives ingots straight from bog iron, haematite rubble or iron pebbles on charcoal
 # at 1400 C. Iron does not melt there (1538 C), so its tools are not cast: ingots and sticks at the workbench.
-# shortcut: drawn in haematite's colours until their models are painted.
+# Their models (data/models/iron *.toml, tools/paint_clutter.py) are copper's shapes in wrought grey.
 [[material]]
 name = "iron"
 speed = 6.5
