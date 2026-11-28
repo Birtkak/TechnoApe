@@ -1096,13 +1096,15 @@ impl App {
         let wind = if title { 0.0 } else { audio::wind(over_air, self.me.vel.length(), blow) * air * crate::ambience::gust(t, blow as f32) * crate::ambience::shelter(room) };
         self.audio.hold("wind", wind);
         // birds by day and crickets on warm nights where things grow (ADR 0268)
-        if !title && cf == 0 && t - self.ambience.felt_at >= 1.0 {
+        // (none heard by the dead, a spectator or a head under water: the review of 0268)
+        let live = !title && cf == 0 && self.dead.is_none() && !self.spectator && self.world.water_surface(p.pos).is_none();
+        if live && t - self.ambience.felt_at >= 1.0 {
             self.ambience.felt_at = t;
             let feet = self.me.pos - phys::up(&self.world, self.me.pos) * 0.25;
             let under = BLOCKS.get(self.world.block(self.world.block_at(feet)));
             self.ambience.feel(under.is_some_and(|d| d.sound == "grass" || d.sound == "plant"));
         }
-        let life = if title || cf != 0 { 0.0 } else { self.ambience.life };
+        let life = if live { self.ambience.life } else { 0.0 };
         let birds = crate::ambience::birds(day, here.temp, here.rain, life, air, room);
         if let Some(at) = self.ambience.bird(birds, dt, p.pos, p.up, p.fwd) {
             self.audio.play("bird", Some(at), 1.0, 1.0, false);

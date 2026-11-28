@@ -12,12 +12,12 @@ const WALK: f64 = 4.3;
 /// `air` how much the air carries; `room` how closed in the head is (`audio::room`'s share, 1 in a cave).
 pub fn birds(day: f32, temp: f32, rain: f32, life: f32, air: f32, room: f32) -> f32 {
     let chorus = day + 1.5 * 4.0 * day * (1.0 - day);
-    0.2 * chorus * ramp(temp, 0.0, 8.0) * dry(rain) * life * air * (1.0 - room)
+    0.2 * chorus * ramp(temp, 0.0, 8.0) * dry(rain) * life * air * (1.0 - room.clamp(0.0, 1.0))
 }
 
 /// The crickets' loudness (the held row `crickets`): warm nights over growing ground.
 pub fn crickets(day: f32, temp: f32, rain: f32, life: f32, air: f32, room: f32) -> f32 {
-    0.5 * (1.0 - ramp(day, 0.1, 0.5)) * ramp(temp, 10.0, 18.0) * dry(rain) * life * air * (1.0 - room)
+    0.5 * (1.0 - ramp(day, 0.1, 0.5)) * ramp(temp, 10.0, 18.0) * dry(rain) * life * air * (1.0 - room.clamp(0.0, 1.0))
 }
 
 /// The wind's gusts: 1 in a calm, swinging slowly round 1 the harder it blows (`blow` m/s), never quieter than
@@ -74,11 +74,11 @@ impl Ambience {
     /// Whether a bird calls this frame at `rate` a second (`birds`), and where: 10 to 30 m off round the head,
     /// a few metres up (in the trees). `up` and `fwd` the head's.
     pub fn bird(&mut self, rate: f32, dt: f64, ear: DVec3, up: DVec3, fwd: DVec3) -> Option<DVec3> {
-        if rate <= 0.001 {
+        if !(rate > 0.001) {
             self.next = 0.0;
             return None;
         }
-        self.next -= dt;
+        self.next = self.next.min(30.0) - dt;
         if self.next > 0.0 {
             return None;
         }
@@ -158,6 +158,12 @@ mod tests {
         // 600 s at 0.5 a second
         assert!((240..360).contains(&n), "{n}");
         assert_eq!(a.bird(0.0, 1.0, ear, up, fwd), None);
+        assert_eq!(a.bird(f32::NAN, 1.0, ear, up, fwd), None);
+        // a wait drawn at a trickle is cut short once the birds wake (the review of 0268)
+        let mut b = Ambience::default();
+        b.bird(0.002, 0.1, ear, up, fwd);
+        b.bird(0.002, 0.1, ear, up, fwd);
+        assert!((0..60 * 40).any(|_| b.bird(1.0, 1.0 / 60.0, ear, up, fwd).is_some()));
     }
 
     #[test]
