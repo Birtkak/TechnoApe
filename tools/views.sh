@@ -13,7 +13,7 @@ mkdir -p out/views
 view() {
   local name=$1 allowed=$2 args=$3 t0=$SECONDS line
   # (the full gate gives each view longer: it shares the PC with every test binary, and two at a time took 255 s)
-  line=$(timeout ${VIEW_TIMEOUT:-240} ${TECHNOAPE:-target/release/technoape.exe} run=stand $args shot=out/views/$name.png baseline=tests/views/$name.png 2>out/views/$name.err | tail -1)
+  line=$(timeout ${VIEW_TIMEOUT:-240} ${TECHNOAPE:-target/release/technoape.exe} run=stand gen=${PIN_GEN:-23} $args shot=out/views/$name.png baseline=tests/views/$name.png 2>out/views/$name.err | tail -1)
   [ -n "$line" ] && [ "${line:0:1}" = "{" ] || line="took $((SECONDS - t0)) s; stderr's end: $(tail -c 200 out/views/$name.err | tr '\n|' '  ')"
   echo "$name|$allowed|$args|$line" >out/views/$name.row
 }
