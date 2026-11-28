@@ -5,8 +5,26 @@ use crate::world::{cave_quads, fold, generate_raw, metal_quads, pidx, skirt, riv
 use glam::{DQuat, DVec3, IVec3, Vec4};
 use crate::clutter::Still;
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::Arc;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
+
+type Job = Box<dyn FnOnce() + Send>;
+
+/// The mesh jobs sent and not started: each one `rayon::spawn` runs the first an edit asked for (`Slot::hurry`),
+/// else the first sent. The choice is made as a worker starts, so an edit's remesh never waits for the queue, only
+/// for the jobs already running, and the queue can be long enough to keep the workers busy through a fast flight.
+#[derive(Default)]
+struct Jobs {
+    urgent: VecDeque<Job>,
+    rest: VecDeque<Job>,
+}
+
+impl Jobs {
+    fn take(&mut self) -> Option<Job> {
+        self.urgent.pop_front().or_else(|| self.rest.pop_front())
+    }
+}
 
 
 #[derive(Clone, Copy)]
@@ -311,6 +329,7 @@ fn sampling(world: &World, b: Block, levels: u32) -> Vec<Key> {
 pub struct Streamer {
     slots: Slots,
     tx: Sender<JobResult>,
+    jobs: Arc<Mutex<Jobs>>,
     rx: Receiver<JobResult>,
     pub inflight: usize,
     pub alloc: Alloc,
@@ -492,6 +511,7 @@ impl Streamer {
         Streamer {
             slots: Slots::default(),
             tx,
+            jobs: Default::default(),
             rx,
             inflight: 0,
             alloc: Alloc::new(cap),
@@ -944,6 +964,7 @@ impl Streamer {
                     continue; // requested by both traversals, or a kept look-ahead request that is done
                 }
                 s.inflight = true;
+                let hurry = s.hurry();
                 self.inflight += 1;
                 let version = s.want_v;
                 // the edits are gathered on the worker from shared maps: the frame thread only looks them up (ADR 0109)
@@ -980,7 +1001,7 @@ impl Streamer {
                 // that a far chunk's sea covers them and a far tile's coarse copy is drawn over it (ADR 0250)
                 let wet = if 1 << k.level <= TILE { world.water.wet_tiles(k.body, k.face, k.base().x, k.base().y, k.span()) } else { Vec::new() };
                 let queued = Instant::now();
-                rayon::spawn(move || {
+                let job: Job = Box::new(move || {
                     let t = Instant::now();
                     let wait_us = (t - queued).as_secs_f32() * 1e6;
                     let mut edits = snap.edits();
@@ -1024,6 +1045,16 @@ impl Streamer {
                     }
                     let clim = if mesh.is_some() { crate::clutter::chunk_climate(body, k) } else { 0 };
                     let _ = tx.send(JobResult { key: k, version, mesh, us: t.elapsed().as_secs_f64() * 1e6, wait_us, clim });
+                });
+                let mut q = self.jobs.lock().unwrap();
+                if hurry { q.urgent.push_back(job) } else { q.rest.push_back(job) }
+                drop(q);
+                let jobs = self.jobs.clone();
+                rayon::spawn(move || {
+                    let job = jobs.lock().unwrap().take();
+                    if let Some(job) = job {
+                        job();
+                    }
                 });
             }
         }
@@ -1193,6 +1224,24 @@ impl Streamer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A worker takes an edit's job before the ones sent ahead of it, and the rest in the order sent.
+    #[test]
+    fn a_worker_takes_an_edits_job_first() {
+        let ran = Arc::new(Mutex::new(Vec::new()));
+        let job = |n: u32| -> Job {
+            let ran = ran.clone();
+            Box::new(move || ran.lock().unwrap().push(n))
+        };
+        let mut q = Jobs::default();
+        q.rest.push_back(job(1));
+        q.rest.push_back(job(2));
+        q.urgent.push_back(job(3));
+        while let Some(j) = q.take() {
+            j();
+        }
+        assert_eq!(*ran.lock().unwrap(), [3, 1, 2]);
+    }
 
     #[test]
     fn a_model_block_is_not_meshed() {

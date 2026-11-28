@@ -678,11 +678,11 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         horizon: args.get("horizon", 1) == 1,
         prefetch_s: args.get("prefetch", 0.5),
         // the queue is refilled once a frame: 4 a worker (about 8 ms of meshing) left them idle the rest of a slow
-        // frame, and a /goto's ground came in at half speed (bug 2026-11-25_19-56-57). 8 a worker keeps them busy
-        // through a 15 ms frame; more would load faster still (16: 3.2 s against 4.2 s at the bug's place), but an
-        // edit's remesh waits in rayon's queue behind every job in flight (`Slot::hurry` orders only what is not yet
-        // sent): about 7 ms behind 80 while the ground loads, 14 ms behind 160
-        max_inflight: args.get("inflight", threads * 8),
+        // frame, and a /goto's ground came in at half speed (bug 2026-11-25_19-56-57). 8 a worker (about 3 ms of
+        // meshing) still left them idle most of a frame in a fast flight: at 300 m/s and detail 8 some 7,000 chunks
+        // missing, against none at 32 a worker (2026-11-28). An edit's remesh no longer waits behind the queue: a
+        // worker takes it first (`stream::Jobs`)
+        max_inflight: args.get("inflight", threads * 32),
     };
     let cap: u32 = args.get("quad_cap_m", QUAD_CAP_M) * 1_000_000;
     let mut streamer = Streamer::new(&world, cap, opts);
