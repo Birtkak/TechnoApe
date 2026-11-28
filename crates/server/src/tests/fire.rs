@@ -1,4 +1,4 @@
-//! Fire that spreads (ADR ????) on the server: what sets it going, and the edits everyone is told.
+//! Fire that spreads (ADR 0286) on the server: what sets it going, and the edits everyone is told.
 use super::*;
 use glam::IVec3;
 

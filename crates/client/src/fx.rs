@@ -729,7 +729,7 @@ struct P {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Handle(pub u32);
 
-/// Burning cells that play the fire's flames (fire that spreads, ADR ????).
+/// Burning cells that play the fire's flames (fire that spreads, ADR 0286).
 pub const BURNING_FX: usize = 16;
 /// Within this many metres of the camera.
 pub const BURNING_M: f64 = 64.0;

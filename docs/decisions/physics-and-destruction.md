@@ -126,7 +126,7 @@ bombs that break apart, the melt taken from the chamber, fire on what a hot one 
 
 ## Fire
 
-### Fire spreads [ADR ????, 2026-11-28]
+### Fire spreads [ADR 0286, 2026-11-28]
 The developer (2026-11-28): fire that spreads, "lava setting a tree ablaze"; simple and readable but real, things
 burn because they burn, no Vintage Story depth. A block row that burns has `burns` (seconds alight) and `catches`
 (the chance a second a burning neighbour lights it): logs 75 s / 0.05 and leave `ash` (id 271, loose, falls),

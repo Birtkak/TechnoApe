@@ -29,7 +29,7 @@ pub const STARVE: u32 = (10.0 / phys::DT) as u32;
 pub const CHOKE: u32 = (1.0 / phys::DT) as u32;
 /// Steps between points of health the liquid metal sea takes from feet in it (draft the metal sea): 0.1 s.
 pub const BURN: u32 = 6;
-/// Steps between points of health a burning cell takes from feet in or on it (fire that spreads, ADR ????): 0.3 s.
+/// Steps between points of health a burning cell takes from feet in or on it (fire that spreads, ADR 0286): 0.3 s.
 pub const FIRE_BURN: u32 = 3 * BURN;
 /// Breath comes back from none to full in this many seconds of air (needs.md).
 pub const BREATHE_S: f64 = 2.0;

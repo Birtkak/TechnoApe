@@ -38,7 +38,7 @@
 # through to a shadow, 0..1); unnamed ones are the broadleaf's 1.7, 0.35, 0, 1, 1, 0.5.
 # `hangs` (not solid, does not fall; ADR 0117): placed only on a solid block under it or beside it, never in water;
 # when the last one goes it drops as itself. `flame`: a fire, out under water held or placed (no light, no flame).
-# `burns` (0..600 s) and `catches` (0..1), together: it burns (fire that spreads, ADR ????): a cell alight burns that
+# `burns` (0..600 s) and `catches` (0..1), together: it burns (fire that spreads, ADR 0286): a cell alight burns that
 # long, and a burning neighbour sets it alight by that chance a second, more upwards and downwind; `ash`: the block a
 # burnt-out cell leaves (air when none). `radiates`: the C its flame shows the felt temperature's rays (the fire).
 
@@ -1831,7 +1831,7 @@ sound = "grass"
 model = "dead crop"
 colour = [0.45, 0.38, 0.22]
 
-# Fire that spreads (ADR ????, crates/engine/src/fire.rs): a burning cell is this block. The server keeps what
+# Fire that spreads (ADR 0286, crates/engine/src/fire.rs): a burning cell is this block. The server keeps what
 # burns in it and till when; burnt out it is the fuel's `ash` (or air), doused by water or rain the fuel again.
 # Not loose: digging a fire puts it out and gives nothing. Its flame radiates at 800 C to the felt temperature.
 [[block]]

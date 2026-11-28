@@ -271,7 +271,7 @@ pub(crate) struct App {
     pub(crate) sky: crate::weather::Sky,
     /// Rain and snow round the camera, lightning and thunder (ADR 0076).
     pub(crate) fall: crate::weather::Fall,
-    /// The flames on the burning cells nearest the camera (fire that spreads, ADR ????).
+    /// The flames on the burning cells nearest the camera (fire that spreads, ADR 0286).
     pub(crate) burning: crate::fx::Burning,
     /// Health and hunger as the server last told them (ADR 0040), the lowest health seen, when each last fell
     /// and from what (the lost cells flash), and how this player died while it is dead.

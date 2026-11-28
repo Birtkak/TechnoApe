@@ -1,4 +1,4 @@
-//! Server: fire that spreads (ADR ????, `engine::fire`): what sets cells alight, and the fires' tick through the edits.
+//! Server: fire that spreads (ADR 0286, `engine::fire`): what sets cells alight, and the fires' tick through the edits.
 use super::*;
 use engine::fire;
 use engine::recipes::RECIPES;

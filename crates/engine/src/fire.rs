@@ -1,4 +1,4 @@
-//! Fire that spreads (ADR ????): a burning cell is the `fire` block, kept with what burns in it and till when. Only
+//! Fire that spreads (ADR 0286): a burning cell is the `fire` block, kept with what burns in it and till when. Only
 //! burning cells are stepped, each once a second on its own tick of the second, and never more than `CAP` burn at
 //! once. A burning cell sets a neighbour that burns (`Def::catches`) alight by chance, three times likelier upwards
 //! and less downwards, more downwind; burnt out it leaves its fuel's ash (or air), water beside it or rain on it
