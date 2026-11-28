@@ -299,9 +299,17 @@ A **bloomery** (clay over stone) reaches 1,400 °C, and only charcoal's fire tak
 or iron pebbles come out as iron ingots; iron never melts in it (1,538 °C), so iron tools are made at the
 workbench, not cast.
 
-**Coming:** the kiln and blast furnace, fire that spreads from block to block (it is designed:
-about a minute a block of dry wood, and a forest can burn down), and rain that puts fires out. Depth:
-[`decisions/items-and-crafting.md`](decisions/items-and-crafting.md).
+**Fire spreads** because things burn. Wood, leaves, plants and what is built of wood burn, each for its
+own time: a log about 75 s, leaving ash, leaves about 10 s. A burning cell lights a neighbour that burns by
+that block's chance a second, three times likelier upwards and more downwind, so a tree goes up from its
+foot and a forest fire runs before the wind. Lava beside a tree sets it alight in seconds; a campfire only
+lights what hangs right over it, and rarely. Water beside a fire, or rain on one open to the sky, puts it
+out. Only burning cells are worked, at most 2,048 at once, and every chance comes from the seed, so a replay
+burns the same way. Standing in fire hurts, and its flame warms the felt temperature.
+
+**Coming:** the kiln and blast furnace, lightning that sets fires. Depth:
+[`decisions/items-and-crafting.md`](decisions/items-and-crafting.md),
+[`decisions/physics-and-destruction.md`](decisions/physics-and-destruction.md) ("Fire spreads").
 
 ---
 

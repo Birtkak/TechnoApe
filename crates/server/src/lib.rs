@@ -36,6 +36,7 @@ mod chests;
 mod roles;
 mod furnaces;
 mod gas;
+mod fire;
 mod tiles;
 mod water;
 mod replay;
@@ -493,6 +494,9 @@ pub struct Server {
     gas: engine::gas::Gas,
     gas_sources: Vec<(engine::liquid::Col, i32, f64)>,
     gas_sent: bool,
+    /// The cells burning (fire that spreads, ADR ????), and the cells a fire tool was struck on this tick.
+    burning: engine::fire::Fires,
+    struck: Vec<Block>,
     /// The height tiles asked of a worker (`warm_tiles`) by (body, face, x, y), and the tick each was asked.
     tiles_asked: FxMap<(u8, u8, i32, i32), u64>,
     /// What happened this tick (`engine::events`, ADR 0149), in the order the tick's systems pushed it;

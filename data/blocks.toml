@@ -38,6 +38,9 @@
 # through to a shadow, 0..1); unnamed ones are the broadleaf's 1.7, 0.35, 0, 1, 1, 0.5.
 # `hangs` (not solid, does not fall; ADR 0117): placed only on a solid block under it or beside it, never in water;
 # when the last one goes it drops as itself. `flame`: a fire, out under water held or placed (no light, no flame).
+# `burns` (0..600 s) and `catches` (0..1), together: it burns (fire that spreads, ADR ????): a cell alight burns that
+# long, and a burning neighbour sets it alight by that chance a second, more upwards and downwind; `ash`: the block a
+# burnt-out cell leaves (air when none). `radiates`: the C its flame shows the felt temperature's rays (the fire).
 
 [[block]]
 id = 0
@@ -190,6 +193,9 @@ colour = [0.33, 0.26, 0.20]
 [[block]]
 id = 14
 name = "log"
+burns = 75.0
+catches = 0.05
+ash = "ash"
 hardness = 2.0
 tool = "axe"
 loose = true
@@ -201,6 +207,8 @@ wood = true
 [[block]]
 id = 15
 name = "spruce leaves"
+burns = 10.0
+catches = 0.3
 see = "cutout"
 fluff = { size = 1.2, push = 0.22, droop = 0.35, long = 1.4, light = 0.35 }
 hardness = 0.3
@@ -214,6 +222,8 @@ pattern = "leaves"
 [[block]]
 id = 16
 name = "broadleaf leaves"
+burns = 10.0
+catches = 0.3
 see = "cutout"
 hardness = 0.3
 tool = "axe"
@@ -234,6 +244,8 @@ colour = [0.38, 0.28, 0.18]
 [[block]]
 id = 17
 name = "jungle leaves"
+burns = 10.0
+catches = 0.3
 see = "cutout"
 fluff = { size = 2.0, push = 0.4, droop = 0.25, long = 1.4 }
 hardness = 0.3
@@ -247,6 +259,8 @@ pattern = "leaves"
 [[block]]
 id = 18
 name = "acacia leaves"
+burns = 10.0
+catches = 0.3
 see = "cutout"
 fluff = { size = 1.9, push = 0.25, dense = 0.8, light = 0.65 }
 hardness = 0.3
@@ -269,6 +283,8 @@ colour = [0.25, 0.50, 0.22]
 [[block]]
 id = 20
 name = "shrub"
+burns = 6.0
+catches = 0.4
 see = "cutout"
 fluff = { size = 1.4, push = 0.2, droop = 0.1 }
 hardness = 0.3
@@ -289,6 +305,8 @@ colour = [0.36, 0.30, 0.20]
 [[block]]
 id = 21
 name = "reed"
+burns = 6.0
+catches = 0.4
 see = "cutout"
 fluff = { size = 1.68, push = 0.35, droop = 0, long = 1, dense = 1, light = 0.7 }
 hardness = 0.2
@@ -1149,6 +1167,9 @@ amount = 0.35
 [[block]]
 id = 206
 name = "birch log"
+burns = 75.0
+catches = 0.05
+ash = "ash"
 wood = true
 hardness = 2.0
 tool = "axe"
@@ -1162,6 +1183,8 @@ colour2 = [0.20, 0.18, 0.16]
 [[block]]
 id = 207
 name = "birch leaves"
+burns = 10.0
+catches = 0.3
 fluff = { size = 1.5, push = 0.3, dense = 0.9, light = 0.6 }
 see = "cutout"
 hardness = 0.3
@@ -1179,6 +1202,9 @@ colour = [0.38, 0.28, 0.18]
 [[block]]
 id = 208
 name = "oak log"
+burns = 75.0
+catches = 0.05
+ash = "ash"
 wood = true
 hardness = 2.0
 tool = "axe"
@@ -1191,6 +1217,8 @@ contrast = 1.6
 [[block]]
 id = 209
 name = "oak leaves"
+burns = 10.0
+catches = 0.3
 fluff = { light = 0.45 }
 see = "cutout"
 hardness = 0.3
@@ -1208,6 +1236,9 @@ colour = [0.38, 0.28, 0.18]
 [[block]]
 id = 210
 name = "pine log"
+burns = 75.0
+catches = 0.05
+ash = "ash"
 wood = true
 hardness = 2.0
 tool = "axe"
@@ -1220,6 +1251,8 @@ contrast = 1.6
 [[block]]
 id = 211
 name = "pine leaves"
+burns = 10.0
+catches = 0.3
 fluff = { size = 1.2, push = 0.22, droop = 0.35, long = 1.4, light = 0.35 }
 see = "cutout"
 hardness = 0.3
@@ -1233,6 +1266,9 @@ pattern = "leaves"
 [[block]]
 id = 212
 name = "willow log"
+burns = 75.0
+catches = 0.05
+ash = "ash"
 wood = true
 hardness = 2.0
 tool = "axe"
@@ -1245,6 +1281,8 @@ contrast = 1.6
 [[block]]
 id = 213
 name = "willow leaves"
+burns = 10.0
+catches = 0.3
 fluff = { size = 1.0, push = 0.15, droop = 1.0, long = 2.5, light = 0.6 }
 see = "cutout"
 hardness = 0.3
@@ -1262,6 +1300,9 @@ colour = [0.38, 0.28, 0.18]
 [[block]]
 id = 214
 name = "palm log"
+burns = 75.0
+catches = 0.05
+ash = "ash"
 wood = true
 hardness = 2.0
 tool = "axe"
@@ -1274,6 +1315,8 @@ contrast = 1.6
 [[block]]
 id = 215
 name = "palm leaves"
+burns = 10.0
+catches = 0.3
 fluff = { size = 1.2, push = 0.3, droop = 0.6, long = 3.0, light = 0.6 }
 see = "cutout"
 hardness = 0.3
@@ -1287,6 +1330,8 @@ pattern = "leaves"
 [[block]]
 id = 216
 name = "bamboo"
+burns = 40.0
+catches = 0.08
 wood = true
 hardness = 1.0
 tool = "axe"
@@ -1298,6 +1343,8 @@ pattern = "rings"
 [[block]]
 id = 217
 name = "bamboo leaves"
+burns = 10.0
+catches = 0.3
 fluff = { size = 1.0, push = 0.25, droop = 0.2, long = 2.2, light = 0.65 }
 see = "cutout"
 hardness = 0.3
@@ -1313,6 +1360,8 @@ pattern = "leaves"
 [[block]]
 id = 218
 name = "workbench"
+burns = 50.0
+catches = 0.08
 window = "workbench"
 model = "workbench"
 hardness = 2.5
@@ -1504,6 +1553,8 @@ amount = 0.18
 [[block]]
 id = 241
 name = "planks"
+burns = 50.0
+catches = 0.08
 hardness = 2.0
 tool = "axe"
 loose = true
@@ -1515,6 +1566,8 @@ pattern = "planks"
 [[block]]
 id = 242
 name = "chair"
+burns = 50.0
+catches = 0.08
 model = "chair"
 seat = true
 hardness = 1.5
@@ -1528,6 +1581,8 @@ pattern = "planks"
 [[block]]
 id = 243
 name = "table"
+burns = 50.0
+catches = 0.08
 model = "table"
 hardness = 2.0
 tool = "axe"
@@ -1540,6 +1595,8 @@ pattern = "planks"
 [[block]]
 id = 244
 name = "wooden door"
+burns = 50.0
+catches = 0.08
 was = ["door"]
 model = "door"
 opens = "open wooden door"
@@ -1555,6 +1612,8 @@ pattern = "planks"
 [[block]]
 id = 245
 name = "open wooden door"
+burns = 50.0
+catches = 0.08
 was = ["open door"]
 solid = false
 model = "open door"
@@ -1572,6 +1631,8 @@ pattern = "planks"
 [[block]]
 id = 246
 name = "wooden door top"
+burns = 50.0
+catches = 0.08
 model = "door"
 opens = "open wooden door top"
 drops = "wooden door"
@@ -1586,6 +1647,8 @@ pattern = "planks"
 [[block]]
 id = 247
 name = "open wooden door top"
+burns = 50.0
+catches = 0.08
 solid = false
 model = "open door"
 opens = "wooden door top"
@@ -1620,6 +1683,8 @@ pattern = "bricks"
 [[block]]
 id = 249
 name = "chest"
+burns = 50.0
+catches = 0.08
 window = "chest"
 model = "chest"
 hardness = 2.5
@@ -1644,3 +1709,36 @@ sound = "stone"
 colour = [0.58, 0.36, 0.26]
 colour2 = [0.36, 0.22, 0.16]
 pattern = "bricks"
+
+# Fire that spreads (ADR ????, crates/engine/src/fire.rs): a burning cell is this block. The server keeps what
+# burns in it and till when; burnt out it is the fuel's `ash` (or air), doused by water or rain the fuel again.
+# Not loose: digging a fire puts it out and gives nothing. Its flame radiates at 800 C to the felt temperature.
+[[block]]
+id = 270
+name = "fire"
+see = "cutout"
+flame = true
+hardness = 0.3
+tool = "shovel"
+sound = "plant"
+radiates = 800.0
+colour = [1.0, 0.52, 0.12]
+colour2 = [0.85, 0.22, 0.04]
+colour3 = [1.0, 0.86, 0.36]
+pattern = "leaves"
+amount = 0.55
+light = [1.6, 0.8, 0.3]
+
+# what a burnt-out log leaves: a soft grey heap that falls like sand
+[[block]]
+id = 271
+name = "ash"
+hardness = 0.3
+tool = "shovel"
+loose = true
+falls = true
+sound = "dust"
+colour = [0.42, 0.41, 0.40]
+colour2 = [0.30, 0.29, 0.28]
+colour3 = [0.56, 0.55, 0.53]
+pattern = "speckle"

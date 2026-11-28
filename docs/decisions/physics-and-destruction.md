@@ -124,6 +124,33 @@ client draws a hot bomb's glow and smoke trail with the `lava bomb` group of `da
 until it cools or is gone. Wire and save: nothing new (a body, its cells told again once as it cools). Not yet:
 bombs that break apart, the melt taken from the chamber, fire on what a hot one lands on, harm to players.
 
+## Fire
+
+### Fire spreads [ADR ????, 2026-11-28]
+The developer (2026-11-28): fire that spreads, "lava setting a tree ablaze"; simple and readable but real, things
+burn because they burn, no Vintage Story depth. A block row that burns has `burns` (seconds alight) and `catches`
+(the chance a second a burning neighbour lights it): logs 75 s / 0.05 and leave `ash` (id 271, loose, falls),
+leaves 10 s / 0.3, shrub and reed 6 s / 0.4, bamboo 40 s / 0.08, planks, the workbench, chest, chair, table and
+doors 50 s / 0.08. Soil (grass blocks too), stone, sand, water and metal do not burn. A burning cell is the new
+block `fire` (id 270: solid, cutout, light 1.6/0.8/0.3, `radiates` 800 C to the felt temperature's rays); the server
+(`engine::fire::Fires`) keeps each one's fuel and the tick it burns out (its time a quarter either way), in a
+`BTreeMap` by cell. Each burning cell is stepped once a second on its own tick: burnt out it is its fuel's ash or
+air; water in a cell beside or over it, or rain open to the sky (no opaque block in the 32 over it; a chance of
+rain mm/h / 40 a second, the live air's rain), puts it out and gives the fuel back; otherwise each neighbour that
+burns catches by its `catches` times 3 upwards, 0.3 downwards, and sideways 1 + 0.15 per m/s of wind along the way
+(at least 0.25). What sets it going: lava (the surfaces near players the gas already finds, ADR 0257) beside or under
+a cell, 10 times its `catches` a second; a burning open fire (a campfire) the cell right over it only, 0.05 times
+(leaves hung over it in about a minute, a wall beside it never); the bow drill struck on a block that burns. Every
+chance is a hash of the seed, the tick and the cell; at most `CAP` (2048) burn, a new cell catching only as one
+goes out. Feet in or on a fire lose a point every 0.3 s (lava's 0.1 s). The client draws the fire's flames and
+smoke on the 16 burning cells nearest the camera within 64 m, chosen once a second; the rest glow by their light.
+Wire and save: nothing new, a burning cell is an edit; a save keeps the fire blocks but not their fuel, so after a
+load each burns 30 s more, to air.
+Alternatives rejected: a burning flag on the cell (no room in the edits, a new wire and save field); one fire
+block per fuel (the fuel kept beside it is enough); scanning for flammable blocks near heat (only burning cells are
+stepped). Not yet: lightning that strikes the ground (the client's is a picture only), a lava bomb that lands hot
+lighting what it hits (its splash is lava, which does), smoke as a gas, charred blocks.
+
 ## No longer holds
 
 (Nothing yet.)

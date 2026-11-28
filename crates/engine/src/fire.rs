@@ -1,0 +1,195 @@
+//! Fire that spreads (ADR ????): a burning cell is the `fire` block, kept with what burns in it and till when. Only
+//! burning cells are stepped, each once a second on its own tick of the second, and never more than `CAP` burn at
+//! once. A burning cell sets a neighbour that burns (`Def::catches`) alight by chance, three times likelier upwards
+//! and less downwards, more downwind; burnt out it leaves its fuel's ash (or air), water beside it or rain on it
+//! open to the sky puts it out and gives the fuel back. Every chance is a hash of the seed, the tick and the cell, so
+//! a replay and a save carried on burn alike.
+use crate::blocks::{AIR, BLOCKS};
+use crate::world::{mix, Block, World};
+use glam::{DVec3, IVec3};
+use std::collections::BTreeMap;
+
+/// The most cells that burn at once: a forest fire burns on, a new cell catching only as an old one goes out.
+pub const CAP: usize = 2048;
+/// Ticks a step: each burning cell is stepped once in that many ticks, on its own one (a second at 20 Hz).
+pub const STEP: u64 = crate::net::TICK_HZ as u64;
+/// How much likelier the cell over a fire catches than one beside it, and the one under it.
+pub const UP: f64 = 3.0;
+pub const DOWN: f64 = 0.3;
+/// Beside a fire: each m/s of wind along the way to the neighbour adds this share, the least share `LEE`.
+pub const WIND: f64 = 0.15;
+pub const LEE: f64 = 0.25;
+/// Rain, mm an hour, that puts a burning cell open to the sky out with a chance of one a second.
+pub const RAIN_OUT: f64 = 40.0;
+/// Cells looked up over a burning one for a roof that keeps the rain off (an opaque block; leaves do not).
+pub const ROOF: i32 = 32;
+/// A cell that burnt when a save was loaded: what it burns is not kept, so it burns this long more, to air.
+pub const LOADED_S: f64 = 30.0;
+
+/// A burning cell: its fuel (the block a doused one is again) and the tick it burns out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Burn {
+    pub fuel: u16,
+    pub until: u64,
+}
+
+type K = (u8, u8, i32, i32, i32);
+fn key(b: Block) -> K {
+    (b.body, b.face, b.pos.x, b.pos.y, b.pos.z)
+}
+fn unkey(k: K) -> Block {
+    Block { body: k.0, face: k.1, pos: IVec3::new(k.2, k.3, k.4) }
+}
+
+/// A number in 0..1 from the seed, the tick, a cell and what is asked of it.
+fn roll(seed: i32, tick: u64, b: Block, what: u64) -> f64 {
+    let h = mix(seed as u32 as u64 ^ mix(tick ^ mix(key_hash(key(b)) ^ mix(what))));
+    (h >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// The `fire` block's id.
+pub fn id() -> u16 {
+    static ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("fire"));
+    *ID
+}
+
+/// The chance a second block `m` catches beside a fire, 0 for one that does not burn.
+pub fn catches(m: u16) -> f64 {
+    BLOCKS.get(m).map_or(0.0, |d| d.catches as f64)
+}
+
+/// The six cells beside b on its face (none across a face's edge, none under layer 0), +z (up) first.
+pub fn beside(w: &World, b: Block) -> impl Iterator<Item = Block> {
+    let n = w.bodies[b.body as usize].n;
+    [IVec3::Z, IVec3::NEG_Z, IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y]
+        .into_iter()
+        .map(move |d| Block { pos: b.pos + d, ..b })
+        .filter(move |c| c.pos.x >= 0 && c.pos.y >= 0 && c.pos.x < n && c.pos.y < n && c.pos.z >= 0)
+}
+
+/// The cells that burn now.
+#[derive(Default, Debug)]
+pub struct Fires {
+    burning: BTreeMap<K, Burn>,
+    /// Whether the world's fire blocks were taken in (once, at the first step: a loaded save's fires burn on).
+    scanned: bool,
+}
+
+impl Fires {
+    pub fn len(&self) -> usize {
+        self.burning.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.burning.is_empty()
+    }
+    pub fn get(&self, b: Block) -> Option<Burn> {
+        self.burning.get(&key(b)).copied()
+    }
+
+    /// Sets cell b alight if what it holds burns and fewer than `CAP` burn: (cell, was, fire) for the edits.
+    pub fn light(&mut self, w: &mut World, b: Block, seed: i32, tick: u64) -> Option<(Block, u16, u16)> {
+        let m = w.block(b);
+        let d = BLOCKS.get(m).filter(|d| d.burns > 0.0)?;
+        if self.burning.len() >= CAP || !w.loaded(b.body as usize) {
+            return None;
+        }
+        // its time, a quarter either way
+        let secs = d.burns as f64 * (0.75 + 0.5 * roll(seed, 0, b, 1));
+        self.burning.insert(key(b), Burn { fuel: m, until: tick + (secs * crate::net::TICK_HZ).round() as u64 });
+        w.set_block(b, id());
+        Some((b, m, id()))
+    }
+
+    /// Each of `cells` that burns set alight by the chance `heat` times its `catches` (a second's: lava beside
+    /// it, a campfire under it).
+    pub fn heat(&mut self, w: &mut World, cells: &[Block], heat: f64, seed: i32, tick: u64) -> Vec<(Block, u16, u16)> {
+        let mut out = Vec::new();
+        for &c in cells {
+            let p = catches(w.block(c)) * heat;
+            if p > 0.0 && roll(seed, tick, c, 2) < p {
+                out.extend(self.light(w, c, seed, tick));
+            }
+        }
+        out
+    }
+
+    /// One tick of the fires: the cells whose tick of the second this is are stepped (burnt out, put out, or
+    /// spreading). `air(b)` is the rain on cell b, mm an hour, and the wind there, world m/s. The edits, as
+    /// (cell, was, now), in the order made.
+    pub fn step(&mut self, w: &mut World, seed: i32, tick: u64, air: &dyn Fn(&World, Block) -> (f64, DVec3)) -> Vec<(Block, u16, u16)> {
+        let fire = id();
+        if !self.scanned {
+            self.scanned = true;
+            let mut found: Vec<Block> = w.edits.iter().flat_map(|(k, cells)| cells.iter().filter(|(_, m)| **m == fire).map(move |(p, _)| Block { body: k.body, face: k.face, pos: *p })).collect();
+            found.sort_by_key(|b| key(*b));
+            for b in found {
+                if self.burning.len() >= CAP {
+                    break;
+                }
+                let secs = LOADED_S * (0.75 + 0.5 * roll(seed, 0, b, 1));
+                self.burning.entry(key(b)).or_insert(Burn { fuel: AIR, until: tick + (secs * crate::net::TICK_HZ).round() as u64 });
+            }
+        }
+        let due: Vec<(K, Burn)> = self.burning.iter().filter(|(k, _)| key_hash(**k) % STEP == tick % STEP).map(|(k, b)| (*k, *b)).collect();
+        let mut out = Vec::new();
+        let mut catch = Vec::new();
+        for (k, burn) in due {
+            let b = unkey(k);
+            if !w.loaded(b.body as usize) {
+                continue;
+            }
+            // dug or built over: no longer a fire
+            if w.block(b) != fire {
+                self.burning.remove(&k);
+                continue;
+            }
+            let wet = beside(w, b).filter(|c| c.pos.z >= b.pos.z).any(|c| w.water_surface(w.block_centre(c)).is_some());
+            let (rain, wind) = air(w, b);
+            let rained = !wet && rain > 0.0 && roll(seed, tick, b, 3) < rain / RAIN_OUT && open_sky(w, b);
+            if wet || rained || tick >= burn.until {
+                self.burning.remove(&k);
+                let now = if tick >= burn.until && !wet && !rained { BLOCKS.get(burn.fuel).and_then(|d| d.ash).unwrap_or(AIR) } else { burn.fuel };
+                w.set_block(b, now);
+                out.push((b, fire, now));
+                continue;
+            }
+            let at = w.block_centre(b);
+            for (n, c) in beside(w, b).enumerate() {
+                let p = catches(w.block(c));
+                if p == 0.0 {
+                    continue;
+                }
+                let way = match c.pos.z - b.pos.z {
+                    1 => UP,
+                    -1 => DOWN,
+                    _ => (1.0 + WIND * wind.dot((w.block_centre(c) - at).normalize_or_zero())).max(LEE),
+                };
+                if roll(seed, tick, b, 8 + n as u64) < p * way {
+                    catch.push(c);
+                }
+            }
+        }
+        for c in catch {
+            if !self.burning.contains_key(&key(c)) {
+                out.extend(self.light(w, c, seed, tick));
+            }
+        }
+        out
+    }
+}
+
+fn key_hash(k: K) -> u64 {
+    mix((k.0 as u64) << 56 ^ (k.1 as u64) << 48 ^ (k.2 as u32 as u64)) ^ mix((k.3 as u32 as u64) << 32 ^ k.4 as u32 as u64)
+}
+
+/// Whether rain reaches cell b: no opaque block in the `ROOF` cells over it.
+pub fn open_sky(w: &World, b: Block) -> bool {
+    (1..=ROOF).all(|dz| {
+        let m = w.block(Block { pos: b.pos + IVec3::Z * dz, ..b });
+        !(BLOCKS.solid(m) && BLOCKS.opaque(m))
+    })
+}
+
+#[cfg(test)]
+#[path = "fire_tests.rs"]
+mod tests;
