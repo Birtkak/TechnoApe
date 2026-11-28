@@ -188,8 +188,12 @@ const FACES: [([f32; 3], [f32; 3], [f32; 3], [f32; 3]); 6] = [
 ];
 
 /// A model's quads at rest in its cell's metres: (corner, width edge, height edge, normal, colour), from what
-/// `Loaded::new` meshed (the quads `vs_model` draws).
-pub fn model_quads(m: &crate::models::Loaded) -> Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3])> {
+/// `Loaded::new` meshed (the quads `vs_model` draws); made once a model (0.18 ms for the crucible's 5,896).
+pub fn model_quads(m: &crate::models::Loaded) -> &[(Vec3, Vec3, Vec3, Vec3, [u8; 3])] {
+    m.rest.get_or_init(|| rest_quads(m))
+}
+
+fn rest_quads(m: &crate::models::Loaded) -> Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3])> {
     let rest = m.model.pose(None, 0.0);
     let mut out = Vec::new();
     for (k, qs) in m.quads.iter().enumerate() {
@@ -249,7 +253,9 @@ pub fn draw(c: &mut Canvas, cam: &Cam, g: &Guide, scene: &Scene, highlights: &[[
         let tint = |c: [u8; 3], warm: f32| c.map(|v| v as f32).map(|v| v + (255.0 - v) * lit).zip3([warm * 60.0, warm * 25.0, 0.0]).map(|(v, w)| (v + w).min(255.0) as u8);
         if let Some(m) = model_of(id) {
             let warm = if scene.states.contains_key(&cell) { 0.5 + 0.5 * (clock * 11.0).sin().abs() } else { 0.0 };
-            for (o, eu, ev, n, col) in model_quads(m) {
+            // (all of them, two-sided: a model's turned parts and its quads under a pixel, widened, make a cull by
+            // the normal change pixels; the review of 2026-11-28)
+            for &(o, eu, ev, n, col) in model_quads(m) {
                 c.quad(cam, base + o, eu, ev, n, &|_, _| Some(tint(col, warm)));
             }
             if scene.states.contains_key(&cell) {
@@ -265,6 +271,10 @@ pub fn draw(c: &mut Canvas, cam: &Cam, g: &Guide, scene: &Scene, highlights: &[[
                 continue;
             }
             let (pic, tone) = if k == 2 { (paint[0].as_ref(), top) } else { (paint[1].as_ref(), side) };
+            // a face turned away is hidden by the cube's own near faces, unless a cutout's holes show it
+            if Vec3::from(*n).dot(cam.e) <= 0.0 && !paint.iter().flatten().any(|p| p.iter().any(|q| q[3] == 0)) {
+                continue;
+            }
             let tex = |s: f32, t: f32| -> Option<[u8; 3]> {
                 let (i, j) = ((s * 16.0) as usize, (t * 16.0) as usize);
                 match pic {
