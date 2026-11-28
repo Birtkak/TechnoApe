@@ -291,7 +291,7 @@ impl Herds {
         let awake: Vec<Site> = self.sites.iter().filter(|(_, h)| tick.saturating_sub(h.near) <= SLEEP_TICKS && !h.animals.is_empty()).map(|(s, _)| *s).collect();
         let first = if awake.is_empty() { 0 } else { tick as usize % awake.len() };
         // those that took fright this tick: where, and which way they run (ADR 0269)
-        let mut fright: Vec<(DVec3, DVec3)> = Vec::new();
+        let mut fright: Vec<(DVec3, DVec3, u16)> = Vec::new();
         for s in awake[first..].iter().chain(&awake[..first]) {
             let herd = self.sites.get_mut(s).expect("an awake site");
             for a in &mut herd.animals {
@@ -307,7 +307,7 @@ impl Herds {
                     move_on(world, a, kind, dt, tick);
                 }
                 if was != Mind::Flee && a.mind == Mind::Flee {
-                    fright.push((a.p.pos, a.go));
+                    fright.push((a.p.pos, a.go, a.kind));
                 }
                 // a charging biter next to a player bites, at most every BITE_EVERY
                 if a.mind == Mind::Charge && kind.bite > 0 {
@@ -326,11 +326,12 @@ impl Herds {
                 dead.clear();
             }
         }
-        // the mates near one that took fright run with it, the same way, silent, whatever site they are in (ADR 0269)
+        // the mates near one that took fright (its own kind) run with it, the same way, silent, whatever site they
+        // are in (ADR 0269)
         if !fright.is_empty() {
             for s in &awake {
                 for a in self.sites.get_mut(s).expect("an awake site").animals.iter_mut() {
-                    if let Some((_, go)) = fright.iter().find(|(at, _)| (a.p.pos - *at).length() < ALARM).filter(|_| !matches!(a.mind, Mind::Flee | Mind::Charge)) {
+                    if let Some((_, go, _)) = fright.iter().find(|(at, _, k)| *k == a.kind && (a.p.pos - *at).length() < ALARM).filter(|_| !matches!(a.mind, Mind::Flee | Mind::Charge)) {
                         (a.mind, a.until, a.go) = (Mind::Flee, tick + 60 + (a.id as u64 % 41), *go);
                     }
                 }
@@ -348,7 +349,8 @@ impl Herds {
     /// A noise at `at` (a player's dig or place, ADR 0269): every calm animal within `STARTLE` flinches and flees
     /// from it, the nearest of each herd crying out.
     pub fn startle(&mut self, world: &World, at: DVec3, tick: u64) {
-        for herd in self.sites.values_mut() {
+        // (a sleeping site is not stepped: it is left as it is, the review of 0269)
+        for herd in self.sites.values_mut().filter(|h| tick.saturating_sub(h.near) <= SLEEP_TICKS) {
             let mut first: Option<(usize, f64)> = None;
             for (k, a) in herd.animals.iter_mut().enumerate() {
                 let d = (a.p.pos - at).length();

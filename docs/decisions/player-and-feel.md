@@ -745,6 +745,15 @@ Replaces: 0036's eclipse rows on `nav::next_eclipse` and the playtest set-ups (l
 - Luna's chunk tree: roots come from the power of two in its columns (1664 is 13 x 128): kept, no column count near 3.7
   has a small odd part; a root grid that can coarsen past the power of two is a follow-up [0041].
 
+### Idle: a resting breath, animals looking about [0270, 2026-11-28]
+Standing still, the first-person head rises and falls with a slow breath: 2.5 mm either way, a breath every 4.2 s, a
+third of that sideways at half the rate, faded out as the walk's bob comes in (`body.rs`, under the Head bob
+setting). A standing animal with nobody to watch (ADR 0269) looks about: held turns of its neck 3 to 8 s long, half
+straight ahead and the rest 0.3 to 0.9 radians either way, from a hash of its id and the hold's number
+(`watch::glance`), eased like the watch. Other players' figures get no idle glance: their head shows where their
+player looks.
+Open: a figure's idle beyond its clip (weight shifts); ears and tails.
+
 ## No longer holds
 
 - 0209's look worked out on each client alone, from the universe's seed and the player's name, never sent or

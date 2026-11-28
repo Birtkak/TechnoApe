@@ -20,6 +20,9 @@ const DIP_FROM: f64 = 3.0;
 const PANT_AFTER: f64 = 10.0;
 const PANT_HZ: f64 = 2.0;
 const PANT_HEAVE: f64 = 0.006;
+/// A resting breath: seconds a breath, and the head's rise and fall, m (ADR 0270).
+const REST_BREATH_S: f64 = 4.2;
+const REST_HEAVE: f64 = 0.0025;
 
 /// The camera's offset from the eye: along the eye's up and to its right, in metres.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -46,6 +49,8 @@ pub(crate) struct Body {
     sprint_t: f64,
     tired: f64,
     pant_ph: f64,
+    /// The resting breath's clock, seconds (ADR 0270).
+    rest_t: f64,
 }
 
 impl Body {
@@ -80,6 +85,15 @@ impl Body {
             let w = std::f64::consts::TAU * self.t;
             up += 0.004 * cold * ((16.0 * w).sin() * 0.7 + (23.0 * w).sin() * 0.3);
             side += 0.003 * cold * ((19.0 * w).sin() * 0.6 + (11.0 * w).sin() * 0.4);
+        }
+        // standing still the head rises and falls with a slow breath, a few millimetres, gone as the walk comes in
+        // (ADR 0270)
+        let still = (1.0 - self.amp).clamp(0.0, 1.0);
+        if still > 0.0 && on_ground {
+            self.rest_t += dt;
+            let w = std::f64::consts::TAU * self.rest_t / REST_BREATH_S;
+            up += REST_HEAVE * still * w.sin();
+            side += REST_HEAVE * 0.3 * still * (0.5 * w).sin();
         }
         let k = scale.clamp(0.0, 1.0);
         Offset { up: up * k, side: side * k }
@@ -130,10 +144,15 @@ mod tests {
     }
 
     #[test]
-    fn standing_still_in_mild_air_the_head_is_still() {
+    fn standing_still_in_mild_air_the_head_only_breathes() {
+        // a slow breath of about 5 mm, a breath every 4 s or so (ADR 0270), and nothing more
         let mut b = Body::default();
-        let o = run(&mut b, 2.0, 0.0, 0.0, true, Some(15.0));
-        assert!(o.iter().all(|o| o.up.abs() < 1e-3 && o.side.abs() < 1e-3), "{:?}", o.last());
+        let o = run(&mut b, 8.4, 0.0, 0.0, true, Some(15.0));
+        let (lo, hi) = o.iter().fold((f64::MAX, f64::MIN), |(l, h), o| (l.min(o.up), h.max(o.up)));
+        assert!(hi - lo > 0.004 && hi - lo < 0.006, "{}", hi - lo);
+        let cross = o.windows(2).filter(|w| (w[0].up < 0.0) != (w[1].up < 0.0)).count();
+        assert!((3..=5).contains(&cross), "two breaths: {cross}");
+        assert!(o.iter().all(|o| o.side.abs() < 1e-3));
     }
 
     #[test]
@@ -162,7 +181,7 @@ mod tests {
         let mut b = Body::default();
         run(&mut b, 0.2, 0.0, -1.5, false, None);
         let o = run(&mut b, 0.5, 0.0, 0.0, true, None);
-        assert!(o.iter().all(|o| o.up.abs() < 1e-3), "a step down is not a landing");
+        assert!(o.iter().all(|o| o.up.abs() < 3e-3), "a step down is not a landing (the resting breath's millimetres aside)");
     }
 
     #[test]
