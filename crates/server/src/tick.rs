@@ -353,6 +353,8 @@ impl Server {
                     Recv::Msg(ToServer::Dig(at)) => self.dig(i, at),
                     Recv::Msg(ToServer::Drink(at)) => self.hold_drink(i, at),
                     Recv::Msg(ToServer::Hand(k)) => self.clients[i].hand = k.min(items::HOTBAR as u8 - 1),
+                    // a hoe or a crop's item in hand tills or plants (simple farming, ADR 0285)
+                    Recv::Msg(ToServer::Strike(at)) if self.farms(i) => self.farm(i, at, &mut changed),
                     Recv::Msg(ToServer::Strike(at)) => self.strike(i, at),
                     Recv::Msg(ToServer::Eat) => self.eat(i),
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
@@ -482,6 +484,8 @@ impl Server {
         let moving: Vec<u32> = rigid.list.iter().filter(|b| !b.asleep || was.contains(&b.id)).map(|b| b.id).collect();
         rigid.settle(&mut self.world, &mut changed);
         self.world.rigid = rigid;
+        // the crops grow, or die (simple farming, ADR 0285)
+        self.grow(&mut changed);
         // loose blocks wake where this tick's edits changed the world, then fall and slide (ADR 0079), through
         // a player too: `live` takes the breath of one buried to the eyes
         for (b, _) in &changed {
@@ -522,6 +526,7 @@ impl Server {
             self.events.push(Event::Edit { at: b, was: m, now: AIR, by: None });
             self.knock_off(b, m);
         }
+        self.note_crops(&changed);
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
         let players = self.herd_players();
         let t = self.herds.clock;

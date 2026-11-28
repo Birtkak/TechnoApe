@@ -269,6 +269,11 @@ warn their herd-mates. A hurt boar charges. When nobody is near, the herd sleeps
 animal has drifted to where it would have grazed in the meantime, worked out from the time gone rather than
 stepped through it.
 
+**Farming.** Wild potatoes and carrots lie rarely where the climate suits each. A hoe tills dirt into
+farmland; a potato or carrot planted on it grows a stage at a time, by a roll every 10 s, only in its own seasons
+(potatoes spring and autumn, carrots spring and summer), so the two can be alternated. Air colder or warmer than
+the crop lives in kills it. The stages are blocks, so saves and replays keep them like any edit.
+
 **Coming:** plants that grow, spread and can be felled, breeding, and hostile creatures. Depth:
 [`design/creatures.md`](design/creatures.md), [`decisions/plants-and-creatures.md`](decisions/plants-and-creatures.md).
 

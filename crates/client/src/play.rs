@@ -500,6 +500,8 @@ impl App {
             // hand, before a pick-up, a drink, a pour, a strike or a place against it
             // a fire tool on a furnace lights it (ADR 0283), before its window opens
             "R" if self.kindle_target().is_some() => self.strike(),
+            // a hoe on dirt or grass tills it, a potato or a carrot on farmland plants it (simple farming)
+            "R" if self.farm_target().is_some() => self.strike(),
             "R" if self.use_target().is_some() => self.use_block(),
             // an animal aimed at: the dig button hits it (ADR 0211); the server judges reach and the wait
             "L" if self.aim_animal.is_some() => self.link.send(ToServer::Hit(self.aim_animal.unwrap())),
@@ -1679,6 +1681,23 @@ impl App {
         (rock && !self.hammer && self.hand_tool()?.prospects().is_some()).then_some(hit)
     }
 
+    /// The block the thing in hand farms (simple farming, the server's `farm`): dirt or grass a hoe tills, farmland
+    /// a crop's item is planted on; the cell over it open, within `REACH`. Before eating: a potato aimed at
+    /// farmland is planted, aimed elsewhere eaten.
+    pub(crate) fn farm_target(&self) -> Option<Block> {
+        let st = self.inv.get(self.slot).copied().flatten()?;
+        let (hit, _) = self.aim.filter(|_| !self.hammer && !self.bucket && self.dead.is_none())?;
+        let m = self.world.block(hit);
+        let fits = if engine::items::tool(Some(st)).is_some_and(|t| t.tills()) {
+            engine::farm::tillable(m)
+        } else {
+            engine::items::ITEMS.get(st.item)?.crop.is_some() && m == BLOCKS.id(engine::farm::FARMLAND)
+        };
+        let near = self.world.block_centre(hit).distance(self.me.pos) <= engine::net::REACH;
+        let open = self.world.block(Block { pos: hit.pos + glam::IVec3::Z, ..hit }) == AIR;
+        (fits && near && open).then_some(hit)
+    }
+
     /// The furnace aimed at within `BENCH_REACH` that the fire tool in hand (the bow drill) would light (ADR 0283): not
     /// burning (`World::fires`), and a tinder in the pack or in its fuel slot as last seen. Else the place button opens
     /// its window as with anything else in hand.
@@ -1701,8 +1720,8 @@ impl App {
         // or of a prospecting tool (ADR 0138): the server's answer brings its knock
         let prospect = self.prospect_target();
         let wait = if prospect.is_some() { engine::items::PROSPECT_WAIT_S } else { engine::items::KNAP_WAIT_S };
-        let kindle = self.kindle_target();
-        let Some(hit) = prospect.or(kindle).or(self.knap_target()).filter(|_| now - self.struck >= wait + 1.0 / engine::net::TICK_HZ) else { return };
+        let (kindle, farm) = (self.kindle_target(), self.farm_target());
+        let Some(hit) = prospect.or(kindle).or(farm).or(self.knap_target()).filter(|_| now - self.struck >= wait + 1.0 / engine::net::TICK_HZ) else { return };
         self.struck = now;
         // the slot in hand first: a press in the same frame as a change of slot strikes with the new one
         if self.hand_sent != Some(self.slot) {
@@ -1711,10 +1730,11 @@ impl App {
         }
         self.link.send(ToServer::Strike(hit));
         let m = self.world.block(hit);
-        // the drill's light: sparks (the fire itself comes with the server's word)
-        self.fx.play(fx::id(if kindle.is_some() { "sparks" } else { "knap" }), &fx::At::cell(&self.world, hit, m));
+        // the drill's light: sparks (the fire itself comes with the server's word); a till or a plant: a puff of the soil
+        self.fx.play(fx::id(if kindle.is_some() { "sparks" } else if prospect.is_none() && farm.is_some() { "place" } else { "knap" }), &fx::At::cell(&self.world, hit, m));
         self.struck_at = self.world.block_centre(hit);
-        if prospect.is_none() {
+        // (a till or a plant is heard as the server's edit)
+        if prospect.is_none() && farm.is_none() {
             self.audio.play("knap", Some(self.struck_at), 1.0, 1.0, false);
         }
         self.swung(now);

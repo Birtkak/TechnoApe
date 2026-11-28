@@ -6,6 +6,7 @@ mod looks;
 mod spectator;
 mod bodies;
 mod fire;
+mod farm;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {
     let (tx, rx) = channel();
@@ -6405,12 +6406,15 @@ fn melting_casting_crafting_and_eating_keep_the_matter() {
 
 /// The wind sea (ADR 0255): a baked world's open sea carries waves from the air's wind from the first second (the
 /// field spun up to its rest state), the same on two servers of the same ticks, and a client is sent the cells
-/// near it, quantised (Hs in 4 cm, the peak period in 0.1 s, the direction in 256ths of a turn).
+/// near it, quantised (Hs in 4 cm, the peak period in 0.1 s, the direction in 256ths of a turn). On a world of
+/// generation 22, the wind by the bands: under the forces (ADR 0264) this small planet's air is near calm (1.1 m/s at
+/// most), under the wind the viscosity takes faster than it gives (about 1.2 m/s), so no sea at all.
 #[test]
 fn the_wind_sea_is_sent_to_the_clients_near_it() {
     let (tx, rx) = channel();
-    let mut s = Server::baked(256, 128, 5, rx);
-    let mut t = Server::baked(256, 128, 5, channel().1);
+    let gen = engine::world::WATER_CYCLE;
+    let mut s = Server::baked_warp(256, 128, 5, 0.0, gen, rx);
+    let mut t = Server::baked_warp(256, 128, 5, 0.0, gen, channel().1);
     let (c, sv) = local();
     tx.send(sv).unwrap();
     // past its rest state's laying, to a round's sending tick: the sea steps every WAVE_TICKS, so it stands as sent

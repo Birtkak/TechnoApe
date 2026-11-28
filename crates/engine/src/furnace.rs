@@ -448,8 +448,8 @@ mod tests {
     fn a_bronze_cast_is_chosen_by_its_shape_and_the_metal_picks_the_row() {
         let top = crucible().top;
         let shapes: Vec<&str> = RECIPES.shapes(top).iter().map(|w| w.shape.as_deref().unwrap()).collect();
-        assert_eq!(shapes, ["pick head", "axe head", "shovel head", "knife blade", "hammer head", "saw blade"]);
-        assert_eq!(RECIPES.casts(top).count(), 11);
+        assert_eq!(shapes, ["pick head", "axe head", "shovel head", "knife blade", "hammer head", "saw blade", "hoe head"]);
+        assert_eq!(RECIPES.casts(top).count(), 13);
         for (metal, head) in [("bronze ingot", "bronze pick head"), ("copper ingot", "copper pick head")] {
             let mut f = holding(&[(IN, metal, 5), (MOULD, "clay mould", 1), (FUEL, "oak log", 1)]);
             f.choice = Some("cast pick head".into());
@@ -547,7 +547,7 @@ mod tests {
     fn a_cast_needs_the_mould_and_the_choice_and_keeps_the_mould() {
         let (ingot, head, mould) = (id("copper ingot"), id("copper pick head"), id("clay mould"));
         let casts: Vec<(&str, u16, u16)> = RECIPES.shapes(crucible().top).iter().map(|w| (ITEMS.name(w.out.0), w.input.1, w.mould.unwrap())).collect();
-        assert_eq!(casts, [("copper pick head", 2, mould), ("copper axe head", 2, mould), ("copper shovel head", 1, mould), ("copper knife blade", 1, mould), ("copper hammer head", 3, mould), ("copper saw blade", 2, mould)]);
+        assert_eq!(casts, [("copper pick head", 2, mould), ("copper axe head", 2, mould), ("copper shovel head", 1, mould), ("copper knife blade", 1, mould), ("copper hammer head", 3, mould), ("copper saw blade", 2, mould), ("copper hoe head", 1, mould)]);
         let pick = RECIPES.works.iter().find(|w| w.out.0 == head).unwrap();
         let mut led = std::collections::BTreeMap::new();
         let mut f = with([(IN, "copper ingot", 5), (FUEL, "oak log", 1)]);
