@@ -51,6 +51,8 @@ pub struct Loaded {
     pub bounds: [Vec3; 2],
     /// Its pictures for the inventory (ADR 0113): a slot's, and the ape's large one (`FIGURE` only).
     pub pictures: [Option<crate::sprite::Sprite>; 2],
+    /// Its quads at rest, made the first time a guide's diorama draws it (`guide::model_quads`).
+    pub rest: std::sync::OnceLock<Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3])>>,
 }
 
 impl Loaded {
@@ -117,7 +119,7 @@ impl Loaded {
         if bounds[0].x > bounds[1].x {
             bounds = [Vec3::ZERO; 2];
         }
-        Loaded { name, model, life, quads, scale: 1.0, boxes, bounds, pictures: [None, None] }
+        Loaded { name, model, life, quads, scale: 1.0, boxes, bounds, pictures: [None, None], rest: Default::default() }
     }
 }
 
@@ -1293,7 +1295,7 @@ mod tests {
         }
         let (model, life) = parse_life("furnace.toml", &text, &p, &|_| true, &|_| true).unwrap();
         assert_eq!(life.states.iter().find(|s| s.name == "working").unwrap().effects.is_empty(), !effects);
-        Loaded { name: "furnace".into(), model, life, quads: Vec::new(), scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default() }
+        Loaded { name: "furnace".into(), model, life, quads: Vec::new(), scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default() }
     }
 
     /// The furnace working on the planet for a second, then `change` done to the models, then 30 s more: the
@@ -1398,7 +1400,7 @@ mod tests {
         let cell = w.block_at(b.spawn * (b.height(b.spawn) + 0.1));
         let mut m = Models::new(&crate::Args([("models".to_string(), "no/such/folder".to_string())].into_iter().collect()));
         let parts = (0..model.parts.len()).map(|_| (0, 1)).collect();
-        m.list = vec![(Loaded { name: "boar".into(), quads: vec![Vec::new(); model.parts.len()], model, life, scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default() }, parts)];
+        m.list = vec![(Loaded { name: "boar".into(), quads: vec![Vec::new(); model.parts.len()], model, life, scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default() }, parts)];
         for (bad, why) in [("ape", "no creature 'ape'"), ("boar:fast", "metres a second")] {
             let e = m.spawn_from(bad, row, cell).unwrap_err();
             assert!(e.contains(why), "{bad}: {e}");

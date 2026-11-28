@@ -218,6 +218,30 @@ pub(crate) fn others_lamps(world: &World, others: &[engine::net::Player], me: u3
 mod lamp_tests {
     use super::*;
 
+    /// The rects every placeable block's cube takes in a 32 px slot with its painting (the creative list's
+    /// cost, ADR 0233), and the texels they cover (what it took before a side's runs were merged); by hand.
+    #[test]
+    #[ignore]
+    fn cube_rects_of_every_block() {
+        let set = engine::textures::load(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/textures")), &engine::blocks::BLOCKS);
+        let (placed, _, _) = place(rows_of(set), TEX_LAYERS);
+        let first = |f: &Option<engine::textures::Face>| f.as_ref().and_then(|f| match (f.fine, f.variants.len()) { (true, 4..) => Some(halve(&f.variants[..4])), (true, _) => None, _ => f.variants.first().copied() });
+        *PAINTING.write().unwrap() = placed.iter().filter(|((_, q), _, _)| *q == 0).map(|((id, _), p, _)| (*id, [first(&p.faces[0]), first(&p.faces[1])])).collect();
+        let (mut rects, mut cubes, mut texels) = (0, 0, 0);
+        for d in engine::blocks::BLOCKS.placeable() {
+            let (colour, side, pattern) = shown(d, (0.0, 0.0));
+            let pt = painting(d);
+            let mut p = crate::hud::Paint::new(1920.0, 1080.0);
+            crate::hud::cube(&mut |x, y, w, h, c, g| p.rect(x, y, w, h, c, g), 0.0, 0.0, 32.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]);
+            // a top texel is one rect u high
+            let u = p.out.iter().map(|r| (r.xy[1] - r.xy[3]).abs()).fold(f32::MAX, f32::min) * 1080.0 / 2.0;
+            texels += crate::hud::tests::texels(&p.out, u, 1080.0);
+            rects += p.out.len();
+            cubes += 1;
+        }
+        println!("{cubes} cubes, {rects} rects for {texels} texels, {:.0} a cube", rects as f64 / cubes as f64);
+    }
+
     #[test]
     fn the_lamps_of_effects_and_models_count_against_the_cap() {
         let lamp = |d: f64| (0u8, DVec3::X * d, [1.0f32; 3]);

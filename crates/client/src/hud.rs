@@ -1037,19 +1037,29 @@ pub fn cube(rect: &mut dyn FnMut(f32, f32, f32, f32, [f32; 4], u32), x: f32, y: 
     for i in 0..n {
         // the two sides, column by column down from the top's lower edges
         let fringe = 2 + (noise(i, 99, 1) * 3.0) as u32;
-        for k in 0..n {
-            for (face, cx, cy, shade) in [
-                (1, x + i as f32 * u, y + nf / 2.0 * u + (i as f32 + 1.0) * u / 2.0, 0.78),
-                (2, x + (nf + i as f32) * u, y + nf * u - i as f32 * u / 2.0, 0.56),
-            ] {
-                // grass hangs two to four texels over a grass block's sides
-                let c = if pattern == 1 && k < fringe { top } else { side };
-                let c = match painted[1] {
-                    Some(p) => pixel(p, i, k, shade),
-                    None => Some(paint(c, noise(i, k, face), shade)),
-                };
-                let Some(c) = c else { continue };
-                rect(cx, cy + k as f32 * u, u, u, c, 0);
+        for (face, cx, cy, shade) in [
+            (1, x + i as f32 * u, y + nf / 2.0 * u + (i as f32 + 1.0) * u / 2.0, 0.78),
+            (2, x + (nf + i as f32) * u, y + nf * u - i as f32 * u / 2.0, 0.56),
+        ] {
+            // a run of texels of one colour down the column is one rect (the sides' columns never overlap, so
+            // the order does not matter): a painted cube's 512 side rects were most of 130k uploaded a frame
+            let mut run: Option<(u32, [f32; 4])> = None;
+            for k in 0..=n {
+                let c = (k < n).then(|| {
+                    // grass hangs two to four texels over a grass block's sides
+                    let c = if pattern == 1 && k < fringe { top } else { side };
+                    match painted[1] {
+                        Some(p) => pixel(p, i, k, shade),
+                        None => Some(paint(c, noise(i, k, face), shade)),
+                    }
+                }).flatten();
+                if let Some((k0, c0)) = run {
+                    if c == Some(c0) {
+                        continue;
+                    }
+                    rect(cx, cy + k0 as f32 * u, u, (k - k0) as f32 * u, c0, 0);
+                }
+                run = c.map(|c| (k, c));
             }
         }
     }
@@ -1377,7 +1387,7 @@ const DROP: [&str; 28] = [
 ];
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use engine::edit::Kind;
 
@@ -1577,16 +1587,22 @@ mod tests {
         assert!(p.out.iter().all(|r| r.colour[3] <= 0.5 + 1e-6), "half faded in");
     }
 
+    /// The texels `rs` cover, a texel `u` px high on a screen `h` px high (a side's run of one colour is one rect).
+    pub(crate) fn texels(rs: &[Rect], u: f32, h: f32) -> usize {
+        rs.iter().map(|r| ((r.xy[1] - r.xy[3]).abs() * h / 2.0 / u).round() as usize).sum()
+    }
+
     #[test]
     fn a_block_s_cube_fills_its_square_in_three_shades() {
         let mut p = Paint::new(100.0, 100.0);
         let mut rect = |x: f32, y: f32, w: f32, h: f32, c: [f32; 4], g: u32| p.rect(x, y, w, h, c, g);
         cube(&mut rect, 10.0, 10.0, 32.0, [0.2, 0.8, 0.2], [0.5, 0.3, 0.1], 1, 1.0, [None; 2]);
-        // 64 texels a face on three faces; a grass block: green on top and hanging over the brown sides
-        assert_eq!(p.out.len(), 3 * 64);
+        // 64 texels a face on three faces (a side's runs of one colour one rect); a grass block: green on top and
+        // hanging over the brown sides
+        assert_eq!(texels(&p.out, 2.0, 100.0), 3 * 64);
         let green = |r: &&Rect| r.colour[1] > r.colour[0];
         assert_eq!(p.out[..64].iter().filter(green).count(), 64, "the top is grass");
-        let sides = p.out[64..].iter().filter(green).count();
+        let sides = texels(&p.out[64..].iter().filter(green).copied().collect::<Vec<_>>(), 2.0, 100.0);
         assert!((2 * 8 * 2..=2 * 8 * 4).contains(&sides), "two to four rows of grass over each side: {sides}");
         let tones: std::collections::HashSet<u32> = p.out[..64].iter().map(|r| (r.colour[1] * 1000.0) as u32).collect();
         assert!(tones.len() >= 3, "the top in at least three tones");
@@ -1608,7 +1624,8 @@ mod tests {
             let mut p = Paint::new(400.0, 400.0);
             let mut rect = |x: f32, y: f32, w: f32, h: f32, c: [f32; 4], g: u32| p.rect(x, y, w, h, c, g);
             cube(&mut rect, 10.0, 10.0, size, [0.5; 3], [0.5; 3], 0, 1.0, [Some(&red), Some(&blue)]);
-            assert_eq!(p.out.len(), 3 * n, "size {size}");
+            let u = if size > 32.0 { 5.0 } else { 1.0 };
+            assert_eq!(texels(&p.out, u, 400.0), 3 * n, "size {size}");
             let tops = &p.out[..n];
             assert!(tops.iter().all(|r| r.colour[0] > 0.4 && r.colour[2] < 0.1), "size {size}: the top is the red painting");
             assert!(tops.iter().any(|r| r.colour[0] > 0.9) && tops.iter().any(|r| r.colour[0] < 0.6), "size {size}: in both its reds");
@@ -1620,7 +1637,7 @@ mod tests {
         let mut p = Paint::new(400.0, 400.0);
         let mut rect = |x: f32, y: f32, w: f32, h: f32, c: [f32; 4], g: u32| p.rect(x, y, w, h, c, g);
         cube(&mut rect, 10.0, 10.0, 32.0, [0.2, 0.8, 0.2], [0.5; 3], 0, 1.0, [Some(&empty), None]);
-        assert_eq!(p.out.len(), 2 * 256, "the sides only");
+        assert_eq!(texels(&p.out, 1.0, 400.0), 2 * 256, "the sides only");
     }
 
     #[test]
@@ -1838,10 +1855,11 @@ mod tests {
     /// ADR 0114 second round: a painting's empty texels are holes in the cube (leaves), not its tone.
     #[test]
     fn a_cutout_paintings_holes_stay_open_in_the_cube() {
+        // texels drawn: a cube of 40 px at 16 texels a face is a texel 1 px high
         let count = |px: &engine::textures::Pixels| {
-            let mut n = 0;
-            cube(&mut |_, _, _, _, _, _| n += 1, 0.0, 0.0, 40.0, [0.3; 3], [0.3; 3], 0, 1.0, [Some(px), Some(px)]);
-            n
+            let mut p = Paint::new(400.0, 400.0);
+            cube(&mut |x, y, w, h, c, g| p.rect(x, y, w, h, c, g), 0.0, 0.0, 40.0, [0.3; 3], [0.3; 3], 0, 1.0, [Some(px), Some(px)]);
+            texels(&p.out, 1.0, 400.0)
         };
         let full = [[40, 120, 30, 255]; 256];
         let mut holed = full;
