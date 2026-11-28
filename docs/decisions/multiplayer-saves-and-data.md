@@ -382,6 +382,12 @@ From the audit of 2026-11-19 (a sleeping laptop stayed online for ever; one clie
 - Open: an admin from a password or a token on a public server (names are claimed by whoever says them first);
   creative's grid and the build hammer are refused through the mode, not each by role.
 
+## Everyone an operator for now [0271, 2026-11-28]
+- The developer's call (2026-11-28): OP on for everyone automatically, until they say to switch it back for a full
+  playthrough. `technoape-server` sets `Server::admin_all` true unless started with `roles=1`, which brings back
+  0262's operators-only play. The console's `op`/`deop`/`ops` and `<save>.ops` stay and still work under `roles=1`.
+- Rejected: writing every name into `<save>.ops` on join (it would leave them operators after the switch back).
+
 ## Open
 
 - `Body::col_caves` cost at real cave counts: bucket caves by face and tile and cache spans per column; sea over open
