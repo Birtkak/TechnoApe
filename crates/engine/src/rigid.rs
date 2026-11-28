@@ -66,7 +66,8 @@ pub struct Rigid {
     pub idle: f64,
     #[serde(skip)]
     pub shape: Option<Shape>,
-    /// Where and how turned the body was when its still spell began (`CREEP`): not kept, a load starts a spell.
+    /// Where and how turned the body was when its still spell began (`CREEP`). Not kept: a body loaded while it rocks
+    /// on the spot starts its spell again on its next tick, so it may sleep up to SLEEP_T later than it would have.
     #[serde(skip)]
     pub rest: (DVec3, DQuat),
 }
