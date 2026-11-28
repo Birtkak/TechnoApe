@@ -102,10 +102,11 @@ mod tests {
             assert_eq!(bytes(e.clone()), want, "{e:?}");
             assert_eq!(postcard::from_bytes::<Event>(&want).unwrap(), e);
         }
-        // the message is ToClient's last (22), after Marks: the 22 before it keep their bytes
+        // the message's tag, 25, after Fires (22) and Marks (24): moved on from 20, 21, 22 as variants were since
+        // put before them (2026-11-28); a new variant goes last
         let m = crate::net::ToClient::Events(vec![Event::Died { by: 7 }]);
-        assert_eq!(postcard::to_stdvec(&m).unwrap(), vec![22, 1, 6, 7]);
-        assert_eq!(postcard::to_stdvec(&crate::net::ToClient::Fires(vec![])).unwrap(), vec![20, 0]);
-        assert_eq!(postcard::to_stdvec(&crate::net::ToClient::Marks { death: None, home: None }).unwrap(), vec![21, 0, 0]);
+        assert_eq!(postcard::to_stdvec(&m).unwrap(), vec![25, 1, 6, 7]);
+        assert_eq!(postcard::to_stdvec(&crate::net::ToClient::Fires(vec![])).unwrap(), vec![22, 0]);
+        assert_eq!(postcard::to_stdvec(&crate::net::ToClient::Marks { death: None, home: None }).unwrap(), vec![24, 0, 0]);
     }
 }
