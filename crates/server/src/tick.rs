@@ -391,6 +391,7 @@ impl Server {
         }
         self.clients.retain(|c| !ghosts.contains(&c.player.id));
         self.benches();
+        self.warm_tiles();
         self.debt += self.dt;
         let steps = ((self.debt + 1e-9) / phys::DT) as u32;
         self.debt -= steps as f64 * phys::DT;

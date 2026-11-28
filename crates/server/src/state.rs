@@ -119,6 +119,7 @@ impl Server {
             gas: Default::default(),
             gas_sources: Vec::new(),
             gas_sent: false,
+            tiles_asked: Default::default(),
             events: Vec::new(),
             loads: Default::default(),
             looks: looks_listed(std::path::Path::new("data/models")),

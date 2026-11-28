@@ -804,6 +804,64 @@ mod tests {
         }
     }
 
+    /// `grid_cost`'s look-ups and a walking step on the baked 4 km planet the game plays (`run=sim`'s 50 players
+    /// took 40-60 us a step on the server, 2026-11-28; by hand, the bake cached in saves/bakes:
+    /// cargo test -p engine --profile play --lib baked_step_cost -- --ignored --nocapture).
+    #[test]
+    #[ignore]
+    fn baked_step_cost() {
+        let mut w = World::baked(6144, crate::bodies::moon_columns(6144), 1337);
+        let b = w.bodies[0].clone();
+        let at = b.spawn_point();
+        let u = up(&w, at);
+        let side = u.any_orthonormal_vector();
+        let n = 100_000;
+        let time = |f: &mut dyn FnMut(DVec3)| {
+            let t = std::time::Instant::now();
+            for k in 0..n {
+                f(at + side * (k % 97) as f64 * 0.13 + u * (1.0 + (k % 7) as f64 * 0.31));
+            }
+            t.elapsed().as_secs_f64() * 1e9 / n as f64
+        };
+        let ns = [
+            ("locate", time(&mut |p| { std::hint::black_box(b.locate((p - b.centre).normalize())); })),
+            ("grid_at", time(&mut |p| { std::hint::black_box(w.grid_at(p)); })),
+            ("block_at", time(&mut |p| { std::hint::black_box(w.block_at(p)); })),
+            ("blocked", time(&mut |p| { std::hint::black_box(blocked(&w, p)); })),
+            ("up", time(&mut |p| { std::hint::black_box(up(&w, p)); })),
+            ("pull", time(&mut |p| { std::hint::black_box(pull(&w, p)); })),
+            ("in_ground", time(&mut |p| { std::hint::black_box(in_ground(&w, p)); })),
+            ("cells", time(&mut |p| { std::hint::black_box(cells(&w, p).count()); })),
+            ("column_height", time(&mut |p| { std::hint::black_box(w.column_height(w.block_at(p))); })),
+            ("solid_under", time(&mut |p| { let k = w.block_at(p); std::hint::black_box(w.generated_solid_under(k, 900.0)); })),
+            ("edit", time(&mut |p| { std::hint::black_box(w.edit(w.block_at(p))); })),
+        ];
+        let mut pl = Player::at(at + u * 0.5, tangent(side, u, DVec3::X));
+        let t = std::time::Instant::now();
+        let steps = 20_000;
+        for k in 0..steps {
+            let f = (side * if k % 400 < 200 { 1.0 } else { -1.0 }).as_vec3().to_array();
+            step(&mut w, &mut pl, &Input { mv: [1.0, 0.0], fwd: f, jump: k % 50 == 0, ..Default::default() }, DT);
+        }
+        let cold = t.elapsed().as_secs_f64() * 1e9 / steps as f64;
+        // the same with the level-0 height tiles round the spawn built, as mesh jobs build them on a client
+        let g = w.block_at(at);
+        let (tx, ty) = (g.pos.x.div_euclid(crate::world::CS), g.pos.y.div_euclid(crate::world::CS));
+        let t = std::time::Instant::now();
+        for (dx, dy) in (-2..=2).flat_map(|a| (-2..=2).map(move |c| (a, c))) {
+            w.bodies[0].tile(g.face, 0, tx + dx, ty + dy);
+        }
+        let build = t.elapsed().as_secs_f64() * 1e3 / 25.0;
+        let blk = time(&mut |p| { std::hint::black_box(blocked(&w, p)); });
+        let mut pl = Player::at(at + u * 0.5, tangent(side, u, DVec3::X));
+        let t = std::time::Instant::now();
+        for k in 0..steps {
+            let f = (side * if k % 400 < 200 { 1.0 } else { -1.0 }).as_vec3().to_array();
+            step(&mut w, &mut pl, &Input { mv: [1.0, 0.0], fwd: f, jump: k % 50 == 0, ..Default::default() }, DT);
+        }
+        println!("baked_step_cost: {ns:?}, a step {cold:.0} ns; with tiles ({build:.2} ms a tile): blocked {blk:.0} ns, a step {:.0} ns", t.elapsed().as_secs_f64() * 1e9 / steps as f64);
+    }
+
     /// On the conformal grid a column near a cube corner is narrower than half a column of the old grid, and the
     /// box's cells past a face edge were one sample a cell of the face's own lattice carried on past the edge:
     /// half an old column out, which is the second column over there, so a wall in the first was walked into

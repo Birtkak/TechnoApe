@@ -6453,3 +6453,59 @@ fn a_recording_replays_its_roles() {
     assert_eq!(stone(&s), 2, "refused, then given as an operator");
     assert_eq!((r.diverged, stone(&r.server)), (None, 2), "replayed the same");
 }
+
+/// The near gas's lava found once a second (ADR 0257): a live crater's lake beside a player is its own square of
+/// columns, the same surfaces as asking every column of the lake (the reference here), which for 50 players held
+/// a tick 220 to 410 ms once a second (`run=sim`, 2026-11-28).
+#[test]
+fn lava_near_a_player_is_the_lakes_columns_within_reach() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked(768, 256, 2, rx);
+    let b = s.world.bodies[0].clone();
+    let c = b.craters().iter().find(|c| c.lake.is_some()).expect("a live crater with a lake").clone();
+    let (lake, (i, j)) = (c.lake.unwrap(), c.lake_cols[c.lake_cols.len() / 2]);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    l.send(ToServer::Hello { name: "ape".into() });
+    s.tick();
+    let stand = s.world.block_centre(Block { body: 0, face: c.face, pos: glam::IVec3::new(i, j, lake + 2) });
+    s.clients[0].phys.pos = stand;
+    let found: std::collections::BTreeSet<(i32, i32, i32)> = s.lava_near().iter().map(|(c, z, _)| (c.i(), c.j(), *z)).collect();
+    let g = s.world.ground();
+    let want: std::collections::BTreeSet<(i32, i32, i32)> = c
+        .lake_cols
+        .iter()
+        .filter(|&&(i, j)| {
+            let near = (s.world.block_centre(Block { body: 0, face: c.face, pos: glam::IVec3::new(i, j, lake) }) - stand).length() < 24.0;
+            near && engine::liquid::Ground::gaps(&g, engine::liquid::Col::new(0, c.face, i, j)).iter().any(|&(f, top)| lake >= f && lake < top)
+        })
+        .map(|&(i, j)| (i, j, lake))
+        .collect();
+    assert!(want.len() > 100, "a lake round the player: {}", want.len());
+    assert_eq!(found, want);
+}
+
+/// The height tiles round a player are built for the server's physics (`warm_tiles`): from a built tile a step's
+/// column look-ups are look-ups, not the bake worked out again (a walking step 13.3 against 4.4 us).
+#[test]
+fn the_tiles_round_a_player_are_built() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked(768, 256, 2, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    l.send(ToServer::Hello { name: "ape".into() });
+    s.tick();
+    let (bi, face, g) = s.world.grid_at(s.clients[0].phys.pos);
+    let (x, y) = ((g.x.floor() as i32).div_euclid(engine::world::CS), (g.y.floor() as i32).div_euclid(engine::world::CS));
+    let built = |s: &Server| s.world.bodies[bi].tile_if_built(face as u8, 0, x, y).is_some();
+    for _ in 0..200 {
+        if built(&s) {
+            break;
+        }
+        s.tick();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(built(&s), "the tile under the player");
+}

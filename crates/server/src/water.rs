@@ -280,15 +280,23 @@ impl Server {
         for s in &self.seas {
             let Some(waves) = &s.waves else { continue };
             let (b, bi) = (&self.world.bodies[s.body], s.body as u8);
+            // each cell's sea as sent, made once a round for the cells some client is near
+            let mut sent: Vec<Option<[u8; 3]>> = vec![None; waves.cells.len()];
             for c in &mut self.clients {
                 let me = DVec3::from_array(c.player.pos);
-                // shortcut: every cell of every sea is looked at for every client each round (perf-debt: the wind sea)
+                // shortcut: every cell of every sea is measured from every client each round (perf-debt: the wind
+                // sea); only those in range are looked up in what it was told (50 players' look-ups of all 30,000
+                // were 50 ms of a tick every 5 s, `run=sim` 2026-11-28)
                 let mut due: Vec<(u64, u32, [u8; 3])> = (0..waves.cells.len())
                     .filter_map(|k| {
-                        let d = (b.centre + waves.up[k] * b.radius).distance(me);
-                        let q = waves.sent(k);
+                        let d2 = (b.centre + waves.up[k] * b.radius).distance_squared(me);
+                        if d2 >= WAVE_RANGE * WAVE_RANGE {
+                            return None;
+                        }
+                        let d = d2.sqrt();
+                        let q = *sent[k].get_or_insert_with(|| waves.sent(k));
                         let told = c.waves.get(&(bi, waves.cells[k])).copied().unwrap_or([0; 3]);
-                        (d < WAVE_RANGE && engine::waves::Waves::moved(told, q)).then_some((d as u64, waves.cells[k], q))
+                        engine::waves::Waves::moved(told, q).then_some((d as u64, waves.cells[k], q))
                     })
                     .collect();
                 due.sort_unstable();

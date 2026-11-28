@@ -67,7 +67,7 @@ impl Server {
 
     /// The open surfaces of glowing fluid (lava) within `REACH` of a player: the place over each and its heat, C.
     /// shortcut: the tiles of the player's own face only, so lava over a face's edge from a player heats no air.
-    fn lava_near(&self) -> Vec<(engine::liquid::Col, i32, f64)> {
+    pub(crate) fn lava_near(&self) -> Vec<(engine::liquid::Col, i32, f64)> {
         let w = &self.world;
         let rows = engine::fluids::FLUIDS.now();
         let g = w.ground();
@@ -94,13 +94,17 @@ impl Server {
             let Some(lava) = rows.kind("lava") else { continue };
             for cr in body.craters().iter().filter(|cr| cr.face == at.face) {
                 let Some(lake) = cr.lake else { continue };
-                for &(i, j) in &cr.lake_cols {
+                // (within the player's square of columns first, as the stored lava's tiles: a lake's thousands of
+                // columns asked their gaps for each of 50 players were 220-410 ms of a tick once a second)
+                for &(i, j) in cr.lake_cols.iter().filter(|&&(i, j)| (i - at.pos.x).abs() <= r && (j - at.pos.y).abs() <= r) {
                     let col = engine::liquid::Col::new(at.body, at.face, i, j);
                     let b = Block { body: at.body, face: at.face, pos: IVec3::new(i, j, lake) };
+                    if out.contains_key(&(col, lake)) || !near(b) {
+                        continue;
+                    }
                     // its surface's layer, open (not bridged, not stored: then counted above)
                     let gaps = engine::liquid::Ground::gaps(&g, col);
-                    let open = gaps.iter().any(|&(f, top)| lake >= f && lake < top);
-                    if !open || out.contains_key(&(col, lake)) || !near(b) {
+                    if !gaps.iter().any(|&(f, top)| lake >= f && lake < top) {
                         continue;
                     }
                     out.insert((col, lake), w.fluid_temp(Block { pos: IVec3::new(i, j, lake - 1), ..b }, lava, None));
