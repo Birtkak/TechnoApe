@@ -245,6 +245,11 @@ pub struct Air {
     /// The year its sun goes round in, seconds (`sky::Sky::year`): the bake's is its world's (`life::LifeParams::year`).
     pub year: f64,
     pub hold: Option<f64>,
+    /// Each column's `basis` and each edge's sideways-mixing weight (width over the distance between its columns'
+    /// middles), made once: the wind's step asked for them about 20 times a column a step (the bake's year was half
+    /// that; the same numbers, so the same bits)
+    axes: Vec<(DVec3, DVec3)>,
+    side: Vec<f64>,
 }
 
 /// What a running grid is beyond its ground: the state a save, and the map for a new world, keep.
@@ -378,6 +383,8 @@ impl Air {
         }
         let soil: Vec<u32> = (0..n).map(|c| (0.5 * p.soil_m as f64 * area[c] as f64 * 4096.0 * (1.0 - water[c]) as f64) as u32).collect();
         let ne = edges.len();
+        let axes: Vec<(DVec3, DVec3)> = dir.iter().map(|&d| basis(d)).collect();
+        let side: Vec<f64> = edges.iter().map(|e| e.width as f64 / ((dir[e.b as usize] - dir[e.a as usize]).length() * r)).collect();
         Air {
             p,
             m,
@@ -412,6 +419,8 @@ impl Air {
             tilt: crate::sky::TILT,
             year: crate::sky::YEAR,
             hold: None,
+            axes,
+            side,
         }
     }
 
@@ -641,8 +650,8 @@ impl Air {
             return;
         }
         for c in 0..self.n {
-            let (p, (ex, ey)) = (parent[c], basis(self.dir[c]));
-            let (px, py) = basis(from.dir[p]);
+            let (p, (ex, ey)) = (parent[c], self.axes[c]);
+            let (px, py) = from.axes[p];
             for k in 0..LAYERS {
                 let (i, j) = ((c * LAYERS + k) * 2, (p * LAYERS + k) * 2);
                 let v = px * from.vel[j] as f64 + py * from.vel[j + 1] as f64;
@@ -655,9 +664,9 @@ impl Air {
     /// Each edge's wind per layer, the mean of its two columns' (`vel`) along its normal: ungated, as the gate blocks
     /// what the wind carries (`carry`), not the wind's state, or a hillside would take its share every step.
     fn draw(&mut self) {
-        let (dir, vel) = (&self.dir, &self.vel);
+        let (axes, vel) = (&self.axes, &self.vel);
         let at = |c: usize, k: usize| {
-            let (ex, ey) = basis(dir[c]);
+            let (ex, ey) = axes[c];
             let i = (c * LAYERS + k) * 2;
             ex * vel[i] as f64 + ey * vel[i + 1] as f64
         };
@@ -686,6 +695,7 @@ impl Air {
         const T0: f32 = 288.0;
         let p = &self.p;
         let (edges, adj_at, adj, dir, area, thick, theta, water) = (&self.edges, &self.adj_at, &self.adj, &self.dir, &self.area, &self.thick, &self.theta, &self.water);
+        let (axes, side) = (&self.axes, &self.side);
         debug_assert_eq!(self.vel.len(), self.wind.len(), "two edges a column");
         let (n, r) = (self.n, self.r);
         let vel = &self.vel;
@@ -731,7 +741,7 @@ impl Air {
                 let mean = mean / hs;
                 let f = 2.0 * p.spin as f64 * up.z;
                 let (cs, sn) = ((f * dt as f64).cos(), (f * dt as f64).sin());
-                let (ex, ey) = basis(up);
+                let (ex, ey) = axes[c];
                 let v0: [DVec3; LAYERS] = std::array::from_fn(|k| ex * vel[(c * LAYERS + k) * 2] as f64 + ey * vel[(c * LAYERS + k) * 2 + 1] as f64);
                 let mut v = v0;
                 for k in 0..LAYERS {
@@ -745,8 +755,8 @@ impl Air {
                     for &e in &adj[lo..hi] {
                         let ed = &edges[e as usize];
                         let o = if ed.a as usize == c { ed.b as usize } else { ed.a as usize };
-                        let (ox, oy) = basis(dir[o]);
-                        let w = ed.width as f64 / ((dir[o] - up).length() * r);
+                        let (ox, oy) = axes[o];
+                        let w = side[e as usize];
                         for k in 0..LAYERS {
                             let i = (o * LAYERS + k) * 2;
                             let vo = ox * vel[i] as f64 + oy * vel[i + 1] as f64;
@@ -756,7 +766,7 @@ impl Air {
                     }
                     // explicit, so held under its stability bound (the sum of the weights times k dt over the area under a
                     // quarter): shortcut: a finer grid than about 30 m cells mixes less than k_side, then implicit
-                    let ws: f64 = adj[lo..hi].iter().map(|&e| { let ed = &edges[e as usize]; let o = if ed.a as usize == c { ed.b } else { ed.a } as usize; ed.width as f64 / ((dir[o] - up).length() * r) }).sum();
+                    let ws: f64 = adj[lo..hi].iter().map(|&e| side[e as usize]).sum();
                     let kdt = (p.k_side as f64 * dt as f64 / area[c] as f64).min(0.25 / ws.max(1e-9));
                     for k in 0..LAYERS {
                         v[k] += lap[k] * kdt;
@@ -861,13 +871,13 @@ impl Air {
                 (th, v as u32, cl as u32, di as u32, vin - vout)
             })
             .collect();
-        for (ck, o) in out.into_iter().enumerate() {
-            self.theta[ck] = o.0;
-            self.vap[ck] = o.1;
-            self.cloud[ck] = o.2;
-            self.dirt[ck] = o.3;
-            self.conv[ck] = o.4;
-        }
+        // (laid back on the pool: on one thread this was a tenth of the step)
+        self.theta
+            .par_iter_mut()
+            .zip(self.vap.par_iter_mut())
+            .zip(self.cloud.par_iter_mut().zip(self.dirt.par_iter_mut()))
+            .zip(self.conv.par_iter_mut().zip(out.par_iter()))
+            .for_each(|(((th, v), (cl, di)), (cv, o))| (*th, *v, *cl, *di, *cv) = *o);
     }
 
     /// Pass 5: air that piled up in a layer rises to the next and cools; air that left is replaced from
@@ -1038,14 +1048,16 @@ impl Air {
             on(&one, || {
                 for _ in 0..per_day {
                     self.step(dt);
-                    for c in 0..n {
-                        th[c] += self.theta[c * LAYERS] as f64;
-                        rain[c] += self.fell[c] as f64;
-                        ran[c] += self.runoff[c] as f64;
-                        let t = self.surface_t(c);
-                        lo[c] = lo[c].min(t);
-                        hi[c] = hi[c].max(t);
-                    }
+                    // (each column's own sums, in the steps' order: on the pool as on one thread, to the bit)
+                    let me = &*self;
+                    th.par_iter_mut().zip(rain.par_iter_mut()).zip(ran.par_iter_mut().zip(lo.par_iter_mut().zip(hi.par_iter_mut()))).enumerate().for_each(|(c, ((th, rain), (ran, (lo, hi))))| {
+                        *th += me.theta[c * LAYERS] as f64;
+                        *rain += me.fell[c] as f64;
+                        *ran += me.runoff[c] as f64;
+                        let t = me.surface_t(c);
+                        *lo = lo.min(t);
+                        *hi = hi.max(t);
+                    });
                 }
             });
             for c in 0..n {
@@ -1196,15 +1208,38 @@ mod tests {
         }
     }
 
+    /// The air's whole state after 300 steps with the forces' wind, as one hash: a speed-up of the step must print the
+    /// same as the code before it (AIR_N= the planet; cargo test -p engine --profile play --lib air_state_hash --
+    /// --ignored --nocapture).
+    #[test]
+    #[ignore]
+    fn air_state_hash() {
+        use std::hash::{Hash, Hasher};
+        let planet: usize = std::env::var("AIR_N").ok().and_then(|v| v.parse().ok()).unwrap_or(1536);
+        let r = planet as f64 / (2.0 * std::f64::consts::PI / 3.0).sqrt();
+        let m = (planet / 128).max(8);
+        let (ground, water) = test_world(m, r);
+        let mut a = Air::new(m, r, ground, water, Params { momentum: true, ..Params::default() });
+        a.steps(300, 20.0);
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for v in [&a.theta, &a.wind, &a.vel, &a.tg, &a.conv] {
+            v.iter().for_each(|x| x.to_bits().hash(&mut h));
+        }
+        (&a.vap, &a.cloud, &a.dirt, &a.soil, &a.snow, &a.fell, &a.runoff, a.sea).hash(&mut h);
+        println!("air_state_hash planet {planet}: {:016x}", h.finish());
+    }
+
     /// `air_cost` by pass, on the pool (cargo test -p engine --profile play --lib air_passes -- --ignored --nocapture).
     #[test]
     #[ignore]
     fn air_passes() {
-        let planet = 6144;
+        // (AIR_N= another planet; AIR_MOMENTUM=1 the wind from its forces, as the bakes of generation 23 on)
+        let planet: usize = std::env::var("AIR_N").ok().and_then(|v| v.parse().ok()).unwrap_or(6144);
+        let momentum = std::env::var_os("AIR_MOMENTUM").is_some();
         let r = planet as f64 / (2.0 * std::f64::consts::PI / 3.0).sqrt();
         let m = planet / 128;
         let (ground, water) = test_world(m, r);
-        let mut a = Air::new(m, r, ground, water, Params::default());
+        let mut a = Air::new(m, r, ground, water, Params { momentum, ..Params::default() });
         for _ in 0..200 {
             a.step(10.0);
         }

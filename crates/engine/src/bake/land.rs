@@ -923,11 +923,7 @@ pub fn erode(g: &Grid, h: &mut [f32], u: &[f32], p: &Params, iters: usize, dt: f
             }
         });
         // the sea floor rises with the arcs and sinks into the trenches, within bounds
-        for c in 0..n {
-            if d.ocean[c] {
-                h[c] = (h[c] + dt * u[c] * 0.5).max(-120.0);
-            }
-        }
+        h.par_iter_mut().enumerate().filter(|(c, _)| d.ocean[*c]).for_each(|(c, hc)| *hc = (*hc + dt * u[c] * 0.5).max(-120.0));
         // hillslope diffusion on land; the sea's neighbours count at the waterline, so coasts stay
         let snap = h.to_vec();
         h.par_iter_mut().enumerate().for_each(|(c, hv)| {
@@ -944,7 +940,8 @@ pub fn erode(g: &Grid, h: &mut [f32], u: &[f32], p: &Params, iters: usize, dt: f
             let a = (dt * p.kappa * wsum).min(0.5) / wsum.max(1e-12);
             *hv = snap[c] + a * s;
         });
-        last = (0..n).filter(|&c| !d.ocean[c]).map(|c| (h[c] - before[c]).abs()).fold(0.0, f32::max);
+        // (a largest of numbers that are none of them NaN is the same in any order)
+        last = (0..n).into_par_iter().filter(|&c| !d.ocean[c]).map(|c| (h[c] - before[c]).abs()).reduce(|| 0.0, f32::max);
     }
     last
 }

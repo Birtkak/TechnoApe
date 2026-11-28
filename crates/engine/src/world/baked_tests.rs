@@ -2300,6 +2300,20 @@ fn bake_laps() {
     eprintln!("[bake] planet {n}: {:.1} s in all, {} map cells a face edge, {} bytes", t.elapsed().as_secs_f64(), m.m, m.to_bytes().len());
 }
 
+/// A speed-up of the bake makes the same map: the planet of BAKE_N (768) baked now against the file of this map
+/// version kept by the code before it (`saves/bakes`), byte for byte
+/// (cargo test -p engine --profile play --lib bake_same_as_kept -- --ignored --nocapture).
+#[test]
+#[ignore]
+fn bake_same_as_kept() {
+    let n: i32 = std::env::var("BAKE_N").ok().and_then(|v| v.parse().ok()).unwrap_or(768);
+    let kept = std::fs::read(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).join(crate::bake::file(1337, n))).expect("a kept map of seed 1337 at this version: bake one with the code before");
+    let t = std::time::Instant::now();
+    let now = Map::bake(1337, n).to_bytes();
+    eprintln!("[bake] planet {n}: {:.1} s, {} bytes against {} kept", t.elapsed().as_secs_f64(), now.len(), kept.len());
+    assert!(now == kept, "the bake of planet {n} differs from the kept map");
+}
+
 /// What the coarser year changes on the 4 km planet: the map of version 11 against version 10 of one seed
 /// (cargo test -p engine --profile play --lib coarse_air_compare -- --ignored --nocapture).
 #[test]

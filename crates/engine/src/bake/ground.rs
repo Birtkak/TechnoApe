@@ -12,6 +12,7 @@
 //! parabola exactly; over the higher floor, a cell's outflow only grows with its head, so each cell's balance has one
 //! root: with each cell's own floor two cells on a step between floors can hold two, and the sweep never settles).
 use super::grid::NONE;
+use rayon::prelude::*;
 
 /// A cell with no aquifer under it (tight rock at the ground): no table, no ground water.
 pub const DRY: f32 = -1.0e4;
@@ -75,9 +76,10 @@ impl Aquifer {
     pub fn solve_by(&self, omega: f64, tol: f64, max: usize, by_balance: bool) -> (Vec<f64>, usize) {
         let mut h: Vec<f64> = (0..self.k.len()).map(|i| if self.fixed[i].is_nan() { self.ground[i].max(self.base[i]) } else { self.fixed[i] }).collect();
         let (mut omega, mut last) = (omega, f64::INFINITY);
+        let l = self.held();
         for sweep in 1..=max {
             if sweep % 100 == 0 {
-                let r = self.residual(&h);
+                let r = self.residual_by(&l, &h);
                 if r >= last {
                     omega = 1.0 + 0.5 * (omega - 1.0);
                 }
@@ -85,23 +87,86 @@ impl Aquifer {
             }
             let mut moved = 0.0f64;
             for i in 0..h.len() {
-                if !self.free(i) {
+                if !l.free[i] {
                     continue;
                 }
-                let target = self.root(i, &h);
+                let target = self.root_by(&l, i, &h);
                 let new = (h[i] + omega * (target - h[i])).clamp(self.base[i], self.ground[i]);
                 moved = moved.max((new - h[i]).abs());
                 h[i] = new;
             }
             // a small move a sweep is no proof under over-relaxation: the balance is
-            if (moved < tol || by_balance) && sweep % 25 == 0 && self.residual(&h) < tol {
+            if (moved < tol || by_balance) && sweep % 25 == 0 && self.residual_by(&l, &h) < tol {
                 return (h, sweep);
             }
         }
         (h, max)
     }
 
+    /// What the solve reads of each cell's links, made once (the sweeps' Newton steps worked out each link's K and
+    /// floor some 10 times a cell a sweep: the small planet's solve was two thirds of its bake).
+    fn held(&self) -> Held {
+        let links = (0..self.k.len())
+            .map(|i| {
+                let mut l = [(0usize, 0.0, 0.0, 0.0); 4];
+                let mut k = 0;
+                for j in self.links(i) {
+                    l[k] = (j, self.kl(i, j), self.base[i].max(self.base[j]), self.ground[j]);
+                    k += 1;
+                }
+                (l, k)
+            })
+            .collect();
+        Held { links, free: (0..self.k.len()).map(|i| self.free(i)).collect() }
+    }
+
+    /// `balance` by `held`'s links: the same sums in the same order, so the same bits.
+    fn balance_by(&self, l: &Held, i: usize, h: &[f64], x: f64) -> (f64, f64) {
+        let (mut f, mut df) = (self.q[i], 0.0);
+        let (links, n) = &l.links[i];
+        let gi = self.ground[i];
+        for &(j, kl, fl, gj) in &links[..*n] {
+            // `cond`
+            let bi = (x.min(gi) - fl).max(0.0);
+            let bj = (h[j].min(gj) - fl).max(0.0);
+            let c = kl * 0.5 * (bi + bj);
+            let dc = if x > fl && x < gi { 0.5 * kl } else { 0.0 };
+            f -= c * (x - h[j]);
+            df -= c + dc * (x - h[j]);
+        }
+        (f, df)
+    }
+
+    /// `root` by `held`'s links.
+    fn root_by(&self, l: &Held, i: usize, h: &[f64]) -> f64 {
+        let (mut lo, mut hi) = (self.base[i], self.ground[i]);
+        if self.balance_by(l, i, h, hi).0 >= 0.0 {
+            return hi;
+        }
+        if self.balance_by(l, i, h, lo).0 <= 0.0 {
+            return lo;
+        }
+        let mut x = h[i].clamp(lo, hi);
+        for _ in 0..40 {
+            let (f, df) = self.balance_by(l, i, h, x);
+            if f > 0.0 { lo = x } else { hi = x }
+            let n = if df < 0.0 { x - f / df } else { f64::NAN };
+            let next = if n > lo && n < hi { n } else { 0.5 * (lo + hi) };
+            if (next - x).abs() < 1e-9 || hi - lo < 1e-9 {
+                return next;
+            }
+            x = next;
+        }
+        x
+    }
+
+    /// `residual` by `held`'s links, on the pool (the largest of the moves is the same in any order).
+    fn residual_by(&self, l: &Held, h: &[f64]) -> f64 {
+        (0..h.len()).into_par_iter().filter(|&i| l.free[i]).map(|i| (self.root_by(l, i, h) - h[i]).abs()).reduce(|| 0.0, f64::max)
+    }
+
     /// Cell i's own balance f(x) = q - sum c(x) (x - hj) at head x with its neighbours' heads held, and its slope.
+    /// (`balance_by` is the solve's; this one its reference.)
     fn balance(&self, i: usize, h: &[f64], x: f64) -> (f64, f64) {
         let (mut f, mut df) = (self.q[i], 0.0);
         for j in self.links(i) {
@@ -158,6 +223,13 @@ impl Aquifer {
             })
             .collect()
     }
+}
+
+/// Each cell's links as the solve reads them (`Aquifer::held`): the neighbour, the link's K, its floor (the higher of
+/// the two cells') and the neighbour's ground, and how many; and whether the cell is free.
+struct Held {
+    links: Vec<([(usize, f64, f64, f64); 4], usize)>,
+    free: Vec<bool>,
 }
 
 /// Recharge, m/s (real time), of rain `rain` mm a day less evaporation `pet` mm a day: `share` of what runs off or
@@ -381,6 +453,38 @@ mod tests {
         a.fixed[n - 1] = b0;
         a
     }
+    /// The solve's links made once (`held`) give each cell's root and the residual to the bit of the reference's,
+    /// which work them out link by link: on the cube's cells with uneven ground, floors, K (some none), drains and
+    /// heads (some dry on the floor, some at the ground).
+    #[test]
+    fn the_held_links_root_as_the_reference_does_to_the_bit() {
+        let e = 12;
+        let n = 6 * e * e;
+        let mut x = 12345u64;
+        let mut rnd = || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut a = Aquifer { ground: vec![0.0; n], base: vec![0.0; n], k: vec![0.0; n], q: vec![0.0; n], fixed: vec![f64::NAN; n], nb: links(e) };
+        for i in 0..n {
+            a.ground[i] = 50.0 + 200.0 * rnd();
+            a.base[i] = a.ground[i] - 5.0 - 150.0 * rnd();
+            a.k[i] = if rnd() < 0.1 { 0.0 } else { 1e-5 * (0.1 + rnd()) };
+            a.q[i] = 1e-3 * rnd();
+            if rnd() < 0.05 {
+                a.fixed[i] = a.base[i] + (a.ground[i] - a.base[i]) * rnd();
+            }
+        }
+        let h: Vec<f64> = (0..n).map(|i| match rnd() { r if r < 0.1 => a.base[i], r if r < 0.2 => a.ground[i], r => a.base[i] + (a.ground[i] - a.base[i]) * r }).collect();
+        let l = a.held();
+        for i in (0..n).filter(|&i| a.free(i)) {
+            assert_eq!(a.root_by(&l, i, &h).to_bits(), a.root(i, &h).to_bits(), "cell {i}");
+        }
+        assert_eq!(a.residual_by(&l, &h).to_bits(), a.residual(&h).to_bits());
+    }
+
     /// Dupuit's parabola between two equal heads l apart on a flat floor: b^2 = b0^2 + (R/K) x (l - x).
     fn dupuit(b0: f64, r: f64, k: f64, x: f64, l: f64) -> f64 {
         (b0 * b0 + r / k * x * (l - x)).sqrt()
