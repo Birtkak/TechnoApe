@@ -1719,6 +1719,7 @@ id = 251
 name = "bed"
 model = "bed"
 seat = true
+lie = true
 burns = 50.0
 catches = 0.08
 hardness = 1.5

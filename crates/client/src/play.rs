@@ -418,9 +418,11 @@ impl App {
             return *eye;
         }
         let w = &self.world;
+        // (this player's own seat is no wall: lain on a bed the eye is in its cell, and the camera would stay in the head)
+        let mine = self.seat.map(|(s, _)| w.block_at(s));
         let solid = |p: DVec3| {
             let b = w.block_at(p);
-            b.pos.z >= 0 && BLOCKS.solid(w.block(b))
+            b.pos.z >= 0 && BLOCKS.solid(w.block(b)) && Some(b) != mine
         };
         third_person(solid, eye, self.person)
     }
@@ -1576,9 +1578,14 @@ impl App {
         }
     }
 
-    /// The eye's height over the feet: lower seated (ADR 0216).
+    /// The eye's height over the feet: lower seated (ADR 0216), just over the mattress lain on a bed.
     pub(crate) fn eye_h(&self) -> f64 {
-        if self.seat.is_some() { phys::SEAT_EYE } else { phys::EYE }
+        self.seat.map_or(phys::EYE, |(s, _)| phys::seat_eye(&self.world, s))
+    }
+
+    /// Lain on a bed: the way from its head to its feet (`phys::lie_dir`).
+    pub(crate) fn lies(&self) -> Option<DVec3> {
+        self.seat.and_then(|(s, _)| phys::lie_dir(&self.world, self.world.block_at(s)))
     }
 
     /// The aimed thing is a plant (ADR 0147).

@@ -190,7 +190,8 @@ impl App {
                 let q = |a: Act| self.settings.held(&self.keys, a) as i32 as f64;
                 self.roll += (q(Act::RollRight) - q(Act::RollLeft)) * ROLL * dt;
             } else {
-                self.pitch = (self.pitch - my * sens).clamp(-1.55, 1.55);
+                // (lain on a bed, the look goes no further down than a little under the level)
+                self.pitch = (self.pitch - my * sens).clamp(if self.lies().is_some() { -0.35 } else { -1.55 }, 1.55);
             }
             let k = |a: Act| self.settings.held(&self.keys, a) as i32 as f32;
             let auto = a.get("autowalk", 0) == 1;
@@ -478,7 +479,15 @@ impl App {
                 }
                 Recv::Msg(ToClient::Seat(s)) => {
                     let s = s.map(|(a, b)| (DVec3::from_array(a), DVec3::from_array(b)));
+                    let was = self.seat.is_some();
                     (self.seat, self.seat_told) = (s, s);
+                    // just lain down on a bed: the look turned along it, head to feet, and up at the sky
+                    if let (false, Some(d), Some((at, _))) = (was, self.lies(), s) {
+                        let up = phys::up(&self.world, at);
+                        let f = phys::tangent(self.me.fwd, up, self.me.fwd);
+                        self.turn += f.cross(d).dot(up).atan2(f.dot(d));
+                        self.pitch = 0.9;
+                    }
                 }
                 Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),
                 Recv::Msg(ToClient::Inventory { creative, slots, water }) => {
@@ -1354,10 +1363,15 @@ impl App {
             let (clip, t, lean) = crate::looks::clip_at(speed, state, self.strode, clock);
             let held = self.inv.get(self.slot).copied().flatten().and_then(|s| item(s.item));
             let pitch = eye.fwd.dot(eye.up).clamp(-1.0, 1.0).asin() as f32;
+            // lain on a bed: on its back along it (the developer, 2026-11-28)
+            let ((feet, fwd), lean, pitch) = match crate::looks::lain(&self.world, feet) {
+                Some(l) => (l, crate::looks::LIE_LEAN, 0.0),
+                None => ((feet, eye.fwd), lean, pitch),
+            };
             // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
             let max = engine::vitals::MAX;
             let (hurt, since) = (engine::net::hurt_share(max - self.vitals.0.min(max), max), self.flash[0].0.elapsed().as_secs_f32());
-            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd: eye.fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing, lean, item: held, hurt, since });
+            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing, lean, item: held, hurt, since });
         }
         // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
         let play = self.run == "play";
@@ -1372,6 +1386,10 @@ impl App {
                 continue;
             }
             let (clip, t, lean) = crate::looks::clip_at(speed, s.state, s.strode, clock + o.id as f64 * 0.37);
+            let ((feet, fwd), lean, pitch) = match crate::looks::lain(&self.world, feet) {
+                Some(l) => (l, crate::looks::LIE_LEAN, 0.0),
+                None => ((feet, fwd), lean, s.pitch),
+            };
             figures.push(crate::models::Figure {
                 id: o.id,
                 look: look(o.id, &o.name),
@@ -1382,7 +1400,7 @@ impl App {
                 clip,
                 t,
                 pass: crate::proxy::holder(&proxies, o.id) as u32,
-                pitch: s.pitch,
+                pitch,
                 swing: s.swing_at(now, clock),
                 lean,
                 item: item(o.hand),

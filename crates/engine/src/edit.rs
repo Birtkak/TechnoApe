@@ -223,8 +223,9 @@ impl Tool {
 pub fn aim(world: &World, eye: DVec3, dir: DVec3, reach: f64) -> Option<(Block, Block)> {
     // shortcut: fixed 5 cm steps instead of an exact grid walk; a corner clipped by under 5 cm can be missed
     let mut prev = world.block_at(eye);
-    // an eye inside a block (buried, ADR 0079) aims at that block: the way out
-    if prev.pos.z >= 0 && BLOCKS.solid(world.block(prev)) {
+    // an eye inside a block (buried, ADR 0079) aims at that block: the way out; not a seat's, where one lies on a
+    // bed with the eye in its cell: that aims past it
+    if prev.pos.z >= 0 && BLOCKS.solid(world.block(prev)) && !BLOCKS.get(world.block(prev)).is_some_and(|d| d.seat) {
         return Some((prev, prev));
     }
     let mut t = 0.0;
@@ -409,6 +410,34 @@ impl Predictor {
 
 #[cfg(test)]
 mod tests {
+    /// Lain on a bed (the review of lying, 2026-11-28) the eye is in the bed's own cell: that is no buried eye,
+    /// and the aim goes past the bed to the block beside it or over it, not the bed under the player.
+    #[test]
+    fn one_lying_on_a_bed_aims_past_it() {
+        use crate::{blocks::BLOCKS, phys, world::World};
+        let mut w = World::new(256, 32, 1337);
+        let bed = w.block_at(w.bodies[0].spawn_point());
+        w.set_block(bed, BLOCKS.id("bed"));
+        let (stone, air) = (BLOCKS.id("stone"), crate::blocks::AIR);
+        let near = |di: i32, dl: i32| crate::world::Block { pos: bed.pos + glam::IVec3::new(di, 0, dl), ..bed };
+        for dl in 1..4 {
+            w.set_block(near(-1, dl), air);
+            w.set_block(near(0, dl), air);
+        }
+        w.set_block(near(-1, 0), stone);
+        w.set_block(near(0, 3), stone);
+        let seat = phys::seat_at(&w, bed);
+        let u = phys::up(&w, seat);
+        let eye = seat + u * phys::seat_eye(&w, seat);
+        assert_eq!(w.block_at(eye), bed, "the eye is in the bed's cell");
+        let d = phys::lie_dir(&w, bed).unwrap();
+        // toward the headboard, a little down: the stone beside the bed's head
+        let got = super::aim(&w, eye, (-d - u * 0.2).normalize(), 5.0);
+        assert_eq!(got.map(|g| g.0), Some(near(-1, 0)), "beside");
+        // straight up: the stone two over the bed, the cell under it to place into
+        assert_eq!(super::aim(&w, eye, u, 5.0), Some((near(0, 3), near(0, 2))), "over");
+    }
+
     /// Every `holds` names an item (ADR 0097), and gravel holds flint.
     #[test]
     fn what_blocks_hold_are_items() {
