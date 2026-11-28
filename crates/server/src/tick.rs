@@ -519,6 +519,19 @@ impl Server {
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
         let players = self.herd_players();
         let t = self.herds.clock;
+        // a player's dig or place startles the animals near it (ADR 0269): one noise a cell, the first 8 a tick
+        let mut noises: Vec<glam::DVec3> = Vec::new();
+        for e in &self.events {
+            if let Event::Edit { at, by: Some(_), .. } = e {
+                let c = self.world.block_centre(*at);
+                if at.body == 0 && noises.len() < 8 && !noises.iter().any(|n| (*n - c).length() < 2.0) {
+                    noises.push(c);
+                }
+            }
+        }
+        for c in noises {
+            self.herds.startle(&self.world, c, t);
+        }
         // a spectator keeps the herds near it awake, but none of them sees it (ADR 0202)
         for c in self.clients.iter().filter(|c| c.spectator && self.world.frame_at(c.phys.pos) == 0) {
             self.herds.wake(&self.world, c.phys.pos, t);

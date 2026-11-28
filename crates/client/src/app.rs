@@ -312,6 +312,9 @@ pub(crate) struct App {
     pub(crate) prints: crate::ground::Prints,
     /// Birds, crickets and the ground they live on (ADR 0268).
     pub(crate) ambience: crate::ambience::Ambience,
+    /// Each near animal's neck turned after this player, eased (ADR 0269).
+    pub(crate) watch: std::collections::HashMap<u32, f32>,
+    pub(crate) watch_t: f64,
     /// Since when visible chunks are drawn coarser than their level with the camera slow (ADR 0073).
     pub(crate) coarse_since: Option<f64>,
     pub(crate) sheet: Vec<image::RgbaImage>,

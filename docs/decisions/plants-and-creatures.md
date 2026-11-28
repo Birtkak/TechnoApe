@@ -549,6 +549,20 @@ kept as a delta, and not ticked when nobody is near. Design: `docs/design/creatu
   (the server's, blocks only).
 - Open: water does not hold a body. Cost not yet measured (a few hundred block lookups a frame a body, for 3 s).
 
+### Animals answer the player: watch, alarm, startle [0269, 2026-11-28]
+- **Watch** (client only, `crates/client/src/watch.rs`): a standing, grazing or wandering animal within 14 m of
+  this player turns its neck after them (a `neck` under its body, else a `head` with a parent; a snake's root head
+  turns nothing), at most 70 degrees either way, eased (rate 4 a second); one straight behind (over 137 degrees)
+  lets them go. Not for a spectator, the dead or off Terra. Drawn by the model tweaks the figures' head pitch uses.
+- **Alarm** (server, `herds`): an animal a player scares (`FEAR`, `SCARE`) cries out once as it takes fright (its
+  call count, so the client plays its voice), and every calm mate within `ALARM` (12 m), of any site, runs the
+  same way, silent, for 3 to 5 s.
+- **Startle**: a player's dig or place on Terra (an `Event::Edit` with `by`, at most 8 cells a tick, one per 2 m)
+  sends every calm animal within `STARTLE` (8 m) fleeing from it for 3 to 5 s, the nearest of each herd crying out.
+  The herds are hashed state: worlds made before carry on with the new minds (no generation gate: nothing the
+  seed makes changes, only how live animals answer).
+Open: a hard landing or a thump as a noise; a calmer kind (a boar) that only looks up instead of fleeing.
+
 ## No longer holds
 
 - 0052's "small plants as models" (`voxel::plant`, the Models page's "Plant..."): removed with the voxel plant
