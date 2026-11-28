@@ -129,6 +129,8 @@ struct Raw {
     #[serde(default)]
     seat: bool,
     #[serde(default)]
+    lie: bool,
+    #[serde(default)]
     burns: f32,
     #[serde(default)]
     catches: f32,
@@ -337,6 +339,8 @@ pub struct Def {
     pub below: Option<u16>,
     /// The place button sits the player on it (a chair, ADR 0216).
     pub seat: bool,
+    /// A seat lain on, not sat on (a bed, the developer 2026-11-28): `phys::lie_dir`.
+    pub lie: bool,
     /// The tooltip's lines under its name, each plain or `colour: text` (`items::tip_line`).
     pub tip: Vec<String>,
     /// Seconds a cell of it burns once alight (fire that spreads, `fire`), 0: it does not burn.
@@ -490,7 +494,7 @@ impl Registry {
             if r.holds.as_ref().is_some_and(|h| !(h.1 > 0.0 && h.1 <= 1.0) || !r.loose) {
                 return Err(format!("block '{}': holds is for a loose block, with a chance over 0 and at most 1", r.name));
             }
-            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, above: None, below: None, seat: r.seat, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates };
+            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, above: None, below: None, seat: r.seat, lie: r.lie, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates };
             if !(0.0..=600.0).contains(&r.burns) || !(0.0..=1.0).contains(&r.catches) || (r.burns > 0.0) != (r.catches > 0.0) || r.ash.is_some() && r.burns == 0.0 || r.radiates < 0.0 {
                 return Err(format!("block '{}': burns 0..600 s and catches 0..1 together, ash only on a block that burns", r.name));
             }
@@ -851,7 +855,7 @@ see = \"glass\"
         // ADR 0215: each has its top half over it, which drops the door and knows its lower half
         assert_eq!((door.above, open.above, top.below, open_top.below), (Some(top.id), Some(open_top.id), Some(door.id), Some(open.id)));
         assert_eq!((top.opens, open_top.opens, top.drops, open_top.drops), (Some(open_top.id), Some(top.id), Some(door.id), Some(door.id)));
-        assert!(get("chair").seat && !door.seat);
+        assert!(get("chair").seat && !door.seat && !get("chair").lie && get("bed").seat && get("bed").lie);
         // its swing is no dig: no break effect, no dig sound; a real dig of it still is one
         assert!(crate::edit::swings(door.id, open.id) && !crate::edit::breaks(door.id, open.id) && crate::edit::breaks(door.id, AIR));
         let pair = |a: &str, b: &str| format!("[[block]]\nid = 0\nname = \"air\"\nsolid = false\n[[block]]\nid = 1\nname = \"a\"\nhardness = 1\nopens = \"{a}\"\n[[block]]\nid = 2\nname = \"b\"\nhardness = 1\nopens = \"{b}\"\n");

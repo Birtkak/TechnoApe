@@ -180,7 +180,13 @@ operator) asks; the others are told and answer `/sleep yes`; once the yes votes 
 more than half of those connected (alone: at once), the world clock moves on that many hours (`/time add`'s path)
 and everyone is told "slept N hours". One vote at a time; a new `/sleep` replaces it, and it ends when its asker leaves the bed.
 Replaces: 0047's "a sleeping place does not skip the night" (needs.md).
-Open: a vote with its asker still lying never runs out; a bed model (drawn as a planks cube); the ape not drawn lying.
+Lain, not sat (the developer, 2026-11-28: "lie in it, as in Minecraft"): the row's `lie = true` makes the seat
+point the head's end (`phys::seat_at`, `LIE_HEAD` 0.3 m from the middle toward the headboard, along the grid's i),
+the eye `LIE_EYE` 0.18 m over the mattress (`phys::seat_eye`); lying down turns the look along the bed, head to
+feet, and up, and it goes no lower than 20 degrees under the level. Every client draws a figure whose feet are at a
+bed's seat point on its back along it (`looks::lain`, the swimmer's lean at -90 degrees): derived from the block,
+nothing new on the wire. The third-person camera passes through seats. Open: a vote with its asker still lying
+never runs out; the 1.8 m ape overhangs the 1 m bed at its feet; the lying shadow is still the upright box.
 
 ## Sprint
 
