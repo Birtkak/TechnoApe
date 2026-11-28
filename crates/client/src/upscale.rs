@@ -31,6 +31,13 @@ pub(crate) fn post(args: &crate::Args, s: &crate::settings::Settings) -> u32 {
     aa as u32 | (args.get("sharpness", s.get(S::Sharpness)).clamp(0.0, 100.0).round() as u32) << 1
 }
 
+/// Whether the targets must be made again for `(percent, POST)`: the sharpness only counts under a scale, where RCAS
+/// runs (a drag of the slider at 100 % would otherwise remake them every step).
+pub(crate) fn differs(new: (u32, u32), old: (u32, u32)) -> bool {
+    let mask = |(pct, post): (u32, u32)| (pct, if pct >= 100 { post & 1 } else { post });
+    mask(new) != mask(old)
+}
+
 #[derive(Debug, PartialEq, Clone, Copy)]
 enum Stage {
     Fxaa,
@@ -193,6 +200,14 @@ mod tests {
         assert_eq!(post(&none, &s), 1 | 40 << 1);
         let a = crate::Args([("aa".to_string(), "off".to_string()), ("sharpness".to_string(), "100".to_string())].into_iter().collect());
         assert_eq!(post(&a, &s), 100 << 1);
+    }
+
+    #[test]
+    fn the_sharpness_remakes_the_targets_only_under_a_scale() {
+        assert!(!differs((100, 1 | 40 << 1), (100, 1 | 85 << 1)));
+        assert!(differs((100, 40 << 1), (100, 1 | 40 << 1)));
+        assert!(differs((77, 40 << 1), (77, 85 << 1)));
+        assert!(differs((77, 85 << 1), (100, 85 << 1)));
     }
 
     #[test]
