@@ -412,6 +412,44 @@ bus = "ui"
 gain = 0.15
 layer = [{ wave = "triangle", freq = [1700, 1650], decay = 0.02 }]
 
+# a stack lifted from a slot: a soft knock rising; set down: the same falling and duller (2026-11-28)
+[[sound]]
+name = "ui.pick"
+bus = "ui"
+gain = 0.2
+layer = [
+  { wave = "sine", freq = [380, 560], decay = 0.05 },
+  { wave = "noise", freq = [1800, 2600], q = 0.8, decay = 0.012, gain = 0.4 },
+]
+
+[[sound]]
+name = "ui.put"
+bus = "ui"
+gain = 0.22
+layer = [
+  { wave = "sine", freq = [520, 330], decay = 0.06 },
+  { wave = "noise", freq = [1400, 800], q = 0.8, decay = 0.015, gain = 0.5 },
+]
+
+# a window opening: a short airy swish up; closing: down
+[[sound]]
+name = "ui.open"
+bus = "ui"
+gain = 0.12
+layer = [
+  { wave = "triangle", freq = [480, 860], decay = 0.09 },
+  { wave = "noise", freq = [1200, 3200], q = 0.6, decay = 0.07, gain = 0.35 },
+]
+
+[[sound]]
+name = "ui.close"
+bus = "ui"
+gain = 0.11
+layer = [
+  { wave = "triangle", freq = [820, 440], decay = 0.08 },
+  { wave = "noise", freq = [2800, 1100], q = 0.6, decay = 0.06, gain = 0.35 },
+]
+
 # --- the air: goes round, its loudness follows height and speed ---
 [[sound]]
 name = "wind"

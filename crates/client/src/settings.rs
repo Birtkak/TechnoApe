@@ -81,7 +81,8 @@ settings! {
     ZoomMode "zoom_mode" "Zoom" Kind::Choice(&["hold", "press once"]), 0.0;
     AutoJump "auto_jump" "Auto jump" Kind::Choice(OFF_ON), 0.0;
     FlyTap "fly_tap" "Double tap to fly" Kind::Slider { lo: 0.15, hi: 0.6, step: 0.05, max: 0.6, unit: Unit::Secs }, 0.3;
-    UiScale "interface_scale" "Interface scale" Kind::Steps { list: &[0.75, 1.0, 1.25, 1.5, 2.0], lo: 0.5, hi: 3.0 }, 1.0;
+    // 0 is Auto (the developer, 2026-11-28: a GUI scale as Minecraft's, Auto by default): `auto_scale`
+    UiScale "interface_scale" "Interface scale" Kind::Steps { list: &[0.0, 0.75, 1.0, 1.25, 1.5, 2.0], lo: 0.0, hi: 3.0 }, 0.0;
     Contrast "high_contrast" "High contrast interface" Kind::Choice(OFF_ON), 0.0;
     // the item viewer's items a row (bugs/2026-11-26_15-02-59): its grip drags it too
     ViewerCols "item_list_columns" "Item list width" Kind::Steps { list: &[4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0], lo: 4.0, hi: 12.0 }, 8.0;
@@ -359,6 +360,7 @@ impl Settings {
         match d.kind {
             Kind::Choice(_) => format!("{}: {}", d.label, self.name(s)),
             Kind::Slider { .. } => d.label.to_string(),
+            Kind::Steps { .. } if s == S::UiScale && self.get(s) == 0.0 => format!("{}: Auto", d.label),
             Kind::Steps { .. } if s == S::UiScale => format!("{}: {:.0}%", d.label, self.get(s) * 100.0),
             Kind::Steps { .. } => format!("{}: {:.0}", d.label, self.get(s)),
         }
@@ -453,6 +455,10 @@ impl Settings {
         }
         // version 2 (ADR 0075's call): the inventory moved from E to Tab and roll right from R back to E; a
         // file still holding those old defaults moves with them, a key the player chose stays
+        // version 3 (2026-11-28): the interface scale's default became Auto; a file still at the old 100 % moves
+        if version < 3.0 && s.get(S::UiScale) == 1.0 {
+            s.v[S::UiScale as usize] = 0.0;
+        }
         if version < 2.0 {
             for (a, old) in [(Act::Inventory, KeyCode::KeyE), (Act::RollRight, KeyCode::KeyR)] {
                 if s.binds[a as usize] == k(old) {
@@ -465,7 +471,7 @@ impl Settings {
 
     /// The file's text: key=value lines, a group per page.
     pub fn text(&self) -> String {
-        let mut out = String::from("version=2\n");
+        let mut out = String::from("version=3\n");
         for (i, d) in DEFS.iter().enumerate() {
             match d.kind {
                 Kind::Choice(c) => out += &format!("{}={}\n", d.key, c[(self.v[i] as usize).min(c.len() - 1)]),
@@ -502,9 +508,31 @@ impl Settings {
     }
 }
 
+/// The interface's scale for Auto at a window `h` pixels high: its height over 1080 to the nearest half (the pixel
+/// font's pixels stay whole: 1080p 1, 1440p 1.5, 4K 2), never under 1.
+pub fn auto_scale(h: u32) -> f64 {
+    ((h as f64 / 1080.0 * 2.0).round() / 2.0).max(1.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The GUI scale (the developer, 2026-11-28: "like in minecraft", Auto by default): Auto follows the window's
+    /// height in half steps, so the pixel font keeps whole pixels; a saved 100 % (the old default) becomes Auto.
+    #[test]
+    fn the_interface_scale_is_auto_by_default_and_follows_the_height() {
+        assert_eq!(Settings::default().get(S::UiScale), 0.0, "Auto by default");
+        assert_eq!([720, 1080, 1200, 1440, 1600, 2160, 4320].map(auto_scale), [1.0, 1.0, 1.0, 1.5, 1.5, 2.0, 4.0]);
+        assert_eq!(Settings::parse("version=2\ninterface_scale=1\n").get(S::UiScale), 0.0, "the old default moves to Auto");
+        assert_eq!(Settings::parse("version=2\ninterface_scale=1.25\n").get(S::UiScale), 1.25, "a chosen scale stays");
+        assert_eq!(Settings::parse(&Settings::parse("interface_scale=1\n").text()).get(S::UiScale), 0.0);
+        let mut s = Settings::default();
+        s.set(S::UiScale, 1.0);
+        assert_eq!(Settings::parse(&s.text()).get(S::UiScale), 1.0, "100 % chosen after Auto stays 100 %");
+        assert!(s.row_text(S::UiScale).ends_with("100%") && Settings::default().row_text(S::UiScale).ends_with("Auto"));
+    }
+
 
     #[test]
     fn the_file_reads_back_and_keeps_what_it_does_not_know() {

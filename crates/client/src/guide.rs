@@ -555,7 +555,7 @@ impl App {
         // how far this step is
         let f = (o.t / step.length.max(0.01)).min(1.0);
         p.rect(x + 20.0, y + h - 12.0, (w - 40.0) * f, 2.0, [1.0, 0.82, 0.35, 0.6], 0);
-        let hint_px = hud::PX * 0.75;
+        let hint_px = hud::SMALL;
         p.text_px(x + w - 20.0 - HINT.len() as f32 * hud::ADV * hint_px, y + h - 52.0, HINT, [0.6, 0.62, 0.66, 1.0], hint_px);
     }
 
