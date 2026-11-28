@@ -269,6 +269,11 @@ warn their herd-mates. A hurt boar charges. When nobody is near, the herd sleeps
 animal has drifted to where it would have grazed in the meantime, worked out from the time gone rather than
 stepped through it.
 
+**Farming.** Wild potatoes and carrots lie rarely where the climate suits each. A hoe tills dirt into
+farmland; a potato or carrot planted on it grows a stage at a time, by a roll every 10 s, only in its own seasons
+(potatoes spring and autumn, carrots spring and summer), so the two can be alternated. Air colder or warmer than
+the crop lives in kills it. The stages are blocks, so saves and replays keep them like any edit.
+
 **Coming:** plants that grow, spread and can be felled, breeding, and hostile creatures. Depth:
 [`design/creatures.md`](design/creatures.md), [`decisions/plants-and-creatures.md`](decisions/plants-and-creatures.md).
 
@@ -299,9 +304,17 @@ A **bloomery** (clay over stone) reaches 1,400 °C, and only charcoal's fire tak
 or iron pebbles come out as iron ingots; iron never melts in it (1,538 °C), so iron tools are made at the
 workbench, not cast.
 
-**Coming:** the kiln and blast furnace, fire that spreads from block to block (it is designed:
-about a minute a block of dry wood, and a forest can burn down), and rain that puts fires out. Depth:
-[`decisions/items-and-crafting.md`](decisions/items-and-crafting.md).
+**Fire spreads** because things burn. Wood, leaves, plants and what is built of wood burn, each for its
+own time: a log about 75 s, leaving ash, leaves about 10 s. A burning cell lights a neighbour that burns by
+that block's chance a second, three times likelier upwards and more downwind, so a tree goes up from its
+foot and a forest fire runs before the wind. Lava beside a tree sets it alight in seconds; a campfire only
+lights what hangs right over it, and rarely. Water beside a fire, or rain on one open to the sky, puts it
+out. Only burning cells are worked, at most 2,048 at once, and every chance comes from the seed, so a replay
+burns the same way. Standing in fire hurts, and its flame warms the felt temperature.
+
+**Coming:** the kiln and blast furnace, lightning that sets fires. Depth:
+[`decisions/items-and-crafting.md`](decisions/items-and-crafting.md),
+[`decisions/physics-and-destruction.md`](decisions/physics-and-destruction.md) ("Fire spreads").
 
 ---
 

@@ -202,3 +202,20 @@ title = "Iron tools"
 question = "Iron will not melt in a bloomery. How is it shaped?"
 text = "Iron ingots beaten onto sticks at the workbench make the iron pick, axe, shovel, knife and hammer: harder than bronze, they dig the deepest rock."
 known_by = ["have:iron pick", "have:iron axe", "have:iron shovel", "have:iron knife", "have:iron hammer"]
+
+[[entry]]
+name = "wild-crops"
+age = "steam"
+title = "Potatoes and carrots"
+question = "A plant with a tuber showing at its foot. Is it good to eat?"
+text = "Wild potatoes grow in temperate woods and grassland, wild carrots in colder land under white flowers. Each is food, and its own seed."
+known_by = ["have:potato", "have:carrot"]
+points_at = ["farming"]
+
+[[entry]]
+name = "farming"
+age = "steam"
+title = "Farming"
+question = "Could these be grown where they are wanted?"
+text = "A hoe turns dirt or grass into farmland; a potato or a carrot used on it is planted. Potatoes grow in spring and autumn and die in frost; carrots grow in spring and summer and stand a light frost. Ripe, a plant gives two to four."
+known_by = ["have:flint hoe", "have:copper hoe", "have:bronze hoe"]

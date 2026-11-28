@@ -353,6 +353,8 @@ impl Server {
                     Recv::Msg(ToServer::Dig(at)) => self.dig(i, at),
                     Recv::Msg(ToServer::Drink(at)) => self.hold_drink(i, at),
                     Recv::Msg(ToServer::Hand(k)) => self.clients[i].hand = k.min(items::HOTBAR as u8 - 1),
+                    // a hoe or a crop's item in hand tills or plants (simple farming, ADR 0285)
+                    Recv::Msg(ToServer::Strike(at)) if self.farms(i) => self.farm(i, at, &mut changed),
                     Recv::Msg(ToServer::Strike(at)) => self.strike(i, at),
                     Recv::Msg(ToServer::Eat) => self.eat(i),
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
@@ -447,6 +449,8 @@ impl Server {
             self.died(&line);
             self.say(line);
         }
+        // the fires: what caught, burnt out or was put out, as this tick's edits (fire that spreads, ADR 0286)
+        self.burn(&mut changed);
         // meteorites that strike this tick (ADR 0230): the crater's edits are the tick's, its ejecta bodies
         let due: Vec<_> = self.meteors.iter().filter(|m| m.3 <= self.tick).cloned().collect();
         self.meteors.retain(|m| m.3 > self.tick);
@@ -480,6 +484,8 @@ impl Server {
         let moving: Vec<u32> = rigid.list.iter().filter(|b| !b.asleep || was.contains(&b.id)).map(|b| b.id).collect();
         rigid.settle(&mut self.world, &mut changed);
         self.world.rigid = rigid;
+        // the crops grow, or die (simple farming, ADR 0285)
+        self.grow(&mut changed);
         // loose blocks wake where this tick's edits changed the world, then fall and slide (ADR 0079), through
         // a player too: `live` takes the breath of one buried to the eyes
         for (b, _) in &changed {
@@ -520,6 +526,7 @@ impl Server {
             self.events.push(Event::Edit { at: b, was: m, now: AIR, by: None });
             self.knock_off(b, m);
         }
+        self.note_crops(&changed);
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
         let players = self.herd_players();
         let t = self.herds.clock;
@@ -1110,10 +1117,12 @@ fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, s
     // volcano's, generated or stored, or poured) by the same rule
     let feet = world.block_at(c.phys.pos);
     let metal = feet.pos.z == 0 && world.bodies[feet.body as usize].core.is_some() && !BLOCKS.solid(world.block(feet));
-    let hot = if metal { Some("the liquid metal") } else { world.lava_at(c.phys.pos).then_some("lava") };
+    // and, more slowly, feet in or on a burning cell (fire that spreads, ADR 0286)
+    let alight = [feet, world.block_at(c.phys.pos - up * 0.3)].iter().any(|b| world.block(*b) == engine::fire::id());
+    let hot = if metal { Some("the liquid metal") } else if world.lava_at(c.phys.pos) { Some("lava") } else { alight.then_some("fire") };
     if let Some(what) = hot {
         c.burn += 1;
-        if c.burn >= vitals::BURN {
+        if c.burn >= if what == "fire" { vitals::FIRE_BURN } else { vitals::BURN } {
             c.burn = 0;
             if c.vitals.hurt(1, || format!("{name} burned in {what}")) {
                 deaths.extend(c.vitals.dead.clone());

@@ -101,6 +101,27 @@ struct Row {
     /// What one weighs, kg (lane C's matter, `recipes::mass`); left out: what its grid recipe or cast takes.
     #[serde(default)]
     mass: f64,
+    /// A crop's seed (simple farming, ADR 0285): its blocks, the seasons it grows in, the air it lives in.
+    crop: Option<CropRow>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CropRow {
+    stages: Vec<String>,
+    seasons: Vec<String>,
+    lives: [f32; 2],
+}
+
+/// What an item planted on farmland grows into (simple farming, ADR 0285; `farm`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Crop {
+    /// Its blocks from planted to ripe (the last), each a block that is not solid.
+    pub stages: Vec<u16>,
+    /// A bit per season it grows a stage in (`sky::SEASONS`'s order); in the others it waits.
+    pub seasons: u8,
+    /// The air it lives in, C, coldest and hottest; outside it dies.
+    pub lives: [f32; 2],
 }
 
 fn full() -> u16 {
@@ -150,6 +171,8 @@ pub struct Tool {
 
 /// The kind of a fire tool (ADR 0283): no block names it, so it digs nothing faster and wears on no dig.
 pub const FIRE: &str = "fire";
+/// The kind of a hoe (simple farming, ADR 0285): no block names it either; the place button tills with it.
+pub const HOE: &str = "hoe";
 /// The item a fire tool's light uses up.
 pub const TINDER: &str = "tinder";
 
@@ -177,14 +200,20 @@ impl Tool {
         self.kind.as_deref() == Some(FIRE)
     }
 
+    /// It tills dirt and grass into farmland (a hoe, `farm::tills`).
+    pub fn tills(&self) -> bool {
+        self.kind.as_deref() == Some(HOE)
+    }
+
     /// It is the kind of tool block `d` names.
     pub fn fits(&self, d: &crate::blocks::Def) -> bool {
         d.tool.is_some() && self.kind.as_ref().is_none_or(|k| d.tool.as_ref() == Some(k))
     }
 
-    /// It takes block `d` whole when `d` is not loose: the right kind, of at least its grade.
+    /// It takes block `d` whole when `d` is not loose: the right kind, of at least its grade. A flame that is not
+    /// loose (a burning cell, fire that spreads) is never taken: digging it puts it out.
     pub fn takes(&self, d: &crate::blocks::Def) -> bool {
-        self.fits(d) && self.grade >= d.grade
+        self.fits(d) && self.grade >= d.grade && !d.flame
     }
 }
 
@@ -209,6 +238,8 @@ pub struct Def {
     pub tip: Vec<String>,
     /// Its row's mass, kg; 0: its recipe's (`recipes::mass` is what it weighs).
     pub mass: f64,
+    /// Planted on farmland it grows (simple farming, ADR 0285).
+    pub crop: Option<Crop>,
 }
 
 impl Items {
@@ -279,8 +310,8 @@ impl Items {
                 (None, None) => None,
                 (Some(kind), Some(head)) => {
                     let m = f.material.iter().find(|m| &m.name == head).ok_or(format!("item '{}': no material '{head}' for its head", r.name))?;
-                    if !(crate::blocks::TOOLS.contains(&kind.as_str()) || kind == "any" || kind == FIRE) || r.stack != 1 {
-                        return Err(format!("item '{}': a tool is one of {:?}, \"any\" or \"{FIRE}\", and stacks by one", r.name, crate::blocks::TOOLS));
+                    if !(crate::blocks::TOOLS.contains(&kind.as_str()) || kind == "any" || kind == FIRE || kind == HOE) || r.stack != 1 {
+                        return Err(format!("item '{}': a tool is one of {:?}, \"any\", \"{FIRE}\" or \"{HOE}\", and stacks by one", r.name, crate::blocks::TOOLS));
                     }
                     Some(Tool { kind: (kind != "any").then(|| kind.clone()), speed: m.speed, grade: m.grade, uses: m.uses, prospect: m.prospect, leaves: None })
                 }
@@ -289,7 +320,23 @@ impl Items {
             if r.feeds > crate::vitals::MAX {
                 return Err(format!("item '{}': feeds 0 to {} hunger points", r.name, crate::vitals::MAX));
             }
-            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, knap: None, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass });
+            // a crop grows through blocks that are not solid, of two stages or more, in a season at least, and
+            // lives in some span of air
+            let crop = match &r.crop {
+                None => None,
+                Some(c) => {
+                    let stages = c.stages.iter().map(|n| block(n).filter(|&b| !BLOCKS.solid(b)).ok_or(format!("item '{}': crop stage '{n}' is no block that is not solid", r.name))).collect::<Result<Vec<_>, _>>()?;
+                    let mut seasons = 0u8;
+                    for n in &c.seasons {
+                        seasons |= 1 << crate::sky::SEASONS.iter().position(|s| s == n).ok_or(format!("item '{}': no season '{n}'", r.name))?;
+                    }
+                    if stages.len() < 2 || seasons == 0 || c.lives[0] >= c.lives[1] {
+                        return Err(format!("item '{}': a crop grows through two stages or more, in a season at least, and lives from a colder air to a warmer", r.name));
+                    }
+                    Some(Crop { stages, seasons, lives: c.lives })
+                }
+            };
+            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, knap: None, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, crop });
         }
         for m in &f.material {
             if !(m.speed > 1.0 && m.speed <= 20.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {

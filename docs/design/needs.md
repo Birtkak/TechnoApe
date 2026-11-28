@@ -111,7 +111,7 @@ days: `open-questions.md`'s "thirst twice, food once", with hunger's built rates
   with empty hands. No death spiral.
 - Anyone may take from the pile. The game is played with friends on a home server; locks come with roles
   if they ever do.
-- A bed (ADR 0285) is a sleeping place with no fire. Lying on it, `/sleep <hours>` skips that many hours of the
+- A bed (ADR 0287) is a sleeping place with no fire. Lying on it, `/sleep <hours>` skips that many hours of the
   one shared clock once more than half the players say yes; a bed of leaves is only where the ape wakes.
 - **Dying on Luna** wakes the ape at its Home, wherever that is. Without a habitat that is Terra, and the
   things stay on Luna until the next flight.

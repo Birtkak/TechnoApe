@@ -33,9 +33,11 @@ mod tick;
 mod commands;
 mod piles;
 mod chests;
+mod farm;
 mod roles;
 mod furnaces;
 mod gas;
+mod fire;
 mod tiles;
 mod water;
 mod replay;
@@ -234,6 +236,10 @@ fn landing(c: &Client, world: &World) -> DVec3 {
 type PileKey = (u8, u8, i32, i32, i32);
 fn key(b: Block) -> PileKey {
     (b.body, b.face, b.pos.x, b.pos.y, b.pos.z)
+}
+/// A roll of cell b at tick `now` (a ripe crop's yield, simple farming): the same on every run of the same ticks.
+fn cell_hash(b: Block, now: u64) -> u64 {
+    engine::farm::hash(0x41e1d, b, now)
 }
 fn unkey(k: PileKey) -> Block {
     Block { body: k.0, face: k.1, pos: glam::IVec3::new(k.2, k.3, k.4) }
@@ -488,6 +494,9 @@ pub struct Server {
     furnaces: BTreeMap<PileKey, engine::furnace::Furnace>,
     /// Every chest that holds something, its `items::CHEST_SLOTS` slots, by its block (lane C).
     chests: BTreeMap<PileKey, Vec<Slot>>,
+    /// Every crop in the world (simple farming, ADR 0285), by its cell: what `grow` looks at. Not saved: the
+    /// stages are blocks, so a load finds them again among the edits.
+    crops: BTreeSet<PileKey>,
     fires_changed: Vec<(Block, bool)>,
     /// Each warm furnace's heat as everyone was last told it (`ToClient::Heats`), C in `net::HEAT_STEP`s.
     heats: BTreeMap<PileKey, u16>,
@@ -496,6 +505,9 @@ pub struct Server {
     gas: engine::gas::Gas,
     gas_sources: Vec<(engine::liquid::Col, i32, f64)>,
     gas_sent: bool,
+    /// The cells burning (fire that spreads, ADR 0286), and the cells a fire tool set alight this tick, as edits.
+    burning: engine::fire::Fires,
+    lit: Vec<(Block, u16, u16)>,
     /// The height tiles asked of a worker (`warm_tiles`) by (body, face, x, y), and the tick each was asked.
     tiles_asked: FxMap<(u8, u8, i32, i32), u64>,
     /// What happened this tick (`engine::events`, ADR 0149), in the order the tick's systems pushed it;

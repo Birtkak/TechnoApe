@@ -548,3 +548,41 @@ mould = "clay mould"
 out = ["bronze hammer head", 1]
 heat = 950
 seconds = 5
+
+# Hoes (simple farming, ADR 0285): flint bound on a stick at the workbench as the other flint tools; copper and
+# bronze a head above a stick, the heads cast from one ingot.
+[[recipe]]
+name = "flint hoe"
+grid = ["FF", " R", " S"]
+key = { F = "flint", R = "plant fibre", S = "stick" }
+out = ["flint hoe", 1]
+
+[[recipe]]
+name = "copper hoe"
+grid = ["H", "S"]
+key = { H = "copper hoe head", S = "stick" }
+out = ["copper hoe", 1]
+
+[[recipe]]
+name = "bronze hoe"
+grid = ["H", "S"]
+key = { H = "bronze hoe head", S = "stick" }
+out = ["bronze hoe", 1]
+
+[[cast]]
+name = "cast hoe head"
+shape = "hoe head"
+in = ["copper ingot", 1]
+mould = "clay mould"
+out = ["copper hoe head", 1]
+heat = 1085
+seconds = 5
+
+[[cast]]
+name = "cast bronze hoe head"
+shape = "hoe head"
+in = ["bronze ingot", 1]
+mould = "clay mould"
+out = ["bronze hoe head", 1]
+heat = 950
+seconds = 5

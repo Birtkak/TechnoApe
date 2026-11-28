@@ -5,6 +5,8 @@ use std::sync::mpsc::channel;
 mod looks;
 mod spectator;
 mod bodies;
+mod fire;
+mod farm;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {
     let (tx, rx) = channel();

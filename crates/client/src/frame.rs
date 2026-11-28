@@ -1033,6 +1033,7 @@ impl App {
             } else {
                 self.fx.wind = Vec3::ZERO;
             }
+            self.burning.step(&mut self.fx, &self.world, p.pos, self.start.elapsed().as_secs_f64());
             self.fx.step(&self.world, (dt as f32).min(0.1));
             self.cracks(self.start.elapsed().as_secs_f64());
             self.lay_piles();

@@ -171,7 +171,7 @@ predicts with the same `phys::sit`; the seat ends too when the chair is dug, the
 Not saved: a player who joins again stands. Open: the seated eye height and whether the ape is drawn sitting (it is
 drawn standing at the seat; the figure's look is the renderer's).
 
-### A bed, and sleeping the hours chosen by vote [0285, 2026-11-28]
+### A bed, and sleeping the hours chosen by vote [0287, 2026-11-28]
 The developer's call: "a bed so you can sleep through the night", the hours chosen, more than half the players
 voting yes on a server. The bed (block 251, `seat = true`): three plant fibre over three planks at a workbench.
 The place button lies on it (the chair's seat, ADR 0216) and claims it as Home when there is room to stand on it,
@@ -825,7 +825,7 @@ player looks.
 Open: a figure's idle beyond its clip (weight shifts); ears and tails.
 
 ## No longer holds
-- A sleeping place does not skip the night (0047): a bed's `/sleep` does, by vote (0285).
+- A sleeping place does not skip the night (0047): a bed's `/sleep` does, by vote (0287).
 
 - 0209's look worked out on each client alone, from the universe's seed and the player's name, never sent or
   saved: the server keeps and sends it (ADR 0212); the hash stays as the first look a name is given and as what a
