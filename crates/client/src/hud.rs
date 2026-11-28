@@ -128,6 +128,26 @@ impl Looks {
     }
 }
 
+/// A glow in from the screen's edges, `rgb` at opacity `a` at the very edge and gone a fifth of the way in (the shorter
+/// side's): bands of rects, each a little fainter. Low health's red, the cold's frost, the heat's orange (2026-11-28).
+pub fn edge_glow(p: &mut Paint, rgb: [f32; 3], a: f32) {
+    const BANDS: usize = 32;
+    if a <= 0.0 {
+        return;
+    }
+    let (w, h) = (p.w, p.h);
+    let band = 0.2 * w.min(h) / BANDS as f32;
+    for k in 0..BANDS {
+        let (o, f) = (k as f32 * band, 1.0 - k as f32 / BANDS as f32);
+        // the bands are rings side by side: each its own opacity, fading as the square inwards
+        let c = [rgb[0], rgb[1], rgb[2], a * f * f];
+        p.rect(o, o, w - 2.0 * o, band, c, 0);
+        p.rect(o, h - o - band, w - 2.0 * o, band, c, 0);
+        p.rect(o, o + band, band, h - 2.0 * o - 2.0 * band, c, 0);
+        p.rect(w - o - band, o + band, band, h - 2.0 * o - 2.0 * band, c, 0);
+    }
+}
+
 /// The places and the colours their names are written in: Terra a deeper green (2026-11-28: "a bit darker"), Luna a light grey, Mars rust, Sol yellow.
 /// shortcut: a table here; a colour per row of data/bodies.toml when there are more bodies than these.
 pub const PLACES: [(&str, [f32; 3]); 4] = [("Terra", [0.30, 0.68, 0.33]), ("Luna", [0.82, 0.84, 0.88]), ("Mars", [0.93, 0.48, 0.30]), ("Sol", [1.0, 0.85, 0.25])];

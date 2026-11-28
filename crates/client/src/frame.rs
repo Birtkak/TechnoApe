@@ -1116,6 +1116,9 @@ impl App {
             self.audio.play("bird", Some(at), 1.0, 1.0, false);
         }
         self.audio.hold("crickets", crate::ambience::crickets(day, here.temp, here.rain, life, air, room));
+        // a hurt ape hears its heart, louder the worse (2026-11-28)
+        let hurt = if title || self.creative || self.spectator || self.dead.is_some() { 0.0 } else { crate::body::hurt(self.vitals.0) };
+        self.audio.hold("heartbeat", hurt as f32);
         // (no rain heard over the clouds it falls from, ADR 0108: weighed where the drops start)
         let b0 = &self.world.bodies[0];
         let from = (p.pos - b0.centre).length() + crate::weather::RAIN_UP + 2.5;
