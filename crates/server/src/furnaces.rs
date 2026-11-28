@@ -32,7 +32,7 @@ impl Server {
         let Some(def) = RECIPES.furnace(self.world.block(at)) else { return };
         let Some(tinder) = ITEMS.named(items::TINDER) else { return };
         let c = &self.clients[i];
-        if c.vitals.dead.is_some() || !self.reaches_furnace(at, c.phys.pos) {
+        if c.vitals.dead.is_some() || c.spectator || !self.reaches_furnace(at, c.phys.pos) {
             return;
         }
         let f = self.furnaces.entry(key(at)).or_default();

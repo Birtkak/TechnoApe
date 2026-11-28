@@ -1677,12 +1677,17 @@ impl App {
         (rock && !self.hammer && self.hand_tool()?.prospects().is_some()).then_some(hit)
     }
 
-    /// The furnace aimed at within `BENCH_REACH` while a fire tool (the bow drill) is in hand (ADR ????).
+    /// The furnace aimed at within `BENCH_REACH` that the fire tool in hand (the bow drill) would light (ADR ????): not
+    /// burning (`World::fires`), and a tinder in the pack or in its fuel slot as last seen. Else the place button opens
+    /// its window as with anything else in hand.
     pub(crate) fn kindle_target(&self) -> Option<Block> {
         let (hit, _) = self.aim.filter(|_| !self.hammer && !self.bucket && self.dead.is_none())?;
         let near = self.world.block_centre(hit).distance(self.me.pos) <= engine::items::BENCH_REACH;
         let drill = engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.kindles());
-        (near && drill && engine::recipes::RECIPES.furnace(self.world.block(hit)).is_some()).then_some(hit)
+        let tinder = engine::items::ITEMS.named(engine::items::TINDER)?;
+        let in_fire = self.furnace.as_ref().is_some_and(|(b, f)| *b == hit && f.slots[engine::furnace::FUEL].is_some_and(|s| s.item == tinder));
+        let ready = !self.world.fires.contains(&hit) && (in_fire || self.held_count(tinder) > 0);
+        (near && drill && ready && engine::recipes::RECIPES.furnace(self.world.block(hit)).is_some()).then_some(hit)
     }
 
     /// A strike of the knapping stone on the aimed rock (ADR 0110): told to the server, which counts it and swaps

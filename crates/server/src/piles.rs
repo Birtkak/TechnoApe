@@ -176,8 +176,9 @@ impl Server {
         if let Some(range) = self.clients[i].tool().and_then(|t| t.prospects()) {
             return self.prospect(i, at, range);
         }
-        // a fire tool lights a fire (ADR ????)
-        if self.clients[i].tool().is_some_and(|t| t.kindles()) {
+        // a fire tool lights a fire (ADR ????), in creative too (`Client::tool` is survival's only)
+        let c = &self.clients[i];
+        if items::tool(c.slots.get(c.hand as usize).copied().flatten()).is_some_and(|t| t.kindles()) {
             return self.kindle(i, at);
         }
         let tick = self.tick;

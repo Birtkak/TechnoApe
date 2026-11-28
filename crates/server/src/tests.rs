@@ -4526,6 +4526,28 @@ fn a_bow_drill_lights_a_campfire_with_tinder_and_wears() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
+/// ADR ???? (the review): a creative player lights a fire with the drill as well, and the drill does not wear; a
+/// spectator's strike lights nothing.
+#[test]
+fn a_creative_player_lights_a_campfire_without_wear_and_a_spectator_cannot() {
+    use engine::furnace::FUEL;
+    let (mut s, links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    let l = &links[0];
+    feed(&mut s, l, 0, at, "stick", 2, FUEL as u16);
+    l.send(ToServer::Chat("/give bow_drill 1".into()));
+    l.send(ToServer::Chat("/give tinder 1".into()));
+    s.tick();
+    s.clients[0].spectator = true;
+    light(&mut s, l, 0, at, false);
+    assert!(!furnace_of(&s, at).burning(), "a spectator lights nothing");
+    s.clients[0].spectator = false;
+    s.clients[0].creative = true;
+    let k = light(&mut s, l, 0, at, false);
+    assert!(furnace_of(&s, at).burning(), "creative lights it: {:?}", furnace_of(&s, at));
+    assert_eq!(s.clients[0].slots[k].unwrap().payload, 0, "no wear in creative");
+}
+
 /// ADR 0251: a cooking fire fed a log burns with nothing in it to cook; the world knows the cell burns (what the
 /// felt temperature's rays see), and forgets it when the fire is out.
 #[test]
