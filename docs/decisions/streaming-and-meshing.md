@@ -78,6 +78,12 @@ dropped every session); teeing stdout to the ring when a terminal or pipe is set
 Open: started from cmd or PowerShell the prompt returns at once (a windowed program is not waited for), and its output
 comes in under it.
 
+### The title stands on the 500 m planet [0282, 2026-11-28]
+The developer's call (2026-11-28): the title menu's own world is `planet=768` (the join's title already was), not the
+8 km Terra: its first start bakes in about 24 s under the boot loading screen, not some 3 minutes (a 1 km planet took
+112 s, no gain). From 1.7 km over its air the small disc is small, so the title's look is at most 1.1 limb angles off
+its centre: the whole planet beside the menu. The 8 km planet's framing is unchanged (that bound does not bite there).
+
 ## Fixed-view determinism (also process-gate-and-performance)
 
 - A shot holds the sky's clock at `time=` (`bench::sky_time`); `Gi::drop_history` (called at load) restarts the
