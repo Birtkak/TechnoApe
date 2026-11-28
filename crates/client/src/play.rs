@@ -861,9 +861,9 @@ impl App {
             a if a.starts_with("size:") => {
                 if let Some((nw, nh)) = a[5..].split_once(':').and_then(|(x, y)| Some((x.parse::<u32>().ok()?, y.parse::<u32>().ok()?))) {
                     let (nw, nh) = (nw.clamp(64, 7680), nh.clamp(64, 4320));
-                    if self.onscreen {
-                        let _ = self.gpu.as_ref().unwrap().window.request_inner_size(winit::dpi::PhysicalSize::new(nw, nh));
-                    }
+                    // the window itself too, off-screen as well: a surface of another size than its window is
+                    // outdated every frame
+                    let _ = self.gpu.as_ref().unwrap().window.request_inner_size(winit::dpi::PhysicalSize::new(nw, nh));
                     self.resize(nw, nh);
                 }
             }

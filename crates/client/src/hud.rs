@@ -344,20 +344,27 @@ pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, caret: b
 /// The F3 overlay: lines down the left and, right-aligned, down the right, each on a grey band.
 pub fn panels(p: &mut Paint, left: &[Section], right: &[Section]) {
     // the text as large as lets the two columns stand side by side and on the screen: 2, 1.5 or 1 pixels a dot
-    let px = [PX, PX * 0.75, PX * 0.5].into_iter().find(|px| {
-        let (l, r) = (panels_size(left, *px), panels_size(right, *px));
+    let fits = |px: f32, chat: f32| {
+        let (l, r) = (panels_size(left, px), panels_size(right, px));
         // side by side, the left column clear of the chat under it
-        l.0 + r.0 + 24.0 <= p.w && l.1 + CHAT_LINES as f32 * LINE + 60.0 <= p.h && r.1 + 6.0 <= p.h
-    });
+        l.0 + r.0 + 24.0 <= p.w && l.1 + chat <= p.h && r.1 + 6.0 <= p.h
+    };
+    // a short UI (ADR 0276) gives up the chat's room before the columns run off the bottom, and where even the
+    // smallest text is too tall, a column goes on in another beside it
+    let steps = [PX, PX * 0.75, PX * 0.5];
+    let px = steps.into_iter().find(|px| fits(*px, CHAT_LINES as f32 * LINE + 60.0)).or_else(|| steps.into_iter().find(|px| fits(*px, 6.0)));
     let px = px.unwrap_or(PX * 0.5);
     let line = 10.0 * px + 2.0;
     for (side, list) in [left, right].into_iter().enumerate() {
-        let mut y = 6.0;
+        let (mut y, mut over) = (6.0, 0.0);
         // every panel of a column as wide as its widest, so the column has one edge
         let w = panels_size(list, px).0;
         for s in list {
             let (_, h, label_w) = section_size(s, px);
-            let x = if side == 0 { 6.0 } else { p.w - w - 6.0 };
+            if y > 6.0 && y + h > p.h - 6.0 {
+                (y, over) = (6.0, over + w + 8.0);
+            }
+            let x = if side == 0 { 6.0 + over } else { p.w - w - 6.0 - over };
             glass(p, x, y, w, h);
             p.rect(x, y + 2.0, 3.0, h - 4.0, CYAN, 0);
             p.text_px(x + 10.0, y + 5.0, &s.title.to_uppercase(), CYAN, px);
@@ -515,7 +522,7 @@ const SLIDER_LABEL: usize = 17;
 /// The rows stand 96 px in, nearer the edge where the widest would not fit a narrow UI (ADR 0276).
 pub fn menu_boxes(w: f32, h: f32, items: &[String], sliders: &[Slider]) -> Vec<[f32; 4]> {
     let (bh, gap, glyph) = (50.0, 10.0, ADV * MENU_PX);
-    let top = (h * 0.36).max(230.0);
+    let top = (h * 0.36).max(200.0);
     let width = |k: usize, l: &String| {
         let slider = if sliders.get(k).is_some_and(|s| s.is_some()) { 24.0 + TRACK + 24.0 + NUMBER } else { 0.0 };
         let chars = if slider > 0.0 { l.chars().count().max(SLIDER_LABEL) } else { l.chars().count() };

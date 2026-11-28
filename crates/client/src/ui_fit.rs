@@ -49,6 +49,8 @@ fn the_interface_scale_leaves_at_least_the_least_ui_and_keeps_the_font_whole() {
     assert_eq!([auto(1920, 1080), auto(2560, 1440), auto(3840, 2160), auto(3440, 1440), auto(1440, 2560), auto(1280, 720)], [1.0, 1.5, 2.0, 1.5, 1.0, 1.0]);
     // a chosen scale too large for the window is held to what fits; one under it stays
     assert_eq!((ui_scale(2.0, 1280, 720), ui_scale(2.0, 1920, 1080), ui_scale(0.75, 1280, 720)), (1.0, 1.5, 0.75));
+    // the pause menu's five rows and the title's three without a scroll on the least UI
+    assert!(crate::menu::menu_fit(UI_MIN.1 as f32) >= 5, "{} rows fit 600", crate::menu::menu_fit(UI_MIN.1 as f32));
     // a window under the least UI draws it smaller by as much
     assert_eq!(ui_scale(0.0, 512, 300), 0.5);
 }
@@ -72,7 +74,7 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
     pages.push(("Display", vec![("Keep these display settings".into(), None), ("Go back (15 s)".into(), None)]));
     let long = "a line of the chat as long as a line gets, said by someone with a lot to say about it all";
     let chat: Vec<(f32, &str)> = (0..30).map(|_| (0.0, long)).collect();
-    let f3 = || Section { title: "Position", rows: vec![("Looking at", "x".repeat(40), 0); 12], graph: Some((vec![0.5; 120], 0.8)) };
+    let f3 = || Section { title: "Position", rows: vec![("Looking at", "x".repeat(40), 0); 7], graph: None };
     let bad = std::cell::RefCell::new(Vec::<String>::new());
     for (w, h, c, lw, lh) in ui_sizes() {
         let at = format!("{w}x{h} at {c} ({lw}x{lh})");
@@ -104,7 +106,9 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
         hud::bug_form(&mut p, &"what went wrong ".repeat(60), true);
         check(&p, "the bug form");
         let mut p = Paint::new(lw, lh);
-        hud::panels(&mut p, &[f3(), f3()], &[f3(), f3()]);
+        // as long as the real one: six sections down the left (one with its graph), four down the right
+        let col = |n: usize| (0..n).map(|k| Section { graph: (k == 1).then(|| (vec![0.5; 120], 0.8)), ..f3() }).collect::<Vec<_>>();
+        hud::panels(&mut p, &col(6), &col(4));
         check(&p, "F3");
         let mut p = Paint::new(lw, lh);
         assert!(on(hud::loading(&mut p, "Baking the planet", "rivers", 0.5), lw, lh), "{at}: the loading screen's Quit");

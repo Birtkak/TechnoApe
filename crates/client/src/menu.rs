@@ -305,7 +305,7 @@ pub(crate) fn cycle<T: Copy + PartialEq>(list: &[T], cur: T, back: bool) -> T {
 
 /// How many menu rows fit under a page's title on a UI `h` pixels high.
 pub(crate) fn menu_fit(h: f32) -> usize {
-    (((h - (h * 0.36).max(230.0) - 76.0) / 60.0) as usize).max(3) // clear of the hotbar
+    (((h - (h * 0.36).max(200.0) - 76.0) / 60.0) as usize).max(3) // clear of the hotbar
 }
 
 /// A mouse button as a binding.
