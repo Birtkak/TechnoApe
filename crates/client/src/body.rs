@@ -51,6 +51,8 @@ pub(crate) struct Body {
     pant_ph: f64,
     /// The resting breath's clock, seconds (ADR 0270).
     rest_t: f64,
+    /// No breath now: dead, the head under water, or no air (the review of 0270).
+    pub(crate) breathless: bool,
 }
 
 impl Body {
@@ -89,7 +91,7 @@ impl Body {
         // standing still the head rises and falls with a slow breath, a few millimetres, gone as the walk comes in
         // (ADR 0270)
         let still = (1.0 - self.amp).clamp(0.0, 1.0);
-        if still > 0.0 && on_ground {
+        if still > 0.0 && on_ground && !self.breathless {
             self.rest_t += dt;
             let w = std::f64::consts::TAU * self.rest_t / REST_BREATH_S;
             up += REST_HEAVE * still * w.sin();
@@ -153,6 +155,10 @@ mod tests {
         let cross = o.windows(2).filter(|w| (w[0].up < 0.0) != (w[1].up < 0.0)).count();
         assert!((3..=5).contains(&cross), "two breaths: {cross}");
         assert!(o.iter().all(|o| o.side.abs() < 1e-3));
+        // and none without a breath (the review of 0270)
+        b.breathless = true;
+        let o = run(&mut b, 4.0, 0.0, 0.0, true, Some(15.0));
+        assert!(o.iter().all(|o| o.up.abs() < 1e-9));
     }
 
     #[test]
@@ -241,6 +247,7 @@ impl crate::app::App {
         let breathes = self.world.bodies[b.body as usize].air && self.dead.is_none() && crate::frame::eye_fog(&self.world, eye.pos) == 0.0;
         let felt = self.sensed.felt.map(|f| f.temp).filter(|_| breathes);
         let scale = self.settings.get(crate::settings::S::HeadBob) / 100.0;
+        self.body.breathless = !breathes;
         let o = self.body.step(ground, along, on, felt, dt, scale);
         let pant = self.body.pant(self.sprinted, dt);
         if pant.exhale && breathes {

@@ -1294,7 +1294,8 @@ impl App {
             let up = engine::phys::up(&self.world, b.pos);
             let want = if watched { crate::watch::target(b.act, self.me.pos - b.pos, up, b.fwd) } else { 0.0 };
             // with nobody to watch, a standing one looks about now and then (ADR 0270)
-            let want = if want == 0.0 && b.act == 0 { crate::watch::glance(b.id, self.watch_t) } else { want };
+            // (played runs only: a filmed or measured one keeps its animals' heads ahead, the review of 0270)
+            let want = if want == 0.0 && b.act == 0 && self.run == "play" { crate::watch::glance(b.id, self.watch_t) } else { want };
             let y = self.watch.entry(b.id).or_insert(0.0);
             *y = crate::watch::ease(*y, want, dt_w);
             b.look = if y.abs() < 1e-3 { 0.0 } else { *y };
