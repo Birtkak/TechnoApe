@@ -96,6 +96,12 @@ impl App {
         if self.done {
             return;
         }
+        // the render scale (ADR 0272): the scene's targets made again when it changes
+        let pct = crate::upscale::percent(&self.args, &self.settings);
+        if self.gpu.is_some() && pct != crate::gpu::SCALE.load(Ordering::Relaxed) {
+            crate::gpu::SCALE.store(pct, Ordering::Relaxed);
+            self.scene_targets();
+        }
         while let Some(line) = self.clips.as_ref().and_then(|c| c.said.try_recv().ok()) {
             self.note(line);
         }
@@ -1142,7 +1148,7 @@ impl App {
         let in_lava = fog < 0.0;
         let deep_light = 0.04 + 0.96 * day;
         let tune = (
-            self.settings.on(S::Bounce),
+            crate::settings::bounce_on(&self.settings),
             [fill.x, fill.y, fill.z, self.settings.get(S::Brightness) as f32],
             [haze.x, haze.y, haze.z, air / 2500.0],
             [0.5 * air, fog, deep_light, cf as f32],
@@ -1679,11 +1685,12 @@ impl App {
             if clouds_seen && clouds_half {
                 gi.clouds_half(&mut enc);
             }
-            // the screen: direct and bounced light, then the water and the overlays over it
+            // the screen: direct and bounced light, then the water and the overlays over it; under a render scale
+            // the scene's target, upscaled to the window before the overlays (ADR 0272)
             let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("screen"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &fview,
+                    view: gpu.up.as_ref().map_or(&fview, |u| &u.scene),
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
@@ -1730,6 +1737,11 @@ impl App {
             if clouds_seen || aurora_on {
                 gi.clouds(&mut rp, clouds_seen && clouds_half);
                 // the ghost and the hud after it draw with the globals at group 0 again
+                rp.set_bind_group(0, &gpu.bind, &[]);
+            }
+            if let Some(up) = &gpu.up {
+                drop(rp);
+                rp = up.record(&mut enc, &fview);
                 rp.set_bind_group(0, &gpu.bind, &[]);
             }
             if self.ghost_n > 0 {

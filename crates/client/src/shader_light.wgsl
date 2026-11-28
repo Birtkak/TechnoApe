@@ -84,6 +84,8 @@ var<private> skip_proxy: u32 = 0xffffffffu;
 fn trace(o: vec3f, db: vec3f, body: u32, tmax: f32, flags: u32) -> RayIntersection {
     var rq: ray_query;
     ray_tint = vec3f(1.0);
+    // Ray tracing off (settings.rs, ADR 0273): every ray misses, so no shadow falls
+    if ((g.opt.x & 64u) != 0u) { var none: RayIntersection; return none; }
     // the stills are instances of their own (rt.rs): only shadow and lamp rays, which they stop, ask for them
     // (by the body's lane, rt.rs `lanes`: four in the 8-bit mask, land and stills; with none nothing is met)
     let lane = i32(g.bodies[body].rot1.w);

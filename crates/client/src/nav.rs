@@ -200,10 +200,10 @@ pub fn season_tag(up: DVec3, t: f64, year: f64) -> (String, [f32; 3]) {
     (format!("{part} {}", engine::sky::SEASONS[k]), colour)
 }
 
-/// A felt temperature's colour (degrees C): ice blue at -10 and under, pale blue at 5, white at 18, gold at 28,
-/// red from 40 on.
+/// A felt temperature's colour (degrees C; the developer, 2026-11-28): a dark blue at -25 and under, brightening to
+/// 10, a neutral grey from 10 to 30, then warming to a bright deep red at 45 and over.
 pub fn temp_colour(c: f32) -> [f32; 3] {
-    const STOPS: [(f32, [f32; 3]); 5] = [(-10.0, [0.45, 0.7, 1.0]), (5.0, [0.7, 0.88, 1.0]), (18.0, [0.95, 0.96, 0.97]), (28.0, [1.0, 0.82, 0.4]), (40.0, [1.0, 0.42, 0.3])];
+    const STOPS: [(f32, [f32; 3]); 6] = [(-25.0, [0.16, 0.3, 0.95]), (0.0, [0.38, 0.58, 1.0]), (10.0, [0.78, 0.8, 0.83]), (30.0, [0.78, 0.8, 0.83]), (37.0, [1.0, 0.5, 0.25]), (45.0, [0.95, 0.1, 0.1])];
     let k = STOPS.iter().position(|s| c < s.0).unwrap_or(STOPS.len());
     if k == 0 || k == STOPS.len() {
         return STOPS[k.min(STOPS.len() - 1)].1;
@@ -316,9 +316,10 @@ mod tests {
         assert_eq!(season_tag(-DVec3::Z, s.year * 0.2, s.year).0, "Late autumn", "the south half a year on");
         assert_eq!(season_tag(DVec3::X, 1.0, s.year).0, "Tropics, no seasons");
         // cold is blue, warm gold, hot red, and between them it runs smoothly
-        let (cold, mild, hot) = (temp_colour(-20.0), temp_colour(18.0), temp_colour(45.0));
-        assert!(cold[2] > cold[0] && hot[0] > hot[2] && mild == [0.95, 0.96, 0.97]);
-        assert!((temp_colour(11.5)[0] - (0.7 + 0.95) / 2.0).abs() < 1e-5);
+        let (cold, hot) = (temp_colour(-30.0), temp_colour(50.0));
+        assert!(cold[2] > 0.9 && cold[0] < 0.2 && hot[0] > 0.9 && hot[1] < 0.15, "{cold:?} {hot:?}");
+        assert!([10.0, 20.0, 30.0].iter().all(|&c| temp_colour(c) == [0.78, 0.8, 0.83]), "grey from 10 to 30");
+        assert!((temp_colour(5.0)[0] - (0.38 + 0.78) / 2.0).abs() < 1e-5, "smooth between");
     }
 
     #[test]

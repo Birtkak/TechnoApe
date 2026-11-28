@@ -340,6 +340,40 @@ shader change still pays it).
 Open: the first start after a change to a shader still compiles for about two minutes; `fs_water`'s ray walks could
 share one call site to cut that.
 
+## Render scale and upscaling [0272, 2026-11-28]
+At 2560 x 1440 the GPU bounds the frame (G-buffer and screen passes, both per pixel), so the scene can be drawn at fewer
+pixels: Graphics' **Render scale** (50, 59, 67, 77, 85, 100 %, default 100; `render_scale=` on any run). The
+G-buffer, effects, trace, temporal, atrous, clouds and screen passes draw at `gpu::sw()` x `gpu::sh()` (the window's
+size times the scale, rounded up) into `upscale.rs`'s scene target; an edge-aware upscale and a sharpen (FSR 1's
+EASU and RCAS, written again in `upscale.wgsl`, sharpness 0.25 stops) bring it to the swap chain, where the block
+outline and the HUD draw at full size. At 100 % nothing changes: the scene passes draw to the swap chain as before.
+Measured (developer's settings, 2560 x 1440 detail 8, release, quick, GPU p50 / fps): stand 100 % 6.54 ms / 145,
+77 % 5.16 / 183, 67 % 4.42 / 210, 50 % 3.40 / 271; fly 100 % 6.68 / 143, 77 % 5.15 / 173. EASU and RCAS are in the
+screen stage. Shots at 77 % keep the blocks' texels nearly as sharp as 100 %; 50 % softens the grass.
+Alternatives rejected: a temporal upscale (jitter, motion vectors and history clamping for ghosting) while the spatial
+one holds the look at 77 %; it stays the next step if a lower scale is wanted.
+**DLSS (researched, not built; the developer's call):** wgpu exposes none, but the `dlss_wgpu` crate (MIT/Apache,
+Bevy's; 6.0.1 targets wgpu 30, Vulkan only) does: the instance and device are made through its helpers (they add the
+Vulkan extensions NGX needs), and each frame takes the colour, depth, motion vectors, the projection's jitter (its
+Halton sequence), exposure and a reset flag on cuts. It needs NVIDIA's DLSS SDK cloned at build time (`DLSS_SDK`),
+the Vulkan SDK and clang to build, and ships `nvngx_dlss.dll` (about 40 to 56 MB, unconfirmed) with NVIDIA's licence:
+redistribution in the game only, DLSS attribution and NVIDIA's marks in the credits, notice to NVIDIA before a
+commercial release, NVIDIA GPUs only. The game has no motion vectors or jitter yet; both are also what a temporal
+upscale needs, so the recommendation is: build them for our own temporal upscale first, then DLSS behind a setting on
+NVIDIA cards if the developer accepts the SDK, its licence and the DLL. Streamline (NVIDIA's other path) hooks the
+Vulkan loader and is not a fit with `dlss_wgpu` there.
+Open: DLSS (the developer's call above); a temporal upscale.
+
+## Ray tracing off [0273, 2026-11-28]
+Graphics' **Ray tracing** (on, off; default on; the developer's call, 2026-11-28: off means no rays at all, not shadow
+maps). Off sets the shader's bit 64 (`settings::gfx_bits`): `trace()` in shader_light.wgsl, through which every ray
+goes, returns a miss before its query, so the sun and the lamps light everything unshadowed; the bounce light is off
+(`settings::bounce_on`, the flat fill), reflections show the sky and the water is at most simple, whatever their rows
+say. The TLAS is still built (its CPU cost stays). Developer's settings at 100 %, release, quick: stand 127 -> 172
+fps (GPU p50 7.27 -> 5.39 ms: no trace, temporal, atrous; G-buffer -0.3), fly 140 -> 163.
+Alternatives rejected: shadow maps for RT off (the developer chose none); a preset row only.
+Open: skip the TLAS build while off.
+
 ## Air read-out [0072]
 
 (also sky-weather-and-water)

@@ -1,6 +1,6 @@
 # Where the eye looks: a baseline for the HUD and the menus
 
-Research for the UI round of 2026-11-28 (ADR 0273). What is known about how players find information on a game's
+Research for the UI round of 2026-11-28 (ADR 0274). What is known about how players find information on a game's
 screen, and what follows from it for TechnoApe.
 
 ## What the studies say

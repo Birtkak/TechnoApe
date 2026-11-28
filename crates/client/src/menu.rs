@@ -891,11 +891,7 @@ impl App {
     /// The graphics rows the shaders read, a bit each (`g.opt.x`): sharp sun shadows, no reflections, flat
     /// block colours, no stars, the water's quality (2 bits). The defaults are 0, today's picture.
     pub(crate) fn gfx_bits(&self) -> u32 {
-        let s = &self.settings;
-        (s.at(S::Shadows) == 0) as u32 | (!s.on(S::Reflections) as u32) << 1 | ((s.at(S::Textures) == 0) as u32) << 2 | (!s.on(S::Stars) as u32) << 3
-            // the water's quality, 0 traced (ADR 0071)
-            | ((2 - s.at(S::Water).min(2)) as u32) << 4
-            | ((s.at(S::Outline) == 1) as u32) << 16
+        crate::settings::gfx_bits(&self.settings)
     }
 
     /// The title menu's view: in orbit over the planet's sunlit limb, the planet filling the left half and the
@@ -1063,13 +1059,21 @@ impl App {
         let gpu = self.gpu.as_mut().unwrap();
         (gpu.config.width, gpu.config.height) = (nw, nh);
         gpu.surface.configure(&gpu.device, &gpu.config);
-        gpu.depth = depth_view(&gpu.device);
         if gpu.capture.is_some() {
             gpu.capture = Some(capture_buf(&gpu.device));
         }
+        self.scene_targets();
+    }
+
+    /// The scene's targets made again at the scene's size (a new render size or render scale, ADR 0272): the
+    /// depth buffer, the bounce light's targets and the upscale's.
+    pub(crate) fn scene_targets(&mut self) {
+        let gpu = self.gpu.as_mut().unwrap();
+        gpu.depth = depth_view(&gpu.device);
+        gpu.up = crate::upscale::Upscale::new(&gpu.device, gpu.config.format, gpu.pipes.as_ref());
         let rt = self.rt.as_ref().unwrap();
-        self.gi = Some(gi::Gi::new(&gpu.device, &gpu.shader, gpu.shared(&rt.tlas),(&gpu.sky_view, &gpu.sky_samp), gpu.config.format, nw, nh, gpu.pipes.as_ref()));
-        eprintln!("[technoape] the render size is {nw}x{nh}");
+        self.gi = Some(gi::Gi::new(&gpu.device, &gpu.shader, gpu.shared(&rt.tlas),(&gpu.sky_view, &gpu.sky_samp), gpu.config.format, sw(), sh(), gpu.pipes.as_ref()));
+        eprintln!("[technoape] the render size is {}x{}, the scene {}x{}", w(), h(), sw(), sh());
     }
 }
 
