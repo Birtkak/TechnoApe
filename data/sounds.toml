@@ -636,6 +636,49 @@ reach = 16
 gain = 0.35
 from = [{ base = "base.chirp", gain = 0.8 }]
 
+# --- the land's own voices (ADR 0268): a bird in the trees now and then by day, crickets on warm nights ---
+[[sound]]
+name = "bird"
+bus = "world"
+reach = 45
+gain = 0.3
+variants = 8
+pitch = 0.15
+layer = [
+  { wave = "sine", freq = [3200, 4200], attack = 0.01, decay = 0.09 },
+  { wave = "sine", freq = [3900, 3300], attack = 0.01, decay = 0.08, delay = 0.13 },
+  { wave = "sine", freq = [3000, 4600], attack = 0.01, decay = 0.07, delay = 0.24 },
+  { wave = "sine", freq = [4400, 2800], attack = 0.02, decay = 0.18, delay = 0.36 },
+]
+chain = [{ vibrato = 16, depth = 0.6 }, { reverb = 0.3, damping = 0.6, mix = 0.2 }]
+spread = { vibrato = 4 }
+
+[[sound]]
+name = "crickets"
+bus = "world"
+gain = 0.25
+loop = 4.0
+layer = [
+  { wave = "sine", freq = [4300, 4300], gain = 1.0 },
+  { wave = "sine", freq = [4700, 4700], gain = 0.4 },
+]
+chain = [{ tremolo = 30, depth = 1.0 }, { tremolo = 1.5, depth = 0.9 }, { lowpass = 6000 }]
+
+# --- snow: a soft crunch, a squeak of packed flakes ---
+[[sound]]
+name = "step.snow"
+bus = "steps"
+reach = 16
+gain = 0.25
+variants = 8
+pitch = 0.12
+layer = [
+  { wave = "noise", freq = [1800, 900], q = 0.9, decay = 0.09 },
+  { wave = "noise", freq = [500, 300], q = 0.7, decay = 0.06, gain = 0.6 },
+  { wave = "noise", freq = [2600, 1400], q = 1.2, decay = 0.05, gain = 0.4, delay = 0.07 },
+]
+chain = [{ lowpass = 5000 }]
+
 # --- the weather (ADR 0076): rain on the open sky, the same heard through a roof, and thunder far off ---
 [[sound]]
 name = "rain"

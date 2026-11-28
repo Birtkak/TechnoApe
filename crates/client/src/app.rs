@@ -310,6 +310,8 @@ pub(crate) struct App {
     pub(crate) breath_in: f64,
     /// This player's prints in soft ground and snow (ADR 0266).
     pub(crate) prints: crate::ground::Prints,
+    /// Birds, crickets and the ground they live on (ADR 0268).
+    pub(crate) ambience: crate::ambience::Ambience,
     /// Since when visible chunks are drawn coarser than their level with the camera slow (ADR 0073).
     pub(crate) coarse_since: Option<f64>,
     pub(crate) sheet: Vec<image::RgbaImage>,

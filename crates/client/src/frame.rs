@@ -250,8 +250,13 @@ impl App {
                         let under = self.world.block(self.world.block_at(feet - phys::up(&self.world, feet) * 0.25));
                         if let Some(d) = BLOCKS.get(under).filter(|d| d.solid) {
                             let wet = |h: f64| self.world.water_surface(feet + phys::up(&self.world, feet) * h).is_some();
-                            let step = if audio::wading(wet) { "water" } else { d.sound.as_str() };
-                            self.audio.play(&format!("step.{step}"), Some(feet), if land { 1.3 } else { 1.0 }, 1.0, true);
+                            // on snow it crunches, and louder the faster (ADR 0268)
+                            let c = self.world.block_at(feet + phys::up(&self.world, feet) * 0.1);
+                            let snowy = self.world.snow.sunk(World::col(c), c.pos.z) > 0.0;
+                            let step = if audio::wading(wet) { "water" } else if snowy { "snow" } else { d.sound.as_str() };
+                            let speed = (self.me.pos - self.prev).length() / phys::DT;
+                            let gain = if land { 1.3 } else { crate::ambience::step_gain(speed) };
+                            self.audio.play(&format!("step.{step}"), Some(feet), gain, 1.0, true);
                             self.ground_step(feet, under, &d.sound, step == "water", land);
                             if let Some((gain, pitch)) = thump {
                                 self.audio.play("land", Some(feet), gain, pitch, true);
@@ -1085,8 +1090,24 @@ impl App {
         // the open sky over the head, dulled where a roof is between
         let here = self.air.filter(|_| !title && cf == 0).unwrap_or_default();
         let blow = here.wind[0].hypot(here.wind[1]) as f64;
-        let wind = if title { 0.0 } else { audio::wind(over_air, self.me.vel.length(), blow) * air };
+        // gusting, and mostly kept out by a cave or a roof (ADR 0268)
+        let t = self.start.elapsed().as_secs_f64();
+        let room = self.audio.room.0;
+        let wind = if title { 0.0 } else { audio::wind(over_air, self.me.vel.length(), blow) * air * crate::ambience::gust(t, blow as f32) * crate::ambience::shelter(room) };
         self.audio.hold("wind", wind);
+        // birds by day and crickets on warm nights where things grow (ADR 0268)
+        if !title && cf == 0 && t - self.ambience.felt_at >= 1.0 {
+            self.ambience.felt_at = t;
+            let feet = self.me.pos - phys::up(&self.world, self.me.pos) * 0.25;
+            let under = BLOCKS.get(self.world.block(self.world.block_at(feet)));
+            self.ambience.feel(under.is_some_and(|d| d.sound == "grass" || d.sound == "plant"));
+        }
+        let life = if title || cf != 0 { 0.0 } else { self.ambience.life };
+        let birds = crate::ambience::birds(day, here.temp, here.rain, life, air, room);
+        if let Some(at) = self.ambience.bird(birds, dt, p.pos, p.up, p.fwd) {
+            self.audio.play("bird", Some(at), 1.0, 1.0, false);
+        }
+        self.audio.hold("crickets", crate::ambience::crickets(day, here.temp, here.rain, life, air, room));
         // (no rain heard over the clouds it falls from, ADR 0108: weighed where the drops start)
         let b0 = &self.world.bodies[0];
         let from = (p.pos - b0.centre).length() + crate::weather::RAIN_UP + 2.5;
