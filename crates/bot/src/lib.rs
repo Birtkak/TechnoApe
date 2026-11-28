@@ -1033,7 +1033,7 @@ mod tests {
     }
 
     /// The journal by script (draft ADR journal-data): a survival bot given a flint reports flint known and the
-    /// hand axe it points at noticed; one that looks at clay a metre beside it reports clay noticed, and not
+    /// hand axe and workbench it points at noticed; one that looks at clay a metre beside it reports clay noticed, and not
     /// before it looked.
     #[test]
     fn a_survival_bot_learns_flint_by_having_it_and_notices_clay_by_looking() {
@@ -1050,8 +1050,8 @@ mod tests {
         bot.run(parse_script(&script).unwrap(), None, |l| out.push(l));
         let reports: Vec<&String> = out.iter().filter(|l| l.contains("\"journal\"")).collect();
         assert!(reports[0].contains("\"journal\":{}"), "{out:?}");
-        assert!(reports[1].contains("\"journal\":{\"flint\":\"known\",\"hand-axe\":\"noticed\"}"), "{out:?}");
-        assert!(reports[2].contains("\"journal\":{\"clay\":\"noticed\",\"flint\":\"known\",\"hand-axe\":\"noticed\"}"), "{out:?}");
+        assert!(reports[1].contains("\"journal\":{\"flint\":\"known\",\"hand-axe\":\"noticed\",\"workbench\":\"noticed\"}"), "{out:?}");
+        assert!(reports[2].contains("\"journal\":{\"clay\":\"noticed\",\"flint\":\"known\",\"hand-axe\":\"noticed\",\"workbench\":\"noticed\"}"), "{out:?}");
     }
 
     /// Crafting by script, end to end (ADR 0140, 0213): a survival bot moves two flint over two logs into the 2 x 2 and
