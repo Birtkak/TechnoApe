@@ -96,7 +96,10 @@ impl Server {
                 let Some(lake) = cr.lake else { continue };
                 // (within the player's square of columns first, as the stored lava's tiles: a lake's thousands of
                 // columns asked their gaps for each of 50 players were 220-410 ms of a tick once a second)
-                for &(i, j) in cr.lake_cols.iter().filter(|&&(i, j)| (i - at.pos.x).abs() <= r && (j - at.pos.y).abs() <= r) {
+                // in columns of the width here, with half again for narrower ones toward a corner (the review: a
+                // square of REACH columns missed lake within REACH metres where columns are under a metre)
+                let rc = (1.5 * REACH / body.col_m(at.face as usize, at.pos.x as f64 + 0.5, at.pos.y as f64 + 0.5)).ceil() as i32 + 1;
+                for &(i, j) in cr.lake_cols.iter().filter(|&&(i, j)| (i - at.pos.x).abs() <= rc && (j - at.pos.y).abs() <= rc) {
                     let col = engine::liquid::Col::new(at.body, at.face, i, j);
                     let b = Block { body: at.body, face: at.face, pos: IVec3::new(i, j, lake) };
                     if out.contains_key(&(col, lake)) || !near(b) {
