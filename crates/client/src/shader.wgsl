@@ -63,6 +63,64 @@ fn gi_trace(@builtin(global_invocation_id) id: vec3u) {
 }
 
 
+// ---- the volumetric fog (ADR 0275) ----
+// One ray per 2x2 pixels from the camera to what the pixel shows (or `b.y` metres), `b.x` steps jittered by the
+// pixel and the frame; at each the air's density (a low mist and a high haze over the planet's sea level), lit by
+// the sun through a traced shadow ray (the shafts) and by the sky. rgb the light it adds, a what it lets through.
+// post.wgsl `fs_fog_up` lays it over the screen.
+struct FogU {
+    a: vec4f, // x the mist's density at sea level per m, y its scale height m; z the haze's, w its scale height
+    b: vec4f, // x the steps, y the farthest it marches m, z the sun's forward scatter (Henyey-Greenstein g), w the sky's share
+    c: vec4f, // x the ground's height over the sea under the camera, m: the mist lies on it
+};
+@group(1) @binding(3) var fog_out: texture_storage_2d<rgba16float, write>;
+@group(1) @binding(4) var<uniform> fog_u: FogU;
+
+fn fog_density(h: f32) -> f32 {
+    // under the sea level the eye looks at the sea's surface, which the G-buffer does not hold: no air there
+    if (h < 0.0) { return 0.0; }
+    return fog_u.a.x * exp(-max(h - fog_u.c.x, 0.0) / fog_u.a.y) + fog_u.a.z * exp(-max(h, 0.0) / fog_u.a.w);
+}
+
+@compute @workgroup_size(8, 8)
+fn fog_march(@builtin(global_invocation_id) id: vec3u) {
+    let half = textureDimensions(fog_out);
+    if (id.x >= half.x || id.y >= half.y) { return; }
+    let size = textureDimensions(gb_t);
+    let q = min(id.xy * 2u, size - 1u);
+    let dist = bitcast<f32>(textureLoad(gb_t, q, 0).y);
+    let tmax = select(fog_u.b.y, min(dist, fog_u.b.y), dist > 0.0);
+    let uv = (vec2f(q) + 0.5) / vec2f(size);
+    let w = g.inv_vp * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 1.0, 1.0);
+    let vd = normalize(w.xyz / w.w);
+    let b = g.bodies[0];
+    let rs = b.r0 * exp(b.sea * b.lnq);
+    let n = u32(fog_u.b.x);
+    let dt = tmax / f32(n);
+    // interleaved gradient noise, moved each frame: the upsample's four rays and the eye average the grain
+    let f = f32(g.n_lamps.y % 64u) * 5.588238;
+    let j = fract(52.9829189 * fract(0.06711056 * (f32(id.x) + f) + 0.00583715 * (f32(id.y) + f)));
+    // Henyey-Greenstein, 1 for no preference: the sun's light scattered towards the eye
+    let gg = fog_u.b.z;
+    let ph = (1.0 - gg * gg) / pow(1.0 + gg * gg - 2.0 * gg * dot(vd, normalize(g.sun_pos.xyz)), 1.5);
+    var tr = 1.0;
+    var l = vec3f(0.0);
+    for (var i = 0u; i < n; i++) {
+        let p = vd * ((f32(i) + j) * dt);
+        let r = length(p - b.ctr.xyz);
+        let s = fog_density(r - rs);
+        if (s < 1e-7) { continue; }
+        let up = (p - b.ctr.xyz) / r;
+        let sd = normalize(g.sun_pos.xyz - p);
+        var sun = g.sun_col.rgb * sunset(up, sd, 0u) * ph;
+        if (max(sun.r, max(sun.g, sun.b)) > 1e-4) { sun *= ray(p, sd, sd, 0u, 256.0); }
+        let st = exp(-s * dt);
+        l += tr * (sun + sky_light(p, 0u) * fog_u.b.w) * (1.0 - st);
+        tr *= st;
+    }
+    textureStore(fog_out, id.xy, vec4f(l, tr));
+}
+
 fn hash(p: vec3i) -> f32 {
     var h = u32(p.x) * 73856093u ^ u32(p.y) * 19349663u ^ u32(p.z) * 83492791u;
     h = (h ^ (h >> 13u)) * 1274126177u;

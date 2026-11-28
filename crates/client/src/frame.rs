@@ -1449,6 +1449,18 @@ impl App {
         let aurora_on = cl[8][1] > 0.0;
         // where `clouds` (post.wgsl) draws none at all its passes are not run: no map yet, or the camera under the sea level
         let clouds_seen = clouds_on && cl[7][3] > 0.0 && v3(cl[0]).length() >= cl[0][3];
+        // the volumetric fog (ADR 0275): the setting or `vfog=off|low|high`; none under water or in lava
+        let fog_level = self.args.0.get("vfog").and_then(|v| ["off", "low", "high"].iter().position(|n| n == v)).unwrap_or(self.settings.at(S::Fog));
+        // (the mist lies on the ground under the camera: the planet's ground there over its sea)
+        let b0 = &self.world.bodies[0];
+        let ground = if fog_level > 0 && cf == 0 && b0.sea.is_some() {
+            let (face, i, j) = b0.locate((p.pos - b0.centre).normalize());
+            (b0.ground_r(face, i, j) - b0.layer_r(b0.sea.unwrap())).max(0.0) as f32
+        } else {
+            0.0
+        };
+        // (the shader's mist and haze are the planet's: body 0's sea and ground)
+        let vfog = if fog == 0.0 && cf == 0 { fog_numbers(fog_level, sun_h, air, self.args.get("fog_k", 1.0), ground) } else { None };
         // the traced scene's lanes (step 6b): the bodies with chunks or players in it, nearest first; a ray on a body
         // reads its lane from rot1.w
         {
@@ -1678,6 +1690,9 @@ impl App {
             }
             stamp(&mut enc, 3);
             gi.record(&gpu.queue, &mut enc, vp, p.pos, cf, self.shot.is_some(), tune, cl, &mut |e, k| stamp(e, 4 + k));
+            if let Some(f) = vfog {
+                gi.fog_march(&gpu.queue, &mut enc, f, &gpu.bind);
+            }
             stamp(&mut enc, 6);
             // the clouds' march at half resolution (ADR 0206), counted in the screen's stage as the full march is;
             // `clouds_res=full` keeps the march per pixel to compare
@@ -1733,6 +1748,10 @@ impl App {
                         rp.draw_indexed(0..d.index_count, d.base_vertex, d.first_instance..d.first_instance + 1);
                     }
                 }
+            }
+            if vfog.is_some() {
+                gi.fog_up(&mut rp);
+                rp.set_bind_group(0, &gpu.bind, &[]);
             }
             if clouds_seen || aurora_on {
                 gi.clouds(&mut rp, clouds_seen && clouds_half);
@@ -2081,6 +2100,21 @@ const WATER_FOG: f32 = 0.09;
 
 /// The fog of the fluid the eye at world point `eye` is in, per metre: water's, lava's as a negative number (the
 /// composite's sign for its glow, post.wgsl), 0 in the air.
+/// The volumetric fog's numbers (ADR 0275, shader.wgsl `FogU`): None when it is off or there is no air. `level`
+/// 1 low, 2 high; `sun_h` the sun's height (sine); `air` the air at the camera (0 in space); `k` a multiplier
+/// (`fog_k=`); `ground` the ground's height over the sea under the camera, where the mist lies.
+pub(crate) fn fog_numbers(level: usize, sun_h: f32, air: f32, k: f32, ground: f32) -> Option<[[f32; 4]; 3]> {
+    if level == 0 || air <= 0.0 {
+        return None;
+    }
+    // a mist low over the sea level, thickest while the sun is low (dawn and dusk), and a thin haze always
+    let low_sun = 1.0 - ((sun_h + 0.05) / 0.4).clamp(0.0, 1.0);
+    let mist = (0.0008 + 0.004 * low_sun * low_sun) * air * k;
+    let haze = 0.00025 * air * k;
+    let (steps, far) = if level >= 2 { (20.0, 320.0) } else { (8.0, 160.0) };
+    Some([[mist, 30.0, haze, 600.0], [steps, far, 0.45, 1.0], [ground, 0.0, 0.0, 0.0]])
+}
+
 pub(crate) fn eye_fog(world: &World, eye: DVec3) -> f32 {
     if world.lava_at(eye) { -LAVA_FOG } else if world.water_surface(eye).is_some() { WATER_FOG } else { 0.0 }
 }
@@ -2305,6 +2339,17 @@ mod tests {
 
     /// Bug 2026-11-24_18-47-07 and its review: the frame's fog is lava's (negative, thick by a metre) with the eye
     /// in lava, water's under water and none in the air.
+    #[test]
+    fn the_fog_is_thickest_round_dawn_marches_further_on_high_and_is_none_off_or_in_space() {
+        assert!(fog_numbers(0, 0.5, 1.0, 1.0, 0.0).is_none() && fog_numbers(1, 0.5, 0.0, 1.0, 0.0).is_none());
+        let (dawn, noon) = (fog_numbers(1, 0.05, 1.0, 1.0, 0.0).unwrap(), fog_numbers(1, 0.9, 1.0, 1.0, 0.0).unwrap());
+        assert!(dawn[0][0] > 2.0 * noon[0][0] && noon[0][0] > 0.0, "{dawn:?} {noon:?}");
+        let high = fog_numbers(2, 0.9, 1.0, 1.0, 0.0).unwrap();
+        assert!(high[1][0] > noon[1][0] && high[1][1] > noon[1][1] && noon[1][0] >= 4.0);
+        assert_eq!(fog_numbers(1, 0.9, 1.0, 2.0, 0.0).unwrap()[0][0], 2.0 * noon[0][0]);
+        assert_eq!(fog_numbers(1, 0.9, 1.0, 1.0, 120.0).unwrap()[2][0], 120.0, "the mist lies on the ground");
+    }
+
     #[test]
     fn the_eye_in_lava_gets_lavas_fog_and_in_water_waters() {
         let mut w = World::new(256, 32, 1);
