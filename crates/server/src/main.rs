@@ -78,8 +78,9 @@ fn main() {
         }
     };
     server.autosave = (save != "0").then(|| (save.clone().into(), 30 * TICK_HZ as u64));
-    // a dedicated server's players are admins only when the console made them operators (lane C)
-    server.admin_all = false;
+    // everyone an admin for now (the developer, 2026-11-28, ADR 0271: until a full playthrough); `roles=1` gives
+    // admin only to the operators the console made (ADR 0262)
+    server.admin_all = num("roles", 0) == 0;
     server.read_ops();
     server.live_data = true;
     let unix = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());

@@ -20,7 +20,7 @@ title = "Flint"
 question = "A grey stone with a glassy skin. It rings when struck."
 text = "Flint breaks into edges sharper than any other stone. Struck with another stone, it can be shaped."
 known_by = ["have:flint"]
-points_at = ["hand-axe"]
+points_at = ["hand-axe", "workbench"]
 
 [[entry]]
 name = "hand-axe"
@@ -38,6 +38,7 @@ question = "The reeds bend and do not break."
 text = "Tall grass and reeds cut by hand give fibre: strands to tie, braid and weave."
 noticed_by = ["look:block:reed"]
 known_by = ["have:plant fibre"]
+points_at = ["flint-tools"]
 
 [[entry]]
 name = "clay"
@@ -57,7 +58,7 @@ question = "Green stones in the stream bed. Heavy."
 text = "The green stone holds copper: heated in a crucible with charcoal it gives soft red metal."
 noticed_by = ["look:block:malachite", "look:block:copper gravel", "have:copper nugget", "have:malachite"]
 known_by = ["have:copper ingot"]
-points_at = ["crucible"]
+points_at = ["crucible", "clay-mould", "bucket", "tin"]
 
 [[entry]]
 name = "crucible"
@@ -66,3 +67,100 @@ title = "Crucible"
 question = "A pot that does not crack in the fire might hold molten stone."
 text = "A crucible of clay stands in the fire and holds what melts: ore and charcoal in, metal out."
 known_by = ["have:crucible"]
+
+[[entry]]
+name = "workbench"
+age = "steam"
+title = "Workbench"
+question = "Two flints and two logs: could they make a place to work?"
+text = "Two flint laid over two logs make a workbench. At it the hands have room for the bigger makes: three by three."
+known_by = ["have:workbench"]
+points_at = ["flint-tools", "planks"]
+
+[[entry]]
+name = "flint-tools"
+age = "steam"
+title = "Flint tools"
+question = "A flint bound to a stick would reach further than a hand."
+text = "Flint tied with plant fibre onto a stick at the workbench makes a pick, an axe or a shovel; a flint on a stick is a knife."
+noticed_by = ["have:stick"]
+known_by = ["have:flint pick", "have:flint axe", "have:flint shovel", "have:flint knife"]
+
+[[entry]]
+name = "food"
+age = "steam"
+title = "Food"
+question = "Red berries on the bushes. Are they good to eat?"
+text = "Berries and mushrooms fill the belly a little. Held and used, they are eaten."
+known_by = ["have:berries", "have:mushroom"]
+
+[[entry]]
+name = "campfire"
+age = "steam"
+title = "Cooking fire"
+question = "Raw meat. Fire would make it better."
+text = "Two loose stones and two sticks make a cooking fire. It burns its fuel, warms who stands by it and cooks raw meat."
+noticed_by = ["have:raw meat"]
+known_by = ["have:campfire", "have:cooked meat"]
+
+[[entry]]
+name = "clay-mould"
+age = "steam"
+title = "Clay mould"
+question = "Molten metal needs a shape to cool in."
+text = "Two clay side by side make a mould. In the crucible it casts the heads of copper tools and keeps for the next cast."
+known_by = ["have:clay mould"]
+points_at = ["copper-tools"]
+
+[[entry]]
+name = "copper-tools"
+age = "steam"
+title = "Copper tools"
+question = "A cast head on a stick: would it outlast flint?"
+text = "A cast copper head above a stick makes a pick, axe, shovel, knife or hammer; a cast blade makes the saw."
+known_by = ["have:copper pick", "have:copper axe", "have:copper shovel", "have:copper knife", "have:copper hammer", "have:copper saw"]
+points_at = ["planks"]
+
+[[entry]]
+name = "planks"
+age = "steam"
+title = "Planks"
+question = "A saw would turn a log into boards."
+text = "The copper saw over a log cuts four planks and stays. Planks make chairs, tables, doors and chests at the workbench."
+noticed_by = ["have:copper saw"]
+known_by = ["have:planks"]
+points_at = ["chest"]
+
+[[entry]]
+name = "chest"
+age = "steam"
+title = "Chest"
+question = "The hands are full. Somewhere to keep things?"
+text = "Eight planks round an empty middle make a chest of 18 slots. It keeps what is put in it where it stands."
+known_by = ["have:chest"]
+
+[[entry]]
+name = "bucket"
+age = "steam"
+title = "Bucket"
+question = "Water runs through the fingers."
+text = "Three copper ingots beaten into a pail at the workbench: a bucket takes up a block of water and pours it back."
+known_by = ["have:bucket", "have:water bucket"]
+
+[[entry]]
+name = "tin"
+age = "steam"
+title = "Tin"
+question = "Dark heavy pebbles in the gravel."
+text = "Cassiterite holds tin: it melts out at a low heat. Tin with copper makes bronze."
+noticed_by = ["look:block:cassiterite", "look:block:tin gravel", "have:tin pebble"]
+known_by = ["have:tin ingot"]
+points_at = ["bronze"]
+
+[[entry]]
+name = "bronze"
+age = "steam"
+title = "Bronze"
+question = "Copper is soft. Something mixed in might harden it."
+text = "Copper and tin melted together in the crucible give bronze, harder than either; its tools outlast copper's."
+known_by = ["have:bronze ingot"]
