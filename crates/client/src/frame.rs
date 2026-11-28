@@ -1148,7 +1148,7 @@ impl App {
         let in_lava = fog < 0.0;
         let deep_light = 0.04 + 0.96 * day;
         let tune = (
-            self.settings.on(S::Bounce),
+            crate::settings::bounce_on(&self.settings),
             [fill.x, fill.y, fill.z, self.settings.get(S::Brightness) as f32],
             [haze.x, haze.y, haze.z, air / 2500.0],
             [0.5 * air, fog, deep_light, cf as f32],

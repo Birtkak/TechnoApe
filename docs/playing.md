@@ -65,7 +65,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Graphics' first row, Render scale (50, 59, 67, 77, 85 or 100 %, default 100): the scene is drawn at that share of
   the window's size and upscaled to it by an edge-aware upscale and a sharpen (FSR 1's EASU and RCAS); the HUD, the
   menus and the block outline stay at full size (rendering-and-lighting.md "Render scale and upscaling", ADR 0272).
-  Any run's `render_scale=77` sets it over the settings.
+  Any run's `render_scale=77` sets it over the settings. Under it, Ray tracing (on by default): off casts no ray at
+  all, so no sun or lamp shadows, no bounce light (the flat fill), sky-only reflections and simple water whatever
+  their own rows say (ADR 0273).
 - `clouds_res=full` marches the clouds for every pixel as before; the default (`half`) marches one ray for each
   2 x 2 pixels and upsamples (sky-weather-and-water.md "Clouds at half resolution"): take a shot of each to compare.
 - Looking at something (`run=stand`, CLAUDE.md): `weather=clear` (or another `/weather` name) forces the weather from
