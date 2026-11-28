@@ -89,7 +89,7 @@ settings! {
     ZoomMode "zoom_mode" "Zoom" Kind::Choice(&["hold", "press once"]), 0.0;
     AutoJump "auto_jump" "Auto jump" Kind::Choice(OFF_ON), 0.0;
     FlyTap "fly_tap" "Double tap to fly" Kind::Slider { lo: 0.15, hi: 0.6, step: 0.05, max: 0.6, unit: Unit::Secs }, 0.3;
-    // 0 is Auto (the developer, 2026-11-28: a GUI scale as Minecraft's, Auto by default): `auto_scale`
+    // 0 is Auto (the developer, 2026-11-28: a GUI scale as Minecraft's, Auto by default): `ui_scale`
     UiScale "interface_scale" "Interface scale" Kind::Steps { list: &[0.0, 0.75, 1.0, 1.25, 1.5, 2.0], lo: 0.0, hi: 3.0 }, 0.0;
     Contrast "high_contrast" "High contrast interface" Kind::Choice(OFF_ON), 0.0;
     // the item viewer's items a row (bugs/2026-11-26_15-02-59): its grip drags it too
@@ -531,10 +531,19 @@ pub fn gfx_bits(s: &Settings) -> u32 {
         | ((s.at(S::Outline) == 1) as u32) << 16
 }
 
-/// The interface's scale for Auto at a window `h` pixels high: its height over 1080 to the nearest half (the pixel
-/// font's pixels stay whole: 1080p 1, 1440p 1.5, 4K 2), never under 1.
-pub fn auto_scale(h: u32) -> f64 {
-    ((h as f64 / 1080.0 * 2.0).round() / 2.0).max(1.0)
+/// The smallest UI, in its own pixels, every screen is laid out for (ADR 0276): the interface's scale never leaves
+/// less, so a screen need only fit `UI_MIN` and up, of any shape.
+pub const UI_MIN: (f64, f64) = (1024.0, 600.0);
+
+/// The interface's scale on a `w` x `h` window, `chosen` the setting (0 Auto). Auto: the window over 1920 x 1080 (its
+/// tighter side) to the nearest half (the pixel font's pixels stay whole: 1080p 1, 1440p 1.5, 4K 2), never under 1.
+/// Either is held to the largest half step that leaves `UI_MIN`; a window smaller than `UI_MIN` draws the UI smaller
+/// still, by as much as it lacks (ADR 0276: any size, a window dragged to any size).
+pub fn ui_scale(chosen: f64, w: u32, h: u32) -> f64 {
+    let (w, h) = (w.max(1) as f64, h.max(1) as f64);
+    let want = if chosen == 0.0 { ((h / 1080.0).min(w / 1920.0) * 2.0).round() / 2.0 } else { chosen }.max(if chosen == 0.0 { 1.0 } else { 0.5 });
+    let fit = (w / UI_MIN.0).min(h / UI_MIN.1);
+    want.min(if fit < 1.0 { fit } else { (fit * 2.0).floor() / 2.0 })
 }
 
 #[cfg(test)]
@@ -546,7 +555,8 @@ mod tests {
     #[test]
     fn the_interface_scale_is_auto_by_default_and_follows_the_height() {
         assert_eq!(Settings::default().get(S::UiScale), 0.0, "Auto by default");
-        assert_eq!([720, 1080, 1200, 1440, 1600, 2160, 4320].map(auto_scale), [1.0, 1.0, 1.0, 1.5, 1.5, 2.0, 4.0]);
+        let auto = |h: u32| ui_scale(0.0, h * 16 / 9, h);
+        assert_eq!([720, 1080, 1200, 1440, 1600, 2160, 4320].map(auto), [1.0, 1.0, 1.0, 1.5, 1.5, 2.0, 4.0]);
         assert_eq!(Settings::parse("version=2\ninterface_scale=1\n").get(S::UiScale), 0.0, "the old default moves to Auto");
         assert_eq!(Settings::parse("version=2\ninterface_scale=1.25\n").get(S::UiScale), 1.25, "a chosen scale stays");
         assert_eq!(Settings::parse(&Settings::parse("interface_scale=1\n").text()).get(S::UiScale), 0.0);

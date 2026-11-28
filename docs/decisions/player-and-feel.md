@@ -691,6 +691,22 @@ the viewer's buttons (`data/sounds.toml` `ui.*`). The research behind it: `docs/
 Alternatives rejected: Auto in whole steps only (1440p would get 100 % or 200 %); a scale by width (an ultrawide
 screen would draw a giant HUD).
 
+## The UI at any window size [0276, 2026-11-28]
+The developer: "Have all our UI be dynamic so it doesn't matter what resolution u have or if u drag the window size
+around". One scale for the whole UI from the window's size and the setting (`settings::ui_scale`): Auto is the window
+over 1920 x 1080, its tighter side, to the nearest half, at least 1 (as 0274 on 16:9; a tall window goes by its
+width, an ultrawide by its height). Auto or a chosen scale is then held to the largest half step that leaves the UI
+at least **1024 x 600** of its own pixels (`UI_MIN`, as Minecraft's GUI scale is held to what fits); a window smaller
+than that draws the UI smaller by what it lacks, so every screen is laid out only for 1024 x 600 and up, of any shape.
+Every layout is computed from the current size each frame. A played window is resizable (it was not); a resize keeps
+the pointer over the same pixel, remakes the surface and the scene's targets at the render scale (0272). The menu's
+rows come in from 96 px only as far as the widest fits, its hint wraps to two lines; the map's globe fits the shorter
+side. `acts=` gains `size:<w>:<h>` (the window resized, off-screen too); a filmstrip of a resized run takes the
+tallest frame's height. Tests: `ui_fit.rs` paints the hotbar, every menu and settings page, chat, F3, the bug form,
+the loading screen, the journal and a guide, and the inventory's test lays out every screen, at 17 window sizes
+(1024 x 600 to 5120 x 1440, 1080 x 1920, 300 x 200) times every scale choice: no text off the screen, every box on it.
+Replaces: 0274's Auto by height alone.
+
 ## The playtest menu (F10)
 
 - Action `playtest`: the clock goes to the row's moment with `/time set`, the player to where it is seen with `Move`,

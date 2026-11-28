@@ -1,0 +1,122 @@
+//! Every screen at every window size (ADR 0276): the interface's scale from the window's size and the setting,
+//! and each screen's text and boxes inside the screen at the UI size that leaves.
+
+use crate::hud::{self, Paint, Rect, Section};
+use crate::settings::{page_rows, ui_scale, Row, Settings, DEFS, Kind, PAGES, S, UI_MIN};
+
+/// Window sizes: small, the usual, large, ultrawide, tall (a monitor on its side), and under the UI's least.
+pub(crate) const WINDOWS: [(u32, u32); 17] = [
+    (1024, 600), (1280, 720), (1366, 768), (1600, 900), (1920, 1080), (1920, 1200), (1600, 1200), (2560, 1440),
+    (3840, 2160), (3440, 1440), (2560, 1080), (5120, 1440), (1080, 1920), (1440, 2560), (800, 600), (640, 360), (300, 200),
+];
+
+/// Each window at each choice of the Interface scale setting: the UI's size in its own pixels.
+pub(crate) fn ui_sizes() -> Vec<(u32, u32, f64, f32, f32)> {
+    let Kind::Steps { list, .. } = DEFS[S::UiScale as usize].kind else { panic!("a steps row") };
+    let mut out = Vec::new();
+    for &(w, h) in &WINDOWS {
+        for &c in list.iter().chain(&[3.0]) {
+            let k = ui_scale(c, w, h);
+            out.push((w, h, c, w as f32 / k as f32, h as f32 / k as f32));
+        }
+    }
+    out
+}
+
+/// What of `p` is not on its screen: the text's glyphs (a backdrop or shade may run past an edge, a letter not).
+fn off(p: &Paint) -> Vec<[f32; 4]> {
+    let e = 1e-4;
+    p.out.iter().filter(|r: &&Rect| r.glyph != 0 && r.xy.iter().any(|v| !(-1.0 - e..=1.0 + e).contains(v))).map(|r| r.xy).collect()
+}
+
+fn on(b: [f32; 4], lw: f32, lh: f32) -> bool {
+    b[0] >= -0.01 && b[1] >= -0.01 && b[0] + b[2] <= lw + 0.01 && b[1] + b[3] <= lh + 0.01
+}
+
+#[test]
+fn the_interface_scale_leaves_at_least_the_least_ui_and_keeps_the_font_whole() {
+    for (w, h, c, lw, lh) in ui_sizes() {
+        assert!(lw >= UI_MIN.0 as f32 - 0.01 && lh >= UI_MIN.1 as f32 - 0.01, "{w}x{h} at {c}: a UI of {lw}x{lh}");
+        let k = ui_scale(c, w, h);
+        // a window that holds the least UI keeps whole and half steps (the pixel font's pixels whole at 2 a dot)
+        if w as f64 >= UI_MIN.0 && h as f64 >= UI_MIN.1 {
+            assert_eq!((k * 4.0).fract(), 0.0, "{w}x{h} at {c}: {k}");
+            assert!(k >= 0.75_f64.min(c.max(0.5)) || c == 0.0 && k == 1.0, "{w}x{h} at {c}: {k}");
+        }
+    }
+    // Auto as before on the usual screens; the developer's 1440p 1.5, ultrawide by its height, tall by its width
+    let auto = |w, h| ui_scale(0.0, w, h);
+    assert_eq!([auto(1920, 1080), auto(2560, 1440), auto(3840, 2160), auto(3440, 1440), auto(1440, 2560), auto(1280, 720)], [1.0, 1.5, 2.0, 1.5, 1.0, 1.0]);
+    // a chosen scale too large for the window is held to what fits; one under it stays
+    assert_eq!((ui_scale(2.0, 1280, 720), ui_scale(2.0, 1920, 1080), ui_scale(0.75, 1280, 720)), (1.0, 1.5, 0.75));
+    // a window under the least UI draws it smaller by as much
+    assert_eq!(ui_scale(0.0, 512, 300), 0.5);
+}
+
+#[test]
+fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
+    let s = Settings::default();
+    let row_text = |r: Row| match r {
+        Row::Set(x) => (s.row_text(x), s.slider(x).map(|(a, t)| (a, t, false))),
+        Row::Key(a) => (s.key_text(a), None),
+        Row::Group(g) => (g.to_string(), None),
+        // the longest of the others' texts (menu.rs `menu_items`)
+        _ => ("Search: click, then type an action or a key".to_string(), None),
+    };
+    let mut pages: Vec<(&str, Vec<(String, hud::Slider)>)> = (0..PAGES.len())
+        .map(|p| (PAGES[p].0, if p == 3 { s.key_rows("") } else { page_rows(p) }.into_iter().map(row_text).chain([("Back".to_string(), None)]).collect()))
+        .collect();
+    pages.push((hud::GAME_NAME, ["Singleplayer", "Settings", "Quit game"].map(|t| (t.to_string(), None)).to_vec()));
+    let rows = crate::play::PLAYTEST.iter().map(|r| r.0).chain([crate::play::METEOR_ROW]).chain(crate::play::COMMAND_ROWS.iter().map(|r| r.0));
+    pages.push(("Playtest", rows.map(|t| (t.to_string(), None)).collect()));
+    pages.push(("Display", vec![("Keep these display settings".into(), None), ("Go back (15 s)".into(), None)]));
+    let long = "a line of the chat as long as a line gets, said by someone with a lot to say about it all";
+    let chat: Vec<(f32, &str)> = (0..30).map(|_| (0.0, long)).collect();
+    let f3 = || Section { title: "Position", rows: vec![("Looking at", "x".repeat(40), 0); 12], graph: Some((vec![0.5; 120], 0.8)) };
+    let bad = std::cell::RefCell::new(Vec::<String>::new());
+    for (w, h, c, lw, lh) in ui_sizes() {
+        let at = format!("{w}x{h} at {c} ({lw}x{lh})");
+        let check = |p: &Paint, what: &str| if !off(p).is_empty() { bad.borrow_mut().push(format!("{at}: {what}'s text off the screen: {:?}", &off(p)[..1])) };
+        // the hotbar, the vitals and the breath
+        let slots: Vec<Option<hud::Slot>> = (0..9).map(|_| Some(hud::Slot { count: Some(64), wear: Some(0.5) })).collect();
+        let mut p = Paint::new(lw, lh);
+        p.out = hud::layer(lw, lh, &slots, 8, false, Some(3), Some(("Granite cobble stairs", 1.0)), &mut |_, _, _, _, _| {});
+        hud::vitals(&mut p, (20, 20, 20), [(9.0, 0); 3], 0.0);
+        hud::breath(&mut p, 3);
+        check(&p, "the hotbar");
+        // every menu page, as many rows as fit, at its widest row's slider
+        for (title, items) in &pages {
+            let n = crate::menu::menu_fit(lh).min(items.len());
+            for first in [0, items.len() - n] {
+                let (labels, sliders): (Vec<String>, Vec<hud::Slider>) = items[first..first + n].iter().cloned().unzip();
+                let mut p = Paint::new(lw, lh);
+                hud::menu(&mut p, title, &labels, &sliders, &[], "N drops one where you stand. Click one to change it; right click or Delete takes it away.", None, false, first, (1.0, 1.0));
+                check(&p, title);
+                for b in hud::menu_boxes(lw, lh, &labels, &sliders) {
+                    if !on(b, lw, lh) { bad.borrow_mut().push(format!("{at}: a row of {title} at {b:?}")) }
+                }
+            }
+        }
+        let mut p = Paint::new(lw, lh);
+        hud::chat(&mut p, &chat, Some(&"typed ".repeat(80)), true, 0, &["/goto".into(), "/give".into()], Some(0), 0);
+        check(&p, "the chat");
+        let mut p = Paint::new(lw, lh);
+        hud::bug_form(&mut p, &"what went wrong ".repeat(60), true);
+        check(&p, "the bug form");
+        let mut p = Paint::new(lw, lh);
+        hud::panels(&mut p, &[f3(), f3()], &[f3(), f3()]);
+        check(&p, "F3");
+        let mut p = Paint::new(lw, lh);
+        assert!(on(hud::loading(&mut p, "Baking the planet", "rivers", 0.5), lw, lh), "{at}: the loading screen's Quit");
+        check(&p, "the loading screen");
+        // the journal and a guide: their windows inside, as large as fits
+        let b = crate::book::layout(lw, lh);
+        assert!([b.panel, b.list, b.page, b.hint].iter().all(|&x| on(x, lw, lh)) && b.rows >= 5 && b.cols >= 20, "{at}: the journal");
+        let g = crate::guide::layout(lw, lh, 6);
+        assert!(on(g.panel, lw, lh) && g.marks.iter().all(|&m| on(m, lw, lh)) && g.pic.2 > 20 && g.pic.3 > 10, "{at}: a guide");
+    }
+    let bad = bad.into_inner();
+    assert!(bad.is_empty(), "{} off:
+{}", bad.len(), bad.join("
+"));
+}

@@ -512,7 +512,8 @@ const SLIDER_LABEL: usize = 17;
 
 /// The menu's buttons on a `h` pixels high screen: x, y, width and height in pixels, a column on the left,
 /// each as wide as its number and label (and a slider's track and value): what is drawn lit takes the click.
-pub fn menu_boxes(h: f32, items: &[String], sliders: &[Slider]) -> Vec<[f32; 4]> {
+/// The rows stand 96 px in, nearer the edge where the widest would not fit a narrow UI (ADR 0276).
+pub fn menu_boxes(w: f32, h: f32, items: &[String], sliders: &[Slider]) -> Vec<[f32; 4]> {
     let (bh, gap, glyph) = (50.0, 10.0, ADV * MENU_PX);
     let top = (h * 0.36).max(230.0);
     let width = |k: usize, l: &String| {
@@ -520,7 +521,9 @@ pub fn menu_boxes(h: f32, items: &[String], sliders: &[Slider]) -> Vec<[f32; 4]>
         let chars = if slider > 0.0 { l.chars().count().max(SLIDER_LABEL) } else { l.chars().count() };
         20.0 + 4.0 * glyph + chars as f32 * glyph + slider + 12.0
     };
-    items.iter().enumerate().map(|(k, l)| [96.0, top + k as f32 * (bh + gap), width(k, l), bh]).collect()
+    let widest = items.iter().enumerate().map(|(k, l)| width(k, l)).fold(0.0, f32::max);
+    let x = 96f32.min(w - 16.0 - widest).max(16.0).floor();
+    items.iter().enumerate().map(|(k, l)| [x, top + k as f32 * (bh + gap), width(k, l), bh]).collect()
 }
 
 /// A slider row's track and number, each x, y, width and height, from its box and label.
@@ -649,20 +652,28 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
     };
     let contrast = CONTRAST.load(std::sync::atomic::Ordering::Relaxed);
     let dark = if contrast { 0.94 } else { 0.45 };
-    let boxes = menu_boxes(p.h, items, sliders);
-    let (x, top) = (96.0, boxes.first().map_or(p.h * 0.36, |b| b[1]));
-    let shade = x + 900.0;
+    let boxes = menu_boxes(p.w, p.h, items, sliders);
+    let (x, top) = boxes.first().map_or((96.0, p.h * 0.36), |b| (b[0], b[1]));
+    // the hint in as many lines as the UI's width needs, two at the most (a long one ran off a 1280 window)
+    let hint_lines = wrap(hint, ((p.w - x - 38.0) / (ADV * PX * 1.25)).max(10.0) as usize);
+    let hint_at = |p: &mut Paint, y: f32| {
+        for (k, l) in hint_lines.iter().take(2).enumerate() {
+            p.text_px(x + 4.0 + if title == GAME_NAME { 0.0 } else { 18.0 }, y + k as f32 * 25.0, l, [0.7, 0.8, 0.9, 1.0], PX * 1.25);
+        }
+    };
+    // (as far as the widest row reaches, where the rows came nearer the edge on a narrow UI)
+    let shade = (x + 900.0).max(boxes.iter().map(|b| b[0] + b[2] + 40.0).fold(0.0, f32::max));
     p.rect(0.0, 0.0, shade, p.h, [0.0, 0.02, 0.05, dark], 0);
     for k in 0..16 {
         p.rect(shade + k as f32 * 16.0, 0.0, 16.0, p.h, [0.0, 0.02, 0.05, dark * (1.0 - (k as f32 + 1.0) / 17.0)], 0);
     }
     if title == GAME_NAME {
         logo(p, x, top - 190.0, 12.0);
-        p.text_px(x + 4.0, top - 82.0, hint, [0.7, 0.8, 0.9, 1.0], PX * 1.25);
+        hint_at(p, top - 82.0);
     } else {
         p.rect(x, top - 150.0, 3.0, 84.0, CYAN, 0);
         p.text_px(x + 22.0, top - 150.0, &title.to_uppercase(), [1.0, 1.0, 1.0, 1.0], PX * 3.0);
-        p.text_px(x + 22.0, top - 92.0, hint, [0.7, 0.8, 0.9, 1.0], PX * 1.25);
+        hint_at(p, top - 92.0);
     }
     let lp = MENU_PX;
     for (k, (b, label)) in boxes.iter().zip(items).enumerate() {
