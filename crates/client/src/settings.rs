@@ -215,6 +215,7 @@ acts! {
     Journal "journal" "Journal" k(KeyCode::KeyJ), "journal" "";
     Guide "guide" "Guide (hold over a thing)" k(KeyCode::KeyG), "" "";
     Playtest "playtest" "Playtest menu" k(KeyCode::F10), "f10" "";
+    Console "console" "Console (the game's output)" k(KeyCode::F1), "console" "";
     Slot1 "slot1" "Hotbar 1" k(KeyCode::Digit1), "1" "";
     Slot2 "slot2" "Hotbar 2" k(KeyCode::Digit2), "2" "";
     Slot3 "slot3" "Hotbar 3" k(KeyCode::Digit3), "3" "";
@@ -249,7 +250,7 @@ const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Bucket, Act::Inventory, Act::Pick]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Waypoint, Act::Marks, Act::Map, Act::Journal, Act::Guide, Act::Overlay, Act::Person]),
-    ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest]),
+    ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest, Act::Console]),
 ];
 
 /// The settings' pages in the menu's order, each with its hint.

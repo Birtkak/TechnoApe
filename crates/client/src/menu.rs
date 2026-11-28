@@ -274,6 +274,8 @@ pub(crate) enum Menu {
     Book,
     /// A guide (held G over a thing, ADR 0239, guide.rs): its own screen, no buttons.
     Guide,
+    /// F1's console (ADR console-window, console.rs): the game's output, no buttons.
+    Console,
 }
 
 /// Window sizes the settings offer, those that fit the monitor.
@@ -379,7 +381,7 @@ impl App {
     pub(crate) fn menu_items(&self) -> Vec<String> {
         let s = &self.settings;
         match self.menu {
-            None | Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) => Vec::new(),
+            None | Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Console) => Vec::new(),
             Some(Menu::Title) => vec!["Singleplayer".into(), "Settings".into(), "Quit game".into()],
             Some(Menu::Worlds) => {
                 let names = self.worlds.iter().zip(&self.world_notes).map(|(p, n)| format!("{}   {n}", p.trim_start_matches("saves/").trim_end_matches(".sav")));
@@ -501,6 +503,9 @@ impl App {
         if self.menu == Some(Menu::Book) {
             return self.book_click();
         }
+        if self.menu == Some(Menu::Console) {
+            return;
+        }
         if self.menu == Some(Menu::Guide) {
             return self.guide_click();
         }
@@ -594,6 +599,11 @@ impl App {
         }
         if self.menu == Some(Menu::Book) {
             return self.book_scroll(d);
+        }
+        if self.menu == Some(Menu::Console) {
+            // (`scroll` counts lines up from the newest: the wheel up shows older ones)
+            self.scroll = (self.scroll as i32 - d * 3).clamp(0, crate::console::lines().len() as i32) as usize;
+            return;
         }
         if self.menu == Some(Menu::Guide) {
             return self.guide_act(if d < 0 { "zoom:1.15" } else { "zoom:0.87" });
