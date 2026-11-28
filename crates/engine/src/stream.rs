@@ -319,6 +319,9 @@ pub struct Streamer {
     /// Each root's place in the slab when the walk last made or met it (checked by key: it may have been evicted).
     /// A walk at detail 8 starts from some 25,000 roots, and looking each up by its key was half its visits' hashing.
     root_ids: Vec<u32>,
+    /// The bounds of the chunks this walk drew, in their order in its output (`emit_at`): `Walk::draws` without
+    /// a look-up by key each.
+    drawn: Vec<Bounds>,
     pub opts: Opts,
     pub job_us_total: f64,
     pub jobs_done: u64,
@@ -494,6 +497,7 @@ impl Streamer {
             alloc: Alloc::new(cap),
             frame: 0,
             root_ids: vec![NONE; roots.len()],
+            drawn: Vec::new(),
             roots,
             opts,
             job_us_total: 0.0,
@@ -686,6 +690,7 @@ impl Streamer {
             self.walks += 1;
         }
         self.walk_no += 1;
+        self.drawn.clear();
         let (first, missing0, holes0) = (out.len(), st.missing, st.holes);
         // (chunk, covered, its slot's place when its parent knew it, which root it is or `NONE`)
         let slots = &self.slots;
@@ -842,7 +847,8 @@ impl Streamer {
             for (b, h) in holes_on.iter().enumerate() {
                 self.ready[b] = self.on[b] && (self.ready[b] || *h == 0);
             }
-            let draws = out[first..].iter().map(|d| (*d, self.slots[&d.key].bounds)).collect();
+            debug_assert_eq!(out.len() - first, self.drawn.len());
+            let draws = out[first..].iter().copied().zip(self.drawn.drain(..)).collect();
             self.walk = Some(Walk { draws, first: first as u32, missing: st.missing - missing0, holes: st.holes - holes0, cams, planes: view.planes });
         }
     }
@@ -898,6 +904,7 @@ impl Streamer {
         let hidden = hidden.unwrap_or_else(|| self.hidden(view, k.body, &bd));
         let centre = (bd.c - view.cam_in(k.body)).length();
         out.push(DrawChunk { key: k, off, len, water, cut, ray_cut, fluff, glass, still, hidden, dist: (centre - bd.rad).max(0.0) as f32, centre: centre as f32, clim });
+        self.drawn.push(bd);
         true
     }
 
