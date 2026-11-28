@@ -482,7 +482,8 @@ impl App {
         if !self.sheet.is_empty() {
             let cols = 6.min(self.sheet.len() as u32);
             let rows = (self.sheet.len() as u32 + cols - 1) / cols;
-            let (tw, th) = (self.sheet[0].width(), self.sheet[0].height());
+            // a run resized (`size:` acts) has frames of other heights: each cell as tall as the tallest
+            let (tw, th) = (self.sheet[0].width(), self.sheet.iter().map(|i| i.height()).max().unwrap());
             let mut big = image::RgbaImage::new(tw * cols, th * rows);
             for (i, im) in self.sheet.iter().enumerate() {
                 image::imageops::replace(&mut big, im, ((i as u32 % cols) * tw) as i64, ((i as u32 / cols) * th) as i64);

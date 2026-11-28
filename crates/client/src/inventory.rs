@@ -532,8 +532,9 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
     let within = |o: [f32; 4], b: [f32; 4]| inside(o, (b[0], b[1])) && inside(o, (b[0] + b[2] - 1.0, b[1] + b[3] - 1.0));
     let over = |a: [f32; 4], b: [f32; 4]| a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
     // the settings' smallest window (640 x 360) at their largest interface scale (3), a 1280 x 720 window at 1.5,
-    // and the usual sizes
-    for (lw, lh) in [(640.0 / 3.0, 120.0), (1280.0 / 1.5, 480.0), (1280.0, 720.0), (1920.0, 1080.0)] {
+    // and the usual sizes; and every window size at every interface scale (ADR 0279: small, 4K, ultrawide, tall)
+    let sizes = crate::ui_fit::ui_sizes().into_iter().map(|s| (s.3, s.4));
+    for (lw, lh) in [(640.0 / 3.0, 120.0), (1280.0 / 1.5, 480.0), (1280.0, 720.0), (1920.0, 1080.0)].into_iter().chain(sizes) {
         // creative, the inventory bare and with a pack and a pile, a workbench's window and a crucible's (ADR 0141):
         // its five slots, the heat's bar and five casts
         for (screen, open, pile) in [(Screen::Creative, items::ROWS_AT, None), (Screen::Creative, items::APE_SLOTS, None), (Screen::Inventory, items::ROWS_AT, None), (Screen::Inventory, items::APE_SLOTS, Some(pile)), (Screen::Bench, items::APE_SLOTS, Some(pile)), (Screen::Furnace(pile, 5), items::APE_SLOTS, Some(pile)), (Screen::Chest(pile), items::APE_SLOTS, Some(pile))] {

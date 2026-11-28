@@ -869,6 +869,16 @@ impl App {
                     self.playtest(k);
                 }
             }
+            // size:<w>:<h>: the window resized to w x h, as a drag of its edge does (ADR 0279; off-screen checks)
+            a if a.starts_with("size:") => {
+                if let Some((nw, nh)) = a[5..].split_once(':').and_then(|(x, y)| Some((x.parse::<u32>().ok()?, y.parse::<u32>().ok()?))) {
+                    let (nw, nh) = (nw.clamp(64, 7680), nh.clamp(64, 4320));
+                    // the window itself too, off-screen as well: a surface of another size than its window is
+                    // outdated every frame
+                    let _ = self.gpu.as_ref().unwrap().window.request_inner_size(winit::dpi::PhysicalSize::new(nw, nh));
+                    self.resize(nw, nh);
+                }
+            }
             // fly:<m/s> as the playtest menu's step: flying at that speed, for scripted flights (ADR 0073)
             a if a.starts_with("fly:") => (self.flying, self.fly_speed) = (true, a[4..].parse::<f64>().unwrap_or(250.0).clamp(1.0, phys::FLY_MAX)),
             _ => {
@@ -2266,7 +2276,7 @@ impl App {
             let (items, sliders) = (&items[self.scroll..end], &sliders[self.scroll..end]);
             // (the tones end before the page's last row, Back, which has none)
             let tones = tones.get(self.scroll.min(tones.len())..end.min(tones.len())).unwrap_or(&[]);
-            let boxes = hud::menu_boxes(lh, items, sliders);
+            let boxes = hud::menu_boxes(lw, lh, items, sliders);
             let (x, y) = self.pointer;
             let under = boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
             // the keyboard's row is the lit one until the pointer moves

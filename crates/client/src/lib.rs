@@ -38,6 +38,8 @@ mod sys;
 mod upscale;
 mod view;
 mod water;
+#[cfg(test)]
+mod ui_fit;
 mod weather;
 
 /// The quad buffer in millions of quads (8 bytes each; `quad_cap_m=` on a run): 32 since ADR 0120. At 16 a forest
@@ -101,7 +103,8 @@ impl ApplicationHandler for App {
             .with_fullscreen(fs.clone())
             .with_title("TechnoApe")
             .with_inner_size(winit::dpi::PhysicalSize::new(w(), h()))
-            .with_resizable(false)
+            // a played window is dragged to any size (ADR 0279): `resize` follows, the UI's scale and layouts with it
+            .with_resizable(play && fs.is_none())
             .with_decorations(play && fs.is_none())
             .with_position({
                 // off-screen runs keep the window far outside every monitor
