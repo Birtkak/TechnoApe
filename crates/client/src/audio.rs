@@ -707,6 +707,8 @@ pub struct Stats {
     /// The longest the sound card said a buffer waits before it is heard, in microseconds.
     pub delay_us: AtomicU32,
     pub device: Mutex<String>,
+    /// The system's output devices by name, in its order (the Sound device setting counts from 1 in it).
+    pub devices: Mutex<Vec<String>>,
     /// The game's side is gone, or the card is (unplugged): the card's thread closes.
     gone: AtomicBool,
 }
@@ -900,9 +902,22 @@ impl Mixer {
 
 /// Opens the system's sound card and plays the mixer on it until the game's side is gone. Runs on its own
 /// thread: the takes are made here, off the frame thread.
-fn card(rx: mpsc::Receiver<Msg>, rows: Vec<Row>, mut seen: Vec<(std::path::PathBuf, Option<(std::time::SystemTime, u64)>)>, stats: Arc<Stats>, fresh: Fresh) -> Result<(), String> {
+/// The device the setting names (`want`: 0 the system's default, k the k-th of `n`); None: the default, also for
+/// one that is gone (unplugged since).
+fn pick(want: usize, n: usize) -> Option<usize> {
+    want.checked_sub(1).filter(|&k| k < n)
+}
+
+fn card(rx: mpsc::Receiver<Msg>, rows: Vec<Row>, mut seen: Vec<(std::path::PathBuf, Option<(std::time::SystemTime, u64)>)>, stats: Arc<Stats>, fresh: Fresh, want: usize) -> Result<(), String> {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-    let dev = cpal::default_host().default_output_device().ok_or("no sound device")?;
+    let host = cpal::default_host();
+    // shortcut: the setting is the device's place in the list, so a device added before it moves the choice; store its name if that bites
+    let mut devs: Vec<cpal::Device> = host.output_devices().map(|d| d.collect()).unwrap_or_default();
+    *stats.devices.lock().unwrap() = devs.iter().map(|d| d.name().unwrap_or_default()).collect();
+    let dev = match pick(want, devs.len()) {
+        Some(k) => devs.swap_remove(k),
+        None => host.default_output_device().ok_or("no sound device")?,
+    };
     let cfg = dev.default_output_config().map_err(|e| e.to_string())?;
     if cfg.sample_format() != cpal::SampleFormat::F32 {
         // shortcut: the systems' shared mixers all take floats; convert here if a card ever does not
@@ -1046,6 +1061,8 @@ pub struct Audio {
     pub carry: f32,
     pub dull: f32,
     open: bool,
+    /// The Sound device setting the card was opened with (frame.rs opens it again on a change).
+    pub device: usize,
     fresh: Fresh,
     /// When a lost card may be opened again.
     retry: std::time::Instant,
@@ -1070,7 +1087,7 @@ impl Audio {
             eprintln!("[technoape] {e}");
         }
         // the far end is dropped: until a card is opened the messages go nowhere
-        Audio { tx: mpsc::channel().0, rows, stats: Arc::default(), played: BTreeMap::new(), seed: 0x2F6E2B1, levels: (-1.0, [0.0; 4]), last: Vec::new(), ear: [DVec3::ZERO, DVec3::X, DVec3::Y, DVec3::Z], carry: 1.0, dull: 0.0, open: false, fresh: Fresh::default(), retry: std::time::Instant::now(), missing: Default::default(), seen, room: (0.0, 0.0), room_at: None, room_us: 0 }
+        Audio { tx: mpsc::channel().0, rows, stats: Arc::default(), played: BTreeMap::new(), seed: 0x2F6E2B1, levels: (-1.0, [0.0; 4]), last: Vec::new(), ear: [DVec3::ZERO, DVec3::X, DVec3::Y, DVec3::Z], carry: 1.0, dull: 0.0, open: false, device: 0, fresh: Fresh::default(), retry: std::time::Instant::now(), missing: Default::default(), seen, room: (0.0, 0.0), room_at: None, room_us: 0 }
     }
 
     /// The cave's reverb: four times a second the rays of `room` from the head (`ear`) through the world's
@@ -1105,13 +1122,17 @@ impl Audio {
         (self.tx, self.open, self.levels.0, self.stats, self.fresh) = (tx, true, -1.0, Arc::default(), Fresh::default());
         // a new card's mixer starts in the open: the place is told it again at the next measure
         (self.room, self.room_at) = ((0.0, 0.0), None);
-        let (rows, stats, fresh, seen) = (self.rows.clone(), self.stats.clone(), self.fresh.clone(), self.seen.clone());
+        let (rows, stats, fresh, seen, want) = (self.rows.clone(), self.stats.clone(), self.fresh.clone(), self.seen.clone(), self.device);
         std::thread::spawn(move || {
-            if let Err(e) = card(rx, rows, seen, stats.clone(), fresh) {
+            if let Err(e) = card(rx, rows, seen, stats.clone(), fresh, want) {
                 eprintln!("[technoape] no sound: {e}");
             }
             stats.gone.store(true, Relaxed);
         });
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.open
     }
 
     pub fn has(&self, name: &str) -> bool {
@@ -1198,8 +1219,9 @@ impl Audio {
         let s = &self.stats;
         let played: Vec<String> = self.played.iter().map(|(k, n)| format!("\"{k}\":{n}")).collect();
         format!(
-            "\"audio\":{{\"device\":\"{}\",\"rate\":{},\"delay_ms\":{:.1},\"voices_peak\":{},\"mix_us_max\":{},\"room\":{{\"wet\":{:.2},\"size\":{:.1},\"us_max\":{}}},\"played\":{{{}}}}},",
+            "\"audio\":{{\"device\":\"{}\",\"devices\":[{}],\"rate\":{},\"delay_ms\":{:.1},\"voices_peak\":{},\"mix_us_max\":{},\"room\":{{\"wet\":{:.2},\"size\":{:.1},\"us_max\":{}}},\"played\":{{{}}}}},",
             s.device.lock().unwrap().replace(['"', '\\'], ""),
+            s.devices.lock().unwrap().iter().map(|d| format!("\"{}\"", d.replace(['"', '\\'], ""))).collect::<Vec<_>>().join(","),
             s.rate.load(Relaxed),
             s.delay_us.load(Relaxed) as f32 / 1000.0,
             s.voices_peak.load(Relaxed),
@@ -1255,6 +1277,15 @@ mod tests {
 
     fn rows() -> Vec<Row> {
         parse(ROWS_TOML).unwrap()
+    }
+
+    #[test]
+    fn the_sound_device_counts_from_one_and_a_missing_one_is_the_default() {
+        assert_eq!(pick(0, 3), None);
+        assert_eq!(pick(1, 3), Some(0));
+        assert_eq!(pick(3, 3), Some(2));
+        assert_eq!(pick(4, 3), None);
+        assert_eq!(pick(1, 0), None);
     }
     fn mixer() -> (mpsc::Sender<Msg>, Mixer, Vec<Row>) {
         let (tx, rx) = mpsc::channel();

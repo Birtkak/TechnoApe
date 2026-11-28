@@ -72,6 +72,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   their own rows say (ADR 0273). Under it, Volumetric fog (off, low, high; default off, so the fixed views and the speed baseline stay as they are): a mist lying on the ground
   under you, thickest round dawn and dusk, and a thin haze, lit by the sun through its traced shadow (shafts) and
   the sky (ADR 0275); any run's `vfog=off|low|high` sets it, `fog_k=2` doubles its density to judge it.
+- Display's FPS counter (off by default): the frame rate, averaged over the last 240 frames, at the top right
+  while F3 is not up. Controls' Sprint: hold (as before) or press once, which sprints on until the walk ahead
+  stops (no forward key). Sound's first row, Sound device: the system's default, or one of its outputs by name; a
+  change moves the sound there at once (an unplugged one falls back to the default). A run's JSON lists the outputs
+  under `"audio":{"devices":[..]}`; `sound_device=2` in a settings file picks the second (ADR 0278).
 - `clouds_res=full` marches the clouds for every pixel as before; the default (`half`) marches one ray for each
   2 x 2 pixels and upsamples (sky-weather-and-water.md "Clouds at half resolution"): take a shot of each to compare.
 - Looking at something (`run=stand`, CLAUDE.md): `weather=clear` (or another `/weather` name) forces the weather from

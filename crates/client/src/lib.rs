@@ -90,6 +90,7 @@ impl ApplicationHandler for App {
         self.onscreen = onscreen;
         // sound where someone listens: play on screen (sound=0 keeps it quiet, sound=1 opens the card anywhere)
         if self.args.get("sound", (onscreen && self.run == "play") as i32) == 1 {
+            self.audio.device = self.settings.at(S::SoundDevice);
             self.audio.open();
         }
         // play on screen as the settings say (ADR 0023): a window with a title bar, or fullscreen
@@ -952,6 +953,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         rebind: None,
         revert: None,
         zoomed: false,
+        sprint_latch: false,
         focused: true,
         audio: audio::Audio::new(),
         walked: 0.0,

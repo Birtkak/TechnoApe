@@ -265,6 +265,26 @@ pub(crate) fn sprint_fov(cur: f64, on: bool, dt: f64) -> f64 {
     cur + (want - cur).clamp(-most, most)
 }
 
+/// Whether the ape sprints: the key held, or under the Sprint setting's "press once" the latch its press set, which
+/// a stop (no walk ahead) lets go, as most games do.
+pub(crate) fn sprinting(press_once: bool, held: bool, latch: &mut bool, ahead: bool) -> bool {
+    *latch &= press_once && ahead;
+    if press_once { *latch } else { held }
+}
+
+#[test]
+fn a_pressed_sprint_lasts_until_the_walk_ahead_stops() {
+    let mut latch = false;
+    assert!(sprinting(false, true, &mut latch, true), "held");
+    assert!(!sprinting(false, false, &mut latch, true));
+    latch = true;
+    assert!(sprinting(true, false, &mut latch, true), "pressed once, key let go");
+    assert!(!sprinting(true, false, &mut latch, false), "the walk stopped");
+    assert!(!sprinting(true, false, &mut latch, true), "and it stays off");
+    latch = true;
+    assert!(!sprinting(false, false, &mut latch, true) && !latch, "back to hold drops the latch");
+}
+
 #[test]
 fn the_sprint_view_eases_to_eight_degrees_and_back() {
     let run = |mut v: f64, on: bool, n: usize| {
@@ -566,6 +586,7 @@ impl App {
             // the zoom's key: held, or pressed once to stay (the settings' choice)
             "zoom" => self.zoomed = self.settings.at(S::ZoomMode) == 0 || !self.zoomed,
             "unzoom" => self.zoomed &= self.settings.at(S::ZoomMode) == 1,
+            "sprint" => self.sprint_latch = !self.sprint_latch,
             // the menu by keys: next and prev move along the rows, go presses one (a slider: types its number),
             // nudge+ and nudge- change a value; scroll:n moves the window of rows; bind:name gives a waiting
             // key row its key (bind:none clears it)
@@ -2064,6 +2085,10 @@ impl App {
         if self.f3 {
             let (l, r) = self.debug_sections();
             hud::panels(&mut paint, &l, &r);
+        } else if !title && self.settings.on(S::ShowFps) {
+            let avg = self.recent.iter().sum::<f32>() / self.recent.len().max(1) as f32;
+            let s = format!("{:.0} fps", 1000.0 / avg.max(0.01));
+            paint.text(lw - hud::text_width(&s) - 10.0, 10.0, &s, [1.0, 1.0, 1.0, 0.9]);
         }
         let lines: Vec<(f32, &str)> = self.chat.iter().map(|(at, l)| (at.elapsed().as_secs_f32(), l.as_str())).collect();
         let caret = self.start.elapsed().as_millis() / 400 % 2 == 0;

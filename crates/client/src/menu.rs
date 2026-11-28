@@ -455,6 +455,13 @@ impl App {
                 .map(|r| match r {
                     Row::Resolution if s.name(S::Display) == "windowed fullscreen" => format!("Resolution: {}x{} (native)", w(), h()),
                     Row::Resolution => format!("Resolution: {}x{}", s.get(S::Width), s.get(S::Height)),
+                    Row::Set(S::SoundDevice) => {
+                        let names = self.audio.stats.devices.lock().unwrap();
+                        match s.at(S::SoundDevice).checked_sub(1).and_then(|k| names.get(k)) {
+                            Some(n) => format!("Sound device: {n}"),
+                            None => "Sound device: the system's default".into(),
+                        }
+                    }
                     Row::Set(S::Monitor) => match s.at(S::Monitor).min(self.monitors().len()) {
                         0 => "Monitor: the one the window is on".into(),
                         k => format!("Monitor: {k} of {}", self.monitors().len()),
@@ -750,6 +757,12 @@ impl App {
                     (Some(i), true) => (i + 3) % 4,
                 };
                 self.settings.set_preset(n);
+            }
+            Row::Set(S::SoundDevice) => {
+                // 0 (the default), then each output the card's thread found
+                let n = self.audio.stats.devices.lock().unwrap().len() + 1;
+                let i = self.settings.at(S::SoundDevice).min(n - 1);
+                self.settings.set(S::SoundDevice, ((i + if back { n - 1 } else { 1 }) % n) as f64);
             }
             Row::Set(S::Monitor) => {
                 // 0 (the window's own), then each screen
