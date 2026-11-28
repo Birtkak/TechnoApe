@@ -184,6 +184,7 @@ impl ApplicationHandler for App {
                     let types = search && text.as_ref().is_some_and(|t| !t.chars().any(char::is_control));
                     match code {
                         KeyCode::Escape => self.act("esc"),
+                        c if !repeat && !types && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Console) => self.act("console"),
                         KeyCode::Backspace if search => self.act("back"),
                         KeyCode::F3 => self.act("f3"),
                         KeyCode::F9 => self.act("f9"),

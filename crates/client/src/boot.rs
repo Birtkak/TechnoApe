@@ -24,9 +24,14 @@ pub(crate) fn wait<T: Send>(el: &mut EventLoop<()>, window: &mut Option<Arc<Wind
         let job = s.spawn(move || engine::bake::reporting(p, work));
         let mut b = Boot { window: window.take(), settings, what, onscreen, progress, pointer: (0.0, 0.0), quit: [0.0; 4] };
         let t = std::time::Instant::now();
+        // (drawn at most every 33 ms: a moving mouse returns the pump on every message, and the CPU goes to the bake)
+        let mut drawn = std::time::Instant::now() - Duration::from_secs(1);
         while !job.is_finished() {
             let _ = el.pump_app_events(Some(Duration::from_millis(33)), &mut b);
-            b.draw();
+            if drawn.elapsed() >= Duration::from_millis(33) {
+                b.draw();
+                drawn = std::time::Instant::now();
+            }
         }
         eprintln!("[technoape] {what}: {:.2} s under the loading screen", t.elapsed().as_secs_f64());
         *window = b.window;
@@ -72,7 +77,6 @@ impl ApplicationHandler for Boot<'_> {
             WindowEvent::CloseRequested => std::process::exit(0),
             WindowEvent::CursorMoved { position, .. } => self.pointer = (position.x, position.y),
             WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } if on_quit(self.pointer) => std::process::exit(0),
-            WindowEvent::RedrawRequested => self.draw(),
             _ => {}
         }
     }
@@ -99,7 +103,8 @@ const BACK: [f32; 3] = [0.015, 0.02, 0.035];
 /// `p`'s rectangles over the background, `w` x `h` pixels of 0x00RRGGBB from the top row down, as the overlay
 /// shader draws them (`overlay.wgsl`: a glyph's dots from the font, alpha blended; the surface is not sRGB).
 pub(crate) fn paint(p: &hud::Paint, w: usize, h: usize) -> Vec<u32> {
-    let cells = hud::font_cells(include_str!("../../../data/font.txt")).unwrap_or_else(|e| panic!("data/font.txt: {e}"));
+    static CELLS: std::sync::OnceLock<Vec<[u8; 8]>> = std::sync::OnceLock::new();
+    let cells = CELLS.get_or_init(|| hud::font_cells(include_str!("../../../data/font.txt")).unwrap_or_else(|e| panic!("data/font.txt: {e}")));
     let mut rgb = vec![BACK; w * h];
     for r in &p.out {
         let [x0, y0, x1, y1] = r.xy;
