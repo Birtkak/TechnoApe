@@ -16,15 +16,18 @@ fn order(b: &Block) -> (u8, u8, i32, i32, i32) {
 }
 
 impl Server {
-    /// One tick of the fires: struck cells lit, once a second the cells by lava's surfaces near players and over
+    /// One tick of the fires: a fire placed this tick (creative, a command) taken in to burn out, the cells players
+    /// stand in kept from catching, then once a second the cells by lava's surfaces near players and over
     /// burning campfires heated, then the burning cells stepped (`Fires::step`, with the live air's rain and wind).
     /// Their edits go out with the tick's (`changed`), each an event.
     pub(super) fn burn(&mut self, changed: &mut Vec<(Block, u16)>) {
         let (seed, tick) = (self.seed, self.tick);
-        let mut edits = Vec::new();
-        for b in std::mem::take(&mut self.struck) {
-            edits.extend(self.burning.light(&mut self.world, b, seed, tick));
+        let mut edits = std::mem::take(&mut self.lit);
+        for &(b, _) in changed.iter().filter(|(_, m)| *m == fire::id()) {
+            edits.extend(self.burning.adopt(&mut self.world, b, seed, tick));
         }
+        let w = &self.world;
+        self.burning.held = self.clients.iter().filter(|c| !c.spectator).flat_map(|c| phys::cells(w, c.phys.pos).collect::<Vec<_>>()).collect();
         if tick % fire::STEP == 0 {
             let w = &self.world;
             // the lava's top cell under each surface the gas found (ADR 0257), the cells beside it and over it, and
@@ -64,12 +67,31 @@ impl Server {
         }
     }
 
-    /// Client i strikes a fire tool on a block that burns (the bow drill on a log or leaves): alive, in reach, it is
-    /// set alight in this tick's `burn`.
+    /// Client i strikes a fire tool on a block that burns (the bow drill on a log or leaves), as on a furnace (ADR
+    /// 0283): alive, in reach, with a tinder in the pack. When it catches the tinder is used and the drill wears a use
+    /// (none in creative); otherwise nothing is used. Its edits go out in this tick's `burn`.
     pub(super) fn strike_alight(&mut self, i: usize, at: Block) {
+        let Some(tinder) = ITEMS.named(items::TINDER) else { return };
         let c = &self.clients[i];
-        if c.vitals.dead.is_none() && !c.spectator && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {
-            self.struck.push(at);
+        if c.vitals.dead.is_some() || c.spectator || self.world.block_centre(at).distance(c.phys.pos) > items::BENCH_REACH || items::count(&c.slots, tinder) == 0 {
+            return;
         }
+        let lit = self.burning.light(&mut self.world, at, self.seed, self.tick);
+        if lit.is_empty() {
+            return;
+        }
+        self.lit.extend(lit);
+        let c = &mut self.clients[i];
+        items::take(&mut c.slots, tinder, 1);
+        *self.item_made.entry(tinder).or_default() -= 1;
+        *self.matter_out.entry("fire").or_default() += engine::recipes::mass(tinder);
+        let k = c.hand as usize;
+        let worn = c.slots[k].map_or(AIR, |s| s.item);
+        if !c.creative && items::wear(&mut c.slots[k]) {
+            *self.item_made.entry(worn).or_default() -= 1;
+            *self.matter_out.entry("worn").or_default() += engine::recipes::mass(worn);
+            self.events.push(Event::Worn { item: worn, by: c.player.id });
+        }
+        (c.inv_dirty, c.swing) = (true, c.swing.wrapping_add(1));
     }
 }

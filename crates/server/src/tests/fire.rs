@@ -81,7 +81,7 @@ fn a_bow_drill_sets_a_log_alight_and_standing_in_fire_hurts() {
     s.world.set_block(at, BLOCKS.id("log"));
     let over = Block { pos: at.pos + IVec3::Z, ..at };
     s.world.set_block(over, BLOCKS.id("oak leaves"));
-    light(&mut s, l, 0, at, false);
+    light(&mut s, l, 0, at, true);
     assert_eq!(s.world.block(at), fire(), "struck alight");
     wait(&mut s, 10.0);
     assert!(s.world.block(over) == fire() || s.world.block(over) == AIR, "the leaves over it caught");
@@ -97,4 +97,59 @@ fn a_bow_drill_sets_a_log_alight_and_standing_in_fire_hurts() {
     let hp = s.clients[0].vitals.health;
     wait(&mut s, 2.0);
     assert!(s.clients[0].vitals.health < hp, "the fire hurts: {hp} -> {}", s.clients[0].vitals.health);
+}
+
+/// The review: a shovel takes no fire whole (digging a fire puts it out and gives nothing).
+#[test]
+fn a_shovel_does_not_take_a_fire() {
+    let shovel = items::tool(Some(Stack::new(ITEMS.named("flint shovel").unwrap(), 1))).unwrap();
+    assert!(!shovel.takes(BLOCKS.get(fire()).unwrap()), "a fire is never taken whole");
+    assert!(shovel.takes(BLOCKS.get(BLOCKS.id("dirt")).unwrap()));
+}
+
+/// The review: a fire placed by hand (creative) burns out like any other, never forever.
+#[test]
+fn a_fire_placed_by_hand_burns_out() {
+    let (mut s, links, at, _) = at_crucible(1);
+    let l = &links[0];
+    s.world.set_block(at, AIR);
+    l.send(ToServer::Creative(true));
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(at), material: fire() });
+    s.tick();
+    assert_eq!(s.world.block(at), fire(), "placed");
+    wait(&mut s, 60.0);
+    assert_eq!(s.world.block(at), AIR, "burnt out");
+}
+
+/// The review: an open door a player stands in does not catch (a fire is solid), though one beside it would.
+#[test]
+fn the_cell_a_player_stands_in_does_not_catch() {
+    let (mut s, links, at, _) = at_crucible(1);
+    let l = &links[0];
+    s.world.set_block(Block { pos: at.pos - IVec3::Z, ..at }, BLOCKS.id("stone"));
+    s.world.set_block(at, BLOCKS.id("open wooden door"));
+    s.world.set_block(Block { pos: at.pos + IVec3::Z, ..at }, BLOCKS.id("open wooden door top"));
+    let feet = s.world.block_centre(at) - phys::up(&s.world, s.world.block_centre(at)) * 0.45;
+    l.send(ToServer::Move { pos: feet.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Input(Input { fwd: [1.0, 0.0, 0.0], ..Default::default() }));
+    s.tick();
+    s.tick();
+    let (seed, tick) = (s.seed, s.tick);
+    let lit = s.burning.heat(&mut s.world, &[at], 100.0, seed, tick);
+    assert!(lit.is_empty() && s.world.block(at) == BLOCKS.id("open wooden door"), "the door the player stands in: {lit:?}");
+}
+
+/// The review: the bow drill lights a block only with a tinder from the pack, which it uses, and wears a use.
+#[test]
+fn the_bow_drill_needs_a_tinder_to_light_a_log_and_wears() {
+    let (mut s, links, at, _) = at_crucible(1);
+    let l = &links[0];
+    s.world.set_block(at, BLOCKS.id("log"));
+    let k = light(&mut s, l, 0, at, false);
+    assert_eq!(s.world.block(at), BLOCKS.id("log"), "no tinder: nothing");
+    light(&mut s, l, 0, at, true);
+    assert_eq!(s.world.block(at), fire(), "a tinder: alight");
+    assert_eq!(items::count(&s.clients[0].slots, ITEMS.named("tinder").unwrap()), 0, "the tinder used");
+    assert_eq!(s.clients[0].slots[k].unwrap().payload, 1, "the drill worn a use");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }

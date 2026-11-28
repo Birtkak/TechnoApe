@@ -46,7 +46,7 @@ fn fire_spreads_to_leaves_beside_it_and_never_to_stone() {
     w.set_block(leaves, BLOCKS.id("oak leaves"));
     w.set_block(stone, BLOCKS.id("stone"));
     let mut f = Fires::default();
-    assert!(f.light(&mut w, log, 7, 0).is_some());
+    assert!(!f.light(&mut w, log, 7, 0).is_empty());
     assert_eq!(w.block(log), id());
     let edits = run(&mut f, &mut w, 0, 30.0, &calm);
     assert!(edits.iter().any(|e| e.0 == leaves && e.2 == id()), "the leaves catch: {edits:?}");
@@ -143,7 +143,7 @@ fn no_more_than_the_cap_burn_at_once() {
         for di in -6..=6 {
             for dj in -6..=6 {
                 w.set_block(cell(di, dj, dz), BLOCKS.id("planks"));
-                lit += f.light(&mut w, cell(di, dj, dz), 7, 0).is_some() as usize;
+                lit += f.light(&mut w, cell(di, dj, dz), 7, 0).len();
             }
         }
     }
@@ -152,6 +152,60 @@ fn no_more_than_the_cap_burn_at_once() {
     run(&mut f, &mut w, 0, 5.0, &calm);
     eprintln!("{} cells burning: {:.3} ms a tick", f.len(), t0.elapsed().as_secs_f64() * 1000.0 / 100.0);
     assert!(f.len() <= CAP);
+}
+
+/// The review: a cell water put out does not catch again for `DAMP` ticks, then can.
+#[test]
+fn a_doused_cell_stays_out_for_a_while() {
+    let mut w = world();
+    let cell = pad(&mut w);
+    let log = cell(0, 0, 0);
+    w.set_block(log, BLOCKS.id("log"));
+    let mut f = Fires::default();
+    f.light(&mut w, log, 7, 0);
+    let water = crate::fluids::FLUIDS.now().kind("water").unwrap();
+    let side = cell(1, 0, 0);
+    let World { bodies, edits, water: l, sky, time, .. } = &mut w;
+    let g = Solid::at(bodies, edits, sky, *time);
+    assert!(l.pour_kind(&g, World::col(side), side.pos.z, crate::liquid::U, water));
+    run(&mut f, &mut w, 0, 1.5, &calm);
+    assert_eq!(w.block(log), BLOCKS.id("log"), "doused");
+    assert!(f.light(&mut w, log, 7, 30).is_empty(), "damp: it does not catch at once");
+    assert!(!f.light(&mut w, log, 7, 30 + DAMP).is_empty(), "dry again after DAMP ticks");
+}
+
+/// The review: a door's half catching takes the other half with it, as a dig does.
+#[test]
+fn a_doors_two_halves_burn_together() {
+    let mut w = world();
+    let cell = pad(&mut w);
+    w.set_block(cell(0, 0, 0), BLOCKS.id("wooden door"));
+    w.set_block(cell(0, 0, 1), BLOCKS.id("wooden door top"));
+    let mut f = Fires::default();
+    let lit = f.light(&mut w, cell(0, 0, 0), 7, 0);
+    assert_eq!(lit.len(), 2, "{lit:?}");
+    assert_eq!((w.block(cell(0, 0, 0)), w.block(cell(0, 0, 1))), (id(), id()));
+}
+
+/// The review: fire blocks over the cap in a loaded world go out at the first step; under it they burn out.
+#[test]
+fn fire_blocks_over_the_cap_go_out_and_the_rest_burn_out() {
+    let mut w = world();
+    let cell = pad(&mut w);
+    let mut n = 0;
+    for dz in 0..20 {
+        for di in -6..=6 {
+            for dj in -6..=6 {
+                w.set_block(cell(di, dj, dz), id());
+                n += 1;
+            }
+        }
+    }
+    let mut f = Fires::default();
+    let out = f.step(&mut w, 7, 0, &calm);
+    assert_eq!((f.len(), out.len()), (CAP, n - CAP));
+    run(&mut f, &mut w, 1, 2.0 * LOADED_S, &calm);
+    assert!(f.is_empty(), "{} still burn", f.len());
 }
 
 #[test]

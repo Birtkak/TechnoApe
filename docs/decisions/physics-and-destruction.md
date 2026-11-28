@@ -140,12 +140,15 @@ rain mm/h / 40 a second, the live air's rain), puts it out and gives the fuel ba
 burns catches by its `catches` times 3 upwards, 0.3 downwards, and sideways 1 + 0.15 per m/s of wind along the way
 (at least 0.25). What sets it going: lava (the surfaces near players the gas already finds, ADR 0257) beside or under
 a cell, 10 times its `catches` a second; a burning open fire (a campfire) the cell right over it only, 0.05 times
-(leaves hung over it in about a minute, a wall beside it never); the bow drill struck on a block that burns. Every
-chance is a hash of the seed, the tick and the cell; at most `CAP` (2048) burn, a new cell catching only as one
+(leaves hung over it in about a minute, a wall beside it never); the bow drill struck on a block that burns, as on
+a furnace (ADR 0283: a tinder from the pack used, the drill worn a use but in creative). Every chance is a hash of
+the seed, the tick and the cell; at most `CAP` (2048) burn, a new cell catching only as one goes out. A cell put
+out by water or rain cannot catch for 10 s; a cell a player stands in never catches (a fire is solid); a door's
+half catches with its other half. A fire is a flame: no tool takes it whole, so digging it puts it out and gives
+nothing; one placed by hand (creative) or found in a loaded save burns 30 s more, to air, and one over the cap
 goes out. Feet in or on a fire lose a point every 0.3 s (lava's 0.1 s). The client draws the fire's flames and
 smoke on the 16 burning cells nearest the camera within 64 m, chosen once a second; the rest glow by their light.
-Wire and save: nothing new, a burning cell is an edit; a save keeps the fire blocks but not their fuel, so after a
-load each burns 30 s more, to air.
+Wire and save: nothing new, a burning cell is an edit; a save keeps the fire blocks but not their fuel.
 Alternatives rejected: a burning flag on the cell (no room in the edits, a new wire and save field); one fire
 block per fuel (the fuel kept beside it is enough); scanning for flammable blocks near heat (only burning cells are
 stepped). Not yet: lightning that strikes the ground (the client's is a picture only), a lava bomb that lands hot
