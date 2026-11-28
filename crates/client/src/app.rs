@@ -253,6 +253,8 @@ pub(crate) struct App {
     pub(crate) recipe_view: crate::inventory::Shown,
     /// The inventory's part under the pointer last frame, so the hover sound plays once as it comes on.
     pub(crate) inv_lit: Option<[f32; 4]>,
+    /// When the heartbeat's loop began (hurt from whole), the red edge's beat timed from it; None while well.
+    pub(crate) heart_from: Option<Instant>,
     pub(crate) lack: Vec<usize>,
     /// Units of water in the bucket (ADR 0020).
     pub(crate) bucket_water: u32,

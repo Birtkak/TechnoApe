@@ -160,6 +160,7 @@ pub(crate) fn wrap(s: &str, cols: usize) -> Vec<String> {
 fn age_head(age: &str) -> String {
     match age {
         "steam" => "THE STEAM AGE".into(),
+        "recipes" => "RECIPES".into(),
         a => a.to_uppercase(),
     }
 }

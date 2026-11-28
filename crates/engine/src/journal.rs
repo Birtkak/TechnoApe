@@ -139,6 +139,61 @@ impl Journal {
         Ok(Journal { entries, look, have })
     }
 
+    /// The recipes' pages (the developer's pick of diegetic ideas, 2026-11-28; ADR 0276): an entry for every item
+    /// a grid recipe or a furnace's work makes, after the file's, under the age "recipes", named "recipe:<item>",
+    /// known once the item has been in the slots (made, found or given): its text every way it is made.
+    pub fn with_recipes(mut self, r: &crate::recipes::Recipes, items: &Items) -> Journal {
+        let mut made: Vec<u16> = Vec::new();
+        for out in r.rows.iter().map(|x| x.out.0).chain(r.works.iter().map(|w| w.out.0)) {
+            if !made.contains(&out) {
+                made.push(out);
+            }
+        }
+        let n = |id: u16| items.name(id).to_string();
+        let count = |v: &[(u16, u16)]| v.iter().map(|&(i, k)| format!("{k} {}", n(i))).collect::<Vec<_>>().join(", ");
+        for out in made {
+            let mut ways = Vec::new();
+            for x in r.rows.iter().filter(|x| x.out.0 == out) {
+                // the cells' items counted, the first of a cell's choices named (", or another" when it has more)
+                let mut need: Vec<(u16, u16)> = Vec::new();
+                let mut any = false;
+                for c in x.cells.iter().flatten() {
+                    any |= c.len() > 1;
+                    match need.iter_mut().find(|v| v.0 == c[0]) {
+                        Some(v) => v.1 += 1,
+                        None => need.push((c[0], 1)),
+                    }
+                }
+                let kept: Vec<String> = x.cells.iter().zip(&x.kept).filter(|(c, k)| **k && c.is_some()).map(|(c, _)| n(c.as_ref().unwrap()[0])).collect();
+                let at = if x.bench() { "At a workbench" } else { "By hand, in the 2 x 2" };
+                let mut t = format!("{at}: {}{}, making {} {}.", count(&need), if any { " (or a like one)" } else { "" }, x.out.1, n(out));
+                if !kept.is_empty() {
+                    t += &format!(" The {} is kept.", kept.join(" and "));
+                }
+                ways.push(t);
+            }
+            for w in r.works.iter().filter(|w| w.out.0 == out) {
+                let furnace = r.furnaces.iter().filter(|f| f.top >= w.heat).map(|f| n(f.block)).next().unwrap_or("a furnace not yet built".into());
+                let ins: Vec<(u16, u16)> = std::iter::once(w.input).chain(w.with).collect();
+                let mould = w.mould.map_or(String::new(), |m| format!(" in a {} (kept)", n(m)));
+                ways.push(format!("In a {furnace} at {:.0} °C for {:.0} s: {}{mould}, making {} {}.", w.heat, w.secs, count(&ins), w.out.1, n(out)));
+            }
+            let name = n(out);
+            self.have.entry(out).or_default().push((self.entries.len(), State::Known));
+            self.entries.push(Entry {
+                name: format!("recipe:{name}"),
+                age: "recipes".into(),
+                title: format!("How to make {name}"),
+                question: format!("How is {name} made?"),
+                text: ways.join(" Or: "),
+                noticed_by: Vec::new(),
+                known_by: vec![Trigger::Have(out)],
+                points_at: Vec::new(),
+            });
+        }
+        self
+    }
+
     pub fn index(&self, name: &str) -> Option<usize> {
         self.entries.iter().position(|e| e.name == name)
     }
@@ -197,7 +252,9 @@ impl Journal {
 
 /// The entries. shortcut: not reloaded live (ADR 0134 has blocks, items, creatures and herds): a reload would
 /// have to keep every ape's states by name and tell the clients; when the starter's entries are written.
-pub static JOURNAL: std::sync::LazyLock<Journal> = std::sync::LazyLock::new(|| Journal::parse(include_str!("../../../data/journal.toml"), &crate::items::ITEMS).unwrap_or_else(|e| panic!("data/journal.toml: {e}")));
+pub static JOURNAL: std::sync::LazyLock<Journal> = std::sync::LazyLock::new(|| {
+    Journal::parse(include_str!("../../../data/journal.toml"), &crate::items::ITEMS).unwrap_or_else(|e| panic!("data/journal.toml: {e}")).with_recipes(&crate::recipes::RECIPES, &crate::items::ITEMS)
+});
 
 #[cfg(test)]
 mod tests {
@@ -216,6 +273,31 @@ mod tests {
         assert!(j.entries.len() >= 5, "a handful of entries");
         for e in &j.entries {
             assert!(!e.known_by.is_empty(), "{}: something makes it known", e.name);
+        }
+    }
+
+    /// Every made item has its recipe's page after the file's entries, learned by having the item: the
+    /// workbench's names its inputs and where; a cast's its furnace, heat and mould. Its name survives a save.
+    #[test]
+    fn every_made_item_has_a_recipe_page_learned_by_having_it() {
+        let j = &*JOURNAL;
+        let file = j.entries.iter().take_while(|e| e.age != "recipes").count();
+        assert!(j.entries[file..].iter().all(|e| e.age == "recipes" && e.name.starts_with("recipe:")), "after the file's");
+        let made = |name: &str| {
+            let k = j.index(&format!("recipe:{name}")).unwrap_or_else(|| panic!("no page for {name}"));
+            (k, j.entries[k].text.clone())
+        };
+        let bench = ITEMS.named("workbench").unwrap();
+        let (k, text) = made("workbench");
+        assert!(text.starts_with("By hand") && text.contains("making 1 workbench"), "{text}");
+        let mut s = j.fresh();
+        j.had(&mut s, bench);
+        assert_eq!(s[k], State::Known);
+        assert_eq!(j.load(&j.saved(&s, &[])).0[k], State::Known, "kept by its name");
+        let (_, ingot) = made("copper ingot");
+        assert!(ingot.contains("°C") && ingot.contains(" s:"), "{ingot}");
+        for r in &crate::recipes::RECIPES.rows {
+            assert!(j.index(&format!("recipe:{}", ITEMS.name(r.out.0))).is_some());
         }
     }
 

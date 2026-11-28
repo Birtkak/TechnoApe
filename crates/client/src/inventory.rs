@@ -1709,7 +1709,7 @@ fn wear_colour(s: Stack) -> Option<[f32; 4]> {
 
 /// A furnace's heat (degrees C) as a glow: dull red at 500 and under, orange at 900, yellow at 1200, white-hot from
 /// 1500 (the colour hot metal shows).
-fn glow_colour(c: f32) -> [f32; 4] {
+pub(crate) fn glow_colour(c: f32) -> [f32; 4] {
     const STOPS: [(f32, [f32; 3]); 4] = [(500.0, [0.85, 0.32, 0.22]), (900.0, [1.0, 0.55, 0.22]), (1200.0, [1.0, 0.82, 0.35]), (1500.0, [1.0, 0.97, 0.88])];
     let k = STOPS.iter().position(|s| c < s.0).unwrap_or(STOPS.len());
     let rgb = if k == 0 || k == STOPS.len() {
