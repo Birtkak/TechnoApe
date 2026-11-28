@@ -67,7 +67,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   menus and the block outline stay at full size (rendering-and-lighting.md "Render scale and upscaling", ADR 0272).
   Any run's `render_scale=77` sets it over the settings. Under it, Ray tracing (on by default): off casts no ray at
   all, so no sun or lamp shadows, no bounce light (the flat fill), sky-only reflections and simple water whatever
-  their own rows say (ADR 0273).
+  their own rows say (ADR 0273). Under it, Volumetric fog (off, low, high; default off, so the fixed views and the speed baseline stay as they are): a mist lying on the ground
+  under you, thickest round dawn and dusk, and a thin haze, lit by the sun through its traced shadow (shafts) and
+  the sky (ADR 0274); any run's `vfog=off|low|high` sets it, `fog_k=2` doubles its density to judge it.
 - `clouds_res=full` marches the clouds for every pixel as before; the default (`half`) marches one ray for each
   2 x 2 pixels and upsamples (sky-weather-and-water.md "Clouds at half resolution"): take a shot of each to compare.
 - Looking at something (`run=stand`, CLAUDE.md): `weather=clear` (or another `/weather` name) forces the weather from

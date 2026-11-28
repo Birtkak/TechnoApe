@@ -46,6 +46,13 @@ pub struct Gi {
     cloud_half: [wgpu::TextureView; 2],
     cloud_up: wgpu::BindGroup,
     trace0: wgpu::BindGroup,
+    /// The volumetric fog (ADR 0274): the march (the terrain's whole group 0, `main`), its group 1 by parity, its
+    /// numbers, and the pass that lays it over the screen with its group 1.
+    fog: wgpu::ComputePipeline,
+    fog1: [wgpu::BindGroup; 2],
+    fog_u: wgpu::Buffer,
+    fog_up: wgpu::RenderPipeline,
+    fog_up1: wgpu::BindGroup,
     /// Per frame parity: the trace's group 1, the temporal pass, the three smoothing passes, the composite.
     trace1: [wgpu::BindGroup; 2],
     passes: [[wgpu::BindGroup; 4]; 2],
@@ -101,6 +108,7 @@ impl Gi {
         w: u32,
         h: u32,
         cache: Option<&wgpu::PipelineCache>,
+        main: &wgpu::BindGroupLayout,
     ) -> Gi {
         use wgpu::TextureUsages as T;
         let tex_at = |label, format, usage, (w, h): (u32, u32)| {
@@ -380,7 +388,62 @@ impl Gi {
             multiview_mask: None,
             cache,
         });
-        Gi { direct, albedo, gbuf, trace, temporal, atrous, composite, clouds, clouds_half, clouds_up, cloud_half, cloud_up, trace0, trace1, passes, comp, ubufs, prev: None, frame: 0, size: (w, h) }
+        // the volumetric fog (ADR 0274): the march at half resolution with the trace's group 0, then its upsample
+        let cs = wgpu::ShaderStages::COMPUTE;
+        let fbgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("fog"),
+            entries: &[
+                utexture(0, cs),
+                wgpu::BindGroupLayoutEntry { binding: 3, visibility: cs, ty: wgpu::BindingType::StorageTexture { access: wgpu::StorageTextureAccess::WriteOnly, format: f16, view_dimension: wgpu::TextureViewDimension::D2 }, count: None },
+                wgpu::BindGroupLayoutEntry { binding: 4, visibility: cs, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
+            ],
+        });
+        let flayout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(main), Some(&fbgl)], immediate_size: 0 });
+        let fog = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("fog"), layout: Some(&flayout), module: shader, entry_point: Some("fog_march"), compilation_options: Default::default(), cache });
+        let fog_tex = tex_at("fog", f16, st, (w.div_ceil(2), h.div_ceil(2)));
+        let fog_u = device.create_buffer(&wgpu::BufferDescriptor { label: Some("fog"), size: 48, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let fog1 = [0, 1].map(|p| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &fbgl,
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: view(&gbuf[p]) },
+                    wgpu::BindGroupEntry { binding: 3, resource: view(&fog_tex) },
+                    wgpu::BindGroupEntry { binding: 4, resource: fog_u.as_entire_binding() },
+                ],
+            })
+        });
+        let fubgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("fog-up"), entries: &[texture(2, fs)] });
+        let fog_up1 = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &fubgl, entries: &[wgpu::BindGroupEntry { binding: 2, resource: view(&fog_tex) }] });
+        let fulayout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&cbgl), Some(&fubgl)], immediate_size: 0 });
+        // what is under it times what the fog lets through (alpha), plus its light; the alpha kept
+        let fog_blend = wgpu::BlendState {
+            color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::SrcAlpha, operation: wgpu::BlendOperation::Add },
+            alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add },
+        };
+        let fog_up = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("fog-up"),
+            layout: Some(&fulayout),
+            vertex: wgpu::VertexState { module: &post, entry_point: Some("vs_composite"), buffers: &[], compilation_options: Default::default() },
+            fragment: Some(wgpu::FragmentState {
+                module: &post,
+                entry_point: Some("fs_fog_up"),
+                targets: &[Some(wgpu::ColorTargetState { format: screen, blend: Some(fog_blend), write_mask: wgpu::ColorWrites::ALL })],
+                compilation_options: Default::default(),
+            }),
+            primitive: Default::default(),
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(false),
+                depth_compare: Some(wgpu::CompareFunction::Always),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache,
+        });
+        Gi { direct, albedo, gbuf, trace, temporal, atrous, composite, clouds, clouds_half, clouds_up, cloud_half, cloud_up, trace0, fog, fog1, fog_u, fog_up, fog_up1, trace1, passes, comp, ubufs, prev: None, frame: 0, size: (w, h) }
     }
 
     /// The terrain pass's targets this frame, in `TARGETS` order.
@@ -483,6 +546,27 @@ impl Gi {
         if half {
             rp.set_bind_group(1, &self.cloud_up, &[]);
         }
+        rp.draw(0..3, 0..1);
+    }
+
+    /// The volumetric fog's march (ADR 0274) after `record`, with `fog`'s numbers (`FogU` in shader.wgsl) and the
+    /// terrain's bind group (`Gpu::bind`).
+    pub fn fog_march(&self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, fog: [[f32; 4]; 3], main: &wgpu::BindGroup) {
+        queue.write_buffer(&self.fog_u, 0, bytemuck::cast_slice(&fog));
+        // record() has counted this frame already: the G-buffer the terrain pass just wrote
+        let p = ((self.frame + 1) % 2) as usize;
+        let mut cp = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("fog"), timestamp_writes: None });
+        cp.set_pipeline(&self.fog);
+        cp.set_bind_group(0, main, &[]);
+        cp.set_bind_group(1, &self.fog1[p], &[]);
+        cp.dispatch_workgroups(self.size.0.div_ceil(2).div_ceil(8), self.size.1.div_ceil(2).div_ceil(8), 1);
+    }
+
+    /// The fog over the screen, after the water and glass and before the clouds.
+    pub fn fog_up<'a>(&'a self, rp: &mut wgpu::RenderPass<'a>) {
+        rp.set_pipeline(&self.fog_up);
+        rp.set_bind_group(0, &self.comp[((self.frame + 1) % 2) as usize], &[]);
+        rp.set_bind_group(1, &self.fog_up1, &[]);
         rp.draw(0..3, 0..1);
     }
 

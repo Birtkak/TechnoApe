@@ -374,6 +374,25 @@ fps (GPU p50 7.27 -> 5.39 ms: no trace, temporal, atrous; G-buffer -0.3), fly 14
 Alternatives rejected: shadow maps for RT off (the developer chose none); a preset row only.
 Open: skip the TLAS build while off.
 
+## Volumetric fog [0274, 2026-11-28]
+Graphics' **Volumetric fog** (off, low, high; default off, which keeps the fixed views and the speed baseline; built on the developer's word, 2026-11-28). `fog_march`
+(shader.wgsl, a compute pass after the bounce light, bound to the terrain's whole group 0, whose layout is now
+visible to compute) marches one ray per 2 x 2 scene pixels from the eye to what the pixel shows, at most 160 m in 8
+steps (low) or 320 m in 20 (high), jittered by pixel and frame. The air's density: a mist of scale height 30 m lying
+on the ground's height under the camera (`Body::ground_r`, so it fills the player's valley, not only the coast),
+0.0008/m rising to 0.0048/m as the sun sinks to the horizon (dawn, dusk), and a haze of 0.00025/m over the sea level
+(scale height 600 m), both times the air at the eye (none in space). Each step is lit by the sun times a
+Henyey-Greenstein phase (g 0.45) through a traced shadow ray of 256 m (the shafts; none with ray tracing off) and by
+the sky. `fs_fog_up` (post.wgsl) blends it over the screen after the water and glass and under the clouds, from the
+four nearest rays weighted by how near their distances are to the pixel's; none under water or in lava.
+Cost (developer's settings, 100 %, release, quick; the march is timed in the `atrous` stage): stand low +0.9 ms,
+high +1.8; fly +0.2 / +0.4; the blend about 0.15 (`docs/perf-debt.md`).
+Alternatives rejected: a froxel volume (more memory and a second pass, for light the half-resolution march gives).
+Below the sea level there is no fog (the eye sees the sea's surface there, which the G-buffer does not hold); only
+on the planet (body 0) for now. Open: the clouds are drawn over the fog undimmed by it; the density's numbers are a first guess for the developer to judge (`fog_k=`); weather (rain, cloud) does not
+thicken it yet; no temporal accumulation (its grain is averaged only by the upsample); the shafts were not yet seen
+in a shot with the sun behind trees.
+
 ## Air read-out [0072]
 
 (also sky-weather-and-water)

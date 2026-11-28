@@ -342,6 +342,39 @@ fn fs_composite(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     return vec4f(c, 1.0);
 }
 
+// the volumetric fog (ADR 0274, shader.wgsl `fog_march`) over the screen after the water and glass, under the
+// clouds: the four half-resolution rays round the pixel, bilinear and by how near each one's distance is to its
+// own (no halo of the sky's long fog round a near edge); blended as light added and what is let through
+@group(1) @binding(2) var fog_t: texture_2d<f32>;
+fn fog_d(w: f32) -> f32 { return select(1e4, w, w > 0.0); }
+@fragment
+fn fs_fog_up(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+    let px = vec2i(pos.xy);
+    let size = vec2i(textureDimensions(gbuf));
+    let d = fog_d(gload(gbuf, px).w);
+    let hs = vec2i(textureDimensions(fog_t));
+    // (a half-resolution ray was marched at pixel 2h, not at its 2x2 block's middle)
+    let f = vec2f(px) * 0.5;
+    let h0 = vec2i(floor(f));
+    let t = fract(f);
+    var sum = vec4f(0.0);
+    var ws = 0.0;
+    for (var k = 0; k < 4; k++) {
+        let o = vec2i(k & 1, k >> 1u);
+        let hq = clamp(h0 + o, vec2i(0), hs - 1);
+        let dq = fog_d(gload(gbuf, min(hq * 2, size - 1)).w);
+        let bl = select(1.0 - t.x, t.x, o.x == 1) * select(1.0 - t.y, t.y, o.y == 1);
+        let w = bl * exp(-4.0 * abs(dq - d) / (0.1 * min(d, dq) + 1.0)) + 1e-5;
+        sum += textureLoad(fog_t, hq, 0) * w;
+        ws += w;
+    }
+    let v = sum / ws;
+    // (the picture under it is already toned: the fog's light through the same shoulder and brightness curve)
+    var c = shoulder(v.rgb);
+    if (u.tune.w != 1.0) { c = pow(c, vec3f(1.0 / u.tune.w)); }
+    return vec4f(c, v.a);
+}
+
 // the colour of the water's own light at noon (shader.wgsl has the same)
 const WATER_FOG: vec3f = vec3f(0.015, 0.09, 0.30);
 // the clouds over the screen after the water (which is under them: they are over the sea level), blended as
