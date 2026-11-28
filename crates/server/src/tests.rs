@@ -5208,7 +5208,7 @@ fn the_journal_learns_from_the_slots_and_the_look_and_tells_only_its_owner() {
     let e = |v: &[(&str, State)]| v.iter().map(|(n, t)| (n.to_string(), *t)).collect::<Vec<_>>();
     l.send(ToServer::Chat("/give flint 1".into()));
     s.tick();
-    assert_eq!(journals(&drain(l)), vec![e(&[("flint", Known), ("hand-axe", Noticed)])]);
+    assert_eq!(journals(&drain(l)), vec![e(&[("flint", Known), ("hand-axe", Noticed), ("workbench", Noticed)])]);
     // the look: straight down at the cell under its feet, made clay
     s.world.set_block(cell, BLOCKS.id("clay"));
     wait(&mut s, 0.6);
@@ -5227,7 +5227,7 @@ fn the_journal_learns_from_the_slots_and_the_look_and_tells_only_its_owner() {
     assert_eq!(journals(&drain(l)), vec![e(&[("flint", Unknown)])]);
     assert_ne!(s.hash(), h, "the journal is in the state hash");
     let sv = saved(&s.clients[0]);
-    assert_eq!(sv.journal, e(&[("hand-axe", Noticed), ("clay", Known), ("crucible", Noticed)]));
+    assert_eq!(sv.journal, e(&[("hand-axe", Noticed), ("clay", Known), ("crucible", Noticed), ("workbench", Noticed)]));
     // creative learns nothing
     friend.send(ToServer::Chat("/playmode creative".into()));
     friend.send(ToServer::Chat("/give flint 1".into()));
@@ -5238,7 +5238,7 @@ fn the_journal_learns_from_the_slots_and_the_look_and_tells_only_its_owner() {
     late.send(ToServer::Hello { name: "bob".into() });
     s.tick();
     // (and the flint it still holds is known again: its slots came with it)
-    assert_eq!(journals(&drain(late)), vec![e(&[("flint", Known), ("hand-axe", Noticed), ("clay", Known), ("crucible", Noticed)])], "a returning ape is told its journal once");
+    assert_eq!(journals(&drain(late)), vec![e(&[("flint", Known), ("hand-axe", Noticed), ("clay", Known), ("crucible", Noticed), ("workbench", Noticed)])], "a returning ape is told its journal once");
 }
 
 /// The feel run's correction after a dig (ADR 0015, 0019): the steps a client sent before its edit were taken
