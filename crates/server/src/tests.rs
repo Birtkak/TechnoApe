@@ -6601,3 +6601,50 @@ fn the_tiles_round_a_player_are_built() {
     }
     assert!(built(&s), "the tile under the player");
 }
+
+/// A bed (the developer, 2026-11-28): lying on it, `/sleep <hours>` moves the clock on that many hours once more than
+/// half the players say yes; one player alone sleeps at once; off a bed, or a second yes, does nothing.
+#[test]
+fn a_bed_sleeps_the_hours_more_than_half_the_players_vote_for() {
+    let (mut s, links) = server_with(3);
+    s.admin_all = false;
+    let (pole, under) = on_land(&s);
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let bed = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
+    for (di, dj, dl) in (-1..=1).flat_map(|i| (-1..=1).flat_map(move |j| (1..=3).map(move |l| (i, j, l)))) {
+        s.world.set_block(Block { pos: bed.pos + glam::IVec3::new(di, dj, dl), ..bed }, AIR);
+    }
+    s.world.set_block(bed, BLOCKS.id("bed"));
+    let said = |l: &Link<ToServer, ToClient>, what: &str| drain(l).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains(what)));
+    links[1].send(ToServer::Chat("/sleep 8".into()));
+    s.tick();
+    assert!(said(&links[1], "lie on a bed"), "off a bed");
+    links[0].send(ToServer::Use(bed));
+    s.tick();
+    assert!(s.clients[0].seat.is_some() && s.clients[0].marks.home == Some(bed), "lying on it, and it wakes there");
+    let t0 = s.world.time;
+    links[0].send(ToServer::Chat("/sleep 8".into()));
+    s.tick();
+    assert!(said(&links[2], "/sleep yes"), "the others are asked");
+    assert!(s.world.time - t0 < 1.0, "one yes of three is not more than half");
+    links[0].send(ToServer::Chat("/sleep yes".into()));
+    s.tick();
+    assert!(s.world.time - t0 < 1.0, "a second yes from the same player counts once");
+    links[1].send(ToServer::Chat("/sleep yes".into()));
+    s.tick();
+    let slept = s.world.time - t0;
+    assert!((slept - 8.0 / 24.0 * sky::DAY).abs() < 1.0, "two of three: eight hours on, {slept} s");
+    assert!(said(&links[2], "slept 8 hours"));
+    links[2].send(ToServer::Chat("/sleep yes".into()));
+    s.tick();
+    assert!(said(&links[2], "no sleep to vote on"), "the vote is over");
+    // (a sleep asked, then the asker off the bed: a yes after it sleeps nothing)
+    links[0].send(ToServer::Chat("/sleep 8".into()));
+    s.tick();
+    s.clients[0].seat = None;
+    let t1 = s.world.time;
+    links[1].send(ToServer::Chat("/sleep yes".into()));
+    s.tick();
+    assert!(said(&links[1], "no sleep to vote on") && s.world.time - t1 < 1.0, "the asker left the bed");
+}

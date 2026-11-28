@@ -150,6 +150,15 @@ impl Server {
         }
     }
 
+    /// Sets the world's clock to world time t (`/time`, `/sleep`); the next tick shows it. The time set.
+    fn set_clock(&mut self, t: f64) -> f64 {
+        // a time before this session's start wraps the tick counter
+        let ticks = (t.min(1e12) * TICK_HZ).round() as u64; // past 1e12 s the clock steps coarser than 0.1 ms
+        self.tick0 = ticks.wrapping_sub(self.tick);
+        self.world.time = ticks as f64 / TICK_HZ;
+        self.world.time
+    }
+
     /// One line to everyone's chat.
     pub(super) fn say(&self, line: String) {
         for c in &self.clients {
@@ -164,7 +173,9 @@ impl Server {
         let text = text.trim();
         if let Some(cmd) = text.strip_prefix('/') {
             let answer = self.command(i, cmd, changed);
-            self.clients[i].link.send(ToClient::Chat(answer));
+            if !answer.is_empty() {
+                self.clients[i].link.send(ToClient::Chat(answer));
+            }
         } else if !text.is_empty() {
             let name = &self.clients[i].player.name;
             self.say(format!("<{}> {text}", if name.is_empty() { "?" } else { name }));
@@ -194,6 +205,50 @@ impl Server {
         }
         match verb.as_deref() {
             Some("help") | None => engine::net::HELP.join("\n"),
+            // a bed's sleep (the developer, 2026-11-28): asked lying on a bed, it passes once more than half the
+            // players say yes (the asker's own yes counted; alone, at once)
+            Some("sleep") => {
+                let me = self.clients[i].player.id;
+                let lying = |s: &Server, id: u32| s.clients.iter().find(|c| c.player.id == id).and_then(|c| c.seat).is_some_and(|s0| BLOCKS.get(s.world.block(s.world.block_at(s0.0))).is_some_and(|d| d.name == "bed"));
+                let on_bed = lying(self, me);
+                // (a sleep whose asker has left the bed, or the server, is over)
+                if self.sleep_vote.as_ref().is_some_and(|v| !lying(self, v.1)) {
+                    self.sleep_vote = None;
+                }
+                match w.get(1).map(|v| v.to_lowercase()) {
+                    Some(v) if v == "yes" => match &mut self.sleep_vote {
+                        None => return "no sleep to vote on".into(),
+                        Some((_, _, yes)) if !yes.contains(&me) => yes.push(me),
+                        Some(_) => {}
+                    },
+                    Some(v) => match v.parse::<u32>() {
+                        Ok(h @ 1..=24) if on_bed => {
+                            self.sleep_vote = Some((h, me, vec![me]));
+                            if self.clients.len() > 1 {
+                                let name = &self.clients[i].player.name;
+                                self.say(format!("{} wants to sleep {h} hours: /sleep yes to agree", if name.is_empty() { "?" } else { name }));
+                            }
+                        }
+                        Ok(1..=24) => return "lie on a bed first (the place button on it)".into(),
+                        _ => return format!("not a number of hours: {v} (1 to 24)"),
+                    },
+                    None => return "usage:
+  /sleep <hours>   lying on a bed, 1 to 24
+  /sleep yes       agree to another's".into(),
+                }
+                let (h, _, yes) = self.sleep_vote.clone().unwrap();
+                // (yes votes of players still here only)
+                let n = yes.iter().filter(|id| self.clients.iter().any(|c| c.player.id == **id)).count();
+                if n * 2 > self.clients.len() {
+                    self.sleep_vote = None;
+                    let now = self.tick0.wrapping_add(self.tick) as f64 / TICK_HZ;
+                    self.set_clock(now + h as f64 / 24.0 * sky::DAY);
+                    self.say(format!("slept {h} hours"));
+                    String::new()
+                } else {
+                    format!("{n} of {} say yes; more than half must", self.clients.len())
+                }
+            }
             Some("time") => {
                 let now = self.tick0.wrapping_add(self.tick) as f64 / TICK_HZ;
                 let named = |v: &str| match v {
@@ -228,16 +283,7 @@ impl Server {
                     },
                     _ => return "usage:\n  /time\n  /time set <sunrise|day|noon|sunset|night|midnight|hh:mm|seconds>\n  /time set <spring|summer|autumn|winter>\n  /time add <seconds>".into(),
                 };
-                let t = match to {
-                    Some(t) => {
-                        // the next tick shows it; a time before this session's start wraps the tick counter
-                        let ticks = (t.min(1e12) * TICK_HZ).round() as u64; // past 1e12 s the clock steps coarser than 0.1 ms
-                        self.tick0 = ticks.wrapping_sub(self.tick);
-                        self.world.time = ticks as f64 / TICK_HZ;
-                        self.world.time
-                    }
-                    None => now,
-                };
+                let t = to.map_or(now, |t| self.set_clock(t));
                 let (day, h) = sky::clock(t);
                 let what = if to.is_some() { "time set to" } else { "it is" };
                 let hm = |h: f64| {

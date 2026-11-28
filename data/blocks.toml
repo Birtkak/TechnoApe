@@ -1710,6 +1710,22 @@ colour = [0.58, 0.36, 0.26]
 colour2 = [0.36, 0.22, 0.16]
 pattern = "bricks"
 
+# The bed (the developer, 2026-11-28): planks under a mattress of plant fibre, at a workbench. The place button lies
+# down on it (a `seat`, ADR 0216) and claims it as Home, no fire needed; lying there, `/sleep <hours>` sleeps the
+# world that long once more than half the players say yes (ADR 0287). shortcut: drawn as a cube, no model yet.
+[[block]]
+id = 251
+name = "bed"
+seat = true
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "dirt"
+colour = [0.78, 0.70, 0.52]
+colour2 = [0.55, 0.40, 0.24]
+pattern = "planks"
 # Simple farming (ADR 0285; crates/engine/src/farm.rs). Ids from 300 so the blocks appended before them keep theirs.
 # Farmland: dirt or grass with its top open, turned by a hoe's place button; dug, it gives dirt back.
 [[block]]

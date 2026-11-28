@@ -74,6 +74,7 @@ impl Server {
             tick: 0,
             data: "data".into(),
             tick0: 0,
+            sleep_vote: None,
             warp: 1,
             dt: 1.0 / TICK_HZ,
             debt: 0.0,
