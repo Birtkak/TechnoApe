@@ -760,7 +760,8 @@ impl App {
             }
             Row::Set(S::SoundDevice) => {
                 // 0 (the default), then each output the card's thread found
-                let n = self.audio.stats.devices.lock().unwrap().len() + 1;
+                // (never fewer than the one set: a list not yet read, or unread, must not reset it to the default)
+                let n = self.audio.stats.devices.lock().unwrap().len().max(self.settings.at(S::SoundDevice)) + 1;
                 let i = self.settings.at(S::SoundDevice).min(n - 1);
                 self.settings.set(S::SoundDevice, ((i + if back { n - 1 } else { 1 }) % n) as f64);
             }

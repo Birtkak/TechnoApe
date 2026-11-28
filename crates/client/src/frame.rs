@@ -204,7 +204,8 @@ impl App {
                 down: self.settings.held(&self.keys, Act::Down),
                 t: self.world.time,
                 // held; each step's prediction refuses it below the floor as the server will (ADR 0118)
-                sprint: !self.flying && crate::play::sprinting(self.settings.at(S::SprintMode) == 1, self.settings.held(&self.keys, Act::Sprint), &mut self.sprint_latch, auto || k(Act::Forward) > k(Act::Back)),
+                // (a press in flight is let go, not kept for the landing)
+                sprint: crate::play::sprinting(self.settings.at(S::SprintMode) == 1, self.settings.held(&self.keys, Act::Sprint), &mut self.sprint_latch, !self.flying && (auto || k(Act::Forward) > k(Act::Back))) && !self.flying,
                 ..Default::default()
             };
             // a sprint widens the view while the last step sprinted (not a refused or blocked one)
