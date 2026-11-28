@@ -1449,7 +1449,7 @@ impl App {
         let aurora_on = cl[8][1] > 0.0;
         // where `clouds` (post.wgsl) draws none at all its passes are not run: no map yet, or the camera under the sea level
         let clouds_seen = clouds_on && cl[7][3] > 0.0 && v3(cl[0]).length() >= cl[0][3];
-        // the volumetric fog (ADR 0274): the setting or `vfog=off|low|high`; none under water or in lava
+        // the volumetric fog (ADR 0275): the setting or `vfog=off|low|high`; none under water or in lava
         let fog_level = self.args.0.get("vfog").and_then(|v| ["off", "low", "high"].iter().position(|n| n == v)).unwrap_or(self.settings.at(S::Fog));
         // (the mist lies on the ground under the camera: the planet's ground there over its sea)
         let b0 = &self.world.bodies[0];
@@ -2100,7 +2100,7 @@ const WATER_FOG: f32 = 0.09;
 
 /// The fog of the fluid the eye at world point `eye` is in, per metre: water's, lava's as a negative number (the
 /// composite's sign for its glow, post.wgsl), 0 in the air.
-/// The volumetric fog's numbers (ADR 0274, shader.wgsl `FogU`): None when it is off or there is no air. `level`
+/// The volumetric fog's numbers (ADR 0275, shader.wgsl `FogU`): None when it is off or there is no air. `level`
 /// 1 low, 2 high; `sun_h` the sun's height (sine); `air` the air at the camera (0 in space); `k` a multiplier
 /// (`fog_k=`); `ground` the ground's height over the sea under the camera, where the mist lies.
 pub(crate) fn fog_numbers(level: usize, sun_h: f32, air: f32, k: f32, ground: f32) -> Option<[[f32; 4]; 3]> {

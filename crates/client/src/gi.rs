@@ -46,7 +46,7 @@ pub struct Gi {
     cloud_half: [wgpu::TextureView; 2],
     cloud_up: wgpu::BindGroup,
     trace0: wgpu::BindGroup,
-    /// The volumetric fog (ADR 0274): the march (the terrain's whole group 0, `main`), its group 1 by parity, its
+    /// The volumetric fog (ADR 0275): the march (the terrain's whole group 0, `main`), its group 1 by parity, its
     /// numbers, and the pass that lays it over the screen with its group 1.
     fog: wgpu::ComputePipeline,
     fog1: [wgpu::BindGroup; 2],
@@ -388,7 +388,7 @@ impl Gi {
             multiview_mask: None,
             cache,
         });
-        // the volumetric fog (ADR 0274): the march at half resolution with the trace's group 0, then its upsample
+        // the volumetric fog (ADR 0275): the march at half resolution with the trace's group 0, then its upsample
         let cs = wgpu::ShaderStages::COMPUTE;
         let fbgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("fog"),
@@ -549,7 +549,7 @@ impl Gi {
         rp.draw(0..3, 0..1);
     }
 
-    /// The volumetric fog's march (ADR 0274) after `record`, with `fog`'s numbers (`FogU` in shader.wgsl) and the
+    /// The volumetric fog's march (ADR 0275) after `record`, with `fog`'s numbers (`FogU` in shader.wgsl) and the
     /// terrain's bind group (`Gpu::bind`).
     pub fn fog_march(&self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, fog: [[f32; 4]; 3], main: &wgpu::BindGroup) {
         queue.write_buffer(&self.fog_u, 0, bytemuck::cast_slice(&fog));

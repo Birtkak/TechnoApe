@@ -1367,7 +1367,7 @@ impl Gpu {
             },
             count: None,
         };
-        // (compute too: the volumetric fog's march binds the whole group, ADR 0274)
+        // (compute too: the volumetric fog's march binds the whole group, ADR 0275)
         let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: None,
             entries: &[

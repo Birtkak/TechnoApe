@@ -342,7 +342,7 @@ fn fs_composite(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     return vec4f(c, 1.0);
 }
 
-// the volumetric fog (ADR 0274, shader.wgsl `fog_march`) over the screen after the water and glass, under the
+// the volumetric fog (ADR 0275, shader.wgsl `fog_march`) over the screen after the water and glass, under the
 // clouds: the four half-resolution rays round the pixel, bilinear and by how near each one's distance is to its
 // own (no halo of the sky's long fog round a near edge); blended as light added and what is let through
 @group(1) @binding(2) var fog_t: texture_2d<f32>;

@@ -60,7 +60,7 @@ settings! {
     // off: no rays at all (the developer, 2026-11-28): no sun or lamp shadows, no bounce, sky-only reflections,
     // simple water; the shader's bit 64 (ADR 0273)
     RayTracing "ray_tracing" "Ray tracing" Kind::Choice(OFF_ON), 1.0;
-    // light through the air (ADR 0274): a march along each half-resolution pixel's ray, lit by the sun's traced
+    // light through the air (ADR 0275): a march along each half-resolution pixel's ray, lit by the sun's traced
     // shadow (shafts) and the sky; low 8 steps to 160 m, high 20 to 320 m
     Fog "volumetric_fog" "Volumetric fog" Kind::Choice(&["off", "low", "high"]), 0.0;
     Detail "detail" "Detail distance" Kind::Steps { list: &[3.0, 4.0, 5.0, 6.0, 8.0], lo: 2.0, hi: 12.0 }, 4.0;

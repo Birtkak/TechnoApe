@@ -63,7 +63,7 @@ fn gi_trace(@builtin(global_invocation_id) id: vec3u) {
 }
 
 
-// ---- the volumetric fog (ADR 0274) ----
+// ---- the volumetric fog (ADR 0275) ----
 // One ray per 2x2 pixels from the camera to what the pixel shows (or `b.y` metres), `b.x` steps jittered by the
 // pixel and the frame; at each the air's density (a low mist and a high haze over the planet's sea level), lit by
 // the sun through a traced shadow ray (the shafts) and by the sky. rgb the light it adds, a what it lets through.

@@ -374,7 +374,7 @@ fps (GPU p50 7.27 -> 5.39 ms: no trace, temporal, atrous; G-buffer -0.3), fly 14
 Alternatives rejected: shadow maps for RT off (the developer chose none); a preset row only.
 Open: skip the TLAS build while off.
 
-## Volumetric fog [0274, 2026-11-28]
+## Volumetric fog [0275, 2026-11-28]
 Graphics' **Volumetric fog** (off, low, high; default off, which keeps the fixed views and the speed baseline; built on the developer's word, 2026-11-28). `fog_march`
 (shader.wgsl, a compute pass after the bounce light, bound to the terrain's whole group 0, whose layout is now
 visible to compute) marches one ray per 2 x 2 scene pixels from the eye to what the pixel shows, at most 160 m in 8
