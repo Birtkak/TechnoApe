@@ -8,6 +8,8 @@ mod watch;
 mod body;
 mod book;
 mod clip;
+mod console;
+mod boot;
 pub mod frame;
 pub mod fx;
 mod gi;
@@ -182,6 +184,11 @@ impl ApplicationHandler for App {
                     // the inventory (ADR 0075): `inventory::inv_key_acts` routes the key (its key or Esc closes it,
                     // the focused search types, R, U and A over an item)
                     let acts: Vec<settings::Act> = self.settings.acts_of(Bind::Key(code)).collect();
+                    // F1's console over the inventory too, unless its search is typing (ADR 0281)
+                    if !repeat && !self.search_on && acts.contains(&settings::Act::Console) {
+                        self.act("console");
+                        return;
+                    }
                     for a in inventory::inv_key_acts(code, text.as_deref(), self.search_on, self.recipe_view.open, repeat, &acts) {
                         self.act(&a);
                     }
@@ -202,6 +209,8 @@ impl ApplicationHandler for App {
                         // the menus take Esc, the arrows and Enter; F3 and F9 (a bug report) work in them too
                         match code {
                             KeyCode::Escape => self.act("esc"),
+                            // F1's console opens over any page and closes with its key (ADR 0281)
+                            c if !repeat && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Console) => self.act("console"),
                             KeyCode::F3 => self.act("f3"),
                             KeyCode::F9 => self.act("f9"),
                             KeyCode::F10 => self.act("f10"),
@@ -371,6 +380,7 @@ impl ApplicationHandler for App {
 
 /// The game: reads the command line's key=value pairs and runs until the window closes.
 pub fn main() {
+    console::attach();
     if let Err(e) = gpu::bodies_fit(BODIES.len()) {
         eprintln!("[technoape] {e}");
         std::process::exit(1);
@@ -407,7 +417,7 @@ fn parse_args(a: impl Iterator<Item = String>) -> Args {
 
 /// One world (or the title's) in `window`, or a new window when there is none yet: runs until it closes, and
 /// returns what to start next in the same window.
-fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Option<Arc<Window>>) -> Option<(Vec<String>, Option<Arc<Window>>)> {
+fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: Option<Arc<Window>>) -> Option<(Vec<String>, Option<Arc<Window>>)> {
     // join=host:port: the title screen downloading a server's map under its bar (a connect= run that lacked it
     // started this); the join starts first, and the title's own world is a small one with no save
     let loading = args.0.get("join").map(|addr| menu::Loading::join(addr.clone(), args.s("name", "player"), menu::joined_args(&args.0)));
@@ -437,145 +447,163 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
     // the world comes from the server: a remote one (connect=host[:port]) or a local one on its own thread
     // (planet= and moon= are columns per face edge, 1 m each, ADR 0033: 6144 is the 4 km planet, the standard;
     // 12288 the 8 km huge one; 768 the benchmark's 500 m class)
-    let mut local_server = None;
-    let mut tick_log = None;
-    let (mut save_path, mut rec_path) = (None, None);
-    let mut link: Link<ToServer, ToClient> = match args.0.get("connect") {
-        Some(addr) => {
-            let addr = menu::server_addr(addr);
-            net::tcp(std::net::TcpStream::connect(&addr).expect("connect to the server")).expect("link")
-        }
-        None => {
-            let (accept_tx, accept_rx) = std::sync::mpsc::channel();
-            // a played world is the 8 km Terra unless planet= says (ADR 0265); the measured runs keep the 4 km one
-            let planet = args.get("planet", if run == "play" { engine::bodies::NEW_TERRA } else { BODIES[0].n });
-            // Luna follows Terra's size (ADR 0041); moon= still overrides it, for tests
-            let (moon, seed) = (args.get("moon", engine::bodies::moon_columns(planet)), args.get("seed", 1337));
-            // the flight recorder (ADR 0011): on for play on screen, or wherever record= says
-            let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-            let rec = args.0.get("record").cloned().or((args.get("onscreen", 0) == 1).then(|| format!("out/rec/play-{unix}.rec")));
-            // saves (ADR 0016): play keeps one per seed and planet under saves/, save= names another, save=0 none
-            // (creatures=0 keeps no save: its empty herds would be written over the save's)
-            let save = args.0.get("save").cloned().or((run == "play").then(|| format!("saves/seed-{seed}-planet-{planet}.sav"))).filter(|s| s != "0" && args.get("creatures", 1) != 0);
-            let mut server = match save.as_deref().map(std::path::Path::new).filter(|p| p.exists()) {
-                Some(p) => {
-                    // a save this build cannot read stops the game rather than being overwritten
-                    let s = server::save::Save::read(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
-                    eprintln!("[technoape] carrying on from {} ({} edited cells)", p.display(), s.edits.len());
-                    let mut s = Server::from_save(s, accept_rx);
-                    s.read_herds(p);
-                    s
-                }
-                // a new world of the newest generation, or `gen=` (mantle=0: generation 0, the 192 m floor before ADR 0152)
-                None => Server::baked_warp(planet, moon, seed, 0.0, server::gen_arg(args.get("mantle", 1), args.get("gen", -1)), accept_rx),
-            };
-            server.autosave = save.clone().map(|p| (p.into(), 30 * TICK_HZ as u64));
-            server.live_data = true;
-            // creatures=0: herds with no rows, so no animal is ever made; the fixed viewpoints' animals stood
-            // wherever the ticks of a slow or quick load had walked them (the kinds stay: the wire's list is the
-            // same). No live data then: its first look would read herds.toml back in.
-            if args.get("creatures", 1) == 0 {
-                server.herds = engine::herds::Herds::parse(include_str!("../../../data/creatures.toml"), "", seed).unwrap();
-                server.live_data = false;
+    // (on a worker under the loading screen when played on screen: `boot::wait`)
+    let start = || {
+        let mut local_server = None;
+        let mut tick_log = None;
+        let (mut save_path, mut rec_path) = (None, None);
+        let mut link: Link<ToServer, ToClient> = match args.0.get("connect") {
+            Some(addr) => {
+                let addr = menu::server_addr(addr);
+                net::tcp(std::net::TcpStream::connect(&addr).expect("connect to the server")).expect("link")
             }
-            save_path = save;
-            if let Some(r) = rec.filter(|r| r != "0") {
-                rec_path = Some(r.clone());
-                match server.record(std::path::Path::new(&r)) {
-                    Ok(()) => eprintln!("[technoape] recording to {r}"),
-                    Err(e) => eprintln!("[technoape] not recording: {e}"),
-                }
-                // every on-screen session records: the newest 20 of them are kept, this one among them
-                if r.starts_with("out/rec/") {
-                    if let Err(e) = server::prune_recordings(std::path::Path::new("out/rec"), 20) {
-                        eprintln!("[technoape] out/rec/ not pruned: {e}");
+            None => {
+                let (accept_tx, accept_rx) = std::sync::mpsc::channel();
+                // a played world is the 8 km Terra unless planet= says (ADR 0265); the measured runs keep the 4 km one
+                let planet = args.get("planet", if run == "play" { engine::bodies::NEW_TERRA } else { BODIES[0].n });
+                // Luna follows Terra's size (ADR 0041); moon= still overrides it, for tests
+                let (moon, seed) = (args.get("moon", engine::bodies::moon_columns(planet)), args.get("seed", 1337));
+                // the flight recorder (ADR 0011): on for play on screen, or wherever record= says
+                let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                let rec = args.0.get("record").cloned().or((args.get("onscreen", 0) == 1).then(|| format!("out/rec/play-{unix}.rec")));
+                // saves (ADR 0016): play keeps one per seed and planet under saves/, save= names another, save=0 none
+                // (creatures=0 keeps no save: its empty herds would be written over the save's)
+                let save = args.0.get("save").cloned().or((run == "play").then(|| format!("saves/seed-{seed}-planet-{planet}.sav"))).filter(|s| s != "0" && args.get("creatures", 1) != 0);
+                let mut server = match save.as_deref().map(std::path::Path::new).filter(|p| p.exists()) {
+                    Some(p) => {
+                        // a save this build cannot read stops the game rather than being overwritten
+                        let s = server::save::Save::read(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+                        eprintln!("[technoape] carrying on from {} ({} edited cells)", p.display(), s.edits.len());
+                        let mut s = Server::from_save(s, accept_rx);
+                        s.read_herds(p);
+                        s
                     }
+                    // a new world of the newest generation, or `gen=` (mantle=0: generation 0, the 192 m floor before ADR 0152)
+                    None => Server::baked_warp(planet, moon, seed, 0.0, server::gen_arg(args.get("mantle", 1), args.get("gen", -1)), accept_rx),
+                };
+                server.autosave = save.clone().map(|p| (p.into(), 30 * TICK_HZ as u64));
+                server.live_data = true;
+                // creatures=0: herds with no rows, so no animal is ever made; the fixed viewpoints' animals stood
+                // wherever the ticks of a slow or quick load had walked them (the kinds stay: the wire's list is the
+                // same). No live data then: its first look would read herds.toml back in.
+                if args.get("creatures", 1) == 0 {
+                    server.herds = engine::herds::Herds::parse(include_str!("../../../data/creatures.toml"), "", seed).unwrap();
+                    server.live_data = false;
                 }
-            }
-            let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-            let st = stop.clone();
-            // every tick's time: the benchmark's numbers (ADR 0025, S) and F3's graph in play
-            let v = Arc::new(std::sync::Mutex::new(Vec::new()));
-            server.tick_ms = Some(v.clone());
-            tick_log = Some(v);
-            local_server = Some((stop, std::thread::spawn(move || server.run(TICK_HZ, &st))));
-            let (c, s) = net::local();
-            accept_tx.send(s).unwrap();
-            if run == "sim" {
-                sim::start(accept_tx.clone(), args.get("bots", 50), seed as u64);
-            }
-            c
-        }
-    };
-    link.send(ToServer::Hello { name: args.s("name", "player") });
-    // weather=: a forced weather from the start, for filming (ADR 0076, the server's /weather)
-    if let Some(w) = args.0.get("weather") {
-        link.send(ToServer::Chat(format!("/weather {w}")));
-    }
-    // (mode=creative: a new world made creative on its page; a world carried on keeps each player's own mode)
-    if run != "play" || args.s("mode", "") == "creative" {
-        link.send(ToServer::Creative(true)); // the edit benchmark places stone it never dug
-    }
-    // a server whose block and item files are not the build's sends them first (ADR 0134)
-    let mut first = link.rx.recv_timeout(Duration::from_secs(10));
-    if let Ok(ToClient::Defs { blocks, items }) = &first {
-        engine::live::apply(blocks, items).unwrap_or_else(|e| panic!("the server's rows: {e}"));
-        first = link.rx.recv_timeout(Duration::from_secs(10));
-    }
-    let (my_id, mut world, seed) = match first {
-        Ok(ToClient::Welcome { id, seed, bodies, blocks, items, gen }) => {
-            let gen = engine::world::known_generation(gen).unwrap_or_else(|e| panic!("{e}"));
-            engine::bodies::known_bodies(bodies.len(), gen).unwrap_or_else(|e| panic!("{e}"));
-            assert_eq!(blocks, engine::blocks::BLOCKS.hash, "the server's build has other blocks (data/blocks.toml)");
-            assert_eq!(items, engine::items::ITEMS.hash, "the server's build has other items (data/items.toml)");
-            // the baked maps (ADR 0043): the local server's in memory, else from the disk or the server
-            // (a local server's body loaded on approach is not looked up here at all: step 6b, below)
-            let local = !args.0.contains_key("connect");
-            let rows = engine::bodies::of(gen);
-            let kept: Vec<_> = bodies.iter().enumerate().map(|(i, &(n, h))| h.filter(|_| !(local && engine::world::lazy_row(rows, i))).and_then(|h| engine::bake::find(seed, n, Some(h)))).collect();
-            let missing = bodies.iter().zip(&kept).enumerate().any(|(i, (b, k))| b.1.is_some() && k.is_none() && !(local && engine::world::lazy_row(rows, i)));
-            if args.0.contains_key("connect") && missing && run == "play" && args.get("joined", 0) != 1 {
-                // in play, a map to download comes in on the title screen, under its bar, which joins after it
-                // (once: the run it starts has joined=1 and fetches here if the map is still not kept)
-                drop(link);
-                if let Some((stop, thread)) = local_server {
-                    stop.store(true, std::sync::atomic::Ordering::Relaxed);
-                    let _ = thread.join();
-                }
-                return Some((menu::join_args(&args.0), window));
-            }
-            // a body loaded on approach (step 6b) is a stub: its map is checked (kept, or downloaded from a remote
-            // server, as every body's) and let go, and its loader makes it again from the disk when it nears
-            let list = bodies
-                .iter()
-                .zip(kept)
-                .enumerate()
-                .map(|(i, (&(n, h), k))| match h {
-                    Some(h) if engine::world::lazy_row(rows, i) => {
-                        // (a remote server's map not kept here comes now, is kept under its name and let go)
-                        if k.is_none() && !local {
-                            engine::net::fetch_map(&mut link, seed, n, h).unwrap_or_else(|e| panic!("{e}"));
+                save_path = save;
+                if let Some(r) = rec.filter(|r| r != "0") {
+                    rec_path = Some(r.clone());
+                    match server.record(std::path::Path::new(&r)) {
+                        Ok(()) => eprintln!("[technoape] recording to {r}"),
+                        Err(e) => eprintln!("[technoape] not recording: {e}"),
+                    }
+                    // every on-screen session records: the newest 20 of them are kept, this one among them
+                    if r.starts_with("out/rec/") {
+                        if let Err(e) = server::prune_recordings(std::path::Path::new("out/rec"), 20) {
+                            eprintln!("[technoape] out/rec/ not pruned: {e}");
                         }
-                        (n, engine::world::Source::Later(h))
                     }
-                    h => (n, engine::world::Source::Now(h.map(|h| k.map_or_else(|| engine::net::fetch_map(&mut link, seed, n, h), Ok).unwrap_or_else(|e| panic!("{e}"))))),
-                })
-                .collect();
-            (id, World::of_sources(rows, list, seed, 0.0, gen), seed)
+                }
+                let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let st = stop.clone();
+                // every tick's time: the benchmark's numbers (ADR 0025, S) and F3's graph in play
+                let v = Arc::new(std::sync::Mutex::new(Vec::new()));
+                server.tick_ms = Some(v.clone());
+                tick_log = Some(v);
+                local_server = Some((stop, std::thread::spawn(move || server.run(TICK_HZ, &st))));
+                let (c, s) = net::local();
+                accept_tx.send(s).unwrap();
+                if run == "sim" {
+                    sim::start(accept_tx.clone(), args.get("bots", 50), seed as u64);
+                }
+                c
+            }
+        };
+        link.send(ToServer::Hello { name: args.s("name", "player") });
+        // weather=: a forced weather from the start, for filming (ADR 0076, the server's /weather)
+        if let Some(w) = args.0.get("weather") {
+            link.send(ToServer::Chat(format!("/weather {w}")));
         }
-        other => panic!("no welcome from the server: {other:?}"),
+        // (mode=creative: a new world made creative on its page; a world carried on keeps each player's own mode)
+        if run != "play" || args.s("mode", "") == "creative" {
+            link.send(ToServer::Creative(true)); // the edit benchmark places stone it never dug
+        }
+        // a server whose block and item files are not the build's sends them first (ADR 0134)
+        let mut first = link.rx.recv_timeout(Duration::from_secs(10));
+        if let Ok(ToClient::Defs { blocks, items }) = &first {
+            engine::live::apply(blocks, items).unwrap_or_else(|e| panic!("the server's rows: {e}"));
+            first = link.rx.recv_timeout(Duration::from_secs(10));
+        }
+        let (my_id, mut world, seed) = match first {
+            Ok(ToClient::Welcome { id, seed, bodies, blocks, items, gen }) => {
+                let gen = engine::world::known_generation(gen).unwrap_or_else(|e| panic!("{e}"));
+                engine::bodies::known_bodies(bodies.len(), gen).unwrap_or_else(|e| panic!("{e}"));
+                assert_eq!(blocks, engine::blocks::BLOCKS.hash, "the server's build has other blocks (data/blocks.toml)");
+                assert_eq!(items, engine::items::ITEMS.hash, "the server's build has other items (data/items.toml)");
+                // the baked maps (ADR 0043): the local server's in memory, else from the disk or the server
+                // (a local server's body loaded on approach is not looked up here at all: step 6b, below)
+                let local = !args.0.contains_key("connect");
+                let rows = engine::bodies::of(gen);
+                let kept: Vec<_> = bodies.iter().enumerate().map(|(i, &(n, h))| h.filter(|_| !(local && engine::world::lazy_row(rows, i))).and_then(|h| engine::bake::find(seed, n, Some(h)))).collect();
+                let missing = bodies.iter().zip(&kept).enumerate().any(|(i, (b, k))| b.1.is_some() && k.is_none() && !(local && engine::world::lazy_row(rows, i)));
+                if args.0.contains_key("connect") && missing && run == "play" && args.get("joined", 0) != 1 {
+                    // in play, a map to download comes in on the title screen, under its bar, which joins after it
+                    // (once: the run it starts has joined=1 and fetches here if the map is still not kept)
+                    drop(link);
+                    if let Some((stop, thread)) = local_server {
+                        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                        let _ = thread.join();
+                    }
+                    return Err(menu::join_args(&args.0));
+                }
+                // a body loaded on approach (step 6b) is a stub: its map is checked (kept, or downloaded from a remote
+                // server, as every body's) and let go, and its loader makes it again from the disk when it nears
+                let list = bodies
+                    .iter()
+                    .zip(kept)
+                    .enumerate()
+                    .map(|(i, (&(n, h), k))| match h {
+                        Some(h) if engine::world::lazy_row(rows, i) => {
+                            // (a remote server's map not kept here comes now, is kept under its name and let go)
+                            if k.is_none() && !local {
+                                engine::net::fetch_map(&mut link, seed, n, h).unwrap_or_else(|e| panic!("{e}"));
+                            }
+                            (n, engine::world::Source::Later(h))
+                        }
+                        h => (n, engine::world::Source::Now(h.map(|h| k.map_or_else(|| engine::net::fetch_map(&mut link, seed, n, h), Ok).unwrap_or_else(|e| panic!("{e}"))))),
+                    })
+                    .collect();
+                (id, World::of_sources(rows, list, seed, 0.0, gen), seed)
+            }
+            other => panic!("no welcome from the server: {other:?}"),
+        };
+        // the far chunks' summary of the edits is the client's (ADR 0109)
+        world.open_far();
+        // a run that stands on a body loaded on approach (body=2, Mars; step 6b) has its ground before it stands: at
+        // the load, not in a frame
+        if run == "stand" {
+            let bi = args.get("body", 0usize);
+            if let Some(load) = world.loader(bi) {
+                let b = load().unwrap_or_else(|e| panic!("{e}"));
+                world.put(bi, b);
+            }
+        }
+        Ok((link, local_server, tick_log, save_path, rec_path, my_id, world, seed))
     };
-    // the far chunks' summary of the edits is the client's (ADR 0109)
-    world.open_far();
-    // a run that stands on a body loaded on approach (body=2, Mars; step 6b) has its ground before it stands: at
-    // the load, not in a frame
-    if run == "stand" {
-        let bi = args.get("body", 0usize);
-        if let Some(load) = world.loader(bi) {
-            let b = load().unwrap_or_else(|e| panic!("{e}"));
-            world.put(bi, b);
-        }
-    }
+    // one window from the double-click on (ADR 0281): a played session's slow start under a loading
+    // screen in it; the measured runs start as before, with no window till the world is there (boot=1 takes this
+    // way off-screen too, to check it)
+    let started = if run == "play" && (args.get("onscreen", 0) == 1 || args.get("boot", 0) == 1) {
+        let settings = Settings::parse(&std::fs::read_to_string(args.s("settings", "settings.txt")).unwrap_or_default());
+        let what = if args.get("title", 0) == 1 { "Starting the game" } else { "Loading the world" };
+        boot::wait(el, &mut window, &settings, what, args.get("onscreen", 0) == 1, start)
+    } else {
+        start()
+    };
+    let (link, local_server, tick_log, save_path, rec_path, my_id, mut world, seed) = match started {
+        Ok(s) => s,
+        Err(next) => return Some((next, window)),
+    };
     // the waypoints live beside the save (shortcut: none without one, and none per remote server yet)
     let waypoint_file = save_path.as_ref().map(|s| format!("{s}.waypoints"));
     // the server spawns players on the +y pole; the client starts its prediction there too

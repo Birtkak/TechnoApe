@@ -224,6 +224,7 @@ acts! {
     Uses "uses" "Uses of the item (inventory)" k(KeyCode::KeyU), "" "";
     Favourite "favourite" "Favourite the item (inventory)" k(KeyCode::KeyA), "" "";
     Playtest "playtest" "Playtest menu" k(KeyCode::F10), "f10" "";
+    Console "console" "Console (the game's output)" k(KeyCode::F1), "console" "";
     Slot1 "slot1" "Hotbar 1" k(KeyCode::Digit1), "1" "";
     Slot2 "slot2" "Hotbar 2" k(KeyCode::Digit2), "2" "";
     Slot3 "slot3" "Hotbar 3" k(KeyCode::Digit3), "3" "";
@@ -268,7 +269,7 @@ const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Waypoint, Act::Marks, Act::Map, Act::Journal, Act::Guide, Act::Overlay, Act::Person]),
     ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite]),
-    ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest]),
+    ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest, Act::Console]),
 ];
 
 /// The settings' pages in the menu's order, each with its hint.

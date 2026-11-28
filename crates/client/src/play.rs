@@ -722,6 +722,7 @@ impl App {
             "inventory" => self.toggle_inventory(),
             // the journal's book (draft ADR journal-book): its key; entry:<name> chooses an entry in it (acts=)
             "journal" => self.toggle_book(),
+            "console" => self.toggle_console(),
             a if a.starts_with("entry:") && self.menu == Some(Menu::Book) => {
                 if let Some(k) = engine::journal::JOURNAL.index(&a[6..]) {
                     self.book.select(k);
@@ -780,6 +781,7 @@ impl App {
             "esc" => self.set_menu(match self.menu {
                 None => Some(Menu::Pause),
                 Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) => None,
+                Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
                 Some(Menu::Settings) => Some(self.home()),
                 Some(Menu::Page(_)) => Some(Menu::Settings),
@@ -2269,6 +2271,9 @@ impl App {
         } else if self.menu == Some(Menu::Guide) {
             self.guide_draw(&mut paint, season);
             self.menu_boxes.clear();
+        } else if self.menu == Some(Menu::Console) {
+            self.console_draw(&mut paint, lw, lh);
+            self.menu_boxes.clear();
         } else if self.loading.is_some() {
             // a world being made or fetched is a plain loading screen: no menu's buttons under it
             self.menu_boxes.clear();
@@ -2279,7 +2284,7 @@ impl App {
                 paint.rect(0.0, 0.0, lw, lh, [0.22, 0.0, 0.02, 0.4], 0);
             }
             let (title, hint) = match m {
-                Menu::Inventory | Menu::Book | Menu::Guide => unreachable!(),
+                Menu::Inventory | Menu::Book | Menu::Guide | Menu::Console => unreachable!(),
                 Menu::Dead => ("You died", cause.as_str()),
                 Menu::Title => ("TechnoApe", "Pillars of Simulation Engine"),
                 Menu::Worlds => ("Singleplayer", "A world carries on from its save. Right click or Delete removes one."),
