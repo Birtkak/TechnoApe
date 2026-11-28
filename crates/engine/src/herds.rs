@@ -1245,10 +1245,10 @@ mod tests {
             assert!(b.hot_ground(d).is_some());
             put(&mut h, d, ground(d), 10 + k);
         }
-        let (i, j) = c.lake_cols[c.lake_cols.len() / 2];
-        let lake = b.dir(c.face as usize, i as f64 + 0.5, j as f64 + 0.5);
+        // (a column deep enough to hold it: the lake's shallow edge columns are a layer deep)
+        let deep = |&(i, j): &(i32, i32)| b.dir(c.face as usize, i as f64 + 0.5, j as f64 + 0.5);
+        let lake = c.lake_cols.iter().map(deep).find(|&d| w.lava_at(b.centre + d * b.layer_r(c.lake.unwrap() as f64 - 1.2))).expect("the second hare is in the lake");
         put(&mut h, lake, b.layer_r(c.lake.unwrap() as f64 - 1.5), 2);
-        assert!(w.lava_at(b.centre + lake * b.layer_r(c.lake.unwrap() as f64 - 1.2)), "the second hare is in the lake");
         let mut fled = std::collections::BTreeSet::new();
         for t in 1..600 {
             h.sites.values_mut().for_each(|s| s.near = t);
