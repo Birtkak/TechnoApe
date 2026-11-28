@@ -2,7 +2,8 @@
 use super::*;
 
 /// What a start without arguments runs: the title menu over a throwaway world, seen from orbit.
-pub(crate) const TITLE_ARGS: [&str; 5] = ["run=play", "onscreen=1", "title=1", "save=0", "record=0"];
+/// (the title stands on the 500 m planet: its first bake takes seconds, the 8 km one minutes; 2026-11-28)
+pub(crate) const TITLE_ARGS: [&str; 6] = ["run=play", "onscreen=1", "title=1", "save=0", "record=0", "planet=768"];
 /// shortcut: the title lists the newest six saves; a scrolling list when there are more.
 pub(crate) const WORLDS_SHOWN: usize = 20;
 
@@ -274,6 +275,8 @@ pub(crate) enum Menu {
     Book,
     /// A guide (held G over a thing, ADR 0239, guide.rs): its own screen, no buttons.
     Guide,
+    /// F1's console (ADR 0281, console.rs): the game's output, no buttons.
+    Console,
 }
 
 /// Window sizes the settings offer, those that fit the monitor.
@@ -381,7 +384,7 @@ impl App {
     pub(crate) fn menu_items(&self) -> Vec<String> {
         let s = &self.settings;
         match self.menu {
-            None | Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) => Vec::new(),
+            None | Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Console) => Vec::new(),
             Some(Menu::Title) => vec!["Singleplayer".into(), "Settings".into(), "Quit game".into()],
             Some(Menu::Worlds) => {
                 let names = self.worlds.iter().zip(&self.world_notes).map(|(p, n)| format!("{}   {n}", p.trim_start_matches("saves/").trim_end_matches(".sav")));
@@ -509,6 +512,9 @@ impl App {
         if self.menu == Some(Menu::Book) {
             return self.book_click();
         }
+        if self.menu == Some(Menu::Console) {
+            return;
+        }
         if self.menu == Some(Menu::Guide) {
             return self.guide_click();
         }
@@ -606,6 +612,11 @@ impl App {
         }
         if self.menu == Some(Menu::Book) {
             return self.book_scroll(d);
+        }
+        if self.menu == Some(Menu::Console) {
+            // (`scroll` counts lines up from the newest: the wheel up shows older ones)
+            self.scroll = (self.scroll as i32 - d * 3).clamp(0, crate::console::lines().len() as i32) as usize;
+            return;
         }
         if self.menu == Some(Menu::Guide) {
             return self.guide_act(if d < 0 { "zoom:1.15" } else { "zoom:0.87" });
@@ -926,7 +937,9 @@ impl App {
         let o = -(s * b.cos() + q * b.sin());
         // the limb lies asin(r / d) off the centre's direction; the look a third of the way from it to the sun
         let l = (r / d).asin();
-        let a = l + (b - l) * 0.35;
+        // (a small planet's disc is small from out of the air: the look nearer it, so it stands beside the menu; the
+        // 8 km planet's look is as before, 2026-11-28)
+        let a = (l + (b - l) * 0.35).min(l * 1.1);
         let e = (s + o * s.dot(o)).normalize(); // the sun's way, square to the centre's
         let fwd = -o * a.cos() + e * a.sin();
         // rolled 35 degrees: the planet low on the left, the sun high on the right
@@ -1166,4 +1179,12 @@ impl Loading {
             }
         })
     }
+}
+
+#[test]
+fn the_title_stands_on_the_small_planet() {
+    // a first start bakes the title's world behind the loading screen: the 500 m planet in seconds, not the 8 km one
+    // in minutes (2026-11-28); a world started from the title does not take it along (`again_args`)
+    assert!(TITLE_ARGS.contains(&"planet=768"));
+    assert!(!TITLE_ARGS[..2].iter().any(|a| a.starts_with("planet=")));
 }

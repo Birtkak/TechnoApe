@@ -494,7 +494,8 @@ fn fs_clouds_up(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 // hour, so the hour's wrap has no jump), green low and red-violet at the top, blocky as the clouds' cells are.
 // Light only: it adds to what is behind it and lights nothing. Seen where the sun is under its horizon.
 const AU_LO: f32 = 450.0;
-const AU_HI: f32 = 1150.0;
+// (1150 until 2026-11-28: the developer found the curtains too tall and too bright)
+const AU_HI: f32 = 900.0;
 // the oval's half width, rad (4 degrees): its curtains fold within it
 const AU_BAND: f32 = 0.07;
 const AU_CELL: f32 = 6.0;

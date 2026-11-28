@@ -57,6 +57,33 @@ number. Light and the shader side are in `rendering-and-lighting.md`.
 - (also player-and-feel) The outline's Accessibility row **Outline colours: moving | still** (`outline_colours`, bit 16
   of `opt.x`) holds the hues where they are; "still" keeps the rainbow, frozen [0073].
 
+### No console window; boot loading screen; F1 console [0281, 2026-11-28]
+The developer's call (2026-11-28): a double-click gives one window, from the start to the title to the world, with
+loading screens and no console beside it. `technoape.exe` is a windows-subsystem program
+(`#![windows_subsystem = "windows"]`): the cmd window that opened beside it was the console subsystem's. At its start
+`console::attach` hands a terminal that started it (cmd, PowerShell) its output with `AttachConsole(ATTACH_PARENT_PROCESS)`;
+a pipe or file the starter set (Git Bash's `| head`, `> x.json`, the tools and the gate) is left as it is, so every
+JSON line still arrives. With no terminal and nowhere to write (a double-click) stdout and stderr become pipes read
+into a ring of 2,000 lines, which **F1** (the Console key, rebindable, Keys page) shows over the world or any menu,
+scrolled by the wheel, closed by F1 or Esc. A played session on screen does its slow start (the planet baked or read
+from the disk, the server made, the maps fetched) on a worker while `boot::wait` pumps the event loop and paints
+`hud::loading` (stage and share from the bake's progress, Quit) on the CPU into the window with GDI, the window made
+there and carried into the game; before, that time had no window at all (the title's first start baked its planet
+behind the console) or a window that stopped answering. Measured runs start as before; `boot=1` takes the boot way
+off-screen to check it.
+Alternatives rejected: keeping the console subsystem and `FreeConsole` at the start (a console flashes open and shut,
+the thing asked away); a second wgpu device for the boot screen (a second device and surface on the window, made and
+dropped every session); teeing stdout to the ring when a terminal or pipe is set (lines in flight lost at a
+`process::exit`).
+Open: started from cmd or PowerShell the prompt returns at once (a windowed program is not waited for), and its output
+comes in under it.
+
+### The title stands on the 500 m planet [0282, 2026-11-28]
+The developer's call (2026-11-28): the title menu's own world is `planet=768` (the join's title already was), not the
+8 km Terra: its first start bakes in about 24 s under the boot loading screen, not some 3 minutes (a 1 km planet took
+112 s, no gain). From 1.7 km over its air the small disc is small, so the title's look is at most 1.1 limb angles off
+its centre: the whole planet beside the menu. The 8 km planet's framing is unchanged (that bound does not bite there).
+
 ## Fixed-view determinism (also process-gate-and-performance)
 
 - A shot holds the sky's clock at `time=` (`bench::sky_time`); `Gi::drop_history` (called at load) restarts the
