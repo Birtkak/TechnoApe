@@ -148,6 +148,11 @@ pub struct Tool {
     pub leaves: Option<u16>,
 }
 
+/// The kind of a fire tool (ADR 0283): no block names it, so it digs nothing faster and wears on no dig.
+pub const FIRE: &str = "fire";
+/// The item a fire tool's light uses up.
+pub const TINDER: &str = "tinder";
+
 /// The longest a material's `prospect` may reach, metres.
 pub const PROSPECT_MAX: f32 = 64.0;
 /// How much further a hammer hears than a pick of its head (ADR 0242).
@@ -165,6 +170,11 @@ impl Tool {
             _ => 0.0,
         };
         (r > 0.0).then_some(r as f64)
+    }
+
+    /// It lights fires (the bow drill, ADR 0283): the place button on a furnace with fuel kindles it.
+    pub fn kindles(&self) -> bool {
+        self.kind.as_deref() == Some(FIRE)
     }
 
     /// It is the kind of tool block `d` names.
@@ -269,8 +279,8 @@ impl Items {
                 (None, None) => None,
                 (Some(kind), Some(head)) => {
                     let m = f.material.iter().find(|m| &m.name == head).ok_or(format!("item '{}': no material '{head}' for its head", r.name))?;
-                    if !(crate::blocks::TOOLS.contains(&kind.as_str()) || kind == "any") || r.stack != 1 {
-                        return Err(format!("item '{}': a tool is one of {:?} or \"any\", and stacks by one", r.name, crate::blocks::TOOLS));
+                    if !(crate::blocks::TOOLS.contains(&kind.as_str()) || kind == "any" || kind == FIRE) || r.stack != 1 {
+                        return Err(format!("item '{}': a tool is one of {:?}, \"any\" or \"{FIRE}\", and stacks by one", r.name, crate::blocks::TOOLS));
                     }
                     Some(Tool { kind: (kind != "any").then(|| kind.clone()), speed: m.speed, grade: m.grade, uses: m.uses, prospect: m.prospect, leaves: None })
                 }

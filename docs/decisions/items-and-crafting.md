@@ -394,6 +394,26 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
 - Open: lighting by hand (it burns as soon as fuel goes in); the flame's heat by the fire's own heat, not its top;
   heat to the air (warmth, needs step 5, and the air grid's); rain putting it out (crafting.md); fire spreading.
 
+### Fires need a light: tinder and the bow drill [ADR 0283, 2026-11-28]
+- The developer's ask: "tinder and a spark to light a fire" (progression.md: fire is "sticks, tinder and a spark"),
+  kept light (the developer, 2026-11-28: no Vintage Story mechanics the climb to space soon makes obsolete): one
+  right click, no hold, no wear rule of its own, no extra steps.
+- A furnace (campfire, crucible, later the bloomery) lights fuel only while lit: `Furnace::lit` is burning, or its
+  heat still above the air's 20 C (embers: fuel put in then catches). Burnt out and cold it is out. No new field:
+  a furnace saved burning (from before) is lit and carries on; save format and wire unchanged.
+- `tinder`: two plant fibre side by side, by hand; also a fuel (3 s, 400 C) so it may lie in the fuel slot.
+  `bow drill`: three sticks and a plant fibre (`["RS", "SS"]`), by hand; a tool of the new kind `fire` (no block
+  names it, so it digs nothing faster and wears on no dig), material `drill wood`, 20 uses.
+- The light is `ToServer::Strike` with the drill in hand on a furnace within `BENCH_REACH` (no new message; a bot's
+  `hold k` and `strike`): with a tinder in the fuel slot (it burns first) or in the pack (one used) it lights the
+  next fuel at once (`Furnace::kindle`: fuel there, unlit, and work unless an open fire); the drill wears a use
+  (none in creative). Otherwise nothing is used. The client's right click with the drill strikes before the window
+  opens, with sparks and the knap sound.
+- Alternatives rejected: a held 2 s light (the developer's narrowing); a lit flag on the furnace (the heat already
+  says it). Left out: the fire striker (flint on pyrite or iron) entirely: no pyrite in `data/minerals.toml`, and
+  the drill is enough until space makes it moot.
+- Replaces: 0251's "it burns as soon as fuel goes in" (its Open's "lighting by hand").
+
 ### Items weigh their matter [0256, 2026-11-27]
 - Every item has a mass, kg (`recipes::mass`, built with the recipes). A block item is its whole cell (density x
   1 m3, the density by its sound: stone 2600, dirt 1500, dust 1600, glass 2500, grass 1300, plant 200, metal 7800,
@@ -611,6 +631,7 @@ Replaces: 0240's card in the dock, its tabs, pages and Fill button, its station 
 - 0240's card under the dock's list, with its Recipes and Uses tabs, pages, Back and Fill: the recipe window (ADR 0278).
 - 0240's station of a work, the first furnace in the file hot enough: the coolest one hot enough (ADR 0278).
 - 0234's least of 5 items a row for the list beside the window: 4, to leave the favourites a column (ADR 0278).
+- 0251's fuel burning as soon as it goes into an open fire: fuel waits until a bow drill lights it (ADR 0283).
 
 - 0074's "a stack is 64 for every block": rock, rubble, ore and gossan stack 16 (0093).
 - 0039's hotbar and "looking at" cubes drawing "8 x 8 noise in the block's colour only": they take the top's and side's

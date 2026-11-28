@@ -94,6 +94,22 @@ impl Furnace {
         self.burn > 0.0
     }
 
+    /// Its fire burns, or its embers are still warmer than the air: fuel put in catches without a spark
+    /// (ADR 0283). Cold, it is out. (A furnace saved burning from before fires needed a light is lit.)
+    pub fn lit(&self) -> bool {
+        self.burning() || self.heat > AIR_C
+    }
+
+    /// A spark caught (ADR 0283, the bow drill's light): an unlit furnace with fuel, and with work unless it is an open
+    /// fire, lights its next fuel item now (the ledger's -1 in `moved`). False, and nothing used, otherwise.
+    pub fn kindle(&mut self, f: &FurnaceDef, r: &Recipes, moved: &mut Vec<(u16, i64)>) -> bool {
+        if self.lit() || !(f.open || self.wants(f, r).is_some()) {
+            return false;
+        }
+        self.light(r, moved);
+        self.burning()
+    }
+
     /// Nothing in it, cold, no fire and nothing chosen: no different from a fresh one.
     pub fn idle(&self) -> bool {
         self.slots.iter().all(Option::is_none) && !self.burning() && self.heat <= AIR_C && self.choice.is_none()
@@ -106,7 +122,8 @@ impl Furnace {
     pub fn step(&mut self, f: &FurnaceDef, r: &Recipes, dt: f32) -> Vec<(u16, i64)> {
         let mut moved = Vec::new();
         let want = self.wants(f, r);
-        let lights = want.is_some() || f.open;
+        // a cold fire waits for a spark (`kindle`, ADR 0283)
+        let lights = (want.is_some() || f.open) && self.lit();
         if lights {
             self.light(r, &mut moved);
         }
@@ -163,16 +180,19 @@ mod tests {
         ITEMS.named(n).unwrap_or_else(|| panic!("no item {n}"))
     }
 
-    /// ADR 0251: the cooking fire is an open furnace: a stick in it burns with nothing to work (for its warmth), and
-    /// raw meat in it cooks into cooked meat at its 600 C top, the ledger's moves exact.
+    /// ADR 0251, ADR 0283: the cooking fire is an open furnace: fuel in it waits unlit until a spark lights it, then a
+    /// stick burns with nothing to work (for its warmth), and raw meat in it cooks into cooked meat at its 600 C top,
+    /// the ledger's moves exact.
     #[test]
-    fn a_campfire_burns_on_its_own_and_cooks_meat() {
+    fn a_campfire_lit_burns_on_its_own_and_cooks_meat() {
         let f = RECIPES.furnace(crate::blocks::BLOCKS.id("campfire")).expect("the campfire is a furnace");
         assert!(f.open && f.top == 600.0 && !crucible().open);
         let mut c = Furnace::default();
         c.slots[FUEL] = Some(Stack::new(id("oak log"), 2));
-        let moved = c.step(f, &RECIPES, 0.05);
-        assert!(c.burning() && moved == [(id("oak log"), -1)], "lit with nothing to work: {moved:?}");
+        assert!(c.step(f, &RECIPES, 0.05).is_empty() && !c.burning(), "unlit: nothing burns");
+        let mut moved = Vec::new();
+        assert!(c.kindle(f, &RECIPES, &mut moved) && c.burning() && moved == [(id("oak log"), -1)], "lit: {moved:?}");
+        assert!(!c.kindle(f, &RECIPES, &mut moved), "a lit fire is not lit again");
         c.slots[IN] = Some(Stack::new(id("raw meat"), 1));
         let mut all = Vec::new();
         for _ in 0..(40.0 / 0.05) as u32 {
@@ -185,13 +205,53 @@ mod tests {
         // between them (the review: each gap told every client the fire went out and came back)
         let mut two = Furnace::default();
         two.slots[FUEL] = Some(Stack::new(id("oak log"), 2));
+        two.kindle(f, &RECIPES, &mut Vec::new());
         let steps = (60.0 / 0.05) as u32; // (60 s of the two logs' 80)
         let lit = (0..steps).filter(|_| { two.step(f, &RECIPES, 0.05); two.burning() }).count() as u32;
         assert_eq!(lit, steps, "out a step between two logs");
         let mut idle = Furnace::default();
         idle.slots[FUEL] = Some(Stack::new(id("oak log"), 1));
+        assert!(!idle.kindle(crucible(), &RECIPES, &mut Vec::new()) && idle.slots[FUEL].is_some(), "a closed furnace with nothing to work does not catch");
         idle.step(crucible(), &RECIPES, 0.05);
         assert!(!idle.burning(), "a closed furnace still burns nothing with nothing to work");
+        let mut empty = Furnace::default();
+        assert!(!empty.kindle(f, &RECIPES, &mut Vec::new()), "no fuel: no fire");
+    }
+
+    /// ADR 0283: a fire out of fuel stays lit while its embers are warmer than the air (fuel put in then catches);
+    /// once cold it is out, and fuel put in waits for a spark again.
+    #[test]
+    fn a_fire_goes_out_when_its_fuel_ends_and_it_cools() {
+        let f = RECIPES.furnace(crate::blocks::BLOCKS.id("campfire")).unwrap();
+        let mut c = holding(&[(FUEL, "stick", 1)]);
+        assert!(c.kindle(f, &RECIPES, &mut Vec::new()));
+        for _ in 0..(10.0 / 0.05) as u32 {
+            c.step(f, &RECIPES, 0.05);
+        }
+        assert!(!c.burning() && c.lit() && c.heat > AIR_C, "embers: {c:?}");
+        c.slots[FUEL] = Some(Stack::new(id("stick"), 1));
+        c.step(f, &RECIPES, 0.05);
+        assert!(c.burning(), "fuel on warm embers catches");
+        for _ in 0..(60.0 / 0.05) as u32 {
+            c.step(f, &RECIPES, 0.05);
+        }
+        assert!(!c.lit() && c.heat == AIR_C && c.idle(), "out and cold: {c:?}");
+        c.slots[FUEL] = Some(Stack::new(id("stick"), 1));
+        for _ in 0..100 {
+            c.step(f, &RECIPES, 0.05);
+        }
+        assert!(!c.burning() && c.slots[FUEL].is_some(), "cold: it waits for a spark");
+    }
+
+    /// ADR 0283: a furnace saved burning (from before fires needed a light) carries on lit: its next fuel catches.
+    #[test]
+    fn a_furnace_saved_burning_stays_lit() {
+        let f = RECIPES.furnace(crate::blocks::BLOCKS.id("campfire")).unwrap();
+        let mut c = Furnace { heat: 500.0, burn: 0.1, flame: 1150.0, ..holding(&[(FUEL, "oak log", 1)]) };
+        for _ in 0..10 {
+            c.step(f, &RECIPES, 0.05);
+        }
+        assert!(c.burning() && c.slots[FUEL].is_none(), "{c:?}");
     }
 
     #[test]
@@ -205,7 +265,13 @@ mod tests {
     }
 
     /// Steps `f` for `secs` at the server's tick, adding up what it used and made.
+    /// A spark first, as a player's (`kindle` does nothing to a fire lit or with nothing to work).
     fn run(f: &mut Furnace, secs: f32, ledger: &mut std::collections::BTreeMap<u16, i64>) {
+        let mut sparked = Vec::new();
+        f.kindle(crucible(), &RECIPES, &mut sparked);
+        for (k, d) in sparked {
+            *ledger.entry(k).or_default() += d;
+        }
         for _ in 0..(secs * 20.0).round() as u32 {
             for (k, d) in f.step(crucible(), &RECIPES, 0.05) {
                 *ledger.entry(k).or_default() += d;

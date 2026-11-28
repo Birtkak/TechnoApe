@@ -33,7 +33,7 @@ text = "Use it with {place} to open its window: what goes in, the fuel, the moul
 highlight = [[3, 0, 2]]
 
 [[step]]
-text = "Fuel it. Its fire climbs 100 C a second, up to 1100 C, and burns the next fuel only while there is work."
+text = "Fuel it. Its fire climbs 100 C a second, up to 1100 C, and burns the next fuel only while there is work. Lit with a bow drill and tinder (right click it), it stays lit until it burns out and cools."
 state = [{ at = [3, 0, 2], state = "working" }]
 callout = [{ at = [3, 0, 2], text = "logs burn to 1150 C, sticks only to 700 C" }]
 
