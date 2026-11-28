@@ -338,7 +338,7 @@ pub(crate) fn win_layout(l: &mut Layout, cats: usize, catalysts: usize, cat: Opt
     l.win_tabs = [[uses[0] - 4.0 - tw("Recipes"), y + 14.0, tw("Recipes"), 20.0], uses];
     l.cat_tabs = (0..cats).map(|k| [x + 16.0 + k as f32 * 46.0, y + 56.0, 42.0, 38.0]).collect();
     // the catalysts' column at the left under the tabs, the name line and the rows right of it
-    let top = y + 124.0;
+    let top = y + 132.0;
     let cx = x + 16.0 + VSIZE + 16.0;
     let fitc = ((y + h - 12.0 - top + VGAP) / (VSIZE + VGAP)).floor().max(0.0) as usize;
     l.catalysts = (0..catalysts.min(fitc)).map(|k| [x + 16.0, top + k as f32 * (VSIZE + VGAP), VSIZE, VSIZE]).collect();
@@ -434,6 +434,9 @@ fn the_recipe_window_fits_between_the_docks_its_parts_apart() {
                     assert!(parts[..k].iter().all(|o| !over(*o, *b)), "{at}: part {k} {b:?} over another");
                 }
                 assert!(within(l.body, l.bar), "{at}: the scrollbar out of the rows' room");
+                // the rows' room clear of the category's name line and the tabs, with a gap (bugs: a row's icons sat
+                // under the name)
+                assert!(l.body[1] >= l.win_name[1] + l.win_name[3] + 10.0, "{at}: the rows {:?} against the name line {:?}", l.body, l.win_name);
                 // the rows fit the rows' room, one at the least; each row's boxes inside its row and apart
                 assert!(l.fit >= 1 && l.fit as f32 * l.row_h <= l.body[3], "{at}: {} rows of {} in {}", l.fit, l.row_h, l.body[3]);
                 for k in 0..l.fit {
@@ -1802,23 +1805,29 @@ impl App {
         }) {
             let name = ITEMS.name(s.item);
             let on_card = on_win.is_some();
-            let fav = if self.favs.contains(&s.item) { "A: unfavourite" } else { "A: favourite" };
             self.guide.hovered.set(Some(s.item));
             let guide = self.guide_tip(s.item);
-            let more = if h == Holder::Ground {
-                Some(match (self.crafting() || on_card, RECIPES.making(s.item).is_some() || RECIPES.work_making(s.item).is_some()) {
-                    _ if matches!(on_win, Some((_, _, _, _, On::Station(_)))) => format!("Click: all it makes  {fav}"),
-                    (false, _) => format!("Click: a stack  Right: one  R, U: recipes, uses  {fav}"),
-                    (true, true) => format!("Click, R: recipes  Right, U: uses  {fav}"),
-                    (true, false) => format!("Click: where it comes from  Right: uses  {fav}"),
-                })
+            let more = if h == Holder::Ground { None } else { tip(h, s) };
+            // a dock's or the window's item: a short line a key, in plain words, by the keys it is bound to
+            let hints = if h == Holder::Ground {
+                let of = match (self.crafting() || on_card, RECIPES.making(s.item).is_some() || RECIPES.work_making(s.item).is_some()) {
+                    _ if matches!(on_win, Some((_, _, _, _, On::Station(_)))) => HintOf::Station,
+                    (false, _) => HintOf::Creative,
+                    (true, true) => HintOf::Made,
+                    (true, false) => HintOf::Unmade,
+                };
+                use crate::settings::Act;
+                let key = |a: Act| self.settings.binds[a as usize].iter().flatten().next().map(|b| b.label());
+                key_hints(of, [key(Act::Recipes), key(Act::Uses), key(Act::Favourite)], self.favs.contains(&s.item))
             } else {
-                tip(h, s)
+                Vec::new()
             };
-            // the row's own lines (its `tip`, each in its colour), then what the slot says
+            // the row's own lines (its `tip`, each in its colour), then what the slot says, then the hints after a gap
             let lines: Vec<([f32; 4], &str)> = ITEMS.tip(s.item).iter().map(|t| items::tip_line(t)).map(|(c, t)| ([c[0], c[1], c[2], 1.0], t)).chain(more.as_deref().map(|m| (wear_colour(s).unwrap_or(dim), m))).chain(guide.as_deref().map(|g| ([1.0, 0.82, 0.35, 1.0], g))).collect();
-            let w = lines.iter().map(|l| l.1.chars().count() as f32 * hud::ADV * small).fold(hud::text_width(name), f32::max) + 20.0;
-            let th = hud::LINE + 8.0 + 16.0 * lines.len() as f32;
+            const HINT_GAP: f32 = 6.0;
+            let gap = if hints.is_empty() { 0.0 } else { HINT_GAP };
+            let w = lines.iter().map(|l| l.1).chain(hints.iter().map(String::as_str)).map(|l| l.chars().count() as f32 * hud::ADV * small).fold(hud::text_width(name), f32::max) + 20.0;
+            let th = hud::LINE + 8.0 + 16.0 * lines.len() as f32 + 20.0 * hints.len() as f32 + gap;
             let (x, y) = tip_place(b, w, th, room);
             hud::glass(p, x, y, w, th);
             // edged in its row's first coloured line's colour (the accent when it has none)
@@ -1828,6 +1837,11 @@ impl App {
             p.text(x + 10.0, y + 5.0, name, [0.97, 0.97, 0.97, 1.0]);
             for (k, (c, m)) in lines.iter().enumerate() {
                 p.text_px(x + 10.0, y + hud::LINE + 4.0 + 16.0 * k as f32, m, *c, small);
+            }
+            // the hints in a dim grey-blue, readable, apart from the item's own coloured lines
+            let hy = y + hud::LINE + 4.0 + 16.0 * lines.len() as f32 + gap;
+            for (k, m) in hints.iter().enumerate() {
+                p.text_px(x + 10.0, hy + 20.0 * k as f32, m, [0.68, 0.74, 0.82, 0.95], small);
             }
         }
     }
@@ -2340,6 +2354,53 @@ fn a_slot_shows_a_block_as_the_world_does() {
 }
 
 /// A one pixel edge round a box.
+/// What a hovered item of a dock or the recipe window is, for its tooltip's hints.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum HintOf {
+    /// A station on the window (a catalyst, a row's station).
+    Station,
+    /// Creative's list or favourites: a click lifts a stack.
+    Creative,
+    /// An item with a recipe, or with none.
+    Made,
+    Unmade,
+}
+
+/// The tooltip's hints (the developer, 2026-11-28: the one green line "not clear enough"): a short line a key in
+/// plain words, `keys` the names the Recipes, Uses and Favourite actions are bound to (none: its line says the
+/// click alone), `fav` whether the item is a favourite.
+pub(crate) fn key_hints(of: HintOf, keys: [Option<String>; 3], fav: bool) -> Vec<String> {
+    let [r, u, a] = keys;
+    let or = |click: &str, k: &Option<String>| k.as_ref().map_or(click.to_string(), |k| format!("{click} / {k}"));
+    let mut v = match of {
+        HintOf::Station => vec!["Left click: everything it makes".to_string()],
+        HintOf::Creative => {
+            let mut c = vec!["Left click: take a stack".to_string(), "Right click: take one".to_string()];
+            c.extend(r.as_ref().map(|k| format!("{k}: how to make it")));
+            c.extend(u.as_ref().map(|k| format!("{k}: what it is used in")));
+            c
+        }
+        HintOf::Made => vec![format!("{}: how to make it", or("Left click", &r)), format!("{}: what it is used in", or("Right click", &u))],
+        HintOf::Unmade => vec![format!("{}: where it comes from", or("Left click", &r)), format!("{}: what it is used in", or("Right click", &u))],
+    };
+    v.extend(a.map(|k| format!("{k}: {} favourites", if fav { "remove from" } else { "add to" })));
+    v
+}
+
+#[test]
+fn the_tooltips_hints_say_in_plain_words_what_each_key_does() {
+    let k = |r: &str, u: &str, a: &str| [Some(r.to_string()), Some(u.to_string()), Some(a.to_string())];
+    assert_eq!(key_hints(HintOf::Made, k("R", "U", "A"), false), ["Left click / R: how to make it", "Right click / U: what it is used in", "A: add to favourites"]);
+    assert_eq!(key_hints(HintOf::Made, k("R", "U", "A"), true)[2], "A: remove from favourites");
+    // a rebound key shows its own name; an unbound one drops out of its line
+    assert_eq!(key_hints(HintOf::Made, [Some("K".into()), None, Some("F".into())], false), ["Left click / K: how to make it", "Right click: what it is used in", "F: add to favourites"]);
+    assert_eq!(key_hints(HintOf::Unmade, k("R", "U", "A"), false)[0], "Left click / R: where it comes from");
+    assert_eq!(key_hints(HintOf::Station, k("R", "U", "A"), false)[0], "Left click: everything it makes");
+    let c = key_hints(HintOf::Creative, k("R", "U", "A"), false);
+    assert_eq!(c[..2], ["Left click: take a stack".to_string(), "Right click: take one".to_string()]);
+    assert!(c.contains(&"R: how to make it".to_string()) && c.contains(&"U: what it is used in".to_string()));
+}
+
 /// What a click on an item of the recipe window does: its recipes (a right click its uses), or a station's whole
 /// category (JEI's catalyst).
 #[derive(Clone, Copy, PartialEq, Debug)]
