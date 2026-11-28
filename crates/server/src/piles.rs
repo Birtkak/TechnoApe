@@ -176,6 +176,10 @@ impl Server {
         if let Some(range) = self.clients[i].tool().and_then(|t| t.prospects()) {
             return self.prospect(i, at, range);
         }
+        // a fire tool lights a fire (ADR ????)
+        if self.clients[i].tool().is_some_and(|t| t.kindles()) {
+            return self.kindle(i, at);
+        }
         let tick = self.tick;
         let wait = (items::KNAP_WAIT_S * TICK_HZ).round() as u64;
         let feet = self.clients[i].phys.pos;

@@ -498,6 +498,8 @@ impl App {
             }
             // a block with a window (a workbench, ADR 0140): the place button uses it, whatever is in
             // hand, before a pick-up, a drink, a pour, a strike or a place against it
+            // a fire tool on a furnace lights it (ADR ????), before its window opens
+            "R" if self.kindle_target().is_some() => self.strike(),
             "R" if self.use_target().is_some() => self.use_block(),
             // an animal aimed at: the dig button hits it (ADR 0211); the server judges reach and the wait
             "L" if self.aim_animal.is_some() => self.link.send(ToServer::Hit(self.aim_animal.unwrap())),
@@ -1675,6 +1677,14 @@ impl App {
         (rock && !self.hammer && self.hand_tool()?.prospects().is_some()).then_some(hit)
     }
 
+    /// The furnace aimed at within `BENCH_REACH` while a fire tool (the bow drill) is in hand (ADR ????).
+    pub(crate) fn kindle_target(&self) -> Option<Block> {
+        let (hit, _) = self.aim.filter(|_| !self.hammer && !self.bucket && self.dead.is_none())?;
+        let near = self.world.block_centre(hit).distance(self.me.pos) <= engine::items::BENCH_REACH;
+        let drill = engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.kindles());
+        (near && drill && engine::recipes::RECIPES.furnace(self.world.block(hit)).is_some()).then_some(hit)
+    }
+
     /// A strike of the knapping stone on the aimed rock (ADR 0110): told to the server, which counts it and swaps
     /// the stone for what it knaps into; heard and seen here at once, a few chips of the rock and the knock. No
     /// more than one every `items::KNAP_WAIT_S` and a tick, so a strike shown is never one the server's own wait
@@ -1684,7 +1694,8 @@ impl App {
         // or of a prospecting tool (ADR 0138): the server's answer brings its knock
         let prospect = self.prospect_target();
         let wait = if prospect.is_some() { engine::items::PROSPECT_WAIT_S } else { engine::items::KNAP_WAIT_S };
-        let Some(hit) = prospect.or(self.knap_target()).filter(|_| now - self.struck >= wait + 1.0 / engine::net::TICK_HZ) else { return };
+        let kindle = self.kindle_target();
+        let Some(hit) = prospect.or(kindle).or(self.knap_target()).filter(|_| now - self.struck >= wait + 1.0 / engine::net::TICK_HZ) else { return };
         self.struck = now;
         // the slot in hand first: a press in the same frame as a change of slot strikes with the new one
         if self.hand_sent != Some(self.slot) {
@@ -1693,7 +1704,8 @@ impl App {
         }
         self.link.send(ToServer::Strike(hit));
         let m = self.world.block(hit);
-        self.fx.play(fx::id("knap"), &fx::At::cell(&self.world, hit, m));
+        // the drill's light: sparks (the fire itself comes with the server's word)
+        self.fx.play(fx::id(if kindle.is_some() { "sparks" } else { "knap" }), &fx::At::cell(&self.world, hit, m));
         self.struck_at = self.world.block_centre(hit);
         if prospect.is_none() {
             self.audio.play("knap", Some(self.struck_at), 1.0, 1.0, false);

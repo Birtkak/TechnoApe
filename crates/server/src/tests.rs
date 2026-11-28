@@ -4473,6 +4473,59 @@ fn furnace_of(s: &Server, at: Block) -> engine::furnace::Furnace {
     s.furnaces.get(&key(at)).cloned().unwrap_or_default()
 }
 
+/// Player i takes a bow drill in hand (given one, and a tinder when `tinder`) and strikes it on the furnace at `at`
+/// (ADR ????); returns the drill's slot.
+fn light(s: &mut Server, l: &Link<ToServer, ToClient>, i: usize, at: Block, tinder: bool) -> usize {
+    let drill = ITEMS.named("bow drill").unwrap();
+    if !s.clients[i].slots.iter().flatten().any(|t| t.item == drill) {
+        l.send(ToServer::Chat("/give bow_drill 1".into()));
+    }
+    if tinder {
+        l.send(ToServer::Chat("/give tinder 1".into()));
+    }
+    s.tick();
+    let k = (0..items::HOTBAR).find(|&k| s.clients[i].slots[k].is_some_and(|t| t.item == drill)).unwrap();
+    l.send(ToServer::Hand(k as u8));
+    l.send(ToServer::Strike(at));
+    s.tick();
+    k
+}
+
+/// ADR ????: fuel in a campfire waits unlit; the bow drill struck on it without tinder does nothing; with a tinder in
+/// the pack it lights at one strike, the tinder used and the drill a use worn, the world told; tinder lying in the
+/// fuel slot lights without one in the pack. The ledger is exact throughout.
+#[test]
+fn a_bow_drill_lights_a_campfire_with_tinder_and_wears() {
+    use engine::furnace::FUEL;
+    let (mut s, links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    let l = &links[0];
+    let tinder = ITEMS.named("tinder").unwrap();
+    l.send(ToServer::Use(at));
+    s.tick();
+    feed(&mut s, l, 0, at, "stick", 2, FUEL as u16);
+    wait(&mut s, 2.0);
+    assert!(!furnace_of(&s, at).burning(), "unlit: it waits");
+    let k = light(&mut s, l, 0, at, false);
+    assert!(!furnace_of(&s, at).burning() && s.clients[0].slots[k].unwrap().payload == 0, "no tinder: no fire, no wear");
+    drain(l);
+    light(&mut s, l, 0, at, true);
+    let f = furnace_of(&s, at);
+    assert!(f.burning() && f.slots[FUEL].is_some_and(|t| t.n == 1), "lit: {f:?}");
+    assert_eq!(items::count(&s.clients[0].slots, tinder), 0, "the tinder used");
+    assert_eq!(s.clients[0].slots[k].unwrap().payload, 1, "the drill worn a use");
+    assert!(drain(l).iter().any(|m| matches!(m, ToClient::Fires(v) if v.contains(&(at, true)))), "the world told");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    // burnt out and cold: tinder in the fuel slot lights by itself, none in the pack
+    wait(&mut s, 60.0);
+    assert!(!furnace_of(&s, at).lit(), "{:?}", furnace_of(&s, at));
+    feed(&mut s, l, 0, at, "tinder", 2, FUEL as u16);
+    light(&mut s, l, 0, at, false);
+    assert!(furnace_of(&s, at).burning() && furnace_of(&s, at).slots[FUEL] == Some(Stack::new(tinder, 1)));
+    assert_eq!(s.clients[0].slots[k].unwrap().payload, 2);
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
 /// ADR 0251: a cooking fire fed a log burns with nothing in it to cook; the world knows the cell burns (what the
 /// felt temperature's rays see), and forgets it when the fire is out.
 #[test]
@@ -4484,6 +4537,7 @@ fn a_campfire_burns_its_log_and_the_world_knows_it() {
     l.send(ToServer::Use(at));
     s.tick();
     feed(&mut s, l, 0, at, "stick", 1, FUEL as u16);
+    light(&mut s, l, 0, at, true);
     assert!(furnace_of(&s, at).burning() && s.world.fires.contains(&at), "lit, and the world knows");
     wait(&mut s, 10.0);
     assert!(!furnace_of(&s, at).burning() && !s.world.fires.contains(&at), "burnt out");
@@ -4507,6 +4561,8 @@ fn a_crucible_melts_gravel_and_casts_a_head_with_the_ledger_exact() {
     assert!(!furnace_of(&s, at).burning(), "no fuel, no fire");
     // the log in: the fire is lit and everyone hears of it; the window's heat rises
     feed(&mut s, l, 0, at, "oak log", 2, FUEL as u16);
+    assert!(!furnace_of(&s, at).burning(), "unlit");
+    light(&mut s, l, 0, at, true);
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
     let got = drain(&links[1]);
     assert!(got.iter().any(|m| matches!(m, ToClient::Fires(v) if v.contains(&(at, true)))));
@@ -4571,6 +4627,7 @@ fn a_crucible_alloys_bronze_from_both_inputs_and_casts_it_by_shape() {
     wait(&mut s, 30.0);
     assert!(!furnace_of(&s, at).burning() && furnace_of(&s, at).slots[OUT].is_none(), "copper alone: nothing");
     feed(&mut s, l, 0, at, "tin ingot", 1, IN as u16);
+    light(&mut s, l, 0, at, true);
     wait(&mut s, 30.0);
     let f = furnace_of(&s, at);
     assert_eq!((f.slots[IN], f.slots[IN2], f.slots[OUT]), (None, None, Some(Stack::new(id("bronze ingot"), 4))), "{f:?}");
@@ -4608,6 +4665,7 @@ fn two_hundred_crucibles_cost() {
         let mut f = engine::furnace::Furnace::default();
         f.slots[IN] = Some(Stack::new(ITEMS.named("copper gravel").unwrap(), 64));
         f.slots[FUEL] = Some(Stack::new(ITEMS.named("oak log").unwrap(), 64));
+        f.kindle(engine::recipes::RECIPES.furnace(BLOCKS.id("crucible")).unwrap(), &engine::recipes::RECIPES, &mut Vec::new());
         s.furnaces.insert(key(b), f);
     }
     s.tick();
@@ -4682,6 +4740,7 @@ fn a_save_mid_melt_carries_on() {
     let (mut s, links, at, _) = at_crucible(1);
     feed(&mut s, &links[0], 0, at, "copper nugget", 8, 0);
     feed(&mut s, &links[0], 0, at, "pine log", 1, 1);
+    light(&mut s, &links[0], 0, at, true);
     wait(&mut s, 14.0);
     let f = furnace_of(&s, at);
     assert!(f.burning() && f.heat >= 1085.0 && f.work > 0.0 && f.slots[3].is_none(), "{f:?}");
@@ -6285,6 +6344,7 @@ fn melting_casting_crafting_and_eating_keep_the_matter() {
     feed(&mut s, l, 0, at, "copper gravel", 2, IN as u16);
     feed(&mut s, l, 0, at, "oak log", 2, FUEL as u16);
     feed(&mut s, l, 0, at, "clay mould", 1, MOULD as u16);
+    light(&mut s, l, 0, at, true);
     let kept = |s: &Server, m: f64, why: &str| assert!((s.matter() - m).abs() < 1e-6 * m, "{why}: {} kg, was {m} kg ({:?})", s.matter(), s.matter_out);
     let m = s.matter();
     wait(&mut s, 20.0);

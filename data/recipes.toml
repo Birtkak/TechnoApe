@@ -157,6 +157,20 @@ grid = ["RS", "SR"]
 key = { R = "loose stone", S = "stick" }
 out = ["campfire", 1]
 
+# Fire-making (ADR ????): tinder, two plant fibre side by side; the bow drill, three sticks and a fibre cord.
+# Both by hand.
+[[recipe]]
+name = "tinder"
+grid = ["RR"]
+key = { R = "plant fibre" }
+out = ["tinder", 1]
+
+[[recipe]]
+name = "bow drill"
+grid = ["RS", "SS"]
+key = { R = "plant fibre", S = "stick" }
+out = ["bow drill", 1]
+
 # The wooden chest (lane C): eight planks round an empty middle, at a workbench.
 [[recipe]]
 name = "chest"
@@ -190,7 +204,13 @@ fall = 30
 open = true
 
 # Fuels: one item burns `seconds`, its fire heading for `heat` (C). A furnace lights the next one only while it
-# has something to work.
+# has something to work (an open fire always), and only once lit: a cold one waits for a spark, the bow drill's
+# (ADR ????).
+[[fuel]]
+item = "tinder"
+seconds = 3
+heat = 400
+
 [[fuel]]
 item = "stick"
 seconds = 8
