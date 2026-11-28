@@ -404,7 +404,9 @@ fn worn(m: &Model, wear: f32) -> Vec<(usize, Mat4)> {
     let out = |b: &engine::models::Bx| (b.at[0] - mid).abs().max((b.at[0] + b.size[0] as f32 - mid).abs());
     let far = boxes.iter().map(|b| out(b)).fold(0.0, f32::max);
     let s = 1.0 - 0.6 * wear.clamp(0.0, 1.0);
-    let ends: Vec<(usize, &&engine::models::Bx)> = boxes.iter().enumerate().filter(|(_, b)| b.turn == [0.0; 3] && b.size[0] > 0 && out(b) >= (far - 3.0).max(6.0)).collect();
+    // (a box across the middle is no end: a shovel's blade, the hand axe's stone; the review of 0276)
+    let across = |b: &engine::models::Bx| b.at[0] < mid && b.at[0] + b.size[0] as f32 > mid;
+    let ends: Vec<(usize, &&engine::models::Bx)> = boxes.iter().enumerate().filter(|(_, b)| b.turn == [0.0; 3] && b.size[0] > 0 && !across(b) && out(b) >= (far - 3.0).max(6.0)).collect();
     let right = |b: &engine::models::Bx| b.at[0] + b.size[0] as f32 / 2.0 > mid;
     // where each end joins the head: the innermost edge of its boxes
     let join_r = ends.iter().filter(|(_, b)| right(b)).map(|(_, b)| b.at[0]).fold(f32::MAX, f32::min);
@@ -1584,6 +1586,14 @@ mod tests {
         let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
         assert!(near(s[0].1, 12.0) && near(s[2].1, s[0].0) && near(s[2].0, 12.0 - 0.4 * 7.0), "left {s:?}");
         assert!(near(s[1].0, 20.0) && near(s[3].0, s[1].1) && near(s[3].1, 20.0 + 0.4 * 7.0), "right {s:?}");
+        // a shovel's blade and the hand axe's stone lie across the middle: no end, nothing worn away
+        for name in ["copper shovel", "hand axe"] {
+            let text = std::fs::read_to_string(format!("{}/../../data/models/{name}.toml", env!("CARGO_MANIFEST_DIR"))).unwrap().replace("\r\n", "\n");
+            let m = Model::parse(&format!("{name}.toml"), &text, &pal).unwrap();
+            let bs: Vec<_> = m.parts.iter().flat_map(|p| p.boxes.iter()).collect();
+            let mid = (bs.iter().map(|b| b.at[0]).fold(f32::MAX, f32::min) + bs.iter().map(|b| b.at[0] + b.size[0] as f32).fold(f32::MIN, f32::max)) / 2.0;
+            assert!(worn(&m, 1.0).iter().all(|(k, _)| !(bs[*k].at[0] < mid && bs[*k].at[0] + bs[*k].size[0] as f32 > mid)), "{name}");
+        }
     }
 
     #[test]

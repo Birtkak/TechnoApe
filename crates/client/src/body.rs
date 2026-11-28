@@ -93,9 +93,11 @@ impl Body {
         let mut side = SWAY * self.amp * phase.sin();
         // hurt, every other step lands heavy and leans to that side
         if self.hurt > 0.0 {
-            let s = (0.5 * phase).sin();
-            up -= LIMP * self.hurt * self.amp * s.max(0.0).powi(2);
-            side += 0.4 * LIMP * self.hurt * self.amp * s;
+            // a step's low is at a whole `walked`: cos(phase / 2)^2 is 1 at every other one, 0 between (the review
+            // of 0276: a sine's half made it one step in four)
+            let c = (0.5 * phase).cos().powi(2);
+            up -= LIMP * self.hurt * self.amp * c;
+            side += 0.4 * LIMP * self.hurt * self.amp * c;
         }
         // a shiver from 2 C down, full at -13 C: a few millimetres at about 16 Hz, uneven
         let cold = felt.map_or(0.0, |c| ((-2.0 - c) / 15.0).clamp(0.0, 1.0));
@@ -168,14 +170,25 @@ mod tests {
         // walking, the lowest point of each step: even when well, every other one deeper when hurt
         let lows = |hurt: f64| {
             let mut b = Body { hurt, ..Default::default() };
-            let o = run(&mut b, 6.0, WALK, 0.0, true, None);
-            // the steps' lowest points over the last 4 s (the walk's amplitude settled)
-            let per = (STEP / WALK * 60.0) as usize;
-            o[120..].chunks(per).map(|c| c.iter().map(|o| o.up).fold(f64::MAX, f64::min)).collect::<Vec<_>>()
+            // each step's low where `walked` passes a whole number, after 2 s (the walk's amplitude settled)
+            let mut v = Vec::new();
+            for k in 0..600 {
+                let before = b.walked;
+                let o = b.step(WALK, 0.0, true, None, 1.0 / 120.0, 1.0);
+                if k >= 240 && before.floor() < b.walked.floor() {
+                    v.push(o.up);
+                }
+            }
+            v
         };
         let spread = |v: Vec<f64>| v.iter().cloned().fold(f64::MIN, f64::max) - v.iter().cloned().fold(f64::MAX, f64::min);
         assert!(spread(lows(0.0)) < 0.003, "well: the steps alike");
         assert!(spread(lows(1.0)) > 0.015, "hurt: a heavy step and a light one");
+        // every other step, not one in four: about half the lows are the heavy ones
+        let v = lows(1.0);
+        let lo = v.iter().cloned().fold(f64::MAX, f64::min);
+        let heavy = v.iter().filter(|&&x| x < lo + 0.5 * spread(v.clone())).count() as f64 / v.len() as f64;
+        assert!((0.4..=0.6).contains(&heavy), "{heavy} of the steps heavy");
     }
 
     #[test]

@@ -1125,6 +1125,7 @@ impl App {
         // a hurt ape hears its heart, louder the worse (2026-11-28)
         let hurt = if title || self.creative || self.spectator || self.dead.is_some() { 0.0 } else { crate::body::hurt(self.vitals.0) };
         self.audio.hold("heartbeat", hurt as f32);
+        self.heart_from = if hurt > 0.0 { self.heart_from.or(Some(Instant::now())) } else { None };
         // (no rain heard over the clouds it falls from, ADR 0108: weighed where the drops start)
         let b0 = &self.world.bodies[0];
         let from = (p.pos - b0.centre).length() + crate::weather::RAIN_UP + 2.5;

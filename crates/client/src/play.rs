@@ -2046,9 +2046,9 @@ impl App {
             let mut p = hud::Paint::new(lw, lh);
             // the body told at the screen's edge, under the bars: hurt, a dark red that beats with the heart; cold
             // from -2 C felt, frost; hot from 35 C, an orange glow (2026-11-28)
-            let t = self.start.elapsed().as_secs_f32();
-            let hurt = crate::body::hurt(self.vitals.0) as f32;
-            let beat = 0.7 + 0.3 * (std::f32::consts::TAU * t / HEART_S).sin().max(0.0).powi(4);
+            let t = self.heart_from.map_or(0.0, |s| s.elapsed().as_secs_f32());
+            let hurt = if self.dead.is_some() { 0.0 } else { crate::body::hurt(self.vitals.0) as f32 };
+            let beat = 0.7 + 0.3 * (std::f32::consts::PI * t / HEART_S).cos().powi(8);
             hud::edge_glow(&mut p, [0.22, 0.0, 0.01], 0.8 * hurt * beat);
             if let Some(f) = self.sensed.felt.filter(|_| self.dead.is_none()) {
                 hud::edge_glow(&mut p, [0.78, 0.9, 1.0], 0.5 * ((-2.0 - f.temp as f32) / 18.0).clamp(0.0, 1.0));
