@@ -1054,13 +1054,21 @@ impl App {
         let gpu = self.gpu.as_mut().unwrap();
         (gpu.config.width, gpu.config.height) = (nw, nh);
         gpu.surface.configure(&gpu.device, &gpu.config);
-        gpu.depth = depth_view(&gpu.device);
         if gpu.capture.is_some() {
             gpu.capture = Some(capture_buf(&gpu.device));
         }
+        self.scene_targets();
+    }
+
+    /// The scene's targets made again at the scene's size (a new render size or render scale, ADR 0272): the
+    /// depth buffer, the bounce light's targets and the upscale's.
+    pub(crate) fn scene_targets(&mut self) {
+        let gpu = self.gpu.as_mut().unwrap();
+        gpu.depth = depth_view(&gpu.device);
+        gpu.up = crate::upscale::Upscale::new(&gpu.device, gpu.config.format, gpu.pipes.as_ref());
         let rt = self.rt.as_ref().unwrap();
-        self.gi = Some(gi::Gi::new(&gpu.device, &gpu.shader, gpu.shared(&rt.tlas),(&gpu.sky_view, &gpu.sky_samp), gpu.config.format, nw, nh, gpu.pipes.as_ref()));
-        eprintln!("[technoape] the render size is {nw}x{nh}");
+        self.gi = Some(gi::Gi::new(&gpu.device, &gpu.shader, gpu.shared(&rt.tlas),(&gpu.sky_view, &gpu.sky_samp), gpu.config.format, sw(), sh(), gpu.pipes.as_ref()));
+        eprintln!("[technoape] the render size is {}x{}, the scene {}x{}", w(), h(), sw(), sh());
     }
 }
 
