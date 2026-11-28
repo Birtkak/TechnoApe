@@ -1336,7 +1336,8 @@ mod tests {
                 h = (h ^ s.to_bits() as u64).wrapping_mul(0x100000001b3);
             }
         }
-        assert_eq!(h, 16721077569596352598, "the rows' samples changed");
+        // (with the fire's crackle, 2026-11-28: the rows before it hash as they did)
+        assert_eq!(h, 16071281260379695628, "the rows' samples changed");
     }
 
     #[test]

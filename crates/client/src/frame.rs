@@ -1116,6 +1116,8 @@ impl App {
         let room = self.audio.room.0;
         let wind = if title { 0.0 } else { audio::wind(over_air, self.me.vel.length(), blow) * air * crate::ambience::gust(t, blow as f32) * crate::ambience::shelter(room) };
         self.audio.hold("wind", wind);
+        // a fire near crackles, louder the nearer and the more of it (2026-11-28)
+        self.audio.hold("fire", if title { 0.0 } else { self.burning.loud });
         // birds by day and crickets on warm nights where things grow (ADR 0268)
         // (none heard by the dead, a spectator or a head under water: the review of 0268)
         let live = !title && cf == 0 && self.dead.is_none() && !self.spectator && self.world.water_surface(p.pos).is_none();

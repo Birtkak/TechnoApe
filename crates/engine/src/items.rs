@@ -728,7 +728,8 @@ mod tests {
         assert!(!tools.is_empty(), "no tool in data/items.toml");
         for d in BLOCKS.placeable().filter(|d| !d.loose) {
             assert!(d.tool.as_deref().is_some_and(|t| crate::blocks::TOOLS.contains(&t)), "{} names no tool", d.name);
-            let reached = tools.iter().any(|t| t.takes(d));
+            // a flame is never taken (`Tool::takes`): digging it puts it out
+            let reached = d.flame || tools.iter().any(|t| t.takes(d));
             assert!(reached != d.later, "{}: a tool takes it {reached}, later {}", d.name, d.later);
         }
         // the first tool, from flint (ADR 0110): every kind at grade 1, faster than hands, a few dozen digs
@@ -780,7 +781,7 @@ mod tests {
             assert_eq!((t.kind.as_deref(), t.speed, t.grade, t.uses, t.leaves), (Some(kind), 4.0, 2, 160, Some(stick)), "{name}");
             let of_kind: Vec<_> = BLOCKS.placeable().filter(|d| d.tool.as_deref() == Some(kind)).collect();
             assert_eq!(of_kind.is_empty(), kind == "hammer", "{name}");
-            assert!(of_kind.iter().all(|d| t.fits(d) && t.takes(d) == (d.grade <= 2)), "{name}");
+            assert!(of_kind.iter().all(|d| t.fits(d) && t.takes(d) == (d.grade <= 2 && !d.flame)), "{name}");
             let mut slot = Some(Stack::new(id, 1));
             for k in 1..t.uses {
                 assert!(!wear(&mut slot), "{name} gone after {k}");

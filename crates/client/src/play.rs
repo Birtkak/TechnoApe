@@ -110,6 +110,12 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             if d.metal > 0.0 {
                 note += ", metal";
             }
+            // a crop (ADR 0285): how far it has grown, when it grows and the air it lives in
+            if let Some((_, stage, c)) = engine::farm::crop_of(m) {
+                let mut seasons: Vec<&str> = engine::sky::SEASONS.iter().enumerate().filter(|(k, _)| c.seasons >> k & 1 == 1).map(|(_, s)| *s).collect();
+                let grown = if stage + 1 == c.stages.len() { "ripe".to_string() } else { format!("stage {} of {}", stage + 1, c.stages.len()) };
+                note += &format!(", {grown}, grows in {}, lives {} to {} °C", { let last = seasons.pop().unwrap_or_default(); if seasons.is_empty() { last.to_string() } else { format!("{} and {last}", seasons.join(", ")) } }, c.lives[0], c.lives[1]);
+            }
             Looked { what: look, name: d.name.clone(), note }
         }
         edit::Look::Fluid(b, k) => {
@@ -2505,7 +2511,7 @@ mod complete_tests {
         assert!(c.contains(&"boar".to_string()) && c.contains(&"ape".to_string()), "{c:?}");
         let f = |l: &str| complete_with(l, &s, &c);
         // the commands themselves, the engine's one list (/help's)
-        assert_eq!(f("/s"), (1, vec!["structure".to_string(), "spawn".into()]));
+        assert_eq!(f("/s"), (1, vec!["sleep".to_string(), "structure".into(), "spawn".into()]));
         assert!(f("/").1.contains(&"spawn".to_string()) && f("/").1.contains(&"time".to_string()));
         assert_eq!(f("/structure "), (11, s.clone()));
         assert_eq!(f("/structure b"), (11, vec!["boulder".to_string(), "bush".into()]));
@@ -2567,6 +2573,21 @@ mod looked_tests {
         }
         let l = looked(&w, edit::Look::Fluid(at(-1), lava), Some(21.5));
         assert_eq!((l.name.as_str(), l.note.as_str()), ("Lava", "1150.0 °C, 1.0 m deep"));
+    }
+
+    /// A crop (ADR 0285) tells how far it has grown, the seasons it grows in and the air it lives in.
+    #[test]
+    fn the_panel_tells_a_crops_stage_seasons_and_air() {
+        let mut w = World::new(256, 32, 1);
+        let b = w.bodies[0].clone();
+        let top = w.block_at(b.centre + DVec3::Z * (b.height(DVec3::Z) - 0.5));
+        let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
+        w.set_block(at, BLOCKS.id("young potato"));
+        let l = looked(&w, edit::Look::Block(at), Some(21.5));
+        assert!(l.note.ends_with("stage 2 of 4, grows in spring and autumn, lives 0 to 32 °C"), "{}", l.note);
+        w.set_block(at, BLOCKS.id("ripe carrot"));
+        let l = looked(&w, edit::Look::Block(at), Some(21.5));
+        assert!(l.note.ends_with("ripe, grows in spring and summer, lives -4 to 28 °C"), "{}", l.note);
     }
 
     /// Snow in eighths (ADR 0189) on the block aimed at is named first, with its depth and what it lies on.

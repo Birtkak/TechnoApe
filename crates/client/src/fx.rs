@@ -740,7 +740,18 @@ pub const BURNING_M: f64 = 64.0;
 pub struct Burning {
     shown: Vec<(Block, Handle)>,
     at: f64,
+    /// How loud the fire's crackle (sound "fire") is at the eye, 0..1 (`fire_loud`).
+    pub loud: f32,
 }
+
+/// The crackle heard from burning cells `d` metres from the eye: each one louder the nearer, falling to nothing at
+/// `FIRE_HEARD_M`, a forest fire a full roar.
+pub fn fire_loud(d: impl Iterator<Item = f64>) -> f32 {
+    d.map(|d| (1.0 - d / FIRE_HEARD_M).max(0.0).powi(2)).sum::<f64>().min(1.0) as f32
+}
+
+/// Burning cells farther than this, m, are not heard.
+pub const FIRE_HEARD_M: f64 = 24.0;
 
 impl Burning {
     pub fn step(&mut self, fx: &mut Fx, world: &World, eye: DVec3, now: f64) {
@@ -752,6 +763,7 @@ impl Burning {
         let mut near: Vec<(f64, Block)> = world.lights.keys().filter(|b| world.block(**b) == fire).map(|b| (world.block_centre(*b).distance(eye), *b)).filter(|(d, _)| *d < BURNING_M).collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         near.truncate(BURNING_FX);
+        self.loud = fire_loud(near.iter().map(|(d, _)| *d));
         self.shown.retain(|(b, h)| {
             let keep = near.iter().any(|(_, n)| n == b);
             if !keep {
@@ -1876,6 +1888,17 @@ impl<T: Mix> Track<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The fire is heard louder the nearer and the more of it, gone past `FIRE_HEARD_M`.
+    #[test]
+    fn a_fire_crackles_louder_near_and_many() {
+        assert_eq!(fire_loud([].into_iter()), 0.0);
+        assert_eq!(fire_loud([FIRE_HEARD_M + 1.0].into_iter()), 0.0);
+        let (near, far) = (fire_loud([2.0].into_iter()), fire_loud([12.0].into_iter()));
+        assert!(near > far && far > 0.0, "{near} {far}");
+        assert!(fire_loud([12.0, 12.0, 12.0].into_iter()) > far);
+        assert_eq!(fire_loud([0.0, 0.0].into_iter()), 1.0, "never past full");
+    }
     use engine::blocks::AIR;
 
     /// A cell look (a crack, a gliding block, a pile, a break's cube) on a world with a mantle (ADR 0152) is drawn
