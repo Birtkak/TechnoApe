@@ -394,7 +394,7 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
 - Open: lighting by hand (it burns as soon as fuel goes in); the flame's heat by the fire's own heat, not its top;
   heat to the air (warmth, needs step 5, and the air grid's); rain putting it out (crafting.md); fire spreading.
 
-### Fires need a light: tinder and the bow drill [ADR ????, 2026-11-28]
+### Fires need a light: tinder and the bow drill [ADR 0283, 2026-11-28]
 - The developer's ask: "tinder and a spark to light a fire" (progression.md: fire is "sticks, tinder and a spark"),
   kept light (the developer, 2026-11-28: no Vintage Story mechanics the climb to space soon makes obsolete): one
   right click, no hold, no wear rule of its own, no extra steps.
@@ -631,7 +631,7 @@ Replaces: 0240's card in the dock, its tabs, pages and Fill button, its station 
 - 0240's card under the dock's list, with its Recipes and Uses tabs, pages, Back and Fill: the recipe window (ADR 0278).
 - 0240's station of a work, the first furnace in the file hot enough: the coolest one hot enough (ADR 0278).
 - 0234's least of 5 items a row for the list beside the window: 4, to leave the favourites a column (ADR 0278).
-- 0251's fuel burning as soon as it goes into an open fire: fuel waits until a bow drill lights it (ADR ????).
+- 0251's fuel burning as soon as it goes into an open fire: fuel waits until a bow drill lights it (ADR 0283).
 
 - 0074's "a stack is 64 for every block": rock, rubble, ore and gossan stack 16 (0093).
 - 0039's hotbar and "looking at" cubes drawing "8 x 8 noise in the block's colour only": they take the top's and side's

@@ -498,7 +498,7 @@ impl App {
             }
             // a block with a window (a workbench, ADR 0140): the place button uses it, whatever is in
             // hand, before a pick-up, a drink, a pour, a strike or a place against it
-            // a fire tool on a furnace lights it (ADR ????), before its window opens
+            // a fire tool on a furnace lights it (ADR 0283), before its window opens
             "R" if self.kindle_target().is_some() => self.strike(),
             "R" if self.use_target().is_some() => self.use_block(),
             // an animal aimed at: the dig button hits it (ADR 0211); the server judges reach and the wait
@@ -1679,7 +1679,7 @@ impl App {
         (rock && !self.hammer && self.hand_tool()?.prospects().is_some()).then_some(hit)
     }
 
-    /// The furnace aimed at within `BENCH_REACH` that the fire tool in hand (the bow drill) would light (ADR ????): not
+    /// The furnace aimed at within `BENCH_REACH` that the fire tool in hand (the bow drill) would light (ADR 0283): not
     /// burning (`World::fires`), and a tinder in the pack or in its fuel slot as last seen. Else the place button opens
     /// its window as with anything else in hand.
     pub(crate) fn kindle_target(&self) -> Option<Block> {

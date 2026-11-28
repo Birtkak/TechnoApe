@@ -24,7 +24,7 @@ impl Server {
         self.furnaces.entry(key(at)).or_default().choice = cast;
     }
 
-    /// Client i strikes the fire tool in hand on the furnace at `at` (`ToServer::Strike`, ADR ????): alive, reaching
+    /// Client i strikes the fire tool in hand on the furnace at `at` (`ToServer::Strike`, ADR 0283): alive, reaching
     /// it, and a tinder in its fuel slot or in the pack. When it catches (`Furnace::kindle`: fuel there, unlit, work
     /// unless an open fire) a pack's tinder is used (one in the fuel slot is what burns first) and the tool wears a
     /// use; otherwise nothing is used.

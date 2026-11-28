@@ -148,7 +148,7 @@ pub struct Tool {
     pub leaves: Option<u16>,
 }
 
-/// The kind of a fire tool (ADR ????): no block names it, so it digs nothing faster and wears on no dig.
+/// The kind of a fire tool (ADR 0283): no block names it, so it digs nothing faster and wears on no dig.
 pub const FIRE: &str = "fire";
 /// The item a fire tool's light uses up.
 pub const TINDER: &str = "tinder";
@@ -172,7 +172,7 @@ impl Tool {
         (r > 0.0).then_some(r as f64)
     }
 
-    /// It lights fires (the bow drill, ADR ????): the place button on a furnace with fuel kindles it.
+    /// It lights fires (the bow drill, ADR 0283): the place button on a furnace with fuel kindles it.
     pub fn kindles(&self) -> bool {
         self.kind.as_deref() == Some(FIRE)
     }

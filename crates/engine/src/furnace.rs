@@ -95,12 +95,12 @@ impl Furnace {
     }
 
     /// Its fire burns, or its embers are still warmer than the air: fuel put in catches without a spark
-    /// (ADR ????). Cold, it is out. (A furnace saved burning from before fires needed a light is lit.)
+    /// (ADR 0283). Cold, it is out. (A furnace saved burning from before fires needed a light is lit.)
     pub fn lit(&self) -> bool {
         self.burning() || self.heat > AIR_C
     }
 
-    /// A spark caught (ADR ????, the bow drill's light): an unlit furnace with fuel, and with work unless it is an open
+    /// A spark caught (ADR 0283, the bow drill's light): an unlit furnace with fuel, and with work unless it is an open
     /// fire, lights its next fuel item now (the ledger's -1 in `moved`). False, and nothing used, otherwise.
     pub fn kindle(&mut self, f: &FurnaceDef, r: &Recipes, moved: &mut Vec<(u16, i64)>) -> bool {
         if self.lit() || !(f.open || self.wants(f, r).is_some()) {
@@ -122,7 +122,7 @@ impl Furnace {
     pub fn step(&mut self, f: &FurnaceDef, r: &Recipes, dt: f32) -> Vec<(u16, i64)> {
         let mut moved = Vec::new();
         let want = self.wants(f, r);
-        // a cold fire waits for a spark (`kindle`, ADR ????)
+        // a cold fire waits for a spark (`kindle`, ADR 0283)
         let lights = (want.is_some() || f.open) && self.lit();
         if lights {
             self.light(r, &mut moved);
@@ -180,7 +180,7 @@ mod tests {
         ITEMS.named(n).unwrap_or_else(|| panic!("no item {n}"))
     }
 
-    /// ADR 0251, ADR ????: the cooking fire is an open furnace: fuel in it waits unlit until a spark lights it, then a
+    /// ADR 0251, ADR 0283: the cooking fire is an open furnace: fuel in it waits unlit until a spark lights it, then a
     /// stick burns with nothing to work (for its warmth), and raw meat in it cooks into cooked meat at its 600 C top,
     /// the ledger's moves exact.
     #[test]
@@ -218,7 +218,7 @@ mod tests {
         assert!(!empty.kindle(f, &RECIPES, &mut Vec::new()), "no fuel: no fire");
     }
 
-    /// ADR ????: a fire out of fuel stays lit while its embers are warmer than the air (fuel put in then catches);
+    /// ADR 0283: a fire out of fuel stays lit while its embers are warmer than the air (fuel put in then catches);
     /// once cold it is out, and fuel put in waits for a spark again.
     #[test]
     fn a_fire_goes_out_when_its_fuel_ends_and_it_cools() {
@@ -243,7 +243,7 @@ mod tests {
         assert!(!c.burning() && c.slots[FUEL].is_some(), "cold: it waits for a spark");
     }
 
-    /// ADR ????: a furnace saved burning (from before fires needed a light) carries on lit: its next fuel catches.
+    /// ADR 0283: a furnace saved burning (from before fires needed a light) carries on lit: its next fuel catches.
     #[test]
     fn a_furnace_saved_burning_stays_lit() {
         let f = RECIPES.furnace(crate::blocks::BLOCKS.id("campfire")).unwrap();
