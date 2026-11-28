@@ -19,7 +19,7 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
 - The viewer works as JEI's: an item's Recipes and its Uses on cards, paged, any item on a card clicked for its
   own (a right click its uses), Back to the card before [0240, the developer 2026-11-26: "have it be like the JEI mod"].
 - The recipes in a window in the middle, as JEI's and GregTech's: rows of recipes to scroll, the stations that make
-  them on its left, clicked for all they make; favourites on the left; JEI's keys [ADR ????, the developer
+  them on its left, clicked for all they make; favourites on the left; JEI's keys [ADR 0278, the developer
   2026-11-28: "make our JEI more like how it works in mc with things like gregtech", "make everything basically fit
   more like JEI since they got the design completely right", "make it so u can favourite items on the left"].
 - The crucible is one placed block with a plain window (in, fuel, out, heat); 1100 C top; a furnace works only the
@@ -550,9 +550,9 @@ remembered). Hovering a card's item names it. Fill lays the card in view when it
 `recipes_of`, `uses_of`.
 Alternatives rejected: JEI's R and U keys over any slot (a key while the inventory is open would need its own
 binding; the right click does it); a popup window over the screen (the dock already has the room).
-Amended by ADR ????: the cards moved out of the dock into the recipe window.
+Amended by ADR 0278: the cards moved out of the dock into the recipe window.
 
-### The recipe window in the middle, stations on its left [ADR ????, 2026-11-28]
+### The recipe window in the middle, stations on its left [ADR 0278, 2026-11-28]
 As JEI's recipe screen (the developer's call above). A click on an item of the item list or the favourites (on a
 crafting screen; creative's click still lifts a stack), any item in the window, or **R** / **U** over any item
 (list, favourites, slot, window) opens a window in the middle between the two docks, over the dimmed inventory, at
@@ -608,9 +608,9 @@ Replaces: 0240's card in the dock, its tabs, pages and Fill button, its station 
 
 ## No longer holds
 
-- 0240's card under the dock's list, with its Recipes and Uses tabs, pages, Back and Fill: the recipe window (ADR ????).
-- 0240's station of a work, the first furnace in the file hot enough: the coolest one hot enough (ADR ????).
-- 0234's least of 5 items a row for the list beside the window: 4, to leave the favourites a column (ADR ????).
+- 0240's card under the dock's list, with its Recipes and Uses tabs, pages, Back and Fill: the recipe window (ADR 0278).
+- 0240's station of a work, the first furnace in the file hot enough: the coolest one hot enough (ADR 0278).
+- 0234's least of 5 items a row for the list beside the window: 4, to leave the favourites a column (ADR 0278).
 
 - 0074's "a stack is 64 for every block": rock, rubble, ore and gossan stack 16 (0093).
 - 0039's hotbar and "looking at" cubes drawing "8 x 8 noise in the block's colour only": they take the top's and side's
