@@ -24,6 +24,12 @@ Recorded from the game itself, as it runs today.
 | ![A volcano erupting at night](docs/media/volcano.gif) | ![A lava lake's cracked crust](docs/media/lava.gif) |
 | **An eruption** at night: the crater's lake, and lava running down the cone | **A lava lake:** a dark crust broken by glowing cracks |
 
+## How the world is simulated
+
+Rivers carved by the bake, a weather model that runs whether anyone is near or not, lava and water as one
+counted fluid, gravity and tides from real masses, ledgers that never make matter from nothing: the systems
+under the game are explained in **[How the world is simulated](docs/simulation.md)**.
+
 ## Status
 
 In development since 2026-10-21, and on its own engine since 2026-11-09 (the first version, a flat world, was
@@ -44,22 +50,22 @@ The full plan, with dates and the decision behind each step, is in
 | **Luna** | Craters, maria and polar shadow · highland and mare rock · ilmenite, merrillite and meteoritic iron · lava tubes with skylights |
 | **The deep world** | Mantle and liquid metal core · gravity and pressure from each body's mass · rock that forms by pressure and heat, warmer with depth · lava tubes, fissures and karst caves by rock |
 | **Volcanoes** | Cones on the plates' arcs, some alive: a chamber held hot, a lava lake, a bare upper cone · eruptions when a chamber bursts its plug, pouring lava that runs down the cone and freezes to basalt |
-| **Fluids and heat** | Water, lava and oil as one counted system, lying in layers by density · lava and water react to basalt and steam · ponds freeze from the top, ice melts, water boils by the air's pressure · one rule of heat for all of it · the temperature you feel, from the weather, the depth and the lava in sight |
+| **Fluids and heat** | Ground water with springs and flooded caves · snow and ice in eighths of a block · water, lava and oil as one counted system, lying in layers by density · lava and water react to basalt and steam · ponds freeze from the top, ice melts, water boils by the air's pressure · one rule of heat for all of it · the temperature you feel, from the weather, the depth and the lava in sight |
 | **The sky** | Day and night, eclipses, Luna's phases · a magnetic field per body, seen as the aurora · a seamless flight from the ground to orbit and over to Luna |
-| **Survival** | Digging along a rock's own cracks · rubble, piles and undercut roofs that fall · inventory, flint tools, first crafting · thirst and breath |
+| **Survival** | Digging along a rock's own cracks · rubble, piles and undercut roofs that fall · meteorite impacts and lava bombs as falling bodies · inventory, flint tools, crafting grid and workbench · the campfire and the crucible: copper, tin and bronze · a recipe window as JEI's |
+| **Needs and the journal** | Thirst, breath, hunger and eating, what death costs · a journal book that fills in as the ape learns by doing |
 | **Multiplayer** | Authoritative dedicated server · client prediction · scripted bots · recordings that replay to the same state · saves of what changed |
 | **Tools** | The Studio for textures, models, effects, sounds and maps · a gate of tests, a 50-bot soak, a speed guard and fixed viewpoints |
 
 ### In work
 
 - [ ] **Mars** as a third body: its map is baked (highlands, giant volcanoes, a canyon, dry rivers, ice caps); next it joins the world
-- [ ] **The living ground:** ground water with flooded caves and springs · ice and snow in thin layers · gases near the ground and fire that spreads · heat that walls keep in or let out, so a base wants insulation
+- [ ] **The living ground:** gases near the ground and fire that spreads · heat that walls keep in or let out, so a base wants insulation
 - [ ] **Speed:** winning back the frame time the deep world and the fluids cost
 
 ### To do
 
-- [ ] **Needs and the journal:** health, hunger, death's cost, and a book that fills in as the ape learns by doing
-- [ ] **Mining in depth:** blasting, chiselled blocks, collapse, felled trees
+- [ ] **Mining in depth:** blasting, chiselled blocks, bonds that break under load, felled trees
 - [ ] **Blueprints:** capture a build, name it, paste it, pay its materials from storage
 - [ ] **Crafting and the first machines**, then the three networks: shafts, pipes and wires
 - [ ] **The climb to orbit by your own means:** the jetpack, rockets, real orbits
@@ -89,7 +95,7 @@ cargo build --profile play
 target/play/technoape.exe
 ```
 
-The title menu opens; Singleplayer makes a new universe (the first bake of a planet takes about half a minute).
+The title menu opens; Singleplayer makes a new universe (the first bake of a new 8 km planet takes about three minutes, once per seed).
 Keys, chat commands and the arguments that run the game off-screen are in `docs/playing.md`.
 
 `cargo test` runs the logic tests. `bash tools/check.sh fast` is the gate the project holds itself to: tests,
