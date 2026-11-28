@@ -3,6 +3,7 @@
 mod app;
 pub mod audio;
 mod bench;
+mod ambience;
 mod body;
 mod book;
 mod clip;
@@ -872,6 +873,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, window: Optio
         body: Default::default(),
         breath_in: 0.0,
         prints: Default::default(),
+        ambience: Default::default(),
         coarse_since: None,
         sheet: Vec::new(),
         clips,

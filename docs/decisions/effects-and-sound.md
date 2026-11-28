@@ -208,6 +208,20 @@ Sounds and Effects pages and sound import. What holds today. Numbers in brackets
 - Open: sound behind a wall duller and quieter (one ray per voice), water, machines, weather, voice, subtitles,
   output device and speakers settings [0032, 0054].
 
+## The land's sounds answer the world (`crates/client/src/ambience.rs`)
+
+### Birds, crickets, gusts, shelter, steps by speed and on snow [0268, 2026-11-28]
+Birds call at random (an exponential wait) from 10 to 30 m round the head and 2 to 8 m up, the row `bird`
+(8 takes), at `0.2 x (light + 6 light (1 - light))` a second, so the twilight's half light sings most, times
+ramps for warmth (0 to 8 C), dryness (rain 0.3 to 4 mm/h stills them), the air, the open (1 - the cave
+reverb's share) and `life`: the share of growing ground (grass, plants) under the feet, felt once a second and
+followed over about half a minute. The held row `crickets` (two tones through 30 Hz and 1.5 Hz tremolos) plays
+at night (light under 0.1 to 0.5) from 10 to 18 C, by the same dryness, life, air and open. The wind gusts
+(three slow sines, depth wind / 12 m/s, at most a half) and a closed place keeps three quarters of it out. A
+footstep's gain follows the body's speed (`0.55 + 0.45 speed / 4.3`, 0.5 to 1.35); on lying snow it plays
+`step.snow`. No new wire, no server: all from what the client already has (the sky's cell, the cave reverb).
+Open: birds by biome and species (one song everywhere for now); insects by day; rain on leaves or a roof.
+
 ## The Studio's Sounds and Effects pages (`crates/studio`)
 - A save touches only its own row (`rows.rs`): a row runs from its `[[header]]` line to its last line of its own
   (blank lines and comments after it belong to what follows). The save puts the new text there in the file's own
