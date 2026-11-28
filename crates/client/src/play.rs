@@ -29,6 +29,17 @@ pub(crate) const PLAYTEST: &[(&str, sights::Event)] = {
 /// from 25 m up (`acts="1:playtest:14"`, `run=impact`).
 pub(crate) const METEOR_ROW: &str = "Meteorite: strikes 60 m ahead in 5 s";
 
+/// The playtest menu's rows after the meteorite: a name and the chat command it runs (the server's own replies say
+/// what came of it; the eruption's names the crater, a click on it goes there).
+pub(crate) const COMMAND_ROWS: &[(&str, &str)] = &[
+    ("Volcano: the nearest live one erupts now", "/erupt"),
+    ("Weather: clear", "/weather clear"),
+    ("Weather: rain", "/weather rain"),
+    ("Weather: storm", "/weather storm"),
+    ("Weather: snow", "/weather snow"),
+    ("Weather: the air's own again", "/weather auto"),
+];
+
 /// Stands for the first gas body in `PLAYTEST` (the rows are made before the world is): `playtest` looks it up.
 pub(crate) const GIANT: usize = usize::MAX;
 /// Seconds a prospecting answer's way stays on the compass (ADR 0242).
@@ -842,7 +853,7 @@ impl App {
             a if a.starts_with("say:") => self.link.send(ToServer::Chat(a[4..].to_string())),
             // playtest:<k>: F10's row k, as a click on it does (off-screen shots of the sky's sights)
             a if a.starts_with("playtest:") => {
-                if let Some(k) = a[9..].parse::<usize>().ok().filter(|k| *k <= PLAYTEST.len()) {
+                if let Some(k) = a[9..].parse::<usize>().ok().filter(|k| *k <= PLAYTEST.len() + COMMAND_ROWS.len()) {
                     self.playtest(k);
                 }
             }
@@ -878,6 +889,9 @@ impl App {
     pub(crate) fn playtest(&mut self, k: usize) {
         if k == PLAYTEST.len() {
             return self.meteor_row();
+        }
+        if let Some(&(_, cmd)) = COMMAND_ROWS.get(k.wrapping_sub(PLAYTEST.len() + 1)) {
+            return self.link.send(ToServer::Chat(cmd.into()));
         }
         let (name, e) = PLAYTEST[k];
         // (the review) a dead player's click would move everyone's clock and nobody

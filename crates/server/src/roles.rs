@@ -1,5 +1,5 @@
 //! Server: roles (lane C, the developer's call 2026-11-27). On singleplayer's server every player is an admin
-//! (`Server::admin_all`); on a dedicated one only its operators, named on the console (`op <name>`, `deop <name>`)
+//! (`Server::admin_all`); on a dedicated one too for now (ADR 0271), and with `roles=1` only its operators, named on the console (`op <name>`, `deop <name>`)
 //! and kept beside the save as `<save>.ops`, one name a line. Everyone else plays survival: the commands that change
 //! only the player itself (`anyones`) are theirs, the rest an admin's.
 use super::*;
