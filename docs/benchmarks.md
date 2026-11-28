@@ -3,6 +3,25 @@
 The shared benchmark of `docs/plans/roadmap.md`, measured as ADR 0004 says. Newest first.
 Run it: `bash tools/bench.sh`, then `python -I tools/summarize.py`.
 
+## 2026-11-28: the bake made faster, its map unchanged to the bit
+
+The `play` build, `BAKE_LAPS=1`, one bake each before and after, seed 1337. The PC was shared, so this was
+run with `slot.sh measure`. The air holds each cell's basis and each edge's width over length, so they are
+not computed again on every step. Its write-backs and totals run in parallel, zip by zip. Erosion's sea-floor
+pass and its maximum run in parallel too. Ground water's links are built once, not on every sweep, and its
+residual is a parallel maximum. Nothing changes order, so the bytes are the same:
+`bake_same_as_kept` compares them with the kept map (768).
+
+| planet | before | after | stages that changed |
+|---|---|---|---|
+| 8 km (12288) | 191.7 s | 172.1 s | climate 100.1 → 83.1 s, ground water 7.7 → 3.9 s |
+| small (768) | 19.1 s | 11.6 s | ground water 12.6 → 5.2 s |
+
+Erosion is left as it was (18.5 + 47.3 s on the 8 km planet). Most of that time is `drain`, about 0.8 s an
+iteration, which floods the largest continent on one thread. To make it faster, the map would have to change:
+fewer iterations, or a drainage kept from one iteration to the next. The climate year could also take fewer,
+longer steps.
+
 ## 2026-11-12: the live air grid and the bake's year (ADR 0060, W3)
 
 Reference machine, release build, `out/.lock` held; the 4 km planet, seed 1337.
