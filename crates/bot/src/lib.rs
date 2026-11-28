@@ -1212,7 +1212,7 @@ mod tests {
         let (c, s) = local();
         tx.send(s).unwrap();
         let mut bot = Bot::new("prospector", c);
-        let step = "prospect 0 -0.5 0; follow 6; wait 0.3";
+        let step = "prospect 0 -0.5 0; follow 6; wait 1.2"; // a strike within a second of the last is not answered: the wait spans it even when follow does not walk and the server runs slow under load
         let script = format!("wait 0.5; say /playmode survival; spawn 0.25 {} 0.25; wait 0.5; say /give copper_hammer 1; hold 0; walk 0 0 0.5; wait 1; {step}; {step}; {step}; prospect 0 -0.5 0; report", h + 1.0);
         let mut out = Vec::new();
         bot.run(parse_script(&script).unwrap(), None, |l| out.push(l));
