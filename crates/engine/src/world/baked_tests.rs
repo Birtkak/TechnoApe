@@ -9,6 +9,15 @@ fn world() -> World {
     World::with_map(512, 32, 5, Some(MAP.clone()))
 }
 
+/// The same planet's map with the wind by the bands (version 14, generation 22's): under the forces (ADR 0264) this
+/// small planet's year runs 9 K colder and half as wet, with no temperate forest and no rain forest left, so the tests
+/// of the forests and the spawn rule read off it use this one.
+static MAP_BANDS: LazyLock<Arc<Map>> = LazyLock::new(|| Arc::new(Map::bake_v14(5, 512)));
+
+fn world_bands() -> World {
+    World::with_map(512, 32, 5, Some(MAP_BANDS.clone()))
+}
+
 /// The table's solve settles under its cap on the 512 planet of seed 5 too (ADR 0190; it swung there once).
 #[test]
 fn the_512_planets_table_settles() {
@@ -532,7 +541,7 @@ fn digging_a_body_out_empties_its_ledger() {
 /// patches of four by four spots where no tree grows, about one patch in eight.
 #[test]
 fn forests_have_clearings() {
-    let w = world();
+    let w = world_bands();
     let b = &w.bodies[0];
     let forest = crate::bake::life::TEMPERATE_FOREST;
     let (mut patches, mut clear) = (0, 0);
@@ -558,7 +567,7 @@ fn forests_have_clearings() {
 /// only where the year is warm, and two looks at a spot give the same tree.
 #[test]
 fn every_species_grows_in_its_biomes() {
-    let w = world();
+    let w = world_bands();
     let b = &w.bodies[0];
     let mut spots = vec![0usize; ROWS.biomes.len()];
     let mut found = std::collections::BTreeSet::new();
@@ -915,8 +924,8 @@ fn a_generation_15_spawn_stands_clear_of_the_sea() {
         let (f, i, j) = b.locate(b.spawn);
         b.first_air(b.col_height(f as u8, i as i32, j as i32)) as f64 - b.sea.unwrap()
     };
-    let at = |gen: u8| World::with_grid(512, 32, 5, Some(MAP.clone()), None, 0.0, gen);
-    let (w14, w15, w0) = (at(HILL_COUNTRY - 1), at(HILL_COUNTRY), world());
+    let at = |gen: u8| World::with_grid(512, 32, 5, Some(MAP_BANDS.clone()), None, 0.0, gen);
+    let (w14, w15, w0) = (at(HILL_COUNTRY - 1), at(HILL_COUNTRY), world_bands());
     eprintln!("first air over the sea at the spawn: generation 0 {:.3}, 14 {:.3}, 15 {:.3}", over(&w0), over(&w14), over(&w15));
     assert!(over(&w15) > 1.5, "generation 15: {}", over(&w15));
     assert!(over(&w0) < 1.5, "generation 0 keeps the old rule's beach: {}", over(&w0));
@@ -2716,3 +2725,4 @@ fn inland_cave_mouths_are_common_enough_to_find_on_foot() {
     let hill = sys.iter().filter(|s| crate::caves::CAVES.kinds[s.kind as usize].shape == crate::caves::Shape::Hill).count();
     assert!(hill as f64 >= 8.0 * m.land_km2, "{hill} hillside caves on {:.1} km2", m.land_km2);
 }
+

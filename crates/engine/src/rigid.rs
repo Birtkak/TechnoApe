@@ -35,6 +35,10 @@ const RELAX: usize = 3;
 const SUBSTEPS: usize = 4;
 const SLEEP_V: f64 = 0.05;
 const SLEEP_T: f64 = 0.5;
+/// A body whose centre stayed this close (m) to where its still spell began, and turned less than CREEP_TURN
+/// (radians) from it, is still too however it rocks: a block on a ledge buzzed at 0.1 m/s for a minute on the spot.
+const CREEP: f64 = 0.02;
+const CREEP_TURN: f64 = 0.02;
 /// A body of this many blocks or more also has the planet's lattice corners probed against it (a ridge into a
 /// ship's floor); smaller ones are held by their own points.
 const WORLD_POINTS_FROM: usize = 27;
@@ -62,6 +66,9 @@ pub struct Rigid {
     pub idle: f64,
     #[serde(skip)]
     pub shape: Option<Shape>,
+    /// Where and how turned the body was when its still spell began (`CREEP`): not kept, a load starts a spell.
+    #[serde(skip)]
+    pub rest: (DVec3, DQuat),
 }
 
 /// Alike in everything kept (the shape is worked out again from the cells).
@@ -410,7 +417,7 @@ impl Bodies {
         assert!(cells.len() <= MAX_CELLS);
         let id = self.next;
         self.next += 1;
-        let mut b = Rigid { id, dims, cells, pos, rot, v: DVec3::ZERO, w: DVec3::ZERO, debris, asleep: false, idle: 0.0, shape: None };
+        let mut b = Rigid { id, dims, cells, pos, rot, v: DVec3::ZERO, w: DVec3::ZERO, debris, asleep: false, idle: 0.0, shape: None, rest: (pos, rot) };
         b.shape();
         self.list.push(b);
         self.born.push(id);
@@ -445,7 +452,9 @@ impl Bodies {
             if b.asleep {
                 continue;
             }
-            if b.v.length() < SLEEP_V && b.w.length() * b.sh().radius.max(0.5) < SLEEP_V {
+            let slow = b.v.length() < SLEEP_V && b.w.length() * b.sh().radius.max(0.5) < SLEEP_V;
+            let on_the_spot = b.pos.distance(b.rest.0) < CREEP && b.rot.angle_between(b.rest.1) < CREEP_TURN;
+            if slow || on_the_spot {
                 b.idle += DT;
                 if b.idle > SLEEP_T {
                     b.asleep = true;
@@ -453,7 +462,7 @@ impl Bodies {
                     b.w = DVec3::ZERO;
                 }
             } else {
-                b.idle = 0.0;
+                (b.idle, b.rest) = (0.0, (b.pos, b.rot));
             }
         }
     }
@@ -861,7 +870,7 @@ mod tests {
     fn a_set_cell_keeps_the_rest_in_place_and_a_ray_finds_the_body() {
         let (dims, cells) = cube(2);
         let rot = DQuat::from_rotation_y(0.4) * DQuat::from_rotation_x(0.3);
-        let mut b = Rigid { id: 3, dims, cells, pos: DVec3::new(5.0, 6.0, 7.0), rot, v: DVec3::ZERO, w: DVec3::ZERO, debris: false, asleep: true, idle: 0.0, shape: None };
+        let mut b = Rigid { id: 3, dims, cells, pos: DVec3::new(5.0, 6.0, 7.0), rot, v: DVec3::ZERO, w: DVec3::ZERO, debris: false, asleep: true, idle: 0.0, shape: None, rest: (DVec3::new(5.0, 6.0, 7.0), rot) };
         b.shape();
         let at = |b: &Rigid, c: IVec3, lo: IVec3| b.to_world((c - lo).as_dvec3() + 0.5);
         let was: Vec<DVec3> = (0..8).map(|k| at(&b, IVec3::new(k & 1, (k >> 1) & 1, k >> 2), IVec3::ZERO)).collect();
