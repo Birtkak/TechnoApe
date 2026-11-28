@@ -96,10 +96,12 @@ impl App {
         if self.done {
             return;
         }
-        // the render scale (ADR 0272): the scene's targets made again when it changes
+        // the render scale (ADR 0272), anti-aliasing and sharpness (ADR 0276): the scene's targets made again on a change
         let pct = crate::upscale::percent(&self.args, &self.settings);
-        if self.gpu.is_some() && pct != crate::gpu::SCALE.load(Ordering::Relaxed) {
+        let post = crate::upscale::post(&self.args, &self.settings);
+        if self.gpu.is_some() && (pct, post) != (crate::gpu::SCALE.load(Ordering::Relaxed), crate::upscale::POST.load(Ordering::Relaxed)) {
             crate::gpu::SCALE.store(pct, Ordering::Relaxed);
+            crate::upscale::POST.store(post, Ordering::Relaxed);
             self.scene_targets();
         }
         while let Some(line) = self.clips.as_ref().and_then(|c| c.said.try_recv().ok()) {
