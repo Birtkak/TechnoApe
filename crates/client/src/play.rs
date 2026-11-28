@@ -1730,8 +1730,8 @@ impl App {
         }
         self.link.send(ToServer::Strike(hit));
         let m = self.world.block(hit);
-        // the drill's light: sparks (the fire itself comes with the server's word)
-        self.fx.play(fx::id(if kindle.is_some() { "sparks" } else { "knap" }), &fx::At::cell(&self.world, hit, m));
+        // the drill's light: sparks (the fire itself comes with the server's word); a till or a plant: a puff of the soil
+        self.fx.play(fx::id(if kindle.is_some() { "sparks" } else if prospect.is_none() && farm.is_some() { "place" } else { "knap" }), &fx::At::cell(&self.world, hit, m));
         self.struck_at = self.world.block_centre(hit);
         // (a till or a plant is heard as the server's edit)
         if prospect.is_none() && farm.is_none() {

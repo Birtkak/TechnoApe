@@ -69,6 +69,8 @@ struct RawRow {
     over: Vec<String>,
     #[serde(default)]
     least: Option<u16>,
+    #[serde(default)]
+    wild: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -98,6 +100,9 @@ pub struct Row {
     /// A pick-up that gives between this many and `gives`' count, by the thing's own roll (`Row::count`; a wild
     /// potato's 1 to 3); `gives`' count when the row names none.
     pub least: u16,
+    /// A wild crop (ADR ????): rolled apart from the old rows, by a hash and at a rate of its own (`wild`), so
+    /// adding one moves no other thing of any world.
+    pub wild: bool,
 }
 
 /// Reads and checks the rows: names unique, ground blocks and items that exist, a pick-up gives something and a
@@ -146,6 +151,9 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         if r.least.is_some() && !(r.kind == Kind::Pickup && (1..=most).contains(&least)) {
             return Err(format!("{who}: least is a pick-up's, 1 to its count"));
         }
+        if r.wild && r.kind != Kind::Pickup {
+            return Err(format!("{who}: wild is a pick-up's"));
+        }
         let mut looks = Vec::new();
         for (n, parts) in &r.looks {
             let mut m = 0u8;
@@ -154,7 +162,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             }
             looks.push((n.clone(), m));
         }
-        out.push(Row { name: r.name, kind: r.kind, gives, on, near: r.near, seasons, regrow, planes, looks, wades: r.wades, water: r.water, over, least });
+        out.push(Row { name: r.name, kind: r.kind, gives, on, near: r.near, seasons, regrow, planes, looks, wades: r.wades, water: r.water, over, least, wild: r.wild });
     }
     Ok(out)
 }
@@ -203,7 +211,9 @@ pub fn pick(body: &Body, seed: u64, face: u8, i: i32, j: i32, biome: u8, ground:
         return Some(t);
     }
     // a model's place rule (ADR 0097: near water, over a rock) last
-    choose(h, &[(Kind::Pickup, 1.0), (Kind::Decoration, density)], i, j, biome, ground, season, trees).filter(|t| wet_or_over(body, face, i, j, &CLUTTER[t.row]))
+    let b = crate::biomes::ROWS.biomes.get(biome as usize)?;
+    let keep = |t: &Thing| wet_or_over(body, face, i, j, &CLUTTER[t.row]);
+    wild(h, i, j, &b.clutter, ground, season, trees).filter(keep).or_else(|| choose(h, &[(Kind::Pickup, 1.0), (Kind::Decoration, density)], i, j, &b.clutter, ground, season, trees).filter(keep))
 }
 
 /// Per mineral kind (`ore::MINERALS`), the pick-up row that gives its `sample`: the row of a sample lying on
@@ -226,26 +236,51 @@ pub fn sample(body: &Body, seed: u64, face: u8, i: i32, j: i32) -> Option<Thing>
 }
 const SAMPLE_ROLL: u64 = 0x5a3b_1e00_0063;
 
+/// The wild crop on the column (ADR ????), if one is: a roll of its own (`WILD_ROLL`) over the biome's wild rows
+/// that fit the ground and the season, each at its weight, and the `near` rule. Apart from `choose`, which never
+/// counts a wild row, so listing one moved no other thing of any world.
+fn wild(h: u64, i: i32, j: i32, list: &[(usize, f32)], ground: u16, season: u8, trees: &[(i32, i32)]) -> Option<Thing> {
+    let rows = &*CLUTTER;
+    let mut u = unit(mix(h ^ WILD_ROLL));
+    let &(row, _) = list.iter().filter(|c| rows[c.0].wild && rows[c.0].on.contains(&ground) && rows[c.0].seasons >> season & 1 == 1).find(|c| {
+        u -= c.1 / 100.0;
+        u < 0.0
+    })?;
+    near_ok(&rows[row], i, j, trees).then_some(Thing { row, h })
+}
+const WILD_ROLL: u64 = 0x3c0f_a700_0284;
+
+/// A row's `near` rule on column (i, j), `trees` the trunks near it.
+fn near_ok(row: &Row, i: i32, j: i32, trees: &[(i32, i32)]) -> bool {
+    let near = || trees.iter().any(|t| (t.0 - i).abs() <= TREE && (t.1 - j).abs() <= TREE);
+    match row.near {
+        Some(Near::Tree) => near(),
+        Some(Near::Open) => !near(),
+        None => true,
+    }
+}
+
 /// The plant that grows on the column (ADR 0091), as `pick` but by its own roll at `vegetation` times the
 /// biome's weights (`VEGETATION`): neither the Clutter setting nor a seasonal model moves a plant, and a lower
 /// Vegetation setting is a subset of a higher one. A plant may stand over a model.
 #[allow(clippy::too_many_arguments)]
 pub fn plant(seed: u64, face: u8, i: i32, j: i32, biome: u8, ground: u16, season: u8, vegetation: f32, trees: &[(i32, i32)]) -> Option<Thing> {
-    choose(mix(roll(seed, face, i, j) ^ PLANT_ROLL), &[(Kind::Plant, vegetation)], i, j, biome, ground, season, trees)
+    let b = crate::biomes::ROWS.biomes.get(biome as usize)?;
+    choose(mix(roll(seed, face, i, j) ^ PLANT_ROLL), &[(Kind::Plant, vegetation)], i, j, &b.clutter, ground, season, trees)
 }
 const PLANT_ROLL: u64 = 0x91a4_7000_0091;
 
 /// One roll `h` over the biome's rows of `kinds` (each at its weight times its density, in that order) that fit
 /// the ground and the season, then which row of the kind by a second roll; the `near` rule last.
 #[allow(clippy::too_many_arguments)]
-fn choose(h: u64, kinds: &[(Kind, f32)], i: i32, j: i32, biome: u8, ground: u16, season: u8, trees: &[(i32, i32)]) -> Option<Thing> {
-    let b = crate::biomes::ROWS.biomes.get(biome as usize)?;
+fn choose(h: u64, kinds: &[(Kind, f32)], i: i32, j: i32, list: &[(usize, f32)], ground: u16, season: u8, trees: &[(i32, i32)]) -> Option<Thing> {
     let rows = &*CLUTTER;
-    let fits = |r: &Row| r.on.contains(&ground) && r.seasons >> season & 1 == 1;
+    // (a wild row is `wild`'s, never counted here)
+    let fits = |r: &Row| !r.wild && r.on.contains(&ground) && r.seasons >> season & 1 == 1;
     let mut u = unit(h);
     let mut found = None;
     for &(k, d) in kinds {
-        let w = b.clutter.iter().filter(|c| rows[c.0].kind == k && fits(&rows[c.0])).map(|c| c.1 / 100.0).sum::<f32>();
+        let w = list.iter().filter(|c| rows[c.0].kind == k && fits(&rows[c.0])).map(|c| c.1 / 100.0).sum::<f32>();
         if u < w * d {
             found = Some((k, w));
             break;
@@ -262,16 +297,11 @@ fn choose(h: u64, kinds: &[(Kind, f32)], i: i32, j: i32, biome: u8, ground: u16,
         mix(h ^ 0x5eed)
     };
     let mut v = unit(r) * w;
-    let &(row, _) = b.clutter.iter().filter(|c| rows[c.0].kind == kind && fits(&rows[c.0])).find(|c| {
+    let &(row, _) = list.iter().filter(|c| rows[c.0].kind == kind && fits(&rows[c.0])).find(|c| {
         v -= c.1 / 100.0;
         v < 0.0
     })?;
-    let near = || trees.iter().any(|t| (t.0 - i).abs() <= TREE && (t.1 - j).abs() <= TREE);
-    match rows[row].near {
-        Some(Near::Tree) if !near() => None,
-        Some(Near::Open) if near() => None,
-        _ => Some(Thing { row, h }),
-    }
+    near_ok(&rows[row], i, j, trees).then_some(Thing { row, h })
 }
 
 /// Whether row's place rule holds on column (face, i, j) (ADR 0097): near water or over one of its rocks, or it
@@ -305,24 +335,25 @@ pub fn may(seed: u64, face: u8, i: i32, j: i32, biome: u8, density: [f32; 2]) ->
 
 /// `may`'s two shares of a biome (things lying, plants): the same for every column of the biome, so the mesher
 /// sums them once a run of columns.
-fn may_shares(biome: u8, density: [f32; 2]) -> Option<(f32, f32)> {
+fn may_shares(biome: u8, density: [f32; 2]) -> Option<(f32, f32, f32)> {
     let b = crate::biomes::ROWS.biomes.get(biome as usize)?;
-    let (mut models, mut plants) = (0.0, 0.0);
+    let (mut models, mut plants, mut wild) = (0.0, 0.0, 0.0);
     for c in &b.clutter {
         match CLUTTER[c.0].kind {
+            _ if CLUTTER[c.0].wild => wild += c.1 / 100.0,
             Kind::Pickup => models += c.1 / 100.0,
             Kind::Decoration => models += c.1 / 100.0 * density[0],
             Kind::Plant => plants += c.1 / 100.0 * density[1],
         }
     }
-    Some((models, plants))
+    Some((models, plants, wild))
 }
 
 /// `may` from the biome's shares (`may_shares`).
-fn may_of(shares: Option<(f32, f32)>, seed: u64, face: u8, i: i32, j: i32) -> bool {
-    let Some((models, plants)) = shares else { return false };
+fn may_of(shares: Option<(f32, f32, f32)>, seed: u64, face: u8, i: i32, j: i32) -> bool {
+    let Some((models, plants, wild)) = shares else { return false };
     let h = roll(seed, face, i, j);
-    unit(h) < models || plants > 0.0 && unit(mix(h ^ PLANT_ROLL)) < plants
+    unit(h) < models || plants > 0.0 && unit(mix(h ^ PLANT_ROLL)) < plants || wild > 0.0 && unit(mix(h ^ WILD_ROLL)) < wild
 }
 
 /// The Vegetation setting's density of plants (few, normal, many; ADR 0091).
@@ -839,7 +870,7 @@ pub fn quads(body: &Body, key: Key, cells: &[u16; P * P * P], edits: &[(u32, u16
     let c0 = key.pos * CS - 1;
     // the last biome's shares (`may_shares`), and per column whether it has ground (0 not asked, 1 yes, 2 no):
     // a plant's neighbours ask it again
-    let mut shares: Option<(u8, Option<(f32, f32)>)> = None;
+    let mut shares: Option<(u8, Option<(f32, f32, f32)>)> = None;
     let has: [std::cell::Cell<u8>; P * P] = std::array::from_fn(|_| std::cell::Cell::new(0));
     for v in 1..=CS as usize {
         for u in 1..=CS as usize {
@@ -1562,6 +1593,22 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
             }
         }
         assert!((5..=60).contains(&found), "{found} wild potatoes a km2 of open grassland");
+        // and no other thing of a world moves: outside the wild cells, pick is the roll over the biome's rows as
+        // they were before the wild rows were listed
+        let old: Vec<(usize, f32)> = biomes[bi as usize].clutter.iter().copied().filter(|c| !rows[c.0].wild).collect();
+        assert!(old.len() < biomes[bi as usize].clutter.len());
+        let mut moved = 0;
+        for i in 0..1000 {
+            for j in 0..1000 {
+                let t = pick(body, 7, 2, i, j, bi, grass, 0, 1.0, &[]);
+                if t.is_some_and(|t| rows[t.row].wild) {
+                    continue;
+                }
+                let was = sample(body, 7, 2, i, j).or_else(|| choose(roll(7, 2, i, j), &[(Kind::Pickup, 1.0), (Kind::Decoration, 1.0)], i, j, &old, grass, 0, &[]).filter(|t| wet_or_over(body, 2, i, j, &rows[t.row])));
+                moved += (t != was) as u32;
+            }
+        }
+        assert_eq!(moved, 0, "columns whose thing the wild rows moved");
         assert!(counts[0] == 0 && counts[1..].iter().all(|&n| n > 0), "1 to 3 each: {counts:?}");
     }
 }

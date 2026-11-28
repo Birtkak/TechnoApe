@@ -35,8 +35,13 @@ const SIDES: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 
 /// Where a block that hangs (a torch, ADR 0117) is held from, as (di, dj, dl): the cell under it when that is
 /// solid, else its first solid side of +i, -i, +j, -j; None when nothing holds it. Read from the blocks alone,
-/// so the server's rule and every client's drawing (which wall it leans from) agree.
+/// so the server's rule and every client's drawing (which wall it leans from) agree. A crop (ADR ????) is held
+/// by the farmland under it alone.
 pub fn held_from(world: &World, b: Block) -> Option<(i32, i32, i32)> {
+    let m = world.block(b);
+    if crate::farm::crop_of(m).is_some() || BLOCKS.get(m).is_some_and(|d| d.name == crate::farm::DEAD) {
+        return (world.block(near(world, b, 0, 0, -1)) == BLOCKS.id(crate::farm::FARMLAND)).then_some((0, 0, -1));
+    }
     let solid = |(di, dj, dl): (i32, i32, i32)| BLOCKS.solid(world.block(near(world, b, di, dj, dl)));
     std::iter::once((0, 0, -1)).chain(SIDES.iter().map(|&(i, j)| (i, j, 0))).find(|&o| solid(o))
 }

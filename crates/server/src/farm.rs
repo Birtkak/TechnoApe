@@ -27,7 +27,10 @@ impl Server {
         let was = self.world.block(at);
         let id = c.player.id;
         let edits: Vec<(Block, u16)> = if items::tool(Some(st)).is_some_and(|t| t.tills()) {
-            if !farm::tillable(was) {
+            // (nor under a pick-up lying there, which the farmland would hide)
+            let year = engine::clutter::year(self.world.time, self.world.sky.year);
+            let lies = engine::clutter::pickup_at(&self.world, over, self.world.time).is_some_and(|th| engine::clutter::lies(&engine::clutter::CLUTTER[th.row], self.taken.get(&key(over)).copied(), year));
+            if !farm::tillable(was) || lies {
                 return;
             }
             let c = &mut self.clients[i];
@@ -42,7 +45,8 @@ impl Server {
             vec![(at, BLOCKS.id(farm::FARMLAND)), (over, AIR)]
         } else {
             let Some(crop) = ITEMS.get(st.item).and_then(|d| d.crop.as_ref()) else { return };
-            if was != BLOCKS.id(farm::FARMLAND) {
+            // (never under water, as no block that hangs is placed there)
+            if was != BLOCKS.id(farm::FARMLAND) || self.world.water_surface(self.world.block_centre(over)).is_some() {
                 return;
             }
             let c = &mut self.clients[i];
@@ -76,6 +80,10 @@ impl Server {
             let m = self.world.block(b);
             if farm::crop_of(m).is_none() {
                 self.crops.remove(&k);
+                continue;
+            }
+            // (one off its farmland, placed so in creative, waits: only farmland grows a crop)
+            if engine::fall::held_from(&self.world, b).is_none() {
                 continue;
             }
             let body = &self.world.bodies[b.body as usize];

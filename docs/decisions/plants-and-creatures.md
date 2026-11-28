@@ -331,17 +331,19 @@ A plant is a clutter row of kind `plant` (`data/clutter.toml`), a few crossed pa
   after taken, and change no terrain. A new row field `least`: a pick-up gives `least` to its count by the thing's own
   roll (1 to 3). Weights: potato 0.0025 per 100 columns in the temperate forest and the grassland; carrot 0.0025 in
   the cold forest, 0.0015 in the grassland and the tundra; on open ground (`near = "open"`), spring to autumn.
-  About 25 a km2 of open grassland (test 5 to 60). Adding them shifts about 0.1 % of those biomes' pick-up columns to
-  another row.
+  About 25 a km2 of open grassland (test 5 to 60). A row marked `wild = true` is rolled apart (review): its own
+  hash and rate first, the old roll over the old rows and weights after, so no other thing of any world moves (a
+  test holds every column outside the wild cells to the roll without them).
 - Hoes: tool kind `hoe` (no block names it: digs as bare hands). Flint hoe `["FF", " R", " S"]` at the workbench
   (hafted flint, 100 uses); copper and bronze a head over a stick, the heads cast `hoe head` from one ingot. The place
   button (`ToServer::Strike`, no new message) on dirt or a grass over dirt with the cell over it air makes `farmland`
   (id 300, dug gives dirt) and wears a use (none in creative); the cell over it is written air too, hiding the
-  generated clutter there.
+  generated clutter there; refused where a pick-up lies (it would be lost).
 - Planting: a crop's item struck on farmland with the cell over it air puts its first stage there, one used in
-  survival. The client farms before it eats: a potato aimed at farmland is planted, elsewhere eaten.
-- Growth: every stage is a block (ids 301-308, and `dead crop` 309), not solid, `hangs` (knocked off with its
-  farmland, dropping as broken). The server keeps the crops' cells (`Server::crops`, not saved: a load finds them
+  survival; never under water. The client farms before it eats: a potato aimed at farmland is planted, elsewhere eaten.
+- Growth: every stage is a block (ids 301-308, and `dead crop` 309), not solid, `hangs` and held by the farmland
+  under it alone (`fall::held_from`; a wall beside it holds nothing): knocked off with its farmland, dropping as
+  broken; one off farmland (creative) does not grow. The server keeps the crops' cells (`Server::crops`, not saved: a load finds them
   among the edits) and every 10 s looks at each: air out of its range (the look-at panel's `block_temp`, with the
   day's swing) makes it `dead crop`; in its season (`clutter::season` at the cell) a stage on with chance 10/900, so
   three stages take about 1.5 days (a day 1800 s); else it waits. The roll is a hash of the seed, the cell and the

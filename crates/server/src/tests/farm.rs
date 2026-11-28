@@ -188,3 +188,86 @@ fn a_save_keeps_a_crops_stage_and_it_grows_on_after_the_load() {
     looks(&mut back, at, 0, 2000);
     assert_eq!(back.world.block(at), stages[3], "and it grows on");
 }
+
+/// Review: no crop is planted under water, where no block that hangs is placed either.
+#[test]
+fn a_crop_is_never_planted_under_water() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let b = &s.world.bodies[0];
+    let sea = b.layer_r(b.sea.unwrap());
+    let d = (0..20000)
+        .map(|k| {
+            let z = 1.0 - (k as f64 + 0.5) / 10000.0;
+            let a = k as f64 * 2.399963;
+            let r = (1.0 - z * z).sqrt();
+            DVec3::new(r * a.cos(), r * a.sin(), z)
+        })
+        .find(|d| b.height(*d) < sea - 4.0)
+        .expect("a sea");
+    let wet = s.world.block_at(b.centre + d * (sea - 1.5));
+    assert!(s.world.water_surface(s.world.block_centre(wet)).is_some(), "the cell is under water");
+    let floor = Block { pos: wet.pos - glam::IVec3::Z, ..wet };
+    s.world.set_block(floor, BLOCKS.id(farm::FARMLAND));
+    l.send(ToServer::Move { pos: (s.world.block_centre(wet) + d * 2.0).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    use_on(&mut s, l, "potato", floor);
+    assert_eq!((s.world.block(wet), items::count(&s.clients[0].slots, ITEMS.named("potato").unwrap())), (AIR, 1), "nothing planted, nothing used");
+}
+
+/// Review: a crop stands on its farmland alone, a wall beside it holds nothing; the farmland dug, the crop
+/// drops as a dug one does (unripe: the one planted).
+#[test]
+fn a_crop_whose_farmland_goes_drops_even_beside_a_wall() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let cell = over_grass(&mut s, l);
+    let potato = ITEMS.named("potato").unwrap();
+    use_on(&mut s, l, "flint hoe", cell);
+    use_on(&mut s, l, "potato", cell);
+    let at = up(cell);
+    assert!(farm::crop_of(s.world.block(at)).is_some());
+    s.world.set_block(Block { pos: at.pos + glam::IVec3::X, ..at }, BLOCKS.id("stone"));
+    let before = found(&s, potato);
+    l.send(ToServer::Creative(true));
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(cell), material: AIR });
+    s.tick();
+    assert_eq!((s.world.block(at), found(&s, potato)), (AIR, before + 1), "knocked off as its seed");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
+/// Review: a hoe does not till under a pick-up lying there (it would be lost); nothing wears.
+#[test]
+fn a_hoe_does_not_till_under_a_pick_up() {
+    // (the old noise land lays nothing: the baked map, as the take's tests have it)
+    let (tx, rx) = channel();
+    let mut s = Server::baked(1536, 32, 7, rx);
+    let (l, sv) = engine::net::local();
+    tx.send(sv).unwrap();
+    s.tick();
+    let l = &l;
+    let b = &s.world.bodies[0];
+    let (f, si, sj) = b.locate(b.spawn);
+    let (f, si, sj) = (f as u8, si as i32, sj as i32);
+    let mut any = 0;
+    let at = (-80..=80)
+        .flat_map(|a| (-80..=80).map(move |c| (si + a, sj + c)))
+        .find_map(|(i, j)| {
+            let tile = b.tile(f, 0, i.div_euclid(engine::world::CS), j.div_euclid(engine::world::CS));
+            let (z, _, _) = engine::clutter::ground(b, &tile, f, i, j)?;
+            let at = Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z) };
+            engine::clutter::pickup_at(&s.world, at, s.world.time)?;
+            any += 1;
+            farm::tillable(s.world.block(Block { pos: at.pos - glam::IVec3::Z, ..at })).then_some(at)
+        });
+    let at = at.unwrap_or_else(|| panic!("a pick-up on grass or dirt ({any} pick-ups on other ground)"));
+    let d = b.dir(at.face as usize, at.pos.x as f64 + 0.5, at.pos.y as f64 + 0.5);
+    let pos = s.world.block_centre(at) + d * 1.5 + d.any_orthonormal_vector() * 1.5;
+    l.send(ToServer::Move { pos: pos.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let ground = Block { pos: at.pos - glam::IVec3::Z, ..at };
+    let was = s.world.block(ground);
+    let k = use_on(&mut s, l, "flint hoe", ground);
+    assert_eq!((s.world.block(ground), s.clients[0].slots[k].unwrap().payload), (was, 0), "not tilled, not worn");
+    assert!(engine::clutter::pickup_at(&s.world, at, s.world.time).is_some(), "it still lies there");
+}
