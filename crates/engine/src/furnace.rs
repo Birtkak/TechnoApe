@@ -359,8 +359,12 @@ mod tests {
             let m = crate::recipes::mass;
             assert!((m(id(n)) - (ingots as f64 * m(id("iron ingot")) + count("stick") as f64 * m(id("stick")))).abs() < 1e-9, "{n} weighs what made it");
         }
-        let deep = crate::blocks::BLOCKS.get(crate::blocks::BLOCKS.id("bridgmanite")).unwrap();
-        assert!(tool("iron pick").takes(deep) && !bronze.takes(deep));
+        // the lower mantle and the core stay out of reach: core mining is a late megaproject (draining it weakens
+        // the planet's field), so they wait for a grade 4 tool
+        for n in ["bridgmanite", "iron-nickel"] {
+            let deep = crate::blocks::BLOCKS.get(crate::blocks::BLOCKS.id(n)).unwrap();
+            assert!(!tool("iron pick").takes(deep) && deep.grade > 3 && deep.later, "{n}");
+        }
     }
 
     fn with(slots: [(usize, &str, u16); 2]) -> Furnace {

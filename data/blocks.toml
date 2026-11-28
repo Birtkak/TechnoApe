@@ -658,14 +658,15 @@ colour3 = [0.22, 0.32, 0.55]
 size = 2
 amount = 0.4
 
-# bridgmanite: the lower mantle down to its floor; dark brown. Grade 3 (an iron pick, the bloomery's), so the
-# lower mantle waits for the iron age.
+# bridgmanite: the lower mantle down to its floor; dark brown. Grade 4, above iron's (ADR ????): core mining is a
+# late megaproject (draining the core weakens the planet's field), so no tool takes it yet (`later`).
 [[block]]
 id = 60
 name = "bridgmanite"
 hardness = 15.0
 tool = "pick"
-grade = 3
+grade = 4
+later = true
 rubble = 193
 stack = 16
 colour = [0.22, 0.15, 0.10]
@@ -1000,7 +1001,9 @@ id = 204
 name = "iron-nickel"
 hardness = 20.0
 tool = "pick"
-grade = 3
+# grade 4, above iron's: the core waits for its late megaproject (ADR ????)
+grade = 4
+later = true
 rubble = 184
 stack = 16
 sound = "metal"

@@ -433,7 +433,10 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
   out: no bloom, no hammering, no bellows.
 - Iron tools: iron does not melt at 1400 C (1538 C), so nothing is cast; ingots over sticks at the workbench make
   the whole tool: pick 3 ingots, axe 3, shovel 1, knife 2, hammer 5. Material `iron`: speed 6.5, grade 3, 800
-  uses, prospect 40 (bronze 5.0, 2, 400, 32). Grade 3 takes bridgmanite and iron-nickel, which lose `later`.
+  uses, prospect 40 (bronze 5.0, 2, 400, 32).
+- The call at review (2026-11-28): an iron pick does not dig the lower mantle or the core. Bridgmanite and
+  iron-nickel go up to grade 4 and keep `later`: core mining is a late megaproject, and draining the core
+  weakens the planet's field.
 - Replaces: progression.md's and crafting.md's bloom to hammer and shaft bellows (the design docs are amended).
 - Open: steel and the blast furnace (1600 C); the bloomery's model.
 
@@ -659,6 +662,7 @@ Replaces: 0240's card in the dock, its tabs, pages and Fill button, its station 
   the bloomery on charcoal (ADR ????).
 - 0141's Open "the bloomery ... another `[[furnace]]` row and window plus rows (nothing built)": built, on the
   crucible's window (ADR ????).
+- 0110's iron-nickel at grade 3 (and bridgmanite's, an iron pick's): both grade 4, out of iron's reach (ADR ????).
 
 - 0074's "a stack is 64 for every block": rock, rubble, ore and gossan stack 16 (0093).
 - 0039's hotbar and "looking at" cubes drawing "8 x 8 noise in the block's colour only": they take the top's and side's
