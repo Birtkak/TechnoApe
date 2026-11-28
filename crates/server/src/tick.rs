@@ -449,6 +449,8 @@ impl Server {
             self.died(&line);
             self.say(line);
         }
+        // the fires: what caught, burnt out or was put out, as this tick's edits (fire that spreads, ADR 0286)
+        self.burn(&mut changed);
         // meteorites that strike this tick (ADR 0230): the crater's edits are the tick's, its ejecta bodies
         let due: Vec<_> = self.meteors.iter().filter(|m| m.3 <= self.tick).cloned().collect();
         self.meteors.retain(|m| m.3 > self.tick);
@@ -1115,10 +1117,12 @@ fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, s
     // volcano's, generated or stored, or poured) by the same rule
     let feet = world.block_at(c.phys.pos);
     let metal = feet.pos.z == 0 && world.bodies[feet.body as usize].core.is_some() && !BLOCKS.solid(world.block(feet));
-    let hot = if metal { Some("the liquid metal") } else { world.lava_at(c.phys.pos).then_some("lava") };
+    // and, more slowly, feet in or on a burning cell (fire that spreads, ADR 0286)
+    let alight = [feet, world.block_at(c.phys.pos - up * 0.3)].iter().any(|b| world.block(*b) == engine::fire::id());
+    let hot = if metal { Some("the liquid metal") } else if world.lava_at(c.phys.pos) { Some("lava") } else { alight.then_some("fire") };
     if let Some(what) = hot {
         c.burn += 1;
-        if c.burn >= vitals::BURN {
+        if c.burn >= if what == "fire" { vitals::FIRE_BURN } else { vitals::BURN } {
             c.burn = 0;
             if c.vitals.hurt(1, || format!("{name} burned in {what}")) {
                 deaths.extend(c.vitals.dead.clone());

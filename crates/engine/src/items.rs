@@ -210,9 +210,10 @@ impl Tool {
         d.tool.is_some() && self.kind.as_ref().is_none_or(|k| d.tool.as_ref() == Some(k))
     }
 
-    /// It takes block `d` whole when `d` is not loose: the right kind, of at least its grade.
+    /// It takes block `d` whole when `d` is not loose: the right kind, of at least its grade. A flame that is not
+    /// loose (a burning cell, fire that spreads) is never taken: digging it puts it out.
     pub fn takes(&self, d: &crate::blocks::Def) -> bool {
-        self.fits(d) && self.grade >= d.grade
+        self.fits(d) && self.grade >= d.grade && !d.flame
     }
 }
 

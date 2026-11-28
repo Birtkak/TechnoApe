@@ -182,6 +182,11 @@ impl Server {
         // a fire tool lights a fire (ADR 0283), in creative too (`Client::tool` is survival's only)
         let c = &self.clients[i];
         if items::tool(c.slots.get(c.hand as usize).copied().flatten()).is_some_and(|t| t.kindles()) {
+            // on a block that burns and is no furnace it sets the block alight (fire that spreads, ADR 0286)
+            let m = self.world.block(at);
+            if engine::recipes::RECIPES.furnace(m).is_none() && engine::fire::catches(m) > 0.0 {
+                return self.strike_alight(i, at);
+            }
             return self.kindle(i, at);
         }
         let tick = self.tick;

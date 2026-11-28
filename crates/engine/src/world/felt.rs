@@ -178,6 +178,10 @@ impl World {
                     return Some((f.top as f64, FLAME_EPS));
                 }
             }
+            // a burning cell's flame (fire that spreads, ADR 0286)
+            if let Some(t) = BLOCKS.get(m).map(|d| d.radiates).filter(|&t| t > 0.0) {
+                return Some((t as f64, FLAME_EPS));
+            }
             if BLOCKS.solid(m) {
                 if BLOCKS.opaque(m) {
                     return None;

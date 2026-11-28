@@ -121,6 +121,8 @@ impl Server {
             gas: Default::default(),
             gas_sources: Vec::new(),
             gas_sent: false,
+            burning: Default::default(),
+            lit: Vec::new(),
             tiles_asked: Default::default(),
             events: Vec::new(),
             loads: Default::default(),

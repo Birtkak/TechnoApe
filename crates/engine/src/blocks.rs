@@ -128,6 +128,13 @@ struct Raw {
     above: Option<String>,
     #[serde(default)]
     seat: bool,
+    #[serde(default)]
+    burns: f32,
+    #[serde(default)]
+    catches: f32,
+    ash: Option<String>,
+    #[serde(default)]
+    radiates: f32,
     /// The tooltip's lines under its name (`items::tip_line`).
     #[serde(default)]
     tip: Vec<String>,
@@ -332,6 +339,14 @@ pub struct Def {
     pub seat: bool,
     /// The tooltip's lines under its name, each plain or `colour: text` (`items::tip_line`).
     pub tip: Vec<String>,
+    /// Seconds a cell of it burns once alight (fire that spreads, `fire`), 0: it does not burn.
+    pub burns: f32,
+    /// The chance a second that a burning neighbour beside it sets it alight (0..1; more upwards, downwind).
+    pub catches: f32,
+    /// What a cell of it leaves when it has burnt out (ash for a log); None: air.
+    pub ash: Option<u16>,
+    /// The temperature its flame radiates at, C, to the felt temperature's rays (the fire block); 0: none.
+    pub radiates: f32,
 }
 
 /// The windows a block may open: the workbench's (the inventory with the 3 x 3 grid) and a furnace's (its
@@ -475,7 +490,10 @@ impl Registry {
             if r.holds.as_ref().is_some_and(|h| !(h.1 > 0.0 && h.1 <= 1.0) || !r.loose) {
                 return Err(format!("block '{}': holds is for a loose block, with a chance over 0 and at most 1", r.name));
             }
-            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, above: None, below: None, seat: r.seat, tip: r.tip.clone() };
+            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, above: None, below: None, seat: r.seat, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates };
+            if !(0.0..=600.0).contains(&r.burns) || !(0.0..=1.0).contains(&r.catches) || (r.burns > 0.0) != (r.catches > 0.0) || r.ash.is_some() && r.burns == 0.0 || r.radiates < 0.0 {
+                return Err(format!("block '{}': burns 0..600 s and catches 0..1 together, ash only on a block that burns", r.name));
+            }
             if r.window.as_ref().is_some_and(|w| !WINDOWS.contains(&w.as_str()) || !r.solid || r.falls) {
                 return Err(format!("block '{}': window is one of {WINDOWS:?}, on a solid block that does not fall", r.name));
             }
@@ -501,7 +519,7 @@ impl Registry {
                 None => Ok(None),
                 Some(n) => f.block.iter().find(|o| &o.name == n).map(|o| Some(o.id)).ok_or(format!("block '{}': no block '{n}'", r.name)),
             };
-            let (opens, drops, above) = (id(&r.opens)?, id(&r.drops)?, id(&r.above)?);
+            let (opens, drops, above, ash) = (id(&r.opens)?, id(&r.drops)?, id(&r.above)?, id(&r.ash)?);
             if let Some(o) = opens {
                 let back = f.block.iter().find(|x| x.id == o).and_then(|x| x.opens.as_deref());
                 if o == r.id || back != Some(r.name.as_str()) || r.window.is_some() {
@@ -512,7 +530,7 @@ impl Registry {
                 return Err(format!("block '{}': above names itself", r.name));
             }
             let d = defs[r.id as usize].as_mut().unwrap();
-            (d.opens, d.drops, d.above) = (opens, drops, above);
+            (d.opens, d.drops, d.above, d.ash) = (opens, drops, above, ash);
             if let Some(a) = above {
                 defs[a as usize].as_mut().unwrap().below = Some(r.id);
             }
@@ -716,7 +734,7 @@ holds = [\"flint\", 1.5]
     #[test]
     fn leaves_shrub_and_reed_are_cutout() {
         for d in BLOCKS.placeable().filter(|d| !d.name.ends_with("glass")) {
-            let plant = d.name.ends_with("leaves") || ["shrub", "reed", "torch"].contains(&d.name.as_str());
+            let plant = d.name.ends_with("leaves") || ["shrub", "reed", "torch", "fire"].contains(&d.name.as_str());
             assert_eq!(d.see == See::Cutout, plant, "{}", d.name);
             assert_eq!(BLOCKS.opaque(d.id), !plant, "{}", d.name);
         }

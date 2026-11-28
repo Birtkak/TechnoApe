@@ -729,6 +729,48 @@ struct P {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Handle(pub u32);
 
+/// Burning cells that play the fire's flames (fire that spreads, ADR 0286).
+pub const BURNING_FX: usize = 16;
+/// Within this many metres of the camera.
+pub const BURNING_M: f64 = 64.0;
+
+/// The fire's flames and smoke on the `BURNING_FX` burning cells nearest the camera, chosen again once a second
+/// from the cells that give light (`World::lights`), so a forest fire is not an emitter a cell; the others glow.
+#[derive(Default)]
+pub struct Burning {
+    shown: Vec<(Block, Handle)>,
+    at: f64,
+}
+
+impl Burning {
+    pub fn step(&mut self, fx: &mut Fx, world: &World, eye: DVec3, now: f64) {
+        if now - self.at < 1.0 && now >= self.at {
+            return;
+        }
+        self.at = now;
+        let fire = engine::fire::id();
+        let mut near: Vec<(f64, Block)> = world.lights.keys().filter(|b| world.block(**b) == fire).map(|b| (world.block_centre(*b).distance(eye), *b)).filter(|(d, _)| *d < BURNING_M).collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        near.truncate(BURNING_FX);
+        self.shown.retain(|(b, h)| {
+            let keep = near.iter().any(|(_, n)| n == b);
+            if !keep {
+                fx.stop(*h);
+            }
+            keep
+        });
+        for (_, b) in near {
+            if self.shown.iter().all(|(s, _)| *s != b) {
+                // on the floor of the cell over it: the flames rise off its top
+                if let Some(h) = fx.start("fire", &At::floor_of(world, Block { pos: b.pos + IVec3::Z, ..b })) {
+                    fx.unlit(h);
+                    self.shown.push((b, h));
+                }
+            }
+        }
+    }
+}
+
 struct Emitter {
     handle: u32,
     row: u16,
