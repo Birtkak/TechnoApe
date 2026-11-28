@@ -290,12 +290,21 @@ heat is at or above what that job needs.
 | A stick | 8 s | 700 °C, too cool for copper |
 | A log | 40 s | 1,150 °C |
 | A coal lump | 80 s | 1,300 °C |
+| Charcoal | 30 s | 1,450 °C, the one fuel for iron |
 
 A **campfire** (two stones, two sticks) tops out at 600 °C. That is enough to cook meat at 150 °C and to warm
 you through the felt temperature. A clay **crucible** reaches 1,100 °C, enough to melt copper at 1,085 °C and
 cast it into tool heads. Tin and bronze follow.
 
-**Coming:** the bloomery, kiln and blast furnace, fire that spreads from block to block (it is designed:
+A fire's fuel waits until it is lit: a **bow drill** used on it catches a spark in **tinder** (two plant fibre).
+Once lit it lights each next fuel itself while its embers are warm; burnt out and cold, it must be lit again.
+A log put in a lit fire as work, not fuel, chars at 400 °C into two **charcoal**, the hottest fuel.
+
+A **bloomery** (clay over stone) reaches 1,400 °C, and only charcoal's fire takes it there. Bog iron, haematite
+or iron pebbles come out as iron ingots; iron never melts in it (1,538 °C), so iron tools are made at the
+workbench, not cast.
+
+**Coming:** the kiln and blast furnace, fire that spreads from block to block (it is designed:
 about a minute a block of dry wood, and a forest can burn down), and rain that puts fires out. Depth:
 [`decisions/items-and-crafting.md`](decisions/items-and-crafting.md).
 

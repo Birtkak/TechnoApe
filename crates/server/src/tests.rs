@@ -4475,7 +4475,7 @@ fn furnace_of(s: &Server, at: Block) -> engine::furnace::Furnace {
 }
 
 /// Player i takes a bow drill in hand (given one, and a tinder when `tinder`) and strikes it on the furnace at `at`
-/// (ADR ????); returns the drill's slot.
+/// (ADR 0283); returns the drill's slot.
 fn light(s: &mut Server, l: &Link<ToServer, ToClient>, i: usize, at: Block, tinder: bool) -> usize {
     let drill = ITEMS.named("bow drill").unwrap();
     if !s.clients[i].slots.iter().flatten().any(|t| t.item == drill) {
@@ -4492,7 +4492,7 @@ fn light(s: &mut Server, l: &Link<ToServer, ToClient>, i: usize, at: Block, tind
     k
 }
 
-/// ADR ????: fuel in a campfire waits unlit; the bow drill struck on it without tinder does nothing; with a tinder in
+/// ADR 0283: fuel in a campfire waits unlit; the bow drill struck on it without tinder does nothing; with a tinder in
 /// the pack it lights at one strike, the tinder used and the drill a use worn, the world told; tinder lying in the
 /// fuel slot lights without one in the pack. The ledger is exact throughout.
 #[test]
@@ -4527,7 +4527,7 @@ fn a_bow_drill_lights_a_campfire_with_tinder_and_wears() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
-/// ADR ???? (the review): a creative player lights a fire with the drill as well, and the drill does not wear; a
+/// ADR 0283 (the review): a creative player lights a fire with the drill as well, and the drill does not wear; a
 /// spectator's strike lights nothing.
 #[test]
 fn a_creative_player_lights_a_campfire_without_wear_and_a_spectator_cannot() {

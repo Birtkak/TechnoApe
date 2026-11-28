@@ -854,7 +854,7 @@ see = \"glass\"
     #[test]
     fn the_workbench_opens_its_window_and_other_windows_are_refused() {
         let with: Vec<(&str, &str)> = BLOCKS.placeable().filter_map(|d| Some((d.name.as_str(), d.window.as_deref()?))).collect();
-        assert_eq!(with, [("workbench", "workbench"), ("crucible", "crucible"), ("campfire", "crucible"), ("chest", "chest")]);
+        assert_eq!(with, [("workbench", "workbench"), ("crucible", "crucible"), ("campfire", "crucible"), ("chest", "chest"), ("bloomery", "crucible")]);
         let b = BLOCKS.get(BLOCKS.id("workbench")).unwrap();
         assert!(b.solid && b.loose && !b.falls && b.tool.as_deref() == Some("axe") && !crate::items::knaps(b));
         // the crucible (ADR 0141): loose, so hands take it back; no knapping on it

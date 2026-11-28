@@ -406,14 +406,14 @@ name = "clay mould"
 stack = 16
 look = "clay"
 
-# Fire-making (ADR ????): a fire's fuel waits unlit until a spark lights it. Tinder (two plant fibre rubbed into a
+# Fire-making (ADR 0283): a fire's fuel waits unlit until a spark lights it. Tinder (two plant fibre rubbed into a
 # nest, by hand) catches the spark; it is also a fuel (data/recipes.toml), so it may lie in the fire's fuel slot.
 [[item]]
 name = "tinder"
 look = "grass"
 tip = ["A dry nest of fibre that catches a spark", "yellow: With a bow drill, lights a fire"]
 
-# The bow drill (ADR ????): a fire tool (`tool = "fire"` digs nothing faster), sticks and a fibre cord by hand.
+# The bow drill (ADR 0283): a fire tool (`tool = "fire"` digs nothing faster), sticks and a fibre cord by hand.
 # The place button on a fire with fuel lights it, using one tinder from the fuel slot or the pack and a use.
 [[material]]
 name = "drill wood"
@@ -428,6 +428,69 @@ look = "log"
 tool = "fire"
 head = "drill wood"
 tip = ["A bow, a spindle and a hearth board", "yellow: Use it on a fire with fuel and tinder to light it"]
+
+# Charcoal (ADR 0284): a log worked in a lit fire (the campfire or any furnace) at 400 C turns into two. A fuel
+# hotter than coal, the bloomery's (data/recipes.toml).
+[[item]]
+name = "charcoal"
+mass = 0.5
+look = "coal"
+tip = ["Wood burnt without air", "yellow: Burns hot enough for a bloomery's iron"]
+
+# Iron (ADR 0284): the bloomery gives ingots straight from bog iron, haematite rubble or iron pebbles on charcoal
+# at 1400 C. Iron does not melt there (1538 C), so its tools are not cast: ingots and sticks at the workbench.
+# shortcut: drawn in haematite's colours until their models are painted.
+[[material]]
+name = "iron"
+speed = 6.5
+grade = 3
+uses = 800
+prospect = 40
+
+[[item]]
+name = "iron ingot"
+mass = 1.0
+look = "hematite"
+
+[[item]]
+name = "iron pick"
+stack = 1
+look = "hematite"
+tool = "pick"
+head = "iron"
+leaves = "stick"
+
+[[item]]
+name = "iron axe"
+stack = 1
+look = "hematite"
+tool = "axe"
+head = "iron"
+leaves = "stick"
+
+[[item]]
+name = "iron shovel"
+stack = 1
+look = "hematite"
+tool = "shovel"
+head = "iron"
+leaves = "stick"
+
+[[item]]
+name = "iron knife"
+stack = 1
+look = "hematite"
+tool = "knife"
+head = "iron"
+leaves = "stick"
+
+[[item]]
+name = "iron hammer"
+stack = 1
+look = "hematite"
+tool = "hammer"
+head = "iron"
+leaves = "stick"
 
 # Simple farming (ADR ????; crates/engine/src/farm.rs). A crop is its own seed, as in Minecraft: food eaten, or
 # planted with the place button on farmland. `crop`: the blocks of its growth, the last ripe (`stages`), the seasons
