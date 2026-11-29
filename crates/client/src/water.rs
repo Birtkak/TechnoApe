@@ -212,6 +212,11 @@ impl WaterMesh {
             let (cp, cq) = (cs(false), cs(true));
             let info = info | glow(world, &g, c);
             out.push(WQuad { i, j, info, t0, prev: cp, cur: cq });
+            // a film (thinner than what the sim spreads, `liquid::MIN`; the sim leaves one on a ledge) stands over
+            // nothing: its sides would be a fall from it down to the floor beside, drawn and sprayed for good
+            if q - fl < engine::liquid::MIN as f32 / U as f32 {
+                continue;
+            }
             // sides: toward -i, +i, -j, +j, over the two corners of that edge
             for (kind, (di, dj), (a, b)) in [(1u32, (-1, 0), (0, 3)), (2, (1, 0), (1, 2)), (3, (0, -1), (0, 1)), (4, (0, 1), (3, 2))] {
                 let below = match at(i + di, j + dj, fl, ceil) {
@@ -594,6 +599,28 @@ mod tests {
         w.water.set_tile(c.tile(), &[]);
         m.update(&w, &[c.tile()], 3.0);
         assert!(m.all.is_empty());
+    }
+
+    /// The film the sim leaves on a ledge (`liquid::water_runs_off_a_ledge`; bug 2026-11-28_22-36-24: 2 units on a
+    /// block's top for days) is no waterfall: no side down to the lower floor beside it, so no sheet and no spray.
+    #[test]
+    fn a_film_on_a_ledge_draws_no_fall() {
+        use engine::liquid::Ground;
+        let mut w = World::new(256, 512, 1);
+        let n = w.bodies[0].n / TILE;
+        let (c, floor) = {
+            let g = w.ground();
+            let dry = |t: Col| tile_cols(t).all(|c| { let (lo, hi) = g.generated(c); lo >= hi });
+            let t = (0..n * n).map(|k| Col::new(0, 2, k % n, k / n)).find(|&t| dry(t)).expect("a dry tile");
+            let c = Col::new(0, 2, t.i() * TILE + 8, t.j() * TILE + 8);
+            (c, g.gaps(c).last().unwrap().0)
+        };
+        w.water.set_column(&(c, vec![(floor, OPEN, 2)]));
+        w.water.set_column(&(Col::new(0, 2, c.i() + 1, c.j()), vec![(floor - 3, OPEN, 0)]));
+        let mut m = WaterMesh::default();
+        m.update(&w, &[c.tile()], 1.0);
+        let sides: Vec<_> = m.all.iter().filter(|q| q.info >> 7 != 0).map(|q| q.cur).collect();
+        assert!(sides.is_empty(), "a film of 2 units drawn as a fall: {sides:?}");
     }
 
     /// A re-meshed tile with as many quads as before is rewritten in place, its range alone to upload; any

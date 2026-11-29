@@ -7,6 +7,8 @@ pub struct Replayed {
     pub checks: u64,
     /// The first checkpoint that disagreed: (tick, recorded hash, replayed hash).
     pub diverged: Option<(u64, u64, u64)>,
+    /// Every tick over SLOW_MS, with its parts.
+    pub slow: Vec<(u64, Lap)>,
 }
 
 /// Deletes all but the newest `keep` of singleplayer's own recordings in `dir` (`play-<unix s>.rec`, as the
@@ -95,10 +97,11 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
     }
     let mut links: HashMap<u32, Link<ToServer, ToClient>> = HashMap::new();
     let until = until.unwrap_or(u64::MAX);
-    let mut r = Replayed { server: s, checks: 0, diverged: None };
-    let run_to = |s: &mut Server, links: &HashMap<u32, Link<ToServer, ToClient>>, t: u64| {
+    let mut r = Replayed { server: s, checks: 0, diverged: None, slow: Vec::new() };
+    let run_to = |s: &mut Server, slow: &mut Vec<(u64, Lap)>, links: &HashMap<u32, Link<ToServer, ToClient>>, t: u64| {
         while s.tick < t.min(until) {
             s.tick();
+            slow.extend(s.slow.drain(..));
             for l in links.values() {
                 while let Recv::Msg(_) = l.try_recv() {}
             }
@@ -110,7 +113,7 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
             Ev::Lazy => continue,
             Ev::Start { .. } | Ev::Start21 { .. } | Ev::Loaded(_) | Ev::Loaded21(_) | Ev::Herds(_) | Ev::Tails(_) | Ev::Mantle | Ev::Gen(_) => return Err(std::io::Error::other("a Start, Loaded, Herds or Mantle past the start")),
         };
-        run_to(&mut r.server, &links, t);
+        run_to(&mut r.server, &mut r.slow, &links, t);
         if r.server.tick >= until {
             break;
         }
@@ -142,7 +145,7 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
         }
     }
     if until != u64::MAX && r.diverged.is_none() {
-        run_to(&mut r.server, &links, until);
+        run_to(&mut r.server, &mut r.slow, &links, until);
     }
     Ok(r)
 }

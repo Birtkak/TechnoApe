@@ -828,9 +828,10 @@ fn piles_and_slots_are_saved_and_old_counts_overflow_to_the_feet() {
     let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
     assert_eq!((back.snapshot(), back.piles.len()), (s.snapshot(), 1));
     let mut old = s.snapshot();
-    old.players[0].slots = items::from_counts(&[(BLOCKS.id("snow"), 64 * 10 + 1)]);
+    old.players[0].slots = items::from_counts(&[(BLOCKS.id("snow"), 64 * 27 + 1)]);
     let back = Server::from_save(old, channel().1);
-    assert_eq!(held(&back.absent["ape"].slots), vec![(BLOCKS.id("snow"), 64 * 9)]);
+    // (the hotbar and the ape's own two rows, ADR 0288)
+    assert_eq!(held(&back.absent["ape"].slots), vec![(BLOCKS.id("snow"), 64 * 27)]);
     assert_eq!(back.piles.len(), 2, "the throw's and the overflow's");
     assert!(back.item_ledger().is_empty());
     // exactly 37 stacks, as many as the ape has slots, and a stack over its size (a smaller `stack` in
@@ -840,10 +841,10 @@ fn piles_and_slots_are_saved_and_old_counts_overflow_to_the_feet() {
     old.players[0].slots[0] = Some(Stack::new(BLOCKS.id("snow"), 100));
     let back = Server::from_save(old, channel().1);
     assert!(items::ape_fits(&back.absent["ape"].slots));
-    assert_eq!(held(&back.absent["ape"].slots), vec![(BLOCKS.id("snow"), 64 * 9)]);
+    assert_eq!(held(&back.absent["ape"].slots), vec![(BLOCKS.id("snow"), 64 * 27)]);
     assert!(back.item_ledger().is_empty());
     let n: u32 = back.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|s| s.item == BLOCKS.id("snow")).map(|s| s.n as u32).sum();
-    assert_eq!(n, 64 * 36 + 100 - 64 * 9, "the rest at its feet");
+    assert_eq!(n, 64 * 36 + 100 - 64 * 27, "the rest at its feet");
 }
 
 #[test]
@@ -1012,37 +1013,22 @@ fn a_survival_dig_leaves_rock_as_rubble_and_digging_that_takes_it() {
     assert_eq!(s.world.block(deeper), AIR);
 }
 
-/// Knapping by doing (ADR 0110): flint in hand struck on hard rock; strikes on soil count nothing, strikes
-/// closer than `KNAP_WAIT_S` count once, and the fourth that counts makes one flint a hand axe.
+/// Knapping is retired (the hand axe is a recipe): flint struck on hard rock stays flint, however often.
 #[test]
-fn flint_struck_four_times_on_rock_becomes_a_hand_axe() {
+fn flint_struck_on_rock_stays_flint() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
     let cell = over_dirt(&mut s, l);
-    let (flint, axe) = (ITEMS.named("flint").unwrap(), ITEMS.named("hand axe").unwrap());
+    let flint = ITEMS.named("flint").unwrap();
     l.send(ToServer::Chat("/give flint 2".into()));
     l.send(ToServer::Hand(0));
     s.tick();
-    let strike = |s: &mut Server, n: usize, secs: f32| {
-        for _ in 0..n {
-            l.send(ToServer::Strike(cell));
-            wait(s, secs);
-        }
-    };
-    strike(&mut s, 6, 0.5);
-    assert_eq!(held(&s.clients[0].slots), vec![(flint, 2)], "soil knaps nothing");
     s.world.set_block(cell, BLOCKS.id("granite"));
-    // eight strikes in 0.8 s count as two
-    strike(&mut s, 8, 0.1);
-    assert_eq!(held(&s.clients[0].slots), vec![(flint, 2)], "the wait between strikes holds");
-    strike(&mut s, 2, 0.5);
-    assert_eq!(held(&s.clients[0].slots), vec![(flint, 1), (axe, 1)]);
-    assert_eq!(items::left(s.clients[0].slots.iter().flatten().copied().find(|x| x.item == axe)), Some(ITEMS.get(axe).unwrap().tool.as_ref().unwrap().uses));
-    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
-    // creative knaps nothing
-    l.send(ToServer::Creative(true));
-    strike(&mut s, 5, 0.5);
-    assert_eq!(held(&s.clients[0].slots), vec![(flint, 1), (axe, 1)]);
+    for _ in 0..6 {
+        l.send(ToServer::Strike(cell));
+        wait(&mut s, 0.5);
+    }
+    assert_eq!(held(&s.clients[0].slots), vec![(flint, 2)]);
 }
 
 /// The tool in hand (ADR 0110): the hand axe digs a pick's block in `hardness / speed`, which bare hands
@@ -1642,9 +1628,19 @@ fn the_cells_go_back_on_close_death_and_leaving_and_a_save_keeps_them() {
     s.tick();
     assert_eq!((s.absent["ape"].slots[items::CRAFT_AT], items::count(&s.absent["ape"].slots, log)), (None, 3));
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    // a save from before the two rows without a pack (bugs/2026-11-28_22-33-58): 46 slots, the grid's cells at 37;
+    // its rows and cells keep what they held
+    let mut old = s.snapshot();
+    let p = &mut old.players[0].slots;
+    p.truncate(items::HOTBAR + 1);
+    p.resize(46, None);
+    (p[0], p[37 + 1]) = (Some(Stack::new(log, 1)), Some(Stack::new(log, 2)));
+    let back = Server::from_save(old, channel().1);
+    let got = &back.absent["ape"].slots;
+    assert_eq!((got.len(), got[0], got[items::CRAFT_AT + 1]), (items::SLOTS, Some(Stack::new(log, 1)), Some(Stack::new(log, 2))));
     // a save from before the grid: 37 slots, the cells empty
     let mut old = s.snapshot();
-    old.players[0].slots.truncate(items::APE_SLOTS);
+    old.players[0].slots.truncate(37);
     let back = Server::from_save(old, channel().1);
     assert_eq!((back.absent["ape"].slots.len(), items::count(&back.absent["ape"].slots, log)), (items::SLOTS, 3));
     assert!(back.item_ledger().is_empty(), "{:?}", back.item_ledger());
@@ -2720,11 +2716,11 @@ fn steps_are_taken_once_in_order_and_replay_to_the_same_place() {
     }
     let you = drain(l).into_iter().filter_map(|m| if let ToClient::You { step, me, .. } = m { Some((step, me)) } else { None }).last().unwrap();
     assert_eq!(you, (180, me), "the server took every step once and lands where the client predicted");
-    // a client a second ahead is held to real time: sixty steps waiting at most, and in one tick the three
-    // of this tick plus the three it had left over
-    l.send(ToServer::Steps { first: 181, inputs: (181..400).map(inp).collect() });
+    // a client ten seconds ahead is held to real time: QUEUE_MAX steps waiting at most, and in one tick the
+    // three of this tick plus the three it had left over
+    l.send(ToServer::Steps { first: 181, inputs: (181..181 + QUEUE_MAX as u32 + 40).map(inp).collect() });
     s.tick();
-    assert_eq!((s.clients[0].acked, s.clients[0].queue.len()), (186, 54));
+    assert_eq!((s.clients[0].acked, s.clients[0].queue.len()), (186, QUEUE_MAX - 6));
     assert!((start.pos - me.pos).length() > 3.0);
 }
 
@@ -5237,7 +5233,9 @@ fn an_empty_journal_leaves_the_state_hash_as_before() {
     links[0].send(ToServer::Hello { name: "ape".into() });
     s.tick();
     let p = saved(&s.clients[0]);
-    let old = save::Saved::<engine::vitals::Vitals, save::Marks, ()> { name: p.name.clone(), pos: p.pos, fwd: p.fwd, creative: p.creative, slots: p.slots.clone(), water: p.water, vitals: p.vitals.clone(), marks: p.marks.clone(), journal: () };
+    // (and its slots as before the ape's own rows, ADR 0288, while they are empty)
+    let slots = [&p.slots[..items::ROWS_AT], &p.slots[items::ROWS_AT + items::BASE_ROWS..]].concat();
+    let old = save::Saved::<engine::vitals::Vitals, save::Marks, ()> { name: p.name.clone(), pos: p.pos, fwd: p.fwd, creative: p.creative, slots, water: p.water, vitals: p.vitals.clone(), marks: p.marks.clone(), journal: () };
     assert_eq!(state::hashed(&p), postcard::to_allocvec(&old).unwrap(), "an absent player as before the journal");
     let h = s.hash();
     s.clients[0].journal.clear();
@@ -5315,7 +5313,7 @@ fn the_steps_sent_before_an_edit_are_taken_before_it() {
     l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
     // steps standing, all taken: it lands on the ground
-    l.send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); QUEUE_MAX] });
+    l.send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); 60] });
     wait(&mut s, 2.0);
     drain(l);
     assert!(s.clients[0].phys.on_ground && s.clients[0].queue.is_empty() && s.world.block(ground) != AIR);
@@ -5350,7 +5348,7 @@ fn a_place_is_kept_clear_of_where_the_steps_before_it_took_the_player() {
     l.send(ToServer::Creative(true));
     l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
-    l.send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); QUEUE_MAX] });
+    l.send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); 60] });
     wait(&mut s, 2.0);
     drain(l);
     // half a second walking ahead, then stone placed in the cell its body is in by then
@@ -5386,7 +5384,7 @@ fn a_flood_of_steps_and_edits_takes_a_bounded_number_of_steps() {
     }
     s.tick();
     let taken = (s.clients[0].acked - before) as usize;
-    assert!(taken <= QUEUE_MAX + CREDIT_MAX as usize, "{taken} steps in one tick");
+    assert!(taken <= (EDIT_FLOOR + CREDIT_MAX) as usize, "{taken} steps in one tick");
 }
 
 /// The mantle (ADR 0152): on a new world a player in a hollow at the planet's floor, hundreds of metres down,

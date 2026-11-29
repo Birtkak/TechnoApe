@@ -53,13 +53,11 @@ pub enum ToServer {
     /// Takes the pick-up lying in air cell `at` into the slots (ADR 0082): the server checks reach, that one lies
     /// there (`clutter::pickup_at`), was not taken and fits, then answers `Done` with the same `seq`.
     Take { seq: u32, at: crate::world::Block },
-    /// The hotbar slot in hand, 0..8 (ADR 0110): the tool a survival dig uses (`items::tool`) and the stone a
-    /// `Strike` knaps. Sent on join and on every change of slot; the server takes slot 0 until it comes.
+    /// The hotbar slot in hand, 0..8 (ADR 0110): the tool a survival dig uses (`items::tool`) and what a
+    /// `Strike` strikes with. Sent on join and on every change of slot; the server takes slot 0 until it comes.
     Hand(u8),
-    /// The place button on block `at` with a knapping stone in hand, in survival (ADR 0110): on hard rock
-    /// (`items::knaps`) the server counts the strikes, at most one every `items::KNAP_WAIT_S`, and after the item's
-    /// `knap` count one of it becomes the item it knaps into. Nothing is answered but the slots.
-    /// With a prospecting tool in hand (`items::Tool::prospects`) it is a prospecting strike instead: at most one
+    /// The place button on block `at` with a tool that strikes in hand (knapping is retired, ADR 0288): with a
+    /// prospecting tool (`items::Tool::prospects`) it is a prospecting strike on hard rock: at most one
     /// every `items::PROSPECT_WAIT_S`, a use of the tool, answered with `ToClient::Prospect`.
     Strike(Block),
     /// `Steps` with each input's sprint bit (ADR 0118), which `Input`'s own bytes leave out so that recordings

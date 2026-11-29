@@ -95,6 +95,7 @@ impl Server {
             far_queued: FxMap::default(),
             near: FxMap::default(),
             tick_ms: None,
+            slow: VecDeque::new(),
             map_pieces: HashMap::new(),
             ore_open,
             herds: engine::herds::compiled(seed),
@@ -251,6 +252,10 @@ impl Server {
         for (b, slots) in save.held.piles.iter().filter(|p| !items::stacks_fit(&p.1)) {
             let over: Vec<Stack> = slots.iter().flatten().filter(|s| s.n > 0).flat_map(|s| items::stacks(s.item, s.n as u32).into_iter().map(|t| Stack { payload: s.payload, ..t })).collect();
             s.lay(*b, over, (0, 0));
+        }
+        // a save from before the ape's own rows (ADR 0288): its rows and cells move up past the new rows
+        for p in s.absent.values_mut().filter(|p| [items::OLD_APE_SLOTS, items::OLD_APE_SLOTS + items::CRAFT].contains(&p.slots.len())) {
+            p.slots.splice(items::ROWS_AT..items::ROWS_AT, [None; items::BASE_ROWS]);
         }
         // a save from before the crafting grid (ADR 0140) has no cells: empty ones
         for p in s.absent.values_mut().filter(|p| p.slots.len() == items::APE_SLOTS) {
@@ -455,7 +460,8 @@ impl Server {
             h = fnv(h, &[p.on_ground as u8, c.input.is_some() as u8, c.creative as u8]);
             h = fnv(h, &c.water.to_le_bytes());
             h = fnv(h, &postcard::to_allocvec(&(&c.vitals, c.was.to_array())).unwrap());
-            h = fnv(h, &postcard::to_allocvec(&c.slots).unwrap());
+            // the ape's own rows (ADR 0288) only when they hold something: the same for the recordings from before them
+            h = fnv(h, &postcard::to_allocvec(&without_own_rows(&c.slots)).unwrap());
             // only when it holds something: the same for the recordings from before the journal
             if c.journal.iter().any(|s| *s != engine::journal::State::Unknown) {
                 h = fnv(h, &postcard::to_allocvec(&c.journal).unwrap());
@@ -485,13 +491,25 @@ impl Server {
             if let Some(v) = &self.tick_ms {
                 v.lock().unwrap().push(t.elapsed().as_secs_f32() * 1000.0);
             }
-            next += step;
-            match next.checked_duration_since(Instant::now()) {
-                Some(d) => std::thread::sleep(d),
-                None => next = Instant::now(), // a late tick does not try to catch up
-            }
+            let (d, n) = pace(next, step, Instant::now());
+            next = n;
+            std::thread::sleep(d);
         }
         self.save_now();
+    }
+
+    /// Keeps a slow tick's parts (`slow`).
+    pub(super) fn lap_done(&mut self, lap: Lap) {
+        if lap.total() > SLOW_MS {
+            if self.slow.len() >= 64 {
+                self.slow.pop_front();
+            }
+            let mut parts = lap.parts.clone();
+            parts.sort_by(|a, b| b.1.total_cmp(&a.1));
+            let parts: Vec<String> = parts.iter().take(3).map(|(n, ms)| format!("{n} {ms:.1}")).collect();
+            eprintln!("[technoape-server] slow tick {}: {:.1} ms ({})", self.tick - 1, lap.total(), parts.join(", "));
+            self.slow.push_back((self.tick - 1, lap)); // (called after the tick counted itself)
+        }
     }
 
     /// Saves where `autosave` says, on this thread: for shutting down.
@@ -547,7 +565,20 @@ impl Server {
 
 /// An absent player's bytes in the state hash: its save's, an empty journal's byte left out, so the hash of
 /// every recording from before the journal (draft ADR journal-data) holds.
+/// `slots` without the ape's own rows (ADR 0288) while they hold nothing: the list a recording from before them hashed.
+fn without_own_rows(slots: &[items::Slot]) -> Vec<items::Slot> {
+    let own = items::ROWS_AT..items::ROWS_AT + items::BASE_ROWS;
+    let empty = slots.len() == items::SLOTS && slots[own.clone()].iter().all(Option::is_none);
+    slots.iter().enumerate().filter(|(k, _)| !empty || !own.contains(k)).map(|(_, x)| *x).collect()
+}
+
+/// A player as `hashed` sees it: its slots `without_own_rows`.
+fn old_rows(p: &save::Saved) -> save::Saved {
+    save::Saved { slots: without_own_rows(&p.slots), ..p.clone() }
+}
+
 pub(crate) fn hashed(p: &save::Saved) -> Vec<u8> {
+    let p = &old_rows(p);
     let mut b = postcard::to_allocvec(p).unwrap();
     if p.journal.is_empty() {
         b.pop();
