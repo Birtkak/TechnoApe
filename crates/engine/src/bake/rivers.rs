@@ -1105,4 +1105,31 @@ mod tests {
         std::fs::create_dir_all(dir).unwrap();
         std::fs::write(dir.join(crate::bake::file(1337, 6144).file_name().unwrap()), map.to_bytes()).unwrap();
     }
+
+    /// The rivers of a world as the game makes them (the developer, 2026-11-29: "all our rivers are just 1 block
+    /// wide"): how wide, how many reach the sea and how big the largest are. `cargo test --release -p engine --lib --
+    /// --ignored --nocapture river_census`
+    #[test]
+    #[ignore]
+    fn river_census() {
+        let map = crate::bake::get(777, 12288);
+        let segs = &map.lines.segs;
+        let wet: Vec<&Seg> = segs.iter().filter(|g| !g.lake).collect();
+        let mut buckets = [0usize; 7];
+        for g in &wet {
+            buckets[(g.hw[0] as usize).min(6)] += 1;
+        }
+        println!("segments {} (lakes {}), by half width 0..6 m: {buckets:?}", segs.len(), segs.len() - wet.len());
+        println!("filled (fill > 0.3 m): {}", wet.iter().filter(|g| g.fill[0] > 0.3).count());
+        let mouths: Vec<&Seg> = wet.iter().copied().filter(|g| g.next == NONE).collect();
+        let mut areas: Vec<f32> = map.rivers.iter().filter(|r| !map.rivers.iter().any(|o| o.cell == r.to)).map(|r| r.area).collect();
+        areas.sort_by(|a, b| b.total_cmp(a));
+        println!("mouths {} ; river reaches {} ; largest drained areas km2: {:?}", mouths.len(), map.rivers.len(), areas.iter().take(10).map(|a| (a / 1e6 * 10.0).round() / 10.0).collect::<Vec<_>>());
+        let mut q: Vec<f32> = mouths.iter().map(|g| g.q[1]).collect();
+        q.sort_by(|a, b| b.total_cmp(a));
+        println!("largest mouth flows m3/s: {:?}", q.iter().take(10).map(|x| x.round()).collect::<Vec<_>>());
+        let mut hw: Vec<(f32, f32)> = mouths.iter().map(|g| (g.hw[1], g.fill[1])).collect();
+        hw.sort_by(|a, b| b.0.total_cmp(&a.0));
+        println!("widest mouths (half width, fill): {:?}", hw.iter().take(10).collect::<Vec<_>>());
+    }
 }
