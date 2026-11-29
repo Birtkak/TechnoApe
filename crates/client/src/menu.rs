@@ -993,10 +993,14 @@ impl App {
     /// screen (or `prebake=1`; `prebake=0` never), with nothing loading, the seed the New World page will offer is baked
     /// meanwhile (`Prebake`).
     pub(crate) fn poll_loading(&mut self) {
-        let title = matches!(self.menu, Some(Menu::Title | Menu::Worlds | Menu::NewWorld));
+        let title = matches!(self.menu, Some(Menu::Title | Menu::Worlds | Menu::NewWorld)) && self.next.is_none() && !self.done;
+        // (another size chosen: that one's instead)
+        let n = SIZES[self.new_world.size.min(SIZES.len() - 1)].0;
+        if self.prebake.as_ref().is_some_and(|p| p.key.1 != n) {
+            self.prebake = None;
+        }
         if title && self.prebake.is_none() && self.loading.is_none() && self.args.get("prebake", self.args.get("onscreen", 0)) == 1 {
-            let args = new_world_args(&NewWorld { size: self.new_world.size, ..NewWorld::default() }, clock_seed(), |_| false);
-            self.prebake = world_bakes(&args).and_then(|(gen, todo)| Prebake::start(gen, todo));
+            self.prebake = Prebake::start(new_world_args(&NewWorld { size: self.new_world.size, ..NewWorld::default() }, clock_seed(), |_| false));
         }
         if !self.loading.as_ref().is_some_and(|l| l.work.is_finished()) {
             return;
@@ -1146,38 +1150,65 @@ fn clock_seed() -> i32 {
 }
 
 /// The title's pre-bake (the overseer's idea, 2026-11-29): while its pages are open, the seed the New World page
-/// offers is baked on a worker below the frame thread's priority, kept in saves/bakes/ as any bake. Create World on
-/// that seed and size takes it over part-way (`adopt`) or finds it kept; any other world, or the app going (a game
-/// starting), stops it within about a second (`Progress::stop`), nothing kept.
+/// offers is baked by this exe in a child process (`bake_only=1`) at below-normal priority, kept in saves/bakes/ as
+/// any bake. Create World on that seed and size takes it over part-way (`adopt`: its bar, read from the child's
+/// lines) or finds it kept; any other world, another size, or the app going (a game starting) kills it: a map is
+/// written whole by a rename, so nothing of it is left. (A process, not a thread: the builds abort on a panic, so a
+/// bake in this one cannot be stopped short.)
 pub(crate) struct Prebake {
     /// (seed, planet columns, generation)
     pub(crate) key: (i32, i32, u8),
     progress: Arc<engine::bake::Progress>,
+    child: Arc<std::sync::Mutex<std::process::Child>>,
     work: Option<std::thread::JoinHandle<Result<(), String>>>,
 }
 
 impl Prebake {
-    /// None when every body of that world is kept already.
-    fn start(gen: u8, todo: Vec<(engine::bodies::Bake, i32, i32)>) -> Option<Prebake> {
+    /// The bake of the new world `args` (`new_world_args`) started; None when every body of it is kept already or
+    /// the child does not start.
+    fn start(args: Vec<String>) -> Option<Prebake> {
+        let (gen, todo) = world_bakes(&args)?;
         let key = todo.first().map(|t| (t.1, t.2, gen))?;
         if todo.iter().all(|(b, seed, k)| b.file_at(*seed, *k, gen).exists()) {
             return None;
         }
+        let mut cmd = std::process::Command::new(std::env::current_exe().ok()?);
+        // (its stdin is this process's to hold: when this one goes, however, the child reads its end and stops)
+        cmd.args(&args).arg("bake_only=1").stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            // BELOW_NORMAL_PRIORITY_CLASS: every thread of it, the moons' too
+            cmd.creation_flags(0x4000);
+        }
+        let mut child = cmd.spawn().map_err(|e| eprintln!("[technoape] the pre-bake did not start: {e}")).ok()?;
+        let out = child.stdout.take()?;
+        let child = Arc::new(std::sync::Mutex::new(child));
         let progress = Arc::new(engine::bake::Progress::default());
-        let p = progress.clone();
+        let (p, c) = (progress.clone(), child.clone());
         let work = std::thread::spawn(move || {
-            sys::below_normal();
-            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine::bake::reporting(p, || drop(engine::bodies::get_all(todo, gen))))) {
-                Ok(()) => Ok(()),
-                Err(e) if e.is::<engine::bake::Stopped>() => Err("stopped".into()),
-                Err(e) => std::panic::resume_unwind(e),
+            use std::io::BufRead;
+            // its lines: "<fraction>\t<stage>"; a stage's name kept once (a bake has 15)
+            let mut names: Vec<&'static str> = Vec::new();
+            for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+                let Some((f, stage)) = line.split_once('\t') else { continue };
+                let name = match names.iter().find(|n| **n == stage) {
+                    Some(n) => *n,
+                    None => {
+                        names.push(Box::leak(stage.to_string().into_boxed_str()));
+                        names[names.len() - 1]
+                    }
+                };
+                p.set(name, f.parse().unwrap_or(0.0));
             }
+            let done = c.lock().unwrap().wait().map_err(|e| e.to_string())?;
+            if done.success() { Ok(()) } else { Err(format!("the world could not be made ({done})")) }
         });
-        Some(Prebake { key, progress, work: Some(work) })
+        Some(Prebake { key, progress, child, work: Some(work) })
     }
     /// The New World page's seed row with none typed: the seed offered and how far it is made.
     fn offer(&self) -> String {
-        if self.work.as_ref().is_some_and(|w| w.is_finished()) {
+        if self.work.as_ref().is_some_and(|w| w.is_finished()) && self.progress.get().1 >= 1.0 {
             format!("{} (random, made: click to type another)", self.key.0)
         } else {
             format!("{} (random, being made {:.0} %: click to type another)", self.key.0, self.progress.get().1 * 100.0)
@@ -1193,9 +1224,44 @@ impl Prebake {
 impl Drop for Prebake {
     fn drop(&mut self) {
         if self.work.is_some() {
-            self.progress.stop();
+            let _ = self.child.lock().unwrap().kill();
         }
     }
+}
+
+/// `bake_only=1` (the title's pre-bake, `Prebake`): the bodies of the new world the other arguments name, baked and
+/// kept, the progress a line "<fraction>\t<stage>" on stdout as it moves; the exit code.
+pub fn bake_only(args: &[String]) -> i32 {
+    let Some((gen, todo)) = world_bakes(args) else { return 2 };
+    let p = Arc::new(engine::bake::Progress::default());
+    let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (q, d) = (p.clone(), done.clone());
+    // the title gone (its end of stdin closed, however it went): this bake is no one's
+    std::thread::spawn(|| {
+        use std::io::Read;
+        let _ = std::io::stdin().read(&mut [0u8; 1]);
+        std::process::exit(1);
+    });
+    let tell = std::thread::spawn(move || {
+        use std::io::Write;
+        let mut last = ("", -1.0);
+        while !d.load(std::sync::atomic::Ordering::Relaxed) {
+            let now = q.get();
+            if now != last {
+                last = now;
+                // (the title gone: its pipe closed, so this bake is no one's)
+                if writeln!(std::io::stdout(), "{}\t{}", now.1, now.0).is_err() {
+                    std::process::exit(1);
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+    });
+    engine::bake::reporting(p.clone(), || drop(engine::bodies::get_all(todo, gen)));
+    done.store(true, std::sync::atomic::Ordering::Relaxed);
+    let _ = tell.join();
+    println!("1\tdone");
+    0
 }
 
 /// A bake or a map's download under way on a worker thread, and what the game starts again with after it.
