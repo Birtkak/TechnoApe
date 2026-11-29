@@ -240,7 +240,7 @@ stack = 1
 look = "grass"
 melts = 200.0
 holds = 16
-tip = ["Right click on water fills it.", "Full, right click drinks from it."]
+tip = ["Right click on fresh water fills it.", "Full, right click drinks from it."]
 
 [[item]]
 name = "full water pouch"

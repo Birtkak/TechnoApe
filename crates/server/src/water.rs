@@ -344,6 +344,8 @@ impl Server {
             return false;
         }
         let col = World::col(at);
+        // (a drinking container takes no sea: what it holds is drunk, the developer 2026-11-29)
+        let salt = self.world.salt(at);
         let c = &mut self.clients[i];
         let World { bodies, edits, water, sky, time, .. } = &mut self.world;
         let g = engine::world::Solid::at(bodies, edits, sky, *time);
@@ -362,6 +364,10 @@ impl Server {
                     c.link.send(ToClient::Chat(format!("the {} {why} {}", ITEMS.name(empty), f.name)));
                     return false;
                 };
+                if salt && held.is_some_and(|d| d.holds.is_some()) {
+                    c.link.send(ToClient::Chat(format!("the {} takes no salt water", ITEMS.name(empty))));
+                    return false;
+                }
                 // up to a block: a shallow cell fills it part way, the units it holds kept as the stack's payload
                 let took = water.scoop_kind(&g, col, at.pos.z, held.and_then(|d| d.holds).unwrap_or(U), kind);
                 if took <= 0 {

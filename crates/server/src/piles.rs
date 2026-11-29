@@ -194,7 +194,7 @@ impl Server {
         let c = &mut self.clients[i];
         let k = c.hand as usize;
         // a full water pouch (bugs/2026-11-29_08-24-27): what thirst wants of it, whole units, booked as removed
-        // water as a drink from a pond is; drunk dry, the empty pouch. shortcut: any water it took counts as fresh
+        // water as a drink from a pond is; drunk dry, the empty pouch (it takes no sea, `bucket`)
         if let Some((st, empty)) = c.slots[k].and_then(|st| Some((st, ITEMS.drunk_from(st.item)?))) {
             if c.creative || c.spectator || c.vitals.dead.is_some() {
                 return;
