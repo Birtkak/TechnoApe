@@ -84,6 +84,11 @@ pub enum Ev {
     /// Lane C's roles, at the first tick of a server that gives no one admin by default and on every change on its
     /// console: whether everyone is admin and the operators, from tick `tick` on, so a replay judges commands the same.
     Roles { tick: u64, all: bool, ops: Vec<String> },
+    /// At the first tick of a server whose air job lands when it is back, never waited for (`weather::Land::Ready`):
+    /// its replay lands each where `Air` says. A recording without it waited for each at its due tick.
+    AirReady,
+    /// The air job handed over before landed at tick `tick` (`Weather::landed`).
+    Air { tick: u64 },
 }
 
 /// A new world's generation from the arguments: `gen=` when given (-1: not), else the newest, or 0 with
@@ -450,6 +455,11 @@ pub struct Server {
     map_pieces: HashMap<u64, Vec<ToClient>>,
     /// The live air grid (W3), on a planet whose map keeps a climate.
     pub weather: Option<engine::weather::Weather>,
+    /// The tick never waits for the air's job: it lands on the first tick it is back by (`weather::Land::Ready`),
+    /// recorded (`Ev::Air`). Set by the running loops; a test's server lands it at its due tick, waiting.
+    pub air_ready: bool,
+    /// An autosave due and not yet taken (put off while the air's job is out, `air_ready`).
+    save_owed: bool,
     /// The wind sea of every body with seas or lakes under an air grid (ADR 0255; `water::seas`). shortcut: not saved
     /// (a loaded world lays its rest state again from the wind it has).
     pub seas: Vec<Sea>,

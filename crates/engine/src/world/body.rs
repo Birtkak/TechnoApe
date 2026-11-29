@@ -259,22 +259,32 @@ impl Body {
     /// `water_at` with the sea at `tide` (ADR 0067) instead of its mean: the tidal band goes wet and dry, and a
     /// river's last columns under the high sea are the sea's.
     pub fn water_tide(&self, face: u8, i: i32, j: i32, tide: Option<&Tide>) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
+        let sea = self.sea_tide(face, i, j, tide).map(|s| (s, crate::liquid::SEA, None));
+        match self.land_water(face, i, j) {
+            Some(w) if !sea.is_some_and(|s| s.0 >= w.0) => Some(w),
+            _ => sea,
+        }
+    }
+    /// The sea's top over column (i, j) at `tide` (its mean without), as a layer coordinate: `water_tide`'s part
+    /// the tide moves.
+    pub fn sea_tide(&self, face: u8, i: i32, j: i32, tide: Option<&Tide>) -> Option<f64> {
+        let d = || self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5);
+        self.sea.map(|s| s + tide.map_or(0.0, |t| self.tide_layers(t, d())))
+    }
+    /// The river or lake generation puts over column (i, j), the sea left out: `water_tide`'s part no tide
+    /// moves (it is the sea's where the sea stands at or over its top).
+    pub fn land_water(&self, face: u8, i: i32, j: i32) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
         let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
-        let d = tide.map(|_| self.dir(face as usize, ci, cj));
-        let sea = self.sea.map(|s| (s + tide.zip(d).map_or(0.0, |(t, d)| self.tide_layers(t, d)), crate::liquid::SEA, None));
-        let Some(b) = &self.baked else { return sea };
+        let b = self.baked.as_ref()?;
         let s = b.map.m as f64 / self.n as f64;
         let (mx, my) = self.map_xy(s, ci, cj);
         if !b.map.maybe_wet(face as usize, mx, my) {
-            return sea;
+            return None;
         }
-        let Some(w) = b.map.water(face as usize, mx, my, d.unwrap_or_else(|| self.dir(face as usize, ci, cj))) else { return sea };
+        let w = b.map.water(face as usize, mx, my, self.dir(face as usize, ci, cj))?;
         let top = self.layer_of(self.radius - SEA_DEPTH + w.level as f64);
         // a lake stands at a whole layer from generation 21, the top of the sill that holds it (`sill`)
         let top = if self.gen >= LAKE_SILLS && b.map.lines.reaches.get(w.reach as usize).is_some_and(|r| r.lake) { top.floor() } else { top };
-        if sea.is_some_and(|s| s.0 >= top) {
-            return sea;
-        }
         // generation carries the dry-weather base of the flow; the rain brings the rest (W5, ADR 0059)
         let (u, q) = (U as f64, U as f64 / 60.0 * crate::weather::BASE);
         let river = (w.q > 0.0).then(|| (w.q as f64 * q, w.fall as f64 * u, w.gain as f64 * q));

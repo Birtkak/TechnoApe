@@ -142,8 +142,21 @@ impl Ground for Solid<'_> {
         out
     }
     fn generated(&self, c: Col) -> (i64, i64) {
-        let Some((top, _, _)) = self.water(c) else { return (0, 0) };
-        (self.gen_floor(c) as i64 * U, (top * U as f64) as i64)
+        self.at_tide(c, self.still(c))
+    }
+    fn still(&self, c: Col) -> crate::liquid::Still {
+        let b = &self.bodies[c.body() as usize];
+        crate::liquid::Still { lo: self.gen_floor(c) as i64 * U, land: b.land_water(c.face(), c.i(), c.j()).map(|w| w.0) }
+    }
+    fn at_tide(&self, c: Col, s: crate::liquid::Still) -> (i64, i64) {
+        let tide = if c.body() == 0 { self.tide.as_ref().map(|t| &t.1) } else { None };
+        let sea = self.bodies[c.body() as usize].sea_tide(c.face(), c.i(), c.j(), tide);
+        // (as `Body::water_tide`: the sea's where it stands at or over the river's or lake's top)
+        let top = match s.land {
+            Some(t) if !sea.is_some_and(|s| s >= t) => Some(t),
+            _ => sea,
+        };
+        top.map_or((0, 0), |t| (s.lo, (t * U as f64) as i64))
     }
     fn generated_other(&self, c: Col) -> Vec<(i64, i64, i64, u8)> {
         let b = &self.bodies[c.body() as usize];

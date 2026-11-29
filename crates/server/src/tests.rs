@@ -6705,3 +6705,60 @@ fn a_bed_sleeps_the_hours_more_than_half_the_players_vote_for() {
     s.tick();
     assert!(said(&links[1], "no sleep to vote on") && s.world.time - t1 < 1.0, "the asker left the bed");
 }
+
+/// A server that never waits for its air (`air_ready`, the running loops') lands each job on the first tick it is
+/// back by and records it (`Ev::Air`); its replay lands each on the same tick and comes to the same hash and weather.
+#[test]
+fn a_late_air_job_is_recorded_and_replays_to_the_same_hash() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked(256, 128, 5, rx);
+    s.air_ready = true;
+    let rec = std::env::temp_dir().join(format!("technoape-test-{}-air.rec", std::process::id()));
+    s.record(&rec).unwrap();
+    let (_c, sv) = local();
+    tx.send(sv).unwrap();
+    assert!(s.weather.is_some(), "a baked planet keeps a climate");
+    // (ticks run faster than real time: past 30 s of them, they wait a little for the air's thread, which a
+    // busy PC may hold back)
+    let lands = loop {
+        s.tick();
+        if s.tick > 30 * TICK_HZ as u64 {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        if s.tick % 100 == 0 {
+            let lands: Vec<u64> = crate::read_recording(&rec).unwrap().iter().filter_map(|e| if let Ev::Air { tick } = e { Some(*tick) } else { None }).collect();
+            if lands.len() >= 2 || s.tick > 300 * TICK_HZ as u64 {
+                break lands;
+            }
+        }
+    };
+    assert!(lands.len() >= 2, "jobs landed at {lands:?}");
+    let r = replay(&rec, None).unwrap();
+    std::fs::remove_file(&rec).unwrap();
+    assert!(r.checks > 0);
+    assert_eq!(r.diverged, None);
+    assert_eq!((r.server.hash(), r.server.weather.as_ref().map(|w| w.view().hash)), (s.hash(), s.weather.as_ref().map(|w| w.view().hash)));
+    // saved with a late job back (the review: it landed at a loaded server's tick 0, recorded before the
+    // recording's head), its recording replays too
+    // (the test planet's job is too quick to be late by itself: the save's is made due at once)
+    let mut snap = loop {
+        s.tick();
+        if s.weather.as_ref().unwrap().busy() {
+            let snap = s.snapshot();
+            if snap.rain.1.is_some() {
+                break snap;
+            }
+        }
+        assert!(s.tick < 200 * TICK_HZ as u64, "no job back at a save");
+    };
+    snap.rain.1.as_mut().unwrap().0 = 0;
+    let mut b = Server::from_save(Save::from_bytes(&snap.to_bytes()).unwrap(), channel().1);
+    b.air_ready = true;
+    b.record(&rec).unwrap();
+    for _ in 0..15 * TICK_HZ as u64 {
+        b.tick();
+    }
+    let r = replay(&rec, None).unwrap();
+    std::fs::remove_file(&rec).unwrap();
+    assert_eq!((r.diverged, r.server.hash()), (None, b.hash()));
+}
