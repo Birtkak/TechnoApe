@@ -363,7 +363,7 @@ impl Server {
                     return false;
                 };
                 // up to a block: a shallow cell fills it part way, the units it holds kept as the stack's payload
-                let took = water.scoop_kind(&g, col, at.pos.z, U, kind);
+                let took = water.scoop_kind(&g, col, at.pos.z, held.and_then(|d| d.holds).unwrap_or(U), kind);
                 if took <= 0 {
                     return false;
                 }
@@ -372,7 +372,8 @@ impl Server {
                 *self.item_made.entry(full).or_default() += 1;
                 true
             }
-            (false, false) if held.is_some_and(|d| d.full.is_some()) => {
+            // (a water pouch is drunk from, never poured)
+            (false, false) if held.is_some_and(|d| d.full.is_some() && ITEMS.drunk_from(d.id).is_none()) => {
                 let d = held.unwrap();
                 let (fluid, empty) = d.full.clone().unwrap();
                 let kind = engine::fluids::FLUIDS.now().kind(&fluid).unwrap_or(engine::fluids::WATER);

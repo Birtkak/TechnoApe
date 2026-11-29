@@ -630,6 +630,12 @@ impl App {
                 self.link.send(ToServer::Use(self.bed_target().unwrap()));
             }
             "r" if self.drinking => self.drinking = false,
+            // a full water pouch in hand drinks from it (bugs/2026-11-29_08-24-27), its mouth and gulp as a meal's
+            "R" if !self.creative && self.inv.get(self.slot).copied().flatten().is_some_and(|s| engine::items::ITEMS.drunk_from(s.item).is_some()) => {
+                self.link.send(ToServer::Eat);
+                self.ate_at = self.start.elapsed().as_secs_f64();
+                self.audio.play("drink", None, 1.0, 1.0, false);
+            }
             // a food in hand: the place button eats one (ADR 0210); the server says whether it was
             "R" if self.food_in_hand() => {
                 self.link.send(ToServer::Eat);

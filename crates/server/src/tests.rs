@@ -3953,6 +3953,42 @@ fn a_death_by_command_is_an_event() {
     assert!(events(&drain(l)).contains(&Event::Died { by: id }), "the death is told");
 }
 
+/// bugs/2026-11-29_08-24-27 ("a water pouch where u can store water in"): `Eat` with a full water pouch in hand
+/// drinks from it what thirst wants, a unit at a time, booked as removed water; drunk dry it is the empty pouch
+/// again; not thirsty, nothing is drunk.
+#[test]
+fn a_player_drinks_from_a_water_pouch_until_it_is_empty() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Input(Input::default()));
+    s.tick();
+    let (empty, full) = (ITEMS.named("water pouch").unwrap(), ITEMS.named("full water pouch").unwrap());
+    assert_eq!(ITEMS.get(empty).unwrap().holds, Some(16), "two bars of water");
+    let hand = s.clients[0].hand as usize;
+    let drink = |s: &mut Server| {
+        let removed = s.removed;
+        l.send(ToServer::Eat);
+        s.tick();
+        (s.clients[0].vitals.thirst, s.clients[0].slots[hand], s.removed - removed)
+    };
+    s.clients[0].slots[hand] = Some(items::Stack { payload: 16, ..items::Stack::new(full, 1) });
+    s.clients[0].vitals.thirst = 10.0;
+    let (t, st, took) = drink(&mut s);
+    // half a bar wanted: half of BAR_UNITS (8) taken, the rest kept
+    assert!(t > vitals::MAX as f64 - 0.5 && took == 4, "thirst {t}, took {took}");
+    assert_eq!(st.map(|s| (s.item, s.payload)), Some((full, 12)));
+    assert_eq!(drink(&mut s).2, 0, "not thirsty: nothing drunk");
+    s.clients[0].vitals.thirst = 0.0;
+    let (t, st, took) = drink(&mut s);
+    assert!(took == 8 && t > vitals::MAX as f64 - 0.5, "a whole bar: thirst {t}, took {took}");
+    assert_eq!(st.map(|s| s.payload), Some(4));
+    s.clients[0].vitals.thirst = 0.0;
+    let (t, st, took) = drink(&mut s);
+    assert!(took == 4 && (t - vitals::MAX as f64 / 2.0).abs() < 0.5, "the last half bar: thirst {t}, took {took}");
+    assert_eq!(st.map(|s| (s.item, s.payload)), Some((empty, 0)), "drunk dry: the empty pouch");
+}
+
 /// ADR 0210: `Eat` with a food in hand eats one of it and fills hunger by its `feeds`; full, creative,
 /// dead or with no food in hand, nothing is eaten.
 #[test]

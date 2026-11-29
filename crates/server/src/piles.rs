@@ -193,6 +193,27 @@ impl Server {
     pub(super) fn eat(&mut self, i: usize) {
         let c = &mut self.clients[i];
         let k = c.hand as usize;
+        // a full water pouch (bugs/2026-11-29_08-24-27): what thirst wants of it, whole units, booked as removed
+        // water as a drink from a pond is; drunk dry, the empty pouch. shortcut: any water it took counts as fresh
+        if let Some((st, empty)) = c.slots[k].and_then(|st| Some((st, ITEMS.drunk_from(st.item)?))) {
+            if c.creative || c.spectator || c.vitals.dead.is_some() {
+                return;
+            }
+            let want = ((vitals::MAX as f64 - c.vitals.thirst).max(0.0) / vitals::MAX as f64 * vitals::BAR_UNITS).round() as u64;
+            let took = want.min(st.payload);
+            if took == 0 {
+                return;
+            }
+            c.vitals.thirst = (c.vitals.thirst + took as f64 / vitals::BAR_UNITS * vitals::MAX as f64).min(vitals::MAX as f64);
+            c.slots[k] = Some(if took < st.payload { items::Stack { payload: st.payload - took, ..st } } else { items::Stack::new(empty, 1) });
+            c.inv_dirty = true;
+            self.removed += took as i64;
+            if took == st.payload {
+                *self.item_made.entry(st.item).or_default() -= 1;
+                *self.item_made.entry(empty).or_default() += 1;
+            }
+            return;
+        }
         let Some(st) = c.slots[k].filter(|_| !c.creative && !c.spectator && c.vitals.dead.is_none() && c.vitals.hunger < vitals::MAX as f64) else { return };
         let Some(feeds) = ITEMS.get(st.item).map(|d| d.feeds).filter(|f| *f > 0) else { return };
         c.slots[k] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });

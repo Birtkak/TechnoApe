@@ -184,6 +184,13 @@ grid = ["RS", "SS"]
 key = { R = "plant fibre", S = "stick" }
 out = ["bow drill", 1]
 
+# The water pouch (bug report 2026-11-29_08-24-27): four plant fibre, by hand.
+[[recipe]]
+name = "water pouch"
+grid = ["RR", "RR"]
+key = { R = "plant fibre" }
+out = ["water pouch", 1]
+
 # The torch (bug report 2026-11-29_08-23-23): tinder on a stick, four at a time, by hand.
 [[recipe]]
 name = "torch"
