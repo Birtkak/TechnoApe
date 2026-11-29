@@ -709,8 +709,9 @@ impl Progress {
     pub fn get(&self) -> (&'static str, f32) {
         *self.0.lock().unwrap()
     }
-    /// (the fraction never falls, whatever order the reports come in)
-    fn set(&self, stage: &'static str, f: f32) {
+    /// (the fraction never falls, whatever order the reports come in; the client sets it from a bake in another
+    /// process, `menu::Prebake`)
+    pub fn set(&self, stage: &'static str, f: f32) {
         let mut s = self.0.lock().unwrap();
         *s = (stage, f.clamp(0.0, 1.0).max(s.1));
     }

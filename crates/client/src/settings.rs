@@ -77,6 +77,9 @@ settings! {
     Clouds "clouds" "Clouds" Kind::Choice(&["off", "low", "high"]), 1.0;
     Rain "rain" "Rain and snow" Kind::Choice(&["off", "light", "full"]), 2.0;
     Textures "textures" "Block textures" Kind::Choice(&["flat colours", "16 px"]), 1.0;
+    // each texel tilted by its painting's brightness, so the light catches it (the look pass, 2026-11-29); off by
+    // default while the developer judges it (+0.7 ms walking at 1440p); shader bit 128
+    Relief "texel_relief" "Texel relief" Kind::Choice(OFF_ON), 0.0;
     // fancy: seen through, light through them; fast by default: fancy's fly-through misses ADR 0004's p99 (ADR 0069)
     Leaves "leaves" "Leaves" Kind::Choice(&["fast", "fancy"]), 0.0;
     // the ground's small things (ADR 0082): pick-ups lie there whatever this says, it thins the rest
@@ -286,7 +289,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
     use Row::Set;
     match page {
         0 => vec![Row::Resolution, Set(S::Monitor), Set(S::Display), Set(S::FrameCap), Set(S::BackCap), Set(S::Vsync), Set(S::ShowFps), Set(S::Fov), Set(S::HeadBob), Set(S::Brightness)],
-        1 => vec![Set(S::RenderScale), Set(S::Sharpness), Set(S::Aa), Set(S::RayTracing), Set(S::Fog), Row::Preset, Set(S::Detail), Set(S::Shadows), Set(S::Bounce), Set(S::Reflections), Set(S::Lamps), Set(S::Particles), Set(S::Clouds), Set(S::Rain), Set(S::Textures), Set(S::Leaves), Set(S::Water), Set(S::Clutter), Set(S::Vegetation), Set(S::Stars)],
+        1 => vec![Set(S::RenderScale), Set(S::Sharpness), Set(S::Aa), Set(S::RayTracing), Set(S::Fog), Row::Preset, Set(S::Detail), Set(S::Shadows), Set(S::Bounce), Set(S::Reflections), Set(S::Lamps), Set(S::Particles), Set(S::Clouds), Set(S::Rain), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Clutter), Set(S::Vegetation), Set(S::Stars)],
         2 => vec![Set(S::Sensitivity), Set(S::ZoomSens), Set(S::InvertY), Set(S::ZoomMode), Set(S::SprintMode), Set(S::AutoJump), Set(S::FlyTap)],
         3 => Settings::default().key_rows(""),
         4 => vec![Set(S::SoundDevice), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic), Set(S::MuteBack), Set(S::SpaceSound)],
@@ -548,6 +551,8 @@ pub fn gfx_bits(s: &Settings) -> u32 {
         // the water's quality, 0 traced (ADR 0071); without rays simple at best
         | ((2 - s.at(S::Water).min(if rays { 2 } else { 1 })) as u32) << 4
         | (!rays as u32) << 6
+        // the texels' tilt and its strength in halves (shader.wgsl `texel_heights`)
+        | if s.on(S::Relief) { 128 | 2 << 8 } else { 0 }
         | ((s.at(S::Outline) == 1) as u32) << 16
 }
 
@@ -586,6 +591,15 @@ mod tests {
         assert!(s.row_text(S::UiScale).ends_with("100%") && Settings::default().row_text(S::UiScale).ends_with("Auto"));
     }
 
+
+    /// Texel relief (the look pass): off by default, no bits; on, bit 128 and a strength of 2 halves in bits 8-11.
+    #[test]
+    fn texel_relief_is_off_by_default_and_on_asks_for_the_tilt() {
+        let mut s = Settings::default();
+        assert_eq!(gfx_bits(&s) & 0xf80, 0);
+        s.set(S::Relief, 1.0);
+        assert_eq!(gfx_bits(&s) & 0xf80, 128 | 2 << 8);
+    }
 
     #[test]
     fn ray_tracing_off_casts_no_ray_and_asks_for_no_traced_look() {
