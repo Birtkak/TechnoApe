@@ -422,6 +422,28 @@ pub(crate) fn pick_step(picking: Option<(Block, f64)>, aim: Option<Block>, hand_
     }
 }
 
+/// Seconds food is held at the mouth when eaten, and between the gulps heard while drinking.
+pub(crate) const EAT_S: f64 = 0.9;
+pub(crate) const SIP_S: f64 = 0.55;
+
+/// How far the hand is lifted to the mouth (0 not, 1 there) at clock `now`: food eaten at `ate_at` rises in a
+/// fifth of EAT_S, is chewed and comes down in the last fifth; drinking holds it there, nodding with the gulps.
+pub(crate) fn mouth(now: f64, ate_at: f64, drinking: bool) -> f32 {
+    let t = (now - ate_at) / EAT_S;
+    let e = if drinking { 1.0 } else if (0.0..=1.0).contains(&t) { (t / 0.2).min((1.0 - t) / 0.2).min(1.0) } else { 0.0 };
+    (e * (1.0 + 0.08 * (now * 15.0).sin())) as f32
+}
+
+#[test]
+fn the_hand_goes_to_the_mouth_while_eating_or_drinking_and_comes_back() {
+    let at = |now: f64| mouth(now, 10.0, false);
+    assert_eq!((at(9.9), at(10.0), at(10.0 + EAT_S + 0.01)), (0.0, 0.0, 0.0), "not before, from rest, back after");
+    assert!(at(10.0 + EAT_S * 0.5) > 0.9, "at the mouth half way");
+    assert!(at(10.0 + EAT_S * 0.1) < at(10.0 + EAT_S * 0.3), "rising");
+    assert!(mouth(50.0, f64::NEG_INFINITY, true) > 0.9, "drinking holds it there");
+    assert_eq!(mouth(50.0, f64::NEG_INFINITY, false), 0.0);
+}
+
 /// What a menu opening (`m`, the book's J or the inventory's Tab among them) does to the place button's holds:
 /// a pick-up held and a drink held let go, since their button's release is not seen while a menu is open (the
 /// review of draft journal-book: a thing was taken with the book open, a drink ran on after it closed). The
@@ -609,7 +631,12 @@ impl App {
             }
             "r" if self.drinking => self.drinking = false,
             // a food in hand: the place button eats one (ADR 0210); the server says whether it was
-            "R" if self.food_in_hand() => self.link.send(ToServer::Eat),
+            "R" if self.food_in_hand() => {
+                self.link.send(ToServer::Eat);
+                // the food to the mouth and a few chews (bugs/2026-11-29_08-19-37)
+                self.ate_at = self.start.elapsed().as_secs_f64();
+                self.audio.play("eat", None, 1.0, 1.0, false);
+            }
             "L" | "R" if self.bucket => {
                 if let Some((_, before)) = self.aim {
                     // its own seq, as every message its own `Done` answers (a shared one is cleared by another's)
@@ -1971,6 +1998,11 @@ impl App {
         if drink != self.drink_sent {
             self.link.send(ToServer::Drink(drink));
             self.drink_sent = drink;
+        }
+        // a gulp heard every SIP_S while drinking
+        if self.drink_sent.is_some() && now >= self.sip_at {
+            self.audio.play("drink", None, 1.0, 1.0, false);
+            self.sip_at = now + SIP_S;
         }
         if std::mem::take(&mut self.dig_again) {
             if let Some((hit, before)) = self.aim {
