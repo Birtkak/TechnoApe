@@ -363,12 +363,31 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
   balance (felt 0 C: 35.4, -10 C: 33.8, 45 C: 40.9) in a few minutes. Under 35 C or over 40 C a point of health goes
   every 5 s, to "froze to death" or "died of heat stroke". Creative and a respawn hold it at 37.
 - `ToClient::Vitals` gains `core: i16`, tenths of a degree (the wire's Vitals changed: client and server together).
-- The HUD: a pane centred over the vitals' panes, a thermometer in the band's colour, five bands (icy under 35, cold,
-  neutral 36.5 to 37.5, warm, hot over 40) on a track from 34 to 41 C with a needle, the value and an arrow the
-  way it last went; past either limit it pulses and its corners warn.
+- The HUD (the developer: "Tough As Nails' indicator does not look like that", so one round sign as theirs): a
+  16-pixel picture of our own, 2 px a pixel, centred over the vitals' panes, by level (`hud::core_level`): a
+  snowflake under 35 C, a pale blue orb to 36.5, a grey one to 37.5, an amber one to 40, a flame over 40; it
+  flashes white for 0.6 s when the level changes and shakes while icy or hot. No number on the HUD (F3 has none
+  either yet); the first look (a pane with bands, a needle, the value and an arrow) is gone.
 - Replaces: needs.md's "Warmth is not a bar" (now a gauge) and its cold-drains-hunger effect (not built).
 - Open: clothes and fire widening the band; water and wind chill; sprinting warming; hunger and thirst as its cost;
   the core in a save; the felt rays' cost on the server (`docs/perf-debt.md`).
+
+### Clothes against the cold: fibre and leather, four slots [0298, 2026-11-29]
+- The developer's call: clothes to protect from the weather, of fibre and of leather: a cap, a shirt or chestpiece,
+  pants and boots.
+- Four worn slots after the grid's cells (`items::WEAR_AT` = 64, `WEAR` head, chest, legs, feet; `SLOTS` 68). A slot
+  takes only an item whose `wear` names its part (`ape_fits`); a save of 64 slots loads with none worn. They are
+  real slots: moves, the ledger and a death's piles see them; `give`, `count` and the grid's put-away do not.
+- An item's `warmth` (C) lowers the cold end of the comfortable band (`vitals::COMFORT` 10 C) while worn
+  (`items::warmth`, the server each physics step): the fibre set 1 + 2.5 + 1.5 + 1 = 6, the leather set 2 + 5 + 3 +
+  2 = 12 (felt -10 C in leather settles at 35.7 C, safe). The hot end does not move.
+- Hide: a killed animal leaves half its meat, rounded down, as hide (a deer 2, a hare none). Leather: a hide under a
+  flint knife (kept, worn a use), by hand, makes 2. Recipes (data/recipes.toml): cap `RRR / R R`, shirt or
+  chestpiece `R R / RRR / RRR`, pants `RRR / R R / R R` at the workbench, boots `R R / R R` by hand.
+- The inventory: a 2 x 2 under the ape headed Clothes, an empty slot naming its part, the warmth beside it;
+  shift-click sends clothes to their bare part.
+- Open: clothes on the figure (the ape's picture and the world's models); wet clothes and wind; heat (light
+  clothes for shade, heavy ones worse in the heat); wear and tear; a creature's own `hide` row.
 
 ## Death and what it costs
 

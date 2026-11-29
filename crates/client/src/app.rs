@@ -281,9 +281,9 @@ pub(crate) struct App {
     pub(crate) health_min: u8,
     /// The breath as the server last sent it: 20 while breathing, less under water, buried or over the air.
     pub(crate) breath: u8,
-    /// The core body temperature as the server last sent it, tenths of a degree C (ADR 0296), and which way it
-    /// last went (-1, 0, 1) for the gauge's arrow.
-    pub(crate) core: (i16, i8),
+    /// The core body temperature as the server last sent it, tenths of a degree C (ADR 0296), and when its level
+    /// (`hud::core_level`) last changed, for the sign's flash.
+    pub(crate) core: (i16, Option<Instant>),
     pub(crate) flash: [(Instant, u8); 3],
     /// The water cell the use button drinks from, as the server was last told (`ToServer::Drink`), and
     /// whether the use button is held to drink.

@@ -1185,7 +1185,7 @@ fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, s
         deaths.extend(c.vitals.dead.clone());
     }
     // the core body temperature, pulled by the felt one (ADR 0296)
-    if c.vitals.expose(&mut c.core, c.felt, name) {
+    if c.vitals.expose(&mut c.core, c.felt, items::warmth(&c.slots), name) {
         deaths.extend(c.vitals.dead.clone());
     }
     // feet in a layer-0 cell open down to the liquid metal sea burn (draft the metal sea), and feet in lava (a

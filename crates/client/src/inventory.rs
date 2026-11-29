@@ -254,6 +254,10 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
             l.rows = [mx, ct + HEAD, wide, most * step - GAP];
             (hx, hot_y) = (mx, l.rows[1] + l.rows[3] + 20.0 + HEAD);
             l.spots.push((Holder::Ape, items::WORN as u16, [x0, hot_y, SIZE, SIZE]));
+            // the clothes (ADR 0298): a 2 x 2 under the ape, head and chest over legs and feet
+            for k in 0..items::WEAR.len() {
+                l.spots.push((Holder::Ape, (items::WEAR_AT + k) as u16, [x0 + (k % 2) as f32 * step, ct + APE_H + 24.0 + (k / 2) as f32 * step, SIZE, SIZE]));
+            }
             // the pile over the 2 x 2
             let cx = mx + wide + SEP;
             l.ground = [cx, ct + HEAD, 2.0 * step - GAP, 2.0 * step - GAP];
@@ -598,6 +602,12 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             assert_eq!(has(&|s| matches!(s.0, Holder::Pile(_))), screen == Screen::Inventory && pile.is_some(), "{at}: the pile");
             assert_eq!(has(&|s| matches!(s.0, Holder::Furnace(_))), furnace, "{at}: a furnace's slots");
             assert_eq!(l.ape[2] > 0.0, screen == Screen::Inventory, "{at}: the ape");
+            let clothes: Vec<[f32; 4]> = l.spots.iter().filter(|s| s.0 == Holder::Ape && s.1 as usize >= items::WEAR_AT).map(|s| s.2).collect();
+            assert_eq!(clothes.len(), if screen == Screen::Inventory { items::WEAR.len() } else { 0 }, "{at}: the clothes slots");
+            if let Some(&(_, _, wb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)).filter(|_| screen == Screen::Inventory) {
+                // under the ape, over the pack slot's heading (18 px over it), inside the ape's column
+                assert!(clothes.iter().all(|c| c[1] - 18.0 >= l.ape[1] + l.ape[3] && c[1] + c[3] <= wb[1] - 18.0 && c[0] + c[2] <= l.ape[0] + l.ape[2]), "{at}: {clothes:?} {wb:?}");
+            }
             if block {
                 assert!(l.craft[1] + l.craft[3] <= l.rows[1] - HEAD, "{at}: the block's part over the pack's rows");
             }
@@ -610,7 +620,7 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             };
             let want = match screen {
                 Screen::Creative => grid.len().min(GRID_ROWS * COLS) + 9 + 1 + (open - items::ROWS_AT),
-                Screen::Inventory => 9 + 1 + (open - items::ROWS_AT) + pile.map_or(0, |_| 4) + cells,
+                Screen::Inventory => 9 + 1 + (open - items::ROWS_AT) + pile.map_or(0, |_| 4) + cells + items::WEAR.len(),
                 _ => 9 + (open - items::ROWS_AT) + cells,
             };
             assert_eq!(l.spots.len(), want, "{at}");
@@ -1589,6 +1599,10 @@ impl App {
             let room = |k: &usize| c[*k].is_some_and(|t| t.item == st.item && t.payload == st.payload && t.n < ITEMS.stack(t.item));
             return (0..c.len()).find(room).or_else(|| (0..c.len()).find(|k| c[*k].is_none())).map(|k| (Holder::Chest(*b), k as u16));
         }
+        // clothes go onto their part when it is bare (ADR 0298), on the inventory's screen, the one that shows it
+        if let Some(k) = ITEMS.get(st.item).and_then(|d| d.wear).map(|p| items::WEAR_AT + p as usize).filter(|&k| self.screen() == Screen::Inventory && (h, i as usize) != (Holder::Ape, k) && self.inv[k].is_none()) {
+            return Some((Holder::Ape, k as u16));
+        }
         let hot = (h, (i as usize) < items::HOTBAR) == (Holder::Ape, true);
         let to: Vec<usize> = match h {
             Holder::Ape if i as usize >= CRAFT_AT => items::usable(&self.inv).collect(),
@@ -1789,6 +1803,14 @@ impl App {
             p.text_px(wb[0] + SIZE + 14.0, wb[1] + 8.0, &format!("Health {}/{max}", self.vitals.0), hud::HEALTH, small);
             p.text_px(wb[0] + SIZE + 14.0, wb[1] + 30.0, &format!("Hunger {}/{max}", self.vitals.1), hud::HUNGER, small);
             p.text_px(wb[0] + SIZE + 14.0, wb[1] + 52.0, &format!("Thirst {}/{max}", self.vitals.2), hud::THIRST, small);
+            // the clothes' heading, and the warmth they keep beside them
+            if let Some(&(_, _, cb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WEAR_AT)) {
+                head(p, cb[0], cb[1], "Clothes");
+                let (tx, w) = (cb[0] + 2.0 * (SIZE + GAP) + 8.0, items::warmth(&self.inv));
+                p.text_px(tx, cb[1] + 8.0, "Warmth", [0.62, 0.72, 0.82, 0.8], small);
+                p.text_px(tx, cb[1] + 30.0, &format!("+{w:.1} °C"), if w > 0.0 { [0.55, 0.8, 1.0, 1.0] } else { [0.55, 0.62, 0.7, 0.6] }, small);
+                p.text_px(tx, cb[1] + 52.0, "vs cold", [0.55, 0.62, 0.7, 0.6], small);
+            }
         }
         let mut hover = None;
         for &(h, i, b) in &l.spots {
@@ -1810,6 +1832,10 @@ impl App {
             }
             if h == Holder::Ape && (i as usize) < items::HOTBAR {
                 p.text_px(b[0] + 4.0, b[1] + 3.0, &(i + 1).to_string(), if on { CYAN } else { [0.62, 0.72, 0.82, 0.6] }, hud::PX * 0.5);
+            }
+            // an empty clothes slot names its part
+            if let Some(part) = (h == Holder::Ape && self.slot_at(h, i).is_none()).then(|| (i as usize).checked_sub(items::WEAR_AT).and_then(|k| items::WEAR.get(k))).flatten() {
+                p.text_px(b[0] + (b[2] - part.len() as f32 * hud::ADV * hud::PX * 0.5) / 2.0, b[1] + b[3] / 2.0 - 3.0, part, [0.62, 0.72, 0.82, 0.45], hud::PX * 0.5);
             }
             let mut st = self.slot_at(h, i);
             if let (Some((fh, fi, n)), Some(s)) = (self.lifted, st.as_mut()) {

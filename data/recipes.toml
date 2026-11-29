@@ -639,3 +639,60 @@ mould = "clay mould"
 out = ["bronze hoe head", 1]
 heat = 950
 seconds = 5
+
+# Clothes (ADR 0298): leather scraped from a hide with a flint knife (kept, worn a use), by hand; the cap, shirt and
+# pants of nine-cell patterns at the workbench, the boots by hand; fibre's of plant fibre, leather's of leather.
+[[recipe]]
+name = "leather"
+grid = ["K", "H"]
+key = { K = "flint knife", H = "hide" }
+keep = "K"
+out = ["leather", 2]
+
+[[recipe]]
+name = "fibre cap"
+grid = ["RRR", "R R"]
+key = { R = "plant fibre" }
+out = ["fibre cap", 1]
+
+[[recipe]]
+name = "fibre shirt"
+grid = ["R R", "RRR", "RRR"]
+key = { R = "plant fibre" }
+out = ["fibre shirt", 1]
+
+[[recipe]]
+name = "fibre pants"
+grid = ["RRR", "R R", "R R"]
+key = { R = "plant fibre" }
+out = ["fibre pants", 1]
+
+[[recipe]]
+name = "fibre boots"
+grid = ["R R", "R R"]
+key = { R = "plant fibre" }
+out = ["fibre boots", 1]
+
+[[recipe]]
+name = "leather cap"
+grid = ["RRR", "R R"]
+key = { R = "leather" }
+out = ["leather cap", 1]
+
+[[recipe]]
+name = "leather chestpiece"
+grid = ["R R", "RRR", "RRR"]
+key = { R = "leather" }
+out = ["leather chestpiece", 1]
+
+[[recipe]]
+name = "leather pants"
+grid = ["RRR", "R R", "R R"]
+key = { R = "leather" }
+out = ["leather pants", 1]
+
+[[recipe]]
+name = "leather boots"
+grid = ["R R", "R R"]
+key = { R = "leather" }
+out = ["leather boots", 1]
