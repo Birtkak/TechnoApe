@@ -350,6 +350,14 @@ fn tx_k(k0: f32, px: f32) -> f32 {
 
 struct Light { l: vec3f, sun: f32, day: f32 };
 
+// the texel's own tilt (`terrain_lit`'s bump, the look pass): the sun's, the moon's and the lamps' N.L take it where
+// the face itself faces the light; the rays keep the face's normal, so nothing lights a face turned away. 0: none
+var<private> bump_n: vec3f = vec3f(0.0);
+fn shade_dot(n: vec3f, d: vec3f) -> f32 {
+    let g = dot(n, d);
+    return select(g, max(dot(bump_n, d), 0.0), g > 0.0 && dot(bump_n, bump_n) > 0.0);
+}
+
 // the sky's light over point p of body `body`, for bounce rays that leave: blue by day where the body has
 // air (a sea), fading through twilight; no sun's disc
 const DAY_SKY: vec3f = vec3f(0.32, 0.46, 0.66);
@@ -516,7 +524,7 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
     let mi = u32(g.moon_col.w);
     let moon = g.moon_col.rgb * select(1.0, 0.0, body == mi);
     o.l = vec3f(0.0);
-    let ndl = dot(n, sd);
+    let ndl = shade_dot(n, sd);
     // (the sun's light fades as it nears the horizon on a body with air, ADR 0038 C)
     let occ = left_by(body, p, g.sun_pos.xyz, g.sun_pos.w) * sunset(up, sd, body);
     if (ndl > 0.0 && occ > 0.0 && max(ecl, copper) > 0.0) {
@@ -535,7 +543,7 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
     if (o.day < 0.5 && max(moon.r, moon.b) > 0.001) {
         let mc = g.bodies[mi].ctr;
         let md = normalize(mc.xyz - p);
-        let ndm = dot(n, md);
+        let ndm = shade_dot(n, md);
         if (ndm > 0.0) {
             var mv = 1.0;
             var mm = g.n_lamps.w & ~(1u << mi);
@@ -571,7 +579,7 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
         let v = lp.pos.xyz - p;
         let d2 = dot(v, v);
         if (u32(lp.pos.w) != body || d2 > LAMP_R * LAMP_R) { continue; }
-        let ndv = dot(n, v);
+        let ndv = shade_dot(n, v);
         if (ndv <= 0.0) { continue; }
         // its direct light here before its shadow, worked out once (ADR 0025, H)
         var lj = lamp_light(lp, d2) * (ndv * inverseSqrt(d2));
