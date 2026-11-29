@@ -1686,10 +1686,15 @@ impl App {
                     }
                 };
                 let no: &[DrawIndexed] = &[];
+                // the land's depth first, so its costly light (`fs`) runs once a pixel; `prepass=0` the old one pass
+                let prepass = self.args.get("prepass", 1) == 1;
+                if prepass {
+                    each(&mut rp, &gpu.land_depth_pipeline, IND_LAND, &args);
+                }
                 each(&mut rp, &gpu.cut_depth_pipeline, IND_CUT, &cut_args);
                 each(&mut rp, &gpu.fluff_depth_pipeline, IND_FLUFF, if fluff { &fluff_args } else { no });
                 each(&mut rp, &gpu.still_depth_pipeline, IND_STILL, &still_args);
-                each(&mut rp, &gpu.pipeline, IND_LAND, &args);
+                each(&mut rp, if prepass { &gpu.land_lit_pipeline } else { &gpu.pipeline }, IND_LAND, &args);
                 each(&mut rp, &gpu.cut_lit_pipeline, IND_CUT, &cut_args);
                 each(&mut rp, &gpu.fluff_lit_pipeline, IND_FLUFF, if fluff { &fluff_args } else { no });
                 each(&mut rp, &gpu.still_pipeline, IND_STILL, &still_args);

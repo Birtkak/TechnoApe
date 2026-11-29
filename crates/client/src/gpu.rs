@@ -767,6 +767,9 @@ pub(crate) struct Gpu {
     /// The cutout blocks in two passes around the opaque terrain (ADR 0090): their depth alone first (`fs_cut_depth`
     /// discards an empty texel and writes nothing else), so the terrain behind a crown is never shaded; then their
     /// G-buffer where the depth is theirs (`Equal`), with no discard, so each pixel is shaded once with early depth.
+    /// The opaque land's depth, then its light where that depth is (`Equal`): each pixel lit once.
+    pub(crate) land_depth_pipeline: wgpu::RenderPipeline,
+    pub(crate) land_lit_pipeline: wgpu::RenderPipeline,
     pub(crate) cut_depth_pipeline: wgpu::RenderPipeline,
     pub(crate) cut_lit_pipeline: wgpu::RenderPipeline,
     /// The crowns' fluff (ADR 0090, `vs_fluff`): the cutout quads again as larger planes stood out of the crown,
@@ -1518,6 +1521,8 @@ impl Gpu {
             multiview_mask: None,
             cache: pc,
         });
+        let land_depth_pipeline = gbuffer_pass("vs", "fs_land_depth", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Greater);
+        let land_lit_pipeline = gbuffer_pass("vs", "fs", Some(wgpu::Face::Back), true, wgpu::CompareFunction::Equal);
         let cut_depth_pipeline = gbuffer_pass("vs_cut", "fs_cut_depth", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Greater);
         let cut_lit_pipeline = gbuffer_pass("vs_cut", "fs_cut_lit", Some(wgpu::Face::Back), true, wgpu::CompareFunction::Equal);
         let fluff_depth_pipeline = gbuffer_pass("vs_fluff", "fs_fluff_depth", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Greater);
@@ -1685,6 +1690,8 @@ impl Gpu {
             surface,
             config,
             pipeline,
+            land_depth_pipeline,
+            land_lit_pipeline,
             cut_depth_pipeline,
             cut_lit_pipeline,
             fluff_depth_pipeline,

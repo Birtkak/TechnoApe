@@ -572,6 +572,13 @@ fn fs_cut(i: VOut) -> GOut {
     return terrain_lit(i, c.rgb, fpx);
 }
 
+// the opaque terrain's depth pass: the land is lit (`fs`, its 2 to 4 sun rays a pixel) only where it is seen,
+// under `Equal`, not once for every face drawn over another
+@fragment
+fn fs_land_depth(i: VOut) -> GOut {
+    return GOut(vec4f(0.0), vec4f(0.0), vec2u(0u));
+}
+
 // the cutout blocks' depth pass (ADR 0090): the same holes as `fs_cut`, nothing written but the depth
 @fragment
 fn fs_cut_depth(i: VOut) -> GOut {
