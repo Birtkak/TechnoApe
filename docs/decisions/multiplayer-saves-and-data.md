@@ -231,6 +231,16 @@ Replaces: 0062's 255-id limit and its `shortcut:` in `blocks.rs`.
 - A recording keeps no live reload: a session that reloaded replays with the build's rows [0134].
 - The edits' chunk hash keeps old recordings replayable (see ids) [0062].
 
+### The air's job lands when it is back, recorded [0291, 2026-11-29]
+The server's running loops never wait for the air's job (`Weather::landing = Land::Ready`): it lands on the
+first tick from its due tick on that it is back by, and the tick goes on with the air it has until then. A
+recording made so starts with `Ev::AirReady` and keeps each landing's tick (`Ev::Air { tick }`, logged after
+the tick's head); its replay lands each job on that tick, waiting for it there (`Land::Told`). A recording
+without the marker replays as before (`Land::Due`: at its due tick, waited for); tests and servers built
+directly keep `Due`. An autosave is put off while a job is out, so a snapshot never waits for one either.
+Alternatives rejected: a longer fixed lag (a busy PC or the first job after a load still overruns it; the
+first took 8-34 s against 1 s).
+
 ## Fine cells
 
 - The vision: blocks are solid and cheap; where something happens they break into fine 12.5 cm cells (debris, sand,
