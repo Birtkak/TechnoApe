@@ -11,11 +11,15 @@ use serde::{Deserialize, Serialize};
 pub const ITEM_BASE: u16 = 0x8000;
 /// A full slot of a block, and of an item whose row names no `stack`.
 pub const STACK: u16 = 64;
-/// The ape's slots: the hotbar's 9, then the worn pack's, then the rows it opens (at most a frame pack's 27).
+/// The ape's slots: the hotbar's 9, then the worn pack's, then its own two rows (`BASE_ROWS`, ADR 0288), then the
+/// rows the pack opens past them (at most a frame pack's 27).
 pub const HOTBAR: usize = 9;
 pub const WORN: usize = 9;
 pub const ROWS_AT: usize = 10;
-pub const APE_SLOTS: usize = ROWS_AT + 27;
+pub const BASE_ROWS: usize = 18;
+pub const APE_SLOTS: usize = ROWS_AT + BASE_ROWS + 27;
+/// The ape's slots before `BASE_ROWS` (a save of then): 37, the grid's cells after them.
+pub const OLD_APE_SLOTS: usize = ROWS_AT + 27;
 /// The crafting grid's cells (ADR 0140): the 9 slots after those, a 3 x 3 row by row (cell k at
 /// `CRAFT_AT + k`, row k / 3, column k % 3). The inventory's 2 x 2 is its top left; the rest count at a workbench.
 /// Real slots of the player, so moves, saves and the ledger see them; nothing goes into or out of them but by a
@@ -86,7 +90,6 @@ struct Row {
     look: String,
     tool: Option<String>,
     head: Option<String>,
-    knap: Option<(String, u8)>,
     leaves: Option<String>,
     /// Hunger points one of it fills, eaten (ADR 0210); 0 or left out: not food.
     #[serde(default)]
@@ -226,8 +229,6 @@ pub struct Def {
     /// The block it is drawn as.
     pub look: u16,
     pub tool: Option<Tool>,
-    /// Struck this many times on hard rock (`knaps`) it becomes that item, one of it at a time.
-    pub knap: Option<(u16, u8)>,
     /// Hunger points one of it fills, eaten (ADR 0210); 0: not food.
     pub feeds: u8,
     /// An empty bucket (ADR 0217): the heat its metal melts at, C.
@@ -249,12 +250,12 @@ impl Items {
     }
 }
 
-/// Seconds between two strikes that count (ADR 0110): holding or hammering the button does not knap faster.
-pub const KNAP_WAIT_S: f64 = 0.4;
+/// Seconds between two strikes the client sends (a light, a till): holding or hammering the button strikes no faster.
+pub const STRIKE_WAIT_S: f64 = 0.4;
 
-/// Hard rock, what a knapper strikes on: a block a pick digs that bare hands do not take (not soil, wood,
+/// Hard rock, what a prospector strikes on: a block a pick digs that bare hands do not take (not soil, wood,
 /// gravel or rubble).
-pub fn knaps(d: &crate::blocks::Def) -> bool {
+pub fn hard_rock(d: &crate::blocks::Def) -> bool {
     d.tool.as_deref() == Some("pick") && !d.loose
 }
 
@@ -336,7 +337,7 @@ impl Items {
                     Some(Crop { stages, seasons, lives: c.lives })
                 }
             };
-            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, knap: None, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, crop });
+            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, crop });
         }
         for m in &f.material {
             if !(m.speed > 1.0 && m.speed <= 20.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {
@@ -347,13 +348,6 @@ impl Items {
             }
         }
         for (k, r) in f.item.iter().enumerate() {
-            if let Some((into, n)) = &r.knap {
-                let to = defs.iter().find(|d| &d.name == into).map(|d| d.id).ok_or(format!("item '{}': knaps into no item '{into}'", r.name))?;
-                if !(1..=20).contains(n) || to == defs[k].id {
-                    return Err(format!("item '{}': knap takes 1..20 strikes into another item", r.name));
-                }
-                defs[k].knap = Some((to, *n));
-            }
             if let Some(l) = &r.leaves {
                 let to = block(l).or_else(|| defs.iter().find(|d| &d.name == l).map(|d| d.id)).ok_or(format!("item '{}': leaves no item '{l}'", r.name))?;
                 let t = defs[k].tool.as_mut().ok_or(format!("item '{}': only a tool leaves something when worn", r.name))?;
@@ -459,9 +453,9 @@ pub fn ape() -> Vec<Slot> {
     vec![None; SLOTS]
 }
 
-/// The slots past the worn one an ape may fill now: those its pack opens.
+/// The slots past the worn one an ape may fill now: its own rows and those its pack opens.
 pub fn open(slots: &[Slot]) -> usize {
-    ROWS_AT + slots.get(WORN).copied().flatten().and_then(|s| ITEMS.get(s.item)).map_or(0, |d| d.pack as usize)
+    ROWS_AT + BASE_ROWS + slots.get(WORN).copied().flatten().and_then(|s| ITEMS.get(s.item)).map_or(0, |d| d.pack as usize)
 }
 
 /// The ape's slots things go into, in order: the hotbar, then the open rows.
@@ -676,8 +670,6 @@ mod tests {
             ("[[material]]\nname='m'\nspeed=2\ngrade=9\nuses=9", "grade"),
             ("[[material]]\nname='m'\nspeed=2\ngrade=1\nuses=9\n[[material]]\nname='m'\nspeed=3\ngrade=1\nuses=9", "once"),
             ("[[item]]\nname='x'\nstack=1\nlook='stone'\ntool='pick'", "both"),
-            ("[[item]]\nname='x'\nlook='stone'\nknap=['y', 4]", "knaps into"),
-            ("[[item]]\nname='x'\nlook='stone'\nknap=['x', 4]", "strikes"),
             // (ADR 0217: a copper bucket full of lava melts; a full one needs a bucket row and a fluid)
             ("[[item]]\nname='b'\nstack=1\nlook='copper'\nmelts=1085.0\n[[item]]\nname='x'\nstack=1\nlook='copper'\nfull=['lava', 'b']", "melts at"),
             ("[[item]]\nname='x'\nstack=1\nlook='copper'\nfull=['water', 'stick']", "no bucket"),
@@ -736,7 +728,6 @@ mod tests {
         let axe = ITEMS.named("hand_axe").and_then(|i| ITEMS.get(i)).expect("a hand axe");
         let t = axe.tool.as_ref().unwrap();
         assert!(t.kind.is_none() && t.grade == 1 && t.speed > 1.0 && axe.stack == 1);
-        assert_eq!(ITEMS.get(ITEMS.named("flint").unwrap()).unwrap().knap, Some((axe.id, 4)));
     }
 
     /// The first foods (ADR 0210): what is found on the ground feeds; a block or a tool does not.
@@ -766,7 +757,7 @@ mod tests {
         let t = tool(Some(Stack::new(axe, 1))).unwrap();
         let get = |n: &str| BLOCKS.get(BLOCKS.id(n)).unwrap();
         assert!(t.takes(get("stone")) && t.fits(get("log")) && t.fits(get("copper")) && !t.takes(get("copper")));
-        assert!(knaps(get("granite")) && !knaps(get("gravel")) && !knaps(get("dirt")) && !knaps(get("log")) && !knaps(get("stone rubble")));
+        assert!(hard_rock(get("granite")) && !hard_rock(get("gravel")) && !hard_rock(get("dirt")) && !hard_rock(get("log")) && !hard_rock(get("stone rubble")));
     }
 
     /// Copper (draft ADR recipe-list-and-copper-tools): each hafted copper tool is its kind at speed 4, grade 2 and
@@ -799,11 +790,11 @@ mod tests {
         assert_eq!(give(&mut s, Stack::new(stone(), 50)), 0);
         assert_eq!(give(&mut s, Stack::new(stone(), 30)), 0);
         assert_eq!((s[0], s[1]), (Some(Stack::new(stone(), 64)), Some(Stack::new(stone(), 16))));
-        // nine slots and no pack: 576 fit, the rest is handed back
-        assert_eq!(give(&mut s, Stack::new(stone(), 600)), 600 - (576 - 80));
-        assert!(s[WORN..].iter().all(Option::is_none) && ape_fits(&s));
-        assert!(take(&mut s, stone(), 100) && count(&s, stone()) == 476 && s[0].is_none());
-        assert!(!take(&mut s, stone(), 477) && count(&s, stone()) == 476, "all or nothing");
+        // the hotbar and the ape's two rows and no pack: 1728 fit, the rest is handed back
+        assert_eq!(give(&mut s, Stack::new(stone(), 1800)), 1800 - (1728 - 80));
+        assert!(s[WORN].is_none() && s[ROWS_AT + BASE_ROWS..].iter().all(Option::is_none) && ape_fits(&s));
+        assert!(take(&mut s, stone(), 100) && count(&s, stone()) == 1628 && s[0].is_none());
+        assert!(!take(&mut s, stone(), 1629) && count(&s, stone()) == 1628, "all or nothing");
     }
 
     #[test]
@@ -824,15 +815,24 @@ mod tests {
         assert!(shift(&mut a, 2, Some(&mut pile), 3, 64) && a[2].is_none() && pile[3].unwrap().n == 64);
     }
 
+    /// bugs/2026-11-28_22-33-58: a fresh ape carries two rows past the hotbar without a pack; each pack opens its
+    /// rows past those.
+    #[test]
+    fn a_fresh_ape_has_two_rows_and_a_pack_opens_more() {
+        let s = ape();
+        assert_eq!((open(&s), usable(&s).count()), (ROWS_AT + 18, HOTBAR + 18));
+        assert_eq!(give(&mut ape(), Stack::new(stone(), 64 * 27 + 5)), 5);
+    }
+
     #[test]
     fn a_pack_opens_its_rows_and_cannot_leave_while_they_hold_things() {
         let basket = ITEMS.named("basket").unwrap();
         let mut s = ape();
         s[0] = Some(Stack::new(basket, 1));
         // into the worn slot: the rows open
-        assert!(shift(&mut s, 0, None, WORN, 1) && ape_fits(&s) && open(&s) == ROWS_AT + 9);
-        assert_eq!(give(&mut s, Stack::new(stone(), 64 * 18)), 0);
-        assert!(s[ROWS_AT + 8].is_some());
+        assert!(shift(&mut s, 0, None, WORN, 1) && ape_fits(&s) && open(&s) == ROWS_AT + BASE_ROWS + 9);
+        assert_eq!(give(&mut s, Stack::new(stone(), 64 * 36)), 0);
+        assert!(s[ROWS_AT + BASE_ROWS + 8].is_some());
         // taken off with its rows full: the slots break the rule, so the server refuses the move
         let mut t = s.clone();
         t[0] = None;

@@ -1189,12 +1189,12 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         assert!(seen >= 5, "{seen} plants looked at");
     }
 
-    /// Flint (ADR 0097) lies where a new player looks first: near the spawn of every seed, at least `NEAR` within
+    /// Flint (ADR 0097, more of it ADR 0288) lies where a new player looks first: near the spawn of every seed, at least `NEAR` within
     /// 60 m, and each one near water (a bank, a beach, a gravel bar) or over limestone or marble.
     #[test]
     fn flint_lies_within_a_short_walk_of_every_spawn() {
         use crate::world::{Block, World};
-        const NEAR: usize = 5;
+        const NEAR: usize = 30;
         let flint = CLUTTER.iter().position(|r| r.name == "flint").unwrap();
         for seed in [5, 11, 23] {
             let w = World::with_map(1536, 32, seed, Some(crate::bake::shared(seed, 1536)));

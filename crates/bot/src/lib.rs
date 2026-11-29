@@ -14,13 +14,13 @@
 //!   drop a n            throw n from slot a     take dx dy dz k a n  n from slot k of the pile there to a
 //!   put a dx dy dz k n  n from slot a to slot k of the pile there  grab item a n  creative's grid: n into a
 //! Tools (ADR 0110): `hold k` takes hotbar slot k in hand (a survival dig uses its tool); `strike dx dy dz` strikes
-//! what is in hand on that block (the place button with flint: knapping). `slots` gives a tool's digs left too.
+//! what is in hand on that block (the place button: a light with the bow drill, a till with a hoe). `slots` gives a tool's digs left too.
 //! Prospecting (ADR 0138): `prospect dx dy dz` strikes the prospecting tool in hand on
 //! that block and waits (up to 2 s) for the answer, one JSON line: `{"bot":..,"prospect":[["copper","strong"],..],"way":"NE, down"}`,
 //! an empty list when the rock rings empty, `"way":null` when nothing stronger than traces points (ADR 0242).
 //! `follow m` walks m metres along the ground the way the last answer pointed (nothing without one).
-//! Crafting (ADR 0140), as a player does: the grid's cells are slots 37 to 45 (`items::CRAFT_AT`, a
-//! 3 x 3 row by row; 37, 38, 40, 41 the inventory's 2 x 2), filled by `move`; `craft [n]` takes the output n times
+//! Crafting (ADR 0140), as a player does: the grid's cells are slots 55 to 63 (`items::CRAFT_AT`, a
+//! 3 x 3 row by row; 55, 56, 58, 59 the inventory's 2 x 2), filled by `move`; `craft [n]` takes the output n times
 //! (1 if left out; as many as the cells hold). `use dx dy dz` uses the block there (a workbench opens its 3 x 3),
 //! `close` closes the screen (the cells back into the pack). `slots` shows what came of it after a tick.
 //! Furnaces (ADR 0141): `use dx dy dz` on a crucible opens its window; `put` and `take` at its cell reach
@@ -1006,32 +1006,6 @@ mod tests {
         bot.run(parse_script(&script).unwrap(), None, |l| out.push(l));
         let line = out.iter().find(|l| l.contains("\"slots\"")).expect("a slots line");
         assert!(line.contains("\"flint\",1") && line.contains("\"gravel\",1"), "{line} ({} refused)", bot.refused);
-    }
-
-    /// Knapping and the first tool by script (ADR 0110): a survival bot strikes flint four times on granite under
-    /// its feet, holds the hand axe it became, digs the granite with it in the axe's time, and has one use less.
-    #[test]
-    fn a_survival_bot_knaps_a_hand_axe_and_digs_with_it() {
-        let (tx, rx) = channel();
-        std::thread::spawn(move || Server::new(256, 32, 1, rx).run(TICK_HZ, &std::sync::atomic::AtomicBool::new(false)));
-        let (c, s) = local();
-        tx.send(s).unwrap();
-        let mut bot = Bot::new("knapper", c);
-        let w = World::new(256, 32, 1);
-        let h = w.bodies[0].height(DVec3::Y);
-        // granite in the ground a metre beside the feet (/place by face, i, j, layer: not under the bot)
-        let (d, at) = ("1.0 -0.5 0.25", w.block_at(DVec3::new(1.25, h - 0.5, 0.5)));
-        let mut out = Vec::new();
-        let strikes = format!("strike {d}; wait 0.5; ").repeat(4);
-        let script = format!("wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; say /place granite {} {} {} {}; say /give flint 2; hold 0; wait 0.5; slots; {strikes}slots; hold 1; dig {d}; wait 0.5; slots; block {d}", at.face, at.pos.x, at.pos.y, at.pos.z);
-        bot.run(parse_script(&script).unwrap(), None, |l| out.push(l));
-        let slots: Vec<&String> = out.iter().filter(|l| l.contains("\"slots\"")).collect();
-        let uses = ITEMS.get(ITEMS.named("hand axe").unwrap()).unwrap().tool.as_ref().unwrap().uses;
-        assert!(slots[0].contains("[0,\"flint\",2]"), "{out:?}");
-        assert!(slots[1].contains(&format!("[0,\"flint\",1]")) && slots[1].contains(&format!("[1,\"hand axe\",1,{uses}]")), "{out:?}");
-        assert!(slots[2].contains(&format!("[1,\"hand axe\",1,{}]", uses - 1)), "{out:?} ({} refused)", bot.refused);
-        let rubble = engine::blocks::BLOCKS.id("granite rubble");
-        assert!(out.last().unwrap().contains(&format!("\"material\":{rubble}")), "{out:?}");
     }
 
     /// The journal by script (draft ADR journal-data): a survival bot given a flint reports flint known and the

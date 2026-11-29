@@ -887,10 +887,10 @@ see = \"glass\"
         let with: Vec<(&str, &str)> = BLOCKS.placeable().filter_map(|d| Some((d.name.as_str(), d.window.as_deref()?))).collect();
         assert_eq!(with, [("workbench", "workbench"), ("crucible", "crucible"), ("campfire", "crucible"), ("chest", "chest"), ("bloomery", "crucible")]);
         let b = BLOCKS.get(BLOCKS.id("workbench")).unwrap();
-        assert!(b.solid && b.loose && !b.falls && b.tool.as_deref() == Some("axe") && !crate::items::knaps(b));
+        assert!(b.solid && b.loose && !b.falls && b.tool.as_deref() == Some("axe") && !crate::items::hard_rock(b));
         // the crucible (ADR 0141): loose, so hands take it back; no knapping on it
         let c = BLOCKS.get(BLOCKS.id("crucible")).unwrap();
-        assert!(c.solid && c.loose && !c.falls && !crate::items::knaps(c));
+        assert!(c.solid && c.loose && !c.falls && !crate::items::hard_rock(c));
         let row = |more: &str| Registry::parse(&format!("[[block]]\nid = 0\nname = \"air\"\nsolid = false\n[[block]]\nid = 1\nname = \"x\"\nhardness = 1\n{more}"));
         assert!(row("window = \"workbench\"\n").is_ok() && row("window = \"crucible\"\n").is_ok());
         for bad in ["window = \"kiln\"\n", "window = \"workbench\"\nsolid = false\n", "window = \"workbench\"\nfalls = true\n"] {

@@ -32,8 +32,8 @@ pub fn report(w: &World) -> String {
     // the caves and the crust's ore bodies alone: the hash of the same world before the mantle's minerals
     let crust: Vec<engine::ore::OreBody> = b.ores.iter().copied().filter(|o| !engine::ore::MINERALS.kinds[o.kind as usize].deep()).collect();
     let out = format!(
-        "{{\"seed\": {}, \"planet\": {}, \"gen\": {}, \"spawn\": [{:.5}, {:.5}, {:.5}], \"made_hash\": \"{:016x}\", \"made_hash_crust\": \"{:016x}\", \"provinces\": {{{}}}, \"flows\": {{{}}}, \"limestone\": {}, \"caves\": {{\"balls\": {}, \"in_limestone\": {}, \"in_basalt\": {}, \"depth_m\": [{:.1}, {:.1}], \"open_to_the_sky\": {}, \"kinds\": {{{}}}}}, \"heat_c_under_the_spawn\": [{:.1}, {:.1}], \"pressure_mpa_under_the_spawn\": [{:.3}, {:.3}], \"deep\": {{{}}}, \"interior\": {{{}}}, \"minerals\": {{{}}}, \"volcanoes\": [{}], \"ground_water\": {}}}",
-        map.seed, map.n, b.gen, b.spawn.x, b.spawn.y, b.spawn.z, made_hash(&b.caves, &b.ores), made_hash(&b.caves, &crust), provinces.join(", "), flows(b).join(", "), limestone(b), b.caves.len(), in_lime, b.caves.len() - in_lime, dmin, dmax, open, kinds(b).join(", "), heat(ground), heat(0.0), pressure(ground), pressure(0.0), deep.join(", "), interior(w).join(", "), minerals(b).join(", "), volcanoes(w).join(", "), ground_water(b)
+        "{{\"seed\": {}, \"planet\": {}, \"gen\": {}, \"spawn\": [{:.5}, {:.5}, {:.5}], \"made_hash\": \"{:016x}\", \"made_hash_crust\": \"{:016x}\", \"provinces\": {{{}}}, \"flows\": {{{}}}, \"limestone\": {}, \"caves\": {{\"balls\": {}, \"in_limestone\": {}, \"in_basalt\": {}, \"depth_m\": [{:.1}, {:.1}], \"open_to_the_sky\": {}, \"kinds\": {{{}}}}}, \"heat_c_under_the_spawn\": [{:.1}, {:.1}], \"pressure_mpa_under_the_spawn\": [{:.3}, {:.3}], \"deep\": {{{}}}, \"interior\": {{{}}}, \"minerals\": {{{}}}, \"volcanoes\": [{}], \"ground_water\": {}, \"near_the_spawn\": {}}}",
+        map.seed, map.n, b.gen, b.spawn.x, b.spawn.y, b.spawn.z, made_hash(&b.caves, &b.ores), made_hash(&b.caves, &crust), provinces.join(", "), flows(b).join(", "), limestone(b), b.caves.len(), in_lime, b.caves.len() - in_lime, dmin, dmax, open, kinds(b).join(", "), heat(ground), heat(0.0), pressure(ground), pressure(0.0), deep.join(", "), interior(w).join(", "), minerals(b).join(", "), volcanoes(w).join(", "), ground_water(b), near_spawn(b)
     );
     // the home's first moon after it (0166-luna-ore-and-caves): her rock field's ore and caves, from generation 4
     let moon = &w.bodies[w.moon];
@@ -479,6 +479,33 @@ fn minerals(b: &engine::world::Body) -> Vec<String> {
         out.push(format!("{}, \"halo_blocks\": {{{}}}}}", &l[..l.len() - 1], grades.join(", ")));
     }
     out
+}
+
+/// The first pick-ups lying on the generated ground within `NEAR` columns of the spawn in spring (ADR 0288: the
+/// flint and loose stone a hand axe takes): how many, and the nearest's distance in columns.
+fn near_spawn(b: &engine::world::Body) -> String {
+    use engine::world::CS;
+    const NEAR: i32 = 64;
+    let Some(seed) = b.baked_seed() else { return "null".into() };
+    let (f, si, sj) = b.locate(b.spawn);
+    let (f, si, sj) = (f as u8, si as i32, sj as i32);
+    let rows = &*engine::clutter::CLUTTER;
+    let names = ["flint", "loose stone", "pebbles"];
+    let mut found = vec![(0usize, i32::MAX); names.len()];
+    let mut tiles = std::collections::HashMap::new();
+    for (i, j) in (si - NEAR..=si + NEAR).flat_map(|i| (sj - NEAR..=sj + NEAR).map(move |j| (i, j))) {
+        if !(0..b.n).contains(&i) || !(0..b.n).contains(&j) {
+            continue;
+        }
+        let tile = tiles.entry((i.div_euclid(CS), j.div_euclid(CS))).or_insert_with(|| b.tile(f, 0, i.div_euclid(CS), j.div_euclid(CS)));
+        let Some((_, top, biome)) = engine::clutter::ground(b, tile, f, i, j) else { continue };
+        let Some(t) = engine::clutter::pick(b, seed, f, i, j, biome, top, 0, 1.0, &tile.trees) else { continue };
+        if let Some(k) = names.iter().position(|n| rows[t.row].name == *n) {
+            found[k] = (found[k].0 + 1, found[k].1.min((i - si).abs().max((j - sj).abs())));
+        }
+    }
+    let parts: Vec<String> = names.iter().zip(found).map(|(n, (c, d))| format!("\"{n}\": {{\"columns\": {c}, \"nearest\": {}}}", if c > 0 { d.to_string() } else { "null".into() })).collect();
+    format!("{{\"within\": {NEAR}, {}}}", parts.join(", "))
 }
 
 /// The samples of kind k lying on the generated ground over its bodies' spreads (`clutter::sample`), each column
