@@ -762,14 +762,14 @@ pub(crate) struct Gpu {
     pub(crate) surface: wgpu::Surface<'static>,
     pub(crate) config: wgpu::SurfaceConfiguration,
     pub(crate) pipeline: wgpu::RenderPipeline,
+    /// The opaque land's depth, then its light where that depth is (`Equal`): each pixel lit once.
+    pub(crate) land_depth_pipeline: wgpu::RenderPipeline,
+    pub(crate) land_lit_pipeline: wgpu::RenderPipeline,
     /// The cutout blocks' quads (ADR 0069): the terrain's, through `fs_cut`, which discards an empty texel, so
     /// the opaque terrain keeps early depth.
     /// The cutout blocks in two passes around the opaque terrain (ADR 0090): their depth alone first (`fs_cut_depth`
     /// discards an empty texel and writes nothing else), so the terrain behind a crown is never shaded; then their
     /// G-buffer where the depth is theirs (`Equal`), with no discard, so each pixel is shaded once with early depth.
-    /// The opaque land's depth, then its light where that depth is (`Equal`): each pixel lit once.
-    pub(crate) land_depth_pipeline: wgpu::RenderPipeline,
-    pub(crate) land_lit_pipeline: wgpu::RenderPipeline,
     pub(crate) cut_depth_pipeline: wgpu::RenderPipeline,
     pub(crate) cut_lit_pipeline: wgpu::RenderPipeline,
     /// The crowns' fluff (ADR 0090, `vs_fluff`): the cutout quads again as larger planes stood out of the crown,
