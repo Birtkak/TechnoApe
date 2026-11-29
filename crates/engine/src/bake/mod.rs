@@ -308,7 +308,7 @@ impl Map {
         let version = postcard::take_from_bytes::<u32>(b).map_err(|e| format!("not a map: {e}"))?.0;
         let flowless = |r: Vec<(u32, u32, f32)>| r.into_iter().map(|(cell, to, area)| Reach { cell, to, area, flow: 0.0 }).collect();
         let mut m: Map = match version {
-            8 | 6 | 5 | icy::VERSION => postcard::from_bytes::<Map>(b).map_err(|e| format!("not a map: {e}"))?,
+            8 | 7 | 6 | 5 | icy::VERSION => postcard::from_bytes::<Map>(b).map_err(|e| format!("not a map: {e}"))?,
             9 => {
                 let (m, rest) = postcard::take_from_bytes::<Map>(b).map_err(|e| format!("not a map: {e}"))?;
                 Map { volcanoes: postcard::from_bytes(rest).map_err(|e| format!("not a map's volcanoes: {e}"))?, ..m }
@@ -1018,6 +1018,18 @@ pub(crate) fn shared(seed: i32, n: i32) -> Arc<Map> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A map of every version `for_hash` bakes back is kept on disk and read again by `find`: one that does not read
+    /// is baked again on every start (the Tower, on a version 7 map, baked eleven maps a start; 2026-11-29).
+    #[test]
+    fn every_terra_version_reads_back_with_its_hash() {
+        for v in [VERSION, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5] {
+            let mut m = Map { version: v, ..small() };
+            m.finish(&m.to_bytes());
+            let back = Map::from_bytes(&m.to_bytes()).unwrap_or_else(|e| panic!("version {v}: {e}"));
+            assert_eq!((back.version, back.hash), (v, m.hash), "version {v}");
+        }
+    }
 
     fn small() -> Map {
         let mut m = Map { seed: 1, n: 64, m: 8, h: (0..384).map(|c| (c % 8) as f32).collect(), biome: vec![3; 384], rock: vec![1; 384], table: (0..384).map(|c| (c % 8) as f32 - 1.0).collect(), ..Map::empty() };

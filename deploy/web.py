@@ -65,7 +65,6 @@ b{color:var(--text)}
 code{font:13px var(--mono);background:#0009;border:1px solid var(--line);border-radius:6px;padding:4px 8px;color:var(--cyan)}
 button{font:12px var(--mono);color:var(--dim);background:none;border:1px solid var(--line);border-radius:6px;padding:4px 8px;cursor:pointer}
 button:hover{color:var(--text);border-color:var(--cyan)}
-.req{color:var(--dim);font-size:13px;margin:14px 0 0}
 .logbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.logbar h2{margin:0}
 pre{margin:0;height:min(62vh,560px);overflow:auto;background:#02050acc;border:1px solid var(--line);border-radius:10px;padding:12px 14px;
   font:12.5px/1.55 var(--mono);white-space:pre-wrap;word-break:break-word;color:#b5c3d3}
@@ -95,8 +94,6 @@ footer{margin-top:26px;color:#4d5d70;font:12px var(--mono);text-align:center}
     </ol>
     <div class=k style="margin-top:6px">Server address</div>
     <div class=addr><code id=addr></code><button id=copy type=button>copy</button></div>
-    <p class=req>Windows 10 or 11, a graphics card with ray tracing (RTX 20 series, RX 6000, Arc or newer) on a current
-    driver, and a CPU from 2013 or later. In the game, the title's <b>Multiplayer</b> button joins here too.</p>
   </section>
   <section class=panel>
     <div class=logbar><h2>Server log</h2><button id=follow type=button aria-pressed=true>following</button></div>
