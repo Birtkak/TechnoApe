@@ -284,6 +284,9 @@ pub(crate) struct App {
     /// whether the use button is held to drink.
     pub(crate) drink_sent: Option<Block>,
     pub(crate) drinking: bool,
+    /// The clock when food was last eaten, and when the next sip is heard while drinking (bugs/2026-11-29_08-19-37).
+    pub(crate) ate_at: f64,
+    pub(crate) sip_at: f64,
     pub(crate) dead: Option<String>,
     /// The mesh of the tiles that hold stored water, and how many of its quads the GPU has.
     pub(crate) water: water::WaterMesh,

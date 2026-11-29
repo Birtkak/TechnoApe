@@ -902,6 +902,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         breath: engine::vitals::MAX,
         drink_sent: None,
         drinking: false,
+        ate_at: f64::NEG_INFINITY,
+        sip_at: 0.0,
         dead: None,
         water: water::WaterMesh::default(),
         sea: water::Sea::default(),
