@@ -371,6 +371,8 @@ impl App {
     pub(crate) fn guide_target(&self) -> Option<String> {
         match self.menu {
             Some(Menu::Inventory) => self.guide.hovered.get().map(|id| engine::items::ITEMS.name(id).to_string()),
+            // a pick-up looked at: its item's guide
+            None if self.sensed.looked.as_ref()?.item.is_some() => self.sensed.looked.as_ref()?.item.map(|i| engine::items::ITEMS.name(i).to_string()),
             None => match self.sensed.looked.as_ref()?.what {
                 engine::edit::Look::Block(hit) => BLOCKS.get(self.world.block(hit)).map(|d| d.name.clone()),
                 _ => None,
