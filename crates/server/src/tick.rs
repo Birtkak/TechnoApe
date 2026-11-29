@@ -864,7 +864,10 @@ impl Server {
         for (i, c) in self.clients.iter_mut().enumerate() {
             // the felt temperature at the eye every AIR_EVERY ticks, the players spread over them (ADR 0296): all
             // its rays at once, the live air's temperature there on Terra
-            if !c.creative && (self.tick + i as u64).is_multiple_of(engine::net::AIR_EVERY) {
+            // (a spectator's body is not out there: it comes back at 37; the dead and creative need none)
+            if c.spectator {
+                (c.core, c.felt) = (vitals::Core::default(), None);
+            } else if !c.creative && c.vitals.dead.is_none() && (self.tick + i as u64).is_multiple_of(engine::net::AIR_EVERY) {
                 let eye = c.phys.pos + phys::up(&self.world, c.phys.pos) * phys::EYE;
                 let b = &self.world.bodies[0];
                 let rel = c.phys.pos - b.centre;

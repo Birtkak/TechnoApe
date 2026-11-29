@@ -84,13 +84,13 @@ impl Breath {
 }
 /// The core body temperature (body temperature, ADR 0296, docs/design/needs.md): C, the server's per player
 /// and not saved (a load starts it at `CORE`, as the breath). The felt temperature at the eye (`World::felt`)
-/// pulls it: outside the band an unclothed ape holds 37 C in (`COMFORT`) it drifts by `CHILL` or `HEAT` a second
+/// pulls it: outside the band an unclothed ape holds 37 C in (`COMFORT`, needs.md's bare band) it drifts by `CHILL` or `HEAT` a second
 /// for each degree out, and the body pulls it back to `CORE` at `BACK` of the gap a second, so it settles where
-/// the two balance (felt 0 C: about 34.8, felt 45 C: about 40.4). Under `HYPO` or over `STROKE` health goes a
+/// the two balance (felt 0 C: about 35.4, -10 C: 33.8, 40 C: 39.6, 45 C: 40.9). Under `HYPO` or over `STROKE` health goes a
 /// point every `EXPOSE` steps, to death.
 pub const CORE: f64 = 37.0;
-pub const COMFORT: (f64, f64) = (18.0, 32.0);
-pub const CHILL: f64 = 6e-4;
+pub const COMFORT: (f64, f64) = (10.0, 30.0);
+pub const CHILL: f64 = 8e-4;
 pub const HEAT: f64 = 1.3e-3;
 pub const BACK: f64 = 0.005;
 pub const HYPO: f64 = 35.0;
@@ -398,12 +398,12 @@ mod tests {
         };
         // in the band it holds 37
         assert!((settle(25.0).0 - CORE).abs() < 1e-9);
-        // a cool night settles cold but harmless; freezing goes under HYPO and hurts
-        let (c10, v10) = settle(10.0);
+        // a frosty night settles cold but harmless; deep frost goes under HYPO and kills
+        let (c10, v10) = settle(0.0);
         assert!(c10 > HYPO && c10 < 36.5, "{c10}");
-        assert!((c10 - (CORE - CHILL * 8.0 / BACK)).abs() < 0.01, "{c10}");
+        assert!((c10 - (CORE - CHILL * 10.0 / BACK)).abs() < 0.01, "{c10}");
         assert_eq!(v10.health, MAX);
-        let (c0, v0) = settle(0.0);
+        let (c0, v0) = settle(-10.0);
         assert!(c0 < HYPO, "{c0}");
         assert_eq!(v0.dead.as_deref(), Some("ape froze to death"));
         // and too hot, heat stroke kills

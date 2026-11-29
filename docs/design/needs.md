@@ -26,7 +26,7 @@
 | **Hunger** (built) | a day and a half standing, three quarters walking, a little per block dug (was a day, 2026-11-29) | no sprint | health falls to 1, and below once food exists | food: its row says how many points |
 | **Thirst** | a day standing, half a day walking; half again faster in heat (was two thirds, 2026-11-29) | slower digging | health falls a point per 10 s | drinking |
 | **Breath** | 30 s without air | – | health falls a point per second | air: full again in 2 s |
-| **Warmth** | not a bar: a felt temperature against a comfortable band | cold: hunger drains up to twice as fast; heat: thirst does | far outside the band: health falls | fire, shelter, clothes, shade, water |
+| **Warmth** | a core body temperature the felt one pulls, on a gauge (ADR 0296) | cold: hunger drains up to twice as fast; heat: thirst does | far outside the band: health falls | fire, shelter, clothes, shade, water |
 
 With these, an ape that walks half the time drinks a little over twice a day and eats three times in two
 days: `open-questions.md`'s "thirst twice, food once", with hunger's built rates kept.
