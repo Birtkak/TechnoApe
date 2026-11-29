@@ -448,6 +448,8 @@ pub(crate) struct App {
     /// A new world's bake or a server's map on its way, on a worker thread, before the game starts again with
     /// `next` (the title screen draws its bar).
     pub(crate) loading: Option<menu::Loading>,
+    /// The title's pre-bake of the seed the New World page offers (`menu::Prebake`), stopped when this app goes.
+    pub(crate) prebake: Option<menu::Prebake>,
     /// run=view: the Studio's commands and camera (ADR 0049).
     pub(crate) view: Option<view::ViewRun>,
 }

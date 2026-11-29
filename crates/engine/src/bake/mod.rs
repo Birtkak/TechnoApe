@@ -703,9 +703,18 @@ fn spawn(b: &land::Bake, l: &life::Life) -> [f64; 3] {
 /// Where a bake or a map's download stands, for the title screen's bar: the stage's name and the fraction
 /// done. The worker writes it a few dozen times; the frame thread reads it each frame.
 #[derive(Default)]
-pub struct Progress(Mutex<(&'static str, f32)>);
+pub struct Progress(Mutex<(&'static str, f32)>, std::sync::atomic::AtomicBool);
+
+/// What a bake stopped by `Progress::stop` unwinds with (`std::panic::resume_unwind`: no panic message).
+pub struct Stopped;
 
 impl Progress {
+    /// The bake reporting here stops at its next report (an air day, an erosion step: within about a second),
+    /// unwinding with `Stopped`, nothing kept. shortcut: a moon baking beside it (`bodies::get_all`) reports nothing
+    /// and runs to its end, about 10 s, kept; give the moons' bakes reports if a stop must be sooner.
+    pub fn stop(&self) {
+        self.1.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     pub fn get(&self) -> (&'static str, f32) {
         *self.0.lock().unwrap()
     }
@@ -779,13 +788,17 @@ pub(crate) fn lap(name: &str) {
 
 /// The stage under way is `f` done (an erosion's steps).
 pub(crate) fn within(f: f32) {
-    SINK.with(|s| {
-        if let Some((p, k)) = s.borrow().as_ref() {
-            let total: f32 = STAGES.iter().map(|s| s.1).sum();
-            let before: f32 = STAGES[..*k].iter().map(|s| s.1).sum();
-            p.set(STAGES[*k].0, (before + f * STAGES[*k].1) / total);
-        }
+    let stop = SINK.with(|s| {
+        let s = s.borrow();
+        let Some((p, k)) = s.as_ref() else { return false };
+        let total: f32 = STAGES.iter().map(|s| s.1).sum();
+        let before: f32 = STAGES[..*k].iter().map(|s| s.1).sum();
+        p.set(STAGES[*k].0, (before + f * STAGES[*k].1) / total);
+        p.1.load(std::sync::atomic::Ordering::Relaxed)
     });
+    if stop {
+        std::panic::resume_unwind(Box::new(Stopped));
+    }
 }
 
 /// Maps in memory, so a local server, its client and in-process bots share one.
@@ -1015,6 +1028,19 @@ mod tests {
 
     /// A bake that reports its progress: the fraction never falls and ends at 1, the stages are named as they
     /// come, and the map is the same to the bit as that of a bake that reports nothing.
+    /// A bake whose progress is told to stop unwinds with `Stopped` at its next report (the title's pre-bake of an
+    /// offered seed, stopped when a game starts), not after the whole bake.
+    #[test]
+    fn a_stopped_bake_unwinds_at_its_next_report() {
+        let p = Arc::new(Progress::default());
+        p.stop();
+        let t = std::time::Instant::now();
+        let r = std::panic::catch_unwind(|| reporting(p.clone(), || Map::bake(5, 256)));
+        let secs = t.elapsed().as_secs_f64();
+        assert!(r.as_ref().is_err_and(|e| e.is::<Stopped>()), "ran to its end in {secs:.1} s");
+        assert!(secs < 1.0, "stopped after {secs:.1} s");
+    }
+
     #[test]
     fn a_bake_reports_progress_and_makes_the_same_map() {
         let p = Arc::new(Progress::default());

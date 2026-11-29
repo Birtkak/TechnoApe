@@ -1010,6 +1010,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         worlds: Vec::new(),
         next: None,
         loading,
+        prebake: None,
         view: None,
         carried: window,
         load_peak: 0,

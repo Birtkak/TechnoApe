@@ -405,7 +405,7 @@ impl App {
                 vec![
                     "World".into(),
                     format!("Name:  {}", typed(NW_NAME, &n.name, "")),
-                    format!("Seed:  {}", typed(NW_SEED, &seed, "random (click to type a number or words)")),
+                    format!("Seed:  {}", typed(NW_SEED, &seed, &self.prebake.as_ref().map_or("random (click to type a number or words)".into(), |p| p.offer()))),
                     "Planet".into(),
                     format!("Size:  {}, {km} radius, {} km around", SIZE_WORDS[n.size].0, cols * 4 / 1000),
                     "Rules".into(),
@@ -713,7 +713,7 @@ impl App {
                     k if NW_HEADS.contains(&k) => {}
                     NW_CREATE => {
                         // the server makes the file; a seed from the clock when none was typed
-                        let clock = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos() as i32 & 0x3fff_ffff);
+                        let clock = self.prebake.as_ref().map_or_else(clock_seed, |p| p.key.0);
                         let args = new_world_args(&self.new_world, clock, |p| std::path::Path::new(p).exists());
                         self.bake_then(args);
                     }
@@ -972,8 +972,14 @@ impl App {
     /// A new world: its bodies baked here on a worker thread first when it is not kept yet (ADR 0043), the
     /// title screen drawing the bar, then the game starts again with `then`.
     pub(crate) fn bake_then(&mut self, then: Vec<String>) {
+        // the pre-bake of this very world goes on as its bake; of another, it stops (dropped)
+        let pre = self.prebake.take();
         match world_bakes(&then) {
             Some((gen, todo)) if todo.iter().any(|(b, seed, k)| !b.file_at(*seed, *k, gen).exists()) => {
+                if let Some(p) = pre.filter(|p| todo.first().is_some_and(|t| p.key == (t.1, t.2, gen))) {
+                    self.loading = Some(p.adopt(self.again_args(then)));
+                    return;
+                }
                 self.loading = Some(Loading::start(self.again_args(then), "Making the universe", move || {
                     drop(engine::bodies::get_all(todo, gen));
                     Ok(())
@@ -983,8 +989,15 @@ impl App {
         }
     }
 
-    /// Each frame: a finished bake or download starts the game again, a failed one says why.
+    /// Each frame: a finished bake or download starts the game again, a failed one says why. On the title's pages, on
+    /// screen (or `prebake=1`; `prebake=0` never), with nothing loading, the seed the New World page will offer is baked
+    /// meanwhile (`Prebake`).
     pub(crate) fn poll_loading(&mut self) {
+        let title = matches!(self.menu, Some(Menu::Title | Menu::Worlds | Menu::NewWorld));
+        if title && self.prebake.is_none() && self.loading.is_none() && self.args.get("prebake", self.args.get("onscreen", 0)) == 1 {
+            let args = new_world_args(&NewWorld { size: self.new_world.size, ..NewWorld::default() }, clock_seed(), |_| false);
+            self.prebake = world_bakes(&args).and_then(|(gen, todo)| Prebake::start(gen, todo));
+        }
         if !self.loading.as_ref().is_some_and(|l| l.work.is_finished()) {
             return;
         }
@@ -1126,6 +1139,64 @@ impl App {
     }
 }
 
+
+/// A seed from the clock, for a new world none was typed for.
+fn clock_seed() -> i32 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos() as i32 & 0x3fff_ffff)
+}
+
+/// The title's pre-bake (the overseer's idea, 2026-11-29): while its pages are open, the seed the New World page
+/// offers is baked on a worker below the frame thread's priority, kept in saves/bakes/ as any bake. Create World on
+/// that seed and size takes it over part-way (`adopt`) or finds it kept; any other world, or the app going (a game
+/// starting), stops it within about a second (`Progress::stop`), nothing kept.
+pub(crate) struct Prebake {
+    /// (seed, planet columns, generation)
+    pub(crate) key: (i32, i32, u8),
+    progress: Arc<engine::bake::Progress>,
+    work: Option<std::thread::JoinHandle<Result<(), String>>>,
+}
+
+impl Prebake {
+    /// None when every body of that world is kept already.
+    fn start(gen: u8, todo: Vec<(engine::bodies::Bake, i32, i32)>) -> Option<Prebake> {
+        let key = todo.first().map(|t| (t.1, t.2, gen))?;
+        if todo.iter().all(|(b, seed, k)| b.file_at(*seed, *k, gen).exists()) {
+            return None;
+        }
+        let progress = Arc::new(engine::bake::Progress::default());
+        let p = progress.clone();
+        let work = std::thread::spawn(move || {
+            sys::below_normal();
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine::bake::reporting(p, || drop(engine::bodies::get_all(todo, gen))))) {
+                Ok(()) => Ok(()),
+                Err(e) if e.is::<engine::bake::Stopped>() => Err("stopped".into()),
+                Err(e) => std::panic::resume_unwind(e),
+            }
+        });
+        Some(Prebake { key, progress, work: Some(work) })
+    }
+    /// The New World page's seed row with none typed: the seed offered and how far it is made.
+    fn offer(&self) -> String {
+        if self.work.as_ref().is_some_and(|w| w.is_finished()) {
+            format!("{} (random, made: click to type another)", self.key.0)
+        } else {
+            format!("{} (random, being made {:.0} %: click to type another)", self.key.0, self.progress.get().1 * 100.0)
+        }
+    }
+    /// Its bake as the world's (`App::bake_then`).
+    fn adopt(mut self, then: Vec<String>) -> Loading {
+        let work = self.work.take().expect("adopted once");
+        Loading { progress: self.progress.clone(), work, then, what: "Making the universe" }
+    }
+}
+
+impl Drop for Prebake {
+    fn drop(&mut self) {
+        if self.work.is_some() {
+            self.progress.stop();
+        }
+    }
+}
 
 /// A bake or a map's download under way on a worker thread, and what the game starts again with after it.
 pub(crate) struct Loading {
