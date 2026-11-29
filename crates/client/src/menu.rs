@@ -473,6 +473,11 @@ impl App {
                     },
                     Row::Set(x) => s.row_text(x),
                     Row::Preset => format!("Preset: {}", s.preset().map_or("Custom", |i| settings::PRESETS[i])),
+                    Row::AutoPreset => {
+                        let (vram, threads) = crate::sys::pc_specs();
+                        let p = settings::PRESETS[settings::preset_for(vram, threads)];
+                        format!("Best for this PC: {p} ({:.0} GB graphics memory, {threads} threads)", vram / 1024.0)
+                    }
                     Row::Key(a) if self.rebind.map(|r| r.0) == Some(a) => format!("{}: press a key or a button", settings::ACTS[a as usize].label),
                     Row::Key(a) => s.key_text(a),
                     Row::KeyDefaults => "Back to the default keys".into(),
@@ -773,6 +778,10 @@ impl App {
                     (Some(i), true) => (i + 3) % 4,
                 };
                 self.settings.set_preset(n);
+            }
+            Row::AutoPreset => {
+                let (vram, threads) = crate::sys::pc_specs();
+                self.settings.set_preset(settings::preset_for(vram, threads));
             }
             Row::Set(S::SoundDevice) => {
                 // 0 (the default), then each output the card's thread found

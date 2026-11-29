@@ -256,6 +256,8 @@ pub enum Row {
     Resolution,
     /// Low to Ultra: sets the graphics rows, and reads "Custom" when they match none.
     Preset,
+    /// Sets the preset `preset_for` picks from this PC's graphics memory and threads.
+    AutoPreset,
     Key(Act),
     /// All bindings back to the defaults.
     KeyDefaults,
@@ -289,7 +291,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
     use Row::Set;
     match page {
         0 => vec![Row::Resolution, Set(S::Monitor), Set(S::Display), Set(S::FrameCap), Set(S::BackCap), Set(S::Vsync), Set(S::ShowFps), Set(S::Fov), Set(S::HeadBob), Set(S::Brightness)],
-        1 => vec![Set(S::RenderScale), Set(S::Sharpness), Set(S::Aa), Set(S::RayTracing), Set(S::Fog), Row::Preset, Set(S::Detail), Set(S::Shadows), Set(S::Bounce), Set(S::Reflections), Set(S::Lamps), Set(S::Particles), Set(S::Clouds), Set(S::Rain), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Clutter), Set(S::Vegetation), Set(S::Stars)],
+        1 => vec![Set(S::RenderScale), Set(S::Sharpness), Set(S::Aa), Set(S::RayTracing), Set(S::Fog), Row::Preset, Row::AutoPreset, Set(S::Detail), Set(S::Shadows), Set(S::Bounce), Set(S::Reflections), Set(S::Lamps), Set(S::Particles), Set(S::Clouds), Set(S::Rain), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Clutter), Set(S::Vegetation), Set(S::Stars)],
         2 => vec![Set(S::Sensitivity), Set(S::ZoomSens), Set(S::InvertY), Set(S::ZoomMode), Set(S::SprintMode), Set(S::AutoJump), Set(S::FlyTap)],
         3 => Settings::default().key_rows(""),
         4 => vec![Set(S::SoundDevice), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic), Set(S::MuteBack), Set(S::SpaceSound)],
@@ -301,6 +303,25 @@ pub const PRESETS: [&str; 4] = ["Low", "Medium", "High", "Ultra"];
 /// What a preset sets, and each preset's values (a choice by its index).
 const PRESET_ROWS: [S; 5] = [S::Detail, S::Shadows, S::Bounce, S::Reflections, S::Lamps];
 const PRESET_VALUES: [[f64; 5]; 4] = [[3.0, 0.0, 0.0, 0.0, 0.0], [4.0, 1.0, 1.0, 0.0, 1.0], [4.0, 1.0, 1.0, 1.0, 2.0], [6.0, 1.0, 1.0, 1.0, 2.0]];
+
+/// The preset for a PC with `vram_mb` of graphics memory and `threads` hardware threads: High is tuned for
+/// 8 GB and 12 threads (ADR 0004's dev PC, 6 GB of VRAM at High); the weaker of the two decides.
+/// shortcut: memory and threads only, not the GPU's speed; a timed test scene would be truer.
+pub fn preset_for(vram_mb: f64, threads: usize) -> usize {
+    let by_vram = match vram_mb {
+        v if v >= 11_000.0 => 3,
+        v if v >= 7_000.0 => 2,
+        v if v >= 5_000.0 || v <= 0.0 => 1,
+        _ => 0,
+    };
+    let by_cpu = match threads {
+        t if t >= 16 => 3,
+        t if t >= 12 => 2,
+        t if t >= 8 => 1,
+        _ => 0,
+    };
+    by_vram.min(by_cpu)
+}
 
 /// The settings that can leave the player without a picture: a change to one is kept only when confirmed.
 pub const RISKY: [S; 4] = [S::Width, S::Height, S::Monitor, S::Display];
@@ -653,6 +674,16 @@ mod tests {
                 Kind::Steps { lo, hi, .. } => assert_eq!(back.v[i], if lowest { lo } else { hi }, "{}", DEFS[i].key),
             }
         }
+    }
+
+    #[test]
+    fn preset_for_this_pc() {
+        assert_eq!(preset_for(8192.0, 12), 2, "the dev PC is High");
+        assert_eq!(preset_for(24576.0, 32), 3);
+        assert_eq!(preset_for(24576.0, 8), 1, "few threads hold a big GPU back");
+        assert_eq!(preset_for(6144.0, 16), 1);
+        assert_eq!(preset_for(4096.0, 12), 0);
+        assert_eq!(preset_for(0.0, 12), 1, "memory unknown: Medium");
     }
 
     #[test]

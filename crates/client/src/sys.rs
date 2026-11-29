@@ -105,10 +105,10 @@ pub fn below_normal() {
     }
 }
 
-/// This process's dedicated VRAM use on the adapter with the most dedicated memory (WDDM counts all APIs).
-pub fn vram_mb() -> f64 {
+/// The adapter with the most dedicated memory, and that memory in bytes.
+fn best_adapter() -> Option<(usize, IDXGIAdapter1)> {
     unsafe {
-        let Ok(f) = CreateDXGIFactory1::<IDXGIFactory4>() else { return -1.0 };
+        let f = CreateDXGIFactory1::<IDXGIFactory4>().ok()?;
         let mut best: Option<(usize, IDXGIAdapter1)> = None;
         let mut i = 0;
         while let Ok(a) = f.EnumAdapters1(i) {
@@ -119,7 +119,23 @@ pub fn vram_mb() -> f64 {
             }
             i += 1;
         }
-        let Some((_, a)) = best else { return -1.0 };
+        best
+    }
+}
+
+/// The PC's graphics memory in MB (0 when unknown) and its hardware threads, read once.
+pub fn pc_specs() -> (f64, usize) {
+    static SPECS: std::sync::OnceLock<(f64, usize)> = std::sync::OnceLock::new();
+    *SPECS.get_or_init(|| {
+        let vram = best_adapter().map_or(0.0, |b| b.0 as f64 / 1048576.0);
+        (vram, std::thread::available_parallelism().map_or(4, |n| n.get()))
+    })
+}
+
+/// This process's dedicated VRAM use on the adapter with the most dedicated memory (WDDM counts all APIs).
+pub fn vram_mb() -> f64 {
+    unsafe {
+        let Some((_, a)) = best_adapter() else { return -1.0 };
         let Ok(a3) = windows::core::Interface::cast::<IDXGIAdapter3>(&a) else { return -1.0 };
         let mut info = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
         if a3.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut info).is_err() {

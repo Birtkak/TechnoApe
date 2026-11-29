@@ -59,6 +59,7 @@ map by hash. A map is kept in the file of its own version, in the bytes of its o
 | 6 | the peaks stretched (`land::stretch`), the air's own lapse in the cells' temperature | 0105 |
 | 7 | same layout and ground as 6, only the biomes differ: the polar caps. `bake::VERSION` is 7 | 0107 |
 | 9 | the arcs' volcanoes raised before the climate, kept after the map's bytes; `bake::VERSION` is 9 (8: real gravity's year, the layout of 7) | draft 2026-11-23 |
+| 16 | the layout of 15; the 8 km planet and larger ones on 12 m cells with 24 fine erosion steps (generation 25) | 0292 |
 
 - Luna's maps count from 101 (now `luna::VERSION` 102: the `rock` field is empty on Luna; a 101 file is baked again)
   [0070]. A planet's crust's maps count from 201 (`mars::VERSION` 201, Luna's layout: the map, then the tubes) [0167].
@@ -814,6 +815,18 @@ the sky, the renderer or world generation)
   ore and tubes by `caves.toml`/`minerals.toml` are all later steps. Looks to judge on the pictures: most valleys end in
   highland lake beds (237 of 282 mouths), the caps are thin bands in the projection, smooth shield cones, no fretted
   terrain along the scarp.
+
+## The huge planet's coarser bake
+
+### 12 m cells and 24 fine erosion steps from 8 km up [0292, 2026-11-29]
+The developer's call (2026-11-29, "a and b"): a planet of `land::HUGE_N` = 12288 columns (the 8 km Terra, every new
+world's) and larger bakes on 12 m map cells (was 8: 1024 cells a face edge, the coarse level 48 m) with 24 fine
+erosion steps (was 48), `land::Params::huge` = (12.0, 24), applied by `Params::on(n)` in `run_with`; planets under 8 km
+bake as before. A new world of seed 777 bakes in 65 s (was 192 s, `play` build): fine erosion 9 s (43), coarse 8 (18), climate 37 (104). Map version 16 (the
+layout of 15), world generation 25 (`world::HUGE_CELLS`); a world of an earlier generation keeps its map of
+version 15 (`Map::bake_v15`, `Params::before_huge`).
+Alternatives rejected: fewer steps on 8 m cells only (less than half the gain); a smaller climate grid (another taste
+call, not asked).
 
 ## No longer holds
 
