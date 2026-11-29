@@ -608,7 +608,8 @@ Open: a hard landing or a thump as a noise; a calmer kind (a boar) that only loo
   draft (`tools/paint_figures.py` `fish`): olive with dark bars, a pale belly, reddish fins.
 - A herd row may say `water = true` and then names no biomes and must be of a swimmer (a land row of a walker):
   a site whose spot is water at least `herds::SWIM_DEPTH` 1.5 m deep rolls among the water rows alone (fish: share
-  0.6, 3 to 7), the sea, lakes and deep rivers alike. Land sites roll as before, so every land herd is unchanged;
+  0.6, 3 to 7), the sea, lakes and deep rivers alike, but only where the land rows made no animal there (their own
+  rolls): every land herd, shore herds on a spot in water too, is made as before;
   sites already met keep what they hold.
 - `herds::swim`: no gravity; along its heading at `swim_spot`'s depth (45 % of the water from the floor), eased 4/s,
   turning where the water ahead is under 1.5 m (`steer`, the land walk's look-ahead made shared) and holding at the
@@ -617,7 +618,8 @@ Open: a hard landing or a thump as a noise; a calmer kind (a boar) that only loo
 - A killed animal leaves its kind's `meat_item` (`piles.rs`).
 - Open: a spear or a line to catch them with, sea and fresh kinds, schools that keep together, fish breathing
   (dying out of water), bubbles. Known: its hit sphere is a land animal's (0.3 m at its scale, its centre 0.27 m
-  over its feet), generous for a fish; a fish in water shallower than 1.5 m (a block changed under it) is not swum.
+  over its feet), generous for a fish; a fish in water shallower than 1.5 m (a block changed under it) is not swum;
+  the herds' bytes name the new kind, so recordings made before hash their herds otherwise (as with every kind added).
 
 ## No longer holds
 

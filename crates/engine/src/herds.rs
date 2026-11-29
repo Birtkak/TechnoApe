@@ -237,23 +237,31 @@ impl Herds {
         }
         // the noise land has no biomes: it counts as grassland
         let biome = b.biome_at(s.0 as usize, i, j, d).unwrap_or(crate::bake::life::GRASSLAND) as usize;
-        let rows = if swim_spot(world, d).is_some() { &self.in_water } else { self.by_biome.get(biome).unwrap_or(&self.in_water) };
-        let mut roll = unit(h64(&[hs, 3])) as f32;
-        let Some(&(kind, _, size)) = rows.iter().find(|r| {
-            roll -= r.1;
-            roll < 0.0
-        }) else {
-            return herd;
-        };
-        let n = size[0] + (h64(&[hs, 4]) % (size[1] - size[0] + 1) as u64) as u32;
-        let (e1, e2) = (d.any_orthonormal_vector(), d.cross(d.any_orthonormal_vector()));
-        for k in 0..n as u64 {
-            let (a, r) = (unit(h64(&[hs, 10 + k])) * std::f64::consts::TAU, 1.0 + 5.0 * unit(h64(&[hs, 30 + k])));
-            let dk = (d * b.height(d) + (e1 * a.cos() + e2 * a.sin()) * r).normalize();
-            if let Some(feet) = place(world, &self.kinds[kind as usize], dk) {
-                let fwd = phys::tangent(e1 * (a + 1.0).cos() + e2 * (a + 1.0).sin(), dk, e1);
-                herd.animals.push(Animal { id: *next, kind, p: Player::at(feet, fwd), mind: Mind::Stand, until: tick + 20 + k * 7, go: fwd, call: 0 });
-                *next += 1;
+        // the land herd as it always was (on a spot in water its animals may stand on the shore); only a site that
+        // made none and whose spot is deep water rolls the water rows, with rolls of their own (ADR 0299)
+        let land: &[(u16, f32, [u32; 2])] = self.by_biome.get(biome).map_or(&[], |r| r.as_slice());
+        let water: &[(u16, f32, [u32; 2])] = if swim_spot(world, d).is_some() { &self.in_water } else { &[] };
+        for (rows, salt) in [(land, 0), (water, 100)] {
+            if !herd.animals.is_empty() {
+                break;
+            }
+            let mut roll = unit(h64(&[hs, 3 + salt])) as f32;
+            let Some(&(kind, _, size)) = rows.iter().find(|r| {
+                roll -= r.1;
+                roll < 0.0
+            }) else {
+                continue;
+            };
+            let n = size[0] + (h64(&[hs, 4 + salt]) % (size[1] - size[0] + 1) as u64) as u32;
+            let (e1, e2) = (d.any_orthonormal_vector(), d.cross(d.any_orthonormal_vector()));
+            for k in 0..n as u64 {
+                let (a, r) = (unit(h64(&[hs, 10 + salt + k])) * std::f64::consts::TAU, 1.0 + 5.0 * unit(h64(&[hs, 30 + salt + k])));
+                let dk = (d * b.height(d) + (e1 * a.cos() + e2 * a.sin()) * r).normalize();
+                if let Some(feet) = place(world, &self.kinds[kind as usize], dk) {
+                    let fwd = phys::tangent(e1 * (a + 1.0).cos() + e2 * (a + 1.0).sin(), dk, e1);
+                    herd.animals.push(Animal { id: *next, kind, p: Player::at(feet, fwd), mind: Mind::Stand, until: tick + 20 + k * 7, go: fwd, call: 0 });
+                    *next += 1;
+                }
             }
         }
         herd
@@ -439,7 +447,7 @@ impl Herds {
     /// only in deep water (`swim_spot`).
     pub fn add(&mut self, world: &World, kind: &str, d: DVec3, fwd: DVec3, tick: u64) -> Option<u32> {
         let k = self.kinds.iter().position(|k| k.name == kind)? as u16;
-        let feet = if self.kinds[k as usize].swims { swim_spot(world, d)? } else { stand(world, d).filter(|_| !hot(world, d))? };
+        let feet = if self.kinds[k as usize].swims { place(world, &self.kinds[k as usize], d)? } else { stand(world, d).filter(|_| !hot(world, d))? };
         let b = &world.bodies[0];
         self.wake(world, feet, tick);
         let s = Herds::site_of(world, feet - b.centre);
@@ -570,11 +578,11 @@ pub fn swim_spot(world: &World, d: DVec3) -> Option<DVec3> {
     (water >= SWIM_DEPTH).then(|| b.centre + d * (floor + water * 0.45))
 }
 
-/// Where an animal of `kind` is made or found again at direction `d`: in deep water for one that swims, else
-/// `stand_clear`.
+/// Where an animal of `kind` is made or found again at direction `d`: in deep water for one that swims, its body
+/// clear of the bank, else `stand_clear`.
 fn place(world: &World, kind: &Kind, d: DVec3) -> Option<DVec3> {
     if kind.swims {
-        swim_spot(world, d)
+        swim_spot(world, d).filter(|&feet| !phys::blocked(world, feet))
     } else {
         stand_clear(world, d)
     }
@@ -692,18 +700,19 @@ fn think(world: &World, a: &mut Animal, kind: &Kind, home: DVec3, players: &[(DV
     false
 }
 
-/// Every 4 ticks a moving animal looks `look` m ahead: where `ok(from, by)` says no, it turns 90 degrees either
-/// way, then back. False when it is boxed in.
-fn steer(a: &mut Animal, up: DVec3, look: f64, tick: u64, ok: impl Fn(DVec3, DVec3) -> bool) -> bool {
-    if (tick + a.id as u64) % 4 != 0 || ok(a.p.pos, a.go * look) {
+/// Every 4 ticks a moving animal looks ahead: where `ok(from, heading)` says no, it turns 90 degrees either way,
+/// then back. False when it is boxed in. (`ok` takes the heading itself, so the land walk's `safe` sees the very
+/// numbers it did before this was shared: replays stay bit for bit.)
+fn steer(a: &mut Animal, up: DVec3, tick: u64, ok: impl Fn(DVec3, DVec3) -> bool) -> bool {
+    if (tick + a.id as u64) % 4 != 0 || ok(a.p.pos, a.go) {
         return true;
     }
     let side = if h64(&[a.id as u64, tick, 9]) % 2 == 0 { 1.0 } else { -1.0 };
     let left = turn(a.go, up, side * std::f64::consts::FRAC_PI_2);
-    a.go = if ok(a.p.pos, left * look) { left } else { turn(a.go, up, -side * std::f64::consts::FRAC_PI_2) };
-    if !ok(a.p.pos, a.go * look) {
+    a.go = if ok(a.p.pos, left) { left } else { turn(a.go, up, -side * std::f64::consts::FRAC_PI_2) };
+    if !ok(a.p.pos, a.go) {
         a.go = -turn(a.go, up, -side * std::f64::consts::FRAC_PI_2);
-        return ok(a.p.pos, a.go * look);
+        return ok(a.p.pos, a.go);
     }
     true
 }
@@ -722,8 +731,9 @@ fn swim(world: &World, a: &mut Animal, kind: &Kind, dt: f64, tick: u64) {
         Mind::Flee | Mind::Charge => kind.run,
         _ => 0.0,
     };
-    let wet = |at: DVec3, by: DVec3| swim_spot(world, (at + by - b.centre).normalize()).is_some();
-    let speed = if speed > 0.0 && !steer(a, d, (speed * 0.6).max(1.5), tick, wet) {
+    let wet = |at: DVec3| swim_spot(world, (at - b.centre).normalize()).is_some();
+    let look = (speed * 0.6).max(1.5);
+    let speed = if speed > 0.0 && !steer(a, d, tick, |at, dir| wet(at + dir * look)) {
         (a.mind, a.until) = (Mind::Stand, tick + 40);
         0.0
     } else {
@@ -732,7 +742,7 @@ fn swim(world: &World, a: &mut Animal, kind: &Kind, dt: f64, tick: u64) {
     let go = phys::tangent(a.go, d, a.p.fwd);
     let (r, r_want) = ((a.p.pos - b.centre).length(), (want - b.centre).length());
     let mut to = b.centre + d * (r + (r_want - r) * (dt * 4.0).min(1.0)) + go * speed * dt;
-    if !wet(to, DVec3::ZERO) {
+    if !wet(to) {
         // the shore between two looks ahead: it holds
         to = want;
     }
@@ -777,7 +787,7 @@ fn move_on(world: &World, a: &mut Animal, kind: &Kind, dt: f64, tick: u64) {
     }
     // every 4 ticks it looks ahead: a cliff, a wall or deep water turns it, either way
     let look = (speed * 0.6).max(1.5);
-    if !steer(a, up, look, tick, |at, by| safe(world, at, by / look, look)) {
+    if !steer(a, up, tick, |at, dir| safe(world, at, dir, look)) {
         // boxed in: it stands (on a volcano's hot ground its flight's time runs on: `think`)
         if world.bodies[0].hot_ground(up).is_none() {
             (a.mind, a.until) = (Mind::Stand, tick + 40);
