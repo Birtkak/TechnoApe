@@ -74,7 +74,7 @@ settings! {
     Lamps "lamps" "Lamp light" Kind::Choice(&["nearest 16", "nearest 64", "all in range"]), 2.0;
     Particles "particles" "Particles" Kind::Choice(&["few", "normal", "many"]), 1.0;
     // the weather (ADR 0076): the clouds' steps a ray (and their shadow), the rain's and snow's particles
-    Clouds "clouds" "Clouds" Kind::Choice(&["off", "low", "high"]), 1.0;
+    Clouds "clouds" "Clouds" Kind::Choice(&["off", "low", "high", "volumetric"]), 1.0;
     Rain "rain" "Rain and snow" Kind::Choice(&["off", "light", "full"]), 2.0;
     Textures "textures" "Block textures" Kind::Choice(&["flat colours", "16 px"]), 1.0;
     // each texel tilted by its painting's brightness, so the light catches it (the look pass, 2026-11-29); off by
