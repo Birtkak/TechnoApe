@@ -354,17 +354,14 @@ From the audit of 2026-11-19 (a sleeping laptop stayed online for ever; one clie
   runs it under `deploy/web.py` (Python standard library), host network, world and bake in the `/data` volume. The
   server's code does not change [0130].
 - The page on port 7780 shows the last 5000 lines of output, the 5 s stats line apart as a status, and hands out
-  `/data/client/TechnoApe.zip`: the client, `data/` and a `Join Tower.bat` that connects to the server's Tailscale
-  address. The log is in memory: a restart empties the page (`docker logs` has the same lines) [0130]. The page is
+  `/data/client/TechnoApe.zip`: the client, `data/` and `version.txt` [0130, 0296]. The log is in memory: a restart empties the page (`docker logs` has the same lines) [0130]. The page is
   `http://100.124.84.125:7780` (CLAUDE.md).
 - `bash tools/deploy.sh [all|server|client]` does it; `all` keeps client and server on one commit. `python -I
   deploy/web_test.py` checks the page [0130].
 - The friends' client is its own build (`target/friends`, `play` profile): `-C target-cpu=x86-64-v3` (any CPU with
   AVX2, 2013 on) and `-C target-feature=+crt-static`, so nothing is installed first. `build/TechnoApe.exe` stays
   this PC's own [0130; checked in `tools/deploy.sh`].
-- The client updates itself in its launcher: `Join Tower.bat` compares the page's `version.txt` with its own and,
-  when they differ, takes the zip and unpacks it over its folder (Windows' own curl and tar) before it joins. The
-  game has no other way to join a server than the launcher's `connect=` yet [0130].
+- The client updates itself: see "The game is its own launcher" [0296].
 - The container carries Unraid's WebUI label, so its menu opens the page [0130].
 - A clean stop: the wrapper writes `stop` on the server's stdin on `docker stop` (30 s allowed); no signal crate
   [0130].
@@ -418,7 +415,24 @@ From the audit of 2026-11-19 (a sleeping laptop stayed online for ever; one clie
 - A server older or newer than the client: nothing refuses a client older than the server beyond the registry hash
   check; the launcher's update is the only guard [0130].
 
+### The game is its own launcher [0296, 2026-11-29]
+The developer's call: no `Join Tower.bat`; the game updates itself before play. A double-clicked `TechnoApe.exe`
+whose folder holds `version.txt` (the friends' zip) asks the page's `/version.txt` at its start (2 s at most); when
+it differs, the title opens under its loading bar ("Updating TechnoApe"), the zip is downloaded and unpacked by
+Windows' own `tar` into `update.new/`, each file moved over the folder (the running exe renamed to
+`TechnoApe.old.exe` first, removed at the next start, and the old `Join Tower.bat` deleted), and the new exe is
+started; no button answers meanwhile. A build without `version.txt` (the repository's) never updates. The title's
+Multiplayer row joins the server (`menu::TOWER`) and says whether it is up, its players and whether its build is
+this one. `crates/client/src/update.rs`.
+Alternatives rejected: a separate launcher window (a second binary and UI for one bar and a button).
+Replaces: 0130's launcher (`Join Tower.bat`).
+Open: a file the new build dropped stays in the folder; the Tower's address is in the client (`menu::TOWER`), not
+`tools/deploy.sh`'s HOST.
+
 ## No longer holds
+
+- `Join Tower.bat` [0130]: the friends' launcher compared `version.txt`, took the zip with curl and tar and joined
+  with `connect=`; replaced by the game updating itself [0296].
 
 - 0005's "CI builds the client and the server image; the server publishes a version manifest; the client checks it
   at start": replaced by 0130 (the box builds from committed source; a page `version.txt`; the launcher updates).

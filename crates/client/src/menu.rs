@@ -6,10 +6,10 @@ use super::*;
 pub(crate) const TITLE_ARGS: [&str; 6] = ["run=play", "onscreen=1", "title=1", "save=0", "record=0", "planet=768"];
 /// shortcut: the title lists the newest six saves; a scrolling list when there are more.
 pub(crate) const WORLDS_SHOWN: usize = 20;
-/// The home server (ADR 0130) the title's Multiplayer joins, as `Join Tower.bat` does (deploy/join.bat).
+/// The home server (ADR 0130) the title's Multiplayer joins; its page hands out the friends' build (`update`, ADR 0296).
 pub(crate) const TOWER: &str = "100.124.84.125:7777";
 /// The Tower's web page (deploy/web.py): its first `/log` line is the server's stats, `/version.txt` the deployed build.
-const TOWER_WEB: u16 = 7780;
+pub(crate) const TOWER_WEB: u16 = 7780;
 
 /// What the title last heard from the Tower.
 pub(crate) struct Tower {
@@ -39,24 +39,13 @@ impl TowerProbe {
 }
 
 fn look_at_tower() -> Tower {
-    use std::net::{SocketAddr, TcpStream};
+    use std::io::BufRead;
     let wait = Duration::from_secs(3);
-    let game: SocketAddr = TOWER.parse().expect("TOWER is an ip:port");
-    let web = SocketAddr::new(game.ip(), TOWER_WEB);
-    // the first line of a page's body; HTTP/1.0 so the server closes when done
-    let get = |path: &str| -> Option<String> {
-        use std::io::{BufRead, Write};
-        let mut s = TcpStream::connect_timeout(&web, wait).ok()?;
-        s.set_read_timeout(Some(wait)).ok()?;
-        write!(s, "GET {path} HTTP/1.0\r\nHost: {}\r\n\r\n", web.ip()).ok()?;
-        let mut lines = std::io::BufReader::new(s).lines().map_while(Result::ok);
-        if !lines.next()?.contains(" 200 ") {
-            return None;
-        }
-        lines.skip_while(|l| !l.is_empty()).nth(1)
-    };
+    let game: std::net::SocketAddr = TOWER.parse().expect("TOWER is an ip:port");
+    // the first line of a page's body
+    let get = |path: &str| update::get(path, wait).and_then(|(_, r)| r.lines().next()?.ok());
     Tower {
-        online: TcpStream::connect_timeout(&game, wait).is_ok(),
+        online: std::net::TcpStream::connect_timeout(&game, wait).is_ok(),
         players: get("/log").and_then(|l| players_of(&l)),
         version: get("/version.txt").and_then(|v| v.split_whitespace().next().map(str::to_string)),
     }

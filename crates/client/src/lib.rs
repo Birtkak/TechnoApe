@@ -37,6 +37,7 @@ mod settings;
 pub mod sprite;
 mod sim;
 mod sys;
+mod update;
 mod upscale;
 mod view;
 mod water;
@@ -402,6 +403,10 @@ pub fn main() {
         if let Some(r) = exe.ancestors().skip(1).find(|d| d.join("Cargo.toml").exists() && d.join("crates").is_dir()) {
             let _ = std::env::set_current_dir(r);
         }
+        // the friends' build: a newer one on the Tower is taken under the title's bar before play (`update`)
+        if update::folder().is_some_and(|(d, _)| update::newer(&d).is_some()) {
+            args.0.insert("update".into(), "1".into());
+        }
     }
     let threads: usize = args.get("threads", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(8).saturating_sub(2).max(1));
     // workers below normal priority can never preempt the frame thread (speed-lever spike, ADR 0012)
@@ -413,6 +418,12 @@ pub fn main() {
     let mut el = EventLoop::new().unwrap();
     let mut window = None;
     while let Some((next, win)) = session(args, &mut el, threads, window) {
+        if next.iter().any(|a| a == update::RESTART) {
+            if let Some((dir, exe)) = update::folder() {
+                update::restart(&dir, &exe);
+            }
+            return;
+        }
         args = parse_args(next.into_iter());
         window = win;
     }
@@ -429,6 +440,11 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     // join=host:port: the title screen downloading a server's map under its bar (a connect= run that lacked it
     // started this); the join starts first, and the title's own world is a small one with no save
     let loading = args.0.get("join").map(|addr| menu::Loading::join(addr.clone(), args.s("name", "player"), menu::joined_args(&args.0)));
+    // update=1 (`main`): the Tower's newer build downloaded and laid over the folder under the title's bar, then started
+    let loading = loading.or_else(|| {
+        let (dir, exe) = update::folder().filter(|_| args.get("update", 0) == 1)?;
+        Some(menu::Loading::start(vec![update::RESTART.into()], "Updating TechnoApe", move || update::run(dir, exe)))
+    });
     if loading.is_some() {
         for (k, v) in [("run", "play"), ("title", "1"), ("save", "0"), ("record", "0"), ("planet", "768")] {
             args.0.insert(k.into(), v.into());
