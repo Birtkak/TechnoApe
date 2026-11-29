@@ -63,6 +63,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `take dx dy dz k a n` at its cell reach its slots (0 in, 1 fuel, 2 mould, 3 out, 4 the second input for an alloy),
   `cast dx dy dz <name>` chooses a cast's shape by the name of any row of it (`cast dx dy dz` alone none), `furnace` prints the open one's slots, heat, fire and work as one JSON line.
 - (Tune it by numbers with `technoape-studio tune=-`, then `hand`, `set snap 3`, `save`; ADR 0171.) The hand's swing: `data/hand.toml` holds its numbers (length, curve, reach, aim, chop, the bare arm's pose; ADR 0172) and a running game reads it again within a second of a change.
+- Graphics, Best for this PC (under Preset): shows the preset this PC's graphics memory and threads call for (High at 8 GB and 12 threads; the weaker of the two decides) and sets it when clicked.
 - Graphics' first row, Render scale (50, 59, 67, 77, 85 or 100 %, default 100): the scene is drawn at that share of
   the window's size and upscaled to it by an edge-aware upscale and a sharpen (FSR 1's EASU and RCAS); the HUD, the
   menus and the block outline stay at full size (rendering-and-lighting.md "Render scale and upscaling", ADR 0272).
