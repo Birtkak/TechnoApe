@@ -89,8 +89,7 @@ footer{margin-top:26px;color:#4d5d70;font:12px var(--mono);text-align:center}
     %(download)s
     <ol>
       <li>Start <b>Tailscale</b> and sign in to the tailnet.</li>
-      <li>Unzip the download anywhere and run <b>Join Tower.bat</b>.</li>
-      <li>It joins by itself, and fetches every newer build before it starts.</li>
+      <li>Open <b>TechnoApe</b> and click <b>Multiplayer</b> on the title.</li>
     </ol>
     <div class=k style="margin-top:6px">Server address</div>
     <div class=addr><code id=addr></code><button id=copy type=button>copy</button></div>
