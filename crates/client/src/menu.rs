@@ -27,7 +27,8 @@ pub(crate) struct TowerProbe {
 }
 
 impl TowerProbe {
-    pub(crate) fn row(&self) -> String {
+    /// The row's text and its tone for `hud::menu` (`tower_row`).
+    pub(crate) fn row(&self) -> (String, u8) {
         if self.asked.get().is_none_or(|t| t.elapsed() > Duration::from_secs(10)) {
             self.asked.set(Some(Instant::now()));
             let got = self.got.clone();
@@ -66,24 +67,29 @@ pub(crate) fn players_of(line: &str) -> Option<u32> {
     line.split("\"players\":").nth(1)?.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
 }
 
-/// The Multiplayer row: the Tower's state, its players, and whether its build is this one (`build`: gpu::BUILD).
-pub(crate) fn tower_row(t: Option<&Tower>, build: &str) -> String {
-    let state = match t {
-        None => "looking...".to_string(),
-        Some(t) if !t.online => "offline".into(),
+/// The Multiplayer row: the Tower's state, its players, and whether its build is this one (`build`: gpu::BUILD),
+/// with its tone (`hud::TINTS`): grey while it is asked, green up on this version, orange on another, red down.
+pub(crate) fn tower_row(t: Option<&Tower>, build: &str) -> (String, u8) {
+    const GREY: u8 = 3 + 1;
+    const GREEN: u8 = 3 + 4;
+    const ORANGE: u8 = 3 + 6;
+    const RED: u8 = 3 + 7;
+    let (state, tone) = match t {
+        None => ("looking...".to_string(), GREY),
+        Some(t) if !t.online => ("offline".into(), RED),
         Some(t) => {
             let n = t.players.map_or("? players".into(), |n| format!("{n} player{}", if n == 1 { "" } else { "s" }));
             // two short hashes may differ in length; a build with changes is never the server's
             let same = |v: &str| !build.contains('+') && v.len() >= 7 && build.len() >= 7 && (build.starts_with(v) || v.starts_with(build));
-            let v = match &t.version {
-                Some(v) if same(v) => "same version".to_string(),
-                Some(_) if build != "unknown" => "other version".to_string(),
-                _ => "version unknown".into(),
+            let (v, tone) = match &t.version {
+                Some(v) if same(v) => ("same version", GREEN),
+                Some(_) if build != "unknown" => ("other version", ORANGE),
+                _ => ("version unknown", ORANGE),
             };
-            format!("online, {n}, {v}")
+            (format!("online, {n}, {v}"), tone)
         }
     };
-    format!("Multiplayer   {state}")
+    (format!("Multiplayer:   {state}"), tone)
 }
 
 #[test]
@@ -91,13 +97,13 @@ fn the_multiplayer_row_says_what_the_tower_is() {
     assert_eq!(players_of(r#"{"tick":200482,"players":3,"edits":0,"water":{"stored":0}}"#), Some(3));
     assert_eq!(players_of("Traceback (most recent call last):"), None);
     let t = |online, players, v: &str| Tower { online, players, version: Some(v.into()).filter(|v: &String| !v.is_empty()) };
-    assert_eq!(tower_row(None, "5e3c4214"), "Multiplayer   looking...");
-    assert_eq!(tower_row(Some(&t(false, Some(2), "5e3c4214")), "5e3c4214"), "Multiplayer   offline");
-    assert_eq!(tower_row(Some(&t(true, Some(1), "5e3c4214")), "5e3c4214"), "Multiplayer   online, 1 player, same version");
-    assert_eq!(tower_row(Some(&t(true, Some(0), "5e3c421")), "5e3c4214"), "Multiplayer   online, 0 players, same version", "short hashes of two lengths");
-    assert_eq!(tower_row(Some(&t(true, None, "5e3c4214")), "5e3c4214+changes"), "Multiplayer   online, ? players, other version");
-    assert_eq!(tower_row(Some(&t(true, Some(4), "aaaa1111")), "5e3c4214"), "Multiplayer   online, 4 players, other version");
-    assert_eq!(tower_row(Some(&t(true, Some(4), "")), "unknown"), "Multiplayer   online, 4 players, version unknown");
+    assert_eq!(tower_row(None, "5e3c4214"), ("Multiplayer:   looking...".into(), 4));
+    assert_eq!(tower_row(Some(&t(false, Some(2), "5e3c4214")), "5e3c4214"), ("Multiplayer:   offline".into(), 10));
+    assert_eq!(tower_row(Some(&t(true, Some(1), "5e3c4214")), "5e3c4214"), ("Multiplayer:   online, 1 player, same version".into(), 7));
+    assert_eq!(tower_row(Some(&t(true, Some(0), "5e3c421")), "5e3c4214"), ("Multiplayer:   online, 0 players, same version".into(), 7), "short hashes of two lengths");
+    assert_eq!(tower_row(Some(&t(true, None, "5e3c4214")), "5e3c4214+changes"), ("Multiplayer:   online, ? players, other version".into(), 9));
+    assert_eq!(tower_row(Some(&t(true, Some(4), "aaaa1111")), "5e3c4214"), ("Multiplayer:   online, 4 players, other version".into(), 9));
+    assert_eq!(tower_row(Some(&t(true, Some(4), "")), "unknown"), ("Multiplayer:   online, 4 players, version unknown".into(), 9));
 }
 
 /// The planets a new world offers: columns per face edge (3 * 2^k, so every level of detail halves evenly)
@@ -448,6 +454,9 @@ impl App {
     }
     /// The open page's rows' tones for `hud::menu`: a key another action shares red, a heading plain.
     pub(crate) fn menu_tones(&self) -> Vec<u8> {
+        if self.menu == Some(Menu::Title) {
+            return vec![0, self.tower.row().1, 0, 0];
+        }
         if self.menu == Some(Menu::NewWorld) {
             // a colour per kind of value: the name white, a typed seed yellow, the size by how large, the mode
             let n = &self.new_world;
@@ -482,7 +491,7 @@ impl App {
         let s = &self.settings;
         match self.menu {
             None | Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Console) => Vec::new(),
-            Some(Menu::Title) => vec!["Singleplayer".into(), self.tower.row(), "Settings".into(), "Quit game".into()],
+            Some(Menu::Title) => vec!["Singleplayer".into(), self.tower.row().0, "Settings".into(), "Quit game".into()],
             Some(Menu::Worlds) => {
                 let names = self.worlds.iter().zip(&self.world_notes).map(|(p, n)| format!("{}   {n}", p.trim_start_matches("saves/").trim_end_matches(".sav")));
                 names.chain(["New universe".into(), "Back".into()]).collect()

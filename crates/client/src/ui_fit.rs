@@ -71,7 +71,7 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
     pages.push((hud::GAME_NAME, ["Singleplayer".to_string(), {
         // the longest the row says
         let t = crate::menu::Tower { online: true, players: Some(12), version: Some("5e3c4214".into()) };
-        crate::menu::tower_row(Some(&t), "abcdef12+changes")
+        crate::menu::tower_row(Some(&t), "abcdef12+changes").0
     }, "Settings".into(), "Quit game".into()].map(|t| (t, None)).to_vec()));
     let rows = crate::play::PLAYTEST.iter().map(|r| r.0).chain([crate::play::METEOR_ROW]).chain(crate::play::COMMAND_ROWS.iter().map(|r| r.0));
     pages.push(("Playtest", rows.map(|t| (t.to_string(), None)).collect()));
