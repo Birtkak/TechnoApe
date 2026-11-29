@@ -3923,6 +3923,60 @@ fn structure_stands_a_structure_file_near_the_player_and_refuses_what_is_no_name
     assert!(a[3].starts_with("no structure 'no_such'"), "{a:?}");
 }
 
+/// ADR 0298: a killed deer leaves its hide beside its meat (half its meat), the ledger exact; clothes go into their
+/// part's slot and nowhere else, and a save from before the clothes slots loads with none worn.
+#[test]
+fn a_deer_leaves_a_hide_and_clothes_go_on_their_part() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Input(Input::default()));
+    s.tick();
+    let feet = s.clients[0].phys.pos;
+    let d = (feet - s.world.bodies[0].centre).normalize();
+    let fwd = phys::tangent(DVec3::X, d, DVec3::Y);
+    let deer = s.herds.add(&s.world, "deer", (d + fwd * 2.0 / s.world.bodies[0].radius).normalize(), DVec3::X, s.herds.clock).unwrap();
+    let meat_n = s.herds.kinds[s.herds.find(deer).unwrap().kind as usize].meat as u16;
+    let hand = s.clients[0].hand as usize;
+    let axe = ITEMS.named("hand axe").unwrap();
+    // (wounded to one point short of death: the blow that kills is the one looked at)
+    let health = s.herds.kinds[s.herds.find(deer).unwrap().kind as usize].health;
+    s.herds.wounds.insert(deer, engine::herds::Wound { taken: health - 1, hit: 0, bite: 0 });
+    s.clients[0].slots[hand] = Some(items::Stack::new(axe, 1));
+    *s.item_made.entry(axe).or_default() += 1;
+    l.send(ToServer::Hit(deer));
+    s.tick();
+    assert!(s.herds.find(deer).is_none(), "the deer died");
+    let laid = |item: u16| s.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|st| st.item == item).map(|st| st.n).sum::<u16>();
+    let hide = ITEMS.named("hide").unwrap();
+    assert!(meat_n >= 2 && laid(hide) == meat_n / 2, "{} hides for {meat_n} meat", laid(hide));
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    drain(l);
+    // a fibre cap onto the head: taken; leather boots onto the head: refused; onto the feet: taken
+    l.send(ToServer::Chat("/give fibre cap".into()));
+    l.send(ToServer::Chat("/give leather boots".into()));
+    s.tick();
+    let at = |s: &Server, n: &str| s.clients[0].slots.iter().position(|x| x.is_some_and(|x| x.item == ITEMS.named(n).unwrap())).unwrap() as u16;
+    let (cap, boots) = (at(&s, "fibre cap"), at(&s, "leather boots"));
+    let mv = |seq, from, to, n| ToServer::Items { seq, from, to, n };
+    l.send(mv(1, (Holder::Ape, cap), (Holder::Ape, items::WEAR_AT as u16), 1));
+    l.send(mv(2, (Holder::Ape, boots), (Holder::Ape, items::WEAR_AT as u16 + 1), 1));
+    l.send(mv(3, (Holder::Ape, boots), (Holder::Ape, items::WEAR_AT as u16 + 3), 1));
+    s.tick();
+    let got = drain(l);
+    for (seq, ok) in [(1, true), (2, false), (3, true)] {
+        assert!(got.contains(&ToClient::Done { seq, ok }), "move {seq}");
+    }
+    let w = items::warmth(&s.clients[0].slots);
+    assert!((w - (ITEMS.get(ITEMS.named("fibre cap").unwrap()).unwrap().warmth + ITEMS.get(ITEMS.named("leather boots").unwrap()).unwrap().warmth) as f64).abs() < 1e-6, "{w}");
+    // a save of before: its slots end at the grid's cells; loaded, the clothes slots are there and empty
+    let mut old = s.snapshot();
+    old.players[0].slots.truncate(items::WEAR_AT);
+    let back = Server::from_save(old, channel().1);
+    let got = &back.absent["ape"].slots;
+    assert!(got.len() == items::SLOTS && got[items::WEAR_AT..].iter().all(Option::is_none) && items::count(got, ITEMS.named("fibre cap").unwrap()) == 0);
+}
+
 /// ADR 0211: `Hit` with the hand axe kills a hare in one blow, its meat laid in a pile, the ledger exact and
 /// the axe worn; out of reach or too soon after the last, nothing; a fist on a deer only hurts it.
 #[test]
@@ -4078,7 +4132,7 @@ fn the_core_body_temperature_follows_the_felt_and_hypothermia_hurts() {
     }
     let felt = s.clients[0].felt.expect("worked out within AIR_EVERY ticks");
     assert!((-60.0..60.0).contains(&felt), "{felt}");
-    let rate = s.clients[0].core.rate(felt);
+    let rate = s.clients[0].core.rate(felt, 0.0);
     let was = s.clients[0].core.c;
     s.tick();
     let moved = (s.clients[0].core.c - was) * TICK_HZ;

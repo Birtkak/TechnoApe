@@ -111,9 +111,11 @@ impl Default for Core {
 }
 
 impl Core {
-    /// The core's change a second at felt temperature `felt` C.
-    pub fn rate(&self, felt: f64) -> f64 {
-        let out = if felt < COMFORT.0 { -CHILL * (COMFORT.0 - felt) } else if felt > COMFORT.1 { HEAT * (felt - COMFORT.1) } else { 0.0 };
+    /// The core's change a second at felt temperature `felt` C, in clothes of `warmth` C (`items::warmth`: the
+    /// band's cold end that much lower, ADR 0298).
+    pub fn rate(&self, felt: f64, warmth: f64) -> f64 {
+        let cold = COMFORT.0 - warmth;
+        let out = if felt < cold { -CHILL * (cold - felt) } else if felt > COMFORT.1 { HEAT * (felt - COMFORT.1) } else { 0.0 };
         out + BACK * (CORE - self.c)
     }
     /// What the HUD shows: tenths of a degree.
@@ -303,9 +305,9 @@ impl Vitals {
     /// One step of core temperature `k` at felt `felt` C (None: not yet worked out, it holds); out of
     /// `HYPO`..`STROKE` a point of health goes every `EXPOSE` steps, to death by the cold or the heat of `name`.
     /// True when that killed.
-    pub fn expose(&mut self, k: &mut Core, felt: Option<f64>, name: &str) -> bool {
+    pub fn expose(&mut self, k: &mut Core, felt: Option<f64>, warmth: f64, name: &str) -> bool {
         let Some(felt) = felt.filter(|_| self.dead.is_none()) else { return false };
-        k.c = (k.c + k.rate(felt) * phys::DT).clamp(20.0, 45.0);
+        k.c = (k.c + k.rate(felt, warmth) * phys::DT).clamp(20.0, 45.0);
         let cause = if k.c < HYPO {
             "froze to death"
         } else if k.c > STROKE {
@@ -392,7 +394,7 @@ mod tests {
         let settle = |felt: f64| {
             let (mut v, mut k) = (Vitals::default(), Core::default());
             for _ in 0..(1200.0 / phys::DT) as usize {
-                v.expose(&mut k, Some(felt), "ape");
+                v.expose(&mut k, Some(felt), 0.0, "ape");
             }
             (k.c, v)
         };
@@ -413,13 +415,16 @@ mod tests {
         // it moves slowly: a minute at -10 C takes off a degree or so
         let (mut v, mut k) = (Vitals::default(), Core::default());
         for _ in 0..(60.0 / phys::DT) as usize {
-            v.expose(&mut k, Some(-10.0), "ape");
+            v.expose(&mut k, Some(-10.0), 0.0, "ape");
         }
         assert!(k.c < CORE - 0.5 && k.c > CORE - 1.5, "{}", k.c);
         // a felt not yet known holds it
         let was = k.c;
-        v.expose(&mut k, None, "ape");
+        v.expose(&mut k, None, 0.0, "ape");
         assert_eq!(k.c, was);
+        // clothes of 10 C at -10 C felt: as bare at 0 C
+        let bare = Core { c: 36.0, clock: 0 };
+        assert!((bare.rate(-10.0, 10.0) - bare.rate(0.0, 0.0)).abs() < 1e-12);
     }
 
 

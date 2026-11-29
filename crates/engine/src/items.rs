@@ -26,8 +26,12 @@ pub const OLD_APE_SLOTS: usize = ROWS_AT + 27;
 /// move or a make (`give`, `count` and `take` keep to the first `APE_SLOTS`).
 pub const CRAFT_AT: usize = APE_SLOTS;
 pub const CRAFT: usize = 9;
+/// The clothes worn (ADR 0298): a slot for each part of the body in `WEAR`'s order, after the grid's cells. A
+/// slot takes only an item whose `wear` names its part.
+pub const WEAR_AT: usize = CRAFT_AT + CRAFT;
+pub const WEAR: [&str; 4] = ["head", "chest", "legs", "feet"];
 /// Every slot a player has.
-pub const SLOTS: usize = CRAFT_AT + CRAFT;
+pub const SLOTS: usize = WEAR_AT + WEAR.len();
 
 /// How far from the feet a workbench (a block with a window) may be, to the middle of its cell, for its use and
 /// while its 3 x 3 counts: the server's rule, which the client keeps too.
@@ -115,6 +119,11 @@ struct Row {
     mass: f64,
     /// A crop's seed (simple farming, ADR 0285): its blocks, the seasons it grows in, the air it lives in.
     crop: Option<CropRow>,
+    /// Clothes (ADR 0298): the part of the body it is worn on (one of `WEAR`), and how many degrees C it lowers
+    /// the cold end of the comfortable band worn (`vitals::COMFORT`).
+    wear: Option<String>,
+    #[serde(default)]
+    warmth: f32,
 }
 
 #[derive(Deserialize)]
@@ -256,6 +265,9 @@ pub struct Def {
     pub mass: f64,
     /// Planted on farmland it grows (simple farming, ADR 0285).
     pub crop: Option<Crop>,
+    /// Clothes (ADR 0298): its part of the body (an index of `WEAR`), and the degrees it lowers the band's cold end.
+    pub wear: Option<u8>,
+    pub warmth: f32,
 }
 
 impl Items {
@@ -358,7 +370,12 @@ impl Items {
                     Some(Crop { stages, seasons, lives: c.lives })
                 }
             };
-            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, holds: r.holds, drink: r.drink, quenches: r.quenches, tip: r.tip.clone(), mass: r.mass, crop });
+            // clothes are worn on one part, stack by one and keep some warmth; nothing else keeps any
+            let wear = r.wear.as_ref().map(|w| WEAR.iter().position(|p| p == w).map(|p| p as u8).ok_or(format!("item '{}': worn on one of {WEAR:?}", r.name))).transpose()?;
+            if wear.is_some() != (r.warmth > 0.0) || !(0.0..=20.0).contains(&r.warmth) || (wear.is_some() && r.stack != 1) {
+                return Err(format!("item '{}': clothes name their part and a warmth of 0 to 20 C and stack by one; nothing else keeps warm", r.name));
+            }
+            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, holds: r.holds, drink: r.drink, quenches: r.quenches, tip: r.tip.clone(), mass: r.mass, crop, wear, warmth: r.warmth });
         }
         for m in &f.material {
             if !(m.speed > 1.0 && m.speed <= 20.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {
@@ -488,10 +505,17 @@ pub fn usable(slots: &[Slot]) -> impl Iterator<Item = usize> + Clone + use<> {
 }
 
 /// Whether an ape's slots keep the rules: every stack of a known item, 1 to its stack size; the worn slot
-/// a pack or nothing; nothing in a row its pack does not open (the grid's cells take anything).
+/// a pack or nothing; each clothes slot its part's clothes or nothing (ADR 0298); nothing in a row its pack does not
+/// open (the grid's cells take anything).
 pub fn ape_fits(slots: &[Slot]) -> bool {
     let worn = slots.get(WORN).copied().flatten();
     slots.len() == SLOTS && stacks_fit(slots) && worn.is_none_or(|s| ITEMS.get(s.item).is_some_and(|d| d.pack > 0)) && slots[open(slots)..APE_SLOTS].iter().all(Option::is_none)
+        && slots[WEAR_AT..].iter().enumerate().all(|(k, s)| s.is_none_or(|s| ITEMS.get(s.item).is_some_and(|d| d.wear == Some(k as u8))))
+}
+
+/// The warmth of the clothes worn, C: what they lower the comfortable band's cold end by (ADR 0298).
+pub fn warmth(slots: &[Slot]) -> f64 {
+    slots.get(WEAR_AT..SLOTS).into_iter().flatten().flatten().filter_map(|s| ITEMS.get(s.item)).map(|d| d.warmth as f64).sum()
 }
 
 /// Every stack of a known item, 1 to its stack size.
@@ -806,6 +830,32 @@ mod tests {
         let pick = tool(Some(Stack::new(ITEMS.named("copper pick").unwrap(), 1))).unwrap();
         assert!(pick.takes(BLOCKS.get(BLOCKS.id("copper")).unwrap()) && pick.prospects() == Some(24.0));
         assert_eq!(tool(Some(Stack::new(ITEMS.named("hand axe").unwrap(), 1))).unwrap().leaves, None);
+    }
+
+    #[test]
+    fn clothes_go_only_on_their_part_and_keep_warm() {
+        let it = |n: &str| ITEMS.named(n).unwrap_or_else(|| panic!("{n}"));
+        let mut s = ape();
+        assert!(ape_fits(&s) && warmth(&s) == 0.0);
+        s[WEAR_AT] = Some(Stack::new(it("fibre cap"), 1));
+        s[WEAR_AT + 1] = Some(Stack::new(it("leather chestpiece"), 1));
+        s[WEAR_AT + 3] = Some(Stack::new(it("fibre boots"), 1));
+        assert!(ape_fits(&s));
+        let w = |n: &str| ITEMS.get(it(n)).unwrap().warmth as f64;
+        assert!((warmth(&s) - (w("fibre cap") + w("leather chestpiece") + w("fibre boots"))).abs() < 1e-9);
+        // a shirt on the head, a stone on the legs, two boots in one: refused
+        for (k, st) in [(0, Stack::new(it("fibre shirt"), 1)), (2, Stack::new(stone(), 1))] {
+            let mut t = s.clone();
+            t[WEAR_AT + k] = Some(st);
+            assert!(!ape_fits(&t), "slot {k}");
+        }
+        // clothes in the rows are only carried: no warmth
+        let mut t = ape();
+        t[0] = Some(Stack::new(it("leather pants"), 1));
+        assert_eq!(warmth(&t), 0.0);
+        // the leather set is warmer than the fibre one
+        let set = |m: &str, top: &str| [format!("{m} cap"), format!("{m} {top}"), format!("{m} pants"), format!("{m} boots")].iter().map(|n| w(n)).sum::<f64>();
+        assert!(set("leather", "chestpiece") > set("fibre", "shirt") && set("fibre", "shirt") > 0.0);
     }
 
     #[test]

@@ -281,6 +281,13 @@ impl Server {
                 self.lay(b, vec![Stack::new(meat, n)], (0, 0));
                 *self.item_made.entry(meat).or_default() += n as i64;
             }
+            // and its hide, half its meat (clothes, ADR 0298)
+            // shortcut: half the meat, not a creature's own `hide`; a row of data/creatures.toml when one differs
+            if let Some(hide) = ITEMS.named("hide").filter(|_| n >= 2) {
+                let b = self.world.block_at(at + phys::up(&self.world, at) * 0.3);
+                self.lay(b, vec![Stack::new(hide, n / 2)], (0, 0));
+                *self.item_made.entry(hide).or_default() += (n / 2) as i64;
+            }
         }
     }
 
@@ -438,7 +445,7 @@ impl Server {
     pub(super) fn uncraft(&mut self, i: usize) {
         let c = &mut self.clients[i];
         (c.bench, c.furnace, c.chest) = (None, None, None);
-        let cells: Vec<Stack> = c.slots[items::CRAFT_AT..].iter_mut().filter_map(Option::take).collect();
+        let cells: Vec<Stack> = c.slots[items::CRAFT_AT..items::WEAR_AT].iter_mut().filter_map(Option::take).collect();
         if cells.is_empty() {
             return;
         }
@@ -453,7 +460,7 @@ impl Server {
     pub(super) fn benches(&mut self) {
         for i in 0..self.clients.len() {
             let c = &self.clients[i];
-            let full = c.slots[items::CRAFT_AT..].iter().any(Option::is_some);
+            let full = c.slots[items::CRAFT_AT..items::WEAR_AT].iter().any(Option::is_some);
             if (c.vitals.dead.is_some() && (full || c.bench.is_some())) || (c.bench.is_some() && !self.at_bench(i)) {
                 self.uncraft(i);
             }
@@ -812,7 +819,7 @@ impl Server {
             return false;
         }
         // the grid's cells outside the 2 x 2 take something only at a workbench (ADR 0140)
-        let bench_cell = |(h, k): (Holder, u16)| h == Holder::Ape && (k as usize) >= items::CRAFT_AT && !items::in_two(k as usize - items::CRAFT_AT);
+        let bench_cell = |(h, k): (Holder, u16)| h == Holder::Ape && (items::CRAFT_AT..items::WEAR_AT).contains(&(k as usize)) && !items::in_two(k as usize - items::CRAFT_AT);
         if (bench_cell(to) || bench_cell(from)) && !self.at_bench(i) {
             return false;
         }

@@ -154,6 +154,83 @@ name = "plant fibre"
 mass = 0.05
 look = "grass"
 
+# Clothes (ADR 0298): a hide is what a killed animal leaves besides its meat (half its meat, rounded down); a flint
+# knife scrapes it into leather. Fibre is woven from plant fibre. `wear`: the part of the body (head, chest, legs,
+# feet; its slot in the inventory), `warmth`: the degrees C it lowers the cold end of the comfortable band
+# (vitals::COMFORT, 10 C bare): the fibre set 6, the leather set 12.
+[[item]]
+name = "hide"
+mass = 1.0
+look = "mud"
+
+[[item]]
+name = "leather"
+look = "mud"
+
+[[item]]
+name = "fibre cap"
+stack = 1
+look = "reed"
+wear = "head"
+warmth = 1.0
+tip = ["blue: Worn: 1 C warmer against the cold"]
+
+[[item]]
+name = "fibre shirt"
+stack = 1
+look = "reed"
+wear = "chest"
+warmth = 2.5
+tip = ["blue: Worn: 2.5 C warmer against the cold"]
+
+[[item]]
+name = "fibre pants"
+stack = 1
+look = "reed"
+wear = "legs"
+warmth = 1.5
+tip = ["blue: Worn: 1.5 C warmer against the cold"]
+
+[[item]]
+name = "fibre boots"
+stack = 1
+look = "reed"
+wear = "feet"
+warmth = 1.0
+tip = ["blue: Worn: 1 C warmer against the cold"]
+
+[[item]]
+name = "leather cap"
+stack = 1
+look = "mud"
+wear = "head"
+warmth = 2.0
+tip = ["blue: Worn: 2 C warmer against the cold"]
+
+[[item]]
+name = "leather chestpiece"
+stack = 1
+look = "mud"
+wear = "chest"
+warmth = 5.0
+tip = ["blue: Worn: 5 C warmer against the cold"]
+
+[[item]]
+name = "leather pants"
+stack = 1
+look = "mud"
+wear = "legs"
+warmth = 3.0
+tip = ["blue: Worn: 3 C warmer against the cold"]
+
+[[item]]
+name = "leather boots"
+stack = 1
+look = "mud"
+wear = "feet"
+warmth = 2.0
+tip = ["blue: Worn: 2 C warmer against the cold"]
+
 # Ore samples (ADR 0138): loose bits lying on the ground over an ore body
 # (data/minerals.toml `sample`, data/clutter.toml), taken by hand. They hold no metal.
 # shortcut: samples are only a sign for now; nuggets become smeltable with the copper age's recipes.
