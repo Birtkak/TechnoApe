@@ -404,6 +404,18 @@ on the planet (body 0) for now. Open: the clouds are drawn over the fog undimmed
 thicken it yet; no temporal accumulation (its grain is averaged only by the upsample); the shafts were not yet seen
 in a shot with the sun behind trees.
 
+## Texel relief [0290, 2026-11-29]
+A Graphics setting, **Texel relief** (`texel_relief`, off by default; `bump=k` on the command line, 0 off, 1..15 the
+tilt, the setting's on is 2): on a full-texel face that is not sloped or joined, each texel's shading normal is tilted
+by its painting's brightness gradient (luma 0.3/0.5/0.2 of the texel and its neighbour in u and in v, times k/2), so
+sand, stone and bark read as rough. Only the direct light's cosines (sun, moon, lamps) take it, and only where the
+true normal faces the light, so the shadowed side and every shadow ray stay the geometry's; bounce, reflections and
+the G-buffer's normal are untouched. Off by default for its cost: G-buffer +0.7 ms walking at the spawn at 1440p
+(def walk 82.7 -> 77.8 fps), nothing standing at the F9 view. Before/after: noon, sunset and a lamp-lit cave in
+`out/texel-relief-ab.png`. In a lamp-lit cave it barely shows: the walls' light is mostly bounce and the lamp's falls grazing, and k = 4 or 6 only
+darkens them; relief on the bounce light is left open. Skipped under flat colours. Alternatives rejected: k = 6 (sparkles at a distance); height from a separate painted map
+(every texture would need a second painting).
+
 ## Air read-out [0072]
 
 (also sky-weather-and-water)

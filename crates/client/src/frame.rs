@@ -1244,7 +1244,11 @@ impl App {
             moon_col: [moon.x, moon.y, moon.z, self.world.moon as f32],
             sky: [sky_c.x, sky_c.y, sky_c.z, day * air],
             n_lamps: [0; 4],
-            opt: [self.gfx_bits(), (self.settings.get(S::Brightness) * 1000.0).round() as u32, w(), h()],
+            // (`bump=k` sets Texel relief's strength to k / 2, 0 off, over the setting)
+            opt: [match self.args.0.get("bump").and_then(|v| v.parse::<u32>().ok()) {
+                Some(k) => self.gfx_bits() & !0xf80 | if k > 0 { 128 | k.min(15) << 8 } else { 0 },
+                None => self.gfx_bits(),
+            }, (self.settings.get(S::Brightness) * 1000.0).round() as u32, w(), h()],
             stars: [
                 [to_stars.x_axis.x, to_stars.x_axis.y, to_stars.x_axis.z, air],
                 [to_stars.y_axis.x, to_stars.y_axis.y, to_stars.y_axis.z, sun_h],

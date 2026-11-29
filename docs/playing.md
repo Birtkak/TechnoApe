@@ -68,7 +68,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   menus and the block outline stay at full size (rendering-and-lighting.md "Render scale and upscaling", ADR 0272).
   Any run's `render_scale=77` sets it over the settings. Under it, Sharpness (0 to 100 %, default 85; the upscale's
   sharpen, so it acts below 100 % only; `sharpness=`) and Anti-aliasing (off, FXAA; default off; FXAA smooths the
-  scene's edges before the upscale, at 100 % alone; `aa=fxaa|off`; ADR 0277). Then Ray tracing (on by default): off casts no ray at
+  scene's edges before the upscale, at 100 % alone; `aa=fxaa|off`; ADR 0277). Block textures' row is followed by Texel relief (off by default): each texel of a block's painting tilted by its brightness, so low light catches the texels and the faces gain depth, the texels as crisp as before (the look pass, 2026-11-29); any run's `bump=k` sets its strength to k / 2 (2 the setting's, 0 off). Then Ray tracing (on by default): off casts no ray at
   all, so no sun or lamp shadows, no bounce light (the flat fill), sky-only reflections and simple water whatever
   their own rows say (ADR 0273). Under it, Volumetric fog (off, low, high; default off, so the fixed views and the speed baseline stay as they are): a mist lying on the ground
   under you, thickest round dawn and dusk, and a thin haze, lit by the sun through its traced shadow (shafts) and
