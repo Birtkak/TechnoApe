@@ -98,6 +98,20 @@ impl Bake {
     }
 }
 
+/// The maps of a new world's bodies (`get_at` of each of `todo`, seed and columns, generation `gen`) side by side: they
+/// share nothing, and the home's erosion keeps a few of the threads busy while the others bake on the rest (the 8 km
+/// world's Luna, Mars and Callisto took 25 s after Terra's 161 s one by one). The first runs on this thread, so the
+/// bar `bake::reporting` draws follows it.
+pub fn get_all(todo: Vec<(Bake, i32, i32)>, gen: u8) -> Vec<std::sync::Arc<crate::bake::Map>> {
+    std::thread::scope(|s| {
+        let mut todo = todo.iter();
+        let first = todo.next();
+        let rest: Vec<_> = todo.map(|(b, seed, k)| s.spawn(move || b.get_at(*seed, *k, gen))).collect();
+        let first = first.map(|(b, seed, k)| b.get_at(*seed, *k, gen));
+        first.into_iter().chain(rest.into_iter().map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))).collect()
+    })
+}
+
 #[derive(Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 struct Raw {
@@ -513,6 +527,24 @@ pub fn find(w: &str) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A new world's making as the title's Create world bakes it (`get_all`), seconds and each map's hash: the 8 km
+    /// world of BAKE_SEED (BAKE_N= another size, BAKE_GEN= another generation; maps kept under crates/engine/saves/bakes)
+    /// (BAKE_LAPS=1 cargo test -p engine --profile play --lib a_new_worlds_bake -- --ignored --nocapture).
+    #[test]
+    #[ignore]
+    fn a_new_worlds_bake() {
+        let env = |k: &str, d: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+        let (seed, n, gen) = (env("BAKE_SEED", 4242), env("BAKE_N", NEW_TERRA), env("BAKE_GEN", crate::world::GENERATION as i32) as u8);
+        let rows = of(gen);
+        let todo: Vec<_> = sizes(rows, n, moon_columns(n)).into_iter().zip(rows).filter_map(|(k, r)| r.bake.clone().map(|b| (b, seed, k))).collect();
+        let t = std::time::Instant::now();
+        let maps = get_all(todo, gen);
+        eprintln!("[bake] a new world of seed {seed} planet {n} generation {gen}: {:.1} s", t.elapsed().as_secs_f64());
+        for m in maps {
+            eprintln!("[bake]   {} {} version {}: hash {:016x}", m.seed, m.n, m.version, m.hash);
+        }
+    }
 
     /// The chunk tree's roots tile a face edge in (n / 32) >> trailing zeros: an odd count of chunks is that many roots
     /// an edge at level 0 (the 16 km Terra's Mars, 415 chunks: 218 million roots, 164 ms a frame filtering them and

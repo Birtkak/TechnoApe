@@ -250,6 +250,11 @@ pub struct Air {
     /// that; the same numbers, so the same bits)
     axes: Vec<(DVec3, DVec3)>,
     side: Vec<f64>,
+    /// Each column's surface drag coefficient, and the spin's turn through a step of `rot.0` seconds (cos, sin) a
+    /// column: made once as `axes` (four logs and a sine and cosine a column a step; the 8 km bake's year 81.9 -> 76.7 s,
+    /// one run each; the same numbers, so the same bits)
+    drag: Vec<f64>,
+    rot: (f32, Vec<(f64, f64)>),
 }
 
 /// What a running grid is beyond its ground: the state a save, and the map for a new world, keep.
@@ -385,6 +390,13 @@ impl Air {
         let ne = edges.len();
         let axes: Vec<(DVec3, DVec3)> = dir.iter().map(|&d| basis(d)).collect();
         let side: Vec<f64> = edges.iter().map(|e| e.width as f64 / ((dir[e.b as usize] - dir[e.a as usize]).length() * r)).collect();
+        let drag: Vec<f64> = (0..n)
+            .map(|c| {
+                let (h0, w) = (thick[c * LAYERS] as f64, water[c] as f64);
+                let z0 = ((p.z0_sea as f64).ln() * w + (p.z0_land as f64).ln() * (1.0 - w)).exp();
+                (0.4 / (0.5 * h0 / z0).max(1.5).ln()).powi(2)
+            })
+            .collect();
         Air {
             p,
             m,
@@ -421,6 +433,8 @@ impl Air {
             hold: None,
             axes,
             side,
+            drag,
+            rot: (f32::NAN, Vec::new()),
         }
     }
 
@@ -693,9 +707,13 @@ impl Air {
     /// its radiative balance, so the overturning does not warm the air it sinks into.
     fn momentum(&mut self, dt: f32) {
         const T0: f32 = 288.0;
+        if self.rot.0 != dt {
+            let f = |c: usize| 2.0 * self.p.spin as f64 * self.dir[c].z;
+            self.rot = (dt, (0..self.n).map(|c| ((f(c) * dt as f64).cos(), (f(c) * dt as f64).sin())).collect());
+        }
         let p = &self.p;
-        let (edges, adj_at, adj, dir, area, thick, theta, water) = (&self.edges, &self.adj_at, &self.adj, &self.dir, &self.area, &self.thick, &self.theta, &self.water);
-        let (axes, side) = (&self.axes, &self.side);
+        let (edges, adj_at, adj, dir, area, thick, theta) = (&self.edges, &self.adj_at, &self.adj, &self.dir, &self.area, &self.thick, &self.theta);
+        let (axes, side, drag, rot) = (&self.axes, &self.side, &self.drag, &self.rot.1);
         debug_assert_eq!(self.vel.len(), self.wind.len(), "two edges a column");
         let (n, r) = (self.n, self.r);
         let vel = &self.vel;
@@ -739,8 +757,7 @@ impl Air {
                     (hs, mean) = (hs + h, mean + push[k] * h);
                 }
                 let mean = mean / hs;
-                let f = 2.0 * p.spin as f64 * up.z;
-                let (cs, sn) = ((f * dt as f64).cos(), (f * dt as f64).sin());
+                let (cs, sn) = rot[c];
                 let (ex, ey) = axes[c];
                 let v0: [DVec3; LAYERS] = std::array::from_fn(|k| ex * vel[(c * LAYERS + k) * 2] as f64 + ey * vel[(c * LAYERS + k) * 2 + 1] as f64);
                 let mut v = v0;
@@ -781,9 +798,7 @@ impl Air {
                 }
                 // the ground's drag on the surface layer, implicit
                 let h0 = thick[c * LAYERS] as f64;
-                let w = water[c] as f64;
-                let z0 = ((p.z0_sea as f64).ln() * w + (p.z0_land as f64).ln() * (1.0 - w)).exp();
-                let cd = (0.4 / (0.5 * h0 / z0).max(1.5).ln()).powi(2);
+                let cd = drag[c];
                 v[0] /= 1.0 + dt as f64 * cd * v[0].length() / h0;
                 let mut out = [0f32; LAYERS * 2];
                 for k in 0..LAYERS {

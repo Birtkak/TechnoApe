@@ -112,6 +112,16 @@ tried. Newest first; strike a line out when it is done.
   21.3, ground water 11.2 in 950 sweeps); the 8 km planet 168.9 s (erosion 17.5 and 49.4, climate 83.0, ground
   water 4.8 in 250 sweeps). The 8 km planet was 339.8 s the same morning (erosion 54 and 108, climate 155), but
   that run shared the PC with a test run, so the climate's half is mostly that and not a saving.
+- **A new world's making, 2026-11-29** (`play` build, seed 4242, the 8 km world, generation 23, `slot.sh measure`):
+  208.5 s from Create world to the maps (Terra 160.7: erosion 16.0 coarse and 42.7 fine, the air's year 79.3; then
+  Luna 8.3, Mars 9.7 and Callisto 7.3 one after another, mostly on one thread). The bodies now bake side by side
+  (`bodies::get_all`, the same maps): 165.4 s. The air's step keeps each column's drag and the spin's turn (same
+  bits): the year 81.9 -> 76.7 s on seed 1337. After the maps, the first ground is in 6.5 s. Tried and dropped: the
+  8 km year on a coarser air grid (24 or 32 columns a face edge, 28.5 s and 39 s) makes another climate, not a
+  cheaper one (seed 4242: the sea-level air 14.3 -> 12.8 C, rain 1.59 -> 0.85 mm a day, 22 % of the land another
+  biome); twice-long steps on the same grid ran away (21 C, 4.45 mm a day); each column's wind vectors made once a
+  step for the sideways mixing and `draw` (same bits) was slower (the year 112 s). What is left needs a map that
+  changes: fewer fine erosion steps or 12 m cells on the 8 km planet (the developer's call).
 - **The bake's erosion, what is left (2026-11-25).** `bake/land.rs::erode` calls `drain` every step (320 coarse,
   48 fine). After the flood that queues only pouring cells and the union-find components (same result to the
   bit), the 4 km planet's fine steps spend, of about 15 s: flood 5.9, basins 2.1, the copies/coast/masses 1.6,
