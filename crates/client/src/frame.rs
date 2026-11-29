@@ -2412,6 +2412,8 @@ mod tests {
         assert!(dawn[0][0] > 2.0 * noon[0][0] && noon[0][0] > 0.0, "{dawn:?} {noon:?}");
         let high = fog_numbers(2, 0.9, 1.0, 1.0, 0.0, None).unwrap();
         assert!(high[1][0] > noon[1][0] && high[1][1] > noon[1][1] && noon[1][0] >= 4.0);
+        // fog_shadow hands the march a bit a step (shader.wgsl `fog_vis`, a u32)
+        assert!(high[1][0] <= 32.0, "at most 32 steps");
         assert_eq!(fog_numbers(1, 0.9, 1.0, 2.0, 0.0, None).unwrap()[0][0], 2.0 * noon[0][0]);
         assert_eq!(fog_numbers(1, 0.9, 1.0, 1.0, 120.0, None).unwrap()[2][0], 120.0, "the mist lies on the ground");
         let every = |r| fog_numbers(2, 0.9, 1.0, 1.0, 0.0, r).unwrap()[2][1];
