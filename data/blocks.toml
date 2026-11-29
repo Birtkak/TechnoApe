@@ -211,7 +211,7 @@ burns = 10.0
 catches = 0.3
 see = "cutout"
 fluff = { size = 1.2, push = 0.22, droop = 0.35, long = 1.4, light = 0.35 }
-hardness = 0.3
+hardness = 1.0
 tool = "axe"
 loose = true
 soft = true
@@ -225,7 +225,7 @@ name = "broadleaf leaves"
 burns = 10.0
 catches = 0.3
 see = "cutout"
-hardness = 0.3
+hardness = 1.0
 tool = "axe"
 loose = true
 soft = true
@@ -248,7 +248,7 @@ burns = 10.0
 catches = 0.3
 see = "cutout"
 fluff = { size = 2.0, push = 0.4, droop = 0.25, long = 1.4 }
-hardness = 0.3
+hardness = 1.0
 tool = "axe"
 loose = true
 soft = true
@@ -263,7 +263,7 @@ burns = 10.0
 catches = 0.3
 see = "cutout"
 fluff = { size = 1.9, push = 0.25, dense = 0.8, light = 0.65 }
-hardness = 0.3
+hardness = 1.0
 tool = "axe"
 loose = true
 soft = true
@@ -957,7 +957,7 @@ size = 1
 amount = 0.5
 
 # a torch (ADR 0117): a stick with a burning head, warm and weaker than the lamp; it stands on a floor or leans from
-# a wall (`hangs`); walked through, broken by hand at once; no recipe yet (creative and /give)
+# a wall (`hangs`); walked through, broken by hand at once; made from tinder on a stick (four)
 [[block]]
 id = 57
 name = "torch"
@@ -1187,7 +1187,7 @@ burns = 10.0
 catches = 0.3
 fluff = { size = 1.5, push = 0.3, dense = 0.9, light = 0.6 }
 see = "cutout"
-hardness = 0.3
+hardness = 1.0
 tool = "axe"
 loose = true
 soft = true
@@ -1221,7 +1221,7 @@ burns = 10.0
 catches = 0.3
 fluff = { light = 0.45 }
 see = "cutout"
-hardness = 0.3
+hardness = 1.0
 tool = "axe"
 loose = true
 soft = true
@@ -1255,7 +1255,7 @@ burns = 10.0
 catches = 0.3
 fluff = { size = 1.2, push = 0.22, droop = 0.35, long = 1.4, light = 0.35 }
 see = "cutout"
-hardness = 0.3
+hardness = 1.0
 tool = "axe"
 loose = true
 soft = true
@@ -1285,7 +1285,7 @@ burns = 10.0
 catches = 0.3
 fluff = { size = 1.0, push = 0.15, droop = 1.0, long = 2.5, light = 0.6 }
 see = "cutout"
-hardness = 0.3
+hardness = 1.0
 tool = "axe"
 loose = true
 soft = true
@@ -1319,7 +1319,7 @@ burns = 10.0
 catches = 0.3
 fluff = { size = 1.2, push = 0.3, droop = 0.6, long = 3.0, light = 0.6 }
 see = "cutout"
-hardness = 0.3
+hardness = 1.0
 tool = "axe"
 loose = true
 soft = true
@@ -1347,7 +1347,7 @@ burns = 10.0
 catches = 0.3
 fluff = { size = 1.0, push = 0.25, droop = 0.2, long = 2.2, light = 0.65 }
 see = "cutout"
-hardness = 0.3
+hardness = 1.0
 tool = "axe"
 loose = true
 soft = true

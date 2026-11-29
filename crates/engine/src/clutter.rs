@@ -625,6 +625,7 @@ pub fn thing_faces(world: &World, still: &Still, b: Block, th: &Thing) -> Vec<[g
 /// within the cell; the models stay inside theirs but for a turned corner.
 #[allow(clippy::too_many_arguments)]
 pub fn aim_thing(world: &World, still: &Still, eye: glam::DVec3, dir: glam::DVec3, reach: f64, t: f64, density: f32, lies: impl Fn(Block, &Thing) -> bool) -> Option<(Block, Thing)> {
+    // the distance along the ray to a face, grown by AIM_SLACK metres each way (small things are hard to hit)
     let hits = |[o, a, c]: &[glam::DVec3; 3]| {
         let (eu, ev) = (*a - *o, *c - *o);
         let den = dir.dot(eu.cross(ev));
@@ -633,10 +634,13 @@ pub fn aim_thing(world: &World, still: &Still, eye: glam::DVec3, dir: glam::DVec
         let (uu, uv, vv, qu, qv) = (eu.dot(eu), eu.dot(ev), ev.dot(ev), q.dot(eu), q.dot(ev));
         let det = uu * vv - uv * uv;
         let (x, y) = ((qu * vv - qv * uv) / det, (qv * uu - qu * uv) / det);
-        den.abs() > 1e-12 && (0.0..=reach).contains(&d) && (0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y)
+        let (mx, my) = (AIM_SLACK / uu.sqrt().max(1e-6), AIM_SLACK / vv.sqrt().max(1e-6));
+        (den.abs() > 1e-12 && (0.0..=reach).contains(&d) && (-mx..=1.0 + mx).contains(&x) && (-my..=1.0 + my).contains(&y)).then_some(d)
     };
     let mut prev = None;
     let mut s = 0.0;
+    // the nearest hit so far, returned once the ray has reached it (never through a block in front of it)
+    let mut best: Option<(f64, Block, Thing)> = None;
     while s < reach {
         let b = world.block_at(eye + dir * s);
         s += 0.05;
@@ -644,18 +648,27 @@ pub fn aim_thing(world: &World, still: &Still, eye: glam::DVec3, dir: glam::DVec
             continue;
         }
         prev = Some(b);
-        if b.pos.z >= 0 && crate::blocks::BLOCKS.get(world.block(b)).is_some_and(|d| d.solid || d.model.is_some()) {
-            return None;
-        }
-        // only tiles already built: a miss is no thing there this frame (it runs on the frame thread)
-        if let Some(th) = thing_at(world, b, t, density, true, &lies) {
-            if thing_faces(world, still, b, &th).iter().any(hits) {
-                return Some((b, th));
+        // the things of this cell and of its eight neighbours: a plant set off its middle overhangs the next
+        // column (bugs/2026-11-29_08-11-23). shortcut: neighbours across a face's edge are not looked at
+        for n in (-1..=1).flat_map(|di| (-1..=1).map(move |dj| Block { pos: b.pos + IVec3::new(di, dj, 0), ..b })) {
+            let Some(th) = thing_at(world, n, t, density, true, &lies) else { continue };
+            if let Some(d) = thing_faces(world, still, n, &th).iter().filter_map(hits).reduce(f64::min) {
+                if best.as_ref().is_none_or(|x| d < x.0) {
+                    best = Some((d, n, th));
+                }
             }
         }
+        let solid = b.pos.z >= 0 && crate::blocks::BLOCKS.get(world.block(b)).is_some_and(|d| d.solid || d.model.is_some());
+        if solid || best.as_ref().is_some_and(|x| x.0 <= s) {
+            return best.filter(|x| x.0 <= s).map(|(_, n, th)| (n, th));
+        }
     }
-    None
+    best.map(|(_, n, th)| (n, th))
 }
+
+/// Metres a thing's hit box is grown by on every side when aimed at: small things on the ground are hard to hit
+/// (bugs/2026-11-29, "make it a bit easier to target smaller things on the ground").
+pub const AIM_SLACK: f64 = 0.06;
 
 /// The still models' faces (ADR 0068, 0081): every face of every clutter row's model and alternates once, at rest
 /// in the cell's metres, with the paintings they read; what the GPU holds and the mesher indexes.
@@ -1124,6 +1137,52 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
             }
         }
         assert!(tried >= 3 && beside >= 1 && fibre >= 1, "{tried} plants looked at, {beside} from the side, {fibre} giving fibre");
+    }
+
+    /// Bug report 2026-11-29_08-11-23 ("non selectable grass"): a plant set off its cell's middle reaches over into
+    /// the next column; looked at from above where it overhangs, it is aimed at, not the ground under it.
+    #[test]
+    fn a_plant_is_aimed_at_where_it_overhangs_the_next_column() {
+        let w = World::with_map(1536, 32, 5, Some(crate::bake::shared(5, 1536)));
+        let pal = Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let still = Still::load(&data.join("models"), &data.join("plants"), &pal).0;
+        let b = &w.bodies[0];
+        let (f, si, sj) = b.locate(b.spawn);
+        let (f, si, sj) = (f as u8, si as i32, sj as i32);
+        let mut tried = 0;
+        for (i, j) in (-60..=60).flat_map(|a| (-60..=60).map(move |c| (si + a, sj + c))) {
+            let tile = b.tile(f, 0, i.div_euclid(CS), j.div_euclid(CS));
+            let Some((z, _, _)) = ground_under(b, &tile, f, i, j, WADE) else { continue };
+            let at = Block { body: 0, face: f, pos: IVec3::new(i, j, z) };
+            let Some(th) = thing_at(&w, at, 0.0, 1.0, false, |_, _| true) else { continue };
+            if CLUTTER[th.row].kind != Kind::Plant {
+                continue;
+            }
+            let shrub = still.faces[still.rows[th.row][th.shape(still.rows[th.row].len()).0].0 as usize][13] & SHRUB != 0;
+            let (off, wide, _) = plant_turn(f, i, j, shrub);
+            let su = if off.x > 0.0 { 1.0 } else { -1.0 };
+            let u = 0.5 + off.x + su * (PLANT_BOX * wide - 0.03);
+            if (0.0..1.0).contains(&u) {
+                continue;
+            }
+            let next = Block { pos: at.pos + IVec3::new(su as i32, 0, 0), ..at };
+            if crate::blocks::BLOCKS.get(w.block(next)).is_some_and(|d| d.solid) || (-1..=1).any(|dz| thing_at(&w, Block { pos: next.pos + IVec3::Z * dz, ..next }, 0.0, 1.0, false, |_, _| true).is_some()) {
+                continue;
+            }
+            let p = at.pos.as_dvec3();
+            let up = b.dir(f as usize, p.x + u, p.y + 0.5 + off.y);
+            let eye = b.centre + up * b.layer_r(p.z + 1.8);
+            if crate::edit::aim(&w, eye, -up, 8.0).is_none() {
+                continue;
+            }
+            tried += 1;
+            assert_eq!(aim_thing(&w, &still, eye, -up, 8.0, 0.0, 1.0, |_, _| true), Some((at, th)), "{}: aimed at where it overhangs", CLUTTER[th.row].name);
+            if tried >= 8 {
+                break;
+            }
+        }
+        assert!(tried >= 2, "{tried} overhanging plants looked at");
     }
 
     /// Bug report 2026-11-19_03-41-59 ("when hovering a non full block like these reeds the selection box should
