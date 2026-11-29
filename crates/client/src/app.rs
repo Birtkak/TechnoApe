@@ -376,6 +376,8 @@ pub(crate) struct App {
     pub(crate) globe: crate::globe::State,
     /// What the keys page's search holds (bugs/2026-11-11_13-13-42); a new page starts it empty.
     pub(crate) key_query: String,
+    /// The settings' groups opened or shut against how a page starts (`settings::folded`).
+    pub(crate) toggled: std::collections::HashSet<&'static str>,
     /// When the open menu page came up, and the row lit and since when: the menu's short motion.
     pub(crate) menu_since: Instant,
     pub(crate) lit: (Option<usize>, Instant),

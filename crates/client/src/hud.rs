@@ -661,6 +661,8 @@ pub const TINTS: [[f32; 3]; 8] = [
     [1.0, 0.42, 0.38],  // red
 ];
 pub const ACTION: u8 = 255;
+/// `HEAD + t` marks a group's heading drawn in `TINTS[t]`.
+pub const HEAD: u8 = 200;
 
 /// A world being made or fetched: the screen dimmed, the game's name, what is done (`what`), the stage and a
 /// bar with its share, centred, and one button under it to quit: its box (the review of bugs/2026-11-25_19-56-13).
@@ -724,8 +726,13 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
         let b = &[b[0] + dx, b[1], b[2], b[3]];
         let ty = b[1] + (b[3] - 7.0 * lp) / 2.0;
         let tone = tones.get(k).copied().unwrap_or(0);
-        if tone == 2 {
-            p.text_px(b[0] + 4.0, ty + 6.0, &label.to_uppercase(), CYAN, PX * 1.25);
+        if tone == 2 || (HEAD..ACTION).contains(&tone) {
+            // a group's heading in its colour, a line of it under the words (bugs/2026-11-29_08-09-26)
+            let c = TINTS.get((tone as usize).wrapping_sub(HEAD as usize)).map_or(CYAN, |c| [c[0], c[1], c[2], 1.0]);
+            p.text_px(b[0] + 4.0, ty + 6.0, &label.to_uppercase(), c, PX * 1.25);
+            if tone != 2 {
+                p.rect(b[0] + 4.0, b[1] + b[3] - 3.0, b[2] - 8.0, 2.0, [c[0], c[1], c[2], 0.45], 0);
+            }
             continue;
         }
         let red = [1.0, 0.42, 0.38, 1.0];

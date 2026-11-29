@@ -351,7 +351,7 @@ impl App {
     }
     /// A settings page's rows: the keys page's as its search leaves them.
     pub(crate) fn page_rows(&self, p: usize) -> Vec<Row> {
-        if p == 3 { self.settings.key_rows(&self.key_query) } else { settings::page_rows(p) }
+        if p == 3 { self.settings.key_rows(&self.key_query) } else { settings::fold(settings::page_rows(p), &self.toggled) }
     }
     /// The open page's rows' tones for `hud::menu`: a key another action shares red, a heading plain.
     pub(crate) fn menu_tones(&self) -> Vec<u8> {
@@ -370,12 +370,16 @@ impl App {
                 .collect();
         }
         let Some(Menu::Page(p)) = self.menu else { return Vec::new() };
-        self.page_rows(p)
-            .into_iter()
-            .map(|r| match r {
-                Row::Key(a) if self.settings.clashes(a) => 1,
-                Row::Group(_) => 2,
-                _ => 0,
+        let rows = self.page_rows(p);
+        // a page's groups each in a colour: the heading, and the values under it (bugs/2026-11-29_08-09-26)
+        rows.iter()
+            .zip(settings::group_tints(&rows))
+            .map(|(r, t)| match (r, t) {
+                (Row::Key(a), _) if self.settings.clashes(*a) => 1,
+                (Row::Group(_), Some(t)) => hud::HEAD + t,
+                (Row::Group(_), None) => 2,
+                (Row::Key(_), _) | (Row::Search, _) | (Row::KeyDefaults, _) | (_, None) => 0,
+                (_, Some(t)) => 3 + t,
             })
             .collect()
     }
@@ -484,7 +488,9 @@ impl App {
                     Row::Search if self.edit.is_some() => format!("Search: {}_", self.key_query),
                     Row::Search if self.key_query.is_empty() => "Search: click, then type an action or a key".into(),
                     Row::Search => format!("Search: {}", self.key_query),
-                    Row::Group(name) => name.into(),
+                    // a folding heading: + shut, - open (the keys page's do not fold)
+                    Row::Group(name) if p == 3 => name.into(),
+                    Row::Group(name) => format!("{} {name}", if settings::folded(&settings::page_rows(p), name, &self.toggled) { "+" } else { "-" }),
                 })
                 .chain(["Back".into()])
                 .collect(),
@@ -808,7 +814,12 @@ impl App {
                 self.edit = Some((0, self.key_query.clone()));
                 return;
             }
-            Row::Group(_) => return,
+            Row::Group(name) => {
+                if !self.toggled.remove(name) {
+                    self.toggled.insert(name);
+                }
+                return;
+            }
         }
         self.apply_settings(&before);
     }
