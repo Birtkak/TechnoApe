@@ -404,7 +404,7 @@ on the planet (body 0) for now. Open: the clouds are drawn over the fog undimmed
 thicken it yet; no temporal accumulation (its grain is averaged only by the upsample); the shafts were not yet seen
 in a shot with the sun behind trees.
 
-## Texel relief [draft, 2026-11-29]
+## Texel relief [0290, 2026-11-29]
 A Graphics setting, **Texel relief** (`texel_relief`, off by default; `bump=k` on the command line, 0 off, 1..15 the
 tilt, the setting's on is 2): on a full-texel face that is not sloped or joined, each texel's shading normal is tilted
 by its painting's brightness gradient (luma 0.3/0.5/0.2 of the texel and its neighbour in u and in v, times k/2), so
