@@ -55,7 +55,7 @@ uv = [56, 98]
 [[part]]
 name = "head"
 parent = "body"
-at = [1, 4, 0]
+at = [0, 4, 0]
 pivot = [2, 0, 1.5]
 box = [4, 3, 3]
 voxels = """

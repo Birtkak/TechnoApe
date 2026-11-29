@@ -6,6 +6,8 @@ use super::*;
 pub(crate) const TITLE_ARGS: [&str; 6] = ["run=play", "onscreen=1", "title=1", "save=0", "record=0", "planet=768"];
 /// shortcut: the title lists the newest six saves; a scrolling list when there are more.
 pub(crate) const WORLDS_SHOWN: usize = 20;
+/// The home server (ADR 0130) the title's Multiplayer joins, as `Join Tower.bat` does (deploy/join.bat).
+pub(crate) const TOWER: &str = "100.124.84.125:7777";
 
 /// The planets a new world offers: columns per face edge (3 * 2^k, so every level of detail halves evenly)
 /// and the radius that gives. Luna is 3.7 times smaller (`engine::bodies::columns`: 3328 under the 8 km Terra, ADR 0041).
@@ -389,7 +391,7 @@ impl App {
         let s = &self.settings;
         match self.menu {
             None | Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Console) => Vec::new(),
-            Some(Menu::Title) => vec!["Singleplayer".into(), "Settings".into(), "Quit game".into()],
+            Some(Menu::Title) => vec!["Singleplayer".into(), format!("Multiplayer   Tower {TOWER}"), "Settings".into(), "Quit game".into()],
             Some(Menu::Worlds) => {
                 let names = self.worlds.iter().zip(&self.world_notes).map(|(p, n)| format!("{}   {n}", p.trim_start_matches("saves/").trim_end_matches(".sav")));
                 names.chain(["New universe".into(), "Back".into()]).collect()
@@ -660,8 +662,13 @@ impl App {
         match (self.menu, k) {
             (Some(Menu::Globe), k) => self.globe_button(k),
             (Some(Menu::Title), 0) => self.set_menu(Some(Menu::Worlds)),
-            (Some(Menu::Title) | Some(Menu::Pause), 1) => self.set_menu(Some(Menu::Settings)),
-            (Some(Menu::Title), 2) | (Some(Menu::Pause), 4) => self.finish(),
+            // a connect= run: the title downloads the server's map first when it is not kept (`join_args`)
+            (Some(Menu::Title), 1) => {
+                let name = self.args.0.get("name").cloned().or_else(|| std::env::var("USERNAME").ok()).unwrap_or("player".into());
+                self.start_again(vec![format!("connect={TOWER}"), format!("name={name}")]);
+            }
+            (Some(Menu::Title), 2) | (Some(Menu::Pause), 1) => self.set_menu(Some(Menu::Settings)),
+            (Some(Menu::Title), 3) | (Some(Menu::Pause), 4) => self.finish(),
             (Some(Menu::Pause), 2) => self.set_menu(Some(Menu::Waypoints)),
             (Some(Menu::Waypoints), k) if k < self.waypoints.len() => {
                 if back {

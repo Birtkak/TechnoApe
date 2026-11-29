@@ -252,7 +252,7 @@ SPECIES = {
                     arm=(8, 6, 8), leg=(3, 8, 9, 2), face=(6.0, 4.0, 4.0), eyes=(3.2, 6.0), chest=None),
     "chimp": dict(skin="chimp skin", body=((4, 4, 2), (12, 16, 7)), head=((4, 3, 3), (0, 4, 0), (12, 11, 11)),
                   arm=(6, 4, 6), leg=(3, 6, 7, 1), face=(5.0, 5.5, 4.5), eyes=(2.5, 6.0), chest=None),
-    "orangutan": dict(skin="orangutan skin", body=((4, 4, 3), (12, 16, 10)), head=((4, 3, 3), (1, 4, 0), (12, 11, 10)),
+    "orangutan": dict(skin="orangutan skin", body=((4, 4, 3), (12, 16, 10)), head=((4, 3, 3), (0, 4, 0), (12, 11, 10)),
                       arm=(8, 4, 8), leg=(4, 5, 8, 1), face=(4.0, 5.0, 5.0), eyes=(1.8, 6.5), chest=None),
     "mandrill": dict(skin="mandrill skin", body=((4, 4, 2), (16, 15, 8)), head=((4, 3, 3), (0, 4, 0), (12, 11, 10)),
                      arm=(5, 4, 8), leg=(4, 7, 8, 0), face=(4.0, 3.5, 6.5), eyes=(2.2, 7.0), chest=None),
@@ -278,6 +278,7 @@ def rig(sp):
     hb, hat, _ = sp["head"]
     alen, llen = sp["arm"][0], sp["leg"][0]
     assert bx % 2 == 0 and by - alen >= -llen, "legs meet under the middle; the hands stay above the feet"
+    assert 2 * hat[0] + hb[0] == bx, "the head sits over the body's middle"
     az = (bz - 2) // 2
     j = joints(sp)
     fore = (0.5, j["elbow"] / 4, j["amid"] / 4)
