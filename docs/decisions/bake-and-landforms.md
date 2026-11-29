@@ -61,6 +61,7 @@ map by hash. A map is kept in the file of its own version, in the bytes of its o
 | 9 | the arcs' volcanoes raised before the climate, kept after the map's bytes; `bake::VERSION` is 9 (8: real gravity's year, the layout of 7) | draft 2026-11-23 |
 | 16 | the layout of 15; the 8 km planet and larger ones on 12 m cells with 24 fine erosion steps (generation 25) | 0292 |
 | 17 | the layout of 15; the 8 km planet and larger ones on 10 m cells with 24 fine erosion steps (generation 26) | 0293 |
+| 18 | the bake of 17; its rivers widen with what they drain (`rivers::WIDE`, generation 27) | 0295 |
 
 - Luna's maps count from 101 (now `luna::VERSION` 102: the `rock` field is empty on Luna; a 101 file is baked again)
   [0070]. A planet's crust's maps count from 201 (`mars::VERSION` 201, Luna's layout: the map, then the tubes) [0167].
@@ -836,6 +837,25 @@ a planet of `land::HUGE_N` columns and larger bakes on 10 m map cells, 24 fine e
 and 48 steps: 192 s). Map version 17, world generation 26 (`world::TEN_M_CELLS`); a world of generation 25 keeps its
 version 16 map (`Map::bake_v16`, `Params::twelve_m`), older ones as before.
 Alternatives rejected: back to 8 m (about 150 s or more).
+
+## River widths
+
+### Rivers widen with what they drain [0295, 2026-11-29]
+The developer's call ("all our rivers are just 1 block wide ... springs with 1 block rivers, combining and winding until
+we got at least 5 worldwide huge collector rivers"; of wider, merging or both: both). On a map of version 18 and
+later (`rivers::WIDE`; the bodies' own versions, 100 and over, keep the old rule) a river's half width is
+`(area / 1.5e5 m^2)^0.56` clamped to 1 to 20 m (was `^0.4`, 1 to 6 m) and its depth `0.6 + 0.2 * half width` (was
+`0.6 + 0.4 *`, so a wide river is not a canyon). Seed 777 on the 8 km planet (`river_census`): springs 2 m across as
+before, a river of 1 km^2 about 6 m, the five largest mouths 20 to 28 m (were 10 to 12 m); segments by half width
+(<1, 1, 2, 4, 8, 12, 16+ m) [0, 24747, 8734, 5229, 1313, 19, 0] (were [0, 28254, 6430, 3419, 1685, 235, 19] by whole
+metres to 6). The widths are drawn from the map at load (`Lines::new`), so the bake is 17's: map version 18 only marks
+it, world generation 27 (`world::WIDE_RIVERS`); a world of generation 26 keeps version 17 (`Map::bake_v17`).
+Merging, not done: the basins are what the stream-power bake settles (seed 777: 285 mouths, the largest drains 17
+km^2, 4 % of the land), because the continents rise to their middle and drain to every coast. Tried on the 4 km
+planet (`relief_report`, the largest basin's share of the land, 3 % before): the shields' uplift tilted down to a few
+"low coasts" (3 to 5 %), the starting surface tilted the same (3 to 5 %), the uplift swelling and sagging over a few
+thousand km (up to 10 %, but the sags fill into flat plateaus and the land loses its hills). Bigger basins need the
+continents reshaped: a taste call left to the developer.
 
 ## No longer holds
 
