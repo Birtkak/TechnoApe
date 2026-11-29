@@ -287,6 +287,7 @@ fn direct_smooth(px: vec2i, t: vec2i, gb: vec4f) -> vec3f {
 // the composite as a compute pass (16x16 pixels a workgroup and a pixel's apron round them in `tile_*`), into
 // `comp_out`, which `fs_composite` puts on the screen under the water and the overlays
 const TILE_W: i32 = 18;
+// (3 x 324 x 16 = 15552 bytes of the 16384 wgpu gives a workgroup by default: no room for a fourth tile)
 var<workgroup> tile_n: array<vec4f, 324>;
 var<workgroup> tile_p: array<vec4f, 324>;
 var<workgroup> tile_l: array<vec4f, 324>;
