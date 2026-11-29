@@ -440,6 +440,8 @@ pub struct Server {
     near: FxMap<glam::IVec3, Vec<Col>>,
     /// When set, `run` adds every tick's length in ms (ADR 0025, S: the benchmark line's tick numbers).
     pub tick_ms: Option<std::sync::Arc<std::sync::Mutex<Vec<f32>>>>,
+    /// The last ticks over SLOW_MS with their parts (tick, parts), at most SLOW_KEEP (not saved).
+    pub slow: VecDeque<(u64, Lap)>,
     /// The baked maps as `ToClient::Map` pieces by hash, each made on its first request (18 MB for the 4 km
     /// planet, 21 for its Luna).
     map_pieces: HashMap<u64, Vec<ToClient>>,
@@ -526,3 +528,61 @@ pub struct Server {
 
 #[cfg(test)]
 mod tests;
+
+/// A tick's parts timed (ms each, in order), to name what made a slow tick slow.
+pub struct Lap {
+    at: Instant,
+    pub parts: Vec<(&'static str, f32)>,
+}
+impl Lap {
+    fn new() -> Lap {
+        Lap { at: Instant::now(), parts: Vec::with_capacity(24) }
+    }
+    /// The time since the last mark goes to `part`.
+    fn mark(&mut self, part: &'static str) {
+        let now = Instant::now();
+        self.parts.push((part, (now - self.at).as_secs_f32() * 1000.0));
+        self.at = now;
+    }
+    pub fn total(&self) -> f32 {
+        self.parts.iter().map(|p| p.1).sum()
+    }
+}
+/// A tick longer than this (ms) keeps its parts in `Server::slow`.
+pub const SLOW_MS: f32 = 20.0;
+
+/// How far behind real time a late server catches up by ticking without a pause; past it the rest is let go.
+pub const CATCH_UP: Duration = Duration::from_secs(1);
+
+/// After a tick due at `next` (one `step` apart), at `now`: how long to sleep before the next, and when the
+/// next is due. A late tick is caught up by the next ones, back to back, so the server keeps real time and a
+/// player's steps (which come at real time) are taken as fast as they come; more than CATCH_UP behind, it
+/// starts again from `now`.
+pub fn pace(next: Instant, step: Duration, now: Instant) -> (Duration, Instant) {
+    let next = next + step;
+    match next.checked_duration_since(now) {
+        Some(d) => (d, next),
+        None if now - next > CATCH_UP => (Duration::ZERO, now),
+        None => (Duration::ZERO, next),
+    }
+}
+
+#[test]
+fn a_late_tick_is_caught_up_by_the_next_ones() {
+    let (t0, step) = (Instant::now(), Duration::from_millis(50));
+    // on time: sleeps to the next
+    assert_eq!(pace(t0, step, t0 + Duration::from_millis(10)), (Duration::from_millis(40), t0 + step));
+    // a tick of 200 ms: the next three are due at once, then on time again; real time is kept
+    let mut next = t0;
+    let mut now = t0 + Duration::from_millis(200);
+    let mut ticks = 1;
+    while now < t0 + Duration::from_secs(2) {
+        let (d, n) = pace(next, step, now);
+        next = n;
+        now += d + Duration::from_millis(5);
+        ticks += 1;
+    }
+    assert!((39..=41).contains(&ticks), "{ticks} ticks in 2 s");
+    // far behind: let go
+    assert_eq!(pace(t0, step, t0 + Duration::from_secs(5)), (Duration::ZERO, t0 + Duration::from_secs(5)));
+}
