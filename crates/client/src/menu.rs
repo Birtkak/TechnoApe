@@ -1031,6 +1031,11 @@ impl App {
             self.recipe_view.close();
             self.search_on = false;
         }
+        // F1's console types a command line, the chat's (bugs/2026-11-28_22-34-37); the title has no world to send it to
+        if m != self.menu && (m == Some(Menu::Console) || self.menu == Some(Menu::Console)) {
+            self.typing = (m == Some(Menu::Console) && self.home() != Menu::Title).then(String::new);
+            (self.recall, self.pick, self.chat_scroll) = (None, None, 0);
+        }
         self.menu = m;
         (self.held, self.mouse, self.globe.drag) = (None, (0.0, 0.0), None);
         if let Some(msg) = crate::play::let_go(m, &mut self.picking, &mut self.drinking, &mut self.drink_sent) {

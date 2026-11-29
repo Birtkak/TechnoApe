@@ -660,7 +660,10 @@ impl App {
                 }
                 Recv::Msg(ToClient::Chat(text)) => {
                     for line in text.lines() {
-                        eprintln!("[chat] {line}");
+                        // (with stderr kept in F1's ring, `chat_line` puts it there already)
+                        if !crate::console::captured() {
+                            eprintln!("[chat] {line}");
+                        }
                         self.chat_line(line.to_string());
                     }
                 }
