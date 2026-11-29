@@ -342,6 +342,26 @@ Built (2026-11-24), what holds:
   (water poured into a well runs off at the rim); a touched cell trades with its four neighbours only; a layered
   gap (oil on water) takes no part.
 
+### Shallow holes stay dry, films dry up, thin water is drawn thick [0289, 2026-11-29]
+The developer's (2026-11-28): a hole of 1 to 3 blocks filled with a row of water almost anywhere, and water left by a
+meteorite stayed on a block's side for days, looking like a texture. Three rules:
+- The table a column sees (`Body::table_at`; caves, wells and `seep` all read it) lies at least `DRY_ZONE`, 3 m,
+  under the ground, never under the level of the open water `water_at` gives there (a river's, a lake's, the sea's),
+  and a wetland keeps the bake's (`map_table`), in a world of generation 24 (`world::DRY_ZONE`) on: an older world
+  keeps the bake's, so its saves' cave water and ledgers hold (and its holes already filled stay filled). The bake's
+  own table and its springs are unchanged (map 15). On the 8 km planet of seed 891131900 the bake's table stood within 3 m of the ground under 19.9 % of
+  the dry land (11.4 % within 1 m), half of it over 128 columns from open water: valley floors where the solve on
+  77 m cells met its ceiling. A hole of three blocks there stays dry; a fourth fills.
+- Water under `liquid::MIN` (what the friction stop leaves on a ledge or a slope, an impact's splash) alone in an
+  open gap, not in a well and not on generated water, evaporates into air whose humidity is followed
+  (`Phases::evaporation`: the Lewis analogy over the liquid at the air's heat, paced as sublimation), booked to
+  `vapour`. Two units at 15 C and 70 % in 54 s.
+- The client draws water at least `THICK`, 0.1 layer, deep, with sides of that height; a film's sides stop at its
+  own floor, never a fall.
+Alternatives rejected: a new bake with a vadose zone (a new map version and generation for what a read-time rule
+gives); evaporating every pond (the water cycle's balance is the rain's and the reaches', not this step's).
+Open: the dry zone by the climate and the soil (one depth everywhere now); a pond's own evaporation.
+
 ### Snow lies in thin layers that build and melt [0189, 2026-11-23]
 The developer: "have snow be smaller layers that build or melt over time", a slice of a block as in Minecraft,
 "but our world interactions". Snow on the ground is a layer of a block's height in eighths, not a whole block. A player sinks into layers (feet on the ground under them, slowed by their depth) and walks on top of a full snow block. It is counted water: what falls leaves the air's vapour, a layer is its units, and
