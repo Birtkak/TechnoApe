@@ -642,6 +642,27 @@ fn terrain_texel(i: VOut) -> vec4f {
     return vec4f(col.rgb, select(col.a, 1.0, (g.opt.x & 4u) != 0u && !is_glass(quad_id(i.mat))));
 }
 
+// how steep the painting is at this pixel's texel, by its brightness as a height (the look pass): the rise to the next
+// texel along the face's two axes (back from the last texel of a face), in brightness a texel
+fn texel_heights(i: VOut) -> vec2f {
+    let a = i.dir / 2u;
+    let sgn = select(1.0, -1.0, (i.dir & 1u) == 1u);
+    let c = chunks[i.ci];
+    let cell = vec3i(floor(i.local - axis(a) * sgn * 0.5)) + (c.base >> vec3u((c.info >> 3u) & 31u)) + vec3i(i32(c.info & 7u) * 977);
+    let f = fract(i.local);
+    let tx = floor(vec2f(f[(a + 1u) % 3u], f[(a + 2u) % 3u]) * TEXELS);
+    let tc = (tx + 0.5) / TEXELS;
+    let s = select(vec2f(1.0), vec2f(-1.0), tx >= vec2f(TEXELS - 1.0));
+    let body = (c.info >> 8u) & 255u;
+    var sn = season(g.bodies[body], i.rel);
+    sn.z = stagger((vec2i(floor(i.local.xy - axis(a).xy * sgn * 0.5)) + (c.base.xy >> vec2u(0u))), c.info & 7u);
+    let lum = vec3f(0.3, 0.5, 0.2);
+    let h0 = dot(texel_a(i.mat, i.dir, cell, tc, f.z, sn).rgb, lum);
+    let hu = dot(texel_a(i.mat, i.dir, cell, tc + vec2f(s.x / TEXELS, 0.0), f.z, sn).rgb, lum);
+    let hv = dot(texel_a(i.mat, i.dir, cell, tc + vec2f(0.0, s.y / TEXELS), f.z, sn).rgb, lum);
+    return vec2f(hu - h0, hv - h0) * s;
+}
+
 // a pixel's footprint on the surface (`terrain_lit`'s `fpx`): taken where every pixel of the quad is still there
 fn foot(p: vec3f) -> f32 { return max(length(dpdx(p)), length(dpdy(p))); }
 
@@ -660,12 +681,25 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
     // (its face is not the grid's) and a still keep the pixel's point.
     let b = g.bodies[body];
     var lit_at = i.rel;
+    var bn = vec3f(0.0);
     if (fpx >= 0.0 && !sloped) {
         let gr = body_grid(b);
         let gp = grid(c, i.local);
         let k = tx_k(TEXELS / f32(1u << ((c.info >> 3u) & 31u)), fpx);
         let gs = tx_snap(gp, i.dir / 2u, k);
-        lit_at = i.rel + brot(b, tx_point(c.info & 7u, gs, gr) - tx_point(c.info & 7u, gp, gr));
+        let at = tx_point(c.info & 7u, gs, gr);
+        lit_at = i.rel + brot(b, at - tx_point(c.info & 7u, gp, gr));
+        // the texel's tilt (the look pass): on level 0, near (a texel a light texel), not a plant lit as a mass
+        if ((g.opt.x & 128u) != 0u && k == TEXELS && ((look.info >> 25u) & 1u) == 0u) {
+            let a = i.dir / 2u;
+            let h = texel_heights(i);
+            // the face's two axes on the warped grid, from the texel's middle a texel along each
+            let eu = vec3f(f32(a == 2u), f32(a == 0u), f32(a == 1u)) / TEXELS;
+            let ev = vec3f(f32(a == 1u), f32(a == 2u), f32(a == 0u)) / TEXELS;
+            let tu = normalize(brot(b, tx_point(c.info & 7u, gs + eu, gr) - at));
+            let tv = normalize(brot(b, tx_point(c.info & 7u, gs + ev, gr) - at));
+            bn = normalize(n - (h.x * tu + h.y * tv) * f32((g.opt.x >> 8u) & 15u) * 0.5);
+        }
     }
     var col = col_in;
     // the planet's lying snow (ADR 0076, the air grid's per column): white over what faces up, the face's own
@@ -695,7 +729,9 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
     // normal for the bounce and the denoiser
     var ln = n;
     if (((look.info >> 25u) & 1u) == 1u) { ln = normalize(n + normalize(i.rel - g.bodies[body].ctr.xyz) * 0.5); }
+    bump_n = bn;
     let l = light(lit_at, ln, body);
+    bump_n = vec3f(0.0);
     var out = col * l.l;
     // its own shade darkens its sunlit side too, so a plane facing the sun keeps the painting's greens
     if (((look.info >> 25u) & 1u) == 1u) { out *= i.ao; }
