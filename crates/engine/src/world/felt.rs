@@ -36,6 +36,31 @@ pub const DUST_EPS: f64 = crate::regolith::EPS;
 /// the Moon's equatorial dawn, Diviner's about 95 K.
 pub const DUST_NIGHT_K: f64 = 95.0;
 
+/// A body's dust at one moment (`World::dust`): the sun's direction in the body's frame, which way the hour turns
+/// (+1 or -1), the sunlight, W/m2, and its regolith's day once solved (`regolith::Cycle`; before it, the bare balance
+/// over `DUST_NIGHT_K`).
+#[derive(Clone)]
+pub struct Dust {
+    pub to_sun: DVec3,
+    pub sign: f64,
+    pub s: f64,
+    pub cycle: Option<std::sync::Arc<crate::regolith::Cycle>>,
+}
+
+impl Dust {
+    /// The dust's temperature on the top of the column over unit direction `up` (the body's frame), C: its day at the
+    /// column's latitude from the sun's path and its hour from local noon (`World::dust_temp`).
+    pub fn at(&self, up: DVec3) -> f64 {
+        let d = self.to_sun;
+        let hour = (d.x * up.y - d.y * up.x).atan2(d.x * up.x + d.y * up.y);
+        let lat = up.z.clamp(-1.0, 1.0).asin() - d.z.clamp(-1.0, 1.0).asin();
+        match &self.cycle {
+            Some(c) => c.at(lat, hour * self.sign) - 273.15,
+            None => ((1.0 - DUST_ALBEDO) * self.s * up.dot(d).max(0.0) / (DUST_EPS * SIGMA) + DUST_NIGHT_K.powi(4)).powf(0.25) - 273.15,
+        }
+    }
+}
+
 /// The temperature felt at a point, C: the air there, the mean radiant temperature, and the operative temperature
 /// of the two (`operative`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -235,7 +260,12 @@ impl World {
     /// `dust_temp`, its body's day solved here if it is not yet (`wait`; tests).
     pub(crate) fn dust_temp_wait(&self, b: Block, turn: f64, wait: bool) -> f64 {
         let bi = b.body as usize;
-        let up = self.bodies[bi].dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5);
+        self.dust(bi, turn, wait).at(self.bodies[bi].dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5))
+    }
+
+    /// Body bi's dust now (its sun turned `turn` on), for `Dust::at` over any column: the map's heat mode on a body
+    /// without air (bugs/2026-11-28_22-41-54) asks it of every texel, on a worker.
+    pub fn dust(&self, bi: usize, turn: f64, wait: bool) -> Dust {
         let sun_at = |t: f64| {
             let (pose, sun) = (self.pose(bi, t), self.sky.sun(t));
             DQuat::from_rotation_z(turn) * (pose.rot.inverse() * (sun - pose.centre))
@@ -243,19 +273,12 @@ impl World {
         let to_sun = sun_at(self.time);
         let sun = self.sky.sun(self.time);
         let s = S0 * ((self.pose(0, self.time).centre - sun).length() / to_sun.length()).powi(2);
-        // the hour from local noon, and how fast it turns (a minute on)
-        let hour = |d: DVec3| (d.x * up.y - d.y * up.x).atan2(d.x * up.x + d.y * up.y);
-        let turned = (hour(sun_at(self.time + 60.0)) - hour(to_sun) + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+        // how fast the hour turns (a minute on): the sun's longitude's change, the same under every column
+        let lon = |d: DVec3| d.y.atan2(d.x);
+        let turned = (lon(to_sun) - lon(sun_at(self.time + 60.0)) + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
         let day = std::f64::consts::TAU / (turned.abs() / 60.0).max(1e-12);
-        let lat = up.z.clamp(-1.0, 1.0).asin() - to_sun.normalize().z.clamp(-1.0, 1.0).asin();
         use crate::interior::{HEAT_PACE, LIGHT};
-        match crate::regolith::cycle(bi, s, day * HEAT_PACE * LIGHT, wait) {
-            Some(c) => c.at(lat, hour(to_sun) * turned.signum()) - 273.15,
-            None => {
-                let cos = up.dot(to_sun.normalize()).max(0.0);
-                ((1.0 - DUST_ALBEDO) * s * cos / (DUST_EPS * SIGMA) + DUST_NIGHT_K.powi(4)).powf(0.25) - 273.15
-            }
-        }
+        Dust { to_sun: to_sun.normalize(), sign: turned.signum(), s, cycle: crate::regolith::cycle(bi, s, day * HEAT_PACE * LIGHT, wait) }
     }
 
     /// The rock's temperature in cell b, C: `Body::rest_heat`; on a body without air or a map's rock heat, the dust's

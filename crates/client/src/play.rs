@@ -754,7 +754,13 @@ impl App {
                 self.keys.clear();
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
             }
-            "enter" => self.submit(),
+            "enter" => {
+                self.submit();
+                // the console's line stays open for the next command
+                if self.menu == Some(Menu::Console) && self.typing.is_none() && self.home() != Menu::Title {
+                    self.typing = Some(String::new());
+                }
+            }
             // the menu (ADR 0023): esc opens it, goes back a page or closes it; click:k and rclick:k press button k
             "esc" if self.menu == Some(Menu::Confirm) => self.undo_display(),
             // Esc closes the recipe window back onto the inventory, not the inventory
@@ -899,6 +905,8 @@ impl App {
                     self.typing = None;
                 }
             }
+            // (Esc in the console's line closes the console)
+            "cancel" if self.menu == Some(Menu::Console) && self.typing.is_some() => self.toggle_console(),
             "cancel" => (self.typing, self.bug, self.bug_shot, self.edit) = (None, None, None, None),
             // lclick: a left click at the pointer in the menu, let go at once (a slider jumps there)
             "lclick" => {
@@ -1144,11 +1152,15 @@ impl App {
 
     /// A line of this client's own for the chat, and the log.
     pub(crate) fn note(&mut self, line: String) {
-        eprintln!("[technoape] {line}");
+        if !crate::console::captured() {
+            eprintln!("[technoape] {line}");
+        }
         self.chat_line(line);
     }
 
     pub(crate) fn chat_line(&mut self, line: String) {
+        // F1's console shows the chat too: a command typed there answers there
+        crate::console::push_line(line.clone());
         self.chat.push((Instant::now(), line));
         if self.chat.len() > 200 {
             self.chat.remove(0);

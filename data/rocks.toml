@@ -13,6 +13,7 @@
 # the province's layers: `rock` from the ground down `thick` metres, over about `share` of its ground, in fields some
 # `width` metres across (patchy, by the seed). A real arc volcano is andesite and tuff with basalt flows down its
 # flanks (the Cascades' Lava Beds, Etna); the flows are where its lava tubes run (data/caves.toml).
+# `about`: what the province is, a sentence or two of plain geology the map's Rock mode shows under the pointer.
 # `cliff` (optional, 0: worlds of generation 17 on, `Body::cliff`): metres of cliff its coast stands in where it faces
 # the open sea; a headland gets all of it, a bay little. Hard crystalline and volcanic rock holds a cliff, a basin's
 # sediment is cut back to beaches. Exaggerated as the landforms are (real sea cliffs are some 10 to 100 m).
@@ -64,6 +65,7 @@ slope = -0.03
 
 [[province]]
 name = "shield"
+about = "An ancient continental core of granite and gneiss, worn flat over billions of years. Old, stable, hard rock."
 cliff = 24.0
 layers = [["granite", 80.0], ["gneiss", 0.0]]
 fold = [3.0, 500.0]
@@ -72,6 +74,7 @@ caves = "none"
 
 [[province]]
 name = "basin"
+about = "A low part of a continent filled with layers laid down by old seas and rivers: sandstone, shale and limestone. Water cuts caves in the limestone."
 layers = [["sandstone", 25.0], ["shale", 15.0], ["limestone", 45.0], ["granite", 0.0]]
 fold = [6.0, 700.0]
 heat = 0.15
@@ -79,6 +82,7 @@ caves = "limestone"
 
 [[province]]
 name = "folded belt"
+about = "Where two continents collided and crumpled into mountains, the heat and squeeze turning the rock into slate, marble, quartzite and schist."
 cliff = 18.0
 layers = [["slate", 25.0], ["marble", 15.0], ["quartzite", 20.0], ["schist", 50.0], ["gneiss", 0.0]]
 fold = [28.0, 180.0]
@@ -87,6 +91,7 @@ caves = "none"
 
 [[province]]
 name = "volcanic arc"
+about = "A chain of volcanoes where an ocean plate sinks under a continent and melts. Andesite and ash-rock tuff, with basalt lava flows."
 cliff = 22.0
 layers = [["tuff", 20.0], ["andesite", 90.0], ["granite", 0.0]]
 fold = [8.0, 300.0]
@@ -113,6 +118,7 @@ eruption = { supply = 0.2778, plug = 10.0, bulk = 12.0, effuse = 80.0 }
 
 [[province]]
 name = "rift"
+about = "Where a continent is being pulled apart: the crust thins, a valley drops and basalt lava wells up. Warm ground, with lava tubes."
 cliff = 20.0
 layers = [["basalt", 70.0], ["gabbro", 0.0]]
 fold = [4.0, 400.0]
@@ -121,6 +127,7 @@ caves = "tubes"
 
 [[province]]
 name = "ocean floor"
+about = "Young crust of dark basalt over gabbro, made where plates spread apart at mid-ocean ridges and lying under the sea."
 cliff = 20.0
 layers = [["basalt", 50.0], ["gabbro", 0.0]]
 fold = [3.0, 600.0]
@@ -137,6 +144,7 @@ caves = "tubes"
 # provinces (0166-luna-ore-and-caves); `caves` here is the home's old worms' and stays "none".
 [[province]]
 name = "highland crust"
+about = "Luna's oldest crust: pale anorthosite that floated to the top of her early magma ocean, battered by impacts ever since."
 body = "Luna"
 layers = [["anorthosite", 0.0]]
 fold = [2.0, 400.0]
@@ -145,6 +153,7 @@ caves = "none"
 
 [[province]]
 name = "mare"
+about = "The dark plains filling Luna's great impact basins: basalt lava that welled up long after the impacts."
 body = "Luna"
 layers = [["mare basalt", 60.0], ["anorthosite", 0.0]]
 fold = [2.0, 400.0]
@@ -153,6 +162,7 @@ caves = "none"
 
 [[province]]
 name = "kreep terrane"
+about = "Rock rich in potassium, rare earths, phosphorus and thorium, the last dregs of Luna's magma ocean, round her largest mare."
 body = "Luna"
 layers = [["kreep", 45.0], ["anorthosite", 0.0]]
 fold = [2.0, 400.0]
