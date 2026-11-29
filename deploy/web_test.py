@@ -25,6 +25,10 @@ try:
     assert rest.endswith("[server] hello\n") and "tick" not in rest, rest
     page = get("/").decode()
     assert "abc1234 &lt;test&gt;" in page and "/TechnoApe.zip" in page, page
+    import json
+    s = json.loads(get("/status.json"))
+    assert s["stats"] == {"tick": 7, "players": 2} and s["age"] < 10 and s["version"] == "abc1234 <test>", s
+    assert s["log"][-1].endswith("[server] hello"), s["log"]
     assert get("/TechnoApe.zip") == b"PK-stand-in"
     assert get("/version.txt") == b"abc1234 <test>"
     try:
