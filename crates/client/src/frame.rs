@@ -660,7 +660,10 @@ impl App {
                 }
                 Recv::Msg(ToClient::Chat(text)) => {
                     for line in text.lines() {
-                        eprintln!("[chat] {line}");
+                        // (with stderr kept in F1's ring, `chat_line` puts it there already)
+                        if !crate::console::captured() {
+                            eprintln!("[chat] {line}");
+                        }
                         self.chat_line(line.to_string());
                     }
                 }
@@ -1157,6 +1160,7 @@ impl App {
         self.audio.hold("rain.in", if rain_on { wet * (1.0 - open) * 0.7 } else { 0.0 });
         let flash = if title || cf != 0 { 0.0 } else { self.fall.storm(&self.sky, self.seed, &self.world, p.pos, wt, &mut self.audio) };
         self.audio.hold("music.menu", if title { 1.0 } else { 0.0 });
+        self.audio.music(!title);
         // a grey sky under cloud, darker in rain (ADR 0076)
         // (by the cover the clouds fill to, clouds.wgsl `cl_cover`: a fair sky of scattered heaps stays blue, ADR 0108)
         let grey = crate::weather::cl_cover(here.cover) * air;
@@ -1501,7 +1505,7 @@ impl App {
             0.0
         };
         // (the shader's mist and haze are the planet's: body 0's sea and ground)
-        let vfog = if fog == 0.0 && cf == 0 { fog_numbers(fog_level, sun_h, air, self.args.get("fog_k", 1.0), ground) } else { None };
+        let vfog = if fog == 0.0 && cf == 0 { fog_numbers(fog_level, sun_h, air, self.args.get("fog_k", 1.0), ground, self.args.0.get("fog_rays").map(|v| v.as_str())) } else { None };
         // the traced scene's lanes (step 6b): the bodies with chunks or players in it, nearest first; a ray on a body
         // reads its lane from rot1.w
         {
@@ -2144,7 +2148,10 @@ const WATER_FOG: f32 = 0.09;
 /// The volumetric fog's numbers (ADR 0275, shader.wgsl `FogU`): None when it is off or there is no air. `level`
 /// 1 low, 2 high; `sun_h` the sun's height (sine); `air` the air at the camera (0 in space); `k` a multiplier
 /// (`fog_k=`); `ground` the ground's height over the sea under the camera, where the mist lies.
-pub(crate) fn fog_numbers(level: usize, sun_h: f32, air: f32, k: f32, ground: f32) -> Option<[[f32; 4]; 3]> {
+/// The volumetric fog's shadow rays: one every this many steps of its march (ADR 0275, the march's cost).
+const FOG_RAY_EVERY: f32 = 4.0;
+
+pub(crate) fn fog_numbers(level: usize, sun_h: f32, air: f32, k: f32, ground: f32, rays: Option<&str>) -> Option<[[f32; 4]; 3]> {
     if level == 0 || air <= 0.0 {
         return None;
     }
@@ -2153,7 +2160,10 @@ pub(crate) fn fog_numbers(level: usize, sun_h: f32, air: f32, k: f32, ground: f3
     let mist = (0.0008 + 0.004 * low_sun * low_sun) * air * k;
     let haze = 0.00025 * air * k;
     let (steps, far) = if level >= 2 { (20.0, 320.0) } else { (8.0, 160.0) };
-    Some([[mist, 30.0, haze, 600.0], [steps, far, 0.45, 1.0], [ground, 0.0, 0.0, 0.0]])
+    // a shadow ray every FOG_RAY_EVERY steps, the steps between only at a shadow's edge (shader.wgsl fog_march);
+    // `fog_rays=all` traces every step, the reference, `fog_rays=2..4` another spacing
+    let every = match rays { Some("all") => 1.0, Some(v) => v.parse::<f32>().unwrap_or(FOG_RAY_EVERY).clamp(1.0, 4.0), None => FOG_RAY_EVERY };
+    Some([[mist, 30.0, haze, 600.0], [steps, far, 0.45, 1.0], [ground, every, 0.0, 0.0]])
 }
 
 pub(crate) fn eye_fog(world: &World, eye: DVec3) -> f32 {
@@ -2383,13 +2393,15 @@ mod tests {
     /// in lava, water's under water and none in the air.
     #[test]
     fn the_fog_is_thickest_round_dawn_marches_further_on_high_and_is_none_off_or_in_space() {
-        assert!(fog_numbers(0, 0.5, 1.0, 1.0, 0.0).is_none() && fog_numbers(1, 0.5, 0.0, 1.0, 0.0).is_none());
-        let (dawn, noon) = (fog_numbers(1, 0.05, 1.0, 1.0, 0.0).unwrap(), fog_numbers(1, 0.9, 1.0, 1.0, 0.0).unwrap());
+        assert!(fog_numbers(0, 0.5, 1.0, 1.0, 0.0, None).is_none() && fog_numbers(1, 0.5, 0.0, 1.0, 0.0, None).is_none());
+        let (dawn, noon) = (fog_numbers(1, 0.05, 1.0, 1.0, 0.0, None).unwrap(), fog_numbers(1, 0.9, 1.0, 1.0, 0.0, None).unwrap());
         assert!(dawn[0][0] > 2.0 * noon[0][0] && noon[0][0] > 0.0, "{dawn:?} {noon:?}");
-        let high = fog_numbers(2, 0.9, 1.0, 1.0, 0.0).unwrap();
+        let high = fog_numbers(2, 0.9, 1.0, 1.0, 0.0, None).unwrap();
         assert!(high[1][0] > noon[1][0] && high[1][1] > noon[1][1] && noon[1][0] >= 4.0);
-        assert_eq!(fog_numbers(1, 0.9, 1.0, 2.0, 0.0).unwrap()[0][0], 2.0 * noon[0][0]);
-        assert_eq!(fog_numbers(1, 0.9, 1.0, 1.0, 120.0).unwrap()[2][0], 120.0, "the mist lies on the ground");
+        assert_eq!(fog_numbers(1, 0.9, 1.0, 2.0, 0.0, None).unwrap()[0][0], 2.0 * noon[0][0]);
+        assert_eq!(fog_numbers(1, 0.9, 1.0, 1.0, 120.0, None).unwrap()[2][0], 120.0, "the mist lies on the ground");
+        let every = |r| fog_numbers(2, 0.9, 1.0, 1.0, 0.0, r).unwrap()[2][1];
+        assert_eq!((every(None), every(Some("all")), every(Some("2")), every(Some("9"))), (FOG_RAY_EVERY, 1.0, 2.0, 4.0), "the shadow rays' spacing");
     }
 
     #[test]

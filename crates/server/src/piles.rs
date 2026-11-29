@@ -170,13 +170,9 @@ impl Server {
         true
     }
 
-    /// Client i strikes what is in hand on block `at` (`ToServer::Strike`, ADR 0110): a survival player alive,
-    /// within reach, a knapping stone in hand and hard rock there; a strike sooner than `KNAP_WAIT_S` after the
-    /// last that counted, or of another item, does not count (another item starts again). At the item's `knap`
-    /// count one of it becomes the item it knaps into, in its slot when that empties, else where it fits, else at
-    /// the feet.
+    /// Client i strikes what is in hand on block `at` (`ToServer::Strike`): a prospecting tool prospects (ADR
+    /// 0138), a fire tool lights (ADR 0283); anything else does nothing (knapping is retired, ADR 0288).
     pub(super) fn strike(&mut self, i: usize, at: Block) {
-        // a prospecting tool in hand prospects; a knapping stone knaps
         if let Some(range) = self.clients[i].tool().and_then(|t| t.prospects()) {
             return self.prospect(i, at, range);
         }
@@ -188,41 +184,7 @@ impl Server {
             if engine::recipes::RECIPES.furnace(m).is_none() && engine::fire::catches(m) > 0.0 {
                 return self.strike_alight(i, at);
             }
-            return self.kindle(i, at);
-        }
-        let tick = self.tick;
-        let wait = (items::KNAP_WAIT_S * TICK_HZ).round() as u64;
-        let feet = self.clients[i].phys.pos;
-        let rock = self.valid_shape(&Shape::one(at), AIR, feet) && BLOCKS.get(self.world.block(at)).is_some_and(items::knaps);
-        let c = &mut self.clients[i];
-        let k = c.hand as usize;
-        let Some(st) = c.slots[k].filter(|_| rock && !c.creative && c.vitals.dead.is_none()) else { return };
-        let Some((into, strikes)) = ITEMS.get(st.item).and_then(|d| d.knap) else { return };
-        if c.knap.0 != st.item {
-            c.knap = (st.item, 0, 0);
-        } else if c.knap.1 > 0 && tick < c.knap.2 + wait {
-            return;
-        }
-        c.knap = (st.item, c.knap.1 + 1, tick);
-        c.swing = c.swing.wrapping_add(1);
-        if c.knap.1 < strikes {
-            return;
-        }
-        c.knap.1 = 0;
-        c.slots[k] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
-        let made = Stack::new(into, 1);
-        let over = if c.slots[k].is_none() {
-            c.slots[k] = Some(made);
-            0
-        } else {
-            items::give(&mut c.slots, made)
-        };
-        c.inv_dirty = true;
-        *self.item_made.entry(st.item).or_default() -= 1;
-        *self.item_made.entry(into).or_default() += 1;
-        *self.matter_out.entry("chips").or_default() += mass(st.item) - mass(into);
-        if over > 0 {
-            self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), vec![made], (0, 0));
+            self.kindle(i, at);
         }
     }
 
@@ -290,13 +252,13 @@ impl Server {
     }
 
     /// Client i strikes the prospecting tool in hand on block `at` (ADR 0138): alive,
-    /// within reach, hard rock there (`items::knaps`: rock, ore, the altered rocks), at most one every
+    /// within reach, hard rock there (`items::hard_rock`: rock, ore, the altered rocks), at most one every
     /// `items::PROSPECT_WAIT_S`. It costs the tool a use (its last leaves nothing) and only that player is
     /// answered, with what `ore::prospect` hears within the tool's `range`.
     fn prospect(&mut self, i: usize, at: Block, range: f64) {
         let wait = (items::PROSPECT_WAIT_S * TICK_HZ).round() as u64;
         let feet = self.clients[i].phys.pos;
-        let rock = self.valid_shape(&Shape::one(at), AIR, feet) && BLOCKS.get(self.world.block(at)).is_some_and(items::knaps);
+        let rock = self.valid_shape(&Shape::one(at), AIR, feet) && BLOCKS.get(self.world.block(at)).is_some_and(items::hard_rock);
         let (tick, c) = (self.tick, &self.clients[i]);
         if !rock || c.vitals.dead.is_some() || c.prospected.is_some_and(|t| tick < t + wait) {
             return;

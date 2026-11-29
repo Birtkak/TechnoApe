@@ -54,6 +54,8 @@ pub(crate) struct Looked {
     pub(crate) what: edit::Look,
     pub(crate) name: String,
     pub(crate) note: String,
+    /// A pick-up or plant aimed at (bugs/2026-11-28_22-26-44): the item it gives, drawn as that item's look.
+    pub(crate) item: Option<u16>,
 }
 
 /// Seconds between two workings-out of the felt temperature and the look-at panel's lines (sooner when the aimed
@@ -71,7 +73,7 @@ pub(crate) struct Sensed {
     pub(crate) felt: Option<engine::world::Felt>,
     pub(crate) looked: Option<Looked>,
     /// When the value and the lines were made, and for which aimed cell and its block.
-    at: Option<(Instant, Option<(Block, u16)>)>,
+    at: Option<(Instant, (Option<(Block, u16)>, Option<(Block, usize)>))>,
     /// The eye and where it looks, every frame of every run: the run's last line works its felt temperature and
     /// lines out from it once.
     pub(crate) eye: Option<(DVec3, DVec3)>,
@@ -94,12 +96,12 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
     };
     if let Some(s) = w.snow.seen.get(&World::col(b)).filter(|s| s.z == b.pos.z + on) {
         let name = BLOCKS.get(s.block).map_or("?".to_string(), |d| capital(&d.name));
-        return Looked { what: look, name, note: format!("{} eighths deep, on {under}", s.eighths) };
+        return Looked { what: look, name, note: format!("{} eighths deep, on {under}", s.eighths), item: None };
     }
     match look {
         edit::Look::Block(b) => {
             let m = w.block(b);
-            let Some(d) = BLOCKS.get(m) else { return Looked { what: look, name: "?".into(), note: String::new() } };
+            let Some(d) = BLOCKS.get(m) else { return Looked { what: look, name: "?".into(), note: String::new(), item: None } };
             let mut note = format!("{:.1} °C, hardness {}", w.block_temp(b, live), d.hardness);
             if let Some(t) = &d.tool {
                 note += &format!(", {t}");
@@ -116,15 +118,25 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                 let grown = if stage + 1 == c.stages.len() { "ripe".to_string() } else { format!("stage {} of {}", stage + 1, c.stages.len()) };
                 note += &format!(", {grown}, grows in {}, lives {} to {} °C", { let last = seasons.pop().unwrap_or_default(); if seasons.is_empty() { last.to_string() } else { format!("{} and {last}", seasons.join(", ")) } }, c.lives[0], c.lives[1]);
             }
-            Looked { what: look, name: d.name.clone(), note }
+            Looked { what: look, name: d.name.clone(), note, item: None }
         }
         edit::Look::Fluid(b, k) => {
             let row = engine::fluids::FLUIDS.now().get(k).clone();
             let name = if k == engine::fluids::WATER && w.salt(b) { "Sea water".to_string() } else { capital(&row.name) };
             let deep = w.fluid_depth(b, k).map_or(String::new(), |d| format!(", {d:.1} m deep"));
-            Looked { what: look, name, note: format!("{:.1} °C{deep}", w.fluid_temp(b, k, live)) }
+            Looked { what: look, name, note: format!("{:.1} °C{deep}", w.fluid_temp(b, k, live)), item: None }
         }
     }
+}
+
+/// The look-at panel's lines for clutter thing `th` aimed in cell `b` (bugs/2026-11-28_22-26-44): its row's name
+/// and what a click gives, not the block it lies on.
+pub(crate) fn thing_looked(b: Block, th: &engine::clutter::Thing) -> Looked {
+    let row = &engine::clutter::CLUTTER[th.row];
+    let item = row.item().map(|i| i.0);
+    let how = if row.kind == engine::clutter::Kind::Plant { "cut" } else { "taken" };
+    let note = item.map_or(String::new(), |i| format!("{} {}, {how} by hand", row.count(th.h), engine::items::ITEMS.name(i)));
+    Looked { what: edit::Look::Block(b), name: row.name.clone(), note, item }
 }
 
 /// A creature's health left (bugs/2026-11-26_14-58-51) from `net::Animal::hurt`, the share of its `max` taken
@@ -163,10 +175,14 @@ impl App {
             s.done = Some((*at, *r));
             s.rays = None;
         }
-        let key = self.aim.map(|(b, _)| (b, self.world.block(b)));
+        let key = (self.aim.map(|(b, _)| (b, self.world.block(b))), self.aim_thing.map(|(b, th)| (b, th.row)));
         if s.at.is_none_or(|(t, k)| k != key || t.elapsed().as_secs_f64() >= SENSE_S) {
             s.felt = Some(self.world.felt_of(p.pos, live, &s.done.map(|d| d.1).unwrap_or_default()));
-            s.looked = edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator).map(|l| looked(&self.world, l, live));
+            // a pick-up the click would take is what is looked at, not the block under it (bugs/2026-11-28_22-26-44)
+            s.looked = match self.aim_thing.filter(|_| !self.spectator) {
+                Some((b, th)) => Some(thing_looked(b, &th)),
+                None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator).map(|l| looked(&self.world, l, live)),
+            };
             s.at = Some((Instant::now(), key));
         }
     }
@@ -176,7 +192,8 @@ impl App {
     pub(crate) fn sensed_at_end(&self) -> (Option<engine::world::Felt>, Option<Looked>) {
         let Some((pos, fwd)) = self.sensed.eye.filter(|_| !self.world.bodies.is_empty()) else { return (None, None) };
         let live = self.air.filter(|_| self.world.frame_at(pos) == 0).map(|a| a.temp as f64);
-        (Some(self.world.felt(pos, live)), edit::look(&self.world, pos, fwd, AIM_REACH).map(|l| looked(&self.world, l, live)))
+        let thing = self.thing_aimed(pos, fwd).filter(|(_, th)| !self.bucket && self.fits(th));
+        (Some(self.world.felt(pos, live)), thing.map(|(b, th)| thing_looked(b, &th)).or_else(|| edit::look(&self.world, pos, fwd, AIM_REACH).map(|l| looked(&self.world, l, live))))
     }
 }
 
@@ -331,6 +348,23 @@ fn the_playtest_rows_are_the_sky_s_eclipses_and_every_phase() {
 /// a window keeps its button.
 pub(crate) fn on_thing(a: &str, aimed: bool, plant: bool, hand_empty: bool) -> bool {
     aimed && (a == "L" || a == "R" && hand_empty && !plant)
+}
+
+/// Whether the place button on a pick-up takes it with `held` in hand (bugs/2026-11-28_22-27-27): with nothing,
+/// or an item that is no block and no bucket (flint, a stick, a tool, food), which has nothing to place there; a
+/// block in hand places, a bucket fills or pours, as ever.
+pub(crate) fn picks_with(held: Option<engine::items::Stack>) -> bool {
+    // (a bucket, empty or full, keeps its click for the water: the review of ADR 0288)
+    held.is_none_or(|s| BLOCKS.get(s.item).is_none() && engine::items::ITEMS.get(s.item).is_none_or(|d| d.melts.is_none() && d.full.is_none()))
+}
+
+#[test]
+fn the_place_button_picks_up_with_an_item_in_hand_but_not_a_block() {
+    let st = |n: &str| Some(engine::items::Stack::new(engine::items::ITEMS.named(n).unwrap(), 1));
+    assert!(picks_with(None) && picks_with(st("flint")) && picks_with(st("hand axe")) && picks_with(st("berries")));
+    assert!(!picks_with(st("granite")) && !picks_with(st("dirt")));
+    // a bucket keeps its click for the water a pick-up lies by (the review of ADR 0288)
+    assert!(!picks_with(st("bucket")) && !picks_with(st("water bucket")));
 }
 
 /// The place button held on a pick-up (ADR 0144): `picking` (its cell, the clock at the press) at clock
@@ -514,8 +548,8 @@ impl App {
             // an animal aimed at: the dig button hits it (ADR 0211); the server judges reach and the wait
             "L" if self.aim_animal.is_some() => self.link.send(ToServer::Hit(self.aim_animal.unwrap())),
             // a pick-up aimed at by its own faces (ADR 0144): the dig button takes it at once (it has
-            // no dig rule), the place button held `PICK_HOLD` with the hand empty picks it up
-            "L" | "R" if on_thing(a, self.aim_thing.is_some(), self.aim_plant(), self.hand_empty()) => {
+            // no dig rule), the place button held `PICK_HOLD` with no block in hand picks it up (`picks_with`)
+            "L" | "R" if on_thing(a, self.aim_thing.is_some(), self.aim_plant(), self.hand_picks()) => {
                 let b = self.aim_thing.unwrap().0;
                 if a == "L" {
                     self.take(b);
@@ -546,8 +580,8 @@ impl App {
                     self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: before, fill });
                 }
             }
-            // knapping by doing (ADR 0110): the place button with a knapping stone in hand on hard rock strikes it
-            "R" if self.knap_target().is_some() || self.prospect_target().is_some() => self.strike(),
+            // a prospecting tool on hard rock strikes it (ADR 0138)
+            "R" if self.prospect_target().is_some() => self.strike(),
             // a held thing that is no block and no tool (a loose stone, a stick) is put down before the aim, a pile
             // there (bugs/2026-11-26_14-45-48)
             "R" if self.put_down_target().is_some() => {
@@ -723,7 +757,13 @@ impl App {
                 self.keys.clear();
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
             }
-            "enter" => self.submit(),
+            "enter" => {
+                self.submit();
+                // the console's line stays open for the next command
+                if self.menu == Some(Menu::Console) && self.typing.is_none() && self.home() != Menu::Title {
+                    self.typing = Some(String::new());
+                }
+            }
             // the menu (ADR 0023): esc opens it, goes back a page or closes it; click:k and rclick:k press button k
             "esc" if self.menu == Some(Menu::Confirm) => self.undo_display(),
             // Esc closes the recipe window back onto the inventory, not the inventory
@@ -868,6 +908,8 @@ impl App {
                     self.typing = None;
                 }
             }
+            // (Esc in the console's line closes the console)
+            "cancel" if self.menu == Some(Menu::Console) && self.typing.is_some() => self.toggle_console(),
             "cancel" => (self.typing, self.bug, self.bug_shot, self.edit) = (None, None, None, None),
             // lclick: a left click at the pointer in the menu, let go at once (a slider jumps there)
             "lclick" => {
@@ -1113,11 +1155,15 @@ impl App {
 
     /// A line of this client's own for the chat, and the log.
     pub(crate) fn note(&mut self, line: String) {
-        eprintln!("[technoape] {line}");
+        if !crate::console::captured() {
+            eprintln!("[technoape] {line}");
+        }
         self.chat_line(line);
     }
 
     pub(crate) fn chat_line(&mut self, line: String) {
+        // F1's console shows the chat too: a command typed there answers there
+        crate::console::push_line(line.clone());
         self.chat.push((Instant::now(), line));
         if self.chat.len() > 200 {
             self.chat.remove(0);
@@ -1554,6 +1600,12 @@ impl App {
         self.swung(self.start.elapsed().as_secs_f64());
     }
 
+    /// No hammer, no bucket and nothing to place in the hotbar slot in hand: the place button takes a pick-up
+    /// (`picks_with`).
+    pub(crate) fn hand_picks(&self) -> bool {
+        !self.hammer && !self.bucket && picks_with(self.inv.get(self.slot).copied().flatten())
+    }
+
     /// Nothing in the hotbar slot in hand, no hammer and no bucket (ADR 0144).
     pub(crate) fn hand_empty(&self) -> bool {
         !self.hammer && !self.bucket && self.inv.get(self.slot).copied().flatten().is_none()
@@ -1586,6 +1638,16 @@ impl App {
     /// Lain on a bed: the way from its head to its feet (`phys::lie_dir`).
     pub(crate) fn lies(&self) -> Option<DVec3> {
         self.seat.and_then(|(s, _)| phys::lie_dir(&self.world, self.world.block_at(s)))
+    }
+
+    /// The clutter thing on the line from `eye` along `fwd` within reach, as drawn (taken ones and the season's
+    /// gone left out), whether or not a click could take it.
+    pub(crate) fn thing_aimed(&self, eye: DVec3, fwd: DVec3) -> Option<(Block, engine::clutter::Thing)> {
+        let t = self.world.time;
+        let still = &self.gpu.as_ref()?.still;
+        let lies = |b: Block, th: &engine::clutter::Thing| engine::clutter::lies(&engine::clutter::CLUTTER[th.row], self.streamer.taken.get(&b).copied(), engine::clutter::year(t, self.world.sky.year));
+        let vegetation = engine::clutter::VEGETATION[self.vegetation()];
+        engine::clutter::aim_thing(&self.world, still, eye, fwd, AIM_REACH, t, vegetation, lies)
     }
 
     /// The aimed thing is a plant (ADR 0147).
@@ -1679,18 +1741,10 @@ impl App {
         (thing && self.world.block_centre(before).distance(self.me.pos) <= engine::items::PILE_REACH).then_some(before)
     }
 
-    /// The hard rock aimed at while a knapping stone is in hand in survival, bare-handed (ADR 0110).
-    pub(crate) fn knap_target(&self) -> Option<Block> {
-        let st = self.inv.get(self.slot).copied().flatten()?;
-        let (hit, _) = self.aim?;
-        let rock = BLOCKS.get(self.world.block(hit)).is_some_and(engine::items::knaps);
-        (rock && !self.creative && !self.hammer && engine::items::ITEMS.get(st.item)?.knap.is_some()).then_some(hit)
-    }
-
     /// The hard rock aimed at while a prospecting tool is in hand in survival (ADR 0138).
     pub(crate) fn prospect_target(&self) -> Option<Block> {
         let (hit, _) = self.aim?;
-        let rock = BLOCKS.get(self.world.block(hit)).is_some_and(engine::items::knaps);
+        let rock = BLOCKS.get(self.world.block(hit)).is_some_and(engine::items::hard_rock);
         (rock && !self.hammer && self.hand_tool()?.prospects().is_some()).then_some(hit)
     }
 
@@ -1724,17 +1778,16 @@ impl App {
         (near && drill && ready && engine::recipes::RECIPES.furnace(self.world.block(hit)).is_some()).then_some(hit)
     }
 
-    /// A strike of the knapping stone on the aimed rock (ADR 0110): told to the server, which counts it and swaps
-    /// the stone for what it knaps into; heard and seen here at once, a few chips of the rock and the knock. No
-    /// more than one every `items::KNAP_WAIT_S` and a tick, so a strike shown is never one the server's own wait
-    /// drops for jitter.
+    /// A strike of the tool in hand on the aimed block (a prospect, a light, a till): told to the server; heard
+    /// and seen here at once. No more than one every `items::STRIKE_WAIT_S` (a prospect `PROSPECT_WAIT_S`) and a
+    /// tick, so a strike shown is never one the server's own wait drops for jitter.
     fn strike(&mut self) {
         let now = self.start.elapsed().as_secs_f64();
         // or of a prospecting tool (ADR 0138): the server's answer brings its knock
         let prospect = self.prospect_target();
-        let wait = if prospect.is_some() { engine::items::PROSPECT_WAIT_S } else { engine::items::KNAP_WAIT_S };
+        let wait = if prospect.is_some() { engine::items::PROSPECT_WAIT_S } else { engine::items::STRIKE_WAIT_S };
         let (kindle, farm) = (self.kindle_target(), self.farm_target());
-        let Some(hit) = prospect.or(kindle).or(farm).or(self.knap_target()).filter(|_| now - self.struck >= wait + 1.0 / engine::net::TICK_HZ) else { return };
+        let Some(hit) = prospect.or(kindle).or(farm).filter(|_| now - self.struck >= wait + 1.0 / engine::net::TICK_HZ) else { return };
         self.struck = now;
         // the slot in hand first: a press in the same frame as a change of slot strikes with the new one
         if self.hand_sent != Some(self.slot) {
@@ -2047,16 +2100,12 @@ impl App {
             self.aim = None;
         }
         self.aim_animal = if self.spectator || self.creative && self.hammer { None } else { self.animal_aimed(p.pos, p.fwd) };
-        let t = self.world.time;
-        let still = &self.gpu.as_ref().unwrap().still;
-        let lies = |b: Block, th: &engine::clutter::Thing| engine::clutter::lies(&engine::clutter::CLUTTER[th.row], self.streamer.taken.get(&b).copied(), engine::clutter::year(t, self.world.sky.year));
         // only one a click would take (not with the bucket, not when it does not fit, not one being taken): else
         // the click, and the outline, are the block's behind it
-        let vegetation = engine::clutter::VEGETATION[self.vegetation()];
-        let thing = engine::clutter::aim_thing(&self.world, still, p.pos, p.fwd, AIM_REACH, t, vegetation, lies);
+        let thing = self.thing_aimed(p.pos, p.fwd);
         self.aim_thing = thing.filter(|(b, th)| !self.bucket && self.taking.is_none_or(|k| k.0 != *b) && self.fits(th));
         // the place button held on one pick-up picks it up; looking off it lets go
-        let (picking, take) = pick_step(self.picking, self.aim_thing.map(|a| a.0), self.hand_empty(), self.start.elapsed().as_secs_f64());
+        let (picking, take) = pick_step(self.picking, self.aim_thing.map(|a| a.0), self.hand_picks(), self.start.elapsed().as_secs_f64());
         self.picking = picking;
         if let Some(b) = take {
             self.take(b);
@@ -2275,7 +2324,8 @@ impl App {
         } else if let (Some(l), None, false) = (&self.sensed.looked, self.menu, self.f3 || title) {
             match l.what {
                 edit::Look::Block(hit) => {
-                    if let Some(d) = BLOCKS.get(self.world.block(hit)) {
+                    let m = l.item.and_then(|i| engine::items::ITEMS.get(i)).map_or(self.world.block(hit), |d| d.look);
+                    if let Some(d) = BLOCKS.get(m) {
                         let (colour, side, pattern) = crate::gpu::shown(d, season);
                         let pt = crate::gpu::painting(d);
                         hud::looking_at(&mut paint, &l.name, colour, side, pattern, [pt[0].as_ref(), pt[1].as_ref()], &l.note, label_y);

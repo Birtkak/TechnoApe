@@ -49,7 +49,7 @@ Steam Age's first half hour, so the hours go to steam, cogs and logistics.
 
 | Milestone | What it is | What it gives |
 |---|---|---|
-| **Flint tools** | sticks, loose stones and flint picked up; a hand axe and a knife knapped by striking | wood, reeds and hides; bare hands only take loose things |
+| **Flint tools** | sticks, loose stones and flint picked up; a hand axe and a knife made in the grid (ADR 0288: no knapping) | wood, reeds and hides; bare hands only take loose things |
 | **Fire** | sticks, tinder and a spark | warmth, light, cooked food, fired clay; the night stops being deadly |
 | **Crucible and copper** | a clay crucible furnace (below); nuggets washed out of a stream bed, melted and cast in a clay mould | a pick, an axe, a pot: real mining starts. About half an hour in. |
 | **Tin and bronze** | tin is a walk away, not at your door; charcoal for the heat; melted with copper in the crucible | the first journey; bronze for boilers, pipes and gears |
