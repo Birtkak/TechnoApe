@@ -104,6 +104,7 @@ fn main() {
     let step = Duration::from_secs_f64(1.0 / TICK_HZ);
     let mut next = Instant::now();
     let mut report = Instant::now();
+    server.air_ready = true;
     loop {
         if stop.load(std::sync::atomic::Ordering::Relaxed) {
             server.save_now();

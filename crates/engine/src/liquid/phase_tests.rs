@@ -665,3 +665,39 @@ fn stored_water_is_woken_a_bounded_number_of_columns_a_second() {
     }
     assert_eq!(w.heats().len(), all, "every puddle within a sweep");
 }
+
+/// Generation is asked a stored column's water once, not again every second (the server tick's `forget_matching`
+/// at 180-210 ms once a second, live 2026-11-29: 50,000 stored columns asked again after each new tide moment): a
+/// moment moves only the sea's part of the answer, which is cheap.
+#[test]
+fn generation_is_not_asked_again_every_moment() {
+    let side = 60;
+    let mut g = Box3::new(side, side, 3);
+    g.with_sea(0);
+    let mut w = stored(&g);
+    // (on one half: the field flows, awake, as rain water does)
+    let rain = |w: &mut Liquids, g: &Box3| {
+        for i in 0..side / 2 {
+            for j in 0..side {
+                assert!(w.pour(g, col(i, j), 0, 2000));
+            }
+        }
+    };
+    rain(&mut w, &g);
+    for _ in 0..60 {
+        w.step(&g);
+    }
+    // (the asks of the steps alone: a pour asks generation itself)
+    let mut again = 0;
+    for s in 1..10 {
+        g.epoch = s;
+        rain(&mut w, &g);
+        let before = g.asked.get();
+        for _ in 0..60 {
+            w.step(&g);
+        }
+        again += g.asked.get() - before;
+    }
+    // (the dry half is asked once as the water reaches it; before, every awake column every moment: 25,440)
+    assert!(again <= (side * side / 2) as usize, "{again} asks over nine moments' steps for {} awake columns", side * side);
+}

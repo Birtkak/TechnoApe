@@ -10,13 +10,18 @@ impl Server {
         // the sky's clock: the world's age, which a save carries on (ADR 0022)
         self.tick0 = self.tick0.wrapping_add(self.warp - 1);
         self.world.time = self.tick0.wrapping_add(self.tick) as f64 / TICK_HZ;
+        let mut landed = Vec::new();
         if let Some(w) = &mut self.weather {
+            if self.air_ready {
+                w.landing = engine::weather::Land::Ready;
+            }
             // the air's runoff into the rivers (W5, ADR 0059), already out of the air's sea term
             // (and what the live snow owes the air settled, ADR 0189)
             // (in the water cycle, ADR 0236 stage 3, the trade with the coarse land at each landing instead)
             for (reach, units) in w.tick_world(self.tick, &mut self.world) {
                 self.world.water.rain(reach, units);
             }
+            landed = std::mem::take(&mut w.landed);
             self.send_sky();
         }
         lap.mark("weather");
@@ -45,10 +50,17 @@ impl Server {
             if self.world.lazy.iter().any(Option::is_some) {
                 self.log(Ev::Lazy);
             }
+            if self.air_ready {
+                self.log(Ev::AirReady);
+            }
             // (only a server that gives no one admin by default: a recording without it is all admins)
             if !self.admin_all {
                 self.log_roles();
             }
+        }
+        // (after the head: a loaded save's job due at once lands at tick 0)
+        for tick in landed {
+            self.log(Ev::Air { tick });
         }
         // the player list changed this tick (a join, a name, a leave): it is sent only then
         lap.mark("bodies_in");
@@ -914,7 +926,11 @@ impl Server {
         lap.mark("send_near");
         self.tick += 1;
         if let Some((path, every)) = &self.autosave {
-            if self.tick % every == 0 {
+            self.save_owed |= self.tick % every == 0;
+            // (never while the air's job is out on a server that does not wait for it: the snapshot would wait
+            // for it on the tick; the first tick it is back by saves)
+            if self.save_owed && !(self.air_ready && self.weather.as_ref().is_some_and(|w| w.busy())) {
+                self.save_owed = false;
                 // the snapshot is taken here, between ticks; serialising and writing are a thread's
                 let (s, path, herds) = (self.snapshot(), path.clone(), self.herds.to_bytes());
                 if let Some(h) = self.saving.take() {

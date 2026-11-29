@@ -1763,6 +1763,7 @@ impl App {
             if clouds_seen && clouds_half {
                 gi.clouds_half(&mut enc);
             }
+            gi.composite_pass(&mut enc);
             // the screen: direct and bounced light, then the water and the overlays over it; under a render scale
             // the scene's target, upscaled to the window before the overlays (ADR 0272)
             let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
