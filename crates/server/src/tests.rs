@@ -2406,6 +2406,41 @@ fn the_bucket_carries_water_and_none_is_lost() {
     assert_eq!((s.world.water.stored(), s.world.water.sea_extra), (0, U));
 }
 
+/// The developer, 2026-11-29: "fix sea water in pouch being drinkable": a water pouch is not filled at the sea (a
+/// chat line says why, the pouch stays empty); a bucket still is.
+#[test]
+fn a_water_pouch_is_not_filled_with_sea_water() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let b = s.world.bodies.clone();
+    let b = &b[0];
+    let sea = b.radius - engine::world::SEA_DEPTH;
+    let d = (0..2000)
+        .map(|k| {
+            let z = 1.0 - 2.0 * (k as f64 + 0.5) / 2000.0;
+            let t = k as f64 * 2.4;
+            DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
+        })
+        .find(|&d| b.height(d) < sea - 2.0)
+        .expect("the planet has sea");
+    let at = s.world.block_at(b.centre + d * (sea - 0.25));
+    assert!(s.world.salt(at), "the sea is salt");
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Move { pos: (b.centre + d * (sea + 1.0)).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    empty_hands(&mut s, 0);
+    l.send(ToServer::Chat("/give water pouch 1".into()));
+    s.tick();
+    drain(l);
+    l.send(ToServer::Bucket { seq: 1, at, fill: true });
+    s.tick();
+    let got = drain(l);
+    assert!(got.contains(&ToClient::Done { seq: 1, ok: false }), "{got:?}");
+    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("salt"))), "told why: {got:?}");
+    assert_eq!(s.clients[0].slots[s.clients[0].hand as usize].map(|st| st.item), ITEMS.named("water pouch"));
+    assert_eq!(s.water_ledger(), 0);
+}
+
 /// Real buckets (ADR 0217, bug 2026-11-25_20-17-58): a copper bucket in hand takes a block of water
 /// from the sea (the bucket in hand becomes a water bucket) and pours it on land, where the water enters the liquid
 /// sim; no unit or item appears or vanishes. Without a bucket in hand survival scoops nothing, and the copper bucket
