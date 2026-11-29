@@ -105,6 +105,10 @@ impl Params {
     pub fn before_huge() -> Params {
         Params { huge: (0.0, 0), ..Params::default() }
     }
+    /// The maps of the huge planet on 12 m cells (version 16, ADR 0292), before its 10 m ones (ADR 0293).
+    pub fn twelve_m() -> Params {
+        Params { huge: (12.0, 24), ..Params::default() }
+    }
     /// These parameters as a planet of `n` columns bakes them: `huge` in place of the fine cell and steps on a big one.
     pub fn on(&self, n: i32) -> Params {
         match self.huge {
@@ -152,7 +156,8 @@ impl Default for Params {
             rise: (0.6, 1200.0),
             rest_from_air: true,
             wind_forces: true,
-            huge: (12.0, 24),
+            // 10 m (ADR 0293: 12 m looked too coarse on the map), 24 fine steps
+            huge: (10.0, 24),
         }
     }
 }

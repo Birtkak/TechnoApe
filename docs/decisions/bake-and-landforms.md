@@ -60,6 +60,7 @@ map by hash. A map is kept in the file of its own version, in the bytes of its o
 | 7 | same layout and ground as 6, only the biomes differ: the polar caps. `bake::VERSION` is 7 | 0107 |
 | 9 | the arcs' volcanoes raised before the climate, kept after the map's bytes; `bake::VERSION` is 9 (8: real gravity's year, the layout of 7) | draft 2026-11-23 |
 | 16 | the layout of 15; the 8 km planet and larger ones on 12 m cells with 24 fine erosion steps (generation 25) | 0292 |
+| 17 | the layout of 15; the 8 km planet and larger ones on 10 m cells with 24 fine erosion steps (generation 26) | 0293 |
 
 - Luna's maps count from 101 (now `luna::VERSION` 102: the `rock` field is empty on Luna; a 101 file is baked again)
   [0070]. A planet's crust's maps count from 201 (`mars::VERSION` 201, Luna's layout: the map, then the tubes) [0167].
@@ -827,6 +828,14 @@ layout of 15), world generation 25 (`world::HUGE_CELLS`); a world of an earlier 
 version 15 (`Map::bake_v15`, `Params::before_huge`).
 Alternatives rejected: fewer steps on 8 m cells only (less than half the gain); a smaller climate grid (another taste
 call, not asked).
+
+### 10 m cells for the huge planet [0293, 2026-11-29]
+The developer's call (bugs/2026-11-29_08-24-13: 12 m was "a small bit too coarse now on the map"; of 10 m or 8 m, 10 m):
+a planet of `land::HUGE_N` columns and larger bakes on 10 m map cells, 24 fine erosion steps as 0292
+(`land::Params::huge` = (10.0, 24)). Seed 777's new world bakes Terra in 76.5 s on the `play` build (12 m: 65 s, 8 m
+and 48 steps: 192 s). Map version 17, world generation 26 (`world::TEN_M_CELLS`); a world of generation 25 keeps its
+version 16 map (`Map::bake_v16`, `Params::twelve_m`), older ones as before.
+Alternatives rejected: back to 8 m (about 150 s or more).
 
 ## No longer holds
 
