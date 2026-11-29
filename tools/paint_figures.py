@@ -31,6 +31,7 @@ RAMPS = {
     "deer coat": rich_rgb(30, 0.62, 0.05), "deer pale": rich_rgb(38, 0.28, 0.26),
     "hare fur": rich_rgb(32, 0.26, 0.05), "hare pale": rich_rgb(40, 0.12, 0.32), "hare pink": rich_rgb(355, 0.45, 0.22),
     "snake scale": rich_rgb(95, 0.55, 0.02), "snake belly": rich_rgb(60, 0.38, 0.22),
+    "fish scale": rich_rgb(150, 0.30, 0.04), "fish belly": rich_rgb(55, 0.10, 0.34), "fish fin": rich_rgb(18, 0.55, 0.06),
     "hearth stone": rich_rgb(25, 0.08, 0.06), "ember": rich_rgb(22, 1.0, 0.12), "door copper": rich_rgb(20, 0.72, 0.05),
     "eye": rich_rgb(30, 0.15, -0.03),
     # the players' looks (`look`): five coats, each species' own skin, the mandrill's face
@@ -507,6 +508,33 @@ def snake(m):
     m.add("tail", (2, 0, 0), (4, 3, 4), scales("tail"))
 
 
+def fish(m):
+    """A perch-like fish: olive back with dark bars, a pale belly, reddish fins; head, body and tail a chain."""
+    along = {"head": 16, "body": 8, "tail": 0}
+
+    def scales(part):
+        def p(s):
+            z = s.p[2] + along[part]
+            n = (rnd("fish", part, s.f, int(s.p[0]), int(s.p[1]), int(s.p[2])) - 0.5) * 0.3
+            if s.f == "bottom" or (s.f in ("+x", "-x") and s.p[1] < 2.5):
+                return R("fish belly", 4.4 + n)
+            # dark bars down the flanks, one every 5 px along the body
+            if s.f in ("+x", "-x", "top") and 4 < z < 19 and int(z) % 5 == 0 and s.p[1] > 3:
+                return R("fish scale", 1.0 + n)
+            return R("fish scale", (4.6 if s.f == "top" else 2.4 + 2 * s.up()) + n)
+        return p
+    fin = lambda s: R("fish fin", 3.0 + 1.5 * s.up() + (rnd("fin", s.f, int(s.p[1]), int(s.p[2])) - 0.5) * 0.4)
+    eyes = lambda s: (eye("+x", 5.5, 4.5, 0.6)(s) or eye("-x", 5.5, 4.5, 0.6)(s))
+    mouth = lambda s: R("fish scale", 0.6) if s.f == "+z" and abs(s.p[1] - 2.5) < 0.5 else None
+    m.add("head", (1.5, 1, 0), (5, 6, 6), over(scales("head"), eyes, mouth))
+    m.add("head", (2.5, 1.5, 6), (3, 4, 2), over(scales("head"), mouth))
+    m.add("body", (1, 0, 0), (6, 8, 8), scales("body"))
+    m.add("body", (4, 8, 1), (0, 3, 6), fin)
+    m.add("body", (4, -1, 4), (0, 1, 3), fin)
+    m.add("tail", (2, 1.5, 4), (4, 5, 4), scales("tail"))
+    m.add("tail", (4, -1, -1), (0, 10, 5), fin)
+
+
 def furnace(m):
     def stone(seed, soot=False):
         """Stone blocks in courses 6 px high, 10 long, offset a half each course, with lighter mortar; soot over the
@@ -609,7 +637,7 @@ def make():
     ramps()
     written, total = [], 0
     looks = [(f"ape {s} {c}", lambda m, s=s, c=c: look(m, s, f"ape fur {c}")) for s in SPECIES for c in COATS]
-    for name, recipe in [("ape", ape), ("boar", boar), ("deer", deer), ("hare", hare), ("snake", snake), ("furnace", furnace), ("leaf", leaf), ("torch", torch)] + looks:
+    for name, recipe in [("ape", ape), ("boar", boar), ("deer", deer), ("hare", hare), ("snake", snake), ("fish", fish), ("furnace", furnace), ("leaf", leaf), ("torch", torch)] + looks:
         m = Figure(name)
         recipe(m)
         written += m.write()

@@ -1,4 +1,4 @@
-"""Paints the clothes' item models (ADR 0298, 0299: their pictures in a slot, in hand and in a pile) and the hide and
+"""Paints the clothes' item models (ADR 0298, 0300: their pictures in a slot, in hand and in a pile) and the hide and
 leather they are made of: painted boxes at 32 px a metre from data/palette.toml's colours only (ADR 0081), with
 tools/paint_clutter.py's painter. Fibre is a straw weave (the reed ramp), leather a mottled brown with pale stitches
 (the leather and cord ramps). Each garment stands facing +z, so its picture is seen from the front. Every file

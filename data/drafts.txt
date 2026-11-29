@@ -533,6 +533,8 @@ data/models/bed foot.toml
 data/models/bed foot.png
 data/models/bed head.toml
 data/models/bed head.png
+data/models/fish.toml
+data/models/fish.png
 data/models/fibre cap.toml
 data/models/fibre cap.png
 data/models/fibre shirt.toml

@@ -6887,3 +6887,123 @@ ramp = "wrought iron rich"
 name = "wrought iron r8"
 rgb = "#839188"
 ramp = "wrought iron rich"
+
+[[colour]]
+name = "fish scale r1"
+rgb = "#192927"
+ramp = "fish scale rich"
+
+[[colour]]
+name = "fish scale r2"
+rgb = "#243c36"
+ramp = "fish scale rich"
+
+[[colour]]
+name = "fish scale r3"
+rgb = "#2f5243"
+ramp = "fish scale rich"
+
+[[colour]]
+name = "fish scale r4"
+rgb = "#3b6a4f"
+ramp = "fish scale rich"
+
+[[colour]]
+name = "fish scale r5"
+rgb = "#498058"
+ramp = "fish scale rich"
+
+[[colour]]
+name = "fish scale r6"
+rgb = "#59965f"
+ramp = "fish scale rich"
+
+[[colour]]
+name = "fish scale r7"
+rgb = "#71a76e"
+ramp = "fish scale rich"
+
+[[colour]]
+name = "fish scale r8"
+rgb = "#91b488"
+ramp = "fish scale rich"
+
+[[colour]]
+name = "fish belly r1"
+rgb = "#767565"
+ramp = "fish belly rich"
+
+[[colour]]
+name = "fish belly r2"
+rgb = "#878572"
+ramp = "fish belly rich"
+
+[[colour]]
+name = "fish belly r3"
+rgb = "#979683"
+ramp = "fish belly rich"
+
+[[colour]]
+name = "fish belly r4"
+rgb = "#a8a696"
+ramp = "fish belly rich"
+
+[[colour]]
+name = "fish belly r5"
+rgb = "#b8b7aa"
+ramp = "fish belly rich"
+
+[[colour]]
+name = "fish belly r6"
+rgb = "#c9c8bf"
+ramp = "fish belly rich"
+
+[[colour]]
+name = "fish belly r7"
+rgb = "#dadad4"
+ramp = "fish belly rich"
+
+[[colour]]
+name = "fish belly r8"
+rgb = "#ecece9"
+ramp = "fish belly rich"
+
+[[colour]]
+name = "fish fin r1"
+rgb = "#371c16"
+ramp = "fish fin rich"
+
+[[colour]]
+name = "fish fin r2"
+rgb = "#4d291c"
+ramp = "fish fin rich"
+
+[[colour]]
+name = "fish fin r3"
+rgb = "#683924"
+ramp = "fish fin rich"
+
+[[colour]]
+name = "fish fin r4"
+rgb = "#854b2a"
+ramp = "fish fin rich"
+
+[[colour]]
+name = "fish fin r5"
+rgb = "#9f6135"
+ramp = "fish fin rich"
+
+[[colour]]
+name = "fish fin r6"
+rgb = "#b77942"
+ramp = "fish fin rich"
+
+[[colour]]
+name = "fish fin r7"
+rgb = "#c1925e"
+ramp = "fish fin rich"
+
+[[colour]]
+name = "fish fin r8"
+rgb = "#c9a97d"
+ramp = "fish fin rich"

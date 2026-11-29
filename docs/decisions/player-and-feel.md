@@ -389,7 +389,7 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
 - Open: clothes on the figure (the ape's picture and the world's models); wet clothes and wind; heat (light
   clothes for shade, heavy ones worse in the heat); wear and tear; a creature's own `hide` row.
 
-### Clothes shown on the figure [0299, 2026-11-29]
+### Clothes shown on the figure [0300, 2026-11-29]
 - The developer's call: "make it so clothes show".
 - `net::Player` gains `wear: [u16; 4]`, the item in each clothes slot (0 none), sent with the roster as the held
   item is: once a second and at once on a change (the wire's Player changed: client and server together).

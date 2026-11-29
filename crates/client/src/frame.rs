@@ -1427,7 +1427,7 @@ impl App {
                 since: s.hit.map_or(f32::MAX, |h| now.duration_since(h).as_secs_f32()),
             });
         }
-        // dressed (ADR 0299): this player in its own clothes slots, the others as the roster says
+        // dressed (ADR 0300): this player in its own clothes slots, the others as the roster says
         let look = self.models.look.clone();
         self.models.look = self.models.dressed(&look, mine);
         for f in figures.iter_mut() {

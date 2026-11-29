@@ -918,7 +918,7 @@ impl Server {
         // with it once a second too, for the globe map (ADR 0077)
         // (with what each holds, ADR 0117: another's held torch lights the world for everyone; a change of it is
         // sent at once)
-        // (and what each wears, ADR 0299: a change sent at once too)
+        // (and what each wears, ADR 0300: a change sent at once too)
         let holds = |c: &Client| (c.slots.get(c.hand as usize).copied().flatten().map_or(AIR, |s| s.item), std::array::from_fn(|k| c.slots.get(items::WEAR_AT + k).copied().flatten().map_or(0, |s| s.item)));
         if roster || self.tick % TICK_HZ as u64 == 0 || self.clients.iter().any(|c| c.sent_hand != holds(c)) {
             for c in &mut self.clients {

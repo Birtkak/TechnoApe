@@ -53,7 +53,7 @@ pub struct Loaded {
     pub pictures: [Option<crate::sprite::Sprite>; 2],
     /// Its quads at rest, made the first time a guide's diorama draws it (`guide::model_quads`).
     pub rest: std::sync::OnceLock<Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3])>>,
-    /// A player's look's painting, kept to dress it (`dress`, ADR 0299); none for every other model.
+    /// A player's look's painting, kept to dress it (`dress`, ADR 0300); none for every other model.
     pub paint: Option<std::sync::Arc<engine::models::Painting>>,
 }
 
@@ -139,7 +139,7 @@ pub fn dressed_name(look: &str, wear: [u16; 4]) -> String {
 /// What a dressed look's name carries after its look's.
 pub const DRESSED: &str = " dressed ";
 
-/// Look `base` dressed in `wear` (ADR 0299): over each part a piece covers, a box a pixel larger on every side
+/// Look `base` dressed in `wear` (ADR 0300): over each part a piece covers, a box a pixel larger on every side
 /// than each of the part's painted boxes, painted in the piece's cloth: the cap over the head's top third, the
 /// shirt or chestpiece over the body and the upper arms, the pants over the thighs and the shins' upper half, the
 /// boots over the shins' lower half (a cap only over the head's boxes that reach its top). The cloths are painted below the look's own painting. None for a look with no
@@ -591,7 +591,7 @@ struct Run {
 
 pub struct Models {
     rx: Receiver<Vec<Loaded>>,
-    /// Dressed looks made on a worker (`dressed`, ADR 0299), the names asked for, and the quads of the model buffer
+    /// Dressed looks made on a worker (`dressed`, ADR 0300), the names asked for, and the quads of the model buffer
     /// in use, where the next dressed one goes.
     /// (each with the set, `gen`, its look was taken from: one from a set since replaced is dropped)
     dress_tx: std::sync::mpsc::Sender<(u64, Loaded)>,
@@ -832,7 +832,7 @@ impl Models {
         drawn(&self.list, name).is_some()
     }
 
-    /// Look `look` dressed in `wear` (ADR 0299): its name when it is made; else asked of a worker once, and the
+    /// Look `look` dressed in `wear` (ADR 0300): its name when it is made; else asked of a worker once, and the
     /// look undressed meanwhile (or when it cannot be dressed).
     pub fn dressed(&mut self, look: &str, wear: [u16; 4]) -> String {
         let name = dressed_name(look, wear);
@@ -2215,7 +2215,7 @@ want {want:?}");
         l
     }
 
-    /// ADR 0299: a look dressed has boxes over the parts each piece covers, a pixel out from the look's own, painted
+    /// ADR 0300: a look dressed has boxes over the parts each piece covers, a pixel out from the look's own, painted
     /// in its cloth; nothing worn is no dressing; the cap stays over the head's top, clear of the face.
     #[test]
     fn a_look_is_dressed_over_the_parts_its_clothes_cover() {

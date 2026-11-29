@@ -4026,6 +4026,33 @@ fn a_hare_hit_with_the_hand_axe_dies_and_leaves_meat() {
     assert_eq!(told.map(|a| a.hurt), Some(engine::net::hurt_share(1, health)), "the deer's hurt is sent");
 }
 
+/// Fish (the developer, 2026-11-29): a killed fish leaves its row's `meat_item`, raw fish, not raw meat.
+#[test]
+fn a_killed_fish_leaves_raw_fish() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Input(Input::default()));
+    s.tick();
+    let feet = s.clients[0].phys.pos;
+    let d = (feet - s.world.bodies[0].centre).normalize();
+    let fwd = phys::tangent(DVec3::X, d, DVec3::Y);
+    // no deep water by the test spawn: a hare made there becomes a fish, which lies on land as one out of water does
+    let id = s.herds.add(&s.world, "hare", (d + fwd * 2.0 / s.world.bodies[0].radius).normalize(), DVec3::X, s.herds.clock).unwrap();
+    let fish = s.herds.kinds.iter().position(|k| k.name == "fish").unwrap() as u16;
+    s.herds.sites.values_mut().flat_map(|h| h.animals.iter_mut()).find(|a| a.id == id).unwrap().kind = fish;
+    let hand = s.clients[0].hand as usize;
+    let axe = ITEMS.named("hand axe").unwrap();
+    s.clients[0].slots[hand] = Some(items::Stack::new(axe, 1));
+    *s.item_made.entry(axe).or_default() += 1;
+    l.send(ToServer::Hit(id));
+    s.tick();
+    assert!(s.herds.find(id).is_none(), "one blow kills a fish");
+    let laid = |name: &str| s.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|st| st.item == ITEMS.named(name).unwrap()).map(|st| st.n).sum::<u16>();
+    assert_eq!((laid("raw fish"), laid("raw meat")), (1, 0), "a fish leaves raw fish");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
 /// ADR 0231: a death by `/hurt` is a `Died` event, as every other death is: its body falls where it stood.
 #[test]
 fn a_death_by_command_is_an_event() {
