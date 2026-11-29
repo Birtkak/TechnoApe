@@ -95,6 +95,7 @@ impl Server {
             far_queued: FxMap::default(),
             near: FxMap::default(),
             tick_ms: None,
+            slow: VecDeque::new(),
             map_pieces: HashMap::new(),
             ore_open,
             herds: engine::herds::compiled(seed),
@@ -490,13 +491,25 @@ impl Server {
             if let Some(v) = &self.tick_ms {
                 v.lock().unwrap().push(t.elapsed().as_secs_f32() * 1000.0);
             }
-            next += step;
-            match next.checked_duration_since(Instant::now()) {
-                Some(d) => std::thread::sleep(d),
-                None => next = Instant::now(), // a late tick does not try to catch up
-            }
+            let (d, n) = pace(next, step, Instant::now());
+            next = n;
+            std::thread::sleep(d);
         }
         self.save_now();
+    }
+
+    /// Keeps a slow tick's parts (`slow`).
+    pub(super) fn lap_done(&mut self, lap: Lap) {
+        if lap.total() > SLOW_MS {
+            if self.slow.len() >= 64 {
+                self.slow.pop_front();
+            }
+            let mut parts = lap.parts.clone();
+            parts.sort_by(|a, b| b.1.total_cmp(&a.1));
+            let parts: Vec<String> = parts.iter().take(3).map(|(n, ms)| format!("{n} {ms:.1}")).collect();
+            eprintln!("[technoape-server] slow tick {}: {:.1} ms ({})", self.tick - 1, lap.total(), parts.join(", "));
+            self.slow.push_back((self.tick - 1, lap)); // (called after the tick counted itself)
+        }
     }
 
     /// Saves where `autosave` says, on this thread: for shutting down.

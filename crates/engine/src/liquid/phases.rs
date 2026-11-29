@@ -184,6 +184,9 @@ impl Phases {
     }
 }
 
+/// Stored columns `wake_water` looks at a call (a second on the server).
+pub const WAKE_COLS: usize = 2500;
+
 impl Liquids {
     /// Ice block `z` of column `c` is followed from now on (placed, frozen, or an edit beside it): its heat is
     /// stepped by `cool` until it melts or is dug.
@@ -227,11 +230,17 @@ impl Liquids {
     /// Stored water off its rest is given a heat: water alone in its gap, open to the air (or under ice) where the
     /// air is under its freeze point or too thin for a liquid, or on rock over its boiling point. Liquid at rest it
     /// carries none and costs a look at its air a second.
-    /// shortcut: every stored water node is looked at once a second (the spike's 0.06 ms for 100,000); round-robin
-    /// over tiles if many stored columns ever make it dear.
+    /// WAKE_COLS stored columns are looked at a call, in column order on from the last call's (11 us a column with
+    /// the live air, 26,000 columns after rain: 300 ms on the server's tick every second, F9 2026-11-28_22-43-26), so
+    /// water that starts to freeze or boil takes heat up to a sweep later (10 s at 25,000 columns).
     pub(super) fn wake_water(&mut self, g: &impl Ground, ph: &Phases) {
+        let mut cols: Vec<Col> = self.cols.keys().copied().collect();
+        cols.sort_unstable();
+        let from = self.wake_at.map_or(0, |at| cols.partition_point(|&c| c <= at));
+        let turn: Vec<Col> = cols[from..].iter().chain(&cols[..from]).take(WAKE_COLS).copied().collect();
+        self.wake_at = turn.last().copied();
         let mut wake = Vec::new();
-        for &a in self.cols.values().flatten() {
+        for &a in turn.iter().flat_map(|c| &self.cols[c]) {
             let n = &self.nodes[a as usize];
             if n.kind != crate::fluids::WATER || n.water == 0 || n.stack != 1 || self.heat.contains_key(&a) {
                 continue;
@@ -285,7 +294,12 @@ impl Liquids {
             let n = &self.nodes[a as usize];
             let (c, z) = (n.col, n.surface() as f64 / U as f64);
             let (lo, hi) = g.generated(c);
-            if lo < hi || g.aquifer(c).is_some_and(|aq| (n.floor as f64) < aq.table) {
+            // (seep's own lookup where it has one)
+            let aq = match self.aq_of.get(&c) {
+                Some(a) => *a,
+                None => g.aquifer(c),
+            };
+            if lo < hi || aq.is_some_and(|aq| (n.floor as f64) < aq.table) {
                 continue;
             }
             let (ta, p) = g.air(c, z);

@@ -342,7 +342,7 @@ Built (2026-11-24), what holds:
   (water poured into a well runs off at the rim); a touched cell trades with its four neighbours only; a layered
   gap (oil on water) takes no part.
 
-### Shallow holes stay dry, films dry up, thin water is drawn thick [draft, 2026-11-29]
+### Shallow holes stay dry, films dry up, thin water is drawn thick [0289, 2026-11-29]
 The developer's (2026-11-28): a hole of 1 to 3 blocks filled with a row of water almost anywhere, and water left by a
 meteorite stayed on a block's side for days, looking like a texture. Three rules:
 - The table a column sees (`Body::table_at`; caves, wells and `seep` all read it) lies at least `DRY_ZONE`, 3 m,

@@ -201,7 +201,7 @@ pub const WATER_CYCLE: u8 = 22;
 /// the spin and dragged by the ground (`bake::air::Params::momentum`), in the bake's year (map version 15) and live. A
 /// world of an earlier generation keeps the bands and plays on a map of version 14.
 pub const WIND_FORCES: u8 = 23;
-/// The generation of the dry zone (ADR draft "Shallow holes stay dry"): the table a column sees lies at least
+/// The generation of the dry zone (ADR 0289): the table a column sees lies at least
 /// `ground::DRY_ZONE` under the ground away from open water and wetland (`Body::table_at`), so its caves and wells
 /// near the surface are dry. Same map (version 15). A world of an earlier generation keeps the bake's table.
 pub const DRY_ZONE: u8 = 24;

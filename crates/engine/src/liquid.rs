@@ -624,6 +624,10 @@ pub struct Liquids {
     moment: i64,
     /// The heat of the nodes off their rest (`Therm`), by node: empty in a world of water only.
     heat: FxMap<u32, Therm>,
+    /// The last column `wake_water` looked at: the next call goes on after it (not saved).
+    wake_at: Option<Col>,
+    /// Each stored column's aquifer as `seep` last looked it up (not saved).
+    aq_of: FxMap<Col, Option<Aq>>,
     /// Units of each fluid that froze (`cool`): into its `freeze` block, a block for every U, or, a sheet thinner
     /// than a block frozen through, into nothing. `counted_of(kind)` plus this is what was carried in.
     pub froze: std::collections::BTreeMap<u8, i64>,
@@ -788,8 +792,22 @@ impl Liquids {
         let mut cols: Vec<Col> = self.cols.keys().copied().collect();
         cols.sort_unstable();
         let mut wells: Vec<(u64, (Col, i32))> = Vec::new();
+        // (a column's aquifer is its map's, the same every second: 4 us a look, 26,000 stored columns after rain;
+        // home's none is kept too, its map being in when it has ground water, another body's only once it has one)
+        let Liquids { aq_of, cols: stored, .. } = self;
+        aq_of.retain(|c, _| stored.contains_key(c));
         for c in cols {
-            let Some(aq) = g.aquifer(c) else { continue };
+            let aq = match self.aq_of.get(&c) {
+                Some(&aq) => aq,
+                None => {
+                    let aq = g.aquifer(c);
+                    if aq.is_some() || c.body() == 0 {
+                        self.aq_of.insert(c, aq);
+                    }
+                    aq
+                }
+            };
+            let Some(aq) = aq else { continue };
             for k in 0..self.cols[&c].len() {
                 let a = self.cols[&c][k];
                 let n = &self.nodes[a as usize];

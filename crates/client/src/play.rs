@@ -245,6 +245,50 @@ pub(crate) fn replay(world: &mut World, server: phys::Player, (mut hunger, creat
     (me, hunger)
 }
 
+/// Whether a correction of `off` metres of a player at `speed` m/s is a jump (a teleport, a respawn) rather
+/// than a prediction put right: a few lost steps at flight speed are tens of metres (F9 2026-11-28_22-39-29,
+/// flying at 763 m/s), and are eased out like any other, the look left alone.
+pub(crate) fn is_jump(off: f64, speed: f64) -> bool {
+    off >= 2.0 + speed * 0.25
+}
+
+/// The turn, tilt and roll (radians, about the body's up, right and look as a step takes them) that take a
+/// body facing `from` (look, up) to face `to`. A correction moves the body to the server's facing; what it
+/// differs by is left for the next steps to turn, so the view does not move (F9 2026-11-28_22-39-29).
+pub(crate) fn turn_between(from: (DVec3, DVec3), to: (DVec3, DVec3)) -> (f64, f64, f64) {
+    // in the step's own order: the turn about the up, then the tilt about the turned right, then the roll about the
+    // tilted look, each the angle left of the rotation from `from` to `to`
+    let ((f, u), (f2, u2)) = (from, to);
+    let about = |axis: DVec3, a: DVec3, b: DVec3| {
+        let (a, b) = (a - axis * a.dot(axis), b - axis * b.dot(axis));
+        if a.length_squared() < 1e-18 || b.length_squared() < 1e-18 { 0.0 } else { a.cross(b).dot(axis).atan2(a.dot(b)) }
+    };
+    let turn = about(u, f, f2);
+    let f1 = DQuat::from_axis_angle(u, turn) * f;
+    let r = f1.cross(u).normalize();
+    let tilt = about(r, f1, f2);
+    let q = DQuat::from_axis_angle(r, tilt);
+    let (f1, u1) = (q * f1, q * u);
+    (turn, tilt, about(f1, u1, u2))
+}
+
+#[test]
+fn a_correction_leaves_the_look_where_it_was() {
+    let turned = |axis: DVec3, a: f64, v: DVec3| DQuat::from_axis_angle(axis, a) * v;
+    let (f, u) = (DVec3::new(0.6, 0.0, 0.8), DVec3::Y);
+    for (t, ti, ro) in [(0.3, 0.0, 0.0), (-0.05, 0.0, 0.0), (0.02, 0.01, -0.03), (0.0, 0.0, 0.0), (0.5, 0.3, 0.2), (-1.2, -0.4, 0.6)] {
+        // as a step turns the body: about its up, then its right, then its look
+        let f2 = turned(u, t, f);
+        let r = f2.cross(u).normalize();
+        let (u2, f2) = (turned(r, ti, u), turned(r, ti, f2));
+        let u2 = turned(f2, ro, u2);
+        let got = turn_between((f, u), (f2, u2));
+        assert!((got.0 - t).abs() < 1e-9 && (got.1 - ti).abs() < 1e-9 && (got.2 - ro).abs() < 1e-9, "{:?} for {:?}", got, (t, ti, ro));
+    }
+    // a few lost steps in flight are no jump; a /goto is
+    assert!(!is_jump(38.0, 763.0) && !is_jump(0.5, 0.0) && is_jump(2.5, 0.0) && is_jump(3.5, 4.3) && is_jump(5000.0, 763.0));
+}
+
 /// Answers in a row from before this player's last edit that are left out (half a second at TICK_HZ): edits
 /// faster than the round trip would else leave every one out.
 pub(crate) const SKIPS_MAX: u32 = 10;
@@ -2496,7 +2540,9 @@ impl App {
             return;
         }
         self.skipped = 0;
-        if off.length() >= 2.0 {
+        // (the faster the player, the more a few lost steps move it: no jump yet)
+        let jump = is_jump(off.length(), self.me.vel.length().max(me.vel.length()));
+        if jump {
             // a teleport (/goto, a respawn): the look is the server's, in the frame it lands in, level; the
             // steps not answered yet only turn it (an F10 row's jump tilts up to its sight)
             let sight = self.sight_pitch.take().filter(|(_, at)| at.elapsed().as_secs_f64() < SIGHT_S);
@@ -2509,8 +2555,17 @@ impl App {
             }
             self.snaps += 1;
             self.path.clear(); // a correction is counted as one, not as jerk
-            self.smooth = if off.length() < 2.0 { self.smooth + off } else { DVec3::ZERO };
+            self.smooth = if jump { DVec3::ZERO } else { self.smooth + off };
             self.prev -= off;
+        }
+        // (a rigid body under the feet turns the player on the server alone, `carry`: that turn is the server's to give)
+        let gu = phys::up(&self.world, me.pos);
+        let riding = self.rigid.values().any(|s| phys::box_in(&s.body, me.pos - gu * 0.05, gu));
+        if !jump && !riding {
+            // the server's facing differs by steps it lost: the next steps turn it back, and the view stays
+            let up = |p: &phys::Player| p.body_up(phys::up(&self.world, p.pos));
+            let (t, ti, ro) = turn_between((me.fwd, up(&me)), (self.me.fwd, up(&self.me)));
+            (self.turn, self.tilt, self.roll) = (self.turn + t, self.tilt + ti, self.roll + ro);
         }
         self.me = me;
     }

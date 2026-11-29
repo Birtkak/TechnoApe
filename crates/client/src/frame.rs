@@ -344,6 +344,10 @@ impl App {
         lap!("pose");
 
         // the server's deltas: edits land in the world and remesh their chunks here, never directly
+        // the server's word on this player: answers in a row are replayed once, from the last of them (a server
+        // catching up a held tick sends one a tick, back to back, each with seconds of steps to replay); any other
+        // message first takes the one waiting, so the order against seats and edits holds
+        let mut you: Option<(u32, phys::Player, f64)> = None;
         loop {
             let got = self.link.try_recv();
             // a cell or block id the world lacks would index past its tables and abort the game
@@ -351,6 +355,11 @@ impl App {
                 if !engine::net::fits(&self.world, m) {
                     eprintln!("[technoape] dropped a server message naming a cell or block this world lacks");
                     continue;
+                }
+            }
+            if !matches!(got, Recv::Msg(ToClient::You { .. })) {
+                if let Some((step, me, hunger)) = you.take() {
+                    self.reconcile(step, me, hunger, t);
                 }
             }
             match got {
@@ -466,7 +475,7 @@ impl App {
                         self.world.time = time;
                     }
                     self.clock = Some((time, warp, Instant::now()));
-                    self.reconcile(step, me, hunger, t)
+                    you = Some((step, me, hunger));
                 }
                 Recv::Msg(ToClient::You { .. }) => {}
                 // spectator mode on or off (ADR 0202): it flies from now on; out of it, flying is creative's again
@@ -1686,10 +1695,15 @@ impl App {
                     }
                 };
                 let no: &[DrawIndexed] = &[];
+                // the land's depth first, so its costly light (`fs`) runs once a pixel; `prepass=0` the old one pass
+                let prepass = self.args.get("prepass", 1) == 1;
+                if prepass {
+                    each(&mut rp, &gpu.land_depth_pipeline, IND_LAND, &args);
+                }
                 each(&mut rp, &gpu.cut_depth_pipeline, IND_CUT, &cut_args);
                 each(&mut rp, &gpu.fluff_depth_pipeline, IND_FLUFF, if fluff { &fluff_args } else { no });
                 each(&mut rp, &gpu.still_depth_pipeline, IND_STILL, &still_args);
-                each(&mut rp, &gpu.pipeline, IND_LAND, &args);
+                each(&mut rp, if prepass { &gpu.land_lit_pipeline } else { &gpu.pipeline }, IND_LAND, &args);
                 each(&mut rp, &gpu.cut_lit_pipeline, IND_CUT, &cut_args);
                 each(&mut rp, &gpu.fluff_lit_pipeline, IND_FLUFF, if fluff { &fluff_args } else { no });
                 each(&mut rp, &gpu.still_pipeline, IND_STILL, &still_args);
