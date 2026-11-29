@@ -98,6 +98,9 @@ struct Row {
     melts: Option<f32>,
     /// A full bucket: its fluid's name and the empty bucket it was.
     full: Option<(String, String)>,
+    /// A container to drink from (the water pouch, bugs/2026-11-29_08-24-27): the fluid units it takes up at
+    /// most; full, it is drunk from in hand and never poured. Left out: a bucket, a whole block.
+    holds: Option<i64>,
     /// The tooltip's lines under its name (`tip_line`): a description, stats; none by default.
     #[serde(default)]
     tip: Vec<String>,
@@ -235,6 +238,8 @@ pub struct Def {
     pub melts: Option<f32>,
     /// A full bucket: a block of this fluid (`data/fluids.toml` name) in the empty bucket `.1`.
     pub full: Option<(String, u16)>,
+    /// An empty container to drink from: the units it takes up at most (a bucket: none, a block).
+    pub holds: Option<i64>,
     /// The tooltip's lines under its name, each plain or `colour: text` (`tip_line`).
     pub tip: Vec<String>,
     /// Its row's mass, kg; 0: its recipe's (`recipes::mass` is what it weighs).
@@ -247,6 +252,12 @@ impl Items {
     /// The bucket `empty` full of `fluid`, if a row makes one (none: it holds no such fluid).
     pub fn filled(&self, empty: u16, fluid: &str) -> Option<u16> {
         self.defs.iter().find(|d| d.full.as_ref().is_some_and(|f| f.1 == empty && f.0 == fluid)).map(|d| d.id)
+    }
+
+    /// A full container drunk from in hand (its empty one `holds`): its empty one's id.
+    pub fn drunk_from(&self, full: u16) -> Option<u16> {
+        let (_, empty) = self.get(full)?.full.as_ref()?;
+        self.get(*empty)?.holds.map(|_| *empty)
     }
 }
 
@@ -337,7 +348,7 @@ impl Items {
                     Some(Crop { stages, seasons, lives: c.lives })
                 }
             };
-            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, crop });
+            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, holds: r.holds, tip: r.tip.clone(), mass: r.mass, crop });
         }
         for m in &f.material {
             if !(m.speed > 1.0 && m.speed <= 20.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {
@@ -363,6 +374,9 @@ impl Items {
                     return Err(format!("item '{}': '{empty}' melts at {melts} C, under {fluid}'s {heat} C, or a bucket stacks by more than one", r.name));
                 }
                 defs[k].full = Some((fluid.clone(), id));
+            }
+            if r.holds.is_some_and(|u| !(1..=crate::liquid::U).contains(&u)) || (r.holds.is_some() && r.melts.is_none()) {
+                return Err(format!("item '{}': holds 1 to {} units, on an empty container (a row with `melts`)", r.name, crate::liquid::U));
             }
         }
         let made: Vec<u16> = f.made.iter().map(|n| block(n).ok_or(format!("made: no block '{n}'"))).collect::<Result<_, _>>()?;
