@@ -499,7 +499,7 @@ impl Server {
             if self.slow.len() >= 64 {
                 self.slow.pop_front();
             }
-            self.slow.push_back((self.tick, lap));
+            self.slow.push_back((self.tick - 1, lap)); // (called after the tick counted itself)
         }
     }
 

@@ -239,27 +239,34 @@ pub(crate) fn is_jump(off: f64, speed: f64) -> bool {
 /// body facing `from` (look, up) to face `to`. A correction moves the body to the server's facing; what it
 /// differs by is left for the next steps to turn, so the view does not move (F9 2026-11-28_22-39-29).
 pub(crate) fn turn_between(from: (DVec3, DVec3), to: (DVec3, DVec3)) -> (f64, f64, f64) {
-    let basis = |(f, u): (DVec3, DVec3)| {
-        let r = f.cross(u).normalize();
-        glam::DMat3::from_cols(f, r, r.cross(f))
+    // in the step's own order: the turn about the up, then the tilt about the turned right, then the roll about the
+    // tilted look, each the angle left of the rotation from `from` to `to`
+    let ((f, u), (f2, u2)) = (from, to);
+    let about = |axis: DVec3, a: DVec3, b: DVec3| {
+        let (a, b) = (a - axis * a.dot(axis), b - axis * b.dot(axis));
+        if a.length_squared() < 1e-18 || b.length_squared() < 1e-18 { 0.0 } else { a.cross(b).dot(axis).atan2(a.dot(b)) }
     };
-    let (a, b) = (basis(from), basis(to));
-    let v = DQuat::from_mat3(&(b * a.transpose())).to_scaled_axis();
-    (v.dot(a.z_axis), v.dot(a.y_axis), v.dot(a.x_axis))
+    let turn = about(u, f, f2);
+    let f1 = DQuat::from_axis_angle(u, turn) * f;
+    let r = f1.cross(u).normalize();
+    let tilt = about(r, f1, f2);
+    let q = DQuat::from_axis_angle(r, tilt);
+    let (f1, u1) = (q * f1, q * u);
+    (turn, tilt, about(f1, u1, u2))
 }
 
 #[test]
 fn a_correction_leaves_the_look_where_it_was() {
     let turned = |axis: DVec3, a: f64, v: DVec3| DQuat::from_axis_angle(axis, a) * v;
     let (f, u) = (DVec3::new(0.6, 0.0, 0.8), DVec3::Y);
-    for (t, ti, ro) in [(0.3, 0.0, 0.0), (-0.05, 0.0, 0.0), (0.02, 0.01, -0.03), (0.0, 0.0, 0.0)] {
+    for (t, ti, ro) in [(0.3, 0.0, 0.0), (-0.05, 0.0, 0.0), (0.02, 0.01, -0.03), (0.0, 0.0, 0.0), (0.5, 0.3, 0.2), (-1.2, -0.4, 0.6)] {
         // as a step turns the body: about its up, then its right, then its look
         let f2 = turned(u, t, f);
         let r = f2.cross(u).normalize();
         let (u2, f2) = (turned(r, ti, u), turned(r, ti, f2));
         let u2 = turned(f2, ro, u2);
         let got = turn_between((f, u), (f2, u2));
-        assert!((got.0 - t).abs() < 2e-3 && (got.1 - ti).abs() < 2e-3 && (got.2 - ro).abs() < 2e-3, "{:?} for {:?}", got, (t, ti, ro));
+        assert!((got.0 - t).abs() < 1e-9 && (got.1 - ti).abs() < 1e-9 && (got.2 - ro).abs() < 1e-9, "{:?} for {:?}", got, (t, ti, ro));
     }
     // a few lost steps in flight are no jump; a /goto is
     assert!(!is_jump(38.0, 763.0) && !is_jump(0.5, 0.0) && is_jump(2.5, 0.0) && is_jump(3.5, 4.3) && is_jump(5000.0, 763.0));
@@ -2501,7 +2508,10 @@ impl App {
             self.smooth = if jump { DVec3::ZERO } else { self.smooth + off };
             self.prev -= off;
         }
-        if !jump {
+        // (a rigid body under the feet turns the player on the server alone, `carry`: that turn is the server's to give)
+        let gu = phys::up(&self.world, me.pos);
+        let riding = self.rigid.values().any(|s| phys::box_in(&s.body, me.pos - gu * 0.05, gu));
+        if !jump && !riding {
             // the server's facing differs by steps it lost: the next steps turn it back, and the view stays
             let up = |p: &phys::Player| p.body_up(phys::up(&self.world, p.pos));
             let (t, ti, ro) = turn_between((me.fwd, up(&me)), (self.me.fwd, up(&self.me)));
