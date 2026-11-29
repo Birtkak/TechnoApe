@@ -666,6 +666,8 @@ pub struct Liquids {
     /// Micro-units the aquifer at rest round the touched cells gave them (its formula, an open edge): with it the
     /// aquifer's own ledger, `ground_ledger`, is 0.
     pub rim: i64,
+    /// `dry_films`: what each film has given the air short of a unit. Not saved (a second's worth at most is lost).
+    films: FxMap<u32, f64>,
 }
 
 fn window(a: &Node, b: &Node) -> (i64, i64) {
@@ -1801,6 +1803,7 @@ impl Liquids {
         if let Some(ph) = &ph {
             self.wake_water(g, ph);
             self.thaw(g, dt, ph);
+            self.dry_films(g, dt, ph);
         }
         if self.heat.is_empty() {
             return out;

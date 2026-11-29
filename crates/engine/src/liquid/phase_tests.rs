@@ -607,3 +607,37 @@ fn water_at_rest_in_mild_air_carries_nothing() {
     }
     assert!(w.heats().is_empty() && w.froze.is_empty() && w.vapour.is_empty());
 }
+
+/// The developer's (2026-11-28, after a meteorite): water "stays glitched on side of block even after multiple days".
+/// A film too thin to spread (under `MIN`: what the friction stop leaves on a ledge, an impact's splash) open to air
+/// that is not saturated evaporates into it, booked to vapour, at the Lewis analogy's rate over the liquid (as ice's
+/// sublimation, `Phases::evaporation`), paced as every heat flow: 2 units at 15 C and 70 % humidity in about two
+/// minutes. Water of `MIN` or more is a puddle and keeps; saturated air keeps a film.
+#[test]
+fn a_film_on_a_ledge_evaporates_into_dry_air_and_a_puddle_keeps() {
+    let mut g = Box3::new(3, 1, 4);
+    g.fill(0..3, 0..1, 0..1, true);
+    (g.air, g.humid) = ((15.0, ATM), Some(0.7));
+    let mut w = stored(&g);
+    assert!(w.pour(&g, col(0, 0), 1, 2) && w.pour(&g, col(2, 0), 1, MIN));
+    let ph = Phases::water();
+    let rate = ph.evaporation(1.0, 15.0, ATM, 0.7);
+    let real = 0.622 * 10.0 / (1005.0 * ATM) * 0.3 * ph.p_sat(15.0, false) / ph.mu;
+    assert!((rate / (real * BULK) - 1.0).abs() < 1e-9, "{rate} units a second against {real} real");
+    let mut t = 0;
+    while w.column(col(0, 0)).unwrap().last().unwrap().water > 0 && t < 3600 {
+        w.cool(&g, 1.0);
+        t += 1;
+    }
+    eprintln!("a 2-unit film gone in {t} s, by hand {:.0} s", 2.0 / rate);
+    assert!(((t as f64) - 2.0 / rate).abs() <= 2.0, "gone in {t} s, by hand {} s", 2.0 / rate);
+    assert_eq!(w.column(col(2, 0)).unwrap().last().unwrap().water, MIN, "a puddle keeps");
+    assert_eq!((ledger(&w), w.vapour.get(&0).copied()), (MIN + 2, Some(2)), "booked to vapour");
+    // saturated air keeps a film
+    g.humid = Some(1.0);
+    assert!(w.pour(&g, col(0, 0), 1, 2));
+    for _ in 0..600 {
+        w.cool(&g, 1.0);
+    }
+    assert_eq!(w.column(col(0, 0)).unwrap().last().unwrap().water, 2);
+}
