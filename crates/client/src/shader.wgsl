@@ -132,10 +132,12 @@ fn fog_march(@builtin(global_invocation_id) id: vec3u) {
         l += tr * sky_light(p, 0u) * fog_u.b.w * (1.0 - st);
         tr *= st;
         if (!traced) {
-            if (lit && s >= 1e-7) { pi[np] = i; pc[np] = c; np++; }
+            if (!lit) { l += c; } else if (s >= 1e-7) { pi[np] = i; pc[np] = c; np++; }
             continue;
         }
-        let v = select(-1.0, ray(p, sd, sd, 0u, 256.0), lit);
+        // (an `if`, not `select`: select evaluates both, so it traced unlit steps too, at night every one)
+        var v = -1.0;
+        if (lit) { v = ray(p, sd, sd, 0u, 256.0); }
         if (np > 0u) {
             if (v >= 0.0 && v == vprev) {
                 for (var m = 0u; m < np; m++) { l += pc[m] * v; }
