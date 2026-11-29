@@ -254,6 +254,7 @@ impl World {
         l.loaded = true;
         let at = self.ore_base(i);
         Arc::make_mut(&mut self.bodies)[i] = body;
+        self.water.forget_generated(i as u8);
         // the ledger (the server's) takes the body's ore bodies in as opened, less its cells edited before (a
         // save's): as `open_ledger` and `tally` would have had them with the body in from the start
         if self.ore_left.is_some() {
@@ -275,6 +276,7 @@ impl World {
         let Some(l) = self.lazy[i].as_mut().filter(|l| l.loaded) else { return };
         l.loaded = false;
         Arc::make_mut(&mut self.bodies)[i] = l.stub.clone();
+        self.water.forget_generated(i as u8);
     }
     /// Opens the ore ledger: every ore body of every body (world body by world body, each's in its order) as
     /// generated (`ore::count`), before any edit.

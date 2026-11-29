@@ -707,6 +707,11 @@ impl Liquids {
     pub fn awake(&self) -> usize {
         self.awake.len()
     }
+    /// Body `body`'s ground was put in or taken out (`World::put`, `unload`): what generation gave its columns
+    /// is asked again.
+    pub fn forget_generated(&mut self, body: u8) {
+        self.gen_at.retain(|c, _| c.body() != body);
+    }
     pub fn stored(&self) -> usize {
         self.cols.len()
     }
@@ -2551,7 +2556,10 @@ impl Liquids {
     /// tide's slope is under VSTOP's head a column, so links alone never raise it (`prototypes/tide-force`). A body
     /// laid off calm (over SETTLE_DH) is woken instead. Sleeping water whose tide did not move costs a comparison.
     fn relay(&mut self, g: &impl Ground) {
-        // (`gen_at` is kept: what the tide moves is worked out from it every time)
+        // (`gen_at` is kept for the stored columns: what the tide moves is worked out from it every time; the
+        // dry columns beside them are asked again, once)
+        let cols = &self.cols;
+        self.gen_at.retain(|c, _| cols.contains_key(c));
         self.coarse_at.clear();
         self.river_at.clear();
         let mut moved = Vec::new();

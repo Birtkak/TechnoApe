@@ -89,6 +89,7 @@ impl Server {
             removed: 0,
             water_skipped: 0,
             air_ready: false,
+            save_owed: false,
             water_bytes: 0,
             tiles: FxMap::default(),
             far_built: FxMap::default(),

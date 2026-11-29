@@ -511,6 +511,11 @@ impl Weather {
         }
     }
 
+    /// Whether a job is out on its worker (a `state` now would wait for it).
+    pub fn busy(&self) -> bool {
+        matches!(self.job.lock().unwrap().as_ref(), Some(Job::Busy { .. }))
+    }
+
     /// What the game reads now.
     pub fn view(&self) -> &View {
         &self.view

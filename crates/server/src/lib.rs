@@ -458,6 +458,8 @@ pub struct Server {
     /// The tick never waits for the air's job: it lands on the first tick it is back by (`weather::Land::Ready`),
     /// recorded (`Ev::Air`). Set by the running loops; a test's server lands it at its due tick, waiting.
     pub air_ready: bool,
+    /// An autosave due and not yet taken (put off while the air's job is out, `air_ready`).
+    save_owed: bool,
     /// The wind sea of every body with seas or lakes under an air grid (ADR 0255; `water::seas`). shortcut: not saved
     /// (a loaded world lays its rest state again from the wind it has).
     pub seas: Vec<Sea>,
