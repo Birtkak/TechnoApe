@@ -41,7 +41,7 @@ pub(crate) fn get(path: &str, wait: Duration) -> Option<(Option<u64>, std::io::B
     let game: std::net::SocketAddr = crate::menu::TOWER.parse().expect("TOWER is an ip:port");
     let web = std::net::SocketAddr::new(game.ip(), crate::menu::TOWER_WEB);
     let mut s = std::net::TcpStream::connect_timeout(&web, wait).ok()?;
-    s.set_read_timeout(Some(wait.max(Duration::from_secs(10)))).ok()?;
+    s.set_read_timeout(Some(wait)).ok()?;
     write!(s, "GET {path} HTTP/1.0\r\nHost: {}\r\n\r\n", web.ip()).ok()?;
     let mut r = std::io::BufReader::new(s);
     let mut line = String::new();
@@ -68,7 +68,7 @@ pub(crate) fn get(path: &str, wait: Duration) -> Option<(Option<u64>, std::io::B
 pub(crate) fn run(dir: PathBuf, exe: String) -> Result<(), String> {
     const STAGE: &str = "downloading the update";
     engine::bake::report(STAGE, 0.0);
-    let (len, mut body) = get("/TechnoApe.zip", Duration::from_secs(5)).ok_or("the Tower did not hand out its build")?;
+    let (len, mut body) = get("/TechnoApe.zip", Duration::from_secs(20)).ok_or("the Tower did not hand out its build")?;
     let zip = dir.join("update.zip");
     let mut out = std::fs::File::create(&zip).map_err(|e| format!("{}: {e}", zip.display()))?;
     let (mut got, mut buf) = (0u64, vec![0u8; 1 << 16]);
@@ -92,8 +92,10 @@ pub(crate) fn run(dir: PathBuf, exe: String) -> Result<(), String> {
     let stage = dir.join("update.new");
     let _ = std::fs::remove_dir_all(&stage);
     std::fs::create_dir_all(&stage).map_err(|e| format!("{}: {e}", stage.display()))?;
-    // (the zip holds one folder, TechnoApe/, deploy.sh's)
-    let ok = std::process::Command::new("tar").arg("-xf").arg(&zip).arg("--strip-components").arg("1").arg("-C").arg(&stage).status();
+    // (the zip holds one folder, TechnoApe/, deploy.sh's; Windows' own bsdtar, never a GNU tar on the PATH, which
+    // reads C: as a host)
+    let tar = std::env::var_os("SystemRoot").map(|r| PathBuf::from(r).join(r"System32\tar.exe")).filter(|t| t.is_file()).unwrap_or("tar".into());
+    let ok = std::process::Command::new(tar).arg("-xf").arg(&zip).arg("--strip-components").arg("1").arg("-C").arg(&stage).status();
     let _ = std::fs::remove_file(&zip);
     if !ok.is_ok_and(|s| s.success()) {
         let _ = std::fs::remove_dir_all(&stage);
@@ -109,7 +111,8 @@ pub(crate) fn run(dir: PathBuf, exe: String) -> Result<(), String> {
 }
 
 /// Moves every file under `from` to the same place under `to`, over what is there; the running exe `exe` first
-/// steps aside to `OLD_EXE`, and comes back if its new one cannot take its name.
+/// steps aside to `OLD_EXE`, and comes back if its new one cannot take its name. `version.txt` moves last: an
+/// update that fails halfway leaves the old one, and the next start tries again.
 /// shortcut: a file the new build no longer has stays in the folder; a list in the zip if one ever matters.
 pub(crate) fn lay_over(from: &Path, to: &Path, exe: &str) -> Result<(), String> {
     let mut todo = vec![from.to_path_buf()];
@@ -120,6 +123,9 @@ pub(crate) fn lay_over(from: &Path, to: &Path, exe: &str) -> Result<(), String> 
             if src.is_dir() {
                 std::fs::create_dir_all(&dst).map_err(|e| format!("{}: {e}", dst.display()))?;
                 todo.push(src);
+                continue;
+            }
+            if rel.as_os_str() == "version.txt" {
                 continue;
             }
             let running = rel.as_os_str() == exe;
@@ -133,6 +139,10 @@ pub(crate) fn lay_over(from: &Path, to: &Path, exe: &str) -> Result<(), String> 
                 return Err(format!("{}: {e}", dst.display()));
             }
         }
+    }
+    let v = from.join("version.txt");
+    if v.is_file() {
+        std::fs::rename(&v, to.join("version.txt")).map_err(|e| format!("version.txt: {e}"))?;
     }
     Ok(())
 }
@@ -178,6 +188,22 @@ mod tests {
             [read("TechnoApe.exe"), read(OLD_EXE), read("version.txt"), read("data/models/ape.toml"), read("data/added.toml"), read("data/kept.toml")],
             ["new exe", "old exe", "new", "new ape", "added", "kept"]
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// An update that fails halfway keeps the old version.txt, so the next start tries it again.
+    #[test]
+    fn a_failed_update_leaves_the_old_version() {
+        let root = std::env::temp_dir().join(format!("technoape-update-fail-{}", std::process::id()));
+        let (from, to) = (root.join("new"), root.join("game"));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(from.join("data")).unwrap();
+        std::fs::create_dir_all(to.join("data/blocked.toml")).unwrap(); // a folder where the new file goes: it cannot move
+        std::fs::write(from.join("version.txt"), "new").unwrap();
+        std::fs::write(from.join("data/blocked.toml"), "new").unwrap();
+        std::fs::write(to.join("version.txt"), "old").unwrap();
+        assert!(lay_over(&from, &to, "TechnoApe.exe").is_err());
+        assert_eq!(std::fs::read_to_string(to.join("version.txt")).unwrap(), "old");
         let _ = std::fs::remove_dir_all(&root);
     }
 }
