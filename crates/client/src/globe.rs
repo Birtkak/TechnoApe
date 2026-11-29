@@ -86,12 +86,12 @@ const MARS: [[u8; 3]; 11] = [
 /// Some tens of ms: a worker's.
 #[cfg(test)]
 pub fn image(map: &Map, zero: DVec3, size: (usize, usize), cap: f64) -> (Vec<u32>, f64) {
-    picture(map, zero, size, cap, Mode::Terrain, None)
+    picture(map, zero, size, cap, Mode::Terrain, None, None)
 }
 
 /// `image` in a view mode (`Mode`): the same heights and relief, the colours of its field; `sky` the server's air
 /// columns (`weather::Sky::cur`) for the live modes. A data mode leaves the shading to the shader's light on the slopes.
-pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mode, sky: Option<&[engine::weather::Cell]>) -> (Vec<u32>, f64) {
+pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mode, sky: Option<&[engine::weather::Cell]>, dust: Option<&engine::world::Dust>) -> (Vec<u32>, f64) {
     let (w, h) = size;
     let air = if mode.live() { Fields::of(sky) } else { Fields(None) };
     let heights = if mode == Mode::Height { let (lo, hi) = height_range(map); height_stops(lo, hi, !map.crust()) } else { Vec::new() };
@@ -122,7 +122,7 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
             let (c, z) = (cells[k], height[k]);
             if mode != Mode::Terrain {
                 let (lat, lon) = texel_geo(x, y, size);
-                return pack(field_colour(mode, map, c, z, dir(lat, lon, zero), &air, &heights), 1 + ((ground[k] - lo) / span * 254.0).round() as u32);
+                return pack(field_colour(mode, map, c, z, dir(lat, lon, zero), &air, &heights, dust), 1 + ((ground[k] - lo) / span * 254.0).round() as u32);
             }
             let mut rgb = if icy {
                 ICY[(map.biome[c].saturating_sub(engine::bake::icy::PLAIN) as usize).min(3)].map(f32::from)
@@ -207,6 +207,8 @@ pub fn ramp(stops: &[(f32, [f32; 3])], v: f32) -> [f32; 3] {
 
 /// The air at the ground, C (the server's temperature is at sea level, `weather::encode`).
 pub const HEAT: [(f32, [f32; 3]); 7] = [(-40.0, [120.0, 60.0, 160.0]), (-20.0, [50.0, 90.0, 200.0]), (0.0, [170.0, 220.0, 240.0]), (10.0, [110.0, 190.0, 110.0]), (20.0, [235.0, 215.0, 90.0]), (30.0, [235.0, 120.0, 50.0]), (40.0, [150.0, 20.0, 30.0])];
+/// An airless body's ground at the surface, C: the Moon's from its night (about -180) to its noon (about 120).
+pub const DUST_HEAT: [(f32, [f32; 3]); 6] = [(-180.0, [50.0, 30.0, 150.0]), (-120.0, [50.0, 90.0, 200.0]), (-60.0, [120.0, 200.0, 230.0]), (0.0, [110.0, 190.0, 110.0]), (60.0, [235.0, 200.0, 80.0]), (120.0, [200.0, 40.0, 40.0])];
 /// The surface wind's speed, m/s.
 pub const WIND: [(f32, [f32; 3]); 5] = [(0.0, [30.0, 40.0, 70.0]), (2.0, [40.0, 120.0, 150.0]), (5.0, [90.0, 190.0, 110.0]), (9.0, [240.0, 200.0, 70.0]), (15.0, [220.0, 60.0, 90.0])];
 /// Rain and snow, mm an hour; under `RAIN_FROM` the sky's cover over dry ground instead.
@@ -245,12 +247,14 @@ pub fn sky_at(sky: &[engine::weather::Cell], d: DVec3) -> Option<engine::weather
 
 /// The colour of the picture in `mode` at the texel over direction `d`, ground `z` metres over the sea, of cell `c`.
 /// `air` is the live air smoothed over its columns (`Fields`); without it the year's means of the map's climate.
-fn field_colour(mode: Mode, map: &Map, c: usize, z: f32, d: DVec3, air: &Fields, heights: &[(f32, [f32; 3])]) -> [f32; 3] {
+/// `dust`: an airless body's dust now (`World::dust`), its heat in place of the air's.
+fn field_colour(mode: Mode, map: &Map, c: usize, z: f32, d: DVec3, air: &Fields, heights: &[(f32, [f32; 3])], dust: Option<&engine::world::Dust>) -> [f32; 3] {
     let cool = || engine::bake::air::Params::default().cool(z.max(0.0));
     let rgb = match mode {
         Mode::Terrain => unreachable!("the terrain is `image`'s"),
         Mode::Height => return ramp(heights, z),
         Mode::Rock => return rock_at(map, c).map_or(NONE, |r| ROCK[(r as usize).min(8)]),
+        Mode::Heat if dust.is_some() => return ramp(&DUST_HEAT, dust.unwrap().at(d) as f32),
         Mode::Heat => air.get(d, 0).or_else(|| map.climate.as_ref().zip(map.air.as_ref()).map(|(cl, g)| cl.theta_at(g, d))).map_or(NONE, |t| ramp(&HEAT, t - cool())),
         Mode::Wind => air.get(d, 3).zip(air.get(d, 4)).map_or(NONE, |(e, n)| ramp(&WIND, e.hypot(n))),
         Mode::Rain => {
@@ -587,7 +591,7 @@ impl State {
     pub fn ask_with(&mut self, b: usize, map: impl FnOnce() -> Option<std::sync::Arc<Map>> + Send + 'static) {
         if self.slots.get(b).is_some_and(Option::is_some) && !self.asked[b] {
             self.asked[b] = true;
-            self.make(b, Mode::Terrain, None, 0.0, map);
+            self.make(b, Mode::Terrain, None, None, 0.0, map);
         }
     }
     /// Whether body b's picture is to be made again for the mode shown and the air's `stamp` (`weather::Sky::stamp`;
@@ -596,18 +600,18 @@ impl State {
         self.got.get(b).is_some_and(|g| *g) && !self.busy[b] && self.drawn[b] != (self.mode, if self.mode.live() { stamp } else { 0.0 })
     }
     /// Makes body b's picture again in the mode shown (`stale`), from its map and the air's columns then.
-    pub fn redraw(&mut self, b: usize, map: std::sync::Arc<Map>, sky: Option<Vec<engine::weather::Cell>>, stamp: f64) {
+    pub fn redraw(&mut self, b: usize, map: std::sync::Arc<Map>, sky: Option<Vec<engine::weather::Cell>>, dust: Option<engine::world::Dust>, stamp: f64) {
         let mode = self.mode;
-        self.make(b, mode, sky, if mode.live() { stamp } else { 0.0 }, move || Some(map));
+        self.make(b, mode, sky, dust, if mode.live() { stamp } else { 0.0 }, move || Some(map));
     }
-    fn make(&mut self, b: usize, mode: Mode, sky: Option<Vec<engine::weather::Cell>>, stamp: f64, map: impl FnOnce() -> Option<std::sync::Arc<Map>> + Send + 'static) {
+    fn make(&mut self, b: usize, mode: Mode, sky: Option<Vec<engine::weather::Cell>>, dust: Option<engine::world::Dust>, stamp: f64, map: impl FnOnce() -> Option<std::sync::Arc<Map>> + Send + 'static) {
         let Some(Some(slot)) = self.slots.get(b) else { return };
         let (size, zero, cap, tx) = (slot.size, self.zeros[b], self.caps[b], self.pictures.0.clone());
         self.busy[b] = true;
         let _ = std::thread::Builder::new().name("globe picture".into()).spawn(move || {
             // (a map that cannot be had sends nothing, and the body stays busy: it is never asked again, as before)
             if let Some(map) = map() {
-                let _ = tx.send(Made { b, mode, stamp, pic: picture(&map, zero, size, cap, mode, sky.as_deref()), range: height_range(&map), map });
+                let _ = tx.send(Made { b, mode, stamp, pic: picture(&map, zero, size, cap, mode, sky.as_deref(), dust.as_ref()), range: height_range(&map), map });
             }
         });
     }
@@ -1524,7 +1528,7 @@ mod tests {
         let (here, there) = (texel(0.0, 0.0, size), texel(0.0, 180.0, size));
         let terrain = image(&map, DVec3::Y, size, 10.0);
         let rgb = |mode| {
-            let (img, relief) = picture(&map, DVec3::Y, size, 10.0, mode, Some(&sky));
+            let (img, relief) = picture(&map, DVec3::Y, size, 10.0, mode, Some(&sky), None);
             assert_eq!(relief, terrain.1, "{mode:?}: the same relief");
             assert!(img.iter().zip(&terrain.0).all(|(a, b)| a >> 24 == b >> 24), "{mode:?}: the same heights");
             let c = |k: usize| [img[k] & 255, img[k] >> 8 & 255, img[k] >> 16 & 255];
@@ -1542,10 +1546,16 @@ mod tests {
         assert_ne!(shield, ocean, "every province its own colour");
         // Luna keeps no rock field: her provinces come from her kinds
         let luna = Map { version: engine::bake::luna::VERSION, n: 64, m, h: vec![0.0; 6 * 64], biome: vec![engine::bake::luna::HIGHLAND; 6 * 64], ..Map::empty() };
-        let c = picture(&luna, DVec3::Y, size, 10.0, Mode::Rock, None).0[here] & 0xff_ffff;
+        let c = picture(&luna, DVec3::Y, size, 10.0, Mode::Rock, None, None).0[here] & 0xff_ffff;
         assert_eq!(c, pack(ROCK[engine::bake::rock::LUNA_HIGHLAND as usize], 1) & 0xff_ffff, "Luna's highlands in their province's colour");
+        // Luna has no air: her heat is her dust's, hot under the sun and cold on her night side (bugs/2026-11-28_22-41-54)
+        let dust = engine::world::Dust { to_sun: dir(0.0, 0.0, DVec3::Y), sign: 1.0, s: 1361.0, cycle: None };
+        let img = picture(&luna, DVec3::Y, size, 10.0, Mode::Heat, None, Some(&dust)).0;
+        let c = |k: usize| [img[k] & 255, img[k] >> 8 & 255, img[k] >> 16 & 255];
+        let (noon, night) = (c(here), c(there));
+        assert!(noon[0] > noon[2] + 60 && night[2] > night[0] + 60, "Luna's noon red, her night blue: {noon:?} {night:?}");
         // without the server's sky: the year's means where the map has them, a flat grey where it has none
-        let (a, b) = (picture(&map, DVec3::Y, size, 10.0, Mode::Heat, None).0, picture(&map, DVec3::Y, size, 10.0, Mode::Wind, None).0);
+        let (a, b) = (picture(&map, DVec3::Y, size, 10.0, Mode::Heat, None, None).0, picture(&map, DVec3::Y, size, 10.0, Mode::Wind, None, None).0);
         let grey = pack(NONE, 1) & 0xff_ffff;
         assert_eq!((a[here] & 0xff_ffff, b[here] & 0xff_ffff), (grey, grey), "no climate on this map: the grey");
         assert_eq!(sky_at(&sky, dir(0.0, 0.0, DVec3::Y)), Some(sky[2 * 16]), "the column over a place");

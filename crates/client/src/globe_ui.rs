@@ -64,11 +64,14 @@ impl App {
         }
         // the focused body's picture in the mode shown, again as the air's columns land in a live one (Terra's sky alone)
         if self.menu == Some(Menu::Globe) {
-            let stamp = if b == 0 { self.sky.stamp() } else { 0.0 };
+            // an airless body's heat is its dust's under the sun now (bugs/2026-11-28_22-41-54), drawn again every 10 s
+            let dusty = self.globe.mode == globe::Mode::Heat && !self.world.bodies[b].air;
+            let stamp = if b == 0 && !dusty { self.sky.stamp() } else if dusty { (self.world.time / 10.0).floor() } else { 0.0 };
             if self.globe.stale(b, stamp) {
                 if let Some(m) = self.world.bodies[b].map().cloned().or_else(|| self.globe.maps[b].clone()) {
                     let sky = (b == 0 && self.globe.mode.live() && !self.sky.cur.is_empty()).then(|| self.sky.cur.clone());
-                    self.globe.redraw(b, m, sky, stamp);
+                    let dust = dusty.then(|| self.world.dust(b, 0.0, false));
+                    self.globe.redraw(b, m, sky, dust, stamp);
                 }
             }
         }
@@ -298,9 +301,12 @@ impl App {
         let b = g.body;
         let live = b == 0 && !self.sky.cur.is_empty();
         let (lo, hi) = g.range[b];
+        // the rock provinces the legend lists, by id (Rock mode's)
+        let mut ids = 0..0;
         let (title, bar, unit, swatches): (&str, Vec<(f32, [f32; 3])>, &str, Vec<(String, [f32; 3])>) = match g.mode {
             Mode::Terrain => return,
             Mode::Height => ("Height over the sea", globe::height_stops(lo, hi, w.bodies[b].air), "m", Vec::new()),
+            Mode::Heat if !w.bodies[b].air => ("The ground's surface, now", globe::DUST_HEAT.to_vec(), "C", Vec::new()),
             Mode::Heat => (if live { "Air at the ground, now" } else { "Air at the ground, the year's mean" }, globe::HEAT.to_vec(), "C", Vec::new()),
             Mode::Wind => ("Surface wind, now", globe::WIND.to_vec(), "m/s", Vec::new()),
             Mode::Rain => (
@@ -312,18 +318,18 @@ impl App {
             Mode::Rock => {
                 // the provinces the map holds: Terra's six, Luna's three, none (a grey) on the rest
                 let map = w.bodies[b].map().or(g.maps[b].as_ref());
-                let ids = match map {
+                ids = match map {
                     Some(m) if m.version == engine::bake::luna::VERSION => 6..9,
                     Some(m) if !m.rock.is_empty() => 0..6,
                     _ => 0..0,
                 };
-                let names = ids.map(|k| (engine::bake::rock::NAMES[k].to_string(), globe::ROCK[k])).collect::<Vec<_>>();
+                let names = ids.clone().map(|k| (engine::bake::rock::NAMES[k].to_string(), globe::ROCK[k])).collect::<Vec<_>>();
                 let names = if names.is_empty() { vec![("no provinces on this body".to_string(), globe::NONE)] } else { names };
                 ("Rock provinces", Vec::new(), "", names)
             }
         };
         // a live mode with neither the server's air nor the map's year of it
-        let none = g.mode.live() && !live && (g.mode == Mode::Wind || w.bodies[b].map().is_none_or(|m| m.climate.is_none()));
+        let none = g.mode.live() && !live && !(g.mode == Mode::Heat && !w.bodies[b].air) && (g.mode == Mode::Wind || w.bodies[b].map().is_none_or(|m| m.climate.is_none()));
         let rows = if none { 1 } else { usize::from(!bar.is_empty()) + swatches.len().div_ceil(2) };
         let (pw, ph) = (300.0, 40.0 + 34.0 * rows as f32);
         let (x0, y0) = (lw - pw - 24.0, lh - ph - 60.0);
@@ -353,6 +359,30 @@ impl App {
             let c = c.map(|v| v / 255.0);
             p.rect(sx, sy, 14.0, 14.0, [c[0], c[1], c[2], 1.0], 0);
             p.text_px(sx + 20.0, sy + 1.0, name, ink, hud::PX * 0.8);
+        }
+        // the province under the pointer, on its swatch or on the globe, says what it is (bugs/2026-11-28_22-39-00)
+        if ids.is_empty() {
+            return;
+        }
+        let (px, py) = self.pointer;
+        let on_swatch = (0..ids.len()).find(|&k| {
+            let (sx, sy) = (x0 + 12.0 + (k % 2) as f32 * (pw / 2.0 - 6.0), y + (k / 2) as f32 * 34.0);
+            px >= sx && px < sx + pw / 2.0 - 6.0 && py >= sy - 4.0 && py < sy + 22.0
+        });
+        let under = on_swatch.map(|k| ids.start + k).or_else(|| {
+            let map = w.bodies[b].map().or(g.maps[b].as_ref())?;
+            let d = g.pick(b, &g.view, px as f64, py as f64)?;
+            globe::rock_at(map, engine::bake::grid::Grid::bare(map.m as usize, 1.0).locate(d) as usize).map(usize::from)
+        });
+        let Some(prov) = under.and_then(|k| engine::rock::ROCKS.provinces.get(k)).filter(|p| !p.about.is_empty()) else { return };
+        let (tw, step) = (440.0, 8.0 * hud::SMALL + 4.0);
+        let lines = hud::wrap(&prov.about, ((tw - 24.0) / (hud::ADV * hud::SMALL)) as usize);
+        let (tx, bh) = (lw - tw - 24.0, 40.0 + lines.len() as f32 * step);
+        let by = y0 - bh - 8.0;
+        p.rect(tx, by, tw, bh, [0.08, 0.08, 0.11, 0.92], 0);
+        p.text_px(tx + 12.0, by + 10.0, &prov.name, [1.0, 0.85, 0.45, 1.0], hud::PX * 0.8);
+        for (k, l) in lines.iter().enumerate() {
+            p.text_px(tx + 12.0, by + 34.0 + k as f32 * step, l, ink, hud::SMALL);
         }
     }
 

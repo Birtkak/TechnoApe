@@ -64,6 +64,8 @@ struct RawProvince {
     eruption: Option<Eruption>,
     #[serde(default)]
     cliff: f32,
+    #[serde(default)]
+    about: String,
 }
 
 /// How a live chamber of a province erupts (`data/rocks.toml`'s `eruption`, volcanoes.md "Eruptions";
@@ -150,6 +152,9 @@ pub struct Province {
     /// How tall a cliff its coast stands in where it faces the open sea, metres (`cliff`, 0 when not given: the sea
     /// builds a beach; `Body::cliff`, generation 17).
     pub cliff: f32,
+    /// What the province is, a sentence or two of plain geology for the player (`about`; the map's Rock mode shows it
+    /// under the pointer, bugs/2026-11-28_22-39-00).
+    pub about: String,
 }
 
 pub struct Rocks {
@@ -233,7 +238,7 @@ impl Rocks {
             if !(0.0..=60.0).contains(&p.cliff) {
                 return Err(format!("province '{}': a cliff 0..60 m", p.name));
             }
-            provinces.push(Province { name: p.name.clone(), layers, fold: p.fold, heat: p.heat, caves: p.caves, flow, body, chamber: p.chamber, eruption: p.eruption, cliff: p.cliff });
+            provinces.push(Province { name: p.name.clone(), layers, fold: p.fold, heat: p.heat, caves: p.caves, flow, body, chamber: p.chamber, eruption: p.eruption, cliff: p.cliff, about: p.about.clone() });
         }
         let m = &f.mantle;
         let mut mantle: Vec<Deep> = Vec::new();
@@ -340,6 +345,15 @@ mod tests {
         assert_eq!(r.at(basin, -500.0, 0), id("granite"), "the last layer to the bottom");
         assert_eq!(r.at(Rock::NONE, 50.0, 7), 7, "no province: the biome's rock");
         assert!(r.provinces.iter().all(|p| p.layers.iter().all(|l| BLOCKS.solid(l.0))));
+    }
+
+    /// The map tells a player what each province is (bugs/2026-11-28_22-39-00): one or two short sentences each.
+    #[test]
+    fn every_province_says_what_it_is_in_a_sentence_or_two() {
+        for p in &ROCKS.provinces {
+            let n = p.about.matches(". ").count() + usize::from(p.about.ends_with('.'));
+            assert!((1..=2).contains(&n) && p.about.len() <= 220, "province '{}': about is {:?}", p.name, p.about);
+        }
     }
 
     /// Luna's rows (0165-bake-stages): hers by the `body` key, Terra's the home's; her highland anorthosite to the

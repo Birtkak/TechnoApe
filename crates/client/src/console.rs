@@ -11,6 +11,18 @@ use crate::menu::Menu;
 pub(crate) const KEEP: usize = 2000;
 
 static LINES: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
+/// stderr goes to the ring (a double-click): a chat line's own copy there is its log already.
+static CAPTURED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether stderr is kept in the ring.
+pub(crate) fn captured() -> bool {
+    CAPTURED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A line of the game's own (the chat's) into the ring.
+pub(crate) fn push_line(line: String) {
+    push(&mut LINES.lock().unwrap_or_else(|e| e.into_inner()), line);
+}
 
 /// One line into the ring, the oldest out past `KEEP`.
 pub(crate) fn push(ring: &mut VecDeque<String>, line: String) {
@@ -47,6 +59,7 @@ pub(crate) fn attach() {
     for id in [STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
         if unset(id) {
             capture(id);
+            CAPTURED.store(id == STD_ERROR_HANDLE, std::sync::atomic::Ordering::Relaxed);
         }
     }
 }
@@ -93,13 +106,22 @@ impl crate::app::App {
         paint.rect(0.0, 0.0, lw, lh, [0.0, 0.01, 0.03, 0.88], 0);
         let (px, x) = (hud::SMALL, 24.0);
         let step = 8.0 * px + 4.0;
-        let (top, fit) = (24.0 + 2.0 * step, ((lh - 24.0 - 3.0 * step) / step).max(1.0) as usize);
+        let (top, fit) = (24.0 + 2.0 * step, ((lh - 24.0 - 5.0 * step) / step).max(1.0) as usize);
         let up = self.scroll.min(lines.len().saturating_sub(fit));
         let end = lines.len() - up;
-        let head = format!("Console   {} lines{}   The wheel scrolls; F1 or Esc closes.", lines.len(), if up > 0 { format!(", {up} up") } else { String::new() });
+        let head = format!("Console   {} lines{}   Type a command (/help) and Enter; the wheel scrolls; F1 or Esc closes.", lines.len(), if up > 0 { format!(", {up} up") } else { String::new() });
         paint.text_px(x, 24.0, &head, [0.44, 0.83, 1.0, 1.0], px);
         if lines.is_empty() {
             paint.text_px(x, top, "Nothing kept: the output goes to the terminal that started the game.", [0.7, 0.75, 0.8, 1.0], px);
+        }
+        // the command line, the chat's own (`typing`), at the bottom
+        if let Some(t) = &self.typing {
+            let y = lh - 24.0 - step;
+            paint.rect(x - 8.0, y - 6.0, lw - 2.0 * x + 16.0, step + 8.0, [0.1, 0.12, 0.16, 0.95], 0);
+            let room = ((lw - 2.0 * x) / (hud::ADV * px)) as usize;
+            let line = format!("> {t}_");
+            let skip = line.chars().count().saturating_sub(room);
+            paint.text_px(x, y, &line.chars().skip(skip).collect::<String>(), [1.0, 1.0, 1.0, 1.0], px);
         }
         let chars = ((lw - 2.0 * x) / (hud::ADV * px)) as usize;
         for (k, l) in lines[end.saturating_sub(fit)..end].iter().enumerate() {
