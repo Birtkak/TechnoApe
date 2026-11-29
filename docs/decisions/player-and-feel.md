@@ -402,7 +402,7 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
   (the look undressed until then) and put after the model buffer's quads in use; a reload of the models drops them,
   to be made again. The player's own figure (F5, the inventory's picture, the arm in first person) and every other
   player's are drawn dressed.
-- Open: a picture per item in its slot (still its look block's); cloth that hangs or moves; a model per piece
+- Open: cloth that hangs or moves. (Done since: a picture per item in its slot, a painted model per piece by `tools/paint_clothes.py`, seen front-on.)
   made in the Studio instead of boxes from the look's.
 
 ## Death and what it costs

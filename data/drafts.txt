@@ -533,3 +533,23 @@ data/models/bed foot.toml
 data/models/bed foot.png
 data/models/bed head.toml
 data/models/bed head.png
+data/models/fibre cap.toml
+data/models/fibre cap.png
+data/models/fibre shirt.toml
+data/models/fibre shirt.png
+data/models/fibre pants.toml
+data/models/fibre pants.png
+data/models/fibre boots.toml
+data/models/fibre boots.png
+data/models/leather cap.toml
+data/models/leather cap.png
+data/models/leather chestpiece.toml
+data/models/leather chestpiece.png
+data/models/leather pants.toml
+data/models/leather pants.png
+data/models/leather boots.toml
+data/models/leather boots.png
+data/models/hide.toml
+data/models/hide.png
+data/models/leather.toml
+data/models/leather.png

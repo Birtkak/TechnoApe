@@ -593,8 +593,9 @@ pub struct Models {
     rx: Receiver<Vec<Loaded>>,
     /// Dressed looks made on a worker (`dressed`, ADR 0299), the names asked for, and the quads of the model buffer
     /// in use, where the next dressed one goes.
-    dress_tx: std::sync::mpsc::Sender<Loaded>,
-    dress_rx: Receiver<Loaded>,
+    /// (each with the set, `gen`, its look was taken from: one from a set since replaced is dropped)
+    dress_tx: std::sync::mpsc::Sender<(u64, Loaded)>,
+    dress_rx: Receiver<(u64, Loaded)>,
     dressing: std::collections::HashSet<String>,
     used: usize,
     /// data/hand.toml's watcher (ADR 0172): it puts the file in force itself; kept so it runs on.
@@ -840,10 +841,10 @@ impl Models {
         }
         if self.dressing.insert(name) {
             if let Some((base, _)) = self.list.iter().find(|(l, _)| l.name == look && l.paint.is_some()) {
-                let (base, tx) = (base.clone(), self.dress_tx.clone());
+                let (base, tx, gen) = (base.clone(), self.dress_tx.clone(), self.gen);
                 std::thread::spawn(move || {
                     if let Some(l) = dress(&base, wear) {
-                        let _ = tx.send(l);
+                        let _ = tx.send((gen, l));
                     }
                 });
             }
@@ -856,9 +857,9 @@ impl Models {
     pub fn take(&mut self, queue: &wgpu::Queue, buf: &wgpu::Buffer) {
         let set = self.rx.try_iter().last();
         if set.is_none() {
-            for l in self.dress_rx.try_iter().collect::<Vec<_>>() {
+            for (gen, l) in self.dress_rx.try_iter().collect::<Vec<_>>() {
                 let n: usize = l.quads.iter().map(Vec::len).sum();
-                if !self.dressing.contains(&l.name) || self.used + n > MAX_MQUADS {
+                if gen != self.gen || !self.dressing.contains(&l.name) || drawn(&self.list, &l.name).is_some() || self.used + n > MAX_MQUADS {
                     continue;
                 }
                 let mut parts = Vec::new();
