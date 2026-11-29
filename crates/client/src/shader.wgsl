@@ -658,8 +658,11 @@ fn texel_heights(i: VOut) -> vec2f {
     sn.z = stagger((vec2i(floor(i.local.xy - axis(a).xy * sgn * 0.5)) + (c.base.xy >> vec2u(0u))), c.info & 7u);
     let lum = vec3f(0.3, 0.5, 0.2);
     let h0 = dot(texel_a(i.mat, i.dir, cell, tc, f.z, sn).rgb, lum);
-    let hu = dot(texel_a(i.mat, i.dir, cell, tc + vec2f(s.x / TEXELS, 0.0), f.z, sn).rgb, lum);
-    let hv = dot(texel_a(i.mat, i.dir, cell, tc + vec2f(0.0, s.y / TEXELS), f.z, sn).rgb, lum);
+    // a side's neighbour across the layer's height reads its own row (the grass fringe), not the pixel's
+    let tu = tc + vec2f(s.x / TEXELS, 0.0);
+    let tv = tc + vec2f(0.0, s.y / TEXELS);
+    let hu = dot(texel_a(i.mat, i.dir, cell, tu, select(f.z, tu.x, a == 1u), sn).rgb, lum);
+    let hv = dot(texel_a(i.mat, i.dir, cell, tv, select(f.z, tv.y, a == 0u), sn).rgb, lum);
     return vec2f(hu - h0, hv - h0) * s;
 }
 
@@ -690,7 +693,7 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
         let at = tx_point(c.info & 7u, gs, gr);
         lit_at = i.rel + brot(b, at - tx_point(c.info & 7u, gp, gr));
         // the texel's tilt (the look pass): on level 0, near (a texel a light texel), not a plant lit as a mass
-        if ((g.opt.x & 128u) != 0u && k == TEXELS && ((look.info >> 25u) & 1u) == 0u) {
+        if ((g.opt.x & 132u) == 128u && k == TEXELS && ((look.info >> 25u) & 1u) == 0u) {
             let a = i.dir / 2u;
             let h = texel_heights(i);
             // the face's two axes on the warped grid, from the texel's middle a texel along each
