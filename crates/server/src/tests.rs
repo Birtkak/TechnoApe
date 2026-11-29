@@ -4676,6 +4676,40 @@ fn a_creative_player_lights_a_campfire_without_wear_and_a_spectator_cannot() {
     assert_eq!(s.clients[0].slots[k].unwrap().payload, 0, "no wear in creative");
 }
 
+/// The pot still (the developer, 2026-11-29): a pot of water boiled at a lit campfire with plant fibre in the other
+/// input slot makes a damp fibre and gives the clay pot back empty in its slot; the water it held is booked as
+/// removed (the water ledger as it was); the damp fibre, sucked, quenches thirst.
+#[test]
+fn a_pot_of_water_boiled_with_fibre_at_a_campfire_gives_damp_fibre_and_the_pot_back() {
+    use engine::furnace::{FUEL, IN, IN2, OUT};
+    let (mut s, links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    let l = &links[0];
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    l.send(ToServer::Use(at));
+    s.tick();
+    feed(&mut s, l, 0, at, "oak log", 2, FUEL as u16);
+    feed(&mut s, l, 0, at, "plant fibre", 1, IN2 as u16);
+    light(&mut s, l, 0, at, true);
+    // a pot filled at the water: its 8 units in it (set here, so the ledger is read after)
+    s.furnaces.get_mut(&key(at)).unwrap().slots[IN] = Some(items::Stack { payload: 8, ..items::Stack::new(id("pot of water"), 1) });
+    let ledger = s.water_ledger();
+    wait(&mut s, 40.0);
+    let f = furnace_of(&s, at);
+    assert_eq!(f.slots[OUT].map(|o| (o.item, o.n)), Some((id("damp fibre"), 1)), "{:?}", f.slots);
+    assert_eq!(f.slots[IN].map(|o| (o.item, o.payload)), Some((id("clay pot"), 0)), "the pot back, empty");
+    assert!(f.slots[IN2].is_none(), "the fibre taken");
+    assert_eq!(s.water_ledger(), ledger, "the water boiled off is booked");
+    // sucked dry: its thirst
+    let hand = s.clients[0].hand as usize;
+    s.clients[0].slots[hand] = Some(items::Stack::new(id("damp fibre"), 1));
+    s.clients[0].vitals.thirst = 5.0;
+    l.send(ToServer::Eat);
+    s.tick();
+    let q = ITEMS.get(id("damp fibre")).unwrap().quenches as f64;
+    assert!(q > 0.0 && (s.clients[0].vitals.thirst - (5.0 + q)).abs() < 0.1 && s.clients[0].slots[hand].is_none(), "{}", s.clients[0].vitals.thirst);
+}
+
 /// ADR 0251: a cooking fire fed a log burns with nothing in it to cook; the world knows the cell burns (what the
 /// felt temperature's rays see), and forgets it when the fire is out.
 #[test]

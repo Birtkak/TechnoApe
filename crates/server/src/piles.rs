@@ -214,6 +214,18 @@ impl Server {
             }
             return;
         }
+        // the still's damp fibre (2026-11-29): sucked dry, its thirst points (whatever the hunger)
+        if let Some((st, q)) = c.slots[k].and_then(|st| Some((st, ITEMS.get(st.item).map(|d| d.quenches).filter(|q| *q > 0)?))) {
+            if c.creative || c.spectator || c.vitals.dead.is_some() || c.vitals.thirst >= vitals::MAX as f64 {
+                return;
+            }
+            c.slots[k] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
+            c.vitals.thirst = (c.vitals.thirst + q as f64).min(vitals::MAX as f64);
+            c.inv_dirty = true;
+            *self.item_made.entry(st.item).or_default() -= 1;
+            *self.matter_out.entry("eaten").or_default() += mass(st.item);
+            return;
+        }
         let Some(st) = c.slots[k].filter(|_| !c.creative && !c.spectator && c.vitals.dead.is_none() && c.vitals.hunger < vitals::MAX as f64) else { return };
         let Some(feeds) = ITEMS.get(st.item).map(|d| d.feeds).filter(|f| *f > 0) else { return };
         c.slots[k] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });

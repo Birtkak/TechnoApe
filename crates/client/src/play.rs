@@ -631,7 +631,7 @@ impl App {
             }
             "r" if self.drinking => self.drinking = false,
             // a full water pouch in hand drinks from it (bugs/2026-11-29_08-24-27), its mouth and gulp as a meal's
-            "R" if !self.creative && self.inv.get(self.slot).copied().flatten().is_some_and(|s| engine::items::ITEMS.drunk_from(s.item).is_some()) => {
+            "R" if !self.creative && self.inv.get(self.slot).copied().flatten().is_some_and(|s| engine::items::ITEMS.drunk_from(s.item).is_some() || engine::items::ITEMS.get(s.item).is_some_and(|d| d.quenches > 0)) => {
                 self.link.send(ToServer::Eat);
                 self.ate_at = self.start.elapsed().as_secs_f64();
                 self.audio.play("drink", None, 1.0, 1.0, false);

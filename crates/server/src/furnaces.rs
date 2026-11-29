@@ -87,7 +87,12 @@ impl Server {
             };
             let f = self.furnaces.get_mut(&k).unwrap();
             let was = f.burning();
-            for (item, d) in f.step(def, &RECIPES, dt) {
+            // water a work takes in its pot (the still) leaves the world's water as steam: booked as removed
+            let water = |f: &engine::furnace::Furnace| f.slots.iter().flatten().filter(|s| ITEMS.get(s.item).and_then(|d| d.full.as_ref()).is_some_and(|w| w.0 == "water")).map(|s| s.payload as i64).sum::<i64>();
+            let before = water(f);
+            let moved = f.step(def, &RECIPES, dt);
+            self.removed += before - water(f);
+            for (item, d) in moved {
                 *self.item_made.entry(item).or_default() += d;
                 // what burnt and the melts' slag leave the items (lane C's matter)
                 *self.matter_out.entry("fire").or_default() -= d as f64 * engine::recipes::mass(item);
