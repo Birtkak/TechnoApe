@@ -1,39 +1,39 @@
 {
   "stand": {
-    "work_ms": 0.881,
-    "gpu_ms_p50": 3.997,
-    "job_us_avg": 638,
-    "gpu_alloc_mb": 720
+    "work_ms": 1.285,
+    "gpu_ms_p50": 4.248,
+    "job_us_avg": 982,
+    "gpu_alloc_mb": 738
   },
   "fly": {
-    "work_ms": 0.897,
-    "gpu_ms_p50": 3.777,
-    "job_us_avg": 537,
-    "gpu_alloc_mb": 854
+    "work_ms": 1.005,
+    "gpu_ms_p50": 3.768,
+    "job_us_avg": 657,
+    "gpu_alloc_mb": 871
   },
   "orbit": {
-    "work_ms": 0.557,
-    "gpu_ms_p50": 1.59,
-    "job_us_avg": 583,
-    "gpu_alloc_mb": 1296
+    "work_ms": 0.713,
+    "gpu_ms_p50": 1.935,
+    "job_us_avg": 1681,
+    "gpu_alloc_mb": 1315
   },
   "edit": {
-    "work_ms": 1.996,
-    "gpu_ms_p50": 6.372,
-    "job_us_avg": 854,
-    "gpu_alloc_mb": 1165
+    "work_ms": 2.44,
+    "gpu_ms_p50": 6.285,
+    "job_us_avg": 887,
+    "gpu_alloc_mb": 1183
   },
   "sim": {
-    "work_ms": 1.767,
-    "gpu_ms_p50": 6.978,
-    "job_us_avg": 797,
-    "gpu_alloc_mb": 1157,
-    "tick_ms_p99": 13.45
+    "work_ms": 2.309,
+    "gpu_ms_p50": 7.822,
+    "job_us_avg": 846,
+    "gpu_alloc_mb": 1176,
+    "tick_ms_p99": 13.08
   },
   "fx": {
-    "work_ms": 1.283,
-    "gpu_ms_p50": 4.173,
-    "job_us_avg": 604,
-    "gpu_alloc_mb": 721
+    "work_ms": 1.721,
+    "gpu_ms_p50": 4.368,
+    "job_us_avg": 726,
+    "gpu_alloc_mb": 738
   }
 }
