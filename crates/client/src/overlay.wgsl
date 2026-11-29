@@ -60,8 +60,7 @@ fn ghost_vs(@builtin(instance_index) inst: u32, @location(0) pos: vec3f, @locati
 fn ghost_fs(i: GhostOut) -> @location(0) vec4f {
     // the outline of what is aimed at (white from the client, play.rs) is a keyboard's rainbow wave: the hues
     // run along its edges, a whole turn of the wheel every metre, and flow along them a turn every 3 s (it
-    // was 12 s and paler, which read as standing still: bug 2026-11-11_17-38-47); a held dig stays red and a
-    // held place green
+    // was 12 s and paler, which read as standing still: bug 2026-11-11_17-38-47); a held dig stays red
     if (i.colour.a < 0.7 && min(i.colour.r, min(i.colour.g, i.colour.b)) > 0.99) {
         // the Accessibility page's still outline colours (bit 16, ADR 0073) keep the hues where they are
         let h = fract(i.along - select(g.sun.w / 3.0, 0.0, (g.opt.x & 65536u) != 0u));

@@ -184,6 +184,13 @@ grid = ["RS", "SS"]
 key = { R = "plant fibre", S = "stick" }
 out = ["bow drill", 1]
 
+# The torch (bug report 2026-11-29_08-23-23): tinder on a stick, four at a time, by hand.
+[[recipe]]
+name = "torch"
+grid = ["C", "S"]
+key = { C = "tinder", S = "stick" }
+out = ["torch", 4]
+
 # The bloomery (ADR 0284): a row of clay over loose stone, at a workbench.
 [[recipe]]
 name = "bloomery"

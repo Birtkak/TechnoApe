@@ -2158,7 +2158,7 @@ impl App {
         if self.menu == Some(Menu::Inventory) && self.bench_left() {
             self.set_menu(None);
         }
-        // the ghost: red what a held dig takes, green what a held place fills; when nothing is held, white
+        // the ghost: red what a held dig takes, the plain outline what a held place fills; when nothing is held, white
         // around the aimed block, or with the hammer where its shape would go
         let ghost = match (self.held, self.aim) {
             (Some((dig, at, _)), Some((hit, before))) => {
@@ -2177,11 +2177,8 @@ impl App {
         // the guide's time and the hold of its key (ADR 0239)
         self.guide_update();
         let ghost = ghost.filter(|(s, ..)| s.fits(&self.world)).map(|(s, dig, held)| {
-            let colour = match (held, dig) {
-                (false, _) => [255, 255, 255, 150],
-                (true, true) => [255, 90, 60, 230],
-                (true, false) => [110, 255, 120, 230],
-            };
+            // a held place keeps the plain outline (bugs/2026-11-29_08-15-42: the green box was unwanted)
+            let colour = if held && dig { [255, 90, 60, 230] } else { [255, 255, 255, 150] };
             (s, colour)
         });
         // a pick-up a click would take, nothing held: the white outline is on the thing (ADR 0144)

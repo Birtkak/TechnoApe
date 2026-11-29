@@ -55,6 +55,9 @@ pub struct Loaded {
     pub rest: std::sync::OnceLock<Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3])>>,
 }
 
+/// The first-person item in hand drawn this much larger than its size (a figure's in its fist keeps its size).
+const IN_HAND: f64 = 1.5;
+
 impl Loaded {
     /// How it lies in a pile (ADR 0114): its scale (the item's size, a model of painted boxes at its real size
     /// unless its file says, a tool `TOOL_LYING` times), its turn (an item standing taller than it is wide laid
@@ -1100,7 +1103,8 @@ impl Models {
             match h.item {
                 Some(n) => {
                     if let Some(m) = drawn(&self.list, n) {
-                        let s = self.list[m].0.model.item.unwrap_or(engine::models::ITEM_M) as f64;
+                        // first person only, IN_HAND times its size (bugs/2026-11-29_08-13-09: "make items bigger in hand")
+                        let s = self.list[m].0.model.item.unwrap_or(engine::models::ITEM_M) as f64 * IN_HAND;
                         let o = fwd * 0.8 + right * 0.42 - up * 0.36 - (right + up - fwd) * (s * 0.5);
                         let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
                         held = Some((m, inst[m].len()));

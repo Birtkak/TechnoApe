@@ -12,8 +12,9 @@ pub const MAX: u8 = 20;
 /// and each metre of such a fall more costs a point. In speed: points = v^2 / (2 G) - SAFE_FALL, rounded,
 /// with G Terra's pull at the surface (`phys::G`): 10.8 m/s is free, 30 m/s (a 23 m fall) kills from full.
 pub const SAFE_FALL: f64 = 3.0;
-/// Hunger lost per physics step standing: the whole of it in one game day.
-pub const DRAIN: f64 = MAX as f64 / (crate::sky::DAY / phys::DT);
+/// Hunger lost per physics step standing: the whole of it in a game day and a half (was one day; the developer,
+/// 2026-11-29: "make food and water last a bit longer").
+pub const DRAIN: f64 = MAX as f64 / (crate::sky::DAY * 1.5 / phys::DT);
 /// Walking drains this many times as fast; a block dug costs DIG points.
 pub const WALK_DRAIN: f64 = 2.0;
 pub const DIG: f64 = 0.05;
@@ -81,9 +82,9 @@ impl Breath {
         self.left.ceil() as u8
     }
 }
-/// Thirst (ADR 0145, docs/design/needs.md) lost per physics step standing: the whole of it in two thirds of a game day
-/// (1,200 s); it takes hunger's rate (`rate`: a walk twice, a sprint more).
-pub const THIRST_DRAIN: f64 = MAX as f64 / (crate::sky::DAY * 2.0 / 3.0 / phys::DT);
+/// Thirst (ADR 0145, docs/design/needs.md) lost per physics step standing: the whole of it in one game day (1,800 s;
+/// was two thirds, 2026-11-29 as hunger's); it takes hunger's rate (`rate`: a walk twice, a sprint more).
+pub const THIRST_DRAIN: f64 = MAX as f64 / (crate::sky::DAY / phys::DT);
 /// Thirst a step of drinking fresh water gives: empty to full in two seconds.
 pub const DRINK: f64 = MAX as f64 / (2.0 / phys::DT);
 /// The water units (`liquid::U` a cubic metre) a full thirst bar holds: about 2 litres, two thirds of a
@@ -483,15 +484,15 @@ mod tests {
     }
 
     #[test]
-    fn hunger_lasts_a_day_standing_and_half_a_day_walking() {
+    fn hunger_lasts_a_day_and_a_half_standing_and_three_quarters_walking() {
         let day = (crate::sky::DAY / phys::DT) as u32;
         let mut v = Vitals::default();
-        for _ in 0..day / 2 {
+        for _ in 0..day * 3 / 4 {
             v.step(false);
         }
         assert!((v.hunger - 10.0).abs() < 1e-6, "{}", v.hunger);
         let mut w = Vitals::default();
-        for _ in 0..day / 2 {
+        for _ in 0..day * 3 / 4 {
             w.step(true);
         }
         assert!(w.hunger.abs() < 1e-6, "{}", w.hunger);
@@ -595,17 +596,17 @@ mod tests {
         assert_eq!((v.health, v.hunger, v.thirst), (0, h, th), "nothing drains a dead player");
     }
 
-    /// needs.md: thirst lasts two thirds of a day standing (1,200 s), a third walking.
+    /// needs.md: thirst lasts a day standing (1,800 s), half a day walking.
     #[test]
-    fn thirst_lasts_two_thirds_of_a_day_standing_and_a_third_walking() {
+    fn thirst_lasts_a_day_standing_and_half_a_day_walking() {
         let steps = |s: f64| (s / phys::DT).round() as u32;
         let mut v = Vitals::default();
-        for _ in 0..steps(600.0) {
+        for _ in 0..steps(900.0) {
             v.parch(1.0, || "thirst".into());
         }
         assert!((v.thirst - 10.0).abs() < 1e-6, "{}", v.thirst);
         let mut w = Vitals::default();
-        for _ in 0..steps(600.0) {
+        for _ in 0..steps(900.0) {
             w.parch(WALK_DRAIN, || "thirst".into());
         }
         assert!(w.thirst.abs() < 1e-6, "{}", w.thirst);
@@ -650,7 +651,7 @@ mod tests {
             v.parch(1.0, || "thirst".into());
             t += 1;
         }
-        assert!((t as f64 * phys::DT - 1400.0).abs() < 1.0, "dies at {} s", t as f64 * phys::DT);
+        assert!((t as f64 * phys::DT - 2000.0).abs() < 1.0, "dies at {} s", t as f64 * phys::DT);
     }
 
     #[test]

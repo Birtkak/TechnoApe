@@ -23,8 +23,8 @@
 
 | Need | Drains | Low (under 6) | Empty | Filled by |
 |---|---|---|---|---|
-| **Hunger** (built) | a game day standing, half a day walking, a little per block dug | no sprint | health falls to 1, and below once food exists | food: its row says how many points |
-| **Thirst** | two thirds of a day standing, a third walking; half again faster in heat | slower digging | health falls a point per 10 s | drinking |
+| **Hunger** (built) | a day and a half standing, three quarters walking, a little per block dug (was a day, 2026-11-29) | no sprint | health falls to 1, and below once food exists | food: its row says how many points |
+| **Thirst** | a day standing, half a day walking; half again faster in heat (was two thirds, 2026-11-29) | slower digging | health falls a point per 10 s | drinking |
 | **Breath** | 30 s without air | – | health falls a point per second | air: full again in 2 s |
 | **Warmth** | not a bar: a felt temperature against a comfortable band | cold: hunger drains up to twice as fast; heat: thirst does | far outside the band: health falls | fire, shelter, clothes, shade, water |
 
@@ -133,8 +133,8 @@ days: `open-questions.md`'s "thirst twice, food once", with hunger's built rates
 - Each need: its rates in `Vitals::step` as unit tests seen failing first, as hunger's are.
 - **The balance is a test, not a feeling.** Scripted bots on a fixed seed play fixed lives, and the gate
   holds the day each dies or its state at dawn:
-  - an ape that never acts dies of thirst late on the first day (of 30 minutes, ADR 0041: thirst is empty at 1,200 s, health at
-    1,400 s), not sooner;
+  - an ape that never acts dies of thirst late on the first day (of 30 minutes, ADR 0041: thirst is empty at 1,800 s, health at
+    2,000 s; since 2026-11-29, was 1,200 s), not sooner;
   - an ape that only drinks lives through the first night hurt, and starves early on the second day;
   - an ape that drinks, forages and lights a fire reaches the second dawn with full health;
   - an ape fed from all four groups for two days has 22 health at its top and outlasts the plain ape's
