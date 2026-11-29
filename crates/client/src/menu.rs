@@ -1175,6 +1175,7 @@ impl Prebake {
         if todo.iter().all(|(b, seed, k)| b.file_at(*seed, *k, gen).exists()) {
             return None;
         }
+        clear_tmps(std::path::Path::new(engine::bake::DIR), sys::alive);
         let mut cmd = std::process::Command::new(std::env::current_exe().ok()?);
         // (its stdin is this process's to hold: when this one goes, however, the child reads its end and stops)
         cmd.args(&args).arg("bake_only=1").stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
@@ -1235,6 +1236,39 @@ impl Drop for Prebake {
             let _ = c.kill();
         }
     }
+}
+
+/// Deletes the temporary files a bake killed part-way left in `dir` (`<map>.<pid>.tmp`, `bake::write`) whose process
+/// is not `alive`; how many.
+fn clear_tmps(dir: &std::path::Path, alive: impl Fn(u32) -> bool) -> usize {
+    let Ok(files) = std::fs::read_dir(dir) else { return 0 };
+    let mut n = 0;
+    for f in files.flatten() {
+        let name = f.file_name().to_string_lossy().into_owned();
+        // (only a bake's: a map's name, then the pid)
+        let Some(pid) = name.strip_suffix(".tmp").and_then(|r| r.rsplit_once('.')).filter(|(m, _)| m.starts_with("seed-")).and_then(|(_, p)| p.parse::<u32>().ok()) else { continue };
+        if !alive(pid) && std::fs::remove_file(f.path()).is_ok() {
+            n += 1;
+        }
+    }
+    n
+}
+
+/// A bake killed part-way leaves its `<map>.<pid>.tmp`: the next pre-bake's start deletes those whose process is
+/// gone, and keeps a live one's and every map.
+#[test]
+fn a_killed_bakes_temporary_files_are_cleared_and_a_live_ones_kept() {
+    let dir = std::env::temp_dir().join(format!("technoape-tmps-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let names = ["seed-1-planet-768-v15.111.tmp", "seed-1-planet-192-v102.222.tmp", "seed-1-planet-768-v15.map", "notes.tmp"];
+    for n in names {
+        std::fs::write(dir.join(n), b"x").unwrap();
+    }
+    assert_eq!(clear_tmps(&dir, |pid| pid == 222), 1);
+    let left: Vec<bool> = names.iter().map(|n| dir.join(n).exists()).collect();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(left, [false, true, true, true], "the dead one's gone; a live one's, a map and a file of no bake's kept");
+    assert!(sys::alive(std::process::id()) && !sys::alive(0xFFFF_FFF0), "this process lives, no process has that id");
 }
 
 /// `bake_only=1` (the title's pre-bake, `Prebake`): the bodies of the new world the other arguments name, baked and
