@@ -169,10 +169,17 @@ fn atrous(@builtin(global_invocation_id) id: vec3u) {
 // 0098), from a point jittered per pixel. `a_near` gets the share hidden by the clouds nearer than `near` metres
 // alone: the half-resolution pass keeps it for the pixels of its 2x2 that are nearer than the farthest (draft
 // "Clouds at half resolution")
+// Henyey-Greenstein's phase for cos of the angle to the light c, its 4 pi times (1 where scattering is even)
+fn cl_hg(c: f32, g: f32) -> f32 {
+    let k = 1.0 + g * g - 2.0 * g * c;
+    return (1.0 - g * g) / (k * sqrt(k));
+}
+
 fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32>) -> vec4f {
     *a_near = 0.0;
     let sea = u.ctr.w;
     let steps = u.sun_col.w;
+    let vol = steps >= CL_VOL_STEPS;
     if (sea <= 0.0 || steps <= 0.0 || u.cloud.w <= 0.0) { return vec4f(0.0); }
     let m = mat3x3f(u.rot0.xyz, u.rot1.xyz, u.rot2.xyz);
     let o = (-u.ctr.xyz) * m;
@@ -227,7 +234,8 @@ fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32
             let t = s.x + (i + jit) * dt;
             if (an < 0.0 && t > near) { an = 1.0 - tr; }
             let q = o + d * t;
-            let cs = cl_sample(q, sea, wind, u.cloud);
+            var cs: ClS;
+            if (vol) { cs = cl_vol(q, sea, u.cloud); } else { cs = cl_sample(q, sea, wind, u.cloud); }
             if (cs.d <= 0.0) { continue; }
             if (first < 0.0) { first = t; }
             let r = length(q);
@@ -237,9 +245,24 @@ fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32
             // (by the sun's height where the cloud is: from orbit the night side's clouds are dark)
             let mu = dot(up, sd);
             let dayk = smoothstep(-0.2, 0.15, mu);
-            let sun = u.sun_col.rgb * u.sun.w * clamp(mu * 1.5 + 0.6, 0.0, 1.0) * dayk * (0.45 + 0.55 * hf);
+            var sun = u.sun_col.rgb * u.sun.w * clamp(mu * 1.5 + 0.6, 0.0, 1.0) * dayk * (0.45 + 0.55 * hf);
+            var amb = u.sky_amb.rgb * (0.06 + 0.94 * dayk) * (0.55 + 0.45 * hf);
+            if (vol) {
+                // the sun's light through the cloud itself (three samples towards it, 4 to 34 m), scattered
+                // forward (a silver edge looking sunwards) and kept from going black deep inside (a share of
+                // light scattered many times); the sky's light falls off into the base
+                var od = 0.0;
+                if (dayk > 0.0) {
+                    od = cl_vol(q + sd * 4.0, sea, u.cloud).d * 6.0 + cl_vol(q + sd * 12.0, sea, u.cloud).d * 10.0
+                        + cl_vol(q + sd * 26.0, sea, u.cloud).d * 16.0;
+                }
+                let tl = max(exp(-CL_K * od), 0.3 * exp(-CL_K * 0.25 * od));
+                let cg = dot(d, sd);
+                let ph = 0.75 * cl_hg(cg, 0.55) + 0.25 * cl_hg(cg, -0.25);
+                sun = u.sun_col.rgb * u.sun.w * dayk * tl * ph * 2.4;
+                amb = u.sky_amb.rgb * (0.06 + 0.94 * dayk) * (0.35 + 0.65 * smoothstep(0.0, 0.8, hf));
+            }
             let albedo = mix(0.95, 0.32, smoothstep(0.15, 0.75, cs.rain));
-            let amb = u.sky_amb.rgb * (0.06 + 0.94 * dayk) * (0.55 + 0.45 * hf);
             let lit = albedo * (sun + amb + vec3f(0.9, 0.92, 1.0) * u.sky_amb.w);
             let a = 1.0 - exp(-CL_K * dt * min(cs.d, 1.0));
             col += tr * a * lit;

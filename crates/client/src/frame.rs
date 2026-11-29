@@ -1493,7 +1493,7 @@ impl App {
                 b.rot[1],
                 b.rot[2],
                 [sun.x, sun.y, sun.z, eclipse],
-                [sun_light.x, sun_light.y, sun_light.z, [0.0, 12.0, 24.0][self.settings.at(S::Clouds).min(2)]],
+                [sun_light.x, sun_light.y, sun_light.z, [0.0, 12.0, 24.0, 32.0][self.settings.at(S::Clouds).min(3)]],
                 [sky_amb.x, sky_amb.y, sky_amb.z, flash],
                 g.cloud,
                 aurora_post(&self.world, field_scale(&self.args), day * air, if self.shot.is_some() { self.time0 } else { wt }),
