@@ -78,6 +78,9 @@ pub struct Params {
     /// The year's wind from its forces (`air::Params::momentum`, ADR 0264); false: the maps before it (version 14
     /// and older), the bands.
     pub wind_forces: bool,
+    /// The fine cell (metres) and fine erosion steps of a planet of `HUGE_N` columns and more (ADR 0292: half its bake
+    /// was the fine grid); (0.0, 0): the maps before it (version 15 and older), `cell_m` and `fine_iters` on every planet.
+    pub huge: (f64, usize),
 }
 
 impl Params {
@@ -96,9 +99,23 @@ impl Params {
     }
     /// The maps before the wind from its forces (version 14): the bands.
     pub fn before_forces() -> Params {
-        Params { wind_forces: false, ..Params::default() }
+        Params { wind_forces: false, ..Params::before_huge() }
+    }
+    /// The maps before the huge planet's coarser cells (version 15).
+    pub fn before_huge() -> Params {
+        Params { huge: (0.0, 0), ..Params::default() }
+    }
+    /// These parameters as a planet of `n` columns bakes them: `huge` in place of the fine cell and steps on a big one.
+    pub fn on(&self, n: i32) -> Params {
+        match self.huge {
+            (cell, iters) if cell > 0.0 && n >= HUGE_N => Params { cell_m: cell, fine_iters: iters, ..self.clone() },
+            _ => self.clone(),
+        }
     }
 }
+
+/// The smallest planet `Params::huge` bakes: the 8 km one.
+pub const HUGE_N: i32 = 12288;
 
 impl Default for Params {
     fn default() -> Params {
@@ -135,6 +152,7 @@ impl Default for Params {
             rise: (0.6, 1200.0),
             rest_from_air: true,
             wind_forces: true,
+            huge: (12.0, 24),
         }
     }
 }
