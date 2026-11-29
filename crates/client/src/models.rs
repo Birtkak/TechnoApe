@@ -53,6 +53,8 @@ pub struct Loaded {
     pub pictures: [Option<crate::sprite::Sprite>; 2],
     /// Its quads at rest, made the first time a guide's diorama draws it (`guide::model_quads`).
     pub rest: std::sync::OnceLock<Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3])>>,
+    /// A player's look's painting, kept to dress it (`dress`, ADR 0299); none for every other model.
+    pub paint: Option<std::sync::Arc<engine::models::Painting>>,
 }
 
 /// The first-person item in hand drawn this much larger than its size (a figure's in its fist keeps its size).
@@ -122,8 +124,96 @@ impl Loaded {
         if bounds[0].x > bounds[1].x {
             bounds = [Vec3::ZERO; 2];
         }
-        Loaded { name, model, life, quads, scale: 1.0, boxes, bounds, pictures: [None, None], rest: Default::default() }
+        Loaded { name, model, life, quads, scale: 1.0, boxes, bounds, pictures: [None, None], rest: Default::default(), paint: None }
     }
+}
+
+/// The name of look `look` dressed in `wear` (the items in `items::WEAR`'s slots, 0 none): the look itself when
+/// nothing is worn.
+pub fn dressed_name(look: &str, wear: [u16; 4]) -> String {
+    if wear == [0; 4] {
+        return look.to_string();
+    }
+    format!("{look}{DRESSED}{}", wear.map(|w| w.to_string()).join(","))
+}
+/// What a dressed look's name carries after its look's.
+pub const DRESSED: &str = " dressed ";
+
+/// Look `base` dressed in `wear` (ADR 0299): over each part a piece covers, a box a pixel larger on every side
+/// than each of the part's painted boxes, painted in the piece's cloth: the cap over the head's top third, the
+/// shirt or chestpiece over the body and the upper arms, the pants over the thighs and the shins' upper half, the
+/// boots over the shins' lower half (a cap only over the head's boxes that reach its top). The cloths are painted below the look's own painting. None for a look with no
+/// painting kept.
+pub fn dress(base: &Loaded, wear: [u16; 4]) -> Option<Loaded> {
+    let paint = base.paint.as_ref()?;
+    let mut model = base.model.clone();
+    // (part names, the share of each box's height covered: from, to, of its height from the foot)
+    const COVER: [&[(&str, f32, f32)]; 4] = [
+        &[("head", 0.66, 1.0)],
+        &[("body", 0.0, 1.0), ("arm_l", 0.0, 1.0), ("arm_r", 0.0, 1.0)],
+        &[("leg_l", 0.0, 1.0), ("leg_r", 0.0, 1.0), ("shin_l", 0.45, 1.0), ("shin_r", 0.45, 1.0)],
+        &[("shin_l", 0.0, 0.45), ("shin_r", 0.0, 0.45)],
+    ];
+    let mut add: Vec<(usize, engine::models::Bx, [u8; 3], bool)> = Vec::new();
+    for (k, &item) in wear.iter().enumerate().filter(|(_, w)| **w != 0) {
+        let Some(d) = engine::items::ITEMS.get(item) else { continue };
+        let leather = d.name.starts_with("leather");
+        let cloth = if leather { [122, 80, 46] } else { [196, 172, 112] };
+        for &(name, lo, hi) in COVER[k] {
+            let Some(pi) = model.parts.iter().position(|p| p.name == name) else { continue };
+            // a cap only over the boxes that reach the head's top: not the muzzle, not the ears
+            let top = model.parts[pi].boxes.iter().map(|b| b.at[1] + b.size[1] as f32).fold(f32::MIN, f32::max);
+            for b in model.parts[pi].boxes.iter().filter(|b| k != 0 || b.at[1] + b.size[1] as f32 >= top - 1.0) {
+                // a part of a turned box would turn about another middle: whole, or not at all
+                let (lo, hi) = if b.turn != [0.0; 3] { (0.0, 1.0) } else { (lo, hi) };
+                let sy = b.size[1] as f32;
+                let (y0, y1) = ((sy * lo).round(), (sy * hi).round() + if hi >= 1.0 { 1.0 } else { 0.0 });
+                if y1 - y0 < 1.0 {
+                    continue;
+                }
+                let at = [b.at[0] - 1.0, b.at[1] + y0 - if lo <= 0.0 { 1.0 } else { 0.0 }, b.at[2] - 1.0];
+                let size = [b.size[0] + 2, (y1 - y0) as u32 + (lo <= 0.0) as u32, b.size[2] + 2];
+                add.push((pi, engine::models::Bx { at, size, turn: b.turn, uv: [0, 0] }, cloth, leather));
+            }
+        }
+    }
+    if add.is_empty() {
+        return None;
+    }
+    // each new box's net in a strip of its own under the look's painting
+    let w = paint.w.max(add.iter().map(|(_, b, _, _)| 2 * (b.size[0] + b.size[2])).max().unwrap_or(0));
+    let h = paint.h + add.iter().map(|(_, b, _, _)| b.size[2] + b.size[1]).sum::<u32>();
+    let mut px = vec![[0u8; 4]; (w * h) as usize];
+    for y in 0..paint.h {
+        for x in 0..paint.w {
+            px[(y * w + x) as usize] = paint.px[(y * paint.w + x) as usize];
+        }
+    }
+    let mut v = paint.h;
+    for (pi, mut b, cloth, leather) in add {
+        b.uv = [0, v];
+        let (nw, nh) = (2 * (b.size[0] + b.size[2]), b.size[2] + b.size[1]);
+        for y in 0..nh {
+            for x in 0..nw {
+                // fibre woven, every third row darker and a checker of light; leather mottled, its edges stitched
+                let n = ((x.wrapping_mul(73_856_093) ^ y.wrapping_mul(19_349_663) ^ pi as u32 * 83_492_791) >> 4) % 7;
+                let k = if leather {
+                    0.86 + n as f32 * 0.04 - if y == b.size[2] || y + 1 == nh { 0.25 } else { 0.0 }
+                } else {
+                    1.0 - if y % 3 == 2 { 0.18 } else { 0.0 } + if (x + y) % 2 == 0 { 0.05 } else { -0.05 }
+                };
+                let c = cloth.map(|c| (c as f32 * k).clamp(0.0, 255.0) as u8);
+                px[((v + y) * w + x) as usize] = [c[0], c[1], c[2], 255];
+            }
+        }
+        v += nh;
+        model.parts[pi].boxes.push(b);
+    }
+    let painting = engine::models::Painting { w, h, px };
+    let mut l = Loaded::new(dressed_name(&base.name, wear), model, base.life.clone(), Some(&painting));
+    l.scale = base.scale;
+    l.pictures = pictures(&l, Some(&painting));
+    Some(l)
 }
 
 /// What is shown in hand at the lower right (ADR 0115): the item or block by name (drawn when a model has its
@@ -226,6 +316,9 @@ pub fn load_keeping(dir: &std::path::Path, effects: &std::path::Path, sounds: &s
             Ok((model, life, png)) => {
                 let mut l = Loaded::new(name, model, life, png.as_ref());
                 l.pictures = pictures(&l, png.as_ref());
+                if l.name.starts_with(crate::looks::LOOKS) {
+                    l.paint = png.clone().map(std::sync::Arc::new);
+                }
                 kept.insert(l.name.clone(), l.clone());
                 out.push(l);
             }
@@ -498,6 +591,12 @@ struct Run {
 
 pub struct Models {
     rx: Receiver<Vec<Loaded>>,
+    /// Dressed looks made on a worker (`dressed`, ADR 0299), the names asked for, and the quads of the model buffer
+    /// in use, where the next dressed one goes.
+    dress_tx: std::sync::mpsc::Sender<Loaded>,
+    dress_rx: Receiver<Loaded>,
+    dressing: std::collections::HashSet<String>,
+    used: usize,
     /// data/hand.toml's watcher (ADR 0172): it puts the file in force itself; kept so it runs on.
     _hand: Receiver<()>,
     /// `creature=` or the last `/spawn`: whose walk the watcher gives its model at each reading.
@@ -588,8 +687,13 @@ impl Models {
         // reloaded sounds file's new reach is used from the next run)
         let rows = std::fs::read_to_string(crate::audio::rows_file()).ok().and_then(|t| crate::audio::parse(&t).ok());
         let reach = rows.or_else(|| crate::audio::parse(crate::audio::ROWS_TOML).ok()).unwrap_or_default().into_iter().map(|r| (r.name, r.reach)).collect();
+        let (dress_tx, dress_rx) = std::sync::mpsc::channel();
         Models {
             rx,
+            dress_tx,
+            dress_rx,
+            dressing: Default::default(),
+            used: 0,
             _hand: hand,
             creature: spawned,
             list: Vec::new(),
@@ -727,9 +831,48 @@ impl Models {
         drawn(&self.list, name).is_some()
     }
 
-    /// Swaps in the watcher's newest models, if it sent any: one copy of their quads.
+    /// Look `look` dressed in `wear` (ADR 0299): its name when it is made; else asked of a worker once, and the
+    /// look undressed meanwhile (or when it cannot be dressed).
+    pub fn dressed(&mut self, look: &str, wear: [u16; 4]) -> String {
+        let name = dressed_name(look, wear);
+        if name == look || drawn(&self.list, &name).is_some() {
+            return name;
+        }
+        if self.dressing.insert(name) {
+            if let Some((base, _)) = self.list.iter().find(|(l, _)| l.name == look && l.paint.is_some()) {
+                let (base, tx) = (base.clone(), self.dress_tx.clone());
+                std::thread::spawn(move || {
+                    if let Some(l) = dress(&base, wear) {
+                        let _ = tx.send(l);
+                    }
+                });
+            }
+        }
+        look.to_string()
+    }
+
+    /// Swaps in the watcher's newest models, if it sent any: one copy of their quads; and puts the dressed looks
+    /// made since after them (a new set drops them, to be made again from its looks).
     pub fn take(&mut self, queue: &wgpu::Queue, buf: &wgpu::Buffer) {
-        let Some(set) = self.rx.try_iter().last() else { return };
+        let set = self.rx.try_iter().last();
+        if set.is_none() {
+            for l in self.dress_rx.try_iter().collect::<Vec<_>>() {
+                let n: usize = l.quads.iter().map(Vec::len).sum();
+                if !self.dressing.contains(&l.name) || self.used + n > MAX_MQUADS {
+                    continue;
+                }
+                let mut parts = Vec::new();
+                for q in &l.quads {
+                    queue.write_buffer(buf, (self.used * 16) as u64, bytemuck::cast_slice(q));
+                    parts.push((self.used as u32, q.len() as u32));
+                    self.used += q.len();
+                }
+                self.list.push((l, parts));
+            }
+            return;
+        }
+        let set = set.unwrap();
+        self.dressing.clear();
         let mut quads: Vec<[u32; 4]> = Vec::new();
         self.list.clear();
         for l in set {
@@ -749,7 +892,8 @@ impl Models {
         if !quads.is_empty() {
             queue.write_buffer(buf, 0, bytemuck::cast_slice(&quads));
         }
-        self.looks = self.list.iter().map(|l| l.0.name.clone()).filter(|n| n.starts_with(crate::looks::LOOKS)).collect();
+        self.used = quads.len();
+        self.looks = self.list.iter().map(|l| l.0.name.clone()).filter(|n| n.starts_with(crate::looks::LOOKS) && !n.contains(DRESSED)).collect();
         self.looks.sort();
         self.reloaded = true;
         self.gen += 1;
@@ -1390,7 +1534,7 @@ mod tests {
         }
         let (model, life) = parse_life("furnace.toml", &text, &p, &|_| true, &|_| true).unwrap();
         assert_eq!(life.states.iter().find(|s| s.name == "working").unwrap().effects.is_empty(), !effects);
-        Loaded { name: "furnace".into(), model, life, quads: Vec::new(), scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default() }
+        Loaded { name: "furnace".into(), model, life, quads: Vec::new(), scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None }
     }
 
     /// The furnace working on the planet for a second, then `change` done to the models, then 30 s more: the
@@ -1495,7 +1639,7 @@ mod tests {
         let cell = w.block_at(b.spawn * (b.height(b.spawn) + 0.1));
         let mut m = Models::new(&crate::Args([("models".to_string(), "no/such/folder".to_string())].into_iter().collect()));
         let parts = (0..model.parts.len()).map(|_| (0, 1)).collect();
-        m.list = vec![(Loaded { name: "boar".into(), quads: vec![Vec::new(); model.parts.len()], model, life, scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default() }, parts)];
+        m.list = vec![(Loaded { name: "boar".into(), quads: vec![Vec::new(); model.parts.len()], model, life, scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None }, parts)];
         for (bad, why) in [("ape", "no creature 'ape'"), ("boar:fast", "metres a second")] {
             let e = m.spawn_from(bad, row, cell).unwrap_err();
             assert!(e.contains(why), "{bad}: {e}");
@@ -2063,7 +2207,38 @@ want {want:?}");
         let png = painting_of(&model, std::fs::read(dir.join(format!("{name}.png"))).ok(), &pal).unwrap();
         let mut l = Loaded::new(name.into(), model, life, png.as_ref());
         l.pictures = pictures(&l, png.as_ref());
+        // (as `load_keeping` keeps a look's)
+        if name.starts_with(crate::looks::LOOKS) {
+            l.paint = png.map(std::sync::Arc::new);
+        }
         l
+    }
+
+    /// ADR 0299: a look dressed has boxes over the parts each piece covers, a pixel out from the look's own, painted
+    /// in its cloth; nothing worn is no dressing; the cap stays over the head's top, clear of the face.
+    #[test]
+    fn a_look_is_dressed_over_the_parts_its_clothes_cover() {
+        let it = |n: &str| engine::items::ITEMS.named(n).unwrap();
+        let base = shipped("ape chimp brown");
+        assert!(dress(&base, [0; 4]).is_none());
+        let boxes = |l: &Loaded, part: &str| l.model.parts.iter().find(|p| p.name == part).map_or(0, |p| p.boxes.len());
+        let all = dress(&base, [it("fibre cap"), it("leather chestpiece"), it("fibre pants"), it("leather boots")]).unwrap();
+        assert_eq!(all.name, dressed_name(&base.name, [it("fibre cap"), it("leather chestpiece"), it("fibre pants"), it("leather boots")]));
+        for (part, more) in [("body", 1), ("arm_l", 1), ("fore_l", 0), ("leg_r", 1), ("shin_r", 2)] {
+            assert_eq!(boxes(&all, part), boxes(&base, part) * (1 + more), "{part}");
+        }
+        assert!(boxes(&all, "head") > boxes(&base, "head") && boxes(&all, "head") < 2 * boxes(&base, "head"), "the cap leaves the muzzle and ears");
+        assert!(all.quads.iter().map(Vec::len).sum::<usize>() > base.quads.iter().map(Vec::len).sum::<usize>());
+        // the cap: over the head's top, wider than it, its foot above the head's middle
+        let head = |l: &Loaded| l.model.parts.iter().find(|p| p.name == "head").unwrap().boxes.clone();
+        let n = head(&base).len();
+        let (h, cap) = (head(&base)[0].clone(), head(&dress(&base, [it("fibre cap"), 0, 0, 0]).unwrap())[n].clone());
+        assert!(cap.at[1] > h.at[1] + h.size[1] as f32 / 2.0 && cap.at[1] + cap.size[1] as f32 > h.at[1] + h.size[1] as f32 && cap.size[0] == h.size[0] + 2);
+        // and the boots only on the shins' lower part
+        let only_boots = dress(&base, [0, 0, 0, it("fibre boots")]).unwrap();
+        assert_eq!((boxes(&only_boots, "shin_l"), boxes(&only_boots, "head")), (boxes(&base, "shin_l") * 2, boxes(&base, "head")));
+        // its picture for the inventory is made too
+        assert!(all.pictures[1].is_some());
     }
 
     /// ADR 0116: a painted box on a part the walk moves (the deer's front leg) is drawn by that part's pose at

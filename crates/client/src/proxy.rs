@@ -156,7 +156,7 @@ mod tests {
         let up = (feet - c).normalize();
         let cams = [feet + up * 1.6];
         let side = up.any_orthonormal_vector();
-        let other = |id: u32, d: f64| Player { id, name: String::new(), pos: (feet + side * d).to_array(), fwd: side.as_vec3().to_array(), pitch: 0.0, hand: 0 };
+        let other = |id: u32, d: f64| Player { id, name: String::new(), pos: (feet + side * d).to_array(), fwd: side.as_vec3().to_array(), pitch: 0.0, hand: 0, wear: [0; 4] };
         let others = [other(7, 10.0), other(8, PROXY_M + 10.0), other(3, 0.0)];
         let p = near(&w, Some((3, feet, side)), &others, &cams);
         assert_eq!(p.iter().map(|p| p.id).collect::<Vec<_>>(), [3, 7], "me first, the near one, not the far one, me once");

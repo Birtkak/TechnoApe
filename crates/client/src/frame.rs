@@ -1303,7 +1303,7 @@ impl App {
                 let a = k as f64 * 2.399963;
                 let r = 3.0 + (k % 8) as f64;
                 let d = (side * a.cos() + up.cross(side) * a.sin()) * r;
-                engine::net::Player { id: u32::MAX - k as u32, name: String::new(), pos: (p.pos - up * phys::EYE + d).to_array(), fwd: (-d).normalize().as_vec3().to_array(), pitch: 0.0, hand: 0 }
+                engine::net::Player { id: u32::MAX - k as u32, name: String::new(), pos: (p.pos - up * phys::EYE + d).to_array(), fwd: (-d).normalize().as_vec3().to_array(), pitch: 0.0, hand: 0, wear: [0; 4] }
             });
             // (the others where their figures are drawn, eased between the rosters, ADR 0209)
             let at = Instant::now();
@@ -1368,6 +1368,7 @@ impl App {
         };
         let me = self.globe.id;
         let my_name = self.globe.others.iter().find(|o| o.id == me).map_or_else(|| self.args.s("name", "player"), |o| o.name.clone());
+        let mine = std::array::from_fn(|k| self.inv.get(engine::items::WEAR_AT + k).copied().flatten().map_or(0, |s| s.item));
         self.models.look = look(me, &my_name);
         let clock = self.start.elapsed().as_secs_f64();
         let item = |id: u16| (id != 0).then(|| engine::items::ITEMS.name(id).to_string());
@@ -1425,6 +1426,15 @@ impl App {
                 hurt: s.hurt,
                 since: s.hit.map_or(f32::MAX, |h| now.duration_since(h).as_secs_f32()),
             });
+        }
+        // dressed (ADR 0299): this player in its own clothes slots, the others as the roster says
+        let look = self.models.look.clone();
+        self.models.look = self.models.dressed(&look, mine);
+        for f in figures.iter_mut() {
+            let wear = if f.id == me { Some(mine) } else { self.globe.others.iter().find(|o| o.id == f.id).map(|o| o.wear) };
+            if let Some(w) = wear {
+                f.look = self.models.dressed(&f.look, w);
+            }
         }
         self.models.figures = figures;
         let lain = lying(&mut self.corpses, &self.world, &mut self.fx, &self.models.corpse_mids, now);

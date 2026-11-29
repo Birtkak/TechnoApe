@@ -389,6 +389,22 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
 - Open: clothes on the figure (the ape's picture and the world's models); wet clothes and wind; heat (light
   clothes for shade, heavy ones worse in the heat); wear and tear; a creature's own `hide` row.
 
+### Clothes shown on the figure [0299, 2026-11-29]
+- The developer's call: "make it so clothes show".
+- `net::Player` gains `wear: [u16; 4]`, the item in each clothes slot (0 none), sent with the roster as the held
+  item is: once a second and at once on a change (the wire's Player changed: client and server together).
+- The client dresses a look (`models::dress`): over each part a piece covers, a box a pixel out on every side from
+  each of the part's painted boxes, painted in its cloth (fibre a straw weave, leather a mottled brown with stitched
+  edges) in strips under the look's own painting. The cap covers the top third of the head's boxes that reach its
+  top (not the muzzle or ears), the shirt or chestpiece the body and upper arms, the pants the thighs and the shins'
+  upper 55 %, the boots the shins' lower 45 %. Any species' look fits, as the boxes come from its own.
+- A dressed look is a model of its own (`<look> dressed <ids>`), made once on a worker thread when first asked
+  (the look undressed until then) and put after the model buffer's quads in use; a reload of the models drops them,
+  to be made again. The player's own figure (F5, the inventory's picture, the arm in first person) and every other
+  player's are drawn dressed.
+- Open: a picture per item in its slot (still its look block's); cloth that hangs or moves; a model per piece
+  made in the Studio instead of boxes from the look's.
+
 ## Death and what it costs
 
 - At 0 health the server keeps the cause ("ape hit the ground at 24 m/s", "a wall", "a ceiling"), tells everyone in

@@ -329,6 +329,9 @@ pub struct Player {
     /// The item in its hand (its selected slot's; 0 none), sent with the roster once a second (ADR 0117): a
     /// client lights the world from another player's held torch or lamp by it.
     pub hand: u16,
+    /// The clothes it wears (ADR 0299): the item in each of `items::WEAR`'s slots, 0 none; with the roster, so
+    /// its figure is drawn dressed.
+    pub wear: [u16; 4],
 }
 
 /// The download's stage name in `bake::Progress`.
