@@ -149,9 +149,15 @@ impl Furnace {
             self.work += dt;
             // (a whole number of ticks makes the seconds; the sum of f32 steps lands a hair either side)
             if self.work >= w.secs - 1e-3 {
+                let k = if self.slots[IN].is_some_and(|s| s.item == w.input.0) { IN } else { IN2 };
                 for i in std::iter::once(w.input).chain(w.with) {
                     self.take(i);
                     moved.push((i.0, -(i.1 as i64)));
+                }
+                // (the still's pot given back, emptied, where it stood)
+                if let Some(l) = w.leaves.filter(|_| self.slots[k].is_none()) {
+                    self.slots[k] = Some(Stack::new(l, 1));
+                    moved.push((l, 1));
                 }
                 self.slots[OUT] = Some(Stack::new(w.out.0, self.slots[OUT].map_or(0, |o| o.n) + w.out.1));
                 moved.push((w.out.0, w.out.1 as i64));

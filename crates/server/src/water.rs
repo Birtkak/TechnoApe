@@ -364,7 +364,7 @@ impl Server {
                     c.link.send(ToClient::Chat(format!("the {} {why} {}", ITEMS.name(empty), f.name)));
                     return false;
                 };
-                if salt && held.is_some_and(|d| d.holds.is_some()) {
+                if salt && held.is_some_and(|d| d.drink) {
                     c.link.send(ToClient::Chat(format!("the {} takes no salt water", ITEMS.name(empty))));
                     return false;
                 }

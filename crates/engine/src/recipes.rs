@@ -42,6 +42,8 @@ struct WorkRow {
     out: (String, u16),
     heat: f32,
     seconds: f32,
+    /// A melt's input container given back empty in its slot (the clay pot of the still, 2026-11-29).
+    leaves: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -92,6 +94,8 @@ pub struct Work {
     pub out: (u16, u16),
     pub heat: f32,
     pub secs: f32,
+    /// Left in the input's slot when the work takes the last of it (the still's clay pot).
+    pub leaves: Option<u16>,
 }
 
 /// A fuel: one item burns `secs`, its fire heading for `heat` (C).
@@ -442,7 +446,11 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if cast && works.iter().any(|w| w.shape == r.shape && w.input.0 == input.0) {
             return bad("two casts of one shape and input");
         }
-        works.push(Work { name: r.name.clone(), input, with, mould, shape: r.shape.clone(), out, heat: heat(&who, r.heat)?, secs: secs(&who, r.seconds)? });
+        let leaves = r.leaves.as_ref().map(|n| item(&who, n)).transpose()?;
+        if leaves.is_some() && (cast || input.1 != 1 || items.stack(input.0) != 1 || items.get(input.0).and_then(|d| d.full.as_ref()).map(|f| f.1) != leaves) {
+            return bad("leaves only on a melt of one full container, its own empty one");
+        }
+        works.push(Work { name: r.name.clone(), input, with, mould, shape: r.shape.clone(), out, heat: heat(&who, r.heat)?, secs: secs(&who, r.seconds)?, leaves });
     }
     let mut fuels: Vec<Fuel> = Vec::new();
     for r in &f.fuel {
