@@ -8,6 +8,97 @@ pub(crate) const TITLE_ARGS: [&str; 6] = ["run=play", "onscreen=1", "title=1", "
 pub(crate) const WORLDS_SHOWN: usize = 20;
 /// The home server (ADR 0130) the title's Multiplayer joins, as `Join Tower.bat` does (deploy/join.bat).
 pub(crate) const TOWER: &str = "100.124.84.125:7777";
+/// The Tower's web page (deploy/web.py): its first `/log` line is the server's stats, `/version.txt` the deployed build.
+const TOWER_WEB: u16 = 7780;
+
+/// What the title last heard from the Tower.
+pub(crate) struct Tower {
+    pub online: bool,
+    pub players: Option<u32>,
+    /// The deployed commit, the first word of `/version.txt` (deploy.sh: the client and server built from it).
+    pub version: Option<String>,
+}
+
+/// The title's look at the Tower: again every 10 s on its own thread, never on the frame thread (principle 8).
+#[derive(Default)]
+pub(crate) struct TowerProbe {
+    asked: std::cell::Cell<Option<Instant>>,
+    got: Arc<std::sync::Mutex<Option<Tower>>>,
+}
+
+impl TowerProbe {
+    pub(crate) fn row(&self) -> String {
+        if self.asked.get().is_none_or(|t| t.elapsed() > Duration::from_secs(10)) {
+            self.asked.set(Some(Instant::now()));
+            let got = self.got.clone();
+            std::thread::spawn(move || *got.lock().unwrap() = Some(look_at_tower()));
+        }
+        tower_row(self.got.lock().unwrap().as_ref(), gpu::BUILD)
+    }
+}
+
+fn look_at_tower() -> Tower {
+    use std::net::{SocketAddr, TcpStream};
+    let wait = Duration::from_secs(3);
+    let game: SocketAddr = TOWER.parse().expect("TOWER is an ip:port");
+    let web = SocketAddr::new(game.ip(), TOWER_WEB);
+    // the first line of a page's body; HTTP/1.0 so the server closes when done
+    let get = |path: &str| -> Option<String> {
+        use std::io::{BufRead, Write};
+        let mut s = TcpStream::connect_timeout(&web, wait).ok()?;
+        s.set_read_timeout(Some(wait)).ok()?;
+        write!(s, "GET {path} HTTP/1.0\r\nHost: {}\r\n\r\n", web.ip()).ok()?;
+        let mut lines = std::io::BufReader::new(s).lines().map_while(Result::ok);
+        if !lines.next()?.contains(" 200 ") {
+            return None;
+        }
+        lines.skip_while(|l| !l.is_empty()).nth(1)
+    };
+    Tower {
+        online: TcpStream::connect_timeout(&game, wait).is_ok(),
+        players: get("/log").and_then(|l| players_of(&l)),
+        version: get("/version.txt").and_then(|v| v.split_whitespace().next().map(str::to_string)),
+    }
+}
+
+/// The player count in the server's stats line (`{"tick":..,"players":2,..}`).
+pub(crate) fn players_of(line: &str) -> Option<u32> {
+    line.split("\"players\":").nth(1)?.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+}
+
+/// The Multiplayer row: the Tower's state, its players, and whether its build is this one (`build`: gpu::BUILD).
+pub(crate) fn tower_row(t: Option<&Tower>, build: &str) -> String {
+    let state = match t {
+        None => "looking...".to_string(),
+        Some(t) if !t.online => "offline".into(),
+        Some(t) => {
+            let n = t.players.map_or("? players".into(), |n| format!("{n} player{}", if n == 1 { "" } else { "s" }));
+            // two short hashes may differ in length; a build with changes is never the server's
+            let same = |v: &str| !build.contains('+') && v.len() >= 7 && build.len() >= 7 && (build.starts_with(v) || v.starts_with(build));
+            let v = match &t.version {
+                Some(v) if same(v) => "same version".to_string(),
+                Some(_) if build != "unknown" => "other version".to_string(),
+                _ => "version unknown".into(),
+            };
+            format!("online, {n}, {v}")
+        }
+    };
+    format!("Multiplayer   {state}")
+}
+
+#[test]
+fn the_multiplayer_row_says_what_the_tower_is() {
+    assert_eq!(players_of(r#"{"tick":200482,"players":3,"edits":0,"water":{"stored":0}}"#), Some(3));
+    assert_eq!(players_of("Traceback (most recent call last):"), None);
+    let t = |online, players, v: &str| Tower { online, players, version: Some(v.into()).filter(|v: &String| !v.is_empty()) };
+    assert_eq!(tower_row(None, "5e3c4214"), "Multiplayer   looking...");
+    assert_eq!(tower_row(Some(&t(false, Some(2), "5e3c4214")), "5e3c4214"), "Multiplayer   offline");
+    assert_eq!(tower_row(Some(&t(true, Some(1), "5e3c4214")), "5e3c4214"), "Multiplayer   online, 1 player, same version");
+    assert_eq!(tower_row(Some(&t(true, Some(0), "5e3c421")), "5e3c4214"), "Multiplayer   online, 0 players, same version", "short hashes of two lengths");
+    assert_eq!(tower_row(Some(&t(true, None, "5e3c4214")), "5e3c4214+changes"), "Multiplayer   online, ? players, other version");
+    assert_eq!(tower_row(Some(&t(true, Some(4), "aaaa1111")), "5e3c4214"), "Multiplayer   online, 4 players, other version");
+    assert_eq!(tower_row(Some(&t(true, Some(4), "")), "unknown"), "Multiplayer   online, 4 players, version unknown");
+}
 
 /// The planets a new world offers: columns per face edge (3 * 2^k, so every level of detail halves evenly)
 /// and the radius that gives. Luna is 3.7 times smaller (`engine::bodies::columns`: 3328 under the 8 km Terra, ADR 0041).
@@ -391,7 +482,7 @@ impl App {
         let s = &self.settings;
         match self.menu {
             None | Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Console) => Vec::new(),
-            Some(Menu::Title) => vec!["Singleplayer".into(), format!("Multiplayer   Tower {TOWER}"), "Settings".into(), "Quit game".into()],
+            Some(Menu::Title) => vec!["Singleplayer".into(), self.tower.row(), "Settings".into(), "Quit game".into()],
             Some(Menu::Worlds) => {
                 let names = self.worlds.iter().zip(&self.world_notes).map(|(p, n)| format!("{}   {n}", p.trim_start_matches("saves/").trim_end_matches(".sav")));
                 names.chain(["New universe".into(), "Back".into()]).collect()

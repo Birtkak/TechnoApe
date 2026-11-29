@@ -188,6 +188,8 @@ pub(crate) struct App {
     pub(crate) erupt: Option<f64>,
     /// What each world of the Singleplayer list is (seed, size, last played), beside `worlds`.
     pub(crate) world_notes: Vec<String>,
+    /// The title's Multiplayer row: what the Tower last said.
+    pub(crate) tower: menu::TowerProbe,
     pub(crate) new_world: menu::NewWorld,
     /// The slot whose block's name shows over the hotbar, and since when.
     pub(crate) held_name: (usize, Instant),

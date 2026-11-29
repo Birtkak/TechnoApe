@@ -864,6 +864,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         pour_fluid: None,
         erupt,
         world_notes: Vec::new(),
+        tower: Default::default(),
         new_world: Default::default(),
         creative,
         inv: engine::items::ape(),

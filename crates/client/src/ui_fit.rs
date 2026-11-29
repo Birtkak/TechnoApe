@@ -68,7 +68,11 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
     let mut pages: Vec<(&str, Vec<(String, hud::Slider)>)> = (0..PAGES.len())
         .map(|p| (PAGES[p].0, if p == 3 { s.key_rows("") } else { page_rows(p) }.into_iter().map(row_text).chain([("Back".to_string(), None)]).collect()))
         .collect();
-    pages.push((hud::GAME_NAME, ["Singleplayer".to_string(), format!("Multiplayer   Tower {}", crate::menu::TOWER), "Settings".into(), "Quit game".into()].map(|t| (t, None)).to_vec()));
+    pages.push((hud::GAME_NAME, ["Singleplayer".to_string(), {
+        // the longest the row says
+        let t = crate::menu::Tower { online: true, players: Some(12), version: Some("5e3c4214".into()) };
+        crate::menu::tower_row(Some(&t), "abcdef12+changes")
+    }, "Settings".into(), "Quit game".into()].map(|t| (t, None)).to_vec()));
     let rows = crate::play::PLAYTEST.iter().map(|r| r.0).chain([crate::play::METEOR_ROW]).chain(crate::play::COMMAND_ROWS.iter().map(|r| r.0));
     pages.push(("Playtest", rows.map(|t| (t.to_string(), None)).collect()));
     pages.push(("Display", vec![("Keep these display settings".into(), None), ("Go back (15 s)".into(), None)]));
