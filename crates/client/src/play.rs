@@ -1637,9 +1637,9 @@ impl App {
         let seq = self.pred.fresh();
         self.link.send(ToServer::Take { seq, at });
         // a plant cut is heard at the click; the server's delta of it is air to air, which `heard` passes over
-        if self.aim_plant() {
-            self.audio.play("dig.plant", Some(self.world.block_centre(at)), 1.0, 1.0, true);
-        }
+        // (anything else: a pick-up's own sound, bugs/2026-11-29_08-20-15)
+        let sound = if self.aim_plant() { "dig.plant" } else { "pickup" };
+        self.audio.play(sound, Some(self.world.block_centre(at)), 1.0, 1.0, true);
         self.taking = Some((at, seq));
         self.swung(self.start.elapsed().as_secs_f64());
     }
@@ -2243,6 +2243,12 @@ impl App {
             let ages = self.flash.map(|(at, from)| (at.elapsed().as_secs_f32(), from));
             hud::vitals(&mut p, self.vitals, ages, self.start.elapsed().as_secs_f32());
             hud::breath(&mut p, self.breath);
+            rects.extend(p.out);
+        }
+        // a pick-up held: its progress round the crosshair
+        if let Some((_, t0)) = self.picking.filter(|_| !title) {
+            let mut p = hud::Paint::new(lw, lh);
+            hud::ring(&mut p, lw / 2.0, lh / 2.0, 18.0, ((self.start.elapsed().as_secs_f64() - t0) / PICK_HOLD) as f32);
             rects.extend(p.out);
         }
         // the text over it (ADR 0023): F3's numbers, the chat, the bug report's form
