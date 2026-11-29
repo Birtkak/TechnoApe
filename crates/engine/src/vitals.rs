@@ -82,6 +82,45 @@ impl Breath {
         self.left.ceil() as u8
     }
 }
+/// The core body temperature (body temperature, ADR 0296, docs/design/needs.md): C, the server's per player
+/// and not saved (a load starts it at `CORE`, as the breath). The felt temperature at the eye (`World::felt`)
+/// pulls it: outside the band an unclothed ape holds 37 C in (`COMFORT`) it drifts by `CHILL` or `HEAT` a second
+/// for each degree out, and the body pulls it back to `CORE` at `BACK` of the gap a second, so it settles where
+/// the two balance (felt 0 C: about 34.8, felt 45 C: about 40.4). Under `HYPO` or over `STROKE` health goes a
+/// point every `EXPOSE` steps, to death.
+pub const CORE: f64 = 37.0;
+pub const COMFORT: (f64, f64) = (18.0, 32.0);
+pub const CHILL: f64 = 6e-4;
+pub const HEAT: f64 = 1.3e-3;
+pub const BACK: f64 = 0.005;
+pub const HYPO: f64 = 35.0;
+pub const STROKE: f64 = 40.0;
+pub const EXPOSE: u32 = (5.0 / phys::DT) as u32;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Core {
+    pub c: f64,
+    /// Steps since the cold or the heat last cost a point.
+    pub clock: u32,
+}
+
+impl Default for Core {
+    fn default() -> Core {
+        Core { c: CORE, clock: 0 }
+    }
+}
+
+impl Core {
+    /// The core's change a second at felt temperature `felt` C.
+    pub fn rate(&self, felt: f64) -> f64 {
+        let out = if felt < COMFORT.0 { -CHILL * (COMFORT.0 - felt) } else if felt > COMFORT.1 { HEAT * (felt - COMFORT.1) } else { 0.0 };
+        out + BACK * (CORE - self.c)
+    }
+    /// What the HUD shows: tenths of a degree.
+    pub fn shown(&self) -> i16 {
+        (self.c * 10.0).round() as i16
+    }
+}
 /// Thirst (ADR 0145, docs/design/needs.md) lost per physics step standing: the whole of it in one game day (1,800 s;
 /// was two thirds, 2026-11-29 as hunger's); it takes hunger's rate (`rate`: a walk twice, a sprint more).
 pub const THIRST_DRAIN: f64 = MAX as f64 / (crate::sky::DAY / phys::DT);
@@ -261,6 +300,27 @@ impl Vitals {
         hit && self.hurt(1, || c.death(name))
     }
 
+    /// One step of core temperature `k` at felt `felt` C (None: not yet worked out, it holds); out of
+    /// `HYPO`..`STROKE` a point of health goes every `EXPOSE` steps, to death by the cold or the heat of `name`.
+    /// True when that killed.
+    pub fn expose(&mut self, k: &mut Core, felt: Option<f64>, name: &str) -> bool {
+        let Some(felt) = felt.filter(|_| self.dead.is_none()) else { return false };
+        k.c = (k.c + k.rate(felt) * phys::DT).clamp(20.0, 45.0);
+        let cause = if k.c < HYPO {
+            "froze to death"
+        } else if k.c > STROKE {
+            "died of heat stroke"
+        } else {
+            k.clock = 0;
+            return false;
+        };
+        k.clock += 1;
+        k.clock >= EXPOSE && {
+            k.clock = 0;
+            self.hurt(1, || format!("{name} {cause}"))
+        }
+    }
+
     /// What the HUD shows: health, and hunger and thirst in whole points (a point started counts).
     pub fn shown(&self) -> (u8, u8, u8) {
         (self.health, self.hunger.ceil() as u8, self.thirst.ceil() as u8)
@@ -326,6 +386,42 @@ pub fn wake_at(w: &crate::world::World, bed: crate::world::Block) -> DVec3 {
 mod tests {
     use super::*;
     use crate::world::World;
+
+    #[test]
+    fn the_core_settles_where_the_cold_and_the_body_balance_and_hurts_past_hypothermia() {
+        let settle = |felt: f64| {
+            let (mut v, mut k) = (Vitals::default(), Core::default());
+            for _ in 0..(1200.0 / phys::DT) as usize {
+                v.expose(&mut k, Some(felt), "ape");
+            }
+            (k.c, v)
+        };
+        // in the band it holds 37
+        assert!((settle(25.0).0 - CORE).abs() < 1e-9);
+        // a cool night settles cold but harmless; freezing goes under HYPO and hurts
+        let (c10, v10) = settle(10.0);
+        assert!(c10 > HYPO && c10 < 36.5, "{c10}");
+        assert!((c10 - (CORE - CHILL * 8.0 / BACK)).abs() < 0.01, "{c10}");
+        assert_eq!(v10.health, MAX);
+        let (c0, v0) = settle(0.0);
+        assert!(c0 < HYPO, "{c0}");
+        assert_eq!(v0.dead.as_deref(), Some("ape froze to death"));
+        // and too hot, heat stroke kills
+        let (c50, v50) = settle(50.0);
+        assert!(c50 > STROKE, "{c50}");
+        assert_eq!(v50.dead.as_deref(), Some("ape died of heat stroke"));
+        // it moves slowly: a minute at -10 C takes off a degree or so
+        let (mut v, mut k) = (Vitals::default(), Core::default());
+        for _ in 0..(60.0 / phys::DT) as usize {
+            v.expose(&mut k, Some(-10.0), "ape");
+        }
+        assert!(k.c < CORE - 0.5 && k.c > CORE - 1.5, "{}", k.c);
+        // a felt not yet known holds it
+        let was = k.c;
+        v.expose(&mut k, None, "ape");
+        assert_eq!(k.c, was);
+    }
+
 
     #[test]
     fn a_bed_of_leaves_beside_a_fire_is_a_sleeping_place() {

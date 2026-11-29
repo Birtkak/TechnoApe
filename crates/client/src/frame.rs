@@ -565,8 +565,9 @@ impl App {
                         }
                     }
                 }
-                Recv::Msg(ToClient::Vitals { health, hunger, thirst, breath, dead }) => {
+                Recv::Msg(ToClient::Vitals { health, hunger, thirst, breath, dead, core }) => {
                     self.breath = breath;
+                    self.core_in(core);
                     self.vitals_in(health, hunger, thirst, dead)
                 },
                 Recv::Msg(ToClient::Water(v)) => {

@@ -173,8 +173,8 @@ pub enum ToClient {
     Chat(String),
     /// This player's health, hunger, thirst and breath, 0 to `vitals::MAX` (ADR 0040, 0145, draft breath; the
     /// HUD shows breath only under MAX), and how it died while it is dead; sent on join and when what the HUD
-    /// shows changes.
-    Vitals { health: u8, hunger: u8, thirst: u8, breath: u8, dead: Option<String> },
+    /// shows changes; `core` the core body temperature in tenths of a degree C (ADR 0296).
+    Vitals { health: u8, hunger: u8, thirst: u8, breath: u8, dead: Option<String>, core: i16 },
     /// Another player's dig (ADR 0034): the shape, the share of it done when this was sent and the share it
     /// gains a second (the client runs the cracks on from those), or none when it stopped or finished.
     Digging { id: u32, at: Option<(Shape, f32, f32)> },
