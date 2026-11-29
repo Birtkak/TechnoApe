@@ -11,7 +11,7 @@ STATUS = [""]
 STATUS_AT = [0.0]  # when the stats line last came: none for 15 s is a server that stalled or is still baking
 STARTED = time.time()
 ZIP = os.environ.get("CLIENT_ZIP", "/data/client/TechnoApe.zip")
-# a friends' build compares version.txt with its own at its start and takes the zip when they differ (ADR 0296)
+# a friends' build compares version.txt with its own at its start and takes the zip when they differ (ADR 0297)
 FILES = {"/TechnoApe.zip": ZIP, "/version.txt": os.path.join(os.path.dirname(ZIP), "version.txt")}
 PAGE = """<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>TechnoApe &middot; Tower</title>

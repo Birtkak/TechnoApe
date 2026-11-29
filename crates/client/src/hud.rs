@@ -1350,6 +1350,65 @@ pub fn breath(p: &mut Paint, value: u8) {
     p.text(x + pw - 8.0 - text_width(&n), y0 + 9.0, &n, [1.0, 1.0, 1.0, 0.9]);
     brackets(p, [x - 3.0, y0 - 3.0, pw + 6.0, VITALS_H + 6.0], 7.0, value <= 4, if value <= 4 { WARN } else { CYAN });
 }
+/// The core body temperature's gauge (ADR 0296; like Tough As Nails' thermometer, the developer 2026-11-29): a
+/// pane centred over the vitals' panes, a thermometer sign in the colour of the band the core is in, the five bands
+/// from icy to hot (`CORE_BANDS`) along a track from `CORE_SPAN.0` to `.1` C with a needle at the core, its value
+/// and an arrow the way it last went. Past hypothermia or heat stroke (where health goes) it pulses and warns.
+pub fn core(p: &mut Paint, (tenths, trend): (i16, i8), t: f32) {
+    use engine::vitals::{HYPO, STROKE};
+    let c = tenths as f32 / 10.0;
+    let (pw, ph) = (256.0, VITALS_H);
+    let (x, y0) = (p.w / 2.0 - pw / 2.0, p.h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H - 2.0 * (VITALS_H + 8.0));
+    glass(p, x, y0, pw, ph);
+    let band = CORE_BANDS.iter().find(|b| c < b.0).unwrap_or(&CORE_BANDS[CORE_BANDS.len() - 1]).1;
+    let danger = c < HYPO as f32 || c > STROKE as f32;
+    let pulse = if danger { 0.55 + 0.45 * (0.5 + 0.5 * (t * std::f32::consts::TAU / 0.8).sin()) } else { 1.0 };
+    let lit = [band[0], band[1], band[2], pulse];
+    // the thermometer: a stem and its bulb, filled to the core's place on the span
+    let (sx, sy) = (x + 12.0, y0 + 4.0);
+    p.rect(sx, sy, 6.0, 18.0, [0.10, 0.14, 0.19, 0.9], 0);
+    let f = ((c - CORE_SPAN.0) / (CORE_SPAN.1 - CORE_SPAN.0)).clamp(0.0, 1.0);
+    p.rect(sx + 1.0, sy + 1.0 + 16.0 * (1.0 - f), 4.0, 16.0 * f + 1.0, lit, 0);
+    p.rect(sx - 3.0, sy + 17.0, 12.0, 10.0, lit, 0);
+    p.rect(sx - 2.0, sy + 18.0, 4.0, 3.0, [1.0, 1.0, 1.0, 0.35 * pulse], 0);
+    // the bands along the track, the needle at the core
+    let (tx, track, by, bh) = (x + 34.0, 116.0, y0 + 11.0, 10.0);
+    let at = |v: f32| tx + track * ((v - CORE_SPAN.0) / (CORE_SPAN.1 - CORE_SPAN.0)).clamp(0.0, 1.0);
+    let mut from = CORE_SPAN.0;
+    for &(to, col) in &CORE_BANDS {
+        let to = to.min(CORE_SPAN.1);
+        p.rect(at(from), by, at(to) - at(from), bh, [col[0] * 0.85, col[1] * 0.85, col[2] * 0.85, 0.95], 0);
+        from = to;
+    }
+    p.rect(tx, by, track, 2.0, [1.0, 1.0, 1.0, 0.25], 0);
+    let nx = at(c);
+    p.rect(nx - 2.0, by - 5.0, 4.0, bh + 10.0, [0.0, 0.0, 0.0, 0.8], 0);
+    p.rect(nx - 1.0, by - 4.0, 2.0, bh + 8.0, [1.0, 1.0, 1.0, pulse], 0);
+    // its value, and the arrow the way it goes
+    let n = format!("{c:.1} °C");
+    p.text(tx + track + 8.0, y0 + 9.0, &n, [1.0, 1.0, 1.0, 0.9]);
+    let ax = x + pw - 16.0;
+    for k in 0..4 {
+        let (w, dy) = (2.0 * k as f32 + 2.0, k as f32 * 2.0);
+        let y = match trend {
+            1 => y0 + 11.0 + dy,
+            -1 => y0 + 19.0 - dy,
+            _ => continue,
+        };
+        p.rect(ax + 4.0 - w / 2.0, y, w, 2.0, if trend > 0 { [1.0, 0.55, 0.3, 0.9] } else { [0.5, 0.75, 1.0, 0.9] }, 0);
+    }
+    brackets(p, [x - 3.0, y0 - 3.0, pw + 6.0, ph + 6.0], 7.0, danger, if danger { WARN } else { CYAN });
+}
+/// The core gauge's span, C, and its bands' upper ends and colours: icy (hypothermia, it hurts), cold, neutral,
+/// warm, hot (heat stroke, it hurts).
+pub const CORE_SPAN: (f32, f32) = (34.0, 41.0);
+pub const CORE_BANDS: [(f32, [f32; 3]); 5] = [
+    (engine::vitals::HYPO as f32, [0.25, 0.45, 1.0]),
+    (36.5, [0.55, 0.85, 1.0]),
+    (37.5, [0.36, 0.95, 0.62]),
+    (engine::vitals::STROKE as f32, [1.0, 0.65, 0.25]),
+    (f32::INFINITY, [1.0, 0.2, 0.15]),
+];
 /// The breath bar's colour.
 pub const BREATH: [f32; 4] = [0.75, 0.92, 1.0, 1.0];
 /// A sign's side, in pixels.
@@ -1572,6 +1631,26 @@ pub(crate) mod tests {
         let mut q = Paint::new(1280.0, 720.0);
         vitals(&mut q, (20, 20, 0), [(10.0, 0); 3], 0.3);
         assert!(n(&q.out, WARN) >= 4 + 8, "{}", n(&q.out, WARN));
+    }
+
+    #[test]
+    fn the_core_gauge_sits_over_the_vitals_and_warns_only_past_hypothermia_or_heat_stroke() {
+        let draw = |c: i16| {
+            let mut p = Paint::new(1920.0, 1080.0);
+            core(&mut p, (c, 0), 0.0);
+            p.out
+        };
+        let warned = |c: i16| draw(c).iter().any(|q| q.colour == WARN);
+        assert!(!warned(370) && !warned(355) && !warned(395));
+        assert!(warned(340) && warned(405));
+        // centred, above the thirst pane's row
+        let q = draw(370);
+        let (l, r) = q.iter().fold((f32::MAX, f32::MIN), |(l, r), q| (l.min(q.xy[0]), r.max(q.xy[2])));
+        assert!(((l + r) / 2.0).abs() < 0.01, "{l} {r}");
+        let mut v = Paint::new(1920.0, 1080.0);
+        vitals(&mut v, (20, 20, 20), [(10.0, 0); 3], 0.3);
+        let thirst_top = v.out.iter().map(|q| q.xy[3]).fold(f32::MIN, f32::max);
+        assert!(q.iter().all(|q| q.xy[1] >= thirst_top), "over the thirst pane");
     }
 
     #[test]

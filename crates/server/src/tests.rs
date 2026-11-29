@@ -4065,6 +4065,37 @@ fn a_player_eats_the_food_in_hand_one_at_a_time() {
     assert_eq!(eat(&mut s).1, 3, "the dead eat nothing");
 }
 
+/// ADR 0296: the server works the felt temperature out at a survival player's eye, the core body temperature
+/// follows it and the client is told; a core under hypothermia takes health; creative holds it at 37.
+#[test]
+fn the_core_body_temperature_follows_the_felt_and_hypothermia_hurts() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Input(Input::default()));
+    for _ in 0..(3.0 * TICK_HZ) as u32 {
+        s.tick();
+    }
+    let felt = s.clients[0].felt.expect("worked out within AIR_EVERY ticks");
+    assert!((-60.0..60.0).contains(&felt), "{felt}");
+    let rate = s.clients[0].core.rate(felt);
+    let was = s.clients[0].core.c;
+    s.tick();
+    let moved = (s.clients[0].core.c - was) * TICK_HZ;
+    assert!((moved - rate).abs() < 0.05, "the core moves at its rate: {moved} {rate}");
+    s.clients[0].core.c = 33.0;
+    drain(l);
+    for _ in 0..(6.0 * TICK_HZ) as u32 {
+        s.tick();
+    }
+    assert!(s.clients[0].vitals.health < vitals::MAX, "hypothermia hurts");
+    let told: Vec<i16> = drain(l).iter().filter_map(|m| if let ToClient::Vitals { core, .. } = m { Some(*core) } else { None }).collect();
+    assert!(told.first().is_some_and(|c| (330..=340).contains(c)), "the client is told: {told:?}");
+    s.clients[0].creative = true;
+    s.tick();
+    assert_eq!(s.clients[0].core, vitals::Core::default(), "creative holds it");
+}
+
 /// needs.md step 1: the use button held on fresh water within reach fills thirst in two seconds and the
 /// client is told; held on the sea (salt), on water out of reach, or let go, it gives nothing.
 #[test]

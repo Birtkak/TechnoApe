@@ -341,12 +341,16 @@ struct Client {
     was: DVec3,
     /// The breath (draft breath: buried, under water, above the air; not saved: a load starts it anew, ADR 0079).
     breath: vitals::Breath,
+    /// The core body temperature (ADR 0296; not saved, as the breath) and the felt temperature at the eye that
+    /// moves it, worked out every `net::AIR_EVERY` ticks.
+    core: vitals::Core,
+    felt: Option<f64>,
     /// Steps the feet have been in the liquid metal sea since it last took a point (not saved).
     burn: u32,
     /// Its death mark and sleeping place (draft death's cost), saved; what its client was last told of them.
     marks: save::Marks,
     sent_marks: (Option<Block>, Option<Block>),
-    sent: Option<((u8, u8, u8), u8, bool)>,
+    sent: Option<((u8, u8, u8), u8, bool, i16)>,
     /// The water cell the use button is held on (`ToServer::Drink`) and whether it holds fresh water, judged
     /// once when the cell comes (`Server::hold_drink`); not saved, let go on death.
     drink: Option<(Block, bool)>,

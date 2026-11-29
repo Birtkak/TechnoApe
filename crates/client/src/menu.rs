@@ -6,7 +6,7 @@ use super::*;
 pub(crate) const TITLE_ARGS: [&str; 6] = ["run=play", "onscreen=1", "title=1", "save=0", "record=0", "planet=768"];
 /// shortcut: the title lists the newest six saves; a scrolling list when there are more.
 pub(crate) const WORLDS_SHOWN: usize = 20;
-/// The home server (ADR 0130) the title's Multiplayer joins; its page hands out the friends' build (`update`, ADR 0296).
+/// The home server (ADR 0130) the title's Multiplayer joins; its page hands out the friends' build (`update`, ADR 0297).
 pub(crate) const TOWER: &str = "100.124.84.125:7777";
 /// The Tower's web page (deploy/web.py): its first `/log` line is the server's stats, `/version.txt` the deployed build.
 pub(crate) const TOWER_WEB: u16 = 7780;

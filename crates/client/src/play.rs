@@ -1183,6 +1183,13 @@ impl App {
         }
     }
 
+    /// The server's core body temperature (ADR 0296), tenths of a degree, and which way it went.
+    pub(crate) fn core_in(&mut self, core: i16) {
+        if core != self.core.0 {
+            self.core = (core, (core - self.core.0).signum() as i8);
+        }
+    }
+
     /// The server's health and hunger for this player (ADR 0040): a drop flashes and health's is heard;
     /// death opens the death screen, the respawn closes it.
     pub(crate) fn vitals_in(&mut self, health: u8, hunger: u8, thirst: u8, dead: Option<String>) {
@@ -2281,6 +2288,7 @@ impl App {
             let ages = self.flash.map(|(at, from)| (at.elapsed().as_secs_f32(), from));
             hud::vitals(&mut p, self.vitals, ages, self.start.elapsed().as_secs_f32());
             hud::breath(&mut p, self.breath);
+            hud::core(&mut p, self.core, self.start.elapsed().as_secs_f32());
             rects.extend(p.out);
         }
         // a pick-up held: its progress round the crosshair

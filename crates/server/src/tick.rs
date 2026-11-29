@@ -130,6 +130,8 @@ impl Server {
                 inv_dirty: true,
                 vitals: Vitals::default(),
                 breath: vitals::Breath::default(),
+                core: vitals::Core::default(),
+                felt: None,
                 burn: 0,
                 marks: save::Marks::default(),
                 sent_marks: (None, None),
@@ -369,6 +371,7 @@ impl Server {
                             self.put(i, p, DVec3::X);
                             self.clients[i].vitals = Vitals::default();
                             (self.clients[i].breath, self.clients[i].drink) = (vitals::Breath::default(), None);
+                            self.clients[i].core = vitals::Core::default();
                         }
                     }
                     Recv::Msg(ToServer::Dig(at)) => self.dig(i, at),
@@ -858,7 +861,19 @@ impl Server {
         }
         lap.mark("far");
         self.learn();
-        for c in &mut self.clients {
+        for (i, c) in self.clients.iter_mut().enumerate() {
+            // the felt temperature at the eye every AIR_EVERY ticks, the players spread over them (ADR 0296): all
+            // its rays at once, the live air's temperature there on Terra
+            // (a spectator's body is not out there: it comes back at 37; the dead and creative need none)
+            if c.spectator {
+                (c.core, c.felt) = (vitals::Core::default(), None);
+            } else if !c.creative && c.vitals.dead.is_none() && (self.tick + i as u64).is_multiple_of(engine::net::AIR_EVERY) {
+                let eye = c.phys.pos + phys::up(&self.world, c.phys.pos) * phys::EYE;
+                let b = &self.world.bodies[0];
+                let rel = c.phys.pos - b.centre;
+                let live = self.weather.as_ref().filter(|_| self.world.frame_at(c.phys.pos) == 0 && rel.length() > 0.0).map(|w| w.here(rel.normalize(), b.over_sea(c.phys.pos).unwrap_or(0.0)).temp as f64);
+                c.felt = Some(self.world.felt(eye, live).temp);
+            }
             for (seq, ok) in c.done.drain(..) {
                 c.link.send(ToClient::Done { seq, ok });
             }
@@ -874,10 +889,10 @@ impl Server {
                     c.link.send(ToClient::Air(self.force.map_or(h, |f| f.here(h, w.view().theta[w.column(d)]))));
                 }
             }
-            let shown = (c.vitals.shown(), c.breath.shown(), c.vitals.dead.is_some());
+            let shown = (c.vitals.shown(), c.breath.shown(), c.vitals.dead.is_some(), c.core.shown());
             if c.sent != Some(shown) {
                 c.sent = Some(shown);
-                c.link.send(ToClient::Vitals { health: shown.0 .0, hunger: shown.0 .1, thirst: shown.0 .2, breath: shown.1, dead: c.vitals.dead.clone() });
+                c.link.send(ToClient::Vitals { health: shown.0 .0, hunger: shown.0 .1, thirst: shown.0 .2, breath: shown.1, dead: c.vitals.dead.clone(), core: shown.3 });
             }
             // the death mark goes with its piles (needs.md): a cell emptied leaves it at once, so a pile laid there
             // later does not keep it; `resettle` moves the cells with the piles
@@ -1150,7 +1165,7 @@ fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, s
     let (now, hit) = vitals::impact(c.was, before, &c.phys, phys::DT);
     c.was = now;
     if c.creative {
-        c.breath = vitals::Breath::default();
+        (c.breath, c.core, c.felt) = (vitals::Breath::default(), vitals::Core::default(), None);
         return;
     }
     let name = if c.player.name.is_empty() { "?" } else { c.player.name.as_str() };
@@ -1167,6 +1182,10 @@ fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, s
         None
     };
     if c.vitals.smother(&mut c.breath, under, name) {
+        deaths.extend(c.vitals.dead.clone());
+    }
+    // the core body temperature, pulled by the felt one (ADR 0296)
+    if c.vitals.expose(&mut c.core, c.felt, name) {
         deaths.extend(c.vitals.dead.clone());
     }
     // feet in a layer-0 cell open down to the liquid metal sea burn (draft the metal sea), and feet in lava (a

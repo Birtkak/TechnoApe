@@ -365,7 +365,7 @@ impl Bot {
                 Recv::Msg(ToClient::Digging { .. } | ToClient::Map { .. } | ToClient::Piles(_) | ToClient::Taken(_)) => {}
                 // a bot that dies respawns at once (ADR 0040); it builds in creative, so only a switch to
                 // survival can get it there
-                Recv::Msg(ToClient::Vitals { health, hunger, thirst, breath, dead }) => {
+                Recv::Msg(ToClient::Vitals { health, hunger, thirst, breath, dead, .. }) => {
                     self.vitals = (health, hunger, thirst, breath);
                     if dead.is_some() {
                         self.link.send(ToServer::Respawn);

@@ -354,6 +354,22 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
 - Open: the drunk water comes back only as the ape's need; sweat, breath and urine as water to the air and ground
   (the water cycle's own) are not built.
 
+### Body temperature: a core that follows the felt one, on a gauge [0296, 2026-11-29]
+- The developer's call: a body temperature like Tough As Nails', a gauge over the hotbar and harm at the extremes.
+- `vitals::Core` is the server's per survival player, not saved (a load starts it at 37 C, as the breath). The server
+  works out the felt temperature at the eye (`World::felt`, all rays) every `net::AIR_EVERY` ticks, the players
+  spread over them; each physics step the core moves by `CHILL` 8e-4 C/s a degree under needs.md's bare band (10 to
+  30 C felt) or `HEAT` 1.3e-3 a degree over, plus `BACK` 0.005 of its gap to 37 a second, so it settles where they
+  balance (felt 0 C: 35.4, -10 C: 33.8, 45 C: 40.9) in a few minutes. Under 35 C or over 40 C a point of health goes
+  every 5 s, to "froze to death" or "died of heat stroke". Creative and a respawn hold it at 37.
+- `ToClient::Vitals` gains `core: i16`, tenths of a degree (the wire's Vitals changed: client and server together).
+- The HUD: a pane centred over the vitals' panes, a thermometer in the band's colour, five bands (icy under 35, cold,
+  neutral 36.5 to 37.5, warm, hot over 40) on a track from 34 to 41 C with a needle, the value and an arrow the
+  way it last went; past either limit it pulses and its corners warn.
+- Replaces: needs.md's "Warmth is not a bar" (now a gauge) and its cold-drains-hunger effect (not built).
+- Open: clothes and fire widening the band; water and wind chill; sprinting warming; hunger and thirst as its cost;
+  the core in a save; the felt rays' cost on the server (`docs/perf-debt.md`).
+
 ## Death and what it costs
 
 - At 0 health the server keeps the cause ("ape hit the ground at 24 m/s", "a wall", "a ceiling"), tells everyone in

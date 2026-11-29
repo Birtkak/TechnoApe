@@ -917,6 +917,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         health_min: engine::vitals::MAX,
         flash: [(Instant::now() - Duration::from_secs(10), 0); 3],
         breath: engine::vitals::MAX,
+        core: ((engine::vitals::CORE * 10.0) as i16, 0),
         drink_sent: None,
         drinking: false,
         ate_at: f64::NEG_INFINITY,
