@@ -290,13 +290,65 @@ pub const PAGES: &[(&str, &str)] = &[
 pub fn page_rows(page: usize) -> Vec<Row> {
     use Row::Set;
     match page {
-        0 => vec![Row::Resolution, Set(S::Monitor), Set(S::Display), Set(S::FrameCap), Set(S::BackCap), Set(S::Vsync), Set(S::ShowFps), Set(S::Fov), Set(S::HeadBob), Set(S::Brightness)],
-        1 => vec![Set(S::RenderScale), Set(S::Sharpness), Set(S::Aa), Set(S::RayTracing), Set(S::Fog), Row::Preset, Row::AutoPreset, Set(S::Detail), Set(S::Shadows), Set(S::Bounce), Set(S::Reflections), Set(S::Lamps), Set(S::Particles), Set(S::Clouds), Set(S::Rain), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Clutter), Set(S::Vegetation), Set(S::Stars)],
+        // grouped under headings that fold (bugs/2026-11-29_08-09-26: "the recommended preset should not just be
+        // lost in the list ... categorise with drop down menus and colour coded")
+        0 => vec![
+            Row::Group("Screen"), Row::Resolution, Set(S::Monitor), Set(S::Display), Set(S::FrameCap), Set(S::BackCap), Set(S::Vsync), Set(S::ShowFps),
+            Row::Group("View"), Set(S::Fov), Set(S::HeadBob), Set(S::Brightness),
+        ],
+        1 => vec![
+            Row::Group("Quality preset"), Row::AutoPreset, Row::Preset,
+            Row::Group("Picture"), Set(S::RenderScale), Set(S::Sharpness), Set(S::Aa),
+            Row::Group("Light and shadow"), Set(S::RayTracing), Set(S::Shadows), Set(S::Bounce), Set(S::Reflections), Set(S::Lamps), Set(S::Fog),
+            Row::Group("World detail"), Set(S::Detail), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Clutter), Set(S::Vegetation),
+            Row::Group("Sky and effects"), Set(S::Clouds), Set(S::Rain), Set(S::Stars), Set(S::Particles),
+        ],
         2 => vec![Set(S::Sensitivity), Set(S::ZoomSens), Set(S::InvertY), Set(S::ZoomMode), Set(S::SprintMode), Set(S::AutoJump), Set(S::FlyTap)],
         3 => Settings::default().key_rows(""),
-        4 => vec![Set(S::SoundDevice), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic), Set(S::MuteBack), Set(S::SpaceSound)],
+        4 => vec![
+            Row::Group("Volume"), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic),
+            Row::Group("Output"), Set(S::SoundDevice), Set(S::MuteBack), Set(S::SpaceSound),
+        ],
         _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Marks), Set(S::Outline), Set(S::ZoomMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
     }
+}
+
+/// A group's colour, by its place on its page: an index of `hud::TINTS` (cyan, green, orange, yellow, lime).
+pub const GROUP_TINTS: [u8; 5] = [3, 4, 6, 2, 5];
+
+/// Whether group `name` on a page of `rows` is folded: the first group of a page starts open, the others shut,
+/// and a group in `toggled` the other way.
+pub fn folded(rows: &[Row], name: &str, toggled: &std::collections::HashSet<&'static str>) -> bool {
+    let first = rows.iter().find_map(|r| if let Row::Group(g) = r { Some(*g) } else { None }) == Some(name);
+    first == toggled.contains(name)
+}
+
+/// A page's rows with its folded groups' rows left out (their headings stay).
+pub fn fold(rows: Vec<Row>, toggled: &std::collections::HashSet<&'static str>) -> Vec<Row> {
+    let mut shut = false;
+    let all = rows.clone();
+    rows.into_iter()
+        .filter(|r| match r {
+            Row::Group(g) => {
+                shut = folded(&all, g, toggled);
+                true
+            }
+            _ => !shut,
+        })
+        .collect()
+}
+
+/// Each row's group colour (`GROUP_TINTS` by the group's place on the page), none before the first heading.
+pub fn group_tints(rows: &[Row]) -> Vec<Option<u8>> {
+    let mut k: Option<usize> = None;
+    rows.iter()
+        .map(|r| {
+            if let Row::Group(_) = r {
+                k = Some(k.map_or(0, |k| k + 1));
+            }
+            k.map(|k| GROUP_TINTS[k % GROUP_TINTS.len()])
+        })
+        .collect()
 }
 
 pub const PRESETS: [&str; 4] = ["Low", "Medium", "High", "Ultra"];
@@ -780,5 +832,27 @@ mod tests {
         assert_eq!(s.binds[Act::RollRight as usize][0], Some(Bind::Key(KeyCode::KeyF)));
         let s = Settings::parse(&Settings::parse("version=1\nkey.inventory=KeyE\nkey.roll_right=KeyR\n").text().replace("key.roll_right=KeyE", "key.roll_right=KeyR"));
         assert_eq!(s.binds[Act::RollRight as usize][0], r, "a file written after the move keeps R as chosen");
+    }
+
+    /// bugs/2026-11-29_08-09-26: the graphics page opens on its preset rows; the other groups start folded, a
+    /// press opens one, and each group has its own colour.
+    #[test]
+    fn the_pages_group_under_folding_coloured_headings() {
+        let g = page_rows(1);
+        assert_eq!(&g[..3], [Row::Group("Quality preset"), Row::AutoPreset, Row::Preset]);
+        let mut toggled = std::collections::HashSet::new();
+        let shut = fold(g.clone(), &toggled);
+        assert_eq!(shut.iter().filter(|r| !matches!(r, Row::Group(_))).count(), 2, "only the presets open: {shut:?}");
+        assert_eq!(shut.iter().filter(|r| matches!(r, Row::Group(_))).count(), 5, "every heading stays");
+        toggled.insert("Light and shadow");
+        let open = fold(g.clone(), &toggled);
+        assert!(open.contains(&Row::Set(S::Shadows)) && !open.contains(&Row::Set(S::Clouds)));
+        toggled.insert("Quality preset");
+        assert!(!fold(g.clone(), &toggled).contains(&Row::Preset), "the first group folds too");
+        let t = group_tints(&g);
+        assert_eq!((t[0], t[1], t[3]), (Some(GROUP_TINTS[0]), Some(GROUP_TINTS[0]), Some(GROUP_TINTS[1])));
+        for p in [0, 1, 4] {
+            assert!(matches!(page_rows(p)[0], Row::Group(_)), "page {p}");
+        }
     }
 }

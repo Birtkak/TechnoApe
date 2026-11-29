@@ -955,6 +955,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         globe,
         waypoint_file,
         key_query: String::new(),
+        toggled: Default::default(),
         menu_since: Instant::now(),
         lit: (None, Instant::now()),
         ticks: VecDeque::new(),
