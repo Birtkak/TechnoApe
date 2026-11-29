@@ -390,6 +390,10 @@ pub fn main() {
         std::process::exit(1);
     }
     let mut args = parse_args(std::env::args().skip(1));
+    if args.0.contains_key("bake_only") {
+        let raw: Vec<String> = std::env::args().skip(1).collect();
+        std::process::exit(menu::bake_only(&raw));
+    }
     if args.0.is_empty() {
         // started without arguments (a double click, playtest/): the title menu on screen, in the repository the
         // exe sits in, so saves/ and bugs/ are the usual ones
@@ -1010,6 +1014,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         worlds: Vec::new(),
         next: None,
         loading,
+        prebake: None,
+        prebake_tried: None,
         view: None,
         carried: window,
         load_peak: 0,
