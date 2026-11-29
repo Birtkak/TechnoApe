@@ -363,9 +363,11 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
   balance (felt 0 C: 35.4, -10 C: 33.8, 45 C: 40.9) in a few minutes. Under 35 C or over 40 C a point of health goes
   every 5 s, to "froze to death" or "died of heat stroke". Creative and a respawn hold it at 37.
 - `ToClient::Vitals` gains `core: i16`, tenths of a degree (the wire's Vitals changed: client and server together).
-- The HUD: a pane centred over the vitals' panes, a thermometer in the band's colour, five bands (icy under 35, cold,
-  neutral 36.5 to 37.5, warm, hot over 40) on a track from 34 to 41 C with a needle, the value and an arrow the
-  way it last went; past either limit it pulses and its corners warn.
+- The HUD (the developer: "Tough As Nails' indicator does not look like that", so one round sign as theirs): a
+  16-pixel picture of our own, 2 px a pixel, centred over the vitals' panes, by level (`hud::core_level`): a
+  snowflake under 35 C, a pale blue orb to 36.5, a grey one to 37.5, an amber one to 40, a flame over 40; it
+  flashes white for 0.6 s when the level changes and shakes while icy or hot. No number on the HUD (F3 has none
+  either yet); the first look (a pane with bands, a needle, the value and an arrow) is gone.
 - Replaces: needs.md's "Warmth is not a bar" (now a gauge) and its cold-drains-hunger effect (not built).
 - Open: clothes and fire widening the band; water and wind chill; sprinting warming; hunger and thirst as its cost;
   the core in a save; the felt rays' cost on the server (`docs/perf-debt.md`).

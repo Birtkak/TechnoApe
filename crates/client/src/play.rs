@@ -1183,11 +1183,13 @@ impl App {
         }
     }
 
-    /// The server's core body temperature (ADR 0296), tenths of a degree, and which way it went.
+    /// The server's core body temperature (ADR 0296), tenths of a degree; a new level flashes the sign.
     pub(crate) fn core_in(&mut self, core: i16) {
-        if core != self.core.0 {
-            self.core = (core, (core - self.core.0).signum() as i8);
+        let level = |c: i16| crate::hud::core_level(c as f32 / 10.0);
+        if level(core) != level(self.core.0) {
+            self.core.1 = Some(Instant::now());
         }
+        self.core.0 = core;
     }
 
     /// The server's health and hunger for this player (ADR 0040): a drop flashes and health's is heard;
@@ -2288,7 +2290,7 @@ impl App {
             let ages = self.flash.map(|(at, from)| (at.elapsed().as_secs_f32(), from));
             hud::vitals(&mut p, self.vitals, ages, self.start.elapsed().as_secs_f32());
             hud::breath(&mut p, self.breath);
-            hud::core(&mut p, self.core, self.start.elapsed().as_secs_f32());
+            hud::core(&mut p, self.core.0, self.core.1.map_or(f32::MAX, |s| s.elapsed().as_secs_f32()), self.start.elapsed().as_secs_f32());
             rects.extend(p.out);
         }
         // a pick-up held: its progress round the crosshair

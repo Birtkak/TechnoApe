@@ -1350,65 +1350,86 @@ pub fn breath(p: &mut Paint, value: u8) {
     p.text(x + pw - 8.0 - text_width(&n), y0 + 9.0, &n, [1.0, 1.0, 1.0, 0.9]);
     brackets(p, [x - 3.0, y0 - 3.0, pw + 6.0, VITALS_H + 6.0], 7.0, value <= 4, if value <= 4 { WARN } else { CYAN });
 }
-/// The core body temperature's gauge (ADR 0296; like Tough As Nails' thermometer, the developer 2026-11-29): a
-/// pane centred over the vitals' panes, a thermometer sign in the colour of the band the core is in, the five bands
-/// from icy to hot (`CORE_BANDS`) along a track from `CORE_SPAN.0` to `.1` C with a needle at the core, its value
-/// and an arrow the way it last went. Past hypothermia or heat stroke (where health goes) it pulses and warns.
-pub fn core(p: &mut Paint, (tenths, trend): (i16, i8), t: f32) {
-    use engine::vitals::{HYPO, STROKE};
-    let c = tenths as f32 / 10.0;
-    let (pw, ph) = (256.0, VITALS_H);
-    let (x, y0) = (p.w / 2.0 - pw / 2.0, p.h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H - 2.0 * (VITALS_H + 8.0));
-    glass(p, x, y0, pw, ph);
-    let band = CORE_BANDS.iter().find(|b| c < b.0).unwrap_or(&CORE_BANDS[CORE_BANDS.len() - 1]).1;
-    let danger = c < HYPO as f32 || c > STROKE as f32;
-    let pulse = if danger { 0.55 + 0.45 * (0.5 + 0.5 * (t * std::f32::consts::TAU / 0.8).sin()) } else { 1.0 };
-    let lit = [band[0], band[1], band[2], pulse];
-    // the thermometer: a stem and its bulb, filled to the core's place on the span
-    let (sx, sy) = (x + 12.0, y0 + 4.0);
-    p.rect(sx, sy, 6.0, 18.0, [0.10, 0.14, 0.19, 0.9], 0);
-    let f = ((c - CORE_SPAN.0) / (CORE_SPAN.1 - CORE_SPAN.0)).clamp(0.0, 1.0);
-    p.rect(sx + 1.0, sy + 1.0 + 16.0 * (1.0 - f), 4.0, 16.0 * f + 1.0, lit, 0);
-    p.rect(sx - 3.0, sy + 17.0, 12.0, 10.0, lit, 0);
-    p.rect(sx - 2.0, sy + 18.0, 4.0, 3.0, [1.0, 1.0, 1.0, 0.35 * pulse], 0);
-    // the bands along the track, the needle at the core
-    let (tx, track, by, bh) = (x + 34.0, 116.0, y0 + 11.0, 10.0);
-    let at = |v: f32| tx + track * ((v - CORE_SPAN.0) / (CORE_SPAN.1 - CORE_SPAN.0)).clamp(0.0, 1.0);
-    let mut from = CORE_SPAN.0;
-    for &(to, col) in &CORE_BANDS {
-        let to = to.min(CORE_SPAN.1);
-        p.rect(at(from), by, at(to) - at(from), bh, [col[0] * 0.85, col[1] * 0.85, col[2] * 0.85, 0.95], 0);
-        from = to;
+/// The core body temperature's sign (ADR 0296, the developer 2026-11-29: "like Tough As Nails", whose sign is one
+/// round icon over the hotbar): a 16-pixel picture of our own drawn 2 px a pixel, centred over the vitals' panes, one
+/// of five by the core's level (`core_level`): a snowflake (icy, hypothermia), a pale blue orb (cold), a grey one
+/// (neutral), an amber one (warm), a flame (hot, heat stroke). `since` is how long ago the level last changed:
+/// for FLASH_S it flashes white. Icy or hot, where health goes, it shakes.
+pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
+    let level = core_level(tenths as f32 / 10.0);
+    let px = 2.0;
+    let size = 16.0 * px;
+    let shake = if level == 0 || level == 4 { (t * 40.0).sin().signum() * px * 0.5 } else { 0.0 };
+    let (x, y) = (p.w / 2.0 - size / 2.0 + shake, p.h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H - 2.0 * (VITALS_H + 8.0) + VITALS_H - size);
+    let white = if since < FLASH_S && ((since * 10.0) as u32).is_multiple_of(2) { 0.6 } else { 0.0 };
+    let icon = core_icon(level);
+    for (j, row) in icon.iter().enumerate() {
+        for (i, c) in row.iter().enumerate() {
+            if let Some(c) = c {
+                let c = [0, 1, 2].map(|k| c[k] + (1.0 - c[k]) * white);
+                p.rect(x + i as f32 * px, y + j as f32 * px, px, px, [c[0], c[1], c[2], 1.0], 0);
+            }
+        }
     }
-    p.rect(tx, by, track, 2.0, [1.0, 1.0, 1.0, 0.25], 0);
-    let nx = at(c);
-    p.rect(nx - 2.0, by - 5.0, 4.0, bh + 10.0, [0.0, 0.0, 0.0, 0.8], 0);
-    p.rect(nx - 1.0, by - 4.0, 2.0, bh + 8.0, [1.0, 1.0, 1.0, pulse], 0);
-    // its value, and the arrow the way it goes
-    let n = format!("{c:.1} °C");
-    p.text(tx + track + 8.0, y0 + 9.0, &n, [1.0, 1.0, 1.0, 0.9]);
-    let ax = x + pw - 16.0;
-    for k in 0..4 {
-        let (w, dy) = (2.0 * k as f32 + 2.0, k as f32 * 2.0);
-        let y = match trend {
-            1 => y0 + 11.0 + dy,
-            -1 => y0 + 19.0 - dy,
-            _ => continue,
-        };
-        p.rect(ax + 4.0 - w / 2.0, y, w, 2.0, if trend > 0 { [1.0, 0.55, 0.3, 0.9] } else { [0.5, 0.75, 1.0, 0.9] }, 0);
-    }
-    brackets(p, [x - 3.0, y0 - 3.0, pw + 6.0, ph + 6.0], 7.0, danger, if danger { WARN } else { CYAN });
 }
-/// The core gauge's span, C, and its bands' upper ends and colours: icy (hypothermia, it hurts), cold, neutral,
-/// warm, hot (heat stroke, it hurts).
-pub const CORE_SPAN: (f32, f32) = (34.0, 41.0);
-pub const CORE_BANDS: [(f32, [f32; 3]); 5] = [
-    (engine::vitals::HYPO as f32, [0.25, 0.45, 1.0]),
-    (36.5, [0.55, 0.85, 1.0]),
-    (37.5, [0.36, 0.95, 0.62]),
-    (engine::vitals::STROKE as f32, [1.0, 0.65, 0.25]),
-    (f32::INFINITY, [1.0, 0.2, 0.15]),
-];
+
+/// The core's level, 0 icy to 4 hot: under `vitals::HYPO`, under 36.5, to 37.5, to `vitals::STROKE`, over it.
+pub fn core_level(c: f32) -> usize {
+    [engine::vitals::HYPO as f32, 36.5, 37.5, engine::vitals::STROKE as f32].iter().filter(|&&e| c >= e).count()
+}
+
+/// Level `level`'s 16 x 16 picture (`core`), each pixel a colour or none, outlined dark: worked out from shapes.
+pub fn core_icon(level: usize) -> [[Option<[f32; 3]>; 16]; 16] {
+    let mut fill = [[None; 16]; 16];
+    for (j, row) in fill.iter_mut().enumerate() {
+        for (i, px) in row.iter_mut().enumerate() {
+            let (u, v) = (i as f32 - 7.5, j as f32 - 7.5);
+            let d = u.hypot(v);
+            *px = match level {
+                // six arms and a short branch on each, and a heart
+                0 => {
+                    let arm = (0..3).any(|k| {
+                        let a = k as f32 * std::f32::consts::PI / 3.0;
+                        (u * a.sin() - v * a.cos()).abs() < 0.75
+                    });
+                    let branch = (0..6).any(|k| {
+                        let a = k as f32 * std::f32::consts::PI / 3.0;
+                        let (along, across) = (u * a.cos() + v * a.sin(), (u * a.sin() - v * a.cos()).abs());
+                        (4.0..5.8).contains(&along) && (across - (along - 3.6)).abs() < 0.7
+                    });
+                    ((arm && d < 7.4) || (branch && d < 7.4) || d < 2.0).then_some(if d < 2.0 { [0.85, 0.97, 1.0] } else { [0.35, 0.82, 1.0] })
+                }
+                // a ball lit from the top left: the body, shaded to the bottom right, a highlight
+                1..=3 => (d < 7.0).then(|| {
+                    let base = [[0.62, 0.86, 0.94], [0.66, 0.68, 0.7], [0.9, 0.62, 0.32]][level - 1];
+                    let k = 0.82 + 0.2 * (-(u + v) / 2.0 / 7.0) - if d > 5.6 { 0.12 } else { 0.0 };
+                    let hi = (u + 2.8).hypot(v + 2.8) < 1.3;
+                    if hi { [0.97, 0.97, 0.97] } else { base.map(|c| (c * k).min(1.0)) }
+                }),
+                // a flame: a round foot narrowing to a tip, two tongues beside, yellow in its heart
+                _ => {
+                    let w = |top: f32, half: f32| j as f32 >= top && u.abs() < half * ((j as f32 - top) / (15.0 - top)).sqrt();
+                    let body = w(0.5, 6.8) && (j < 10 || u.hypot(v - 3.0) < 5.2 || u.abs() < 4.0);
+                    let tongues = (u + 4.5).hypot(j as f32 - 6.0) < 1.6 || (u - 4.8).hypot(j as f32 - 4.0) < 1.4;
+                    let heart = w(6.5, 3.5);
+                    (body || tongues).then_some(if heart { [1.0, 0.9, 0.35] } else if j < 6 { [0.95, 0.28, 0.08] } else { [1.0, 0.55, 0.12] })
+                }
+            };
+        }
+    }
+    // the outline: every empty pixel beside a filled one, dark in the picture's own hue
+    let edge = [[0.05, 0.2, 0.32], [0.12, 0.22, 0.28], [0.16, 0.17, 0.19], [0.3, 0.17, 0.06], [0.35, 0.06, 0.02]][level];
+    let mut out = fill;
+    for j in 0..16 {
+        for i in 0..16 {
+            let near = [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)].iter().any(|(di, dj)| fill.get((j as i32 + dj) as usize).and_then(|r| r.get((i as i32 + di) as usize)).is_some_and(|c| c.is_some()));
+            if fill[j][i].is_none() && near {
+                out[j][i] = Some(edge);
+            }
+        }
+    }
+    out
+}
 /// The breath bar's colour.
 pub const BREATH: [f32; 4] = [0.75, 0.92, 1.0, 1.0];
 /// A sign's side, in pixels.
@@ -1634,23 +1655,30 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_core_gauge_sits_over_the_vitals_and_warns_only_past_hypothermia_or_heat_stroke() {
-        let draw = |c: i16| {
+    fn the_core_sign_is_one_icon_over_the_vitals_by_level_and_flashes_when_the_level_changes() {
+        let draw = |c: i16, since: f32| {
             let mut p = Paint::new(1920.0, 1080.0);
-            core(&mut p, (c, 0), 0.0);
+            core(&mut p, c, since, 0.0);
             p.out
         };
-        let warned = |c: i16| draw(c).iter().any(|q| q.colour == WARN);
-        assert!(!warned(370) && !warned(355) && !warned(395));
-        assert!(warned(340) && warned(405));
+        assert_eq!([340, 355, 370, 390, 405].map(|c| core_level(c as f32 / 10.0)), [0, 1, 2, 3, 4]);
+        // five different pictures, each with something drawn and an outline round it
+        let icons: Vec<_> = (0..5).map(core_icon).collect();
+        for (k, a) in icons.iter().enumerate() {
+            assert!(a.iter().flatten().filter(|c| c.is_some()).count() > 60, "level {k} draws");
+            assert!(icons[k + 1..].iter().all(|b| b != a), "level {k} is its own");
+        }
         // centred, above the thirst pane's row
-        let q = draw(370);
+        let q = draw(370, 10.0);
         let (l, r) = q.iter().fold((f32::MAX, f32::MIN), |(l, r), q| (l.min(q.xy[0]), r.max(q.xy[2])));
         assert!(((l + r) / 2.0).abs() < 0.01, "{l} {r}");
         let mut v = Paint::new(1920.0, 1080.0);
         vitals(&mut v, (20, 20, 20), [(10.0, 0); 3], 0.3);
         let thirst_top = v.out.iter().map(|q| q.xy[3]).fold(f32::MIN, f32::max);
         assert!(q.iter().all(|q| q.xy[1] >= thirst_top), "over the thirst pane");
+        // just changed: whiter
+        let bright = |q: &[Rect]| q.iter().map(|r| r.colour[0] + r.colour[1] + r.colour[2]).sum::<f32>();
+        assert!(bright(&draw(370, 0.0)) > bright(&q) + 10.0);
     }
 
     #[test]
