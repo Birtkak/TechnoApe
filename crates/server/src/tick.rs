@@ -19,6 +19,7 @@ impl Server {
             }
             self.send_sky();
         }
+        lap.mark("weather");
         self.bodies_in();
         if self.tick == 0 {
             let start = Ev::Start { bodies: self.bodies(), seed: self.seed, dt: self.dt };
@@ -264,12 +265,19 @@ impl Server {
                     Recv::Msg(ToServer::Steps { first, inputs }) => {
                         let c = &mut self.clients[i];
                         c.input = None;
+                        let mut refused = 0;
                         for (k, inp) in inputs.into_iter().enumerate() {
                             // in order and new only; a client more than a second ahead loses the rest
                             let seq = first.wrapping_add(k as u32);
                             if seq > c.queue.back().map_or(c.acked, |q| q.0) && c.queue.len() < QUEUE_MAX && phys::sane(&inp) {
                                 c.queue.push_back((seq, inp));
+                            } else if c.queue.len() >= QUEUE_MAX {
+                                refused += 1;
                             }
+                        }
+                        if refused > 0 {
+                            // each such step is a correction on that client
+                            eprintln!("[technoape-server] {} steps of {} refused: {QUEUE_MAX} waiting", refused, c.player.name);
                         }
                     }
                     // a spectator acts on nothing (ADR 0202): what is answered is refused, the rest ignored

@@ -99,8 +99,10 @@ pub fn gen_arg(mantle: i32, gen: i32) -> u8 {
 
 pub type ServerLink = Link<ToClient, ToServer>;
 
-/// `Steps` a player may have waiting (one second), and steps it may take in one tick after a late batch.
-const QUEUE_MAX: usize = 60;
+/// `Steps` a player may have waiting (ten seconds: a tick held up by a slow worker's job takes them all when it
+/// catches up, `pace`, where a full queue dropped them and each was a correction), and steps it may take in one tick
+/// after a late batch.
+const QUEUE_MAX: usize = 600;
 const CREDIT_MAX: i32 = 12;
 
 /// Water steps (1/60 s each, at one node) a tick may spend: about 7 ms. Past it the water slows down instead of
@@ -552,7 +554,8 @@ impl Lap {
 pub const SLOW_MS: f32 = 20.0;
 
 /// How far behind real time a late server catches up by ticking without a pause; past it the rest is let go.
-pub const CATCH_UP: Duration = Duration::from_secs(1);
+/// (the air's job after loading a world held the tick 7 s on the developer's PC: as much as QUEUE_MAX holds)
+pub const CATCH_UP: Duration = Duration::from_secs(10);
 
 /// After a tick due at `next` (one `step` apart), at `now`: how long to sleep before the next, and when the
 /// next is due. A late tick is caught up by the next ones, back to back, so the server keeps real time and a
@@ -584,5 +587,7 @@ fn a_late_tick_is_caught_up_by_the_next_ones() {
     }
     assert!((39..=41).contains(&ticks), "{ticks} ticks in 2 s");
     // far behind: let go
-    assert_eq!(pace(t0, step, t0 + Duration::from_secs(5)), (Duration::ZERO, t0 + Duration::from_secs(5)));
+    assert_eq!(pace(t0, step, t0 + Duration::from_secs(15)), (Duration::ZERO, t0 + Duration::from_secs(15)));
+    // a tick held up 7 s is still caught up
+    assert_eq!(pace(t0, step, t0 + Duration::from_secs(7)), (Duration::ZERO, t0 + step));
 }
