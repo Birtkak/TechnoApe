@@ -1015,6 +1015,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         next: None,
         loading,
         prebake: None,
+        prebake_tried: None,
         view: None,
         carried: window,
         load_peak: 0,

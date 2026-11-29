@@ -994,12 +994,15 @@ impl App {
     /// meanwhile (`Prebake`).
     pub(crate) fn poll_loading(&mut self) {
         let title = matches!(self.menu, Some(Menu::Title | Menu::Worlds | Menu::NewWorld)) && self.next.is_none() && !self.done;
-        // (another size chosen: that one's instead)
+        // stopped by a seed typed (or being typed), another size, or its child failing; another size gets its own
+        let typed = !self.new_world.seed.trim().is_empty() || matches!(self.edit, Some((NW_SEED, _)));
         let n = SIZES[self.new_world.size.min(SIZES.len() - 1)].0;
-        if self.prebake.as_ref().is_some_and(|p| p.key.1 != n) {
+        if self.prebake.as_ref().is_some_and(|p| typed || p.key.1 != n || p.failed()) {
             self.prebake = None;
         }
-        if title && self.prebake.is_none() && self.loading.is_none() && self.args.get("prebake", self.args.get("onscreen", 0)) == 1 {
+        let want = self.args.get("prebake", self.args.get("onscreen", 0)) == 1 && self.prebake_tried != Some(self.new_world.size);
+        if title && want && !typed && self.prebake.is_none() && self.loading.is_none() {
+            self.prebake_tried = Some(self.new_world.size);
             self.prebake = Prebake::start(new_world_args(&NewWorld { size: self.new_world.size, ..NewWorld::default() }, clock_seed(), |_| false));
         }
         if !self.loading.as_ref().is_some_and(|l| l.work.is_finished()) {
@@ -1206,6 +1209,10 @@ impl Prebake {
         });
         Some(Prebake { key, progress, child, work: Some(work) })
     }
+    /// Its child ended short of the bake's end (it failed, or was killed from outside).
+    fn failed(&self) -> bool {
+        self.work.as_ref().is_some_and(|w| w.is_finished()) && self.progress.get().1 < 1.0
+    }
     /// The New World page's seed row with none typed: the seed offered and how far it is made.
     fn offer(&self) -> String {
         if self.work.as_ref().is_some_and(|w| w.is_finished()) && self.progress.get().1 >= 1.0 {
@@ -1223,8 +1230,9 @@ impl Prebake {
 
 impl Drop for Prebake {
     fn drop(&mut self) {
-        if self.work.is_some() {
-            let _ = self.child.lock().unwrap().kill();
+        // (held by the reader's `wait` only once the child closed its output: it is ending then anyway)
+        if let (Some(_), Ok(mut c)) = (&self.work, self.child.try_lock()) {
+            let _ = c.kill();
         }
     }
 }

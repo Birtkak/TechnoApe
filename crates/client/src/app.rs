@@ -450,6 +450,9 @@ pub(crate) struct App {
     pub(crate) loading: Option<menu::Loading>,
     /// The title's pre-bake of the seed the New World page offers (`menu::Prebake`), stopped when this app goes.
     pub(crate) prebake: Option<menu::Prebake>,
+    /// The planet size a pre-bake was last tried for: one try a size (a child that will not start is not tried again
+    /// every frame).
+    pub(crate) prebake_tried: Option<usize>,
     /// run=view: the Studio's commands and camera (ADR 0049).
     pub(crate) view: Option<view::ViewRun>,
 }
