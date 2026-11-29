@@ -2556,10 +2556,12 @@ impl Liquids {
     /// tide's slope is under VSTOP's head a column, so links alone never raise it (`prototypes/tide-force`). A body
     /// laid off calm (over SETTLE_DH) is woken instead. Sleeping water whose tide did not move costs a comparison.
     fn relay(&mut self, g: &impl Ground) {
-        // (`gen_at` is kept for the stored columns: what the tide moves is worked out from it every time; the
-        // dry columns beside them are asked again, once)
-        let cols = &self.cols;
-        self.gen_at.retain(|c, _| cols.contains_key(c));
+        // (`gen_at` is kept: what the tide moves is worked out from it every time; grown to twice the stored
+        // columns, it keeps only theirs, and the dry ones beside them are asked again, once)
+        if self.gen_at.len() > 2 * self.cols.len() + 4096 {
+            let cols = &self.cols;
+            self.gen_at.retain(|c, _| cols.contains_key(c));
+        }
         self.coarse_at.clear();
         self.river_at.clear();
         let mut moved = Vec::new();
@@ -2683,7 +2685,7 @@ impl Liquids {
             calm &= n.stack == 1 || n.ceil == OPEN;
             if !n.rim && n.ceil == OPEN && n.kind == crate::fluids::WATER && n.stack == 1 {
                 for d in g.neighbours(n.col).into_iter().flatten().filter(|d| !self.cols.contains_key(d)) {
-                    let (lo, hi) = g.generated(d);
+                    let (lo, hi) = gen_of(&mut self.gen_at, g, d);
                     if lo < hi && n.surface() > lo.max(n.floor as i64 * U) {
                         // (the sea's head less its tide, with this column's: a neighbour's differs by under a unit)
                         sea = Some((hi - n.eta as i64, d));

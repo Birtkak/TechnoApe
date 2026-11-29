@@ -249,7 +249,7 @@ impl Liquids {
             let tb = ph.boils_at(p);
             // shortcut: stored sea does not freeze, until ice by physics (roadmap step 7) gives the sea's sheet a rule
             // that returns to generation
-            let (lo, hi) = g.generated(n.col);
+            let (lo, hi) = super::gen_of(&mut self.gen_at, g, n.col);
             let aired = lo >= hi && (n.ceil == OPEN || g.ice(n.col, n.ceil));
             // its held rock is looked at only where it could matter: rock under or at it over its boiling point, or
             // freezing air over it. shortcut: the walls' rock is taken as near the column's own as that tells
