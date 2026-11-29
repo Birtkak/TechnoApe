@@ -871,6 +871,10 @@ pub fn for_hash(seed: i32, n: i32, hash: u64) -> Option<Arc<Map>> {
     if b.hash == hash {
         return Some(b);
     }
+    let b = Map::bake_v15(seed, n);
+    if b.hash == hash {
+        return Some(keep(b));
+    }
     let b = Map::bake_v14(seed, n);
     if b.hash == hash {
         return Some(keep(b));
@@ -1085,7 +1089,7 @@ mod tests {
     fn every_version_a_save_names_is_baked_back_without_its_file() {
         let (seed, n) = (-79, 256);
         let gone = || {
-            for v in [1, 2, 3, 4, 5, 6, VERSION, luna::VERSION] {
+            for v in [1, 2, 3, 4, 5, 6, 15, VERSION, luna::VERSION] {
                 let _ = std::fs::remove_file(file_v(seed, n, v));
                 LOADED.lock().unwrap().remove(&(seed, n, v));
             }
@@ -1100,6 +1104,7 @@ mod tests {
         let rivers = || b.rivers.iter().map(|r| (r.cell, r.to, r.area)).collect::<Vec<_>>();
         let layouts = [
             (VERSION, new.to_bytes()),
+            (15, Map::bake_v15(seed, n).to_bytes()),
             (6, Map::bake_v6(seed, n).to_bytes()),
             (5, b.to_bytes()),
             (4, postcard::to_stdvec(&(4u32, seed, n, b.m, &b.h, &b.biome, b.spawn, &b.rivers, &b.lakes, &b.climate)).unwrap()),
