@@ -602,3 +602,17 @@ tool = "hoe"
 head = "bronze"
 leaves = "stick"
 tip = ["yellow: Use it on dirt or grass to till farmland"]
+
+# What a killed fish leaves (data/creatures.toml `meat_item`; the developer, 2026-11-29): less than meat, and
+# cooked at a fire as meat is.
+[[item]]
+name = "raw fish"
+mass = 0.4
+look = "clay"
+feeds = 2
+
+[[item]]
+name = "cooked fish"
+mass = 0.3
+look = "mud"
+feeds = 5

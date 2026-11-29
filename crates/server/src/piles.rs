@@ -275,8 +275,9 @@ impl Server {
         if let engine::herds::Struck::Killed { kind, at, fwd } = struck {
             // where its body falls (ADR 0231)
             self.events.push(Event::Killed { id, kind, at: self.world.block_at(at), pos: at.to_array(), fwd: fwd.as_vec3().to_array() });
-            let n = self.herds.kinds[kind as usize].meat as u16;
-            if let Some(meat) = ITEMS.named("raw meat").filter(|_| n > 0) {
+            let k = &self.herds.kinds[kind as usize];
+            let n = k.meat as u16;
+            if let Some(meat) = ITEMS.named(&k.meat_item).filter(|_| n > 0) {
                 let b = self.world.block_at(at + phys::up(&self.world, at) * 0.3);
                 self.lay(b, vec![Stack::new(meat, n)], (0, 0));
                 *self.item_made.entry(meat).or_default() += n as i64;

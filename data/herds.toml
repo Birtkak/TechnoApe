@@ -21,3 +21,11 @@ creature = "boar"
 biomes = ["temperate forest", "rain forest", "wetland", "savanna", "dry scrub"]
 share = 0.25
 size = [2, 5]
+
+# Fish (the developer, 2026-11-29): a school in a site whose spot is water at least 1.5 m deep (herds.rs
+# `SWIM_DEPTH`): the sea, a lake, a deep river; no biomes.
+[[herd]]
+creature = "fish"
+water = true
+share = 0.6
+size = [3, 7]

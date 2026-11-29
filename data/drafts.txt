@@ -533,3 +533,5 @@ data/models/bed foot.toml
 data/models/bed foot.png
 data/models/bed head.toml
 data/models/bed head.png
+data/models/fish.toml
+data/models/fish.png

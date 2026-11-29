@@ -365,6 +365,13 @@ out = ["cooked meat", 1]
 heat = 150
 seconds = 15
 
+[[melt]]
+name = "cooked fish"
+in = ["raw fish", 1]
+out = ["cooked fish", 1]
+heat = 150
+seconds = 10
+
 # Charcoal (ADR 0284): a log of any kind in the input slot of a lit fire chars into two charcoal at 400 C, in
 # the campfire or any furnace. shortcut: one row a kind of log; a melt takes one item, not a list.
 [[melt]]
