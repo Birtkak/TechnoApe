@@ -110,10 +110,12 @@ fn fog_march(@builtin(global_invocation_id) id: vec3u) {
     let k = clamp(u32(fog_u.c.y), 1u, 4u);
     var tr = 1.0;
     var l = vec3f(0.0);
-    // the untraced steps since the last traced one (at most k - 1): their index and their sun light unshadowed
-    var pi: array<u32, 3>;
-    var pc: array<vec3f, 3>;
+    // the lit untraced steps since the last traced step i0 (their sun light unshadowed, summed); tr0 what came
+    // through to just past i0, to march the gap again at a shadow's edge (no arrays: they went to slow memory)
+    var psum = vec3f(0.0);
     var np = 0u;
+    var i0 = 0u;
+    var tr0 = 1.0;
     // the last traced step's sight of the sun, -1 unknown (no sun there)
     var vprev = -1.0;
     for (var i = 0u; i < n; i++) {
@@ -132,7 +134,7 @@ fn fog_march(@builtin(global_invocation_id) id: vec3u) {
         l += tr * sky_light(p, 0u) * fog_u.b.w * (1.0 - st);
         tr *= st;
         if (!traced) {
-            if (!lit) { l += c; } else if (s >= 1e-7) { pi[np] = i; pc[np] = c; np++; }
+            if (!lit) { l += c; } else if (s >= 1e-7) { psum += c; np++; }
             continue;
         }
         // (an `if`, not `select`: select evaluates both, so it traced unlit steps too, at night every one)
@@ -140,18 +142,29 @@ fn fog_march(@builtin(global_invocation_id) id: vec3u) {
         if (lit) { v = ray(p, sd, sd, 0u, 256.0); }
         if (np > 0u) {
             if (v >= 0.0 && v == vprev) {
-                for (var m = 0u; m < np; m++) { l += pc[m] * v; }
+                l += psum * v;
             } else {
-                for (var m = 0u; m < np; m++) {
-                    let pm = vd * ((f32(pi[m]) + j) * dt);
-                    let sm = normalize(g.sun_pos.xyz - pm);
-                    l += pc[m] * ray(pm, sm, sm, 0u, 256.0);
+                // the ends differ: the gap's lit steps again, each with its own ray
+                var t = tr0;
+                for (var m = i0 + 1u; m < i; m++) {
+                    let pm = vd * ((f32(m) + j) * dt);
+                    let rm = length(pm - b.ctr.xyz);
+                    let sm = fog_density(rm - rs);
+                    if (sm < 1e-7) { continue; }
+                    let dm = normalize(g.sun_pos.xyz - pm);
+                    let sunm = g.sun_col.rgb * sunset((pm - b.ctr.xyz) / rm, dm, 0u) * ph;
+                    let stm = exp(-sm * dt);
+                    if (max(sunm.r, max(sunm.g, sunm.b)) > 1e-4) { l += t * sunm * (1.0 - stm) * ray(pm, dm, dm, 0u, 256.0); }
+                    t *= stm;
                 }
             }
+            psum = vec3f(0.0);
             np = 0u;
         }
         l += c * select(1.0, v, lit);
         vprev = v;
+        i0 = i;
+        tr0 = tr;
     }
     textureStore(fog_out, id.xy, vec4f(l, tr));
 }
