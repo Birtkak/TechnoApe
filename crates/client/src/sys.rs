@@ -79,6 +79,23 @@ pub fn ram_mb() -> f64 {
     c.WorkingSetSize as f64 / 1048576.0
 }
 
+/// Whether process `pid` is running (a pre-bake's temporary file's owner, `menu::clear_tmps`).
+pub fn alive(pid: u32) -> bool {
+    use windows::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
+    use windows::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    unsafe {
+        // (one we may not open is someone's: kept)
+        let h = match OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+            Ok(h) => h,
+            Err(e) => return e.code() == windows::Win32::Foundation::ERROR_ACCESS_DENIED.to_hresult(),
+        };
+        let mut code = 0u32;
+        let running = GetExitCodeProcess(h, &mut code).is_ok() && code == STILL_ACTIVE.0 as u32;
+        let _ = CloseHandle(h);
+        running
+    }
+}
+
 /// Puts the calling thread below normal priority.
 pub fn below_normal() {
     unsafe {
