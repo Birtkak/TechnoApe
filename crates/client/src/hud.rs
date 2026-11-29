@@ -128,6 +128,20 @@ impl Looks {
     }
 }
 
+/// A ring of RING_DOTS dots round (cx, cy) at radius `r`, the first `f` of them (0..1, clockwise from the top)
+/// lit: a hold's progress round the crosshair (bugs/2026-11-29_08-20-15: "a small progression wheel ... when
+/// hold to pick up"). Each dot on a dark edge, as the crosshair's arms.
+pub fn ring(p: &mut Paint, cx: f32, cy: f32, r: f32, f: f32) {
+    let lit = (f.clamp(0.0, 1.0) * RING_DOTS as f32).round() as usize;
+    for k in 0..RING_DOTS {
+        let a = std::f32::consts::TAU * k as f32 / RING_DOTS as f32;
+        let (x, y) = (cx + r * a.sin() - 1.5, cy - r * a.cos() - 1.5);
+        p.rect(x - 1.0, y - 1.0, 5.0, 5.0, [0.0, 0.0, 0.0, 0.4], 0);
+        p.rect(x, y, 3.0, 3.0, if k < lit { [1.0, 1.0, 1.0, 0.95] } else { [1.0, 1.0, 1.0, 0.18] }, 0);
+    }
+}
+pub const RING_DOTS: usize = 20;
+
 /// A glow in from the screen's edges, `rgb` at opacity `a` at the very edge and gone a fifth of the way in (the shorter
 /// side's): bands of rects, each a little fainter. Low health's red, the cold's frost, the heat's orange (2026-11-28).
 pub fn edge_glow(p: &mut Paint, rgb: [f32; 3], a: f32) {
@@ -1915,6 +1929,22 @@ pub(crate) mod tests {
         }
         assert_eq!(count(&full), 3 * 256);
         assert_eq!(count(&holed), 3 * 128, "the empty half of each face is not drawn");
+    }
+
+    #[test]
+    fn the_ring_lights_its_share_of_dots_clockwise_from_the_top() {
+        let lit = |f: f32| {
+            let mut p = Paint::new(200.0, 200.0);
+            ring(&mut p, 100.0, 100.0, 20.0, f);
+            assert_eq!(p.out.len(), 2 * RING_DOTS, "a dot and its edge each");
+            p.out.iter().filter(|r| r.colour[3] > 0.9).map(|r| (r.xy[0], r.xy[1])).collect::<Vec<_>>()
+        };
+        assert!(lit(0.0).is_empty());
+        assert_eq!(lit(0.5).len(), RING_DOTS / 2);
+        assert_eq!(lit(1.0).len(), RING_DOTS);
+        // the first lit is at the top, the second right of it and lower (clip space: y up)
+        let q = lit(0.1);
+        assert!(q[0].1 > q[1].1 && q[0].0 < q[1].0, "{q:?}");
     }
 
     #[test]
