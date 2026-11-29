@@ -179,7 +179,7 @@ impl App {
         if s.at.is_none_or(|(t, k)| k != key || t.elapsed().as_secs_f64() >= SENSE_S) {
             s.felt = Some(self.world.felt_of(p.pos, live, &s.done.map(|d| d.1).unwrap_or_default()));
             // a pick-up the click would take is what is looked at, not the block under it (bugs/2026-11-28_22-26-44)
-            s.looked = match self.aim_thing {
+            s.looked = match self.aim_thing.filter(|_| !self.spectator) {
                 Some((b, th)) => Some(thing_looked(b, &th)),
                 None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator).map(|l| looked(&self.world, l, live)),
             };
@@ -192,7 +192,7 @@ impl App {
     pub(crate) fn sensed_at_end(&self) -> (Option<engine::world::Felt>, Option<Looked>) {
         let Some((pos, fwd)) = self.sensed.eye.filter(|_| !self.world.bodies.is_empty()) else { return (None, None) };
         let live = self.air.filter(|_| self.world.frame_at(pos) == 0).map(|a| a.temp as f64);
-        let thing = self.thing_aimed(pos, fwd).filter(|(_, th)| self.fits(th));
+        let thing = self.thing_aimed(pos, fwd).filter(|(_, th)| !self.bucket && self.fits(th));
         (Some(self.world.felt(pos, live)), thing.map(|(b, th)| thing_looked(b, &th)).or_else(|| edit::look(&self.world, pos, fwd, AIM_REACH).map(|l| looked(&self.world, l, live))))
     }
 }
@@ -351,10 +351,11 @@ pub(crate) fn on_thing(a: &str, aimed: bool, plant: bool, hand_empty: bool) -> b
 }
 
 /// Whether the place button on a pick-up takes it with `held` in hand (bugs/2026-11-28_22-27-27): with nothing,
-/// or an item that is no block (flint, a stick, a tool, food), which has nothing to place there; a block in hand
-/// places, as ever.
+/// or an item that is no block and no bucket (flint, a stick, a tool, food), which has nothing to place there; a
+/// block in hand places, a bucket fills or pours, as ever.
 pub(crate) fn picks_with(held: Option<engine::items::Stack>) -> bool {
-    held.is_none_or(|s| BLOCKS.get(s.item).is_none())
+    // (a bucket, empty or full, keeps its click for the water: the review of ADR 0288)
+    held.is_none_or(|s| BLOCKS.get(s.item).is_none() && engine::items::ITEMS.get(s.item).is_none_or(|d| d.melts.is_none() && d.full.is_none()))
 }
 
 #[test]
@@ -362,6 +363,8 @@ fn the_place_button_picks_up_with_an_item_in_hand_but_not_a_block() {
     let st = |n: &str| Some(engine::items::Stack::new(engine::items::ITEMS.named(n).unwrap(), 1));
     assert!(picks_with(None) && picks_with(st("flint")) && picks_with(st("hand axe")) && picks_with(st("berries")));
     assert!(!picks_with(st("granite")) && !picks_with(st("dirt")));
+    // a bucket keeps its click for the water a pick-up lies by (the review of ADR 0288)
+    assert!(!picks_with(st("bucket")) && !picks_with(st("water bucket")));
 }
 
 /// The place button held on a pick-up (ADR 0144): `picking` (its cell, the clock at the press) at clock

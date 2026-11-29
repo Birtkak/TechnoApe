@@ -298,10 +298,12 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
 - Slots: `items::BASE_ROWS` = 18, the ape's own two rows at 10..27, a pack's rows after them (basket 9, hide pack 18,
   frame pack 27: a row more each tier, as before), `APE_SLOTS` 55, the grid's cells at 55..63, `SLOTS` 64. A save
   of 37 or 46 slots (before this) has 18 empty slots put in at 10: nothing moves out of its row or cell, nothing is
-  lost. The inventory screen keeps room for five rows; a block's window with a frame pack worn draws 1.4 % smaller at
+  lost. The state hash leaves the own rows out while they are empty, so a recording from before replays until a
+  player's hotbar overflows or it moves into old slot numbers past the hotbar (`out/rec/` files from before; none is
+  committed). The inventory screen keeps room for five rows; a block's window with a frame pack worn draws 1.4 % smaller at
   720 lines.
-- The place button on a pick-up takes it with anything in hand that is no block (flint, a stick, a tool, food), not
-  only with the hand empty (bugs/2026-11-28_22-27-27: with flint in hand it put the flint down there instead). The
+- The place button on a pick-up takes it with anything in hand that is no block and no bucket (flint, a stick, a tool,
+  food: aimed at a thing, taking it wins over eating), not only with the hand empty (bugs/2026-11-28_22-27-27: with flint in hand it put the flint down there instead). The
   look-at panel names the pick-up or plant aimed at and what it gives, not the block it lies on
   (bugs/2026-11-28_22-26-44); the guide key opens its item's guide.
 - Alternatives rejected: one flint alone making a hand axe (no stone to shape it reads less real); flint scattered
