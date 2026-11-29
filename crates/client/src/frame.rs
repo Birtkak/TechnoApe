@@ -190,7 +190,8 @@ impl App {
                 let q = |a: Act| self.settings.held(&self.keys, a) as i32 as f64;
                 self.roll += (q(Act::RollRight) - q(Act::RollLeft)) * ROLL * dt;
             } else {
-                self.pitch = (self.pitch - my * sens).clamp(-1.55, 1.55);
+                // (lain on a bed, the look goes no further down than a little under the level)
+                self.pitch = (self.pitch - my * sens).clamp(if self.lies().is_some() { -0.35 } else { -1.55 }, 1.55);
             }
             let k = |a: Act| self.settings.held(&self.keys, a) as i32 as f32;
             let auto = a.get("autowalk", 0) == 1;
@@ -343,6 +344,10 @@ impl App {
         lap!("pose");
 
         // the server's deltas: edits land in the world and remesh their chunks here, never directly
+        // the server's word on this player: answers in a row are replayed once, from the last of them (a server
+        // catching up a held tick sends one a tick, back to back, each with seconds of steps to replay); any other
+        // message first takes the one waiting, so the order against seats and edits holds
+        let mut you: Option<(u32, phys::Player, f64)> = None;
         loop {
             let got = self.link.try_recv();
             // a cell or block id the world lacks would index past its tables and abort the game
@@ -350,6 +355,11 @@ impl App {
                 if !engine::net::fits(&self.world, m) {
                     eprintln!("[technoape] dropped a server message naming a cell or block this world lacks");
                     continue;
+                }
+            }
+            if !matches!(got, Recv::Msg(ToClient::You { .. })) {
+                if let Some((step, me, hunger)) = you.take() {
+                    self.reconcile(step, me, hunger, t);
                 }
             }
             match got {
@@ -465,7 +475,7 @@ impl App {
                         self.world.time = time;
                     }
                     self.clock = Some((time, warp, Instant::now()));
-                    self.reconcile(step, me, hunger, t)
+                    you = Some((step, me, hunger));
                 }
                 Recv::Msg(ToClient::You { .. }) => {}
                 // spectator mode on or off (ADR 0202): it flies from now on; out of it, flying is creative's again
@@ -478,7 +488,15 @@ impl App {
                 }
                 Recv::Msg(ToClient::Seat(s)) => {
                     let s = s.map(|(a, b)| (DVec3::from_array(a), DVec3::from_array(b)));
+                    let was = self.seat.is_some();
                     (self.seat, self.seat_told) = (s, s);
+                    // just lain down on a bed: the look turned along it, head to feet, and up at the sky
+                    if let (false, Some(d), Some((at, _))) = (was, self.lies(), s) {
+                        let up = phys::up(&self.world, at);
+                        let f = phys::tangent(self.me.fwd, up, self.me.fwd);
+                        self.turn += f.cross(d).dot(up).atan2(f.dot(d));
+                        self.pitch = 0.9;
+                    }
                 }
                 Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),
                 Recv::Msg(ToClient::Inventory { creative, slots, water }) => {
@@ -651,7 +669,10 @@ impl App {
                 }
                 Recv::Msg(ToClient::Chat(text)) => {
                     for line in text.lines() {
-                        eprintln!("[chat] {line}");
+                        // (with stderr kept in F1's ring, `chat_line` puts it there already)
+                        if !crate::console::captured() {
+                            eprintln!("[chat] {line}");
+                        }
                         self.chat_line(line.to_string());
                     }
                 }
@@ -1033,6 +1054,7 @@ impl App {
             } else {
                 self.fx.wind = Vec3::ZERO;
             }
+            self.burning.step(&mut self.fx, &self.world, p.pos, self.start.elapsed().as_secs_f64());
             self.fx.step(&self.world, (dt as f32).min(0.1));
             self.cracks(self.start.elapsed().as_secs_f64());
             self.lay_piles();
@@ -1115,6 +1137,8 @@ impl App {
         let room = self.audio.room.0;
         let wind = if title { 0.0 } else { audio::wind(over_air, self.me.vel.length(), blow) * air * crate::ambience::gust(t, blow as f32) * crate::ambience::shelter(room) };
         self.audio.hold("wind", wind);
+        // a fire near crackles, louder the nearer and the more of it (2026-11-28)
+        self.audio.hold("fire", if title { 0.0 } else { self.burning.loud });
         // birds by day and crickets on warm nights where things grow (ADR 0268)
         // (none heard by the dead, a spectator or a head under water: the review of 0268)
         let live = !title && cf == 0 && self.dead.is_none() && !self.spectator && self.world.water_surface(p.pos).is_none();
@@ -1145,6 +1169,7 @@ impl App {
         self.audio.hold("rain.in", if rain_on { wet * (1.0 - open) * 0.7 } else { 0.0 });
         let flash = if title || cf != 0 { 0.0 } else { self.fall.storm(&self.sky, self.seed, &self.world, p.pos, wt, &mut self.audio) };
         self.audio.hold("music.menu", if title { 1.0 } else { 0.0 });
+        self.audio.music(!title);
         // a grey sky under cloud, darker in rain (ADR 0076)
         // (by the cover the clouds fill to, clouds.wgsl `cl_cover`: a fair sky of scattered heaps stays blue, ADR 0108)
         let grey = crate::weather::cl_cover(here.cover) * air;
@@ -1219,7 +1244,11 @@ impl App {
             moon_col: [moon.x, moon.y, moon.z, self.world.moon as f32],
             sky: [sky_c.x, sky_c.y, sky_c.z, day * air],
             n_lamps: [0; 4],
-            opt: [self.gfx_bits(), (self.settings.get(S::Brightness) * 1000.0).round() as u32, w(), h()],
+            // (`bump=k` sets Texel relief's strength to k / 2, 0 off, over the setting)
+            opt: [match self.args.0.get("bump").and_then(|v| v.parse::<u32>().ok()) {
+                Some(k) => self.gfx_bits() & !0xf80 | if k > 0 { 128 | k.min(15) << 8 } else { 0 },
+                None => self.gfx_bits(),
+            }, (self.settings.get(S::Brightness) * 1000.0).round() as u32, w(), h()],
             stars: [
                 [to_stars.x_axis.x, to_stars.x_axis.y, to_stars.x_axis.z, air],
                 [to_stars.y_axis.x, to_stars.y_axis.y, to_stars.y_axis.z, sun_h],
@@ -1351,10 +1380,15 @@ impl App {
             let (clip, t, lean) = crate::looks::clip_at(speed, state, self.strode, clock);
             let held = self.inv.get(self.slot).copied().flatten().and_then(|s| item(s.item));
             let pitch = eye.fwd.dot(eye.up).clamp(-1.0, 1.0).asin() as f32;
+            // lain on a bed: on its back along it (the developer, 2026-11-28)
+            let ((feet, fwd), lean, pitch) = match crate::looks::lain(&self.world, feet) {
+                Some(l) => (l, crate::looks::LIE_LEAN, 0.0),
+                None => ((feet, eye.fwd), lean, pitch),
+            };
             // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
             let max = engine::vitals::MAX;
             let (hurt, since) = (engine::net::hurt_share(max - self.vitals.0.min(max), max), self.flash[0].0.elapsed().as_secs_f32());
-            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd: eye.fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing, lean, item: held, hurt, since });
+            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing, lean, item: held, hurt, since });
         }
         // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
         let play = self.run == "play";
@@ -1369,6 +1403,10 @@ impl App {
                 continue;
             }
             let (clip, t, lean) = crate::looks::clip_at(speed, s.state, s.strode, clock + o.id as f64 * 0.37);
+            let ((feet, fwd), lean, pitch) = match crate::looks::lain(&self.world, feet) {
+                Some(l) => (l, crate::looks::LIE_LEAN, 0.0),
+                None => ((feet, fwd), lean, s.pitch),
+            };
             figures.push(crate::models::Figure {
                 id: o.id,
                 look: look(o.id, &o.name),
@@ -1379,7 +1417,7 @@ impl App {
                 clip,
                 t,
                 pass: crate::proxy::holder(&proxies, o.id) as u32,
-                pitch: s.pitch,
+                pitch,
                 swing: s.swing_at(now, clock),
                 lean,
                 item: item(o.hand),
@@ -1480,7 +1518,7 @@ impl App {
             0.0
         };
         // (the shader's mist and haze are the planet's: body 0's sea and ground)
-        let vfog = if fog == 0.0 && cf == 0 { fog_numbers(fog_level, sun_h, air, self.args.get("fog_k", 1.0), ground) } else { None };
+        let vfog = if fog == 0.0 && cf == 0 { fog_numbers(fog_level, sun_h, air, self.args.get("fog_k", 1.0), ground, self.args.0.get("fog_rays").map(|v| v.as_str())) } else { None };
         // the traced scene's lanes (step 6b): the bodies with chunks or players in it, nearest first; a ray on a body
         // reads its lane from rot1.w
         {
@@ -1661,10 +1699,15 @@ impl App {
                     }
                 };
                 let no: &[DrawIndexed] = &[];
+                // the land's depth first, so its costly light (`fs`) runs once a pixel; `prepass=0` the old one pass
+                let prepass = self.args.get("prepass", 1) == 1;
+                if prepass {
+                    each(&mut rp, &gpu.land_depth_pipeline, IND_LAND, &args);
+                }
                 each(&mut rp, &gpu.cut_depth_pipeline, IND_CUT, &cut_args);
                 each(&mut rp, &gpu.fluff_depth_pipeline, IND_FLUFF, if fluff { &fluff_args } else { no });
                 each(&mut rp, &gpu.still_depth_pipeline, IND_STILL, &still_args);
-                each(&mut rp, &gpu.pipeline, IND_LAND, &args);
+                each(&mut rp, if prepass { &gpu.land_lit_pipeline } else { &gpu.pipeline }, IND_LAND, &args);
                 each(&mut rp, &gpu.cut_lit_pipeline, IND_CUT, &cut_args);
                 each(&mut rp, &gpu.fluff_lit_pipeline, IND_FLUFF, if fluff { &fluff_args } else { no });
                 each(&mut rp, &gpu.still_pipeline, IND_STILL, &still_args);
@@ -2124,7 +2167,10 @@ const WATER_FOG: f32 = 0.09;
 /// The volumetric fog's numbers (ADR 0275, shader.wgsl `FogU`): None when it is off or there is no air. `level`
 /// 1 low, 2 high; `sun_h` the sun's height (sine); `air` the air at the camera (0 in space); `k` a multiplier
 /// (`fog_k=`); `ground` the ground's height over the sea under the camera, where the mist lies.
-pub(crate) fn fog_numbers(level: usize, sun_h: f32, air: f32, k: f32, ground: f32) -> Option<[[f32; 4]; 3]> {
+/// The volumetric fog's shadow rays: one every this many steps of its march (ADR 0275, the march's cost).
+const FOG_RAY_EVERY: f32 = 4.0;
+
+pub(crate) fn fog_numbers(level: usize, sun_h: f32, air: f32, k: f32, ground: f32, rays: Option<&str>) -> Option<[[f32; 4]; 3]> {
     if level == 0 || air <= 0.0 {
         return None;
     }
@@ -2133,7 +2179,10 @@ pub(crate) fn fog_numbers(level: usize, sun_h: f32, air: f32, k: f32, ground: f3
     let mist = (0.0008 + 0.004 * low_sun * low_sun) * air * k;
     let haze = 0.00025 * air * k;
     let (steps, far) = if level >= 2 { (20.0, 320.0) } else { (8.0, 160.0) };
-    Some([[mist, 30.0, haze, 600.0], [steps, far, 0.45, 1.0], [ground, 0.0, 0.0, 0.0]])
+    // a shadow ray every FOG_RAY_EVERY steps, the steps between only at a shadow's edge (shader.wgsl fog_march);
+    // `fog_rays=all` traces every step, the reference, `fog_rays=2..4` another spacing
+    let every = match rays { Some("all") => 1.0, Some(v) => v.parse::<f32>().unwrap_or(FOG_RAY_EVERY).clamp(1.0, 4.0), None => FOG_RAY_EVERY };
+    Some([[mist, 30.0, haze, 600.0], [steps, far, 0.45, 1.0], [ground, every, 0.0, 0.0]])
 }
 
 pub(crate) fn eye_fog(world: &World, eye: DVec3) -> f32 {
@@ -2363,13 +2412,15 @@ mod tests {
     /// in lava, water's under water and none in the air.
     #[test]
     fn the_fog_is_thickest_round_dawn_marches_further_on_high_and_is_none_off_or_in_space() {
-        assert!(fog_numbers(0, 0.5, 1.0, 1.0, 0.0).is_none() && fog_numbers(1, 0.5, 0.0, 1.0, 0.0).is_none());
-        let (dawn, noon) = (fog_numbers(1, 0.05, 1.0, 1.0, 0.0).unwrap(), fog_numbers(1, 0.9, 1.0, 1.0, 0.0).unwrap());
+        assert!(fog_numbers(0, 0.5, 1.0, 1.0, 0.0, None).is_none() && fog_numbers(1, 0.5, 0.0, 1.0, 0.0, None).is_none());
+        let (dawn, noon) = (fog_numbers(1, 0.05, 1.0, 1.0, 0.0, None).unwrap(), fog_numbers(1, 0.9, 1.0, 1.0, 0.0, None).unwrap());
         assert!(dawn[0][0] > 2.0 * noon[0][0] && noon[0][0] > 0.0, "{dawn:?} {noon:?}");
-        let high = fog_numbers(2, 0.9, 1.0, 1.0, 0.0).unwrap();
+        let high = fog_numbers(2, 0.9, 1.0, 1.0, 0.0, None).unwrap();
         assert!(high[1][0] > noon[1][0] && high[1][1] > noon[1][1] && noon[1][0] >= 4.0);
-        assert_eq!(fog_numbers(1, 0.9, 1.0, 2.0, 0.0).unwrap()[0][0], 2.0 * noon[0][0]);
-        assert_eq!(fog_numbers(1, 0.9, 1.0, 1.0, 120.0).unwrap()[2][0], 120.0, "the mist lies on the ground");
+        assert_eq!(fog_numbers(1, 0.9, 1.0, 2.0, 0.0, None).unwrap()[0][0], 2.0 * noon[0][0]);
+        assert_eq!(fog_numbers(1, 0.9, 1.0, 1.0, 120.0, None).unwrap()[2][0], 120.0, "the mist lies on the ground");
+        let every = |r| fog_numbers(2, 0.9, 1.0, 1.0, 0.0, r).unwrap()[2][1];
+        assert_eq!((every(None), every(Some("all")), every(Some("2")), every(Some("9"))), (FOG_RAY_EVERY, 1.0, 2.0, 4.0), "the shadow rays' spacing");
     }
 
     #[test]

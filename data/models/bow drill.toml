@@ -1,0 +1,30 @@
+# A draft bow drill (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a hearth board, a spindle and a corded bow); made by tools/paint_clutter.py.
+colours = ["log"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 0.0, 12.0]
+size = [20, 2, 7]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [15.0, 2.0, 15.0]
+size = [2, 16, 2]
+uv = [54, 0]
+
+[[part.boxes]]
+at = [4.0, 10.0, 14.0]
+size = [24, 2, 2]
+turn = [0.0, 0.0, 8.0]
+uv = [0, 18]
+
+[[part.boxes]]
+at = [5.0, 8.0, 15.5]
+size = [22, 1, 1]
+uv = [0, 22]

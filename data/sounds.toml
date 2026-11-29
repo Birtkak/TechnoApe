@@ -463,6 +463,27 @@ layer = [
   { wave = "noise", freq = [1100, 1100], q = 0.8, gain = 0.3 },
 ]
 
+# --- a fire near: a low roar with crackles and pops through it, its loudness the nearer and more (fx.rs `fire_loud`) ---
+[[sound]]
+name = "fire"
+bus = "world"
+loop = 3.0
+gain = 0.8
+layer = [
+  { wave = "noise", freq = [260, 260], q = 0.7, gain = 0.5 },
+  { wave = "noise", freq = [900, 900], q = 0.9, gain = 0.15 },
+  { wave = "noise", freq = [3200, 2600], q = 2.0, decay = 0.03, delay = 0.11, gain = 0.6 },
+  { wave = "noise", freq = [2400, 2000], q = 2.5, decay = 0.02, delay = 0.37, gain = 0.4 },
+  { wave = "noise", freq = [4200, 3500], q = 3.0, decay = 0.015, delay = 0.52, gain = 0.5 },
+  { wave = "noise", freq = [1800, 1500], q = 1.5, decay = 0.05, delay = 0.94, gain = 0.8 },
+  { wave = "noise", freq = [3600, 3000], q = 2.5, decay = 0.02, delay = 1.21, gain = 0.35 },
+  { wave = "noise", freq = [2800, 2300], q = 2.0, decay = 0.03, delay = 1.48, gain = 0.55 },
+  { wave = "noise", freq = [5000, 4000], q = 3.0, decay = 0.012, delay = 1.63, gain = 0.4 },
+  { wave = "noise", freq = [2000, 1600], q = 1.8, decay = 0.06, delay = 2.05, gain = 0.9 },
+  { wave = "noise", freq = [3400, 2900], q = 2.5, decay = 0.02, delay = 2.31, gain = 0.45 },
+  { wave = "noise", freq = [4500, 3800], q = 3.0, decay = 0.015, delay = 2.66, gain = 0.5 },
+]
+
 # --- the hurt ape's heart: lub-dub, 0.9 s round (play.rs `HEART_S`), its loudness how hurt (2026-11-28) ---
 [[sound]]
 name = "heartbeat"

@@ -171,6 +171,32 @@ predicts with the same `phys::sit`; the seat ends too when the chair is dug, the
 Not saved: a player who joins again stands. Open: the seated eye height and whether the ape is drawn sitting (it is
 drawn standing at the seat; the figure's look is the renderer's).
 
+### A bed, and sleeping the hours chosen by vote [0287, 2026-11-28]
+The developer's call: "a bed so you can sleep through the night", the hours chosen, more than half the players
+voting yes on a server. The bed (block 251, `seat = true`): three plant fibre over three planks at a workbench.
+The place button lies on it (the chair's seat, ADR 0216) and claims it as Home when there is room to stand on it,
+no fire needed (`vitals::sleeping_place`). Lying there, `/sleep <hours>` (1 to 24, any player, not only an
+operator) asks; the others are told and answer `/sleep yes`; once the yes votes of players still connected are
+more than half of those connected (alone: at once), the world clock moves on that many hours (`/time add`'s path)
+and everyone is told "slept N hours". One vote at a time; a new `/sleep` replaces it, and it ends when its asker leaves the bed.
+Replaces: 0047's "a sleeping place does not skip the night" (needs.md).
+Lain, not sat (the developer, 2026-11-28: "lie in it, as in Minecraft"): the row's `lie = true` makes the seat
+point the head's end (`phys::seat_at`, `LIE_HEAD` 0.3 m from the middle toward the headboard, along the grid's i),
+the eye `LIE_EYE` 0.18 m over the mattress (`phys::seat_eye`); lying down turns the look along the bed, head to
+feet, and up, and it goes no lower than 20 degrees under the level. Every client draws a figure whose feet are at a
+bed's seat point on its back along it (`looks::lain`, the swimmer's lean at -90 degrees): derived from the block,
+nothing new on the wire. The third-person camera passes through seats. Open: a vote with its asker still lying
+never runs out; the lying shadow is still the upright box.
+Two cells long (the developer, 2026-11-28: "ofc beds are 2 blocks"): the bed item places a foot in the aimed cell
+and a head one cell on, the way the grid's i or j nearest the player's look (`edit::facing`, the same on the client's
+prediction and the server); refused when the head's cell is not free (air, no player, on the face). The halves are
+rows 310-317, foot and head for four turns, each dropping "bed": a row's `turn` (quarter turns, `edit::TURNS`) turns
+its model about the cell's floor middle and sets where its other half lies; `head` is the door's `above` under
+another name, so `edit::partner`/`other_half` find either half and a dig, a fire or a fall takes both, one bed
+dropped, as a door. Lain on from either half, the seat point is on the head half by its pillow and the ape lies
+along both cells; it fits. A lone half (a crater took the other) is a one-cell bed: lain on in its own cell, dug for
+a bed. Home and `/sleep` take any `lie` block. Bed 251 stays the item and an old save's one-cell bed, as it was.
+
 ## Sprint
 
 - Hold-only key "Sprint (hold)", default Left Ctrl, Keys > Moving, rebindable, `key.sprint=` in `settings.txt` [0118].
@@ -814,6 +840,7 @@ player looks.
 Open: a figure's idle beyond its clip (weight shifts); ears and tails.
 
 ## No longer holds
+- A sleeping place does not skip the night (0047): a bed's `/sleep` does, by vote (0287).
 
 - 0209's look worked out on each client alone, from the universe's seed and the player's name, never sent or
   saved: the server keeps and sends it (ADR 0212); the hash stays as the first look a name is given and as what a

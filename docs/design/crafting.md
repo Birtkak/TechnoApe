@@ -16,7 +16,6 @@ what comes out, and the condition it holds now (ADR 0137).
 
 | Process | The machine | The condition it needs |
 |---|---|---|
-| knap | none: struck by hand (ADR 0110) | a hard stone on flint |
 | wash | a pan in the hand, later a washer | water flowing past |
 | dry | drying rack, later a drying kiln | warm, dry air for a time |
 | fire | the fire, later a kiln | a temperature held for a time |
@@ -44,7 +43,7 @@ what comes out, and the condition it holds now (ADR 0137).
   all fit a slot and differ in what load they survive; copper and aluminium wires differ in loss and
   weight. A tin shortage is answered by design, not by a missing recipe.
 - **Temperature is the early ladder** (ADR 0137). A wood fire 600°; the crucible 1,100° (copper melts at
-  1,085°); the bloomery 1,400° (iron as a spongy bloom to hammer, it melts only at 1,538°); the blast
+  1,085°); the bloomery 1,400° on charcoal (iron ingots straight out, ADR 0284; it melts only at 1,538°); the blast
   furnace 1,600° (molten iron, steel), its later multiblock 2,200°. Each step is a furnace that holds more
   heat; a furnace works only what its heat reaches.
 
@@ -75,7 +74,7 @@ what comes out, and the condition it holds now (ADR 0137).
 
 | When | The ape | Needs from the world | Process |
 |---|---|---|---|
-| 0-10 min | drinks, eats what grows, picks up sticks, flint, loose stones, cuts plant fibre; knaps a hand axe and a knife | fresh water, plants, a stream bed | knap |
+| 0-10 min | drinks, eats what grows, picks up sticks, flint, loose stones, cuts plant fibre; makes a hand axe (flint over a loose stone) and a knife in the grid, ADR 0288 | fresh water, plants, a stream bed | the 2 x 2 grid |
 | 10-20 min | lights a fire before night; digs clay and builds the crucible | tinder, dry wood, a floodplain's clay | fire |
 | 20-30 min | pans copper nuggets, melts them in the crucible, casts a pick and an axe | the stream's gravel | wash, melt, cast |
 | to hour 2 | walks to tin, burns charcoal, makes bronze; a hand crank lifts water and turns a millstone | the tin vein a walk away, wood | melt (two metals), mill |

@@ -6567,3 +6567,323 @@ ramp = "native copper rich"
 name = "native copper r8"
 rgb = "#f0cb93"
 ramp = "native copper rich"
+
+[[colour]]
+name = "potato leaf r1"
+rgb = "#051005"
+ramp = "potato leaf rich"
+
+[[colour]]
+name = "potato leaf r2"
+rgb = "#0c280a"
+ramp = "potato leaf rich"
+
+[[colour]]
+name = "potato leaf r3"
+rgb = "#184410"
+ramp = "potato leaf rich"
+
+[[colour]]
+name = "potato leaf r4"
+rgb = "#276314"
+ramp = "potato leaf rich"
+
+[[colour]]
+name = "potato leaf r5"
+rgb = "#3d7f1c"
+ramp = "potato leaf rich"
+
+[[colour]]
+name = "potato leaf r6"
+rgb = "#579a27"
+ramp = "potato leaf rich"
+
+[[colour]]
+name = "potato leaf r7"
+rgb = "#75b532"
+ramp = "potato leaf rich"
+
+[[colour]]
+name = "potato leaf r8"
+rgb = "#94c748"
+ramp = "potato leaf rich"
+
+[[colour]]
+name = "carrot leaf r1"
+rgb = "#142608"
+ramp = "carrot leaf rich"
+
+[[colour]]
+name = "carrot leaf r2"
+rgb = "#233f0c"
+ramp = "carrot leaf rich"
+
+[[colour]]
+name = "carrot leaf r3"
+rgb = "#375d10"
+ramp = "carrot leaf rich"
+
+[[colour]]
+name = "carrot leaf r4"
+rgb = "#4f7f12"
+ramp = "carrot leaf rich"
+
+[[colour]]
+name = "carrot leaf r5"
+rgb = "#6a9c19"
+ramp = "carrot leaf rich"
+
+[[colour]]
+name = "carrot leaf r6"
+rgb = "#87b822"
+ramp = "carrot leaf rich"
+
+[[colour]]
+name = "carrot leaf r7"
+rgb = "#a5d22f"
+ramp = "carrot leaf rich"
+
+[[colour]]
+name = "carrot leaf r8"
+rgb = "#b8d553"
+ramp = "carrot leaf rich"
+
+[[colour]]
+name = "potato skin r1"
+rgb = "#33271a"
+ramp = "potato skin rich"
+
+[[colour]]
+name = "potato skin r2"
+rgb = "#483722"
+ramp = "potato skin rich"
+
+[[colour]]
+name = "potato skin r3"
+rgb = "#604a2c"
+ramp = "potato skin rich"
+
+[[colour]]
+name = "potato skin r4"
+rgb = "#7a5f35"
+ramp = "potato skin rich"
+
+[[colour]]
+name = "potato skin r5"
+rgb = "#927541"
+ramp = "potato skin rich"
+
+[[colour]]
+name = "potato skin r6"
+rgb = "#a98b50"
+ramp = "potato skin rich"
+
+[[colour]]
+name = "potato skin r7"
+rgb = "#b59e6a"
+ramp = "potato skin rich"
+
+[[colour]]
+name = "potato skin r8"
+rgb = "#c0b086"
+ramp = "potato skin rich"
+
+[[colour]]
+name = "carrot root r1"
+rgb = "#57230a"
+ramp = "carrot root rich"
+
+[[colour]]
+name = "carrot root r2"
+rgb = "#74310a"
+ramp = "carrot root rich"
+
+[[colour]]
+name = "carrot root r3"
+rgb = "#974309"
+ramp = "carrot root rich"
+
+[[colour]]
+name = "carrot root r4"
+rgb = "#be5906"
+ramp = "carrot root rich"
+
+[[colour]]
+name = "carrot root r5"
+rgb = "#dd740b"
+ramp = "carrot root rich"
+
+[[colour]]
+name = "carrot root r6"
+rgb = "#ee9020"
+ramp = "carrot root rich"
+
+[[colour]]
+name = "carrot root r7"
+rgb = "#eca848"
+ramp = "carrot root rich"
+
+[[colour]]
+name = "carrot root r8"
+rgb = "#ebbe70"
+ramp = "carrot root rich"
+
+[[colour]]
+name = "dead leaf r1"
+rgb = "#18120c"
+ramp = "dead leaf rich"
+
+[[colour]]
+name = "dead leaf r2"
+rgb = "#2c2216"
+ramp = "dead leaf rich"
+
+[[colour]]
+name = "dead leaf r3"
+rgb = "#433520"
+ramp = "dead leaf rich"
+
+[[colour]]
+name = "dead leaf r4"
+rgb = "#5c4a2a"
+ramp = "dead leaf rich"
+
+[[colour]]
+name = "dead leaf r5"
+rgb = "#745f36"
+ramp = "dead leaf rich"
+
+[[colour]]
+name = "dead leaf r6"
+rgb = "#8c7644"
+ramp = "dead leaf rich"
+
+[[colour]]
+name = "dead leaf r7"
+rgb = "#a38c53"
+ramp = "dead leaf rich"
+
+[[colour]]
+name = "dead leaf r8"
+rgb = "#b19f6d"
+ramp = "dead leaf rich"
+
+[[colour]]
+name = "white petal r1"
+rgb = "#7e7f5c"
+ramp = "white petal rich"
+
+[[colour]]
+name = "white petal r2"
+rgb = "#919167"
+ramp = "white petal rich"
+
+[[colour]]
+name = "white petal r3"
+rgb = "#a1a179"
+ramp = "white petal rich"
+
+[[colour]]
+name = "white petal r4"
+rgb = "#b1b18d"
+ramp = "white petal rich"
+
+[[colour]]
+name = "white petal r5"
+rgb = "#bfbfa3"
+ramp = "white petal rich"
+
+[[colour]]
+name = "white petal r6"
+rgb = "#ceceba"
+ramp = "white petal rich"
+
+[[colour]]
+name = "white petal r7"
+rgb = "#deddd1"
+ramp = "white petal rich"
+
+[[colour]]
+name = "white petal r8"
+rgb = "#eeede9"
+ramp = "white petal rich"
+
+[[colour]]
+name = "potato flower r1"
+rgb = "#65394a"
+ramp = "potato flower rich"
+
+[[colour]]
+name = "potato flower r2"
+rgb = "#79426d"
+ramp = "potato flower rich"
+
+[[colour]]
+name = "potato flower r3"
+rgb = "#874c91"
+ramp = "potato flower rich"
+
+[[colour]]
+name = "potato flower r4"
+rgb = "#7f56aa"
+ramp = "potato flower rich"
+
+[[colour]]
+name = "potato flower r5"
+rgb = "#7770b5"
+ramp = "potato flower rich"
+
+[[colour]]
+name = "potato flower r6"
+rgb = "#8a99c0"
+ramp = "potato flower rich"
+
+[[colour]]
+name = "potato flower r7"
+rgb = "#a5becc"
+ramp = "potato flower rich"
+
+[[colour]]
+name = "potato flower r8"
+rgb = "#bedad9"
+ramp = "potato flower rich"
+
+[[colour]]
+name = "wrought iron r1"
+rgb = "#0c0c0e"
+ramp = "wrought iron rich"
+
+[[colour]]
+name = "wrought iron r2"
+rgb = "#1a1a1d"
+ramp = "wrought iron rich"
+
+[[colour]]
+name = "wrought iron r3"
+rgb = "#292b2f"
+ramp = "wrought iron rich"
+
+[[colour]]
+name = "wrought iron r4"
+rgb = "#393e43"
+ramp = "wrought iron rich"
+
+[[colour]]
+name = "wrought iron r5"
+rgb = "#4a5456"
+ramp = "wrought iron rich"
+
+[[colour]]
+name = "wrought iron r6"
+rgb = "#5c6a69"
+ramp = "wrought iron rich"
+
+[[colour]]
+name = "wrought iron r7"
+rgb = "#6f7e79"
+ramp = "wrought iron rich"
+
+[[colour]]
+name = "wrought iron r8"
+rgb = "#839188"
+ramp = "wrought iron rich"

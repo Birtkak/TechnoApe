@@ -489,10 +489,40 @@ pub const SEAT_EYE: f64 = 0.75;
 /// A seat's height in its block, metres.
 pub const SEAT_H: f64 = 0.45;
 
-/// Where a player sits on the seat block `b` (a chair): its feet on the seat, in the middle of the cell.
+/// Lain on a bed (`lie`, the developer 2026-11-28): the eye this far over the mattress.
+pub const LIE_EYE: f64 = 0.18;
+/// Lain on a bed: its head (the player's feet point, so the eye is over it) this far from the bed's middle.
+pub const LIE_HEAD: f64 = 0.3;
+
+/// Where a player sits on the seat block `b` (a chair): its feet on the seat, in the middle of the cell. On one
+/// lain on (a bed) the point is the head's end instead, the eye over it.
 pub fn seat_at(world: &World, b: Block) -> DVec3 {
-    let c = world.block_centre(b);
-    c + up(world, c) * (SEAT_H - 0.5)
+    // a two-cell bed is lain on from its head half, whichever half was used (ADR 0287)
+    let m = world.block(b);
+    let head = match BLOCKS.get(m) {
+        Some(d) if d.lie && d.above.is_some() => crate::edit::partner(world, b, m).unwrap_or(b),
+        _ => b,
+    };
+    let c = world.block_centre(head);
+    c + up(world, c) * (SEAT_H - 0.5) - lie_dir(world, b).unwrap_or(DVec3::ZERO) * LIE_HEAD
+}
+
+/// The way from head to feet of one lying on the block `b` (unit, level), or None for a seat sat on. Along the
+/// grid's i, its model's z (`models::cell_axes`), away from the headboard at the model's z 0.
+pub fn lie_dir(world: &World, b: Block) -> Option<DVec3> {
+    let d = crate::blocks::BLOCKS.get(world.block(b)).filter(|d| d.lie)?;
+    // a two-cell bed's head to feet: against its turn (ADR 0287); an old save's one-cell bed: the grid's +i
+    let [si, sj] = if d.above.is_some() || d.below.is_some() { crate::edit::TURNS[d.turn as usize].map(|v| -v as f64 * 0.5) } else { [0.5, 0.0] };
+    let body = &world.bodies[b.body as usize];
+    let c = b.pos.as_dvec3() + 0.5;
+    let i = body.dir(b.face as usize, c.x + si, c.y + sj) - body.dir(b.face as usize, c.x - si, c.y - sj);
+    let u = up(world, world.block_centre(b));
+    Some((i - u * i.dot(u)).normalize())
+}
+
+/// The eye's height over the seat point `seat` (`seat_at`): low over a bed's mattress, a sitter's on a chair.
+pub fn seat_eye(world: &World, seat: DVec3) -> f64 {
+    lie_dir(world, world.block_at(seat)).map_or(SEAT_EYE, |_| LIE_EYE)
 }
 
 /// A seated player's step (ADR 0216), `(seat, stand)` its feet on the seat and where it stood
@@ -766,6 +796,35 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A bed is lain on (the developer, 2026-11-28): the seat point is its head's end, level with the mattress,
+    /// the eye low over it; a chair is sat on as before, in the middle, the eye a sitter's.
+    #[test]
+    fn a_bed_is_lain_on_and_a_chair_sat_on() {
+        let mut w = World::new(256, 32, 1337);
+        let b = w.block_at(w.bodies[0].spawn_point());
+        for (name, lies) in [("chair", false), ("bed", true)] {
+            w.set_block(b, crate::blocks::BLOCKS.id(name));
+            let (s, c) = (seat_at(&w, b), w.block_centre(b));
+            let u = up(&w, c);
+            let flat = (s - c) - u * (s - c).dot(u);
+            assert!(((s - c).dot(u) - (SEAT_H - 0.5)).abs() < 1e-6, "{name}: on the seat's height");
+            assert_eq!(w.block_at(s), b, "{name}: in its cell");
+            match lie_dir(&w, b) {
+                Some(d) if lies => {
+                    assert!((d.length() - 1.0).abs() < 1e-9 && d.dot(u).abs() < 1e-6, "level: {d}");
+                    assert!((flat + d * LIE_HEAD).length() < 1e-6, "the head's end: {flat} {d}");
+                    assert_eq!(seat_eye(&w, s), LIE_EYE);
+                    assert!(LIE_EYE < 0.3, "just over the mattress");
+                }
+                None if !lies => {
+                    assert!(flat.length() < 1e-9, "a chair's middle");
+                    assert_eq!(seat_eye(&w, s), SEAT_EYE);
+                }
+                d => panic!("{name}: lies {lies}, lie_dir {d:?}"),
+            }
+        }
+    }
 
     /// What the physics' look-ups cost a call on the old grid and on the conformal one
     /// (cargo test -p engine --profile play --lib grid_cost -- --ignored --nocapture).

@@ -3,6 +3,7 @@ use super::*;
 
 impl Server {
     pub fn tick(&mut self) {
+        let mut lap = Lap::new();
         if self.live_data && self.tick % TICK_HZ as u64 == 0 {
             self.watch_defs();
         }
@@ -18,6 +19,7 @@ impl Server {
             }
             self.send_sky();
         }
+        lap.mark("weather");
         self.bodies_in();
         if self.tick == 0 {
             let start = Ev::Start { bodies: self.bodies(), seed: self.seed, dt: self.dt };
@@ -49,6 +51,7 @@ impl Server {
             }
         }
         // the player list changed this tick (a join, a name, a leave): it is sent only then
+        lap.mark("bodies_in");
         let mut roster = false;
         while let Ok(link) = self.accept.try_recv() {
             roster = true;
@@ -128,7 +131,6 @@ impl Server {
                 animals: FxMap::default(),
                 hand: 0,
                 sent_hand: AIR,
-                knap: (0, 0, 0),
                 seat: None,
                 sent_seat: None,
                 prospected: None,
@@ -262,12 +264,19 @@ impl Server {
                     Recv::Msg(ToServer::Steps { first, inputs }) => {
                         let c = &mut self.clients[i];
                         c.input = None;
+                        let mut refused = 0;
                         for (k, inp) in inputs.into_iter().enumerate() {
                             // in order and new only; a client more than a second ahead loses the rest
                             let seq = first.wrapping_add(k as u32);
                             if seq > c.queue.back().map_or(c.acked, |q| q.0) && c.queue.len() < QUEUE_MAX && phys::sane(&inp) {
                                 c.queue.push_back((seq, inp));
+                            } else if c.queue.len() >= QUEUE_MAX {
+                                refused += 1;
                             }
+                        }
+                        if refused > 0 && self.tick % TICK_HZ as u64 == 0 {
+                            // (a line a second at most: it comes while the tick is behind)
+                            eprintln!("[technoape-server] {}'s steps refused: {QUEUE_MAX} waiting", c.player.name);
                         }
                     }
                     // a spectator acts on nothing (ADR 0202): what is answered is refused, the rest ignored
@@ -282,12 +291,12 @@ impl Server {
                         // the steps the client took before this edit came before it: they are taken first, so the
                         // edit falls between the same two steps here as in its prediction (ADR 0015, 0019). Taken
                         // ahead of the credit, which goes below 0 and holds the next steps back as long, down to a
-                        // floor of a full queue: a client in step with real time stays far above it, a flood of steps and edits stops
-                        // there (at most QUEUE_MAX + CREDIT_MAX steps a tick) and its edits fall ahead of the rest.
+                        // floor of EDIT_FLOOR: a client in step with real time stays far above it, a flood of steps and edits stops
+                        // there (at most EDIT_FLOOR + CREDIT_MAX steps a tick) and its edits fall ahead of the rest.
                         let (c, warp) = (&mut self.clients[i], self.warp);
                         if c.input.is_none() && !c.queue.is_empty() {
                             let dead = c.vitals.dead.is_some();
-                            while c.credit > -(QUEUE_MAX as i32) && queued_step(c, &mut self.world, warp, dead, &mut deaths, &mut self.removed) {
+                            while c.credit > -EDIT_FLOOR && queued_step(c, &mut self.world, warp, dead, &mut deaths, &mut self.removed) {
                                 c.credit -= 1;
                             }
                             c.player.pos = c.phys.pos.to_array();
@@ -353,6 +362,8 @@ impl Server {
                     Recv::Msg(ToServer::Dig(at)) => self.dig(i, at),
                     Recv::Msg(ToServer::Drink(at)) => self.hold_drink(i, at),
                     Recv::Msg(ToServer::Hand(k)) => self.clients[i].hand = k.min(items::HOTBAR as u8 - 1),
+                    // a hoe or a crop's item in hand tills or plants (simple farming, ADR 0285)
+                    Recv::Msg(ToServer::Strike(at)) if self.farms(i) => self.farm(i, at, &mut changed),
                     Recv::Msg(ToServer::Strike(at)) => self.strike(i, at),
                     Recv::Msg(ToServer::Eat) => self.eat(i),
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
@@ -392,9 +403,12 @@ impl Server {
                 self.leave(i);
             }
         }
+        lap.mark("messages");
         self.clients.retain(|c| !ghosts.contains(&c.player.id));
         self.benches();
+        lap.mark("benches");
         self.warm_tiles();
+        lap.mark("warm_tiles");
         self.debt += self.dt;
         let steps = ((self.debt + 1e-9) / phys::DT) as u32;
         self.debt -= steps as f64 * phys::DT;
@@ -443,10 +457,14 @@ impl Server {
         }
         // a death is an event (`Died`), and so is the pile its respawn lays (`Laid`, the Respawn arm)
         // shortcut: neither has an effect or a sound yet; one each when the developer asks for them
+        lap.mark("steps");
         for line in deaths {
             self.died(&line);
             self.say(line);
         }
+        // the fires: what caught, burnt out or was put out, as this tick's edits (fire that spreads, ADR 0286)
+        lap.mark("deaths");
+        self.burn(&mut changed);
         // meteorites that strike this tick (ADR 0230): the crater's edits are the tick's, its ejecta bodies
         let due: Vec<_> = self.meteors.iter().filter(|m| m.3 <= self.tick).cloned().collect();
         self.meteors.retain(|m| m.3 > self.tick);
@@ -456,6 +474,7 @@ impl Server {
         // rigid bodies (ADR 0226): they move, and debris at rest goes back into the grid as this tick's edits, so the
         // falls below wake over it
         // (out of the world while they step: they read its ground)
+        lap.mark("burn_meteors");
         let mut rigid = std::mem::take(&mut self.world.rigid);
         for (b, _) in &changed {
             rigid.wake_near(&self.world, *b);
@@ -480,12 +499,16 @@ impl Server {
         let moving: Vec<u32> = rigid.list.iter().filter(|b| !b.asleep || was.contains(&b.id)).map(|b| b.id).collect();
         rigid.settle(&mut self.world, &mut changed);
         self.world.rigid = rigid;
+        // the crops grow, or die (simple farming, ADR 0285)
+        lap.mark("rigid");
+        self.grow(&mut changed);
         // loose blocks wake where this tick's edits changed the world, then fall and slide (ADR 0079), through
         // a player too: `live` takes the breath of one buried to the eyes
         for (b, _) in &changed {
             self.falls.wake(&self.world, *b);
         }
         let mine = changed.len();
+        lap.mark("grow");
         if self.falls.awake() > 0 {
             self.falls.step(&mut self.world, self.tick, &mut changed);
             self.rock_hits(&changed[mine..]);
@@ -520,6 +543,8 @@ impl Server {
             self.events.push(Event::Edit { at: b, was: m, now: AIR, by: None });
             self.knock_off(b, m);
         }
+        lap.mark("falls");
+        self.note_crops(&changed);
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
         let players = self.herd_players();
         let t = self.herds.clock;
@@ -559,9 +584,11 @@ impl Server {
         }
         self.send_animals(t);
         // the gas near the ground, and the air over lava it warms (ADR 0257)
+        lap.mark("herds");
         self.gas_tick();
         // once a second stored lava gives its heat to the air and rock round it, and what froze through is basalt
         // (lava basics, draft decision): through the edits as any other block, so the clients and the save see it
+        lap.mark("gas");
         if self.tick % TICK_HZ as u64 == 0 {
             // a player's cells stay liquid this second, so freezing never buries one
             // shortcut: the cells over the feet's column only (a 0.6 m body can lean into the next one) and no
@@ -591,6 +618,7 @@ impl Server {
                 changed.push((b, m));
                 self.events.push(Event::Edit { at: b, was, now: m, by: None });
             }
+            lap.mark("s_cool");
             // snow in eighths on the columns round the players (ADR 0189) by the same air and clock: the live
             // air's snowfall where it is under freezing at the column's height, from the air column's account; eight
             // eighths a block of snow through the edits; the ice and rock short of a block shown with it
@@ -612,7 +640,9 @@ impl Server {
                     })
                 })
             });
+            lap.mark("s_snow_due");
             let near = if snow_due { engine::snow::near(world, &feet) } else { Default::default() };
+            lap.mark("s_near");
             let wet: std::collections::BTreeSet<Col> = near.iter().copied().filter(|&c| world.water.open_water(c)).collect();
             // a layer's floor cell a block of snow may be set in: empty air no player stands in (a plant, a torch or a
             // pair of feet keeps it at seven eighths)
@@ -641,6 +671,7 @@ impl Server {
                 let cell = w.column(b0.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5));
                 Some(t - w.view().theta[cell] as f64 + ft as f64)
             };
+            lap.mark("s_room");
             if !snow_due {
                 world.show_frozen();
             }
@@ -653,6 +684,7 @@ impl Server {
                     None => unset.push(b),
                 }
             }
+            lap.mark("s_snow");
             // a column is sent when it passes an eighth: a snowfall sends a few a second, never the whole view
             let layers = world.snow.changes();
             if !layers.is_empty() {
@@ -660,6 +692,7 @@ impl Server {
                     c.link.send(ToClient::Layers(layers.clone()));
                 }
             }
+            lap.mark("s_layers");
             // lava meeting water boiled it off there (liquids.md step 4): its steam, by the events' path to the clients
             for (at, kind) in self.world.take_boils() {
                 self.events.push(Event::Boil { at, kind });
@@ -696,6 +729,7 @@ impl Server {
                 }
             }
         }
+        lap.mark("s_erupt");
         // water finds the new gaps of every column an edit changed, then flows: as many steps as the physics
         // took, fewer when that would spend more than WATER_BUDGET
         let mut cols: Vec<Block> = changed.iter().map(|(b, _)| Block { pos: glam::IVec3::new(b.pos.x, b.pos.y, 0), ..*b }).collect();
@@ -728,6 +762,7 @@ impl Server {
             self.resettle(Block { pos: b.pos + glam::IVec3::Z * !BLOCKS.solid(*m) as i32, ..*b });
         }
         // the furnaces burn and work; one dug lays what it held (ADR 0141)
+        lap.mark("changed");
         self.furnaces();
         // the chests: one broken lays what it held; an open window told what changed (lane C)
         self.chests();
@@ -737,7 +772,9 @@ impl Server {
             let at: Vec<glam::DVec3> = self.clients.iter().map(|c| glam::DVec3::from_array(c.player.pos)).collect();
             self.world.store_falls(&at);
         }
+        lap.mark("furnaces_chests");
         self.world.work_falls(engine::world::FALL_WORK);
+        lap.mark("work_falls");
         let can = (WATER_BUDGET / self.world.water.awake().max(1)) as u32;
         let wsteps = if can == 0 && self.tick % 4 == 0 { 1 } else { steps.min(can) };
         self.water_skipped += (steps - wsteps) as u64;
@@ -745,6 +782,7 @@ impl Server {
             self.world.step_water();
         }
         // what happened, before the edits that show it
+        lap.mark("water");
         let events = std::mem::take(&mut self.events);
         self.send_events(&events);
         // the falls' moves in messages of their own, so no move's two edits are split between two
@@ -779,7 +817,9 @@ impl Server {
         }
         self.water_changed(&cols);
         self.send_water();
+        lap.mark("sends");
         self.build_far();
+        lap.mark("build_far");
         if self.tick % WAVE_TICKS == 0 {
             self.step_waves();
         }
@@ -804,6 +844,7 @@ impl Server {
                 c.link.send(ToClient::Piles(piles.clone()));
             }
         }
+        lap.mark("far");
         self.learn();
         for c in &mut self.clients {
             for (seq, ok) in c.done.drain(..) {
@@ -868,7 +909,9 @@ impl Server {
                 c.link.send(ToClient::Looks(worn.iter().filter(|(ghost, id, _)| !ghost || *id == c.player.id).map(|(_, id, l)| (*id, (*l).clone())).collect()));
             }
         }
+        lap.mark("learn_clients");
         self.send_near();
+        lap.mark("send_near");
         self.tick += 1;
         if let Some((path, every)) = &self.autosave {
             if self.tick % every == 0 {
@@ -884,6 +927,7 @@ impl Server {
                 }));
             }
         }
+        lap.mark("autosave");
         if self.rec.is_some() {
             if self.tick % CHECK_EVERY == 0 {
                 let ev = Ev::Check { tick: self.tick, hash: self.hash() };
@@ -895,6 +939,8 @@ impl Server {
                 self.rec = None;
             }
         }
+        lap.mark("record");
+        self.lap_done(lap);
     }
 
     /// Every `NEAR_EVERY` ticks, each client the other players within `SEE` of its feet (ADR 0212), a spectator
@@ -1047,7 +1093,8 @@ impl Server {
 fn queued_step(c: &mut Client, world: &mut World, warp: u64, dead: bool, deaths: &mut Vec<String>, removed: &mut i64) -> bool {
     let Some((seq, mut inp)) = c.queue.pop_front() else { return false };
     // at the client's time when it is near this clock (it predicted the step then), else at this one
-    let near = 2.0 * warp as f64; // two seconds of real time
+    // (as long as a held tick is caught up: its steps come that late)
+    let near = CATCH_UP.as_secs_f64() * warp as f64;
     if (inp.t - world.time).abs() > near {
         inp.t = 0.0;
     }
@@ -1110,10 +1157,12 @@ fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, s
     // volcano's, generated or stored, or poured) by the same rule
     let feet = world.block_at(c.phys.pos);
     let metal = feet.pos.z == 0 && world.bodies[feet.body as usize].core.is_some() && !BLOCKS.solid(world.block(feet));
-    let hot = if metal { Some("the liquid metal") } else { world.lava_at(c.phys.pos).then_some("lava") };
+    // and, more slowly, feet in or on a burning cell (fire that spreads, ADR 0286)
+    let alight = [feet, world.block_at(c.phys.pos - up * 0.3)].iter().any(|b| world.block(*b) == engine::fire::id());
+    let hot = if metal { Some("the liquid metal") } else if world.lava_at(c.phys.pos) { Some("lava") } else { alight.then_some("fire") };
     if let Some(what) = hot {
         c.burn += 1;
-        if c.burn >= vitals::BURN {
+        if c.burn >= if what == "fire" { vitals::FIRE_BURN } else { vitals::BURN } {
             c.burn = 0;
             if c.vitals.hurt(1, || format!("{name} burned in {what}")) {
                 deaths.extend(c.vitals.dead.clone());

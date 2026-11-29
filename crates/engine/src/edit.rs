@@ -223,8 +223,9 @@ impl Tool {
 pub fn aim(world: &World, eye: DVec3, dir: DVec3, reach: f64) -> Option<(Block, Block)> {
     // shortcut: fixed 5 cm steps instead of an exact grid walk; a corner clipped by under 5 cm can be missed
     let mut prev = world.block_at(eye);
-    // an eye inside a block (buried, ADR 0079) aims at that block: the way out
-    if prev.pos.z >= 0 && BLOCKS.solid(world.block(prev)) {
+    // an eye inside a block (buried, ADR 0079) aims at that block: the way out; not a seat's, where one lies on a
+    // bed with the eye in its cell: that aims past it
+    if prev.pos.z >= 0 && BLOCKS.solid(world.block(prev)) && !BLOCKS.get(world.block(prev)).is_some_and(|d| d.seat) {
         return Some((prev, prev));
     }
     let mut t = 0.0;
@@ -326,12 +327,38 @@ pub fn breaks(was: u16, now: u16) -> bool {
 }
 
 /// The other half of the two-block thing whose half `old` was in cell `b` (a wooden door and its top, draft ADR
-/// one-wooden-door): the cell over or under it while it still holds that half, else None.
+/// one-wooden-door; a bed's foot and head): its cell (`other_half`) while it still holds that half, else None.
 pub fn partner(world: &World, b: Block, old: u16) -> Option<Block> {
-    let d = BLOCKS.get(old)?;
-    let (dz, want) = d.above.map(|a| (1, a)).or(d.below.map(|u| (-1, u)))?;
-    let p = Block { pos: b.pos + IVec3::new(0, 0, dz), ..b };
-    (p.pos.z >= 0 && world.block(p) == want).then_some(p)
+    let (p, want) = other_half(world, b, old)?;
+    (world.block(p) == want).then_some(p)
+}
+
+/// A row's `turn` as a step in the grid (i, j): 0 +i, 1 +j, 2 -i, 3 -j.
+pub const TURNS: [[i32; 2]; 4] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+
+/// Where block `m` in cell `b` has its other half, and which block that is, whatever is there now: a door's top
+/// over it (ADR 0215), a bed's head one cell along its `turn` and its foot one back (ADR 0287). None: it has none,
+/// or that cell is off the face or under the bottom layer.
+pub fn other_half(world: &World, b: Block, m: u16) -> Option<(Block, u16)> {
+    let d = BLOCKS.get(m)?;
+    let (s, want) = d.above.map(|a| (1, a)).or(d.below.map(|u| (-1, u)))?;
+    let step = if d.lie { IVec3::new(TURNS[d.turn as usize][0], TURNS[d.turn as usize][1], 0) } else { IVec3::Z };
+    let p = Block { pos: b.pos + step * s, ..b };
+    let n = world.bodies[b.body as usize].n;
+    ((0..n).contains(&p.pos.x) && (0..n).contains(&p.pos.y) && p.pos.z >= 0).then_some((p, want))
+}
+
+/// What a place of `m` puts in cell `b` for a player looking along `fwd`: the bed item a bed's foot turned the
+/// grid's way nearest the look, its head to go one cell on (Minecraft's); anything else itself.
+pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3) -> u16 {
+    let body = &world.bodies[b.body as usize];
+    let c = b.pos.as_dvec3() + 0.5;
+    let along = |[i, j]: [i32; 2]| {
+        let (i, j) = (i as f64 * 0.5, j as f64 * 0.5);
+        (body.dir(b.face as usize, c.x + i, c.y + j) - body.dir(b.face as usize, c.x - i, c.y - j)).dot(fwd)
+    };
+    let Some(k) = (0..4).max_by(|&x, &y| along(TURNS[x]).total_cmp(&along(TURNS[y]))) else { return m };
+    BLOCKS.placeable().find(|d| d.drops == Some(m) && d.lie && d.above.is_some() && d.turn as usize == k).map_or(m, |d| d.id)
 }
 
 /// Whether `was` going to `now` is a door swinging (ADR 0213): `now` is the twin `was` opens into.
@@ -409,6 +436,72 @@ impl Predictor {
 
 #[cfg(test)]
 mod tests {
+    /// The two-cell bed (the developer, 2026-11-28): a place of the bed item faces the look, each of the four
+    /// ways, its head one cell on; each half finds the other; lain on from either half the seat point is on the
+    /// head half by its pillow, head to feet back toward the foot; a lone half is a one-cell bed.
+    #[test]
+    fn a_bed_faces_the_look_and_its_halves_find_each_other() {
+        use super::*;
+        use crate::phys;
+        let mut w = World::new(256, 32, 1337);
+        let foot = w.block_at(w.bodies[0].spawn_point());
+        let bed = BLOCKS.id("bed");
+        let c = w.block_centre(foot);
+        for (k, [i, j]) in TURNS.into_iter().enumerate() {
+            let next = Block { pos: foot.pos + IVec3::new(i, j, 0), ..foot };
+            let fwd = (w.block_centre(next) - c).normalize();
+            let put = facing(&w, foot, bed, fwd);
+            let d = BLOCKS.get(put).unwrap();
+            assert_eq!((d.turn as usize, d.drops, d.lie), (k, Some(bed), true), "{}", d.name);
+            let (head, hid) = other_half(&w, foot, put).expect("a head half");
+            assert_eq!(head, next, "the head one cell on along the look");
+            w.set_block(foot, put);
+            w.set_block(head, hid);
+            assert_eq!((partner(&w, foot, put), partner(&w, head, hid)), (Some(head), Some(foot)));
+            let hc = w.block_centre(head);
+            for b in [foot, head] {
+                let s = phys::seat_at(&w, b);
+                assert_eq!(w.block_at(s), head, "lain on the head half");
+                assert!(((s - hc).dot(fwd) - phys::LIE_HEAD).abs() < 1e-3, "by the pillow");
+                assert!(phys::lie_dir(&w, b).unwrap().dot(-fwd) > 0.99, "head to feet toward the foot");
+            }
+            // a lone half (a crater took the other): a one-cell bed, its seat point in its own cell
+            w.set_block(head, AIR);
+            assert_eq!(partner(&w, foot, put), None);
+            assert_eq!(w.block_at(phys::seat_at(&w, foot)), foot);
+            w.set_block(foot, AIR);
+        }
+        assert_eq!(facing(&w, foot, BLOCKS.id("stone"), glam::DVec3::X), BLOCKS.id("stone"), "a block faces no way");
+    }
+
+    /// Lain on a bed (the review of lying, 2026-11-28) the eye is in the bed's own cell: that is no buried eye,
+    /// and the aim goes past the bed to the block beside it or over it, not the bed under the player.
+    #[test]
+    fn one_lying_on_a_bed_aims_past_it() {
+        use crate::{blocks::BLOCKS, phys, world::World};
+        let mut w = World::new(256, 32, 1337);
+        let bed = w.block_at(w.bodies[0].spawn_point());
+        w.set_block(bed, BLOCKS.id("bed"));
+        let (stone, air) = (BLOCKS.id("stone"), crate::blocks::AIR);
+        let near = |di: i32, dl: i32| crate::world::Block { pos: bed.pos + glam::IVec3::new(di, 0, dl), ..bed };
+        for dl in 1..4 {
+            w.set_block(near(-1, dl), air);
+            w.set_block(near(0, dl), air);
+        }
+        w.set_block(near(-1, 0), stone);
+        w.set_block(near(0, 3), stone);
+        let seat = phys::seat_at(&w, bed);
+        let u = phys::up(&w, seat);
+        let eye = seat + u * phys::seat_eye(&w, seat);
+        assert_eq!(w.block_at(eye), bed, "the eye is in the bed's cell");
+        let d = phys::lie_dir(&w, bed).unwrap();
+        // toward the headboard, a little down: the stone beside the bed's head
+        let got = super::aim(&w, eye, (-d - u * 0.2).normalize(), 5.0);
+        assert_eq!(got.map(|g| g.0), Some(near(-1, 0)), "beside");
+        // straight up: the stone two over the bed, the cell under it to place into
+        assert_eq!(super::aim(&w, eye, u, 5.0), Some((near(0, 3), near(0, 2))), "over");
+    }
+
     /// Every `holds` names an item (ADR 0097), and gravel holds flint.
     #[test]
     fn what_blocks_hold_are_items() {

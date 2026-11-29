@@ -54,6 +54,8 @@ pub(crate) struct Looked {
     pub(crate) what: edit::Look,
     pub(crate) name: String,
     pub(crate) note: String,
+    /// A pick-up or plant aimed at (bugs/2026-11-28_22-26-44): the item it gives, drawn as that item's look.
+    pub(crate) item: Option<u16>,
 }
 
 /// Seconds between two workings-out of the felt temperature and the look-at panel's lines (sooner when the aimed
@@ -71,7 +73,7 @@ pub(crate) struct Sensed {
     pub(crate) felt: Option<engine::world::Felt>,
     pub(crate) looked: Option<Looked>,
     /// When the value and the lines were made, and for which aimed cell and its block.
-    at: Option<(Instant, Option<(Block, u16)>)>,
+    at: Option<(Instant, (Option<(Block, u16)>, Option<(Block, usize)>))>,
     /// The eye and where it looks, every frame of every run: the run's last line works its felt temperature and
     /// lines out from it once.
     pub(crate) eye: Option<(DVec3, DVec3)>,
@@ -94,12 +96,12 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
     };
     if let Some(s) = w.snow.seen.get(&World::col(b)).filter(|s| s.z == b.pos.z + on) {
         let name = BLOCKS.get(s.block).map_or("?".to_string(), |d| capital(&d.name));
-        return Looked { what: look, name, note: format!("{} eighths deep, on {under}", s.eighths) };
+        return Looked { what: look, name, note: format!("{} eighths deep, on {under}", s.eighths), item: None };
     }
     match look {
         edit::Look::Block(b) => {
             let m = w.block(b);
-            let Some(d) = BLOCKS.get(m) else { return Looked { what: look, name: "?".into(), note: String::new() } };
+            let Some(d) = BLOCKS.get(m) else { return Looked { what: look, name: "?".into(), note: String::new(), item: None } };
             let mut note = format!("{:.1} °C, hardness {}", w.block_temp(b, live), d.hardness);
             if let Some(t) = &d.tool {
                 note += &format!(", {t}");
@@ -110,15 +112,31 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             if d.metal > 0.0 {
                 note += ", metal";
             }
-            Looked { what: look, name: d.name.clone(), note }
+            // a crop (ADR 0285): how far it has grown, when it grows and the air it lives in
+            if let Some((_, stage, c)) = engine::farm::crop_of(m) {
+                let mut seasons: Vec<&str> = engine::sky::SEASONS.iter().enumerate().filter(|(k, _)| c.seasons >> k & 1 == 1).map(|(_, s)| *s).collect();
+                let grown = if stage + 1 == c.stages.len() { "ripe".to_string() } else { format!("stage {} of {}", stage + 1, c.stages.len()) };
+                note += &format!(", {grown}, grows in {}, lives {} to {} °C", { let last = seasons.pop().unwrap_or_default(); if seasons.is_empty() { last.to_string() } else { format!("{} and {last}", seasons.join(", ")) } }, c.lives[0], c.lives[1]);
+            }
+            Looked { what: look, name: d.name.clone(), note, item: None }
         }
         edit::Look::Fluid(b, k) => {
             let row = engine::fluids::FLUIDS.now().get(k).clone();
             let name = if k == engine::fluids::WATER && w.salt(b) { "Sea water".to_string() } else { capital(&row.name) };
             let deep = w.fluid_depth(b, k).map_or(String::new(), |d| format!(", {d:.1} m deep"));
-            Looked { what: look, name, note: format!("{:.1} °C{deep}", w.fluid_temp(b, k, live)) }
+            Looked { what: look, name, note: format!("{:.1} °C{deep}", w.fluid_temp(b, k, live)), item: None }
         }
     }
+}
+
+/// The look-at panel's lines for clutter thing `th` aimed in cell `b` (bugs/2026-11-28_22-26-44): its row's name
+/// and what a click gives, not the block it lies on.
+pub(crate) fn thing_looked(b: Block, th: &engine::clutter::Thing) -> Looked {
+    let row = &engine::clutter::CLUTTER[th.row];
+    let item = row.item().map(|i| i.0);
+    let how = if row.kind == engine::clutter::Kind::Plant { "cut" } else { "taken" };
+    let note = item.map_or(String::new(), |i| format!("{} {}, {how} by hand", row.count(th.h), engine::items::ITEMS.name(i)));
+    Looked { what: edit::Look::Block(b), name: row.name.clone(), note, item }
 }
 
 /// A creature's health left (bugs/2026-11-26_14-58-51) from `net::Animal::hurt`, the share of its `max` taken
@@ -157,10 +175,14 @@ impl App {
             s.done = Some((*at, *r));
             s.rays = None;
         }
-        let key = self.aim.map(|(b, _)| (b, self.world.block(b)));
+        let key = (self.aim.map(|(b, _)| (b, self.world.block(b))), self.aim_thing.map(|(b, th)| (b, th.row)));
         if s.at.is_none_or(|(t, k)| k != key || t.elapsed().as_secs_f64() >= SENSE_S) {
             s.felt = Some(self.world.felt_of(p.pos, live, &s.done.map(|d| d.1).unwrap_or_default()));
-            s.looked = edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator).map(|l| looked(&self.world, l, live));
+            // a pick-up the click would take is what is looked at, not the block under it (bugs/2026-11-28_22-26-44)
+            s.looked = match self.aim_thing.filter(|_| !self.spectator) {
+                Some((b, th)) => Some(thing_looked(b, &th)),
+                None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator).map(|l| looked(&self.world, l, live)),
+            };
             s.at = Some((Instant::now(), key));
         }
     }
@@ -170,7 +192,8 @@ impl App {
     pub(crate) fn sensed_at_end(&self) -> (Option<engine::world::Felt>, Option<Looked>) {
         let Some((pos, fwd)) = self.sensed.eye.filter(|_| !self.world.bodies.is_empty()) else { return (None, None) };
         let live = self.air.filter(|_| self.world.frame_at(pos) == 0).map(|a| a.temp as f64);
-        (Some(self.world.felt(pos, live)), edit::look(&self.world, pos, fwd, AIM_REACH).map(|l| looked(&self.world, l, live)))
+        let thing = self.thing_aimed(pos, fwd).filter(|(_, th)| !self.bucket && self.fits(th));
+        (Some(self.world.felt(pos, live)), thing.map(|(b, th)| thing_looked(b, &th)).or_else(|| edit::look(&self.world, pos, fwd, AIM_REACH).map(|l| looked(&self.world, l, live))))
     }
 }
 
@@ -220,6 +243,50 @@ pub(crate) fn replay(world: &mut World, server: phys::Player, (mut hunger, creat
         predict(world, &mut me, &mut hunger, creative, drains, inp, &mut seat);
     }
     (me, hunger)
+}
+
+/// Whether a correction of `off` metres of a player at `speed` m/s is a jump (a teleport, a respawn) rather
+/// than a prediction put right: a few lost steps at flight speed are tens of metres (F9 2026-11-28_22-39-29,
+/// flying at 763 m/s), and are eased out like any other, the look left alone.
+pub(crate) fn is_jump(off: f64, speed: f64) -> bool {
+    off >= 2.0 + speed * 0.25
+}
+
+/// The turn, tilt and roll (radians, about the body's up, right and look as a step takes them) that take a
+/// body facing `from` (look, up) to face `to`. A correction moves the body to the server's facing; what it
+/// differs by is left for the next steps to turn, so the view does not move (F9 2026-11-28_22-39-29).
+pub(crate) fn turn_between(from: (DVec3, DVec3), to: (DVec3, DVec3)) -> (f64, f64, f64) {
+    // in the step's own order: the turn about the up, then the tilt about the turned right, then the roll about the
+    // tilted look, each the angle left of the rotation from `from` to `to`
+    let ((f, u), (f2, u2)) = (from, to);
+    let about = |axis: DVec3, a: DVec3, b: DVec3| {
+        let (a, b) = (a - axis * a.dot(axis), b - axis * b.dot(axis));
+        if a.length_squared() < 1e-18 || b.length_squared() < 1e-18 { 0.0 } else { a.cross(b).dot(axis).atan2(a.dot(b)) }
+    };
+    let turn = about(u, f, f2);
+    let f1 = DQuat::from_axis_angle(u, turn) * f;
+    let r = f1.cross(u).normalize();
+    let tilt = about(r, f1, f2);
+    let q = DQuat::from_axis_angle(r, tilt);
+    let (f1, u1) = (q * f1, q * u);
+    (turn, tilt, about(f1, u1, u2))
+}
+
+#[test]
+fn a_correction_leaves_the_look_where_it_was() {
+    let turned = |axis: DVec3, a: f64, v: DVec3| DQuat::from_axis_angle(axis, a) * v;
+    let (f, u) = (DVec3::new(0.6, 0.0, 0.8), DVec3::Y);
+    for (t, ti, ro) in [(0.3, 0.0, 0.0), (-0.05, 0.0, 0.0), (0.02, 0.01, -0.03), (0.0, 0.0, 0.0), (0.5, 0.3, 0.2), (-1.2, -0.4, 0.6)] {
+        // as a step turns the body: about its up, then its right, then its look
+        let f2 = turned(u, t, f);
+        let r = f2.cross(u).normalize();
+        let (u2, f2) = (turned(r, ti, u), turned(r, ti, f2));
+        let u2 = turned(f2, ro, u2);
+        let got = turn_between((f, u), (f2, u2));
+        assert!((got.0 - t).abs() < 1e-9 && (got.1 - ti).abs() < 1e-9 && (got.2 - ro).abs() < 1e-9, "{:?} for {:?}", got, (t, ti, ro));
+    }
+    // a few lost steps in flight are no jump; a /goto is
+    assert!(!is_jump(38.0, 763.0) && !is_jump(0.5, 0.0) && is_jump(2.5, 0.0) && is_jump(3.5, 4.3) && is_jump(5000.0, 763.0));
 }
 
 /// Answers in a row from before this player's last edit that are left out (half a second at TICK_HZ): edits
@@ -327,6 +394,23 @@ pub(crate) fn on_thing(a: &str, aimed: bool, plant: bool, hand_empty: bool) -> b
     aimed && (a == "L" || a == "R" && hand_empty && !plant)
 }
 
+/// Whether the place button on a pick-up takes it with `held` in hand (bugs/2026-11-28_22-27-27): with nothing,
+/// or an item that is no block and no bucket (flint, a stick, a tool, food), which has nothing to place there; a
+/// block in hand places, a bucket fills or pours, as ever.
+pub(crate) fn picks_with(held: Option<engine::items::Stack>) -> bool {
+    // (a bucket, empty or full, keeps its click for the water: the review of ADR 0288)
+    held.is_none_or(|s| BLOCKS.get(s.item).is_none() && engine::items::ITEMS.get(s.item).is_none_or(|d| d.melts.is_none() && d.full.is_none()))
+}
+
+#[test]
+fn the_place_button_picks_up_with_an_item_in_hand_but_not_a_block() {
+    let st = |n: &str| Some(engine::items::Stack::new(engine::items::ITEMS.named(n).unwrap(), 1));
+    assert!(picks_with(None) && picks_with(st("flint")) && picks_with(st("hand axe")) && picks_with(st("berries")));
+    assert!(!picks_with(st("granite")) && !picks_with(st("dirt")));
+    // a bucket keeps its click for the water a pick-up lies by (the review of ADR 0288)
+    assert!(!picks_with(st("bucket")) && !picks_with(st("water bucket")));
+}
+
 /// The place button held on a pick-up (ADR 0144): `picking` (its cell, the clock at the press) at clock
 /// `now`, the aim on `aim`: let go when the aim left it or the hand took something, the cell to take once held
 /// `PICK_HOLD`, else kept.
@@ -412,9 +496,11 @@ impl App {
             return *eye;
         }
         let w = &self.world;
+        // (this player's own seat is no wall: lain on a bed the eye is in its cell, and the camera would stay in the head)
+        let mine = self.seat.map(|(s, _)| w.block_at(s));
         let solid = |p: DVec3| {
             let b = w.block_at(p);
-            b.pos.z >= 0 && BLOCKS.solid(w.block(b))
+            b.pos.z >= 0 && BLOCKS.solid(w.block(b)) && Some(b) != mine
         };
         third_person(solid, eye, self.person)
     }
@@ -498,12 +584,16 @@ impl App {
             }
             // a block with a window (a workbench, ADR 0140): the place button uses it, whatever is in
             // hand, before a pick-up, a drink, a pour, a strike or a place against it
+            // a fire tool on a furnace lights it (ADR 0283), before its window opens
+            "R" if self.kindle_target().is_some() => self.strike(),
+            // a hoe on dirt or grass tills it, a potato or a carrot on farmland plants it (simple farming)
+            "R" if self.farm_target().is_some() => self.strike(),
             "R" if self.use_target().is_some() => self.use_block(),
             // an animal aimed at: the dig button hits it (ADR 0211); the server judges reach and the wait
             "L" if self.aim_animal.is_some() => self.link.send(ToServer::Hit(self.aim_animal.unwrap())),
             // a pick-up aimed at by its own faces (ADR 0144): the dig button takes it at once (it has
-            // no dig rule), the place button held `PICK_HOLD` with the hand empty picks it up
-            "L" | "R" if on_thing(a, self.aim_thing.is_some(), self.aim_plant(), self.hand_empty()) => {
+            // no dig rule), the place button held `PICK_HOLD` with no block in hand picks it up (`picks_with`)
+            "L" | "R" if on_thing(a, self.aim_thing.is_some(), self.aim_plant(), self.hand_picks()) => {
                 let b = self.aim_thing.unwrap().0;
                 if a == "L" {
                     self.take(b);
@@ -534,8 +624,8 @@ impl App {
                     self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: before, fill });
                 }
             }
-            // knapping by doing (ADR 0110): the place button with a knapping stone in hand on hard rock strikes it
-            "R" if self.knap_target().is_some() || self.prospect_target().is_some() => self.strike(),
+            // a prospecting tool on hard rock strikes it (ADR 0138)
+            "R" if self.prospect_target().is_some() => self.strike(),
             // a held thing that is no block and no tool (a loose stone, a stick) is put down before the aim, a pile
             // there (bugs/2026-11-26_14-45-48)
             "R" if self.put_down_target().is_some() => {
@@ -711,7 +801,13 @@ impl App {
                 self.keys.clear();
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
             }
-            "enter" => self.submit(),
+            "enter" => {
+                self.submit();
+                // the console's line stays open for the next command
+                if self.menu == Some(Menu::Console) && self.typing.is_none() && self.home() != Menu::Title {
+                    self.typing = Some(String::new());
+                }
+            }
             // the menu (ADR 0023): esc opens it, goes back a page or closes it; click:k and rclick:k press button k
             "esc" if self.menu == Some(Menu::Confirm) => self.undo_display(),
             // Esc closes the recipe window back onto the inventory, not the inventory
@@ -856,6 +952,8 @@ impl App {
                     self.typing = None;
                 }
             }
+            // (Esc in the console's line closes the console)
+            "cancel" if self.menu == Some(Menu::Console) && self.typing.is_some() => self.toggle_console(),
             "cancel" => (self.typing, self.bug, self.bug_shot, self.edit) = (None, None, None, None),
             // lclick: a left click at the pointer in the menu, let go at once (a slider jumps there)
             "lclick" => {
@@ -1101,11 +1199,15 @@ impl App {
 
     /// A line of this client's own for the chat, and the log.
     pub(crate) fn note(&mut self, line: String) {
-        eprintln!("[technoape] {line}");
+        if !crate::console::captured() {
+            eprintln!("[technoape] {line}");
+        }
         self.chat_line(line);
     }
 
     pub(crate) fn chat_line(&mut self, line: String) {
+        // F1's console shows the chat too: a command typed there answers there
+        crate::console::push_line(line.clone());
         self.chat.push((Instant::now(), line));
         if self.chat.len() > 200 {
             self.chat.remove(0);
@@ -1542,6 +1644,12 @@ impl App {
         self.swung(self.start.elapsed().as_secs_f64());
     }
 
+    /// No hammer, no bucket and nothing to place in the hotbar slot in hand: the place button takes a pick-up
+    /// (`picks_with`).
+    pub(crate) fn hand_picks(&self) -> bool {
+        !self.hammer && !self.bucket && picks_with(self.inv.get(self.slot).copied().flatten())
+    }
+
     /// Nothing in the hotbar slot in hand, no hammer and no bucket (ADR 0144).
     pub(crate) fn hand_empty(&self) -> bool {
         !self.hammer && !self.bucket && self.inv.get(self.slot).copied().flatten().is_none()
@@ -1566,9 +1674,24 @@ impl App {
         }
     }
 
-    /// The eye's height over the feet: lower seated (ADR 0216).
+    /// The eye's height over the feet: lower seated (ADR 0216), just over the mattress lain on a bed.
     pub(crate) fn eye_h(&self) -> f64 {
-        if self.seat.is_some() { phys::SEAT_EYE } else { phys::EYE }
+        self.seat.map_or(phys::EYE, |(s, _)| phys::seat_eye(&self.world, s))
+    }
+
+    /// Lain on a bed: the way from its head to its feet (`phys::lie_dir`).
+    pub(crate) fn lies(&self) -> Option<DVec3> {
+        self.seat.and_then(|(s, _)| phys::lie_dir(&self.world, self.world.block_at(s)))
+    }
+
+    /// The clutter thing on the line from `eye` along `fwd` within reach, as drawn (taken ones and the season's
+    /// gone left out), whether or not a click could take it.
+    pub(crate) fn thing_aimed(&self, eye: DVec3, fwd: DVec3) -> Option<(Block, engine::clutter::Thing)> {
+        let t = self.world.time;
+        let still = &self.gpu.as_ref()?.still;
+        let lies = |b: Block, th: &engine::clutter::Thing| engine::clutter::lies(&engine::clutter::CLUTTER[th.row], self.streamer.taken.get(&b).copied(), engine::clutter::year(t, self.world.sky.year));
+        let vegetation = engine::clutter::VEGETATION[self.vegetation()];
+        engine::clutter::aim_thing(&self.world, still, eye, fwd, AIM_REACH, t, vegetation, lies)
     }
 
     /// The aimed thing is a plant (ADR 0147).
@@ -1662,31 +1785,53 @@ impl App {
         (thing && self.world.block_centre(before).distance(self.me.pos) <= engine::items::PILE_REACH).then_some(before)
     }
 
-    /// The hard rock aimed at while a knapping stone is in hand in survival, bare-handed (ADR 0110).
-    pub(crate) fn knap_target(&self) -> Option<Block> {
-        let st = self.inv.get(self.slot).copied().flatten()?;
-        let (hit, _) = self.aim?;
-        let rock = BLOCKS.get(self.world.block(hit)).is_some_and(engine::items::knaps);
-        (rock && !self.creative && !self.hammer && engine::items::ITEMS.get(st.item)?.knap.is_some()).then_some(hit)
-    }
-
     /// The hard rock aimed at while a prospecting tool is in hand in survival (ADR 0138).
     pub(crate) fn prospect_target(&self) -> Option<Block> {
         let (hit, _) = self.aim?;
-        let rock = BLOCKS.get(self.world.block(hit)).is_some_and(engine::items::knaps);
+        let rock = BLOCKS.get(self.world.block(hit)).is_some_and(engine::items::hard_rock);
         (rock && !self.hammer && self.hand_tool()?.prospects().is_some()).then_some(hit)
     }
 
-    /// A strike of the knapping stone on the aimed rock (ADR 0110): told to the server, which counts it and swaps
-    /// the stone for what it knaps into; heard and seen here at once, a few chips of the rock and the knock. No
-    /// more than one every `items::KNAP_WAIT_S` and a tick, so a strike shown is never one the server's own wait
-    /// drops for jitter.
+    /// The block the thing in hand farms (simple farming, the server's `farm`): dirt or grass a hoe tills, farmland
+    /// a crop's item is planted on; the cell over it open, within `REACH`. Before eating: a potato aimed at
+    /// farmland is planted, aimed elsewhere eaten.
+    pub(crate) fn farm_target(&self) -> Option<Block> {
+        let st = self.inv.get(self.slot).copied().flatten()?;
+        let (hit, _) = self.aim.filter(|_| !self.hammer && !self.bucket && self.dead.is_none())?;
+        let m = self.world.block(hit);
+        let fits = if engine::items::tool(Some(st)).is_some_and(|t| t.tills()) {
+            engine::farm::tillable(m)
+        } else {
+            engine::items::ITEMS.get(st.item)?.crop.is_some() && m == BLOCKS.id(engine::farm::FARMLAND)
+        };
+        let near = self.world.block_centre(hit).distance(self.me.pos) <= engine::net::REACH;
+        let open = self.world.block(Block { pos: hit.pos + glam::IVec3::Z, ..hit }) == AIR;
+        (fits && near && open).then_some(hit)
+    }
+
+    /// The furnace aimed at within `BENCH_REACH` that the fire tool in hand (the bow drill) would light (ADR 0283): not
+    /// burning (`World::fires`), and a tinder in the pack or in its fuel slot as last seen. Else the place button opens
+    /// its window as with anything else in hand.
+    pub(crate) fn kindle_target(&self) -> Option<Block> {
+        let (hit, _) = self.aim.filter(|_| !self.hammer && !self.bucket && self.dead.is_none())?;
+        let near = self.world.block_centre(hit).distance(self.me.pos) <= engine::items::BENCH_REACH;
+        let drill = engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.kindles());
+        let tinder = engine::items::ITEMS.named(engine::items::TINDER)?;
+        let in_fire = self.furnace.as_ref().is_some_and(|(b, f)| *b == hit && f.slots[engine::furnace::FUEL].is_some_and(|s| s.item == tinder));
+        let ready = !self.world.fires.contains(&hit) && (in_fire || self.held_count(tinder) > 0);
+        (near && drill && ready && engine::recipes::RECIPES.furnace(self.world.block(hit)).is_some()).then_some(hit)
+    }
+
+    /// A strike of the tool in hand on the aimed block (a prospect, a light, a till): told to the server; heard
+    /// and seen here at once. No more than one every `items::STRIKE_WAIT_S` (a prospect `PROSPECT_WAIT_S`) and a
+    /// tick, so a strike shown is never one the server's own wait drops for jitter.
     fn strike(&mut self) {
         let now = self.start.elapsed().as_secs_f64();
         // or of a prospecting tool (ADR 0138): the server's answer brings its knock
         let prospect = self.prospect_target();
-        let wait = if prospect.is_some() { engine::items::PROSPECT_WAIT_S } else { engine::items::KNAP_WAIT_S };
-        let Some(hit) = prospect.or(self.knap_target()).filter(|_| now - self.struck >= wait + 1.0 / engine::net::TICK_HZ) else { return };
+        let wait = if prospect.is_some() { engine::items::PROSPECT_WAIT_S } else { engine::items::STRIKE_WAIT_S };
+        let (kindle, farm) = (self.kindle_target(), self.farm_target());
+        let Some(hit) = prospect.or(kindle).or(farm).filter(|_| now - self.struck >= wait + 1.0 / engine::net::TICK_HZ) else { return };
         self.struck = now;
         // the slot in hand first: a press in the same frame as a change of slot strikes with the new one
         if self.hand_sent != Some(self.slot) {
@@ -1695,9 +1840,11 @@ impl App {
         }
         self.link.send(ToServer::Strike(hit));
         let m = self.world.block(hit);
-        self.fx.play(fx::id("knap"), &fx::At::cell(&self.world, hit, m));
+        // the drill's light: sparks (the fire itself comes with the server's word); a till or a plant: a puff of the soil
+        self.fx.play(fx::id(if kindle.is_some() { "sparks" } else if prospect.is_none() && farm.is_some() { "place" } else { "knap" }), &fx::At::cell(&self.world, hit, m));
         self.struck_at = self.world.block_centre(hit);
-        if prospect.is_none() {
+        // (a till or a plant is heard as the server's edit)
+        if prospect.is_none() && farm.is_none() {
             self.audio.play("knap", Some(self.struck_at), 1.0, 1.0, false);
         }
         self.swung(now);
@@ -1740,6 +1887,10 @@ impl App {
         self.swung(now);
         // the cells' deltas, as the server's are (frame.rs): each its effect, the first its sound, heard the
         // frame of the click (fundamentals.md)
+        // the bed item puts a bed's foot turned the way the player looks, as the server does (ADR 0287); its head
+        // comes in the server's answer
+        let item = m;
+        let m = if !dig && s.min == s.max { edit::facing(&self.world, Block { body: s.body, face: s.face, pos: s.min }, m, self.me.fwd) } else { m };
         let me = &self.me;
         let olds = edit::changes(&self.world, s, m, |c| phys::holds(&self.world, me, c));
         let (seq, cells) = self.pred.edit(&mut self.world, s, m, !self.creative, |w, c| phys::holds(w, me, c));
@@ -1765,7 +1916,7 @@ impl App {
         // edit falls after step `edit_after` there as here (ADR 0015, 0019)
         self.send_steps();
         self.edit_after = self.next_step.wrapping_sub(1);
-        self.link.send(ToServer::Edit { seq, shape: *s, material: m });
+        self.link.send(ToServer::Edit { seq, shape: *s, material: item });
     }
 
     /// The survival dig (ADR 0034): the held dig gathers time on its shape (`edit::Hold`, as the server
@@ -1993,16 +2144,12 @@ impl App {
             self.aim = None;
         }
         self.aim_animal = if self.spectator || self.creative && self.hammer { None } else { self.animal_aimed(p.pos, p.fwd) };
-        let t = self.world.time;
-        let still = &self.gpu.as_ref().unwrap().still;
-        let lies = |b: Block, th: &engine::clutter::Thing| engine::clutter::lies(&engine::clutter::CLUTTER[th.row], self.streamer.taken.get(&b).copied(), engine::clutter::year(t, self.world.sky.year));
         // only one a click would take (not with the bucket, not when it does not fit, not one being taken): else
         // the click, and the outline, are the block's behind it
-        let vegetation = engine::clutter::VEGETATION[self.vegetation()];
-        let thing = engine::clutter::aim_thing(&self.world, still, p.pos, p.fwd, AIM_REACH, t, vegetation, lies);
+        let thing = self.thing_aimed(p.pos, p.fwd);
         self.aim_thing = thing.filter(|(b, th)| !self.bucket && self.taking.is_none_or(|k| k.0 != *b) && self.fits(th));
         // the place button held on one pick-up picks it up; looking off it lets go
-        let (picking, take) = pick_step(self.picking, self.aim_thing.map(|a| a.0), self.hand_empty(), self.start.elapsed().as_secs_f64());
+        let (picking, take) = pick_step(self.picking, self.aim_thing.map(|a| a.0), self.hand_picks(), self.start.elapsed().as_secs_f64());
         self.picking = picking;
         if let Some(b) = take {
             self.take(b);
@@ -2221,7 +2368,8 @@ impl App {
         } else if let (Some(l), None, false) = (&self.sensed.looked, self.menu, self.f3 || title) {
             match l.what {
                 edit::Look::Block(hit) => {
-                    if let Some(d) = BLOCKS.get(self.world.block(hit)) {
+                    let m = l.item.and_then(|i| engine::items::ITEMS.get(i)).map_or(self.world.block(hit), |d| d.look);
+                    if let Some(d) = BLOCKS.get(m) {
                         let (colour, side, pattern) = crate::gpu::shown(d, season);
                         let pt = crate::gpu::painting(d);
                         hud::looking_at(&mut paint, &l.name, colour, side, pattern, [pt[0].as_ref(), pt[1].as_ref()], &l.note, label_y);
@@ -2392,7 +2540,9 @@ impl App {
             return;
         }
         self.skipped = 0;
-        if off.length() >= 2.0 {
+        // (the faster the player, the more a few lost steps move it: no jump yet)
+        let jump = is_jump(off.length(), self.me.vel.length().max(me.vel.length()));
+        if jump {
             // a teleport (/goto, a respawn): the look is the server's, in the frame it lands in, level; the
             // steps not answered yet only turn it (an F10 row's jump tilts up to its sight)
             let sight = self.sight_pitch.take().filter(|(_, at)| at.elapsed().as_secs_f64() < SIGHT_S);
@@ -2405,8 +2555,17 @@ impl App {
             }
             self.snaps += 1;
             self.path.clear(); // a correction is counted as one, not as jerk
-            self.smooth = if off.length() < 2.0 { self.smooth + off } else { DVec3::ZERO };
+            self.smooth = if jump { DVec3::ZERO } else { self.smooth + off };
             self.prev -= off;
+        }
+        // (a rigid body under the feet turns the player on the server alone, `carry`: that turn is the server's to give)
+        let gu = phys::up(&self.world, me.pos);
+        let riding = self.rigid.values().any(|s| phys::box_in(&s.body, me.pos - gu * 0.05, gu));
+        if !jump && !riding {
+            // the server's facing differs by steps it lost: the next steps turn it back, and the view stays
+            let up = |p: &phys::Player| p.body_up(phys::up(&self.world, p.pos));
+            let (t, ti, ro) = turn_between((me.fwd, up(&me)), (self.me.fwd, up(&self.me)));
+            (self.turn, self.tilt, self.roll) = (self.turn + t, self.tilt + ti, self.roll + ro);
         }
         self.me = me;
     }
@@ -2468,7 +2627,7 @@ mod complete_tests {
         assert!(c.contains(&"boar".to_string()) && c.contains(&"ape".to_string()), "{c:?}");
         let f = |l: &str| complete_with(l, &s, &c);
         // the commands themselves, the engine's one list (/help's)
-        assert_eq!(f("/s"), (1, vec!["structure".to_string(), "spawn".into()]));
+        assert_eq!(f("/s"), (1, vec!["sleep".to_string(), "structure".into(), "spawn".into()]));
         assert!(f("/").1.contains(&"spawn".to_string()) && f("/").1.contains(&"time".to_string()));
         assert_eq!(f("/structure "), (11, s.clone()));
         assert_eq!(f("/structure b"), (11, vec!["boulder".to_string(), "bush".into()]));
@@ -2530,6 +2689,21 @@ mod looked_tests {
         }
         let l = looked(&w, edit::Look::Fluid(at(-1), lava), Some(21.5));
         assert_eq!((l.name.as_str(), l.note.as_str()), ("Lava", "1150.0 °C, 1.0 m deep"));
+    }
+
+    /// A crop (ADR 0285) tells how far it has grown, the seasons it grows in and the air it lives in.
+    #[test]
+    fn the_panel_tells_a_crops_stage_seasons_and_air() {
+        let mut w = World::new(256, 32, 1);
+        let b = w.bodies[0].clone();
+        let top = w.block_at(b.centre + DVec3::Z * (b.height(DVec3::Z) - 0.5));
+        let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
+        w.set_block(at, BLOCKS.id("young potato"));
+        let l = looked(&w, edit::Look::Block(at), Some(21.5));
+        assert!(l.note.ends_with("stage 2 of 4, grows in spring and autumn, lives 0 to 32 °C"), "{}", l.note);
+        w.set_block(at, BLOCKS.id("ripe carrot"));
+        let l = looked(&w, edit::Look::Block(at), Some(21.5));
+        assert!(l.note.ends_with("ripe, grows in spring and summer, lives -4 to 28 °C"), "{}", l.note);
     }
 
     /// Snow in eighths (ADR 0189) on the block aimed at is named first, with its depth and what it lies on.

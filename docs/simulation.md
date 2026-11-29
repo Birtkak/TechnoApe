@@ -269,6 +269,11 @@ warn their herd-mates. A hurt boar charges. When nobody is near, the herd sleeps
 animal has drifted to where it would have grazed in the meantime, worked out from the time gone rather than
 stepped through it.
 
+**Farming.** Wild potatoes and carrots lie rarely where the climate suits each. A hoe tills dirt into
+farmland; a potato or carrot planted on it grows a stage at a time, by a roll every 10 s, only in its own seasons
+(potatoes spring and autumn, carrots spring and summer), so the two can be alternated. Air colder or warmer than
+the crop lives in kills it. The stages are blocks, so saves and replays keep them like any edit.
+
 **Coming:** plants that grow, spread and can be felled, breeding, and hostile creatures. Depth:
 [`design/creatures.md`](design/creatures.md), [`decisions/plants-and-creatures.md`](decisions/plants-and-creatures.md).
 
@@ -285,14 +290,31 @@ heat is at or above what that job needs.
 | A stick | 8 s | 700 °C, too cool for copper |
 | A log | 40 s | 1,150 °C |
 | A coal lump | 80 s | 1,300 °C |
+| Charcoal | 30 s | 1,450 °C, the one fuel for iron |
 
 A **campfire** (two stones, two sticks) tops out at 600 °C. That is enough to cook meat at 150 °C and to warm
 you through the felt temperature. A clay **crucible** reaches 1,100 °C, enough to melt copper at 1,085 °C and
 cast it into tool heads. Tin and bronze follow.
 
-**Coming:** the bloomery, kiln and blast furnace, fire that spreads from block to block (it is designed:
-about a minute a block of dry wood, and a forest can burn down), and rain that puts fires out. Depth:
-[`decisions/items-and-crafting.md`](decisions/items-and-crafting.md).
+A fire's fuel waits until it is lit: a **bow drill** used on it catches a spark in **tinder** (two plant fibre).
+Once lit it lights each next fuel itself while its embers are warm; burnt out and cold, it must be lit again.
+A log put in a lit fire as work, not fuel, chars at 400 °C into two **charcoal**, the hottest fuel.
+
+A **bloomery** (clay over stone) reaches 1,400 °C, and only charcoal's fire takes it there. Bog iron, haematite
+or iron pebbles come out as iron ingots; iron never melts in it (1,538 °C), so iron tools are made at the
+workbench, not cast.
+
+**Fire spreads** because things burn. Wood, leaves, plants and what is built of wood burn, each for its
+own time: a log about 75 s, leaving ash, leaves about 10 s. A burning cell lights a neighbour that burns by
+that block's chance a second, three times likelier upwards and more downwind, so a tree goes up from its
+foot and a forest fire runs before the wind. Lava beside a tree sets it alight in seconds; a campfire only
+lights what hangs right over it, and rarely. Water beside a fire, or rain on one open to the sky, puts it
+out. Only burning cells are worked, at most 2,048 at once, and every chance comes from the seed, so a replay
+burns the same way. Standing in fire hurts, and its flame warms the felt temperature.
+
+**Coming:** the kiln and blast furnace, lightning that sets fires. Depth:
+[`decisions/items-and-crafting.md`](decisions/items-and-crafting.md),
+[`decisions/physics-and-destruction.md`](decisions/physics-and-destruction.md) ("Fire spreads").
 
 ---
 

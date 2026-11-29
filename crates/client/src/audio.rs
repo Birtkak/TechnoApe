@@ -2,6 +2,7 @@
 //! (`render`), or a recording in `data/sounds/` of the row's name. The sound card's own thread mixes them
 //! with `Mixer::mix`, the same function the tests call; the game only sends it small messages.
 pub mod chain;
+pub mod music;
 
 use glam::DVec3;
 use serde::Deserialize;
@@ -1075,6 +1076,10 @@ pub struct Audio {
     pub room: (f32, f32),
     room_at: Option<std::time::Instant>,
     room_us: u32,
+    /// The background music (`music`): when the next piece is due, counted from `music_t0`, and a piece being made.
+    music_next: music::Schedule,
+    music_t0: std::time::Instant,
+    music_made: Option<mpsc::Receiver<Arc<[f32]>>>,
 }
 
 impl Audio {
@@ -1087,7 +1092,7 @@ impl Audio {
             eprintln!("[technoape] {e}");
         }
         // the far end is dropped: until a card is opened the messages go nowhere
-        Audio { tx: mpsc::channel().0, rows, stats: Arc::default(), played: BTreeMap::new(), seed: 0x2F6E2B1, levels: (-1.0, [0.0; 4]), last: Vec::new(), ear: [DVec3::ZERO, DVec3::X, DVec3::Y, DVec3::Z], carry: 1.0, dull: 0.0, open: false, device: 0, fresh: Fresh::default(), retry: std::time::Instant::now(), missing: Default::default(), seen, room: (0.0, 0.0), room_at: None, room_us: 0 }
+        Audio { tx: mpsc::channel().0, rows, stats: Arc::default(), played: BTreeMap::new(), seed: 0x2F6E2B1, levels: (-1.0, [0.0; 4]), last: Vec::new(), ear: [DVec3::ZERO, DVec3::X, DVec3::Y, DVec3::Z], carry: 1.0, dull: 0.0, open: false, device: 0, fresh: Fresh::default(), retry: std::time::Instant::now(), missing: Default::default(), seen, room: (0.0, 0.0), room_at: None, room_us: 0, music_next: music::Schedule::new(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos())), music_t0: std::time::Instant::now(), music_made: None }
     }
 
     /// The cave's reverb: four times a second the rays of `room` from the head (`ear`) through the world's
@@ -1204,6 +1209,35 @@ impl Audio {
     pub fn audition(&mut self, samples: &[f32], bus: Bus, distance: f32, reach: f32, dull: f32) {
         let rel = (distance > 0.0).then_some([0.0, 0.0, distance]);
         let _ = self.tx.send(Msg::Clip { clip: Clip { data: samples.into(), rate: RATE }, reach, bus, gain: 1.0, rel, dull });
+    }
+
+    /// The background music, each frame: `on` while in a world (the title has its own). A piece due is made on a
+    /// worker (about a minute of samples) and played on the music bus once it is ready; without a card it is only
+    /// counted (`played`'s "music").
+    pub fn music(&mut self, on: bool) {
+        if let Some(rx) = &self.music_made {
+            match rx.try_recv() {
+                Ok(s) => {
+                    let _ = self.tx.send(Msg::Clip { clip: Clip { data: s, rate: RATE }, reach: 1.0, bus: Bus::Music, gain: music::GAIN, rel: None, dull: 0.0 });
+                    self.music_made = None;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => self.music_made = None,
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        let t = self.music_t0.elapsed().as_secs_f64();
+        if !on {
+            // (the title and the boot don't count: the first piece comes a minute or two into the world)
+            self.music_next.next = self.music_next.next.max(t + music::FIRST.0);
+            return;
+        }
+        let Some(seed) = self.music_next.tick(t) else { return };
+        *self.played.entry("music".into()).or_default() += 1;
+        if self.open {
+            let (tx, rx) = mpsc::channel();
+            let _ = std::thread::Builder::new().name("music".into()).spawn(move || _ = tx.send(Arc::from(music::piece(seed))));
+            self.music_made = Some(rx);
+        }
     }
 
     /// The volume sliders, each 0..1; sent on when they change.
@@ -1336,7 +1370,8 @@ mod tests {
                 h = (h ^ s.to_bits() as u64).wrapping_mul(0x100000001b3);
             }
         }
-        assert_eq!(h, 16721077569596352598, "the rows' samples changed");
+        // (with the fire's crackle, 2026-11-28: the rows before it hash as they did)
+        assert_eq!(h, 16071281260379695628, "the rows' samples changed");
     }
 
     #[test]

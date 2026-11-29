@@ -5,18 +5,18 @@ use engine::live::{self, BLOCKS_TOML, ITEMS_TOML};
 use engine::mesh::{mesh_cut, quad_id, Cut};
 use engine::world::{generate, pidx, Block, Gen, Key, World, CS, P};
 
-/// Rows up there load from data and are what the world holds and generates: a joining block at 300 (its
-/// sides on bits 24-27), a cutout at 301 (its twigs and its opening on air on 20-25), a rock near the top whose
+/// Rows up there load from data and are what the world holds and generates: a joining block at 3800 (its
+/// sides on bits 24-27), a cutout at 3801 (its twigs and its opening on air on 20-25), a rock near the top whose
 /// rubble is 4000; placed, a chunk generates with them and meshes them as themselves.
 #[test]
 fn blocks_past_255_load_generate_and_mesh_as_themselves() {
-    let rows = "\n[[block]]\nid = 300\nname = \"high lamp\"\nhardness = 0.5\nloose = true\njoins = true\nlight = [0.2, 0.4, 1.0]\ncolour = [0.3, 0.5, 0.9]\n\
-                [[block]]\nid = 301\nname = \"high leaves\"\nhardness = 0.3\nsee = \"cutout\"\ncolour = [0.2, 0.6, 0.1]\n\
+    let rows = "\n[[block]]\nid = 3800\nname = \"high lamp\"\nhardness = 0.5\nloose = true\njoins = true\nlight = [0.2, 0.4, 1.0]\ncolour = [0.3, 0.5, 0.9]\n\
+                [[block]]\nid = 3801\nname = \"high leaves\"\nhardness = 0.3\nsee = \"cutout\"\ncolour = [0.2, 0.6, 0.1]\n\
                 [[block]]\nid = 4094\nname = \"high rock\"\nhardness = 4\nrubble = 4000\nbedding = 2\njoints = 4\nside = \"high lamp\"\ncolour = [0.7, 0.3, 0.3]\n\
                 [block.winter]\ncolour = [0.9, 0.9, 0.9]\n";
     assert_eq!(live::apply(&format!("{BLOCKS_TOML}{rows}"), ITEMS_TOML), Ok(true));
     let (lamp, leaves, rock) = (BLOCKS.id("high lamp"), BLOCKS.id("high leaves"), BLOCKS.id("high rock"));
-    assert_eq!((lamp, leaves, rock, BLOCKS.id("high rock rubble")), (300, 301, 4094, 4000));
+    assert_eq!((lamp, leaves, rock, BLOCKS.id("high rock rubble")), (3800, 3801, 4094, 4000));
     assert!(BLOCKS.joins(lamp) && !BLOCKS.opaque(leaves) && BLOCKS.get(rock).unwrap().side == lamp);
     assert!((rock as usize) < IDS);
 

@@ -55,7 +55,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0044 | The Studio: our own art tool, and hand-made looks | [studio-and-art.md](studio-and-art.md) - The developer's calls | in force |
 | 0045 | Block textures from PNG files | [studio-and-art.md](studio-and-art.md) - Textures: PNG files and the Textures page | in force |
 | 0046 | The Studio's program and its interface library | [studio-and-art.md](studio-and-art.md) - Program, libraries and headless runs | amended by 0155 |
-| 0047 | Nine slots and packs, death drops a pile, a night that hurts, a journal per ape / Voxel models in the game (two files) | [player-and-feel.md](player-and-feel.md) - The developer's calls; [studio-and-art.md](studio-and-art.md) - Voxel models and the model file | in force; in force |
+| 0047 | Nine slots and packs, death drops a pile, a night that hurts, a journal per ape / Voxel models in the game (two files) | [player-and-feel.md](player-and-feel.md) - The developer's calls; [studio-and-art.md](studio-and-art.md) - Voxel models and the model file | amended by 0287; in force |
 | 0048 | Sound bases and chains | [effects-and-sound.md](effects-and-sound.md) - Sound bases and chains (`crates/client/src/audio/chain.rs`) | in force |
 | 0049 | The game's renderer in the Studio | [studio-and-art.md](studio-and-art.md) - The game's renderer in the Studio | in force |
 | 0050 | The effects grow, and a model's states | [effects-and-sound.md](effects-and-sound.md) - Model states (`crates/engine/src/models.rs`, `crates/client/src/models.rs`) | in force |
@@ -82,7 +82,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0071 | The water's look: clear, traced, on the pixel grid; and blocks set into water | [sky-weather-and-water.md](sky-weather-and-water.md) - The water's look (`fs_water`, `shader_water.wgsl`, post.wgsl) | in force |
 | 0072 | The light and sky bug round (2026-11-12) | [rendering-and-lighting.md](rendering-and-lighting.md) - Block light | amended by 0108 |
 | 0073 | Streaming, LOD and interface bugs: 10 km/s flight, coarse cover, one window, still outline | [streaming-and-meshing.md](streaming-and-meshing.md) - One window, loading screen | in force |
-| 0074 | Items, slots and piles | [items-and-crafting.md](items-and-crafting.md) - Items, slots and piles [0074] | amended by 0093 |
+| 0074 | Items, slots and piles | [items-and-crafting.md](items-and-crafting.md) - Items, slots and piles [0074] | amended by 0093, 0288 |
 | 0075 | The inventory screens | [items-and-crafting.md](items-and-crafting.md) - The inventory screens [0075] | amended by 0113 |
 | 0076 | The weather made visible: clouds, rain, wind, storms, snow | [sky-weather-and-water.md](sky-weather-and-water.md) - Clouds (`clouds.wgsl`, post.wgsl) | amended by 0105 |
 | 0077 | The globe map | [sky-weather-and-water.md](sky-weather-and-water.md) - The globe map (`crates/client/src/globe.rs`) [0077] | in force |
@@ -118,7 +118,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0107 | Polar ice caps: a colder count for ice toward the poles, sea and lake ice as a sheet | [bake-and-landforms.md](bake-and-landforms.md) - Polar ice caps | in force |
 | 0108 | Light snapped to texels, rain only under the clouds, fairer clouds | [sky-weather-and-water.md](sky-weather-and-water.md) - Light snapped to texels [0108] | in force |
 | 0109 | Builds seen from afar | [streaming-and-meshing.md](streaming-and-meshing.md) - Builds seen from afar | in force |
-| 0110 | The first tools: flint knapped into a hand axe | [items-and-crafting.md](items-and-crafting.md) - Tools and knapping [0110] | in force |
+| 0110 | The first tools: flint knapped into a hand axe | [items-and-crafting.md](items-and-crafting.md) - Tools and knapping [0110] | amended by 0288 |
 | 0111 | Optimisation batch: the orbit spike, the walk at detail 8, the forest at 2560 x 1440 | [process-gate-and-performance.md](process-gate-and-performance.md) - Speed rules that hold | in force |
 | 0112 | Mining (c): undercut and drop | [mining-and-digging.md](mining-and-digging.md) - Undercut and drop | in force |
 | 0113 | The inventory's look: one window, the ape, pictures of things | [items-and-crafting.md](items-and-crafting.md) - The look of the inventory [0113] | amended by 0114 |
@@ -152,7 +152,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0141 | The crucible: the first furnace | [items-and-crafting.md](items-and-crafting.md) - The crucible [0141] | amended by 0142 |
 | 0142 | Tin and bronze: a furnace's second input | [items-and-crafting.md](items-and-crafting.md) - Tin and bronze [0142] | in force |
 | 0143 | Block windows apart from the inventory, the recipe viewer docked right | [items-and-crafting.md](items-and-crafting.md) - The inventory screens [0075] | in force |
-| 0144 | Things on the ground are aimed at themselves | [player-and-feel.md](player-and-feel.md) - Aiming at things | in force |
+| 0144 | Things on the ground are aimed at themselves | [player-and-feel.md](player-and-feel.md) - Aiming at things | amended by 0288 |
 | 0145 | Thirst and drinking (needs step 1) | [player-and-feel.md](player-and-feel.md) - Health, hunger and impact | in force |
 | 0146 | Breath (needs step 2) | [player-and-feel.md](player-and-feel.md) - Health, hunger and impact | in force |
 | 0147 | Plants are cut by hand and give plant fibre | [items-and-crafting.md](items-and-crafting.md) - Plant fibre [0147] | in force |
@@ -291,3 +291,11 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0280 | Sound device (the system's default or an output by its place in the list), Sprint hold or press once (until the walk ahead stops), an FPS counter at the top right | [player-and-feel.md](player-and-feel.md) - Sound device, press-once sprint, an FPS counter | in force |
 | 0281 | One window from a double-click: the exe a windows-subsystem program (a terminal that starts it gets its output, pipes and files as they were), a CPU-painted loading screen while a session starts, F1 the console of the output kept when there is nowhere to write | [streaming-and-meshing.md](streaming-and-meshing.md) - One window, loading screen | in force |
 | 0282 | The title menu stands on the 500 m planet (planet=768): its first start bakes in about 24 s, not 3 minutes; the whole small planet framed beside the menu | [streaming-and-meshing.md](streaming-and-meshing.md) - One window, loading screen | in force |
+| 0283 | Fires need a light: tinder (two plant fibre) and the bow drill (three sticks and a fibre, a `fire` tool, 20 uses) struck on a furnace with fuel light it at one right click; lit while burning or warmer than the air, out once cold; old saves' burning furnaces stay lit; no fire striker | [items-and-crafting.md](items-and-crafting.md) - Fires need a light: tinder and the bow drill | in force |
+| 0284 | Charcoal and iron from the bloomery: a log in a lit fire chars to 2 charcoal (1450 C, the one fuel past 1400); the bloomery (1400 C) gives iron ingots straight out, no bloom or bellows; iron tools from ingots and sticks at the bench (grade 3, 800 uses); the lower mantle and the core wait at grade 4 | [items-and-crafting.md](items-and-crafting.md) - Charcoal and iron from the bloomery | in force |
+| 0285 | Simple farming: wild potatoes and carrots (clutter pick-ups, 1 to 3), hoes till dirt or grass into farmland, a crop's item planted on it grows 4 stage blocks in its seasons (potato spring and autumn, 0 to 32 C; carrot spring and summer, -4 to 28 C), dies outside its air; ripe gives 2 to 4 | [plants-and-creatures.md](plants-and-creatures.md) - Simple farming | in force |
+| 0286 | Fire spreads: blocks that burn carry `burns`, `catches`, `ash`; a burning cell is a `fire` block stepped once a second (3x up, 0.3x down, downwind), hashed from seed, tick and cell; capped at 2048; lit by lava, rarely by a campfire's cell above, or the bow drill with tinder; put out by water or rain open to the sky, then damp 10 s; burns out to ash or air; hurts who stands in it | [physics-and-destruction.md](physics-and-destruction.md) - Fire spreads | in force |
+| 0287 | A bed: three fibre over three planks, lain on it is Home; `/sleep <hours>` (1 to 24) on it moves the clock once more than half the players say `/sleep yes` | [player-and-feel.md](player-and-feel.md) - A bed, and sleeping the hours chosen by vote | in force |
+| 0288 | The first minutes: the hand axe a grid recipe (flint over a loose stone), knapping retired; flint three times as common where its rule places it; the ape's own two rows without a pack (64 slots, older saves grow); a pick-up taken with any non-block in hand and named on the look-at panel | [items-and-crafting.md](items-and-crafting.md) - The first minutes | in force |
+| 0289 | Shallow holes stay dry (generation 24: the table a column sees at least 3 m under the ground away from open water and wetland), films under MIN evaporate into the air, thin water drawn 0.1 layer deep | [sky-weather-and-water.md](sky-weather-and-water.md) - Shallow holes stay dry, films dry up, thin water is drawn thick | in force |
+| 0290 | Texel relief: a Graphics setting (off by default, `bump=k`) tilting each texel's direct light by its painting's brightness gradient | [rendering-and-lighting.md](rendering-and-lighting.md) - Texel relief | in force |

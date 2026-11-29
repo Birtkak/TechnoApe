@@ -10,7 +10,9 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
   Minecraft [0074, from 0047]. Death drops everything at the spot on respawn, and the piles stay [0074, decided
   2026-11-13].
 - The inventory opens with Tab; Q and E roll again [0075, decided 2026-11-13].
-- Knapping by doing: strike flint on rock, no menu [0110].
+- The first tools come from the grid, not from knapping on a block (the developer, 2026-11-28: "Dont have the flint
+  knapping a hard surface for a axe, just crafting table recipes"); a bit more flint early, by the rules that place
+  it, no fake clutter; the ape carries two rows of nine without a pack, each pack a row more per tier [ADR 0288].
 - A worn-out metal tool gives its stick back, a flint tool vanishes; bronze, not brass; no repair [0139].
 - A tool wears one use an action, whatever it acts on (a cell dug, a body's cell broken, a hit, a prospect strike, a
   craft that keeps it); no wear by hardness (the developer, 2026-11-27, asked with by-hardness as the default) [0247].
@@ -44,9 +46,9 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
 - Stack size: 64 by default; a block row's `stack` (1..64) sets it, rock, rubble, ore and gossan 16 [0074, amended
   0093].
 - A stack is (item, n, payload: u64). A slot is `Option<Stack>`. The payload counts a tool's digs had (0 is new) [0110].
-- The ape has `items::SLOTS` = 46 slots: 0-8 the hotbar, 9 the worn pack, 10-36 the rows a pack opens (only as many as
-  the pack holds are usable), 37..45 (`items::CRAFT_AT`) the crafting cells [0074, 0140]. `give`, `count` and `take`
-  keep to the first 37. Taking a pack off while its rows hold things is refused.
+- The ape has `items::SLOTS` = 64 slots: 0-8 the hotbar, 9 the worn pack, 10-27 its own two rows, 28-54 the rows a
+  pack opens (only as many as the pack holds are usable), 55..63 (`items::CRAFT_AT`) the crafting cells [0074, 0140,
+  0288]. `give`, `count` and `take` keep to the first 55. Taking a pack off while its rows hold things is refused.
 - The rule (`items::rule`): a move into an empty slot or onto the same item merges up to the stack size; onto another
   item, a whole stack swaps; anything else is refused. Every move is all or nothing.
 - One message: `ToServer::Items { seq, from, to, n }`; a holder is the ape, a pile's cell, creative's grid (slot =
@@ -281,6 +283,34 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
 - Open: slot pictures for tools beyond the cube, hafting (needs a process runner), the worn-away row of the material
   ledger for metals.
 
+### The first minutes: the hand axe from the grid, more flint, two rows without a pack [ADR 0288, 2026-11-29]
+- The developer's calls above. Early ages stay light (the fewest steps that read as real), since space makes them
+  obsolete hours later.
+- Knapping is retired: no `knap` field on an item row (an old one is refused as unknown), no strike count on the
+  server, `ToServer::Strike` with a stone in hand does nothing. `Strike` stays for prospecting, the bow drill and the
+  hoe. The hand axe is the grid recipe `["F", "L"]`, a flint over a loose stone (the stone that shapes it), by hand;
+  it weighs what made it (3 kg). The hafted flint tools stay workbench recipes (ADR 0213). `items::knaps` is
+  `items::hard_rock` (prospecting's rock), `KNAP_WAIT_S` is `STRIKE_WAIT_S` (the client's wait between strikes).
+- Flint: every biome's flint weight in `data/biomes.toml` three times what it was (0.7 to 2.1, 1.05 to 3.15 per 100
+  columns); the place rule (within 8 columns of water, or over limestone or marble, ADR 0097) unchanged. Within 60 m
+  of the spawn on the test seeds 5, 11 and 23: 35, 39 and 15 flints before, 122, 111 and 35 after (the test's floor
+  is 30). `technoape-server report=1` prints `near_the_spawn`: flint, loose stone and pebbles within 64 columns.
+- Slots: `items::BASE_ROWS` = 18, the ape's own two rows at 10..27, a pack's rows after them (basket 9, hide pack 18,
+  frame pack 27: a row more each tier, as before), `APE_SLOTS` 55, the grid's cells at 55..63, `SLOTS` 64. A save
+  of 37 or 46 slots (before this) has 18 empty slots put in at 10: nothing moves out of its row or cell, nothing is
+  lost. The state hash leaves the own rows out while they are empty, so a recording from before replays until a
+  player's hotbar overflows or it moves into old slot numbers past the hotbar (`out/rec/` files from before; none is
+  committed). The inventory screen keeps room for five rows; a block's window with a frame pack worn draws 1.4 % smaller at
+  720 lines.
+- The place button on a pick-up takes it with anything in hand that is no block and no bucket (flint, a stick, a tool,
+  food: aimed at a thing, taking it wins over eating), not only with the hand empty (bugs/2026-11-28_22-27-27: with flint in hand it put the flint down there instead). The
+  look-at panel names the pick-up or plant aimed at and what it gives, not the block it lies on
+  (bugs/2026-11-28_22-26-44); the guide key opens its item's guide.
+- Alternatives rejected: one flint alone making a hand axe (no stone to shape it reads less real); flint scattered
+  wherever the ground is (the developer: no fake clutter).
+- Replaces: 0110's knapping (its `knap` rows, `Server::strike`'s count, the client's knap target); 0074's slot
+  numbers (37 ape slots, the grid at 37..45, 46 in all); 0144's "the place button only with the hand empty".
+
 ### A tool wears on a body's block as on the ground's [0247, 2026-11-27]
 - A survival break of a rigid body's cell (`Server::body_edit`) with a tool that fits the block (`Tool::fits`) costs
   it one use (`items::wear`), as a dig of the ground's: the last leaves the row's `leaves`, the ledger books it worn
@@ -393,6 +423,52 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
   sleeping place as beside a torch (replaces 0145's torch-only shortcut).
 - Open: lighting by hand (it burns as soon as fuel goes in); the flame's heat by the fire's own heat, not its top;
   heat to the air (warmth, needs step 5, and the air grid's); rain putting it out (crafting.md); fire spreading.
+
+### Fires need a light: tinder and the bow drill [ADR 0283, 2026-11-28]
+- The developer's ask: "tinder and a spark to light a fire" (progression.md: fire is "sticks, tinder and a spark"),
+  kept light (the developer, 2026-11-28: no Vintage Story mechanics the climb to space soon makes obsolete): one
+  right click, no hold, no wear rule of its own, no extra steps.
+- A furnace (campfire, crucible, later the bloomery) lights fuel only while lit: `Furnace::lit` is burning, or its
+  heat still above the air's 20 C (embers: fuel put in then catches). Burnt out and cold it is out. No new field:
+  a furnace saved burning (from before) is lit and carries on; save format and wire unchanged.
+- `tinder`: two plant fibre side by side, by hand; also a fuel (3 s, 400 C) so it may lie in the fuel slot.
+  `bow drill`: three sticks and a plant fibre (`["RS", "SS"]`), by hand; a tool of the new kind `fire` (no block
+  names it, so it digs nothing faster and wears on no dig), material `drill wood`, 20 uses.
+- The light is `ToServer::Strike` with the drill in hand on a furnace within `BENCH_REACH` (no new message; a bot's
+  `hold k` and `strike`): with a tinder in the fuel slot (it burns first) or in the pack (one used) it lights the
+  next fuel at once (`Furnace::kindle`: fuel there, unlit, and work unless an open fire); the drill wears a use
+  (none in creative). Otherwise nothing is used. The client's right click with the drill strikes before the window
+  opens, with sparks and the knap sound.
+- Alternatives rejected: a held 2 s light (the developer's narrowing); a lit flag on the furnace (the heat already
+  says it). Left out: the fire striker (flint on pyrite or iron) entirely: no pyrite in `data/minerals.toml`, and
+  the drill is enough until space makes it moot.
+- Replaces: 0251's "it burns as soon as fuel goes in" (its Open's "lighting by hand").
+
+### Charcoal and iron from the bloomery [ADR 0284, 2026-11-28]
+- The developer's call (2026-11-28): "we cannot spend time on vintage story mechanics when we go to space a couple
+  hours later making the early forms completely obsolete", and "lets have iron just come out the bloomery like fine
+  ingots". So one action, one output: no charcoal pile or clamp, no bloom to hammer, no bellows to work.
+- Charcoal: a log of any kind in a lit furnace's input chars at 400 C in 20 s into 2 `charcoal` (0.5 kg each:
+  a work may lose matter). It is an ordinary melt row a kind of log, so the campfire, the crucible and the
+  bloomery all do it with no new code. Charcoal is a fuel of 30 s at 1450 C, the only one past 1400 C (coal
+  stays 1300 C): it is why charcoal is made.
+- Alternatives rejected: a charcoal clamp or pit of stacked logs covered in earth (a multiblock and a wait in the
+  world, the Vintage Story kind of step); logs burning down to charcoal as fuel (every fire would then leave it).
+- The bloomery: block id 250, a closed `[[furnace]]` row (top 1400 C, rise 80, fall 25) with the crucible's window
+  (In, Mould, Fuel, Out; no new window code), `["CCC", "S S", "SSS"]` of clay and loose stone at a workbench.
+  Lit with the bow drill as every furnace (ADR 0283). Drawn as a brick cube until it has a model. Like every
+  furnace it also works what is cooler (copper, casts, charcoal).
+- Iron: 1 bog iron, 1 hematite rubble or 4 iron pebbles melt to 1 `iron ingot` at 1400 C in 10 s, so on charcoal
+  only (log 1150 C, coal 1300 C fall short; the crucible is held to 1100 C). Counts as copper's. Ingots straight
+  out: no bloom, no hammering, no bellows.
+- Iron tools: iron does not melt at 1400 C (1538 C), so nothing is cast; ingots over sticks at the workbench make
+  the whole tool: pick 3 ingots, axe 3, shovel 1, knife 2, hammer 5. Material `iron`: speed 6.5, grade 3, 800
+  uses, prospect 40 (bronze 5.0, 2, 400, 32).
+- The call at review (2026-11-28): an iron pick does not dig the lower mantle or the core. Bridgmanite and
+  iron-nickel go up to grade 4 and keep `later`: core mining is a late megaproject, and draining the core
+  weakens the planet's field.
+- Replaces: progression.md's and crafting.md's bloom to hammer and shaft bellows (the design docs are amended).
+- Open: steel and the blast furnace (1600 C); the bloomery's model.
 
 ### Items weigh their matter [0256, 2026-11-27]
 - Every item has a mass, kg (`recipes::mass`, built with the recipes). A block item is its whole cell (density x
@@ -608,9 +684,19 @@ Replaces: 0240's card in the dock, its tabs, pages and Fill button, its station 
 
 ## No longer holds
 
+- 0110's knapping: flint struck 4 times on hard rock became a hand axe; the hand axe is a grid recipe (ADR 0288).
+- 0074's 46 slots (the rows 10..36 a pack opens, the grid at 37..45): 64, the ape's own two rows first (ADR 0288).
+- 0144's place button that picks up only with the hand empty: with anything that is no block (ADR 0288).
+
 - 0240's card under the dock's list, with its Recipes and Uses tabs, pages, Back and Fill: the recipe window (ADR 0278).
 - 0240's station of a work, the first furnace in the file hot enough: the coolest one hot enough (ADR 0278).
 - 0234's least of 5 items a row for the list beside the window: 4, to leave the favourites a column (ADR 0278).
+- 0251's fuel burning as soon as it goes into an open fire: fuel waits until a bow drill lights it (ADR 0283).
+- The design's bloomery iron as a spongy bloom hammered at a forge, blown by shaft bellows: ingots straight out of
+  the bloomery on charcoal (ADR 0284).
+- 0141's Open "the bloomery ... another `[[furnace]]` row and window plus rows (nothing built)": built, on the
+  crucible's window (ADR 0284).
+- 0110's iron-nickel at grade 3 (and bridgmanite's, an iron pick's): both grade 4, out of iron's reach (ADR 0284).
 
 - 0074's "a stack is 64 for every block": rock, rubble, ore and gossan stack 16 (0093).
 - 0039's hotbar and "looking at" cubes drawing "8 x 8 noise in the block's colour only": they take the top's and side's

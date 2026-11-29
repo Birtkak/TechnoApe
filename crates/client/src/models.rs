@@ -1281,8 +1281,15 @@ pub fn hang(from: Option<(i32, i32, i32)>) -> Mat4 {
 fn lean(world: &World, b: Block) -> Mat4 {
     match world.models.get(&b).and_then(|id| BLOCKS.get(*id)) {
         Some(d) if d.hangs => hang(engine::fall::held_from(world, b)),
-        _ => Mat4::IDENTITY,
+        Some(d) => turned(d.turn),
+        None => Mat4::IDENTITY,
     }
+}
+
+/// A block's model turned `k` quarter turns about its cell's floor middle (a bed, ADR 0287): its +z, the head,
+/// then along the grid's way `edit::TURNS[k]` (the model's z is the grid's i, its x the grid's j).
+fn turned(k: u8) -> Mat4 {
+    Mat4::from_translation(FLOOR) * Mat4::from_rotation_y(k as f32 * std::f32::consts::FRAC_PI_2) * Mat4::from_translation(-FLOOR)
 }
 
 /// The place in `list` of the model named `name` that has at least one quad to draw.
@@ -1331,6 +1338,17 @@ fn frame_of([o, x, y, z]: [DVec3; 4], cams: &[(DVec3, DMat3)], b: Block) -> Mat4
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A bed's model turns with its row's `turn`: the middle of its head edge (model +z) goes the way its head half
+    /// lies, `edit::TURNS` in the cell's axes (x the grid's j, z its i).
+    #[test]
+    fn a_block_model_turns_with_its_row() {
+        for (k, [i, j]) in engine::edit::TURNS.into_iter().enumerate() {
+            let got = turned(k as u8).transform_point3(Vec3::new(0.5, 0.0, 1.0));
+            let want = FLOOR + Vec3::new(j as f32, 0.0, i as f32) * 0.5;
+            assert!(got.distance(want) < 1e-5, "turn {k}: {got} {want}");
+        }
+    }
     use engine::hand::HAND;
     use glam::Vec4;
 

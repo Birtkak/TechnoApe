@@ -142,13 +142,25 @@ impl Phases {
     /// diffusing through the air (the Lewis analogy from the free convection); none where the air holds as much as
     /// the surface would give (frost growing is not followed).
     fn flux(&self, ts: f64, p: f64, pv: f64) -> f64 {
-        let ps = self.p_sat(ts, true);
+        self.flux_over(ts, p, pv, true)
+    }
+    /// `flux` from its solid's surface (`solid`) or its liquid's.
+    fn flux_over(&self, ts: f64, p: f64, pv: f64, solid: bool) -> f64 {
+        let ps = self.p_sat(ts, solid);
         let drive = (ps - pv).max(0.0);
         if ps >= p {
             drive * (self.molar / (2.0 * std::f64::consts::PI * R_GAS * (ts + T0K))).sqrt()
         } else {
             0.622 * H_AIR / (CP_AIR * p) * drive
         }
+    }
+    /// Units a second its liquid evaporates from `area` m^2 of surface at `t` C into air at `p` Pa at `rh` of its
+    /// saturation over the liquid: `flux` over the liquid, paced as `sublimation` (HEAT_PACE x LIGHT times the real
+    /// mass flux). shortcut: the surface at the air's heat (a film's, `Liquids::dry_films`: its latent cooling and the
+    /// sun are not followed); a pond's own heat balance once open water evaporates.
+    pub fn evaporation(&self, area: f64, t: f64, p: f64, rh: f64) -> f64 {
+        let pv = if p > 0.0 { rh.clamp(0.0, 1.0) * self.p_sat(t, false) } else { 0.0 };
+        self.flux_over(t, p, pv, false) * area * HEAT_PACE * LIGHT / self.mu
     }
     /// Units a second its solid sublimates from `area` m^2 of surface in air at `ta` C and `p` Pa, at `rh` of its
     /// saturation over the liquid (the air grid's humidity; 0 dry, as no air always is), taking `ha` W/(m^2 K) from the
@@ -171,6 +183,9 @@ impl Phases {
         vap(0.5 * (lo + hi))
     }
 }
+
+/// Stored columns `wake_water` looks at a call (a second on the server).
+pub const WAKE_COLS: usize = 2500;
 
 impl Liquids {
     /// Ice block `z` of column `c` is followed from now on (placed, frozen, or an edit beside it): its heat is
@@ -215,11 +230,17 @@ impl Liquids {
     /// Stored water off its rest is given a heat: water alone in its gap, open to the air (or under ice) where the
     /// air is under its freeze point or too thin for a liquid, or on rock over its boiling point. Liquid at rest it
     /// carries none and costs a look at its air a second.
-    /// shortcut: every stored water node is looked at once a second (the spike's 0.06 ms for 100,000); round-robin
-    /// over tiles if many stored columns ever make it dear.
+    /// WAKE_COLS stored columns are looked at a call, in column order on from the last call's (11 us a column with
+    /// the live air, 26,000 columns after rain: 300 ms on the server's tick every second, F9 2026-11-28_22-43-26), so
+    /// water that starts to freeze or boil takes heat up to a sweep later (10 s at 25,000 columns).
     pub(super) fn wake_water(&mut self, g: &impl Ground, ph: &Phases) {
+        let mut cols: Vec<Col> = self.cols.keys().copied().collect();
+        cols.sort_unstable();
+        let from = self.wake_at.map_or(0, |at| cols.partition_point(|&c| c <= at));
+        let turn: Vec<Col> = cols[from..].iter().chain(&cols[..from]).take(WAKE_COLS).copied().collect();
+        self.wake_at = turn.last().copied();
         let mut wake = Vec::new();
-        for &a in self.cols.values().flatten() {
+        for &a in turn.iter().flat_map(|c| &self.cols[c]) {
             let n = &self.nodes[a as usize];
             if n.kind != crate::fluids::WATER || n.water == 0 || n.stack != 1 || self.heat.contains_key(&a) {
                 continue;
@@ -249,6 +270,60 @@ impl Liquids {
         for (a, t) in wake {
             self.heat.insert(a, Therm { t, age: 0.0, frac: 0.0, solid: 0 });
         }
+    }
+
+    /// Water too thin to spread (under `MIN`: what the friction stop leaves on a ledge or a slope, an impact's splash)
+    /// alone in an open gap, in liquid air whose humidity is followed (`Ground::humidity`), evaporates into it
+    /// (`Phases::evaporation`, a column's square metre), booked to `vapour`; what is short of a unit waits in `films`.
+    /// A film in a well (its floor under the column's table, `seep` feeds it) or on generated water is left.
+    pub(super) fn dry_films(&mut self, g: &impl Ground, dt: f64, ph: &Phases) {
+        let water = crate::fluids::WATER;
+        let mut ids: Vec<u32> = self
+            .cols
+            .values()
+            .flatten()
+            .copied()
+            .filter(|&a| {
+                let n = &self.nodes[a as usize];
+                n.kind == water && n.water > 0 && n.water < MIN && n.stack == 1 && n.ceil == OPEN && !self.heat.contains_key(&a)
+            })
+            .collect();
+        ids.sort_unstable();
+        let mut left = FxMap::default();
+        for a in ids {
+            let n = &self.nodes[a as usize];
+            let (c, z) = (n.col, n.surface() as f64 / U as f64);
+            let (lo, hi) = g.generated(c);
+            // (seep's own lookup where it has one)
+            let aq = match self.aq_of.get(&c) {
+                Some(a) => *a,
+                None => g.aquifer(c),
+            };
+            if lo < hi || aq.is_some_and(|aq| (n.floor as f64) < aq.table) {
+                continue;
+            }
+            let (ta, p) = g.air(c, z);
+            let Some(rh) = g.humidity(c, z) else { continue };
+            if ta <= ph.tf || p < ph.pt {
+                continue;
+            }
+            let gone = self.films.get(&a).copied().unwrap_or(0.0) + ph.evaporation(1.0, ta, p, rh) * dt;
+            let whole = (gone.floor() as i64).min(n.water);
+            if whole < n.water {
+                left.insert(a, gone - whole as f64);
+            }
+            if whole > 0 {
+                let n = &mut self.nodes[a as usize];
+                n.water -= whole;
+                if n.water == 0 {
+                    n.kind = 0;
+                }
+                *self.vapour.entry(water).or_default() += whole;
+                self.wake(a);
+                self.dirty.insert(c, ());
+            }
+        }
+        self.films = left;
     }
 
     /// What drives node a's heat: its held rock (`Ground::held`), steady through `ROCK_LAYER` of rock and through half

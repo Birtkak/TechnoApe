@@ -33,9 +33,11 @@ mod tick;
 mod commands;
 mod piles;
 mod chests;
+mod farm;
 mod roles;
 mod furnaces;
 mod gas;
+mod fire;
 mod tiles;
 mod water;
 mod replay;
@@ -97,9 +99,14 @@ pub fn gen_arg(mantle: i32, gen: i32) -> u8 {
 
 pub type ServerLink = Link<ToClient, ToServer>;
 
-/// `Steps` a player may have waiting (one second), and steps it may take in one tick after a late batch.
-const QUEUE_MAX: usize = 60;
+/// `Steps` a player may have waiting (ten seconds: a tick held up by a slow worker's job takes them all when it
+/// catches up, `pace`, where a full queue dropped them and each was a correction), and steps it may take in one tick
+/// after a late batch.
+const QUEUE_MAX: usize = 600;
 const CREDIT_MAX: i32 = 12;
+/// How far below 0 the credit goes when an edit takes the steps before it ahead of the credit: a second's steps,
+/// whatever QUEUE_MAX holds, so one dig in a long queue is no burst of hundreds of steps in a tick.
+const EDIT_FLOOR: i32 = 60;
 
 /// Water steps (1/60 s each, at one node) a tick may spend: about 7 ms. Past it the water slows down instead of
 /// the server falling behind (ADR 0020).
@@ -235,6 +242,10 @@ type PileKey = (u8, u8, i32, i32, i32);
 fn key(b: Block) -> PileKey {
     (b.body, b.face, b.pos.x, b.pos.y, b.pos.z)
 }
+/// A roll of cell b at tick `now` (a ripe crop's yield, simple farming): the same on every run of the same ticks.
+fn cell_hash(b: Block, now: u64) -> u64 {
+    engine::farm::hash(0x41e1d, b, now)
+}
 fn unkey(k: PileKey) -> Block {
     Block { body: k.0, face: k.1, pos: glam::IVec3::new(k.2, k.3, k.4) }
 }
@@ -345,8 +356,6 @@ struct Client {
     hand: u8,
     /// The item in hand as the roster last told everyone (ADR 0117): a change sends the roster at once.
     sent_hand: u16,
-    /// Knapping (ADR 0110): the item being struck, the strikes that counted, the tick of the last.
-    knap: (u16, u8, u64),
     /// The tick of its last prospecting strike that was answered (ADR 0138).
     prospected: Option<u64>,
     /// The tick of its last hit on an animal (ADR 0211).
@@ -389,6 +398,9 @@ pub struct Server {
     pub data: String,
     /// The world's age when this server started (from its save): the sky's clock runs on from it.
     tick0: u64,
+    /// A sleep asked for on a bed (`/sleep`): its hours, the asker's id and the ids of the players who said yes.
+    /// It ends when the asker leaves the bed; a new /sleep replaces it.
+    sleep_vote: Option<(u32, u32, Vec<u32>)>,
     /// The time warp (/timewarp): world ticks per tick, 1 is real time. A restart is back at 1.
     /// shortcut: only the clock runs faster, not the physics, so a player leaving a body's frame under warp
     /// keeps its real-time velocity; physics steps under warp when ships fly orbits.
@@ -431,6 +443,8 @@ pub struct Server {
     near: FxMap<glam::IVec3, Vec<Col>>,
     /// When set, `run` adds every tick's length in ms (ADR 0025, S: the benchmark line's tick numbers).
     pub tick_ms: Option<std::sync::Arc<std::sync::Mutex<Vec<f32>>>>,
+    /// The last ticks over SLOW_MS with their parts (tick, parts), at most SLOW_KEEP (not saved).
+    pub slow: VecDeque<(u64, Lap)>,
     /// The baked maps as `ToClient::Map` pieces by hash, each made on its first request (18 MB for the 4 km
     /// planet, 21 for its Luna).
     map_pieces: HashMap<u64, Vec<ToClient>>,
@@ -485,6 +499,9 @@ pub struct Server {
     furnaces: BTreeMap<PileKey, engine::furnace::Furnace>,
     /// Every chest that holds something, its `items::CHEST_SLOTS` slots, by its block (lane C).
     chests: BTreeMap<PileKey, Vec<Slot>>,
+    /// Every crop in the world (simple farming, ADR 0285), by its cell: what `grow` looks at. Not saved: the
+    /// stages are blocks, so a load finds them again among the edits.
+    crops: BTreeSet<PileKey>,
     fires_changed: Vec<(Block, bool)>,
     /// Each warm furnace's heat as everyone was last told it (`ToClient::Heats`), C in `net::HEAT_STEP`s.
     heats: BTreeMap<PileKey, u16>,
@@ -493,6 +510,9 @@ pub struct Server {
     gas: engine::gas::Gas,
     gas_sources: Vec<(engine::liquid::Col, i32, f64)>,
     gas_sent: bool,
+    /// The cells burning (fire that spreads, ADR 0286), and the cells a fire tool set alight this tick, as edits.
+    burning: engine::fire::Fires,
+    lit: Vec<(Block, u16, u16)>,
     /// The height tiles asked of a worker (`warm_tiles`) by (body, face, x, y), and the tick each was asked.
     tiles_asked: FxMap<(u8, u8, i32, i32), u64>,
     /// What happened this tick (`engine::events`, ADR 0149), in the order the tick's systems pushed it;
@@ -511,3 +531,64 @@ pub struct Server {
 
 #[cfg(test)]
 mod tests;
+
+/// A tick's parts timed (ms each, in order), to name what made a slow tick slow.
+pub struct Lap {
+    at: Instant,
+    pub parts: Vec<(&'static str, f32)>,
+}
+impl Lap {
+    fn new() -> Lap {
+        Lap { at: Instant::now(), parts: Vec::with_capacity(24) }
+    }
+    /// The time since the last mark goes to `part`.
+    fn mark(&mut self, part: &'static str) {
+        let now = Instant::now();
+        self.parts.push((part, (now - self.at).as_secs_f32() * 1000.0));
+        self.at = now;
+    }
+    pub fn total(&self) -> f32 {
+        self.parts.iter().map(|p| p.1).sum()
+    }
+}
+/// A tick longer than this (ms) keeps its parts in `Server::slow`.
+pub const SLOW_MS: f32 = 20.0;
+
+/// How far behind real time a late server catches up by ticking without a pause; past it the rest is let go.
+/// (the air's job after loading a world held the tick 7 s on the developer's PC: as much as QUEUE_MAX holds)
+pub const CATCH_UP: Duration = Duration::from_secs(10);
+
+/// After a tick due at `next` (one `step` apart), at `now`: how long to sleep before the next, and when the
+/// next is due. A late tick is caught up by the next ones, back to back, so the server keeps real time and a
+/// player's steps (which come at real time) are taken as fast as they come; more than CATCH_UP behind, it
+/// starts again from `now`.
+pub fn pace(next: Instant, step: Duration, now: Instant) -> (Duration, Instant) {
+    let next = next + step;
+    match next.checked_duration_since(now) {
+        Some(d) => (d, next),
+        None if now - next > CATCH_UP => (Duration::ZERO, now),
+        None => (Duration::ZERO, next),
+    }
+}
+
+#[test]
+fn a_late_tick_is_caught_up_by_the_next_ones() {
+    let (t0, step) = (Instant::now(), Duration::from_millis(50));
+    // on time: sleeps to the next
+    assert_eq!(pace(t0, step, t0 + Duration::from_millis(10)), (Duration::from_millis(40), t0 + step));
+    // a tick of 200 ms: the next three are due at once, then on time again; real time is kept
+    let mut next = t0;
+    let mut now = t0 + Duration::from_millis(200);
+    let mut ticks = 1;
+    while now < t0 + Duration::from_secs(2) {
+        let (d, n) = pace(next, step, now);
+        next = n;
+        now += d + Duration::from_millis(5);
+        ticks += 1;
+    }
+    assert!((39..=41).contains(&ticks), "{ticks} ticks in 2 s");
+    // far behind: let go
+    assert_eq!(pace(t0, step, t0 + Duration::from_secs(15)), (Duration::ZERO, t0 + Duration::from_secs(15)));
+    // a tick held up 7 s is still caught up
+    assert_eq!(pace(t0, step, t0 + Duration::from_secs(7)), (Duration::ZERO, t0 + step));
+}

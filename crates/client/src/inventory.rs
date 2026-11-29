@@ -197,8 +197,9 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     let wide = COLS as f32 * step - GAP;
     let vstep = VSIZE + VGAP;
     let mut l = Layout::default();
-    // the pack's rows (three rows' room) over the hotbar
-    let pack_h = HEAD + 3.0 * step - GAP + 20.0 + HEAD + SIZE;
+    // the ape's rows and a frame pack's (five rows' room, ADR 0288) over the hotbar
+    let most = ((items::APE_SLOTS - items::ROWS_AT) / COLS) as f32;
+    let pack_h = HEAD + most * step - GAP + 20.0 + HEAD + SIZE;
     let (tw, th) = top(screen, 0.0, 0.0, &mut Layout::default());
     // a block's window shows only the rows the worn pack opens (none: the hotbar alone under the block's part)
     let n_rows = open.saturating_sub(items::ROWS_AT).div_ceil(COLS) as f32;
@@ -250,7 +251,7 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
         Screen::Inventory => {
             l.ape = [x0, ct, APE_W, APE_H];
             let mx = x0 + APE_W + SEP;
-            l.rows = [mx, ct + HEAD, wide, 3.0 * step - GAP];
+            l.rows = [mx, ct + HEAD, wide, most * step - GAP];
             (hx, hot_y) = (mx, l.rows[1] + l.rows[3] + 20.0 + HEAD);
             l.spots.push((Holder::Ape, items::WORN as u16, [x0, hot_y, SIZE, SIZE]));
             // the pile over the 2 x 2
@@ -545,8 +546,10 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             let furnace = matches!(screen, Screen::Furnace(..));
             let block = matches!(screen, Screen::Bench | Screen::Furnace(..) | Screen::Chest(_));
             let (sw, sh) = (lw / l.k, lh / l.k);
-            // the usual sizes need no shrinking (creative with a frame pack's three rows: 1080 lines and up)
-            if lw >= 1280.0 && (!creative || open == items::ROWS_AT || lh >= 1080.0) {
+            // the usual sizes need no shrinking (creative or a block's window with the ape's two rows and a frame
+            // pack's three, ADR 0288: 1080 lines and up)
+            let tall = creative || !matches!(screen, Screen::Inventory);
+            if lw >= 1280.0 && (!tall || open == items::ROWS_AT || lh >= 1080.0) {
                 assert_eq!(l.k, 1.0, "{at}: drawn smaller");
             }
             assert!(l.cols >= 4 && l.cols <= 8, "{at}: {} columns", l.cols);
@@ -805,6 +808,11 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     assert_eq!(s.cats(), [fire("crucible")]);
     s.show(id("tin ingot"), false);
     assert!(s.cats().contains(&fire("campfire")), "{:?}", s.cats());
+    // iron at 1400: the bloomery's alone; charcoal at 400: a campfire's
+    s.show(id("iron ingot"), false);
+    assert_eq!(s.cats(), [fire("bloomery")]);
+    s.show(id("charcoal"), false);
+    assert_eq!(s.cats(), [fire("campfire")]);
     // a copper ingot's uses: at the bench (the bucket) and in the crucible (bronze, the casts), each tab once in order
     s.show(id("copper ingot"), true);
     let c = s.cats();
@@ -829,12 +837,13 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
 fn a_categorys_catalysts_are_its_stations_and_a_stations_uses_are_all_of_it() {
     let id = |n: &str| ITEMS.named(n).unwrap();
     let fire = |block: &str| Cat::Fire(fires().iter().position(|&f| RECIPES.furnaces[f].block == id(block)).unwrap());
-    let (bench, campfire, crucible) = (id("workbench"), id("campfire"), id("crucible"));
+    let (bench, campfire, crucible, bloomery) = (id("workbench"), id("campfire"), id("crucible"), id("bloomery"));
     // the hand's recipes are made at a workbench too; a fire's by every furnace hot enough
     assert_eq!(catalysts(Cat::Hand), [bench]);
     assert_eq!(catalysts(Cat::Bench), [bench]);
-    assert_eq!(catalysts(fire("campfire")), [campfire, crucible]);
-    assert_eq!(catalysts(fire("crucible")), [crucible]);
+    assert_eq!(catalysts(fire("campfire")), [campfire, crucible, bloomery]);
+    assert_eq!(catalysts(fire("crucible")), [crucible, bloomery]);
+    assert_eq!(catalysts(fire("bloomery")), [bloomery]);
     assert!(catalysts(Cat::Fire(fires().len())).is_empty(), "none gets hot enough");
     // a station's uses: every card of the categories it does (JEI's catalyst), as well as its own uses
     for (station, cats) in [(bench, vec![Cat::Hand, Cat::Bench]), (crucible, vec![fire("campfire"), fire("crucible")]), (campfire, vec![fire("campfire")])] {
@@ -1750,8 +1759,12 @@ impl App {
                 None => {
                     head(p, l.rows[0], l.rows[1], "Pack");
                     let s = "No pack worn";
-                    p.text(l.rows[0] + (l.rows[2] - hud::text_width(s)) / 2.0, l.rows[1] + l.rows[3] / 2.0 - 10.0, s, dim);
-                    p.text_px(l.rows[0] + (l.rows[2] - 41.0 * hud::ADV * small) / 2.0, l.rows[1] + l.rows[3] / 2.0 + 18.0, "a basket or a pack in the Pack slot opens rows", [0.55, 0.62, 0.7, 0.6], small);
+                    // in the room under the ape's own rows (ADR 0288), where a pack's would be
+                    let own = (items::BASE_ROWS / COLS) as f32 * (SIZE + GAP);
+                    let mid = l.rows[1] + own + (l.rows[3] - own) / 2.0;
+                    p.text(l.rows[0] + (l.rows[2] - hud::text_width(s)) / 2.0, mid - 10.0, s, dim);
+                    let hint = "a pack in the Pack slot opens more rows";
+                    p.text_px(l.rows[0] + (l.rows[2] - hint.len() as f32 * hud::ADV * small) / 2.0, mid + 18.0, hint, [0.55, 0.62, 0.7, 0.6], small);
                 }
             }
             rule(p, l.hot[0], l.hot[1], "Hotbar", l.hot[0] + l.hot[2]);
@@ -2680,12 +2693,9 @@ fn fill_lays_a_recipe_from_the_slots_and_marks_what_is_lacking() {
     assert_eq!(fill_plan(&s, &t.rows[0], true).map(|f| f.1), Some(vec![0, 3, 6]));
 }
 
-/// Where an item with no recipe comes from, when the data knows: knapped from a stone, held in a block dug, left
-/// by digging rock; else only that it has no recipe.
+/// Where an item with no recipe comes from, when the data knows: held in a block dug, left by digging rock; else
+/// only that it has no recipe.
 fn source(item: u16) -> String {
-    if let Some(from) = ITEMS.all().find(|&i| ITEMS.get(i).and_then(|d| d.knap).is_some_and(|k| k.0 == item)) {
-        return format!("no recipe: knapped from {} on rock", ITEMS.name(from));
-    }
     let name = ITEMS.name(item);
     if let Some(b) = BLOCKS.placeable().find(|d| d.holds.as_ref().is_some_and(|h| h.0 == name)) {
         return format!("no recipe: found digging {}", b.name);
@@ -2698,7 +2708,6 @@ fn source(item: u16) -> String {
 
 #[test]
 fn an_item_with_no_recipe_says_where_it_comes_from_if_the_data_knows() {
-    assert_eq!(source(ITEMS.named("hand axe").unwrap()), "no recipe: knapped from flint on rock");
     assert_eq!(source(ITEMS.named("flint").unwrap()), "no recipe: found digging gravel");
     assert_eq!(source(ITEMS.named("granite rubble").unwrap()), "no recipe: left by digging granite");
     assert_eq!(source(ITEMS.named("stick").unwrap()), "no recipe");

@@ -31,7 +31,7 @@ pub use generate::*;
 mod volcano;
 pub use volcano::{Chamber, Crater, Stage, BARE, BOMBS};
 mod felt;
-pub use felt::{operative, ray_dir, Felt, Rays, FRAME_PROBES, RAYS, RAY_REACH};
+pub use felt::{operative, ray_dir, Dust, Felt, Rays, FRAME_PROBES, RAYS, RAY_REACH};
 mod ground;
 
 pub const BLOCK: f64 = 1.0;
@@ -122,7 +122,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// the basins' limestone in place of ADR 0063's worm (0161-karst-caves), 4 Luna's rock field (0165-bake-stages:
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5).
-pub const GENERATION: u8 = WIND_FORCES;
+pub const GENERATION: u8 = DRY_ZONE;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's
 /// make-up, `bodies::Row::makeup_at`), the periods by Kepler's law from the masses, the sun's mass from its row,
 /// tides from the masses and distances, water by its body's pull, and Terra's map baked over that year. A world of
@@ -201,6 +201,10 @@ pub const WATER_CYCLE: u8 = 22;
 /// the spin and dragged by the ground (`bake::air::Params::momentum`), in the bake's year (map version 15) and live. A
 /// world of an earlier generation keeps the bands and plays on a map of version 14.
 pub const WIND_FORCES: u8 = 23;
+/// The generation of the dry zone (ADR 0289): the table a column sees lies at least
+/// `ground::DRY_ZONE` under the ground away from open water and wetland (`Body::table_at`), so its caves and wells
+/// near the surface are dry. Same map (version 15). A world of an earlier generation keeps the bake's table.
+pub const DRY_ZONE: u8 = 24;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {

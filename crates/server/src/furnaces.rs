@@ -1,7 +1,7 @@
 //! Server: furnaces in the world (ADR 0141): their slots, fires and work, stepped every tick.
 use super::*;
 use engine::furnace::Furnace;
-use engine::recipes::RECIPES;
+use engine::recipes::{mass, RECIPES};
 
 impl Server {
     /// Whether a living client with its feet at `feet` reaches the furnace at `at`: a block that exists, a furnace
@@ -22,6 +22,46 @@ impl Server {
             return;
         }
         self.furnaces.entry(key(at)).or_default().choice = cast;
+    }
+
+    /// Client i strikes the fire tool in hand on the furnace at `at` (`ToServer::Strike`, ADR 0283): alive, reaching
+    /// it, and a tinder in its fuel slot or in the pack. When it catches (`Furnace::kindle`: fuel there, unlit, work
+    /// unless an open fire) a pack's tinder is used (one in the fuel slot is what burns first) and the tool wears a
+    /// use; otherwise nothing is used.
+    pub(super) fn kindle(&mut self, i: usize, at: Block) {
+        let Some(def) = RECIPES.furnace(self.world.block(at)) else { return };
+        let Some(tinder) = ITEMS.named(items::TINDER) else { return };
+        let c = &self.clients[i];
+        if c.vitals.dead.is_some() || c.spectator || !self.reaches_furnace(at, c.phys.pos) {
+            return;
+        }
+        let f = self.furnaces.entry(key(at)).or_default();
+        let in_fire = f.slots[engine::furnace::FUEL].is_some_and(|s| s.item == tinder);
+        if !in_fire && items::count(&c.slots, tinder) == 0 {
+            return;
+        }
+        let mut moved = Vec::new();
+        if !f.kindle(def, &RECIPES, &mut moved) {
+            return;
+        }
+        self.fires_changed.push((at, true));
+        let c = &mut self.clients[i];
+        if !in_fire {
+            items::take(&mut c.slots, tinder, 1);
+            moved.push((tinder, -1));
+        }
+        for (item, d) in moved {
+            *self.item_made.entry(item).or_default() += d;
+            *self.matter_out.entry("fire").or_default() -= d as f64 * mass(item);
+        }
+        let k = c.hand as usize;
+        let worn = c.slots[k].map_or(AIR, |s| s.item);
+        if !c.creative && items::wear(&mut c.slots[k]) {
+            *self.item_made.entry(worn).or_default() -= 1;
+            *self.matter_out.entry("worn").or_default() += mass(worn);
+            self.events.push(Event::Worn { item: worn, by: c.player.id });
+        }
+        (c.inv_dirty, c.swing) = (true, c.swing.wrapping_add(1));
     }
 
     /// Every furnace one tick on, in the order of their cells: one whose block is no furnace any more (dug,

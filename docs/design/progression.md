@@ -49,7 +49,7 @@ Steam Age's first half hour, so the hours go to steam, cogs and logistics.
 
 | Milestone | What it is | What it gives |
 |---|---|---|
-| **Flint tools** | sticks, loose stones and flint picked up; a hand axe and a knife knapped by striking | wood, reeds and hides; bare hands only take loose things |
+| **Flint tools** | sticks, loose stones and flint picked up; a hand axe and a knife made in the grid (ADR 0288: no knapping) | wood, reeds and hides; bare hands only take loose things |
 | **Fire** | sticks, tinder and a spark | warmth, light, cooked food, fired clay; the night stops being deadly |
 | **Crucible and copper** | a clay crucible furnace (below); nuggets washed out of a stream bed, melted and cast in a clay mould | a pick, an axe, a pot: real mining starts. About half an hour in. |
 | **Tin and bronze** | tin is a walk away, not at your door; charcoal for the heat; melted with copper in the crucible | the first journey; bronze for boilers, pipes and gears |
@@ -58,7 +58,7 @@ Steam Age's first half hour, so the hours go to steam, cogs and logistics.
 | **Cogs, shafts, gearboxes** | wood first, bronze later | one engine drives many machines; trade speed for force |
 | **Shaft machines** | crusher, saw, bellows, trip hammer, fan, a slow conveyor | planks, plates, more metal per ore, items that move without hands |
 | **Farm, mill and oven** | crops on rain or a dug channel | food goes from a chore to a small line |
-| **Iron** | a bloomery furnace (below) blown by shaft bellows; lodestone | iron tools, a hand cart on rails, and the magnets a dynamo needs |
+| **Iron** | a bloomery furnace (below) on charcoal; lodestone | iron tools, a hand cart on rails, and the magnets a dynamo needs |
 | **Steam generator** | a steam engine turning a dynamo of magnets and copper windings | the first electricity: LV. The Steam Age is over. |
 
 A water wheel and a windmill are side power, not a step: rotation without fuel, at the mercy of the weather.
@@ -70,7 +70,7 @@ only works what its heat reaches.
 | Furnace | Heat | Works | When |
 |---|---|---|---|
 | **Crucible** | 1100 C | copper (melts at 1085 C), tin, bronze, gold | the first half hour |
-| **Bloomery** | 1400 C | iron as a bloom: it never melts (1538 C), it is hammered | the end of the Steam Age |
+| **Bloomery** | 1400 C | iron as ingots straight out (ADR 0284: no bloom to hammer); it never melts (1538 C), so its tools are made at the workbench | the end of the Steam Age |
 | **Blast furnace** | 1600 C | molten iron, steel | LV, with an electric blower; a multiblock one later reaches 2200 C (a hot blast) and makes more at a time |
 
 ### LV

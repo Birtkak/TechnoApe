@@ -31,6 +31,24 @@ pub fn clip_at(speed: f64, state: u8, strode: f64, t: f64) -> (&'static str, f64
     }
 }
 
+/// A figure lying on its back on a bed (the developer, 2026-11-28; `phys::lie_dir`): its lean (models.rs turns it
+/// about its middle, its face to the sky and its head behind), and its back's half depth over the mattress.
+pub const LIE_LEAN: f32 = -std::f32::consts::FRAC_PI_2;
+const BACK: f64 = 0.15;
+
+/// A player whose feet point is `feet` lies on a bed when that is its bed's seat point (`phys::seat_at`, the head's
+/// end): its figure's feet point instead, and its look (head to feet). None: it stands or sits as it is.
+pub(crate) fn lain(world: &engine::world::World, feet: DVec3) -> Option<(DVec3, DVec3)> {
+    use engine::phys::{lie_dir, seat_at, up, HEIGHT, LIE_HEAD};
+    let b = world.block_at(feet);
+    let d = lie_dir(world, b)?;
+    if feet.distance(seat_at(world, b)) > 0.05 {
+        return None;
+    }
+    // its head's top 0.1 m past the head point, by the headboard (data/models/bed.toml: its inside 0.41 m out)
+    Some((feet + d * (HEIGHT * 0.5 - (0.4 - LIE_HEAD)) + up(world, feet) * (BACK - HEIGHT * 0.5), d))
+}
+
 /// Another player as the server tells it: eased from where its figure was at the last message to where that
 /// message put it, over `span`. Near ones come in `ToClient::Near` ten times a second with what they do; the
 /// rest (and all of them from a server of before ADR 0212) in the roster once a second (ADR 0117).
@@ -132,6 +150,30 @@ impl Seen {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// On a bed the figure lies on its back along it, its back on the mattress and its head's top by the headboard;
+    /// on a chair, or beside the bed's seat point, it is as it was.
+    #[test]
+    fn a_figure_lies_on_a_bed_not_on_a_chair() {
+        use engine::phys;
+        let mut w = engine::world::World::new(256, 32, 1337);
+        let b = w.block_at(w.bodies[0].spawn_point());
+        w.set_block(b, engine::blocks::BLOCKS.id("chair"));
+        assert_eq!(lain(&w, phys::seat_at(&w, b)), None, "a chair is sat on");
+        w.set_block(b, engine::blocks::BLOCKS.id("bed"));
+        let seat = phys::seat_at(&w, b);
+        let (d, c) = (phys::lie_dir(&w, b).unwrap(), w.block_centre(b));
+        let u = phys::up(&w, c);
+        assert_eq!(lain(&w, seat + d * 0.3), None, "only at the seat point");
+        let (at, fwd) = lain(&w, seat).expect("lain on the bed");
+        assert!(fwd.distance(d) < 1e-9, "its look head to feet: {fwd}");
+        // (turned about its middle, HEIGHT / 2 over `at`: its body runs from `at - d * H/2` to `at + d * H/2`)
+        let mid = at + u * (phys::HEIGHT * 0.5);
+        let back = (mid - seat).dot(u) - BACK;
+        assert!(back.abs() < 1e-4,"its back on the mattress: {back}");
+        let head_top = (mid - d * (phys::HEIGHT * 0.5) - c).dot(d);
+        assert!((-0.45..-0.35).contains(&head_top), "its head's top by the headboard: {head_top}");
+    }
 
     #[test]
     fn a_look_is_kept_per_universe_and_spread_over_the_players() {

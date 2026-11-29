@@ -162,7 +162,7 @@ fn density(d: &crate::blocks::Def) -> f64 {
 
 /// Every item's mass (lane C): a block's its cell's (unless a recipe makes it), an item's its row's; a grid recipe's or a cast's output weighs
 /// what it takes (a kept tool not), a full bucket its bucket (the fluid is in the water's ledger). So a grid or a
-/// cast keeps matter exactly; a melt, knapping and a worn tool may only lose it, never make it.
+/// cast keeps matter exactly; a melt and a worn tool may only lose it, never make it.
 fn masses(items: &Items, rows: &[Recipe], works: &[Work]) -> Result<std::collections::HashMap<u16, f64>, String> {
     let mut m: std::collections::HashMap<u16, f64> = crate::blocks::BLOCKS.placeable().map(|d| (d.id, density(d))).collect();
     let cast = |w: &&Work| w.mould.is_some();
@@ -230,9 +230,9 @@ fn masses(items: &Items, rows: &[Recipe], works: &[Work]) -> Result<std::collect
         }
     }
     for d in &items.defs {
-        let into = d.knap.map(|k| k.0).into_iter().chain(d.tool.as_ref().and_then(|t| t.leaves));
+        let into = d.tool.as_ref().and_then(|t| t.leaves);
         if let Some(i) = into.into_iter().find(|i| m.get(i).zip(m.get(&d.id)).is_some_and(|(a, b)| *a > b * (1.0 + 1e-9))) {
-            return Err(format!("item '{}': knapped or worn, it leaves '{}', heavier", d.name, items.name(i)));
+            return Err(format!("item '{}': worn, it leaves '{}', heavier", d.name, items.name(i)));
         }
     }
     Ok(m)
@@ -834,5 +834,8 @@ seconds=8
         let bench = g(["flint", "flint", "", "pine log", "log", "", "", "", ""]);
         assert_eq!(RECIPES.matched(&bench, false).map(|r| r.out), Some((id("workbench"), 1)));
         assert!(RECIPES.matched(&g(["log", "log", "", "log", "log", "", "", "", ""]), true).is_none());
+        // the hand axe (knapping retired): a flint over the loose stone that shapes it, by hand
+        let axe = g(["flint", "", "", "loose stone", "", "", "", "", ""]);
+        assert_eq!(RECIPES.matched(&axe, false).map(|r| r.out), Some((id("hand axe"), 1)));
     }
 }

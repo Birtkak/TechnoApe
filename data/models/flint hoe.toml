@@ -1,0 +1,34 @@
+# A draft flint hoe (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (knapped flint bound on a stick with fibre); made by tools/paint_clutter.py.
+colours = ["slate"]
+item = 0.9
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.0, 0.0, 15.0]
+size = [2, 25, 2]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [17.0, 22.0, 15.0]
+size = [5, 3, 2]
+uv = [8, 0]
+
+[[part.boxes]]
+at = [21.0, 16.0, 15.0]
+size = [6, 8, 2]
+uv = [22, 0]
+
+[[part.boxes]]
+at = [22.0, 14.0, 15.5]
+size = [4, 2, 1]
+uv = [38, 0]
+
+[[part.boxes]]
+at = [14.5, 13.0, 14.5]
+size = [3, 13, 3]
+uv = [48, 0]

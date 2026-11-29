@@ -94,6 +94,22 @@ impl Furnace {
         self.burn > 0.0
     }
 
+    /// Its fire burns, or its embers are still warmer than the air: fuel put in catches without a spark
+    /// (ADR 0283). Cold, it is out. (A furnace saved burning from before fires needed a light is lit.)
+    pub fn lit(&self) -> bool {
+        self.burning() || self.heat > AIR_C
+    }
+
+    /// A spark caught (ADR 0283, the bow drill's light): an unlit furnace with fuel, and with work unless it is an open
+    /// fire, lights its next fuel item now (the ledger's -1 in `moved`). False, and nothing used, otherwise.
+    pub fn kindle(&mut self, f: &FurnaceDef, r: &Recipes, moved: &mut Vec<(u16, i64)>) -> bool {
+        if self.lit() || !(f.open || self.wants(f, r).is_some()) {
+            return false;
+        }
+        self.light(r, moved);
+        self.burning()
+    }
+
     /// Nothing in it, cold, no fire and nothing chosen: no different from a fresh one.
     pub fn idle(&self) -> bool {
         self.slots.iter().all(Option::is_none) && !self.burning() && self.heat <= AIR_C && self.choice.is_none()
@@ -106,7 +122,8 @@ impl Furnace {
     pub fn step(&mut self, f: &FurnaceDef, r: &Recipes, dt: f32) -> Vec<(u16, i64)> {
         let mut moved = Vec::new();
         let want = self.wants(f, r);
-        let lights = want.is_some() || f.open;
+        // a cold fire waits for a spark (`kindle`, ADR 0283)
+        let lights = (want.is_some() || f.open) && self.lit();
         if lights {
             self.light(r, &mut moved);
         }
@@ -163,16 +180,19 @@ mod tests {
         ITEMS.named(n).unwrap_or_else(|| panic!("no item {n}"))
     }
 
-    /// ADR 0251: the cooking fire is an open furnace: a stick in it burns with nothing to work (for its warmth), and
-    /// raw meat in it cooks into cooked meat at its 600 C top, the ledger's moves exact.
+    /// ADR 0251, ADR 0283: the cooking fire is an open furnace: fuel in it waits unlit until a spark lights it, then a
+    /// stick burns with nothing to work (for its warmth), and raw meat in it cooks into cooked meat at its 600 C top,
+    /// the ledger's moves exact.
     #[test]
-    fn a_campfire_burns_on_its_own_and_cooks_meat() {
+    fn a_campfire_lit_burns_on_its_own_and_cooks_meat() {
         let f = RECIPES.furnace(crate::blocks::BLOCKS.id("campfire")).expect("the campfire is a furnace");
         assert!(f.open && f.top == 600.0 && !crucible().open);
         let mut c = Furnace::default();
         c.slots[FUEL] = Some(Stack::new(id("oak log"), 2));
-        let moved = c.step(f, &RECIPES, 0.05);
-        assert!(c.burning() && moved == [(id("oak log"), -1)], "lit with nothing to work: {moved:?}");
+        assert!(c.step(f, &RECIPES, 0.05).is_empty() && !c.burning(), "unlit: nothing burns");
+        let mut moved = Vec::new();
+        assert!(c.kindle(f, &RECIPES, &mut moved) && c.burning() && moved == [(id("oak log"), -1)], "lit: {moved:?}");
+        assert!(!c.kindle(f, &RECIPES, &mut moved), "a lit fire is not lit again");
         c.slots[IN] = Some(Stack::new(id("raw meat"), 1));
         let mut all = Vec::new();
         for _ in 0..(40.0 / 0.05) as u32 {
@@ -185,13 +205,80 @@ mod tests {
         // between them (the review: each gap told every client the fire went out and came back)
         let mut two = Furnace::default();
         two.slots[FUEL] = Some(Stack::new(id("oak log"), 2));
+        two.kindle(f, &RECIPES, &mut Vec::new());
         let steps = (60.0 / 0.05) as u32; // (60 s of the two logs' 80)
         let lit = (0..steps).filter(|_| { two.step(f, &RECIPES, 0.05); two.burning() }).count() as u32;
         assert_eq!(lit, steps, "out a step between two logs");
         let mut idle = Furnace::default();
         idle.slots[FUEL] = Some(Stack::new(id("oak log"), 1));
+        assert!(!idle.kindle(crucible(), &RECIPES, &mut Vec::new()) && idle.slots[FUEL].is_some(), "a closed furnace with nothing to work does not catch");
         idle.step(crucible(), &RECIPES, 0.05);
         assert!(!idle.burning(), "a closed furnace still burns nothing with nothing to work");
+        let mut empty = Furnace::default();
+        assert!(!empty.kindle(f, &RECIPES, &mut Vec::new()), "no fuel: no fire");
+    }
+
+    /// ADR 0283: a fire out of fuel stays lit while its embers are warmer than the air (fuel put in then catches);
+    /// once cold it is out, and fuel put in waits for a spark again.
+    #[test]
+    fn a_fire_goes_out_when_its_fuel_ends_and_it_cools() {
+        let f = RECIPES.furnace(crate::blocks::BLOCKS.id("campfire")).unwrap();
+        let mut c = holding(&[(FUEL, "stick", 1)]);
+        assert!(c.kindle(f, &RECIPES, &mut Vec::new()));
+        for _ in 0..(10.0 / 0.05) as u32 {
+            c.step(f, &RECIPES, 0.05);
+        }
+        assert!(!c.burning() && c.lit() && c.heat > AIR_C, "embers: {c:?}");
+        c.slots[FUEL] = Some(Stack::new(id("stick"), 1));
+        c.step(f, &RECIPES, 0.05);
+        assert!(c.burning(), "fuel on warm embers catches");
+        for _ in 0..(60.0 / 0.05) as u32 {
+            c.step(f, &RECIPES, 0.05);
+        }
+        assert!(!c.lit() && c.heat == AIR_C && c.idle(), "out and cold: {c:?}");
+        c.slots[FUEL] = Some(Stack::new(id("stick"), 1));
+        for _ in 0..100 {
+            c.step(f, &RECIPES, 0.05);
+        }
+        assert!(!c.burning() && c.slots[FUEL].is_some(), "cold: it waits for a spark");
+    }
+
+    /// ADR 0283: a furnace saved burning (from before fires needed a light) carries on lit: its next fuel catches.
+    #[test]
+    fn a_furnace_saved_burning_stays_lit() {
+        let f = RECIPES.furnace(crate::blocks::BLOCKS.id("campfire")).unwrap();
+        let mut c = Furnace { heat: 500.0, burn: 0.1, flame: 1150.0, ..holding(&[(FUEL, "oak log", 1)]) };
+        for _ in 0..10 {
+            c.step(f, &RECIPES, 0.05);
+        }
+        assert!(c.burning() && c.slots[FUEL].is_none(), "{c:?}");
+    }
+
+    /// ADR 0284: a log of any kind worked in a lit fire turns into two charcoal at 400 C, the ledger exact; charcoal
+    /// is a fuel hotter than coal, past a bloomery's 1400 C (a log's fire is not).
+    #[test]
+    fn a_log_in_a_fire_turns_to_charcoal_and_charcoal_burns_past_a_bloomerys_heat() {
+        let coal = id("charcoal");
+        for log in ["log", "birch log", "oak log", "pine log", "willow log", "palm log"] {
+            let w = RECIPES.works.iter().find(|w| w.input.0 == id(log) && w.mould.is_none()).unwrap_or_else(|| panic!("no charcoal from {log}"));
+            assert_eq!((w.input.1, w.with, w.out, w.heat), (1, None, (coal, 2), 400.0), "{log}");
+        }
+        let f = RECIPES.furnace(crate::blocks::BLOCKS.id("campfire")).unwrap();
+        let mut c = holding(&[(IN, "oak log", 1), (FUEL, "stick", 4)]);
+        let mut led = Ledger::new();
+        let mut sparked = Vec::new();
+        assert!(c.kindle(f, &RECIPES, &mut sparked));
+        for (k, d) in sparked.into_iter().chain((0..(40.0 / 0.05) as u32).flat_map(|_| c.step(f, &RECIPES, 0.05))) {
+            *led.entry(k).or_default() += d;
+        }
+        assert_eq!((c.slots[IN], c.slots[OUT]), (None, Some(Stack::new(coal, 2))), "{c:?}");
+        assert_eq!(led, [(id("stick"), -4), (id("oak log"), -1), (coal, 2)].into_iter().collect::<Ledger>());
+        let (char, log, lump) = (RECIPES.fuel(coal).expect("charcoal burns"), RECIPES.fuel(id("oak log")).unwrap(), RECIPES.fuel(id("coal lump")).unwrap());
+        assert!(char.heat >= 1400.0 && char.heat > lump.heat && log.heat < 1400.0, "{} {} {}", char.heat, lump.heat, log.heat);
+        // in the crucible too, and the crucible's copper is as it was
+        let mut k = holding(&[(IN, "pine log", 1), (FUEL, "oak log", 1)]);
+        run(&mut k, 30.0, &mut Ledger::new());
+        assert_eq!(k.slots[OUT], Some(Stack::new(coal, 2)), "{k:?}");
     }
 
     #[test]
@@ -205,11 +292,78 @@ mod tests {
     }
 
     /// Steps `f` for `secs` at the server's tick, adding up what it used and made.
+    /// A spark first, as a player's (`kindle` does nothing to a fire lit or with nothing to work).
     fn run(f: &mut Furnace, secs: f32, ledger: &mut std::collections::BTreeMap<u16, i64>) {
+        run_in(crucible(), f, secs, ledger);
+    }
+
+    /// `run` in the furnace `def`.
+    fn run_in(def: &FurnaceDef, f: &mut Furnace, secs: f32, ledger: &mut std::collections::BTreeMap<u16, i64>) {
+        let mut sparked = Vec::new();
+        f.kindle(def, &RECIPES, &mut sparked);
+        for (k, d) in sparked {
+            *ledger.entry(k).or_default() += d;
+        }
         for _ in 0..(secs * 20.0).round() as u32 {
-            for (k, d) in f.step(crucible(), &RECIPES, 0.05) {
+            for (k, d) in f.step(def, &RECIPES, 0.05) {
                 *ledger.entry(k).or_default() += d;
             }
+        }
+    }
+
+    fn bloomery() -> &'static FurnaceDef {
+        RECIPES.furnace(crate::blocks::BLOCKS.id("bloomery")).expect("the bloomery is a furnace")
+    }
+
+    /// ADR 0284: bog iron, haematite rubble or four iron pebbles give an iron ingot at 1400 C, so only in the
+    /// closed bloomery and only on charcoal: a log's fire (1150 C) falls short and the crucible never gets there.
+    /// The ledger exact.
+    #[test]
+    fn iron_comes_out_of_the_bloomery_as_ingots_only_at_its_heat() {
+        let b = bloomery();
+        assert!(b.top == 1400.0 && !b.open && crucible().top < 1400.0);
+        let fe = id("iron ingot");
+        for (n, k) in [("bog iron", 1), ("hematite rubble", 1), ("iron pebble", 4)] {
+            let w = RECIPES.works.iter().find(|w| w.input.0 == id(n)).unwrap_or_else(|| panic!("no melt of {n}"));
+            assert_eq!((w.input.1, w.with, w.out, w.heat), (k, None, (fe, 1), 1400.0), "{n}");
+            let mut f = holding(&[(IN, n, 2 * k), (FUEL, "charcoal", 3)]);
+            let mut led = Ledger::new();
+            run_in(b, &mut f, 60.0, &mut led);
+            assert_eq!((f.slots[IN], f.slots[OUT]), (None, Some(Stack::new(fe, 2))), "{n}: {f:?}");
+            assert_eq!(led, [(id("charcoal"), -2), (id(n), -2 * k as i64), (fe, 2)].into_iter().collect::<Ledger>(), "{n}");
+            // a log's fire: hot, but not hot enough
+            let mut l = holding(&[(IN, n, k), (FUEL, "oak log", 1)]);
+            run_in(b, &mut l, 40.0, &mut Ledger::new());
+            assert!(l.slots[OUT].is_none() && l.slots[IN].is_some(), "{n} on a log: {l:?}");
+            // the crucible on charcoal: held to its 1100
+            let mut c = holding(&[(IN, n, k), (FUEL, "charcoal", 1)]);
+            run(&mut c, 30.0, &mut Ledger::new());
+            assert!(c.slots[OUT].is_none() && !c.burning(), "{n} in a crucible: {c:?}");
+        }
+    }
+
+    /// ADR 0284: the iron tools are made from ingots and sticks at the workbench (iron does not melt in a bloomery,
+    /// so it is not cast), weigh what made them, and beat bronze: grade 3, more uses, faster; an iron pick takes
+    /// the grade 3 rock.
+    #[test]
+    fn iron_tools_come_from_ingots_at_the_bench_and_beat_bronze() {
+        let tool = |n: &str| ITEMS.get(id(n)).unwrap().tool.clone().unwrap();
+        let bronze = tool("bronze pick");
+        for (n, ingots) in [("iron pick", 3), ("iron axe", 3), ("iron shovel", 1), ("iron knife", 2), ("iron hammer", 5)] {
+            let r = RECIPES.named(n).unwrap_or_else(|| panic!("no recipe {n}"));
+            let count = |i: &str| r.cells.iter().flatten().filter(|c| c.as_slice() == [id(i)]).count();
+            assert!(r.bench() && r.out == (id(n), 1) && count("iron ingot") == ingots && count("stick") > 0, "{n}");
+            assert_eq!(r.cells.iter().flatten().count(), ingots + count("stick"), "{n}: only ingots and sticks");
+            let t = tool(n);
+            assert!(t.grade == 3 && t.uses > bronze.uses && t.speed > bronze.speed && t.leaves == Some(id("stick")), "{n}: {t:?}");
+            let m = crate::recipes::mass;
+            assert!((m(id(n)) - (ingots as f64 * m(id("iron ingot")) + count("stick") as f64 * m(id("stick")))).abs() < 1e-9, "{n} weighs what made it");
+        }
+        // the lower mantle and the core stay out of reach: core mining is a late megaproject (draining it weakens
+        // the planet's field), so they wait for a grade 4 tool
+        for n in ["bridgmanite", "iron-nickel"] {
+            let deep = crate::blocks::BLOCKS.get(crate::blocks::BLOCKS.id(n)).unwrap();
+            assert!(!tool("iron pick").takes(deep) && deep.grade > 3 && deep.later, "{n}");
         }
     }
 
@@ -294,8 +448,8 @@ mod tests {
     fn a_bronze_cast_is_chosen_by_its_shape_and_the_metal_picks_the_row() {
         let top = crucible().top;
         let shapes: Vec<&str> = RECIPES.shapes(top).iter().map(|w| w.shape.as_deref().unwrap()).collect();
-        assert_eq!(shapes, ["pick head", "axe head", "shovel head", "knife blade", "hammer head", "saw blade"]);
-        assert_eq!(RECIPES.casts(top).count(), 11);
+        assert_eq!(shapes, ["pick head", "axe head", "shovel head", "knife blade", "hammer head", "saw blade", "hoe head"]);
+        assert_eq!(RECIPES.casts(top).count(), 13);
         for (metal, head) in [("bronze ingot", "bronze pick head"), ("copper ingot", "copper pick head")] {
             let mut f = holding(&[(IN, metal, 5), (MOULD, "clay mould", 1), (FUEL, "oak log", 1)]);
             f.choice = Some("cast pick head".into());
@@ -393,7 +547,7 @@ mod tests {
     fn a_cast_needs_the_mould_and_the_choice_and_keeps_the_mould() {
         let (ingot, head, mould) = (id("copper ingot"), id("copper pick head"), id("clay mould"));
         let casts: Vec<(&str, u16, u16)> = RECIPES.shapes(crucible().top).iter().map(|w| (ITEMS.name(w.out.0), w.input.1, w.mould.unwrap())).collect();
-        assert_eq!(casts, [("copper pick head", 2, mould), ("copper axe head", 2, mould), ("copper shovel head", 1, mould), ("copper knife blade", 1, mould), ("copper hammer head", 3, mould), ("copper saw blade", 2, mould)]);
+        assert_eq!(casts, [("copper pick head", 2, mould), ("copper axe head", 2, mould), ("copper shovel head", 1, mould), ("copper knife blade", 1, mould), ("copper hammer head", 3, mould), ("copper saw blade", 2, mould), ("copper hoe head", 1, mould)]);
         let pick = RECIPES.works.iter().find(|w| w.out.0 == head).unwrap();
         let mut led = std::collections::BTreeMap::new();
         let mut f = with([(IN, "copper ingot", 5), (FUEL, "oak log", 1)]);

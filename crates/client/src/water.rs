@@ -33,6 +33,9 @@ pub const MOVE_S: f32 = 1.0 / engine::net::TICK_HZ as f32;
 const JOIN: f32 = 0.5;
 /// A side is drawn where the water stands this much (layers) over what is next to it.
 const SIDE: f32 = 1.0 / 16.0;
+/// Water is drawn at least this deep (layers): its top this far over its floor, so a film reads as water and not as a
+/// texture on the block under it (the developer, 2026-11-28), with its sides that high.
+const THICK: f32 = 0.1;
 
 #[derive(Default)]
 pub struct WaterMesh {
@@ -178,7 +181,8 @@ impl WaterMesh {
             }
             let c = Col::new(t.body(), t.face(), i, j);
             match self.surf.get(&c) {
-                Some(&(p, q, _, f, top)) if f < hi && top > lo => Some((p, q)),
+                // (drawn at least `THICK` deep, as its own top is)
+                Some(&(p, q, _, f, top)) if f < hi && top > lo => Some((p.max(f + THICK), q.max(f + THICK))),
                 Some(_) => None,
                 // past the wet tiles: the generated sea, still
                 None if !world.water.wet(c.tile()) => surface(world, &g, c).filter(|&(_, f, top)| f < hi && top > lo).map(|(h, _, _)| (h, h)),
@@ -209,16 +213,23 @@ impl WaterMesh {
                 if k > 0.0 { (sum / k).max(fl) } else { own }
             };
             let cs = |now| [corner(0, 0, now), corner(1, 0, now), corner(1, 1, now), corner(0, 1, now)];
-            let (cp, cq) = (cs(false), cs(true));
+            // drawn at least `THICK` deep, so a film reads as water
+            let deep = |h: [f32; 4]| h.map(|h| h.max(fl + THICK));
+            let (cp, cq) = (deep(cs(false)), deep(cs(true)));
+            let film = q - fl < engine::liquid::MIN as f32 / U as f32;
+            let (p, q) = (p.max(fl + THICK), q.max(fl + THICK));
             let info = info | glow(world, &g, c);
             out.push(WQuad { i, j, info, t0, prev: cp, cur: cq });
+            // a film (thinner than what the sim spreads, `liquid::MIN`; the sim leaves one on a ledge) stands over
+            // nothing: its sides go down its own depth, never a fall to the floor beside, drawn and sprayed for good
+            let low = if film { fl } else { f32::NEG_INFINITY };
             // sides: toward -i, +i, -j, +j, over the two corners of that edge
             for (kind, (di, dj), (a, b)) in [(1u32, (-1, 0), (0, 3)), (2, (1, 0), (1, 2)), (3, (0, -1), (0, 1)), (4, (0, 1), (3, 2))] {
                 let below = match at(i + di, j + dj, fl, ceil) {
                     Some(h) => Some(h),
                     None => floor(world, Col::new(t.body(), t.face(), i + di, j + dj), q).map(|f| (f, f)),
                 };
-                let Some((bp, bq)) = below else { continue };
+                let Some((bp, bq)) = below.map(|(bp, bq)| (bp.max(low), bq.max(low))) else { continue };
                 if q - bq > SIDE || p - bp > SIDE {
                     out.push(WQuad { i, j, info: info | kind << 7, t0, prev: [cp[a], cp[b], bp.min(cp[a]), bp.min(cp[b])], cur: [cq[a], cq[b], bq.min(cq[a]), bq.min(cq[b])] });
                 }
@@ -594,6 +605,43 @@ mod tests {
         w.water.set_tile(c.tile(), &[]);
         m.update(&w, &[c.tile()], 3.0);
         assert!(m.all.is_empty());
+    }
+
+    /// The film the sim leaves on a ledge (`liquid::water_runs_off_a_ledge`; bug 2026-11-28_22-36-24: 2 units on a
+    /// block's top for days) is no waterfall: its sides go down its own thickness, never to the lower floor beside it,
+    /// so no sheet and no spray. And it reads as water, not a texture on the block (the developer, 2026-11-28): its
+    /// top stands `THICK` over its floor, with that side to the dry floor beside it.
+    #[test]
+    fn a_film_is_drawn_thick_and_on_a_ledge_draws_no_fall() {
+        use engine::liquid::Ground;
+        let mut w = World::new(256, 512, 1);
+        let n = w.bodies[0].n / TILE;
+        let (c, floor) = {
+            let g = w.ground();
+            let dry = |t: Col| tile_cols(t).all(|c| { let (lo, hi) = g.generated(c); lo >= hi });
+            let t = (0..n * n).map(|k| Col::new(0, 2, k % n, k / n)).find(|&t| dry(t)).expect("a dry tile");
+            let c = Col::new(0, 2, t.i() * TILE + 8, t.j() * TILE + 8);
+            (c, g.gaps(c).last().unwrap().0)
+        };
+        let m0 = w.bodies[0].mantle as f32;
+        w.water.set_column(&(c, vec![(floor, OPEN, 2)]));
+        for (i, j, f) in [(1, 0, floor - 3), (-1, 0, floor), (0, 1, floor), (0, -1, floor)] {
+            w.water.set_column(&(Col::new(0, 2, c.i() + i, c.j() + j), vec![(f, OPEN, 0)]));
+        }
+        let mut m = WaterMesh::default();
+        m.update(&w, &[c.tile()], 1.0);
+        let top: Vec<_> = m.all.iter().filter(|q| q.info >> 7 & 7 == 0).map(|q| q.cur).collect();
+        assert_eq!(top.len(), 1);
+        assert!(top[0].iter().all(|&h| (h + m0 - floor as f32 - THICK).abs() < 1e-3), "a film of 2 units drawn at {:?} over its floor {floor}", top[0].map(|h| h + m0));
+        let sides: Vec<_> = m.all.iter().filter(|q| q.info >> 7 & 7 != 0).map(|q| q.cur.map(|h| h + m0)).collect();
+        assert_eq!(sides.len(), 4, "a side each way: {sides:?}");
+        assert!(sides.iter().all(|s| s[2] >= floor as f32 - 1e-3 && s[3] >= floor as f32 - 1e-3), "a fall from a film: {sides:?}");
+        // a film beside it is one sheet: no wall between them (the review's)
+        w.water.set_column(&(Col::new(0, 2, c.i() - 1, c.j()), vec![(floor, OPEN, 3)]));
+        let mut m = WaterMesh::default();
+        m.update(&w, &[c.tile()], 1.0);
+        let kinds: Vec<u32> = m.all.iter().filter(|q| (q.i, q.j) == (c.i(), c.j()) && q.info >> 7 & 7 != 0).map(|q| q.info >> 7 & 7).collect();
+        assert!(kinds.len() == 3 && !kinds.contains(&1), "a wall inside a sheet of films: sides {kinds:?}");
     }
 
     /// A re-meshed tile with as many quads as before is rewritten in place, its range alone to upload; any

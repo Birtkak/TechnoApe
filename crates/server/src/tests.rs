@@ -5,6 +5,8 @@ use std::sync::mpsc::channel;
 mod looks;
 mod spectator;
 mod bodies;
+mod fire;
+mod farm;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {
     let (tx, rx) = channel();
@@ -826,9 +828,10 @@ fn piles_and_slots_are_saved_and_old_counts_overflow_to_the_feet() {
     let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
     assert_eq!((back.snapshot(), back.piles.len()), (s.snapshot(), 1));
     let mut old = s.snapshot();
-    old.players[0].slots = items::from_counts(&[(BLOCKS.id("snow"), 64 * 10 + 1)]);
+    old.players[0].slots = items::from_counts(&[(BLOCKS.id("snow"), 64 * 27 + 1)]);
     let back = Server::from_save(old, channel().1);
-    assert_eq!(held(&back.absent["ape"].slots), vec![(BLOCKS.id("snow"), 64 * 9)]);
+    // (the hotbar and the ape's own two rows, ADR 0288)
+    assert_eq!(held(&back.absent["ape"].slots), vec![(BLOCKS.id("snow"), 64 * 27)]);
     assert_eq!(back.piles.len(), 2, "the throw's and the overflow's");
     assert!(back.item_ledger().is_empty());
     // exactly 37 stacks, as many as the ape has slots, and a stack over its size (a smaller `stack` in
@@ -838,10 +841,10 @@ fn piles_and_slots_are_saved_and_old_counts_overflow_to_the_feet() {
     old.players[0].slots[0] = Some(Stack::new(BLOCKS.id("snow"), 100));
     let back = Server::from_save(old, channel().1);
     assert!(items::ape_fits(&back.absent["ape"].slots));
-    assert_eq!(held(&back.absent["ape"].slots), vec![(BLOCKS.id("snow"), 64 * 9)]);
+    assert_eq!(held(&back.absent["ape"].slots), vec![(BLOCKS.id("snow"), 64 * 27)]);
     assert!(back.item_ledger().is_empty());
     let n: u32 = back.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|s| s.item == BLOCKS.id("snow")).map(|s| s.n as u32).sum();
-    assert_eq!(n, 64 * 36 + 100 - 64 * 9, "the rest at its feet");
+    assert_eq!(n, 64 * 36 + 100 - 64 * 27, "the rest at its feet");
 }
 
 #[test]
@@ -1010,37 +1013,22 @@ fn a_survival_dig_leaves_rock_as_rubble_and_digging_that_takes_it() {
     assert_eq!(s.world.block(deeper), AIR);
 }
 
-/// Knapping by doing (ADR 0110): flint in hand struck on hard rock; strikes on soil count nothing, strikes
-/// closer than `KNAP_WAIT_S` count once, and the fourth that counts makes one flint a hand axe.
+/// Knapping is retired (the hand axe is a recipe): flint struck on hard rock stays flint, however often.
 #[test]
-fn flint_struck_four_times_on_rock_becomes_a_hand_axe() {
+fn flint_struck_on_rock_stays_flint() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
     let cell = over_dirt(&mut s, l);
-    let (flint, axe) = (ITEMS.named("flint").unwrap(), ITEMS.named("hand axe").unwrap());
+    let flint = ITEMS.named("flint").unwrap();
     l.send(ToServer::Chat("/give flint 2".into()));
     l.send(ToServer::Hand(0));
     s.tick();
-    let strike = |s: &mut Server, n: usize, secs: f32| {
-        for _ in 0..n {
-            l.send(ToServer::Strike(cell));
-            wait(s, secs);
-        }
-    };
-    strike(&mut s, 6, 0.5);
-    assert_eq!(held(&s.clients[0].slots), vec![(flint, 2)], "soil knaps nothing");
     s.world.set_block(cell, BLOCKS.id("granite"));
-    // eight strikes in 0.8 s count as two
-    strike(&mut s, 8, 0.1);
-    assert_eq!(held(&s.clients[0].slots), vec![(flint, 2)], "the wait between strikes holds");
-    strike(&mut s, 2, 0.5);
-    assert_eq!(held(&s.clients[0].slots), vec![(flint, 1), (axe, 1)]);
-    assert_eq!(items::left(s.clients[0].slots.iter().flatten().copied().find(|x| x.item == axe)), Some(ITEMS.get(axe).unwrap().tool.as_ref().unwrap().uses));
-    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
-    // creative knaps nothing
-    l.send(ToServer::Creative(true));
-    strike(&mut s, 5, 0.5);
-    assert_eq!(held(&s.clients[0].slots), vec![(flint, 1), (axe, 1)]);
+    for _ in 0..6 {
+        l.send(ToServer::Strike(cell));
+        wait(&mut s, 0.5);
+    }
+    assert_eq!(held(&s.clients[0].slots), vec![(flint, 2)]);
 }
 
 /// The tool in hand (ADR 0110): the hand axe digs a pick's block in `hardness / speed`, which bare hands
@@ -1281,6 +1269,65 @@ fn a_wooden_door_is_two_high_swings_as_one_and_digs_as_one() {
     l.send(ToServer::Use(feet));
     s.tick();
     assert_eq!(s.world.block(feet), open, "it would shut on the player");
+}
+
+/// The two-cell bed (the developer, 2026-11-28): the bed item places its foot in the aimed cell turned the way
+/// the player looks and its head one cell on, one bed taken; refused when the head's cell is taken; lain on from
+/// either half, on the head half and Home; digging either half takes both and drops one bed.
+#[test]
+fn a_bed_is_two_cells_placed_along_the_look_and_dug_as_one() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let bed = BLOCKS.id("bed");
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Chat("/playmode survival".into()));
+    s.tick();
+    empty_hands(&mut s, 0);
+    let foot = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
+    let at = |b: Block, d: glam::IVec3| Block { pos: b.pos + d, ..b };
+    // room all round, two cells high, on stone
+    for di in -1..=1 {
+        for dj in -1..=1 {
+            for dl in 0..3 {
+                s.world.set_block(at(foot, glam::IVec3::new(di, dj, dl)), AIR);
+            }
+            s.world.set_block(at(foot, glam::IVec3::new(di, dj, -1)), BLOCKS.id("stone"));
+        }
+    }
+    l.send(ToServer::Chat("/give bed 2".into()));
+    s.tick();
+    let put = engine::edit::facing(&s.world, foot, bed, s.clients[0].phys.fwd);
+    let (head, hid) = engine::edit::other_half(&s.world, foot, put).expect("a head half");
+    assert_ne!(put, bed, "a two-cell bed's foot, not the old one-cell bed");
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(foot), material: bed });
+    s.tick();
+    assert_eq!((s.world.block(foot), s.world.block(head)), (put, hid), "foot and head");
+    assert_eq!(items::count(&s.clients[0].slots, bed), 1, "one bed taken");
+    // lain on from its foot: on the head half, and Home
+    l.send(ToServer::Use(foot));
+    s.tick();
+    let seat = s.clients[0].seat.expect("lying").0;
+    assert_eq!(s.world.block_at(seat), head);
+    assert_eq!(s.clients[0].marks.home, Some(foot));
+    l.send(ToServer::Steps { first: 1, inputs: vec![Input { jump: true, t: s.world.time + phys::DT, ..Default::default() }] });
+    s.tick();
+    s.tick();
+    // dug by its head: both go, one bed drops
+    l.send(ToServer::Dig(Some(Shape::one(head))));
+    s.tick();
+    let need = edit::dig_time(&s.world, &Shape::one(head));
+    wait(&mut s, need * 1.05);
+    l.send(ToServer::Edit { seq: 2, shape: Shape::one(head), material: AIR });
+    s.tick();
+    assert_eq!((s.world.block(foot), s.world.block(head)), (AIR, AIR));
+    let dropped: Vec<(u16, u16)> = s.piles.values().flat_map(|p| p.slots.iter().flatten()).map(|x| (x.item, x.n)).collect();
+    assert_eq!(dropped, vec![(bed, 1)], "one bed drops");
+    // refused where the head's cell is taken
+    s.world.set_block(head, BLOCKS.id("stone"));
+    l.send(ToServer::Edit { seq: 3, shape: Shape::one(foot), material: bed });
+    s.tick();
+    assert_eq!(s.world.block(foot), AIR, "no room for its head");
 }
 
 /// A chair is sat on (ADR 0216, bug 2026-11-25_20-00-56): the place button on one within reach
@@ -1581,9 +1628,19 @@ fn the_cells_go_back_on_close_death_and_leaving_and_a_save_keeps_them() {
     s.tick();
     assert_eq!((s.absent["ape"].slots[items::CRAFT_AT], items::count(&s.absent["ape"].slots, log)), (None, 3));
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    // a save from before the two rows without a pack (bugs/2026-11-28_22-33-58): 46 slots, the grid's cells at 37;
+    // its rows and cells keep what they held
+    let mut old = s.snapshot();
+    let p = &mut old.players[0].slots;
+    p.truncate(items::HOTBAR + 1);
+    p.resize(46, None);
+    (p[0], p[37 + 1]) = (Some(Stack::new(log, 1)), Some(Stack::new(log, 2)));
+    let back = Server::from_save(old, channel().1);
+    let got = &back.absent["ape"].slots;
+    assert_eq!((got.len(), got[0], got[items::CRAFT_AT + 1]), (items::SLOTS, Some(Stack::new(log, 1)), Some(Stack::new(log, 2))));
     // a save from before the grid: 37 slots, the cells empty
     let mut old = s.snapshot();
-    old.players[0].slots.truncate(items::APE_SLOTS);
+    old.players[0].slots.truncate(37);
     let back = Server::from_save(old, channel().1);
     assert_eq!((back.absent["ape"].slots.len(), items::count(&back.absent["ape"].slots, log)), (items::SLOTS, 3));
     assert!(back.item_ledger().is_empty(), "{:?}", back.item_ledger());
@@ -2659,11 +2716,11 @@ fn steps_are_taken_once_in_order_and_replay_to_the_same_place() {
     }
     let you = drain(l).into_iter().filter_map(|m| if let ToClient::You { step, me, .. } = m { Some((step, me)) } else { None }).last().unwrap();
     assert_eq!(you, (180, me), "the server took every step once and lands where the client predicted");
-    // a client a second ahead is held to real time: sixty steps waiting at most, and in one tick the three
-    // of this tick plus the three it had left over
-    l.send(ToServer::Steps { first: 181, inputs: (181..400).map(inp).collect() });
+    // a client ten seconds ahead is held to real time: QUEUE_MAX steps waiting at most, and in one tick the
+    // three of this tick plus the three it had left over
+    l.send(ToServer::Steps { first: 181, inputs: (181..181 + QUEUE_MAX as u32 + 40).map(inp).collect() });
     s.tick();
-    assert_eq!((s.clients[0].acked, s.clients[0].queue.len()), (186, 54));
+    assert_eq!((s.clients[0].acked, s.clients[0].queue.len()), (186, QUEUE_MAX - 6));
     assert!((start.pos - me.pos).length() > 3.0);
 }
 
@@ -4473,6 +4530,81 @@ fn furnace_of(s: &Server, at: Block) -> engine::furnace::Furnace {
     s.furnaces.get(&key(at)).cloned().unwrap_or_default()
 }
 
+/// Player i takes a bow drill in hand (given one, and a tinder when `tinder`) and strikes it on the furnace at `at`
+/// (ADR 0283); returns the drill's slot.
+fn light(s: &mut Server, l: &Link<ToServer, ToClient>, i: usize, at: Block, tinder: bool) -> usize {
+    let drill = ITEMS.named("bow drill").unwrap();
+    if !s.clients[i].slots.iter().flatten().any(|t| t.item == drill) {
+        l.send(ToServer::Chat("/give bow_drill 1".into()));
+    }
+    if tinder {
+        l.send(ToServer::Chat("/give tinder 1".into()));
+    }
+    s.tick();
+    let k = (0..items::HOTBAR).find(|&k| s.clients[i].slots[k].is_some_and(|t| t.item == drill)).unwrap();
+    l.send(ToServer::Hand(k as u8));
+    l.send(ToServer::Strike(at));
+    s.tick();
+    k
+}
+
+/// ADR 0283: fuel in a campfire waits unlit; the bow drill struck on it without tinder does nothing; with a tinder in
+/// the pack it lights at one strike, the tinder used and the drill a use worn, the world told; tinder lying in the
+/// fuel slot lights without one in the pack. The ledger is exact throughout.
+#[test]
+fn a_bow_drill_lights_a_campfire_with_tinder_and_wears() {
+    use engine::furnace::FUEL;
+    let (mut s, links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    let l = &links[0];
+    let tinder = ITEMS.named("tinder").unwrap();
+    l.send(ToServer::Use(at));
+    s.tick();
+    feed(&mut s, l, 0, at, "stick", 2, FUEL as u16);
+    wait(&mut s, 2.0);
+    assert!(!furnace_of(&s, at).burning(), "unlit: it waits");
+    let k = light(&mut s, l, 0, at, false);
+    assert!(!furnace_of(&s, at).burning() && s.clients[0].slots[k].unwrap().payload == 0, "no tinder: no fire, no wear");
+    drain(l);
+    light(&mut s, l, 0, at, true);
+    let f = furnace_of(&s, at);
+    assert!(f.burning() && f.slots[FUEL].is_some_and(|t| t.n == 1), "lit: {f:?}");
+    assert_eq!(items::count(&s.clients[0].slots, tinder), 0, "the tinder used");
+    assert_eq!(s.clients[0].slots[k].unwrap().payload, 1, "the drill worn a use");
+    assert!(drain(l).iter().any(|m| matches!(m, ToClient::Fires(v) if v.contains(&(at, true)))), "the world told");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    // burnt out and cold: tinder in the fuel slot lights by itself, none in the pack
+    wait(&mut s, 60.0);
+    assert!(!furnace_of(&s, at).lit(), "{:?}", furnace_of(&s, at));
+    feed(&mut s, l, 0, at, "tinder", 2, FUEL as u16);
+    light(&mut s, l, 0, at, false);
+    assert!(furnace_of(&s, at).burning() && furnace_of(&s, at).slots[FUEL] == Some(Stack::new(tinder, 1)));
+    assert_eq!(s.clients[0].slots[k].unwrap().payload, 2);
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
+/// ADR 0283 (the review): a creative player lights a fire with the drill as well, and the drill does not wear; a
+/// spectator's strike lights nothing.
+#[test]
+fn a_creative_player_lights_a_campfire_without_wear_and_a_spectator_cannot() {
+    use engine::furnace::FUEL;
+    let (mut s, links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    let l = &links[0];
+    feed(&mut s, l, 0, at, "stick", 2, FUEL as u16);
+    l.send(ToServer::Chat("/give bow_drill 1".into()));
+    l.send(ToServer::Chat("/give tinder 1".into()));
+    s.tick();
+    s.clients[0].spectator = true;
+    light(&mut s, l, 0, at, false);
+    assert!(!furnace_of(&s, at).burning(), "a spectator lights nothing");
+    s.clients[0].spectator = false;
+    s.clients[0].creative = true;
+    let k = light(&mut s, l, 0, at, false);
+    assert!(furnace_of(&s, at).burning(), "creative lights it: {:?}", furnace_of(&s, at));
+    assert_eq!(s.clients[0].slots[k].unwrap().payload, 0, "no wear in creative");
+}
+
 /// ADR 0251: a cooking fire fed a log burns with nothing in it to cook; the world knows the cell burns (what the
 /// felt temperature's rays see), and forgets it when the fire is out.
 #[test]
@@ -4484,6 +4616,7 @@ fn a_campfire_burns_its_log_and_the_world_knows_it() {
     l.send(ToServer::Use(at));
     s.tick();
     feed(&mut s, l, 0, at, "stick", 1, FUEL as u16);
+    light(&mut s, l, 0, at, true);
     assert!(furnace_of(&s, at).burning() && s.world.fires.contains(&at), "lit, and the world knows");
     wait(&mut s, 10.0);
     assert!(!furnace_of(&s, at).burning() && !s.world.fires.contains(&at), "burnt out");
@@ -4507,6 +4640,8 @@ fn a_crucible_melts_gravel_and_casts_a_head_with_the_ledger_exact() {
     assert!(!furnace_of(&s, at).burning(), "no fuel, no fire");
     // the log in: the fire is lit and everyone hears of it; the window's heat rises
     feed(&mut s, l, 0, at, "oak log", 2, FUEL as u16);
+    assert!(!furnace_of(&s, at).burning(), "unlit");
+    light(&mut s, l, 0, at, true);
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
     let got = drain(&links[1]);
     assert!(got.iter().any(|m| matches!(m, ToClient::Fires(v) if v.contains(&(at, true)))));
@@ -4571,6 +4706,7 @@ fn a_crucible_alloys_bronze_from_both_inputs_and_casts_it_by_shape() {
     wait(&mut s, 30.0);
     assert!(!furnace_of(&s, at).burning() && furnace_of(&s, at).slots[OUT].is_none(), "copper alone: nothing");
     feed(&mut s, l, 0, at, "tin ingot", 1, IN as u16);
+    light(&mut s, l, 0, at, true);
     wait(&mut s, 30.0);
     let f = furnace_of(&s, at);
     assert_eq!((f.slots[IN], f.slots[IN2], f.slots[OUT]), (None, None, Some(Stack::new(id("bronze ingot"), 4))), "{f:?}");
@@ -4608,6 +4744,7 @@ fn two_hundred_crucibles_cost() {
         let mut f = engine::furnace::Furnace::default();
         f.slots[IN] = Some(Stack::new(ITEMS.named("copper gravel").unwrap(), 64));
         f.slots[FUEL] = Some(Stack::new(ITEMS.named("oak log").unwrap(), 64));
+        f.kindle(engine::recipes::RECIPES.furnace(BLOCKS.id("crucible")).unwrap(), &engine::recipes::RECIPES, &mut Vec::new());
         s.furnaces.insert(key(b), f);
     }
     s.tick();
@@ -4682,6 +4819,7 @@ fn a_save_mid_melt_carries_on() {
     let (mut s, links, at, _) = at_crucible(1);
     feed(&mut s, &links[0], 0, at, "copper nugget", 8, 0);
     feed(&mut s, &links[0], 0, at, "pine log", 1, 1);
+    light(&mut s, &links[0], 0, at, true);
     wait(&mut s, 14.0);
     let f = furnace_of(&s, at);
     assert!(f.burning() && f.heat >= 1085.0 && f.work > 0.0 && f.slots[3].is_none(), "{f:?}");
@@ -5095,7 +5233,9 @@ fn an_empty_journal_leaves_the_state_hash_as_before() {
     links[0].send(ToServer::Hello { name: "ape".into() });
     s.tick();
     let p = saved(&s.clients[0]);
-    let old = save::Saved::<engine::vitals::Vitals, save::Marks, ()> { name: p.name.clone(), pos: p.pos, fwd: p.fwd, creative: p.creative, slots: p.slots.clone(), water: p.water, vitals: p.vitals.clone(), marks: p.marks.clone(), journal: () };
+    // (and its slots as before the ape's own rows, ADR 0288, while they are empty)
+    let slots = [&p.slots[..items::ROWS_AT], &p.slots[items::ROWS_AT + items::BASE_ROWS..]].concat();
+    let old = save::Saved::<engine::vitals::Vitals, save::Marks, ()> { name: p.name.clone(), pos: p.pos, fwd: p.fwd, creative: p.creative, slots, water: p.water, vitals: p.vitals.clone(), marks: p.marks.clone(), journal: () };
     assert_eq!(state::hashed(&p), postcard::to_allocvec(&old).unwrap(), "an absent player as before the journal");
     let h = s.hash();
     s.clients[0].journal.clear();
@@ -5127,7 +5267,7 @@ fn the_journal_learns_from_the_slots_and_the_look_and_tells_only_its_owner() {
     let e = |v: &[(&str, State)]| v.iter().map(|(n, t)| (n.to_string(), *t)).collect::<Vec<_>>();
     l.send(ToServer::Chat("/give flint 1".into()));
     s.tick();
-    assert_eq!(journals(&drain(l)), vec![e(&[("flint", Known), ("hand-axe", Noticed)])]);
+    assert_eq!(journals(&drain(l)), vec![e(&[("flint", Known), ("hand-axe", Noticed), ("workbench", Noticed)])]);
     // the look: straight down at the cell under its feet, made clay
     s.world.set_block(cell, BLOCKS.id("clay"));
     wait(&mut s, 0.6);
@@ -5146,7 +5286,7 @@ fn the_journal_learns_from_the_slots_and_the_look_and_tells_only_its_owner() {
     assert_eq!(journals(&drain(l)), vec![e(&[("flint", Unknown)])]);
     assert_ne!(s.hash(), h, "the journal is in the state hash");
     let sv = saved(&s.clients[0]);
-    assert_eq!(sv.journal, e(&[("hand-axe", Noticed), ("clay", Known), ("crucible", Noticed)]));
+    assert_eq!(sv.journal, e(&[("hand-axe", Noticed), ("clay", Known), ("crucible", Noticed), ("workbench", Noticed)]));
     // creative learns nothing
     friend.send(ToServer::Chat("/playmode creative".into()));
     friend.send(ToServer::Chat("/give flint 1".into()));
@@ -5157,7 +5297,7 @@ fn the_journal_learns_from_the_slots_and_the_look_and_tells_only_its_owner() {
     late.send(ToServer::Hello { name: "bob".into() });
     s.tick();
     // (and the flint it still holds is known again: its slots came with it)
-    assert_eq!(journals(&drain(late)), vec![e(&[("flint", Known), ("hand-axe", Noticed), ("clay", Known), ("crucible", Noticed)])], "a returning ape is told its journal once");
+    assert_eq!(journals(&drain(late)), vec![e(&[("flint", Known), ("hand-axe", Noticed), ("clay", Known), ("crucible", Noticed), ("workbench", Noticed)])], "a returning ape is told its journal once");
 }
 
 /// The feel run's correction after a dig (ADR 0015, 0019): the steps a client sent before its edit were taken
@@ -5173,7 +5313,7 @@ fn the_steps_sent_before_an_edit_are_taken_before_it() {
     l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
     // steps standing, all taken: it lands on the ground
-    l.send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); QUEUE_MAX] });
+    l.send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); 60] });
     wait(&mut s, 2.0);
     drain(l);
     assert!(s.clients[0].phys.on_ground && s.clients[0].queue.is_empty() && s.world.block(ground) != AIR);
@@ -5208,7 +5348,7 @@ fn a_place_is_kept_clear_of_where_the_steps_before_it_took_the_player() {
     l.send(ToServer::Creative(true));
     l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
-    l.send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); QUEUE_MAX] });
+    l.send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); 60] });
     wait(&mut s, 2.0);
     drain(l);
     // half a second walking ahead, then stone placed in the cell its body is in by then
@@ -5244,7 +5384,7 @@ fn a_flood_of_steps_and_edits_takes_a_bounded_number_of_steps() {
     }
     s.tick();
     let taken = (s.clients[0].acked - before) as usize;
-    assert!(taken <= QUEUE_MAX + CREDIT_MAX as usize, "{taken} steps in one tick");
+    assert!(taken <= (EDIT_FLOOR + CREDIT_MAX) as usize, "{taken} steps in one tick");
 }
 
 /// The mantle (ADR 0152): on a new world a player in a hollow at the planet's floor, hundreds of metres down,
@@ -6285,6 +6425,7 @@ fn melting_casting_crafting_and_eating_keep_the_matter() {
     feed(&mut s, l, 0, at, "copper gravel", 2, IN as u16);
     feed(&mut s, l, 0, at, "oak log", 2, FUEL as u16);
     feed(&mut s, l, 0, at, "clay mould", 1, MOULD as u16);
+    light(&mut s, l, 0, at, true);
     let kept = |s: &Server, m: f64, why: &str| assert!((s.matter() - m).abs() < 1e-6 * m, "{why}: {} kg, was {m} kg ({:?})", s.matter(), s.matter_out);
     let m = s.matter();
     wait(&mut s, 20.0);
@@ -6322,12 +6463,15 @@ fn melting_casting_crafting_and_eating_keep_the_matter() {
 
 /// The wind sea (ADR 0255): a baked world's open sea carries waves from the air's wind from the first second (the
 /// field spun up to its rest state), the same on two servers of the same ticks, and a client is sent the cells
-/// near it, quantised (Hs in 4 cm, the peak period in 0.1 s, the direction in 256ths of a turn).
+/// near it, quantised (Hs in 4 cm, the peak period in 0.1 s, the direction in 256ths of a turn). On a world of
+/// generation 22, the wind by the bands: under the forces (ADR 0264) this small planet's air is near calm (1.1 m/s at
+/// most), under the wind the viscosity takes faster than it gives (about 1.2 m/s), so no sea at all.
 #[test]
 fn the_wind_sea_is_sent_to_the_clients_near_it() {
     let (tx, rx) = channel();
-    let mut s = Server::baked(256, 128, 5, rx);
-    let mut t = Server::baked(256, 128, 5, channel().1);
+    let gen = engine::world::WATER_CYCLE;
+    let mut s = Server::baked_warp(256, 128, 5, 0.0, gen, rx);
+    let mut t = Server::baked_warp(256, 128, 5, 0.0, gen, channel().1);
     let (c, sv) = local();
     tx.send(sv).unwrap();
     // past its rest state's laying, to a round's sending tick: the sea steps every WAVE_TICKS, so it stands as sent
@@ -6513,4 +6657,51 @@ fn the_tiles_round_a_player_are_built() {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     assert!(built(&s), "the tile under the player");
+}
+
+/// A bed (the developer, 2026-11-28): lying on it, `/sleep <hours>` moves the clock on that many hours once more than
+/// half the players say yes; one player alone sleeps at once; off a bed, or a second yes, does nothing.
+#[test]
+fn a_bed_sleeps_the_hours_more_than_half_the_players_vote_for() {
+    let (mut s, links) = server_with(3);
+    s.admin_all = false;
+    let (pole, under) = on_land(&s);
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let bed = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
+    for (di, dj, dl) in (-1..=1).flat_map(|i| (-1..=1).flat_map(move |j| (1..=3).map(move |l| (i, j, l)))) {
+        s.world.set_block(Block { pos: bed.pos + glam::IVec3::new(di, dj, dl), ..bed }, AIR);
+    }
+    s.world.set_block(bed, BLOCKS.id("bed"));
+    let said = |l: &Link<ToServer, ToClient>, what: &str| drain(l).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains(what)));
+    links[1].send(ToServer::Chat("/sleep 8".into()));
+    s.tick();
+    assert!(said(&links[1], "lie on a bed"), "off a bed");
+    links[0].send(ToServer::Use(bed));
+    s.tick();
+    assert!(s.clients[0].seat.is_some() && s.clients[0].marks.home == Some(bed), "lying on it, and it wakes there");
+    let t0 = s.world.time;
+    links[0].send(ToServer::Chat("/sleep 8".into()));
+    s.tick();
+    assert!(said(&links[2], "/sleep yes"), "the others are asked");
+    assert!(s.world.time - t0 < 1.0, "one yes of three is not more than half");
+    links[0].send(ToServer::Chat("/sleep yes".into()));
+    s.tick();
+    assert!(s.world.time - t0 < 1.0, "a second yes from the same player counts once");
+    links[1].send(ToServer::Chat("/sleep yes".into()));
+    s.tick();
+    let slept = s.world.time - t0;
+    assert!((slept - 8.0 / 24.0 * sky::DAY).abs() < 1.0, "two of three: eight hours on, {slept} s");
+    assert!(said(&links[2], "slept 8 hours"));
+    links[2].send(ToServer::Chat("/sleep yes".into()));
+    s.tick();
+    assert!(said(&links[2], "no sleep to vote on"), "the vote is over");
+    // (a sleep asked, then the asker off the bed: a yes after it sleeps nothing)
+    links[0].send(ToServer::Chat("/sleep 8".into()));
+    s.tick();
+    s.clients[0].seat = None;
+    let t1 = s.world.time;
+    links[1].send(ToServer::Chat("/sleep yes".into()));
+    s.tick();
+    assert!(said(&links[1], "no sleep to vote on") && s.world.time - t1 < 1.0, "the asker left the bed");
 }

@@ -60,26 +60,27 @@ impl Server {
         }
         // a solid block never goes where it would trap a player (a spectator is in no cell: it passes through)
         let (world, clients) = (&self.world, &self.clients);
-        let cells = edit::changes(world, shape, m, |b| clients.iter().any(|c| !c.spectator && phys::holds(world, &c.phys, b)));
+        // the bed item puts a bed's foot turned the way the player looks (ADR 0287); the item is still `m`
+        let put = if m != AIR && shape.min == shape.max { edit::facing(world, Block { body: shape.body, face: shape.face, pos: shape.min }, m, clients[i].phys.fwd) } else { m };
+        let cells = edit::changes(world, shape, put, |b| clients.iter().any(|c| !c.spectator && phys::holds(world, &c.phys, b)));
         // a block that hangs (a torch, ADR 0117) goes only where a floor or a wall holds it, and never into water
         if BLOCKS.get(m).is_some_and(|d| d.hangs) && cells.iter().any(|&(b, _)| engine::fall::held_from(world, b).is_none() || world.water_surface(world.block_centre(b)).is_some()) {
             return false;
         }
-        // a block placed with its top half (a wooden door, ADR 0215): the cell over each is free
-        // too (air, no player, not another of the shape's cells), or nothing is placed
-        let tops: Vec<(Block, u16)> = match BLOCKS.get(m).and_then(|d| d.above).filter(|_| m != AIR) {
-            Some(a) => {
-                let over: Vec<Block> = cells.iter().map(|&(b, _)| Block { pos: b.pos + glam::IVec3::Z, ..b }).collect();
-                if over.iter().any(|&o| world.block(o) != AIR || cells.iter().any(|c| c.0 == o) || clients.iter().any(|c| !c.spectator && phys::holds(world, &c.phys, o))) {
-                    return false;
-                }
-                over.into_iter().map(|o| (o, a)).collect()
+        // a block placed with its other half (a wooden door's top, ADR 0215; a bed's head, ADR 0287): that cell is
+        // free too (on the face, air, no player, not another of the shape's cells), or nothing is placed
+        let tops: Vec<(Block, u16)> = if BLOCKS.get(put).is_some_and(|d| d.above.is_some()) && m != AIR {
+            let over: Vec<Option<(Block, u16)>> = cells.iter().map(|&(b, _)| edit::other_half(world, b, put)).collect();
+            if over.iter().any(|o| o.is_none_or(|(o, _)| world.block(o) != AIR || cells.iter().any(|c| c.0 == o) || clients.iter().any(|c| !c.spectator && phys::holds(world, &c.phys, o)))) {
+                return false;
             }
-            None => Vec::new(),
+            over.into_iter().flatten().collect()
+        } else {
+            Vec::new()
         };
         let c = &mut self.clients[i];
         // a survival dig of rock or ore leaves its rubble in the cell (ADR 0093)
-        let leave = |old: u16| if m == AIR { edit::dug(old, !c.creative) } else { m };
+        let leave = |old: u16| if m == AIR { edit::dug(old, !c.creative) } else { put };
         let mut drops = Vec::new();
         if !c.creative && !cells.is_empty() {
             if m == AIR {
@@ -89,12 +90,15 @@ impl Server {
                 let (mut slots, mut taken) = (c.slots.clone(), Vec::new());
                 let takes = |d: &engine::blocks::Def| d.loose || tool.is_some_and(|t| t.takes(d));
                 for &(b, old) in cells.iter().filter(|(_, old)| leave(*old) == AIR && BLOCKS.get(*old).is_some_and(takes)) {
-                    // a door's top half dug with its lower one: the lower drops the door, once
+                    // a door's top half dug with its lower one (a bed's head with its foot): the lower drops it, once
                     let pair = BLOCKS.get(old).is_some_and(|d| d.below.is_some()) && edit::partner(&self.world, b, old).is_some_and(|p| cells.iter().any(|c| c.0 == p));
                     if pair {
                         continue;
                     }
-                    if BLOCKS.get(old).is_none_or(|d| d.rubble_of.is_none()) {
+                    if let Some(d) = engine::farm::drops(old, cell_hash(b, self.tick0.wrapping_add(self.tick))) {
+                        // a crop (simple farming, ADR 0285): ripe 2 to 4 of its item, unripe its seed, dead nothing
+                        drops.extend(d);
+                    } else if BLOCKS.get(old).is_none_or(|d| d.rubble_of.is_none()) {
                         drops.push(BLOCKS.get(old).and_then(|d| d.drops).unwrap_or(old));
                         // what a generated cell holds besides its block (ADR 0097: flint in gravel)
                         drops.extend(edit::held(&self.world, b, old));
@@ -166,49 +170,21 @@ impl Server {
         true
     }
 
-    /// Client i strikes what is in hand on block `at` (`ToServer::Strike`, ADR 0110): a survival player alive,
-    /// within reach, a knapping stone in hand and hard rock there; a strike sooner than `KNAP_WAIT_S` after the
-    /// last that counted, or of another item, does not count (another item starts again). At the item's `knap`
-    /// count one of it becomes the item it knaps into, in its slot when that empties, else where it fits, else at
-    /// the feet.
+    /// Client i strikes what is in hand on block `at` (`ToServer::Strike`): a prospecting tool prospects (ADR
+    /// 0138), a fire tool lights (ADR 0283); anything else does nothing (knapping is retired, ADR 0288).
     pub(super) fn strike(&mut self, i: usize, at: Block) {
-        // a prospecting tool in hand prospects; a knapping stone knaps
         if let Some(range) = self.clients[i].tool().and_then(|t| t.prospects()) {
             return self.prospect(i, at, range);
         }
-        let tick = self.tick;
-        let wait = (items::KNAP_WAIT_S * TICK_HZ).round() as u64;
-        let feet = self.clients[i].phys.pos;
-        let rock = self.valid_shape(&Shape::one(at), AIR, feet) && BLOCKS.get(self.world.block(at)).is_some_and(items::knaps);
-        let c = &mut self.clients[i];
-        let k = c.hand as usize;
-        let Some(st) = c.slots[k].filter(|_| rock && !c.creative && c.vitals.dead.is_none()) else { return };
-        let Some((into, strikes)) = ITEMS.get(st.item).and_then(|d| d.knap) else { return };
-        if c.knap.0 != st.item {
-            c.knap = (st.item, 0, 0);
-        } else if c.knap.1 > 0 && tick < c.knap.2 + wait {
-            return;
-        }
-        c.knap = (st.item, c.knap.1 + 1, tick);
-        c.swing = c.swing.wrapping_add(1);
-        if c.knap.1 < strikes {
-            return;
-        }
-        c.knap.1 = 0;
-        c.slots[k] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
-        let made = Stack::new(into, 1);
-        let over = if c.slots[k].is_none() {
-            c.slots[k] = Some(made);
-            0
-        } else {
-            items::give(&mut c.slots, made)
-        };
-        c.inv_dirty = true;
-        *self.item_made.entry(st.item).or_default() -= 1;
-        *self.item_made.entry(into).or_default() += 1;
-        *self.matter_out.entry("chips").or_default() += mass(st.item) - mass(into);
-        if over > 0 {
-            self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), vec![made], (0, 0));
+        // a fire tool lights a fire (ADR 0283), in creative too (`Client::tool` is survival's only)
+        let c = &self.clients[i];
+        if items::tool(c.slots.get(c.hand as usize).copied().flatten()).is_some_and(|t| t.kindles()) {
+            // on a block that burns and is no furnace it sets the block alight (fire that spreads, ADR 0286)
+            let m = self.world.block(at);
+            if engine::recipes::RECIPES.furnace(m).is_none() && engine::fire::catches(m) > 0.0 {
+                return self.strike_alight(i, at);
+            }
+            self.kindle(i, at);
         }
     }
 
@@ -276,13 +252,13 @@ impl Server {
     }
 
     /// Client i strikes the prospecting tool in hand on block `at` (ADR 0138): alive,
-    /// within reach, hard rock there (`items::knaps`: rock, ore, the altered rocks), at most one every
+    /// within reach, hard rock there (`items::hard_rock`: rock, ore, the altered rocks), at most one every
     /// `items::PROSPECT_WAIT_S`. It costs the tool a use (its last leaves nothing) and only that player is
     /// answered, with what `ore::prospect` hears within the tool's `range`.
     fn prospect(&mut self, i: usize, at: Block, range: f64) {
         let wait = (items::PROSPECT_WAIT_S * TICK_HZ).round() as u64;
         let feet = self.clients[i].phys.pos;
-        let rock = self.valid_shape(&Shape::one(at), AIR, feet) && BLOCKS.get(self.world.block(at)).is_some_and(items::knaps);
+        let rock = self.valid_shape(&Shape::one(at), AIR, feet) && BLOCKS.get(self.world.block(at)).is_some_and(items::hard_rock);
         let (tick, c) = (self.tick, &self.clients[i]);
         if !rock || c.vitals.dead.is_some() || c.prospected.is_some_and(|t| tick < t + wait) {
             return;
@@ -348,6 +324,15 @@ impl Server {
                 c.seat = Some((seat, c.seat.map_or(c.phys.pos, |s| s.1)));
                 (c.phys.pos, c.phys.vel) = (seat, DVec3::ZERO);
                 c.player.pos = seat.to_array();
+                // a bed (the developer, 2026-11-28): lain on, it is Home, and the hours to sleep are asked
+                if BLOCKS.get(self.world.block(at)).is_some_and(|d| d.lie) {
+                    let home = vitals::sleeping_place(&self.world, at);
+                    if home {
+                        c.marks.home = Some(at);
+                    }
+                    let line = if home { "you will wake here: /sleep <hours> to sleep (1 to 24)" } else { "lying down: /sleep <hours> to sleep (1 to 24); no room to stand on it, so not Home" };
+                    c.link.send(ToClient::Chat(line.into()));
+                }
             }
             return;
         }
@@ -496,10 +481,11 @@ impl Server {
     /// A hanging block (a torch, ADR 0117) knocked off its cell, already emptied or taken: one of it lies at `at`,
     /// counted as made so the ledger stays exact.
     pub(super) fn knock_off(&mut self, at: Block, m: u16) {
-        // an open door drops as the door (ADR 0213)
-        let m = BLOCKS.get(m).and_then(|d| d.drops).unwrap_or(m);
-        *self.item_made.entry(m).or_default() += 1;
-        self.lay(at, vec![Stack::new(m, 1)], (0, 0));
+        // a crop drops what breaking it gives (simple farming); an open door drops as the door (ADR 0213)
+        let ms = engine::farm::drops(m, cell_hash(at, self.tick0.wrapping_add(self.tick))).unwrap_or_else(|| vec![BLOCKS.get(m).and_then(|d| d.drops).unwrap_or(m)]);
+        let Some(&m) = ms.first() else { return };
+        *self.item_made.entry(m).or_default() += ms.len() as i64;
+        self.lay(at, items::stacks(m, ms.len() as u32).collect(), (0, 0));
     }
 
     /// Lays `stacks` in cell `at` (ADR 0074): out of a solid block upwards, down to the first floor, into that
@@ -649,7 +635,9 @@ impl Server {
         let Some(th) = engine::clutter::thing_at(&self.world, at, t, VEGETATION[VEGETATION.len() - 1], false, lies) else { return false };
         let row = &CLUTTER[th.row];
         // what it gives, an item that exists, or nothing is taken or cut (a plant is never cut for nothing)
-        let Some((item, n)) = row.item() else { return false };
+        let Some((item, _)) = row.item() else { return false };
+        // (a wild crop gives 1 to 3, by the thing's own roll)
+        let n = row.count(th.h);
         let mut slots = c.slots.clone();
         if items::stacks(item, n as u32).any(|st| items::give(&mut slots, st) > 0) {
             return false;

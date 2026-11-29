@@ -53,13 +53,11 @@ pub enum ToServer {
     /// Takes the pick-up lying in air cell `at` into the slots (ADR 0082): the server checks reach, that one lies
     /// there (`clutter::pickup_at`), was not taken and fits, then answers `Done` with the same `seq`.
     Take { seq: u32, at: crate::world::Block },
-    /// The hotbar slot in hand, 0..8 (ADR 0110): the tool a survival dig uses (`items::tool`) and the stone a
-    /// `Strike` knaps. Sent on join and on every change of slot; the server takes slot 0 until it comes.
+    /// The hotbar slot in hand, 0..8 (ADR 0110): the tool a survival dig uses (`items::tool`) and what a
+    /// `Strike` strikes with. Sent on join and on every change of slot; the server takes slot 0 until it comes.
     Hand(u8),
-    /// The place button on block `at` with a knapping stone in hand, in survival (ADR 0110): on hard rock
-    /// (`items::knaps`) the server counts the strikes, at most one every `items::KNAP_WAIT_S`, and after the item's
-    /// `knap` count one of it becomes the item it knaps into. Nothing is answered but the slots.
-    /// With a prospecting tool in hand (`items::Tool::prospects`) it is a prospecting strike instead: at most one
+    /// The place button on block `at` with a tool that strikes in hand (knapping is retired, ADR 0288): with a
+    /// prospecting tool (`items::Tool::prospects`) it is a prospecting strike on hard rock: at most one
     /// every `items::PROSPECT_WAIT_S`, a use of the tool, answered with `ToClient::Prospect`.
     Strike(Block),
     /// `Steps` with each input's sprint bit (ADR 0118), which `Input`'s own bytes leave out so that recordings
@@ -596,6 +594,9 @@ pub const HELP: &[&str] = &[
     "                       midnight, 14:30, or world seconds",
     "                       or spring summer autumn winter",
     "  /time add <seconds>  move the clock on",
+    "  /sleep <hours>       lying on a bed: sleep 1 to 24 hours",
+    "  /sleep yes           agree to another's sleep (more than",
+    "                       half the players must)",
     "  /playmode <mode>     creative, survival or spectator",
     "  /give <block> [n]    n blocks, 64 if left out",
     "  /place <block>       one under your feet; or at",
@@ -683,6 +684,7 @@ pub fn complete(line: &str) -> (usize, Vec<String>) {
                 (None, _, _) => &cmds,
                 (Some("timewarp" | "warp"), None, 1) => &["1", "10", "100", "1000", "10000", "up", "down"],
                 (Some("time"), None, 1) => &["set", "add"],
+                (Some("sleep"), None, 1) => &["yes", "8"],
                 (Some("time"), Some("set"), 2) => &["sunrise", "day", "noon", "sunset", "night", "midnight", "spring", "summer", "autumn", "winter"],
                 (Some("playmode" | "gamemode"), None, 1) => &["creative", "survival"],
                 (Some("goto"), None, 1) => &places,
@@ -929,12 +931,13 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "fluid", "body", "meteor", "erupt", "heal", "feed", "thirst", "hurt", "journal", "look", "help"];
+        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "fluid", "body", "meteor", "erupt", "heal", "feed", "thirst", "hurt", "journal", "look", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
         assert_eq!(c("/h"), (1, ["heal", "hurt", "help"].map(String::from).to_vec()));
         assert_eq!(c("/g"), (1, vec!["give".to_string(), "goto".to_string()]));
         assert_eq!(c("/time "), (6, vec!["set".to_string(), "add".to_string()]));
+        assert_eq!(c("/sleep "), (7, vec!["yes".to_string(), "8".to_string()]));
         assert_eq!(c("/time set N"), (10, vec!["noon".to_string(), "night".to_string()]));
         assert_eq!(c("/PlayMode c"), (10, vec!["creative".to_string()]));
         assert_eq!(c("/goto luna "), (11, vec![]));

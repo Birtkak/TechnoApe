@@ -29,6 +29,8 @@ pub const STARVE: u32 = (10.0 / phys::DT) as u32;
 pub const CHOKE: u32 = (1.0 / phys::DT) as u32;
 /// Steps between points of health the liquid metal sea takes from feet in it (draft the metal sea): 0.1 s.
 pub const BURN: u32 = 6;
+/// Steps between points of health a burning cell takes from feet in or on it (fire that spreads, ADR 0286): 0.3 s.
+pub const FIRE_BURN: u32 = 3 * BURN;
 /// Breath comes back from none to full in this many seconds of air (needs.md).
 pub const BREATHE_S: f64 = 2.0;
 
@@ -299,17 +301,18 @@ pub fn still(inp: Input) -> Input {
 /// the 26 cells around it, where the ape fits: the two cells over it empty (no block, no torch), its box where
 /// it wakes in no block (beside a narrow column of the conformal grid it reaches into the neighbours') and its
 /// eye, standing there, out of the water. The fire is a torch or a cooking fire (ADR 0251), lit or not (a hearth: a
-/// fire burnt out by morning keeps the home). shortcut: only the bed's own face is looked at.
+/// fire burnt out by morning keeps the home). A bed (data/blocks.toml) is one with no fire beside it. shortcut: only the bed's own face is looked at.
 pub fn sleeping_place(w: &crate::world::World, bed: crate::world::Block) -> bool {
     let is = |b: crate::world::Block, f: fn(&str) -> bool| crate::blocks::BLOCKS.get(w.block(b)).is_some_and(|d| f(&d.name));
     let over = |k: i32| crate::world::Block { pos: bed.pos + glam::IVec3::Z * k, ..bed };
     let feet = wake_at(w, bed);
     let eye = feet + (feet - w.block_centre(bed)).normalize() * phys::EYE;
-    is(bed, |n| n.ends_with(" leaves"))
+    let made = crate::blocks::BLOCKS.get(w.block(bed)).is_some_and(|d| d.lie);
+    (made || is(bed, |n| n.ends_with(" leaves")))
         && (1..=2).all(|k| w.block(over(k)) == crate::blocks::AIR)
         && !phys::blocked(w, feet)
         && w.water_surface(eye).is_none()
-        && (-1..=1).flat_map(|x| (-1..=1).flat_map(move |y| (-1..=1).map(move |z| glam::IVec3::new(x, y, z)))).any(|d| d != glam::IVec3::ZERO && is(crate::world::Block { pos: bed.pos + d, ..bed }, |n| n == "torch" || n == "campfire"))
+        && (made || (-1..=1).flat_map(|x| (-1..=1).flat_map(move |y| (-1..=1).map(move |z| glam::IVec3::new(x, y, z)))).any(|d| d != glam::IVec3::ZERO && is(crate::world::Block { pos: bed.pos + d, ..bed }, |n| n == "torch" || n == "campfire")))
 }
 
 /// Where an ape wakes on its bed: its feet just over the bed's top, in the cell over it.

@@ -16,6 +16,10 @@
 cd "$(dirname "$0")/.."
 export PATH="$HOME/Tools/rust/cargo/bin:$PATH" CARGO_HOME="${CARGO_HOME:-$HOME/Tools/rust/cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/Tools/rust/rustup}"
 mkdir -p out/check
+# The measured runs and the views stand in one generation of the world, so a later change of the climate or the
+# bake (which moves the spawn every run starts at, and the land under every view) cannot move them unseen: an old
+# generation always regenerates the same world. Raising it is a deliberate step that accepts views and speed again.
+export PIN_GEN=${PIN_GEN:-23}
 # under `tools/slot.sh measure` the lock is this run's own
 [ -z "${SLOT_HELD:-}" ] && [ -d out/.lock ] && { echo '{"ok":false,"error":"a benchmark is running (out/.lock)"}'; exit 1; }
 FAST=; [ "$1" = fast ] && { FAST=1; shift; }
@@ -23,7 +27,7 @@ ALL="stand fly orbit edit sim fx"
 if [ "$1" = accept-perf ]; then
   cargo build --profile play -p client -p server >out/check/build.log 2>&1 || { echo "play build failed: out/check/build.log" >&2; exit 1; }
   for i in 1 2 3; do for r in $ALL; do
-    printf '%s\t%s\n' $r "$(timeout 170 target/play/technoape.exe run=$r quick=1 2>/dev/null | tail -1)"
+    printf '%s\t%s\n' $r "$(timeout 170 target/play/technoape.exe run=$r quick=1 gen=$PIN_GEN 2>/dev/null | tail -1)"
   done; done | python -I tools/perf.py accept
   exit $?
 fi
@@ -72,14 +76,14 @@ echo "$replay" | grep -q '"diverged":null' || fails+=("replay: $replay (repro: t
 
 bench=()
 for r in $RUNS; do
-  line=$(timeout 170 target/play/technoape.exe run=$r quick=1 2>/dev/null | tail -1)
+  line=$(timeout 170 target/play/technoape.exe run=$r quick=1 gen=$PIN_GEN 2>/dev/null | tail -1)
   bench+=("$line")
   echo "$line" | python -I -c "import json,sys; d=json.loads(sys.stdin.read()); sys.exit(0 if d['budget_ok'] and (d['run']!='fly' or d['missing_chunks_max']==0) and d.get('coarse_slow_s', 0) <= 1.0 else 1)" 2>/dev/null \
-    || fails+=("bench $r: budget or streaming failed, or chunks coarse over 1 s with the camera slow (coarse_slow_s, ADR 0073) (repro: technoape.exe run=$r quick=1)")
+    || fails+=("bench $r: budget or streaming failed, or chunks coarse over 1 s with the camera slow (coarse_slow_s, ADR 0073) (repro: technoape.exe run=$r quick=1 gen=$PIN_GEN)")
   if ! echo "$line" | python -I tools/perf.py check $r >/dev/null; then
-    more=$(for i in 1 2; do timeout 170 target/play/technoape.exe run=$r quick=1 2>/dev/null | tail -1; done)
+    more=$(for i in 1 2; do timeout 170 target/play/technoape.exe run=$r quick=1 gen=$PIN_GEN 2>/dev/null | tail -1; done)
     msg=$(printf '%s\n%s\n' "$line" "$more" | python -I tools/perf.py check $r) \
-      || fails+=("perf $r: $msg, the median of three quick runs against tests/perf/baseline.json (repro: technoape.exe run=$r quick=1; slower on purpose: bash tools/check.sh accept-perf)")
+      || fails+=("perf $r: $msg, the median of three quick runs against tests/perf/baseline.json (repro: technoape.exe run=$r quick=1 gen=$PIN_GEN; slower on purpose: bash tools/check.sh accept-perf)")
   fi
 done
 t_bench=$SECONDS
@@ -90,10 +94,10 @@ t_bench=$SECONDS
 # detail=8 loads for over a second, which is what showed the steps lost while loading (db30c50)
 cp tests/gate-settings.txt out/check/settings.txt
 ACTS="0.5:m:0:250,1:say:/playmode creative,1.2:say:/give stone,2:L,2.1:l,3:R,3.1:r,4:L,4.1:l,5:h,5.2:R,5.3:m:-100:0,5.6:r,7:L,7.1:l,8:R,8.1:r"
-feel=$(MSYS_NO_PATHCONV=1 timeout 120 target/play/technoape.exe run=play planet=6144 save=0 settings=out/check/settings.txt seconds=10 autowalk=1 acts="$ACTS" 2>/dev/null | tail -1 \
+feel=$(MSYS_NO_PATHCONV=1 timeout 120 target/play/technoape.exe run=play planet=6144 gen=$PIN_GEN save=0 settings=out/check/settings.txt seconds=10 autowalk=1 acts="$ACTS" 2>/dev/null | tail -1 \
   | python -I -c "import json,sys; print(json.dumps(json.loads(sys.stdin.read())['feel']))" 2>/dev/null)
 echo "$feel" | python -I -c "import json,sys; f=json.loads(sys.stdin.read()); sys.exit(0 if f['corrections'] == 0 and f['clicks'] >= 4 and f['clicks_not_shown'] == 0 and f['click_to_change_ms_max'] <= 16.7 else 1)" 2>/dev/null \
-  || fails+=("feel: $feel (repro: technoape.exe run=play planet=6144 save=0 settings=out/check/settings.txt seconds=10 autowalk=1 acts=\"$ACTS\")")
+  || fails+=("feel: $feel (repro: technoape.exe run=play planet=6144 gen=$PIN_GEN save=0 settings=out/check/settings.txt seconds=10 autowalk=1 acts=\"$ACTS\")")
 
 times="{\"tests\":$t_tests,\"soak_and_views_wait\":$((t_views-t_tests)),\"bench\":$((t_bench-t_sim)),\"feel\":$((SECONDS-t_bench)),\"total\":$SECONDS}"
 printf '%s\n' "$tests" "$soak" "$replay" "$views" "$feel" "$times" "${bench[@]}" "--" "${fails[@]}" | python -I -c "

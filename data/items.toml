@@ -52,10 +52,7 @@ name = "flint"
 mass = 1.0
 stack = 16
 look = "slate"
-# knapping (ADR 0110): struck this many times on hard rock (a block a pick digs and hands do not take) with the
-# place button in survival, one flint becomes the item named
-knap = ["hand axe", 4]
-tip = ["A hard stone that breaks to a sharp edge", "yellow: Strike it on hard rock to knap a hand axe"]
+tip = ["A hard stone that breaks to a sharp edge", "yellow: Over a loose stone in the grid it makes a hand axe"]
 
 # Tools (ADR 0110, items.md "Tools"): `tool` is the kind (axe, pick, shovel, hammer, knife, or "any": counts as
 # every kind) and `head` its material, a [[material]] row whose numbers it digs by: `speed` (dig time is
@@ -72,10 +69,10 @@ uses = 40
 # 0 or left out: it does not prospect; at most 64). The place button with a pick or an every-kind tool on rock.
 prospect = 16
 
-# The first tool: a flint knapped on rock (ADR 0110), unhafted, so every kind at once, slow and soon worn
+# The first tool: a flint shaped with a loose stone, by hand in the grid (ADR 0288; was knapped on rock, ADR 0110),
+# unhafted, so every kind at once, slow and soon worn. It weighs what made it.
 [[item]]
 name = "hand axe"
-mass = 0.8
 stack = 1
 look = "slate"
 tool = "any"
@@ -405,3 +402,149 @@ leaves = "stick"
 name = "clay mould"
 stack = 16
 look = "clay"
+
+# Fire-making (ADR 0283): a fire's fuel waits unlit until a spark lights it. Tinder (two plant fibre rubbed into a
+# nest, by hand) catches the spark; it is also a fuel (data/recipes.toml), so it may lie in the fire's fuel slot.
+[[item]]
+name = "tinder"
+look = "grass"
+tip = ["A dry nest of fibre that catches a spark", "yellow: With a bow drill, lights a fire"]
+
+# The bow drill (ADR 0283): a fire tool (`tool = "fire"` digs nothing faster), sticks and a fibre cord by hand.
+# The place button on a fire with fuel lights it, using one tinder from the fuel slot or the pack and a use.
+[[material]]
+name = "drill wood"
+speed = 1.5
+grade = 1
+uses = 20
+
+[[item]]
+name = "bow drill"
+stack = 1
+look = "log"
+tool = "fire"
+head = "drill wood"
+tip = ["A bow, a spindle and a hearth board", "yellow: Use it on a fire with fuel and tinder to light it"]
+
+# Charcoal (ADR 0284): a log worked in a lit fire (the campfire or any furnace) at 400 C turns into two. A fuel
+# hotter than coal, the bloomery's (data/recipes.toml).
+[[item]]
+name = "charcoal"
+mass = 0.5
+look = "coal"
+tip = ["Wood burnt without air", "yellow: Burns hot enough for a bloomery's iron"]
+
+# Iron (ADR 0284): the bloomery gives ingots straight from bog iron, haematite rubble or iron pebbles on charcoal
+# at 1400 C. Iron does not melt there (1538 C), so its tools are not cast: ingots and sticks at the workbench.
+# Their models (data/models/iron *.toml, tools/paint_clutter.py) are copper's shapes in wrought grey.
+[[material]]
+name = "iron"
+speed = 6.5
+grade = 3
+uses = 800
+prospect = 40
+
+[[item]]
+name = "iron ingot"
+mass = 1.0
+look = "hematite"
+
+[[item]]
+name = "iron pick"
+stack = 1
+look = "hematite"
+tool = "pick"
+head = "iron"
+leaves = "stick"
+
+[[item]]
+name = "iron axe"
+stack = 1
+look = "hematite"
+tool = "axe"
+head = "iron"
+leaves = "stick"
+
+[[item]]
+name = "iron shovel"
+stack = 1
+look = "hematite"
+tool = "shovel"
+head = "iron"
+leaves = "stick"
+
+[[item]]
+name = "iron knife"
+stack = 1
+look = "hematite"
+tool = "knife"
+head = "iron"
+leaves = "stick"
+
+[[item]]
+name = "iron hammer"
+stack = 1
+look = "hematite"
+tool = "hammer"
+head = "iron"
+leaves = "stick"
+
+# Simple farming (ADR 0285; crates/engine/src/farm.rs). A crop is its own seed, as in Minecraft: food eaten, or
+# planted with the place button on farmland. `crop`: the blocks of its growth, the last ripe (`stages`), the seasons
+# it grows a stage in (`seasons`; it waits out the rest) and the air it lives in, C (`lives`; outside it dies).
+# Wild ones lie on the ground, rarely (data/clutter.toml "wild potato", "wild carrot").
+[[item]]
+name = "potato"
+mass = 0.2
+look = "dirt"
+feeds = 3
+crop = { stages = ["potato sprout", "young potato", "grown potato", "ripe potato"], seasons = ["spring", "autumn"], lives = [0.0, 32.0] }
+tip = ["Food, and its own seed", "yellow: Plant it on farmland: it grows in spring and autumn", "yellow: Frost (under 0 C) or over 32 C kills it"]
+
+[[item]]
+name = "carrot"
+mass = 0.1
+look = "dirt"
+feeds = 3
+crop = { stages = ["carrot sprout", "young carrot", "grown carrot", "ripe carrot"], seasons = ["spring", "summer"], lives = [-4.0, 28.0] }
+tip = ["Food, and its own seed", "yellow: Plant it on farmland: it grows in spring and summer", "yellow: Hardy to -4 C, killed over 28 C"]
+
+# Hoes (ADR 0285): the place button on dirt or grass with its top open tills it into farmland, a use a till. No
+# block names `tool = "hoe"`, so it digs as bare hands. Flint at the workbench as the other flint tools; copper and
+# bronze a cast head on a stick.
+[[item]]
+name = "flint hoe"
+stack = 1
+look = "slate"
+tool = "hoe"
+head = "hafted flint"
+leaves = "stick"
+tip = ["yellow: Use it on dirt or grass to till farmland"]
+
+[[item]]
+name = "copper hoe head"
+stack = 16
+look = "copper"
+
+[[item]]
+name = "copper hoe"
+stack = 1
+look = "copper"
+tool = "hoe"
+head = "copper"
+leaves = "stick"
+tip = ["yellow: Use it on dirt or grass to till farmland"]
+
+[[item]]
+name = "bronze hoe head"
+stack = 16
+look = "copper"
+
+[[item]]
+name = "bronze hoe"
+stack = 1
+look = "copper"
+tool = "hoe"
+head = "bronze"
+leaves = "stick"
+tip = ["yellow: Use it on dirt or grass to till farmland"]

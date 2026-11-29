@@ -624,6 +624,10 @@ pub struct Liquids {
     moment: i64,
     /// The heat of the nodes off their rest (`Therm`), by node: empty in a world of water only.
     heat: FxMap<u32, Therm>,
+    /// The last column `wake_water` looked at: the next call goes on after it (not saved).
+    wake_at: Option<Col>,
+    /// Each stored column's aquifer as `seep` last looked it up (not saved).
+    aq_of: FxMap<Col, Option<Aq>>,
     /// Units of each fluid that froze (`cool`): into its `freeze` block, a block for every U, or, a sheet thinner
     /// than a block frozen through, into nothing. `counted_of(kind)` plus this is what was carried in.
     pub froze: std::collections::BTreeMap<u8, i64>,
@@ -666,6 +670,8 @@ pub struct Liquids {
     /// Micro-units the aquifer at rest round the touched cells gave them (its formula, an open edge): with it the
     /// aquifer's own ledger, `ground_ledger`, is 0.
     pub rim: i64,
+    /// `dry_films`: what each film has given the air short of a unit. Not saved (a second's worth at most is lost).
+    films: FxMap<u32, f64>,
 }
 
 fn window(a: &Node, b: &Node) -> (i64, i64) {
@@ -786,8 +792,22 @@ impl Liquids {
         let mut cols: Vec<Col> = self.cols.keys().copied().collect();
         cols.sort_unstable();
         let mut wells: Vec<(u64, (Col, i32))> = Vec::new();
+        // (a column's aquifer is its map's, the same every second: 4 us a look, 26,000 stored columns after rain;
+        // home's none is kept too, its map being in when it has ground water, another body's only once it has one)
+        let Liquids { aq_of, cols: stored, .. } = self;
+        aq_of.retain(|c, _| stored.contains_key(c));
         for c in cols {
-            let Some(aq) = g.aquifer(c) else { continue };
+            let aq = match self.aq_of.get(&c) {
+                Some(&aq) => aq,
+                None => {
+                    let aq = g.aquifer(c);
+                    if aq.is_some() || c.body() == 0 {
+                        self.aq_of.insert(c, aq);
+                    }
+                    aq
+                }
+            };
+            let Some(aq) = aq else { continue };
             for k in 0..self.cols[&c].len() {
                 let a = self.cols[&c][k];
                 let n = &self.nodes[a as usize];
@@ -1801,6 +1821,7 @@ impl Liquids {
         if let Some(ph) = &ph {
             self.wake_water(g, ph);
             self.thaw(g, dt, ph);
+            self.dry_films(g, dt, ph);
         }
         if self.heat.is_empty() {
             return out;
