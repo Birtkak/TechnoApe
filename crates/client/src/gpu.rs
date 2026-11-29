@@ -409,6 +409,15 @@ mod eclipse_tests {
     }
 }
 
+/// `refl_share=` reaches the shader's `REFL_SHARE`, and without subgroups no quad op is left and none is shared.
+#[test]
+fn refl_share_sets_the_shader_and_falls_back_without_subgroups() {
+    let src = include_str!("shader.wgsl");
+    assert!(refl_share(src, 2, true).contains("const REFL_SHARE: u32 = 2u;"));
+    let plain = refl_share(src, 2, false);
+    assert!(plain.contains("const REFL_SHARE: u32 = 0u;") && !plain.contains("quadSwap"));
+}
+
 /// More bodies than the GPU holds are refused with a message naming the limit (0163-n-bodies); this build's
 /// rows fit.
 #[test]
@@ -1197,6 +1206,13 @@ fn watch_textures(dir: std::path::PathBuf) -> std::sync::mpsc::Receiver<engine::
     })
 }
 
+/// The terrain shader with `REFL_SHARE` set to `mode` (shader.wgsl: a metal's reflection ray a pixel, a pair or a
+/// quad); without subgroups every pixel traces its own and the quad swaps are taken out.
+fn refl_share(src: &str, mode: u32, subgroups: bool) -> String {
+    let src = src.replace("const REFL_SHARE: u32 = 0u;", &format!("const REFL_SHARE: u32 = {}u;", if subgroups { mode.min(2) } else { 0 }));
+    if subgroups { src } else { src.replace("quadSwapX(", "(").replace("quadSwapY(", "(") }
+}
+
 impl Gpu {
     /// The GPU, and the traced terrain bound to it. Vulkan only: wgpu's ray queries are there (ADR 0022).
     pub(crate) fn new(window: Arc<Window>, a: &Args, cap: u32) -> (Gpu, rt::Rt, gi::Gi) {
@@ -1225,7 +1241,8 @@ impl Gpu {
             info.name
         );
         let want = wgpu::Features::INDIRECT_FIRST_INSTANCE | wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS;
-        let want = want | wgpu::Features::PIPELINE_CACHE;
+        // the quad ops that share a metal's reflection ray (`refl_share`)
+        let want = want | wgpu::Features::PIPELINE_CACHE | wgpu::Features::SUBGROUP;
         let feats = (af & want) | wgpu::Features::EXPERIMENTAL_RAY_QUERY | wgpu::Features::RG11B10UFLOAT_RENDERABLE;
         let mut limits = wgpu::Limits::default().using_minimum_supported_acceleration_structure_values();
         let al = adapter.limits();
@@ -1347,7 +1364,7 @@ impl Gpu {
         let tex_rx = watch_textures(std::path::PathBuf::from(a.get("textures", String::from("data/textures"))));
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: None,
-            source: wgpu::ShaderSource::Wgsl(concat!(
+            source: wgpu::ShaderSource::Wgsl(refl_share(concat!(
                 include_str!("shader_vertex.wgsl"),
                 include_str!("shader_light.wgsl"),
                 include_str!("shader.wgsl"),
@@ -1355,7 +1372,7 @@ impl Gpu {
                 include_str!("shader_sky_fx.wgsl"),
                 include_str!("shader_models.wgsl"),
                 include_str!("clouds.wgsl")
-            ).into()),
+            ), a.get("refl_share", 2u32), feats.contains(wgpu::Features::SUBGROUP)).into()),
         });
         let storage = |b| wgpu::BindGroupLayoutEntry {
             binding: b,
