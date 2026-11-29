@@ -717,23 +717,24 @@ impl Progress {
 }
 
 /// The bake's stages in order (the `lap` names of `land::bake` and `life::life`, then `Map::bake`'s own end)
-/// and each one's seconds in a 4 km bake (2026-11-12), so the bar moves at the bake's pace. A lap of another
-/// name is passed over.
-const STAGES: [(&str, f32); 14] = [
-    ("grid", 0.13),
-    ("plates and boundaries", 0.62),
-    ("erosion, coarse", 5.56),
-    ("refine", 0.36),
-    ("erosion, fine", 14.89),
-    ("sea and coast", 0.87),
-    ("rivers and lakes", 0.02),
-    ("climate (air model)", 16.0),
-    ("climate to cells", 0.10),
-    ("water on land", 0.73),
-    ("soil", 0.30),
-    ("biomes", 0.05),
-    ("ground water", 29.0),
-    ("the spawn and the mips", 1.1),
+/// and each one's seconds in the 8 km bake the title makes (seed 1337, play build, 2026-11-29), so the bar moves at
+/// the bake's pace. A lap of another name is passed over.
+const STAGES: [(&str, f32); 15] = [
+    ("grid", 0.1),
+    ("plates and boundaries", 2.0),
+    ("erosion, coarse", 17.5),
+    ("refine", 1.8),
+    ("erosion, fine", 44.6),
+    ("sea and coast", 2.1),
+    ("rivers and lakes", 0.13),
+    ("gentle rise", 4.65),
+    ("climate (air model)", 76.7),
+    ("climate to cells", 0.43),
+    ("water on land", 3.2),
+    ("soil", 1.2),
+    ("biomes", 0.17),
+    ("ground water", 3.75),
+    ("the spawn and the mips", 2.6),
 ];
 
 thread_local! {
