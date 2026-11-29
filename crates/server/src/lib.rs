@@ -353,8 +353,6 @@ struct Client {
     hand: u8,
     /// The item in hand as the roster last told everyone (ADR 0117): a change sends the roster at once.
     sent_hand: u16,
-    /// Knapping (ADR 0110): the item being struck, the strikes that counted, the tick of the last.
-    knap: (u16, u8, u64),
     /// The tick of its last prospecting strike that was answered (ADR 0138).
     prospected: Option<u64>,
     /// The tick of its last hit on an animal (ADR 0211).

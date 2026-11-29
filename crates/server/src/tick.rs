@@ -131,7 +131,6 @@ impl Server {
                 animals: FxMap::default(),
                 hand: 0,
                 sent_hand: AIR,
-                knap: (0, 0, 0),
                 seat: None,
                 sent_seat: None,
                 prospected: None,

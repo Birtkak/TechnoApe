@@ -67,11 +67,15 @@ fn gi_trace(@builtin(global_invocation_id) id: vec3u) {
 // One ray per 2x2 pixels from the camera to what the pixel shows (or `b.y` metres), `b.x` steps jittered by the
 // pixel and the frame; at each the air's density (a low mist and a high haze over the planet's sea level), lit by
 // the sun through a traced shadow ray (the shafts) and by the sky. rgb the light it adds, a what it lets through.
+// The shadow rays are the march's cost (one a step was 2.9 of its 3.1 ms at 1440p, 20 steps): a ray is traced
+// every `c.y`-th step and at the last; where the two ends of such a gap see the sun alike the steps between take
+// that, else each is traced. So only a shadow that begins and ends between two traced steps (shorter than
+// `c.y` steps along the view) is missed. `c.y` 1 traces every step (`fog_rays=all`, the reference).
 // post.wgsl `fs_fog_up` lays it over the screen.
 struct FogU {
     a: vec4f, // x the mist's density at sea level per m, y its scale height m; z the haze's, w its scale height
     b: vec4f, // x the steps, y the farthest it marches m, z the sun's forward scatter (Henyey-Greenstein g), w the sky's share
-    c: vec4f, // x the ground's height over the sea under the camera, m: the mist lies on it
+    c: vec4f, // x the ground's height over the sea under the camera, m: the mist lies on it; y a shadow ray every y steps
 };
 @group(1) @binding(3) var fog_out: texture_storage_2d<rgba16float, write>;
 @group(1) @binding(4) var<uniform> fog_u: FogU;
@@ -103,20 +107,64 @@ fn fog_march(@builtin(global_invocation_id) id: vec3u) {
     // Henyey-Greenstein, 1 for no preference: the sun's light scattered towards the eye
     let gg = fog_u.b.z;
     let ph = (1.0 - gg * gg) / pow(1.0 + gg * gg - 2.0 * gg * dot(vd, normalize(g.sun_pos.xyz)), 1.5);
+    let k = clamp(u32(fog_u.c.y), 1u, 4u);
     var tr = 1.0;
     var l = vec3f(0.0);
+    // the lit untraced steps since the last traced step i0 (their sun light unshadowed, summed); tr0 what came
+    // through to just past i0, to march the gap again at a shadow's edge (no arrays: they went to slow memory)
+    var psum = vec3f(0.0);
+    var np = 0u;
+    var i0 = 0u;
+    var tr0 = 1.0;
+    // the last traced step's sight of the sun, -1 unknown (no sun there)
+    var vprev = -1.0;
     for (var i = 0u; i < n; i++) {
         let p = vd * ((f32(i) + j) * dt);
         let r = length(p - b.ctr.xyz);
         let s = fog_density(r - rs);
-        if (s < 1e-7) { continue; }
+        let traced = i % k == 0u || i == n - 1u;
+        // (a traced step goes on even in clear air: its gap's ends are needed)
+        if (s < 1e-7 && !(traced && k > 1u)) { continue; }
         let up = (p - b.ctr.xyz) / r;
         let sd = normalize(g.sun_pos.xyz - p);
-        var sun = g.sun_col.rgb * sunset(up, sd, 0u) * ph;
-        if (max(sun.r, max(sun.g, sun.b)) > 1e-4) { sun *= ray(p, sd, sd, 0u, 256.0); }
+        let sun = g.sun_col.rgb * sunset(up, sd, 0u) * ph;
+        let lit = max(sun.r, max(sun.g, sun.b)) > 1e-4;
         let st = exp(-s * dt);
-        l += tr * (sun + sky_light(p, 0u) * fog_u.b.w) * (1.0 - st);
+        let c = tr * sun * (1.0 - st);
+        l += tr * sky_light(p, 0u) * fog_u.b.w * (1.0 - st);
         tr *= st;
+        if (!traced) {
+            if (!lit) { l += c; } else if (s >= 1e-7) { psum += c; np++; }
+            continue;
+        }
+        // (an `if`, not `select`: select evaluates both, so it traced unlit steps too, at night every one)
+        var v = -1.0;
+        if (lit) { v = ray(p, sd, sd, 0u, 256.0); }
+        if (np > 0u) {
+            if (v >= 0.0 && v == vprev) {
+                l += psum * v;
+            } else {
+                // the ends differ: the gap's lit steps again, each with its own ray
+                var t = tr0;
+                for (var m = i0 + 1u; m < i; m++) {
+                    let pm = vd * ((f32(m) + j) * dt);
+                    let rm = length(pm - b.ctr.xyz);
+                    let sm = fog_density(rm - rs);
+                    if (sm < 1e-7) { continue; }
+                    let dm = normalize(g.sun_pos.xyz - pm);
+                    let sunm = g.sun_col.rgb * sunset((pm - b.ctr.xyz) / rm, dm, 0u) * ph;
+                    let stm = exp(-sm * dt);
+                    if (max(sunm.r, max(sunm.g, sunm.b)) > 1e-4) { l += t * sunm * (1.0 - stm) * ray(pm, dm, dm, 0u, 256.0); }
+                    t *= stm;
+                }
+            }
+            psum = vec3f(0.0);
+            np = 0u;
+        }
+        l += c * select(1.0, v, lit);
+        vprev = v;
+        i0 = i;
+        tr0 = tr;
     }
     textureStore(fog_out, id.xy, vec4f(l, tr));
 }

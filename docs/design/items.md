@@ -144,6 +144,6 @@ feel, which the developer chose for digging (ADR 0034).
    soak's bots dig far more than players do, so this step carries the littered-face benchmark.
 3. The screen and `Move`, with prediction.
 4. Tools as data: `tool` and `grade` on blocks, speed, uses, the worn away row. This needs the first recipes
-   (knapping a hand axe), so it lands with `crafting.md`'s process runner.
+   (the hand axe, a grid recipe since ADR 0288), so it lands with `crafting.md`'s process runner.
 5. Containers as block entities, and packs that add rows.
 6. Payloads: food's day, vessels and the bucket.
