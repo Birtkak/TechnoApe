@@ -88,6 +88,7 @@ impl Server {
             made: 0,
             removed: 0,
             water_skipped: 0,
+            air_ready: false,
             water_bytes: 0,
             tiles: FxMap::default(),
             far_built: FxMap::default(),
@@ -483,6 +484,7 @@ impl Server {
     /// Ticks at `hz` until `stop` is set, then saves (if `autosave` says where) and returns.
     pub fn run(mut self, hz: f64, stop: &std::sync::atomic::AtomicBool) {
         self.dt = 1.0 / hz;
+        self.air_ready = true;
         let step = Duration::from_secs_f64(1.0 / hz);
         let mut next = Instant::now();
         while !stop.load(std::sync::atomic::Ordering::Relaxed) {

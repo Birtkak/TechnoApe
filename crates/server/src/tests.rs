@@ -6705,3 +6705,27 @@ fn a_bed_sleeps_the_hours_more_than_half_the_players_vote_for() {
     s.tick();
     assert!(said(&links[1], "no sleep to vote on") && s.world.time - t1 < 1.0, "the asker left the bed");
 }
+
+/// A server that never waits for its air (`air_ready`, the running loops') lands each job on the first tick it is
+/// back by and records it (`Ev::Air`); its replay lands each on the same tick and comes to the same hash and weather.
+#[test]
+fn a_late_air_job_is_recorded_and_replays_to_the_same_hash() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked(256, 128, 5, rx);
+    s.air_ready = true;
+    let rec = std::env::temp_dir().join(format!("technoape-test-{}-air.rec", std::process::id()));
+    s.record(&rec).unwrap();
+    let (_c, sv) = local();
+    tx.send(sv).unwrap();
+    assert!(s.weather.is_some(), "a baked planet keeps a climate");
+    for _ in 0..30 * TICK_HZ as u64 {
+        s.tick();
+    }
+    let lands: Vec<u64> = crate::read_recording(&rec).unwrap().iter().filter_map(|e| if let Ev::Air { tick } = e { Some(*tick) } else { None }).collect();
+    assert!(lands.len() >= 2, "jobs landed at {lands:?}");
+    let r = replay(&rec, None).unwrap();
+    std::fs::remove_file(&rec).unwrap();
+    assert!(r.checks > 0);
+    assert_eq!(r.diverged, None);
+    assert_eq!((r.server.hash(), r.server.weather.as_ref().map(|w| w.view().hash)), (s.hash(), s.weather.as_ref().map(|w| w.view().hash)));
+}

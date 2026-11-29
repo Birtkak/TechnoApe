@@ -127,12 +127,36 @@ impl Col {
 pub const TILE: i32 = 16;
 
 /// What the water needs to know about the solid world.
+/// The part of a column's generated water that no tide moves (`Ground::still`): its floor, units, and the top of
+/// the river or lake generation puts there, as a layer coordinate (the sea is the tide's part).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Still {
+    pub lo: i64,
+    pub land: Option<f64>,
+}
+
+/// Column c's generated water (`Ground::generated`) from the part kept across moments: the generator is asked
+/// once a column, the tide every time (cheap).
+fn gen_of(gen_at: &mut FxMap<Col, Still>, g: &impl Ground, c: Col) -> (i64, i64) {
+    let s = *gen_at.entry(c).or_insert_with(|| g.still(c));
+    g.at_tide(c, s)
+}
+
 pub trait Ground {
     /// The air runs of column `c`, bottom-up, as (floor, ceil) layers: air from `floor` to below `ceil`. The
     /// last one is open (`ceil == OPEN`).
     fn gaps(&self, c: Col) -> Vec<(i32, i32)>;
     /// The water generation puts in column `c`: (bottom, top) in units, empty when bottom >= top.
     fn generated(&self, c: Col) -> (i64, i64);
+    /// What of `generated` no tide moves, kept across moments (`Liquids::gen_at`); `at_tide` makes the answer
+    /// from it, cheaply. By default nothing is kept: `at_tide` asks `generated`.
+    fn still(&self, _c: Col) -> Still {
+        Still::default()
+    }
+    /// `generated` from its part `still` at this moment's tide.
+    fn at_tide(&self, c: Col, _s: Still) -> (i64, i64) {
+        self.generated(c)
+    }
     /// The fluids other than water generation puts in column `c` (a live volcano's lava, `Body::lava_col`), as a
     /// column is built from them: (bottom, top, units held under pressure, kind), units, bottom-up; each lies in one
     /// of the gaps generation leaves, and every one's head is its body's level, so untouched it lies still.
@@ -570,7 +594,7 @@ pub struct Liquids {
     /// `Ground::generated` of the columns next to awake ones, kept: it samples the terrain noise, and a shore
     /// that trades with the sea asks for the same columns every step. shortcut: never pruned (24 bytes a shore
     /// column); prune it with `forget` if a long-lived server's shores ever make it large.
-    gen_at: FxMap<Col, (i64, i64)>,
+    gen_at: FxMap<Col, Still>,
     /// `Ground::reach` and `Ground::river` of the same columns, kept the same way (`open_ends` asks every step).
     river_at: FxMap<Col, (u32, Option<(f64, f64, f64)>)>,
     /// `Ground::coarse` of the same columns, kept the same way (the water cycle's).
@@ -2524,7 +2548,7 @@ impl Liquids {
     /// tide's slope is under VSTOP's head a column, so links alone never raise it (`prototypes/tide-force`). A body
     /// laid off calm (over SETTLE_DH) is woken instead. Sleeping water whose tide did not move costs a comparison.
     fn relay(&mut self, g: &impl Ground) {
-        self.gen_at.clear();
+        // (`gen_at` is kept: what the tide moves is worked out from it every time)
         self.coarse_at.clear();
         self.river_at.clear();
         let mut moved = Vec::new();
@@ -2697,13 +2721,13 @@ impl Liquids {
         cols.dedup();
         for c in cols {
             let open = self.cols[&c].iter().copied().find(|&a| self.nodes[a as usize].ceil == OPEN);
-            let own = *self.gen_at.entry(c).or_insert_with(|| g.generated(c));
+            let own = gen_of(&mut self.gen_at, g, c);
             let mut sea = None;
             let mut grow: Vec<Col> = Vec::new();
             let mut feed: Vec<(i64, u32)> = Vec::new();
             let mut rainfed: Vec<(i64, u32)> = Vec::new();
             for d in g.neighbours(c).into_iter().flatten().filter(|d| !self.cols.contains_key(d)) {
-                let (lo, hi) = *self.gen_at.entry(d).or_insert_with(|| g.generated(d));
+                let (lo, hi) = gen_of(&mut self.gen_at, g, d);
                 match open.map(|a| &self.nodes[a as usize]) {
                     // (only water alone trades with open water; another fluid, or layers, store the column)
                     Some(n) if lo < hi && n.floor as i64 * U < hi && n.kind == crate::fluids::WATER && n.stack == 1 => {
@@ -2814,7 +2838,7 @@ impl Liquids {
                 let n = &self.nodes[body[k] as usize];
                 k += 1;
                 let c = n.col;
-                let (lo, hi) = *self.gen_at.entry(c).or_insert_with(|| g.generated(c));
+                let (lo, hi) = gen_of(&mut self.gen_at, g, c);
                 let n = &self.nodes[body[k - 1] as usize];
                 let dug = lo < hi && n.floor as i64 * U < lo;
                 let want = if lo < hi && (n.floor as i64 * U == lo || dug) { hi - n.floor as i64 * U } else { 0 };
@@ -2972,11 +2996,13 @@ pub mod test_ground {
         pub humid: Option<f64>,
         /// The cells holding ice (`Ground::ice`), solid too.
         pub ice: Vec<(i32, i32, i32)>,
+        /// How often generation was asked a column's water (`Ground::generated`, `still`): what a test bounds.
+        pub asked: std::cell::Cell<usize>,
     }
 
     impl Box3 {
         pub fn new(nx: i32, ny: i32, nz: i32) -> Box3 {
-            Box3 { nx, ny, nz, solid: vec![false; (nx * ny * nz) as usize], sea: None, epoch: 0, tide: Vec::new(), g: EARTH_G, heat: AMBIENT, air: (AMBIENT as f64, phases::ATM), humid: None, ice: Vec::new() }
+            Box3 { nx, ny, nz, solid: vec![false; (nx * ny * nz) as usize], sea: None, epoch: 0, tide: Vec::new(), g: EARTH_G, heat: AMBIENT, air: (AMBIENT as f64, phases::ATM), humid: None, ice: Vec::new(), asked: Default::default() }
         }
         /// Generation fills every column to `level` units over the terrain as it is now.
         pub fn with_sea(&mut self, level: i64) {
@@ -3035,8 +3061,22 @@ pub mod test_ground {
             out
         }
         fn generated(&self, c: Col) -> (i64, i64) {
+            self.asked.set(self.asked.get() + 1);
             match &self.sea {
                 Some((s, floors)) => (floors[(c.i() + c.j() * self.nx) as usize] as i64 * U, *s + self.tide(c)),
+                None => (0, 0),
+            }
+        }
+        fn still(&self, c: Col) -> Still {
+            self.asked.set(self.asked.get() + 1);
+            match &self.sea {
+                Some((_, floors)) => Still { lo: floors[(c.i() + c.j() * self.nx) as usize] as i64 * U, land: None },
+                None => Still::default(),
+            }
+        }
+        fn at_tide(&self, c: Col, s: Still) -> (i64, i64) {
+            match &self.sea {
+                Some((sea, _)) => (s.lo, *sea + self.tide(c)),
                 None => (0, 0),
             }
         }

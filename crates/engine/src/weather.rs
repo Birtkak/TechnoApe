@@ -188,7 +188,23 @@ enum Job {
     Back { air: Box<Sim>, view: View, due: u64 },
 }
 
+/// When a job handed over lands (its air and view shown, its runoff handed on). The server's running loop never
+/// waits for one (`Ready`); a replay of its recording lands each on the tick the recording says (`Told`).
+#[derive(Default)]
+pub enum Land {
+    /// At its due tick, waited for there: tests, and the replay of a recording from before `Ready`.
+    #[default]
+    Due,
+    /// On the first tick from its due on that it is back by; each such tick goes in `landed` (the recording's).
+    Ready,
+    /// At the ticks given (the replay of `Ready`'s recording), waited for there; none lands before.
+    Told(std::collections::VecDeque<u64>),
+}
+
 pub struct Weather {
+    /// When a job lands, and (`Land::Ready`) the ticks jobs landed on since the caller last took them.
+    pub landing: Land,
+    pub landed: Vec<u64>,
     grid: Grid,
     p: crate::bake::air::Params,
     job: Mutex<Option<Job>>,
@@ -237,7 +253,7 @@ impl Weather {
         let land = (0..a.n).map(|c| a.area[c] as f64 * (1.0 - a.water[c] as f64).max(0.0)).collect();
         let ledger = view.ledger;
         let (snow, has, humid) = (snow_mm(&a), has(&a), humid(&a));
-        Ok(Weather { grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, land, split: Vec::new(), ledger, snow, has, humid })
+        Ok(Weather { landing: Land::Due, landed: Vec::new(), grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, land, split: Vec::new(), ledger, snow, has, humid })
     }
 
     /// The water cycle on `map` (ADR 0236 stage 3, `world::WATER_CYCLE`): the coarse land under the air, at the bake's rest
@@ -351,12 +367,35 @@ impl Weather {
 
     fn tick_with(&mut self, tick: u64, time: f64, owed: &mut crate::snow::Owed, trade: Option<&mut dyn FnMut(&mut Sim)>) -> Vec<(u32, i64)> {
         let job = self.job.get_mut().unwrap();
-        let ready = match job.take() {
-            Some(Job::Busy { back, due }) if tick >= due => {
-                let (air, view) = back.recv().expect("the air's worker ends with its job");
-                Some((air, view))
+        // (a replay: whether the recording landed one on this tick)
+        let told = match &mut self.landing {
+            Land::Told(at) => {
+                while at.front().is_some_and(|&t| t < tick) {
+                    at.pop_front();
+                }
+                Some(at.front() == Some(&tick))
             }
-            Some(Job::Back { air, view, due }) if tick >= due => Some((air, view)),
+            _ => None,
+        };
+        let ready = match job.take() {
+            Some(Job::Busy { back, due }) => match told {
+                Some(true) => Some(back.recv().expect("the air's worker ends with its job")),
+                None if tick >= due && matches!(self.landing, Land::Ready) => match back.try_recv() {
+                    Ok(r) => Some(r),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        // late: the tick goes on with the air it has, and looks again next tick
+                        *job = Some(Job::Busy { back, due });
+                        return Vec::new();
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => panic!("the air's worker ends with its job"),
+                },
+                None if tick >= due => Some(back.recv().expect("the air's worker ends with its job")),
+                _ => {
+                    *job = Some(Job::Busy { back, due });
+                    return Vec::new();
+                }
+            },
+            Some(Job::Back { air, view, due }) if told.unwrap_or(tick >= due) => Some((air, view)),
             Some(Job::Idle(air)) => {
                 *job = Some(Job::Idle(air));
                 None
@@ -366,6 +405,15 @@ impl Weather {
                 return Vec::new();
             }
         };
+        if ready.is_some() {
+            match &mut self.landing {
+                Land::Ready => self.landed.push(tick),
+                Land::Told(at) => {
+                    at.pop_front();
+                }
+                Land::Due => {}
+            }
+        }
         let mut fed = std::collections::BTreeMap::<u32, i64>::new();
         if let Some((mut sim, view)) = ready {
             let air = &mut sim.air;
@@ -609,6 +657,40 @@ mod tests {
         w.tick(400, 20.0);
         w.tick(420, 20.0);
         assert!((w.view().t - 20.0).abs() < 1e-9);
+    }
+
+    /// The server's tick never waits for the air (`Land::Ready`; live 2026-11-29: a 1.4 s job against a 1 s lag
+    /// held the tick 0.4 s every 10 s, and the first after loading 8 to 34 s): a job late at its due tick lands on
+    /// the first tick it is back by, which is kept; told those ticks, a replay lands each on the same one and
+    /// shows the same weather.
+    #[test]
+    fn a_late_air_job_is_not_waited_for_and_lands_where_told() {
+        let c = climate();
+        // (no time passes before the first job is due, so it is late there; later ticks take 2 ms)
+        let run = |land: Land, ticks: u64| {
+            let mut w = Weather::new(&c, None, crate::sky::YEAR).unwrap();
+            w.landing = land;
+            let (mut hashes, mut worst, mut landed) = (Vec::new(), 0f64, Vec::new());
+            for tick in 0..ticks {
+                let t = std::time::Instant::now();
+                w.tick(tick, 200.0 + tick as f64 / 20.0);
+                worst = worst.max(t.elapsed().as_secs_f64() * 1000.0);
+                hashes.push(w.view().hash);
+                landed.append(&mut w.landed);
+                if tick > LAG + 5 {
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
+            }
+            (hashes, worst, landed)
+        };
+        // waited for, it lands at its due tick; not, on a later one (the ticks before took microseconds)
+        let (due, _, _) = run(Land::Due, LAG + 2);
+        assert_ne!(due[LAG as usize], due[LAG as usize - 1], "landed at its due tick");
+        let (seen, worst, landed) = run(Land::Ready, 1200);
+        assert!(landed.len() >= 2 && landed[0] > LAG, "landed at {landed:?} (the longest tick {worst:.2} ms)");
+        assert_eq!(seen[LAG as usize], seen[0], "not waited for at its due tick");
+        let (again, _, _) = run(Land::Told(landed.iter().copied().collect()), 1200);
+        assert_eq!(again, seen, "the replay shows the same weather on the same ticks");
     }
 
     /// Far behind the clock (a time warp), the grid jumps to it rather than running days of steps.

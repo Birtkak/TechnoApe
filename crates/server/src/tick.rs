@@ -11,11 +11,17 @@ impl Server {
         self.tick0 = self.tick0.wrapping_add(self.warp - 1);
         self.world.time = self.tick0.wrapping_add(self.tick) as f64 / TICK_HZ;
         if let Some(w) = &mut self.weather {
+            if self.air_ready {
+                w.landing = engine::weather::Land::Ready;
+            }
             // the air's runoff into the rivers (W5, ADR 0059), already out of the air's sea term
             // (and what the live snow owes the air settled, ADR 0189)
             // (in the water cycle, ADR 0236 stage 3, the trade with the coarse land at each landing instead)
             for (reach, units) in w.tick_world(self.tick, &mut self.world) {
                 self.world.water.rain(reach, units);
+            }
+            for tick in std::mem::take(&mut self.weather.as_mut().unwrap().landed) {
+                self.log(Ev::Air { tick });
             }
             self.send_sky();
         }
@@ -44,6 +50,9 @@ impl Server {
             // (only a world with a body loaded on approach: one with all in replays with all in, `load_all`)
             if self.world.lazy.iter().any(Option::is_some) {
                 self.log(Ev::Lazy);
+            }
+            if self.air_ready {
+                self.log(Ev::AirReady);
             }
             // (only a server that gives no one admin by default: a recording without it is all admins)
             if !self.admin_all {
