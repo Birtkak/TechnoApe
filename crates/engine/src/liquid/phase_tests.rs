@@ -607,3 +607,27 @@ fn water_at_rest_in_mild_air_carries_nothing() {
     }
     assert!(w.heats().is_empty() && w.froze.is_empty() && w.vapour.is_empty());
 }
+
+/// Stored water is looked at a bounded number of columns a second, round the columns in turn (the server tick's
+/// 170-200 ms spikes, F9 2026-11-28_22-43-26: 26,000 stored columns after rain, each looked at every second): a
+/// field of puddles under freezing air takes heat WAKE_COLS columns a call, every one within a sweep.
+#[test]
+fn stored_water_is_woken_a_bounded_number_of_columns_a_second() {
+    let side = 80;
+    let mut g = Box3::new(side, side, 3);
+    (g.air, g.heat) = ((-30.0, ATM), 0.0);
+    let mut w = stored(&g);
+    for i in 0..side {
+        for j in 0..side {
+            assert!(w.pour(&g, col(i, j), 0, 2000));
+        }
+    }
+    let all = (side * side) as usize;
+    assert!(all > WAKE_COLS, "the field is larger than a call's share");
+    w.cool(&g, 1.0);
+    assert!(w.heats().len() <= WAKE_COLS, "{} woken in one call", w.heats().len());
+    for _ in 0..all.div_ceil(WAKE_COLS) {
+        w.cool(&g, 1.0);
+    }
+    assert_eq!(w.heats().len(), all, "every puddle within a sweep");
+}

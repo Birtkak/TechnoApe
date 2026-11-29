@@ -2716,11 +2716,11 @@ fn steps_are_taken_once_in_order_and_replay_to_the_same_place() {
     }
     let you = drain(l).into_iter().filter_map(|m| if let ToClient::You { step, me, .. } = m { Some((step, me)) } else { None }).last().unwrap();
     assert_eq!(you, (180, me), "the server took every step once and lands where the client predicted");
-    // a client a second ahead is held to real time: sixty steps waiting at most, and in one tick the three
-    // of this tick plus the three it had left over
-    l.send(ToServer::Steps { first: 181, inputs: (181..400).map(inp).collect() });
+    // a client ten seconds ahead is held to real time: QUEUE_MAX steps waiting at most, and in one tick the
+    // three of this tick plus the three it had left over
+    l.send(ToServer::Steps { first: 181, inputs: (181..181 + QUEUE_MAX as u32 + 40).map(inp).collect() });
     s.tick();
-    assert_eq!((s.clients[0].acked, s.clients[0].queue.len()), (186, 54));
+    assert_eq!((s.clients[0].acked, s.clients[0].queue.len()), (186, QUEUE_MAX - 6));
     assert!((start.pos - me.pos).length() > 3.0);
 }
 
@@ -5313,7 +5313,7 @@ fn the_steps_sent_before_an_edit_are_taken_before_it() {
     l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
     // steps standing, all taken: it lands on the ground
-    l.send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); QUEUE_MAX] });
+    l.send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); 60] });
     wait(&mut s, 2.0);
     drain(l);
     assert!(s.clients[0].phys.on_ground && s.clients[0].queue.is_empty() && s.world.block(ground) != AIR);
@@ -5348,7 +5348,7 @@ fn a_place_is_kept_clear_of_where_the_steps_before_it_took_the_player() {
     l.send(ToServer::Creative(true));
     l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
-    l.send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); QUEUE_MAX] });
+    l.send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); 60] });
     wait(&mut s, 2.0);
     drain(l);
     // half a second walking ahead, then stone placed in the cell its body is in by then
@@ -5384,7 +5384,7 @@ fn a_flood_of_steps_and_edits_takes_a_bounded_number_of_steps() {
     }
     s.tick();
     let taken = (s.clients[0].acked - before) as usize;
-    assert!(taken <= QUEUE_MAX + CREDIT_MAX as usize, "{taken} steps in one tick");
+    assert!(taken <= (EDIT_FLOOR + CREDIT_MAX) as usize, "{taken} steps in one tick");
 }
 
 /// The mantle (ADR 0152): on a new world a player in a hollow at the planet's floor, hundreds of metres down,
