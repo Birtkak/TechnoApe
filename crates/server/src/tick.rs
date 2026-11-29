@@ -274,9 +274,9 @@ impl Server {
                                 refused += 1;
                             }
                         }
-                        if refused > 0 {
-                            // each such step is a correction on that client
-                            eprintln!("[technoape-server] {} steps of {} refused: {QUEUE_MAX} waiting", refused, c.player.name);
+                        if refused > 0 && self.tick % TICK_HZ as u64 == 0 {
+                            // (a line a second at most: it comes while the tick is behind)
+                            eprintln!("[technoape-server] {}'s steps refused: {QUEUE_MAX} waiting", c.player.name);
                         }
                     }
                     // a spectator acts on nothing (ADR 0202): what is answered is refused, the rest ignored
@@ -291,12 +291,12 @@ impl Server {
                         // the steps the client took before this edit came before it: they are taken first, so the
                         // edit falls between the same two steps here as in its prediction (ADR 0015, 0019). Taken
                         // ahead of the credit, which goes below 0 and holds the next steps back as long, down to a
-                        // floor of a full queue: a client in step with real time stays far above it, a flood of steps and edits stops
-                        // there (at most QUEUE_MAX + CREDIT_MAX steps a tick) and its edits fall ahead of the rest.
+                        // floor of EDIT_FLOOR: a client in step with real time stays far above it, a flood of steps and edits stops
+                        // there (at most EDIT_FLOOR + CREDIT_MAX steps a tick) and its edits fall ahead of the rest.
                         let (c, warp) = (&mut self.clients[i], self.warp);
                         if c.input.is_none() && !c.queue.is_empty() {
                             let dead = c.vitals.dead.is_some();
-                            while c.credit > -(QUEUE_MAX as i32) && queued_step(c, &mut self.world, warp, dead, &mut deaths, &mut self.removed) {
+                            while c.credit > -EDIT_FLOOR && queued_step(c, &mut self.world, warp, dead, &mut deaths, &mut self.removed) {
                                 c.credit -= 1;
                             }
                             c.player.pos = c.phys.pos.to_array();
@@ -1093,7 +1093,8 @@ impl Server {
 fn queued_step(c: &mut Client, world: &mut World, warp: u64, dead: bool, deaths: &mut Vec<String>, removed: &mut i64) -> bool {
     let Some((seq, mut inp)) = c.queue.pop_front() else { return false };
     // at the client's time when it is near this clock (it predicted the step then), else at this one
-    let near = 2.0 * warp as f64; // two seconds of real time
+    // (as long as a held tick is caught up: its steps come that late)
+    let near = CATCH_UP.as_secs_f64() * warp as f64;
     if (inp.t - world.time).abs() > near {
         inp.t = 0.0;
     }

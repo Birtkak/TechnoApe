@@ -104,6 +104,9 @@ pub type ServerLink = Link<ToClient, ToServer>;
 /// after a late batch.
 const QUEUE_MAX: usize = 600;
 const CREDIT_MAX: i32 = 12;
+/// How far below 0 the credit goes when an edit takes the steps before it ahead of the credit: a second's steps,
+/// whatever QUEUE_MAX holds, so one dig in a long queue is no burst of hundreds of steps in a tick.
+const EDIT_FLOOR: i32 = 60;
 
 /// Water steps (1/60 s each, at one node) a tick may spend: about 7 ms. Past it the water slows down instead of
 /// the server falling behind (ADR 0020).

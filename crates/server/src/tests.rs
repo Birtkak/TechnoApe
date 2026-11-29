@@ -5384,7 +5384,7 @@ fn a_flood_of_steps_and_edits_takes_a_bounded_number_of_steps() {
     }
     s.tick();
     let taken = (s.clients[0].acked - before) as usize;
-    assert!(taken <= QUEUE_MAX + CREDIT_MAX as usize, "{taken} steps in one tick");
+    assert!(taken <= (EDIT_FLOOR + CREDIT_MAX) as usize, "{taken} steps in one tick");
 }
 
 /// The mantle (ADR 0152): on a new world a player in a hollow at the planet's floor, hundreds of metres down,
