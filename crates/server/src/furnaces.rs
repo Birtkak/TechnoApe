@@ -142,6 +142,10 @@ impl Server {
         // (what burns, for the felt temperature's rays: ADR 0251; rebuilt so a loaded save's fires count too)
         self.world.fires.clear();
         self.world.fires.extend(self.furnaces.iter().filter(|(_, f)| f.burning()).map(|(k, _)| unkey(*k)));
+        // (a burning cell dug or built over is no fire at once, though `Fires::step` lets it go at its own second)
+        let w = &self.world;
+        let lit: Vec<Block> = self.burning.cells().filter(|&b| self.burning.get(b).is_some_and(|f| w.block(b) == f.fuel)).collect();
+        self.world.fires.extend(lit);
         if !self.fires_changed.is_empty() {
             let fires = std::mem::take(&mut self.fires_changed);
             self.events.extend(fires.iter().map(|&(at, on)| Event::Fire { at, on }));
@@ -151,9 +155,9 @@ impl Server {
         }
     }
 
-    /// The furnaces burning now: what a joining client is told.
+    /// The furnaces and the cells of fire that spreads burning now: what a joining client is told.
     pub(super) fn fires(&self) -> Vec<(Block, bool)> {
-        self.furnaces.iter().filter(|(_, f)| f.burning()).map(|(k, _)| (unkey(*k), true)).collect()
+        self.furnaces.iter().filter(|(_, f)| f.burning()).map(|(k, _)| (unkey(*k), true)).chain(self.burning.cells().map(|b| (b, true))).collect()
     }
 
     /// The furnace at `at`'s slots (a fresh one's when none is kept).

@@ -398,6 +398,22 @@ impl Server {
   /weather <{}>", engine::weather::Force::NAMES),
                 },
             },
+            Some("heat") => match (w.get(1), self.weather.as_mut()) {
+                (_, None) => "this world has no air grid".into(),
+                (None, Some(wx)) if wx.heat == 0.0 => "the planet's air is as the sun leaves it\nusage: /heat <K> (+20 warms, -20 cools, 0 the sun's own)".into(),
+                (None, Some(wx)) => format!("the planet's air is laid {:.0} K {}\nusage: /heat <K> (0 the sun's own)", wx.heat.abs(), if wx.heat > 0.0 { "warmer" } else { "colder" }),
+                (Some(v), Some(wx)) => match v.trim_start_matches('+').trim_end_matches(['K', 'k']).parse::<f32>() {
+                    Ok(k) if k.is_finite() && k.abs() <= 100.0 => {
+                        wx.heat = k;
+                        if k == 0.0 {
+                            "the planet's air is as the sun leaves it again: it settles back over a few hours".into()
+                        } else {
+                            format!("the planet's air is laid {:.0} K {}: it settles there over a few hours (a warp speeds it)", k.abs(), if k > 0.0 { "warmer" } else { "colder" })
+                        }
+                    }
+                    _ => format!("not a heat: {v}\nusage: /heat <K>, -100 to 100"),
+                },
+            },
             Some("timewarp") | Some("warp") => {
                 let now = self.warp;
                 let to = match w.get(1).map(|s| s.to_lowercase()).as_deref() {
@@ -414,6 +430,38 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 self.warp = to;
                 let (day, year) = (sky::DAY / to as f64, self.world.sky.year / to as f64);
                 format!("time warp {to}x: a day in {day:.0} s, a year in {year:.0} s")
+            }
+            // (a dev command, to film and try fire: bugs/2026-11-29_15-09-43) as the bow drill does, in air enough
+            Some("ignite") => {
+                let usage = "usage: /ignite [r]: sets alight what burns within r m of you (1 to 16, 3 if left out)";
+                let r = match w.get(1).map(|v| v.parse::<i32>()) {
+                    None => 3,
+                    Some(Ok(r)) if (1..=16).contains(&r) => r,
+                    _ => return usage.into(),
+                };
+                let p = self.clients[i].phys.pos;
+                let at = self.world.block_at(p);
+                let mut cells: Vec<(f64, Block)> = Vec::new();
+                for dx in -r..=r {
+                    for dy in -r..=r {
+                        for dz in -r..=r {
+                            let b = Block { pos: at.pos + glam::IVec3::new(dx, dy, dz), ..at };
+                            let d = self.world.block_centre(b).distance(p);
+                            if d <= r as f64 && engine::fire::catches(self.world.block(b)) > 0.0 {
+                                cells.push((d, b));
+                            }
+                        }
+                    }
+                }
+                cells.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let (seed, tick) = (self.seed, self.tick);
+                let mut n = 0;
+                for (_, b) in cells {
+                    if super::fire::breath(&self.world, &self.gas, b) >= engine::fire::MIN_O2 {
+                        n += self.burning.light(&mut self.world, b, seed, tick).len();
+                    }
+                }
+                format!("{n} blocks set alight within {r} m")
             }
             Some("erupt") => match self.world.force_eruption(self.clients[i].phys.pos) {
                 Some(k) => {

@@ -27,6 +27,30 @@ fn cycle_world() -> (World, Weather, Col) {
     (w, weather, c)
 }
 
+/// Only a column the river or lake fills is one of its stores (bugs/2026-11-29_15-12-19): a dry column in a river's map
+/// cell, dug open beside the sea, belonged to the river's store, so the store's water over its rest and its runoff were
+/// poured into that one hole (`Liquids::own`, `pour_inlets`): a heap of water standing up beside the sea for a while on
+/// a world whose rivers had run a long time. The river's own column still is its store's.
+#[test]
+fn a_dry_column_in_a_rivers_cell_is_no_store_of_it() {
+    let (w, _, c) = cycle_world();
+    let g = w.ground();
+    assert_ne!(g.coarse(c), crate::liquid::SEA, "the river's column is its store's");
+    let n = w.bodies[0].n;
+    let mut dry_owned = Vec::new();
+    for di in -12..=12 {
+        for dj in -12..=12 {
+            let (f, i, j) = fold(c.face() as usize, c.i() + di, c.j() + dj, n);
+            let d = Col::new(0, f as u8, i, j);
+            let (lo, hi) = g.generated(d);
+            if lo >= hi && g.coarse(d) != crate::liquid::SEA {
+                dry_owned.push((di, dj));
+            }
+        }
+    }
+    assert!(dry_owned.is_empty(), "dry columns that belong to the river's store: {dry_owned:?}");
+}
+
 /// Stores the columns within `r` of `c` (and their neighbours), awake.
 fn store(w: &mut World, c: Col, r: i32) {
     let World { bodies, edits, water, sky, time, .. } = w;

@@ -3030,6 +3030,31 @@ fn timewarp_runs_the_clock_faster() {
     assert_eq!(s.warp, 1000, "0 is refused, up is ten times");
 }
 
+/// `/heat <K>` warms (or with a minus cools) the whole planet's air by about K (bugs/2026-11-29_15-18-00: to see
+/// what melts and what freezes); `/heat 0` gives the sun's own back.
+#[test]
+fn heat_warms_and_cools_the_whole_planet() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked(256, 128, 5, rx);
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    drain(&c);
+    let said = |s: &mut Server, line: &str| {
+        c.send(ToServer::Chat(line.into()));
+        s.tick();
+        drain(&c).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>().join("\n")
+    };
+    assert!(said(&mut s, "/heat").contains("the planet's air is as the sun leaves it"), "no heat laid on at first");
+    assert!(said(&mut s, "/heat +20").contains("20 K warmer"));
+    assert_eq!(s.weather.as_ref().unwrap().heat, 20.0);
+    assert!(said(&mut s, "/heat -15").contains("15 K colder"));
+    assert_eq!(s.weather.as_ref().unwrap().heat, -15.0);
+    assert!(said(&mut s, "/heat hot").contains("usage"));
+    assert!(said(&mut s, "/heat 0").contains("as the sun leaves it"));
+    assert_eq!(s.weather.as_ref().unwrap().heat, 0.0);
+}
+
 #[test]
 fn commands_complete_to_known_words() {
     // every line the completion list builds (engine::net::complete) is one the commands know

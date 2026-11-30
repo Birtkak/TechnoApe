@@ -523,10 +523,13 @@ pub struct Server {
     /// each and its heat, C, found once a second), and whether warm air was sent last second (an empty list clears it).
     gas: engine::gas::Gas,
     gas_sources: Vec<(engine::liquid::Col, i32, f64)>,
+    /// The flames near players that heat the near gas as lava does (ADR 0303: a fire warms the air), found with
+    /// `gas_sources`: the place over each and its heat, C.
+    gas_fires: Vec<(engine::liquid::Col, i32, f64)>,
     gas_sent: bool,
-    /// The cells burning (fire that spreads, ADR 0286), and the cells a fire tool set alight this tick, as edits.
+    /// The cells burning (fire that spreads, ADR 0286; their blocks kept, what catches or goes out told as a
+    /// furnace's fire is, `fires_changed`).
     burning: engine::fire::Fires,
-    lit: Vec<(Block, u16, u16)>,
     /// The height tiles asked of a worker (`warm_tiles`) by (body, face, x, y), and the tick each was asked.
     tiles_asked: FxMap<(u8, u8, i32, i32), u64>,
     /// What happened this tick (`engine::events`, ADR 0149), in the order the tick's systems pushed it;

@@ -614,6 +614,8 @@ pub const HELP: &[&str] = &[
     "  /timewarp <n>        the clock n times faster (1 to 10000,",
     "                       up, down); . and , step it too",
     "  /weather <what>      clear cloudy rain storm snow, or auto",
+    "  /heat <K>            the whole world's air K warmer (or",
+    "                       with a minus colder; 0 the sun's own)",
     "  /fluid <name>        what creative's bucket pours (water,",
     "                       lava, oil: data/fluids.toml)",
     "  /body <n> [block]    an n-cube body (1 to 8) dropped ahead",
@@ -624,6 +626,8 @@ pub const HELP: &[&str] = &[
     "                       iron at 1000 m/s, 30 degrees up",
     "  /erupt               fills the nearest live volcano's",
     "                       chamber to bursting: it erupts",
+    "  /ignite [r]          sets alight what burns within r m",
+    "                       of you (1 to 16; 3 if left out)",
     "  /heal, /feed [n]     full health, full hunger (or n)",
     "  /hurt <points>       takes health: 2 points a segment",
     "  /journal             the journal's entries, by name",
@@ -931,10 +935,10 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "fluid", "body", "meteor", "erupt", "heal", "feed", "hurt", "journal", "look", "help"];
+        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "meteor", "erupt", "ignite", "heal", "feed", "hurt", "journal", "look", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
-        assert_eq!(c("/h"), (1, ["heal", "hurt", "help"].map(String::from).to_vec()));
+        assert_eq!(c("/h"), (1, ["heat", "heal", "hurt", "help"].map(String::from).to_vec()));
         assert_eq!(c("/g"), (1, vec!["give".to_string(), "goto".to_string()]));
         assert_eq!(c("/time "), (6, vec!["set".to_string(), "add".to_string()]));
         assert_eq!(c("/sleep "), (7, vec!["yes".to_string(), "8".to_string()]));

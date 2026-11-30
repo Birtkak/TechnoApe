@@ -154,6 +154,39 @@ block per fuel (the fuel kept beside it is enough); scanning for flammable block
 stepped). Not yet: lightning that strikes the ground (the client's is a picture only), a lava bomb that lands hot
 lighting what it hits (its splash is lava, which does), smoke as a gas, charred blocks.
 
+### No fire without oxygen [ADR 0311, 2026-11-30]
+bugs/2026-11-29_15-25-59 (a fire lit where there is no air). A fire breathes the near gas (ADR 0254), not a rule of
+its own: a burning cell draws on the air of its own cell and the six beside it, and burns while the most oxygen in
+them is at least 14 % by moles (`fire::MIN_O2`, wood's limiting oxygen; Terra's air holds 21 %, Mars's 0.2 %, Luna
+none). Under it a fire goes out as water puts it out (its fuel left, damp 10 s), a cell does not catch, lava and a
+campfire light nothing, and the bow drill lights nothing (its tinder kept). Each second a burning cell takes the
+oxygen its heat burns out of its open cells beside it, by Thornton's rule (13.1 MJ a kg of oxygen whatever burns) at
+0.5 MW a cell (`fire::HRR`: its flaming faces', not its whole mass over the game's minute-long burn), so a stone
+pocket's air is breathed down and its fire goes out within seconds, while in the open the air at rest flows back in.
+Leaves and plants let the air through (solid but not opaque: read as the air at rest), so a crown's fire is not
+choked; another fire is not air. Spread in the open is unchanged. Not yet: the oxygen turned into CO2, smoke and heat
+in the near gas (docs/design/reactive-world.md, stage 3); a porous cell's own store (a room packed with leaves never
+runs out); a flue's draught (a 1 m shaft over a fire chokes it, the near gas has no buoyant flow).
+
+### A fire is flames on the block that burns [ADR 0312, 2026-11-30]
+bugs/2026-11-29_15-09-43 and 15-09-54, the developer: "make fire more real instead of being a weird leaf looking
+block", "an entity that sits on top of the block and around". A burning cell keeps its block: a log alight is a log,
+its flames on it. What burns lives only in the server's `fire::Fires` (the fuel and till when) and in
+`World::fires` beside the furnaces' fires; what catches and goes out is told as a furnace's fire is
+(`ToClient::Fires`, and the list to a joining player), so the wire and the save have nothing new. Burnt out the cell
+is its ash or air (the one edit); put out by water, rain or want of air it is simply out, the block untouched; dug or
+built over it stops. A client glows a burning cell with the fire block's light while it burns and plays the effect
+group `burning` on the cell itself: flames off its faces (`start = "faces"`) and over its top, embers and smoke, on
+the 16 burning cells nearest the camera (the rest glow). The felt temperature's rays see a burning cell's flame at
+the fire's 800 C, the near gas is warmed over it (ADR 0303), feet on it burn. The `fire` block stays for a fire placed
+by hand (creative) and a save's fires from before, which burn 30 s to air as before. Not saved: a save loaded holds
+its fires out, their fuel left (a fire block of a save from before burns on). Alternatives rejected: a burning flag
+in the edits (new wire and save fields), a model per burning block (a model is a block's own look, not laid over
+another's). The air the near gas warms over a fire, lava or a furnace (ADR 0303) is now the server's own
+`World::warm_air` too, so every server reader of the air takes it, not only the felt temperature: a crop beside a
+campfire grows or dies by that warm air (the review, 2026-11-30: said here on purpose, one physics).
+
 ## No longer holds
 
-(Nothing yet.)
+- ADR 0286's "a burning cell is the new block `fire`" (and its client effect on the floor of the cell over it): a
+  burning cell keeps its block, above.

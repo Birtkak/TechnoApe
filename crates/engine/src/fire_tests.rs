@@ -28,13 +28,45 @@ fn calm(_: &World, _: Block) -> (f64, DVec3) {
     (0.0, DVec3::ZERO)
 }
 
-/// Ticks from `from` for `secs` seconds; the edits made.
+/// Terra's air: 21 % oxygen.
+fn terra(_: &World, _: Block) -> f64 {
+    0.2095
+}
+
+/// Ticks from `from` for `secs` seconds in Terra's air; the edits made.
 fn run(f: &mut Fires, w: &mut World, from: u64, secs: f64, air: &dyn Fn(&World, Block) -> (f64, DVec3)) -> Vec<(Block, u16, u16)> {
+    breathing(f, w, from, secs, air, &terra)
+}
+
+/// `run` in air of `breath`'s oxygen.
+fn breathing(f: &mut Fires, w: &mut World, from: u64, secs: f64, air: &dyn Fn(&World, Block) -> (f64, DVec3), breath: &dyn Fn(&World, Block) -> f64) -> Vec<(Block, u16, u16)> {
     let mut out = Vec::new();
     for t in from..from + (secs * crate::net::TICK_HZ) as u64 {
-        out.extend(f.step(w, 7, t, air));
+        out.extend(f.step(w, 7, t, air, breath));
     }
     out
+}
+
+/// No fire without oxygen (bugs/2026-11-29_15-25-59): a log alight in air of under `MIN_O2` (Luna's none, Mars's 0.2 %)
+/// goes out within its first second, the log left, and the leaves on it never catch; in Terra's air the same log burns.
+#[test]
+fn a_fire_without_oxygen_goes_out_and_spreads_nowhere() {
+    for (o2, burns) in [(0.0, false), (0.002, false), (0.13, false), (0.2095, true)] {
+        let mut w = world();
+        let cell = pad(&mut w);
+        let (log, leaves) = (cell(0, 0, 0), cell(0, 0, 1));
+        w.set_block(log, BLOCKS.id("log"));
+        w.set_block(leaves, BLOCKS.id("oak leaves"));
+        let mut f = Fires::default();
+        f.light(&mut w, log, 7, 0);
+        let air = move |_: &World, _: Block| o2;
+        breathing(&mut f, &mut w, 0, 5.0, &calm, &air);
+        if burns {
+            assert!(f.get(log).is_some(), "in Terra's air the log burns");
+        } else {
+            assert_eq!((w.block(log), w.block(leaves), f.len()), (BLOCKS.id("log"), BLOCKS.id("oak leaves"), 0), "{o2} oxygen: out, the log and the leaves left");
+        }
+    }
 }
 
 #[test]
@@ -47,9 +79,9 @@ fn fire_spreads_to_leaves_beside_it_and_never_to_stone() {
     w.set_block(stone, BLOCKS.id("stone"));
     let mut f = Fires::default();
     assert!(!f.light(&mut w, log, 7, 0).is_empty());
-    assert_eq!(w.block(log), id());
+    assert!(f.get(log).is_some());
     let edits = run(&mut f, &mut w, 0, 30.0, &calm);
-    assert!(edits.iter().any(|e| e.0 == leaves && e.2 == id()), "the leaves catch: {edits:?}");
+    assert!(f.news.contains(&(leaves, true)), "the leaves catch: {:?}", f.news);
     assert!(!edits.iter().any(|e| e.0 == stone), "stone never burns");
     assert_eq!(w.block(stone), BLOCKS.id("stone"));
 }
@@ -66,11 +98,11 @@ fn a_log_burns_out_to_ash_and_leaves_to_air_in_about_their_time() {
     f.light(&mut w, leaves, 7, 0);
     let secs = |b: Block| BLOCKS.get(BLOCKS.id(if b == log { "log" } else { "oak leaves" })).unwrap().burns as f64;
     run(&mut f, &mut w, 0, 0.7 * secs(leaves), &calm);
-    assert_eq!(w.block(leaves), id(), "leaves still burn at 0.7 of their time");
+    assert!(f.get(leaves).is_some(), "leaves still burn at 0.7 of their time");
     run(&mut f, &mut w, (0.7 * secs(leaves) * 20.0) as u64, 0.7 * secs(leaves), &calm);
     assert_eq!(w.block(leaves), AIR, "leaves burnt out to air by 1.4 of their time");
     run(&mut f, &mut w, (1.4 * secs(leaves) * 20.0) as u64, 0.7 * secs(log) - 1.4 * secs(leaves), &calm);
-    assert_eq!(w.block(log), id(), "a log still burns at 0.7 of its {} s", secs(log));
+    assert!(f.get(log).is_some(), "a log still burns at 0.7 of its {} s", secs(log));
     run(&mut f, &mut w, (0.7 * secs(log) * 20.0) as u64, 0.7 * secs(log), &calm);
     assert_eq!(w.block(log), BLOCKS.id("ash"), "a log burnt out to ash by 1.4 of its time");
     assert!(f.is_empty());
@@ -85,7 +117,7 @@ fn water_beside_a_fire_puts_it_out_and_gives_the_fuel_back() {
     let mut f = Fires::default();
     f.light(&mut w, log, 7, 0);
     run(&mut f, &mut w, 0, 2.0, &calm);
-    assert_eq!(w.block(log), id());
+    assert!(f.get(log).is_some());
     let water = crate::fluids::FLUIDS.now().kind("water").unwrap();
     let side = cell(1, 0, 0);
     let World { bodies, edits, water: l, sky, time, .. } = &mut w;
@@ -110,7 +142,7 @@ fn rain_puts_out_a_fire_open_to_the_sky_and_not_one_under_a_roof() {
     let rain = |_: &World, _: Block| (10.0, DVec3::ZERO);
     run(&mut f, &mut w, 0, 30.0, &rain);
     assert_eq!(w.block(open), BLOCKS.id("log"), "a quarter of a chance a second in 10 mm/h: out in 30 s");
-    assert_eq!(w.block(roofed), id(), "the roof keeps the rain off");
+    assert!(f.get(roofed).is_some(), "the roof keeps the rain off");
 }
 
 #[test]
@@ -126,10 +158,10 @@ fn the_same_seed_and_ticks_burn_the_same() {
         let mut f = Fires::default();
         f.light(&mut w, cell(0, 0, 0), 7, 0);
         let wind = |_: &World, _: Block| (0.0, DVec3::X * 5.0);
-        run(&mut f, &mut w, 0, 40.0, &wind)
+        (run(&mut f, &mut w, 0, 40.0, &wind), f.news)
     };
     let (a, b) = (burn(), burn());
-    assert!(a.len() > 10, "it spreads: {}", a.len());
+    assert!(a.1.len() > 10, "it spreads: {}", a.1.len());
     assert_eq!(a, b);
 }
 
@@ -184,7 +216,7 @@ fn a_doors_two_halves_burn_together() {
     let mut f = Fires::default();
     let lit = f.light(&mut w, cell(0, 0, 0), 7, 0);
     assert_eq!(lit.len(), 2, "{lit:?}");
-    assert_eq!((w.block(cell(0, 0, 0)), w.block(cell(0, 0, 1))), (id(), id()));
+    assert_eq!((f.get(cell(0, 0, 0)).is_some(), f.get(cell(0, 0, 1)).is_some()), (true, true));
 }
 
 /// The review: fire blocks over the cap in a loaded world go out at the first step; under it they burn out.
@@ -202,7 +234,7 @@ fn fire_blocks_over_the_cap_go_out_and_the_rest_burn_out() {
         }
     }
     let mut f = Fires::default();
-    let out = f.step(&mut w, 7, 0, &calm);
+    let out = f.step(&mut w, 7, 0, &calm, &terra);
     assert_eq!((f.len(), out.len()), (CAP, n - CAP));
     run(&mut f, &mut w, 1, 2.0 * LOADED_S, &calm);
     assert!(f.is_empty(), "{} still burn", f.len());
@@ -220,4 +252,23 @@ fn a_burning_cell_warms_who_stands_by_it() {
     let warm = w.felt(eye, Some(10.0)).temp;
     eprintln!("two metres from a burning log: {cold:.1} -> {warm:.1} C");
     assert!(warm - cold > 3.0 && warm < 80.0, "{cold} -> {warm}");
+}
+
+/// bugs/2026-11-29_15-09-43, 15-09-54: a fire is flames on the block that burns, not a block of its own. A log set
+/// alight stays a log, burning (`Fires::get`, `World::fires`, what the clients are told and the felt rays see), and
+/// the world is told it caught (`news`); burnt out it is ash and the world forgets it.
+#[test]
+fn a_burning_log_stays_a_log_with_the_fire_on_it() {
+    let mut w = world();
+    let cell = pad(&mut w);
+    let log = cell(0, 0, 0);
+    w.set_block(log, BLOCKS.id("log"));
+    let mut f = Fires::default();
+    assert_eq!(f.light(&mut w, log, 7, 0), vec![log]);
+    assert_eq!((w.block(log), f.get(log).is_some(), w.fires.contains(&log)), (BLOCKS.id("log"), true, true), "a log, burning");
+    assert_eq!(std::mem::take(&mut f.news), vec![(log, true)]);
+    assert!(f.light(&mut w, log, 7, 1).is_empty(), "a burning cell is not lit again");
+    let edits = run(&mut f, &mut w, 0, 2.0 * BLOCKS.get(BLOCKS.id("log")).unwrap().burns as f64, &calm);
+    assert_eq!(edits, vec![(log, BLOCKS.id("log"), BLOCKS.id("ash"))], "the one edit: burnt out to ash");
+    assert_eq!((f.news.as_slice(), w.fires.contains(&log)), ([(log, false)].as_slice(), false));
 }

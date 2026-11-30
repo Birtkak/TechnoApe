@@ -660,6 +660,8 @@ impl App {
                         } else {
                             self.world.fires.remove(&b);
                         }
+                        // (a burning cell of fire that spreads keeps its block and glows as the fire does)
+                        crate::fx::glow(&mut self.world, b, on);
                     }
                 }
                 // snow, ice and rock in eighths (ADR 0189): the slabs are laid again once, not each frame

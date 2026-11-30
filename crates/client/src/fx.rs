@@ -735,7 +735,9 @@ pub const BURNING_FX: usize = 16;
 pub const BURNING_M: f64 = 64.0;
 
 /// The fire's flames and smoke on the `BURNING_FX` burning cells nearest the camera, chosen again once a second
-/// from the cells that give light (`World::lights`), so a forest fire is not an emitter a cell; the others glow.
+/// from the cells that give light (`World::lights`), so a forest fire is not an emitter a cell; the others glow. A
+/// burning cell keeps its block (a log, the flames on it: bugs/2026-11-29_15-09-43): it is one of `World::fires` that
+/// is no furnace, given the fire's light when told it burns (`glow`); a fire block placed by hand burns too.
 #[derive(Default)]
 pub struct Burning {
     shown: Vec<(Block, Handle)>,
@@ -753,14 +755,32 @@ pub fn fire_loud(d: impl Iterator<Item = f64>) -> f32 {
 /// Burning cells farther than this, m, are not heard.
 pub const FIRE_HEARD_M: f64 = 24.0;
 
+/// Whether cell b is a fire that spreads burning: a fire block, or a block told burning that is no furnace.
+pub fn burns(world: &World, b: Block) -> bool {
+    let m = world.block(b);
+    m == engine::fire::id() || (world.fires.contains(&b) && engine::recipes::RECIPES.furnace(m).is_none())
+}
+
+/// Cell b told burning (`on`) or out (`ToClient::Fires`): a burning cell of fire that spreads glows with the fire
+/// block's light while it burns, its own block's after (a furnace's light is its model's, untouched).
+pub fn glow(world: &mut World, b: Block, on: bool) {
+    let m = world.block(b);
+    if engine::recipes::RECIPES.furnace(m).is_some() || m == engine::fire::id() {
+        return;
+    }
+    let light = |m: u16| engine::blocks::BLOCKS.get(m).map_or([0.0; 3], |d| d.light);
+    let lamp = light(if on { engine::fire::id() } else { m });
+    let changed = if lamp != [0.0; 3] { world.lights.insert(b, lamp) != Some(lamp) } else { world.lights.remove(&b).is_some() };
+    world.lights_rev += changed as u64;
+}
+
 impl Burning {
     pub fn step(&mut self, fx: &mut Fx, world: &World, eye: DVec3, now: f64) {
         if now - self.at < 1.0 && now >= self.at {
             return;
         }
         self.at = now;
-        let fire = engine::fire::id();
-        let mut near: Vec<(f64, Block)> = world.lights.keys().filter(|b| world.block(**b) == fire).map(|b| (world.block_centre(*b).distance(eye), *b)).filter(|(d, _)| *d < BURNING_M).collect();
+        let mut near: Vec<(f64, Block)> = world.lights.keys().filter(|b| burns(world, **b)).map(|b| (world.block_centre(*b).distance(eye), *b)).filter(|(d, _)| *d < BURNING_M).collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         near.truncate(BURNING_FX);
         self.loud = fire_loud(near.iter().map(|(d, _)| *d));
@@ -773,8 +793,8 @@ impl Burning {
         });
         for (_, b) in near {
             if self.shown.iter().all(|(s, _)| *s != b) {
-                // on the floor of the cell over it: the flames rise off its top
-                if let Some(h) = fx.start("fire", &At::floor_of(world, Block { pos: b.pos + IVec3::Z, ..b })) {
+                // on the cell itself: the flames lick up off its faces and over its top
+                if let Some(h) = fx.start("burning", &At::cell(world, b, 0)) {
                     fx.unlit(h);
                     self.shown.push((b, h));
                 }

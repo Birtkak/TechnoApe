@@ -260,7 +260,10 @@ impl Ground for Solid<'_> {
         let Some(bk) = b.baked.as_ref().filter(|_| c.body() == 0) else { return crate::liquid::SEA };
         // the sea where it stands over a river's or a lake's top at its tide: `water` gives the sea's (SEA, no river)
         // (a river with flow always has its river part, so a reach id of NONE, SEA's value, is not mistaken for it)
-        if let Some((_, crate::liquid::SEA, None)) = self.water(c) {
+        // and a column generation leaves dry is no store's (bugs/2026-11-29_15-12-19: a hole dug beside the sea in a river's
+        // map cell took the river's store, its water poured into that one hole)
+        let (lo, hi) = self.generated(c);
+        if lo >= hi || matches!(self.water(c), None | Some((_, crate::liquid::SEA, None))) {
             return crate::liquid::SEA;
         }
         let (ci, cj) = (c.i() as f64 + 0.5, c.j() as f64 + 0.5);

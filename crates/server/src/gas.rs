@@ -7,7 +7,7 @@ use glam::IVec3;
 const REACH: f64 = 24.0;
 /// Cells farther than this from every player are given back to the air at rest once a second, m.
 /// shortcut: the store follows players, not the whole world: a plume off unwatched lava is not followed.
-const KEEP: f64 = 40.0;
+pub(crate) const KEEP: f64 = 40.0;
 /// Air this much warmer than at rest is sent, K (the store's rest tolerance).
 const SENT_K: f64 = 0.5;
 
@@ -18,11 +18,12 @@ impl Server {
         let second = self.tick % TICK_HZ as u64 == 0;
         if second {
             self.gas_sources = self.lava_near();
+            self.gas_fires = self.fires_near();
         }
-        if self.gas_sources.is_empty() && self.gas.is_empty() && !self.gas_sent {
+        if self.gas_sources.is_empty() && self.gas_fires.is_empty() && self.gas.is_empty() && !self.gas_sent {
             return;
         }
-        let Server { world, weather, gas, gas_sources, clients, .. } = self;
+        let Server { world, weather, gas, gas_sources, gas_fires, clients, .. } = self;
         let b0 = &world.bodies[0];
         // the air at rest the gas takes: the live air grid's on the planet, as the water's phases go by
         let live = |c: engine::liquid::Col, z: f64| {
@@ -32,7 +33,7 @@ impl Server {
         };
         let mut g = world.ground();
         g.air = Some(engine::world::Air { sky: &world.sky, t: world.time, temp: Some(&live), humid: None });
-        for &(c, z, t) in gas_sources.iter() {
+        for &(c, z, t) in gas_sources.iter().chain(gas_fires.iter()) {
             gas.hot_surface(&g, c, z, t);
         }
         gas.step(&g);
@@ -62,7 +63,26 @@ impl Server {
             let near: Vec<(Block, f32)> = warm.iter().filter(|w| (w.2 - c.phys.pos).length() < REACH).map(|w| (w.0, w.1)).collect();
             c.link.send(ToClient::WarmAir(near));
         }
+        // the server's own felt temperatures take the warm air as the clients' do (ADR 0303: the air warms the ape)
+        world.warm_air = warm.iter().map(|w| (w.0, w.1)).collect();
         self.gas_sent = !warm.is_empty();
+    }
+
+    /// The flames within `REACH` of a player (ADR 0303: a fire warms the air around it, and the air the ape): each
+    /// burning cell (fire that spreads) as a surface at its flame's heat under the cell over it, and each burning
+    /// furnace or campfire (`World::fires`) at its top heat under the cell over it.
+    /// shortcut: a closed furnace's shell at its fire's top heat, and a flame's heat given by free convection off
+    /// one square metre (lava's rule), not its whole heat release; until furnaces' rows carry a shell.
+    pub(crate) fn fires_near(&self) -> Vec<(engine::liquid::Col, i32, f64)> {
+        let w = &self.world;
+        let near = |b: &Block| self.clients.iter().any(|c| (w.block_centre(*b) - c.phys.pos).length() < REACH);
+        // (a burning cell keeps its block: its flame is the fire block's heat)
+        let flame = BLOCKS.get(engine::fire::id()).map_or(800.0, |d| d.radiates as f64);
+        let heat = |b: Block| engine::recipes::RECIPES.furnace(w.block(b)).map_or(flame, |f| f.top as f64);
+        let mut out: Vec<_> = w.fires.iter().copied().filter(near).map(|b| (engine::world::World::col(b), b.pos.z + 1, heat(b))).collect();
+        out.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
+        out.dedup_by(|a, b| (a.0, a.1) == (b.0, b.1));
+        out
     }
 
     /// The open surfaces of glowing fluid (lava) within `REACH` of a player: the place over each and its heat, C.

@@ -1169,7 +1169,10 @@ fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, s
     let feet = world.block_at(c.phys.pos);
     let metal = feet.pos.z == 0 && world.bodies[feet.body as usize].core.is_some() && !BLOCKS.solid(world.block(feet));
     // and, more slowly, feet in or on a burning cell (fire that spreads, ADR 0286)
-    let alight = [feet, world.block_at(c.phys.pos - up * 0.3)].iter().any(|b| world.block(*b) == engine::fire::id());
+    // (a burning cell keeps its block: it is in `World::fires`, as a furnace is, which does not burn feet)
+    let alight = [feet, world.block_at(c.phys.pos - up * 0.3)]
+        .iter()
+        .any(|b| world.block(*b) == engine::fire::id() || (world.fires.contains(b) && engine::recipes::RECIPES.furnace(world.block(*b)).is_none()));
     let hot = if metal { Some("the liquid metal") } else if world.lava_at(c.phys.pos) { Some("lava") } else { alight.then_some("fire") };
     if let Some(what) = hot {
         c.burn += 1;
