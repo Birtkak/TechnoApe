@@ -308,6 +308,14 @@ stack = 1
 look = "ice"
 full = ["water", "bucket"]
 
+# The telescope (bugs/2026-11-30_19-20-07): held, the place button held looks through it, the player's own view
+# narrowed 8x wherever it looks, the sky too; the wheel zooms it 2x to 64x.
+[[item]]
+name = "telescope"
+stack = 1
+look = "copper"
+tip = ["yellow: Hold right click to look through it", "yellow: The wheel zooms it while you look"]
+
 [[item]]
 name = "copper pick head"
 stack = 16

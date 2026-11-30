@@ -311,6 +311,7 @@ impl ApplicationHandler for App {
                     self.repeat = None;
                     self.dig_again = false;
                     self.held = None;
+                    self.looking = false;
                     (self.body_held, self.body_dig) = (false, None);
                 }
                 // the pointer's hold is set again on coming back
@@ -1100,6 +1101,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         rebind: None,
         revert: None,
         zoomed: false,
+        looking: false,
+        glass: crate::play::GLASS,
         scope: None,
         watch_sent: None,
         sprint_latch: false,
