@@ -103,7 +103,8 @@ its centre: the whole planet beside the menu. The 8 km planet's framing is uncha
 - **Far forest** (`world.rs`, `build_tile` for level > 0): in a coarse tile the canopy is the ground. The trees
   (plants with a trunk) at the coarse column's middle (level 1) or its four quarter points (level 2 and up) are read
   with `plants_with` and the same spot cache as level 0; the highest top, if over the coarse ground, becomes the
-  column's height and its block the column's three materials (rock none). A column whose middle is under water keeps
+  column's height and its block the column's three materials (rock none) at levels 1 and 2 (from level 3 its block
+  tops the ground, see below). A column whose middle is under water keeps
   its ground. The work is on the workers [0100].
 - The canopy is a ground, not leaves: from far off a forest edge is a 10-20 m step, its sides leaves to the ground
   [0100].
@@ -111,6 +112,16 @@ its centre: the whole planet beside the menu. The 8 km planet's framing is uncha
   generation and drift use it and try their next spot otherwise. `stand` is unchanged (`move_on`'s climb-out and
   `/spawn <x> live` use it) [0100].
 - The bake and `saves/bakes/` are unchanged by this; saves' edits win over trees along seams [0100].
+
+### The far canopy lies on its ground from 8 m cells [draft, 2026-11-30]
+From far chunk level 3 (`heights::FLAT_CANOPY`, cells 8 blocks tall) a forest's canopy is the top block of its own
+ground: the leaves of the highest tree found replace the column's top material, its height and the two under it stay
+the ground's. Levels 1 and 2 keep the raised canopy of [0100]. A crown (10-20 m) is lower than such a cell, so each
+column rounded to one cell over its ground or none, and from orbit a forest was a field of lone cubes with dark sides
+(bug 2026-11-29_15-19-14, "the LODs are still ugly").
+Replaces: 0100's raised canopy at level 3 and up.
+Open: the colour speckle left (leaf tops against bare ground, column by column, where the four points disagree) and
+the grassland's flat saturated green from orbit.
 
 ## Builds seen from afar
 
@@ -194,6 +205,8 @@ The structure [0109]:
 
 ## No longer holds
 
+- 0100's raised canopy at far level 3 and up (a column as tall as its highest tree top): the leaves top the ground
+  there [draft, the far canopy lies on its ground].
 - 0038 A's window hand-over between processes (`sys::wait_shown`, `shown=<file>`, the old window waiting 5 s then
   30 s): replaced by 0073's one process and one window.
 - 0068's "fancy leaves are the default": replaced by 0069 (fast is the default; fancy is the Leaves choice).

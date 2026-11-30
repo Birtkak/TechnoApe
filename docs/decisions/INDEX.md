@@ -108,7 +108,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0097 | Flint: on the ground by water and limestone, and inside gravel | [mining-and-digging.md](mining-and-digging.md) - Flint | in force |
 | 0098 | Sky, shadow and hand fixes | [rendering-and-lighting.md](rendering-and-lighting.md) - Sky, shadow and hand fixes [0098] | amended by 0105 |
 | 0099 | Flora look fixes: crowns' fluff as cards over the faces, bigger clutter, taller grass | [plants-and-creatures.md](plants-and-creatures.md) - Crowns: fluff, twigs, sway, light | in force |
-| 0100 | Forest in the far chunks, trees over the face seams, animals clear of trees | [streaming-and-meshing.md](streaming-and-meshing.md) - Far chunks: forest, seams | in force |
+| 0100 | Forest in the far chunks, trees over the face seams, animals clear of trees | [streaming-and-meshing.md](streaming-and-meshing.md) - Far chunks: forest, seams | amended by [draft] the far canopy lies on its ground |
 | 0101 | Powders: a calmer slide, slopes drawn on their tops, blocks that glide | [mining-and-digging.md](mining-and-digging.md) - Dormant: slopes, slides, glides (behind `fall::SLOPES_AND_SLIDES`) | amended by 0106 |
 | 0102 | Optimisation batch: CPU | [process-gate-and-performance.md](process-gate-and-performance.md) - Speed rules that hold | history only |
 | 0103 | Optimisation batch: the G-buffer pass | [process-gate-and-performance.md](process-gate-and-performance.md) - Speed rules that hold | in force |
