@@ -145,6 +145,16 @@ every number. Ground truth: `docs/design/vision.md`, `fundamentals.md`, `progres
 - Three network rule sets on one engine: pipes (water, steam, later fuels and the exotic liquid), shafts, wires; each
   gets its own ADR and benchmark when built [0009].
 
+### Three ages, no megaprojects, machines first [0301, 2026-11-30]
+The developer's call. Three ages are tracked: **Steam, Electric, Space**; what comes after Luna is decided
+then. First orbit roughly 10 to 15 hours in, a guideline: fun gameplay is key. **Megaprojects are removed**
+from the plan; whether a milestone gets one is decided at that milestone, since they may no longer fit the
+vision. The build order changes: the first machines and the shaft come before blasting, fine cells and
+blueprints (`roadmap.md`).
+Replaces: 0009's tiers (LV to Exotic), its megaproject an age and its hours (about 100 to orbit).
+Open: `progression.md`'s old tiers and `ore-budget.md`'s amounts are stale until rewritten; other design
+documents still name megaprojects (fundamentals, journal, networks, lore, crafting, worldgen).
+
 ## The planet's air
 
 - **One coarse air grid** around the whole planet carries heat, water, pollution and wind; weather is what the cells

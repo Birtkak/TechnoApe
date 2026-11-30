@@ -1,8 +1,10 @@
 # TechnoApe – Progression: from ape to orbit
 
-> **The developer, 2026-11-30:** first orbit comes roughly 10 to 15 hours in. A guideline: fun gameplay is key.
-> The hours below (orbit near hour 100, the moon base at 110-150), `ore-budget.md`'s amounts and the
-> megaprojects' sizes were written for the longer game and are stale until this document is rewritten.
+> **The developer, 2026-11-30 (ADR 0301):** three ages are tracked now, **Steam, Electric and Space**; after
+> Luna the rest is decided then. First orbit comes roughly 10 to 15 hours in: a guideline, fun gameplay is key.
+> **Megaprojects are removed**; whether a milestone gets one is decided at that milestone. Everything under
+> "The old tiers" was written for a game ten times longer (LV to Exotic, a megaproject each) and is a pool of
+> ideas, not the plan; `ore-budget.md`'s amounts are stale with it.
 
 - **Status:** living document, written 2026-11-09 and reworked the same day after the developer revisited
   power. The developer's calls are in ADR 0009 and 0010; the tiers, milestones, megaprojects and rules below
@@ -24,27 +26,20 @@ Two rules keep the tiers from becoming a list:
 2. **The Steam Age teaches the whole game.** Boil water, turn a shaft: its fire, boiler and cogs are
    the inside of every later power plant. A reactor is a hotter fire under a bigger boiler.
 
-## The ages at a glance
+## The ages at a glance (2026-11-30)
 
-| Age | Hours | Need it tames | Megaproject and its rule |
+| Age | Hours (a guideline) | From | To |
 |---|---|---|---|
-| **Steam Age** | 0 to 7-10 | warmth, water, hunger (a farm and a mill) | **POWER!:** one shaft drives a line that turns raw ore into ingots for a full day with no ape touching it. |
-| **LV** | 10-15 more | food (cold storage), light | **Steady grid:** a set power held for a full day and night. A rain-fed dam, steam on grown charcoal, wind and batteries: your design. |
-| **MV** | 15-20 | distance: ore from other faces | **Ring railway:** a closed track that goes once around the planet. |
-| **HV** | 20-25 | the night, everywhere; clean air | **Power ring:** a set power, without burning fuel, for three full days. A ring of panels, big storage, or a tower at a pole that always sees the sun. |
-| **EV** | 25-30 | air (tanks, a suit) | **First orbit:** a satellite in a stable orbit that passes over every face. It maps the deposits that are left. First visit to Luna. |
-| **IV** | 30-40 | every need, in sealed rooms | **Moon base:** keeps an ape alive on Luna for a set time with nothing delivered, and sends a set tonnage of ore to the planet. Unlocks the exotic resource. |
-| **Exotic** | open | closed loops: nothing is carried in | **The Ark:** a ship with a living room that sustains itself and a drive fed by the exotic liquid. Leads to the next planet. |
+| **Steam** | 0 to about 4 | bare hands, flint, fire, copper, bronze | shafts and cogs, the first machines that work alone, iron and steel, the first generator |
+| **Electric** | about 4 to 10-15 | wires, generators, machines in lines | ore processed by a factory, the instruments and drills, the rocket |
+| **Space** | from 10-15 | first orbit | the satellite, Luna visited, then lived on |
 
-- The Steam Age to HV is one planet and the three networks: the game up to the first visit to space, and the
-  content target after the first playable.
-- IV and the exotic age need Luna as a place to live and, for the Ark, a destination.
-- The hours are the developer's scale (2026-11-09): about 110-150 hours to the moon base.
-- The metals, confirmed by the developer: copper in the first half hour, bronze through the Steam Age (not
-  brass: the planet has tin and no zinc, and bronze is what early metal and steam fittings really were), iron
-  at its end, steel as the gate to MV.
+- The hours per age are a proposal inside the developer's 10 to 15 to orbit.
+- No age ends in a set megaproject. An age ends when the next one's first thing can be made.
+- After Luna: open.
 
-## Milestones per age
+## The old tiers (the longer game; ideas, not the plan)
+
 What each big step is and what it gives you. The last milestone of an age opens the next.
 
 ### The Steam Age (until 7-10 hours)

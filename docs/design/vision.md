@@ -55,8 +55,12 @@ dig into it, build factories on it, and fly up to orbit and over to its moon wit
   - **The planet's facts are rules:** the sun and time zones (dark, cold night side; solar power follows the
     sun), a finite planet (deposits run out, scars show from orbit), real orbits (things can orbit; cargo can
     be shot to Luna).
-  - **Megaprojects pull the ages:** each tech age ends in a planet-scale build that changes the world.
+  - **No megaprojects for now** (the developer, 2026-11-30, ADR 0301): whether a milestone gets a
+    planet-scale build is decided at that milestone.
   - **Planet size is a parameter:** 4 km as standard, 8 km for the huge one (ADR 0021).
+- **Ages (the developer, 2026-11-30, ADR 0301):** three are tracked, **Steam, Electric, Space**; first orbit
+  roughly 10 to 15 hours in, a guideline, fun gameplay first; after Luna the rest is decided then. Where the
+  next bullet says tiers, megaprojects or hours, this one wins.
 - Progression (ADR 0009, proposal of the tiers in `progression.md`): **you are an ape** that starts with bare
   hands; a **Steam Age** of flint, fire, steam and cogs (half an hour to copper, 7-10 hours to electricity); then
   **electricity in GregTech-style tiers**, quite realistic; **released steam returns as rain**; megaprojects
