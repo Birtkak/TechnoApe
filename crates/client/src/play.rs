@@ -974,7 +974,7 @@ impl App {
                 self.lack.clear();
             }
             "fill" if self.menu == Some(Menu::Inventory) => self.fill(),
-            "sort" if self.menu == Some(Menu::Inventory) => self.sort_pack(),
+            "sort" if self.menu == Some(Menu::Inventory) => self.sort_key(),
             // a held press by script (2026-11-30): point_slot:k puts the pointer on the ape's slot k (a held press
             // drags over it), press presses the left button there, rpress the right, release lets go
             a if a.starts_with("point_slot:") && self.menu == Some(Menu::Inventory) => {
