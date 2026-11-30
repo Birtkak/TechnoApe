@@ -681,8 +681,9 @@ impl App {
                 }
             }
             // a bucket in hand (ADR 0217): the place button takes a block of the fluid aimed at into an
-            // empty one, or pours a full one out before the face aimed at; the server judges both
-            "R" if !self.creative && self.bucket_in_hand().is_some() => {
+            // empty one, or pours a full one out before the face aimed at; the server judges both. In creative
+            // too: else it fell through to being put down as a pile (bugs/2026-11-29_15-13-57)
+            "R" if self.bucket_in_hand().is_some() => {
                 if let Some((_, before)) = self.aim {
                     let fill = self.bucket_in_hand() == Some(true);
                     self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: before, fill });

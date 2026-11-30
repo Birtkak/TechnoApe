@@ -353,7 +353,9 @@ impl Server {
         // there into the full bucket of that fluid, a full one pours its block out and is empty again
         let k = c.hand as usize;
         let held = c.slots.get(k).copied().flatten().and_then(|s| ITEMS.get(s.item));
-        let ok = match (fill, c.creative) {
+        // a bucket in hand keeps its own rule in creative too (bugs/2026-11-29_15-13-57); creative's tool is the empty hand's
+        let tool = c.creative && !held.is_some_and(|d| d.melts.is_some() || d.full.is_some());
+        let ok = match (fill, tool) {
             (true, false) => {
                 let Some((empty, melts)) = held.and_then(|d| Some((d.id, d.melts?))) else { return false };
                 let Some(kind) = water.kind_at(&g, col, at.pos.z as f64 + 0.5) else { return false };

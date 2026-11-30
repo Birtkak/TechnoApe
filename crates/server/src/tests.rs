@@ -2384,10 +2384,23 @@ fn the_bucket_carries_water_and_none_is_lost() {
     }
     l.send(ToServer::Bucket { seq: 3, at, fill: false });
     l.send(ToServer::Creative(true));
+    s.tick();
+    // creative with a copper bucket in hand: the bucket's own rule, scooped into it (bugs/2026-11-29_15-13-57)
+    l.send(ToServer::Bucket { seq: 6, at, fill: true });
+    s.tick();
+    let got = drain(l);
+    assert!(got.contains(&ToClient::Done { seq: 3, ok: true }) && got.contains(&ToClient::Done { seq: 6, ok: true }), "{got:?}");
+    assert_eq!(s.clients[0].slots[s.clients[0].hand as usize].map(|st| st.item), ITEMS.named("water bucket"), "creative fills the bucket in hand");
+    l.send(ToServer::Bucket { seq: 7, at, fill: false });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 7, ok: true }));
+    assert_eq!(s.clients[0].slots[s.clients[0].hand as usize].map(|st| st.item), ITEMS.named("bucket"));
+    // creative's bucket tool, no bucket in hand: the `/fluid` chosen, made from nothing
+    empty_hands(&mut s, 0);
     l.send(ToServer::Bucket { seq: 4, at, fill: false });
     s.tick();
     let got = drain(l);
-    assert!(got.contains(&ToClient::Done { seq: 3, ok: true }) && got.contains(&ToClient::Done { seq: 4, ok: true }));
+    assert!(got.contains(&ToClient::Done { seq: 4, ok: true }));
     assert_eq!((s.clients[0].water, s.made), (0, U));
     // stored while it moves: a save and a load keep it
     assert!(s.world.water.stored() > 0);
@@ -2525,7 +2538,12 @@ fn a_copper_bucket_carries_a_block_of_water_and_refuses_lava() {
     l.send(ToServer::Chat("/fluid lava".into()));
     s.tick();
     let over = Block { pos: pit.pos + glam::IVec3::new(3, 0, 0), ..pit };
+    // (creative's tool pours from an empty hand: the copper bucket in hand keeps its own rule)
+    let k = s.clients[0].hand;
+    let free = (0..9u8).find(|&j| s.clients[0].slots[j as usize].is_none()).unwrap();
+    l.send(ToServer::Hand(free));
     l.send(ToServer::Bucket { seq: 7, at: over, fill: false });
+    l.send(ToServer::Hand(k));
     l.send(ToServer::Creative(false));
     s.tick();
     let col = World::col(over);
