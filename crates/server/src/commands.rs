@@ -340,6 +340,11 @@ impl Server {
                 }
             }
             // the journal's entries by name (every one readable from the start, draft ADR journal-open)
+            // who is online (bugs/2026-11-30_19-46-31)
+            Some("players") => {
+                let names: Vec<&str> = self.clients.iter().map(|c| c.player.name.as_str()).collect();
+                format!("{} online: {}", names.len(), names.join(", "))
+            }
             Some("journal") => engine::journal::JOURNAL.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(", "),
             // shortcut: until there is food and harm of more kinds, these let the overlay and the death screen be
             // tried (ADR 0040); they go to the operator role with the others

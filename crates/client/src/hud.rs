@@ -1286,7 +1286,7 @@ pub fn layer(w: f32, h: f32, slots: &[Option<Slot>], selected: usize, creative: 
     }
     // what is in hand by name, over the bar, and the mode as a small word at its left end
     // (in survival over the health and hunger rows, `vitals`)
-    let ly = y0 - pad - 34.0 - if creative { 0.0 } else { 2.0 * VITALS_H + 18.0 };
+    let ly = if creative { y0 - pad - 34.0 } else { core_y(h) - 6.0 - LINE - 6.0 };
     if let Some((name, a)) = held.filter(|h| h.1 > 0.0) {
         let tw = text_width(name);
         p.rect(cx - tw / 2.0 - 10.0, ly, tw + 20.0, LINE + 6.0, [PANEL[0], PANEL[1], PANEL[2], PANEL[3] * a], 0);
@@ -1399,7 +1399,8 @@ pub fn breath(p: &mut Paint, value: u8) {
     }
     let (cx, low_y) = (p.w / 2.0, p.h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H);
     let (pw, track, bar_h) = (262.0, VITALS_TRACK, 12.0);
-    let (x, y0) = (cx - 6.0 - pw, low_y - VITALS_H - 8.0);
+    // its right end clear of the core sign, which is centred over the gap
+    let (x, y0) = (cx - 22.0 - pw, low_y - VITALS_H - 8.0);
     glass(p, x, y0, pw, VITALS_H);
     let (tx, by) = (x + 36.0, y0 + (VITALS_H - bar_h) / 2.0);
     p.rect(tx, by, track, bar_h, [0.10, 0.14, 0.19, 0.9], 0);
@@ -1420,7 +1421,7 @@ pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
     let px = 2.0;
     let size = 16.0 * px;
     let shake = if level == 0 || level == 4 { (t * 40.0).sin().signum() * px * 0.5 } else { 0.0 };
-    let (x, y) = (p.w / 2.0 - size / 2.0 + shake, p.h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H - 2.0 * (VITALS_H + 8.0) + VITALS_H - size);
+    let (x, y) = (p.w / 2.0 - size / 2.0 + shake, core_y(p.h));
     let white = if since < FLASH_S && ((since * 10.0) as u32).is_multiple_of(2) { 0.6 } else { 0.0 };
     let icon = core_icon(level);
     for (j, row) in icon.iter().enumerate() {
@@ -1431,6 +1432,52 @@ pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
             }
         }
     }
+}
+
+/// Another player's name over its head (bugs/2026-11-30_19-46-46, as Minecraft's): centred on `at`, on a dark pane,
+/// drawn on the 2D layer so walls never hide it.
+pub fn nametag(p: &mut Paint, at: (f32, f32), name: &str) {
+    let w = text_width(name);
+    let (x, y) = ((at.0 - w / 2.0).round(), (at.1 - LINE - 4.0).round());
+    p.rect(x - 5.0, y - 3.0, w + 10.0, LINE + 6.0, [0.0, 0.0, 0.0, 0.45], 0);
+    p.text(x, y, name, [1.0, 1.0, 1.0, 0.95]);
+}
+
+/// A vote's buttons: Yes green, No red (bugs/2026-11-30_20-11-03).
+pub const VOTE_YES: [f32; 4] = [0.16, 0.62, 0.3, 0.95];
+pub const VOTE_NO: [f32; 4] = [0.72, 0.18, 0.16, 0.95];
+
+/// The question of a server's vote line ("anna wants to sleep 8 hours: /sleep yes to agree"), none for any other.
+pub fn vote_of(line: &str) -> Option<String> {
+    line.strip_suffix(": /sleep yes to agree").map(str::to_string)
+}
+
+/// A vote on the screen (bugs/2026-11-30_20-11-03): the question on a pane under the look-at panel, a green Yes and
+/// a red No beside it; `free` says whether the pointer is free to click them (else a hint: T frees it). Returns the
+/// two buttons' boxes, x, y, w, h.
+pub fn vote(p: &mut Paint, question: &str, free: bool) -> [[f32; 4]; 2] {
+    let hint = if free { "" } else { "T, then click" };
+    let (bw, bh) = (64.0, LINE + 10.0);
+    let w = text_width(question).max(text_width(hint)) + 2.0 * bw + 48.0;
+    let (x, y) = ((p.w - w) / 2.0, (p.h * 0.2).round());
+    let h = if free { bh + 16.0 } else { bh + LINE + 20.0 };
+    glass(p, x, y, w, h);
+    p.text(x + 12.0, y + 8.0 + 5.0, question, [0.95, 0.95, 0.95, 1.0]);
+    if !free {
+        p.text_px(x + 12.0, y + bh + 14.0, hint, [0.75, 0.8, 0.85, 0.9], SMALL);
+    }
+    let yes = [x + w - 2.0 * bw - 18.0, y + 8.0, bw, bh];
+    let no = [x + w - bw - 10.0, y + 8.0, bw, bh];
+    for (b, c, s) in [(yes, VOTE_YES, "Yes"), (no, VOTE_NO, "No")] {
+        p.rect(b[0], b[1], b[2], b[3], c, 0);
+        p.text(b[0] + (b[2] - text_width(s)) / 2.0, b[1] + 5.0, s, [1.0, 1.0, 1.0, 1.0]);
+    }
+    [yes, no]
+}
+
+/// The core sign's top: just over the vitals' row (2026-11-30_19-46-06), the held name over it.
+fn core_y(h: f32) -> f32 {
+    h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H - 6.0 - 32.0
 }
 
 /// The core's level, 0 icy to 4 hot: under `vitals::HYPO`, under 36.5, to 37.5, to `vitals::STROKE`, over it.
@@ -1672,6 +1719,19 @@ pub(crate) mod tests {
         assert_eq!(n(&r, HUNGER), 0);
     }
 
+    /// A vote's question (bugs/2026-11-30_20-11-03): read from the server's line, and drawn with a green Yes and a
+    /// red No to click.
+    #[test]
+    fn a_vote_is_read_and_drawn_with_green_yes_and_red_no() {
+        assert_eq!(vote_of("anna wants to sleep 8 hours: /sleep yes to agree").as_deref(), Some("anna wants to sleep 8 hours"));
+        assert_eq!(vote_of("anna: who wants to sleep?"), None);
+        let mut p = Paint::new(1920.0, 1080.0);
+        let [yes, no] = vote(&mut p, "anna wants to sleep 8 hours", true);
+        assert!(yes[0] + yes[2] <= no[0], "Yes left of No");
+        let has = |b: [f32; 4], c: [f32; 4]| p.out.iter().any(|r| r.colour == c && r.glyph == 0 && (r.xy[0] - (b[0] / 960.0 - 1.0)).abs() < 1e-4);
+        assert!(has(yes, VOTE_YES) && has(no, VOTE_NO));
+    }
+
     #[test]
     fn the_core_sign_is_one_icon_over_the_vitals_by_level_and_flashes_when_the_level_changes() {
         let draw = |c: i16, since: f32| {
@@ -1693,7 +1753,19 @@ pub(crate) mod tests {
         let mut v = Paint::new(1920.0, 1080.0);
         vitals(&mut v, (20, 20), [(10.0, 0); 2], 0.3);
         let row_top = v.out.iter().map(|q| q.xy[3]).fold(f32::MIN, f32::max);
-        assert!(q.iter().all(|q| q.xy[1] >= row_top + VITALS_H / 1080.0), "over the second row");
+        // just over the vitals (2026-11-30_19-46-06: it floated two rows up, under the held name)
+        let low = q.iter().map(|q| q.xy[1]).fold(f32::MAX, f32::min);
+        assert!(low >= row_top && low - row_top < 12.0 * 2.0 / 1080.0, "just over the vitals: {low} {row_top}");
+        // and the name of what is in hand over it
+        let name = layer(1920.0, 1080.0, &[const { None }; 9], 0, false, None, Some(("stick", 1.0)), &mut |_, _, _, _, _| {});
+        let top = q.iter().map(|q| q.xy[3]).fold(f32::MIN, f32::max);
+        let name_low = name.iter().filter(|r| r.glyph != 0 && r.colour == [0.95, 0.95, 0.95, 1.0]).map(|r| r.xy[1]).fold(f32::MAX, f32::min);
+        assert!(name_low > top, "the held name over the sign: {name_low} {top}");
+        // and not over the breath pane
+        let mut b = Paint::new(1920.0, 1080.0);
+        breath(&mut b, 5);
+        let breath_r = b.out.iter().map(|r| r.xy[2]).fold(f32::MIN, f32::max);
+        assert!(breath_r < l, "breath's pane clear of the sign: {breath_r} {l}");
         // just changed: whiter
         let bright = |q: &[Rect]| q.iter().map(|r| r.colour[0] + r.colour[1] + r.colour[2]).sum::<f32>();
         assert!(bright(&draw(370, 0.0)) > bright(&q) + 10.0);

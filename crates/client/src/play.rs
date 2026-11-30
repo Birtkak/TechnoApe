@@ -78,7 +78,7 @@ pub(crate) struct Sensed {
     pub(crate) felt: Option<engine::world::Felt>,
     pub(crate) looked: Option<Looked>,
     /// When the value and the lines were made, and for which aimed cell and its block.
-    at: Option<(Instant, (Option<(Block, u16)>, Option<(Block, usize)>))>,
+    at: Option<(Instant, (Option<(Block, u16)>, Option<(Block, usize)>, Option<(Block, u16, u16)>))>,
     /// The eye and where it looks, every frame of every run: the run's last line works its felt temperature and
     /// lines out from it once.
     pub(crate) eye: Option<(DVec3, DVec3)>,
@@ -136,6 +136,30 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
 
 /// The look-at panel's lines for clutter thing `th` aimed in cell `b` (bugs/2026-11-28_22-26-44): its row's name
 /// and what a click gives, not the block it lies on.
+/// The pile (a stack lying on the ground, `App::piles`) the ray from `eye` along unit `fwd` meets within `AIM_REACH`
+/// before a solid block: its cell and its first stack, where the ray passes the cell's lowest 0.4 m (bugs/2026-11-30_19-15-13).
+pub(crate) fn pile_aimed(world: &World, piles: &std::collections::HashMap<Block, Vec<engine::items::Slot>>, eye: DVec3, fwd: DVec3) -> Option<(Block, engine::items::Stack)> {
+    if piles.is_empty() {
+        return None;
+    }
+    let mut s = 0.0;
+    while s < AIM_REACH {
+        let at = eye + fwd * s;
+        let b = world.block_at(at);
+        if b.pos.z >= 0 && BLOCKS.solid(world.block(b)) {
+            return None;
+        }
+        if let Some(st) = piles.get(&b).and_then(|v| v.iter().flatten().next()) {
+            let up = phys::up(world, at);
+            if (at - (world.block_centre(b) - up * 0.5)).dot(up) < 0.4 {
+                return Some((b, *st));
+            }
+        }
+        s += 0.05;
+    }
+    None
+}
+
 pub(crate) fn thing_looked(b: Block, th: &engine::clutter::Thing) -> Looked {
     let row = &engine::clutter::CLUTTER[th.row];
     let item = row.item().map(|i| i.0);
@@ -167,6 +191,7 @@ impl App {
         }
         // the live air is the home's, where the player stands on it
         let live = self.air.filter(|_| self.world.frame_at(p.pos) == 0).map(|a| a.temp as f64);
+        let pile = pile_aimed(&self.world, &self.piles, p.pos, p.fwd);
         let s = &mut self.sensed;
         if s.rays.is_some_and(|(at, _)| at.distance(p.pos) > RESTART_M) {
             s.rays = None;
@@ -180,12 +205,19 @@ impl App {
             s.done = Some((*at, *r));
             s.rays = None;
         }
-        let key = (self.aim.map(|(b, _)| (b, self.world.block(b))), self.aim_thing.map(|(b, th)| (b, th.row)));
+        let key = (self.aim.map(|(b, _)| (b, self.world.block(b))), self.aim_thing.map(|(b, th)| (b, th.row)), pile.map(|(b, s)| (b, s.item, s.n)));
         if s.at.is_none_or(|(t, k)| k != key || t.elapsed().as_secs_f64() >= SENSE_S) {
             s.felt = Some(self.world.felt_of(p.pos, live, &s.done.map(|d| d.1).unwrap_or_default()));
             // a pick-up the click would take is what is looked at, not the block under it (bugs/2026-11-28_22-26-44)
             s.looked = match self.aim_thing.filter(|_| !self.spectator) {
                 Some((b, th)) => Some(thing_looked(b, &th)),
+                // a pile on the ground (bugs/2026-11-30_19-15-13: it could not be aimed at)
+                None if pile.is_some() && !self.spectator => pile.map(|(b, st)| Looked {
+                    what: edit::Look::Block(b),
+                    name: engine::items::ITEMS.name(st.item).to_string(),
+                    note: format!("{} lying, walk over to pick up", st.n),
+                    item: Some(st.item),
+                }),
                 None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator).map(|l| looked(&self.world, l, live)),
             };
             s.at = Some((Instant::now(), key));
@@ -997,7 +1029,7 @@ impl App {
                 self.lack.clear();
             }
             "fill" if self.menu == Some(Menu::Inventory) => self.fill(),
-            "sort" if self.menu == Some(Menu::Inventory) => self.sort_pack(),
+            "sort" if self.menu == Some(Menu::Inventory) => self.sort_key(),
             // a held press by script (2026-11-30): point_slot:k puts the pointer on the ape's slot k (a held press
             // drags over it), press presses the left button there, rpress the right, release lets go
             a if a.starts_with("point_slot:") && self.menu == Some(Menu::Inventory) => {
@@ -1090,6 +1122,17 @@ impl App {
                 let n = a[10..].parse::<i64>().unwrap_or(0);
                 self.chat_scroll = (self.chat_scroll as i64 + n).max(0) as usize;
             }
+            // a vote's Yes or No (bugs/2026-11-30_20-11-03): clicked with the pointer free, or vote:yes|no
+            a if a.starts_with("vote:") || (a == "chatclick" && self.typing.is_some() && self.vote_hit().is_some()) => {
+                let yes = a.strip_prefix("vote:").map_or(self.vote_hit() == Some(0), |v| v == "yes");
+                if self.vote.take().is_some() {
+                    self.audio.play("ui.click", None, 1.0, 1.0, false);
+                    if yes {
+                        self.link.send(ToServer::Chat("/sleep yes".into()));
+                    }
+                    self.typing = None;
+                }
+            }
             // (chatclick:<k> clicks the k-th row drawn, 0 the newest: a script's)
             a if a.starts_with("chatclick") && self.typing.is_some() => {
                 let (x, y) = self.pointer;
@@ -1119,6 +1162,8 @@ impl App {
             // Backspace)
             a if a.starts_with("type:") || crate::textedit::parse_act(a).is_some() => self.field_act(a),
             a if a.starts_with("say:") => self.link.send(ToServer::Chat(a[4..].to_string())),
+            // hear:<line> takes a chat line as if the server sent it (a vote filmed alone)
+            a if a.starts_with("hear:") => self.chat_line(a[5..].to_string()),
             // playtest:<k>: F10's row k, as a click on it does (off-screen shots of the sky's sights)
             a if a.starts_with("playtest:") => {
                 if let Some(k) = a[9..].parse::<usize>().ok().filter(|k| *k <= PLAYTEST.len() + 1 + COMMAND_ROWS.len()) {
@@ -1464,9 +1509,23 @@ impl App {
         self.chat_line(line);
     }
 
+    /// The vote's button under the pointer: 0 Yes, 1 No.
+    fn vote_hit(&self) -> Option<usize> {
+        let (x, y) = self.pointer;
+        self.vote.as_ref()?;
+        self.vote_btns.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3])
+    }
+
     pub(crate) fn chat_line(&mut self, line: String) {
         // F1's console shows the chat too: a command typed there answers there
         crate::console::push_line(line.clone());
+        if let Some(q) = hud::vote_of(&line) {
+            self.vote = Some((q, Instant::now()));
+        }
+        // the sleep begun: the vote is over (the review: the pane stayed for its minute)
+        if line.starts_with("sleeping ") || line.starts_with("no sleep to vote on") {
+            self.vote = None;
+        }
         self.chat.push((Instant::now(), line));
         if self.chat.len() > 200 {
             self.chat.remove(0);
@@ -2456,7 +2515,7 @@ impl App {
         self.guide_update();
         let ghost = ghost.filter(|(s, ..)| s.fits(&self.world)).map(|(s, dig, held)| {
             // a held place keeps the plain outline (bugs/2026-11-29_08-15-42: the green box was unwanted)
-            let colour = if held && dig { [255, 90, 60, 230] } else { [255, 255, 255, 150] };
+            let colour = if held && dig { [255, 90, 60, 230] } else { crate::settings::outline_colour(&self.settings) };
             (s, colour)
         });
         // a pick-up a click would take, nothing held: the white outline is on the thing (ADR 0144)
@@ -2465,11 +2524,18 @@ impl App {
         let gpu = self.gpu.as_ref().unwrap();
         // a rigid body's aimed block (bugs/2026-11-26_14-51-04): drawn each frame, the body may move; red while held
         let body = self.aim_body.and_then(|(id, _, hit, _)| self.world.rigid.get(id).map(|b| (b, hit)));
-        if body.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing {
-            let colour = if self.body_dig.is_some_and(|d| d.2.is_finite()) { [255, 90, 60, 230] } else { [255, 255, 255, 150] };
+        // a pile looked at (bugs/2026-11-30_19-15-13): the outline round it, its cell's lowest 0.4 m
+        let pile = self.sensed.looked.as_ref().filter(|l| thing.is_none() && self.held.is_none() && l.item.is_some()).and_then(|l| match l.what {
+            edit::Look::Block(b) if self.piles.contains_key(&b) => Some(b),
+            _ => None,
+        });
+        if body.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile {
+            self.ghost_pile = pile;
+            let colour = if self.body_dig.is_some_and(|d| d.2.is_finite()) { [255, 90, 60, 230] } else { crate::settings::outline_colour(&self.settings) };
             let verts = match (body, thing) {
                 (Some((b, hit)), _) => hud::body_ghost(&self.world, b, hit, colour),
-                (None, Some((b, th))) => hud::thing_ghost(&self.world, &gpu.still, b, &th, [255, 255, 255, 150]),
+                (None, Some((b, th))) => hud::thing_ghost(&self.world, &gpu.still, b, &th, crate::settings::outline_colour(&self.settings)),
+                (None, None) if pile.is_some() => pile.map(|b| hud::slab(&self.world, b, 0.4, crate::settings::outline_colour(&self.settings))).unwrap_or_default(),
                 (None, None) => ghost
                     .map(|(s, c)| {
                         // a block with snow in eighths on it: the outline is the snow's (ADR 0189)
@@ -2546,6 +2612,13 @@ impl App {
         if !title {
             (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), self.typing.as_deref().filter(|_| self.bug.is_none()).map(|t| self.field.marks(t, caret)), at, &hints, self.pick, self.chat_scroll);
         }
+        // a vote, for a minute or till answered (bugs/2026-11-30_20-11-03)
+        if self.vote.as_ref().is_some_and(|v| v.1.elapsed().as_secs() >= 60) {
+            self.vote = None;
+        }
+        if let Some((q, _)) = self.vote.as_ref().filter(|_| !title) {
+            self.vote_btns = hud::vote(&mut paint, q, self.typing.is_some());
+        }
         // the compass and the waypoints (docs/design/navigation.md): in both modes; where you are in numbers
         // only in creative (ADR 0077)
         let mut label_y = 10.0;
@@ -2608,6 +2681,19 @@ impl App {
             let cam_up = if fwd.cross(p.up).length() < 1e-4 { DVec3::Z } else { p.up };
             let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse((self.fov() as f32).to_radians(), w() as f32 / h() as f32, 0.1);
             let vp = proj * glam::camera::rh::view::look_to_mat4(Vec3::ZERO, fwd.as_vec3(), cam_up.as_vec3());
+            // the other players' names over their heads, within 64 m, through walls (bugs/2026-11-30_19-46-46)
+            let now = Instant::now();
+            for o in self.globe.others.iter().filter(|o| o.id != self.globe.id && !o.name.is_empty()) {
+                let Some(s) = self.seen.get(&o.id).filter(|s| s.hurt < 255) else { continue };
+                let feet = s.at(now).0;
+                let head = feet + p.up * (engine::phys::EYE + 0.55);
+                let clip = vp * (head - eye).as_vec3().extend(1.0);
+                // shortcut: only one in the camera's own frame (the review: another frame's place needs its transform);
+                // two players in different frames are far apart anyway
+                if self.world.frame_at(feet) == on && head.distance(eye) < 64.0 && clip.w > 0.01 {
+                    hud::nametag(&mut paint, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), &o.name);
+                }
+            }
             // 4. the nearest sixteen are drawn: more would crowd the view and the HUD's room for rectangles
             let mut here = here;
             here.sort_by(|a, b| a.1.distance_squared(eye).total_cmp(&b.1.distance_squared(eye)));

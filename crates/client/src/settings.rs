@@ -112,7 +112,8 @@ settings! {
     Hints "hints" "First-hour hints" Kind::Choice(OFF_ON), 1.0;
     HintsSeen "hints_seen" "Hints shown" Kind::Slider { lo: 0.0, hi: 127.0, step: 1.0, max: 127.0, unit: Unit::Pct }, 0.0;
     // the aimed-at outline's rainbow wave (ADR 0073); still holds its colours where they are
-    Outline "outline_colours" "Outline colours" Kind::Choice(&["moving", "still"]), 0.0;
+    // or plain black (bugs/2026-11-30_19-45-27)
+    Outline "outline_colours" "Outline colours" Kind::Choice(&["moving", "still", "black"]), 0.0;
     Volume "volume" "Master volume" VOLUME, 100.0;
     SoundDevice "sound_device" "Sound device" Kind::Steps { list: &[], lo: 0.0, hi: 16.0 }, 0.0; // 0: the system's default
     VolWorld "volume_world" "World" VOLUME, 100.0;
@@ -642,6 +643,11 @@ pub fn gfx_bits(s: &Settings) -> u32 {
         | ((s.at(S::Outline) == 1) as u32) << 16
 }
 
+/// The aimed-at outline's colour for the ghost: white asks overlay.wgsl for the rainbow, black is drawn as it is.
+pub fn outline_colour(s: &Settings) -> [u8; 4] {
+    if s.at(S::Outline) == 2 { [0, 0, 0, 220] } else { [255, 255, 255, 150] }
+}
+
 /// The smallest UI, in its own pixels, every screen is laid out for (ADR 0279): the interface's scale never leaves
 /// less, so a screen need only fit `UI_MIN` and up, of any shape.
 pub const UI_MIN: (f64, f64) = (1024.0, 600.0);
@@ -694,6 +700,15 @@ mod tests {
     }
 
 
+    /// The aimed-at outline (bugs/2026-11-30_19-45-27): the rainbow, moving or still, or plain black.
+    #[test]
+    fn the_outline_is_the_rainbow_or_plain_black() {
+        let mut s = Settings::default();
+        assert_eq!(outline_colour(&s), [255, 255, 255, 150], "white asks overlay.wgsl for the rainbow");
+        s.set(S::Outline, 2.0);
+        assert_eq!(outline_colour(&s)[..3], [0, 0, 0]);
+        assert_eq!(gfx_bits(&s) & 65536, 0);
+    }
     /// Texel relief (the look pass): off by default, no bits; on, bit 128 and a strength of 2 halves in bits 8-11.
     #[test]
     fn texel_relief_is_off_by_default_and_on_asks_for_the_tilt() {
