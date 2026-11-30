@@ -462,10 +462,12 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
     var len = 3.0 / cos0;
     var foam = 0.0;
     if (fall) {
-        // a fall or a front: churned white, streaking down
+        // a fall or a front: water, with thin white streaks a texel wide running down it. A churned white wall
+        // (35 % white everywhere, streaks 0.2 m wide) read as a pale fence across a river where it stepped down
+        // (bug 2026-11-29_15-22-48) and as pale walls round water heaped on a beach (15-12-19)
         let fp = vec2f(i.grid.x + i.grid.y, i.grid.z + t * 2.5);
         let fc = floor(fp * RIPPLE_PX) * q;
-        foam = 0.35 + 0.5 * step(0.45, wnoise(fc * vec2f(5.0, 1.2)));
+        foam = 0.75 * step(0.68, wnoise(fc * vec2f(RIPPLE_PX, 1.5)));
         len = 1.0;
     } else if (mode == 0u) {
         let m = mat3x3f(b.rot0.xyz, b.rot1.xyz, b.rot2.xyz);
