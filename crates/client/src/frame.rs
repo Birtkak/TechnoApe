@@ -1123,6 +1123,30 @@ impl App {
             let x = ((h + 0.2) / 0.35).clamp(0.0, 1.0);
             (x * x * (3.0 - 2.0 * x) * (1.0 - sky_m.eclipse(wt, self.world.to_inertial(p.pos)))) as f32
         };
+        // first-hour hints (tips.rs): the first time each happens, once per player and install
+        if self.run == "play" && self.spawned && self.home() != Menu::Title && self.settings.on(S::Hints) && self.tip.is_none_or(|t| t.1.elapsed().as_secs_f32() > crate::tips::SHOW_S) {
+            let survival = !self.creative && !self.spectator;
+            let flint = engine::items::ITEMS.named("flint");
+            let level = crate::hud::core_level(self.core.0 as f32 / 10.0);
+            let now_true = [
+                self.inv.iter().flatten().any(|s| Some(s.item) == flint),
+                survival && self.vitals.2 < engine::vitals::MAX / 2,
+                survival && level < 2,
+                survival && level > 2,
+                day < 0.05,
+                self.dead.is_some(),
+                self.menu == Some(Menu::Inventory),
+            ];
+            let seen = self.settings.get(S::HintsSeen) as u32;
+            if let Some(k) = crate::tips::first_new(seen, now_true) {
+                self.tip = Some((k, Instant::now()));
+                self.settings.set(S::HintsSeen, (seen | 1 << k) as f64);
+                // (as save_settings, which the gpu's borrow here keeps out)
+                if self.revert.is_none() {
+                    let _ = std::fs::write(&self.settings_file, self.settings.text());
+                }
+            }
+        }
         // the bodies with air (data/bodies.toml): the nearest one's sky
         let x = self.world.to_inertial(p.pos);
         let over_air = (0..self.world.bodies.len())

@@ -106,6 +106,9 @@ settings! {
     Marks "waypoints_shown" "Waypoints shown" Kind::Choice(OFF_ON), 1.0;
     // the sleep panel's hours (a bed's right click), on no page: the last chosen kept
     SleepHours "sleep_hours" "Hours to sleep" Kind::Slider { lo: 1.0, hi: 24.0, step: 1.0, max: 24.0, unit: Unit::Hours }, 8.0;
+    // first-hour hints (tips.rs): shown or not, and which were shown, a bit a trigger (on no page)
+    Hints "hints" "First-hour hints" Kind::Choice(OFF_ON), 1.0;
+    HintsSeen "hints_seen" "Hints shown" Kind::Slider { lo: 0.0, hi: 127.0, step: 1.0, max: 127.0, unit: Unit::Pct }, 0.0;
     // the aimed-at outline's rainbow wave (ADR 0073); still holds its colours where they are
     Outline "outline_colours" "Outline colours" Kind::Choice(&["moving", "still"]), 0.0;
     Volume "volume" "Master volume" VOLUME, 100.0;
@@ -312,7 +315,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
             Row::Group("Volume"), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic),
             Row::Group("Output"), Set(S::SoundDevice), Set(S::MuteBack), Set(S::SpaceSound),
         ],
-        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Marks), Set(S::Outline), Set(S::ZoomMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
+        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Marks), Set(S::Hints), Set(S::Outline), Set(S::ZoomMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
     }
 }
 
@@ -799,7 +802,7 @@ mod tests {
         // every setting is on a page, but for width and height, which the resolution row holds, and the sleep panel's hours
         let on_pages: Vec<Row> = (0..PAGES.len()).flat_map(page_rows).collect();
         for (i, d) in DEFS.iter().enumerate() {
-            assert!(i < 2 || i == S::SleepHours as usize || on_pages.iter().any(|r| matches!(r, Row::Set(s) if *s as usize == i)), "{} is on no page", d.key);
+            assert!(i < 2 || [S::SleepHours, S::HintsSeen].iter().any(|s| *s as usize == i) || on_pages.iter().any(|r| matches!(r, Row::Set(s) if *s as usize == i)), "{} is on no page", d.key);
         }
     }
 

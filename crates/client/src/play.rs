@@ -2565,6 +2565,13 @@ impl App {
             hud::menu(&mut paint, title, items, sliders, tones, hint, hover, marks, self.scroll, ease);
             self.menu_boxes = boxes;
         }
+        // a first-hour hint (tips.rs): under the compass, over the inventory and the death screen too, fading out
+        if let Some((k, at)) = self.tip.filter(|_| self.home() != Menu::Title) {
+            let e = at.elapsed().as_secs_f32();
+            if e < crate::tips::SHOW_S {
+                hud::tip(&mut paint, &crate::tips::lines()[k], ((crate::tips::SHOW_S - e) / 0.5).min(e / 0.2).min(1.0));
+            }
+        }
         // the guide's key held over a thing with a guide (ADR 0239): its bar fills, then the guide opens
         if let Some(f) = self.guide_holding() {
             self.guide_hold_draw(&mut paint, f);

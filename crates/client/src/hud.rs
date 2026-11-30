@@ -1056,6 +1056,19 @@ pub fn ground_tag(p: &mut Paint, name: &str, a: f32) {
     }
 }
 
+/// A first-hour hint (tips.rs): one line on the HUD's glass under the compass, centred, `a` its opacity.
+pub fn tip(p: &mut Paint, line: &str, a: f32) {
+    let px = SMALL;
+    let tw = line.chars().count() as f32 * ADV * px;
+    let (x, y, h) = (((p.w - tw) / 2.0 - 14.0).max(0.0), 60.0, 40.0);
+    let start = p.out.len();
+    glass(p, x, y, tw + 28.0, h);
+    p.text_px(x + 14.0, y + (h - 8.0 * px) / 2.0, line, [1.0, 0.93, 0.7, 1.0], px);
+    for r in &mut p.out[start..] {
+        r.colour[3] *= a.clamp(0.0, 1.0);
+    }
+}
+
 /// A waypoint seen in the world: a beam of its colour from where it stands (`base`, on the screen) up to
 /// `top`, fading as it rises, and at the top a tag: its icon (`nav::ICONS`), its name and how far.
 pub fn marker(p: &mut Paint, base: (f32, f32), top: (f32, f32), colour: [f32; 3], kind: usize, name: &str, far: &str) {

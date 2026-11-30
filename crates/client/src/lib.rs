@@ -38,6 +38,7 @@ pub mod sprite;
 mod sim;
 mod sys;
 mod reconnect;
+mod tips;
 mod textedit;
 mod update;
 mod upscale;
@@ -986,6 +987,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         sprint_fov: 0.0,
         crouch_eye: 0.0,
         reconnect: None,
+        tip: None,
         clock: None,
         f3: false,
         recent: VecDeque::new(),
