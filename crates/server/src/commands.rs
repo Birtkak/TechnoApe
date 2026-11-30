@@ -87,11 +87,13 @@ impl Server {
         // (the awake ones listed once: every client walked every site ever met)
         let awake: Vec<_> = herds.awake_animals(age).collect();
         for c in &mut self.clients {
+            // (the herds are Terra's: the player there, or its watch point there)
             let me = c.phys.pos;
             let on = world.frame_at(me) == 0;
+            let watch = c.watching().filter(|w| world.frame_at(*w) == 0);
             let mut seen = Vec::new();
             let mut here: engine::world::FxMap<u32, ()> = Default::default();
-            for a in awake.iter().filter(|a| on && (a.p.pos - me).length() < engine::net::SEE) {
+            for a in awake.iter().filter(|a| (on && (a.p.pos - me).length() < engine::net::SEE) || watch.is_some_and(|w| (a.p.pos - w).length() < engine::net::SEE)) {
                 here.insert(a.id, ());
                 let v = engine::net::Animal { id: a.id, kind: a.kind, pos: a.p.pos.to_array(), fwd: a.p.fwd.as_vec3().to_array(), act: a.mind as u8, call: a.call, hurt: engine::net::hurt_share(herds.wounds.get(&a.id).map_or(0, |w| w.taken), herds.kinds[a.kind as usize].health) };
                 let old = c.animals.get(&a.id);
@@ -299,27 +301,11 @@ impl Server {
                     None => format!("{what} day {day}, {} at the spawn (world time {t:.0} s)", hm(h)),
                 }
             }
-            // for trying the journal (draft ADR journal-data) until the book shows it
-            Some("journal") => {
-                let j = &*engine::journal::JOURNAL;
-                let c = &mut self.clients[i];
-                match (w.get(1), w.get(2).and_then(|s| engine::journal::State::named(&s.to_lowercase()))) {
-                    (None, _) => j.entries.iter().zip(&c.journal).map(|(e, s)| format!("{}: {}", e.name, s.name())).collect::<Vec<_>>().join("
-"),
-                    (Some(name), Some(to)) => match j.index(name) {
-                        Some(k) => {
-                            c.journal[k] = engine::journal::State::Unknown;
-                            j.raise(&mut c.journal, k, to);
-                            format!("{name}: {}", to.name())
-                        }
-                        None => format!("no journal entry '{name}': {}", j.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(", ")),
-                    },
-                    _ => "usage: /journal [<entry> unknown|noticed|known]".into(),
-                }
-            }
+            // the journal's entries by name (every one readable from the start, draft ADR journal-open)
+            Some("journal") => engine::journal::JOURNAL.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(", "),
             // shortcut: until there is food and harm of more kinds, these let the overlay and the death screen be
             // tried (ADR 0040); they go to the operator role with the others
-            Some(cmd @ ("heal" | "feed" | "thirst" | "hurt")) => {
+            Some(cmd @ ("heal" | "feed" | "hurt")) => {
                 let c = &mut self.clients[i];
                 if c.vitals.dead.is_some() {
                     return "you are dead: respawn first".into();
@@ -343,18 +329,6 @@ impl Server {
                             format!("hunger {n} of {}", vitals::MAX)
                         }
                         _ => format!("usage: /feed [0 to {}]", vitals::MAX),
-                    },
-                    // the same for thirst: /thirst 0 shows it empty
-                    "thirst" => match w.get(1).map(|s| s.parse::<u8>()) {
-                        None => {
-                            c.vitals.thirst = vitals::MAX as f64;
-                            "thirst full".into()
-                        }
-                        Some(Ok(n)) if n <= vitals::MAX => {
-                            c.vitals.thirst = n as f64;
-                            format!("thirst {n} of {}", vitals::MAX)
-                        }
-                        _ => format!("usage: /thirst [0 to {}]", vitals::MAX),
                     },
                     _ => {
                         let Some(n) = w.get(1).and_then(|s| s.parse::<u32>().ok()).filter(|n| *n > 0) else {
@@ -616,11 +590,11 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 }
                 let was = c.spectator;
                 if !was && spectator {
-                    // a dig held ends, the others' cracks with it, and a drink; where it went in is kept (`landing`)
+                    // a dig held ends, the others' cracks with it; where it went in is kept (`landing`)
                     self.tell_dig(i, None);
                     let c = &mut self.clients[i];
                     c.hold.done();
-                    (c.drink, c.entered) = (None, c.phys.pos);
+                    c.entered = c.phys.pos;
                 }
                 if was && !spectator {
                     // out of it standing on the open ground (`landing`); the input is cleared here only, as a

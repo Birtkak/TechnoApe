@@ -42,7 +42,7 @@ struct WorkRow {
     out: (String, u16),
     heat: f32,
     seconds: f32,
-    /// A melt's input container given back empty in its slot (the clay pot of the still, 2026-11-29).
+    /// A melt's input container given back empty in its slot.
     leaves: Option<String>,
 }
 
@@ -94,7 +94,7 @@ pub struct Work {
     pub out: (u16, u16),
     pub heat: f32,
     pub secs: f32,
-    /// Left in the input's slot when the work takes the last of it (the still's clay pot).
+    /// Left in the input's slot when the work takes the last of it, emptied (a container's own empty one).
     pub leaves: Option<u16>,
 }
 

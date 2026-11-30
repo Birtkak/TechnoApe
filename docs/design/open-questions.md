@@ -1,6 +1,6 @@
 # Open questions: what is decided, what is still the developer's to call
 
-- **Status:** living list, 2026-11-10; brought up to date 2026-11-16. It gathers the open taste calls from
+- **Status:** living list, 2026-11-10; brought up to date 2026-11-16 and 2026-11-30 (the last section). It gathers the open taste calls from
   `vision.md`, `progression.md` and `worldgen.md` in one place, with the options and a recommendation for
   each. The calls made on 2026-11-10 are recorded in ADR 0027 (its corners call is superseded by ADR 0136);
   the story is in `lore.md`.
@@ -23,7 +23,7 @@ The call makes danger a part of the game beside cold, night and hunger. Still op
    destroy themselves and rewrote their code, deep in the crater. One story explains the creatures and the monument; the threat grows as the ape
    digs deeper and reaches farther, so it scales with the tiers and has a reason to care about factories
    (noise, smoke, power).
-3. **Raiders:** other apes or troops. Reads well with the AI troop, but needs believable AI early.
+3. **Raiders:** other apes or troops. Needs believable AI (the AI troop was dropped, ADR 0303).
 
 Also open: do they attack bases (walls, traps and turrets become content) or only apes; do they exist on
 Luna; how much of an evening is fighting against building (*recommended:* a pressure you can design
@@ -46,11 +46,11 @@ shells than the grid has today (`lore.md`, "What it needs from the engine").
 | Question | Options | Recommended |
 |---|---|---|
 | **How hands craft** | in the world (place things, strike, pour) / a crafting grid in the inventory / both by age | in the world through the stone age, a workbench surface after; no grid. It is the same rule as learning by seeing. |
-| **How fast needs drain** | per day (drink twice, eat once) / faster / slower | per 30 minute day: thirst twice, food once, so a day's routine exists; tuned in the first playtest |
-| **The AI troop** | other apes who gather and build beside you / only later / never | later: after the starter content, as a use of the bots' protocol |
+| **How fast needs drain** | per day (drink twice, eat once) / faster / slower | hunger alone since 2026-11-30 (thirst folded into food); tuned in the first playtest |
+| ~~The AI troop~~ | | **decided 2026-11-30 (ADR 0303): never in the finished game;** bots are for play-testing |
 | **The fuels' rules** | the exotic resource is now a ladder: chemical, fusion, antimatter (`lore.md`) | antimatter must be held by powered containment and destroys its facility when the power fails; the raw material off the planet becomes the collider's superconductor and magnet stuff |
 | **How hard pollution and radiation punish** | permanent damage / slow natural recovery | recovery, slow alone and fast with a cleanup factory (progression's proposal) |
-| **Tiers above IV, and what the next planet changes** | – | leave until the moon base exists |
+| **What comes after Luna** (ADR 0301) | – | leave until Luna is lived on |
 
 ## Opened 2026-11-11 by `items.md`, `needs.md` and `journal.md`
 
@@ -72,3 +72,30 @@ land 20 m on seed 1), and the bake's file size matters less than its speed; how 
 `prototypes/world-bake/images/` (the engine's default seed moves to it in W2); the wait when a
 world is made (Terra bakes in about 18 s, the huge planet in about 105 s: is that fine?); the tilt and how strong seasons are; ~~the tide's height~~ decided 2026-11-12, 1 m low to high at springs; ~~the biome list~~ decided 2026-11-11, the design's 15 (ADR 0042), each biome's look still open; Luna's
 ice; how much the player is told (map, compass, rock names).
+
+## Decided 2026-11-30
+Recorded in ADR 0301 to 0303 and in the design documents named.
+
+| Question | The call |
+|---|---|
+| The ages | three: Steam, Electric, Space; first orbit roughly 10 to 15 hours in; after Luna open (`progression.md`) |
+| Megaprojects | removed; decided per milestone |
+| Electricity | one logic, no voltage tiers (`networks.md`) |
+| Fine cells and chiselling | dropped; the built chips and loose blocks stay |
+| The journal | every entry readable from the start (ADR 0302) |
+| Thirst | drinking is folded into food; the water pouch is removed, buckets stay |
+| Clothing | keeps its four slots |
+| The world's clocks | a 25-minute day, a year of six months of six days, plants faster than the calendar (`reactive-world.md`) |
+| The planet's size | 4 km is the default again; 8 km stays offered |
+| A world that reacts | the sea rises with its water, waterfalls on rivers, burning warms the planet and makes smog, a body's mass is counted (`reactive-world.md`) |
+| Finding ore | the pan, the prospecting pickaxe, the core drill and its 3D survey; the hammer becomes the build hammer (`prospecting.md`, `core-drill.md`) |
+| Surveys | shared by everyone on a server for now; parties later |
+| Old worlds | while in development an old generation may be dropped |
+
+## Open on 2026-11-30
+- Luna's look once she is brought in to a 6-day month (three times as wide): to confirm on a film.
+- The plants' numbers (a crop in one game day, wild plants back after three) and how often a volcano erupts
+  (once or twice a year): proposals, tuned by playing.
+- The telescope's design.
+- Whether the dig's chips and the falling loose blocks, built before fine cells were dropped, stay as they are.
+- What the hostile creatures are: still waiting on the story.

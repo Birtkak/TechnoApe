@@ -120,9 +120,6 @@ pub(crate) struct App {
     /// The build hammer is in hand. shortcut: a key takes it up, though items exist (ADR 0074), until the hammer
     /// is an item; the server does not yet check that a shape comes from a hammer.
     pub(crate) hammer: bool,
-    /// The bucket is in hand (ADR 0020): the dig button scoops, the place button pours, at the cell before
-    /// the aimed block (the ray passes through water to what is under it).
-    pub(crate) bucket: bool,
     pub(crate) aim: Option<(Block, Block)>,
     /// The rigid body aimed at when it is nearer than `aim`: its id, the distance, its cell hit and the one before.
     pub(crate) aim_body: Option<(u32, f64, glam::IVec3, glam::IVec3)>,
@@ -237,6 +234,11 @@ pub(crate) struct App {
     /// The inventory screen (ADR 0075): the stack lifted (holder, slot, how many), creative's tab, search and
     /// scroll, and whether shift is held.
     pub(crate) lifted: Option<(engine::items::Holder, u16, u16)>,
+    /// A press with a stack lifted, held: the right button's, and the slots the pointer went over since, the first
+    /// the one pressed on (2026-11-30: a drag spreads, a release on that one slot puts as a click did).
+    pub(crate) inv_drag: Option<(bool, Vec<(engine::items::Holder, u16)>)>,
+    /// The slot a stack was last lifted from and when, for a double-click's gather.
+    pub(crate) lift_at: Option<(engine::items::Holder, u16, std::time::Instant)>,
     pub(crate) inv_tab: usize,
     pub(crate) inv_query: String,
     pub(crate) inv_scroll: usize,
@@ -245,6 +247,10 @@ pub(crate) struct App {
     /// The open chat's wheel turned short of a line, lines (a touchpad's pixel steps).
     pub(crate) chat_wheel: f64,
     pub(crate) shift: bool,
+    /// Ctrl held: a text field's shortcuts (`textedit`)
+    pub(crate) ctrl: bool,
+    /// the focused text field's caret, selection and undo (bugs/2026-11-29_15-21-22)
+    pub(crate) field: crate::textedit::Field,
     /// The crafting grid (ADR 0140): the workbench used, while its screen is open; the item the
     /// recipe viewer shows; the grid's cells the last Fill found nothing for (drawn red until they get an item).
     pub(crate) bench: Option<Block>,
@@ -277,21 +283,16 @@ pub(crate) struct App {
     pub(crate) burning: crate::fx::Burning,
     /// Health and hunger as the server last told them (ADR 0040), the lowest health seen, when each last fell
     /// and from what (the lost cells flash), and how this player died while it is dead.
-    pub(crate) vitals: (u8, u8, u8),
+    pub(crate) vitals: (u8, u8),
     pub(crate) health_min: u8,
     /// The breath as the server last sent it: 20 while breathing, less under water, buried or over the air.
     pub(crate) breath: u8,
     /// The core body temperature as the server last sent it, tenths of a degree C (ADR 0296), and when its level
     /// (`hud::core_level`) last changed, for the sign's flash.
     pub(crate) core: (i16, Option<Instant>),
-    pub(crate) flash: [(Instant, u8); 3],
-    /// The water cell the use button drinks from, as the server was last told (`ToServer::Drink`), and
-    /// whether the use button is held to drink.
-    pub(crate) drink_sent: Option<Block>,
-    pub(crate) drinking: bool,
-    /// The clock when food was last eaten, and when the next sip is heard while drinking (bugs/2026-11-29_08-19-37).
+    pub(crate) flash: [(Instant, u8); 2],
+    /// The clock when food was last eaten (bugs/2026-11-29_08-19-37).
     pub(crate) ate_at: f64,
-    pub(crate) sip_at: f64,
     pub(crate) dead: Option<String>,
     /// The mesh of the tiles that hold stored water, and how many of its quads the GPU has.
     pub(crate) water: water::WaterMesh,
@@ -361,6 +362,14 @@ pub(crate) struct App {
     pub(crate) zoom: f64,
     /// Sprint's widening of the view now, degrees (ADR 0118): `play::sprint_fov` eases it.
     pub(crate) sprint_fov: f64,
+    /// How much lower the eye is for a crouch, eased to `phys::CROUCH_EYE` and back (ADR 0307).
+    pub(crate) crouch_eye: f64,
+    /// A remote server's connection lost (`connect=`): its tries again, and when it was lost (reconnect.rs).
+    pub(crate) reconnect: Option<(crate::reconnect::Reconnect, Instant)>,
+    /// The tries a rejoined run had used before it (`rejoin=`), added to its own for the next.
+    pub(crate) rejoin_used: usize,
+    /// The first-hour hint showing (tips.rs): its trigger and since when.
+    pub(crate) tip: Option<(usize, Instant)>,
     /// The server's clock (/timewarp): its time and warp at its last `You`, and when that came. The sky's
     /// clock runs on at the warp between them and eases onto it, so a fast warp turns the sky smoothly.
     pub(crate) clock: Option<(f64, f64, Instant)>,
@@ -373,7 +382,7 @@ pub(crate) struct App {
     pub(crate) waypoint_file: Option<String>,
     /// The game's marks for this player (Death, Home), as the server last sent them (`nav::game_marks`).
     pub(crate) marks: Vec<nav::Waypoint>,
-    /// The journal as the server told it, and the book's own state (book.rs).
+    /// The book's own state (book.rs): every entry, whatever the server says (draft ADR journal-open).
     pub(crate) book: crate::book::Book,
     /// The guides and the one open (ADR 0239, guide.rs).
     pub(crate) guide: crate::guide::State,
@@ -405,6 +414,8 @@ pub(crate) struct App {
     pub(crate) bug: Option<String>,
     pub(crate) bug_shot: Option<image::RgbaImage>,
     pub(crate) bug_said: (std::sync::mpsc::Sender<String>, std::sync::mpsc::Receiver<String>),
+    /// When the state was last noted for a crash's report (`engine::crash::note`), seconds since `start`.
+    pub(crate) crash_noted: f64,
     /// lines=stdin: lines another program writes to the game (the Studio's "Try in game"), each run as if
     /// typed into the chat and sent.
     pub(crate) lines: Option<std::sync::mpsc::Receiver<String>>,
@@ -428,6 +439,9 @@ pub(crate) struct App {
     pub(crate) revert: Option<(Settings, Instant)>,
     /// The zoom is on; the window has the keyboard; when the frame cap lets the next frame start.
     pub(crate) zoomed: bool,
+    /// The dev telescope while it is up (`play::Scope`), and the watch point last sent for it (`ToServer::Watch`).
+    pub(crate) scope: Option<crate::play::Scope>,
+    pub(crate) watch_sent: Option<DVec3>,
     /// Sprint pressed once (the Sprint setting's "press once"): on until the walk ahead stops (`play::sprinting`).
     pub(crate) sprint_latch: bool,
     pub(crate) focused: bool,

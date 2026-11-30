@@ -58,6 +58,17 @@ const WIN_W: f32 = 680.0;
 const WIN_H: f32 = 640.0;
 /// The small text of the window's tabs, pages and Back.
 const CARD_PX: f32 = hud::SMALL;
+/// The Sort button's name.
+const SORT: &str = "Sort";
+/// Two clicks on a slot this close (s) are a double-click.
+const DOUBLE_S: f32 = 0.35;
+/// The hotbar's keys, slot 1 to 9: over a slot of the inventory's screen one swaps it with that hotbar slot.
+const HOTBAR_KEYS: [crate::settings::Act; 9] = {
+    use crate::settings::Act::*;
+    [Slot1, Slot2, Slot3, Slot4, Slot5, Slot6, Slot7, Slot8, Slot9]
+};
+/// A chest's quick-stack button's name.
+const STACK: &str = "Stack";
 const TEXT_LH: f32 = 18.0;
 /// A block window: the room between its own part's inset and the player's slots under it.
 const OWN_GAP: f32 = 12.0;
@@ -141,6 +152,10 @@ pub(crate) struct Layout {
     /// are spots of `Holder::Furnace`, the output's at `out`).
     pub heat: [f32; 4],
     pub casts: Vec<[f32; 4]>,
+    /// The Sort button at the right end of the pack's heading (the developer, 2026-11-30); none in creative.
+    pub sort: [f32; 4],
+    /// A chest's Stack button at the right end of its heading: the pack's items it holds moved in (2026-11-30).
+    pub stack: [f32; 4],
     /// UI pixels a pixel of this layout: below 1 where the window would not fit the UI, so the whole screen is
     /// drawn smaller (every part above is in the layout's pixels; the pointer is divided by it).
     pub k: f32,
@@ -181,6 +196,8 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
             for k in 0..items::CHEST_SLOTS {
                 l.spots.push((Holder::Chest(b), k as u16, [x + (k % COLS) as f32 * step, y0 + (k / COLS) as f32 * step, SIZE, SIZE]));
             }
+            let w = STACK.len() as f32 * hud::ADV * CARD_PX + 16.0;
+            l.stack = [l.craft[0] + l.craft[2] - w, y0 - HEAD, w, 20.0];
             (l.craft[2], HEAD + l.craft[3])
         }
         Screen::Creative | Screen::Inventory => (0.0, 0.0),
@@ -283,6 +300,10 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     if screen != Screen::Creative {
         for k in 0..open.saturating_sub(items::ROWS_AT) {
             l.spots.push((Holder::Ape, (items::ROWS_AT + k) as u16, [l.rows[0] + (k % COLS) as f32 * step, l.rows[1] + (k / COLS) as f32 * step, SIZE, SIZE]));
+        }
+        if open > items::ROWS_AT {
+            let w = SORT.len() as f32 * hud::ADV * CARD_PX + 16.0;
+            l.sort = [l.rows[0] + l.rows[2] - w, l.rows[1] - HEAD, w, 20.0];
         }
     }
     // the item list (JEI's ingredient list): the title with the pages' arrows at its right, the items, the search
@@ -564,7 +585,10 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             // the window's own boxes: the crafting output or the heat's bar, the casts; in the panel, apart, over no slot
             // (a chest's part is its slots alone)
             let chest = matches!(screen, Screen::Chest(_));
-            let own: Vec<[f32; 4]> = if creative || chest { vec![] } else { std::iter::once(if furnace { l.heat } else { l.out }).chain(l.casts.iter().copied()).collect() };
+            let mut own: Vec<[f32; 4]> = if creative || chest { vec![] } else { std::iter::once(if furnace { l.heat } else { l.out }).chain(l.casts.iter().copied()).collect() };
+            // the Sort button on the pack's heading, a chest's Stack on its own (2026-11-30)
+            assert_eq!((l.sort[2] > 0.0, l.stack[2] > 0.0), (!creative && open > items::ROWS_AT, chest), "{at}: Sort and Stack");
+            own.extend([l.sort, l.stack].into_iter().filter(|b| b[2] > 0.0));
             for (k, b) in own.iter().enumerate() {
                 assert!(within(l.panel, *b), "{at}: box {k} {b:?} out of the panel");
                 assert!(own[..k].iter().all(|o| !over(*o, *b)) && l.spots.iter().all(|s| !over(s.2, *b)), "{at}: box {k} over another");
@@ -1143,7 +1167,7 @@ impl App {
         let (hit, before) = self.aim?;
         // a door aimed at by its top with a block in hand takes the place: a door goes over a door (ADR 0213)
         let on_top = before.pos == hit.pos + glam::IVec3::Z && (before.face, before.body) == (hit.face, hit.body);
-        let block_in_hand = !self.hammer && !self.bucket && self.inv.get(self.slot).copied().flatten().is_some_and(|s| BLOCKS.get(s.item).is_some());
+        let block_in_hand = !self.hammer && self.inv.get(self.slot).copied().flatten().is_some_and(|s| BLOCKS.get(s.item).is_some());
         let door = |d: &engine::blocks::Def| d.opens.is_some() && !(on_top && block_in_hand);
         (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| d.window.is_some() || door(d) || d.seat && !(on_top && block_in_hand))).then_some(hit)
     }
@@ -1161,7 +1185,7 @@ impl App {
         let Some(b) = self.use_target() else { return };
         self.link.send(ToServer::Use(b));
         // a door swings (ADR 0213): the server's edit shows it, no window opens; a chair is sat on, the server's
-        // `Seat` says so (ADR 0216)
+        // `Seat` says so (ADR 0216; on a bed it opens the sleep panel too)
         if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.opens.is_some() || d.seat) {
             return;
         }
@@ -1179,6 +1203,92 @@ impl App {
     /// The workbench or furnace open is gone or out of reach: its screen closes (the server puts the cells away too).
     pub(crate) fn bench_left(&self) -> bool {
         self.open_block().is_some_and(|b| BLOCKS.get(self.world.block(b)).is_none_or(|d| d.window.is_none()) || self.world.block_centre(b).distance(self.me.pos) > items::BENCH_REACH)
+    }
+
+    /// Sort (button or key, the developer 2026-11-30): the pack's rows merged and laid in the item list's order
+    /// by plain moves (`items::sort_moves`), the hotbar as it was.
+    pub(crate) fn sort_pack(&mut self) {
+        // (not with a stack lifted or a press held: the lifted slot would then hold another thing, the review)
+        if self.lifted.is_some() || self.inv_drag.is_some() {
+            return;
+        }
+        for (a, b, n) in items::sort_moves(&self.inv) {
+            self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
+        }
+    }
+
+    /// Quick-stack (the chest's Stack button, the developer 2026-11-30): every item of the pack's rows that the
+    /// open chest already holds moved into it by plain moves (`items::stack_moves`), the hotbar as it was.
+    pub(crate) fn quick_stack(&mut self) {
+        let Some((b, held)) = self.chest.clone().filter(|_| self.lifted.is_none() && self.inv_drag.is_none()) else { return };
+        let moves = items::stack_moves(&self.inv, &held);
+        if !moves.is_empty() {
+            self.audio.play("ui.put", None, 1.0, 1.0, false);
+        }
+        for (a, k, n) in moves {
+            self.send_items((Holder::Ape, a as u16), (Holder::Chest(b), k as u16), n);
+        }
+    }
+
+    /// A hotbar key over a slot (the developer, 2026-11-30): the slot under the pointer and hotbar slot `k` swap
+    /// (one empty: the other's stack moves over; the same item: as much as fits goes onto the hotbar's). Not
+    /// with a stack lifted, nor over creative's grid or under the recipe window.
+    pub(crate) fn swap_hotbar(&mut self, k: usize) {
+        let l = self.inv_layout();
+        let p = self.inv_pointer(&l);
+        if self.lifted.is_some() || k >= items::HOTBAR || (self.recipe_view.open && inside(l.win, p)) {
+            return;
+        }
+        let Some(&(h, i, _)) = l.spots.iter().find(|s| inside(s.2, p)) else { return };
+        let hot = (Holder::Ape, k as u16);
+        if h == Holder::Grid || (h, i) == hot {
+            return;
+        }
+        match (self.slot_at(h, i), self.inv[k]) {
+            (Some(st), _) => self.put_items((h, i), hot, st.n),
+            (None, Some(st)) => self.put_items(hot, (h, i), st.n),
+            (None, None) => {}
+        }
+    }
+
+    /// A click let go at once (acts' `lclick`, `rclick`, `sclick`): the press, then its release.
+    pub(crate) fn inv_tap(&mut self, right: bool, shift: bool) {
+        self.inv_click(right, shift);
+        self.inv_release();
+    }
+
+    /// The pointer moved with a press held over a slot (`inv_drag`): a slot of the ape, a pile, a chest or a
+    /// furnace it goes over joins the drag (not creative's grid, nor where the stack was lifted from).
+    pub(crate) fn inv_drag_over(&mut self) {
+        let (Some((_, over)), Some((fh, fi, _))) = (&self.inv_drag, self.lifted) else { return };
+        let l = self.inv_layout();
+        let p = self.inv_pointer(&l);
+        let Some(&(h, i, _)) = l.spots.iter().find(|s| inside(s.2, p)) else { return };
+        if h != Holder::Grid && (h, i) != (fh, fi) && !over.contains(&(h, i)) {
+            self.inv_drag.as_mut().unwrap().1.push((h, i));
+        }
+    }
+
+    /// The press held with a stack lifted let go (2026-11-30): on the one slot pressed, it puts as a click did
+    /// (all, or one with the right button); dragged over more, the left button spreads the stack evenly over them
+    /// and the right gives one each (`items::spread`), what is left kept lifted.
+    pub(crate) fn inv_release(&mut self) {
+        let Some((right, over)) = self.inv_drag.take() else { return };
+        let Some((fh, fi, n)) = self.lifted else { return };
+        if let [to] = over[..] {
+            self.put_items((fh, fi), to, if right { 1 } else { n });
+            self.lifted = (right && n > 1).then_some((fh, fi, n - 1));
+            return;
+        }
+        let Some(held) = self.slot_at(fh, fi) else { return };
+        let into: Vec<Slot> = over.iter().map(|&(h, i)| self.slot_at(h, i)).collect();
+        let mut sent = 0;
+        for (&to, k) in over.iter().zip(items::spread(held, n, &into, right)).filter(|v| v.1 > 0) {
+            self.send_items((fh, fi), to, k);
+            sent += k;
+        }
+        self.audio.play("ui.put", None, 1.0, 1.0, false);
+        self.lifted = (n > sent).then_some((fh, fi, n - sent));
     }
 
     /// Fill by script (`acts` fill): the window's first row in view.
@@ -1278,7 +1388,7 @@ impl App {
             let parts = self.win_slots(&l).into_iter().map(|s| s.0).chain(l.win_tabs).chain(back).chain([l.win_close]).chain(l.cat_tabs.iter().copied()).chain(pages).chain(fills);
             return parts.chain(docks).filter(|b| b[2] > 0.0).find(|b| inside(*b, p));
         }
-        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out]).chain(l.tabs.iter().copied()).chain(l.casts.iter().copied());
+        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort, l.stack]).chain(l.tabs.iter().copied()).chain(l.casts.iter().copied());
         parts.filter(|b| b[2] > 0.0).find(|b| inside(*b, p))
     }
 
@@ -1402,7 +1512,7 @@ impl App {
     }
 
     /// A click at the pointer on the screen: `right` the right button, `shift` with shift held.
-    /// shortcut: no drag that spreads a stack, no number keys sending to a hotbar slot, the pack's rows not
+    /// shortcut: the pack's rows not
     /// drawn as that pack, no container beside the slots; items.md "The screen", when players miss them.
     pub(crate) fn inv_click(&mut self, right: bool, shift: bool) {
         let l = self.inv_layout();
@@ -1476,6 +1586,13 @@ impl App {
         }
         if self.crafting() {
             self.inv_tab = 0;
+            if inside(l.sort, p) && self.lifted.is_none() {
+                self.audio.play("ui.tick", None, 1.0, 1.0, false);
+                return self.sort_pack();
+            }
+            if inside(l.stack, p) && self.lifted.is_none() {
+                return self.quick_stack();
+            }
             // a furnace's cast: chosen, or (clicked again) none
             if let (Some(k), Some((b, f)), Some((_, casts))) = (l.casts.iter().position(|c| inside(*c, p)), self.furnace.as_ref(), self.furnace_def()) {
                 let name = casts[k].name.clone();
@@ -1505,14 +1622,21 @@ impl App {
                 } else {
                     let n = if h == Holder::Grid && right { 1 } else if right { st.n.div_ceil(2) } else { st.n };
                     self.lifted = Some((h, i, n));
+                    self.lift_at = Some((h, i, std::time::Instant::now()));
                     self.audio.play("ui.pick", None, 1.0, 1.0, false);
                 }
             }
             (Some((fh, fi, n)), Some((h, i))) => {
-                let k = if right { 1 } else { n };
                 if (fh, fi) == (h, i) {
                     self.lifted = None;
                     self.audio.play("ui.put", None, 1.0, 1.0, false);
+                    // a double-click: every other stack of the item gathered here, up to a full one (2026-11-30)
+                    let quick = self.lift_at.take().is_some_and(|(lh, li, t)| (lh, li) == (h, i) && t.elapsed().as_secs_f32() < DOUBLE_S);
+                    if quick && h == Holder::Ape && !right {
+                        for (a, b, n) in items::gather_moves(&self.inv, i as usize) {
+                            self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
+                        }
+                    }
                     return;
                 }
                 if h == Holder::Grid {
@@ -1523,8 +1647,8 @@ impl App {
                     self.lifted = None;
                     return;
                 }
-                self.put_items((fh, fi), (h, i), k);
-                self.lifted = (right && n > 1).then_some((fh, fi, n - 1));
+                // held until let go: a release here puts as the click did, a drag over more slots spreads
+                self.inv_drag = Some((right, vec![(h, i)]));
             }
             (Some((fh, fi, n)), None) if !inside(l.panel, p) && !inside(l.dock, p) => {
                 let k = if right { 1 } else { n };
@@ -1782,6 +1906,9 @@ impl App {
                 }
             }
             rule(p, l.hot[0], l.hot[1], "Hotbar", l.hot[0] + l.hot[2]);
+            if l.sort[2] > 0.0 {
+                button(p, l.sort, SORT, false, [1.0; 4], pointer);
+            }
             if l.own[2] > 0.0 {
                 p.rect(l.own[0], l.own[1], l.own[2], l.own[3], INSET, 0);
                 edge(p, l.own, [CYAN[0], CYAN[1], CYAN[2], 0.18]);
@@ -1802,7 +1929,6 @@ impl App {
             let max = engine::vitals::MAX;
             p.text_px(wb[0] + SIZE + 14.0, wb[1] + 8.0, &format!("Health {}/{max}", self.vitals.0), hud::HEALTH, small);
             p.text_px(wb[0] + SIZE + 14.0, wb[1] + 30.0, &format!("Hunger {}/{max}", self.vitals.1), hud::HUNGER, small);
-            p.text_px(wb[0] + SIZE + 14.0, wb[1] + 52.0, &format!("Thirst {}/{max}", self.vitals.2), hud::THIRST, small);
             // the clothes' heading, and the warmth they keep beside them
             if let Some(&(_, _, cb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WEAR_AT)) {
                 head(p, cb[0], cb[1], "Clothes");
@@ -1920,6 +2046,7 @@ impl App {
             return self.furnace_draw(p, l, season, pointer);
         }
         if self.chest.is_some() {
+            button(p, l.stack, STACK, false, [1.0; 4], pointer);
             return head(p, l.craft[0], l.craft[1], "Holds");
         }
         let three = self.bench.is_some();
@@ -1987,7 +2114,11 @@ impl App {
         if q.is_empty() && !on {
             p.text_px(s[0] + 8.0, s[1] + 8.0, "Search...", dim, hud::PX);
         } else {
-            p.text_px(s[0] + 8.0, s[1] + 8.0, &if on && caret { format!("{q}_") } else { q.clone() }, [1.0; 4], hud::PX);
+            // the focused search's caret and selection, unless a form over it has the keys
+            if on && !self.texting() {
+                hud::field_marks(p, s[0] + 8.0, s[1] + 8.0, hud::PX, &(0..q.chars().count()).collect::<Vec<_>>(), 0, usize::MAX, self.field.marks(q, caret));
+            }
+            p.text_px(s[0] + 8.0, s[1] + 8.0, q, [1.0; 4], hud::PX);
         }
         let shown = self.recipe_view.item.filter(|_| self.recipe_view.open);
         for &(id, b) in &l.list {
@@ -2443,7 +2574,8 @@ pub(crate) fn inv_key_acts(code: winit::keyboard::KeyCode, text: Option<&str>, f
             Act::Recipes => Some("recipes".to_string()),
             Act::Uses => Some("uses".to_string()),
             Act::Favourite => Some("favourite".to_string()),
-            _ => None,
+            Act::Sort => Some("sort".to_string()),
+            _ => HOTBAR_KEYS.iter().position(|k| k == a).map(|k| format!("swap:{k}")),
         }).collect(),
     }
 }
@@ -2456,6 +2588,10 @@ fn the_search_takes_the_keys_only_while_focused_and_r_u_a_act_otherwise() {
     assert_eq!(inv_key_acts(K::KeyR, Some("r"), false, false, false, &[Act::Recipes]), ["recipes"]);
     assert_eq!(inv_key_acts(K::KeyU, Some("u"), false, true, false, &[Act::Uses]), ["uses"]);
     assert_eq!(inv_key_acts(K::KeyA, Some("a"), false, false, false, &[Act::Left, Act::Favourite]), ["favourite"]);
+    assert_eq!(inv_key_acts(K::KeyS, Some("s"), false, false, false, &[Act::Back, Act::Sort]), ["sort"]);
+    // a hotbar key over a slot swaps it with that hotbar slot (2026-11-30)
+    assert_eq!(inv_key_acts(K::Digit3, Some("3"), false, false, false, &[Act::Slot3]), ["swap:2"]);
+    assert_eq!(inv_key_acts(K::Digit3, Some("3"), true, false, false, &[Act::Slot3]), ["type:3"], "the search types it");
     assert!(inv_key_acts(K::KeyR, Some("r"), false, false, true, &[Act::Recipes]).is_empty(), "held: no repeat");
     // focused: they type
     assert_eq!(inv_key_acts(K::KeyR, Some("r"), true, false, false, &[Act::Recipes]), ["type:r"]);
@@ -2658,7 +2794,7 @@ const RED: [f32; 4] = [0.5, 0.1, 0.09, 0.9];
 /// Fill (ADR 0140): the moves, (from, to, n) within the ape's slots in order, that lay one make of
 /// `r` in the grid from its top left: first what lies in a cell the pattern does not want there goes back into the
 /// usable slots, then one of a wanted item from them into each pattern cell not holding one already. Also the cells
-/// whose items the slots lack (nothing is moved for them). None when `r` needs the bench and only the 2 x 2 is open.
+/// whose items the slots lack; with any lacking nothing moves at all (the developer, 2026-11-30). None when `r` needs the bench and only the 2 x 2 is open.
 pub(crate) fn fill_plan(slots: &[Slot], r: &Recipe, three: bool) -> Option<(Vec<(usize, usize, u16)>, Vec<usize>)> {
     if r.bench() && !three {
         return None;
@@ -2681,6 +2817,10 @@ pub(crate) fn fill_plan(slots: &[Slot], r: &Recipe, three: bool) -> Option<(Vec<
             _ => lack.push(k),
         }
     }
+    // a piece missing: nothing moved at all, only the lacking cells marked (the developer, 2026-11-30)
+    if !lack.is_empty() {
+        moves.clear();
+    }
     Some((moves, lack))
 }
 
@@ -2702,10 +2842,12 @@ fn fill_lays_a_recipe_from_the_slots_and_marks_what_is_lacking() {
     assert_eq!((s[CRAFT_AT], s[CRAFT_AT + 3], s[CRAFT_AT + 4]), (Some(Stack::new(id("copper pick head"), 1)), Some(Stack::new(id("stick"), 1)), None));
     assert_eq!(items::count(&s, id("flint")), 2);
     assert_eq!(fill_plan(&s, pick, false), Some((vec![], vec![])), "filled already: nothing to move");
-    // no stick: the head goes in, the stick's cell is lacking
+    // no stick: nothing is laid out (not even the head, nor the flint taken out of the grid), the stick's cell is
+    // lacking (the developer, 2026-11-30)
     let mut s = items::ape();
     items::give(&mut s, Stack::new(id("copper pick head"), 1));
-    assert_eq!(fill_plan(&s, pick, false), Some((vec![(0, CRAFT_AT, 1)], vec![3])));
+    s[CRAFT_AT + 4] = Some(Stack::new(id("flint"), 2));
+    assert_eq!(fill_plan(&s, pick, false), Some((vec![], vec![3])));
     // any log for the workbench's two log cells, from two kinds, the flint over them (ADR 0213)
     let mut s = items::ape();
     items::give(&mut s, Stack::new(id("oak log"), 1));

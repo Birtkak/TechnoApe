@@ -1,11 +1,10 @@
-//! The journal's book (docs/design/journal.md, "The book"; draft ADR journal-book): the entries this ape has
-//! noticed or knows, the open questions first, then the known ones by age; the chosen one's page at the right.
-//! What the server told of the journal (`ToClient::Journal`) is kept here; the layout is in named rects so the
-//! visual pass changes the drawing, not the structure.
+//! The journal's book (docs/design/journal.md, "The book"; ADR 0151): every entry, readable from the start (draft ADR
+//! journal-open), by age; the chosen one's page at the right. The server's `ToClient::Journal` changes nothing here; the
+//! layout is in named rects so the visual pass changes the drawing, not the structure.
 use crate::app::App;
 use crate::hud;
 use crate::menu::Menu;
-use engine::journal::{State, JOURNAL};
+use engine::journal::JOURNAL;
 
 const MARGIN: f32 = 24.0;
 const MAX_W: f32 = 1100.0;
@@ -103,10 +102,6 @@ pub(crate) struct Line {
 /// The journal as this client knows it, and the book's own state (not saved).
 #[derive(Default)]
 pub(crate) struct Book {
-    /// Each entry's state as the server last told; None before its first message.
-    pub states: Option<Vec<State>>,
-    /// Entries that changed since the first message and have not been chosen since.
-    pub marked: Vec<bool>,
     pub sel: Option<usize>,
     /// How far the list and the page were scrolled; read through `Book::scrolls`, which holds them to what
     /// there is to scroll now.
@@ -166,48 +161,9 @@ fn age_head(age: &str) -> String {
 }
 
 impl Book {
-    pub fn state(&self, k: usize) -> State {
-        self.states.as_ref().and_then(|s| s.get(k).copied()).unwrap_or_default()
-    }
-
-    /// A `Journal` message: the states it names, and the chat's lines for it, a question noticed and an entry
-    /// learned. The first message is the journal the ape joined with: no lines, no marks. The entry open on the
-    /// page is not marked (it is in view); one become unknown is shown no more, so it is chosen no more.
-    pub fn take(&mut self, v: &[(String, State)]) -> Vec<String> {
-        let first = self.states.is_none();
-        let n = JOURNAL.entries.len();
-        let states = self.states.get_or_insert_with(|| vec![State::Unknown; n]);
-        self.marked.resize(n, false);
-        let mut lines = Vec::new();
-        for (name, s) in v {
-            let Some(k) = JOURNAL.index(name) else { continue };
-            states[k] = *s;
-            let e = &JOURNAL.entries[k];
-            if *s == State::Unknown && self.sel == Some(k) {
-                (self.sel, self.page_scroll) = (None, 0);
-            }
-            if first {
-                continue;
-            }
-            self.marked[k] = *s != State::Unknown && self.sel != Some(k);
-            match s {
-                State::Noticed => lines.push(format!("Journal: {}", e.question)),
-                State::Known => lines.push(format!("Journal: learned {}", e.title.to_lowercase())),
-                State::Unknown => {}
-            }
-        }
-        lines
-    }
-
-    /// The list: the open questions (noticed) first, then the known entries under their ages, each group in
-    /// the file's order; an unknown entry is not there, and a group with none shown has no heading.
+    /// The list: every entry under its age's heading, each group in the file's order.
     pub fn rows(&self) -> Vec<Row> {
         let mut rows = Vec::new();
-        let noticed: Vec<usize> = (0..JOURNAL.entries.len()).filter(|&k| self.state(k) == State::Noticed).collect();
-        if !noticed.is_empty() {
-            rows.push(Row::Head("OPEN QUESTIONS".into()));
-            rows.extend(noticed.into_iter().map(Row::Entry));
-        }
         let mut ages: Vec<&str> = Vec::new();
         for e in &JOURNAL.entries {
             if !ages.contains(&e.age.as_str()) {
@@ -215,48 +171,33 @@ impl Book {
             }
         }
         for a in ages {
-            let known: Vec<usize> = (0..JOURNAL.entries.len()).filter(|&k| JOURNAL.entries[k].age == a && self.state(k) == State::Known).collect();
-            if !known.is_empty() {
-                rows.push(Row::Head(age_head(a)));
-                rows.extend(known.into_iter().map(Row::Entry));
-            }
+            rows.push(Row::Head(age_head(a)));
+            rows.extend((0..JOURNAL.entries.len()).filter(|&k| JOURNAL.entries[k].age == a).map(Row::Entry));
         }
         rows
     }
 
-    /// A list row's text: a known entry's title, a noticed one's question, cut to `cols`.
+    /// A list row's text: an entry's title, cut to `cols`.
     pub fn row_text(&self, r: &Row, cols: usize) -> String {
         match r {
             Row::Head(h) => fit(h, cols),
-            Row::Entry(k) => {
-                let e = &JOURNAL.entries[*k];
-                fit(if self.state(*k) == State::Known { &e.title } else { &e.question }, cols)
-            }
+            Row::Entry(k) => fit(&JOURNAL.entries[*k].title, cols),
         }
     }
 
-    /// The chosen entry's page, fitted to the layout: its title (a known entry's; cut to the head's room) and its
-    /// lines: a known one its text and leads (the entries it points at that are noticed or known), a noticed one
-    /// its question alone; with none chosen, a line that says what to do (or that nothing is noticed yet).
+    /// The chosen entry's page, fitted to the layout: its title (cut to the head's room) and its lines, its text
+    /// and leads (the entries it points at); with none chosen, a line that says what to do.
     pub fn page(&self, l: &Layout) -> (Option<String>, Vec<Line>) {
         let body = |s: &str| wrap(s, l.cols).into_iter().map(|t| Line { text: t, lead: None }).collect::<Vec<_>>();
-        let Some(k) = self.sel.filter(|&k| self.state(k) != State::Unknown) else {
-            let s = if self.rows().is_empty() { "Nothing noticed yet. What you look at and pick up raises questions here." } else { "Choose an entry on the left." };
-            return (None, body(s));
+        let Some(e) = self.sel.and_then(|k| JOURNAL.entries.get(k)) else {
+            return (None, body("Choose an entry on the left."));
         };
-        let e = &JOURNAL.entries[k];
-        if self.state(k) == State::Noticed {
-            return (None, body(&e.question));
-        }
         let mut v = body(&e.text);
-        let leads: Vec<usize> = e.points_at.iter().copied().filter(|&p| self.state(p) != State::Unknown).collect();
-        if !leads.is_empty() {
+        if !e.points_at.is_empty() {
             v.push(Line { text: String::new(), lead: None });
             v.push(Line { text: "LEADS TO".into(), lead: None });
-            for p in leads {
-                let t = &JOURNAL.entries[p];
-                let what = if self.state(p) == State::Known { &t.title } else { &t.question };
-                v.push(Line { text: fit(&format!("> {what}"), l.cols), lead: Some(p) });
+            for &p in &e.points_at {
+                v.push(Line { text: fit(&format!("> {}", JOURNAL.entries[p].title), l.cols), lead: Some(p) });
             }
         }
         (Some(fit(&e.title, l.head_cols)), v)
@@ -268,13 +209,10 @@ impl Book {
         (self.list_scroll.min(self.rows().len().saturating_sub(l.rows)), self.page_scroll.min(self.page(l).1.len().saturating_sub(l.lines)))
     }
 
-    /// Chooses entry k: its page from the top, its mark gone.
+    /// Chooses entry k: its page from the top.
     pub fn select(&mut self, k: usize) {
         self.sel = Some(k);
         self.page_scroll = 0;
-        if let Some(m) = self.marked.get_mut(k) {
-            *m = false;
-        }
     }
 
     /// The entry a click at `at` chooses: a row of the list in view, or a lead on the page in view.
@@ -341,9 +279,7 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint) {
     let [x, y, w, h] = l.panel;
     let cyan = hud::CYAN;
     let dim = [0.55, 0.61, 0.70, 0.9];
-    let amber = [1.0, 0.76, 0.40, 1.0];
     let faint = |c: [f32; 4], a: f32| [c[0], c[1], c[2], a];
-    let asks = |k: usize| b.state(k) != State::Known;
     p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.01, 0.03, 0.35], 0);
     hud::cut(p, x, y, w, h, [hud::PANEL[0], hud::PANEL[1], hud::PANEL[2], 1.0]);
     hud::glass(p, x, y, w, h);
@@ -360,22 +296,16 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint) {
         let text = b.row_text(r, l.row_cols);
         match r {
             Row::Head(_) => {
-                // the questions' heading is the first row there is; every heading sits on a hairline
-                let c = if rows.iter().position(|x| x == r) == Some(0) && rows.iter().any(|x| matches!(x, Row::Entry(k) if asks(*k))) { amber } else { cyan };
-                p.rect(at[0], at[1] + at[3] - 3.0, at[2], 1.0, faint(c, 0.28), 0);
-                p.text_px(at[0], ty(at, TEXT) - 1.0, &text, faint(c, 0.85), TEXT);
+                // every heading sits on a hairline
+                p.rect(at[0], at[1] + at[3] - 3.0, at[2], 1.0, faint(cyan, 0.28), 0);
+                p.text_px(at[0], ty(at, TEXT) - 1.0, &text, faint(cyan, 0.85), TEXT);
             }
             Row::Entry(k) => {
                 if b.sel == Some(*k) {
-                    let c = if asks(*k) { amber } else { cyan };
-                    p.rect(at[0], at[1], at[2], at[3], faint(c, 0.16), 0);
-                    p.rect(at[0], at[1], 3.0, at[3], c, 0);
+                    p.rect(at[0], at[1], at[2], at[3], faint(cyan, 0.16), 0);
+                    p.rect(at[0], at[1], 3.0, at[3], cyan, 0);
                 }
-                if b.marked.get(*k).copied().unwrap_or(false) {
-                    p.rect(at[0] + 7.0, at[1] + at[3] / 2.0 - 3.0, 6.0, 6.0, amber, 0);
-                }
-                let c = if asks(*k) { faint(amber, 0.92) } else { [1.0; 4] };
-                p.text_px(at[0] + MARK_W, ty(at, TEXT), &text, c, TEXT);
+                p.text_px(at[0] + MARK_W, ty(at, TEXT), &text, [1.0; 4], TEXT);
             }
         }
     }
@@ -394,8 +324,7 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint) {
     }
     for (i, line) in lines.iter().skip(ps).take(l.lines).enumerate() {
         let at = l.line(i);
-        let question = title.is_none() && b.sel.is_some_and(asks);
-        let c = if line.lead.is_some() { cyan } else if question { amber } else if line.text == "LEADS TO" { faint(cyan, 0.6) } else { [0.9, 0.92, 0.95, 1.0] };
+        let c = if line.lead.is_some() { cyan } else if line.text == "LEADS TO" { faint(cyan, 0.6) } else { [0.9, 0.92, 0.95, 1.0] };
         p.text_px(at[0], ty(at, TEXT), &line.text, c, TEXT);
     }
     bar(p, l.body, ps, l.lines, lines.len());
@@ -405,13 +334,6 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use State::*;
-
-    fn book(set: &[(&str, State)]) -> Book {
-        let mut b = Book::default();
-        b.take(&set.iter().map(|(n, s)| (n.to_string(), *s)).collect::<Vec<_>>());
-        b
-    }
 
     fn k(name: &str) -> usize {
         JOURNAL.index(name).unwrap()
@@ -447,39 +369,32 @@ mod tests {
         assert_eq!(layout(1280.0, 720.0).panel[2], MAX_W, "at 1280 x 720 too");
     }
 
-    /// What is listed: unknown entries not at all (no heading, no gap), noticed ones under the open questions by
-    /// their question, known ones under their age by their title; a new ape's book is empty.
+    /// Every entry is listed from the start (draft ADR journal-open), by title under its age; nothing is a question.
     #[test]
-    fn the_list_holds_only_what_the_ape_has_noticed_or_knows() {
-        assert!(book(&[]).rows().is_empty(), "a new ape: nothing listed");
-        let b = book(&[("flint", Known), ("hand-axe", Noticed)]);
-        assert_eq!(b.rows(), [Row::Head("OPEN QUESTIONS".into()), Row::Entry(k("hand-axe")), Row::Head("THE STEAM AGE".into()), Row::Entry(k("flint"))]);
+    fn every_entry_is_listed_from_the_start() {
+        let b = Book::default();
+        let rows = b.rows();
+        assert_eq!(rows[0], Row::Head("THE STEAM AGE".into()));
+        assert_eq!(rows.iter().filter(|r| matches!(r, Row::Entry(_))).count(), JOURNAL.entries.len());
         assert_eq!(b.row_text(&Row::Entry(k("flint")), 40), "Flint");
-        assert_eq!(b.row_text(&Row::Entry(k("hand-axe")), 40), "Struck the right way, could a flint ho..");
-        let b = book(&[("clay", Known)]);
-        assert_eq!(b.rows(), [Row::Head("THE STEAM AGE".into()), Row::Entry(k("clay"))], "no open questions: no heading");
+        assert!(!rows.contains(&Row::Head("OPEN QUESTIONS".into())));
     }
 
-    /// A page: a known entry's title, text and leads to noticed or known entries only; a noticed one its
-    /// question and nothing more; none chosen, a line that says what to do.
+    /// A page: the entry's title, text and a lead to every entry it points at; none chosen, a line that says
+    /// what to do.
     #[test]
-    fn a_page_shows_what_its_state_allows() {
+    fn a_page_shows_its_text_and_every_lead() {
         let l = layout(1280.0, 720.0);
-        let mut b = book(&[("clay", Known), ("copper", Noticed)]);
+        let mut b = Book::default();
         assert!(texts(&b.page(&l).1).starts_with("Choose an entry"));
         b.select(k("clay"));
         let (title, page) = b.page(&l);
         assert_eq!(title.as_deref(), Some("Clay"));
         assert!(texts(&page).contains("Clay is soft when wet"), "{page:?}");
-        assert!(page.iter().all(|x| x.lead.is_none()), "the crucible it points at is unknown: no lead");
-        let mut b = book(&[("flint", Known), ("hand-axe", Noticed), ("crucible", Noticed)]);
         b.select(k("flint"));
-        let leads: Vec<usize> = b.page(&l).1.iter().filter_map(|x| x.lead).collect();
-        assert_eq!(leads, [k("hand-axe")], "a lead to the noticed hand axe");
-        b.select(k("hand-axe"));
-        let (title, page) = b.page(&l);
-        assert_eq!((title, texts(&page)), (None, JOURNAL.entries[k("hand-axe")].question.clone()), "a noticed entry: its question alone");
-        assert!(texts(&book(&[]).page(&l).1).starts_with("Nothing noticed yet"));
+        let (_, page) = b.page(&l);
+        let leads: Vec<usize> = page.iter().filter_map(|x| x.lead).collect();
+        assert_eq!(leads, JOURNAL.entries[k("flint")].points_at, "every lead, known or not before");
         for line in page {
             assert!(line.text.chars().count() <= l.cols, "wrapped to the page: {line:?}");
         }
@@ -496,27 +411,21 @@ mod tests {
     }
 
     /// Choosing: a click on a row chooses its entry, a click on a heading nothing; a click on a lead chooses
-    /// the entry it leads to; the changed mark is set by a change after the first message, not on the entry
-    /// open on the page, and goes when chosen.
+    /// the entry it leads to.
     #[test]
-    fn a_click_chooses_and_the_mark_goes_when_chosen() {
+    fn a_click_chooses() {
         let l = layout(1280.0, 720.0);
-        let mut b = book(&[("flint", Known)]);
-        assert!(b.marked.iter().all(|m| !m), "the journal it joined with is not marked");
-        assert_eq!(b.take(&[("hand-axe".into(), Noticed)]), ["Journal: Struck the right way, could a flint hold an edge?"]);
-        assert!(b.marked[k("hand-axe")] && !b.marked[k("flint")]);
+        let mut b = Book::default();
         let mid = |r: [f32; 4]| (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
         assert_eq!(b.hit(&l, mid(l.row(0))), None, "a heading");
-        assert_eq!(b.hit(&l, mid(l.row(1))), Some(k("hand-axe")));
+        let first = match b.rows()[1] {
+            Row::Entry(k) => k,
+            _ => unreachable!(),
+        };
+        assert_eq!(b.hit(&l, mid(l.row(1))), Some(first));
         b.select(k("flint"));
         let lead = b.page(&l).1.iter().position(|x| x.lead.is_some()).unwrap();
-        assert_eq!(b.hit(&l, mid(l.line(lead))), Some(k("hand-axe")), "a lead");
-        assert!(b.marked[k("hand-axe")], "not chosen yet");
-        b.select(k("hand-axe"));
-        assert!(!b.marked[k("hand-axe")], "chosen: unmarked");
-        // a change to the entry open on the page: in view, so not marked
-        b.take(&[("hand-axe".into(), Known)]);
-        assert!(!b.marked[k("hand-axe")], "the open entry is not marked");
+        assert_eq!(b.hit(&l, mid(l.line(lead))), Some(JOURNAL.entries[k("flint")].points_at[0]), "a lead");
     }
 
     /// Scrolling: a list longer than its room scrolls under the pointer to its last row and no further; a page
@@ -524,8 +433,7 @@ mod tests {
     #[test]
     fn the_list_and_the_page_scroll_as_far_as_they_run_over() {
         let mut l = layout(1280.0, 720.0);
-        let all: Vec<(&str, State)> = JOURNAL.entries.iter().map(|e| (e.name.as_str(), Known)).collect();
-        let mut b = book(&all);
+        let mut b = Book::default();
         let n = b.rows().len();
         l.rows = 3;
         let over_list = (l.list[0] + 5.0, l.list[1] + 5.0);
@@ -543,34 +451,11 @@ mod tests {
         assert_eq!(b.scrolls(&l).0, 0, "the list did not move");
     }
 
-    /// The journal shrinking under an open book (the review of draft journal-book): the list scrolled to its end
-    /// shows rows again when entries go, and the page scrolled down shows its lines again when the chosen entry
-    /// is lowered to unknown (none chosen then) or when the selection changes.
-    #[test]
-    fn a_journal_that_shrinks_under_the_open_book_leaves_nothing_scrolled_past_its_end() {
-        let mut l = layout(1280.0, 720.0);
-        let all: Vec<(&str, State)> = JOURNAL.entries.iter().map(|e| (e.name.as_str(), Known)).collect();
-        let mut b = book(&all);
-        (l.rows, l.lines) = (3, 2);
-        b.scroll(&l, (l.list[0] + 5.0, l.list[1] + 5.0), 100);
-        b.select(k("copper"));
-        b.scroll(&l, (l.body[0] + 5.0, l.body[1] + 5.0), 100);
-        assert!(b.scrolls(&l).0 > 0 && b.scrolls(&l).1 > 0);
-        let gone: Vec<(String, State)> = JOURNAL.entries.iter().filter(|e| e.name != "flint").map(|e| (e.name.clone(), Unknown)).collect();
-        b.take(&gone);
-        assert_eq!(b.rows().len(), 2, "a heading and flint");
-        assert_eq!(b.scrolls(&l), (0, 0), "the list from its top; copper unknown, the page from its top");
-        assert_eq!(b.sel, None, "copper is chosen no more");
-        let mid = |r: [f32; 4]| (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
-        assert_eq!(b.hit(&l, mid(l.row(1))), Some(k("flint")), "the row in view is the one clicked");
-    }
-
     /// The open book's cost on the frame thread: every entry known, copper's page chosen, drawn at 1920 x 1080
     /// (the rects it makes and the time); `--profile play` for the number.
     #[test]
     fn the_open_book_costs_little_a_frame() {
-        let all: Vec<(&str, State)> = JOURNAL.entries.iter().map(|e| (e.name.as_str(), Known)).collect();
-        let mut b = book(&all);
+        let mut b = Book::default();
         b.select(k("copper"));
         let l = layout(1920.0, 1080.0);
         let n = 1000;

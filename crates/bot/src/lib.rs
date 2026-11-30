@@ -13,6 +13,7 @@
 //!   slots               report every slot held  move a b n         n from slot a to slot b
 //!   drop a n            throw n from slot a     take dx dy dz k a n  n from slot k of the pile there to a
 //!   put a dx dy dz k n  n from slot a to slot k of the pile there  grab item a n  creative's grid: n into a
+//!   sort                the pack's rows merged and in the item list's order, as the inventory's Sort
 //! Tools (ADR 0110): `hold k` takes hotbar slot k in hand (a survival dig uses its tool); `strike dx dy dz` strikes
 //! what is in hand on that block (the place button: a light with the bow drill, a till with a hoe). `slots` gives a tool's digs left too.
 //! Prospecting (ADR 0138): `prospect dx dy dz` strikes the prospecting tool in hand on
@@ -28,8 +29,9 @@
 //! of a pile's; `cast dx dy dz name` chooses its cast's shape by any row of it (`cast dx dy dz` alone none); `furnace` reports the open one: slots, heat, fire and work.
 //! Sprint (ADR 0118): `sprint on` makes every walk after it a sprint, `sprint off` a walk again. A walk looks at
 //! its target, so in water a sprint swims to it, down or up as well (a dive, a lake's crossing at the surface).
-//! Thirst (ADR 0145, docs/design/needs.md): `drink dx dy dz` holds the use button on the water there for 2.5 s (fresh water
-//! fills the bar, the sea's does nothing); `report` gives `vitals` as [health, hunger, thirst, breath] (breath:
+//! Crouch (ADR 0307): `crouch on` makes every walk after it a crouch (slower; an edge over half a
+//! block high holds it, and it does not jump at what stops it), `crouch off` a walk again.
+//! Needs (docs/design/needs.md): `report` gives `vitals` as [health, hunger, breath] (breath:
 //! draft breath, full in air). Death's cost (draft): `report` gives `death` and `home`, the centres of its death
 //! pile's cell and its sleeping place (null without); `use dx dy dz` on a bed of leaves beside a torch claims it.
 use engine::edit::Shape;
@@ -60,6 +62,8 @@ pub enum Cmd {
     /// creative's grid (an item by name).
     Slots,
     Shift(u16, u16, u16),
+    /// Sort the pack's rows as the inventory's Sort does (`items::sort_moves`).
+    Sort,
     Drop(u16, u16),
     Take(DVec3, u16, u16, u16),
     Put(u16, DVec3, u16, u16),
@@ -83,20 +87,18 @@ pub enum Cmd {
     Furnace,
     /// Walks from now on sprint, or not (ADR 0118).
     Sprint(bool),
-    /// Drink from the water at this offset, held for `DRINK_S`.
-    Drink(DVec3),
+    /// Walks from now on crouch, or not (ADR 0307): slower, and an edge holds them.
+    Crouch(bool),
     /// Eat one of the food in hand (ADR 0210).
     Eat,
     /// Hit the nearest animal (ADR 0211), wherever it is: the server judges the reach.
     Hit,
-    /// Look at the middle of the block at this offset from the feet, until the next walk (the server's
-    /// journal reads the look, draft ADR journal-data).
+    /// Look at the middle of the block at this offset from the feet, until the next walk (sent as the
+    /// player's look; nothing reads it for the journal any more, draft ADR journal-open).
     Look(DVec3),
     Quit,
 }
 
-/// A bot's drink is held this long: a little over the two seconds that fill thirst.
-const DRINK_S: f64 = 2.5;
 
 /// Parses one command; `None` for an empty line or a comment, an error message for a bad one.
 pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
@@ -117,6 +119,7 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
         "say" => Cmd::Say(w[1..].join(" ")),
         "slots" => Cmd::Slots,
         "move" => Cmd::Shift(num(1)? as u16, num(2)? as u16, num(3)? as u16),
+        "sort" => Cmd::Sort,
         "drop" => Cmd::Drop(num(1)? as u16, num(2)? as u16),
         "take" => Cmd::Take(v()?, num(4)? as u16, num(5)? as u16, num(6)? as u16),
         "put" => Cmd::Put(num(1)? as u16, DVec3::new(num(2)?, num(3)?, num(4)?), num(5)? as u16, num(6)? as u16),
@@ -137,7 +140,6 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
         "close" => Cmd::Close,
         "cast" => Cmd::Cast(v()?, (w.len() > 4).then(|| w[4..].join(" "))),
         "furnace" => Cmd::Furnace,
-        "drink" => Cmd::Drink(v()?),
         "eat" => Cmd::Eat,
         "hit" => Cmd::Hit,
         "look" => Cmd::Look(v()?),
@@ -145,6 +147,11 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
             Some("on") => Cmd::Sprint(true),
             Some("off") => Cmd::Sprint(false),
             _ => return Err(format!("sprint on or off in '{line}'")),
+        },
+        "crouch" => match w.get(1).copied() {
+            Some("on") => Cmd::Crouch(true),
+            Some("off") => Cmd::Crouch(false),
+            _ => return Err(format!("crouch on or off in '{line}'")),
         },
         "quit" => Cmd::Quit,
         _ => return Err(format!("unknown command '{}'", w[0])),
@@ -196,6 +203,8 @@ pub struct Bot {
     hand: u8,
     /// Its walks sprint (`sprint on`).
     sprint: bool,
+    /// Its walks crouch (`crouch on`).
+    crouch: bool,
     /// A prospecting strike's answer awaited until that tick.
     asking: Option<u64>,
     /// The last prospecting answer's way, degrees east of north (`follow`).
@@ -205,12 +214,10 @@ pub struct Bot {
     pub animals: std::collections::BTreeMap<u32, engine::net::Animal>,
     /// The furnace whose window is open, as the server last sent it.
     pub furnace: Option<(engine::world::Block, engine::furnace::Furnace)>,
-    /// Health, hunger and thirst as the server last sent them.
-    pub vitals: (u8, u8, u8, u8),
+    /// Health, hunger and breath as the server last sent them.
+    pub vitals: (u8, u8, u8),
     /// Its death mark and sleeping place as the server last sent them (draft death's cost).
     pub marks: (Option<engine::world::Block>, Option<engine::world::Block>),
-    /// A drink held until that tick.
-    drinking: Option<u64>,
     /// Its journal's entries not unknown, as the server last told them (draft ADR journal-data).
     pub journal: std::collections::BTreeMap<String, engine::journal::State>,
     /// What it shares with the bots of its driver (`Shared`), and the welcome it had (`Welcome`'s seed, bodies,
@@ -266,7 +273,7 @@ impl Bot {
     /// A bot sharing its world's bodies with the others of `shared` (one driver's bots)
     pub fn sharing(name: &str, link: Link<ToServer, ToClient>, shared: &Shared) -> Bot {
         link.send(ToServer::Hello { name: name.to_string() });
-        Bot { name: name.into(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, asking: None, way: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20, 20), marks: (None, None), drinking: None, journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new(), look: None, near: 0 }
+        Bot { name: name.into(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, crouch: false, asking: None, way: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20), marks: (None, None), journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new(), look: None, near: 0 }
     }
 
     /// The tick `s` seconds of the server's time from now.
@@ -365,8 +372,8 @@ impl Bot {
                 Recv::Msg(ToClient::Digging { .. } | ToClient::Map { .. } | ToClient::Piles(_) | ToClient::Taken(_)) => {}
                 // a bot that dies respawns at once (ADR 0040); it builds in creative, so only a switch to
                 // survival can get it there
-                Recv::Msg(ToClient::Vitals { health, hunger, thirst, breath, dead, .. }) => {
-                    self.vitals = (health, hunger, thirst, breath);
+                Recv::Msg(ToClient::Vitals { health, hunger, breath, dead, .. }) => {
+                    self.vitals = (health, hunger, breath);
                     if dead.is_some() {
                         self.link.send(ToServer::Respawn);
                     }
@@ -490,10 +497,6 @@ impl Bot {
             self.link.send(ToServer::Dig(None));
             self.digging = None;
         }
-        if self.drinking.is_some_and(|u| self.ticks >= u) {
-            self.link.send(ToServer::Drink(None));
-            self.drinking = None;
-        }
         if let Some((t, deadline)) = self.target {
             let up = phys::up(w, self.pos);
             let d = (t - self.pos).reject_from(up);
@@ -508,9 +511,9 @@ impl Bot {
                 self.target = None;
                 self.link.send(ToServer::Input(Input::default()));
             } else {
-                // jump when the last tick brought it no closer: a ledge is in the way
-                let jump = dist > self.last_dist - 0.02;
-                self.link.send(ToServer::input(Input { mv: [1.0, 0.0], jump, fwd: (d / dist).as_vec3().to_array(), pitch, sprint: self.sprint, ..Default::default() }));
+                // jump when the last tick brought it no closer: a ledge is in the way (not crouched: an edge held it)
+                let jump = !self.crouch && dist > self.last_dist - 0.02;
+                self.link.send(ToServer::input(Input { mv: [1.0, 0.0], jump, fwd: (d / dist).as_vec3().to_array(), pitch, sprint: self.sprint, down: self.crouch, ..Default::default() }));
             }
             self.last_dist = dist;
         }
@@ -519,7 +522,7 @@ impl Bot {
 
     /// True while a walk or wait is still going, so the next command has to hold.
     pub fn busy(&self) -> bool {
-        self.target.is_some() || self.digging.is_some() || self.drinking.is_some() || self.asking.is_some_and(|u| self.ticks < u) || self.idle_until.is_some_and(|u| self.ticks < u)
+        self.target.is_some() || self.digging.is_some() || self.asking.is_some_and(|u| self.ticks < u) || self.idle_until.is_some_and(|u| self.ticks < u)
     }
 
     /// Runs one command; the JSON line it produces, if any. Quit is the caller's to notice.
@@ -569,16 +572,13 @@ impl Bot {
                 self.asking = Some(self.after(2.0));
             }
             Cmd::Sprint(on) => self.sprint = *on,
+            Cmd::Crouch(on) => self.crouch = *on,
             Cmd::Eat => self.link.send(ToServer::Eat),
             Cmd::Hit => {
                 let me = self.feet();
                 if let Some(a) = self.animals.values().min_by(|x, y| (DVec3::from_array(x.pos) - me).length().total_cmp(&(DVec3::from_array(y.pos) - me).length())) {
                     self.link.send(ToServer::Hit(a.id));
                 }
-            }
-            Cmd::Drink(d) => {
-                self.link.send(ToServer::Drink(Some(w.block_at(self.feet() + *d))));
-                self.drinking = Some(self.after(DRINK_S));
             }
             // the recipe the cells hold as this bot has them (the 3 x 3: the server judges whether a bench is open)
             Cmd::Craft(n) => {
@@ -614,7 +614,7 @@ impl Bot {
             }
             Cmd::Report => {
                 return Some(format!(
-                    "{{\"bot\":\"{}\",\"t\":{:.2},\"pos\":[{:.2},{:.2},{:.2}],\"players\":{},\"edits_applied\":{},\"refused\":{},\"vitals\":[{},{},{},{}],\"death\":{},\"home\":{},\"air\":{},\"felt\":{:.2},\"animals\":{},\"journal\":{{{}}},\"spectator\":{},\"look\":{},\"near\":{}}}",
+                    "{{\"bot\":\"{}\",\"t\":{:.2},\"pos\":[{:.2},{:.2},{:.2}],\"players\":{},\"edits_applied\":{},\"refused\":{},\"vitals\":[{},{},{}],\"death\":{},\"home\":{},\"air\":{},\"felt\":{:.2},\"animals\":{},\"journal\":{{{}}},\"spectator\":{},\"look\":{},\"near\":{}}}",
                     self.name,
                     self.start.elapsed().as_secs_f64(),
                     self.pos.x,
@@ -626,7 +626,6 @@ impl Bot {
                     self.vitals.0,
                     self.vitals.1,
                     self.vitals.2,
-                    self.vitals.3,
                     self.mark_json(self.marks.0),
                     self.mark_json(self.marks.1),
                     self.air.map_or("null".into(), |a| format!("{{\"temp\":{:.2},\"rain_mm_h\":{:.3},\"cover\":{:.2},\"wind\":[{:.2},{:.2}]}}", a.temp, a.rain, a.cover, a.wind[0], a.wind[1])),
@@ -679,6 +678,12 @@ impl Bot {
                 };
                 self.seq += 1;
                 self.link.send(ToServer::Items { seq: self.seq, from, to, n });
+            }
+            Cmd::Sort => {
+                for (a, b, n) in engine::items::sort_moves(&self.slots) {
+                    self.seq += 1;
+                    self.link.send(ToServer::Items { seq: self.seq, from: (Holder::Ape, a as u16), to: (Holder::Ape, b as u16), n });
+                }
             }
             Cmd::Quit => {}
         }
@@ -841,8 +846,11 @@ mod tests {
         assert_eq!(items[3], Cmd::Take(DVec3::new(0.0, -0.5, 1.0), 2, 5, 6));
         assert_eq!(items[5], Cmd::Grab(engine::blocks::BLOCKS.id("blue lamp"), 2, 64));
         assert!(parse("grab nothing 1 2").is_err());
+        assert_eq!(parse("sort"), Ok(Some(Cmd::Sort)));
         assert!(parse("fly 1 2 3").is_err());
         assert_eq!((parse("sprint on"), parse("sprint off")), (Ok(Some(Cmd::Sprint(true))), Ok(Some(Cmd::Sprint(false)))));
+        assert_eq!((parse("crouch on"), parse("crouch off")), (Ok(Some(Cmd::Crouch(true))), Ok(Some(Cmd::Crouch(false)))));
+        assert!(parse("crouch").is_err());
         assert!(parse("sprint").is_err());
         assert!(parse("walk 1 x 3").is_err());
     }
@@ -911,41 +919,6 @@ mod tests {
         assert!(wout[2].contains("\"players\":2") && wout[2].contains("\"edits_applied\":2"), "{wout:?}");
     }
 
-    /// Thirst through the protocol (ADR 0145): a survival bot made thirsty drinks from a pond poured
-    /// into a pit beside the spawn and its report shows the bar full again.
-    #[test]
-    fn a_thirsty_bot_drinks_from_a_pond_and_reports_its_thirst() {
-        let h = World::new(256, 32, 1).bodies[0].height(DVec3::Y);
-        let (tx, rx) = channel();
-        std::thread::spawn(move || {
-            let mut s = Server::new(256, 32, 1, rx);
-            // a pit 3 x 3 and two deep, its middle 2.5 m along +x from the pole, filled by hand
-            let w = &mut s.world;
-            let mid = w.air_over_ground(0, (DVec3::Y * h + DVec3::X * 2.5).normalize());
-            for (di, dj, dz) in (-1..=1).flat_map(|i| (-1..=1).flat_map(move |j| [(i, j, 1), (i, j, 2)])) {
-                let c = engine::world::Block { pos: mid.pos + glam::IVec3::new(di, dj, -dz), ..mid };
-                w.set_block(c, 0);
-                w.regap(c);
-            }
-            for (di, dj) in (-1..=1).flat_map(|i| (-1..=1).map(move |j| (i, j))) {
-                let c = engine::world::Block { pos: mid.pos + glam::IVec3::new(di, dj, -2), ..mid };
-                let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-                water.pour(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(c), c.pos.z, 2 * engine::liquid::U);
-            }
-            s.run(TICK_HZ, &std::sync::atomic::AtomicBool::new(false))
-        });
-        let (c, sv) = local();
-        tx.send(sv).unwrap();
-        let mut bot = Bot::new("drinker", c);
-        let mut out = Vec::new();
-        let script = format!("spawn 0 {h} 0; say /playmode survival; walk 0 0 0; wait 1; say /thirst 2; wait 0.3; report; drink 2.5 -1.5 0; wait 0.2; report");
-        bot.run(parse_script(&script).unwrap(), None, |l| out.push(l));
-        let reports: Vec<&String> = out.iter().filter(|l| l.contains("\"vitals\"")).collect();
-        assert_eq!(reports.len(), 2, "{out:?}");
-        assert!(reports[0].contains("\"vitals\":[20,20,2,20]"), "thirsty first: {}", reports[0]);
-        assert!(reports[1].contains("\"vitals\":[20,20,20,20]"), "full after the drink: {}", reports[1]);
-    }
-
     /// Breath through the protocol (draft breath): a survival bot on the sea bed loses its breath in 30 s and
     /// then health; walked out onto the land its breath is back in 2 s.
     #[test]
@@ -971,9 +944,9 @@ mod tests {
         let vitals = |l: &str| -> Vec<u8> { l.split("\"vitals\":[").nth(1).unwrap().split(']').next().unwrap().split(',').map(|x| x.parse().unwrap()).collect() };
         let r: Vec<Vec<u8>> = out.iter().filter(|l| l.contains("\"vitals\"")).map(|l| vitals(l)).collect();
         assert_eq!(r.len(), 2, "{out:?}");
-        assert!(r[0][3] == 0 && r[0][0] < 20, "under: no breath, health going: {:?}", r[0]);
+        assert!(r[0][2] == 0 && r[0][0] < 20, "under: no breath, health going: {:?}", r[0]);
         // (a point may still go in the tick between the report and the teleport)
-        assert!(r[1][3] == 20 && r[1][0] + 1 >= r[0][0], "out: the breath back, no more health gone: {:?} {:?}", r[0], r[1]);
+        assert!(r[1][2] == 20 && r[1][0] + 1 >= r[0][0], "out: the breath back, no more health gone: {:?} {:?}", r[0], r[1]);
     }
 
     /// Flint by script (ADR 0097): a survival bot digs a generated gravel cell that holds a flint, holding the dig
@@ -1008,11 +981,10 @@ mod tests {
         assert!(line.contains("\"flint\",1") && line.contains("\"gravel\",1"), "{line} ({} refused)", bot.refused);
     }
 
-    /// The journal by script (draft ADR journal-data): a survival bot given a flint reports flint known and the
-    /// hand axe and workbench it points at noticed; one that looks at clay a metre beside it reports clay noticed, and not
-    /// before it looked.
+    /// The journal by script (ADR 0150, draft ADR journal-open): a survival bot knows every entry from its first report, before it
+    /// holds or looks at anything, and holding flint or looking at clay changes nothing.
     #[test]
-    fn a_survival_bot_learns_flint_by_having_it_and_notices_clay_by_looking() {
+    fn a_survival_bot_knows_every_entry_from_the_start() {
         let (tx, rx) = channel();
         std::thread::spawn(move || Server::new(256, 32, 1, rx).run(TICK_HZ, &std::sync::atomic::AtomicBool::new(false)));
         let (c, s) = local();
@@ -1022,12 +994,15 @@ mod tests {
         let h = w.bodies[0].height(DVec3::Y);
         let (d, at) = ("1.0 -0.5 0.25", w.block_at(DVec3::new(1.25, h - 0.5, 0.5)));
         let mut out = Vec::new();
-        let script = format!("wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; report; say /give flint 1; say /place clay {} {} {} {}; wait 1; report; look {d}; wait 1; report", at.face, at.pos.x, at.pos.y, at.pos.z);
+        let script = format!("wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; report; say /give flint 1; say /place clay {} {} {} {}; look {d}; wait 1; report", at.face, at.pos.x, at.pos.y, at.pos.z);
         bot.run(parse_script(&script).unwrap(), None, |l| out.push(l));
         let reports: Vec<&String> = out.iter().filter(|l| l.contains("\"journal\"")).collect();
-        assert!(reports[0].contains("\"journal\":{}"), "{out:?}");
-        assert!(reports[1].contains("\"journal\":{\"flint\":\"known\",\"hand-axe\":\"noticed\",\"workbench\":\"noticed\"}"), "{out:?}");
-        assert!(reports[2].contains("\"journal\":{\"clay\":\"noticed\",\"flint\":\"known\",\"hand-axe\":\"noticed\",\"workbench\":\"noticed\"}"), "{out:?}");
+        for name in ["flint", "hand-axe", "clay", "crucible"] {
+            assert!(reports[0].contains(&format!("\"{name}\":\"known\"")), "{name}: {out:?}");
+        }
+        assert!(!reports[0].contains("noticed") && !reports[0].contains("unknown"), "{out:?}");
+        let journal = |r: &str| r[r.find("\"journal\"").unwrap()..].split('}').next().unwrap().to_string();
+        assert_eq!(journal(reports[0]), journal(reports[1]), "nothing learned by holding or looking");
     }
 
     /// Crafting by script, end to end (ADR 0140, 0213): a survival bot moves two flint over two logs into the 2 x 2 and
@@ -1215,10 +1190,11 @@ mod tests {
     }
 
     /// Sprint by script (ADR 0118): over the same 60 server ticks from the same spawn, a survival bot told to
-    /// sprint covers half as much ground again as one that walks (ticks, not seconds: the review of ADR 0118).
+    /// sprint covers half as much ground again as one that walks (ticks, not seconds: the review of ADR 0118), and
+    /// one told to crouch `phys::CROUCH` of it, sprint or not (ADR 0307).
     #[test]
-    fn a_sprinting_bot_covers_half_as_much_again_in_the_same_ticks() {
-        let covered = |sprint: bool| {
+    fn a_sprinting_bot_covers_half_as_much_again_and_a_crouching_one_less() {
+        let covered = |sprint: bool, crouch: bool| {
             let (tx, rx) = channel();
             let mut s = Server::new(256, 32, 1, rx);
             let (c, sv) = local();
@@ -1233,15 +1209,17 @@ mod tests {
             tick(&mut b, &mut s, 20);
             b.exec(&Cmd::Say("/playmode survival".into()));
             b.exec(&Cmd::Sprint(sprint));
+            b.exec(&Cmd::Crouch(crouch));
             tick(&mut b, &mut s, 40);
             let from = b.pos;
             b.exec(&Cmd::Walk(DVec3::X * 30.0));
             tick(&mut b, &mut s, 60);
             (b.pos - from).reject_from(phys::up(b.world.as_ref().unwrap(), b.pos)).length()
         };
-        let (walk, sprint) = (covered(false), covered(true));
-        eprintln!("60 ticks: walked {walk:.2} m, sprinted {sprint:.2} m");
+        let (walk, sprint, crouch) = (covered(false, false), covered(true, false), covered(true, true));
+        eprintln!("60 ticks: walked {walk:.2} m, sprinted {sprint:.2} m, crouched {crouch:.2} m");
         assert!((sprint / walk - 1.5).abs() < 0.1, "walked {walk:.2} m, sprinted {sprint:.2} m");
+        assert!((crouch / walk - phys::CROUCH).abs() < 0.05, "walked {walk:.2} m, crouched {crouch:.2} m");
     }
 
     /// Swimming by script (ADR 0118): a sprinting bot set down in the sea swims 15 m across it at the stroke's

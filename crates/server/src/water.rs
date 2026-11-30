@@ -344,8 +344,6 @@ impl Server {
             return false;
         }
         let col = World::col(at);
-        // (a drinking container takes no sea: what it holds is drunk, the developer 2026-11-29)
-        let salt = self.world.salt(at);
         let c = &mut self.clients[i];
         let World { bodies, edits, water, sky, time, .. } = &mut self.world;
         let g = engine::world::Solid::at(bodies, edits, sky, *time);
@@ -353,7 +351,9 @@ impl Server {
         // there into the full bucket of that fluid, a full one pours its block out and is empty again
         let k = c.hand as usize;
         let held = c.slots.get(k).copied().flatten().and_then(|s| ITEMS.get(s.item));
-        let ok = match (fill, c.creative) {
+        // a bucket in hand keeps its own rule in creative too (bugs/2026-11-29_15-13-57); creative's tool is the empty hand's
+        let tool = c.creative && !held.is_some_and(|d| d.melts.is_some() || d.full.is_some());
+        let ok = match (fill, tool) {
             (true, false) => {
                 let Some((empty, melts)) = held.and_then(|d| Some((d.id, d.melts?))) else { return false };
                 let Some(kind) = water.kind_at(&g, col, at.pos.z as f64 + 0.5) else { return false };
@@ -364,12 +364,8 @@ impl Server {
                     c.link.send(ToClient::Chat(format!("the {} {why} {}", ITEMS.name(empty), f.name)));
                     return false;
                 };
-                if salt && held.is_some_and(|d| d.drink) {
-                    c.link.send(ToClient::Chat(format!("the {} takes no salt water", ITEMS.name(empty))));
-                    return false;
-                }
                 // up to a block: a shallow cell fills it part way, the units it holds kept as the stack's payload
-                let took = water.scoop_kind(&g, col, at.pos.z, held.and_then(|d| d.holds).unwrap_or(U), kind);
+                let took = water.scoop_kind(&g, col, at.pos.z, U, kind);
                 if took <= 0 {
                     return false;
                 }
@@ -378,8 +374,7 @@ impl Server {
                 *self.item_made.entry(full).or_default() += 1;
                 true
             }
-            // (a water pouch is drunk from, never poured)
-            (false, false) if held.is_some_and(|d| d.full.is_some() && ITEMS.drunk_from(d.id).is_none()) => {
+            (false, false) if held.is_some_and(|d| d.full.is_some()) => {
                 let d = held.unwrap();
                 let (fluid, empty) = d.full.clone().unwrap();
                 let kind = engine::fluids::FLUIDS.now().kind(&fluid).unwrap_or(engine::fluids::WATER);
@@ -408,23 +403,9 @@ impl Server {
                 ok
             }
         };
-        c.inv_dirty |= ok && !c.creative;
+        // a bucket in hand changed its slot, in creative too (the client does not predict the swap)
+        c.inv_dirty |= ok && !tool;
         ok
-    }
-
-    /// Client `i`'s use button held on cell `at` to drink, or let go (`ToServer::Drink`): whether the cell holds
-    /// fresh water is judged here, once a cell, not every step it is held.
-    /// shortcut: water that drains or comes while the button stays on one cell keeps the first verdict
-    pub(super) fn hold_drink(&mut self, i: usize, at: Option<Block>) {
-        if self.clients[i].drink.map(|d| d.0) == at {
-            return;
-        }
-        let w = &self.world;
-        let fresh = |b: Block| {
-            let inside = w.bodies.get(b.body as usize).is_some_and(|d| b.face < 6 && (0..d.n).contains(&b.pos.x) && (0..d.n).contains(&b.pos.y) && (0..d.layers).contains(&b.pos.z));
-            inside && w.water_surface(w.block_centre(b)).is_some() && !w.salt(b)
-        };
-        self.clients[i].drink = at.map(|b| (b, fresh(b)));
     }
 
     /// The trust boundary: a box within the size limits on a face that exists, a known block, every cell

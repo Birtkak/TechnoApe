@@ -174,7 +174,7 @@ are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists every nu
 - A falling block teleports a cell at a time on the client (the edit stream): no smooth motion. [0079, 0106]
 - `run=stand` with `falls=1` sends `fxedit=` cells to the run's server so a filmstrip shows the real fall. [0079]
 - Open: collapse of unsupported builds (slice (c) of fine-cells.md) reuses the falls: an unsupported piece's blocks
-  become falling blocks. Fine cells (ADR 0078) wake through the same `wake` with their own awake set and cap. [0079]
+  become falling blocks. (Material fine cells were dropped: 0303.) [0079]
 
 ## Dormant: slopes, slides, glides (behind `fall::SLOPES_AND_SLIDES`)
 

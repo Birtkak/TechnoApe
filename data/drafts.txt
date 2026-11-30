@@ -555,3 +555,5 @@ data/models/hide.toml
 data/models/hide.png
 data/models/leather.toml
 data/models/leather.png
+data/models/ladder.toml
+data/models/ladder.png

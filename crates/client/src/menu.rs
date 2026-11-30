@@ -365,6 +365,15 @@ pub(crate) enum Menu {
     Guide,
     /// F1's console (ADR 0281, console.rs): the game's output, no buttons.
     Console,
+    /// The sleep panel (a bed lain on, the developer's queue 2026-11-30): the hours' slider, Sleep, Back.
+    Sleep,
+    /// A remote server's connection lost (reconnect.rs): tried again on its own; the one button goes to the title.
+    Lost,
+}
+
+/// The sleep panel's Sleep: what `/sleep <hours>` sends, for the slider's hours.
+pub(crate) fn sleep_line(s: &Settings) -> String {
+    format!("/sleep {}", s.get(S::SleepHours) as u32)
 }
 
 /// Window sizes the settings offer, those that fit the monitor.
@@ -434,6 +443,7 @@ impl App {
     pub(crate) fn page_row(&self, k: usize) -> Option<Row> {
         match self.menu {
             Some(Menu::Page(p)) => self.page_rows(p).get(k).copied(),
+            Some(Menu::Sleep) => (k == 0).then_some(Row::Set(S::SleepHours)),
             _ => None,
         }
     }
@@ -488,7 +498,7 @@ impl App {
             Some(Menu::NewWorld) => {
                 let n = &self.new_world;
                 let typed = |row: usize, text: &str, none: &str| match &self.edit {
-                    Some((k, t)) if *k == row => format!("{t}_"),
+                    Some((k, t)) if *k == row => self.field.label(t),
                     _ if text.is_empty() => none.to_string(),
                     _ => text.to_string(),
                 };
@@ -519,6 +529,8 @@ impl App {
                 rows
             }
             Some(Menu::Dead) => vec!["Respawn".into(), "To the title".into()],
+            Some(Menu::Sleep) => vec![s.row_text(S::SleepHours), "Sleep".into(), "Back".into()],
+            Some(Menu::Lost) => vec!["To the title".into()],
             Some(Menu::Globe) => self.globe_items(),
             Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Main menu".into(), "Quit game".into()],
             Some(Menu::Waypoints) => {
@@ -533,7 +545,7 @@ impl App {
             }
             Some(Menu::Waypoint(k)) => {
                 let Some(p) = self.waypoints.get(k) else { return vec!["Back".into()] };
-                let name = self.edit.as_ref().map_or(p.name.clone(), |e| format!("{}_", e.1));
+                let name = self.edit.as_ref().map_or(p.name.clone(), |e| self.field.label(&e.1));
                 vec![
                     format!("Name: {name}"),
                     format!("Colour: {}", nav::COLOUR_NAMES[p.colour % nav::COLOURS.len()]),
@@ -543,7 +555,7 @@ impl App {
                     "Back".into(),
                 ]
             }
-            Some(Menu::Playtest) => play::PLAYTEST.iter().map(|r| r.0.to_string()).chain([play::METEOR_ROW.to_string()]).chain(play::COMMAND_ROWS.iter().map(|r| r.0.to_string())).chain(["Back to game".to_string()]).collect(),
+            Some(Menu::Playtest) => play::PLAYTEST.iter().map(|r| r.0.to_string()).chain([play::METEOR_ROW.to_string(), play::BIG_METEOR_ROW.to_string()]).chain(play::COMMAND_ROWS.iter().map(|r| r.0.to_string())).chain(["Back to game".to_string()]).collect(),
             Some(Menu::Settings) => settings::PAGES.iter().map(|p| p.0.to_string()).chain(["Done".into()]).collect(),
             Some(Menu::Confirm) => {
                 let left = self.revert.as_ref().map_or(0, |r| r.1.saturating_duration_since(Instant::now()).as_secs() + 1);
@@ -576,7 +588,7 @@ impl App {
                     Row::Key(a) if self.rebind.map(|r| r.0) == Some(a) => format!("{}: press a key or a button", settings::ACTS[a as usize].label),
                     Row::Key(a) => s.key_text(a),
                     Row::KeyDefaults => "Back to the default keys".into(),
-                    Row::Search if self.edit.is_some() => format!("Search: {}_", self.key_query),
+                    Row::Search if self.edit.is_some() => format!("Search: {}", self.field.label(&self.key_query)),
                     Row::Search if self.key_query.is_empty() => "Search: click, then type an action or a key".into(),
                     Row::Search => format!("Search: {}", self.key_query),
                     // a folding heading: + shut, - open (the keys page's do not fold)
@@ -729,7 +741,7 @@ impl App {
 
     /// Left and right on the keyboard's row: a slider a step, any other row its value before or after.
     pub(crate) fn nudge(&mut self, back: bool) {
-        let Some(k) = self.sel.filter(|_| matches!(self.menu, Some(Menu::Page(_)))) else { return };
+        let Some(k) = self.sel.filter(|_| matches!(self.menu, Some(Menu::Page(_) | Menu::Sleep))) else { return };
         if let Some(Row::Set(s)) = self.page_row(k) {
             if let settings::Kind::Slider { step, .. } = settings::DEFS[s as usize].kind {
                 let before = self.settings.clone();
@@ -783,7 +795,7 @@ impl App {
                 self.set_menu(Some(Menu::Waypoints));
             }
             (Some(Menu::Waypoint(_)), _) => self.set_menu(Some(Menu::Waypoints)),
-            (Some(Menu::Playtest), k) if k <= play::PLAYTEST.len() + play::COMMAND_ROWS.len() => {
+            (Some(Menu::Playtest), k) if k <= play::PLAYTEST.len() + 1 + play::COMMAND_ROWS.len() => {
                 self.playtest(k);
                 self.set_menu(None);
             }
@@ -831,6 +843,16 @@ impl App {
             (Some(Menu::Pause), 0) => self.set_menu(None),
             // the server answers a respawn with full health, which closes this page (`vitals_in`)
             (Some(Menu::Dead), 0) => self.link.send(ToServer::Respawn),
+            // the sleep panel: Sleep sends the command (it stays), Back or anything else closes it
+            (Some(Menu::Sleep), 0) => {}
+            (Some(Menu::Sleep), k) => {
+                if k == 1 {
+                    self.link.send(ToServer::Chat(sleep_line(&self.settings)));
+                    self.save_settings();
+                }
+                self.set_menu(None);
+            }
+            (Some(Menu::Lost), _) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Dead), 1) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Pause), 3) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Settings), k) if k < settings::PAGES.len() => self.set_menu(Some(Menu::Page(k))),
@@ -1142,6 +1164,8 @@ impl App {
             self.world_notes = self.worlds.iter().map(|p| world_note(p)).collect();
         }
         if m != self.menu {
+            // a press held in the inventory ends with it
+            self.inv_drag = None;
             // the inventory and the block windows open and close with a swish (2026-11-28)
             match (self.menu == Some(Menu::Inventory), m == Some(Menu::Inventory)) {
                 (false, true) => _ = self.audio.play("ui.open", None, 1.0, 1.0, false),
@@ -1172,9 +1196,7 @@ impl App {
         }
         self.menu = m;
         (self.held, self.mouse, self.globe.drag) = (None, (0.0, 0.0), None);
-        if let Some(msg) = crate::play::let_go(m, &mut self.picking, &mut self.drinking, &mut self.drink_sent) {
-            self.link.send(msg);
-        }
+        crate::play::let_go(m, &mut self.picking);
         self.keys.clear();
         self.zoomed &= self.settings.at(S::ZoomMode) == 1;
         // (set again on every page change, as before: a window may have lost its hold)

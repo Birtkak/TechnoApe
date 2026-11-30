@@ -60,7 +60,7 @@ the reference; a GPU without ray queries gets the page's fallback (see "Without 
 | Smoothing | fewer passes / standard | standard | *now*; fewer is cheaper and noisier in motion |
 | Block textures | 16 px / flat colours | 16 px | *now*; flat is also an accessibility choice |
 | Water | simple / reflecting / with splashes | with splashes | *now* (ADR 0020) |
-| Particles | few / normal / many | normal | *now* for splashes; dust and sparks with fine cells |
+| Particles | few / normal / many | normal | *now* for splashes, dust and sparks |
 | Stars and galaxy | off / on | on | *now* |
 | Clouds and weather | flat / lit volumes | lit volumes | with the air (W3) |
 | Plants | near only / to the horizon | to the horizon | with the biomes (W3), then living plants (W7) |
@@ -175,7 +175,7 @@ The New world screen is this page, plus what can never change afterwards.
 | Planet size | standard 4 km / huge 8 km / small | standard | no |
 | Play mode | survival / creative | survival | yes (`/playmode`) |
 | Hostile creatures | off / day and night / night only, and how hard they hit | on (ADR 0027) | yes |
-| Needs (thirst, food, air, heat) | off / gentle / normal / harsh | normal | yes |
+| Needs (food, air, heat) | off / gentle / normal / harsh | normal | yes |
 | Death | drop and wake at Home / keep everything | drop (open question) | yes |
 | Day length | 10 / 20 / 40 minutes | 20 | no: the tide and the seasons hang on it |
 | Seasons | off / on, and the year's length | on (ADR 0026) | no |

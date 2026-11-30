@@ -9,7 +9,7 @@
 - **Reference:** Vintage Story lays loose stones, flint and sticks on the ground at world generation and
   they never return; Valheim's pickables return on a timer. We take the first for stone and a seasonal
   return, with no timer, for what lives.
-- **Why it matters:** the first ten minutes are "drinks, eats what grows, picks up sticks, flint, loose
+- **Why it matters:** the first ten minutes are "eats what grows, picks up sticks, flint, loose
   stones" with bare hands that "only take loose things" (`crafting.md`, `progression.md`). Without pick-ups
   the first age has nothing to start from.
 

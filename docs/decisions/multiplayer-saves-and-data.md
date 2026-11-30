@@ -78,6 +78,17 @@ the wire carries no version): the friends' client updates itself (ADR 0130).
 Replaces: 0209's look worked out on each client from the seed and the name (the client keeps the hash only
 for a server that sends no `Looks`).
 
+### A second centre for what a client is sent: the dev telescope's watch point [0306, 2026-11-30]
+- `ToServer::Watch(Option<[f64; 3]>)` (the last variant): the dev telescope's point (bugs/2026-11-29_15-30-09,
+  docs/design/telescope.md), sent on a change once its drawing eye is within 150 m of it, none when put down. The
+  server keeps it per client, unsaved and unrecorded apart from the message itself, and counts it only in creative
+  or spectator (`Client::near`): the players and animals within `SEE`, the events within `PERCEIVE` (and the far
+  kinds within `ERUPT_SEEN`) near it are sent as if near the player, and Terra's herds there are kept awake.
+- The developer's calls (2026-11-30): the zoom moves the drawing eye along the line of sight; a dev key now (Z), a
+  survival telescope later; live things come by themselves.
+- Not near it: water tiles (`WATER_RANGE` stays the player's; the far coarse copy covers the look) and rigid
+  bodies (sent to all).
+
 ## Input steps and reconciliation
 
 - Numbered steps, each taken once, in order (the Quake/Overwatch model) [0019].
@@ -257,7 +268,7 @@ first took 8-34 s against 1 s).
 - Material fine cells: only where the world holds less than a block (chiselling, a blast, a pile that does not fit
   whole blocks): a reserved `fine` kind plus a sparse 512-byte payload per block, its own awake list capped at
   20,000 visits a tick, settling back by a rounding the ledger counts, reusing `FINE`, the 45 degree rule and the
-  awake-set pattern of `engine::fall`. Designed, not built; built with chiselling [0078] (also mining-and-digging.md).
+  awake-set pattern of `engine::fall`. Designed, never built: dropped with chiselling by 0303 [0078].
 
 ## Live definitions
 

@@ -73,7 +73,7 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
         let t = crate::menu::Tower { online: true, players: Some(12), version: Some("5e3c4214".into()) };
         crate::menu::tower_row(Some(&t), "abcdef12+changes").0
     }, "Settings".into(), "Quit game".into()].map(|t| (t, None)).to_vec()));
-    let rows = crate::play::PLAYTEST.iter().map(|r| r.0).chain([crate::play::METEOR_ROW]).chain(crate::play::COMMAND_ROWS.iter().map(|r| r.0));
+    let rows = crate::play::PLAYTEST.iter().map(|r| r.0).chain([crate::play::METEOR_ROW, crate::play::BIG_METEOR_ROW]).chain(crate::play::COMMAND_ROWS.iter().map(|r| r.0));
     pages.push(("Playtest", rows.map(|t| (t.to_string(), None)).collect()));
     pages.push(("Display", vec![("Keep these display settings".into(), None), ("Go back (15 s)".into(), None)]));
     let long = "a line of the chat as long as a line gets, said by someone with a lot to say about it all";
@@ -87,7 +87,7 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
         let slots: Vec<Option<hud::Slot>> = (0..9).map(|_| Some(hud::Slot { count: Some(64), wear: Some(0.5) })).collect();
         let mut p = Paint::new(lw, lh);
         p.out = hud::layer(lw, lh, &slots, 8, false, Some(3), Some(("Granite cobble stairs", 1.0)), &mut |_, _, _, _, _| {});
-        hud::vitals(&mut p, (20, 20, 20), [(9.0, 0); 3], 0.0);
+        hud::vitals(&mut p, (20, 20), [(9.0, 0); 2], 0.0);
         hud::breath(&mut p, 3);
         check(&p, "the hotbar");
         // every menu page, as many rows as fit, at its widest row's slider
@@ -96,7 +96,7 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
             for first in [0, items.len() - n] {
                 let (labels, sliders): (Vec<String>, Vec<hud::Slider>) = items[first..first + n].iter().cloned().unzip();
                 let mut p = Paint::new(lw, lh);
-                hud::menu(&mut p, title, &labels, &sliders, &[], "N drops one where you stand. Click one to change it; right click or Delete takes it away.", None, false, first, (1.0, 1.0));
+                hud::menu(&mut p, title, &labels, &sliders, &[], "N drops one where you stand. Click one to change it; right click or Delete takes it away.", None, None, first, (1.0, 1.0));
                 check(&p, title);
                 for b in hud::menu_boxes(lw, lh, &labels, &sliders) {
                     if !on(b, lw, lh) { bad.borrow_mut().push(format!("{at}: a row of {title} at {b:?}")) }
@@ -104,10 +104,10 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
             }
         }
         let mut p = Paint::new(lw, lh);
-        hud::chat(&mut p, &chat, Some(&"typed ".repeat(80)), true, 0, &["/goto".into(), "/give".into()], Some(0), 0);
+        hud::chat(&mut p, &chat, Some(&"typed ".repeat(80)), Some(hud::Marks { caret: 480, blink: true, sel: None }), 0, &["/goto".into(), "/give".into()], Some(0), 0);
         check(&p, "the chat");
         let mut p = Paint::new(lw, lh);
-        hud::bug_form(&mut p, &"what went wrong ".repeat(60), true);
+        hud::bug_form(&mut p, &"what went wrong ".repeat(60), hud::Marks { caret: 960, blink: true, sel: None });
         check(&p, "the bug form");
         let mut p = Paint::new(lw, lh);
         // as long as the real one: six sections down the left (one with its graph), four down the right

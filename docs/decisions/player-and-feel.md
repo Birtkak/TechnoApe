@@ -1,6 +1,6 @@
 # Player and feel
 
-Movement, sprint and swimming, building like Lay of the Land, health, hunger, thirst, breath, death and its cost,
+Movement, sprint and swimming, building like Lay of the Land, health, hunger, breath, death and its cost,
 carrying, the first night, the journal and the event list, aiming at things, chat commands and the debug UI,
 settings pages and key bindings, the HUD's look and navigation, the keys page and the playtest menu. What holds
 today. Numbers in brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists every number.
@@ -38,6 +38,8 @@ today. Numbers in brackets are the ADRs (`archive/NNNN-*.md`) a decision came fr
 - "Add a sprint mode": hold only, Left Ctrl, 1.5 times the forward walk (the numbers are calls) [0118]. Swimming
   "like Minecraft" [0118].
 - Aiming at things: a click on the thing itself, left takes it, held right picks it up with the hand empty [0144].
+- The journal keeps its event list but drops "unknown until done": every entry readable from the start, nothing
+  hidden, noticed or unlocked by doing or seeing [0302, 2026-11-30].
 
 ## Movement
 
@@ -225,6 +227,31 @@ a bed. Home and `/sleep` take any `lie` block. Bed 251 stays the item and an old
   correction [0118].
 - A sprint pressed in the air speeds the air move too (no "began on the ground" state in `Player`) [0118].
 
+### Crouch [0307, 2026-11-30]
+The Down key (Shift, rebindable; the same key flies and swims down) held walking on the ground on land (under 0.3 of
+the body in water, not flying; in the air the move stays whole) crouches (`phys::crouches`): the walk at `phys::CROUCH` 0.3 of its speed and no sprint; on the
+ground, a level move whose box would have more than half a block (0.51 m) of air under it is not made (each of its
+two parts apart, so it slides along an edge; tested where each part ended, the hair-high retry too), unless jumping; the client's eye eases 0.3 m lower (`CROUCH_EYE`).
+Server-authoritative through `Input::down`, already on the wire: no wire or save change. The server's eye for reach,
+breath and warmth stays at the standing height (0.3 m inside those margins). Others do not see it: `net::Player` has
+no pose bit, a wire change left for later. Bots: `crouch on|off`, and a crouched walk does not jump at what stops it.
+A recording where a player held Down walking replays differently (recordings are throwaway).
+Open: a lower box to pass under 1.5 m gaps; the others seeing the crouch.
+
+### Ladders [0307, 2026-11-30]
+A block row may be `climb` (data/blocks.toml): `ladder` (318, turn 0, the item) and its three turned twins `ladder 1`
+to `ladder 3` (319 to 321, `drops = "ladder"`), not solid, cut out, drawn by the `ladder` model (two stick rails and
+five rungs at the cell's +z, laid along the row's `turn`). A place turns it to face the look (`edit::facing`, as the
+bed), so its rungs lie against the wall ahead. A box overlapping a climb cell walking (`phys::on_ladder`) does not
+fall: the down key moves it down at `phys::LADDER` 2 m/s, else forward or jump up at 2 m/s, else it holds still
+(no buoyancy on it in shallow water); the walk is unchanged, so the wall stops it and forward climbs, and at the top the climb carries it over onto the
+wall. A crouch's edge lets it step off onto a ladder below. Recipe: seven sticks `S S / SSS / S S` at the workbench
+make three. Burns as wood (30 s, 0.1). No wire or save change beyond the new ids.
+Climbing goes by the cell, not the facing: forward anywhere in a ladder's cell climbs, and ladders need no wall
+(a free-standing column climbs), as Minecraft's without its support rule.
+Open: climbing sounds; a ladder held by its wall (`hangs`-like, without the torch's lean) so it falls when the wall
+goes; climbing only facing the ladder.
+
 ## Swimming
 
 All in `phys::step`, shared by server and prediction; no new field, message or save change [0118].
@@ -285,20 +312,6 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
 - Hunger falls by 20 in one game day (1800 s) standing, twice as fast walking, 0.05 per block dug, counted per physics
   step the player itself takes (a time warp starves nobody). Above 14 hunger health returns a point per 8 s; at 0 it
   goes a point per 10 s, to death ("<name> starved") [0040, 0041, 0210].
-- Thirst (a third need): 0 to 20 in `Vitals`, drained per physics step at hunger's rate (`vitals::rate`: a walk twice,
-  a sprint six times): empty in 1,200 s standing, 600 s walking. Empty: a point of health every 10 s to death ("<name>
-  died of thirst"), no healing while empty. An ape that never drinks nor eats dies at 1,400 s (unit test). `/thirst [n]`
-  sets it [0145].
-- Drinking: the use (place) button held with nothing in hand on the water cell before the aimed block, within 6 m
-  (`items::BENCH_REACH`), alive, in survival: empty to full in 2 s. The sea gives nothing. Only a truly empty hand
-  drinks (client and server); death and respawn let go of a held drink; the server judges a cell fresh once, when the
-  held cell comes [0145].
-- Salt is told from generation, no new water state: a cell is salt when its column's generated water is the open sea's
-  (`World::salt`, `Ground::reach == SEA`); the bake's rivers and lakes and poured water are fresh [0145]. Known
-  misreadings: a pit beside the sea filled by it reads fresh; the tidal edge flips with the tide; water poured above a
-  sea column's surface reads salt [0145].
-- The use button's order: a block's window (ADR 0140), then a pick-up aimed at by its own faces (0144), then water in
-  reach drinks (0145), then claiming a bed (0148) (`play::claims`) [0145, 0148].
 - Breath, one condition with three causes: `vitals::Breath` (0 to 20, a fraction kept) fed one `Option<Choke>` a step
   (`Buried`, `Water`, `Space`). The server judges the eye (`pos + up * EYE`): a solid block is `Buried`, else water over
   it (`World::water_surface`) is `Water`, else more than `AIR_TOP_M` (1,500 m, `world::AIR_TOP_M`, the height where the
@@ -308,14 +321,12 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
   "<name> drowned", "<name> ran out of air"). Air restores none to full in 2 s and the second's count starts again
   (replaces ADR 0079's instant reset). Creative and a respawn reset it to full. Not saved (lives in the server's
   `Client`, a load starts full); not in the state hash [0146].
-- Wire: `ToClient::Vitals { health, hunger, thirst, breath: u8 (whole points, rounded up), dead }`, sent when it
-  changes [0145, 0146]. The breath HUD pane over health's, on the left, only while the breath is under 20; F3's Player
-  section shows it; the run JSON's `vitals` and bots' `report` carry it as a fourth number [0146].
+- Wire: `ToClient::Vitals { health, hunger, breath: u8 (whole points, rounded up), dead }`, sent when it
+  changes [0146, one need]. The breath HUD pane over health's, on the left, only while the breath is under 20; F3's Player
+  section shows it; the run JSON's `vitals` and bots' `report` carry it as a third number [0146, one need].
 - Creative has neither need: nothing drains, nothing hurts (creative flight is immune), the bars are not drawn [0040].
   Survival shows the bars instead of the word SURVIVAL over the hotbar [0040].
 - Until food exists: `/heal`, `/feed [points]` (`/feed 0` empties hunger), `/hurt <points>` (survival only) [0040].
-  Low thirst's "slower digging", heat's "half again faster" (warmth, needs step 5) and a salt bit per column when
-  water is carried far are not built [0145]; a mouthful takes its water from the world [0246].
 - The overlay (`hud::vitals`): two panes of the HUD's glass over the hotbar, health left, hunger right, 32 px high,
   smooth bars as above; a lost point flashes white for 0.6 s; health at 4 or less pulses and turns its corners the
   warning colour; empty hunger is outlined in it. Follows the interface scale and high contrast. F3's Player group has
@@ -329,13 +340,13 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
 - An item's row in `data/items.toml` may say `feeds = n`: the hunger points one fills (0 to 20; 0 or left out is not
   food; a row over 20 is refused). The first foods are what lies on the ground: berries 2, mushroom 3 (raw forage
   feeds little, needs.md "Food"; to tune in play).
-- The place button with a food in hand eats one (`play::food_in_hand`, after a block's window, a pick-up, a drink and
+- The place button with a food in hand eats one (`play::food_in_hand`, after a block's window, a pick-up and
   a bed in the use button's order, before the bucket, knapping and a place). `ToServer::Eat`, appended to the enum:
   the server eats one of the hand's slot when alive, in survival, the item feeds and hunger is under full; else
   nothing. Hunger rises by `feeds`, to full at most; the items' ledger counts the one eaten. Answered by the usual
   `Vitals` and `Inventory`. Bots: `eat`; the soak's bots eat at random and are given berries.
 - With food in the world empty hunger takes health a point per 10 s to death, "<name> starved" (the shortcut of 0040
-  is gone). An ape that neither eats nor drinks still dies of thirst first (1,400 s).
+  is gone).
 - Alternatives rejected: a friend's draft (2026-11-25: 0-100 float vitals, its own journal and death cost, Rust-coded
   berry spawns) duplicated `Vitals`, the data journal and the clutter that already lays berries.
 - Open: food groups, spoiling, cooking doubling `feeds`, a sound and a bite's animation, the journal's first meal,
@@ -343,16 +354,21 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
   from before 0210 left starving at the old floor (hunger 0, health 1) dies about 10 s after the load unless it eats;
   a food eaten at 19.9 hunger is spent for 0.1 point, and a right click at full hunger does nothing, unsaid.
 
-### Drinking takes its water from the world [0244, 2026-11-27]
-- A full thirst bar is `vitals::BAR_UNITS` = 8 of the water's units (`liquid::U` = 4,096 a cubic metre): about 2 litres,
-  two thirds of a day's need, as a bar lasts two thirds of a day. A drinking step costs its part of that for the thirst
-  it gives (a nearly full bar tops up for its part only); when the client's sip (`Client::sip`, water drunk ahead)
-  runs short one whole unit is scooped from the held cell (`Liquids::scoop`, the bucket's path) and booked as
-  `removed`, so the water ledger stays exact. A cell drunk dry gives no more. Full from empty: 8 units in 2 s.
-- The sip (under a unit, already booked) is not saved and not in the state hash: a load or a replay from a save
-  mid-drink scoops its next unit a few steps earlier than the live server did.
-- Open: the drunk water comes back only as the ape's need; sweat, breath and urine as water to the air and ground
-  (the water cycle's own) are not built.
+### One need: hunger; nothing drinks [0309, 2026-11-30]
+- Context: thirst (0145) drank from fresh water in reach, its water taken from the world (0246), and was carried in a
+  pouch or boiled from the sea in a pot still (0294). The developer's call (2026-11-30): fold drinking into food.
+- Decision: there is no thirst. `Vitals` holds health and hunger; `ToClient::Vitals` is `{ health, hunger, breath,
+  dead }`; the HUD draws two bars and no drop; F3, the run JSON's and the bots' `vitals` are [health, hunger, breath].
+  Nothing drinks: the use button on water does nothing with an empty hand, `ToServer::Drink` and the bots' `drink` are
+  gone, `/thirst` is gone. The water pouch, the pot still, the unfired and the fired clay pot and the damp fibre are
+  deleted with their recipes, pictures, models and the `holds`-for-drinking, `drink` and `quenches` fields (the still
+  was the clay pot's only use). The copper bucket is untouched; a melt's `leaves` stays as a general feature.
+- Old saves load: a save's thirst value is read and dropped (the save keeps its old layout on disk, `OnDisk`), and a
+  slot or chest holding a deleted item comes back empty (`items::DELETED`, tested).
+- Heat still matters without thirst: body core temperature (0296) harms over 40 C on its own; thirst's drain never
+  depended on heat.
+- Consequences: `ToServer::Drink` removed shifts the postcard tags of the variants after it, so recordings made before
+  do not replay. The sea's salt (`World::salt`) stays for the look-at panel's "Sea water".
 
 ### Body temperature: a core that follows the felt one, on a gauge [0296, 2026-11-29]
 - The developer's call: a body temperature like Tough As Nails', a gauge over the hotbar and harm at the extremes.
@@ -369,7 +385,7 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
   flashes white for 0.6 s when the level changes and shakes while icy or hot. No number on the HUD (F3 has none
   either yet); the first look (a pane with bands, a needle, the value and an arrow) is gone.
 - Replaces: needs.md's "Warmth is not a bar" (now a gauge) and its cold-drains-hunger effect (not built).
-- Open: clothes and fire widening the band; water and wind chill; sprinting warming; hunger and thirst as its cost;
+- Open: clothes and fire widening the band; water and wind chill; sprinting warming; hunger as its cost;
   the core in a save; the felt rays' cost on the server (`docs/perf-debt.md`).
 
 ### Clothes against the cold: fibre and leather, four slots [0298, 2026-11-29]
@@ -548,42 +564,51 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
 - Journal data (step 2) [0150]: `data/journal.toml`, built into the binary (`engine::journal::JOURNAL`), a row an entry:
   `name`, `age`, `title`, `question`, `text`, `noticed_by`, `known_by`, `points_at`. Checked at load, failures naming the
   entry: names unique; `age` one of progression's ages (steam, lv, mv, hv, ev, iv, exotic); title, question and text
-  present; at least one `known_by`; every `points_at` another entry; every trigger of a built kind naming what exists:
+  present; every `points_at` another entry; every trigger of a built kind naming what exists:
   `look:block:<block>` and `have:<item>` (names as `data/items.toml` writes them, `_` refused). `do:`, `see:`, `need:`
   are refused ("comes with the process runner (step 4)"). Six draft entries (flint, hand axe, plant fibre, clay,
   copper, crucible).
-- Three states (`journal::State`): unknown 0, noticed 1, known 2 (on wire and disk, pinned). A `noticed_by` trigger raises
-  to noticed, `known_by` to known; nothing lowers one but the command. A known entry notices every unknown entry it
-  points at. A trigger-to-rows table is built at load [0150].
-- Per client a `Vec<State>` in the file's order; not run for a creative ape, a dead one, or one before its `Hello`. `have:`
-  is judged at the end of the tick after the events when `inv_dirty` (the slots changed), every stack including the
-  crafting grid's cells, and also on the tick the name arrives; items carried over from creative count in survival.
-  `look:`: the server runs `edit::aim` from the eye (feet + up x 1.6) along the look it holds, 8 m, every 10 ticks;
-  blocks only (shortcut: things and piles wait for `look:thing:`). Bots set a look with `look dx dy dz` [0150].
-- `ToClient::Journal(Vec<(String, State)>)`, variant 23, pinned `[23, 1, 5, "flint", 2]`, by name not index; once the
-  name is known every not-unknown entry, then each tick the changed ones (a diff against what it was told). Owner only
-  [0150].
-- Save version 19 added each player's `journal: Vec<(String, State)>` (not-unknown entries by name, in file order); 18 or
-  older loads with all unknown. An entry the file does not have is kept aside (`Client::kept`), not sent, saved again
-  untouched. A client's journal is hashed only when some entry is not unknown, so a recording without it keeps its hash
-  [0150]. (Current save version is 22; see multiplayer-saves-and-data.md.)
-- `/journal` lists entries, `/journal <entry> unknown|noticed|known` sets one; open to all until the operator role
-  [0150]. `data/journal.toml` is not live: read once [0150]. Instincts are unbuilt [0150].
-- The notices are chat lines "Journal: <question>" and "Journal: learned <title>" (none for the first message), no sound
-  [0150, 0151].
+- `journal::State`: unknown 0, noticed 1, known 2 (on wire and disk, pinned) [0150]; every ape now holds every entry
+  known, with no triggers (0302, below).
+- `ToClient::Journal(Vec<(String, State)>)`, variant 23, pinned `[23, 1, 5, "flint", 2]`, by name not index, owner
+  only; sent once when the name is known (0302) [0150].
+- Save version 19 added each player's `journal: Vec<(String, State)>`; it is now read and ignored, written empty for a
+  player who has joined since (an absent player's old list is carried along untouched) [0150, 0302].
+- `/journal` lists the entries by name [0150, 0302]. `data/journal.toml` is not live: read once [0150].
+  Instincts are unbuilt [0150].
 - The book (step 3) [0151]: key J opens and closes (Keys row "Journal", rebindable); Esc closes; `Menu::Book`, pointer
-  freed, nothing paused, not over the title or the death screen. Left the list (`book::Book::rows`): noticed entries by
-  question first, then known entries under a heading per age by title, each group in file order; unknown entries are not
-  listed and an empty group has no heading; long rows cut with "..". Right the page (`Book::page`): known entry title,
-  text, and "LEADS TO" lines for noticed or known entries it points at (click to choose); noticed entry its question
-  only; braces in text (`{temperature}`) not filled until step 4. A changed entry gets a dot until chosen (client-only,
-  not saved). Text wraps by the book's `wrap`; list and page scroll by the wheel with a thin bar, scroll clamped in
+  freed, nothing paused, not over the title or the death screen. Left the list (`book::Book::rows`): every entry under a
+  heading per age by title, in file order; long rows cut with "..". Right the page (`Book::page`): title, text, and
+  "LEADS TO" lines for every entry it points at (click to choose); braces in text (`{temperature}`) not filled until
+  step 4. Text wraps by the book's `wrap`; list and page scroll by the wheel with a thin bar, scroll clamped in
   `Book::scrolls`. Text at the HUD's size (2 px a font px), page title 3 px; list row 28 px, page line 22 px, title room
   40 px. `book::layout`: a window at most 1100 x 680 UI pixels, 24 px from the edges, list 42 % of the inner width.
   Scripts: `journal`, `entry:<name>`. A menu opening lets go a held pick-up or drink (`play::let_go` via `set_menu`).
-  No wire or save change; the visual pass comes later.
-- Open: ordering open questions by the need they touch; a rest time for "the crosshair rested on it"; a soft sound and
-  a line over the hotbar for a new question; saving the change marks [0150, 0151].
+  No wire or save change; the visual pass comes later. (The list and page as amended: 0302, below.)
+
+### A meteorite is seen from afar [0304, 2026-11-30]
+- A `Meteor` and an `Impact` event go to every client within `events::ERUPT_SEEN` (6 km) of the strike, as an `Erupt`
+  does, not within `PERCEIVE`: a fireball and its flash are seen from kilometres off, and F10's big meteorite stands its
+  watcher 300 m from the strike (bugs/2026-11-29_15-27-54: "I cannot even see it arrive on the moon"). The impact's
+  boom is heard within `ERUPT_HEARD` (3 km), as an eruption's rumble.
+- Amends: 0149's "Who gets them" (the others within `PERCEIVE`) for these two kinds.
+
+### Every journal entry readable from the start [0302, 2026-11-30]
+- The developer's call: the journal keeps its event list (0149, unchanged) but drops "unknown until done".
+- Every ape holds every entry known (`Journal::fresh`); the server runs no triggers (`Server::learn` and its
+  `look:` every 10 ticks are gone), keeps no journal in the save (written empty; an older save's states are read and
+  ignored) or the state hash, and tells each named ape every entry known once (`ToClient::Journal`, variant and bytes
+  unchanged). `/journal` lists the entries by name; setting a state is gone.
+- `noticed_by`, `known_by` and `points_at` are still read and checked so the data and saves load; neither trigger
+  is needed any more and they gate nothing; `points_at` is the page's "LEADS TO".
+- The book lists every entry by title under its age and shows every page with every lead, whatever the server
+  says; no open questions, no change marks, no chat notices.
+- Nothing else read the journal's state (the recipe viewer and the guides already show everything).
+- Replaces: 0150's three states, triggers, notices, `/journal` setting and the journal in the save and state hash;
+  0151's open questions, noticed pages and marks; 0027's "a journal fills in from what happens"; 0047's "each ape has
+  its own journal" in effect (every ape's is the same, all known).
+- Recordings made since 0150 in which a survival ape held anything hashed its journal at every check, so they no longer
+  replay (they part at their first check); recordings are throwaway and none is kept for this.
 
 ## Guides
 
@@ -628,7 +653,7 @@ from a crucible's window closes the window (it is the inventory menu's exit).
   10000, up, down; `.` and `,` step it: the server's clock ticks n times faster, `You` carries the warp, the client
   eases its sky clock; only the clock speeds up, not the physics), `/place <block> [face i j layer]` (the block under the
   feet or the one F3's "Feet in" names; replaces what is there, never a cell a player stands in; negative face refused;
-  free) [0036], `/heal`, `/feed`, `/hurt`, `/thirst`, `/journal`. shortcut: every player may run every command until
+  free) [0036], `/heal`, `/feed`, `/hurt`, `/journal`. shortcut: every player may run every command until
   an operator role exists [0023, 0036, 0145, 0150].
 - Tab completes a command: `engine::net::complete` lists the words that can stand at the cursor (commands, options,
   block names); once the list shows, arrows pick from it. A server test runs every line the list can build [0023].
@@ -891,6 +916,12 @@ player looks.
 Open: a figure's idle beyond its clip (weight shifts); ears and tails.
 
 ## No longer holds
+- Thirst and drinking (0145), drinking taking its water from the world (0246): no thirst, nothing drinks ([draft,
+  2026-11-30] One need: hunger; nothing drinks).
+- 0150's journal states and triggers (`noticed_by` noticing, `known_by` making known, a known entry noticing what it
+  points at, notices "Journal: <question>" and "Journal: learned <title>", `/journal <entry> <state>`, the journal in
+  the player's save and the state hash) and 0151's open questions, noticed pages and change marks: every entry is
+  readable from the start [0302].
 - A sleeping place does not skip the night (0047): a bed's `/sleep` does, by vote (0287).
 
 - 0209's look worked out on each client alone, from the universe's seed and the player's name, never sent or

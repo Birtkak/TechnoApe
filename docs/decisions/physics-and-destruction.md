@@ -154,7 +154,7 @@ block per fuel (the fuel kept beside it is enough); scanning for flammable block
 stepped). Not yet: lightning that strikes the ground (the client's is a picture only), a lava bomb that lands hot
 lighting what it hits (its splash is lava, which does), smoke as a gas, charred blocks.
 
-### No fire without oxygen [draft, 2026-11-30]
+### No fire without oxygen [ADR 0311, 2026-11-30]
 bugs/2026-11-29_15-25-59 (a fire lit where there is no air). A fire breathes the near gas (ADR 0254), not a rule of
 its own: a burning cell draws on the air of its own cell and the six beside it, and burns while the most oxygen in
 them is at least 14 % by moles (`fire::MIN_O2`, wood's limiting oxygen; Terra's air holds 21 %, Mars's 0.2 %, Luna
@@ -168,7 +168,7 @@ choked; another fire is not air. Spread in the open is unchanged. Not yet: the o
 in the near gas (docs/design/reactive-world.md, stage 3); a porous cell's own store (a room packed with leaves never
 runs out); a flue's draught (a 1 m shaft over a fire chokes it, the near gas has no buoyant flow).
 
-### A fire is flames on the block that burns [draft, 2026-11-30]
+### A fire is flames on the block that burns [ADR 0312, 2026-11-30]
 bugs/2026-11-29_15-09-43 and 15-09-54, the developer: "make fire more real instead of being a weird leaf looking
 block", "an entity that sits on top of the block and around". A burning cell keeps its block: a log alight is a log,
 its flames on it. What burns lives only in the server's `fire::Fires` (the fuel and till when) and in

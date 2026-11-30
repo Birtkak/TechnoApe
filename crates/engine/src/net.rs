@@ -81,11 +81,6 @@ pub enum ToServer {
     /// The cast the furnace at `at` works its ingots into (a `cast` row's name), or none (ADR 0141):
     /// alive, within `items::BENCH_REACH`, a furnace there and a cast it reaches. Answered by its `Furnace`.
     Choose { at: Block, cast: Option<String> },
-    /// The use button held on the water in cell `at`, or let go (none; ADR 0145): while it is held,
-    /// alive, in survival, nothing in hand, within `items::BENCH_REACH` and the water there fresh (`World::salt`,
-    /// judged when the cell comes), each of the player's physics steps drinks (`Vitals::drink`). Sent on a
-    /// change, as `Dig`; death lets go.
-    Drink(Option<Block>),
     /// Eat one of the food in hand (ADR 0210): alive, in survival, an item whose row `feeds`, hunger not
     /// full. Answered by `Vitals` and `Inventory`; refused, nothing.
     Eat,
@@ -98,6 +93,10 @@ pub enum ToServer {
     /// the feet, alive, not a spectator; survival pays a placed block and takes a broken one as a dig would take it
     /// (loose, or the tool in hand takes it), else nothing. Answered by `Done`; the body comes again whole.
     Body { seq: u32, id: u32, at: [i32; 3], material: u16 },
+    /// The dev telescope's watch point, or none (bugs/2026-11-29_15-30-09, docs/design/telescope.md): while a
+    /// creative or spectator player has one, what is near it counts as near the player too (the players, animals
+    /// and events within `SEE`), and the herds there are kept awake. Sent on a change; ignored in survival.
+    Watch(Option<[f64; 3]>),
 }
 
 impl ToServer {
@@ -171,10 +170,10 @@ pub enum ToClient {
     Waves { body: u8, m: u16, cells: Vec<(u32, [u8; 3])> },
     /// A line for the chat (ADR 0023): a player's words, an answer to a command, someone joining or leaving.
     Chat(String),
-    /// This player's health, hunger, thirst and breath, 0 to `vitals::MAX` (ADR 0040, 0145, draft breath; the
+    /// This player's health, hunger and breath, 0 to `vitals::MAX` (ADR 0040, draft breath; the
     /// HUD shows breath only under MAX), and how it died while it is dead; sent on join and when what the HUD
     /// shows changes; `core` the core body temperature in tenths of a degree C (ADR 0296).
-    Vitals { health: u8, hunger: u8, thirst: u8, breath: u8, dead: Option<String>, core: i16 },
+    Vitals { health: u8, hunger: u8, breath: u8, dead: Option<String>, core: i16 },
     /// Another player's dig (ADR 0034): the shape, the share of it done when this was sent and the share it
     /// gains a second (the client runs the cracks on from those), or none when it stopped or finished.
     Digging { id: u32, at: Option<(Shape, f32, f32)> },
@@ -210,8 +209,8 @@ pub enum ToClient {
     /// What happened this tick that this player can perceive (`events`, ADR 0149), in the tick's
     /// order; sent before the tick's `Edits`, so the client knows which of their cells were digs and falls.
     Events(Vec<crate::events::Event>),
-    /// This player's journal entries that changed state (`journal`, draft ADR journal-data), by name; once
-    /// it has its name (`Hello`), every entry not unknown, then each change at the end of its tick.
+    /// This player's journal entries by state (`journal`, ADR 0150), by name: once it has its name (`Hello`),
+    /// every entry known (draft ADR journal-open), and nothing after.
     Journal(Vec<(String, crate::journal::State)>),
     /// Snow, and ice and rock short of a block, in eighths (ADR 0189, `snow::Seen`): every column that shows
     /// some on join, then the columns whose eighths changed (None: nothing shows), at most once a second. Last of the
@@ -630,10 +629,8 @@ pub const HELP: &[&str] = &[
     "  /ignite [r]          sets alight what burns within r m",
     "                       of you (1 to 16; 3 if left out)",
     "  /heal, /feed [n]     full health, full hunger (or n)",
-    "  /thirst [n]          full thirst (or n)",
     "  /hurt <points>       takes health: 2 points a segment",
-    "  /journal [entry      your journal's entries; sets one",
-    "    unknown|noticed|known]  (known notices what it points at)",
+    "  /journal             the journal's entries, by name",
     "  /look [species colour]  your look and the looks there are;",
     "    [random]           sets one, or another at random",
     "  /help                this list",
@@ -938,7 +935,7 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "meteor", "erupt", "ignite", "heal", "feed", "thirst", "hurt", "journal", "look", "help"];
+        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "meteor", "erupt", "ignite", "heal", "feed", "hurt", "journal", "look", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
         assert_eq!(c("/h"), (1, ["heat", "heal", "hurt", "help"].map(String::from).to_vec()));

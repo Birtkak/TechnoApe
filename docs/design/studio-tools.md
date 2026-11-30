@@ -167,7 +167,7 @@ key = [
                            # ease: linear, smooth, step (how it leaves this key); a part with no key rests
 ```
 
-- A voxel is 12.5 cm, the fine cell of ADR 0033: 8 to a block's edge, two texture pixels wide. A root part's `at` places it in a 1 m cell whose corner is 0,0,0.
+- A voxel is 12.5 cm: 8 to a block's edge, two texture pixels wide. A root part's `at` places it in a 1 m cell whose corner is 0,0,0.
 - In the game: each part is meshed once (hidden faces dropped, flat runs merged), drawn per instance with
   one transform per part, lit by the light of the cell it stands in. A block row may name `model = "x"`:
   the model is drawn in the cell in place of the cube (the cell still collides as a whole block for now).

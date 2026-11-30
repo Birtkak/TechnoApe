@@ -1333,7 +1333,7 @@ dirt are carried.
   under its stability bound (cells under about 30 m mix less); the bake's year against a year of live weather under the
   forces is not checked (the rain and rivers tests run on small planets' maps by the bands).
 
-### The live air knows the ice, follows the seasons under a warp, and takes a dev heat [draft, 2026-11-30]
+### The live air knows the ice, follows the seasons under a warp, and takes a dev heat [ADR 0310, 2026-11-30]
 - **Ice in the live grid** (bugs/2026-11-29_15-16-03: 17.7 C over the ice cap at 80 N in late spring): each column's
   share of the map's ice biome (ADR 0107's sheets and sea ice) is `Air::ice`, set when the live grid is made
   (`Weather::cycle`/`feeding`). Ice reflects as snow (0.65) in the ground's and the upper air's balance and holds the

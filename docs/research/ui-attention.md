@@ -45,6 +45,6 @@ screen, and what follows from it for TechnoApe.
 
 ## Not done (ideas)
 
-- Peripheral warnings that move or pulse (low health, thirst) instead of only changing colour.
+- Peripheral warnings that move or pulse (low health, hunger) instead of only changing colour.
 - Diegetic parts for slow information: see the closing message of the round (season seen in the trees, a held
   compass, a journal for recipes).

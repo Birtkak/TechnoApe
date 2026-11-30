@@ -37,6 +37,9 @@ mod settings;
 pub mod sprite;
 mod sim;
 mod sys;
+mod reconnect;
+mod tips;
+mod textedit;
 mod update;
 mod upscale;
 mod view;
@@ -152,7 +155,14 @@ impl ApplicationHandler for App {
                 self.finish();
                 el.exit();
             }
-            WindowEvent::KeyboardInput { event: KeyEvent { physical_key: PhysicalKey::Code(code), state, text, repeat, .. }, .. } => {
+            WindowEvent::KeyboardInput { event: KeyEvent { physical_key: PhysicalKey::Code(code), logical_key, state, text, repeat, .. }, .. } => {
+                // a text field's keys (bugs/2026-11-29_15-21-22): the arrows, Home, End, Delete, Backspace and Ctrl's
+                // A, Z, Y, C, X, V by the layout's letter
+                let letter = match &logical_key {
+                    winit::keyboard::Key::Character(s) => s.chars().next().map(|c| c.to_ascii_lowercase()),
+                    _ => None,
+                };
+                let field_key = textedit::key_act(code, letter, self.ctrl, self.shift);
                 if self.texting() {
                     // the chat's bar or the bug report's form takes the keys; Esc closes it
                     if state == ElementState::Pressed {
@@ -163,7 +173,7 @@ impl ApplicationHandler for App {
                             // F3 still works over the console (F9's form would need the typing line: close the console first)
                             KeyCode::F3 if self.menu == Some(Menu::Console) => self.act("f3"),
                             KeyCode::Enter | KeyCode::NumpadEnter => self.act("enter"),
-                            KeyCode::Backspace => self.act("back"),
+                            _ if field_key.is_some() => self.act(field_key.as_deref().unwrap()),
                             KeyCode::ArrowUp => self.act("earlier"),
                             KeyCode::ArrowDown => self.act("later"),
                             KeyCode::Tab => self.act("tab"),
@@ -189,6 +199,11 @@ impl ApplicationHandler for App {
                     // the inventory (ADR 0075): `inventory::inv_key_acts` routes the key (its key or Esc closes it,
                     // the focused search types, R, U and A over an item)
                     let acts: Vec<settings::Act> = self.settings.acts_of(Bind::Key(code)).collect();
+                    // the focused search's own keys first
+                    if let Some(k) = field_key.filter(|_| self.search_on) {
+                        self.act(&k);
+                        return;
+                    }
                     // F1's console over the inventory too, unless its search is typing (ADR 0281)
                     if !repeat && !self.search_on && acts.contains(&settings::Act::Console) {
                         self.act("console");
@@ -256,14 +271,17 @@ impl ApplicationHandler for App {
                     }
                 }
             }
-            WindowEvent::ModifiersChanged(m) => self.shift = m.state().shift_key(),
+            // AltGr is Ctrl with Alt on Windows: its letters (Polish ą, ż) type, they are no shortcuts
+            WindowEvent::ModifiersChanged(m) => (self.shift, self.ctrl) = (m.state().shift_key(), m.state().control_key() && !m.state().alt_key()),
             WindowEvent::CursorMoved { position, .. } => {
                 self.globe_move((position.x as f32 / self.ui(), position.y as f32 / self.ui()));
                 self.guide_move((position.x as f32 / self.ui(), position.y as f32 / self.ui()));
                 self.pointer = (position.x as f32 / self.ui(), position.y as f32 / self.ui());
                 self.sel = None;
                 self.slide();
+                self.inv_drag_over();
             }
+            WindowEvent::MouseInput { state: ElementState::Released, .. } if self.inv_drag.is_some() => self.inv_release(),
             WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } if self.drag.is_some() || self.dock_drag => {
                 (self.drag, self.dock_drag) = (None, false);
                 self.save_settings();
@@ -286,6 +304,8 @@ impl ApplicationHandler for App {
                 // through an alt-tab sprinted on)
                 if !f {
                     self.keys.clear();
+                    // a press held in the inventory whose release is never seen (the review)
+                    self.inv_drag = None;
                     self.guide.hold = None;
                     // nor a button: creative's held dig or place would go on every quarter second
                     self.repeat = None;
@@ -385,12 +405,16 @@ impl ApplicationHandler for App {
 
 /// The game: reads the command line's key=value pairs and runs until the window closes.
 pub fn main() {
+    // a panic writes bugs/<UTC time>-crash/ first (bugs/2026-11-29_15-30-09: the release build aborts, its message was lost)
+    engine::crash::install(concat!("technoape ", env!("TECHNOAPE_BUILD")), console::crash_tail);
     console::attach();
     if let Err(e) = gpu::bodies_fit(BODIES.len()) {
         eprintln!("[technoape] {e}");
         std::process::exit(1);
     }
     let mut args = parse_args(std::env::args().skip(1));
+    // crash=1: a panic on purpose, to see the crash's report written
+    assert!(args.get("crash", 0) != 1, "crash=1: a panic on purpose");
     if args.0.contains_key("bake_only") {
         let raw: Vec<String> = std::env::args().skip(1).collect();
         std::process::exit(menu::bake_only(&raw));
@@ -453,11 +477,13 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     }
     // run=impact (ADR 0230): a played run with no save that sets F10's meteorite off a second in
     // and watches it for 25 s (acts= and seconds= add to or change that)
+    // (`big=1` the big one, watched from the side, set off at 4 s: time for a `/goto luna` act to land and load)
     if args.s("run", "") == "impact" {
-        let acts = format!("1:playtest:{}", play::PLAYTEST.len());
+        let big = args.s("big", "0") == "1";
+        let acts = if big { format!("4:playtest:{}", play::PLAYTEST.len() + 1) } else { format!("1:playtest:{}", play::PLAYTEST.len()) };
         let acts = args.0.get("acts").map_or(acts.clone(), |a| format!("{acts},{a}"));
         args.0.insert("acts".into(), acts);
-        for (k, v) in [("run", "play"), ("save", "0"), ("seconds", "25")] {
+        for (k, v) in [("run", "play"), ("save", "0"), ("seconds", if big { "30" } else { "25" })] {
             args.0.entry(k.into()).or_insert(v.into());
         }
         args.0.insert("run".into(), "play".into());
@@ -833,7 +859,6 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         pred: Predictor::default(),
         tool: Tool { kind: Kind::Box, single: true, height: 4 },
         hammer: false,
-        bucket: false,
         aim: None,
         aim_body: None,
         body_held: false,
@@ -891,12 +916,16 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         slabs: Vec::new(),
         slabs_at: None,
         lifted: None,
+        inv_drag: None,
+        lift_at: None,
         inv_tab: 0,
         inv_query: String::new(),
         inv_scroll: 0,
         dock_scroll: 0,
         chat_wheel: 0.0,
         shift: false,
+        ctrl: false,
+        field: Default::default(),
         bench: None,
         furnace: None,
         chest: None,
@@ -913,15 +942,12 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         sky: Default::default(),
         fall: Default::default(),
         burning: Default::default(),
-        vitals: (engine::vitals::MAX, engine::vitals::MAX, engine::vitals::MAX),
+        vitals: (engine::vitals::MAX, engine::vitals::MAX),
         health_min: engine::vitals::MAX,
-        flash: [(Instant::now() - Duration::from_secs(10), 0); 3],
+        flash: [(Instant::now() - Duration::from_secs(10), 0); 2],
         breath: engine::vitals::MAX,
         core: ((engine::vitals::CORE * 10.0) as i16, None),
-        drink_sent: None,
-        drinking: false,
         ate_at: f64::NEG_INFINITY,
-        sip_at: 0.0,
         dead: None,
         water: water::WaterMesh::default(),
         sea: water::Sea::default(),
@@ -963,6 +989,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         pick: None,
         zoom: 1.0,
         sprint_fov: 0.0,
+        crouch_eye: 0.0,
+        reconnect: None,
+        rejoin_used: 0,
+        tip: None,
         clock: None,
         f3: false,
         recent: VecDeque::new(),
@@ -988,6 +1018,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         bug: None,
         bug_shot: None,
         bug_said: std::sync::mpsc::channel(),
+        crash_noted: f64::NEG_INFINITY,
         lines: lines_on.then(|| {
             let (tx, rx) = std::sync::mpsc::channel();
             // (ends with the pipe, or with the game: nothing waits for it)
@@ -1018,6 +1049,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         rebind: None,
         revert: None,
         zoomed: false,
+        scope: None,
+        watch_sent: None,
         sprint_latch: false,
         focused: true,
         audio: audio::Audio::new(),

@@ -123,16 +123,6 @@ impl Core {
         (self.c * 10.0).round() as i16
     }
 }
-/// Thirst (ADR 0145, docs/design/needs.md) lost per physics step standing: the whole of it in one game day (1,800 s;
-/// was two thirds, 2026-11-29 as hunger's); it takes hunger's rate (`rate`: a walk twice, a sprint more).
-pub const THIRST_DRAIN: f64 = MAX as f64 / (crate::sky::DAY / phys::DT);
-/// Thirst a step of drinking fresh water gives: empty to full in two seconds.
-pub const DRINK: f64 = MAX as f64 / (2.0 / phys::DT);
-/// The water units (`liquid::U` a cubic metre) a full thirst bar holds: about 2 litres, two thirds of a
-/// day's need (a bar lasts two thirds of a day). Drinking takes them from the world (lane C).
-pub const BAR_UNITS: f64 = 8.0;
-/// At no thirst health goes a point every PARCH steps (10 s), to death.
-pub const PARCH: u32 = (10.0 / phys::DT) as u32;
 
 /// The fastest impact that costs nothing, m/s.
 pub fn safe_speed() -> f64 {
@@ -173,6 +163,7 @@ pub fn impact(was: DVec3, before: &phys::Player, after: &phys::Player, dt: f64) 
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(from = "OnDisk", into = "OnDisk")]
 pub struct Vitals {
     pub health: u8,
     pub hunger: f64,
@@ -180,14 +171,36 @@ pub struct Vitals {
     pub clock: u32,
     /// How the player died, while it is dead (health 0); a respawn clears it.
     pub dead: Option<String>,
-    pub thirst: f64,
-    /// Steps since empty thirst last cost a point.
-    pub dry: u32,
+}
+
+/// `Vitals` as saves of 17 on keep them (postcard keeps no names, only the layout): with thirst and the steps it had
+/// been empty, which went with thirst itself (the developer, 2026-11-30: one need, hunger). Read and ignored;
+/// written full, so a build from before reads a new save as unharmed.
+#[derive(Serialize, Deserialize, Clone)]
+struct OnDisk {
+    health: u8,
+    hunger: f64,
+    clock: u32,
+    dead: Option<String>,
+    thirst: f64,
+    dry: u32,
+}
+
+impl From<OnDisk> for Vitals {
+    fn from(v: OnDisk) -> Vitals {
+        Vitals { health: v.health, hunger: v.hunger, clock: v.clock, dead: v.dead }
+    }
+}
+
+impl From<Vitals> for OnDisk {
+    fn from(v: Vitals) -> OnDisk {
+        OnDisk { health: v.health, hunger: v.hunger, clock: v.clock, dead: v.dead, thirst: MAX as f64, dry: 0 }
+    }
 }
 
 impl Default for Vitals {
     fn default() -> Vitals {
-        Vitals { health: MAX, hunger: MAX as f64, clock: 0, dead: None, thirst: MAX as f64, dry: 0 }
+        Vitals { health: MAX, hunger: MAX as f64, clock: 0, dead: None }
     }
 }
 
@@ -206,8 +219,7 @@ impl Vitals {
         }
         self.hunger = drained(self.hunger, rate);
         let (every, heal) = match (self.hunger > FED, self.hunger <= 0.0) {
-            // (no healing while thirst is empty, however fed: `parch` takes health then)
-            (true, _) if self.health < MAX && self.thirst > 0.0 => (REGEN, true),
+            (true, _) if self.health < MAX => (REGEN, true),
             (_, true) => (STARVE, false),
             _ => {
                 self.clock = 0;
@@ -230,31 +242,6 @@ impl Vitals {
     pub fn eat(&mut self, feeds: u8) {
         if self.dead.is_none() {
             self.hunger = (self.hunger + feeds as f64).min(MAX as f64);
-        }
-    }
-
-    /// One step of thirst at `rate` times its standing drain; at none a point of health goes every PARCH
-    /// steps, to death by `cause`. True when that killed.
-    pub fn parch(&mut self, rate: f64, cause: impl FnOnce() -> String) -> bool {
-        if self.dead.is_some() {
-            return false;
-        }
-        self.thirst = (self.thirst - THIRST_DRAIN * rate).max(0.0);
-        if self.thirst > 0.0 {
-            self.dry = 0;
-            return false;
-        }
-        self.dry += 1;
-        self.dry >= PARCH && {
-            self.dry = 0;
-            self.hurt(1, cause)
-        }
-    }
-
-    /// One step of drinking fresh water (the caller asks `World::salt`: the sea's does nothing).
-    pub fn drink(&mut self) {
-        if self.dead.is_none() {
-            self.thirst = (self.thirst + DRINK).min(MAX as f64);
         }
     }
 
@@ -323,9 +310,9 @@ impl Vitals {
         }
     }
 
-    /// What the HUD shows: health, and hunger and thirst in whole points (a point started counts).
-    pub fn shown(&self) -> (u8, u8, u8) {
-        (self.health, self.hunger.ceil() as u8, self.thirst.ceil() as u8)
+    /// What the HUD shows: health, and hunger in whole points (a point started counts).
+    pub fn shown(&self) -> (u8, u8) {
+        (self.health, self.hunger.ceil() as u8)
     }
 }
 
@@ -691,68 +678,21 @@ mod tests {
         assert_eq!((v.health, v.dead.as_deref()), (0, Some("ape hit the ground at 30 m/s")));
         assert!(!v.hurt(3, || "again".into()), "the dead die once");
         assert_eq!(v.dead.as_deref(), Some("ape hit the ground at 30 m/s"));
-        let (h, th) = (v.hunger, v.thirst);
+        let h = v.hunger;
         v.step(true);
-        v.parch(2.0, || "again".into());
-        assert_eq!((v.health, v.hunger, v.thirst), (0, h, th), "nothing drains a dead player");
+        assert_eq!((v.health, v.hunger), (0, h), "nothing drains a dead player");
     }
 
-    /// needs.md: thirst lasts a day standing (1,800 s), half a day walking.
+    /// Saves of 17 on keep thirst in the vitals' layout (the developer, 2026-11-30: thirst is gone): such bytes
+    /// read as the vitals they hold, and the vitals write that layout again.
     #[test]
-    fn thirst_lasts_a_day_standing_and_half_a_day_walking() {
-        let steps = |s: f64| (s / phys::DT).round() as u32;
-        let mut v = Vitals::default();
-        for _ in 0..steps(900.0) {
-            v.parch(1.0, || "thirst".into());
-        }
-        assert!((v.thirst - 10.0).abs() < 1e-6, "{}", v.thirst);
-        let mut w = Vitals::default();
-        for _ in 0..steps(900.0) {
-            w.parch(WALK_DRAIN, || "thirst".into());
-        }
-        assert!(w.thirst.abs() < 1e-6, "{}", w.thirst);
-        assert_eq!(w.health, MAX, "empty only just now: nothing lost yet");
-    }
-
-    /// Drinking fresh water fills thirst in two seconds, never over full; the dead do not drink.
-    #[test]
-    fn drinking_fills_thirst_in_two_seconds() {
-        let mut v = Vitals { thirst: 0.0, ..Default::default() };
-        for _ in 0..(1.0 / phys::DT).round() as u32 {
-            v.drink();
-        }
-        assert!((v.thirst - 10.0).abs() < 1e-6, "half in a second: {}", v.thirst);
-        for _ in 0..(5.0 / phys::DT) as u32 {
-            v.drink();
-        }
-        assert_eq!(v.thirst, MAX as f64);
-        let mut d = Vitals { thirst: 3.0, health: 0, dead: Some("gone".into()), ..Default::default() };
-        d.drink();
-        assert_eq!(d.thirst, 3.0);
-    }
-
-    /// needs.md: empty thirst costs a point every 10 s, to death (an ape that never drinks nor eats dies at
-    /// 1,400 s), and no health comes back while it is empty, however fed.
-    #[test]
-    fn empty_thirst_costs_a_point_every_ten_seconds_and_kills() {
-        let mut v = Vitals { thirst: 0.0, health: 5, ..Default::default() };
-        for _ in 0..PARCH - 1 {
-            assert!(!v.parch(1.0, || "ape died of thirst".into()));
-            v.drain(1.0, || "starved".into());
-        }
-        assert_eq!(v.health, 5, "not yet, and full hunger does not heal");
-        v.parch(1.0, || "ape died of thirst".into());
-        assert_eq!(v.health, 4, "a point at 10 s");
-        let killed = (0..PARCH * 10).any(|_| v.parch(1.0, || "ape died of thirst".into()));
-        assert!(killed && v.dead.as_deref() == Some("ape died of thirst"), "{v:?}");
-        let mut v = Vitals::default();
-        let mut t = 0u32;
-        while v.dead.is_none() && t < 10_000_000 {
-            v.drain(1.0, || "starved".into());
-            v.parch(1.0, || "thirst".into());
-            t += 1;
-        }
-        assert!((t as f64 * phys::DT - 2000.0).abs() < 1.0, "dies at {} s", t as f64 * phys::DT);
+    fn vitals_keep_the_layout_with_thirst() {
+        let old = OnDisk { health: 7, hunger: 3.5, clock: 11, dead: Some("ape starved".into()), thirst: 0.0, dry: 42 };
+        let b = postcard::to_allocvec(&old).unwrap();
+        let v: Vitals = postcard::from_bytes(&b).unwrap();
+        assert_eq!(v, Vitals { health: 7, hunger: 3.5, clock: 11, dead: Some("ape starved".into()) });
+        let again = postcard::to_allocvec(&v).unwrap();
+        assert_eq!(again.len(), b.len(), "the same layout");
     }
 
     #[test]

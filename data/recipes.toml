@@ -75,6 +75,12 @@ key = { F = "plant fibre", P = "planks" }
 out = ["bed", 1]
 
 [[recipe]]
+name = "ladder"
+grid = ["S S", "SSS", "S S"]
+key = { S = "stick" }
+out = ["ladder", 3]
+
+[[recipe]]
 name = "table"
 grid = ["PPP", "P P"]
 key = { P = "planks" }
@@ -183,20 +189,6 @@ name = "bow drill"
 grid = ["RS", "SS"]
 key = { R = "plant fibre", S = "stick" }
 out = ["bow drill", 1]
-
-# The water pouch (bug report 2026-11-29_08-24-27): four plant fibre, by hand.
-[[recipe]]
-name = "water pouch"
-grid = ["RR", "RR"]
-key = { R = "plant fibre" }
-out = ["water pouch", 1]
-
-# The pot still (2026-11-29): a clay pot by hand from one clay, fired in a fire; see the melts.
-[[recipe]]
-name = "unfired pot"
-grid = ["C"]
-key = { C = "clay" }
-out = ["unfired pot", 1]
 
 # The torch (bug report 2026-11-29_08-23-23): tinder on a stick, four at a time, by hand.
 [[recipe]]
@@ -340,24 +332,6 @@ heat = 1450
 # Melts: `in` = [item, n] in the input slot becomes `out` after `seconds` at `heat` (C) or more; no two melts
 # of one input. Copper melts at 1085. shortcut: one ore rubble makes one ingot; a crusher later gives more.
 # Cooking (ADR 0251): any furnace whose heat reaches it, the cooking fire first.
-# The pot still (2026-11-29): the unfired pot fired; a pot of water boiled with plant fibre over it, the fibre
-# catching the steam (fresh water, a quarter of a bar of thirst), the pot given back empty in its slot (`leaves`).
-[[melt]]
-name = "clay pot"
-in = ["unfired pot", 1]
-out = ["clay pot", 1]
-heat = 500
-seconds = 20
-
-[[melt]]
-name = "damp fibre"
-in = ["pot of water", 1]
-with = ["plant fibre", 1]
-out = ["damp fibre", 1]
-heat = 100
-seconds = 20
-leaves = "clay pot"
-
 [[melt]]
 name = "cooked meat"
 in = ["raw meat", 1]

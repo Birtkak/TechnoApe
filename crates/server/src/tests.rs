@@ -2384,10 +2384,26 @@ fn the_bucket_carries_water_and_none_is_lost() {
     }
     l.send(ToServer::Bucket { seq: 3, at, fill: false });
     l.send(ToServer::Creative(true));
+    s.tick();
+    // creative with a copper bucket in hand: the bucket's own rule, scooped into it (bugs/2026-11-29_15-13-57)
+    l.send(ToServer::Bucket { seq: 6, at, fill: true });
+    s.tick();
+    let got = drain(l);
+    assert!(got.contains(&ToClient::Done { seq: 3, ok: true }) && got.contains(&ToClient::Done { seq: 6, ok: true }), "{got:?}");
+    assert_eq!(s.clients[0].slots[s.clients[0].hand as usize].map(|st| st.item), ITEMS.named("water bucket"), "creative fills the bucket in hand");
+    // the client is told: it does not predict the bucket's swap (review of the branch)
+    assert!(got.iter().any(|m| matches!(m, ToClient::Inventory { .. })), "creative's filled bucket is sent: {got:?}");
+    l.send(ToServer::Bucket { seq: 7, at, fill: false });
+    s.tick();
+    let got = drain(l);
+    assert!(got.contains(&ToClient::Done { seq: 7, ok: true }) && got.iter().any(|m| matches!(m, ToClient::Inventory { .. })), "{got:?}");
+    assert_eq!(s.clients[0].slots[s.clients[0].hand as usize].map(|st| st.item), ITEMS.named("bucket"));
+    // creative's bucket tool, no bucket in hand: the `/fluid` chosen, made from nothing
+    empty_hands(&mut s, 0);
     l.send(ToServer::Bucket { seq: 4, at, fill: false });
     s.tick();
     let got = drain(l);
-    assert!(got.contains(&ToClient::Done { seq: 3, ok: true }) && got.contains(&ToClient::Done { seq: 4, ok: true }));
+    assert!(got.contains(&ToClient::Done { seq: 4, ok: true }));
     assert_eq!((s.clients[0].water, s.made), (0, U));
     // stored while it moves: a save and a load keep it
     assert!(s.world.water.stored() > 0);
@@ -2404,41 +2420,6 @@ fn the_bucket_carries_water_and_none_is_lost() {
     assert!(drain(l).contains(&ToClient::Done { seq: 5, ok: false }));
     // settled level with the sea again: forgotten, what it brought booked to the sea
     assert_eq!((s.world.water.stored(), s.world.water.sea_extra), (0, U));
-}
-
-/// The developer, 2026-11-29: "fix sea water in pouch being drinkable": a water pouch is not filled at the sea (a
-/// chat line says why, the pouch stays empty); a bucket still is.
-#[test]
-fn a_water_pouch_is_not_filled_with_sea_water() {
-    let (mut s, links) = server_with(1);
-    let l = &links[0];
-    let b = s.world.bodies.clone();
-    let b = &b[0];
-    let sea = b.radius - engine::world::SEA_DEPTH;
-    let d = (0..2000)
-        .map(|k| {
-            let z = 1.0 - 2.0 * (k as f64 + 0.5) / 2000.0;
-            let t = k as f64 * 2.4;
-            DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
-        })
-        .find(|&d| b.height(d) < sea - 2.0)
-        .expect("the planet has sea");
-    let at = s.world.block_at(b.centre + d * (sea - 0.25));
-    assert!(s.world.salt(at), "the sea is salt");
-    l.send(ToServer::Hello { name: "ape".into() });
-    l.send(ToServer::Move { pos: (b.centre + d * (sea + 1.0)).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
-    s.tick();
-    empty_hands(&mut s, 0);
-    l.send(ToServer::Chat("/give water pouch 1".into()));
-    s.tick();
-    drain(l);
-    l.send(ToServer::Bucket { seq: 1, at, fill: true });
-    s.tick();
-    let got = drain(l);
-    assert!(got.contains(&ToClient::Done { seq: 1, ok: false }), "{got:?}");
-    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("salt"))), "told why: {got:?}");
-    assert_eq!(s.clients[0].slots[s.clients[0].hand as usize].map(|st| st.item), ITEMS.named("water pouch"));
-    assert_eq!(s.water_ledger(), 0);
 }
 
 /// Real buckets (ADR 0217, bug 2026-11-25_20-17-58): a copper bucket in hand takes a block of water
@@ -2525,7 +2506,12 @@ fn a_copper_bucket_carries_a_block_of_water_and_refuses_lava() {
     l.send(ToServer::Chat("/fluid lava".into()));
     s.tick();
     let over = Block { pos: pit.pos + glam::IVec3::new(3, 0, 0), ..pit };
+    // (creative's tool pours from an empty hand: the copper bucket in hand keeps its own rule)
+    let k = s.clients[0].hand;
+    let free = (0..9u8).find(|&j| s.clients[0].slots[j as usize].is_none()).unwrap();
+    l.send(ToServer::Hand(free));
     l.send(ToServer::Bucket { seq: 7, at: over, fill: false });
+    l.send(ToServer::Hand(k));
     l.send(ToServer::Creative(false));
     s.tick();
     let col = World::col(over);
@@ -3900,7 +3886,7 @@ fn hunger_follows_the_player_s_steps_not_the_warped_clock() {
         s.tick(); // 10 s, more than 3 game years at the warp
     }
     let lost = 20.0 - s.clients[0].vitals.hunger;
-    let want = 10.0 * vitals::WALK_DRAIN * 20.0 / sky::DAY;
+    let want = 10.0 / engine::phys::DT * vitals::WALK_DRAIN * vitals::DRAIN; // a bar in a day and a half standing (2026-11-29)
     assert!((lost - want).abs() < 1e-6, "walking 10 s costs {want}, not {lost}");
     assert_eq!(s.clients[1].vitals, Vitals::default(), "creative drains nothing");
     // a block dug costs a twentieth of a point
@@ -4094,42 +4080,6 @@ fn a_death_by_command_is_an_event() {
     assert!(events(&drain(l)).contains(&Event::Died { by: id }), "the death is told");
 }
 
-/// bugs/2026-11-29_08-24-27 ("a water pouch where u can store water in"): `Eat` with a full water pouch in hand
-/// drinks from it what thirst wants, a unit at a time, booked as removed water; drunk dry it is the empty pouch
-/// again; not thirsty, nothing is drunk.
-#[test]
-fn a_player_drinks_from_a_water_pouch_until_it_is_empty() {
-    let (mut s, links) = server_with(1);
-    let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
-    l.send(ToServer::Input(Input::default()));
-    s.tick();
-    let (empty, full) = (ITEMS.named("water pouch").unwrap(), ITEMS.named("full water pouch").unwrap());
-    assert_eq!(ITEMS.get(empty).unwrap().holds, Some(16), "two bars of water");
-    let hand = s.clients[0].hand as usize;
-    let drink = |s: &mut Server| {
-        let removed = s.removed;
-        l.send(ToServer::Eat);
-        s.tick();
-        (s.clients[0].vitals.thirst, s.clients[0].slots[hand], s.removed - removed)
-    };
-    s.clients[0].slots[hand] = Some(items::Stack { payload: 16, ..items::Stack::new(full, 1) });
-    s.clients[0].vitals.thirst = 10.0;
-    let (t, st, took) = drink(&mut s);
-    // half a bar wanted: half of BAR_UNITS (8) taken, the rest kept
-    assert!(t > vitals::MAX as f64 - 0.5 && took == 4, "thirst {t}, took {took}");
-    assert_eq!(st.map(|s| (s.item, s.payload)), Some((full, 12)));
-    assert_eq!(drink(&mut s).2, 0, "not thirsty: nothing drunk");
-    s.clients[0].vitals.thirst = 0.0;
-    let (t, st, took) = drink(&mut s);
-    assert!(took == 8 && t > vitals::MAX as f64 - 0.5, "a whole bar: thirst {t}, took {took}");
-    assert_eq!(st.map(|s| s.payload), Some(4));
-    s.clients[0].vitals.thirst = 0.0;
-    let (t, st, took) = drink(&mut s);
-    assert!(took == 4 && (t - vitals::MAX as f64 / 2.0).abs() < 0.5, "the last half bar: thirst {t}, took {took}");
-    assert_eq!(st.map(|s| (s.item, s.payload)), Some((empty, 0)), "drunk dry: the empty pouch");
-}
-
 /// ADR 0210: `Eat` with a food in hand eats one of it and fills hunger by its `feeds`; full, creative,
 /// dead or with no food in hand, nothing is eaten.
 #[test]
@@ -4202,141 +4152,6 @@ fn the_core_body_temperature_follows_the_felt_and_hypothermia_hurts() {
     assert_eq!(s.clients[0].core, vitals::Core::default(), "creative holds it");
 }
 
-/// needs.md step 1: the use button held on fresh water within reach fills thirst in two seconds and the
-/// client is told; held on the sea (salt), on water out of reach, or let go, it gives nothing.
-#[test]
-fn a_player_drinks_fresh_water_and_not_the_sea() {
-    let (mut s, links) = server_with(1);
-    let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
-    l.send(ToServer::Input(Input::default()));
-    s.tick();
-    // a pit two deep on land filled by hand, and a cell of the sea
-    let b = &s.world.bodies[0];
-    let (sea, centre) = (b.layer_r(b.sea.unwrap()), b.centre);
-    let dirs = || (0..20000).map(|k| { let z = 1.0 - (k as f64 + 0.5) / 10000.0; let a = k as f64 * 2.399963; let r = (1.0 - z * z).sqrt(); DVec3::new(r * a.cos(), r * a.sin(), z) });
-    let d = dirs().find(|d| b.height(*d) < sea - 4.0).expect("a sea");
-    let land = dirs().find(|d| b.height(*d) > sea + 6.0).expect("land");
-    let salt = s.world.block_at(centre + d * (sea - 1.5));
-    let top = s.world.air_over_ground(0, land);
-    let pit = [Block { pos: top.pos - glam::IVec3::Z, ..top }, Block { pos: top.pos - glam::IVec3::Z * 2, ..top }];
-    for c in pit {
-        s.world.set_block(c, AIR);
-        s.world.regap(c);
-    }
-    let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-    assert!(water.pour(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(pit[1]), pit[1].pos.z, 2 * engine::liquid::U));
-    let fresh = pit[1];
-    let stand = |s: &mut Server, at: Block| {
-        let p = s.world.block_centre(at) + phys::up(&s.world, s.world.block_centre(at)) * 1.5;
-        (s.clients[0].phys.pos, s.clients[0].phys.vel) = (p, DVec3::ZERO);
-    };
-    let sip = |s: &mut Server, at: Option<Block>, secs: f64| {
-        l.send(ToServer::Drink(at));
-        for _ in 0..(secs * TICK_HZ) as u32 {
-            s.tick();
-        }
-        s.clients[0].vitals.thirst
-    };
-    stand(&mut s, fresh);
-    s.clients[0].vitals.thirst = 0.0;
-    drain(l);
-    let half = sip(&mut s, Some(fresh), 1.0);
-    assert!((9.0..=10.5).contains(&half), "half in a second: {half}");
-    assert_eq!(sip(&mut s, Some(fresh), 2.0), vitals::MAX as f64, "full in two");
-    let told: Vec<u8> = drain(l).iter().filter_map(|m| if let ToClient::Vitals { thirst, .. } = m { Some(*thirst) } else { None }).collect();
-    assert_eq!(told.last(), Some(&vitals::MAX), "the client is told: {told:?}");
-    s.clients[0].vitals.thirst = 5.0;
-    assert!(sip(&mut s, None, 1.0) < 5.0, "let go, nothing");
-    stand(&mut s, salt);
-    s.clients[0].vitals.thirst = 5.0;
-    assert!(sip(&mut s, Some(salt), 1.0) < 5.0, "the sea is salt");
-    assert!(sip(&mut s, Some(fresh), 1.0) < 5.0, "the pond is out of reach");
-    // the review: only a truly empty hand drinks (a knapping stone or a tool in hand strikes instead)
-    stand(&mut s, fresh);
-    sip(&mut s, None, 0.1);
-    let hand = s.clients[0].hand as usize;
-    s.clients[0].slots[hand] = Some(items::Stack::new(ITEMS.named("flint").unwrap(), 1));
-    s.clients[0].vitals.thirst = 5.0;
-    assert!(sip(&mut s, Some(fresh), 1.0) < 5.0, "something in hand: no drink");
-    s.clients[0].slots[hand] = None;
-    assert!(sip(&mut s, None, 0.1) < 5.0);
-    // and a drink held does not outlive a death: the respawned ape is not drinking
-    l.send(ToServer::Drink(Some(fresh)));
-    l.send(ToServer::Chat("/hurt 40".into()));
-    s.tick();
-    assert!(s.clients[0].vitals.dead.is_some() && s.clients[0].drink.is_none(), "death lets go");
-    l.send(ToServer::Respawn);
-    l.send(ToServer::Input(Input::default()));
-    s.tick();
-    stand(&mut s, fresh);
-    s.clients[0].vitals.thirst = 5.0;
-    for _ in 0..TICK_HZ as u32 {
-        s.tick();
-    }
-    assert!(s.clients[0].vitals.thirst < 5.0, "no drink after the respawn");
-}
-
-/// Lane C: a mouthful is water taken from the world. A full bar from empty takes `vitals::BAR_UNITS` from
-/// the pond and the water ledger stays as it was; a pond of a few units is drunk dry and gives no more.
-#[test]
-fn drinking_takes_its_water_from_the_pond() {
-    let (mut s, links) = server_with(1);
-    let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
-    l.send(ToServer::Input(Input::default()));
-    s.tick();
-    let b = &s.world.bodies[0];
-    let sea = b.layer_r(b.sea.unwrap());
-    let land = (0..20000).map(|k| { let z = 1.0 - (k as f64 + 0.5) / 10000.0; let a = k as f64 * 2.399963; let r = (1.0 - z * z).sqrt(); DVec3::new(r * a.cos(), r * a.sin(), z) }).find(|d| b.height(*d) > sea + 6.0).expect("land");
-    let top = s.world.air_over_ground(0, land);
-    let pit = Block { pos: top.pos - glam::IVec3::Z, ..top };
-    s.world.set_block(pit, AIR);
-    s.world.regap(pit);
-    // (water set by hand: booked as made, so the ledger starts and must stay at its value)
-    let pour = |s: &mut Server, units: i64| {
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        assert!(water.pour(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(pit), pit.pos.z, units));
-    };
-    let empty = |s: &mut Server| {
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        water.scoop(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(pit), pit.pos.z, i64::MAX)
-    };
-    pour(&mut s, engine::liquid::U);
-    let p = s.world.block_centre(pit) + phys::up(&s.world, s.world.block_centre(pit)) * 1.5;
-    (s.clients[0].phys.pos, s.clients[0].phys.vel) = (p, DVec3::ZERO);
-    let (ledger, removed) = (s.water_ledger(), s.removed);
-    s.clients[0].vitals.thirst = 0.0;
-    l.send(ToServer::Drink(Some(pit)));
-    for _ in 0..(3.0 * TICK_HZ) as u32 {
-        s.tick();
-    }
-    assert_eq!(s.clients[0].vitals.thirst, vitals::MAX as f64, "full");
-    assert_eq!(s.water_ledger(), ledger, "the ledger books what was drunk");
-    l.send(ToServer::Drink(None));
-    s.tick();
-    // (what the pit lost besides is the ground's: it soaks in; the ledger above holds both)
-    let drunk = s.removed - removed;
-    empty(&mut s);
-    assert!((drunk as f64 - vitals::BAR_UNITS).abs() <= 1.0, "a full bar is {} units, took {drunk}", vitals::BAR_UNITS);
-    // a pond of three units (left so while the button is held: a cell this shallow is no surface to start on):
-    // drunk dry, then nothing more
-    pour(&mut s, engine::liquid::U);
-    l.send(ToServer::Drink(Some(pit)));
-    s.tick();
-    empty(&mut s);
-    pour(&mut s, 3);
-    let ledger = s.water_ledger();
-    (s.clients[0].vitals.thirst, s.clients[0].sip) = (0.0, 0.0);
-    for _ in 0..(2.0 * TICK_HZ) as u32 {
-        s.tick();
-    }
-    let t = s.clients[0].vitals.thirst;
-    assert!(t > 0.0 && t < vitals::MAX as f64 * 4.0 / vitals::BAR_UNITS, "a few units give a part: {t}");
-    assert_eq!(s.water_ledger(), ledger);
-    assert_eq!(empty(&mut s), 0, "drunk dry");
-}
-
 /// Breath through the protocol (draft breath): held under the sea, the breath goes in 30 s and then health a
 /// point a second, and the client is told both; surfaced, the breath is back in 2 s; held under, it drowns.
 #[test]
@@ -4371,15 +4186,6 @@ fn under_water_the_breath_goes_then_health_and_air_brings_it_back() {
     assert_eq!((s.clients[0].vitals.health, breaths(&drain(l)).last()), (h, Some(&vitals::MAX)), "air: the breath back in 2 s");
     hold(&mut s, deep, 60.0);
     assert_eq!(s.clients[0].vitals.dead.as_deref(), Some("ape drowned"));
-}
-
-/// The review: `ToServer::Drink` keeps its tag on the wire (postcard numbers variants in order: appended
-/// last, after `Choose`, it is 21).
-#[test]
-fn the_drink_message_keeps_its_tag() {
-    let at = Block { body: 0, face: 2, pos: glam::IVec3::new(1, 2, 3) };
-    assert_eq!(postcard::to_allocvec(&ToServer::Drink(Some(at))).unwrap(), vec![21, 1, 0, 2, 2, 4, 6]);
-    assert_eq!(postcard::to_allocvec(&ToServer::Drink(None)).unwrap(), vec![21, 0]);
 }
 
 #[test]
@@ -4811,40 +4617,6 @@ fn a_creative_player_lights_a_campfire_without_wear_and_a_spectator_cannot() {
     let k = light(&mut s, l, 0, at, false);
     assert!(furnace_of(&s, at).burning(), "creative lights it: {:?}", furnace_of(&s, at));
     assert_eq!(s.clients[0].slots[k].unwrap().payload, 0, "no wear in creative");
-}
-
-/// The pot still (the developer, 2026-11-29): a pot of water boiled at a lit campfire with plant fibre in the other
-/// input slot makes a damp fibre and gives the clay pot back empty in its slot; the water it held is booked as
-/// removed (the water ledger as it was); the damp fibre, sucked, quenches thirst.
-#[test]
-fn a_pot_of_water_boiled_with_fibre_at_a_campfire_gives_damp_fibre_and_the_pot_back() {
-    use engine::furnace::{FUEL, IN, IN2, OUT};
-    let (mut s, links, at, _) = at_crucible(1);
-    s.world.set_block(at, BLOCKS.id("campfire"));
-    let l = &links[0];
-    let id = |n: &str| ITEMS.named(n).unwrap();
-    l.send(ToServer::Use(at));
-    s.tick();
-    feed(&mut s, l, 0, at, "oak log", 2, FUEL as u16);
-    feed(&mut s, l, 0, at, "plant fibre", 1, IN2 as u16);
-    light(&mut s, l, 0, at, true);
-    // a pot filled at the water: its 8 units in it (set here, so the ledger is read after)
-    s.furnaces.get_mut(&key(at)).unwrap().slots[IN] = Some(items::Stack { payload: 8, ..items::Stack::new(id("pot of water"), 1) });
-    let ledger = s.water_ledger();
-    wait(&mut s, 40.0);
-    let f = furnace_of(&s, at);
-    assert_eq!(f.slots[OUT].map(|o| (o.item, o.n)), Some((id("damp fibre"), 1)), "{:?}", f.slots);
-    assert_eq!(f.slots[IN].map(|o| (o.item, o.payload)), Some((id("clay pot"), 0)), "the pot back, empty");
-    assert!(f.slots[IN2].is_none(), "the fibre taken");
-    assert_eq!(s.water_ledger(), ledger, "the water boiled off is booked");
-    // sucked dry: its thirst
-    let hand = s.clients[0].hand as usize;
-    s.clients[0].slots[hand] = Some(items::Stack::new(id("damp fibre"), 1));
-    s.clients[0].vitals.thirst = 5.0;
-    l.send(ToServer::Eat);
-    s.tick();
-    let q = ITEMS.get(id("damp fibre")).unwrap().quenches as f64;
-    assert!(q > 0.0 && (s.clients[0].vitals.thirst - (5.0 + q)).abs() < 0.1 && s.clients[0].slots[hand].is_none(), "{}", s.clients[0].vitals.thirst);
 }
 
 /// ADR 0251: a cooking fire fed a log burns with nothing in it to cook; the world knows the cell burns (what the
@@ -5417,129 +5189,43 @@ fn the_marks_message_keeps_its_tag() {
     assert_eq!(postcard::to_allocvec(&ToClient::Marks { death: Some(at), home: None }).unwrap(), vec![24, 1, 0, 2, 2, 4, 6, 0]);
 }
 
-/// The journal's cost (draft ADR journal-data): 50 named survival apes looking at the ground with full slots,
-/// on a look tick with every inventory changed (its dearest tick), timed; `--release` for the number.
-#[test]
-fn the_journal_costs_little_a_player() {
-    let (mut s, links) = server_with(50);
-    let (pole, _) = on_land(&s);
-    for (k, l) in links.iter().enumerate() {
-        l.send(ToServer::Hello { name: format!("ape{k}") });
-        l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: -1.55 });
-        l.send(ToServer::Chat("/give stone 2304".into()));
-    }
-    s.tick();
-    assert!(s.clients.iter().all(|c| !c.creative && c.slots.iter().take(9).all(|x| x.is_some())), "survival, the hotbar full");
-    let n = 200;
-    let t0 = std::time::Instant::now();
-    for _ in 0..n {
-        s.tick = 0;
-        for c in &mut s.clients {
-            c.inv_dirty = true;
-        }
-        s.learn();
-    }
-    let us = t0.elapsed().as_secs_f64() * 1e6 / (n * 50) as f64;
-    eprintln!("the journal: {us:.2} us a player on a look tick with its slots changed");
-    assert!(us < 200.0, "{us} us a player");
-}
-
-/// The slots an ape arrives with count for `have:` (draft ADR journal-data): what it got before its name, and
-/// a returning ape's saved slots with an empty journal (a save from before the journal).
-#[test]
-fn the_slots_an_ape_arrives_with_teach_it() {
-    use engine::journal::State::*;
-    let (mut s, links) = server_with(2);
-    let (new, back) = (&links[0], &links[1]);
-    let flint = ITEMS.named("flint").unwrap();
-    new.send(ToServer::Chat("/give flint 1".into()));
-    s.tick();
-    assert_eq!(held(&s.clients[0].slots), vec![(flint, 1)], "given before its name");
-    let mut sv = saved(&s.clients[1]);
-    sv.slots[3] = Some(items::Stack { item: flint, n: 1, payload: 0 });
-    s.absent.insert("bob".into(), sv);
-    new.send(ToServer::Hello { name: "ape".into() });
-    back.send(ToServer::Hello { name: "bob".into() });
-    s.tick();
-    for (k, c) in s.clients.iter().enumerate() {
-        assert_eq!(c.journal[engine::journal::JOURNAL.index("flint").unwrap()], Known, "client {k}");
-    }
-}
-
-/// The state hash of a server whose journals are all empty is the hash from before the journal (draft ADR
-/// journal-data), so old recordings replay: an absent player hashes as the 18 layout (no journal field), and a
-/// present one's journal of unknowns adds nothing; one entry noticed changes it.
-#[test]
-fn an_empty_journal_leaves_the_state_hash_as_before() {
-    let (mut s, links) = server_with(1);
-    links[0].send(ToServer::Hello { name: "ape".into() });
-    s.tick();
-    let p = saved(&s.clients[0]);
-    // (and its slots as before the ape's own rows, ADR 0288, while they are empty)
-    let slots = [&p.slots[..items::ROWS_AT], &p.slots[items::ROWS_AT + items::BASE_ROWS..]].concat();
-    let old = save::Saved::<engine::vitals::Vitals, save::Marks, ()> { name: p.name.clone(), pos: p.pos, fwd: p.fwd, creative: p.creative, slots, water: p.water, vitals: p.vitals.clone(), marks: p.marks.clone(), journal: () };
-    assert_eq!(state::hashed(&p), postcard::to_allocvec(&old).unwrap(), "an absent player as before the journal");
-    let h = s.hash();
-    s.clients[0].journal.clear();
-    assert_eq!(s.hash(), h, "a journal of unknowns adds nothing to the hash");
-    s.clients[0].journal = engine::journal::JOURNAL.fresh();
-    s.clients[0].journal[0] = engine::journal::State::Noticed;
-    assert_ne!(s.hash(), h);
-}
-
-/// The journal changes among `got` (draft ADR journal-data), one list a message.
+/// The journal changes among `got` (ADR 0150), one list a message.
 fn journals(got: &[ToClient]) -> Vec<Vec<(String, engine::journal::State)>> {
     got.iter().filter_map(|m| if let ToClient::Journal(v) = m { Some(v.clone()) } else { None }).collect()
 }
 
-/// The journal (draft ADR journal-data): a named survival ape is told its whole journal once, then each
-/// change, and the other player nothing. A flint in its slots makes flint known and notices the hand axe it
-/// points at; the clay its look meets (the look the server holds, judged twice a second) notices clay, and
-/// clay in the slots makes it known; a command sets a state; a creative ape learns nothing. The journal is in
-/// the state hash and a player's save, and a returning player is told the journal it left with.
+/// Every entry readable from the start (draft ADR journal-open): a named ape, survival or creative, new or back from a save
+/// that held noticed and unknown entries, is told every entry known, once, and nothing after, whatever it holds
+/// or looks at; the journal is no longer saved or in the state hash (it is the same for every ape).
 #[test]
-fn the_journal_learns_from_the_slots_and_the_look_and_tells_only_its_owner() {
-    use engine::journal::State::{self, *};
+fn every_ape_is_told_every_entry_known_once() {
+    use engine::journal::{State::*, JOURNAL};
     let (mut s, links) = server_with(3);
     let (l, friend, late) = (&links[0], &links[1], &links[2]);
+    let all: Vec<(String, engine::journal::State)> = JOURNAL.entries.iter().map(|e| (e.name.clone(), Known)).collect();
+    friend.send(ToServer::Chat("/playmode creative".into()));
     l.send(ToServer::Hello { name: "ape".into() });
     friend.send(ToServer::Hello { name: "friend".into() });
+    s.tick();
+    assert_eq!(journals(&drain(l)), vec![all.clone()]);
+    assert_eq!(journals(&drain(friend)), vec![all.clone()], "creative too");
     let cell = over_dirt(&mut s, l);
-    assert!(journals(&drain(friend)) == vec![vec![]], "a new ape is told its empty journal once");
-    let e = |v: &[(&str, State)]| v.iter().map(|(n, t)| (n.to_string(), *t)).collect::<Vec<_>>();
-    l.send(ToServer::Chat("/give flint 1".into()));
-    s.tick();
-    assert_eq!(journals(&drain(l)), vec![e(&[("flint", Known), ("hand-axe", Noticed), ("workbench", Noticed)])]);
-    // the look: straight down at the cell under its feet, made clay
+    drain(l);
     s.world.set_block(cell, BLOCKS.id("clay"));
-    wait(&mut s, 0.6);
-    assert!(journals(&drain(l)).is_empty(), "looking ahead, not at it");
     l.send(ToServer::Move { pos: s.clients[0].phys.pos.to_array(), fwd: [1.0, 0.0, 0.0], pitch: -1.55 });
-    wait(&mut s, 0.6);
-    assert_eq!(journals(&drain(l)), vec![e(&[("clay", Noticed)])]);
     l.send(ToServer::Chat("/give clay 1".into()));
-    s.tick();
-    assert_eq!(journals(&drain(l)), vec![e(&[("clay", Known), ("crucible", Noticed)])], "known, and what it points at noticed");
-    assert!(journals(&drain(friend)).is_empty(), "the other player is told nothing of it");
-    // a command sets one; the hash holds the journal
-    let h = s.hash();
-    l.send(ToServer::Chat("/journal flint unknown".into()));
-    s.tick();
-    assert_eq!(journals(&drain(l)), vec![e(&[("flint", Unknown)])]);
-    assert_ne!(s.hash(), h, "the journal is in the state hash");
-    let sv = saved(&s.clients[0]);
-    assert_eq!(sv.journal, e(&[("hand-axe", Noticed), ("clay", Known), ("crucible", Noticed), ("workbench", Noticed)]));
-    // creative learns nothing
-    friend.send(ToServer::Chat("/playmode creative".into()));
-    friend.send(ToServer::Chat("/give flint 1".into()));
     wait(&mut s, 0.6);
-    assert!(journals(&drain(friend)).is_empty() && s.clients[1].journal.iter().all(|t| *t == Unknown), "creative learns nothing");
-    // back from the save: the whole journal, at once
-    s.absent.insert("bob".into(), sv.clone());
+    assert!(journals(&drain(l)).is_empty(), "nothing is learned by holding or looking");
+    let mut sv = saved(&s.clients[0]);
+    assert!(sv.journal.is_empty(), "not saved");
+    // a save from before draft ADR journal-open, with entries noticed and unknown
+    sv.journal = vec![("flint".into(), Unknown), ("hand-axe".into(), Noticed)];
+    s.absent.insert("bob".into(), sv);
     late.send(ToServer::Hello { name: "bob".into() });
     s.tick();
-    // (and the flint it still holds is known again: its slots came with it)
-    assert_eq!(journals(&drain(late)), vec![e(&[("flint", Known), ("hand-axe", Noticed), ("clay", Known), ("crucible", Noticed), ("workbench", Noticed)])], "a returning ape is told its journal once");
+    assert_eq!(journals(&drain(late)), vec![all], "a returning ape knows every entry");
+    s.clients[0].journal[0] = Noticed;
+    assert_eq!(s.hash(), { s.clients[0].journal[0] = Known; s.hash() }, "the journal is not in the state hash");
 }
 
 /// The feel run's correction after a dig (ADR 0015, 0019): the steps a client sent before its edit were taken
@@ -6513,6 +6199,57 @@ fn a_meteorite_strikes_digs_its_crater_and_throws_ejecta() {
     assert!((50.0..72.0).contains(&(s.world.block_centre(*at) - pole).length()), "60 m ahead");
 }
 
+/// bugs/2026-11-29_15-27-54 ("I cannot even see it arrive on the moon"): a meteorite's fireball and its impact are
+/// seen from afar, as an eruption's plume is: a watcher who moved 400 m off to see it pass is told both.
+#[test]
+fn a_meteorite_is_seen_coming_from_afar() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links[0].send(ToServer::Chat("/playmode creative".into()));
+    links[0].send(ToServer::Chat("/meteor ahead".into()));
+    let up = phys::up(&s.world, pole);
+    let side = up.cross(DVec3::X).normalize();
+    links[0].send(ToServer::Move { pos: (pole + side * 400.0 + up * 60.0).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    for _ in 0..(crate::commands::METEOR_S * TICK_HZ) as usize + 30 {
+        s.tick();
+    }
+    let events: Vec<Event> = drain(&links[0]).into_iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v) } else { None }).flatten().collect();
+    assert!(events.iter().any(|e| matches!(e, Event::Meteor { .. })), "the fireball not told 400 m off");
+    assert!(events.iter().any(|e| matches!(e, Event::Impact { .. })), "the impact not told 400 m off");
+}
+
+/// The dev telescope (bugs/2026-11-29_15-30-09): a creative player's watch point makes what is near it near the
+/// player too: another player standing there, 500 m off, is sent as a mover; in survival the point counts for nothing.
+#[test]
+fn a_watch_point_sends_what_is_near_it() {
+    let (mut s, links) = server_with(2);
+    let (pole, _) = on_land(&s);
+    let up = phys::up(&s.world, pole);
+    let far = pole + up.cross(DVec3::X).normalize() * 500.0;
+    for (k, l) in links.iter().enumerate() {
+        l.send(ToServer::Hello { name: format!("p{k}") });
+    }
+    links[0].send(ToServer::Chat("/playmode creative".into()));
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links[1].send(ToServer::Chat("/playmode creative".into()));
+    links[1].send(ToServer::Move { pos: far.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    let sees = |s: &mut Server| {
+        for _ in 0..5 {
+            s.tick();
+        }
+        let other = s.clients[1].player.id;
+        drain(&links[1]);
+        drain(&links[0]).iter().any(|m| matches!(m, ToClient::Near(v) if v.iter().any(|n| n.id == other)))
+    };
+    sees(&mut s); // (the first ticks: both still at the spawn until their moves are taken)
+    assert!(!sees(&mut s), "500 m off, nothing is sent");
+    links[0].send(ToServer::Watch(Some(far.to_array())));
+    assert!(sees(&mut s), "watched, the player there is sent");
+    links[0].send(ToServer::Chat("/playmode survival".into()));
+    assert!(!sees(&mut s), "in survival the watch point counts for nothing");
+}
 
 /// Stored fluid past WATER_RANGE is seen from afar (far water): a player who rose 1 km over the lava they poured
 /// is sent its coarse copy, 4 x 4 columns a cell at the lava's surface, and the whole tile is taken back; back
@@ -7003,4 +6740,52 @@ fn a_late_air_job_is_recorded_and_replays_to_the_same_hash() {
     let r = replay(&rec, None).unwrap();
     std::fs::remove_file(&rec).unwrap();
     assert_eq!((r.diverged, r.server.hash()), (None, b.hash()));
+}
+
+/// The developer, 2026-11-30: one need, hunger. Fed and still, a player at the bottom of what was thirst loses
+/// nothing and heals ("/thirst" is no command any more).
+#[test]
+fn no_one_is_harmed_by_thirst() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Input(Input::default()));
+    s.tick();
+    l.send(ToServer::Chat("/thirst 0".into()));
+    l.send(ToServer::Chat("/hurt 3".into()));
+    s.tick();
+    let hurt = s.clients[0].vitals.health;
+    for _ in 0..(30.0 * TICK_HZ) as usize {
+        s.tick();
+    }
+    assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].vitals.health >= hurt, "{:?}", s.clients[0].vitals);
+}
+
+/// The developer, 2026-11-30: the water pouch and the pot still are deleted ("just keep buckets"). A save whose
+/// slots, piles or chests hold one loads with that slot empty, its other stacks kept, the water a full one held booked
+/// as removed.
+#[test]
+fn a_save_holding_a_deleted_item_loads_it_as_an_empty_slot() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::Hello { name: "ape".into() });
+    s.tick();
+    empty_hands(&mut s, 0);
+    let mut save = s.snapshot();
+    let gone = engine::items::ITEM_BASE + 3000;
+    save.held.items.push((gone, "water pouch".into()));
+    let flint = ITEMS.named("flint").unwrap();
+    save.players[0].slots[0] = Some(Stack::new(gone, 1));
+    save.players[0].slots[1] = Some(Stack::new(flint, 2));
+    // a chest holding a full pouch: emptied, and the water it held booked as removed so the ledger stays exact
+    let full = gone + 1;
+    save.held.items.push((full, "full water pouch".into()));
+    let mut chest = vec![None; engine::items::CHEST_SLOTS];
+    chest[4] = Some(Stack { payload: 16, ..Stack::new(full, 1) });
+    let at = s.world.block_at(s.world.bodies[0].spawn_point());
+    save.held.piles.push((at, chest));
+    let back = Save::from_bytes(&save.to_bytes()).expect("the save loads");
+    assert_eq!((back.players[0].slots[0], back.players[0].slots[1].map(|s| (s.item, s.n))), (None, Some((flint, 2))));
+    assert!(back.held.piles.iter().find(|p| p.0 == at).unwrap().1.iter().all(|s| s.is_none()), "the chest's pouch is gone");
+    assert_eq!(back.removed, save.removed + 16, "the pouch's water is booked as removed");
 }

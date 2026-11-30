@@ -222,7 +222,7 @@ fn looks_listed(dir: &std::path::Path) -> Vec<String> {
 
 /// What a save keeps of a connected player.
 fn saved(c: &Client) -> Saved {
-    Saved { name: c.player.name.clone(), pos: c.seat.map_or(c.phys.pos, |s| s.1).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal, &c.kept) }
+    Saved { name: c.player.name.clone(), pos: c.seat.map_or(c.phys.pos, |s| s.1).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: Vec::new() }
 }
 
 /// `saved` in `world`: a spectator (not saved itself, ADR 0202) is kept where leaving the mode would
@@ -276,10 +276,6 @@ const THROW: f64 = 2.0;
 const THROW_WAIT: u64 = 40;
 /// The most /give hands out at once: 36 stacks.
 const GIVE_MAX: u32 = 36 * items::STACK as u32;
-/// The journal's `look:` (draft ADR journal-data) is judged this often, in ticks (twice a second), from the
-/// player's look as the server holds it, as far as a client aims.
-const LOOK_EVERY: u64 = 10;
-const LOOK_REACH: f64 = 8.0;
 
 struct Client {
     link: ServerLink,
@@ -299,6 +295,8 @@ struct Client {
     spectator: bool,
     /// Where it went into spectator mode: where it lands if its own column has no ground to stand on (`landing`).
     entered: DVec3,
+    /// The dev telescope's watch point (`ToServer::Watch`): counted only in creative or spectator (`Client::near`).
+    watch: Option<DVec3>,
     /// Its slots (`items::SLOTS`): the hotbar, the worn pack, the rows the pack opens, the crafting grid's cells.
     slots: Vec<Slot>,
     /// The piles it put down (`Server::put_down`) and still stands at: not taken back until it has stepped away.
@@ -350,13 +348,7 @@ struct Client {
     /// Its death mark and sleeping place (draft death's cost), saved; what its client was last told of them.
     marks: save::Marks,
     sent_marks: (Option<Block>, Option<Block>),
-    sent: Option<((u8, u8, u8), u8, bool, i16)>,
-    /// The water cell the use button is held on (`ToServer::Drink`) and whether it holds fresh water, judged
-    /// once when the cell comes (`Server::hold_drink`); not saved, let go on death.
-    drink: Option<(Block, bool)>,
-    /// Water units drunk ahead of the thirst they give (a step takes a part of a unit; a whole one is taken
-    /// from the cell when this runs short). Not saved: under a unit, already booked as removed.
-    sip: f64,
+    sent: Option<((u8, u8), u8, bool, i16)>,
     /// The survival dig it holds (ADR 0034), on the server's clock.
     hold: edit::Hold,
     /// The animals as this client was last told of them (ADR 0083).
@@ -369,12 +361,10 @@ struct Client {
     prospected: Option<u64>,
     /// The tick of its last hit on an animal (ADR 0211).
     hit_at: Option<u64>,
-    /// Its journal (draft ADR journal-data): a state per entry of `JOURNAL`, saved; what its client was last
-    /// told of it (None: nothing yet).
+    /// Its journal (ADR 0150): a state per entry of `JOURNAL`, every one known (draft ADR journal-open; not saved); what its
+    /// client was last told of it (None: nothing yet).
     journal: Vec<engine::journal::State>,
     told: Option<Vec<engine::journal::State>>,
-    /// Its save's journal entries data/journal.toml does not have (renamed, a typo), saved again untouched.
-    kept: Vec<(String, engine::journal::State)>,
     /// Counts its digs, places, counted strikes, takes and bucket uses (ADR 0212, `Mover::swing`), wrapping.
     swing: u8,
     /// The input of its last physics step, as taken (flight and sprint gated): its `Mover::state`.
@@ -386,6 +376,16 @@ struct Client {
 }
 
 impl Client {
+    /// Its watch point when it counts: the dev telescope's, in creative or spectator only (`ToServer::Watch`).
+    fn watching(&self) -> Option<DVec3> {
+        self.watch.filter(|_| self.creative || self.spectator)
+    }
+
+    /// Whether `p` is within `r` of the player, or of its watch point (bugs/2026-11-29_15-30-09).
+    fn near(&self, p: DVec3, r: f64) -> bool {
+        p.distance(self.phys.pos) <= r || self.watching().is_some_and(|w| p.distance(w) <= r)
+    }
+
     /// The tool in hand, in survival (ADR 0110).
     fn tool(&self) -> Option<&'static items::Tool> {
         items::tool(self.slots.get(self.hand as usize).copied().flatten()).filter(|_| !self.creative)
