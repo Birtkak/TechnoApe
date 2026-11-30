@@ -1292,6 +1292,15 @@ impl App {
         }
     }
 
+    /// What the held press's drag puts where if let go now, by `items::spread` as `inv_release` does
+    /// (bugs/2026-11-30_20-10-16: nothing showed until the release).
+    pub(crate) fn drag_preview(&self) -> Vec<((Holder, u16), u16)> {
+        let (Some((right, over)), Some((fh, fi, n))) = (&self.inv_drag, self.lifted) else { return Vec::new() };
+        let Some(held) = self.slot_at(fh, fi) else { return Vec::new() };
+        let into: Vec<Slot> = over.iter().map(|&(h, i)| self.slot_at(h, i)).collect();
+        over.iter().copied().zip(items::spread(held, n, &into, *right)).filter(|v| v.1 > 0).collect()
+    }
+
     /// The press held with a stack lifted let go (2026-11-30): on the one slot pressed, it puts as a click did
     /// (all, or one with the right button); dragged over more, the left button spreads the stack evenly over them
     /// and the right gives one each (`items::spread`), what is left kept lifted.
@@ -1966,6 +1975,7 @@ impl App {
             }
         }
         let mut hover = None;
+        let (preview, lifted_stack) = (self.drag_preview(), self.lifted.and_then(|(fh, fi, _)| self.slot_at(fh, fi)));
         for &(h, i, b) in &l.spots {
             // (not lit under the recipe window)
             let lit = inside(b, pointer) && !(self.recipe_view.open && inside(l.win, pointer));
@@ -1996,6 +2006,10 @@ impl App {
                     s.n = s.n.saturating_sub(n);
                 }
             }
+            // a drag's spread shown as it goes, before the release
+            if let (Some(&(_, k)), Some(held)) = (preview.iter().find(|v| v.0 == (h, i)), lifted_stack) {
+                st = Some(Stack { n: st.map_or(0, |s| s.n) + k, ..held });
+            }
             if let Some(s) = st.filter(|s| s.n > 0) {
                 let pop = if lit { 3.0 } else { 0.0 };
                 self.icon(p, s, b[0] + 6.0 - pop, b[1] + 6.0 - pop, 40.0 + 2.0 * pop, season, h != Holder::Grid);
@@ -2011,7 +2025,8 @@ impl App {
         self.win_draw(p, l, season, pointer);
         let on_win = self.win_slots(l).into_iter().find(|v| inside(v.0, pointer));
         if let Some((fh, fi, n)) = self.lifted {
-            if let Some(s) = self.slot_at(fh, fi) {
+            let n = n - preview.iter().map(|v| v.1).sum::<u16>().min(n);
+            if let Some(s) = self.slot_at(fh, fi).filter(|_| n > 0) {
                 self.icon(p, Stack { n, ..s }, pointer.0 - 20.0, pointer.1 - 20.0, 40.0, season, true);
             }
         } else if let Some((h, s, b, room)) = hover.map(|(h, s, b)| (h, s, b, l.panel)).or_else(|| {
