@@ -107,6 +107,11 @@ impl App {
     /// Keeps what was seen beside the save; says so when it cannot.
     pub(crate) fn globe_save(&mut self) {
         self.globe.saved = Instant::now();
+        // the server keeps it by the player's name too, so a remote server's player keeps its map
+        // (bugs/2026-11-30_20-01-19)
+        if self.globe.dirty.1 {
+            self.link.send(engine::net::ToServer::Charts(self.globe.bytes()));
+        }
         if let Err(e) = self.globe.save() {
             self.note(format!("the map of what you have seen could not be saved: {e}"));
         }

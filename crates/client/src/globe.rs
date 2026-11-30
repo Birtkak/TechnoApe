@@ -680,15 +680,37 @@ impl State {
     pub fn masks(&self) -> Vec<u32> {
         self.seen.iter().flatten().flat_map(|s| s.bits.iter().copied()).collect()
     }
-    /// Writes what was seen to its file when it changed; an error is the caller's to tell.
+    /// Every mask as bytes, in the file's order: what the file and the server keep (`ToServer::Charts`).
+    pub fn bytes(&self) -> Vec<u8> {
+        self.seen.iter().flatten().flat_map(Seen::to_bytes).collect()
+    }
+    /// What was charted before (the server's copy, `ToClient::Charts`, in `bytes`' order) added to what is: a
+    /// mask of another size (another build's) adds nothing.
+    pub fn merge(&mut self, b: &[u8]) {
+        let mut at = 0;
+        for s in self.seen.iter_mut().flatten() {
+            let n = s.bits.len() * 4;
+            let old = Seen::from_bytes(s.size, b.get(at..at + n).unwrap_or(&[]));
+            at += n;
+            for (m, o) in s.bits.iter_mut().zip(old.bits) {
+                *m |= o;
+            }
+        }
+        self.dirty.0 = true;
+    }
+    /// Writes what was seen to its file when it changed (none: only marked as written, the server keeps it); an
+    /// error is the caller's to tell.
     pub fn save(&mut self) -> std::io::Result<()> {
-        if let (Some(f), true) = (&self.file, self.dirty.1) {
+        if !self.dirty.1 {
+            return Ok(());
+        }
+        if let Some(f) = &self.file {
             // a new file renamed over the old: a crash while writing never leaves a short one (read as nothing seen)
             let tmp = format!("{f}.tmp");
-            std::fs::write(&tmp, self.seen.iter().flatten().flat_map(Seen::to_bytes).collect::<Vec<u8>>())?;
+            std::fs::write(&tmp, self.bytes())?;
             std::fs::rename(&tmp, f)?;
-            self.dirty.1 = false;
         }
+        self.dirty.1 = false;
         Ok(())
     }
     /// Cell `b` was edited (or its edit undone): its column is worked out again (`refresh`).
@@ -1101,6 +1123,15 @@ mod tests {
         assert_eq!(old.seen[..2], s.seen[..2]);
         assert!(old.seen[2].as_ref().unwrap().bits.iter().all(|b| *b == 0));
         let _ = std::fs::remove_file(f);
+        // the server's copy (`ToClient::Charts`) adds to what this client saw since, never takes it away
+        let mut fresh = State::new(rows, vec![-DVec3::X; rows.len()], None);
+        fresh.seen[0].as_mut().unwrap().mark(DVec3::Z, -DVec3::X, 0.2);
+        let mine = fresh.seen[0].clone();
+        fresh.merge(&s.bytes());
+        assert_eq!(fresh.seen[1..], s.seen[1..]);
+        assert!(mine.unwrap().bits.iter().zip(&fresh.seen[0].as_ref().unwrap().bits).all(|(a, b)| a & b == *a));
+        fresh.merge(&[1, 2, 3]);
+        assert_eq!(fresh.seen[1..], s.seen[1..], "bytes of another size add nothing");
     }
 
     /// A small world of the noise land (no bake) with every row's body, at a time `t`.

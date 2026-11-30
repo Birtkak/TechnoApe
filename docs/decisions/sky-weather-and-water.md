@@ -1176,6 +1176,14 @@ Alternatives rejected: colouring in the shader (a shader change in an area anoth
 already has a worker); a field sent by the server (the sky's columns already hold every live field the map needs).
 Open: a lazy body not yet loaded keeps its Terrain picture in every mode; a season slider for the year's means.
 
+### The server keeps each player's charts [draft, 2026-11-30]
+What a player has charted (every body's seen mask, `globe::State::bytes`, about 150 KB) goes to the server as
+`ToServer::Charts` with each 60 s map save and on exit, kept by player name in `Server::charts` and beside the save as
+`<save>.charts` (postcard of name -> bytes, written with `<save>.herds`), and comes back as `ToClient::Charts` on join,
+OR'd into the client's masks (bugs/2026-11-30_20-01-19: a remote server's survival player lost its map on a rejoin).
+The client's own `<save>.seen` stays for a local world. At most 1 MiB a message is kept.
+Replaces: 0077's "a client joined with `connect=` ... lasts a session there".
+
 ## Each body's air (lane B: the air's stand-ins made simulation, 2026-11-27)
 
 ### Each body breathes its own air [0244, 2026-11-27]

@@ -640,6 +640,8 @@ impl App {
                         self.chest = Some((at, slots));
                     }
                 }
+                // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
+                Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),
                 Recv::Msg(ToClient::Marks { death, home }) => self.marks = crate::nav::game_marks(&self.world, death, home),
                 // every entry is readable from the start (draft ADR journal-open): what the server says it knows changes nothing
                 Recv::Msg(ToClient::Journal(_)) => {}
