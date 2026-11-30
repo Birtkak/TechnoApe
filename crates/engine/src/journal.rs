@@ -206,7 +206,7 @@ mod tests {
     }
 
     #[test]
-    fn the_file_loads_and_names_every_trigger_it_can() {
+    fn the_file_loads() {
         let j = &*JOURNAL;
         assert!(j.entries.len() >= 5, "a handful of entries");
     }

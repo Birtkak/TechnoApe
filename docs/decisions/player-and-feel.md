@@ -550,42 +550,27 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
 - Journal data (step 2) [0150]: `data/journal.toml`, built into the binary (`engine::journal::JOURNAL`), a row an entry:
   `name`, `age`, `title`, `question`, `text`, `noticed_by`, `known_by`, `points_at`. Checked at load, failures naming the
   entry: names unique; `age` one of progression's ages (steam, lv, mv, hv, ev, iv, exotic); title, question and text
-  present; at least one `known_by`; every `points_at` another entry; every trigger of a built kind naming what exists:
+  present; every `points_at` another entry; every trigger of a built kind naming what exists:
   `look:block:<block>` and `have:<item>` (names as `data/items.toml` writes them, `_` refused). `do:`, `see:`, `need:`
   are refused ("comes with the process runner (step 4)"). Six draft entries (flint, hand axe, plant fibre, clay,
   copper, crucible).
-- Three states (`journal::State`): unknown 0, noticed 1, known 2 (on wire and disk, pinned). A `noticed_by` trigger raises
-  to noticed, `known_by` to known; nothing lowers one but the command. A known entry notices every unknown entry it
-  points at. A trigger-to-rows table is built at load [0150].
-- Per client a `Vec<State>` in the file's order; not run for a creative ape, a dead one, or one before its `Hello`. `have:`
-  is judged at the end of the tick after the events when `inv_dirty` (the slots changed), every stack including the
-  crafting grid's cells, and also on the tick the name arrives; items carried over from creative count in survival.
-  `look:`: the server runs `edit::aim` from the eye (feet + up x 1.6) along the look it holds, 8 m, every 10 ticks;
-  blocks only (shortcut: things and piles wait for `look:thing:`). Bots set a look with `look dx dy dz` [0150].
-- `ToClient::Journal(Vec<(String, State)>)`, variant 23, pinned `[23, 1, 5, "flint", 2]`, by name not index; once the
-  name is known every not-unknown entry, then each tick the changed ones (a diff against what it was told). Owner only
-  [0150].
-- Save version 19 added each player's `journal: Vec<(String, State)>` (not-unknown entries by name, in file order); 18 or
-  older loads with all unknown. An entry the file does not have is kept aside (`Client::kept`), not sent, saved again
-  untouched. A client's journal is hashed only when some entry is not unknown, so a recording without it keeps its hash
-  [0150]. (Current save version is 22; see multiplayer-saves-and-data.md.)
-- `/journal` lists entries, `/journal <entry> unknown|noticed|known` sets one; open to all until the operator role
-  [0150]. `data/journal.toml` is not live: read once [0150]. Instincts are unbuilt [0150].
-- The notices are chat lines "Journal: <question>" and "Journal: learned <title>" (none for the first message), no sound
-  [0150, 0151].
+- `journal::State`: unknown 0, noticed 1, known 2 (on wire and disk, pinned) [0150]; every ape now holds every entry
+  known, with no triggers (journal-open, below).
+- `ToClient::Journal(Vec<(String, State)>)`, variant 23, pinned `[23, 1, 5, "flint", 2]`, by name not index, owner
+  only; sent once when the name is known (journal-open) [0150].
+- Save version 19 added each player's `journal: Vec<(String, State)>`; it is now read and ignored, written empty for a
+  player who has joined since (an absent player's old list is carried along untouched) [0150, journal-open].
+- `/journal` lists the entries by name [0150, journal-open]. `data/journal.toml` is not live: read once [0150].
+  Instincts are unbuilt [0150].
 - The book (step 3) [0151]: key J opens and closes (Keys row "Journal", rebindable); Esc closes; `Menu::Book`, pointer
-  freed, nothing paused, not over the title or the death screen. Left the list (`book::Book::rows`): noticed entries by
-  question first, then known entries under a heading per age by title, each group in file order; unknown entries are not
-  listed and an empty group has no heading; long rows cut with "..". Right the page (`Book::page`): known entry title,
-  text, and "LEADS TO" lines for noticed or known entries it points at (click to choose); noticed entry its question
-  only; braces in text (`{temperature}`) not filled until step 4. A changed entry gets a dot until chosen (client-only,
-  not saved). Text wraps by the book's `wrap`; list and page scroll by the wheel with a thin bar, scroll clamped in
+  freed, nothing paused, not over the title or the death screen. Left the list (`book::Book::rows`): every entry under a
+  heading per age by title, in file order; long rows cut with "..". Right the page (`Book::page`): title, text, and
+  "LEADS TO" lines for every entry it points at (click to choose); braces in text (`{temperature}`) not filled until
+  step 4. Text wraps by the book's `wrap`; list and page scroll by the wheel with a thin bar, scroll clamped in
   `Book::scrolls`. Text at the HUD's size (2 px a font px), page title 3 px; list row 28 px, page line 22 px, title room
   40 px. `book::layout`: a window at most 1100 x 680 UI pixels, 24 px from the edges, list 42 % of the inner width.
   Scripts: `journal`, `entry:<name>`. A menu opening lets go a held pick-up or drink (`play::let_go` via `set_menu`).
-  No wire or save change; the visual pass comes later.
-- Open: ordering open questions by the need they touch; a rest time for "the crosshair rested on it"; a soft sound and
-  a line over the hotbar for a new question; saving the change marks [0150, 0151].
+  No wire or save change; the visual pass comes later. (The list and page as amended: journal-open, below.)
 
 ### Every journal entry readable from the start [draft journal-open, 2026-11-30]
 - The developer's call: the journal keeps its event list (0149, unchanged) but drops "unknown until done".
@@ -601,6 +586,8 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
 - Replaces: 0150's three states, triggers, notices, `/journal` setting and the journal in the save and state hash;
   0151's open questions, noticed pages and marks; 0027's "a journal fills in from what happens"; 0047's "each ape has
   its own journal" in effect (every ape's is the same, all known).
+- Recordings made since 0150 in which a survival ape held anything hashed its journal at every check, so they no longer
+  replay (they part at their first check); recordings are throwaway and none is kept for this.
 
 ## Guides
 

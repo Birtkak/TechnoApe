@@ -33,7 +33,7 @@ use std::path::Path;
 /// (ADR 0142: five slots); a 15 is read as a 16 is, its furnaces' fifth slot empty. 17 keeps each player's thirst
 /// (ADR 0145); a 16 or older loads its players with thirst full. 18 keeps each player's death mark and sleeping place
 /// (draft death's cost, `Marks`); a 17 or older loads its players with neither. 19 keeps each player's journal
-/// (draft ADR journal-data); an 18 or older loads its players with every entry unknown. 20 says whether the
+/// (ADR 0150), now read and ignored and written empty: every entry is known (draft ADR journal-open). 20 says whether the
 /// planet's grid goes down through the mantle (ADR 0154, 0152): a new world's does; a 19 or older
 /// keeps its 192 m floor and every layer index it holds, and so does such a world written again as a 20. 21 keeps
 /// the world's generation (`Body::gen`, ADR 0160-generation-number-and-arc-basalt) in its place: a 20 reads as
@@ -274,7 +274,7 @@ pub struct Saved<V = Vitals, K = Marks, J = Vec<(String, engine::journal::State)
     /// Health, hunger and thirst (ADR 0040), and how it died if it is dead.
     pub vitals: V,
     pub marks: K,
-    /// Its journal (draft ADR journal-data): every entry not unknown, by name, in data/journal.toml's order.
+    /// Its journal (ADR 0150): read and ignored, written empty (every entry known, draft ADR journal-open).
     pub journal: J,
 }
 

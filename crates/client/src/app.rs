@@ -377,7 +377,7 @@ pub(crate) struct App {
     pub(crate) waypoint_file: Option<String>,
     /// The game's marks for this player (Death, Home), as the server last sent them (`nav::game_marks`).
     pub(crate) marks: Vec<nav::Waypoint>,
-    /// The journal as the server told it, and the book's own state (book.rs).
+    /// The book's own state (book.rs): every entry, whatever the server says (draft ADR journal-open).
     pub(crate) book: crate::book::Book,
     /// The guides and the one open (ADR 0239, guide.rs).
     pub(crate) guide: crate::guide::State,

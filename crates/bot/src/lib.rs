@@ -89,8 +89,8 @@ pub enum Cmd {
     Eat,
     /// Hit the nearest animal (ADR 0211), wherever it is: the server judges the reach.
     Hit,
-    /// Look at the middle of the block at this offset from the feet, until the next walk (the server's
-    /// journal reads the look, draft ADR journal-data).
+    /// Look at the middle of the block at this offset from the feet, until the next walk (sent as the
+    /// player's look; nothing reads it for the journal any more, draft ADR journal-open).
     Look(DVec3),
     Quit,
 }
