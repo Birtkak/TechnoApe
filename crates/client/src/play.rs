@@ -1728,9 +1728,10 @@ impl App {
         }
     }
 
-    /// The eye's height over the feet: lower seated (ADR 0216), just over the mattress lain on a bed.
+    /// The eye's height over the feet: lower seated (ADR 0216), just over the mattress lain on a bed, a little lower
+    /// crouched (draft ADR crouch-and-ladders).
     pub(crate) fn eye_h(&self) -> f64 {
-        self.seat.map_or(phys::EYE, |(s, _)| phys::seat_eye(&self.world, s))
+        self.seat.map_or(phys::EYE - self.crouch_eye, |(s, _)| phys::seat_eye(&self.world, s))
     }
 
     /// Lain on a bed: the way from its head to its feet (`phys::lie_dir`).

@@ -365,6 +365,8 @@ pub(crate) struct App {
     pub(crate) zoom: f64,
     /// Sprint's widening of the view now, degrees (ADR 0118): `play::sprint_fov` eases it.
     pub(crate) sprint_fov: f64,
+    /// How much lower the eye is for a crouch, eased to `phys::CROUCH_EYE` and back (draft ADR crouch-and-ladders).
+    pub(crate) crouch_eye: f64,
     /// The server's clock (/timewarp): its time and warp at its last `You`, and when that came. The sky's
     /// clock runs on at the warp between them and eases onto it, so a fast warp turns the sky smoothly.
     pub(crate) clock: Option<(f64, f64, Instant)>,

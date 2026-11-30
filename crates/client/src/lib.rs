@@ -983,6 +983,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         pick: None,
         zoom: 1.0,
         sprint_fov: 0.0,
+        crouch_eye: 0.0,
         clock: None,
         f3: false,
         recent: VecDeque::new(),

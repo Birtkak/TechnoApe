@@ -201,7 +201,7 @@ impl App {
                 jump: auto || self.settings.held(&self.keys, Act::Jump) || (self.settings.on(S::AutoJump) && !self.flying && phys::ledge_ahead(&self.world, &self.me)),
                 pitch: self.pitch as f32,
                 fly: if self.flying { self.fly_speed as f32 } else { 0.0 },
-                // (walking, only the water reads it: it swims down, ADR 0118)
+                // (walking, a crouch on land, draft ADR crouch-and-ladders; in the water it swims down, ADR 0118)
                 down: self.settings.held(&self.keys, Act::Down),
                 t: self.world.time,
                 // held; each step's prediction refuses it below the floor as the server will (ADR 0118)
@@ -209,6 +209,9 @@ impl App {
                 sprint: crate::play::sprinting(self.settings.at(S::SprintMode) == 1, self.settings.held(&self.keys, Act::Sprint), &mut self.sprint_latch, !self.flying && (auto || k(Act::Forward) > k(Act::Back))) && !self.flying,
                 ..Default::default()
             };
+            // a crouch lowers the eye, eased over about a tenth of a second
+            let low = if inp.down && !self.flying && self.me.on_ground { phys::CROUCH_EYE } else { 0.0 };
+            self.crouch_eye += (low - self.crouch_eye) * (dt * 12.0).min(1.0);
             // a sprint widens the view while the last step sprinted (not a refused or blocked one)
             self.sprint_fov = crate::play::sprint_fov(self.sprint_fov, self.sprinted && !self.flying, dt);
             // nothing moves before the server says where this player starts

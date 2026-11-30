@@ -19,6 +19,9 @@ pub const SPRINT: f64 = 1.5;
 /// The push of a jump, m/s, the same on every body: 1.25 m high at G stepped at DT (ADR 0037); higher
 /// where gravity is weaker.
 pub const JUMP: f64 = 6.84;
+/// Crouch (draft ADR crouch-and-ladders): the down key walking on land; the walk's share and how much lower the eye.
+pub const CROUCH: f64 = 0.3;
+pub const CROUCH_EYE: f64 = 0.3;
 pub const G: f64 = crate::interior::G;
 /// Swimming (ADR 0020): rising speed with jump held, m/s; a body floats with this share of it under water.
 pub const SWIM: f64 = 2.0;
@@ -564,6 +567,11 @@ pub fn ghost_at(world: &mut World, p: &mut Player, inp: &Input, dt: f64) {
     world.time = now;
 }
 
+/// Crouching (draft ADR crouch-and-ladders): the down key held walking, out of the water (to the shins still is).
+pub fn crouches(inp: &Input, sub: f64) -> bool {
+    inp.down && inp.fly <= 0.0 && sub < 0.3
+}
+
 /// One step of `dt` seconds for one player. True when it sprinted (ADR 0118): the sprint was applied and the
 /// body went further forward than the walk would have taken it, so a sprint into a wall or in the water is
 /// none. What a sprint's hunger and its wider view go by.
@@ -649,14 +657,15 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     let swimming = !p.on_ground && p.vel.length() > SWIM_SLOW + 0.5;
     let stroke = !flying && swims && inp.sprint && mv.z > 0.0 && sub > if swimming { STROKE_SUB - 0.1 } else { STROKE_SUB };
     let look = fwd * (inp.pitch as f64).cos() + up * (inp.pitch as f64).sin();
+    let crouch = crouches(inp, sub);
     if flying {
         // the move and up or down at the asked speed, nothing else
         let vert = inp.jump as i32 as f64 - inp.down as i32 as f64;
         p.vel = ((right * mv.x + fwd * mv.z).clamp_length_max(1.0) + up * vert) * (inp.fly as f64).min(FLY_MAX);
     } else {
-        let dir = (right * mv.x + fwd * mv.z).clamp_length_max(1.0);
+        let dir = (right * mv.x + fwd * mv.z).clamp_length_max(1.0) * if crouch { CROUCH } else { 1.0 };
         // sprint (ADR 0118): the forward share of the walk, out of the water (wading to the shins still sprints)
-        if inp.sprint && sub < 0.3 && dir.dot(fwd) > 0.0 {
+        if inp.sprint && !crouch && sub < 0.3 && dir.dot(fwd) > 0.0 {
             sprint_share = dir.dot(fwd);
         }
         let dir = dir + fwd * sprint_share * (SPRINT - 1.0);
@@ -732,11 +741,17 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     let (dr, df, du) = (right * d.dot(right), fwd * d.dot(fwd), up * d.dot(up));
     // the level move in two parts, each slid; true when one was stopped short
     let skim = p.on_ground && !flying;
+    // a crouch on the ground does not go where more than half a block drops under the box (a jump still may)
+    let edge = crouch && p.on_ground && !inp.jump;
     let level_move = |pos: &mut DVec3, parts: [DVec3; 2]| {
         let mut stopped = false;
         for h in parts {
             let was = *pos;
-            if slide(world, pos, h) {
+            let hit = slide(world, pos, h);
+            if edge && !blocked(world, *pos + down * (0.5 * BLOCK + 0.01)) {
+                *pos = was;
+                stopped = true;
+            } else if hit {
                 // the floor itself can be in the way by a hair (up is the pull's, which another body tilts
                 // off the grid's): the same move from SKIM higher, then back down. A ledge still stops it.
                 let mut q = was + up * SKIM;
@@ -1511,6 +1526,44 @@ mod tests {
         assert!(along(&q) > 4.0 && hops <= 2, "auto jump clears it: {} m along, {hops} hops", along(&q));
         run(&w, &mut p, &Input { jump: true, ..walk }, 1.0);
         assert!(along(&p) > 4.0, "a jump clears it: {} m along", along(&p));
+    }
+
+    /// Crouch (the down key walking, draft ADR crouch-and-ladders): the walk at `CROUCH` of its speed, and the edge
+    /// of a two-block drop holds it, straight at it or at a slant; standing, the same walk goes over.
+    #[test]
+    fn a_crouch_walks_slower_and_does_not_walk_off_an_edge() {
+        let mut w = world();
+        let b0 = w.block_at(ground(&w) - up(&w, ground(&w)) * 0.5);
+        let at = |dx: i32, dy: i32, dz: i32| Block { pos: b0.pos + glam::IVec3::new(dx, dy, dz), ..b0 };
+        // a floor to two blocks ahead, then a drop of two blocks
+        for dx in -3..=7 {
+            for dy in -3..=3 {
+                for dz in -2..=5 {
+                    let floor = dz == -2 || dz == 0 && dx <= 1;
+                    w.set_block(at(dx, dy, dz), if floor { 3 } else { 0 });
+                }
+            }
+        }
+        let start = w.block_centre(b0);
+        let u = up(&w, start);
+        let dir = (w.block_centre(at(1, 0, 0)) - start).reject_from(u).normalize();
+        let f = dir.as_vec3().to_array();
+        let along = |p: &Player| (p.pos - start).dot(dir);
+        for slant in [0.0f32, 0.5] {
+            let mut p = Player::at(start + u * 0.6, dir);
+            run(&w, &mut p, &Input { fwd: f, down: true, ..Default::default() }, 1.0);
+            let crouch = Input { mv: [1.0, slant], fwd: f, down: true, sprint: true, ..Default::default() };
+            let s = along(&p);
+            run(&w, &mut p, &crouch, 0.5);
+            if slant == 0.0 {
+                assert!(((along(&p) - s) / 0.5 - WALK * CROUCH).abs() < 0.1, "a crouch walks at {} m/s", (along(&p) - s) / 0.5);
+            }
+            run(&w, &mut p, &crouch, 4.0);
+            let h = (p.pos - start).dot(u);
+            assert!(p.on_ground && h > 0.0 && along(&p) > 1.3 && along(&p) < 2.0 + WIDTH * 0.5, "the edge holds a crouch ({slant}): {} m along, {h} m up", along(&p));
+            run(&w, &mut p, &Input { down: false, ..crouch }, 2.0);
+            assert!((p.pos - start).dot(u) < -1.0, "standing, the walk goes over the edge ({slant})");
+        }
     }
 
     /// A walk or a flight into a wall at a slant slides along it, never stops dead nor lodges in it (bug

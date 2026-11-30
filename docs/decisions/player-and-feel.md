@@ -227,6 +227,17 @@ a bed. Home and `/sleep` take any `lie` block. Bed 251 stays the item and an old
   correction [0118].
 - A sprint pressed in the air speeds the air move too (no "began on the ground" state in `Player`) [0118].
 
+### Crouch [draft crouch-and-ladders, 2026-11-30]
+The Down key (Shift, rebindable; the same key flies and swims down) held walking on land (under 0.3 of the body in
+water, not flying) crouches (`phys::crouches`): the walk at `phys::CROUCH` 0.3 of its speed and no sprint; on the
+ground, a level move whose box would have more than half a block (0.51 m) of air under it is not made (each of its
+two parts apart, so it slides along an edge), unless jumping; the client's eye eases 0.3 m lower (`CROUCH_EYE`).
+Server-authoritative through `Input::down`, already on the wire: no wire or save change. The server's eye for reach,
+breath and warmth stays at the standing height (0.3 m inside those margins). Others do not see it: `net::Player` has
+no pose bit, a wire change left for later. Bots: `crouch on|off`, and a crouched walk does not jump at what stops it.
+A recording where a player held Down walking replays differently (recordings are throwaway).
+Open: a lower box to pass under 1.5 m gaps; the others seeing the crouch.
+
 ## Swimming
 
 All in `phys::step`, shared by server and prediction; no new field, message or save change [0118].
