@@ -104,7 +104,7 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
     let heights = if mode == Mode::Height { let (lo, hi) = height_range(map); height_stops(lo, hi, !map.crust()) } else { Vec::new() };
     let m = map.m as usize;
     let grid = Grid::bare(m, 1.0);
-    // (a worker's, on every core: the finer picture is 16 times the texels)
+    // (a worker's, on the pool it is installed in: the finer picture is 16 times the texels)
     use rayon::prelude::*;
     let cells: Vec<usize> = (0..w * h)
         .into_par_iter()
@@ -488,6 +488,8 @@ struct Made {
     mode: Mode,
     stamp: f64,
     pic: (Vec<u32>, f64),
+    /// The picture's heights (each texel's top byte), worked out on the worker: 8 M texels on a planet.
+    heights: Vec<u8>,
     range: (f32, f32),
     map: std::sync::Arc<Map>,
 }
@@ -623,7 +625,13 @@ impl State {
         let _ = std::thread::Builder::new().name("globe picture".into()).spawn(move || {
             // (a map that cannot be had sends nothing, and the body stays busy: it is never asked again, as before)
             if let Some(map) = map() {
-                let _ = tx.send(Made { b, mode, stamp, pic: picture(&map, zero, size, cap, mode, sky.as_deref(), dust.as_ref()), range: height_range(&map), map });
+                // on two threads of its own: the global pool is the stream's meshing (the review of the finer picture)
+                let pic = match rayon::ThreadPoolBuilder::new().num_threads(2).build() {
+                    Ok(pool) => pool.install(|| picture(&map, zero, size, cap, mode, sky.as_deref(), dust.as_ref())),
+                    Err(_) => picture(&map, zero, size, cap, mode, sky.as_deref(), dust.as_ref()),
+                };
+                let heights = pic.0.iter().map(|t| (t >> 24) as u8).collect();
+                let _ = tx.send(Made { b, mode, stamp, pic, heights, range: height_range(&map), map });
             }
         });
     }
@@ -666,9 +674,9 @@ impl State {
     }
     /// A finished picture, if one came: its body and texels.
     pub fn take(&mut self) -> Option<(usize, Vec<u32>)> {
-        let Made { b, mode, stamp, pic: (p, relief), range, map } = self.pictures.1.try_recv().ok()?;
+        let Made { b, mode, stamp, pic: (p, relief), heights, range, map } = self.pictures.1.try_recv().ok()?;
         self.maps[b] = Some(map);
-        (self.got[b], self.relief[b], self.heights[b]) = (true, relief, p.iter().map(|t| (t >> 24) as u8).collect());
+        (self.got[b], self.relief[b], self.heights[b]) = (true, relief, heights);
         (self.busy[b], self.drawn[b], self.range[b]) = (false, (mode, stamp), range);
         Some((b, p))
     }

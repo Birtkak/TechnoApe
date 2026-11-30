@@ -158,8 +158,9 @@ impl Server {
     /// Writes the herds and the players' charts (`charts`, postcard) beside the save at `path`, each through a
     /// temporary file synced as the save's is.
     pub(super) fn write_herds((herds, charts): &(Vec<u8>, Vec<u8>), path: &Path) -> std::io::Result<()> {
-        crate::save::synced(charts, &path.with_extension("charts.tmp"), &path.with_extension("charts"))?;
-        crate::save::synced(herds, &path.with_extension("herds.tmp"), &path.with_extension("herds"))
+        // the herds first: charts that cannot be written never cost them
+        crate::save::synced(herds, &path.with_extension("herds.tmp"), &path.with_extension("herds"))?;
+        crate::save::synced(charts, &path.with_extension("charts.tmp"), &path.with_extension("charts"))
     }
 
     /// What `write_herds` writes: the herds' bytes and the charts'.
