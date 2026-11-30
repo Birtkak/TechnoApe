@@ -176,7 +176,7 @@ const SUN_VIEW: f64 = 5.0;
 
 /// The longest chat line the server takes, in characters.
 const CHAT_MAX: usize = 256;
-/// The fastest time warp: the 54-day year in about 6 s.
+/// The fastest time warp: a day (`sky::DAY`) in 0.18 s, the year of real gravity's sky (334 days) in about a minute.
 const MAX_WARP: u64 = 10_000;
 
 /// The cell of WATER_RANGE a water tile's centre (or a client) is in.
