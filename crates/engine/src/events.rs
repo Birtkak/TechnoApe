@@ -63,7 +63,8 @@ impl Event {
     }
 }
 
-/// A client is sent every `Edit` and `Fall` (their edits go to everyone), an `Erupt` within `ERUPT_SEEN`, and of
+/// A client is sent every `Edit` and `Fall` (their edits go to everyone), an `Erupt`, `Meteor` or `Impact` within
+/// `ERUPT_SEEN` (a plume or a fireball is seen from afar; bugs/2026-11-29_15-27-54), and of
 /// the other kinds those within
 /// this many metres of it (`net::SEE`, as the animals) and every one that happened to itself.
 pub const PERCEIVE: f64 = crate::net::SEE;

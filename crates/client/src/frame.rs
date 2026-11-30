@@ -533,8 +533,11 @@ impl App {
                         if let engine::events::Event::Impact { at, .. } = e {
                             let far = self.world.block_centre(*at).distance(self.me.pos);
                             self.fx.start_for("impact", &fx::At::cell(&self.world, *at, 0), 0.6);
-                            self.audio.play("eruption", None, (1.6 - far / 1500.0).clamp(0.2, 1.5) as f32, 0.7, false);
-                            self.audio.play("thunder", None, (1.4 - far / 1500.0).clamp(0.2, 1.3) as f32, 0.8, false);
+                            // (told within ERUPT_SEEN since bugs/2026-11-29_15-27-54; heard, as an eruption, within ERUPT_HEARD)
+                            if far <= engine::events::ERUPT_HEARD {
+                                self.audio.play("eruption", None, (1.6 - far / 1500.0).clamp(0.2, 1.5) as f32, 0.7, false);
+                                self.audio.play("thunder", None, (1.4 - far / 1500.0).clamp(0.2, 1.3) as f32, 0.8, false);
+                            }
                         }
                         if let engine::events::Event::Erupt { at } = e {
                             let far = self.world.block_centre(*at).distance(self.me.pos);

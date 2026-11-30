@@ -1010,7 +1010,7 @@ impl Server {
     }
 
     /// Each client is sent, in their order and in parts of at most `EDITS_PART`, the events it can perceive
-    /// (ADR 0149): every `Edit` and `Fall`, as their edits go to every client, an `Erupt` within `events::ERUPT_SEEN` (a plume is seen from afar) (the effects of a cave-in
+    /// (ADR 0149): every `Edit` and `Fall`, as their edits go to every client, an `Erupt`, `Meteor` or `Impact` within `events::ERUPT_SEEN` (a plume or a fireball is seen from afar) (the effects of a cave-in
     /// 300 m off played before the list, and play still), and of the rest those within `events::PERCEIVE` of
     /// it (where a player's own happened, where that player is) and every one of its own.
     pub(super) fn send_events(&self, events: &[Event]) {
@@ -1021,7 +1021,8 @@ impl Server {
             let near = |p: DVec3| p.distance(c.phys.pos) <= engine::events::PERCEIVE;
             let sees = |e: &Event| match e {
                 Event::Edit { .. } | Event::Fall { .. } => true,
-                Event::Erupt { at } => self.world.block_centre(*at).distance(c.phys.pos) <= engine::events::ERUPT_SEEN,
+                // a meteorite's fireball and its impact are seen as far (bugs/2026-11-29_15-27-54)
+                Event::Erupt { at } | Event::Meteor { at, .. } | Event::Impact { at, .. } => self.world.block_centre(*at).distance(c.phys.pos) <= engine::events::ERUPT_SEEN,
                 _ if e.by() == Some(c.player.id) => true,
                 _ => match e.cell() {
                     Some(b) => near(self.world.block_centre(b)),

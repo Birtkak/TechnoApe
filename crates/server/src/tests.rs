@@ -6402,6 +6402,26 @@ fn a_meteorite_strikes_digs_its_crater_and_throws_ejecta() {
     assert!((50.0..72.0).contains(&(s.world.block_centre(*at) - pole).length()), "60 m ahead");
 }
 
+/// bugs/2026-11-29_15-27-54 ("I cannot even see it arrive on the moon"): a meteorite's fireball and its impact are
+/// seen from afar, as an eruption's plume is: a watcher who moved 400 m off to see it pass is told both.
+#[test]
+fn a_meteorite_is_seen_coming_from_afar() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links[0].send(ToServer::Chat("/playmode creative".into()));
+    links[0].send(ToServer::Chat("/meteor ahead".into()));
+    let up = phys::up(&s.world, pole);
+    let side = up.cross(DVec3::X).normalize();
+    links[0].send(ToServer::Move { pos: (pole + side * 400.0 + up * 60.0).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    for _ in 0..(crate::commands::METEOR_S * TICK_HZ) as usize + 30 {
+        s.tick();
+    }
+    let events: Vec<Event> = drain(&links[0]).into_iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v) } else { None }).flatten().collect();
+    assert!(events.iter().any(|e| matches!(e, Event::Meteor { .. })), "the fireball not told 400 m off");
+    assert!(events.iter().any(|e| matches!(e, Event::Impact { .. })), "the impact not told 400 m off");
+}
 
 /// Stored fluid past WATER_RANGE is seen from afar (far water): a player who rose 1 km over the lava they poured
 /// is sent its coarse copy, 4 x 4 columns a cell at the lava's surface, and the whole tile is taken back; back

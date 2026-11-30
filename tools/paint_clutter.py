@@ -545,7 +545,7 @@ at = [4, 2.5, 4]
 [[state]]
 name = "working"
 effects = [{ effect = "fire", point = "flame" }, { effect = "smoke", point = "chimney" }]
-sound = "furnace.burn"
+sound = "fire"
 light = { point = "flame", colour = "lamp", strength = 0.9 }
 """, encoding="utf-8")
     return files
