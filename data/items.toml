@@ -308,60 +308,6 @@ stack = 1
 look = "ice"
 full = ["water", "bucket"]
 
-# The water pouch (bugs/2026-11-29_08-24-27): four plant fibre woven tight. Right click on water fills it
-# with up to two bars of thirst (16 units; a bucket takes a block); full, right click drinks what thirst wants
-# of it. It never pours.
-[[item]]
-name = "water pouch"
-stack = 1
-look = "grass"
-melts = 200.0
-holds = 16
-drink = true
-tip = ["Right click on fresh water fills it.", "Full, right click drinks from it."]
-
-[[item]]
-name = "full water pouch"
-stack = 1
-look = "ice"
-full = ["water", "water pouch"]
-tip = ["Right click drinks from it."]
-
-# The pot still (the developer, 2026-11-29: "a rudimentary distillation so players can make small amounts of
-# drinkable water"): a clay pot shaped by hand and fired in a fire, filled at any water (the sea too: it is boiled),
-# boiled with plant fibre over it at a campfire; the fibre catches the steam and comes out damp, drunk for its
-# thirst, the pot given back empty.
-[[item]]
-name = "unfired pot"
-stack = 4
-look = "clay"
-tip = ["Fire it in a campfire."]
-
-[[item]]
-name = "clay pot"
-stack = 1
-# (fired: the water and the most of the clay block it was shaped from gone)
-mass = 2.0
-look = "mud"
-melts = 1200.0
-holds = 8
-tip = ["Right click on water fills it.", "Boil it at a campfire with plant fibre:", "the fibre catches fresh water."]
-
-[[item]]
-name = "pot of water"
-stack = 1
-look = "ice"
-full = ["water", "clay pot"]
-tip = ["Boil it at a campfire with plant fibre."]
-
-[[item]]
-name = "damp fibre"
-stack = 16
-mass = 0.05
-look = "grass"
-quenches = 5
-tip = ["Right click: suck it dry for fresh water."]
-
 [[item]]
 name = "copper pick head"
 stack = 16

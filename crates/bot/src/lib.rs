@@ -28,8 +28,7 @@
 //! of a pile's; `cast dx dy dz name` chooses its cast's shape by any row of it (`cast dx dy dz` alone none); `furnace` reports the open one: slots, heat, fire and work.
 //! Sprint (ADR 0118): `sprint on` makes every walk after it a sprint, `sprint off` a walk again. A walk looks at
 //! its target, so in water a sprint swims to it, down or up as well (a dive, a lake's crossing at the surface).
-//! Thirst (ADR 0145, docs/design/needs.md): `drink dx dy dz` holds the use button on the water there for 2.5 s (fresh water
-//! fills the bar, the sea's does nothing); `report` gives `vitals` as [health, hunger, thirst, breath] (breath:
+//! Needs (docs/design/needs.md): `report` gives `vitals` as [health, hunger, breath] (breath:
 //! draft breath, full in air). Death's cost (draft): `report` gives `death` and `home`, the centres of its death
 //! pile's cell and its sleeping place (null without); `use dx dy dz` on a bed of leaves beside a torch claims it.
 use engine::edit::Shape;
@@ -83,8 +82,6 @@ pub enum Cmd {
     Furnace,
     /// Walks from now on sprint, or not (ADR 0118).
     Sprint(bool),
-    /// Drink from the water at this offset, held for `DRINK_S`.
-    Drink(DVec3),
     /// Eat one of the food in hand (ADR 0210).
     Eat,
     /// Hit the nearest animal (ADR 0211), wherever it is: the server judges the reach.
@@ -95,8 +92,6 @@ pub enum Cmd {
     Quit,
 }
 
-/// A bot's drink is held this long: a little over the two seconds that fill thirst.
-const DRINK_S: f64 = 2.5;
 
 /// Parses one command; `None` for an empty line or a comment, an error message for a bad one.
 pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
@@ -137,7 +132,6 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
         "close" => Cmd::Close,
         "cast" => Cmd::Cast(v()?, (w.len() > 4).then(|| w[4..].join(" "))),
         "furnace" => Cmd::Furnace,
-        "drink" => Cmd::Drink(v()?),
         "eat" => Cmd::Eat,
         "hit" => Cmd::Hit,
         "look" => Cmd::Look(v()?),
@@ -205,12 +199,10 @@ pub struct Bot {
     pub animals: std::collections::BTreeMap<u32, engine::net::Animal>,
     /// The furnace whose window is open, as the server last sent it.
     pub furnace: Option<(engine::world::Block, engine::furnace::Furnace)>,
-    /// Health, hunger and thirst as the server last sent them.
-    pub vitals: (u8, u8, u8, u8),
+    /// Health, hunger and breath as the server last sent them.
+    pub vitals: (u8, u8, u8),
     /// Its death mark and sleeping place as the server last sent them (draft death's cost).
     pub marks: (Option<engine::world::Block>, Option<engine::world::Block>),
-    /// A drink held until that tick.
-    drinking: Option<u64>,
     /// Its journal's entries not unknown, as the server last told them (draft ADR journal-data).
     pub journal: std::collections::BTreeMap<String, engine::journal::State>,
     /// What it shares with the bots of its driver (`Shared`), and the welcome it had (`Welcome`'s seed, bodies,
@@ -266,7 +258,7 @@ impl Bot {
     /// A bot sharing its world's bodies with the others of `shared` (one driver's bots)
     pub fn sharing(name: &str, link: Link<ToServer, ToClient>, shared: &Shared) -> Bot {
         link.send(ToServer::Hello { name: name.to_string() });
-        Bot { name: name.into(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, asking: None, way: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20, 20), marks: (None, None), drinking: None, journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new(), look: None, near: 0 }
+        Bot { name: name.into(), link, world: None, pos: DVec3::ZERO, players: 0, edits_applied: 0, refused: 0, slots: Vec::new(), seq: 0, id: 0, flying: false, ticks: 0, heard: Instant::now(), target: None, last_dist: 0.0, notes: Vec::new(), air: None, idle_until: None, start: Instant::now(), creative: true, spectator: false, digging: None, hand: 0, sprint: false, asking: None, way: None, kinds: Vec::new(), animals: Default::default(), furnace: None, vitals: (20, 20, 20), marks: (None, None), journal: Default::default(), shared: shared.clone(), welcome: None, failed: Vec::new(), look: None, near: 0 }
     }
 
     /// The tick `s` seconds of the server's time from now.
@@ -365,8 +357,8 @@ impl Bot {
                 Recv::Msg(ToClient::Digging { .. } | ToClient::Map { .. } | ToClient::Piles(_) | ToClient::Taken(_)) => {}
                 // a bot that dies respawns at once (ADR 0040); it builds in creative, so only a switch to
                 // survival can get it there
-                Recv::Msg(ToClient::Vitals { health, hunger, thirst, breath, dead, .. }) => {
-                    self.vitals = (health, hunger, thirst, breath);
+                Recv::Msg(ToClient::Vitals { health, hunger, breath, dead, .. }) => {
+                    self.vitals = (health, hunger, breath);
                     if dead.is_some() {
                         self.link.send(ToServer::Respawn);
                     }
@@ -490,10 +482,6 @@ impl Bot {
             self.link.send(ToServer::Dig(None));
             self.digging = None;
         }
-        if self.drinking.is_some_and(|u| self.ticks >= u) {
-            self.link.send(ToServer::Drink(None));
-            self.drinking = None;
-        }
         if let Some((t, deadline)) = self.target {
             let up = phys::up(w, self.pos);
             let d = (t - self.pos).reject_from(up);
@@ -519,7 +507,7 @@ impl Bot {
 
     /// True while a walk or wait is still going, so the next command has to hold.
     pub fn busy(&self) -> bool {
-        self.target.is_some() || self.digging.is_some() || self.drinking.is_some() || self.asking.is_some_and(|u| self.ticks < u) || self.idle_until.is_some_and(|u| self.ticks < u)
+        self.target.is_some() || self.digging.is_some() || self.asking.is_some_and(|u| self.ticks < u) || self.idle_until.is_some_and(|u| self.ticks < u)
     }
 
     /// Runs one command; the JSON line it produces, if any. Quit is the caller's to notice.
@@ -576,10 +564,6 @@ impl Bot {
                     self.link.send(ToServer::Hit(a.id));
                 }
             }
-            Cmd::Drink(d) => {
-                self.link.send(ToServer::Drink(Some(w.block_at(self.feet() + *d))));
-                self.drinking = Some(self.after(DRINK_S));
-            }
             // the recipe the cells hold as this bot has them (the 3 x 3: the server judges whether a bench is open)
             Cmd::Craft(n) => {
                 if let Some(r) = engine::recipes::RECIPES.matched(&self.slots, true) {
@@ -614,7 +598,7 @@ impl Bot {
             }
             Cmd::Report => {
                 return Some(format!(
-                    "{{\"bot\":\"{}\",\"t\":{:.2},\"pos\":[{:.2},{:.2},{:.2}],\"players\":{},\"edits_applied\":{},\"refused\":{},\"vitals\":[{},{},{},{}],\"death\":{},\"home\":{},\"air\":{},\"felt\":{:.2},\"animals\":{},\"journal\":{{{}}},\"spectator\":{},\"look\":{},\"near\":{}}}",
+                    "{{\"bot\":\"{}\",\"t\":{:.2},\"pos\":[{:.2},{:.2},{:.2}],\"players\":{},\"edits_applied\":{},\"refused\":{},\"vitals\":[{},{},{}],\"death\":{},\"home\":{},\"air\":{},\"felt\":{:.2},\"animals\":{},\"journal\":{{{}}},\"spectator\":{},\"look\":{},\"near\":{}}}",
                     self.name,
                     self.start.elapsed().as_secs_f64(),
                     self.pos.x,
@@ -626,7 +610,6 @@ impl Bot {
                     self.vitals.0,
                     self.vitals.1,
                     self.vitals.2,
-                    self.vitals.3,
                     self.mark_json(self.marks.0),
                     self.mark_json(self.marks.1),
                     self.air.map_or("null".into(), |a| format!("{{\"temp\":{:.2},\"rain_mm_h\":{:.3},\"cover\":{:.2},\"wind\":[{:.2},{:.2}]}}", a.temp, a.rain, a.cover, a.wind[0], a.wind[1])),
@@ -911,41 +894,6 @@ mod tests {
         assert!(wout[2].contains("\"players\":2") && wout[2].contains("\"edits_applied\":2"), "{wout:?}");
     }
 
-    /// Thirst through the protocol (ADR 0145): a survival bot made thirsty drinks from a pond poured
-    /// into a pit beside the spawn and its report shows the bar full again.
-    #[test]
-    fn a_thirsty_bot_drinks_from_a_pond_and_reports_its_thirst() {
-        let h = World::new(256, 32, 1).bodies[0].height(DVec3::Y);
-        let (tx, rx) = channel();
-        std::thread::spawn(move || {
-            let mut s = Server::new(256, 32, 1, rx);
-            // a pit 3 x 3 and two deep, its middle 2.5 m along +x from the pole, filled by hand
-            let w = &mut s.world;
-            let mid = w.air_over_ground(0, (DVec3::Y * h + DVec3::X * 2.5).normalize());
-            for (di, dj, dz) in (-1..=1).flat_map(|i| (-1..=1).flat_map(move |j| [(i, j, 1), (i, j, 2)])) {
-                let c = engine::world::Block { pos: mid.pos + glam::IVec3::new(di, dj, -dz), ..mid };
-                w.set_block(c, 0);
-                w.regap(c);
-            }
-            for (di, dj) in (-1..=1).flat_map(|i| (-1..=1).map(move |j| (i, j))) {
-                let c = engine::world::Block { pos: mid.pos + glam::IVec3::new(di, dj, -2), ..mid };
-                let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-                water.pour(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(c), c.pos.z, 2 * engine::liquid::U);
-            }
-            s.run(TICK_HZ, &std::sync::atomic::AtomicBool::new(false))
-        });
-        let (c, sv) = local();
-        tx.send(sv).unwrap();
-        let mut bot = Bot::new("drinker", c);
-        let mut out = Vec::new();
-        let script = format!("spawn 0 {h} 0; say /playmode survival; walk 0 0 0; wait 1; say /thirst 2; wait 0.3; report; drink 2.5 -1.5 0; wait 0.2; report");
-        bot.run(parse_script(&script).unwrap(), None, |l| out.push(l));
-        let reports: Vec<&String> = out.iter().filter(|l| l.contains("\"vitals\"")).collect();
-        assert_eq!(reports.len(), 2, "{out:?}");
-        assert!(reports[0].contains("\"vitals\":[20,20,2,20]"), "thirsty first: {}", reports[0]);
-        assert!(reports[1].contains("\"vitals\":[20,20,20,20]"), "full after the drink: {}", reports[1]);
-    }
-
     /// Breath through the protocol (draft breath): a survival bot on the sea bed loses its breath in 30 s and
     /// then health; walked out onto the land its breath is back in 2 s.
     #[test]
@@ -971,9 +919,9 @@ mod tests {
         let vitals = |l: &str| -> Vec<u8> { l.split("\"vitals\":[").nth(1).unwrap().split(']').next().unwrap().split(',').map(|x| x.parse().unwrap()).collect() };
         let r: Vec<Vec<u8>> = out.iter().filter(|l| l.contains("\"vitals\"")).map(|l| vitals(l)).collect();
         assert_eq!(r.len(), 2, "{out:?}");
-        assert!(r[0][3] == 0 && r[0][0] < 20, "under: no breath, health going: {:?}", r[0]);
+        assert!(r[0][2] == 0 && r[0][0] < 20, "under: no breath, health going: {:?}", r[0]);
         // (a point may still go in the tick between the report and the teleport)
-        assert!(r[1][3] == 20 && r[1][0] + 1 >= r[0][0], "out: the breath back, no more health gone: {:?} {:?}", r[0], r[1]);
+        assert!(r[1][2] == 20 && r[1][0] + 1 >= r[0][0], "out: the breath back, no more health gone: {:?} {:?}", r[0], r[1]);
     }
 
     /// Flint by script (ADR 0097): a survival bot digs a generated gravel cell that holds a flint, holding the dig

@@ -1,8 +1,9 @@
-# The ape's body: thirst, food, warmth, air, and what death costs
+# The ape's body: food, warmth, air, and what death costs
 
 - **Status:** design proposal, 2026-11-11. `survival.md` and ADR 0040 are what is built (health, hunger,
   impact, a death screen; since ADR 0079 also the breath held when buried in sand); this is where they grow, in the order the engine can carry it. The developer's
-  calls: survival is harsh, and every need starts as a chore and ends as a factory (ADR 0008). Lines
+  calls: survival is harsh, and hunger is the one need to fill (drinking folded into food, ADR "one need" in
+  `player-and-feel.md`, 2026-11-30), and every need starts as a chore and ends as a factory (ADR 0008). Lines
   marked *taste call* are open; the numbers are starting points for the first playtest and belong in
   `data/needs.toml`.
 
@@ -12,11 +13,10 @@
 - **A need bites in two steps: first it costs ability, then health.** Low, the ape is slower at something
   (below); empty, health drains. The player always gets a stretch of "this is getting bad" before "this
   is killing me".
-- **The HUD shows a need only while it matters.** Health and hunger stay as they are; thirst joins them
-  as a third bar. Breath appears while the ape cannot breathe, and warmth is a small sign that shows only
-  outside the comfortable band. A calm ape in a meadow sees three bars.
+- **The HUD shows a need only while it matters.** Health and hunger are the two bars. Breath appears while the ape cannot breathe, and warmth is a small sign that shows only
+  outside the comfortable band. A calm ape in a meadow sees two bars.
 - Every way to lose health is a cause in `Vitals::hurt`, so the death screen and the chat can always say
-  what killed: an impact, thirst, hunger, cold, heat, drowning, vacuum, later a creature, poison,
+  what killed: an impact, hunger, cold, heat, drowning, vacuum, later a creature, poison,
   radiation.
 
 ## The needs
@@ -24,23 +24,11 @@
 | Need | Drains | Low (under 6) | Empty | Filled by |
 |---|---|---|---|---|
 | **Hunger** (built) | a day and a half standing, three quarters walking, a little per block dug (was a day, 2026-11-29) | no sprint | health falls to 1, and below once food exists | food: its row says how many points |
-| **Thirst** | a day standing, half a day walking; half again faster in heat (was two thirds, 2026-11-29) | slower digging | health falls a point per 10 s | drinking |
 | **Breath** | 30 s without air | – | health falls a point per second | air: full again in 2 s |
-| **Warmth** | a core body temperature the felt one pulls, on a gauge (ADR 0296) | cold: hunger drains up to twice as fast; heat: thirst does | far outside the band: health falls | fire, shelter, clothes, shade, water |
+| **Warmth** | a core body temperature the felt one pulls, on a gauge (ADR 0296) | cold: hunger drains up to twice as fast | far outside the band: health falls | fire, shelter, clothes, shade, water |
 
-With these, an ape that walks half the time drinks a little over twice a day and eats three times in two
-days: `open-questions.md`'s "thirst twice, food once", with hunger's built rates kept.
-
-### Thirst
-- **Drinking** is aiming at fresh water within reach and holding the use button: full in two seconds. It
-  takes water from the world (a mouthful is far under a block; the ledger counts it as used and the ape
-  gives it back to the air over time, with the water cycle).
-- **Sea water does not help**: the sea is salt. It needs the water to know it: the generated sea is salt,
-  water on land from the bake (rivers, lakes, rain) is fresh, and mixed water is salt when more than a
-  small share of it came from the sea. One bit per water column is enough to start.
-- A vessel (`items.md`) carries water away from the pond; that is the clay pot's whole point in the first
-  hour. Later: dirty water (pollution) fills thirst and costs health until it is treated.
-- Chore to factory: the pond, the pot, a hand pump and a tank, pipes and treatment.
+There is no thirst (2026-11-30): water is not a need, and nothing drinks from the world. Food is the
+one bar to keep full.
 
 ### Food
 - Food items have `feeds` (points) and a day they spoil (`items.md`). Raw plants and meat feed little;
@@ -68,7 +56,7 @@ days: `open-questions.md`'s "thirst twice, food once", with hunger's built rates
   fires, lava and machines, or the room's own state inside one. Being wet (in water, in rain) and wind
   make cold worse; shade and water make heat better.
 - The ape has a **comfortable band**, bare about 10° to 30°. Clothes widen it: hides for the cold side,
-  later a suit that carries its own band anywhere. Outside the band the ape pays in hunger or thirst
+  later a suit that carries its own band anywhere. Outside the band the ape pays in hunger
   first, and in health only when it is far outside (below about -5° or above 45° bare) or stays out long.
 - **The night must be a reason to build, not a wall.** The developer's call (ADR 0047): a bare ape on a
   temperate plain survives one night in the open, arriving at dawn hungry and hurt; a fire or a cave
@@ -95,8 +83,7 @@ days: `open-questions.md`'s "thirst twice, food once", with hunger's built rates
 | Place | What it does to the ape | First answer |
 |---|---|---|
 | the night side | cold, dark | fire, a cave |
-| the open sea, the coast | water everywhere and none to drink | a carried pot; later boiling it |
-| deserts and the dry belt | heat, thirst half again faster, far from water | shade by day, travel by night |
+| deserts and the dry belt | heat | shade by day, travel by night |
 | poles, high ranges | deadly cold at any hour | hides, then a heated camp |
 | deep underground | warm, then hot; later bad air | the cave is the first shelter and the deep mine the first place that needs a fan |
 | under water | no breath | 30 seconds; later tanks |
@@ -118,28 +105,22 @@ days: `open-questions.md`'s "thirst twice, food once", with hunger's built rates
 - Creative flight stays unhurt (ADR 0040's default).
 
 ## What the engine needs, in the order to build
-1. **Thirst and drinking:** the third bar, the salt bit on water, the use button on water. It needs
-   nothing new but a fresh-water source near the spawn, which the bake's rivers and lakes give
-   (`worldgen-plan.md` W3); until then, rain-fed ponds by hand with `/place`.
-2. **Breath:** under water and above the air. Small, and it gives water its danger.
-3. **Death's cost:** piles (`items.md` step 2), the death waypoint, the sleeping place.
-4. **Food as items:** `feeds`, the group and the spoiling day (`items.md` step 6), plants to forage (the
+1. **Breath:** under water and above the air. Small, and it gives water its danger.
+2. **Death's cost:** piles (`items.md` step 2), the death waypoint, the sleeping place.
+3. **Food as items:** `feeds`, the group and the spoiling day (`items.md` step 6), plants to forage (the
    biomes), the cooking fire (the first process of `crafting.md`), the four marks. Hunger's floor of 1
    health goes. Protein waits for animals, dairy for herding (ADR 0027's creatures).
-5. **Warmth, stage one:** the formula, the fire's reach, the roof check, the sign on the HUD, hides.
-6. **Warmth, stage two:** the air grid's temperature and rooms.
+4. **Warmth, stage one:** the formula, the fire's reach, the roof check, the sign on the HUD, hides.
+5. **Warmth, stage two:** the air grid's temperature and rooms.
 
 ## Tests
 - Each need: its rates in `Vitals::step` as unit tests seen failing first, as hunger's are.
 - **The balance is a test, not a feeling.** Scripted bots on a fixed seed play fixed lives, and the gate
   holds the day each dies or its state at dawn:
-  - an ape that never acts dies of thirst late on the first day (of 30 minutes, ADR 0041: thirst is empty at 1,800 s, health at
-    2,000 s; since 2026-11-29, was 1,200 s), not sooner;
-  - an ape that only drinks lives through the first night hurt, and starves early on the second day;
-  - an ape that drinks, forages and lights a fire reaches the second dawn with full health;
+  - an ape that never acts starves on the second day;
+  - an ape that forages and lights a fire reaches the second dawn with full health;
   - an ape fed from all four groups for two days has 22 health at its top and outlasts the plain ape's
     hunger by the stated share.
   A change to any rate that moves these is a change someone meant.
-- The soak's invariant: no need outside 0..20, a dead ape takes no steps, and water drunk is in the
-  water's ledger.
+- The soak's invariant: no need outside 0..20, a dead ape takes no steps.
 - F3's Player group and a play run's `vitals` JSON carry every need and the felt temperature.

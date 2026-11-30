@@ -81,11 +81,6 @@ pub enum ToServer {
     /// The cast the furnace at `at` works its ingots into (a `cast` row's name), or none (ADR 0141):
     /// alive, within `items::BENCH_REACH`, a furnace there and a cast it reaches. Answered by its `Furnace`.
     Choose { at: Block, cast: Option<String> },
-    /// The use button held on the water in cell `at`, or let go (none; ADR 0145): while it is held,
-    /// alive, in survival, nothing in hand, within `items::BENCH_REACH` and the water there fresh (`World::salt`,
-    /// judged when the cell comes), each of the player's physics steps drinks (`Vitals::drink`). Sent on a
-    /// change, as `Dig`; death lets go.
-    Drink(Option<Block>),
     /// Eat one of the food in hand (ADR 0210): alive, in survival, an item whose row `feeds`, hunger not
     /// full. Answered by `Vitals` and `Inventory`; refused, nothing.
     Eat,
@@ -171,10 +166,10 @@ pub enum ToClient {
     Waves { body: u8, m: u16, cells: Vec<(u32, [u8; 3])> },
     /// A line for the chat (ADR 0023): a player's words, an answer to a command, someone joining or leaving.
     Chat(String),
-    /// This player's health, hunger, thirst and breath, 0 to `vitals::MAX` (ADR 0040, 0145, draft breath; the
+    /// This player's health, hunger and breath, 0 to `vitals::MAX` (ADR 0040, draft breath; the
     /// HUD shows breath only under MAX), and how it died while it is dead; sent on join and when what the HUD
     /// shows changes; `core` the core body temperature in tenths of a degree C (ADR 0296).
-    Vitals { health: u8, hunger: u8, thirst: u8, breath: u8, dead: Option<String>, core: i16 },
+    Vitals { health: u8, hunger: u8, breath: u8, dead: Option<String>, core: i16 },
     /// Another player's dig (ADR 0034): the shape, the share of it done when this was sent and the share it
     /// gains a second (the client runs the cracks on from those), or none when it stopped or finished.
     Digging { id: u32, at: Option<(Shape, f32, f32)> },
@@ -626,7 +621,6 @@ pub const HELP: &[&str] = &[
     "  /erupt               fills the nearest live volcano's",
     "                       chamber to bursting: it erupts",
     "  /heal, /feed [n]     full health, full hunger (or n)",
-    "  /thirst [n]          full thirst (or n)",
     "  /hurt <points>       takes health: 2 points a segment",
     "  /journal [entry      your journal's entries; sets one",
     "    unknown|noticed|known]  (known notices what it points at)",
@@ -934,7 +928,7 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "fluid", "body", "meteor", "erupt", "heal", "feed", "thirst", "hurt", "journal", "look", "help"];
+        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "fluid", "body", "meteor", "erupt", "heal", "feed", "hurt", "journal", "look", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
         assert_eq!(c("/h"), (1, ["heal", "hurt", "help"].map(String::from).to_vec()));

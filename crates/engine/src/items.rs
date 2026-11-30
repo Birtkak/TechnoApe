@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 
 /// The first id of an item that is not a block: far over any block id (the shader's 8 bits, ADR 0062's 16).
 pub const ITEM_BASE: u16 = 0x8000;
+/// Items whose rows were deleted (the developer, 2026-11-30: thirst and drinking gone, "just keep buckets"): a save
+/// that names one loads its stacks as empty slots.
+pub const DELETED: &[&str] = &["water pouch", "full water pouch", "unfired pot", "clay pot", "pot of water", "damp fibre"];
 /// A full slot of a block, and of an item whose row names no `stack`.
 pub const STACK: u16 = 64;
 /// The ape's slots: the hotbar's 9, then the worn pack's, then its own two rows (`BASE_ROWS`, ADR 0288), then the
@@ -102,15 +105,6 @@ struct Row {
     melts: Option<f32>,
     /// A full bucket: its fluid's name and the empty bucket it was.
     full: Option<(String, String)>,
-    /// A container's fluid units at most (the water pouch, bugs/2026-11-29_08-24-27; the clay pot). Left out: a
-    /// bucket, a whole block.
-    holds: Option<i64>,
-    /// A container drunk from in hand, full, and never poured (the water pouch); it takes no salt water.
-    #[serde(default)]
-    drink: bool,
-    /// Thirst points one of it gives, eaten (the damp fibre of the pot still, 2026-11-29); 0: none.
-    #[serde(default)]
-    quenches: u8,
     /// The tooltip's lines under its name (`tip_line`): a description, stats; none by default.
     #[serde(default)]
     tip: Vec<String>,
@@ -253,12 +247,6 @@ pub struct Def {
     pub melts: Option<f32>,
     /// A full bucket: a block of this fluid (`data/fluids.toml` name) in the empty bucket `.1`.
     pub full: Option<(String, u16)>,
-    /// An empty container's units at most (a bucket: none, a block).
-    pub holds: Option<i64>,
-    /// An empty container drunk from in hand when full (the water pouch).
-    pub drink: bool,
-    /// Thirst points one of it gives, eaten; 0: none.
-    pub quenches: u8,
     /// The tooltip's lines under its name, each plain or `colour: text` (`tip_line`).
     pub tip: Vec<String>,
     /// Its row's mass, kg; 0: its recipe's (`recipes::mass` is what it weighs).
@@ -274,12 +262,6 @@ impl Items {
     /// The bucket `empty` full of `fluid`, if a row makes one (none: it holds no such fluid).
     pub fn filled(&self, empty: u16, fluid: &str) -> Option<u16> {
         self.defs.iter().find(|d| d.full.as_ref().is_some_and(|f| f.1 == empty && f.0 == fluid)).map(|d| d.id)
-    }
-
-    /// A full container drunk from in hand (its empty one `holds`): its empty one's id.
-    pub fn drunk_from(&self, full: u16) -> Option<u16> {
-        let (_, empty) = self.get(full)?.full.as_ref()?;
-        self.get(*empty)?.drink.then_some(*empty)
     }
 }
 
@@ -375,7 +357,7 @@ impl Items {
             if wear.is_some() != (r.warmth > 0.0) || !(0.0..=20.0).contains(&r.warmth) || (wear.is_some() && r.stack != 1) {
                 return Err(format!("item '{}': clothes name their part and a warmth of 0 to 20 C and stack by one; nothing else keeps warm", r.name));
             }
-            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, holds: r.holds, drink: r.drink, quenches: r.quenches, tip: r.tip.clone(), mass: r.mass, crop, wear, warmth: r.warmth });
+            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, crop, wear, warmth: r.warmth });
         }
         for m in &f.material {
             if !(m.speed > 1.0 && m.speed <= 20.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {
@@ -401,9 +383,6 @@ impl Items {
                     return Err(format!("item '{}': '{empty}' melts at {melts} C, under {fluid}'s {heat} C, or a bucket stacks by more than one", r.name));
                 }
                 defs[k].full = Some((fluid.clone(), id));
-            }
-            if r.holds.is_some_and(|u| !(1..=crate::liquid::U).contains(&u)) || (r.holds.is_some() && r.melts.is_none()) || (r.drink && r.holds.is_none()) || r.quenches > crate::vitals::MAX {
-                return Err(format!("item '{}': holds 1 to {} units, on an empty container (a row with `melts`); drink only with holds; quenches 0 to {}", r.name, crate::liquid::U, crate::vitals::MAX));
             }
         }
         let made: Vec<u16> = f.made.iter().map(|n| block(n).ok_or(format!("made: no block '{n}'"))).collect::<Result<_, _>>()?;

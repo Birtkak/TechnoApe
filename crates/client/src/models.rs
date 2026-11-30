@@ -223,7 +223,7 @@ pub fn dress(base: &Loaded, wear: [u16; 4]) -> Option<Loaded> {
 pub struct Hand<'a> {
     pub item: Option<&'a str>,
     pub swing: f32,
-    /// lifted to the mouth, eating or drinking (0 not, 1 there; `play::mouth`)
+    /// lifted to the mouth, eating (0 not, 1 there; `play::mouth`)
     pub mouth: f32,
 }
 
@@ -1246,7 +1246,7 @@ impl Models {
             // the pose and the swing: data/hand.toml (ADR 0172)
             let k = engine::hand::HAND.now();
             let (hand_at, way) = (k.hand_at(fwd, right, up), k.way(fwd, right, up));
-            // eating or drinking: the hand in to the middle, up and back to the mouth (bugs/2026-11-29_08-19-37)
+            // eating: the hand in to the middle, up and back to the mouth (bugs/2026-11-29_08-19-37)
             let lift = (-right * 0.34 + up * 0.3 - fwd * 0.22) * h.mouth as f64;
             let turn = DMat4::from_mat3(cams[cf].1) * DMat4::from_translation(lift) * k.turn(h.swing as f64, fwd, right, up);
             // an item with no model drawn shows the bare arm (bugs/2026-11-29_15-08-29: else the hand was gone)

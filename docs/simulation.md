@@ -323,8 +323,7 @@ burns the same way. Standing in fire hurts, and its flame warms the felt tempera
 The server keeps books, and the tests check them:
 
 - **Water and every other fluid** are whole units. Rain, evaporation, freezing, boiling, eruptions and
-  reactions each book what they consume and produce, so the totals stay exact. Even a drink comes out of the
-  world: a full thirst bar is about 2 litres scooped from the water in front of you.
+  reactions each book what they consume and produce, so the totals stay exact.
 - **Ore.** Every ore body on every body is counted from the moment the world exists. During the 50-bot soak
   test, the server checks every tick that its running count matches a fresh recount.
 - **Matter in items.** Every item has a mass. Crafting and casting keep matter exactly. Fuel burnt, tool wear,

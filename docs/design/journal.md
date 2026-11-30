@@ -23,7 +23,7 @@ three jobs for everyone else:
 | **known** | the full entry: what it is, what it takes, the numbers from the ape's own try | *doing* it once |
 
 - **Noticed entries are the game's guidance.** The journal opens on the list of open questions, the ones
-  that touch a need that is low first (thirsty: the questions about water). There are no quest markers
+  that touch a need that is low first (hungry: the questions about food). There are no quest markers
   and no "next step" arrow: a question is as far as the game pushes.
 - A known entry is **exact** (left to Claude by the developer, ADR 0047; against entries that stay
   vague): once the ape has fired a
@@ -31,7 +31,7 @@ three jobs for everyone else:
 - **Failures teach too.** Clay fired too cold crumbles, and the entry becomes noticed with a line of what
   went wrong: "The pot fell apart. The fire was not hot enough?" A failed process is an event like a
   finished one.
-- A new ape starts with a few **instincts** already known: drink, eat, pick up, dig loose earth, strike
+- A new ape starts with a few **instincts** already known: eat, pick up, dig loose earth, strike
   two stones.
 
 ## Seeing

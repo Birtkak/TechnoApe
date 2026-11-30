@@ -46,7 +46,7 @@ shells than the grid has today (`lore.md`, "What it needs from the engine").
 | Question | Options | Recommended |
 |---|---|---|
 | **How hands craft** | in the world (place things, strike, pour) / a crafting grid in the inventory / both by age | in the world through the stone age, a workbench surface after; no grid. It is the same rule as learning by seeing. |
-| **How fast needs drain** | per day (drink twice, eat once) / faster / slower | per 30 minute day: thirst twice, food once, so a day's routine exists; tuned in the first playtest |
+| **How fast needs drain** | per day (drink twice, eat once) / faster / slower | hunger alone since 2026-11-30 (thirst folded into food); tuned in the first playtest |
 | **The AI troop** | other apes who gather and build beside you / only later / never | later: after the starter content, as a use of the bots' protocol |
 | **The fuels' rules** | the exotic resource is now a ladder: chemical, fusion, antimatter (`lore.md`) | antimatter must be held by powered containment and destroys its facility when the power fails; the raw material off the planet becomes the collider's superconductor and magnet stuff |
 | **How hard pollution and radiation punish** | permanent damage / slow natural recovery | recovery, slow alone and fast with a cleanup factory (progression's proposal) |

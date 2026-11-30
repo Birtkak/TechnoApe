@@ -439,19 +439,6 @@ layer = [
 ]
 chain = [{ lowpass = 4000 }]
 
-# a gulp while drinking: a low bubble rising, a little water over it
-[[sound]]
-name = "drink"
-bus = "world"
-gain = 0.3
-variants = 4
-pitch = 0.12
-layer = [
-  { wave = "sine", freq = [180, 420], attack = 0.01, decay = 0.12 },
-  { wave = "noise", freq = [900, 1500], q = 2.0, attack = 0.005, decay = 0.06, gain = 0.4, delay = 0.03 },
-]
-chain = [{ lowpass = 2500 }]
-
 # a stack lifted from a slot: a soft knock rising; set down: the same falling and duller (2026-11-28)
 [[sound]]
 name = "ui.pick"

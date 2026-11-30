@@ -87,7 +87,7 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
         let slots: Vec<Option<hud::Slot>> = (0..9).map(|_| Some(hud::Slot { count: Some(64), wear: Some(0.5) })).collect();
         let mut p = Paint::new(lw, lh);
         p.out = hud::layer(lw, lh, &slots, 8, false, Some(3), Some(("Granite cobble stairs", 1.0)), &mut |_, _, _, _, _| {});
-        hud::vitals(&mut p, (20, 20, 20), [(9.0, 0); 3], 0.0);
+        hud::vitals(&mut p, (20, 20), [(9.0, 0); 2], 0.0);
         hud::breath(&mut p, 3);
         check(&p, "the hotbar");
         // every menu page, as many rows as fit, at its widest row's slider

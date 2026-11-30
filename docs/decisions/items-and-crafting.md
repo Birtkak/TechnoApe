@@ -695,20 +695,10 @@ Replaces: 0240's card in the dock, its tabs, pages and Fill button, its station 
   0084; also studio-and-art.md]. The CPU draws the hotbar cubes and the bounce rays with the block's base colour (the
   painting's mean when painted).
 
-### Drinking water carried and boiled [0294, 2026-11-29]
-The developer's calls (bugs/2026-11-29_08-24-27 "a water pouch where u can store water in"; "fix sea water in pouch being
-drinkable"; "a rudimentary distillation so players can make small amounts of drinkable water": the pot and fibre).
-- The **water pouch** (four plant fibre, by hand): a container (`melts`) with `holds = 16` units (two bars of thirst; a
-  bucket takes a block) and `drink = true`: full, the use button drinks what thirst wants of it in whole units (booked as
-  removed water), it never pours, and it takes no salt water (`World::salt`).
-- The **pot still**: one clay by hand is an unfired pot, fired at 500 C (a campfire) a clay pot (`holds = 8`, sea water
-  allowed); a pot of water in a lit fire with plant fibre in the other input makes a damp fibre in 20 s and the pot comes
-  back empty in its slot (a melt's `leaves`, only its input's own empty container); the water is booked as removed when
-  the furnace takes it. A damp fibre (`quenches = 5`) sucked dry gives 5 thirst points, whatever the hunger.
-Alternatives rejected: a solar still (slower, no fire; may come later); boiling alone making sea water drinkable (not real).
-
 ## No longer holds
 
+- 0294's water pouch and pot still (the clay pot, the damp fibre that `quenches`): deleted with thirst ([draft,
+  2026-11-30] One need: hunger; nothing drinks, in `player-and-feel.md`).
 - 0217's invisible V bucket, survival's pouring an old save's water and creative's scooping and pouring the `/fluid`
   chosen: the copper bucket is the one bucket ([draft, 2026-11-30] Dropping, putting down and the one bucket).
 - 0110's knapping: flint struck 4 times on hard rock became a hand axe; the hand axe is a grid recipe (ADR 0288).

@@ -565,10 +565,10 @@ impl App {
                         }
                     }
                 }
-                Recv::Msg(ToClient::Vitals { health, hunger, thirst, breath, dead, core }) => {
+                Recv::Msg(ToClient::Vitals { health, hunger, breath, dead, core }) => {
                     self.breath = breath;
                     self.core_in(core);
-                    self.vitals_in(health, hunger, thirst, dead)
+                    self.vitals_in(health, hunger, dead)
                 },
                 Recv::Msg(ToClient::Water(v)) => {
                     let mut ts = Vec::with_capacity(v.len());
@@ -1441,7 +1441,7 @@ impl App {
         self.models.corpses = lain;
         // the tool in hand's wear, its head worn back (2026-11-28)
         self.models.held_wear = self.inv.get(self.slot).copied().flatten().and_then(crate::play::wear).map_or(0.0, |left| 1.0 - left);
-        self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| crate::models::Hand { item: n.as_deref(), swing, mouth: crate::play::mouth(self.start.elapsed().as_secs_f64(), self.ate_at, self.drink_sent.is_some()) }), &herd, &mut self.fx, &mut self.audio);
+        self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| crate::models::Hand { item: n.as_deref(), swing, mouth: crate::play::mouth(self.start.elapsed().as_secs_f64(), self.ate_at) }), &herd, &mut self.fx, &mut self.audio);
         self.models.upload(&gpu.queue, &gpu.mpieces);
         // the lamps: gathered again when they change or every 10 frames, placed and gridded every frame
         let ec = self.world.lights_rev;

@@ -87,7 +87,7 @@ impl Server {
             };
             let f = self.furnaces.get_mut(&k).unwrap();
             let was = f.burning();
-            // water a work takes in its pot (the still) leaves the world's water as steam: booked as removed
+            // water a work takes out of a container leaves the world's water as steam: booked as removed
             let water = |f: &engine::furnace::Furnace| f.slots.iter().flatten().filter(|s| ITEMS.get(s.item).and_then(|d| d.full.as_ref()).is_some_and(|w| w.0 == "water")).map(|s| s.payload as i64).sum::<i64>();
             let before = water(f);
             let moved = f.step(def, &RECIPES, dt);

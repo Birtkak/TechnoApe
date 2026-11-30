@@ -154,7 +154,7 @@ impl Furnace {
                     self.take(i);
                     moved.push((i.0, -(i.1 as i64)));
                 }
-                // (the still's pot given back, emptied, where it stood)
+                // (a container given back, emptied, where it stood)
                 if let Some(l) = w.leaves.filter(|_| self.slots[k].is_none()) {
                     self.slots[k] = Some(Stack::new(l, 1));
                     moved.push((l, 1));
