@@ -408,6 +408,22 @@ pub(crate) fn grows(m: u16) -> bool {
     BLOCKS.get(m).is_some_and(|d| d.solid && d.model.is_none())
 }
 
+/// How many of the stack in hand Q drops (bugs/2026-11-29_15-07-59): one, or with Sprint's key (Ctrl) held the whole
+/// stack; nothing in hand, dead, or out in free flight (where Q rolls) none.
+pub(crate) fn drops(held: Option<engine::items::Stack>, all: bool, free: bool) -> u16 {
+    match held {
+        Some(st) if !free => if all { st.n } else { 1 },
+        _ => 0,
+    }
+}
+
+#[test]
+fn q_drops_one_and_ctrl_q_the_stack() {
+    let st = Some(engine::items::Stack::new(engine::items::ITEMS.named("flint").unwrap(), 5));
+    assert_eq!((drops(st, false, false), drops(st, true, false)), (1, 5));
+    assert_eq!((drops(None, false, false), drops(st, false, true)), (0, 0), "nothing in hand; free flight rolls");
+}
+
 #[test]
 fn only_a_cube_grows_into_place() {
     assert!(grows(BLOCKS.id("granite")) && grows(BLOCKS.id("oak log")));
@@ -822,6 +838,16 @@ impl App {
             }
             "fly" if self.creative => self.flying = !self.flying,
             "fly" => self.note("flying is creative's: /playmode creative".into()),
+            // Q drops one of the stack in hand on the ground, Ctrl+Q all of it (bugs/2026-11-29_15-07-59), as the
+            // inventory's throw; `dropall` all of it by script
+            "drop" | "dropall" if self.dead.is_none() && !self.spectator => {
+                let all = a == "dropall" || self.settings.held(&self.keys, Act::Sprint);
+                let n = drops(self.inv.get(self.slot).copied().flatten(), all, phys::free(&self.world, &self.me, self.flying));
+                if n > 0 {
+                    self.send_items((engine::items::Holder::Ape, self.slot as u16), (engine::items::Holder::Ground, 0), n);
+                    self.swung(self.start.elapsed().as_secs_f64());
+                }
+            }
             "h" => (self.hammer, self.bucket) = (!self.hammer, false),
             "v" => (self.bucket, self.hammer) = (!self.bucket, false),
             // the chat and the bug report (ADR 0023): t opens the chat, / opens it on a command, type:x writes,
