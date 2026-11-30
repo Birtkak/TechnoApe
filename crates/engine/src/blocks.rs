@@ -911,6 +911,8 @@ see = \"glass\"
         assert!(Registry::parse(&pair("c", "a")).is_err(), "no block c");
         let open = get("open wooden door");
         assert!(open.hardness == door.hardness && open.tool == door.tool, "an open door digs as the shut one");
+        // and its dig is a break (the effect, the sound), as is the campfire's (not solid, with a hardness)
+        assert!(crate::edit::breaks(open.id, AIR) && crate::edit::breaks(BLOCKS.id("campfire"), AIR) && !crate::edit::breaks(BLOCKS.id("torch"), AIR));
         assert!(Registry::parse(&pair("b", "a").replacen("hardness = 1
 opens = \"a\"", "hardness = 2
 opens = \"a\"", 1)).is_err(), "twins dig alike");
