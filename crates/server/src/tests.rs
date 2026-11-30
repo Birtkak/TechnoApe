@@ -5676,9 +5676,10 @@ fn a_version_21_save_and_recordings_load_as_terra_and_luna() {
     assert_eq!(Server::from_save(Save::from_bytes(&again.to_bytes()).unwrap(), channel().1).world.hash(), 0x6a8c4af3e597fcf6);
     // (v21-moving.rec: main 2fc59dbc's server on the noise land, a player walking and jumping on Terra for 200
     // ticks, then /goto luna and falling there for 300: every checkpoint hashes the player's motion)
-    // (v21-save.rec's player grazes a block's edge at a slant before its first checkpoint, tick 40, and slides along
-    // it since bug 2026-11-25_20-05-44, so its motion parts from the recording there; the world is the same)
-    for (name, parts, checks, hash) in [("v21-save.rec", Some(40), 2, 0xe96d62133385dd09u64), ("v21-seed.rec", None, 2, 0x169db21dd9b67e54)] {
+    // (every recording's player parts at its first checkpoint, tick 20, since 7a02e314 made hunger and thirst last
+    // longer (the developer, 2026-11-29): the vitals are hashed and drain at the new rate; with the old rates put back
+    // there, the replays held as before. The world is the same.)
+    for (name, parts, checks, hash) in [("v21-save.rec", Some(20), 1, 0xe96d62133385dd09u64), ("v21-seed.rec", Some(20), 1, 0x169db21dd9b67e54)] {
         let r = replay(&dir.join(name), None).unwrap();
         assert_eq!((r.diverged.map(|d| d.0), r.checks, r.server.world.hash()), (parts, checks, hash), "{name}");
         assert_eq!(r.server.world.bodies.len(), 2);
@@ -5686,9 +5687,9 @@ fn a_version_21_save_and_recordings_load_as_terra_and_luna() {
     // The walk and jumps on Terra replayed to the bit. The fall on that small Luna, whose pull is under FREE_G, does
     // not since bug 2026-11-21_18-02-54 was fixed: a body falling near a weak moon is held upright now.
     let r = replay(&dir.join("v21-moving.rec"), None).unwrap();
-    // Since bug 2026-11-25_20-05-44 the walk parts at its first checkpoint (tick 40): a jump grazes a block's edge at
-    // a slant and slides 1 mm along it. The replay stops there, so the goto to Luna is no longer reached.
-    assert_eq!(r.diverged.map(|d| d.0), Some(40), "the Terra part: {:?}", r.diverged);
+    // Since 7a02e314's longer needs the walk parts at its first checkpoint (tick 20; before, since bug
+    // 2026-11-25_20-05-44, at tick 40 by a 1 mm slide). The replay stops there, so the goto to Luna is not reached.
+    assert_eq!(r.diverged.map(|d| d.0), Some(20), "the Terra part: {:?}", r.diverged);
     assert_eq!((r.server.world.hash(), r.server.world.bodies.len()), (0xcbf29ce484222325, 2));
 }
 
