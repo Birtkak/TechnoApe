@@ -921,6 +921,7 @@ impl App {
                     self.inv_drag_over();
                 }
             }
+            a if a.starts_with("swap:") && self.menu == Some(Menu::Inventory) => self.swap_hotbar(a[5..].parse().unwrap_or(9)),
             "press" | "rpress" if self.menu == Some(Menu::Inventory) => self.inv_click(a == "rpress", false),
             "release" => self.inv_release(),
             "stack" if self.menu == Some(Menu::Inventory) => self.quick_stack(),

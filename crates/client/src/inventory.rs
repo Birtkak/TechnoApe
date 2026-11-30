@@ -62,6 +62,11 @@ const CARD_PX: f32 = hud::SMALL;
 const SORT: &str = "Sort";
 /// Two clicks on a slot this close (s) are a double-click.
 const DOUBLE_S: f32 = 0.35;
+/// The hotbar's keys, slot 1 to 9: over a slot of the inventory's screen one swaps it with that hotbar slot.
+const HOTBAR_KEYS: [crate::settings::Act; 9] = {
+    use crate::settings::Act::*;
+    [Slot1, Slot2, Slot3, Slot4, Slot5, Slot6, Slot7, Slot8, Slot9]
+};
 /// A chest's quick-stack button's name.
 const STACK: &str = "Stack";
 const TEXT_LH: f32 = 18.0;
@@ -1221,6 +1226,27 @@ impl App {
         }
     }
 
+    /// A hotbar key over a slot (the developer, 2026-11-30): the slot under the pointer and hotbar slot `k` swap
+    /// (one empty: the other's stack moves over; the same item: as much as fits goes onto the hotbar's). Not
+    /// with a stack lifted, nor over creative's grid or under the recipe window.
+    pub(crate) fn swap_hotbar(&mut self, k: usize) {
+        let l = self.inv_layout();
+        let p = self.inv_pointer(&l);
+        if self.lifted.is_some() || k >= items::HOTBAR || (self.recipe_view.open && inside(l.win, p)) {
+            return;
+        }
+        let Some(&(h, i, _)) = l.spots.iter().find(|s| inside(s.2, p)) else { return };
+        let hot = (Holder::Ape, k as u16);
+        if h == Holder::Grid || (h, i) == hot {
+            return;
+        }
+        match (self.slot_at(h, i), self.inv[k]) {
+            (Some(st), _) => self.put_items((h, i), hot, st.n),
+            (None, Some(st)) => self.put_items(hot, (h, i), st.n),
+            (None, None) => {}
+        }
+    }
+
     /// A click let go at once (acts' `lclick`, `rclick`, `sclick`): the press, then its release.
     pub(crate) fn inv_tap(&mut self, right: bool, shift: bool) {
         self.inv_click(right, shift);
@@ -1482,7 +1508,7 @@ impl App {
     }
 
     /// A click at the pointer on the screen: `right` the right button, `shift` with shift held.
-    /// shortcut: no number keys sending to a hotbar slot, the pack's rows not
+    /// shortcut: the pack's rows not
     /// drawn as that pack, no container beside the slots; items.md "The screen", when players miss them.
     pub(crate) fn inv_click(&mut self, right: bool, shift: bool) {
         let l = self.inv_layout();
@@ -2545,7 +2571,7 @@ pub(crate) fn inv_key_acts(code: winit::keyboard::KeyCode, text: Option<&str>, f
             Act::Uses => Some("uses".to_string()),
             Act::Favourite => Some("favourite".to_string()),
             Act::Sort => Some("sort".to_string()),
-            _ => None,
+            _ => HOTBAR_KEYS.iter().position(|k| k == a).map(|k| format!("swap:{k}")),
         }).collect(),
     }
 }
@@ -2559,6 +2585,9 @@ fn the_search_takes_the_keys_only_while_focused_and_r_u_a_act_otherwise() {
     assert_eq!(inv_key_acts(K::KeyU, Some("u"), false, true, false, &[Act::Uses]), ["uses"]);
     assert_eq!(inv_key_acts(K::KeyA, Some("a"), false, false, false, &[Act::Left, Act::Favourite]), ["favourite"]);
     assert_eq!(inv_key_acts(K::KeyS, Some("s"), false, false, false, &[Act::Back, Act::Sort]), ["sort"]);
+    // a hotbar key over a slot swaps it with that hotbar slot (2026-11-30)
+    assert_eq!(inv_key_acts(K::Digit3, Some("3"), false, false, false, &[Act::Slot3]), ["swap:2"]);
+    assert_eq!(inv_key_acts(K::Digit3, Some("3"), true, false, false, &[Act::Slot3]), ["type:3"], "the search types it");
     assert!(inv_key_acts(K::KeyR, Some("r"), false, false, true, &[Act::Recipes]).is_empty(), "held: no repeat");
     // focused: they type
     assert_eq!(inv_key_acts(K::KeyR, Some("r"), true, false, false, &[Act::Recipes]), ["type:r"]);
