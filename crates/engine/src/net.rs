@@ -615,7 +615,7 @@ pub const HELP: &[&str] = &[
     "  /timewarp <n>        the clock n times faster (1 to 10000,",
     "                       up, down); . and , step it too",
     "  /weather <what>      clear cloudy rain storm snow, or auto",
-    "  /heat <K>            the whole planet's air K warmer (or",
+    "  /heat <K>            the whole world's air K warmer (or",
     "                       with a minus colder; 0 the sun's own)",
     "  /fluid <name>        what creative's bucket pours (water,",
     "                       lava, oil: data/fluids.toml)",
