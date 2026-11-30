@@ -6423,6 +6423,37 @@ fn a_meteorite_is_seen_coming_from_afar() {
     assert!(events.iter().any(|e| matches!(e, Event::Impact { .. })), "the impact not told 400 m off");
 }
 
+/// The dev telescope (bugs/2026-11-29_15-30-09): a creative player's watch point makes what is near it near the
+/// player too: another player standing there, 500 m off, is sent as a mover; in survival the point counts for nothing.
+#[test]
+fn a_watch_point_sends_what_is_near_it() {
+    let (mut s, links) = server_with(2);
+    let (pole, _) = on_land(&s);
+    let up = phys::up(&s.world, pole);
+    let far = pole + up.cross(DVec3::X).normalize() * 500.0;
+    for (k, l) in links.iter().enumerate() {
+        l.send(ToServer::Hello { name: format!("p{k}") });
+    }
+    links[0].send(ToServer::Chat("/playmode creative".into()));
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links[1].send(ToServer::Chat("/playmode creative".into()));
+    links[1].send(ToServer::Move { pos: far.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    let sees = |s: &mut Server| {
+        for _ in 0..5 {
+            s.tick();
+        }
+        let other = s.clients[1].player.id;
+        drain(&links[1]);
+        drain(&links[0]).iter().any(|m| matches!(m, ToClient::Near(v) if v.iter().any(|n| n.id == other)))
+    };
+    sees(&mut s); // (the first ticks: both still at the spawn until their moves are taken)
+    assert!(!sees(&mut s), "500 m off, nothing is sent");
+    links[0].send(ToServer::Watch(Some(far.to_array())));
+    assert!(sees(&mut s), "watched, the player there is sent");
+    links[0].send(ToServer::Chat("/playmode survival".into()));
+    assert!(!sees(&mut s), "in survival the watch point counts for nothing");
+}
+
 /// Stored fluid past WATER_RANGE is seen from afar (far water): a player who rose 1 km over the lava they poured
 /// is sent its coarse copy, 4 x 4 columns a cell at the lava's surface, and the whole tile is taken back; back
 /// down, the whole tile comes again.
