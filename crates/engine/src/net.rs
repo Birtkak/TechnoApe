@@ -633,6 +633,7 @@ pub const HELP: &[&str] = &[
     "  /journal             the journal's entries, by name",
     "  /look [species colour]  your look and the looks there are;",
     "    [random]           sets one, or another at random",
+    "  /players             who is online",
     "  /help                this list",
     "Creative: double space flies, the wheel sets the speed.",
     "While the chat is open: the wheel scrolls it, a click on a",
@@ -935,7 +936,7 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "meteor", "erupt", "ignite", "heal", "feed", "hurt", "journal", "look", "help"];
+        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "meteor", "erupt", "ignite", "heal", "feed", "hurt", "journal", "look", "players", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
         assert_eq!(c("/h"), (1, ["heat", "heal", "hurt", "help"].map(String::from).to_vec()));
@@ -958,7 +959,7 @@ mod tests {
         assert_eq!((at, v), (6, vec!["blue lamp".to_string()]));
         assert_eq!(c("/give stone 5").1, Vec::<String>::new());
         assert_eq!(c("/place blue l"), (7, vec!["blue lamp".to_string()]));
-        assert_eq!(c("/p"), (1, vec!["playmode".to_string(), "place".to_string()]));
+        assert_eq!(c("/p"), (1, vec!["playmode".to_string(), "place".to_string(), "players".to_string()]));
         // the completion put in place completes nothing more
         let (at, v) = c("/time set no");
         assert_eq!(format!("{}{}", &"/time set no"[..at], v[0]), "/time set noon");
