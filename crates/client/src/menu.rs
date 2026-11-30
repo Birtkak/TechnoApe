@@ -367,6 +367,8 @@ pub(crate) enum Menu {
     Console,
     /// The sleep panel (a bed lain on, the developer's queue 2026-11-30): the hours' slider, Sleep, Back.
     Sleep,
+    /// A remote server's connection lost (reconnect.rs): tried again on its own; the one button goes to the title.
+    Lost,
 }
 
 /// The sleep panel's Sleep: what `/sleep <hours>` sends, for the slider's hours.
@@ -528,6 +530,7 @@ impl App {
             }
             Some(Menu::Dead) => vec!["Respawn".into(), "To the title".into()],
             Some(Menu::Sleep) => vec![s.row_text(S::SleepHours), "Sleep".into(), "Back".into()],
+            Some(Menu::Lost) => vec!["To the title".into()],
             Some(Menu::Globe) => self.globe_items(),
             Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Main menu".into(), "Quit game".into()],
             Some(Menu::Waypoints) => {
@@ -849,6 +852,7 @@ impl App {
                 }
                 self.set_menu(None);
             }
+            (Some(Menu::Lost), _) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Dead), 1) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Pause), 3) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Settings), k) if k < settings::PAGES.len() => self.set_menu(Some(Menu::Page(k))),

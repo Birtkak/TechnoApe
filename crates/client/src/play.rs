@@ -912,6 +912,7 @@ impl App {
                 Some(Menu::Waypoint(_)) => Some(Menu::Waypoints),
                 Some(Menu::Playtest) | Some(Menu::Globe) => None,
                 Some(Menu::Dead) => Some(Menu::Dead),
+                Some(Menu::Lost) => Some(Menu::Lost),
             }),
             // point:x:y puts the pointer there (pixels), to see a button lit
             a if a.starts_with("point:") => {
@@ -2510,6 +2511,7 @@ impl App {
             self.menu_boxes.clear();
         } else if let Some(m) = self.menu {
             let cause = self.dead.clone().unwrap_or_default();
+            let lost = self.reconnect.as_ref().map_or(String::new(), |(r, at)| r.text(at.elapsed().as_secs_f64()));
             if m == Menu::Dead {
                 // the world under it darker and a little red, before the menu's own shade
                 paint.rect(0.0, 0.0, lw, lh, [0.22, 0.0, 0.02, 0.4], 0);
@@ -2529,6 +2531,7 @@ impl App {
                 Menu::Settings => ("Settings", "Click or Enter: the next value. Right click: the one before. Arrows move."),
                 Menu::Page(p) => settings::PAGES[p],
                 Menu::Confirm => ("Display", "Can you see this? It goes back by itself if you do nothing."),
+                Menu::Lost => ("Connection lost", lost.as_str()),
                 Menu::Sleep => ("Sleep", "How long to sleep. Esc stays lying awake; a jump gets up."),
             };
             let (items, sliders, tones) = (self.menu_items(), self.menu_sliders(), self.menu_tones());

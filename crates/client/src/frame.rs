@@ -679,10 +679,29 @@ impl App {
                 }
                 Recv::Empty => break,
                 Recv::Closed => {
+                    if self.reconnect.is_some() {
+                        break;
+                    }
                     eprintln!("[technoape] the server closed the connection");
+                    // a remote server's (connect=) is tried again under "Connection lost"; singleplayer's ends the run
+                    if let Some(addr) = self.args.0.get("connect").filter(|_| self.run == "play") {
+                        self.reconnect = Some((crate::reconnect::Reconnect::new(crate::menu::server_addr(addr), &crate::reconnect::WAITS), now));
+                        self.set_menu(Some(Menu::Lost));
+                        break;
+                    }
                     self.finish();
                     return;
                 }
+            }
+        }
+        // the server answered a try: joined again as the same player, the way the title's Multiplayer joins
+        if let Some((r, at)) = &mut self.reconnect {
+            if r.tick((now - *at).as_secs_f64()) == crate::reconnect::Step::Rejoin {
+                let addr = r.addr.clone();
+                eprintln!("[technoape] {addr} answers again: joining");
+                let name = self.args.0.get("name").cloned().or_else(|| std::env::var("USERNAME").ok()).unwrap_or("player".into());
+                self.start_again(vec![format!("connect={addr}"), format!("name={name}")]);
+                return;
             }
         }
         if (now - self.last_move).as_secs_f64() >= 1.0 / TICK_HZ {

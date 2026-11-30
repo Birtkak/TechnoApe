@@ -152,3 +152,4 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `field=x` (the game) scales the home's magnetic field for the run (as core mining will lower it): the ring
   widens toward the equator and dims, at `field=0` there is none (held to 0..10; not a number reads as 1). The field is in F3 (World, Field) and in the
   run's JSON line (`field`).
+- Joined to a remote server (`connect=host[:7777]`, or the title's Multiplayer): when the connection is lost the screen says "Connection lost" and tries the server again five times over 30 s (after 1, 2, 4, 8 and 15 s), each on a worker thread; once it answers, the game joins again as the same player (`name=`); "To the title" stops it. Singleplayer's own server is not tried again. Check: `cargo test -p client reconnect`.

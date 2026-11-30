@@ -367,6 +367,8 @@ pub(crate) struct App {
     pub(crate) sprint_fov: f64,
     /// How much lower the eye is for a crouch, eased to `phys::CROUCH_EYE` and back (draft ADR crouch-and-ladders).
     pub(crate) crouch_eye: f64,
+    /// A remote server's connection lost (`connect=`): its tries again, and when it was lost (reconnect.rs).
+    pub(crate) reconnect: Option<(crate::reconnect::Reconnect, Instant)>,
     /// The server's clock (/timewarp): its time and warp at its last `You`, and when that came. The sky's
     /// clock runs on at the warp between them and eases onto it, so a fast warp turns the sky smoothly.
     pub(crate) clock: Option<(f64, f64, Instant)>,
