@@ -1998,7 +1998,7 @@ impl App {
             let on_card = on_win.is_some();
             self.guide.hovered.set(Some(s.item));
             let guide = self.guide_tip(s.item);
-            let more = if h == Holder::Ground { None } else { tip(h, s) };
+            let more = tip(h, s);
             // a dock's or the window's item: a short line a key, in plain words, by the keys it is bound to
             let hints = if h == Holder::Ground {
                 let of = match (self.crafting() || on_card, RECIPES.making(s.item).is_some() || RECIPES.work_making(s.item).is_some()) {
@@ -2688,6 +2688,10 @@ fn edge(p: &mut hud::Paint, b: [f32; 4], c: [f32; 4]) {
 /// The tooltip's second line for stack `s` in a slot of `h`, when there is something to say: a tool's uses left,
 /// what a pack opens worn, a stack's count against its size (creative's grid: the size).
 fn tip(h: Holder, s: Stack) -> Option<String> {
+    // the item list's and the recipe window's (JEI's): a tool's uses when new (bugs/2026-11-30_20-19-30), else nothing
+    if h == Holder::Ground {
+        return items::tool(Some(s)).map(|t| format!("Lasts {} uses", t.uses));
+    }
     if let (Some(t), Some(left)) = (items::tool(Some(s)), items::left(Some(s))) {
         return Some(format!("Uses left: {left} / {}", t.uses));
     }
@@ -2786,6 +2790,9 @@ fn a_tooltip_says_a_tools_uses_and_what_a_pack_opens() {
     assert_eq!(tip(Holder::Ape, Stack::new(pack, 1)).as_deref(), Some("Worn: +27 slots"));
     assert_eq!(tip(Holder::Ape, Stack::new(granite, 12)), Some(format!("Stack: 12 / {}", ITEMS.stack(granite))));
     assert_eq!(tip(Holder::Grid, Stack::new(granite, 64)), Some(format!("Stacks to {}", ITEMS.stack(granite))));
+    // the item list's and the recipe window's (JEI's) say a tool's uses too (bugs/2026-11-30_20-19-30), and no stack
+    assert_eq!(tip(Holder::Ground, Stack::new(axe, 1)).as_deref(), Some("Lasts 40 uses"));
+    assert_eq!(tip(Holder::Ground, Stack::new(granite, 1)), None);
 }
 
 /// The red of a grid cell, or a pattern's cell, whose item the slots lack.
