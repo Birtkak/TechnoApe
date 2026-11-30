@@ -1364,7 +1364,7 @@ mod tests {
     fn the_wind_gusts_and_the_fire_does_not_repeat_soon() {
         let bank = Bank::load(rows(), None);
         let clip = |name: &str| bank.clips[bank.rows.iter().position(|r| r.name == name).unwrap()][0].data.to_vec();
-        let loudness = |a: &[f32], s: f32| a.chunks((s * RATE) as usize).map(|c| (c.iter().map(|x| x * x).sum::<f32>() / c.len() as f32).sqrt()).collect::<Vec<_>>();
+        let loudness = |a: &[f32], s: f32| a.chunks_exact((s * RATE) as usize).map(|c| (c.iter().map(|x| x * x).sum::<f32>() / c.len() as f32).sqrt()).collect::<Vec<_>>();
         let wind = loudness(&clip("wind"), 0.5);
         let (lo, hi) = wind.iter().fold((f32::MAX, 0.0f32), |(l, h), &x| (l.min(x), h.max(x)));
         assert!(hi > 2.0 * lo, "the wind is steady: {lo} .. {hi}");
@@ -1386,7 +1386,7 @@ mod tests {
             }
         }
         // (with the fire's crackle, 2026-11-28: the rows before it hash as they did; bugs/2026-11-29_15-25-00 made
-        // the wind and the fire of bases, out of this hash, and added the fire's plain crack, snap and pop to it)
+        // the wind and the fire of bases, which leaves them out of this hash, as every `base.*` row is)
         assert_eq!(h, 4440792057796802857, "the rows' samples changed");
     }
 

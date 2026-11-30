@@ -572,6 +572,13 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
   Scripts: `journal`, `entry:<name>`. A menu opening lets go a held pick-up or drink (`play::let_go` via `set_menu`).
   No wire or save change; the visual pass comes later. (The list and page as amended: 0302, below.)
 
+### A meteorite is seen from afar [draft, 2026-11-30]
+- A `Meteor` and an `Impact` event go to every client within `events::ERUPT_SEEN` (6 km) of the strike, as an `Erupt`
+  does, not within `PERCEIVE`: a fireball and its flash are seen from kilometres off, and F10's big meteorite stands its
+  watcher 300 m from the strike (bugs/2026-11-29_15-27-54: "I cannot even see it arrive on the moon"). The impact's
+  boom is heard within `ERUPT_HEARD` (3 km), as an eruption's rumble.
+- Amends: 0149's "Who gets them" (the others within `PERCEIVE`) for these two kinds.
+
 ### Every journal entry readable from the start [0302, 2026-11-30]
 - The developer's call: the journal keeps its event list (0149, unchanged) but drops "unknown until done".
 - Every ape holds every entry known (`Journal::fresh`); the server runs no triggers (`Server::learn` and its

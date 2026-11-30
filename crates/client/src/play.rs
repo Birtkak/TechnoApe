@@ -2792,7 +2792,8 @@ mod meteor_tests {
     use super::*;
 
     /// bugs/2026-11-29_15-27-54: from where the big meteorite is watched, its strike and where it is 2 s before
-    /// (at its speed) both lie within 45 degrees of the middle of the view (the view is 70 high, about 100 wide),
+    /// (at its speed) both lie in the view: within 33 degrees of its middle up and down (it is 70 high) and 48
+    /// across (about 100 wide at 16:9),
     /// and it crosses the view: its last 2 s seen from the side, not coming straight at the eye.
     #[test]
     fn the_big_meteorite_is_watched_crossing_to_its_strike() {
@@ -2804,9 +2805,17 @@ mod meteor_tests {
         let a = angle.to_radians();
         let dir = (-up * a.sin() - flat * a.cos()).normalize();
         let before = t - dir * speed * 2.0;
-        let off = |p: DVec3| (p - eye).normalize().dot(look).clamp(-1.0, 1.0).acos().to_degrees();
-        assert!(off(t) < 45.0, "the strike {:.0} degrees off the middle", off(t));
-        assert!(off(before) < 45.0, "2 s before it {:.0} degrees off", off(before));
+        // (the head's up: the eye's, square to the look)
+        let right = look.cross(up).normalize();
+        let head = right.cross(look);
+        let off = |p: DVec3| {
+            let d = (p - eye).normalize();
+            (d.dot(head).atan2(d.dot(look)).to_degrees().abs(), d.dot(right).atan2(d.dot(look)).to_degrees().abs())
+        };
+        for (what, p) in [("the strike", t), ("2 s before it", before)] {
+            let (v, h) = off(p);
+            assert!(v < 33.0 && h < 48.0, "{what} {v:.0} degrees up or down and {h:.0} across off the middle");
+        }
         let across = (before - eye).normalize().dot((t - eye).normalize()).acos().to_degrees();
         assert!(across > 40.0, "its last 2 s cross only {across:.0} degrees of the view");
         assert!((eye - t).length() > 300.0, "watched from outside its crater");

@@ -527,8 +527,8 @@ chain = [{ lowpass = 3000, q = 0.6 }]
 
 # --- a fire near: a low roar with crackles and pops through it, its loudness the nearer and more (fx.rs `fire_loud`) ---
 # (bugs/2026-11-29_15-25-00: the old 3 s round was heard coming back.) An 8 s round: a soft roar that flickers as
-# flames do (the fast tremolo), the hiss of gas from the wood swelling slowly, and crackles and pops at uneven
-# times and strengths over it; sap pops now and then lower and fuller.
+# flames do (the fast tremolo), the hiss of gas from the wood swelling slowly, and crackles, ticks, snaps and pops
+# at uneven times and strengths over it (a loop plays one take of each base: three kinds of crack, not one); sap pops now and then lower and fuller.
 [[sound]]
 name = "base.fire.roar"
 bus = "world"
@@ -553,6 +553,11 @@ layer = [
 ]
 
 [[sound]]
+name = "base.fire.tick"
+bus = "world"
+layer = [{ wave = "noise", freq = [4800, 4000], q = 2.5, decay = 0.01 }, { wave = "noise", freq = [2200, 1800], q = 1.8, decay = 0.018, gain = 0.4, delay = 0.004 }]
+
+[[sound]]
 name = "base.fire.snap"
 bus = "world"
 layer = [{ wave = "noise", freq = [2600, 1700], q = 1.6, decay = 0.035 }, { wave = "noise", freq = [4400, 3600], q = 2.5, decay = 0.012, gain = 0.5, delay = 0.012 }]
@@ -575,24 +580,24 @@ from = [
   { base = "base.fire.roar", gain = 0.5 },
   { base = "base.fire.hiss", gain = 0.06 },
   { base = "base.fire.crack", gain = 0.6, delay = 0.11 },
-  { base = "base.fire.crack", gain = 0.35, delay = 0.19 },
+  { base = "base.fire.tick", gain = 0.35, delay = 0.19 },
   { base = "base.fire.snap", gain = 0.5, delay = 0.83 },
   { base = "base.fire.pop", gain = 0.9, delay = 1.27 },
   { base = "base.fire.crack", gain = 0.3, delay = 1.6 },
-  { base = "base.fire.crack", gain = 0.45, delay = 1.66 },
+  { base = "base.fire.tick", gain = 0.45, delay = 1.66 },
   { base = "base.fire.snap", gain = 0.55, delay = 2.42 },
-  { base = "base.fire.crack", gain = 0.25, delay = 3.05 },
+  { base = "base.fire.tick", gain = 0.25, delay = 3.05 },
   { base = "base.fire.pop", gain = 0.6, delay = 3.51 },
   { base = "base.fire.crack", gain = 0.6, delay = 3.58 },
   { base = "base.fire.crack", gain = 0.4, delay = 4.33 },
   { base = "base.fire.snap", gain = 0.3, delay = 4.4 },
-  { base = "base.fire.crack", gain = 0.35, delay = 4.47 },
+  { base = "base.fire.tick", gain = 0.35, delay = 4.47 },
   { base = "base.fire.crack", gain = 0.5, delay = 5.12 },
   { base = "base.fire.pop", gain = 1.0, delay = 5.9 },
   { base = "base.fire.snap", gain = 0.45, delay = 6.37 },
-  { base = "base.fire.crack", gain = 0.3, delay = 6.81 },
+  { base = "base.fire.tick", gain = 0.3, delay = 6.81 },
   { base = "base.fire.crack", gain = 0.55, delay = 7.24 },
-  { base = "base.fire.crack", gain = 0.35, delay = 7.7 },
+  { base = "base.fire.tick", gain = 0.35, delay = 7.7 },
 ]
 chain = [{ reverb = 0.15, damping = 0.7, mix = 0.12 }]
 
