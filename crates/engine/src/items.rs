@@ -642,6 +642,27 @@ pub fn sort_moves(slots: &[Slot]) -> Vec<(usize, usize, u16)> {
     moves
 }
 
+/// Quick-stack (the developer, 2026-11-30): the moves, (ape slot, container slot, n), that take from the pack's
+/// open rows (not the hotbar) every item the container `into` already holds: onto its stacks of that item first,
+/// then into its empty slots. Plain moves, so the server keeps them as any.
+pub fn stack_moves(ape: &[Slot], into: &[Slot]) -> Vec<(usize, usize, u16)> {
+    let (mut a, mut c, mut moves) = (ape.to_vec(), into.to_vec(), Vec::new());
+    for j in ROWS_AT..open(ape).min(APE_SLOTS).min(ape.len()) {
+        let Some(st) = a[j].filter(|st| into.iter().flatten().any(|t| t.item == st.item && t.payload == st.payload)) else { continue };
+        let same = |t: &Slot| t.is_some_and(|t| t.item == st.item && t.payload == st.payload && t.n < ITEMS.stack(t.item));
+        // its stacks with room first, then the empty slots, until the slot is emptied or the container full
+        let to: Vec<usize> = (0..c.len()).filter(|&k| same(&c[k])).chain((0..c.len()).filter(|&k| c[k].is_none())).collect();
+        for k in to {
+            let Some(left) = a[j] else { break };
+            let n = c[k].map_or(left.n, |t| left.n.min(ITEMS.stack(t.item) - t.n));
+            if n > 0 && shift(&mut a, j, Some(&mut c), k, n) {
+                moves.push((j, k, n));
+            }
+        }
+    }
+    moves
+}
+
 /// An old save's counts of each block (before slots, ADR 0014) as stacks in block id order: the server puts
 /// them into the slots and lays what does not fit at the player's feet.
 pub fn from_counts(counts: &[(u16, u32)]) -> Vec<Slot> {
@@ -965,6 +986,29 @@ mod tests {
         assert_eq!(&s[ROWS_AT..ROWS_AT + 3], &[Some(Stack::new(first, 7)), Some(Stack::new(second, 14)), None], "merged, in order");
         assert!(s[ROWS_AT + 3..APE_SLOTS].iter().all(Option::is_none));
         assert!(sort_moves(&s).is_empty(), "sorted already: nothing to move");
+    }
+
+    #[test]
+    fn quick_stack_moves_from_the_pack_what_the_container_holds() {
+        use super::*;
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let (flint, stick, fibre) = (id("flint"), id("stick"), id("plant fibre"));
+        let mut s = ape();
+        s[0] = Some(Stack::new(flint, 4));
+        s[ROWS_AT] = Some(Stack::new(flint, 6));
+        s[ROWS_AT + 3] = Some(Stack::new(stick, ITEMS.stack(stick)));
+        s[ROWS_AT + 5] = Some(Stack::new(fibre, 2));
+        let mut chest = vec![None; CHEST_SLOTS];
+        chest[2] = Some(Stack::new(flint, 1));
+        chest[7] = Some(Stack::new(stick, ITEMS.stack(stick) - 1));
+        for (a, k, n) in stack_moves(&s, &chest) {
+            assert!(shift(&mut s, a, Some(&mut chest), k, n), "a plain move: {a} {k} {n}");
+        }
+        assert_eq!((s[0], s[ROWS_AT], s[ROWS_AT + 3], s[ROWS_AT + 5]), (Some(Stack::new(flint, 4)), None, None, Some(Stack::new(fibre, 2))), "the hotbar and what the chest lacks stay");
+        assert_eq!(chest[2], Some(Stack::new(flint, 7)));
+        assert_eq!(chest[7].map(|t| t.n), Some(ITEMS.stack(stick)), "onto its stack first");
+        assert_eq!(count(&chest, stick), ITEMS.stack(stick) as u32 * 2 - 1, "the rest into an empty slot");
+        assert_eq!(count(&chest, fibre), 0);
     }
 
 }

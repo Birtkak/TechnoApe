@@ -60,6 +60,8 @@ const WIN_H: f32 = 640.0;
 const CARD_PX: f32 = hud::SMALL;
 /// The Sort button's name.
 const SORT: &str = "Sort";
+/// A chest's quick-stack button's name.
+const STACK: &str = "Stack";
 const TEXT_LH: f32 = 18.0;
 /// A block window: the room between its own part's inset and the player's slots under it.
 const OWN_GAP: f32 = 12.0;
@@ -145,6 +147,8 @@ pub(crate) struct Layout {
     pub casts: Vec<[f32; 4]>,
     /// The Sort button at the right end of the pack's heading (the developer, 2026-11-30); none in creative.
     pub sort: [f32; 4],
+    /// A chest's Stack button at the right end of its heading: the pack's items it holds moved in (2026-11-30).
+    pub stack: [f32; 4],
     /// UI pixels a pixel of this layout: below 1 where the window would not fit the UI, so the whole screen is
     /// drawn smaller (every part above is in the layout's pixels; the pointer is divided by it).
     pub k: f32,
@@ -185,6 +189,8 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
             for k in 0..items::CHEST_SLOTS {
                 l.spots.push((Holder::Chest(b), k as u16, [x + (k % COLS) as f32 * step, y0 + (k / COLS) as f32 * step, SIZE, SIZE]));
             }
+            let w = STACK.len() as f32 * hud::ADV * CARD_PX + 16.0;
+            l.stack = [l.craft[0] + l.craft[2] - w, y0 - HEAD, w, 20.0];
             (l.craft[2], HEAD + l.craft[3])
         }
         Screen::Creative | Screen::Inventory => (0.0, 0.0),
@@ -572,7 +578,10 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             // the window's own boxes: the crafting output or the heat's bar, the casts; in the panel, apart, over no slot
             // (a chest's part is its slots alone)
             let chest = matches!(screen, Screen::Chest(_));
-            let own: Vec<[f32; 4]> = if creative || chest { vec![] } else { std::iter::once(if furnace { l.heat } else { l.out }).chain(l.casts.iter().copied()).collect() };
+            let mut own: Vec<[f32; 4]> = if creative || chest { vec![] } else { std::iter::once(if furnace { l.heat } else { l.out }).chain(l.casts.iter().copied()).collect() };
+            // the Sort button on the pack's heading, a chest's Stack on its own (2026-11-30)
+            assert_eq!((l.sort[2] > 0.0, l.stack[2] > 0.0), (!creative && open > items::ROWS_AT, chest), "{at}: Sort and Stack");
+            own.extend([l.sort, l.stack].into_iter().filter(|b| b[2] > 0.0));
             for (k, b) in own.iter().enumerate() {
                 assert!(within(l.panel, *b), "{at}: box {k} {b:?} out of the panel");
                 assert!(own[..k].iter().all(|o| !over(*o, *b)) && l.spots.iter().all(|s| !over(s.2, *b)), "{at}: box {k} over another");
@@ -1197,6 +1206,19 @@ impl App {
         }
     }
 
+    /// Quick-stack (the chest's Stack button, the developer 2026-11-30): every item of the pack's rows that the
+    /// open chest already holds moved into it by plain moves (`items::stack_moves`), the hotbar as it was.
+    pub(crate) fn quick_stack(&mut self) {
+        let Some((b, held)) = self.chest.clone() else { return };
+        let moves = items::stack_moves(&self.inv, &held);
+        if !moves.is_empty() {
+            self.audio.play("ui.put", None, 1.0, 1.0, false);
+        }
+        for (a, k, n) in moves {
+            self.send_items((Holder::Ape, a as u16), (Holder::Chest(b), k as u16), n);
+        }
+    }
+
     /// Fill by script (`acts` fill): the window's first row in view.
     pub(crate) fn fill(&mut self) {
         let l = self.inv_layout();
@@ -1294,7 +1316,7 @@ impl App {
             let parts = self.win_slots(&l).into_iter().map(|s| s.0).chain(l.win_tabs).chain(back).chain([l.win_close]).chain(l.cat_tabs.iter().copied()).chain(pages).chain(fills);
             return parts.chain(docks).filter(|b| b[2] > 0.0).find(|b| inside(*b, p));
         }
-        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort]).chain(l.tabs.iter().copied()).chain(l.casts.iter().copied());
+        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort, l.stack]).chain(l.tabs.iter().copied()).chain(l.casts.iter().copied());
         parts.filter(|b| b[2] > 0.0).find(|b| inside(*b, p))
     }
 
@@ -1495,6 +1517,9 @@ impl App {
             if inside(l.sort, p) && self.lifted.is_none() {
                 self.audio.play("ui.tick", None, 1.0, 1.0, false);
                 return self.sort_pack();
+            }
+            if inside(l.stack, p) && self.lifted.is_none() {
+                return self.quick_stack();
             }
             // a furnace's cast: chosen, or (clicked again) none
             if let (Some(k), Some((b, f)), Some((_, casts))) = (l.casts.iter().position(|c| inside(*c, p)), self.furnace.as_ref(), self.furnace_def()) {
@@ -1942,6 +1967,7 @@ impl App {
             return self.furnace_draw(p, l, season, pointer);
         }
         if self.chest.is_some() {
+            button(p, l.stack, STACK, false, [1.0; 4], pointer);
             return head(p, l.craft[0], l.craft[1], "Holds");
         }
         let three = self.bench.is_some();

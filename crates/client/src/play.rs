@@ -912,6 +912,7 @@ impl App {
             }
             "fill" if self.menu == Some(Menu::Inventory) => self.fill(),
             "sort" if self.menu == Some(Menu::Inventory) => self.sort_pack(),
+            "stack" if self.menu == Some(Menu::Inventory) => self.quick_stack(),
             // a furnace by script (ADR 0141): sslot:k shift-clicks the ape's slot k (into the furnace open),
             // cast:<name> chooses its cast as a click on it does
             a if a.starts_with("sslot:") && self.menu == Some(Menu::Inventory) => {
