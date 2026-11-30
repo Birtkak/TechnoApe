@@ -2427,7 +2427,7 @@ impl App {
         self.guide_update();
         let ghost = ghost.filter(|(s, ..)| s.fits(&self.world)).map(|(s, dig, held)| {
             // a held place keeps the plain outline (bugs/2026-11-29_08-15-42: the green box was unwanted)
-            let colour = if held && dig { [255, 90, 60, 230] } else { [255, 255, 255, 150] };
+            let colour = if held && dig { [255, 90, 60, 230] } else { crate::settings::outline_colour(&self.settings) };
             (s, colour)
         });
         // a pick-up a click would take, nothing held: the white outline is on the thing (ADR 0144)
@@ -2437,10 +2437,10 @@ impl App {
         // a rigid body's aimed block (bugs/2026-11-26_14-51-04): drawn each frame, the body may move; red while held
         let body = self.aim_body.and_then(|(id, _, hit, _)| self.world.rigid.get(id).map(|b| (b, hit)));
         if body.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing {
-            let colour = if self.body_dig.is_some_and(|d| d.2.is_finite()) { [255, 90, 60, 230] } else { [255, 255, 255, 150] };
+            let colour = if self.body_dig.is_some_and(|d| d.2.is_finite()) { [255, 90, 60, 230] } else { crate::settings::outline_colour(&self.settings) };
             let verts = match (body, thing) {
                 (Some((b, hit)), _) => hud::body_ghost(&self.world, b, hit, colour),
-                (None, Some((b, th))) => hud::thing_ghost(&self.world, &gpu.still, b, &th, [255, 255, 255, 150]),
+                (None, Some((b, th))) => hud::thing_ghost(&self.world, &gpu.still, b, &th, crate::settings::outline_colour(&self.settings)),
                 (None, None) => ghost
                     .map(|(s, c)| {
                         // a block with snow in eighths on it: the outline is the snow's (ADR 0189)
