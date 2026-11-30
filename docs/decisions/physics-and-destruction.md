@@ -106,7 +106,7 @@ kinds; the client draws the fireball on its line each frame (`meteor fireball`, 
 Not yet: melt and vapour (ADR 0226's next step; a plant cell in the bowl is blown away uncounted), harm to players,
 bonds. A pending meteorite is not saved.
 
-### A meteorite's heat melts ground into its floor; what stands in its blast dies [draft, 2026-11-30]
+### A meteorite's heat melts ground into its floor; what stands in its blast dies [0319, 2026-11-30]
 The developer's reports (bugs/2026-11-30_19-04-25 "crater should be hot", 19-28-58 "deer survived meteor").
 `engine::impact::melt`: 0.3 of the impactor's kinetic energy is left as heat in the ground (O'Keefe and Ahrens: a
 third to a half), melting what that warms from 15 C to lava's pour heat and through its latent heat (lava's row of

@@ -2,7 +2,7 @@
 //! scaling of Collins, Melosh and Marcus (2005), dug as a bowl; the impactor's own matter left in its floor; what was
 //! dug thrown out, a share as bodies on ballistic arcs, the rest laid as the rim and blanket, nearer for what lay
 //! deeper (the overturned flap). Matter is counted: every solid block dug lands somewhere.
-//! The impact's heat melts some of the ground (`melt`), poured in the floor as lava; what stands within `LETHAL`
+//! ADR 0319: the impact's heat melts some of the ground (`melt`), poured in the floor as lava; what stands within `LETHAL`
 //! radii is killed (bugs/2026-11-30_19-04-25, 19-28-58).
 //! shortcut: vapour is not made; a plant or other non-solid block in the bowl is blown away uncounted.
 use crate::blocks::{AIR, BLOCKS};
