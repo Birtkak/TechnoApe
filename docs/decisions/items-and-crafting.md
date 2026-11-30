@@ -695,6 +695,16 @@ Replaces: 0240's card in the dock, its tabs, pages and Fill button, its station 
   0084; also studio-and-art.md]. The CPU draws the hotbar cubes and the bounce rays with the block's base colour (the
   painting's mean when painted).
 
+### Coal yields lumps; the coal torch [draft, 2026-11-30]
+The developer's call (bugs/2026-11-30_20-32-19): a survival dig of coal gives two coal lumps and leaves the cell open,
+by hand or by pick, not coal rubble. A block row may name `yields = [item, n]` (1..64): a dig gives those in place of
+the block or its rubble; its rubble twin stays (worlds holding coal rubble load) and gives them too. A row that yields
+names no bedding, joints or span (a loosened neighbour would take the dug block's rubble). The coal lump is the fuel it
+was (80 s at 1300 C, a log 40 s at 1150 C). The coal torch (block 123): a coal lump over a stick, four by hand, a torch
+in every way with light [0.80, 0.47, 0.18], above the torch's, under the lamp's.
+Loose ore (copper, tin and gold gravel, bog iron, bauxite, gossan) stacks by 64 as gravel and soil do; rock, rubble
+and hard ore keep 16 (bugs/2026-11-30_20-03-54).
+
 ## No longer holds
 
 - 0294's water pouch and pot still (the clay pot, the damp fibre that `quenches`): deleted with thirst ([draft,
