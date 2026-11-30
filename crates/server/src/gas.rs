@@ -36,7 +36,11 @@ impl Server {
         for &(c, z, t) in gas_sources.iter().chain(gas_fires.iter()) {
             gas.hot_surface(&g, c, z, t);
         }
-        gas.step(&g);
+        // the planet's air at rest under the live air is the weather's view's (its theta) and the rock's, whatever the
+        // hour: kept from step to step until the next landing or a /heat (the baked year's air, without a live grid,
+        // follows the hour: asked each step)
+        let key = weather.as_ref().map(|w| (0u8, w.view().hash ^ w.view().t.to_bits().rotate_left(21) ^ (w.heat.to_bits() as u64).rotate_left(42)));
+        gas.step_keyed(&g, key);
         if !second {
             return;
         }
