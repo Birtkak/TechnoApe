@@ -424,6 +424,24 @@ fn q_drops_one_and_ctrl_q_the_stack() {
     assert_eq!((drops(None, false, false), drops(st, false, true)), (0, 0), "nothing in hand; free flight rolls");
 }
 
+/// What the place button puts down as a pile before the aim (bugs/2026-11-26_14-45-48: a loose stone, a stick): a
+/// thing that is no block, no tool, no food and no crop's seed (bugs/2026-11-29_15-24-53: those are eaten or planted).
+pub(crate) fn puts_down(st: engine::items::Stack) -> bool {
+    let food = engine::items::ITEMS.get(st.item).is_some_and(|d| d.feeds > 0 || d.crop.is_some());
+    BLOCKS.get(st.item).is_none() && engine::items::tool(Some(st)).is_none() && !food
+}
+
+#[test]
+fn food_and_seeds_are_not_put_down() {
+    let st = |n: &str| engine::items::Stack::new(engine::items::ITEMS.named(n).unwrap(), 1);
+    assert!(puts_down(st("loose stone")) && puts_down(st("stick")) && puts_down(st("flint")));
+    assert!(!puts_down(st("granite")) && !puts_down(st("flint axe")));
+    // bugs/2026-11-29_15-24-53: "u shouldnt lay down things like potatoes on the ground"
+    for n in ["potato", "carrot", "berries", "raw meat", "cooked meat"] {
+        assert!(!puts_down(st(n)), "{n}");
+    }
+}
+
 #[test]
 fn only_a_cube_grows_into_place() {
     assert!(grows(BLOCKS.id("granite")) && grows(BLOCKS.id("oak log")));
@@ -1868,7 +1886,7 @@ impl App {
     pub(crate) fn put_down_target(&self) -> Option<Block> {
         let st = self.inv.get(self.slot).copied().flatten()?;
         let (_, before) = self.aim?;
-        let thing = self.slot_block(self.slot).is_none() && engine::items::tool(Some(st)).is_none() && !self.hammer && !self.bucket;
+        let thing = puts_down(st) && !self.hammer && !self.bucket;
         (thing && self.world.block_centre(before).distance(self.me.pos) <= engine::items::PILE_REACH).then_some(before)
     }
 
