@@ -75,6 +75,37 @@ directions, everywhere, and that what players do reaches the coarse scale.
 Not a system of its own: stages 1 to 4 are the levers (water, gases, heat), and the biome a column shows
 follows its climate over years. Designed when the first four stand.
 
+## Three clocks (the developer, 2026-11-30)
+Surveyed the same day: the world ran on real speed, 48x (the day, the air's and land's water), about 52x (the
+calendar: ground water) and 300x (heat held in blocks: `HEAT_PACE` 6 x `LIGHT` 50), and a year of 334 days,
+167 hours of play, in a game that reaches orbit in 10 to 15. The developer's rule: nothing a player does may
+take ten real hours to show; only a whole planet's climate may be slow.
+
+1. **Real speed** for what is watched: stored water's flow, fire, lava's flow and an eruption's pour, gas, bodies.
+2. **The day clock, 48x:** a game day (1800 s) does a real day's work: the sun, rain, rivers, tides, the needs.
+3. **The season clock:** a game year does a real year's work. **A year is 12 game days** (6 hours of play, a
+   season 90 minutes), so the season clock is about 1,460x. It replaces the calendar's 52.5 and heat's 300:
+   ice, snow, the ground's and the sea's stored heat, the season's lag, ground water, lakes, wild regrowth.
+
+Targets on the season clock (scaled from the survey's numbers, to be measured when built): 25 cm of ice at
+-10 C in about 7 min and 1 m in about 1.9 h (9.2 h before); an ice block at +10 C gone in about 15 min (70);
+the first snow layer in about 10 min of heavy snow (5.2 h); ground water back in about 12 min (5.4 h); a
+drained lake back in 20 to 90 min (10 h); a full sea's waves in about 10 min (8 h); crops out of season wait
+at most 90 min (42 h). A game winter then grows about a real winter's ice.
+
+Also decided:
+- **The year by Kepler still** (ADR 0181): the 12 days come from the sun's row, not a constant set by hand.
+- **Luna is brought in** so her phases turn within days: proposed a month of 4 game days (three a year), which
+  puts her at about 0.29 of her distance: about 3.4 times as wide in the sky, tides about 40 times higher
+  (0.55 mm to about 2 cm at springs). The look is the developer's to confirm on a film.
+- **A volcano erupts once or twice a year** (every 3 to 6 hours of play; was every 3 years, about 500 h).
+- **The 4 km Terra is the default again** (replaces ADR 0265's 8 km default; 8 km stays offered), once the
+  poles' heat is right.
+- Bugs the survey found, to fix: crops do not grow under time warp; `/sleep` moves the clock and nothing else
+  (proposed: sleeping is a time warp, so everything advances); `hydro::TAU_GROUND` is hard-coded for the 4 km
+  year; ponds never evaporate (stage 1); a fire warms nothing (stage 3).
+- All of this is a new generation; older worlds are dropped (the developer: fine while in development).
+
 ## Cost rules
 - The coarse scale runs on the air worker and never on the frame thread; the fine scale stays inside
   `WATER_BUDGET`. Each stage writes its row in `docs/perf-debt.md` (principle 14).
