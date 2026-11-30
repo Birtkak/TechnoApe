@@ -397,6 +397,21 @@ fn lamp_light(lp: Lamp, d2: f32) -> vec3f {
     return lp.col.rgb * x * x * 2.0 / (1.0 + 0.1 * d2);
 }
 
+// the lamps' light added up, held under LAMP_TOP by a soft knee from LAMP_KNEE on its brightest channel, the colour
+// kept: a burning tree's hundred `fire` cells added up washed the whole screen out yellow-white (each channel
+// clipped in turn by the post pass). A lamp or a campfire passes the knee only within about a metre (3.9 on a face
+// touching a lamp, kept to 2.85: a softer hot spot, the post pass's shoulder had clipped it already), a lone
+// `fire` cell within 1.4 m; past that they are as they were. A knee of 4 would leave those alone but let the tree
+// wash out again
+const LAMP_KNEE: f32 = 2.0;
+const LAMP_TOP: f32 = 3.0;
+fn lamp_knee(l: vec3f) -> vec3f {
+    let m = max(l.r, max(l.g, l.b));
+    if (m <= LAMP_KNEE) { return l; }
+    let r = LAMP_TOP - LAMP_KNEE;
+    return l * ((LAMP_KNEE + r * (1.0 - exp(-(m - LAMP_KNEE) / r))) / m);
+}
+
 // the sunlight on body `body`: through the air as the camera sees the sun on its own body; white on
 // another, which has its own sky (bug 2026-11-11_13-17-26: the moon took the camera's sunset red every night)
 fn sun_on(body: u32) -> vec3f {
@@ -609,6 +624,7 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
     }
     var seen_n = 0.0;
     var seen_v = 0.0;
+    var lamp = vec3f(0.0);
     for (var k = 0u; k < LAMP_RAYS; k++) {
         if (top[k] == NONE) { continue; }
         // a held lamp's rays pass through its holder's body (ADR 0119)
@@ -617,11 +633,12 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
         if (lw > 0.0) { skip_proxy = PROXY_INST + u32(lw) - 1u; }
         let vis = lamp_seen(p, n, lamps[top[k]], body);
         skip_proxy = keep;
-        o.l += topl[k] * vis * ray_tint;
+        lamp += topl[k] * vis * ray_tint;
         seen_n += 1.0;
         seen_v += vis;
     }
-    if (seen_n > 0.0) { o.l += rest * (seen_v / seen_n); }
+    if (seen_n > 0.0) { lamp += rest * (seen_v / seen_n); }
+    o.l += lamp_knee(lamp);
     return o;
 }
 
