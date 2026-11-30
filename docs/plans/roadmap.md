@@ -133,6 +133,25 @@ the debt is `docs/perf-debt.md`. The story is `docs/design/lore.md`.
   Not in this queue: the looks of rocks, ores, rivers and Luna (the developer's, in the Studio).
 
 ## Next
+### The order from 2026-11-30 (the developer: change the build order; ADR 0301)
+1. The bug lanes of 2026-11-30 (in work), merged and gated.
+2. **The first machines and the shaft** (`crafting.md`, `networks.md`): one line that turns ore into ingots
+   with no ape touching it. This was item 6 below; it is first now.
+3. **The Steam Age from bare hands to its end**, played start to end by a bot script (times per step against
+   `progression.md`'s hours) and by the developer in an evening.
+4. **Finding ore:** the pan, the prospecting pickaxe, the core drill and its survey (`prospecting.md`,
+   `core-drill.md`).
+5. **The Electric age's start:** a generator, wires, the first electric machines.
+6. **Space:** the climb to orbit, then Luna.
+Also the developer's, 2026-11-30: **an optimisation batch before the Electric age** (the game ran at 12.2 ms
+p99 against 8.3 in play); **the 4 km Terra offered again** for new worlds once the poles' heat is fixed (the
+reason ADR 0265 dropped it); **one clock for the world's slow processes**, explained first; clothing keeps its
+four slots. Each evening `build/` is handed over stable, played by a bot first, with a short note of what is
+new and what to try; by day a bot script plays from bare hands and times each step.
+Beside these, where no area is shared: the reactive world's stages (`reactive-world.md`; the waterfall
+prototype first). Parked until a call: blasting, blueprints, the rest of the world queue above. **Dropped (ADR 0303):** fine
+cells and chiselling; AI players except as play-testing bots. Hostile creatures keep waiting on the story. The list below is the older order.
+
 In this order unless the developer says otherwise (the developer's order of 2026-11-14 first).
 
 0. **The bug round** of the five reports above, then the developer plays the Steam Age, needs and journal

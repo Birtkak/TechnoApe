@@ -100,8 +100,8 @@ Indigenti cannot make it, for three stacked reasons:
 ## What it gives the game
 - **The crater** is a place to go: down through the rock, the ore and the heat to the core, past the swarm's
   scrap. It is the mid-game's big journey and is **visible from orbit**, like the monolith.
-- **Scrap** is mined for **metal and for knowledge**. Knowledge arrives as noticed journal entries from
-  examining it (`journal.md`), not as a research tree (ADR 0027).
+- **Scrap** is mined for **metal and for knowledge**. Knowledge is in the journal, readable from the start
+  (`journal.md`), not a research tree (ADR 0027).
 - **The ship in orbit** is the first orbit's prize (EV age), and a **boardable wreck** (the developer, 2026-11-16):
   the player flies or climbs to it and explores its interior, with logs to read, a map and the broken He-3 engine.
   It is built from the same blocks and structures as everything else, in free space around Terra.

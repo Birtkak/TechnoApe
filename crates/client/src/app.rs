@@ -242,6 +242,10 @@ pub(crate) struct App {
     /// The open chat's wheel turned short of a line, lines (a touchpad's pixel steps).
     pub(crate) chat_wheel: f64,
     pub(crate) shift: bool,
+    /// Ctrl held: a text field's shortcuts (`textedit`)
+    pub(crate) ctrl: bool,
+    /// the focused text field's caret, selection and undo (bugs/2026-11-29_15-21-22)
+    pub(crate) field: crate::textedit::Field,
     /// The crafting grid (ADR 0140): the workbench used, while its screen is open; the item the
     /// recipe viewer shows; the grid's cells the last Fill found nothing for (drawn red until they get an item).
     pub(crate) bench: Option<Block>,
@@ -365,7 +369,7 @@ pub(crate) struct App {
     pub(crate) waypoint_file: Option<String>,
     /// The game's marks for this player (Death, Home), as the server last sent them (`nav::game_marks`).
     pub(crate) marks: Vec<nav::Waypoint>,
-    /// The journal as the server told it, and the book's own state (book.rs).
+    /// The book's own state (book.rs): every entry, whatever the server says (draft ADR journal-open).
     pub(crate) book: crate::book::Book,
     /// The guides and the one open (ADR 0239, guide.rs).
     pub(crate) guide: crate::guide::State,
@@ -397,6 +401,8 @@ pub(crate) struct App {
     pub(crate) bug: Option<String>,
     pub(crate) bug_shot: Option<image::RgbaImage>,
     pub(crate) bug_said: (std::sync::mpsc::Sender<String>, std::sync::mpsc::Receiver<String>),
+    /// When the state was last noted for a crash's report (`engine::crash::note`), seconds since `start`.
+    pub(crate) crash_noted: f64,
     /// lines=stdin: lines another program writes to the game (the Studio's "Try in game"), each run as if
     /// typed into the chat and sent.
     pub(crate) lines: Option<std::sync::mpsc::Receiver<String>>,

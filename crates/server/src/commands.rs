@@ -299,24 +299,8 @@ impl Server {
                     None => format!("{what} day {day}, {} at the spawn (world time {t:.0} s)", hm(h)),
                 }
             }
-            // for trying the journal (draft ADR journal-data) until the book shows it
-            Some("journal") => {
-                let j = &*engine::journal::JOURNAL;
-                let c = &mut self.clients[i];
-                match (w.get(1), w.get(2).and_then(|s| engine::journal::State::named(&s.to_lowercase()))) {
-                    (None, _) => j.entries.iter().zip(&c.journal).map(|(e, s)| format!("{}: {}", e.name, s.name())).collect::<Vec<_>>().join("
-"),
-                    (Some(name), Some(to)) => match j.index(name) {
-                        Some(k) => {
-                            c.journal[k] = engine::journal::State::Unknown;
-                            j.raise(&mut c.journal, k, to);
-                            format!("{name}: {}", to.name())
-                        }
-                        None => format!("no journal entry '{name}': {}", j.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(", ")),
-                    },
-                    _ => "usage: /journal [<entry> unknown|noticed|known]".into(),
-                }
-            }
+            // the journal's entries by name (every one readable from the start, draft ADR journal-open)
+            Some("journal") => engine::journal::JOURNAL.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(", "),
             // shortcut: until there is food and harm of more kinds, these let the overlay and the death screen be
             // tried (ADR 0040); they go to the operator role with the others
             Some(cmd @ ("heal" | "feed" | "hurt")) => {

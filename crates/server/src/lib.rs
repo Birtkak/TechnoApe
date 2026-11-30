@@ -222,7 +222,7 @@ fn looks_listed(dir: &std::path::Path) -> Vec<String> {
 
 /// What a save keeps of a connected player.
 fn saved(c: &Client) -> Saved {
-    Saved { name: c.player.name.clone(), pos: c.seat.map_or(c.phys.pos, |s| s.1).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal, &c.kept) }
+    Saved { name: c.player.name.clone(), pos: c.seat.map_or(c.phys.pos, |s| s.1).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: Vec::new() }
 }
 
 /// `saved` in `world`: a spectator (not saved itself, ADR 0202) is kept where leaving the mode would
@@ -276,10 +276,6 @@ const THROW: f64 = 2.0;
 const THROW_WAIT: u64 = 40;
 /// The most /give hands out at once: 36 stacks.
 const GIVE_MAX: u32 = 36 * items::STACK as u32;
-/// The journal's `look:` (draft ADR journal-data) is judged this often, in ticks (twice a second), from the
-/// player's look as the server holds it, as far as a client aims.
-const LOOK_EVERY: u64 = 10;
-const LOOK_REACH: f64 = 8.0;
 
 struct Client {
     link: ServerLink,
@@ -363,12 +359,10 @@ struct Client {
     prospected: Option<u64>,
     /// The tick of its last hit on an animal (ADR 0211).
     hit_at: Option<u64>,
-    /// Its journal (draft ADR journal-data): a state per entry of `JOURNAL`, saved; what its client was last
-    /// told of it (None: nothing yet).
+    /// Its journal (ADR 0150): a state per entry of `JOURNAL`, every one known (draft ADR journal-open; not saved); what its
+    /// client was last told of it (None: nothing yet).
     journal: Vec<engine::journal::State>,
     told: Option<Vec<engine::journal::State>>,
-    /// Its save's journal entries data/journal.toml does not have (renamed, a typo), saved again untouched.
-    kept: Vec<(String, engine::journal::State)>,
     /// Counts its digs, places, counted strikes, takes and bucket uses (ADR 0212, `Mover::swing`), wrapping.
     swing: u8,
     /// The input of its last physics step, as taken (flight and sprint gated): its `Mover::state`.

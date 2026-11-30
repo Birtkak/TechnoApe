@@ -15,11 +15,11 @@ dig into it, build factories on it, and fly up to orbit and over to its moon wit
 - **Building and automation with depth.** Minecraft-style building; machines, conveyors, pipes and power with
   GregTech-like depth: multi-stage processing, real choices, factories that grow. Content is designed fresh for
   planets (ADR 0002).
-- **A world that reacts.** Blocks are solid and cheap; where something happens they break into fine 12.5 cm
-  cells (debris, sand, splashes) and settle back. Water and lava are fill levels that flow and pool. The whole
-  loaded area keeps running, not just a bubble around the player.
-- **Never alone.** Multiplayer from day one on the home server, and AI players that live on the planet on
-  their own (gather, build, settle).
+- **A world that reacts.** Blocks are solid and cheap; what is cut loose breaks off as rigid bodies that fall,
+  slide and come to rest (ADR 0226). Water and lava are fill levels that flow and pool. The whole loaded area
+  keeps running, not just a bubble around the player. (Fine 12.5 cm cells are dropped: ADR 0303.)
+- **Never alone.** Multiplayer from day one on the home server. AI apes are for play-testing only, not part
+  of the finished game (ADR 0303).
 
 ## Pillars
 1. **The planet is real.** One continuous sphere (cube-sphere grid, ADR 0003) with radial gravity: every
@@ -38,9 +38,8 @@ dig into it, build factories on it, and fly up to orbit and over to its moon wit
    JSON state and filmstrips back, without anyone at the keyboard.
 
 ## Fixed decisions
-- Perspective: first person. Blocks 1 m, the player one block wide and two tall (ADR 0033); fine cells of 12.5 cm, eight to a
-  block's edge, only where needed: gases and finer simulation, crafting in the world, chiselling and
-  intricate building.
+- Perspective: first person. Blocks 1 m, the player one block wide and two tall (ADR 0033). No finer cells
+  (ADR 0303).
 - Engine: our own, the Pillars of Simulation Engine (`crates/engine`), Rust + wgpu; gameplay in Rust, content as data files (ADR 0002).
 - Grid: equi-angular cube-sphere (ADR 0003).
 - Budget: p99 <= 8.3 ms, no frame > 16.7 ms, RAM <= 8 GB, VRAM <= 6 GB on the dev PC (ADR 0004).
@@ -55,8 +54,13 @@ dig into it, build factories on it, and fly up to orbit and over to its moon wit
   - **The planet's facts are rules:** the sun and time zones (dark, cold night side; solar power follows the
     sun), a finite planet (deposits run out, scars show from orbit), real orbits (things can orbit; cargo can
     be shot to Luna).
-  - **Megaprojects pull the ages:** each tech age ends in a planet-scale build that changes the world.
+  - **No megaprojects for now** (the developer, 2026-11-30, ADR 0301): whether a milestone gets a
+    planet-scale build is decided at that milestone.
   - **Planet size is a parameter:** 4 km as standard, 8 km for the huge one (ADR 0021).
+- **Ages (the developer, 2026-11-30, ADR 0301):** three are tracked, **Steam, Electric, Space**; first orbit
+  roughly 10 to 15 hours in, a guideline, fun gameplay first; after Luna the rest is decided then. Where the
+  next bullet says tiers, megaprojects or hours, this one wins.
+  **Electricity is one logic** (ADR 0303): no voltage tiers inside the Electric age.
 - Progression (ADR 0009, proposal of the tiers in `progression.md`): **you are an ape** that starts with bare
   hands; a **Steam Age** of flint, fire, steam and cogs (half an hour to copper, 7-10 hours to electricity); then
   **electricity in GregTech-style tiers**, quite realistic; **released steam returns as rain**; megaprojects
@@ -76,6 +80,5 @@ dig into it, build factories on it, and fly up to orbit and over to its moon wit
   three systems (Sol, Alpha Centauri, the Indigenti's star) and a fuel ladder of chemical, fusion and
   antimatter. The ending is left open on purpose. `progression.md` still describes the single exotic age and
   is rewritten once the story is settled.
-- AI players as the ape's troop.
 - How fast needs drain, and what death costs (proposed in `needs.md`); how the ape carries (`items.md`).
 - Magic or wands: dropped for now, may return later.

@@ -149,7 +149,6 @@ impl Server {
                 hit_at: None,
                 journal: engine::journal::JOURNAL.fresh(),
                 told: None,
-                kept: Vec::new(),
                 bench: None,
                 furnace: None,
                 sent_furnace: None,
@@ -242,7 +241,6 @@ impl Server {
                             let p = if phys::blocked(&self.world, p) { phys::open_ground(&self.world, p).unwrap_or(p) } else { p };
                             c.phys = phys::Player::at(p, phys::tangent(DVec3::from_array(sv.fwd.map(f64::from)), phys::up(&self.world, p), DVec3::X));
                             (c.player.pos, c.player.fwd, c.creative, c.inv_dirty, c.water, c.vitals, c.slots, c.marks) = (p.to_array(), sv.fwd, sv.creative, true, sv.water, sv.vitals, sv.slots, sv.marks);
-                            (c.journal, c.kept) = engine::journal::JOURNAL.load(&sv.journal);
                         }
                         let feet = self.clients[i].phys.pos;
                         self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), before, (0, 0));
@@ -857,7 +855,6 @@ impl Server {
             }
         }
         lap.mark("far");
-        self.learn();
         for (i, c) in self.clients.iter_mut().enumerate() {
             // the felt temperature at the eye every AIR_EVERY ticks, the players spread over them (ADR 0296): all
             // its rays at once, the live air's temperature there on Terra
@@ -1007,32 +1004,6 @@ impl Server {
     /// The players the herds wake and flee from (ADR 0083): feet and motion of those on Terra, a spectator not one.
     pub(super) fn herd_players(&self) -> Vec<(DVec3, DVec3)> {
         self.clients.iter().filter(|c| !c.spectator && self.world.frame_at(c.phys.pos) == 0).map(|c| (c.phys.pos, c.phys.vel)).collect()
-    }
-
-    /// The journal's triggers (draft ADR journal-data), once a tick after the events: `have:` from the slots
-    /// when they changed, `look:` from the block the player's look meets every `LOOK_EVERY` ticks. Not for a
-    /// creative player (its slots are a builder's), a dead one, or one without its name yet.
-    pub(super) fn learn(&mut self) {
-        let j = &*engine::journal::JOURNAL;
-        let look = self.tick % LOOK_EVERY == 0;
-        let world = &self.world;
-        for c in self.clients.iter_mut().filter(|c| !c.creative && !c.spectator && c.vitals.dead.is_none() && !c.player.name.is_empty()) {
-            // and on the tick its name came (`told` none yet): what it held before is no change of this tick
-            if c.inv_dirty || c.told.is_none() {
-                for s in c.slots.iter().flatten() {
-                    j.had(&mut c.journal, s.item);
-                }
-            }
-            if look {
-                let p = &c.phys;
-                let up = p.body_up(phys::up(world, p.pos));
-                let pitch = c.player.pitch as f64;
-                let dir = (p.fwd * pitch.cos() + up * pitch.sin()).normalize_or_zero();
-                if let Some((hit, _)) = edit::aim(world, p.pos + up * phys::EYE, dir, LOOK_REACH) {
-                    j.looked(&mut c.journal, world.block(hit));
-                }
-            }
-        }
     }
 
     /// Each client is sent, in their order and in parts of at most `EDITS_PART`, the events it can perceive

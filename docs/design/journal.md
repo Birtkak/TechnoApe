@@ -1,11 +1,12 @@
-# The journal: how the ape learns by doing and seeing
+# The journal: what the world can do, readable from the start
 
-- **Status:** design proposal, 2026-11-11. The developer's call is ADR 0027: the ape learns by doing and
-  seeing, nothing is locked, a journal fills in from what happens, and there is no research tree. That ADR
-  asks for "a journal and a way to notice events in the world"; this is both. Lines marked *taste call*
-  are open.
+- **Status:** built (steps 1 to 3); since 2026-11-30 (draft ADR journal-open, the developer's call) **every entry is readable
+  from the start**. Nothing is hidden, noticed or unlocked by doing or seeing: the ape opens the book and reads
+  all of it. ADR 0027's "nothing is locked" holds; its "a journal fills in from what happens" does not. The event
+  list (step 1, ADR 0149) stays exactly as it is: the effects and sounds play from it, and later systems may
+  listen to it. The recipe viewer and the guides already show everything; nothing gates on the journal.
 
-## What it is for, since it locks nothing
+## What it is for, since it hides nothing
 A player who knows the game can do everything on a new world from memory, and should. The journal has
 three jobs for everyone else:
 1. **It says what the world can do**, so nobody needs a wiki to find that wet clay hardens by a fire.
@@ -14,106 +15,58 @@ three jobs for everyone else:
 3. **It shows the megaprojects' rules and how far along they are** (progression: milestones are
    measurements).
 
-## An entry has three states
-
-| State | The player sees | It comes from |
-|---|---|---|
-| unknown | nothing | – |
-| **noticed** | a question, in the ape's words: "Green stones in the stream bed. Heavy." | *seeing*: looking at the thing, watching it happen, or another entry pointing at it |
-| **known** | the full entry: what it is, what it takes, the numbers from the ape's own try | *doing* it once |
-
-- **Noticed entries are the game's guidance.** The journal opens on the list of open questions, the ones
-  that touch a need that is low first (hungry: the questions about food). There are no quest markers
-  and no "next step" arrow: a question is as far as the game pushes.
-- A known entry is **exact** (left to Claude by the developer, ADR 0047; against entries that stay
-  vague): once the ape has fired a
-  pot, the entry says the temperature and the time. The mystery is before the first try, not after.
-- **Failures teach too.** Clay fired too cold crumbles, and the entry becomes noticed with a line of what
-  went wrong: "The pot fell apart. The fire was not hot enough?" A failed process is an event like a
-  finished one.
-- A new ape starts with a few **instincts** already known: eat, pick up, dig loose earth, strike
-  two stones.
-
-## Seeing
-- **The world shows processes by itself**, so there is something to see before anyone knows it:
-  lightning lights a tree (fire), a lava flow leaves metal beads on an ore outcrop (melting), a stream
-  bank shows washed nuggets (washing), mud cracks hard in the sun (drying). `worldgen.md` and the weather
-  place these; each is an ordinary event the journal listens to.
-- **Watching another ape do it** notices it. A friend, or later an ape of the AI troop, firing pots in
-  sight teaches the question. Knowledge then spreads through a server the way it would: by watching.
-  Doing still takes the ape's own hands.
-- **Looking at a thing** notices it: the block or pile under the crosshair is already known to the game
-  each tick for digging, so a lookup of that kind in the journal's rows costs nothing.
-
-## Who holds it (decided: A, ADR 0047)
-
-| Option | For | Against |
-|---|---|---|
-| **A. Each ape its own** (*chosen*) | a new friend on an old server still discovers; watching others has a point | friends repeat each other's first steps |
-| B. One for the whole server | nobody repeats anything | the second player arrives to a finished book |
-| C. Each its own, and a known entry can be shown to another ape, who then has it noticed | a way to teach | one more interaction to build; can wait until someone asks |
+## Before draft ADR journal-open: the three states (no longer holds)
+The proposal of 2026-11-11 gave each ape a state per entry: unknown (hidden), noticed (its question shown, from
+looking at a thing or another entry pointing at it) and known (its text, from doing it once), held per ape (ADR
+0047), with the open questions as the game's guidance. Built as steps 2 and 3 (ADR 0150, 0151) and
+dropped on 2026-11-30 by the developer's call. The state stays on the wire and in old saves only so they
+load: every ape now holds every entry known.
 
 ## The data
-`data/journal.toml`, a row an entry, built into the binary and checked like the blocks:
+`data/journal.toml`, a row an entry, built into the binary and checked like the blocks, then a page for every
+made item's recipe (ADR 0276):
 
 ```toml
 [[entry]]
-name = "fired-clay"
-age = "stone"
-title = "Fired clay"
-question = "The wet pot by the fire has gone hard on one side."
-text = "Clay shaped wet, dried, then held in a fire turns to pot. It took {temperature} for {time}."
-noticed_by = ["see:process:dry:clay", "look:block:clay"]
-known_by = ["do:process:fire:clay"]
-points_at = ["charcoal", "crucible"]
+name = "clay"
+age = "steam"
+title = "Clay"
+question = "Sticky earth that keeps the print of a hand."
+text = "Clay is soft when wet ..."
+points_at = ["crucible"]
 ```
 
-- A trigger is a small pattern over events: `do:` the ape itself caused it, `see:` it happened in sight,
-  `look:` the crosshair rested on it, `need:` a need crossed a line, `have:` an item came into its slots.
-- `points_at` notices other entries when this one becomes known: firing clay raises the question of what
-  a hotter fire would do.
-- The braces are filled from the event's own numbers.
-- A **milestone** is an entry with a `measure` instead of `known_by`: the quantity, the threshold and the
-  duration of progression's megaproject rules ("a room above 0° for a whole night"). The journal draws
-  how far the best try got. One system serves the journal and the megaprojects.
+- `points_at`: the entries its page leads to ("LEADS TO", a click opens them). It no longer notices anything.
+- `noticed_by` and `known_by` (`look:block:<block>`, `have:<item>`) are still read and checked, so the file and
+  older rows load, but they gate nothing; neither is needed. `do:`, `see:` and `need:` stay refused.
+- The braces (`{temperature}`) are meant to be filled from a measured try; not built.
+- A **milestone** (progression's megaproject rules, "a room above 0° for a whole night") may still be an entry
+  with a `measure` and a gauge of how far the best try got: a page that shows progress, not a lock.
 - Text is data, so another language is another file.
 
 ## What the engine needs
-- **Events out of the tick.** The systems that already decide things (edits, the process runner, vitals,
-  the weather, later creatures) each push small records: what, where, who caused it, a few numbers. They
-  are a pure result of the tick, in a fixed order, so replays produce the same ones. The effects and the
-  sounds can listen to the same list instead of each system calling them.
-- **The journal system** runs after them, once a tick: for each event, the rows it can trigger (a table
-  from event kind to rows, built at load), then for `see:` the apes within 48 m who face it.
-  *shortcut:* no check that something stands between; a wall is forgiven until someone learns smelting
-  through a mountain.
-- **Per ape:** a state per entry and the numbers of its best try. It goes into the save with the player
-  and the state hash, and to its owner only (`ToClient::Journal`), a message per change.
-- **Cost:** events are a handful a tick outside a factory, and a factory's machines make no journal
-  events once their entry is known to everyone near (the table skips rows nobody can still learn).
-  Benchmarked with the soak: 50 bots, the event list and the journal on, against off.
+- **Events out of the tick** (built, ADR 0149): the systems that decide things push small typed records, a pure
+  result of the tick in a fixed order; the effects and the sounds listen to them. Unchanged by draft ADR journal-open.
+- **The journal** (`engine::journal`): the rows, checked at load, and every ape's journal all known
+  (`Journal::fresh`). The server runs no triggers and keeps no journal in the save or the state hash; it still
+  tells each named ape every entry known once (`ToClient::Journal`, variant and bytes unchanged) and bots report
+  it. `/journal` lists the entries by name.
 
 ## The book
-- A key opens it in the HUD's glass: the open questions first, then pages by age. Noticed entries show
-  their question; known ones their text, numbers and a picture of the thing.
-- A new question or a learned entry shows as one line over the hotbar for a few seconds and a soft
-  sound (a row in `data/sounds.toml`); a setting turns the line off.
-- Milestones have their own page with their gauges.
+- J opens it in the HUD's glass (ADR 0151): every entry by title under its age's heading, in the file's order,
+  then the recipes; the chosen entry's page: its title, text and a "LEADS TO" line for each entry it points at.
+  The client draws every entry whatever the server says (an older server's states change nothing).
+- Milestones would have their own page with their gauges.
 
 ## Tests
-- Data alone: every trigger names an event kind, block, item or process that exists; every `points_at`
-  exists; **every recipe's process and every item an age needs has an entry**, and every entry can be
-  noticed from the instincts by following `points_at` and triggers that the age can cause (the same walk
-  as `crafting.md`'s reachability test).
-- A scripted bot plays the starter's first steps and its journal must hold the expected entries, known.
-- Two bots, one fires clay while the other faces it, then faces away: noticed, then not.
-- Replay: the journal is in the state hash.
+- Data alone: every trigger names a block or item that exists; every `points_at` exists.
+- Every ape, survival or creative, new or back from an old save with noticed entries, is told every entry known
+  once and nothing after, whatever it holds or looks at (server); a bot reports every entry known from its first
+  report (bot); the book lists every entry from the start and a page leads to every entry it points at (client).
 
 ## Order of building
-1. The event list, with effects and sounds moved onto it (no new behaviour: the views and the soak hash
-   say so).
-2. The journal's data, state, message and save, with `look:` and `have:` triggers: it already works for
-   blocks and items before any process exists.
-3. The book.
-4. `do:` and `see:` with the process runner (`crafting.md`), and the starter's entries written.
+1. The event list (built, ADR 0149).
+2. The journal's data, message and save (built, ADR 0150; the states and triggers dropped by draft ADR journal-open).
+3. The book (built, ADR 0151).
+4. The braces filled from measured tries, with the process runner (`crafting.md`).
 5. Milestones with the first megaproject (Home, with `needs.md`'s warmth).

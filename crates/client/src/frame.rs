@@ -624,11 +624,8 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Marks { death, home }) => self.marks = crate::nav::game_marks(&self.world, death, home),
-                Recv::Msg(ToClient::Journal(v)) => {
-                    for line in self.book.take(&v) {
-                        self.chat_line(line);
-                    }
-                }
+                // every entry is readable from the start (draft ADR journal-open): what the server says it knows changes nothing
+                Recv::Msg(ToClient::Journal(_)) => {}
                 // (the air over lava the near gas warmed, ADR 0257)
                 Recv::Msg(ToClient::WarmAir(v)) => self.world.warm_air = v.into_iter().collect(),
                 // furnaces' heat (ADR 0276): their light glows by it

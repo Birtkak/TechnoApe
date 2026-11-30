@@ -19,7 +19,8 @@ from; INDEX.md lists every number.
   geology (eruptions, quakes) was not chosen. [0026]
 - **Luna is a fixed part of Terra**: 3.7 times smaller, 30 Terra diameters away, so a total eclipse is perfect
   (2026-11-11). [0041, amending 0027]
-- **The ape learns by doing and seeing**: nothing is locked, a journal fills in from what happens. **Terra has
+- **The ape learns by doing and seeing**: nothing is locked, a journal fills in from what happens (the journal part
+  amended: every entry readable from the start, 0302 in player-and-feel.md). **Terra has
   animals and hostile creatures** (the developer wants danger and a story in the world). [0027] (also
   plants-and-creatures.md)
 - **Gravity belongs to the bodies and the orientation to the player**: gravity rights the player gradually, as hard
