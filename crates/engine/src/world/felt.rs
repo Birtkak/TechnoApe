@@ -515,6 +515,33 @@ mod tests {
     }
 
 
+    /// The cells a march keeps for its rays give the reference's sets to the bit: on a live crater's lava shore (rays
+    /// that meet lava) and on open ground, whole and a frame's budget at a time.
+    #[test]
+    fn the_kept_cells_give_the_reference_rays() {
+        let w = volcano_world();
+        let b = &w.bodies[0];
+        let c = b.craters().iter().find(|c| c.lake.is_some()).expect("a lake").clone();
+        let ej = c.at.1 as i32;
+        let edge = c.lake_cols.iter().filter(|q| q.1 == ej).map(|q| q.0).max().unwrap() + 1;
+        let up = b.dir(c.face as usize, edge as f64 + 0.5, ej as f64 + 0.5);
+        let shore = b.centre + up * (b.layer_r(b.first_air(b.col_height(c.face, edge, ej)) as f64) + 1.6);
+        let open = b.centre + b.spawn * (b.height(b.spawn) + 1.6);
+        for p in [shore, open] {
+            for budget in [u64::MAX, FRAME_PROBES] {
+                let (mut kept, mut reference) = (Rays::default(), Rays::default());
+                while kept.done < RAYS {
+                    w.march(p, &mut kept, budget);
+                    w.march_ref(p, &mut reference, budget);
+                    assert_eq!(kept, reference);
+                }
+            }
+            let mut r = Rays::default();
+            w.march(p, &mut r, u64::MAX);
+            eprintln!("{} of 384 rays met a glow, {} cells looked at", r.eps.signum() as i32 * (r.eps / 0.95).round() as i32, r.probes);
+        }
+    }
+
     fn near(a: f64, b: f64, tol: f64) -> bool {
         (a - b).abs() < tol
     }
