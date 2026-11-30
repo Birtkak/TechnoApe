@@ -79,6 +79,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   stops (no forward key). Sound's first row, Sound device: the system's default, or one of its outputs by name; a
   change moves the sound there at once (an unplugged one falls back to the default). A run's JSON lists the outputs
   under `"audio":{"devices":[..]}`; `sound_device=2` in a settings file picks the second (ADR 0280).
+- Display's Brightness (under View, also on the Accessibility page): 0.5 to 1.5 times, 1.0 by default (today's
+  picture); a gamma lift at the end of the frame, for dark nights and caves (`brightness=` in the settings file)
 - `clouds_res=full` marches the clouds for every pixel as before; the default (`half`) marches one ray for each
   2 x 2 pixels and upsamples (sky-weather-and-water.md "Clouds at half resolution"): take a shot of each to compare.
 - Looking at something (`run=stand`, CLAUDE.md): `weather=clear` (or another `/weather` name) forces the weather from
