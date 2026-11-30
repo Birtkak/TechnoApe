@@ -395,11 +395,15 @@ impl World {
     /// A lava bomb came to rest hot at cell `at`: its cubic metre of melt poured there as counted lava
     /// (`Liquids::erupted`), a small splash that runs; whether there was room.
     pub fn splash(&mut self, at: Block) -> bool {
+        self.pour_melt(at, 1)
+    }
+    /// `m3` cubic metres of melt poured in cell `at` as counted lava, at once; whether there was room.
+    pub fn pour_melt(&mut self, at: Block, m3: i64) -> bool {
         let World { bodies, edits, water, sky, time, .. } = self;
         let g = Solid::at(bodies, edits, sky, *time);
-        let ok = water.pour_kind(&g, World::col(at), at.pos.z, U, lava().0);
+        let ok = water.pour_kind(&g, World::col(at), at.pos.z, m3 * U, lava().0);
         if ok {
-            water.erupted += U;
+            water.erupted += m3 * U;
         }
         ok
     }

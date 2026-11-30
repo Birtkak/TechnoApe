@@ -240,22 +240,27 @@ impl Server {
             c.inv_dirty = true;
         }
         if let engine::herds::Struck::Killed { kind, at, fwd } = struck {
-            // where its body falls (ADR 0231)
-            self.events.push(Event::Killed { id, kind, at: self.world.block_at(at), pos: at.to_array(), fwd: fwd.as_vec3().to_array() });
-            let k = &self.herds.kinds[kind as usize];
-            let n = k.meat as u16;
-            if let Some(meat) = ITEMS.named(&k.meat_item).filter(|_| n > 0) {
-                let b = self.world.block_at(at + phys::up(&self.world, at) * 0.3);
-                self.lay(b, vec![Stack::new(meat, n)], (0, 0));
-                *self.item_made.entry(meat).or_default() += n as i64;
-            }
-            // and its hide, half its meat (clothes, ADR 0298)
-            // shortcut: half the meat, not a creature's own `hide`; a row of data/creatures.toml when one differs
-            if let Some(hide) = ITEMS.named("hide").filter(|_| n >= 2) {
-                let b = self.world.block_at(at + phys::up(&self.world, at) * 0.3);
-                self.lay(b, vec![Stack::new(hide, n / 2)], (0, 0));
-                *self.item_made.entry(hide).or_default() += (n / 2) as i64;
-            }
+            self.killed(id, kind, at, fwd);
+        }
+    }
+
+    /// Animal `id` of `kind` killed at `at` facing `fwd`: its death told and its meat and hide laid where it fell.
+    pub(super) fn killed(&mut self, id: u32, kind: u16, at: DVec3, fwd: DVec3) {
+        // where its body falls (ADR 0231)
+        self.events.push(Event::Killed { id, kind, at: self.world.block_at(at), pos: at.to_array(), fwd: fwd.as_vec3().to_array() });
+        let k = &self.herds.kinds[kind as usize];
+        let n = k.meat as u16;
+        if let Some(meat) = ITEMS.named(&k.meat_item).filter(|_| n > 0) {
+            let b = self.world.block_at(at + phys::up(&self.world, at) * 0.3);
+            self.lay(b, vec![Stack::new(meat, n)], (0, 0));
+            *self.item_made.entry(meat).or_default() += n as i64;
+        }
+        // and its hide, half its meat (clothes, ADR 0298)
+        // shortcut: half the meat, not a creature's own `hide`; a row of data/creatures.toml when one differs
+        if let Some(hide) = ITEMS.named("hide").filter(|_| n >= 2) {
+            let b = self.world.block_at(at + phys::up(&self.world, at) * 0.3);
+            self.lay(b, vec![Stack::new(hide, n / 2)], (0, 0));
+            *self.item_made.entry(hide).or_default() += (n / 2) as i64;
         }
     }
 
