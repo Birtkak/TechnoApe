@@ -703,6 +703,20 @@ pub fn gather_moves(slots: &[Slot], at: usize) -> Vec<(usize, usize, u16)> {
     moves
 }
 
+/// Auto-pick the tool (the developer, 2026-11-30, a setting off by default): the hotbar slot whose tool digs
+/// fastest by `time` (a dig's seconds with that tool in hand, `None` the bare hand's or a thing that is no tool);
+/// `cur` kept unless another is strictly faster. Never a slot past the hotbar.
+pub fn best_tool(slots: &[Slot], cur: usize, time: impl Fn(Option<&Tool>) -> f32) -> usize {
+    let t = |k: usize| time(tool(slots.get(k).copied().flatten()));
+    let (mut best, mut fastest) = (cur, t(cur));
+    for k in 0..HOTBAR.min(slots.len()) {
+        if t(k) < fastest {
+            (best, fastest) = (k, t(k));
+        }
+    }
+    best
+}
+
 /// An old save's counts of each block (before slots, ADR 0014) as stacks in block id order: the server puts
 /// them into the slots and lays what does not fit at the player's feet.
 pub fn from_counts(counts: &[(u16, u32)]) -> Vec<Slot> {
@@ -1086,6 +1100,28 @@ mod tests {
         assert_eq!(s[ROWS_AT + 2], Some(Stack::new(flint, max)), "full");
         assert_eq!((s[ROWS_AT + 7], s[1].map(|t| t.n)), (None, Some(max - 2 - (max - 4))), "the small one first, then from the big one");
         assert_eq!(s[CRAFT_AT], Some(Stack::new(flint, 5)), "the grid is not gathered from");
+    }
+
+    #[test]
+    fn the_tool_picked_is_the_hotbars_fastest_and_the_hand_kept_on_a_tie() {
+        use super::*;
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let granite = crate::blocks::BLOCKS.get(crate::blocks::BLOCKS.id("granite")).unwrap();
+        let time = |t: Option<&Tool>| crate::edit::block_time(granite, t);
+        let mut s = ape();
+        s[0] = Some(Stack::new(id("stick"), 3));
+        s[2] = Some(Stack::new(id("hand axe"), 1));
+        s[6] = Some(Stack::new(id("copper pick"), 1));
+        s[ROWS_AT] = Some(Stack::new(id("copper pick"), 1));
+        let pick = tool(s[6]);
+        assert!(time(pick) < time(tool(s[2])) && time(tool(s[2])) < time(None), "the pick is the fastest on granite");
+        assert_eq!(best_tool(&s, 0, time), 6, "the pick, from the hotbar");
+        s[6] = None;
+        assert_eq!(best_tool(&s, 0, time), 2, "never the pack's pick");
+        // nothing faster than what is in hand: the hand kept
+        assert_eq!(best_tool(&s, 2, time), 2);
+        let dirt = |_: Option<&Tool>| 1.0;
+        assert_eq!(best_tool(&s, 4, dirt), 4, "a tie keeps the hand");
     }
 
 }
