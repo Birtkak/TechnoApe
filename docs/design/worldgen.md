@@ -65,7 +65,7 @@ map cell), lakes with levels, and the ore bodies.
   100 MB of server RAM.
 - **Ore is the server's.** A client gets the heights, surface and rock map (it meshes with them). Ore
   bodies reach a client only with the chunks they are in, so a whole-planet ore map exists only for
-  whoever builds the survey satellite (the EV megaproject).
+  whoever builds the survey satellite (the Space age, `prospecting.md`).
 
 ## From the bake to blocks
 - **A column's height** is the map's height interpolated smoothly, plus detail whose strength and
@@ -113,7 +113,7 @@ Each mineral has a rule for where it forms, so finding one teaches where to look
 | clay, sand, gravel, limestone, salt | the starter's clay, glass, flux, cement, food | floodplains and lake beds; beaches and river bars; shallow-sea layers; dried basins |
 | galena, sphalerite | lead, zinc, silver | pockets in limestone |
 | gold | gold | quartz veins in the folded belts, and gravels below them |
-| bauxite | aluminium (MV) | the weathered soil of hot, wet lowlands: it follows the climate, not the rock |
+| bauxite | aluminium (the Electric age) | the weathered soil of hot, wet lowlands: it follows the climate, not the rock |
 | pitchblende | uranium (EV) | granite and old river sandstones |
 | sulfur | chemistry | old volcanic vents and hot springs |
 | graphite, diamond | later tiers | folded belts; rare pipes in the oldest shields |
@@ -124,7 +124,7 @@ Each mineral has a rule for where it forms, so finding one teaches where to look
   sulfur; processed badly, copper only.
 - Erosion spreads signs: gravels downstream, stained rock, certain plants on certain soils. A pan and a
   walk upstream find the lode.
-- The ring railway megaproject (ore from other faces) falls out of the geology: no single plate has
+- A railway to other faces (ore from far away) falls out of the geology: no single plate has
   everything.
 
 ## Climate, seasons and biomes
@@ -157,7 +157,7 @@ Each mineral has a rule for where it forms, so finding one teaches where to look
   and pollution. Near players, plants are real blocks placed from that state.
 - **It answers the player.** A felled forest regrows over days if its soil and neighbours remain; a
   clear-cut slope loses soil; bad rain kills a forest downwind of a smelter; a dammed valley drowns one.
-- Depends on fine cells and felled trees (roadmap), so it is the last stage built.
+- Depends on felled trees (roadmap), so it is the last stage built.
 
 ## Luna
 Luna is about 1 km in radius (ADR 0027; 177 m before): 14 km² of surface, so the stages below have room.

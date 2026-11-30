@@ -40,7 +40,7 @@ in a `feel` report (section 4) next to the frame times.
 **Feet (movement polish, all *proposals* to tune in the first playtest)**
 - Coyote time and a jump buffer of about 100 ms each; sprint about 6.5 m/s with a slight FOV widening;
   crouch never walks off an edge (building on a sphere needs it).
-- Step-up eases the camera over about 80 ms so stairs of half blocks (when the fine cells bring them) do not jitter; a small landing dip.
+- Step-up eases the camera over about 80 ms so steps do not jitter; a small landing dip.
 - Gravity follows a body's size (ADR 0037): G at Terra's sea level (19.62 m/s², twice the Earth's), its radius over Terra's on
   another body (Luna 3.7 times less: floaty), a little stronger deeper in. One jump push everywhere: 1.25 m
   on Terra, about 4.4 m on Luna. Changing bodies rolls "up" over at least a second.
@@ -66,14 +66,15 @@ in a `feel` report (section 4) next to the frame times.
 
 **Planet (ADR 0008: the rules content is designed around)**
 - **Sun and time zones:** the night side is dark and cold, the far side has another time of day. Solar power
-  follows the sun. Megaproject: a power ring around the planet.
+  follows the sun.
 - **Finite planet:** deposits run out; the seed fixes the total. Mining scars show from orbit, so far LOD must
-  draw edits and buildings, not just generated terrain. Late game needs recycling. Megaproject: a survey
+  draw edits and buildings, not just generated terrain. Late game needs recycling. A survey
   satellite that maps what is left.
 - **Real orbits:** gravity falls off with distance above the surface; thrown things, players and cargo can
   orbit. Luna's rail is a real orbit for the planet's gravity, so transfers behave. A stable orbit with
-  no thrust is switched to its ellipse and costs nothing per tick. Megaproject: a mass driver to Luna.
-- **Megaprojects pull the ages:** each tech age ends in one planet-scale build that changes the world.
+  no thrust is switched to its ellipse and costs nothing per tick. Cargo can be shot to Luna.
+- **No megaprojects for now** (ADR 0301): whether a milestone gets a planet-scale build is decided at that
+  milestone.
 - **The planet has air** (ADR 0010): a water cycle (vented steam and evaporation return as rain, so ponds
   refill), weather, pollution and radiation, on one coarse grid for the whole planet. Detail in
   `progression.md`.

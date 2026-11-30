@@ -37,6 +37,14 @@ pub(crate) fn lines() -> Vec<String> {
     LINES.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
 }
 
+/// The ring's last lines for a crash's report (`engine::crash::install`): never waits, the panic may hold the lock.
+pub(crate) fn crash_tail() -> String {
+    LINES.try_lock().map_or_else(
+        |_| "\n\n## Console\n\n(busy when it crashed)\n".into(),
+        |r| format!("\n\n## Console (last lines)\n\n```\n{}\n```\n", r.iter().rev().take(200).rev().cloned().collect::<Vec<_>>().join("\n")),
+    )
+}
+
 /// At the start of `main`: a terminal that started the game (cmd, PowerShell) gets its output, as under the console
 /// subsystem; with no terminal and no pipe or file (a double-click) stdout and stderr go to the ring instead.
 /// A pipe or a file the starter set (Git Bash's `| head`, `> out.json`, the tools) is left alone.

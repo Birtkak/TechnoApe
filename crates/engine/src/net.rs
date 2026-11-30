@@ -210,8 +210,8 @@ pub enum ToClient {
     /// What happened this tick that this player can perceive (`events`, ADR 0149), in the tick's
     /// order; sent before the tick's `Edits`, so the client knows which of their cells were digs and falls.
     Events(Vec<crate::events::Event>),
-    /// This player's journal entries that changed state (`journal`, draft ADR journal-data), by name; once
-    /// it has its name (`Hello`), every entry not unknown, then each change at the end of its tick.
+    /// This player's journal entries by state (`journal`, ADR 0150), by name: once it has its name (`Hello`),
+    /// every entry known (draft ADR journal-open), and nothing after.
     Journal(Vec<(String, crate::journal::State)>),
     /// Snow, and ice and rock short of a block, in eighths (ADR 0189, `snow::Seen`): every column that shows
     /// some on join, then the columns whose eighths changed (None: nothing shows), at most once a second. Last of the
@@ -628,8 +628,7 @@ pub const HELP: &[&str] = &[
     "  /heal, /feed [n]     full health, full hunger (or n)",
     "  /thirst [n]          full thirst (or n)",
     "  /hurt <points>       takes health: 2 points a segment",
-    "  /journal [entry      your journal's entries; sets one",
-    "    unknown|noticed|known]  (known notices what it points at)",
+    "  /journal             the journal's entries, by name",
     "  /look [species colour]  your look and the looks there are;",
     "    [random]           sets one, or another at random",
     "  /help                this list",

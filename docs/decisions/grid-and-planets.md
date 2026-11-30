@@ -9,7 +9,7 @@ from; INDEX.md lists every number.
 - **The seams are part of the world** ("the planet's grain"): shown in build mode and on the map, networks turn at
   them, a machine footprint never covers a corner cell. [0003]
 - **Blocks are 1 m** (2026-11-11: "make the blocks 1 m", "retrofit everything"): a player is one block wide and two
-  tall; the 12.5 cm fine cells come after, for gases, chiselling and intricate building. [0033]
+  tall. [0033] (The 12.5 cm fine cells planned after it were dropped: 0303.)
 - **A ledge one block high needs a jump** ("require jump"); the step-up is removed. "Auto jump" is an off-by-default
   setting ("nice for you to use in tests, or players who want"). [0033]
 - **The standard planet is 4 km (Terra, 6144 columns), the huge one 8 km (12288).** About 55 % ocean, 3 to 5
@@ -19,7 +19,8 @@ from; INDEX.md lists every number.
   geology (eruptions, quakes) was not chosen. [0026]
 - **Luna is a fixed part of Terra**: 3.7 times smaller, 30 Terra diameters away, so a total eclipse is perfect
   (2026-11-11). [0041, amending 0027]
-- **The ape learns by doing and seeing**: nothing is locked, a journal fills in from what happens. **Terra has
+- **The ape learns by doing and seeing**: nothing is locked, a journal fills in from what happens (the journal part
+  amended: every entry readable from the start, 0302 in player-and-feel.md). **Terra has
   animals and hostile creatures** (the developer wants danger and a story in the world). [0027] (also
   plants-and-creatures.md)
 - **Gravity belongs to the bodies and the orientation to the player**: gravity rights the player gradually, as hard
