@@ -1,6 +1,6 @@
 # Player and feel
 
-Movement, sprint and swimming, building like Lay of the Land, health, hunger, thirst, breath, death and its cost,
+Movement, sprint and swimming, building like Lay of the Land, health, hunger, breath, death and its cost,
 carrying, the first night, the journal and the event list, aiming at things, chat commands and the debug UI,
 settings pages and key bindings, the HUD's look and navigation, the keys page and the playtest menu. What holds
 today. Numbers in brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists every number.
@@ -312,20 +312,6 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
 - Hunger falls by 20 in one game day (1800 s) standing, twice as fast walking, 0.05 per block dug, counted per physics
   step the player itself takes (a time warp starves nobody). Above 14 hunger health returns a point per 8 s; at 0 it
   goes a point per 10 s, to death ("<name> starved") [0040, 0041, 0210].
-- Thirst (a third need): 0 to 20 in `Vitals`, drained per physics step at hunger's rate (`vitals::rate`: a walk twice,
-  a sprint six times): empty in 1,200 s standing, 600 s walking. Empty: a point of health every 10 s to death ("<name>
-  died of thirst"), no healing while empty. An ape that never drinks nor eats dies at 1,400 s (unit test). `/thirst [n]`
-  sets it [0145].
-- Drinking: the use (place) button held with nothing in hand on the water cell before the aimed block, within 6 m
-  (`items::BENCH_REACH`), alive, in survival: empty to full in 2 s. The sea gives nothing. Only a truly empty hand
-  drinks (client and server); death and respawn let go of a held drink; the server judges a cell fresh once, when the
-  held cell comes [0145].
-- Salt is told from generation, no new water state: a cell is salt when its column's generated water is the open sea's
-  (`World::salt`, `Ground::reach == SEA`); the bake's rivers and lakes and poured water are fresh [0145]. Known
-  misreadings: a pit beside the sea filled by it reads fresh; the tidal edge flips with the tide; water poured above a
-  sea column's surface reads salt [0145].
-- The use button's order: a block's window (ADR 0140), then a pick-up aimed at by its own faces (0144), then water in
-  reach drinks (0145), then claiming a bed (0148) (`play::claims`) [0145, 0148].
 - Breath, one condition with three causes: `vitals::Breath` (0 to 20, a fraction kept) fed one `Option<Choke>` a step
   (`Buried`, `Water`, `Space`). The server judges the eye (`pos + up * EYE`): a solid block is `Buried`, else water over
   it (`World::water_surface`) is `Water`, else more than `AIR_TOP_M` (1,500 m, `world::AIR_TOP_M`, the height where the
@@ -335,14 +321,12 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
   "<name> drowned", "<name> ran out of air"). Air restores none to full in 2 s and the second's count starts again
   (replaces ADR 0079's instant reset). Creative and a respawn reset it to full. Not saved (lives in the server's
   `Client`, a load starts full); not in the state hash [0146].
-- Wire: `ToClient::Vitals { health, hunger, thirst, breath: u8 (whole points, rounded up), dead }`, sent when it
-  changes [0145, 0146]. The breath HUD pane over health's, on the left, only while the breath is under 20; F3's Player
-  section shows it; the run JSON's `vitals` and bots' `report` carry it as a fourth number [0146].
+- Wire: `ToClient::Vitals { health, hunger, breath: u8 (whole points, rounded up), dead }`, sent when it
+  changes [0146, one need]. The breath HUD pane over health's, on the left, only while the breath is under 20; F3's Player
+  section shows it; the run JSON's `vitals` and bots' `report` carry it as a third number [0146, one need].
 - Creative has neither need: nothing drains, nothing hurts (creative flight is immune), the bars are not drawn [0040].
   Survival shows the bars instead of the word SURVIVAL over the hotbar [0040].
 - Until food exists: `/heal`, `/feed [points]` (`/feed 0` empties hunger), `/hurt <points>` (survival only) [0040].
-  Low thirst's "slower digging", heat's "half again faster" (warmth, needs step 5) and a salt bit per column when
-  water is carried far are not built [0145]; a mouthful takes its water from the world [0246].
 - The overlay (`hud::vitals`): two panes of the HUD's glass over the hotbar, health left, hunger right, 32 px high,
   smooth bars as above; a lost point flashes white for 0.6 s; health at 4 or less pulses and turns its corners the
   warning colour; empty hunger is outlined in it. Follows the interface scale and high contrast. F3's Player group has
@@ -356,13 +340,13 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
 - An item's row in `data/items.toml` may say `feeds = n`: the hunger points one fills (0 to 20; 0 or left out is not
   food; a row over 20 is refused). The first foods are what lies on the ground: berries 2, mushroom 3 (raw forage
   feeds little, needs.md "Food"; to tune in play).
-- The place button with a food in hand eats one (`play::food_in_hand`, after a block's window, a pick-up, a drink and
+- The place button with a food in hand eats one (`play::food_in_hand`, after a block's window, a pick-up and
   a bed in the use button's order, before the bucket, knapping and a place). `ToServer::Eat`, appended to the enum:
   the server eats one of the hand's slot when alive, in survival, the item feeds and hunger is under full; else
   nothing. Hunger rises by `feeds`, to full at most; the items' ledger counts the one eaten. Answered by the usual
   `Vitals` and `Inventory`. Bots: `eat`; the soak's bots eat at random and are given berries.
 - With food in the world empty hunger takes health a point per 10 s to death, "<name> starved" (the shortcut of 0040
-  is gone). An ape that neither eats nor drinks still dies of thirst first (1,400 s).
+  is gone).
 - Alternatives rejected: a friend's draft (2026-11-25: 0-100 float vitals, its own journal and death cost, Rust-coded
   berry spawns) duplicated `Vitals`, the data journal and the clutter that already lays berries.
 - Open: food groups, spoiling, cooking doubling `feeds`, a sound and a bite's animation, the journal's first meal,
@@ -370,16 +354,21 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
   from before 0210 left starving at the old floor (hunger 0, health 1) dies about 10 s after the load unless it eats;
   a food eaten at 19.9 hunger is spent for 0.1 point, and a right click at full hunger does nothing, unsaid.
 
-### Drinking takes its water from the world [0244, 2026-11-27]
-- A full thirst bar is `vitals::BAR_UNITS` = 8 of the water's units (`liquid::U` = 4,096 a cubic metre): about 2 litres,
-  two thirds of a day's need, as a bar lasts two thirds of a day. A drinking step costs its part of that for the thirst
-  it gives (a nearly full bar tops up for its part only); when the client's sip (`Client::sip`, water drunk ahead)
-  runs short one whole unit is scooped from the held cell (`Liquids::scoop`, the bucket's path) and booked as
-  `removed`, so the water ledger stays exact. A cell drunk dry gives no more. Full from empty: 8 units in 2 s.
-- The sip (under a unit, already booked) is not saved and not in the state hash: a load or a replay from a save
-  mid-drink scoops its next unit a few steps earlier than the live server did.
-- Open: the drunk water comes back only as the ape's need; sweat, breath and urine as water to the air and ground
-  (the water cycle's own) are not built.
+### One need: hunger; nothing drinks [0309, 2026-11-30]
+- Context: thirst (0145) drank from fresh water in reach, its water taken from the world (0246), and was carried in a
+  pouch or boiled from the sea in a pot still (0294). The developer's call (2026-11-30): fold drinking into food.
+- Decision: there is no thirst. `Vitals` holds health and hunger; `ToClient::Vitals` is `{ health, hunger, breath,
+  dead }`; the HUD draws two bars and no drop; F3, the run JSON's and the bots' `vitals` are [health, hunger, breath].
+  Nothing drinks: the use button on water does nothing with an empty hand, `ToServer::Drink` and the bots' `drink` are
+  gone, `/thirst` is gone. The water pouch, the pot still, the unfired and the fired clay pot and the damp fibre are
+  deleted with their recipes, pictures, models and the `holds`-for-drinking, `drink` and `quenches` fields (the still
+  was the clay pot's only use). The copper bucket is untouched; a melt's `leaves` stays as a general feature.
+- Old saves load: a save's thirst value is read and dropped (the save keeps its old layout on disk, `OnDisk`), and a
+  slot or chest holding a deleted item comes back empty (`items::DELETED`, tested).
+- Heat still matters without thirst: body core temperature (0296) harms over 40 C on its own; thirst's drain never
+  depended on heat.
+- Consequences: `ToServer::Drink` removed shifts the postcard tags of the variants after it, so recordings made before
+  do not replay. The sea's salt (`World::salt`) stays for the look-at panel's "Sea water".
 
 ### Body temperature: a core that follows the felt one, on a gauge [0296, 2026-11-29]
 - The developer's call: a body temperature like Tough As Nails', a gauge over the hotbar and harm at the extremes.
@@ -396,7 +385,7 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
   flashes white for 0.6 s when the level changes and shakes while icy or hot. No number on the HUD (F3 has none
   either yet); the first look (a pane with bands, a needle, the value and an arrow) is gone.
 - Replaces: needs.md's "Warmth is not a bar" (now a gauge) and its cold-drains-hunger effect (not built).
-- Open: clothes and fire widening the band; water and wind chill; sprinting warming; hunger and thirst as its cost;
+- Open: clothes and fire widening the band; water and wind chill; sprinting warming; hunger as its cost;
   the core in a save; the felt rays' cost on the server (`docs/perf-debt.md`).
 
 ### Clothes against the cold: fibre and leather, four slots [0298, 2026-11-29]
@@ -664,7 +653,7 @@ from a crucible's window closes the window (it is the inventory menu's exit).
   10000, up, down; `.` and `,` step it: the server's clock ticks n times faster, `You` carries the warp, the client
   eases its sky clock; only the clock speeds up, not the physics), `/place <block> [face i j layer]` (the block under the
   feet or the one F3's "Feet in" names; replaces what is there, never a cell a player stands in; negative face refused;
-  free) [0036], `/heal`, `/feed`, `/hurt`, `/thirst`, `/journal`. shortcut: every player may run every command until
+  free) [0036], `/heal`, `/feed`, `/hurt`, `/journal`. shortcut: every player may run every command until
   an operator role exists [0023, 0036, 0145, 0150].
 - Tab completes a command: `engine::net::complete` lists the words that can stand at the cursor (commands, options,
   block names); once the list shows, arrows pick from it. A server test runs every line the list can build [0023].
@@ -927,6 +916,8 @@ player looks.
 Open: a figure's idle beyond its clip (weight shifts); ears and tails.
 
 ## No longer holds
+- Thirst and drinking (0145), drinking taking its water from the world (0246): no thirst, nothing drinks ([draft,
+  2026-11-30] One need: hunger; nothing drinks).
 - 0150's journal states and triggers (`noticed_by` noticing, `known_by` making known, a known entry noticing what it
   points at, notices "Journal: <question>" and "Journal: learned <title>", `/journal <entry> <state>`, the journal in
   the player's save and the state hash) and 0151's open questions, noticed pages and change marks: every entry is

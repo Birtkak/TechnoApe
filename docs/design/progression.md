@@ -153,7 +153,7 @@ the planet and makes smog, a sea that rises with its water, and the world's thre
   carries smoke; lightning hits the tallest thing.
 - **Pollution:** smoke and waste from burning and from chemistry go into the air cell, drift with the wind
   and come down with the rain into water and soil. The planet is finite, so it has nowhere else to go. Enough
-  of it and crops fail, water needs treating before you drink it, the ape coughs and the sun dims. The
+  of it and crops fail, water needs treating before crops take it, the ape coughs and the sun dims. The
   answers are builds: a tall chimney moves it, filters and scrubbers take it out (and leave a waste to store
   or process), clean power stops making it, plants clean it slowly.
 - **Radiation** has two sources. *Rock and machines:* radioactive ore, reactors and their waste radiate;
@@ -224,7 +224,7 @@ planet.
   against it; players who find it have earned it.
 
 ## The opening (proposal)
-Dawn at a face centre, near water. Thirst comes first, then food (`needs.md`). Night arrives after ten
+Dawn at a face centre, near water. Food comes first (`needs.md`). Night arrives after ten
 minutes: dark and cold. The honest answers: build a fire and a shelter (costs wood and time), or find a cave,
 which is warm. Following the day is not one: on the 4 km Terra the sunset moves at 22 m/s, and nobody on
 foot keeps up (it was 5.6 m/s on the 1 km planet this was first written for). Home, the sleeping place beside

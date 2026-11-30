@@ -97,6 +97,8 @@ settings! {
     ZoomMode "zoom_mode" "Zoom" Kind::Choice(&["hold", "press once"]), 0.0;
     SprintMode "sprint_mode" "Sprint" Kind::Choice(&["hold", "press once"]), 0.0; // press once: until the walk ahead stops
     AutoJump "auto_jump" "Auto jump" Kind::Choice(OFF_ON), 0.0;
+    // a held survival dig takes the hotbar's fastest tool for it in hand (2026-11-30)
+    AutoTool "auto_tool" "Pick the tool to dig with" Kind::Choice(OFF_ON), 0.0;
     FlyTap "fly_tap" "Double tap to fly" Kind::Slider { lo: 0.15, hi: 0.6, step: 0.05, max: 0.6, unit: Unit::Secs }, 0.3;
     // 0 is Auto (the developer, 2026-11-28: a GUI scale as Minecraft's, Auto by default): `ui_scale`
     UiScale "interface_scale" "Interface scale" Kind::Steps { list: &[0.0, 0.75, 1.0, 1.25, 1.5, 2.0], lo: 0.0, hi: 3.0 }, 0.0;
@@ -214,9 +216,9 @@ acts! {
     Place "place" "Place, pour" [Some(Bind::Mouse(2)), None], "R" "r";
     Hammer "hammer" "Build hammer" k(KeyCode::KeyH), "h" "";
     Shape "shape" "Hammer shape" k(KeyCode::KeyB), "b" "";
-    Bucket "bucket" "Bucket" k(KeyCode::KeyV), "v" "";
     Inventory "inventory" "Inventory" k(KeyCode::Tab), "inventory" "";
     Pick "pick" "Pick block (creative)" [Some(Bind::Mouse(3)), None], "pick" "";
+    Drop "drop" "Drop one (with Sprint: the stack)" k(KeyCode::KeyQ), "drop" "";
     Chat "chat" "Chat" k(KeyCode::KeyT), "t" "";
     Command "command" "Command" k(KeyCode::Slash), "/" "";
     Overlay "overlay" "Numbers overlay" k(KeyCode::F3), "f3" "";
@@ -233,6 +235,7 @@ acts! {
     Recipes "recipes" "Recipes of the item (inventory)" k(KeyCode::KeyR), "" "";
     Uses "uses" "Uses of the item (inventory)" k(KeyCode::KeyU), "" "";
     Favourite "favourite" "Favourite the item (inventory)" k(KeyCode::KeyA), "" "";
+    Sort "sort" "Sort the pack (inventory)" k(KeyCode::KeyS), "" "";
     Playtest "playtest" "Playtest menu" k(KeyCode::F10), "f10" "";
     Console "console" "Console (the game's output)" k(KeyCode::F1), "console" "";
     Slot1 "slot1" "Hotbar 1" k(KeyCode::Digit1), "1" "";
@@ -250,9 +253,11 @@ acts! {
 /// keys do nothing: sharing a key with a world's action is no clash (A is Left and Favourite). The inventory's key
 /// and the guide's work there too.
 fn apart(a: Act, o: Act) -> bool {
-    let screen = |a: Act| matches!(a, Act::Recipes | Act::Uses | Act::Favourite);
+    let screen = |a: Act| matches!(a, Act::Recipes | Act::Uses | Act::Favourite | Act::Sort);
     let both = |a: Act| matches!(a, Act::Inventory | Act::Guide);
-    screen(a) != screen(o) && !both(a) && !both(o)
+    // Q drops on the ground and rolls only out in free flight, where nothing is dropped (`play::drops`)
+    let roll_or_drop = |a: Act, o: Act| matches!((a, o), (Act::Drop, Act::RollLeft) | (Act::RollLeft, Act::Drop));
+    roll_or_drop(a, o) || screen(a) != screen(o) && !both(a) && !both(o)
 }
 
 /// A row of a settings page.
@@ -277,10 +282,10 @@ pub enum Row {
 /// The keys page's groups, in order (bugs/2026-11-11_13-13-42); every action is in one.
 const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::Down, Act::RollLeft, Act::RollRight]),
-    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Bucket, Act::Inventory, Act::Pick]),
+    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Inventory, Act::Pick, Act::Drop]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Waypoint, Act::Marks, Act::Map, Act::Journal, Act::Guide, Act::Overlay, Act::Person]),
-    ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite]),
+    ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Sort]),
     ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest, Act::Telescope, Act::Console]),
 ];
 
@@ -310,7 +315,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
             Row::Group("World detail"), Set(S::Detail), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Clutter), Set(S::Vegetation),
             Row::Group("Sky and effects"), Set(S::Clouds), Set(S::Rain), Set(S::Stars), Set(S::Particles),
         ],
-        2 => vec![Set(S::Sensitivity), Set(S::ZoomSens), Set(S::InvertY), Set(S::ZoomMode), Set(S::SprintMode), Set(S::AutoJump), Set(S::FlyTap)],
+        2 => vec![Set(S::Sensitivity), Set(S::ZoomSens), Set(S::InvertY), Set(S::ZoomMode), Set(S::SprintMode), Set(S::AutoJump), Set(S::AutoTool), Set(S::FlyTap)],
         3 => Settings::default().key_rows(""),
         4 => vec![
             Row::Group("Volume"), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic),
@@ -825,7 +830,16 @@ mod tests {
         assert!(ALL_ACTS.iter().all(|a| !s.clashes(*a)), "the default keys do not clash");
         s.binds[Act::Back as usize][0] = Some(Bind::Key(KeyCode::KeyQ));
         assert!(s.clashes(Act::Back) && s.clashes(Act::RollLeft) && !s.clashes(Act::Forward));
-        assert_eq!(keys(s.key_rows("q")), [Act::Back, Act::RollLeft], "a key's search shows who shares it");
+        assert_eq!(keys(s.key_rows("q")), [Act::Back, Act::RollLeft, Act::Drop], "a key's search shows who shares it");
+    }
+
+    /// The developer, 2026-11-30: creative's bucket tool is gone (the copper bucket in hand is the one bucket); an
+    /// old settings file's `key.bucket` line is kept as an unknown line and binds nothing.
+    #[test]
+    fn there_is_no_bucket_tool_key() {
+        assert!(ACTS.iter().all(|a| a.key != "bucket" && a.press != "v"));
+        let s = Settings::default();
+        assert_eq!(s.acts_of(Bind::Key(KeyCode::KeyV)).count(), 0, "V is free");
     }
 
     /// Sprint (ADR 0118): held on Left Ctrl, in the moving group, rebound and kept in the file like any action.

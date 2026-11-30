@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 
 /// The first id of an item that is not a block: far over any block id (the shader's 8 bits, ADR 0062's 16).
 pub const ITEM_BASE: u16 = 0x8000;
+/// Items whose rows were deleted (the developer, 2026-11-30: thirst and drinking gone, "just keep buckets"): a save
+/// that names one loads its stacks as empty slots.
+pub const DELETED: &[&str] = &["water pouch", "full water pouch", "unfired pot", "clay pot", "pot of water", "damp fibre"];
 /// A full slot of a block, and of an item whose row names no `stack`.
 pub const STACK: u16 = 64;
 /// The ape's slots: the hotbar's 9, then the worn pack's, then its own two rows (`BASE_ROWS`, ADR 0288), then the
@@ -102,15 +105,6 @@ struct Row {
     melts: Option<f32>,
     /// A full bucket: its fluid's name and the empty bucket it was.
     full: Option<(String, String)>,
-    /// A container's fluid units at most (the water pouch, bugs/2026-11-29_08-24-27; the clay pot). Left out: a
-    /// bucket, a whole block.
-    holds: Option<i64>,
-    /// A container drunk from in hand, full, and never poured (the water pouch); it takes no salt water.
-    #[serde(default)]
-    drink: bool,
-    /// Thirst points one of it gives, eaten (the damp fibre of the pot still, 2026-11-29); 0: none.
-    #[serde(default)]
-    quenches: u8,
     /// The tooltip's lines under its name (`tip_line`): a description, stats; none by default.
     #[serde(default)]
     tip: Vec<String>,
@@ -253,12 +247,6 @@ pub struct Def {
     pub melts: Option<f32>,
     /// A full bucket: a block of this fluid (`data/fluids.toml` name) in the empty bucket `.1`.
     pub full: Option<(String, u16)>,
-    /// An empty container's units at most (a bucket: none, a block).
-    pub holds: Option<i64>,
-    /// An empty container drunk from in hand when full (the water pouch).
-    pub drink: bool,
-    /// Thirst points one of it gives, eaten; 0: none.
-    pub quenches: u8,
     /// The tooltip's lines under its name, each plain or `colour: text` (`tip_line`).
     pub tip: Vec<String>,
     /// Its row's mass, kg; 0: its recipe's (`recipes::mass` is what it weighs).
@@ -274,12 +262,6 @@ impl Items {
     /// The bucket `empty` full of `fluid`, if a row makes one (none: it holds no such fluid).
     pub fn filled(&self, empty: u16, fluid: &str) -> Option<u16> {
         self.defs.iter().find(|d| d.full.as_ref().is_some_and(|f| f.1 == empty && f.0 == fluid)).map(|d| d.id)
-    }
-
-    /// A full container drunk from in hand (its empty one `holds`): its empty one's id.
-    pub fn drunk_from(&self, full: u16) -> Option<u16> {
-        let (_, empty) = self.get(full)?.full.as_ref()?;
-        self.get(*empty)?.drink.then_some(*empty)
     }
 }
 
@@ -375,7 +357,7 @@ impl Items {
             if wear.is_some() != (r.warmth > 0.0) || !(0.0..=20.0).contains(&r.warmth) || (wear.is_some() && r.stack != 1) {
                 return Err(format!("item '{}': clothes name their part and a warmth of 0 to 20 C and stack by one; nothing else keeps warm", r.name));
             }
-            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, holds: r.holds, drink: r.drink, quenches: r.quenches, tip: r.tip.clone(), mass: r.mass, crop, wear, warmth: r.warmth });
+            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, crop, wear, warmth: r.warmth });
         }
         for m in &f.material {
             if !(m.speed > 1.0 && m.speed <= 20.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {
@@ -401,9 +383,6 @@ impl Items {
                     return Err(format!("item '{}': '{empty}' melts at {melts} C, under {fluid}'s {heat} C, or a bucket stacks by more than one", r.name));
                 }
                 defs[k].full = Some((fluid.clone(), id));
-            }
-            if r.holds.is_some_and(|u| !(1..=crate::liquid::U).contains(&u)) || (r.holds.is_some() && r.melts.is_none()) || (r.drink && r.holds.is_none()) || r.quenches > crate::vitals::MAX {
-                return Err(format!("item '{}': holds 1 to {} units, on an empty container (a row with `melts`); drink only with holds; quenches 0 to {}", r.name, crate::liquid::U, crate::vitals::MAX));
             }
         }
         let made: Vec<u16> = f.made.iter().map(|n| block(n).ok_or(format!("made: no block '{n}'"))).collect::<Result<_, _>>()?;
@@ -623,6 +602,119 @@ pub fn shift(a: &mut [Slot], i: usize, b: Option<&mut [Slot]>, j: usize, n: u16)
         Some(b) if i < a.len() && j < b.len() => rule(&mut a[i], &mut b[j], n),
         Some(_) => false,
     }
+}
+
+/// Sort (the developer, 2026-11-30): the moves, (from, to, n) within the ape's slots in order, that tidy the
+/// pack's open rows (not the hotbar): stacks of one item merged, then laid from the first row on in the item
+/// list's order (`ItemDefs::all`), the fuller stack first. Plain moves (`rule`), so the server keeps them as any.
+pub fn sort_moves(slots: &[Slot]) -> Vec<(usize, usize, u16)> {
+    let pack: Vec<usize> = (ROWS_AT..open(slots).min(APE_SLOTS).min(slots.len())).collect();
+    let (mut s, mut moves) = (slots.to_vec(), Vec::new());
+    // merge: each stack onto an earlier one of the same item with room
+    for (a, &j) in pack.iter().enumerate() {
+        for &i in &pack[..a] {
+            let Some(f) = s[j] else { break };
+            if s[i].is_some_and(|t| t.item == f.item && t.payload == f.payload && t.n < ITEMS.stack(t.item)) {
+                let n = f.n.min(ITEMS.stack(f.item) - s[i].unwrap().n);
+                if shift(&mut s, j, None, i, n) {
+                    moves.push((j, i, n));
+                }
+            }
+        }
+    }
+    // order: what each slot should hold, then the stack that should be at a slot brought there (a swap, or a
+    // move into the empty one)
+    let rank: std::collections::HashMap<u16, usize> = ITEMS.all().enumerate().map(|(k, i)| (i, k)).collect();
+    let mut want: Vec<Stack> = pack.iter().filter_map(|&k| s[k]).collect();
+    want.sort_by_key(|t| (rank.get(&t.item).copied().unwrap_or(usize::MAX), t.item, t.payload, std::cmp::Reverse(t.n)));
+    for (a, &p) in pack.iter().enumerate() {
+        let w = want.get(a).copied();
+        if s[p] == w {
+            continue;
+        }
+        let Some(w) = w else { break };
+        let Some(&q) = pack[a + 1..].iter().find(|&&q| s[q] == Some(w)) else { break };
+        if !shift(&mut s, q, None, p, w.n) || s[p] != Some(w) {
+            break;
+        }
+        moves.push((q, p, w.n));
+    }
+    moves
+}
+
+/// Quick-stack (the developer, 2026-11-30): the moves, (ape slot, container slot, n), that take from the pack's
+/// open rows (not the hotbar) every item the container `into` already holds: onto its stacks of that item first,
+/// then into its empty slots. Plain moves, so the server keeps them as any.
+pub fn stack_moves(ape: &[Slot], into: &[Slot]) -> Vec<(usize, usize, u16)> {
+    let (mut a, mut c, mut moves) = (ape.to_vec(), into.to_vec(), Vec::new());
+    for j in ROWS_AT..open(ape).min(APE_SLOTS).min(ape.len()) {
+        let Some(st) = a[j].filter(|st| into.iter().flatten().any(|t| t.item == st.item && t.payload == st.payload)) else { continue };
+        let same = |t: &Slot| t.is_some_and(|t| t.item == st.item && t.payload == st.payload && t.n < ITEMS.stack(t.item));
+        // its stacks with room first, then the empty slots, until the slot is emptied or the container full
+        let to: Vec<usize> = (0..c.len()).filter(|&k| same(&c[k])).chain((0..c.len()).filter(|&k| c[k].is_none())).collect();
+        for k in to {
+            let Some(left) = a[j] else { break };
+            let n = c[k].map_or(left.n, |t| left.n.min(ITEMS.stack(t.item) - t.n));
+            if n > 0 && shift(&mut a, j, Some(&mut c), k, n) {
+                moves.push((j, k, n));
+            }
+        }
+    }
+    moves
+}
+
+/// A drag with a lifted stack over slots (the developer, 2026-11-30): how many of `held` (n of them lifted) each
+/// of `over` gets, in order. Left (`one` false) spreads them evenly, the rest kept lifted; right gives one each
+/// while they last. A slot of another item gets none, and none past its room.
+pub fn spread(held: Stack, n: u16, over: &[Slot], one: bool) -> Vec<u16> {
+    let max = ITEMS.stack(held.item);
+    let room = |t: &Slot| match t {
+        None => max,
+        Some(t) if t.item == held.item && t.payload == held.payload => max.saturating_sub(t.n),
+        Some(_) => 0,
+    };
+    let takers = over.iter().filter(|t| room(t) > 0).count() as u16;
+    let each = if one || takers == 0 { 1 } else { (n / takers).max(1) };
+    let mut left = n;
+    over.iter()
+        .map(|t| {
+            let k = each.min(room(t)).min(left);
+            left -= k;
+            k
+        })
+        .collect()
+}
+
+/// Double-click (the developer, 2026-11-30): the moves, (from, to, n), that gather into slot `at` every other
+/// stack of its item from the ape's usable slots, up to a full stack; the fullest last, so small ones go first.
+pub fn gather_moves(slots: &[Slot], at: usize) -> Vec<(usize, usize, u16)> {
+    let Some(st) = slots.get(at).copied().flatten().filter(|_| slots.len() >= APE_SLOTS) else { return Vec::new() };
+    let mut from: Vec<usize> = usable(slots).filter(|&k| k != at && slots[k].is_some_and(|t| t.item == st.item && t.payload == st.payload)).collect();
+    from.sort_by_key(|&k| slots[k].map_or(0, |t| t.n));
+    let (mut want, mut moves) = (ITEMS.stack(st.item).saturating_sub(st.n), Vec::new());
+    for k in from {
+        let n = slots[k].map_or(0, |t| t.n).min(want);
+        if n == 0 {
+            break;
+        }
+        moves.push((k, at, n));
+        want -= n;
+    }
+    moves
+}
+
+/// Auto-pick the tool (the developer, 2026-11-30, a setting off by default): the hotbar slot whose tool digs
+/// fastest by `time` (a dig's seconds with that tool in hand, `None` the bare hand's or a thing that is no tool);
+/// `cur` kept unless another is strictly faster. Never a slot past the hotbar.
+pub fn best_tool(slots: &[Slot], cur: usize, time: impl Fn(Option<&Tool>) -> f32) -> usize {
+    let t = |k: usize| time(tool(slots.get(k).copied().flatten()));
+    let (mut best, mut fastest) = (cur, t(cur));
+    for k in 0..HOTBAR.min(slots.len()) {
+        if t(k) < fastest {
+            (best, fastest) = (k, t(k));
+        }
+    }
+    best
 }
 
 /// An old save's counts of each block (before slots, ADR 0014) as stacks in block id order: the server puts
@@ -924,4 +1016,115 @@ mod tests {
         let want = if d < st { vec![Stack::new(d, 3), Stack::new(st, 64), Stack::new(st, 6)] } else { vec![Stack::new(st, 64), Stack::new(st, 6), Stack::new(d, 3)] };
         assert_eq!(s, want.into_iter().map(Some).collect::<Vec<_>>());
     }
+    #[test]
+    fn sort_merges_the_pack_and_lays_it_in_the_lists_order_leaving_the_hotbar() {
+        use super::*;
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let (flint, stick) = (id("flint"), id("stick"));
+        let rank = |i: u16| ITEMS.all().position(|j| j == i).unwrap();
+        let (first, second) = if rank(flint) < rank(stick) { (flint, stick) } else { (stick, flint) };
+        let mut s = ape();
+        s[2] = Some(Stack::new(second, 3));
+        s[ROWS_AT + 1] = Some(Stack::new(second, 10));
+        s[ROWS_AT + 4] = Some(Stack::new(first, 2));
+        s[ROWS_AT + 9] = Some(Stack::new(second, 4));
+        s[ROWS_AT + 17] = Some(Stack::new(first, 5));
+        let before = (count(&s, first), count(&s, second));
+        let moves = sort_moves(&s);
+        assert!(!moves.is_empty(), "an untidy pack moves");
+        for (a, b, n) in moves {
+            assert!(shift(&mut s, a, None, b, n) && ape_fits(&s), "each move is a plain one: {a} {b} {n}");
+        }
+        assert_eq!((count(&s, first), count(&s, second)), before, "nothing made or lost");
+        assert_eq!(s[2], Some(Stack::new(second, 3)), "the hotbar is not the pack's");
+        assert_eq!(&s[ROWS_AT..ROWS_AT + 3], &[Some(Stack::new(first, 7)), Some(Stack::new(second, 14)), None], "merged, in order");
+        assert!(s[ROWS_AT + 3..APE_SLOTS].iter().all(Option::is_none));
+        assert!(sort_moves(&s).is_empty(), "sorted already: nothing to move");
+    }
+
+    #[test]
+    fn quick_stack_moves_from_the_pack_what_the_container_holds() {
+        use super::*;
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let (flint, stick, fibre) = (id("flint"), id("stick"), id("plant fibre"));
+        let mut s = ape();
+        s[0] = Some(Stack::new(flint, 4));
+        s[ROWS_AT] = Some(Stack::new(flint, 6));
+        s[ROWS_AT + 3] = Some(Stack::new(stick, ITEMS.stack(stick)));
+        s[ROWS_AT + 5] = Some(Stack::new(fibre, 2));
+        let mut chest = vec![None; CHEST_SLOTS];
+        chest[2] = Some(Stack::new(flint, 1));
+        chest[7] = Some(Stack::new(stick, ITEMS.stack(stick) - 1));
+        for (a, k, n) in stack_moves(&s, &chest) {
+            assert!(shift(&mut s, a, Some(&mut chest), k, n), "a plain move: {a} {k} {n}");
+        }
+        assert_eq!((s[0], s[ROWS_AT], s[ROWS_AT + 3], s[ROWS_AT + 5]), (Some(Stack::new(flint, 4)), None, None, Some(Stack::new(fibre, 2))), "the hotbar and what the chest lacks stay");
+        assert_eq!(chest[2], Some(Stack::new(flint, 7)));
+        assert_eq!(chest[7].map(|t| t.n), Some(ITEMS.stack(stick)), "onto its stack first");
+        assert_eq!(count(&chest, stick), ITEMS.stack(stick) as u32 * 2 - 1, "the rest into an empty slot");
+        assert_eq!(count(&chest, fibre), 0);
+    }
+
+    #[test]
+    fn a_drag_spreads_a_lifted_stack_evenly_or_one_each() {
+        use super::*;
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let (flint, stick) = (Stack::new(id("flint"), 1), Stack::new(id("stick"), 1));
+        let max = ITEMS.stack(flint.item);
+        let over = [None, Some(Stack::new(flint.item, max - 1)), Some(stick), None, None];
+        // 10 over five: the stick's slot none, the near-full one its room, the empties 10 / 4 each
+        assert_eq!(spread(flint, 10, &over, false), vec![2, 1, 0, 2, 2]);
+        // right: one each while they last
+        assert_eq!(spread(flint, 10, &over, true), vec![1, 1, 0, 1, 1]);
+        assert_eq!(spread(flint, 2, &over, true), vec![1, 1, 0, 0, 0]);
+        // fewer than the slots: one each to the first
+        assert_eq!(spread(flint, 2, &[None, None, None], false), vec![1, 1, 0]);
+    }
+
+    #[test]
+    fn a_double_click_gathers_the_item_up_to_a_full_stack() {
+        use super::*;
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let flint = id("flint");
+        let max = ITEMS.stack(flint);
+        let mut s = ape();
+        s[ROWS_AT + 2] = Some(Stack::new(flint, 3));
+        s[1] = Some(Stack::new(flint, max - 2));
+        s[ROWS_AT + 7] = Some(Stack::new(flint, 1));
+        s[ROWS_AT + 9] = Some(Stack::new(id("stick"), 2));
+        s[CRAFT_AT] = Some(Stack::new(flint, 5));
+        for (a, b, n) in gather_moves(&s, ROWS_AT + 2) {
+            assert_eq!(b, ROWS_AT + 2);
+            assert!(shift(&mut s, a, None, b, n), "a plain move: {a} {b} {n}");
+        }
+        assert_eq!(s[ROWS_AT + 2], Some(Stack::new(flint, max)), "full");
+        assert_eq!((s[ROWS_AT + 7], s[1].map(|t| t.n)), (None, Some(max - 2 - (max - 4))), "the small one first, then from the big one");
+        assert_eq!(s[CRAFT_AT], Some(Stack::new(flint, 5)), "the grid is not gathered from");
+        // a short list of slots (a bot before its first inventory): nothing, no panic (the review)
+        let short = vec![Some(Stack::new(flint, 1)), None, Some(Stack::new(flint, 2))];
+        assert!(gather_moves(&short, 0).is_empty() && sort_moves(&short).is_empty());
+    }
+
+    #[test]
+    fn the_tool_picked_is_the_hotbars_fastest_and_the_hand_kept_on_a_tie() {
+        use super::*;
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let granite = crate::blocks::BLOCKS.get(crate::blocks::BLOCKS.id("granite")).unwrap();
+        let time = |t: Option<&Tool>| crate::edit::block_time(granite, t);
+        let mut s = ape();
+        s[0] = Some(Stack::new(id("stick"), 3));
+        s[2] = Some(Stack::new(id("hand axe"), 1));
+        s[6] = Some(Stack::new(id("copper pick"), 1));
+        s[ROWS_AT] = Some(Stack::new(id("copper pick"), 1));
+        let pick = tool(s[6]);
+        assert!(time(pick) < time(tool(s[2])) && time(tool(s[2])) < time(None), "the pick is the fastest on granite");
+        assert_eq!(best_tool(&s, 0, time), 6, "the pick, from the hotbar");
+        s[6] = None;
+        assert_eq!(best_tool(&s, 0, time), 2, "never the pack's pick");
+        // nothing faster than what is in hand: the hand kept
+        assert_eq!(best_tool(&s, 2, time), 2);
+        let dirt = |_: Option<&Tool>| 1.0;
+        assert_eq!(best_tool(&s, 4, dirt), 4, "a tie keeps the hand");
+    }
+
 }

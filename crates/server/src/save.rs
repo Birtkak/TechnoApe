@@ -271,7 +271,7 @@ pub struct Saved<V = Vitals, K = Marks, J = Vec<(String, engine::journal::State)
     pub slots: Vec<Slot>,
     /// Units in the bucket.
     pub water: u32,
-    /// Health, hunger and thirst (ADR 0040), and how it died if it is dead.
+    /// Health and hunger (ADR 0040), and how it died if it is dead; on disk with thirst too (`vitals::OnDisk`).
     pub vitals: V,
     pub marks: K,
     /// Its journal (ADR 0150): read and ignored, written empty (every entry known, draft ADR journal-open).
@@ -561,21 +561,30 @@ impl Save {
                 return Err(format!("block {id} was '{name}' in the save; data/blocks.toml no longer has it so"));
             }
         }
-        // the items' ids by name (ADR 0074): an id of the save's table becomes this build's id of that name
-        let ids: Vec<(u16, u16)> = s
+        // the items' ids by name (ADR 0074): an id of the save's table becomes this build's id of that name; a
+        // deleted item's (`items::DELETED`) none, its stacks empty slots
+        let ids: Vec<(u16, Option<u16>)> = s
             .held
             .items
             .iter()
-            .map(|(id, name)| ITEMS.named(name).filter(|&n| n >= ITEM_BASE).map(|n| (*id, n)).ok_or(format!("item {id} was '{name}' in the save; data/items.toml no longer has it")))
+            .filter_map(|(id, name)| match ITEMS.named(name).filter(|&n| n >= ITEM_BASE) {
+                Some(n) => Some(Ok((*id, Some(n)))),
+                None if items::DELETED.contains(&name.as_str()) => Some(Ok((*id, None))),
+                None => Some(Err(format!("item {id} was '{name}' in the save; data/items.toml no longer has it"))),
+            })
             .collect::<Result<_, _>>()?;
-        let Save { players, held, .. } = &mut s;
+        let Save { players, held, removed, .. } = &mut s;
         // a 15's furnaces had four slots: the second input, appended, starts empty
         for f in held.furnaces.iter_mut().filter(|f| f.1.slots.len() == 4) {
             f.1.slots.push(None);
         }
-        for st in players.iter_mut().flat_map(|p| p.slots.iter_mut()).chain(held.piles.iter_mut().flat_map(|p| p.1.iter_mut())).chain(held.furnaces.iter_mut().flat_map(|f| f.1.slots.iter_mut())).flatten() {
-            if st.item >= ITEM_BASE {
-                st.item = ids.iter().find(|m| m.0 == st.item).ok_or(format!("the save holds item {}, which its table does not name", st.item))?.1;
+        for slot in players.iter_mut().flat_map(|p| p.slots.iter_mut()).chain(held.piles.iter_mut().flat_map(|p| p.1.iter_mut())).chain(held.furnaces.iter_mut().flat_map(|f| f.1.slots.iter_mut())) {
+            if let Some(st) = slot.as_mut().filter(|st| st.item >= ITEM_BASE) {
+                match ids.iter().find(|m| m.0 == st.item).ok_or(format!("the save holds item {}, which its table does not name", st.item))?.1 {
+                    Some(n) => st.item = n,
+                    // the water a deleted container held (a full pouch, a pot of water) leaves the ledger as removed
+                    None => *removed += slot.take().map_or(0, |st| st.payload as i64),
+                }
             }
         }
         // a stack over its item's size (a smaller `stack` in data/items.toml) loads: the server re-packs it
@@ -739,7 +748,7 @@ mod tests {
         assert_eq!((back.version, back.map), (4, None), "an old save keeps its version and its noise land");
         assert_eq!((back.players[0].name.as_str(), back.players[0].water, &back.players[0].vitals), ("ape", 7, &Vitals::default()));
         assert_eq!(back.edits, s.edits);
-        let hurt = Vitals { health: 3, hunger: 0.25, clock: 17, dead: Some("ape fell 30 m".into()), thirst: 1.5, dry: 3 };
+        let hurt = Vitals { health: 3, hunger: 0.25, clock: 17, dead: Some("ape fell 30 m".into()) };
         let mut now = back.clone();
         (now.version, now.players[0].vitals) = (VERSION, hurt.clone());
         assert_eq!(load(&now.to_bytes()).unwrap().players[0].vitals, hurt);
@@ -904,28 +913,23 @@ mod tests {
         assert!(VERSION > 15);
     }
 
-    /// 17 keeps a player's thirst (ADR 0145); a 16, from before it, loads its players as they were
-    /// with thirst full.
+    /// 17 kept a player's thirst (ADR 0145, gone 2026-11-30); a 16, from before it, loads its players as they were.
     #[test]
-    fn a_16s_players_load_with_thirst_full_and_this_version_keeps_it() {
+    fn a_16s_players_load_as_they_were() {
         let old = Vitals16 { health: 7, hunger: 3.5, clock: 11, dead: None };
         let p = Saved { name: "ape".into(), pos: [1.0, 2.0, 3.0], fwd: [1.0, 0.0, 0.0], creative: false, slots: items::ape(), water: 5, vitals: old.clone(), marks: (), journal: () };
         let Save21 { seed, planet_n, moon_n, blocks, edits, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, .. } = save(16, registry());
         let v16: Was<Saved<Vitals16, (), ()>> = Save21 { version: 16, seed, planet_n, moon_n, blocks, edits, players: vec![p], water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen: () };
         let back = load(&postcard::to_allocvec(&v16).unwrap()).expect("version 16 loads");
         let v = &back.players[0].vitals;
-        assert_eq!((back.version, v.health, v.hunger, v.clock, v.thirst, back.players[0].water), (16, 7, 3.5, 11, engine::vitals::MAX as f64, 5));
-        let mut now = back.clone();
-        now.version = VERSION;
-        now.players[0].vitals.thirst = 4.25;
-        assert_eq!(load(&now.to_bytes()).unwrap().players[0].vitals.thirst, 4.25);
+        assert_eq!((back.version, v.health, v.hunger, v.clock, back.players[0].water), (16, 7, 3.5, 11, 5));
     }
 
     /// 18 keeps each player's death mark and sleeping place (draft death's cost); a 17 loads its players as they
     /// were with neither (they wake at the spawn), and so does every older one through the 17's mapping.
     #[test]
     fn a_17s_players_load_with_no_marks_and_this_version_keeps_them() {
-        let hurt = Vitals { health: 7, thirst: 4.25, ..Vitals::default() };
+        let hurt = Vitals { health: 7, ..Vitals::default() };
         let p = Saved { name: "ape".into(), pos: [1.0, 2.0, 3.0], fwd: [1.0, 0.0, 0.0], creative: false, slots: items::ape(), water: 5, vitals: hurt.clone(), marks: (), journal: () };
         let Save21 { seed, planet_n, moon_n, blocks, edits, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, .. } = save(17, registry());
         let v17: Was<Saved<Vitals, (), ()>> = Save21 { version: 17, seed, planet_n, moon_n, blocks, edits, players: vec![p], water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen: () };

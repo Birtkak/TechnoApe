@@ -1310,7 +1310,6 @@ pub const VITALS_H: f32 = 32.0;
 /// A lit cell of health, of hunger, a dark one, and the warning colour.
 pub const HEALTH: [f32; 4] = [0.36, 0.95, 0.62, 1.0];
 pub const HUNGER: [f32; 4] = [1.0, 0.7, 0.22, 1.0];
-pub const THIRST: [f32; 4] = [0.33, 0.67, 1.0, 1.0];
 pub const WARN: [f32; 4] = [1.0, 0.36, 0.26, 1.0];
 /// How long a lost point flashes, seconds.
 pub const FLASH_S: f32 = 0.6;
@@ -1322,17 +1321,15 @@ pub const FLASH_S: f32 = 0.6;
 /// change the bars", then look B of three). `ages` is, for each, how long ago it last fell and from what:
 /// the stretch lost flashes for FLASH_S. At 4 points or less health's bar pulses slowly and its corners
 /// turn the warning colour; hunger at none is outlined in it. `t` is the clock the pulse runs on.
-/// Thirst (ADR 0145, docs/design/needs.md) is a third pane like hunger's, over it, with a drop for its sign.
-/// shortcut: placed and coloured as plain structure; its look is still to be settled with the developer
-pub fn vitals(p: &mut Paint, (health, hunger, thirst): (u8, u8, u8), ages: [(f32, u8); 3], t: f32) {
+pub fn vitals(p: &mut Paint, (health, hunger): (u8, u8), ages: [(f32, u8); 2], t: f32) {
     let contrast = CONTRAST.load(std::sync::atomic::Ordering::Relaxed);
     let (cx, low_y) = (p.w / 2.0, p.h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H);
     let (pw, track, bar_h) = (262.0, VITALS_TRACK, 12.0);
     let dark = if contrast { [0.24, 0.28, 0.34, 1.0] } else { [0.10, 0.14, 0.19, 0.9] };
     let max = engine::vitals::MAX as f32;
-    for (k, (value, lit)) in [(health, HEALTH), (hunger, HUNGER), (thirst, THIRST)].into_iter().enumerate() {
+    for (k, (value, lit)) in [(health, HEALTH), (hunger, HUNGER)].into_iter().enumerate() {
         let right = k >= 1;
-        let y0 = if k == 2 { low_y - VITALS_H - 8.0 } else { low_y };
+        let y0 = low_y;
         let x = if right { cx + 6.0 } else { cx - 6.0 - pw };
         glass(p, x, y0, pw, VITALS_H);
         let low = !right && value <= 4 && value > 0;
@@ -1359,7 +1356,7 @@ pub fn vitals(p: &mut Paint, (health, hunger, thirst): (u8, u8, u8), ages: [(f32
             (0, false) => dark,
             _ => [lit[0], lit[1], lit[2], pulse],
         };
-        let rows: &[&str] = [&CROSS[..], &STOMACH[..], &DROP[..]][k];
+        let rows: &[&str] = [&CROSS[..], &STOMACH[..]][k];
         let px = SIGN / rows.len() as f32;
         let tone = |k: f32, white: f32| [sign[0] * k + white, sign[1] * k + white, sign[2] * k + white, sign[3]];
         for (j, row) in rows.iter().enumerate() {
@@ -1565,37 +1562,6 @@ const STOMACH: [&str; 28] = [
     ".oo--oo.....................",
     "...oo.......................",
 ];
-#[rustfmt::skip]
-const DROP: [&str; 28] = [
-    "............................",
-    "............................",
-    ".............oo.............",
-    ".............oo.............",
-    "............o#-o............",
-    "............o#-o............",
-    "...........o###-o...........",
-    "...........o###-o...........",
-    "..........o#####-o..........",
-    "..........o#####-o..........",
-    ".........o#######-o.........",
-    ".........o#######-o.........",
-    "........o#########-o........",
-    ".......o###########-o.......",
-    ".......o###########-o.......",
-    "......o###++########-o......",
-    "......o###++########-o......",
-    "......o###++########-o......",
-    "......o###++########-o......",
-    "......o###++########-o......",
-    "......o############--o......",
-    ".......o###########-o.......",
-    ".......o-#########--o.......",
-    "........o--#####---o........",
-    ".........oo------oo.........",
-    "...........oooooo...........",
-    "............................",
-    "............................",
-];
 
 #[cfg(test)]
 pub(crate) mod tests {
@@ -1670,10 +1636,9 @@ pub(crate) mod tests {
 
     #[test]
     fn the_vitals_are_two_bars_as_long_as_what_is_left_and_warn_when_low() {
-        // (thirst full: its own bar is checked at the end)
         let draw = |v: (u8, u8), ages: [(f32, u8); 2]| {
             let mut p = Paint::new(1280.0, 720.0);
-            vitals(&mut p, (v.0, v.1, 20), [ages[0], ages[1], (10.0, 0)], 0.3);
+            vitals(&mut p, v, ages, 0.3);
             p.out
         };
         let old = [(10.0, 0); 2];
@@ -1690,13 +1655,12 @@ pub(crate) mod tests {
         // each has its sign: its body is a run or more on most of its 28 rows
         assert!((1 + 14..=1 + 60).contains(&n(&r, HEALTH)) && (1 + 14..=1 + 60).contains(&n(&r, HUNGER)), "{} {}", n(&r, HEALTH), n(&r, HUNGER));
         // (each character is drawn with its shadow)
-        assert_eq!(r.iter().filter(|q| q.glyph != 0).count(), 2 * (2 + 2 + 2), "13, 20 and 20");
+        assert_eq!(r.iter().filter(|q| q.glyph != 0).count(), 2 * (2 + 2), "13 and 20");
         assert_eq!(n(&r, WARN), 0, "nothing to warn of");
         assert!(r.iter().all(|q| q.xy.iter().all(|v| (-1.0..=1.0).contains(v))), "on screen");
         // over the hotbar: every rect above its pane (which starts 84 px from the bottom), the signs too
         assert!(r.iter().all(|q| (1.0 - q.xy[1]) / 2.0 * 720.0 <= 720.0 - 84.0 + 0.01));
         const _: () = assert!(SIGN + 4.0 <= VITALS_H, "a sign fits inside its pane");
-        assert_eq!(DROP.iter().map(|r| r.len()).collect::<Vec<_>>(), vec![28; 28]);
         // a drop from 20 to 13 flashes the stretch lost, then not
         let white = [1.0, 1.0, 1.0, 0.95];
         let f = draw((13, 20), [(0.05, 20), (10.0, 0)]);
@@ -1706,15 +1670,6 @@ pub(crate) mod tests {
         let r = draw((3, 0), old);
         assert!(n(&r, WARN) >= 4 + 8 + 4 + 8, "{}", n(&r, WARN));
         assert_eq!(n(&r, HUNGER), 0);
-        // thirst (needs.md): a third bar as long as what is left, its pane over hunger's, outlined when empty
-        let mut p = Paint::new(1280.0, 720.0);
-        vitals(&mut p, (20, 20, 6), [(10.0, 0); 3], 0.3);
-        assert!((bar(&p.out, THIRST) - VITALS_TRACK * 6.0 / 20.0).abs() < 0.01, "6 of 20: {}", bar(&p.out, THIRST));
-        let top = |c: [f32; 4]| p.out.iter().filter(|q| q.colour == c).map(|q| q.xy[1]).fold(f32::MIN, f32::max);
-        assert!(top(THIRST) > top(HUNGER) + 2.0 * VITALS_H / 720.0, "over hunger's pane");
-        let mut q = Paint::new(1280.0, 720.0);
-        vitals(&mut q, (20, 20, 0), [(10.0, 0); 3], 0.3);
-        assert!(n(&q.out, WARN) >= 4 + 8, "{}", n(&q.out, WARN));
     }
 
     #[test]
@@ -1731,14 +1686,14 @@ pub(crate) mod tests {
             assert!(a.iter().flatten().filter(|c| c.is_some()).count() > 60, "level {k} draws");
             assert!(icons[k + 1..].iter().all(|b| b != a), "level {k} is its own");
         }
-        // centred, above the thirst pane's row
+        // centred, above the vitals' second row (breath's)
         let q = draw(370, 10.0);
         let (l, r) = q.iter().fold((f32::MAX, f32::MIN), |(l, r), q| (l.min(q.xy[0]), r.max(q.xy[2])));
         assert!(((l + r) / 2.0).abs() < 0.01, "{l} {r}");
         let mut v = Paint::new(1920.0, 1080.0);
-        vitals(&mut v, (20, 20, 20), [(10.0, 0); 3], 0.3);
-        let thirst_top = v.out.iter().map(|q| q.xy[3]).fold(f32::MIN, f32::max);
-        assert!(q.iter().all(|q| q.xy[1] >= thirst_top), "over the thirst pane");
+        vitals(&mut v, (20, 20), [(10.0, 0); 2], 0.3);
+        let row_top = v.out.iter().map(|q| q.xy[3]).fold(f32::MIN, f32::max);
+        assert!(q.iter().all(|q| q.xy[1] >= row_top + VITALS_H / 1080.0), "over the second row");
         // just changed: whiter
         let bright = |q: &[Rect]| q.iter().map(|r| r.colour[0] + r.colour[1] + r.colour[2]).sum::<f32>();
         assert!(bright(&draw(370, 0.0)) > bright(&q) + 10.0);
@@ -1755,9 +1710,9 @@ pub(crate) mod tests {
         let r = draw(7);
         let bar = r.iter().filter(|q| q.colour == BREATH).map(|q| (q.xy[2] - q.xy[0]) * 640.0).fold(0.0f32, f32::max);
         assert!((bar - VITALS_TRACK * 7.0 / 20.0).abs() < 0.01, "7 of 20: {bar}");
-        // on the left, above health's pane (as thirst is above hunger's)
+        // on the left, above health's pane
         let mut v = Paint::new(1280.0, 720.0);
-        vitals(&mut v, (20, 20, 20), [(10.0, 0); 3], 0.3);
+        vitals(&mut v, (20, 20), [(10.0, 0); 2], 0.3);
         let top = |r: &[Rect], c: [f32; 4]| r.iter().filter(|q| q.colour == c).map(|q| q.xy[1]).fold(f32::MIN, f32::max);
         // (half a pane at least: the bar sits in the middle of its pane, health's sign fills its own)
         assert!(top(&r, BREATH) > top(&v.out, HEALTH) + VITALS_H / 720.0);

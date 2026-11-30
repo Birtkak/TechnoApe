@@ -305,7 +305,7 @@ impl Server {
             Some("journal") => engine::journal::JOURNAL.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(", "),
             // shortcut: until there is food and harm of more kinds, these let the overlay and the death screen be
             // tried (ADR 0040); they go to the operator role with the others
-            Some(cmd @ ("heal" | "feed" | "thirst" | "hurt")) => {
+            Some(cmd @ ("heal" | "feed" | "hurt")) => {
                 let c = &mut self.clients[i];
                 if c.vitals.dead.is_some() {
                     return "you are dead: respawn first".into();
@@ -329,18 +329,6 @@ impl Server {
                             format!("hunger {n} of {}", vitals::MAX)
                         }
                         _ => format!("usage: /feed [0 to {}]", vitals::MAX),
-                    },
-                    // the same for thirst: /thirst 0 shows it empty
-                    "thirst" => match w.get(1).map(|s| s.parse::<u8>()) {
-                        None => {
-                            c.vitals.thirst = vitals::MAX as f64;
-                            "thirst full".into()
-                        }
-                        Some(Ok(n)) if n <= vitals::MAX => {
-                            c.vitals.thirst = n as f64;
-                            format!("thirst {n} of {}", vitals::MAX)
-                        }
-                        _ => format!("usage: /thirst [0 to {}]", vitals::MAX),
                     },
                     _ => {
                         let Some(n) = w.get(1).and_then(|s| s.parse::<u32>().ok()).filter(|n| *n > 0) else {
@@ -554,11 +542,11 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 }
                 let was = c.spectator;
                 if !was && spectator {
-                    // a dig held ends, the others' cracks with it, and a drink; where it went in is kept (`landing`)
+                    // a dig held ends, the others' cracks with it; where it went in is kept (`landing`)
                     self.tell_dig(i, None);
                     let c = &mut self.clients[i];
                     c.hold.done();
-                    (c.drink, c.entered) = (None, c.phys.pos);
+                    c.entered = c.phys.pos;
                 }
                 if was && !spectator {
                     // out of it standing on the open ground (`landing`); the input is cleared here only, as a

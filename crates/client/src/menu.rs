@@ -1164,6 +1164,8 @@ impl App {
             self.world_notes = self.worlds.iter().map(|p| world_note(p)).collect();
         }
         if m != self.menu {
+            // a press held in the inventory ends with it
+            self.inv_drag = None;
             // the inventory and the block windows open and close with a swish (2026-11-28)
             match (self.menu == Some(Menu::Inventory), m == Some(Menu::Inventory)) {
                 (false, true) => _ = self.audio.play("ui.open", None, 1.0, 1.0, false),
@@ -1194,9 +1196,7 @@ impl App {
         }
         self.menu = m;
         (self.held, self.mouse, self.globe.drag) = (None, (0.0, 0.0), None);
-        if let Some(msg) = crate::play::let_go(m, &mut self.picking, &mut self.drinking, &mut self.drink_sent) {
-            self.link.send(msg);
-        }
+        crate::play::let_go(m, &mut self.picking);
         self.keys.clear();
         self.zoomed &= self.settings.at(S::ZoomMode) == 1;
         // (set again on every page change, as before: a window may have lost its hold)

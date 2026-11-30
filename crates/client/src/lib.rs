@@ -279,7 +279,9 @@ impl ApplicationHandler for App {
                 self.pointer = (position.x as f32 / self.ui(), position.y as f32 / self.ui());
                 self.sel = None;
                 self.slide();
+                self.inv_drag_over();
             }
+            WindowEvent::MouseInput { state: ElementState::Released, .. } if self.inv_drag.is_some() => self.inv_release(),
             WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } if self.drag.is_some() || self.dock_drag => {
                 (self.drag, self.dock_drag) = (None, false);
                 self.save_settings();
@@ -302,6 +304,8 @@ impl ApplicationHandler for App {
                 // through an alt-tab sprinted on)
                 if !f {
                     self.keys.clear();
+                    // a press held in the inventory whose release is never seen (the review)
+                    self.inv_drag = None;
                     self.guide.hold = None;
                     // nor a button: creative's held dig or place would go on every quarter second
                     self.repeat = None;
@@ -855,7 +859,6 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         pred: Predictor::default(),
         tool: Tool { kind: Kind::Box, single: true, height: 4 },
         hammer: false,
-        bucket: false,
         aim: None,
         aim_body: None,
         body_held: false,
@@ -913,6 +916,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         slabs: Vec::new(),
         slabs_at: None,
         lifted: None,
+        inv_drag: None,
+        lift_at: None,
         inv_tab: 0,
         inv_query: String::new(),
         inv_scroll: 0,
@@ -937,15 +942,12 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         sky: Default::default(),
         fall: Default::default(),
         burning: Default::default(),
-        vitals: (engine::vitals::MAX, engine::vitals::MAX, engine::vitals::MAX),
+        vitals: (engine::vitals::MAX, engine::vitals::MAX),
         health_min: engine::vitals::MAX,
-        flash: [(Instant::now() - Duration::from_secs(10), 0); 3],
+        flash: [(Instant::now() - Duration::from_secs(10), 0); 2],
         breath: engine::vitals::MAX,
         core: ((engine::vitals::CORE * 10.0) as i16, None),
-        drink_sent: None,
-        drinking: false,
         ate_at: f64::NEG_INFINITY,
-        sip_at: 0.0,
         dead: None,
         water: water::WaterMesh::default(),
         sea: water::Sea::default(),

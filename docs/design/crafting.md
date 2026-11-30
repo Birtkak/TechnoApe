@@ -75,7 +75,7 @@ what comes out, and the condition it holds now (ADR 0137).
 
 | When | The ape | Needs from the world | Process |
 |---|---|---|---|
-| 0-10 min | drinks, eats what grows, picks up sticks, flint, loose stones, cuts plant fibre; makes a hand axe (flint over a loose stone) and a knife in the grid, ADR 0288 | fresh water, plants, a stream bed | the 2 x 2 grid |
+| 0-10 min | eats what grows, picks up sticks, flint, loose stones, cuts plant fibre; makes a hand axe (flint over a loose stone) and a knife in the grid, ADR 0288 | plants, a stream bed | the 2 x 2 grid |
 | 10-20 min | lights a fire before night; digs clay and builds the crucible | tinder, dry wood, a floodplain's clay | fire |
 | 20-30 min | pans copper nuggets, melts them in the crucible, casts a pick and an axe | the stream's gravel | wash, melt, cast |
 | to hour 2 | walks to tin, burns charcoal, makes bronze; a hand crank lifts water and turns a millstone | the tin vein a walk away, wood | melt (two metals), mill |

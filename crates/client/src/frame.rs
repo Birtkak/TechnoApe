@@ -582,10 +582,10 @@ impl App {
                         }
                     }
                 }
-                Recv::Msg(ToClient::Vitals { health, hunger, thirst, breath, dead, core }) => {
+                Recv::Msg(ToClient::Vitals { health, hunger, breath, dead, core }) => {
                     self.breath = breath;
                     self.core_in(core);
-                    self.vitals_in(health, hunger, thirst, dead)
+                    self.vitals_in(health, hunger, dead)
                 },
                 Recv::Msg(ToClient::Water(v)) => {
                     let mut ts = Vec::with_capacity(v.len());
@@ -843,7 +843,7 @@ impl App {
             self.world.set_block(b, m);
             self.globe.touch(b);
             fx::changed(&mut self.fx, &self.world, b, was, m);
-            if self.fx.on && BLOCKS.solid(m) && !BLOCKS.solid(was) {
+            if self.fx.on && crate::play::grows(m) && !BLOCKS.solid(was) {
                 self.grow(b, m);
             } else {
                 self.streamer.touch_block(&self.world, b);
@@ -1149,7 +1149,6 @@ impl App {
             let level = crate::hud::core_level(self.core.0 as f32 / 10.0);
             let now_true = [
                 self.inv.iter().flatten().any(|s| Some(s.item) == flint),
-                survival && self.vitals.2 < engine::vitals::MAX / 2,
                 survival && level < 2,
                 survival && level > 2,
                 // (the sun under this horizon, not `day`, which an eclipse dims too)
@@ -1387,7 +1386,7 @@ impl App {
         // the models (ADR 0047): the watcher's newest, then this frame's pieces (timed under "table")
         self.models.take(&gpu.queue, &gpu.mquads);
         // (a spectator has no hand: it holds and strikes nothing, ADR 0202)
-        let hand = (hand_shown(self.run == "play", self.hammer || self.bucket, self.f3, self.home(), self.menu) && !self.spectator && !self.third() && self.scope.is_none())
+        let hand = (hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && !self.spectator && !self.third() && self.scope.is_none())
             .then(|| self.inv.get(self.slot).copied().flatten().map(|s| engine::items::ITEMS.name(s.item).to_string()));
         let swing = engine::hand::HAND.curve(self.start.elapsed().as_secs_f64() - self.dip.tween.start);
         let now = Instant::now();
@@ -1504,7 +1503,7 @@ impl App {
         self.models.corpses = lain;
         // the tool in hand's wear, its head worn back (2026-11-28)
         self.models.held_wear = self.inv.get(self.slot).copied().flatten().and_then(crate::play::wear).map_or(0.0, |left| 1.0 - left);
-        self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| crate::models::Hand { item: n.as_deref(), swing, mouth: crate::play::mouth(self.start.elapsed().as_secs_f64(), self.ate_at, self.drink_sent.is_some()) }), &herd, &mut self.fx, &mut self.audio);
+        self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| crate::models::Hand { item: n.as_deref(), swing, mouth: crate::play::mouth(self.start.elapsed().as_secs_f64(), self.ate_at) }), &herd, &mut self.fx, &mut self.audio);
         self.models.upload(&gpu.queue, &gpu.mpieces);
         // the lamps: gathered again when they change or every 10 frames, placed and gridded every frame
         let ec = self.world.lights_rev;
@@ -1520,7 +1519,7 @@ impl App {
         // and the block in hand's, when it gives light, while the hand is there (not on the title or the death
         // screen, nor with a tool of its own up), and the other players' (their roster's hands, ADR 0117); none
         // between the bodies, in the inertial frame: lamps belong to a body
-        let held = (hand_shown(self.run == "play", self.hammer || self.bucket, false, self.home(), self.menu) && cf < self.world.bodies.len())
+        let held = (hand_shown(self.run == "play", self.hammer, false, self.home(), self.menu) && cf < self.world.bodies.len())
             .then(|| self.slot_block(self.slot))
             .flatten()
             .and_then(|m| crate::gpu::held_lamp(&self.world, BLOCKS.get(m), cf as u8, eye.pos, eye.fwd, eye.up));

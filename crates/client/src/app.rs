@@ -120,9 +120,6 @@ pub(crate) struct App {
     /// The build hammer is in hand. shortcut: a key takes it up, though items exist (ADR 0074), until the hammer
     /// is an item; the server does not yet check that a shape comes from a hammer.
     pub(crate) hammer: bool,
-    /// The bucket is in hand (ADR 0020): the dig button scoops, the place button pours, at the cell before
-    /// the aimed block (the ray passes through water to what is under it).
-    pub(crate) bucket: bool,
     pub(crate) aim: Option<(Block, Block)>,
     /// The rigid body aimed at when it is nearer than `aim`: its id, the distance, its cell hit and the one before.
     pub(crate) aim_body: Option<(u32, f64, glam::IVec3, glam::IVec3)>,
@@ -237,6 +234,11 @@ pub(crate) struct App {
     /// The inventory screen (ADR 0075): the stack lifted (holder, slot, how many), creative's tab, search and
     /// scroll, and whether shift is held.
     pub(crate) lifted: Option<(engine::items::Holder, u16, u16)>,
+    /// A press with a stack lifted, held: the right button's, and the slots the pointer went over since, the first
+    /// the one pressed on (2026-11-30: a drag spreads, a release on that one slot puts as a click did).
+    pub(crate) inv_drag: Option<(bool, Vec<(engine::items::Holder, u16)>)>,
+    /// The slot a stack was last lifted from and when, for a double-click's gather.
+    pub(crate) lift_at: Option<(engine::items::Holder, u16, std::time::Instant)>,
     pub(crate) inv_tab: usize,
     pub(crate) inv_query: String,
     pub(crate) inv_scroll: usize,
@@ -281,21 +283,16 @@ pub(crate) struct App {
     pub(crate) burning: crate::fx::Burning,
     /// Health and hunger as the server last told them (ADR 0040), the lowest health seen, when each last fell
     /// and from what (the lost cells flash), and how this player died while it is dead.
-    pub(crate) vitals: (u8, u8, u8),
+    pub(crate) vitals: (u8, u8),
     pub(crate) health_min: u8,
     /// The breath as the server last sent it: 20 while breathing, less under water, buried or over the air.
     pub(crate) breath: u8,
     /// The core body temperature as the server last sent it, tenths of a degree C (ADR 0296), and when its level
     /// (`hud::core_level`) last changed, for the sign's flash.
     pub(crate) core: (i16, Option<Instant>),
-    pub(crate) flash: [(Instant, u8); 3],
-    /// The water cell the use button drinks from, as the server was last told (`ToServer::Drink`), and
-    /// whether the use button is held to drink.
-    pub(crate) drink_sent: Option<Block>,
-    pub(crate) drinking: bool,
-    /// The clock when food was last eaten, and when the next sip is heard while drinking (bugs/2026-11-29_08-19-37).
+    pub(crate) flash: [(Instant, u8); 2],
+    /// The clock when food was last eaten (bugs/2026-11-29_08-19-37).
     pub(crate) ate_at: f64,
-    pub(crate) sip_at: f64,
     pub(crate) dead: Option<String>,
     /// The mesh of the tiles that hold stored water, and how many of its quads the GPU has.
     pub(crate) water: water::WaterMesh,

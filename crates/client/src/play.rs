@@ -197,7 +197,7 @@ impl App {
     pub(crate) fn sensed_at_end(&self) -> (Option<engine::world::Felt>, Option<Looked>) {
         let Some((pos, fwd)) = self.sensed.eye.filter(|_| !self.world.bodies.is_empty()) else { return (None, None) };
         let live = self.air.filter(|_| self.world.frame_at(pos) == 0).map(|a| a.temp as f64);
-        let thing = self.thing_aimed(pos, fwd).filter(|(_, th)| !self.bucket && self.fits(th));
+        let thing = self.thing_aimed(pos, fwd).filter(|(_, th)| self.fits(th));
         (Some(self.world.felt(pos, live)), thing.map(|(b, th)| thing_looked(b, &th)).or_else(|| edit::look(&self.world, pos, fwd, AIM_REACH).map(|l| looked(&self.world, l, live))))
     }
 }
@@ -393,8 +393,8 @@ fn the_playtest_rows_are_the_sky_s_eclipses_and_every_phase() {
 }
 
 /// Whether press `a` acts on the aimed thing (ADR 0144, ADR 0147): the dig button whatever is in hand
-/// (a plant is cut), the place button only on a pick-up and with the hand empty, so a place, a strike, a drink or
-/// a window keeps its button.
+/// (a plant is cut), the place button only on a pick-up and with the hand empty, so a place, a strike or a window
+/// keeps its button.
 pub(crate) fn on_thing(a: &str, aimed: bool, plant: bool, hand_empty: bool) -> bool {
     aimed && (a == "L" || a == "R" && hand_empty && !plant)
 }
@@ -405,6 +405,52 @@ pub(crate) fn on_thing(a: &str, aimed: bool, plant: bool, hand_empty: bool) -> b
 pub(crate) fn picks_with(held: Option<engine::items::Stack>) -> bool {
     // (a bucket, empty or full, keeps its click for the water: the review of ADR 0288)
     held.is_none_or(|s| BLOCKS.get(s.item).is_none() && engine::items::ITEMS.get(s.item).is_none_or(|d| d.melts.is_none() && d.full.is_none()))
+}
+
+/// A placed block grows into place as a cube (ADR 0031) only when it is drawn as one: a plant or a model is
+/// shown by its own shape at once (bugs/2026-11-29_15-23-21: a planted sprout filled its cell for a second).
+pub(crate) fn grows(m: u16) -> bool {
+    BLOCKS.get(m).is_some_and(|d| d.solid && d.model.is_none())
+}
+
+/// How many of the stack in hand Q drops (bugs/2026-11-29_15-07-59): one, or with Sprint's key (Ctrl) held the whole
+/// stack; nothing in hand, dead, or out in free flight (where Q rolls) none.
+pub(crate) fn drops(held: Option<engine::items::Stack>, all: bool, free: bool) -> u16 {
+    match held {
+        Some(st) if !free => if all { st.n } else { 1 },
+        _ => 0,
+    }
+}
+
+#[test]
+fn q_drops_one_and_ctrl_q_the_stack() {
+    let st = Some(engine::items::Stack::new(engine::items::ITEMS.named("flint").unwrap(), 5));
+    assert_eq!((drops(st, false, false), drops(st, true, false)), (1, 5));
+    assert_eq!((drops(None, false, false), drops(st, false, true)), (0, 0), "nothing in hand; free flight rolls");
+}
+
+/// What the place button puts down as a pile before the aim (bugs/2026-11-26_14-45-48: a loose stone, a stick): a
+/// thing that is no block, no tool, no food and no crop's seed (bugs/2026-11-29_15-24-53: those are eaten or planted).
+pub(crate) fn puts_down(st: engine::items::Stack) -> bool {
+    let food = engine::items::ITEMS.get(st.item).is_some_and(|d| d.feeds > 0 || d.crop.is_some());
+    BLOCKS.get(st.item).is_none() && engine::items::tool(Some(st)).is_none() && !food
+}
+
+#[test]
+fn food_and_seeds_are_not_put_down() {
+    let st = |n: &str| engine::items::Stack::new(engine::items::ITEMS.named(n).unwrap(), 1);
+    assert!(puts_down(st("loose stone")) && puts_down(st("stick")) && puts_down(st("flint")));
+    assert!(!puts_down(st("granite")) && !puts_down(st("flint axe")));
+    // bugs/2026-11-29_15-24-53: "u shouldnt lay down things like potatoes on the ground"
+    for n in ["potato", "carrot", "berries", "raw meat", "cooked meat"] {
+        assert!(!puts_down(st(n)), "{n}");
+    }
+}
+
+#[test]
+fn only_a_cube_grows_into_place() {
+    assert!(grows(BLOCKS.id("granite")) && grows(BLOCKS.id("oak log")));
+    assert!(!grows(BLOCKS.id("carrot sprout")) && !grows(BLOCKS.id("chest")) && !grows(AIR));
 }
 
 #[test]
@@ -427,71 +473,60 @@ pub(crate) fn pick_step(picking: Option<(Block, f64)>, aim: Option<Block>, hand_
     }
 }
 
-/// Seconds food is held at the mouth when eaten, and between the gulps heard while drinking.
+/// Seconds food is held at the mouth when eaten.
 pub(crate) const EAT_S: f64 = 0.9;
-pub(crate) const SIP_S: f64 = 0.55;
 
 /// How far the hand is lifted to the mouth (0 not, 1 there) at clock `now`: food eaten at `ate_at` rises in a
-/// fifth of EAT_S, is chewed and comes down in the last fifth; drinking holds it there, nodding with the gulps.
-pub(crate) fn mouth(now: f64, ate_at: f64, drinking: bool) -> f32 {
+/// fifth of EAT_S, is chewed and comes down in the last fifth.
+pub(crate) fn mouth(now: f64, ate_at: f64) -> f32 {
     let t = (now - ate_at) / EAT_S;
-    let e = if drinking { 1.0 } else if (0.0..=1.0).contains(&t) { (t / 0.2).min((1.0 - t) / 0.2).min(1.0) } else { 0.0 };
+    let e = if (0.0..=1.0).contains(&t) { (t / 0.2).min((1.0 - t) / 0.2).min(1.0) } else { 0.0 };
     (e * (1.0 + 0.08 * (now * 15.0).sin())) as f32
 }
 
 #[test]
-fn the_hand_goes_to_the_mouth_while_eating_or_drinking_and_comes_back() {
-    let at = |now: f64| mouth(now, 10.0, false);
+fn the_hand_goes_to_the_mouth_while_eating_and_comes_back() {
+    let at = |now: f64| mouth(now, 10.0);
     assert_eq!((at(9.9), at(10.0), at(10.0 + EAT_S + 0.01)), (0.0, 0.0, 0.0), "not before, from rest, back after");
     assert!(at(10.0 + EAT_S * 0.5) > 0.9, "at the mouth half way");
     assert!(at(10.0 + EAT_S * 0.1) < at(10.0 + EAT_S * 0.3), "rising");
-    assert!(mouth(50.0, f64::NEG_INFINITY, true) > 0.9, "drinking holds it there");
-    assert_eq!(mouth(50.0, f64::NEG_INFINITY, false), 0.0);
+    assert_eq!(mouth(50.0, f64::NEG_INFINITY), 0.0);
 }
 
-/// What a menu opening (`m`, the book's J or the inventory's Tab among them) does to the place button's holds:
-/// a pick-up held and a drink held let go, since their button's release is not seen while a menu is open (the
-/// review of draft journal-book: a thing was taken with the book open, a drink ran on after it closed). The
-/// message that tells the server the drink ended, if one was sent.
-pub(crate) fn let_go(m: Option<Menu>, picking: &mut Option<(Block, f64)>, drinking: &mut bool, drink_sent: &mut Option<Block>) -> Option<ToServer> {
-    m?;
-    (*picking, *drinking) = (None, false);
-    drink_sent.take().map(|_| ToServer::Drink(None))
-}
-
-#[test]
-fn a_menu_opening_lets_go_of_a_held_pick_up_and_drink() {
-    let b = Block { body: 0, face: 2, pos: glam::IVec3::new(1, 2, 3) };
-    for m in [Menu::Book, Menu::Inventory] {
-        let (mut picking, mut drinking, mut sent) = (Some((b, 1.0)), true, Some(b));
-        assert_eq!(let_go(Some(m), &mut picking, &mut drinking, &mut sent), Some(ToServer::Drink(None)), "{m:?}: the server told");
-        assert_eq!((picking, drinking, sent), (None, false, None), "{m:?}: both let go");
-        // nothing held, nothing said; a held pick-up after its menu closed (none opening) is kept
-        assert_eq!(let_go(Some(m), &mut picking, &mut drinking, &mut sent), None);
-        let mut picking = Some((b, 1.0));
-        assert_eq!((let_go(None, &mut picking, &mut drinking, &mut sent), picking), (None, Some((b, 1.0))));
+/// What a menu opening (`m`, the book's J or the inventory's Tab among them) does to the place button's hold: a
+/// pick-up held lets go, since its button's release is not seen while a menu is open (the review of draft
+/// journal-book: a thing was taken with the book open).
+pub(crate) fn let_go(m: Option<Menu>, picking: &mut Option<(Block, f64)>) {
+    if m.is_some() {
+        *picking = None;
     }
 }
 
-/// Whether the place button drinks (ADR 0145): on water in reach with nothing in hand (`drink_target`), unless a
-/// pick-up is aimed at, which wins (`on_thing`): a thing lying in or by the water is picked up, not drunk past.
-pub(crate) fn drinks(thing_aimed: bool, water: bool) -> bool {
-    water && !thing_aimed
+#[test]
+fn a_menu_opening_lets_go_of_a_held_pick_up() {
+    let b = Block { body: 0, face: 2, pos: glam::IVec3::new(1, 2, 3) };
+    for m in [Menu::Book, Menu::Inventory] {
+        let mut picking = Some((b, 1.0));
+        let_go(Some(m), &mut picking);
+        assert_eq!(picking, None, "{m:?}: let go");
+        // a held pick-up after its menu closed (none opening) is kept
+        let mut picking = Some((b, 1.0));
+        let_go(None, &mut picking);
+        assert_eq!(picking, Some((b, 1.0)));
+    }
 }
 
-/// Whether the place button claims the aimed bed (draft death's cost): only when no window (checked before),
-/// no pick-up and no drink takes the press, so a thing lying on a bed or water before leaves keeps its button.
-pub(crate) fn claims(thing_aimed: bool, water: bool, bed: bool) -> bool {
-    bed && !thing_aimed && !water
+/// Whether the place button claims the aimed bed (draft death's cost): only when no window (checked before) and
+/// no pick-up takes the press, so a thing lying on a bed before leaves keeps its button.
+pub(crate) fn claims(thing_aimed: bool, bed: bool) -> bool {
+    bed && !thing_aimed
 }
 
 #[test]
-fn a_bed_is_claimed_only_when_no_pick_up_or_drink_takes_the_button() {
-    assert!(!claims(true, false, true), "a thing lying on the bed is picked up");
-    assert!(!claims(false, true, true), "water before the leaves is drunk");
-    assert!(claims(false, false, true) && !claims(false, false, false));
-    // and the pick-up and the drink still have it
-    assert!(on_thing("R", true, false, true) && drinks(false, true));
+fn a_bed_is_claimed_only_when_no_pick_up_takes_the_button() {
+    assert!(!claims(true, true), "a thing lying on the bed is picked up");
+    assert!(claims(false, true) && !claims(false, false));
+    assert!(on_thing("R", true, false, true), "and the pick-up still has it");
 }
 
 /// The dev telescope (bugs/2026-11-29_15-30-09, docs/design/telescope.md; the developer's calls of 2026-11-30): `reach`
@@ -597,14 +632,6 @@ fn the_third_person_camera_sits_behind_or_ahead_and_stops_at_a_block() {
 }
 
 #[test]
-fn a_pick_up_in_the_water_wins_over_drinking() {
-    // aimed at a thing lying in the water with the hand empty: the pick-up, not the drink
-    assert!(on_thing("R", true, false, true) && !drinks(true, true));
-    assert!(drinks(false, true) && !on_thing("R", false, false, true), "no thing: the drink");
-    assert!(!drinks(false, false));
-}
-
-#[test]
 fn a_held_place_button_picks_a_thing_up_once_with_the_hand_empty() {
     let b = Block { body: 0, face: 2, pos: IVec3::new(5, 6, 7) };
     let other = Block { pos: IVec3::new(6, 6, 7), ..b };
@@ -639,7 +666,7 @@ impl App {
     /// m:dx:dy turns the look.
     pub(crate) fn act(&mut self, a: &str) {
         match a {
-            // a spectator acts on nothing and always flies (ADR 0202): no dig, place, pick-up, use or drink, no landing
+            // a spectator acts on nothing and always flies (ADR 0202): no dig, place, pick-up or use, no landing
             "L" | "R" | "fly" if self.spectator => {}
             // a rigid body aimed at (bugs/2026-11-26_14-51-04): the dig button breaks its block, the place button
             // puts the block in hand on it; the server judges both and sends the body again
@@ -654,14 +681,17 @@ impl App {
                 }
             }
             // a block with a window (a workbench, ADR 0140): the place button uses it, whatever is in
-            // hand, before a pick-up, a drink, a pour, a strike or a place against it
+            // hand, before a pick-up, a pour, a strike or a place against it
             // a fire tool on a furnace lights it (ADR 0283), before its window opens
             "R" if self.kindle_target().is_some() => self.strike(),
             // a hoe on dirt or grass tills it, a potato or a carrot on farmland plants it (simple farming)
             "R" if self.farm_target().is_some() => self.strike(),
             "R" if self.use_target().is_some() => self.use_block(),
             // an animal aimed at: the dig button hits it (ADR 0211); the server judges reach and the wait
-            "L" if self.aim_animal.is_some() => self.link.send(ToServer::Hit(self.aim_animal.unwrap())),
+            "L" if self.aim_animal.is_some() => {
+                self.link.send(ToServer::Hit(self.aim_animal.unwrap()));
+                self.swung(self.start.elapsed().as_secs_f64());
+            }
             // a pick-up aimed at by its own faces (ADR 0144): the dig button takes it at once (it has
             // no dig rule), the place button held `PICK_HOLD` with no block in hand picks it up (`picks_with`)
             "L" | "R" if on_thing(a, self.aim_thing.is_some(), self.aim_plant(), self.hand_picks()) => {
@@ -672,18 +702,9 @@ impl App {
                     self.picking = Some((b, self.start.elapsed().as_secs_f64()));
                 }
             }
-            // the place button with nothing in hand on water drinks while held (ADR 0145)
-            "R" if drinks(self.aim_thing.is_some() && !self.aim_plant(), self.drink_target().is_some()) => self.drinking = true,
             // a sleeping place claimed (draft death's cost): last of the uses, the server answers in chat
-            "R" if claims(self.aim_thing.is_some() && !self.aim_plant(), self.drink_target().is_some(), self.bed_target().is_some()) => {
+            "R" if claims(self.aim_thing.is_some() && !self.aim_plant(), self.bed_target().is_some()) => {
                 self.link.send(ToServer::Use(self.bed_target().unwrap()));
-            }
-            "r" if self.drinking => self.drinking = false,
-            // a full water pouch in hand drinks from it (bugs/2026-11-29_08-24-27), its mouth and gulp as a meal's
-            "R" if !self.creative && self.inv.get(self.slot).copied().flatten().is_some_and(|s| engine::items::ITEMS.drunk_from(s.item).is_some() || engine::items::ITEMS.get(s.item).is_some_and(|d| d.quenches > 0)) => {
-                self.link.send(ToServer::Eat);
-                self.ate_at = self.start.elapsed().as_secs_f64();
-                self.audio.play("drink", None, 1.0, 1.0, false);
             }
             // a food in hand: the place button eats one (ADR 0210); the server says whether it was
             "R" if self.food_in_hand() => {
@@ -692,15 +713,10 @@ impl App {
                 self.ate_at = self.start.elapsed().as_secs_f64();
                 self.audio.play("eat", None, 1.0, 1.0, false);
             }
-            "L" | "R" if self.bucket => {
-                if let Some((_, before)) = self.aim {
-                    // its own seq, as every message its own `Done` answers (a shared one is cleared by another's)
-                    self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: before, fill: a == "L" });
-                }
-            }
             // a bucket in hand (ADR 0217): the place button takes a block of the fluid aimed at into an
-            // empty one, or pours a full one out before the face aimed at; the server judges both
-            "R" if !self.creative && self.bucket_in_hand().is_some() => {
+            // empty one, or pours a full one out before the face aimed at; the server judges both. In creative
+            // too: else it fell through to being put down as a pile (bugs/2026-11-29_15-13-57)
+            "R" if self.bucket_in_hand().is_some() => {
                 if let Some((_, before)) = self.aim {
                     let fill = self.bucket_in_hand() == Some(true);
                     self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: before, fill });
@@ -717,7 +733,7 @@ impl App {
             }
             // creative's bare hands (bugs/2026-11-25_20-01-46): a block goes or comes at the press, and again every
             // CREATIVE_REPEAT_S while held, with no held ghost; the hammer keeps its drag
-            "L" | "R" if self.creative && !self.hammer && !self.bucket => {
+            "L" | "R" if self.creative && !self.hammer => {
                 let dig = a == "L";
                 self.creative_hit(dig);
                 self.repeat = Some((dig, self.start.elapsed().as_secs_f64() + CREATIVE_REPEAT_S));
@@ -726,6 +742,9 @@ impl App {
                 let dig = a == "L";
                 if let Some(at) = self.aim.map(|(hit, before)| self.anchor(hit, before, dig)) {
                     self.held = Some((dig, at, at));
+                } else if dig {
+                    // a swing at the air (bugs/2026-11-29_15-07-10): every left click is seen
+                    self.swung(self.start.elapsed().as_secs_f64());
                 }
             }
             "l" | "r" => {
@@ -865,8 +884,17 @@ impl App {
             }
             "fly" if self.creative => self.flying = !self.flying,
             "fly" => self.note("flying is creative's: /playmode creative".into()),
-            "h" => (self.hammer, self.bucket) = (!self.hammer, false),
-            "v" => (self.bucket, self.hammer) = (!self.bucket, false),
+            // Q drops one of the stack in hand on the ground, Ctrl+Q all of it (bugs/2026-11-29_15-07-59), as the
+            // inventory's throw; `dropall` all of it by script
+            "drop" | "dropall" if self.dead.is_none() && !self.spectator => {
+                let all = a == "dropall" || self.settings.held(&self.keys, Act::Sprint);
+                let n = drops(self.inv.get(self.slot).copied().flatten(), all, phys::free(&self.world, &self.me, self.flying));
+                if n > 0 {
+                    self.send_items((engine::items::Holder::Ape, self.slot as u16), (engine::items::Holder::Ground, 0), n);
+                    self.swung(self.start.elapsed().as_secs_f64());
+                }
+            }
+            "h" => self.hammer = !self.hammer,
             // the chat and the bug report (ADR 0023): t opens the chat, / opens it on a command, type:x writes,
             // back takes a character, enter sends or saves, cancel closes; say:x sends a line at once
             "t" | "/" if !self.texting() => {
@@ -921,8 +949,8 @@ impl App {
                 }
             }
             "pick" if self.menu.is_none() => self.pick_block(),
-            "sclick" if self.menu == Some(Menu::Inventory) => self.inv_click(false, true),
-            "rclick" if self.menu == Some(Menu::Inventory) => self.inv_click(true, false),
+            "sclick" if self.menu == Some(Menu::Inventory) => self.inv_tap(false, true),
+            "rclick" if self.menu == Some(Menu::Inventory) => self.inv_tap(true, false),
             // the recipe viewer by script (ADR 0140, JEI's since 2026-11-26): view:<item> shows its recipes,
             // uses:<item> its uses, turn:1 / turn:-1 the next card or the one before, viewback goes back; fill presses Fill
             a if (a.starts_with("view:") || a.starts_with("uses:")) && self.menu == Some(Menu::Inventory) => {
@@ -946,13 +974,27 @@ impl App {
                 self.lack.clear();
             }
             "fill" if self.menu == Some(Menu::Inventory) => self.fill(),
+            "sort" if self.menu == Some(Menu::Inventory) => self.sort_pack(),
+            // a held press by script (2026-11-30): point_slot:k puts the pointer on the ape's slot k (a held press
+            // drags over it), press presses the left button there, rpress the right, release lets go
+            a if a.starts_with("point_slot:") && self.menu == Some(Menu::Inventory) => {
+                let l = self.inv_layout();
+                if let Some(b) = a[11..].parse::<u16>().ok().and_then(|k| l.spots.iter().find(|s| (s.0, s.1) == (engine::items::Holder::Ape, k))) {
+                    self.pointer = ((b.2[0] + 8.0) * l.k, (b.2[1] + 8.0) * l.k);
+                    self.inv_drag_over();
+                }
+            }
+            a if a.starts_with("swap:") && self.menu == Some(Menu::Inventory) => self.swap_hotbar(a[5..].parse().unwrap_or(9)),
+            "press" | "rpress" if self.menu == Some(Menu::Inventory) => self.inv_click(a == "rpress", false),
+            "release" => self.inv_release(),
+            "stack" if self.menu == Some(Menu::Inventory) => self.quick_stack(),
             // a furnace by script (ADR 0141): sslot:k shift-clicks the ape's slot k (into the furnace open),
             // cast:<name> chooses its cast as a click on it does
             a if a.starts_with("sslot:") && self.menu == Some(Menu::Inventory) => {
                 let l = self.inv_layout();
                 if let Some(b) = a[6..].parse::<u16>().ok().and_then(|k| l.spots.iter().find(|s| (s.0, s.1) == (engine::items::Holder::Ape, k))) {
                     self.pointer = ((b.2[0] + 8.0) * l.k, (b.2[1] + 8.0) * l.k);
-                    self.inv_click(false, true);
+                    self.inv_tap(false, true);
                 }
             }
             a if a.starts_with("cast:") => {
@@ -1045,6 +1087,7 @@ impl App {
             // lclick: a left click at the pointer in the menu, let go at once (a slider jumps there)
             "lclick" => {
                 self.menu_click(false);
+                self.inv_release();
                 if self.drag.take().is_some() | std::mem::take(&mut self.dock_drag) {
                     self.save_settings();
                 }
@@ -1348,7 +1391,7 @@ impl App {
 
     /// The server's health and hunger for this player (ADR 0040): a drop flashes and health's is heard;
     /// death opens the death screen, the respawn closes it.
-    pub(crate) fn vitals_in(&mut self, health: u8, hunger: u8, thirst: u8, dead: Option<String>) {
+    pub(crate) fn vitals_in(&mut self, health: u8, hunger: u8, dead: Option<String>) {
         let now = Instant::now();
         if health < self.vitals.0 {
             self.flash[0] = (now, self.vitals.0);
@@ -1357,14 +1400,11 @@ impl App {
         if hunger < self.vitals.1 {
             self.flash[1] = (now, self.vitals.1);
         }
-        if thirst < self.vitals.2 {
-            self.flash[2] = (now, self.vitals.2);
-        }
-        (self.vitals, self.health_min) = ((health, hunger, thirst), self.health_min.min(health));
+        (self.vitals, self.health_min) = ((health, hunger), self.health_min.min(health));
         match dead {
             Some(cause) if self.dead.is_none() => {
                 eprintln!("[technoape] {cause}");
-                (self.dead, self.flying, self.drinking) = (Some(cause), false, false);
+                (self.dead, self.flying) = (Some(cause), false);
                 self.set_menu(Some(Menu::Dead));
             }
             None if self.dead.is_some() => {
@@ -1562,7 +1602,7 @@ impl App {
         };
         let felt = self.sensed.felt.map_or("not yet".into(), |f| format!("{:.1} °C: the air {:.1} °C, mean radiant {:.1} °C", f.temp, f.air, f.mrt));
         let (yaw, pitch) = stand_angles(w.up_at(pos), fwd);
-        let tool = if self.bucket { "bucket" } else if self.hammer { "build hammer" } else { "hands" };
+        let tool = if self.hammer { "build hammer" } else { "hands" };
         let tool = if self.flying { format!("{tool}, flying {:.0} m/s", self.fly_speed) } else { tool.to_string() };
         let block = self.slot_block(self.slot).and_then(|m| BLOCKS.get(m)).map_or("-", |d| d.name.as_str());
         let d = &self.drawn;
@@ -1699,9 +1739,9 @@ impl App {
                 "Player",
                 {
                     // ADR 0040: points of 20, two to a segment; creative has neither
-                    let (hp, food, drink) = self.vitals;
+                    let (hp, food) = self.vitals;
                     let of = |v: u8, low: bool| if self.creative { ("none in creative".to_string(), 0) } else { (format!("{v} of 20"), if v == 0 { 3 } else if low { 2 } else { 1 }) };
-                    let ((h, ht), (f, ft), (d, dt)) = (of(hp, hp <= 4), of(food, food <= 4), of(drink, drink <= 4));
+                    let ((h, ht), (f, ft)) = (of(hp, hp <= 4), of(food, food <= 4));
                     let h = match &self.dead {
                         Some(c) => format!("dead: {c}"),
                         None if !self.creative => format!("{h}, lowest {}", self.health_min),
@@ -1711,7 +1751,6 @@ impl App {
                         ("Mode", if self.spectator { "spectator" } else if self.creative { "creative" } else { "survival" }.into(), 0),
                         ("Health", h, ht),
                         ("Hunger", f, ft),
-                        ("Thirst", d, dt),
                         ("Breath", format!("{} of 20", self.breath), if self.breath == 0 { 3 } else if self.breath < 20 { 2 } else { 0 }),
                         ("Tool", tool, 0),
                         ("Slot", format!("{}: {block}", self.slot + 1), 0),
@@ -1843,12 +1882,12 @@ impl App {
     /// No hammer, no bucket and nothing to place in the hotbar slot in hand: the place button takes a pick-up
     /// (`picks_with`).
     pub(crate) fn hand_picks(&self) -> bool {
-        !self.hammer && !self.bucket && picks_with(self.inv.get(self.slot).copied().flatten())
+        !self.hammer && picks_with(self.inv.get(self.slot).copied().flatten())
     }
 
     /// Nothing in the hotbar slot in hand, no hammer and no bucket (ADR 0144).
     pub(crate) fn hand_empty(&self) -> bool {
-        !self.hammer && !self.bucket && self.inv.get(self.slot).copied().flatten().is_none()
+        !self.hammer && self.inv.get(self.slot).copied().flatten().is_none()
     }
 
     /// Whether all that taking or cutting `th` gives fits in the slots (ADR 0082, ADR 0147): else a click
@@ -1907,7 +1946,7 @@ impl App {
     /// Each frame: creative's button held goes on digging or placing once a CREATIVE_REPEAT_S (`repeat`).
     pub(crate) fn creative_repeat(&mut self, now: f64) {
         // a menu, the chat or a change of mode or tool lets go (its release may never come)
-        if !self.creative || self.hammer || self.bucket || self.menu.is_some() || self.texting() {
+        if !self.creative || self.hammer || self.menu.is_some() || self.texting() {
             self.repeat = None;
         }
         if let Some((dig, at)) = self.repeat.filter(|r| now >= r.1) {
@@ -1936,14 +1975,6 @@ impl App {
         self.inv.get(k).copied().flatten().map(|s| s.item).filter(|&m| m != AIR && BLOCKS.get(m).is_some())
     }
 
-    /// The water cell the place button drinks from (ADR 0145): in survival, alive, no bucket and
-    /// nothing at all in hand (a knapping stone or a tool strikes instead), the cell before the aimed block under
-    /// water and within `items::BENCH_REACH`, as the server's rule (which also refuses the sea's: salt).
-    pub(crate) fn drink_target(&self) -> Option<Block> {
-        let (_, before) = self.aim.filter(|_| !self.creative && self.dead.is_none() && self.hand_empty())?;
-        let c = self.world.block_centre(before);
-        (c.distance(self.me.pos) <= engine::items::BENCH_REACH && self.world.water_surface(c).is_some()).then_some(before)
-    }
 
     /// The tool in hand, in survival (ADR 0110): what a dig's time comes from, as the server's does.
     pub(crate) fn hand_tool(&self) -> Option<&'static engine::items::Tool> {
@@ -1970,7 +2001,7 @@ impl App {
     /// Whether the hand holds a food (an item whose row `feeds`, ADR 0210), in survival.
     pub(crate) fn food_in_hand(&self) -> bool {
         let st = self.inv.get(self.slot).copied().flatten();
-        !self.creative && !self.hammer && !self.bucket && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0)
+        !self.creative && !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0)
     }
 
     /// The air cell before the aim, within `items::PILE_REACH`, where the thing in hand is put down: one that is no
@@ -1978,7 +2009,7 @@ impl App {
     pub(crate) fn put_down_target(&self) -> Option<Block> {
         let st = self.inv.get(self.slot).copied().flatten()?;
         let (_, before) = self.aim?;
-        let thing = self.slot_block(self.slot).is_none() && engine::items::tool(Some(st)).is_none() && !self.hammer && !self.bucket;
+        let thing = puts_down(st) && !self.hammer;
         (thing && self.world.block_centre(before).distance(self.me.pos) <= engine::items::PILE_REACH).then_some(before)
     }
 
@@ -1994,7 +2025,7 @@ impl App {
     /// farmland is planted, aimed elsewhere eaten.
     pub(crate) fn farm_target(&self) -> Option<Block> {
         let st = self.inv.get(self.slot).copied().flatten()?;
-        let (hit, _) = self.aim.filter(|_| !self.hammer && !self.bucket && self.dead.is_none())?;
+        let (hit, _) = self.aim.filter(|_| !self.hammer && self.dead.is_none())?;
         let m = self.world.block(hit);
         let fits = if engine::items::tool(Some(st)).is_some_and(|t| t.tills()) {
             engine::farm::tillable(m)
@@ -2010,7 +2041,7 @@ impl App {
     /// burning (`World::fires`), and a tinder in the pack or in its fuel slot as last seen. Else the place button opens
     /// its window as with anything else in hand.
     pub(crate) fn kindle_target(&self) -> Option<Block> {
-        let (hit, _) = self.aim.filter(|_| !self.hammer && !self.bucket && self.dead.is_none())?;
+        let (hit, _) = self.aim.filter(|_| !self.hammer && self.dead.is_none())?;
         let near = self.world.block_centre(hit).distance(self.me.pos) <= engine::items::BENCH_REACH;
         let drill = engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.kindles());
         let tinder = engine::items::ITEMS.named(engine::items::TINDER)?;
@@ -2097,7 +2128,7 @@ impl App {
         if let Some(&(b, was)) = olds.first() {
             self.heard(b, was, self.world.block(b), true);
         }
-        if self.fx.on && !dig && cells.len() == 1 {
+        if self.fx.on && !dig && cells.len() == 1 && grows(m) {
             // the effect draws it this frame, so the click shows at once
             self.grow(cells[0], m);
             self.shown.push((0, 0.0));
@@ -2163,17 +2194,6 @@ impl App {
             self.link.send(ToServer::Hand(self.slot as u8));
             self.hand_sent = Some(self.slot);
         }
-        // the drink held, on the cell aimed at now: the server is told when that changes
-        let drink = self.drink_target().filter(|_| self.drinking);
-        if drink != self.drink_sent {
-            self.link.send(ToServer::Drink(drink));
-            self.drink_sent = drink;
-        }
-        // a gulp heard every SIP_S while drinking
-        if self.drink_sent.is_some() && now >= self.sip_at {
-            self.audio.play("drink", None, 1.0, 1.0, false);
-            self.sip_at = now + SIP_S;
-        }
         if std::mem::take(&mut self.dig_again) {
             if let Some((hit, before)) = self.aim {
                 let a = self.anchor(hit, before, true);
@@ -2194,6 +2214,16 @@ impl App {
             _ => None,
         };
         if self.hold.on(want, now) {
+            // the Pick the tool setting (2026-11-30): each new shape a held dig takes (the next block of a held
+            // dig too) puts the hotbar's fastest tool for it in hand, told before the dig; a slot chosen while the
+            // same shape is dug stays
+            if let Some(s) = want.as_ref().filter(|_| self.settings.on(S::AutoTool)) {
+                self.slot = engine::items::best_tool(&self.inv, self.slot, |t| edit::dig_time_with(&self.world, s, t));
+                if self.hand_sent != Some(self.slot) {
+                    self.link.send(ToServer::Hand(self.slot as u8));
+                    self.hand_sent = Some(self.slot);
+                }
+            }
             self.link.send(ToServer::Dig(want));
             self.dig_hit = now - HIT_S;
         }
@@ -2366,7 +2396,7 @@ impl App {
         // only one a click would take (not with the bucket, not when it does not fit, not one being taken): else
         // the click, and the outline, are the block's behind it
         let thing = self.thing_aimed(p.pos, p.fwd);
-        self.aim_thing = thing.filter(|(b, th)| !self.bucket && self.taking.is_none_or(|k| k.0 != *b) && self.fits(th));
+        self.aim_thing = thing.filter(|(b, th)| self.taking.is_none_or(|k| k.0 != *b) && self.fits(th));
         // the place button held on one pick-up picks it up; looking off it lets go
         let (picking, take) = pick_step(self.picking, self.aim_thing.map(|a| a.0), self.hand_picks(), self.start.elapsed().as_secs_f64());
         self.picking = picking;
@@ -2607,7 +2637,7 @@ impl App {
         // the block in hand, large at the lower right, on its tracks (ADR 0031): the dip when it digs or places,
         // a bob with the steps
         if !title {
-            if let (Some(d), false) = (self.slot_block(self.slot).and_then(|m| BLOCKS.get(m)), self.hammer || self.bucket || self.f3 || self.spectator || self.third() || lw < 1100.0) {
+            if let (Some(d), false) = (self.slot_block(self.slot).and_then(|m| BLOCKS.get(m)), self.hammer || self.f3 || self.spectator || self.third() || lw < 1100.0) {
                 let [dx, dy] = self.dip.at(self.start.elapsed().as_secs_f64());
                 let pace = if self.me.on_ground { (self.me.vel.length() / 4.0).min(1.0) as f32 } else { 0.0 };
                 let [bx, by] = BOB.at(self.walked).map(|v| v * pace);
@@ -2737,7 +2767,6 @@ impl App {
         // shortcut: the tool and mode as words in the window title, until the HUD has text
         let block = self.slot_block(self.slot).and_then(|m| BLOCKS.get(m)).map_or("-".to_string(), |d| d.name.clone());
         let tool = match (self.hammer, self.tool.kind) {
-            _ if self.bucket => format!("bucket {}%", self.bucket_water as i64 * 100 / engine::liquid::U),
             (false, _) => "hands".to_string(),
             (true, Kind::Box) => "build hammer: box".to_string(),
             (true, k) => format!("build hammer: {} {} high", format!("{k:?}").to_lowercase(), self.tool.height),
