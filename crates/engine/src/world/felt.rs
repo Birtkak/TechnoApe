@@ -61,6 +61,21 @@ impl Dust {
     }
 }
 
+/// A column as the felt temperature's rays read it, kept for a march: its ground's height (`World::column_height`) and,
+/// once a ray asks, its generated water and other fluids (`Ground::generated`, `generated_other`).
+struct Column {
+    h: f64,
+    gen: Option<((i64, i64), Vec<(i64, i64, i64, u8)>)>,
+}
+
+/// What a cell is to a felt temperature's ray (`World::seen`).
+#[derive(Clone, Copy)]
+enum Seen {
+    Glow(f64, f64),
+    Wall,
+    Through,
+}
+
 /// The temperature felt at a point, C: the air there, the mean radiant temperature, and the operative temperature
 /// of the two (`operative`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -156,8 +171,10 @@ impl World {
         let g = self.ground();
         let rows = crate::fluids::FLUIDS.now();
         let start = r.probes;
+        // each column's ground and generated fluid, worked out once a call: the rays cross the same columns
+        let mut seen = FxMap::default();
         while r.done < RAYS && (r.probes - start).saturating_add(RAY_CELLS) <= budget {
-            if let Some((t, eps)) = self.ray(&g, rows, p, ray_dir(r.done), &mut r.probes) {
+            if let Some((t, eps)) = self.ray(&g, rows, p, ray_dir(r.done), &mut r.probes, Some(&mut seen)) {
                 r.eps += eps;
                 r.eps_t4 += eps * (t + 273.15).powi(4);
             }
@@ -171,7 +188,7 @@ impl World {
     /// glass, leaves and plants let it through.
     /// shortcut: a wall blocks all radiant heat and passes none by conduction, until blocks' rows carry conductivity,
     /// heat capacity and emissivity.
-    fn ray(&self, g: &Solid<'_>, rows: &crate::fluids::Fluids, p: DVec3, dir: DVec3, probes: &mut u64) -> Option<(f64, f64)> {
+    fn ray(&self, g: &Solid<'_>, rows: &crate::fluids::Fluids, p: DVec3, dir: DVec3, probes: &mut u64, mut seen: Option<&mut FxMap<Col, Column>>) -> Option<(f64, f64)> {
         // where the ray is now, in the grid: placed once a step (placing a point is the dear part)
         let mut here = self.grid_at(p);
         let mut cell = self.block_of(here);
@@ -196,32 +213,70 @@ impl World {
             cell = next;
             looked += 1;
             *probes += 1;
-            let m = self.block(cell);
-            // a burning open fire's flame (ADR 0251), at its furnace's top heat
-            if let Some(t) = self.flame_heat(cell, m) {
-                return Some((t, FLAME_EPS));
+            match self.seen(g, rows, cell, seen.as_deref_mut()) {
+                Seen::Glow(t, eps) => return Some((t, eps)),
+                Seen::Wall => return None,
+                Seen::Through => {}
             }
-            // a burning cell's flame (fire that spreads, ADR 0286)
-            if let Some(t) = BLOCKS.get(m).map(|d| d.radiates).filter(|&t| t > 0.0) {
-                return Some((t as f64, FLAME_EPS));
-            }
-            if BLOCKS.solid(m) {
-                if BLOCKS.opaque(m) {
-                    return None;
-                }
-                continue;
-            }
-            // (any fluid in the cell: the bottom of it, so a cell part full counts)
-            let Some(k) = self.water.kind_at(g, World::col(cell), cell.pos.z as f64 + 0.05) else { continue };
-            let row = rows.get(k);
-            if !row.glows() {
-                continue;
-            }
-            let heat = row.heat.as_ref();
-            let temp = heat.filter(|h| h.surface != 0.0).map_or_else(|| self.fluid_temp(cell, k, None), |h| h.surface as f64);
-            return Some((temp, heat.map_or(0.95, |h| h.emissivity as f64)));
         }
         None
+    }
+
+    /// What cell b is to a ray of `ray`: a glow (a flame's or a glowing fluid's surface, C and emissivity), a wall (a
+    /// solid, opaque block) or nothing to it. With `cols`, its column's ground and generated fluid kept there (or
+    /// worked out and kept); without, `World::block` and `Liquids::kind_at` asked (the reference).
+    fn seen(&self, g: &Solid<'_>, rows: &crate::fluids::Fluids, cell: Block, mut cols: Option<&mut FxMap<Col, Column>>) -> Seen {
+        let c = World::col(cell);
+        let mut col = cols.as_deref_mut().map(|cols| cols.entry(c).or_insert_with(|| Column { h: self.column_height(cell), gen: None }));
+        let m = match &col {
+            // `block`, its column's height kept
+            Some(col) => if self.bodies[cell.body as usize].gas || !self.loaded(cell.body as usize) { AIR } else { self.edit(cell).unwrap_or_else(|| self.generated_under(cell, col.h)) },
+            None => self.block(cell),
+        };
+        // a burning open fire's flame (ADR 0251), at its furnace's top heat
+        if let Some(t) = self.flame_heat(cell, m) {
+            return Seen::Glow(t, FLAME_EPS);
+        }
+        // a burning cell's flame (fire that spreads, ADR 0286)
+        if let Some(t) = BLOCKS.get(m).map(|d| d.radiates).filter(|&t| t > 0.0) {
+            return Seen::Glow(t as f64, FLAME_EPS);
+        }
+        if BLOCKS.solid(m) {
+            return if BLOCKS.opaque(m) { Seen::Wall } else { Seen::Through };
+        }
+        // (any fluid in the cell: the bottom of it, so a cell part full counts; `kind_at`, its column's generated
+        // fluid kept)
+        let layer = cell.pos.z as f64 + 0.05;
+        let k = match col.as_deref_mut() {
+            Some(col) if !self.water.is_stored(c) => {
+                let (gen, other) = col.gen.get_or_insert_with(|| (g.generated(c), g.generated_other(c)));
+                crate::liquid::generated_kind(layer, *gen, other)
+            }
+            _ => self.water.kind_at(g, c, layer),
+        };
+        let Some(k) = k else { return Seen::Through };
+        let row = rows.get(k);
+        if !row.glows() {
+            return Seen::Through;
+        }
+        let heat = row.heat.as_ref();
+        let temp = heat.filter(|h| h.surface != 0.0).map_or_else(|| self.fluid_temp(cell, k, None), |h| h.surface as f64);
+        Seen::Glow(temp, heat.map_or(0.95, |h| h.emissivity as f64))
+    }
+
+    /// `march` with every cell worked out anew for each ray: the reference the kept cells are held to.
+    #[cfg(test)]
+    fn march_ref(&self, p: DVec3, r: &mut Rays, budget: u64) {
+        let g = self.ground();
+        let rows = crate::fluids::FLUIDS.now();
+        let start = r.probes;
+        while r.done < RAYS && (r.probes - start).saturating_add(RAY_CELLS) <= budget {
+            if let Some((t, eps)) = self.ray(&g, rows, p, ray_dir(r.done), &mut r.probes, None) {
+                r.eps += eps;
+                r.eps_t4 += eps * (t + 273.15).powi(4);
+            }
+            r.done += 1;
+        }
     }
 
     /// The air in cell b at layer z, C (`felt`'s air without the radiant heat).
@@ -466,6 +521,34 @@ mod tests {
             eprintln!("a set of rays: {frames} frames, at most {most} cells a frame, {} in all, {} of 384 met lava", r.probes, r.eps / 0.95);
             assert!(most <= FRAME_PROBES && frames < 100, "{frames} frames, {most} a frame");
             assert_eq!(r, all);
+        }
+    }
+
+
+    /// The cells a march keeps for its rays give the reference's sets to the bit: on a live crater's lava shore (rays
+    /// that meet lava) and on open ground, whole and a frame's budget at a time.
+    #[test]
+    fn the_kept_cells_give_the_reference_rays() {
+        let w = volcano_world();
+        let b = &w.bodies[0];
+        let c = b.craters().iter().find(|c| c.lake.is_some()).expect("a lake").clone();
+        let ej = c.at.1 as i32;
+        let edge = c.lake_cols.iter().filter(|q| q.1 == ej).map(|q| q.0).max().unwrap() + 1;
+        let up = b.dir(c.face as usize, edge as f64 + 0.5, ej as f64 + 0.5);
+        let shore = b.centre + up * (b.layer_r(b.first_air(b.col_height(c.face, edge, ej)) as f64) + 1.6);
+        let open = b.centre + b.spawn * (b.height(b.spawn) + 1.6);
+        for p in [shore, open] {
+            for budget in [u64::MAX, FRAME_PROBES] {
+                let (mut kept, mut reference) = (Rays::default(), Rays::default());
+                while kept.done < RAYS {
+                    w.march(p, &mut kept, budget);
+                    w.march_ref(p, &mut reference, budget);
+                    assert_eq!(kept, reference);
+                }
+            }
+            let mut r = Rays::default();
+            w.march(p, &mut r, u64::MAX);
+            eprintln!("{} of 384 rays met a glow, {} cells looked at", r.eps.signum() as i32 * (r.eps / 0.95).round() as i32, r.probes);
         }
     }
 
