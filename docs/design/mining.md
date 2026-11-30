@@ -3,7 +3,7 @@
 - **Status:** design, 2026-11-13 (the developer's calls of that day; ADR 0087). Built: (a) rubble and stacks
   of 16 (ADR 0093); (b) cracks and the drop along them (ADR 0094); (c) undercut and drop (ADR 0112).
 - **From:** vision (finite planets, a world that reacts), `worldgen.md` and ADR 0063 (rock by province, ore
-  bodies as counted objects with a grade, found by eye), `fine-cells.md` and ADR 0079 (loose blocks fall,
+  bodies as counted objects with a grade, found by eye), `fine-cells.md` (history; fine cells were dropped, ADR 0303) and ADR 0079 (loose blocks fall,
   sand buries), ADR 0034 (a block is dug held, by its hardness), `progression.md` (drill, ore line,
   explosives), `air.md`, ADR 0074 (slots and piles).
 
@@ -61,6 +61,6 @@ the metal, `progression.md`). The ledger (ADR 0063) already counts ingots per bl
 4. **Drop sizes and the 1 in 10:** tuned by playing, with the ore budget's totals unchanged.
 
 ## Order
-After items and fine cells' collapse slice: (a) rubble as loose blocks and stacks of 16; (b) cracks and the
+After items and the collapse slice: (a) rubble as loose blocks and stacks of 16; (b) cracks and the
 drop along them; (c) undercut; (d) the alteration halo around bodies; (e) water, air and roof as their systems
 arrive; (f) hauling tools with the automation ages; (g) blasting with the chemical plant.

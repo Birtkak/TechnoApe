@@ -8,7 +8,7 @@
 
 ## What is shared
 - **A network is a graph** built from the blocks that form it: **nodes** (a machine's port, a junction,
-  a tank, a gearbox, a transformer) and **edges** (a straight or bent run of pipe, shaft, wire or belt,
+  a tank, a gearbox) and **edges** (a straight or bent run of pipe, shaft, wire or belt,
   with its length and kind). A hundred blocks of pipe are one edge.
 - **Built as blocks change, inside the tick.** Placing a segment extends an edge or joins up to six
   networks; removing one may split a network, found by a flood limited to that network. Ids are given in
@@ -50,20 +50,19 @@
   Both go through the ledger.
 - Conserves: units of each fluid; heat in = heat out + lost to air.
 
-## Wires: voltage, current, loss
-- What the player must be able to feel (progression): too little supply sags the voltage and machines
-  slow; too much voltage burns a machine out; too much current heats a cable until it melts; a long
-  low-voltage line loses most of its power, which is why transformers and tiers exist.
-- That needs a current per edge and a voltage per node. Two ways to get them, **to be decided by a spike**:
+## Wires: one electricity (ADR 0303)
+The developer, 2026-11-30: electricity is **one logic**, with no voltage tiers and no transformers between
+them. The earlier design here (a voltage per node, tiers, burn-out by the wrong voltage) no longer holds.
+- What the player must be able to feel: too little supply and machines slow; too much through a cable and it
+  heats until it melts; a long thin line loses part of its power. Better cables carry more and lose less.
+- That needs a flow per edge. Two ways to get it, **to be decided by a spike**:
   1. **Trees only, solved exactly.** A network without loops has one path from each source to each load:
-     currents are sums along the tree, voltages drop along it, in one pass. Loops are not allowed, or a
-     loop's last cable carries nothing.
-  2. **Any shape, relaxed.** Each tick a few sweeps nudge every node's voltage toward what its
-     neighbours imply, starting from last tick's answer. Loops and rings work. The answer settles over a
-     few ticks, which reads as the grid reacting.
-  *Proposal:* the second. The HV megaproject is a ring around the planet, and a ring is a loop.
-- Transformers cut the graph into voltage islands; each island is its own small problem.
-- Integer millivolts and milliamps. An island re-solves only when a source or load changed.
+     flows are sums along the tree, in one pass. Loops are not allowed, or a loop's last cable carries nothing.
+  2. **Any shape, relaxed.** Each tick a few sweeps nudge every node toward what its neighbours imply,
+     starting from last tick's answer. Loops and rings work; the answer settles over a few ticks, which reads
+     as the grid reacting.
+  *Proposal:* the first until play asks for loops; it is the smaller solver.
+- Integer units. A network re-solves only when a source or load changed.
 - Conserves: power generated = power used + cable loss + charge into storage.
 
 ## Belts: runs of items
@@ -86,4 +85,4 @@
    Milestone test: a bot builds a crank, a shaft and a millstone, and the conservation hook holds.
 2. **Pipes**, reusing the liquid's link code; the boiler and steam engine join pipes to shafts.
 3. **Belts** with the shaft machines.
-4. **Wires** at LV, after their spike.
+4. **Wires** with the Electric age, after their spike.
