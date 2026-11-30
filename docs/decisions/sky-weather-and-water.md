@@ -1176,7 +1176,7 @@ Alternatives rejected: colouring in the shader (a shader change in an area anoth
 already has a worker); a field sent by the server (the sky's columns already hold every live field the map needs).
 Open: a lazy body not yet loaded keeps its Terrain picture in every mode; a season slider for the year's means.
 
-### The server keeps each player's charts [draft, 2026-11-30]
+### The server keeps each player's charts [0314, 2026-11-30]
 What a player has charted (every body's seen mask, `globe::State::bytes`, about 150 KB) goes to the server as
 `ToServer::Charts` with each 60 s map save and on exit, kept by player name in `Server::charts` and beside the save as
 `<save>.charts` (postcard of name -> bytes, written with `<save>.herds`), and comes back as `ToClient::Charts` on join,
@@ -1184,7 +1184,7 @@ OR'd into the client's masks (bugs/2026-11-30_20-01-19: a remote server's surviv
 The client's own `<save>.seen` stays for a local world. At most 1 MiB a message is kept.
 Replaces: 0077's "a client joined with `connect=` ... lasts a session there".
 
-### The map's picture four times finer [draft, 2026-11-30]
+### The map's picture four times finer [0315, 2026-11-30]
 Each body's picture is `globe::DETAIL` = 4 times finer each way than its seen mask (Terra 4096 x 2048, about 12 m a
 texel on the 8 km Terra, near the bake's cells; Luna 2048 x 1024), made on every core (rayon) on the picture's
 worker; the masks keep their grid (word 28 of the head is the mask's width), so `.seen` files and the server's

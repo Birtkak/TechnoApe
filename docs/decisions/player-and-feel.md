@@ -924,7 +924,7 @@ Open: a figure's idle beyond its clip (weight shifts); ears and tails.
 
 ## The telescope
 
-### The telescope is an item that narrows your own view [draft, 2026-11-30]
+### The telescope is an item that narrows your own view [0316, 2026-11-30]
 The developer's call (bugs/2026-11-30_19-20-07): the telescope is an item (`telescope` in data/items.toml, three
 copper ingots in a column at the workbench); in hand, the place button held looks through it: the player's own field
 of view narrowed 8x (`play::GLASS`), the wheel 1.25x a notch within 2x to 64x, kept between looks, the mouse turning
