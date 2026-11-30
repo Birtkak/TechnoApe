@@ -1434,6 +1434,15 @@ pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
     }
 }
 
+/// Another player's name over its head (bugs/2026-11-30_19-46-46, as Minecraft's): centred on `at`, on a dark pane,
+/// drawn on the 2D layer so walls never hide it.
+pub fn nametag(p: &mut Paint, at: (f32, f32), name: &str) {
+    let w = text_width(name);
+    let (x, y) = ((at.0 - w / 2.0).round(), (at.1 - LINE - 4.0).round());
+    p.rect(x - 5.0, y - 3.0, w + 10.0, LINE + 6.0, [0.0, 0.0, 0.0, 0.45], 0);
+    p.text(x, y, name, [1.0, 1.0, 1.0, 0.95]);
+}
+
 /// A vote's buttons: Yes green, No red (bugs/2026-11-30_20-11-03).
 pub const VOTE_YES: [f32; 4] = [0.16, 0.62, 0.3, 0.95];
 pub const VOTE_NO: [f32; 4] = [0.72, 0.18, 0.16, 0.95];

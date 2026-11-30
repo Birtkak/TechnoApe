@@ -2648,6 +2648,16 @@ impl App {
         let creature = self.aim_animal.and_then(|id| self.animals.get(&id)).and_then(|(a, _, _)| Some((a.hurt, self.kind_info.get(a.kind as usize)?)));
         if let (Some((hurt, (name, max))), None, false) = (creature, self.menu, self.f3 || title) {
             hud::looking_at_creature(&mut paint, &capital(name), creature_health(hurt, *max), *max, label_y);
+            // the other players' names over their heads, within 64 m, through walls (bugs/2026-11-30_19-46-46)
+            let now = Instant::now();
+            for o in self.globe.others.iter().filter(|o| o.id != self.globe.id && !o.name.is_empty()) {
+                let Some(s) = self.seen.get(&o.id).filter(|s| s.hurt < 255) else { continue };
+                let head = s.at(now).0 + p.up * (engine::phys::EYE + 0.55);
+                let clip = vp * (head - eye).as_vec3().extend(1.0);
+                if head.distance(eye) < 64.0 && clip.w > 0.01 {
+                    hud::nametag(&mut paint, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), &o.name);
+                }
+            }
         } else if let (Some(l), None, false) = (&self.sensed.looked, self.menu, self.f3 || title) {
             match l.what {
                 edit::Look::Block(hit) => {
