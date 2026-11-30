@@ -1,5 +1,9 @@
 # Fine cells and the reacting world
 
+> **Dropped by the developer, 2026-11-30 (ADR 0303).** Fine cells are no longer part of the game: no material
+> fine cells, chiselling or collapse into cells. What breaks loose is a rigid body (ADR 0226). The dig's chips
+> and the loose blocks that are built stay as they are. This document is history.
+
 - **Status:** design, 2026-11-12. Roadmap items 4 and 5. **Built so far:** the dig's chips on the fine lattice
   (ADR 0078), loose blocks that fall and slide (ADR 0079, calmer rule and slopes in ADR 0101); material fine cells,
   chiselling and collapse are not. ADR 0078 (fine cells' data and simulation) and

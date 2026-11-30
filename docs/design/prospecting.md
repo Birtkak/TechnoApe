@@ -91,4 +91,6 @@ step narrows the search by ten, and a player who knows which rock hosts which or
 
 - **Dropped:** the compass that swings near iron (the HUD compass stays as it is), the indicator plants and
   the stained streams.
+- **The hammer becomes the build hammer** (the copper and bronze hammers keep their items under that name,
+  for building later, ADR 0017); it no longer prospects once the prospecting pickaxe exists.
 - The core drill is the dedicated ore-searching mechanic: its design is `core-drill.md`.

@@ -86,3 +86,7 @@ Opened at a **survey table** (a block: a workbench with a rack for cores), and f
 - **The hologram in the world comes with electricity.** Until then the survey is the same 3D picture in the
   survey table's window (turn, zoom, slice, dig marks, the guess: all of it), so the drill is fully useful
   from the steam age's start. Electricity only moves the picture out of the window into the room.
+- **Surveys are shared by everyone on the server for now.** Later: parties, where a survey is shared only
+  with chosen players.
+- The hand drill's rods are **bronze** (iron comes at the Steam Age's end, after the first drill); the steam
+  and electric drills' rods are steel.

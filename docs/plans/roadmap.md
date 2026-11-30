@@ -149,7 +149,8 @@ reason ADR 0265 dropped it); **one clock for the world's slow processes**, expla
 four slots. Each evening `build/` is handed over stable, played by a bot first, with a short note of what is
 new and what to try; by day a bot script plays from bare hands and times each step.
 Beside these, where no area is shared: the reactive world's stages (`reactive-world.md`; the waterfall
-prototype first). Parked until a call: blasting, fine cells and chiselling, blueprints, the rest of the world queue above. The list below is the older order.
+prototype first). Parked until a call: blasting, blueprints, the rest of the world queue above. **Dropped (ADR 0303):** fine
+cells and chiselling; AI players except as play-testing bots. Hostile creatures keep waiting on the story. The list below is the older order.
 
 In this order unless the developer says otherwise (the developer's order of 2026-11-14 first).
 

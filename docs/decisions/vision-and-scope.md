@@ -155,6 +155,16 @@ Replaces: 0009's tiers (LV to Exotic), its megaproject an age and its hours (abo
 Open: `progression.md`'s old tiers and `ore-budget.md`'s amounts are stale until rewritten; other design
 documents still name megaprojects (fundamentals, journal, networks, lore, crafting, worldgen).
 
+### Loose ends closed: no fine cells, one electricity, bots only, shared surveys [0303, 2026-11-30]
+The developer's calls. **Fine cells are removed** from the vision and the plan: what breaks loose is a rigid
+body (0226); the built chips and loose blocks stay. **Electricity is one logic**, with no voltage tiers.
+**AI apes are for play-testing only**, not the finished game. **Surveys and the map's ore are shared by
+everyone** for now; parties that share with chosen players come later. **The hammer is the build hammer**
+(for building, later); prospecting is the prospecting pickaxe's. **A fire warms the air around it, and the
+air warms the ape** (no direct warmth rule). Hostile creatures keep waiting on the story.
+Replaces: the vision's fine cells (0078's and 0079's plan beyond what is built), 0009's electric tiers, the
+vision's AI players that settle.
+
 ## The planet's air
 
 - **One coarse air grid** around the whole planet carries heat, water, pollution and wind; weather is what the cells
