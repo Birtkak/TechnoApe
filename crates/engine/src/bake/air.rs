@@ -116,6 +116,10 @@ pub struct Params {
     /// so every size feels the same push (the developer, 2026-11-27); 0.0335 gives the 8 km planet's sea 4.9 m/s mean
     /// (p95 11), its poles colder than the bands left them. A declared rule of the world, as the heat's pace is.
     pub push_scale: f32,
+    /// A warming laid on the whole planet, K at rest (the `/heat` dev command; 0 is the sun's own): the ground takes
+    /// `olr_b` W/m^2 more a K, as a brighter sun or a thicker greenhouse would give, and the upper air's balance
+    /// rises with it.
+    pub heat: f32,
 }
 
 impl Params {
@@ -175,6 +179,7 @@ impl Default for Params {
             k_mix: 5.0,
             k_side: 50.0,
             push_scale: 0.0335,
+            heat: 0.0,
         }
     }
 }
@@ -205,6 +210,10 @@ pub struct Air {
     /// mean land height, metres (0 over water), and the share of open water
     pub ground: Vec<f32>,
     pub water: Vec<f32>,
+    /// The share of each column under ice, sheet or sea ice (`set_ice`, the map's ice; 0 where none is told): it
+    /// reflects as snow and is held at its melting point, the sun's surplus going into melt (an ice sheet metres
+    /// thick outlasts any summer; bugs/2026-11-29_15-16-03).
+    pub ice: Vec<f32>,
     edges: Vec<Edge>,
     /// cell to its edges (CSR)
     adj_at: Vec<u32>,
@@ -376,7 +385,7 @@ impl Air {
             }
         }
         // a first guess: the ground at its daily-mean balance at the equinox
-        let tg: Vec<f32> = (0..n).map(|c| balance(&p, lat[c], water[c], 0.0)).collect();
+        let tg: Vec<f32> = (0..n).map(|c| balance(&p, lat[c], water[c], 0.0, 0.0)).collect();
         let mut theta = vec![0f32; n * LAYERS];
         let mut vap = vec![0u32; n * LAYERS];
         for c in 0..n {
@@ -405,6 +414,7 @@ impl Air {
             dir,
             lat,
             area,
+            ice: vec![0.0; ground.len()],
             ground,
             water,
             edges,
@@ -604,27 +614,120 @@ impl Air {
     /// ground warms the surface air; the upper layers relax toward a stable column.
     fn sun_ground(&mut self, dt: f32) {
         let (sun, sd) = (self.sun_now(), self.season());
-        let p = &self.p;
-        let (dir, water, area, snow, cloud, thick, lat) = (&self.dir, &self.water, &self.area, &self.snow, &self.cloud, &self.thick, &self.lat);
-        self.tg.par_iter_mut().zip(self.theta.par_chunks_mut(LAYERS)).enumerate().for_each(|(c, (tg, th))| {
-            let ctot: u32 = cloud[c * LAYERS..c * LAYERS + LAYERS].iter().sum();
-            let per_m2 = ctot as f32 / area[c];
-            let cover = per_m2 / (per_m2 + p.cover_half);
-            let snowy = snow[c] as f32 / area[c] > 20.0;
-            let w = water[c];
-            let alb = w * p.alb_sea + (1.0 - w) * if snowy { p.alb_snow } else { p.alb_land };
-            let cos = dir[c].dot(sun).max(0.0) as f32;
-            let s_abs = p.s0 * cos * (1.0 - alb) * (1.0 - p.cloud_shade * cover);
+        let (mut tg, mut theta) = (std::mem::take(&mut self.tg), std::mem::take(&mut self.theta));
+        let me = &*self;
+        let p = &me.p;
+        tg.par_iter_mut().zip(theta.par_chunks_mut(LAYERS)).enumerate().for_each(|(c, (tg, th))| {
+            let (cover, alb) = me.cover_albedo(c);
+            let w = me.water[c];
+            let cos = me.dir[c].dot(sun).max(0.0) as f32;
+            let s_abs = p.s0 * cos * (1.0 - alb) * (1.0 - p.cloud_shade * cover) + p.olr_b * p.heat;
             let olr = (p.olr_a + p.olr_b * *tg) * (1.0 - p.cloud_trap * cover);
             let h = p.exchange * (*tg - th[0]);
             let cap = w * p.cap_sea + (1.0 - w) * p.cap_land;
-            *tg += dt * (s_abs - olr - h) / cap;
-            th[0] += dt * h / (p.cap_air * thick[c * LAYERS]);
-            let re = balance(p, lat[c], w, sd);
+            *tg = me.on_ice(c, *tg + dt * (s_abs - olr - h) / cap);
+            th[0] += dt * h / (p.cap_air * me.thick[c * LAYERS]);
+            let re = balance(p, me.lat[c], w, me.ice[c], sd) + p.heat;
             for k in 1..LAYERS {
                 th[k] += (re + p.stable * k as f32 - th[k]) * (dt * p.relax_up);
             }
         });
+        (self.tg, self.theta) = (tg, theta);
+    }
+
+    /// Column c's cloud cover (0 to 1) and its ground's albedo: sea, ice, lying snow or bare land by their shares.
+    fn cover_albedo(&self, c: usize) -> (f32, f32) {
+        let p = &self.p;
+        let ctot: u32 = self.cloud[c * LAYERS..c * LAYERS + LAYERS].iter().sum();
+        let per_m2 = ctot as f32 / self.area[c];
+        let cover = per_m2 / (per_m2 + p.cover_half);
+        let snowy = self.snow[c] as f32 / self.area[c] > 20.0;
+        let (w, ice) = (self.water[c], self.ice[c]);
+        let open = w * p.alb_sea + (1.0 - w) * if snowy { p.alb_snow } else { p.alb_land };
+        (cover, ice * p.alb_snow + (1.0 - ice) * open)
+    }
+
+    /// Ground potential temperature `tg` of column c with its ice held at its melting point: the ice's share of the
+    /// column no warmer than the potential temperature of 0 C at its height (the surplus melts ice, as a sheet's
+    /// surface stays at 0 C all summer).
+    fn on_ice(&self, c: usize, tg: f32) -> f32 {
+        let ice = self.ice[c];
+        if ice <= 0.0 {
+            return tg;
+        }
+        let melt = self.p.lapse * self.ground[c].max(0.0);
+        ice * tg.min(melt) + (1.0 - ice) * tg
+    }
+
+    /// Sets each column's ice share (`ice`), 0 to 1.
+    pub fn set_ice(&mut self, ice: Vec<f32>) {
+        assert_eq!(ice.len(), self.n);
+        self.ice = ice.into_iter().map(|x| x.clamp(0.0, 1.0)).collect();
+    }
+
+    /// Jumps the clock `span` seconds on without the full steps (a time warp faster than the steps keep up with),
+    /// the heat following the sun over it: each column's heat runs on by its own passes (the sun at its day's mean,
+    /// the hours of a long jump averaging out; the ground with its surface air, the upper layers toward their
+    /// balance, the convection between them) twice, once with the sun going on through the jump and once with it
+    /// held where the jump began, and the column takes the difference: what the season changed, the rest of its
+    /// heat (the rain's, the carry's) as the steps left it. In substeps of `SKIP_DT` over the last `SKIP_MEMORY`
+    /// seconds (the heat forgets what came before; the clock jumps over it). The wind and the water are left: the
+    /// steps after the jump bring them on.
+    pub fn skip(&mut self, span: f64) {
+        if span <= 0.0 {
+            return;
+        }
+        let (run, to) = (span.min(SKIP_MEMORY), self.t + span);
+        let sd0 = self.season();
+        self.t += span - run;
+        let k = (run / SKIP_DT).ceil().max(1.0) as usize;
+        let dt = (run / k as f64) as f32;
+        let sds: Vec<f32> = (0..k)
+            .map(|i| {
+                self.t = to - run + i as f64 * dt as f64;
+                self.season()
+            })
+            .collect();
+        self.t = to;
+        let (mut tg, mut theta) = (std::mem::take(&mut self.tg), std::mem::take(&mut self.theta));
+        let me = &*self;
+        let p = &me.p;
+        tg.par_iter_mut().zip(theta.par_chunks_mut(LAYERS)).enumerate().for_each(|(c, (tg, th))| {
+            let (cover, alb) = me.cover_albedo(c);
+            let w = me.water[c];
+            let cap = w * p.cap_sea + (1.0 - w) * p.cap_land;
+            let vl = &me.vol[c * LAYERS..c * LAYERS + LAYERS];
+            let heat = |sd: &mut dyn Iterator<Item = f32>| {
+                let (mut g, mut t) = (*tg, [th[0], th[1], th[2], th[3]]);
+                for sd in sd {
+                    let s_abs = day_sun(p, me.lat[c], sd) * (1.0 - alb) * (1.0 - p.cloud_shade * cover) + p.olr_b * p.heat;
+                    let olr = (p.olr_a + p.olr_b * g) * (1.0 - p.cloud_trap * cover);
+                    let h = p.exchange * (g - t[0]);
+                    g = me.on_ice(c, g + dt * (s_abs - olr - h) / cap);
+                    t[0] += dt * h / (p.cap_air * me.thick[c * LAYERS]);
+                    let re = balance(p, me.lat[c], w, me.ice[c], sd) + p.heat;
+                    for k in 1..LAYERS {
+                        t[k] += (re + p.stable * k as f32 - t[k]) * (dt * p.relax_up);
+                    }
+                    // the convection of `lift`, its heat alone (the water stays where the steps left it)
+                    for k in 0..LAYERS - 1 {
+                        if t[k] > t[k + 1] {
+                            let x = (p.convect * dt).min(0.5) * vl[k].min(vl[k + 1]);
+                            t[k + 1] = (t[k + 1] * vl[k + 1] + t[k] * x) / (vl[k + 1] + x);
+                            t[k] = (t[k] * vl[k] + t[k + 1] * x) / (vl[k] + x);
+                        }
+                    }
+                }
+                (g, t)
+            };
+            let (g1, t1) = heat(&mut sds.iter().copied());
+            let (g0, t0) = heat(&mut std::iter::repeat_n(sd0, k));
+            *tg = me.on_ice(c, *tg + g1 - g0);
+            for k in 0..LAYERS {
+                th[k] += t1[k] - t0[k];
+            }
+        });
+        (self.tg, self.theta) = (tg, theta);
     }
 
     /// Pass 3: the wind relaxes toward the bands plus a breeze toward warmer columns, gated by the ground.
@@ -1093,6 +1196,12 @@ impl Air {
     }
 }
 
+/// `Air::skip`'s substep, s: the ground's and the surface air's heat stay stable to about twice it.
+pub const SKIP_DT: f64 = 100.0;
+/// How much of a jump `Air::skip` runs, s: five of the upper air's relaxation times, after which the heat holds
+/// under a hundredth of where it started.
+pub const SKIP_MEMORY: f64 = 12_000.0;
+
 /// Below this many columns a step's passes run on one thread: each pass is a few microseconds of work, and the
 /// pool's hand-offs cost more than that (the 256 planet's year took 9.4 s on the pool and 3.5 s on one thread, and
 /// with the tests' bakes side by side the pool's threads fought: 170 s). A step's only sum over columns is of whole
@@ -1126,15 +1235,21 @@ impl Air {
 /// A column's radiative balance, C: the day's mean sunlight at latitude `lat` with the sun's declination's
 /// sine `sd` (cos(lat) / PI of the sun at the equinox), softened toward the mean for the carry of heat. The
 /// upper layers cool toward it; it is the ground's first guess at the equinox.
-fn balance(p: &Params, lat: f32, water: f32, sd: f32) -> f32 {
+fn balance(p: &Params, lat: f32, water: f32, ice: f32, sd: f32) -> f32 {
+    let s = day_sun(p, lat, sd);
+    let open = water * p.alb_sea + (1.0 - water) * p.alb_land;
+    let alb = if ice > 0.0 { ice * p.alb_snow + (1.0 - ice) * open } else { open };
+    let eq = (s * (1.0 - alb) * 0.8 - p.olr_a) / p.olr_b;
+    0.6 * eq + 0.4 * 10.0
+}
+
+/// The day's mean sunlight at the top of the air at latitude `lat`, the sun's declination's sine `sd`, W/m^2.
+fn day_sun(p: &Params, lat: f32, sd: f32) -> f32 {
     let (sl, cl) = lat.sin_cos();
     let cd = (1.0 - sd * sd).max(0.0).sqrt();
     // the sun's hour angle at sunset: 0 in polar night, PI in polar day
     let h0 = (-(sl * sd) / (cl * cd).max(1e-6)).clamp(-1.0, 1.0).acos();
-    let s = p.s0 / std::f32::consts::PI * (h0 * sl * sd + cl * cd * h0.sin());
-    let alb = water * p.alb_sea + (1.0 - water) * p.alb_land;
-    let eq = (s * (1.0 - alb) * 0.8 - p.olr_a) / p.olr_b;
-    0.6 * eq + 0.4 * 10.0
+    p.s0 / std::f32::consts::PI * (h0 * sl * sd + cl * cd * h0.sin())
 }
 
 /// Move share `f` of layer `from`'s water and dirt to layer `to`, and mix in its heat by volume.
@@ -1467,6 +1582,51 @@ mod tests {
         assert!(mean_east(35.0, 55.0) > 1.0, "westerlies {}", mean_east(35.0, 55.0));
     }
 
+    /// An ice sheet keeps its air within a few K of melting in the polar summer, as at a real sheet's margin in July
+    /// (bugs/2026-11-29_15-16-03: 17.7 C over the ice at 80 N in late spring): it reflects as snow and the sun's
+    /// surplus melts it rather than warming it. The same land bare reaches the twenties under the midnight sun.
+    /// (5.6 C here: on a planet of 1 km the cap is a few columns wide among warm ones.)
+    #[test]
+    fn an_ice_sheet_keeps_the_polar_summer_near_melting() {
+        let summer = |iced: bool| {
+            let (m, r) = (16, 1000.0);
+            let (mut g, mut w) = test_world(m, r);
+            let polar = |a: &Air, c: usize| a.lat[c].to_degrees() > 70.0;
+            let a = Air::new(m, r, g.clone(), w.clone(), Params::default());
+            for c in (0..a.n).filter(|&c| polar(&a, c)) {
+                (g[c], w[c]) = (30.0, 0.0);
+            }
+            let mut a = Air::new(m, r, g, w, Params::default());
+            if iced {
+                a.set_ice((0..a.n).map(|c| if polar(&a, c) { 1.0 } else { 0.0 }).collect());
+            }
+            a.t = 0.0;
+            // from the spring equinox to past the northern solstice
+            a.steps((0.3 * a.year / 10.0) as usize, 10.0);
+            let cs: Vec<usize> = (0..a.n).filter(|&c| polar(&a, c)).collect();
+            cs.iter().map(|&c| a.surface_t(c)).sum::<f32>() / cs.len() as f32
+        };
+        let (bare, ice) = (summer(false), summer(true));
+        eprintln!("the polar summer's surface air: bare {bare:.1} C, iced {ice:.1} C");
+        assert!(bare > 15.0, "bare polar land {bare:.1} C: the test has no teeth");
+        assert!(ice < 8.0, "the ice sheet's air {ice:.1} C");
+    }
+
+    /// The `/heat` dev command's warming (bugs/2026-11-29_15-18-00): the whole planet's air settles about that many
+    /// K warmer, as a brighter sun would leave it.
+    #[test]
+    fn a_heat_laid_on_warms_the_planet_by_about_as_much() {
+        let mean = |heat: f32| {
+            let mut a = small();
+            a.p.heat = heat;
+            a.steps(2000, 10.0);
+            (0..a.n).map(|c| a.surface_t(c) * a.area[c]).sum::<f32>() / a.area.iter().sum::<f32>()
+        };
+        let (cold, warm, colder) = (mean(0.0), mean(20.0), mean(-20.0));
+        eprintln!("the planet's surface air: {colder:.1} C at -20, {cold:.1} C, {warm:.1} C at +20");
+        assert!((warm - cold - 20.0).abs() < 5.0 && (cold - colder - 20.0).abs() < 5.0, "{colder:.1} {cold:.1} {warm:.1}");
+    }
+
     /// The seasons reach the whole column (the upper air's balance follows the sun's declination, not only
     /// the ground's), and the winds follow the sun: the westerlies blow harder in the winter hemisphere.
     #[test]
@@ -1589,3 +1749,4 @@ mod tests {
         assert!(mean(&land) < mean(&sea), "land {} sea {}", mean(&land), mean(&sea));
     }
 }
+

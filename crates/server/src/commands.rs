@@ -424,6 +424,22 @@ impl Server {
   /weather <{}>", engine::weather::Force::NAMES),
                 },
             },
+            Some("heat") => match (w.get(1), self.weather.as_mut()) {
+                (_, None) => "this world has no air grid".into(),
+                (None, Some(wx)) if wx.heat == 0.0 => "the planet's air is as the sun leaves it\nusage: /heat <K> (+20 warms, -20 cools, 0 the sun's own)".into(),
+                (None, Some(wx)) => format!("the planet's air is laid {:.0} K {}\nusage: /heat <K> (0 the sun's own)", wx.heat.abs(), if wx.heat > 0.0 { "warmer" } else { "colder" }),
+                (Some(v), Some(wx)) => match v.trim_start_matches('+').trim_end_matches(['K', 'k']).parse::<f32>() {
+                    Ok(k) if k.is_finite() && k.abs() <= 100.0 => {
+                        wx.heat = k;
+                        if k == 0.0 {
+                            "the planet's air is as the sun leaves it again: it settles back over a few hours".into()
+                        } else {
+                            format!("the planet's air is laid {:.0} K {}: it settles there over a few hours (a warp speeds it)", k.abs(), if k > 0.0 { "warmer" } else { "colder" })
+                        }
+                    }
+                    _ => format!("not a heat: {v}\nusage: /heat <K>, -100 to 100"),
+                },
+            },
             Some("timewarp") | Some("warp") => {
                 let now = self.warp;
                 let to = match w.get(1).map(|s| s.to_lowercase()).as_deref() {

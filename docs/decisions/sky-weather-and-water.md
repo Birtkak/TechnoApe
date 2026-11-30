@@ -1333,6 +1333,27 @@ dirt are carried.
   under its stability bound (cells under about 30 m mix less); the bake's year against a year of live weather under the
   forces is not checked (the rain and rivers tests run on small planets' maps by the bands).
 
+### The live air knows the ice, follows the seasons under a warp, and takes a dev heat [draft, 2026-11-30]
+- **Ice in the live grid** (bugs/2026-11-29_15-16-03: 17.7 C over the ice cap at 80 N in late spring): each column's
+  share of the map's ice biome (ADR 0107's sheets and sea ice) is `Air::ice`, set when the live grid is made
+  (`Weather::cycle`/`feeding`). Ice reflects as snow (0.65) in the ground's and the upper air's balance and holds the
+  ground at its melting point, the sun's surplus going into melt (a sheet metres thick outlasts any summer). On a
+  1 km test planet an iced pole's summer air is 5.6 C where the same land bare reaches 25 C. The bake's year still
+  runs without it (the ice biome comes from the bake's climate; ADR 0107's colder count stands), so maps do not change.
+- **The seasons under a time warp** (bugs/2026-11-29_15-18-00): when the grid falls more than 160 s behind the clock it
+  no longer only jumps its clock: `Air::skip` runs each column's heat (the day's mean sun, ground and surface air, the
+  upper layers' balance, convection) over the last 12,000 s of the jump in 100 s substeps, twice, along the jump's sun
+  and with the sun held, and adds the difference: the season's change, the rest of the heat (rain, carry) as the steps
+  left it. At 10,000x from the equinox to the northern solstice the 60-90 N band comes to 20.1 C against 20.9 C stepped
+  (3.5 C before); the southern winter 6 K colder than stepped (the jump has no carry between columns).
+- **`/heat <K>`** (the developer's ask, a dev command): the whole planet's air K warmer (minus: colder) at rest, as
+  `olr_b` W/m2 a K more sunlight and the upper air's balance K higher (`Params::heat`); 0 the sun's own; -100 to 100;
+  not saved. Ice stays at its melting point under any heat (a sheet takes years to melt); world blocks of ice and snow
+  melt only by their own rules.
+- Open: ice that comes and goes with the climate (the bake's year with ice, sea ice that freezes and thaws); the
+  sea's heat capacity is 1/15 of its seasonal mixed layer's for the game's year, so an open polar sea still runs warm
+  in its summer.
+
 ## No longer holds
 
 - 0187, "Weather-driven heat runs at the calendar's pace" (2026-11-23), both its paces: heat exchanged with the air
