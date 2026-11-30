@@ -7007,3 +7007,83 @@ ramp = "fish fin rich"
 name = "fish fin r8"
 rgb = "#c9a97d"
 ramp = "fish fin rich"
+
+[[colour]]
+name = "fibre weave r1"
+rgb = "#2b2c16"
+ramp = "fibre weave rich"
+
+[[colour]]
+name = "fibre weave r2"
+rgb = "#3f411f"
+ramp = "fibre weave rich"
+
+[[colour]]
+name = "fibre weave r3"
+rgb = "#575928"
+ramp = "fibre weave rich"
+
+[[colour]]
+name = "fibre weave r4"
+rgb = "#717332"
+ramp = "fibre weave rich"
+
+[[colour]]
+name = "fibre weave r5"
+rgb = "#8a8b3e"
+ramp = "fibre weave rich"
+
+[[colour]]
+name = "fibre weave r6"
+rgb = "#a2a24c"
+ramp = "fibre weave rich"
+
+[[colour]]
+name = "fibre weave r7"
+rgb = "#b2b163"
+ramp = "fibre weave rich"
+
+[[colour]]
+name = "fibre weave r8"
+rgb = "#bdbc7f"
+ramp = "fibre weave rich"
+
+[[colour]]
+name = "raw clay r1"
+rgb = "#2c2521"
+ramp = "raw clay rich"
+
+[[colour]]
+name = "raw clay r2"
+rgb = "#3d342d"
+ramp = "raw clay rich"
+
+[[colour]]
+name = "raw clay r3"
+rgb = "#51453b"
+ramp = "raw clay rich"
+
+[[colour]]
+name = "raw clay r4"
+rgb = "#665849"
+ramp = "raw clay rich"
+
+[[colour]]
+name = "raw clay r5"
+rgb = "#7b6c58"
+ramp = "raw clay rich"
+
+[[colour]]
+name = "raw clay r6"
+rgb = "#908069"
+ramp = "raw clay rich"
+
+[[colour]]
+name = "raw clay r7"
+rgb = "#a09480"
+ramp = "raw clay rich"
+
+[[colour]]
+name = "raw clay r8"
+rgb = "#b0a797"
+ramp = "raw clay rich"

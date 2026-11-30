@@ -1768,6 +1768,19 @@ mod tests {
     }
 
     #[test]
+    fn the_water_carriers_have_models() {
+        // bugs/2026-11-29_15-13-31: the pouch and the pot drew as a block's cube
+        let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        for name in ["water pouch", "full water pouch", "unfired pot", "clay pot", "pot of water"] {
+            let dir = format!("{}/../../data/models/{name}", env!("CARGO_MANIFEST_DIR"));
+            let text = std::fs::read_to_string(format!("{dir}.toml")).unwrap_or_else(|_| panic!("{name}: no model")).replace("\r\n", "\n");
+            let m = Model::parse(&format!("{name}.toml"), &text, &pal).unwrap();
+            assert!(m.item.is_some(), "{name}: an item's size");
+            engine::models::painting(&std::fs::read(format!("{dir}.png")).unwrap(), &pal).unwrap();
+        }
+    }
+
+    #[test]
     fn a_painted_model_without_a_good_painting_is_refused() {
         let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
         let flint = Model::parse("flint.toml", include_str!("../../../data/models/flint.toml"), &pal).unwrap();
