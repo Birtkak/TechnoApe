@@ -1208,6 +1208,10 @@ impl App {
     /// Sort (button or key, the developer 2026-11-30): the pack's rows merged and laid in the item list's order
     /// by plain moves (`items::sort_moves`), the hotbar as it was.
     pub(crate) fn sort_pack(&mut self) {
+        // (not with a stack lifted or a press held: the lifted slot would then hold another thing, the review)
+        if self.lifted.is_some() || self.inv_drag.is_some() {
+            return;
+        }
         for (a, b, n) in items::sort_moves(&self.inv) {
             self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
         }
@@ -1216,7 +1220,7 @@ impl App {
     /// Quick-stack (the chest's Stack button, the developer 2026-11-30): every item of the pack's rows that the
     /// open chest already holds moved into it by plain moves (`items::stack_moves`), the hotbar as it was.
     pub(crate) fn quick_stack(&mut self) {
-        let Some((b, held)) = self.chest.clone() else { return };
+        let Some((b, held)) = self.chest.clone().filter(|_| self.lifted.is_none() && self.inv_drag.is_none()) else { return };
         let moves = items::stack_moves(&self.inv, &held);
         if !moves.is_empty() {
             self.audio.play("ui.put", None, 1.0, 1.0, false);

@@ -688,7 +688,7 @@ pub fn spread(held: Stack, n: u16, over: &[Slot], one: bool) -> Vec<u16> {
 /// Double-click (the developer, 2026-11-30): the moves, (from, to, n), that gather into slot `at` every other
 /// stack of its item from the ape's usable slots, up to a full stack; the fullest last, so small ones go first.
 pub fn gather_moves(slots: &[Slot], at: usize) -> Vec<(usize, usize, u16)> {
-    let Some(st) = slots.get(at).copied().flatten() else { return Vec::new() };
+    let Some(st) = slots.get(at).copied().flatten().filter(|_| slots.len() >= APE_SLOTS) else { return Vec::new() };
     let mut from: Vec<usize> = usable(slots).filter(|&k| k != at && slots[k].is_some_and(|t| t.item == st.item && t.payload == st.payload)).collect();
     from.sort_by_key(|&k| slots[k].map_or(0, |t| t.n));
     let (mut want, mut moves) = (ITEMS.stack(st.item).saturating_sub(st.n), Vec::new());
@@ -1100,6 +1100,9 @@ mod tests {
         assert_eq!(s[ROWS_AT + 2], Some(Stack::new(flint, max)), "full");
         assert_eq!((s[ROWS_AT + 7], s[1].map(|t| t.n)), (None, Some(max - 2 - (max - 4))), "the small one first, then from the big one");
         assert_eq!(s[CRAFT_AT], Some(Stack::new(flint, 5)), "the grid is not gathered from");
+        // a short list of slots (a bot before its first inventory): nothing, no panic (the review)
+        let short = vec![Some(Stack::new(flint, 1)), None, Some(Stack::new(flint, 2))];
+        assert!(gather_moves(&short, 0).is_empty() && sort_moves(&short).is_empty());
     }
 
     #[test]

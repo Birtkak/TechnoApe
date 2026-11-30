@@ -1142,6 +1142,8 @@ impl App {
             self.world_notes = self.worlds.iter().map(|p| world_note(p)).collect();
         }
         if m != self.menu {
+            // a press held in the inventory ends with it
+            self.inv_drag = None;
             // the inventory and the block windows open and close with a swish (2026-11-28)
             match (self.menu == Some(Menu::Inventory), m == Some(Menu::Inventory)) {
                 (false, true) => _ = self.audio.play("ui.open", None, 1.0, 1.0, false),

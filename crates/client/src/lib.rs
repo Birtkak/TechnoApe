@@ -302,6 +302,8 @@ impl ApplicationHandler for App {
                 // through an alt-tab sprinted on)
                 if !f {
                     self.keys.clear();
+                    // a press held in the inventory whose release is never seen (the review)
+                    self.inv_drag = None;
                     self.guide.hold = None;
                     // nor a button: creative's held dig or place would go on every quarter second
                     self.repeat = None;

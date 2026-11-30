@@ -2046,13 +2046,6 @@ impl App {
     }
 
     pub(crate) fn dig_step(&mut self, now: f64) {
-        // the Pick the tool setting (2026-11-30): a dig begun on a new shape takes the hotbar's fastest tool for it
-        // in hand, before the hand is told
-        if let Some((true, at, end)) = self.held.filter(|_| !self.creative && self.settings.on(S::AutoTool)) {
-            if let Some(s) = self.shape(true, at, end).filter(|s| self.hold.shape().as_ref() != Some(s)) {
-                self.slot = engine::items::best_tool(&self.inv, self.slot, |t| edit::dig_time_with(&self.world, &s, t));
-            }
-        }
         // the slot in hand, for the server's tool (ADR 0110)
         if self.hand_sent != Some(self.slot) {
             self.link.send(ToServer::Hand(self.slot as u8));
@@ -2078,6 +2071,16 @@ impl App {
             _ => None,
         };
         if self.hold.on(want, now) {
+            // the Pick the tool setting (2026-11-30): each new shape a held dig takes (the next block of a held
+            // dig too) puts the hotbar's fastest tool for it in hand, told before the dig; a slot chosen while the
+            // same shape is dug stays
+            if let Some(s) = want.as_ref().filter(|_| self.settings.on(S::AutoTool)) {
+                self.slot = engine::items::best_tool(&self.inv, self.slot, |t| edit::dig_time_with(&self.world, s, t));
+                if self.hand_sent != Some(self.slot) {
+                    self.link.send(ToServer::Hand(self.slot as u8));
+                    self.hand_sent = Some(self.slot);
+                }
+            }
             self.link.send(ToServer::Dig(want));
             self.dig_hit = now - HIT_S;
         }
