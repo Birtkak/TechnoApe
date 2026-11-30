@@ -709,17 +709,18 @@ hardness = 0.3
     /// ADR 0093 (mining.md 4): every rock and hard ore digs into a rubble twin that falls and bare hands take;
     /// soil, sand, wood and leaves do not; rock, rubble and ore stack to 16.
     #[test]
-    fn rock_and_ore_dig_into_rubble_and_stack_by_16() {
+    fn rock_and_hard_ore_dig_into_rubble_and_stack_by_16() {
         let rocks = crate::rock::ROCKS.provinces.iter().flat_map(|p| p.layers.iter().map(|l| l.0));
         let ores = crate::ore::MINERALS.kinds.iter().map(|k| k.block);
         let luna = ["anorthosite", "mare basalt", "iron-nickel", "kreep", "stone", "iron-stained rock", "copper-stained rock", "quartz-veined rock", "greisen", "bleached rock"].map(|n| BLOCKS.id(n));
         for id in rocks.chain(ores).chain(luna) {
             let d = BLOCKS.get(id).unwrap();
-            assert_eq!(d.stack, 16, "{}", d.name);
             if d.loose {
-                assert!(d.rubble.is_none(), "{}: loose ore goes as itself", d.name);
+                // loose ore stacks as the gravel or soil it is (bug 2026-11-30_20-03-54: copper gravel by 16)
+                assert!(d.rubble.is_none() && d.stack == 64, "{}: loose ore goes as itself, by 64", d.name);
                 continue;
             }
+            assert_eq!(d.stack, 16, "{}", d.name);
             let r = BLOCKS.get(d.rubble.unwrap_or_else(|| panic!("{} makes no rubble", d.name))).unwrap();
             assert!(r.solid && r.loose && r.falls && r.hardness < 1.0 && r.stack == 16 && r.name == format!("{} rubble", d.name), "{}", r.name);
             assert_eq!((r.colour, r.sound.as_str()), (d.colour, d.sound.as_str()), "{} looks and sounds like its rock", r.name);

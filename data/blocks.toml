@@ -24,7 +24,7 @@
 # `rubble`: rock and hard ore (ADR 0093, mining.md 4): a survival dig leaves `<name> rubble` in the cell, a block
 # made from this row with that id (its colours in pebbles, loose, falling, 0.5 s by hand); digging the rubble
 # takes it. Soil, sand, wood, leaves and loose ore name none and are taken as themselves. `stack`: how many
-# make a full slot (1..64, 64 if left out; rock, rubble and ore 16). Ids 160..199 are kept for rubble.
+# make a full slot (1..64, 64 if left out; rock, rubble and hard ore 16, loose ore 64 as gravel). Ids 160..199 are kept for rubble.
 # `bedding`: layered rock's metres between bedding planes; `joints`: massive rock's columns between joints, on
 # average (ADR 0094, mining.md 2): a survival dig on one loosens its neighbours along it into rubble.
 # `span` (bedded rock only, 1..16): the columns a roof of it carries from its support; a survival dig that opens
@@ -701,7 +701,6 @@ id = 43
 name = "copper gravel"
 hardness = 1.0
 tool = "shovel"
-stack = 16
 loose = true
 sound = "stone"
 colour = [0.55, 0.53, 0.50]
@@ -762,7 +761,6 @@ id = 47
 name = "tin gravel"
 hardness = 1.0
 tool = "shovel"
-stack = 16
 loose = true
 sound = "stone"
 colour = [0.55, 0.53, 0.50]
@@ -775,7 +773,6 @@ id = 48
 name = "bog iron"
 hardness = 1.2
 tool = "shovel"
-stack = 16
 loose = true
 sound = "dirt"
 colour = [0.48, 0.20, 0.09]
@@ -820,7 +817,6 @@ id = 51
 name = "bauxite"
 hardness = 1.2
 tool = "shovel"
-stack = 16
 loose = true
 sound = "dirt"
 colour = [0.68, 0.38, 0.24]
@@ -865,7 +861,6 @@ id = 54
 name = "gold gravel"
 hardness = 1.0
 tool = "shovel"
-stack = 16
 loose = true
 sound = "stone"
 colour = [0.55, 0.53, 0.50]
@@ -894,7 +889,6 @@ id = 56
 name = "gossan"
 hardness = 1.5
 tool = "shovel"
-stack = 16
 loose = true
 sound = "dirt"
 colour = [0.55, 0.30, 0.15]
