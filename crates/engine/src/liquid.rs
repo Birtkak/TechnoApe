@@ -200,6 +200,11 @@ pub trait Ground {
     fn coarse(&self, _c: Col) -> u32 {
         SEA
     }
+    /// `coarse` with column c's generated water (`generated`) given, as `Liquids` keeps it (`gen_of`): the same answer
+    /// without asking generation again.
+    fn coarse_of(&self, c: Col, _gen: (i64, i64)) -> u32 {
+        self.coarse(c)
+    }
     /// The account the open water of column `c` books against: a reach of a river or a lake, or `SEA`.
     fn reach(&self, _c: Col) -> u32 {
         SEA
@@ -386,9 +391,10 @@ fn river_of(cache: &mut FxMap<Col, (u32, Option<(f64, f64, f64)>)>, g: &impl Gro
 
 /// The account water given to the open water at column `c` goes to: its reach's (`Ground::reach`), or in the water cycle
 /// the coarse land's store there (`Ground::coarse`), so `reach_extra` holds what the stored water owes each store.
-fn acct_at(rivers: &mut FxMap<Col, (u32, Option<(f64, f64, f64)>)>, coarse: &mut FxMap<Col, u32>, g: &impl Ground, c: Col) -> u32 {
+fn acct_at(rivers: &mut FxMap<Col, (u32, Option<(f64, f64, f64)>)>, coarse: &mut FxMap<Col, u32>, gen_at: &mut FxMap<Col, Still>, g: &impl Ground, c: Col) -> u32 {
     if g.cycle() {
-        *coarse.entry(c).or_insert_with(|| g.coarse(c))
+        // (cleared each second for the tide: generation's part of it is kept, `gen_at`)
+        *coarse.entry(c).or_insert_with(|| g.coarse_of(c, gen_of(gen_at, g, c)))
     } else {
         river_of(rivers, g, c).0
     }
@@ -1010,7 +1016,28 @@ impl Liquids {
                 continue;
             }
             let s = n.surface();
-            let key = acct_at(&mut self.river_at, &mut self.coarse_at, g, c);
+            let key = acct_at(&mut self.river_at, &mut self.coarse_at, &mut self.gen_at, g, c);
+            if key != SEA && best.get(&key).is_none_or(|b| s > b.0) {
+                best.insert(key, (s, c));
+            }
+        }
+        self.inlets = best.iter().map(|(&k, &(_, c))| (k, c)).collect();
+        best.into_keys().collect()
+    }
+    /// `own` asking generation for every column (`Ground::coarse`), no cache: the reference.
+    #[cfg(test)]
+    pub fn own_ref(&mut self, g: &impl Ground) -> Vec<u32> {
+        let mut best: std::collections::BTreeMap<u32, (i64, Col)> = Default::default();
+        let mut cols: Vec<Col> = self.cols.keys().copied().collect();
+        cols.sort_unstable();
+        for c in cols {
+            let Some(a) = self.column_open(c) else { continue };
+            let n = &self.nodes[a as usize];
+            if n.water == 0 {
+                continue;
+            }
+            let s = n.surface();
+            let key = if g.cycle() { g.coarse(c) } else { river_of(&mut self.river_at, g, c).0 };
             if key != SEA && best.get(&key).is_none_or(|b| s > b.0) {
                 best.insert(key, (s, c));
             }
@@ -1319,7 +1346,7 @@ impl Liquids {
     /// set into it, ADR 0071), another fluid to `spilt`. Counted either way.
     fn spill(&mut self, g: &impl Ground, c: Col, kind: u8, units: i64) {
         if kind == crate::fluids::WATER {
-            let acct = acct_at(&mut self.river_at, &mut self.coarse_at, g, c);
+            let acct = acct_at(&mut self.river_at, &mut self.coarse_at, &mut self.gen_at, g, c);
             self.book(acct, units);
         } else {
             *self.spilt.entry(kind).or_default() += units;
@@ -1478,7 +1505,7 @@ impl Liquids {
                 // (only what lay under generation's level: water standing over it, poured or carried, still rises)
                 let sunk = if kind == crate::fluids::WATER && !g.real_water(c) && glo < ghi && gl >= ghi && g.river(c).is_none() { (hi.min(gl).min(ghi) - lo.max(below)).max(0) } else { 0 };
                 if sunk != 0 {
-                    let acct = acct_at(&mut self.river_at, &mut self.coarse_at, g, c);
+                    let acct = acct_at(&mut self.river_at, &mut self.coarse_at, &mut self.gen_at, g, c);
                     self.book(acct, sunk);
                 }
                 self.put(g, c, &mut stacks[k], part - sunk, kind);
@@ -2750,7 +2777,7 @@ impl Liquids {
             return None;
         }
         body.sort_unstable();
-        Some((body, sea.map(|(l, d)| (l, acct_at(&mut self.river_at, &mut self.coarse_at, g, d)))))
+        Some((body, sea.map(|(l, d)| (l, acct_at(&mut self.river_at, &mut self.coarse_at, &mut self.gen_at, g, d)))))
     }
 
     /// Lays a calm `body` (`gather`) at rest, asleep (`flatten`), its layers sorted again.
@@ -2827,7 +2854,7 @@ impl Liquids {
                                 }
                             }
                         } else if hi < t || (n.surface() - t).abs() < SEA_DH {
-                            sea = Some((t, acct_at(&mut self.river_at, &mut self.coarse_at, g, d)));
+                            sea = Some((t, acct_at(&mut self.river_at, &mut self.coarse_at, &mut self.gen_at, g, d)));
                         } else if start {
                             grow.push(d);
                         }
@@ -2978,7 +3005,7 @@ impl Liquids {
             self.remove(c, false);
             let rec = self.gen.remove(&c).unwrap_or(0);
             self.gen_total -= rec;
-            let acct = acct_at(&mut self.river_at, &mut self.coarse_at, g, c);
+            let acct = acct_at(&mut self.river_at, &mut self.coarse_at, &mut self.gen_at, g, c);
             self.book(acct, w - rec);
             self.dirty.insert(c, ());
             if want == 0 {
