@@ -3,6 +3,9 @@ use super::*;
 
 /// Seconds a meteorite is seen coming before it strikes (ADR 0230).
 pub const METEOR_S: f64 = 5.0;
+/// A sleep's hours pass as a time warp over about this many real seconds (the world goes on through the night: crops,
+/// snow, the air; was a jump of the clock).
+pub const SLEEP_S: f64 = 5.0;
 /// Bodies `/body` makes at most at once (ADR 0227).
 const MAX_BODIES: usize = 64;
 
@@ -243,10 +246,13 @@ impl Server {
                 let n = yes.iter().filter(|id| self.clients.iter().any(|c| c.player.id == **id)).count();
                 if n * 2 > self.clients.len() {
                     self.sleep_vote = None;
-                    let now = self.tick0.wrapping_add(self.tick) as f64 / TICK_HZ;
-                    self.set_clock(now + h as f64 / 24.0 * sky::DAY);
-                    self.say(format!("slept {h} hours"));
-                    String::new()
+                    // the hours as a time warp over SLEEP_S (the tick lands it on the hour and says so), so the crops,
+                    // the snow and the air go on through the night
+                    let span = (h as f64 / 24.0 * sky::DAY * TICK_HZ).round() as u64;
+                    let back = self.sleeping.map_or(self.warp, |s| s.2);
+                    self.sleeping = Some((self.tick0.wrapping_add(self.tick).wrapping_add(span), h, back));
+                    self.warp = ((span as f64 / (SLEEP_S * TICK_HZ)).ceil() as u64).clamp(1, MAX_WARP);
+                    format!("sleeping {h} hours")
                 } else {
                     format!("{n} of {} say yes; more than half must", self.clients.len())
                 }
