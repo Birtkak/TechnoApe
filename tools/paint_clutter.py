@@ -40,7 +40,7 @@ SAMPLES = [("copper nugget", "copper"), ("tin pebble", "cassiterite"), ("iron pe
 RAMPS.update({"potato leaf": rich_rgb(108, 0.7, -0.05), "carrot leaf": rich_rgb(88, 0.8, 0.0), "potato skin": rich_rgb(34, 0.42, 0.06),
               "carrot root": rich_rgb(24, 1.0, 0.1), "dead leaf": rich_rgb(36, 0.4, -0.02), "white petal": rich_rgb(60, 0.2, 0.34),
               "potato flower": rich_rgb(280, 0.35, 0.22)})
-RAMPS.update({"fibre weave": rich_rgb(62, 0.42, 0.04), "raw clay": rich_rgb(28, 0.18, 0.06), "fired clay": rich_rgb(32, 0.24, 0.2), "ember": rich_rgb(18, 1.0, 0.1), "verdigris": rich_rgb(165, 0.5, 0.1), "bench wood": rich_rgb(30, 0.5, 0.06), "bronze": rich_rgb(31, 0.8, 0.06), "tin": rich_rgb(212, 0.06, 0.2), "copper nugget": rich_rgb(22, 0.75, 0.04), "native copper": rich_rgb(20, 1.0, 0.18), "tin pebble": rich_rgb(25, 0.3, -0.12), "iron pebble": rich_rgb(8, 0.8, 0.02), "coal lump": rich_rgb(220, 0.06, -0.08), "lead pebble": rich_rgb(212, 0.24, 0.08), "malachite": rich_rgb(178, 0.7, 0.14), "glint": rich_rgb(48, 0.2, 0.45), "gold nugget": rich_rgb(46, 0.95, 0.08), "pitchblende pebble": rich_rgb(35, 0.15, -0.04), "wrought iron": rich_rgb(215, 0.08, -0.04)})
+RAMPS.update({"fired clay": rich_rgb(32, 0.24, 0.2), "ember": rich_rgb(18, 1.0, 0.1), "verdigris": rich_rgb(165, 0.5, 0.1), "bench wood": rich_rgb(30, 0.5, 0.06), "bronze": rich_rgb(31, 0.8, 0.06), "tin": rich_rgb(212, 0.06, 0.2), "copper nugget": rich_rgb(22, 0.75, 0.04), "native copper": rich_rgb(20, 1.0, 0.18), "tin pebble": rich_rgb(25, 0.3, -0.12), "iron pebble": rich_rgb(8, 0.8, 0.02), "coal lump": rich_rgb(220, 0.06, -0.08), "lead pebble": rich_rgb(212, 0.24, 0.08), "malachite": rich_rgb(178, 0.7, 0.14), "glint": rich_rgb(48, 0.2, 0.45), "gold nugget": rich_rgb(46, 0.95, 0.08), "pitchblende pebble": rich_rgb(35, 0.15, -0.04), "wrought iron": rich_rgb(215, 0.08, -0.04)})
 
 
 def ramps():
@@ -441,24 +441,24 @@ def ingot(metal_name, ramp, look):
     return m.write(look, "a cast bar, narrower on top", item=0.4)
 
 
-def clay(seed, inside=None, ramp="fired clay", soot=True):
+def clay(seed, inside=None):
     """Hand-built fired clay (the crucible, ADR 0141): coils laid round and smoothed, so a darker line every few
     rows, wavering; paler and drier toward the top, soot under the rim, a crack or two; the top face the rim's
     lit flat."""
     def p(face, x, y, w, h):
         n = (rnd(seed, face, x, y) - 0.5) * 0.9
         if face == "top":  # `inside`: the painting of what lies in the pot, seen between the rim's boxes
-            return inside(face, x, y, w, h) if inside else R(ramp, 5.6 + n)
+            return inside(face, x, y, w, h) if inside else R("fired clay", 5.6 + n)
         if face == "bottom":
-            return R(ramp, 1.5)
+            return R("fired clay", 1.5)
         t = 4.6 - 2.0 * y / max(1, h - 1) + n
         if (y + (x // 5 + int(2 * rnd(seed, face))) % 2) % 4 == 3:  # a coil's seam
             t -= 1.3
-        if soot and y <= 1 and h > 6:  # soot the fire left under the rim
+        if y <= 1 and h > 6:  # soot the fire left under the rim
             t -= 2.2 - y
         if w > 8 and x == int(w * (0.3 + 0.4 * rnd(seed, face, "crack"))) + (y // 3) % 2 and y < h * 0.55:
             t = 1.0
-        return R(ramp, t)
+        return R("fired clay", t)
     return p
 
 
@@ -545,7 +545,7 @@ at = [4, 2.5, 4]
 [[state]]
 name = "working"
 effects = [{ effect = "fire", point = "flame" }, { effect = "smoke", point = "chimney" }]
-sound = "fire"
+sound = "furnace.burn"
 light = { point = "flame", colour = "lamp", strength = 0.9 }
 """, encoding="utf-8")
     return files
@@ -695,14 +695,14 @@ def cord(seed):
     return p
 
 
-def weave(seed, ramp="reed", lift=0.0):
+def weave(seed, ramp="reed"):
     """Woven reed: over-under squares two pixels a side, alternately lit and shaded, the top a rim of bound ends."""
     def p(face, x, y, w, h):
         n = (rnd(seed, face, x, y) - 0.5) * 0.8
         if face == "bottom":
             return R(ramp, 1.5)
         over = (x // 2 + y // 2) % 2
-        return R(ramp, (4.6 if over else 2.6) + (0.6 if face == "top" else 0) - (1 if x % 2 == over else 0) * 0.5 + n + lift)
+        return R(ramp, (4.6 if over else 2.6) + (0.6 if face == "top" else 0) - (1 if x % 2 == over else 0) * 0.5 + n)
     return p
 
 
@@ -772,38 +772,9 @@ def carried():
         for k, (at, size) in enumerate([((9, 12, 16.5), (1, 6, 1)), ((22, 12, 16.5), (1, 6, 1)), ((10, 17, 16.5), (12, 1, 1))]):
             m.box(at, size, metal((name, "handle", k), None))
         written += m.write("copper", "a beaten copper bucket" + (", full of water" if name == "water bucket" else ""), item=0.6)
-    written += water_carriers()
     m = Model("clay mould")
     m.box((8, 0, 10), (16, 4, 12), topped(clay("mould"), mouth("fired clay", 1.5, "fired clay", 5.5)))
     written += m.write("clay", "a fired clay slab with a cavity to cast in", item=0.5)
-    return written
-
-
-# The water pouch and the pot still (bugs/2026-11-29_15-13-31: they drew as a block's cube): a sack of plant fibre
-# woven tight, tied at the neck with cord (full: plumper, the fibre darker with the wet); a round clay pot with a neck
-# and a lipped rim, coils showing, soft grey-brown before the fire, pale fired after, water in its mouth when full.
-def water_carriers():
-    written = []
-    for name, full in [("water pouch", False), ("full water pouch", True)]:
-        m = Model(name)
-        lift = -1.2 if full else 0.0
-        body = [(9, 0, 11, 14, 11, 10), (10, 0, 10, 12, 11, 12)] if full else [(10, 0, 12, 12, 9, 8), (11, 0, 11, 10, 9, 10)]
-        for k, (x, y, z, sx, sy, sz) in enumerate(body):
-            m.box((x, y, z), (sx, sy, sz), weave((name, "body", k), "fibre weave", lift))
-        top = body[0][1] + body[0][4]
-        m.box((12, top, 13), (8, 2, 6), weave((name, "shoulder"), "fibre weave", lift))
-        m.box((13, top + 2, 14), (6, 2, 4), cord((name, "tie")))
-        m.box((12.5, top + 4, 13.5), (7, 2, 5), topped(weave((name, "mouth"), "fibre weave", lift), mouth("fibre weave", 1.0, "fibre weave", 5.5)))
-        written += m.write("grass", "a woven fibre pouch tied at the neck" + (", full of water" if full else ""), item=0.5)
-    for name, ramp, inside, look in [("unfired pot", "raw clay", None, "clay"), ("clay pot", "fired clay", None, "mud"), ("pot of water", "fired clay", "water", "mud")]:
-        m = Model(name)
-        fired = ramp == "fired clay"
-        for k, (x, z, sx, sz) in enumerate([(9, 9, 14, 14), (8, 11, 16, 10), (11, 8, 10, 16)]):
-            m.box((x, 1 if k else 0, z), (sx, 10 if k else 12, sz), clay((name, "body", k), ramp=ramp, soot=False))
-        hollow = mouth(inside, 4.5, ramp, 6.0) if inside else mouth(ramp, 1.2, ramp, 6.0)
-        m.box((11, 12, 11), (10, 2, 10), topped(clay((name, "neck"), ramp=ramp, soot=fired), hollow))
-        m.box((10, 14, 10), (12, 1, 12), topped(clay((name, "rim"), ramp=ramp, soot=False), hollow))
-        written += m.write(look, f"a round {'fired' if fired else 'unfired'} clay pot with a neck and a lip" + (", full of water" if inside else ""), item=0.5)
     return written
 
 

@@ -555,13 +555,3 @@ data/models/hide.toml
 data/models/hide.png
 data/models/leather.toml
 data/models/leather.png
-data/models/water pouch.toml
-data/models/water pouch.png
-data/models/full water pouch.toml
-data/models/full water pouch.png
-data/models/unfired pot.toml
-data/models/unfired pot.png
-data/models/clay pot.toml
-data/models/clay pot.png
-data/models/pot of water.toml
-data/models/pot of water.png
