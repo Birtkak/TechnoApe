@@ -912,6 +912,8 @@ impl App {
             "inventory" => self.toggle_inventory(),
             // the journal's book (draft ADR journal-book): its key; entry:<name> chooses an entry in it (acts=)
             "journal" => self.toggle_book(),
+            // the sleep panel, as a bed's right click opens it (off-screen: its look; `/sleep` needs a bed lain on)
+            "sleep" => self.set_menu(Some(Menu::Sleep)),
             "console" => self.toggle_console(),
             a if a.starts_with("entry:") && self.menu == Some(Menu::Book) => {
                 if let Some(k) = engine::journal::JOURNAL.index(&a[6..]) {
@@ -960,7 +962,7 @@ impl App {
             }
             "esc" => self.set_menu(match self.menu {
                 None => Some(Menu::Pause),
-                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) => None,
+                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Sleep) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
                 Some(Menu::Settings) => Some(self.home()),
@@ -971,6 +973,7 @@ impl App {
                 Some(Menu::Waypoint(_)) => Some(Menu::Waypoints),
                 Some(Menu::Playtest) | Some(Menu::Globe) => None,
                 Some(Menu::Dead) => Some(Menu::Dead),
+                Some(Menu::Lost) => Some(Menu::Lost),
             }),
             // point:x:y puts the pointer there (pixels), to see a button lit
             a if a.starts_with("point:") => {
@@ -1867,9 +1870,10 @@ impl App {
         }
     }
 
-    /// The eye's height over the feet: lower seated (ADR 0216), just over the mattress lain on a bed.
+    /// The eye's height over the feet: lower seated (ADR 0216), just over the mattress lain on a bed, a little lower
+    /// crouched (ADR 0307).
     pub(crate) fn eye_h(&self) -> f64 {
-        self.seat.map_or(phys::EYE, |(s, _)| phys::seat_eye(&self.world, s))
+        self.seat.map_or(phys::EYE - self.crouch_eye, |(s, _)| phys::seat_eye(&self.world, s))
     }
 
     /// Lain on a bed: the way from its head to its feet (`phys::lie_dir`).
@@ -2651,6 +2655,7 @@ impl App {
             self.menu_boxes.clear();
         } else if let Some(m) = self.menu {
             let cause = self.dead.clone().unwrap_or_default();
+            let lost = self.reconnect.as_ref().map_or(String::new(), |(r, at)| r.text(at.elapsed().as_secs_f64()));
             if m == Menu::Dead {
                 // the world under it darker and a little red, before the menu's own shade
                 paint.rect(0.0, 0.0, lw, lh, [0.22, 0.0, 0.02, 0.4], 0);
@@ -2670,6 +2675,8 @@ impl App {
                 Menu::Settings => ("Settings", "Click or Enter: the next value. Right click: the one before. Arrows move."),
                 Menu::Page(p) => settings::PAGES[p],
                 Menu::Confirm => ("Display", "Can you see this? It goes back by itself if you do nothing."),
+                Menu::Lost => ("Connection lost", lost.as_str()),
+                Menu::Sleep => ("Sleep", "How long to sleep. Esc stays lying awake; a jump gets up."),
             };
             let (items, sliders, tones) = (self.menu_items(), self.menu_sliders(), self.menu_tones());
             // as many rows as fit, from `scroll` on
@@ -2701,6 +2708,13 @@ impl App {
             let marks = self.edit.as_ref().filter(|_| self.bug.is_none() && self.typing.is_none()).map(|e| self.field.marks(&e.1, caret));
             hud::menu(&mut paint, title, items, sliders, tones, hint, hover, marks, self.scroll, ease);
             self.menu_boxes = boxes;
+        }
+        // a first-hour hint (tips.rs): under the compass, over the inventory and the death screen too, fading out
+        if let Some((k, at)) = self.tip.filter(|_| self.home() != Menu::Title) {
+            let e = at.elapsed().as_secs_f32();
+            if e < crate::tips::SHOW_S {
+                hud::tip(&mut paint, &crate::tips::lines()[k], ((crate::tips::SHOW_S - e) / 0.5).min(e / 0.2).min(1.0));
+            }
         }
         // the guide's key held over a thing with a guide (ADR 0239): its bar fills, then the guide opens
         if let Some(f) = self.guide_holding() {

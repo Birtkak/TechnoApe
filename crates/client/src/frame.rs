@@ -202,7 +202,7 @@ impl App {
                 jump: auto || self.settings.held(&self.keys, Act::Jump) || (self.settings.on(S::AutoJump) && !self.flying && phys::ledge_ahead(&self.world, &self.me)),
                 pitch: self.pitch as f32,
                 fly: if self.flying { self.fly_speed as f32 } else { 0.0 },
-                // (walking, only the water reads it: it swims down, ADR 0118)
+                // (walking, a crouch on land, ADR 0307; in the water it swims down, ADR 0118)
                 down: self.settings.held(&self.keys, Act::Down),
                 t: self.world.time,
                 // held; each step's prediction refuses it below the floor as the server will (ADR 0118)
@@ -210,6 +210,9 @@ impl App {
                 sprint: crate::play::sprinting(self.settings.at(S::SprintMode) == 1, self.settings.held(&self.keys, Act::Sprint), &mut self.sprint_latch, !self.flying && (auto || k(Act::Forward) > k(Act::Back))) && !self.flying,
                 ..Default::default()
             };
+            // a crouch lowers the eye, eased over about a tenth of a second
+            let low = if inp.down && !self.flying && self.me.on_ground { phys::CROUCH_EYE } else { 0.0 };
+            self.crouch_eye += (low - self.crouch_eye) * (dt * 12.0).min(1.0);
             // a sprint widens the view while the last step sprinted (not a refused or blocked one)
             self.sprint_fov = crate::play::sprint_fov(self.sprint_fov, self.sprinted && !self.flying, dt);
             // nothing moves before the server says where this player starts
@@ -494,12 +497,19 @@ impl App {
                     let s = s.map(|(a, b)| (DVec3::from_array(a), DVec3::from_array(b)));
                     let was = self.seat.is_some();
                     (self.seat, self.seat_told) = (s, s);
-                    // just lain down on a bed: the look turned along it, head to feet, and up at the sky
+                    // just lain down on a bed: the look turned along it, head to feet, and up at the sky, and the sleep
+                    // panel open (only once the server has laid the ape down; it closes when the ape gets up)
                     if let (false, Some(d), Some((at, _))) = (was, self.lies(), s) {
                         let up = phys::up(&self.world, at);
                         let f = phys::tangent(self.me.fwd, up, self.me.fwd);
                         self.turn += f.cross(d).dot(up).atan2(f.dot(d));
                         self.pitch = 0.9;
+                        if self.menu.is_none() {
+                            self.set_menu(Some(Menu::Sleep));
+                        }
+                    }
+                    if s.is_none() && self.menu == Some(Menu::Sleep) {
+                        self.set_menu(None);
                     }
                 }
                 Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),
@@ -683,10 +693,34 @@ impl App {
                 }
                 Recv::Empty => break,
                 Recv::Closed => {
+                    if self.reconnect.is_some() {
+                        break;
+                    }
                     eprintln!("[technoape] the server closed the connection");
+                    // a remote server's (connect=) is tried again under "Connection lost"; singleplayer's ends the run
+                    // (a rejoined run the server closed again before it was let in keeps the tries already used,
+                    // `rejoin=`, so a port that answers and hangs up is not tried forever)
+                    if let Some(addr) = self.args.0.get("connect").filter(|_| self.run == "play") {
+                        let used = if self.spawned { 0 } else { self.args.get("rejoin", 0usize).min(crate::reconnect::WAITS.len()) };
+                        self.reconnect = Some((crate::reconnect::Reconnect::new(crate::menu::server_addr(addr), &crate::reconnect::WAITS[used..]), now));
+                        self.rejoin_used = used;
+                        self.set_menu(Some(Menu::Lost));
+                        break;
+                    }
                     self.finish();
                     return;
                 }
+            }
+        }
+        // the server answered a try: joined again as the same player, the way the title's Multiplayer joins
+        if let Some((r, at)) = &mut self.reconnect {
+            if r.tick((now - *at).as_secs_f64()) == crate::reconnect::Step::Rejoin {
+                let addr = r.addr.clone();
+                eprintln!("[technoape] {addr} answers again: joining");
+                // the same name the first join gave (`Hello`), and the tries used so far
+                let (name, used) = (self.args.s("name", "player"), self.rejoin_used + r.tries);
+                self.start_again(vec![format!("connect={addr}"), format!("name={name}"), format!("rejoin={used}")]);
+                return;
             }
         }
         if (now - self.last_move).as_secs_f64() >= 1.0 / TICK_HZ {
@@ -1108,6 +1142,31 @@ impl App {
             let x = ((h + 0.2) / 0.35).clamp(0.0, 1.0);
             (x * x * (3.0 - 2.0 * x) * (1.0 - sky_m.eclipse(wt, self.world.to_inertial(p.pos)))) as f32
         };
+        // first-hour hints (tips.rs): the first time each happens, once per player and install
+        if self.run == "play" && self.spawned && self.home() != Menu::Title && self.settings.on(S::Hints) && self.tip.is_none_or(|t| t.1.elapsed().as_secs_f32() > crate::tips::SHOW_S) {
+            let survival = !self.creative && !self.spectator;
+            let flint = engine::items::ITEMS.named("flint");
+            let level = crate::hud::core_level(self.core.0 as f32 / 10.0);
+            let now_true = [
+                self.inv.iter().flatten().any(|s| Some(s.item) == flint),
+                survival && self.vitals.2 < engine::vitals::MAX / 2,
+                survival && level < 2,
+                survival && level > 2,
+                // (the sun under this horizon, not `day`, which an eclipse dims too)
+                self.world.up_at(p.pos).dot(sun_at.normalize()) < -0.1,
+                self.dead.is_some(),
+                self.menu == Some(Menu::Inventory),
+            ];
+            let seen = self.settings.get(S::HintsSeen) as u32;
+            if let Some(k) = crate::tips::first_new(seen, now_true) {
+                self.tip = Some((k, Instant::now()));
+                self.settings.set(S::HintsSeen, (seen | 1 << k) as f64);
+                // (as save_settings, which the gpu's borrow here keeps out)
+                if self.revert.is_none() {
+                    let _ = std::fs::write(&self.settings_file, self.settings.text());
+                }
+            }
+        }
         // the bodies with air (data/bodies.toml): the nearest one's sky
         let x = self.world.to_inertial(p.pos);
         let over_air = (0..self.world.bodies.len())

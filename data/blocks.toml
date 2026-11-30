@@ -2029,3 +2029,70 @@ sound = "dirt"
 colour = [0.78, 0.70, 0.52]
 colour2 = [0.55, 0.40, 0.24]
 pattern = "planks"
+
+# The ladder (ADR 0307): sticks at the workbench, three from seven. A place turns it to face the
+# look, its rungs against the wall ahead (`edit::facing`: `climb` and `turn`, the three turned twins drop "ladder").
+# Not solid: walked into, climbed (forward or jump up, the down key down, held still with neither).
+[[block]]
+id = 318
+name = "ladder"
+solid = false
+see = "cutout"
+loose = true
+climb = true
+model = "ladder"
+turn = 0
+burns = 30.0
+catches = 0.1
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+[[block]]
+id = 319
+name = "ladder 1"
+solid = false
+see = "cutout"
+loose = true
+climb = true
+model = "ladder"
+turn = 1
+drops = "ladder"
+burns = 30.0
+catches = 0.1
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+[[block]]
+id = 320
+name = "ladder 2"
+solid = false
+see = "cutout"
+loose = true
+climb = true
+model = "ladder"
+turn = 2
+drops = "ladder"
+burns = 30.0
+catches = 0.1
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"
+[[block]]
+id = 321
+name = "ladder 3"
+solid = false
+see = "cutout"
+loose = true
+climb = true
+model = "ladder"
+turn = 3
+drops = "ladder"
+burns = 30.0
+catches = 0.1
+sound = "dirt"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.36, 0.25, 0.14]
+pattern = "planks"

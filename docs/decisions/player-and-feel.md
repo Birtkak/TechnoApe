@@ -227,6 +227,31 @@ a bed. Home and `/sleep` take any `lie` block. Bed 251 stays the item and an old
   correction [0118].
 - A sprint pressed in the air speeds the air move too (no "began on the ground" state in `Player`) [0118].
 
+### Crouch [0307, 2026-11-30]
+The Down key (Shift, rebindable; the same key flies and swims down) held walking on the ground on land (under 0.3 of
+the body in water, not flying; in the air the move stays whole) crouches (`phys::crouches`): the walk at `phys::CROUCH` 0.3 of its speed and no sprint; on the
+ground, a level move whose box would have more than half a block (0.51 m) of air under it is not made (each of its
+two parts apart, so it slides along an edge; tested where each part ended, the hair-high retry too), unless jumping; the client's eye eases 0.3 m lower (`CROUCH_EYE`).
+Server-authoritative through `Input::down`, already on the wire: no wire or save change. The server's eye for reach,
+breath and warmth stays at the standing height (0.3 m inside those margins). Others do not see it: `net::Player` has
+no pose bit, a wire change left for later. Bots: `crouch on|off`, and a crouched walk does not jump at what stops it.
+A recording where a player held Down walking replays differently (recordings are throwaway).
+Open: a lower box to pass under 1.5 m gaps; the others seeing the crouch.
+
+### Ladders [0307, 2026-11-30]
+A block row may be `climb` (data/blocks.toml): `ladder` (318, turn 0, the item) and its three turned twins `ladder 1`
+to `ladder 3` (319 to 321, `drops = "ladder"`), not solid, cut out, drawn by the `ladder` model (two stick rails and
+five rungs at the cell's +z, laid along the row's `turn`). A place turns it to face the look (`edit::facing`, as the
+bed), so its rungs lie against the wall ahead. A box overlapping a climb cell walking (`phys::on_ladder`) does not
+fall: the down key moves it down at `phys::LADDER` 2 m/s, else forward or jump up at 2 m/s, else it holds still
+(no buoyancy on it in shallow water); the walk is unchanged, so the wall stops it and forward climbs, and at the top the climb carries it over onto the
+wall. A crouch's edge lets it step off onto a ladder below. Recipe: seven sticks `S S / SSS / S S` at the workbench
+make three. Burns as wood (30 s, 0.1). No wire or save change beyond the new ids.
+Climbing goes by the cell, not the facing: forward anywhere in a ladder's cell climbs, and ladders need no wall
+(a free-standing column climbs), as Minecraft's without its support rule.
+Open: climbing sounds; a ladder held by its wall (`hangs`-like, without the torch's lean) so it falls when the wall
+goes; climbing only facing the ladder.
+
 ## Swimming
 
 All in `phys::step`, shared by server and prediction; no new field, message or save change [0118].

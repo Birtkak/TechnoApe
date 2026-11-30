@@ -365,6 +365,14 @@ pub(crate) struct App {
     pub(crate) zoom: f64,
     /// Sprint's widening of the view now, degrees (ADR 0118): `play::sprint_fov` eases it.
     pub(crate) sprint_fov: f64,
+    /// How much lower the eye is for a crouch, eased to `phys::CROUCH_EYE` and back (ADR 0307).
+    pub(crate) crouch_eye: f64,
+    /// A remote server's connection lost (`connect=`): its tries again, and when it was lost (reconnect.rs).
+    pub(crate) reconnect: Option<(crate::reconnect::Reconnect, Instant)>,
+    /// The tries a rejoined run had used before it (`rejoin=`), added to its own for the next.
+    pub(crate) rejoin_used: usize,
+    /// The first-hour hint showing (tips.rs): its trigger and since when.
+    pub(crate) tip: Option<(usize, Instant)>,
     /// The server's clock (/timewarp): its time and warp at its last `You`, and when that came. The sky's
     /// clock runs on at the warp between them and eases onto it, so a fast warp turns the sky smoothly.
     pub(crate) clock: Option<(f64, f64, Instant)>,

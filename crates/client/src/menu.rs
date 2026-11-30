@@ -365,6 +365,15 @@ pub(crate) enum Menu {
     Guide,
     /// F1's console (ADR 0281, console.rs): the game's output, no buttons.
     Console,
+    /// The sleep panel (a bed lain on, the developer's queue 2026-11-30): the hours' slider, Sleep, Back.
+    Sleep,
+    /// A remote server's connection lost (reconnect.rs): tried again on its own; the one button goes to the title.
+    Lost,
+}
+
+/// The sleep panel's Sleep: what `/sleep <hours>` sends, for the slider's hours.
+pub(crate) fn sleep_line(s: &Settings) -> String {
+    format!("/sleep {}", s.get(S::SleepHours) as u32)
 }
 
 /// Window sizes the settings offer, those that fit the monitor.
@@ -434,6 +443,7 @@ impl App {
     pub(crate) fn page_row(&self, k: usize) -> Option<Row> {
         match self.menu {
             Some(Menu::Page(p)) => self.page_rows(p).get(k).copied(),
+            Some(Menu::Sleep) => (k == 0).then_some(Row::Set(S::SleepHours)),
             _ => None,
         }
     }
@@ -519,6 +529,8 @@ impl App {
                 rows
             }
             Some(Menu::Dead) => vec!["Respawn".into(), "To the title".into()],
+            Some(Menu::Sleep) => vec![s.row_text(S::SleepHours), "Sleep".into(), "Back".into()],
+            Some(Menu::Lost) => vec!["To the title".into()],
             Some(Menu::Globe) => self.globe_items(),
             Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Main menu".into(), "Quit game".into()],
             Some(Menu::Waypoints) => {
@@ -729,7 +741,7 @@ impl App {
 
     /// Left and right on the keyboard's row: a slider a step, any other row its value before or after.
     pub(crate) fn nudge(&mut self, back: bool) {
-        let Some(k) = self.sel.filter(|_| matches!(self.menu, Some(Menu::Page(_)))) else { return };
+        let Some(k) = self.sel.filter(|_| matches!(self.menu, Some(Menu::Page(_) | Menu::Sleep))) else { return };
         if let Some(Row::Set(s)) = self.page_row(k) {
             if let settings::Kind::Slider { step, .. } = settings::DEFS[s as usize].kind {
                 let before = self.settings.clone();
@@ -831,6 +843,16 @@ impl App {
             (Some(Menu::Pause), 0) => self.set_menu(None),
             // the server answers a respawn with full health, which closes this page (`vitals_in`)
             (Some(Menu::Dead), 0) => self.link.send(ToServer::Respawn),
+            // the sleep panel: Sleep sends the command (it stays), Back or anything else closes it
+            (Some(Menu::Sleep), 0) => {}
+            (Some(Menu::Sleep), k) => {
+                if k == 1 {
+                    self.link.send(ToServer::Chat(sleep_line(&self.settings)));
+                    self.save_settings();
+                }
+                self.set_menu(None);
+            }
+            (Some(Menu::Lost), _) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Dead), 1) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Pause), 3) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Settings), k) if k < settings::PAGES.len() => self.set_menu(Some(Menu::Page(k))),

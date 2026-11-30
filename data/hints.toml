@@ -1,0 +1,34 @@
+# First-hour hints (the developer's queue, 2026-11-30; crates/client/src/tips.rs): one line over the hotbar for a
+# few seconds the first time its trigger happens to this player, never again (kept in the settings file as
+# `hints_seen`); Settings > Accessibility > Hints turns them off.
+# `trigger`: flint (a flint in the slots), thirst (thirst under half), cold, heat (the core temperature's sign leaves
+# neutral that way), night (the sun goes down where the ape stands), death (the first death), inventory (the
+# inventory opened). Every trigger has exactly one row; the text is one short line.
+
+[[hint]]
+trigger = "flint"
+text = "Flint! Knock it on a loose stone in the inventory's grid for a hand axe."
+
+[[hint]]
+trigger = "thirst"
+text = "Thirsty: hold right click on a river or lake to drink. The sea is salt."
+
+[[hint]]
+trigger = "cold"
+text = "You are getting cold: stand by a fire, get out of the wind, or wear clothes."
+
+[[hint]]
+trigger = "heat"
+text = "You are getting hot: find shade or water and slow down."
+
+[[hint]]
+trigger = "night"
+text = "Night falls: a torch or a fire lights the dark, a bed or leaves by a torch is a place to sleep."
+
+[[hint]]
+trigger = "death"
+text = "What you carried lies where you died: follow the Death waypoint to take it back."
+
+[[hint]]
+trigger = "inventory"
+text = "Drag items into the grid to craft; the list on the right shows every recipe."
