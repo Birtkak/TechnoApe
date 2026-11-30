@@ -542,6 +542,9 @@ pub struct Server {
     /// The looks there are (ADR 0212): the models `data/models/ape *.toml` by name, sorted, read at the start
     /// (none without the folder: then no look is given and none sent).
     pub looks: Vec<String>,
+    /// What each player has charted on its map, by name (`ToServer::Charts`): kept beside the save as
+    /// `<save>.charts` (`read_herds`, `write_herds`) and sent back on join (bugs/2026-11-30_20-01-19).
+    pub charts: BTreeMap<String, Vec<u8>>,
     /// Each player's look by name, connected or absent, kept in the save (`Save::looks`).
     worn: BTreeMap<String, String>,
     /// A look was given or changed this tick: `ToClient::Looks` goes to everyone after it.

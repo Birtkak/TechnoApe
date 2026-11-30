@@ -695,7 +695,7 @@ Replaces: 0240's card in the dock, its tabs, pages and Fill button, its station 
   0084; also studio-and-art.md]. The CPU draws the hotbar cubes and the bounce rays with the block's base colour (the
   painting's mean when painted).
 
-### Coal yields lumps; the coal torch [0314, 2026-11-30]
+### Coal yields lumps; the coal torch [0317, 2026-11-30]
 The developer's call (bugs/2026-11-30_20-32-19): a survival dig of coal gives two coal lumps and leaves the cell open,
 by hand or by pick, not coal rubble. A block row may name `yields = [item, n]` (1..64): a dig gives those in place of
 the block or its rubble; its rubble twin stays (worlds holding coal rubble load) and gives them too. A row that yields

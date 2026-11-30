@@ -922,6 +922,16 @@ straight ahead and the rest 0.3 to 0.9 radians either way, from a hash of its id
 player looks.
 Open: a figure's idle beyond its clip (weight shifts); ears and tails.
 
+## The telescope
+
+### The telescope is an item that narrows your own view [0316, 2026-11-30]
+The developer's call (bugs/2026-11-30_19-20-07): the telescope is an item (`telescope` in data/items.toml, three
+copper ingots in a column at the workbench); in hand, the place button held looks through it: the player's own field
+of view narrowed 8x (`play::GLASS`), the wheel 1.25x a notch within 2x to 64x, kept between looks, the mouse turning
+as much slower, the hand not drawn. A narrowed view rather than a moved eye, so it works wherever you look, the sky
+too. The dev telescope (Z) stays as it was for spectators and creative flight.
+Open: a glass lens in its recipe once glass can be made; far land is as coarse as the stream has it there.
+
 ## No longer holds
 - Thirst and drinking (0145), drinking taking its water from the world (0246): no thirst, nothing drinks ([draft,
   2026-11-30] One need: hunger; nothing drinks).
