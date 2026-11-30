@@ -471,6 +471,17 @@ fn other_build(blocks: u64, items: u64) -> Option<&'static str> {
     }
 }
 
+/// Whether a join that fails sends this run back to the title with the reason: a player's, on screen. A scripted,
+/// off-screen or measured run stops with it instead, so its caller sees the failure.
+fn to_title(run: &str, args: &Args) -> bool {
+    run == "play" && args.0.contains_key("connect") && args.get("onscreen", 0) == 1
+}
+
+/// The title's line for a server that does not answer (the home server is reached over Tailscale, ADR 0130).
+fn no_answer(addr: &str) -> String {
+    format!("No answer from the server at {addr}. Is Tailscale on and signed in?")
+}
+
 /// The title's arguments with a line to show there: where a played `connect=` run goes when the server refuses it.
 fn title_with_note(args: &Args, note: &str) -> Vec<String> {
     let mut a: Vec<String> = TITLE_ARGS.iter().map(|s| s.to_string()).collect();
@@ -528,7 +539,16 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         let mut link: Link<ToServer, ToClient> = match args.0.get("connect") {
             Some(addr) => {
                 let addr = menu::server_addr(addr);
-                net::tcp(std::net::TcpStream::connect(&addr).expect("connect to the server")).expect("link")
+                let link = std::net::TcpStream::connect(&addr).map_err(|e| e.to_string()).and_then(|s| net::tcp(s).map_err(|e| format!("{e:?}")));
+                match link {
+                    Ok(l) => l,
+                    // a friend without Tailscale on clicked Multiplayer and the game closed (their crash.md, 2026-11-30)
+                    Err(e) if to_title(&run, &args) => {
+                        eprintln!("[technoape] {addr}: {e}");
+                        return Err(title_with_note(&args, &no_answer(&addr)));
+                    }
+                    Err(e) => panic!("connect to the server at {addr}: {e}"),
+                }
             }
             None => {
                 let (accept_tx, accept_rx) = std::sync::mpsc::channel();
@@ -613,7 +633,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                 engine::bodies::known_bodies(bodies.len(), gen).unwrap_or_else(|e| panic!("{e}"));
                 if let Some(why) = other_build(blocks, items) {
                     // a player goes back to the title with the reason; a scripted or measured run fails loudly
-                    if run == "play" && args.0.contains_key("connect") && args.get("onscreen", 0) == 1 {
+                    if to_title(&run, &args) {
                         return Err(title_with_note(&args, why));
                     }
                     panic!("{why} (data/blocks.toml, data/items.toml)");
@@ -1224,6 +1244,13 @@ mod tests {
             assert!(t.contains(&want.to_string()), "{want} in {t:?}");
         }
         assert!(!t.iter().any(|a| a.starts_with("connect=")), "{t:?}");
+        // only a player's run on screen goes to the title: a script must see the failure
+        let run = |kv: &[(&str, &str)]| Args(kv.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect());
+        assert!(to_title("play", &run(&[("connect", "box"), ("onscreen", "1")])));
+        assert!(!to_title("play", &run(&[("connect", "box"), ("onscreen", "0")])));
+        assert!(!to_title("fly", &run(&[("connect", "box"), ("onscreen", "1")])));
+        assert!(!to_title("play", &run(&[("onscreen", "1")])), "singleplayer has no server to refuse it");
+        assert!(no_answer("box:7777").contains("box:7777") && no_answer("box:7777").contains("Tailscale"));
     }
 
     const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data");
