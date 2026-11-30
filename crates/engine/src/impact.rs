@@ -2,8 +2,9 @@
 //! scaling of Collins, Melosh and Marcus (2005), dug as a bowl; the impactor's own matter left in its floor; what was
 //! dug thrown out, a share as bodies on ballistic arcs, the rest laid as the rim and blanket, nearer for what lay
 //! deeper (the overturned flap). Matter is counted: every solid block dug lands somewhere.
-//! shortcut: melt and vapour (ADR 0226's next step) are not made yet; a plant or other non-solid block in the bowl
-//! is blown away uncounted.
+//! ADR 0319: the impact's heat melts some of the ground (`melt`), poured in the floor as lava; what stands within `LETHAL`
+//! radii is killed (bugs/2026-11-30_19-04-25, 19-28-58).
+//! shortcut: vapour is not made; a plant or other non-solid block in the bowl is blown away uncounted.
 use crate::blocks::{AIR, BLOCKS};
 use crate::world::{fold, Block, World};
 use glam::{DVec3, IVec3};
@@ -33,6 +34,23 @@ pub const THROWN: usize = 160;
 const DEPTH: f64 = 0.2;
 /// The blanket reaches this many crater radii; its thickness falls as the cube of the distance.
 const BLANKET: f64 = 3.0;
+
+/// Creatures within this many crater radii of the strike die in it: the bowl and the rim's thick blanket.
+pub const LETHAL: f64 = 2.0;
+/// The share of the impactor's kinetic energy left as heat in the ground (O'Keefe and Ahrens: about a third to a
+/// half of it for a strike into rock; the lower end).
+const HEAT_SHARE: f64 = 0.3;
+
+/// The ground melted by strike `s`, m³: its heat share over what a cubic metre of rock takes to be lava (warmed from
+/// the air's heat to lava's pour heat, then its latent heat; `data/fluids.toml`'s lava row). A whole one at least,
+/// so every strike leaves its floor hot.
+pub fn melt(s: &Strike) -> f64 {
+    let mass = IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi(3);
+    let row = crate::fluids::FLUIDS.now();
+    let h = row.kind("lava").and_then(|k| row.get(k).heat.clone()).expect("data/fluids.toml's lava has its heat");
+    let per_m3 = h.capacity as f64 * GROUND_RHO * (h.pour as f64 - crate::liquid::AMBIENT as f64) + h.latent as f64 * GROUND_RHO;
+    (HEAT_SHARE * 0.5 * mass * s.speed * s.speed / per_m3).max(1.0)
+}
 
 /// The final crater's diameter (m) on ground pulling `g` m/s²: 1.25 times the transient crater's,
 /// D_tc = 1.161 (ρi/ρt)^(1/3) L^0.78 v^0.44 g^-0.22 sin(θ)^(1/3) (Collins et al. 2005, eq. 21).

@@ -6296,6 +6296,43 @@ fn a_meteorite_strikes_digs_its_crater_and_throws_ejecta() {
     assert!((50.0..72.0).contains(&(s.world.block_centre(*at) - pole).length()), "60 m ahead");
 }
 
+/// bugs/2026-11-30_19-28-58 ("deer survived meteor") and 19-04-25 ("crater should be hot"): a deer standing where
+/// the meteorite strikes is killed by it, one far off is not; a strike at a real meteorite's speed (12 km/s, about the
+/// least one arrives at) melts enough of the ground to lie in the crater's floor as lava.
+#[test]
+fn a_meteorite_kills_what_stands_in_its_blast_and_leaves_its_crater_hot() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links[0].send(ToServer::Chat("/playmode creative".into()));
+    links[0].send(ToServer::Chat("/meteor ahead 1 12000".into()));
+    for _ in 0..3 {
+        s.tick();
+    }
+    let hit = s.meteors[0].0;
+    let c = s.world.block_centre(hit);
+    let d = (c - s.world.bodies[0].centre).normalize();
+    let fwd = phys::tangent(DVec3::X, d, DVec3::Y);
+    let r = s.world.bodies[0].radius;
+    let near = s.herds.add(&s.world, "deer", (d + fwd * 4.0 / r).normalize(), DVec3::X, s.herds.clock).unwrap();
+    let far = s.herds.add(&s.world, "deer", (d + fwd * 200.0 / r).normalize(), DVec3::X, s.herds.clock).unwrap();
+    let lava = engine::fluids::FLUIDS.now().kind("lava");
+    for _ in 0..(crate::commands::METEOR_S * TICK_HZ) as usize + 30 {
+        s.tick();
+    }
+    let got = drain(&links[0]);
+    let struck = got.iter().find_map(|m| if let ToClient::Chat(t) = m { t.starts_with("meteorite struck").then(|| t.clone()) } else { None }).expect("no strike told");
+    let events: Vec<Event> = got.into_iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v) } else { None }).flatten().collect();
+    assert!(s.herds.find(near).is_none(), "the deer in the blast lives");
+    assert!(events.iter().any(|e| matches!(e, Event::Killed { id, .. } if *id == near)), "its death not told");
+    assert!(s.herds.find(far).is_some(), "a deer 200 m off died");
+    let near_hit = |dx: i32, dy: i32, dz: i32| s.world.block_centre(Block { pos: hit.pos + glam::IVec3::new(dx, dy, dz), ..hit });
+    let cells: Vec<DVec3> = (-10..=10).flat_map(|x| (-10..=10).flat_map(move |y| (-8..=4).map(move |z| (x, y, z)))).map(|(x, y, z)| near_hit(x, y, z)).collect();
+    let hot = cells.iter().filter(|&&p| s.world.fluid_at(p) == lava).count();
+    assert!(hot >= 10, "{hot} cells of melt in the crater's floor: {struck}");
+}
+
 /// bugs/2026-11-29_15-27-54 ("I cannot even see it arrive on the moon"): a meteorite's fireball and its impact are
 /// seen from afar, as an eruption's plume is: a watcher who moved 400 m off to see it pass is told both.
 #[test]
