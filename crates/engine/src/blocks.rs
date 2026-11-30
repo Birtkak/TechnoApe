@@ -500,8 +500,8 @@ impl Registry {
             if !(1..=crate::items::STACK).contains(&r.stack) {
                 return Err(format!("block '{}': stack outside 1..64", r.name));
             }
-            if r.tool.as_ref().is_some_and(|t| !TOOLS.contains(&t.as_str())) || r.grade > 4 || ((r.grade > 0 || r.later) && (r.tool.is_none() || r.loose)) || (r.tool.is_some() && !r.solid && r.opens.is_none()) {
-                return Err(format!("block '{}': tool is one of {TOOLS:?} on a solid block (or a swung door), grade 0..4 and later only with a tool on a block that is not loose", r.name));
+            if r.tool.as_ref().is_some_and(|t| !TOOLS.contains(&t.as_str())) || r.grade > 4 || ((r.grade > 0 || r.later) && (r.tool.is_none() || r.loose)) || (r.tool.is_some() && !r.solid && r.hardness == 0.0) {
+                return Err(format!("block '{}': tool is one of {TOOLS:?} on a solid block (or one not solid with a hardness: an open door, the campfire), grade 0..4 and later only with a tool on a block that is not loose", r.name));
             }
             if r.hangs && (r.solid || r.falls) {
                 return Err(format!("block '{}': hangs is for a block that is not solid and does not fall", r.name));
@@ -517,8 +517,8 @@ impl Registry {
             if !(0.0..=600.0).contains(&r.burns) || !(0.0..=1.0).contains(&r.catches) || (r.burns > 0.0) != (r.catches > 0.0) || r.ash.is_some() && r.burns == 0.0 || r.radiates < 0.0 {
                 return Err(format!("block '{}': burns 0..600 s and catches 0..1 together, ash only on a block that burns", r.name));
             }
-            if r.window.as_ref().is_some_and(|w| !WINDOWS.contains(&w.as_str()) || !r.solid || r.falls) {
-                return Err(format!("block '{}': window is one of {WINDOWS:?}, on a solid block that does not fall", r.name));
+            if r.window.as_ref().is_some_and(|w| !WINDOWS.contains(&w.as_str()) || (!r.solid && r.hardness == 0.0) || r.falls) {
+                return Err(format!("block '{}': window is one of {WINDOWS:?}, on a block that does not fall, solid or with a hardness", r.name));
             }
             if let Some(t) = r.rubble {
                 // the twin: the rock's colours in pebbles, loose and falling (ADR 0093)
@@ -940,7 +940,10 @@ opens = \"a\"", 1)).is_err(), "twins dig alike");
         assert!(c.solid && c.loose && !c.falls && !crate::items::hard_rock(c));
         let row = |more: &str| Registry::parse(&format!("[[block]]\nid = 0\nname = \"air\"\nsolid = false\n[[block]]\nid = 1\nname = \"x\"\nhardness = 1\n{more}"));
         assert!(row("window = \"workbench\"\n").is_ok() && row("window = \"crucible\"\n").is_ok());
-        for bad in ["window = \"kiln\"\n", "window = \"workbench\"\nsolid = false\n", "window = \"workbench\"\nfalls = true\n"] {
+        // not solid it takes a hardness (the campfire, walked into: bugs/2026-11-30_19-47-34)
+        assert!(row("window = \"crucible\"\nsolid = false\n").is_ok() && BLOCKS.get(BLOCKS.id("campfire")).is_some_and(|d| !d.solid && d.hardness > 0.0));
+        assert!(Registry::parse("[[block]]\nid = 0\nname = \"air\"\nsolid = false\n[[block]]\nid = 1\nname = \"x\"\nsolid = false\nwindow = \"workbench\"\n").is_err());
+        for bad in ["window = \"kiln\"\n", "window = \"workbench\"\nfalls = true\n"] {
             assert!(row(bad).err().is_some_and(|e| e.contains("block 'x'") && e.contains("window")), "{bad}");
         }
     }

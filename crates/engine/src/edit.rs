@@ -108,7 +108,7 @@ pub fn dig_time(world: &World, shape: &Shape) -> f32 {
 /// `dig_time` with `tool` in hand (ADR 0110): a cell whose block names the tool's kind takes `hardness / speed`,
 /// any other its bare-hand time.
 pub fn dig_time_with(world: &World, shape: &Shape, tool: Option<&crate::items::Tool>) -> f32 {
-    shape.cells().filter(|&b| !world.closed_floor(b)).filter_map(|b| BLOCKS.get(world.block(b))).filter(|d| d.solid || d.opens.is_some()).map(|d| block_time(d, tool)).fold(0.0, f32::max)
+    shape.cells().filter(|&b| !world.closed_floor(b)).filter_map(|b| BLOCKS.get(world.block(b))).filter(|d| d.solid || d.hardness > 0.0).map(|d| block_time(d, tool)).fold(0.0, f32::max)
 }
 
 /// Allowance on a survival dig's time for the network: the `Dig` and its `Edit` travel the same way, so most

@@ -4668,6 +4668,35 @@ fn a_campfire_burns_its_log_and_the_world_knows_it() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
+/// bugs/2026-11-30_19-47-34: a campfire is walked into, not stood on (it is not solid), and a lit one burns the feet
+/// in it as fire that spreads does; out, it burns nothing.
+#[test]
+fn a_lit_campfire_is_walked_into_and_burns_the_feet_in_it() {
+    use engine::furnace::FUEL;
+    let (mut s, links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    let l = &links[0];
+    let centre = s.world.block_centre(at);
+    let up = (centre - s.world.bodies[at.body as usize].centre).normalize();
+    assert!(!phys::blocked(&s.world, centre), "a campfire is no wall");
+    l.send(ToServer::Input(Input::default()));
+    let hold = |s: &mut Server, secs: f64| {
+        for _ in 0..(secs * TICK_HZ) as u32 {
+            (s.clients[0].phys.pos, s.clients[0].phys.vel) = (centre - up * 0.45, DVec3::ZERO);
+            s.tick();
+        }
+    };
+    hold(&mut s, 1.0);
+    assert_eq!(s.clients[0].vitals.health, vitals::MAX, "an unlit campfire burns nothing");
+    l.send(ToServer::Use(at));
+    s.tick();
+    feed(&mut s, l, 0, at, "stick", 1, FUEL as u16);
+    light(&mut s, l, 0, at, true);
+    assert!(s.world.fires.contains(&at));
+    hold(&mut s, 1.0);
+    assert!(s.clients[0].vitals.health < vitals::MAX, "a lit one burns: {}", s.clients[0].vitals.health);
+}
+
 /// A crucible used and fed copper gravel and a log melts it at 1085 C into ingots, the open window told the heat
 /// as it rises, everyone told the fire; a mould and a cast chosen make a pick head and keep the mould. The
 /// items' ledger is exact at every step; the fire goes out and the heat falls when the work is done.

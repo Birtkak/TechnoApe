@@ -1679,11 +1679,13 @@ pattern = "planks"
 # The cooking fire (lane C, ADR 0251): a ring of stones round crossed sticks, two of each by hand. The place
 # button opens the crucible's window (in, fuel, out, heat); it is an open furnace (data/recipes.toml `open`): its
 # fuel burns with or without work, for warmth (the felt temperature's rays see it while it burns) and light, and it
-# cooks what its 600 C reaches. A bed of leaves beside it is a sleeping place, as beside a torch.
+# cooks what its 600 C reaches. A bed of leaves beside it is a sleeping place, as beside a torch. Not solid (bug
+# 2026-11-30_19-47-34): it is walked into, not stood on, and a lit one burns the feet in it; it still digs in its time.
 # Drawn with its own model (data/models/campfire.toml, tools/paint_clutter.py), whose `working` state plays while it burns.
 [[block]]
 id = 248
 name = "campfire"
+solid = false
 window = "crucible"
 model = "campfire"
 hardness = 1.0
