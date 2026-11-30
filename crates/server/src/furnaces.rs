@@ -85,8 +85,14 @@ impl Server {
                 self.lay(b, f.slots.into_iter().flatten().collect(), (0, 0));
                 continue;
             };
+            // an open fire is not solid: water in its cell puts it out, as it does a torch (the review of
+            // bugs/2026-11-30_19-47-34)
+            let wet = def.open && self.world.water_surface(self.world.block_centre(b) - phys::up(&self.world, self.world.block_centre(b)) * 0.4).is_some();
             let f = self.furnaces.get_mut(&k).unwrap();
             let was = f.burning();
+            if wet {
+                f.douse();
+            }
             // water a work takes out of a container leaves the world's water as steam: booked as removed
             let water = |f: &engine::furnace::Furnace| f.slots.iter().flatten().filter(|s| ITEMS.get(s.item).and_then(|d| d.full.as_ref()).is_some_and(|w| w.0 == "water")).map(|s| s.payload as i64).sum::<i64>();
             let before = water(f);

@@ -4697,6 +4697,36 @@ fn a_lit_campfire_is_walked_into_and_burns_the_feet_in_it() {
     assert!(s.clients[0].vitals.health < vitals::MAX, "a lit one burns: {}", s.clients[0].vitals.health);
 }
 
+/// The review of bugs/2026-11-30_19-47-34: a campfire not solid lets water into its cell, and water there puts a lit
+/// one out (as it does a torch), its embers cold, so it neither cooks, lights nor burns a swimmer.
+#[test]
+fn water_in_a_campfires_cell_puts_it_out() {
+    use engine::furnace::FUEL;
+    let (mut s, links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    let l = &links[0];
+    l.send(ToServer::Use(at));
+    s.tick();
+    feed(&mut s, l, 0, at, "log", 1, FUEL as u16);
+    light(&mut s, l, 0, at, true);
+    assert!(furnace_of(&s, at).burning());
+    // walled in, so the water poured stays in its cell
+    for d in [glam::IVec3::X, glam::IVec3::NEG_X, glam::IVec3::Y, glam::IVec3::NEG_Y, glam::IVec3::NEG_Z] {
+        s.world.set_block(Block { pos: at.pos + d, ..at }, BLOCKS.id("stone"));
+    }
+    {
+        let c = engine::liquid::Col::new(at.body, at.face, at.pos.x, at.pos.y);
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        water.regap(&g, c);
+        assert!(water.pour_kind(&g, c, at.pos.z, U / 2, engine::fluids::WATER));
+    }
+    assert!(s.world.water_surface(s.world.block_centre(at) - (s.world.block_centre(at) - s.world.bodies[0].centre).normalize() * 0.4).is_some(), "water in the campfire's cell");
+    s.tick();
+    assert!(!furnace_of(&s, at).lit() && !s.world.fires.contains(&at), "put out and cold");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
 /// A crucible used and fed copper gravel and a log melts it at 1085 C into ingots, the open window told the heat
 /// as it rises, everyone told the fire; a mould and a cast chosen make a pick head and keep the mould. The
 /// items' ledger is exact at every step; the fire goes out and the heat falls when the work is done.
