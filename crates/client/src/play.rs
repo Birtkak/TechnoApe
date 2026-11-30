@@ -402,6 +402,17 @@ pub(crate) fn picks_with(held: Option<engine::items::Stack>) -> bool {
     held.is_none_or(|s| BLOCKS.get(s.item).is_none() && engine::items::ITEMS.get(s.item).is_none_or(|d| d.melts.is_none() && d.full.is_none()))
 }
 
+/// A placed block grows into place as a cube (ADR 0031) only when it is drawn as one: a plant or a model is
+/// shown by its own shape at once (bugs/2026-11-29_15-23-21: a planted sprout filled its cell for a second).
+pub(crate) fn grows(m: u16) -> bool {
+    BLOCKS.get(m).is_some_and(|d| d.solid && d.model.is_none())
+}
+
+#[test]
+fn only_a_cube_grows_into_place() {
+    assert!(grows(BLOCKS.id("granite")) && grows(BLOCKS.id("oak log")));
+    assert!(!grows(BLOCKS.id("carrot sprout")) && !grows(BLOCKS.id("chest")) && !grows(AIR));
+}
 
 #[test]
 fn the_place_button_picks_up_with_an_item_in_hand_but_not_a_block() {
@@ -1949,7 +1960,7 @@ impl App {
         if let Some(&(b, was)) = olds.first() {
             self.heard(b, was, self.world.block(b), true);
         }
-        if self.fx.on && !dig && cells.len() == 1 {
+        if self.fx.on && !dig && cells.len() == 1 && grows(m) {
             // the effect draws it this frame, so the click shows at once
             self.grow(cells[0], m);
             self.shown.push((0, 0.0));

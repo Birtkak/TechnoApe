@@ -805,7 +805,7 @@ impl App {
             self.world.set_block(b, m);
             self.globe.touch(b);
             fx::changed(&mut self.fx, &self.world, b, was, m);
-            if self.fx.on && BLOCKS.solid(m) && !BLOCKS.solid(was) {
+            if self.fx.on && crate::play::grows(m) && !BLOCKS.solid(was) {
                 self.grow(b, m);
             } else {
                 self.streamer.touch_block(&self.world, b);
