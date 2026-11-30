@@ -496,8 +496,8 @@ impl Registry {
             if !(1..=crate::items::STACK).contains(&r.stack) {
                 return Err(format!("block '{}': stack outside 1..64", r.name));
             }
-            if r.tool.as_ref().is_some_and(|t| !TOOLS.contains(&t.as_str())) || r.grade > 4 || ((r.grade > 0 || r.later) && (r.tool.is_none() || r.loose)) || (r.tool.is_some() && !r.solid) {
-                return Err(format!("block '{}': tool is one of {TOOLS:?} on a solid block, grade 0..4 and later only with a tool on a block that is not loose", r.name));
+            if r.tool.as_ref().is_some_and(|t| !TOOLS.contains(&t.as_str())) || r.grade > 4 || ((r.grade > 0 || r.later) && (r.tool.is_none() || r.loose)) || (r.tool.is_some() && !r.solid && r.opens.is_none()) {
+                return Err(format!("block '{}': tool is one of {TOOLS:?} on a solid block (or a swung door), grade 0..4 and later only with a tool on a block that is not loose", r.name));
             }
             if r.hangs && (r.solid || r.falls) {
                 return Err(format!("block '{}': hangs is for a block that is not solid and does not fall", r.name));
@@ -539,6 +539,11 @@ impl Registry {
                 let back = f.block.iter().find(|x| x.id == o).and_then(|x| x.opens.as_deref());
                 if o == r.id || back != Some(r.name.as_str()) || r.window.is_some() {
                     return Err(format!("block '{}': opens another block that opens back into it, and has no window", r.name));
+                }
+                // swung open or shut, it digs alike (bug 2026-11-30_20-26-26: an open door had no hardness)
+                let twin = f.block.iter().find(|x| x.id == o).unwrap();
+                if twin.hardness != r.hardness || twin.tool != r.tool {
+                    return Err(format!("block '{}': digs as its twin '{}' (hardness, tool)", r.name, twin.name));
                 }
             }
             if r.turn > 3 {
@@ -895,6 +900,11 @@ see = \"glass\"
         assert!(Registry::parse(&pair("b", "a")).is_ok());
         assert!(Registry::parse(&pair("b", "b")).is_err(), "b opens into itself, a gets no way back");
         assert!(Registry::parse(&pair("c", "a")).is_err(), "no block c");
+        let open = get("open wooden door");
+        assert!(open.hardness == door.hardness && open.tool == door.tool, "an open door digs as the shut one");
+        assert!(Registry::parse(&pair("b", "a").replacen("hardness = 1
+opens = \"a\"", "hardness = 2
+opens = \"a\"", 1)).is_err(), "twins dig alike");
         assert!(BLOCKS.get(BLOCKS.id("crucible")).is_some_and(|d| d.solid && d.model.as_deref() == Some("crucible")));
         let (t, lamp) = (BLOCKS.get(BLOCKS.id("torch")).unwrap(), BLOCKS.get(BLOCKS.id("lamp")).unwrap());
         assert_eq!(t.model.as_deref(), Some("torch"));
