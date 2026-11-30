@@ -89,5 +89,6 @@ step narrows the search by ten, and a player who knows which rock hosts which or
 - **Ore on the map:** in survival only what has been surveyed, as coarse as the instrument read it; in
   creative all of it.
 
-## Open, for the developer
-- The compass that swings near iron, and the indicator plants and stained streams: not yet answered.
+- **Dropped:** the compass that swings near iron (the HUD compass stays as it is), the indicator plants and
+  the stained streams.
+- The core drill is the dedicated ore-searching mechanic: its design is `core-drill.md`.
