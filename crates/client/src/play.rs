@@ -851,6 +851,8 @@ impl App {
             "inventory" => self.toggle_inventory(),
             // the journal's book (draft ADR journal-book): its key; entry:<name> chooses an entry in it (acts=)
             "journal" => self.toggle_book(),
+            // the sleep panel, as a bed's right click opens it (off-screen: its look; `/sleep` needs a bed lain on)
+            "sleep" => self.set_menu(Some(Menu::Sleep)),
             "console" => self.toggle_console(),
             a if a.starts_with("entry:") && self.menu == Some(Menu::Book) => {
                 if let Some(k) = engine::journal::JOURNAL.index(&a[6..]) {
@@ -899,7 +901,7 @@ impl App {
             }
             "esc" => self.set_menu(match self.menu {
                 None => Some(Menu::Pause),
-                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) => None,
+                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Sleep) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
                 Some(Menu::Settings) => Some(self.home()),
@@ -2527,6 +2529,7 @@ impl App {
                 Menu::Settings => ("Settings", "Click or Enter: the next value. Right click: the one before. Arrows move."),
                 Menu::Page(p) => settings::PAGES[p],
                 Menu::Confirm => ("Display", "Can you see this? It goes back by itself if you do nothing."),
+                Menu::Sleep => ("Sleep", "How long to sleep. Esc stays lying awake; a jump gets up."),
             };
             let (items, sliders, tones) = (self.menu_items(), self.menu_sliders(), self.menu_tones());
             // as many rows as fit, from `scroll` on

@@ -11,6 +11,7 @@ pub enum Unit {
     Times,
     Secs,
     Pct,
+    Hours,
 }
 
 /// What kind of value a setting holds. All are kept as an f64: a choice is its index.
@@ -103,6 +104,8 @@ settings! {
     // the item viewer's items a row (bugs/2026-11-26_15-02-59): its grip drags it too
     ViewerCols "item_list_columns" "Item list width" Kind::Steps { list: &[4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0], lo: 4.0, hi: 12.0 }, 8.0;
     Marks "waypoints_shown" "Waypoints shown" Kind::Choice(OFF_ON), 1.0;
+    // the sleep panel's hours (a bed's right click), on no page: the last chosen kept
+    SleepHours "sleep_hours" "Hours to sleep" Kind::Slider { lo: 1.0, hi: 24.0, step: 1.0, max: 24.0, unit: Unit::Hours }, 8.0;
     // the aimed-at outline's rainbow wave (ADR 0073); still holds its colours where they are
     Outline "outline_colours" "Outline colours" Kind::Choice(&["moving", "still"]), 0.0;
     Volume "volume" "Master volume" VOLUME, 100.0;
@@ -449,6 +452,7 @@ impl Settings {
             Unit::Times => format!("{v:.2}x"),
             Unit::Secs => format!("{v:.2}s"),
             Unit::Pct => format!("{v:.0}%"),
+            Unit::Hours => format!("{v:.0} h"),
         };
         Some((((v - lo) / (hi - lo)) as f32, text))
     }
@@ -648,6 +652,22 @@ pub fn ui_scale(chosen: f64, w: u32, h: u32) -> f64 {
 mod tests {
     use super::*;
 
+    /// The sleep panel (the developer's queue, 2026-11-30): its slider is 1 to 24 hours a step, 8 at first and kept,
+    /// and its Sleep sends what `/sleep <hours>` sends.
+    #[test]
+    fn the_sleep_panel_s_slider_is_whole_hours_and_sends_the_command() {
+        let mut s = Settings::default();
+        assert_eq!((s.get(S::SleepHours), crate::menu::sleep_line(&s)), (8.0, "/sleep 8".to_string()));
+        assert_eq!(s.slider(S::SleepHours).map(|v| v.1), Some("8 h".into()));
+        s.slide(S::SleepHours, 1.0);
+        assert_eq!(crate::menu::sleep_line(&s), "/sleep 24");
+        s.slide(S::SleepHours, 0.0);
+        assert_eq!(crate::menu::sleep_line(&s), "/sleep 1");
+        s.slide(S::SleepHours, 0.5);
+        assert_eq!(s.get(S::SleepHours).fract(), 0.0, "whole hours");
+        assert_eq!(Settings::parse(&s.text()).get(S::SleepHours), s.get(S::SleepHours), "kept in the file");
+    }
+
     /// The GUI scale (the developer, 2026-11-28: "like in minecraft", Auto by default): Auto follows the window's
     /// height in half steps, so the pixel font keeps whole pixels; a saved 100 % (the old default) becomes Auto.
     #[test]
@@ -776,10 +796,10 @@ mod tests {
         // the row reads as a table: the action, then each key in its own column
         let s = Settings::default();
         assert_eq!(s.key_text(Act::Zoom).find('C'), s.key_text(Act::Forward).find('W'), "{}|{}", s.key_text(Act::Zoom), s.key_text(Act::Forward));
-        // every setting is on a page, but for width and height, which the resolution row holds
+        // every setting is on a page, but for width and height, which the resolution row holds, and the sleep panel's hours
         let on_pages: Vec<Row> = (0..PAGES.len()).flat_map(page_rows).collect();
         for (i, d) in DEFS.iter().enumerate() {
-            assert!(i < 2 || on_pages.iter().any(|r| matches!(r, Row::Set(s) if *s as usize == i)), "{} is on no page", d.key);
+            assert!(i < 2 || i == S::SleepHours as usize || on_pages.iter().any(|r| matches!(r, Row::Set(s) if *s as usize == i)), "{} is on no page", d.key);
         }
     }
 
