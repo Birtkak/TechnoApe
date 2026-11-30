@@ -162,7 +162,7 @@ tried. Newest first; strike a line out when it is done.
     (the moon's and the sun's poses) each time: three or four times a player's step. A tide kept a second in
     `World` needs interior mutability or a changed API.
   - The snow second (the tick's known p99): `server/tick.rs`'s `here` and `live` both ask `Weather::here` (a grid
-    `locate` and three `upsample_at`) for the same column and height; a memo a second would halve it.
+    `locate` and three `upsample_at`) for the same column and height; a memo a second would halve it. **Tried 2026-12-01 (perf batch), dropped:** a memo a second of each column's direction, air column, humidity and `Weather::here` at a height (shared by the water's heat, `here` and the snow's air; same hash) left a second's tick level (10 players on the 1536 planet, `snow_always`, 10,890 live columns, play build, `slot.sh measure`: 15.7 ms before, 15.5 and 16.0 after; the others 3.2-3.3). `s_snow` is about 6.7 ms of it: the cost is `Snow::step`'s own per-column reads (`Solid::air`'s height, rock heat and pressure, `open_floor`), not the repeated directions.
   - `liquid.rs::open_ends`'s second pass (`start == false`) still fills `grow`, `feed` and `rainfed`, which it
     drops; guarding them needs a careful read of what `river_of` memoises.
   - `clutter::aim_thing` asks `World::block_at` (a warped `locate`) every 5 cm along the ray, about 100 a frame,
