@@ -2712,7 +2712,7 @@ const RED: [f32; 4] = [0.5, 0.1, 0.09, 0.9];
 /// Fill (ADR 0140): the moves, (from, to, n) within the ape's slots in order, that lay one make of
 /// `r` in the grid from its top left: first what lies in a cell the pattern does not want there goes back into the
 /// usable slots, then one of a wanted item from them into each pattern cell not holding one already. Also the cells
-/// whose items the slots lack (nothing is moved for them). None when `r` needs the bench and only the 2 x 2 is open.
+/// whose items the slots lack; with any lacking nothing moves at all (the developer, 2026-11-30). None when `r` needs the bench and only the 2 x 2 is open.
 pub(crate) fn fill_plan(slots: &[Slot], r: &Recipe, three: bool) -> Option<(Vec<(usize, usize, u16)>, Vec<usize>)> {
     if r.bench() && !three {
         return None;
@@ -2735,6 +2735,10 @@ pub(crate) fn fill_plan(slots: &[Slot], r: &Recipe, three: bool) -> Option<(Vec<
             _ => lack.push(k),
         }
     }
+    // a piece missing: nothing moved at all, only the lacking cells marked (the developer, 2026-11-30)
+    if !lack.is_empty() {
+        moves.clear();
+    }
     Some((moves, lack))
 }
 
@@ -2756,10 +2760,12 @@ fn fill_lays_a_recipe_from_the_slots_and_marks_what_is_lacking() {
     assert_eq!((s[CRAFT_AT], s[CRAFT_AT + 3], s[CRAFT_AT + 4]), (Some(Stack::new(id("copper pick head"), 1)), Some(Stack::new(id("stick"), 1)), None));
     assert_eq!(items::count(&s, id("flint")), 2);
     assert_eq!(fill_plan(&s, pick, false), Some((vec![], vec![])), "filled already: nothing to move");
-    // no stick: the head goes in, the stick's cell is lacking
+    // no stick: nothing is laid out (not even the head, nor the flint taken out of the grid), the stick's cell is
+    // lacking (the developer, 2026-11-30)
     let mut s = items::ape();
     items::give(&mut s, Stack::new(id("copper pick head"), 1));
-    assert_eq!(fill_plan(&s, pick, false), Some((vec![(0, CRAFT_AT, 1)], vec![3])));
+    s[CRAFT_AT + 4] = Some(Stack::new(id("flint"), 2));
+    assert_eq!(fill_plan(&s, pick, false), Some((vec![], vec![3])));
     // any log for the workbench's two log cells, from two kinds, the flint over them (ADR 0213)
     let mut s = items::ape();
     items::give(&mut s, Stack::new(id("oak log"), 1));
