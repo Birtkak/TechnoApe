@@ -21,8 +21,10 @@ const GLOBE_PX: f64 = 24.0;
 const MARKS_PX: f64 = 40.0;
 /// Columns worked out again a frame after edits (`globe::State::refresh`).
 const TOPS_A_FRAME: usize = 64;
-/// The most edited columns drawn a frame (`globe::State::visible`): the UI's rectangles are `hud::RECTS_MAX`.
-const EDITS_MAX: usize = 8000;
+/// The most edited columns drawn a frame (`globe::State::visible`): the UI's rectangles are `hud::RECTS_MAX`. A
+/// big meteorite's crater and blanket is some 25,000 columns: 8,000 cut it off along tile edges
+/// (bugs/2026-11-30_19-42-26, 20-21-00); a whole screen of edits at the deepest zoom fits in this.
+pub(crate) const EDITS_MAX: usize = 200_000;
 /// The sun's colour on the map.
 const SUN: [f32; 3] = [1.0, 0.86, 0.45];
 

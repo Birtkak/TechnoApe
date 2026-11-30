@@ -1389,6 +1389,38 @@ mod tests {
         assert!(took.as_secs_f64() < 0.02, "{took:?} a frame (a debug build)");
     }
 
+    /// A big meteorite's crater and blanket (bugs/2026-11-30_19-42-26, 20-21-00): some 25,000 edited columns under a
+    /// close view are every one drawn, not the first tiles up to a cap with the rest cut off along tile edges.
+    #[test]
+    fn a_crater_on_the_screen_is_drawn_whole() {
+        let w = world_at(0.0);
+        let body = &w.bodies[0];
+        let rows = &engine::bodies::BODIES;
+        let mut g = State::new(rows, vec![-DVec3::X; rows.len()], None);
+        let rel = body.spawn_point() - body.centre;
+        let (f, ci, cj) = body.locate(rel.normalize());
+        let (ci, cj) = (ci as i32, cj as i32);
+        for i in ci - 90..=ci + 90 {
+            for j in cj - 90..=cj + 90 {
+                if (i - ci).pow(2) + (j - cj).pow(2) <= 90 * 90 {
+                    let dir = body.dir(f, i as f64 + 0.5, j as f64 + 0.5);
+                    g.tops.entry(tile_of((0, f as u8, i, j))).or_default().insert((i, j), Top { block: 1, z: 1, dz: -3, dir });
+                }
+            }
+        }
+        let all = g.edited();
+        assert!(all > 25_000, "{all}");
+        let (sw, sh) = (1920.0, 1080.0);
+        let (lat, lon) = crate::nav::geo(rel, g.zeros[0]);
+        // the 180 m across the screen's height
+        let v = View { cx: sw / 2.0, cy: sh / 2.0, r: sh / 180.0 * body.radius, lat, lon };
+        let got = g.visible(0, body, &v, (sw, sh), crate::globe_ui::EDITS_MAX);
+        let on = |d: DVec3| v.project(d, g.zeros[0]).is_some_and(|(x, y)| x >= 0.0 && y >= 0.0 && x <= sw && y <= sh);
+        let want = g.tops.values().flat_map(|t| t.values()).filter(|t| on(t.dir)).count();
+        assert!(want > 20_000, "{want} on the screen");
+        assert_eq!(got.iter().filter(|t| on(t.dir)).count(), want, "every column on the screen drawn");
+    }
+
     /// An edit on a body not in on this client is kept and shown once the body loads.
     #[test]
     fn an_edit_on_a_body_not_loaded_shows_when_it_is() {
