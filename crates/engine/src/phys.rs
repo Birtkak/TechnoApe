@@ -22,6 +22,8 @@ pub const JUMP: f64 = 6.84;
 /// Crouch (draft ADR crouch-and-ladders): the down key walking on land; the walk's share and how much lower the eye.
 pub const CROUCH: f64 = 0.3;
 pub const CROUCH_EYE: f64 = 0.3;
+/// A ladder's climb, up and down, m/s (draft ADR crouch-and-ladders).
+pub const LADDER: f64 = 2.0;
 pub const G: f64 = crate::interior::G;
 /// Swimming (ADR 0020): rising speed with jump held, m/s; a body floats with this share of it under water.
 pub const SWIM: f64 = 2.0;
@@ -567,6 +569,11 @@ pub fn ghost_at(world: &mut World, p: &mut Player, inp: &Input, dt: f64) {
     world.time = now;
 }
 
+/// On a ladder (draft ADR crouch-and-ladders): the box with its feet at `pos` overlaps a `climb` cell.
+pub fn on_ladder(world: &World, pos: DVec3) -> bool {
+    cells(world, pos).any(|b| crate::blocks::BLOCKS.get(world.block(b)).is_some_and(|d| d.climb))
+}
+
 /// Crouching (draft ADR crouch-and-ladders): the down key held walking, out of the water (to the shins still is).
 pub fn crouches(inp: &Input, sub: f64) -> bool {
     inp.down && inp.fly <= 0.0 && sub < 0.3
@@ -658,6 +665,7 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     let stroke = !flying && swims && inp.sprint && mv.z > 0.0 && sub > if swimming { STROKE_SUB - 0.1 } else { STROKE_SUB };
     let look = fwd * (inp.pitch as f64).cos() + up * (inp.pitch as f64).sin();
     let crouch = crouches(inp, sub);
+    let ladder = !flying && on_ladder(world, p.pos);
     if flying {
         // the move and up or down at the asked speed, nothing else
         let vert = inp.jump as i32 as f64 - inp.down as i32 as f64;
@@ -705,7 +713,10 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
             }
         } else {
             let mut v_up = p.vel.dot(up) - pull * dt;
-            if p.on_ground && inp.jump && sub < 0.3 {
+            if ladder {
+                // on a ladder no fall: the down key down, forward or jump up, neither held still
+                v_up = if inp.down { -LADDER } else if mv.z > 0.0 || inp.jump { LADDER } else { 0.0 };
+            } else if p.on_ground && inp.jump && sub < 0.3 {
                 v_up = JUMP;
             }
             if sub > 0.0 {
@@ -741,14 +752,15 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     let (dr, df, du) = (right * d.dot(right), fwd * d.dot(fwd), up * d.dot(up));
     // the level move in two parts, each slid; true when one was stopped short
     let skim = p.on_ground && !flying;
-    // a crouch on the ground does not go where more than half a block drops under the box (a jump still may)
+    // a crouch on the ground does not go where more than half a block drops under the box (a jump still may), unless
+    // onto a ladder going down
     let edge = crouch && p.on_ground && !inp.jump;
     let level_move = |pos: &mut DVec3, parts: [DVec3; 2]| {
         let mut stopped = false;
         for h in parts {
             let was = *pos;
             let hit = slide(world, pos, h);
-            if edge && !blocked(world, *pos + down * (0.5 * BLOCK + 0.01)) {
+            if edge && !blocked(world, *pos + down * (0.5 * BLOCK + 0.01)) && !on_ladder(world, *pos + down * (0.5 * BLOCK)) {
                 *pos = was;
                 stopped = true;
             } else if hit {
@@ -1564,6 +1576,48 @@ mod tests {
             run(&w, &mut p, &Input { down: false, ..crouch }, 2.0);
             assert!((p.pos - start).dot(u) < -1.0, "standing, the walk goes over the edge ({slant})");
         }
+    }
+
+    /// A ladder (draft ADR crouch-and-ladders): walked into, forward climbs it to the top of the wall it stands
+    /// against and onto it; on it with no key the box holds still, neither falling nor rising; the down key takes it
+    /// down to the ground; a jump climbs too.
+    #[test]
+    fn a_ladder_is_climbed_held_on_and_climbed_down() {
+        let mut w = world();
+        let b0 = w.block_at(ground(&w) - up(&w, ground(&w)) * 0.5);
+        let at = |dx: i32, dy: i32, dz: i32| Block { pos: b0.pos + glam::IVec3::new(dx, dy, dz), ..b0 };
+        let ladder = crate::blocks::BLOCKS.id("ladder");
+        // a floor, a wall four blocks high three blocks ahead, a ladder up its face (its turn 0 faces +i: the wall)
+        for dx in -3..=7 {
+            for dy in -3..=3 {
+                for dz in 0..=8 {
+                    let id = if dz == 0 || dx >= 3 && dz <= 4 { 3 } else if dx == 2 && dy == 0 && dz <= 4 { ladder } else { 0 };
+                    w.set_block(at(dx, dy, dz), id);
+                }
+            }
+        }
+        let start = w.block_centre(b0);
+        let u = up(&w, start);
+        let dir = (w.block_centre(at(1, 0, 0)) - start).reject_from(u).normalize();
+        let f = dir.as_vec3().to_array();
+        let h = |p: &Player| (p.pos - start).dot(u) - 0.5;
+        let mut p = Player::at(start + u * 0.6, dir);
+        run(&w, &mut p, &Input { fwd: f, ..Default::default() }, 0.5);
+        let walk = Input { mv: [1.0, 0.0], fwd: f, ..Default::default() };
+        run(&w, &mut p, &walk, 1.2);
+        assert!(h(&p) > 0.5, "forward into the ladder climbs: {} m up", h(&p));
+        let mid = h(&p);
+        run(&w, &mut p, &Input { fwd: f, ..Default::default() }, 2.0);
+        assert!((h(&p) - mid).abs() < 0.05, "held still on it: {mid} m then {} m", h(&p));
+        run(&w, &mut p, &Input { fwd: f, down: true, ..Default::default() }, 4.0);
+        assert!(h(&p).abs() < 0.05 && p.on_ground, "the down key takes it down: {} m", h(&p));
+        run(&w, &mut p, &Input { jump: true, ..walk }, 1.0);
+        assert!(h(&p) > 1.0, "a jump climbs too: {} m", h(&p));
+        run(&w, &mut p, &walk, 1.6);
+        run(&w, &mut p, &Input { fwd: f, ..Default::default() }, 0.5);
+        // (the wall's top measured where the ape stands: the small test planet curves)
+        let top = (w.block_centre(w.block_at(p.pos - u * 0.5)) - start).dot(u);
+        assert!(p.on_ground && (h(&p) - top).abs() < 0.05 && top > 3.9 && (p.pos - start).dot(dir) > 2.6, "over the top onto the wall: {} m up, its top {top}, {} m along, on the ground {}", h(&p), (p.pos - start).dot(dir), p.on_ground);
     }
 
     /// A walk or a flight into a wall at a slant slides along it, never stops dead nor lodges in it (bug

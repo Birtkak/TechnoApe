@@ -349,7 +349,8 @@ pub fn other_half(world: &World, b: Block, m: u16) -> Option<(Block, u16)> {
 }
 
 /// What a place of `m` puts in cell `b` for a player looking along `fwd`: the bed item a bed's foot turned the
-/// grid's way nearest the look, its head to go one cell on (Minecraft's); anything else itself.
+/// grid's way nearest the look, its head to go one cell on (Minecraft's); a ladder its row turned that way, facing the
+/// wall ahead (draft ADR crouch-and-ladders); anything else itself.
 pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3) -> u16 {
     let body = &world.bodies[b.body as usize];
     let c = b.pos.as_dvec3() + 0.5;
@@ -358,7 +359,10 @@ pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3) -> u16 {
         (body.dir(b.face as usize, c.x + i, c.y + j) - body.dir(b.face as usize, c.x - i, c.y - j)).dot(fwd)
     };
     let Some(k) = (0..4).max_by(|&x, &y| along(TURNS[x]).total_cmp(&along(TURNS[y]))) else { return m };
-    BLOCKS.placeable().find(|d| d.drops == Some(m) && d.lie && d.above.is_some() && d.turn as usize == k).map_or(m, |d| d.id)
+    if BLOCKS.get(m).is_some_and(|d| d.climb && d.turn as usize == k) {
+        return m;
+    }
+    BLOCKS.placeable().find(|d| d.drops == Some(m) && (d.lie && d.above.is_some() || d.climb) && d.turn as usize == k).map_or(m, |d| d.id)
 }
 
 /// Whether `was` going to `now` is a door swinging (ADR 0213): `now` is the twin `was` opens into.
@@ -472,6 +476,13 @@ mod tests {
             w.set_block(foot, AIR);
         }
         assert_eq!(facing(&w, foot, BLOCKS.id("stone"), glam::DVec3::X), BLOCKS.id("stone"), "a block faces no way");
+        // a ladder (draft ADR crouch-and-ladders) turns to face the look, its turn-0 row itself, the others dropping it
+        let ladder = BLOCKS.id("ladder");
+        for (k, [i, j]) in TURNS.into_iter().enumerate() {
+            let fwd = (w.block_centre(Block { pos: foot.pos + IVec3::new(i, j, 0), ..foot }) - c).normalize();
+            let d = BLOCKS.get(facing(&w, foot, ladder, fwd)).unwrap();
+            assert_eq!((d.turn as usize, d.climb, d.id == ladder || d.drops == Some(ladder)), (k, true, true), "{}", d.name);
+        }
     }
 
     /// Lain on a bed (the review of lying, 2026-11-28) the eye is in the bed's own cell: that is no buried eye,

@@ -238,6 +238,17 @@ no pose bit, a wire change left for later. Bots: `crouch on|off`, and a crouched
 A recording where a player held Down walking replays differently (recordings are throwaway).
 Open: a lower box to pass under 1.5 m gaps; the others seeing the crouch.
 
+### Ladders [draft crouch-and-ladders, 2026-11-30]
+A block row may be `climb` (data/blocks.toml): `ladder` (318, turn 0, the item) and its three turned twins `ladder 1`
+to `ladder 3` (319 to 321, `drops = "ladder"`), not solid, cut out, drawn by the `ladder` model (two stick rails and
+five rungs at the cell's +z, laid along the row's `turn`). A place turns it to face the look (`edit::facing`, as the
+bed), so its rungs lie against the wall ahead. A box overlapping a climb cell walking (`phys::on_ladder`) does not
+fall: the down key moves it down at `phys::LADDER` 2 m/s, else forward or jump up at 2 m/s, else it holds still;
+the walk is unchanged, so the wall stops it and forward climbs, and at the top the climb carries it over onto the
+wall. A crouch's edge lets it step off onto a ladder below. Recipe: seven sticks `S S / SSS / S S` at the workbench
+make three. Burns as wood (30 s, 0.1). No wire or save change beyond the new ids.
+Open: climbing sounds; a ladder hanging on its wall (`hangs`) so it falls when the wall goes.
+
 ## Swimming
 
 All in `phys::step`, shared by server and prediction; no new field, message or save change [0118].

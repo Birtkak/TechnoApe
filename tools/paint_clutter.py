@@ -687,6 +687,19 @@ def bed_halves():
     return written
 
 
+def ladder():
+    """The ladder (draft ADR crouch-and-ladders): two stick rails and five rungs lashed across them, against the cell's
+    +z edge, which its row's `turn` lays along the wall it faces."""
+    m = Model("ladder", w=128)
+    for k, x in enumerate([4, 25]):
+        m.box((x, 0, 28), (3, 32, 3), rock("twig", ("ladder rail", k)))
+    for k, y in enumerate([3, 9.5, 16, 22.5, 29]):
+        m.box((5, y, 29), (22, 2, 2), rock("twig", ("ladder rung", k)))
+    files = m.write("log", "a ladder of sticks against the wall")
+    block_model("ladder", "", "crouch-and-ladders (draft)")
+    return files
+
+
 def cord(seed):
     """Plant cord wound round: tan turns slanting across, a dark line between, a loose fibre now and then."""
     def p(face, x, y, w, h):
@@ -901,7 +914,7 @@ def farming():
 
 def make():
     written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged_iron() + fire_kit() + crucible() + campfire() + workbench() + chest()
-    written += woodwork() + flint_tools() + saw() + carried() + farming()
+    written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming()
     # (grass tuft, fern and flowers became plants of planes: tools/paint_plants.py, ADR 0091)
     m = Model("fallen leaves")
     for k, (x, z) in enumerate([(6, 8), (16, 14), (11, 20), (20, 6)]):
