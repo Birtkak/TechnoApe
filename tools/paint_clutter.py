@@ -914,9 +914,53 @@ def farming():
     return written
 
 
+def fish_flank(seed, cooked_):
+    """A fish lying on its side (bug list 2026-11-30: the fish items drew a block's colours): its flank on top, dark
+    along the back (z 0) and pale to the belly, an eye near the head (x 0); cooked, browned with grill lines."""
+    def p(face, x, y, w, h):
+        n = (rnd(seed, face, x, y) - 0.5) * 0.8
+        back = 1 - (y / max(1, h - 1) if face == "top" else 0.5)
+        if face == "top" and x == 2 and y == h // 3:
+            return R("eye", 0.5)
+        if cooked_:
+            if face == "top" and (x + y) % 5 == 0:
+                return R("coal lump", 2 + n)
+            return R("leather", 2.6 + 1.4 * (1 - back) + n)
+        if face == "top" and (x + y) % 3 == 0:
+            n += 0.7  # scales catching the light
+        return R("flint", 1.5 + 3.0 * (1 - back) + n) if back > 0.45 else R("fish belly", 3.5 + 2.5 * (1 - back) + n)
+    return p
+
+
+def fin(seed, cooked_):
+    def p(face, x, y, w, h):
+        if face == "top" and (x + 2 > w and y % 2) or rnd(seed, x, y) < 0.08:
+            return None  # a ragged fin's edge
+        n = (rnd(seed, face, x, y) - 0.5) * 0.8
+        return R("coal lump", 2.5 + n) if cooked_ else R("fish fin", 3 + 2 * (y % 2) + n)
+    return p
+
+
+def fish_items():
+    """What a killed fish leaves (data/items.toml `raw fish`, `cooked fish`): a fish about 0.6 m long lying on its side,
+    its tail fin a plane; cooked, browned and a little shrunk."""
+    written = []
+    for name, cooked_, colours, note in [("raw fish", False, "clay", "a fish lying on its side, silver flank, tail fin"),
+                                         ("cooked fish", True, "mud", "a grilled fish on its side, browned, tail charred")]:
+        m = Model(name)
+        k = 1 if cooked_ else 0
+        m.box((5, 0, 12 + k), (15 - k, 4 - k, 8 - k), fish_flank((name, "body"), cooked_))
+        m.box((3, 0.5, 13 + k), (2, 3 - k, 6 - k), fish_flank((name, "head"), cooked_))
+        m.box((20 - k, 0.5, 14), (4, 3 - k, 4 - k), fish_flank((name, "tail"), cooked_))
+        m.box((24 - k, 1.5, 12), (6, 0, 8), fin((name, "tail fin"), cooked_))
+        m.box((9, 2, 8 + k), (8, 0, 4), fin((name, "back fin"), cooked_))
+        written += m.write(colours, note, item=0.4)
+    return written
+
+
 def make():
     written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged_iron() + fire_kit() + crucible() + campfire() + workbench() + chest()
-    written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming()
+    written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming() + fish_items()
     # (grass tuft, fern and flowers became plants of planes: tools/paint_plants.py, ADR 0091)
     m = Model("fallen leaves")
     for k, (x, z) in enumerate([(6, 8), (16, 14), (11, 20), (20, 6)]):

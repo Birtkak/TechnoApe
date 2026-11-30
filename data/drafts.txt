@@ -557,3 +557,7 @@ data/models/leather.toml
 data/models/leather.png
 data/models/ladder.toml
 data/models/ladder.png
+data/models/raw fish.toml
+data/models/raw fish.png
+data/models/cooked fish.toml
+data/models/cooked fish.png
