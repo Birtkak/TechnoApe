@@ -28,6 +28,14 @@ pub const ROOF: i32 = 32;
 pub const LOADED_S: f64 = 30.0;
 /// Ticks a cell put out by water or rain cannot catch again (ten seconds).
 pub const DAMP: u64 = 10 * STEP;
+/// The least share of oxygen in the air, by moles, a fire burns in: wood's limiting oxygen, about 14 % (Terra's air holds
+/// 21 %, Mars's 0.2 %, Luna none). bugs/2026-11-29_15-25-59.
+pub const MIN_O2: f64 = 0.14;
+/// A burning cell's heat release, W: its flaming faces' (about 3 m2 of wood at 150 to 200 kW/m2), not its whole mass over
+/// its burn time (the game burns a log in a minute and a quarter).
+pub const HRR: f64 = 500e3;
+/// Heat a kilogram of oxygen gives burnt, J, whatever the fuel (Thornton's rule): what a fire breathes is its heat over it.
+pub const J_PER_KG_O2: f64 = 13.1e6;
 
 /// A burning cell: its fuel (the block a doused one is again) and the tick it burns out.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -92,6 +100,10 @@ impl Fires {
     pub fn get(&self, b: Block) -> Option<Burn> {
         self.burning.get(&key(b)).copied()
     }
+    /// The cells that burn, in order.
+    pub fn cells(&self) -> impl Iterator<Item = Block> + '_ {
+        self.burning.keys().map(|&k| unkey(k))
+    }
 
     /// Sets cell b alight if what it holds burns, fewer than `CAP` burn, no player stands in it and it was not put
     /// out in the last `DAMP` ticks; a door's other half catches with it (a dig takes both, so does a fire). The
@@ -147,9 +159,10 @@ impl Fires {
     }
 
     /// One tick of the fires: the cells whose tick of the second this is are stepped (burnt out, put out, or
-    /// spreading). `air(b)` is the rain on cell b, mm an hour, and the wind there, world m/s. The edits, as
-    /// (cell, was, now), in the order made.
-    pub fn step(&mut self, w: &mut World, seed: i32, tick: u64, air: &dyn Fn(&World, Block) -> (f64, DVec3)) -> Vec<(Block, u16, u16)> {
+    /// spreading). `air(b)` is the rain on cell b, mm an hour, and the wind there, world m/s; `breath(b)` the share of
+    /// oxygen by moles in the air cell b draws on (`MIN_O2`): under it a fire goes out, its fuel left, and a cell does
+    /// not catch. The edits, as (cell, was, now), in the order made.
+    pub fn step(&mut self, w: &mut World, seed: i32, tick: u64, air: &dyn Fn(&World, Block) -> (f64, DVec3), breath: &dyn Fn(&World, Block) -> f64) -> Vec<(Block, u16, u16)> {
         let fire = id();
         let mut out = Vec::new();
         if !self.scanned {
@@ -178,12 +191,13 @@ impl Fires {
             let wet = beside(w, b).filter(|c| c.pos.z >= b.pos.z).any(|c| w.water_surface(w.block_centre(c)).is_some());
             let (rain, wind) = air(w, b);
             let rained = !wet && rain > 0.0 && roll(seed, tick, b, 3) < rain / RAIN_OUT && open_sky(w, b);
-            if wet || rained || tick >= burn.until {
+            let choked = !wet && !rained && breath(w, b) < MIN_O2;
+            if wet || rained || choked || tick >= burn.until {
                 self.burning.remove(&k);
-                if wet || rained {
+                if wet || rained || choked {
                     self.damp.insert(k, tick + DAMP);
                 }
-                let now = if tick >= burn.until && !wet && !rained { BLOCKS.get(burn.fuel).and_then(|d| d.ash).unwrap_or(AIR) } else { burn.fuel };
+                let now = if tick >= burn.until && !wet && !rained && !choked { BLOCKS.get(burn.fuel).and_then(|d| d.ash).unwrap_or(AIR) } else { burn.fuel };
                 w.set_block(b, now);
                 out.push((b, fire, now));
                 continue;
@@ -199,7 +213,7 @@ impl Fires {
                     -1 => DOWN,
                     _ => (1.0 + WIND * wind.dot((w.block_centre(c) - at).normalize_or_zero())).max(LEE),
                 };
-                if roll(seed, tick, b, 8 + n as u64) < p * way {
+                if roll(seed, tick, b, 8 + n as u64) < p * way && breath(w, c) >= MIN_O2 {
                     catch.push(c);
                 }
             }

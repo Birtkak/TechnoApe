@@ -1,5 +1,6 @@
 //! Fire that spreads (ADR 0286) on the server: what sets it going, and the edits everyone is told.
 use super::*;
+use engine::fire;
 use glam::IVec3;
 
 fn fire() -> u16 {
@@ -97,6 +98,62 @@ fn a_bow_drill_sets_a_log_alight_and_standing_in_fire_hurts() {
     let hp = s.clients[0].vitals.health;
     wait(&mut s, 2.0);
     assert!(s.clients[0].vitals.health < hp, "the fire hurts: {hp} -> {}", s.clients[0].vitals.health);
+}
+
+/// No fire without oxygen (bugs/2026-11-29_15-25-59): a log alight in a sealed pocket of stone breathes the pocket's
+/// oxygen out of the near gas (a 0.5 MW fire, 38 g a second) and goes out once under 14 %, the log left; the same log
+/// under the open sky burns on, the air flowing back in. The gas store's ledger closes throughout.
+#[test]
+fn a_fire_in_a_sealed_pocket_breathes_its_air_out_and_goes_out() {
+    for sealed in [true, false] {
+        let (mut s, _links, at, _) = at_crucible(1);
+        let cell = |di: i32, dj: i32, dz: i32| Block { pos: at.pos + IVec3::new(di, dj, dz), ..at };
+        // (a box of stone round the log and the cell over it; under the open sky only its floor)
+        for di in -1..=1 {
+            for dj in -1..=1 {
+                for dz in -1..=4 {
+                    let inside = di == 0 && dj == 0 && (0..=1).contains(&dz);
+                    let open_sky = !sealed && dz >= 0;
+                    s.world.set_block(cell(di, dj, dz), if inside || open_sky { AIR } else { BLOCKS.id("stone") });
+                }
+                s.world.regap(cell(di, dj, 0));
+            }
+        }
+        s.world.set_block(at, BLOCKS.id("log"));
+        let (seed, tick) = (s.seed, s.tick);
+        let lit = s.burning.light(&mut s.world, at, seed, tick);
+        s.lit.extend(lit);
+        wait(&mut s, 15.0);
+        assert!(s.gas.closes(), "the gas's ledger");
+        if sealed {
+            assert_eq!(s.world.block(at), BLOCKS.id("log"), "the sealed pocket's fire is out, the log left");
+            let g = s.world.ground();
+            let o2 = s.gas.o2_share(&g, World::col(cell(0, 0, 1)), at.pos.z + 1, false).unwrap();
+            assert!(o2 < fire::MIN_O2 + 0.02, "the pocket's air breathed down to {o2:.3}");
+        } else {
+            let g = s.world.ground();
+            let o2 = s.gas.o2_share(&g, World::col(cell(0, 0, 1)), at.pos.z + 1, false);
+            assert_eq!(s.world.block(at), fire(), "under the open sky it burns on ({o2:?} oxygen over it)");
+        }
+    }
+}
+
+/// A log alight in a ball of leaves (the heart of a tree's crown) burns on: leaves and plants let the air through, so
+/// a crown's fire is not choked for want of an open cell beside it (no fire without oxygen must not weaken spread).
+#[test]
+fn a_fire_in_a_crown_of_leaves_breathes_through_them() {
+    let (mut s, _links, at, _) = at_crucible(1);
+    let at = Block { pos: at.pos + IVec3::new(0, 0, 2), ..at };
+    for d in [IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y, IVec3::Z, -IVec3::Z] {
+        s.world.set_block(Block { pos: at.pos + d, ..at }, BLOCKS.id("oak leaves"));
+    }
+    s.world.set_block(at, BLOCKS.id("log"));
+    s.world.regap(at);
+    let (seed, tick) = (s.seed, s.tick);
+    let lit = s.burning.light(&mut s.world, at, seed, tick);
+    s.lit.extend(lit);
+    wait(&mut s, 3.0);
+    assert_eq!(s.world.block(at), fire(), "the log in the crown burns on");
 }
 
 /// The review: a shovel takes no fire whole (digging a fire puts it out and gives nothing).

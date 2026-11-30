@@ -15,6 +15,25 @@ fn order(b: &Block) -> (u8, u8, i32, i32, i32) {
     (b.body, b.face, b.pos.x, b.pos.y, b.pos.z)
 }
 
+/// The air cells a fire in cell b breathes from: b and the six beside it, as near-gas places, and whether each holds a
+/// block the air goes through (leaves, plants: solid but not opaque; not another fire, which breathes the same air).
+/// shortcut: a porous cell reads the air at rest's, so a room packed with leaves never runs out; until the near gas
+/// takes porous cells as its own.
+fn breathes(w: &World, b: Block) -> impl Iterator<Item = (engine::liquid::Col, i32, bool)> + '_ {
+    let porous = move |c: Block| {
+        let m = w.block(c);
+        c != b && m != fire::id() && BLOCKS.solid(m) && !BLOCKS.opaque(m)
+    };
+    std::iter::once(b).chain(fire::beside(w, b).collect::<Vec<_>>()).map(move |c| (World::col(c), c.pos.z, porous(c)))
+}
+
+/// The most oxygen, by moles, in the air cell b draws on (`breathes`): the near gas's where it holds a cell, else the air
+/// at rest's; 0 where none is open or the body has no air.
+fn breath(w: &World, gas: &engine::gas::Gas, b: Block) -> f64 {
+    let g = w.ground();
+    breathes(w, b).filter_map(|(c, z, p)| gas.o2_share(&g, c, z, p)).fold(0.0, f64::max)
+}
+
 impl Server {
     /// One tick of the fires: a fire placed this tick (creative, a command) taken in to burn out, the cells players
     /// stand in kept from catching, then once a second the cells by lava's surfaces near players and over
@@ -29,7 +48,7 @@ impl Server {
         let w = &self.world;
         self.burning.held = self.clients.iter().filter(|c| !c.spectator).flat_map(|c| phys::cells(w, c.phys.pos).collect::<Vec<_>>()).collect();
         if tick % fire::STEP == 0 {
-            let w = &self.world;
+            let (w, gas) = (&self.world, &self.gas);
             // the lava's top cell under each surface the gas found (ADR 0257), the cells beside it and over it, and
             // those beside the cell over it
             let mut hot: Vec<Block> = self
@@ -43,13 +62,15 @@ impl Server {
                 .collect();
             hot.sort_by_key(order);
             hot.dedup();
+            hot.retain(|&b| breath(w, gas, b) >= fire::MIN_O2);
             edits.extend(self.burning.heat(&mut self.world, &hot, LAVA, seed, tick));
             let w = &self.world;
             let mut over: Vec<Block> = w.fires.iter().filter(|b| RECIPES.furnace(w.block(**b)).is_some_and(|f| f.open)).map(|b| Block { pos: b.pos + IVec3::Z, ..*b }).collect();
             over.sort_by_key(order);
+            over.retain(|&b| breath(w, &self.gas, b) >= fire::MIN_O2);
             edits.extend(self.burning.heat(&mut self.world, &over, CAMPFIRE, seed, tick));
         }
-        let Server { world, weather, burning, force, .. } = self;
+        let Server { world, weather, burning, force, gas, .. } = self;
         let air = |w: &World, b: Block| -> (f64, DVec3) {
             let Some(wx) = weather.as_ref().filter(|_| b.body == 0) else { return (0.0, DVec3::ZERO) };
             let b0 = &w.bodies[0];
@@ -60,7 +81,18 @@ impl Server {
             let east = DVec3::Z.cross(d).try_normalize().unwrap_or(DVec3::X);
             (h.rain as f64, east * h.wind[0] as f64 + d.cross(east) * h.wind[1] as f64)
         };
-        edits.extend(burning.step(world, seed, tick, &air));
+        let gas_now: &engine::gas::Gas = gas;
+        edits.extend(burning.step(world, seed, tick, &air, &|w: &World, b: Block| breath(w, gas_now, b)));
+        // each fire breathes its oxygen out of the air beside it, a tick's worth at its heat by Thornton's rule, shared
+        // by the open cells (bugs/2026-11-29_15-25-59): a closed room runs out, the open air flows back in
+        let g = world.ground();
+        let kg = fire::HRR / fire::J_PER_KG_O2 / TICK_HZ;
+        for b in burning.cells().collect::<Vec<_>>() {
+            let open: Vec<_> = breathes(world, b).filter(|&(c, z, _)| gas.o2_share(&g, c, z, false).is_some()).collect();
+            for &(c, z, _) in &open {
+                gas.take_o2(&g, c, z, kg / open.len() as f64);
+            }
+        }
         for (b, was, now) in edits {
             changed.push((b, now));
             self.events.push(Event::Edit { at: b, was, now, by: None });
@@ -74,6 +106,10 @@ impl Server {
         let Some(tinder) = ITEMS.named(items::TINDER) else { return };
         let c = &self.clients[i];
         if c.vitals.dead.is_some() || c.spectator || self.world.block_centre(at).distance(c.phys.pos) > items::BENCH_REACH || items::count(&c.slots, tinder) == 0 {
+            return;
+        }
+        // no flame where the air holds too little oxygen (Luna, Mars, a room burnt out): nothing is used
+        if breath(&self.world, &self.gas, at) < fire::MIN_O2 {
             return;
         }
         let lit = self.burning.light(&mut self.world, at, self.seed, self.tick);

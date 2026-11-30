@@ -154,6 +154,20 @@ block per fuel (the fuel kept beside it is enough); scanning for flammable block
 stepped). Not yet: lightning that strikes the ground (the client's is a picture only), a lava bomb that lands hot
 lighting what it hits (its splash is lava, which does), smoke as a gas, charred blocks.
 
+### No fire without oxygen [draft, 2026-11-30]
+bugs/2026-11-29_15-25-59 (a fire lit where there is no air). A fire breathes the near gas (ADR 0254), not a rule of
+its own: a burning cell draws on the air of its own cell and the six beside it, and burns while the most oxygen in
+them is at least 14 % by moles (`fire::MIN_O2`, wood's limiting oxygen; Terra's air holds 21 %, Mars's 0.2 %, Luna
+none). Under it a fire goes out as water puts it out (its fuel left, damp 10 s), a cell does not catch, lava and a
+campfire light nothing, and the bow drill lights nothing (its tinder kept). Each second a burning cell takes the
+oxygen its heat burns out of its open cells beside it, by Thornton's rule (13.1 MJ a kg of oxygen whatever burns) at
+0.5 MW a cell (`fire::HRR`: its flaming faces', not its whole mass over the game's minute-long burn), so a stone
+pocket's air is breathed down and its fire goes out within seconds, while in the open the air at rest flows back in.
+Leaves and plants let the air through (solid but not opaque: read as the air at rest), so a crown's fire is not
+choked; another fire is not air. Spread in the open is unchanged. Not yet: the oxygen turned into CO2, smoke and heat
+in the near gas (docs/design/reactive-world.md, stage 3); a porous cell's own store (a room packed with leaves never
+runs out); a flue's draught (a 1 m shaft over a fire chokes it, the near gas has no buoyant flow).
+
 ## No longer holds
 
 (Nothing yet.)

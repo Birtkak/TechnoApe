@@ -246,6 +246,35 @@ impl Gas {
         self.made_e += e;
         true
     }
+    /// Oxygen's share by moles of the air in layer z of column c: the cell's where there is one, else the air at rest's;
+    /// None where there is no air (solid, or a body without air). `porous`: the place holds a block the air goes through
+    /// (leaves, plants), read as the air at rest's.
+    pub fn o2_share(&self, g: &dyn Ground, c: Col, z: i32, porous: bool) -> Option<f64> {
+        if let Some(&i) = self.at.get(&(c, z)) {
+            let m = &self.cells[i as usize].m;
+            let all = moles(m);
+            return Some(if all > 0.0 { m[O2] as f64 / MU_PER_KG as f64 / SPECIES[O2].molar / all } else { 0.0 });
+        }
+        if !porous && !open(&g.gaps(c), z) {
+            return None;
+        }
+        let a = amb(g, c, z)?;
+        Some(a.m[O2] as f64 / MU_PER_KG as f64 / SPECIES[O2].molar / moles(&a.m))
+    }
+    /// Takes up to `kg` of oxygen out of layer z of column c (made a cell if it is not; a fire breathing), its heat with
+    /// it so the cell's temperature stays, booked as made (less); the kg taken, 0 where there is no air.
+    pub fn take_o2(&mut self, g: &dyn Ground, c: Col, z: i32, kg: f64) -> f64 {
+        let Some(i) = self.activate(g, (c, z)) else { return 0.0 };
+        let cell = &mut self.cells[i as usize];
+        let units = ((kg * MU_PER_KG as f64).round() as i64).clamp(0, cell.m[O2]);
+        let e = (units as f64 / MU_PER_KG as f64 * SPECIES[O2].cp * temp(&cell.m, cell.e) * 1000.0).round() as i64;
+        cell.m[O2] -= units;
+        cell.e -= e;
+        cell.hold = HOLD;
+        self.made[O2] -= units;
+        self.made_e -= e;
+        units as f64 / MU_PER_KG as f64
+    }
     /// Puts `joules` of heat into layer z of column c, booked as made.
     pub fn heat(&mut self, g: &dyn Ground, c: Col, z: i32, joules: f64) -> bool {
         let Some(i) = self.activate(g, (c, z)) else { return false };
