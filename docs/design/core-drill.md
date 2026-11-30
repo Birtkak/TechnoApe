@@ -79,9 +79,10 @@ Opened at a **survey table** (a block: a workbench with a rack for cores), and f
 4. Strikes in the survey; the map's ore layer; steam and electric drills.
 5. The projector's hologram in the world.
 
-## Open, for the developer
-- **Does the game guess?** Proposed yes: it draws what the holes prove and infer, clearly marked. The other
-  way shows only the cores and leaves all reasoning to the player: purer, harder to read.
-- **The first drill:** hold to crank (30 s for 30 m), or wind it and walk away. Proposed: hold, it is short.
-- **The hologram's age:** a window until electricity, then a projector. Or a projector from the start, as
-  something of the swarm's (`lore.md`), so the first survey already stands in the world.
+## Decided by the developer, 2026-11-30
+- **The game guesses:** the survey draws what the holes prove and infer (bubbles, sheets, cut-backs), marked
+  as proven, inferred or unknown.
+- **The first drill is held to crank.**
+- **The hologram in the world comes with electricity.** Until then the survey is the same 3D picture in the
+  survey table's window (turn, zoom, slice, dig marks, the guess: all of it), so the drill is fully useful
+  from the steam age's start. Electricity only moves the picture out of the window into the room.
