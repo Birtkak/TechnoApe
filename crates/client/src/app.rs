@@ -345,6 +345,9 @@ pub(crate) struct App {
     pub(crate) next_cap: f64,
     pub(crate) done: bool,
     pub(crate) cap_prev: bool,
+    /// A line the title shows under its name instead of the engine's: why a join was refused or failed
+    /// (bugs/2026-11-30_18-48-24-crash).
+    pub(crate) title_note: Option<String>,
     /// The chat (ADR 0023): its lines with when they came, and the line being typed (T, or / for a command).
     pub(crate) chat: Vec<(Instant, String)>,
     pub(crate) typing: Option<String>,

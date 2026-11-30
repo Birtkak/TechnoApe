@@ -458,6 +458,29 @@ fn parse_args(a: impl Iterator<Item = String>) -> Args {
     Args(a.filter_map(|a| a.split_once('=').map(|(k, v)| (k.to_string(), v.to_string()))).collect())
 }
 
+
+/// Why a server whose `Welcome` names these block and item hashes is not this build's, in words for the title; None
+/// when it is (bugs/2026-11-30_18-48-24-crash: the two asserts that stood here ended the game).
+fn other_build(blocks: u64, items: u64) -> Option<&'static str> {
+    if blocks != engine::blocks::BLOCKS.hash {
+        Some("The server runs another version (other blocks): update the game")
+    } else if items != engine::items::ITEMS.hash {
+        Some("The server runs another version (other items): update the game")
+    } else {
+        None
+    }
+}
+
+/// The title's arguments with a line to show there: where a played `connect=` run goes when the server refuses it.
+fn title_with_note(args: &Args, note: &str) -> Vec<String> {
+    let mut a: Vec<String> = TITLE_ARGS.iter().map(|s| s.to_string()).collect();
+    a[1] = format!("onscreen={}", args.get("onscreen", 0));
+    a.extend(["seconds", "settings"].iter().filter_map(|k| args.0.get(*k).map(|v| format!("{k}={v}"))));
+    a.push(format!("note={note}"));
+    a
+}
+
+
 /// One world (or the title's) in `window`, or a new window when there is none yet: runs until it closes, and
 /// returns what to start next in the same window.
 fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: Option<Arc<Window>>) -> Option<(Vec<String>, Option<Arc<Window>>)> {
@@ -588,8 +611,13 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
             Ok(ToClient::Welcome { id, seed, bodies, blocks, items, gen }) => {
                 let gen = engine::world::known_generation(gen).unwrap_or_else(|e| panic!("{e}"));
                 engine::bodies::known_bodies(bodies.len(), gen).unwrap_or_else(|e| panic!("{e}"));
-                assert_eq!(blocks, engine::blocks::BLOCKS.hash, "the server's build has other blocks (data/blocks.toml)");
-                assert_eq!(items, engine::items::ITEMS.hash, "the server's build has other items (data/items.toml)");
+                if let Some(why) = other_build(blocks, items) {
+                    // a player goes back to the title with the reason; a scripted or measured run fails loudly
+                    if run == "play" && args.0.contains_key("connect") && args.get("onscreen", 0) == 1 {
+                        return Err(title_with_note(&args, why));
+                    }
+                    panic!("{why} (data/blocks.toml, data/items.toml)");
+                }
                 // the baked maps (ADR 0043): the local server's in memory, else from the disk or the server
                 // (a local server's body loaded on approach is not looked up here at all: step 6b, below)
                 let local = !args.0.contains_key("connect");
@@ -801,6 +829,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         save_path.as_ref().map(|s| format!("{s}.seen")),
     );
     globe.id = my_id;
+    // note=: a line the title shows as it opens (why a server refused the join)
+    let note = args.0.get("note").cloned();
     let mut app = App {
         time0,
         args,
@@ -979,6 +1009,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         next_cap: 0.0,
         done: false,
         cap_prev: false,
+        title_note: None,
         chat: Vec::new(),
         typing: None,
         chat_scroll: 0,
@@ -1075,6 +1106,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         load_peak: 0,
         body_loads: Default::default(),
     };
+    if let Some(n) = note {
+        app.note(n.clone());
+        app.title_note = Some(n);
+    }
     el.run_app_on_demand(&mut app).unwrap();
     // the local server saves as it stops
     if let Some((stop, thread)) = local_server {
@@ -1173,6 +1208,23 @@ pub fn stand_args(args: &Args, data: &str) -> Result<(Vec<(IVec3, u16)>, Vec<(f6
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A server of another build is refused in words, and a player's run goes back to the title with them
+    /// (bugs/2026-11-30_18-48-24-crash: it was a panic that closed the game).
+    #[test]
+    fn another_builds_server_sends_the_player_to_the_title_with_the_reason() {
+        let (b, i) = (engine::blocks::BLOCKS.hash, engine::items::ITEMS.hash);
+        assert_eq!(other_build(b, i), None);
+        assert!(other_build(b ^ 1, i).is_some_and(|w| w.contains("blocks")));
+        assert!(other_build(b, i ^ 1).is_some_and(|w| w.contains("items")));
+        let kv = [("connect", "box"), ("run", "play"), ("onscreen", "1"), ("settings", "out/x.txt")];
+        let args = Args(kv.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect());
+        let t = title_with_note(&args, "why it was refused");
+        for want in ["title=1", "onscreen=1", "settings=out/x.txt", "note=why it was refused"] {
+            assert!(t.contains(&want.to_string()), "{want} in {t:?}");
+        }
+        assert!(!t.iter().any(|a| a.starts_with("connect=")), "{t:?}");
+    }
 
     const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data");
 

@@ -1152,7 +1152,10 @@ impl App {
                 self.next = Some(l.then);
                 self.finish();
             }
-            Ok(Err(e)) => self.note(e),
+            Ok(Err(e)) => {
+                self.title_note = Some(e.clone());
+                self.note(e);
+            }
             Err(_) => self.note("the world could not be made (see the log)".into()),
         }
     }
