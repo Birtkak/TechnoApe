@@ -664,7 +664,8 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     let swimming = !p.on_ground && p.vel.length() > SWIM_SLOW + 0.5;
     let stroke = !flying && swims && inp.sprint && mv.z > 0.0 && sub > if swimming { STROKE_SUB - 0.1 } else { STROKE_SUB };
     let look = fwd * (inp.pitch as f64).cos() + up * (inp.pitch as f64).sin();
-    let crouch = crouches(inp, sub);
+    // (on the ground only: Shift in the air keeps the air move whole; on a ladder it is the way down)
+    let crouch = crouches(inp, sub) && p.on_ground;
     let ladder = !flying && on_ladder(world, p.pos);
     if flying {
         // the move and up or down at the asked speed, nothing else
@@ -719,7 +720,7 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
             } else if p.on_ground && inp.jump && sub < 0.3 {
                 v_up = JUMP;
             }
-            if sub > 0.0 {
+            if sub > 0.0 && !ladder {
                 // buoyancy that holds the body FLOAT under, drag, and jump held swims up
                 v_up += G / float * sub * dt;
                 v_up *= 1.0 - (3.0 * sub * dt).min(1.0);
@@ -759,11 +760,7 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
         let mut stopped = false;
         for h in parts {
             let was = *pos;
-            let hit = slide(world, pos, h);
-            if edge && !blocked(world, *pos + down * (0.5 * BLOCK + 0.01)) && !on_ladder(world, *pos + down * (0.5 * BLOCK)) {
-                *pos = was;
-                stopped = true;
-            } else if hit {
+            if slide(world, pos, h) {
                 // the floor itself can be in the way by a hair (up is the pull's, which another body tilts
                 // off the grid's): the same move from SKIM higher, then back down. A ledge still stops it.
                 let mut q = was + up * SKIM;
@@ -773,6 +770,11 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
                 } else {
                     stopped = true;
                 }
+            }
+            // (wherever the part ended, by either way)
+            if edge && !blocked(world, *pos + down * (0.5 * BLOCK + 0.01)) && !on_ladder(world, *pos + down * (0.5 * BLOCK)) {
+                *pos = was;
+                stopped = true;
             }
         }
         stopped

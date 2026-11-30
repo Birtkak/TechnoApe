@@ -989,6 +989,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         sprint_fov: 0.0,
         crouch_eye: 0.0,
         reconnect: None,
+        rejoin_used: 0,
         tip: None,
         clock: None,
         f3: false,

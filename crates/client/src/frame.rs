@@ -497,12 +497,19 @@ impl App {
                     let s = s.map(|(a, b)| (DVec3::from_array(a), DVec3::from_array(b)));
                     let was = self.seat.is_some();
                     (self.seat, self.seat_told) = (s, s);
-                    // just lain down on a bed: the look turned along it, head to feet, and up at the sky
+                    // just lain down on a bed: the look turned along it, head to feet, and up at the sky, and the sleep
+                    // panel open (only once the server has laid the ape down; it closes when the ape gets up)
                     if let (false, Some(d), Some((at, _))) = (was, self.lies(), s) {
                         let up = phys::up(&self.world, at);
                         let f = phys::tangent(self.me.fwd, up, self.me.fwd);
                         self.turn += f.cross(d).dot(up).atan2(f.dot(d));
                         self.pitch = 0.9;
+                        if self.menu.is_none() {
+                            self.set_menu(Some(Menu::Sleep));
+                        }
+                    }
+                    if s.is_none() && self.menu == Some(Menu::Sleep) {
+                        self.set_menu(None);
                     }
                 }
                 Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),
@@ -691,8 +698,12 @@ impl App {
                     }
                     eprintln!("[technoape] the server closed the connection");
                     // a remote server's (connect=) is tried again under "Connection lost"; singleplayer's ends the run
+                    // (a rejoined run the server closed again before it was let in keeps the tries already used,
+                    // `rejoin=`, so a port that answers and hangs up is not tried forever)
                     if let Some(addr) = self.args.0.get("connect").filter(|_| self.run == "play") {
-                        self.reconnect = Some((crate::reconnect::Reconnect::new(crate::menu::server_addr(addr), &crate::reconnect::WAITS), now));
+                        let used = if self.spawned { 0 } else { self.args.get("rejoin", 0usize).min(crate::reconnect::WAITS.len()) };
+                        self.reconnect = Some((crate::reconnect::Reconnect::new(crate::menu::server_addr(addr), &crate::reconnect::WAITS[used..]), now));
+                        self.rejoin_used = used;
                         self.set_menu(Some(Menu::Lost));
                         break;
                     }
@@ -706,8 +717,9 @@ impl App {
             if r.tick((now - *at).as_secs_f64()) == crate::reconnect::Step::Rejoin {
                 let addr = r.addr.clone();
                 eprintln!("[technoape] {addr} answers again: joining");
-                let name = self.args.0.get("name").cloned().or_else(|| std::env::var("USERNAME").ok()).unwrap_or("player".into());
-                self.start_again(vec![format!("connect={addr}"), format!("name={name}")]);
+                // the same name the first join gave (`Hello`), and the tries used so far
+                let (name, used) = (self.args.s("name", "player"), self.rejoin_used + r.tries);
+                self.start_again(vec![format!("connect={addr}"), format!("name={name}"), format!("rejoin={used}")]);
                 return;
             }
         }
@@ -1140,7 +1152,8 @@ impl App {
                 survival && self.vitals.2 < engine::vitals::MAX / 2,
                 survival && level < 2,
                 survival && level > 2,
-                day < 0.05,
+                // (the sun under this horizon, not `day`, which an eclipse dims too)
+                self.world.up_at(p.pos).dot(sun_at.normalize()) < -0.1,
                 self.dead.is_some(),
                 self.menu == Some(Menu::Inventory),
             ];

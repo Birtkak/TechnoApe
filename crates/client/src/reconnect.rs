@@ -6,8 +6,10 @@
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::time::Duration;
 
-/// The waits before each try, seconds from the loss: five tries over 30 s, each wait longer.
-pub const WAITS: [f64; 5] = [1.0, 2.0, 4.0, 8.0, 15.0];
+/// The waits before each try, seconds after the one before, from the loss: five tries over 30 s, each wait longer.
+/// The first waits 5 s: the server takes the same name over only once the old connection has been silent that
+/// long (`GHOST_TICKS`), else the rejoin would come back as a new `name-2`.
+pub const WAITS: [f64; 5] = [5.0, 5.5, 6.0, 6.5, 7.0];
 
 /// What a frame should do about a lost connection.
 #[derive(Debug, PartialEq)]
@@ -33,8 +35,9 @@ pub struct Reconnect {
 }
 
 impl Reconnect {
+    /// No waits: given up from the start (a rejoin whose server kept closing on it used them all).
     pub fn new(addr: String, waits: &[f64]) -> Reconnect {
-        Reconnect { addr, waits: waits.to_vec(), tries: 0, next: waits.first().copied().unwrap_or(0.0), probe: None, gave_up: false }
+        Reconnect { addr, waits: waits.to_vec(), tries: 0, next: waits.first().copied().unwrap_or(0.0), probe: None, gave_up: waits.is_empty() }
     }
 
     /// One frame, `t` seconds after the loss: starts a try when its wait is over, reads a try's answer.
@@ -54,7 +57,8 @@ impl Reconnect {
                 return Step::Rejoin;
             }
             match self.waits.get(self.tries) {
-                Some(w) => self.next = t + w,
+                // (counted from the loss, so a try's own wait for its answer does not stretch the 30 s)
+                Some(w) => self.next = (self.next + w).max(t),
                 None => {
                     self.gave_up = true;
                     return Step::GaveUp;
@@ -135,6 +139,8 @@ mod tests {
         let (s, t) = run(&mut gone, 0.0, 20.0);
         assert_eq!((s, gone.tries), (Step::GaveUp, 5));
         assert!(gone.text(t).contains("did not answer 5 tries"), "{}", gone.text(t));
+        // a rejoined run whose server closed on it again has the tries left over only: none left, none made
+        assert_eq!(Reconnect::new(addr_free(), &WAITS[WAITS.len()..]).tick(100.0), Step::GaveUp);
     }
 
     fn addr_free() -> String {

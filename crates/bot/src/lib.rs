@@ -1234,7 +1234,7 @@ mod tests {
     /// sprint covers half as much ground again as one that walks (ticks, not seconds: the review of ADR 0118), and
     /// one told to crouch `phys::CROUCH` of it, sprint or not (draft ADR crouch-and-ladders).
     #[test]
-    fn a_sprinting_bot_covers_half_as_much_again_in_the_same_ticks() {
+    fn a_sprinting_bot_covers_half_as_much_again_and_a_crouching_one_less() {
         let covered = |sprint: bool, crouch: bool| {
             let (tx, rx) = channel();
             let mut s = Server::new(256, 32, 1, rx);
