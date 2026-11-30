@@ -1286,7 +1286,7 @@ pub fn layer(w: f32, h: f32, slots: &[Option<Slot>], selected: usize, creative: 
     }
     // what is in hand by name, over the bar, and the mode as a small word at its left end
     // (in survival over the health and hunger rows, `vitals`)
-    let ly = y0 - pad - 34.0 - if creative { 0.0 } else { 2.0 * VITALS_H + 18.0 };
+    let ly = if creative { y0 - pad - 34.0 } else { core_y(h) - 6.0 - LINE - 6.0 };
     if let Some((name, a)) = held.filter(|h| h.1 > 0.0) {
         let tw = text_width(name);
         p.rect(cx - tw / 2.0 - 10.0, ly, tw + 20.0, LINE + 6.0, [PANEL[0], PANEL[1], PANEL[2], PANEL[3] * a], 0);
@@ -1399,7 +1399,8 @@ pub fn breath(p: &mut Paint, value: u8) {
     }
     let (cx, low_y) = (p.w / 2.0, p.h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H);
     let (pw, track, bar_h) = (262.0, VITALS_TRACK, 12.0);
-    let (x, y0) = (cx - 6.0 - pw, low_y - VITALS_H - 8.0);
+    // its right end clear of the core sign, which is centred over the gap
+    let (x, y0) = (cx - 22.0 - pw, low_y - VITALS_H - 8.0);
     glass(p, x, y0, pw, VITALS_H);
     let (tx, by) = (x + 36.0, y0 + (VITALS_H - bar_h) / 2.0);
     p.rect(tx, by, track, bar_h, [0.10, 0.14, 0.19, 0.9], 0);
@@ -1420,7 +1421,7 @@ pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
     let px = 2.0;
     let size = 16.0 * px;
     let shake = if level == 0 || level == 4 { (t * 40.0).sin().signum() * px * 0.5 } else { 0.0 };
-    let (x, y) = (p.w / 2.0 - size / 2.0 + shake, p.h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H - 2.0 * (VITALS_H + 8.0) + VITALS_H - size);
+    let (x, y) = (p.w / 2.0 - size / 2.0 + shake, core_y(p.h));
     let white = if since < FLASH_S && ((since * 10.0) as u32).is_multiple_of(2) { 0.6 } else { 0.0 };
     let icon = core_icon(level);
     for (j, row) in icon.iter().enumerate() {
@@ -1431,6 +1432,11 @@ pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
             }
         }
     }
+}
+
+/// The core sign's top: just over the vitals' row (2026-11-30_19-46-06), the held name over it.
+fn core_y(h: f32) -> f32 {
+    h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H - 6.0 - 32.0
 }
 
 /// The core's level, 0 icy to 4 hot: under `vitals::HYPO`, under 36.5, to 37.5, to `vitals::STROKE`, over it.
@@ -1693,7 +1699,19 @@ pub(crate) mod tests {
         let mut v = Paint::new(1920.0, 1080.0);
         vitals(&mut v, (20, 20), [(10.0, 0); 2], 0.3);
         let row_top = v.out.iter().map(|q| q.xy[3]).fold(f32::MIN, f32::max);
-        assert!(q.iter().all(|q| q.xy[1] >= row_top + VITALS_H / 1080.0), "over the second row");
+        // just over the vitals (2026-11-30_19-46-06: it floated two rows up, under the held name)
+        let low = q.iter().map(|q| q.xy[1]).fold(f32::MAX, f32::min);
+        assert!(low >= row_top && low - row_top < 12.0 * 2.0 / 1080.0, "just over the vitals: {low} {row_top}");
+        // and the name of what is in hand over it
+        let name = layer(1920.0, 1080.0, &[const { None }; 9], 0, false, None, Some(("stick", 1.0)), &mut |_, _, _, _, _| {});
+        let top = q.iter().map(|q| q.xy[3]).fold(f32::MIN, f32::max);
+        let name_low = name.iter().filter(|r| r.glyph != 0 && r.colour == [0.95, 0.95, 0.95, 1.0]).map(|r| r.xy[1]).fold(f32::MAX, f32::min);
+        assert!(name_low > top, "the held name over the sign: {name_low} {top}");
+        // and not over the breath pane
+        let mut b = Paint::new(1920.0, 1080.0);
+        breath(&mut b, 5);
+        let breath_r = b.out.iter().map(|r| r.xy[2]).fold(f32::MIN, f32::max);
+        assert!(breath_r < l, "breath's pane clear of the sign: {breath_r} {l}");
         // just changed: whiter
         let bright = |q: &[Rect]| q.iter().map(|r| r.colour[0] + r.colour[1] + r.colour[2]).sum::<f32>();
         assert!(bright(&draw(370, 0.0)) > bright(&q) + 10.0);
