@@ -232,7 +232,7 @@ def ape(m):
         for k in range(4):
             m.add(hand, (0.5, 0, k * 2), (3, 3, 2), over(coat("ape skin", (arm, k), base=2.4 - 0.2 * k, streak=0.2), lambda s: R("ape skin", 5) if s.f == "bottom" else None))
         tx = 3 if inner == "+x" else -1
-        m.add(hand, (tx, 3, 6), (2, 3, 2), coat("ape skin", (arm, "thumb"), base=3.0, streak=0.2))
+        m.add(hand, (tx, 3.5, 5.5), (2, 3, 2), coat("ape skin", (arm, "thumb"), base=3.0, streak=0.2))
     # legs 8 x 16 x 8: fur to the ankle, a long dark foot with its toes forward
     for leg in ("leg_l", "leg_r"):
         shin = "shin" + leg[3:]
@@ -398,7 +398,7 @@ def look(m, species, fur_ramp):
         m.add(hand, (x0, 3, az), (t, 5, ad), over(skin((arm, "palm"), 2.6), knuckles))
         for k in range(nf):
             m.add(hand, (x0 + 0.5, 0, az + k * (ad // nf)), (t - 1, 3, ad // nf), over(skin((arm, k), 2.4 - 0.2 * k), lambda s: R(skin_ramp, 5) if s.f == "bottom" else None))
-        m.add(hand, (x0 + t - 1 if inner == "+x" else x0 - 1, 3, az + ad - 2), (2, 3, 2), skin((arm, "thumb"), 3.0))
+        m.add(hand, (x0 + t - 1 if inner == "+x" else x0 - 1, 3.5, az + ad - 2.5), (2, 3, 2), skin((arm, "thumb"), 3.0))  # off the palm's bottom and back: no shared plane
     # legs: fur to the ankle, a long dark foot with its toes forward
     llen, lw, ld, gap = sp["leg"]
     lz, ll, kn = j["lz"], j["ll"], j["knee"]

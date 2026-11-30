@@ -39,11 +39,11 @@ def shirt(m, fibre):
     for k, x in enumerate((6, 22)):
         m.box((x, 9, 14), (4, 12, 4), cloth(fibre, ("sleeve", k), -0.3))
     # the neck's opening, dark, at the top of the front
-    m.box((14, 19, 17.5), (4, 2, 1), dark("leather" if not fibre else "reed", 1))
+    m.box((14, 18.75, 17.5), (4, 2, 1), dark("leather" if not fibre else "reed", 1))
     if not fibre:
         # a chestpiece: shoulder pads and laces down its front
         for k, x in enumerate((8, 19)):
-            m.box((x, 19, 13.5), (5, 2, 5), cloth(False, ("pad", k), 0.6))
+            m.box((x, 19.5, 13.5), (5, 2, 5), cloth(False, ("pad", k), 0.6))
         for y in range(6, 18, 3):
             m.box((15, y, 18), (2, 1, 1), dark("cord", 5))
 
@@ -52,14 +52,15 @@ def pants(m, fibre):
     m.box((10, 15, 14), (12, 3, 4), cloth(fibre, "waist", 0.4))
     for k, x in enumerate((10, 17)):
         m.box((x, 0, 14), (5, 15, 4), cloth(fibre, ("leg", k)))
-    m.box((10, 17, 13.5), (12, 1, 5), dark("cord" if not fibre else "reed", 2 if fibre else 4))
+    m.box((9.5, 17.25, 13.5), (13, 1, 5), dark("cord" if not fibre else "reed", 2 if fibre else 4))
 
 
 def boots(m, fibre):
     for k, x in enumerate((5, 18)):
         m.box((x + 3, 3, 14), (5, 8, 5), cloth(fibre, ("shaft", k)))
-        m.box((x, 0, 14), (8, 3, 5), cloth(fibre, ("foot", k), -0.4))
-        m.box((x, 0, 14), (8, 1, 5), dark("leather", 0.5))
+        # the foot on a sole a little wider: no two faces on one plane (they flicker)
+        m.box((x, 1, 14), (8, 2, 5), cloth(fibre, ("foot", k), -0.4))
+        m.box((x - 0.5, 0, 13.5), (9, 1, 6), dark("leather", 0.5))
 
 
 def cap(m, fibre):

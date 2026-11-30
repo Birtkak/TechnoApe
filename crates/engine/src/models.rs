@@ -1311,18 +1311,15 @@ name = "still"
 
     /// No two painted boxes of a part show a face on the same plane, facing the same way, over the same area: the
     /// two paintings fight for its pixels as the view moves (bug 2026-11-29_15-14-24: the water bucket's body and
-    /// rim both ended at the rim's top, and the water flickered with the copper). shortcut: only the buckets are
-    /// held to it; about 40 other models (clothes, flint tools, crops) have such faces, mostly bottoms or boxes
-    /// laid twice, and go in this list as they are repainted.
+    /// rim both ended at the rim's top, and the water flickered with the copper). Every model in data/models.
     #[test]
     fn no_two_boxes_share_a_face() {
-        const HELD: [&str; 2] = ["bucket", "water bucket"];
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/");
         let p = Palette::parse(&std::fs::read_to_string(format!("{root}palette.toml")).unwrap()).unwrap();
         let (mut bad, mut checked) = (Vec::new(), 0);
         for e in std::fs::read_dir(format!("{root}models")).unwrap() {
             let path = e.unwrap().path();
-            if path.extension().is_none_or(|x| x != "toml") || !HELD.contains(&path.file_stem().unwrap().to_str().unwrap()) {
+            if path.extension().is_none_or(|x| x != "toml") {
                 continue;
             }
             let m = Model::parse(&path.display().to_string(), &std::fs::read_to_string(&path).unwrap(), &p).unwrap();
@@ -1344,7 +1341,7 @@ name = "still"
                 }
             }
         }
-        assert_eq!(checked, HELD.len(), "the held models are all there");
+        assert!(checked > 100, "every model is read: {checked}");
         assert!(bad.is_empty(), "faces painted twice:
 {}", bad.join("
 "));
