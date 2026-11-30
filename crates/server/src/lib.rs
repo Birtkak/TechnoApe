@@ -523,6 +523,9 @@ pub struct Server {
     /// each and its heat, C, found once a second), and whether warm air was sent last second (an empty list clears it).
     gas: engine::gas::Gas,
     gas_sources: Vec<(engine::liquid::Col, i32, f64)>,
+    /// The flames near players that heat the near gas as lava does (ADR 0303: a fire warms the air), found with
+    /// `gas_sources`: the place over each and its heat, C.
+    gas_fires: Vec<(engine::liquid::Col, i32, f64)>,
     gas_sent: bool,
     /// The cells burning (fire that spreads, ADR 0286), and the cells a fire tool set alight this tick, as edits.
     burning: engine::fire::Fires,

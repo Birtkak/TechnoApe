@@ -124,6 +124,7 @@ impl Server {
             heats: BTreeMap::new(),
             gas: Default::default(),
             gas_sources: Vec::new(),
+            gas_fires: Vec::new(),
             gas_sent: false,
             burning: Default::default(),
             lit: Vec::new(),
