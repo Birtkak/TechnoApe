@@ -1987,7 +1987,11 @@ impl App {
         if q.is_empty() && !on {
             p.text_px(s[0] + 8.0, s[1] + 8.0, "Search...", dim, hud::PX);
         } else {
-            p.text_px(s[0] + 8.0, s[1] + 8.0, &if on && caret { format!("{q}_") } else { q.clone() }, [1.0; 4], hud::PX);
+            // the focused search's caret and selection, unless a form over it has the keys
+            if on && !self.texting() {
+                hud::field_marks(p, s[0] + 8.0, s[1] + 8.0, hud::PX, &(0..q.chars().count()).collect::<Vec<_>>(), 0, usize::MAX, self.field.marks(q, caret));
+            }
+            p.text_px(s[0] + 8.0, s[1] + 8.0, q, [1.0; 4], hud::PX);
         }
         let shown = self.recipe_view.item.filter(|_| self.recipe_view.open);
         for &(id, b) in &l.list {

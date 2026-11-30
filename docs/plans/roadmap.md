@@ -143,9 +143,13 @@ the debt is `docs/perf-debt.md`. The story is `docs/design/lore.md`.
    `core-drill.md`).
 5. **The Electric age's start:** a generator, wires, the first electric machines.
 6. **Space:** the climb to orbit, then Luna.
+Also the developer's, 2026-11-30: **an optimisation batch before the Electric age** (the game ran at 12.2 ms
+p99 against 8.3 in play); **the 4 km Terra offered again** for new worlds once the poles' heat is fixed (the
+reason ADR 0265 dropped it); **one clock for the world's slow processes**, explained first; clothing keeps its
+four slots. Each evening `build/` is handed over stable, played by a bot first, with a short note of what is
+new and what to try; by day a bot script plays from bare hands and times each step.
 Beside these, where no area is shared: the reactive world's stages (`reactive-world.md`; the waterfall
-prototype first). Not ordered here and waiting for a call: blasting, fine cells and chiselling, blueprints,
-the rest of the world queue above, an optimisation batch. The list below is the older order.
+prototype first). Parked until a call: blasting, fine cells and chiselling, blueprints, the rest of the world queue above. The list below is the older order.
 
 In this order unless the developer says otherwise (the developer's order of 2026-11-14 first).
 

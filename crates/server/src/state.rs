@@ -468,10 +468,8 @@ impl Server {
             h = fnv(h, &postcard::to_allocvec(&(&c.vitals, c.was.to_array())).unwrap());
             // the ape's own rows (ADR 0288) only when they hold something: the same for the recordings from before them
             h = fnv(h, &postcard::to_allocvec(&without_own_rows(&c.slots)).unwrap());
-            // only when it holds something: the same for the recordings from before the journal
-            if c.journal.iter().any(|s| *s != engine::journal::State::Unknown) {
-                h = fnv(h, &postcard::to_allocvec(&c.journal).unwrap());
-            }
+            // (the journal is not hashed: every ape knows every entry, draft ADR journal-open; a recording from before it in
+            // which a survival ape held anything hashed it and no longer replays)
             for x in c.player.pos {
                 h = fnv(h, &x.to_bits().to_le_bytes());
             }
