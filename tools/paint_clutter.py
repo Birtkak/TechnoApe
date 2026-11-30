@@ -370,7 +370,7 @@ COPPER = {  # reshaped 2026-11-26 (the developer: "improve tool looks"): a socke
               (6, 22, 15, 3, 3, 2, None), (23, 22, 15, 3, 3, 2, None), (4, 21, 15, 2, 2, 2, None),
               (26, 21, 15, 2, 2, 2, None), (3, 20, 15.5, 1, 2, 1, "x-"), (28, 20, 15.5, 1, 2, 1, "x+")], 26, 0.9),
     "axe": ([(11, 21, 15, 3, 4, 2, None), (14, 20, 14.5, 5, 6, 3, None), (19, 20, 15, 3, 6, 2, None),
-             (22, 18, 15, 2, 10, 2, None), (24, 17, 15, 1, 12, 2, "x+")], 26, 0.9),
+             (22, 18, 15, 2, 10, 2, None), (24, 17, 15, 1, 12, 2, "x+")], 25, 0.9),  # the stick ends inside the socket
     "shovel": ([(14, 15, 14.5, 4, 4, 3, None), (10, 19, 15.5, 12, 7, 1, None), (11, 26, 15.5, 10, 2, 1, None),
                 (13, 28, 15.5, 6, 1, 1, "y+")], 17, 0.9),
     "knife": ([(13, 7, 14.5, 6, 1, 3, None), (14, 8, 15.5, 4, 8, 1, "x+"), (14.5, 16, 15.5, 3, 3, 1, "x+"),
@@ -485,8 +485,9 @@ def crucible():
     charcoal glowing inside, the blowpipe's hole low on the front. Its `working` state: fire and smoke from the
     top, the furnace's sound, a warm light (the points are in the model's voxels, 4 px each)."""
     m = Model("crucible", w=128)  # a painting is at most 128 px a side: the boxes below are ordered to fit its shelves
+    # the three walls' tops and bottoms a quarter pixel apart: two faces on one plane flicker
     for k, (x, z, sx, sz) in enumerate([(6, 6, 20, 20), (4, 9, 24, 14), (9, 4, 14, 24)]):
-        m.box((x, 0, z), (sx, 13, sz), clay(("wall", k), coals(("coals", k))))
+        m.box((x, (0, -0.25, 0.25)[k], z), (sx, 13, sz), clay(("wall", k), coals(("coals", k))))
     for k, (x, z, sx, sz) in enumerate([(8, 5, 16, 3), (8, 24, 16, 3)]):
         m.box((x, 13, z), (sx, 2, sz), clay(("rim", k)))
     m.box((14, 3, 3.5), (4, 4, 1), hole("hole"))
@@ -694,7 +695,7 @@ def ladder():
     for k, x in enumerate([4, 25]):
         m.box((x, 0, 28), (3, 32, 3), rock("twig", ("ladder rail", k)))
     for k, y in enumerate([3, 9.5, 16, 22.5, 29]):
-        m.box((5, y, 29), (22, 2, 2), rock("twig", ("ladder rung", k)))
+        m.box((5, y, 28.5), (22, 2, 2), rock("twig", ("ladder rung", k)))
     files = m.write("log", "a ladder of sticks against the wall")
     block_model("ladder", "", "crouch-and-ladders (draft)")
     return files
@@ -796,12 +797,12 @@ def carried():
 # smaller knapped heads, chipped, lashed to the stick with cord wound over the joint: (x, y, z, sx, sy, sz) and
 # the handle's height; the lashing covers the stick from a row under the head to a row over it.
 FLINT = {
-    "pick": ([(12, 21, 15, 8, 4, 2), (7, 21.5, 15, 5, 3, 2), (20, 21.5, 15, 5, 3, 2), (5, 22, 15.5, 2, 2, 1),
+    "pick": ([(12, 21.5, 14.25, 8, 4, 2), (7, 21.5, 15, 5, 3, 2), (20, 21.5, 15, 5, 3, 2), (5, 22, 15.5, 2, 2, 1),
               (25, 22, 15.5, 2, 2, 1)], 25),
-    "axe": ([(13, 21, 15, 3, 3, 2), (17, 18, 15, 4, 9, 2), (21, 19, 15, 2, 7, 2), (23, 20, 15.5, 1, 5, 1)], 25),
+    "axe": ([(13, 21, 14.25, 3, 3, 2), (17, 18, 15, 4, 9, 2), (21, 19, 15, 2, 7, 2), (23, 20, 15.5, 1, 5, 1)], 25),
     "shovel": ([(11, 17, 15.5, 10, 7, 1), (12, 24, 15.5, 8, 2, 1), (14, 26, 15.5, 4, 1, 1)], 18),
     "knife": ([(14, 9, 15.5, 4, 7, 1), (14.5, 16, 15.5, 3, 3, 1), (15, 19, 15.5, 2, 1, 1)], 10),
-    "hoe": ([(17, 22, 15, 5, 3, 2), (21, 16, 15, 6, 8, 2), (22, 14, 15.5, 4, 2, 1)], 25),
+    "hoe": ([(17, 22, 14.25, 5, 3, 2), (21, 16, 15, 6, 8, 2), (22, 14, 15.5, 4, 2, 1)], 25),
 }
 
 
@@ -874,7 +875,7 @@ def farming():
     m = Model("potato")
     m.box((10, 0, 12), (10, 6, 8), rock("potato skin", "potato", 0.6))
     m.box((11, 6, 13), (8, 1, 6), rock("potato skin", "potato top", 1.0))
-    m.box((19, 0, 14), (4, 4, 4), rock("potato skin", "potato end", 0.4))
+    m.box((19, 0.5, 14), (4, 4, 4), rock("potato skin", "potato end", 0.4))
     written += m.write("dirt", "a brown tuber, two lumps", item=0.4)
     m = Model("carrot")
     for k, (x, y, s) in enumerate([(6, 0, 5), (11, 0.5, 4), (15, 1, 3), (18, 1.5, 2), (20, 2, 1)]):
@@ -893,7 +894,7 @@ def farming():
                 for k, (x, z) in enumerate([(9, 10), (19, 18)]):
                     m.box((x, 0, z), (4, 3, 4), rock("potato skin", ("crop tuber", k), 0.6))
             if ripe and crop == "carrot":
-                for k, (x, z) in enumerate([(12, 13), (17, 17)]):
+                for k, (x, z) in enumerate([(12, 12.5), (17, 17)]):
                     m.box((x, 0, z), (3, 2, 3), rock("carrot root", ("crop root", k), 1.4))
             written += m.write("grass", f"a {crop} plant, stage {s} of 4" + (", ripe" if ripe else ""))
     m = Model("dead crop")
