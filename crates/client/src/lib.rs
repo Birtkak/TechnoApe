@@ -1100,6 +1100,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         rebind: None,
         revert: None,
         zoomed: false,
+        looking: false,
+        glass: crate::play::GLASS,
         scope: None,
         watch_sent: None,
         sprint_latch: false,
