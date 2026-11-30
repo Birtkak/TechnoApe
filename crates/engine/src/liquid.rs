@@ -2189,11 +2189,11 @@ impl Liquids {
         if self.cols.contains_key(&c) {
             return self.in_gap(c, layer).find(|n| n.water > 0 && u >= n.bottom() as f64 && u < n.surface() as f64).map(|n| n.kind);
         }
-        let (lo, hi) = g.generated(c);
-        if lo < hi && (lo as f64..hi as f64).contains(&u) {
-            return Some(crate::fluids::WATER);
-        }
-        g.generated_other(c).into_iter().find(|w| (w.0 as f64..w.1 as f64).contains(&u)).map(|w| w.3)
+        generated_kind(layer, g.generated(c), &g.generated_other(c))
+    }
+    /// Whether column c is stored (then `kind_at` reads its nodes, else `generated_kind`).
+    pub fn is_stored(&self, c: Col) -> bool {
+        self.cols.contains_key(&c)
     }
     /// The layers of column c's gap that holds layer `layer`, bottom-up (none if c is not stored or it is solid there).
     fn in_gap(&self, c: Col, layer: f64) -> impl Iterator<Item = &Node> {
@@ -3049,6 +3049,16 @@ impl Liquids {
         // a node that keeps its speed into a fall is moving: awake, so it never sleeps with a speed the fall outlived
         keep.into_iter().for_each(|a| self.wake(a));
     }
+}
+
+/// The fluid a column that is not stored holds at `layer` (`Liquids::kind_at`), from its generated water
+/// (`Ground::generated`) and its other generated fluids (`Ground::generated_other`).
+pub fn generated_kind(layer: f64, (lo, hi): (i64, i64), other: &[(i64, i64, i64, u8)]) -> Option<u8> {
+    let u = layer * U as f64;
+    if lo < hi && (lo as f64..hi as f64).contains(&u) {
+        return Some(crate::fluids::WATER);
+    }
+    other.iter().find(|w| (w.0 as f64..w.1 as f64).contains(&u)).map(|w| w.3)
 }
 
 /// A box world for tests and the prototype: nx x ny columns of nz layers, walls around it, open above.
