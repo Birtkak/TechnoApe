@@ -121,7 +121,8 @@ column rounded to one cell over its ground or none, and from orbit a forest was 
 (bug 2026-11-29_15-19-14, "the LODs are still ugly").
 Replaces: 0100's raised canopy at level 3 and up.
 Open: the colour speckle left (leaf tops against bare ground, column by column, where the four points disagree) and
-the grassland's flat saturated green from orbit.
+the grassland's flat saturated green from orbit; the 10-20 m step where a level 2 chunk's raised canopy meets
+a level 3 chunk's flat one (not seen at 150 m over forest, out/wl/ring150_0.png; watch it in flight).
 
 ## Builds seen from afar
 

@@ -1319,13 +1319,14 @@ name = "still"
         const HELD: [&str; 2] = ["bucket", "water bucket"];
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/");
         let p = Palette::parse(&std::fs::read_to_string(format!("{root}palette.toml")).unwrap()).unwrap();
-        let mut bad = Vec::new();
+        let (mut bad, mut checked) = (Vec::new(), 0);
         for e in std::fs::read_dir(format!("{root}models")).unwrap() {
             let path = e.unwrap().path();
             if path.extension().is_none_or(|x| x != "toml") || !HELD.contains(&path.file_stem().unwrap().to_str().unwrap()) {
                 continue;
             }
-            let Ok(m) = Model::parse(&path.display().to_string(), &std::fs::read_to_string(&path).unwrap(), &p) else { continue };
+            let m = Model::parse(&path.display().to_string(), &std::fs::read_to_string(&path).unwrap(), &p).unwrap();
+            checked += 1;
             for part in &m.parts {
                 let unturned: Vec<&Bx> = part.boxes.iter().filter(|b| b.turn == [0.0; 3]).collect();
                 for (i, a) in unturned.iter().enumerate() {
@@ -1343,6 +1344,7 @@ name = "still"
                 }
             }
         }
+        assert_eq!(checked, HELD.len(), "the held models are all there");
         assert!(bad.is_empty(), "faces painted twice:
 {}", bad.join("
 "));
