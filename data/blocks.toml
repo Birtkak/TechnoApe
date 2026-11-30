@@ -9,6 +9,8 @@
 # sides and its foot. `light`: the light it gives, a colour times its strength (0..4, ADR 0022).
 # `joins`: side by side in a wall, its faces glow as one surface, the painted frame only on the outer edge
 # (lamps, ADR 0085). `wood`: a tree grows from it (log, branches): a bare crown's twigs start at it (ADR 0090).
+# `yields`: [item, n]: a survival dig gives n of that item in place of the block or its rubble and leaves the cell
+# open (coal's lumps); its rubble, kept so older worlds load, gives them too. Not on rock that cracks.
 # `holds`: [item, chance]: a generated cell of it, never edited, gives that item too when dug in survival, by a
 # roll from the seed and the cell (ADR 0097: flint in gravel).
 # `sound`: its material's sound, a family of rows in data/sounds.toml (stone when it names none).
@@ -803,6 +805,7 @@ hardness = 4.0
 tool = "pick"
 grade = 1
 rubble = 178
+yields = ["coal lump", 2]
 stack = 16
 sound = "stone"
 colour = [0.10, 0.10, 0.11]

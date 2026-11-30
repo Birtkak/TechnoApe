@@ -300,9 +300,16 @@ pub struct Predictor {
     truth: crate::world::FxMap<Block, Option<u16>>,
 }
 
-/// What a dig leaves of block `old` (ADR 0093, mining.md 4): in survival a rock's or ore's rubble, else air.
+/// What a dig leaves of block `old` (ADR 0093, mining.md 4): in survival a rock's or ore's rubble, else air; a block
+/// that `yields` items leaves none.
 pub fn dug(old: u16, survival: bool) -> u16 {
-    BLOCKS.get(old).and_then(|d| d.rubble).filter(|_| survival).unwrap_or(AIR)
+    BLOCKS.get(old).filter(|d| d.yields.is_none()).and_then(|d| d.rubble).filter(|_| survival).unwrap_or(AIR)
+}
+
+/// The items a survival dig of block `old` gives in place of itself (`Def::yields`: coal's lumps), as (item, n).
+pub fn yields(old: u16) -> Option<(u16, u16)> {
+    let (name, n) = BLOCKS.get(old)?.yields.as_ref()?;
+    crate::items::ITEMS.named(name).map(|i| (i, *n))
 }
 
 /// What a survival dig of block `old` from cell `b` finds in it besides the block (ADR 0097: flint in gravel):

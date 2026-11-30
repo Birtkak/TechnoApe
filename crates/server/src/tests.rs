@@ -897,6 +897,37 @@ fn a_survival_dig_takes_its_time_and_stone_by_hand_gives_nothing() {
     assert!(drain(l).contains(&ToClient::Done { seq: 5, ok: true }));
 }
 
+/// bugs/2026-11-30_20-32-19: coal dug in survival gives coal lumps, the fuel, and leaves no rubble; the coal rubble
+/// in worlds from before gives them too. The items' ledger stays even.
+#[test]
+fn coal_dug_gives_coal_lumps_not_rubble() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let dirt = over_dirt(&mut s, l);
+    s.world.set_block(dirt, AIR);
+    let lump = ITEMS.named("coal lump").unwrap();
+    let lumps = |s: &Server| s.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|x| x.item == lump).map(|x| x.n as u32).sum::<u32>() + items::count(&s.clients[0].slots, lump);
+    let mut seq = 0;
+    for (k, block) in ["coal", "coal rubble"].into_iter().enumerate() {
+        let cell = Block { pos: dirt.pos - glam::IVec3::Z * (k as i32 + 1), ..dirt };
+        s.world.set_block(cell, BLOCKS.id(block));
+        let one = Shape::one(cell);
+        l.send(ToServer::Dig(Some(one)));
+        s.tick();
+        let t = edit::dig_time(&s.world, &one);
+        wait(&mut s, t * 1.05);
+        seq += 1;
+        l.send(ToServer::Edit { seq, shape: one, material: AIR });
+        s.tick();
+        let got = drain(l);
+        assert!(got.contains(&ToClient::Done { seq, ok: true }), "{block}: {got:?}");
+        assert_eq!(s.world.block(cell), AIR, "{block} leaves no rubble");
+        assert_eq!(lumps(&s), 2 * (k as u32 + 1), "{block} gives two lumps");
+        assert_eq!(items::count(&s.clients[0].slots, BLOCKS.id("coal rubble")), 0);
+    }
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
 /// Mining (ADR 0093, mining.md 4): granite dug in survival leaves granite rubble in its cell, which falls
 /// into the open cell under it and blocks the way; digging the rubble puts it into the slots, no pile.
 /// Creative digs it away as before.
