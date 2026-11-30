@@ -37,6 +37,7 @@ mod settings;
 pub mod sprite;
 mod sim;
 mod sys;
+mod textedit;
 mod update;
 mod upscale;
 mod view;
@@ -152,7 +153,14 @@ impl ApplicationHandler for App {
                 self.finish();
                 el.exit();
             }
-            WindowEvent::KeyboardInput { event: KeyEvent { physical_key: PhysicalKey::Code(code), state, text, repeat, .. }, .. } => {
+            WindowEvent::KeyboardInput { event: KeyEvent { physical_key: PhysicalKey::Code(code), logical_key, state, text, repeat, .. }, .. } => {
+                // a text field's keys (bugs/2026-11-29_15-21-22): the arrows, Home, End, Delete, Backspace and Ctrl's
+                // A, Z, Y, C, X, V by the layout's letter
+                let letter = match &logical_key {
+                    winit::keyboard::Key::Character(s) => s.chars().next().map(|c| c.to_ascii_lowercase()),
+                    _ => None,
+                };
+                let field_key = textedit::key_act(code, letter, self.ctrl, self.shift);
                 if self.texting() {
                     // the chat's bar or the bug report's form takes the keys; Esc closes it
                     if state == ElementState::Pressed {
@@ -163,7 +171,7 @@ impl ApplicationHandler for App {
                             // F3 still works over the console (F9's form would need the typing line: close the console first)
                             KeyCode::F3 if self.menu == Some(Menu::Console) => self.act("f3"),
                             KeyCode::Enter | KeyCode::NumpadEnter => self.act("enter"),
-                            KeyCode::Backspace => self.act("back"),
+                            _ if field_key.is_some() => self.act(field_key.as_deref().unwrap()),
                             KeyCode::ArrowUp => self.act("earlier"),
                             KeyCode::ArrowDown => self.act("later"),
                             KeyCode::Tab => self.act("tab"),
@@ -189,6 +197,11 @@ impl ApplicationHandler for App {
                     // the inventory (ADR 0075): `inventory::inv_key_acts` routes the key (its key or Esc closes it,
                     // the focused search types, R, U and A over an item)
                     let acts: Vec<settings::Act> = self.settings.acts_of(Bind::Key(code)).collect();
+                    // the focused search's own keys first
+                    if let Some(k) = field_key.filter(|_| self.search_on) {
+                        self.act(&k);
+                        return;
+                    }
                     // F1's console over the inventory too, unless its search is typing (ADR 0281)
                     if !repeat && !self.search_on && acts.contains(&settings::Act::Console) {
                         self.act("console");
@@ -256,7 +269,7 @@ impl ApplicationHandler for App {
                     }
                 }
             }
-            WindowEvent::ModifiersChanged(m) => self.shift = m.state().shift_key(),
+            WindowEvent::ModifiersChanged(m) => (self.shift, self.ctrl) = (m.state().shift_key(), m.state().control_key()),
             WindowEvent::CursorMoved { position, .. } => {
                 self.globe_move((position.x as f32 / self.ui(), position.y as f32 / self.ui()));
                 self.guide_move((position.x as f32 / self.ui(), position.y as f32 / self.ui()));
@@ -901,6 +914,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         dock_scroll: 0,
         chat_wheel: 0.0,
         shift: false,
+        ctrl: false,
+        field: Default::default(),
         bench: None,
         furnace: None,
         chest: None,

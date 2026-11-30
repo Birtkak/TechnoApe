@@ -897,16 +897,6 @@ impl App {
                     self.link.send(ToServer::Choose { at: b, cast: Some(a[5..].replace('_', " ")) });
                 }
             }
-            "back" if self.menu == Some(Menu::Inventory) => {
-                self.inv_query.pop();
-                (self.inv_scroll, self.dock_scroll) = (0, 0);
-            }
-            a if a.starts_with("type:") && self.menu == Some(Menu::Inventory) => {
-                if self.search_on && self.inv_query.chars().count() < 24 {
-                    self.inv_query.extend(a[5..].chars().filter(|c| !c.is_control()));
-                    (self.inv_scroll, self.dock_scroll) = (0, 0);
-                }
-            }
             "esc" => self.set_menu(match self.menu {
                 None => Some(Menu::Pause),
                 Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) => None,
@@ -995,27 +985,9 @@ impl App {
                     self.save_settings();
                 }
             }
-            "back" => {
-                if let Some(t) = self.typing.as_mut().or(self.bug.as_mut()).or(self.edit.as_mut().map(|e| &mut e.1)) {
-                    t.pop();
-                }
-                self.pick = Some(0);
-                self.follow_search();
-            }
-            // a slider's number takes digits and a point only; the keys' search and a waypoint's name take words
-            a if a.starts_with("type:") && self.edit.is_some() => {
-                let words = matches!(self.menu, Some(Menu::Waypoint(_) | Menu::NewWorld)) || self.page_row(0) == Some(Row::Search);
-                let t = &mut self.edit.as_mut().unwrap().1;
-                let room = (if words { 32usize } else { 6 }).saturating_sub(t.chars().count());
-                t.extend(a[5..].chars().filter(|c| if words { !c.is_control() } else { c.is_ascii_digit() || *c == '.' }).take(room));
-                self.follow_search();
-            }
-            a if a.starts_with("type:") => {
-                if let Some(t) = self.typing.as_mut().or(self.bug.as_mut()) {
-                    t.push_str(&a[5..]);
-                }
-                self.pick = Some(0);
-            }
+            // the focused text field: type:<text> types, key:[ctrl+][shift+]<name> its keys (`textedit`; back is
+            // Backspace)
+            a if a.starts_with("type:") || crate::textedit::parse_act(a).is_some() => self.field_act(a),
             a if a.starts_with("say:") => self.link.send(ToServer::Chat(a[4..].to_string())),
             // playtest:<k>: F10's row k, as a click on it does (off-screen shots of the sky's sights)
             a if a.starts_with("playtest:") => {
@@ -1049,6 +1021,44 @@ impl App {
                 }
             }
         }
+    }
+
+    /// A typed text or a key on the text field with the focus (bugs/2026-11-29_15-21-22): the one opened last,
+    /// so the bug report's form over everything (it took no typing with the recipe list open), then the chat's
+    /// line, a menu's field, the recipe list's search.
+    fn field_act(&mut self, a: &str) {
+        use crate::textedit::Key;
+        // a slider's number takes digits and a point only; the keys' search and a waypoint's name take words
+        let words = matches!(self.menu, Some(Menu::Waypoint(_) | Menu::NewWorld)) || self.page_row(0) == Some(Row::Search);
+        let any: fn(char) -> bool = |_| true;
+        let number: fn(char) -> bool = |c| c.is_ascii_digit() || c == '.';
+        let (of, t, max, ok) = if let Some(t) = self.bug.as_mut() {
+            (1, t, usize::MAX, any)
+        } else if let Some(t) = self.typing.as_mut() {
+            (2, t, usize::MAX, any)
+        } else if let Some((k, t)) = self.edit.as_mut() {
+            (4 + *k, t, if words { 32 } else { 6 }, if words { any } else { number })
+        } else if self.search_on && self.menu == Some(Menu::Inventory) {
+            (3, &mut self.inv_query, 24, any)
+        } else {
+            return;
+        };
+        let f = &mut self.field;
+        f.sync(of, t);
+        if let Some(s) = a.strip_prefix("type:") {
+            f.insert(t, s, max, ok);
+        } else if let Some((k, shift, ctrl)) = crate::textedit::parse_act(a) {
+            let paste = if k == Key::Paste { crate::textedit::clipboard() } else { None };
+            if let Some(s) = f.key(t, k, shift, ctrl, paste.as_deref(), max, ok) {
+                crate::textedit::set_clipboard(&s);
+            }
+        }
+        f.left(t);
+        if of == 3 {
+            (self.inv_scroll, self.dock_scroll) = (0, 0);
+        }
+        self.pick = Some(0);
+        self.follow_search();
     }
 
     /// While the keys' search is typed into, the rows under it follow each key.
@@ -2330,7 +2340,7 @@ impl App {
         let caret = self.start.elapsed().as_millis() / 400 % 2 == 0;
         let (at, hints) = complete(self.typing.as_deref().unwrap_or(""));
         if !title {
-            (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), caret, at, &hints, self.pick, self.chat_scroll);
+            (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), self.typing.as_deref().filter(|_| self.bug.is_none()).map(|t| self.field.marks(t, caret)), at, &hints, self.pick, self.chat_scroll);
         }
         // the compass and the waypoints (docs/design/navigation.md): in both modes; where you are in numbers
         // only in creative (ADR 0077)
@@ -2542,7 +2552,8 @@ impl App {
             // (off screen the rows stand still, so a scripted run's pictures repeat; motion=1 shows it there)
             let moving = self.onscreen || self.args.get("motion", 0) == 1;
             let ease = if moving { ((now - self.menu_since).as_secs_f32() / 0.14, (now - self.lit.1).as_secs_f32() / 0.1) } else { (1.0, 1.0) };
-            hud::menu(&mut paint, title, items, sliders, tones, hint, hover, caret, self.scroll, ease);
+            let marks = self.edit.as_ref().filter(|_| self.bug.is_none() && self.typing.is_none()).map(|e| self.field.marks(&e.1, caret));
+            hud::menu(&mut paint, title, items, sliders, tones, hint, hover, marks, self.scroll, ease);
             self.menu_boxes = boxes;
         }
         // the guide's key held over a thing with a guide (ADR 0239): its bar fills, then the guide opens
@@ -2557,7 +2568,7 @@ impl App {
         }
         // the bug report's form over everything, the menus too
         if let Some(b) = &self.bug {
-            hud::bug_form(&mut paint, b, caret);
+            hud::bug_form(&mut paint, b, self.field.marks(b, caret));
         }
         rects.extend(paint.out);
         let n = rects.len().min(hud::RECTS_MAX);

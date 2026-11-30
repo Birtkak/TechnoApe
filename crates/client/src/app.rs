@@ -245,6 +245,10 @@ pub(crate) struct App {
     /// The open chat's wheel turned short of a line, lines (a touchpad's pixel steps).
     pub(crate) chat_wheel: f64,
     pub(crate) shift: bool,
+    /// Ctrl held: a text field's shortcuts (`textedit`)
+    pub(crate) ctrl: bool,
+    /// the focused text field's caret, selection and undo (bugs/2026-11-29_15-21-22)
+    pub(crate) field: crate::textedit::Field,
     /// The crafting grid (ADR 0140): the workbench used, while its screen is open; the item the
     /// recipe viewer shows; the grid's cells the last Fill found nothing for (drawn red until they get an item).
     pub(crate) bench: Option<Block>,

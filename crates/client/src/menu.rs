@@ -488,7 +488,7 @@ impl App {
             Some(Menu::NewWorld) => {
                 let n = &self.new_world;
                 let typed = |row: usize, text: &str, none: &str| match &self.edit {
-                    Some((k, t)) if *k == row => format!("{t}_"),
+                    Some((k, t)) if *k == row => self.field.label(t),
                     _ if text.is_empty() => none.to_string(),
                     _ => text.to_string(),
                 };
@@ -533,7 +533,7 @@ impl App {
             }
             Some(Menu::Waypoint(k)) => {
                 let Some(p) = self.waypoints.get(k) else { return vec!["Back".into()] };
-                let name = self.edit.as_ref().map_or(p.name.clone(), |e| format!("{}_", e.1));
+                let name = self.edit.as_ref().map_or(p.name.clone(), |e| self.field.label(&e.1));
                 vec![
                     format!("Name: {name}"),
                     format!("Colour: {}", nav::COLOUR_NAMES[p.colour % nav::COLOURS.len()]),
@@ -576,7 +576,7 @@ impl App {
                     Row::Key(a) if self.rebind.map(|r| r.0) == Some(a) => format!("{}: press a key or a button", settings::ACTS[a as usize].label),
                     Row::Key(a) => s.key_text(a),
                     Row::KeyDefaults => "Back to the default keys".into(),
-                    Row::Search if self.edit.is_some() => format!("Search: {}_", self.key_query),
+                    Row::Search if self.edit.is_some() => format!("Search: {}", self.field.label(&self.key_query)),
                     Row::Search if self.key_query.is_empty() => "Search: click, then type an action or a key".into(),
                     Row::Search => format!("Search: {}", self.key_query),
                     // a folding heading: + shut, - open (the keys page's do not fold)
