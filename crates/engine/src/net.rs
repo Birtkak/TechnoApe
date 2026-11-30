@@ -98,6 +98,10 @@ pub enum ToServer {
     /// the feet, alive, not a spectator; survival pays a placed block and takes a broken one as a dig would take it
     /// (loose, or the tool in hand takes it), else nothing. Answered by `Done`; the body comes again whole.
     Body { seq: u32, id: u32, at: [i32; 3], material: u16 },
+    /// The dev telescope's watch point, or none (bugs/2026-11-29_15-30-09, docs/design/telescope.md): while a
+    /// creative or spectator player has one, what is near it counts as near the player too (the players, animals
+    /// and events within `SEE`), and the herds there are kept awake. Sent on a change; ignored in survival.
+    Watch(Option<[f64; 3]>),
 }
 
 impl ToServer {

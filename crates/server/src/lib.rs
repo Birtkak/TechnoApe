@@ -295,6 +295,8 @@ struct Client {
     spectator: bool,
     /// Where it went into spectator mode: where it lands if its own column has no ground to stand on (`landing`).
     entered: DVec3,
+    /// The dev telescope's watch point (`ToServer::Watch`): counted only in creative or spectator (`Client::near`).
+    watch: Option<DVec3>,
     /// Its slots (`items::SLOTS`): the hotbar, the worn pack, the rows the pack opens, the crafting grid's cells.
     slots: Vec<Slot>,
     /// The piles it put down (`Server::put_down`) and still stands at: not taken back until it has stepped away.
@@ -380,6 +382,16 @@ struct Client {
 }
 
 impl Client {
+    /// Its watch point when it counts: the dev telescope's, in creative or spectator only (`ToServer::Watch`).
+    fn watching(&self) -> Option<DVec3> {
+        self.watch.filter(|_| self.creative || self.spectator)
+    }
+
+    /// Whether `p` is within `r` of the player, or of its watch point (bugs/2026-11-29_15-30-09).
+    fn near(&self, p: DVec3, r: f64) -> bool {
+        p.distance(self.phys.pos) <= r || self.watching().is_some_and(|w| p.distance(w) <= r)
+    }
+
     /// The tool in hand, in survival (ADR 0110).
     fn tool(&self) -> Option<&'static items::Tool> {
         items::tool(self.slots.get(self.hand as usize).copied().flatten()).filter(|_| !self.creative)

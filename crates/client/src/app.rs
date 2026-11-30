@@ -434,6 +434,9 @@ pub(crate) struct App {
     pub(crate) revert: Option<(Settings, Instant)>,
     /// The zoom is on; the window has the keyboard; when the frame cap lets the next frame start.
     pub(crate) zoomed: bool,
+    /// The dev telescope while it is up (`play::Scope`), and the watch point last sent for it (`ToServer::Watch`).
+    pub(crate) scope: Option<crate::play::Scope>,
+    pub(crate) watch_sent: Option<DVec3>,
     /// Sprint pressed once (the Sprint setting's "press once"): on until the walk ahead stops (`play::sprinting`).
     pub(crate) sprint_latch: bool,
     pub(crate) focused: bool,

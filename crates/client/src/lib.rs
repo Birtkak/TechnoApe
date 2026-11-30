@@ -1041,6 +1041,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         rebind: None,
         revert: None,
         zoomed: false,
+        scope: None,
+        watch_sent: None,
         sprint_latch: false,
         focused: true,
         audio: audio::Audio::new(),

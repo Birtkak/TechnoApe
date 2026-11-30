@@ -494,6 +494,44 @@ fn a_bed_is_claimed_only_when_no_pick_up_or_drink_takes_the_button() {
     assert!(on_thing("R", true, false, true) && drinks(false, true));
 }
 
+/// The dev telescope (bugs/2026-11-29_15-30-09, docs/design/telescope.md; the developer's calls of 2026-11-30): `reach`
+/// metres from the eye to the point zoomed on, fixed as it comes up; `zoom` 1 and up, without a top. At zoom z the
+/// drawing eye stands on the line of sight at `reach / z` from the point (`scope_eye`): the player stays, the stream
+/// loads the fine land where the eye is, and through hills between it sees what a real telescope could not.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Scope {
+    pub(crate) reach: f64,
+    pub(crate) zoom: f64,
+}
+
+/// A wheel notch's zoom factor; the farthest a point is looked for along the view (beyond: a body's ball).
+pub(crate) const SCOPE_STEP: f64 = 1.25;
+const SCOPE_AIM: f64 = 2000.0;
+/// The drawing eye within this many metres of the point: the server is sent it as the watch point, so the live
+/// things there come (players, animals and events within `SEE`; the developer's call 3: by themselves).
+pub(crate) const SCOPE_LIVE: f64 = 150.0;
+
+/// The telescope's drawing eye for the eye `eye`: on its line of sight, `reach / zoom` short of the point.
+pub(crate) fn scope_eye(eye: &Pose, s: Scope) -> Pose {
+    Pose { pos: eye.pos + eye.fwd * s.reach * (1.0 - 1.0 / s.zoom), ..*eye }
+}
+
+/// The watch point to send for the eye `eye`: the point zoomed on, once the drawing eye is within `SCOPE_LIVE`.
+pub(crate) fn scope_watch(eye: &Pose, s: Scope) -> Option<DVec3> {
+    (s.reach / s.zoom <= SCOPE_LIVE).then(|| eye.pos + eye.fwd * s.reach)
+}
+
+/// The nearest a ray from `from` along unit `dir` meets one of the balls (centre, radius), metres.
+pub(crate) fn ray_ball(from: DVec3, dir: DVec3, balls: impl Iterator<Item = (DVec3, f64)>) -> Option<f64> {
+    balls
+        .filter_map(|(c, r)| {
+            let (b, q) = ((from - c).dot(dir), (from - c).length_squared() - r * r);
+            let d = b * b - q;
+            (d >= 0.0).then(|| -b - d.sqrt()).filter(|t| *t > 0.0)
+        })
+        .min_by(|a, b| a.total_cmp(b))
+}
+
 /// How far the third-person camera sits from the head (ADR 0208), and how far short of a block in the way it
 /// stops, so the near plane stays out of it.
 pub(crate) const CAM_REACH: f64 = 4.0;
@@ -519,6 +557,9 @@ impl App {
     /// The camera for the eye `eye`: the eye itself, or in third person behind or ahead of the head. Aiming,
     /// digging and placing stay the eye's.
     pub(crate) fn camera(&self, eye: &Pose) -> Pose {
+        if let Some(s) = self.scope {
+            return scope_eye(eye, s);
+        }
         if !self.third() {
             return *eye;
         }
@@ -531,6 +572,24 @@ impl App {
         };
         third_person(solid, eye, self.person)
     }
+}
+
+#[test]
+fn the_telescope_moves_the_eye_along_the_look_and_watches_once_near() {
+    let eye = Pose { pos: DVec3::new(0.0, 0.0, 100.0), fwd: DVec3::X, up: DVec3::Z };
+    let s = |zoom| Scope { reach: 3000.0, zoom };
+    // 1x: the eye itself; 10x: 300 m short of the point; no top: a million times, 3 mm short; the look and up kept
+    assert_eq!(scope_eye(&eye, s(1.0)).pos, eye.pos);
+    assert!((scope_eye(&eye, s(10.0)).pos - DVec3::new(2700.0, 0.0, 100.0)).length() < 1e-9);
+    let deep = scope_eye(&eye, s(1e6));
+    assert!((DVec3::new(3000.0, 0.0, 100.0) - deep.pos).length() < 0.01 && deep.fwd == eye.fwd && deep.up == eye.up);
+    // the watch point: none while the eye is far, the point itself once within SCOPE_LIVE
+    assert_eq!(scope_watch(&eye, s(10.0)), None);
+    assert_eq!(scope_watch(&eye, s(3000.0 / SCOPE_LIVE)), Some(DVec3::new(3000.0, 0.0, 100.0)));
+    // a point past the land looked for: the nearest ball the look meets (Luna 2 km off, its near side)
+    let balls = [(DVec3::new(10000.0, 0.0, 0.0), 500.0), (DVec3::new(2000.0, 0.0, 100.0), 300.0), (DVec3::new(0.0, 5000.0, 0.0), 900.0)];
+    assert!((ray_ball(eye.pos, eye.fwd, balls.into_iter()).unwrap() - 1700.0).abs() < 1e-9);
+    assert_eq!(ray_ball(eye.pos, -eye.fwd, balls.into_iter()), None, "nothing behind");
 }
 
 #[test]
@@ -774,6 +833,18 @@ impl App {
             }
             // the wheel (bugs/2026-11-11_13-14-13): a cylinder's or cone's height while the hammer holds one,
             // else the flight speed while flying, else the hotbar's slot as the number keys pick it
+            // the dev telescope (bugs/2026-11-29_15-30-09): Z brings it up or puts it down, the wheel zooms it, and
+            // `scope:<zoom>` sets the zoom (off-screen films)
+            "telescope" => self.telescope(),
+            "up" | "down" if self.scope.is_some() => {
+                let s = self.scope.as_mut().unwrap();
+                s.zoom = (s.zoom * if a == "up" { SCOPE_STEP } else { 1.0 / SCOPE_STEP }).clamp(1.0, 1e9);
+            }
+            a if a.starts_with("scope:") && self.scope.is_some() => {
+                if let Ok(z) = a[6..].parse::<f64>() {
+                    self.scope.as_mut().unwrap().zoom = z.clamp(1.0, 1e9);
+                }
+            }
             "up" | "down" if self.hammer && self.tool.kind != Kind::Box => {
                 self.tool.height = (self.tool.height + if a == "up" { 1 } else { -1 }).clamp(1, edit::MAX_SIDE);
             }
@@ -1168,6 +1239,42 @@ impl App {
         self.sight_pitch = Some(((-2.0f64).to_radians(), Instant::now()));
         self.link.send(ToServer::Chat("/meteor ahead".into()));
         self.flying |= self.creative;
+    }
+
+    /// The dev telescope up or down (docs/design/telescope.md): creative's or a spectator's; up, the point zoomed on
+    /// is the land the middle of the view meets within `SCOPE_AIM`, else the nearest body's ball the look meets.
+    pub(crate) fn telescope(&mut self) {
+        if self.scope.take().is_some() {
+            return self.note("Telescope down".into());
+        }
+        if !self.creative && !self.spectator {
+            return self.note("The telescope is a dev tool: creative or spectator (/playmode)".into());
+        }
+        let Some((pos, fwd)) = self.sensed.eye else { return };
+        let w = &self.world;
+        let reach = edit::aim(w, pos, fwd, SCOPE_AIM).map(|(b, _)| w.block_centre(b).distance(pos)).or_else(|| ray_ball(pos, fwd, w.bodies.iter().map(|b| (b.centre, b.radius))));
+        let Some(reach) = reach else {
+            return self.note("Telescope: nothing in the middle of the view to zoom on".into());
+        };
+        self.scope = Some(Scope { reach, zoom: 1.0 });
+        self.note(format!("Telescope up: {reach:.0} m to the point; the wheel zooms, Z puts it down"));
+    }
+
+    /// Each frame with the eye `eye`: the telescope put down out of creative and spectator, and the server sent
+    /// the watch point when it comes, goes or moves over 4 m.
+    pub(crate) fn scope_frame(&mut self, eye: &Pose) {
+        if !self.creative && !self.spectator {
+            self.scope = None;
+        }
+        let want = self.scope.and_then(|s| scope_watch(eye, s));
+        let moved = match (want, self.watch_sent) {
+            (Some(a), Some(b)) => a.distance(b) > 4.0,
+            (a, b) => a.is_some() != b.is_some(),
+        };
+        if moved {
+            self.watch_sent = want;
+            self.link.send(ToServer::Watch(want.map(|p| p.to_array())));
+        }
     }
 
     /// F10's big meteorite (bugs/2026-11-29_15-27-54): `/meteor ahead` with `BIG_METEOR` sent from where the player
@@ -2518,6 +2625,11 @@ impl App {
                 let pt = crate::gpu::painting(d);
                 if !self.models.has(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), x, y, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
             }
+        }
+        if let Some(s) = self.scope.filter(|_| !title) {
+            let live = if s.reach / s.zoom <= SCOPE_LIVE { ", live" } else { "" };
+            let s = format!("Telescope {:.0}x, {:.0} m off{live}", s.zoom, s.reach / s.zoom);
+            paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }
         if self.flying && !title {
             let s = format!("{} {:.0} m/s", if self.spectator { "Spectator, flying" } else { "Flying" }, self.fly_speed);

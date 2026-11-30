@@ -203,6 +203,7 @@ acts! {
     RollLeft "roll_left" "Roll left (space)" k(KeyCode::KeyQ), "" "";
     RollRight "roll_right" "Roll right (space)" k(KeyCode::KeyE), "" "";
     Zoom "zoom" "Zoom" k(KeyCode::KeyC), "zoom" "unzoom";
+    Telescope "telescope" "Dev telescope (creative, spectator)" k(KeyCode::KeyZ), "telescope" "";
     Dig "dig" "Dig, scoop" [Some(Bind::Mouse(1)), None], "L" "l";
     Place "place" "Place, pour" [Some(Bind::Mouse(2)), None], "R" "r";
     Hammer "hammer" "Build hammer" k(KeyCode::KeyH), "h" "";
@@ -274,7 +275,7 @@ const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Waypoint, Act::Marks, Act::Map, Act::Journal, Act::Guide, Act::Overlay, Act::Person]),
     ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite]),
-    ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest, Act::Console]),
+    ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest, Act::Telescope, Act::Console]),
 ];
 
 /// The settings' pages in the menu's order, each with its hint.

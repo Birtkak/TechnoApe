@@ -1,8 +1,10 @@
 # The dev telescope (design; the developer's calls taken 2026-11-30, waiting for lane 3's stream merge)
 
 bugs/2026-11-29_15-30-09: "a dev telescope which can zoom in as much as you want; zoomed deep enough on any place you
-see its live things, so it actually loads what is there". Not built yet: the far loading below is the stream's, which
-lane 3 is changing; it is built once that is merged.
+see its live things, so it actually loads what is there". Built 2026-11-30 as below (`play::Scope`, `ToServer::Watch`);
+the decision entry is in multiplayer-saves-and-data.md. Not built from this page: Esc putting it down (Z does), the
+place line (the line over the hotbar gives zoom and distance), the player's own chunks pinned while it is up, water
+tiles near the watch point.
 
 ## The developer's calls (2026-11-30)
 
