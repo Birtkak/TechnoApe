@@ -1067,6 +1067,17 @@ impl App {
                 let n = a[10..].parse::<i64>().unwrap_or(0);
                 self.chat_scroll = (self.chat_scroll as i64 + n).max(0) as usize;
             }
+            // a vote's Yes or No (bugs/2026-11-30_20-11-03): clicked with the pointer free, or vote:yes|no
+            a if a.starts_with("vote:") || (a == "chatclick" && self.typing.is_some() && self.vote_hit().is_some()) => {
+                let yes = a.strip_prefix("vote:").map_or(self.vote_hit() == Some(0), |v| v == "yes");
+                if self.vote.take().is_some() {
+                    self.audio.play("ui.click", None, 1.0, 1.0, false);
+                    if yes {
+                        self.link.send(ToServer::Chat("/sleep yes".into()));
+                    }
+                    self.typing = None;
+                }
+            }
             // (chatclick:<k> clicks the k-th row drawn, 0 the newest: a script's)
             a if a.starts_with("chatclick") && self.typing.is_some() => {
                 let (x, y) = self.pointer;
@@ -1096,6 +1107,8 @@ impl App {
             // Backspace)
             a if a.starts_with("type:") || crate::textedit::parse_act(a).is_some() => self.field_act(a),
             a if a.starts_with("say:") => self.link.send(ToServer::Chat(a[4..].to_string())),
+            // hear:<line> takes a chat line as if the server sent it (a vote filmed alone)
+            a if a.starts_with("hear:") => self.chat_line(a[5..].to_string()),
             // playtest:<k>: F10's row k, as a click on it does (off-screen shots of the sky's sights)
             a if a.starts_with("playtest:") => {
                 if let Some(k) = a[9..].parse::<usize>().ok().filter(|k| *k <= PLAYTEST.len() + 1 + COMMAND_ROWS.len()) {
@@ -1441,9 +1454,19 @@ impl App {
         self.chat_line(line);
     }
 
+    /// The vote's button under the pointer: 0 Yes, 1 No.
+    fn vote_hit(&self) -> Option<usize> {
+        let (x, y) = self.pointer;
+        self.vote.as_ref()?;
+        self.vote_btns.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3])
+    }
+
     pub(crate) fn chat_line(&mut self, line: String) {
         // F1's console shows the chat too: a command typed there answers there
         crate::console::push_line(line.clone());
+        if let Some(q) = hud::vote_of(&line) {
+            self.vote = Some((q, Instant::now()));
+        }
         self.chat.push((Instant::now(), line));
         if self.chat.len() > 200 {
             self.chat.remove(0);
@@ -2516,6 +2539,13 @@ impl App {
         let (at, hints) = complete(self.typing.as_deref().unwrap_or(""));
         if !title {
             (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), self.typing.as_deref().filter(|_| self.bug.is_none()).map(|t| self.field.marks(t, caret)), at, &hints, self.pick, self.chat_scroll);
+        }
+        // a vote, for a minute or till answered (bugs/2026-11-30_20-11-03)
+        if self.vote.as_ref().is_some_and(|v| v.1.elapsed().as_secs() >= 60) {
+            self.vote = None;
+        }
+        if let Some((q, _)) = self.vote.as_ref().filter(|_| !title) {
+            self.vote_btns = hud::vote(&mut paint, q, self.typing.is_some());
         }
         // the compass and the waypoints (docs/design/navigation.md): in both modes; where you are in numbers
         // only in creative (ADR 0077)

@@ -925,6 +925,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         struck_at: glam::DVec3::ZERO,
         prospect_way: None,
         held_name: (usize::MAX, Instant::now()),
+        vote: None,
+        vote_btns: [[0.0; 4]; 2],
         ground_label: ((usize::MAX, 0, 0, 0), None, Instant::now()),
         spectator: false,
         seat: None,

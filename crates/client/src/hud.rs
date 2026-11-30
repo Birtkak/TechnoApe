@@ -1434,6 +1434,38 @@ pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
     }
 }
 
+/// A vote's buttons: Yes green, No red (bugs/2026-11-30_20-11-03).
+pub const VOTE_YES: [f32; 4] = [0.16, 0.62, 0.3, 0.95];
+pub const VOTE_NO: [f32; 4] = [0.72, 0.18, 0.16, 0.95];
+
+/// The question of a server's vote line ("anna wants to sleep 8 hours: /sleep yes to agree"), none for any other.
+pub fn vote_of(line: &str) -> Option<String> {
+    line.strip_suffix(": /sleep yes to agree").map(str::to_string)
+}
+
+/// A vote on the screen (bugs/2026-11-30_20-11-03): the question on a pane under the look-at panel, a green Yes and
+/// a red No beside it; `free` says whether the pointer is free to click them (else a hint: T frees it). Returns the
+/// two buttons' boxes, x, y, w, h.
+pub fn vote(p: &mut Paint, question: &str, free: bool) -> [[f32; 4]; 2] {
+    let hint = if free { "" } else { "T, then click" };
+    let (bw, bh) = (64.0, LINE + 10.0);
+    let w = text_width(question).max(text_width(hint)) + 2.0 * bw + 48.0;
+    let (x, y) = ((p.w - w) / 2.0, (p.h * 0.2).round());
+    let h = if free { bh + 16.0 } else { bh + LINE + 20.0 };
+    glass(p, x, y, w, h);
+    p.text(x + 12.0, y + 8.0 + 5.0, question, [0.95, 0.95, 0.95, 1.0]);
+    if !free {
+        p.text_px(x + 12.0, y + bh + 14.0, hint, [0.75, 0.8, 0.85, 0.9], SMALL);
+    }
+    let yes = [x + w - 2.0 * bw - 18.0, y + 8.0, bw, bh];
+    let no = [x + w - bw - 10.0, y + 8.0, bw, bh];
+    for (b, c, s) in [(yes, VOTE_YES, "Yes"), (no, VOTE_NO, "No")] {
+        p.rect(b[0], b[1], b[2], b[3], c, 0);
+        p.text(b[0] + (b[2] - text_width(s)) / 2.0, b[1] + 5.0, s, [1.0, 1.0, 1.0, 1.0]);
+    }
+    [yes, no]
+}
+
 /// The core sign's top: just over the vitals' row (2026-11-30_19-46-06), the held name over it.
 fn core_y(h: f32) -> f32 {
     h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H - 6.0 - 32.0
@@ -1676,6 +1708,19 @@ pub(crate) mod tests {
         let r = draw((3, 0), old);
         assert!(n(&r, WARN) >= 4 + 8 + 4 + 8, "{}", n(&r, WARN));
         assert_eq!(n(&r, HUNGER), 0);
+    }
+
+    /// A vote's question (bugs/2026-11-30_20-11-03): read from the server's line, and drawn with a green Yes and a
+    /// red No to click.
+    #[test]
+    fn a_vote_is_read_and_drawn_with_green_yes_and_red_no() {
+        assert_eq!(vote_of("anna wants to sleep 8 hours: /sleep yes to agree").as_deref(), Some("anna wants to sleep 8 hours"));
+        assert_eq!(vote_of("anna: who wants to sleep?"), None);
+        let mut p = Paint::new(1920.0, 1080.0);
+        let [yes, no] = vote(&mut p, "anna wants to sleep 8 hours", true);
+        assert!(yes[0] + yes[2] <= no[0], "Yes left of No");
+        let has = |b: [f32; 4], c: [f32; 4]| p.out.iter().any(|r| r.colour == c && r.glyph == 0 && (r.xy[0] - (b[0] / 960.0 - 1.0)).abs() < 1e-4);
+        assert!(has(yes, VOTE_YES) && has(no, VOTE_NO));
     }
 
     #[test]
