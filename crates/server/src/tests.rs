@@ -3858,7 +3858,7 @@ fn hunger_follows_the_player_s_steps_not_the_warped_clock() {
         s.tick(); // 10 s, more than 3 game years at the warp
     }
     let lost = 20.0 - s.clients[0].vitals.hunger;
-    let want = 10.0 * vitals::WALK_DRAIN * 20.0 / sky::DAY;
+    let want = 10.0 / engine::phys::DT * vitals::WALK_DRAIN * vitals::DRAIN; // a bar in a day and a half standing (2026-11-29)
     assert!((lost - want).abs() < 1e-6, "walking 10 s costs {want}, not {lost}");
     assert_eq!(s.clients[1].vitals, Vitals::default(), "creative drains nothing");
     // a block dug costs a twentieth of a point
