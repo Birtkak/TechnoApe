@@ -85,7 +85,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0074 | Items, slots and piles | [items-and-crafting.md](items-and-crafting.md) - Items, slots and piles [0074] | amended by 0093, 0288 |
 | 0075 | The inventory screens | [items-and-crafting.md](items-and-crafting.md) - The inventory screens [0075] | amended by 0113 |
 | 0076 | The weather made visible: clouds, rain, wind, storms, snow | [sky-weather-and-water.md](sky-weather-and-water.md) - Clouds (`clouds.wgsl`, post.wgsl) | amended by 0105 |
-| 0077 | The globe map | [sky-weather-and-water.md](sky-weather-and-water.md) - The globe map (`crates/client/src/globe.rs`) [0077] | in force |
+| 0077 | The globe map | [sky-weather-and-water.md](sky-weather-and-water.md) - The globe map (`crates/client/src/globe.rs`) [0077] | amended by 0314, 0315 |
 | 0078 | Fine cells: where they live, and the dig's chips on their lattice | [multiplayer-saves-and-data.md](multiplayer-saves-and-data.md) - Fine cells | in force |
 | 0079 | Loose blocks fall and slide; collapse designed | [mining-and-digging.md](mining-and-digging.md) - Loose blocks fall | amended by 0106 |
 | 0080 | The palette grows where you paint; recovery on the Models and Sounds pages | [studio-and-art.md](studio-and-art.md) - Palette | in force |
