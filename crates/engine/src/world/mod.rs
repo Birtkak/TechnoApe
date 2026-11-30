@@ -16,6 +16,7 @@ use std::f64::consts::{FRAC_PI_2, PI};
 use std::sync::Arc;
 mod body;
 mod heights;
+pub use heights::FAR_COVER;
 mod solid;
 pub use solid::*;
 mod frames;

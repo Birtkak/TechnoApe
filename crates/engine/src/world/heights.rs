@@ -5,6 +5,12 @@ use super::*;
 /// a crown is lower than a cell is tall (bug 2026-11-29_15-19-14).
 pub const FLAT_CANOPY: u8 = 3;
 
+/// Far colour's spike (`farcolour=1`, prototypes/far-colour): from `FLAT_CANOPY` up a cell under trees is topped
+/// by the commonest leaves of sixteen points in it, not the highest crown of four, and carries how many of them
+/// lie under a crown; the renderer mixes leaf and meadow by that and takes the leaves' mean over the season's spread.
+// shortcut: one switch for the process, read when a far tile is built; a setting or the only rule once it is chosen
+pub static FAR_COVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 impl Body {
     /// The surface radius at face point (i, j) in columns, as level 0 makes it.
     pub fn ground_r(&self, face: usize, i: f64, j: f64) -> f64 {
@@ -307,6 +313,11 @@ impl Body {
         tile
     }
     pub(super) fn build_tile(&self, face: usize, level: u8, x: i32, y: i32) -> HeightTile {
+        self.build_tile_as(face, level, x, y, FAR_COVER.load(std::sync::atomic::Ordering::Relaxed))
+    }
+    /// `build_tile`; `avg`: far colour's spike, a far forest cell carries its canopy cover.
+    pub(super) fn build_tile_as(&self, face: usize, level: u8, x: i32, y: i32, avg: bool) -> HeightTile {
+        let grass = BLOCKS.id("grass");
         let s = (1i32 << level) as f64;
         let nl = self.n >> level;
         let (c0x, c0y) = (x * CS - 1, y * CS - 1);
@@ -356,7 +367,34 @@ impl Body {
                         // coarse column's middle (level 1) or its four quarter points, with that tree's top block,
                         // so a forest reads as one (ADR 0100)
                         let q = 1 << level;
-                        let at: &[(i32, i32)] = if level == 1 { &[(1, 1)] } else { &[(q / 4, q / 4), (3 * q / 4, q / 4), (q / 4, 3 * q / 4), (3 * q / 4, 3 * q / 4)] };
+                        let cover = avg && level >= FLAT_CANOPY;
+                        if cover {
+                            // sixteen points, four a side: how many lie under a crown is the cell's cover, the
+                            // commonest block topping them its leaves (a tie to the lower id)
+                            let mut tops: Vec<(u16, u16)> = Vec::new();
+                            for k in 0..16 {
+                                let top = self.plant_top_with(f, (fi << level) + q / 8 + (k % 4) * q / 4, (fj << level) + q / 8 + (k / 4) * q / 4, &mut spots);
+                                if let Some((_, m)) = top.filter(|o| self.layer_r(o.0 as f64 + 1.0) > hv) {
+                                    match tops.iter_mut().find(|c| c.0 == m) {
+                                        Some(c) => c.1 += 1,
+                                        None => tops.push((m, 1)),
+                                    }
+                                }
+                            }
+                            let n: u16 = tops.iter().map(|c| c.1).sum();
+                            let wet = self.water_at(f as u8, (fi << level) + q / 2, (fj << level) + q / 2).is_some_and(|w| w.0 > self.layer_of(hv));
+                            if let (Some(&(m, _)), false) = (tops.iter().max_by_key(|c| (c.1, std::cmp::Reverse(c.0))), wet) {
+                                // 1..=15 over the block's 12 bits: the mesher carries them into the quad's bits 20-23.
+                                // The renderer mixes toward the meadow, so only grass shows through a thin canopy:
+                                // other ground is all leaves under a quarter of a canopy or more, else itself
+                                if t.g[u + v * P][0] == grass {
+                                    t.g[u + v * P][0] = m | (n * 15).div_ceil(16) << 12;
+                                } else if n >= 4 {
+                                    t.g[u + v * P][0] = m | 15 << 12;
+                                }
+                            }
+                        }
+                        let at: &[(i32, i32)] = if cover { &[] } else if level == 1 { &[(1, 1)] } else { &[(q / 4, q / 4), (3 * q / 4, q / 4), (q / 4, 3 * q / 4), (3 * q / 4, 3 * q / 4)] };
                         let tops = at.iter().filter_map(|&(a, c)| self.plant_top_with(f, (fi << level) + a, (fj << level) + c, &mut spots));
                         if let Some((z, m)) = tops.max_by_key(|o| o.0) {
                             let top = self.layer_r(z as f64 + 1.0);

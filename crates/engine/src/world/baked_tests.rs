@@ -2728,6 +2728,34 @@ fn inland_cave_mouths_are_common_enough_to_find_on_foot() {
 }
 
 
+/// A far forest cell says how much of it the crowns cover (far colour's spike, bug 2026-11-29_15-19-14: a cell that
+/// was leaves or ground by four points made a forest's thin places a speckle). Its top block's id carries the
+/// cover, 1..=15, in its four high bits; nothing else of the column changes.
+#[test]
+fn a_far_forest_cell_carries_its_canopy_cover() {
+    let w = world_bands();
+    let b = &w.bodies[0];
+    let level = heights::FLAT_CANOPY;
+    let tiles: Vec<(usize, i32, i32)> = (0..6).flat_map(|f| (0..b.n / SPACING).step_by(3).flat_map(move |cx| (0..b.n / SPACING).step_by(3).map(move |cy| (f, cx, cy)))).filter_map(|(f, cx, cy)| b.candidate(f, cx, cy).filter(|t| ROWS.plants[t.plant].trunk != 0).map(|t| (f, (t.i >> level) / CS, (t.j >> level) / CS))).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+    let (mut covered, mut part) = (0, 0);
+    for &(face, x, y) in &tiles {
+        let t = b.build_tile_as(face, level, x, y, true);
+        let plain = b.build_tile_as(face, level, x, y, false);
+        for k in 0..P * P {
+            let (id, cover) = (t.g[k][0] & 0xfff, t.g[k][0] >> 12);
+            assert_eq!(plain.g[k][0] >> 12, 0, "the four-point rule carries no cover");
+            if cover == 0 {
+                continue;
+            }
+            assert!(BLOCKS.get(id).is_some(), "block {id} under cover {cover}");
+            assert_eq!((t.h[k], t.g[k][1], t.g[k][2]), (plain.h[k], plain.g[k][1], plain.g[k][2]), "only the top block changes");
+            covered += 1;
+            part += (cover < 15) as u32;
+        }
+    }
+    assert!(covered > 100 && part * 10 > covered, "{covered} covered cells, {part} of them partly");
+}
+
 /// The far canopy is no salt and pepper (bug 2026-11-29_15-19-14, "the LODs are still ugly": from orbit a forest
 /// was a field of lone cubes, lit tops and dark sides: each coarse column raised by its own trees' tallest crown,
 /// less than a cell, rounded to a cell or none). From `FLAT_CANOPY` up a far forest is leaves on its own ground.
