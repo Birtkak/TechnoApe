@@ -557,7 +557,7 @@ impl Registry {
             Some(d) if d.name == "air" && !d.solid => {}
             _ => return Err("block 0 must be a non-solid 'air'".into()),
         }
-        Ok(Registry { defs, hash: crate::world::fnv(crate::world::FNV0, text.as_bytes()) })
+        Ok(Registry { defs, hash: text_hash(crate::world::FNV0, text) })
     }
 
     pub fn get(&self, id: u16) -> Option<&Def> {
@@ -600,6 +600,12 @@ impl Registry {
     }
 }
 
+/// A data file's hash from `h`, over its text without carriage returns: a checkout with Windows line endings and
+/// one with Unix ones are the same build (bugs/2026-11-30_18-48-24-crash).
+pub(crate) fn text_hash(h: u64, text: &str) -> u64 {
+    text.bytes().filter(|&b| b != b'\r').fold(h, |h, b| crate::world::fnv(h, &[b]))
+}
+
 /// The block rows in force: the compiled-in file until a reload (`live::apply`, ADR 0134).
 pub static BLOCKS: crate::live::Live<Registry> =
     crate::live::Live::new(|| Registry::parse(crate::live::BLOCKS_TOML).unwrap_or_else(|e| panic!("data/blocks.toml: {e}")));
@@ -607,6 +613,18 @@ pub static BLOCKS: crate::live::Live<Registry> =
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The same rows checked out with Windows or Unix line endings are one build: a client whose data folder
+    /// had LF was refused by a server whose archive had CRLF (bugs/2026-11-30_18-48-24-crash).
+    #[test]
+    fn line_endings_do_not_change_the_hashes() {
+        let lf = |t: &str| t.replace("\r\n", "\n");
+        let crlf = |t: &str| lf(t).replace('\n', "\r\n");
+        let (b, i) = (crate::live::BLOCKS_TOML, crate::live::ITEMS_TOML);
+        assert_eq!(Registry::parse(&lf(b)).unwrap().hash, Registry::parse(&crlf(b)).unwrap().hash, "blocks");
+        assert_eq!(crate::items::Items::parse(&lf(i)).unwrap().hash, crate::items::Items::parse(&crlf(i)).unwrap().hash, "items");
+        assert_ne!(Registry::parse(&lf(b)).unwrap().hash, Registry::parse(&format!("{}\n# x", lf(b))).unwrap().hash, "other text");
+    }
 
     /// ADR 0090: a cutout block's fluff is data: a row's `fluff` table, the rest the broadleaf's, packed six bits
     /// a number for the shader; a row may name none (size 0), a number out of range is refused by name.

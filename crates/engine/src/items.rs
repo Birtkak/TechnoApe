@@ -411,7 +411,7 @@ impl Items {
             tabs[t].push(d.id);
         }
         tabs[5] = defs.iter().map(|d| d.id).collect();
-        Ok(Items { defs, tabs, hash: crate::world::fnv(BLOCKS.hash, text.as_bytes()) })
+        Ok(Items { defs, tabs, hash: crate::blocks::text_hash(BLOCKS.hash, text) })
     }
 
     /// An item's row; None for a block or an unknown id.
