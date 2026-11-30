@@ -199,8 +199,11 @@ impl World {
             let m = self.block(cell);
             // a burning open fire's flame (ADR 0251), at its furnace's top heat
             if !self.fires.is_empty() && self.fires.contains(&cell) {
-                if let Some(f) = crate::recipes::RECIPES.furnace(m).filter(|f| f.open) {
-                    return Some((f.top as f64, FLAME_EPS));
+                match crate::recipes::RECIPES.furnace(m) {
+                    Some(f) if f.open => return Some((f.top as f64, FLAME_EPS)),
+                    Some(_) => {}
+                    // a burning cell of fire that spreads (it keeps its block; the flames on it at the fire's heat)
+                    None => return Some((BLOCKS.get(crate::fire::id()).map_or(800.0, |d| d.radiates as f64), FLAME_EPS)),
                 }
             }
             // a burning cell's flame (fire that spreads, ADR 0286)

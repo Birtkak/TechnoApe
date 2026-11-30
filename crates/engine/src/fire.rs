@@ -1,4 +1,5 @@
-//! Fire that spreads (ADR 0286): a burning cell is the `fire` block, kept with what burns in it and till when. Only
+//! Fire that spreads (ADR 0286): a burning cell keeps its block (a log stays a log, the flames on it; bugs
+//! 2026-11-29_15-09-43), kept here with till when it burns and in `World::fires`, what the clients are told. Only
 //! burning cells are stepped, each once a second on its own tick of the second, and never more than `CAP` burn at
 //! once. A burning cell sets a neighbour that burns (`Def::catches`) alight by chance, three times likelier upwards
 //! and less downwards, more downwind; burnt out it leaves its fuel's ash (or air), water beside it or rain on it
@@ -82,6 +83,9 @@ pub fn beside(w: &World, b: Block) -> impl Iterator<Item = Block> {
 #[derive(Default, Debug)]
 pub struct Fires {
     burning: BTreeMap<K, Burn>,
+    /// Cells that caught (true) or went out (false) since the server last took them: what the clients are told
+    /// (`ToClient::Fires`, as a furnace's fire).
+    pub news: Vec<(Block, bool)>,
     /// Whether the world's fire blocks were taken in (once, at the first step: a loaded save's fires burn on).
     scanned: bool,
     /// Cells put out by water or rain, and the tick until which they cannot catch.
@@ -105,33 +109,30 @@ impl Fires {
         self.burning.keys().map(|&k| unkey(k))
     }
 
-    /// Sets cell b alight if what it holds burns, fewer than `CAP` burn, no player stands in it and it was not put
-    /// out in the last `DAMP` ticks; a door's other half catches with it (a dig takes both, so does a fire). The
-    /// edits, as (cell, was, fire).
-    pub fn light(&mut self, w: &mut World, b: Block, seed: i32, tick: u64) -> Vec<(Block, u16, u16)> {
+    /// Sets cell b alight if what it holds burns, it does not burn yet, fewer than `CAP` burn, no player stands in it
+    /// and it was not put out in the last `DAMP` ticks; a door's other half catches with it (a dig takes both, so does
+    /// a fire). The block stays; the cells set alight.
+    pub fn light(&mut self, w: &mut World, b: Block, seed: i32, tick: u64) -> Vec<Block> {
         let m = w.block(b);
         let Some(d) = BLOCKS.get(m).filter(|d| d.burns > 0.0) else { return Vec::new() };
-        if self.burning.len() >= CAP || !w.loaded(b.body as usize) || self.held.contains(&b) || self.damp.get(&key(b)).is_some_and(|&u| tick < u) {
+        if self.burning.contains_key(&key(b)) || self.burning.len() >= CAP || !w.loaded(b.body as usize) || self.held.contains(&b) || self.damp.get(&key(b)).is_some_and(|&u| tick < u) {
             return Vec::new();
         }
         let other = crate::edit::partner(w, b, m);
-        w.set_block(b, id());
-        // (a closed floor or a gas body takes no edit)
-        if w.block(b) != id() {
-            return Vec::new();
-        }
         // its time, a quarter either way
         let secs = d.burns as f64 * (0.75 + 0.5 * roll(seed, 0, b, 1));
         self.burning.insert(key(b), Burn { fuel: m, until: tick + (secs * crate::net::TICK_HZ).round() as u64 });
-        let mut out = vec![(b, m, id())];
+        self.news.push((b, true));
+        w.fires.insert(b);
+        let mut out = vec![b];
         if let Some(o) = other {
             out.extend(self.light(w, o, seed, tick));
         }
         out
     }
 
-    /// Takes in a fire block that is not burning yet (a loaded save's, or placed by hand): it burns `LOADED_S` more,
-    /// to air; over the cap it goes out at once, the edit returned.
+    /// Takes in a fire block that is not burning yet (a loaded save's from before fire kept its block, or placed by
+    /// hand): it burns `LOADED_S` more, to air; over the cap it goes out at once, the edit returned.
     pub fn adopt(&mut self, w: &mut World, b: Block, seed: i32, tick: u64) -> Option<(Block, u16, u16)> {
         if self.burning.contains_key(&key(b)) || w.block(b) != id() {
             return None;
@@ -141,13 +142,15 @@ impl Fires {
             return Some((b, id(), AIR));
         }
         let secs = LOADED_S * (0.75 + 0.5 * roll(seed, 0, b, 1));
-        self.burning.insert(key(b), Burn { fuel: AIR, until: tick + (secs * crate::net::TICK_HZ).round() as u64 });
+        self.burning.insert(key(b), Burn { fuel: id(), until: tick + (secs * crate::net::TICK_HZ).round() as u64 });
+        self.news.push((b, true));
+        w.fires.insert(b);
         None
     }
 
     /// Each of `cells` that burns set alight by the chance `heat` times its `catches` (a second's: lava beside
     /// it, a campfire under it).
-    pub fn heat(&mut self, w: &mut World, cells: &[Block], heat: f64, seed: i32, tick: u64) -> Vec<(Block, u16, u16)> {
+    pub fn heat(&mut self, w: &mut World, cells: &[Block], heat: f64, seed: i32, tick: u64) -> Vec<Block> {
         let mut out = Vec::new();
         for &c in cells {
             let p = catches(w.block(c)) * heat;
@@ -184,8 +187,10 @@ impl Fires {
                 continue;
             }
             // dug or built over: no longer a fire
-            if w.block(b) != fire {
+            if w.block(b) != burn.fuel {
                 self.burning.remove(&k);
+                self.news.push((b, false));
+                w.fires.remove(&b);
                 continue;
             }
             let wet = beside(w, b).filter(|c| c.pos.z >= b.pos.z).any(|c| w.water_surface(w.block_centre(c)).is_some());
@@ -194,12 +199,17 @@ impl Fires {
             let choked = !wet && !rained && breath(w, b) < MIN_O2;
             if wet || rained || choked || tick >= burn.until {
                 self.burning.remove(&k);
+                self.news.push((b, false));
+                w.fires.remove(&b);
                 if wet || rained || choked {
                     self.damp.insert(k, tick + DAMP);
                 }
-                let now = if tick >= burn.until && !wet && !rained && !choked { BLOCKS.get(burn.fuel).and_then(|d| d.ash).unwrap_or(AIR) } else { burn.fuel };
-                w.set_block(b, now);
-                out.push((b, fire, now));
+                // put out its fuel is left (a hand-placed fire, which is its own fuel, goes); burnt out its ash or air
+                let out_now = if !(tick >= burn.until && !wet && !rained && !choked) { (burn.fuel == fire).then_some(AIR) } else { Some(BLOCKS.get(burn.fuel).and_then(|d| d.ash).unwrap_or(AIR)) };
+                if let Some(now) = out_now {
+                    w.set_block(b, now);
+                    out.push((b, burn.fuel, now));
+                }
                 continue;
             }
             let at = w.block_centre(b);
@@ -219,7 +229,7 @@ impl Fires {
             }
         }
         for c in catch {
-            out.extend(self.light(w, c, seed, tick));
+            self.light(w, c, seed, tick);
         }
         out
     }

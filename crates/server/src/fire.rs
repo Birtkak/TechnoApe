@@ -22,14 +22,14 @@ fn order(b: &Block) -> (u8, u8, i32, i32, i32) {
 fn breathes(w: &World, b: Block) -> impl Iterator<Item = (engine::liquid::Col, i32, bool)> + '_ {
     let porous = move |c: Block| {
         let m = w.block(c);
-        c != b && m != fire::id() && BLOCKS.solid(m) && !BLOCKS.opaque(m)
+        c != b && m != fire::id() && !w.fires.contains(&c) && BLOCKS.solid(m) && !BLOCKS.opaque(m)
     };
     std::iter::once(b).chain(fire::beside(w, b).collect::<Vec<_>>()).map(move |c| (World::col(c), c.pos.z, porous(c)))
 }
 
 /// The most oxygen, by moles, in the air cell b draws on (`breathes`): the near gas's where it holds a cell, else the air
 /// at rest's; 0 where none is open or the body has no air.
-fn breath(w: &World, gas: &engine::gas::Gas, b: Block) -> f64 {
+pub(super) fn breath(w: &World, gas: &engine::gas::Gas, b: Block) -> f64 {
     let g = w.ground();
     breathes(w, b).filter_map(|(c, z, p)| gas.o2_share(&g, c, z, p)).fold(0.0, f64::max)
 }
@@ -41,7 +41,7 @@ impl Server {
     /// Their edits go out with the tick's (`changed`), each an event.
     pub(super) fn burn(&mut self, changed: &mut Vec<(Block, u16)>) {
         let (seed, tick) = (self.seed, self.tick);
-        let mut edits = std::mem::take(&mut self.lit);
+        let mut edits = Vec::new();
         for &(b, _) in changed.iter().filter(|(_, m)| *m == fire::id()) {
             edits.extend(self.burning.adopt(&mut self.world, b, seed, tick));
         }
@@ -63,12 +63,12 @@ impl Server {
             hot.sort_by_key(order);
             hot.dedup();
             hot.retain(|&b| breath(w, gas, b) >= fire::MIN_O2);
-            edits.extend(self.burning.heat(&mut self.world, &hot, LAVA, seed, tick));
+            self.burning.heat(&mut self.world, &hot, LAVA, seed, tick);
             let w = &self.world;
             let mut over: Vec<Block> = w.fires.iter().filter(|b| RECIPES.furnace(w.block(**b)).is_some_and(|f| f.open)).map(|b| Block { pos: b.pos + IVec3::Z, ..*b }).collect();
             over.sort_by_key(order);
             over.retain(|&b| breath(w, &self.gas, b) >= fire::MIN_O2);
-            edits.extend(self.burning.heat(&mut self.world, &over, CAMPFIRE, seed, tick));
+            self.burning.heat(&mut self.world, &over, CAMPFIRE, seed, tick);
         }
         let Server { world, weather, burning, force, gas, .. } = self;
         let air = |w: &World, b: Block| -> (f64, DVec3) {
@@ -97,6 +97,9 @@ impl Server {
             changed.push((b, now));
             self.events.push(Event::Edit { at: b, was, now, by: None });
         }
+        // what caught and went out, told as a furnace's fire is (`furnaces`, this tick)
+        let news = std::mem::take(&mut self.burning.news);
+        self.fires_changed.extend(news);
     }
 
     /// Client i strikes a fire tool on a block that burns (the bow drill on a log or leaves), as on a furnace (ADR
@@ -112,11 +115,9 @@ impl Server {
         if breath(&self.world, &self.gas, at) < fire::MIN_O2 {
             return;
         }
-        let lit = self.burning.light(&mut self.world, at, self.seed, self.tick);
-        if lit.is_empty() {
+        if self.burning.light(&mut self.world, at, self.seed, self.tick).is_empty() {
             return;
         }
-        self.lit.extend(lit);
         let c = &mut self.clients[i];
         items::take(&mut c.slots, tinder, 1);
         *self.item_made.entry(tinder).or_default() -= 1;

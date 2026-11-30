@@ -76,15 +76,10 @@ impl Server {
     pub(crate) fn fires_near(&self) -> Vec<(engine::liquid::Col, i32, f64)> {
         let w = &self.world;
         let near = |b: &Block| self.clients.iter().any(|c| (w.block_centre(*b) - c.phys.pos).length() < REACH);
-        let flame = |b: Block| BLOCKS.get(w.block(b)).map(|d| d.radiates as f64).filter(|&t| t > 0.0);
-        let furnace = |b: Block| engine::recipes::RECIPES.furnace(w.block(b)).map(|f| f.top as f64);
-        let mut out: Vec<_> = self
-            .burning
-            .cells()
-            .chain(w.fires.iter().copied())
-            .filter(near)
-            .filter_map(|b| Some((engine::world::World::col(b), b.pos.z + 1, flame(b).or_else(|| furnace(b))?)))
-            .collect();
+        // (a burning cell keeps its block: its flame is the fire block's heat)
+        let flame = BLOCKS.get(engine::fire::id()).map_or(800.0, |d| d.radiates as f64);
+        let heat = |b: Block| engine::recipes::RECIPES.furnace(w.block(b)).map_or(flame, |f| f.top as f64);
+        let mut out: Vec<_> = w.fires.iter().copied().filter(near).map(|b| (engine::world::World::col(b), b.pos.z + 1, heat(b))).collect();
         out.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
         out.dedup_by(|a, b| (a.0, a.1) == (b.0, b.1));
         out

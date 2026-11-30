@@ -723,8 +723,9 @@ pub struct World {
     pub lights_rev: u64,
     /// The cells whose block names a model (ADR 0047), with the block: drawn as models, not cubes.
     pub models: FxMap<Block, u16>,
-    /// The furnaces' cells whose fire burns now (ADR 0251): the server's from its furnaces each tick, a client's
-    /// from `ToClient::Fires`. An open one's flame is what the felt temperature's rays see.
+    /// The furnaces' cells whose fire burns now (ADR 0251) and the cells of fire that spreads that burn (their blocks
+    /// kept, `fire::Fires`): the server's from its furnaces and fires each tick, a client's from `ToClient::Fires`. An
+    /// open one's flame, and a burning cell's, is what the felt temperature's rays see.
     pub fires: std::collections::HashSet<Block>,
     /// The air warmer than at rest near this client, C (ADR 0257: `ToClient::WarmAir`, the near gas over lava): what
     /// the felt temperature and the look-at panel read for the air in those cells.
