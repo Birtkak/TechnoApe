@@ -1357,6 +1357,21 @@ mod tests {
         }
     }
 
+    /// bugs/2026-11-29_15-25-00: the wind was a steady hiss and the fire the same 3 s round again. The wind now
+    /// gusts (its loudness over half seconds rises and falls by more than twice) and the fire's round is long
+    /// enough not to be heard coming back, its roar flickering under the crackles.
+    #[test]
+    fn the_wind_gusts_and_the_fire_does_not_repeat_soon() {
+        let bank = Bank::load(rows(), None);
+        let clip = |name: &str| bank.clips[bank.rows.iter().position(|r| r.name == name).unwrap()][0].data.to_vec();
+        let loudness = |a: &[f32], s: f32| a.chunks((s * RATE) as usize).map(|c| (c.iter().map(|x| x * x).sum::<f32>() / c.len() as f32).sqrt()).collect::<Vec<_>>();
+        let wind = loudness(&clip("wind"), 0.5);
+        let (lo, hi) = wind.iter().fold((f32::MAX, 0.0f32), |(l, h), &x| (l.min(x), h.max(x)));
+        assert!(hi > 2.0 * lo, "the wind is steady: {lo} .. {hi}");
+        let fire = clip("fire");
+        assert!(fire.len() as f32 / RATE >= 7.0, "the fire goes round every {} s", fire.len() as f32 / RATE);
+    }
+
     /// ADR 0048: bases and chains change nothing for the rows made before them, sample for sample.
     #[test]
     fn the_old_rows_sound_as_before() {
@@ -1370,8 +1385,9 @@ mod tests {
                 h = (h ^ s.to_bits() as u64).wrapping_mul(0x100000001b3);
             }
         }
-        // (with the fire's crackle, 2026-11-28: the rows before it hash as they did)
-        assert_eq!(h, 16071281260379695628, "the rows' samples changed");
+        // (with the fire's crackle, 2026-11-28: the rows before it hash as they did; bugs/2026-11-29_15-25-00 made
+        // the wind and the fire of bases, out of this hash, and added the fire's plain crack, snap and pop to it)
+        assert_eq!(h, 4440792057796802857, "the rows' samples changed");
     }
 
     #[test]
@@ -1876,7 +1892,7 @@ spread = { pitch = 1.0, echo = { mix = 0.2 } }
         }
         // (another wind: softer, and a sound of its own, so a jump to it would click)
         rows[wind].gain *= 0.5;
-        rows[wind].layer[0].freq[0] *= 1.3;
+        rows[wind].from[0].gain *= 0.3; // (the wind is made of bases since bugs/2026-11-29_15-25-00)
         let (new, errors) = Bank::build(rows, None, Some(&m.bank));
         assert!(errors.is_empty() && Arc::ptr_eq(&new.clips[dig as usize][0].data, &m.bank.clips[dig as usize][0].data));
         // (a quiet one-shot under it, which plays on through the swap)
