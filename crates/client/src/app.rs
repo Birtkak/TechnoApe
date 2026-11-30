@@ -405,6 +405,8 @@ pub(crate) struct App {
     pub(crate) bug: Option<String>,
     pub(crate) bug_shot: Option<image::RgbaImage>,
     pub(crate) bug_said: (std::sync::mpsc::Sender<String>, std::sync::mpsc::Receiver<String>),
+    /// When the state was last noted for a crash's report (`engine::crash::note`), seconds since `start`.
+    pub(crate) crash_noted: f64,
     /// lines=stdin: lines another program writes to the game (the Studio's "Try in game"), each run as if
     /// typed into the chat and sent.
     pub(crate) lines: Option<std::sync::mpsc::Receiver<String>>,

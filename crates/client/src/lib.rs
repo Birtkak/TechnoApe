@@ -385,12 +385,16 @@ impl ApplicationHandler for App {
 
 /// The game: reads the command line's key=value pairs and runs until the window closes.
 pub fn main() {
+    // a panic writes bugs/<UTC time>-crash/ first (bugs/2026-11-29_15-30-09: the release build aborts, its message was lost)
+    engine::crash::install(concat!("technoape ", env!("TECHNOAPE_BUILD")), console::crash_tail);
     console::attach();
     if let Err(e) = gpu::bodies_fit(BODIES.len()) {
         eprintln!("[technoape] {e}");
         std::process::exit(1);
     }
     let mut args = parse_args(std::env::args().skip(1));
+    // crash=1: a panic on purpose, to see the crash's report written
+    assert!(!args.0.contains_key("crash"), "crash=1: a panic on purpose");
     if args.0.contains_key("bake_only") {
         let raw: Vec<String> = std::env::args().skip(1).collect();
         std::process::exit(menu::bake_only(&raw));
@@ -988,6 +992,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         bug: None,
         bug_shot: None,
         bug_said: std::sync::mpsc::channel(),
+        crash_noted: f64::NEG_INFINITY,
         lines: lines_on.then(|| {
             let (tx, rx) = std::sync::mpsc::channel();
             // (ends with the pipe, or with the game: nothing waits for it)

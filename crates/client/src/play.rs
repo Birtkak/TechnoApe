@@ -2182,6 +2182,23 @@ impl App {
         while let Ok(l) = self.bug_said.1.try_recv() {
             self.note(l);
         }
+        // the state a crash's report shows, once a second: F3's lines and the chat's tail
+        let now = self.start.elapsed().as_secs_f64();
+        if now - self.crash_noted >= 1.0 {
+            self.crash_noted = now;
+            let (left, right) = self.debug_lines();
+            let chat: Vec<String> = self.chat.iter().rev().take(20).rev().map(|(at, l)| format!("- {:.0} s ago: {l}", at.elapsed().as_secs_f64())).collect();
+            let menu = format!("Menu: {:?}; typing: {:?}; bug form: {:?}; edit: {:?}", self.menu, self.typing, self.bug, self.edit);
+            engine::crash::note(format!("{menu}
+
+{}
+
+## Chat
+
+{}", left.into_iter().chain(right).map(|l| format!("- {l}")).collect::<Vec<_>>().join("
+"), chat.join("
+")));
+        }
         // a spectator aims at nothing: no outline, no look-at panel (it passes through blocks, ADR 0202)
         self.aim = if self.spectator { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
