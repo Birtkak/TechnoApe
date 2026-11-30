@@ -75,6 +75,8 @@ impl Server {
             return;
         }
         let (t, year, seed) = (self.world.time, self.world.sky.year, self.seed as u64);
+        // the world seconds a look stands for: a time warp's crops grow by them (bugs/2026-11-29_15-23-40)
+        let secs = farm::EVERY_S * self.warp as f64;
         for k in self.crops.clone() {
             let b = unkey(k);
             let m = self.world.block(b);
@@ -88,7 +90,7 @@ impl Server {
             }
             let body = &self.world.bodies[b.body as usize];
             let season = engine::clutter::season(body.dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5), t, year);
-            if let Some(m2) = farm::grow(m, season, self.world.block_temp(b, None), farm::roll(seed, b, now)) {
+            if let Some(m2) = farm::grow(m, season, self.world.block_temp(b, None), farm::roll(seed, b, now), secs) {
                 self.world.set_block(b, m2);
                 changed.push((b, m2));
                 self.events.push(Event::Edit { at: b, was: m, now: m2, by: None });

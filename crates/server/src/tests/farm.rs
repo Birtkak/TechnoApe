@@ -37,6 +37,11 @@ fn found(s: &Server, item: u16) -> u32 {
 /// The world's clock set to the middle of the season the cell has as `q` (0 spring .. 3 winter), and the crops
 /// looked at `looks` times, the clock moving on a look's seconds each.
 fn looks(s: &mut Server, b: Block, q: u8, looks: u32) {
+    looks_warped(s, b, q, looks, 1.0)
+}
+
+/// `looks` with the world's clock running `warp` times as fast as the looks (a time warp).
+fn looks_warped(s: &mut Server, b: Block, q: u8, looks: u32, warp: f64) {
     let year = s.world.sky.year;
     let every = (farm::EVERY_S * TICK_HZ) as u64;
     let body = &s.world.bodies[b.body as usize];
@@ -49,8 +54,9 @@ fn looks(s: &mut Server, b: Block, q: u8, looks: u32) {
     } else {
         s.tick0 = s.tick0.wrapping_add(every - now % every);
     }
-    for _ in 0..looks {
-        s.world.time = s.tick0.wrapping_add(s.tick) as f64 / TICK_HZ;
+    let t0 = s.tick0.wrapping_add(s.tick) as f64 / TICK_HZ;
+    for k in 0..looks {
+        s.world.time = t0 + k as f64 * farm::EVERY_S * warp;
         let mut changed = Vec::new();
         s.grow(&mut changed);
         s.note_crops(&changed);
@@ -106,6 +112,23 @@ fn planting_a_potato_on_farmland_uses_it() {
     assert_eq!(items::count(&s.clients[0].slots, potato), 2, "the cell over it is taken: nothing used");
     assert!(s.crops.contains(&key(up(cell))), "on the list the growth looks at");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
+/// Under a time warp a crop grows by the world's time, not the looks' (bugs/2026-11-29_15-23-40: no growth at
+/// 10,000x): at 50x a potato planted in spring is ripe after 20 looks, 10,000 s of its season, where it takes about
+/// 2,700 s.
+#[test]
+fn a_crop_grows_by_the_worlds_time_under_a_time_warp() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let cell = over_grass(&mut s, l);
+    use_on(&mut s, l, "flint hoe", cell);
+    use_on(&mut s, l, "potato", cell);
+    let stages = ITEMS.named("potato").map(|p| ITEMS.get(p).unwrap().crop.as_ref().unwrap().stages.clone()).unwrap();
+    assert_eq!(s.world.block(up(cell)), stages[0]);
+    s.warp = 50;
+    looks_warped(&mut s, up(cell), 0, 20, 50.0);
+    assert_eq!(s.world.block(up(cell)), *stages.last().unwrap(), "ripe after 10,000 s of spring");
 }
 
 /// A potato planted grows a stage at a time to ripe in its season (spring) in about a day and a half, waits in

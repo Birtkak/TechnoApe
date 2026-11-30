@@ -34,16 +34,19 @@ pub fn tillable(m: u16) -> bool {
     m == dirt || BLOCKS.get(m).is_some_and(|d| d.pattern == Pattern::Grass && d.side == dirt)
 }
 
-/// What crop block `m` becomes at one look in season `season` (0..4, `sky::SEASONS`), in air of `temp` C, with
-/// `roll` (0..1, `roll`): the dead crop outside the air it lives in; in its season the next stage by a chance of
-/// `EVERY_S / STAGE_S`, never past ripe; else it stays (None). None for a block that is no crop.
-pub fn grow(m: u16, season: u8, temp: f64, roll: f64) -> Option<u16> {
+/// What crop block `m` becomes at a look `secs` world seconds after the last (`EVERY_S` at real time, more under a
+/// time warp) in season `season` (0..4, `sky::SEASONS`), in air of `temp` C, with `roll` (0..1, `roll`): the dead
+/// crop outside the air it lives in; in its season `secs / STAGE_S` stages on, the whole ones and the rest by the
+/// roll's chance, never past ripe; else it stays (None). None for a block that is no crop.
+pub fn grow(m: u16, season: u8, temp: f64, roll: f64, secs: f64) -> Option<u16> {
     let (_, stage, c) = crop_of(m)?;
     if temp < c.lives[0] as f64 || temp > c.lives[1] as f64 {
         return Some(BLOCKS.id(DEAD));
     }
-    let next = *c.stages.get(stage + 1)?;
-    (c.seasons >> season & 1 == 1 && roll < EVERY_S / STAGE_S).then_some(next)
+    c.stages.get(stage + 1)?;
+    let x = secs.max(0.0) / STAGE_S;
+    let on = x.floor() as usize + (roll < x.fract()) as usize;
+    (c.seasons >> season & 1 == 1 && on > 0).then(|| c.stages[(stage + on).min(c.stages.len() - 1)])
 }
 
 /// The roll of cell `b` at tick `tick` of a world of seed `seed`, 0..1: the same on every run, so a replay grows
@@ -92,17 +95,21 @@ mod tests {
         let p = stages("potato");
         let mut m = p.stages[0];
         for k in 1..p.stages.len() {
-            assert_eq!(grow(m, 2, 15.0, 0.9), None, "autumn: a roll over the chance waits");
-            assert_eq!(grow(m, 1, 15.0, 0.0), None, "summer is not the potato's");
-            assert_eq!(grow(m, 3, 15.0, 0.0), None, "nor winter");
-            m = grow(m, 0, 15.0, 0.0).expect("spring, a roll under the chance");
+            assert_eq!(grow(m, 2, 15.0, 0.9, EVERY_S), None, "autumn: a roll over the chance waits");
+            assert_eq!(grow(m, 1, 15.0, 0.0, EVERY_S), None, "summer is not the potato's");
+            assert_eq!(grow(m, 3, 15.0, 0.0, EVERY_S), None, "nor winter");
+            m = grow(m, 0, 15.0, 0.0, EVERY_S).expect("spring, a roll under the chance");
             assert_eq!(m, p.stages[k]);
         }
-        assert_eq!(grow(m, 0, 15.0, 0.0), None, "ripe stays ripe");
-        assert_eq!(grow(BLOCKS.id("dirt"), 0, 15.0, 0.0), None, "dirt is no crop");
+        assert_eq!(grow(m, 0, 15.0, 0.0, EVERY_S), None, "ripe stays ripe");
+        assert_eq!(grow(BLOCKS.id("dirt"), 0, 15.0, 0.0, EVERY_S), None, "dirt is no crop");
+        // a look under a time warp: the stages its world seconds make, never past ripe (bugs/2026-11-29_15-23-40)
+        assert_eq!(grow(p.stages[0], 0, 15.0, 0.99, 2.0 * STAGE_S), Some(p.stages[2]), "two stages' seconds, two stages");
+        assert_eq!(grow(p.stages[0], 0, 15.0, 0.99, 100.0 * STAGE_S), Some(p.stages[3]), "ripe and no further");
+        assert_eq!(grow(p.stages[0], 1, 15.0, 0.0, 100.0 * STAGE_S), None, "out of season it waits however long");
         // the chance makes a stage about STAGE_S long: over a season's looks most rolls wait
         let looks = 2000;
-        let grew = (0..looks).filter(|&t| grow(p.stages[0], 0, 15.0, roll(1, Block { body: 0, face: 0, pos: glam::IVec3::ZERO }, t)).is_some()).count() as f64;
+        let grew = (0..looks).filter(|&t| grow(p.stages[0], 0, 15.0, roll(1, Block { body: 0, face: 0, pos: glam::IVec3::ZERO }, t), EVERY_S).is_some()).count() as f64;
         assert!((grew / looks as f64 - EVERY_S / STAGE_S).abs() < 0.01, "{grew} of {looks}");
     }
 
@@ -110,11 +117,11 @@ mod tests {
     #[test]
     fn air_out_of_its_range_kills_a_crop() {
         let (p, c, dead) = (stages("potato"), stages("carrot"), BLOCKS.id(DEAD));
-        assert_eq!(grow(p.stages[1], 0, -1.0, 0.9), Some(dead), "frost kills the potato");
-        assert_eq!(grow(p.stages[3], 3, 35.0, 0.9), Some(dead), "heat too, out of season and ripe");
-        assert_ne!(grow(c.stages[1], 0, -1.0, 0.9), Some(dead), "the carrot lives through a light frost");
-        assert_eq!(grow(c.stages[1], 0, -6.0, 0.9), Some(dead), "not a hard one");
-        assert_eq!(grow(dead, 0, 15.0, 0.0), None, "the dead crop stays");
+        assert_eq!(grow(p.stages[1], 0, -1.0, 0.9, EVERY_S), Some(dead), "frost kills the potato");
+        assert_eq!(grow(p.stages[3], 3, 35.0, 0.9, EVERY_S), Some(dead), "heat too, out of season and ripe");
+        assert_ne!(grow(c.stages[1], 0, -1.0, 0.9, EVERY_S), Some(dead), "the carrot lives through a light frost");
+        assert_eq!(grow(c.stages[1], 0, -6.0, 0.9, EVERY_S), Some(dead), "not a hard one");
+        assert_eq!(grow(dead, 0, 15.0, 0.0, EVERY_S), None, "the dead crop stays");
     }
 
     /// Ripe gives 2 to 4 of its item, unripe the one planted, dead nothing; any other block is not asked.
