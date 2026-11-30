@@ -1,6 +1,9 @@
 //! Server: one tick of the world, and a player's health and hunger after its physics step.
 use super::*;
 
+/// The most bytes of charts a player's message may hold (`ToServer::Charts`): every body's seen mask is some 150 kB.
+const CHARTS_MAX: usize = 1 << 20;
+
 impl Server {
     pub fn tick(&mut self) {
         let mut lap = Lap::new();
@@ -265,6 +268,10 @@ impl Server {
                             self.worn.insert(name.clone(), first);
                         }
                         self.looks_due = true;
+                        // what it charted before (bugs/2026-11-30_20-01-19)
+                        if let Some(b) = self.charts.get(&self.clients[i].player.name) {
+                            self.clients[i].link.send(ToClient::Charts(b.clone()));
+                        }
                         // no admin plays survival (lane C, roles)
                         self.demote(i);
                         let line = format!("{} joined", self.clients[i].player.name);
@@ -395,6 +402,11 @@ impl Server {
                         self.clients[i].swing = self.clients[i].swing.wrapping_add(ok as u8);
                         self.clients[i].inv_dirty = true;
                     }
+                    // (a named player's only, and no bigger than every body's masks: what a client sends is kept)
+                    Recv::Msg(ToServer::Charts(b)) if b.len() <= CHARTS_MAX && !self.clients[i].player.name.is_empty() => {
+                        self.charts.insert(self.clients[i].player.name.clone(), b);
+                    }
+                    Recv::Msg(ToServer::Charts(_)) => {}
                     Recv::Msg(ToServer::Watch(at)) => self.clients[i].watch = at.filter(|p| p.iter().all(|c| c.is_finite())).map(DVec3::from_array),
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
@@ -959,7 +971,7 @@ impl Server {
             if self.save_owed && !(self.air_ready && self.weather.as_ref().is_some_and(|w| w.busy())) {
                 self.save_owed = false;
                 // the snapshot is taken here, between ticks; serialising and writing are a thread's
-                let (s, path, herds) = (self.snapshot(), path.clone(), self.herds.to_bytes());
+                let (s, path, herds) = (self.snapshot(), path.clone(), self.beside());
                 if let Some(h) = self.saving.take() {
                     let _ = h.join();
                 }
@@ -1180,10 +1192,11 @@ fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, s
     let feet = world.block_at(c.phys.pos);
     let metal = feet.pos.z == 0 && world.bodies[feet.body as usize].core.is_some() && !BLOCKS.solid(world.block(feet));
     // and, more slowly, feet in or on a burning cell (fire that spreads, ADR 0286)
-    // (a burning cell keeps its block: it is in `World::fires`, as a furnace is, which does not burn feet)
+    // (a burning cell keeps its block: it is in `World::fires`, as a furnace is; a closed furnace does not burn feet,
+    // a lit open fire walked into does, bugs/2026-11-30_19-47-34)
     let alight = [feet, world.block_at(c.phys.pos - up * 0.3)]
         .iter()
-        .any(|b| world.block(*b) == engine::fire::id() || (world.fires.contains(b) && engine::recipes::RECIPES.furnace(world.block(*b)).is_none()));
+        .any(|b| world.block(*b) == engine::fire::id() || (world.fires.contains(b) && engine::recipes::RECIPES.furnace(world.block(*b)).is_none_or(|f| f.open)));
     let hot = if metal { Some("the liquid metal") } else if world.lava_at(c.phys.pos) { Some("lava") } else { alight.then_some("fire") };
     if let Some(what) = hot {
         c.burn += 1;

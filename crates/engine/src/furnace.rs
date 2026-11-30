@@ -110,6 +110,12 @@ impl Furnace {
         self.burning()
     }
 
+    /// Water over it (an open fire, which water can reach): the fire is out and its embers cold, its fuel kept, so it
+    /// needs a spark again.
+    pub fn douse(&mut self) {
+        (self.burn, self.flame, self.heat) = (0.0, 0.0, AIR_C);
+    }
+
     /// Nothing in it, cold, no fire and nothing chosen: no different from a fresh one.
     pub fn idle(&self) -> bool {
         self.slots.iter().all(Option::is_none) && !self.burning() && self.heat <= AIR_C && self.choice.is_none()

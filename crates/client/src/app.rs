@@ -447,6 +447,10 @@ pub(crate) struct App {
     pub(crate) revert: Option<(Settings, Instant)>,
     /// The zoom is on; the window has the keyboard; when the frame cap lets the next frame start.
     pub(crate) zoomed: bool,
+    /// The telescope (bugs/2026-11-30_19-20-07): whether the player looks through it (the place button held with
+    /// it in hand), and its zoom, kept between looks (`play::glass_step`).
+    pub(crate) looking: bool,
+    pub(crate) glass: f64,
     /// The dev telescope while it is up (`play::Scope`), and the watch point last sent for it (`ToServer::Watch`).
     pub(crate) scope: Option<crate::play::Scope>,
     pub(crate) watch_sent: Option<DVec3>,

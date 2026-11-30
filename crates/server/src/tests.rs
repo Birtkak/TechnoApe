@@ -897,6 +897,37 @@ fn a_survival_dig_takes_its_time_and_stone_by_hand_gives_nothing() {
     assert!(drain(l).contains(&ToClient::Done { seq: 5, ok: true }));
 }
 
+/// bugs/2026-11-30_20-32-19: coal dug in survival gives coal lumps, the fuel, and leaves no rubble; the coal rubble
+/// in worlds from before gives them too. The items' ledger stays even.
+#[test]
+fn coal_dug_gives_coal_lumps_not_rubble() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let dirt = over_dirt(&mut s, l);
+    s.world.set_block(dirt, AIR);
+    let lump = ITEMS.named("coal lump").unwrap();
+    let lumps = |s: &Server| s.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|x| x.item == lump).map(|x| x.n as u32).sum::<u32>() + items::count(&s.clients[0].slots, lump);
+    let mut seq = 0;
+    for (k, block) in ["coal", "coal rubble"].into_iter().enumerate() {
+        let cell = Block { pos: dirt.pos - glam::IVec3::Z * (k as i32 + 1), ..dirt };
+        s.world.set_block(cell, BLOCKS.id(block));
+        let one = Shape::one(cell);
+        l.send(ToServer::Dig(Some(one)));
+        s.tick();
+        let t = edit::dig_time(&s.world, &one);
+        wait(&mut s, t * 1.05);
+        seq += 1;
+        l.send(ToServer::Edit { seq, shape: one, material: AIR });
+        s.tick();
+        let got = drain(l);
+        assert!(got.contains(&ToClient::Done { seq, ok: true }), "{block}: {got:?}");
+        assert_eq!(s.world.block(cell), AIR, "{block} leaves no rubble");
+        assert_eq!(lumps(&s), 2 * (k as u32 + 1), "{block} gives two lumps");
+        assert_eq!(items::count(&s.clients[0].slots, BLOCKS.id("coal rubble")), 0);
+    }
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
 /// Mining (ADR 0093, mining.md 4): granite dug in survival leaves granite rubble in its cell, which falls
 /// into the open cell under it and blocks the way; digging the rubble puts it into the slots, no pile.
 /// Creative digs it away as before.
@@ -1256,6 +1287,12 @@ fn a_wooden_door_is_two_high_swings_as_one_and_digs_as_one() {
     l.send(ToServer::Use(low));
     s.tick();
     assert_eq!(s.world.block(high), open_top);
+    // held for its time: open, it digs as the shut door (bugs/2026-11-30_20-26-26)
+    l.send(ToServer::Dig(Some(Shape::one(high))));
+    s.tick();
+    let t = edit::dig_time(&s.world, &Shape::one(high));
+    assert_eq!(t, BLOCKS.get(door).unwrap().hardness);
+    wait(&mut s, t * 1.05);
     l.send(ToServer::Edit { seq: 3, shape: Shape::one(high), material: AIR });
     s.tick();
     assert_eq!((s.world.block(low), s.world.block(high)), (AIR, AIR));
@@ -4637,6 +4674,65 @@ fn a_campfire_burns_its_log_and_the_world_knows_it() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
+/// bugs/2026-11-30_19-47-34: a campfire is walked into, not stood on (it is not solid), and a lit one burns the feet
+/// in it as fire that spreads does; out, it burns nothing.
+#[test]
+fn a_lit_campfire_is_walked_into_and_burns_the_feet_in_it() {
+    use engine::furnace::FUEL;
+    let (mut s, links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    let l = &links[0];
+    let centre = s.world.block_centre(at);
+    let up = (centre - s.world.bodies[at.body as usize].centre).normalize();
+    assert!(!phys::blocked(&s.world, centre), "a campfire is no wall");
+    l.send(ToServer::Input(Input::default()));
+    let hold = |s: &mut Server, secs: f64| {
+        for _ in 0..(secs * TICK_HZ) as u32 {
+            (s.clients[0].phys.pos, s.clients[0].phys.vel) = (centre - up * 0.45, DVec3::ZERO);
+            s.tick();
+        }
+    };
+    hold(&mut s, 1.0);
+    assert_eq!(s.clients[0].vitals.health, vitals::MAX, "an unlit campfire burns nothing");
+    l.send(ToServer::Use(at));
+    s.tick();
+    feed(&mut s, l, 0, at, "stick", 1, FUEL as u16);
+    light(&mut s, l, 0, at, true);
+    assert!(s.world.fires.contains(&at));
+    hold(&mut s, 1.0);
+    assert!(s.clients[0].vitals.health < vitals::MAX, "a lit one burns: {}", s.clients[0].vitals.health);
+}
+
+/// The review of bugs/2026-11-30_19-47-34: a campfire not solid lets water into its cell, and water there puts a lit
+/// one out (as it does a torch), its embers cold, so it neither cooks, lights nor burns a swimmer.
+#[test]
+fn water_in_a_campfires_cell_puts_it_out() {
+    use engine::furnace::FUEL;
+    let (mut s, links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    let l = &links[0];
+    l.send(ToServer::Use(at));
+    s.tick();
+    feed(&mut s, l, 0, at, "log", 1, FUEL as u16);
+    light(&mut s, l, 0, at, true);
+    assert!(furnace_of(&s, at).burning());
+    // walled in, so the water poured stays in its cell
+    for d in [glam::IVec3::X, glam::IVec3::NEG_X, glam::IVec3::Y, glam::IVec3::NEG_Y, glam::IVec3::NEG_Z] {
+        s.world.set_block(Block { pos: at.pos + d, ..at }, BLOCKS.id("stone"));
+    }
+    {
+        let c = engine::liquid::Col::new(at.body, at.face, at.pos.x, at.pos.y);
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        water.regap(&g, c);
+        assert!(water.pour_kind(&g, c, at.pos.z, U / 2, engine::fluids::WATER));
+    }
+    assert!(s.world.water_surface(s.world.block_centre(at) - (s.world.block_centre(at) - s.world.bodies[0].centre).normalize() * 0.4).is_some(), "water in the campfire's cell");
+    s.tick();
+    assert!(!furnace_of(&s, at).lit() && !s.world.fires.contains(&at), "put out and cold");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
 /// A crucible used and fed copper gravel and a log melts it at 1085 C into ingots, the open window told the heat
 /// as it rises, everyone told the fire; a mould and a cast chosen make a pick head and keep the mould. The
 /// items' ledger is exact at every step; the fire goes out and the heat falls when the work is done.
@@ -6809,4 +6905,33 @@ fn a_save_holding_a_deleted_item_loads_it_as_an_empty_slot() {
     assert_eq!((back.players[0].slots[0], back.players[0].slots[1].map(|s| (s.item, s.n))), (None, Some((flint, 2))));
     assert!(back.held.piles.iter().find(|p| p.0 == at).unwrap().1.iter().all(|s| s.is_none()), "the chest's pouch is gone");
     assert_eq!(back.removed, save.removed + 16, "the pouch's water is booked as removed");
+}
+
+/// What a player has charted on the map (bugs/2026-11-30_20-01-19: a survival player's map was blank again after a
+/// rejoin on a remote server): kept by name beside the save (`<save>.charts`) and sent back when it joins again.
+#[test]
+fn a_players_charts_are_kept_beside_the_save_and_sent_on_join() {
+    let (mut s, links) = server_with(1);
+    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::Charts(vec![1, 2, 3]));
+    s.tick();
+    s.tick();
+    let dir = std::env::temp_dir().join(format!("technoape-charts-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("w.sav");
+    s.autosave = Some((path.clone(), u64::MAX));
+    s.save_now();
+    let (tx, rx) = channel();
+    let mut back = Server::from_save(Save::read(&path).unwrap(), rx);
+    back.read_herds(&path);
+    let _ = std::fs::remove_dir_all(&dir);
+    let (a, b) = (local(), local());
+    tx.send(a.1).unwrap();
+    tx.send(b.1).unwrap();
+    a.0.send(ToServer::Hello { name: "a".into() });
+    b.0.send(ToServer::Hello { name: "b".into() });
+    back.tick();
+    back.tick();
+    assert!(drain(&a.0).contains(&ToClient::Charts(vec![1, 2, 3])), "its own charts back");
+    assert!(!drain(&b.0).iter().any(|m| matches!(m, ToClient::Charts(_))), "another name has none");
 }

@@ -117,6 +117,7 @@ struct Raw {
     #[serde(default = "full")]
     stack: u16,
     holds: Option<(String, f32)>,
+    yields: Option<(String, u16)>,
     tool: Option<String>,
     #[serde(default)]
     grade: u8,
@@ -329,6 +330,9 @@ pub struct Def {
     /// What a generated, never-edited cell of it may hold besides itself, and the chance (ADR 0097: flint in
     /// gravel): an item by name, as the items' rows read these (`edit::held` resolves it).
     pub holds: Option<(String, f32)>,
+    /// What a survival dig of it gives in place of itself or its rubble, and how many: an item by name (coal's lumps,
+    /// bugs/2026-11-30_20-32-19); its rubble twin gives them too, and the dug cell is left open (`edit::dug`).
+    pub yields: Option<(String, u16)>,
     /// The window the place button opens on it (`WINDOWS`, ADR 0140): a use of the block, not a
     /// place against it. None for most blocks.
     pub window: Option<String>,
@@ -496,8 +500,8 @@ impl Registry {
             if !(1..=crate::items::STACK).contains(&r.stack) {
                 return Err(format!("block '{}': stack outside 1..64", r.name));
             }
-            if r.tool.as_ref().is_some_and(|t| !TOOLS.contains(&t.as_str())) || r.grade > 4 || ((r.grade > 0 || r.later) && (r.tool.is_none() || r.loose)) || (r.tool.is_some() && !r.solid) {
-                return Err(format!("block '{}': tool is one of {TOOLS:?} on a solid block, grade 0..4 and later only with a tool on a block that is not loose", r.name));
+            if r.tool.as_ref().is_some_and(|t| !TOOLS.contains(&t.as_str())) || r.grade > 4 || ((r.grade > 0 || r.later) && (r.tool.is_none() || r.loose)) || (r.tool.is_some() && !r.solid && r.hardness == 0.0) {
+                return Err(format!("block '{}': tool is one of {TOOLS:?} on a solid block (or one not solid with a hardness: an open door, the campfire), grade 0..4 and later only with a tool on a block that is not loose", r.name));
             }
             if r.hangs && (r.solid || r.falls) {
                 return Err(format!("block '{}': hangs is for a block that is not solid and does not fall", r.name));
@@ -505,12 +509,16 @@ impl Registry {
             if r.holds.as_ref().is_some_and(|h| !(h.1 > 0.0 && h.1 <= 1.0) || !r.loose) {
                 return Err(format!("block '{}': holds is for a loose block, with a chance over 0 and at most 1", r.name));
             }
-            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, above: None, below: None, seat: r.seat, lie: r.lie, climb: r.climb, turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates };
+            if r.yields.as_ref().is_some_and(|y| !(1..=crate::items::STACK).contains(&y.1)) || (r.yields.is_some() && (r.bedding > 0.0 || r.joints > 0 || r.span > 0)) {
+                // shortcut: a cell loosened along a crack takes the dug block's rubble, so a block that yields does not crack
+                return Err(format!("block '{}': yields 1..64 of an item, on a block without bedding, joints or span", r.name));
+            }
+            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), yields: r.yields.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, above: None, below: None, seat: r.seat, lie: r.lie, climb: r.climb, turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates };
             if !(0.0..=600.0).contains(&r.burns) || !(0.0..=1.0).contains(&r.catches) || (r.burns > 0.0) != (r.catches > 0.0) || r.ash.is_some() && r.burns == 0.0 || r.radiates < 0.0 {
                 return Err(format!("block '{}': burns 0..600 s and catches 0..1 together, ash only on a block that burns", r.name));
             }
-            if r.window.as_ref().is_some_and(|w| !WINDOWS.contains(&w.as_str()) || !r.solid || r.falls) {
-                return Err(format!("block '{}': window is one of {WINDOWS:?}, on a solid block that does not fall", r.name));
+            if r.window.as_ref().is_some_and(|w| !WINDOWS.contains(&w.as_str()) || (!r.solid && r.hardness == 0.0) || r.falls) {
+                return Err(format!("block '{}': window is one of {WINDOWS:?}, on a block that does not fall, solid or with a hardness", r.name));
             }
             if let Some(t) = r.rubble {
                 // the twin: the rock's colours in pebbles, loose and falling (ADR 0093)
@@ -539,6 +547,11 @@ impl Registry {
                 let back = f.block.iter().find(|x| x.id == o).and_then(|x| x.opens.as_deref());
                 if o == r.id || back != Some(r.name.as_str()) || r.window.is_some() {
                     return Err(format!("block '{}': opens another block that opens back into it, and has no window", r.name));
+                }
+                // swung open or shut, it digs alike (bug 2026-11-30_20-26-26: an open door had no hardness)
+                let twin = f.block.iter().find(|x| x.id == o).unwrap();
+                if twin.hardness != r.hardness || twin.tool != r.tool {
+                    return Err(format!("block '{}': digs as its twin '{}' (hardness, tool)", r.name, twin.name));
                 }
             }
             if r.turn > 3 {
@@ -704,17 +717,18 @@ hardness = 0.3
     /// ADR 0093 (mining.md 4): every rock and hard ore digs into a rubble twin that falls and bare hands take;
     /// soil, sand, wood and leaves do not; rock, rubble and ore stack to 16.
     #[test]
-    fn rock_and_ore_dig_into_rubble_and_stack_by_16() {
+    fn rock_and_hard_ore_dig_into_rubble_and_stack_by_16() {
         let rocks = crate::rock::ROCKS.provinces.iter().flat_map(|p| p.layers.iter().map(|l| l.0));
         let ores = crate::ore::MINERALS.kinds.iter().map(|k| k.block);
         let luna = ["anorthosite", "mare basalt", "iron-nickel", "kreep", "stone", "iron-stained rock", "copper-stained rock", "quartz-veined rock", "greisen", "bleached rock"].map(|n| BLOCKS.id(n));
         for id in rocks.chain(ores).chain(luna) {
             let d = BLOCKS.get(id).unwrap();
-            assert_eq!(d.stack, 16, "{}", d.name);
             if d.loose {
-                assert!(d.rubble.is_none(), "{}: loose ore goes as itself", d.name);
+                // loose ore stacks as the gravel or soil it is (bug 2026-11-30_20-03-54: copper gravel by 16)
+                assert!(d.rubble.is_none() && d.stack == 64, "{}: loose ore goes as itself, by 64", d.name);
                 continue;
             }
+            assert_eq!(d.stack, 16, "{}", d.name);
             let r = BLOCKS.get(d.rubble.unwrap_or_else(|| panic!("{} makes no rubble", d.name))).unwrap();
             assert!(r.solid && r.loose && r.falls && r.hardness < 1.0 && r.stack == 16 && r.name == format!("{} rubble", d.name), "{}", r.name);
             assert_eq!((r.colour, r.sound.as_str()), (d.colour, d.sound.as_str()), "{} looks and sounds like its rock", r.name);
@@ -771,7 +785,7 @@ holds = [\"flint\", 1.5]
     fn leaves_shrub_and_reed_are_cutout() {
         for d in BLOCKS.placeable().filter(|d| !d.name.ends_with("glass")) {
             // (and a ladder, ADR 0307: the wall shows between its rungs)
-            let plant = d.name.ends_with("leaves") || d.climb || ["shrub", "reed", "torch", "fire"].contains(&d.name.as_str());
+            let plant = d.name.ends_with("leaves") || d.climb || ["shrub", "reed", "torch", "coal torch", "fire"].contains(&d.name.as_str());
             assert_eq!(d.see == See::Cutout, plant, "{}", d.name);
             assert_eq!(BLOCKS.opaque(d.id), !plant, "{}", d.name);
         }
@@ -879,7 +893,7 @@ see = \"glass\"
         // the lamp's, hangs on a floor or a wall, a flame, broken by hand into itself, a full stack of 64
         // and the crucible, drawn with its own model (ADR 0141), solid
         let with: Vec<&str> = BLOCKS.placeable().filter(|d| d.model.is_some()).map(|d| d.name.as_str()).collect();
-        assert_eq!(with, ["torch", "workbench", "crucible", "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top", "campfire", "chest", "bed", "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "bed foot", "bed head", "bed foot 1", "bed head 1", "bed foot 2", "bed head 2", "bed foot 3", "bed head 3", "ladder", "ladder 1", "ladder 2", "ladder 3"]);
+        assert_eq!(with, ["torch", "coal torch", "workbench", "crucible", "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top", "campfire", "chest", "bed", "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "bed foot", "bed head", "bed foot 1", "bed head 1", "bed foot 2", "bed head 2", "bed foot 3", "bed head 3", "ladder", "ladder 1", "ladder 2", "ladder 3"]);
         // ADR 0213: the door and its open twin name each other; the open one is walked through and gives the door
         let get = |n: &str| BLOCKS.get(BLOCKS.id(n)).unwrap();
         let (door, open, top, open_top) = (get("wooden door"), get("open wooden door"), get("wooden door top"), get("open wooden door top"));
@@ -895,12 +909,23 @@ see = \"glass\"
         assert!(Registry::parse(&pair("b", "a")).is_ok());
         assert!(Registry::parse(&pair("b", "b")).is_err(), "b opens into itself, a gets no way back");
         assert!(Registry::parse(&pair("c", "a")).is_err(), "no block c");
+        let open = get("open wooden door");
+        assert!(open.hardness == door.hardness && open.tool == door.tool, "an open door digs as the shut one");
+        // and its dig is a break (the effect, the sound), as is the campfire's (not solid, with a hardness)
+        assert!(crate::edit::breaks(open.id, AIR) && crate::edit::breaks(BLOCKS.id("campfire"), AIR) && !crate::edit::breaks(BLOCKS.id("torch"), AIR));
+        assert!(Registry::parse(&pair("b", "a").replacen("hardness = 1
+opens = \"a\"", "hardness = 2
+opens = \"a\"", 1)).is_err(), "twins dig alike");
         assert!(BLOCKS.get(BLOCKS.id("crucible")).is_some_and(|d| d.solid && d.model.as_deref() == Some("crucible")));
         let (t, lamp) = (BLOCKS.get(BLOCKS.id("torch")).unwrap(), BLOCKS.get(BLOCKS.id("lamp")).unwrap());
         assert_eq!(t.model.as_deref(), Some("torch"));
         assert!(!t.solid && t.see == See::Cutout && t.hangs && t.flame && t.loose && t.stack == 64);
         assert!(t.light.iter().zip(lamp.light).all(|(a, b)| *a > 0.0 && *a < b) && t.light[0] > t.light[2] * 2.0, "warm, weaker than the lamp: {:?}", t.light);
         assert!(!lamp.flame && !lamp.hangs);
+        // the coal torch (bug 2026-11-30_20-32-19): a torch, a bit brighter, still under the lamp
+        let coal = BLOCKS.get(BLOCKS.id("coal torch")).unwrap();
+        assert!(!coal.solid && coal.hangs && coal.flame && coal.loose && coal.model.as_deref() == Some("coal torch"));
+        assert!(coal.light.iter().zip(t.light).zip(lamp.light).all(|((c, t), l)| *c > t && *c < l), "{:?}", coal.light);
         assert!(Registry::parse("[[block]]\nid = 0\nname = \"air\"\nsolid = false\n[[block]]\nid = 1\nname = \"x\"\nhardness = 1\nhangs = true\n").is_err(), "a solid block never hangs");
     }
 
@@ -917,7 +942,10 @@ see = \"glass\"
         assert!(c.solid && c.loose && !c.falls && !crate::items::hard_rock(c));
         let row = |more: &str| Registry::parse(&format!("[[block]]\nid = 0\nname = \"air\"\nsolid = false\n[[block]]\nid = 1\nname = \"x\"\nhardness = 1\n{more}"));
         assert!(row("window = \"workbench\"\n").is_ok() && row("window = \"crucible\"\n").is_ok());
-        for bad in ["window = \"kiln\"\n", "window = \"workbench\"\nsolid = false\n", "window = \"workbench\"\nfalls = true\n"] {
+        // not solid it takes a hardness (the campfire, walked into: bugs/2026-11-30_19-47-34)
+        assert!(row("window = \"crucible\"\nsolid = false\n").is_ok() && BLOCKS.get(BLOCKS.id("campfire")).is_some_and(|d| !d.solid && d.hardness > 0.0));
+        assert!(Registry::parse("[[block]]\nid = 0\nname = \"air\"\nsolid = false\n[[block]]\nid = 1\nname = \"x\"\nsolid = false\nwindow = \"workbench\"\n").is_err());
+        for bad in ["window = \"kiln\"\n", "window = \"workbench\"\nfalls = true\n"] {
             assert!(row(bad).err().is_some_and(|e| e.contains("block 'x'") && e.contains("window")), "{bad}");
         }
     }

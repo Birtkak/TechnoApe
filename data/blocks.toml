@@ -9,6 +9,8 @@
 # sides and its foot. `light`: the light it gives, a colour times its strength (0..4, ADR 0022).
 # `joins`: side by side in a wall, its faces glow as one surface, the painted frame only on the outer edge
 # (lamps, ADR 0085). `wood`: a tree grows from it (log, branches): a bare crown's twigs start at it (ADR 0090).
+# `yields`: [item, n]: a survival dig gives n of that item in place of the block or its rubble and leaves the cell
+# open (coal's lumps); its rubble, kept so older worlds load, gives them too. Not on rock that cracks.
 # `holds`: [item, chance]: a generated cell of it, never edited, gives that item too when dug in survival, by a
 # roll from the seed and the cell (ADR 0097: flint in gravel).
 # `sound`: its material's sound, a family of rows in data/sounds.toml (stone when it names none).
@@ -24,7 +26,7 @@
 # `rubble`: rock and hard ore (ADR 0093, mining.md 4): a survival dig leaves `<name> rubble` in the cell, a block
 # made from this row with that id (its colours in pebbles, loose, falling, 0.5 s by hand); digging the rubble
 # takes it. Soil, sand, wood, leaves and loose ore name none and are taken as themselves. `stack`: how many
-# make a full slot (1..64, 64 if left out; rock, rubble and ore 16). Ids 160..199 are kept for rubble.
+# make a full slot (1..64, 64 if left out; rock, rubble and hard ore 16, loose ore 64 as gravel). Ids 160..199 are kept for rubble.
 # `bedding`: layered rock's metres between bedding planes; `joints`: massive rock's columns between joints, on
 # average (ADR 0094, mining.md 2): a survival dig on one loosens its neighbours along it into rubble.
 # `span` (bedded rock only, 1..16): the columns a roof of it carries from its support; a survival dig that opens
@@ -701,7 +703,6 @@ id = 43
 name = "copper gravel"
 hardness = 1.0
 tool = "shovel"
-stack = 16
 loose = true
 sound = "stone"
 colour = [0.55, 0.53, 0.50]
@@ -762,7 +763,6 @@ id = 47
 name = "tin gravel"
 hardness = 1.0
 tool = "shovel"
-stack = 16
 loose = true
 sound = "stone"
 colour = [0.55, 0.53, 0.50]
@@ -775,7 +775,6 @@ id = 48
 name = "bog iron"
 hardness = 1.2
 tool = "shovel"
-stack = 16
 loose = true
 sound = "dirt"
 colour = [0.48, 0.20, 0.09]
@@ -806,6 +805,7 @@ hardness = 4.0
 tool = "pick"
 grade = 1
 rubble = 178
+yields = ["coal lump", 2]
 stack = 16
 sound = "stone"
 colour = [0.10, 0.10, 0.11]
@@ -820,7 +820,6 @@ id = 51
 name = "bauxite"
 hardness = 1.2
 tool = "shovel"
-stack = 16
 loose = true
 sound = "dirt"
 colour = [0.68, 0.38, 0.24]
@@ -865,7 +864,6 @@ id = 54
 name = "gold gravel"
 hardness = 1.0
 tool = "shovel"
-stack = 16
 loose = true
 sound = "stone"
 colour = [0.55, 0.53, 0.50]
@@ -894,7 +892,6 @@ id = 56
 name = "gossan"
 hardness = 1.5
 tool = "shovel"
-stack = 16
 loose = true
 sound = "dirt"
 colour = [0.55, 0.30, 0.15]
@@ -970,6 +967,22 @@ sound = "dirt"
 model = "torch"
 colour = [0.45, 0.30, 0.16]
 light = [0.62, 0.36, 0.14]
+
+# the coal torch (bug 2026-11-30_20-32-19): a coal lump bound on a stick, four at a time by hand; a bit brighter
+# than the torch, still under the lamp
+[[block]]
+id = 123
+name = "coal torch"
+solid = false
+see = "cutout"
+loose = true
+hangs = true
+flame = true
+sound = "dirt"
+model = "coal torch"
+colour = [0.20, 0.17, 0.15]
+light = [0.80, 0.47, 0.18]
+tip = ["A lump of coal bound on a stick", "yellow: Burns a little brighter than a torch"]
 
 # Luna's ground (W6, ADR 0070; crates/engine/src/bake/luna.rs). Ids from 200 so Terra's rocks can take the
 # ones after 29. Looks are taste defaults: pale highlands, dark maria, bright fresh ejecta.
@@ -1620,6 +1633,8 @@ model = "open door"
 opens = "wooden door"
 drops = "wooden door"
 above = "open wooden door top"
+hardness = 2.0
+tool = "axe"
 loose = true
 sound = "dirt"
 colour = [0.55, 0.40, 0.24]
@@ -1653,6 +1668,8 @@ solid = false
 model = "open door"
 opens = "wooden door top"
 drops = "wooden door"
+hardness = 2.0
+tool = "axe"
 loose = true
 sound = "dirt"
 colour = [0.55, 0.40, 0.24]
@@ -1662,11 +1679,13 @@ pattern = "planks"
 # The cooking fire (lane C, ADR 0251): a ring of stones round crossed sticks, two of each by hand. The place
 # button opens the crucible's window (in, fuel, out, heat); it is an open furnace (data/recipes.toml `open`): its
 # fuel burns with or without work, for warmth (the felt temperature's rays see it while it burns) and light, and it
-# cooks what its 600 C reaches. A bed of leaves beside it is a sleeping place, as beside a torch.
+# cooks what its 600 C reaches. A bed of leaves beside it is a sleeping place, as beside a torch. Not solid (bug
+# 2026-11-30_19-47-34): it is walked into, not stood on, and a lit one burns the feet in it; it still digs in its time.
 # Drawn with its own model (data/models/campfire.toml, tools/paint_clutter.py), whose `working` state plays while it burns.
 [[block]]
 id = 248
 name = "campfire"
+solid = false
 window = "crucible"
 model = "campfire"
 hardness = 1.0

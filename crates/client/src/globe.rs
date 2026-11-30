@@ -14,13 +14,20 @@ pub const GLYPH: u32 = 200;
 /// u32s of the buffer's head: the view (`View::head`).
 pub const HEAD: usize = 32;
 
-/// A body's picture in the buffer: where its texels start (u32s), how many, and where its seen bits start.
+/// A body's picture in the buffer: where its texels start (u32s), the seen mask's size, the picture's (`DETAIL`
+/// times finer each way), and where its seen bits start.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Slot {
     pub pic: usize,
     pub size: (usize, usize),
+    pub pic_size: (usize, usize),
     pub mask: usize,
 }
+
+/// The picture is this many times finer each way than the seen mask (bugs/2026-11-30_20-21-00: the map's 48 m
+/// texels on the 8 km Terra read as blocks zoomed in; 12 m now, near the bake's own cells). The mask keeps its grid,
+/// so a `.seen` file or a server's copy from before reads as it did.
+pub const DETAIL: usize = 4;
 
 /// A body's picture size by its row: one with a bake (a map) has one, a planet's 1024 x 512 (about 24 m a texel
 /// on Terra), a smaller body's 512 x 256 (10 m on Luna); a gas body none.
@@ -37,8 +44,8 @@ pub fn layout(rows: &[engine::bodies::Row]) -> (Vec<Option<Slot>>, usize) {
         at += n;
         at - n
     };
-    let pics: Vec<usize> = sizes.iter().map(|s| take(s.map_or(0, |(w, h)| w * h))).collect();
-    let slots = sizes.iter().zip(pics).map(|(s, pic)| s.map(|size| Slot { pic, size, mask: take(size.0 * size.1 / 32) })).collect();
+    let pics: Vec<usize> = sizes.iter().map(|s| take(s.map_or(0, |(w, h)| w * h * DETAIL * DETAIL))).collect();
+    let slots = sizes.iter().zip(pics).map(|(s, pic)| s.map(|size| Slot { pic, size, pic_size: (size.0 * DETAIL, size.1 * DETAIL), mask: take(size.0 * size.1 / 32) })).collect();
     (slots, take(0))
 }
 
@@ -97,7 +104,10 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
     let heights = if mode == Mode::Height { let (lo, hi) = height_range(map); height_stops(lo, hi, !map.crust()) } else { Vec::new() };
     let m = map.m as usize;
     let grid = Grid::bare(m, 1.0);
+    // (a worker's, on the pool it is installed in: the finer picture is 16 times the texels)
+    use rayon::prelude::*;
     let cells: Vec<usize> = (0..w * h)
+        .into_par_iter()
         .map(|k| {
             let (lat, lon) = texel_geo(k % w, k / w, size);
             grid.locate(dir(lat, lon, zero)) as usize
@@ -117,6 +127,7 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
     // a texel's metres north, for the slope
     let dy = PI * r / h as f64;
     let mut out: Vec<u32> = (0..w * h)
+        .into_par_iter()
         .map(|k| {
             let (x, y) = (k % w, k / w);
             let (c, z) = (cells[k], height[k]);
@@ -449,15 +460,16 @@ impl View {
         f[20..24].copy_from_slice(&[air as u8 as f32, all as u8 as f32, zero.y.atan2(zero.x) as f32, ui_w as f32]);
         f[27] = relief as f32;
         let mut h = f.map(f32::to_bits);
-        h[24..27].copy_from_slice(&[slot.pic as u32, slot.size.0 as u32, slot.mask as u32]);
+        h[24..27].copy_from_slice(&[slot.pic as u32, slot.pic_size.0 as u32, slot.mask as u32]);
+        h[28] = slot.size.0 as u32;
         h
     }
 }
 
 /// Steps the march takes through a chord of `chord` radii on a picture `width` texels round: two a texel, so a
-/// one-texel ridge is never stepped over (between 8 and 192). The shader's rule (overlay.wgsl `globe_px`) too.
+/// one-texel ridge is never stepped over (between 8 and 768: the long chords are only the limb's). The shader's rule (overlay.wgsl `globe_px`) too.
 pub fn march_steps(chord: f64, width: usize) -> usize {
-    (chord * width as f64 / PI).ceil().clamp(8.0, 192.0) as usize
+    (chord * width as f64 / PI).ceil().clamp(8.0, 768.0) as usize
 }
 
 /// A column's key on the map: its body, face and column.
@@ -476,6 +488,8 @@ struct Made {
     mode: Mode,
     stamp: f64,
     pic: (Vec<u32>, f64),
+    /// The picture's heights (each texel's top byte), worked out on the worker: 8 M texels on a planet.
+    heights: Vec<u8>,
     range: (f32, f32),
     map: std::sync::Arc<Map>,
 }
@@ -606,12 +620,18 @@ impl State {
     }
     fn make(&mut self, b: usize, mode: Mode, sky: Option<Vec<engine::weather::Cell>>, dust: Option<engine::world::Dust>, stamp: f64, map: impl FnOnce() -> Option<std::sync::Arc<Map>> + Send + 'static) {
         let Some(Some(slot)) = self.slots.get(b) else { return };
-        let (size, zero, cap, tx) = (slot.size, self.zeros[b], self.caps[b], self.pictures.0.clone());
+        let (size, zero, cap, tx) = (slot.pic_size, self.zeros[b], self.caps[b], self.pictures.0.clone());
         self.busy[b] = true;
         let _ = std::thread::Builder::new().name("globe picture".into()).spawn(move || {
             // (a map that cannot be had sends nothing, and the body stays busy: it is never asked again, as before)
             if let Some(map) = map() {
-                let _ = tx.send(Made { b, mode, stamp, pic: picture(&map, zero, size, cap, mode, sky.as_deref(), dust.as_ref()), range: height_range(&map), map });
+                // on two threads of its own: the global pool is the stream's meshing (the review of the finer picture)
+                let pic = match rayon::ThreadPoolBuilder::new().num_threads(2).build() {
+                    Ok(pool) => pool.install(|| picture(&map, zero, size, cap, mode, sky.as_deref(), dust.as_ref())),
+                    Err(_) => picture(&map, zero, size, cap, mode, sky.as_deref(), dust.as_ref()),
+                };
+                let heights = pic.0.iter().map(|t| (t >> 24) as u8).collect();
+                let _ = tx.send(Made { b, mode, stamp, pic, heights, range: height_range(&map), map });
             }
         });
     }
@@ -620,7 +640,7 @@ impl State {
     pub fn pick(&self, b: usize, v: &View, x: f64, y: f64) -> Option<DVec3> {
         let zero = self.zeros[b];
         let rel = match (self.slots.get(b).copied().flatten(), self.heights.get(b).is_some_and(|h| !h.is_empty())) {
-            (Some(s), true) if self.relief[b] > 0.0 => (self.relief[b], s.size.0),
+            (Some(s), true) if self.relief[b] > 0.0 => (self.relief[b], s.pic_size.0),
             _ => return v.pick(x, y, zero),
         };
         let (p, q) = ((x - v.cx) / v.r, (v.cy - y) / v.r);
@@ -654,9 +674,9 @@ impl State {
     }
     /// A finished picture, if one came: its body and texels.
     pub fn take(&mut self) -> Option<(usize, Vec<u32>)> {
-        let Made { b, mode, stamp, pic: (p, relief), range, map } = self.pictures.1.try_recv().ok()?;
+        let Made { b, mode, stamp, pic: (p, relief), heights, range, map } = self.pictures.1.try_recv().ok()?;
         self.maps[b] = Some(map);
-        (self.got[b], self.relief[b], self.heights[b]) = (true, relief, p.iter().map(|t| (t >> 24) as u8).collect());
+        (self.got[b], self.relief[b], self.heights[b]) = (true, relief, heights);
         (self.busy[b], self.drawn[b], self.range[b]) = (false, (mode, stamp), range);
         Some((b, p))
     }
@@ -666,7 +686,7 @@ impl State {
         match (self.slots.get(b).copied().flatten(), self.heights.get(b).filter(|h| !h.is_empty())) {
             (Some(s), Some(h)) => {
                 let (lat, lon) = crate::nav::geo(d.normalize(), self.zeros[b]);
-                lift((h[texel(lat, lon, s.size)] as u32) << 24, self.relief[b])
+                lift((h[texel(lat, lon, s.pic_size)] as u32) << 24, self.relief[b])
             }
             _ => 1.0,
         }
@@ -680,15 +700,37 @@ impl State {
     pub fn masks(&self) -> Vec<u32> {
         self.seen.iter().flatten().flat_map(|s| s.bits.iter().copied()).collect()
     }
-    /// Writes what was seen to its file when it changed; an error is the caller's to tell.
+    /// Every mask as bytes, in the file's order: what the file and the server keep (`ToServer::Charts`).
+    pub fn bytes(&self) -> Vec<u8> {
+        self.seen.iter().flatten().flat_map(Seen::to_bytes).collect()
+    }
+    /// What was charted before (the server's copy, `ToClient::Charts`, in `bytes`' order) added to what is: a
+    /// mask of another size (another build's) adds nothing.
+    pub fn merge(&mut self, b: &[u8]) {
+        let mut at = 0;
+        for s in self.seen.iter_mut().flatten() {
+            let n = s.bits.len() * 4;
+            let old = Seen::from_bytes(s.size, b.get(at..at + n).unwrap_or(&[]));
+            at += n;
+            for (m, o) in s.bits.iter_mut().zip(old.bits) {
+                *m |= o;
+            }
+        }
+        self.dirty.0 = true;
+    }
+    /// Writes what was seen to its file when it changed (none: only marked as written, the server keeps it); an
+    /// error is the caller's to tell.
     pub fn save(&mut self) -> std::io::Result<()> {
-        if let (Some(f), true) = (&self.file, self.dirty.1) {
+        if !self.dirty.1 {
+            return Ok(());
+        }
+        if let Some(f) = &self.file {
             // a new file renamed over the old: a crash while writing never leaves a short one (read as nothing seen)
             let tmp = format!("{f}.tmp");
-            std::fs::write(&tmp, self.seen.iter().flatten().flat_map(Seen::to_bytes).collect::<Vec<u8>>())?;
+            std::fs::write(&tmp, self.bytes())?;
             std::fs::rename(&tmp, f)?;
-            self.dirty.1 = false;
         }
+        self.dirty.1 = false;
         Ok(())
     }
     /// Cell `b` was edited (or its edit undone): its column is worked out again (`refresh`).
@@ -1070,14 +1112,16 @@ mod tests {
             assert_eq!(s.is_some(), r.bake.is_some(), "{}", r.name);
         }
         let (t, l) = (slots[0].unwrap(), slots[1].unwrap());
-        assert_eq!((t.pic, t.size, l.pic, l.size), (32, (1024, 512), 32 + 1024 * 512, (512, 256)), "Terra's and Luna's where they were");
-        let pics: usize = slots.iter().flatten().map(|s| s.size.0 * s.size.1).sum();
+        assert_eq!((t.pic, t.size, l.pic, l.size), (32, (1024, 512), 32 + 4096 * 2048, (512, 256)), "Terra's and Luna's masks the size they were");
+        assert_eq!((t.pic_size, l.pic_size), ((4096, 2048), (2048, 1024)), "the pictures DETAIL times finer");
+        let pics: usize = slots.iter().flatten().map(|s| s.pic_size.0 * s.pic_size.1).sum();
+        let masks: usize = slots.iter().flatten().map(|s| s.size.0 * s.size.1 / 32).sum();
         assert_eq!(t.mask, HEAD + pics, "the masks after every picture");
-        assert_eq!(len, HEAD + pics + pics / 32);
-        // the head carries the slot the shader reads (overlay.wgsl globe_px: words 24, 25 and 26)
+        assert_eq!(len, HEAD + pics + masks);
+        // the head carries the slot the shader reads (overlay.wgsl globe_px: words 24, 25, 26 and the mask's width 28)
         let v = View { cx: 1.0, cy: 2.0, r: 3.0, lat: 0.0, lon: 0.0 };
         let h = v.head(DVec3::Y, 3.0, DVec3::X, l, true, 800.0, true, 0.05);
-        assert_eq!(h[24..27], [l.pic as u32, 512, l.mask as u32]);
+        assert_eq!(h[24..29], [l.pic as u32, 2048, l.mask as u32, h[27], 512]);
         assert_eq!([f32::from_bits(h[20]), f32::from_bits(h[21]), f32::from_bits(h[27])], [1.0, 1.0, 0.05], "air, all, relief");
     }
 
@@ -1101,6 +1145,15 @@ mod tests {
         assert_eq!(old.seen[..2], s.seen[..2]);
         assert!(old.seen[2].as_ref().unwrap().bits.iter().all(|b| *b == 0));
         let _ = std::fs::remove_file(f);
+        // the server's copy (`ToClient::Charts`) adds to what this client saw since, never takes it away
+        let mut fresh = State::new(rows, vec![-DVec3::X; rows.len()], None);
+        fresh.seen[0].as_mut().unwrap().mark(DVec3::Z, -DVec3::X, 0.2);
+        let mine = fresh.seen[0].clone();
+        fresh.merge(&s.bytes());
+        assert_eq!(fresh.seen[1..], s.seen[1..]);
+        assert!(mine.unwrap().bits.iter().zip(&fresh.seen[0].as_ref().unwrap().bits).all(|(a, b)| a & b == *a));
+        fresh.merge(&[1, 2, 3]);
+        assert_eq!(fresh.seen[1..], s.seen[1..], "bytes of another size add nothing");
     }
 
     /// A small world of the noise land (no bake) with every row's body, at a time `t`.
@@ -1270,7 +1323,7 @@ mod tests {
     fn level(b: usize, height: u8, relief: f64) -> State {
         let rows = &engine::bodies::BODIES;
         let mut g = State::new(rows, vec![-DVec3::X; rows.len()], None);
-        let size = g.slots[b].unwrap().size;
+        let size = g.slots[b].unwrap().pic_size;
         (g.heights[b], g.relief[b], g.got[b]) = (vec![height; size.0 * size.1], relief, true);
         g
     }
@@ -1299,7 +1352,7 @@ mod tests {
         }
         // a ridge one texel wide (east to west) near the limb is met wherever the ray crosses it, not stepped over
         let mut g = level(0, 1, 0.06);
-        let size = g.slots[0].unwrap().size;
+        let size = g.slots[0].unwrap().pic_size;
         let (lat, lon) = crate::nav::geo((f * 1.4f64.cos() + e * 1.4f64.sin()).normalize(), zero);
         let ridge = texel(lat, lon, size);
         for k in [ridge - size.0, ridge, ridge + size.0] {
@@ -1356,6 +1409,38 @@ mod tests {
         let whole = View { r: fit(sh), ..v };
         assert_eq!(g.visible(0, body, &whole, (sw, sh), 8000).len(), 8000);
         assert!(took.as_secs_f64() < 0.02, "{took:?} a frame (a debug build)");
+    }
+
+    /// A big meteorite's crater and blanket (bugs/2026-11-30_19-42-26, 20-21-00): some 25,000 edited columns under a
+    /// close view are every one drawn, not the first tiles up to a cap with the rest cut off along tile edges.
+    #[test]
+    fn a_crater_on_the_screen_is_drawn_whole() {
+        let w = world_at(0.0);
+        let body = &w.bodies[0];
+        let rows = &engine::bodies::BODIES;
+        let mut g = State::new(rows, vec![-DVec3::X; rows.len()], None);
+        let rel = body.spawn_point() - body.centre;
+        let (f, ci, cj) = body.locate(rel.normalize());
+        let (ci, cj) = (ci as i32, cj as i32);
+        for i in ci - 90..=ci + 90 {
+            for j in cj - 90..=cj + 90 {
+                if (i - ci).pow(2) + (j - cj).pow(2) <= 90 * 90 {
+                    let dir = body.dir(f, i as f64 + 0.5, j as f64 + 0.5);
+                    g.tops.entry(tile_of((0, f as u8, i, j))).or_default().insert((i, j), Top { block: 1, z: 1, dz: -3, dir });
+                }
+            }
+        }
+        let all = g.edited();
+        assert!(all > 25_000, "{all}");
+        let (sw, sh) = (1920.0, 1080.0);
+        let (lat, lon) = crate::nav::geo(rel, g.zeros[0]);
+        // the 180 m across the screen's height
+        let v = View { cx: sw / 2.0, cy: sh / 2.0, r: sh / 180.0 * body.radius, lat, lon };
+        let got = g.visible(0, body, &v, (sw, sh), crate::globe_ui::EDITS_MAX);
+        let on = |d: DVec3| v.project(d, g.zeros[0]).is_some_and(|(x, y)| x >= 0.0 && y >= 0.0 && x <= sw && y <= sh);
+        let want = g.tops.values().flat_map(|t| t.values()).filter(|t| on(t.dir)).count();
+        assert!(want > 20_000, "{want} on the screen");
+        assert_eq!(got.iter().filter(|t| on(t.dir)).count(), want, "every column on the screen drawn");
     }
 
     /// An edit on a body not in on this client is kept and shown once the body loads.

@@ -97,6 +97,9 @@ pub enum ToServer {
     /// creative or spectator player has one, what is near it counts as near the player too (the players, animals
     /// and events within `SEE`), and the herds there are kept awake. Sent on a change; ignored in survival.
     Watch(Option<[f64; 3]>),
+    /// What the player has charted on the map (the client's seen masks, globe.rs `State::masks` as bytes): kept by
+    /// its name beside the server's save and sent back on join (bugs/2026-11-30_20-01-19). Sent as it changes.
+    Charts(Vec<u8>),
 }
 
 impl ToServer {
@@ -240,8 +243,10 @@ pub enum ToClient {
     /// opening and on every tick it changes while open.
     Chest { at: Block, slots: Vec<crate::items::Slot> },
     /// Furnaces' heat, C in `HEAT_STEP`s, to everyone as it passes a step and every warm one on join; 0: cold again
-    /// (forgotten). The furnace glows by it: its light dull red to white-hot (ADR 0276). Last of the variants.
+    /// (forgotten). The furnace glows by it: its light dull red to white-hot (ADR 0276).
     Heats(Vec<(Block, u16)>),
+    /// What this player charted before (`ToServer::Charts`), on join when its name has any. Last of the variants.
+    Charts(Vec<u8>),
 }
 
 /// The step a furnace's heat is told to everyone in (`ToClient::Heats`), C.

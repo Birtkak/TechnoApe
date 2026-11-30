@@ -198,13 +198,8 @@ impl World {
             *probes += 1;
             let m = self.block(cell);
             // a burning open fire's flame (ADR 0251), at its furnace's top heat
-            if !self.fires.is_empty() && self.fires.contains(&cell) {
-                match crate::recipes::RECIPES.furnace(m) {
-                    Some(f) if f.open => return Some((f.top as f64, FLAME_EPS)),
-                    Some(_) => {}
-                    // a burning cell of fire that spreads (it keeps its block; the flames on it at the fire's heat)
-                    None => return Some((BLOCKS.get(crate::fire::id()).map_or(800.0, |d| d.radiates as f64), FLAME_EPS)),
-                }
+            if let Some(t) = self.flame_heat(cell, m) {
+                return Some((t, FLAME_EPS));
             }
             // a burning cell's flame (fire that spreads, ADR 0286)
             if let Some(t) = BLOCKS.get(m).map(|d| d.radiates).filter(|&t| t > 0.0) {
@@ -336,12 +331,27 @@ impl World {
         b.pos.z < body.first_air(body.col_height(b.face, b.pos.x, b.pos.y)) - 1
     }
 
-    /// The temperature of the block in cell b, C (the look-at panel): in the ground the rock's (`Body::rest_heat`:
+    /// The heat of the flame on cell b holding block m, C, while it burns (`World::fires`): an open fire's furnace top
+    /// (ADR 0251), a cell of fire that spreads the fire block's (it keeps its block, ADR 0286); a closed furnace none.
+    fn flame_heat(&self, b: Block, m: u16) -> Option<f64> {
+        if self.fires.is_empty() || !self.fires.contains(&b) {
+            return None;
+        }
+        match crate::recipes::RECIPES.furnace(m) {
+            Some(f) => f.open.then_some(f.top as f64),
+            None => Some(BLOCKS.get(crate::fire::id()).map_or(800.0, |d| d.radiates as f64)),
+        }
+    }
+
+    /// The temperature of the block in cell b, C (the look-at panel): its flame's while it burns (`flame_heat`); in the ground the rock's (`Body::rest_heat`:
     /// the geotherm, a volcano's heat; `ground_heat`), over it the air's there; a fluid's frozen block (ice) at most
     /// its freeze point.
     pub fn block_temp(&self, b: Block, live: Option<f64>) -> f64 {
-        let t = if self.in_ground(b) { self.ground_heat(b) } else { self.air_in(b, b.pos.z as f64 + 0.5, live) };
         let m = self.block(b);
+        if let Some(t) = self.flame_heat(b, m) {
+            return t;
+        }
+        let t = if self.in_ground(b) { self.ground_heat(b) } else { self.air_in(b, b.pos.z as f64 + 0.5, live) };
         let freeze = crate::fluids::FLUIDS.now().rows.iter().filter_map(|r| r.freeze.as_ref()).find(|f| BLOCKS.id(&f.into) == m).map(|f| f.at as f64);
         freeze.map_or(t, |f| t.min(f))
     }
@@ -579,6 +589,26 @@ mod tests {
         eprintln!("by a campfire: 2 m {cold2:.1} -> {warm2:.1} C, 10 m {cold10:.1} -> {warm10:.1} C; a whole felt {out:.0} us, {lit:.0} us with a fire burning");
         assert!(warm2 - cold2 > 5.0 && warm2 < 60.0, "two metres off: {cold2} -> {warm2}");
         assert!(warm10 - cold10 < 2.0, "ten off: {cold10} -> {warm10}");
+    }
+
+    /// bugs/2026-11-30_19-02-41: a burning log read the night air's 3 C on the look-at panel; a cell alight reads its
+    /// flame's heat, an open fire's its furnace's top, and out again the air's.
+    #[test]
+    fn a_burning_cell_reads_its_flames_heat() {
+        let mut w = lava_world();
+        let b = w.bodies[0].clone();
+        let (f, i, j) = b.locate(b.spawn);
+        let at = |m: &str, w: &mut World| { let c = Block { body: 0, face: f as u8, pos: IVec3::new(i as i32, j as i32, b.first_air(b.col_height(f as u8, i as i32, j as i32)) + 2) }; w.set_block(c, BLOCKS.id(m)); c };
+        let log = at("log", &mut w);
+        let cold = w.block_temp(log, Some(3.0));
+        w.fires.insert(log);
+        assert_eq!(w.block_temp(log, Some(3.0)), BLOCKS.get(crate::fire::id()).unwrap().radiates as f64, "was {cold}");
+        w.fires.clear();
+        let camp = at("campfire", &mut w);
+        w.fires.insert(camp);
+        assert_eq!(w.block_temp(camp, Some(3.0)), crate::recipes::RECIPES.furnace(BLOCKS.id("campfire")).unwrap().top as f64);
+        w.fires.clear();
+        assert_eq!(w.block_temp(camp, Some(3.0)), cold);
     }
 
     fn lava_world() -> World {
