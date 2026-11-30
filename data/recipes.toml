@@ -197,6 +197,13 @@ grid = ["C", "S"]
 key = { C = "tinder", S = "stick" }
 out = ["torch", 4]
 
+# The coal torch (bug 2026-11-30_20-32-19): a coal lump on a stick, four at a time, by hand.
+[[recipe]]
+name = "coal torch"
+grid = ["C", "S"]
+key = { C = "coal lump", S = "stick" }
+out = ["coal torch", 4]
+
 # The bloomery (ADR 0284): a row of clay over loose stone, at a workbench.
 [[recipe]]
 name = "bloomery"

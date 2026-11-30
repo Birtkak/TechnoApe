@@ -561,3 +561,5 @@ data/models/raw fish.toml
 data/models/raw fish.png
 data/models/cooked fish.toml
 data/models/cooked fish.png
+data/models/coal torch.toml
+data/models/coal torch.png

@@ -785,7 +785,7 @@ holds = [\"flint\", 1.5]
     fn leaves_shrub_and_reed_are_cutout() {
         for d in BLOCKS.placeable().filter(|d| !d.name.ends_with("glass")) {
             // (and a ladder, ADR 0307: the wall shows between its rungs)
-            let plant = d.name.ends_with("leaves") || d.climb || ["shrub", "reed", "torch", "fire"].contains(&d.name.as_str());
+            let plant = d.name.ends_with("leaves") || d.climb || ["shrub", "reed", "torch", "coal torch", "fire"].contains(&d.name.as_str());
             assert_eq!(d.see == See::Cutout, plant, "{}", d.name);
             assert_eq!(BLOCKS.opaque(d.id), !plant, "{}", d.name);
         }
@@ -893,7 +893,7 @@ see = \"glass\"
         // the lamp's, hangs on a floor or a wall, a flame, broken by hand into itself, a full stack of 64
         // and the crucible, drawn with its own model (ADR 0141), solid
         let with: Vec<&str> = BLOCKS.placeable().filter(|d| d.model.is_some()).map(|d| d.name.as_str()).collect();
-        assert_eq!(with, ["torch", "workbench", "crucible", "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top", "campfire", "chest", "bed", "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "bed foot", "bed head", "bed foot 1", "bed head 1", "bed foot 2", "bed head 2", "bed foot 3", "bed head 3", "ladder", "ladder 1", "ladder 2", "ladder 3"]);
+        assert_eq!(with, ["torch", "coal torch", "workbench", "crucible", "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top", "campfire", "chest", "bed", "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "bed foot", "bed head", "bed foot 1", "bed head 1", "bed foot 2", "bed head 2", "bed foot 3", "bed head 3", "ladder", "ladder 1", "ladder 2", "ladder 3"]);
         // ADR 0213: the door and its open twin name each other; the open one is walked through and gives the door
         let get = |n: &str| BLOCKS.get(BLOCKS.id(n)).unwrap();
         let (door, open, top, open_top) = (get("wooden door"), get("open wooden door"), get("wooden door top"), get("open wooden door top"));
@@ -920,6 +920,10 @@ opens = \"a\"", 1)).is_err(), "twins dig alike");
         assert!(!t.solid && t.see == See::Cutout && t.hangs && t.flame && t.loose && t.stack == 64);
         assert!(t.light.iter().zip(lamp.light).all(|(a, b)| *a > 0.0 && *a < b) && t.light[0] > t.light[2] * 2.0, "warm, weaker than the lamp: {:?}", t.light);
         assert!(!lamp.flame && !lamp.hangs);
+        // the coal torch (bug 2026-11-30_20-32-19): a torch, a bit brighter, still under the lamp
+        let coal = BLOCKS.get(BLOCKS.id("coal torch")).unwrap();
+        assert!(!coal.solid && coal.hangs && coal.flame && coal.loose && coal.model.as_deref() == Some("coal torch"));
+        assert!(coal.light.iter().zip(t.light).zip(lamp.light).all(|((c, t), l)| *c > t && *c < l), "{:?}", coal.light);
         assert!(Registry::parse("[[block]]\nid = 0\nname = \"air\"\nsolid = false\n[[block]]\nid = 1\nname = \"x\"\nhardness = 1\nhangs = true\n").is_err(), "a solid block never hangs");
     }
 

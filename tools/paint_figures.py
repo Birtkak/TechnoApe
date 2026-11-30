@@ -633,11 +633,29 @@ def torch(m):
     m.add("body", (14.5, 15, 14.5), (3, 6, 3), head)
 
 
+def coal_torch(m):
+    """The coal torch (bug 2026-11-30_20-32-19): the torch's stick under a lump of coal bound in cord, a bit brighter;
+    the coal black with a glint, its top a bed of embers."""
+    m.base = TORCH.replace("A draft torch", "A draft coal torch").replace("torch` (ADR 0117)", "coal torch` (bug 2026-11-30_20-32-19)").replace("a charred head", "a coal lump for its head")
+    stick = lambda s: R("twig", 2.2 + 3.0 * s.up() + (rnd("cstick", s.f, int(s.p[1])) - 0.5) * 0.8) if s.f != "bottom" else R("twig", 1)
+    m.add("body", (15, 0, 15), (2, 15, 2), stick)
+
+    def head(s):
+        y = s.q[1]
+        if s.f == "top":
+            return R("ember", 5 + (rnd("ccoal", int(s.p[0]), int(s.p[2])) - 0.5) * 3)
+        if int(y) == 1:
+            return R("twig", 5.2)  # the cord
+        n = rnd("cchar", s.f, int(s.q[0] + s.q[2]), int(y))
+        return R("ember", 3.5) if n > 0.9 and y > 3 else R("coal lump", 1.2 + (n - 0.5) * 1.6 + 0.5 * (y > 4))
+    m.add("body", (14, 15, 14), (4, 6, 4), head)
+
+
 def make():
     ramps()
     written, total = [], 0
     looks = [(f"ape {s} {c}", lambda m, s=s, c=c: look(m, s, f"ape fur {c}")) for s in SPECIES for c in COATS]
-    for name, recipe in [("ape", ape), ("boar", boar), ("deer", deer), ("hare", hare), ("snake", snake), ("fish", fish), ("furnace", furnace), ("leaf", leaf), ("torch", torch)] + looks:
+    for name, recipe in [("ape", ape), ("boar", boar), ("deer", deer), ("hare", hare), ("snake", snake), ("fish", fish), ("furnace", furnace), ("leaf", leaf), ("torch", torch), ("coal torch", coal_torch)] + looks:
         m = Figure(name)
         recipe(m)
         written += m.write()
