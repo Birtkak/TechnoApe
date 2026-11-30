@@ -78,7 +78,7 @@ pub(crate) struct Sensed {
     pub(crate) felt: Option<engine::world::Felt>,
     pub(crate) looked: Option<Looked>,
     /// When the value and the lines were made, and for which aimed cell and its block.
-    at: Option<(Instant, (Option<(Block, u16)>, Option<(Block, usize)>))>,
+    at: Option<(Instant, (Option<(Block, u16)>, Option<(Block, usize)>, Option<(Block, u16, u16)>))>,
     /// The eye and where it looks, every frame of every run: the run's last line works its felt temperature and
     /// lines out from it once.
     pub(crate) eye: Option<(DVec3, DVec3)>,
@@ -136,6 +136,30 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
 
 /// The look-at panel's lines for clutter thing `th` aimed in cell `b` (bugs/2026-11-28_22-26-44): its row's name
 /// and what a click gives, not the block it lies on.
+/// The pile (a stack lying on the ground, `App::piles`) the ray from `eye` along unit `fwd` meets within `AIM_REACH`
+/// before a solid block: its cell and its first stack, where the ray passes the cell's lowest 0.4 m (bugs/2026-11-30_19-15-13).
+pub(crate) fn pile_aimed(world: &World, piles: &std::collections::HashMap<Block, Vec<engine::items::Slot>>, eye: DVec3, fwd: DVec3) -> Option<(Block, engine::items::Stack)> {
+    if piles.is_empty() {
+        return None;
+    }
+    let mut s = 0.0;
+    while s < AIM_REACH {
+        let at = eye + fwd * s;
+        let b = world.block_at(at);
+        if b.pos.z >= 0 && BLOCKS.solid(world.block(b)) {
+            return None;
+        }
+        if let Some(st) = piles.get(&b).and_then(|v| v.iter().flatten().next()) {
+            let up = phys::up(world, at);
+            if (at - (world.block_centre(b) - up * 0.5)).dot(up) < 0.4 {
+                return Some((b, *st));
+            }
+        }
+        s += 0.05;
+    }
+    None
+}
+
 pub(crate) fn thing_looked(b: Block, th: &engine::clutter::Thing) -> Looked {
     let row = &engine::clutter::CLUTTER[th.row];
     let item = row.item().map(|i| i.0);
@@ -167,6 +191,7 @@ impl App {
         }
         // the live air is the home's, where the player stands on it
         let live = self.air.filter(|_| self.world.frame_at(p.pos) == 0).map(|a| a.temp as f64);
+        let pile = pile_aimed(&self.world, &self.piles, p.pos, p.fwd);
         let s = &mut self.sensed;
         if s.rays.is_some_and(|(at, _)| at.distance(p.pos) > RESTART_M) {
             s.rays = None;
@@ -180,12 +205,19 @@ impl App {
             s.done = Some((*at, *r));
             s.rays = None;
         }
-        let key = (self.aim.map(|(b, _)| (b, self.world.block(b))), self.aim_thing.map(|(b, th)| (b, th.row)));
+        let key = (self.aim.map(|(b, _)| (b, self.world.block(b))), self.aim_thing.map(|(b, th)| (b, th.row)), pile.map(|(b, s)| (b, s.item, s.n)));
         if s.at.is_none_or(|(t, k)| k != key || t.elapsed().as_secs_f64() >= SENSE_S) {
             s.felt = Some(self.world.felt_of(p.pos, live, &s.done.map(|d| d.1).unwrap_or_default()));
             // a pick-up the click would take is what is looked at, not the block under it (bugs/2026-11-28_22-26-44)
             s.looked = match self.aim_thing.filter(|_| !self.spectator) {
                 Some((b, th)) => Some(thing_looked(b, &th)),
+                // a pile on the ground (bugs/2026-11-30_19-15-13: it could not be aimed at)
+                None if pile.is_some() && !self.spectator => pile.map(|(b, st)| Looked {
+                    what: edit::Look::Block(b),
+                    name: engine::items::ITEMS.name(st.item).to_string(),
+                    note: format!("{} lying, walk over to pick up", st.n),
+                    item: Some(st.item),
+                }),
                 None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator).map(|l| looked(&self.world, l, live)),
             };
             s.at = Some((Instant::now(), key));
@@ -2459,11 +2491,18 @@ impl App {
         let gpu = self.gpu.as_ref().unwrap();
         // a rigid body's aimed block (bugs/2026-11-26_14-51-04): drawn each frame, the body may move; red while held
         let body = self.aim_body.and_then(|(id, _, hit, _)| self.world.rigid.get(id).map(|b| (b, hit)));
-        if body.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing {
+        // a pile looked at (bugs/2026-11-30_19-15-13): the outline round it, its cell's lowest 0.4 m
+        let pile = self.sensed.looked.as_ref().filter(|l| thing.is_none() && self.held.is_none() && l.item.is_some()).and_then(|l| match l.what {
+            edit::Look::Block(b) if self.piles.contains_key(&b) => Some(b),
+            _ => None,
+        });
+        if body.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile {
+            self.ghost_pile = pile;
             let colour = if self.body_dig.is_some_and(|d| d.2.is_finite()) { [255, 90, 60, 230] } else { crate::settings::outline_colour(&self.settings) };
             let verts = match (body, thing) {
                 (Some((b, hit)), _) => hud::body_ghost(&self.world, b, hit, colour),
                 (None, Some((b, th))) => hud::thing_ghost(&self.world, &gpu.still, b, &th, crate::settings::outline_colour(&self.settings)),
+                (None, None) if pile.is_some() => pile.map(|b| hud::slab(&self.world, b, 0.4, crate::settings::outline_colour(&self.settings))).unwrap_or_default(),
                 (None, None) => ghost
                     .map(|(s, c)| {
                         // a block with snow in eighths on it: the outline is the snow's (ADR 0189)
@@ -2609,6 +2648,16 @@ impl App {
             let cam_up = if fwd.cross(p.up).length() < 1e-4 { DVec3::Z } else { p.up };
             let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse((self.fov() as f32).to_radians(), w() as f32 / h() as f32, 0.1);
             let vp = proj * glam::camera::rh::view::look_to_mat4(Vec3::ZERO, fwd.as_vec3(), cam_up.as_vec3());
+            // the other players' names over their heads, within 64 m, through walls (bugs/2026-11-30_19-46-46)
+            let now = Instant::now();
+            for o in self.globe.others.iter().filter(|o| o.id != self.globe.id && !o.name.is_empty()) {
+                let Some(s) = self.seen.get(&o.id).filter(|s| s.hurt < 255) else { continue };
+                let head = s.at(now).0 + p.up * (engine::phys::EYE + 0.55);
+                let clip = vp * (head - eye).as_vec3().extend(1.0);
+                if head.distance(eye) < 64.0 && clip.w > 0.01 {
+                    hud::nametag(&mut paint, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), &o.name);
+                }
+            }
             // 4. the nearest sixteen are drawn: more would crowd the view and the HUD's room for rectangles
             let mut here = here;
             here.sort_by(|a, b| a.1.distance_squared(eye).total_cmp(&b.1.distance_squared(eye)));
@@ -2648,16 +2697,6 @@ impl App {
         let creature = self.aim_animal.and_then(|id| self.animals.get(&id)).and_then(|(a, _, _)| Some((a.hurt, self.kind_info.get(a.kind as usize)?)));
         if let (Some((hurt, (name, max))), None, false) = (creature, self.menu, self.f3 || title) {
             hud::looking_at_creature(&mut paint, &capital(name), creature_health(hurt, *max), *max, label_y);
-            // the other players' names over their heads, within 64 m, through walls (bugs/2026-11-30_19-46-46)
-            let now = Instant::now();
-            for o in self.globe.others.iter().filter(|o| o.id != self.globe.id && !o.name.is_empty()) {
-                let Some(s) = self.seen.get(&o.id).filter(|s| s.hurt < 255) else { continue };
-                let head = s.at(now).0 + p.up * (engine::phys::EYE + 0.55);
-                let clip = vp * (head - eye).as_vec3().extend(1.0);
-                if head.distance(eye) < 64.0 && clip.w > 0.01 {
-                    hud::nametag(&mut paint, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), &o.name);
-                }
-            }
         } else if let (Some(l), None, false) = (&self.sensed.looked, self.menu, self.f3 || title) {
             match l.what {
                 edit::Look::Block(hit) => {

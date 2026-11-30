@@ -2530,6 +2530,25 @@ mod tests {
         assert_eq!((every(None), every(Some("all")), every(Some("2")), every(Some("9"))), (FOG_RAY_EVERY, 1.0, 2.0, 4.0), "the shadow rays' spacing");
     }
 
+    /// A pile lying on the ground is aimed at (bugs/2026-11-30_19-15-13): the ray through its cell's foot finds it.
+    #[test]
+    fn a_pile_on_the_ground_is_aimed_at() {
+        let w = World::new(256, 32, 1);
+        let feet = w.bodies[0].centre + w.bodies[0].spawn_point();
+        let up = phys::up(&w, feet);
+        let b = w.block_at(feet + up * 0.1);
+        let c = w.block_centre(b);
+        let side = up.any_orthonormal_vector();
+        let eye = c + up * 1.2 + side * 1.5;
+        let fwd = ((c - up * 0.35) - eye).normalize();
+        let stick = engine::items::Stack::new(engine::items::ITEMS.named("stick").unwrap(), 2);
+        let mut piles = std::collections::HashMap::new();
+        assert_eq!(crate::play::pile_aimed(&w, &piles, eye, fwd), None);
+        piles.insert(b, vec![Some(stick)]);
+        assert_eq!(crate::play::pile_aimed(&w, &piles, eye, fwd), Some((b, stick)));
+        assert_eq!(crate::play::pile_aimed(&w, &piles, eye, -fwd), None, "looking away");
+    }
+
     #[test]
     fn the_eye_in_lava_gets_lavas_fog_and_in_water_waters() {
         let mut w = World::new(256, 32, 1);

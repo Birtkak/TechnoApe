@@ -193,6 +193,8 @@ pub(crate) struct App {
     /// A vote the server asked (bugs/2026-11-30_20-11-03): its question and since when, and its Yes and No boxes as drawn.
     pub(crate) vote: Option<(String, Instant)>,
     pub(crate) vote_btns: [[f32; 4]; 2],
+    /// The pile the outline is drawn round, as last written to the ghost's buffer.
+    pub(crate) ghost_pile: Option<Block>,
     /// Spectator mode as the server last said (`ToClient::Spectator`, ADR 0202).
     pub(crate) spectator: bool,
     /// Seated on a chair (ADR 0216): its feet on the seat and where it stands up, as predicted;
