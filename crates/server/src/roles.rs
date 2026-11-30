@@ -4,12 +4,12 @@
 //! only the player itself (`anyones`) are theirs, the rest an admin's.
 use super::*;
 
-/// Whether `cmd` (a chat command without its slash) is one any player may run: help, its look, its journal and the
-/// time read (not set).
+/// Whether `cmd` (a chat command without its slash) is one any player may run: help, its look, its journal, who is
+/// online and the time read (not set).
 pub(super) fn anyones(cmd: &str) -> bool {
     let w: Vec<&str> = cmd.split_whitespace().collect();
     match w.first().map(|s| s.to_lowercase()).as_deref() {
-        None | Some("help" | "look" | "sleep") => true,
+        None | Some("help" | "look" | "sleep" | "players") => true,
         Some("journal" | "time") => w.len() == 1,
         _ => false,
     }

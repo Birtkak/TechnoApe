@@ -154,6 +154,8 @@ pub(crate) struct Layout {
     pub casts: Vec<[f32; 4]>,
     /// The Sort button at the right end of the pack's heading (the developer, 2026-11-30); none in creative.
     pub sort: [f32; 4],
+    /// A chest's Sort, left of its Stack (bugs/2026-11-30_20-24-43).
+    pub chest_sort: [f32; 4],
     /// A chest's Stack button at the right end of its heading: the pack's items it holds moved in (2026-11-30).
     pub stack: [f32; 4],
     /// UI pixels a pixel of this layout: below 1 where the window would not fit the UI, so the whole screen is
@@ -198,6 +200,8 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
             }
             let w = STACK.len() as f32 * hud::ADV * CARD_PX + 16.0;
             l.stack = [l.craft[0] + l.craft[2] - w, y0 - HEAD, w, 20.0];
+            let sw = SORT.len() as f32 * hud::ADV * CARD_PX + 16.0;
+            l.chest_sort = [l.stack[0] - 8.0 - sw, y0 - HEAD, sw, 20.0];
             (l.craft[2], HEAD + l.craft[3])
         }
         Screen::Creative | Screen::Inventory => (0.0, 0.0),
@@ -1217,6 +1221,30 @@ impl App {
         }
     }
 
+    /// The sort key: the open chest's slots with the pointer over them, else the pack.
+    pub(crate) fn sort_key(&mut self) {
+        let l = self.inv_layout();
+        if self.chest.is_some() && inside(l.craft, self.inv_pointer(&l)) {
+            self.sort_chest()
+        } else {
+            self.sort_pack()
+        }
+    }
+
+    /// The open chest sorted as the pack is (bugs/2026-11-30_20-24-43): its Sort button, or the sort key with the
+    /// pointer over its slots.
+    pub(crate) fn sort_chest(&mut self) {
+        // (not while moves are unanswered: chest-to-chest moves are not predicted, a second sort from the stale copy
+        // would scramble it; the review)
+        if !self.items_pending.is_empty() {
+            return;
+        }
+        let Some((b, held)) = self.chest.clone().filter(|_| self.lifted.is_none() && self.inv_drag.is_none()) else { return };
+        for (a, k, n) in items::sort_moves_in(&held, (0..held.len()).collect()) {
+            self.send_items((Holder::Chest(b), a as u16), (Holder::Chest(b), k as u16), n);
+        }
+    }
+
     /// Quick-stack (the chest's Stack button, the developer 2026-11-30): every item of the pack's rows that the
     /// open chest already holds moved into it by plain moves (`items::stack_moves`), the hotbar as it was.
     pub(crate) fn quick_stack(&mut self) {
@@ -1267,6 +1295,15 @@ impl App {
         if h != Holder::Grid && (h, i) != (fh, fi) && !over.contains(&(h, i)) {
             self.inv_drag.as_mut().unwrap().1.push((h, i));
         }
+    }
+
+    /// What the held press's drag puts where if let go now, by `items::spread` as `inv_release` does
+    /// (bugs/2026-11-30_20-10-16: nothing showed until the release).
+    pub(crate) fn drag_preview(&self) -> Vec<((Holder, u16), u16)> {
+        let (Some((right, over)), Some((fh, fi, n))) = (&self.inv_drag, self.lifted) else { return Vec::new() };
+        let Some(held) = self.slot_at(fh, fi) else { return Vec::new() };
+        let into: Vec<Slot> = over.iter().map(|&(h, i)| self.slot_at(h, i)).collect();
+        over.iter().copied().zip(items::spread(held, n, &into, *right)).filter(|v| v.1 > 0).collect()
     }
 
     /// The press held with a stack lifted let go (2026-11-30): on the one slot pressed, it puts as a click did
@@ -1388,7 +1425,7 @@ impl App {
             let parts = self.win_slots(&l).into_iter().map(|s| s.0).chain(l.win_tabs).chain(back).chain([l.win_close]).chain(l.cat_tabs.iter().copied()).chain(pages).chain(fills);
             return parts.chain(docks).filter(|b| b[2] > 0.0).find(|b| inside(*b, p));
         }
-        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort, l.stack]).chain(l.tabs.iter().copied()).chain(l.casts.iter().copied());
+        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort, l.stack, l.chest_sort]).chain(l.tabs.iter().copied()).chain(l.casts.iter().copied());
         parts.filter(|b| b[2] > 0.0).find(|b| inside(*b, p))
     }
 
@@ -1592,6 +1629,10 @@ impl App {
             }
             if inside(l.stack, p) && self.lifted.is_none() {
                 return self.quick_stack();
+            }
+            if inside(l.chest_sort, p) && self.lifted.is_none() {
+                self.audio.play("ui.tick", None, 1.0, 1.0, false);
+                return self.sort_chest();
             }
             // a furnace's cast: chosen, or (clicked again) none
             if let (Some(k), Some((b, f)), Some((_, casts))) = (l.casts.iter().position(|c| inside(*c, p)), self.furnace.as_ref(), self.furnace_def()) {
@@ -1939,6 +1980,7 @@ impl App {
             }
         }
         let mut hover = None;
+        let (preview, lifted_stack) = (self.drag_preview(), self.lifted.and_then(|(fh, fi, _)| self.slot_at(fh, fi)));
         for &(h, i, b) in &l.spots {
             // (not lit under the recipe window)
             let lit = inside(b, pointer) && !(self.recipe_view.open && inside(l.win, pointer));
@@ -1969,6 +2011,10 @@ impl App {
                     s.n = s.n.saturating_sub(n);
                 }
             }
+            // a drag's spread shown as it goes, before the release
+            if let (Some(&(_, k)), Some(held)) = (preview.iter().find(|v| v.0 == (h, i)), lifted_stack) {
+                st = Some(Stack { n: st.map_or(0, |s| s.n) + k, ..held });
+            }
             if let Some(s) = st.filter(|s| s.n > 0) {
                 let pop = if lit { 3.0 } else { 0.0 };
                 self.icon(p, s, b[0] + 6.0 - pop, b[1] + 6.0 - pop, 40.0 + 2.0 * pop, season, h != Holder::Grid);
@@ -1984,7 +2030,8 @@ impl App {
         self.win_draw(p, l, season, pointer);
         let on_win = self.win_slots(l).into_iter().find(|v| inside(v.0, pointer));
         if let Some((fh, fi, n)) = self.lifted {
-            if let Some(s) = self.slot_at(fh, fi) {
+            let n = n - preview.iter().map(|v| v.1).sum::<u16>().min(n);
+            if let Some(s) = self.slot_at(fh, fi).filter(|_| n > 0) {
                 self.icon(p, Stack { n, ..s }, pointer.0 - 20.0, pointer.1 - 20.0, 40.0, season, true);
             }
         } else if let Some((h, s, b, room)) = hover.map(|(h, s, b)| (h, s, b, l.panel)).or_else(|| {
@@ -1998,7 +2045,7 @@ impl App {
             let on_card = on_win.is_some();
             self.guide.hovered.set(Some(s.item));
             let guide = self.guide_tip(s.item);
-            let more = if h == Holder::Ground { None } else { tip(h, s) };
+            let more = tip(h, s);
             // a dock's or the window's item: a short line a key, in plain words, by the keys it is bound to
             let hints = if h == Holder::Ground {
                 let of = match (self.crafting() || on_card, RECIPES.making(s.item).is_some() || RECIPES.work_making(s.item).is_some()) {
@@ -2047,6 +2094,7 @@ impl App {
         }
         if self.chest.is_some() {
             button(p, l.stack, STACK, false, [1.0; 4], pointer);
+            button(p, l.chest_sort, SORT, false, [1.0; 4], pointer);
             return head(p, l.craft[0], l.craft[1], "Holds");
         }
         let three = self.bench.is_some();
@@ -2688,6 +2736,10 @@ fn edge(p: &mut hud::Paint, b: [f32; 4], c: [f32; 4]) {
 /// The tooltip's second line for stack `s` in a slot of `h`, when there is something to say: a tool's uses left,
 /// what a pack opens worn, a stack's count against its size (creative's grid: the size).
 fn tip(h: Holder, s: Stack) -> Option<String> {
+    // the item list's and the recipe window's (JEI's): a tool's uses when new (bugs/2026-11-30_20-19-30), else nothing
+    if h == Holder::Ground {
+        return items::tool(Some(s)).map(|t| format!("Lasts {} uses", t.uses));
+    }
     if let (Some(t), Some(left)) = (items::tool(Some(s)), items::left(Some(s))) {
         return Some(format!("Uses left: {left} / {}", t.uses));
     }
@@ -2786,6 +2838,9 @@ fn a_tooltip_says_a_tools_uses_and_what_a_pack_opens() {
     assert_eq!(tip(Holder::Ape, Stack::new(pack, 1)).as_deref(), Some("Worn: +27 slots"));
     assert_eq!(tip(Holder::Ape, Stack::new(granite, 12)), Some(format!("Stack: 12 / {}", ITEMS.stack(granite))));
     assert_eq!(tip(Holder::Grid, Stack::new(granite, 64)), Some(format!("Stacks to {}", ITEMS.stack(granite))));
+    // the item list's and the recipe window's (JEI's) say a tool's uses too (bugs/2026-11-30_20-19-30), and no stack
+    assert_eq!(tip(Holder::Ground, Stack::new(axe, 1)).as_deref(), Some("Lasts 40 uses"));
+    assert_eq!(tip(Holder::Ground, Stack::new(granite, 1)), None);
 }
 
 /// The red of a grid cell, or a pattern's cell, whose item the slots lack.

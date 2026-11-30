@@ -173,11 +173,14 @@ impl App {
             // the player: mouse turns the look, keys make the input, the shared physics moves the box here in
             // the same fixed steps as on the server, whose position wins when the two drift apart
             let (mx, my) = std::mem::take(&mut self.mouse);
-            // C held zooms 3x, eased over about 0.1 s; the mouse turns as much slower
-            let want = if self.zoomed { ZOOM } else { 1.0 };
+            // C held zooms 3x, eased over about 0.1 s, the telescope as far as it is set (put away, it is let go);
+            // the mouse turns as much slower
+            // (and when a menu opens: the button's release goes to the menu, bugs' review)
+            self.looking &= self.telescope_in_hand() && self.menu.is_none();
+            let want = if self.looking { self.glass } else if self.zoomed { ZOOM } else { 1.0 };
             self.zoom += (want - self.zoom) * (1.0 - (-dt / 0.04).exp());
-            // zoomed, the mouse turns as much slower, times the settings' own factor for it
-            let zs = 1.0 + (self.settings.get(S::ZoomSens) - 1.0) * (self.zoom - 1.0) / (ZOOM - 1.0);
+            // zoomed, the mouse turns as much slower, times the settings' own factor for it (C's at the most)
+            let zs = 1.0 + (self.settings.get(S::ZoomSens) - 1.0) * ((self.zoom - 1.0) / (ZOOM - 1.0)).min(1.0);
             // (and the telescope's zoom: the view pans around the point at its speed)
             let sens = 0.0025 * self.settings.get(S::Sensitivity) * zs / (self.zoom * self.scope.map_or(1.0, |s| s.zoom));
             let my = if self.settings.on(S::InvertY) { -my } else { my };
@@ -618,11 +621,7 @@ impl App {
                 // rings higher the stronger the best band; the way to the strongest body ends the line and shows
                 // on the compass for `PROSPECT_WAY_S` (ADR 0242)
                 Recv::Msg(ToClient::Prospect(v, way)) => {
-                    let line = if v.is_empty() { "the rock rings empty".to_string() } else { v.iter().map(|(e, b)| format!("{e}: {}", engine::ore::BANDS.get(*b as usize).unwrap_or(&"?"))).collect::<Vec<_>>().join(", ") };
-                    let line = match way {
-                        Some(b) => format!("{line}  -> {}", b.text()),
-                        None => line,
-                    };
+                    let line = prospect_line(&v, way);
                     self.prospect_way = way.and_then(|b| b.deg()).map(|d| (d, self.start.elapsed().as_secs_f64() + crate::play::PROSPECT_WAY_S));
                     let pitch = v.first().map_or(0.85, |(_, b)| 1.0 + 0.12 * (*b as f32 + 1.0));
                     self.audio.play("knap", Some(self.struck_at), 1.0, pitch, false);
@@ -640,6 +639,8 @@ impl App {
                         self.chest = Some((at, slots));
                     }
                 }
+                // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
+                Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),
                 Recv::Msg(ToClient::Marks { death, home }) => self.marks = crate::nav::game_marks(&self.world, death, home),
                 // every entry is readable from the start (draft ADR journal-open): what the server says it knows changes nothing
                 Recv::Msg(ToClient::Journal(_)) => {}
@@ -1388,7 +1389,7 @@ impl App {
         // the models (ADR 0047): the watcher's newest, then this frame's pieces (timed under "table")
         self.models.take(&gpu.queue, &gpu.mquads);
         // (a spectator has no hand: it holds and strikes nothing, ADR 0202)
-        let hand = (hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && !self.spectator && !self.third() && self.scope.is_none())
+        let hand = (hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && !self.spectator && !self.third() && self.scope.is_none() && !self.looking)
             .then(|| self.inv.get(self.slot).copied().flatten().map(|s| engine::items::ITEMS.name(s.item).to_string()));
         let swing = engine::hand::HAND.curve(self.start.elapsed().as_secs_f64() - self.dip.tween.start);
         let now = Instant::now();
@@ -2316,8 +2317,44 @@ pub(crate) fn aurora_seen(planes: &[Vec4; 6], ctr: Vec3, rot: [Vec3; 3], sun: Ve
     false
 }
 
+/// A prospecting strike's answer in plain words (bugs/2026-11-30_20-29-17: "coal: strong -> NW, level" was unclear):
+/// each ore by how near its body is (the band is a distance, `ore::band`), then the way to the nearest.
+pub(crate) fn prospect_line(v: &[(String, u8)], way: Option<engine::ore::Bearing>) -> String {
+    if v.is_empty() {
+        return "Prospecting: no ore within reach of this rock".to_string();
+    }
+    let near = ["far off", "a way off", "close", "very close"];
+    let ores: Vec<String> = v.iter().map(|(e, b)| format!("{e} {}", near.get(*b as usize).unwrap_or(&"?"))).collect();
+    let mut line = format!("Prospecting: {}", ores.join(", "));
+    if let Some(b) = way {
+        let words = |w: &str| match w {
+            "N" => "north", "NE" => "north-east", "E" => "east", "SE" => "south-east",
+            "S" => "south", "SW" => "south-west", "W" => "west", "NW" => "north-west",
+            "down" => "deeper down", "up" => "higher up", "level" => "at this depth",
+            "below" => "straight below", "above" => "straight above", w => w,
+        }
+        .to_string();
+        let t = b.text();
+        let mut parts = t.split(", ").map(words);
+        let dir = parts.next().unwrap_or_default();
+        let dir = if b.ways > 0 { format!("to the {dir}") } else { dir };
+        let rest: Vec<String> = parts.collect();
+        line += &format!(". Nearest, {}: {dir}{}", v[0].0, rest.iter().map(|r| format!(", {r}")).collect::<String>());
+    }
+    line
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_prospect_reads_in_plain_words() {
+        use engine::ore::Bearing;
+        let v = vec![("coal".to_string(), 2u8), ("copper".to_string(), 0)];
+        assert_eq!(super::prospect_line(&v, Some(Bearing { ways: 8, sector: 7, tilt: Some(0) })), "Prospecting: coal close, copper far off. Nearest, coal: to the north-west, at this depth");
+        assert_eq!(super::prospect_line(&v[..1], Some(Bearing { ways: 0, sector: 0, tilt: Some(-1) })), "Prospecting: coal close. Nearest, coal: straight below");
+        assert_eq!(super::prospect_line(&[], None), "Prospecting: no ore within reach of this rock");
+    }
+
     use super::*;
 
     /// The in-view test never hides an aurora that a dense sampling of the band finds on screen, over the
@@ -2496,6 +2533,25 @@ mod tests {
         assert_eq!(fog_numbers(1, 0.9, 1.0, 1.0, 120.0, None).unwrap()[2][0], 120.0, "the mist lies on the ground");
         let every = |r| fog_numbers(2, 0.9, 1.0, 1.0, 0.0, r).unwrap()[2][1];
         assert_eq!((every(None), every(Some("all")), every(Some("2")), every(Some("9"))), (FOG_RAY_EVERY, 1.0, 2.0, 4.0), "the shadow rays' spacing");
+    }
+
+    /// A pile lying on the ground is aimed at (bugs/2026-11-30_19-15-13): the ray through its cell's foot finds it.
+    #[test]
+    fn a_pile_on_the_ground_is_aimed_at() {
+        let w = World::new(256, 32, 1);
+        let feet = w.bodies[0].centre + w.bodies[0].spawn_point();
+        let up = phys::up(&w, feet);
+        let b = w.block_at(feet + up * 0.1);
+        let c = w.block_centre(b);
+        let side = up.any_orthonormal_vector();
+        let eye = c + up * 1.2 + side * 1.5;
+        let fwd = ((c - up * 0.35) - eye).normalize();
+        let stick = engine::items::Stack::new(engine::items::ITEMS.named("stick").unwrap(), 2);
+        let mut piles = std::collections::HashMap::new();
+        assert_eq!(crate::play::pile_aimed(&w, &piles, eye, fwd), None);
+        piles.insert(b, vec![Some(stick)]);
+        assert_eq!(crate::play::pile_aimed(&w, &piles, eye, fwd), Some((b, stick)));
+        assert_eq!(crate::play::pile_aimed(&w, &piles, eye, -fwd), None, "looking away");
     }
 
     #[test]

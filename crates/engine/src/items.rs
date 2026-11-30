@@ -608,7 +608,11 @@ pub fn shift(a: &mut [Slot], i: usize, b: Option<&mut [Slot]>, j: usize, n: u16)
 /// pack's open rows (not the hotbar): stacks of one item merged, then laid from the first row on in the item
 /// list's order (`ItemDefs::all`), the fuller stack first. Plain moves (`rule`), so the server keeps them as any.
 pub fn sort_moves(slots: &[Slot]) -> Vec<(usize, usize, u16)> {
-    let pack: Vec<usize> = (ROWS_AT..open(slots).min(APE_SLOTS).min(slots.len())).collect();
+    sort_moves_in(slots, (ROWS_AT..open(slots).min(APE_SLOTS).min(slots.len())).collect())
+}
+
+/// Sort's moves within the slots `pack` of `slots` (the pack's open rows, or a chest's every slot).
+pub fn sort_moves_in(slots: &[Slot], pack: Vec<usize>) -> Vec<(usize, usize, u16)> {
     let (mut s, mut moves) = (slots.to_vec(), Vec::new());
     // merge: each stack onto an earlier one of the same item with room
     for (a, &j) in pack.iter().enumerate() {
@@ -1040,6 +1044,25 @@ mod tests {
         assert_eq!(&s[ROWS_AT..ROWS_AT + 3], &[Some(Stack::new(first, 7)), Some(Stack::new(second, 14)), None], "merged, in order");
         assert!(s[ROWS_AT + 3..APE_SLOTS].iter().all(Option::is_none));
         assert!(sort_moves(&s).is_empty(), "sorted already: nothing to move");
+    }
+
+    /// A chest sorts as the pack does, all its slots (bugs/2026-11-30_20-24-43).
+    #[test]
+    fn a_chest_sorts_all_its_slots() {
+        use super::*;
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let (flint, stick) = (id("flint"), id("stick"));
+        let rank = |i: u16| ITEMS.all().position(|j| j == i).unwrap();
+        let (first, second) = if rank(flint) < rank(stick) { (flint, stick) } else { (stick, flint) };
+        let mut c: Vec<Slot> = vec![None; CHEST_SLOTS];
+        c[0] = Some(Stack::new(second, 3));
+        c[5] = Some(Stack::new(first, 2));
+        c[17] = Some(Stack::new(second, 4));
+        let moves = sort_moves_in(&c, (0..CHEST_SLOTS).collect());
+        for (a, b, n) in moves {
+            assert!(shift(&mut c, a, None, b, n), "{a} {b} {n}");
+        }
+        assert_eq!(&c[..3], &[Some(Stack::new(first, 2)), Some(Stack::new(second, 7)), None]);
     }
 
     #[test]
