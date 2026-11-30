@@ -746,6 +746,10 @@ fn swim(world: &World, a: &mut Animal, kind: &Kind, dt: f64, tick: u64) {
         // the shore between two looks ahead: it holds
         to = want;
     }
+    if phys::blocked(world, to) {
+        // its box is wider than its column: a higher bed beside it holds it where it is
+        to = a.p.pos;
+    }
     a.p.vel = (to - a.p.pos) / dt;
     (a.p.pos, a.p.up, a.p.on_ground) = (to, d, false);
     if speed > 0.0 {
@@ -1488,6 +1492,57 @@ mod tests {
         // one asked for on land is refused, one in deep water is made
         assert_eq!(h.add(&w, "fish", (spawn(&w) - b.centre).normalize(), DVec3::X, 1200), None);
         assert!(h.add(&w, "fish", spots[0], DVec3::X, 1200).is_some());
+    }
+
+    /// A fish easing to its depth beside a higher bed in the next column never ends inside it (the soak, seed 7: a
+    /// fish sank into the next column's gabbro, its box wider than its own column's water).
+    #[test]
+    fn a_fish_never_swims_into_the_bed_beside_it() {
+        let mut w = world();
+        let h = herds();
+        let fish = h.kinds.iter().position(|k| k.name == "fish").unwrap();
+        let b = w.bodies[0].clone();
+        let stone = crate::blocks::BLOCKS.id("stone");
+        let mut tried = 0;
+        for d in deep(&w) {
+            let want = swim_spot(&w, d).unwrap();
+            if ground_at(&w, d).1 < 2.5 {
+                continue;
+            }
+            // the eight columns around raised to just over the fish's depth
+            let side = d.any_orthonormal_vector();
+            let r_want = (want - b.centre).length();
+            let mut top = 0.0f64;
+            for k in 0..8 {
+                let a = k as f64 * std::f64::consts::FRAC_PI_4;
+                let s = side * a.cos() + d.cross(side) * a.sin();
+                let mut c = w.air_over_ground(0, (want + s * 1.0 - b.centre).normalize());
+                while b.layer_r(c.pos.z as f64) < r_want {
+                    w.set_block(c, stone);
+                    c.pos.z += 1;
+                }
+                top = top.max(b.layer_r(c.pos.z as f64));
+            }
+            // a start just over the raised bed, free, whose sink to the fish's depth would put its box in the bed
+            let starts = (0..40).flat_map(|k| {
+                let a = k as f64 * 0.157;
+                let s = side * a.cos() + d.cross(side) * a.sin();
+                (0..10).map(move |t| (s * (0.2 + t as f64 * 0.04), s))
+            });
+            let Some(p0) = starts.map(|(o, _)| (b.centre + d * (top + 0.05) + o, o)).find(|&(p, o)| !phys::blocked(&w, p) && phys::blocked(&w, want + o) && swim_spot(&w, (p - b.centre).normalize()).is_some_and(|q| ((q - b.centre).length() - r_want).abs() < 0.01)).map(|x| x.0) else {
+                continue;
+            };
+            tried += 1;
+            let mut a = Animal { id: 0, kind: fish as u16, p: Player::at(p0, side), mind: Mind::Stand, until: u64::MAX, go: side, call: 0 };
+            for t in 0..100 {
+                swim(&w, &mut a, &h.kinds[fish], 0.05, t);
+                assert!(!phys::inside(&w, &a.p), "the fish at {:?} is inside the bed after {t} ticks", a.p.pos);
+            }
+            if tried >= 3 {
+                break;
+            }
+        }
+        assert!(tried > 0, "a deep spot with a start beside the raised bed");
     }
 
     /// A water herd names no biomes and a creature that swims; a land herd one that does not.
