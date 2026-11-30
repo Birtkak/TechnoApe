@@ -58,6 +58,8 @@ const WIN_W: f32 = 680.0;
 const WIN_H: f32 = 640.0;
 /// The small text of the window's tabs, pages and Back.
 const CARD_PX: f32 = hud::SMALL;
+/// The Sort button's name.
+const SORT: &str = "Sort";
 const TEXT_LH: f32 = 18.0;
 /// A block window: the room between its own part's inset and the player's slots under it.
 const OWN_GAP: f32 = 12.0;
@@ -141,6 +143,8 @@ pub(crate) struct Layout {
     /// are spots of `Holder::Furnace`, the output's at `out`).
     pub heat: [f32; 4],
     pub casts: Vec<[f32; 4]>,
+    /// The Sort button at the right end of the pack's heading (the developer, 2026-11-30); none in creative.
+    pub sort: [f32; 4],
     /// UI pixels a pixel of this layout: below 1 where the window would not fit the UI, so the whole screen is
     /// drawn smaller (every part above is in the layout's pixels; the pointer is divided by it).
     pub k: f32,
@@ -283,6 +287,10 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     if screen != Screen::Creative {
         for k in 0..open.saturating_sub(items::ROWS_AT) {
             l.spots.push((Holder::Ape, (items::ROWS_AT + k) as u16, [l.rows[0] + (k % COLS) as f32 * step, l.rows[1] + (k / COLS) as f32 * step, SIZE, SIZE]));
+        }
+        if open > items::ROWS_AT {
+            let w = SORT.len() as f32 * hud::ADV * CARD_PX + 16.0;
+            l.sort = [l.rows[0] + l.rows[2] - w, l.rows[1] - HEAD, w, 20.0];
         }
     }
     // the item list (JEI's ingredient list): the title with the pages' arrows at its right, the items, the search
@@ -1181,6 +1189,14 @@ impl App {
         self.open_block().is_some_and(|b| BLOCKS.get(self.world.block(b)).is_none_or(|d| d.window.is_none()) || self.world.block_centre(b).distance(self.me.pos) > items::BENCH_REACH)
     }
 
+    /// Sort (button or key, the developer 2026-11-30): the pack's rows merged and laid in the item list's order
+    /// by plain moves (`items::sort_moves`), the hotbar as it was.
+    pub(crate) fn sort_pack(&mut self) {
+        for (a, b, n) in items::sort_moves(&self.inv) {
+            self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
+        }
+    }
+
     /// Fill by script (`acts` fill): the window's first row in view.
     pub(crate) fn fill(&mut self) {
         let l = self.inv_layout();
@@ -1278,7 +1294,7 @@ impl App {
             let parts = self.win_slots(&l).into_iter().map(|s| s.0).chain(l.win_tabs).chain(back).chain([l.win_close]).chain(l.cat_tabs.iter().copied()).chain(pages).chain(fills);
             return parts.chain(docks).filter(|b| b[2] > 0.0).find(|b| inside(*b, p));
         }
-        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out]).chain(l.tabs.iter().copied()).chain(l.casts.iter().copied());
+        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort]).chain(l.tabs.iter().copied()).chain(l.casts.iter().copied());
         parts.filter(|b| b[2] > 0.0).find(|b| inside(*b, p))
     }
 
@@ -1476,6 +1492,10 @@ impl App {
         }
         if self.crafting() {
             self.inv_tab = 0;
+            if inside(l.sort, p) && self.lifted.is_none() {
+                self.audio.play("ui.tick", None, 1.0, 1.0, false);
+                return self.sort_pack();
+            }
             // a furnace's cast: chosen, or (clicked again) none
             if let (Some(k), Some((b, f)), Some((_, casts))) = (l.casts.iter().position(|c| inside(*c, p)), self.furnace.as_ref(), self.furnace_def()) {
                 let name = casts[k].name.clone();
@@ -1782,6 +1802,9 @@ impl App {
                 }
             }
             rule(p, l.hot[0], l.hot[1], "Hotbar", l.hot[0] + l.hot[2]);
+            if l.sort[2] > 0.0 {
+                button(p, l.sort, SORT, false, [1.0; 4], pointer);
+            }
             if l.own[2] > 0.0 {
                 p.rect(l.own[0], l.own[1], l.own[2], l.own[3], INSET, 0);
                 edge(p, l.own, [CYAN[0], CYAN[1], CYAN[2], 0.18]);
@@ -2446,6 +2469,7 @@ pub(crate) fn inv_key_acts(code: winit::keyboard::KeyCode, text: Option<&str>, f
             Act::Recipes => Some("recipes".to_string()),
             Act::Uses => Some("uses".to_string()),
             Act::Favourite => Some("favourite".to_string()),
+            Act::Sort => Some("sort".to_string()),
             _ => None,
         }).collect(),
     }
@@ -2459,6 +2483,7 @@ fn the_search_takes_the_keys_only_while_focused_and_r_u_a_act_otherwise() {
     assert_eq!(inv_key_acts(K::KeyR, Some("r"), false, false, false, &[Act::Recipes]), ["recipes"]);
     assert_eq!(inv_key_acts(K::KeyU, Some("u"), false, true, false, &[Act::Uses]), ["uses"]);
     assert_eq!(inv_key_acts(K::KeyA, Some("a"), false, false, false, &[Act::Left, Act::Favourite]), ["favourite"]);
+    assert_eq!(inv_key_acts(K::KeyS, Some("s"), false, false, false, &[Act::Back, Act::Sort]), ["sort"]);
     assert!(inv_key_acts(K::KeyR, Some("r"), false, false, true, &[Act::Recipes]).is_empty(), "held: no repeat");
     // focused: they type
     assert_eq!(inv_key_acts(K::KeyR, Some("r"), true, false, false, &[Act::Recipes]), ["type:r"]);

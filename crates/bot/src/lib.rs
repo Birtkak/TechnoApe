@@ -13,6 +13,7 @@
 //!   slots               report every slot held  move a b n         n from slot a to slot b
 //!   drop a n            throw n from slot a     take dx dy dz k a n  n from slot k of the pile there to a
 //!   put a dx dy dz k n  n from slot a to slot k of the pile there  grab item a n  creative's grid: n into a
+//!   sort                the pack's rows merged and in the item list's order, as the inventory's Sort
 //! Tools (ADR 0110): `hold k` takes hotbar slot k in hand (a survival dig uses its tool); `strike dx dy dz` strikes
 //! what is in hand on that block (the place button: a light with the bow drill, a till with a hoe). `slots` gives a tool's digs left too.
 //! Prospecting (ADR 0138): `prospect dx dy dz` strikes the prospecting tool in hand on
@@ -59,6 +60,8 @@ pub enum Cmd {
     /// creative's grid (an item by name).
     Slots,
     Shift(u16, u16, u16),
+    /// Sort the pack's rows as the inventory's Sort does (`items::sort_moves`).
+    Sort,
     Drop(u16, u16),
     Take(DVec3, u16, u16, u16),
     Put(u16, DVec3, u16, u16),
@@ -112,6 +115,7 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
         "say" => Cmd::Say(w[1..].join(" ")),
         "slots" => Cmd::Slots,
         "move" => Cmd::Shift(num(1)? as u16, num(2)? as u16, num(3)? as u16),
+        "sort" => Cmd::Sort,
         "drop" => Cmd::Drop(num(1)? as u16, num(2)? as u16),
         "take" => Cmd::Take(v()?, num(4)? as u16, num(5)? as u16, num(6)? as u16),
         "put" => Cmd::Put(num(1)? as u16, DVec3::new(num(2)?, num(3)?, num(4)?), num(5)? as u16, num(6)? as u16),
@@ -663,6 +667,12 @@ impl Bot {
                 self.seq += 1;
                 self.link.send(ToServer::Items { seq: self.seq, from, to, n });
             }
+            Cmd::Sort => {
+                for (a, b, n) in engine::items::sort_moves(&self.slots) {
+                    self.seq += 1;
+                    self.link.send(ToServer::Items { seq: self.seq, from: (Holder::Ape, a as u16), to: (Holder::Ape, b as u16), n });
+                }
+            }
             Cmd::Quit => {}
         }
         None
@@ -824,6 +834,7 @@ mod tests {
         assert_eq!(items[3], Cmd::Take(DVec3::new(0.0, -0.5, 1.0), 2, 5, 6));
         assert_eq!(items[5], Cmd::Grab(engine::blocks::BLOCKS.id("blue lamp"), 2, 64));
         assert!(parse("grab nothing 1 2").is_err());
+        assert_eq!(parse("sort"), Ok(Some(Cmd::Sort)));
         assert!(parse("fly 1 2 3").is_err());
         assert_eq!((parse("sprint on"), parse("sprint off")), (Ok(Some(Cmd::Sprint(true))), Ok(Some(Cmd::Sprint(false)))));
         assert!(parse("sprint").is_err());

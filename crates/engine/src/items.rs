@@ -604,6 +604,44 @@ pub fn shift(a: &mut [Slot], i: usize, b: Option<&mut [Slot]>, j: usize, n: u16)
     }
 }
 
+/// Sort (the developer, 2026-11-30): the moves, (from, to, n) within the ape's slots in order, that tidy the
+/// pack's open rows (not the hotbar): stacks of one item merged, then laid from the first row on in the item
+/// list's order (`ItemDefs::all`), the fuller stack first. Plain moves (`rule`), so the server keeps them as any.
+pub fn sort_moves(slots: &[Slot]) -> Vec<(usize, usize, u16)> {
+    let pack: Vec<usize> = (ROWS_AT..open(slots).min(APE_SLOTS).min(slots.len())).collect();
+    let (mut s, mut moves) = (slots.to_vec(), Vec::new());
+    // merge: each stack onto an earlier one of the same item with room
+    for (a, &j) in pack.iter().enumerate() {
+        for &i in &pack[..a] {
+            let Some(f) = s[j] else { break };
+            if s[i].is_some_and(|t| t.item == f.item && t.payload == f.payload && t.n < ITEMS.stack(t.item)) {
+                let n = f.n.min(ITEMS.stack(f.item) - s[i].unwrap().n);
+                if shift(&mut s, j, None, i, n) {
+                    moves.push((j, i, n));
+                }
+            }
+        }
+    }
+    // order: what each slot should hold, then the stack that should be at a slot brought there (a swap, or a
+    // move into the empty one)
+    let rank: std::collections::HashMap<u16, usize> = ITEMS.all().enumerate().map(|(k, i)| (i, k)).collect();
+    let mut want: Vec<Stack> = pack.iter().filter_map(|&k| s[k]).collect();
+    want.sort_by_key(|t| (rank.get(&t.item).copied().unwrap_or(usize::MAX), t.item, t.payload, std::cmp::Reverse(t.n)));
+    for (a, &p) in pack.iter().enumerate() {
+        let w = want.get(a).copied();
+        if s[p] == w {
+            continue;
+        }
+        let Some(w) = w else { break };
+        let Some(&q) = pack[a + 1..].iter().find(|&&q| s[q] == Some(w)) else { break };
+        if !shift(&mut s, q, None, p, w.n) || s[p] != Some(w) {
+            break;
+        }
+        moves.push((q, p, w.n));
+    }
+    moves
+}
+
 /// An old save's counts of each block (before slots, ADR 0014) as stacks in block id order: the server puts
 /// them into the slots and lays what does not fit at the player's feet.
 pub fn from_counts(counts: &[(u16, u32)]) -> Vec<Slot> {
@@ -903,4 +941,30 @@ mod tests {
         let want = if d < st { vec![Stack::new(d, 3), Stack::new(st, 64), Stack::new(st, 6)] } else { vec![Stack::new(st, 64), Stack::new(st, 6), Stack::new(d, 3)] };
         assert_eq!(s, want.into_iter().map(Some).collect::<Vec<_>>());
     }
+    #[test]
+    fn sort_merges_the_pack_and_lays_it_in_the_lists_order_leaving_the_hotbar() {
+        use super::*;
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let (flint, stick) = (id("flint"), id("stick"));
+        let rank = |i: u16| ITEMS.all().position(|j| j == i).unwrap();
+        let (first, second) = if rank(flint) < rank(stick) { (flint, stick) } else { (stick, flint) };
+        let mut s = ape();
+        s[2] = Some(Stack::new(second, 3));
+        s[ROWS_AT + 1] = Some(Stack::new(second, 10));
+        s[ROWS_AT + 4] = Some(Stack::new(first, 2));
+        s[ROWS_AT + 9] = Some(Stack::new(second, 4));
+        s[ROWS_AT + 17] = Some(Stack::new(first, 5));
+        let before = (count(&s, first), count(&s, second));
+        let moves = sort_moves(&s);
+        assert!(!moves.is_empty(), "an untidy pack moves");
+        for (a, b, n) in moves {
+            assert!(shift(&mut s, a, None, b, n) && ape_fits(&s), "each move is a plain one: {a} {b} {n}");
+        }
+        assert_eq!((count(&s, first), count(&s, second)), before, "nothing made or lost");
+        assert_eq!(s[2], Some(Stack::new(second, 3)), "the hotbar is not the pack's");
+        assert_eq!(&s[ROWS_AT..ROWS_AT + 3], &[Some(Stack::new(first, 7)), Some(Stack::new(second, 14)), None], "merged, in order");
+        assert!(s[ROWS_AT + 3..APE_SLOTS].iter().all(Option::is_none));
+        assert!(sort_moves(&s).is_empty(), "sorted already: nothing to move");
+    }
+
 }
