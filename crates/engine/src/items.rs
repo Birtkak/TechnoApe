@@ -663,6 +663,46 @@ pub fn stack_moves(ape: &[Slot], into: &[Slot]) -> Vec<(usize, usize, u16)> {
     moves
 }
 
+/// A drag with a lifted stack over slots (the developer, 2026-11-30): how many of `held` (n of them lifted) each
+/// of `over` gets, in order. Left (`one` false) spreads them evenly, the rest kept lifted; right gives one each
+/// while they last. A slot of another item gets none, and none past its room.
+pub fn spread(held: Stack, n: u16, over: &[Slot], one: bool) -> Vec<u16> {
+    let max = ITEMS.stack(held.item);
+    let room = |t: &Slot| match t {
+        None => max,
+        Some(t) if t.item == held.item && t.payload == held.payload => max.saturating_sub(t.n),
+        Some(_) => 0,
+    };
+    let takers = over.iter().filter(|t| room(t) > 0).count() as u16;
+    let each = if one || takers == 0 { 1 } else { (n / takers).max(1) };
+    let mut left = n;
+    over.iter()
+        .map(|t| {
+            let k = each.min(room(t)).min(left);
+            left -= k;
+            k
+        })
+        .collect()
+}
+
+/// Double-click (the developer, 2026-11-30): the moves, (from, to, n), that gather into slot `at` every other
+/// stack of its item from the ape's usable slots, up to a full stack; the fullest last, so small ones go first.
+pub fn gather_moves(slots: &[Slot], at: usize) -> Vec<(usize, usize, u16)> {
+    let Some(st) = slots.get(at).copied().flatten() else { return Vec::new() };
+    let mut from: Vec<usize> = usable(slots).filter(|&k| k != at && slots[k].is_some_and(|t| t.item == st.item && t.payload == st.payload)).collect();
+    from.sort_by_key(|&k| slots[k].map_or(0, |t| t.n));
+    let (mut want, mut moves) = (ITEMS.stack(st.item).saturating_sub(st.n), Vec::new());
+    for k in from {
+        let n = slots[k].map_or(0, |t| t.n).min(want);
+        if n == 0 {
+            break;
+        }
+        moves.push((k, at, n));
+        want -= n;
+    }
+    moves
+}
+
 /// An old save's counts of each block (before slots, ADR 0014) as stacks in block id order: the server puts
 /// them into the slots and lays what does not fit at the player's feet.
 pub fn from_counts(counts: &[(u16, u32)]) -> Vec<Slot> {
@@ -1009,6 +1049,43 @@ mod tests {
         assert_eq!(chest[7].map(|t| t.n), Some(ITEMS.stack(stick)), "onto its stack first");
         assert_eq!(count(&chest, stick), ITEMS.stack(stick) as u32 * 2 - 1, "the rest into an empty slot");
         assert_eq!(count(&chest, fibre), 0);
+    }
+
+    #[test]
+    fn a_drag_spreads_a_lifted_stack_evenly_or_one_each() {
+        use super::*;
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let (flint, stick) = (Stack::new(id("flint"), 1), Stack::new(id("stick"), 1));
+        let max = ITEMS.stack(flint.item);
+        let over = [None, Some(Stack::new(flint.item, max - 1)), Some(stick), None, None];
+        // 10 over five: the stick's slot none, the near-full one its room, the empties 10 / 4 each
+        assert_eq!(spread(flint, 10, &over, false), vec![2, 1, 0, 2, 2]);
+        // right: one each while they last
+        assert_eq!(spread(flint, 10, &over, true), vec![1, 1, 0, 1, 1]);
+        assert_eq!(spread(flint, 2, &over, true), vec![1, 1, 0, 0, 0]);
+        // fewer than the slots: one each to the first
+        assert_eq!(spread(flint, 2, &[None, None, None], false), vec![1, 1, 0]);
+    }
+
+    #[test]
+    fn a_double_click_gathers_the_item_up_to_a_full_stack() {
+        use super::*;
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let flint = id("flint");
+        let max = ITEMS.stack(flint);
+        let mut s = ape();
+        s[ROWS_AT + 2] = Some(Stack::new(flint, 3));
+        s[1] = Some(Stack::new(flint, max - 2));
+        s[ROWS_AT + 7] = Some(Stack::new(flint, 1));
+        s[ROWS_AT + 9] = Some(Stack::new(id("stick"), 2));
+        s[CRAFT_AT] = Some(Stack::new(flint, 5));
+        for (a, b, n) in gather_moves(&s, ROWS_AT + 2) {
+            assert_eq!(b, ROWS_AT + 2);
+            assert!(shift(&mut s, a, None, b, n), "a plain move: {a} {b} {n}");
+        }
+        assert_eq!(s[ROWS_AT + 2], Some(Stack::new(flint, max)), "full");
+        assert_eq!((s[ROWS_AT + 7], s[1].map(|t| t.n)), (None, Some(max - 2 - (max - 4))), "the small one first, then from the big one");
+        assert_eq!(s[CRAFT_AT], Some(Stack::new(flint, 5)), "the grid is not gathered from");
     }
 
 }

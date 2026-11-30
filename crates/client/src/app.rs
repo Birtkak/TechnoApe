@@ -234,6 +234,11 @@ pub(crate) struct App {
     /// The inventory screen (ADR 0075): the stack lifted (holder, slot, how many), creative's tab, search and
     /// scroll, and whether shift is held.
     pub(crate) lifted: Option<(engine::items::Holder, u16, u16)>,
+    /// A press with a stack lifted, held: the right button's, and the slots the pointer went over since, the first
+    /// the one pressed on (2026-11-30: a drag spreads, a release on that one slot puts as a click did).
+    pub(crate) inv_drag: Option<(bool, Vec<(engine::items::Holder, u16)>)>,
+    /// The slot a stack was last lifted from and when, for a double-click's gather.
+    pub(crate) lift_at: Option<(engine::items::Holder, u16, std::time::Instant)>,
     pub(crate) inv_tab: usize,
     pub(crate) inv_query: String,
     pub(crate) inv_scroll: usize,

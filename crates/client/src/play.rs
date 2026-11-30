@@ -886,8 +886,8 @@ impl App {
                 }
             }
             "pick" if self.menu.is_none() => self.pick_block(),
-            "sclick" if self.menu == Some(Menu::Inventory) => self.inv_click(false, true),
-            "rclick" if self.menu == Some(Menu::Inventory) => self.inv_click(true, false),
+            "sclick" if self.menu == Some(Menu::Inventory) => self.inv_tap(false, true),
+            "rclick" if self.menu == Some(Menu::Inventory) => self.inv_tap(true, false),
             // the recipe viewer by script (ADR 0140, JEI's since 2026-11-26): view:<item> shows its recipes,
             // uses:<item> its uses, turn:1 / turn:-1 the next card or the one before, viewback goes back; fill presses Fill
             a if (a.starts_with("view:") || a.starts_with("uses:")) && self.menu == Some(Menu::Inventory) => {
@@ -912,6 +912,17 @@ impl App {
             }
             "fill" if self.menu == Some(Menu::Inventory) => self.fill(),
             "sort" if self.menu == Some(Menu::Inventory) => self.sort_pack(),
+            // a held press by script (2026-11-30): point_slot:k puts the pointer on the ape's slot k (a held press
+            // drags over it), press presses the left button there, rpress the right, release lets go
+            a if a.starts_with("point_slot:") && self.menu == Some(Menu::Inventory) => {
+                let l = self.inv_layout();
+                if let Some(b) = a[11..].parse::<u16>().ok().and_then(|k| l.spots.iter().find(|s| (s.0, s.1) == (engine::items::Holder::Ape, k))) {
+                    self.pointer = ((b.2[0] + 8.0) * l.k, (b.2[1] + 8.0) * l.k);
+                    self.inv_drag_over();
+                }
+            }
+            "press" | "rpress" if self.menu == Some(Menu::Inventory) => self.inv_click(a == "rpress", false),
+            "release" => self.inv_release(),
             "stack" if self.menu == Some(Menu::Inventory) => self.quick_stack(),
             // a furnace by script (ADR 0141): sslot:k shift-clicks the ape's slot k (into the furnace open),
             // cast:<name> chooses its cast as a click on it does
@@ -919,7 +930,7 @@ impl App {
                 let l = self.inv_layout();
                 if let Some(b) = a[6..].parse::<u16>().ok().and_then(|k| l.spots.iter().find(|s| (s.0, s.1) == (engine::items::Holder::Ape, k))) {
                     self.pointer = ((b.2[0] + 8.0) * l.k, (b.2[1] + 8.0) * l.k);
-                    self.inv_click(false, true);
+                    self.inv_tap(false, true);
                 }
             }
             a if a.starts_with("cast:") => {
@@ -1011,6 +1022,7 @@ impl App {
             // lclick: a left click at the pointer in the menu, let go at once (a slider jumps there)
             "lclick" => {
                 self.menu_click(false);
+                self.inv_release();
                 if self.drag.take().is_some() | std::mem::take(&mut self.dock_drag) {
                     self.save_settings();
                 }

@@ -60,6 +60,8 @@ const WIN_H: f32 = 640.0;
 const CARD_PX: f32 = hud::SMALL;
 /// The Sort button's name.
 const SORT: &str = "Sort";
+/// Two clicks on a slot this close (s) are a double-click.
+const DOUBLE_S: f32 = 0.35;
 /// A chest's quick-stack button's name.
 const STACK: &str = "Stack";
 const TEXT_LH: f32 = 18.0;
@@ -1219,6 +1221,46 @@ impl App {
         }
     }
 
+    /// A click let go at once (acts' `lclick`, `rclick`, `sclick`): the press, then its release.
+    pub(crate) fn inv_tap(&mut self, right: bool, shift: bool) {
+        self.inv_click(right, shift);
+        self.inv_release();
+    }
+
+    /// The pointer moved with a press held over a slot (`inv_drag`): a slot of the ape, a pile, a chest or a
+    /// furnace it goes over joins the drag (not creative's grid, nor where the stack was lifted from).
+    pub(crate) fn inv_drag_over(&mut self) {
+        let (Some((_, over)), Some((fh, fi, _))) = (&self.inv_drag, self.lifted) else { return };
+        let l = self.inv_layout();
+        let p = self.inv_pointer(&l);
+        let Some(&(h, i, _)) = l.spots.iter().find(|s| inside(s.2, p)) else { return };
+        if h != Holder::Grid && (h, i) != (fh, fi) && !over.contains(&(h, i)) {
+            self.inv_drag.as_mut().unwrap().1.push((h, i));
+        }
+    }
+
+    /// The press held with a stack lifted let go (2026-11-30): on the one slot pressed, it puts as a click did
+    /// (all, or one with the right button); dragged over more, the left button spreads the stack evenly over them
+    /// and the right gives one each (`items::spread`), what is left kept lifted.
+    pub(crate) fn inv_release(&mut self) {
+        let Some((right, over)) = self.inv_drag.take() else { return };
+        let Some((fh, fi, n)) = self.lifted else { return };
+        if let [to] = over[..] {
+            self.put_items((fh, fi), to, if right { 1 } else { n });
+            self.lifted = (right && n > 1).then_some((fh, fi, n - 1));
+            return;
+        }
+        let Some(held) = self.slot_at(fh, fi) else { return };
+        let into: Vec<Slot> = over.iter().map(|&(h, i)| self.slot_at(h, i)).collect();
+        let mut sent = 0;
+        for (&to, k) in over.iter().zip(items::spread(held, n, &into, right)).filter(|v| v.1 > 0) {
+            self.send_items((fh, fi), to, k);
+            sent += k;
+        }
+        self.audio.play("ui.put", None, 1.0, 1.0, false);
+        self.lifted = (n > sent).then_some((fh, fi, n - sent));
+    }
+
     /// Fill by script (`acts` fill): the window's first row in view.
     pub(crate) fn fill(&mut self) {
         let l = self.inv_layout();
@@ -1440,7 +1482,7 @@ impl App {
     }
 
     /// A click at the pointer on the screen: `right` the right button, `shift` with shift held.
-    /// shortcut: no drag that spreads a stack, no number keys sending to a hotbar slot, the pack's rows not
+    /// shortcut: no number keys sending to a hotbar slot, the pack's rows not
     /// drawn as that pack, no container beside the slots; items.md "The screen", when players miss them.
     pub(crate) fn inv_click(&mut self, right: bool, shift: bool) {
         let l = self.inv_layout();
@@ -1550,14 +1592,21 @@ impl App {
                 } else {
                     let n = if h == Holder::Grid && right { 1 } else if right { st.n.div_ceil(2) } else { st.n };
                     self.lifted = Some((h, i, n));
+                    self.lift_at = Some((h, i, std::time::Instant::now()));
                     self.audio.play("ui.pick", None, 1.0, 1.0, false);
                 }
             }
             (Some((fh, fi, n)), Some((h, i))) => {
-                let k = if right { 1 } else { n };
                 if (fh, fi) == (h, i) {
                     self.lifted = None;
                     self.audio.play("ui.put", None, 1.0, 1.0, false);
+                    // a double-click: every other stack of the item gathered here, up to a full one (2026-11-30)
+                    let quick = self.lift_at.take().is_some_and(|(lh, li, t)| (lh, li) == (h, i) && t.elapsed().as_secs_f32() < DOUBLE_S);
+                    if quick && h == Holder::Ape && !right {
+                        for (a, b, n) in items::gather_moves(&self.inv, i as usize) {
+                            self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
+                        }
+                    }
                     return;
                 }
                 if h == Holder::Grid {
@@ -1568,8 +1617,8 @@ impl App {
                     self.lifted = None;
                     return;
                 }
-                self.put_items((fh, fi), (h, i), k);
-                self.lifted = (right && n > 1).then_some((fh, fi, n - 1));
+                // held until let go: a release here puts as the click did, a drag over more slots spreads
+                self.inv_drag = Some((right, vec![(h, i)]));
             }
             (Some((fh, fi, n)), None) if !inside(l.panel, p) && !inside(l.dock, p) => {
                 let k = if right { 1 } else { n };

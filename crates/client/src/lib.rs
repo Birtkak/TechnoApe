@@ -277,7 +277,9 @@ impl ApplicationHandler for App {
                 self.pointer = (position.x as f32 / self.ui(), position.y as f32 / self.ui());
                 self.sel = None;
                 self.slide();
+                self.inv_drag_over();
             }
+            WindowEvent::MouseInput { state: ElementState::Released, .. } if self.inv_drag.is_some() => self.inv_release(),
             WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } if self.drag.is_some() || self.dock_drag => {
                 (self.drag, self.dock_drag) = (None, false);
                 self.save_settings();
@@ -908,6 +910,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         slabs: Vec::new(),
         slabs_at: None,
         lifted: None,
+        inv_drag: None,
+        lift_at: None,
         inv_tab: 0,
         inv_query: String::new(),
         inv_scroll: 0,
