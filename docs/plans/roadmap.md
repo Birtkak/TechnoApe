@@ -3,10 +3,10 @@
 Direction: ADR 0001 (planets first), 0002 (our own Rust + wgpu engine and what it does), 0003 (cube-sphere
 grid), 0004 (frame budget), 0005 (platforms), 0006 (client/server split). Read those first.
 
-Brought up to date 2026-11-23 (main at 56dbfb16, 2026-11-21; it stood at 2026-11-16 before). The world's stages are
-staged and tracked in `docs/plans/worldgen-plan.md`; this file says what is done, what is in work and what
-comes next, in order. How work is done: features first, speed in batches (ADR 0096, CLAUDE.md principle 14);
-the debt is `docs/perf-debt.md`. The story is `docs/design/lore.md`.
+Brought up to date 2026-11-30 (it stood at 2026-11-23 before). This file says what is done, what is in work
+and what comes next, in order. The world's stages are tracked in `docs/plans/worldgen-plan.md`. How work is
+done: features first, speed in batches (ADR 0096, CLAUDE.md principle 14); the debt is `docs/perf-debt.md`.
+The ages are `docs/design/progression.md` (three: Steam, Electric, Space; ADR 0301).
 
 ## Done
 - **Engine choice (2026-11-09):** a ready-made-engine spike (p14) and a Rust + wgpu spike (p15) drew the same benchmark;
@@ -57,8 +57,8 @@ the debt is `docs/perf-debt.md`. The story is `docs/design/lore.md`.
   - **Peaceful animals** (ADR 0083): herds computed from the seed, drifting while nobody is near.
   - **Mining** (ADR 0087, 0093, 0094, 0095): rubble that blocks the way, stacks of 16, cracks and the drop along
     them, the changed rock around ore bodies. Slice (c), undercut and drop, is not built.
-  - **The reacting world, first parts** (ADR 0078, 0079, 0101): the dig's chips on the fine lattice, loose
-    blocks that fall and slide, powders as slopes. Chiselling and collapse are not built.
+  - **The reacting world, first parts** (ADR 0078, 0079, 0101): the dig's chips, loose blocks that fall and
+    slide, powders as slopes. (Fine cells and chiselling were dropped on 2026-11-30, ADR 0303.)
   - **Painted block textures** (ADR 0084), **the Studio's usability rounds and a palette that grows**
     (ADR 0064 to 0066, 0080), the light bug round (ADR 0072), streaming and LOD fixes (ADR 0073).
   - **Optimisation batches** (ADR 0102 to 0104): the CPU batch, the G-buffer batch, rays and clouds. The
@@ -70,7 +70,7 @@ the debt is `docs/perf-debt.md`. The story is `docs/design/lore.md`.
 
 - **2026-11-12 to 11-14** (each row's ADR says what was built and what it left open):
   - tides (0067); items' slots, piles and the inventory screens (0074, 0075); visible weather: clouds, rain,
-    snow (0076, 0105); the globe map (0077); fine cells (0078); loose blocks and collapse (0079);
+    snow (0076, 0105); the globe map (0077); the dig's chips (0078); loose blocks and collapse (0079);
   - see-through and cutout blocks, glass and box models (0068, 0069, 0081); clutter and pick-ups (0082);
     peaceful animals in herds (0083); painted block textures (0084); joined lamps (0085);
   - mining: read the rock, rubble, cracks and drops, the ore halo (0087, 0093, 0094, 0095); flint (0097);
@@ -100,117 +100,80 @@ the debt is `docs/perf-debt.md`. The story is `docs/design/lore.md`.
     tick's water step off the shared pool, bounded BLAS release; the Studio's Maps page, new look and tuning
     by numbers (ADR 0153, 0155, 0157, 0169, 0171, 0172); the decisions folder as topic documents.
 
-## In work (2026-11-23)
-- **The story** (`docs/design/lore.md`): the ending is open on purpose (ADR 0136); `progression.md` is
-  rewritten when the story is settled.
-- **The 11-21 bug round is done** (four reports fixed; the tide report became real gravity, ADR 0181).
-- **The world as a bare bones model** (the developer's queue of 2026-11-23, "add all the missing generation
-  and fluids mixing and reacting, heat and phase change, gases near the ground, fire that spreads and lava
-  basics"). One at a time in the engine's world and liquid code, a report after each; spikes run beside it.
-  Tests and filmstrips only, speed in the batch after (principle 14).
-  1. ~~Volcanoes on Terra's arcs: cone, chamber, conduit, a lake of generated lava~~ (done, ADR 0192).
-  2. Lava basics: block light, it holds up and hurts a player, it freezes to basalt away from the heat (built,
-     draft "Lava lights, carries a body, and freezes to basalt").
-  3. ~~Fluid layers and reactions (`liquids.md` step 4): oil on water, lava into water gives rock and steam~~
-     (built, draft "Fluids lie in layers by density; lava and water react").
-  4. Heat and water's phases in the engine (step 5, ADR 0183 and 0187), with a geotherm from the interior. (water's
-     phases built, draft "Water freezes, melts and boils: one ledger over three phases"; the geotherm built, generation
-     11, draft "The geotherm: a sphere's steady conduction from the province's gradient")
-  5. Eruptions (built, draft "Eruptions: a chamber fills, bursts its plug and pours counted lava"), then vents
-     (fumaroles, hot springs) and their rocks (obsidian, scoria, pumice, sulfur).
-  6. Ground water: a water table, wet caves (rivers, lakes, dripstone), springs (spike: `prototypes/ground-water`).
-  7. Ice by physics (the sheet's thickness, glaciers) and snow that falls and lies as counted water, in thin
-     layers of a block that build and melt (ADR 0189). Snow and ice in eighths built (ADR 0189, "Snow and ice in
-     eighths", 2026-11-24: live columns near players, the formula elsewhere); the sheet's thickness and glaciers open.
-  8. Gases near the ground (steam, smoke, heavy gas in hollows; spike: `prototypes/near-gas`), then fire that
-     spreads. With it, heat in materials (the developer, 2026-11-24): each block's row says how well it
-     conducts, stores and radiates heat; a wall stops or leaks a source's heat by its material, the air of a
-     closed room holds heat, so a base and a space station want insulation. The felt temperature (HUD, look-at
-     panel) reads it.
-  9. Sea caves and coastal cliffs.
-  10. Soil (moisture, fertility), then living plants (W7: growth, spread, felled trees).
-  11. The other bodies' detail: their deep floors and metal seas looked at in game.
-  Not in this queue: the looks of rocks, ores, rivers and Luna (the developer's, in the Studio).
+- **2026-11-21 to 11-30**, all merged to main (each ADR says what was built and what it left open):
+  - **The world as a bare bones model** (the developer's queue of 2026-11-23): real gravity and tides from
+    masses (ADR 0180, 0181); volcanoes, chambers and eruptions (0192); lava that lights, carries and freezes;
+    fluids in layers by density, lava and water reacting; water's three phases on one ledger; the geotherm;
+    ground water, springs and wet caves; snow and ice in eighths (0189); far water (0250); the near-gas store
+    (0254); the wind sea (0255, 0258); items weigh their matter (0256); the wind from its forces (0264); wide
+    rivers (0295); fire that spreads (0286).
+  - **The early game:** the first minutes (0288), fire lighting (0283), charcoal and iron from the bloomery
+    (0284), simple farming (0285), the bed and `/sleep` (0287), the chest (0261), the water pouch and pot
+    still (0294; removed again, see below), body temperature and clothes (0296, 0298, 0300), live fish
+    (0299), guides (0239), the journal open from the start (0302).
+  - **Feel, look and sound:** the body felt through the eye (0263), the ground answering the feet (0266),
+    animals answering the player (0269, 0270), the land's sounds and music (0268), diegetic health and heat
+    (0276), render scale, FXAA, fog, ray tracing on or off, the UI at any window size (0272 to 0279).
+  - **Tools and the server:** roles (0262, 0271), one window from a double-click and the game as its own
+    launcher (0281, 0297), the title on the 500 m planet (0282), pipelines kept on disk (0260), the faster
+    bake and the 8 km planet on 10 m cells (0292, 0293), the crash catcher and real text fields (2026-11-30),
+    optimisation batches.
+
+## In work (2026-11-30)
+The bug round of the 2026-11-30 reports, in lanes that share no area:
+- **Hand and items:** six reports; with it **drinking folded into food** and the water pouch removed (the
+  developer, 2026-11-30: buckets stay).
+- **World look:** river walls, shore foam, the bucket's water, far land.
+- **Climate, plants, water and fire:** polar heat, plants under time warp, fire that needs oxygen and warms
+  the air; then **the calendar** (a 25-minute day, a 36-day year), Luna brought in, faster plants and the
+  4 km Terra as the default again (`reactive-world.md`, "Three clocks and the calendar").
+- **Tools, models and sounds.**
+- **A prototype:** a waterfall as a stored band (`prototypes/fall-band/`, measured 2026-11-30: 0.06 ms a
+  step for a 12 m fall; to be built as `reactive-world.md` stage 2).
 
 ## Next
-In this order unless the developer says otherwise (the developer's order of 2026-11-14 first).
+The order of 2026-11-30 (the developer; ADR 0301):
+1. The bug lanes above, merged and gated.
+2. **The first machines and the shaft** (`crafting.md`, `networks.md`): one line that turns ore into ingots
+   with no ape touching it.
+3. **The Steam Age from bare hands to its end**, played start to end by a bot script (times per step against
+   `progression.md`'s hours) and by the developer in an evening.
+4. **Finding ore:** the pan, the prospecting pickaxe, the core drill and its survey (`prospecting.md`,
+   `core-drill.md`).
+5. **An optimisation batch** down `docs/perf-debt.md` (the game ran at 12.2 ms p99 against 8.3 in play).
+6. **The Electric age's start:** a generator, wires (one logic, ADR 0303), the first electric machines.
+7. **Space:** the jetpack and the climb to orbit with the attitude ball (`navigation.md` part 4), then Luna.
 
-0. **The bug round** of the five reports above, then the developer plays the Steam Age, needs and journal
-   on `build/`. *The 11-14 items below are all done.*
+Beside these, where no area is shared: **the reactive world's stages** (`reactive-world.md`: the sea rises
+with its water, waterfalls on rivers, burning reaches the air, a body's mass is counted, terraforming).
 
-   *History:* **the developer play-tests** the flint tools (ADR 0110) and the undercut (ADR 0112: its spans and the
-   room-only rule are calls to confirm). Open beside it: the inventory's new look (ADR 0113), the crack paintings
-   (`docs/design/mining.md`), an overhang open to the sky does not drop. Then the list below, skipping what
-   the rows above already built.
+**How a day goes** (the developer plays only in the evening): by day, GIFs and shots for taste calls and a
+bot that plays from bare hands and times each step; each evening `build/` is handed over stable, played by a
+bot first, with a short note of what is new, what to try and what is known broken.
 
-   **Merged 2026-11-14:** the inventory's look (ADR 0113) and dropped items as their models, painted tools,
-   pictures in the hotbar and contact shadows under piles (ADR 0114); pick-ups thinned by 30 %.
-   **In work:** the bare hand when nothing is held (`claude/bare-hand`), then an optimisation batch down
-   `docs/perf-debt.md` in its own session (`claude/opt-1114`).
-   **Queued by the developer, 2026-11-14:**
-   - **Things on the ground are aimed at themselves** (stones, sticks, flint, mushrooms, berries; ADR 0082 takes
-     them by a click on the ground under them): a hit test on the thing's own boxes, the aim's outline on it,
-     a left click mines it, and a held right click picks it up. *Done 2026-11-17 (ADR 0144).*
-   - **Grass and the other plants get a hit box** so they can be mined, and give **plant fibre** (a new item; the
-     developer, 2026-11-14: it is for cord and for hafting tools. Write it into `crafting.md` when built).
-     *Done 2026-11-17 (ADR 0147).*
+**Parked until a call:** blasting (`mining.md`); blueprints (ADR 0017); felled trees and living plants (W7);
+sea caves and coastal cliffs; soil; glaciers and the ice sheet's thickness; vents and their rocks; the other
+bodies' detail; the telescope; what the hostile creatures are (waits on the story, `lore.md`).
 
-1. **What the world's stages left open** (`docs/plans/worldgen-plan.md`):
-   - ~~the shader's 8 bits of material~~ (done, ADR 0170: 12 bits);
-   - looks the developer makes in the Studio: each rock's and ore's, the rivers' and waterfalls', Luna's;
-   - the Studio's box tools (step 5 of `see-through-and-boxes.md`).
-2. **Needs and the journal:** needs steps 1-3 and the journal's steps 1-3 are done (ADR 0145, 0146, 0148 to
-   0151). Next the process runner of `crafting.md` brings tools, food and `do:`/`see:` together. ADR 0027: the ape learns by doing, Terra has animals and
-   hostile creatures. What the creatures are waits on the story (`lore.md`, `open-questions.md`).
-3. **Blasting** (mining's slice (c), undercut and drop, is done: ADR 0112) (`docs/design/mining.md`).
-4. **Fine cells, chiselled blocks and collapse** (`docs/design/fine-cells.md`; chips and falling blocks are
-   built), felled trees; then **W7, living plants**, which waits for them.
-5. **Blueprints** (ADR 0017: capture, name, paste, materials paid from storage) and building collapse.
-6. **The first machines** (`crafting.md`; hand crafting, the workbench and the crucible are done), then **networks** (`networks.md`: shafts first, then
-   pipes and wires on one engine).
-   With crafting: the torch's recipe (ADR 0117; the torch is only `/give torch` and creative until then).
-7. ~~The dedicated server on the home server and auto-update~~ (done, ADR 0130); AI players (the troop); the jetpack
-   and the climb to orbit, with the attitude ball (`navigation.md` part 4).
-8. **Optimisation batches** whenever `docs/perf-debt.md` grows past what playing can bear (ADR 0096).
+**Dropped:** megaprojects (ADR 0301: decided per milestone); fine cells and chiselling, voltage tiers, AI
+players except as play-testing bots (ADR 0303); the tiers LV to Exotic (ADR 0301).
 
 ## Later
-- **On the material ledger** (the developer, 2026-11-10; opened by W4's ores, exact through every dig and
-  build as the water's is):
-  - **world miners:** they cut with a real laser where players can see them; with no one near, they remove
-    whole chunks at intervals, and what was in them leaves the ledger;
-  - **a finite sea:** water taken from a planet lowers its sea level, and later its clouds, until it is gone;
-  - **a planet scanner:** it tells how much copper (or anything) a body still holds.
-- Gravity that falls off with distance and orbits (to be real before the climb to orbit: ADR 0177's list in
-  `vision-and-scope.md`, with every body's pull derived and a finite sea); the first megaproject.
-- **Liquids and gases as one system** (ADR 0177, `docs/design/liquids.md`): gravity per body, tide as a force
-  (spike: `prototypes/tide-force`), lava, layers and reactions, heat, gases.
-- ~~**Big builds seen from afar**~~ done (ADR 0109): a coarse cell takes a placed block anywhere in it, and a
-  far lamp glows. Left: a far lamp's light on the ground around it.
-- **The fuel ages and two more systems** (`lore.md`): chemical, then fusion, then antimatter; Alpha Centauri
-  and the Indigenti's star as places to go. This changes `progression.md`'s exotic age and shortens the
-  early game to make room; it needs its own plan once the story is settled.
-- **Builds in free space** (a ring around Luna, a structure around the sun) need their own grid, as ships do:
-  a body's grid ends at its build headroom (ADR 0021).
-- **The planet's air after weather** (ADR 0010): pollution (smoke and waste in air, water and soil; filters
-  and scrubbers) with MV; radiation (ore, reactors, waste, fallout; unshielded space and Luna) with EV.
-- Telescopes (reflections on metal are built, ADR 0022).
+- **On the material ledger** (opened by W4's ores, exact through every dig and build as the water's is):
+  world miners that remove whole chunks; a planet scanner that tells how much copper a body still holds.
+  A finite sea whose level follows its water is `reactive-world.md` stage 1.
+- **Radiation** (ore, reactors, waste; unshielded space and Luna) with the Space age (ADR 0010).
+- **Builds in free space** (a ring around Luna) need their own grid, as ships do: a body's grid ends at its
+  build headroom (ADR 0021).
+- **After Luna** (open, ADR 0301): the story's fuel ladder and two more systems (`lore.md`).
 
 Keep open from now on (ADR 0009): a whole planet can be mined out and drained late in the game, so no world
 data or save format may assume the core is never dug or that water is a fixed amount.
 
-Content target (ADR 0009, `docs/design/progression.md`): the starter to HV, which is one planet, the planet's
-air up to pollution, and three networks (pipes, shafts, wires) on one network engine.
-
 ## The Studio, beside all of the above
-Our own program in which the developer makes the game's textures and voxel models by hand, and its effects,
-sounds, trees and structures (ADR 0044, `docs/design/studio.md`). **Next: the usability round** (2026-11-12,
-the design doc's section of that name): the block always in view, a pattern panel, variants that explain
-themselves, the model view's camera and placing, and sounds from outside files (built and merged
-2026-11-12; its second round adds a palette that grows where you paint).
-**After that: see-through blocks and textured box models** (`docs/design/see-through-and-boxes.md`): cutout
-leaves, glass, small models of painted boxes at 32 pixels per metre, still models meshed into the chunk, and
-later forest floor clutter and pick-ups (`docs/design/clutter-and-pickups.md`: computed from the seed, only
-what was taken is stored; pick-ups wait for items). Seven steps, the first a measured spike (done, ADR 0068).
+Our own program in which the developer makes the game's textures, voxel models, effects, sounds, maps, trees
+and structures (ADR 0044; `docs/design/studio.md`, `studio-tools.md`, `studio-maps.md`). Built and in use;
+its rounds are tool-tier work (CLAUDE.md principle 13).
 
 ## The benchmark
 The engine keeps one benchmark as its performance check, so numbers stay comparable over time.

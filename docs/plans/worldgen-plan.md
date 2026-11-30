@@ -140,7 +140,7 @@ and feeding the reaches from its runoff is open (ADR 0059 says what it takes).
   law the README states.
 
 ### W7. Living plants
-- After fine cells and felled trees (roadmap). Spike the coarse plant grid's tick cost for the whole
+- After felled trees (roadmap). Spike the coarse plant grid's tick cost for the whole
   planet, then growth and spread, then plants as blocks near players.
 - Checks: a soak where a bot clear-cuts a patch; cover returns within the set time and the ledger of wood
   holds.

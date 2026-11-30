@@ -82,7 +82,7 @@ One window, three columns under a bar of pages (Textures, Palette; later Models,
 
 ## Models (second)
 A model is for everything that is not a whole 1 m cube: the tool in the hand, a dropped item, a plant, a
-torch, a machine, later creatures and players. Its voxels are 12.5 cm, the size of the fine cells (ADR 0033), two texture pixels wide,
+torch, a machine, later creatures and players. Its voxels are 12.5 cm, two texture pixels wide,
 so a model is made of the same pieces the world will break into and its edges fall on the pixel grid.
 
 - `data/models/<name>.toml`: the game palette's colours it uses, by name, and **parts**. A part has a name, a parent, a

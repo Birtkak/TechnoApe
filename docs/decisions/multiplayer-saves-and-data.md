@@ -257,7 +257,7 @@ first took 8-34 s against 1 s).
 - Material fine cells: only where the world holds less than a block (chiselling, a blast, a pile that does not fit
   whole blocks): a reserved `fine` kind plus a sparse 512-byte payload per block, its own awake list capped at
   20,000 visits a tick, settling back by a rounding the ledger counts, reusing `FINE`, the 45 degree rule and the
-  awake-set pattern of `engine::fall`. Designed, not built; built with chiselling [0078] (also mining-and-digging.md).
+  awake-set pattern of `engine::fall`. Designed, never built: dropped with chiselling by 0303 [0078].
 
 ## Live definitions
 

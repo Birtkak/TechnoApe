@@ -58,7 +58,7 @@ Water is not a block: it lives in the gaps (ADR 0020). Machines are a block plus
 - *Proposal:* each edited level 0 chunk keeps a **summary pyramid**, updated on a worker when it changes:
   a coarse cell counts as built with the commonest placed block when at least an eighth of its volume was
   filled where generation had air, and as dug when at least half of its solid was removed. Coarse levels
-  read the pyramid instead of point-sampling. Mining scars and megaprojects then show from Luna.
+  read the pyramid instead of point-sampling. Mining scars and large builds then show from Luna.
 
 ## Machines: block entities
 - A machine is a block kind plus a **sparse entity** keyed by its block: inventory, progress, links to
@@ -99,4 +99,4 @@ Water is not a block: it lives in the gaps (ADR 0020). Machines are a block plus
 3. Rocks, caves and ore on top (W4).
 4. The palette-packed chunk, regions in saves and subscriptions: when the first base outgrows the maps,
    measured by a named worst-case run ("a fully built face").
-5. The summary pyramid with the first megaproject; removed volumes with the planet eater.
+5. The summary pyramid when a build is first large enough to be seen from orbit; removed volumes with the planet eater.
