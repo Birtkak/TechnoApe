@@ -6810,3 +6810,32 @@ fn a_save_holding_a_deleted_item_loads_it_as_an_empty_slot() {
     assert!(back.held.piles.iter().find(|p| p.0 == at).unwrap().1.iter().all(|s| s.is_none()), "the chest's pouch is gone");
     assert_eq!(back.removed, save.removed + 16, "the pouch's water is booked as removed");
 }
+
+/// What a player has charted on the map (bugs/2026-11-30_20-01-19: a survival player's map was blank again after a
+/// rejoin on a remote server): kept by name beside the save (`<save>.charts`) and sent back when it joins again.
+#[test]
+fn a_players_charts_are_kept_beside_the_save_and_sent_on_join() {
+    let (mut s, links) = server_with(1);
+    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::Charts(vec![1, 2, 3]));
+    s.tick();
+    s.tick();
+    let dir = std::env::temp_dir().join(format!("technoape-charts-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("w.sav");
+    s.autosave = Some((path.clone(), u64::MAX));
+    s.save_now();
+    let (tx, rx) = channel();
+    let mut back = Server::from_save(Save::read(&path).unwrap(), rx);
+    back.read_herds(&path);
+    let _ = std::fs::remove_dir_all(&dir);
+    let (a, b) = (local(), local());
+    tx.send(a.1).unwrap();
+    tx.send(b.1).unwrap();
+    a.0.send(ToServer::Hello { name: "a".into() });
+    b.0.send(ToServer::Hello { name: "b".into() });
+    back.tick();
+    back.tick();
+    assert!(drain(&a.0).contains(&ToClient::Charts(vec![1, 2, 3])), "its own charts back");
+    assert!(!drain(&b.0).iter().any(|m| matches!(m, ToClient::Charts(_))), "another name has none");
+}

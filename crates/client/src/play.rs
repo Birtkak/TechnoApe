@@ -546,6 +546,15 @@ const SCOPE_AIM: f64 = 2000.0;
 /// things there come (players, animals and events within `SEE`; the developer's call 3: by themselves).
 pub(crate) const SCOPE_LIVE: f64 = 150.0;
 
+/// The telescope item's zoom when first looked through (bugs/2026-11-30_19-20-07), and its least and most: the
+/// player's own view narrowed, wherever it looks (the sky too), the wheel a step of `SCOPE_STEP`.
+pub(crate) const GLASS: f64 = 8.0;
+const GLASS_RANGE: (f64, f64) = (2.0, 64.0);
+/// The telescope's zoom a wheel notch up (or down) from `z`, within `GLASS_RANGE`.
+pub(crate) fn glass_step(z: f64, up: bool) -> f64 {
+    (z * if up { SCOPE_STEP } else { 1.0 / SCOPE_STEP }).clamp(GLASS_RANGE.0, GLASS_RANGE.1)
+}
+
 /// The telescope's drawing eye for the eye `eye`: on its line of sight, `reach / zoom` short of the point.
 pub(crate) fn scope_eye(eye: &Pose, s: Scope) -> Pose {
     Pose { pos: eye.pos + eye.fwd * s.reach * (1.0 - 1.0 / s.zoom), ..*eye }
@@ -609,6 +618,10 @@ fn the_telescope_moves_the_eye_along_the_look_and_watches_once_near() {
     assert!((DVec3::new(3000.0, 0.0, 100.0) - deep.pos).length() < 0.01 && deep.fwd == eye.fwd && deep.up == eye.up);
     // the watch point: none while the eye is far, the point itself once within SCOPE_LIVE
     assert_eq!(scope_watch(&eye, s(10.0)), None);
+    // the telescope item's zoom: a notch is a step, held within its range
+    assert_eq!(glass_step(GLASS, true), GLASS * SCOPE_STEP);
+    assert_eq!(glass_step(GLASS_RANGE.1, true), GLASS_RANGE.1);
+    assert_eq!(glass_step(GLASS_RANGE.0, false), GLASS_RANGE.0);
     assert_eq!(scope_watch(&eye, s(3000.0 / SCOPE_LIVE)), Some(DVec3::new(3000.0, 0.0, 100.0)));
 }
 
@@ -666,6 +679,15 @@ impl App {
     /// m:dx:dy turns the look.
     pub(crate) fn act(&mut self, a: &str) {
         match a {
+            // the telescope in hand (bugs/2026-11-30_19-20-07): the place button held looks through it, a
+            // spectator's too; the wheel zooms it while looking, `glass:<zoom>` sets it (off-screen films)
+            "R" if self.telescope_in_hand() => self.looking = true,
+            "up" | "down" if self.looking => self.glass = glass_step(self.glass, a == "up"),
+            a if a.starts_with("glass:") => {
+                if let Ok(z) = a[6..].parse::<f64>() {
+                    self.glass = z.clamp(GLASS_RANGE.0, GLASS_RANGE.1);
+                }
+            }
             // a spectator acts on nothing and always flies (ADR 0202): no dig, place, pick-up or use, no landing
             "L" | "R" | "fly" if self.spectator => {}
             // a rigid body aimed at (bugs/2026-11-26_14-51-04): the dig button breaks its block, the place button
@@ -750,6 +772,7 @@ impl App {
             "l" | "r" => {
                 if a == "r" {
                     self.picking = None;
+                    self.looking = false;
                 } else {
                     (self.body_held, self.body_dig) = (false, None);
                 }
@@ -1998,6 +2021,12 @@ impl App {
         }).min_by(|x, y| x.0.total_cmp(&y.0)).map(|x| x.1)
     }
 
+    /// Whether the hand holds the telescope (bugs/2026-11-30_19-20-07), the build hammer not up.
+    pub(crate) fn telescope_in_hand(&self) -> bool {
+        let st = self.inv.get(self.slot).copied().flatten();
+        !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.name == "telescope")
+    }
+
     /// Whether the hand holds a food (an item whose row `feeds`, ADR 0210), in survival.
     pub(crate) fn food_in_hand(&self) -> bool {
         let st = self.inv.get(self.slot).copied().flatten();
@@ -2647,6 +2676,10 @@ impl App {
                 let pt = crate::gpu::painting(d);
                 if !self.models.has(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), x, y, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
             }
+        }
+        if self.looking && !title {
+            let s = format!("Telescope {:.0}x", self.glass);
+            paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }
         if let Some(s) = self.scope.filter(|_| !title) {
             let live = if s.reach / s.zoom <= SCOPE_LIVE { ", live" } else { "" };

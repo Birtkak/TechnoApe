@@ -173,11 +173,14 @@ impl App {
             // the player: mouse turns the look, keys make the input, the shared physics moves the box here in
             // the same fixed steps as on the server, whose position wins when the two drift apart
             let (mx, my) = std::mem::take(&mut self.mouse);
-            // C held zooms 3x, eased over about 0.1 s; the mouse turns as much slower
-            let want = if self.zoomed { ZOOM } else { 1.0 };
+            // C held zooms 3x, eased over about 0.1 s, the telescope as far as it is set (put away, it is let go);
+            // the mouse turns as much slower
+            // (and when a menu opens: the button's release goes to the menu, bugs' review)
+            self.looking &= self.telescope_in_hand() && self.menu.is_none();
+            let want = if self.looking { self.glass } else if self.zoomed { ZOOM } else { 1.0 };
             self.zoom += (want - self.zoom) * (1.0 - (-dt / 0.04).exp());
-            // zoomed, the mouse turns as much slower, times the settings' own factor for it
-            let zs = 1.0 + (self.settings.get(S::ZoomSens) - 1.0) * (self.zoom - 1.0) / (ZOOM - 1.0);
+            // zoomed, the mouse turns as much slower, times the settings' own factor for it (C's at the most)
+            let zs = 1.0 + (self.settings.get(S::ZoomSens) - 1.0) * ((self.zoom - 1.0) / (ZOOM - 1.0)).min(1.0);
             // (and the telescope's zoom: the view pans around the point at its speed)
             let sens = 0.0025 * self.settings.get(S::Sensitivity) * zs / (self.zoom * self.scope.map_or(1.0, |s| s.zoom));
             let my = if self.settings.on(S::InvertY) { -my } else { my };
@@ -640,6 +643,8 @@ impl App {
                         self.chest = Some((at, slots));
                     }
                 }
+                // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
+                Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),
                 Recv::Msg(ToClient::Marks { death, home }) => self.marks = crate::nav::game_marks(&self.world, death, home),
                 // every entry is readable from the start (draft ADR journal-open): what the server says it knows changes nothing
                 Recv::Msg(ToClient::Journal(_)) => {}
@@ -1388,7 +1393,7 @@ impl App {
         // the models (ADR 0047): the watcher's newest, then this frame's pieces (timed under "table")
         self.models.take(&gpu.queue, &gpu.mquads);
         // (a spectator has no hand: it holds and strikes nothing, ADR 0202)
-        let hand = (hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && !self.spectator && !self.third() && self.scope.is_none())
+        let hand = (hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && !self.spectator && !self.third() && self.scope.is_none() && !self.looking)
             .then(|| self.inv.get(self.slot).copied().flatten().map(|s| engine::items::ITEMS.name(s.item).to_string()));
         let swing = engine::hand::HAND.curve(self.start.elapsed().as_secs_f64() - self.dip.tween.start);
         let now = Instant::now();

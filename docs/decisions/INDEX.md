@@ -85,7 +85,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0074 | Items, slots and piles | [items-and-crafting.md](items-and-crafting.md) - Items, slots and piles [0074] | amended by 0093, 0288 |
 | 0075 | The inventory screens | [items-and-crafting.md](items-and-crafting.md) - The inventory screens [0075] | amended by 0113 |
 | 0076 | The weather made visible: clouds, rain, wind, storms, snow | [sky-weather-and-water.md](sky-weather-and-water.md) - Clouds (`clouds.wgsl`, post.wgsl) | amended by 0105 |
-| 0077 | The globe map | [sky-weather-and-water.md](sky-weather-and-water.md) - The globe map (`crates/client/src/globe.rs`) [0077] | in force |
+| 0077 | The globe map | [sky-weather-and-water.md](sky-weather-and-water.md) - The globe map (`crates/client/src/globe.rs`) [0077] | amended by 0314, 0315 |
 | 0078 | Fine cells: where they live, and the dig's chips on their lattice | [multiplayer-saves-and-data.md](multiplayer-saves-and-data.md) - Fine cells | in force |
 | 0079 | Loose blocks fall and slide; collapse designed | [mining-and-digging.md](mining-and-digging.md) - Loose blocks fall | amended by 0106 |
 | 0080 | The palette grows where you paint; recovery on the Models and Sounds pages | [studio-and-art.md](studio-and-art.md) - Palette | in force |
@@ -322,3 +322,6 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0311 | No fire without oxygen: a fire breathes the near gas of its cell and the six beside it, out under 14 % (`fire::MIN_O2`), taking its oxygen by Thornton's rule at 0.5 MW a cell; leaves and plants let the air through | [physics-and-destruction.md](physics-and-destruction.md) - No fire without oxygen | in force |
 | 0312 | A fire is flames on the block that burns: a burning cell keeps its block, burning told as a furnace's fire (`World::fires`, `ToClient::Fires`), the effect group `burning` on its faces; `/ignite [r]` | [physics-and-destruction.md](physics-and-destruction.md) - A fire is flames on the block that burns | in force |
 | 0313 | Sleeping is a time warp: the world runs warped until the hours are up, crops, snow and air carry on; a clock set or /timewarp ends the sleep | [player-and-feel.md](player-and-feel.md) - Sleeping is a time warp | in force |
+| 0314 | The server keeps each player's charts: `ToServer::Charts` / `ToClient::Charts`, `<save>.charts` beside the save, sent back on join | [sky-weather-and-water.md](sky-weather-and-water.md) - The server keeps each player's charts | in force |
+| 0315 | The map's picture four times finer each way than its seen mask (Terra 4096 x 2048), the masks' grid kept; the march to 768 steps | [sky-weather-and-water.md](sky-weather-and-water.md) - The map's picture four times finer | in force |
+| 0316 | The telescope is an item: the place button held narrows your own view 8x (2x to 64x by the wheel), the sky too | [player-and-feel.md](player-and-feel.md) - The telescope is an item that narrows your own view | in force |

@@ -93,6 +93,14 @@ grid = ["I I", " I "]
 key = { I = "copper ingot" }
 out = ["bucket", 1]
 
+# The telescope (bugs/2026-11-30_19-20-07): a tube of three copper ingots. shortcut: no lens, as glass cannot be
+# made yet; a glass lens in its recipe once glass can.
+[[recipe]]
+name = "telescope"
+grid = ["I", "I", "I"]
+key = { I = "copper ingot" }
+out = ["telescope", 1]
+
 [[recipe]]
 name = "wooden door"
 grid = ["PP", "PP", "PP"]
