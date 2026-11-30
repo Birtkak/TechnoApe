@@ -106,6 +106,18 @@ kinds; the client draws the fireball on its line each frame (`meteor fireball`, 
 Not yet: melt and vapour (ADR 0226's next step; a plant cell in the bowl is blown away uncounted), harm to players,
 bonds. A pending meteorite is not saved.
 
+### A meteorite's heat melts ground into its floor; what stands in its blast dies [0319, 2026-11-30]
+The developer's reports (bugs/2026-11-30_19-04-25 "crater should be hot", 19-28-58 "deer survived meteor").
+`engine::impact::melt`: 0.3 of the impactor's kinetic energy is left as heat in the ground (O'Keefe and Ahrens: a
+third to a half), melting what that warms from 15 C to lava's pour heat and through its latent heat (lava's row of
+`data/fluids.toml`, 2600 kg/m3): at least 1 m3, poured as counted lava (`World::splash`) in the floor over the hit,
+after the column learns its new floor. The playtest default (1.9 m at 1 km/s) melts about 1 m3, which runs thin and is
+gone in half a second; a real meteorite arrives at 11 km/s or more (12 km/s at 1 m: 19 m3, a pool of some 20 cells that
+glows and heats the air over it, ADR 0257). Every creature within `impact::LETHAL` (2) crater radii of the strike is
+killed by it, its meat and hide laid where it was, as a kill by hand.
+Open: whether the playtest default becomes a real speed (the developer's taste: it was slow to be watched); harm to
+players.
+
 ## Lava bombs
 
 ### An eruption throws lava bombs as bodies that cool to scoria [0243, 2026-11-26]

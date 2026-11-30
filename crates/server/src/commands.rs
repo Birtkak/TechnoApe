@@ -68,9 +68,36 @@ impl Server {
         for t in &c.thrown {
             self.throw_body(t);
         }
+        // its melt poured in the floor over the hit's column (bugs/2026-11-30_19-04-25): up out of what lies there,
+        // down to the first floor, a few layers at most (the review: bounded as `lay` is)
+        let mut at = hit;
+        let layers = self.world.bodies[hit.body as usize].layers;
+        while at.pos.z + 1 < layers && at.pos.z < hit.pos.z + 4 && BLOCKS.solid(self.world.block(at)) {
+            at.pos.z += 1;
+        }
+        let lowest = (at.pos.z - c.depth.ceil() as i32 - 4).max(0);
+        while at.pos.z > lowest && !BLOCKS.solid(self.world.block(Block { pos: at.pos - glam::IVec3::Z, ..at })) {
+            at.pos.z -= 1;
+        }
+        // (the column's water learns its new floor first: poured into its old gaps the melt was lost)
+        self.world.regap(at);
+        // at most what the bowl holds, half a paraboloid's cylinder (the review: 6 m at 20 km/s melts 11,500 m³)
+        let bowl = std::f64::consts::PI / 2.0 * c.radius * c.radius * c.depth;
+        let melt = engine::impact::melt(s).min(bowl).round() as i64;
+        let gas = self.world.bodies[hit.body as usize].gas;
+        let poured = if !gas && self.world.pour_melt(at, melt) { melt } else { 0 };
+        // and what stands in the blast dies (bugs/2026-11-30_19-28-58)
+        let mid = self.world.block_centre(hit);
+        let reach = c.radius * engine::impact::LETHAL;
+        let dead: Vec<u32> = self.herds.all().filter(|a| a.p.pos.distance(mid) < reach).map(|a| a.id).collect();
+        for id in dead {
+            if let engine::herds::Struck::Killed { kind, at, fwd } = self.herds.strike(&self.world, id, u8::MAX, mid, self.herds.clock) {
+                self.killed(id, kind, at, fwd);
+            }
+        }
         self.events.push(Event::Impact { at: hit, radius: c.radius as f32 });
         self.say(format!(
-            "meteorite struck: a crater {:.0} m across, {:.0} m deep; {} blocks dug, {} thrown, {} laid as the rim; {} of {} in its floor ({:.0} ms)",
+            "meteorite struck: a crater {:.0} m across, {:.0} m deep; {} blocks dug, {} thrown, {} laid as the rim; {} of {} in its floor, {} m³ of melt ({:.0} ms)",
             c.radius * 2.0,
             c.depth,
             c.dug,
@@ -78,6 +105,7 @@ impl Server {
             c.laid,
             c.impactor,
             engine::impact::IMPACTOR,
+            poured,
             t0.elapsed().as_secs_f64() * 1000.0
         ));
     }
