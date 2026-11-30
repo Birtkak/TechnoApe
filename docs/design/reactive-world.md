@@ -81,7 +81,8 @@ follows its climate over years. Designed when the first four stand.
 - Not done: 1 m water for the open sea (ADR 0255: about ten times the budget). The sea is counted and its
   level real, its cells stored only where touched.
 
-## Open, for the developer
-- How fast the climate answers: proposed, a large coal works warms the planet by about 1 C in 10 hours of
-  play, and it comes back down when the burning stops.
-- Whether drops are only in new worlds (proposed: yes, a generation).
+## Decided by the developer, 2026-11-30
+- How fast the climate answers: a large coal works warms the planet by about 1 C in 10 hours of play, and it
+  comes back down when the burning stops.
+- Drops are a new generation. While the game is in development an old generation may simply be dropped:
+  no need to keep old worlds loading as they were.
