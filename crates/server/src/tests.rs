@@ -1287,6 +1287,12 @@ fn a_wooden_door_is_two_high_swings_as_one_and_digs_as_one() {
     l.send(ToServer::Use(low));
     s.tick();
     assert_eq!(s.world.block(high), open_top);
+    // held for its time: open, it digs as the shut door (bugs/2026-11-30_20-26-26)
+    l.send(ToServer::Dig(Some(Shape::one(high))));
+    s.tick();
+    let t = edit::dig_time(&s.world, &Shape::one(high));
+    assert_eq!(t, BLOCKS.get(door).unwrap().hardness);
+    wait(&mut s, t * 1.05);
     l.send(ToServer::Edit { seq: 3, shape: Shape::one(high), material: AIR });
     s.tick();
     assert_eq!((s.world.block(low), s.world.block(high)), (AIR, AIR));
