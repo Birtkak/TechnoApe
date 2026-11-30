@@ -718,12 +718,13 @@ impl Server {
                     return false;
                 }
                 c.body_dig = None;
-                if d.loose || tool.is_some_and(|t| t.takes(d)) {
-                    let got = d.drops.unwrap_or(old);
-                    if items::give(&mut c.slots, Stack::new(got, 1)) > 0 {
+                // a block that yields items (coal's lumps) gives them, by hand too, as a dig of the ground's
+                if d.loose || d.yields.is_some() || tool.is_some_and(|t| t.takes(d)) {
+                    let (got, n) = edit::yields(old).unwrap_or((d.drops.unwrap_or(old), 1));
+                    if items::give(&mut c.slots, Stack::new(got, n)) > 0 {
                         return false;
                     }
-                    *self.item_made.entry(got).or_default() += 1;
+                    *self.item_made.entry(got).or_default() += n as i64;
                 }
                 // a use worn, as a dig of the ground's (its last leaves what its row says)
                 let k = c.hand as usize;
