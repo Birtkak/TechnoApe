@@ -51,6 +51,8 @@ pub(crate) struct Body {
     sprint_t: f64,
     tired: f64,
     pant_ph: f64,
+    /// Seconds to the shiver's next chatter of teeth.
+    chatter_in: f64,
     /// The resting breath's clock, seconds (ADR 0270).
     rest_t: f64,
     /// No breath now: dead, the head under water, or no air (the review of 0270).
@@ -122,6 +124,22 @@ impl Body {
 
     /// One frame of the breath: whether the ape sprints. Past `PANT_AFTER` seconds of sprint it pants (the developer,
     /// 2026-11-27: no stamina, a pant after 10 s of sprint).
+    /// Whether the teeth chatter this frame (bugs/2026-11-30_19-21-09): while the shiver shakes (from -2 C felt), one
+    /// about every 3 s, a little sooner the colder; `felt` none where there is no air to breathe.
+    pub(crate) fn chatter(&mut self, felt: Option<f64>, dt: f64) -> bool {
+        let cold = felt.map_or(0.0, |c| ((-2.0 - c) / 15.0).clamp(0.0, 1.0));
+        if cold <= 0.0 {
+            self.chatter_in = 0.8;
+            return false;
+        }
+        self.chatter_in -= dt;
+        let now = self.chatter_in <= 0.0;
+        if now {
+            self.chatter_in = 3.4 - 1.2 * cold;
+        }
+        now
+    }
+
     pub(crate) fn pant(&mut self, sprinting: bool, dt: f64) -> Pant {
         let dt = dt.clamp(0.0, 0.1);
         // the sprint's seconds, won back twice as fast at rest: a moment's stop keeps the pant
@@ -269,6 +287,19 @@ mod tests {
         assert!(p.iter().skip(60 * 10).all(|p| p.heave.abs() < 5e-4 && !p.exhale), "breath back after 10 s rest");
     }
 
+    /// The cold's sound (bugs/2026-11-30_19-21-09): a chatter of teeth now and then while shivering, never warm.
+    #[test]
+    fn a_shiver_chatters_now_and_then_only_in_the_cold() {
+        let heard = |felt: Option<f64>| {
+            let mut b = Body::default();
+            (0..600).filter(|_| b.chatter(felt, 1.0 / 60.0)).count()
+        };
+        assert!((2..=5).contains(&heard(Some(-10.0))), "{}", heard(Some(-10.0)));
+        assert_eq!(heard(Some(10.0)), 0);
+        assert_eq!(heard(Some(-1.0)), 0, "a breath seen, no shiver yet");
+        assert_eq!(heard(None), 0, "no air to breathe");
+    }
+
     #[test]
     fn a_breath_comes_quicker_running() {
         assert!(breath_every(0.0) > 3.0 && breath_every(6.45) < 1.6);
@@ -296,7 +327,11 @@ impl crate::app::App {
         self.body.breathless = !breathes;
         self.body.hurt = if self.creative || self.spectator || self.dead.is_some() { 0.0 } else { hurt(self.vitals.0) };
         let o = self.body.step(ground, along, on, felt, dt, scale);
-        let pant = self.body.pant(self.sprinted, dt);
+        // (a creative flight's sprint tires no one: bugs/2026-11-30_19-21-09 heard it as steps)
+        let pant = self.body.pant(self.sprinted && !self.flying, dt);
+        if self.body.chatter(felt, dt) {
+            self.audio.play("shiver", None, 1.0, 1.0, false);
+        }
         if pant.exhale && breathes {
             self.audio.play("pant", None, 1.0, 1.0, false);
         }
