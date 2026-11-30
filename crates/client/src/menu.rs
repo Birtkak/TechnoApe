@@ -555,7 +555,7 @@ impl App {
                     "Back".into(),
                 ]
             }
-            Some(Menu::Playtest) => play::PLAYTEST.iter().map(|r| r.0.to_string()).chain([play::METEOR_ROW.to_string()]).chain(play::COMMAND_ROWS.iter().map(|r| r.0.to_string())).chain(["Back to game".to_string()]).collect(),
+            Some(Menu::Playtest) => play::PLAYTEST.iter().map(|r| r.0.to_string()).chain([play::METEOR_ROW.to_string(), play::BIG_METEOR_ROW.to_string()]).chain(play::COMMAND_ROWS.iter().map(|r| r.0.to_string())).chain(["Back to game".to_string()]).collect(),
             Some(Menu::Settings) => settings::PAGES.iter().map(|p| p.0.to_string()).chain(["Done".into()]).collect(),
             Some(Menu::Confirm) => {
                 let left = self.revert.as_ref().map_or(0, |r| r.1.saturating_duration_since(Instant::now()).as_secs() + 1);
@@ -795,7 +795,7 @@ impl App {
                 self.set_menu(Some(Menu::Waypoints));
             }
             (Some(Menu::Waypoint(_)), _) => self.set_menu(Some(Menu::Waypoints)),
-            (Some(Menu::Playtest), k) if k <= play::PLAYTEST.len() + play::COMMAND_ROWS.len() => {
+            (Some(Menu::Playtest), k) if k <= play::PLAYTEST.len() + 1 + play::COMMAND_ROWS.len() => {
                 self.playtest(k);
                 self.set_menu(None);
             }

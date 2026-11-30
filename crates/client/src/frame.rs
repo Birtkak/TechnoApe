@@ -178,7 +178,8 @@ impl App {
             self.zoom += (want - self.zoom) * (1.0 - (-dt / 0.04).exp());
             // zoomed, the mouse turns as much slower, times the settings' own factor for it
             let zs = 1.0 + (self.settings.get(S::ZoomSens) - 1.0) * (self.zoom - 1.0) / (ZOOM - 1.0);
-            let sens = 0.0025 * self.settings.get(S::Sensitivity) * zs / self.zoom;
+            // (and the telescope's zoom: the view pans around the point at its speed)
+            let sens = 0.0025 * self.settings.get(S::Sensitivity) * zs / (self.zoom * self.scope.map_or(1.0, |s| s.zoom));
             let my = if self.settings.on(S::InvertY) { -my } else { my };
             // the look is the player's own and turns in the steps, so no frame change makes it mean another way
             self.turn -= mx * sens;
@@ -333,6 +334,9 @@ impl App {
         // the eye: where the player aims, senses, casts its shadow and holds its lamp; `p` from here is the camera,
         // in third person off the head (ADR 0208)
         let eye = p;
+        if self.run == "play" {
+            self.scope_frame(&eye);
+        }
         let p = if self.home() == Menu::Title { self.title_view(t) } else { self.camera(&eye) };
         let p = if self.run == "play" && self.loaded_at.is_some() && self.home() != Menu::Title { self.felt_camera(&eye, p, dt) } else { p };
         let vel = if dt > 0.0 && self.loaded_at.is_some() { (eye.pos - self.last_pos) / dt } else { DVec3::ZERO };
@@ -536,8 +540,11 @@ impl App {
                         if let engine::events::Event::Impact { at, .. } = e {
                             let far = self.world.block_centre(*at).distance(self.me.pos);
                             self.fx.start_for("impact", &fx::At::cell(&self.world, *at, 0), 0.6);
-                            self.audio.play("eruption", None, (1.6 - far / 1500.0).clamp(0.2, 1.5) as f32, 0.7, false);
-                            self.audio.play("thunder", None, (1.4 - far / 1500.0).clamp(0.2, 1.3) as f32, 0.8, false);
+                            // (told within ERUPT_SEEN since bugs/2026-11-29_15-27-54; heard, as an eruption, within ERUPT_HEARD)
+                            if far <= engine::events::ERUPT_HEARD {
+                                self.audio.play("eruption", None, (1.6 - far / 1500.0).clamp(0.2, 1.5) as f32, 0.7, false);
+                                self.audio.play("thunder", None, (1.4 - far / 1500.0).clamp(0.2, 1.3) as f32, 0.8, false);
+                            }
                         }
                         if let engine::events::Event::Erupt { at } = e {
                             let far = self.world.block_centre(*at).distance(self.me.pos);
@@ -1367,7 +1374,7 @@ impl App {
         // the models (ADR 0047): the watcher's newest, then this frame's pieces (timed under "table")
         self.models.take(&gpu.queue, &gpu.mquads);
         // (a spectator has no hand: it holds and strikes nothing, ADR 0202)
-        let hand = (hand_shown(self.run == "play", self.hammer || self.bucket, self.f3, self.home(), self.menu) && !self.spectator && !self.third())
+        let hand = (hand_shown(self.run == "play", self.hammer || self.bucket, self.f3, self.home(), self.menu) && !self.spectator && !self.third() && self.scope.is_none())
             .then(|| self.inv.get(self.slot).copied().flatten().map(|s| engine::items::ITEMS.name(s.item).to_string()));
         let swing = engine::hand::HAND.curve(self.start.elapsed().as_secs_f64() - self.dip.tween.start);
         let now = Instant::now();

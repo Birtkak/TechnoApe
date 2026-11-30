@@ -1308,4 +1308,45 @@ name = "still"
         near(m.point_at(&m.pose(Some("work"), 0.6), "flame").unwrap(), Vec3::new(1.0, 1.0, 0.0) * VOXEL);
         assert!(m.point_at(&m.pose(None, 0.0), "nowhere").is_none());
     }
+
+    /// No two painted boxes of a part show a face on the same plane, facing the same way, over the same area: the
+    /// two paintings fight for its pixels as the view moves (bug 2026-11-29_15-14-24: the water bucket's body and
+    /// rim both ended at the rim's top, and the water flickered with the copper). shortcut: only the buckets are
+    /// held to it; about 40 other models (clothes, flint tools, crops) have such faces, mostly bottoms or boxes
+    /// laid twice, and go in this list as they are repainted.
+    #[test]
+    fn no_two_boxes_share_a_face() {
+        const HELD: [&str; 2] = ["bucket", "water bucket"];
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/");
+        let p = Palette::parse(&std::fs::read_to_string(format!("{root}palette.toml")).unwrap()).unwrap();
+        let (mut bad, mut checked) = (Vec::new(), 0);
+        for e in std::fs::read_dir(format!("{root}models")).unwrap() {
+            let path = e.unwrap().path();
+            if path.extension().is_none_or(|x| x != "toml") || !HELD.contains(&path.file_stem().unwrap().to_str().unwrap()) {
+                continue;
+            }
+            let m = Model::parse(&path.display().to_string(), &std::fs::read_to_string(&path).unwrap(), &p).unwrap();
+            checked += 1;
+            for part in &m.parts {
+                let unturned: Vec<&Bx> = part.boxes.iter().filter(|b| b.turn == [0.0; 3]).collect();
+                for (i, a) in unturned.iter().enumerate() {
+                    for b in &unturned[i + 1..] {
+                        let (a0, b0) = (Vec3::from(a.at), Vec3::from(b.at));
+                        let (a1, b1) = (a0 + Vec3::from(a.size.map(|v| v as f32)), b0 + Vec3::from(b.size.map(|v| v as f32)));
+                        for ax in 0..3 {
+                            let (u, v) = ((ax + 1) % 3, (ax + 2) % 3);
+                            let overlap = (a1[u].min(b1[u]) - a0[u].max(b0[u])).min(a1[v].min(b1[v]) - a0[v].max(b0[v]));
+                            if overlap > 0.0 && (a0[ax] == b0[ax] || a1[ax] == b1[ax]) {
+                                bad.push(format!("{}: {} boxes at {:?} and {:?}, axis {ax}", path.display(), part.name, a.at, b.at));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(checked, HELD.len(), "the held models are all there");
+        assert!(bad.is_empty(), "faces painted twice:
+{}", bad.join("
+"));
+    }
 }
