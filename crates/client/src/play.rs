@@ -402,6 +402,7 @@ pub(crate) fn picks_with(held: Option<engine::items::Stack>) -> bool {
     held.is_none_or(|s| BLOCKS.get(s.item).is_none() && engine::items::ITEMS.get(s.item).is_none_or(|d| d.melts.is_none() && d.full.is_none()))
 }
 
+
 #[test]
 fn the_place_button_picks_up_with_an_item_in_hand_but_not_a_block() {
     let st = |n: &str| Some(engine::items::Stack::new(engine::items::ITEMS.named(n).unwrap(), 1));
@@ -612,7 +613,10 @@ impl App {
             "R" if self.farm_target().is_some() => self.strike(),
             "R" if self.use_target().is_some() => self.use_block(),
             // an animal aimed at: the dig button hits it (ADR 0211); the server judges reach and the wait
-            "L" if self.aim_animal.is_some() => self.link.send(ToServer::Hit(self.aim_animal.unwrap())),
+            "L" if self.aim_animal.is_some() => {
+                self.link.send(ToServer::Hit(self.aim_animal.unwrap()));
+                self.swung(self.start.elapsed().as_secs_f64());
+            }
             // a pick-up aimed at by its own faces (ADR 0144): the dig button takes it at once (it has
             // no dig rule), the place button held `PICK_HOLD` with no block in hand picks it up (`picks_with`)
             "L" | "R" if on_thing(a, self.aim_thing.is_some(), self.aim_plant(), self.hand_picks()) => {
@@ -677,6 +681,9 @@ impl App {
                 let dig = a == "L";
                 if let Some(at) = self.aim.map(|(hit, before)| self.anchor(hit, before, dig)) {
                     self.held = Some((dig, at, at));
+                } else if dig {
+                    // a swing at the air (bugs/2026-11-29_15-07-10): every left click is seen
+                    self.swung(self.start.elapsed().as_secs_f64());
                 }
             }
             "l" | "r" => {

@@ -1249,16 +1249,15 @@ impl Models {
             // eating or drinking: the hand in to the middle, up and back to the mouth (bugs/2026-11-29_08-19-37)
             let lift = (-right * 0.34 + up * 0.3 - fwd * 0.22) * h.mouth as f64;
             let turn = DMat4::from_mat3(cams[cf].1) * DMat4::from_translation(lift) * k.turn(h.swing as f64, fwd, right, up);
-            match h.item {
-                Some(n) => {
-                    if let Some(m) = drawn(&self.list, n) {
-                        // first person only, IN_HAND times its size (bugs/2026-11-29_08-13-09: "make items bigger in hand")
-                        let s = self.list[m].0.model.item.unwrap_or(engine::models::ITEM_M) as f64 * IN_HAND;
-                        let o = fwd * 0.8 + right * 0.42 - up * 0.36 - (right + up - fwd) * (s * 0.5);
-                        let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
-                        held = Some((m, inst[m].len()));
-                        inst[m].push((idle(m), t, (turn * x).as_mat4() * tool_turn(n) * self.list[m].0.held(), cf as u32, 1.0));
-                    }
+            // an item with no model drawn shows the bare arm (bugs/2026-11-29_15-08-29: else the hand was gone)
+            match h.item.and_then(|n| Some((n, drawn(&self.list, n)?))) {
+                Some((n, m)) => {
+                    // first person only, IN_HAND times its size (bugs/2026-11-29_08-13-09: "make items bigger in hand")
+                    let s = self.list[m].0.model.item.unwrap_or(engine::models::ITEM_M) as f64 * IN_HAND;
+                    let o = fwd * 0.8 + right * 0.42 - up * 0.36 - (right + up - fwd) * (s * 0.5);
+                    let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
+                    held = Some((m, inst[m].len()));
+                    inst[m].push((idle(m), t, (turn * x).as_mat4() * tool_turn(n) * self.list[m].0.held(), cf as u32, 1.0));
                 }
                 None => {
                     let m = drawn(&self.list, &self.look).or_else(|| drawn(&self.list, FIGURE));
@@ -2099,6 +2098,16 @@ want {want:?}");
             let len = (r.transform_point3(Vec3::new(0.5, 5.0, 1.0)).as_dvec3() - h).length();
             assert!((len - 0.625).abs() < 1e-3, "box {k}: the arm {len} m long");
         }
+    }
+
+    /// An item in hand with no model drawn (raw fish, a hide before its model) shows the bare arm and its swing,
+    /// never nothing (bugs/2026-11-29_15-07-10, 15-08-29: the hand was gone and no click seemed to do anything).
+    #[test]
+    fn an_item_without_a_model_shows_the_arm() {
+        let bare = ape_hand(Some(Hand { item: None, swing: 0.5, mouth: 0.0 })).0;
+        let fish = ape_hand(Some(Hand { item: Some("raw fish"), swing: 0.5, mouth: 0.0 })).0;
+        assert!(!bare.pieces.is_empty());
+        assert_eq!(fish.pieces.iter().map(|p| (p.q0, p.x)).collect::<Vec<_>>(), bare.pieces.iter().map(|p| (p.q0, p.x)).collect::<Vec<_>>());
     }
 
     /// ADR 0115: nothing shown in hand (a hidden HUD, the death screen) draws no arm.
