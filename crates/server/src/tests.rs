@@ -2391,9 +2391,12 @@ fn the_bucket_carries_water_and_none_is_lost() {
     let got = drain(l);
     assert!(got.contains(&ToClient::Done { seq: 3, ok: true }) && got.contains(&ToClient::Done { seq: 6, ok: true }), "{got:?}");
     assert_eq!(s.clients[0].slots[s.clients[0].hand as usize].map(|st| st.item), ITEMS.named("water bucket"), "creative fills the bucket in hand");
+    // the client is told: it does not predict the bucket's swap (review of the branch)
+    assert!(got.iter().any(|m| matches!(m, ToClient::Inventory { .. })), "creative's filled bucket is sent: {got:?}");
     l.send(ToServer::Bucket { seq: 7, at, fill: false });
     s.tick();
-    assert!(drain(l).contains(&ToClient::Done { seq: 7, ok: true }));
+    let got = drain(l);
+    assert!(got.contains(&ToClient::Done { seq: 7, ok: true }) && got.iter().any(|m| matches!(m, ToClient::Inventory { .. })), "{got:?}");
     assert_eq!(s.clients[0].slots[s.clients[0].hand as usize].map(|st| st.item), ITEMS.named("bucket"));
     // creative's bucket tool, no bucket in hand: the `/fluid` chosen, made from nothing
     empty_hands(&mut s, 0);
@@ -6683,7 +6686,8 @@ fn no_one_is_harmed_by_thirst() {
 }
 
 /// The developer, 2026-11-30: the water pouch and the pot still are deleted ("just keep buckets"). A save whose
-/// slots, piles or chests hold one loads with that slot empty, its other stacks kept.
+/// slots, piles or chests hold one loads with that slot empty, its other stacks kept, the water a full one held booked
+/// as removed.
 #[test]
 fn a_save_holding_a_deleted_item_loads_it_as_an_empty_slot() {
     let (mut s, links) = server_with(1);
@@ -6697,6 +6701,15 @@ fn a_save_holding_a_deleted_item_loads_it_as_an_empty_slot() {
     let flint = ITEMS.named("flint").unwrap();
     save.players[0].slots[0] = Some(Stack::new(gone, 1));
     save.players[0].slots[1] = Some(Stack::new(flint, 2));
+    // a chest holding a full pouch: emptied, and the water it held booked as removed so the ledger stays exact
+    let full = gone + 1;
+    save.held.items.push((full, "full water pouch".into()));
+    let mut chest = vec![None; engine::items::CHEST_SLOTS];
+    chest[4] = Some(Stack { payload: 16, ..Stack::new(full, 1) });
+    let at = s.world.block_at(s.world.bodies[0].spawn_point());
+    save.held.piles.push((at, chest));
     let back = Save::from_bytes(&save.to_bytes()).expect("the save loads");
     assert_eq!((back.players[0].slots[0], back.players[0].slots[1].map(|s| (s.item, s.n))), (None, Some((flint, 2))));
+    assert!(back.held.piles.iter().find(|p| p.0 == at).unwrap().1.iter().all(|s| s.is_none()), "the chest's pouch is gone");
+    assert_eq!(back.removed, save.removed + 16, "the pouch's water is booked as removed");
 }

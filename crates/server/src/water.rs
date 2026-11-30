@@ -403,7 +403,8 @@ impl Server {
                 ok
             }
         };
-        c.inv_dirty |= ok && !c.creative;
+        // a bucket in hand changed its slot, in creative too (the client does not predict the swap)
+        c.inv_dirty |= ok && !tool;
         ok
     }
 

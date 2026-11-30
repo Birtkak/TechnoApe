@@ -573,7 +573,7 @@ impl Save {
                 None => Some(Err(format!("item {id} was '{name}' in the save; data/items.toml no longer has it"))),
             })
             .collect::<Result<_, _>>()?;
-        let Save { players, held, .. } = &mut s;
+        let Save { players, held, removed, .. } = &mut s;
         // a 15's furnaces had four slots: the second input, appended, starts empty
         for f in held.furnaces.iter_mut().filter(|f| f.1.slots.len() == 4) {
             f.1.slots.push(None);
@@ -582,7 +582,8 @@ impl Save {
             if let Some(st) = slot.as_mut().filter(|st| st.item >= ITEM_BASE) {
                 match ids.iter().find(|m| m.0 == st.item).ok_or(format!("the save holds item {}, which its table does not name", st.item))?.1 {
                     Some(n) => st.item = n,
-                    None => *slot = None,
+                    // the water a deleted container held (a full pouch, a pot of water) leaves the ledger as removed
+                    None => *removed += slot.take().map_or(0, |st| st.payload as i64),
                 }
             }
         }
