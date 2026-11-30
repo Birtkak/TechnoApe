@@ -20,13 +20,12 @@ every number. Ground truth: `docs/design/vision.md`, `fundamentals.md`, `progres
   is not one [0008].
 - **Survival is harsh:** food, water, temperature and air, a main activity next to automation. Every need starts as a
   chore and ends as a factory [0008].
-- **Megaprojects pull the ages:** each tech age ends in a planet-scale build that changes the world; they are
-  free-form, designed by the player and judged by the planet by a rule, not by a shape [0008, 0009].
+- **No megaprojects for now:** whether a milestone gets a planet-scale build is decided at that milestone [0301].
 - **The player is an ape** with bare hands that climbs to orbit. The start has no tools, no suit, no map [0009].
 - **Visit early, live late:** orbit and the moon are first reached about halfway; surviving there and hauling in bulk
   is the second half. Space content cannot be left to the end of development [0009].
-- **Electricity from LV on is one base system in GregTech-style tiers** (LV, MV, HV, ...), quite realistic; rotation
-  powers everything from steam until LV [0009].
+- **Electricity is one logic**, with no voltage tiers; rotation powers everything from steam until the first
+  generator [0009, 0303].
 - **A whole planet can be mined out and drained** late in the game; it must be physically possible [0009].
 - **The game has a water cycle, weather, pollution and radiation**, planned work [0010].
 - **There is no stone age.** The Steam Age is the first age; the alloy stays bronze; iron stays inside the Steam Age
@@ -82,8 +81,8 @@ every number. Ground truth: `docs/design/vision.md`, `fundamentals.md`, `progres
 - **Libraries are picked per system when that system is built, each in its own ADR** (UI, audio, physics,
   networking) [0002].
 - **Bots are clients.** A bot is a windowless client on the same protocol as a player; tests drive bots by script or
-  live and get JSON state and filmstrips back; many bots load-test the server. AI players that play on their own
-  (goals, pathfinding, utility AI on top of the same client) come after the core loop [0002].
+  live and get JSON state and filmstrips back; many bots load-test the server. AI apes are for play-testing only, not
+  part of the finished game [0303].
 - **Checks:** `cargo test`, plus a headless run printing JSON stats and a filmstrip in under a minute. Long benchmark
   series only for performance decisions [0002]. (Gate: process-gate-and-performance.md.)
 - **No editor and no hot reload** was the first stance [0002]; data files for effects, blocks, items, creatures and
@@ -123,24 +122,24 @@ every number. Ground truth: `docs/design/vision.md`, `fundamentals.md`, `progres
 
 ## Ages and progression
 
-- **Power ladder:** the Steam Age starts the game; rotation (shafts, cogs) powers everything until LV, reached after
-  7-10 hours; electricity then in tiers. Metals: copper in the first half hour, bronze through the Steam Age, iron at
-  its end, steel as the gate to MV. About 110-150 hours to the moon base [0009, 0137].
+- **Three ages: Steam, Electric, Space.** Rotation (shafts, cogs) powers everything until the first generator, about
+  4 hours in (a proposal); first orbit roughly 10 to 15 hours in, a guideline. Metals: copper in the first half hour,
+  bronze through the Steam Age, iron at its end, steel in the Electric age [0137, 0301].
 - **The Steam Age:** flint tools, fire, copper (about half an hour), bronze, crank, boiler and engine, cogs, shaft
-  machines, farm, iron. It **ends with the first steam generator** (a steam engine turning a dynamo). The Steam Age's
-  megaproject is **POWER!** (the Works, renamed). Home is no megaproject [0137].
+  machines, farm, iron. It **ends with the first steam generator** (a steam engine turning a dynamo). No megaproject
+  [0137, 0301].
 - **Steam and rain:** released steam returns as rain, so ponds refill naturally [0009].
-- **Realistic electricity:** voltage, current and cable loss are simulated, so tiers have a physical reason
-  (distance); generators are shafts turning dynamos [0009].
-- **After the moon base an exotic resource** (warp fuel, a quantum liquid) feeds exotic space technology; power stays
-  a main concern to the end [0009]. Its form waits on `lore.md` (a fuel ladder of chemical, fusion, antimatter) [0136].
+- **Electricity:** generators are shafts turning dynamos [0009]; a cable limits and loses power, with no voltage
+  tiers [0303].
+- **After Luna: open** [0301]. The older idea, an exotic resource or `lore.md`'s fuel ladder of chemical, fusion and
+  antimatter [0009, 0136], is not planned.
 - **Three furnaces**, each one placed block with a plain window (in, fuel, out, heat): the crucible to 1100 C, the
   bloomery to 1400 C, the blast furnace to 1600 C. A multiblock blast furnace later reaches 2200 C (hot blast), for
   speed [0137]. The block with a window and an inventory is not built yet [0137].
 - **No world-first rule:** "every process starts in the world and ends in a machine" is dropped; copper is melted in a
   furnace block from the start. World routes beside machines in `crafting.md` are optional [0137].
 - The pit kiln, digging stick and hammer stone are no steps of their own; charcoal comes with bronze [0137].
-- A megaproject's rule is a measurement the simulation already makes (power, temperature, an orbit, tonnage) with a
+- A milestone's rule is a measurement the simulation already makes (power, temperature, an orbit, tonnage) with a
   threshold and a duration, as data; bots can test it [0009].
 - Three network rule sets on one engine: pipes (water, steam, later fuels and the exotic liquid), shafts, wires; each
   gets its own ADR and benchmark when built [0009].
@@ -152,8 +151,8 @@ from the plan; whether a milestone gets one is decided at that milestone, since 
 vision. The build order changes: the first machines and the shaft come before blasting, fine cells and
 blueprints (`roadmap.md`).
 Replaces: 0009's tiers (LV to Exotic), its megaproject an age and its hours (about 100 to orbit).
-Open: `progression.md`'s old tiers and `ore-budget.md`'s amounts are stale until rewritten; other design
-documents still name megaprojects (fundamentals, journal, networks, lore, crafting, worldgen).
+Open: `ore-budget.md`'s amounts are stale until redone from the recipes. (The design documents were brought in
+line on 2026-11-30.)
 
 ### Loose ends closed: no fine cells, one electricity, bots only, shared surveys [0303, 2026-11-30]
 The developer's calls. **Fine cells are removed** from the vision and the plan: what breaks loose is a rigid
@@ -173,8 +172,8 @@ vision's AI players that settle.
 - The temperature field that survival needs is part of this grid [0010].
 - Water is counted from its first version; each substance gets a conservation law in the soak test (none appears or
   vanishes by itself; the player may take water out) [0010].
-- Order of building follows the tiers: heat and water with the survival needs, weather with LV, pollution with MV,
-  radiation with EV [0010].
+- Order of building: heat, water and weather are built; pollution comes with burning (`reactive-world.md` stage 3),
+  radiation with the Space age [0010, 0301].
 
 ## Story, lore and docs
 
@@ -206,5 +205,11 @@ vision's AI players that settle.
 - 0009's stone age grouped with the steam age as a starter of about an hour, and Home as a megaproject: replaced by
   0137.
 - 0009's power-decision history (a new kind of power every age): replaced in the same ADR by tiered electricity.
+- 0009's tiers (LV to Exotic), a megaproject an age (0008, 0009; 0137's POWER!), about 110-150 hours to the moon
+  base, an exotic resource after it: replaced by 0301.
+- 0009's electricity in voltage tiers with transformers: replaced by 0303 (one logic).
+- 0002's AI players that play on their own, and the vision's troop: replaced by 0303.
+- 0033's 12.5 cm fine cells for gases, chiselling and intricate building (0078's and 0079's plan beyond the chips and
+  loose blocks that are built): replaced by 0303.
 - 0010's "design in progression.md is a proposal" status: the systems stand; the design doc follows the story.
 - 0136's roadmap and status-line edits: history only.

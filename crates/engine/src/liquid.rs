@@ -57,6 +57,10 @@ const SETTLE_DH: i64 = U / 32;
 /// leaves through it.
 const SEA_DH: i64 = U / 32;
 const SETTLE_MAX: usize = 200_000;
+/// A link between floors more than this many blocks apart, the lower's water under the higher floor, is a fall's
+/// (`fall`): `settle` neither follows it nor asks it to be calm, and a node pouring over one is left out of its body,
+/// so a fed lake sleeps while its sill pours over (`prototypes/fall-band`; the fall lakes' `FALL_M`).
+const FALL_CUT: i32 = 2;
 /// A sleeping body is laid again when its tide moved this far since it was laid (`relay`): 1/256 block (3.9 mm), a
 /// quarter of the dead band (`prototypes/tide-force`: a closed basin within 7.8 mm of the potential's tilt).
 const BAND: i64 = U / 256;
@@ -65,6 +69,19 @@ const BAND: i64 = U / 256;
 fn fall_cap(h: i64, g: f64) -> i64 {
     let m = h.max(U / 8) as f64 / U as f64 * crate::world::BLOCK;
     ((2.0 * g * m).sqrt() / 60.0 / crate::world::BLOCK * U as f64) as i64
+}
+
+/// Whether the link between `a` and `b` is a fall's: their floors more than FALL_CUT apart and the lower one's water
+/// under the higher floor (it falls, it is not a drowned step).
+fn fall(a: &Node, b: &Node) -> bool {
+    let (hi, lo) = if a.floor > b.floor { (a, b) } else { (b, a) };
+    hi.floor - lo.floor > FALL_CUT && lo.surface() < hi.floor as i64 * U
+}
+
+/// Whether `n` pours over a fall (a link of its to a fall flowing VSLOW or faster; a film on a ledge does not): such a
+/// node is the fall's, never laid in a body by `settle`.
+fn pours(nodes: &[Node], n: &Node) -> bool {
+    n.links.iter().any(|l| l.v as i64 >= VSLOW && fall(n, &nodes[l.to as usize]))
 }
 
 fn moves(dh: i64) -> bool {
@@ -698,12 +715,39 @@ pub struct Liquids {
     films: FxMap<u32, f64>,
 }
 
+/// What a level difference needs to move fluid (`pushes`): each body's speed-up a step, each fluid's friction, the
+/// densities of layers (empty while only water was stored).
+struct Push {
+    cgs: [i64; crate::bodies::MAX],
+    rows: Vec<i64>,
+    dens: Vec<i64>,
+    most: usize,
+}
+
+/// Whether `x`'s fluid would move into `y` across their link (step 3's test, and `lay`'s shore): a thick fluid only
+/// while the speed a step gives it outlasts its friction (else it never sleeps).
+fn pushes(nodes: &[Node], cols: &FxMap<Col, Vec<u32>>, p: &Push, x: &Node, y: &Node) -> bool {
+    let (lo, hi) = window(x, y);
+    let Some(hy) = (if spreads(x, y) { carry(nodes, cols, &p.dens, p.most, x, y) } else { None }) else { return false };
+    let (area, dh) = (x.surface().min(hi) - lo.max(x.bottom()), x.head() - hy.max(lo) - (x.eta - y.eta) as i64);
+    let visc = p.rows[(x.kind as usize).min(p.rows.len() - 1)];
+    let moving = if visc == 1 { moves(dh) } else { thick_moves(dh, p.cgs[x.col.body() as usize], visc, area) };
+    area > 0 && moving
+}
+
 fn window(a: &Node, b: &Node) -> (i64, i64) {
     let hi = a.ceil.min(b.ceil);
     (a.floor.max(b.floor) as i64 * U, if hi == OPEN { i64::MAX } else { hi as i64 * U })
 }
 
 impl Liquids {
+    /// `Push` for this world: each body's pull as its speed-up a step (`cg`), each fluid's friction a step in water's
+    /// (`data/fluids.toml` viscosity), layers by density (`carry`) only once a fluid other than water was stored.
+    fn push(&self, g: &impl Ground) -> Push {
+        let pulls: [f64; crate::bodies::MAX] = std::array::from_fn(|b| g.g(b as u8));
+        let rows = if self.viscosity.is_empty() { crate::fluids::FLUIDS.rows.iter().map(|r| r.viscosity as i64).collect() } else { self.viscosity.clone() };
+        Push { cgs: pulls.map(cg), rows, dens: if self.other { densities() } else { Vec::new() }, most: self.most() }
+    }
     pub fn awake(&self) -> usize {
         self.awake.len()
     }
@@ -2278,13 +2322,10 @@ impl Liquids {
         // 1: speeds and outflows from the old state: each node reads only its own links and its neighbours'
         // water, so the nodes are worked out in parallel and written back in order
         let nodes = &self.nodes;
-        // each body's pull, as its speed-up a step (`cg`)
+        // each body's pull (`fall_cap`), and what a level difference needs to move fluid
         let pulls: [f64; crate::bodies::MAX] = std::array::from_fn(|b| g.g(b as u8));
-        let cgs = pulls.map(cg);
-        // each fluid's friction a step, in water's (`data/fluids.toml` viscosity)
-        let rows: Vec<i64> = if self.viscosity.is_empty() { crate::fluids::FLUIDS.rows.iter().map(|r| r.viscosity as i64).collect() } else { self.viscosity.clone() };
-        // layers by density (`carry`): only once a fluid other than water was stored
-        let dens = if self.other { densities() } else { Vec::new() };
+        let pu = self.push(g);
+        let (cgs, rows, dens) = (pu.cgs, &pu.rows, &pu.dens);
         let (cols, most) = (&self.cols, self.most());
         // (into one list: a list a node was 54,000 allocations a step in a big flow)
         let flows = |a: u32, outs: &mut Vec<(i32, i32, i32)>| {
@@ -2495,15 +2536,7 @@ impl Liquids {
                 if mv && b.quiet != u16::MAX {
                     continue;
                 }
-                let (lo, hi) = window(n, b);
-                let push = |x: &Node, y: &Node| {
-                    let Some(hy) = (if spreads(x, y) { carry(&self.nodes, &self.cols, &dens, most, x, y) } else { None }) else { return false };
-                    let (area, dh) = (x.surface().min(hi) - lo.max(x.bottom()), x.head() - hy.max(lo) - (x.eta - y.eta) as i64);
-                    let visc = rows[(x.kind as usize).min(rows.len() - 1)];
-                    // a thick fluid: only while the speed a step gives it outlasts its friction (else it never sleeps)
-                    let moving = if visc == 1 { moves(dh) } else { thick_moves(dh, cgs[x.col.body() as usize], visc, area) };
-                    area > 0 && moving
-                };
+                let push = |x: &Node, y: &Node| pushes(&self.nodes, &self.cols, &pu, x, y);
                 if push(n, b) || push(b, n) {
                     pull = true;
                     if b.quiet == u16::MAX {
@@ -2583,7 +2616,7 @@ impl Liquids {
                 continue;
             }
             match self.gather(g, a, &mut seen) {
-                Some((body, sea)) if body.iter().all(|&b| self.nodes[b as usize].quiet == u16::MAX) => self.lay(&body, sea),
+                Some((body, sea)) if body.iter().all(|&b| self.nodes[b as usize].quiet == u16::MAX) => self.lay(g, &body, sea),
                 Some(_) => {}
                 None => self.wake(a),
             }
@@ -2648,7 +2681,7 @@ impl Liquids {
                 continue;
             }
             let near = sea.is_some();
-            self.lay(&body, sea);
+            self.lay(g, &body, sea);
             if near {
                 // columns back to what generation gives, wet or the dry shore around them, are not stored
                 for &a in &body {
@@ -2670,6 +2703,11 @@ impl Liquids {
     fn gather(&mut self, g: &impl Ground, a: u32, seen: &mut FxMap<u32, ()>) -> Option<(Vec<u32>, Option<(i64, u32)>)> {
         let mut body = vec![a];
         seen.insert(a, ());
+        // a node pouring over a fall is the fall's: never laid, its body lies flat without it (its drawdown and the
+        // friction of the flow to it would hold a fed lake past SETTLE_DH), and the shore wake keeps feeding it
+        if pours(&self.nodes, &self.nodes[a as usize]) {
+            return None;
+        }
         let (mut k, mut calm) = (0, true);
         let (mut lo_h, mut hi_h) = (i64::MAX, i64::MIN);
         let mut sea = None;
@@ -2695,8 +2733,11 @@ impl Liquids {
             let h = n.head() - n.eta as i64;
             (lo_h, hi_h) = (lo_h.min(h), hi_h.max(h));
             for l in &n.links {
-                calm &= (l.v as i64) < VSLOW;
                 let b = &self.nodes[l.to as usize];
+                if fall(n, b) || pours(&self.nodes, b) {
+                    continue;
+                }
+                calm &= (l.v as i64) < VSLOW;
                 let (lo, hi) = window(n, b);
                 if n.surface().min(hi) > lo && b.surface().min(hi) > lo && b.kind == n.kind && !seen.contains_key(&l.to) {
                     seen.insert(l.to, ());
@@ -2713,8 +2754,24 @@ impl Liquids {
     }
 
     /// Lays a calm `body` (`gather`) at rest, asleep (`flatten`), its layers sorted again.
-    fn lay(&mut self, body: &[u32], sea: Option<(i64, u32)>) {
+    fn lay(&mut self, g: &impl Ground, body: &[u32], sea: Option<(i64, u32)>) {
         self.flatten(body, sea);
+        // the shore: a node that would spill onto a neighbour outside the body stays awake, or a pool laid flat beside
+        // a dry sill would never go over it, however much is poured in (`prototypes/fall-band`). Thin fluids only: a
+        // thick one at rest holds a slope that laying it flat undoes, so woken it would creep and be laid for ever
+        let pu = self.push(g);
+        let shore: Vec<u32> = body
+            .iter()
+            .copied()
+            .filter(|&a| {
+                let n = &self.nodes[a as usize];
+                // (2 MIN deep at least: thinner water laid asleep on a ledge stays, as it always did)
+                n.water >= 2 * MIN
+                    && pu.rows[(n.kind as usize).min(pu.rows.len() - 1)] == 1
+                    && n.links.iter().any(|l| body.binary_search(&l.to).is_err() && pushes(&self.nodes, &self.cols, &pu, n, &self.nodes[l.to as usize]))
+            })
+            .collect();
+        shore.into_iter().for_each(|a| self.wake(a));
         if self.other {
             let mut cols: Vec<Col> = body.iter().filter(|&&a| self.nodes[a as usize].stack > 1).map(|&a| self.nodes[a as usize].col).collect();
             cols.dedup();
@@ -2964,6 +3021,10 @@ impl Liquids {
             self.book(acct, left);
             left = 0;
         }
+        // the flow into a node pouring over a fall goes on: zeroed every SETTLE_EVERY steps it would throttle the fall
+        let feeds: Vec<bool> = body.iter().flat_map(|&a| self.nodes[a as usize].links.iter().map(|l| pours(&self.nodes, &self.nodes[l.to as usize]))).collect();
+        let mut feeds = feeds.into_iter();
+        let mut keep: Vec<u32> = Vec::new();
         for &a in body {
             let n = &mut self.nodes[a as usize];
             let (now, up) = (w(n, lo), w(n, lo + 1));
@@ -2972,7 +3033,12 @@ impl Liquids {
             n.water = now + extra;
             (n.quiet, n.laid) = (u16::MAX, n.eta);
             for l in &mut n.links {
-                (l.v, l.out, l.frac, l.fin, l.vin) = (0, 0, 0, 0, 0);
+                // (its speed only: what it moved this step is the step's, and the body's water is laid again)
+                let v = if feeds.next() == Some(true) { l.v } else { 0 };
+                (l.v, l.out, l.frac, l.fin, l.vin) = (v, 0, 0, 0, 0);
+                if v > 0 && keep.last() != Some(&a) {
+                    keep.push(a);
+                }
             }
             if n.water != n.sent {
                 let c = n.col;
@@ -2980,6 +3046,8 @@ impl Liquids {
             }
         }
         debug_assert_eq!(left, 0);
+        // a node that keeps its speed into a fall is moving: awake, so it never sleeps with a speed the fall outlived
+        keep.into_iter().for_each(|a| self.wake(a));
     }
 }
 
@@ -3330,6 +3398,54 @@ mod tests {
         let (l, r) = (level(&w, 0, 0), level(&w, 11, 0));
         assert!((l - r).abs() < 0.25, "left {l} right {r}");
         assert!(l > 3.5, "the water stands in the shafts, {l}");
+    }
+
+    /// A pool full to a dry sill 10 blocks over the floor below, `ny` wide, fed 14 units a step (0.2 m3/s) at its far
+    /// end: the stored world, the units fed and the units that went over the sill, after `seconds`, and the most
+    /// nodes awake over its last 10 s (`prototypes/fall-band`).
+    fn fed_sill(ny: i32, seconds: u64) -> (Liquids, i64, i64, usize) {
+        let mut g = Box3::new(48, ny, 16);
+        g.fill(0..36, 0..ny, 0..10, true); // the pool's floor
+        g.fill(36..37, 0..ny, 0..11, true); // the sill
+        g.fill(37..48, 0..ny, 0..1, true); // the floor below
+        let mut w = stored(&g);
+        for y in 0..ny {
+            for x in 0..36 {
+                w.pour(&g, col(x, y), 10, U);
+            }
+        }
+        let below = |w: &Liquids| (37..48).flat_map(|x| (0..ny).map(move |y| (x, y))).map(|(x, y)| w.column(col(x, y)).unwrap().map(|n| n.water).sum::<i64>()).sum::<i64>();
+        let (mut fed, mut most) = (0, 0);
+        for s in 0..60 * seconds {
+            w.pour(&g, col(0, (s % ny as u64) as i32), 10, 14);
+            fed += 14;
+            w.step(&g);
+            if s >= 60 * (seconds - 10) {
+                most = most.max(w.awake());
+            }
+        }
+        let over = below(&w);
+        (w, fed, over, most)
+    }
+
+    /// A pool fed slowly up to its dry sill spills over it. `settle` lays such a pool flat and asleep every 15 steps;
+    /// before its shore was woken (`flatten`), the pour woke only the inlet and the pool rose for ever beside the
+    /// sill, nothing going over (fall-band: 3.7 m in an hour at 0.2 m3/s).
+    #[test]
+    fn a_slowly_fed_pool_spills_over_its_dry_sill() {
+        let (w, fed, over, _) = fed_sill(6, 300);
+        assert!(over > fed / 2, "{over} of {fed} units went over the sill");
+        assert!(level(&w, 18, 3) < 11.2, "the pool stands {} over its sill's 11", level(&w, 18, 3));
+    }
+
+    /// A lake fed slowly above a running fall sleeps but for its sill and inlet: `settle` does not follow the fall's
+    /// links (floors more than FALL_CUT apart), which no longer keep the whole lake awake (fall-band: 1,236 nodes awake
+    /// to 38).
+    #[test]
+    fn a_slowly_fed_lake_sleeps_beside_its_running_fall() {
+        let (_, fed, over, most) = fed_sill(16, 300);
+        assert!(over > fed / 2, "{over} of {fed} units went over the sill");
+        assert!(most < 36 * 16 / 5, "{most} of the lake's {} nodes awake", 36 * 16);
     }
 
     /// Water over a ledge falls to the floor below and none stays on the ledge but a film.
@@ -3866,6 +3982,27 @@ mod tests {
         println!("{{\"water_front\":{water},\"lava_front\":{lava},\"lava_flow\":{lava_flow},\"visc32_flow\":{half_flow}}}");
         assert!(lava > 8.0 * water, "lava's front {lava} steps against water's {water}: visibly slower");
         assert!((lava_flow / half_flow / 2.0 - 1.0).abs() < 0.1, "viscosity 64 against 32: {} (2 overdamped)", lava_flow / half_flow);
+    }
+
+    /// A thin sheet of lava stopped on a ledge beside a drop falls asleep: `settle` lays it, and its shore is woken
+    /// only by the step's own test of what moves (`pushes`, its viscosity), not water's, which would wake it for ever.
+    #[test]
+    fn lava_stopped_on_a_ledge_sleeps() {
+        let mut g = Box3::new(20, 4, 8);
+        g.fill(0..20, 0..4, 0..1, true);
+        g.fill(0..10, 0..4, 1..2, true); // the ledge, a block over the floor beside it
+        let mut w = stored(&g);
+        for y in 0..4 {
+            for x in 0..10 {
+                assert!(w.pour_kind(&g, col(x, y), 2, U / 8, LAVA));
+            }
+        }
+        for _ in 0..60 * 60 {
+            w.step(&g);
+        }
+        let on = (0..10).flat_map(|x| (0..4).map(move |y| (x, y))).map(|(x, y)| w.column(col(x, y)).unwrap().map(|n| n.water).sum::<i64>()).sum::<i64>();
+        assert!(on > 0, "some lava stays on the ledge");
+        assert_eq!(w.awake(), 0, "the lava's ledge sleeps");
     }
 
     /// Water and lava poured side by side meet and lie in layers, the lava under: each fluid's ledger is exact at

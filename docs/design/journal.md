@@ -12,8 +12,8 @@ three jobs for everyone else:
 1. **It says what the world can do**, so nobody needs a wiki to find that wet clay hardens by a fire.
 2. **It keeps the numbers the ape measured**: this fire reached 600°, copper wanted 1,085°. Crafting's
    conditions are measured, not declared (`crafting.md`), so the journal is where the measurements stay.
-3. **It shows the megaprojects' rules and how far along they are** (progression: milestones are
-   measurements).
+3. **It may show a milestone's rule and how far along it is** (progression: milestones are measurements;
+   there are no megaprojects, ADR 0301).
 
 ## Before draft ADR journal-open: the three states (no longer holds)
 The proposal of 2026-11-11 gave each ape a state per entry: unknown (hidden), noticed (its question shown, from
@@ -40,7 +40,7 @@ points_at = ["crucible"]
 - `noticed_by` and `known_by` (`look:block:<block>`, `have:<item>`) are still read and checked, so the file and
   older rows load, but they gate nothing; neither is needed. `do:`, `see:` and `need:` stay refused.
 - The braces (`{temperature}`) are meant to be filled from a measured try; not built.
-- A **milestone** (progression's megaproject rules, "a room above 0° for a whole night") may still be an entry
+- A **milestone** (a measured rule, "a room above 0° for a whole night") may still be an entry
   with a `measure` and a gauge of how far the best try got: a page that shows progress, not a lock.
 - Text is data, so another language is another file.
 
@@ -69,4 +69,4 @@ points_at = ["crucible"]
 2. The journal's data, message and save (built, ADR 0150; the states and triggers dropped by draft ADR journal-open).
 3. The book (built, ADR 0151).
 4. The braces filled from measured tries, with the process runner (`crafting.md`).
-5. Milestones with the first megaproject (Home, with `needs.md`'s warmth).
+5. Milestones, when one is wanted (Home, with `needs.md`'s warmth).

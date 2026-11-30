@@ -545,7 +545,7 @@ at = [4, 2.5, 4]
 [[state]]
 name = "working"
 effects = [{ effect = "fire", point = "flame" }, { effect = "smoke", point = "chimney" }]
-sound = "furnace.burn"
+sound = "fire"
 light = { point = "flame", colour = "lamp", strength = 0.9 }
 """, encoding="utf-8")
     return files
@@ -687,6 +687,19 @@ def bed_halves():
     return written
 
 
+def ladder():
+    """The ladder (draft ADR crouch-and-ladders): two stick rails and five rungs lashed across them, against the cell's
+    +z edge, which its row's `turn` lays along the wall it faces."""
+    m = Model("ladder", w=128)
+    for k, x in enumerate([4, 25]):
+        m.box((x, 0, 28), (3, 32, 3), rock("twig", ("ladder rail", k)))
+    for k, y in enumerate([3, 9.5, 16, 22.5, 29]):
+        m.box((5, y, 29), (22, 2, 2), rock("twig", ("ladder rung", k)))
+    files = m.write("log", "a ladder of sticks against the wall")
+    block_model("ladder", "", "crouch-and-ladders (draft)")
+    return files
+
+
 def cord(seed):
     """Plant cord wound round: tan turns slanting across, a dark line between, a loose fibre now and then."""
     def p(face, x, y, w, h):
@@ -768,8 +781,9 @@ def carried():
     for name, inside in [("bucket", mouth("copper nugget", 1.2, "copper nugget", 6.5)), ("water bucket", mouth("water", 4.5, "copper nugget", 6.5))]:
         m = Model(name)
         m.box((10, 0, 12), (12, 12, 10), topped(metal((name, "body"), None), inside))
-        m.box((9, 11, 11), (14, 1, 12), topped(metal((name, "rim"), "y+"), inside))
-        for k, (at, size) in enumerate([((9, 12, 16.5), (1, 6, 1)), ((22, 12, 16.5), (1, 6, 1)), ((10, 17, 16.5), (12, 1, 1))]):
+        # the rim sits on the body, not level with its top: two tops on one plane flickered (bug 2026-11-29_15-14-24)
+        m.box((9, 12, 11), (14, 1, 12), topped(metal((name, "rim"), "y+"), inside))
+        for k, (at, size) in enumerate([((9, 13, 16.5), (1, 6, 1)), ((22, 13, 16.5), (1, 6, 1)), ((10, 18, 16.5), (12, 1, 1))]):
             m.box(at, size, metal((name, "handle", k), None))
         written += m.write("copper", "a beaten copper bucket" + (", full of water" if name == "water bucket" else ""), item=0.6)
     m = Model("clay mould")
@@ -901,7 +915,7 @@ def farming():
 
 def make():
     written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged_iron() + fire_kit() + crucible() + campfire() + workbench() + chest()
-    written += woodwork() + flint_tools() + saw() + carried() + farming()
+    written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming()
     # (grass tuft, fern and flowers became plants of planes: tools/paint_plants.py, ADR 0091)
     m = Model("fallen leaves")
     for k, (x, z) in enumerate([(6, 8), (16, 14), (11, 20), (20, 6)]):

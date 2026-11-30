@@ -1,27 +1,22 @@
 # TechnoApe – Progression: from ape to orbit
 
-> **The developer, 2026-11-30 (ADR 0301):** three ages are tracked now, **Steam, Electric and Space**; after
-> Luna the rest is decided then. First orbit comes roughly 10 to 15 hours in: a guideline, fun gameplay is key.
-> **Megaprojects are removed**; whether a milestone gets one is decided at that milestone. Everything under
-> "The old tiers" was written for a game ten times longer (LV to Exotic, a megaproject each) and is a pool of
-> ideas, not the plan; `ore-budget.md`'s amounts are stale with it.
-
-- **Status:** living document, written 2026-11-09 and reworked the same day after the developer revisited
-  power. The developer's calls are in ADR 0009 and 0010; the tiers, milestones, megaprojects and rules below
-  are a *proposal* built on those calls, to be cut and changed as content is made. Nothing here is in the
-  first playable (roadmap step 1).
+- **Status:** living document, rewritten 2026-11-30 for the developer's calls of that day: **three ages,
+  Steam, Electric and Space** (ADR 0301), first orbit roughly 10 to 15 hours in (a guideline: fun gameplay is
+  key), **no megaprojects** (whether a milestone gets a planet-scale build is decided at that milestone),
+  **electricity as one logic** with no voltage tiers (ADR 0303). The milestone tables are a pool of ideas
+  sorted into the three ages, to be cut as content is made; what is built is in `docs/plans/roadmap.md`.
+  The longer game this was first written for (ADR 0009: LV to an exotic tier, a megaproject an age, about
+  100 hours to orbit) no longer holds. `ore-budget.md`'s amounts were made for it and are stale.
 
 ## The spine
-You are an ape with bare hands on a small, finite planet. The **Steam Age** of 7-10 hours takes you from
-flint and fire (copper after about half an hour) to steam, turning cogs and the first steam generator
-(ADR 0137). From then on the game runs on **electricity
-in tiers** (LV, MV, HV, ...), as in GregTech: the same system all the way up, with better cables, machines
-and sources. Each tier tames a survival need and ends in **a megaproject you design yourself**, which the
-planet judges by its result, not its shape. Orbit and Luna are visited about halfway; living there is the
-second half. After the moon base an **exotic resource** opens the space technology that leaves the planet,
-and by then a whole moon or planet can be **mined out and drained**. Power stays the main thing to the end.
+You are an ape with bare hands on a small, finite planet. The **Steam Age** takes you from flint and fire
+(copper after about half an hour) to shafts, cogs and machines that work while you are away, and ends at the
+first generator (ADR 0137). The **Electric age** is one electricity all the way up: wires, generators,
+machines in lines, a factory that processes ore, the instruments that find it, and the rocket. The **Space
+age** starts at first orbit: the satellite, Luna visited and then lived on. What comes after Luna is decided
+then. Power stays the main thing to the end.
 
-Two rules keep the tiers from becoming a list:
+Two rules keep the ages from becoming a list:
 1. **Every need starts as a chore and ends as a factory** (ADR 0008).
 2. **The Steam Age teaches the whole game.** Boil water, turn a shaft: its fire, boiler and cogs are
    the inside of every later power plant. A reactor is a hotter fire under a bigger boiler.
@@ -38,13 +33,13 @@ Two rules keep the tiers from becoming a list:
 - No age ends in a set megaproject. An age ends when the next one's first thing can be made.
 - After Luna: open.
 
-## The old tiers (the longer game; ideas, not the plan)
+## Milestones per age (ideas, sorted into the three ages)
 
-What each big step is and what it gives you. The last milestone of an age opens the next.
+What each big step is and what it gives you. Rows are cut and moved as content is made.
 
-### The Steam Age (until 7-10 hours)
+### The Steam Age (to about 4 hours)
 There is no stone age of its own (the developer, 2026-11-16; ADR 0137): flint tools, fire and copper are the
-Steam Age's first half hour, so the hours go to steam, cogs and logistics.
+Steam Age's first half hour, so the time goes to steam, cogs and logistics.
 
 | Milestone | What it is | What it gives |
 |---|---|---|
@@ -58,7 +53,7 @@ Steam Age's first half hour, so the hours go to steam, cogs and logistics.
 | **Shaft machines** | crusher, saw, bellows, trip hammer, fan, a slow conveyor | planks, plates, more metal per ore, items that move without hands |
 | **Farm, mill and oven** | crops on rain or a dug channel | food goes from a chore to a small line |
 | **Iron** | a bloomery furnace (below) on charcoal; lodestone | iron tools, a hand cart on rails, and the magnets a dynamo needs |
-| **Steam generator** | a steam engine turning a dynamo of magnets and copper windings | the first electricity: LV. The Steam Age is over. |
+| **Steam generator** | a steam engine turning a dynamo of magnets and copper windings | the first electricity. The Steam Age is over. |
 
 A water wheel and a windmill are side power, not a step: rotation without fuel, at the mercy of the weather.
 
@@ -70,9 +65,11 @@ only works what its heat reaches.
 |---|---|---|---|
 | **Crucible** | 1100 C | copper (melts at 1085 C), tin, bronze, gold | the first half hour |
 | **Bloomery** | 1400 C | iron as ingots straight out (ADR 0284: no bloom to hammer); it never melts (1538 C), so its tools are made at the workbench | the end of the Steam Age |
-| **Blast furnace** | 1600 C | molten iron, steel | LV, with an electric blower; a multiblock one later reaches 2200 C (a hot blast) and makes more at a time |
+| **Blast furnace** | 1600 C | molten iron, steel | the Electric age, with an electric blower; a multiblock one later reaches 2200 C (a hot blast) and makes more at a time |
 
-### LV
+### The Electric age (about 4 hours to first orbit at 10 to 15)
+One electricity: no voltage tiers, no transformers between them (ADR 0303). How a wire limits and loses power
+is in "Power" below.
 
 | Milestone | What it is | What it gives |
 |---|---|---|
@@ -82,53 +79,32 @@ only works what its heat reaches.
 | **Electric light** | a bulb | work and farming at night and underground |
 | **Cold store** | a closed room cooled by a compressor | food stops spoiling: the food need becomes a factory |
 | **Belts and sorters** | powered conveyors that split by item | a line that feeds itself |
-| **Steel** | a blast furnace with an electric blower | the gate to MV |
-
-### MV
-
-| Milestone | What it is | What it gives |
-|---|---|---|
-| **Transformer** | steps voltage up and down | a line across a face that does not lose everything on the way |
-| **Mining drill and ore line** | a powered drill; washer and centrifuge | bulk digging; two to three times the metal from the same finite ore |
+| **Steel** | a blast furnace with an electric blower | drills, rails, pressure |
+| **Drills and the ore line** | the electric core drill and survey (`core-drill.md`), a mining drill; washer and centrifuge | ore found by instrument, bulk digging, more metal from the same finite ore |
 | **Electrolyser** | splits water and ores with current | aluminium; hydrogen and oxygen. The first way water leaves the cycle. |
-| **Railway and locomotive** | steel track, a steam or electric engine | bulk ore from other faces |
-| **Water treatment** | settle, filter, boil | clean water out of dirty |
-| **Chimney and first filter** | height, then a filter bed | the first answer to smog |
-
-### HV
-
-| Milestone | What it is | What it gives |
-|---|---|---|
-| **Pylons and the planet grid** | high-voltage lines around the planet | power made on the day side, used on the night side |
-| **Turbine** | a big boiler's steam through a turbine | several times the power per fuel of a piston engine |
-| **Storage at scale** | water pumped uphill, flywheels, battery banks | the night survived on stored day |
+| **Railway and locomotive** | steel track, a steam or electric engine | bulk ore from far away |
+| **Chimney, filter, scrubber** | height, then a filter bed, then machines that take dirt out of air and water | the answers to smog (`reactive-world.md` stage 3) |
+| **Turbine and storage** | a big boiler's steam through a turbine; water pumped uphill, flywheels, battery banks | several times the power per fuel; the night survived on stored day |
 | **Solar field** | panels that want sun and no cloud | clean power that follows the day |
 | **Circuits and logic** | sensors, switches, arms | a factory that decides for itself |
-| **Scrubbers** | take pollution out of air and water | a planet that gets cleaner again |
-| **Plastics and rubber** | chemistry on grown crops and wood | seals and insulation: what higher voltage and suits are made of |
-
-### EV
-
-| Milestone | What it is | What it gives |
-|---|---|---|
-| **Chemical plant** | reactors and distilling columns | fuels, plastics in bulk, explosives for mining |
-| **Fuel and engines** | hydrogen and oxygen, or methane | the jetpack, vehicles, rocket engines |
+| **Plastics, rubber and fuel** | chemistry on grown crops and wood; hydrogen and oxygen, or methane | seals, suits, the jetpack, rocket engines |
 | **Pressure suit** | sealed, with air tanks | high altitude and vacuum: the air need in a bottle |
-| **Computer** | guidance and the planet map | satellites; control over distance |
-| **Rocket or launcher** | a chemical rocket, or an electric rail up a mountain (orbit is 204 m/s) | orbit |
-| **First moon landing** | you, a suit, a flag | samples of the ores the planet lacks |
+| **Rocket or launcher** | a chemical rocket, or an electric rail up a mountain (orbit is 204 m/s on the 4 km Terra) | orbit: the Space age |
 
-### IV
+### The Space age (from first orbit)
 
 | Milestone | What it is | What it gives |
 |---|---|---|
+| **Survey satellite** | a computer and instruments in a stable orbit | the planet map and its ore from above (`prospecting.md`) |
+| **First moon landing** | you, a suit, a flag | samples of the ores the planet lacks; Luna's craters (`prospecting.md`) |
 | **Sealed habitat and airlock** | a room that holds air and heat in vacuum | a place to take the suit off |
 | **Life support loop** | plants, a water recycler | no deliveries needed |
 | **Radiators** | panels that shed heat to space | the limit on every machine and power plant off the planet |
 | **Reactor** | fission: radiation, shielding, waste | steady power without sun |
-| **Mass driver** | an electric rail on Luna (orbit there is 18 m/s today, about 72 m/s on the 1 km Luna of ADR 0027) | ore to the planet for almost nothing |
+| **Mass driver** | an electric rail on Luna | ore to the planet for almost nothing |
 
-### Exotic
+### After Luna (open; the older ideas)
+Decided when Luna is lived on (ADR 0301). The ideas so far, from the longer game and the story (`lore.md`):
 
 | Milestone | What it is | What it gives |
 |---|---|---|
@@ -140,36 +116,35 @@ only works what its heat reaches.
 | **Warp drive** | fed by the quantum liquid | the next planet |
 
 ## Power, quite real
-Three things flow, on one network engine (`fundamentals.md` 2.5):
+Three things flow, on one network engine (`networks.md`, `fundamentals.md` 2.5):
 
 | Network | Carries | Rules worth playing with |
 |---|---|---|
-| **Pipes** | water, steam, later fuels and the exotic liquid | pressure and temperature; steam loses heat to cold air (more at night), a boiler without water bursts |
+| **Pipes** | water, steam, later fuels | pressure and temperature; steam loses heat to cold air (more at night), a boiler without water bursts |
 | **Shafts and cogs** | speed x torque | gear ratios trade one for the other; no storage; an overloaded shaft slows everything on it |
-| **Wires** | volts x amps | see below |
+| **Wires** | power | see below |
 
-**Electricity** (*proposal*, the detail is its own ADR and benchmark):
+**Electricity is one logic** (the developer, 2026-11-30, ADR 0303; the detail is its own decision and
+benchmark when built):
 - **Every generator is a shaft turning a dynamo.** Water wheel, windmill, steam engine, turbine, reactor: all
   make rotation first. Solar panels are the one exception. Rotation never goes obsolete; it moves inside the
   power plant.
-- **Power = volts x amps.** A cable has a current limit and loses power with the square of the current, so
-  low voltage only reaches across a base. To cross the planet you step the voltage up with a transformer and
-  down again at the other end. That is why tiers exist, not just bigger numbers.
-- **Tiers as in GregTech:** LV, MV, HV, EV, IV, then the exotic tiers. A tier is a voltage, the cables and
-  transformers that survive it, and the machines built for it.
-- **Three ways to get it wrong:** too little supply and the voltage sags, machines slow down; too much
-  voltage and a machine burns out; too much current and the cable heats, melts and can start a fire.
+- **No voltage tiers.** One kind of electricity from the first dynamo to the reactor: no LV to IV, no
+  transformers between tiers, no machine burnt out by the wrong voltage. Better cables carry more and lose less.
+- **Two ways to get it wrong** (*proposal*): too little supply and machines slow down; too much through a
+  cable and it heats, melts and can start a fire. A long thin line loses power on the way.
 - **In space,** waste heat only leaves through radiators: a power plant on Luna is limited by how fast it
   sheds heat, not by how much sun it gets.
 
 ## The planet's air: water, weather, pollution, radiation
-The developer's call (ADR 0010): the planet runs these four by itself. *Proposal:* they are one system, a
-coarse grid of air cells around the whole planet. Each cell holds heat, water, dirt and wind and passes them
-to its neighbours. It is not a real weather model; the rules are picked for play.
+The developer's call (ADR 0010): the planet runs these four by itself, on a coarse grid of air cells around
+the whole planet (built: `air.md`, `docs/simulation.md`). How what players do reaches it, burning that warms
+the planet and makes smog, a sea that rises with its water, and the world's three clocks, is
+`reactive-world.md` (2026-11-30).
 
 - **Water goes round.** Steam that is let out goes into the air and comes back as rain, so ponds and lakes
   refill by themselves. Open water also evaporates in the sun. Rain falls where wet air cools: at dusk (which
-  circles the planet every 30 minutes) and on high ground. It lands on the surface and runs downhill with the
+  circles the planet once a game day) and on high ground. It lands on the surface and runs downhill with the
   ordinary water simulation. The water is **counted, not fixed:** none appears or vanishes by itself, but you
   can take it out of the cycle (see "Eating a planet").
 - **Weather** is what the air cells show: clouds where the air is wet, rain and snow where it cools, wind
@@ -191,15 +166,14 @@ Where each one bites:
 
 | System | First felt | Becomes a problem | Tamed by |
 |---|---|---|---|
-| Water cycle | Steam Age: the boiler's pond refills in the rain | LV: a dam is only as good as its rain | MV: reservoirs, pumps, cooling towers |
-| Weather | Steam Age: rain kills the fire, the wind is cold | LV: wind and cloud make power unsteady (**Steady grid**) | HV: storage and lines around the planet |
-| Pollution | Steam Age: smoke in a closed room | MV: coal and steel, smog, bad rain on the crops | HV: filters and clean power (**Power ring**) |
-| Radiation | EV: first orbit, the suit | IV: reactors, a moon without air | IV: shielding, bases under rock, waste stores |
+| Water cycle | Steam: the boiler's pond refills in the rain | Electric: a dam is only as good as its rain | Electric: reservoirs, pumps, cooling towers |
+| Weather | Steam: rain kills the fire, the wind is cold | Electric: wind and cloud make power unsteady | Electric: storage and long lines |
+| Pollution | Steam: smoke in a closed room | Electric: coal and steel, smog, a warmer planet | Electric: filters, scrubbers and clean power |
+| Radiation | Space: first orbit, the suit | Space: reactors, a moon without air | Space: shielding, bases under rock, waste stores |
 
 Cost and checks:
-- The grid is small (`air.md`): on Terra, columns 128 m wide are 48 x 48 per face, about 14,000 columns of
-  four layers. It updates about once a second, spread over ticks, for the whole planet whether chunks are
-  awake or not. Target: under 0.5 ms of the server tick; a spike measures it before anything is built on it.
+- The grid is small (`air.md`): columns 128 m wide, four layers, stepped every 10 s on a worker for the whole
+  planet whether chunks are awake or not.
 - Rain becomes blocks of water only where chunks are awake; elsewhere it goes straight into the pond's total.
 - Each has a conservation law for the soak test (`fundamentals.md` 4.8): water at the start = on the planet
   + in the air + in pipes and tanks + used up + shipped away; pollution made = in the air + in water and
@@ -217,15 +191,15 @@ planet.
 - **The size of the job** (1 m blocks, ADR 0033): the 1 km Luna of ADR 0027 is 5 billion blocks, Terra
   320 billion. A machine taking 1,000 blocks a second needs 58 days for Luna and 10 years for Terra. So
   planet eaters take **whole chunks**, and Luna is the first body you can finish.
-- **Why you would:** the exotic refinery and the Ark ask for mass on a scale no deposit holds.
+- **Why you would:** open with what comes after Luna; a body's mass is counted either way, and a planet
+  mined half away pulls less (`reactive-world.md` stage 4).
 - Engine needs, each its own ADR and spike when the time comes:
   - a save stores "this volume is gone", not 40 billion edits;
-  - the grid stops 64 m under the surface today (ADR 0003); digging to the centre needs deeper shells with
-    fewer columns. Until then, nothing may assume the core can never be reached;
-  - *proposal:* gravity follows the mass that is left.
+  - the grid reaches the core (built: `deep-world.md`);
+  - gravity follows the mass that is left (decided 2026-11-30: `reactive-world.md` stage 4).
 
-## The exotic resource
-- Appears only after the moon base milestone. Working name: **quantum liquid** (warp fuel); the name and
+## The exotic resource (after Luna; an idea, not the plan)
+- Appears only after the moon base. Working name: **quantum liquid** (warp fuel); the name and
   look are the developer's.
 - *Proposal:* it is **made, not found**: a raw material that exists only off the planet, turned into the
   liquid by a process that eats power and mass on a scale nothing before it did. So the last age is still a
@@ -235,12 +209,12 @@ planet.
 
 ## What the calls need from the engine
 - **One network engine, three rule sets** (pipes, shafts, wires). Each gets its own ADR and benchmark.
-- **Milestones are measurements.** A megaproject's rule is a quantity the simulation already tracks (power
-  delivered, a room's temperature, an orbit's shape, tonnes arrived), a threshold and a duration, written as
-  data. A bot can build a small one on a test planet and the test asserts the milestone fires.
+- **Milestones are measurements.** Where a milestone is kept as a journal entry, its rule is a quantity the
+  simulation already tracks (power delivered, a room's temperature, an orbit's shape), a threshold and a
+  duration, written as data, so a bot can reach it in a test. No megaprojects (ADR 0301).
 - **Temperature is a field:** time of day, latitude (the poles sit in permanent twilight), height, depth
   (deep is warm, so a cave is the first shelter and later a heat source) and nearby fire, lava and machines.
-- **Rooms** (`fundamentals.md` section 1) carry air and heat from Home to the Ark, and cold in the cold
+- **Rooms** (`fundamentals.md` section 1) carry air and heat from Home to a moon base, and cold in the cold
   store.
 - **The planet's air** above: one coarse grid for the whole planet, always running, deterministic, in the
   tick. The temperature field is part of it.
@@ -254,13 +228,13 @@ Dawn at a face centre, near water. Food comes first (`needs.md`). Night arrives 
 minutes: dark and cold. The honest answers: build a fire and a shelter (costs wood and time), or find a cave,
 which is warm. Following the day is not one: on the 4 km Terra the sunset moves at 22 m/s, and nobody on
 foot keeps up (it was 5.6 m/s on the 1 km planet this was first written for). Home, the sleeping place beside
-a fire, is the moment the ape stops fearing the night; it is no megaproject any more (ADR 0137).
+a fire, is the moment the ape stops fearing the night (ADR 0137).
 
 ## Open (taste calls for later)
 - ~~How an ape learns~~ decided in ADR 0027: by doing and seeing, nothing locked (`journal.md`).
-- **The troop:** AI players as other apes of your troop (gather, build, settle), friends as more apes.
+- ~~The troop of AI players~~ dropped 2026-11-30 (ADR 0303): AI apes are play-testing bots only.
 - How fast needs drain and what death costs (proposed in `needs.md`).
 - Which ores sit where (faces, depth, corners, moon) and how much: the finite budget.
-- The exotic resource: its name, its raw material, its hard rule.
-- How many tiers sit above IV and what the next planet changes.
+- The hours per age (the table above is a proposal), found by the bot playthrough and by playing.
+- What comes after Luna, and what the next planet changes.
 - How hard pollution and radiation punish.

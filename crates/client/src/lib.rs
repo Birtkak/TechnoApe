@@ -37,6 +37,8 @@ mod settings;
 pub mod sprite;
 mod sim;
 mod sys;
+mod reconnect;
+mod tips;
 mod textedit;
 mod update;
 mod upscale;
@@ -475,11 +477,13 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     }
     // run=impact (ADR 0230): a played run with no save that sets F10's meteorite off a second in
     // and watches it for 25 s (acts= and seconds= add to or change that)
+    // (`big=1` the big one, watched from the side, set off at 4 s: time for a `/goto luna` act to land and load)
     if args.s("run", "") == "impact" {
-        let acts = format!("1:playtest:{}", play::PLAYTEST.len());
+        let big = args.s("big", "0") == "1";
+        let acts = if big { format!("4:playtest:{}", play::PLAYTEST.len() + 1) } else { format!("1:playtest:{}", play::PLAYTEST.len()) };
         let acts = args.0.get("acts").map_or(acts.clone(), |a| format!("{acts},{a}"));
         args.0.insert("acts".into(), acts);
-        for (k, v) in [("run", "play"), ("save", "0"), ("seconds", "25")] {
+        for (k, v) in [("run", "play"), ("save", "0"), ("seconds", if big { "30" } else { "25" })] {
             args.0.entry(k.into()).or_insert(v.into());
         }
         args.0.insert("run".into(), "play".into());
@@ -985,6 +989,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         pick: None,
         zoom: 1.0,
         sprint_fov: 0.0,
+        crouch_eye: 0.0,
+        reconnect: None,
+        rejoin_used: 0,
+        tip: None,
         clock: None,
         f3: false,
         recent: VecDeque::new(),
@@ -1041,6 +1049,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         rebind: None,
         revert: None,
         zoomed: false,
+        scope: None,
+        watch_sent: None,
         sprint_latch: false,
         focused: true,
         audio: audio::Audio::new(),

@@ -611,7 +611,7 @@ fn every_species_grows_in_its_biomes() {
 fn far_tiles_carry_the_canopy() {
     let w = world();
     let b = &w.bodies[0];
-    for level in 1..=4u8 {
+    for level in 1..heights::FLAT_CANOPY {
         let (mut forest, mut raised, mut bare) = (0, 0, 0);
         // the footprints of a dozen trees' tiles, over every face
         let mut tiles: Vec<(usize, i32, i32)> = (0..6).flat_map(|f| (0..b.n / SPACING).step_by(7).flat_map(move |cx| (0..b.n / SPACING).step_by(5).map(move |cy| (f, cx, cy)))).filter_map(|(f, cx, cy)| b.candidate(f, cx, cy).filter(|t| ROWS.plants[t.plant].trunk != 0).map(|t| (f, (t.i >> level) / CS, (t.j >> level) / CS))).collect();
@@ -741,7 +741,8 @@ fn the_fast_canopy_matches_the_plants() {
                     let mut want = hv;
                     if let Some((z, _)) = tops.max_by_key(|o| o.0) {
                         let wet = b.water_at(g as u8, (fi << level) + q / 2, (fj << level) + q / 2).is_some_and(|w| w.0 > b.layer_of(hv));
-                        want = if b.layer_r(z as f64 + 1.0) > hv && !wet { b.layer_r(z as f64 + 1.0) } else { hv };
+                        // (from FLAT_CANOPY up the leaves top the ground instead)
+                        want = if b.layer_r(z as f64 + 1.0) > hv && !wet && level < heights::FLAT_CANOPY { b.layer_r(z as f64 + 1.0) } else { hv };
                     }
                     // the ice on a polar lake over the coarse column's middle, at least up to the middle of its coarse cell
                     if let Some((z, _)) = b.ice_sheet(g, (fi << level) + q / 2, (fj << level) + q / 2) {
@@ -2726,3 +2727,34 @@ fn inland_cave_mouths_are_common_enough_to_find_on_foot() {
     assert!(hill as f64 >= 8.0 * m.land_km2, "{hill} hillside caves on {:.1} km2", m.land_km2);
 }
 
+
+/// The far canopy is no salt and pepper (bug 2026-11-29_15-19-14, "the LODs are still ugly": from orbit a forest
+/// was a field of lone cubes, lit tops and dark sides: each coarse column raised by its own trees' tallest crown,
+/// less than a cell, rounded to a cell or none). From `FLAT_CANOPY` up a far forest is leaves on its own ground.
+#[test]
+fn the_far_canopy_lies_on_its_ground() {
+    let w = world_bands();
+    let b = &w.bodies[0];
+    for level in heights::FLAT_CANOPY..=5 {
+        let (mut leafy, mut raised, mut columns) = (0, 0, 0);
+        let tiles: Vec<(usize, i32, i32)> = (0..6).flat_map(|f| (0..b.n / SPACING).step_by(3).flat_map(move |cx| (0..b.n / SPACING).step_by(3).map(move |cy| (f, cx, cy)))).filter_map(|(f, cx, cy)| b.candidate(f, cx, cy).filter(|t| ROWS.plants[t.plant].trunk != 0).map(|t| (f, (t.i >> level) / CS, (t.j >> level) / CS))).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+        for &(face, x, y) in &tiles {
+            let t = b.tile(face as u8, level, x, y);
+            for (u, v) in (1..P - 1).flat_map(|u| (1..P - 1).map(move |v| (u, v))) {
+                let k = u + v * P;
+                let (fi, fj) = (x * CS + u as i32 - 1, y * CS + v as i32 - 1);
+                if !(0..b.n >> level).contains(&fi) || !(0..b.n >> level).contains(&fj) {
+                    continue;
+                }
+                let (pi, pj) = ((fi as f64 + 0.5) * (1 << level) as f64, (fj as f64 + 0.5) * (1 << level) as f64);
+                columns += 1;
+                if BLOCKS.get(t.g[k][0]).is_some_and(|d| d.name.contains("leaves")) {
+                    leafy += 1;
+                    raised += (t.h[k] > b.height_at(face, pi, pj, b.dir(face, pi, pj), level) + 0.01) as u32;
+                }
+            }
+        }
+        assert!(leafy * 10 > columns, "level {level}: {leafy} of {columns} columns leafy");
+        assert_eq!(raised, 0, "level {level}: {raised} of {leafy} leafy columns stand over their ground");
+    }
+}

@@ -32,7 +32,7 @@ system (see "How the story is told").
 
 ## The ape's drive is the plan
 The hunger for advancement is why every need starts as a chore and ends as a factory, and why each age ends in
-a megaproject (`progression.md`). The player is playing out the Indigenti's design. The ending is **left open
+something larger than the last (`progression.md`; megaprojects as set goals were removed, ADR 0301). The player is playing out the Indigenti's design. The ending is **left open
 on purpose** (the developer, 2026-11-16): decided later, once the game shows what it has become. Nothing built
 before then may assume one ending; the story's beats up to the third system must work with any of them.
 
@@ -109,17 +109,18 @@ Indigenti cannot make it, for three stacked reasons:
   rewrote themselves. The danger is a place the player chooses to enter and grows with depth; the surface of Terra
   has only ordinary wildlife. They do not climb out and are not drawn by the player's factories (the other
   options in `open-questions.md` were set aside).
-- **Antimatter later:** the collider ring is the fourth ring megaproject (after railway and power ring); the
+- **Antimatter later:** the collider ring is a planet-scale build (megaprojects are decided per milestone,
+  ADR 0301); the
   refinery of `progression.md` becomes the collider complex. Hydrogen comes from water, so it drains the seas; its
   power comes from Luna's fusion; the superconductor and magnet stuff comes from the core's metal. Antimatter
   cannot touch a wall, so its "pipes" are powered containment lines: if the power fails it annihilates and takes
   the facility with it.
 - **One troop in play** (the developer, 2026-11-16: several living troops are too hard to build). The signal woke
   other troops too, but in play they appear only as **traces**: empty camps, tools and bones, computed from the seed
-  like the clutter (`clutter-and-pickups.md`) and stored nowhere. If the AI troop is ever built (`open-questions.md`),
-  the traces can become living troops without changing the story.
+  like the clutter (`clutter-and-pickups.md`) and stored nowhere. (AI apes that live in the world were dropped,
+  ADR 0303: bots are for play-testing only.)
 - **Multiplayer and the troop:** every awakened ape is the same troop, woken at once, which answers "are friends
-  bound too" and fits the AI troop idea.
+  bound too".
 
 ## What it needs from the engine (to spike before building)
 - **A real core.** The developer wants the crater to reach the actual core (2026-11-16). Today the grid stops 64 m
@@ -145,4 +146,5 @@ Indigenti cannot make it, for three stacked reasons:
 - **What the player can do about the Indigenti:** left open on purpose (see above).
 - **The Indigenti themselves:** how they look, how they speak, whether they are ever met.
 - **Scope:** Alpha Centauri and the Indigenti's star as playable systems is a very large addition to the roadmap; the
-  planet-sized content of `progression.md` (Starter to HV) stays the first target.
+  three ages of `progression.md` (Steam, Electric, Space; ADR 0301) are the first target, and the story's
+  later parts lie after Luna.

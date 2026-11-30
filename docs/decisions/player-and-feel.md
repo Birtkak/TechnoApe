@@ -227,6 +227,31 @@ a bed. Home and `/sleep` take any `lie` block. Bed 251 stays the item and an old
   correction [0118].
 - A sprint pressed in the air speeds the air move too (no "began on the ground" state in `Player`) [0118].
 
+### Crouch [0307, 2026-11-30]
+The Down key (Shift, rebindable; the same key flies and swims down) held walking on the ground on land (under 0.3 of
+the body in water, not flying; in the air the move stays whole) crouches (`phys::crouches`): the walk at `phys::CROUCH` 0.3 of its speed and no sprint; on the
+ground, a level move whose box would have more than half a block (0.51 m) of air under it is not made (each of its
+two parts apart, so it slides along an edge; tested where each part ended, the hair-high retry too), unless jumping; the client's eye eases 0.3 m lower (`CROUCH_EYE`).
+Server-authoritative through `Input::down`, already on the wire: no wire or save change. The server's eye for reach,
+breath and warmth stays at the standing height (0.3 m inside those margins). Others do not see it: `net::Player` has
+no pose bit, a wire change left for later. Bots: `crouch on|off`, and a crouched walk does not jump at what stops it.
+A recording where a player held Down walking replays differently (recordings are throwaway).
+Open: a lower box to pass under 1.5 m gaps; the others seeing the crouch.
+
+### Ladders [0307, 2026-11-30]
+A block row may be `climb` (data/blocks.toml): `ladder` (318, turn 0, the item) and its three turned twins `ladder 1`
+to `ladder 3` (319 to 321, `drops = "ladder"`), not solid, cut out, drawn by the `ladder` model (two stick rails and
+five rungs at the cell's +z, laid along the row's `turn`). A place turns it to face the look (`edit::facing`, as the
+bed), so its rungs lie against the wall ahead. A box overlapping a climb cell walking (`phys::on_ladder`) does not
+fall: the down key moves it down at `phys::LADDER` 2 m/s, else forward or jump up at 2 m/s, else it holds still
+(no buoyancy on it in shallow water); the walk is unchanged, so the wall stops it and forward climbs, and at the top the climb carries it over onto the
+wall. A crouch's edge lets it step off onto a ladder below. Recipe: seven sticks `S S / SSS / S S` at the workbench
+make three. Burns as wood (30 s, 0.1). No wire or save change beyond the new ids.
+Climbing goes by the cell, not the facing: forward anywhere in a ladder's cell climbs, and ladders need no wall
+(a free-standing column climbs), as Minecraft's without its support rule.
+Open: climbing sounds; a ladder held by its wall (`hangs`-like, without the torch's lean) so it falls when the wall
+goes; climbing only facing the ladder.
+
 ## Swimming
 
 All in `phys::step`, shared by server and prediction; no new field, message or save change [0118].
@@ -560,6 +585,13 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
   40 px. `book::layout`: a window at most 1100 x 680 UI pixels, 24 px from the edges, list 42 % of the inner width.
   Scripts: `journal`, `entry:<name>`. A menu opening lets go a held pick-up or drink (`play::let_go` via `set_menu`).
   No wire or save change; the visual pass comes later. (The list and page as amended: 0302, below.)
+
+### A meteorite is seen from afar [0304, 2026-11-30]
+- A `Meteor` and an `Impact` event go to every client within `events::ERUPT_SEEN` (6 km) of the strike, as an `Erupt`
+  does, not within `PERCEIVE`: a fireball and its flash are seen from kilometres off, and F10's big meteorite stands its
+  watcher 300 m from the strike (bugs/2026-11-29_15-27-54: "I cannot even see it arrive on the moon"). The impact's
+  boom is heard within `ERUPT_HEARD` (3 km), as an eruption's rumble.
+- Amends: 0149's "Who gets them" (the others within `PERCEIVE`) for these two kinds.
 
 ### Every journal entry readable from the start [0302, 2026-11-30]
 - The developer's call: the journal keeps its event list (0149, unchanged) but drops "unknown until done".

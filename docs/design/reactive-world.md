@@ -54,9 +54,15 @@ directions, everywhere, and that what players do reaches the coarse scale.
   upstream edge; the downstream edge hands water back to the reach. The lake behind stays a formula.
 - `settle` is cut at the fall's links, so the band's flat parts sleep and only the fall and pool stay awake.
 - The look: the falling sheet, mist at the foot, sound by the flow (the effects and sound that exist).
-- **Prototype first** (`prototypes/fall-band/`): one river, one 12 m drop, flow from 0.2 to 20 m3/s. Measure
-  awake nodes and ms a step, whether the band holds its level for an hour, and what a player sees when
-  walking in and out of range. The target: a large fall under 3,000 awake nodes.
+- **The prototype** (`prototypes/fall-band/`, measured 2026-11-30): a 6 m wide channel with a 12 m drop is 438
+  stored nodes and 0.05 to 0.06 ms a step at 0.2, 2 and 20 m3/s; over an hour the ledger was exact and levels
+  held within 5 mm. To build: a band of 8 columns above the sill, the lip, the plunge pool and 8 columns after;
+  fed by the coarse flow; **the downstream edge held at the coarse river's level** (a weir there sets the
+  pool's level wrongly); water handed back per coarse cell (0 lost); made at 128 columns and removed at about
+  160; remade from the coarse cells, never dry (a dry band takes up to 35 minutes to fill). In `liquid.rs`:
+  `settle` cut at links between floors more than 2 m apart, and **a bug to fix whatever happens with falls:
+  `flatten` lays a slowly fed pool asleep beside a dry sill, so it never spills.** Not checked: the real
+  planet's grid, a flow that changes, the look.
 
 ### 3. What burns and smelts reaches the air
 - Fire, furnaces and later machines call `gas::release` (smoke, CO2, heat) into the near gas; what leaves the

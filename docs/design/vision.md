@@ -13,11 +13,13 @@ dig into it, build factories on it, and fly up to orbit and over to its moon wit
   made, `worldgen.md`); a solar system later
   (ADR 0001).
 - **Building and automation with depth.** Minecraft-style building; machines, conveyors, pipes and power with
-  GregTech-like depth: multi-stage processing, real choices, factories that grow. Content is designed fresh for
+  depth: multi-stage processing, real choices, factories that grow. Content is designed fresh for
   planets (ADR 0002).
 - **A world that reacts.** Blocks are solid and cheap; what is cut loose breaks off as rigid bodies that fall,
   slide and come to rest (ADR 0226). Water and lava are fill levels that flow and pool. The whole loaded area
-  keeps running, not just a bubble around the player. (Fine 12.5 cm cells are dropped: ADR 0303.)
+  keeps running, not just a bubble around the player, and the planet answers what is done to it: burning
+  warms it and makes smog, enough water poured makes a sea, a body mined half away pulls less
+  (`reactive-world.md`). (Fine 12.5 cm cells are dropped: ADR 0303.)
 - **Never alone.** Multiplayer from day one on the home server. AI apes are for play-testing only, not part
   of the finished game (ADR 0303).
 
@@ -45,40 +47,35 @@ dig into it, build factories on it, and fly up to orbit and over to its moon wit
 - Budget: p99 <= 8.3 ms, no frame > 16.7 ms, RAM <= 8 GB, VRAM <= 6 GB on the dev PC (ADR 0004).
 - Platforms: Windows client, Linux server in Docker on the home server over Tailscale, automatic updates
   (ADR 0005).
-- Day about 30 minutes (20 until ADR 0041); saves hold only what changed (ADR 0002).
+- A day is 25 minutes and a year 36 days, 15 hours of play (the developer, 2026-11-30, `reactive-world.md`;
+  30 minutes and a 334-day year until that is built). Saves hold only what changed (ADR 0002).
 - Feel and rules (ADR 0008, detail in `fundamentals.md`):
   - **Tools are brushes:** a dig or place is one 1 m block (ADR 0033), better tools carry bigger brushes; the
     build hammer drags out lines, walls, floors and shapes (ADR 0017).
-  - **Survival is harsh:** food, water, temperature and air. Every need starts as a chore and ends as a
-    factory.
+  - **Survival is harsh:** food (drinking is folded into it, 2026-11-30), temperature and air. Every need
+    starts as a chore and ends as a factory.
   - **The planet's facts are rules:** the sun and time zones (dark, cold night side; solar power follows the
     sun), a finite planet (deposits run out, scars show from orbit), real orbits (things can orbit; cargo can
     be shot to Luna).
   - **No megaprojects for now** (the developer, 2026-11-30, ADR 0301): whether a milestone gets a
     planet-scale build is decided at that milestone.
-  - **Planet size is a parameter:** 4 km as standard, 8 km for the huge one (ADR 0021).
-- **Ages (the developer, 2026-11-30, ADR 0301):** three are tracked, **Steam, Electric, Space**; first orbit
-  roughly 10 to 15 hours in, a guideline, fun gameplay first; after Luna the rest is decided then. Where the
-  next bullet says tiers, megaprojects or hours, this one wins.
-  **Electricity is one logic** (ADR 0303): no voltage tiers inside the Electric age.
-- Progression (ADR 0009, proposal of the tiers in `progression.md`): **you are an ape** that starts with bare
-  hands; a **Steam Age** of flint, fire, steam and cogs (half an hour to copper, 7-10 hours to electricity); then
-  **electricity in GregTech-style tiers**, quite realistic; **released steam returns as rain**; megaprojects
-  are **free-form, judged by a rule**; orbit and Luna are **visited about halfway, lived on late**; after
-  the moon base an **exotic resource** feeds the space technology that leaves the planet; late in the game a
-  **whole planet can be mined out and drained**.
-- The planet's air (ADR 0010, detail in `progression.md`): a **water cycle, weather, pollution and
+  - **Planet size is a parameter:** 4 km as standard (the default again, 2026-11-30), 8 km for the huge one
+    (ADR 0021).
+- **Ages (the developer, 2026-11-30, ADR 0301; `progression.md`):** **you are an ape** that starts with bare
+  hands. Three ages are tracked: **Steam** (flint, fire, copper after half an hour, then steam and cogs),
+  **Electric** and **Space**; first orbit roughly 10 to 15 hours in, a guideline, fun gameplay first; after
+  Luna the rest is decided then. **Electricity is one logic** (ADR 0303): no voltage tiers. **Released steam
+  returns as rain.** Late in the game a **whole planet can be mined out and drained** (ADR 0009).
+- The planet's air (ADR 0010, detail in `progression.md` and `reactive-world.md`): a **water cycle, weather, pollution and
   radiation** run for the whole planet, not only around players.
 
 ## Open design questions (decide when they become relevant)
-- The tiers themselves: `progression.md` proposes Starter, LV, MV, HV, EV, IV and an exotic tier, with a
-  megaproject each; the exotic resource's name and rule.
-- Decided in ADR 0027: the ape learns by doing and seeing (`journal.md`), Terra has animals and hostile
-  creatures. (The 8 cube corners were to hold something made; dropped by ADR 0136.) What the hostile
+- What comes after Luna (ADR 0301).
+- Decided in ADR 0027: Terra has animals and hostile creatures. (The journal is open from the start, ADR
+  0302; it no longer fills in by doing and seeing.) (The 8 cube corners were to hold something made; dropped by ADR 0136.) What the hostile
   creatures are is open (`open-questions.md`).
 - **The story** (`lore.md`, 2026-11-16): the Indigenti's swarm binds the first ape to touch its monument;
   three systems (Sol, Alpha Centauri, the Indigenti's star) and a fuel ladder of chemical, fusion and
-  antimatter. The ending is left open on purpose. `progression.md` still describes the single exotic age and
-  is rewritten once the story is settled.
+  antimatter. The ending is left open on purpose; all of it lies after Luna and is not planned yet.
 - How fast needs drain, and what death costs (proposed in `needs.md`); how the ape carries (`items.md`).
 - Magic or wands: dropped for now, may return later.

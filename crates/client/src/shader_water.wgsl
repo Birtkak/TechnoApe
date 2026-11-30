@@ -462,10 +462,12 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
     var len = 3.0 / cos0;
     var foam = 0.0;
     if (fall) {
-        // a fall or a front: churned white, streaking down
+        // a fall or a front: water, with thin white streaks a texel wide running down it. A churned white wall
+        // (35 % white everywhere, streaks 0.2 m wide) read as a pale fence across a river where it stepped down
+        // (bug 2026-11-29_15-22-48) and as pale walls round water heaped on a beach (15-12-19)
         let fp = vec2f(i.grid.x + i.grid.y, i.grid.z + t * 2.5);
         let fc = floor(fp * RIPPLE_PX) * q;
-        foam = 0.35 + 0.5 * step(0.45, wnoise(fc * vec2f(5.0, 1.2)));
+        foam = 0.75 * step(0.68, wnoise(fc * vec2f(RIPPLE_PX, 1.5)));
         len = 1.0;
     } else if (mode == 0u) {
         let m = mat3x3f(b.rot0.xyz, b.rot1.xyz, b.rot2.xyz);
@@ -484,7 +486,10 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
         let lap = 0.2 + 0.15 * sin(t * 1.3 + (i.grid.x + i.grid.y) * 0.7);
         // and where the way itself is short: the view meets the bank's wall just under the surface
         let thin = min(len * max(dot(-rd, n0), 0.05), 0.5 * len); // the bent ray's depth, as the view's was
-        foam = select(0.0, 1.0, abs(thin - lap) < 0.03 + 0.06 * grain && grain > 0.25) * (1.0 - smoothstep(0.1, 0.3, foot));
+        // Only where the view meets a wall (a bank, a step of the beach), never a floor: a sheet thinner than the
+        // band over flat ground foamed white all over (bug 2026-11-29_15-12-19)
+        let bank = h.kind != RAY_QUERY_INTERSECTION_NONE && ((hit_quad(h.instance_custom_data, h.geometry_index, h.primitive_index).x >> 28u) & 7u) / 2u < 2u;
+        foam = select(0.0, 1.0, bank && abs(thin - lap) < 0.03 + 0.06 * grain && grain > 0.25) * (1.0 - smoothstep(0.1, 0.3, foot));
     }
     // rapids churn white, in texels
     foam = max(foam, select(0.0, 1.0, grain < 0.6 * smoothstep(1.5, 3.0, speed)));

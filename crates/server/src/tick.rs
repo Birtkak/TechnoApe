@@ -121,6 +121,7 @@ impl Server {
                 creative: false,
                 spectator: false,
                 entered: DVec3::ZERO,
+                watch: None,
                 slots: items::ape(),
                 water: 0,
                 tiles: FxMap::default(),
@@ -383,6 +384,7 @@ impl Server {
                         self.clients[i].swing = self.clients[i].swing.wrapping_add(ok as u8);
                         self.clients[i].inv_dirty = true;
                     }
+                    Recv::Msg(ToServer::Watch(at)) => self.clients[i].watch = at.filter(|p| p.iter().all(|c| c.is_finite())).map(DVec3::from_array),
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
@@ -574,6 +576,10 @@ impl Server {
         // a spectator keeps the herds near it awake, but none of them sees it (ADR 0202)
         for c in self.clients.iter().filter(|c| c.spectator && self.world.frame_at(c.phys.pos) == 0) {
             self.herds.wake(&self.world, c.phys.pos, t);
+        }
+        // and the herds at a dev telescope's watch point (bugs/2026-11-29_15-30-09), so the herd seen there is live
+        for w in self.clients.iter().filter_map(|c| c.watching()).filter(|w| self.world.frame_at(*w) == 0) {
+            self.herds.wake(&self.world, w, t);
         }
         // a charging biter's bites (ADR 0211): `players` is `herd_players`'s order; only the living in survival
         let who: Vec<usize> = (0..self.clients.len()).filter(|&i| !self.clients[i].spectator && self.world.frame_at(self.clients[i].phys.pos) == 0).collect();
@@ -994,7 +1000,7 @@ impl Server {
             })
             .collect();
         for c in &self.clients {
-            let near: Vec<engine::net::Mover> = movers.iter().filter(|(p, m)| m.id != c.player.id && (*p - c.phys.pos).length() < engine::net::SEE).map(|m| m.1).collect();
+            let near: Vec<engine::net::Mover> = movers.iter().filter(|(p, m)| m.id != c.player.id && c.near(*p, engine::net::SEE)).map(|m| m.1).collect();
             if !near.is_empty() {
                 c.link.send(ToClient::Near(near));
             }
@@ -1007,7 +1013,7 @@ impl Server {
     }
 
     /// Each client is sent, in their order and in parts of at most `EDITS_PART`, the events it can perceive
-    /// (ADR 0149): every `Edit` and `Fall`, as their edits go to every client, an `Erupt` within `events::ERUPT_SEEN` (a plume is seen from afar) (the effects of a cave-in
+    /// (ADR 0149): every `Edit` and `Fall`, as their edits go to every client, an `Erupt`, `Meteor` or `Impact` within `events::ERUPT_SEEN` (a plume or a fireball is seen from afar) (the effects of a cave-in
     /// 300 m off played before the list, and play still), and of the rest those within `events::PERCEIVE` of
     /// it (where a player's own happened, where that player is) and every one of its own.
     pub(super) fn send_events(&self, events: &[Event]) {
@@ -1015,10 +1021,11 @@ impl Server {
             return;
         }
         for c in &self.clients {
-            let near = |p: DVec3| p.distance(c.phys.pos) <= engine::events::PERCEIVE;
+            let near = |p: DVec3| c.near(p, engine::events::PERCEIVE);
             let sees = |e: &Event| match e {
                 Event::Edit { .. } | Event::Fall { .. } => true,
-                Event::Erupt { at } => self.world.block_centre(*at).distance(c.phys.pos) <= engine::events::ERUPT_SEEN,
+                // a meteorite's fireball and its impact are seen as far (bugs/2026-11-29_15-27-54)
+                Event::Erupt { at } | Event::Meteor { at, .. } | Event::Impact { at, .. } => c.near(self.world.block_centre(*at), engine::events::ERUPT_SEEN),
                 _ if e.by() == Some(c.player.id) => true,
                 _ => match e.cell() {
                     Some(b) => near(self.world.block_centre(b)),

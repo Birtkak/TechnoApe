@@ -1,5 +1,8 @@
 # Handoff: the optimisation pass before world generation
 
+> **History.** This pass was done on 2026-11-10 and 11 (ADR 0025). Speed work since then follows
+> `docs/perf-debt.md` (CLAUDE.md principle 14).
+
 For the Opus coding session. Written 2026-11-10 by the design session after reading the renderer, the
 shaders, the streamer, the mesher and terrain generation, and measuring four quick runs. Paste the block
 under "Prompt" into a new session; the rest of this file is what it points at.

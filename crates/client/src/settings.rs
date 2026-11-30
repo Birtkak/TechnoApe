@@ -11,6 +11,7 @@ pub enum Unit {
     Times,
     Secs,
     Pct,
+    Hours,
 }
 
 /// What kind of value a setting holds. All are kept as an f64: a choice is its index.
@@ -105,6 +106,11 @@ settings! {
     // the item viewer's items a row (bugs/2026-11-26_15-02-59): its grip drags it too
     ViewerCols "item_list_columns" "Item list width" Kind::Steps { list: &[4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0], lo: 4.0, hi: 12.0 }, 8.0;
     Marks "waypoints_shown" "Waypoints shown" Kind::Choice(OFF_ON), 1.0;
+    // the sleep panel's hours (a bed's right click), on no page: the last chosen kept
+    SleepHours "sleep_hours" "Hours to sleep" Kind::Slider { lo: 1.0, hi: 24.0, step: 1.0, max: 24.0, unit: Unit::Hours }, 8.0;
+    // first-hour hints (tips.rs): shown or not, and which were shown, a bit a trigger (on no page)
+    Hints "hints" "First-hour hints" Kind::Choice(OFF_ON), 1.0;
+    HintsSeen "hints_seen" "Hints shown" Kind::Slider { lo: 0.0, hi: 127.0, step: 1.0, max: 127.0, unit: Unit::Pct }, 0.0;
     // the aimed-at outline's rainbow wave (ADR 0073); still holds its colours where they are
     Outline "outline_colours" "Outline colours" Kind::Choice(&["moving", "still"]), 0.0;
     Volume "volume" "Master volume" VOLUME, 100.0;
@@ -201,10 +207,11 @@ acts! {
     Right "right" "Right" k(KeyCode::KeyD), "" "";
     Jump "jump" "Jump, swim up, fly up" k(KeyCode::Space), "space" "";
     Sprint "sprint" "Sprint" k(KeyCode::ControlLeft), "sprint" "";
-    Down "down" "Fly down, swim down" [Some(Bind::Key(KeyCode::ShiftLeft)), Some(Bind::Key(KeyCode::ShiftRight))], "" "";
+    Down "down" "Crouch, fly down, swim down" [Some(Bind::Key(KeyCode::ShiftLeft)), Some(Bind::Key(KeyCode::ShiftRight))], "" "";
     RollLeft "roll_left" "Roll left (space)" k(KeyCode::KeyQ), "" "";
     RollRight "roll_right" "Roll right (space)" k(KeyCode::KeyE), "" "";
     Zoom "zoom" "Zoom" k(KeyCode::KeyC), "zoom" "unzoom";
+    Telescope "telescope" "Dev telescope (creative, spectator)" k(KeyCode::KeyZ), "telescope" "";
     Dig "dig" "Dig, scoop" [Some(Bind::Mouse(1)), None], "L" "l";
     Place "place" "Place, pour" [Some(Bind::Mouse(2)), None], "R" "r";
     Hammer "hammer" "Build hammer" k(KeyCode::KeyH), "h" "";
@@ -279,7 +286,7 @@ const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Waypoint, Act::Marks, Act::Map, Act::Journal, Act::Guide, Act::Overlay, Act::Person]),
     ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Sort]),
-    ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest, Act::Console]),
+    ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest, Act::Telescope, Act::Console]),
 ];
 
 /// The settings' pages in the menu's order, each with its hint.
@@ -314,7 +321,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
             Row::Group("Volume"), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic),
             Row::Group("Output"), Set(S::SoundDevice), Set(S::MuteBack), Set(S::SpaceSound),
         ],
-        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Marks), Set(S::Outline), Set(S::ZoomMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
+        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Marks), Set(S::Hints), Set(S::Outline), Set(S::ZoomMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
     }
 }
 
@@ -454,6 +461,7 @@ impl Settings {
             Unit::Times => format!("{v:.2}x"),
             Unit::Secs => format!("{v:.2}s"),
             Unit::Pct => format!("{v:.0}%"),
+            Unit::Hours => format!("{v:.0} h"),
         };
         Some((((v - lo) / (hi - lo)) as f32, text))
     }
@@ -653,6 +661,22 @@ pub fn ui_scale(chosen: f64, w: u32, h: u32) -> f64 {
 mod tests {
     use super::*;
 
+    /// The sleep panel (the developer's queue, 2026-11-30): its slider is 1 to 24 hours a step, 8 at first and kept,
+    /// and its Sleep sends what `/sleep <hours>` sends.
+    #[test]
+    fn the_sleep_panel_s_slider_is_whole_hours_and_sends_the_command() {
+        let mut s = Settings::default();
+        assert_eq!((s.get(S::SleepHours), crate::menu::sleep_line(&s)), (8.0, "/sleep 8".to_string()));
+        assert_eq!(s.slider(S::SleepHours).map(|v| v.1), Some("8 h".into()));
+        s.slide(S::SleepHours, 1.0);
+        assert_eq!(crate::menu::sleep_line(&s), "/sleep 24");
+        s.slide(S::SleepHours, 0.0);
+        assert_eq!(crate::menu::sleep_line(&s), "/sleep 1");
+        s.slide(S::SleepHours, 0.5);
+        assert_eq!(s.get(S::SleepHours).fract(), 0.0, "whole hours");
+        assert_eq!(Settings::parse(&s.text()).get(S::SleepHours), s.get(S::SleepHours), "kept in the file");
+    }
+
     /// The GUI scale (the developer, 2026-11-28: "like in minecraft", Auto by default): Auto follows the window's
     /// height in half steps, so the pixel font keeps whole pixels; a saved 100 % (the old default) becomes Auto.
     #[test]
@@ -781,10 +805,10 @@ mod tests {
         // the row reads as a table: the action, then each key in its own column
         let s = Settings::default();
         assert_eq!(s.key_text(Act::Zoom).find('C'), s.key_text(Act::Forward).find('W'), "{}|{}", s.key_text(Act::Zoom), s.key_text(Act::Forward));
-        // every setting is on a page, but for width and height, which the resolution row holds
+        // every setting is on a page, but for width and height, which the resolution row holds, and the sleep panel's hours
         let on_pages: Vec<Row> = (0..PAGES.len()).flat_map(page_rows).collect();
         for (i, d) in DEFS.iter().enumerate() {
-            assert!(i < 2 || on_pages.iter().any(|r| matches!(r, Row::Set(s) if *s as usize == i)), "{} is on no page", d.key);
+            assert!(i < 2 || [S::SleepHours, S::HintsSeen].iter().any(|s| *s as usize == i) || on_pages.iter().any(|r| matches!(r, Row::Set(s) if *s as usize == i)), "{} is on no page", d.key);
         }
     }
 

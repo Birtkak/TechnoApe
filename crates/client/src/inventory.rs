@@ -1185,7 +1185,7 @@ impl App {
         let Some(b) = self.use_target() else { return };
         self.link.send(ToServer::Use(b));
         // a door swings (ADR 0213): the server's edit shows it, no window opens; a chair is sat on, the server's
-        // `Seat` says so (ADR 0216)
+        // `Seat` says so (ADR 0216; on a bed it opens the sleep panel too)
         if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.opens.is_some() || d.seat) {
             return;
         }

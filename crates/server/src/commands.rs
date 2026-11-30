@@ -87,11 +87,13 @@ impl Server {
         // (the awake ones listed once: every client walked every site ever met)
         let awake: Vec<_> = herds.awake_animals(age).collect();
         for c in &mut self.clients {
+            // (the herds are Terra's: the player there, or its watch point there)
             let me = c.phys.pos;
             let on = world.frame_at(me) == 0;
+            let watch = c.watching().filter(|w| world.frame_at(*w) == 0);
             let mut seen = Vec::new();
             let mut here: engine::world::FxMap<u32, ()> = Default::default();
-            for a in awake.iter().filter(|a| on && (a.p.pos - me).length() < engine::net::SEE) {
+            for a in awake.iter().filter(|a| (on && (a.p.pos - me).length() < engine::net::SEE) || watch.is_some_and(|w| (a.p.pos - w).length() < engine::net::SEE)) {
                 here.insert(a.id, ());
                 let v = engine::net::Animal { id: a.id, kind: a.kind, pos: a.p.pos.to_array(), fwd: a.p.fwd.as_vec3().to_array(), act: a.mind as u8, call: a.call, hurt: engine::net::hurt_share(herds.wounds.get(&a.id).map_or(0, |w| w.taken), herds.kinds[a.kind as usize].health) };
                 let old = c.animals.get(&a.id);
