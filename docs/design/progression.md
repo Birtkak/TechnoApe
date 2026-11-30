@@ -1,5 +1,9 @@
 # TechnoApe – Progression: from ape to orbit
 
+> **The developer, 2026-11-30:** first orbit comes roughly 10 to 15 hours in. A guideline: fun gameplay is key.
+> The hours below (orbit near hour 100, the moon base at 110-150), `ore-budget.md`'s amounts and the
+> megaprojects' sizes were written for the longer game and are stale until this document is rewritten.
+
 - **Status:** living document, written 2026-11-09 and reworked the same day after the developer revisited
   power. The developer's calls are in ADR 0009 and 0010; the tiers, milestones, megaprojects and rules below
   are a *proposal* built on those calls, to be cut and changed as content is made. Nothing here is in the
