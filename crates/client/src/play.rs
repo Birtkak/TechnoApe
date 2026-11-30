@@ -495,7 +495,7 @@ fn a_bed_is_claimed_only_when_no_pick_up_or_drink_takes_the_button() {
 }
 
 /// The dev telescope (bugs/2026-11-29_15-30-09, docs/design/telescope.md; the developer's calls of 2026-11-30): `reach`
-/// metres from the eye to the point zoomed on, fixed as it comes up; `zoom` 1 and up, without a top. At zoom z the
+/// metres from the eye to the point zoomed on, fixed as it comes up (it pans with the view at that distance); `zoom` 1 and up, without a top. At zoom z the
 /// drawing eye stands on the line of sight at `reach / z` from the point (`scope_eye`): the player stays, the stream
 /// loads the fine land where the eye is, and through hills between it sees what a real telescope could not.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -504,7 +504,7 @@ pub(crate) struct Scope {
     pub(crate) zoom: f64,
 }
 
-/// A wheel notch's zoom factor; the farthest a point is looked for along the view (beyond: a body's ball).
+/// A wheel notch's zoom factor; the farthest a point is looked for along the view.
 pub(crate) const SCOPE_STEP: f64 = 1.25;
 const SCOPE_AIM: f64 = 2000.0;
 /// The drawing eye within this many metres of the point: the server is sent it as the watch point, so the live
@@ -519,17 +519,6 @@ pub(crate) fn scope_eye(eye: &Pose, s: Scope) -> Pose {
 /// The watch point to send for the eye `eye`: the point zoomed on, once the drawing eye is within `SCOPE_LIVE`.
 pub(crate) fn scope_watch(eye: &Pose, s: Scope) -> Option<DVec3> {
     (s.reach / s.zoom <= SCOPE_LIVE).then(|| eye.pos + eye.fwd * s.reach)
-}
-
-/// The nearest a ray from `from` along unit `dir` meets one of the balls (centre, radius), metres.
-pub(crate) fn ray_ball(from: DVec3, dir: DVec3, balls: impl Iterator<Item = (DVec3, f64)>) -> Option<f64> {
-    balls
-        .filter_map(|(c, r)| {
-            let (b, q) = ((from - c).dot(dir), (from - c).length_squared() - r * r);
-            let d = b * b - q;
-            (d >= 0.0).then(|| -b - d.sqrt()).filter(|t| *t > 0.0)
-        })
-        .min_by(|a, b| a.total_cmp(b))
 }
 
 /// How far the third-person camera sits from the head (ADR 0208), and how far short of a block in the way it
@@ -586,10 +575,6 @@ fn the_telescope_moves_the_eye_along_the_look_and_watches_once_near() {
     // the watch point: none while the eye is far, the point itself once within SCOPE_LIVE
     assert_eq!(scope_watch(&eye, s(10.0)), None);
     assert_eq!(scope_watch(&eye, s(3000.0 / SCOPE_LIVE)), Some(DVec3::new(3000.0, 0.0, 100.0)));
-    // a point past the land looked for: the nearest ball the look meets (Luna 2 km off, its near side)
-    let balls = [(DVec3::new(10000.0, 0.0, 0.0), 500.0), (DVec3::new(2000.0, 0.0, 100.0), 300.0), (DVec3::new(0.0, 5000.0, 0.0), 900.0)];
-    assert!((ray_ball(eye.pos, eye.fwd, balls.into_iter()).unwrap() - 1700.0).abs() < 1e-9);
-    assert_eq!(ray_ball(eye.pos, -eye.fwd, balls.into_iter()), None, "nothing behind");
 }
 
 #[test]
@@ -1241,29 +1226,32 @@ impl App {
         self.flying |= self.creative;
     }
 
-    /// The dev telescope up or down (docs/design/telescope.md): creative's or a spectator's; up, the point zoomed on
-    /// is the land the middle of the view meets within `SCOPE_AIM`, else the nearest body's ball the look meets.
+    /// The dev telescope up or down (docs/design/telescope.md): a spectator's, or creative's while flying (the stream
+    /// follows the drawing eye, so ground under a walking player could go); up, the point zoomed on is the open cell
+    /// before the land the middle of the view meets within `SCOPE_AIM`, so the deepest zoom ends in the air before
+    /// its face (the review: to the block's centre it ended inside the block).
     pub(crate) fn telescope(&mut self) {
         if self.scope.take().is_some() {
             return self.note("Telescope down".into());
         }
-        if !self.creative && !self.spectator {
-            return self.note("The telescope is a dev tool: creative or spectator (/playmode)".into());
+        if !self.spectator && !(self.creative && self.flying) {
+            return self.note("The telescope is a dev tool: a spectator's, or creative's while flying".into());
         }
         let Some((pos, fwd)) = self.sensed.eye else { return };
         let w = &self.world;
-        let reach = edit::aim(w, pos, fwd, SCOPE_AIM).map(|(b, _)| w.block_centre(b).distance(pos)).or_else(|| ray_ball(pos, fwd, w.bodies.iter().map(|b| (b.centre, b.radius))));
-        let Some(reach) = reach else {
-            return self.note("Telescope: nothing in the middle of the view to zoom on".into());
+        // shortcut: land only; a body in the sky (Luna from Terra) needs its place in this frame and the eye moved into
+        // its frame (World::place), and the point stays at its distance as the view pans: re-aim when wanted
+        let Some(reach) = edit::aim(w, pos, fwd, SCOPE_AIM).map(|(_, before)| w.block_centre(before).distance(pos)) else {
+            return self.note(format!("Telescope: no land within {SCOPE_AIM:.0} m in the middle of the view"));
         };
         self.scope = Some(Scope { reach, zoom: 1.0 });
         self.note(format!("Telescope up: {reach:.0} m to the point; the wheel zooms, Z puts it down"));
     }
 
-    /// Each frame with the eye `eye`: the telescope put down out of creative and spectator, and the server sent
+    /// Each frame with the eye `eye`: the telescope put down unless a spectator or flying in creative, and the server sent
     /// the watch point when it comes, goes or moves over 4 m.
     pub(crate) fn scope_frame(&mut self, eye: &Pose) {
-        if !self.creative && !self.spectator {
+        if !self.spectator && !(self.creative && self.flying) {
             self.scope = None;
         }
         let want = self.scope.and_then(|s| scope_watch(eye, s));
