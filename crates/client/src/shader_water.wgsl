@@ -486,7 +486,10 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
         let lap = 0.2 + 0.15 * sin(t * 1.3 + (i.grid.x + i.grid.y) * 0.7);
         // and where the way itself is short: the view meets the bank's wall just under the surface
         let thin = min(len * max(dot(-rd, n0), 0.05), 0.5 * len); // the bent ray's depth, as the view's was
-        foam = select(0.0, 1.0, abs(thin - lap) < 0.03 + 0.06 * grain && grain > 0.25) * (1.0 - smoothstep(0.1, 0.3, foot));
+        // Only where the view meets a wall (a bank, a step of the beach), never a floor: a sheet thinner than the
+        // band over flat ground foamed white all over (bug 2026-11-29_15-12-19)
+        let bank = h.kind != RAY_QUERY_INTERSECTION_NONE && ((hit_quad(h.instance_custom_data, h.geometry_index, h.primitive_index).x >> 28u) & 7u) / 2u < 2u;
+        foam = select(0.0, 1.0, bank && abs(thin - lap) < 0.03 + 0.06 * grain && grain > 0.25) * (1.0 - smoothstep(0.1, 0.3, foot));
     }
     // rapids churn white, in texels
     foam = max(foam, select(0.0, 1.0, grain < 0.6 * smoothstep(1.5, 3.0, speed)));
