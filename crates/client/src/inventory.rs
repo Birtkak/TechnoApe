@@ -1234,6 +1234,11 @@ impl App {
     /// The open chest sorted as the pack is (bugs/2026-11-30_20-24-43): its Sort button, or the sort key with the
     /// pointer over its slots.
     pub(crate) fn sort_chest(&mut self) {
+        // (not while moves are unanswered: chest-to-chest moves are not predicted, a second sort from the stale copy
+        // would scramble it; the review)
+        if !self.items_pending.is_empty() {
+            return;
+        }
         let Some((b, held)) = self.chest.clone().filter(|_| self.lifted.is_none() && self.inv_drag.is_none()) else { return };
         for (a, k, n) in items::sort_moves_in(&held, (0..held.len()).collect()) {
             self.send_items((Holder::Chest(b), a as u16), (Holder::Chest(b), k as u16), n);

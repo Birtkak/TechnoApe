@@ -1522,6 +1522,10 @@ impl App {
         if let Some(q) = hud::vote_of(&line) {
             self.vote = Some((q, Instant::now()));
         }
+        // the sleep begun: the vote is over (the review: the pane stayed for its minute)
+        if line.starts_with("sleeping ") || line.starts_with("no sleep to vote on") {
+            self.vote = None;
+        }
         self.chat.push((Instant::now(), line));
         if self.chat.len() > 200 {
             self.chat.remove(0);
@@ -2681,9 +2685,12 @@ impl App {
             let now = Instant::now();
             for o in self.globe.others.iter().filter(|o| o.id != self.globe.id && !o.name.is_empty()) {
                 let Some(s) = self.seen.get(&o.id).filter(|s| s.hurt < 255) else { continue };
-                let head = s.at(now).0 + p.up * (engine::phys::EYE + 0.55);
+                let feet = s.at(now).0;
+                let head = feet + p.up * (engine::phys::EYE + 0.55);
                 let clip = vp * (head - eye).as_vec3().extend(1.0);
-                if head.distance(eye) < 64.0 && clip.w > 0.01 {
+                // shortcut: only one in the camera's own frame (the review: another frame's place needs its transform);
+                // two players in different frames are far apart anyway
+                if self.world.frame_at(feet) == on && head.distance(eye) < 64.0 && clip.w > 0.01 {
                     hud::nametag(&mut paint, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), &o.name);
                 }
             }

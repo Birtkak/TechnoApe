@@ -329,7 +329,7 @@ impl crate::app::App {
         let o = self.body.step(ground, along, on, felt, dt, scale);
         // (a creative flight's sprint tires no one: bugs/2026-11-30_19-21-09 heard it as steps)
         let pant = self.body.pant(self.sprinted && !self.flying, dt);
-        if self.body.chatter(felt, dt) {
+        if self.body.chatter(felt.filter(|_| !self.creative && !self.spectator), dt) {
             self.audio.play("shiver", None, 1.0, 1.0, false);
         }
         if pant.exhale && breathes {
