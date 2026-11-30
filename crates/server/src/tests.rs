@@ -6682,6 +6682,20 @@ fn a_bed_sleeps_the_hours_more_than_half_the_players_vote_for() {
     links[2].send(ToServer::Chat("/sleep yes".into()));
     s.tick();
     assert!(said(&links[2], "no sleep to vote on"), "the vote is over");
+    // (the review) a /timewarp in a sleep ends it, the warp asked stays; a /time set ends it, the warp before back
+    s.admin_all = true;
+    for (say, warp) in [("/timewarp 3", 3), ("/time set 10", 3)] {
+        links[0].send(ToServer::Chat("/sleep 8".into()));
+        s.tick();
+        links[1].send(ToServer::Chat("/sleep yes".into()));
+        s.tick();
+        assert!(s.warp > 3, "sleeping");
+        links[0].send(ToServer::Chat(say.into()));
+        s.tick();
+        wait(&mut s, commands::SLEEP_S as f32 + 1.0);
+        assert_eq!(s.warp, warp, "{say} woke the sleep");
+    }
+    (s.warp, s.admin_all) = (1, false);
     // (a sleep asked, then the asker off the bed: a yes after it sleeps nothing)
     links[0].send(ToServer::Chat("/sleep 8".into()));
     s.tick();

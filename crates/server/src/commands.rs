@@ -161,6 +161,10 @@ impl Server {
         let ticks = (t.min(1e12) * TICK_HZ).round() as u64; // past 1e12 s the clock steps coarser than 0.1 ms
         self.tick0 = ticks.wrapping_sub(self.tick);
         self.world.time = ticks as f64 / TICK_HZ;
+        // a clock set wakes a sleep, the warp before it back (the review: set back, it warped on to its old end)
+        if let Some((_, _, back)) = self.sleeping.take() {
+            self.warp = back;
+        }
         self.world.time
     }
 
@@ -433,7 +437,8 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
   1 (real time) to {MAX_WARP}"),
                     },
                 };
-                self.warp = to;
+                // (a sleep ends: the warp asked stays, not the one before the sleep at its end; the review)
+                (self.warp, self.sleeping) = (to, None);
                 let (day, year) = (sky::DAY / to as f64, self.world.sky.year / to as f64);
                 format!("time warp {to}x: a day in {day:.0} s, a year in {year:.0} s")
             }

@@ -205,7 +205,7 @@ the air where it was. Once the vote passes the hours pass as a time warp over ab
 warp that brings them in that time (8 hours: 120x), landed exactly on the hour (the last tick's warp cut to what is
 left), then the warp before it back and "slept N hours" said to all. Everything that follows the warp follows the
 night: crops by the world's time (bugs/2026-11-29_15-23-40), the snow, the live air (ADR 0310). Replaces 0287's jump of
-the clock. Not saved (the warp is in no save): a save loaded mid-sleep wakes at 1x, the hours not all passed.
+the clock. Not saved (the warp is in no save): a save loaded mid-sleep wakes at 1x, the hours not all passed. A `/timewarp` in a sleep ends it at the warp asked, a `/time set` ends it at the warp before; a second sleep agreed in one starts over from then. Crops look once for every 10 s of the clock passed, so they grow by the world's time under any warp (they looked only when the clock hit a multiple, which a 120x sleep mostly skipped).
 ## Sprint
 
 - Hold-only key "Sprint (hold)", default Left Ctrl, Keys > Moving, rebindable, `key.sprint=` in `settings.txt` [0118].
