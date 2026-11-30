@@ -186,6 +186,15 @@ another's). The air the near gas warms over a fire, lava or a furnace (ADR 0303)
 `World::warm_air` too, so every server reader of the air takes it, not only the felt temperature: a crop beside a
 campfire grows or dies by that warm air (the review, 2026-11-30: said here on purpose, one physics).
 
+### The campfire is walked into and burns the feet in it [0318, 2026-11-30]
+The developer's call (bugs/2026-11-30_19-47-34): the campfire is not solid (collision is whole cells, and a fire a
+few hands high is not stood on); it is aimed at, used and dug as before. A lit open fire burns the feet in or on it as
+a cell of spreading fire does (a point every 0.3 s, `vitals::FIRE_BURN`); a closed furnace does not. A block not
+solid may name a tool and a window when it has a hardness, and digs in its time (an open door: hardness 2, axe, as
+the shut one). Its light: the campfire state's strength 2.0 (was 0.9). A cell alight reads its flame's heat on the
+look-at panel (800 C, an open fire its furnace's top), not the air's (bugs/2026-11-30_19-02-41, 19-44-53).
+Water in an open fire's cell puts it out, its embers cold (`Furnace::douse`), so it needs a spark again.
+
 ## No longer holds
 
 - ADR 0286's "a burning cell is the new block `fire`" (and its client effect on the floor of the cell over it): a

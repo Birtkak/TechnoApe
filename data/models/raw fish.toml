@@ -1,0 +1,34 @@
+# A draft raw fish (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a fish lying on its side, silver flank, tail fin); made by tools/paint_clutter.py.
+colours = ["clay"]
+item = 0.4
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.0, 0.0, 12.0]
+size = [15, 4, 8]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [3.0, 0.5, 13.0]
+size = [2, 3, 6]
+uv = [46, 0]
+
+[[part.boxes]]
+at = [20.0, 0.5, 14.0]
+size = [4, 3, 4]
+uv = [0, 12]
+
+[[part.boxes]]
+at = [24.0, 1.5, 12.0]
+size = [6, 0, 8]
+uv = [16, 12]
+
+[[part.boxes]]
+at = [9.0, 2.0, 8.0]
+size = [8, 0, 4]
+uv = [0, 20]

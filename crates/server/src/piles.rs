@@ -88,14 +88,17 @@ impl Server {
                 // (ADR 0034, 0110; rock leaves its rubble either way). Rubble goes into the slots (mining.md 4: no
                 // pile to walk over); with no room for all of it the dig is refused and the rubble stays a block
                 let (mut slots, mut taken) = (c.slots.clone(), Vec::new());
-                let takes = |d: &engine::blocks::Def| d.loose || tool.is_some_and(|t| t.takes(d));
+                // a block that yields items (coal's lumps) gives them by hand too, as its rubble did
+                let takes = |d: &engine::blocks::Def| d.loose || d.yields.is_some() || tool.is_some_and(|t| t.takes(d));
                 for &(b, old) in cells.iter().filter(|(_, old)| leave(*old) == AIR && BLOCKS.get(*old).is_some_and(takes)) {
                     // a door's top half dug with its lower one (a bed's head with its foot): the lower drops it, once
                     let pair = BLOCKS.get(old).is_some_and(|d| d.below.is_some()) && edit::partner(&self.world, b, old).is_some_and(|p| cells.iter().any(|c| c.0 == p));
                     if pair {
                         continue;
                     }
-                    if let Some(d) = engine::farm::drops(old, cell_hash(b, self.tick0.wrapping_add(self.tick))) {
+                    if let Some((item, n)) = edit::yields(old) {
+                        drops.extend(std::iter::repeat_n(item, n as usize));
+                    } else if let Some(d) = engine::farm::drops(old, cell_hash(b, self.tick0.wrapping_add(self.tick))) {
                         // a crop (simple farming, ADR 0285): ripe 2 to 4 of its item, unripe its seed, dead nothing
                         drops.extend(d);
                     } else if BLOCKS.get(old).is_none_or(|d| d.rubble_of.is_none()) {
@@ -715,12 +718,13 @@ impl Server {
                     return false;
                 }
                 c.body_dig = None;
-                if d.loose || tool.is_some_and(|t| t.takes(d)) {
-                    let got = d.drops.unwrap_or(old);
-                    if items::give(&mut c.slots, Stack::new(got, 1)) > 0 {
+                // a block that yields items (coal's lumps) gives them, by hand too, as a dig of the ground's
+                if d.loose || d.yields.is_some() || tool.is_some_and(|t| t.takes(d)) {
+                    let (got, n) = edit::yields(old).unwrap_or((d.drops.unwrap_or(old), 1));
+                    if items::give(&mut c.slots, Stack::new(got, n)) > 0 {
                         return false;
                     }
-                    *self.item_made.entry(got).or_default() += 1;
+                    *self.item_made.entry(got).or_default() += n as i64;
                 }
                 // a use worn, as a dig of the ground's (its last leaves what its row says)
                 let k = c.hand as usize;

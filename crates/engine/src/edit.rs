@@ -108,7 +108,7 @@ pub fn dig_time(world: &World, shape: &Shape) -> f32 {
 /// `dig_time` with `tool` in hand (ADR 0110): a cell whose block names the tool's kind takes `hardness / speed`,
 /// any other its bare-hand time.
 pub fn dig_time_with(world: &World, shape: &Shape, tool: Option<&crate::items::Tool>) -> f32 {
-    shape.cells().filter(|&b| !world.closed_floor(b)).filter_map(|b| BLOCKS.get(world.block(b))).filter(|d| d.solid).map(|d| block_time(d, tool)).fold(0.0, f32::max)
+    shape.cells().filter(|&b| !world.closed_floor(b)).filter_map(|b| BLOCKS.get(world.block(b))).filter(|d| d.solid || d.hardness > 0.0).map(|d| block_time(d, tool)).fold(0.0, f32::max)
 }
 
 /// Allowance on a survival dig's time for the network: the `Dig` and its `Edit` travel the same way, so most
@@ -300,9 +300,16 @@ pub struct Predictor {
     truth: crate::world::FxMap<Block, Option<u16>>,
 }
 
-/// What a dig leaves of block `old` (ADR 0093, mining.md 4): in survival a rock's or ore's rubble, else air.
+/// What a dig leaves of block `old` (ADR 0093, mining.md 4): in survival a rock's or ore's rubble, else air; a block
+/// that `yields` items leaves none.
 pub fn dug(old: u16, survival: bool) -> u16 {
-    BLOCKS.get(old).and_then(|d| d.rubble).filter(|_| survival).unwrap_or(AIR)
+    BLOCKS.get(old).filter(|d| d.yields.is_none()).and_then(|d| d.rubble).filter(|_| survival).unwrap_or(AIR)
+}
+
+/// The items a survival dig of block `old` gives in place of itself (`Def::yields`: coal's lumps), as (item, n).
+pub fn yields(old: u16) -> Option<(u16, u16)> {
+    let (name, n) = BLOCKS.get(old)?.yields.as_ref()?;
+    crate::items::ITEMS.named(name).map(|i| (i, *n))
 }
 
 /// What a survival dig of block `old` from cell `b` finds in it besides the block (ADR 0097: flint in gravel):
@@ -320,10 +327,11 @@ pub fn held(world: &crate::world::World, b: Block, old: u16) -> Option<u16> {
     (crate::world::unit(h) < *chance).then(|| crate::items::ITEMS.named(name)).flatten()
 }
 
-/// Whether a cell going from `was` to `now` is a block dug: to an open cell, or to `was`'s own rubble; a door
+/// Whether a cell going from `was` to `now` is a block dug (a solid one, or one not solid with a hardness: an open
+/// door, the campfire): to an open cell, or to `was`'s own rubble; a door
 /// swinging into its twin is not (ADR 0213).
 pub fn breaks(was: u16, now: u16) -> bool {
-    BLOCKS.solid(was) && (!BLOCKS.solid(now) || BLOCKS.get(now).is_some_and(|d| d.rubble_of == Some(was))) && !swings(was, now)
+    BLOCKS.get(was).is_some_and(|d| d.solid || d.hardness > 0.0) && (!BLOCKS.solid(now) || BLOCKS.get(now).is_some_and(|d| d.rubble_of == Some(was))) && !swings(was, now)
 }
 
 /// The other half of the two-block thing whose half `old` was in cell `b` (a wooden door and its top, draft ADR
@@ -563,6 +571,9 @@ mod tests {
         assert_eq!(dig_time(&w, &Shape { min: below.pos, ..Shape::one(top) }), hard("stone"));
         let air = Block { pos: top.pos + IVec3::Z * 3, ..top };
         assert_eq!(dig_time(&w, &Shape::one(air)), 0.0);
+        // an open door is walked through but digs as the shut one (bug 2026-11-30_20-26-26)
+        w.set_block(air, BLOCKS.id("open wooden door"));
+        assert_eq!(dig_time(&w, &Shape::one(air)), hard("wooden door"));
     }
 
     /// The look-at target is a fluid when its surface lies before the block (water poured in a pit over stone,
