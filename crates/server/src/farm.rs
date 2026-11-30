@@ -71,12 +71,15 @@ impl Server {
     /// more (dug, dead) drops out of the list; `note_crops` puts every crop an edit makes on it.
     pub(super) fn grow(&mut self, changed: &mut Vec<(Block, u16)>) {
         let now = self.tick0.wrapping_add(self.tick);
-        if self.crops.is_empty() || now % (farm::EVERY_S * TICK_HZ) as u64 != 0 {
+        // a look for each look's ticks the clock passed this tick (it moved `warp`): a time warp's crops grow by the
+        // world's time (bugs/2026-11-29_15-23-40), under any warp, a sleep's 120x too (the review of sleeping as a warp)
+        let every = (farm::EVERY_S * TICK_HZ) as u64;
+        let passed = now / every - now.saturating_sub(self.warp.max(1)) / every;
+        if self.crops.is_empty() || passed == 0 {
             return;
         }
         let (t, year, seed) = (self.world.time, self.world.sky.year, self.seed as u64);
-        // the world seconds a look stands for: a time warp's crops grow by them (bugs/2026-11-29_15-23-40)
-        let secs = farm::EVERY_S * self.warp as f64;
+        let secs = farm::EVERY_S * passed as f64;
         for k in self.crops.clone() {
             let b = unkey(k);
             let m = self.world.block(b);

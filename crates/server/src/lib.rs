@@ -410,6 +410,8 @@ pub struct Server {
     /// A sleep asked for on a bed (`/sleep`): its hours, the asker's id and the ids of the players who said yes.
     /// It ends when the asker leaves the bed; a new /sleep replaces it.
     sleep_vote: Option<(u32, u32, Vec<u32>)>,
+    /// A sleep agreed: the clock's tick it ends at, the hours, and the warp to go back to (`/sleep`, a time warp).
+    sleeping: Option<(u64, u32, u64)>,
     /// The time warp (/timewarp): world ticks per tick, 1 is real time. A restart is back at 1.
     /// shortcut: only the clock runs faster, not the physics, so a player leaving a body's frame under warp
     /// keeps its real-time velocity; physics steps under warp when ships fly orbits.

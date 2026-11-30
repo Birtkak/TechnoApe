@@ -54,13 +54,14 @@ fn looks_warped(s: &mut Server, b: Block, q: u8, looks: u32, warp: f64) {
     } else {
         s.tick0 = s.tick0.wrapping_add(every - now % every);
     }
-    let t0 = s.tick0.wrapping_add(s.tick) as f64 / TICK_HZ;
-    for k in 0..looks {
-        s.world.time = t0 + k as f64 * farm::EVERY_S * warp;
+    // (then the clock moved as the server moves it, the server's `warp` ticks a tick, the crops asked each tick)
+    let step = s.warp.max(1);
+    for _ in 0..looks as u64 * every * warp as u64 / step {
+        s.world.time = s.tick0.wrapping_add(s.tick) as f64 / TICK_HZ;
         let mut changed = Vec::new();
         s.grow(&mut changed);
         s.note_crops(&changed);
-        s.tick0 += every;
+        s.tick0 += step;
     }
 }
 
@@ -129,6 +130,35 @@ fn a_crop_grows_by_the_worlds_time_under_a_time_warp() {
     s.warp = 50;
     looks_warped(&mut s, up(cell), 0, 20, 50.0);
     assert_eq!(s.world.block(up(cell)), *stages.last().unwrap(), "ripe after 10,000 s of spring");
+}
+
+/// A sleep's warp is no multiple of a look's ticks (8 hours over 5 s is 120x): a crop grows by the world's time
+/// through it, a look for each look's seconds the clock passes, not now and then a warp's worth (the review of
+/// sleeping as a time warp: most sleeps grew nothing, the rest 40 times too much).
+#[test]
+fn a_crop_grows_by_the_worlds_time_under_a_warp_that_is_no_multiple_of_a_look() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let cell = over_grass(&mut s, l);
+    use_on(&mut s, l, "flint hoe", cell);
+    use_on(&mut s, l, "potato", cell);
+    let at = up(cell);
+    let stages = ITEMS.named("potato").map(|p| ITEMS.get(p).unwrap().crop.as_ref().unwrap().stages.clone()).unwrap();
+    looks(&mut s, at, 0, 1);
+    s.warp = 120;
+    let step = |s: &mut Server, n: u32| {
+        for _ in 0..n {
+            s.tick0 += 120;
+            s.world.time = s.tick0.wrapping_add(s.tick) as f64 / TICK_HZ;
+            let mut changed = Vec::new();
+            s.grow(&mut changed);
+            s.note_crops(&changed);
+        }
+    };
+    step(&mut s, 50);
+    assert_ne!(s.world.block(at), *stages.last().unwrap(), "300 s of spring: not yet ripe (about 2,700 s)");
+    step(&mut s, 1650);
+    assert_eq!(s.world.block(at), *stages.last().unwrap(), "ripe after 10,000 s of spring");
 }
 
 /// A potato planted grows a stage at a time to ripe in its season (spring) in about a day and a half, waits in

@@ -7,6 +7,17 @@ impl Server {
         if self.live_data && self.tick % TICK_HZ as u64 == 0 {
             self.watch_defs();
         }
+        // a sleep's warp lands on its hour, then the warp before it is back
+        // (a tick moves the clock `warp` ticks; a `/time set` or a load past the end wakes at once)
+        if let Some((end, h, back)) = self.sleeping {
+            let left = end.saturating_sub(self.tick0.wrapping_add(self.tick));
+            if left == 0 {
+                (self.sleeping, self.warp) = (None, back);
+                self.say(format!("slept {h} hours"));
+            } else {
+                self.warp = self.warp.min(left);
+            }
+        }
         // the sky's clock: the world's age, which a save carries on (ADR 0022)
         self.tick0 = self.tick0.wrapping_add(self.warp - 1);
         self.world.time = self.tick0.wrapping_add(self.tick) as f64 / TICK_HZ;

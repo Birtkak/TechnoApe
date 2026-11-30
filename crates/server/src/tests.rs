@@ -6640,7 +6640,8 @@ fn the_tiles_round_a_player_are_built() {
 }
 
 /// A bed (the developer, 2026-11-28): lying on it, `/sleep <hours>` moves the clock on that many hours once more than
-/// half the players say yes; one player alone sleeps at once; off a bed, or a second yes, does nothing.
+/// half the players say yes, as a time warp over `SLEEP_S` (so the world goes on through the night); one player alone
+/// sleeps at once; off a bed, or a second yes, does nothing.
 #[test]
 fn a_bed_sleeps_the_hours_more_than_half_the_players_vote_for() {
     let (mut s, links) = server_with(3);
@@ -6670,12 +6671,31 @@ fn a_bed_sleeps_the_hours_more_than_half_the_players_vote_for() {
     assert!(s.world.time - t0 < 1.0, "a second yes from the same player counts once");
     links[1].send(ToServer::Chat("/sleep yes".into()));
     s.tick();
+    // (a sleep is a time warp, not a jump of the clock: the crops, the snow and the air go on through it)
+    let hours = 8.0 / 24.0 * sky::DAY;
+    assert!(s.warp > 1 && s.world.time - t0 < hours, "two of three: the hours pass warped ({}x), not at once", s.warp);
+    wait(&mut s, commands::SLEEP_S as f32 + 1.0);
     let slept = s.world.time - t0;
-    assert!((slept - 8.0 / 24.0 * sky::DAY).abs() < 1.0, "two of three: eight hours on, {slept} s");
+    // (landed on the hour, then the wait's last real second or so at 1x)
+    assert!((0.0..2.0).contains(&(slept - hours)) && s.warp == 1, "eight hours on, the warp back: {slept} s, {}x", s.warp);
     assert!(said(&links[2], "slept 8 hours"));
     links[2].send(ToServer::Chat("/sleep yes".into()));
     s.tick();
     assert!(said(&links[2], "no sleep to vote on"), "the vote is over");
+    // (the review) a /timewarp in a sleep ends it, the warp asked stays; a /time set ends it, the warp before back
+    s.admin_all = true;
+    for (say, warp) in [("/timewarp 3", 3), ("/time set 10", 3)] {
+        links[0].send(ToServer::Chat("/sleep 8".into()));
+        s.tick();
+        links[1].send(ToServer::Chat("/sleep yes".into()));
+        s.tick();
+        assert!(s.warp > 3, "sleeping");
+        links[0].send(ToServer::Chat(say.into()));
+        s.tick();
+        wait(&mut s, commands::SLEEP_S as f32 + 1.0);
+        assert_eq!(s.warp, warp, "{say} woke the sleep");
+    }
+    (s.warp, s.admin_all) = (1, false);
     // (a sleep asked, then the asker off the bed: a yes after it sleeps nothing)
     links[0].send(ToServer::Chat("/sleep 8".into()));
     s.tick();
