@@ -7,7 +7,7 @@ use glam::IVec3;
 const REACH: f64 = 24.0;
 /// Cells farther than this from every player are given back to the air at rest once a second, m.
 /// shortcut: the store follows players, not the whole world: a plume off unwatched lava is not followed.
-const KEEP: f64 = 40.0;
+pub(crate) const KEEP: f64 = 40.0;
 /// Air this much warmer than at rest is sent, K (the store's rest tolerance).
 const SENT_K: f64 = 0.5;
 

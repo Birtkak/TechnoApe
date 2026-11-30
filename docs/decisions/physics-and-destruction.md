@@ -182,7 +182,9 @@ the fire's 800 C, the near gas is warmed over it (ADR 0303), feet on it burn. Th
 by hand (creative) and a save's fires from before, which burn 30 s to air as before. Not saved: a save loaded holds
 its fires out, their fuel left (a fire block of a save from before burns on). Alternatives rejected: a burning flag
 in the edits (new wire and save fields), a model per burning block (a model is a block's own look, not laid over
-another's).
+another's). The air the near gas warms over a fire, lava or a furnace (ADR 0303) is now the server's own
+`World::warm_air` too, so every server reader of the air takes it, not only the felt temperature: a crop beside a
+campfire grows or dies by that warm air (the review, 2026-11-30: said here on purpose, one physics).
 
 ## No longer holds
 

@@ -501,7 +501,7 @@ impl Weather {
         let steps = ((behind / DT as f64) as usize).min(MAX_STEPS);
         if behind > 2.0 * MAX_STEPS as f64 * DT as f64 {
             // the heat still follows the seasons over the jump (bugs/2026-11-29_15-18-00)
-            air.skip(time - (MAX_STEPS as f64 * DT as f64) - air.t);
+            air.skip(time - (MAX_STEPS as f64 * DT as f64) - air.t, self.heat);
         }
         air.p.heat = self.heat;
         let (done, back) = channel();

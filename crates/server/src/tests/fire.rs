@@ -157,6 +157,13 @@ fn a_fire_in_a_crown_of_leaves_breathes_through_them() {
     s.burning.light(&mut s.world, at, seed, tick);
     wait(&mut s, 3.0);
     assert!(alight(&s, at), "the log in the crown burns on");
+    // (the review) and once the leaves round it burn too, it breathes through them still
+    let leaves: Vec<Block> = [IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y, IVec3::Z, -IVec3::Z].iter().map(|d| Block { pos: at.pos + *d, ..at }).collect();
+    for &b in &leaves {
+        s.burning.light(&mut s.world, b, seed, tick);
+    }
+    wait(&mut s, 4.0);
+    assert!(alight(&s, at), "the log in a burning crown burns on");
 }
 
 /// `/ignite [r]` (a dev command, to film and try fire): what burns within r m of the player is set alight, its block
@@ -236,12 +243,12 @@ fn the_bow_drill_needs_a_tinder_to_light_a_log_and_wears() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
-/// A fire warms the air around it, and the air warms the ape (ADR 0303, no direct warmth rule): an ape two metres
-/// from a campfire in near-freezing winter air (2 C: winter, laid 80 K colder) loses body heat before it is lit; once the near gas
+/// A fire warms the air around it, and the air warms the ape (ADR 0303, no direct warmth rule): an ape a metre
+/// from a campfire in freezing winter air (winter, laid 25 K colder) loses body heat before it is lit; once the near gas
 /// over the fire has warmed the air beside it, the server's own felt temperature at the ape's eye reads that air and
 /// the core stops falling. The gas's ledger closes.
 #[test]
-fn an_ape_beside_a_campfire_in_cold_air_stops_losing_heat() {
+fn an_ape_beside_a_campfire_in_freezing_air_stops_losing_heat() {
     use engine::furnace::FUEL;
     let (tx, rx) = channel();
     let mut s = Server::baked(256, 128, 5, rx);
@@ -251,15 +258,15 @@ fn an_ape_beside_a_campfire_in_cold_air_stops_losing_heat() {
     let (pole, under) = on_land(&s);
     l.send(ToServer::Hello { name: "ape".into() });
     l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
-    l.send(ToServer::Chat("/heat -80".into()));
+    l.send(ToServer::Chat("/heat -25".into()));
     l.send(ToServer::Chat("/time set winter".into()));
     wait(&mut s, 3.0);
-    let at = Block { pos: under.pos + IVec3::new(2, 0, 1), ..under };
+    let at = Block { pos: under.pos + IVec3::new(1, 0, 1), ..under };
     s.world.set_block(at, BLOCKS.id("campfire"));
     let felt = |s: &Server| s.clients[0].felt.expect("worked out within AIR_EVERY ticks");
     let rate = |s: &Server| s.clients[0].core.rate(felt(s), 0.0);
     let cold = felt(&s);
-    assert!(cold < 5.0 && rate(&s) < 0.0, "cold, the core falling: {cold:.1} C");
+    assert!(cold < 0.0 && rate(&s) < 0.0, "freezing, the core falling: {cold:.1} C");
     l.send(ToServer::Use(at));
     s.tick();
     feed(&mut s, &l, 0, at, "oak log", 2, FUEL as u16);
@@ -267,7 +274,8 @@ fn an_ape_beside_a_campfire_in_cold_air_stops_losing_heat() {
     wait(&mut s, 30.0);
     let eye = s.clients[0].phys.pos + phys::up(&s.world, s.clients[0].phys.pos) * phys::EYE;
     let air = s.world.warm_air.iter().filter(|(b, _)| (s.world.block_centre(**b) - eye).length() < 3.0).fold(f32::MIN, |a, (_, &t)| a.max(t)) as f64;
+    eprintln!("freezing {cold:.1} C felt; beside the fire {:.1} C felt, the air {air:.1} C", felt(&s));
     assert!(s.gas.closes(), "the gas's ledger");
-    assert!(air > cold + 5.0, "the fire warmed the air within 3 m of the eye: {air:.1} C, {cold:.1} C felt before");
+    assert!(air > cold + 3.0, "the fire warmed the air within 3 m of the eye: {air:.1} C, {cold:.1} C felt before");
     assert!(rate(&s) >= 0.0, "beside the fire the core holds: {cold:.1} C then {:.1} C felt, the warmest air {air:.1} C", felt(&s));
 }

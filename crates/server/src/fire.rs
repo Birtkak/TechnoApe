@@ -16,13 +16,14 @@ fn order(b: &Block) -> (u8, u8, i32, i32, i32) {
 }
 
 /// The air cells a fire in cell b breathes from: b and the six beside it, as near-gas places, and whether each holds a
-/// block the air goes through (leaves, plants: solid but not opaque; not another fire, which breathes the same air).
+/// block the air goes through (leaves, plants: solid but not opaque, burning or not: the review, a crown's inner cells
+/// choked as the leaves round them caught).
 /// shortcut: a porous cell reads the air at rest's, so a room packed with leaves never runs out; until the near gas
 /// takes porous cells as its own.
 fn breathes(w: &World, b: Block) -> impl Iterator<Item = (engine::liquid::Col, i32, bool)> + '_ {
     let porous = move |c: Block| {
         let m = w.block(c);
-        c != b && m != fire::id() && !w.fires.contains(&c) && BLOCKS.solid(m) && !BLOCKS.opaque(m)
+        c != b && m != fire::id() && BLOCKS.solid(m) && !BLOCKS.opaque(m)
     };
     std::iter::once(b).chain(fire::beside(w, b).collect::<Vec<_>>()).map(move |c| (World::col(c), c.pos.z, porous(c)))
 }
@@ -84,10 +85,14 @@ impl Server {
         let gas_now: &engine::gas::Gas = gas;
         edits.extend(burning.step(world, seed, tick, &air, &|w: &World, b: Block| breath(w, gas_now, b)));
         // each fire breathes its oxygen out of the air beside it, a tick's worth at its heat by Thornton's rule, shared
-        // by the open cells (bugs/2026-11-29_15-25-59): a closed room runs out, the open air flows back in
+        // by the open cells (bugs/2026-11-29_15-25-59): a closed room runs out, the open air flows back in. Only near a
+        // player, where the near gas keeps its cells (the review: a far forest fire made thousands a second for nothing)
+        // shortcut: a fire far from every player breathes the air at rest and never chokes, as the near gas is not there.
         let g = world.ground();
         let kg = fire::HRR / fire::J_PER_KG_O2 / TICK_HZ;
-        for b in burning.cells().collect::<Vec<_>>() {
+        let players: Vec<DVec3> = self.clients.iter().map(|c| c.phys.pos).collect();
+        let near = |b: &Block| players.iter().any(|p| (world.block_centre(*b) - *p).length() < super::gas::KEEP);
+        for b in burning.cells().filter(near).collect::<Vec<_>>() {
             let open: Vec<_> = breathes(world, b).filter(|&(c, z, _)| gas.o2_share(&g, c, z, false).is_some()).collect();
             for &(c, z, _) in &open {
                 gas.take_o2(&g, c, z, kg / open.len() as f64);

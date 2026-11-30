@@ -672,8 +672,9 @@ impl Air {
     /// held where the jump began, and the column takes the difference: what the season changed, the rest of its
     /// heat (the rain's, the carry's) as the steps left it. In substeps of `SKIP_DT` over the last `SKIP_MEMORY`
     /// seconds (the heat forgets what came before; the clock jumps over it). The wind and the water are left: the
-    /// steps after the jump bring them on.
-    pub fn skip(&mut self, span: f64) {
+    /// steps after the jump bring them on. `heat`: the heat laid on (`Params::heat`) from now, the held run keeping the
+    /// one the grid had, so a heat changed is followed over the jump too (the review: it cancelled).
+    pub fn skip(&mut self, span: f64, heat: f32) {
         if span <= 0.0 {
             return;
         }
@@ -690,6 +691,7 @@ impl Air {
             .collect();
         self.t = to;
         let (mut tg, mut theta) = (std::mem::take(&mut self.tg), std::mem::take(&mut self.theta));
+        let heat_now = heat;
         let me = &*self;
         let p = &me.p;
         tg.par_iter_mut().zip(theta.par_chunks_mut(LAYERS)).enumerate().for_each(|(c, (tg, th))| {
@@ -697,15 +699,15 @@ impl Air {
             let w = me.water[c];
             let cap = w * p.cap_sea + (1.0 - w) * p.cap_land;
             let vl = &me.vol[c * LAYERS..c * LAYERS + LAYERS];
-            let heat = |sd: &mut dyn Iterator<Item = f32>| {
+            let heat = |sd: &mut dyn Iterator<Item = f32>, laid: f32| {
                 let (mut g, mut t) = (*tg, [th[0], th[1], th[2], th[3]]);
                 for sd in sd {
-                    let s_abs = day_sun(p, me.lat[c], sd) * (1.0 - alb) * (1.0 - p.cloud_shade * cover) + p.olr_b * p.heat;
+                    let s_abs = day_sun(p, me.lat[c], sd) * (1.0 - alb) * (1.0 - p.cloud_shade * cover) + p.olr_b * laid;
                     let olr = (p.olr_a + p.olr_b * g) * (1.0 - p.cloud_trap * cover);
                     let h = p.exchange * (g - t[0]);
                     g = me.on_ice(c, g + dt * (s_abs - olr - h) / cap);
                     t[0] += dt * h / (p.cap_air * me.thick[c * LAYERS]);
-                    let re = balance(p, me.lat[c], w, me.ice[c], sd) + p.heat;
+                    let re = balance(p, me.lat[c], w, me.ice[c], sd) + laid;
                     for k in 1..LAYERS {
                         t[k] += (re + p.stable * k as f32 - t[k]) * (dt * p.relax_up);
                     }
@@ -720,14 +722,15 @@ impl Air {
                 }
                 (g, t)
             };
-            let (g1, t1) = heat(&mut sds.iter().copied());
-            let (g0, t0) = heat(&mut std::iter::repeat_n(sd0, k));
+            let (g1, t1) = heat(&mut sds.iter().copied(), heat_now);
+            let (g0, t0) = heat(&mut std::iter::repeat_n(sd0, k), p.heat);
             *tg = me.on_ice(c, *tg + g1 - g0);
             for k in 0..LAYERS {
                 th[k] += t1[k] - t0[k];
             }
         });
         (self.tg, self.theta) = (tg, theta);
+        self.p.heat = heat;
     }
 
     /// Pass 3: the wind relaxes toward the bands plus a breeze toward warmer columns, gated by the ground.
@@ -1614,6 +1617,21 @@ mod tests {
 
     /// The `/heat` dev command's warming (bugs/2026-11-29_15-18-00): the whole planet's air settles about that many
     /// K warmer, as a brighter sun would leave it.
+    #[test]
+    fn a_heat_laid_on_is_followed_over_a_jump() {
+        // (the review: the heat was laid on both runs of `skip` and cancelled, so a warp did not speed it)
+        let mean = |a: &Air| (0..a.n).map(|c| a.surface_t(c) * a.area[c]).sum::<f32>() / a.area.iter().sum::<f32>();
+        let mut a = small();
+        a.steps(200, 10.0);
+        let (mut warm, mut same) = (small(), small());
+        (warm.tg, warm.theta, same.tg, same.theta) = (a.tg.clone(), a.theta.clone(), a.tg.clone(), a.theta.clone());
+        (warm.t, same.t) = (a.t, a.t);
+        warm.skip(20000.0, 20.0);
+        same.skip(20000.0, 0.0);
+        assert_eq!(warm.p.heat, 20.0);
+        assert!(mean(&warm) - mean(&same) > 8.0, "the jump warms toward +20 K: {:.1} against {:.1}", mean(&warm), mean(&same));
+    }
+
     #[test]
     fn a_heat_laid_on_warms_the_planet_by_about_as_much() {
         let mean = |heat: f32| {
