@@ -191,7 +191,8 @@ impl Field {
         if of != self.of {
             *self = Field { of, ..Field::at_end(t) };
         } else if t != self.seen {
-            (self.caret, self.anchor, self.run) = (t.chars().count(), None, false);
+            // a new text (the chat opened again, a line recalled): the old one's steps are no undo for it
+            *self = Field { of, ..Field::at_end(t) };
         }
     }
 
@@ -312,7 +313,7 @@ pub fn clipboard() -> Option<String> {
             if p.is_null() {
                 return None;
             }
-            let n = (0..).take_while(|k| *p.add(*k) != 0).count();
+            let n = (0..GlobalSize(g) / 2).take_while(|k| *p.add(*k) != 0).count();
             let s = String::from_utf16_lossy(std::slice::from_raw_parts(p, n));
             let _ = GlobalUnlock(g);
             Some(s)
@@ -336,13 +337,18 @@ pub fn set_clipboard(s: &str) {
             return;
         }
         let _ = EmptyClipboard();
+        // shortcut: opened with no window, which Windows' docs say may refuse the data (it takes it on Windows 11,
+        // checked by Ctrl+C then the shell's Get-Clipboard); give it the window's handle if one ever refuses
         if let Ok(g) = GlobalAlloc(GMEM_MOVEABLE, w.len() * 2) {
             let p = GlobalLock(g) as *mut u16;
-            if !p.is_null() {
+            let set = !p.is_null() && {
                 std::ptr::copy_nonoverlapping(w.as_ptr(), p, w.len());
                 let _ = GlobalUnlock(g);
-                // the clipboard owns it once set
-                let _ = SetClipboardData(CF_UNICODETEXT, Some(windows::Win32::Foundation::HANDLE(g.0)));
+                SetClipboardData(CF_UNICODETEXT, Some(windows::Win32::Foundation::HANDLE(g.0))).is_ok()
+            };
+            // the clipboard owns it once set; else it is ours to free
+            if !set {
+                let _ = windows::Win32::Foundation::GlobalFree(Some(g));
             }
         }
         let _ = CloseClipboard();
@@ -445,6 +451,15 @@ mod tests {
         assert_eq!(f.caret, 9);
         f.sync(1, "bug");
         assert_eq!((f.caret, f.selection()), (3, None));
+        // the chat sent and opened again empty: Ctrl+Z does not bring the sent line back
+        let mut c = String::new();
+        f.sync(2, &c);
+        f.insert(&mut c, "/time set 0", usize::MAX, |_| true);
+        f.left(&c);
+        c.clear();
+        f.sync(2, &c);
+        f.key(&mut c, Key::Undo, false, true, None, usize::MAX, |_| true);
+        assert_eq!(c, "");
     }
 
     #[test]

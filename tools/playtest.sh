@@ -13,7 +13,8 @@ export PATH="$HOME/Tools/rust/cargo/bin:$PATH" CARGO_HOME="$HOME/Tools/rust/carg
 cargo build --profile play
 mkdir -p "$to"
 cp target/play/technoape.exe "$to/TechnoApe.exe" || { echo "$to/TechnoApe.exe is in use: close the game first" >&2; exit 1; }
-# the symbols beside it: a crash's backtrace (bugs/<UTC>-crash/) names functions and lines with them
+# the symbols beside it: a crash's backtrace (bugs/<UTC>-crash/) names its functions with them (the play profile
+# keeps no line tables)
 cp target/play/technoape.pdb "$to/technoape.pdb" || true
 cp target/play/technoape-studio.exe "$to/TechnoApeStudio.exe" || { echo "$to/TechnoApeStudio.exe is in use: close the Studio first" >&2; exit 1; }
 echo "$to/TechnoApe.exe ($(git rev-parse --short HEAD)$(git diff --quiet HEAD -- || echo '+changes'))"

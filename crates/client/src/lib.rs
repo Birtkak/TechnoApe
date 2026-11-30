@@ -269,7 +269,8 @@ impl ApplicationHandler for App {
                     }
                 }
             }
-            WindowEvent::ModifiersChanged(m) => (self.shift, self.ctrl) = (m.state().shift_key(), m.state().control_key()),
+            // AltGr is Ctrl with Alt on Windows: its letters (Polish ą, ż) type, they are no shortcuts
+            WindowEvent::ModifiersChanged(m) => (self.shift, self.ctrl) = (m.state().shift_key(), m.state().control_key() && !m.state().alt_key()),
             WindowEvent::CursorMoved { position, .. } => {
                 self.globe_move((position.x as f32 / self.ui(), position.y as f32 / self.ui()));
                 self.guide_move((position.x as f32 / self.ui(), position.y as f32 / self.ui()));
@@ -407,7 +408,7 @@ pub fn main() {
     }
     let mut args = parse_args(std::env::args().skip(1));
     // crash=1: a panic on purpose, to see the crash's report written
-    assert!(!args.0.contains_key("crash"), "crash=1: a panic on purpose");
+    assert!(args.get("crash", 0) != 1, "crash=1: a panic on purpose");
     if args.0.contains_key("bake_only") {
         let raw: Vec<String> = std::env::args().skip(1).collect();
         std::process::exit(menu::bake_only(&raw));

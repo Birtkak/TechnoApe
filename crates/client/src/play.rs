@@ -1032,10 +1032,12 @@ impl App {
         let words = matches!(self.menu, Some(Menu::Waypoint(_) | Menu::NewWorld)) || self.page_row(0) == Some(Row::Search);
         let any: fn(char) -> bool = |_| true;
         let number: fn(char) -> bool = |c| c.is_ascii_digit() || c == '.';
+        // the chat's line and the form are held to what a person writes (a pasted megabyte would be sent, wrapped
+        // every frame and kept for undo)
         let (of, t, max, ok) = if let Some(t) = self.bug.as_mut() {
-            (1, t, usize::MAX, any)
+            (1, t, 10_000, any)
         } else if let Some(t) = self.typing.as_mut() {
-            (2, t, usize::MAX, any)
+            (2, t, 1000, any)
         } else if let Some((k, t)) = self.edit.as_mut() {
             (4 + *k, t, if words { 32 } else { 6 }, if words { any } else { number })
         } else if self.search_on && self.menu == Some(Menu::Inventory) {
