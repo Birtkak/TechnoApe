@@ -35,7 +35,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0024 | Gravity from every body, and the player's own orientation | [grid-and-planets.md](grid-and-planets.md) - The player's own orientation | amended by 0132 |
 | 0025 | The optimisation pass before world generation | [process-gate-and-performance.md](process-gate-and-performance.md) - The speed guard | amended by 0096 |
 | 0026 | Terra and Luna, simulated once when the world is made | [grid-and-planets.md](grid-and-planets.md) - Bodies are simulated once (the direction) | in force |
-| 0027 | Luna at 1 km, learning by doing, hostile creatures, made things at the corners | [grid-and-planets.md](grid-and-planets.md) - The developer's calls | amended by 0041 |
+| 0027 | Luna at 1 km, learning by doing, hostile creatures, made things at the corners | [grid-and-planets.md](grid-and-planets.md) - The developer's calls | amended by 0041, journal-open (draft: the journal does not fill in, every entry readable from the start) |
 | 0028 | Settings as rows of data, key bindings, a frame cap | [player-and-feel.md](player-and-feel.md) - Settings pages and key bindings | in force |
 | 0029 | (number never used; no file) | - | - |
 | 0030 | Latitude and longitude, a compass, waypoints; one look for the HUD | [player-and-feel.md](player-and-feel.md) - Navigation and the HUD's look | in force |
@@ -158,8 +158,8 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0147 | Plants are cut by hand and give plant fibre | [items-and-crafting.md](items-and-crafting.md) - Plant fibre [0147] | in force |
 | 0148 | What death costs (needs step 3) | [player-and-feel.md](player-and-feel.md) - Death and what it costs | in force |
 | 0149 | The event list | [player-and-feel.md](player-and-feel.md) - The journal | in force |
-| 0150 | The journal's data, state, message and save (journal step 2) | [player-and-feel.md](player-and-feel.md) - The journal | in force |
-| 0151 | The journal's book (journal step 3) | [player-and-feel.md](player-and-feel.md) - The journal | in force |
+| 0150 | The journal's data, state, message and save (journal step 2) | [player-and-feel.md](player-and-feel.md) - The journal | amended by journal-open (draft: every entry known, no triggers, not saved or hashed) |
+| 0151 | The journal's book (journal step 3) | [player-and-feel.md](player-and-feel.md) - The journal | amended by journal-open (draft: every entry listed, no questions or marks) |
 | 0152 | The deep grid is layered: one grid to the liquid core, plain cubes inside it | [deep-world.md](deep-world.md) - The zones of a planet | in force |
 | 0153 | Studio maps: the file, tiling and looping, CPU evaluation | [studio-and-art.md](studio-and-art.md) - Plants and Maps pages | in force |
 | 0154 | The mantle: a new world's grid goes down to R/√2 | [deep-world.md](deep-world.md) - The mantle (step 1) | amended by 0160 |

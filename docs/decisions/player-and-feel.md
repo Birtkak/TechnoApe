@@ -38,6 +38,8 @@ today. Numbers in brackets are the ADRs (`archive/NNNN-*.md`) a decision came fr
 - "Add a sprint mode": hold only, Left Ctrl, 1.5 times the forward walk (the numbers are calls) [0118]. Swimming
   "like Minecraft" [0118].
 - Aiming at things: a click on the thing itself, left takes it, held right picks it up with the hand empty [0144].
+- The journal keeps its event list but drops "unknown until done": every entry readable from the start, nothing
+  hidden, noticed or unlocked by doing or seeing [draft journal-open, 2026-11-30].
 
 ## Movement
 
@@ -585,6 +587,21 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
 - Open: ordering open questions by the need they touch; a rest time for "the crosshair rested on it"; a soft sound and
   a line over the hotbar for a new question; saving the change marks [0150, 0151].
 
+### Every journal entry readable from the start [draft journal-open, 2026-11-30]
+- The developer's call: the journal keeps its event list (0149, unchanged) but drops "unknown until done".
+- Every ape holds every entry known (`Journal::fresh`); the server runs no triggers (`Server::learn` and its
+  `look:` every 10 ticks are gone), keeps no journal in the save (written empty; an older save's states are read and
+  ignored) or the state hash, and tells each named ape every entry known once (`ToClient::Journal`, variant and bytes
+  unchanged). `/journal` lists the entries by name; setting a state is gone.
+- `noticed_by`, `known_by` and `points_at` are still read and checked so the data and saves load; neither trigger
+  is needed any more and they gate nothing; `points_at` is the page's "LEADS TO".
+- The book lists every entry by title under its age and shows every page with every lead, whatever the server
+  says; no open questions, no change marks, no chat notices.
+- Nothing else read the journal's state (the recipe viewer and the guides already show everything).
+- Replaces: 0150's three states, triggers, notices, `/journal` setting and the journal in the save and state hash;
+  0151's open questions, noticed pages and marks; 0027's "a journal fills in from what happens"; 0047's "each ape has
+  its own journal" in effect (every ape's is the same, all known).
+
 ## Guides
 
 ### Guides: how-to dioramas from data, drawn on the CPU [0239, 2026-11-26]
@@ -891,6 +908,10 @@ player looks.
 Open: a figure's idle beyond its clip (weight shifts); ears and tails.
 
 ## No longer holds
+- 0150's journal states and triggers (`noticed_by` noticing, `known_by` making known, a known entry noticing what it
+  points at, notices "Journal: <question>" and "Journal: learned <title>", `/journal <entry> <state>`, the journal in
+  the player's save and the state hash) and 0151's open questions, noticed pages and change marks: every entry is
+  readable from the start [draft journal-open].
 - A sleeping place does not skip the night (0047): a bed's `/sleep` does, by vote (0287).
 
 - 0209's look worked out on each client alone, from the universe's seed and the player's name, never sent or
