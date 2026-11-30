@@ -1143,7 +1143,7 @@ impl App {
         let (hit, before) = self.aim?;
         // a door aimed at by its top with a block in hand takes the place: a door goes over a door (ADR 0213)
         let on_top = before.pos == hit.pos + glam::IVec3::Z && (before.face, before.body) == (hit.face, hit.body);
-        let block_in_hand = !self.hammer && !self.bucket && self.inv.get(self.slot).copied().flatten().is_some_and(|s| BLOCKS.get(s.item).is_some());
+        let block_in_hand = !self.hammer && self.inv.get(self.slot).copied().flatten().is_some_and(|s| BLOCKS.get(s.item).is_some());
         let door = |d: &engine::blocks::Def| d.opens.is_some() && !(on_top && block_in_hand);
         (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| d.window.is_some() || door(d) || d.seat && !(on_top && block_in_hand))).then_some(hit)
     }

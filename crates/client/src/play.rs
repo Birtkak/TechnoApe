@@ -192,7 +192,7 @@ impl App {
     pub(crate) fn sensed_at_end(&self) -> (Option<engine::world::Felt>, Option<Looked>) {
         let Some((pos, fwd)) = self.sensed.eye.filter(|_| !self.world.bodies.is_empty()) else { return (None, None) };
         let live = self.air.filter(|_| self.world.frame_at(pos) == 0).map(|a| a.temp as f64);
-        let thing = self.thing_aimed(pos, fwd).filter(|(_, th)| !self.bucket && self.fits(th));
+        let thing = self.thing_aimed(pos, fwd).filter(|(_, th)| self.fits(th));
         (Some(self.world.felt(pos, live)), thing.map(|(b, th)| thing_looked(b, &th)).or_else(|| edit::look(&self.world, pos, fwd, AIM_REACH).map(|l| looked(&self.world, l, live))))
     }
 }
@@ -692,12 +692,6 @@ impl App {
                 self.ate_at = self.start.elapsed().as_secs_f64();
                 self.audio.play("eat", None, 1.0, 1.0, false);
             }
-            "L" | "R" if self.bucket => {
-                if let Some((_, before)) = self.aim {
-                    // its own seq, as every message its own `Done` answers (a shared one is cleared by another's)
-                    self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: before, fill: a == "L" });
-                }
-            }
             // a bucket in hand (ADR 0217): the place button takes a block of the fluid aimed at into an
             // empty one, or pours a full one out before the face aimed at; the server judges both. In creative
             // too: else it fell through to being put down as a pile (bugs/2026-11-29_15-13-57)
@@ -718,7 +712,7 @@ impl App {
             }
             // creative's bare hands (bugs/2026-11-25_20-01-46): a block goes or comes at the press, and again every
             // CREATIVE_REPEAT_S while held, with no held ghost; the hammer keeps its drag
-            "L" | "R" if self.creative && !self.hammer && !self.bucket => {
+            "L" | "R" if self.creative && !self.hammer => {
                 let dig = a == "L";
                 self.creative_hit(dig);
                 self.repeat = Some((dig, self.start.elapsed().as_secs_f64() + CREATIVE_REPEAT_S));
@@ -867,8 +861,7 @@ impl App {
                     self.swung(self.start.elapsed().as_secs_f64());
                 }
             }
-            "h" => (self.hammer, self.bucket) = (!self.hammer, false),
-            "v" => (self.bucket, self.hammer) = (!self.bucket, false),
+            "h" => self.hammer = !self.hammer,
             // the chat and the bug report (ADR 0023): t opens the chat, / opens it on a command, type:x writes,
             // back takes a character, enter sends or saves, cancel closes; say:x sends a line at once
             "t" | "/" if !self.texting() => {
@@ -1471,7 +1464,7 @@ impl App {
         };
         let felt = self.sensed.felt.map_or("not yet".into(), |f| format!("{:.1} °C: the air {:.1} °C, mean radiant {:.1} °C", f.temp, f.air, f.mrt));
         let (yaw, pitch) = stand_angles(w.up_at(pos), fwd);
-        let tool = if self.bucket { "bucket" } else if self.hammer { "build hammer" } else { "hands" };
+        let tool = if self.hammer { "build hammer" } else { "hands" };
         let tool = if self.flying { format!("{tool}, flying {:.0} m/s", self.fly_speed) } else { tool.to_string() };
         let block = self.slot_block(self.slot).and_then(|m| BLOCKS.get(m)).map_or("-", |d| d.name.as_str());
         let d = &self.drawn;
@@ -1752,12 +1745,12 @@ impl App {
     /// No hammer, no bucket and nothing to place in the hotbar slot in hand: the place button takes a pick-up
     /// (`picks_with`).
     pub(crate) fn hand_picks(&self) -> bool {
-        !self.hammer && !self.bucket && picks_with(self.inv.get(self.slot).copied().flatten())
+        !self.hammer && picks_with(self.inv.get(self.slot).copied().flatten())
     }
 
     /// Nothing in the hotbar slot in hand, no hammer and no bucket (ADR 0144).
     pub(crate) fn hand_empty(&self) -> bool {
-        !self.hammer && !self.bucket && self.inv.get(self.slot).copied().flatten().is_none()
+        !self.hammer && self.inv.get(self.slot).copied().flatten().is_none()
     }
 
     /// Whether all that taking or cutting `th` gives fits in the slots (ADR 0082, ADR 0147): else a click
@@ -1815,7 +1808,7 @@ impl App {
     /// Each frame: creative's button held goes on digging or placing once a CREATIVE_REPEAT_S (`repeat`).
     pub(crate) fn creative_repeat(&mut self, now: f64) {
         // a menu, the chat or a change of mode or tool lets go (its release may never come)
-        if !self.creative || self.hammer || self.bucket || self.menu.is_some() || self.texting() {
+        if !self.creative || self.hammer || self.menu.is_some() || self.texting() {
             self.repeat = None;
         }
         if let Some((dig, at)) = self.repeat.filter(|r| now >= r.1) {
@@ -1878,7 +1871,7 @@ impl App {
     /// Whether the hand holds a food (an item whose row `feeds`, ADR 0210), in survival.
     pub(crate) fn food_in_hand(&self) -> bool {
         let st = self.inv.get(self.slot).copied().flatten();
-        !self.creative && !self.hammer && !self.bucket && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0)
+        !self.creative && !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0)
     }
 
     /// The air cell before the aim, within `items::PILE_REACH`, where the thing in hand is put down: one that is no
@@ -1886,7 +1879,7 @@ impl App {
     pub(crate) fn put_down_target(&self) -> Option<Block> {
         let st = self.inv.get(self.slot).copied().flatten()?;
         let (_, before) = self.aim?;
-        let thing = puts_down(st) && !self.hammer && !self.bucket;
+        let thing = puts_down(st) && !self.hammer;
         (thing && self.world.block_centre(before).distance(self.me.pos) <= engine::items::PILE_REACH).then_some(before)
     }
 
@@ -1902,7 +1895,7 @@ impl App {
     /// farmland is planted, aimed elsewhere eaten.
     pub(crate) fn farm_target(&self) -> Option<Block> {
         let st = self.inv.get(self.slot).copied().flatten()?;
-        let (hit, _) = self.aim.filter(|_| !self.hammer && !self.bucket && self.dead.is_none())?;
+        let (hit, _) = self.aim.filter(|_| !self.hammer && self.dead.is_none())?;
         let m = self.world.block(hit);
         let fits = if engine::items::tool(Some(st)).is_some_and(|t| t.tills()) {
             engine::farm::tillable(m)
@@ -1918,7 +1911,7 @@ impl App {
     /// burning (`World::fires`), and a tinder in the pack or in its fuel slot as last seen. Else the place button opens
     /// its window as with anything else in hand.
     pub(crate) fn kindle_target(&self) -> Option<Block> {
-        let (hit, _) = self.aim.filter(|_| !self.hammer && !self.bucket && self.dead.is_none())?;
+        let (hit, _) = self.aim.filter(|_| !self.hammer && self.dead.is_none())?;
         let near = self.world.block_centre(hit).distance(self.me.pos) <= engine::items::BENCH_REACH;
         let drill = engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.kindles());
         let tinder = engine::items::ITEMS.named(engine::items::TINDER)?;
@@ -2257,7 +2250,7 @@ impl App {
         // only one a click would take (not with the bucket, not when it does not fit, not one being taken): else
         // the click, and the outline, are the block's behind it
         let thing = self.thing_aimed(p.pos, p.fwd);
-        self.aim_thing = thing.filter(|(b, th)| !self.bucket && self.taking.is_none_or(|k| k.0 != *b) && self.fits(th));
+        self.aim_thing = thing.filter(|(b, th)| self.taking.is_none_or(|k| k.0 != *b) && self.fits(th));
         // the place button held on one pick-up picks it up; looking off it lets go
         let (picking, take) = pick_step(self.picking, self.aim_thing.map(|a| a.0), self.hand_picks(), self.start.elapsed().as_secs_f64());
         self.picking = picking;
@@ -2498,7 +2491,7 @@ impl App {
         // the block in hand, large at the lower right, on its tracks (ADR 0031): the dip when it digs or places,
         // a bob with the steps
         if !title {
-            if let (Some(d), false) = (self.slot_block(self.slot).and_then(|m| BLOCKS.get(m)), self.hammer || self.bucket || self.f3 || self.spectator || self.third() || lw < 1100.0) {
+            if let (Some(d), false) = (self.slot_block(self.slot).and_then(|m| BLOCKS.get(m)), self.hammer || self.f3 || self.spectator || self.third() || lw < 1100.0) {
                 let [dx, dy] = self.dip.at(self.start.elapsed().as_secs_f64());
                 let pace = if self.me.on_ground { (self.me.vel.length() / 4.0).min(1.0) as f32 } else { 0.0 };
                 let [bx, by] = BOB.at(self.walked).map(|v| v * pace);
@@ -2612,7 +2605,6 @@ impl App {
         // shortcut: the tool and mode as words in the window title, until the HUD has text
         let block = self.slot_block(self.slot).and_then(|m| BLOCKS.get(m)).map_or("-".to_string(), |d| d.name.clone());
         let tool = match (self.hammer, self.tool.kind) {
-            _ if self.bucket => format!("bucket {}%", self.bucket_water as i64 * 100 / engine::liquid::U),
             (false, _) => "hands".to_string(),
             (true, Kind::Box) => "build hammer: box".to_string(),
             (true, k) => format!("build hammer: {} {} high", format!("{k:?}").to_lowercase(), self.tool.height),

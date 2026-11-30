@@ -120,9 +120,6 @@ pub(crate) struct App {
     /// The build hammer is in hand. shortcut: a key takes it up, though items exist (ADR 0074), until the hammer
     /// is an item; the server does not yet check that a shape comes from a hammer.
     pub(crate) hammer: bool,
-    /// The bucket is in hand (ADR 0020): the dig button scoops, the place button pours, at the cell before
-    /// the aimed block (the ray passes through water to what is under it).
-    pub(crate) bucket: bool,
     pub(crate) aim: Option<(Block, Block)>,
     /// The rigid body aimed at when it is nearer than `aim`: its id, the distance, its cell hit and the one before.
     pub(crate) aim_body: Option<(u32, f64, glam::IVec3, glam::IVec3)>,

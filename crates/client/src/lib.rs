@@ -833,7 +833,6 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         pred: Predictor::default(),
         tool: Tool { kind: Kind::Box, single: true, height: 4 },
         hammer: false,
-        bucket: false,
         aim: None,
         aim_body: None,
         body_held: false,

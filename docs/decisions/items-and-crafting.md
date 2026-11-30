@@ -36,6 +36,8 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
 - When the hand is empty it shows the ape's own hand, as in Minecraft [0115].
 - Grass and the other plants get a hit box, can be mined and give plant fibre (for cord and hafting) [0147].
 - Block patterns: more of them, with coloured parts and sliders, designed on `tools/review/workbench.html` [0039].
+- Q drops one of the stack in hand, Ctrl+Q the stack; food and seeds are never put down by the place button; the
+  copper bucket is the one bucket, creative's V bucket tool is gone [draft, the developer 2026-11-29 and 2026-11-30].
 
 ## Items, slots and piles [0074]
 
@@ -598,6 +600,17 @@ held); creative's is unchanged. A full bucket from `/give` holds nothing: poured
 Alternatives rejected: whole blocks only (a spread sea is under a block deep almost everywhere, so it was refused
 nearly always); a wooden bucket (no plank work is watertight yet). Open: a bucket's look (drawn as copper and as ice).
 
+### Dropping, putting down and the one bucket [draft, 2026-11-30]
+The developer's calls, from the F9 reports of 2026-11-29 and their word of 2026-11-30. Q drops one of the hotbar
+slot in hand on the ground, as the inventory's throw (`Holder::Ground`), with Sprint's key held (Left Ctrl) the whole
+stack; Q still rolls the body in free flight, where it drops nothing (bugs/2026-11-29_15-07-59). The place button puts
+down as a pile only a thing that is no block, no tool, no food (`feeds`) and no crop's seed (`crop`): food is eaten or
+planted, never laid on the ground (bugs/2026-11-29_15-24-53). The copper bucket in hand keeps its own rule in creative
+too (bugs/2026-11-29_15-13-57); creative's invisible V bucket tool and its key are gone ("remove the creative bucket
+tool"), so the copper bucket is the one bucket. The server's creative pour from an empty hand stays for the `pour=`
+stand runs and `run=sim`, its fluid chosen by `/fluid`; what an old save's V bucket held stays booked to its player.
+Replaces: 0217's "Survival's invisible V bucket ... creative's is unchanged"; 0020's bucket key.
+
 ### Tooltip lines in the data, the item viewer's width a setting [0234, 2026-11-26]
 A row of `data/items.toml` or `data/blocks.toml` may carry `tip = ["line", "colour: line"]`: drawn under the
 name in an inventory's tooltip, above what the slot says (uses, stack); a line whose text before its first colon
@@ -696,6 +709,8 @@ Alternatives rejected: a solar still (slower, no fire; may come later); boiling 
 
 ## No longer holds
 
+- 0217's invisible V bucket, survival's pouring an old save's water and creative's scooping and pouring the `/fluid`
+  chosen: the copper bucket is the one bucket ([draft, 2026-11-30] Dropping, putting down and the one bucket).
 - 0110's knapping: flint struck 4 times on hard rock became a hand axe; the hand axe is a grid recipe (ADR 0288).
 - 0074's 46 slots (the rows 10..36 a pack opens, the grid at 37..45): 64, the ape's own two rows first (ADR 0288).
 - 0144's place button that picks up only with the hand empty: with anything that is no block (ADR 0288).
