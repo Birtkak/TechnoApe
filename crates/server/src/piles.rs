@@ -9,8 +9,11 @@ fn clear_line(w: &World, a: DVec3, b: DVec3, except: Block) -> bool {
     (0..=n).map(|k| w.block_at(a + (b - a) * (k as f64 / n as f64))).all(|c| c == except || !BLOCKS.solid(w.block(c)))
 }
 
-/// A stack as a loose body (ADR 0341): a block's a 20 cm cube (as piles drew it), a tool a long flat box, any other
-/// item a flat one, as heavy as its box of what it is made of (`recipes::density_of`), so it floats on what is denser.
+/// How much bigger than its first boxes a loose stack lies (the developer, 2026-12-01: "a bit bigger").
+const LOOSE_SCALE: f64 = 1.3;
+
+/// A stack as a loose body (ADR 0341): a block's a 26 cm cube, a tool a long flat box, any other item a flat one
+/// (the boxes below times `LOOSE_SCALE`), as heavy as its box of what it is made of (`recipes::density_of`), so it floats on what is denser.
 /// shortcut: one box a kind, not its model's own bounds, and a stack weighs its box whatever its count.
 fn loose_of(st: Stack, wait: (u32, u64), mark: u64) -> engine::rigid::Loose {
     let size = if st.item < items::ITEM_BASE {
@@ -19,7 +22,7 @@ fn loose_of(st: Stack, wait: (u32, u64), mark: u64) -> engine::rigid::Loose {
         DVec3::new(0.42, 0.12, 0.05)
     } else {
         DVec3::new(0.25, 0.25, 0.06)
-    };
+    } * LOOSE_SCALE;
     let kg = engine::recipes::density_of(st.item) * size.x * size.y * size.z;
     engine::rigid::Loose { stack: st, size, kg, wait, mark }
 }
