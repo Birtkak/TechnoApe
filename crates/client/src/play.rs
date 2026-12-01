@@ -772,7 +772,9 @@ impl App {
             // too: else it fell through to being put down as a pile (bugs/2026-11-29_15-13-57)
             "R" if self.bucket_in_hand().is_some() => {
                 if let Some((_, before)) = self.aim {
-                    let fill = self.bucket_in_hand() == Some(true);
+                    // a part full one aimed at a fluid takes more of it (a bucket holds a block, 1000 mB; bugs/2026-11-30_18-39-32)
+                    let part = self.inv.get(self.slot).copied().flatten().is_some_and(|s| (s.payload as i64) < engine::liquid::U);
+                    let fill = self.bucket_in_hand() == Some(true) || part && self.world.water.kind_in(&self.world.ground(), World::col(before), before.pos.z).is_some();
                     self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: before, fill });
                 }
             }

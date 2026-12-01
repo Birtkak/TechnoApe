@@ -2459,6 +2459,63 @@ fn the_bucket_carries_water_and_none_is_lost() {
     assert_eq!((s.world.water.stored(), s.world.water.sea_extra), (0, U));
 }
 
+/// Thin water is scooped too (bugs/2026-11-30_18-39-32 "I cant pick up smaller bits of water"): a film a few
+/// centimetres deep in a pit fills the bucket part way, a bucket part full takes more until it holds a block (a bucket
+/// is a cubic metre, 1000 mB), and a full one takes no more. No unit appears or vanishes.
+#[test]
+fn a_bucket_takes_thin_water_and_tops_up_to_a_block() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let b = s.world.bodies.clone();
+    let b = &b[0];
+    let sea = b.radius - engine::world::SEA_DEPTH;
+    let dry = (0..4000)
+        .map(|k| {
+            let z = 1.0 - 2.0 * (k as f64 + 0.5) / 4000.0;
+            let t = k as f64 * 2.4;
+            DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
+        })
+        .find(|&d| b.height(d) > sea + 3.0)
+        .unwrap();
+    let top = s.world.air_over_ground(0, dry);
+    // two pits a block deep and a column wide, apart
+    let pits: Vec<Block> = [0, 3].into_iter().map(|i| Block { pos: top.pos + glam::IVec3::new(i, 0, -1), ..top }).collect();
+    for &p in &pits {
+        s.world.set_block(p, 0);
+        s.world.regap(p);
+    }
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Move { pos: s.world.block_centre(top).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    empty_hands(&mut s, 0);
+    l.send(ToServer::Chat("/give bucket 1".into()));
+    s.tick();
+    // a film in each pit: an eighth of a block, and three quarters
+    let made = U / 8 + 3 * U / 4;
+    {
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        assert!(water.pour(&g, World::col(pits[0]), pits[0].pos.z, U / 8));
+        assert!(water.pour(&g, World::col(pits[1]), pits[1].pos.z, 3 * U / 4));
+    }
+    s.made += made;
+    for _ in 0..20 {
+        s.tick();
+    }
+    let payload = |s: &Server| s.clients[0].slots[s.clients[0].hand as usize].map(|st| (st.item, st.payload));
+    let full = ITEMS.named("water bucket").unwrap();
+    l.send(ToServer::Bucket { seq: 1, at: pits[0], fill: true });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 1, ok: true }), "the film is scooped");
+    assert_eq!(payload(&s), Some((full, (U / 8) as u64)));
+    l.send(ToServer::Bucket { seq: 2, at: pits[1], fill: true });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 2, ok: true }), "a bucket part full takes more");
+    assert_eq!(payload(&s), Some((full, made as u64)));
+    assert_eq!(s.water_ledger(), 0);
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
 /// Real buckets (ADR 0217, bug 2026-11-25_20-17-58): a copper bucket in hand takes a block of water
 /// from the sea (the bucket in hand becomes a water bucket) and pours it on land, where the water enters the liquid
 /// sim; no unit or item appears or vanishes. Without a bucket in hand survival scoops nothing, and the copper bucket

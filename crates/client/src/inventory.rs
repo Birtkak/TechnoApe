@@ -2746,6 +2746,10 @@ fn tip(h: Holder, s: Stack) -> Option<String> {
     if let Some(d) = ITEMS.get(s.item).filter(|d| d.pack > 0) {
         return Some(format!("Worn: +{} slots", d.pack));
     }
+    // a full bucket's fluid in millibuckets, a block 1000 (bugs/2026-11-30_18-39-32)
+    if ITEMS.get(s.item).is_some_and(|d| d.full.is_some()) {
+        return Some(format!("Holds {} / 1000 mB", (s.payload as i64 * 1000 + engine::liquid::U / 2) / engine::liquid::U));
+    }
     let stack = ITEMS.stack(s.item);
     match h {
         _ if stack <= 1 => None,
@@ -2838,6 +2842,9 @@ fn a_tooltip_says_a_tools_uses_and_what_a_pack_opens() {
     assert_eq!(tip(Holder::Ape, Stack::new(pack, 1)).as_deref(), Some("Worn: +27 slots"));
     assert_eq!(tip(Holder::Ape, Stack::new(granite, 12)), Some(format!("Stack: 12 / {}", ITEMS.stack(granite))));
     assert_eq!(tip(Holder::Grid, Stack::new(granite, 64)), Some(format!("Stacks to {}", ITEMS.stack(granite))));
+    // a full bucket says how much it holds: a block is 1000 mB (bugs/2026-11-30_18-39-32)
+    let water = ITEMS.named("water bucket").unwrap();
+    assert_eq!(tip(Holder::Ape, Stack { payload: (engine::liquid::U / 4) as u64, ..Stack::new(water, 1) }).as_deref(), Some("Holds 250 / 1000 mB"));
     // the item list's and the recipe window's (JEI's) say a tool's uses too (bugs/2026-11-30_20-19-30), and no stack
     assert_eq!(tip(Holder::Ground, Stack::new(axe, 1)).as_deref(), Some("Lasts 40 uses"));
     assert_eq!(tip(Holder::Ground, Stack::new(granite, 1)), None);

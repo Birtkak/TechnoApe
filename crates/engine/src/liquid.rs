@@ -2247,6 +2247,11 @@ impl Liquids {
         }
         generated_kind(layer, g.generated(c), &g.generated_other(c))
     }
+    /// The fluid anywhere in block `layer` of column `c` (`kind_at` at its middle, else just over its floor): a film
+    /// thinner than half a block is in the cell too, and a bucket takes it (bugs/2026-11-30_18-39-32).
+    pub fn kind_in(&self, g: &impl Ground, c: Col, layer: i32) -> Option<u8> {
+        self.kind_at(g, c, layer as f64 + 0.5).or_else(|| self.kind_at(g, c, layer as f64 + 0.5 / U as f64))
+    }
     /// Whether column c is stored (then `kind_at` reads its nodes, else `generated_kind`).
     pub fn is_stored(&self, c: Col) -> bool {
         self.cols.contains_key(&c)
