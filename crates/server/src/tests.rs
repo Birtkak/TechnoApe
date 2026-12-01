@@ -2116,6 +2116,50 @@ fn an_ore_sample_is_taken_once_and_the_ore_ledger_holds() {
     assert!(s.ore_ledger().is_empty() && s.item_ledger().is_empty(), "{:?} {:?}", s.ore_ledger(), s.item_ledger());
 }
 
+/// Fallen leaves are broken by hand (the developer, 2026-12-01): a take removes them for the year, saved as taken
+/// as a pick-up is, and gives nothing.
+#[test]
+fn fallen_leaves_break_and_give_nothing() {
+    use engine::clutter::{pickup_at, CLUTTER};
+    let (tx, rx) = channel();
+    let mut s = Server::baked(1536, 32, 7, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    drain(&l);
+    let leaves = CLUTTER.iter().position(|r| r.name == "fallen leaves").unwrap();
+    let year = s.world.sky.year;
+    let found = {
+        let b = &s.world.bodies[0];
+        let (f, si, sj) = b.locate(b.spawn);
+        let (f, si, sj) = (f as u8, si as i32, sj as i32);
+        (-200..=200).flat_map(|a| (-200..=200).map(move |c| (si + a, sj + c))).find_map(|(i, j)| {
+            let tile = b.tile(f, 0, i.div_euclid(engine::world::CS), j.div_euclid(engine::world::CS));
+            let (z, _, _) = engine::clutter::ground(b, &tile, f, i, j)?;
+            let at = Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z) };
+            // an autumn time of this column's hemisphere
+            let t = (0..8).map(|k| (k as f64 + 0.5) * year / 8.0).find(|&t| engine::clutter::season(b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5), t, year) == 2)?;
+            pickup_at(&s.world, at, t).filter(|th| th.row == leaves).map(|_| (at, t))
+        })
+    };
+    let (at, t) = found.expect("fallen leaves near the spawn in autumn");
+    s.world.time = t;
+    let b = &s.world.bodies[0];
+    let up = b.dir(at.face as usize, at.pos.x as f64 + 0.5, at.pos.y as f64 + 0.5);
+    let pos = b.centre + up * (b.layer_r(at.pos.z as f64) + 0.5) + up.any_orthonormal_vector() * 1.5;
+    l.send(ToServer::Move { pos: pos.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let before = s.clients[0].slots.clone();
+    l.send(ToServer::Take { seq: 1, at });
+    l.send(ToServer::Take { seq: 2, at });
+    s.tick();
+    let got = drain(&l);
+    assert!(got.contains(&ToClient::Done { seq: 1, ok: true }) && got.contains(&ToClient::Done { seq: 2, ok: false }), "broken once: {got:?}");
+    assert_eq!(s.clients[0].slots, before, "fallen leaves give nothing");
+    assert!(s.taken.contains_key(&key(at)), "saved as taken");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
 /// Things on the ground aimed at by their own faces (ADR 0144): a take aimed past a pick-up, at the
 /// ground beside it, names a cell where nothing lies and the server refuses it; one aimed at it takes it.
 #[test]
@@ -2139,7 +2183,7 @@ fn a_take_aimed_at_a_thing_takes_it_and_one_aimed_past_it_does_not() {
         let tile = b.tile(f, 0, i.div_euclid(engine::world::CS), j.div_euclid(engine::world::CS));
         let Some((z, _, _)) = engine::clutter::ground(b, &tile, f, i, j) else { continue };
         let at = Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z) };
-        let Some(th) = pickup_at(w, at, 0.0) else { continue };
+        let Some(th) = pickup_at(w, at, 0.0).filter(|th| CLUTTER[th.row].gives.is_some()) else { continue };
         let up = b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5);
         let eye = w.block_centre(at) + up * 1.8 + up.any_orthonormal_vector() * 0.3;
         let mid = engine::clutter::thing_faces(w, &still, at, &th).iter().flatten().sum::<DVec3>() / (engine::clutter::thing_faces(w, &still, at, &th).len() * 3) as f64;
@@ -2204,7 +2248,7 @@ fn columns_near_spawn(s: &Server, r: i32) -> Vec<Col0> {
                 return None;
             }
             let wet = b.water_at(f, i, j).is_some_and(|w| z as f64 <= w.0);
-            let any = !wet && (0..4).any(|k| pick(b, seed, f, i, j, biome, top, k, 1.0, &tile.trees).is_some_and(|t| CLUTTER[t.row].kind == Kind::Pickup));
+            let any = !wet && (0..4).any(|k| pick(b, seed, f, i, j, biome, top, k, &tile.trees).is_some_and(|t| CLUTTER[t.row].kind == Kind::Pickup));
             let up = b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5);
             let plant = plant(seed, f, i, j, biome, top, engine::clutter::part(up, 0.0, b.year) / 2, VEGETATION[2], &tile.trees).filter(|g| !wet || CLUTTER[g.row].wades);
             Some(Col0 { at, now: pickup_at(w, at, 0.0), any, plant })

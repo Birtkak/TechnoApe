@@ -164,7 +164,7 @@ pub(crate) fn thing_looked(b: Block, th: &engine::clutter::Thing) -> Looked {
     let row = &engine::clutter::CLUTTER[th.row];
     let item = row.item().map(|i| i.0);
     let how = if row.kind == engine::clutter::Kind::Plant { "cut" } else { "taken" };
-    let note = item.map_or(String::new(), |i| format!("{} {}, {how} by hand", row.count(th.h), engine::items::ITEMS.name(i)));
+    let note = item.map_or("broken by hand".into(), |i| format!("{} {}, {how} by hand", row.count(th.h), engine::items::ITEMS.name(i)));
     Looked { what: edit::Look::Block(b), name: row.name.clone(), note, item }
 }
 
@@ -1973,9 +1973,10 @@ impl App {
     }
 
     /// Whether all that taking or cutting `th` gives fits in the slots (ADR 0082, ADR 0147): else a click
-    /// does what it does on the block behind.
+    /// does what it does on the block behind. A pick-up that gives nothing (fallen leaves) always fits.
     pub(crate) fn fits(&self, th: &engine::clutter::Thing) -> bool {
-        engine::clutter::CLUTTER[th.row].item().is_some_and(|(item, n)| {
+        let row = &engine::clutter::CLUTTER[th.row];
+        row.item().map_or(row.gives.is_none(), |(item, n)| {
             let mut slots = self.inv.clone();
             !engine::items::stacks(item, n as u32).any(|st| engine::items::give(&mut slots, st) > 0)
         })

@@ -966,10 +966,8 @@ impl App {
             self.world.refresh_defs();
         }
         self.streamer.set_cutout(fancy);
-        // the Clutter setting (ADR 0082), or a run's clutter=off|few|normal|many
-        let level = self.args.0.get("clutter").and_then(|v| ["off", "few", "normal", "many"].iter().position(|n| n == v)).unwrap_or(self.settings.at(S::Clutter));
         let still = self.gpu.as_ref().unwrap().still.clone();
-        self.streamer.set_clutter(&still, self.world.time, self.world.sky.year, [[0.0, 0.25, 1.0, 4.0][level.min(3)], engine::clutter::VEGETATION[self.vegetation()]]);
+        self.streamer.set_clutter(&still, self.world.time, self.world.sky.year, engine::clutter::VEGETATION[self.vegetation()]);
         self.streamer.dispatch(&self.world, &mut reqs);
         let sel = ts0.elapsed().as_secs_f64();
         lap!("dispatch");
