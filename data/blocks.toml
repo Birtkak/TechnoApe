@@ -1385,14 +1385,13 @@ colour = [0.55, 0.40, 0.24]
 colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
 
-# The crucible (ADR 0141): the first furnace. Eight clay round an empty middle at a workbench make
-# it; the place button on it opens its window (what goes in, the fuel, the mould, what comes out, its heat).
+# The crucible (ADR 0324, was a furnace of its own, ADR 0141): a fired clay pot, the item a raw crucible fired at
+# a fire gives. Put in a campfire's crucible slot it melts the metals and casts them; placed, it stands (no window).
 # Drawn with its own model (data/models/crucible.toml, tools/paint_clutter.py), whose `working` state plays while its fire burns;
 # collides as a whole block. Its top heat, its fuels, melts and casts are rows of data/recipes.toml.
 [[block]]
 id = 219
 name = "crucible"
-window = "crucible"
 model = "crucible"
 hardness = 3.0
 tool = "pick"
@@ -1677,7 +1676,8 @@ colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
 
 # The cooking fire (lane C, ADR 0251): a ring of stones round crossed sticks, two of each by hand. The place
-# button opens the crucible's window (in, fuel, out, heat); it is an open furnace (data/recipes.toml `open`): its
+# button opens the furnace window (in, fuel, out, heat, and a crucible slot: with a crucible in it the window opens the
+# second input and the mould, ADR 0324); it is an open furnace (data/recipes.toml `open`): its
 # fuel burns with or without work, for warmth (the felt temperature's rays see it while it burns) and light, and it
 # cooks what its 600 C reaches. A bed of leaves beside it is a sleeping place, as beside a torch. Not solid (bug
 # 2026-11-30_19-47-34): it is walked into, not stood on, and a lit one burns the feet in it; it still digs in its time.
@@ -1715,12 +1715,13 @@ colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
 
 # The bloomery (ADR 0284): a closed furnace to 1400 C, a shaft of clay on stone at a workbench. The crucible's
-# window; charcoal alone burns hot enough in it, and iron comes out as ingots. shortcut: drawn as a brick cube,
-# no model of its own yet.
+# window; charcoal alone burns hot enough in it, and iron comes out as ingots. Drawn with its own model
+# (data/models/bloomery.toml, tools/paint_clutter.py): a clay shaft on stones, whose `working` state plays while it burns.
 [[block]]
 id = 250
 name = "bloomery"
 window = "crucible"
+model = "bloomery"
 hardness = 3.0
 tool = "pick"
 loose = true

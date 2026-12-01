@@ -17,7 +17,8 @@ impl Server {
         if c.vitals.dead.is_some() || !self.reaches_furnace(at, c.phys.pos) {
             return;
         }
-        let top = RECIPES.furnace(self.world.block(at)).map_or(0.0, |f| f.top);
+        // (with a crucible in, its top: ADR 0324)
+        let top = RECIPES.furnace(self.world.block(at)).map_or(0.0, |d| self.furnaces.get(&key(at)).map_or(d.top, |f| f.top(d)));
         if cast.as_ref().is_some_and(|n| !RECIPES.casts(top).any(|w| &w.name == n)) {
             return;
         }
