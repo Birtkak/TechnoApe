@@ -441,7 +441,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
                     && b.cells.iter().all(|m| crate::blocks::BLOCKS.get(*m).is_some())
             }) && loose.iter().all(|(_, l)| {
                 // a loose stack: a known item, a box of a few centimetres to two metres, a mass
-                crate::items::ITEMS.get(l.stack.item).is_some() && l.size.is_finite() && l.size.min_element() > 0.005 && l.size.max_element() <= 2.0 && l.kg.is_finite() && l.kg > 0.0
+                crate::items::ITEMS.known(l.stack.item) && l.size.is_finite() && l.size.min_element() > 0.005 && l.size.max_element() <= 2.0 && l.kg.is_finite() && l.kg > 0.0
             })
         }
         ToClient::Layers(v) => v.iter().all(|(c, s)| {
@@ -751,6 +751,17 @@ mod tests {
         let read: Input = postcard::from_bytes(&postcard::to_stdvec(&old).unwrap()).unwrap();
         assert_eq!((read, read.sprint), (walk, false));
         assert_eq!(postcard::to_stdvec(&inputs[1]).unwrap(), postcard::to_stdvec(&old).unwrap(), "the bit is not in the old bytes");
+    }
+
+    /// ADR 0341: a loose stack of a block item (dirt) or of an item passes the client's check; air or an id no
+    /// build has does not (a dug block's stack was dropped whole, so nothing dug was drawn).
+    #[test]
+    fn a_loose_stack_of_a_block_or_an_item_fits_and_nothing_else() {
+        let w = crate::world::World::new(256, 32, 5);
+        let msg = |item: u16| ToClient::Rigid { full: vec![], poses: vec![], gone: vec![], loose: vec![(1, crate::rigid::Loose { stack: crate::items::Stack::new(item, 3), size: glam::DVec3::splat(0.2), kg: 5.0, wait: (0, 0), mark: 0 })] };
+        assert!(fits(&w, &msg(crate::blocks::BLOCKS.id("dirt"))), "a block item");
+        assert!(fits(&w, &msg(crate::items::ITEMS.named("iron ingot").unwrap())), "an item");
+        assert!(!fits(&w, &msg(crate::blocks::AIR)) && !fits(&w, &msg(u16::MAX)), "air or an unknown id");
     }
 
     #[test]
