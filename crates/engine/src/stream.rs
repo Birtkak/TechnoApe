@@ -389,6 +389,8 @@ pub struct Streamer {
     /// the ceiling. Made again when the edited chunks' count changes or a block is touched.
     edited: std::collections::HashSet<Key, std::hash::BuildHasherDefault<crate::world::Fx>>,
     edited_n: Option<usize>,
+    /// `CEILING_RAISED` at the last frame.
+    raised_seen: u64,
     /// Counts the walks of both kinds (drawn and look-ahead): what a slot's remembered `complete` is for.
     walk_no: u64,
     /// Per body (step 6b, `seen`): whether its roots are walked, and whether the last drawn walk left no hole in
@@ -567,6 +569,7 @@ impl Streamer {
             ceiling: true,
             edited: Default::default(),
             edited_n: None,
+            raised_seen: 0,
             walk_no: 0,
             on: world.bodies.iter().enumerate().map(|(i, b)| !b.gas && world.loaded(i)).collect(),
             ready: vec![false; world.bodies.len()],
@@ -747,7 +750,10 @@ impl Streamer {
             // picks the same, and at detail 8 one that never came, its quad buffer full, walked 6 ms every frame,
             // ADR 0111)
             let turned = self.look_dirty && (!within(0.0) || self.walk.as_ref().is_some_and(|w| w.planes != view.planes));
-            if still && !self.dirty && !turned {
+            // a tile raised a ceiling since: the chunks it lets in want a walk (a tile built by physics or a remesh)
+            let raised = crate::world::CEILING_RAISED.load(std::sync::atomic::Ordering::Relaxed);
+            let lifted = std::mem::replace(&mut self.raised_seen, raised) != raised;
+            if still && !self.dirty && !turned && !lifted {
                 self.cull(view, prio_mul, out, reqs, st);
                 return;
             }
@@ -1214,7 +1220,11 @@ impl Streamer {
 
     /// An edit changed a block: every chunk that samples it, in its cells or its padding, gets a new version.
     pub fn touch_block(&mut self, world: &World, b: Block) {
-        self.edited_n = None;
+        // the edited chunk and those over it walked from now on (a stale one only keeps the walk generous)
+        let mut k = Key { body: b.body, face: b.face, level: 0, pos: b.pos.div_euclid(IVec3::splat(CS)) };
+        while self.edited.insert(k) && k.level < world.bodies[k.body as usize].root_level {
+            k = Key { level: k.level + 1, pos: k.pos.div_euclid(IVec3::splat(2)), ..k };
+        }
         // coarse chunks only where a far cell changed (ADR 0109)
         for k in sampling(world, b, world.far_levels(b)) {
             if let Some(sl) = self.slots.get_mut(&k) {

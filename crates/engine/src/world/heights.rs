@@ -295,17 +295,21 @@ impl Body {
         use std::sync::atomic::Ordering::Relaxed;
         let k = (face, level, x, y);
         let now = self.tiles.tick.fetch_add(1, Relaxed);
-        if let Some(e) = self.tiles.map.lock().unwrap().get_mut(&k) {
+        let hit = self.tiles.map.lock().unwrap().get_mut(&k).map(|e| {
             e.1 = now;
-            return e.0.clone();
-        }
+            e.0.clone()
+        });
         // built outside the lock; two workers may build the same tile, the result is the same
-        let tile = Arc::new(self.build_tile(face as usize, level, x, y));
+        let tile = hit.clone().unwrap_or_else(|| Arc::new(self.build_tile(face as usize, level, x, y)));
+        // every tile asked raises the walk's ceiling, a cached one too (it may be older than the ceiling)
         if let Some(c) = self.tiles.ceil.get() {
             // (4 m over the ground and plants: a river's water, the clutter on the ground)
             if c.raise(face, level, x, y, self.layer_of(tile.max as f64 + 4.0).ceil() as i32 + 1) {
                 CEILING_RAISED.fetch_add(1, Relaxed);
             }
+        }
+        if hit.is_some() {
+            return tile;
         }
         let mut m = self.tiles.map.lock().unwrap();
         let mut gone = Vec::new();
