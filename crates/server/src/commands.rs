@@ -119,7 +119,7 @@ impl Server {
                 self.killed(id, kind, at, fwd);
             }
         }
-        self.events.push(Event::Impact { at: hit, radius: c.radius as f32 });
+        self.events.push(Event::Impact { at: hit, radius: c.radius as f32, joules: engine::impact::energy(s) as f32 });
         // its dust goes up as it strikes, not once its crater has formed (ADR 0339)
         let up = (mid - self.world.bodies[hit.body as usize].centre).normalize();
         self.loft(hit.body, up, c.dust, 0.0, c.radius);

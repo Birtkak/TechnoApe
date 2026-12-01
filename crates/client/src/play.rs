@@ -1443,6 +1443,7 @@ impl App {
         // a fireball glares far beyond its size: it is drawn no smaller than it would look from this far, on the
         // same line of sight
         const GLARE_M: f64 = 300.0;
+        const HEAD: f64 = 8.0;
         let fx = &mut self.fx;
         self.meteors.retain(|m| {
             let on = now.duration_since(m.0).as_secs_f64() < m.4;
@@ -1459,8 +1460,11 @@ impl App {
             let here = fx::At::point(at.body, p, DVec3::ZERO, 0.0);
             let (eye, to) = (self.cam.0 - c, p - (self.cam.0 - c));
             let seen = fx::At::point(at.body, eye + to * (GLARE_M / to.length()).min(1.0), DVec3::ZERO, 0.0);
-            self.fx.play_named("meteor fireball", &seen);
-            self.fx.play_named("meteor smoke", &here);
+            // its glowing head some 8 times the rock across (the air it heats round it; ADR 0340), the row's
+            // squares 4.5 m: as large as that would look from here, never smaller than the glare; its trail as the rock
+            let k = (HEAD * m.6 / 4.5 * (GLARE_M / to.length()).min(1.0)).max(1.0) as f32;
+            self.fx.play_scaled("meteor fireball", &seen, k);
+            self.fx.play_scaled("meteor smoke", &here, (m.6 / 1.9).max(1.0) as f32);
             // its light on what it passes over, where it really is
             match m.5 {
                 Some(h) => self.fx.moved(h, &here),
@@ -2785,6 +2789,10 @@ impl App {
                 }
             }
         }
+        // which colour is which gas while the gas overlay is on (ADR 0337)
+        if self.gas_view && !title {
+            hud::gas_legend(&mut paint, lh);
+        }
         // the block in hand, large at the lower right, on its tracks (ADR 0031): the dip when it digs or places,
         // a bob with the steps
         if !title {
@@ -3091,7 +3099,9 @@ pub(crate) fn side_view(t: DVec3, up: DVec3, flat: DVec3, angle: f64, far: f64) 
     // (as the server's `/meteor`: `dir` the way it flies, down and towards the player)
     let dir = (-up * a.sin() - flat * a.cos()).normalize();
     let side = up.cross(flat).normalize();
-    (t + (side * 300.0 + up * 120.0) * far, t - dir * 200.0 * far)
+    // (from further off, the point looked at no further up the path than 300 m: the strike, its fireball and its plume in
+    // the view's middle, not at its foot, ADR 0338)
+    (t + (side * 300.0 + up * 120.0) * far, t - dir * 200.0 * far.min(1.5))
 }
 
 #[cfg(test)]
@@ -3138,7 +3148,7 @@ mod meteor_tests {
         let (eye, at) = side_view(t, up, flat, s.angle, DESTROYER_FAR);
         assert!((eye - t).length() > 3.0 * r, "{:.0} m off a crater of radius {r:.0}", (eye - t).length());
         let look = (at - eye).normalize();
-        assert!((t - eye).normalize().dot(look) > 0.8, "the strike within 37 degrees of the view's middle");
+        assert!((t - eye).normalize().dot(look) > 0.97, "the strike within 14 degrees of the view's middle (it lay at its foot)");
     }
 }
 

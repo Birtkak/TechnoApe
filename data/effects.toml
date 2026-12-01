@@ -30,7 +30,8 @@
 # `look` also: model (`model` = a file of data/models/, drawn at `size` times its own size, resting on its foot),
 # texture (`texture` = a block: its top face, painted in data/textures/ or its pattern, times the gradient).
 # `face` (squares, textures, models): camera (default), flight (along its flight, a streak of a 30th of a second;
-# a model's y along it), tumble (turning about an axis of its own at `spin`).
+# a model's y along it), tumble (turning about an axis of its own at `spin`), puff (squares: facing the camera as a
+# round billow with a lumpy rim, lit as a ball; ADR 0340).
 # [[group]] name, rows = [...]: several rows played and stopped as one (fire = flames + embers + smoke).
 # The file is read again within a second of a change in a running game; a refused one is named on stderr and
 # the rows before stay.
@@ -719,3 +720,88 @@ spin = 0.3
 [[group]]
 name = "impact"
 rows = ["impact flash", "impact spray", "impact dust"]
+
+# every impact's (ADR 0340): drawn for a fireball of 100 m and a cloud of 2 km, and played scaled by the strike's
+# energy (`impact::fireball_m`, `cloud_m`): the flash, the fireball rising off the strike, the rock flung out, and the
+# dust column over it
+[[effect]]
+name = "impact fireball flash"
+rate = 60
+start = "cone"
+angle = 80
+speed = [80.0, 300.0]
+gravity = 0.0
+drag = 1.5
+life = [0.4, 1.4]
+size = [40.0, 120.0]
+size_curve = [[0.0, 1.0], [1.0, 0.3]]
+look = "square"
+face = "puff"
+gradient = [[0.0, "lamp light"], [0.3, "lamp"], [1.0, "copper dark"]]
+glow = 8.0
+
+[[effect]]
+name = "impact fireball rise"
+count = 80
+start = "box"
+box = [160.0, 30.0, 160.0]
+speed = [10.0, 40.0]
+up = 90.0
+gravity = 0.0
+rise = 4.0
+spread = 1.0
+drag = 0.3
+life = [8.0, 14.0]
+size = [50.0, 120.0]
+size_curve = [[0.0, 0.6], [0.2, 1.0], [1.0, 1.8]]
+look = "square"
+face = "puff"
+gradient = [[0.0, "lamp light"], [0.12, "lamp"], [0.3, "copper dark"], [0.55, "basalt dark"], [1.0, "stone dark"]]
+glow = 5.0
+noise = { strength = 6.0, scale = 80.0, speed = 0.3 }
+spin = 0.2
+
+[[effect]]
+name = "impact fireball spray"
+count = 120
+start = "cone"
+angle = 60
+speed = [80.0, 220.0]
+gravity = 1.0
+drag = 0.02
+ground = "die"
+life = [4.0, 12.0]
+size = [3.0, 9.0]
+look = "square"
+gradient = [[0.0, "lamp"], [0.15, "stone dark"], [1.0, "dirt"]]
+glow = 2.0
+spin = 3.0
+
+[[effect]]
+name = "impact cloud column"
+rate = 4
+start = "box"
+box = [220.0, 10.0, 220.0]
+speed = [5.0, 30.0]
+up = 60.0
+gravity = 0.0
+rise = 3.0
+spread = 1.5
+drag = 0.15
+life = [20.0, 30.0]
+size = [50.0, 110.0]
+size_curve = [[0.0, 0.5], [0.3, 1.0], [1.0, 2.2]]
+shrink = 0.3
+look = "square"
+face = "puff"
+gradient = [[0.0, "stone dark"], [0.3, "stone"], [1.0, "stone light"]]
+noise = { strength = 8.0, scale = 120.0, speed = 0.3 }
+spin = 0.2
+
+[[group]]
+name = "impact fireball"
+rows = ["impact fireball flash", "impact fireball rise", "impact fireball spray"]
+
+[[group]]
+name = "impact cloud"
+rows = ["impact cloud column"]
