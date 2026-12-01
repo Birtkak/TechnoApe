@@ -582,6 +582,18 @@ mod tests {
         (p, dir, quad_id(q[1]))
     }
 
+    #[test]
+    fn a_cells_cover_rides_into_its_quads_and_stops_their_merge() {
+        // far colour's spike: the four bits over a far cell's block id (`world::FAR_COVER`)
+        let mut c = [0u16; P * P * P];
+        for x in 1..5 {
+            c[pidx(x, 1, 1)] = 3 | if x < 3 { 4 } else { 9 } << 12;
+        }
+        let m = mesh(&c, 8);
+        let tops: Vec<(u32, u16, u32)> = m.quads.iter().filter(|q| q[0] >> 28 & 7 == 4).map(|q| (q[1] >> 20 & 15, quad_id(q[1]), q[0] >> 18 & 31)).collect();
+        assert_eq!(tops, [(4, 3, 1), (9, 3, 1)], "cover, block, width - 1");
+    }
+
     /// ADR 0094: a crack along the top of one cell of a row draws on its two side faces' upper edges (u+ of a y face:
     /// u is z there) and stops them merging; its own top lies on the plane and draws nothing; the rest merge as before.
     #[test]
