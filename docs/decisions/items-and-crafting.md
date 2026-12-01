@@ -407,7 +407,7 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
   nuggets and rubble smelt but the ore ledger never held that metal; one rubble gives one ingot (a crusher later should
   give more); the copper hammer head has no use; the air's heat is not the biome's.
 
-### A mould a shape; the bloomery drawn [0321, 2026-12-01]
+### A mould a shape; the bloomery drawn [0322, 2026-12-01]
 The developer's call: one clay mould a shape replaces the one clay mould and the cast chosen in the window. The
 mould in the Mould slot is the shape; the metal in an In slot picks that mould's row (copper or bronze). Seven moulds;
 clay laid out as the shape makes the raw one (`raw pick head mould`, ...), fired in a furnace's In (a `[[melt]]`,
@@ -771,4 +771,4 @@ and hard ore keep 16 (bugs/2026-11-30_20-03-54).
   by 0143.
 - 0141's four-slot furnace and cast row of copper only: amended by 0142 (five slots, casts by shape).
 - 0141's one clay mould (2 clay side by side) and the cast chosen in the window, 0142's casts offered once a shape:
-  a mould a shape, the mould the cast (0321).
+  a mould a shape, the mould the cast (0322).

@@ -829,7 +829,7 @@ def carried():
     return written + moulds()
 
 
-# The crucible's moulds (ADR 0321): one a shape, a fired clay slab 16 x 12 px whose top is hollowed to the head it
+# The crucible's moulds (ADR 0322): one a shape, a fired clay slab 16 x 12 px whose top is hollowed to the head it
 # casts; '#' the hollow, seen from above (x along the slab, rows along z).
 MOULDS = {
     "pick head": ["................", "................", "................", "....########....", "..###......###..", ".##....##....##.",
@@ -870,7 +870,7 @@ def wet(seed):
 
 
 def moulds():
-    """Each shape twice: raw (ADR 0321: wet clay, made at the grid) and fired at a fire (the mould itself)."""
+    """Each shape twice: raw (ADR 0322: wet clay, made at the grid) and fired at a fire (the mould itself)."""
     written = []
     for shape in MOULDS:
         m = Model(f"raw {shape} mould")

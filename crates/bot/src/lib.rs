@@ -26,7 +26,7 @@
 //! `close` closes the screen (the cells back into the pack). `slots` shows what came of it after a tick.
 //! Furnaces (ADR 0141): `use dx dy dz` on a crucible opens its window; `put` and `take` at its cell reach
 //! its slots (0 what goes in, 1 the fuel, 2 the mould, 3 what comes out, 4 the second input for an alloy) in place
-//! of a pile's (the mould in slot 2 is the cast's shape, ADR 0321); `furnace` reports the open one: slots, heat, fire and work.
+//! of a pile's (the mould in slot 2 is the cast's shape, ADR 0322); `furnace` reports the open one: slots, heat, fire and work.
 //! Sprint (ADR 0118): `sprint on` makes every walk after it a sprint, `sprint off` a walk again. A walk looks at
 //! its target, so in water a sprint swims to it, down or up as well (a dive, a lake's crossing at the surface).
 //! Crouch (ADR 0307): `crouch on` makes every walk after it a crouch (slower; an edge over half a
@@ -1041,7 +1041,7 @@ mod tests {
     }
 
     /// The copper age end to end (ADR 0141): a survival bot given logs, clay, copper gravel and a stick
-    /// makes a workbench and at it a crucible, and is given a pick head's mould (ADR 0321); fed gravel and logs the crucible melts two
+    /// makes a workbench and at it a crucible, and is given a pick head's mould (ADR 0322); fed gravel and logs the crucible melts two
     /// ingots (lit with tinder and the bow drill, ADR 0283), which cast in the mould into a pick head; the head on the stick is a copper pick, which digs.
     #[test]
     fn a_survival_bot_melts_gravel_casts_a_head_and_digs_with_the_pick() {

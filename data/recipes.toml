@@ -258,7 +258,7 @@ grid = ["PPP", "P P", "PPP"]
 key = { P = "planks" }
 out = ["chest", 1]
 
-# The crucible's moulds (ADR 0321): one a shape, of clay laid out as the shape, raw; fired at a fire (the melts
+# The crucible's moulds (ADR 0322): one a shape, of clay laid out as the shape, raw; fired at a fire (the melts
 # below) it is the mould, and the mould in the crucible's mould slot says what is cast. A cast keeps it.
 # an arch of five, the pick's curve, at a workbench
 [[recipe]]
@@ -391,7 +391,7 @@ heat = 1450
 # Melts: `in` = [item, n] in the input slot becomes `out` after `seconds` at `heat` (C) or more; no two melts
 # of one input. Copper melts at 1085. shortcut: one ore rubble makes one ingot; a crusher later gives more.
 # Cooking (ADR 0251): any furnace whose heat reaches it, the cooking fire first.
-# Firing the raw moulds (ADR 0321): 500 C for 15 s, so a campfire's 600 C will do.
+# Firing the raw moulds (ADR 0322): 500 C for 15 s, so a campfire's 600 C will do.
 [[melt]]
 name = "fire pick head mould"
 in = ["raw pick head mould", 1]
@@ -584,7 +584,7 @@ heat = 1085
 seconds = 12
 
 # Casts: `in` in the input slot, the `mould` in the mould slot (kept: moulds last forever). The mould is the shape
-# (ADR 0321): the metal in the input slot picks the row of that mould. With no mould, the ingots stay.
+# (ADR 0322): the metal in the input slot picks the row of that mould. With no mould, the ingots stay.
 [[cast]]
 name = "cast pick head"
 in = ["copper ingot", 2]

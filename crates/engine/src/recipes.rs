@@ -36,7 +36,7 @@ struct WorkRow {
     input: (String, u16),
     /// A melt's second input, in the other input slot (ADR 0142).
     with: Option<(String, u16)>,
-    /// A cast's mould (ADR 0321): one mould a shape, so the mould in its slot says what is cast.
+    /// A cast's mould (ADR 0322): one mould a shape, so the mould in its slot says what is cast.
     mould: Option<String>,
     out: (String, u16),
     heat: f32,
@@ -82,7 +82,7 @@ struct File {
 /// What a furnace works (ADR 0141): `in` of one item in an input slot becomes `out` once it has
 /// been at least `heat` (C) for `secs`. A melt `with` a second input needs both, one in each input slot, in
 /// either order; a work of one input runs only while the other input slot is empty, so what runs is never in
-/// doubt (ADR 0142). A cast needs its `mould` in the mould slot (kept): the mould is the shape (ADR 0321).
+/// doubt (ADR 0142). A cast needs its `mould` in the mould slot (kept): the mould is the shape (ADR 0322).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Work {
     pub name: String,
@@ -691,7 +691,7 @@ seconds=8
     fn the_crucible_needs_the_bench_and_its_rows_read() {
         let c = RECIPES.named("crucible").unwrap();
         assert!(c.bench() && c.out == (id("crucible"), 1) && c.cells.iter().filter(|k| k.is_some()).count() == 8 && c.cells[4].is_none());
-        // ADR 0321: a mould a shape, of clay raw (the small ones by hand, the pick's arch and the saw's row at a
+        // ADR 0322: a mould a shape, of clay raw (the small ones by hand, the pick's arch and the saw's row at a
         // bench), fired at a campfire's heat into the mould
         let campfire = RECIPES.furnace(id("campfire")).unwrap().top;
         for (mould, bench) in [("pick head mould", true), ("axe head mould", false), ("shovel head mould", false), ("knife blade mould", false), ("hammer head mould", false), ("saw blade mould", true), ("hoe head mould", false)] {

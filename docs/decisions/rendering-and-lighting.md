@@ -268,7 +268,7 @@ Players' bodies are shadow proxies in the traced scene (`crates/client/src/proxy
   pixels of 1/32 m (`models::PIXEL`), a turn about its middle, and `uv` where the net of its six faces lies in the
   model's painting `data/models/<name>.png` (`Bx::rects`: top and bottom in the first row, the sides below). A box thin
   on one axis is a plane (two faces back to back on one rectangle). A part may rest turned (`turn`). A painting is 8-bit
-  RGBA of any size (was 1..128 px a side, 0321), every pixel empty or a palette colour; a box at most 255 px a side; at most 64 boxes a model (`check`, `check_painting`,
+  RGBA of any size (was 1..128 px a side, 0322), every pixel empty or a palette colour; a box at most 255 px a side; at most 64 boxes a model (`check`, `check_painting`,
   `painting`). A part of boxes alone has one empty voxel.
 - Still models are meshed into the chunk and drawn by `vs_still`/`fs_still` into the G-buffer, lit as blocks are; they
   are in no BLAS (no shadow, no light) [0081]. Not built: moving box models in hand or `model=` (the client's voxel

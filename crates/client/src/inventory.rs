@@ -27,8 +27,8 @@ const APE_W: f32 = 196.0;
 const APE_H: f32 = 196.0;
 /// The hints' text size, and each screen's (short enough to fit its window).
 const HINT_PX: f32 = hud::SMALL;
-const HINT_SURVIVAL: &str = "Click: lift, put   Right: half, one   Shift: across, take all   Outside: throw";
-const HINT_BLOCK: &str = "Click: lift  Right: half  Shift: across";
+const HINT_SURVIVAL: &str = "Click: lift, put   Right: half, put one   Shift: across, take all   Outside: throw";
+const HINT_BLOCK: &str = "Click: lift, put  Right: half, put one  Shift: across";
 /// The crafting grid's room with its arrow and output: the workbench's 3 x 3 (also a furnace's top part's
 /// width), the inventory's 2 x 2.
 const CRAFT_W: f32 = 3.0 * (SIZE + GAP) - GAP + 34.0 + SIZE;
@@ -75,7 +75,7 @@ const OWN_GAP: f32 = 12.0;
 /// The dark inset behind a block window's own part, and how far it reaches round it.
 const INSET: [f32; 4] = [0.0, 0.01, 0.03, 0.45];
 const INSET_PAD: f32 = 4.0;
-const HINT_CREATIVE: &str = "Click: stack  Right: one  Shift: hotbar  Wheel: more";
+const HINT_CREATIVE: &str = "Click: stack, put  Right: one, put one  Shift: hotbar  Wheel: more";
 
 /// Which window is open: creative's grid, survival's own inventory, or a block's window (the developer,
 /// 2026-11-17: a block's window apart from the inventory). A block's window is its own top part over the pack's
@@ -188,7 +188,7 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
                 l.spots.push((Holder::Furnace(b), k as u16, [at[0], at[1], SIZE, SIZE]));
             }
             l.heat = [x, y0 + 3.0 * step - GAP + 14.0, CRAFT_W, 10.0];
-            // and the mould's cast's line under it (ADR 0321: the mould is the shape, nothing to choose)
+            // and the mould's cast's line under it (ADR 0322: the mould is the shape, nothing to choose)
             (CRAFT_W, l.heat[1] + 40.0 - y)
         }
         Screen::Chest(b) => {
@@ -273,6 +273,8 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
             l.rows = [mx, ct + HEAD, wide, most * step - GAP];
             (hx, hot_y) = (mx, l.rows[1] + l.rows[3] + 20.0 + HEAD);
             l.spots.push((Holder::Ape, items::WORN as u16, [x0, hot_y, SIZE, SIZE]));
+            // the offhand (ADR 0321): right of the hotbar, under the crafting grid's column
+            l.spots.push((Holder::Ape, items::OFFHAND as u16, [mx + wide + SEP, hot_y, SIZE, SIZE]));
             // the clothes (ADR 0298): a 2 x 2 under the ape, head and chest over legs and feet
             for k in 0..items::WEAR.len() {
                 l.spots.push((Holder::Ape, (items::WEAR_AT + k) as u16, [x0 + (k % 2) as f32 * step, ct + APE_H + 24.0 + (k / 2) as f32 * step, SIZE, SIZE]));
@@ -627,7 +629,8 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             assert_eq!(has(&|s| matches!(s.0, Holder::Pile(_))), screen == Screen::Inventory && pile.is_some(), "{at}: the pile");
             assert_eq!(has(&|s| matches!(s.0, Holder::Furnace(_))), furnace, "{at}: a furnace's slots");
             assert_eq!(l.ape[2] > 0.0, screen == Screen::Inventory, "{at}: the ape");
-            let clothes: Vec<[f32; 4]> = l.spots.iter().filter(|s| s.0 == Holder::Ape && s.1 as usize >= items::WEAR_AT).map(|s| s.2).collect();
+            let clothes: Vec<[f32; 4]> = l.spots.iter().filter(|s| s.0 == Holder::Ape && (items::WEAR_AT..items::OFFHAND).contains(&(s.1 as usize))).map(|s| s.2).collect();
+            assert_eq!(has(&|s| (s.0, s.1 as usize) == (Holder::Ape, items::OFFHAND)), screen == Screen::Inventory, "{at}: the offhand (ADR 0321)");
             assert_eq!(clothes.len(), if screen == Screen::Inventory { items::WEAR.len() } else { 0 }, "{at}: the clothes slots");
             if let Some(&(_, _, wb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)).filter(|_| screen == Screen::Inventory) {
                 // under the ape, over the pack slot's heading (18 px over it), inside the ape's column
@@ -645,7 +648,7 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             };
             let want = match screen {
                 Screen::Creative => grid.len().min(GRID_ROWS * COLS) + 9 + 1 + (open - items::ROWS_AT),
-                Screen::Inventory => 9 + 1 + (open - items::ROWS_AT) + pile.map_or(0, |_| 4) + cells + items::WEAR.len(),
+                Screen::Inventory => 9 + 1 + (open - items::ROWS_AT) + pile.map_or(0, |_| 4) + cells + items::WEAR.len() + 1,
                 _ => 9 + (open - items::ROWS_AT) + cells,
             };
             assert_eq!(l.spots.len(), want, "{at}");
@@ -1952,6 +1955,9 @@ impl App {
             // the worn slot's heading, and health and hunger beside it
             let wb = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)).map(|s| s.2).unwrap_or_default();
             head(p, wb[0], wb[1], "Pack");
+            if let Some(&(_, _, ob)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::OFFHAND)) {
+                head(p, ob[0], ob[1], "Offhand");
+            }
             let max = engine::vitals::MAX;
             p.text_px(wb[0] + SIZE + 14.0, wb[1] + 8.0, &format!("Health {}/{max}", self.vitals.0), hud::HEALTH, small);
             p.text_px(wb[0] + SIZE + 14.0, wb[1] + 30.0, &format!("Hunger {}/{max}", self.vitals.1), hud::HUNGER, small);
@@ -2372,7 +2378,7 @@ impl App {
 
     /// A furnace's window in the grid's room (ADR 0141): its slots' headings, the arrow to what comes out
     /// filling with the work done, the fire's seconds and the heat as a number and a bar marked where the work
-    /// needs it, and what the mould casts from the metal in it (ADR 0321).
+    /// needs it, and what the mould casts from the metal in it (ADR 0322).
     fn furnace_draw(&self, p: &mut hud::Paint, l: &Layout) {
         use engine::furnace::{FUEL, IN, IN2, MOULD};
         let head = |p: &mut hud::Paint, x: f32, y: f32, s: &str| p.text_px(x, y - 18.0, &s.to_uppercase(), [CYAN[0], CYAN[1], CYAN[2], 0.85], hud::SMALL);
@@ -2429,7 +2435,7 @@ impl App {
             p.rect(x - 1.0, h[1] - 4.0, 2.0, h[3] + 8.0, [1.0; 4], 0);
             p.text_px((x - 50.0).max(h[0]), h[1] - 16.0, &format!("{:.0} °C", w.heat), glow_colour(w.heat), small);
         }
-        // what the mould casts (ADR 0321): the row of the metal in an input slot, else the mould's first
+        // what the mould casts (ADR 0322): the row of the metal in an input slot, else the mould's first
         if let Some(m) = f.slots[MOULD] {
             let rows = || RECIPES.casts(def.top).filter(|w| w.mould == Some(m.item));
             let metal = rows().find(|w| [IN, IN2].iter().any(|&k| f.slots[k].is_some_and(|s| s.item == w.input.0)));
@@ -2511,6 +2517,15 @@ impl App {
             p.h.to_bits() as u64,
         ];
         self.looks.borrow_mut().draw(key, p, x, y, |q| self.look_at(q, item, 0.0, 0.0, size, season));
+        // a torch in a slot still burns (2026-12-01): a flickering flame over its head
+        if BLOCKS.get(ITEMS.look(item)).is_some_and(|d| d.flame) {
+            let t = self.start.elapsed().as_secs_f32() + item as f32;
+            let f = |k: f32| 0.75 + 0.25 * (t * (9.0 + k) + k * 2.1).sin() * (t * (5.3 + k)).cos();
+            // (rising from the head's tip, about a fifth down the picture)
+            let (cx, base, u) = (x + size * 0.5, y + size * 0.2, size / 16.0);
+            p.rect(cx - 1.5 * u, base - f(0.0) * 3.0 * u, 3.0 * u, f(0.0) * 3.0 * u, [1.0, 0.45, 0.08, 0.9], 0);
+            p.rect(cx - 0.5 * u - (f(1.0) - 0.75) * u, base - f(1.0) * 2.0 * u, u, f(1.0) * 2.0 * u, [1.0, 0.85, 0.35, 0.95], 0);
+        }
     }
 
     /// `look_of`, drawn: the reference its kept rects are made from.

@@ -29,7 +29,7 @@ pub struct Furnace {
     /// Seconds the current work has had at its heat, and that work's name (a change of it starts again).
     pub work: f32,
     pub doing: Option<String>,
-    /// The cast once chosen in the window. Unread since ADR 0321 (the mould in its slot is the shape); kept so
+    /// The cast once chosen in the window. Unread since ADR 0322 (the mould in its slot is the shape); kept so
     /// saves and the wire keep their layout.
     pub choice: Option<String>,
 }
@@ -55,7 +55,7 @@ impl Furnace {
 
     /// The work its slots hold now, whatever the heat: of the works `f` reaches, its inputs there (enough of
     /// them: a work `with` a second input one in each input slot, either order; any other in one input slot with
-    /// the other empty), for a cast its mould there (ADR 0321: the mould is the shape), and room for the output.
+    /// the other empty), for a cast its mould there (ADR 0322: the mould is the shape), and room for the output.
     pub fn wants<'a>(&self, f: &FurnaceDef, r: &'a Recipes) -> Option<&'a Work> {
         let (a, b) = (self.slots[IN], self.slots[IN2]);
         let has = |s: Slot, (item, n): (u16, u16)| s.is_some_and(|s| s.item == item && s.n >= n);
@@ -454,7 +454,7 @@ mod tests {
         }
     }
 
-    /// ADR 0321: the pick head's mould casts bronze from bronze ingots and copper from copper, with nothing chosen.
+    /// ADR 0322: the pick head's mould casts bronze from bronze ingots and copper from copper, with nothing chosen.
     #[test]
     fn a_bronze_cast_is_the_moulds_shape_and_the_metal_picks_the_row() {
         assert_eq!(RECIPES.casts(crucible().top).count(), 13);
@@ -470,7 +470,7 @@ mod tests {
         assert_eq!((w.input, w.heat, w.mould), ((id("bronze ingot"), 3), 950.0, Some(id("hammer head mould"))));
     }
 
-    /// ADR 0321: a raw mould in a campfire's In fires into its mould, a raw one a fired one, the ledger exact.
+    /// ADR 0322: a raw mould in a campfire's In fires into its mould, a raw one a fired one, the ledger exact.
     #[test]
     fn a_raw_mould_fires_into_its_mould_at_a_campfire() {
         let fire = RECIPES.furnace(crate::blocks::BLOCKS.id("campfire")).unwrap();
@@ -565,7 +565,7 @@ mod tests {
     #[test]
     fn a_cast_is_its_moulds_shape_and_keeps_the_mould() {
         let (ingot, head, mould) = (id("copper ingot"), id("copper pick head"), id("pick head mould"));
-        // ADR 0321: one mould a shape, each copper cast its own
+        // ADR 0322: one mould a shape, each copper cast its own
         let casts: Vec<(&str, u16, &str)> = RECIPES.casts(crucible().top).filter(|w| w.input.0 == ingot).map(|w| (ITEMS.name(w.out.0), w.input.1, ITEMS.name(w.mould.unwrap()))).collect();
         assert_eq!(casts, [("copper pick head", 2, "pick head mould"), ("copper axe head", 2, "axe head mould"), ("copper shovel head", 1, "shovel head mould"), ("copper knife blade", 1, "knife blade mould"), ("copper hammer head", 3, "hammer head mould"), ("copper saw blade", 2, "saw blade mould"), ("copper hoe head", 1, "hoe head mould")]);
         let mut led = std::collections::BTreeMap::new();
