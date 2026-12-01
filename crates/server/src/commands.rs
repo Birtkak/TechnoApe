@@ -9,6 +9,9 @@ pub const DESTROYER_S: f64 = 15.0;
 /// A forming crater's edits applied a tick (ADR 0336): the planet destroyer's 7 million in some 6 s, about as long
 /// as a crater that size takes to open and its blanket to land.
 pub const FORM_EDITS: usize = 60_000;
+/// How far an impact's dust and steam are lofted, in crater radii (ADR 0337): the planet destroyer's 6 km on the
+/// 8 km planet, its sky dark from the strike out past where it is watched.
+const LOFT_REACH: f64 = 10.0;
 /// Kilograms of each gas an impact lets into the near gas at most, nearest first (ADR 0336: two tonnes of steam
 /// filled its 20,000 cells; the rest of the steam goes into the air grid).
 pub const NEAR_KG: f64 = 500.0;
@@ -208,9 +211,13 @@ impl Server {
     }
 
     /// An impact's dust and the steam the near gas does not take, into body `body`'s air grid over unit direction
-    /// `up` (ADR 0336), spread by the crater's radius: its fines and vapour reach far.
+    /// `up` (ADR 0336, 0337), within `LOFT_REACH` crater radii, the wind taking them on from there.
     fn loft(&mut self, body: u8, up: DVec3, dust: f64, vapour: f64, radius: f64) {
-        let _ = (body, up, dust, vapour, radius);
+        // (only Terra has an air grid; elsewhere they are gone)
+        if let (0, Some(w)) = (body, self.weather.as_mut()) {
+            w.loft_dust(up, dust, radius * LOFT_REACH);
+            w.loft_vapour(up, vapour, radius * LOFT_REACH);
+        }
     }
 
     /// Each client's animal deltas (ADR 0083): those within `SEE` new to it, moved over 2 cm, doing
@@ -560,6 +567,18 @@ impl Server {
                     _ => format!("not a heat: {v}\nusage: /heat <K>, -100 to 100"),
                 },
             },
+            Some("dust") => {
+                let at = (self.clients[i].phys.pos - self.world.bodies[0].centre).normalize_or(DVec3::Z);
+                let num = |k: usize, or: f64| w.get(k).map_or(Some(or), |v| v.parse::<f64>().ok().filter(|x| x.is_finite() && *x > 0.0));
+                match (num(1, f64::NAN), num(2, 3000.0), self.weather.as_mut()) {
+                    (_, _, None) => "this world has no air grid".into(),
+                    (Some(kg), Some(reach), Some(wx)) if !kg.is_nan() => {
+                        wx.loft_dust(at, kg, reach);
+                        format!("{kg:.3e} kg of fine dust lofted over {reach:.0} m round you: the sun dims under it at the air's next step (up to about 10 s of game time)")
+                    }
+                    _ => "usage: /dust <kg> [reach m, 3000 if left out] (1e5 over 3000 m: an optical depth of some 30 overhead, 1e7 night at noon)".into(),
+                }
+            }
             Some("timewarp") | Some("warp") => {
                 let now = self.warp;
                 let to = match w.get(1).map(|s| s.to_lowercase()).as_deref() {

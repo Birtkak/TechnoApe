@@ -32,7 +32,7 @@ pub const IMPACTOR: &str = "iron-nickel";
 const IMPACTOR_RHO: f64 = 7800.0;
 const GROUND_RHO: f64 = crate::rigid::BLOCK_KG;
 /// Craters this wide or less are dug on the server's tick as the meteorite strikes; a wider one on a worker while
-/// it comes in (ADR 0336: the planet destroyer's 355 m dig takes some 8 s), its edits applied a share a tick.
+/// it comes in (ADR 0336: the planet destroyer's 610 m dig on the 8 km planet takes some 11 s on every core), its edits applied a share a tick.
 pub const ONE_TICK: f64 = 40.0;
 /// The largest crater dug (m across): a bound on what a strike can ask of the server's memory (the planet
 /// destroyer's on the 8 km planet, about 640 m: some 40 million edits).

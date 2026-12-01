@@ -98,8 +98,9 @@ pub struct Here {
 
 /// What a client draws of one air column (ADR 0076), a byte each: cloud cover (0 to 1 as 0 to 255), rain (the
 /// root of its share of `RAIN_TOP`), the wind east and north (`WIND_STEP` m/s a step, signed), lying snow
-/// (water mm over `SNOW_TOP`), the surface air's temperature at sea level (C + 128).
-pub type Cell = [u8; 6];
+/// (water mm over `SNOW_TOP`), the surface air's temperature at sea level (C + 128), and the column's dust's optical
+/// depth (`dust_byte`, ADR 0337; `encode` leaves it 0).
+pub type Cell = [u8; 7];
 /// Rain, mm an hour, the top of a cell's rain byte: a cloudburst.
 pub const RAIN_TOP: f32 = 40.0;
 /// Lying snow, mm of water, from which the ground shows all white (about 10 cm of snow).
@@ -110,7 +111,16 @@ pub const WIND_STEP: f32 = 0.25;
 pub fn encode(cover: f32, rain: f32, wind: [f32; 2], snow: f32, temp: f32) -> Cell {
     let u = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
     let s = |x: f32| ((x / WIND_STEP).round().clamp(-127.0, 127.0) as i8) as u8;
-    [u(cover), u((rain.max(0.0) / RAIN_TOP).sqrt()), s(wind[0]), s(wind[1]), u(snow / SNOW_TOP), (temp.round().clamp(-128.0, 127.0) + 128.0) as u8]
+    [u(cover), u((rain.max(0.0) / RAIN_TOP).sqrt()), s(wind[0]), s(wind[1]), u(snow / SNOW_TOP), (temp.round().clamp(-128.0, 127.0) + 128.0) as u8, 0]
+}
+/// A cell's dust byte from an optical depth: log2(1 + tau) in steps of 1/25.5, so 0 is exactly 0, a step is under 3 %
+/// and 255 is about 1000 (`dust_tau` back).
+pub fn dust_byte(tau: f32) -> u8 {
+    // (NaN and below 0: none)
+    ((tau.max(0.0) + 1.0).log2() * 25.5).round().clamp(0.0, 255.0) as u8
+}
+pub fn dust_tau(b: u8) -> f32 {
+    (b as f32 / 25.5).exp2() - 1.0
 }
 /// (cover 0..1, rain mm/h, wind east and north m/s, snow 0..1 of `SNOW_TOP`, temperature C)
 pub fn decode(c: Cell) -> (f32, f32, [f32; 2], f32, f32) {
@@ -227,6 +237,18 @@ pub struct Weather {
     /// The warming the planet's CO2 lays on it (`atmos::Atmos::warming`, ADR 0333), K, on top of `heat`; set by the
     /// server each second from its whole air, not saved (the air is).
     pub greenhouse: f32,
+    /// Each column's dust's optical depth (`Air::tau`), as of the last landing (not in the view, as `snow`).
+    tau: Vec<f32>,
+    /// Dust and vapour to loft (`loft_dust`, `loft_vapour`): laid into the grid when it is next handed to its worker.
+    lofts: Vec<(Loft, DVec3, f64, f64)>,
+    /// Water units lofted from outside the grid (`loft_vapour`): `ledger` leaves them out, so it never changes.
+    pub lofted: i128,
+}
+
+#[derive(Clone, Copy)]
+enum Loft {
+    Dust,
+    Vapour,
 }
 
 fn has(a: &Air) -> Vec<i64> {
@@ -237,6 +259,10 @@ fn has(a: &Air) -> Vec<i64> {
 
 fn humid(a: &Air) -> Vec<f32> {
     (0..a.n).map(|c| a.humidity(c)).collect()
+}
+
+fn tau(a: &Air) -> Vec<f32> {
+    (0..a.n).map(|c| a.tau(c)).collect()
 }
 
 fn snow_mm(a: &Air) -> Vec<f32> {
@@ -257,8 +283,8 @@ impl Weather {
         let view = View::of(&a, vec![0; a.n], &vec![0; a.n], 0);
         let land = (0..a.n).map(|c| a.area[c] as f64 * (1.0 - a.water[c] as f64).max(0.0)).collect();
         let ledger = view.ledger;
-        let (snow, has, humid) = (snow_mm(&a), has(&a), humid(&a));
-        Ok(Weather { landing: Land::Due, landed: Vec::new(), grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, land, split: Vec::new(), ledger, snow, has, humid, heat: 0.0, greenhouse: 0.0 })
+        let (snow, has, humid, tau) = (snow_mm(&a), has(&a), humid(&a), tau(&a));
+        Ok(Weather { landing: Land::Due, landed: Vec::new(), grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, land, split: Vec::new(), ledger, snow, has, humid, heat: 0.0, greenhouse: 0.0, tau, lofts: Vec::new(), lofted: 0 })
     }
 
     /// The water cycle on `map` (ADR 0236 stage 3, `world::WATER_CYCLE`): the coarse land under the air, at the bake's rest
@@ -374,9 +400,23 @@ impl Weather {
         self
     }
 
+    /// Lays `kg` of fine dust into the air's upper layers over the columns within `reach_m` of unit direction `at`
+    /// (Terra's frame, from her centre), nearer ones more (ADR 0337): an impact's. It dims the sunlight under it
+    /// (`Air::tau`), moves with the wind and is washed down by the rain. Laid when the grid is next handed to its
+    /// worker; seen at the landing after.
+    pub fn loft_dust(&mut self, at: DVec3, kg: f64, reach_m: f64) {
+        self.lofts.push((Loft::Dust, at, kg, reach_m));
+    }
+
+    /// As `loft_dust` for `kg` of water vapour (an impact's steam): it makes cloud and rain by the grid's own rules. It
+    /// is water from outside the grid, counted in `lofted`.
+    pub fn loft_vapour(&mut self, at: DVec3, kg: f64, reach_m: f64) {
+        self.lofts.push((Loft::Vapour, at, kg, reach_m));
+    }
+
     /// The air's ledger now, less what it handed to the reaches (constant with those units added back).
     pub fn ledger(&self) -> i128 {
-        self.ledger
+        self.ledger - self.lofted
     }
 
     /// Once a tick, with the tick's number and the world's time: takes a job back when it is due, hands the
@@ -480,6 +520,7 @@ impl Weather {
             self.snow = snow_mm(air);
             self.has = has(air);
             self.humid = humid(air);
+            self.tau = tau(air);
             if sim.land.is_some() {
                 if let Some(t) = trade {
                     t(&mut sim);
@@ -492,6 +533,17 @@ impl Weather {
         let fed: Vec<(u32, i64)> = fed.into_iter().collect();
         let Some(Job::Idle(mut sim)) = job.take() else { unreachable!("idle by now") };
         let air = &mut sim.air;
+        for (what, at, kg, reach) in self.lofts.drain(..) {
+            match what {
+                Loft::Dust => {
+                    air.loft_dirt(at, kg, reach);
+                }
+                Loft::Vapour => {
+                    let u = air.loft_vap(at, kg, reach) as i128;
+                    (self.ledger, self.lofted) = (self.ledger + u, self.lofted + u);
+                }
+            }
+        }
         // a clock set back (/time set): the weather keeps its state and follows the clock from there
         if time < air.t {
             air.t = time;
@@ -560,6 +612,12 @@ impl Weather {
             .map(|c| match force {
                 None => encode(v.cover[c], v.rain[c], v.wind[c], self.snow[c], v.theta[c]),
                 Some(f) => encode(f.cover, f.rain, f.wind(v.wind[c]), f.snow.map_or(self.snow[c], |s| s * SNOW_TOP), f.temp.unwrap_or(v.theta[c])),
+            })
+            // (the dust is the grid's under a forced weather too)
+            .zip(&self.tau)
+            .map(|(mut cell, &t)| {
+                cell[6] = dust_byte(t);
+                cell
             })
             .collect()
     }
@@ -631,6 +689,28 @@ mod tests {
         }
         assert!(handed > 0 && fed.len() > reaches, "generation {gen}: {handed} units to {} reaches", fed.len());
         }
+    }
+
+    /// Steam lofted into the air (`loft_vapour`) is counted: the ledger, with the rivers' share, never changes, and
+    /// the vapour comes out of the air as cloud and rain more than the same air without it.
+    #[test]
+    fn lofted_vapour_is_counted_and_comes_down() {
+        let c = climate();
+        let (mut wet, mut dry) = (Weather::new(&c, None, crate::sky::YEAR).unwrap(), Weather::new(&c, None, crate::sky::YEAR).unwrap());
+        let start = wet.ledger();
+        wet.loft_vapour(DVec3::X, 1e6, 150.0);
+        let fallen = |w: &Weather| {
+            let s = w.state();
+            s.cloud.iter().chain(&s.soil).chain(&s.snow).map(|&x| x as i128).sum::<i128>() + s.sea as i128
+        };
+        for tick in 0..2000u64 {
+            wet.tick(tick, tick as f64);
+            dry.tick(tick, tick as f64);
+            assert_eq!(wet.ledger(), start, "tick {tick}");
+        }
+        assert!(wet.lofted > 0, "the steam was laid");
+        let more = fallen(&wet) - fallen(&dry);
+        assert!(more > wet.lofted / 10, "{more} of {} units lofted came out as cloud or rain", wet.lofted);
     }
 
     /// The runoff's cost on Terra (W5): the split built once, and a landing's hand-over against a landing
@@ -894,6 +974,13 @@ mod tests {
         assert!((c - 0.4).abs() < 0.003 && (r - 9.0).abs() < 0.3 && (w[0] - 3.0).abs() < 0.2 && (w[1] + 2.5).abs() < 0.2, "{c} {r} {w:?}");
         assert!((s - 0.4).abs() < 0.003 && t == -7.0, "{s} {t}");
         assert_eq!(decode(encode(2.0, 1e6, [100.0, -100.0], 1e3, 900.0)).0, 1.0);
+        // the dust's optical depth: 0 exactly 0, within 3 % to about 1000, held there above
+        assert_eq!((dust_byte(0.0), dust_tau(0), dust_byte(-1.0), dust_byte(f32::NAN)), (0, 0.0, 0, 0));
+        for tau in [0.05, 1.0, 10.0, 100.0, 900.0] {
+            let back = dust_tau(dust_byte(tau));
+            assert!((back - tau).abs() <= 0.03 * (1.0 + tau), "tau {tau} back {back}");
+        }
+        assert_eq!(dust_byte(1e9), 255);
         let w = Weather::new(&climate(), None, crate::sky::YEAR).unwrap();
         let live = w.cells(None);
         assert!(live.iter().any(|c| c[0] > 0) && live.iter().any(|c| c[0] < 255), "the grid's own cover varies");
