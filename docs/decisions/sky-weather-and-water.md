@@ -1431,10 +1431,10 @@ player's body) is a full box of one gas of the body's air at rest, drawn by the 
 share by mole, so the air reads as the mix it is (the developer: empty air must show its oxygen and nitrogen, as full
 boxes): Terra's about 78 in 100 nitrogen, 21 oxygen, one argon; grey where the body has no air or less than the
 Armstrong limit (Luna, Mars, space). Each air box draws its three lower faces whatever is beside it, so a gas's share
-of the faces is its share of the cells; 0.1 opaque (`gas_alpha=` another: the developer asked 0.8 to 0.9, which
+of the faces is its share of the cells; 0.05 opaque (the developer: more see-through; `gas_alpha=` another: the developer asked 0.8 to 0.9, which
 filmed as a solid wall, 8 m of boxes deep). The colours are the developer's: oxygen green, CO2 dark red, nitrogen light
 red, argon purple, vacuum grey; steam pale blue and smoke dark brown were picked to fit. Seen through the ground like
-the outline. Warm air and a species short of its rest are not shown (the developer: gases only).
+the outline. A legend at the screen's left edge names each colour's gas while it is on. Warm air and a species short of its rest are not shown (the developer: gases only).
 Alternatives rejected: the store's own rest tolerances (a fire lit its whole surroundings); every cell (a release's
 pressure wave wakes 20,000, 600 KB/s a player).
 Open: depth-tested boxes instead of seen through the ground, if wanted.

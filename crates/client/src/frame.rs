@@ -549,12 +549,19 @@ impl App {
                         // lake for the second until the next, and its rumble, fainter the further off (as thunder's)
                         // (the server sends it within `events::ERUPT_SEEN`; the rumble carries `ERUPT_HEARD`)
                         // a meteorite coming in, and its impact: the flash, the flung rock, the dust and the boom
-                        if let engine::events::Event::Meteor { at, dir, speed, secs, .. } = e {
-                            self.meteors.push((Instant::now(), *at, DVec3::from_array(dir.map(|v| v as f64)), *speed as f64, *secs as f64, None));
+                        if let engine::events::Event::Meteor { at, dir, speed, secs, size } = e {
+                            self.meteors.push((Instant::now(), *at, DVec3::from_array(dir.map(|v| v as f64)), *speed as f64, *secs as f64, None, *size as f64));
                         }
-                        if let engine::events::Event::Impact { at, .. } = e {
+                        if let engine::events::Event::Impact { at, joules, .. } = e {
                             let far = self.world.block_centre(*at).distance(self.me.pos);
-                            self.fx.start_for("impact", &fx::At::cell(&self.world, *at, 0), 0.6);
+                            // one rule for every strike (ADR 0340): its fireball and its cloud as large as its
+                            // energy makes them (`impact::fireball_m`, `cloud_m`), the rows drawn for a 100 m fireball and
+                            // a 2 km cloud
+                            let j = *joules as f64;
+                            let (kf, kc) = ((engine::impact::fireball_m(j) / 100.0) as f32, (engine::impact::cloud_m(j) / 2000.0) as f32);
+                            let here = fx::At::cell(&self.world, *at, 0);
+                            self.fx.start_scaled("impact fireball", &here, 1.0, kf);
+                            self.fx.start_scaled("impact cloud", &here, 8.0, kc);
                             // (told within ERUPT_SEEN since bugs/2026-11-29_15-27-54; heard, as an eruption, within ERUPT_HEARD)
                             if far <= engine::events::ERUPT_HEARD {
                                 self.audio.play("eruption", None, (1.6 - far / 1500.0).clamp(0.2, 1.5) as f32, 0.7, false);
@@ -2277,7 +2284,7 @@ pub(crate) fn fog_numbers(level: usize, sun_h: f32, air: f32, k: f32, ground: f3
     let mist = (0.0008 + 0.004 * low_sun * low_sun) * air * k;
     let haze = 0.00025 * air * k;
     let (steps, far) = if level >= 2 { (20.0, 320.0) } else { (8.0, 160.0) };
-    // a shadow ray every FOG_RAY_EVERY steps, the steps between only at a shadow's edge (shader.wgsl fog_shadow);
+    // a shadow ray every FOG_RAY_EVERY steps, the steps between only at a shadow's edge (shader.wgsl fog_march);
     // `fog_rays=all` traces every step, the reference, `fog_rays=2..4` another spacing
     let every = match rays { Some("all") => 1.0, Some(v) => v.parse::<f32>().unwrap_or(FOG_RAY_EVERY).clamp(1.0, 4.0), None => FOG_RAY_EVERY };
     Some([[mist, 30.0, haze, 600.0], [steps, far, 0.45, 1.0], [ground, every, 0.0, 0.0]])
@@ -2581,8 +2588,6 @@ mod tests {
         assert!(dawn[0][0] > 2.0 * noon[0][0] && noon[0][0] > 0.0, "{dawn:?} {noon:?}");
         let high = fog_numbers(2, 0.9, 1.0, 1.0, 0.0, None).unwrap();
         assert!(high[1][0] > noon[1][0] && high[1][1] > noon[1][1] && noon[1][0] >= 4.0);
-        // fog_shadow hands the march a byte a step (shader.wgsl `fog_vis`, 8 u32 a pixel)
-        assert!(high[1][0] <= 32.0, "at most 32 steps");
         assert_eq!(fog_numbers(1, 0.9, 1.0, 2.0, 0.0, None).unwrap()[0][0], 2.0 * noon[0][0]);
         assert_eq!(fog_numbers(1, 0.9, 1.0, 1.0, 120.0, None).unwrap()[2][0], 120.0, "the mist lies on the ground");
         let every = |r| fog_numbers(2, 0.9, 1.0, 1.0, 0.0, r).unwrap()[2][1];

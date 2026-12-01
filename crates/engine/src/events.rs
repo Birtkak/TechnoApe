@@ -6,7 +6,8 @@
 use crate::world::Block;
 use serde::{Deserialize, Serialize};
 
-/// One thing that happened. On the wire: new kinds go at the end, a kind's fields never change.
+/// One thing that happened. On the wire: new kinds go at the end, a kind's fields never change (one exception,
+/// `Impact`'s `joules`: client and server of one build only, the friends' build updates itself, ADR 0297).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum Event {
     /// A cell's block changed from `was` to `now`: a player's dig, place or command (`by` its id), or the world
@@ -38,7 +39,8 @@ pub enum Event {
     /// `dir` (world) at `speed` m/s, `size` m across. The client draws its fireball coming in.
     Meteor { at: Block, dir: [f32; 3], speed: f32, secs: f32, size: f32 },
     /// It struck at `at`: a crater `radius` m. The flash, the dust and the boom.
-    Impact { at: Block, radius: f32 },
+    /// `joules`: its kinetic energy, which sizes its fireball and its cloud (ADR 0340).
+    Impact { at: Block, radius: f32, joules: f32 },
     /// Animal `id` of kind `kind` (`ToClient::Kinds`' index) was killed with its feet at `pos` in cell `at`, looking
     /// along `fwd` (ADR 0231): where its body falls.
     Killed { id: u32, kind: u16, at: Block, pos: [f64; 3], fwd: [f32; 3] },
