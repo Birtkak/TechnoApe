@@ -527,6 +527,145 @@ pub fn boil(world: &mut World, hit: Block, c: &Crater, joules: f64) -> (Vec<(Blo
     (steam, used)
 }
 
+/// A meteoroid (ADR 0343): a rock in flight, `size` m of iron-nickel at `p` (the shared coordinates `World::gravity`
+/// and `block_centre` use) moving at `v` m/s. It falls by every body's gravity and strikes the first solid cell its
+/// path meets, whatever made it (the ground, a build); nothing about its path is scripted.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Meteoroid {
+    pub p: DVec3,
+    pub v: DVec3,
+    pub size: f64,
+}
+
+/// Higher than this over every body's sea a path is not swept for cells (no land stands that high), m.
+const CLEAR_M: f64 = 3000.0;
+
+impl Meteoroid {
+    /// Its flight for `dt` s by gravity alone: a leapfrog step (half a kick, the drift, half a kick), which run
+    /// with -dt retraces it, so `aimed`'s path flown backward is the one flown forward.
+    pub fn fly(&mut self, world: &World, dt: f64) {
+        self.v += world.gravity(self.p) * (dt * 0.5);
+        self.p += self.v * dt;
+        self.v += world.gravity(self.p) * (dt * 0.5);
+    }
+
+    /// One tick's flight, its path swept for the first solid cell (the cell and the velocity it meets it at).
+    pub fn step(&mut self, world: &World, dt: f64) -> Option<Block> {
+        let from = self.p;
+        self.fly(world, dt);
+        let d = self.p - from;
+        let len = d.length();
+        if len == 0.0 || world.altitude(from).min(world.altitude(self.p)) > CLEAR_M {
+            return None;
+        }
+        crate::edit::aim(world, from, d / len, len).map(|(b, _)| b)
+    }
+
+    /// The path that meets the point `at` at velocity `v` after `secs` s of flight: flown backward from there,
+    /// stopping early where going further back would start it in the ground (a slow rock was thrown, it did not
+    /// come from space).
+    pub fn aimed(world: &World, at: DVec3, v: DVec3, size: f64, secs: f64, dt: f64) -> Meteoroid {
+        let mut m = Meteoroid { p: at, v, size };
+        for _ in 0..(secs / dt).round() as usize {
+            let mut back = m;
+            back.fly(world, -dt);
+            if world.altitude(back.p) < CLEAR_M && BLOCKS.solid(world.block(world.block_at(back.p))) {
+                break;
+            }
+            m = back;
+        }
+        m
+    }
+
+    /// Where it strikes flying on from here as `step` flies it: after how many ticks, the cell, and its velocity
+    /// then; None if it meets nothing within `ticks`.
+    pub fn predict(&self, world: &World, dt: f64, ticks: usize) -> Option<(usize, Block, DVec3)> {
+        let mut m = *self;
+        (1..=ticks).find_map(|k| m.step(world, dt).map(|b| (k, b, m.v)))
+    }
+
+    /// The strike it makes meeting `hit` at its velocity: its size and speed, and how steeply it comes in, degrees
+    /// over the ground's level there; with the direction it flies.
+    pub fn strike(&self, world: &World, hit: Block) -> (Strike, DVec3) {
+        let dir = self.v.normalize_or_zero();
+        let up = crate::phys::up(world, world.block_centre(hit));
+        let angle = (-dir.dot(up)).clamp(0.0, 1.0).asin().to_degrees().max(1.0);
+        (Strike { size: self.size, speed: self.v.length(), angle }, dir)
+    }
+}
+
+/// Its path for `ticks` ticks of `dt` from `p` at `v`, by gravity alone (`Meteoroid::fly`), one point a tick from
+/// the start: what a client draws it along.
+pub fn flight(world: &World, p: DVec3, v: DVec3, dt: f64, ticks: usize) -> Vec<DVec3> {
+    let mut m = Meteoroid { p, v, size: 0.0 };
+    std::iter::once(p).chain((0..ticks).map(|_| {
+        m.fly(world, dt);
+        m.p
+    })).collect()
+}
+
+#[cfg(test)]
+mod flight_tests {
+    use super::*;
+
+    const DT: f64 = 1.0 / 20.0;
+
+    /// A cell on the ground and the way down there.
+    fn ground(w: &World) -> (Block, DVec3) {
+        let d = DVec3::new(0.3, 0.5, 0.8).normalize();
+        let top = w.air_over_ground(0, d);
+        let hit = Block { pos: top.pos - IVec3::Z, ..top };
+        (hit, -crate::phys::up(w, w.block_centre(hit)))
+    }
+
+    /// ADR 0343: a rock aimed at a cell comes in on a path gravity bends, starts where it would have been `secs`
+    /// before, and flown forward strikes that cell (or the one in front) at the speed it was aimed with.
+    #[test]
+    fn an_aimed_meteoroid_falls_by_gravity_onto_its_cell() {
+        let w = World::new(512, 32, 5);
+        let (hit, down) = ground(&w);
+        let side = down.any_orthonormal_vector();
+        let v = (down * 0.5 + side * 0.866).normalize() * 300.0;
+        let at = w.block_centre(hit);
+        let m = Meteoroid::aimed(&w, at, v, 1.9, 2.0, DT);
+        // bent by gravity: not where a straight line back would put it
+        let straight = at - v * 2.0;
+        assert!(m.p.distance(straight) > 10.0, "{:.1} m off the straight line", m.p.distance(straight));
+        assert!(w.altitude(m.p) > 200.0, "it starts high: {:.0} m", w.altitude(m.p));
+        let (ticks, b, vs) = m.predict(&w, DT, 80).expect("it strikes");
+        assert!((ticks as i64 - 40).abs() <= 1, "{ticks} ticks");
+        assert!(w.block_centre(b).distance(at) < 3.0, "struck {b:?}, aimed {hit:?}");
+        assert!((vs - v).length() < 1.0, "{vs} against {v}");
+        let (s, dir) = Meteoroid { v: vs, ..m }.strike(&w, b);
+        assert!((s.angle - 30.0).abs() < 2.0 && (s.speed - 300.0).abs() < 1.0 && dir.dot(v.normalize()) > 0.999, "{s:?}");
+    }
+
+    /// ADR 0343: it strikes whatever is first in its way: a pillar built in its path, not the ground behind it.
+    #[test]
+    fn a_meteoroid_strikes_a_build_in_its_path() {
+        let mut w = World::new(512, 32, 5);
+        let (hit, down) = ground(&w);
+        let v = down * 300.0;
+        let m = Meteoroid::aimed(&w, w.block_centre(hit), v, 1.0, 5.0, DT);
+        let top = Block { pos: hit.pos + IVec3::Z * 6, ..hit };
+        for z in 1..=6 {
+            w.set_block(Block { pos: hit.pos + IVec3::Z * z, ..hit }, BLOCKS.id("stone"));
+        }
+        let (_, b, _) = m.predict(&w, DT, 200).expect("it strikes");
+        assert_eq!(b, top);
+    }
+
+    /// ADR 0343: a rock flying up and away meets nothing.
+    #[test]
+    fn a_meteoroid_flying_away_strikes_nothing() {
+        let w = World::new(512, 32, 5);
+        let (hit, down) = ground(&w);
+        let m = Meteoroid { p: w.block_centre(hit) - down * 50.0, v: -down * 5000.0, size: 1.0 };
+        assert_eq!(m.predict(&w, DT, 200), None);
+        assert_eq!(flight(&w, m.p, m.v, DT, 3).len(), 4);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

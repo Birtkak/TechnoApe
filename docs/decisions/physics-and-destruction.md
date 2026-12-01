@@ -60,6 +60,23 @@ Done first (2026-12-01): an impact's fireball and cloud are sized by its energy 
 plume), the meteor's head by its size; large particles draw as billows (`face = "puff"`). The destroyer on the 8 km
 planet is some 455 kt: a 770 m fireball, a 14 km cloud.
 
+### A meteoroid flies as a body [0343, 2026-12-01]
+Stage 1 of 0340. A meteoroid (`impact::Meteoroid`: its place, velocity and size) flies each server tick by every
+body's gravity (`World::gravity`), a leapfrog step (half a kick, the drift, half a kick), and strikes the first solid
+cell the tick's path meets (`edit::aim` along it; not swept higher than 3 km over every sea): the ground, a build,
+anything placed in its way after it was sent. Its strike is made from what it is then: its speed, its direction and how
+steeply it meets the ground there. `/meteor` aims as before, but its path is real: flown backward from the strike it
+asks for (the leapfrog run backward retraces itself) for its 5 s or 30 s, stopping early where further back would start
+it in the ground (a slow rock was thrown), then forward as the ticks will fly it, which foresees the cell and tick it
+strikes; a crater too wide for a tick is dug on a worker for that cell (0338). One that strikes elsewhere (something
+built in its way) is dug when it strikes; a worker's dig whose meteoroid no longer flies is dropped; one that meets
+nothing is gone a minute after its foreseen tick. On the wire `Event::Meteoroid` (at the end; `Meteor` is no longer
+sent): the foreseen cell, where it is from there, its velocity, the seconds and its size; the client flies the same
+path by gravity alone (`impact::flight`, a point a tick) and draws its head along it. Alternatives rejected: a rigid
+body (ADR 0226) for it: its substeps hold a quarter block at 8 a tick, so at 20 km/s it would pass through the ground,
+and a 13 m iron sphere is some 2,000 cells (a 10 km one cannot be one). Open: it does not yet strike rigid bodies,
+creatures or players, nor bounce: the contact rule is stage 2.
+
 ## Bodies in the engine
 
 ### Rigid bodies on the planet's grid, on the wire and in the save [0227, 2026-11-26]

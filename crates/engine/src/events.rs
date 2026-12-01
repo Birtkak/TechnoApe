@@ -44,13 +44,16 @@ pub enum Event {
     /// Animal `id` of kind `kind` (`ToClient::Kinds`' index) was killed with its feet at `pos` in cell `at`, looking
     /// along `fwd` (ADR 0231): where its body falls.
     Killed { id: u32, kind: u16, at: Block, pos: [f64; 3], fwd: [f32; 3] },
+    /// A meteoroid on its way (ADR 0343; `Meteor` is no longer sent): it is at `from` metres from cell `at`'s
+    /// centre flying at `v` m/s, `size` m across, and by its path (`impact::flight`) strikes `at` in `secs` s.
+    Meteoroid { at: Block, from: [f32; 3], v: [f32; 3], secs: f32, size: f32 },
 }
 
 impl Event {
     /// Where it happened, a cell; None when it happened to a player (`by`), where that player is.
     pub fn cell(&self) -> Option<Block> {
         match self {
-            Event::Edit { at, .. } | Event::Taken { at, .. } | Event::Fire { at, .. } | Event::Laid { at, .. } | Event::Boil { at, .. } | Event::Erupt { at } | Event::Meteor { at, .. } | Event::Impact { at, .. } | Event::Killed { at, .. } => Some(*at),
+            Event::Edit { at, .. } | Event::Taken { at, .. } | Event::Fire { at, .. } | Event::Laid { at, .. } | Event::Boil { at, .. } | Event::Erupt { at } | Event::Meteor { at, .. } | Event::Impact { at, .. } | Event::Killed { at, .. } | Event::Meteoroid { at, .. } => Some(*at),
             Event::Fall { to, .. } => Some(*to),
             Event::Worn { .. } | Event::Craft { .. } | Event::Died { .. } => None,
         }
@@ -60,7 +63,7 @@ impl Event {
         match self {
             Event::Edit { by, .. } => *by,
             Event::Worn { by, .. } | Event::Taken { by, .. } | Event::Craft { by, .. } | Event::Died { by } | Event::Laid { by, .. } => Some(*by),
-            Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } | Event::Erupt { .. } | Event::Meteor { .. } | Event::Impact { .. } | Event::Killed { .. } => None,
+            Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } | Event::Erupt { .. } | Event::Meteor { .. } | Event::Impact { .. } | Event::Killed { .. } | Event::Meteoroid { .. } => None,
         }
     }
 }

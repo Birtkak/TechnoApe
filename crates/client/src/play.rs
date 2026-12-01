@@ -1437,7 +1437,7 @@ impl App {
     }
 
     /// The meteorites on their way (ADR 0230): each frame a burst of its fireball and a puff of smoke where it
-    /// is, on its straight line to where it strikes; gone when it has.
+    /// is, on its path by gravity (ADR 0343), a point a tick; gone when it has struck.
     pub(crate) fn meteor_trails(&mut self) {
         let now = Instant::now();
         // a fireball glares far beyond its size: it is drawn no smaller than it would look from this far, on the
@@ -1446,29 +1446,30 @@ impl App {
         const HEAD: f64 = 8.0;
         let fx = &mut self.fx;
         self.meteors.retain(|m| {
-            let on = now.duration_since(m.0).as_secs_f64() < m.4;
-            if let Some(h) = m.5.filter(|_| !on) {
+            let on = now.duration_since(m.0).as_secs_f64() < m.3;
+            if let Some(h) = m.4.filter(|_| !on) {
                 fx.stop(h);
             }
             on
         });
         for m in self.meteors.iter_mut() {
-            let (t0, at, dir, speed, secs) = (m.0, m.1, m.2, m.3, m.4);
-            let left = secs - now.duration_since(t0).as_secs_f64();
+            let at = m.1;
+            let x = now.duration_since(m.0).as_secs_f64() * engine::net::TICK_HZ;
+            let k = (x as usize).min(m.2.len().saturating_sub(2));
             let c = self.world.bodies[at.body as usize].centre;
-            let p = self.world.block_centre(at) - c - dir * speed * left;
+            let p = m.2[k].lerp(m.2[(k + 1).min(m.2.len() - 1)], (x - k as f64).min(1.0)) - c;
             let here = fx::At::point(at.body, p, DVec3::ZERO, 0.0);
             let (eye, to) = (self.cam.0 - c, p - (self.cam.0 - c));
             let seen = fx::At::point(at.body, eye + to * (GLARE_M / to.length()).min(1.0), DVec3::ZERO, 0.0);
             // its glowing head some 8 times the rock across (the air it heats round it; ADR 0340), the row's
             // squares 4.5 m: as large as that would look from here, never smaller than the glare; its trail as the rock
-            let k = (HEAD * m.6 / 4.5 * (GLARE_M / to.length()).min(1.0)).max(1.0) as f32;
+            let k = (HEAD * m.5 / 4.5 * (GLARE_M / to.length()).min(1.0)).max(1.0) as f32;
             self.fx.play_scaled("meteor fireball", &seen, k);
-            self.fx.play_scaled("meteor smoke", &here, (m.6 / 1.9).max(1.0) as f32);
+            self.fx.play_scaled("meteor smoke", &here, (m.5 / 1.9).max(1.0) as f32);
             // its light on what it passes over, where it really is
-            match m.5 {
+            match m.4 {
                 Some(h) => self.fx.moved(h, &here),
-                None => m.5 = self.fx.start("meteor glow", &here),
+                None => m.4 = self.fx.start("meteor glow", &here),
             }
         }
     }

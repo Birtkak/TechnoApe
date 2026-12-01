@@ -4,6 +4,10 @@ use super::*;
 /// The most bytes of charts a player's message may hold (`ToServer::Charts`): every body's seen mask is some 150 kB.
 const CHARTS_MAX: usize = 1 << 20;
 
+/// A meteoroid striking this near (m) the cell it was foreseen to strike makes the crater dug for that cell (ADR 0343): a
+/// cell dug out, a snow layer or a torch there meanwhile does not send a big crater's dig onto the tick.
+const NEAR_FORESEEN: f64 = 4.0;
+
 impl Server {
     pub fn tick(&mut self) {
         let mut lap = Lap::new();
@@ -526,13 +530,29 @@ impl Server {
         // the fires: what caught, burnt out or was put out, as this tick's edits (fire that spreads, ADR 0286)
         lap.mark("deaths");
         self.burn(&mut changed);
-        // meteorites that strike this tick (ADR 0230): the crater's edits are the tick's, its ejecta bodies
-        // (on its tick, its worker's dig waited for if it is not done: a replay strikes on the same tick, ADR 0338)
-        let due: Vec<_> = self.meteors.iter().filter(|m| m.3 <= self.tick).cloned().collect();
-        self.meteors.retain(|m| m.3 > self.tick);
-        for (hit, dir, s, at) in due {
-            self.meteor_strike(hit, dir, &s, at);
+        // meteoroids fly a tick by gravity (ADR 0343) and strike the first cell their path meets: the crater's edits
+        // are the tick's, its ejecta bodies; within `NEAR_FORESEEN` of where it was foreseen (the cell dug out or
+        // snowed over meanwhile), its worker's dig there (waited for if not done: a replay strikes on the same tick,
+        // ADR 0338), else dug now; one long past its foreseen tick has flown off
+        let dt = 1.0 / TICK_HZ;
+        let mut struck = Vec::new();
+        let world = &self.world;
+        let tick = self.tick;
+        self.meteors.retain_mut(|(at, m, due)| match m.step(world, dt) {
+            Some(b) => {
+                let near = world.block_centre(b).distance(world.block_centre(*at)) <= NEAR_FORESEEN;
+                struck.push(if near { (*at, *m, *due) } else { (b, *m, u64::MAX) });
+                false
+            }
+            None => tick < *due + 60 * TICK_HZ as u64,
+        });
+        for (hit, m, key) in struck {
+            let (s, dir) = m.strike(&self.world, hit);
+            self.meteor_strike(hit, dir, &s, key);
         }
+        // a dig whose meteoroid struck elsewhere or never will is dropped (its thread finishes unheeded)
+        let left: Vec<(Block, u64)> = self.meteors.iter().map(|m| (m.0, m.2)).collect();
+        self.digs.retain(|d| left.contains(&d.0));
         // and the craters forming put this tick's share of their edits in (ADR 0338), joined to the tick's edits after
         // the falls: shortcut: loose blocks on a crater's walls are not woken (each edit's neighbours took 0.45 s a
         // tick of 60,000), until a fall checked once a column is done
@@ -1119,7 +1139,7 @@ impl Server {
             let sees = |e: &Event| match e {
                 Event::Edit { .. } | Event::Fall { .. } => true,
                 // a meteorite's fireball and its impact are seen as far (bugs/2026-11-29_15-27-54)
-                Event::Erupt { at } | Event::Meteor { at, .. } | Event::Impact { at, .. } => c.near(self.world.block_centre(*at), engine::events::ERUPT_SEEN),
+                Event::Erupt { at } | Event::Meteor { at, .. } | Event::Meteoroid { at, .. } | Event::Impact { at, .. } => c.near(self.world.block_centre(*at), engine::events::ERUPT_SEEN),
                 _ if e.by() == Some(c.player.id) => true,
                 _ => match e.cell() {
                     Some(b) => near(self.world.block_centre(b)),

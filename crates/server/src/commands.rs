@@ -740,8 +740,19 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let a = s.angle.to_radians();
                 let up_hit = phys::up(world, world.block_centre(hit));
                 let dir = (-up_hit * a.sin() - flat * a.cos()).normalize();
+                // a real body on a real path (ADR 0343): flown back from the strike it is aimed to make, then
+                // forward as each tick will fly it, to foresee where and when it strikes
+                let dt = 1.0 / TICK_HZ as f64;
+                let m = engine::impact::Meteoroid::aimed(world, world.block_centre(hit), dir * s.speed, s.size, secs, dt);
+                let Some((ticks, hit, v)) = m.predict(world, dt, (secs * TICK_HZ as f64) as usize + 2 * TICK_HZ as usize) else {
+                    return "it would miss the ground".into();
+                };
+                let (s, dir) = engine::impact::Meteoroid { v, ..m }.strike(world, hit);
+                // (the command is heard before this tick's meteoroids fly, so its first tick of flight is this one: it
+                // strikes on the tick `ticks - 1` on, and the client, told at the tick's end, sees it after that first)
+                let secs = (ticks - 1) as f64 / TICK_HZ as f64;
                 let g = world.gravity(world.block_centre(hit)).length();
-                let strikes = self.tick + (secs * TICK_HZ as f64) as u64;
+                let strikes = self.tick + ticks as u64 - 1;
                 // a crater too big to dig in a tick is dug on a worker while it comes in, from a copy of the ground
                 // round it (ADR 0338)
                 let wide = engine::impact::diameter(&s, g);
@@ -763,9 +774,12 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     });
                     self.digs.push(((hit, strikes), job));
                 }
-                self.meteors.push((hit, dir, s, strikes));
+                self.meteors.push((hit, m, strikes));
                 let f = |v: DVec3| v.as_vec3().to_array();
-                self.events.push(Event::Meteor { at: hit, dir: f(dir), speed: s.speed as f32, secs: secs as f32, size: s.size as f32 });
+                let mut seen = m;
+                seen.fly(world, 1.0 / TICK_HZ as f64);
+                let from = seen.p - world.block_centre(hit);
+                self.events.push(Event::Meteoroid { at: hit, from: f(from), v: f(seen.v), secs: secs as f32, size: s.size as f32 });
                 format!(
                     "{}: {:.1} m of {} at {:.0} m/s, {:.0} degrees up, strikes in {secs:.0} s at face {} {} {}, layer {}: a crater of about {:.0} m",
                     if destroyer { "the planet destroyer" } else { "meteorite" },

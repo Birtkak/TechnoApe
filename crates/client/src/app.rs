@@ -215,7 +215,7 @@ pub(crate) struct App {
     /// Meteorites on their way (ADR 0230): when told, the cell each strikes, its flight's direction, speed
     /// (m/s), the seconds it had to go, and its glow (a lasting effect, the light it casts on its way).
     /// (when told, where it strikes, its way, speed, seconds to go, its glow, its size m)
-    pub(crate) meteors: Vec<(std::time::Instant, Block, DVec3, f64, f64, Option<crate::fx::Handle>, f64)>,
+    pub(crate) meteors: Vec<(std::time::Instant, Block, Vec<DVec3>, f64, Option<crate::fx::Handle>, f64)>,
     /// The compass's ground label: the column (body, face, i, j) it was looked up for, its name there
     /// (`nav::ground_name`) and since when it shows, for its fade.
     pub(crate) ground_label: ((usize, u8, i32, i32), Option<&'static str>, Instant),
