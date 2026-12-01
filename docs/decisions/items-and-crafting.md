@@ -764,6 +764,15 @@ in every way with light [0.80, 0.47, 0.18], above the torch's, under the lamp's.
 Loose ore (copper, tin and gold gravel, bog iron, bauxite, gossan) stacks by 64 as gravel and soil do; rock, rubble
 and hard ore keep 16 (bugs/2026-11-30_20-03-54).
 
+### An ingot is nine nuggets [0326, 2026-12-01]
+The developer's call: a copper ingot is nine copper nuggets, both ways at the grid (nine fill the workbench's 3 x 3
+into one ingot; one ingot splits into nine by hand), and the crucible melts nine nuggets into an ingot (was four).
+A copper gravel melts into one nugget at 1085 C in 2 s (was two gravel an ingot in 8 s), so gravel is the slow
+road to copper and malachite or chalcopyrite rubble (one an ingot) the fast one. The nugget weighs a ninth of the
+ingot, derived from the grid that splits one: a grid recipe's output may now name its own mass when grids make each
+other (the ingot keeps its 1 kg), and the check that every grid recipe weighs what it takes still holds; a cast's
+output and a full bucket name none, as before. Only copper has nuggets; tin, bronze and iron wait for the developer.
+
 ## No longer holds
 
 - 0294's water pouch and pot still (the clay pot, the damp fibre that `quenches`): deleted with thirst ([draft,

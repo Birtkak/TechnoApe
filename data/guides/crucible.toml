@@ -38,7 +38,7 @@ state = [{ at = [3, 0, 2], state = "working" }]
 callout = [{ at = [3, 0, 2], text = "logs burn to 1150 C, sticks only to 700 C" }]
 
 [[step]]
-text = "Melting: malachite rubble, copper gravel or nuggets give copper ingots at 1085 C. Tin melts at only 232 C. Without a crucible no metal melts, and with one nothing else is worked."
+text = "Melting: malachite rubble gives a copper ingot at 1085 C, a copper gravel a nugget, and nine nuggets an ingot. Tin melts at only 232 C. Without a crucible no metal melts, and with one nothing else is worked."
 callout = [{ at = [3, 0, 2], text = "copper wants logs" }]
 
 [[step]]
