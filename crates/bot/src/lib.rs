@@ -996,7 +996,7 @@ mod tests {
         let script = format!("wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; report; say /give flint 1; say /place clay {} {} {} {}; look {d}; wait 1; report", at.face, at.pos.x, at.pos.y, at.pos.z);
         bot.run(parse_script(&script).unwrap(), None, |l| out.push(l));
         let reports: Vec<&String> = out.iter().filter(|l| l.contains("\"journal\"")).collect();
-        for name in ["flint", "hand-axe", "clay", "crucible"] {
+        for name in ["flint", "workbench", "clay", "crucible"] {
             assert!(reports[0].contains(&format!("\"{name}\":\"known\"")), "{name}: {out:?}");
         }
         assert!(!reports[0].contains("noticed") && !reports[0].contains("unknown"), "{out:?}");
@@ -1107,7 +1107,7 @@ mod tests {
         assert!(f.contains("[3,\"bronze ingot\",4]") && !f.contains("tin") && !f.contains("copper"), "{out:?}");
     }
 
-    /// Prospecting by script (ADR 0138): a survival bot given a hand axe strikes granite
+    /// Prospecting by script (ADR 0138): a survival bot given a flint pick strikes granite
     /// beside its feet and prints the answer as one JSON line (no ore on the noise land: the rock rings empty); a
     /// strike sooner than a second after is not answered, and each answered one costs the axe a use.
     #[test]
@@ -1121,13 +1121,13 @@ mod tests {
         let h = w.bodies[0].height(DVec3::Y);
         let (d, at) = ("1.0 -0.5 0.25", w.block_at(DVec3::new(1.25, h - 0.5, 0.5)));
         let mut out = Vec::new();
-        let script = format!("wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; say /place granite {} {} {} {}; say /give hand_axe 1; hold 0; wait 0.5; prospect {d}; strike {d}; wait 1.1; prospect {d}; wait 0.5; slots", at.face, at.pos.x, at.pos.y, at.pos.z);
+        let script = format!("wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; say /place granite {} {} {} {}; say /give flint_pick 1; hold 0; wait 0.5; prospect {d}; strike {d}; wait 1.1; prospect {d}; wait 0.5; slots", at.face, at.pos.x, at.pos.y, at.pos.z);
         bot.run(parse_script(&script).unwrap(), None, |l| out.push(l));
         let heard: Vec<&String> = out.iter().filter(|l| l.contains("\"prospect\"")).collect();
         assert_eq!(heard.len(), 2, "{out:?}");
         assert!(heard.iter().all(|l| l.contains("\"prospect\":[]")), "{out:?}");
-        let uses = ITEMS.get(ITEMS.named("hand axe").unwrap()).unwrap().tool.as_ref().unwrap().uses;
-        assert!(out.last().unwrap().contains(&format!("[0,\"hand axe\",1,{}]", uses - 2)), "{out:?}");
+        let uses = ITEMS.get(ITEMS.named("flint pick").unwrap()).unwrap().tool.as_ref().unwrap().uses;
+        assert!(out.last().unwrap().contains(&format!("[0,\"flint pick\",1,{}]", uses - 2)), "{out:?}");
     }
 
     /// Following the bearing (ADR 0242): a lead lump lies 20 m east of the spawn and 5 m down; a bot with a

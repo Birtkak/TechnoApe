@@ -866,9 +866,10 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     let fs = fires();
     assert!(fs.len() == RECIPES.furnaces.len() && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
     let mut s = Shown::default();
-    // the metals melt in a crucible in a fire (ADR 0324): copper at 1085, tin at 232 alike
+    // the metals melt in a crucible in a fire (ADR 0324): copper at 1085, tin at 232 alike; copper's nine nuggets
+    // also make an ingot at the bench (ADR 0326)
     s.show(id("copper ingot"), false);
-    assert_eq!(s.cats(), [Cat::Crucible]);
+    assert_eq!(s.cats(), [Cat::Bench, Cat::Crucible]);
     s.show(id("tin ingot"), false);
     assert_eq!(s.cats(), [Cat::Crucible]);
     // iron at 1400: the bloomery's alone; charcoal at 400: a campfire's
@@ -924,10 +925,12 @@ fn a_categorys_catalysts_are_its_stations_and_a_stations_uses_are_all_of_it() {
 fn the_windows_rows_scroll_and_turn_pages_within_the_cards() {
     let id = |n: &str| ITEMS.named(n).unwrap();
     let mut s = Shown::default();
-    s.show(id("copper ingot"), false);
+    // copper's uses in a crucible: the casts and bronze (its bench and hand rows are tabs of their own)
+    s.show(id("copper ingot"), true);
+    s.cat = s.cats().iter().position(|c| *c == Cat::Crucible).unwrap();
     let rows = s.rows();
     let n = rows.len();
-    assert!(n >= 4, "copper's melts: {n}");
+    assert!(n >= 4, "copper's crucible uses: {n}");
     s.scroll(-1, 2);
     assert_eq!(s.row, 0, "not above the first");
     s.scroll(100, 2);
@@ -2648,8 +2651,8 @@ fn a_slot_shows_a_block_as_the_world_does() {
     // ADR 0114 second round: a cutout block is a cube in the world, so its cube (hud::cube leaves its holes open)
     assert_eq!(look(leaves.id, Some(leaves), &none), Look::Cube, "a cutout block: its cube, holes and all");
     assert_eq!(look(granite.id, Some(granite), &none), Look::Cube, "a solid block keeps its cube");
-    let axe = ITEMS.named("hand axe").unwrap();
-    assert_eq!(look(axe, None, &|n| n == "hand axe"), Look::Model("hand axe"));
+    let axe = ITEMS.named("flint axe").unwrap();
+    assert_eq!(look(axe, None, &|n| n == "flint axe"), Look::Model("flint axe"));
     assert_eq!(look(axe, None, &none), Look::Cube, "no picture yet: the cube of its look");
 }
 
@@ -2887,12 +2890,12 @@ fn tip_place(b: [f32; 4], w: f32, h: f32, panel: [f32; 4]) -> (f32, f32) {
 
 #[test]
 fn a_tooltip_says_a_tools_uses_and_what_a_pack_opens() {
-    let axe = ITEMS.named("hand axe").unwrap();
+    let axe = ITEMS.named("flint axe").unwrap();
     let pack = ITEMS.named("frame pack").unwrap();
     let granite = ITEMS.named("granite").unwrap();
-    assert_eq!(tip(Holder::Ape, Stack { payload: 6, ..Stack::new(axe, 1) }).as_deref(), Some("Uses left: 34 / 40"));
+    assert_eq!(tip(Holder::Ape, Stack { payload: 6, ..Stack::new(axe, 1) }).as_deref(), Some("Uses left: 94 / 100"));
     assert_eq!(wear_colour(Stack { payload: 6, ..Stack::new(axe, 1) }).map(|c| c[1]), Some(0.9), "most left: green");
-    assert_eq!(wear_colour(Stack { payload: 36, ..Stack::new(axe, 1) }).map(|c| c[0]), Some(1.0), "4 of 40: red");
+    assert_eq!(wear_colour(Stack { payload: 96, ..Stack::new(axe, 1) }).map(|c| c[0]), Some(1.0), "4 of 100: red");
     assert!(wear_colour(Stack::new(granite, 1)).is_none());
     assert!(glow_colour(300.0)[1] < glow_colour(1000.0)[1] && glow_colour(2000.0)[2] > 0.8);
     assert_eq!(tip(Holder::Ape, Stack::new(pack, 1)).as_deref(), Some("Worn: +27 slots"));
@@ -2902,7 +2905,7 @@ fn a_tooltip_says_a_tools_uses_and_what_a_pack_opens() {
     let water = ITEMS.named("water bucket").unwrap();
     assert_eq!(tip(Holder::Ape, Stack { payload: (engine::liquid::U / 4) as u64, ..Stack::new(water, 1) }).as_deref(), Some("Holds 250 / 1000 mB"));
     // the item list's and the recipe window's (JEI's) say a tool's uses too (bugs/2026-11-30_20-19-30), and no stack
-    assert_eq!(tip(Holder::Ground, Stack::new(axe, 1)).as_deref(), Some("Lasts 40 uses"));
+    assert_eq!(tip(Holder::Ground, Stack::new(axe, 1)).as_deref(), Some("Lasts 100 uses"));
     assert_eq!(tip(Holder::Ground, Stack::new(granite, 1)), None);
 }
 
@@ -3007,7 +3010,8 @@ use hud::CYAN;
 fn an_item_shows_every_recipe_and_every_use() {
     let id = |n: &str| ITEMS.named(n).unwrap();
     let ingot = recipes_of(id("copper ingot"));
-    assert!(ingot.len() >= 4 && ingot.iter().all(|c| matches!(c, Card::Work(_))), "copper's four melts: {ingot:?}");
+    let made = |c: &&Card| matches!(c, Card::Craft(k) if RECIPES.rows[*k].name == "copper ingot from nuggets");
+    assert!(ingot.iter().filter(made).count() == 1 && ingot.iter().filter(|c| matches!(c, Card::Work(_))).count() >= 3, "copper's bench and melts: {ingot:?}");
     let pick = recipes_of(id("copper pick"));
     assert!(matches!(pick[..], [Card::Craft(k)] if RECIPES.rows[k].name == "copper pick"), "{pick:?}");
     let uses = uses_of(id("copper ingot"));

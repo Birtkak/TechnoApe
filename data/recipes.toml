@@ -15,13 +15,6 @@ grid = ["FF", "LL"]
 key = { F = "flint", L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log"] }
 out = ["workbench", 1]
 
-# The hand axe (ADR 0288, was knapped on rock): a flint over the loose stone that shapes it, by hand.
-[[recipe]]
-name = "hand axe"
-grid = ["F", "L"]
-key = { F = "flint", L = "loose stone" }
-out = ["hand axe", 1]
-
 # Hafted flint tools (ADR 0213): flint bound (R, plant fibre) on a stick at the workbench; the knife by hand.
 [[recipe]]
 name = "flint pick"

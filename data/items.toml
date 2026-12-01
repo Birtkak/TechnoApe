@@ -52,39 +52,23 @@ name = "flint"
 mass = 1.0
 stack = 16
 look = "slate"
-tip = ["A hard stone that breaks to a sharp edge", "yellow: Over a loose stone in the grid it makes a hand axe"]
+tip = ["A hard stone that breaks to a sharp edge", "yellow: Bound on a stick at the workbench it makes the flint tools"]
 
-# Tools (ADR 0110, items.md "Tools"): `tool` is the kind (axe, pick, shovel, hammer, knife, or "any": counts as
-# every kind) and `head` its material, a [[material]] row whose numbers it digs by: `speed` (dig time is
+# Tools (ADR 0110, items.md "Tools"): `tool` is the kind (axe, pick, shovel, hammer, knife, saw, fire or hoe;
+# a tool digs faster only the blocks that name its kind) and `head` its material, a [[material]] row whose numbers it digs by: `speed` (dig time is
 # hardness / speed on a block whose `tool` is its kind; else the bare-hand time), `grade` (1 stone, 2 copper and
 # bronze, 3 iron, 4 steel: it takes a block that is not loose of at most that grade) and `uses` (digs; a dig
 # costs one, at none it is gone and leaves its `leaves`, or nothing). A tool stacks by one. Copper's hafted
 # tools are at the end of the file.
-[[material]]
-name = "flint"
-speed = 2.0
-grade = 1
-uses = 40
-# `prospect`: how far a prospecting strike with a tool of it hears ore, metres (ADR 0138;
-# 0 or left out: it does not prospect; at most 64). The place button with a pick or an every-kind tool on rock.
-prospect = 16
-
-# The first tool: a flint shaped with a loose stone, by hand in the grid (ADR 0288; was knapped on rock, ADR 0110),
-# unhafted, so every kind at once, slow and soon worn. It weighs what made it.
-[[item]]
-name = "hand axe"
-stack = 1
-look = "slate"
-tool = "any"
-head = "flint"
-
-# Hafted flint (ADR 0213): a knapped flint bound to a stick with plant fibre at the workbench, one kind each,
-# faster and longer lived than the hand axe; a worn one leaves its stick.
+# Hafted flint (ADR 0213): a flint bound to a stick with plant fibre at the workbench, one kind each; a worn
+# one leaves its stick. The first tools (the hand axe, every kind at once, is gone: ADR 0331).
 [[material]]
 name = "hafted flint"
 speed = 3.0
 grade = 1
 uses = 100
+# `prospect`: how far a prospecting strike with a tool of it hears ore, metres (ADR 0138;
+# 0 or left out: it does not prospect; at most 64). The place button with a pick or a hammer on rock.
 prospect = 16
 
 [[item]]
