@@ -659,7 +659,7 @@ impl Body {
             let rock = self.rock_at(face, i, j, d);
             return ([ROCKS.at(rock, (h - 0.5) as f32, row.ground[2]), ROCKS.at(rock, (h - 2.0) as f32, row.ground[2]), row.ground[2]], biome);
         }
-        // the heights' crags are bare rock (ADR 0323)
+        // the heights' crags are bare rock (ADR 0327)
         if biome == life::ALPINE && b.map.slope(face, mx, my) as f64 > ALPINE_CRAG {
             let rock = self.rock_at(face, i, j, d);
             return ([ROCKS.at(rock, (h - 0.5) as f32, row.ground[2]), ROCKS.at(rock, (h - 2.0) as f32, row.ground[2]), row.ground[2]], biome);

@@ -42,7 +42,7 @@ pub const SEA_DEPTH: f64 = 4.0;
 /// is bare rock under any water: past sediment's angle of repose, about 35 degrees, nothing settles.
 pub const BED_STEEP: f64 = 0.7;
 /// Dry alpine ground steeper than this on the map (rise over run, about 50 degrees: the steepest quarter of the
-/// heights on the 4 km planet) is the province's bare rock: crags (ADR 0323).
+/// heights on the 4 km planet) is the province's bare rock: crags (ADR 0327).
 pub const ALPINE_CRAG: f64 = 1.2;
 /// A river falling this much a metre or more runs fast enough to leave gravel; under BED_SLOW it drops clay,
 /// as it does BED_DEEP_RIVER metres down.
@@ -221,7 +221,7 @@ pub const WIDE_RIVERS: u8 = 27;
 /// steps and the gentle rise as wide as the planet (map version 19; the same land up to 4 km). A world of generation 27
 /// plays on a map of version 18.
 pub const SCALED_LAND: u8 = 28;
-/// The generation of the island chains (ADR 0324): hotspot islands in the open ocean (map version 20). A world of
+/// The generation of the island chains (ADR 0328): hotspot islands in the open ocean (map version 20). A world of
 /// generation 28 plays on a map of version 19.
 pub const ISLES: u8 = 29;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the

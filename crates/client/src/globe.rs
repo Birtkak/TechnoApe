@@ -69,7 +69,7 @@ fn texel_geo(x: usize, y: usize, (w, h): (usize, usize)) -> (f64, f64) {
 }
 
 /// Luna's kinds (`bake::luna`, HIGHLAND .. SHADOW) in the picture's colours: pale highlands, dark maria.
-/// (by `luna::slot`: the first seven, then the later four, ADR 0326: dark mantle, swirl, impact melt, basin floor)
+/// (by `luna::slot`: the first seven, then the later four, ADR 0330: dark mantle, swirl, impact melt, basin floor)
 const LUNA: [[u8; 3]; 11] = [[168, 166, 160], [82, 82, 88], [214, 212, 204], [118, 118, 124], [150, 120, 96], [160, 140, 110], [40, 40, 52], [52, 48, 50], [200, 200, 196], [96, 92, 96], [128, 124, 120]];
 /// The giant's icy moon's kinds (`bake::icy`, PLAIN .. FROST): dark plains, bright fresh ice, pale palimpsests, frost.
 const ICY: [[u8; 3]; 4] = [[78, 70, 62], [196, 214, 230], [150, 140, 130], [228, 226, 224]];
@@ -99,7 +99,7 @@ pub fn image(map: &Map, zero: DVec3, size: (usize, usize), cap: f64) -> (Vec<u32
 
 /// `image` in a view mode (`Mode`): the same heights and relief, the colours of its field; `sky` the server's air
 /// columns (`weather::Sky::cur`) for the live modes. A data mode leaves the shading to the shader's light on the slopes.
-/// An alpine texel's colour from its height over the sea and its cell's slope, as the ground shows it (ADR 0323).
+/// An alpine texel's colour from its height over the sea and its cell's slope, as the ground shows it (ADR 0327).
 /// The zones' heights are the biome row's (`turf`, `snow_over`), blended over the 30 m their lines wander.
 fn alpine_rgb(z: f32, slope: f32) -> [f32; 3] {
     const TURF: [f32; 3] = [118.0, 148.0, 88.0];

@@ -34,7 +34,7 @@ impl Body {
         t.min((zs - DRY_ZONE).max(open().unwrap_or(f64::NEG_INFINITY)))
     }
     /// Whether column (i, j) of `face` lies in a wet biome (the marsh, a bog, a swamp, a mangrove or salt marsh, ADR
-    /// 0325: its ground is wet, its table stays at the bake's).
+    /// 0329: its ground is wet, its table stays at the bake's).
     fn wetland(&self, face: u8, i: i32, j: i32) -> bool {
         use crate::bake::life::{BOG, MANGROVE, SALT_MARSH, SWAMP, WETLAND};
         if self.baked.is_none() {

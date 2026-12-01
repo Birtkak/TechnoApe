@@ -429,7 +429,7 @@ top = "frost"
 band = "dark lag"
 rock = "ice"
 
-# Terra's later biomes (ADR 0325), after the other bodies' kinds: `bake::life::MORE` in order.
+# Terra's later biomes (ADR 0329), after the other bodies' kinds: `bake::life::MORE` in order.
 
 # a cold wetland: mud and sedge, a few stunted spruce
 [[biome]]
@@ -541,7 +541,7 @@ plants = [["reed", 0.15], ["shrub", 0.03]]
 clutter = [["pebbles", 1], ["flint", 2.1]]
 undergrowth = [["reeds", 30], ["short grass", 15]]
 
-# Luna's later kinds (ADR 0326), after Terra's later biomes: ids 47 to 50 (`luna::MORE`)
+# Luna's later kinds (ADR 0330), after Terra's later biomes: ids 47 to 50 (`luna::MORE`)
 # dark volcanic glass beads blown round a vent at a mare's edge
 [[biome]]
 name = "dark mantle"

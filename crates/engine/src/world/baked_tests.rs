@@ -2759,7 +2759,7 @@ fn the_far_canopy_lies_on_its_ground() {
     }
 }
 
-/// The heights in zones (ADR 0323): on dry alpine ground the top is turf low, scree over it and snow on the peaks,
+/// The heights in zones (ADR 0327): on dry alpine ground the top is turf low, scree over it and snow on the peaks,
 /// and where the map's ground is steeper than `ALPINE_CRAG` the province's bare rock; no one block covers it all.
 #[test]
 fn the_heights_are_turf_scree_snow_and_bare_crags() {

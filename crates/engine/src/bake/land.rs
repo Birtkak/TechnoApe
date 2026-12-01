@@ -86,11 +86,11 @@ pub struct Params {
     /// the 8 km planet 1200 m of blur raised the whole inland to one plateau over the alpine line). false: the maps
     /// before it (version 18 and older), 1200 m on every planet.
     pub rise_scaled: bool,
-    /// Volcanic island chains in the open ocean (ADR 0324, the developer: "a couple islands to break up big oceans"):
+    /// Volcanic island chains in the open ocean (ADR 0328, the developer: "a couple islands to break up big oceans"):
     /// `isle_chains` chains of hotspot islands, laid along their plate's motion where the ocean is wider than
     /// `isle_open` of the radius from any continent. false: the maps before them (version 19 and older).
     pub isles: bool,
-    /// The later biomes (ADR 0325, `life::LifeParams::more`): the wetland by heat, salt coasts, the in-between bands,
+    /// The later biomes (ADR 0329, `life::LifeParams::more`): the wetland by heat, salt coasts, the in-between bands,
     /// oases. false: the maps before them (version 19 and older).
     pub more_biomes: bool,
 }
@@ -126,7 +126,7 @@ impl Params {
     pub fn before_scaled() -> Params {
         Params { huge: (10.0, 24), rise_scaled: false, ..Params::before_isles() }
     }
-    /// The maps before the island chains (version 19, ADR 0324).
+    /// The maps before the island chains (version 19, ADR 0328).
     pub fn before_isles() -> Params {
         Params { isles: false, more_biomes: false, ..Params::default() }
     }
@@ -288,7 +288,7 @@ pub struct Tectonics {
     pub uplift: Vec<f32>,
     /// starting height, model metres
     pub h0: Vec<f32>,
-    /// the cells the island chains raise (`isles`, ADR 0324; empty without them): the sea's level counts them as the
+    /// the cells the island chains raise (`isles`, ADR 0328; empty without them): the sea's level counts them as the
     /// deep sea they were (`quantile_without`), so the islands take no coast from the continents
     pub isle: Vec<bool>,
 }
@@ -459,7 +459,7 @@ const ISLE_OPEN: f64 = 0.25;
 const ISLE_R: f64 = 0.1;
 const ISLE_STEP: (f64, f64) = (2.2, 3.4);
 
-/// Hotspot island chains (ADR 0324): 2 to 4 chains, each of 3 to 5 volcanic cones started at a random cell of the open
+/// Hotspot island chains (ADR 0328): 2 to 4 chains, each of 3 to 5 volcanic cones started at a random cell of the open
 /// ocean (`ISLE_OPEN`) and stepped along its plate's motion, each cone smaller than the last (older, sunk and worn, as
 /// Hawaii's chain); a cone stands over the sea from the start and keeps an uplift, so the erosion wears it into an
 /// island with its own rivers. A step that comes nearer a continent than half `ISLE_OPEN` ends the chain.
@@ -1234,7 +1234,7 @@ pub fn erosion(c: Crust, planet_n: u32, seed: u64, p: &Params) -> Bake {
     let d = drain(&gf, &h, sea);
     // with the island chains the land's scale is the continents' (a hotspot cone may stand higher than any range: it
     // would squash them), and land on oceanic crust over a quarter of the mountains' height eases under half of it
-    // (ADR 0324; the low land as it was, so a lake's level is one number on either crust)
+    // (ADR 0328; the low land as it was, so a lake's level is one number on either crust)
     let top = h.iter().enumerate().filter(|&(c, _)| !p.isles || continental[c]).fold(0f32, |a, (_, &v)| a.max(v - sea)).max(1e-3);
     let deep = h.iter().fold(0f32, |a, &v| a.max(sea - v)).max(1e-3);
     let scale = (p.mountain_m / top, p.sea_depth_m / deep);
@@ -1596,7 +1596,7 @@ mod tests {
         assert!((new.3 - old.3).abs() < 0.02, "the land's share {} against {}", new.3, old.3);
     }
 
-    /// The island chains (ADR 0324): land stands on oceanic crust, far out from every continent, in several islands of
+    /// The island chains (ADR 0328): land stands on oceanic crust, far out from every continent, in several islands of
     /// their own; before them none stood there, and the continents' land and its median height are as before within a
     /// few per cent.
     #[test]

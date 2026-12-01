@@ -86,8 +86,8 @@ use std::sync::{Arc, LazyLock, Mutex, Weak};
 /// (ADR 0295, `rivers::WIDE`): a world of generation 26 plays on a 17 (`Map::bake_v17`); 19 bakes the 8 km planet's
 /// land scaled with it, 48 fine erosion steps and the gentle rise as wide as the planet (ADR 0320,
 /// `land::Params::rise_scaled`; the layout of 18, the same land up to 4 km): a world of generation 27 plays on an 18
-/// (`Map::bake_v18`); 20 raises hotspot island chains in the open ocean (ADR 0324, `land::Params::isles`): a world of
-/// generation 28 plays on a 19 (`Map::bake_v19`); 20 also lays ten later biomes (ADR 0325, `life::MORE`).
+/// (`Map::bake_v18`); 20 raises hotspot island chains in the open ocean (ADR 0328, `land::Params::isles`): a world of
+/// generation 28 plays on a 19 (`Map::bake_v19`); 20 also lays ten later biomes (ADR 0329, `life::MORE`).
 pub const VERSION: u32 = 20;
 
 /// How far in longitude from the +y meridian the spawn may lie, radians (about 26 degrees: 9 am at world
@@ -188,7 +188,7 @@ impl Map {
         m.finish(&m.to_bytes());
         m
     }
-    /// The bake of version 19, before the island chains (ADR 0324): the map of the worlds of generation 28.
+    /// The bake of version 19, before the island chains (ADR 0328): the map of the worlds of generation 28.
     pub fn bake_v19(seed: i32, n: i32) -> Map {
         let mut m = run_with(&Stage::TERRA, seed, n, &land::Params::before_isles(), crate::world::year_of(n, crate::world::REAL));
         m.version = 19;
@@ -1211,7 +1211,7 @@ mod tests {
         assert_eq!(luna::for_hash(seed, 64, l).map(|m| (m.version, m.hash)), Some((luna::VERSION, l)), "Luna's");
         gone();
         let _ = std::fs::remove_file(file_v(seed, 64, luna::VERSION));
-        // her map before the later kinds (ADR 0326), which a save of an older world names, is baked again by its hash
+        // her map before the later kinds (ADR 0330), which a save of an older world names, is baked again by its hash
         let old = luna::bake_v102(seed, 64).hash;
         assert_ne!(old, l);
         LOADED.lock().unwrap().remove(&(seed, 64, luna::BEFORE_MORE));

@@ -20,7 +20,7 @@ use std::f64::consts::TAU;
 use std::sync::Arc;
 
 /// Changes whenever this bake makes other ground or bytes: 100 + Luna's own version (102: the map gained W4's
-/// empty rock field; 103: her later kinds, ADR 0326, `MORE`).
+/// empty rock field; 103: her later kinds, ADR 0330, `MORE`).
 pub const VERSION: u32 = 103;
 /// Her map before the later kinds: the worlds before generation 29 (`world::ISLES`) keep it (`get_at`).
 pub const BEFORE_MORE: u32 = 102;
@@ -39,7 +39,7 @@ pub const METAL: u8 = 19;
 pub const KREEP: u8 = 20;
 pub const SHADOW: u8 = 21;
 pub const KINDS: [&str; 7] = ["highland", "mare", "fresh highland", "fresh mare", "metal crater", "kreep", "polar shadow"];
-/// Her later kinds (ADR 0326), rows of `data/biomes.toml` after Terra's later biomes (`life::SALT_MARSH`): dark
+/// Her later kinds (ADR 0330), rows of `data/biomes.toml` after Terra's later biomes (`life::SALT_MARSH`): dark
 /// volcanic glass round the vents at the maria's edges, a bright swirl on a mare, the smooth melt on a large young
 /// crater's floor, and the darker floor of an old basin no lava filled.
 pub const DARK_MANTLE: u8 = 47;
@@ -328,7 +328,7 @@ fn run_more(stages: &[super::Stage], seed: i32, n: i32, high: f64, more: bool) -
     w.finish()
 }
 
-/// Her later kinds (ADR 0326) laid over the kinds her stages left, from her craters: melt on a large young crater's
+/// Her later kinds (ADR 0330) laid over the kinds her stages left, from her craters: melt on a large young crater's
 /// floor, the floor of a basin no lava filled, dark mantle round vents at a mare's edge, one swirl on the widest mare.
 /// Its own draws, so her heights, her tubes and every older kind stay as they were.
 fn more_kinds(w: &mut Work) {
@@ -779,7 +779,7 @@ mod tests {
         assert!(st.area[slot(MARE)] > 0.0 && tiny.biome.contains(&MARE), "a tiny Luna's maria");
     }
 
-    /// Her later kinds (ADR 0326) each lie on her map of version 103, on the ground of the kinds they take over, and
+    /// Her later kinds (ADR 0330) each lie on her map of version 103, on the ground of the kinds they take over, and
     /// change nothing else: her heights, her tubes, and the map of version 102 (the worlds before generation 29).
     #[test]
     fn her_later_kinds_lie_where_their_craters_put_them() {

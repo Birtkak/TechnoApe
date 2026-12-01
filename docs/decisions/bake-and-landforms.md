@@ -63,7 +63,7 @@ map by hash. A map is kept in the file of its own version, in the bytes of its o
 | 17 | the layout of 15; the 8 km planet and larger ones on 10 m cells with 24 fine erosion steps (generation 26) | 0293 |
 | 18 | the bake of 17; its rivers widen with what they drain (`rivers::WIDE`, generation 27) | 0295 |
 | 19 | the layout of 18; the 8 km planet's land scaled with it: 48 fine erosion steps, the gentle rise as wide as the planet (generation 28) | 0320 |
-| 20 | the layout of 19; hotspot island chains in the open ocean (`land::Params::isles`), ten later biomes (`land::Params::more_biomes`, ids 37 to 46) (generation 29) | 0324, 0325 |
+| 20 | the layout of 19; hotspot island chains in the open ocean (`land::Params::isles`), ten later biomes (`land::Params::more_biomes`, ids 37 to 46) (generation 29) | 0328, 0329 |
 
 - Luna's maps count from 101 (now `luna::VERSION` 102: the `rock` field is empty on Luna; a 101 file is baked again)
   [0070]. A planet's crust's maps count from 201 (`mars::VERSION` 201, Luna's layout: the map, then the tubes) [0167].
@@ -369,7 +369,7 @@ show), so the client's drawing of stored lava far from the spawn wants a look by
   | savanna | straw grass / dirt | flat-topped acacias far apart, shrubs |
   | rain forest | deep green grass / dirt | dense jungle trees 12-16 m, undergrowth |
   | wetland | mud, dark marsh grass patches / clay | reeds, shrubs |
-  | alpine | turf under 190 m, gravel over it, stone patches, snow over 235 m, bare rock on crags (0323) / stone | none |
+  | alpine | turf under 190 m, gravel over it, stone patches, snow over 235 m, bare rock on crags (0327) / stone | none |
   | beach, shelf | sand / sand | none |
   | deep sea | mud / clay | none |
   | warm reef | sand, coral patches / sand | none |
@@ -734,7 +734,7 @@ show), so the client's drawing of stored lava far from the spawn wants a look by
   a `shortcut:`); a ragged shoreline of the maria would come from more crust noise at the basins' rims; the ambient term
   and the metal glint are not raised with the moon gain.
 
-### Her later kinds: dark mantle, swirl, impact melt, basin floor [0326, 2026-12-01]
+### Her later kinds: dark mantle, swirl, impact melt, basin floor [0330, 2026-12-01]
 The developer: "also update/add Luna biomes". Her seven kinds were the highland, the mare, their fresh rays, the metal
 crater, KREEP and the polar shadow: the real Moon shows four more. On her map of version 103 (`luna::more_kinds`, laid last
 from the craters her `impacts` stamped, by its own draws so her heights, tubes and older kinds are unchanged; ids 47 to 50
@@ -876,7 +876,7 @@ Replaces: 0292's 24 fine erosion steps (the 10 m cells of 0293 stay).
 
 ## Islands
 
-### Hotspot island chains in the open ocean [0324, 2026-12-01]
+### Hotspot island chains in the open ocean [0328, 2026-12-01]
 The developer: "have planets also have a couple islands to break up big oceans". The plates' arcs where oceans meet
 stay under the sea and the 3 to 7 hotspots lift only land, so a wide ocean was empty. Now, in the tectonics stage
 (`land::isles`), 2 to 4 chains each of 3 to 5 volcanic cones start at random cells of the open ocean (over
@@ -899,7 +899,7 @@ quarter could take two levels (review); none seen, decide the cap by lake if one
 
 ## The later biomes
 
-### Ten biomes between the heat and water bands [0325, 2026-12-01]
+### Ten biomes between the heat and water bands [0329, 2026-12-01]
 The developer, asked which biomes would smooth the steps of the heat and water systems ("like swamps"), chose all four
 groups offered. One wetland stood from -7 C to the tropics, the cold band jumped from desert to grassland, the warm
 from savanna to rain forest, and dry land by a river was as dry as any. On a map of version 20 (`life::LifeParams::more`,
@@ -920,7 +920,7 @@ Left for later: their own blocks (peat, moss, salt-crusted mud) and plants (a ma
 
 ## The heights' ground
 
-### Turf, scree, snow and crags on the heights [0323, 2026-12-01]
+### Turf, scree, snow and crags on the heights [0327, 2026-12-01]
 The developer: "make alpine look a bit better", on the map and in the world. Over the tree line (150 m) all of it was
 snow (`snow_over` 100 m, under the line), speckled with stone patches: one white blanket. Now by height and slope:
 under 190 m over the sea the top is alpine turf (tundra grass, `turf` on a biome row), over it gravel scree, from 235 m

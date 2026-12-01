@@ -696,14 +696,14 @@ mod tests {
         let r = &*ROWS;
         use crate::bake::mars;
         assert_eq!(r.biomes.len(), 15 + crate::bake::luna::KINDS.len() + mars::KINDS.len() + crate::bake::icy::KINDS.len() + life::MORE.len() + crate::bake::luna::MORE.len(), "Terra's 15, then Luna's kinds, then Mars's, then the icy moon's, then Terra's later ones, then Luna's");
-        // Luna's later kinds (ADR 0326) after Terra's later biomes: nothing of Terra's life
+        // Luna's later kinds (ADR 0330) after Terra's later biomes: nothing of Terra's life
         assert_eq!(crate::bake::luna::DARK_MANTLE as usize, life::ALL_BIOMES);
         for (k, name) in crate::bake::luna::MORE.iter().enumerate() {
             let row = &r.biomes[crate::bake::luna::DARK_MANTLE as usize + k];
             assert_eq!(&row.name, name);
             assert!(row.plants.is_empty() && row.clutter.is_empty() && row.patches.is_empty(), "{name}: nothing of Terra's life");
         }
-        // Terra's later biomes (ADR 0325) from `life::BOG`, after the icy moon's: each with its plants or undergrowth
+        // Terra's later biomes (ADR 0329) from `life::BOG`, after the icy moon's: each with its plants or undergrowth
         assert_eq!(life::BOG as usize, crate::bake::icy::FROST as usize + 1);
         for (k, (name, _)) in life::MORE.iter().enumerate() {
             let row = &r.biomes[life::BOG as usize + k];
@@ -752,7 +752,7 @@ mod tests {
         assert_eq!(b(life::DESERT).ground, [BLOCKS.id("sand"), BLOCKS.id("sand"), BLOCKS.id("stone")]);
         assert_eq!(b(life::TEMPERATE_FOREST).ground[0], BLOCKS.id("grass"));
         assert!(b(life::ICE).plants.is_empty() && b(life::ALPINE).plants.is_empty(), "no plants on ice or the heights");
-        // the heights in zones (ADR 0323): turf low, scree over it, snow on the peaks; a stone patch at any height
+        // the heights in zones (ADR 0327): turf low, scree over it, snow on the peaks; a stone patch at any height
         assert_eq!(b(life::ALPINE).top(0.9, 280.0), BLOCKS.id("snow"), "snow on the peaks");
         assert_eq!(b(life::ALPINE).top(0.9, 210.0), BLOCKS.id("gravel"), "scree under the snow");
         assert_eq!(b(life::ALPINE).top(0.9, 160.0), BLOCKS.id("tundra grass"), "turf on the lower heights");

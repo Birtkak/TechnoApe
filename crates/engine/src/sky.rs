@@ -345,13 +345,13 @@ pub fn temperature(mean: f64, swing: f64, lat: f64, decl: f64, hour: f64) -> f64
 /// (`bake::life::LifeParams`' bounds) and a swing by how dry and how wet it is, in the bake's order ICE .. REEF.
 /// shortcut: the baked map keeps the biome, not the climate it came from; when `bake::Map` keeps `life::Life`'s
 /// `temp` and `swing` per cell (a bake format change), the F3 overlay reads those instead.
-/// `biome_climate` reads it; ADR 0325's later biomes come from maps that keep their climate, so they take a neighbour's.
+/// `biome_climate` reads it; ADR 0329's later biomes come from maps that keep their climate, so they take a neighbour's.
 pub const BIOME_CLIMATE: [(f64, f64); 15] = [
     (-20.0, 6.0), (-10.0, 8.0), (0.0, 8.0), (10.0, 8.0), (12.0, 10.0), (18.0, 14.0), (24.0, 18.0), (24.0, 12.0),
     (26.0, 6.0), (12.0, 6.0), (-3.0, 10.0), (18.0, 6.0), (15.0, 2.0), (8.0, 1.0), (26.0, 2.0),
 ];
 
-/// `BIOME_CLIMATE` of any biome: a later one (ADR 0325) the band it lies in, another body's kind a temperate one.
+/// `BIOME_CLIMATE` of any biome: a later one (ADR 0329) the band it lies in, another body's kind a temperate one.
 pub fn biome_climate(b: u8) -> (f64, f64) {
     use crate::bake::life::*;
     match b {

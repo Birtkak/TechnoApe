@@ -23,7 +23,7 @@ pub const SHELF: u8 = 12;
 pub const DEEP: u8 = 13;
 pub const REEF: u8 = 14;
 pub const LAND_BIOMES: u8 = 12;
-/// Terra's later biomes (ADR 0325), after Luna's, Mars's and the icy moon's kinds (15 to 36): the wetland by its
+/// Terra's later biomes (ADR 0329), after Luna's, Mars's and the icy moon's kinds (15 to 36): the wetland by its
 /// heat (bog, swamp; the old wetland is the temperate marsh), warm and temperate salt coasts, the rain's and the
 /// heat's in-between bands, and the green along rivers through dry land. All are land.
 pub const BOG: u8 = 37;
@@ -154,7 +154,7 @@ pub struct LifeParams {
     pub shelf_m: f32,
     pub reef_t: f32,
     pub reef_m: f32,
-    /// the later biomes (ADR 0325): wetland by heat, salt coasts, the in-between bands, oases; false: the maps
+    /// the later biomes (ADR 0329): wetland by heat, salt coasts, the in-between bands, oases; false: the maps
     /// before them (version 19 and older), the 15 of before
     pub more: bool,
     /// a salt coast lies within this many metres of the sea; montane forest this many metres under `alpine_m`; an
@@ -642,7 +642,7 @@ pub fn shares(b: &Bake, l: &Life) -> [f64; ALL_BIOMES] {
     a
 }
 
-/// The land biome of a cell over the ice's line by ADR 0325's table: the heights, then the coast (a salt marsh or
+/// The land biome of a cell over the ice's line by ADR 0329's table: the heights, then the coast (a salt marsh or
 /// mangrove where it is low, flat and sheltered: by a river's mouth or wet; else a beach on sand), then wet ground by its heat (bog, marsh, swamp), then
 /// Whittaker's table by heat and rain with the bands between (steppe, forest tundra, temperate rain forest, dry
 /// forest), montane forest under the tree line, and an oasis where a dry biome lies by a river. `tt` the jittered
@@ -697,7 +697,7 @@ fn more_biome(p: &LifeParams, tt: f32, rr: f32, h: f32, sl: f32, soil: u8, wet: 
 mod more_tests {
     use super::*;
 
-    /// ADR 0325's table: each later biome where its heat and water put it, and the old ones keep their places.
+    /// ADR 0329's table: each later biome where its heat and water put it, and the old ones keep their places.
     #[test]
     fn the_later_biomes_lie_where_their_heat_and_water_put_them() {
         let p = LifeParams { alpine_m: 150.0, ..LifeParams::default() };
