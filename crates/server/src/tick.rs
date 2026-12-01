@@ -515,8 +515,11 @@ impl Server {
         lap.mark("deaths");
         self.burn(&mut changed);
         // meteorites that strike this tick (ADR 0230): the crater's edits are the tick's, its ejecta bodies
-        let due: Vec<_> = self.meteors.iter().filter(|m| m.3 <= self.tick).cloned().collect();
-        self.meteors.retain(|m| m.3 > self.tick);
+        // (one whose crater is still being dug on its worker strikes once it is, never waiting on it: ADR 0336)
+        let digging = |hit: &engine::world::Block| self.digs.iter().any(|d| d.0 == *hit && !d.1.is_finished());
+        let ready = |m: &(engine::world::Block, glam::DVec3, engine::impact::Strike, u64)| m.3 <= self.tick && !digging(&m.0);
+        let due: Vec<_> = self.meteors.iter().filter(|m| ready(m)).cloned().collect();
+        self.meteors.retain(|m| !ready(m));
         for (hit, dir, s, _) in due {
             self.meteor_strike(hit, dir, &s);
         }

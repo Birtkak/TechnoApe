@@ -13,6 +13,7 @@
 use crate::blocks::{AIR, BLOCKS};
 use crate::world::{fold, Block, World};
 use glam::{DVec3, IVec3};
+use rayon::prelude::*;
 use std::collections::HashSet;
 
 /// A strike: the impactor's diameter (m), speed (m/s) and angle over the horizon (degrees).
@@ -152,10 +153,11 @@ impl Crater {
     /// the rim out (ejecta landing further later). For a crater applied over ticks.
     pub fn in_order(&mut self, world: &World, hit: Block) {
         let p = world.block_centre(hit);
-        let key = |e: &(Block, u16)| (world.block_centre(e.0) - p).length_squared();
+        // (a distance is never negative, so its bits order as it does; each cell's worked out once, ADR 0336)
+        let key = |e: &(Block, u16)| (world.block_centre(e.0) - p).length_squared().to_bits();
         let (bowl, blanket) = self.edits.split_at_mut(self.bowl);
-        bowl.sort_by(|a, b| key(a).total_cmp(&key(b)));
-        blanket.sort_by(|a, b| key(a).total_cmp(&key(b)));
+        bowl.par_sort_by_cached_key(key);
+        blanket.par_sort_by_cached_key(key);
     }
 }
 
@@ -229,19 +231,22 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
     };
     // columns are 0.7 to 1 m wide (ADR 0033)
     let reach = |r: f64| (r / 0.6).ceil() as i32 + 2;
-    let mut seen = HashSet::new();
-    // the ground dug (cell, block, height over the hit, distance from the axis), and what stood over it
+    // the ground dug (cell, block, height over the hit, distance from the axis), and what stood over it, a column
+    // at a time on every core (ADR 0336), each column once (past a cube's corner two offsets fold onto one)
     let mut solid: Vec<(Block, u16, f64, f64)> = Vec::new();
     let mut standing: Vec<u16> = Vec::new();
     let mut edits: Vec<(Block, u16)> = Vec::new();
     let k = reach(radius);
-    for di in -k..=k {
-        for dj in -k..=k {
-            let (face, i, j) = column(di, dj);
+    let mut seen = HashSet::new();
+    let bowl_cols: Vec<(u8, i32, i32)> = (-k..=k).flat_map(|di| (-k..=k).map(move |dj| (di, dj))).map(|(di, dj)| column(di, dj)).filter(|c| seen.insert(*c)).collect();
+    let per: Vec<_> = bowl_cols
+        .par_iter()
+        .map(|&(face, i, j)| {
+            let (mut solid, mut standing, mut edits) = (Vec::new(), Vec::new(), Vec::new());
             let at = |z: i32| Block { body: hit.body, face, pos: IVec3::new(i, j, z) };
             // (a column whose axis distance at the hit's layer is a cell past the radius holds none of the bowl)
             if place(world.block_centre(at(hit.pos.z))).1 >= radius + 1.0 {
-                continue;
+                return (solid, standing, edits);
             }
             let top = ground(face, i, j);
             // the bowl from the ground down to its floor, then what stands over the ground up to `clear`
@@ -252,9 +257,6 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
                 let (h, r) = place(world.block_centre(b));
                 if r >= radius || (!above && h <= -depth * (1.0 - (r / radius).powi(2))) || h > clear {
                     return None;
-                }
-                if !seen.insert(b) {
-                    return Some(false);
                 }
                 let m = world.block(b);
                 if m == AIR {
@@ -281,7 +283,13 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
                 }
                 z += 1;
             }
-        }
+            (solid, standing, edits)
+        })
+        .collect();
+    for (a, b, c) in per {
+        solid.extend(a);
+        standing.extend(b);
+        edits.extend(c);
     }
     let dug = solid.len() + standing.len();
     // the impactor's own matter (a sphere of its size, a block at least) in the deepest cells near the axis
@@ -290,7 +298,7 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
     let iron_gone = shock(s) >= IRON_VAPOUR;
     let impactor = if iron_gone { 0 } else { ((std::f64::consts::PI / 6.0 * s.size.powi(3)).round() as usize).max(1) };
     let mut floor: Vec<usize> = (0..solid.len()).collect();
-    floor.sort_by(|&a, &b| (solid[a].2 + solid[a].3).total_cmp(&(solid[b].2 + solid[b].3)));
+    floor.par_sort_by(|&a, &b| (solid[a].2 + solid[a].3).total_cmp(&(solid[b].2 + solid[b].3)));
     let floor_cells: HashSet<Block> = floor.iter().take(impactor).map(|&k| solid[k].0).collect();
     for e in edits.iter_mut() {
         if floor_cells.contains(&e.0) {
@@ -322,7 +330,7 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
     });
     let gassed = gas.len();
     // what lay highest flies furthest: shallow first, then outward
-    solid.sort_by(|a, b| b.2.total_cmp(&a.2).then(b.3.total_cmp(&a.3)).then(key(a.0).cmp(&key(b.0))));
+    solid.par_sort_by(|a, b| b.2.total_cmp(&a.2).then(b.3.total_cmp(&a.3)).then(key(a.0).cmp(&key(b.0))));
     // a share of the ground thrown as bodies, picked evenly through the layers
     let every = (solid.len() / THROWN).max(1);
     let mut thrown = Vec::new();
@@ -375,9 +383,11 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
     debug_assert!(!cols.is_empty());
     let weight: Vec<f64> = cols.iter().map(|c| (radius / c.1).powi(3)).collect();
     let (on_ground, buried) = (share(&weight, lay.len()), share(&weight, standing.len()));
-    let (mut next, mut under) = (lay.into_iter(), standing.into_iter());
-    let mut laid = 0;
-    for (c, &((face, i, j), _)) in cols.iter().enumerate() {
+    // where each column's share starts in what lay and what stood, so the columns are built on every core
+    let starts = |n: &[usize]| n.iter().scan(0, |a, &x| { let s = *a; *a += x; Some(s) }).collect::<Vec<usize>>();
+    let (from_lay, from_under) = (starts(&on_ground), starts(&buried));
+    let per: Vec<(Vec<(Block, u16)>, usize)> = cols.par_iter().enumerate().map(|(c, &((face, i, j), _))| {
+        let mut edits = Vec::new();
         // what stood here is flattened and lies under the blanket, with the bowl's trees allotted here, then the
         // ground thrown out over it
         let top = ground(face, i, j);
@@ -392,8 +402,7 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
             }
             z += 1;
         }
-        let pile: Vec<u16> = flat.iter().copied().chain(under.by_ref().take(buried[c])).chain(next.by_ref().take(on_ground[c])).collect();
-        laid += pile.len() - flat.len();
+        let pile: Vec<u16> = flat.iter().copied().chain(standing[from_under[c]..][..buried[c]].iter().copied()).chain(lay[from_lay[c]..][..on_ground[c]].iter().copied()).collect();
         let height = pile.len().max(last);
         for n in 0..height {
             let b = at(top + 1 + n as i32);
@@ -403,6 +412,12 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
                 edits.push((b, now));
             }
         }
+        (edits, pile.len() - flat.len())
+    }).collect();
+    let mut laid = 0;
+    for (e, n) in per {
+        edits.extend(e);
+        laid += n;
     }
     Crater { radius, depth, edits, thrown, dug, laid, impactor, gassed, gas, vaporised, dust, bowl }
 }
@@ -693,7 +708,7 @@ mod probe {
     #[test]
     #[ignore]
     fn destroyer_dig_cost() {
-        let w = World::new(6144, 32, 1);
+        let w = World::new(std::env::var("PLANET").ok().and_then(|p| p.parse().ok()).unwrap_or(6144), 32, 1);
         let d = DVec3::new(0.3, 0.5, 0.8).normalize();
         let top = w.air_over_ground(0, d);
         let hit = Block { pos: top.pos - IVec3::Z, ..top };
@@ -702,8 +717,9 @@ mod probe {
         let g = w.gravity(w.block_centre(hit)).length();
         eprintln!("R {r:.0} m, g {g:.1}, size {:.2} m, crater {:.0} m, layers {}", s.size, diameter(&s, g), w.bodies[0].layers);
         let t = std::time::Instant::now();
-        let c = dig(&w, hit, &s, -d, 1);
-        eprintln!("dig {:.0} ms: {} edits, dug {}, vaporised {}, dust {:.2e} kg, thrown {}", t.elapsed().as_secs_f64()*1000.0, c.edits.len(), c.dug, c.vaporised, c.dust, c.thrown.len());
+        let mut c = dig(&w, hit, &s, -d, 1);
+        c.in_order(&w, hit);
+        eprintln!("dig and order {:.0} ms: {} edits, dug {}, vaporised {}, dust {:.2e} kg, thrown {}", t.elapsed().as_secs_f64()*1000.0, c.edits.len(), c.dug, c.vaporised, c.dust, c.thrown.len());
         let mut w = w;
         let t = std::time::Instant::now();
         for &(b, m) in &c.edits { w.set_block(b, m); }
