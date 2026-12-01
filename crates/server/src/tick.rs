@@ -539,16 +539,15 @@ impl Server {
         let world = &self.world;
         let tick = self.tick;
         self.meteors.retain_mut(|(at, m, due)| match m.step(world, dt) {
-            Some(b) => {
+            Some((b, prev)) => {
                 let near = world.block_centre(b).distance(world.block_centre(*at)) <= NEAR_FORESEEN;
-                struck.push(if near { (*at, *m, *due) } else { (b, *m, u64::MAX) });
+                struck.push((b, prev, *m, near.then_some((*at, *due))));
                 false
             }
             None => tick < *due + 60 * TICK_HZ as u64,
         });
-        for (hit, m, key) in struck {
-            let (s, dir) = m.strike(&self.world, hit);
-            self.meteor_strike(hit, dir, &s, key);
+        for (hit, prev, m, foreseen) in struck {
+            self.meteor_contact(hit, prev, m, foreseen, &mut changed);
         }
         // a dig whose meteoroid struck elsewhere or never will is dropped (its thread finishes unheeded)
         let left: Vec<(Block, u64)> = self.meteors.iter().map(|m| (m.0, m.2)).collect();

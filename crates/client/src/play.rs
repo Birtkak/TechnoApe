@@ -1444,6 +1444,8 @@ impl App {
         // same line of sight
         const GLARE_M: f64 = 300.0;
         const HEAD: f64 = 8.0;
+        // the speed under which a meteor glows not at all, m/s (its air's heating, as the square of its speed, too faint)
+        const GLOW_V: f64 = 300.0;
         let fx = &mut self.fx;
         self.meteors.retain(|m| {
             let on = now.duration_since(m.0).as_secs_f64() < m.3;
@@ -1458,6 +1460,11 @@ impl App {
             let k = (x as usize).min(m.2.len().saturating_sub(2));
             let c = self.world.bodies[at.body as usize].centre;
             let p = m.2[k].lerp(m.2[(k + 1).min(m.2.len() - 1)], (x - k as f64).min(1.0)) - c;
+            // a rock slower than `GLOW_V` heats no air round it (ADR 0345: one dropped or thrown): no fireball, no trail.
+            // shortcut: nothing drawn in its flight, until it meets the ground as a body
+            if m.2.len() > 1 && (m.2[k + 1] - m.2[k]).length() * engine::net::TICK_HZ < GLOW_V {
+                continue;
+            }
             let here = fx::At::point(at.body, p, DVec3::ZERO, 0.0);
             let (eye, to) = (self.cam.0 - c, p - (self.cam.0 - c));
             let seen = fx::At::point(at.body, eye + to * (GLARE_M / to.length()).min(1.0), DVec3::ZERO, 0.0);

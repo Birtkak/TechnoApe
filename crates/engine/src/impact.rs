@@ -25,7 +25,7 @@ pub struct Strike {
 }
 
 /// The playtest's meteorite: an iron 1.9 m across at 1 km/s, 30 degrees up (low enough to be seen coming from where
-/// F10's row watches): a crater of about 30 m on Terra.
+/// F10's row watches): a crater of about 11 m in Terra's stone, some 20 m in dirt (ADR 0345).
 pub const DEFAULT: Strike = Strike { size: 1.9, speed: 1000.0, angle: 30.0 };
 /// What the impactor is made of, and its density and the ground's (kg/m³).
 pub const IMPACTOR: &str = "iron-nickel";
@@ -63,13 +63,13 @@ pub fn heat(s: &Strike) -> f64 {
 }
 
 /// The ground `joules` melt, m³: over what a cubic metre of rock takes to be lava (warmed from the air's heat to
-/// lava's pour heat, then its latent heat; `data/fluids.toml`'s lava row). A whole one at least, so every strike
-/// leaves its floor hot.
+/// lava's pour heat, then its latent heat; `data/fluids.toml`'s lava row). None past what the heat melts (ADR
+/// 0345: a rock at 40 m/s warms its pit, it pours no lava; was a whole one at least).
 pub fn melt(joules: f64) -> f64 {
     let row = crate::fluids::FLUIDS.now();
     let h = row.kind("lava").and_then(|k| row.get(k).heat.clone()).expect("data/fluids.toml's lava has its heat");
     let per_m3 = h.capacity as f64 * GROUND_RHO * (h.pour as f64 - crate::liquid::AMBIENT as f64) + h.latent as f64 * GROUND_RHO;
-    (joules.max(0.0) / per_m3).max(1.0)
+    joules.max(0.0) / per_m3
 }
 
 /// Linear shock speeds U = C + S u (m/s and none; Melosh 1989, table AII.2): iron for the impactor, granite for the ground.
@@ -131,11 +131,67 @@ pub fn cloud_m(joules: f64) -> f64 {
     3000.0 * (tnt_t(joules) / 1000.0).max(0.0).powf(0.25)
 }
 
-/// The final crater's diameter (m) on ground pulling `g` m/s²: 1.25 times the transient crater's,
-/// D_tc = 1.161 (ρi/ρt)^(1/3) L^0.78 v^0.44 g^-0.22 sin(θ)^(1/3) (Collins et al. 2005, eq. 21).
+/// Holsapple's crater scaling for rock-like ground (Holsapple 1993; Holsapple and Housen 2007): the exponents mu and
+/// nu, the volume's K1 and the strength term's K2, and the transient radius over the volume's cube root, Kr.
+/// shortcut: one set for every ground, only its strength told apart (`strength`).
+const MU: f64 = 0.55;
+const NU: f64 = 0.4;
+const K1: f64 = 0.2;
+const K2: f64 = 0.75;
+const KR: f64 = 1.1;
+/// Stone's strength, Pa (`strength` of stone): the ground `diameter` assumes.
+pub const ROCK_Y: f64 = 15e6;
+
+/// A block's strength against an impact, Pa. shortcut: its hardness (the seconds a bare hand digs it, ADR 0034)
+/// times 2 MPa (stone 15 MPa against Holsapple's hard rock's 18, dirt 1.5, sand 0.9), until blocks carry their own.
+pub fn strength(block: u16) -> f64 {
+    BLOCKS.get(block).map_or(0.0, |d| d.hardness as f64) * 2e6
+}
+
+/// The final crater's diameter (m) of strike `s` into ground of strength `y` Pa pulling `g` m/s² (ADR 0345): one law
+/// from a pebble's dent to a planet's scar, Holsapple's pi-scaling with the strength and the gravity regimes in one
+/// sum. The volume pi_V = rho_t V / m = K1 [pi2 r^((6nu-2-mu)/3mu) + (K2 pi3 r^((6nu-2)/3mu))^((2+mu)/2)]^(-3mu/(2+mu)),
+/// pi2 = g a / U², pi3 = Y / (rho_t U²), r = rho_t / rho_i, U the speed into the ground, a the impactor's radius; the
+/// transient crater 2 Kr V^(1/3) across, the final 1.25 times it (Collins et al. 2005). Small strikes are held by the
+/// ground's strength, large ones by gravity; at most `MAX_DIAMETER`.
+pub fn crater_m(s: &Strike, g: f64, y: f64) -> f64 {
+    let u = s.speed * s.angle.to_radians().sin().max(0.0);
+    if u <= 0.0 || s.size <= 0.0 {
+        return 0.0;
+    }
+    let r = GROUND_RHO / IMPACTOR_RHO;
+    let mass = IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi(3);
+    let pi2 = g * s.size / 2.0 / (u * u);
+    let pi3 = y / (GROUND_RHO * u * u);
+    let sum = pi2 * r.powf((6.0 * NU - 2.0 - MU) / (3.0 * MU)) + (K2 * pi3 * r.powf((6.0 * NU - 2.0) / (3.0 * MU))).powf((2.0 + MU) / 2.0);
+    let volume = K1 * sum.powf(-3.0 * MU / (2.0 + MU)) * mass / GROUND_RHO;
+    (1.25 * 2.0 * KR * volume.cbrt()).min(MAX_DIAMETER)
+}
+
+/// The final crater's diameter (m) on stone pulling `g` m/s² (`crater_m`).
 pub fn diameter(s: &Strike, g: f64) -> f64 {
-    let tc = 1.161 * (IMPACTOR_RHO / GROUND_RHO).cbrt() * s.size.powf(0.78) * s.speed.powf(0.44) * g.powf(-0.22) * s.angle.to_radians().sin().cbrt();
-    (1.25 * tc).min(MAX_DIAMETER)
+    crater_m(s, g, ROCK_Y)
+}
+
+/// What a meteoroid's contact with the ground makes (ADR 0345), by `crater_m` alone: a crater no wider than the
+/// rock is none (it stays whole and goes on as a body: it bounces or comes to rest); one under `PIT_M` a pit
+/// crushed in the ground, the rock lodged in it; a wider one a crater, with its blast, ejecta, heat and gas.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Contact {
+    Rest,
+    Pit(f64),
+    Crater(f64),
+}
+/// Craters narrower than this (m) are pits: a few cells crushed, no blast.
+pub const PIT_M: f64 = 3.0;
+
+/// The contact strike `s` makes with ground of strength `y` Pa pulling `g` m/s².
+pub fn contact(s: &Strike, g: f64, y: f64) -> Contact {
+    match crater_m(s, g, y) {
+        d if d <= s.size.max(0.5) => Contact::Rest,
+        d if d < PIT_M => Contact::Pit(d),
+        d => Contact::Crater(d),
+    }
 }
 
 /// A block thrown out: its block, where it starts (world), its velocity and spin.
@@ -223,6 +279,24 @@ impl Rng {
 /// The crater strike `s` makes with its centre on cell `hit` (the first solid cell it meets, or the ground's top
 /// under it when that is a tree), coming along `dir`
 /// (its unit direction of flight, world). Nothing is changed: the caller applies `edits` and throws `thrown`.
+/// The ground a crater striking `hit` is dug in: the cell itself, or under a tree's crown or a build over the
+/// generated surface the ground's top cell in its column (what stands over it is flattened by the blast).
+pub fn ground_under(world: &World, hit: Block) -> Block {
+    let body = &world.bodies[hit.body as usize];
+    let at = |z: i32| Block { pos: IVec3::new(hit.pos.x, hit.pos.y, z), ..hit };
+    let mut z = (body.layer_of(world.column_height(at(0))) - 0.5).floor() as i32;
+    while z > 0 && !BLOCKS.solid(world.block(at(z))) {
+        z -= 1;
+    }
+    at(hit.pos.z.min(z))
+}
+
+/// The strength of the ground a strike at `hit` meets (`strength` of `ground_under`'s block): what `contact` and
+/// `dig` both size it by.
+pub fn ground_strength(world: &World, hit: Block) -> f64 {
+    strength(world.block(ground_under(world, hit)))
+}
+
 pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crater {
     let mut rng = Rng(seed);
     let body = &world.bodies[hit.body as usize];
@@ -238,11 +312,11 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
         z
     };
     // a meteorite goes through a tree's crown to the ground
-    let hit = Block { pos: IVec3::new(hit.pos.x, hit.pos.y, hit.pos.z.min(ground(hit.face, hit.pos.x, hit.pos.y))), ..hit };
+    let hit = ground_under(world, hit);
     let p = world.block_centre(hit);
     let up = (p - body.centre).normalize();
     let g = world.gravity(p).length().max(0.1);
-    let radius = diameter(s, g) / 2.0;
+    let radius = crater_m(s, g, strength(world.block(hit))) / 2.0;
     let depth = DEPTH * 2.0 * radius;
     // over the bowl everything in the way goes too (trees), up to this height: walked up from the ground until `GAP`
     // open cells in a row (a crown over its trunk is reached, the empty sky is not walked: ADR 0338)
@@ -549,8 +623,8 @@ impl Meteoroid {
         self.v += world.gravity(self.p) * (dt * 0.5);
     }
 
-    /// One tick's flight, its path swept for the first solid cell (the cell and the velocity it meets it at).
-    pub fn step(&mut self, world: &World, dt: f64) -> Option<Block> {
+    /// One tick's flight, its path swept for the first solid cell: that cell and the open one it came from.
+    pub fn step(&mut self, world: &World, dt: f64) -> Option<(Block, Block)> {
         let from = self.p;
         self.fly(world, dt);
         let d = self.p - from;
@@ -558,18 +632,22 @@ impl Meteoroid {
         if len == 0.0 || world.altitude(from).min(world.altitude(self.p)) > CLEAR_M {
             return None;
         }
-        crate::edit::aim(world, from, d / len, len).map(|(b, _)| b)
+        crate::edit::aim(world, from, d / len, len)
     }
 
     /// The path that meets the point `at` at velocity `v` after `secs` s of flight: flown backward from there,
-    /// stopping early where going further back would start it in the ground (a slow rock was thrown, it did not
-    /// come from space).
+    /// stopping early where further back it would have been rising (a slow rock was dropped from there, at rest:
+    /// one at 5 m/s from some 0.6 m) or in the ground.
     pub fn aimed(world: &World, at: DVec3, v: DVec3, size: f64, secs: f64, dt: f64) -> Meteoroid {
         let mut m = Meteoroid { p: at, v, size };
+        let aim = world.block_at(at);
         for _ in 0..(secs / dt).round() as usize {
             let mut back = m;
             back.fly(world, -dt);
-            if world.altitude(back.p) < CLEAR_M && BLOCKS.solid(world.block(world.block_at(back.p))) {
+            // (the cell aimed at itself is not in the way: a slow rock's first steps back are still in it)
+            let cell = world.block_at(back.p);
+            let rising = back.v.dot(crate::phys::up(world, back.p)) > 0.0;
+            if rising || world.altitude(back.p) < CLEAR_M && cell != aim && BLOCKS.solid(world.block(cell)) {
                 break;
             }
             m = back;
@@ -581,7 +659,7 @@ impl Meteoroid {
     /// then; None if it meets nothing within `ticks`.
     pub fn predict(&self, world: &World, dt: f64, ticks: usize) -> Option<(usize, Block, DVec3)> {
         let mut m = *self;
-        (1..=ticks).find_map(|k| m.step(world, dt).map(|b| (k, b, m.v)))
+        (1..=ticks).find_map(|k| m.step(world, dt).map(|(b, _)| (k, b, m.v)))
     }
 
     /// The strike it makes meeting `hit` at its velocity: its size and speed, and how steeply it comes in, degrees
@@ -655,6 +733,22 @@ mod flight_tests {
         assert_eq!(b, top);
     }
 
+    /// ADR 0345 (filmed: foretold 11 m, dug 5 m): a strike on a build or a crown over the ground is sized by the ground
+    /// under it, the same in the foresight (`contact` with `ground_strength`) and in the dig.
+    #[test]
+    fn a_strike_on_a_build_is_sized_by_the_ground_under_it() {
+        let mut w = World::new(512, 32, 5);
+        let (hit, down) = ground(&w);
+        for z in 1..=3 {
+            w.set_block(Block { pos: hit.pos + IVec3::Z * z, ..hit }, BLOCKS.id("planks"));
+        }
+        let top = Block { pos: hit.pos + IVec3::Z * 3, ..hit };
+        let s = Strike { size: 1.0, speed: 600.0, angle: 80.0 };
+        let g = w.gravity(w.block_centre(hit)).length().max(0.1);
+        let d = crater_m(&s, g, ground_strength(&w, top));
+        assert!((dig(&w, top, &s, down, 1).radius * 2.0 - d).abs() < 1e-6 && d != crater_m(&s, g, strength(w.block(top))), "{d:.2} m");
+    }
+
     /// ADR 0343: a rock flying up and away meets nothing.
     #[test]
     fn a_meteoroid_flying_away_strikes_nothing() {
@@ -670,10 +764,30 @@ mod flight_tests {
 mod tests {
     use super::*;
 
+    /// ADR 0345: one law for every strike. The playtest's into stone is held by the stone's strength (Collins's gravity
+    /// law alone gave it 30 m); into dirt it is wider; the destroyer's is held by gravity, its ground's strength all
+    /// but beside the point; and the contact's outcome follows: a slow rock rests, a faster one crushes a pit, a fast
+    /// one craters.
     #[test]
-    fn the_playtest_meteorite_digs_about_thirty_metres_on_terra() {
+    fn one_law_sizes_every_crater_from_a_dent_to_a_scar() {
+        let g = 19.6;
+        let d = diameter(&DEFAULT, g);
+        assert!((8.0..16.0).contains(&d), "{d:.1} m");
+        let dirt = crater_m(&DEFAULT, g, strength(BLOCKS.id("dirt")));
+        assert!(dirt > d * 1.4, "dirt {dirt:.1} m, stone {d:.1} m");
+        let big = Strike { size: 10.0, speed: 20_000.0, angle: 60.0 };
+        let (hard, soft) = (crater_m(&big, g, ROCK_Y), crater_m(&big, g, ROCK_Y / 10.0));
+        assert!(hard > 300.0 && soft < MAX_DIAMETER && soft / hard < 1.25, "{hard:.0} m, {soft:.0} m");
+        let rock = |v: f64| contact(&Strike { size: 1.0, speed: v, angle: 90.0 }, g, ROCK_Y);
+        assert_eq!(rock(5.0), Contact::Rest);
+        assert!(matches!(rock(30.0), Contact::Pit(_)), "{:?}", rock(30.0));
+        assert!(matches!(rock(1000.0), Contact::Crater(_)), "{:?}", rock(1000.0));
+    }
+
+    #[test]
+    fn a_crater_grows_with_speed_size_and_steepness_and_shrinks_with_gravity() {
         let d = diameter(&DEFAULT, 9.81 * 2.0);
-        assert!((25.0..35.0).contains(&d), "{d:.1} m");
+        assert!(d > 0.0);
         // faster, bigger and steeper dig wider; stronger gravity narrower
         let wider = |s: Strike| diameter(&s, 19.6) > d;
         assert!(wider(Strike { speed: 2000.0, ..DEFAULT }) && wider(Strike { size: 2.0, ..DEFAULT }) && wider(Strike { angle: 90.0, ..DEFAULT }));
@@ -706,7 +820,7 @@ mod tests {
         let d = DVec3::new(0.3, 0.5, 0.8).normalize();
         let top = w.air_over_ground(0, d);
         let hit = Block { pos: top.pos - IVec3::Z, ..top };
-        let s = Strike { size: 0.8, ..DEFAULT };
+        let s = Strike { size: 1.5, speed: 3000.0, ..DEFAULT };
         let dir = -d;
         let c = dig(&w, hit, &s, dir, 7);
         assert!(c.radius > 4.0 && c.radius < 20.0, "{}", c.radius);

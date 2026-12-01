@@ -51,6 +51,10 @@ pub const BOMB_COOL_M: f64 = 70.0;
 /// Lava bombs in flight at most (`World::bombs`): a long eruption throws no more while this many fly.
 pub const MAX_BOMBS: usize = 24;
 
+/// A meteorite that met the ground whole goes on at this speed at most, m/s (ADR 0345 review: the rigid bodies'
+/// solver holds a quarter block a substep, 8 substeps at most: some 120 m/s; a grazing rock at 100 m/s skidded on).
+const REST_V: f64 = 40.0;
+
 impl Server {
     /// A block thrown (ejecta, a lava bomb) made a body of one block, moving as it was thrown: its id.
     pub(super) fn throw_body(&mut self, t: &engine::impact::Thrown) -> u32 {
@@ -94,6 +98,76 @@ impl Server {
     /// A meteorite strikes cell `hit` flying along `dir` (ADR 0230): its crater dug (on a worker while it came in, if
     /// one was started: ADR 0338) and set forming (`form`), what stands in its blast killed, the impact told.
     /// `strikes`: its tick, which with its cell names its worker's dig (the review: two meteorites on one cell).
+    /// A meteoroid meets cell `hit`, coming from the open cell `prev` (ADR 0345): one rule, `impact::contact`, from its
+    /// strike and the cell's strength: a crater (`meteor_strike`; at the cell and tick it was foreseen at, `foreseen`,
+    /// when it struck near it: its worker's dig), a pit crushed with the rock lodged in it, or the rock whole, going
+    /// on as a body that bounces or comes to rest; the pit and the rock where it really met the ground.
+    pub(super) fn meteor_contact(&mut self, hit: Block, prev: Block, m: engine::impact::Meteoroid, foreseen: Option<(Block, u64)>, changed: &mut Vec<(Block, u16)>) {
+        let (s, dir) = m.strike(&self.world, hit);
+        let p = self.world.block_centre(hit);
+        let g = self.world.gravity(p).length().max(0.1);
+        // (the open cell it came from: over the cell it met when it was already in it, a slow rock dropped there or a
+        // corner its path's 5 cm steps clipped; the review)
+        let mut prev = if prev == hit { Block { pos: hit.pos + glam::IVec3::Z, ..hit } } else { prev };
+        for _ in 0..4 {
+            if !BLOCKS.solid(self.world.block(prev)) {
+                break;
+            }
+            prev.pos.z += 1;
+        }
+        match engine::impact::contact(&s, g, engine::impact::ground_strength(&self.world, hit)) {
+            engine::impact::Contact::Crater(_) => match foreseen {
+                Some((at, due)) => {
+                    let (s, dir) = m.strike(&self.world, at);
+                    self.meteor_strike(at, dir, &s, due)
+                }
+                None => self.meteor_strike(hit, dir, &s, u64::MAX),
+            },
+            engine::impact::Contact::Pit(d) => {
+                // the cells within the pit's radius of where it met the ground crushed (shortcut: to nothing, not to
+                // gravel), at least the one it met; the rock lodged, nearly stopped
+                let r = (d / 2.0).max(0.5);
+                let k = r.ceil() as i32;
+                let mut seen = std::collections::HashSet::new();
+                for x in -k..=k {
+                    for y in -k..=k {
+                        for z in -k..=k {
+                            let o = DVec3::new(x as f64, y as f64, z as f64);
+                            let b = self.world.block_at(p + o);
+                            if o.length() <= r && seen.insert(b) && BLOCKS.solid(self.world.block(b)) {
+                                self.world.set_block(b, engine::blocks::AIR);
+                                changed.push((b, engine::blocks::AIR));
+                            }
+                        }
+                    }
+                }
+                self.meteor_rest(prev, m.v * 0.1, s.size);
+                self.say(format!("a meteorite of {:.1} m at {:.0} m/s crushed a pit {d:.1} m across and lodged in it", s.size, s.speed));
+            }
+            engine::impact::Contact::Rest => {
+                // (at most `REST_V`: the rigid bodies' solver holds a quarter block a substep; a grazing rock that met
+                // the ground whole is slowed by it, as the solver's friction would)
+                self.meteor_rest(prev, m.v.clamp_length_max(REST_V), s.size);
+                self.say(format!("a meteorite of {:.1} m at {:.0} m/s met the ground whole", s.size, s.speed));
+            }
+        }
+    }
+
+    /// The meteorite whole as a body of iron-nickel (ADR 0345), its middle at cell `at`'s, moving at `v`: the rigid
+    /// bodies' solver bounces it and lays it at rest. shortcut: a cube of its size, at most 4 blocks a side, raised by
+    /// half its size over the cell; a cube of 2 or more may still reach into a slope's cells beside it (the solver
+    /// parts them).
+    fn meteor_rest(&mut self, at: Block, v: DVec3, size: f64) {
+        let n = size.round().clamp(1.0, 4.0) as i32;
+        let pos = self.world.block_centre(at) + engine::phys::up(&self.world, self.world.block_centre(at)) * ((n - 1) as f64 / 2.0);
+        let (turn, _) = engine::rigid::cell_turn(&self.world, at);
+        let iron = BLOCKS.id(engine::impact::IMPACTOR);
+        let id = self.world.rigid.spawn(glam::IVec3::splat(n), vec![iron; (n * n * n) as usize], pos, turn, true);
+        if let Some(b) = self.world.rigid.list.iter_mut().find(|b| b.id == id) {
+            b.v = v;
+        }
+    }
+
     pub(super) fn meteor_strike(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, strikes: u64) {
         let t0 = Instant::now();
         let c = match self.digs.iter().position(|d| d.0 == (hit, strikes)) {
@@ -196,7 +270,7 @@ impl Server {
         let bowl = std::f64::consts::PI / 2.0 * c.radius * c.radius * c.depth;
         let melt = engine::impact::melt(heat - used).min(bowl).round() as i64;
         let gas = self.world.bodies[hit.body as usize].gas;
-        let poured = if !gas && self.world.pour_melt(at, melt) { melt } else { 0 };
+        let poured = if !gas && melt > 0 && self.world.pour_melt(at, melt) { melt } else { 0 };
         self.say(format!(
             "meteorite struck: a crater {:.0} m across, {:.0} m deep; {} blocks dug, {} thrown, {} laid as the rim; {} of {} in its floor, {} m\u{b3} of melt; {:.0} kg of water boiled, {} blocks gone to {:.0} kg of gas, {} vaporised, {:.2e} kg of dust into the air ({:.0} ms)",
             c.radius * 2.0,
@@ -696,7 +770,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
             Some("meteor") => {
                 // the meteorite playtest (ADR 0230): at the crosshair, or `ahead` 60 m on the ground
                 // before you; it comes in from beyond that point, towards you, and strikes in METEOR_S
-                let usage = "usage: /meteor [ahead] [size m 0.3-6] [speed m/s 100-20000] [angle 10-90], or /meteor [ahead] destroyer";
+                let usage = "usage: /meteor [ahead] [size m 0.3-6] [speed m/s 1-20000] [angle 10-90], or /meteor [ahead] destroyer";
                 let c = &self.clients[i];
                 // it makes iron from nothing and digs a crater: creative's, or a spectator's watching a playtest
                 if !c.creative && !c.spectator {
@@ -720,7 +794,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     };
                     let d = engine::impact::DEFAULT;
                     let s = engine::impact::Strike { size: v.first().copied().unwrap_or(d.size), speed: v.get(1).copied().unwrap_or(d.speed), angle: v.get(2).copied().unwrap_or(d.angle) };
-                    if v.len() > 3 || !(0.3..=6.0).contains(&s.size) || !(100.0..=20000.0).contains(&s.speed) || !(10.0..=90.0).contains(&s.angle) {
+                    if v.len() > 3 || !(0.3..=6.0).contains(&s.size) || !(1.0..=20000.0).contains(&s.speed) || !(10.0..=90.0).contains(&s.angle) {
                         return usage.into();
                     }
                     (s, METEOR_S)
@@ -755,7 +829,9 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let strikes = self.tick + ticks as u64 - 1;
                 // a crater too big to dig in a tick is dug on a worker while it comes in, from a copy of the ground
                 // round it (ADR 0338)
-                let wide = engine::impact::diameter(&s, g);
+                // (by the one rule it meets the ground with, ADR 0345)
+                let met = engine::impact::contact(&s, g.max(0.1), engine::impact::ground_strength(world, hit));
+                let wide = if let engine::impact::Contact::Crater(d) = met { d } else { 0.0 };
                 if wide > engine::impact::ONE_TICK {
                     let view = world.view_near(hit, wide * 2.0 + 64.0);
                     let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ strikes;
@@ -780,8 +856,13 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 seen.fly(world, 1.0 / TICK_HZ as f64);
                 let from = seen.p - world.block_centre(hit);
                 self.events.push(Event::Meteoroid { at: hit, from: f(from), v: f(seen.v), secs: secs as f32, size: s.size as f32 });
+                let makes = match met {
+                    engine::impact::Contact::Crater(d) => format!("a crater of about {d:.0} m"),
+                    engine::impact::Contact::Pit(d) => format!("a pit of about {d:.1} m"),
+                    engine::impact::Contact::Rest => "it stays whole".to_string(),
+                };
                 format!(
-                    "{}: {:.1} m of {} at {:.0} m/s, {:.0} degrees up, strikes in {secs:.0} s at face {} {} {}, layer {}: a crater of about {:.0} m",
+                    "{}: {:.1} m of {} at {:.0} m/s, {:.0} degrees up, strikes in {secs:.0} s at face {} {} {}, layer {}: {makes}",
                     if destroyer { "the planet destroyer" } else { "meteorite" },
                     s.size,
                     engine::impact::IMPACTOR,
@@ -791,7 +872,6 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     hit.pos.x,
                     hit.pos.y,
                     hit.pos.z,
-                    engine::impact::diameter(&s, g)
                 )
             }
             Some("playmode") | Some("gamemode") => {

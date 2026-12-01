@@ -77,6 +77,23 @@ body (ADR 0226) for it: its substeps hold a quarter block at 8 a tick, so at 20 
 and a 13 m iron sphere is some 2,000 cells (a 10 km one cannot be one). Open: it does not yet strike rigid bodies,
 creatures or players, nor bounce: the contact rule is stage 2.
 
+### One contact rule: rest, pit or crater [0345, 2026-12-01]
+Stage 2 of 0340. What a meteoroid meeting a cell makes follows from one law, Holsapple's pi-scaling of the crater's
+volume with the strength and the gravity regimes in one sum (`impact::crater_m`; mu 0.55, nu 0.4, K1 0.2, K2 0.75,
+Kr 1.1, the final crater 1.25 times the transient's 2 Kr V^(1/3)), from its size, its speed into the ground, gravity
+and the cell's strength (`impact::strength`: shortcut, the block's hardness times 2 MPa: stone 15 MPa, dirt 1.5, sand
+0.9). A crater no wider than the rock is none: it stays whole and goes on as a body of iron-nickel (ADR 0226) that the
+solver bounces and lays at rest, snapped into the grid as a block to mine; one under `PIT_M` (3 m) crushes the cells
+within its radius (shortcut: to nothing, not gravel) and the rock lodges, nearly stopped; a wider one is the crater of
+0230/0338 with its blast, ejecta, heat, gas and dust. Small strikes are held by the ground's strength, so the playtest's
+1.9 m at 1 km/s digs some 11 m in stone and 20 m in dirt (Collins's gravity law alone, used before, gave 30 m in any
+ground); the destroyer's is held by gravity (some 470 m on stone, its strength all but beside the point). A 1 m rock at
+5 m/s rests, at 30 m/s pits, at 1 km/s craters. `/meteor`'s speed now goes down to 1 m/s; a slow one's path is flown back
+only to where it would have been rising, so it is a rock dropped from rest (at 5 m/s from some 0.6 m). Replaces:
+Collins et al.'s eq. 21 for every crater (`diameter` is now the law on stone). Open: one set of constants for every
+ground; a rigid body, a creature or a player in its path is not yet met (it meets the cells behind them); a body
+bounces as the solver's soft contacts let it, not by the rock's own restitution. A rock met whole goes on at 40 m/s at most (`REST_V`: the solver holds a quarter block a substep), made in the open cell over the one it met; the pit and the rock are where it really met the ground, a crater at its foreseen cell when within 4 m. Open (review): a pit's crushed cells go to nothing without a door's other half or a chest's contents; the angle is reckoned against the body's up, not the face met (a rock flung into a cliff counts as grazing).
+
 ## Bodies in the engine
 
 ### Rigid bodies on the planet's grid, on the wire and in the save [0227, 2026-11-26]
