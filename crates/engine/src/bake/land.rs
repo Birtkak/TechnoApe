@@ -81,6 +81,11 @@ pub struct Params {
     /// The fine cell (metres) and fine erosion steps of a planet of `HUGE_N` columns and more (ADR 0292: half its bake
     /// was the fine grid); (0.0, 0): the maps before it (version 15 and older), `cell_m` and `fine_iters` on every planet.
     pub huge: (f64, usize),
+    /// The gentle rise's radius (`rise.1`) as a share of the planet: on a planet over 4 km it grows with it, so a
+    /// continent twice as wide climbs from its coasts over twice the distance (ADR 0320, bugs/2026-11-30_18-30-59: on
+    /// the 8 km planet 1200 m of blur raised the whole inland to one plateau over the alpine line). false: the maps
+    /// before it (version 18 and older), 1200 m on every planet.
+    pub rise_scaled: bool,
 }
 
 impl Params {
@@ -103,18 +108,28 @@ impl Params {
     }
     /// The maps before the huge planet's coarser cells (version 15).
     pub fn before_huge() -> Params {
-        Params { huge: (0.0, 0), ..Params::default() }
+        Params { huge: (0.0, 0), ..Params::before_scaled() }
     }
     /// The maps of the huge planet on 12 m cells (version 16, ADR 0292), before its 10 m ones (ADR 0293).
     pub fn twelve_m() -> Params {
-        Params { huge: (12.0, 24), ..Params::default() }
+        Params { huge: (12.0, 24), ..Params::before_scaled() }
+    }
+    /// The maps before the huge planet's land scaled with it (versions 17 and 18, ADR 0320): 24 fine erosion steps,
+    /// the rise blurred over 1200 m.
+    pub fn before_scaled() -> Params {
+        Params { huge: (10.0, 24), rise_scaled: false, ..Params::default() }
     }
     /// These parameters as a planet of `n` columns bakes them: `huge` in place of the fine cell and steps on a big one.
     pub fn on(&self, n: i32) -> Params {
-        match self.huge {
+        let mut p = match self.huge {
             (cell, iters) if cell > 0.0 && n >= HUGE_N => Params { cell_m: cell, fine_iters: iters, ..self.clone() },
             _ => self.clone(),
+        };
+        // (a planet of 4 km and less keeps the radius in metres: its maps to the bit as before)
+        if p.rise_scaled && n > 6144 {
+            p.rise.1 *= n as f64 / 6144.0;
         }
+        p
     }
 }
 
@@ -156,8 +171,10 @@ impl Default for Params {
             rise: (0.6, 1200.0),
             rest_from_air: true,
             wind_forces: true,
-            // 10 m (ADR 0293: 12 m looked too coarse on the map), 24 fine steps
-            huge: (10.0, 24),
+            // 10 m (ADR 0293: 12 m looked too coarse on the map); 48 fine steps as on every smaller planet (ADR 0320: 24
+            // left the 8 km planet's inland a field of lakes the erosion had not drained)
+            huge: (10.0, 48),
+            rise_scaled: true,
         }
     }
 }
