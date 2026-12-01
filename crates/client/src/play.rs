@@ -3091,7 +3091,9 @@ pub(crate) fn side_view(t: DVec3, up: DVec3, flat: DVec3, angle: f64, far: f64) 
     // (as the server's `/meteor`: `dir` the way it flies, down and towards the player)
     let dir = (-up * a.sin() - flat * a.cos()).normalize();
     let side = up.cross(flat).normalize();
-    (t + (side * 300.0 + up * 120.0) * far, t - dir * 200.0 * far)
+    // (from further off, the point looked at no further up the path than 300 m: the strike, its fireball and its plume in
+    // the view's middle, not at its foot, ADR 0338)
+    (t + (side * 300.0 + up * 120.0) * far, t - dir * 200.0 * far.min(1.5))
 }
 
 #[cfg(test)]
@@ -3138,7 +3140,7 @@ mod meteor_tests {
         let (eye, at) = side_view(t, up, flat, s.angle, DESTROYER_FAR);
         assert!((eye - t).length() > 3.0 * r, "{:.0} m off a crater of radius {r:.0}", (eye - t).length());
         let look = (at - eye).normalize();
-        assert!((t - eye).normalize().dot(look) > 0.8, "the strike within 37 degrees of the view's middle");
+        assert!((t - eye).normalize().dot(look) > 0.97, "the strike within 14 degrees of the view's middle (it lay at its foot)");
     }
 }
 

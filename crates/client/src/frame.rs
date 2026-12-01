@@ -548,9 +548,15 @@ impl App {
                         if let engine::events::Event::Meteor { at, dir, speed, secs, .. } = e {
                             self.meteors.push((Instant::now(), *at, DVec3::from_array(dir.map(|v| v as f64)), *speed as f64, *secs as f64, None));
                         }
-                        if let engine::events::Event::Impact { at, .. } = e {
+                        if let engine::events::Event::Impact { at, radius } = e {
                             let far = self.world.block_centre(*at).distance(self.me.pos);
-                            self.fx.start_for("impact", &fx::At::cell(&self.world, *at, 0), 0.6);
+                            // (a crater hundreds of metres across, the planet destroyer's, its own: seen from a kilometre,
+                            // its dust column going up for 8 s; ADR 0338)
+                            if *radius >= BIG_IMPACT_M {
+                                self.fx.start_for("destroyer impact", &fx::At::cell(&self.world, *at, 0), 8.0);
+                            } else {
+                                self.fx.start_for("impact", &fx::At::cell(&self.world, *at, 0), 0.6);
+                            }
                             // (told within ERUPT_SEEN since bugs/2026-11-29_15-27-54; heard, as an eruption, within ERUPT_HEARD)
                             if far <= engine::events::ERUPT_HEARD {
                                 self.audio.play("eruption", None, (1.6 - far / 1500.0).clamp(0.2, 1.5) as f32, 0.7, false);
@@ -2367,6 +2373,9 @@ pub(crate) fn prospect_line(v: &[(String, u8)], way: Option<engine::ore::Bearing
 /// the dust, keeps exp(-tau / 2) and turns a brown grey of the sky's own brightness as the dust thickens.
 /// shortcut: the half is a forward-scattering dust's rough share, not a radiative transfer; one would give the sky's light
 /// by the sun's height.
+/// A crater this wide (radius, m) or more strikes with the planet destroyer's effect (ADR 0338), not the small one's.
+const BIG_IMPACT_M: f32 = 60.0;
+
 pub(crate) fn dusty(sky: Vec3, tau: f32) -> (Vec3, f32, f32) {
     if tau <= 0.0 {
         return (sky, 1.0, 1.0);

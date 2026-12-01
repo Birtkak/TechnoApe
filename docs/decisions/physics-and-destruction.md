@@ -37,6 +37,25 @@ what our own solver gets by construction); bodies that only split when mined (a 
 - **The order of the work:** the solver's prototype; bodies in the engine and on the wire; bonds; the meteorite;
   melts and vapour as matter.
 
+### A meteorite is a body; one impact rule for every size, speed and target [03xx-impacts, 2026-12-01]
+The developer, on seeing the planet destroyer: meteorites should be real objects and all of it dynamic, since in play
+anything of any size and speed can crash into anything; a 10 km asteroid keeps its worldwide effects by the same logic
+as a small crash in space, so it is clear what will happen. Asked, they chose:
+- **Literal sizes.** `/meteor 10000` is 10 km across; on our small planets that is planet-ending, and the rule must
+  carry it there (the whole surface melted, the body disrupted) rather than scale it down. The planet destroyer row
+  stays the dinosaurs' impactor at the body's size, as one case of the rule.
+- **The land reshaped past the blocks.** A crater larger than block edits can carry (some 500 m) is written into the
+  planet's land itself (its height map), its blocks generated from that; the dust, heat, gas and blast are never capped.
+The plan, merged a stage at a time:
+1. A meteoroid is a body flying by every body's gravity (ADR 0226, 0177), spawned on a real path (`/meteor` far out on
+   one that meets the aim); it strikes whatever it meets: ground, a build, a body, a creature, a player, another moon.
+2. One rule at the contact, from its mass, speed, angle and both materials: the shock pressure (impedance match) against
+   the target's strength decides a bounce or rest (a thrown rock), a crushed pit, or a crater (Holsapple's scaling,
+   strength to gravity regime in one law); vapour, melt, gas and ejecta as now; the blast and heat by its energy.
+3. Its plume's speed decides how far the dust and vapour go: ballistic on that body, the whole sky past orbital speed.
+4. The land reshaped for craters past the block limit; past the body's binding energy, its surface melted or the body
+   broken.
+
 ## Bodies in the engine
 
 ### Rigid bodies on the planet's grid, on the wire and in the save [0227, 2026-11-26]
