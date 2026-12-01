@@ -342,6 +342,8 @@ struct Client {
     was: DVec3,
     /// The breath (draft breath: buried, under water, above the air; not saved: a load starts it anew, ADR 0079).
     breath: vitals::Breath,
+    /// The air's harms' clocks (ADR 0327; not saved).
+    air: vitals::AirClock,
     /// The core body temperature (ADR 0296; not saved, as the breath) and the felt temperature at the eye that
     /// moves it, worked out every `net::AIR_EVERY` ticks.
     core: vitals::Core,

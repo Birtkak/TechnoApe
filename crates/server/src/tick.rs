@@ -157,6 +157,7 @@ impl Server {
                 inv_dirty: true,
                 vitals: Vitals::default(),
                 breath: vitals::Breath::default(),
+                air: vitals::AirClock::default(),
                 core: vitals::Core::default(),
                 felt: None,
                 burn: 0,
@@ -398,6 +399,7 @@ impl Server {
                             self.put(i, p, DVec3::X);
                             self.clients[i].vitals = Vitals::default();
                             self.clients[i].breath = vitals::Breath::default();
+                            self.clients[i].air = vitals::AirClock::default();
                             self.clients[i].core = vitals::Core::default();
                         }
                     }
@@ -1180,7 +1182,7 @@ fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, s
     let (now, hit) = vitals::impact(c.was, before, &c.phys, phys::DT);
     c.was = now;
     if c.creative {
-        (c.breath, c.core, c.felt) = (vitals::Breath::default(), vitals::Core::default(), None);
+        (c.breath, c.core, c.felt, c.air) = (vitals::Breath::default(), vitals::Core::default(), None, vitals::AirClock::default());
         return;
     }
     let name = if c.player.name.is_empty() { "?" } else { c.player.name.as_str() };
@@ -1197,6 +1199,20 @@ fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, s
         None
     };
     if c.vitals.smother(&mut c.breath, under, name) {
+        deaths.extend(c.vitals.dead.clone());
+    }
+    // the air at the eye (ADR 0327): too thin, too dense, too little or too much oxygen, too much CO2 or nitrogen,
+    // each its own harm, so they add up; the gases only while it breathes
+    // shortcut: the body's whole air at rest there, not the near gas's cell (a room a fire burnt the oxygen out of
+    // chokes the fire, not yet the ape)
+    let (pa, mix) = {
+        let at = world.block_at(eye);
+        let (col, z) = (World::col(at), at.pos.z as f64 + 0.5);
+        let mut g = world.ground();
+        g.air = Some(engine::world::Air { sky: &world.sky, t: world.time, temp: None, humid: None });
+        (engine::liquid::Ground::air(&g, col, z).1, engine::liquid::Ground::gases(&g, col.body()).map_or([0.0; 4], |g| g.mix))
+    };
+    if c.vitals.breathe_air(&mut c.air, &vitals::harms(pa, mix, under.is_none()), name) {
         deaths.extend(c.vitals.dead.clone());
     }
     // the core body temperature, pulled by the felt one (ADR 0296)

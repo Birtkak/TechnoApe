@@ -1053,22 +1053,13 @@ impl Safe {
     }
 }
 
-/// Below it a body's fluids boil at body heat (the Armstrong limit), Pa.
-const ARMSTRONG: f64 = 6.3e3;
-/// How a gas at partial pressure `pp` Pa stands for an ape: oxygen under 16 kPa starves it (hypoxia; under 10 it
-/// faints and dies), over 50 kPa poisons it over days and over 160 in minutes; carbon dioxide over 0.5 kPa (the
-/// long day's limit) is hard and from 4 kPa (the immediate danger) deadly; nitrogen over 300 kPa narcotic.
+/// How a gas at partial pressure `pp` Pa stands for an ape: the rule its health goes by (`vitals::gas_level`, ADR 0327).
 fn safe(gas: usize, pp: f64) -> Safe {
-    use engine::gas::{CO2, N2, O2};
-    match gas {
-        O2 if !(10e3..160e3).contains(&pp) => Safe::Deadly,
-        O2 if !(16e3..50e3).contains(&pp) => Safe::Hard,
-        O2 => Safe::Fine,
-        CO2 if pp >= 4e3 => Safe::Deadly,
-        CO2 if pp >= 0.5e3 => Safe::Hard,
-        CO2 => Safe::Fine,
-        N2 if pp > 300e3 => Safe::Hard,
-        _ => Safe::Plain,
+    match engine::vitals::gas_level(gas, pp) {
+        None => Safe::Plain,
+        Some(engine::vitals::Level::Fine) => Safe::Fine,
+        Some(engine::vitals::Level::Hard) => Safe::Hard,
+        Some(engine::vitals::Level::Deadly) => Safe::Deadly,
     }
 }
 
@@ -1081,7 +1072,14 @@ pub fn air_lines(g: Option<&engine::bodies::Gases>, warm: f64) -> Vec<(String, S
     let mut gases: Vec<(usize, &str, f64)> = ["N2", "O2", "Ar", "CO2"].into_iter().enumerate().map(|(k, n)| (k, n, g.mix[k])).filter(|s| s.2 > 0.0).collect();
     gases.sort_by(|a, b| b.2.total_cmp(&a.2));
     let head = if kpa >= 10.0 { format!("Pressure {kpa:.0} kPa") } else { format!("Pressure {kpa:.2} kPa") };
-    let mut lines = vec![(head, if g.pa < ARMSTRONG { Safe::Deadly } else { Safe::Plain })];
+    let pressure = if g.pa < engine::vitals::ARMSTRONG || g.pa > engine::vitals::CRUSH_DEADLY {
+        Safe::Deadly
+    } else if g.pa > engine::vitals::CRUSH_HARD {
+        Safe::Hard
+    } else {
+        Safe::Plain
+    };
+    let mut lines = vec![(head, pressure)];
     lines.extend(gases.into_iter().map(|(k, n, x)| (format!("{n:<4}{}", share(x)), safe(k, x * g.pa))));
     // no oxygen at all is the worst of them
     let worst = if g.mix[engine::gas::O2] > 0.0 { lines.iter().map(|l| l.1).max().unwrap_or(Safe::Plain) } else { Safe::Deadly };

@@ -351,3 +351,26 @@ fn burnt_air_is_kept_beside_the_save_and_replays() {
     assert!(r.diverged.is_none(), "diverged {:?}", r.diverged);
     assert_eq!(r.server.atmos, back.atmos, "the replay's air is the run's");
 }
+
+/// ADR 0327: Terra's own air harms nobody; with most of its oxygen burnt to CO2 an ape standing in it dies within
+/// seconds, of the thin oxygen or the CO2 (two deadly harms, each its own point a second), told as such.
+#[test]
+fn an_ape_dies_of_air_burnt_too_far() {
+    let (mut s, links, _, _) = at_crucible(1);
+    s.clients[0].vitals.hunger = vitals::MAX as f64;
+    // (a player steps, and lives, by its inputs)
+    links[0].send(ToServer::Input(Input::default()));
+    wait(&mut s, 25.0);
+    assert_eq!(s.clients[0].vitals.health, vitals::MAX, "Terra's air is fine");
+    let o2 = s.atmos_mut(0).unwrap().kg0[engine::gas::O2];
+    s.atmos_mut(0).unwrap().burn(o2 * 0.7);
+    wait(&mut s, 1.0);
+    let t0 = s.tick;
+    while s.clients[0].vitals.dead.is_none() {
+        s.tick();
+        assert!(s.tick - t0 < 15 * TICK_HZ as u64, "dead within 15 s: {}", s.clients[0].vitals.health);
+    }
+    let why = s.clients[0].vitals.dead.clone().unwrap();
+    assert!(why.ends_with("suffocated in thin air") || why.ends_with("choked on carbon dioxide"), "{why}");
+    assert!(drain(&links[0]).iter().any(|m| matches!(m, ToClient::Chat(l) if l.contains(&why))), "told");
+}
