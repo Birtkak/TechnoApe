@@ -63,6 +63,8 @@ struct RawBiome {
     #[serde(default)]
     snow_over: Option<f32>,
     #[serde(default)]
+    turf: Option<(String, f32)>,
+    #[serde(default)]
     plants: Vec<(String, f32)>,
     #[serde(default)]
     clutter: Vec<(String, f32)>,
@@ -107,6 +109,8 @@ pub struct Biome {
     /// (block, the share of the surface it covers), in order.
     pub patches: Vec<(u16, f32)>,
     pub snow_over: Option<f32>,
+    /// (block, height over the sea): the top under that height is that block instead of `top`.
+    pub turf: Option<(u16, f32)>,
     /// (index into `Rows::plants`, its share of the candidate spots), in order.
     pub plants: Vec<(usize, f32)>,
     /// (index into `clutter::CLUTTER`, how many lie on 100 columns of its ground), in order (ADR 0082): the
@@ -129,10 +133,15 @@ impl Rows {
     }
 }
 
+/// How far (metres) the snow and turf lines wander up and down from their heights, over the patches.
+const ZONE_RAGGED: f32 = 30.0;
+
 impl Biome {
     /// The surface block, from `roll` (uniform in 0..1, the same over a patch) and the height over the sea.
     pub fn top(&self, roll: f32, over_sea: f32) -> u16 {
-        if self.snow_over.is_some_and(|s| over_sea >= s) {
+        // the snow and turf lines ragged by the patch, so they wander up and down a slope rather than ring it
+        let edge = ZONE_RAGGED * ((roll * 7.0).fract() - 0.5);
+        if self.snow_over.is_some_and(|s| over_sea >= s + edge) {
             return *crate::snow::SNOW;
         }
         let mut acc = 0.0;
@@ -142,7 +151,10 @@ impl Biome {
                 return b;
             }
         }
-        self.ground[0]
+        match self.turf {
+            Some((b, under)) if over_sea < under + edge => b,
+            _ => self.ground[0],
+        }
     }
     /// The plant at a candidate spot, from `roll` (uniform in 0..1): the first whose share, added up, passes it.
     pub fn plant(&self, roll: f32) -> Option<usize> {
@@ -620,7 +632,7 @@ pub fn parse(text: &str) -> Result<Rows, String> {
     }
     // Terra's biomes, then Luna's kinds of ground (`bake::luna`, ADR 0070), then Mars's (`bake::mars`), then the
     // giant's icy moon's (`bake::icy`)
-    let names: Vec<&str> = life::BIOMES.iter().map(|b| b.0).chain(crate::bake::luna::KINDS).chain(crate::bake::mars::KINDS).chain(crate::bake::icy::KINDS).collect();
+    let names: Vec<&str> = life::BIOMES.iter().map(|b| b.0).chain(crate::bake::luna::KINDS).chain(crate::bake::mars::KINDS).chain(crate::bake::icy::KINDS).chain(life::MORE.iter().map(|b| b.0)).chain(crate::bake::luna::MORE).collect();
     if f.biome.len() != names.len() {
         return Err(format!("{} biomes, the bakes make {}", f.biome.len(), names.len()));
     }
@@ -636,6 +648,10 @@ pub fn parse(text: &str) -> Result<Rows, String> {
             return Err(format!("{who}: shares lie in 0..1 and add up to at most 1"));
         }
         let patches = b.patches.iter().map(|(n, s)| Ok((block(&who, &Some(n.clone()))?, *s))).collect::<Result<_, String>>()?;
+        let turf = match &b.turf {
+            Some((n, h)) => Some((block(&who, &Some(n.clone()))?, *h)),
+            None => None,
+        };
         let plants = b.plants.iter().map(|(n, s)| Ok((plants.iter().position(|p| &p.name == n).ok_or(format!("{who}: no plant '{n}'"))?, *s))).collect::<Result<_, String>>()?;
         let rows = &*crate::clutter::CLUTTER;
         let mut clutter = Vec::new();
@@ -652,7 +668,7 @@ pub fn parse(text: &str) -> Result<Rows, String> {
                 clutter.push((r, *k));
             }
         }
-        biomes.push(Biome { name: b.name, ground, patches, snow_over: b.snow_over, plants, clutter });
+        biomes.push(Biome { name: b.name, ground, patches, snow_over: b.snow_over, turf, plants, clutter });
     }
     // each biome's plant intervals as `Biome::plant` accumulates them, to the bit
     let mut tree_rolls = Vec::new();
@@ -679,7 +695,21 @@ mod tests {
     fn the_data_file_has_every_biome_of_the_bake() {
         let r = &*ROWS;
         use crate::bake::mars;
-        assert_eq!(r.biomes.len(), 15 + crate::bake::luna::KINDS.len() + mars::KINDS.len() + crate::bake::icy::KINDS.len(), "Terra's 15, then Luna's kinds, then Mars's, then the icy moon's");
+        assert_eq!(r.biomes.len(), 15 + crate::bake::luna::KINDS.len() + mars::KINDS.len() + crate::bake::icy::KINDS.len() + life::MORE.len() + crate::bake::luna::MORE.len(), "Terra's 15, then Luna's kinds, then Mars's, then the icy moon's, then Terra's later ones, then Luna's");
+        // Luna's later kinds (ADR 0330) after Terra's later biomes: nothing of Terra's life
+        assert_eq!(crate::bake::luna::DARK_MANTLE as usize, life::ALL_BIOMES);
+        for (k, name) in crate::bake::luna::MORE.iter().enumerate() {
+            let row = &r.biomes[crate::bake::luna::DARK_MANTLE as usize + k];
+            assert_eq!(&row.name, name);
+            assert!(row.plants.is_empty() && row.clutter.is_empty() && row.patches.is_empty(), "{name}: nothing of Terra's life");
+        }
+        // Terra's later biomes (ADR 0329) from `life::BOG`, after the icy moon's: each with its plants or undergrowth
+        assert_eq!(life::BOG as usize, crate::bake::icy::FROST as usize + 1);
+        for (k, (name, _)) in life::MORE.iter().enumerate() {
+            let row = &r.biomes[life::BOG as usize + k];
+            assert_eq!(&row.name, name);
+            assert!(!row.plants.is_empty() || !row.clutter.is_empty(), "{name}: Terra's life");
+        }
         // the giant's icy moon's (step 6c): a dark lag over dirty ice over clean ice on its old plains, clean ice in
         // its young craters, dirty ice on the flowed-flat basins, frost where no sun reaches; nothing of Terra's life
         {
@@ -722,9 +752,12 @@ mod tests {
         assert_eq!(b(life::DESERT).ground, [BLOCKS.id("sand"), BLOCKS.id("sand"), BLOCKS.id("stone")]);
         assert_eq!(b(life::TEMPERATE_FOREST).ground[0], BLOCKS.id("grass"));
         assert!(b(life::ICE).plants.is_empty() && b(life::ALPINE).plants.is_empty(), "no plants on ice or the heights");
-        assert_eq!(b(life::ALPINE).top(0.9, 120.0), BLOCKS.id("snow"), "snow on the peaks");
-        assert_eq!(b(life::ALPINE).top(0.1, 60.0), BLOCKS.id("stone"), "a stone patch");
-        assert_eq!(b(life::ALPINE).top(0.9, 60.0), BLOCKS.id("gravel"));
+        // the heights in zones (ADR 0327): turf low, scree over it, snow on the peaks; a stone patch at any height
+        assert_eq!(b(life::ALPINE).top(0.9, 280.0), BLOCKS.id("snow"), "snow on the peaks");
+        assert_eq!(b(life::ALPINE).top(0.9, 210.0), BLOCKS.id("gravel"), "scree under the snow");
+        assert_eq!(b(life::ALPINE).top(0.9, 160.0), BLOCKS.id("tundra grass"), "turf on the lower heights");
+        assert_eq!(b(life::ALPINE).top(0.1, 210.0), BLOCKS.id("stone"), "a stone patch");
+        assert_eq!(b(life::ALPINE).top(0.1, 160.0), BLOCKS.id("stone"));
         let spruce = r.plants.iter().position(|p| p.name == "spruce").unwrap();
         assert_eq!(b(life::COLD_FOREST).plant(0.01), Some(spruce));
         assert_eq!(b(life::COLD_FOREST).plant(0.99), None);

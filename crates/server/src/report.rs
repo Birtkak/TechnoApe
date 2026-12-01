@@ -134,7 +134,7 @@ fn baked_tubes(b: &engine::world::Body) -> String {
     // the first pit, and a roofed ball four on from it with its depth under the ground (`run=stand at= depth=`)
     let pit = map.tubes.iter().position(|t| t.1 < t.2).unwrap_or(0);
     // only where this world cuts them (to generation 3); from 4 the made tubes' lines under `caves` serve
-    let on = map.tubes.get(pit + 4).filter(|t| t.1 > t.2 && !b.rock_field() && map.version == engine::bake::luna::VERSION).map_or("null".to_string(), |t| {
+    let on = map.tubes.get(pit + 4).filter(|t| t.1 > t.2 && !b.rock_field() && engine::bake::luna::is(map.version)).map_or("null".to_string(), |t| {
         let d = at(t.0).normalize();
         format!("\"at={:.6},{:.6},{:.6} depth={:.1}\"", d.x, d.y, d.z, t.1 + t.2 - 1.0)
     });

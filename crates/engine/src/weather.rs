@@ -822,7 +822,7 @@ mod tests {
         }
         let days = year / crate::sky::DAY;
         let live = Climate { rain: (0..a.n).map(|k| (fell[k] / days / 4096.0 / a.area[k] as f64 * 1000.0) as f32).collect(), ..c.clone() };
-        let mut by = [(0usize, 0f64, 0f64); 15];
+        let mut by = [(0usize, 0f64, 0f64); crate::bake::life::ALL_BIOMES];
         for (cell, &bio) in map.biome.iter().enumerate() {
             let d = crate::bake::grid::Grid::bare(m, c.r).dir_at(cell / (m * m), (cell % m) as f64 + 0.5, ((cell / m) % m) as f64 + 0.5);
             let row = &mut by[bio as usize];
@@ -830,7 +830,7 @@ mod tests {
             row.1 += c.at(&g, d).2 as f64;
             row.2 += live.at(&g, d).2 as f64;
         }
-        let rows = (0..15u8)
+        let rows = (0..crate::bake::life::ALL_BIOMES as u8)
             .filter(|&b| by[b as usize].0 >= min_cells)
             .map(|b| {
                 let (k, x, y) = by[b as usize];
@@ -864,7 +864,7 @@ mod tests {
         let (rows, noons) = rain_check(&map, 2000);
         eprintln!("the spawn's air at noon, spring summer autumn winter: {noons:?} C");
         for r in &rows {
-            eprintln!("{:<18} cells {:>8}  bake {:.3}  live {:.3} mm/day  {:+.1} %", crate::bake::life::BIOMES[r.0 as usize].0, r.1, r.2, r.3, (r.3 / r.2 - 1.0) * 100.0);
+            eprintln!("{:<18} cells {:>8}  bake {:.3}  live {:.3} mm/day  {:+.1} %", crate::bake::life::named(r.0 as u8).map_or("?", |b| b.0), r.1, r.2, r.3, (r.3 / r.2 - 1.0) * 100.0);
         }
         let worst = rows.iter().map(|r| ((r.3 - r.2) / r.2).abs()).fold(0.0, f64::max);
         assert!(worst <= RAIN_TOLERANCE, "worst biome off by {:.1} %", worst * 100.0);
