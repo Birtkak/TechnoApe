@@ -144,6 +144,15 @@ impl Biome {
         }
         self.ground[0]
     }
+    /// `top` of a far cell, which holds many patches: the block with the largest share of the surface (far
+    /// colour's spike; the ground's own on a tie).
+    pub fn top_far(&self, over_sea: f32) -> u16 {
+        if self.snow_over.is_some_and(|s| over_sea >= s) {
+            return *crate::snow::SNOW;
+        }
+        let rest = 1.0 - self.patches.iter().map(|p| p.1).sum::<f32>();
+        self.patches.iter().fold((self.ground[0], rest), |a, &p| if p.1 > a.1 { p } else { a }).0
+    }
     /// The plant at a candidate spot, from `roll` (uniform in 0..1): the first whose share, added up, passes it.
     pub fn plant(&self, roll: f32) -> Option<usize> {
         let mut acc = 0.0;

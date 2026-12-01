@@ -357,7 +357,7 @@ impl Body {
                 if let Some(b) = &self.baked {
                     // one jittered point for the ground and the rock (each looked it up for itself)
                     let at = self.map_point(b, pi, pj, d);
-                    (t.g[u + v * P], t.biome[u + v * P]) = self.ground_biome_from(b, f, pi, pj, d, hv, at, level == 0);
+                    (t.g[u + v * P], t.biome[u + v * P]) = self.ground_biome_from(b, f, pi, pj, d, hv, at, level == 0, avg && level >= FLAT_CANOPY);
                     t.rock[u + v * P] = if self.gen < 4 && b.map.version == crate::bake::luna::VERSION { Rock::NONE } else { self.rock_from(b, f, pi, pj, d, at) };
                     if level == 0 {
                         for (z, m) in self.plants_with(f, fi, fj, &mut spots) {

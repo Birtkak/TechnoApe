@@ -7,7 +7,8 @@ First spike of `reports/Distant rendering and LOD options.md` (2026-11-30), on b
 colour of the highest crown found. Does colouring it by what its whole area holds remove the speckle, and what
 does that cost a far tile?
 
-**Answer: yes for the leaves, no for the white dots, and neither cause was the one expected.** The code is in the
+**Answer: yes, in three steps, and no cause was the one expected.** The leaves by area calm the forest; the white
+dots were the ground's patches, cured by the ground by area (step 3), at no cost of its own. The code is in the
 engine behind `farcolour=1` (off by default), not in this folder.
 
 ## What speckles a far forest, by experiment
@@ -47,7 +48,20 @@ Step 2 (2026-12-01), two colours a cell, to cure the white dots of a snowy fores
 7. **A trap for whoever goes on:** `ground_tint` repaints every green top of a far grass block as meadow. A
    colour mixed before it is thrown away, which cost this step three diagnostic builds; the mix comes after it.
 
-Two things the new rule changes besides: a plant whose top is not leaves (a cactus) no longer paints a far cell
+Step 3 (2026-12-01), the far ground by area, which cured the white dots:
+
+8. **The dots were the ground's patches, not biome edges.** A biome's ground is patched 3 m across by a roll
+   (`data/biomes.toml`: a cold forest is 15 % snow, alpine 40 % stone, dry scrub 10 % dirt). A far cell took the
+   patch its one point fell in, so 15 % of a cold forest's 8-64 m cells were all snow.
+9. **A far cell's top is now its biome's commonest block** (`Biome::top_far`: the largest share, the ground's own
+   on a tie; the snow line by height as before). That is what the commonest of many points in the cell comes to,
+   with no point looked up: no noise read, no lookup added. The white dots are gone 3 km up and from orbit, and
+   so are dry scrub's dirt dots; the forest's edge on the ice is one line.
+10. **What it gives up:** the patches' share of the colour. A far cold forest's ground is all grass (the
+    weather's lying snow still whitens it), far alpine ground under its snow line has no stone in it. The honest
+    colour is the shares' mean, which needs a colour a biome rather than a block a cell: not built.
+
+Two things step 2's rule changes besides: a plant whose top is not leaves (a cactus) no longer paints a far cell
 (one cactus at a sample point made an 8-64 m cactus), and a far forest cell is lit as ground, not as a plant
 (no normal bent toward up, no crown shade).
 
@@ -64,6 +78,8 @@ Two things the new rule changes besides: a plant whose top is not leaves (a cact
 | 10.6 km up (the bug's view) | four points | 247 - 319 | 836,716 | 3.45 - 3.46 |
 | 10.6 km up | step 1 | 524, 612 | 836,517 | 3.58 - 3.60 |
 | 10.6 km up | step 2, two colours | 484, 493 | 839,495 | 3.46 - 3.47 |
+| 3 km up | step 3, ground by area | see below | 1,069,050 | 6.6 - 6.7 |
+| 10.6 km up | step 3, ground by area | 503, 644 (today, same hour: 254, 412) | 838,420 | 3.45 - 3.46 |
 
 - **CPU: worker threads only**, nothing on the frame thread. Sixteen tree lookups a cell instead of four:
   about +30 % job time 3 km up, about double from orbit, where nearly every job is a far tile. Step 2 adds
@@ -71,16 +87,20 @@ Two things the new rule changes besides: a plant whose top is not leaves (a cact
 - **GPU: within the runs' noise** (four look-table reads a covered far pixel).
 - **Quads: +1 % 3 km up, +0.3 % from orbit** in step 2: cells that merged as one ground and are cut where their
   leaves differ. VRAM as before (874 MB). A tile is 1.2 KB larger (the leaves, a byte a column).
+- **Step 3 costs nothing of its own**: it reads no point. Its quads are fewer than step 2's (+0.7 % over today
+  3 km up, +0.2 % from orbit: ground that is one block merges). Its job times were taken on a busier PC, today's
+  rule by turns with it: from orbit still about double; 3 km up the runs spread too far to say (today 1261 and
+  4414 us, step 3 718 and 1626 us).
 - A speckle number over the frame's middle (mean distance of a pixel from its 12-pixel box blur): 28.1 today,
-  27.2 step 1, 28.2 step 2. It is ruled by relief shading, snow and cloud. Judge by the frames:
-  `out/farcolour/two_colours_3000.png` (today, two colours), `two_colours_3000_zoom.png` (today, step 1,
-  two colours) and `two_colours_orbit.png`.
+  27.2 step 1, 28.2 step 2, 25.6 step 3. It is ruled by relief shading, snow and cloud. Judge by the frames:
+  `out/farcolour/far_ground_3000_zoom.png` and `far_ground_orbit.png` (today, two colours, ground by area),
+  `two_colours_3000_zoom.png` (today, step 1, two colours).
 
 ## Next, if this is kept
 
-- **The far ground by area too**: a far cell's ground block as the commonest of several points in it, as its
-  leaves are. That is what the white dots need, and likely every biome edge seen from far. It costs a ground
-  lookup a point, so measure it.
+- **The patches' mean colour** (finding 10): a far cell coloured by its biome's shares, so a cold forest keeps
+  its 15 % of white and alpine its stone, without the dots.
+- A biome's edge is still one point a cell (a stair of cells, not dots): not seen to matter in these frames.
 - The lying snow's rule (a lighter colour takes more) doubles any speckle under it: by the cell's mean, or after
   the mix's ground alone.
 - The 16 lookups are the cost. The crowns of a cell could be counted from the tree spots once a tile instead
