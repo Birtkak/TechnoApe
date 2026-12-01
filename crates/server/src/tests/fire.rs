@@ -565,3 +565,15 @@ fn a_floating_log_drifts_down_the_waters_slope() {
     s.float_piles();
     assert!(s.piles.contains_key(&key(here(1, -5))) && !s.piles.contains_key(&key(here(0, -2))), "drifted to the lower water");
 }
+
+/// The review of ADR 0336's second round: a pile left hanging high in the air (its fall ends after `FALL` layers, as
+/// a death in space does) stays where it hangs; following its water never walks it down.
+#[test]
+fn a_pile_hanging_in_the_air_stays_there() {
+    let (mut s, _links, at, _) = at_crucible(1);
+    let high = Block { pos: at.pos + IVec3::new(0, 0, 200), ..at };
+    let to = s.lay(high, vec![Stack::new(BLOCKS.id("log"), 1)], (0, 0));
+    assert_eq!(to, vec![Block { pos: high.pos - IVec3::Z * FALL, ..high }]);
+    s.float_piles();
+    assert!(s.piles.contains_key(&key(to[0])), "still where its fall ended");
+}

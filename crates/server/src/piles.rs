@@ -627,7 +627,9 @@ impl Server {
     /// from under it) is laid again; one whose stacks all float drifts a cell toward the lowest surface beside it
     /// (`DRIFT`), the way its water runs (ADR 0336).
     /// shortcut: the current is the slope of the surfaces, not the water's own speed (the store keeps none): a cell a
-    /// second down any slope, none on a level sea or lake, and no wind on it.
+    /// second down any slope, none on a level sea or lake, and no wind on it. A surface wavering within a centimetre of
+    /// a cell's top moves its floating pile a cell up or down each second, and the piles are taken in one pass, so one
+    /// that drifts into a pile drifting after it in the same second goes on with it.
     pub(super) fn float_piles(&mut self) {
         let (mut off, mut drift) = (Vec::new(), Vec::new());
         let fluids = engine::fluids::FLUIDS.now();
@@ -635,13 +637,21 @@ impl Server {
         let top = |b: Block| self.world.water.fluid_surface_at(&g, World::col(b), b.pos.z as f64 + 0.01);
         for (&k, p) in &self.piles {
             let b = unkey(k);
+            // (a body whose ground is not in yet holds its piles as they were, as its chests and furnaces)
+            if !self.world.loaded(b.body as usize) {
+                continue;
+            }
             let lowest = (b.pos.z - FALL).max(self.pile_floor(b.body));
             let column = |r: Block| (r.pos.z..b.pos.z).all(|z| self.piles.contains_key(&key(Block { pos: glam::IVec3::new(b.pos.x, b.pos.y, z), ..b })));
-            let dens: Vec<f64> = p.slots.iter().flatten().map(|s| engine::recipes::density_of(s.item)).collect();
-            // (a stack held up the column by a full pile under it is at rest there)
+            let mut dens: Vec<f64> = p.slots.iter().flatten().map(|s| engine::recipes::density_of(s.item)).collect();
+            dens.sort_by(f64::total_cmp);
+            dens.dedup();
+            // (a stack held up the column by a full pile under it is at rest there; one whose fall ended at `FALL`
+            // layers over nothing, a pile hanging in space, is at rest where it hangs, not walked down a second at a time)
+            let hangs = |r: Block| r.pos.z == lowest && lowest > self.pile_floor(b.body) && !BLOCKS.solid(self.world.block(Block { pos: r.pos - glam::IVec3::Z, ..r }));
             if dens.iter().any(|&d| {
                 let r = self.rest(b, d, lowest);
-                r != b && !(r.pos.z < b.pos.z && column(r))
+                r != b && !(r.pos.z < b.pos.z && column(r)) && !hangs(r)
             }) {
                 off.push(b);
                 continue;

@@ -59,6 +59,8 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
             // in cells, as the cubes are placed: a cell is 0.7 to 1 m across by where it is on its face
             let off = (side.0 * 2.0 * at.half.y, side.1 * 2.0 * at.half.z);
             let lift = wet.filter(|w| engine::recipes::density_of(s.item) < w.1).map_or(0.0, |w| w.0);
+            // never out of the top of its cell (a flooded cell under a ceiling): a model 0.1 m under it at most
+            let lift = lift.min(2.0 * at.half.x - 0.1);
             let floor = at.p + at.axes[0] * lift + at.axes[1] * off.0 + at.axes[2] * off.1;
             let name = ITEMS.name(s.item);
             if let Some(half) = footprint(name, s.item >= ITEM_BASE, tool) {
@@ -73,7 +75,7 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
             // in cells (bit 19, as a glide) to its corner and down onto the floor
             let info = fx::block_bits(ITEMS.look(s.item)) | fx::body_bits(b.body) | fx::look_bits(fx::Look::Block as u32) | 1 << 19;
             let (a, code) = fx::cell_code(fx::gpu_cell(world, *b));
-            still.push(FxGpu { p: [side.0, side.1, BLOCK_M / 2.0 - 0.5 + lift / (2.0 * at.half.x)], size: BLOCK_M, info, angle: 0.0, a, b: code });
+            still.push(FxGpu { p: [side.0, side.1, (BLOCK_M / 2.0 - 0.5 + lift / (2.0 * at.half.x)).min(0.5 - BLOCK_M / 2.0)], size: BLOCK_M, info, angle: 0.0, a, b: code });
             feet.push((off, BLOCK_M * std::f32::consts::FRAC_1_SQRT_2 * 2.0 * at.half.y.max(at.half.z)));
         }
         if !feet.is_empty() {
