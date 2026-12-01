@@ -750,7 +750,7 @@ impl App {
             "L" if self.aim_body.is_some() && !self.creative => self.body_held = true,
             "L" | "R" if self.aim_body.is_some() => {
                 let (id, _, hit, before) = self.aim_body.unwrap();
-                let (at, material) = if a == "L" { (hit, AIR) } else { (before, self.place_block().unwrap_or(AIR)) };
+                let (at, material) = if a == "L" { (hit, AIR) } else { (before, self.slot_block(self.slot).unwrap_or(AIR)) };
                 if a == "L" || material != AIR {
                     self.link.send(ToServer::Body { seq: self.pred.fresh(), id, at: at.to_array(), material });
                     self.swung(self.start.elapsed().as_secs_f64());
@@ -2085,11 +2085,6 @@ impl App {
     }
 
     /// The block in hotbar slot `k` (ADR 0074): what its stack holds, when that is a block one can place.
-    /// The block a place puts: the hand's, else the offhand's (a torch beside a tool, ADR 0321).
-    pub(crate) fn place_block(&self) -> Option<u16> {
-        self.slot_block(self.slot).or_else(|| self.slot_block(engine::items::OFFHAND))
-    }
-
     pub(crate) fn slot_block(&self, k: usize) -> Option<u16> {
         self.inv.get(k).copied().flatten().map(|s| s.item).filter(|&m| m != AIR && BLOCKS.get(m).is_some())
     }
@@ -2220,7 +2215,7 @@ impl App {
         let m = if dig {
             AIR
         } else {
-            match self.place_block() {
+            match self.slot_block(self.slot) {
                 Some(m) => m,
                 None => return,
             }
