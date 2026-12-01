@@ -773,7 +773,7 @@ ingot, derived from the grid that splits one: a grid recipe's output may now nam
 other (the ingot keeps its 1 kg), and the check that every grid recipe weighs what it takes still holds; a cast's
 output and a full bucket name none, as before. Only copper has nuggets; tin, bronze and iron wait for the developer.
 
-### The hand axe is gone; every tool is of one kind [0327, 2026-12-01]
+### The hand axe is gone; every tool is of one kind [0331, 2026-12-01]
 The developer's call: a tool digs faster only the blocks that name its kind, with no exception. The hand axe (0288:
 flint over a loose stone, `tool = "any"`, every kind at grade 1) sped up every block and looked like the other flint
 tools, so it read as "a shovel digs logs fast"; it is deleted with its recipe, model, journal entry and the `"any"`
@@ -788,7 +788,7 @@ Prospecting starts with the flint pick (16 m). A save holding a hand axe loads i
   2026-11-30] One need: hunger; nothing drinks, in `player-and-feel.md`).
 - 0217's invisible V bucket, survival's pouring an old save's water and creative's scooping and pouring the `/fluid`
   chosen: the copper bucket is the one bucket ([draft, 2026-11-30] Dropping, putting down and the one bucket).
-- 0288's hand axe (a flint over a loose stone in the grid, every kind at once): deleted by 0327.
+- 0288's hand axe (a flint over a loose stone in the grid, every kind at once): deleted by 0331.
 - 0110's knapping: flint struck 4 times on hard rock became a hand axe; the hand axe is a grid recipe (ADR 0288).
 - 0074's 46 slots (the rows 10..36 a pack opens, the grid at 37..45): 64, the ape's own two rows first (ADR 0288).
 - 0144's place button that picks up only with the hand empty: with anything that is no block (ADR 0288).

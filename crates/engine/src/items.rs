@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 pub const ITEM_BASE: u16 = 0x8000;
 /// Items whose rows were deleted (the developer, 2026-11-30: thirst and drinking gone, "just keep buckets"): a save
 /// that names one loads its stacks as empty slots. The clay mould became a mould a shape (ADR 0323); the hand axe,
-/// every kind at once, went for tools of one kind each (ADR 0327).
+/// every kind at once, went for tools of one kind each (ADR 0331).
 pub const DELETED: &[&str] = &["water pouch", "full water pouch", "unfired pot", "clay pot", "pot of water", "damp fibre", "clay mould", "hand axe"];
 /// A full slot of a block, and of an item whose row names no `stack`.
 pub const STACK: u16 = 64;
@@ -170,7 +170,7 @@ struct File {
     item: Vec<Row>,
 }
 
-/// A tool (ADR 0110): its kind (`blocks::TOOLS`, or `FIRE`, `HOE`; always named since the hand axe went, ADR 0327) and its head
+/// A tool (ADR 0110): its kind (`blocks::TOOLS`, or `FIRE`, `HOE`; always named since the hand axe went, ADR 0331) and its head
 /// material's numbers.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tool {
@@ -905,7 +905,7 @@ mod tests {
             let reached = d.flame || tools.iter().any(|t| t.takes(d));
             assert!(reached != d.later, "{}: a tool takes it {reached}, later {}", d.name, d.later);
         }
-        // every tool is of one kind (ADR 0327: the hand axe, every kind at once, is gone), so none digs faster
+        // every tool is of one kind (ADR 0331: the hand axe, every kind at once, is gone), so none digs faster
         // a block that names another kind; the first tools, of flint, are grade 1 and faster than hands
         assert!(tools.iter().all(|t| t.kind.is_some()), "a tool of every kind");
         assert!(ITEMS.named("hand axe").is_none());

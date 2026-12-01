@@ -1685,7 +1685,7 @@ impl App {
             Some(bio) => {
                 let (mean, swing) = match b.climate_at(face, fi, fj) {
                     Some((theta, swing, _)) => ((theta - ap.cool(over_sea as f32)) as f64, swing as f64),
-                    None => engine::sky::BIOME_CLIMATE[bio as usize],
+                    None => engine::sky::biome_climate(bio),
                 };
                 // the live air (W3) where the server runs it, else the baked year with the season and hour on top
                 let c = match self.air {

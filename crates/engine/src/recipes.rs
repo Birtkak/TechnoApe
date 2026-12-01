@@ -854,7 +854,7 @@ seconds=8
         let bench = g(["flint", "flint", "", "pine log", "log", "", "", "", ""]);
         assert_eq!(RECIPES.matched(&bench, false).map(|r| r.out), Some((id("workbench"), 1)));
         assert!(RECIPES.matched(&g(["log", "log", "", "log", "log", "", "", "", ""]), true).is_none());
-        // the hand axe is gone (ADR 0327): a flint over a loose stone makes nothing
+        // the hand axe is gone (ADR 0331): a flint over a loose stone makes nothing
         assert!(RECIPES.matched(&g(["flint", "", "", "loose stone", "", "", "", "", ""]), false).is_none());
     }
 

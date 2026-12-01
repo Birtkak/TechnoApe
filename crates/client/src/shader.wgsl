@@ -625,6 +625,27 @@ fn fs_fluff_lit(i: VOut) -> GOut {
 }
 
 fn terrain_texel(i: VOut) -> vec4f {
+    let c = terrain_texel_plain(i);
+    // far colour's spike (engine world::FAR_COVER): a far cell under trees carries its canopy cover in the quad's
+    // bits 20-23 (a crack's and a slope's at level 0 only), 1..15: leaf and meadow mixed by it (15 on other ground)
+    let ch = chunks[i.ci];
+    let cover = (i.mat >> 20u) & 15u;
+    if (((ch.info >> 3u) & 31u) == 0u || cover == 0u) { return c; }
+    let cl = chunk_climate(ch, i.local.xy / 32.0);
+    let m = meadow_mean();
+    let ground = m * select(vec3f(1.0), climate_tint(cl.x, cl.y, 2u, 0.0), leafy(m));
+    // such a cell holds many trees, each ahead of or behind the season by its own `stagger`: its leaves are their
+    // mean, not one tree's (the eighths of stagger's spread), or a season's turn is a speckle of all its colours
+    let id = quad_id(i.mat);
+    var leaf = c.rgb;
+    if (((looks[id].info >> 25u) & 1u) == 1u) {
+        let sn = season(g.bodies[(ch.info >> 8u) & 255u], i.rel);
+        leaf = (seen_colour(id, vec3f(sn.xy, -0.529)) + seen_colour(id, vec3f(sn.xy, -0.167)) + seen_colour(id, vec3f(sn.xy, 0.167)) + seen_colour(id, vec3f(sn.xy, 0.529))) * 0.25;
+    }
+    return vec4f(mix(ground, leaf, f32(cover) / 15.0), c.a);
+}
+
+fn terrain_texel_plain(i: VOut) -> vec4f {
     let a = i.dir / 2u;
     let sgn = select(1.0, -1.0, (i.dir & 1u) == 1u);
     let c = chunks[i.ci];

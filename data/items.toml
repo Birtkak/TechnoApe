@@ -61,7 +61,7 @@ tip = ["A hard stone that breaks to a sharp edge", "yellow: Bound on a stick at 
 # costs one, at none it is gone and leaves its `leaves`, or nothing). A tool stacks by one. Copper's hafted
 # tools are at the end of the file.
 # Hafted flint (ADR 0213): a flint bound to a stick with plant fibre at the workbench, one kind each; a worn
-# one leaves its stick. The first tools (the hand axe, every kind at once, is gone: ADR 0327).
+# one leaves its stick. The first tools (the hand axe, every kind at once, is gone: ADR 0331).
 [[material]]
 name = "hafted flint"
 speed = 3.0
