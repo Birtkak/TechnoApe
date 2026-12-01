@@ -1404,6 +1404,18 @@ Open: the near gas's own cell is not read (a room a fire burnt out chokes the fi
 mask yet; no place yet reaches the crushing pressure or narcotic nitrogen (the air's pressure is the datum's below
 it, water's depth is not counted): the rule waits for one.
 
+### The 3D gas overlay: the near gas's cells drawn in the world [0335, 2026-12-01]
+F7 (act `gas`, the Keys page's "Gas overlay") shows the near gas around the player in the world, the developer's
+ask: once a second the server sends each player `ToClient::Gas` (last variant), the cells within 24 m that
+`gas::seen` shows, each with every species' kg over the air at rest there and how much warmer (K). A cell shows past
+`gas::SEEN`: CO2 +2 g (about 1,100 ppm), steam +2 g, smoke +10 mg, O2 short 10 g (about 3.5 %), 5 K warmer; it
+takes the colour of the way it is most off against those (CO2 amber, steam pale blue, smoke grey, short of oxygen
+violet, warm red), more opaque the further (0.06 to 0.3). Drawn as translucent boxes, each kind's cloud by its skin
+(faces to a cell not shown or of another colour), through the ground like the outline; at most 4,096 cells.
+Alternatives rejected: the store's own rest tolerances (a fire lit its whole surroundings violet); every cell (a
+release's pressure wave wakes 20,000, 600 KB/s a player).
+Open: depth-tested boxes instead of seen through the ground, and colder air, if wanted.
+
 ## No longer holds
 
 - 0187, "Weather-driven heat runs at the calendar's pace" (2026-11-23), both its paces: heat exchanged with the air

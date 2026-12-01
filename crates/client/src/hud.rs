@@ -911,21 +911,76 @@ pub fn body_ghost(world: &World, b: &engine::rigid::Rigid, c: IVec3, colour: [u8
 }
 
 /// The edges of every face of the shape that has no shape cell beside it: its outline on the curved grid.
-pub fn ghost(world: &World, s: &Shape, colour: [u8; 4]) -> Vec<GhostVert> {
-    let cells: FxMap<IVec3, ()> = s.cells().map(|b| (b.pos, ())).collect();
-    let body = &world.bodies[s.body as usize];
-    // where the mesh draws grid point p: between the exact points of its lattice cell, as shader.wgsl `place`
-    // does (on the sphere the outline stood up to 2 mm off its block, bug 2026-11-11_17-38-47)
+/// Grid point p of a face of body `bi`, from the body's centre, where the mesh draws it: between the exact points of
+/// its lattice cell, as shader.wgsl `place` does (on the sphere the outline stood up to 2 mm off its block, bug
+/// 2026-11-11_17-38-47).
+fn grid_point(world: &World, bi: u8, face: u8) -> impl Fn(IVec3) -> [f32; 3] + '_ {
+    let body = &world.bodies[bi as usize];
     let n = body.lattice(0) as i32;
-    let corner = |p: IVec3| {
+    move |p: IVec3| {
         let l0 = p.map(|c| c.div_euclid(n) * n);
         let t = (p - l0).as_dvec3() / n as f64;
-        let d = |i: i32, j: i32| body.dir(s.face as usize, i as f64, j as f64);
+        let d = |i: i32, j: i32| body.dir(face as usize, i as f64, j as f64);
         let u0 = d(l0.x, l0.y).lerp(d(l0.x + n, l0.y), t.x);
         let u1 = d(l0.x, l0.y + n).lerp(d(l0.x + n, l0.y + n), t.x);
         let r = body.layer_r(l0.z as f64) + (body.layer_r((l0.z + n) as f64) - body.layer_r(l0.z as f64)) * t.z;
-        GhostVert { pos: (u0.lerp(u1, t.y) * r).as_vec3().to_array(), body: s.body as u32, colour }
+        (u0.lerp(u1, t.y) * r).as_vec3().to_array()
+    }
+}
+
+/// The most gas overlay cells drawn (ADR 0335), and their vertices: six faces of two triangles each.
+pub const GAS_CELLS: usize = 4096;
+pub const GAS_MAX: usize = GAS_CELLS * 36;
+
+/// The colour the 3D gas overlay gives a cell (ADR 0335) from what `engine::gas::seen` makes of it: CO2 amber, steam
+/// pale blue, smoke grey, air short of oxygen violet, warm air red; more opaque the further off (0.06 at its
+/// threshold to 0.3 at a hundred times it). None for a cell it does not show.
+pub fn gas_colour(m: &[f32; engine::gas::NS], dt: f32) -> Option<[u8; 4]> {
+    use engine::gas::{CO2, H2O, NS, O2, SMOKE};
+    let (way, k) = engine::gas::seen(m, dt)?;
+    let rgb = match way {
+        CO2 => [255, 170, 40],
+        H2O => [150, 200, 255],
+        SMOKE => [95, 95, 100],
+        O2 => [170, 90, 255],
+        NS => [255, 70, 40],
+        _ => return None,
     };
+    let a = (0.06 + 0.12 * k.log10()).clamp(0.06, 0.3);
+    Some([rgb[0], rgb[1], rgb[2], (a * 255.0) as u8])
+}
+
+/// The 3D gas overlay (ADR 0335): each cell `gas_colour` shows as a translucent box, its faces to a cell not shown or
+/// shown in another colour (inside a cloud of one kind only its skin); triangles, seen through the ground.
+pub fn gas(world: &World, cells: &[(engine::world::Block, [f32; engine::gas::NS], f32)]) -> Vec<GhostVert> {
+    let shown: FxMap<engine::world::Block, [u8; 4]> = cells.iter().filter_map(|c| Some((c.0, gas_colour(&c.1, c.2)?))).collect();
+    let mut out = Vec::new();
+    for (b, &colour) in shown.iter().take(GAS_CELLS) {
+        let corner = grid_point(world, b.body, b.face);
+        for a in 0..3 {
+            for side in [0, 1] {
+                let mut e = IVec3::ZERO;
+                e[a] = side * 2 - 1;
+                if shown.get(&engine::world::Block { pos: b.pos + e, ..*b }).is_some_and(|c| c[..3] == colour[..3]) {
+                    continue;
+                }
+                let (mut u, mut v) = (IVec3::ZERO, IVec3::ZERO);
+                u[(a + 1) % 3] = 1;
+                v[(a + 2) % 3] = 1;
+                let mut o = b.pos;
+                o[a] += side;
+                let q = [o, o + u, o + u + v, o + v].map(|p| GhostVert { pos: corner(p), body: b.body as u32, colour });
+                out.extend([q[0], q[1], q[2], q[0], q[2], q[3]]);
+            }
+        }
+    }
+    out
+}
+
+pub fn ghost(world: &World, s: &Shape, colour: [u8; 4]) -> Vec<GhostVert> {
+    let cells: FxMap<IVec3, ()> = s.cells().map(|b| (b.pos, ())).collect();
+    let at = grid_point(world, s.body, s.face);
+    let corner = |p: IVec3| GhostVert { pos: at(p), body: s.body as u32, colour };
     let mut out = Vec::new();
     for p in cells.keys() {
         for a in 0..3 {
@@ -2027,6 +2082,26 @@ pub(crate) mod tests {
         assert_eq!(ghost(&w, &brush, [255; 4]).len(), 24 * 8, "a 2 x 2 x 2 cube shows its 24 outer faces");
         let big = Shape { max: b.pos + IVec3::new(31, 31, 1), kind: Kind::Box, ..Shape::one(b) };
         assert!(ghost(&w, &big, [255; 4]).len() <= GHOST_MAX);
+    }
+
+    /// ADR 0335: the gas overlay draws a cloud of one kind by its skin, a cell of another kind whole, nothing for a
+    /// cell off only in pressure.
+    #[test]
+    fn the_gas_overlay_draws_each_kinds_skin() {
+        use engine::gas::{CO2, H2O, N2, NS};
+        let w = World::new(256, 32, 1);
+        let b = Block { body: 0, face: 4, pos: IVec3::new(10, 10, 20) };
+        let with = |s: usize, kg: f32| {
+            let mut m = [0.0; NS];
+            m[s] = kg;
+            m
+        };
+        let next = Block { pos: b.pos + IVec3::X, ..b };
+        let two = gas(&w, &[(b, with(CO2, 0.01), 0.0), (next, with(CO2, 0.01), 0.0)]);
+        assert_eq!(two.len(), 10 * 6, "two CO2 cells side by side: ten outer faces of two triangles");
+        assert_eq!(gas(&w, &[(b, with(CO2, 0.01), 0.0), (next, with(H2O, 0.01), 0.0)]).len(), 12 * 6, "two kinds: each whole");
+        assert!(gas(&w, &[(b, with(N2, 0.5), 0.0)]).is_empty(), "pressure alone shows nothing");
+        assert!(gas_colour(&with(CO2, 1.0), 0.0).unwrap()[3] > gas_colour(&with(CO2, 0.003), 0.0).unwrap()[3], "denser is more opaque");
     }
 
     /// A body's aimed block is outlined by its twelve edges, each a metre long and turned with the body.

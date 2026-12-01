@@ -75,6 +75,21 @@ pub const SPECIES: [Species; NS] = [
     Species { name: "smoke", molar: 0.0, cp: 710.0, tol: 1e-7 },
 ];
 
+/// What a cell must be off its rest to show on the 3D gas overlay (`seen`), kg in its 1 m3 over the air at rest: CO2
+/// (about 1,100 ppm more), steam, smoke; O2 short of it (about 3.5 % of the air's); and warmer, K. Far over the store's
+/// own rest tolerances (`Species::tol`, `T_REST`), which lit a fire's whole surroundings (the first film).
+pub const SEEN: [(usize, f32); 5] = [(CO2, 2e-3), (H2O, 2e-3), (SMOKE, 1e-5), (O2, -1e-2), (NS, 5.0)];
+
+/// What the 3D gas overlay shows of a cell (ADR 0335) from its excess over the air at rest (`Gas::excess`): the way it
+/// is most off as a species (CO2, H2O or smoke over it, O2 short of it) or `NS` for warmth, and by how many times its
+/// `SEEN` threshold; None under all of them (a cell off only in pressure, or colder).
+pub fn seen(m: &[f32; NS], dt: f32) -> Option<(usize, f32)> {
+    SEEN.iter()
+        .map(|&(s, at)| (s, if s == NS { dt } else { m[s] } / at))
+        .filter(|w| w.1 >= 1.0)
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+}
+
 /// The air at rest at one place, as a 1 m3 cell would hold it.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Amb {
@@ -319,6 +334,17 @@ impl Gas {
         }
     }
 
+    /// Each cell's way off its rest (the 3D gas overlay, ADR 0335): each species' kg over the air at rest there (a
+    /// cell is 1 m3), negative where it has less, and how much warmer, K.
+    pub fn excess(&self) -> Vec<(Pos, [f32; NS], f32)> {
+        self.cells
+            .iter()
+            .filter_map(|c| {
+                let a = &self.amb.get(&c.p)?.0;
+                Some((c.p, std::array::from_fn(|s| ((c.m[s] - a.m[s]) as f64 / MU_PER_KG as f64) as f32), (temp(&c.m, c.e) - a.t) as f32))
+            })
+            .collect()
+    }
     /// The cells over `min` K warmer than the air at rest at their place (as of the last step), and by how much.
     pub fn warm(&self, min: f64) -> Vec<(Pos, f64)> {
         self.cells.iter().filter_map(|c| Some((c.p, temp(&c.m, c.e) - self.amb.get(&c.p)?.0.t))).filter(|&(_, dt)| dt > min).collect()

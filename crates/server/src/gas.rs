@@ -1,5 +1,5 @@
 //! Server: the gas near the ground (ADR 0254, `engine::gas`), stepped each tick while it holds cells or lava near a
-//! player heats the air over it (ADR 0257); the warm cells near each player sent to it once a second.
+//! player heats the air over it (ADR 0257); the warm cells near each player sent to it once a second, and every cell near it for the 3D gas overlay (ADR 0335).
 use super::*;
 use glam::IVec3;
 
@@ -76,9 +76,20 @@ impl Server {
             let near: Vec<(Block, f32)> = warm.iter().filter(|w| (w.2 - c.phys.pos).length() < REACH).map(|w| (w.0, w.1)).collect();
             c.link.send(ToClient::WarmAir(near));
         }
+        // every cell near each player the 3D gas overlay shows, as it is off its rest (ADR 0335; not one off only in
+        // pressure: a release's wave wakes thousands)
+        let off: Vec<(Block, [f32; engine::gas::NS], f32, DVec3)> = gas
+            .excess()
+            .into_iter()
+            .filter(|&((c, z), m, dt)| engine::gas::seen(&m, dt).is_some() && world.water.kind_at(&g, c, z as f64 + 0.5).is_none())
+            .map(|((c, z), m, dt)| (Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) }, m, dt, centre((c, z))))
+            .collect();
+        for c in clients.iter() {
+            c.link.send(ToClient::Gas(off.iter().filter(|o| (o.3 - c.phys.pos).length() < REACH).map(|o| (o.0, o.1, o.2)).collect()));
+        }
         // the server's own felt temperatures take the warm air as the clients' do (ADR 0303: the air warms the ape)
         world.warm_air = warm.iter().map(|w| (w.0, w.1)).collect();
-        self.gas_sent = !warm.is_empty();
+        self.gas_sent = !warm.is_empty() || !off.is_empty();
     }
 
     /// The flames within `REACH` of a player (ADR 0303: a fire warms the air around it, and the air the ape): each

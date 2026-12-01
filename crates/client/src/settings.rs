@@ -229,6 +229,7 @@ acts! {
     WarpDown "warp_down" "Time warp slower" k(KeyCode::Comma), "warp-" "";
     Waypoint "waypoint" "Drop a waypoint" k(KeyCode::KeyN), "waypoint" "";
     Marks "waypoint_overlay" "Show or hide waypoints" k(KeyCode::KeyK), "waypoints" "";
+    GasView "gas_overlay" "Gas overlay" k(KeyCode::F7), "gas" "";
     Map "map" "Globe map" k(KeyCode::KeyM), "map" "";
     Journal "journal" "Journal" k(KeyCode::KeyJ), "journal" "";
     Guide "guide" "Guide (hold over a thing)" k(KeyCode::KeyG), "" "";
@@ -284,7 +285,7 @@ const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::Down, Act::RollLeft, Act::RollRight]),
     ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Inventory, Act::Pick, Act::Drop, Act::Offhand]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
-    ("Looking and finding", &[Act::Zoom, Act::Waypoint, Act::Marks, Act::Map, Act::Journal, Act::Guide, Act::Overlay, Act::Person]),
+    ("Looking and finding", &[Act::Zoom, Act::Waypoint, Act::Marks, Act::Map, Act::Journal, Act::Guide, Act::Overlay, Act::GasView, Act::Person]),
     ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Sort]),
     ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest, Act::Telescope, Act::Console]),
 ];

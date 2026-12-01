@@ -189,3 +189,35 @@ fn tonnes_of_steam_at_once_spread_and_every_ledger_closes() {
     eprintln!("after 20 s: {} cells", gas.len());
     assert!(gas.len() > 100, "it spread: {} cells", gas.len());
 }
+
+/// What the 3D gas overlay is sent (ADR 0335): each cell's excess over the air at rest there, per species and in
+/// heat.
+#[test]
+fn excess_gives_each_cells_excess_over_its_rest() {
+    let g = pit();
+    let t = crate::liquid::AMBIENT as f64 + 273.15;
+    let mut gas = Gas::default();
+    gas.release(&g, col(5, 5), 1, CO2, 0.5, t + 40.0);
+    let off = gas.excess();
+    assert_eq!(off.len(), 1);
+    let ((c, z), d, dt) = off[0];
+    assert_eq!((c, z), (col(5, 5), 1));
+    assert!((d[CO2] - 0.5).abs() < 1e-4 && d[N2].abs() < 1e-6 && dt > 0.5, "{d:?} {dt}");
+    run(&mut gas, &g, 200);
+    let co2: f64 = gas.excess().iter().map(|o| o.1[CO2] as f64).sum();
+    // (cells at the store's edge trade with the air at rest, and settled ones dissolve into it: some is given back)
+    assert!(co2 > 0.1 && co2 < 0.5 + 1e-3, "the excess is at most what was let out: {co2}");
+}
+
+/// The overlay's rule (ADR 0335): the way a cell is most off, against each threshold; pressure alone shows nothing.
+#[test]
+fn seen_picks_the_way_a_cell_is_most_off() {
+    let mut m = [0.0f32; NS];
+    m[N2] = 0.5;
+    assert_eq!(seen(&m, -30.0), None, "pressure and cold are not shown");
+    m[CO2] = 0.01;
+    assert_eq!(seen(&m, 0.0).map(|w| w.0), Some(CO2));
+    assert_eq!(seen(&m, 400.0).map(|w| w.0), Some(NS), "hot air over a little CO2");
+    m[O2] = -1.0;
+    assert_eq!(seen(&m, 0.0).map(|w| w.0), Some(O2), "air short of oxygen");
+}

@@ -7307,3 +7307,29 @@ fn probe_bug_water() {
     }
     show(&s, "placed 10 s");
 }
+
+/// ADR 0335: gas let out beside a player is sent to it once a second, each cell's excess over the air at rest: what
+/// the 3D gas overlay draws.
+#[test]
+fn gas_beside_a_player_is_sent_for_the_overlay() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let b = s.world.bodies[0].clone();
+    let (f, i, j) = b.locate(b.spawn);
+    let (f, i, j) = (f as u8, i as i32, j as i32);
+    let top = b.first_air(b.col_height(f, i + 2, j));
+    l.send(ToServer::Hello { name: "ape".into() });
+    let stand = s.world.block_centre(Block { body: 0, face: f, pos: glam::IVec3::new(i, j, b.first_air(b.col_height(f, i, j))) });
+    l.send(ToServer::Move { pos: stand.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let at = Block { body: 0, face: f, pos: glam::IVec3::new(i + 2, j, top) };
+    s.gas_due.push((at, engine::gas::CO2, 2.0, 300.0));
+    for _ in 0..(2 * TICK_HZ as usize) {
+        s.tick();
+    }
+    let sent = drain(l).into_iter().filter_map(|m| if let ToClient::Gas(v) = m { Some(v) } else { None }).last().expect("the gas sent");
+    let co2: f32 = sent.iter().map(|c| c.1[engine::gas::CO2]).sum();
+    eprintln!("{} cells in the store, {} sent, {co2} kg of CO2 in them", s.gas.len(), sent.len());
+    assert!(co2 > 0.5 && sent.iter().all(|c| engine::gas::seen(&c.1, c.2).is_some()), "the CO2 beside the player: {co2} kg in {} cells", sent.len());
+    assert!(sent.len() < 2000, "not the release's pressure wave: {} cells", sent.len());
+}

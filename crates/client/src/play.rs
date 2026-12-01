@@ -939,6 +939,11 @@ impl App {
             // the waypoints' marks on and off (bugs/2026-11-11_13-16-39), kept in the settings
             // the globe map (ADR 0077): M, and its acts= inputs
             a if a == "map" || a.starts_with("globe:") => self.globe_act(a),
+            // F7: the 3D gas overlay (ADR 0335)
+            "gas" => {
+                (self.gas_view, self.gas_dirty) = (!self.gas_view, true);
+                self.note(if self.gas_view { "gas overlay on: CO2 amber, steam blue, smoke grey, short of oxygen violet, warm air red".into() } else { "gas overlay off".into() });
+            }
             "waypoints" => {
                 let on = !self.settings.on(S::Marks);
                 self.settings.set(S::Marks, on as u8 as f64);
@@ -2575,6 +2580,11 @@ impl App {
             };
             gpu.queue.write_buffer(&gpu.ghost_buf, 0, bytemuck::cast_slice(&verts));
             (self.ghost_n, self.ghost_of, self.ghost_thing, self.ghost_body) = (verts.len() as u32, ghost, thing, body.is_some());
+        }
+        if self.gas_dirty {
+            let verts = if self.gas_view { hud::gas(&self.world, &self.gas_cells) } else { Vec::new() };
+            gpu.queue.write_buffer(&gpu.gas_buf, 0, bytemuck::cast_slice(&verts));
+            (self.gas_n, self.gas_dirty) = (verts.len() as u32, false);
         }
         let season = crate::gpu::season_here(&self.world, self.me.pos);
         // the hotbar's nine slots as they lie (ADR 0074), each drawn as the inventory draws it (ADR 0114)
