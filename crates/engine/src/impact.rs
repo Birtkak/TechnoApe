@@ -347,7 +347,9 @@ pub fn boil(world: &mut World, hit: Block, c: &Crater, joules: f64) -> (Vec<(Blo
             for dl in -(c.depth.ceil() as i32 + 3)..=(c.radius.max(12.0).ceil() as i32 + 2) {
                 let b = Block { body: hit.body, face: f as u8, pos: IVec3::new(i, j, hit.pos.z + dl) };
                 let q = world.block_centre(b) - p;
-                if b.pos.z >= 0 && (q - up * q.dot(up)).length() < c.radius {
+                let (h, r) = (q.dot(up), (q - up * q.dot(up)).length());
+                // over the bowl's floor (a cell under it, as `dig`'s): water in a cave below is not reached (the review)
+                if b.pos.z >= 0 && r < c.radius && h > -c.depth * (1.0 - (r / c.radius).powi(2)) - 1.0 {
                     cells.push((q.length(), b));
                 }
             }
