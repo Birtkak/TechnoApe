@@ -154,9 +154,11 @@ game's most extreme moments, with so much dust in the air that it reflects sunli
   order 11.3 s on the play build on the noise land, but 98 s on the baked map, where every cell worked out its
   column again: its height tiles are built first (26 s; the rest is the cells' tile lookups, each under the cache's lock). A crater over `ONE_TICK` (40 m)
   is dug on a worker from `World::view_near` (the ground within twice its width) while the meteorite comes in; the
-  strike waits for it on its own tick (it is done well before). Its edits are then applied `FORM_EDITS` (60,000) a tick, the
+  strike waits for it on its own tick (it is done well before). Its edits are then applied `FORM_EDITS` (15,000) a tick, a column at a time from its top down, the
   bowl from its middle out, then the blanket from the rim out, its ejecta thrown once the bowl is open; when all are in,
-  its heat, gas, dust and melt (`formed`). The 500 m crater forms over some 20 s.
+  its heat, gas, dust and melt (`formed`). The 500 m crater forms over some 80 s, 50 to 60 ms a tick (its edits' water gaps, ice and cooling; the
+  loose blocks' wake and the hanging blocks' check are not run for them: 0.45 s a tick of 60,000; by the cells' own distance
+  each tick touched a shell of thousands of columns, regapped every tick: 1.3 s).
 - **Vaporised**: the shock's decay exponent is by the impact speed (Pierazzo et al. 1997: n = -1.84 + 2.61 log10 v
   km/s, 1.5 to 3); rock past 100 GPa is vaporised (`Crater::vaporised`), and the impactor itself past 200 GPa (none
   of it laid in the floor); both, and a carbonate's lime, are dust (`Crater::dust`, kg), lofted with the steam the near
@@ -164,8 +166,8 @@ game's most extreme moments, with so much dust in the air that it reflects sunli
   Counted: dug = laid + thrown + gassed + vaporised.
 - The boil scans only the columns with water, stored or generated (the bowl's cells were 6.3 ms of the playtest's strike).
 - The small row (60 m ahead, from 25 m up) is gone; `run=impact` is the big meteorite at 4 s for 30 s, the destroyer's
-  80 s (strike at 34 s, formed by about 55 s).
-Open: the clients take each forming tick's 60,000 edits as they come (not measured apart); the dust's look is 0338's;
+  130 s (strike at 34 s, formed by about 115 s).
+Open: the clients take each forming tick's 15,000 edits as they come (not measured apart); the dust's look is 0338's;
 a pending meteorite and a forming crater are not saved.
 Review (2026-12-01): a worker's dig is named by its cell and its strike tick (two meteorites on one cell took each
 other's); the strike waits for it on its own tick, so a replay strikes on the same tick (a dig later than its 30 s
@@ -173,8 +175,8 @@ flight stalls that tick, said in chat); a dig that panics is a meteorite burnt u
 the worker digs on a rayon pool of its own, two cores left for the air, tiles and meshing; walking down, a cell above
 `clear` or outside the rim is passed, not an end (a cliff's foot in the bowl was left as a pillar). Still open: the
 edits come from a copy of the ground at the command and are written over what was changed in the 30 s after (a
-creative tool); a forming crater and the dust not yet laid are lost in a save; 60,000 edits a tick are some 1.2 MB a
-tick to each client.
+creative tool); a forming crater and the dust not yet laid are lost in a save; 15,000 edits a tick are some 300 KB a
+tick to each client; loose blocks on a crater's walls do not slide (shortcut).
 
 ## Lava bombs
 

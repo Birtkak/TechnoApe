@@ -521,8 +521,11 @@ impl Server {
         for (hit, dir, s, at) in due {
             self.meteor_strike(hit, dir, &s, at);
         }
-        // and the craters forming put this tick's share of their edits in (ADR 0337)
-        self.form(&mut changed);
+        // and the craters forming put this tick's share of their edits in (ADR 0337), joined to the tick's edits after
+        // the falls: shortcut: loose blocks on a crater's walls are not woken (each edit's neighbours took 0.45 s a
+        // tick of 60,000), until a fall checked once a column is done
+        let mut forming = Vec::new();
+        self.form(&mut forming);
         // rigid bodies (ADR 0226): they move, and debris at rest goes back into the grid as this tick's edits, so the
         // falls below wake over it
         // (out of the world while they step: they read its ground)
@@ -595,6 +598,7 @@ impl Server {
             self.events.push(Event::Edit { at: b, was: m, now: AIR, by: None });
             self.knock_off(b, m);
         }
+        changed.extend(forming);
         lap.mark("falls");
         self.note_crops(&changed);
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
@@ -801,10 +805,12 @@ impl Server {
         for b in cols {
             self.world.regap(b);
         }
+        lap.mark("c_regap");
         // an ice block placed, or one an edit beside it laid open, is followed from now on (water's phases)
         for (b, _) in &changed {
             self.world.watch_ice_near(*b);
         }
+        lap.mark("c_ice");
         // a live column's snow finds its floor again after an edit; a packed block of snow taken away soaks in
         let snow = BLOCKS.id("snow");
         for &(b, m) in &changed {
@@ -820,6 +826,7 @@ impl Server {
             self.world.snow.touch(World::col(b));
             self.resettle(Block { pos: b.pos + glam::IVec3::Z, ..b });
         }
+        lap.mark("c_snow");
         // piles over a dug cell fall, a pile in a placed one rises (ADR 0074); then every player picks up
         for (b, m) in &changed {
             self.resettle(Block { pos: b.pos + glam::IVec3::Z * !BLOCKS.solid(*m) as i32, ..*b });

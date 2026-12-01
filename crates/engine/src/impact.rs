@@ -151,11 +151,17 @@ pub struct Crater {
 
 impl Crater {
     /// Its edits put in the order a crater forms, from `hit`: the bowl from its middle out, then the blanket from
-    /// the rim out (ejecta landing further later). For a crater applied over ticks.
+    /// the rim out (ejecta landing further later), a column at a time from its top down. For a crater applied over
+    /// ticks: a column's cells in one tick, so the water finds its gaps once (by the cells' own distance each tick
+    /// touched a shell of thousands of columns, and their regaps took 1.3 s a tick; ADR 0337).
     pub fn in_order(&mut self, world: &World, hit: Block) {
         let p = world.block_centre(hit);
-        // (a distance is never negative, so its bits order as it does; each cell's worked out once, ADR 0337)
-        let key = |e: &(Block, u16)| (world.block_centre(e.0) - p).length_squared().to_bits();
+        // (a distance is never negative, so its bits order as it does; each cell's worked out once)
+        let key = |e: &(Block, u16)| {
+            let b = e.0;
+            let axis = world.block_centre(Block { pos: IVec3::new(b.pos.x, b.pos.y, hit.pos.z), ..b });
+            ((axis - p).length_squared().to_bits(), b.face, b.pos.x, b.pos.y, -b.pos.z)
+        };
         let (bowl, blanket) = self.edits.split_at_mut(self.bowl);
         bowl.par_sort_by_cached_key(key);
         blanket.par_sort_by_cached_key(key);

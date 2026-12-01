@@ -8,7 +8,7 @@ pub const METEOR_S: f64 = 5.0;
 pub const DESTROYER_S: f64 = 30.0;
 /// A forming crater's edits applied a tick (ADR 0337): the planet destroyer's 7 million in some 6 s, about as long
 /// as a crater that size takes to open and its blanket to land.
-pub const FORM_EDITS: usize = 60_000;
+pub const FORM_EDITS: usize = 15_000;
 /// How far an impact's dust and steam are lofted, in crater radii (ADR 0338): the planet destroyer's 6 km on the
 /// 8 km planet, its sky dark from the strike out past where it is watched.
 const LOFT_REACH: f64 = 10.0;
