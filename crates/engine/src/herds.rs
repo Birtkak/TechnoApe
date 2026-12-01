@@ -646,7 +646,8 @@ fn think(world: &World, a: &mut Animal, kind: &Kind, home: DVec3, players: &[(DV
     if a.mind == Mind::Charge && tick < a.until {
         let near = players.iter().enumerate().filter(|(k, _)| prey.get(*k).copied().unwrap_or(true)).map(|(_, (feet, _))| *feet - a.p.pos).filter(|d| d.length() < CHASE).min_by(|x, y| x.length().total_cmp(&y.length()));
         match near {
-            Some(d) if d.reject_from(up).length() < HOLD => a.go = DVec3::ZERO,
+            // (the whole distance: a player on a ledge over it is pressed at, not waited under)
+            Some(d) if d.length() < HOLD => a.go = DVec3::ZERO,
             Some(d) => a.go = phys::tangent(d, up, a.p.fwd),
             None => a.until = tick,
         }

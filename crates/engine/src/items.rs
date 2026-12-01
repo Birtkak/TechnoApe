@@ -497,7 +497,7 @@ pub fn ape_fits(slots: &[Slot]) -> bool {
 
 /// The warmth of the clothes worn, C: what they lower the comfortable band's cold end by (ADR 0298).
 pub fn warmth(slots: &[Slot]) -> f64 {
-    slots.get(WEAR_AT..SLOTS).into_iter().flatten().flatten().filter_map(|s| ITEMS.get(s.item)).map(|d| d.warmth as f64).sum()
+    slots.get(WEAR_AT..OFFHAND).into_iter().flatten().flatten().filter_map(|s| ITEMS.get(s.item)).map(|d| d.warmth as f64).sum()
 }
 
 /// Every stack of a known item, 1 to its stack size.
@@ -766,6 +766,9 @@ mod tests {
         assert_eq!(count(&s, torch), 2);
         assert!(take(&mut s, torch, 1) && s[OFFHAND] == Some(Stack::new(torch, 1)));
         assert!(ape_fits(&s), "anything may be held there");
+        // (the review) clothes held there warm nobody
+        s[OFFHAND] = Some(Stack::new(ITEMS.named("leather chestpiece").unwrap(), 1));
+        assert_eq!(warmth(&s), 0.0);
     }
 
     #[test]
