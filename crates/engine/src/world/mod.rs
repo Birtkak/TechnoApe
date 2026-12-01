@@ -16,7 +16,7 @@ use std::f64::consts::{FRAC_PI_2, PI};
 use std::sync::Arc;
 mod body;
 mod heights;
-pub use heights::FAR_COVER;
+pub use heights::{FAR_COVER, FLAT_CANOPY};
 mod solid;
 pub use solid::*;
 mod frames;
@@ -521,6 +521,9 @@ pub struct HeightTile {
     pub h: [f64; P * P],
     /// Each column's ground (`material`): the top, the band, the rock.
     pub g: [[u16; 3]; P * P],
+    /// Far colour's spike (`FAR_COVER`): the leaves over each column that carries a canopy's cover, their place
+    /// among the cutout blocks + 1 (`blocks::Registry::cutouts`), else 0.
+    pub leaf: [u8; P * P],
     /// Each column's rock under the band (`rock::Rocks::at`).
     pub rock: [Rock; P * P],
     /// Plant blocks over the ground (level 0 of a baked planet only): (column, layer, block), by column then

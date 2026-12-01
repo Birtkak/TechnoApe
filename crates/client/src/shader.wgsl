@@ -507,7 +507,7 @@ fn pattern_texel(look: Look, dir: u32, cell: vec3i, x: i32, y: i32, h: f32, tone
 // through `fs` (fast leaves) an empty texel shows the block's colour, darker
 @fragment
 fn fs(i: VOut) -> GOut {
-    return terrain_lit(i, ground_tint(i, terrain_texel(i).rgb), foot(i.rel));
+    return terrain_lit(i, canopy_mix(i, ground_tint(i, terrain_texel(i).rgb)), foot(i.rel));
 }
 
 // a grass block's top takes the climate's tint (ADR 0091), as the plants on it do: its green texels by the
@@ -622,28 +622,23 @@ fn fs_fluff_lit(i: VOut) -> GOut {
     return terrain_lit(i, terrain_texel(i).rgb, foot(i.rel));
 }
 
-fn terrain_texel(i: VOut) -> vec4f {
-    let c = terrain_texel_plain(i);
-    // far colour's spike (engine world::FAR_COVER): a far cell under trees carries its canopy cover in the quad's
-    // bits 20-23 (a crack's and a slope's at level 0 only), 1..15: leaf and meadow mixed by it (15 on other ground)
+// far colour's spike (engine world::FAR_COVER): a far cell under trees is its ground, and its quads carry the
+// canopy over it: its cover in bits 20-23, 1..15, and its leaves' place among the cutout blocks in bits 24-31
+// (`Look.leaf`; a crack's, a join's and a slope's bits at level 0 only). The ground's colour as drawn, `ground`
+// (after `ground_tint`, which takes any green top for meadow), and the leaves' are mixed by the cover
+fn canopy_mix(i: VOut, ground: vec3f) -> vec3f {
     let ch = chunks[i.ci];
     let cover = (i.mat >> 20u) & 15u;
-    if (((ch.info >> 3u) & 31u) == 0u || cover == 0u) { return c; }
-    let cl = chunk_climate(ch, i.local.xy / 32.0);
-    let m = meadow_mean();
-    let ground = m * select(vec3f(1.0), climate_tint(cl.x, cl.y, 2u, 0.0), leafy(m));
+    let id = looks[i.mat >> 24u].leaf;
+    if (((ch.info >> 3u) & 31u) == 0u || cover == 0u || id == 0u) { return ground; }
     // such a cell holds many trees, each ahead of or behind the season by its own `stagger`: its leaves are their
     // mean, not one tree's (the eighths of stagger's spread), or a season's turn is a speckle of all its colours
-    let id = quad_id(i.mat);
-    var leaf = c.rgb;
-    if (((looks[id].info >> 25u) & 1u) == 1u) {
-        let sn = season(g.bodies[(ch.info >> 8u) & 255u], i.rel);
-        leaf = (seen_colour(id, vec3f(sn.xy, -0.529)) + seen_colour(id, vec3f(sn.xy, -0.167)) + seen_colour(id, vec3f(sn.xy, 0.167)) + seen_colour(id, vec3f(sn.xy, 0.529))) * 0.25;
-    }
-    return vec4f(mix(ground, leaf, f32(cover) / 15.0), c.a);
+    let sn = season(g.bodies[(ch.info >> 8u) & 255u], i.rel);
+    let leaf = (seen_colour(id, vec3f(sn.xy, -0.529)) + seen_colour(id, vec3f(sn.xy, -0.167)) + seen_colour(id, vec3f(sn.xy, 0.167)) + seen_colour(id, vec3f(sn.xy, 0.529))) * 0.25;
+    return mix(ground, leaf, f32(cover) / 15.0);
 }
 
-fn terrain_texel_plain(i: VOut) -> vec4f {
+fn terrain_texel(i: VOut) -> vec4f {
     let a = i.dir / 2u;
     let sgn = select(1.0, -1.0, (i.dir & 1u) == 1u);
     let c = chunks[i.ci];

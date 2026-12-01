@@ -67,6 +67,44 @@ pub const fn quad_id(hi: u32) -> u16 {
     (hi & 255 | hi >> 8 & 0xf00) as u16
 }
 
+/// Far colour's spike (`world::FAR_COVER`): every quad of a cell that carries a canopy's cover (bits 20-23, free
+/// above level 0) takes its column's leaves from `leaf` (padded columns, `HeightTile::leaf`) into bits 24-31; a
+/// quad over columns of different leaves is cut into one a column.
+pub fn leaves_onto(m: &mut Mesh, leaf: &[u8; P * P]) {
+    let land = m.counts.iter().sum::<u32>() as usize;
+    let mut out = Vec::with_capacity(m.quads.len());
+    let mut at = 0;
+    for d in 0..6 {
+        let from = out.len();
+        for &[lo, hi] in &m.quads[at..at + m.counts[d] as usize] {
+            if hi >> 20 & 15 == 0 {
+                out.push([lo, hi]);
+                continue;
+            }
+            let (x, y, w, h) = (lo & 63, lo >> 6 & 63, (lo >> 18 & 31) + 1, (lo >> 23 & 31) + 1);
+            // the padded columns it lies over, nx by ny from (x0, y0): an x face runs along y (its w) and a y face
+            // along x (its h), a + face on its cell's far side; and the extent that goes when it is cut
+            let (x0, y0, nx, ny, cut) = match d {
+                0 => (x, y + 1, 1, w, 31 << 18),
+                1 => (x + 1, y + 1, 1, w, 31 << 18),
+                2 => (x + 1, y, h, 1, 31 << 23),
+                3 => (x + 1, y + 1, h, 1, 31 << 23),
+                _ => (x + 1, y + 1, w, h, 31 << 18 | 31 << 23),
+            };
+            let l = |k: u32| leaf[(x0 + k % nx) as usize + (y0 + k / nx) as usize * P] as u32;
+            if (1..nx * ny).all(|k| l(k) == l(0)) {
+                out.push([lo, hi | l(0) << 24]);
+            } else {
+                out.extend((0..nx * ny).map(|k| [(lo & !cut) + k % nx + (k / nx << 6), hi | l(k) << 24]));
+            }
+        }
+        at += m.counts[d] as usize;
+        m.counts[d] = (out.len() - from) as u32;
+    }
+    out.extend_from_slice(&m.quads[land..]);
+    m.quads = out;
+}
+
 fn is_in(t: &[u64; 1024], c: u16) -> bool {
     t[c as usize >> 6] >> (c & 63) & 1 == 1
 }
@@ -582,8 +620,41 @@ mod tests {
         (p, dir, quad_id(q[1]))
     }
 
-    /// ADR 0094: a crack along the top of one cell of a row draws on its two side faces' upper edges (u+ of a y face:
-    /// u is z there) and stops them merging; its own top lies on the plane and draws nothing; the rest merge as before.
+    /// Far colour's spike: the quads of a cell that carries a canopy's cover take its column's leaves, and a quad
+    /// over columns of different leaves is cut into one a column.
+    #[test]
+    fn a_covered_cells_quads_take_their_columns_leaves() {
+        // covered cells two high on plain ground, every column its own leaves: their top and upper sides merge
+        let mut c = [0u16; P * P * P];
+        let mut leaf = [0u8; P * P];
+        let l = |x: usize, y: usize| 1 + ((x * 7 + y * 13) % 200) as u32;
+        for y in 0..P {
+            for x in 0..P {
+                c[pidx(x, y, 1)] = 3;
+                leaf[x + y * P] = l(x, y) as u8;
+                if (9..17).contains(&x) && (9..17).contains(&y) {
+                    c[pidx(x, y, 2)] = 3 | 9 << 12;
+                    c[pidx(x, y, 3)] = 3 | 9 << 12;
+                }
+            }
+        }
+        let mut m = mesh(&c, 8);
+        assert_eq!(m.quads.iter().filter(|q| q[0] >> 28 & 7 == 4 && q[1] >> 20 & 15 != 0).count(), 1, "the top is one quad");
+        leaves_onto(&mut m, &leaf);
+        assert_eq!(m.counts.iter().sum::<u32>() as usize, m.quads.len());
+        assert!(m.quads.windows(2).all(|w| w[0][0] >> 28 & 7 <= w[1][0] >> 28 & 7), "still grouped by face");
+        // a quad's (x, y) to its padded column, by face: a + face sits on its cell's far side
+        for (d, dx, dy, n) in [(0, 0, 1, 16), (1, 1, 1, 16), (2, 1, 0, 16), (3, 1, 1, 16), (4, 1, 1, 64)] {
+            let qs: Vec<[u32; 2]> = m.quads.iter().copied().filter(|q| q[0] >> 28 & 7 == d && q[1] >> 20 & 15 != 0).collect();
+            assert_eq!(qs.len(), n, "face {d}: a quad a column");
+            for q in qs {
+                let (x, y) = ((q[0] & 63) as usize, (q[0] >> 6 & 63) as usize);
+                assert_eq!((q[1] >> 24, q[1] >> 20 & 15, quad_id(q[1])), (l(x + dx, y + dy), 9, 3), "face {d} at {x} {y}");
+            }
+        }
+        assert!(m.quads.iter().filter(|q| q[1] >> 20 & 15 == 0).all(|q| q[1] >> 24 == 0), "plain ground takes none");
+    }
+
     #[test]
     fn a_cells_cover_rides_into_its_quads_and_stops_their_merge() {
         // far colour's spike: the four bits over a far cell's block id (`world::FAR_COVER`)
@@ -596,6 +667,8 @@ mod tests {
         assert_eq!(tops, [(4, 3, 1), (9, 3, 1)], "cover, block, width - 1");
     }
 
+    /// ADR 0094: a crack along the top of one cell of a row draws on its two side faces' upper edges (u+ of a y face:
+    /// u is z there) and stops them merging; its own top lies on the plane and draws nothing; the rest merge as before.
     #[test]
     fn a_crack_marks_the_edges_of_the_faces_beside_it_and_stops_their_merge() {
         let mut c = [0u16; P * P * P];

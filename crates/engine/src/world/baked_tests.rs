@@ -2728,11 +2728,13 @@ fn inland_cave_mouths_are_common_enough_to_find_on_foot() {
 }
 
 
-/// A far forest cell says how much of it the crowns cover (far colour's spike, bug 2026-11-29_15-19-14: a cell that
-/// was leaves or ground by four points made a forest's thin places a speckle). Its top block's id carries the
-/// cover, 1..=15, in its four high bits; nothing else of the column changes.
+/// A far forest cell says how much of it the crowns cover and whose leaves they are (far colour's spike, bug
+/// 2026-11-29_15-19-14: a cell that was leaves or ground by four points made a forest's thin places a speckle).
+/// It stays its ground, whatever that is: the block's four high bits carry the cover, 1..=15, and the tile the
+/// leaves; nothing else of the column changes.
 #[test]
 fn a_far_forest_cell_carries_its_canopy_cover() {
+    let leaves: Vec<u16> = BLOCKS.cutouts().collect();
     let w = world_bands();
     let b = &w.bodies[0];
     let level = heights::FLAT_CANOPY;
@@ -2743,11 +2745,18 @@ fn a_far_forest_cell_carries_its_canopy_cover() {
         let plain = b.build_tile_as(face, level, x, y, false);
         for k in 0..P * P {
             let (id, cover) = (t.g[k][0] & 0xfff, t.g[k][0] >> 12);
-            assert_eq!(plain.g[k][0] >> 12, 0, "the four-point rule carries no cover");
+            assert_eq!((plain.g[k][0] >> 12, plain.leaf[k]), (0, 0), "the four-point rule carries no cover");
+            assert_eq!(cover == 0, t.leaf[k] == 0, "leaves where there is cover, and only there");
+            // the ground it would be with no tree near: what the four-point rule left wherever it found no crown
+            let plant = |id: u16| ROWS.plants.iter().any(|p| p.trunk == id || p.leaves == id);
+            assert!(!plant(id), "{:?} under cover {cover}", BLOCKS.get(id).map(|d| &d.name));
+            if !plant(plain.g[k][0]) {
+                assert_eq!(id, plain.g[k][0], "the ground stays");
+            }
             if cover == 0 {
                 continue;
             }
-            assert!(BLOCKS.get(id).is_some(), "block {id} under cover {cover}");
+            assert!(leaves.get(t.leaf[k] as usize - 1).is_some(), "leaves {} of {}", t.leaf[k], leaves.len());
             assert_eq!((t.h[k], t.g[k][1], t.g[k][2]), (plain.h[k], plain.g[k][1], plain.g[k][2]), "only the top block changes");
             covered += 1;
             part += (cover < 15) as u32;

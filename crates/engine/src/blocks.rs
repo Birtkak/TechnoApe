@@ -598,6 +598,13 @@ impl Registry {
     pub fn placeable(&self) -> impl Iterator<Item = &Def> {
         self.defs.iter().flatten().filter(|d| d.id != AIR)
     }
+
+    /// The cutout blocks (leaves) by id: a far cell names its canopy's leaves by their place here + 1, in 8 bits
+    /// (far colour's spike, `world::FAR_COVER`; the client's look rows hold the same list, gpu.rs `looks_in`).
+    // shortcut: 255 kinds of leaves; a wider place in the quad, or a table of its own, past that
+    pub fn cutouts(&self) -> impl Iterator<Item = u16> + '_ {
+        self.placeable().filter(|d| d.see == See::Cutout).map(|d| d.id).take(255)
+    }
 }
 
 /// A data file's hash from `h`, over its text without carriage returns: a checkout with Windows line endings and

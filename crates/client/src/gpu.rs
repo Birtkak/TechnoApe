@@ -1056,12 +1056,12 @@ fn fluff_words(id: u16, f: engine::blocks::Fluff) -> [(u64, [u32; 2]); 4] {
 /// pattern | metal << 16 | gives light << 24 | cutout << 25 | glass << 26 | joins << 27; colour2, size; colour3, amount; contrast; the painted
 /// faces (16 bits a face: layer | variants - 1 << 12 | fine << 14 (32 x 32, four layers a variant, ADR 0090) | painted << 15; top and side in `tex`, the bottom in
 /// `tex2`); the one colour of a painted block (`mean`, unorm 8-bit, painted << 24); a cutout block's fluff (`Fluff::packed`, ADR 0090) and its share of light through (f32); the block its
-/// sides take (`side`), a word free. A row per id and season: 4 * IDS.
+/// sides take (`side`), and in row k the k-th cutout block (far colour's spike). A row per id and season: 4 * IDS.
 fn looks_of(painted: &[((u16, usize), engine::textures::Painted, [u32; 3])]) -> Vec<[u32; 20]> {
     looks_in(&engine::blocks::BLOCKS, painted)
 }
 fn looks_in(reg: &engine::blocks::Registry, painted: &[((u16, usize), engine::textures::Painted, [u32; 3])]) -> Vec<[u32; 20]> {
-    (0..4 * IDS)
+    let mut rows: Vec<[u32; 20]> = (0..4 * IDS)
             .map(|row| {
                 // four rows a block (ADR 0061): summer (the row's own look), spring, autumn, winter
                 let (id, season) = ((row % IDS) as u16, row / IDS);
@@ -1103,7 +1103,15 @@ fn looks_in(reg: &engine::blocks::Registry, painted: &[((u16, usize), engine::te
                     }
                 }
             })
-        .collect()
+        .collect();
+    // far colour's spike: row k's free word is the k-th cutout block, the leaves a far quad names by their place
+    // (engine `blocks::Registry::cutouts`, `mesh::leaves_onto`); in each season's row, as a block's other words
+    for (k, id) in reg.cutouts().enumerate() {
+        for season in 0..4 {
+            rows[season * IDS + k + 1][19] = id as u32;
+        }
+    }
+    rows
 }
 
 /// Where the painted faces go among `cap` layers: per block and season (its look row's, `looks_of`; the base

@@ -80,7 +80,7 @@ fn the_mesher_physics_and_water_agree_at_a_layers_centre() {
         b.layer_r(zc as f64 + 0.5) + edge + ((i / 3) % 25) as f64 * 2e-5 - 2.4e-4
     });
     let (min, max) = (h.iter().fold(f32::MAX, |a, v| a.min(*v as f32)), h.iter().fold(f32::MIN, |a, v| a.max(*v as f32)));
-    b.tiles.map.lock().unwrap().insert((face, 0, x, y), (Arc::new(HeightTile { h, g: [b.ground; P * P], rock: [Rock::NONE; P * P], plants: Vec::new(), biome: [0; P * P], trees: Vec::new(), min, max }), 0));
+    b.tiles.map.lock().unwrap().insert((face, 0, x, y), (Arc::new(HeightTile { h, g: [b.ground; P * P], leaf: [0; P * P], rock: [Rock::NONE; P * P], plants: Vec::new(), biome: [0; P * P], trees: Vec::new(), min, max }), 0));
     let k = Key { body: 0, face, level: 0, pos: IVec3::new(x, y, kz) };
     let Gen::Cells(cells) = generate(b, k, &[]) else { panic!("the chunk is all one") };
     let mut bad = Vec::new();
