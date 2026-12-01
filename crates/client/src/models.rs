@@ -238,6 +238,9 @@ fn glow_strength(c: f32) -> f32 {
     1.0 / 3.0 + (2.0 - 1.0 / 3.0) * ((c - 300.0) / 1200.0).clamp(0.0, 1.0)
 }
 
+/// Where a tool is held, right and down of the eye (m); any other item at 0.42, 0.36.
+const TOOL_HOLD: (f64, f64) = (0.54, 0.48);
+
 fn tool_turn(item: &str) -> Mat4 {
     let items = &engine::items::ITEMS;
     let kind = items.named(item).and_then(|i| items.get(i)).and_then(|d| d.tool.as_ref()).and_then(|t| t.kind.as_deref());
@@ -1254,7 +1257,10 @@ impl Models {
                 Some((n, m)) => {
                     // first person only, IN_HAND times its size (bugs/2026-11-29_08-13-09: "make items bigger in hand")
                     let s = self.list[m].0.model.item.unwrap_or(engine::models::ITEM_M) as f64 * IN_HAND;
-                    let o = fwd * 0.8 + right * 0.42 - up * 0.36 - (right + up - fwd) * (s * 0.5);
+                    // a tool lower and further right, clear of the view (bugs/2026-11-30_18-41-07), at its size
+                    let tool = engine::items::ITEMS.named(n).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some());
+                    let (side, low) = if tool { TOOL_HOLD } else { (0.42, 0.36) };
+                    let o = fwd * 0.8 + right * side - up * low - (right + up - fwd) * (s * 0.5);
                     let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
                     held = Some((m, inst[m].len()));
                     inst[m].push((idle(m), t, (turn * x).as_mat4() * tool_turn(n) * self.list[m].0.held(), cf as u32, 1.0));
