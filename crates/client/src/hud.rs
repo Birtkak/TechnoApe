@@ -1000,8 +1000,34 @@ pub fn open_near(world: &World, at: engine::world::Block) -> Vec<engine::world::
     out
 }
 
+/// The gas overlay's legend (ADR 0337), in its order: each kind and the name it is given.
+pub const GAS_LEGEND: [(usize, &str); 7] = [
+    (engine::gas::N2, "Nitrogen N2"),
+    (engine::gas::O2, "Oxygen O2"),
+    (engine::gas::AR, "Argon Ar"),
+    (engine::gas::CO2, "Carbon dioxide CO2"),
+    (engine::gas::H2O, "Steam H2O"),
+    (engine::gas::SMOKE, "Smoke"),
+    (engine::gas::VACUUM, "Vacuum"),
+];
+
+/// The gas overlay's legend at the left edge, halfway down a `h` high screen: a swatch of each kind's colour and its
+/// name, under a title.
+pub fn gas_legend(p: &mut Paint, h: f32) {
+    let (row, w) = (22.0, 256.0);
+    let (x, y) = (12.0, h * 0.5 - (GAS_LEGEND.len() as f32 + 1.0) * row / 2.0);
+    glass(p, x, y, w, (GAS_LEGEND.len() as f32 + 1.0) * row + 12.0);
+    p.text(x + 10.0, y + 8.0, "Gas overlay (F7)", [0.85, 0.9, 0.95, 1.0]);
+    for (k, &(kind, name)) in GAS_LEGEND.iter().enumerate() {
+        let ry = y + 8.0 + (k as f32 + 1.0) * row;
+        let c = gas_rgb(kind).map(|v| v as f32 / 255.0);
+        p.rect(x + 10.0, ry - 1.0, 16.0, 16.0, [c[0], c[1], c[2], 1.0], 0);
+        p.text(x + 34.0, ry, name, [0.85, 0.9, 0.95, 1.0]);
+    }
+}
+
 /// The air's boxes' opacity on the gas overlay by default (`gas_alpha=` sets another, 0 to 1).
-pub const AIR_ALPHA: f32 = 0.1;
+pub const AIR_ALPHA: f32 = 0.05;
 
 /// The 3D gas overlay (ADR 0337): each cell the server sent that `engine::gas::seen` shows, in its kind's colour
 /// (`gas_colour`), and every other open cell in `open`, in the colour of one gas of its air (`air_dot`) at
@@ -2176,6 +2202,11 @@ pub(crate) mod tests {
         // an open cell is a box of its air; one the server sent off its rest is its own box instead
         assert_eq!(gas(&w, &[], &[next], AIR_ALPHA).len(), 18, "an air box: its three lower faces");
         assert_eq!(gas(&w, &[(next, with(CO2, 0.01), 1.2)], &[next], AIR_ALPHA).len(), 36, "the server's box, not the air's too");
+        // the legend names every kind the overlay draws, one swatch each
+        let mut q = Paint::new(1920.0, 1080.0);
+        gas_legend(&mut q, 1080.0);
+        let swatches = q.out.iter().filter(|r| r.glyph == 0 && (r.xy[2] - r.xy[0]) * 960.0 - 16.0 < 0.01 && (r.xy[2] - r.xy[0]) * 960.0 > 15.99).count();
+        assert_eq!(swatches, GAS_LEGEND.len());
     }
 
     /// Terra's air's dots are its mix: about 78 in 100 nitrogen, 21 oxygen, one argon; an airless body's are vacuum.

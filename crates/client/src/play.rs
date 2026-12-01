@@ -2785,6 +2785,10 @@ impl App {
                 }
             }
         }
+        // which colour is which gas while the gas overlay is on (ADR 0337)
+        if self.gas_view && !title {
+            hud::gas_legend(&mut paint, lh);
+        }
         // the block in hand, large at the lower right, on its tracks (ADR 0031): the dip when it digs or places,
         // a bob with the steps
         if !title {
