@@ -932,6 +932,26 @@ as much slower, the hand not drawn. A narrowed view rather than a moved eye, so 
 too. The dev telescope (Z) stays as it was for spectators and creative flight.
 Open: a glass lens in its recipe once glass can be made; far land is as coarse as the stream has it there.
 
+## The offhand
+
+### The offhand: a second held slot, F to swap, drawn in the left hand [0321, 2026-12-01]
+- The developer's call (bugs/2026-11-30_18-41-54): "add a offhand feature like mc".
+- `items::OFFHAND`, a slot after the clothes (`SLOTS` one more, on disk and on the wire); it takes any item. A save
+  of before (its slots ending at the clothes) loads with it empty. `count` and `take` reach it after the ape's own
+  slots, so a place is paid from it; `give` does not fill it.
+- F (Keys page, `offhand`; act `offhand`) moves the hand's stack into it (a swap when it holds another item, a
+  merge onto the same) or, with the hand empty, its stack back. The inventory shows it right of the hotbar under
+  the crafting column, headed Offhand; the HUD a pane of its own left of the hotbar while it holds something.
+- What it does: the place button with no block in hand places the offhand's block (a torch beside a pick, as
+  Minecraft's); a torch or lamp there lights the world as one in hand (the hand's light first). Drawn still in the
+  left hand in first person (a model at the hand's place mirrored, a block as the HUD's cube at the lower left) and
+  in the left hand of the figure others see: `net::Player` gains `off: u16` with the roster (the wire's Player
+  changed: client and server together).
+- Open: a shield (no such item yet: blocking wants a damage model of hits from the front first); using a tool or
+  food from the offhand; creative's inventory has no offhand slot (F still swaps); a place from the offhand is paid
+  from the hotbar's and pack's stacks of the block first; F onto the same item merges instead of swapping; pick-ups
+  do not top up the offhand's stack (the review, 2026-12-01).
+
 ## No longer holds
 - Thirst and drinking (0145), drinking taking its water from the world (0246): no thirst, nothing drinks ([draft,
   2026-11-30] One need: hunger; nothing drinks).

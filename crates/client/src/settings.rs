@@ -218,6 +218,7 @@ acts! {
     Inventory "inventory" "Inventory" k(KeyCode::Tab), "inventory" "";
     Pick "pick" "Pick block (creative)" [Some(Bind::Mouse(3)), None], "pick" "";
     Drop "drop" "Drop one (with Sprint: the stack)" k(KeyCode::KeyQ), "drop" "";
+    Offhand "offhand" "Swap hand and offhand" k(KeyCode::KeyF), "offhand" "";
     Chat "chat" "Chat" k(KeyCode::KeyT), "t" "";
     Command "command" "Command" k(KeyCode::Slash), "/" "";
     Overlay "overlay" "Numbers overlay" k(KeyCode::F3), "f3" "";
@@ -281,7 +282,7 @@ pub enum Row {
 /// The keys page's groups, in order (bugs/2026-11-11_13-13-42); every action is in one.
 const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::Down, Act::RollLeft, Act::RollRight]),
-    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Inventory, Act::Pick, Act::Drop]),
+    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Inventory, Act::Pick, Act::Drop, Act::Offhand]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Waypoint, Act::Marks, Act::Map, Act::Journal, Act::Guide, Act::Overlay, Act::Person]),
     ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Sort]),

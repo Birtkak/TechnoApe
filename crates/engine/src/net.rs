@@ -268,12 +268,14 @@ pub struct Mover {
 }
 
 impl Mover {
-    /// On the ground; flying (creative); its feet in a fluid; sprinting; holding a dig (`ToServer::Dig`).
+    /// On the ground; flying (creative); its feet in a fluid; sprinting; holding a dig (`ToServer::Dig`); crouching.
     pub const GROUND: u8 = 1;
     pub const FLYING: u8 = 2;
     pub const SWIMMING: u8 = 4;
     pub const SPRINT: u8 = 8;
     pub const DIGGING: u8 = 16;
+    /// Crouching (the down key on the ground, out of the water; bugs/2026-11-30_18-28-02): its figure sneaks.
+    pub const CROUCH: u8 = 32;
 }
 
 /// Ticks between the `ToClient::Near` a player is sent (10 a second).
@@ -336,6 +338,9 @@ pub struct Player {
     /// The clothes it wears (ADR 0300): the item in each of `items::WEAR`'s slots, 0 none; with the roster, so
     /// its figure is drawn dressed.
     pub wear: [u16; 4],
+    /// The item in its offhand (`items::OFFHAND`; 0 none; ADR 0321), with the roster: drawn in its left hand, and a
+    /// torch there lights the world as one in its hand does.
+    pub off: u16,
 }
 
 /// The download's stage name in `bake::Progress`.

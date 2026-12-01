@@ -62,6 +62,7 @@ map by hash. A map is kept in the file of its own version, in the bytes of its o
 | 16 | the layout of 15; the 8 km planet and larger ones on 12 m cells with 24 fine erosion steps (generation 25) | 0292 |
 | 17 | the layout of 15; the 8 km planet and larger ones on 10 m cells with 24 fine erosion steps (generation 26) | 0293 |
 | 18 | the bake of 17; its rivers widen with what they drain (`rivers::WIDE`, generation 27) | 0295 |
+| 19 | the layout of 18; the 8 km planet's land scaled with it: 48 fine erosion steps, the gentle rise as wide as the planet (generation 28) | 0320 |
 
 - Luna's maps count from 101 (now `luna::VERSION` 102: the `rock` field is empty on Luna; a 101 file is baked again)
   [0070]. A planet's crust's maps count from 201 (`mars::VERSION` 201, Luna's layout: the map, then the tubes) [0167].
@@ -838,6 +839,21 @@ and 48 steps: 192 s). Map version 17, world generation 26 (`world::TEN_M_CELLS`)
 version 16 map (`Map::bake_v16`, `Params::twelve_m`), older ones as before.
 Alternatives rejected: back to 8 m (about 150 s or more).
 
+### The 8 km planet's land scaled with it [0320, 2026-12-01]
+bugs/2026-11-30_18-30-59 ("world generation isnt right", seed 968027000 on the 8 km planet): the big continent's inland
+was one plateau over the alpine line under a field of lakes. Against the same seed on the 4 km planet (`probe_terra`):
+median land height 99 m (4 km: 48), alpine 29 % of the land (17), lakes 6.0 % (2.3). Two settings were metres or steps
+that do not grow with the planet: the gentle rise's blur radius (`rise.1`, 1200 m, so twice as much of a twice as
+wide continent stood at the full rise) and 0292's 24 fine erosion steps (the drainage not cut through). Now on a
+planet over 4 km `rise.1` grows with `n / 6144` (`land::Params::rise_scaled`, applied by `Params::on`), and the huge
+planet erodes 48 fine steps as every smaller one (`huge` = (10.0, 48)): median 48 m, alpine 17.4 %, lakes 4.6 %, the
+alpine land a range with lowlands round it. Planets of 4 km and less bake as before to the bit. Map version 19 (the
+layout of 18), world generation 28 (`world::SCALED_LAND`); a world of generation 27 keeps version 18 (`Map::bake_v18`,
+`Params::before_scaled`).
+Alternatives rejected: twice the coarse steps too (`coarse_iters` 640: lakes 3.5 %, but the bake much longer; alone it
+lowered nothing).
+Replaces: 0292's 24 fine erosion steps (the 10 m cells of 0293 stay).
+
 ## River widths
 
 ### Rivers widen with what they drain [0295, 2026-11-29]
@@ -858,6 +874,9 @@ thousand km (up to 10 %, but the sags fill into flat plateaus and the land loses
 continents reshaped: a taste call left to the developer.
 
 ## No longer holds
+
+- 0292's (and 0293's) 24 fine erosion steps on the 8 km planet: replaced by 0320's 48, as on every smaller planet (24 left
+  the inland a field of undrained lakes); generation 25 to 27 worlds keep their maps.
 
 - 0196's 1 % of a chamber an eruption (`bulk` 1000 MPa) and its pour on the lip, and 0220's 20 m3/s from a flank vent 8
   m under the lip (`vent`, `Crater::lip`): replaced by 0236 stage 4 (sky-weather-and-water.md, "Real water, in
