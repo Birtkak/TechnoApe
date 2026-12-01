@@ -331,6 +331,18 @@ pub fn ground_strength(world: &World, hit: Block) -> f64 {
 }
 
 pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crater {
+    dig_with(world, hit, s, dir, seed, BLOCKS.id(IMPACTOR), THROWN)
+}
+
+/// The diameter of the iron sphere of a 1 m block's mass, m: a block flying as a meteoroid (ADR 0347) strikes as that,
+/// the impact's law being for an iron impactor.
+pub fn block_size() -> f64 {
+    (6.0 / std::f64::consts::PI * GROUND_RHO / IMPACTOR_RHO).cbrt()
+}
+
+/// `dig` by an impactor of `matter` (laid in its floor), throwing at most `throw_max` blocks as bodies, the rest laid
+/// (ADR 0347: a block's own crater throws none, so craters do not breed craters).
+pub fn dig_with(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64, matter: u16, throw_max: usize) -> Crater {
     let mut rng = Rng(seed);
     let body = &world.bodies[hit.body as usize];
     let n = body.n;
@@ -443,7 +455,7 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
     }
     let dug = solid.len() + standing.len();
     // the impactor's own matter (a sphere of its size, a block at least) in the deepest cells near the axis
-    let iron = BLOCKS.id(IMPACTOR);
+    let iron = matter;
     // (vaporised past `IRON_VAPOUR`: none of it is left, it is dust)
     let iron_gone = shock(s) >= IRON_VAPOUR;
     let impactor = if iron_gone { 0 } else { ((std::f64::consts::PI / 6.0 * s.size.powi(3)).round() as usize).max(1) };
@@ -482,7 +494,7 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
     // what lay highest flies furthest: shallow first, then outward
     solid.par_sort_by(|a, b| b.2.total_cmp(&a.2).then(b.3.total_cmp(&a.3)).then(key(a.0).cmp(&key(b.0))));
     // a share of the ground thrown as bodies, picked evenly through the layers
-    let every = (solid.len() / THROWN).max(1);
+    let every = (solid.len() / throw_max.max(1)).max(1);
     let mut thrown = Vec::new();
     let mut lay: Vec<u16> = Vec::new();
     // sideways along the flight's own heading, a little (an oblique strike throws more downrange)
@@ -491,7 +503,7 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
     let fastest = s.speed * s.angle.to_radians().sin().max(0.0) / 2.0;
     for (k, &(b, m, _, r)) in solid.iter().enumerate() {
         // (not from the impactor's cells, whose iron a body would start inside: the review)
-        if k % every == 0 && thrown.len() < THROWN && !floor_cells.contains(&b) {
+        if k % every == 0 && thrown.len() < throw_max && !floor_cells.contains(&b) {
             let c = world.block_centre(b);
             let side = (c - p) - up * (c - p).dot(up);
             let out = if side.length() > 0.3 {

@@ -53,9 +53,12 @@ pub const MAX_BOMBS: usize = 24;
 
 /// A meteorite that met the ground whole goes on at this speed at most, m/s (ADR 0345 review: the rigid bodies'
 /// solver holds a quarter block a substep, 8 substeps at most: some 120 m/s; a grazing rock at 100 m/s skidded on).
-const REST_V: f64 = 40.0;
+pub(crate) const REST_V: f64 = 40.0;
 /// Ejecta flying longer than this (10 minutes of ticks) have left the body (ADR 0347).
 const FLY_TICKS: u64 = 600 * TICK_HZ as u64;
+/// At most this many flying ejecta meet the ground a tick; the rest wait a tick where they were (ADR 0347 review:
+/// a cluster thrown together lands together, each a dig on the tick).
+const MAX_CONTACTS: usize = 4;
 
 impl Server {
     /// A block thrown (ejecta, a lava bomb) made a body of one block, moving as it was thrown: its id.
@@ -175,8 +178,11 @@ impl Server {
         let (mut met, mut lost) = (Vec::new(), Vec::new());
         self.flying.retain(|&(id, since)| {
             let Some(i) = world.rigid.list.iter().position(|b| b.id == id) else { return false };
-            let mut m = engine::impact::Meteoroid { p: world.rigid.list[i].pos, v: world.rigid.list[i].v, size: 1.0 };
+            let mut m = engine::impact::Meteoroid { p: world.rigid.list[i].pos, v: world.rigid.list[i].v, size: engine::impact::block_size() };
             let hit = m.step(world, dt);
+            if hit.is_some() && met.len() >= MAX_CONTACTS {
+                return true;
+            }
             let b = &mut world.rigid.list[i];
             (b.pos, b.v) = (m.p, m.v);
             b.rot = (glam::DQuat::from_scaled_axis(b.w * dt) * b.rot).normalize();
@@ -219,7 +225,7 @@ impl Server {
 
     pub(super) fn meteor_strike(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, strikes: u64, block: Option<u16>) {
         let t0 = Instant::now();
-        let mut c = match self.digs.iter().position(|d| d.0 == (hit, strikes)) {
+        let c = match self.digs.iter().position(|d| d.0 == (hit, strikes)) {
             Some(k) => {
                 let (_, job) = self.digs.swap_remove(k);
                 let Ok(c) = job.join() else {
@@ -231,7 +237,14 @@ impl Server {
                 }
                 c
             }
-            None => engine::impact::dig(&self.world, hit, s, dir, (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ self.tick),
+            None => {
+                // (a block's own crater: its matter in its floor, nothing thrown)
+                let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ self.tick;
+                match block {
+                    Some(k) => engine::impact::dig_with(&self.world, hit, s, dir, seed, k, 0),
+                    None => engine::impact::dig(&self.world, hit, s, dir, seed),
+                }
+            }
         };
         // what stands in the blast dies (bugs/2026-11-30_19-28-58)
         let mid = self.world.block_centre(hit);
@@ -246,13 +259,6 @@ impl Server {
         // its dust goes up as it strikes, not once its crater has formed (ADR 0339)
         let up = (mid - self.world.bodies[hit.body as usize].centre).normalize();
         self.loft(hit.body, up, c.dust, 0.0, s, c.radius);
-        // (ejecta's own matter in its floor, not the meteorite's iron)
-        if let Some(k) = block {
-            let iron = BLOCKS.id(engine::impact::IMPACTOR);
-            for e in c.edits.iter_mut().filter(|e| e.1 == iron) {
-                e.1 = k;
-            }
-        }
         self.forming.push(Forming { hit, s: *s, c, next: 0, thrown: false, t0, block });
     }
 
@@ -336,12 +342,12 @@ impl Server {
             return;
         }
         self.say(format!(
-            "meteorite struck: a crater {:.0} m across, {:.0} m deep; {} blocks dug, {} thrown ({} flying by gravity now), {} laid as the rim; {} of {} in its floor, {} m\u{b3} of melt; {:.0} kg of water boiled, {} blocks gone to {:.0} kg of gas, {} vaporised, {:.2e} kg of dust into the air ({:.0} ms)",
+            "meteorite struck: a crater {:.0} m across, {:.0} m deep; {} blocks dug, {} thrown ({} flying by gravity), {} laid as the rim; {} of {} in its floor, {} m\u{b3} of melt; {:.0} kg of water boiled, {} blocks gone to {:.0} kg of gas, {} vaporised, {:.2e} kg of dust into the air ({:.0} ms)",
             c.radius * 2.0,
             c.depth,
             c.dug,
             c.thrown.len(),
-            self.flying.len(),
+            c.thrown.iter().filter(|t| t.v.length() > REST_V).count(),
             c.laid,
             c.impactor,
             engine::impact::IMPACTOR,

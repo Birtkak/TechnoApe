@@ -116,10 +116,14 @@ its path swept for what it meets, and clients see it as any body. Where it meets
 decides as for a meteorite of its matter 1 m across: it rests or lodges as a body of its own block, or makes a crater
 of its own, its floor of its block, not iron (secondary craters); nothing said in chat. One gone 10 minutes has left.
 On the 4 km planet the destroyer throws 160, all past 40 m/s, 23 past orbital speed (289 m/s), 19 past escape; 45 are
-still flying when its crater has formed. Physics, not a choice: a block thrown from the ground cannot stay in orbit
+still flying when its crater has formed. A block's own crater lays all it digs (throws none: craters do not breed
+craters) and its matter in its floor (`impact::dig_with`); it strikes as the iron sphere of its mass (0.86 m,
+`block_size`); at most 4 meet the ground a tick (the rest wait a tick); a save loads its fast one-block bodies as
+flying. Physics, not a choice: a block thrown from the ground cannot stay in orbit
 (its path comes back through where it left), so one between orbital and escape speed goes far round the body and comes
-down; past escape it leaves (Luna's pull may take it). Shortcuts: its strike reckoned as iron's density; not saved
-while flying (loaded as an ordinary body); no drag. Also: the crater's chat counted its thrown blocks as 0 (a later
+down; past escape it leaves (Luna's pull may take it); one still flying after 10 minutes is gone (nothing comes round
+for longer: Luna's pull might lift one into a lasting orbit, which this drops). Shortcuts: no drag; a save does not keep when one was thrown
+(it flies its 10 minutes again). Also: the crater's chat counted its thrown blocks as 0 (a later
 tick's empty list overwrote them).
 
 ## Bodies in the engine

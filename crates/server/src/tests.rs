@@ -7558,7 +7558,7 @@ fn a_loose_stack_over_an_unloaded_body_waits_for_its_ground_and_never_bars_a_wal
 
 /// ADR 0347: ejecta faster than the rigid bodies' solver holds fly by gravity alone, as a meteoroid does, until they
 /// meet the ground, where the contact rule makes them a body or a crater of their own matter (never the meteorite's
-/// iron).
+/// iron), which throws nothing (the review: craters bred craters).
 #[test]
 fn fast_ejecta_fly_by_gravity_and_meet_the_ground_as_their_own_matter() {
     let (mut s, _links) = server_with(1);
@@ -7585,7 +7585,7 @@ fn fast_ejecta_fly_by_gravity_and_meet_the_ground_as_their_own_matter() {
     let iron = BLOCKS.id(engine::impact::IMPACTOR);
     // (on this small, weakly pulling planet a block at 60 m/s craters its dirt: its floor gets its stone)
     let body = s.world.rigid.list.iter().any(|b| b.cells.contains(&stone));
-    let crater = s.forming.iter().any(|f| f.block == Some(stone) && f.c.edits.iter().all(|e| e.1 != iron));
+    let crater = s.forming.iter().any(|f| f.block == Some(stone) && f.c.edits.iter().all(|e| e.1 != iron) && f.c.thrown.is_empty());
     assert!(body || crater, "a body of its stone, or a crater of its own: {} forming", s.forming.len());
     assert!(s.world.rigid.list.iter().all(|b| !b.cells.contains(&iron)), "no meteorite's iron");
 }
