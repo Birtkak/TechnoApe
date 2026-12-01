@@ -1259,6 +1259,9 @@ impl Models {
                     held = Some((m, inst[m].len()));
                     inst[m].push((idle(m), t, (turn * x).as_mat4() * tool_turn(n) * self.list[m].0.held(), cf as u32, 1.0));
                 }
+                // a block with no model is the HUD's cube at the lower right (play.rs), no arm with it
+                // (bugs/2026-11-30_18-32-07)
+                None if h.item.and_then(|n| engine::items::ITEMS.named(n)).is_some_and(|id| id != engine::blocks::AIR && BLOCKS.get(id).is_some()) => {}
                 None => {
                     let m = drawn(&self.list, &self.look).or_else(|| drawn(&self.list, FIGURE));
                     if let Some((m, a)) = m.and_then(|m| Some((m, self.list[m].0.model.parts.iter().position(|p| p.name == ARM)?))) {
@@ -2108,6 +2111,13 @@ want {want:?}");
         let fish = ape_hand(Some(Hand { item: Some("raw fish"), swing: 0.5, mouth: 0.0 })).0;
         assert!(!bare.pieces.is_empty());
         assert_eq!(fish.pieces.iter().map(|p| (p.q0, p.x)).collect::<Vec<_>>(), bare.pieces.iter().map(|p| (p.q0, p.x)).collect::<Vec<_>>());
+    }
+
+    /// A block in hand with no model is drawn as the HUD's cube at the lower right; the arm is not drawn with it
+    /// (bugs/2026-11-30_18-32-07: "hand still there when holding items").
+    #[test]
+    fn a_block_in_hand_draws_no_arm() {
+        assert!(ape_hand(Some(Hand { item: Some("granite"), swing: 0.0, mouth: 0.0 })).0.pieces.is_empty());
     }
 
     /// ADR 0115: nothing shown in hand (a hidden HUD, the death screen) draws no arm.
