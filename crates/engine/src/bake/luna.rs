@@ -804,6 +804,17 @@ mod tests {
         }
     }
 
+    /// A new world of a generation before 29 is made on her map before the later kinds, one of 29 on hers now
+    /// (review of ADR 0330: `World::baked_warp` took `get` whatever the generation).
+    #[test]
+    fn a_world_of_an_older_generation_has_her_older_map() {
+        use crate::world::{World, ISLES};
+        for (gen, want) in [(ISLES - 1, BEFORE_MORE), (ISLES, VERSION)] {
+            let w = World::baked_warp(256, 416, 7, 0.0, gen);
+            assert_eq!(w.bodies[1].map().map(|m| m.version), Some(want), "generation {gen}");
+        }
+    }
+
     /// Luna's body stands on the bake: no sea, its tubes hollow the ground under a roof, the highland's dust
     /// lies on anorthosite and a mare's on basalt.
     #[test]
