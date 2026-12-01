@@ -424,6 +424,18 @@ impl Server {
                     _ => format!("not a heat: {v}\nusage: /heat <K>, -100 to 100"),
                 },
             },
+            Some("dust") => {
+                let at = (self.clients[i].phys.pos - self.world.bodies[0].centre).normalize_or(DVec3::Z);
+                let num = |k: usize, or: f64| w.get(k).map_or(Some(or), |v| v.parse::<f64>().ok().filter(|x| x.is_finite() && *x > 0.0));
+                match (num(1, f64::NAN), num(2, 3000.0), self.weather.as_mut()) {
+                    (_, _, None) => "this world has no air grid".into(),
+                    (Some(kg), Some(reach), Some(wx)) if !kg.is_nan() => {
+                        wx.loft_dust(at, kg, reach);
+                        format!("{kg:.3e} kg of fine dust lofted over {reach:.0} m round you: the sun dims under it at the air's next step (up to about 10 s of game time)")
+                    }
+                    _ => "usage: /dust <kg> [reach m, 3000 if left out] (1e5 over 3000 m: an optical depth of some 30 overhead, 1e7 night at noon)".into(),
+                }
+            }
             Some("timewarp") | Some("warp") => {
                 let now = self.warp;
                 let to = match w.get(1).map(|s| s.to_lowercase()).as_deref() {

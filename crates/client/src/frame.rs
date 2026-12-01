@@ -1239,6 +1239,9 @@ impl App {
         // (by the cover the clouds fill to, clouds.wgsl `cl_cover`: a fair sky of scattered heaps stays blue, ADR 0108)
         let grey = crate::weather::cl_cover(here.cover) * air;
         let sky_c = Vec3::new(0.45, 0.65, 0.95).lerp(Vec3::new(0.52, 0.56, 0.62) * (1.0 - 0.45 * wet), grey) * day * air + Vec3::new(0.01, 0.012, 0.025);
+        // the dust overhead (ADR 03xx-dust): the server's column over the eye, in the air only
+        let tau = if title || cf != 0 { 0.0 } else { crate::globe::sky_at(&self.sky.cur, (p.pos - b0.centre).normalize()).map_or(0.0, |c| engine::weather::dust_tau(c[6])) * air };
+        let (sky_c, dust_sun, dust_sky) = dusty(sky_c, tau);
         // the bounce light on or off (off: a flat fill from the sky), and the screen's brightness
         let fill = sky_c * 0.35 + Vec3::splat(0.01);
         // the air: the horizon's colour (as `sky_colour` in shader.wgsl makes it) for far ground to fade
@@ -1247,7 +1250,7 @@ impl App {
         // (with the night's glow at the horizon, NIGHT_GLOW in shader.wgsl `sky_colour`)
         let x = (day * air / 0.15).clamp(0.0, 1.0);
         let night = 1.0 - x * x * (3.0 - 2.0 * x);
-        let haze = sky_c + Vec3::new(0.55, 0.60, 0.62) * day * air * 0.45 + Vec3::new(0.02, 0.03, 0.07) * air * night * 1.5;
+        let haze = sky_c + Vec3::new(0.55, 0.60, 0.62) * day * air * dust_sky * 0.45 + Vec3::new(0.02, 0.03, 0.07) * air * night * 1.5;
         // under water (ADR 0071): a blue fog over everything, thick by 12 m, as dim as the day above it
         // inside lava (bug 2026-11-24_18-47-07): its own glow close around the eye and nothing through it, thick by
         // a metre; told to the composite by the fog's sign (post.wgsl). What is drawn over the composite is left
@@ -1269,7 +1272,7 @@ impl App {
             let mass = (1.0 / (sun_h.max(0.0) + 0.035)).min(28.0);
             Vec3::ONE.lerp(Vec3::new((-k.x * mass).exp(), (-k.y * mass).exp(), (-k.z * mass).exp()) / Vec3::new((-k.x).exp(), (-k.y).exp(), (-k.z).exp()), air)
         };
-        let sun_light = Vec3::new(0.65, 0.97 * 0.65, 0.9 * 0.65).lerp(Vec3::splat(0.65), 1.0 - air) * tint;
+        let sun_light = Vec3::new(0.65, 0.97 * 0.65, 0.9 * 0.65).lerp(Vec3::splat(0.65), 1.0 - air) * tint * dust_sun;
         let to_stars = glam::DMat3::from_quat(self.world.pose(cf, wt).rot).as_mat3();
         // the planet's tide (ADR 0067) in layers: the sea's shader lays its quads at it
         let tide = self.world.tide();
@@ -1307,7 +1310,7 @@ impl App {
             sun_pos: [sun_at.x as f32, sun_at.y as f32, sun_at.z as f32, self.world.sky.sun_radius as f32],
             sun_col: [sun_light.x, sun_light.y, sun_light.z, cf.min(255) as f32],
             moon_col: [moon.x, moon.y, moon.z, self.world.moon as f32],
-            sky: [sky_c.x, sky_c.y, sky_c.z, day * air],
+            sky: [sky_c.x, sky_c.y, sky_c.z, day * air * dust_sky],
             n_lamps: [0; 4],
             // (`bump=k` sets Texel relief's strength to k / 2, 0 off, over the setting)
             opt: [match self.args.0.get("bump").and_then(|v| v.parse::<u32>().ok()) {
@@ -1317,7 +1320,7 @@ impl App {
             stars: [
                 [to_stars.x_axis.x, to_stars.x_axis.y, to_stars.x_axis.z, air],
                 [to_stars.y_axis.x, to_stars.y_axis.y, to_stars.y_axis.z, sun_h],
-                [to_stars.z_axis.x, to_stars.z_axis.y, to_stars.z_axis.z, 0.0],
+                [to_stars.z_axis.x, to_stars.z_axis.y, to_stars.z_axis.z, 1.0 - dust_sun],
             ],
         };
         // per body: the camera in its coordinates, and its frame in the camera's
@@ -1560,7 +1563,7 @@ impl App {
         }
         let mut cl = {
             let b = &g.bodies[0];
-            let sky_amb = Vec3::new(0.42, 0.55, 0.75) * 0.6;
+            let sky_amb = Vec3::new(0.42, 0.55, 0.75) * 0.6 * dust_sky;
             let eclipse = 1.0 - sky_m.eclipse(wt, self.world.to_inertial(p.pos)) as f32;
             [
                 [b.ctr[0], b.ctr[1], b.ctr[2], if clouds_on { g.cloud[2] } else { 0.0 }],
@@ -2316,9 +2319,39 @@ pub(crate) fn aurora_seen(planes: &[Vec4; 6], ctr: Vec3, rot: [Vec3; 3], sun: Ve
     false
 }
 
+/// The sky's colour and the light's shares under dust of optical depth `tau` overhead (ADR 03xx-dust): (the sky,
+/// the sun's direct light, the sky's light). The sun's beam keeps exp(-tau); the sky's light, scattered on down through
+/// the dust, keeps exp(-tau / 2) and turns a brown grey of the sky's own brightness as the dust thickens.
+/// shortcut: the half is a forward-scattering dust's rough share, not a radiative transfer; one would give the sky's light
+/// by the sun's height.
+pub(crate) fn dusty(sky: Vec3, tau: f32) -> (Vec3, f32, f32) {
+    if tau <= 0.0 {
+        return (sky, 1.0, 1.0);
+    }
+    let (sun, light) = ((-tau).exp(), (-0.5 * tau).exp());
+    let brown = Vec3::new(1.2, 0.95, 0.7) * sky.dot(Vec3::new(0.3, 0.5, 0.2));
+    (sky.lerp(brown, 1.0 - sun) * light, sun, light)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A clear sky is left as it was; dust dims the sun by its optical depth and the sky with it, the thicker the
+    /// darker and the browner (red over blue).
+    #[test]
+    fn dust_dims_the_sun_and_browns_the_sky() {
+        let sky = Vec3::new(0.45, 0.65, 0.95);
+        assert_eq!(dusty(sky, 0.0), (sky, 1.0, 1.0));
+        let mut last = (sky, 1.0, 1.0);
+        for tau in [1.0, 10.0, 100.0] {
+            let (c, sun, light) = dusty(sky, tau);
+            assert!((sun - (-tau as f32).exp()).abs() < 1e-6, "the sun's beam at tau {tau}: {sun}");
+            assert!(light < last.2 && c.length() < last.0.length() && c.x / c.z > last.0.x / last.0.z, "tau {tau}: {c} {light}");
+            last = (c, sun, light);
+        }
+        assert!(last.0.length() < 0.01 && last.2 < 0.01, "a sky under tau 100 is dark");
+    }
 
     /// The in-view test never hides an aurora that a dense sampling of the band finds on screen, over the
     /// horizon and in the night (it may draw one that is not there), over many camera poses; and it does skip
