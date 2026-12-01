@@ -449,7 +449,7 @@ impl Bot {
                 // (a bot draws no sea: ADR 0255)
                 Recv::Msg(ToClient::Waves { .. }) => {}
                 // (nor a map: what it charted is the game's)
-                Recv::Msg(ToClient::Charts(_) | ToClient::Pots(_)) => {}
+                Recv::Msg(ToClient::Charts(_) | ToClient::Pots(_) | ToClient::Totals(_)) => {}
                 // a far tile's coarse copy takes the whole one back (ADR 0250)
                 Recv::Msg(ToClient::FarWater(v)) => {
                     if let Some(w) = self.world.as_mut() {

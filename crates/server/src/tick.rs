@@ -65,6 +65,9 @@ impl Server {
             if let Some(b) = self.herds_loaded.take() {
                 self.log(Ev::Herds(b));
             }
+            if let Some(b) = self.atmos_loaded.take() {
+                self.log(Ev::Atmos(b));
+            }
             // (only a world with a body loaded on approach: one with all in replays with all in, `load_all`)
             if self.world.lazy.iter().any(Option::is_some) {
                 self.log(Ev::Lazy);
@@ -127,6 +130,7 @@ impl Server {
             if !self.heats.is_empty() {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
             }
+            link.send(ToClient::Totals(self.totals()));
             let layers: Vec<(Col, Option<engine::snow::Seen>)> = self.world.snow.seen.iter().map(|(c, s)| (*c, Some(*s))).collect();
             for part in layers.chunks(EDITS_PART) {
                 link.send(ToClient::Layers(part.to_vec()));
@@ -153,6 +157,7 @@ impl Server {
                 inv_dirty: true,
                 vitals: Vitals::default(),
                 breath: vitals::Breath::default(),
+                air: vitals::AirClock::default(),
                 core: vitals::Core::default(),
                 felt: None,
                 burn: 0,
@@ -333,7 +338,7 @@ impl Server {
                         let (c, warp) = (&mut self.clients[i], self.warp);
                         if c.input.is_none() && !c.queue.is_empty() {
                             let dead = c.vitals.dead.is_some();
-                            while c.credit > -EDIT_FLOOR && queued_step(c, &mut self.world, warp, dead, &mut deaths) {
+                            while c.credit > -EDIT_FLOOR && queued_step(c, &mut self.world, &self.gas, warp, dead, &mut deaths) {
                                 c.credit -= 1;
                             }
                             c.player.pos = c.phys.pos.to_array();
@@ -394,6 +399,7 @@ impl Server {
                             self.put(i, p, DVec3::X);
                             self.clients[i].vitals = Vitals::default();
                             self.clients[i].breath = vitals::Breath::default();
+                            self.clients[i].air = vitals::AirClock::default();
                             self.clients[i].core = vitals::Core::default();
                         }
                     }
@@ -477,7 +483,7 @@ impl Server {
                     let before = c.phys;
                     let sprinted = if sat(c, &self.world, &inp) { false } else { phys::step(&self.world, &mut c.phys, &inp, phys::DT) };
                     c.last = inp;
-                    live(c, &mut self.world, &before, &inp, sprinted, &mut deaths);
+                    live(c, &mut self.world, &self.gas, &before, &inp, sprinted, &mut deaths);
                 }
                 c.player.pos = c.phys.pos.to_array();
                 c.player.fwd = c.phys.fwd.as_vec3().to_array();
@@ -485,7 +491,7 @@ impl Server {
             } else {
                 // each step once, at most as fast as real time; a late batch catches up within CREDIT_MAX
                 c.credit = (c.credit + steps as i32).min(CREDIT_MAX);
-                while c.credit > 0 && queued_step(c, &mut self.world, self.warp, dead, &mut deaths) {
+                while c.credit > 0 && queued_step(c, &mut self.world, &self.gas, self.warp, dead, &mut deaths) {
                     c.credit -= 1;
                 }
                 c.player.pos = c.phys.pos.to_array();
@@ -635,6 +641,8 @@ impl Server {
         // the gas near the ground, and the air over lava it warms (ADR 0257)
         lap.mark("herds");
         self.gas_tick();
+        // what burnt this tick out of the body's whole air, and once a second its air at rest (ADR 0333)
+        self.atmos_tick();
         // once a second stored lava gives its heat to the air and rock round it, and what froze through is basalt
         // (lava basics, draft decision): through the edits as any other block, so the clients and the save see it
         lap.mark("gas");
@@ -1137,7 +1145,7 @@ impl Server {
 /// something solid hard enough, and a step of hunger. Creative has neither: nothing drains, nothing hurts.
 /// A death's line for everyone goes to `deaths`.
 /// Takes client `c`'s next queued step, if any (`dead`: as it was when the tick's steps began).
-fn queued_step(c: &mut Client, world: &mut World, warp: u64, dead: bool, deaths: &mut Vec<String>) -> bool {
+fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: u64, dead: bool, deaths: &mut Vec<String>) -> bool {
     let Some((seq, mut inp)) = c.queue.pop_front() else { return false };
     // at the client's time when it is near this clock (it predicted the step then), else at this one
     // (as long as a held tick is caught up: its steps come that late)
@@ -1156,7 +1164,7 @@ fn queued_step(c: &mut Client, world: &mut World, warp: u64, dead: bool, deaths:
     let before = c.phys;
     let sprinted = if sat(c, world, &inp) { false } else { phys::step_at(world, &mut c.phys, &inp, phys::DT) };
     c.last = inp;
-    live(c, world, &before, &inp, sprinted, deaths);
+    live(c, world, gas, &before, &inp, sprinted, deaths);
     (c.acked, c.player.pitch) = (seq, inp.pitch);
     true
 }
@@ -1177,11 +1185,11 @@ fn sat(c: &mut Client, world: &World, inp: &Input) -> bool {
     true
 }
 
-fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, sprinted: bool, deaths: &mut Vec<String>) {
+fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys::Player, inp: &Input, sprinted: bool, deaths: &mut Vec<String>) {
     let (now, hit) = vitals::impact(c.was, before, &c.phys, phys::DT);
     c.was = now;
     if c.creative {
-        (c.breath, c.core, c.felt) = (vitals::Breath::default(), vitals::Core::default(), None);
+        (c.breath, c.core, c.felt, c.air) = (vitals::Breath::default(), vitals::Core::default(), None, vitals::AirClock::default());
         return;
     }
     let name = if c.player.name.is_empty() { "?" } else { c.player.name.as_str() };
@@ -1198,6 +1206,29 @@ fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, s
         None
     };
     if c.vitals.smother(&mut c.breath, under, name) {
+        deaths.extend(c.vitals.dead.clone());
+    }
+    // the air at the eye (ADR 0334): too thin, too dense, too little or too much oxygen, too much CO2, nitrogen or
+    // smoke, each its own harm, so they add up; the gases only while it breathes. The near gas's cell there where it
+    // holds one (a room a fire burnt the oxygen out of, its CO2 and smoke), else the body's air at rest; under a liquid
+    // its weight over the eye on top (ADR 0335)
+    // (read once a second: the air at the eye barely changes in a step, and it costs the climate's look-ups)
+    if c.air.age % TICK_HZ as u32 == 0 {
+        let at = world.block_at(eye);
+        let (col, z) = (World::col(at), at.pos.z as f64 + 0.5);
+        let mut g = world.ground();
+        g.air = Some(engine::world::Air { sky: &world.sky, t: world.time, temp: None, humid: None });
+        let rest = || (engine::liquid::Ground::air(&g, col, z).1, engine::liquid::Ground::gases(&g, col.body()).map_or([0.0; 4], |g| g.mix), 0.0);
+        let (mut pa, mix, smoke) = gas.breath_at(col, at.pos.z).unwrap_or_else(rest);
+        if let Some((top, kind)) = world.fluid_surface(eye) {
+            let depth = (top - (eye - world.bodies[at.body as usize].centre).length()).max(0.0);
+            pa += engine::fluids::FLUIDS.now().get(kind).density as f64 * engine::liquid::Ground::g(&g, col.body()) * depth;
+        }
+        c.air.seen = (pa, mix, smoke);
+    }
+    c.air.age += 1;
+    let (pa, mix, smoke) = c.air.seen;
+    if c.vitals.breathe_air(&mut c.air, &vitals::harms(pa, mix, smoke, under.is_none()), name) {
         deaths.extend(c.vitals.dead.clone());
     }
     // the core body temperature, pulled by the felt one (ADR 0296)

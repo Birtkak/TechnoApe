@@ -279,3 +279,201 @@ fn an_ape_beside_a_campfire_in_freezing_air_stops_losing_heat() {
     assert!(air > cold + 3.0, "the fire warmed the air within 3 m of the eye: {air:.1} C, {cold:.1} C felt before");
     assert!(rate(&s) >= 0.0, "beside the fire the core holds: {cold:.1} C then {:.1} C felt, the warmest air {air:.1} C", felt(&s));
 }
+
+/// ADR 0333: a log alight breathes its oxygen out of the planet's whole air, 38 g a second, and gives it back as CO2
+/// mole for mole; once a second the world's air at rest is the whole air's, and every `SEND_S` seconds everyone is
+/// told the totals (this test's noise land has no map, so no seas in them).
+#[test]
+fn a_fire_burns_the_planets_oxygen_to_co2() {
+    use engine::gas::{CO2, O2, SPECIES};
+    let (mut s, links, at, _) = at_crucible(1);
+    let l = &links[0];
+    s.world.set_block(at, BLOCKS.id("log"));
+    let a0 = *s.atmos_mut(0).expect("Terra has air");
+    light(&mut s, l, 0, at, true);
+    wait(&mut s, 3.0);
+    let a = s.atmos[0].unwrap();
+    let o2 = -a.change[O2];
+    assert!(o2 >= fire::HRR / fire::J_PER_KG_O2 * 2.0, "at least two seconds of a burning cell's oxygen: {o2} kg");
+    assert!((a.change[CO2] - o2 / SPECIES[O2].molar * SPECIES[CO2].molar).abs() < 1e-9, "{:?}", a.change);
+    let row = engine::bodies::BODIES[0].gases.unwrap();
+    let live = s.world.gases[0].expect("the world's air is the whole air's");
+    assert!(live.mix[O2] < row.mix[O2] && live.mix[CO2] > row.mix[CO2], "{live:?}");
+    assert!(a0.change == [0.0; 4]);
+    drain(l);
+    wait(&mut s, engine::atmos::SEND_S as f32);
+    let told = drain(l).into_iter().filter_map(|m| if let ToClient::Totals(t) = m { Some(t) } else { None }).last().expect("the totals were sent");
+    assert!(told[0].air.is_some_and(|t| t.change[O2] < a.change[O2]), "Terra's air as it burns on");
+}
+
+/// The review of ADR 0333: a stick lit by the bow drill (`Furnace::kindle`, not a step) gives its carbon's oxygen to
+/// the air as CO2 at once.
+#[test]
+fn a_campfire_lit_by_a_drill_books_its_fuel() {
+    use engine::furnace::FUEL;
+    use engine::gas::O2;
+    let (mut s, links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    let l = &links[0];
+    l.send(ToServer::Use(at));
+    s.tick();
+    feed(&mut s, l, 0, at, "stick", 1, FUEL as u16);
+    let before = s.atmos_mut(0).unwrap().change[O2];
+    light(&mut s, l, 0, at, true);
+    let stick = engine::recipes::mass(ITEMS.named("stick").unwrap());
+    let want = stick * engine::atmos::FUEL_CARBON / 0.012_011 * 0.031_998;
+    let took = before - s.atmos[0].unwrap().change[O2];
+    assert!(stick > 0.0 && took >= want * 0.999, "the stick's {want} kg of oxygen, took {took}");
+}
+
+/// The review of ADR 0333: the bodies' air is kept beside the save, and a recording that carries on from that save
+/// carries it too (`Ev::Atmos`), so its replay burns on from the same air.
+#[test]
+fn burnt_air_is_kept_beside_the_save_and_replays() {
+    let (mut s, _links) = server_with(0);
+    s.tick();
+    s.atmos_mut(0).unwrap().burn(1e9);
+    let dir = std::env::temp_dir().join(format!("technoape-atmos-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("a.sav");
+    s.autosave = Some((path.clone(), u64::MAX));
+    s.save_now();
+    let mut back = Server::from_save(Save::read(&path).unwrap(), channel().1);
+    back.read_herds(&path);
+    assert_eq!(back.atmos, s.atmos, "through the save");
+    let rec = dir.join("a.rec");
+    back.record(&rec).unwrap();
+    for _ in 0..3 * TICK_HZ as usize {
+        back.tick();
+    }
+    let r = replay(&rec, None).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(r.diverged.is_none(), "diverged {:?}", r.diverged);
+    assert_eq!(r.server.atmos, back.atmos, "the replay's air is the run's");
+}
+
+/// ADR 0334: Terra's own air harms nobody; with most of its oxygen burnt to CO2 an ape standing in it dies within
+/// seconds, of the thin oxygen or the CO2 (two deadly harms, each its own point a second), told as such.
+#[test]
+fn an_ape_dies_of_air_burnt_too_far() {
+    let (mut s, links, _, _) = at_crucible(1);
+    s.clients[0].vitals.hunger = vitals::MAX as f64;
+    // (a player steps, and lives, by its inputs)
+    links[0].send(ToServer::Input(Input::default()));
+    wait(&mut s, 25.0);
+    assert_eq!(s.clients[0].vitals.health, vitals::MAX, "Terra's air is fine");
+    let o2 = s.atmos_mut(0).unwrap().kg0[engine::gas::O2];
+    s.atmos_mut(0).unwrap().burn(o2 * 0.7);
+    wait(&mut s, 1.0);
+    let t0 = s.tick;
+    while s.clients[0].vitals.dead.is_none() {
+        s.tick();
+        assert!(s.tick - t0 < 15 * TICK_HZ as u64, "dead within 15 s: {}", s.clients[0].vitals.health);
+    }
+    let why = s.clients[0].vitals.dead.clone().unwrap();
+    assert!(why.ends_with("suffocated in thin air") || why.ends_with("choked on carbon dioxide"), "{why}");
+    assert!(drain(&links[0]).iter().any(|m| matches!(m, ToClient::Chat(l) if l.contains(&why))), "told");
+}
+
+/// ADR 0335: an ape shut in a stone room with a log burning breathes the room's own air: the fire takes its oxygen and
+/// gives back CO2 and smoke, and the ape dies of that air, not of the fire, while the same ape in the open lives.
+#[test]
+fn an_ape_shut_in_with_a_fire_dies_of_the_rooms_air() {
+    let (mut s, links, at, _) = at_crucible(1);
+    let cell = |di: i32, dj: i32, dz: i32| Block { pos: at.pos + IVec3::new(di, dj, dz), ..at };
+    // a room 3 x 3 x 3 inside, stone round it
+    for di in -2i32..=2 {
+        for dj in -2i32..=2 {
+            for dz in -1..=3 {
+                let inside = di.abs() <= 1 && dj.abs() <= 1 && (0..=2).contains(&dz);
+                s.world.set_block(cell(di, dj, dz), if inside { AIR } else { BLOCKS.id("stone") });
+            }
+            s.world.regap(cell(di, dj, 0));
+        }
+    }
+    let up = phys::up(&s.world, s.world.block_centre(cell(-1, -1, 0)));
+    let feet = s.world.block_centre(cell(-1, -1, 0)) - up * 0.45;
+    links[0].send(ToServer::Move { pos: feet.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links[0].send(ToServer::Input(Input::default()));
+    s.clients[0].vitals.hunger = vitals::MAX as f64;
+    s.tick();
+    s.world.set_block(cell(1, 1, 0), BLOCKS.id("log"));
+    let (seed, tick) = (s.seed, s.tick);
+    s.burning.light(&mut s.world, cell(1, 1, 0), seed, tick);
+    let t0 = s.tick;
+    while s.clients[0].vitals.dead.is_none() {
+        s.tick();
+        s.clients[0].vitals.hunger = vitals::MAX as f64;
+        assert!(s.tick - t0 < 180 * TICK_HZ as u64, "dead within 3 minutes: {} health, {:?}", s.clients[0].vitals.health, s.clients[0].air.seen);
+    }
+    let why = s.clients[0].vitals.dead.clone().unwrap();
+    assert!(["suffocated in thin air", "choked on carbon dioxide", "choked on smoke"].iter().any(|w| why.ends_with(w)), "{why}");
+    eprintln!("{why} after {:.0} s: the air last read {:?}", (s.tick - t0) as f64 / TICK_HZ, s.clients[0].air.seen);
+    assert!(s.gas.closes(), "the gas's ledger");
+}
+
+/// ADR 0335: under a liquid its weight over the eye presses on the ape: at the bottom of a 10 m shaft of water the
+/// pressure read is the air's and some 8 m of water's.
+#[test]
+fn the_water_over_a_divers_eye_presses_on_it() {
+    let (mut s, links, at, _) = at_crucible(1);
+    let cell = |dz: i32| Block { pos: at.pos + IVec3::new(0, 0, dz), ..at };
+    for dz in -10..=0 {
+        s.world.set_block(cell(dz), AIR);
+    }
+    s.world.regap(cell(0));
+    {
+        let engine::world::World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        assert!(water.pour(&g, World::col(cell(0)), cell(-10).pos.z, 10 * U));
+    }
+    let up = phys::up(&s.world, s.world.block_centre(cell(-10)));
+    let feet = s.world.block_centre(cell(-10)) - up * 0.45;
+    links[0].send(ToServer::Move { pos: feet.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links[0].send(ToServer::Input(Input::default()));
+    wait(&mut s, 2.0);
+    let g = engine::liquid::Ground::g(&s.world.ground(), at.body);
+    let (pa, _, _) = s.clients[0].air.seen;
+    assert!(pa > 101325.0 * 0.95 + 1000.0 * g * 7.0 && pa < 101325.0 * 1.05 + 1000.0 * g * 9.5, "{pa} Pa at the bottom");
+}
+
+/// ADR 0335: a meteorite into limestone drives its CO2 off into the near gas and, for good, into the planet's whole air.
+#[test]
+fn a_meteorite_into_limestone_adds_its_co2_to_the_planets_air() {
+    let (mut s, links) = server_with(1);
+    let (pole, top) = on_land(&s);
+    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    for (di, dj, dz) in (-3..=3).flat_map(|i| (-3..=3).flat_map(move |j| (1..=6).map(move |k| (i, j, k)))) {
+        s.world.set_block(Block { pos: top.pos + IVec3::new(di, dj, -dz), ..top }, BLOCKS.id("limestone"));
+    }
+    let hit = Block { pos: top.pos - IVec3::Z * 3, ..top };
+    let before = s.atmos_mut(0).unwrap().change[engine::gas::CO2];
+    let d = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
+    let mut changed = Vec::new();
+    // (a 20 km/s strike: the slow default one shocks the ground far under what drives CO2 off)
+    s.meteor_strike(hit, -d, &engine::impact::Strike { size: 2.0, speed: 20_000.0, angle: 90.0 }, &mut changed);
+    s.tick();
+    let added = s.atmos[0].unwrap().change[engine::gas::CO2] - before;
+    let made = s.gas.made[engine::gas::CO2] as f64 / engine::gas::MU_PER_KG as f64;
+    assert!(added > 1.0 && (added - made).abs() < 1e-3 * added, "{added} kg into the planet's air, {made} into the near gas");
+}
+
+/// The review of ADR 0335: a log burning under the open sky beside a player gives its CO2 and smoke to cells that
+/// blow away and go back to rest: the near gas stays the size of the fire's warm plume (about 5,000 cells with or
+/// without its products, measured 2026-12-01), far under its cap, and does not keep growing.
+#[test]
+fn a_fire_in_the_open_keeps_the_near_gas_small() {
+    let (mut s, _links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("log"));
+    let (seed, tick) = (s.seed, s.tick);
+    s.burning.light(&mut s.world, at, seed, tick);
+    let mut most = 0;
+    for _ in 0..180 * TICK_HZ as usize {
+        s.tick();
+        most = most.max(s.gas.len());
+    }
+    eprintln!("the near gas held at most {most} cells over three minutes of an open fire");
+    assert!(most < engine::gas::MAX_CELLS / 3, "{most} cells");
+}

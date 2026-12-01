@@ -1370,6 +1370,57 @@ dirt are carried.
   sea's heat capacity is 1/15 of its seasonal mixed layer's for the game's year, so an open polar sea still runs warm
   in its summer.
 
+### Each body's whole air, burnt to CO2, and the map's air and liquids [0333, 2026-12-01]
+Each body with air keeps its whole air as kilograms of n2, o2, ar and co2 (`engine::atmos::Atmos`): started from its
+row as a column of `pa / g` over the sphere at its datum, the change kept apart so a tick's grams are not lost in the
+1e11. What burns books its oxygen to CO2 mole for mole: every burning cell its `fire::HRR` by Thornton's rule every
+tick, near a player or not, and a furnace's fuel when lit, half its mass carbon (`FUEL_CARBON`). Once a second the
+server sets `World::gases` from it: the air at rest the near gas takes, a fire breathes and water's phases go by
+(`Ground::gases`, `Solid::gases`), its pressure by its mass against the row's; and the planet's weather warms by
+3 K a doubling of its CO2 over the row's (`Weather::greenhouse`, on top of `/heat`). Kept beside the save
+(`<save>.atmos`, postcard). `ToClient::Totals` (last of the variants) every 5 s and on join gives every body's air and
+its liquids by kind, m^3: the map's seas and lakes (`atmos::sea_m3`), the water carried in or out since the seed, and
+every other liquid the stored columns hold. The map (M) shows both in the upper right: gases by share, under 0.1 % in
+ppm, the warming once it is a hundredth of a K, each line coloured by how an ape breathes it (green fine, amber
+hard, red deadly; by partial pressure: O2 16 to 50 kPa fine, under 10 or over 160 deadly; CO2 under 0.5 kPa fine, from
+4 deadly; N2 over 300 kPa narcotic; under 6.3 kPa in all, the Armstrong limit, deadly) under a verdict line of the worst;
+liquids together and by share. A recording carries the air a save had (`Ev::Atmos`) and the server's hash holds it. The developer's call (2026-12-01):
+the air total feeds back now, and the liquids are every liquid, not only water.
+Open: no sink takes CO2 back (plants, rock, the sea); lava far from players and water generated in caves are not in the
+liquids; a cell's area is a sixth of the sphere over `m * m`, not its own; a volcano breathes out no CO2 yet.
+
+### The air at the eye harms an ape, each limit on its own [0334, 2026-12-01]
+Every step of a survival player the air at the eye (its pressure there, the body's whole air's mix, ADR 0333) is
+rated by `vitals::harms`, each harm on its own clock so they add up: under the Armstrong limit (6.3 kPa) the
+vacuum; over 500 kPa the pressure (crushing over 2 MPa); and while it breathes (no `Choke`), oxygen under 16 kPa or
+over 50 kPa (deadly under 10 or over 160), CO2 from 0.5 kPa (deadly from 4) and nitrogen over 300 kPa. A hard harm
+costs a point every 20 s felt, a deadly one a point a second, the first a period in, a harm's count kept while it is
+away (a head bobbing at the water pays no more); the air at the eye is read once a second; each kills with its own words ("boiled
+in the vacuum", "suffocated in thin air", "was poisoned by oxygen", "choked on carbon dioxide", "drifted off in a
+nitrogen stupor", "was crushed by the air"). Naked on Luna the vacuum, the held breath and the cold all count; on Mars
+the vacuum, the thin oxygen and the CO2. The map's colours are the same rule (`vitals::gas_level`). The developer's call
+(2026-12-01): every limit kills, each independently.
+Open: no suit or mask yet; no place yet reaches the crushing pressure or narcotic nitrogen (the air's pressure is the datum's below
+it, water's depth is not counted): the rule waits for one.
+
+### A room's own air is breathed, a liquid presses on the eye, a meteorite's CO2 stays [0335, 2026-12-01]
+The air an ape breathes is the near gas's cell at the eye where the store holds one (`Gas::breath_at`: its pressure,
+its mix, its smoke in kg/m3), else the body's air at rest. A fire near a player gives back the CO2 of the oxygen it
+takes, mole for mole, and smoke (`fire::SMOKE_PER_O2`, 5 % of the fuel's mass: its soot and carbon monoxide) into
+the cells it breathes, so a closed room fills: a log in a 3 x 3 x 3 stone room kills the ape in it in about 85 s
+(CO2 5 %, O2 16 %, smoke 2.7 g/m3). Smoke is a seventh harm: over 2 g/m3 hard, over 8 deadly ("choked on smoke").
+Under a liquid its weight over the eye is added (`density g depth`, its row's density), so a diver 20 m down on
+Terra is pressed hard and some 100 m down crushed. A meteorite's gas driven off carbonates (ADR 0332) is added to the
+body's whole air too (`Atmos::add`), as the near gas gives its cells back to the air at rest. The developer's call
+(2026-12-01).
+Open: a room's air reaches the body's whole air only as its fire's booking (the near gas's own CO2 is not added
+again); smoke is not drawn; an open fire's smoke dilutes and is not followed far from players.
+Review (2026-12-01): the depth is from the surface of any liquid over the eye (`World::fluid_surface`: lava's as
+well as water's) to the eye's own radius. A log burning in the open beside a player keeps about 5,600 near-gas cells
+(three minutes, a test), the size of its warm plume, with or without its CO2 and smoke: under a third of the cap.
+Still open: smoke has no molar mass, so it does not rise; the breath jumps from the cell's pressure to the rest's where
+a cell dissolves (within `P_REST`); a sealed room's smoke stays (no soot settles).
+
 ## No longer holds
 
 - 0187, "Weather-driven heat runs at the calendar's pace" (2026-11-23), both its paces: heat exchanged with the air

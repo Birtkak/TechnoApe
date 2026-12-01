@@ -102,7 +102,7 @@ pub fn temp(m: &[i64; NS], e: i64) -> f64 {
 /// The air at rest in layer `z` of column `c`: the body's mix at the world's air there; None where there is none.
 /// shortcut: dry (no vapour at rest: the weather's humidity not read), so steam lingers till it is under `tol`.
 pub fn amb(g: &dyn Ground, c: Col, z: i32) -> Option<Amb> {
-    let gases = crate::bodies::BODIES.get(c.body() as usize).and_then(|r| r.gases)?;
+    let gases = g.gases(c.body())?;
     let (tc, p) = g.air(c, z as f64 + 0.5);
     if !(p > 0.0) {
         return None;
@@ -252,6 +252,15 @@ impl Gas {
         self.made[s] += units;
         self.made_e += e;
         true
+    }
+    /// What an ape breathes in layer z of column c where the store holds a cell (ADR 0335): its pressure, Pa, the shares
+    /// by moles of n2, o2, ar and co2 of all its gas, and its smoke, kg/m3; None where there is no cell (the air at
+    /// rest is the body's).
+    pub fn breath_at(&self, c: Col, z: i32) -> Option<(f64, [f64; 4], f64)> {
+        let cell = &self.cells[*self.at.get(&(c, z))? as usize];
+        let n = moles(&cell.m);
+        let mix = std::array::from_fn(|s| if n > 0.0 { cell.m[s] as f64 / MU_PER_KG as f64 / SPECIES[s].molar / n } else { 0.0 });
+        Some((n * R * temp(&cell.m, cell.e), mix, cell.m[SMOKE] as f64 / MU_PER_KG as f64))
     }
     /// Oxygen's share by moles of the air in layer z of column c: the cell's where there is one, else the air at rest's;
     /// None where there is no air (solid, or a body without air). `porous`: the place holds a block the air goes through

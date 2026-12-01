@@ -189,3 +189,19 @@ fn tonnes_of_steam_at_once_spread_and_every_ledger_closes() {
     eprintln!("after 20 s: {} cells", gas.len());
     assert!(gas.len() > 100, "it spread: {} cells", gas.len());
 }
+
+/// ADR 0335: what an ape breathes in a cell is the cell's own: CO2 let into it raises its share and its pressure, smoke
+/// its smoke; a place with no cell has none to read.
+#[test]
+fn a_cell_is_breathed_as_it_holds() {
+    let g = pit();
+    let t = crate::liquid::AMBIENT as f64 + 273.15;
+    let mut gas = Gas::default();
+    assert!(gas.breath_at(col(5, 5), 1).is_none());
+    let rest = amb(&g, col(5, 5), 1).unwrap();
+    assert!(gas.release(&g, col(5, 5), 1, CO2, 0.2, t) && gas.release(&g, col(5, 5), 1, SMOKE, 0.004, t));
+    let (pa, mix, smoke) = gas.breath_at(col(5, 5), 1).unwrap();
+    assert!((pa - rest.p).abs() / rest.p < 0.15 && pa > rest.p, "{pa} over {}", rest.p);
+    assert!(mix[CO2] > 0.08 && mix[O2] < 0.2095, "{mix:?}");
+    assert!((smoke - 0.004).abs() < 1e-6, "{smoke}");
+}

@@ -37,6 +37,9 @@ pub const MIN_O2: f64 = 0.14;
 pub const HRR: f64 = 500e3;
 /// Heat a kilogram of oxygen gives burnt, J, whatever the fuel (Thornton's rule): what a fire breathes is its heat over it.
 pub const J_PER_KG_O2: f64 = 13.1e6;
+/// Smoke a fire gives for each kg of oxygen it breathes (ADR 0335): wood's soot and carbon monoxide, about 5 % of the
+/// fuel's mass in a room short of air, over the 1.33 kg of oxygen a kilogram of wood takes.
+pub const SMOKE_PER_O2: f64 = 0.05 / 1.332;
 
 /// A burning cell: its fuel (the block a doused one is again) and the tick it burns out.
 #[derive(Clone, Copy, Debug, PartialEq)]

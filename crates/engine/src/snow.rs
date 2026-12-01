@@ -390,8 +390,9 @@ impl crate::world::World {
         let ph = Phases::water();
         let water = crate::fluids::WATER;
         let cells = {
-            let crate::world::World { bodies, edits, water: liquids, sky, time, snow, .. } = self;
+            let crate::world::World { bodies, edits, water: liquids, sky, time, snow, gases, .. } = self;
             let mut g = crate::world::Solid::at(bodies, edits, sky, *time);
+            g.gases = gases;
             g.air = Some(crate::world::Air { sky, t: *time, temp, humid: None });
             let mut vap = 0;
             let cells = snow.step(&g, dt, live, here, &ph, &mut vap);

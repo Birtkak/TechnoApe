@@ -224,6 +224,9 @@ pub struct Weather {
     humid: Vec<f32>,
     /// The `/heat` dev command's warming, K (`Params::heat`), laid on the grid from the next job on; not saved.
     pub heat: f32,
+    /// The warming the planet's CO2 lays on it (`atmos::Atmos::warming`, ADR 0333), K, on top of `heat`; set by the
+    /// server each second from its whole air, not saved (the air is).
+    pub greenhouse: f32,
 }
 
 fn has(a: &Air) -> Vec<i64> {
@@ -255,7 +258,7 @@ impl Weather {
         let land = (0..a.n).map(|c| a.area[c] as f64 * (1.0 - a.water[c] as f64).max(0.0)).collect();
         let ledger = view.ledger;
         let (snow, has, humid) = (snow_mm(&a), has(&a), humid(&a));
-        Ok(Weather { landing: Land::Due, landed: Vec::new(), grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, land, split: Vec::new(), ledger, snow, has, humid, heat: 0.0 })
+        Ok(Weather { landing: Land::Due, landed: Vec::new(), grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, land, split: Vec::new(), ledger, snow, has, humid, heat: 0.0, greenhouse: 0.0 })
     }
 
     /// The water cycle on `map` (ADR 0236 stage 3, `world::WATER_CYCLE`): the coarse land under the air, at the bake's rest
@@ -501,9 +504,9 @@ impl Weather {
         let steps = ((behind / DT as f64) as usize).min(MAX_STEPS);
         if behind > 2.0 * MAX_STEPS as f64 * DT as f64 {
             // the heat still follows the seasons over the jump (bugs/2026-11-29_15-18-00)
-            air.skip(time - (MAX_STEPS as f64 * DT as f64) - air.t, self.heat);
+            air.skip(time - (MAX_STEPS as f64 * DT as f64) - air.t, self.heat + self.greenhouse);
         }
-        air.p.heat = self.heat;
+        air.p.heat = self.heat + self.greenhouse;
         let (done, back) = channel();
         std::thread::Builder::new()
             .name("air".into())

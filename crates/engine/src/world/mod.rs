@@ -738,6 +738,9 @@ pub struct World {
     /// kept, `fire::Fires`): the server's from its furnaces and fires each tick, a client's from `ToClient::Fires`. An
     /// open one's flame, and a burning cell's, is what the felt temperature's rays see.
     pub fires: std::collections::HashSet<Block>,
+    /// Each body's air at rest as its whole air holds it now (`atmos`, ADR 0333; set by the server): empty, or None for a
+    /// body, its row's.
+    pub gases: Vec<Option<crate::bodies::Gases>>,
     /// The air warmer than at rest near this client, C (ADR 0257: `ToClient::WarmAir`, the near gas over lava): what
     /// the felt temperature and the look-at panel read for the air in those cells.
     pub warm_air: FxMap<Block, f32>,

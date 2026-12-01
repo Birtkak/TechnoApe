@@ -37,6 +37,7 @@ mod farm;
 mod roles;
 mod furnaces;
 mod gas;
+mod atmos;
 mod fire;
 mod tiles;
 mod water;
@@ -89,6 +90,8 @@ pub enum Ev {
     AirReady,
     /// The air job handed over before landed at tick `tick` (`Weather::landed`).
     Air { tick: u64 },
+    /// Right after `Loaded` and its `Herds`: the bodies' whole air kept beside the save (ADR 0333, `<save>.atmos`).
+    Atmos(Vec<u8>),
 }
 
 /// A new world's generation from the arguments: `gen=` when given (-1: not), else the newest, or 0 with
@@ -339,6 +342,8 @@ struct Client {
     was: DVec3,
     /// The breath (draft breath: buried, under water, above the air; not saved: a load starts it anew, ADR 0079).
     breath: vitals::Breath,
+    /// The air's harms' clocks (ADR 0334; not saved).
+    air: vitals::AirClock,
     /// The core body temperature (ADR 0296; not saved, as the breath) and the felt temperature at the eye that
     /// moves it, worked out every `net::AIR_EVERY` ticks.
     core: vitals::Core,
@@ -482,6 +487,8 @@ pub struct Server {
     pub live_data: bool,
     /// The herds read beside a save (`read_herds`), until the recorder has logged them.
     herds_loaded: Option<Vec<u8>>,
+    /// The bodies' air read beside the save, recorded once (`Ev::Atmos`).
+    atmos_loaded: Option<Vec<u8>>,
     /// Loose blocks awake to fall or slide (ADR 0079).
     pub falls: engine::fall::Falls,
     /// Meteorites on their way (ADR 0230): the cell each strikes, its flight's direction, the strike and
@@ -521,6 +528,11 @@ pub struct Server {
     fires_changed: Vec<(Block, bool)>,
     /// The furnaces with a crucible in them as everyone was last told (`ToClient::Pots`, ADR 0325).
     pots: BTreeSet<PileKey>,
+    /// Each body's whole air (ADR 0333, `atmos`), by body: None until first asked, and on an airless one. Kept beside
+    /// the save (`<save>.atmos`).
+    pub atmos: Vec<Option<engine::atmos::Atmos>>,
+    /// Each body's map's seas and lakes, m^3, once counted (`totals`; not saved).
+    sea_m3: Vec<Option<f64>>,
     /// Each warm furnace's heat as everyone was last told it (`ToClient::Heats`), C in `net::HEAT_STEP`s.
     heats: BTreeMap<PileKey, u16>,
     /// The gas near the ground (ADR 0254), the lava surfaces near players that heat it (ADR 0257: the place over
