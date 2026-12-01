@@ -805,7 +805,8 @@ lighter liquid stops on a denser one under it (water on lava).
 ### A dropped stack is a loose body with a box of its own [0341, 2026-12-01]
 Every stack let go in the world (a dig's yield, a throw, a put-down, a death, a chest or furnace broken, a torch
 knocked off) is its own loose rigid body (`engine::rigid::Loose`, ADR 0226's bodies): a box by its kind (a block
-item a 20 cm cube, a tool 42 x 12 x 5 cm, any other item 25 x 25 x 6 cm), as heavy as that box of what it is made of
+item a 26 cm cube, a tool 55 x 16 x 6.5 cm, any other item 32 x 32 x 8 cm: 30 % bigger than first built, the
+developer's call on 2026-12-01), as heavy as that box of what it is made of
 (0336's densities). They fall, tumble, rest on each other and sleep, so a death's 36 stacks heap where it fell
 (about half a metre high and wide) instead of a tower of piles; under `World::gravity` like everything, so one let go
 in orbit keeps an orbit of its own. A throw lets go from the hand at 5 m/s ahead and 2 m/s up over the thrower's own
