@@ -791,9 +791,14 @@ under a denser liquid comes up to its top: a log lies on a pool's surface, iron 
 density. The developer's call (2026-12-01), with gases rising and sinking by their weight and heat, which the near
 gas already did (its cell's density is its mass, smoke's included; ADR 0191), now held by a test that hot CO2 climbs
 out of a pit where cool CO2 pools.
-Shortcuts: a floating pile lies in the cell over the liquid's top cell and is drawn at its floor, so over a partly full
-cell it hangs as high as the cell is empty; a pile does not rise when water comes in later, come down when it drains, or drift with a current; a block's
-density is still one a sound (a metal ore no heavier than its rock; ice 917, so it floats).
+A floating stack lies in the liquid's top cell and the client draws it at the surface (half a cell deep, half a cell
+up). Once a second every pile not where its stacks rest is laid again (`Server::float_piles`): a log on a dry floor
+floats up when water comes in and comes down when it drains or is scooped away; a pile whose stacks all float drifts a
+cell toward the lowest surface beside it (at least 1 cm lower, its water looked for down to 4 open cells), so a
+river carries it at a cell a second. The developer asked for these limits gone (2026-12-01).
+Shortcuts: the current is the slope of the surfaces, not the water's own speed (the store keeps none), so nothing
+drifts on a level sea or lake, and wind does not push; a block's density is still one a sound (a metal ore no heavier
+than its rock; ice 917, so it floats).
 Review (2026-12-01): a stack let go under a flooded ceiling rests against it (a test), and one sinking through a
 lighter liquid stops on a denser one under it (water on lava).
 

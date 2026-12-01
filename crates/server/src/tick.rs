@@ -836,6 +836,10 @@ impl Server {
         self.furnaces();
         // the chests: one broken lays what it held; an open window told what changed (lane C)
         self.chests();
+        // piles follow their water: up when it comes in, down when it goes, along when it runs (ADR 0336)
+        if self.tick % TICK_HZ as u64 == 0 {
+            self.float_piles();
+        }
         self.pick_up();
         // lakes that spill over a drop near a player are stored, so their falls run (ADR 0236 stage 1)
         if self.tick0.wrapping_add(self.tick) % (2 * TICK_HZ as u64) == 0 {

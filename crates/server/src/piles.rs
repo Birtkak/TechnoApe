@@ -9,6 +9,11 @@ fn clear_line(w: &World, a: DVec3, b: DVec3, except: Block) -> bool {
     (0..=n).map(|k| w.block_at(a + (b - a) * (k as f64 / n as f64))).all(|c| c == except || !BLOCKS.solid(w.block(c)))
 }
 
+/// Layers the surface beside a floating pile must lie under its own for the pile to drift there (1 cm a metre).
+const DRIFT: f64 = 0.01;
+/// Open cells down beside a floating pile its water is looked for in: lower water than that is a fall, not a current.
+const DOWN: i32 = 4;
+
 impl Server {
     /// Client i holds its dig on `at` now, or on nothing (ADR 0034; `edit::Hold` keeps a left shape's
     /// seconds), and the others are told.
@@ -515,10 +520,9 @@ impl Server {
         if !self.world.loaded(at.body as usize) {
             at = self.world.block_at(self.spawn());
         }
-        let body = &self.world.bodies[at.body as usize];
-        let layers = body.layers;
+        let layers = self.world.bodies[at.body as usize].layers;
         // a gas body's floor is its cloud tops' cell, where a player stands (step 6a), never under it
-        let floor = if body.gas { body.layer_of(body.radius + 0.01) as i32 } else { 0 };
+        let floor = self.pile_floor(at.body);
         at.pos.z = at.pos.z.max(floor);
         let solid = |w: &World, b: Block| BLOCKS.solid(w.block(b));
         while at.pos.z + 1 < layers && solid(&self.world, at) {
@@ -527,34 +531,7 @@ impl Server {
         // a fall of at most FALL layers: a throw or a death in space leaves its pile floating there, not a walk
         // down tens of thousands of layers on the tick thread
         let lowest = (at.pos.z - FALL).max(floor);
-        // each stack sinks through liquids lighter than it and lies on the first denser one (a log on a pool, iron on
-        // its floor). shortcut: it lies in the cell over the liquid's top cell, drawn at that cell's floor, so over a
-        // partly full cell it hangs as high as the cell is empty; a pile does not rise when water comes in later, nor come down when it drains or is scooped away (it
-        // hangs until a dig or a place beside it resettles it).
-        let fluids = engine::fluids::FLUIDS.now();
-        let g = self.world.ground();
-        let holds = |b: Block| self.world.water.kind_at(&g, World::col(b), b.pos.z as f64 + 0.5).map(|k| fluids.get(k).density as f64);
-        let rest = |dens: f64| {
-            let mut c = at;
-            // let go under a denser liquid, it comes up to its top
-            // (or up against a ceiling over it, a flooded cave's)
-            while holds(c).is_some_and(|d| d > dens) {
-                if c.pos.z + 1 >= layers || solid(&self.world, Block { pos: c.pos + glam::IVec3::Z, ..c }) {
-                    return c;
-                }
-                c.pos.z += 1;
-            }
-            while c.pos.z > lowest {
-                let below = Block { pos: c.pos - glam::IVec3::Z, ..c };
-                // it stops on a denser liquid under a lighter one too (water on lava)
-                if solid(&self.world, below) || holds(below).is_some_and(|d| d > dens) {
-                    break;
-                }
-                c = below;
-            }
-            c
-        };
-        let starts: Vec<Block> = stacks.iter().map(|st| rest(engine::recipes::density_of(st.item))).collect();
+        let starts: Vec<Block> = stacks.iter().map(|st| self.rest(at, engine::recipes::density_of(st.item), lowest)).collect();
         let mut into = Vec::new();
         for (st, c) in stacks.into_iter().zip(starts) {
             let (mut c, mut left) = (c, st);
@@ -593,17 +570,124 @@ impl Server {
         for (b, p) in column {
             self.piles_changed.push(b);
             let to = self.lay(b, p.slots.into_iter().flatten().collect(), p.wait);
-            // a death's mark on this pile goes where it went (online or not)
-            let marks = self.clients.iter_mut().map(|c| &mut c.marks).chain(self.absent.values_mut().map(|p| &mut p.marks));
-            for m in marks.filter(|m| m.death.contains(&b)) {
-                m.death.retain(|d| *d != b);
-                for t in &to {
-                    if !m.death.contains(t) {
-                        m.death.push(*t);
-                    }
+            self.marks_follow(b, &to);
+        }
+    }
+
+    /// A death's mark on the pile that was in `b` goes where it went, `to` (online or not).
+    fn marks_follow(&mut self, b: Block, to: &[Block]) {
+        let marks = self.clients.iter_mut().map(|c| &mut c.marks).chain(self.absent.values_mut().map(|p| &mut p.marks));
+        for m in marks.filter(|m| m.death.contains(&b)) {
+            m.death.retain(|d| *d != b);
+            for t in to {
+                if !m.death.contains(t) {
+                    m.death.push(*t);
                 }
-                m.death.sort_by_key(|d| d.pos.z);
             }
+            m.death.sort_by_key(|d| d.pos.z);
+        }
+    }
+
+    /// The lowest layer a pile lies in on `body`: a gas body's cloud tops' cell, where a player stands (step 6a).
+    fn pile_floor(&self, body: u8) -> i32 {
+        let b = &self.world.bodies[body as usize];
+        if b.gas { b.layer_of(b.radius + 0.01) as i32 } else { 0 }
+    }
+
+    /// Where a stack of density `dens` (kg/m3) let go in open cell `at` comes to rest (ADR 0336): it sinks through
+    /// liquids lighter than it and, in one denser, comes up to that liquid's top cell (or a ceiling over it, a flooded
+    /// cave's), the client drawing it at the surface; else it lies on the first solid floor, no lower than `lowest`.
+    pub(super) fn rest(&self, at: Block, dens: f64, lowest: i32) -> Block {
+        let fluids = engine::fluids::FLUIDS.now();
+        let g = self.world.ground();
+        // any of a denser liquid in the cell (asked just over its floor, so a cell a centimetre deep counts)
+        let floats = |b: Block| self.world.water.kind_at(&g, World::col(b), b.pos.z as f64 + 0.01).is_some_and(|k| fluids.get(k).density as f64 > dens);
+        let solid = |b: Block| BLOCKS.solid(self.world.block(b));
+        let layers = self.world.bodies[at.body as usize].layers;
+        let mut c = at;
+        loop {
+            if floats(c) {
+                loop {
+                    let up = Block { pos: c.pos + glam::IVec3::Z, ..c };
+                    if up.pos.z >= layers || solid(up) || !floats(up) {
+                        return c;
+                    }
+                    c = up;
+                }
+            }
+            let below = Block { pos: c.pos - glam::IVec3::Z, ..c };
+            if c.pos.z <= lowest || solid(below) {
+                return c;
+            }
+            c = below;
+        }
+    }
+
+    /// Once a second: every pile that is not where its stacks rest (water came in under it, or drained or was scooped
+    /// from under it) is laid again; one whose stacks all float drifts a cell toward the lowest surface beside it
+    /// (`DRIFT`), the way its water runs (ADR 0336).
+    /// shortcut: the current is the slope of the surfaces, not the water's own speed (the store keeps none): a cell a
+    /// second down any slope, none on a level sea or lake, and no wind on it. A surface wavering within a centimetre of
+    /// a cell's top moves its floating pile a cell up or down each second, and the piles are taken in one pass, so one
+    /// that drifts into a pile drifting after it in the same second goes on with it.
+    pub(super) fn float_piles(&mut self) {
+        let (mut off, mut drift) = (Vec::new(), Vec::new());
+        let fluids = engine::fluids::FLUIDS.now();
+        let g = self.world.ground();
+        let top = |b: Block| self.world.water.fluid_surface_at(&g, World::col(b), b.pos.z as f64 + 0.01);
+        for (&k, p) in &self.piles {
+            let b = unkey(k);
+            // (a body whose ground is not in yet holds its piles as they were, as its chests and furnaces)
+            if !self.world.loaded(b.body as usize) {
+                continue;
+            }
+            let lowest = (b.pos.z - FALL).max(self.pile_floor(b.body));
+            let column = |r: Block| (r.pos.z..b.pos.z).all(|z| self.piles.contains_key(&key(Block { pos: glam::IVec3::new(b.pos.x, b.pos.y, z), ..b })));
+            let mut dens: Vec<f64> = p.slots.iter().flatten().map(|s| engine::recipes::density_of(s.item)).collect();
+            dens.sort_by(f64::total_cmp);
+            dens.dedup();
+            // (a stack held up the column by a full pile under it is at rest there; one whose fall ended at `FALL`
+            // layers over nothing, a pile hanging in space, is at rest where it hangs, not walked down a second at a time)
+            let hangs = |r: Block| r.pos.z == lowest && lowest > self.pile_floor(b.body) && !BLOCKS.solid(self.world.block(Block { pos: r.pos - glam::IVec3::Z, ..r }));
+            if dens.iter().any(|&d| {
+                let r = self.rest(b, d, lowest);
+                r != b && !(r.pos.z < b.pos.z && column(r)) && !hangs(r)
+            }) {
+                off.push(b);
+                continue;
+            }
+            let Some((here, kind)) = top(b) else { continue };
+            if here < b.pos.z as f64 || !dens.iter().all(|&d| d < fluids.get(kind).density as f64) {
+                continue;
+            }
+            let n = self.world.bodies[b.body as usize].n;
+            let down = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                .into_iter()
+                .map(|(di, dj)| {
+                    let (f, i, j) = engine::world::fold(b.face as usize, b.pos.x + di, b.pos.y + dj, n);
+                    Block { body: b.body, face: f as u8, pos: glam::IVec3::new(i, j, b.pos.z) }
+                })
+                // its water's top: in its cell or down its open cells (lower water beside, a step down)
+                .filter_map(|c| {
+                    let t = (0..DOWN).map(|dz| Block { pos: c.pos - glam::IVec3::Z * dz, ..c }).take_while(|d| !BLOCKS.solid(self.world.block(*d))).find_map(top)?;
+                    Some((c, t.0))
+                })
+                .filter(|&(_, t)| t < here - DRIFT)
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some((c, _)) = down {
+                drift.push((b, c));
+            }
+        }
+        // (the lowest of a column first: its resettle lays the ones over it)
+        off.sort_by_key(|b| b.pos.z);
+        for b in off {
+            self.resettle(b);
+        }
+        for (b, c) in drift {
+            let Some(p) = self.piles.remove(&key(b)) else { continue };
+            self.piles_changed.push(b);
+            let to = self.lay(c, p.slots.into_iter().flatten().collect(), p.wait);
+            self.marks_follow(b, &to);
         }
     }
 
