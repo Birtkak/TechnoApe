@@ -105,10 +105,11 @@ fn sky_colour(d: vec3f) -> vec3f {
     c = c * mix(1.0, 0.8, el * air) + vec3f(0.55, 0.60, 0.62) * g.sky.w * pow(1.0 - el, 5.0) * 0.45;
     // the scattered air (ADR 0340, gas2.z): the planet's air marched to its top, the hand-made sky above only under
     // cloud (gas2.w the overcast's share, whose grey the scattering does not know)
-    let scattered = g.gas2.z > 0.0 && g.bodies[0].sea >= 0.0;
+    // (gas2.z is 1 plus the share of the sun's disc an eclipse leaves, 0 for the flat sky)
+    let scattered = g.gas2.z > 0.5 && g.bodies[0].sea >= 0.0;
     if (scattered) {
         let b0 = g.bodies[0];
-        let a = atmo_ray(-b0.ctr.xyz, d, 1e9, s, g.sun_col.rgb / max(tint, vec3f(1e-3)), b0.r0 * exp(b0.sea * b0.lnq));
+        let a = atmo_ray(-b0.ctr.xyz, d, 1e9, s, g.sun_col.rgb / max(tint, vec3f(1e-3)) * (g.gas2.z - 1.0), b0.r0 * exp(b0.sea * b0.lnq));
         c = mix(a.light + g.sky.rgb * (1.0 - air), c, g.gas2.w);
     }
     // a night in the air is never black: airglow and starlight, a faint blue, brighter towards the horizon,

@@ -274,8 +274,8 @@ fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32
             if (tr < 0.02) { break; }
         }
     }
-    if (first > 0.0 && u.air.w > 0.0) {
-        // far clouds fade into the air as far ground does
+    if (first > 0.0 && (u.air.w > 0.0 || u.atmo.x > 0.0)) {
+        // far clouds fade into the air as far ground does (from orbit too, scattered)
         let flat = mix(col, u.air.rgb * (1.0 - tr), 1.0 - exp(-first * u.air.w));
         if (u.atmo.x > 0.0) {
             let a = atmo_ray(o, d, first, normalize(sd), u.atmo_sun.rgb, u.atmo.x);

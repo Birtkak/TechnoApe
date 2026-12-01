@@ -39,9 +39,11 @@ fn atmo_chapman(x: f32, h: f32, mu: f32) -> f32 {
     if (mu >= 0.0) {
         return c / (c * mu + 1.0) * exp(-h);
     }
-    let x0 = sqrt(1.0 - mu * mu) * (x + h);
+    // (rounding can take mu past 1; a sun far under the horizon takes x - x0 past what an f32 holds: capped, the
+    // sun's light there is exp(-huge), nothing, and never inf * 0)
+    let x0 = sqrt(max(1.0 - mu * mu, 0.0)) * (x + h);
     let c0 = sqrt(x0);
-    return 2.0 * c0 * exp(x - x0) - c / (1.0 - c * mu) * exp(-h);
+    return 2.0 * c0 * exp(min(x - x0, 80.0)) - c / (1.0 - c * mu) * exp(-h);
 }
 
 // the optical depth from p (from the centre) to the sun along s, for a sea radius rg, the sun's height taken over
@@ -69,7 +71,10 @@ struct Atmo { light: vec3f, trans: vec3f };
 // through; s towards the sun, sun its light above the air, rg the sea radius. The ray stops at the sea's sphere
 // (a sky pixel below the horizon is the ground's or the sea's) and outside the air there is nothing.
 fn atmo_ray(o: vec3f, d: vec3f, tmax: f32, s: vec3f, sun: vec3f, rg: f32) -> Atmo {
+    // (sun is the light above the air, an eclipse's share already taken off: the caller's)
     var out = Atmo(vec3f(0.0), vec3f(1.0));
+    // an eye under the sea level out of the water (a dry crater, a cave): a ray down goes into the planet, no air
+    if (dot(o, o) < rg * rg && dot(o, d) < 0.0) { return out; }
     let top = atmo_sphere(o, d, rg + ATMO_TOP);
     let t0 = max(top.x, 0.0);
     var t1 = min(top.y, tmax);
@@ -83,7 +88,7 @@ fn atmo_ray(o: vec3f, d: vec3f, tmax: f32, s: vec3f, sun: vec3f, rg: f32) -> Atm
     let pm = 3.0 / (8.0 * 3.14159265) * (1.0 - g2) * (1.0 + mu * mu) / ((2.0 + g2) * pow(1.0 + g2 - 2.0 * ATMO_G * mu, 1.5));
     // the eye's horizon in the air, each step's own from orbit, eased between over the air's top half
     let eye_up = normalize(o);
-    let k = smoothstep(ATMO_TOP, ATMO_TOP * 0.5, length(o) - rg);
+    let k = 1.0 - smoothstep(ATMO_TOP * 0.5, ATMO_TOP, length(o) - rg);
     var od = vec3f(0.0);
     var l = vec3f(0.0);
     for (var i = 0u; i < ATMO_STEPS; i++) {

@@ -1365,15 +1365,17 @@ impl App {
         // the scattered air (ADR 0340): on over the planet's air while the camera is not under water or in lava, and
         // the overcast's share, whose grey only the flat sky knows
         let scatter = self.args.0.get("atmo").map_or(self.settings.on(S::Air), |v| v == "1") && b0.air && b0.sea.is_some() && fog == 0.0;
+        // (the share of the sun's disc an eclipse leaves: the scattered sky darkens with it as `day` darkens the flat)
+        let lit = 1.0 - sky_m.eclipse(wt, self.world.to_inertial(p.pos)) as f32;
         let atmo = [
             [if scatter { b0.layer_r(b0.sea.unwrap()) as f32 } else { 0.0 }, grey, 0.0, 0.0],
             {
-                let s = Vec3::new(0.65, 0.97 * 0.65, 0.9 * 0.65).lerp(Vec3::splat(0.65), 1.0 - air) * dust_sun;
+                let s = Vec3::new(0.65, 0.97 * 0.65, 0.9 * 0.65).lerp(Vec3::splat(0.65), 1.0 - air) * dust_sun * lit;
                 [s.x, s.y, s.z, 0.0]
             },
         ];
         (g.far, g.gas, g.gas2) = far_lights(&self.world, self.world.to_inertial(p.pos), sky_c, px, &g.bodies, &frustum_planes(vp), field_scale(&self.args), &held);
-        (g.gas2[2], g.gas2[3]) = (scatter as u32 as f32, grey);
+        (g.gas2[2], g.gas2[3]) = (if scatter { 1.0 + lit } else { 0.0 }, grey);
         gpu.take_textures();
         // the players' bodies in the traced scene (ADR 0119): this one's while playing, the roster's near, and
         // `bodies=n` more round the camera for a measure or a still; `proxy=0` none

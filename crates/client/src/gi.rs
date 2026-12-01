@@ -775,6 +775,8 @@ mod tests {
             [far, v(0.0, 20000.0, rg + 200.0, 0.0), sun(20.0)], // 6 from orbit, just over the limb
             [far, v(0.0, 20000.0, rg + 1300.0, 0.0), sun(20.0)], // 7 high over it
             [far, v(0.0, 20000.0, rg + 3000.0, 0.0), sun(20.0)], // 8 past the air
+            [eye, v(1.0, 0.0, 0.02, 0.0), sun(-89.99)],        // 9 midnight, the sun at the nadir
+            [v(0.0, 0.0, rg - 30.0, 1e9), v(0.3, 0.0, -1.0, 0.0), sun(70.0)], // 10 a dry crater under the sea level, looking down
         ];
         let Some(o) = atmo_on_gpu(&cases) else { return };
         let (l, t) = (|i: usize| glam::Vec3::from_slice(&o[i][0][..3]), |i: usize| glam::Vec3::from_slice(&o[i][1][..3]));
@@ -788,6 +790,8 @@ mod tests {
         assert!(l(4).x > 1.3 * l(4).z && l(5).z > l(5).x, "a setting sun's sky red towards it, blue at noon: {} {}", l(4), l(5));
         assert!(l(6).element_sum() > 2.0 * l(7).element_sum() && l(7).element_sum() > 0.01, "a rim thinning upwards: {} {}", l(6), l(7));
         assert!(l(8) == glam::Vec3::ZERO && t(8) == glam::Vec3::ONE, "nothing past the air: {} {}", l(8), t(8));
+        assert!(l(9).is_finite() && t(9).is_finite() && l(9).max_element() < 0.05, "a dark finite sky at midnight: {} {}", l(9), t(9));
+        assert!(l(10) == glam::Vec3::ZERO, "no air down into the planet: {}", l(10));
     }
 
     const SNAP: &str = " let at = tx_grid_of(c.xyz, gr);\n let gs = tx_snap(at.g, u32(c.w), 16.0);\n \
