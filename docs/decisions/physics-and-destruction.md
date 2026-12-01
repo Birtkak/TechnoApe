@@ -94,6 +94,18 @@ Collins et al.'s eq. 21 for every crater (`diameter` is now the law on stone). O
 ground; a rigid body, a creature or a player in its path is not yet met (it meets the cells behind them); a body
 bounces as the solver's soft contacts let it, not by the rock's own restitution. A rock met whole goes on at 40 m/s at most (`REST_V`: the solver holds a quarter block a substep), made in the open cell over the one it met; the pit and the rock are where it really met the ground, a crater at its foreseen cell when within 4 m. Open (review): a pit's crushed cells go to nothing without a door's other half or a chest's contents; the angle is reckoned against the body's up, not the face met (a rock flung into a cliff counts as grazing).
 
+### Dust and vapour reach as far as the plume throws them [0346, 2026-12-01]
+Stage 3 of 0340. An impact's dust and the steam the near gas does not take are lofted as far as its plume's speeds
+throw them on that body (`impact::plume`), not 10 crater radii. The plume is split into 6 speeds from sqrt(g r) at the
+rim of a crater of radius r (the gravity regime's slowest ejecta, Housen and Holsapple 2011) to half the speed into the
+ground; the mass faster than v falls as v^(-3 mu) (mu 0.55, as the crater's law). Each speed flies ballistic at 45
+degrees on the sphere: tan(theta/2) = (nu/2)/(1 - nu/2), nu = v²/(g R), the reach R theta along the ground (v²/g on
+a slow throw, a quarter of the way round at orbital speed); past escape speed (nu >= 2) the whole body, evenly. So a
+rock's dust stays near and a fast one's reaches km; the destroyer on the 4 km planet (escape some 390 m/s) puts some 6 %
+of its dust over the whole sky and three quarters within some 600 m, the rest out to the far side. Shortcuts: what leaves
+past escape speed all comes down over the whole body (a large impact's spherules did); no drag. Replaces: 0339's
+10 crater radii (`LOFT_REACH`).
+
 ## Bodies in the engine
 
 ### Rigid bodies on the planet's grid, on the wire and in the save [0227, 2026-11-26]
@@ -219,7 +231,7 @@ game's most extreme moments, with so much dust in the air that it reflects sunli
 - **Vaporised**: the shock's decay exponent is by the impact speed (Pierazzo et al. 1997: n = -1.84 + 2.61 log10 v
   km/s, 1.5 to 3); rock past 100 GPa is vaporised (`Crater::vaporised`), and the impactor itself past 200 GPa (none
   of it laid in the floor); both, and a carbonate's lime, are dust (`Crater::dust`, kg), lofted with the steam the near
-  gas does not take into Terra's air grid within 10 crater radii (`LOFT_REACH`); on other bodies it is gone.
+  gas does not take into Terra's air grid as far as its plume throws them (0346); on other bodies it is gone.
   Counted: dug = laid + thrown + gassed + vaporised.
 - The boil scans only the columns with water, stored or generated (the bowl's cells were 6.3 ms of the playtest's strike).
 - The small row (60 m ahead, from 25 m up) is gone; `run=impact` is the big meteorite at 4 s for 30 s, the destroyer's
