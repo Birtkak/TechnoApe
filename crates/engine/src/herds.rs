@@ -60,6 +60,8 @@ pub enum Struck {
 pub const CHARGE_TICKS: u64 = 120;
 pub const BITE_RANGE: f64 = 1.6;
 pub const BITE_EVERY: u64 = 30;
+/// A charging biter holds this far from its prey's feet (m), inside `BITE_RANGE`, so it does not run into them.
+const HOLD: f64 = 1.2;
 pub const HEAL_TICKS: u64 = 6000;
 /// How far a charging animal sees a player to run at (m).
 pub const CHASE: f64 = 20.0;
@@ -328,7 +330,7 @@ impl Herds {
                 }
                 stepped += 1;
                 let kind = &self.kinds[a.kind as usize];
-                if think(world, a, kind, herd.home, players, sun, centre, seed, tick) {
+                if think(world, a, kind, herd.home, players, prey, sun, centre, seed, tick) {
                     dead.push(a.id);
                 } else if dt > 0.0 {
                     move_on(world, a, kind, dt, tick);
@@ -619,7 +621,7 @@ fn turn(fwd: DVec3, up: DVec3, angle: f64) -> DVec3 {
 const SCARE_TICKS: u64 = 120;
 
 /// One animal's mind this tick. True when it is dead: it did not get off a volcano's hot ground in its time.
-fn think(world: &World, a: &mut Animal, kind: &Kind, home: DVec3, players: &[(DVec3, DVec3)], sun: DVec3, centre: DVec3, seed: u64, tick: u64) -> bool {
+fn think(world: &World, a: &mut Animal, kind: &Kind, home: DVec3, players: &[(DVec3, DVec3)], prey: &[bool], sun: DVec3, centre: DVec3, seed: u64, tick: u64) -> bool {
     let up = (a.p.pos - centre).normalize_or(DVec3::Z);
     let r = |k: u64| h64(&[seed, a.id as u64, tick, k]);
     // on a live volcano's hot ground (the review of the volcano fixes): it is no survivor there. Before anything
@@ -638,13 +640,19 @@ fn think(world: &World, a: &mut Animal, kind: &Kind, home: DVec3, players: &[(DV
         }
         return false;
     }
-    // charging (ADR 0211): at the nearest player in sight, till its time is up; no scare turns it
+    // charging (ADR 0211): at the nearest player in sight it may bite, till its time is up; no scare turns it.
+    // It holds beside them (a zero `go`, `move_on`) rather than running into them, and with none to bite in
+    // sight (creative, dead) it calms down (bugs/2026-11-30_18-29-34)
     if a.mind == Mind::Charge && tick < a.until {
-        let near = players.iter().map(|(feet, _)| *feet - a.p.pos).filter(|d| d.length() < CHASE).min_by(|x, y| x.length().total_cmp(&y.length()));
-        if let Some(d) = near {
-            a.go = phys::tangent(d, up, a.p.fwd);
+        let near = players.iter().enumerate().filter(|(k, _)| prey.get(*k).copied().unwrap_or(true)).map(|(_, (feet, _))| *feet - a.p.pos).filter(|d| d.length() < CHASE).min_by(|x, y| x.length().total_cmp(&y.length()));
+        match near {
+            Some(d) if d.reject_from(up).length() < HOLD => a.go = DVec3::ZERO,
+            Some(d) => a.go = phys::tangent(d, up, a.p.fwd),
+            None => a.until = tick,
         }
-        return false;
+        if a.until > tick {
+            return false;
+        }
     }
     // off the hot ground with that time still running (longer than any scare's): it runs on 2 s, no more
     if rule(world) && a.mind == Mind::Flee && a.until > tick + SCARE_TICKS {
@@ -728,6 +736,7 @@ fn swim(world: &World, a: &mut Animal, kind: &Kind, dt: f64, tick: u64) {
     };
     let speed = match a.mind {
         Mind::Wander => kind.walk,
+        Mind::Charge if a.go == DVec3::ZERO => 0.0,
         Mind::Flee | Mind::Charge => kind.run,
         _ => 0.0,
     };
@@ -778,6 +787,7 @@ fn move_on(world: &World, a: &mut Animal, kind: &Kind, dt: f64, tick: u64) {
     }
     let speed = match a.mind {
         Mind::Wander => kind.walk,
+        Mind::Charge if a.go == DVec3::ZERO => 0.0,
         Mind::Flee | Mind::Charge => kind.run,
         _ => 0.0,
     };
@@ -1140,6 +1150,35 @@ mod tests {
         assert_eq!(h.strike(&w, id, 1, at + side, 1), Struck::Hurt);
         let bites = h.tick_with(&w, &[(at + side * 0.5, DVec3::ZERO), (at + side, DVec3::ZERO)], &[false, true], 2, 0.0);
         assert_eq!(bites.iter().map(|b| b.0).collect::<Vec<_>>(), vec![1], "the nearer one is not prey: the other is bitten");
+    }
+
+    /// bugs/2026-11-30_18-29-34: a charging boar stops short of its prey instead of running into it, and with only
+    /// a player in creative near it does not charge at all.
+    #[test]
+    fn a_charging_boar_stops_short_and_leaves_a_creative_player_be() {
+        let mut w = world();
+        noon(&mut w);
+        let mut h = herds();
+        let p = spawn(&w);
+        h.tick(&w, &[(p, DVec3::ZERO)], 0, 0.05);
+        let id = h.add(&w, "boar", (p - w.bodies[0].centre).normalize(), DVec3::X, 0).unwrap();
+        let at = h.find(id).unwrap().p.pos;
+        let side = phys::tangent(DVec3::X, phys::up(&w, at), DVec3::Y);
+        let me = at + side * 4.0;
+        assert_eq!(h.strike(&w, id, 1, me, 1), Struck::Hurt);
+        let mut closest = f64::MAX;
+        for t in 2..2 + 100 {
+            h.tick_with(&w, &[(me, DVec3::ZERO)], &[true], t, 0.05);
+            closest = closest.min((h.find(id).unwrap().p.pos - me).reject_from(phys::up(&w, me)).length());
+        }
+        assert!((0.9..BITE_RANGE).contains(&closest), "stops beside, within a bite: {closest} m");
+        // the same, a creative player: it calms down, not charging them
+        let id = h.add(&w, "boar", (p - w.bodies[0].centre).normalize(), DVec3::X, 200).unwrap();
+        let at = h.find(id).unwrap().p.pos;
+        let me = at + side * 4.0;
+        assert_eq!(h.strike(&w, id, 1, me, 201), Struck::Hurt);
+        h.tick_with(&w, &[(me, DVec3::ZERO)], &[false], 202, 0.05);
+        assert_ne!(h.find(id).unwrap().mind, Mind::Charge, "no prey, no charge");
     }
 
     /// The aim at an animal: a ray meets its body's sphere, nearest point first; past it or beside it, no.
