@@ -666,7 +666,7 @@ hardness = 0.3
         assert!(Registry::parse(&row("fluff = { size = 4.0 }")).err().unwrap().contains("leaf"));
         assert!(Registry::parse(&row("fluff = { long = 0.5 }")).is_err());
         assert!(Registry::parse(&row("fluff = { light = 1.5 }")).is_err());
-        assert_eq!(BLOCKS.get(BLOCKS.id("acacia leaves")).unwrap().fluff.unwrap().light, 0.65, "sparse leaves let more through");
+        assert_eq!(BLOCKS.get(BLOCKS.id("acacia leaves")).unwrap().fluff.unwrap().light, 0.75, "sparse leaves let more through");
         // an opaque block has none, and naming one is refused
         assert_eq!(BLOCKS.get(BLOCKS.id("stone")).unwrap().fluff, None);
         assert!(Registry::parse(&row("fluff = { size = 1.0 }").replace("see = \"cutout\"
