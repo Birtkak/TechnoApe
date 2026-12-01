@@ -472,7 +472,7 @@ fn isles(g: &Grid, seed: u64, cont: &[bool], vel: &impl Fn(u32) -> DVec3, uplift
         let start = open[(rng.range(0.0, open.len() as f64) as usize).min(open.len() - 1)];
         let mut at = g.d(start);
         let v = vel(start);
-        let mut t = (if v.length() > 1e-9 { v } else { rng.dir() }).reject_from(at).normalize();
+        let mut t = v.reject_from(at).try_normalize().unwrap_or_else(|| at.any_orthonormal_vector());
         let mut size = rng.range(0.7, 1.0);
         for _ in 0..rng.range(3.0, 6.0) as usize {
             if (shore[g.locate(at) as usize] as f64) < 0.5 * ISLE_OPEN * r {
