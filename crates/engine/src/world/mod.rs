@@ -522,7 +522,8 @@ pub struct HeightTile {
     /// Each column's ground (`material`): the top, the band, the rock.
     pub g: [[u16; 3]; P * P],
     /// Far colour's spike (`FAR_COVER`): the leaves over each column that carries a canopy's cover, their place
-    /// among the cutout blocks + 1 (`blocks::Registry::cutouts`), else 0.
+    /// among the cutout blocks + 1 (`blocks::Registry::cutouts`); under no canopy the biome's patch
+    /// (`biomes::Rows::far_code`), else 0.
     pub leaf: [u8; P * P],
     /// Each column's rock under the band (`rock::Rocks::at`).
     pub rock: [Rock; P * P],

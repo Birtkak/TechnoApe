@@ -2739,14 +2739,16 @@ fn a_far_forest_cell_carries_its_canopy_cover() {
     let b = &w.bodies[0];
     let level = heights::FLAT_CANOPY;
     let tiles: Vec<(usize, i32, i32)> = (0..6).flat_map(|f| (0..b.n / SPACING).step_by(3).flat_map(move |cx| (0..b.n / SPACING).step_by(3).map(move |cy| (f, cx, cy)))).filter_map(|(f, cx, cy)| b.candidate(f, cx, cy).filter(|t| ROWS.plants[t.plant].trunk != 0).map(|t| (f, (t.i >> level) / CS, (t.j >> level) / CS))).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
-    let (mut covered, mut part, mut patches, mut speckle) = (0, 0, 0, 0);
+    let mixes = ROWS.far_patches();
+    assert_eq!(crate::biomes::Rows::far_code(&[7, 9], Some((9, 0.15))), 2 << 4 | 2, "place + 1, then sixteenths");
+    let (mut covered, mut part, mut patches, mut speckle, mut mixed) = (0, 0, 0, 0, 0);
     for &(face, x, y) in &tiles {
         let t = b.build_tile_as(face, level, x, y, true);
         let plain = b.build_tile_as(face, level, x, y, false);
         for k in 0..P * P {
             let (id, cover) = (t.g[k][0] & 0xfff, t.g[k][0] >> 12);
             assert_eq!((plain.g[k][0] >> 12, plain.leaf[k]), (0, 0), "the four-point rule carries no cover");
-            assert_eq!(cover == 0, t.leaf[k] == 0, "leaves where there is cover, and only there");
+            assert!(cover == 0 || t.leaf[k] != 0, "leaves where there is cover");
             // the ground it would be with no tree near: what the four-point rule left wherever it found no crown
             let plant = |id: u16| ROWS.plants.iter().any(|p| p.trunk == id || p.leaves == id);
             assert!(!plant(id), "{:?} under cover {cover}", BLOCKS.get(id).map(|d| &d.name));
@@ -2756,6 +2758,13 @@ fn a_far_forest_cell_carries_its_canopy_cover() {
             let patch = |id: u16| row.snow_over.is_none() && id == *crate::snow::SNOW && row.patches.iter().any(|p| p.0 == id && p.1 < 0.5);
             patches += patch(plain.g[k][0]) as u32;
             speckle += patch(id) as u32;
+            // the patches' share is not lost: under no canopy the byte names the biome's next commonest block and
+            // its share, for the renderer to mix in (a cold forest's far ground is grass with 15 % of snow in it)
+            if cover == 0 && row.snow_over.is_none() {
+                let want = if id == row.top_far(0.0) { crate::biomes::Rows::far_code(&mixes, row.far_patch(0.0)) } else { 0 };
+                assert_eq!(t.leaf[k], want, "{} with {:?} on top", row.name, BLOCKS.get(id).map(|d| &d.name));
+                mixed += (want != 0) as u32;
+            }
             if !plant(plain.g[k][0]) && !row.patches.iter().any(|p| p.0 == plain.g[k][0]) {
                 assert_eq!(id, plain.g[k][0], "the ground stays");
             }
@@ -2770,6 +2779,7 @@ fn a_far_forest_cell_carries_its_canopy_cover() {
     }
     assert!(covered > 100 && part * 10 > covered, "{covered} covered cells, {part} of them partly");
     // (few on this small planet, and most of them under the four-point rule's leaves)
+    assert!(mixed > 0, "no far cell carries a patch's share");
     assert!(patches > 0 && speckle == 0, "{speckle} far cells are one snow patch ({patches} by the one-point rule)");
 }
 

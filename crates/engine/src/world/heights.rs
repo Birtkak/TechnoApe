@@ -320,6 +320,7 @@ impl Body {
     pub(super) fn build_tile_as(&self, face: usize, level: u8, x: i32, y: i32, avg: bool) -> HeightTile {
         // the leaves a covered cell names by their place (`cover` below)
         let leaves: Vec<u16> = if avg && level >= FLAT_CANOPY { BLOCKS.cutouts().collect() } else { Vec::new() };
+        let mixes = ROWS.far_patches();
         let s = (1i32 << level) as f64;
         let nl = self.n >> level;
         let (c0x, c0y) = (x * CS - 1, y * CS - 1);
@@ -416,8 +417,16 @@ impl Body {
                             let mid = (z.div_euclid(q) as f64 + 0.5) * q as f64 + 0.01;
                             let top = self.layer_r((z as f64 + 1.0).max(mid));
                             if top > t.h[u + v * P] {
-                                (t.h[u + v * P], t.g[u + v * P], t.rock[u + v * P]) = (top, [m; 3], Rock::NONE);
+                                (t.h[u + v * P], t.g[u + v * P], t.rock[u + v * P], t.leaf[u + v * P]) = (top, [m; 3], Rock::NONE, 0);
                                 t.max = t.max.max(top as f32);
+                            }
+                        }
+                        // under no canopy the byte is the biome's patch: the block its far cells are mixed with and
+                        // its share (`Rows::far_code`), where the top is the biome's own (not a bed, a cone, the ice)
+                        if cover && t.leaf[u + v * P] == 0 {
+                            let (row, over) = (&ROWS.biomes[t.biome[u + v * P] as usize], (hv - (self.radius - SEA_DEPTH)) as f32);
+                            if t.g[u + v * P][0] == row.top_far(over) {
+                                t.leaf[u + v * P] = crate::biomes::Rows::far_code(&mixes, row.far_patch(over));
                             }
                         }
                     }

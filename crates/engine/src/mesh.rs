@@ -67,20 +67,17 @@ pub const fn quad_id(hi: u32) -> u16 {
     (hi & 255 | hi >> 8 & 0xf00) as u16
 }
 
-/// Far colour's spike (`world::FAR_COVER`): every quad of a cell that carries a canopy's cover (bits 20-23, free
-/// above level 0) takes its column's leaves from `leaf` (padded columns, `HeightTile::leaf`) into bits 24-31; a
-/// quad over columns of different leaves is cut into one a column.
-pub fn leaves_onto(m: &mut Mesh, leaf: &[u8; P * P]) {
+/// Far colour's spike (`world::FAR_COVER`): every land quad of a far column's top block (`top`, the tile's `g`)
+/// takes that column's byte from `leaf` (padded columns, `HeightTile::leaf`: its canopy's leaves, or under none
+/// its biome's patch) into bits 24-31, free above level 0; a quad over columns of different bytes is cut into one
+/// a column. A quad of another block (something built there) takes none.
+pub fn leaves_onto(m: &mut Mesh, leaf: &[u8; P * P], top: &[[u16; 3]; P * P]) {
     let land = m.counts.iter().sum::<u32>() as usize;
     let mut out = Vec::with_capacity(m.quads.len());
     let mut at = 0;
     for d in 0..6 {
         let from = out.len();
         for &[lo, hi] in &m.quads[at..at + m.counts[d] as usize] {
-            if hi >> 20 & 15 == 0 {
-                out.push([lo, hi]);
-                continue;
-            }
             let (x, y, w, h) = (lo & 63, lo >> 6 & 63, (lo >> 18 & 31) + 1, (lo >> 23 & 31) + 1);
             // the padded columns it lies over, nx by ny from (x0, y0): an x face runs along y (its w) and a y face
             // along x (its h), a + face on its cell's far side; and the extent that goes when it is cut
@@ -91,7 +88,10 @@ pub fn leaves_onto(m: &mut Mesh, leaf: &[u8; P * P]) {
                 3 => (x + 1, y + 1, h, 1, 31 << 23),
                 _ => (x + 1, y + 1, w, h, 31 << 18 | 31 << 23),
             };
-            let l = |k: u32| leaf[(x0 + k % nx) as usize + (y0 + k / nx) as usize * P] as u32;
+            let l = |k: u32| {
+                let c = (x0 + k % nx) as usize + (y0 + k / nx) as usize * P;
+                if top[c][0] & 0xfff == quad_id(hi) { leaf[c] as u32 } else { 0 }
+            };
             if (1..nx * ny).all(|k| l(k) == l(0)) {
                 out.push([lo, hi | l(0) << 24]);
             } else {
@@ -638,9 +638,12 @@ mod tests {
                 }
             }
         }
+        // something built on the ground, of another block than the columns' top
+        c[pidx(3, 3, 2)] = 5;
         let mut m = mesh(&c, 8);
         assert_eq!(m.quads.iter().filter(|q| q[0] >> 28 & 7 == 4 && q[1] >> 20 & 15 != 0).count(), 1, "the top is one quad");
-        leaves_onto(&mut m, &leaf);
+        leaves_onto(&mut m, &leaf, &[[3; 3]; P * P]);
+        assert!(m.quads.iter().filter(|q| quad_id(q[1]) == 5).all(|q| q[1] >> 24 == 0), "what is not the column's top takes none");
         assert_eq!(m.counts.iter().sum::<u32>() as usize, m.quads.len());
         assert!(m.quads.windows(2).all(|w| w[0][0] >> 28 & 7 <= w[1][0] >> 28 & 7), "still grouped by face");
         // a quad's (x, y) to its padded column, by face: a + face sits on its cell's far side
@@ -652,7 +655,9 @@ mod tests {
                 assert_eq!((q[1] >> 24, q[1] >> 20 & 15, quad_id(q[1])), (l(x + dx, y + dy), 9, 3), "face {d} at {x} {y}");
             }
         }
-        assert!(m.quads.iter().filter(|q| q[1] >> 20 & 15 == 0).all(|q| q[1] >> 24 == 0), "plain ground takes none");
+        // uncovered ground takes its columns' bytes too (there a patch's share, `biomes::Rows::far_code`)
+        let plain: Vec<[u32; 2]> = m.quads.iter().copied().filter(|q| q[0] >> 28 & 7 == 4 && q[1] >> 20 & 15 == 0 && quad_id(q[1]) == 3).collect();
+        assert!(plain.len() > 64 && plain.iter().all(|q| q[0] >> 18 & 1023 == 0 && q[1] >> 24 == l((q[0] & 63) as usize + 1, (q[0] >> 6 & 63) as usize + 1)), "the ground's tops, a quad a column");
     }
 
     #[test]

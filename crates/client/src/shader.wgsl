@@ -629,11 +629,21 @@ fn fs_fluff_lit(i: VOut) -> GOut {
 fn canopy_mix(i: VOut, ground: vec3f) -> vec3f {
     let ch = chunks[i.ci];
     let cover = (i.mat >> 20u) & 15u;
-    let id = looks[i.mat >> 24u].leaf;
-    if (((ch.info >> 3u) & 31u) == 0u || cover == 0u || id == 0u) { return ground; }
+    let code = i.mat >> 24u;
+    if (((ch.info >> 3u) & 31u) == 0u || code == 0u) { return ground; }
+    let sn = season(g.bodies[(ch.info >> 8u) & 255u], i.rel);
+    if (cover == 0u) {
+        // under no canopy the byte is the biome's patch (engine `biomes::Rows::far_code`): a far cell's top holds
+        // many 3 m patches, so it is its commonest block with the next one's share of colour mixed in, and a far
+        // alpine slope keeps its stone without one cell in three being all stone
+        let other = looks[256u + (code >> 4u)].leaf;
+        if (i.dir != 4u || other == 0u) { return ground; }
+        return mix(ground, seen_colour(other, vec3f(sn.xy, 0.0)), f32(code & 15u) / 16.0);
+    }
+    let id = looks[code].leaf;
+    if (id == 0u) { return ground; }
     // such a cell holds many trees, each ahead of or behind the season by its own `stagger`: its leaves are their
     // mean, not one tree's (the eighths of stagger's spread), or a season's turn is a speckle of all its colours
-    let sn = season(g.bodies[(ch.info >> 8u) & 255u], i.rel);
     let leaf = (seen_colour(id, vec3f(sn.xy, -0.529)) + seen_colour(id, vec3f(sn.xy, -0.167)) + seen_colour(id, vec3f(sn.xy, 0.167)) + seen_colour(id, vec3f(sn.xy, 0.529))) * 0.25;
     return mix(ground, leaf, f32(cover) / 15.0);
 }

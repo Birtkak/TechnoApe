@@ -7,7 +7,7 @@ First spike of `reports/Distant rendering and LOD options.md` (2026-11-30), on b
 colour of the highest crown found. Does colouring it by what its whole area holds remove the speckle, and what
 does that cost a far tile?
 
-**Answer: yes, in three steps, and no cause was the one expected.** The leaves by area calm the forest; the white
+**Answer: yes, in four steps, and no cause was the one expected.** The leaves by area calm the forest; the white
 dots were the ground's patches, cured by the ground by area (step 3), at no cost of its own. The code is in the
 engine behind `farcolour=1` (off by default), not in this folder.
 
@@ -57,9 +57,22 @@ Step 3 (2026-12-01), the far ground by area, which cured the white dots:
    on a tie; the snow line by height as before). That is what the commonest of many points in the cell comes to,
    with no point looked up: no noise read, no lookup added. The white dots are gone 3 km up and from orbit, and
    so are dry scrub's dirt dots; the forest's edge on the ice is one line.
-10. **What it gives up:** the patches' share of the colour. A far cold forest's ground is all grass (the
-    weather's lying snow still whitens it), far alpine ground under its snow line has no stone in it. The honest
-    colour is the shares' mean, which needs a colour a biome rather than a block a cell: not built.
+10. **What it gave up:** the patches' share of the colour. A far cold forest's ground was all grass, far alpine
+    ground under its snow line had no stone in it, and a level switch changed the land's mean colour.
+
+Step 4 (2026-12-01), the patches' share as a colour:
+
+11. **A far cell under no canopy carries its biome's next commonest block and that block's share**
+    (`Biome::far_patch`, `Rows::far_code`: the block's place in a list of 15 and its share in sixteenths), in the
+    byte that names the leaves of a covered cell, so no new bits. The shader mixes that block's one colour into
+    the top's by the share (`canopy_mix`; its look row from row 256 on). Alpine is grass with 6/16 of stone,
+    wetland half marsh grass, dry scrub a tenth dirt: a tint over the whole biome, no dots. In the 3 km view it
+    shows as a slightly browner ring of scrub round the desert (`out/farcolour/patch_mix_zoom.png`: today, step
+    3, step 4); this view holds no alpine or wetland, so those were not looked at.
+12. **Only the column's own top block takes the byte** (`mesh::leaves_onto` compares the quad's block with the
+    tile's): a roof built in a far wetland is not painted half marsh grass.
+13. Limits: one patch a cell (dry scrub's 4 % of gravel is lost); a cell under any canopy carries leaves, not
+    its patch (a cold forest's snow shows only in its clearings); a top that is a bed, a cone or the ice has none.
 
 Two things step 2's rule changes besides: a plant whose top is not leaves (a cactus) no longer paints a far cell
 (one cactus at a sample point made an 8-64 m cactus), and a far forest cell is lit as ground, not as a plant
@@ -80,6 +93,8 @@ Two things step 2's rule changes besides: a plant whose top is not leaves (a cac
 | 10.6 km up | step 2, two colours | 484, 493 | 839,495 | 3.46 - 3.47 |
 | 3 km up | step 3, ground by area | see below | 1,069,050 | 6.6 - 6.7 |
 | 10.6 km up | step 3, ground by area | 503, 644 (today, same hour: 254, 412) | 838,420 | 3.45 - 3.46 |
+| 3 km up | step 4, patches' share | 707 | 1,070,053 | 6.7 |
+| 10.6 km up | step 4, patches' share | 507 | 838,659 | 3.25 |
 
 - **CPU: worker threads only**, nothing on the frame thread. Sixteen tree lookups a cell instead of four:
   about +30 % job time 3 km up, about double from orbit, where nearly every job is a far tile. Step 2 adds
@@ -98,8 +113,7 @@ Two things step 2's rule changes besides: a plant whose top is not leaves (a cac
 
 ## Next, if this is kept
 
-- **The patches' mean colour** (finding 10): a far cell coloured by its biome's shares, so a cold forest keeps
-  its 15 % of white and alpine its stone, without the dots.
+- The patches' share under a canopy (finding 13), and a second patch a cell.
 - A biome's edge is still one point a cell (a stair of cells, not dots): not seen to matter in these frames.
 - The lying snow's rule (a lighter colour takes more) doubles any speckle under it: by the cell's mean, or after
   the mix's ground alone.

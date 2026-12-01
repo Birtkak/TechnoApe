@@ -1106,9 +1106,11 @@ fn looks_in(reg: &engine::blocks::Registry, painted: &[((u16, usize), engine::te
         .collect();
     // far colour's spike: row k's free word is the k-th cutout block, the leaves a far quad names by their place
     // (engine `blocks::Registry::cutouts`, `mesh::leaves_onto`); in each season's row, as a block's other words
-    for (k, id) in reg.cutouts().enumerate() {
+    // and from row 256 on the blocks a far cell's top is mixed with (engine `biomes::Rows::far_patches`)
+    let far = reg.cutouts().enumerate().map(|(k, id)| (k + 1, id)).chain(engine::biomes::ROWS.far_patches().into_iter().enumerate().map(|(k, id)| (k + 257, id)));
+    for (row, id) in far {
         for season in 0..4 {
-            rows[season * IDS + k + 1][19] = id as u32;
+            rows[season * IDS + row][19] = id as u32;
         }
     }
     rows
@@ -1941,5 +1943,12 @@ colour = [0.5, 0.5, 0.5]
         let leaves = BLOCKS.get(BLOCKS.id("broadleaf leaves")).unwrap();
         assert_eq!(t[leaves.id as usize][7] >> 16, engine::sky::stagger_units(3.0, engine::sky::YEAR), "3 days of 13.5 a season");
         assert_ne!(t[2 * IDS + leaves.id as usize][..3], t[leaves.id as usize][..3], "autumn is not summer");
+        // far colour: row k's last word is the k-th cutout block, row 256 + k's the k-th block a far cell is mixed with
+        let (cut, mix): (Vec<u16>, Vec<u16>) = (BLOCKS.cutouts().collect(), engine::biomes::ROWS.far_patches());
+        assert!(!cut.is_empty() && !mix.is_empty());
+        for s in 0..4 {
+            assert!(cut.iter().enumerate().all(|(k, &id)| t[s * IDS + k + 1][19] == id as u32), "leaves, season {s}");
+            assert!(mix.iter().enumerate().all(|(k, &id)| t[s * IDS + k + 257][19] == id as u32), "patches, season {s}");
+        }
     }
 }
