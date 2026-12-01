@@ -31,6 +31,10 @@ struct Post {
     // the aurora (0164-magnetic-field, frame.rs `aurora_post`): x the oval's colatitude from either spin pole,
     // y its brightness (0: none), z the planet's sea radius, w the sky's clock in its hour, s
     aurora: vec4f,
+    // the scattered air (ADR 0342, atmo.wgsl): x the planet's sea radius (0: the flat fade of ADR 0030 instead),
+    // y the overcast's share (that flat fade's under cloud); atmo_sun the sun's light above the air
+    atmo: vec4f,
+    atmo_sun: vec4f,
 };
 
 @group(0) @binding(0) var<uniform> u: Post;
@@ -270,9 +274,15 @@ fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32
             if (tr < 0.02) { break; }
         }
     }
-    if (first > 0.0 && u.air.w > 0.0) {
-        // far clouds fade into the air as far ground does
-        col = mix(col, u.air.rgb * (1.0 - tr), 1.0 - exp(-first * u.air.w));
+    if (first > 0.0 && (u.air.w > 0.0 || u.atmo.x > 0.0)) {
+        // far clouds fade into the air as far ground does (from orbit too, scattered)
+        let flat = mix(col, u.air.rgb * (1.0 - tr), 1.0 - exp(-first * u.air.w));
+        if (u.atmo.x > 0.0) {
+            let a = atmo_ray(o, d, first, normalize(sd), u.atmo_sun.rgb, u.atmo.x);
+            col = mix(col * a.trans + a.light * (1.0 - tr), flat, u.atmo.y);
+        } else {
+            col = flat;
+        }
     }
     *a_near = select(an, 1.0 - tr, an < 0.0);
     return vec4f(col, 1.0 - tr);
@@ -383,10 +393,20 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
     if (u.sky_amb.w > 0.0) {
         c += select(vec3f(0.25), textureLoad(albedo_t, px, 0).rgb, gb.w > 0.0) * vec3f(0.8, 0.85, 1.0) * u.sky_amb.w;
     }
-    if (gb.w > 0.0 && u.air.w > 0.0 && round(textureLoad(albedo_t, px, 0).a * 15.0) == u.amb.w) {
+    if (gb.w > 0.0) {
         // far ground fades into the air (ADR 0030). shortcut: by distance alone, so a long tunnel fades
         // too; the air's own grid (W3) will know where air is lit
-        c = mix(c, u.air.rgb, 1.0 - exp(-gb.w * u.air.w));
+        var flat = c;
+        if (u.air.w > 0.0 && round(textureLoad(albedo_t, px, 0).a * 15.0) == u.amb.w) {
+            flat = mix(c, u.air.rgb, 1.0 - exp(-gb.w * u.air.w));
+        }
+        // the scattered air (ADR 0342): what any body's ground lets through the planet's air, and the air's own light
+        if (u.atmo.x > 0.0) {
+            let a = atmo_ray(-u.ctr.xyz, normalize(point_at(px, 1.0)), gb.w, normalize(u.sun.xyz), u.atmo_sun.rgb, u.atmo.x);
+            c = mix(c * a.trans + a.light, flat, u.atmo.y);
+        } else {
+            c = flat;
+        }
     }
     if (u.amb.y != 0.0) {
         // under water (ADR 0071): the light dims and turns blue with distance; past what is drawn, the fog
