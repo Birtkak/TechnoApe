@@ -928,14 +928,12 @@ fn grid_point(world: &World, bi: u8, face: u8) -> impl Fn(IVec3) -> [f32; 3] + '
     }
 }
 
-/// The 3D gas overlay's reach for the air at rest, m: a dot in each open cell within it of the player's.
+/// The 3D gas overlay's reach for the air at rest, m: a box of its air in each open cell within it of the player's.
 pub const AIR_R: i32 = 8;
-/// The most gas overlay cells drawn (ADR 0337): the server's and the air's dots; their vertices, six faces of two
+/// The most gas overlay cells drawn (ADR 0337): the server's and the air's; their vertices, six faces of two
 /// triangles each.
 pub const GAS_CELLS: usize = engine::gas::SENT_MAX + ((2 * AIR_R + 1) * (2 * AIR_R + 1) * (2 * AIR_R + 1)) as usize;
 pub const GAS_MAX: usize = GAS_CELLS * 36;
-/// An air dot's edge, a share of its cell.
-const DOT: f64 = 0.14;
 
 /// A gas's colour on the overlay (ADR 0337; the developer's: oxygen green, CO2 dark red, nitrogen light red, argon
 /// purple, vacuum grey; steam pale blue, smoke dark brown).
@@ -960,7 +958,7 @@ pub fn gas_colour(kind: usize, k: f32) -> [u8; 4] {
     [r, g, b, ((0.2 + 0.15 * k.log10()).clamp(0.2, 0.5) * 255.0) as u8]
 }
 
-/// What an air dot in open cell `b` shows (ADR 0337): one gas of the body's air at rest, drawn by the cell's place
+/// The gas an air box in open cell `b` shows (ADR 0337): one gas of the body's air at rest, drawn by the cell's place
 /// with the odds of its share by mole (Terra's: about 78 of 100 dots nitrogen, 21 oxygen, one argon), so the air
 /// reads as the mix it is; vacuum where the body has no air or less than the Armstrong limit (Luna, Mars, space).
 pub fn air_dot(world: &World, b: engine::world::Block) -> usize {
@@ -1002,55 +1000,73 @@ pub fn open_near(world: &World, at: engine::world::Block) -> Vec<engine::world::
     out
 }
 
-/// The 3D gas overlay (ADR 0337): each cell the server sent that `engine::gas::seen` shows as a translucent box, each
-/// kind's cloud by its skin (faces to a cell not shown or of another kind); every other open cell in `open` a small
-/// dot of its air (`air_dot`) in the middle; triangles, seen through the ground.
+/// The gas overlay's legend (ADR 0337), in its order: each kind and the name it is given.
+pub const GAS_LEGEND: [(usize, &str); 7] = [
+    (engine::gas::N2, "Nitrogen N2"),
+    (engine::gas::O2, "Oxygen O2"),
+    (engine::gas::AR, "Argon Ar"),
+    (engine::gas::CO2, "Carbon dioxide CO2"),
+    (engine::gas::H2O, "Steam H2O"),
+    (engine::gas::SMOKE, "Smoke"),
+    (engine::gas::VACUUM, "Vacuum"),
+];
+
+/// The gas overlay's legend at the left edge, halfway down a `h` high screen: a swatch of each kind's colour and its
+/// name, under a title.
+pub fn gas_legend(p: &mut Paint, h: f32) {
+    let (row, w) = (22.0, 256.0);
+    let (x, y) = (12.0, h * 0.5 - (GAS_LEGEND.len() as f32 + 1.0) * row / 2.0);
+    glass(p, x, y, w, (GAS_LEGEND.len() as f32 + 1.0) * row + 12.0);
+    p.text(x + 10.0, y + 8.0, "Gas overlay (F7)", [0.85, 0.9, 0.95, 1.0]);
+    for (k, &(kind, name)) in GAS_LEGEND.iter().enumerate() {
+        let ry = y + 8.0 + (k as f32 + 1.0) * row;
+        let c = gas_rgb(kind).map(|v| v as f32 / 255.0);
+        p.rect(x + 10.0, ry - 1.0, 16.0, 16.0, [c[0], c[1], c[2], 1.0], 0);
+        p.text(x + 34.0, ry, name, [0.85, 0.9, 0.95, 1.0]);
+    }
+}
+
+/// The air's boxes' opacity on the gas overlay by default (`gas_alpha=` sets another, 0 to 1).
+pub const AIR_ALPHA: f32 = 0.05;
+
+/// The 3D gas overlay (ADR 0337): each cell the server sent that `engine::gas::seen` shows, in its kind's colour
+/// (`gas_colour`), and every other open cell in `open`, in the colour of one gas of its air (`air_dot`) at
+/// `air_alpha`, as a translucent box filling the cell: a cloud off its rest by its skin (faces to a cell not shown or
+/// of another kind), each air box its three lower faces; triangles, seen through the ground.
 /// shortcut: neighbours on the same face only, so a cloud over a face's edge shows a seam there.
-pub fn gas(world: &World, cells: &[(engine::world::Block, [f32; engine::gas::NS], f32)], open: &[engine::world::Block]) -> Vec<GhostVert> {
-    let shown: FxMap<engine::world::Block, (usize, f32)> = cells.iter().filter_map(|c| Some((c.0, engine::gas::seen(&c.1, c.2)?))).take(engine::gas::SENT_MAX).collect();
+pub fn gas(world: &World, cells: &[(engine::world::Block, [f32; engine::gas::NS], f32)], open: &[engine::world::Block], air_alpha: f32) -> Vec<GhostVert> {
+    // (kind, colour, whether it is the air at rest's)
+    let mut shown: FxMap<engine::world::Block, (usize, [u8; 4], bool)> =
+        cells.iter().filter_map(|c| engine::gas::seen(&c.1, c.2).map(|(kind, k)| (c.0, (kind, gas_colour(kind, k), false)))).take(engine::gas::SENT_MAX).collect();
+    let a = (air_alpha.clamp(0.0, 1.0) * 255.0) as u8;
+    for b in open.iter().take(GAS_CELLS - shown.len()) {
+        shown.entry(*b).or_insert_with(|| {
+            let kind = air_dot(world, *b);
+            let [r, g, bl] = gas_rgb(kind);
+            (kind, [r, g, bl, a], true)
+        });
+    }
     let mut out = Vec::new();
-    let quad = |out: &mut Vec<GhostVert>, q: [GhostVert; 4]| out.extend([q[0], q[1], q[2], q[0], q[2], q[3]]);
-    for (b, &(kind, k)) in shown.iter() {
+    for (b, &(kind, colour, air)) in shown.iter() {
         let corner = grid_point(world, b.body, b.face);
-        let colour = gas_colour(kind, k);
-        for a in 0..3 {
+        for ax in 0..3 {
             for side in [0, 1] {
                 let mut e = IVec3::ZERO;
-                e[a] = side * 2 - 1;
-                if shown.get(&engine::world::Block { pos: b.pos + e, ..*b }).is_some_and(|n| n.0 == kind) {
+                e[ax] = side * 2 - 1;
+                // the air's boxes each their three lower faces, whatever is beside them: a gas's share of the faces
+                // is its share of the cells (by the skin, a minority's cells among the rest drew all six and Terra's
+                // air looked mostly oxygen)
+                let skip = if air { side == 1 } else { shown.get(&engine::world::Block { pos: b.pos + e, ..*b }).is_some_and(|n| n.0 == kind && !n.2) };
+                if skip {
                     continue;
                 }
                 let (mut u, mut v) = (IVec3::ZERO, IVec3::ZERO);
-                u[(a + 1) % 3] = 1;
-                v[(a + 2) % 3] = 1;
+                u[(ax + 1) % 3] = 1;
+                v[(ax + 2) % 3] = 1;
                 let mut o = b.pos;
-                o[a] += side;
-                quad(&mut out, [o, o + u, o + u + v, o + v].map(|p| GhostVert { pos: corner(p), body: b.body as u32, colour }));
-            }
-        }
-    }
-    for b in open.iter().filter(|b| !shown.contains_key(b)).take(GAS_CELLS - shown.len()) {
-        let corner = grid_point(world, b.body, b.face);
-        // the cell's eight corners, and a point inside it by its share along each axis
-        let c: [glam::Vec3; 8] = std::array::from_fn(|k| glam::Vec3::from_array(corner(b.pos + IVec3::new((k & 1) as i32, (k >> 1 & 1) as i32, (k >> 2) as i32))));
-        let at = |f: glam::DVec3| {
-            let f = f.as_vec3();
-            let x0 = c[0].lerp(c[1], f.x).lerp(c[2].lerp(c[3], f.x), f.y);
-            let x1 = c[4].lerp(c[5], f.x).lerp(c[6].lerp(c[7], f.x), f.y);
-            x0.lerp(x1, f.z).to_array()
-        };
-        let [r, g, bl] = gas_rgb(air_dot(world, *b));
-        let colour = [r, g, bl, 150];
-        let (lo, hi) = (0.5 - DOT / 2.0, 0.5 + DOT / 2.0);
-        for a in 0..3 {
-            for side in [lo, hi] {
-                let (u, v) = ((a + 1) % 3, (a + 2) % 3);
-                let p = |du: f64, dv: f64| {
-                    let mut f = glam::DVec3::ZERO;
-                    (f[a], f[u], f[v]) = (side, du, dv);
-                    GhostVert { pos: at(f), body: b.body as u32, colour }
-                };
-                quad(&mut out, [p(lo, lo), p(hi, lo), p(hi, hi), p(lo, hi)]);
+                o[ax] += side;
+                let q = [o, o + u, o + u + v, o + v].map(|p| GhostVert { pos: corner(p), body: b.body as u32, colour });
+                out.extend([q[0], q[1], q[2], q[0], q[2], q[3]]);
             }
         }
     }
@@ -2177,15 +2193,20 @@ pub(crate) mod tests {
             m
         };
         let next = Block { pos: b.pos + IVec3::X, ..b };
-        let two = gas(&w, &[(b, with(CO2, 0.01), 1.2), (next, with(CO2, 0.01), 1.2)], &[]);
+        let two = gas(&w, &[(b, with(CO2, 0.01), 1.2), (next, with(CO2, 0.01), 1.2)], &[], AIR_ALPHA);
         assert_eq!(two.len(), 10 * 6, "two CO2 cells side by side: ten outer faces of two triangles");
-        assert_eq!(gas(&w, &[(b, with(CO2, 0.01), 1.2), (next, with(H2O, 0.01), 1.2)], &[]).len(), 12 * 6, "two kinds: each whole");
-        assert!(gas(&w, &[(b, with(O2, -0.05), 1.2)], &[]).is_empty(), "oxygen short alone shows nothing");
-        assert_eq!(gas(&w, &[(b, with(O2, 0.05), 1.2)], &[])[0].colour[..3], [60, 220, 80], "oxygen green");
+        assert_eq!(gas(&w, &[(b, with(CO2, 0.01), 1.2), (next, with(H2O, 0.01), 1.2)], &[], AIR_ALPHA).len(), 12 * 6, "two kinds: each whole");
+        assert!(gas(&w, &[(b, with(O2, -0.05), 1.2)], &[], AIR_ALPHA).is_empty(), "oxygen short alone shows nothing");
+        assert_eq!(gas(&w, &[(b, with(O2, 0.05), 1.2)], &[], AIR_ALPHA)[0].colour[..3], [60, 220, 80], "oxygen green");
         assert!(gas_colour(CO2, 100.0)[3] > gas_colour(CO2, 1.0)[3], "further over is more opaque");
-        // an open cell is a dot (six small faces); one the server sent off its rest is its box instead
-        assert_eq!(gas(&w, &[], &[next]).len(), 36);
-        assert_eq!(gas(&w, &[(next, with(CO2, 0.01), 1.2)], &[next]).len(), 36, "the box, not a dot too");
+        // an open cell is a box of its air; one the server sent off its rest is its own box instead
+        assert_eq!(gas(&w, &[], &[next], AIR_ALPHA).len(), 18, "an air box: its three lower faces");
+        assert_eq!(gas(&w, &[(next, with(CO2, 0.01), 1.2)], &[next], AIR_ALPHA).len(), 36, "the server's box, not the air's too");
+        // the legend names every kind the overlay draws, one swatch each
+        let mut q = Paint::new(1920.0, 1080.0);
+        gas_legend(&mut q, 1080.0);
+        let swatches = q.out.iter().filter(|r| r.glyph == 0 && (r.xy[2] - r.xy[0]) * 960.0 - 16.0 < 0.01 && (r.xy[2] - r.xy[0]) * 960.0 > 15.99).count();
+        assert_eq!(swatches, GAS_LEGEND.len());
     }
 
     /// Terra's air's dots are its mix: about 78 in 100 nitrogen, 21 oxygen, one argon; an airless body's are vacuum.

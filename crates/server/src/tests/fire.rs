@@ -484,7 +484,7 @@ fn a_fire_in_the_open_keeps_the_near_gas_small() {
 }
 
 /// A stack dropped over water floats or sinks by its density against the water's: a log lies on the surface of a
-/// 5 m pool, an iron ingot on its floor, wherever they are let go.
+/// 5 m pool (in its top cell), an iron ingot on its floor, wherever they are let go.
 #[test]
 fn a_log_floats_on_a_pool_and_iron_sinks() {
     let (mut s, _links, at, _) = at_crucible(1);
@@ -501,9 +501,9 @@ fn a_log_floats_on_a_pool_and_iron_sinks() {
     let (log, iron) = (BLOCKS.id("log"), engine::items::ITEMS.named("iron ingot").unwrap());
     let floats = s.lay(cell(2), vec![Stack::new(log, 1)], (0, 0));
     let sinks = s.lay(cell(2), vec![Stack::new(iron, 1)], (0, 0));
-    assert_eq!(floats, vec![cell(0)], "the log on the surface (the water fills -5..-1)");
+    assert_eq!(floats, vec![cell(-1)], "the log in the top cell of the water (it fills -5..-1), drawn at its surface");
     assert_eq!(sinks, vec![cell(-5)], "the iron on the floor");
-    assert_eq!(s.lay(cell(-4), vec![Stack::new(log, 1)], (0, 0)), vec![cell(0)], "let go under water, it comes up");
+    assert_eq!(s.lay(cell(-4), vec![Stack::new(log, 1)], (0, 0)), vec![cell(-1)], "let go under water, it comes up");
     assert_eq!(s.lay(cell(-1), vec![Stack::new(iron, 1)], (0, 0)), vec![cell(-5)]);
 }
 
@@ -523,4 +523,62 @@ fn a_log_under_a_flooded_ceiling_rests_against_it() {
         assert!(water.pour(&g, World::col(cell(-3)), cell(-5).pos.z, 3 * U));
     }
     assert_eq!(s.lay(cell(-5), vec![Stack::new(BLOCKS.id("log"), 1)], (0, 0)), vec![cell(-3)]);
+}
+
+/// A pool fills under a log lying on its dry floor: within a second it floats up; drained, it comes down again.
+#[test]
+fn a_log_rises_with_its_pool_and_settles_when_it_drains() {
+    let (mut s, _links, at, _) = at_crucible(1);
+    let cell = |dz: i32| Block { pos: at.pos + IVec3::new(0, 0, dz), ..at };
+    for dz in -5..=2 {
+        s.world.set_block(cell(dz), AIR);
+    }
+    s.world.regap(cell(0));
+    let log = BLOCKS.id("log");
+    assert_eq!(s.lay(cell(0), vec![Stack::new(log, 1)], (0, 0)), vec![cell(-5)], "dry: on the floor");
+    let pour = |s: &mut Server, units: i64| {
+        let engine::world::World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        if units > 0 { assert!(water.pour(&g, World::col(cell(0)), cell(-5).pos.z, units)) } else { assert_eq!(water.scoop(&g, World::col(cell(0)), cell(-1).pos.z, -units), -units) }
+    };
+    pour(&mut s, 3 * U);
+    s.float_piles();
+    assert!(s.piles.contains_key(&key(cell(-3))) && !s.piles.contains_key(&key(cell(-5))), "floated up to the top cell");
+    pour(&mut s, -3 * U);
+    s.float_piles();
+    assert!(s.piles.contains_key(&key(cell(-5))) && !s.piles.contains_key(&key(cell(-3))), "down again on the floor");
+}
+
+/// A floating log drifts toward the lower water beside it, as the water runs: one cell a second.
+#[test]
+fn a_floating_log_drifts_down_the_waters_slope() {
+    let (mut s, _links, at, _) = at_crucible(1);
+    let here = |di: i32, dz: i32| Block { pos: at.pos + IVec3::new(di, 0, dz), ..at };
+    for di in 0..=1 {
+        for dz in -5..=2 {
+            s.world.set_block(here(di, dz), AIR);
+        }
+        s.world.regap(here(di, 0));
+    }
+    {
+        let engine::world::World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        assert!(water.pour(&g, World::col(here(0, 0)), here(0, -5).pos.z, 4 * U));
+        assert!(water.pour(&g, World::col(here(1, 0)), here(1, -5).pos.z, U));
+    }
+    assert_eq!(s.lay(here(0, 0), vec![Stack::new(BLOCKS.id("log"), 1)], (0, 0)), vec![here(0, -2)]);
+    s.float_piles();
+    assert!(s.piles.contains_key(&key(here(1, -5))) && !s.piles.contains_key(&key(here(0, -2))), "drifted to the lower water");
+}
+
+/// The review of ADR 0336's second round: a pile left hanging high in the air (its fall ends after `FALL` layers, as
+/// a death in space does) stays where it hangs; following its water never walks it down.
+#[test]
+fn a_pile_hanging_in_the_air_stays_there() {
+    let (mut s, _links, at, _) = at_crucible(1);
+    let high = Block { pos: at.pos + IVec3::new(0, 0, 200), ..at };
+    let to = s.lay(high, vec![Stack::new(BLOCKS.id("log"), 1)], (0, 0));
+    assert_eq!(to, vec![Block { pos: high.pos - IVec3::Z * FALL, ..high }]);
+    s.float_piles();
+    assert!(s.piles.contains_key(&key(to[0])), "still where its fall ended");
 }
