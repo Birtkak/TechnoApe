@@ -2403,7 +2403,7 @@ impl Liquids {
             let first = outs.len();
             let mut total = 0i64;
             // the links over an edge: the neighbour's surface under this floor, so what goes over falls (`drip`)
-            let mut edges = 0u8;
+            let mut edges = 0u64;
             for l in &n.links {
                 let b = &nodes[l.to as usize];
                 let (lo, hi) = window(n, b);
@@ -2411,8 +2411,9 @@ impl Liquids {
                 let area = (sa.min(hi) - lo.max(n.bottom())).clamp(0, ACAP);
                 let mut v = l.v as i64;
                 let hb = if area > 0 && spreads(n, b) { carry(nodes, cols, &dens, most, n, b) } else { None };
-                if hb.is_some() && b.surface() < n.floor as i64 * U {
-                    edges |= 1 << (outs.len() - first);
+                // (an open gap only: a closed one takes what levels the heads, ADR 0071; a link past the 64th is left out)
+                if hb.is_some() && b.ceil == OPEN && b.surface() < n.floor as i64 * U && outs.len() - first < 64 {
+                    edges |= 1u64 << (outs.len() - first);
                 }
                 if let Some(hb) = hb {
                     // the tide's force: the potential's slope between the two (ADR 0236 stage 2)
@@ -2472,11 +2473,12 @@ impl Liquids {
             // a film of water too thin to hold together over an edge drips off it at once, shared over the edges
             // (bugs/2026-11-30_18-37-16, 18-32-47): the thin sheet's friction let it out ever slower, so it stood on
             // a block for good, awake, its links drawn as falls
-            if edges != 0 && visc == 1 && wa < 2 * MIN && n.ceil == OPEN {
+            // (water alone in its gap: a layer over another fluid is that one's to move)
+            if edges != 0 && visc == 1 && wa < 2 * MIN && n.ceil == OPEN && n.stack <= 1 {
                 let k = edges.count_ones() as i64;
-                let mut left = wa;
+                let mut e = 0;
                 for (j, o) in outs[first..].iter_mut().enumerate() {
-                    let share = if edges & (1 << j) != 0 { let s = wa / k + (left - wa / k * k > 0) as i64; left -= s; s } else { 0 };
+                    let share = if j < 64 && edges & (1u64 << j) != 0 { e += 1; wa / k + (e <= wa % k) as i64 } else { 0 };
                     *o = (if share > 0 { o.0.max(VSTOP as i32 + 1) } else { 0 }, share as i32, 0);
                 }
                 total = wa;

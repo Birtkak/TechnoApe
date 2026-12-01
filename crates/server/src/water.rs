@@ -383,9 +383,11 @@ impl Server {
                 if took <= 0 {
                     return false;
                 }
+                // the item in hand becomes the full bucket (an empty one, or a full one that held none, of any fluid)
+                let was = held.unwrap().id;
                 c.slots[k] = Some(Stack { payload: (had + took) as u64, ..Stack::new(full, 1) });
-                if had == 0 {
-                    *self.item_made.entry(empty).or_default() -= 1;
+                if was != full {
+                    *self.item_made.entry(was).or_default() -= 1;
                     *self.item_made.entry(full).or_default() += 1;
                 }
                 true

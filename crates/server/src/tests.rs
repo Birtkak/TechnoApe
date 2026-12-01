@@ -2514,6 +2514,22 @@ fn a_bucket_takes_thin_water_and_tops_up_to_a_block() {
     assert_eq!(payload(&s), Some((full, made as u64)));
     assert_eq!(s.water_ledger(), 0);
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    // a full bucket /give made holds none: it scoops as an empty one would, and no bucket appears or vanishes
+    // (the review: it was booked as an empty one used up)
+    empty_hands(&mut s, 0);
+    l.send(ToServer::Chat("/give water bucket 1".into()));
+    s.tick();
+    {
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        assert!(water.pour(&g, World::col(pits[0]), pits[0].pos.z, U / 4));
+    }
+    s.made += U / 4;
+    l.send(ToServer::Bucket { seq: 3, at: pits[0], fill: true });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 3, ok: true }));
+    assert_eq!(payload(&s), Some((full, (U / 4) as u64)));
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
 /// Real buckets (ADR 0217, bug 2026-11-25_20-17-58): a copper bucket in hand takes a block of water
