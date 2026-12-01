@@ -653,6 +653,12 @@ impl App {
                         self.models.set_heat(b, h as f32);
                     }
                 }
+                // furnaces holding a crucible (ADR 0325): drawn standing in the fire
+                Recv::Msg(ToClient::Pots(v)) => {
+                    for (b, on) in v {
+                        self.models.set_pot(b, on);
+                    }
+                }
                 Recv::Msg(ToClient::Fires(v)) => {
                     for (b, on) in v {
                         self.models.set_state(b, on.then_some("working"));

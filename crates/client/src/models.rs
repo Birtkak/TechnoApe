@@ -21,6 +21,9 @@ pub const MAX_MQUADS: usize = 1 << 19;
 pub const MAX_PIECES: usize = 1 << 16;
 /// The middle of a cell's floor, in its metres: where a model stands and is scaled about.
 const FLOOR: Vec3 = Vec3::new(0.5, 0.0, 0.5);
+/// A crucible standing in a fire (ADR 0325): its model's scale and its lift onto the embers, m.
+const POT_SCALE: f32 = 0.6;
+const POT_LIFT: f32 = 1.0 / 32.0;
 /// Cells with a model block are drawn this near the camera, metres.
 const NEAR_M: f64 = 128.0;
 
@@ -687,6 +690,8 @@ pub struct Models {
     lamps: Vec<(u8, DVec3, [f32; 3])>,
     /// Furnaces' heat as the server tells it, C (`set_heat`).
     heat: std::collections::HashMap<Block, f32>,
+    /// Furnaces with a crucible in them (`set_pot`, ADR 0325): the crucible's model drawn in the fire.
+    pots: std::collections::HashSet<Block>,
     cells: Vec<Block>,
     pieces: Vec<Piece>,
     pub draws: Vec<Draw>,
@@ -767,6 +772,7 @@ impl Models {
             reach,
             lamps: Vec::new(),
             heat: std::collections::HashMap::new(),
+            pots: Default::default(),
             cells: Vec::new(),
             pieces: Vec::new(),
             draws: Vec::new(),
@@ -782,6 +788,15 @@ impl Models {
             Some(s) => self.states.insert(b, s.to_string()),
             None => self.states.remove(&b),
         };
+    }
+
+    /// Whether the furnace at `b` holds a crucible (ADR 0325): it is drawn standing in the fire.
+    pub fn set_pot(&mut self, b: Block, on: bool) {
+        if on {
+            self.pots.insert(b);
+        } else {
+            self.pots.remove(&b);
+        }
     }
 
     /// A furnace's heat at `b`, C (0: cold, forgotten): its state's light glows by it (ADR 0276).
@@ -1132,6 +1147,7 @@ impl Models {
                 }
             }
         }
+        let pot = by_name("crucible");
         for (b, id) in &world.models {
             let Some(m) = BLOCKS.get(*id).and_then(|d| d.model.as_deref()).and_then(by_name) else { continue };
             let x = cell_frame(world, cams, *b);
@@ -1139,6 +1155,10 @@ impl Models {
                 let x = x * lean(world, *b);
                 let (c, t) = posed.get(b).copied().unwrap_or((idle(m), t));
                 inst[m].push((c, t, x, b.body as u32, 1.0));
+                // a crucible in the fire (ADR 0325): its model, smaller, standing on the embers
+                if let Some(p) = pot.filter(|_| self.pots.contains(b)) {
+                    inst[p].push((idle(p), t, x * Mat4::from_translation(Vec3::Y * POT_LIFT), b.body as u32, POT_SCALE));
+                }
             }
         }
         // (by model and place in its instances: the shadows' body to pass, the head's pitch, the arm's swing, an

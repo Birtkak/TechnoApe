@@ -65,6 +65,23 @@ impl Furnace {
         if self.crucible(f) { f.crucible.unwrap().1 } else { f.top }
     }
 
+    /// The works `f` can run as it is now (ADR 0324): at most its top, a crucible's only with one in it and then
+    /// no other.
+    fn runnable<'a>(&self, f: &FurnaceDef, r: &'a Recipes) -> impl Iterator<Item = &'a Work> {
+        let (top, crucible) = (self.top(f), self.crucible(f));
+        r.works.iter().filter(move |w| w.heat <= top && w.crucible == crucible)
+    }
+
+    /// Whether `item` may go in an input slot of `f` as it is now (ADR 0325): a work it can run takes it.
+    pub fn takes(&self, f: &FurnaceDef, r: &Recipes, item: u16) -> bool {
+        self.runnable(f, r).any(|w| w.input.0 == item || w.with.is_some_and(|x| x.0 == item))
+    }
+
+    /// Whether the mould `item` may go in the mould slot of `f` as it is now (ADR 0325): it casts there.
+    pub fn casts(&self, f: &FurnaceDef, r: &Recipes, item: u16) -> bool {
+        self.runnable(f, r).any(|w| w.mould == Some(item))
+    }
+
     /// The work its slots hold now, whatever the heat: of the works `f` reaches (a crucible's only with one in
     /// it, and then no other: ADR 0324), its inputs there (enough of
     /// them: a work `with` a second input one in each input slot, either order; any other in one input slot with
@@ -72,8 +89,7 @@ impl Furnace {
     pub fn wants<'a>(&self, f: &FurnaceDef, r: &'a Recipes) -> Option<&'a Work> {
         let (a, b) = (self.slots[IN], self.slots[IN2]);
         let has = |s: Slot, (item, n): (u16, u16)| s.is_some_and(|s| s.item == item && s.n >= n);
-        let (top, crucible) = (self.top(f), self.crucible(f));
-        r.works.iter().filter(|w| w.heat <= top && w.crucible == crucible).find(|w| {
+        self.runnable(f, r).find(|w| {
             let held = match (w.with, a.is_some(), b.is_some()) {
                 (Some(x), true, true) => has(a, w.input) && has(b, x) || has(b, w.input) && has(a, x),
                 (None, true, false) => has(a, w.input),
@@ -189,13 +205,22 @@ impl Furnace {
 }
 
 /// Whether a move leaves the slots `new` (were `old`) as a furnace keeps them: six (either input slot any item); the fuel slot a fuel or
-/// nothing, the mould slot a mould or nothing, the crucible slot one of the crucible `takes` (the furnace's,
-/// `FurnaceDef::crucible`; none takes nothing there) or nothing; nothing put into what comes out (only taken from it).
-pub fn fits(new: &[Slot], old: &[Slot], r: &Recipes, takes: Option<u16>) -> bool {
-    new.len() == SLOTS
-        && new[FUEL].is_none_or(|s| r.fuel(s.item).is_some())
+/// nothing, the mould slot a mould or nothing, the crucible slot one of the crucible `f` takes
+/// (`FurnaceDef::crucible`; none takes nothing there) or nothing; nothing put into what comes out (only taken from it).
+/// What is put in an input slot a work of `f` can run with the new slots takes, and a mould put in casts there
+/// (ADR 0325: no tin in a campfire without a crucible, no dirt in a bloomery); what already lay there stays.
+pub fn fits(new: &[Slot], old: &[Slot], r: &Recipes, f: &FurnaceDef) -> bool {
+    if new.len() != SLOTS || old.len() != SLOTS {
+        return false;
+    }
+    let now = Furnace { slots: new.to_vec(), ..Furnace::default() };
+    // (more of an item, or another item, than lay there: put in)
+    let put = |k: usize| new[k].filter(|s| old[k].is_none_or(|o| o.item != s.item || o.n < s.n));
+    new[FUEL].is_none_or(|s| r.fuel(s.item).is_some())
         && new[MOULD].is_none_or(|s| r.mould(s.item))
-        && new[CRUCIBLE].is_none_or(|s| Some(s.item) == takes && s.n == 1)
+        && new[CRUCIBLE].is_none_or(|s| Some(s.item) == f.crucible.map(|c| c.0) && s.n == 1)
+        && [IN, IN2].iter().all(|&k| put(k).is_none_or(|s| now.takes(f, r, s.item)))
+        && put(MOULD).is_none_or(|s| now.casts(f, r, s.item))
         && new[OUT].is_none_or(|s| old[OUT].is_some_and(|o| o.item == s.item && s.n <= o.n))
 }
 
@@ -619,6 +644,53 @@ mod tests {
         assert!(b.slots[OUT].is_none(), "{b:?}");
     }
 
+    /// ADR 0325: a furnace takes into its inputs only what a work it can run now takes (by its heat and its crucible),
+    /// and a mould only when it can cast with it: no tin or ingots in a campfire without a crucible, no dirt in a
+    /// bloomery, no meat in a crucible. What already lies there stays (only what is put in is held to it), so the
+    /// crucible may be taken out with ore beside it.
+    #[test]
+    fn a_furnace_takes_only_what_it_can_work() {
+        let pot = Some(Stack::new(id("crucible"), 1));
+        let put = |def: &FurnaceDef, crucible: bool, k: usize, n: &str| {
+            let mut old = vec![None; SLOTS];
+            old[CRUCIBLE] = pot.filter(|_| crucible);
+            let mut new = old.clone();
+            new[k] = Some(Stack::new(id(n), 1));
+            fits(&new, &old, &RECIPES, def)
+        };
+        let (fire, bloom) = (crucible(), bloomery());
+        for (def, pot_in, k, n, ok) in [
+            (fire, false, IN, "raw meat", true),
+            (fire, false, IN, "oak log", true),
+            (fire, false, IN, "raw pick head mould", true),
+            (fire, false, IN, "tin pebble", false),
+            (fire, false, IN2, "copper ingot", false),
+            (fire, false, IN, "dirt", false),
+            (fire, false, MOULD, "pick head mould", false),
+            (fire, true, IN, "tin pebble", true),
+            (fire, true, IN2, "copper ingot", true),
+            (fire, true, IN, "malachite rubble", true),
+            (fire, true, MOULD, "pick head mould", true),
+            (fire, true, IN, "raw meat", false),
+            (fire, true, IN, "hematite rubble", false),
+            (bloom, false, IN, "hematite rubble", true),
+            (bloom, false, IN, "dirt", false),
+            (bloom, false, IN, "copper gravel", false),
+            (bloom, false, MOULD, "pick head mould", false),
+        ] {
+            assert_eq!(put(def, pot_in, k, n), ok, "{} {}a crucible: {n} in slot {k}", ITEMS.name(def.block), if pot_in { "with " } else { "without " });
+        }
+        // what lies there stays: the crucible taken out beside tin, and a move of the tin within the inputs
+        let mut old = vec![None; SLOTS];
+        (old[IN], old[CRUCIBLE]) = (Some(Stack::new(id("tin pebble"), 4)), pot);
+        let mut new = old.clone();
+        new[CRUCIBLE] = None;
+        assert!(fits(&new, &old, &RECIPES, fire), "the crucible taken out");
+        let mut fewer = new.clone();
+        fewer[IN] = Some(Stack::new(id("tin pebble"), 2));
+        assert!(fits(&fewer, &new, &RECIPES, fire), "some of what lies there taken");
+    }
+
     /// ADR 0324: a raw crucible fires into the crucible in a campfire, as a raw mould does.
     #[test]
     fn a_raw_crucible_fires_into_a_crucible() {
@@ -646,27 +718,28 @@ mod tests {
         // the moves a furnace keeps: fuel only in the fuel slot, a mould only in the mould slot, nothing put into
         // the output; taking from the output is a move like any other
         let old = f.slots.clone();
-        let pot = crucible().crucible.map(|c| c.0);
         let mut s = old.clone();
         s[FUEL] = Some(Stack::new(ingot, 1));
-        assert!(!fits(&s, &old, &RECIPES, pot));
+        assert!(!fits(&s, &old, &RECIPES, crucible()));
         let mut s = old.clone();
         s[MOULD] = Some(Stack::new(id("stick"), 1));
-        assert!(!fits(&s, &old, &RECIPES, pot));
+        assert!(!fits(&s, &old, &RECIPES, crucible()));
         let mut s = old.clone();
         s[OUT] = Some(Stack::new(ingot, 1));
-        assert!(!fits(&s, &old, &RECIPES, pot));
+        assert!(!fits(&s, &old, &RECIPES, crucible()));
         s[OUT] = None;
-        assert!(fits(&s, &old, &RECIPES, pot));
+        assert!(fits(&s, &old, &RECIPES, crucible()));
         s[OUT] = None;
         s[CRUCIBLE] = Some(Stack::new(id("stick"), 1));
-        assert!(!fits(&s, &old, &RECIPES, pot), "only a crucible in the crucible slot");
+        assert!(!fits(&s, &old, &RECIPES, crucible()), "only a crucible in the crucible slot");
         s[CRUCIBLE] = Some(Stack::new(id("crucible"), 2));
-        assert!(!fits(&s, &old, &RECIPES, pot), "one crucible");
+        assert!(!fits(&s, &old, &RECIPES, crucible()), "one crucible");
         s[CRUCIBLE] = Some(Stack::new(id("crucible"), 1));
-        assert!(!fits(&s, &old, &RECIPES, None), "a furnace that takes no crucible (the bloomery) refuses one");
+        assert!(!fits(&s, &old, &RECIPES, bloomery()), "a furnace that takes no crucible (the bloomery) refuses one");
         s[FUEL] = Some(Stack::new(id("stick"), 4));
         s[IN] = Some(Stack::new(id("flint"), 4));
-        assert!(fits(&s, &old, &RECIPES, pot));
+        assert!(!fits(&s, &old, &RECIPES, crucible()), "nothing works flint (ADR 0325)");
+        s[IN] = Some(Stack::new(id("copper gravel"), 4));
+        assert!(fits(&s, &old, &RECIPES, crucible()));
     }
 }

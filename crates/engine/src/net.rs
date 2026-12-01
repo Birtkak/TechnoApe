@@ -245,8 +245,11 @@ pub enum ToClient {
     /// Furnaces' heat, C in `HEAT_STEP`s, to everyone as it passes a step and every warm one on join; 0: cold again
     /// (forgotten). The furnace glows by it: its light dull red to white-hot (ADR 0276).
     Heats(Vec<(Block, u16)>),
-    /// What this player charted before (`ToServer::Charts`), on join when its name has any. Last of the variants.
+    /// What this player charted before (`ToServer::Charts`), on join when its name has any.
     Charts(Vec<u8>),
+    /// Furnaces with a crucible in them (true) or none any more (false), to everyone as it changes and every one on
+    /// join (ADR 0325): the client draws the crucible standing in the fire. Last of the variants.
+    Pots(Vec<(Block, bool)>),
 }
 
 /// The step a furnace's heat is told to everyone in (`ToClient::Heats`), C.
@@ -409,7 +412,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Edits(v) => v.iter().all(|(b, m)| ok(b) && crate::blocks::BLOCKS.get(*m).is_some()),
         ToClient::Taken(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Piles(v) => v.iter().all(|(b, _)| ok(b)),
-        ToClient::Fires(v) => v.iter().all(|(b, _)| ok(b)),
+        ToClient::Fires(v) | ToClient::Pots(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::WarmAir(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
