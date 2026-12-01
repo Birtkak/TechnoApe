@@ -433,6 +433,24 @@ corner); the client draws a box over 63 px (`vs_model`'s 6-bit corner) as tiles 
 its own frame. `MAX_BOXES` 64 a model stands.
 Replaces: 0141's clay mould (2 clay side by side) and its cast chosen in the window; 0142's casts offered by shape.
 
+### The crucible goes in the campfire [0323, 2026-12-01]
+The developer's call ("more like Vintage Story"): the crucible is no longer a furnace block of its own. Five clay at a
+workbench (`["C C", "CCC"]`) make a `raw crucible` (stack 4, its own model in wet clay), fired in a fire's In (a
+`[[melt]]`, 500 C, 30 s) into the `crucible`: the block's item, carried or placed; placed it only stands (no
+`window`, no `[[furnace]]` row; its model is the empty pot, without the blowpipe and the molten copper). A furnace
+has a sixth slot, `furnace::CRUCIBLE`; a `[[furnace]]` row names the crucible it takes and the top it then holds to
+(`crucible = ["crucible", 1100]`, the campfire alone: the fire banked round the pot). A `[[melt]]` with `crucible =
+true` (the copper, tin and bronze melts) and every `[[cast]]` is worked only with a crucible in that slot, and then
+nothing else is (no meat cooks in the pot, no log chars). The window: the campfire shows In, Fuel, Out and the
+Crucible slot under Out; a crucible in it opens the second In and the Mould slot under it; the bloomery shows In,
+Fuel and Out (iron needs no crucible). The recipe viewer files the crucible's works under one tab, "Crucible in a
+campfire, to 1100 C", the crucible and the campfire its stations. Saves: a furnace's five slots load as six (the
+crucible's empty); a crucible block placed before it is no furnace now: the server lays what it held beside it as
+a pile, as for any furnace whose block is gone. The bloomery's casts and copper are gone (it
+had them by heat alone). Shortcut: the campfire's model does not show a crucible in it; it should, when furnaces
+send their slots to every client near (today only to an open window).
+Replaces: 0141's crucible as a furnace block (eight clay at a workbench, its own window and 1100 C fire).
+
 ### The cooking fire [0251, 2026-11-27]
 - The developer's call (2026-11-27): a ring of stones round a few sticks, made by hand, a placed block, flames and
   smoke while it burns. Block `campfire` (id 248): two loose stones and two sticks crossed in the 2 x 2 grid; its

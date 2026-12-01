@@ -1,5 +1,5 @@
-# A draft crucible (Claude's, listed in data/drafts.txt): a block's model, ADR 0141. Painted
-# boxes at 32 px a metre (a round clay crucible with lugs and a lip, copper molten in its top); made by tools/paint_clutter.py.
+# A draft crucible (Claude's, listed in data/drafts.txt): a block's model, ADR 0141, 0323. Painted
+# boxes at 32 px a metre (a round clay crucible with lugs and a lip, empty); made by tools/paint_clutter.py.
 colours = ["clay"]
 
 [[part]]
@@ -114,35 +114,6 @@ size = [2, 3, 4]
 uv = [84, 102]
 
 [[part.boxes]]
-at = [23.0, 2.0, 14.5]
-size = [9, 3, 3]
-turn = [0.0, 0.0, -18.0]
-uv = [96, 102]
-
-[[part.boxes]]
-at = [14.0, 3.5, 4.25]
-size = [4, 3, 1]
-uv = [120, 102]
-
-[[part.boxes]]
 at = [14.0, 20.5, 3.75]
 size = [4, 2, 2]
-uv = [130, 102]
-
-# the top of the melt, and a little over the rim (ADR 0050)
-[[point]]
-name = "flame"
-part = "body"
-at = [4, 5.5, 4]
-
-[[point]]
-name = "chimney"
-part = "body"
-at = [4, 6.5, 4]
-
-# working: a fire burns on the coals and smoke rises, it hums and glows warm
-[[state]]
-name = "working"
-effects = [{ effect = "fire", point = "flame" }, { effect = "smoke", point = "chimney" }]
-sound = "furnace.burn"
-light = { point = "flame", colour = "lamp", strength = 0.7 }
+uv = [96, 102]

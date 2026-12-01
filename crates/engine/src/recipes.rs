@@ -43,6 +43,9 @@ struct WorkRow {
     seconds: f32,
     /// A melt's input container given back empty in its slot.
     leaves: Option<String>,
+    /// A melt worked only in a crucible in a fire (ADR 0323: the metals); a cast always is.
+    #[serde(default)]
+    crucible: bool,
 }
 
 #[derive(Deserialize)]
@@ -62,6 +65,9 @@ struct FurnaceRow {
     fall: f32,
     #[serde(default)]
     open: bool,
+    /// The crucible item its fire takes in its crucible slot, and the heat it is then held to (ADR 0323: the fire
+    /// banked round the pot).
+    crucible: Option<(String, f32)>,
 }
 
 #[derive(Deserialize)]
@@ -94,6 +100,8 @@ pub struct Work {
     pub secs: f32,
     /// Left in the input's slot when the work takes the last of it, emptied (a container's own empty one).
     pub leaves: Option<u16>,
+    /// Worked only with a crucible in the fire's crucible slot (ADR 0323), and then only such works are.
+    pub crucible: bool,
 }
 
 /// A fuel: one item burns `secs`, its fire heading for `heat` (C).
@@ -114,6 +122,8 @@ pub struct FurnaceDef {
     /// An open fire (the cooking fire, ADR 0251): its fuel burns with or without work, for warmth and light, and
     /// its flame radiates at its `top` (`World::fires`); a closed furnace burns only while it works.
     pub open: bool,
+    /// The crucible item it takes (its crucible slot) and its top while one is in it (ADR 0323).
+    pub crucible: Option<(u16, f32)>,
 }
 
 /// The hottest a fire, a work or a furnace may name (C).
@@ -373,6 +383,11 @@ impl Recipes {
         self.works.iter().any(|w| w.mould == Some(item))
     }
 
+    /// Whether `item` is a fire's crucible (ADR 0323).
+    pub fn crucible(&self, item: u16) -> bool {
+        self.furnaces.iter().any(|f| f.crucible.is_some_and(|c| c.0 == item))
+    }
+
     /// The casts a furnace of `top` C can work, in the file's order.
     pub fn casts(&self, top: f32) -> impl Iterator<Item = &Work> {
         self.works.iter().filter(move |w| w.mould.is_some() && w.heat <= top)
@@ -429,7 +444,7 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if leaves.is_some() && (cast || input.1 != 1 || items.stack(input.0) != 1 || items.get(input.0).and_then(|d| d.full.as_ref()).map(|f| f.1) != leaves) {
             return bad("leaves only on a melt of one full container, its own empty one");
         }
-        works.push(Work { name: r.name.clone(), input, with, mould, out, heat: heat(&who, r.heat)?, secs: secs(&who, r.seconds)?, leaves });
+        works.push(Work { name: r.name.clone(), input, with, mould, out, heat: heat(&who, r.heat)?, secs: secs(&who, r.seconds)?, leaves, crucible: cast || r.crucible });
     }
     let mut fuels: Vec<Fuel> = Vec::new();
     for r in &f.fuel {
@@ -453,7 +468,11 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if !(r.rise > 0.0 && r.fall > 0.0) {
             return Err(format!("{who}: rise and fall over 0"));
         }
-        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open });
+        let crucible = match &r.crucible {
+            Some((n, t)) => Some((item(&who, n)?, heat(&format!("{who} crucible"), *t)?)),
+            None => None,
+        };
+        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible });
     }
     Ok((works, fuels, furnaces))
 }
@@ -685,12 +704,15 @@ seconds=8
         assert!(Recipes::parse(&format!("{ok}{}", row("q", "'S', 'H'", "H='flint', S='stick'", "['log', 1]")), &ITEMS).is_ok());
     }
 
-    /// Draft ADR crucible: the crucible is a ring of 8 clay (a bench recipe), the mould two clay by hand; the
-    /// furnace, its fuels, melts and casts read.
+    /// ADR 0323: the raw crucible is five clay at a bench, fired at a campfire into the crucible, which the campfire
+    /// takes (to 1100 C); the metals' melts and every cast need it, the rest not. The fuels, melts and casts read.
     #[test]
     fn the_crucible_needs_the_bench_and_its_rows_read() {
-        let c = RECIPES.named("crucible").unwrap();
-        assert!(c.bench() && c.out == (id("crucible"), 1) && c.cells.iter().filter(|k| k.is_some()).count() == 8 && c.cells[4].is_none());
+        let c = RECIPES.named("raw crucible").unwrap();
+        assert!(c.bench() && c.out == (id("raw crucible"), 1) && c.cells.iter().filter(|k| k.is_some()).count() == 5);
+        let fired = RECIPES.work_making(id("crucible")).unwrap();
+        assert!(fired.input == (id("raw crucible"), 1) && !fired.crucible && fired.heat <= RECIPES.furnace(id("campfire")).unwrap().top);
+        assert!(RECIPES.works.iter().all(|w| w.crucible == (w.mould.is_some() || ["copper ingot", "tin ingot", "bronze ingot"].iter().any(|&n| w.out.0 == id(n)))));
         // ADR 0322: a mould a shape, of clay raw (the small ones by hand, the pick's arch and the saw's row at a
         // bench), fired at a campfire's heat into the mould
         let campfire = RECIPES.furnace(id("campfire")).unwrap().top;
@@ -701,8 +723,9 @@ seconds=8
             let fire = RECIPES.work_making(id(mould)).unwrap();
             assert!(fire.input == (id(&raw), 1) && fire.mould.is_none() && fire.heat <= campfire, "{mould}");
         }
-        let f = RECIPES.furnace(id("crucible")).unwrap();
-        assert_eq!((f.top, f.rise > 0.0, f.fall > 0.0), (1100.0, true, true));
+        assert!(RECIPES.furnace(id("crucible")).is_none(), "placed, the crucible is no furnace");
+        let f = RECIPES.furnace(id("campfire")).unwrap();
+        assert_eq!((f.crucible, f.rise > 0.0, f.fall > 0.0), (Some((id("crucible"), 1100.0)), true, true));
         assert!(!RECIPES.mould(id("clay")));
         assert!(RECIPES.fuel(id("pine log")).is_some() && RECIPES.fuel(id("copper ingot")).is_none());
         assert_eq!(RECIPES.work_making(id("copper ingot")).map(|w| w.heat), Some(1085.0));
@@ -722,7 +745,7 @@ seconds=8
         assert_eq!(Recipes::parse(&format!("{two}{}", melt("t", "['tin ingot', 1]", "['flint', 1]", "")), &ITEMS).map(|r| r.works[0].with), Ok(Some((id("tin ingot"), 1))));
         let furnace = |block: &str, top: &str| format!("[[furnace]]\nblock='{block}'\ntop={top}\nrise=100\nfall=25\n");
         let fuel = |item: &str, s: &str, h: &str| format!("[[fuel]]\nitem='{item}'\nseconds={s}\nheat={h}\n");
-        assert!(Recipes::parse(&format!("{}{}", furnace("crucible", "1100"), fuel("stick", "8", "700")), &ITEMS).is_ok());
+        assert!(Recipes::parse(&format!("{}{}", furnace("campfire", "1100"), fuel("stick", "8", "700")), &ITEMS).is_ok());
         for (text, who, says) in [
             (melt("m", "['spoon', 2]", "['copper ingot', 1]", ""), "'m'", "no item 'spoon'"),
             (melt("m", "['copper gravel', 0]", "['copper ingot', 1]", ""), "'m'", "amount"),
@@ -753,9 +776,11 @@ seconds=8
             (fuel("stick", "8", "-1"), "'stick'", "heat"),
             (furnace("spoon", "1100"), "'spoon'", "no block"),
             (furnace("workbench", "1100"), "'workbench'", "crucible"),
-            (furnace("crucible", "0"), "'crucible'", "top"),
-            (format!("{}{}", furnace("crucible", "1100"), furnace("crucible", "1400")), "'crucible'", "twice"),
-            (furnace("crucible", "1100").replace("rise=100", "rise=0"), "'crucible'", "rise"),
+            (furnace("campfire", "0"), "'campfire'", "top"),
+            (format!("{}{}", furnace("campfire", "1100"), furnace("campfire", "1400")), "'campfire'", "twice"),
+            (furnace("campfire", "1100").replace("rise=100", "rise=0"), "'campfire'", "rise"),
+            (format!("{}crucible=['spoon', 1100]\n", furnace("campfire", "600")), "'campfire'", "no item 'spoon'"),
+            (format!("{}crucible=['crucible', 0]\n", furnace("campfire", "600")), "'campfire'", "crucible"),
         ] {
             let e = Recipes::parse(&text, &ITEMS).err().unwrap_or_default();
             assert!(e.contains(says) && e.contains(who), "{text}: {e}");

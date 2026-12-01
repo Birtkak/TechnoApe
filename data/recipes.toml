@@ -170,12 +170,13 @@ grid = ["H", "S"]
 key = { H = "bronze hammer head", S = "stick" }
 out = ["bronze hammer", 1]
 
-# The crucible: eight clay round an empty middle, so at a workbench (3 x 3).
+# The crucible (ADR 0323): five clay as a pot, a floor and two walls, at a workbench; raw, it is fired at a fire
+# (a melt below) into the crucible, which goes in a campfire's crucible slot.
 [[recipe]]
-name = "crucible"
-grid = ["CCC", "C C", "CCC"]
+name = "raw crucible"
+grid = ["C C", "CCC"]
 key = { C = "clay" }
-out = ["crucible", 1]
+out = ["raw crucible", 1]
 
 # The cooking fire (ADR 0251): two loose stones and two sticks crossed, by hand.
 [[recipe]]
@@ -259,7 +260,7 @@ key = { P = "planks" }
 out = ["chest", 1]
 
 # The crucible's moulds (ADR 0322): one a shape, of clay laid out as the shape, raw; fired at a fire (the melts
-# below) it is the mould, and the mould in the crucible's mould slot says what is cast. A cast keeps it.
+# below) it is the mould, and the mould in the mould slot of a fire with a crucible says what is cast. A cast keeps it.
 # an arch of five, the pick's curve, at a workbench
 [[recipe]]
 name = "raw pick head mould"
@@ -312,20 +313,19 @@ out = ["raw hoe head mould", 1]
 # Furnaces: a block whose window is a furnace's (data/blocks.toml `window`), its fire held to `top` (C); the
 # heat rises `rise` and falls `fall` C a second (down to the air's 20 C with no fire). A furnace works every melt
 # and cast whose `heat` is at most its top; `open = true` (an open fire) burns its fuel with or without work and warms
-# who stands by it while it burns (ADR 0251). The blast furnace (1600) is a row here later.
-[[furnace]]
-block = "crucible"
-top = 1100
-rise = 100
-fall = 25
+# who stands by it while it burns (ADR 0251). `crucible = [item, top]`: its crucible slot takes that item, and with
+# one in it the fire is held to that top and works only the crucible's melts and casts (ADR 0323). The blast
+# furnace (1600) is a row here later.
 
-# The cooking fire (ADR 0251): a wood fire in the open, 600 C at most, quick to heat and to cool.
+# The cooking fire (ADR 0251): a wood fire in the open, 600 C at most, quick to heat and to cool. With a crucible in
+# it (ADR 0323, was a crucible block of its own, ADR 0141) the fire is banked round the pot to 1100 C: copper melts.
 [[furnace]]
 block = "campfire"
 top = 600
 rise = 60
 fall = 30
 open = true
+crucible = ["crucible", 1100]
 
 # The bloomery (ADR 0284): closed, to 1400 C, which only charcoal's fire reaches.
 [[furnace]]
@@ -389,9 +389,16 @@ seconds = 30
 heat = 1450
 
 # Melts: `in` = [item, n] in the input slot becomes `out` after `seconds` at `heat` (C) or more; no two melts
-# of one input. Copper melts at 1085. shortcut: one ore rubble makes one ingot; a crusher later gives more.
+# of one input. `crucible = true`: only in a crucible in a fire (ADR 0323: the metals), as every cast. Copper melts at 1085. shortcut: one ore rubble makes one ingot; a crusher later gives more.
 # Cooking (ADR 0251): any furnace whose heat reaches it, the cooking fire first.
-# Firing the raw moulds (ADR 0322): 500 C for 15 s, so a campfire's 600 C will do.
+# Firing the raw moulds (ADR 0322) and the raw crucible (ADR 0323): 500 C, so a campfire's 600 C will do.
+[[melt]]
+name = "fire crucible"
+in = ["raw crucible", 1]
+out = ["crucible", 1]
+heat = 500
+seconds = 30
+
 [[melt]]
 name = "fire pick head mould"
 in = ["raw pick head mould", 1]
@@ -505,6 +512,7 @@ in = ["copper nugget", 4]
 out = ["copper ingot", 1]
 heat = 1085
 seconds = 8
+crucible = true
 
 [[melt]]
 name = "copper from gravel"
@@ -512,6 +520,7 @@ in = ["copper gravel", 2]
 out = ["copper ingot", 1]
 heat = 1085
 seconds = 8
+crucible = true
 
 [[melt]]
 name = "copper from malachite"
@@ -519,6 +528,7 @@ in = ["malachite rubble", 1]
 out = ["copper ingot", 1]
 heat = 1085
 seconds = 8
+crucible = true
 
 [[melt]]
 name = "copper from chalcopyrite"
@@ -526,6 +536,7 @@ in = ["chalcopyrite rubble", 1]
 out = ["copper ingot", 1]
 heat = 1085
 seconds = 8
+crucible = true
 
 # Tin melts at 232 (ADR 0142); its rubble is a dug cassiterite block's.
 [[melt]]
@@ -534,6 +545,7 @@ in = ["tin pebble", 4]
 out = ["tin ingot", 1]
 heat = 232
 seconds = 4
+crucible = true
 
 [[melt]]
 name = "tin from gravel"
@@ -541,6 +553,7 @@ in = ["tin gravel", 2]
 out = ["tin ingot", 1]
 heat = 232
 seconds = 4
+crucible = true
 
 [[melt]]
 name = "tin from cassiterite"
@@ -548,6 +561,7 @@ in = ["cassiterite rubble", 1]
 out = ["tin ingot", 1]
 heat = 232
 seconds = 4
+crucible = true
 
 # Iron (ADR 0284): the bloomery's, at 1400 C (so on charcoal); ingots straight out, no bloom to hammer. As
 # copper's: one ore block or rubble an ingot, four pebbles an ingot.
@@ -582,6 +596,7 @@ with = ["tin ingot", 1]
 out = ["bronze ingot", 4]
 heat = 1085
 seconds = 12
+crucible = true
 
 # Casts: `in` in the input slot, the `mould` in the mould slot (kept: moulds last forever). The mould is the shape
 # (ADR 0322): the metal in the input slot picks the row of that mould. With no mould, the ingots stay.

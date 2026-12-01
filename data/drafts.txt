@@ -591,3 +591,5 @@ data/models/raw saw blade mould.toml
 data/models/raw saw blade mould.png
 data/models/raw hoe head mould.toml
 data/models/raw hoe head mould.png
+data/models/raw crucible.toml
+data/models/raw crucible.png

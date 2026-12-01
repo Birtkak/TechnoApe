@@ -59,7 +59,7 @@ name = "crucible"
 age = "steam"
 title = "Crucible"
 question = "A pot that does not crack in the fire might hold molten stone."
-text = "A crucible of clay stands in the fire and holds what melts: ore and charcoal in, metal out."
+text = "A crucible of clay: five clay at a workbench make it raw, a campfire fires it. Set in a campfire's crucible slot, it holds what melts: ore in, metal out, and a mould beside it casts the metal."
 known_by = ["have:crucible"]
 
 [[entry]]
@@ -112,7 +112,7 @@ name = "clay-mould"
 age = "steam"
 title = "Clay moulds"
 question = "Molten metal needs a shape to cool in."
-text = "Clay laid out in a shape makes a raw mould of that shape, fired on a campfire into the mould: a pick head, an axe head, a shovel head, a knife or saw blade, a hammer or hoe head. In the crucible the mould says what is cast, and it keeps for the next cast."
+text = "Clay laid out in a shape makes a raw mould of that shape, fired on a campfire into the mould: a pick head, an axe head, a shovel head, a knife or saw blade, a hammer or hoe head. With a crucible in the fire the mould says what is cast, and it keeps for the next cast."
 known_by = ["have:pick head mould", "have:axe head mould", "have:shovel head mould", "have:knife blade mould", "have:hammer head mould", "have:saw blade mould", "have:hoe head mould"]
 points_at = ["copper-tools"]
 

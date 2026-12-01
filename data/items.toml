@@ -482,6 +482,13 @@ tool = "hammer"
 head = "bronze"
 leaves = "stick"
 
+# The raw crucible (ADR 0323): five clay at a workbench, fired at a fire into the crucible (the block's item).
+[[item]]
+name = "raw crucible"
+stack = 4
+look = "clay"
+tip = ["A wet clay pot", "yellow: Fire it at a campfire to make a crucible"]
+
 # The crucible's moulds (ADR 0322, was one clay mould for every shape, ADR 0141): one a shape. Clay laid out as
 # the shape makes the raw mould; fired at a fire (a melt at 500 C, a campfire will do) it is the mould. The mould
 # in the crucible's mould slot says what is cast; it lasts forever: a cast keeps it. A fired one weighs 1 kg.
@@ -532,49 +539,49 @@ name = "pick head mould"
 mass = 1.0
 stack = 16
 look = "clay"
-tip = ["Fired clay hollowed to a pick head", "yellow: In a crucible's mould slot, casts a pick head"]
+tip = ["Fired clay hollowed to a pick head", "yellow: In a fire with a crucible, casts a pick head"]
 
 [[item]]
 name = "axe head mould"
 mass = 1.0
 stack = 16
 look = "clay"
-tip = ["Fired clay hollowed to an axe head", "yellow: In a crucible's mould slot, casts an axe head"]
+tip = ["Fired clay hollowed to an axe head", "yellow: In a fire with a crucible, casts an axe head"]
 
 [[item]]
 name = "shovel head mould"
 mass = 1.0
 stack = 16
 look = "clay"
-tip = ["Fired clay hollowed to a shovel head", "yellow: In a crucible's mould slot, casts a shovel head"]
+tip = ["Fired clay hollowed to a shovel head", "yellow: In a fire with a crucible, casts a shovel head"]
 
 [[item]]
 name = "knife blade mould"
 mass = 1.0
 stack = 16
 look = "clay"
-tip = ["Fired clay hollowed to a knife blade", "yellow: In a crucible's mould slot, casts a knife blade"]
+tip = ["Fired clay hollowed to a knife blade", "yellow: In a fire with a crucible, casts a knife blade"]
 
 [[item]]
 name = "hammer head mould"
 mass = 1.0
 stack = 16
 look = "clay"
-tip = ["Fired clay hollowed to a hammer head", "yellow: In a crucible's mould slot, casts a hammer head"]
+tip = ["Fired clay hollowed to a hammer head", "yellow: In a fire with a crucible, casts a hammer head"]
 
 [[item]]
 name = "saw blade mould"
 mass = 1.0
 stack = 16
 look = "clay"
-tip = ["Fired clay hollowed to a saw blade", "yellow: In a crucible's mould slot, casts a saw blade"]
+tip = ["Fired clay hollowed to a saw blade", "yellow: In a fire with a crucible, casts a saw blade"]
 
 [[item]]
 name = "hoe head mould"
 mass = 1.0
 stack = 16
 look = "clay"
-tip = ["Fired clay hollowed to a hoe head", "yellow: In a crucible's mould slot, casts a hoe head"]
+tip = ["Fired clay hollowed to a hoe head", "yellow: In a fire with a crucible, casts a hoe head"]
 
 # Fire-making (ADR 0283): a fire's fuel waits unlit until a spark lights it. Tinder (two plant fibre rubbed into a
 # nest, by hand) catches the spark; it is also a fuel (data/recipes.toml), so it may lie in the fire's fuel slot.

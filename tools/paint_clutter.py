@@ -497,49 +497,31 @@ def hole(seed):
     return lambda face, x, y, w, h: R("coal lump", 0.5) if face == "side" else R("fired clay", 2)
 
 
-def crucible():
-    """The crucible furnace as a block's model (ADR 0141, the developer's picture of 2026-11-16): a squat clay
-    cylinder a little under a block wide, eight-sided from three crossed boxes, a thick rim round an open top, the
-    charcoal glowing inside, the blowpipe's hole low on the front. Its `working` state: fire and smoke from the
-    top, the furnace's sound, a warm light (the points are in the model's voxels, 4 px each)."""
-    m = Model("crucible", w=256)
-    # (2026-12-01, the developer: "make crucible look even better") the pot on the ground in six courses, a narrow
-    # foot, a full belly, a shoulder, a neck and a flared rim, eight-sided from three crossed boxes a course (the
-    # tops and bottoms of one course's boxes a quarter pixel apart, as two faces on one plane flicker; no side on
-    # another's plane: the widths are chosen so); two lugs to lift it by, the blowpipe slanting into its foot and
-    # its hole low on the front, the pouring lip over the rim at the front (-z)
+def crucible(raw=False):
+    """The crucible as an item and a block's model (ADR 0323, was a furnace of its own, ADR 0141): a round clay pot,
+    empty, carried, set down or set in a campfire; `raw` the same pot in wet clay, not yet fired. (2026-12-01, the
+    developer: "make crucible look even better") six courses, a narrow foot, a full belly, a shoulder, a neck and a
+    flared rim, eight-sided from three crossed boxes a course (the tops and bottoms of one course's boxes a quarter
+    pixel apart, as two faces on one plane flicker; no side on another's plane: the widths are chosen so); two lugs
+    to lift it by, the pouring lip over the rim at the front (-z), its mouth dark."""
+    m = Model("raw crucible" if raw else "crucible", w=256)
+    wall = (lambda seed: wet(seed)) if raw else (lambda seed: clay(seed))
+    inside = mouth("coal lump", 1.5 if not raw else 2.5, "raw clay" if raw else "fired clay", 5.6)
     courses = [(0, 3, 16), (3, 5, 21), (8, 6, 24), (14, 4, 20), (18, 2, 17), (20, 2, 20)]
     for c, (y, hgt, wide) in enumerate(courses):
-        top = clay(("pot", c), molten(("melt", c))) if c == len(courses) - 1 else clay(("pot", c))
-        side = clay(("pot", c, "x"), molten(("melt", c, "x"))) if c == len(courses) - 1 else clay(("pot", c, "x"))
+        last = c == len(courses) - 1
+        top = topped(wall(("pot", c)), inside) if last else wall(("pot", c))
+        side = topped(wall(("pot", c, "x")), inside) if last else wall(("pot", c, "x"))
         course(m, y, hgt, wide, top, None, None, "square")
         course(m, y, hgt, wide, None, side, f"c{c}", "cross")
     for k, x in enumerate([1.5, 28.5]):
-        m.box((x, 10, 14), (2, 3, 4), clay(("lug", k)))
-    m.box((23, 2, 14.5), (9, 3, 3), clay("blowpipe"), (0, 0, -18))
-    m.box((14, 3.5, 4.25), (4, 3, 1), hole("hole"))
-    m.box((14, 20.5, 3.75), (4, 2, 2), clay("lip"))
-    files = m.write("clay", "a round clay crucible with lugs and a lip, copper molten in its top")
+        m.box((x, 10, 14), (2, 3, 4), wall(("lug", k)))
+    m.box((14, 20.5, 3.75), (4, 2, 2), wall("lip"))
+    if raw:
+        return m.write("clay", "a round pot of wet clay, not yet fired", item=0.5)
+    files = m.write("clay", "a round clay crucible with lugs and a lip, empty")
     path = OUT / "crucible.toml"
-    path.write_text(path.read_text(encoding="utf-8").replace("clutter, ADR 0082", "a block's model, ADR 0141") + """
-# the top of the melt, and a little over the rim (ADR 0050)
-[[point]]
-name = "flame"
-part = "body"
-at = [4, 5.5, 4]
-
-[[point]]
-name = "chimney"
-part = "body"
-at = [4, 6.5, 4]
-
-# working: a fire burns on the coals and smoke rises, it hums and glows warm
-[[state]]
-name = "working"
-effects = [{ effect = "fire", point = "flame" }, { effect = "smoke", point = "chimney" }]
-sound = "furnace.burn"
-light = { point = "flame", colour = "lamp", strength = 0.7 }
-""", encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8").replace("clutter, ADR 0082", "a block's model, ADR 0141, 0323"), encoding="utf-8")
     return files
 
 
@@ -1141,7 +1123,7 @@ def fish_items():
 
 
 def make():
-    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged_iron() + fire_kit() + crucible() + bloomery() + campfire() + workbench() + chest()
+    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged_iron() + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
     written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming() + fish_items()
     # (grass tuft, fern and flowers became plants of planes: tools/paint_plants.py, ADR 0091)
     m = Model("fallen leaves")

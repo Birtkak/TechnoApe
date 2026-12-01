@@ -1054,16 +1054,16 @@ mod tests {
         let h = w.bodies[0].height(DVec3::Y);
         let (d, at) = ("1.0 -0.5 0.25", w.block_at(DVec3::new(1.25, h - 0.5, 0.5)));
         let (bench, wb) = ("-1.5 0.5 0.25", engine::blocks::BLOCKS.id("workbench"));
-        let (cru, cb) = ("0.25 0.5 -1.5", engine::blocks::BLOCKS.id("crucible"));
+        // a campfire with a crucible in it (ADR 0323)
+        let (cru, cb) = ("0.25 0.5 -1.5", engine::blocks::BLOCKS.id("campfire"));
         let g = engine::items::CRAFT_AT;
-        let ring: String = [0, 1, 2, 3, 5, 6, 7, 8].iter().map(|k| format!("move 1 {} 1; ", g + k)).collect();
         let script = format!(
             "wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; say /place copper {} {} {} {}; \
-             say /give oak_log 4; say /give clay 8; say /give copper_gravel 4; say /give stick 1; say /give flint 2; wait 0.5; \
+             say /give oak_log 4; say /give campfire 1; say /give copper_gravel 4; say /give stick 1; say /give flint 2; wait 0.5; \
              move 4 {g} 1; move 4 {} 1; move 0 {} 1; move 0 {} 1; wait 0.5; craft; wait 0.5; place {bench} {wb}; wait 0.5; use {bench}; wait 0.3; \
-             {ring}wait 0.5; craft; wait 0.5; place {cru} {cb}; wait 0.5; block {cru}; \
-             say /give pick_head_mould 1; wait 0.5; slots; \
-             use {cru}; wait 0.3; put 2 {cru} 0 4; put 0 {cru} 1 2; put 1 {cru} 2 1; say /give bow_drill 1; say /give tinder 1; wait 0.5; hold 0; strike {cru}; wait 0.3; drop 0 1; wait 28; furnace; \
+             place {cru} {cb}; wait 0.5; block {cru}; \
+             say /give crucible 1; say /give pick_head_mould 1; wait 0.5; slots; \
+             use {cru}; wait 0.3; put 2 {cru} 0 4; put 0 {cru} 1 2; put 1 {cru} 5 1; put 4 {cru} 2 1; say /give bow_drill 1; say /give tinder 1; wait 0.5; hold 0; strike {cru}; wait 0.3; drop 0 1; wait 40; furnace; \
              take {cru} 3 5 2; wait 0.3; put 5 {cru} 0 2; wait 6; furnace; take {cru} 3 6 1; wait 0.3; \
              move 6 {g} 1; move 3 {} 1; wait 0.5; craft; wait 0.5; slots; hold 0; dig {d}; wait 0.5; slots; block {d}",
             at.face, at.pos.x, at.pos.y, at.pos.z, g + 1, g + 3, g + 4, g + 3
@@ -1074,8 +1074,8 @@ mod tests {
         let furnace: Vec<&String> = out.iter().filter(|l| l.contains("\"furnace\"")).collect();
         let blocks: Vec<&String> = out.iter().filter(|l| l.contains("\"material\"")).collect();
         let uses = ITEMS.get(ITEMS.named("copper pick").unwrap()).unwrap().tool.as_ref().unwrap().uses;
-        assert!(blocks[0].contains(&format!("\"material\":{cb}")), "the crucible placed: {out:?}");
-        assert!(slots[0].contains("\"pick head mould\",1") && !slots[0].contains("\"clay\""), "{out:?}");
+        assert!(blocks[0].contains(&format!("\"material\":{cb}")), "the campfire placed: {out:?}");
+        assert!(slots[0].contains("\"pick head mould\",1") && slots[0].contains("\"crucible\",1"), "{out:?}");
         assert!(furnace[0].contains("[3,\"copper ingot\",2]") && !furnace[0].contains("gravel") && furnace[0].contains("\"burning\":true"), "{out:?}");
         assert!(furnace[1].contains("[3,\"copper pick head\",1]") && furnace[1].contains("[2,\"pick head mould\",1]"), "{out:?}");
         assert!(slots[1].contains(&format!("\"copper pick\",1,{uses}]")) && !slots[1].contains("head"), "{out:?}");
@@ -1083,7 +1083,7 @@ mod tests {
         assert!(blocks[1].contains("\"material\":0"), "{out:?}");
     }
 
-    /// Draft ADR tin-and-bronze: a bot puts copper ingots into a crucible's second input (slot 4) and tin into
+    /// Draft ADR tin-and-bronze: a bot puts copper ingots into the second input (slot 4) of a campfire with a crucible (ADR 0323) and tin into
     /// the first, and the furnace it reports has melted them into bronze.
     #[test]
     fn a_survival_bot_alloys_bronze_through_the_second_input() {
@@ -1096,9 +1096,9 @@ mod tests {
         let h = w.bodies[0].height(DVec3::Y);
         let (d, at) = ("1.0 -0.5 0.25", w.block_at(DVec3::new(1.25, h - 0.5, 0.5)));
         let script = format!(
-            "wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; say /place crucible {} {} {} {}; \
-             say /give copper_ingot 3; say /give tin_ingot 1; say /give oak_log 1; wait 0.5; \
-             use {d}; wait 0.3; put 0 {d} 4 3; put 1 {d} 0 1; put 2 {d} 1 1; say /give bow_drill 1; say /give tinder 1; wait 0.5; hold 0; strike {d}; wait 26; furnace",
+            "wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; say /place campfire {} {} {} {}; \
+             say /give copper_ingot 3; say /give tin_ingot 1; say /give oak_log 1; say /give crucible 1; wait 0.5; \
+             use {d}; wait 0.3; put 0 {d} 4 3; put 1 {d} 0 1; put 2 {d} 1 1; put 3 {d} 5 1; say /give bow_drill 1; say /give tinder 1; wait 0.5; hold 0; strike {d}; wait 36; furnace",
             at.face, at.pos.x, at.pos.y, at.pos.z
         );
         let mut out = Vec::new();
