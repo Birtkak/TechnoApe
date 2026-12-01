@@ -53,8 +53,9 @@ const WORLD_POINTS_MAX: i64 = 20_000;
 pub const MAX_CELLS: usize = 1 << 18;
 const DIRS: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
 /// A body in a liquid loses this share of its speed and spin a second, all of it under. shortcut: a stand-in for
-/// form drag (its speed's square), not derived; it sets how fast a stone sinks and how fast a log rides a river.
-const LIQUID_DRAG: f64 = 2.0;
+/// form drag (its speed's square) and the waves a bobbing body makes, not derived: at 8 a 20 cm log bobs out within
+/// a second (its heave is about 13 rad/s on Terra) and iron sinks at about 2 m/s.
+const LIQUID_DRAG: f64 = 8.0;
 
 /// A dropped stack as a body (ADR 0340): what it is, its box (m, along the body's x, y, z; z its thin side lying
 /// flat) and its mass (kg).
@@ -524,6 +525,19 @@ impl Bodies {
     /// Every loose stack's (id, loose), in id order: what a save and the wire carry beside the bodies.
     pub fn loose(&self) -> Vec<(u32, Loose)> {
         self.list.iter().filter_map(|b| Some((b.id, b.loose?))).collect()
+    }
+
+    /// The sleeping bodies that fell asleep in a liquid (`Rigid::wet`), in id order: what a save keeps of it, so a
+    /// loaded world wakes the same ones the running one does.
+    pub fn wet(&self) -> Vec<u32> {
+        self.list.iter().filter(|b| b.wet).map(|b| b.id).collect()
+    }
+
+    /// The bodies a save kept as fallen asleep in a liquid (`wet`).
+    pub fn set_wet(&mut self, ids: &[u32]) {
+        for b in self.list.iter_mut() {
+            b.wet = ids.contains(&b.id);
+        }
     }
 
     /// The loose stacks a save or the wire carried, given back to their bodies (`loose`).

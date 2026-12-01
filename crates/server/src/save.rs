@@ -446,14 +446,16 @@ impl Save {
         if rigid {
             // the loose stacks (ADR 0340) right after the bodies, when there are any: the top bit of `next` says so
             // (an id never reaches it), so a save written before them reads as it was
-            let loose = self.rigid.loose();
+            // (with which sleeping bodies fell asleep in a liquid, `Bodies::wet`)
+            let more = (self.rigid.loose(), self.rigid.wet());
             let mut bodies = self.rigid.clone();
-            if !loose.is_empty() {
+            let flag = !more.0.is_empty() || !more.1.is_empty();
+            if flag {
                 bodies.next |= LOOSE_BIT;
             }
             b.extend(postcard::to_allocvec(&bodies).expect("the bodies serialise"));
-            if !loose.is_empty() {
-                b.extend(postcard::to_allocvec(&loose).expect("the loose stacks serialise"));
+            if flag {
+                b.extend(postcard::to_allocvec(&more).expect("the loose stacks serialise"));
             }
         }
         if let Some(l) = &self.land {
@@ -513,9 +515,10 @@ impl Save {
                                                                                                                                         // the loose stacks (ADR 0340), flagged in `next`
                                                                                                                                         let land = if s.rigid.next & LOOSE_BIT != 0 {
                                                                                                                                             s.rigid.next &= !LOOSE_BIT;
-                                                                                                                                            match postcard::take_from_bytes::<Vec<(u32, engine::rigid::Loose)>>(land) {
-                                                                                                                                                Ok((l, land)) => {
+                                                                                                                                            match postcard::take_from_bytes::<(Vec<(u32, engine::rigid::Loose)>, Vec<u32>)>(land) {
+                                                                                                                                                Ok(((l, wet), land)) => {
                                                                                                                                                     s.rigid.set_loose(&l);
+                                                                                                                                                    s.rigid.set_wet(&wet);
                                                                                                                                                     land
                                                                                                                                                 }
                                                                                                                                                 Err(e) => {
