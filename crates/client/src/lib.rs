@@ -512,14 +512,14 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     }
     // run=impact (ADR 0230): a played run with no save that sets F10's big meteorite off at 4 s (time for a
     // `/goto luna` act to land and load), watched from the side, and watches it for 30 s (acts= and seconds= add to
-    // or change that); `destroyer=1` the planet destroyer (ADR 0337), watched 75 s: its 15 s coming in, its crater
+    // or change that); `destroyer=1` the planet destroyer (ADR 0337), watched 80 s: its 30 s coming in, its crater
     // forming and its dust going up
     if args.s("run", "") == "impact" {
         let destroyer = args.s("destroyer", "0") == "1";
         let acts = format!("4:playtest:{}", play::PLAYTEST.len() + destroyer as usize);
         let acts = args.0.get("acts").map_or(acts.clone(), |a| format!("{acts},{a}"));
         args.0.insert("acts".into(), acts);
-        for (k, v) in [("run", "play"), ("save", "0"), ("seconds", if destroyer { "75" } else { "30" })] {
+        for (k, v) in [("run", "play"), ("save", "0"), ("seconds", if destroyer { "80" } else { "30" })] {
             args.0.entry(k.into()).or_insert(v.into());
         }
         args.0.insert("run".into(), "play".into());

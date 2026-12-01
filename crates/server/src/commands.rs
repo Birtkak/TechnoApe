@@ -5,7 +5,7 @@ use super::*;
 pub const METEOR_S: f64 = 5.0;
 /// Seconds the planet destroyer is seen coming (ADR 0337): time for its dig on a worker (some 8 s on the 4 km
 /// planet) and to watch it.
-pub const DESTROYER_S: f64 = 15.0;
+pub const DESTROYER_S: f64 = 30.0;
 /// A forming crater's edits applied a tick (ADR 0337): the planet destroyer's 7 million in some 6 s, about as long
 /// as a crater that size takes to open and its blanket to land.
 pub const FORM_EDITS: usize = 60_000;

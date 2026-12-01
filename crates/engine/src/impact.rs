@@ -11,7 +11,7 @@
 //! vapour, and a gassed carbonate's lime, is fine dust (`Crater::dust`) the server lofts into the air grid.
 //! shortcut: a plant or other non-solid block in the bowl is blown away uncounted.
 use crate::blocks::{AIR, BLOCKS};
-use crate::world::{fold, Block, World};
+use crate::world::{fold, Block, World, CS};
 use glam::{DVec3, IVec3};
 use rayon::prelude::*;
 use std::collections::HashSet;
@@ -32,11 +32,12 @@ pub const IMPACTOR: &str = "iron-nickel";
 const IMPACTOR_RHO: f64 = 7800.0;
 const GROUND_RHO: f64 = crate::rigid::BLOCK_KG;
 /// Craters this wide or less are dug on the server's tick as the meteorite strikes; a wider one on a worker while
-/// it comes in (ADR 0337: the planet destroyer's 610 m dig on the 8 km planet takes some 11 s on every core), its edits applied a share a tick.
+/// it comes in (ADR 0337: the planet destroyer's 500 m dig on the 8 km map takes some 15 s on every core), its edits applied a share a tick.
 pub const ONE_TICK: f64 = 40.0;
 /// The largest crater dug (m across): a bound on what a strike can ask of the server's memory (the planet
-/// destroyer's on the 8 km planet, about 640 m: some 40 million edits).
-pub const MAX_DIAMETER: f64 = 640.0;
+/// destroyer's on the 8 km planet would be 610 m: 42 million edits dug in 26 s on its map, longer than it is seen
+/// coming; 500 m is some 23 million, ADR 0337).
+pub const MAX_DIAMETER: f64 = 500.0;
 /// The planet destroyer (ADR 0337): the impactor that ended the dinosaurs, scaled to the body it strikes. About 10
 /// km across against Earth's 6371 km radius, at 20 km/s, some 60 degrees up (Collins et al. 2020).
 pub fn destroyer(radius: f64) -> Strike {
@@ -229,6 +230,14 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
         let h = q.dot(up);
         (h, (q - up * h).length())
     };
+    // a column's height tile built before its cells are read: without one a baked planet works out the column's
+    // height, ground, rock and plants again for every cell (the 610 m dig on the 8 km map took 98 s; ADR 0337)
+    let warm = |cols: &mut dyn Iterator<Item = (u8, i32, i32)>| {
+        let tiles: HashSet<(u8, i32, i32)> = cols.map(|(f, i, j)| (f, i.div_euclid(CS), j.div_euclid(CS))).collect();
+        tiles.into_par_iter().for_each(|(f, x, y)| {
+            body.tile(f, 0, x, y);
+        });
+    };
     // columns are 0.7 to 1 m wide (ADR 0033)
     let reach = |r: f64| (r / 0.6).ceil() as i32 + 2;
     // the ground dug (cell, block, height over the hit, distance from the axis), and what stood over it, a column
@@ -239,6 +248,7 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
     let k = reach(radius);
     let mut seen = HashSet::new();
     let bowl_cols: Vec<(u8, i32, i32)> = (-k..=k).flat_map(|di| (-k..=k).map(move |dj| (di, dj))).map(|(di, dj)| column(di, dj)).filter(|c| seen.insert(*c)).collect();
+    warm(&mut bowl_cols.iter().copied());
     let per: Vec<_> = bowl_cols
         .par_iter()
         .map(|&(face, i, j)| {
@@ -391,6 +401,7 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
     // where each column's share starts in what lay and what stood, so the columns are built on every core
     let starts = |n: &[usize]| n.iter().scan(0, |a, &x| { let s = *a; *a += x; Some(s) }).collect::<Vec<usize>>();
     let (from_lay, from_under) = (starts(&on_ground), starts(&buried));
+    warm(&mut cols.iter().map(|c| c.0));
     let per: Vec<(Vec<(Block, u16)>, usize)> = cols.par_iter().enumerate().map(|(c, &((face, i, j), _))| {
         let mut edits = Vec::new();
         // what stood here is flattened and lies under the blanket, with the bowl's trees allotted here, then the
@@ -713,7 +724,9 @@ mod probe {
     #[test]
     #[ignore]
     fn destroyer_dig_cost() {
-        let w = World::new(std::env::var("PLANET").ok().and_then(|p| p.parse().ok()).unwrap_or(6144), 32, 1);
+        let n = std::env::var("PLANET").ok().and_then(|p| p.parse().ok()).unwrap_or(6144);
+        // (BAKED=1: the baked map of seed 1337, as the game plays; its bake kept under crates/engine/saves/bakes)
+        let w = if std::env::var("BAKED").is_ok() { World::baked(n, crate::bodies::moon_columns(n), 1337) } else { World::new(n, 32, 1) };
         let d = DVec3::new(0.3, 0.5, 0.8).normalize();
         let top = w.air_over_ground(0, d);
         let hit = Block { pos: top.pos - IVec3::Z, ..top };

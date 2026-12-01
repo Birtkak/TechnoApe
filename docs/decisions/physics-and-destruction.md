@@ -142,20 +142,21 @@ a planet destroyer added: the impactor that ended most life on Earth at the same
 game's most extreme moments, with so much dust in the air that it reflects sunlight (that part is ADR 0338).
 - **The destroyer** (`impact::destroyer(radius)`, `/meteor [ahead] destroyer`, F10's row 15, `run=impact destroyer=1`):
   10 km across against Earth's 6371 km radius, scaled to the body struck, of iron-nickel, at 20 km/s, 60 degrees up,
-  seen coming for `DESTROYER_S` (15 s), watched from 1.5 km off its path and 600 m up. On the 4 km planet 6.7 m and a
-  355 m crater (7.2 million edits), on the 8 km one 13.3 m and 610 m (35 million). `/meteor`'s own sizes stay 0.3-6 m.
-- **Limits**: a crater is at most `MAX_DIAMETER` (640 m, some 40 million edits: a bound on the server's memory); the
+  seen coming for `DESTROYER_S` (30 s), watched from 1.5 km off its path and 600 m up. On the 4 km planet 6.7 m and a
+  355 m crater (7.2 million edits), on the 8 km one 13.3 m and the largest crater, 500 m (some 23 million). `/meteor`'s own sizes stay 0.3-6 m.
+- **Limits**: a crater is at most `MAX_DIAMETER` (500 m: the 8 km planet's 610 m was 42 million edits, dug in 26 s on its map, longer than its flight); the
   near gas takes at most `NEAR_KG` (500 kg) of each impact's steam and of its gas, nearest first (two tonnes of a
   lake's steam filled its 20,000 cells), the rest of the steam to the air grid with the dust (ADR 0338), all the CO2
   to the body's whole air (ADR 0335).
 - **Costs**: what stands over the bowl and the blanket is walked up from the ground only until 4 open cells in a row
   (a crown over its trunk is reached, the empty sky is not: the 355 m dig 180 s -> 7.8 s); the columns are dug on every
   core (rayon, each column once), the sorts parallel with each cell's distance worked out once: the 610 m dig with its
-  order 11.3 s on the play build (it was 220 s, a stalled server, in the first film). A crater over `ONE_TICK` (40 m)
+  order 11.3 s on the play build on the noise land, but 98 s on the baked map, where every cell worked out its
+  column again: its height tiles are built first (26 s; the rest is the cells' tile lookups, each under the cache's lock). A crater over `ONE_TICK` (40 m)
   is dug on a worker from `World::view_near` (the ground within twice its width) while the meteorite comes in; the
   strike waits for it on its own tick (it is done well before). Its edits are then applied `FORM_EDITS` (60,000) a tick, the
   bowl from its middle out, then the blanket from the rim out, its ejecta thrown once the bowl is open; when all are in,
-  its heat, gas, dust and melt (`formed`). The 610 m crater forms over some 30 s.
+  its heat, gas, dust and melt (`formed`). The 500 m crater forms over some 20 s.
 - **Vaporised**: the shock's decay exponent is by the impact speed (Pierazzo et al. 1997: n = -1.84 + 2.61 log10 v
   km/s, 1.5 to 3); rock past 100 GPa is vaporised (`Crater::vaporised`), and the impactor itself past 200 GPa (none
   of it laid in the floor); both, and a carbonate's lime, are dust (`Crater::dust`, kg), lofted with the steam the near
@@ -163,15 +164,15 @@ game's most extreme moments, with so much dust in the air that it reflects sunli
   Counted: dug = laid + thrown + gassed + vaporised.
 - The boil scans only the columns with water, stored or generated (the bowl's cells were 6.3 ms of the playtest's strike).
 - The small row (60 m ahead, from 25 m up) is gone; `run=impact` is the big meteorite at 4 s for 30 s, the destroyer's
-  75 s (strike at 19 s, formed by about 50 s).
+  80 s (strike at 34 s, formed by about 55 s).
 Open: the clients take each forming tick's 60,000 edits as they come (not measured apart); the dust's look is 0338's;
 a pending meteorite and a forming crater are not saved.
 Review (2026-12-01): a worker's dig is named by its cell and its strike tick (two meteorites on one cell took each
-other's); the strike waits for it on its own tick, so a replay strikes on the same tick (a dig later than its 15 s
+other's); the strike waits for it on its own tick, so a replay strikes on the same tick (a dig later than its 30 s
 flight stalls that tick, said in chat); a dig that panics is a meteorite burnt up, said in chat, not a server down;
 the worker digs on a rayon pool of its own, two cores left for the air, tiles and meshing; walking down, a cell above
 `clear` or outside the rim is passed, not an end (a cliff's foot in the bowl was left as a pillar). Still open: the
-edits come from a copy of the ground at the command and are written over what was changed in the 15 s after (a
+edits come from a copy of the ground at the command and are written over what was changed in the 30 s after (a
 creative tool); a forming crater and the dust not yet laid are lost in a save; 60,000 edits a tick are some 1.2 MB a
 tick to each client.
 
