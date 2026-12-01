@@ -246,7 +246,7 @@ rows = ["flames", "embers", "smoke"]
 # every face of it and over its top, as a thing on the block, not a block of its own; played on the cell itself
 [[effect]]
 name = "flames on a block"
-rate = 180
+rate = 140
 start = "faces"
 speed = [0.0, 0.15]
 up = 0.5

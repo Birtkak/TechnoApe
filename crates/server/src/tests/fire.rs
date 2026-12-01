@@ -271,6 +271,8 @@ fn an_ape_beside_a_campfire_in_freezing_air_stops_losing_heat() {
     }
     let at = Block { pos: under.pos + IVec3::new(1, 0, 1), ..under };
     s.world.set_block(at, BLOCKS.id("campfire"));
+    // (the felt temperature worked out again over the pad, not the land before it)
+    wait(&mut s, 1.0);
     let felt = |s: &Server| s.clients[0].felt.expect("worked out within AIR_EVERY ticks");
     let rate = |s: &Server| s.clients[0].core.rate(felt(s), 0.0);
     let cold = felt(&s);
