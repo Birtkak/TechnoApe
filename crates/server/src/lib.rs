@@ -534,6 +534,10 @@ pub struct Server {
     /// Gas to let into the near gas at its next step (ADR 0332: a meteorite's steam and CO2, the steam of fluid boiled
     /// off): (cell, `gas::SPECIES`, kg, K).
     gas_due: Vec<(Block, usize, f64, f64)>,
+    /// Big craters dug on workers while their meteorite comes in, by the cell it strikes (ADR 0333).
+    digs: Vec<(Block, std::thread::JoinHandle<engine::impact::Crater>)>,
+    /// The craters forming, their edits put in a share a tick (`form`, ADR 0333).
+    forming: Vec<commands::Forming>,
     /// The cells burning (fire that spreads, ADR 0286; their blocks kept, what catches or goes out told as a
     /// furnace's fire is, `fires_changed`).
     burning: engine::fire::Fires,

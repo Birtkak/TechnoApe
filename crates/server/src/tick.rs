@@ -512,8 +512,10 @@ impl Server {
         let due: Vec<_> = self.meteors.iter().filter(|m| m.3 <= self.tick).cloned().collect();
         self.meteors.retain(|m| m.3 > self.tick);
         for (hit, dir, s, _) in due {
-            self.meteor_strike(hit, dir, &s, &mut changed);
+            self.meteor_strike(hit, dir, &s);
         }
+        // and the craters forming put this tick's share of their edits in (ADR 0333)
+        self.form(&mut changed);
         // rigid bodies (ADR 0226): they move, and debris at rest goes back into the grid as this tick's edits, so the
         // falls below wake over it
         // (out of the world while they step: they read its ground)

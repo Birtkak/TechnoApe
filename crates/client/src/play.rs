@@ -28,12 +28,16 @@ pub(crate) const PLAYTEST: &[(&str, sights::Event)] = {
     ]
 };
 
-/// The playtest menu's row after the sky's sights (ADR 0230): a meteorite 60 m ahead, watched
-/// from 25 m up (`acts="1:playtest:14"`, `run=impact`).
-pub(crate) const METEOR_ROW: &str = "Meteorite: strikes 60 m ahead in 5 s";
-/// The row after it (bugs/2026-11-29_15-27-54: "I cannot even see it arrive on the moon"): the largest the server
-/// makes, slower, watched from the side of its path, so it is seen crossing the sky to its strike.
+/// The playtest menu's row after the sky's sights (bugs/2026-11-29_15-27-54: "I cannot even see it arrive on the
+/// moon"; the small one 60 m ahead gone, ADR 0333): the largest `/meteor` makes, slower, watched from the side of its
+/// path, so it is seen crossing the sky to its strike (`acts="4:playtest:14"`, `run=impact`).
 pub(crate) const BIG_METEOR_ROW: &str = "Big meteorite: watched from 300 m off its path";
+/// The row after it (ADR 0333): the planet destroyer, the dinosaurs' impactor at this body's size (`/meteor ahead
+/// destroyer`), watched from five times as far (`run=impact destroyer=1`).
+pub(crate) const DESTROYER_ROW: &str = "Planet destroyer: the dinosaurs' impactor";
+/// How much further than the big meteorite's the planet destroyer is watched from (`side_view`): 1.5 km off its
+/// path, 600 m over its strike, out of its blast and its crater's blanket (some 550 m on the 4 km planet).
+const DESTROYER_FAR: f64 = 5.0;
 /// The big one: size m, speed m/s, degrees over the ground (the server's `/meteor` ranges: 0.3-6, 100-20000, 10-90).
 pub(crate) const BIG_METEOR: (f64, f64, f64) = (6.0, 400.0, 20.0);
 
@@ -1276,10 +1280,10 @@ impl App {
     /// player stood where it is seen and turned to it, and a line saying what and when. Nothing is posed by hand.
     pub(crate) fn playtest(&mut self, k: usize) {
         if k == PLAYTEST.len() {
-            return self.meteor_row();
+            return self.big_meteor_row(false);
         }
         if k == PLAYTEST.len() + 1 {
-            return self.big_meteor_row();
+            return self.big_meteor_row(true);
         }
         if let Some(&(_, cmd)) = COMMAND_ROWS.get(k.wrapping_sub(PLAYTEST.len() + 2)) {
             return self.link.send(ToServer::Chat(cmd.into()));
@@ -1348,23 +1352,6 @@ impl App {
         self.note(line);
     }
 
-    /// F10's meteorite (ADR 0230): a survival player watches as a spectator, 25 m up and looking nearly level,
-    /// so the ground 60 m ahead where the server's `/meteor ahead` strikes (23 degrees down) and the meteorite coming
-    /// in at 30 degrees from beyond it are both in a 70 degree view.
-    pub(crate) fn meteor_row(&mut self) {
-        if self.dead.is_some() {
-            return self.note(format!("{METEOR_ROW}: you are dead, respawn first"));
-        }
-        if !self.creative && !self.spectator {
-            self.link.send(ToServer::Chat("/playmode spectator".into()));
-        }
-        let up = phys::up(&self.world, self.me.pos);
-        self.link.send(ToServer::Move { pos: (self.me.pos + up * 25.0).to_array(), fwd: self.me.fwd.as_vec3().to_array(), pitch: 0.0 });
-        self.sight_pitch = Some(((-2.0f64).to_radians(), Instant::now()));
-        self.link.send(ToServer::Chat("/meteor ahead".into()));
-        self.flying |= self.creative;
-    }
-
     /// The dev telescope up or down (docs/design/telescope.md): a spectator's, or creative's while flying (the stream
     /// follows the drawing eye, so ground under a walking player could go); up, the point zoomed on is the open cell
     /// before the land the middle of the view meets within `SCOPE_AIM`, so the deepest zoom ends in the air before
@@ -1408,23 +1395,27 @@ impl App {
     /// is (the strike 60 m ahead, as the server finds it), then the player stood 300 m to the side of its path as a
     /// spectator, turned to see the strike and the path's last seconds (`side_view`), so it crosses the sky to the
     /// ground and is not a dot flying straight at the eye. The server tells a fireball that far (`ERUPT_SEEN`).
-    pub(crate) fn big_meteor_row(&mut self) {
+    /// `destroyer`: the planet destroyer instead (ADR 0333), watched `DESTROYER_FAR` times as far.
+    pub(crate) fn big_meteor_row(&mut self, destroyer: bool) {
+        let row = if destroyer { DESTROYER_ROW } else { BIG_METEOR_ROW };
         if self.dead.is_some() {
-            return self.note(format!("{BIG_METEOR_ROW}: you are dead, respawn first"));
+            return self.note(format!("{row}: you are dead, respawn first"));
         }
         // where the server's `ahead` strikes: the ground 60 m before the player, looked for from 100 m over it
         let w = &self.world;
         let up = phys::up(w, self.me.pos);
         let flat = phys::tangent(self.me.fwd, up, self.me.fwd);
         let Some((hit, _)) = edit::aim(w, self.me.pos + flat * 60.0 + up * 100.0, -up, 400.0) else {
-            return self.note(format!("{BIG_METEOR_ROW}: no ground 60 m ahead"));
+            return self.note(format!("{row}: no ground 60 m ahead"));
         };
         let t = w.block_centre(hit);
-        let (eye, at) = side_view(t, phys::up(w, t), flat, BIG_METEOR);
+        let far = if destroyer { DESTROYER_FAR } else { 1.0 };
+        let angle = if destroyer { engine::impact::destroyer(1.0).angle } else { BIG_METEOR.2 };
+        let (eye, at) = side_view(t, phys::up(w, t), flat, angle, far);
         // 120 m over the strike's level, which on a small body's curve sees down onto it (40 m over the
         // ground there hid it behind Luna's); a hill there that stands higher lifts it to 40 m over the hill
         let up_e = phys::up(w, eye);
-        let eye = match edit::aim(w, eye + up_e * 300.0, -up_e, 600.0) {
+        let eye = match edit::aim(w, eye + up_e * 300.0 * far, -up_e, 600.0 * far) {
             Some((g, _)) if (w.block_centre(g) + up_e * 40.0 - eye).dot(up_e) > 0.0 => w.block_centre(g) + up_e * 40.0,
             _ => eye,
         };
@@ -1433,7 +1424,7 @@ impl App {
             self.link.send(ToServer::Chat("/playmode spectator".into()));
         }
         let (size, speed, angle) = BIG_METEOR;
-        self.link.send(ToServer::Chat(format!("/meteor ahead {size} {speed} {angle}")));
+        self.link.send(ToServer::Chat(if destroyer { "/meteor ahead destroyer".into() } else { format!("/meteor ahead {size} {speed} {angle}") }));
         let feet = eye - up_e * phys::EYE;
         self.link.send(ToServer::Move { pos: feet.to_array(), fwd: look.as_vec3().to_array(), pitch: 0.0 });
         self.sight_pitch = Some((look.dot(up_e).clamp(-1.0, 1.0).asin(), Instant::now()));
@@ -3076,15 +3067,15 @@ mod complete_tests {
 }
 
 /// Where to watch a meteorite from the side (F10's big one): it strikes `t` (the ground's `up` there) coming in
-/// along `flat`, `(size, speed, angle)` as `/meteor` takes them, from beyond the strike as the server sends it. The
+/// along `flat` at `angle` degrees up, as `/meteor` takes it, from beyond the strike as the server sends it. The
 /// eye is 300 m to the side of its path and 120 m over the strike (looking down on it, well inside Luna's horizon); the point it looks at (returned) lies 200 m back
-/// up the path, so the strike and the path's last seconds are in view.
-pub(crate) fn side_view(t: DVec3, up: DVec3, flat: DVec3, (_, _, angle): (f64, f64, f64)) -> (DVec3, DVec3) {
+/// up the path, so the strike and the path's last seconds are in view. `far` times all three (the planet destroyer's).
+pub(crate) fn side_view(t: DVec3, up: DVec3, flat: DVec3, angle: f64, far: f64) -> (DVec3, DVec3) {
     let a = angle.to_radians();
     // (as the server's `/meteor`: `dir` the way it flies, down and towards the player)
     let dir = (-up * a.sin() - flat * a.cos()).normalize();
     let side = up.cross(flat).normalize();
-    (t + side * 300.0 + up * 120.0, t - dir * 200.0)
+    (t + (side * 300.0 + up * 120.0) * far, t - dir * 200.0 * far)
 }
 
 #[cfg(test)]
@@ -3100,7 +3091,7 @@ mod meteor_tests {
         let (t, up, flat) = (DVec3::new(0.0, 0.0, 1200.0), DVec3::Z, DVec3::X);
         let (size, speed, angle) = BIG_METEOR;
         assert!(size >= 6.0, "the biggest the server makes");
-        let (eye, at) = side_view(t, up, flat, BIG_METEOR);
+        let (eye, at) = side_view(t, up, flat, angle, 1.0);
         let look = (at - eye).normalize();
         let a = angle.to_radians();
         let dir = (-up * a.sin() - flat * a.cos()).normalize();
@@ -3119,6 +3110,19 @@ mod meteor_tests {
         let across = (before - eye).normalize().dot((t - eye).normalize()).acos().to_degrees();
         assert!(across > 40.0, "its last 2 s cross only {across:.0} degrees of the view");
         assert!((eye - t).length() > 300.0, "watched from outside its crater");
+    }
+
+    /// ADR 0333: the planet destroyer on the 4 km planet is watched from outside its blast (2 crater radii) and its
+    /// blanket (3), the strike in view.
+    #[test]
+    fn the_planet_destroyer_is_watched_from_outside_its_blast() {
+        let (t, up, flat) = (DVec3::new(0.0, 0.0, 4245.0), DVec3::Z, DVec3::X);
+        let s = engine::impact::destroyer(4245.0);
+        let r = engine::impact::diameter(&s, 19.6) / 2.0;
+        let (eye, at) = side_view(t, up, flat, s.angle, DESTROYER_FAR);
+        assert!((eye - t).length() > 3.0 * r, "{:.0} m off a crater of radius {r:.0}", (eye - t).length());
+        let look = (at - eye).normalize();
+        assert!((t - eye).normalize().dot(look) > 0.8, "the strike within 37 degrees of the view's middle");
     }
 }
 

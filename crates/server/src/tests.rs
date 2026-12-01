@@ -6503,7 +6503,7 @@ fn a_meteorite_kills_what_stands_in_its_blast_and_leaves_its_crater_hot() {
     assert!(events.iter().any(|e| matches!(e, Event::Killed { id, .. } if *id == near)), "its death not told");
     assert!(s.herds.find(far).is_some(), "a deer 200 m off died");
     let near_hit = |dx: i32, dy: i32, dz: i32| s.world.block_centre(Block { pos: hit.pos + glam::IVec3::new(dx, dy, dz), ..hit });
-    let cells: Vec<DVec3> = (-10..=10).flat_map(|x| (-10..=10).flat_map(move |y| (-8..=4).map(move |z| (x, y, z)))).map(|(x, y, z)| near_hit(x, y, z)).collect();
+    let cells: Vec<DVec3> = (-10..=10).flat_map(|x| (-10..=10).flat_map(move |y| (-16..=4).map(move |z| (x, y, z)))).map(|(x, y, z)| near_hit(x, y, z)).collect();
     let hot = cells.iter().filter(|&&p| s.world.fluid_at(p) == lava).count();
     assert!(hot >= 10, "{hot} cells of melt in the crater's floor: {struck}");
 }
@@ -6534,8 +6534,8 @@ fn a_meteorite_boils_a_pond_into_the_air() {
     }
     let ledger = s.water_ledger();
     let d = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
-    let mut changed = Vec::new();
-    s.meteor_strike(hit, -d, &engine::impact::DEFAULT, &mut changed);
+    s.meteor_strike(hit, -d, &engine::impact::DEFAULT);
+    s.tick();
     let steam = s.world.water.vapour.get(&engine::fluids::WATER).copied().unwrap_or(0);
     // the pond's share of the default strike's heat (about 4 GJ, the pond a few % of the bowl) boils some of it
     assert!(steam > 0 && steam < 2 * U, "{} m³ of the pond's 50 boiled", steam as f64 / U as f64);
@@ -6544,6 +6544,44 @@ fn a_meteorite_boils_a_pond_into_the_air() {
     let h2o = s.gas.made[engine::gas::H2O] as f64 / engine::gas::MU_PER_KG as f64;
     assert!((h2o - steam as f64 / U as f64 * 1000.0).abs() < 1.0, "{h2o} kg of steam in the air for {steam} units");
     assert!(s.gas.closes());
+}
+
+/// ADR 0333: a crater too wide to dig in a tick is dug on a worker while its meteorite comes in, and forms over
+/// ticks, `FORM_EDITS` a tick, the bowl first: every edit of its dig is in the world when it is told.
+#[test]
+fn a_wide_crater_is_dug_on_a_worker_and_forms_over_ticks() {
+    let (tx, rx) = channel();
+    let mut s = Server::new(2048, 32, 1, rx);
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    let (pole, _) = on_land(&s);
+    c.send(ToServer::Hello { name: "a".into() });
+    c.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    c.send(ToServer::Chat("/playmode creative".into()));
+    c.send(ToServer::Chat("/meteor ahead 6 3000 60".into()));
+    s.tick();
+    assert_eq!((s.digs.len(), s.meteors.len()), (1, 1), "dug on a worker: {:?}", drain(&c));
+    while !s.meteors.is_empty() {
+        s.tick();
+    }
+    assert_eq!((s.digs.len(), s.forming.len()), (0, 1), "struck and forming");
+    let f = &s.forming[0];
+    let (all, ticks) = (f.c.edits.clone(), f.c.edits.len().div_ceil(crate::commands::FORM_EDITS));
+    assert!(ticks >= 3 && f.next == crate::commands::FORM_EDITS, "{} edits, {} in", all.len(), f.next);
+    for _ in 1..ticks {
+        assert_eq!(s.forming.len(), 1);
+        s.tick();
+    }
+    assert!(s.forming.is_empty(), "formed in {ticks} ticks");
+    let mut last = FxMap::default();
+    for &(b, m) in &all {
+        last.insert(b, m);
+    }
+    let off = last.iter().filter(|(b, m)| s.world.block(**b) != **m).count();
+    assert!(off * 1000 < all.len(), "{off} of {} cells not as dug", all.len());
+    let said: Vec<String> = drain(&c).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+    assert!(said.iter().any(|t| t.starts_with("meteorite struck")), "{said:?}");
 }
 
 /// bugs/2026-11-29_15-27-54 ("I cannot even see it arrive on the moon"): a meteorite's fireball and its impact are
