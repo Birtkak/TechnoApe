@@ -13,7 +13,7 @@ pub const OUT: usize = 3;
 /// The second input, beside the first (ADR 0142): last, so the first four keep their numbers on
 /// the wire and in recordings.
 pub const IN2: usize = 4;
-/// A fire's crucible (ADR 0323): in a campfire, the metals' melts and the casts are worked, and only they.
+/// A fire's crucible (ADR 0324): in a campfire, the metals' melts and the casts are worked, and only they.
 pub const CRUCIBLE: usize = 5;
 pub const SLOTS: usize = 6;
 /// The air's heat (C), what a furnace with no fire falls back to. shortcut: one number, not the weather's air
@@ -31,7 +31,7 @@ pub struct Furnace {
     /// Seconds the current work has had at its heat, and that work's name (a change of it starts again).
     pub work: f32,
     pub doing: Option<String>,
-    /// The cast once chosen in the window. Unread since ADR 0322 (the mould in its slot is the shape); kept so
+    /// The cast once chosen in the window. Unread since ADR 0323 (the mould in its slot is the shape); kept so
     /// saves and the wire keep their layout.
     pub choice: Option<String>,
 }
@@ -55,20 +55,20 @@ impl Furnace {
         self
     }
 
-    /// A crucible sits in its crucible slot, and `f` takes one (ADR 0323).
+    /// A crucible sits in its crucible slot, and `f` takes one (ADR 0324).
     pub fn crucible(&self, f: &FurnaceDef) -> bool {
         f.crucible.is_some_and(|(c, _)| self.slots.get(CRUCIBLE).copied().flatten().is_some_and(|s| s.item == c))
     }
 
-    /// The heat its fire is held to: `f`'s top, or its crucible's while a crucible is in it (ADR 0323).
+    /// The heat its fire is held to: `f`'s top, or its crucible's while a crucible is in it (ADR 0324).
     pub fn top(&self, f: &FurnaceDef) -> f32 {
         if self.crucible(f) { f.crucible.unwrap().1 } else { f.top }
     }
 
     /// The work its slots hold now, whatever the heat: of the works `f` reaches (a crucible's only with one in
-    /// it, and then no other: ADR 0323), its inputs there (enough of
+    /// it, and then no other: ADR 0324), its inputs there (enough of
     /// them: a work `with` a second input one in each input slot, either order; any other in one input slot with
-    /// the other empty), for a cast its mould there (ADR 0322: the mould is the shape), and room for the output.
+    /// the other empty), for a cast its mould there (ADR 0323: the mould is the shape), and room for the output.
     pub fn wants<'a>(&self, f: &FurnaceDef, r: &'a Recipes) -> Option<&'a Work> {
         let (a, b) = (self.slots[IN], self.slots[IN2]);
         let has = |s: Slot, (item, n): (u16, u16)| s.is_some_and(|s| s.item == item && s.n >= n);
@@ -303,7 +303,7 @@ mod tests {
         assert_eq!(led, [(id("stick"), -4), (id("oak log"), -1), (coal, 2)].into_iter().collect::<Ledger>());
         let (char, log, lump) = (RECIPES.fuel(coal).expect("charcoal burns"), RECIPES.fuel(id("oak log")).unwrap(), RECIPES.fuel(id("coal lump")).unwrap());
         assert!(char.heat >= 1400.0 && char.heat > lump.heat && log.heat < 1400.0, "{} {} {}", char.heat, lump.heat, log.heat);
-        // not in a crucible (ADR 0323: it works only the metals)
+        // not in a crucible (ADR 0324: it works only the metals)
         let mut k = holding(&[(IN, "pine log", 1), (FUEL, "oak log", 1)]);
         run(&mut k, 30.0, &mut Ledger::new());
         assert_eq!(k.slots[OUT], None, "{k:?}");
@@ -315,7 +315,7 @@ mod tests {
         assert!(f.wants(crucible(), &RECIPES).is_none() && f.slots.len() == SLOTS);
     }
 
-    /// The fire a crucible goes in (ADR 0323): the campfire.
+    /// The fire a crucible goes in (ADR 0324): the campfire.
     fn crucible() -> &'static FurnaceDef {
         RECIPES.furnace(crate::blocks::BLOCKS.id("campfire")).expect("the campfire is a furnace")
     }
@@ -478,7 +478,7 @@ mod tests {
         }
     }
 
-    /// ADR 0322: the pick head's mould casts bronze from bronze ingots and copper from copper, with nothing chosen.
+    /// ADR 0323: the pick head's mould casts bronze from bronze ingots and copper from copper, with nothing chosen.
     #[test]
     fn a_bronze_cast_is_the_moulds_shape_and_the_metal_picks_the_row() {
         assert_eq!(RECIPES.casts(crucible_top()).count(), 13);
@@ -494,7 +494,7 @@ mod tests {
         assert_eq!((w.input, w.heat, w.mould), ((id("bronze ingot"), 3), 950.0, Some(id("hammer head mould"))));
     }
 
-    /// ADR 0322: a raw mould in a campfire's In fires into its mould, a raw one a fired one, the ledger exact.
+    /// ADR 0323: a raw mould in a campfire's In fires into its mould, a raw one a fired one, the ledger exact.
     #[test]
     fn a_raw_mould_fires_into_its_mould_at_a_campfire() {
         let fire = RECIPES.furnace(crate::blocks::BLOCKS.id("campfire")).unwrap();
@@ -587,7 +587,7 @@ mod tests {
         assert!(ingots.slots[IN] == Some(Stack::new(id("copper ingot"), 2)) && ingots.slots[OUT].is_none());
     }
 
-    /// ADR 0323: a campfire melts the metals and casts only with a crucible in its crucible slot, which holds its
+    /// ADR 0324: a campfire melts the metals and casts only with a crucible in its crucible slot, which holds its
     /// fire to 1100 C, and then it works nothing else (meat does not cook in the pot); without one, no metal melts,
     /// tin's 232 C as little as copper's. The crucible is kept.
     #[test]
@@ -619,7 +619,7 @@ mod tests {
         assert!(b.slots[OUT].is_none(), "{b:?}");
     }
 
-    /// ADR 0323: a raw crucible fires into the crucible in a campfire, as a raw mould does.
+    /// ADR 0324: a raw crucible fires into the crucible in a campfire, as a raw mould does.
     #[test]
     fn a_raw_crucible_fires_into_a_crucible() {
         let mut f = holding(&[(IN, "raw crucible", 1), (FUEL, "oak log", 1)]);
@@ -632,7 +632,7 @@ mod tests {
     #[test]
     fn a_cast_is_its_moulds_shape_and_keeps_the_mould() {
         let (ingot, head, mould) = (id("copper ingot"), id("copper pick head"), id("pick head mould"));
-        // ADR 0322: one mould a shape, each copper cast its own
+        // ADR 0323: one mould a shape, each copper cast its own
         let casts: Vec<(&str, u16, &str)> = RECIPES.casts(crucible_top()).filter(|w| w.input.0 == ingot).map(|w| (ITEMS.name(w.out.0), w.input.1, ITEMS.name(w.mould.unwrap()))).collect();
         assert_eq!(casts, [("copper pick head", 2, "pick head mould"), ("copper axe head", 2, "axe head mould"), ("copper shovel head", 1, "shovel head mould"), ("copper knife blade", 1, "knife blade mould"), ("copper hammer head", 3, "hammer head mould"), ("copper saw blade", 2, "saw blade mould"), ("copper hoe head", 1, "hoe head mould")]);
         let mut led = std::collections::BTreeMap::new();

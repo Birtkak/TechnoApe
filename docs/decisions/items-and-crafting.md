@@ -407,7 +407,7 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
   nuggets and rubble smelt but the ore ledger never held that metal; one rubble gives one ingot (a crusher later should
   give more); the copper hammer head has no use; the air's heat is not the biome's.
 
-### A mould a shape; the bloomery drawn [0322, 2026-12-01]
+### A mould a shape; the bloomery drawn [0323, 2026-12-01]
 The developer's call: one clay mould a shape replaces the one clay mould and the cast chosen in the window. The
 mould in the Mould slot is the shape; the metal in an In slot picks that mould's row (copper or bronze). Seven moulds;
 clay laid out as the shape makes the raw one (`raw pick head mould`, ...), fired in a furnace's In (a `[[melt]]`,
@@ -433,7 +433,7 @@ corner); the client draws a box over 63 px (`vs_model`'s 6-bit corner) as tiles 
 its own frame. `MAX_BOXES` 64 a model stands.
 Replaces: 0141's clay mould (2 clay side by side) and its cast chosen in the window; 0142's casts offered by shape.
 
-### The crucible goes in the campfire [0323, 2026-12-01]
+### The crucible goes in the campfire [0324, 2026-12-01]
 The developer's call ("more like Vintage Story"): the crucible is no longer a furnace block of its own. Five clay at a
 workbench (`["C C", "CCC"]`) make a `raw crucible` (stack 4, its own model in wet clay), fired in a fire's In (a
 `[[melt]]`, 500 C, 30 s) into the `crucible`: the block's item, carried or placed; placed it only stands (no
@@ -789,4 +789,4 @@ and hard ore keep 16 (bugs/2026-11-30_20-03-54).
   by 0143.
 - 0141's four-slot furnace and cast row of copper only: amended by 0142 (five slots, casts by shape).
 - 0141's one clay mould (2 clay side by side) and the cast chosen in the window, 0142's casts offered once a shape:
-  a mould a shape, the mould the cast (0322).
+  a mould a shape, the mould the cast (0323).

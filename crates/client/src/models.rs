@@ -100,7 +100,7 @@ impl Loaded {
         let mut boxes = Vec::new();
         for (i, p) in model.parts.iter().enumerate() {
             for b in p.boxes.iter().filter(|_| paint.is_some()) {
-                // a box over `TILE` px a side drawn in tiles of it, each moved to its place (ADR 0322): the quad's
+                // a box over `TILE` px a side drawn in tiles of it, each moved to its place (ADR 0323): the quad's
                 // corner has 6 bits
                 let mut tiles: std::collections::BTreeMap<[u8; 3], Vec<[u32; 4]>> = Default::default();
                 for (q, c) in b.pixel_quads(paint.unwrap()) {
@@ -250,8 +250,10 @@ fn glow_strength(c: f32) -> f32 {
     1.0 / 3.0 + (2.0 - 1.0 / 3.0) * ((c - 300.0) / 1200.0).clamp(0.0, 1.0)
 }
 
-/// Where a tool is held, right and down of the eye (m); any other item at 0.42, 0.36.
-const TOOL_HOLD: (f64, f64) = (0.54, 0.48);
+/// Where a tool is held, right and down of the eye (m), and any other item; further out than before to clear the
+/// middle of the view (the developer, 2026-12-01: "a small bit more to the side")
+const TOOL_HOLD: (f64, f64) = (0.62, 0.48);
+const ITEM_HOLD: (f64, f64) = (0.50, 0.36);
 
 fn tool_turn(item: &str) -> Mat4 {
     let items = &engine::items::ITEMS;
@@ -1308,7 +1310,7 @@ impl Models {
                     let s = self.list[m].0.model.item.unwrap_or(engine::models::ITEM_M) as f64 * IN_HAND;
                     // a tool lower and further right, clear of the view (bugs/2026-11-30_18-41-07), at its size
                     let tool = engine::items::ITEMS.named(n).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some());
-                    let (side, low) = if tool { TOOL_HOLD } else { (0.42, 0.36) };
+                    let (side, low) = if tool { TOOL_HOLD } else { ITEM_HOLD };
                     let o = fwd * 0.8 + right * side - up * low - (right + up - fwd) * (s * 0.5);
                     let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
                     held = Some((m, inst[m].len()));
@@ -1341,7 +1343,7 @@ impl Models {
             let up = right.cross(fwd);
             let s = self.list[m].0.model.item.unwrap_or(engine::models::ITEM_M) as f64 * IN_HAND;
             let tool = engine::items::ITEMS.named(n).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some());
-            let (side, low) = if tool { TOOL_HOLD } else { (0.42, 0.36) };
+            let (side, low) = if tool { TOOL_HOLD } else { ITEM_HOLD };
             let o = fwd * 0.8 - right * side - up * low - (right + up - fwd) * (s * 0.5);
             let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
             inst[m].push((idle(m), t, (DMat4::from_mat3(cams[cf].1) * x).as_mat4() * tool_turn(n) * self.list[m].0.held(), cf as u32, 1.0));
@@ -1942,7 +1944,7 @@ voxels = \"a\"
         let right = fwd.cross(up).normalize();
         let up = right.cross(fwd);
         let s = 0.35 * IN_HAND;
-        let o = fwd * 0.8 + right * 0.42 - up * 0.36 - (right + up - fwd) * (s * 0.5);
+        let o = fwd * 0.8 + right * ITEM_HOLD.0 - up * ITEM_HOLD.1 - (right + up - fwd) * (s * 0.5);
         let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0)).as_mat4();
         let l = &m.list[0].0;
         let idle = l.model.clips.iter().find(|c| c.name == "idle").map(|c| c.name.as_str());

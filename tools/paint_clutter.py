@@ -498,7 +498,7 @@ def hole(seed):
 
 
 def crucible(raw=False):
-    """The crucible as an item and a block's model (ADR 0323, was a furnace of its own, ADR 0141): a round clay pot,
+    """The crucible as an item and a block's model (ADR 0324, was a furnace of its own, ADR 0141): a round clay pot,
     empty, carried, set down or set in a campfire; `raw` the same pot in wet clay, not yet fired. (2026-12-01, the
     developer: "make crucible look even better") six courses, a narrow foot, a full belly, a shoulder, a neck and a
     flared rim, eight-sided from three crossed boxes a course (the tops and bottoms of one course's boxes a quarter
@@ -521,7 +521,7 @@ def crucible(raw=False):
         return m.write("clay", "a round pot of wet clay, not yet fired", item=0.5)
     files = m.write("clay", "a round clay crucible with lugs and a lip, empty")
     path = OUT / "crucible.toml"
-    path.write_text(path.read_text(encoding="utf-8").replace("clutter, ADR 0082", "a block's model, ADR 0141, 0323"), encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8").replace("clutter, ADR 0082", "a block's model, ADR 0141, 0324"), encoding="utf-8")
     return files
 
 
@@ -811,7 +811,7 @@ def carried():
     return written + moulds()
 
 
-# The crucible's moulds (ADR 0322): one a shape, a fired clay slab 16 x 12 px whose top is hollowed to the head it
+# The crucible's moulds (ADR 0323): one a shape, a fired clay slab 16 x 12 px whose top is hollowed to the head it
 # casts; '#' the hollow, seen from above (x along the slab, rows along z).
 MOULDS = {
     "pick head": ["................", "................", "................", "....########....", "..###......###..", ".##....##....##.",
@@ -852,7 +852,7 @@ def wet(seed):
 
 
 def moulds():
-    """Each shape twice: raw (ADR 0322: wet clay, made at the grid) and fired at a fire (the mould itself)."""
+    """Each shape twice: raw (ADR 0323: wet clay, made at the grid) and fired at a fire (the mould itself)."""
     written = []
     for shape in MOULDS:
         m = Model(f"raw {shape} mould")

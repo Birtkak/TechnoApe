@@ -482,14 +482,14 @@ tool = "hammer"
 head = "bronze"
 leaves = "stick"
 
-# The raw crucible (ADR 0323): five clay at a workbench, fired at a fire into the crucible (the block's item).
+# The raw crucible (ADR 0324): five clay at a workbench, fired at a fire into the crucible (the block's item).
 [[item]]
 name = "raw crucible"
 stack = 4
 look = "clay"
 tip = ["A wet clay pot", "yellow: Fire it at a campfire to make a crucible"]
 
-# The crucible's moulds (ADR 0322, was one clay mould for every shape, ADR 0141): one a shape. Clay laid out as
+# The crucible's moulds (ADR 0323, was one clay mould for every shape, ADR 0141): one a shape. Clay laid out as
 # the shape makes the raw mould; fired at a fire (a melt at 500 C, a campfire will do) it is the mould. The mould
 # in the crucible's mould slot says what is cast; it lasts forever: a cast keeps it. A fired one weighs 1 kg.
 [[item]]

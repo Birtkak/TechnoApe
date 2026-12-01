@@ -164,7 +164,7 @@ pub(crate) fn thing_looked(b: Block, th: &engine::clutter::Thing) -> Looked {
     let row = &engine::clutter::CLUTTER[th.row];
     let item = row.item().map(|i| i.0);
     let how = if row.kind == engine::clutter::Kind::Plant { "cut" } else { "taken" };
-    let note = item.map_or(String::new(), |i| format!("{} {}, {how} by hand", row.count(th.h), engine::items::ITEMS.name(i)));
+    let note = item.map_or("broken by hand".into(), |i| format!("{} {}, {how} by hand", row.count(th.h), engine::items::ITEMS.name(i)));
     Looked { what: edit::Look::Block(b), name: row.name.clone(), note, item }
 }
 
@@ -750,7 +750,7 @@ impl App {
             "L" if self.aim_body.is_some() && !self.creative => self.body_held = true,
             "L" | "R" if self.aim_body.is_some() => {
                 let (id, _, hit, before) = self.aim_body.unwrap();
-                let (at, material) = if a == "L" { (hit, AIR) } else { (before, self.place_block().unwrap_or(AIR)) };
+                let (at, material) = if a == "L" { (hit, AIR) } else { (before, self.slot_block(self.slot).unwrap_or(AIR)) };
                 if a == "L" || material != AIR {
                     self.link.send(ToServer::Body { seq: self.pred.fresh(), id, at: at.to_array(), material });
                     self.swung(self.start.elapsed().as_secs_f64());
@@ -1998,9 +1998,10 @@ impl App {
     }
 
     /// Whether all that taking or cutting `th` gives fits in the slots (ADR 0082, ADR 0147): else a click
-    /// does what it does on the block behind.
+    /// does what it does on the block behind. A pick-up that gives nothing (fallen leaves) always fits.
     pub(crate) fn fits(&self, th: &engine::clutter::Thing) -> bool {
-        engine::clutter::CLUTTER[th.row].item().is_some_and(|(item, n)| {
+        let row = &engine::clutter::CLUTTER[th.row];
+        row.item().map_or(row.gives.is_none(), |(item, n)| {
             let mut slots = self.inv.clone();
             !engine::items::stacks(item, n as u32).any(|st| engine::items::give(&mut slots, st) > 0)
         })
@@ -2078,11 +2079,6 @@ impl App {
     }
 
     /// The block in hotbar slot `k` (ADR 0074): what its stack holds, when that is a block one can place.
-    /// The block a place puts: the hand's, else the offhand's (a torch beside a tool, ADR 0321).
-    pub(crate) fn place_block(&self) -> Option<u16> {
-        self.slot_block(self.slot).or_else(|| self.slot_block(engine::items::OFFHAND))
-    }
-
     pub(crate) fn slot_block(&self, k: usize) -> Option<u16> {
         self.inv.get(k).copied().flatten().map(|s| s.item).filter(|&m| m != AIR && BLOCKS.get(m).is_some())
     }
@@ -2213,7 +2209,7 @@ impl App {
         let m = if dig {
             AIR
         } else {
-            match self.place_block() {
+            match self.slot_block(self.slot) {
                 Some(m) => m,
                 None => return,
             }
@@ -2790,7 +2786,7 @@ impl App {
                 let pace = if self.me.on_ground { (self.me.vel.length() / 4.0).min(1.0) as f32 } else { 0.0 };
                 let [bx, by] = BOB.at(self.walked).map(|v| v * pace);
                 let (colour, side, pattern) = crate::gpu::shown(d, season);
-                let (x, y) = (lw - 250.0 + dx + bx, lh - 236.0 + dy + by);
+                let (x, y) = (lw - 226.0 + dx + bx, lh - 236.0 + dy + by);
                 // a block with a model of its name is held as the model (frame.rs, ADR 0047)
                 let pt = crate::gpu::painting(d);
                 if !self.models.has(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), x, y, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
@@ -2801,7 +2797,7 @@ impl App {
                 let [bx, by] = BOB.at(self.walked).map(|v| v * pace);
                 let (colour, side, pattern) = crate::gpu::shown(d, season);
                 let pt = crate::gpu::painting(d);
-                if !self.models.has(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), 74.0 - bx, lh - 236.0 + by, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
+                if !self.models.has(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), 50.0 - bx, lh - 236.0 + by, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
             }
         }
         if self.looking && !title {

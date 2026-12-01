@@ -170,7 +170,7 @@ grid = ["H", "S"]
 key = { H = "bronze hammer head", S = "stick" }
 out = ["bronze hammer", 1]
 
-# The crucible (ADR 0323): five clay as a pot, a floor and two walls, at a workbench; raw, it is fired at a fire
+# The crucible (ADR 0324): five clay as a pot, a floor and two walls, at a workbench; raw, it is fired at a fire
 # (a melt below) into the crucible, which goes in a campfire's crucible slot.
 [[recipe]]
 name = "raw crucible"
@@ -259,7 +259,7 @@ grid = ["PPP", "P P", "PPP"]
 key = { P = "planks" }
 out = ["chest", 1]
 
-# The crucible's moulds (ADR 0322): one a shape, of clay laid out as the shape, raw; fired at a fire (the melts
+# The crucible's moulds (ADR 0323): one a shape, of clay laid out as the shape, raw; fired at a fire (the melts
 # below) it is the mould, and the mould in the mould slot of a fire with a crucible says what is cast. A cast keeps it.
 # an arch of five, the pick's curve, at a workbench
 [[recipe]]
@@ -314,11 +314,11 @@ out = ["raw hoe head mould", 1]
 # heat rises `rise` and falls `fall` C a second (down to the air's 20 C with no fire). A furnace works every melt
 # and cast whose `heat` is at most its top; `open = true` (an open fire) burns its fuel with or without work and warms
 # who stands by it while it burns (ADR 0251). `crucible = [item, top]`: its crucible slot takes that item, and with
-# one in it the fire is held to that top and works only the crucible's melts and casts (ADR 0323). The blast
+# one in it the fire is held to that top and works only the crucible's melts and casts (ADR 0324). The blast
 # furnace (1600) is a row here later.
 
 # The cooking fire (ADR 0251): a wood fire in the open, 600 C at most, quick to heat and to cool. With a crucible in
-# it (ADR 0323, was a crucible block of its own, ADR 0141) the fire is banked round the pot to 1100 C: copper melts.
+# it (ADR 0324, was a crucible block of its own, ADR 0141) the fire is banked round the pot to 1100 C: copper melts.
 [[furnace]]
 block = "campfire"
 top = 600
@@ -389,9 +389,9 @@ seconds = 30
 heat = 1450
 
 # Melts: `in` = [item, n] in the input slot becomes `out` after `seconds` at `heat` (C) or more; no two melts
-# of one input. `crucible = true`: only in a crucible in a fire (ADR 0323: the metals), as every cast. Copper melts at 1085. shortcut: one ore rubble makes one ingot; a crusher later gives more.
+# of one input. `crucible = true`: only in a crucible in a fire (ADR 0324: the metals), as every cast. Copper melts at 1085. shortcut: one ore rubble makes one ingot; a crusher later gives more.
 # Cooking (ADR 0251): any furnace whose heat reaches it, the cooking fire first.
-# Firing the raw moulds (ADR 0322) and the raw crucible (ADR 0323): 500 C, so a campfire's 600 C will do.
+# Firing the raw moulds (ADR 0323) and the raw crucible (ADR 0324): 500 C, so a campfire's 600 C will do.
 [[melt]]
 name = "fire crucible"
 in = ["raw crucible", 1]
@@ -599,7 +599,7 @@ seconds = 12
 crucible = true
 
 # Casts: `in` in the input slot, the `mould` in the mould slot (kept: moulds last forever). The mould is the shape
-# (ADR 0322): the metal in the input slot picks the row of that mould. With no mould, the ingots stay.
+# (ADR 0323): the metal in the input slot picks the row of that mould. With no mould, the ingots stay.
 [[cast]]
 name = "cast pick head"
 in = ["copper ingot", 2]

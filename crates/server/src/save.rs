@@ -574,7 +574,7 @@ impl Save {
             })
             .collect::<Result<_, _>>()?;
         let Save { players, held, removed, .. } = &mut s;
-        // a 15's furnaces had four slots (the second input), a later one's five (until the crucible's slot, ADR 0323): appended, empty
+        // a 15's furnaces had four slots (the second input), a later one's five (until the crucible's slot, ADR 0324): appended, empty
         for f in held.furnaces.iter_mut().filter(|f| (4..engine::furnace::SLOTS).contains(&f.1.slots.len())) {
             f.1.slots.resize(engine::furnace::SLOTS, None);
         }

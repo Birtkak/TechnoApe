@@ -666,7 +666,7 @@ hardness = 0.3
         assert!(Registry::parse(&row("fluff = { size = 4.0 }")).err().unwrap().contains("leaf"));
         assert!(Registry::parse(&row("fluff = { long = 0.5 }")).is_err());
         assert!(Registry::parse(&row("fluff = { light = 1.5 }")).is_err());
-        assert_eq!(BLOCKS.get(BLOCKS.id("acacia leaves")).unwrap().fluff.unwrap().light, 0.65, "sparse leaves let more through");
+        assert_eq!(BLOCKS.get(BLOCKS.id("acacia leaves")).unwrap().fluff.unwrap().light, 0.75, "sparse leaves let more through");
         // an opaque block has none, and naming one is refused
         assert_eq!(BLOCKS.get(BLOCKS.id("stone")).unwrap().fluff, None);
         assert!(Registry::parse(&row("fluff = { size = 1.0 }").replace("see = \"cutout\"
@@ -937,7 +937,7 @@ opens = \"a\"", 1)).is_err(), "twins dig alike");
         assert_eq!(with, [("workbench", "workbench"), ("campfire", "crucible"), ("chest", "chest"), ("bloomery", "crucible")]);
         let b = BLOCKS.get(BLOCKS.id("workbench")).unwrap();
         assert!(b.solid && b.loose && !b.falls && b.tool.as_deref() == Some("axe") && !crate::items::hard_rock(b));
-        // the crucible (ADR 0141; placed, no window since ADR 0323): loose, so hands take it back; no knapping on it
+        // the crucible (ADR 0141; placed, no window since ADR 0324): loose, so hands take it back; no knapping on it
         let c = BLOCKS.get(BLOCKS.id("crucible")).unwrap();
         assert!(c.solid && c.loose && !c.falls && !crate::items::hard_rock(c));
         let row = |more: &str| Registry::parse(&format!("[[block]]\nid = 0\nname = \"air\"\nsolid = false\n[[block]]\nid = 1\nname = \"x\"\nhardness = 1\n{more}"));

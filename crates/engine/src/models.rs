@@ -12,7 +12,7 @@ pub const MAX_BOX: u32 = 32;
 /// painted at 16.
 pub const PIXEL: f32 = 1.0 / 32.0;
 /// A painted box is at most this many pixels a side (8 m): its pixels' grid is a `Quad`'s u8 corner. A painting has
-/// no limit (ADR 0322, the developer: big models, a drill of 5 x 5 x 5 blocks); the client draws a box over the
+/// no limit (ADR 0323, the developer: big models, a drill of 5 x 5 x 5 blocks); the client draws a box over the
 /// quad's 6 bits in tiles (`TILE`). A model holds at most `MAX_BOXES` boxes (ADR 0081, the design's first guess).
 pub const MAX_BOX_PX: u32 = 255;
 /// The side of a tile of a box's pixel grid the client draws as one: what `vs_model`'s 6-bit corner reaches.
@@ -674,7 +674,7 @@ impl Bx {
     /// Its painting as quads of one pixel each in a grid of its own pixels (corner at 0, before its turn; a plane's
     /// thin axis one pixel thick), each with its pixel's colour, empty pixels none: what `vs_model` draws with
     /// `frame` (ADR 0114, a model of painted boxes in hand or in a pile). Corners past `TILE` are the client's to
-    /// draw in tiles (ADR 0322); none past `MAX_BOX_PX`.
+    /// draw in tiles (ADR 0323); none past `MAX_BOX_PX`.
     pub fn pixel_quads(&self, p: &Painting) -> Vec<(Quad, [u8; 3])> {
         let g = self.size.map(|v| v.max(1));
         if g.iter().any(|&v| v > MAX_BOX_PX) {
@@ -777,7 +777,7 @@ impl Model {
     }
 }
 
-/// A model's painting read and held to the rules (ADR 0081): 8-bit RGBA, any size (ADR 0322), every pixel
+/// A model's painting read and held to the rules (ADR 0081): 8-bit RGBA, any size (ADR 0323), every pixel
 /// empty (alpha 0) or a palette colour.
 pub fn painting(bytes: &[u8], palette: &Palette) -> Result<Painting, String> {
     let mut r = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().map_err(|e| format!("not a PNG ({e})"))?;
@@ -1081,7 +1081,7 @@ key = [
         assert_eq!(Model::parse("t", &m2.write(), &palette()).unwrap(), m2, "written back as read");
     }
 
-    /// ADR 0081: a painting holds palette colours, empty or whole pixels, of any size (ADR 0322); a box's faces lie
+    /// ADR 0081: a painting holds palette colours, empty or whole pixels, of any size (ADR 0323); a box's faces lie
     /// inside it; a box with two thin axes, or too many boxes, is refused by name.
     #[test]
     fn a_painting_and_its_boxes_are_held_to_the_rules() {

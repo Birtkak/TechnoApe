@@ -36,14 +36,14 @@ struct WorkRow {
     input: (String, u16),
     /// A melt's second input, in the other input slot (ADR 0142).
     with: Option<(String, u16)>,
-    /// A cast's mould (ADR 0322): one mould a shape, so the mould in its slot says what is cast.
+    /// A cast's mould (ADR 0323): one mould a shape, so the mould in its slot says what is cast.
     mould: Option<String>,
     out: (String, u16),
     heat: f32,
     seconds: f32,
     /// A melt's input container given back empty in its slot.
     leaves: Option<String>,
-    /// A melt worked only in a crucible in a fire (ADR 0323: the metals); a cast always is.
+    /// A melt worked only in a crucible in a fire (ADR 0324: the metals); a cast always is.
     #[serde(default)]
     crucible: bool,
 }
@@ -65,7 +65,7 @@ struct FurnaceRow {
     fall: f32,
     #[serde(default)]
     open: bool,
-    /// The crucible item its fire takes in its crucible slot, and the heat it is then held to (ADR 0323: the fire
+    /// The crucible item its fire takes in its crucible slot, and the heat it is then held to (ADR 0324: the fire
     /// banked round the pot).
     crucible: Option<(String, f32)>,
 }
@@ -88,7 +88,7 @@ struct File {
 /// What a furnace works (ADR 0141): `in` of one item in an input slot becomes `out` once it has
 /// been at least `heat` (C) for `secs`. A melt `with` a second input needs both, one in each input slot, in
 /// either order; a work of one input runs only while the other input slot is empty, so what runs is never in
-/// doubt (ADR 0142). A cast needs its `mould` in the mould slot (kept): the mould is the shape (ADR 0322).
+/// doubt (ADR 0142). A cast needs its `mould` in the mould slot (kept): the mould is the shape (ADR 0323).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Work {
     pub name: String,
@@ -100,7 +100,7 @@ pub struct Work {
     pub secs: f32,
     /// Left in the input's slot when the work takes the last of it, emptied (a container's own empty one).
     pub leaves: Option<u16>,
-    /// Worked only with a crucible in the fire's crucible slot (ADR 0323), and then only such works are.
+    /// Worked only with a crucible in the fire's crucible slot (ADR 0324), and then only such works are.
     pub crucible: bool,
 }
 
@@ -122,7 +122,7 @@ pub struct FurnaceDef {
     /// An open fire (the cooking fire, ADR 0251): its fuel burns with or without work, for warmth and light, and
     /// its flame radiates at its `top` (`World::fires`); a closed furnace burns only while it works.
     pub open: bool,
-    /// The crucible item it takes (its crucible slot) and its top while one is in it (ADR 0323).
+    /// The crucible item it takes (its crucible slot) and its top while one is in it (ADR 0324).
     pub crucible: Option<(u16, f32)>,
 }
 
@@ -383,7 +383,7 @@ impl Recipes {
         self.works.iter().any(|w| w.mould == Some(item))
     }
 
-    /// Whether `item` is a fire's crucible (ADR 0323).
+    /// Whether `item` is a fire's crucible (ADR 0324).
     pub fn crucible(&self, item: u16) -> bool {
         self.furnaces.iter().any(|f| f.crucible.is_some_and(|c| c.0 == item))
     }
@@ -704,7 +704,7 @@ seconds=8
         assert!(Recipes::parse(&format!("{ok}{}", row("q", "'S', 'H'", "H='flint', S='stick'", "['log', 1]")), &ITEMS).is_ok());
     }
 
-    /// ADR 0323: the raw crucible is five clay at a bench, fired at a campfire into the crucible, which the campfire
+    /// ADR 0324: the raw crucible is five clay at a bench, fired at a campfire into the crucible, which the campfire
     /// takes (to 1100 C); the metals' melts and every cast need it, the rest not. The fuels, melts and casts read.
     #[test]
     fn the_crucible_needs_the_bench_and_its_rows_read() {
@@ -713,7 +713,7 @@ seconds=8
         let fired = RECIPES.work_making(id("crucible")).unwrap();
         assert!(fired.input == (id("raw crucible"), 1) && !fired.crucible && fired.heat <= RECIPES.furnace(id("campfire")).unwrap().top);
         assert!(RECIPES.works.iter().all(|w| w.crucible == (w.mould.is_some() || ["copper ingot", "tin ingot", "bronze ingot"].iter().any(|&n| w.out.0 == id(n)))));
-        // ADR 0322: a mould a shape, of clay raw (the small ones by hand, the pick's arch and the saw's row at a
+        // ADR 0323: a mould a shape, of clay raw (the small ones by hand, the pick's arch and the saw's row at a
         // bench), fired at a campfire's heat into the mould
         let campfire = RECIPES.furnace(id("campfire")).unwrap().top;
         for (mould, bench) in [("pick head mould", true), ("axe head mould", false), ("shovel head mould", false), ("knife blade mould", false), ("hammer head mould", false), ("saw blade mould", true), ("hoe head mould", false)] {

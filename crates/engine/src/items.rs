@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 /// The first id of an item that is not a block: far over any block id (the shader's 8 bits, ADR 0062's 16).
 pub const ITEM_BASE: u16 = 0x8000;
 /// Items whose rows were deleted (the developer, 2026-11-30: thirst and drinking gone, "just keep buckets"): a save
-/// that names one loads its stacks as empty slots. The clay mould became a mould a shape (ADR 0322).
+/// that names one loads its stacks as empty slots. The clay mould became a mould a shape (ADR 0323).
 pub const DELETED: &[&str] = &["water pouch", "full water pouch", "unfired pot", "clay pot", "pot of water", "damp fibre", "clay mould"];
 /// A full slot of a block, and of an item whose row names no `stack`.
 pub const STACK: u16 = 64;
@@ -26,7 +26,7 @@ pub const OLD_APE_SLOTS: usize = ROWS_AT + 27;
 /// The crafting grid's cells (ADR 0140): the 9 slots after those, a 3 x 3 row by row (cell k at
 /// `CRAFT_AT + k`, row k / 3, column k % 3). The inventory's 2 x 2 is its top left; the rest count at a workbench.
 /// Real slots of the player, so moves, saves and the ledger see them; nothing goes into or out of them but by a
-/// move or a make (`give` keeps to the first `APE_SLOTS`; `count` and `take` to those and the offhand).
+/// move or a make (`give`, `count` and `take` keep to the first `APE_SLOTS` and the offhand).
 pub const CRAFT_AT: usize = APE_SLOTS;
 pub const CRAFT: usize = 9;
 /// The clothes worn (ADR 0298): a slot for each part of the body in `WEAR`'s order, after the grid's cells. A
@@ -525,8 +525,16 @@ pub fn add(slots: &mut [Slot], at: impl Iterator<Item = usize> + Clone, s: Stack
     left
 }
 
-/// Puts `s` into an ape's usable slots (`add`); how many did not fit.
-pub fn give(slots: &mut [Slot], s: Stack) -> u16 {
+/// Puts `s` into an ape's usable slots (`add`); how many did not fit. The offhand's stack of the same item is
+/// topped up first; an empty offhand is never filled (ADR 0321, the developer 2026-12-01).
+pub fn give(slots: &mut [Slot], mut s: Stack) -> u16 {
+    if let Some(t) = slots.get_mut(OFFHAND).and_then(Option::as_mut).filter(|t| t.item == s.item && t.payload == s.payload) {
+        let put = s.n.min(ITEMS.stack(s.item).saturating_sub(t.n));
+        (t.n, s.n) = (t.n + put, s.n - put);
+    }
+    if s.n == 0 {
+        return 0;
+    }
     let at = usable(slots);
     add(slots, at, s)
 }
@@ -766,6 +774,14 @@ mod tests {
         assert_eq!(count(&s, torch), 2);
         assert!(take(&mut s, torch, 1) && s[OFFHAND] == Some(Stack::new(torch, 1)));
         assert!(ape_fits(&s), "anything may be held there");
+        // (the developer, 2026-12-01) a pick-up tops up the offhand's stack of the same item, first; an empty offhand
+        // is never filled by one
+        s[OFFHAND] = Some(Stack::new(torch, 60));
+        assert_eq!(give(&mut s, Stack::new(torch, 6)), 0);
+        assert_eq!((s[OFFHAND], count(&s, torch)), (Some(Stack::new(torch, 64)), 66), "four onto it, the rest in the slots");
+        s[OFFHAND] = None;
+        give(&mut s, Stack::new(torch, 3));
+        assert!(s[OFFHAND].is_none(), "an empty offhand stays empty");
         // (the review) clothes held there warm nobody
         s[OFFHAND] = Some(Stack::new(ITEMS.named("leather chestpiece").unwrap(), 1));
         assert_eq!(warmth(&s), 0.0);

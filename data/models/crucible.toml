@@ -1,4 +1,4 @@
-# A draft crucible (Claude's, listed in data/drafts.txt): a block's model, ADR 0141, 0323. Painted
+# A draft crucible (Claude's, listed in data/drafts.txt): a block's model, ADR 0141, 0324. Painted
 # boxes at 32 px a metre (a round clay crucible with lugs and a lip, empty); made by tools/paint_clutter.py.
 colours = ["clay"]
 

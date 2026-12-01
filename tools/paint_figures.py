@@ -23,7 +23,7 @@ import paint_clutter as pc  # noqa: E402  the Model's net, the ramps, the palett
 from paint_clutter import DATA, OUT, R, rnd  # noqa: E402
 from paint_textures import Palette, rich_rgb, to8, turned  # noqa: E402
 
-W = 128  # the painting's width (a painting has no size limit since ADR 0322)
+W = 128  # the painting's width (a painting has no size limit since ADR 0323)
 MAX_SIDE = 63  # a box over 63 px a side is not drawn on the instance path (ADR 0114)
 RAMPS = {
     "ape fur": rich_rgb(20, 0.62, 0.0), "ape skin": rich_rgb(26, 0.6, 0.12),

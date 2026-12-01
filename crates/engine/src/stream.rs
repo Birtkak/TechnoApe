@@ -371,9 +371,9 @@ pub struct Streamer {
     /// Quad-buffer offsets released since the client last took them: their BLAS go too (ADR 0025, G).
     pub released: Vec<u32>,
     /// What level 0 lays its clutter with (ADR 0082): the still models, the sky's time it was last set at (its
-    /// season picks the rows, its year what has come back), that time's (nearest season, year), and the Clutter
-    /// setting's density and the Vegetation setting's (ADR 0091).
-    pub clutter: (Arc<Still>, f64, (i64, u32), [f32; 2]),
+    /// season picks the rows, its year what has come back), that time's (nearest season, year), and the
+    /// Vegetation setting's density (ADR 0091).
+    pub clutter: (Arc<Still>, f64, (i64, u32), f32),
     /// The pick-ups taken (ADR 0082): the cell each lay in and the year it was taken, as the server sends them.
     pub taken: FxMap<Block, u32>,
     /// Cells level 0 meshes as air while the client draws their block gliding in (ADR 0101): few, a slump's.
@@ -549,7 +549,7 @@ impl Streamer {
             touched: Vec::new(),
             walks: 0,
             released: Vec::new(),
-            clutter: (Arc::new(Still::default()), 0.0, (i64::MIN, 0), [1.0; 2]),
+            clutter: (Arc::new(Still::default()), 0.0, (i64::MIN, 0), 1.0),
             taken: FxMap::default(),
             gliding: Vec::new(),
             visits: 0,
@@ -1008,7 +1008,7 @@ impl Streamer {
                     _ => crate::mesh::Cut::Solid,
                 };
                 // the sky's time the clutter was set at: both hemispheres change season at once (`sky::season_at`)
-                let (still, sky_t, _, density) = self.clutter.clone();
+                let (still, sky_t, _, vegetation) = self.clutter.clone();
                 // shortcut: every taken mark is looked through for every level-0 job; a map by chunk once a world
                 // holds thousands
                 let near = |b: &&Block| b.body == k.body && b.face == k.face && b.pos.x.div_euclid(CS) == k.pos.x && b.pos.y.div_euclid(CS) == k.pos.y;
@@ -1046,7 +1046,7 @@ impl Streamer {
                         _ => None,
                     };
                     if let (Gen::Cells(c), Some(m)) = (&gen, mesh.as_mut()) {
-                        let q = crate::clutter::quads(body, k, c, &edits, &still, sky_t, density, &taken);
+                        let q = crate::clutter::quads(body, k, c, &edits, &still, sky_t, vegetation, &taken);
                         m.still = q.len() as u32;
                         m.quads.extend(q);
                     }
@@ -1155,16 +1155,16 @@ impl Streamer {
         self.dirty = true;
     }
 
-    /// The clutter's models, the sky's time and the Clutter and Vegetation settings' densities (ADR 0082, 0091): level 0 is meshed again
+    /// The clutter's models, the sky's time and the Vegetation setting's density (ADR 0082, 0091): level 0 is meshed again
     /// when the models are new, the year turns into another part (an eighth, ADR 0091) or begins again, or the density changes.
     /// shortcut: every level-0 chunk, though only those with seasonal rows change; by row when it shows in p99.
-    pub fn set_clutter(&mut self, still: &Arc<Still>, t: f64, year: f64, density: [f32; 2]) {
+    pub fn set_clutter(&mut self, still: &Arc<Still>, t: f64, year: f64, vegetation: f32) {
         let quarter = crate::clutter::stamp(t, year);
         let c = &self.clutter;
-        if Arc::ptr_eq(&c.0, still) && c.2 == quarter && c.3 == density {
+        if Arc::ptr_eq(&c.0, still) && c.2 == quarter && c.3 == vegetation {
             return;
         }
-        self.clutter = (still.clone(), t, quarter, density);
+        self.clutter = (still.clone(), t, quarter, vegetation);
         for (k, sl) in self.slots.iter_mut() {
             if k.level == 0 {
                 sl.want_v += 1;
