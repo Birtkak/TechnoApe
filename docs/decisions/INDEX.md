@@ -90,7 +90,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0079 | Loose blocks fall and slide; collapse designed | [mining-and-digging.md](mining-and-digging.md) - Loose blocks fall | amended by 0106 |
 | 0080 | The palette grows where you paint; recovery on the Models and Sounds pages | [studio-and-art.md](studio-and-art.md) - Palette | in force |
 | 0081 | Glass, and models of painted boxes | [rendering-and-lighting.md](rendering-and-lighting.md) - Glass [0081] | in force |
-| 0082 | Clutter and pick-ups: computed from the seed, only what was taken is kept | [mining-and-digging.md](mining-and-digging.md) - Clutter and pick-ups | amended by 0144 |
+| 0082 | Clutter and pick-ups: computed from the seed, only what was taken is kept | [mining-and-digging.md](mining-and-digging.md) - Clutter and pick-ups | amended by 0144, 0322 |
 | 0083 | Peaceful animals in the world | [plants-and-creatures.md](plants-and-creatures.md) - Peaceful animals in the world | amended by 0134 |
 | 0084 | Every block painted: calm, readable textures from a script | [studio-and-art.md](studio-and-art.md) - Painted block textures (the generator) | in force |
 | 0085 | Lamps side by side glow as one surface | [rendering-and-lighting.md](rendering-and-lighting.md) - Block light | in force |
@@ -330,3 +330,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0319 | A meteorite's heat melts ground into its crater by its energy (0.3 of it, at most the bowl's fill), poured as lava; every creature within 2 crater radii dies | [physics-and-destruction.md](physics-and-destruction.md) - A meteorite's heat melts ground into its floor; what stands in its blast dies | in force |
 | 0320 | The 8 km planet's land scaled with it: 48 fine erosion steps (0292's 24 go), the gentle rise's radius grows with `n / 6144` over 4 km; map version 19, generation 28, generation 27 keeps version 18 | [bake-and-landforms.md](bake-and-landforms.md) - The 8 km planet's land scaled with it | in force |
 | 0321 | The offhand: `items::OFFHAND` after the clothes (any item), F swaps it with the hand, nothing is placed from it, pick-ups top up its stack, its torch lights; drawn in the left hand; `net::Player.off` with the roster | [player-and-feel.md](player-and-feel.md) - The offhand | in force |
+| 0322 | Fallen leaves are a pick-up broken for nothing (regrows yearly); no decoration kind, no Clutter setting; a cell holds one pick-up row all year | [mining-and-digging.md](mining-and-digging.md) - Fallen leaves are broken by hand | in force |

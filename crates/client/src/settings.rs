@@ -83,8 +83,6 @@ settings! {
     Relief "texel_relief" "Texel relief" Kind::Choice(OFF_ON), 0.0;
     // fancy: seen through, light through them; fast by default: fancy's fly-through misses ADR 0004's p99 (ADR 0069)
     Leaves "leaves" "Leaves" Kind::Choice(&["fast", "fancy"]), 0.0;
-    // the ground's small things (ADR 0082): pick-ups lie there whatever this says, it thins the rest
-    Clutter "clutter" "Clutter" Kind::Choice(&["off", "few", "normal", "many"]), 2.0;
     // the plants of planes (ADR 0091): how many, and how far before they shrink into the ground
     Vegetation "vegetation" "Vegetation" Kind::Choice(&["few", "normal", "many"]), 1.0;
     Stars "stars" "Stars and galaxy" Kind::Choice(OFF_ON), 1.0;
@@ -314,7 +312,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
             Row::Group("Quality preset"), Row::AutoPreset, Row::Preset,
             Row::Group("Picture"), Set(S::RenderScale), Set(S::Sharpness), Set(S::Aa),
             Row::Group("Light and shadow"), Set(S::RayTracing), Set(S::Shadows), Set(S::Bounce), Set(S::Reflections), Set(S::Lamps), Set(S::Fog),
-            Row::Group("World detail"), Set(S::Detail), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Clutter), Set(S::Vegetation),
+            Row::Group("World detail"), Set(S::Detail), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Vegetation),
             Row::Group("Sky and effects"), Set(S::Clouds), Set(S::Rain), Set(S::Stars), Set(S::Particles),
         ],
         2 => vec![Set(S::Sensitivity), Set(S::ZoomSens), Set(S::InvertY), Set(S::ZoomMode), Set(S::SprintMode), Set(S::AutoJump), Set(S::AutoTool), Set(S::FlyTap)],

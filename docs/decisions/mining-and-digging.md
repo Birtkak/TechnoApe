@@ -236,6 +236,18 @@ Alternatives rejected: pebbles drawn unlike a stone (art; the stone on the groun
 Open: whether loose stones that common on beaches and twigs as a second source of sticks suit the balance (the
 developer's call).
 
+### Fallen leaves are broken by hand; no decoration, no Clutter setting [0322, 2026-12-01]
+The developer's call: nothing on the ground is show-only. Fallen leaves are a pick-up that gives nothing: aimed and
+clicked as any pick-up (ADR 0144), the server marks the cell taken and gives no item; `regrow = "year"`, so they lie
+again the next autumn. A pick-up row's `gives` may be left out; a plant without `gives` is still never cut. The
+decoration kind and the Graphics Clutter setting (and `clutter=` on a run) are gone; Vegetation stays. A cell holds
+one pick-up row in every season: `pick` rolls the row over the biome's pick-ups of that ground, in season or not, and
+lays nothing when it is out of season (the wild crops' roll the same), because the server's taken mark is the cell's
+and breaking autumn leaves must not hide the cell's summer flint for good (the review of this change). In-season
+densities stay each row's own weight; which cell holds which pick-up moved once. A plant on a column whose only
+pick-up gives nothing may be cut.
+Replaces: 0082's decoration and Clutter setting, and its pick's decoration stretch.
+
 ## Flint
 
 - Flint: an item (`data/items.toml`), `stack = 16`, icon a cube of `slate`. [0097]
@@ -254,6 +266,10 @@ developer's call).
   with `holds` is reusable for any loose block. [0097]
 
 ## No longer holds
+
+- 0082's decoration kind (drawn only, thinned by the Graphics Clutter setting off/few/normal/many, `clutter=` on a
+  run) and the pick's stretch for it: fallen leaves are a pick-up that gives nothing, and nothing else was
+  decoration (2026-12-01).
 
 - 0014's inventory as one count per block id: replaced by slots, stacks and piles (0074).
 - 0014's `Shape` limits of 32 sides and 2048 cells: 16 and 512 since 1 m blocks (0033).
