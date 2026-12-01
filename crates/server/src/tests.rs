@@ -4025,6 +4025,33 @@ fn a_deer_leaves_a_hide_and_clothes_go_on_their_part() {
     assert!(got.len() == items::SLOTS && got[items::WEAR_AT..].iter().all(Option::is_none) && items::count(got, ITEMS.named("fibre cap").unwrap()) == 0);
 }
 
+/// The offhand (bugs/2026-11-30_18-41-54): a slot after the clothes that takes any item; a torch moved into it
+/// stays the player's; a save of before (its slots ending at the clothes) loads with it empty, the clothes kept.
+#[test]
+fn the_offhand_takes_any_item_and_an_old_save_gets_one() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Chat("/give torch 3".into()));
+    l.send(ToServer::Chat("/give fibre cap".into()));
+    s.tick();
+    let at = |s: &Server, n: &str| s.clients[0].slots.iter().position(|x| x.is_some_and(|x| x.item == ITEMS.named(n).unwrap())).unwrap() as u16;
+    let mv = |seq, from, to, n| ToServer::Items { seq, from, to, n };
+    l.send(mv(1, (Holder::Ape, at(&s, "torch")), (Holder::Ape, items::OFFHAND as u16), 3));
+    l.send(mv(2, (Holder::Ape, at(&s, "fibre cap")), (Holder::Ape, items::WEAR_AT as u16), 1));
+    s.tick();
+    let got = drain(l);
+    assert!(got.contains(&ToClient::Done { seq: 1, ok: true }) && got.contains(&ToClient::Done { seq: 2, ok: true }), "{got:?}");
+    assert_eq!(s.clients[0].slots[items::OFFHAND], Some(Stack::new(ITEMS.named("torch").unwrap(), 3)));
+    // the others see it in the left hand (and its light): the roster names it
+    assert!(got.iter().any(|m| matches!(m, ToClient::Players(v) if v[0].off == ITEMS.named("torch").unwrap())), "the roster's offhand");
+    let mut old = s.snapshot();
+    old.players[0].slots.truncate(items::OFFHAND);
+    let back = Server::from_save(old, channel().1);
+    let got = &back.absent["ape"].slots;
+    assert!(got.len() == items::SLOTS && got[items::OFFHAND].is_none() && got[items::WEAR_AT].is_some(), "{got:?}");
+}
+
 /// ADR 0211: `Hit` with the hand axe kills a hare in one blow, its meat laid in a pile, the ledger exact and
 /// the axe worn; out of reach or too soon after the last, nothing; a fist on a deer only hurts it.
 #[test]

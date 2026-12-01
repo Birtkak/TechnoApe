@@ -338,6 +338,9 @@ pub struct Player {
     /// The clothes it wears (ADR 0300): the item in each of `items::WEAR`'s slots, 0 none; with the roster, so
     /// its figure is drawn dressed.
     pub wear: [u16; 4],
+    /// The item in its offhand (`items::OFFHAND`; 0 none; ADR 0320), with the roster: drawn in its left hand, and a
+    /// torch there lights the world as one in its hand does.
+    pub off: u16,
 }
 
 /// The download's stage name in `bake::Progress`.

@@ -356,7 +356,7 @@ struct Client {
     /// The hotbar slot in hand (`ToServer::Hand`, ADR 0110).
     hand: u8,
     /// The item in hand as the roster last told everyone (ADR 0117): a change sends the roster at once.
-    sent_hand: (u16, [u16; 4]),
+    sent_hand: (u16, [u16; 4], u16),
     /// The tick of its last prospecting strike that was answered (ADR 0138).
     prospected: Option<u64>,
     /// The tick of its last hit on an animal (ADR 0211).

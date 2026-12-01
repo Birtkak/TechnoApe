@@ -275,6 +275,8 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
             l.rows = [mx, ct + HEAD, wide, most * step - GAP];
             (hx, hot_y) = (mx, l.rows[1] + l.rows[3] + 20.0 + HEAD);
             l.spots.push((Holder::Ape, items::WORN as u16, [x0, hot_y, SIZE, SIZE]));
+            // the offhand (ADR 0320): right of the hotbar, under the crafting grid's column
+            l.spots.push((Holder::Ape, items::OFFHAND as u16, [mx + wide + SEP, hot_y, SIZE, SIZE]));
             // the clothes (ADR 0298): a 2 x 2 under the ape, head and chest over legs and feet
             for k in 0..items::WEAR.len() {
                 l.spots.push((Holder::Ape, (items::WEAR_AT + k) as u16, [x0 + (k % 2) as f32 * step, ct + APE_H + 24.0 + (k / 2) as f32 * step, SIZE, SIZE]));
@@ -630,7 +632,8 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             assert_eq!(has(&|s| matches!(s.0, Holder::Pile(_))), screen == Screen::Inventory && pile.is_some(), "{at}: the pile");
             assert_eq!(has(&|s| matches!(s.0, Holder::Furnace(_))), furnace, "{at}: a furnace's slots");
             assert_eq!(l.ape[2] > 0.0, screen == Screen::Inventory, "{at}: the ape");
-            let clothes: Vec<[f32; 4]> = l.spots.iter().filter(|s| s.0 == Holder::Ape && s.1 as usize >= items::WEAR_AT).map(|s| s.2).collect();
+            let clothes: Vec<[f32; 4]> = l.spots.iter().filter(|s| s.0 == Holder::Ape && (items::WEAR_AT..items::OFFHAND).contains(&(s.1 as usize))).map(|s| s.2).collect();
+            assert_eq!(has(&|s| (s.0, s.1 as usize) == (Holder::Ape, items::OFFHAND)), screen == Screen::Inventory, "{at}: the offhand (ADR 0320)");
             assert_eq!(clothes.len(), if screen == Screen::Inventory { items::WEAR.len() } else { 0 }, "{at}: the clothes slots");
             if let Some(&(_, _, wb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)).filter(|_| screen == Screen::Inventory) {
                 // under the ape, over the pack slot's heading (18 px over it), inside the ape's column
@@ -648,7 +651,7 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             };
             let want = match screen {
                 Screen::Creative => grid.len().min(GRID_ROWS * COLS) + 9 + 1 + (open - items::ROWS_AT),
-                Screen::Inventory => 9 + 1 + (open - items::ROWS_AT) + pile.map_or(0, |_| 4) + cells + items::WEAR.len(),
+                Screen::Inventory => 9 + 1 + (open - items::ROWS_AT) + pile.map_or(0, |_| 4) + cells + items::WEAR.len() + 1,
                 _ => 9 + (open - items::ROWS_AT) + cells,
             };
             assert_eq!(l.spots.len(), want, "{at}");
@@ -1967,6 +1970,9 @@ impl App {
             // the worn slot's heading, and health and hunger beside it
             let wb = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)).map(|s| s.2).unwrap_or_default();
             head(p, wb[0], wb[1], "Pack");
+            if let Some(&(_, _, ob)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::OFFHAND)) {
+                head(p, ob[0], ob[1], "Offhand");
+            }
             let max = engine::vitals::MAX;
             p.text_px(wb[0] + SIZE + 14.0, wb[1] + 8.0, &format!("Health {}/{max}", self.vitals.0), hud::HEALTH, small);
             p.text_px(wb[0] + SIZE + 14.0, wb[1] + 30.0, &format!("Hunger {}/{max}", self.vitals.1), hud::HUNGER, small);

@@ -445,6 +445,28 @@ pub(crate) fn grows(m: u16) -> bool {
     BLOCKS.get(m).is_some_and(|d| d.solid && d.model.is_none())
 }
 
+/// The move F makes (ADR 0320): the stack in hand `k` to the offhand (a swap when it holds another), or with the
+/// hand empty the offhand's back into it. None: both empty.
+pub(crate) fn offhand_swap(k: usize, inv: &[engine::items::Slot]) -> Option<(usize, usize, u16)> {
+    let off = engine::items::OFFHAND;
+    match (inv.get(k).copied().flatten(), inv.get(off).copied().flatten()) {
+        (Some(s), _) => Some((k, off, s.n)),
+        (None, Some(s)) => Some((off, k, s.n)),
+        _ => None,
+    }
+}
+
+#[test]
+fn f_swaps_the_hand_and_the_offhand() {
+    use engine::items::{ape, Stack, OFFHAND};
+    let mut inv = ape();
+    assert_eq!(offhand_swap(2, &inv), None);
+    inv[OFFHAND] = Some(Stack::new(engine::items::ITEMS.named("torch").unwrap(), 5));
+    assert_eq!(offhand_swap(2, &inv), Some((OFFHAND, 2, 5)), "into an empty hand");
+    inv[2] = Some(Stack::new(engine::items::ITEMS.named("stick").unwrap(), 3));
+    assert_eq!(offhand_swap(2, &inv), Some((2, OFFHAND, 3)), "the hand's whole stack: a swap");
+}
+
 /// How many of the stack in hand Q drops (bugs/2026-11-29_15-07-59): one, or with Sprint's key (Ctrl) held the whole
 /// stack; nothing in hand, dead, or out in free flight (where Q rolls) none.
 pub(crate) fn drops(held: Option<engine::items::Stack>, all: bool, free: bool) -> u16 {
@@ -728,7 +750,7 @@ impl App {
             "L" if self.aim_body.is_some() && !self.creative => self.body_held = true,
             "L" | "R" if self.aim_body.is_some() => {
                 let (id, _, hit, before) = self.aim_body.unwrap();
-                let (at, material) = if a == "L" { (hit, AIR) } else { (before, self.slot_block(self.slot).unwrap_or(AIR)) };
+                let (at, material) = if a == "L" { (hit, AIR) } else { (before, self.place_block().unwrap_or(AIR)) };
                 if a == "L" || material != AIR {
                     self.link.send(ToServer::Body { seq: self.pred.fresh(), id, at: at.to_array(), material });
                     self.swung(self.start.elapsed().as_secs_f64());
@@ -947,6 +969,13 @@ impl App {
                 if n > 0 {
                     self.send_items((engine::items::Holder::Ape, self.slot as u16), (engine::items::Holder::Ground, 0), n);
                     self.swung(self.start.elapsed().as_secs_f64());
+                }
+            }
+            // F swaps the hand's stack and the offhand's (ADR 0320)
+            "offhand" if self.dead.is_none() && !self.spectator => {
+                if let Some((from, to, n)) = offhand_swap(self.slot, &self.inv) {
+                    let ape = engine::items::Holder::Ape;
+                    self.send_items((ape, from as u16), (ape, to as u16), n);
                 }
             }
             "h" => self.hammer = !self.hammer,
@@ -2053,6 +2082,11 @@ impl App {
     }
 
     /// The block in hotbar slot `k` (ADR 0074): what its stack holds, when that is a block one can place.
+    /// The block a place puts: the hand's, else the offhand's (a torch beside a tool, ADR 0320).
+    pub(crate) fn place_block(&self) -> Option<u16> {
+        self.slot_block(self.slot).or_else(|| self.slot_block(engine::items::OFFHAND))
+    }
+
     pub(crate) fn slot_block(&self, k: usize) -> Option<u16> {
         self.inv.get(k).copied().flatten().map(|s| s.item).filter(|&m| m != AIR && BLOCKS.get(m).is_some())
     }
@@ -2183,7 +2217,7 @@ impl App {
         let m = if dig {
             AIR
         } else {
-            match self.slot_block(self.slot) {
+            match self.place_block() {
                 Some(m) => m,
                 None => return,
             }
@@ -2552,7 +2586,9 @@ impl App {
         }
         let season = crate::gpu::season_here(&self.world, self.me.pos);
         // the hotbar's nine slots as they lie (ADR 0074), each drawn as the inventory draws it (ADR 0114)
+        // (and the offhand's after them, drawn apart at its left, ADR 0320)
         let slots: Vec<Option<hud::Slot>> = (0..engine::items::HOTBAR)
+            .chain([engine::items::OFFHAND])
             .map(|k| self.inv.get(k).copied().flatten().map(|s| hud::Slot { count: (!self.creative).then_some(s.n as u32), wear: wear(s) }))
             .collect();
         let height = (self.hammer && self.tool.kind != Kind::Box).then_some(self.tool.height);
@@ -2567,6 +2603,7 @@ impl App {
         let shown = (2.5 - self.held_name.1.elapsed().as_secs_f32()).clamp(0.0, 0.5) * 2.0;
         let held = self.inv.get(self.slot).copied().flatten().map(|s| (engine::items::ITEMS.name(s.item).to_string(), shown));
         let mut rects = if title { Vec::new() } else { hud::layer(lw, lh, &slots, self.slot, self.creative, height, held.as_ref().map(|h| (h.0.as_str(), h.1)), &mut |p, k, x, y, size| {
+                let k = if k == engine::items::HOTBAR { engine::items::OFFHAND } else { k };
                 if let Some(s) = self.inv.get(k).copied().flatten() {
                     self.look_of(p, s.item, x, y, size, season);
                 }
@@ -2761,6 +2798,14 @@ impl App {
                 // a block with a model of its name is held as the model (frame.rs, ADR 0047)
                 let pt = crate::gpu::painting(d);
                 if !self.models.has(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), x, y, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
+            }
+            // the offhand's block, its mirror at the lower left, still (ADR 0320)
+            if let (Some(d), false) = (self.slot_block(engine::items::OFFHAND).and_then(|m| BLOCKS.get(m)), self.hammer || self.f3 || self.spectator || self.third() || lw < 1100.0) {
+                let pace = if self.me.on_ground { (self.me.vel.length() / 4.0).min(1.0) as f32 } else { 0.0 };
+                let [bx, by] = BOB.at(self.walked).map(|v| v * pace);
+                let (colour, side, pattern) = crate::gpu::shown(d, season);
+                let pt = crate::gpu::painting(d);
+                if !self.models.has(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), 74.0 - bx, lh - 236.0 + by, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
             }
         }
         if self.looking && !title {

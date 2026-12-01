@@ -1284,6 +1284,18 @@ pub fn layer(w: f32, h: f32, slots: &[Option<Slot>], selected: usize, creative: 
             }
         }
     }
+    // the offhand (ADR 0320; `slots`' tenth, `look`'s k 9): its own pane left of the bar, only while it holds something
+    if let Some(Some(sl)) = slots.get(9) {
+        let x = x0 - pad - 14.0 - pad - size;
+        glass(&mut p, x - pad, y0 - pad, size + 2.0 * pad, size + 2.0 * pad);
+        p.rect(x, y0, size, size, [0.09, 0.12, 0.17, 0.85], 0);
+        look(&mut p, 9, x + 6.0, y0 + 6.0, size - 12.0);
+        if let Some(left) = sl.wear {
+            wear_bar(&mut p, x + 6.0, y0 + size - 8.0, size - 12.0, left);
+        } else if let Some(c) = sl.count {
+            digits(&mut p, x + size - 3.0, y0 + size - 3.0, c, 2.0, [1.0, 1.0, 1.0, 1.0]);
+        }
+    }
     // what is in hand by name, over the bar, and the mode as a small word at its left end
     // (in survival over the health and hunger rows, `vitals`)
     let ly = if creative { y0 - pad - 34.0 } else { core_y(h) - 6.0 - LINE - 6.0 };

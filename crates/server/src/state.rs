@@ -280,8 +280,8 @@ impl Server {
         for p in s.absent.values_mut().filter(|p| p.slots.len() == items::APE_SLOTS) {
             p.slots.resize(items::SLOTS, None);
         }
-        // a save from before the clothes (ADR 0298): none worn
-        for p in s.absent.values_mut().filter(|p| p.slots.len() == items::WEAR_AT) {
+        // a save from before the clothes (ADR 0298): none worn; from before the offhand (ADR 0320): nothing in it
+        for p in s.absent.values_mut().filter(|p| [items::WEAR_AT, items::OFFHAND].contains(&p.slots.len())) {
             p.slots.resize(items::SLOTS, None);
         }
         let old: Vec<String> = s.absent.iter().filter(|(_, p)| !items::ape_fits(&p.slots)).map(|(n, _)| n.clone()).collect();

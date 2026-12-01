@@ -225,6 +225,8 @@ pub struct Hand<'a> {
     pub swing: f32,
     /// lifted to the mouth, eating (0 not, 1 there; `play::mouth`)
     pub mouth: f32,
+    /// the offhand's item (ADR 0320): drawn in the left hand, still, when it has a model
+    pub off: Option<&'a str>,
 }
 
 /// A tool in hand turned a quarter about its cell's up, so its head (the model's +x) points ahead, away from the
@@ -257,6 +259,10 @@ const ARM: &str = "arm_r";
 const FORE: &str = "fore_r";
 fn hand_part(m: &engine::models::Model) -> Option<usize> {
     m.parts.iter().position(|p| p.name == FORE).or_else(|| m.parts.iter().position(|p| p.name == ARM))
+}
+/// The left hand's part, as `hand_part`'s right: the forearm `fore_l`, else the arm `arm_l`.
+fn left_hand_part(m: &engine::models::Model) -> Option<usize> {
+    m.parts.iter().position(|p| p.name == "fore_l").or_else(|| m.parts.iter().position(|p| p.name == "arm_l"))
 }
 /// The model the inventory shows large, standing, and the pixels of its picture and of a slot's.
 pub const FIGURE: &str = "ape";
@@ -401,6 +407,8 @@ pub struct Figure {
     pub swing: f32,
     pub lean: f32,
     pub item: Option<String>,
+    /// The item in its offhand, in its left hand (ADR 0320).
+    pub off: Option<String>,
     /// How hurt it is (`net::hurt_share`) and the seconds since that last rose (ADR 0229).
     pub hurt: u8,
     pub since: f32,
@@ -1181,8 +1189,9 @@ impl Models {
                 hurt.extend(wounds_on(&l.model, whole, &pose, g.id, g.hurt).into_iter().map(|w| (w, g.body as u32, g.pass)));
             }
             // what it holds, when a model has its name: in its right hand, standing in the fist, turned with the arm
-            let held_by = g.item.as_deref().and_then(|n| drawn(&self.list, n)).zip(hand_part(&l.model));
-            if let Some((i, a)) = held_by {
+            // (and the offhand's in its left, ADR 0320)
+            let held_by = [(g.item.as_deref(), hand_part(&l.model)), (g.off.as_deref(), left_hand_part(&l.model))].into_iter().filter_map(|(n, a)| n.and_then(|n| drawn(&self.list, n)).zip(a));
+            for (i, a) in held_by {
                 let mut pose = l.model.pose(clip.map(|c| l.model.clips[c].name.as_str()), gt as f32);
                 tweak(&l.model, &mut pose, g.pitch, g.swing, 0.0, g.crouch);
                 let hand = whole * pose[a];
@@ -1306,6 +1315,18 @@ impl Models {
                     }
                 }
             }
+        }
+        // the offhand's item (ADR 0320): the hand's place mirrored to the left, still (no swing), only one with a model
+        if let Some((n, m)) = hand.and_then(|h| h.off).and_then(|n| Some((n, drawn(&self.list, n)?))) {
+            let (_, fwd, up) = eye;
+            let right = fwd.cross(up).normalize();
+            let up = right.cross(fwd);
+            let s = self.list[m].0.model.item.unwrap_or(engine::models::ITEM_M) as f64 * IN_HAND;
+            let tool = engine::items::ITEMS.named(n).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some());
+            let (side, low) = if tool { TOOL_HOLD } else { (0.42, 0.36) };
+            let o = fwd * 0.8 - right * side - up * low - (right + up - fwd) * (s * 0.5);
+            let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
+            inst[m].push((idle(m), t, (DMat4::from_mat3(cams[cf].1) * x).as_mat4() * tool_turn(n) * self.list[m].0.held(), cf as u32, 1.0));
         }
         // the stacks lying in piles (ADR 0114): at the item's size (a model of painted boxes at its real size unless
         // its file says), an item standing taller than it is wide laid down on its face (+z up), turned about the
@@ -1650,7 +1671,7 @@ mod tests {
         let cams = vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()];
         let mut t = 0.0;
         while t < 2.0 {
-            m.frame(&w, &cams, 0, eye, t, in_hand.then_some(Hand { item: Some("boar"), swing: 0.0, mouth: 0.0 }), &[], &mut fx, &mut audio);
+            m.frame(&w, &cams, 0, eye, t, in_hand.then_some(Hand { item: Some("boar"), swing: 0.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
             t += 1.0 / 60.0;
         }
         let n = m.draws[0].count as usize;
@@ -1717,7 +1738,7 @@ mod tests {
         }
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
-        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("boar"), swing: 0.0, mouth: 0.0 }), &[], &mut fx, &mut audio);
+        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("boar"), swing: 0.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
         m.pieces[..m.draws[0].count as usize].to_vec()
     }
 
@@ -1746,7 +1767,7 @@ mod tests {
         m.list = vec![(l, parts)];
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
-        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("flint"), swing: 0.0, mouth: 0.0 }), &[], &mut fx, &mut audio);
+        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("flint"), swing: 0.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
         assert_eq!(m.draws.iter().map(|d| d.count as usize).sum::<usize>(), n, "each box drawn once, in hand");
         assert!(m.draws.iter().all(|d| d.quads > 0));
         // its middle where the hand holds things (not low in its cell, under the screen's edge), its painted top
@@ -1841,7 +1862,7 @@ voxels = \"a\"
         assert_eq!((lying.len(), cubes.len()), (0, 1), "its cube in the pile");
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
-        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("flint"), swing: 0.0, mouth: 0.0 }), &[], &mut fx, &mut audio);
+        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("flint"), swing: 0.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
         assert!(m.draws.is_empty(), "nothing in hand");
     }
 
@@ -1861,7 +1882,7 @@ voxels = \"a\"
         m.list = vec![(l, parts)];
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
-        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("boar"), swing: 0.0, mouth: 0.0 }), &[], &mut fx, &mut audio);
+        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("boar"), swing: 0.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
         // main's hold: the cell's corner so that its middle is at the hand's point, its axes 0.35 m
         let (fwd, up) = (eye.1, eye.2);
         let right = fwd.cross(up).normalize();
@@ -2116,7 +2137,7 @@ want {want:?}");
     #[test]
     fn an_empty_hand_draws_the_figures_arm_only() {
         // ADR 0253: the arm is its upper arm and the forearm hung from it, the hand on the forearm
-        let (m, l, [fwd, up, right]) = ape_hand(Some(Hand { item: None, swing: 0.0, mouth: 0.0 }));
+        let (m, l, [fwd, up, right]) = ape_hand(Some(Hand { item: None, swing: 0.0, mouth: 0.0, off: None }));
         let arm = |n: &str| l.model.parts.iter().position(|p| p.name == n).unwrap();
         let (upper, fore) = (arm("arm_r"), arm("fore_r"));
         let want: Vec<u32> = l.boxes.iter().enumerate().filter(|(_, b)| b.0 == upper || b.0 == fore).map(|(k, _)| (l.model.parts.len() + k) as u32 * 1000).collect();
@@ -2136,8 +2157,8 @@ want {want:?}");
     /// never nothing (bugs/2026-11-29_15-07-10, 15-08-29: the hand was gone and no click seemed to do anything).
     #[test]
     fn an_item_without_a_model_shows_the_arm() {
-        let bare = ape_hand(Some(Hand { item: None, swing: 0.5, mouth: 0.0 })).0;
-        let fish = ape_hand(Some(Hand { item: Some("raw fish"), swing: 0.5, mouth: 0.0 })).0;
+        let bare = ape_hand(Some(Hand { item: None, swing: 0.5, mouth: 0.0, off: None })).0;
+        let fish = ape_hand(Some(Hand { item: Some("raw fish"), swing: 0.5, mouth: 0.0, off: None })).0;
         assert!(!bare.pieces.is_empty());
         assert_eq!(fish.pieces.iter().map(|p| (p.q0, p.x)).collect::<Vec<_>>(), bare.pieces.iter().map(|p| (p.q0, p.x)).collect::<Vec<_>>());
     }
@@ -2146,7 +2167,7 @@ want {want:?}");
     /// (bugs/2026-11-30_18-32-07: "hand still there when holding items").
     #[test]
     fn a_block_in_hand_draws_no_arm() {
-        assert!(ape_hand(Some(Hand { item: Some("granite"), swing: 0.0, mouth: 0.0 })).0.pieces.is_empty());
+        assert!(ape_hand(Some(Hand { item: Some("granite"), swing: 0.0, mouth: 0.0, off: None })).0.pieces.is_empty());
     }
 
     /// ADR 0115: nothing shown in hand (a hidden HUD, the death screen) draws no arm.
@@ -2159,7 +2180,7 @@ want {want:?}");
     /// pose turned it down and the arm left the screen for a third of the swing), and puts it back at its end.
     #[test]
     fn the_swing_strikes_toward_the_aim_and_back() {
-        let at = |s: f32| hand_end(&ape_hand(Some(Hand { item: None, swing: s, mouth: 0.0 })).0);
+        let at = |s: f32| hand_end(&ape_hand(Some(Hand { item: None, swing: s, mouth: 0.0, off: None })).0);
         let (_, _, [fwd, up, _]) = ape_hand(None);
         let off = |p: DVec3| p.angle_between(fwd);
         let (rest, peak) = (at(0.0), at(1.0));
@@ -2240,7 +2261,7 @@ want {want:?}");
             assert!(!on || fx.live() > 0, "its flame plays");
             let n = w.lights.keys().filter(|b| **b == cell).count() + fx.lamps().len() + m.lamps().len();
             assert_eq!(n, 1, "placed, effects {on}: one lamp (block {:?}, fx {:?}, states {:?})", w.lights.get(&cell), fx.lamps(), m.lamps());
-            m.frame(&w, &cams, 0, eye, 1.0, Some(Hand { item: Some("torch"), swing: 0.0, mouth: 0.0 }), &[], &mut fx, &mut audio);
+            m.frame(&w, &cams, 0, eye, 1.0, Some(Hand { item: Some("torch"), swing: 0.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
             fx.step(&w, 0.1);
             let held = crate::gpu::held_lamp(&w, BLOCKS.get(BLOCKS.id("torch")), 0, eye.0, eye.1, eye.2);
             assert_eq!(held.iter().count() + m.lamps().len(), 1, "held: the hand's lamp alone");
