@@ -4098,6 +4098,33 @@ fn a_deer_leaves_a_hide_and_clothes_go_on_their_part() {
     assert!(got.len() == items::SLOTS && got[items::WEAR_AT..].iter().all(Option::is_none) && items::count(got, ITEMS.named("fibre cap").unwrap()) == 0);
 }
 
+/// The offhand (bugs/2026-11-30_18-41-54): a slot after the clothes that takes any item; a torch moved into it
+/// stays the player's; a save of before (its slots ending at the clothes) loads with it empty, the clothes kept.
+#[test]
+fn the_offhand_takes_any_item_and_an_old_save_gets_one() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Chat("/give torch 3".into()));
+    l.send(ToServer::Chat("/give fibre cap".into()));
+    s.tick();
+    let at = |s: &Server, n: &str| s.clients[0].slots.iter().position(|x| x.is_some_and(|x| x.item == ITEMS.named(n).unwrap())).unwrap() as u16;
+    let mv = |seq, from, to, n| ToServer::Items { seq, from, to, n };
+    l.send(mv(1, (Holder::Ape, at(&s, "torch")), (Holder::Ape, items::OFFHAND as u16), 3));
+    l.send(mv(2, (Holder::Ape, at(&s, "fibre cap")), (Holder::Ape, items::WEAR_AT as u16), 1));
+    s.tick();
+    let got = drain(l);
+    assert!(got.contains(&ToClient::Done { seq: 1, ok: true }) && got.contains(&ToClient::Done { seq: 2, ok: true }), "{got:?}");
+    assert_eq!(s.clients[0].slots[items::OFFHAND], Some(Stack::new(ITEMS.named("torch").unwrap(), 3)));
+    // the others see it in the left hand (and its light): the roster names it
+    assert!(got.iter().any(|m| matches!(m, ToClient::Players(v) if v[0].off == ITEMS.named("torch").unwrap())), "the roster's offhand");
+    let mut old = s.snapshot();
+    old.players[0].slots.truncate(items::OFFHAND);
+    let back = Server::from_save(old, channel().1);
+    let got = &back.absent["ape"].slots;
+    assert!(got.len() == items::SLOTS && got[items::OFFHAND].is_none() && got[items::WEAR_AT].is_some(), "{got:?}");
+}
+
 /// ADR 0211: `Hit` with the hand axe kills a hare in one blow, its meat laid in a pile, the ledger exact and
 /// the axe worn; out of reach or too soon after the last, nothing; a fist on a deer only hurts it.
 #[test]
@@ -6427,6 +6454,32 @@ fn a_meteorite_is_seen_coming_from_afar() {
     assert!(events.iter().any(|e| matches!(e, Event::Impact { .. })), "the impact not told 400 m off");
 }
 
+/// bugs/2026-11-30_18-28-02: a player holding the down key on the ground is sent to the others as crouching
+/// (`Mover::CROUCH`), so their figure sneaks; let go, it stands.
+#[test]
+fn a_crouch_is_sent_to_the_others() {
+    let (mut s, links) = server_with(2);
+    let (pole, _) = on_land(&s);
+    for l in &links {
+        l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    }
+    let crouched = |s: &mut Server, down: bool| {
+        for _ in 0..4 {
+            s.clients[1].last.down = down;
+            s.clients[1].phys.on_ground = true;
+            s.tick();
+        }
+        let other = s.clients[1].player.id;
+        drain(&links[0]).iter().rev().find_map(|m| match m {
+            ToClient::Near(v) => v.iter().find(|n| n.id == other).map(|n| n.state & engine::net::Mover::CROUCH != 0),
+            _ => None,
+        })
+    };
+    crouched(&mut s, false);
+    assert_eq!(crouched(&mut s, true), Some(true), "crouching");
+    assert_eq!(crouched(&mut s, false), Some(false), "standing");
+}
+
 /// The dev telescope (bugs/2026-11-29_15-30-09): a creative player's watch point makes what is near it near the
 /// player too: another player standing there, 500 m off, is sent as a mover; in survival the point counts for nothing.
 #[test]
@@ -6902,6 +6955,18 @@ fn a_bed_sleeps_the_hours_more_than_half_the_players_vote_for() {
         assert_eq!(s.warp, warp, "{say} woke the sleep");
     }
     (s.warp, s.admin_all) = (1, false);
+    // (bugs/2026-11-30_18-47-46) waking, off the bed before the hours are up, ends the warp at once
+    links[0].send(ToServer::Chat("/sleep 8".into()));
+    s.tick();
+    links[1].send(ToServer::Chat("/sleep yes".into()));
+    s.tick();
+    assert!(s.warp > 1, "sleeping");
+    let t2 = s.world.time;
+    s.clients[0].seat = None;
+    s.tick();
+    assert!(s.warp == 1 && s.sleeping.is_none() && s.world.time - t2 < hours / 2.0, "woke: {}x", s.warp);
+    links[0].send(ToServer::Use(bed));
+    s.tick();
     // (a sleep asked, then the asker off the bed: a yes after it sleeps nothing)
     links[0].send(ToServer::Chat("/sleep 8".into()));
     s.tick();

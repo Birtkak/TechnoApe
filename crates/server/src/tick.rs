@@ -14,7 +14,12 @@ impl Server {
         // (a tick moves the clock `warp` ticks; a `/time set` or a load past the end wakes at once)
         if let Some((end, h, back)) = self.sleeping {
             let left = end.saturating_sub(self.tick0.wrapping_add(self.tick));
-            if left == 0 {
+            // (bugs/2026-11-30_18-47-46) nobody left on a bed: woken, the warp ends early
+            let lying = self.clients.iter().any(|c| c.seat.is_some_and(|s| BLOCKS.get(self.world.block(self.world.block_at(s.0))).is_some_and(|d| d.lie)));
+            if !lying {
+                (self.sleeping, self.warp) = (None, back);
+                self.say("woke up".to_string());
+            } else if left == 0 {
                 (self.sleeping, self.warp) = (None, back);
                 self.say(format!("slept {h} hours"));
             } else {
@@ -126,7 +131,7 @@ impl Server {
             let spawn = self.spawn();
             self.clients.push(Client {
                 link,
-                player: Player { id, name: String::new(), pos: spawn.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0, hand: 0, wear: [0; 4] },
+                player: Player { id, name: String::new(), pos: spawn.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0, hand: 0, wear: [0; 4], off: 0 },
                 phys: phys::Player::at(spawn, DVec3::X),
                 input: None,
                 queue: VecDeque::new(),
@@ -157,7 +162,7 @@ impl Server {
                 hold: edit::Hold::default(),
                 animals: FxMap::default(),
                 hand: 0,
-                sent_hand: (AIR, [0; 4]),
+                sent_hand: (AIR, [0; 4], 0),
                 seat: None,
                 sent_seat: None,
                 prospected: None,
@@ -942,12 +947,12 @@ impl Server {
         // (with what each holds, ADR 0117: another's held torch lights the world for everyone; a change of it is
         // sent at once)
         // (and what each wears, ADR 0300: a change sent at once too)
-        let holds = |c: &Client| (c.slots.get(c.hand as usize).copied().flatten().map_or(AIR, |s| s.item), std::array::from_fn(|k| c.slots.get(items::WEAR_AT + k).copied().flatten().map_or(0, |s| s.item)));
+        let holds = |c: &Client| (c.slots.get(c.hand as usize).copied().flatten().map_or(AIR, |s| s.item), std::array::from_fn(|k| c.slots.get(items::WEAR_AT + k).copied().flatten().map_or(0, |s| s.item)), c.slots.get(items::OFFHAND).copied().flatten().map_or(0, |s| s.item));
         if roster || self.tick % TICK_HZ as u64 == 0 || self.clients.iter().any(|c| c.sent_hand != holds(c)) {
             for c in &mut self.clients {
                 c.sent_hand = holds(c);
             }
-            let players: Vec<(bool, Player)> = self.clients.iter().map(|c| (c.spectator, Player { hand: c.sent_hand.0, wear: c.sent_hand.1, ..c.player.clone() })).collect();
+            let players: Vec<(bool, Player)> = self.clients.iter().map(|c| (c.spectator, Player { hand: c.sent_hand.0, wear: c.sent_hand.1, off: c.sent_hand.2, ..c.player.clone() })).collect();
             for c in &self.clients {
                 // a spectator is sent to itself only (ADR 0202)
                 c.link.send(ToClient::Players(players.iter().filter(|(ghost, p)| !ghost || p.id == c.player.id).map(|p| p.1.clone()).collect()));
@@ -1014,11 +1019,13 @@ impl Server {
                 let p = &c.phys;
                 let up = phys::up(world, p.pos);
                 let bit = |on: bool, b: u8| if on { b } else { 0 };
+                let wet = world.fluid_surface(p.pos + up * (engine::phys::HEIGHT * 0.5)).is_some();
                 let state = bit(p.on_ground, Mover::GROUND)
                     | bit(c.creative && c.last.fly > 0.0, Mover::FLYING)
-                    | bit(world.fluid_surface(p.pos + up * (engine::phys::HEIGHT * 0.5)).is_some(), Mover::SWIMMING)
+                    | bit(wet, Mover::SWIMMING)
                     | bit(c.last.sprint, Mover::SPRINT)
-                    | bit(c.hold.shape().is_some(), Mover::DIGGING);
+                    | bit(c.hold.shape().is_some(), Mover::DIGGING)
+                    | bit(p.on_ground && !wet && phys::crouches(&c.last, 0.0), Mover::CROUCH);
                 (p.pos, Mover { id: c.player.id, pos: p.pos.to_array(), fwd: p.fwd.as_vec3().to_array(), pitch: c.player.pitch, state, swing: c.swing, hurt: engine::net::hurt_share(engine::vitals::MAX - c.vitals.health.min(engine::vitals::MAX), engine::vitals::MAX) })
             })
             .collect();
