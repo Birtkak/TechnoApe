@@ -741,8 +741,13 @@ impl Server {
             }
             lap.mark("s_layers");
             // lava meeting water boiled it off there (liquids.md step 4): its steam, by the events' path to the clients
-            for (at, kind) in self.world.take_boils() {
+            // and its steam into the near gas (ADR 0332), at its boil
+            for (at, kind, units) in self.world.take_boils() {
                 self.events.push(Event::Boil { at, kind });
+                let rows = engine::fluids::FLUIDS.now();
+                let f = rows.get(kind);
+                let t = f.boil.as_ref().map_or(100.0, |b| b.at as f64) + 273.15;
+                self.gas_due.push((at, engine::gas::H2O, units as f64 / engine::liquid::U as f64 * f.density as f64, t));
             }
             // the volcanoes' chambers fill and erupt by the same clock (draft eruptions): their lava is poured in
             // the water's columns, which the step below runs and sends; the warning and the eruption are chat lines

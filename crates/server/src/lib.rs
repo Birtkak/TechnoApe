@@ -531,6 +531,9 @@ pub struct Server {
     /// `gas_sources`: the place over each and its heat, C.
     gas_fires: Vec<(engine::liquid::Col, i32, f64)>,
     gas_sent: bool,
+    /// Gas to let into the near gas at its next step (ADR 0332: a meteorite's steam and CO2, the steam of fluid boiled
+    /// off): (cell, `gas::SPECIES`, kg, K).
+    gas_due: Vec<(Block, usize, f64, f64)>,
     /// The cells burning (fire that spreads, ADR 0286; their blocks kept, what catches or goes out told as a
     /// furnace's fire is, `fires_changed`).
     burning: engine::fire::Fires,
