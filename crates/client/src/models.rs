@@ -666,6 +666,9 @@ pub struct Models {
     /// Placed model cells asked into a state (`set_state`), and the states playing.
     states: std::collections::HashMap<Block, String>,
     runs: std::collections::HashMap<Block, Run>,
+    /// The lasting effects of things held burning (a torch's flame): by hand (0 the hand, 1 the offhand, then two
+    /// a figure: `2 + 2 * id + side`), each its `placed` state's effects (2026-12-01).
+    hand_fx: std::collections::HashMap<u64, Vec<crate::fx::Handle>>,
     /// The looping sounds held last frame, each sound's reach, and this frame's state lights (body, place, light).
     held: Vec<String>,
     reach: std::collections::HashMap<String, f32>,
@@ -747,6 +750,7 @@ impl Models {
             looks: Vec::new(),
             states: Default::default(),
             runs: Default::default(),
+            hand_fx: Default::default(),
             held: Vec::new(),
             reach,
             lamps: Vec::new(),
@@ -1165,6 +1169,8 @@ impl Models {
         // along the look
         // shortcut: empty-handed, the head level; hang the held item on the arm and pitch the head when wanted
         // (by model and place in its instances: the shadows' body to pass, the head's pitch, the arm's swing)
+        // the things held this frame, for their flames: key (`hand_fx`), model, frame in the camera's, body
+        let mut flames: Vec<(u64, usize, Mat4, usize)> = Vec::new();
         for g in &self.figures {
             let Some(m) = by_name(&g.look).or_else(|| by_name(FIGURE)) else { continue };
             let l = &self.list[m].0;
@@ -1191,7 +1197,7 @@ impl Models {
             // what it holds, when a model has its name: in its right hand, standing in the fist, turned with the arm
             // (and the offhand's in its left, ADR 0320)
             let held_by = [(g.item.as_deref(), hand_part(&l.model)), (g.off.as_deref(), left_hand_part(&l.model))].into_iter().filter_map(|(n, a)| n.and_then(|n| drawn(&self.list, n)).zip(a));
-            for (i, a) in held_by {
+            for (side, (i, a)) in held_by.enumerate() {
                 let mut pose = l.model.pose(clip.map(|c| l.model.clips[c].name.as_str()), gt as f32);
                 tweak(&l.model, &mut pose, g.pitch, g.swing, 0.0, g.crouch);
                 let hand = whole * pose[a];
@@ -1203,6 +1209,7 @@ impl Models {
                 let cell = Mat4::from_cols((x * s).extend(0.0), (y * s).extend(0.0), (z * s).extend(0.0), o.extend(1.0));
                 tweaks.insert((i, inst[i].len()), (g.pass, 0.0, 0.0, 0.0, 0.0));
                 inst[i].push((idle(i), t, cell * self.list[i].0.held(), g.body as u32, 1.0));
+                flames.push((2 + 2 * g.id as u64 + side as u64, i, cell * self.list[i].0.held(), g.body));
             }
         }
         // the dead (ADR 0231, 0232): each a ragdoll in its own frame (x its right, y up, z its look, from its feet)
@@ -1296,6 +1303,7 @@ impl Models {
                     let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
                     held = Some((m, inst[m].len()));
                     inst[m].push((idle(m), t, (turn * x).as_mat4() * tool_turn(n) * self.list[m].0.held(), cf as u32, 1.0));
+                    flames.push((0, m, (turn * x).as_mat4() * tool_turn(n) * self.list[m].0.held(), cf));
                 }
                 // a block with no model is the HUD's cube at the lower right (play.rs), no arm with it
                 // (bugs/2026-11-30_18-32-07)
@@ -1327,7 +1335,43 @@ impl Models {
             let o = fwd * 0.8 - right * side - up * low - (right + up - fwd) * (s * 0.5);
             let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
             inst[m].push((idle(m), t, (DMat4::from_mat3(cams[cf].1) * x).as_mat4() * tool_turn(n) * self.list[m].0.held(), cf as u32, 1.0));
+            flames.push((1, m, (DMat4::from_mat3(cams[cf].1) * x).as_mat4() * tool_turn(n) * self.list[m].0.held(), cf));
         }
+        // a torch held still burns (the developer, 2026-12-01): its `placed` state's effects at their points, moved
+        // with the hand each frame (unlit: the torch held is its own lamp); out under water
+        let mut burning = std::collections::HashSet::new();
+        for (key, m, x, body) in flames {
+            let l = &self.list[m].0;
+            let (Some(s), Some(&(cam, turn)), Some(b)) = (l.life.states.iter().find(|s| s.name == PLACED && !s.effects.is_empty()), cams.get(body), world.bodies.get(body)) else { continue };
+            let poses = l.model.pose(None, 0.0);
+            let at: Vec<DVec3> = s.effects.iter().map(|e| cam + turn.transpose() * x.transform_point3(l.model.point_at(&poses, &e.point).unwrap_or(FLOOR)).as_dvec3()).collect();
+            if at.iter().any(|p| world.water_surface(*p).is_some()) {
+                continue;
+            }
+            let here = |p: DVec3| crate::fx::At::point(body as u8, p - b.centre, DVec3::ZERO, b.layer_r(world.block_at(p).pos.z as f64));
+            let hs = self.hand_fx.entry(key).or_default();
+            if hs.len() != at.len() {
+                hs.drain(..).for_each(|h| fx.stop(h));
+                for (e, p) in s.effects.iter().zip(&at) {
+                    if let Some(h) = fx.start(&e.effect, &here(*p)) {
+                        fx.unlit(h);
+                        hs.push(h);
+                    }
+                }
+            } else {
+                for (h, p) in hs.iter().zip(&at) {
+                    fx.moved(*h, &here(*p));
+                }
+            }
+            burning.insert(key);
+        }
+        self.hand_fx.retain(|k, hs| {
+            let keep = burning.contains(k);
+            if !keep {
+                hs.drain(..).for_each(|h| fx.stop(h));
+            }
+            keep
+        });
         // the stacks lying in piles (ADR 0114): at the item's size (a model of painted boxes at its real size unless
         // its file says), an item standing taller than it is wide laid down on its face (+z up), turned about the
         // cell's up, its rest bounds centred on its place and resting on the floor

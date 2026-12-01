@@ -2541,6 +2541,15 @@ impl App {
             p.h.to_bits() as u64,
         ];
         self.looks.borrow_mut().draw(key, p, x, y, |q| self.look_at(q, item, 0.0, 0.0, size, season));
+        // a torch in a slot still burns (2026-12-01): a flickering flame over its head
+        if BLOCKS.get(ITEMS.look(item)).is_some_and(|d| d.flame) {
+            let t = self.start.elapsed().as_secs_f32() + item as f32;
+            let f = |k: f32| 0.75 + 0.25 * (t * (9.0 + k) + k * 2.1).sin() * (t * (5.3 + k)).cos();
+            // (rising from the head's tip, about a fifth down the picture)
+            let (cx, base, u) = (x + size * 0.5, y + size * 0.2, size / 16.0);
+            p.rect(cx - 1.5 * u, base - f(0.0) * 3.0 * u, 3.0 * u, f(0.0) * 3.0 * u, [1.0, 0.45, 0.08, 0.9], 0);
+            p.rect(cx - 0.5 * u - (f(1.0) - 0.75) * u, base - f(1.0) * 2.0 * u, u, f(1.0) * 2.0 * u, [1.0, 0.85, 0.35, 0.95], 0);
+        }
     }
 
     /// `look_of`, drawn: the reference its kept rects are made from.
