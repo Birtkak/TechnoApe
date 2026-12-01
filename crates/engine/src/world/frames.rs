@@ -213,6 +213,20 @@ impl World {
             fall_jobs: Vec::new(),
         }
     }
+    /// A world to read the ground round `at` from on another thread (a big crater's dig, ADR 0338): this one's
+    /// bodies, shared, its clock, and its edits in the chunks within `reach` m of `at`; nothing else.
+    pub fn view_near(&self, at: Block, reach: f64) -> World {
+        let p = self.block_centre(at);
+        let mut w = self.fresh();
+        w.time = self.time;
+        let near = |k: &Key| {
+            let mid = Block { body: k.body, face: k.face, pos: k.pos * CS + IVec3::splat(CS / 2) };
+            k.body == at.body && (self.block_centre(mid) - p).length() < reach + 2.0 * CS as f64
+        };
+        w.edits = self.edits.iter().filter(|(k, _)| near(k)).map(|(k, v)| (*k, v.clone())).collect();
+        w.edit_count = w.edits.values().map(|c| c.len()).sum();
+        w
+    }
     /// Body `i` to change, in a test or as it is made: shared with no one yet.
     pub fn body_mut(&mut self, i: usize) -> &mut Body {
         Arc::get_mut(&mut Arc::get_mut(&mut self.bodies).expect("the bodies are not shared yet")[i]).expect("the body is not shared yet")

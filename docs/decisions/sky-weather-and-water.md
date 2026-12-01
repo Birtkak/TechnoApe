@@ -1437,6 +1437,32 @@ Alternatives rejected: the store's own rest tolerances (a fire lit its whole sur
 pressure wave wakes 20,000, 600 KB/s a player).
 Open: depth-tested boxes instead of seen through the ground, if wanted.
 
+### Dust aloft dims the sunlight: an impact winter [0339, 2026-12-01]
+- **The air grid's `dirt` is fine dust, 1 kg a unit** (`air::KG_PER_DIRT`): a cell holds `CELL_MAX` (2^28) units,
+  2.7e8 kg, so 1e10 kg spread over the 4 km planet's upper cells is a thousandth of what they hold; a loft into a full
+  cell lays no more there (`Air::loft_dirt` returns what it laid; `dirt_total` grows by exactly that).
+- **Optical depth from the column's dust**: tau = kg/m^2 x 3000 m^2/kg (`air::DUST_EXT`, 3 m^2/g: accumulation-mode
+  dust and soot, Seinfeld and Pandis ch. 15). The ground's sunlight is times exp(-tau) in `sun_ground` and `skip`, so the
+  ground cools under it (a test planet's land 2 K and more colder after a day at tau 60). Shortcuts: what the dust takes
+  in is not given to the upper air; the slant path at a low sun is not longer; no settling by weight, only rain's washout
+  (a micron grain falls some 100 m a day; the rain is what clears the low air).
+- **Lofting** (`Weather::loft_dust(at, kg, reach_m)`, `Weather::loft_vapour(at, kg, reach_m)`): into the upper two layers
+  of the columns within reach of `at`, weighted 1 - distance / reach, whole units by largest remainders (a thin dust a unit here and there, not piled on the nearest column: 100 kg on one 96 m column is already tau 33); queued and laid when the grid is next
+  handed to its worker. Vapour (an impact's steam, 1 unit = 1/4096 of a block of water) is water from outside the grid:
+  counted in `Weather::lofted`, which `ledger()` leaves out, so every ledger check still closes; it rains out by the
+  grid's own rules.
+- **On the wire**: `weather::Cell` is 7 bytes; the 7th is the column's tau as log2(1 + tau) x 25.5 (0 exactly 0, under
+  3 % a step, 255 about 1000; `dust_byte`, `dust_tau`). There is no protocol version: a client and server of different
+  builds already part at the blocks' and items' hash only, so old clients must update (the friends' build does itself).
+- **The client** (`frame::dusty`): the sun's light (`sun_col`, which lights the ground and the sky's glow) times
+  exp(-tau) at the eye's column; the sky's colour, its share in the haze, the clouds' ambient and the sky's day share
+  times exp(-tau / 2) and toward a brown grey of the sky's own brightness by 1 - exp(-tau); the stars times exp(-tau) (`stars[2].w`, 0 before, is the share the dust takes). tau 1: the sun at 37 %, a hazy
+  brownish sky at 61 %; tau 10: the sun gone, the sky under 1 %; tau 100: night. The half is a forward-scattering dust's
+  rough share, not radiative transfer. Filmed on the 768 planet (`out/dust-ramp.png`): /dust 400 a pale grey overcast, 3000 a dark brown dusk at 9 am, 3e4 night.
+- `/dust <kg> [reach m]` (a dev command, `docs/playing.md`).
+- Open: the dust's absorbed heat warming the upper air (a real impact winter's stratosphere), settling by size, the
+  dimming at the slant of a low sun, dust on other bodies' grids (Luna has none).
+
 ## No longer holds
 
 - 0187, "Weather-driven heat runs at the calendar's pace" (2026-11-23), both its paces: heat exchanged with the air

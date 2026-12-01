@@ -186,7 +186,8 @@ fn vnoise(p: vec3f) -> f32 {
 
 // the stars and the galaxy's band, fixed in the inertial frame, where the sky is dark enough to show them
 fn stars(dc: vec3f, px: f32) -> vec3f {
-    let dark = 1.0 - smoothstep(0.004, 0.08, dot(g.sky.rgb, vec3f(0.3, 0.5, 0.2)));
+    // (stars[2].w: the share of starlight the dust overhead takes, frame.rs `dusty`)
+    let dark = (1.0 - smoothstep(0.004, 0.08, dot(g.sky.rgb, vec3f(0.3, 0.5, 0.2)))) * (1.0 - g.stars[2].w);
     // none in front of the sun's disc
     let to_sun = normalize(g.sun_pos.xyz);
     let behind = dot(dc, to_sun) > cos(g.sun_pos.w / length(g.sun_pos.xyz));

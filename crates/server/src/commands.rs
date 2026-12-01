@@ -3,6 +3,42 @@ use super::*;
 
 /// Seconds a meteorite is seen coming before it strikes (ADR 0230).
 pub const METEOR_S: f64 = 5.0;
+/// Seconds the planet destroyer is seen coming (ADR 0338): time for its dig on a worker (some 8 s on the 4 km
+/// planet) and to watch it.
+pub const DESTROYER_S: f64 = 30.0;
+/// A forming crater's edits applied a tick (ADR 0338): the planet destroyer's 7 million in some 6 s, about as long
+/// as a crater that size takes to open and its blanket to land.
+pub const FORM_EDITS: usize = 15_000;
+/// How far an impact's dust and steam are lofted, in crater radii (ADR 0339): the planet destroyer's 6 km on the
+/// 8 km planet, its sky dark from the strike out past where it is watched.
+const LOFT_REACH: f64 = 10.0;
+/// Kilograms of each gas an impact lets into the near gas at most, nearest first (ADR 0338: two tonnes of steam
+/// filled its 20,000 cells; the rest of the steam goes into the air grid).
+pub const NEAR_KG: f64 = 500.0;
+
+/// A crater forming (ADR 0338): its strike, its dig, how many of its edits are in, whether its ejecta are thrown.
+pub struct Forming {
+    pub hit: Block,
+    pub s: engine::impact::Strike,
+    pub c: engine::impact::Crater,
+    pub next: usize,
+    pub thrown: bool,
+    pub t0: Instant,
+}
+
+/// Gas let out by an impact into the near gas's queue, nearest first, up to `NEAR_KG` in all: the kg taken.
+fn near_gas(list: impl Iterator<Item = (Block, usize, f64, f64)>, due: &mut Vec<(Block, usize, f64, f64)>) -> f64 {
+    let mut left = NEAR_KG;
+    for (b, sp, kg, t) in list {
+        let k = kg.min(left);
+        if k <= 0.0 {
+            break;
+        }
+        due.push((b, sp, k, t));
+        left -= k;
+    }
+    NEAR_KG - left
+}
 /// A sleep's hours pass as a time warp over about this many real seconds (the world goes on through the night: crops,
 /// snow, the air; was a jump of the clock).
 pub const SLEEP_S: f64 = 5.0;
@@ -55,19 +91,75 @@ impl Server {
         flying + rigid.list.iter().filter(|b| !b.asleep && b.cells.iter().all(|&m| m == cold)).count()
     }
 
-    /// A meteorite strikes cell `hit` flying along `dir` (ADR 0230): the crater dug and its rim laid as this
-    /// tick's edits, a share of what was dug thrown as bodies, the impact told and counted in the chat.
-    pub(super) fn meteor_strike(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, changed: &mut Vec<(Block, u16)>) {
-        let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ self.tick;
+    /// A meteorite strikes cell `hit` flying along `dir` (ADR 0230): its crater dug (on a worker while it came in, if
+    /// one was started: ADR 0338) and set forming (`form`), what stands in its blast killed, the impact told.
+    /// `strikes`: its tick, which with its cell names its worker's dig (the review: two meteorites on one cell).
+    pub(super) fn meteor_strike(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, strikes: u64) {
         let t0 = Instant::now();
-        let c = engine::impact::dig(&self.world, hit, s, dir, seed);
-        for &(b, m) in &c.edits {
-            self.world.set_block(b, m);
-            changed.push((b, m));
+        let c = match self.digs.iter().position(|d| d.0 == (hit, strikes)) {
+            Some(k) => {
+                let (_, job) = self.digs.swap_remove(k);
+                let Ok(c) = job.join() else {
+                    return self.say("the meteorite burnt up: its crater's dig failed".to_string());
+                };
+                let waited = t0.elapsed().as_secs_f64() * 1000.0;
+                if waited > 50.0 {
+                    self.say(format!("(the crater's dig was {waited:.0} ms late)"));
+                }
+                c
+            }
+            None => engine::impact::dig(&self.world, hit, s, dir, (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ self.tick),
+        };
+        // what stands in the blast dies (bugs/2026-11-30_19-28-58)
+        let mid = self.world.block_centre(hit);
+        let reach = c.radius * engine::impact::LETHAL;
+        let dead: Vec<u32> = self.herds.all().filter(|a| a.p.pos.distance(mid) < reach).map(|a| a.id).collect();
+        for id in dead {
+            if let engine::herds::Struck::Killed { kind, at, fwd } = self.herds.strike(&self.world, id, u8::MAX, mid, self.herds.clock) {
+                self.killed(id, kind, at, fwd);
+            }
         }
-        for t in &c.thrown {
-            self.throw_body(t);
+        self.events.push(Event::Impact { at: hit, radius: c.radius as f32 });
+        // its dust goes up as it strikes, not once its crater has formed (ADR 0339)
+        let up = (mid - self.world.bodies[hit.body as usize].centre).normalize();
+        self.loft(hit.body, up, c.dust, 0.0, c.radius);
+        self.forming.push(Forming { hit, s: *s, c, next: 0, thrown: false, t0 });
+    }
+
+    /// The craters forming (ADR 0338): `FORM_EDITS` of their edits a tick, the bowl's from its middle out and then
+    /// the blanket's from the rim out, its ejecta thrown once the bowl is open; once all are in (`formed`), its heat,
+    /// gas and dust. A crater of `FORM_EDITS` edits or fewer forms in the tick it strikes.
+    pub(super) fn form(&mut self, changed: &mut Vec<(Block, u16)>) {
+        let mut k = 0;
+        while k < self.forming.len() {
+            let f = &mut self.forming[k];
+            let end = (f.next + FORM_EDITS).min(f.c.edits.len());
+            let (start, throw) = (f.next, !f.thrown && end >= f.c.bowl);
+            f.next = end;
+            f.thrown |= throw;
+            let thrown = if throw { std::mem::take(&mut f.c.thrown) } else { Vec::new() };
+            for n in start..end {
+                let (b, m) = self.forming[k].c.edits[n];
+                self.world.set_block(b, m);
+                changed.push((b, m));
+            }
+            for t in &thrown {
+                self.throw_body(t);
+            }
+            // (the count of what was thrown kept for the chat)
+            self.forming[k].c.thrown = thrown;
+            if self.forming[k].next < self.forming[k].c.edits.len() {
+                k += 1;
+                continue;
+            }
+            let f = self.forming.swap_remove(k);
+            self.formed(f);
         }
+    }
+
+    /// A crater's edits are all in (`form`): its heat, gas and dust.
+    fn formed(&mut self, f: Forming) {
+        let Forming { hit, s, c, t0, .. } = f;
         // its melt poured in the floor over the hit's column (bugs/2026-11-30_19-04-25): up out of what lies there,
         // down to the first floor, a few layers at most (the review: bounded as `lay` is)
         let mut at = hit;
@@ -82,37 +174,31 @@ impl Server {
         // (the column's water learns its new floor first: poured into its old gaps the melt was lost)
         self.world.regap(at);
         // the heat boils the bowl's water first, the rest melts rock (ADR 0332); the steam, and the gas the shock drove
-        // off, go into the near gas
-        let heat = engine::impact::heat(s);
+        // off, go into the near gas up to `NEAR_KG` each, nearest first (ADR 0338: a lake's tonnes of steam filled its
+        // cells' cap); the rest of the steam goes up into the air grid, as the dust does
+        let heat = engine::impact::heat(&s);
         let (steam, used) = engine::impact::boil(&mut self.world, hit, &c, heat);
         let tb = engine::fluids::FLUIDS.now().get(engine::fluids::WATER).boil.as_ref().map_or(100.0, |b| b.at as f64) + 273.15;
         let steam_kg: f64 = steam.iter().map(|s| s.1).sum();
-        self.gas_due.extend(steam.into_iter().map(|(b, kg)| (b, engine::gas::H2O, kg, tb)));
-        let gas_kg = c.gas.iter().map(|g| g.2).sum::<f64>().abs();
-        self.gas_due.extend(c.gas.iter().map(|&(b, sp, kg)| (b, sp, kg, engine::impact::GAS_K)));
-        // and into the body's whole air for good (ADR 0335): the near gas gives its cells back to the air at rest
+        let near_steam = near_gas(steam.iter().map(|&(b, kg)| (b, engine::gas::H2O, kg, tb)), &mut self.gas_due);
+        let gas_kg: f64 = c.gas.iter().map(|g| g.2).sum();
+        near_gas(c.gas.iter().map(|&(b, sp, kg)| (b, sp, kg, engine::impact::GAS_K)), &mut self.gas_due);
+        // and all of its gas into the body's whole air for good (ADR 0335): the near gas gives its cells back to the
+        // air at rest
         for &(b, sp, kg) in c.gas.iter().filter(|g| g.1 < 4) {
             if let Some(a) = self.atmos_mut(b.body as usize) {
                 a.add(sp, kg);
             }
         }
+        let up = (self.world.block_centre(hit) - self.world.bodies[hit.body as usize].centre).normalize();
+        self.loft(hit.body, up, 0.0, steam_kg - near_steam, c.radius);
         // at most what the bowl holds, half a paraboloid's cylinder (the review: 6 m at 20 km/s melts 11,500 m³)
         let bowl = std::f64::consts::PI / 2.0 * c.radius * c.radius * c.depth;
         let melt = engine::impact::melt(heat - used).min(bowl).round() as i64;
         let gas = self.world.bodies[hit.body as usize].gas;
         let poured = if !gas && self.world.pour_melt(at, melt) { melt } else { 0 };
-        // and what stands in the blast dies (bugs/2026-11-30_19-28-58)
-        let mid = self.world.block_centre(hit);
-        let reach = c.radius * engine::impact::LETHAL;
-        let dead: Vec<u32> = self.herds.all().filter(|a| a.p.pos.distance(mid) < reach).map(|a| a.id).collect();
-        for id in dead {
-            if let engine::herds::Struck::Killed { kind, at, fwd } = self.herds.strike(&self.world, id, u8::MAX, mid, self.herds.clock) {
-                self.killed(id, kind, at, fwd);
-            }
-        }
-        self.events.push(Event::Impact { at: hit, radius: c.radius as f32 });
         self.say(format!(
-            "meteorite struck: a crater {:.0} m across, {:.0} m deep; {} blocks dug, {} thrown, {} laid as the rim; {} of {} in its floor, {} m³ of melt; {:.0} kg of water boiled, {} blocks gone to {:.0} kg of gas ({:.0} ms)",
+            "meteorite struck: a crater {:.0} m across, {:.0} m deep; {} blocks dug, {} thrown, {} laid as the rim; {} of {} in its floor, {} m\u{b3} of melt; {:.0} kg of water boiled, {} blocks gone to {:.0} kg of gas, {} vaporised, {:.2e} kg of dust into the air ({:.0} ms)",
             c.radius * 2.0,
             c.depth,
             c.dug,
@@ -123,9 +209,21 @@ impl Server {
             poured,
             steam_kg,
             c.gassed,
-            gas_kg,
+            gas_kg.abs(),
+            c.vaporised,
+            c.dust,
             t0.elapsed().as_secs_f64() * 1000.0
         ));
+    }
+
+    /// An impact's dust and the steam the near gas does not take, into body `body`'s air grid over unit direction
+    /// `up` (ADR 0338, 0339), within `LOFT_REACH` crater radii, the wind taking them on from there.
+    fn loft(&mut self, body: u8, up: DVec3, dust: f64, vapour: f64, radius: f64) {
+        // (only Terra has an air grid; elsewhere they are gone)
+        if let (0, Some(w)) = (body, self.weather.as_mut()) {
+            w.loft_dust(up, dust, radius * LOFT_REACH);
+            w.loft_vapour(up, vapour, radius * LOFT_REACH);
+        }
     }
 
     /// Each client's animal deltas (ADR 0083): those within `SEE` new to it, moved over 2 cm, doing
@@ -475,6 +573,18 @@ impl Server {
                     _ => format!("not a heat: {v}\nusage: /heat <K>, -100 to 100"),
                 },
             },
+            Some("dust") => {
+                let at = (self.clients[i].phys.pos - self.world.bodies[0].centre).normalize_or(DVec3::Z);
+                let num = |k: usize, or: f64| w.get(k).map_or(Some(or), |v| v.parse::<f64>().ok().filter(|x| x.is_finite() && *x > 0.0));
+                match (num(1, f64::NAN), num(2, 3000.0), self.weather.as_mut()) {
+                    (_, _, None) => "this world has no air grid".into(),
+                    (Some(kg), Some(reach), Some(wx)) if !kg.is_nan() => {
+                        wx.loft_dust(at, kg, reach);
+                        format!("{kg:.3e} kg of fine dust lofted over {reach:.0} m round you: the sun dims under it at the air's next step (up to about 10 s of game time)")
+                    }
+                    _ => "usage: /dust <kg> [reach m, 3000 if left out] (1e5 over 3000 m: an optical depth of some 30 overhead, 1e7 night at noon)".into(),
+                }
+            }
             Some("timewarp") | Some("warp") => {
                 let now = self.warp;
                 let to = match w.get(1).map(|s| s.to_lowercase()).as_deref() {
@@ -586,7 +696,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
             Some("meteor") => {
                 // the meteorite playtest (ADR 0230): at the crosshair, or `ahead` 60 m on the ground
                 // before you; it comes in from beyond that point, towards you, and strikes in METEOR_S
-                let usage = "usage: /meteor [ahead] [size m 0.3-6] [speed m/s 100-20000] [angle 10-90]";
+                let usage = "usage: /meteor [ahead] [size m 0.3-6] [speed m/s 100-20000] [angle 10-90], or /meteor [ahead] destroyer";
                 let c = &self.clients[i];
                 // it makes iron from nothing and digs a crater: creative's, or a spectator's watching a playtest
                 if !c.creative && !c.spectator {
@@ -596,14 +706,25 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     return "already 4 meteorites on their way".into();
                 }
                 let ahead = w.get(1).is_some_and(|s| s.eq_ignore_ascii_case("ahead"));
-                let Ok(v) = w.iter().skip(1 + ahead as usize).map(|s| s.parse::<f64>()).collect::<Result<Vec<f64>, _>>() else {
-                    return usage.into();
+                // the planet destroyer (ADR 0338): the dinosaurs' impactor scaled to this body, seen coming longer
+                let destroyer = w.get(1 + ahead as usize).is_some_and(|s| s.eq_ignore_ascii_case("destroyer"));
+                let (s, secs) = if destroyer {
+                    if w.len() > 2 + ahead as usize {
+                        return usage.into();
+                    }
+                    let b = &self.world.bodies[self.world.frame_at(c.phys.pos)];
+                    (engine::impact::destroyer(b.radius), DESTROYER_S)
+                } else {
+                    let Ok(v) = w.iter().skip(1 + ahead as usize).map(|s| s.parse::<f64>()).collect::<Result<Vec<f64>, _>>() else {
+                        return usage.into();
+                    };
+                    let d = engine::impact::DEFAULT;
+                    let s = engine::impact::Strike { size: v.first().copied().unwrap_or(d.size), speed: v.get(1).copied().unwrap_or(d.speed), angle: v.get(2).copied().unwrap_or(d.angle) };
+                    if v.len() > 3 || !(0.3..=6.0).contains(&s.size) || !(100.0..=20000.0).contains(&s.speed) || !(10.0..=90.0).contains(&s.angle) {
+                        return usage.into();
+                    }
+                    (s, METEOR_S)
                 };
-                let d = engine::impact::DEFAULT;
-                let s = engine::impact::Strike { size: v.first().copied().unwrap_or(d.size), speed: v.get(1).copied().unwrap_or(d.speed), angle: v.get(2).copied().unwrap_or(d.angle) };
-                if v.len() > 3 || !(0.3..=6.0).contains(&s.size) || !(100.0..=20000.0).contains(&s.speed) || !(10.0..=90.0).contains(&s.angle) {
-                    return usage.into();
-                }
                 let world = &self.world;
                 let up = phys::up(world, c.phys.pos);
                 let flat = phys::tangent(c.phys.fwd, up, c.phys.fwd);
@@ -620,11 +741,34 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let up_hit = phys::up(world, world.block_centre(hit));
                 let dir = (-up_hit * a.sin() - flat * a.cos()).normalize();
                 let g = world.gravity(world.block_centre(hit)).length();
-                self.meteors.push((hit, dir, s, self.tick + (METEOR_S * TICK_HZ) as u64));
+                let strikes = self.tick + (secs * TICK_HZ as f64) as u64;
+                // a crater too big to dig in a tick is dug on a worker while it comes in, from a copy of the ground
+                // round it (ADR 0338)
+                let wide = engine::impact::diameter(&s, g);
+                if wide > engine::impact::ONE_TICK {
+                    let view = world.view_near(hit, wide * 2.0 + 64.0);
+                    let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ strikes;
+                    let job = std::thread::spawn(move || {
+                        // (on a pool of its own, two cores left: the air's step, tiles and meshing share the global one)
+                        let n = std::thread::available_parallelism().map_or(2, |n| n.get()).saturating_sub(2).max(1);
+                        let dig = || {
+                            let mut c = engine::impact::dig(&view, hit, &s, dir, seed);
+                            c.in_order(&view, hit);
+                            c
+                        };
+                        match rayon::ThreadPoolBuilder::new().num_threads(n).build() {
+                            Ok(pool) => pool.install(dig),
+                            Err(_) => dig(),
+                        }
+                    });
+                    self.digs.push(((hit, strikes), job));
+                }
+                self.meteors.push((hit, dir, s, strikes));
                 let f = |v: DVec3| v.as_vec3().to_array();
-                self.events.push(Event::Meteor { at: hit, dir: f(dir), speed: s.speed as f32, secs: METEOR_S as f32, size: s.size as f32 });
+                self.events.push(Event::Meteor { at: hit, dir: f(dir), speed: s.speed as f32, secs: secs as f32, size: s.size as f32 });
                 format!(
-                    "meteorite: {:.1} m of {} at {:.0} m/s, {:.0} degrees up, strikes in {METEOR_S:.0} s at face {} {} {}, layer {}: a crater of about {:.0} m",
+                    "{}: {:.1} m of {} at {:.0} m/s, {:.0} degrees up, strikes in {secs:.0} s at face {} {} {}, layer {}: a crater of about {:.0} m",
+                    if destroyer { "the planet destroyer" } else { "meteorite" },
                     s.size,
                     engine::impact::IMPACTOR,
                     s.speed,

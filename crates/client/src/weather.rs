@@ -32,7 +32,7 @@ impl Sky {
             let b = self.blend(t);
             let lerp = |a: u8, c: u8| (a as f64 + (c as f64 - a as f64) * b).round() as u8;
             for (p, c) in self.prev.iter_mut().zip(&self.cur) {
-                *p = [lerp(p[0], c[0]), lerp(p[1], c[1]), (lerp(p[2] ^ 0x80, c[2] ^ 0x80)) ^ 0x80, (lerp(p[3] ^ 0x80, c[3] ^ 0x80)) ^ 0x80, c[4], c[5]];
+                *p = [lerp(p[0], c[0]), lerp(p[1], c[1]), (lerp(p[2] ^ 0x80, c[2] ^ 0x80)) ^ 0x80, (lerp(p[3] ^ 0x80, c[3] ^ 0x80)) ^ 0x80, c[4], c[5], c[6]];
             }
         }
         for (k, c) in changed {
@@ -364,9 +364,9 @@ pub(crate) mod tests {
     fn the_map_blends_from_the_last_step_to_this_one() {
         let mut s = Sky::default();
         let n = 6 * 4 * 4;
-        s.take(0.0, vec![[0, 0, (-4i8) as u8, 4, 9, 128]; n], Vec::new());
+        s.take(0.0, vec![[0, 0, (-4i8) as u8, 4, 9, 128, 0]; n], Vec::new());
         assert_eq!(s.m(), 4);
-        s.take(100.0, Vec::new(), vec![(5, [200, 100, 4, (-4i8) as u8, 9, 128])]);
+        s.take(100.0, Vec::new(), vec![(5, [200, 100, 4, (-4i8) as u8, 9, 128, 0])]);
         let half = s.texels(100.0 + DT as f64 / 2.0);
         assert_eq!(&half[5 * 4..5 * 4 + 4], &[100, 50, 128, 128], "halfway, the winds through calm");
         assert_eq!(&half[0..4], &[0, 0, 124, 132]);
@@ -374,7 +374,7 @@ pub(crate) mod tests {
         assert_eq!(&done[5 * 4..5 * 4 + 4], &[200, 100, 132, 124]);
         assert_eq!(&done[n * 4..n * 4 + 2], &[9, 128], "the snow layers follow the faces'");
         // a step landing halfway goes on from what showed then, not from the last step's end
-        s.take(100.0 + DT as f64 / 2.0, Vec::new(), vec![(5, [0, 0, 4, (-4i8) as u8, 9, 128])]);
+        s.take(100.0 + DT as f64 / 2.0, Vec::new(), vec![(5, [0, 0, 4, (-4i8) as u8, 9, 128, 0])]);
         assert_eq!(&s.texels(100.0 + DT as f64 / 2.0)[5 * 4..5 * 4 + 2], &[100, 50]);
         assert_eq!(s.cloud(0.0, 1000.0)[3], 4.0);
         assert_eq!(Sky::default().cloud(0.0, 1000.0), [0.0; 4]);

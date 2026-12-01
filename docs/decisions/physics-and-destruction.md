@@ -134,7 +134,52 @@ strike passes 50 GPa some three impactor radii out. The server lets all of it in
 next step, and the steam of any fluid boiled off by lava or hot rock too (`World::take_boils` now gives its units;
 before it was an effect only). On a body without air (Luna) it is gone.
 Shortcuts: silicate rock is not vaporised (past ~100 GPa: no rock vapour species); a carbonate's lime is not kept;
-one decay exponent; the gas's heat one value. Water's heat share by cells, not by mass or by where the heat lies.
+one decay exponent (by speed since ADR 0338); the gas's heat one value. Water's heat share by cells, not by mass or by where the heat lies.
+
+### The planet destroyer; wide craters dug on a worker and formed over ticks; rock and impactor vaporised to dust [0338, 2026-12-01]
+The developer asked that the costs and limits be fixed, the small 60 m playtest meteorite dropped (the big one kept), and
+a planet destroyer added: the impactor that ended most life on Earth at the same relative size or bigger, to test the
+game's most extreme moments, with so much dust in the air that it reflects sunlight (that part is ADR 0339).
+- **The destroyer** (`impact::destroyer(radius)`, `/meteor [ahead] destroyer`, F10's row 15, `run=impact destroyer=1`):
+  10 km across against Earth's 6371 km radius, scaled to the body struck, of iron-nickel, at 20 km/s, 60 degrees up,
+  seen coming for `DESTROYER_S` (30 s), watched from 1.5 km off its path and 600 m up. On the 4 km planet 6.7 m and a
+  355 m crater (7.2 million edits), on the 8 km one 13.3 m and the largest crater, 500 m (some 23 million). `/meteor`'s own sizes stay 0.3-6 m.
+- **Limits**: a crater is at most `MAX_DIAMETER` (500 m: the 8 km planet's 610 m was 42 million edits, dug in 26 s on its map, longer than its flight); the
+  near gas takes at most `NEAR_KG` (500 kg) of each impact's steam and of its gas, nearest first (two tonnes of a
+  lake's steam filled its 20,000 cells), the rest of the steam to the air grid with the dust (ADR 0339), all the CO2
+  to the body's whole air (ADR 0335).
+- **Costs**: what stands over the bowl and the blanket is walked up from the ground only until 4 open cells in a row
+  (a crown over its trunk is reached, the empty sky is not: the 355 m dig 180 s -> 7.8 s); the columns are dug on every
+  core (rayon, each column once), the sorts parallel with each cell's distance worked out once: the 610 m dig with its
+  order 11.3 s on the play build on the noise land, but 98 s on the baked map, where every cell worked out its
+  column again: its height tiles are built first (26 s; the rest is the cells' tile lookups, each under the cache's lock). A crater over `ONE_TICK` (40 m)
+  is dug on a worker from `World::view_near` (the ground within twice its width) while the meteorite comes in; the
+  strike waits for it on its own tick (it is done well before). Its edits are then applied `FORM_EDITS` (15,000) a tick, a column at a time from its top down, the
+  bowl from its middle out, then the blanket from the rim out, its ejecta thrown once the bowl is open; when all are in,
+  its heat, gas, steam and melt (`formed`); its dust goes up as it strikes. The 500 m crater would form over some 80 s at 50 to 60 ms a tick (its edits' water gaps, ice and cooling; the
+  loose blocks' wake and the hanging blocks' check are not run for them: 0.45 s a tick of 60,000; by the cells' own distance
+  each tick touched a shell of thousands of columns, regapped every tick: 1.3 s).
+- **Vaporised**: the shock's decay exponent is by the impact speed (Pierazzo et al. 1997: n = -1.84 + 2.61 log10 v
+  km/s, 1.5 to 3); rock past 100 GPa is vaporised (`Crater::vaporised`), and the impactor itself past 200 GPa (none
+  of it laid in the floor); both, and a carbonate's lime, are dust (`Crater::dust`, kg), lofted with the steam the near
+  gas does not take into Terra's air grid within 10 crater radii (`LOFT_REACH`); on other bodies it is gone.
+  Counted: dug = laid + thrown + gassed + vaporised.
+- The boil scans only the columns with water, stored or generated (the bowl's cells were 6.3 ms of the playtest's strike).
+- The small row (60 m ahead, from 25 m up) is gone; `run=impact` is the big meteorite at 4 s for 30 s, the destroyer's
+  130 s (strike at 34 s, formed by about 115 s).
+Open: the clients take each forming tick's 15,000 edits as they come (not measured apart); the dust's look is 0339's;
+a pending meteorite and a forming crater are not saved.
+Review (2026-12-01): a worker's dig is named by its cell and its strike tick (two meteorites on one cell took each
+other's); the strike waits for it on its own tick, so a replay strikes on the same tick (a dig later than its 30 s
+flight stalls that tick, said in chat); a dig that panics is a meteorite burnt up, said in chat, not a server down;
+the worker digs on a rayon pool of its own, two cores left for the air, tiles and meshing; walking down, a cell above
+`clear` or outside the rim is passed, not an end (a cliff's foot in the bowl was left as a pillar). Still open: the
+edits come from a copy of the ground at the command and are written over what was changed in the 30 s after (a
+creative tool); a forming crater and the dust not yet laid are lost in a save; 15,000 edits a tick are some 300 KB a
+tick to each client; loose blocks on a crater's walls do not slide (shortcut). Filmed (2026-12-01, the 8 km planet's
+spawn, a coastal strike): once the sea floods the bowl and the blanket's thin columns come, a tick of 15,000 edits
+takes 0.2 to 1 s (water's regap, its steps and its cooling: some 47 us an edit), so the 500 m crater forms over
+many minutes; the perf-debt row has the ideas.
 
 ## Lava bombs
 
