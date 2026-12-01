@@ -88,14 +88,17 @@ impl Server {
                 // (ADR 0034, 0110; rock leaves its rubble either way). Rubble goes into the slots (mining.md 4: no
                 // pile to walk over); with no room for all of it the dig is refused and the rubble stays a block
                 let (mut slots, mut taken) = (c.slots.clone(), Vec::new());
-                let takes = |d: &engine::blocks::Def| d.loose || tool.is_some_and(|t| t.takes(d));
+                // a block that yields items (coal's lumps) gives them by hand too, as its rubble did
+                let takes = |d: &engine::blocks::Def| d.loose || d.yields.is_some() || tool.is_some_and(|t| t.takes(d));
                 for &(b, old) in cells.iter().filter(|(_, old)| leave(*old) == AIR && BLOCKS.get(*old).is_some_and(takes)) {
                     // a door's top half dug with its lower one (a bed's head with its foot): the lower drops it, once
                     let pair = BLOCKS.get(old).is_some_and(|d| d.below.is_some()) && edit::partner(&self.world, b, old).is_some_and(|p| cells.iter().any(|c| c.0 == p));
                     if pair {
                         continue;
                     }
-                    if let Some(d) = engine::farm::drops(old, cell_hash(b, self.tick0.wrapping_add(self.tick))) {
+                    if let Some((item, n)) = edit::yields(old) {
+                        drops.extend(std::iter::repeat_n(item, n as usize));
+                    } else if let Some(d) = engine::farm::drops(old, cell_hash(b, self.tick0.wrapping_add(self.tick))) {
                         // a crop (simple farming, ADR 0285): ripe 2 to 4 of its item, unripe its seed, dead nothing
                         drops.extend(d);
                     } else if BLOCKS.get(old).is_none_or(|d| d.rubble_of.is_none()) {
@@ -240,22 +243,27 @@ impl Server {
             c.inv_dirty = true;
         }
         if let engine::herds::Struck::Killed { kind, at, fwd } = struck {
-            // where its body falls (ADR 0231)
-            self.events.push(Event::Killed { id, kind, at: self.world.block_at(at), pos: at.to_array(), fwd: fwd.as_vec3().to_array() });
-            let k = &self.herds.kinds[kind as usize];
-            let n = k.meat as u16;
-            if let Some(meat) = ITEMS.named(&k.meat_item).filter(|_| n > 0) {
-                let b = self.world.block_at(at + phys::up(&self.world, at) * 0.3);
-                self.lay(b, vec![Stack::new(meat, n)], (0, 0));
-                *self.item_made.entry(meat).or_default() += n as i64;
-            }
-            // and its hide, half its meat (clothes, ADR 0298)
-            // shortcut: half the meat, not a creature's own `hide`; a row of data/creatures.toml when one differs
-            if let Some(hide) = ITEMS.named("hide").filter(|_| n >= 2) {
-                let b = self.world.block_at(at + phys::up(&self.world, at) * 0.3);
-                self.lay(b, vec![Stack::new(hide, n / 2)], (0, 0));
-                *self.item_made.entry(hide).or_default() += (n / 2) as i64;
-            }
+            self.killed(id, kind, at, fwd);
+        }
+    }
+
+    /// Animal `id` of `kind` killed at `at` facing `fwd`: its death told and its meat and hide laid where it fell.
+    pub(super) fn killed(&mut self, id: u32, kind: u16, at: DVec3, fwd: DVec3) {
+        // where its body falls (ADR 0231)
+        self.events.push(Event::Killed { id, kind, at: self.world.block_at(at), pos: at.to_array(), fwd: fwd.as_vec3().to_array() });
+        let k = &self.herds.kinds[kind as usize];
+        let n = k.meat as u16;
+        if let Some(meat) = ITEMS.named(&k.meat_item).filter(|_| n > 0) {
+            let b = self.world.block_at(at + phys::up(&self.world, at) * 0.3);
+            self.lay(b, vec![Stack::new(meat, n)], (0, 0));
+            *self.item_made.entry(meat).or_default() += n as i64;
+        }
+        // and its hide, half its meat (clothes, ADR 0298)
+        // shortcut: half the meat, not a creature's own `hide`; a row of data/creatures.toml when one differs
+        if let Some(hide) = ITEMS.named("hide").filter(|_| n >= 2) {
+            let b = self.world.block_at(at + phys::up(&self.world, at) * 0.3);
+            self.lay(b, vec![Stack::new(hide, n / 2)], (0, 0));
+            *self.item_made.entry(hide).or_default() += (n / 2) as i64;
         }
     }
 
@@ -642,17 +650,23 @@ impl Server {
         let lies = |b: Block, th: &engine::clutter::Thing| engine::clutter::lies(&CLUTTER[th.row], self.taken.get(&key(b)).copied(), year);
         let Some(th) = engine::clutter::thing_at(&self.world, at, t, VEGETATION[VEGETATION.len() - 1], false, lies) else { return false };
         let row = &CLUTTER[th.row];
-        // what it gives, an item that exists, or nothing is taken or cut (a plant is never cut for nothing)
-        let Some((item, _)) = row.item() else { return false };
-        // (a wild crop gives 1 to 3, by the thing's own roll)
-        let n = row.count(th.h);
-        let mut slots = c.slots.clone();
-        if items::stacks(item, n as u32).any(|st| items::give(&mut slots, st) > 0) {
+        // what it gives, an item that exists, or nothing is taken or cut (a plant is never cut for nothing); a
+        // pick-up that gives nothing (fallen leaves) is only broken
+        if row.gives.is_some() {
+            let Some((item, _)) = row.item() else { return false };
+            // (a wild crop gives 1 to 3, by the thing's own roll)
+            let n = row.count(th.h);
+            let mut slots = c.slots.clone();
+            if items::stacks(item, n as u32).any(|st| items::give(&mut slots, st) > 0) {
+                return false;
+            }
+            let c = &mut self.clients[i];
+            (c.slots, c.inv_dirty) = (slots, true);
+            *self.item_made.entry(item).or_default() += n as i64;
+        } else if row.kind == Kind::Plant {
             return false;
         }
-        let c = &mut self.clients[i];
-        (c.slots, c.inv_dirty) = (slots, true);
-        *self.item_made.entry(item).or_default() += n as i64;
+        let c = &self.clients[i];
         self.events.push(Event::Taken { at, row: th.row as u16, by: c.player.id });
         if row.kind == Kind::Plant {
             // the cell was air and stays air: its event is an edit of nothing, as the client heard it before the
@@ -715,12 +729,13 @@ impl Server {
                     return false;
                 }
                 c.body_dig = None;
-                if d.loose || tool.is_some_and(|t| t.takes(d)) {
-                    let got = d.drops.unwrap_or(old);
-                    if items::give(&mut c.slots, Stack::new(got, 1)) > 0 {
+                // a block that yields items (coal's lumps) gives them, by hand too, as a dig of the ground's
+                if d.loose || d.yields.is_some() || tool.is_some_and(|t| t.takes(d)) {
+                    let (got, n) = edit::yields(old).unwrap_or((d.drops.unwrap_or(old), 1));
+                    if items::give(&mut c.slots, Stack::new(got, n)) > 0 {
                         return false;
                     }
-                    *self.item_made.entry(got).or_default() += 1;
+                    *self.item_made.entry(got).or_default() += n as i64;
                 }
                 // a use worn, as a dig of the ground's (its last leaves what its row says)
                 let k = c.hand as usize;
@@ -855,7 +870,7 @@ impl Server {
         // a furnace keeps its slots' rules too: fuel, mould, nothing put into what comes out
         let fits = |h: Holder, s: &Option<Vec<Slot>>| match h {
             Holder::Ape => s.as_ref().is_none_or(|s| items::ape_fits(s)),
-            Holder::Furnace(fb) => s.as_ref().is_none_or(|s| engine::furnace::fits(s, &self.furnace_slots(fb), &engine::recipes::RECIPES)),
+            Holder::Furnace(fb) => s.as_ref().is_none_or(|s| engine::recipes::RECIPES.furnace(self.world.block(fb)).is_some_and(|d| engine::furnace::fits(s, &self.furnace_slots(fb), &engine::recipes::RECIPES, d))),
             _ => true,
         };
         if !fits(from.0, &a) || !fits(to.0, &b) {

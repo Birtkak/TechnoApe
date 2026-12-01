@@ -190,6 +190,11 @@ pub(crate) struct App {
     pub(crate) new_world: menu::NewWorld,
     /// The slot whose block's name shows over the hotbar, and since when.
     pub(crate) held_name: (usize, Instant),
+    /// A vote the server asked (bugs/2026-11-30_20-11-03): its question and since when, and its Yes and No boxes as drawn.
+    pub(crate) vote: Option<(String, Instant)>,
+    pub(crate) vote_btns: [[f32; 4]; 2],
+    /// The pile the outline is drawn round, as last written to the ghost's buffer.
+    pub(crate) ghost_pile: Option<Block>,
     /// Spectator mode as the server last said (`ToClient::Spectator`, ADR 0202).
     pub(crate) spectator: bool,
     /// Seated on a chair (ADR 0216): its feet on the seat and where it stands up, as predicted;
@@ -442,6 +447,10 @@ pub(crate) struct App {
     pub(crate) revert: Option<(Settings, Instant)>,
     /// The zoom is on; the window has the keyboard; when the frame cap lets the next frame start.
     pub(crate) zoomed: bool,
+    /// The telescope (bugs/2026-11-30_19-20-07): whether the player looks through it (the place button held with
+    /// it in hand), and its zoom, kept between looks (`play::glass_step`).
+    pub(crate) looking: bool,
+    pub(crate) glass: f64,
     /// The dev telescope while it is up (`play::Scope`), and the watch point last sent for it (`ToServer::Watch`).
     pub(crate) scope: Option<crate::play::Scope>,
     pub(crate) watch_sent: Option<DVec3>,

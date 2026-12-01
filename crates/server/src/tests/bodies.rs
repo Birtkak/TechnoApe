@@ -218,6 +218,37 @@ fn a_survival_break_of_a_body_takes_its_dig_time() {
     assert_eq!((s.world.rigid.get(id).unwrap().cell(hit), items::count(&s.clients[0].slots, dirt)), (AIR, 1));
 }
 
+/// The review of bugs/2026-11-30_20-32-19: coal broken out of a body gives its two lumps, as coal dug in the ground.
+#[test]
+fn coal_broken_out_of_a_body_gives_lumps() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, _) = on_land(&s);
+    let up = phys::up(&s.world, pole);
+    let ground = phys::open_ground(&s.world, pole).expect("land");
+    let at = ground + up * 1.5;
+    let (turn, _) = engine::rigid::cell_turn(&s.world, s.world.block_at(at));
+    let coal = BLOCKS.id("coal");
+    let id = s.world.rigid.spawn(glam::IVec3::splat(3), vec![coal; 27], at, turn, false);
+    for _ in 0..100 {
+        s.tick();
+    }
+    let t = phys::tangent(DVec3::X, up, DVec3::Z);
+    l.send(ToServer::Move { pos: (ground + t * 4.0).to_array(), fwd: t.as_vec3().to_array(), pitch: 0.0 });
+    s.tick();
+    let (_, _, hit, _) = s.world.rigid.aim(ground + up * 6.0, -up, 8.0).expect("the body");
+    let body = |seq| ToServer::Body { seq, id, at: hit.to_array(), material: AIR };
+    l.send(body(1));
+    s.tick();
+    wait(&mut s, engine::edit::block_time(BLOCKS.get(coal).unwrap(), None));
+    l.send(body(2));
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 2, ok: true }));
+    let lump = engine::items::ITEMS.named("coal lump").unwrap();
+    assert_eq!((items::count(&s.clients[0].slots, lump), items::count(&s.clients[0].slots, coal)), (2, 0));
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
 /// Lane C: a tool wears a use on a body's block as on the ground's (ADR 0047): a flint shovel that breaks a
 /// dirt cell has one use less; its last use leaves the stick and the ledger books the shovel worn away.
 #[test]

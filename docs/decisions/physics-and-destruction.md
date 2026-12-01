@@ -106,6 +106,18 @@ kinds; the client draws the fireball on its line each frame (`meteor fireball`, 
 Not yet: melt and vapour (ADR 0226's next step; a plant cell in the bowl is blown away uncounted), harm to players,
 bonds. A pending meteorite is not saved.
 
+### A meteorite's heat melts ground into its floor; what stands in its blast dies [0319, 2026-11-30]
+The developer's reports (bugs/2026-11-30_19-04-25 "crater should be hot", 19-28-58 "deer survived meteor").
+`engine::impact::melt`: 0.3 of the impactor's kinetic energy is left as heat in the ground (O'Keefe and Ahrens: a
+third to a half), melting what that warms from 15 C to lava's pour heat and through its latent heat (lava's row of
+`data/fluids.toml`, 2600 kg/m3): at least 1 m3, poured as counted lava (`World::splash`) in the floor over the hit,
+after the column learns its new floor. The playtest default (1.9 m at 1 km/s) melts about 1 m3, which runs thin and is
+gone in half a second; a real meteorite arrives at 11 km/s or more (12 km/s at 1 m: 19 m3, a pool of some 20 cells that
+glows and heats the air over it, ADR 0257). Every creature within `impact::LETHAL` (2) crater radii of the strike is
+killed by it, its meat and hide laid where it was, as a kill by hand.
+Open: whether the playtest default becomes a real speed (the developer's taste: it was slow to be watched); harm to
+players.
+
 ## Lava bombs
 
 ### An eruption throws lava bombs as bodies that cool to scoria [0243, 2026-11-26]
@@ -185,6 +197,15 @@ in the edits (new wire and save fields), a model per burning block (a model is a
 another's). The air the near gas warms over a fire, lava or a furnace (ADR 0303) is now the server's own
 `World::warm_air` too, so every server reader of the air takes it, not only the felt temperature: a crop beside a
 campfire grows or dies by that warm air (the review, 2026-11-30: said here on purpose, one physics).
+
+### The campfire is walked into and burns the feet in it [0318, 2026-11-30]
+The developer's call (bugs/2026-11-30_19-47-34): the campfire is not solid (collision is whole cells, and a fire a
+few hands high is not stood on); it is aimed at, used and dug as before. A lit open fire burns the feet in or on it as
+a cell of spreading fire does (a point every 0.3 s, `vitals::FIRE_BURN`); a closed furnace does not. A block not
+solid may name a tool and a window when it has a hardness, and digs in its time (an open door: hardness 2, axe, as
+the shut one). Its light: the campfire state's strength 2.0 (was 0.9). A cell alight reads its flame's heat on the
+look-at panel (800 C, an open fire its furnace's top), not the air's (bugs/2026-11-30_19-02-41, 19-44-53).
+Water in an open fire's cell puts it out, its embers cold (`Furnace::douse`), so it needs a spark again.
 
 ## No longer holds
 

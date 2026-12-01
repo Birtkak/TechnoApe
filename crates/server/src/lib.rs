@@ -356,7 +356,7 @@ struct Client {
     /// The hotbar slot in hand (`ToServer::Hand`, ADR 0110).
     hand: u8,
     /// The item in hand as the roster last told everyone (ADR 0117): a change sends the roster at once.
-    sent_hand: (u16, [u16; 4]),
+    sent_hand: (u16, [u16; 4], u16),
     /// The tick of its last prospecting strike that was answered (ADR 0138).
     prospected: Option<u64>,
     /// The tick of its last hit on an animal (ADR 0211).
@@ -519,6 +519,8 @@ pub struct Server {
     /// stages are blocks, so a load finds them again among the edits.
     crops: BTreeSet<PileKey>,
     fires_changed: Vec<(Block, bool)>,
+    /// The furnaces with a crucible in them as everyone was last told (`ToClient::Pots`, ADR 0325).
+    pots: BTreeSet<PileKey>,
     /// Each warm furnace's heat as everyone was last told it (`ToClient::Heats`), C in `net::HEAT_STEP`s.
     heats: BTreeMap<PileKey, u16>,
     /// The gas near the ground (ADR 0254), the lava surfaces near players that heat it (ADR 0257: the place over
@@ -542,6 +544,9 @@ pub struct Server {
     /// The looks there are (ADR 0212): the models `data/models/ape *.toml` by name, sorted, read at the start
     /// (none without the folder: then no look is given and none sent).
     pub looks: Vec<String>,
+    /// What each player has charted on its map, by name (`ToServer::Charts`): kept beside the save as
+    /// `<save>.charts` (`read_herds`, `write_herds`) and sent back on join (bugs/2026-11-30_20-01-19).
+    pub charts: BTreeMap<String, Vec<u8>>,
     /// Each player's look by name, connected or absent, kept in the save (`Save::looks`).
     worn: BTreeMap<String, String>,
     /// A look was given or changed this tick: `ToClient::Looks` goes to everyone after it.

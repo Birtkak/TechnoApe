@@ -183,8 +183,15 @@ pub struct Gas {
     /// Cells made and dissolved, for the stats.
     pub made_cells: u64,
     pub gone_cells: u64,
-    /// The air at rest at the cells and their neighbours, this step.
-    amb: FxMap<Pos, Amb>,
+    /// The air at rest at the cells and their neighbours, and the step that last asked for it: the last step's (and
+    /// earlier ones' while `amb_key` holds).
+    amb: FxMap<Pos, (Amb, u64)>,
+    /// The key last given (`key`); whether it changed since the last step (then only the last step's air at rest is
+    /// read until the next step asks it all anew); and the places whose air at rest is a cell's own stand-in (asked
+    /// again each step).
+    amb_key: Option<(u8, u64)>,
+    amb_stale: bool,
+    amb_stand: Vec<Pos>,
 }
 
 /// The value at a face from the cell behind the donor, the donor and the cell the flow goes to, at a Courant number
@@ -314,7 +321,7 @@ impl Gas {
 
     /// The cells over `min` K warmer than the air at rest at their place (as of the last step), and by how much.
     pub fn warm(&self, min: f64) -> Vec<(Pos, f64)> {
-        self.cells.iter().filter_map(|c| Some((c.p, temp(&c.m, c.e) - self.amb.get(&c.p)?.t))).filter(|&(_, dt)| dt > min).collect()
+        self.cells.iter().filter_map(|c| Some((c.p, temp(&c.m, c.e) - self.amb.get(&c.p)?.0.t))).filter(|&(_, dt)| dt > min).collect()
     }
 
     /// Layer z of column c was edited (a block placed or dug): a cell there that is now solid gives what it holds back
@@ -336,13 +343,34 @@ impl Gas {
         }
     }
 
+    /// The air at rest at p: kept, or asked of the world. Inside a step (`fill`) it is marked as this step's; between
+    /// steps, after a new key, only the last step's is kept (as the store read before it kept any longer).
     fn amb_at(&mut self, g: &dyn Ground, p: Pos) -> Option<Amb> {
-        if let Some(a) = self.amb.get(&p) {
-            return Some(*a);
+        self.amb_in(g, p, false)
+    }
+    fn amb_in(&mut self, g: &dyn Ground, p: Pos, fill: bool) -> Option<Amb> {
+        let last = self.steps.wrapping_sub(1);
+        if let Some(e) = self.amb.get_mut(&p) {
+            if fill {
+                e.1 = self.steps;
+                return Some(e.0);
+            }
+            if !self.amb_stale || e.1 == last {
+                return Some(e.0);
+            }
         }
         let a = amb(g, p.0, p.1)?;
-        self.amb.insert(p, a);
+        self.amb.insert(p, (a, if fill { self.steps } else { last }));
         Some(a)
+    }
+
+    /// The key of the air at rest (`step_keyed`), given before anything makes cells in a tick (a source's heat), so a
+    /// new key is seen by them too.
+    pub fn key(&mut self, key: Option<(u8, u64)>) {
+        if key.is_none() || key != self.amb_key {
+            self.amb_stale = true;
+        }
+        self.amb_key = key;
     }
 
     /// Makes the open place p a cell (it takes the air at rest there), or finds it.
@@ -414,39 +442,201 @@ impl Gas {
     /// One step of `DT`: the faces' speeds, whole units upwind, then the cells made and dissolved. Costs nothing
     /// while the store is empty.
     pub fn step(&mut self, g: &dyn Ground) {
+        self.step_keyed(g, None);
+    }
+
+    /// `step`, with `key` a body and a value that changes whenever the air at rest on that body may have (the live
+    /// weather's view): while it is the same and every cell is on that body, each place's air at rest is kept from
+    /// the last steps instead of asked of the world again (the same numbers).
+    pub fn step_keyed(&mut self, g: &dyn Ground, key: Option<(u8, u64)>) {
         if self.cells.is_empty() {
             return;
         }
-        self.amb.clear();
-        for i in 0..self.cells.len() {
-            let c = self.cells[i].clone();
-            if self.amb_at(g, c.p).is_none() {
-                // shortcut: the world's air went at a cell (a body without air); its last at-rest air stands in
-                let a = Amb { m: c.m, e: c.e, rho: mass(&c.m), t: temp(&c.m, c.e), p: moles(&c.m) * R * temp(&c.m, c.e) };
-                self.amb.insert(c.p, a);
+        self.key(key);
+        let keep = !self.amb_stale && key.is_some_and(|(b, _)| self.amb.len() <= 4 * MAX_CELLS && self.cells.iter().all(|c| c.p.0.body() == b));
+        self.amb_stale = false;
+        if keep {
+            for p in std::mem::take(&mut self.amb_stand) {
+                self.amb.remove(&p);
             }
-            for d in 0..6 {
-                if let (BG, Some(q)) = (c.nb[d], c.np[d]) {
-                    if self.amb_at(g, q).is_none() {
-                        let a = self.amb[&c.p];
-                        self.amb.insert(q, a);
-                    }
-                }
-            }
+        } else {
+            self.amb.clear();
+            self.amb_stand.clear();
         }
+        self.fill_amb(g);
         self.transport(g);
         self.rest(g);
         self.steps += 1;
     }
 
-    /// The pressure of cell i over the air at rest at its place, stiffened to `C_ART`, Pa.
-    fn over(&self, i: usize) -> f64 {
-        let c = &self.cells[i];
-        let a = &self.amb[&c.p];
-        mass(&c.m) * C_ART * C_ART * (moles(&c.m) * R * temp(&c.m, c.e) / a.p - 1.0)
+    /// The air at rest at every cell and every open place beside one.
+    fn fill_amb(&mut self, g: &dyn Ground) {
+        for i in 0..self.cells.len() {
+            let (p, nb, np) = (self.cells[i].p, self.cells[i].nb, self.cells[i].np);
+            if self.amb_in(g, p, true).is_none() {
+                // shortcut: the world's air went at a cell (a body without air); its last at-rest air stands in
+                let c = &self.cells[i];
+                let a = Amb { m: c.m, e: c.e, rho: mass(&c.m), t: temp(&c.m, c.e), p: moles(&c.m) * R * temp(&c.m, c.e) };
+                self.amb.insert(p, (a, self.steps));
+                self.amb_stand.push(p);
+            }
+            for d in 0..6 {
+                if let (BG, Some(q)) = (nb[d], np[d]) {
+                    if self.amb_in(g, q, true).is_none() {
+                        let a = self.amb[&p];
+                        self.amb.insert(q, a);
+                        self.amb_stand.push(q);
+                    }
+                }
+            }
+        }
     }
 
+    /// The reference `step`: the air at rest asked anew each step and the transport as first written.
+    #[cfg(test)]
+    pub(crate) fn step_ref(&mut self, g: &dyn Ground) {
+        if self.cells.is_empty() {
+            return;
+        }
+        self.amb.clear();
+        self.amb_stand.clear();
+        (self.amb_key, self.amb_stale) = (None, false);
+        self.fill_amb(g);
+        self.transport_ref(g);
+        self.rest(g);
+        self.steps += 1;
+    }
+
+    /// The pressure of cell i over the air at rest at its place, stiffened to `C_ART`, Pa.
+    #[cfg(test)]
+    fn over(&self, i: usize) -> f64 {
+        over(&self.cells[i], &self.amb[&self.cells[i].p].0)
+    }
+
+    /// The faces' speeds and the units across them: `transport_ref`'s numbers, each cell's air at rest and shares
+    /// found once a step instead of once a face.
     fn transport(&mut self, g: &dyn Ground) {
+        let n = self.cells.len();
+        let ca: Vec<Amb> = self.cells.iter().map(|c| self.amb[&c.p].0).collect();
+        let sh: Vec<([f64; NS], f64)> = self.cells.iter().map(|c| share(&c.m, c.e)).collect();
+        let rho: Vec<f64> = self.cells.iter().map(|c| mass(&c.m)).collect();
+        let pp: Vec<f64> = (0..n).map(|i| over(&self.cells[i], &ca[i])).collect();
+        // the air at rest through each face onto it, by its index in `bg`
+        let mut bg: Vec<Amb> = Vec::with_capacity(n);
+        // (cell, slot, the other side: a cell or BG, speed out of the cell, its `bg` or u32::MAX)
+        let mut faces: Vec<(u32, usize, u32, f64, u32)> = Vec::with_capacity(n * 3);
+        for a in 0..n {
+            let pa = self.cells[a].p;
+            for d in 0..6 {
+                let o = self.cells[a].nb[d];
+                // a face between two cells is stepped once, by the cell first in place order
+                if o == SOLID || (o != BG && self.cells[o as usize].p < pa) {
+                    continue;
+                }
+                let k = if o == BG {
+                    bg.push(self.amb[&self.cells[a].np[d].unwrap()].0);
+                    bg.len() as u32 - 1
+                } else {
+                    u32::MAX
+                };
+                let (rb, pb, rq) = if o == BG { (bg[k as usize].rho, 0.0, bg[k as usize].rho) } else { (rho[o as usize], pp[o as usize], ca[o as usize].rho) };
+                let r = 0.5 * (rho[a] + rb);
+                let mut f = pp[a] - pb;
+                if d >= UP {
+                    // gravity on the density over the air at rest's: up a face takes it against the pull
+                    let r_amb = 0.5 * (ca[a].rho + rq);
+                    f -= if d == UP { 1.0 } else { -1.0 } * (r - r_amb) * g.g(pa.0.body());
+                }
+                let v = &mut self.cells[a].v[d];
+                *v += DT * f / r;
+                *v -= *v * FRICTION;
+                let w = *v;
+                if o != BG {
+                    let b = self.cells[a].back[d] as usize;
+                    self.cells[o as usize].v[b] = -w;
+                }
+                faces.push((a as u32, d, o, w, k));
+            }
+        }
+        // a cell gives at most OUT_MAX of itself a step
+        let mut out = vec![0.0; n];
+        for &(a, _, o, w, _) in &faces {
+            let donor = if w > 0.0 { a } else { o };
+            if donor < BG {
+                out[donor as usize] += w.abs() * DT;
+            }
+        }
+        let mut dm = vec![[0i64; NS]; n];
+        let mut de = vec![0i64; n];
+        let (mut lent, mut lent_e) = ([0i64; NS], 0i64);
+        for &(a, d, o, w, k) in &faces {
+            // the donor, the slot it gives through, the receiver
+            let (donor, dd, to) = if w > 0.0 { (a, d, o) } else { (o, self.cells[a as usize].back[d] as usize, a) };
+            let mut f = w.abs() * DT;
+            let (m, e) = if donor == BG {
+                (bg[k as usize].m, bg[k as usize].e)
+            } else {
+                let i = donor as usize;
+                f *= (OUT_MAX / out[i]).min(1.0);
+                (self.cells[i].m, self.cells[i].e)
+            };
+            let mut mv = [0i64; NS];
+            let mut ev = part(e, f);
+            for s in 0..NS {
+                mv[s] = part(m[s], f);
+            }
+            if donor != BG {
+                // each species' share (and the heat a unit) at the face from the donor's and its neighbours' on the
+                // line of the flow, van Leer limited; whole units still leave the donor
+                let i = donor as usize;
+                let dc = &self.cells[i];
+                let (qd, hd) = sh[i];
+                let (qb, hb) = match dc.nb[dd ^ 1] {
+                    SOLID => sh[i],
+                    BG => {
+                        let x = dc.np[dd ^ 1].and_then(|q| self.amb.get(&q)).map_or(&ca[i], |x| &x.0);
+                        share(&x.m, x.e)
+                    }
+                    o => sh[o as usize],
+                };
+                // (the receiver is the air at rest only through the donor's own face, this face)
+                let (qt, ht) = if to == BG { share(&bg[k as usize].m, bg[k as usize].e) } else { sh[to as usize] };
+                let units = f * m.iter().sum::<i64>() as f64;
+                for s in 0..NS {
+                    mv[s] = ((face(qb[s], qd[s], qt[s], f) * units).floor() as i64).clamp(0, part(m[s], 2.0 * f));
+                }
+                ev = ((face(hb, hd, ht, f) * units).floor() as i64).clamp(0, part(e, 2.0 * f));
+            }
+            for (side, sign) in [(donor, -1), (to, 1)] {
+                if side == BG {
+                    // the air at rest gives (or takes) it: booked as lent
+                    for s in 0..NS {
+                        lent[s] -= sign * mv[s];
+                    }
+                    lent_e -= sign * ev;
+                } else {
+                    for s in 0..NS {
+                        dm[side as usize][s] += sign * mv[s];
+                    }
+                    de[side as usize] += sign * ev;
+                }
+            }
+        }
+        for i in 0..n {
+            let c = &mut self.cells[i];
+            for s in 0..NS {
+                c.m[s] += dm[i][s];
+            }
+            c.e += de[i];
+        }
+        for s in 0..NS {
+            self.lent[s] += lent[s];
+        }
+        self.lent_e += lent_e;
+    }
+
+    #[cfg(test)]
+    fn transport_ref(&mut self, g: &dyn Ground) {
         let n = self.cells.len();
         let rho: Vec<f64> = self.cells.iter().map(|c| mass(&c.m)).collect();
         let pp: Vec<f64> = (0..n).map(|i| self.over(i)).collect();
@@ -460,12 +650,12 @@ impl Gas {
                     continue;
                 }
                 let q = self.cells[a].np[d].unwrap();
-                let (ra, rb, pb) = if o == BG { (rho[a], self.amb[&q].rho, 0.0) } else { (rho[a], rho[o as usize], pp[o as usize]) };
+                let (ra, rb, pb) = if o == BG { (rho[a], self.amb[&q].0.rho, 0.0) } else { (rho[a], rho[o as usize], pp[o as usize]) };
                 let r = 0.5 * (ra + rb);
                 let mut f = pp[a] - pb;
                 if d >= UP {
                     // gravity on the density over the air at rest's: up a face takes it against the pull
-                    let r_amb = 0.5 * (self.amb[&self.cells[a].p].rho + self.amb[&q].rho);
+                    let r_amb = 0.5 * (self.amb[&self.cells[a].p].0.rho + self.amb[&q].0.rho);
                     f -= if d == UP { 1.0 } else { -1.0 } * (r - r_amb) * g.g(self.cells[a].p.0.body());
                 }
                 let v = &mut self.cells[a].v[d];
@@ -496,7 +686,7 @@ impl Gas {
             let (donor, dd, to) = if w > 0.0 { (a, d, o) } else { (o, self.cells[a as usize].back[d] as usize, a) };
             let mut f = w.abs() * DT;
             let (m, e) = if donor == BG {
-                let x = &self.amb[&self.cells[a as usize].np[d].unwrap()];
+                let x = &self.amb[&self.cells[a as usize].np[d].unwrap()].0;
                 (x.m, x.e)
             } else {
                 let i = donor as usize;
@@ -517,7 +707,7 @@ impl Gas {
                     let (m, e) = match side {
                         SOLID => (dc.m, dc.e),
                         BG => {
-                            let x = at.and_then(|q| self.amb.get(&q)).unwrap_or(&self.amb[&dc.p]);
+                            let x = at.and_then(|q| self.amb.get(&q)).map_or(&self.amb[&dc.p].0, |x| &x.0);
                             (x.m, x.e)
                         }
                         o => (self.cells[o as usize].m, self.cells[o as usize].e),
@@ -565,7 +755,7 @@ impl Gas {
     /// Cell i is off the air at rest: a species, its temperature, its pressure, or a face moving.
     fn off(&self, i: usize) -> bool {
         let c = &self.cells[i];
-        let a = &self.amb[&c.p];
+        let a = &self.amb[&c.p].0;
         if (0..NS).any(|s| ((c.m[s] - a.m[s]) as f64 / MU_PER_KG as f64).abs() > SPECIES[s].tol) {
             return true;
         }
@@ -595,6 +785,17 @@ impl Gas {
             self.activate(g, q);
         }
     }
+}
+
+/// The pressure of cell c over its air at rest a, stiffened to `C_ART`, Pa.
+fn over(c: &Cell, a: &Amb) -> f64 {
+    mass(&c.m) * C_ART * C_ART * (moles(&c.m) * R * temp(&c.m, c.e) / a.p - 1.0)
+}
+
+/// Each species' share of a cell's units, and its heat a unit.
+fn share(m: &[i64; NS], e: i64) -> ([f64; NS], f64) {
+    let t = m.iter().sum::<i64>() as f64;
+    (m.map(|x| x as f64 / t), e as f64 / t)
 }
 
 fn probe(c: &Cell) -> Probe {

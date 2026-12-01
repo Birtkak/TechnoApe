@@ -297,3 +297,17 @@ fn a_server_without_a_data_folder_has_the_builds_looks() {
     let own = looks_listed(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/models")));
     assert_eq!(own, v);
 }
+
+/// `/players` lists who is online (bugs/2026-11-30_19-46-31), anyone's to ask.
+#[test]
+fn players_lists_who_is_online() {
+    let (mut s, tx) = with_looks(1);
+    s.admin_all = false;
+    let anna = join(&mut s, &tx, "anna");
+    let _bo = join(&mut s, &tx, "bo");
+    drain(&anna);
+    anna.send(ToServer::Chat("/players".into()));
+    s.tick();
+    let answer = drain(&anna).into_iter().filter_map(|m| if let ToClient::Chat(c) = m { Some(c) } else { None }).collect::<Vec<_>>().join("\n");
+    assert!(answer.contains("2 online") && answer.contains("anna") && answer.contains("bo"), "{answer}");
+}

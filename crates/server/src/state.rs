@@ -122,6 +122,7 @@ impl Server {
             chests: BTreeMap::new(),
             crops: BTreeSet::new(),
             fires_changed: Vec::new(),
+            pots: BTreeSet::new(),
             heats: BTreeMap::new(),
             gas: Default::default(),
             gas_sources: Vec::new(),
@@ -132,14 +133,22 @@ impl Server {
             events: Vec::new(),
             loads: Default::default(),
             looks: looks_listed(std::path::Path::new("data/models")),
+            charts: BTreeMap::new(),
             worn: BTreeMap::new(),
             looks_due: false,
         }
     }
 
     /// The herds kept beside save `save` (`<save>.herds`, ADR 0083): none there is a world where no herd was
-    /// met. A file this build cannot read is refused on stderr and the herds start from the seed.
+    /// met. A file this build cannot read is refused on stderr and the herds start from the seed. The players'
+    /// charts (`<save>.charts`) are read here too, the same way: none, or unreadable, is no player's.
     pub fn read_herds(&mut self, save: &Path) {
+        if let Ok(b) = std::fs::read(save.with_extension("charts")) {
+            match postcard::from_bytes(&b) {
+                Ok(c) => self.charts = c,
+                Err(e) => eprintln!("[technoape-server] {}: {e}", save.with_extension("charts").display()),
+            }
+        }
         let Ok(b) = std::fs::read(save.with_extension("herds")) else { return };
         match self.herds.load(&b) {
             Ok(()) => self.herds_loaded = Some(b),
@@ -147,9 +156,17 @@ impl Server {
         }
     }
 
-    /// Writes the herds beside the save at `path`, through a temporary file synced as the save's is.
-    pub(super) fn write_herds(bytes: &[u8], path: &Path) -> std::io::Result<()> {
-        crate::save::synced(bytes, &path.with_extension("herds.tmp"), &path.with_extension("herds"))
+    /// Writes the herds and the players' charts (`charts`, postcard) beside the save at `path`, each through a
+    /// temporary file synced as the save's is.
+    pub(super) fn write_herds((herds, charts): &(Vec<u8>, Vec<u8>), path: &Path) -> std::io::Result<()> {
+        // the herds first: charts that cannot be written never cost them
+        crate::save::synced(herds, &path.with_extension("herds.tmp"), &path.with_extension("herds"))?;
+        crate::save::synced(charts, &path.with_extension("charts.tmp"), &path.with_extension("charts"))
+    }
+
+    /// What `write_herds` writes: the herds' bytes and the charts'.
+    pub(super) fn beside(&self) -> (Vec<u8>, Vec<u8>) {
+        (self.herds.to_bytes(), postcard::to_allocvec(&self.charts).expect("the charts serialise"))
     }
 
     /// A server that carries on from `save` (its seed and planet win over any given elsewhere).
@@ -264,8 +281,8 @@ impl Server {
         for p in s.absent.values_mut().filter(|p| p.slots.len() == items::APE_SLOTS) {
             p.slots.resize(items::SLOTS, None);
         }
-        // a save from before the clothes (ADR 0298): none worn
-        for p in s.absent.values_mut().filter(|p| p.slots.len() == items::WEAR_AT) {
+        // a save from before the clothes (ADR 0298): none worn; from before the offhand (ADR 0321): nothing in it
+        for p in s.absent.values_mut().filter(|p| [items::WEAR_AT, items::OFFHAND].contains(&p.slots.len())) {
             p.slots.resize(items::SLOTS, None);
         }
         let old: Vec<String> = s.absent.iter().filter(|(_, p)| !items::ape_fits(&p.slots)).map(|(n, _)| n.clone()).collect();
@@ -524,7 +541,7 @@ impl Server {
             let _ = h.join();
         }
         if let Some((path, _)) = &self.autosave {
-            match self.snapshot().write(path).and_then(|_| Server::write_herds(&self.herds.to_bytes(), path)) {
+            match self.snapshot().write(path).and_then(|_| Server::write_herds(&self.beside(), path)) {
                 Ok(()) => eprintln!("[technoape-server] saved to {}", path.display()),
                 Err(e) => eprintln!("[technoape-server] save failed: {e}"),
             }

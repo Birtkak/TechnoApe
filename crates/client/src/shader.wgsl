@@ -139,10 +139,12 @@ fn fog_march(@builtin(global_invocation_id) id: vec3u) {
         }
         // (an `if`, not `select`: select evaluates both, so it traced unlit steps too, at night every one)
         var v = -1.0;
-        if (lit) { v = ray(p, sd, sd, 0u, 256.0); }
+        // vl: the light that got through, leaves' share too (`ray_tint`); v stays 0 or 1 for the gap's test
+        var vl = 0.0;
+        if (lit) { v = ray(p, sd, sd, 0u, 256.0); vl = v * dot(ray_tint, vec3f(1.0 / 3.0)); }
         if (np > 0u) {
             if (v >= 0.0 && v == vprev) {
-                l += psum * v;
+                l += psum * vl;
             } else {
                 // the ends differ: the gap's lit steps again, each with its own ray
                 var t = tr0;
@@ -154,14 +156,14 @@ fn fog_march(@builtin(global_invocation_id) id: vec3u) {
                     let dm = normalize(g.sun_pos.xyz - pm);
                     let sunm = g.sun_col.rgb * sunset((pm - b.ctr.xyz) / rm, dm, 0u) * ph;
                     let stm = exp(-sm * dt);
-                    if (max(sunm.r, max(sunm.g, sunm.b)) > 1e-4) { l += t * sunm * (1.0 - stm) * ray(pm, dm, dm, 0u, 256.0); }
+                    if (max(sunm.r, max(sunm.g, sunm.b)) > 1e-4) { l += t * sunm * (1.0 - stm) * ray(pm, dm, dm, 0u, 256.0) * dot(ray_tint, vec3f(1.0 / 3.0)); }
                     t *= stm;
                 }
             }
             psum = vec3f(0.0);
             np = 0u;
         }
-        l += c * select(1.0, v, lit);
+        l += c * select(1.0, vl, lit);
         vprev = v;
         i0 = i;
         tr0 = tr;

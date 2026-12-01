@@ -78,7 +78,7 @@ pub(crate) struct Sensed {
     pub(crate) felt: Option<engine::world::Felt>,
     pub(crate) looked: Option<Looked>,
     /// When the value and the lines were made, and for which aimed cell and its block.
-    at: Option<(Instant, (Option<(Block, u16)>, Option<(Block, usize)>))>,
+    at: Option<(Instant, (Option<(Block, u16)>, Option<(Block, usize)>, Option<(Block, u16, u16)>))>,
     /// The eye and where it looks, every frame of every run: the run's last line works its felt temperature and
     /// lines out from it once.
     pub(crate) eye: Option<(DVec3, DVec3)>,
@@ -136,11 +136,35 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
 
 /// The look-at panel's lines for clutter thing `th` aimed in cell `b` (bugs/2026-11-28_22-26-44): its row's name
 /// and what a click gives, not the block it lies on.
+/// The pile (a stack lying on the ground, `App::piles`) the ray from `eye` along unit `fwd` meets within `AIM_REACH`
+/// before a solid block: its cell and its first stack, where the ray passes the cell's lowest 0.4 m (bugs/2026-11-30_19-15-13).
+pub(crate) fn pile_aimed(world: &World, piles: &std::collections::HashMap<Block, Vec<engine::items::Slot>>, eye: DVec3, fwd: DVec3) -> Option<(Block, engine::items::Stack)> {
+    if piles.is_empty() {
+        return None;
+    }
+    let mut s = 0.0;
+    while s < AIM_REACH {
+        let at = eye + fwd * s;
+        let b = world.block_at(at);
+        if b.pos.z >= 0 && BLOCKS.solid(world.block(b)) {
+            return None;
+        }
+        if let Some(st) = piles.get(&b).and_then(|v| v.iter().flatten().next()) {
+            let up = phys::up(world, at);
+            if (at - (world.block_centre(b) - up * 0.5)).dot(up) < 0.4 {
+                return Some((b, *st));
+            }
+        }
+        s += 0.05;
+    }
+    None
+}
+
 pub(crate) fn thing_looked(b: Block, th: &engine::clutter::Thing) -> Looked {
     let row = &engine::clutter::CLUTTER[th.row];
     let item = row.item().map(|i| i.0);
     let how = if row.kind == engine::clutter::Kind::Plant { "cut" } else { "taken" };
-    let note = item.map_or(String::new(), |i| format!("{} {}, {how} by hand", row.count(th.h), engine::items::ITEMS.name(i)));
+    let note = item.map_or("broken by hand".into(), |i| format!("{} {}, {how} by hand", row.count(th.h), engine::items::ITEMS.name(i)));
     Looked { what: edit::Look::Block(b), name: row.name.clone(), note, item }
 }
 
@@ -167,6 +191,7 @@ impl App {
         }
         // the live air is the home's, where the player stands on it
         let live = self.air.filter(|_| self.world.frame_at(p.pos) == 0).map(|a| a.temp as f64);
+        let pile = pile_aimed(&self.world, &self.piles, p.pos, p.fwd);
         let s = &mut self.sensed;
         if s.rays.is_some_and(|(at, _)| at.distance(p.pos) > RESTART_M) {
             s.rays = None;
@@ -180,12 +205,19 @@ impl App {
             s.done = Some((*at, *r));
             s.rays = None;
         }
-        let key = (self.aim.map(|(b, _)| (b, self.world.block(b))), self.aim_thing.map(|(b, th)| (b, th.row)));
+        let key = (self.aim.map(|(b, _)| (b, self.world.block(b))), self.aim_thing.map(|(b, th)| (b, th.row)), pile.map(|(b, s)| (b, s.item, s.n)));
         if s.at.is_none_or(|(t, k)| k != key || t.elapsed().as_secs_f64() >= SENSE_S) {
             s.felt = Some(self.world.felt_of(p.pos, live, &s.done.map(|d| d.1).unwrap_or_default()));
             // a pick-up the click would take is what is looked at, not the block under it (bugs/2026-11-28_22-26-44)
             s.looked = match self.aim_thing.filter(|_| !self.spectator) {
                 Some((b, th)) => Some(thing_looked(b, &th)),
+                // a pile on the ground (bugs/2026-11-30_19-15-13: it could not be aimed at)
+                None if pile.is_some() && !self.spectator => pile.map(|(b, st)| Looked {
+                    what: edit::Look::Block(b),
+                    name: engine::items::ITEMS.name(st.item).to_string(),
+                    note: format!("{} lying, walk over to pick up", st.n),
+                    item: Some(st.item),
+                }),
                 None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator).map(|l| looked(&self.world, l, live)),
             };
             s.at = Some((Instant::now(), key));
@@ -413,6 +445,28 @@ pub(crate) fn grows(m: u16) -> bool {
     BLOCKS.get(m).is_some_and(|d| d.solid && d.model.is_none())
 }
 
+/// The move F makes (ADR 0321): the stack in hand `k` to the offhand (a swap when it holds another), or with the
+/// hand empty the offhand's back into it. None: both empty.
+pub(crate) fn offhand_swap(k: usize, inv: &[engine::items::Slot]) -> Option<(usize, usize, u16)> {
+    let off = engine::items::OFFHAND;
+    match (inv.get(k).copied().flatten(), inv.get(off).copied().flatten()) {
+        (Some(s), _) => Some((k, off, s.n)),
+        (None, Some(s)) => Some((off, k, s.n)),
+        _ => None,
+    }
+}
+
+#[test]
+fn f_swaps_the_hand_and_the_offhand() {
+    use engine::items::{ape, Stack, OFFHAND};
+    let mut inv = ape();
+    assert_eq!(offhand_swap(2, &inv), None);
+    inv[OFFHAND] = Some(Stack::new(engine::items::ITEMS.named("torch").unwrap(), 5));
+    assert_eq!(offhand_swap(2, &inv), Some((OFFHAND, 2, 5)), "into an empty hand");
+    inv[2] = Some(Stack::new(engine::items::ITEMS.named("stick").unwrap(), 3));
+    assert_eq!(offhand_swap(2, &inv), Some((2, OFFHAND, 3)), "the hand's whole stack: a swap");
+}
+
 /// How many of the stack in hand Q drops (bugs/2026-11-29_15-07-59): one, or with Sprint's key (Ctrl) held the whole
 /// stack; nothing in hand, dead, or out in free flight (where Q rolls) none.
 pub(crate) fn drops(held: Option<engine::items::Stack>, all: bool, free: bool) -> u16 {
@@ -546,6 +600,15 @@ const SCOPE_AIM: f64 = 2000.0;
 /// things there come (players, animals and events within `SEE`; the developer's call 3: by themselves).
 pub(crate) const SCOPE_LIVE: f64 = 150.0;
 
+/// The telescope item's zoom when first looked through (bugs/2026-11-30_19-20-07), and its least and most: the
+/// player's own view narrowed, wherever it looks (the sky too), the wheel a step of `SCOPE_STEP`.
+pub(crate) const GLASS: f64 = 8.0;
+const GLASS_RANGE: (f64, f64) = (2.0, 64.0);
+/// The telescope's zoom a wheel notch up (or down) from `z`, within `GLASS_RANGE`.
+pub(crate) fn glass_step(z: f64, up: bool) -> f64 {
+    (z * if up { SCOPE_STEP } else { 1.0 / SCOPE_STEP }).clamp(GLASS_RANGE.0, GLASS_RANGE.1)
+}
+
 /// The telescope's drawing eye for the eye `eye`: on its line of sight, `reach / zoom` short of the point.
 pub(crate) fn scope_eye(eye: &Pose, s: Scope) -> Pose {
     Pose { pos: eye.pos + eye.fwd * s.reach * (1.0 - 1.0 / s.zoom), ..*eye }
@@ -609,6 +672,10 @@ fn the_telescope_moves_the_eye_along_the_look_and_watches_once_near() {
     assert!((DVec3::new(3000.0, 0.0, 100.0) - deep.pos).length() < 0.01 && deep.fwd == eye.fwd && deep.up == eye.up);
     // the watch point: none while the eye is far, the point itself once within SCOPE_LIVE
     assert_eq!(scope_watch(&eye, s(10.0)), None);
+    // the telescope item's zoom: a notch is a step, held within its range
+    assert_eq!(glass_step(GLASS, true), GLASS * SCOPE_STEP);
+    assert_eq!(glass_step(GLASS_RANGE.1, true), GLASS_RANGE.1);
+    assert_eq!(glass_step(GLASS_RANGE.0, false), GLASS_RANGE.0);
     assert_eq!(scope_watch(&eye, s(3000.0 / SCOPE_LIVE)), Some(DVec3::new(3000.0, 0.0, 100.0)));
 }
 
@@ -666,6 +733,15 @@ impl App {
     /// m:dx:dy turns the look.
     pub(crate) fn act(&mut self, a: &str) {
         match a {
+            // the telescope in hand (bugs/2026-11-30_19-20-07): the place button held looks through it, a
+            // spectator's too; the wheel zooms it while looking, `glass:<zoom>` sets it (off-screen films)
+            "R" if self.telescope_in_hand() => self.looking = true,
+            "up" | "down" if self.looking => self.glass = glass_step(self.glass, a == "up"),
+            a if a.starts_with("glass:") => {
+                if let Ok(z) = a[6..].parse::<f64>() {
+                    self.glass = z.clamp(GLASS_RANGE.0, GLASS_RANGE.1);
+                }
+            }
             // a spectator acts on nothing and always flies (ADR 0202): no dig, place, pick-up or use, no landing
             "L" | "R" | "fly" if self.spectator => {}
             // a rigid body aimed at (bugs/2026-11-26_14-51-04): the dig button breaks its block, the place button
@@ -718,7 +794,9 @@ impl App {
             // too: else it fell through to being put down as a pile (bugs/2026-11-29_15-13-57)
             "R" if self.bucket_in_hand().is_some() => {
                 if let Some((_, before)) = self.aim {
-                    let fill = self.bucket_in_hand() == Some(true);
+                    // a part full one aimed at a fluid takes more of it (a bucket holds a block, 1000 mB; bugs/2026-11-30_18-39-32)
+                    let part = self.inv.get(self.slot).copied().flatten().is_some_and(|s| (s.payload as i64) < engine::liquid::U);
+                    let fill = self.bucket_in_hand() == Some(true) || part && self.world.water.kind_in(&self.world.ground(), World::col(before), before.pos.z).is_some();
                     self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: before, fill });
                 }
             }
@@ -750,6 +828,7 @@ impl App {
             "l" | "r" => {
                 if a == "r" {
                     self.picking = None;
+                    self.looking = false;
                 } else {
                     (self.body_held, self.body_dig) = (false, None);
                 }
@@ -894,6 +973,13 @@ impl App {
                     self.swung(self.start.elapsed().as_secs_f64());
                 }
             }
+            // F swaps the hand's stack and the offhand's (ADR 0321)
+            "offhand" if self.dead.is_none() && !self.spectator => {
+                if let Some((from, to, n)) = offhand_swap(self.slot, &self.inv) {
+                    let ape = engine::items::Holder::Ape;
+                    self.send_items((ape, from as u16), (ape, to as u16), n);
+                }
+            }
             "h" => self.hammer = !self.hammer,
             // the chat and the bug report (ADR 0023): t opens the chat, / opens it on a command, type:x writes,
             // back takes a character, enter sends or saves, cancel closes; say:x sends a line at once
@@ -974,7 +1060,7 @@ impl App {
                 self.lack.clear();
             }
             "fill" if self.menu == Some(Menu::Inventory) => self.fill(),
-            "sort" if self.menu == Some(Menu::Inventory) => self.sort_pack(),
+            "sort" if self.menu == Some(Menu::Inventory) => self.sort_key(),
             // a held press by script (2026-11-30): point_slot:k puts the pointer on the ape's slot k (a held press
             // drags over it), press presses the left button there, rpress the right, release lets go
             a if a.starts_with("point_slot:") && self.menu == Some(Menu::Inventory) => {
@@ -988,18 +1074,12 @@ impl App {
             "press" | "rpress" if self.menu == Some(Menu::Inventory) => self.inv_click(a == "rpress", false),
             "release" => self.inv_release(),
             "stack" if self.menu == Some(Menu::Inventory) => self.quick_stack(),
-            // a furnace by script (ADR 0141): sslot:k shift-clicks the ape's slot k (into the furnace open),
-            // cast:<name> chooses its cast as a click on it does
+            // a furnace by script (ADR 0141): sslot:k shift-clicks the ape's slot k (into the furnace open)
             a if a.starts_with("sslot:") && self.menu == Some(Menu::Inventory) => {
                 let l = self.inv_layout();
                 if let Some(b) = a[6..].parse::<u16>().ok().and_then(|k| l.spots.iter().find(|s| (s.0, s.1) == (engine::items::Holder::Ape, k))) {
                     self.pointer = ((b.2[0] + 8.0) * l.k, (b.2[1] + 8.0) * l.k);
                     self.inv_tap(false, true);
-                }
-            }
-            a if a.starts_with("cast:") => {
-                if let Some(b) = self.furnace.as_ref().map(|f| f.0) {
-                    self.link.send(ToServer::Choose { at: b, cast: Some(a[5..].replace('_', " ")) });
                 }
             }
             "esc" => self.set_menu(match self.menu {
@@ -1067,6 +1147,17 @@ impl App {
                 let n = a[10..].parse::<i64>().unwrap_or(0);
                 self.chat_scroll = (self.chat_scroll as i64 + n).max(0) as usize;
             }
+            // a vote's Yes or No (bugs/2026-11-30_20-11-03): clicked with the pointer free, or vote:yes|no
+            a if a.starts_with("vote:") || (a == "chatclick" && self.typing.is_some() && self.vote_hit().is_some()) => {
+                let yes = a.strip_prefix("vote:").map_or(self.vote_hit() == Some(0), |v| v == "yes");
+                if self.vote.take().is_some() {
+                    self.audio.play("ui.click", None, 1.0, 1.0, false);
+                    if yes {
+                        self.link.send(ToServer::Chat("/sleep yes".into()));
+                    }
+                    self.typing = None;
+                }
+            }
             // (chatclick:<k> clicks the k-th row drawn, 0 the newest: a script's)
             a if a.starts_with("chatclick") && self.typing.is_some() => {
                 let (x, y) = self.pointer;
@@ -1096,6 +1187,8 @@ impl App {
             // Backspace)
             a if a.starts_with("type:") || crate::textedit::parse_act(a).is_some() => self.field_act(a),
             a if a.starts_with("say:") => self.link.send(ToServer::Chat(a[4..].to_string())),
+            // hear:<line> takes a chat line as if the server sent it (a vote filmed alone)
+            a if a.starts_with("hear:") => self.chat_line(a[5..].to_string()),
             // playtest:<k>: F10's row k, as a click on it does (off-screen shots of the sky's sights)
             a if a.starts_with("playtest:") => {
                 if let Some(k) = a[9..].parse::<usize>().ok().filter(|k| *k <= PLAYTEST.len() + 1 + COMMAND_ROWS.len()) {
@@ -1441,9 +1534,23 @@ impl App {
         self.chat_line(line);
     }
 
+    /// The vote's button under the pointer: 0 Yes, 1 No.
+    fn vote_hit(&self) -> Option<usize> {
+        let (x, y) = self.pointer;
+        self.vote.as_ref()?;
+        self.vote_btns.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3])
+    }
+
     pub(crate) fn chat_line(&mut self, line: String) {
         // F1's console shows the chat too: a command typed there answers there
         crate::console::push_line(line.clone());
+        if let Some(q) = hud::vote_of(&line) {
+            self.vote = Some((q, Instant::now()));
+        }
+        // the sleep begun: the vote is over (the review: the pane stayed for its minute)
+        if line.starts_with("sleeping ") || line.starts_with("no sleep to vote on") {
+            self.vote = None;
+        }
         self.chat.push((Instant::now(), line));
         if self.chat.len() > 200 {
             self.chat.remove(0);
@@ -1891,9 +1998,10 @@ impl App {
     }
 
     /// Whether all that taking or cutting `th` gives fits in the slots (ADR 0082, ADR 0147): else a click
-    /// does what it does on the block behind.
+    /// does what it does on the block behind. A pick-up that gives nothing (fallen leaves) always fits.
     pub(crate) fn fits(&self, th: &engine::clutter::Thing) -> bool {
-        engine::clutter::CLUTTER[th.row].item().is_some_and(|(item, n)| {
+        let row = &engine::clutter::CLUTTER[th.row];
+        row.item().map_or(row.gives.is_none(), |(item, n)| {
             let mut slots = self.inv.clone();
             !engine::items::stacks(item, n as u32).any(|st| engine::items::give(&mut slots, st) > 0)
         })
@@ -1996,6 +2104,12 @@ impl App {
             let d = engine::herds::ray_hit(eye, fwd, c, 0.5 * s)?;
             (d <= reach).then_some((d, *id))
         }).min_by(|x, y| x.0.total_cmp(&y.0)).map(|x| x.1)
+    }
+
+    /// Whether the hand holds the telescope (bugs/2026-11-30_19-20-07), the build hammer not up.
+    pub(crate) fn telescope_in_hand(&self) -> bool {
+        let st = self.inv.get(self.slot).copied().flatten();
+        !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.name == "telescope")
     }
 
     /// Whether the hand holds a food (an item whose row `feeds`, ADR 0210), in survival.
@@ -2427,7 +2541,7 @@ impl App {
         self.guide_update();
         let ghost = ghost.filter(|(s, ..)| s.fits(&self.world)).map(|(s, dig, held)| {
             // a held place keeps the plain outline (bugs/2026-11-29_08-15-42: the green box was unwanted)
-            let colour = if held && dig { [255, 90, 60, 230] } else { [255, 255, 255, 150] };
+            let colour = if held && dig { [255, 90, 60, 230] } else { crate::settings::outline_colour(&self.settings) };
             (s, colour)
         });
         // a pick-up a click would take, nothing held: the white outline is on the thing (ADR 0144)
@@ -2436,11 +2550,18 @@ impl App {
         let gpu = self.gpu.as_ref().unwrap();
         // a rigid body's aimed block (bugs/2026-11-26_14-51-04): drawn each frame, the body may move; red while held
         let body = self.aim_body.and_then(|(id, _, hit, _)| self.world.rigid.get(id).map(|b| (b, hit)));
-        if body.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing {
-            let colour = if self.body_dig.is_some_and(|d| d.2.is_finite()) { [255, 90, 60, 230] } else { [255, 255, 255, 150] };
+        // a pile looked at (bugs/2026-11-30_19-15-13): the outline round it, its cell's lowest 0.4 m
+        let pile = self.sensed.looked.as_ref().filter(|l| thing.is_none() && self.held.is_none() && l.item.is_some()).and_then(|l| match l.what {
+            edit::Look::Block(b) if self.piles.contains_key(&b) => Some(b),
+            _ => None,
+        });
+        if body.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile {
+            self.ghost_pile = pile;
+            let colour = if self.body_dig.is_some_and(|d| d.2.is_finite()) { [255, 90, 60, 230] } else { crate::settings::outline_colour(&self.settings) };
             let verts = match (body, thing) {
                 (Some((b, hit)), _) => hud::body_ghost(&self.world, b, hit, colour),
-                (None, Some((b, th))) => hud::thing_ghost(&self.world, &gpu.still, b, &th, [255, 255, 255, 150]),
+                (None, Some((b, th))) => hud::thing_ghost(&self.world, &gpu.still, b, &th, crate::settings::outline_colour(&self.settings)),
+                (None, None) if pile.is_some() => pile.map(|b| hud::slab(&self.world, b, 0.4, crate::settings::outline_colour(&self.settings))).unwrap_or_default(),
                 (None, None) => ghost
                     .map(|(s, c)| {
                         // a block with snow in eighths on it: the outline is the snow's (ADR 0189)
@@ -2457,7 +2578,9 @@ impl App {
         }
         let season = crate::gpu::season_here(&self.world, self.me.pos);
         // the hotbar's nine slots as they lie (ADR 0074), each drawn as the inventory draws it (ADR 0114)
+        // (and the offhand's after them, drawn apart at its left, ADR 0321)
         let slots: Vec<Option<hud::Slot>> = (0..engine::items::HOTBAR)
+            .chain([engine::items::OFFHAND])
             .map(|k| self.inv.get(k).copied().flatten().map(|s| hud::Slot { count: (!self.creative).then_some(s.n as u32), wear: wear(s) }))
             .collect();
         let height = (self.hammer && self.tool.kind != Kind::Box).then_some(self.tool.height);
@@ -2472,6 +2595,7 @@ impl App {
         let shown = (2.5 - self.held_name.1.elapsed().as_secs_f32()).clamp(0.0, 0.5) * 2.0;
         let held = self.inv.get(self.slot).copied().flatten().map(|s| (engine::items::ITEMS.name(s.item).to_string(), shown));
         let mut rects = if title { Vec::new() } else { hud::layer(lw, lh, &slots, self.slot, self.creative, height, held.as_ref().map(|h| (h.0.as_str(), h.1)), &mut |p, k, x, y, size| {
+                let k = if k == engine::items::HOTBAR { engine::items::OFFHAND } else { k };
                 if let Some(s) = self.inv.get(k).copied().flatten() {
                     self.look_of(p, s.item, x, y, size, season);
                 }
@@ -2516,6 +2640,13 @@ impl App {
         let (at, hints) = complete(self.typing.as_deref().unwrap_or(""));
         if !title {
             (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), self.typing.as_deref().filter(|_| self.bug.is_none()).map(|t| self.field.marks(t, caret)), at, &hints, self.pick, self.chat_scroll);
+        }
+        // a vote, for a minute or till answered (bugs/2026-11-30_20-11-03)
+        if self.vote.as_ref().is_some_and(|v| v.1.elapsed().as_secs() >= 60) {
+            self.vote = None;
+        }
+        if let Some((q, _)) = self.vote.as_ref().filter(|_| !title) {
+            self.vote_btns = hud::vote(&mut paint, q, self.typing.is_some());
         }
         // the compass and the waypoints (docs/design/navigation.md): in both modes; where you are in numbers
         // only in creative (ADR 0077)
@@ -2579,6 +2710,19 @@ impl App {
             let cam_up = if fwd.cross(p.up).length() < 1e-4 { DVec3::Z } else { p.up };
             let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse((self.fov() as f32).to_radians(), w() as f32 / h() as f32, 0.1);
             let vp = proj * glam::camera::rh::view::look_to_mat4(Vec3::ZERO, fwd.as_vec3(), cam_up.as_vec3());
+            // the other players' names over their heads, within 64 m, through walls (bugs/2026-11-30_19-46-46)
+            let now = Instant::now();
+            for o in self.globe.others.iter().filter(|o| o.id != self.globe.id && !o.name.is_empty()) {
+                let Some(s) = self.seen.get(&o.id).filter(|s| s.hurt < 255) else { continue };
+                let feet = s.at(now).0;
+                let head = feet + p.up * (engine::phys::EYE + 0.55);
+                let clip = vp * (head - eye).as_vec3().extend(1.0);
+                // shortcut: only one in the camera's own frame (the review: another frame's place needs its transform);
+                // two players in different frames are far apart anyway
+                if self.world.frame_at(feet) == on && head.distance(eye) < 64.0 && clip.w > 0.01 {
+                    hud::nametag(&mut paint, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), &o.name);
+                }
+            }
             // 4. the nearest sixteen are drawn: more would crowd the view and the HUD's room for rectangles
             let mut here = here;
             here.sort_by(|a, b| a.1.distance_squared(eye).total_cmp(&b.1.distance_squared(eye)));
@@ -2642,11 +2786,23 @@ impl App {
                 let pace = if self.me.on_ground { (self.me.vel.length() / 4.0).min(1.0) as f32 } else { 0.0 };
                 let [bx, by] = BOB.at(self.walked).map(|v| v * pace);
                 let (colour, side, pattern) = crate::gpu::shown(d, season);
-                let (x, y) = (lw - 250.0 + dx + bx, lh - 236.0 + dy + by);
+                let (x, y) = (lw - 226.0 + dx + bx, lh - 236.0 + dy + by);
                 // a block with a model of its name is held as the model (frame.rs, ADR 0047)
                 let pt = crate::gpu::painting(d);
                 if !self.models.has(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), x, y, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
             }
+            // the offhand's block, its mirror at the lower left, still (ADR 0321)
+            if let (Some(d), false) = (self.slot_block(engine::items::OFFHAND).and_then(|m| BLOCKS.get(m)), self.hammer || self.f3 || self.spectator || self.third() || lw < 1100.0) {
+                let pace = if self.me.on_ground { (self.me.vel.length() / 4.0).min(1.0) as f32 } else { 0.0 };
+                let [bx, by] = BOB.at(self.walked).map(|v| v * pace);
+                let (colour, side, pattern) = crate::gpu::shown(d, season);
+                let pt = crate::gpu::painting(d);
+                if !self.models.has(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), 50.0 - bx, lh - 236.0 + by, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
+            }
+        }
+        if self.looking && !title {
+            let s = format!("Telescope {:.0}x", self.glass);
+            paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }
         if let Some(s) = self.scope.filter(|_| !title) {
             let live = if s.reach / s.zoom <= SCOPE_LIVE { ", live" } else { "" };

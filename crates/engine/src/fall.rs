@@ -34,7 +34,7 @@ fn near(world: &World, b: Block, di: i32, dj: i32, dl: i32) -> Block {
 const SIDES: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 
 /// Where a block that hangs (a torch, ADR 0117) is held from, as (di, dj, dl): the cell under it when that is
-/// solid, else its first solid side of +i, -i, +j, -j; None when nothing holds it. Read from the blocks alone,
+/// solid and no seat (a bed is lower than its cell), else its first such side of +i, -i, +j, -j; None when nothing holds it. Read from the blocks alone,
 /// so the server's rule and every client's drawing (which wall it leans from) agree. A crop (ADR 0285) is held
 /// by the farmland under it alone.
 pub fn held_from(world: &World, b: Block) -> Option<(i32, i32, i32)> {
@@ -42,8 +42,10 @@ pub fn held_from(world: &World, b: Block) -> Option<(i32, i32, i32)> {
     if crate::farm::crop_of(m).is_some() || BLOCKS.get(m).is_some_and(|d| d.name == crate::farm::DEAD) {
         return (world.block(near(world, b, 0, 0, -1)) == BLOCKS.id(crate::farm::FARMLAND)).then_some((0, 0, -1));
     }
-    let solid = |(di, dj, dl): (i32, i32, i32)| BLOCKS.solid(world.block(near(world, b, di, dj, dl)));
-    std::iter::once((0, 0, -1)).chain(SIDES.iter().map(|&(i, j)| (i, j, 0))).find(|&o| solid(o))
+    // a seat (a bed, a chair) is lower than its cell: a torch stood on one floated over it, or leant from its side in
+    // the air (bugs/2026-11-30_20-15-34)
+    let holds = |(di, dj, dl): (i32, i32, i32)| BLOCKS.get(world.block(near(world, b, di, dj, dl))).is_some_and(|d| d.solid && !d.seat);
+    std::iter::once((0, 0, -1)).chain(SIDES.iter().map(|&(i, j)| (i, j, 0))).find(|&o| holds(o))
 }
 
 /// The blocks that hang next to the cells in `changed` that nothing holds any more: each drops as itself.
@@ -234,6 +236,20 @@ mod tests {
         assert_eq!(built(&[(0, 1), (-1, 0)]), (Some((0, 0, -1)), Some((-1, 0, 0))), "-i before +j");
         assert_eq!(built(&[(0, -1), (0, 1), (1, 0)]), (Some((0, 0, -1)), Some((1, 0, 0))));
         assert_eq!(built(&[(0, -1)]), built(&[(0, -1)]), "the same from the same blocks");
+    }
+
+    /// bugs/2026-11-30_20-15-34 ("placing bed under torch glitches it"): a torch on a wall stays on its wall when a
+    /// bed is placed under it: a seat (lower than its cell) is no floor, so it stood floating over it.
+    #[test]
+    fn a_bed_under_a_wall_torch_is_no_floor() {
+        let (mut w, top) = floor();
+        let hung = at(top, 0, 0, 3);
+        w.set_block(at(top, -1, 0, 3), BLOCKS.id("stone"));
+        w.set_block(at(top, 0, 0, 2), BLOCKS.id("bed foot"));
+        assert_eq!(held_from(&w, hung), Some((-1, 0, 0)));
+        // (the review) a chest or a table is still a floor
+        w.set_block(at(top, 0, 0, 2), BLOCKS.id("chest"));
+        assert_eq!(held_from(&w, hung), Some((0, 0, -1)));
     }
 
     /// ADR 0117: a torch whose wall or floor is dug is found unheld by the change; one still held is not.

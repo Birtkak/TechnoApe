@@ -378,17 +378,37 @@ layer = [
 ]
 
 # --- the pant (ADR 0263): after 10 s of sprint, a breath out about twice a second, in the head; a soft huff of air ---
+# (bugs/2026-11-30_19-36-33: its quick-edged bursts at a walk's pace were heard as steps: now a slow-swelling breathy
+# "haah" that fills the gap to the next, no edge and nothing low)
 [[sound]]
 name = "pant"
 bus = "world"
-gain = 0.22
+gain = 0.16
 variants = 4
-pitch = 0.1
+pitch = 0.08
 layer = [
-  { wave = "noise", freq = [1100, 650], q = 0.7, attack = 0.04, decay = 0.32 },
-  { wave = "noise", freq = [2600, 1800], q = 1.2, attack = 0.03, decay = 0.2, gain = 0.35 },
+  { wave = "noise", freq = [1500, 1100], q = 0.7, attack = 0.12, decay = 0.38 },
+  { wave = "noise", freq = [3000, 2400], q = 0.9, attack = 0.14, decay = 0.3, gain = 0.25 },
 ]
-chain = [{ lowpass = 3200, q = 0.7 }]
+chain = [{ highpass = 500, q = 0.7 }, { lowpass = 3600, q = 0.7 }]
+
+# --- the shiver (bugs/2026-11-30_19-21-09): teeth chattering, a quick run of tiny dry clicks, in the head, every few
+# seconds while the cold shakes the view ---
+[[sound]]
+name = "shiver"
+bus = "world"
+gain = 0.14
+variants = 4
+pitch = 0.12
+layer = [
+  { wave = "noise", freq = [3200, 2600], q = 2.0, decay = 0.012 },
+  { wave = "noise", freq = [3000, 2500], q = 2.0, decay = 0.012, gain = 0.9, delay = 0.055 },
+  { wave = "noise", freq = [3300, 2700], q = 2.0, decay = 0.012, gain = 0.85, delay = 0.105 },
+  { wave = "noise", freq = [3100, 2600], q = 2.0, decay = 0.012, gain = 0.75, delay = 0.16 },
+  { wave = "noise", freq = [3200, 2500], q = 2.0, decay = 0.012, gain = 0.65, delay = 0.21 },
+  { wave = "noise", freq = [3000, 2600], q = 2.0, decay = 0.012, gain = 0.5, delay = 0.265 },
+]
+chain = [{ highpass = 1200 }]
 
 # --- the interface: small and dry, in the head ---
 [[sound]]

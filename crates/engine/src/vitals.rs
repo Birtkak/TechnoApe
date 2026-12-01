@@ -362,7 +362,7 @@ pub fn sleeping_place(w: &crate::world::World, bed: crate::world::Block) -> bool
         && (1..=2).all(|k| w.block(over(k)) == crate::blocks::AIR)
         && !phys::blocked(w, feet)
         && w.water_surface(eye).is_none()
-        && (made || (-1..=1).flat_map(|x| (-1..=1).flat_map(move |y| (-1..=1).map(move |z| glam::IVec3::new(x, y, z)))).any(|d| d != glam::IVec3::ZERO && is(crate::world::Block { pos: bed.pos + d, ..bed }, |n| n == "torch" || n == "campfire")))
+        && (made || (-1..=1).flat_map(|x| (-1..=1).flat_map(move |y| (-1..=1).map(move |z| glam::IVec3::new(x, y, z)))).any(|d| d != glam::IVec3::ZERO && is(crate::world::Block { pos: bed.pos + d, ..bed }, |n| n == "torch" || n == "coal torch" || n == "campfire")))
 }
 
 /// Where an ape wakes on its bed: its feet just over the bed's top, in the cell over it.
