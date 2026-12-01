@@ -670,6 +670,11 @@ fn seen(p: vec3f, d: vec3f, body: u32, px: vec2u, bounce: bool, tmax: f32) -> ve
     let l = light(p + d * h.t, brot(b, hn), body);
     one_ray = false;
     // the light from around at the hit: a flat share, the second bounce
-    return seen_colour(m, season(b, p + d * h.t)) * (l.l + ambient(l.day) * select(1.0, 0.35, bounce)) * tint;
+    let sn = season(b, p + d * h.t);
+    var hit = seen_colour(m, sn);
+    // far colour's spike: a far cell under trees throws back its leaves' share too, as it is drawn (`canopy_mix`)
+    let leaf = looks[q.y >> 24u].leaf;
+    if (((c.info >> 3u) & 31u) > 0u && ((q.y >> 20u) & 15u) != 0u && leaf != 0u) { hit = mix(hit, seen_colour(leaf, sn), f32((q.y >> 20u) & 15u) / 15.0); }
+    return hit * (l.l + ambient(l.day) * select(1.0, 0.35, bounce)) * tint;
 }
 

@@ -320,7 +320,7 @@ impl Body {
     pub(super) fn build_tile_as(&self, face: usize, level: u8, x: i32, y: i32, avg: bool) -> HeightTile {
         // the leaves a covered cell names by their place (`cover` below)
         let leaves: Vec<u16> = if avg && level >= FLAT_CANOPY { BLOCKS.cutouts().collect() } else { Vec::new() };
-        let mixes = ROWS.far_patches();
+        let mixes = if avg && level >= FLAT_CANOPY { ROWS.far_patches() } else { Vec::new() };
         let s = (1i32 << level) as f64;
         let nl = self.n >> level;
         let (c0x, c0y) = (x * CS - 1, y * CS - 1);

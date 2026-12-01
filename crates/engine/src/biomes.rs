@@ -180,7 +180,8 @@ impl Biome {
         let top = self.top_far(over_sea);
         self.shares().filter(|p| p.0 != top && p.1 > 0.0).max_by(|a, b| a.1.total_cmp(&b.1))
     }
-    /// Its surface's blocks and their shares: the patches, then the ground's own with the rest.
+    /// Its surface's blocks and their shares: the patches, then the ground's own with the rest (a block a row
+    /// lists twice counts apart: no row of `data/biomes.toml` does).
     fn shares(&self) -> impl Iterator<Item = (u16, f32)> + '_ {
         let rest = 1.0 - self.patches.iter().map(|p| p.1).sum::<f32>();
         self.patches.iter().copied().chain([(self.ground[0], rest)])

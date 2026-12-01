@@ -1048,7 +1048,7 @@ impl Streamer {
                     // far colour's spike: the quads of the cells under a canopy take its leaves
                     if let (Some(m), true) = (mesh.as_mut(), k.level >= crate::world::FLAT_CANOPY && crate::world::FAR_COVER.load(std::sync::atomic::Ordering::Relaxed)) {
                         let t = body.tile(k.face, k.level, k.pos.x, k.pos.y);
-                    crate::mesh::leaves_onto(m, &t.leaf, &t.g);
+                        crate::mesh::leaves_onto(m, &t.leaf, &t.g);
                     }
                     if let (Gen::Cells(c), Some(m)) = (&gen, mesh.as_mut()) {
                         let q = crate::clutter::quads(body, k, c, &edits, &still, sky_t, density, &taken);

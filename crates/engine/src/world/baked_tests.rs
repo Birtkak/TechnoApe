@@ -2771,7 +2771,7 @@ fn a_far_forest_cell_carries_its_canopy_cover() {
             if cover == 0 {
                 continue;
             }
-            assert!(leaves.get(t.leaf[k] as usize - 1).is_some(), "leaves {} of {}", t.leaf[k], leaves.len());
+            assert!(leaves.get(t.leaf[k] as usize - 1).is_some_and(|&l| plant(l)), "leaves {} of {}", t.leaf[k], leaves.len());
             assert_eq!((t.h[k], t.g[k][1], t.g[k][2]), (plain.h[k], plain.g[k][1], plain.g[k][2]), "only the top block changes");
             covered += 1;
             part += (cover < 15) as u32;

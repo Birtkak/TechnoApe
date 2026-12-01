@@ -90,7 +90,8 @@ pub fn leaves_onto(m: &mut Mesh, leaf: &[u8; P * P], top: &[[u16; 3]; P * P]) {
             };
             let l = |k: u32| {
                 let c = (x0 + k % nx) as usize + (y0 + k / nx) as usize * P;
-                if top[c][0] & 0xfff == quad_id(hi) { leaf[c] as u32 } else { 0 }
+                // (the id with its cover: a block of the ground's kind built under a canopy carries none)
+                if top[c][0] as u32 == quad_id(hi) as u32 | (hi >> 20 & 15) << 12 { leaf[c] as u32 } else { 0 }
             };
             if (1..nx * ny).all(|k| l(k) == l(0)) {
                 out.push([lo, hi | l(0) << 24]);
@@ -640,14 +641,23 @@ mod tests {
         }
         // something built on the ground, of another block than the columns' top
         c[pidx(3, 3, 2)] = 5;
+        // and a block of the ground's own kind built on a covered column: no cover in it, so not the column's top
+        c[pidx(10, 10, 4)] = 3;
+        // and a pane of glass, which the mesher lists after the land
+        c[pidx(20, 20, 2)] = crate::blocks::BLOCKS.id("glass");
         let mut m = mesh(&c, 8);
-        assert_eq!(m.quads.iter().filter(|q| q[0] >> 28 & 7 == 4 && q[1] >> 20 & 15 != 0).count(), 1, "the top is one quad");
-        leaves_onto(&mut m, &leaf, &[[3; 3]; P * P]);
+        assert!(m.quads.iter().filter(|q| q[0] >> 28 & 7 == 4 && q[1] >> 20 & 15 != 0).count() < 16, "the tops merge");
+        // the tile's tops: the covered columns' carry their cover, as the cells do
+        let top: [[u16; 3]; P * P] = std::array::from_fn(|k| [if (9..17).contains(&(k % P)) && (9..17).contains(&(k / P)) { 3 | 9 << 12 } else { 3 }; 3]);
+        let tail = m.quads[m.counts.iter().sum::<u32>() as usize..].to_vec();
+        leaves_onto(&mut m, &leaf, &top);
+        assert!(!tail.is_empty() && m.quads[m.counts.iter().sum::<u32>() as usize..] == tail[..], "what is not land stays as it was");
         assert!(m.quads.iter().filter(|q| quad_id(q[1]) == 5).all(|q| q[1] >> 24 == 0), "what is not the column's top takes none");
-        assert_eq!(m.counts.iter().sum::<u32>() as usize, m.quads.len());
-        assert!(m.quads.windows(2).all(|w| w[0][0] >> 28 & 7 <= w[1][0] >> 28 & 7), "still grouped by face");
+        let land = m.counts.iter().sum::<u32>() as usize;
+        assert_eq!(land + tail.len(), m.quads.len());
+        assert!(m.quads[..land].windows(2).all(|w| w[0][0] >> 28 & 7 <= w[1][0] >> 28 & 7), "still grouped by face");
         // a quad's (x, y) to its padded column, by face: a + face sits on its cell's far side
-        for (d, dx, dy, n) in [(0, 0, 1, 16), (1, 1, 1, 16), (2, 1, 0, 16), (3, 1, 1, 16), (4, 1, 1, 64)] {
+        for (d, dx, dy, n) in [(0, 0, 1, 16), (1, 1, 1, 16), (2, 1, 0, 16), (3, 1, 1, 16), (4, 1, 1, 63)] {
             let qs: Vec<[u32; 2]> = m.quads.iter().copied().filter(|q| q[0] >> 28 & 7 == d && q[1] >> 20 & 15 != 0).collect();
             assert_eq!(qs.len(), n, "face {d}: a quad a column");
             for q in qs {
@@ -656,7 +666,8 @@ mod tests {
             }
         }
         // uncovered ground takes its columns' bytes too (there a patch's share, `biomes::Rows::far_code`)
-        let plain: Vec<[u32; 2]> = m.quads.iter().copied().filter(|q| q[0] >> 28 & 7 == 4 && q[1] >> 20 & 15 == 0 && quad_id(q[1]) == 3).collect();
+        let (built, plain): (Vec<[u32; 2]>, Vec<[u32; 2]>) = m.quads.iter().copied().filter(|q| q[0] >> 28 & 7 == 4 && q[1] >> 20 & 15 == 0 && quad_id(q[1]) == 3).partition(|q| (q[0] & 63, q[0] >> 6 & 63) == (9, 9));
+        assert_eq!(built.iter().map(|q| q[1] >> 24).collect::<Vec<_>>(), [0], "the ground's kind without the column's cover takes none");
         assert!(plain.len() > 64 && plain.iter().all(|q| q[0] >> 18 & 1023 == 0 && q[1] >> 24 == l((q[0] & 63) as usize + 1, (q[0] >> 6 & 63) as usize + 1)), "the ground's tops, a quad a column");
     }
 

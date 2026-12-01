@@ -1056,7 +1056,7 @@ fn fluff_words(id: u16, f: engine::blocks::Fluff) -> [(u64, [u32; 2]); 4] {
 /// pattern | metal << 16 | gives light << 24 | cutout << 25 | glass << 26 | joins << 27; colour2, size; colour3, amount; contrast; the painted
 /// faces (16 bits a face: layer | variants - 1 << 12 | fine << 14 (32 x 32, four layers a variant, ADR 0090) | painted << 15; top and side in `tex`, the bottom in
 /// `tex2`); the one colour of a painted block (`mean`, unorm 8-bit, painted << 24); a cutout block's fluff (`Fluff::packed`, ADR 0090) and its share of light through (f32); the block its
-/// sides take (`side`), and in row k the k-th cutout block (far colour's spike). A row per id and season: 4 * IDS.
+/// sides take (`side`), and in row k the k-th cutout block, in row 256 + k the k-th block a far cell is mixed with (far colour's spike). A row per id and season: 4 * IDS.
 fn looks_of(painted: &[((u16, usize), engine::textures::Painted, [u32; 3])]) -> Vec<[u32; 20]> {
     looks_in(&engine::blocks::BLOCKS, painted)
 }
@@ -1946,6 +1946,7 @@ colour = [0.5, 0.5, 0.5]
         // far colour: row k's last word is the k-th cutout block, row 256 + k's the k-th block a far cell is mixed with
         let (cut, mix): (Vec<u16>, Vec<u16>) = (BLOCKS.cutouts().collect(), engine::biomes::ROWS.far_patches());
         assert!(!cut.is_empty() && !mix.is_empty());
+        assert_eq!(t[256][19], 0, "place 0 is no block: a far joining block's bits 24-27 read as one");
         for s in 0..4 {
             assert!(cut.iter().enumerate().all(|(k, &id)| t[s * IDS + k + 1][19] == id as u32), "leaves, season {s}");
             assert!(mix.iter().enumerate().all(|(k, &id)| t[s * IDS + k + 257][19] == id as u32), "patches, season {s}");
