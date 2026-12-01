@@ -305,3 +305,49 @@ fn a_fire_burns_the_planets_oxygen_to_co2() {
     let told = drain(l).into_iter().filter_map(|m| if let ToClient::Totals(t) = m { Some(t) } else { None }).last().expect("the totals were sent");
     assert!(told[0].air.is_some_and(|t| t.change[O2] < a.change[O2]), "Terra's air as it burns on");
 }
+
+/// The review of ADR 0326: a stick lit by the bow drill (`Furnace::kindle`, not a step) gives its carbon's oxygen to
+/// the air as CO2 at once.
+#[test]
+fn a_campfire_lit_by_a_drill_books_its_fuel() {
+    use engine::furnace::FUEL;
+    use engine::gas::O2;
+    let (mut s, links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    let l = &links[0];
+    l.send(ToServer::Use(at));
+    s.tick();
+    feed(&mut s, l, 0, at, "stick", 1, FUEL as u16);
+    let before = s.atmos_mut(0).unwrap().change[O2];
+    light(&mut s, l, 0, at, true);
+    let stick = engine::recipes::mass(ITEMS.named("stick").unwrap());
+    let want = stick * engine::atmos::FUEL_CARBON / 0.012_011 * 0.031_998;
+    let took = before - s.atmos[0].unwrap().change[O2];
+    assert!(stick > 0.0 && took >= want * 0.999, "the stick's {want} kg of oxygen, took {took}");
+}
+
+/// The review of ADR 0326: the bodies' air is kept beside the save, and a recording that carries on from that save
+/// carries it too (`Ev::Atmos`), so its replay burns on from the same air.
+#[test]
+fn burnt_air_is_kept_beside_the_save_and_replays() {
+    let (mut s, _links) = server_with(0);
+    s.tick();
+    s.atmos_mut(0).unwrap().burn(1e9);
+    let dir = std::env::temp_dir().join(format!("technoape-atmos-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("a.sav");
+    s.autosave = Some((path.clone(), u64::MAX));
+    s.save_now();
+    let mut back = Server::from_save(Save::read(&path).unwrap(), channel().1);
+    back.read_herds(&path);
+    assert_eq!(back.atmos, s.atmos, "through the save");
+    let rec = dir.join("a.rec");
+    back.record(&rec).unwrap();
+    for _ in 0..3 * TICK_HZ as usize {
+        back.tick();
+    }
+    let r = replay(&rec, None).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(r.diverged.is_none(), "diverged {:?}", r.diverged);
+    assert_eq!(r.server.atmos, back.atmos, "the replay's air is the run's");
+}

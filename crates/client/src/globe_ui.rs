@@ -610,15 +610,16 @@ impl App {
                 Some(t) => t.air.map(|a| (a.gases(), a.warming())),
                 None => engine::bodies::BODIES.iter().find(|r| r.name == body.name).and_then(|r| r.gases).map(|g| (g, 0.0)),
             };
-            let liquids = told.map_or_else(|| vec!["not told yet".to_string()], |t| globe::liquid_lines(&t.liquids));
+            let liquids = told.map_or_else(|| vec!["not told yet".to_string()], |t| globe::liquid_lines(&t.liquids)).into_iter().map(|l| (l, globe::Safe::Plain)).collect();
             let (pw, x0, step) = (240.0, lw - 264.0, 8.0 * hud::SMALL + 6.0);
             let mut y = 70.0;
+            // the air's lines coloured by how they stand for an ape breathing it (`globe::Safe`)
             for (title, lines) in [("Air", globe::air_lines(air.as_ref().map(|a| &a.0), air.map_or(0.0, |a| a.1))), ("Liquids", liquids)] {
                 let h = 36.0 + step * lines.len() as f32;
                 p.rect(x0, y, pw, h, [0.08, 0.08, 0.11, 0.88], 0);
                 p.text_px(x0 + 12.0, y + 10.0, title, [1.0, 1.0, 1.0, 0.95], hud::PX * 0.8);
-                for (k, l) in lines.iter().enumerate() {
-                    p.text_px(x0 + 12.0, y + 34.0 + step * k as f32, l, [0.85, 0.85, 0.9, 0.95], hud::SMALL);
+                for (k, (l, safe)) in lines.iter().enumerate() {
+                    p.text_px(x0 + 12.0, y + 34.0 + step * k as f32, l, safe.colour(), hud::SMALL);
                 }
                 y += h + 8.0;
             }

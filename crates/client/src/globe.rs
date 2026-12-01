@@ -1032,16 +1032,69 @@ fn share(x: f64) -> String {
     if x >= 1e-3 { format!("{:>6.2} %", 100.0 * x) } else { format!("{:>6.1} ppm", 1e6 * x) }
 }
 
-/// The map's air panel: the pressure at the datum, then each gas's share by volume, most first, and the warming its
-/// CO2 lays on the planet (`warm`, K) once it is a hundredth; None: airless.
-pub fn air_lines(g: Option<&engine::bodies::Gases>, warm: f64) -> Vec<String> {
-    let Some(g) = g else { return vec!["no air".into()] };
+/// How an air line stands for an ape breathing it (its colour on the map): fine, hard on it, deadly, or nothing to say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Safe {
+    Plain,
+    Fine,
+    Hard,
+    Deadly,
+}
+
+impl Safe {
+    /// Its colour on the map's panel.
+    pub fn colour(self) -> [f32; 4] {
+        match self {
+            Safe::Plain => [0.85, 0.85, 0.9, 0.95],
+            Safe::Fine => [0.45, 0.9, 0.5, 1.0],
+            Safe::Hard => [1.0, 0.8, 0.3, 1.0],
+            Safe::Deadly => [1.0, 0.4, 0.35, 1.0],
+        }
+    }
+}
+
+/// Below it a body's fluids boil at body heat (the Armstrong limit), Pa.
+const ARMSTRONG: f64 = 6.3e3;
+/// How a gas at partial pressure `pp` Pa stands for an ape: oxygen under 16 kPa starves it (hypoxia; under 10 it
+/// faints and dies), over 50 kPa poisons it over days and over 160 in minutes; carbon dioxide over 0.5 kPa (the
+/// long day's limit) is hard and from 4 kPa (the immediate danger) deadly; nitrogen over 300 kPa narcotic.
+fn safe(gas: usize, pp: f64) -> Safe {
+    use engine::gas::{CO2, N2, O2};
+    match gas {
+        O2 if !(10e3..160e3).contains(&pp) => Safe::Deadly,
+        O2 if !(16e3..50e3).contains(&pp) => Safe::Hard,
+        O2 => Safe::Fine,
+        CO2 if pp >= 4e3 => Safe::Deadly,
+        CO2 if pp >= 0.5e3 => Safe::Hard,
+        CO2 => Safe::Fine,
+        N2 if pp > 300e3 => Safe::Hard,
+        _ => Safe::Plain,
+    }
+}
+
+/// The map's air panel: how it stands for an ape breathing it (the worst of its lines), the pressure at the datum,
+/// then each gas's share by volume, most first, each by how it stands (`Safe`), and the warming its CO2 lays on the
+/// planet (`warm`, K) once it is a hundredth; None: airless.
+pub fn air_lines(g: Option<&engine::bodies::Gases>, warm: f64) -> Vec<(String, Safe)> {
+    let Some(g) = g else { return vec![("no air".into(), Safe::Deadly)] };
     let kpa = g.pa / 1000.0;
-    let mut gases: Vec<(&str, f64)> = ["N2", "O2", "Ar", "CO2"].into_iter().zip(g.mix).filter(|s| s.1 > 0.0).collect();
-    gases.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let mut gases: Vec<(usize, &str, f64)> = ["N2", "O2", "Ar", "CO2"].into_iter().enumerate().map(|(k, n)| (k, n, g.mix[k])).filter(|s| s.2 > 0.0).collect();
+    gases.sort_by(|a, b| b.2.total_cmp(&a.2));
     let head = if kpa >= 10.0 { format!("Pressure {kpa:.0} kPa") } else { format!("Pressure {kpa:.2} kPa") };
-    let warm = (warm.abs() >= 0.005).then(|| format!("Warmer by its CO2 {warm:+.2} K"));
-    std::iter::once(head).chain(gases.into_iter().map(|(n, x)| format!("{n:<4}{}", share(x)))).chain(warm).collect()
+    let mut lines = vec![(head, if g.pa < ARMSTRONG { Safe::Deadly } else { Safe::Plain })];
+    lines.extend(gases.into_iter().map(|(k, n, x)| (format!("{n:<4}{}", share(x)), safe(k, x * g.pa))));
+    // no oxygen at all is the worst of them
+    let worst = if g.mix[engine::gas::O2] > 0.0 { lines.iter().map(|l| l.1).max().unwrap_or(Safe::Plain) } else { Safe::Deadly };
+    let verdict = match worst {
+        Safe::Deadly => "Deadly to breathe",
+        Safe::Hard => "Hard to breathe",
+        _ => "Breathable",
+    };
+    lines.insert(0, (verdict.into(), worst.max(Safe::Fine)));
+    if warm.abs() >= 0.005 {
+        lines.push((format!("Warmer by its CO2 {warm:+.2} K"), Safe::Plain));
+    }
+    lines
 }
 
 /// The map's liquids panel: every liquid on the body together, then each kind's share of it (`data/fluids.toml`'s
@@ -1057,8 +1110,10 @@ pub fn liquid_lines(l: &[(u8, f64)]) -> Vec<String> {
     let head = if all >= 1e6 { format!("All {:.3} km3", all / 1e9) } else { format!("All {all:.0} m3") };
     std::iter::once(head)
         .chain(l.iter().map(|&(k, v)| {
-            let name = &rows.get(k).name;
-            let name = name[..1].to_uppercase() + &name[1..];
+            let mut name = rows.get(k).name.clone();
+            if let Some(c) = name.get_mut(..1) {
+                c.make_ascii_uppercase();
+            }
             format!("{name:<7}{}", share(v / all))
         }))
         .collect()
@@ -1075,13 +1130,35 @@ mod tests {
     #[test]
     fn the_air_panel_lists_terras_gases_most_first_and_luna_has_none() {
         let rows = &*engine::bodies::BODIES;
+        let text = |l: Vec<(String, Safe)>| l.into_iter().map(|l| l.0).collect::<Vec<_>>();
         let terra = rows.iter().find(|r| r.name == "Terra").unwrap();
-        assert_eq!(air_lines(terra.gases.as_ref(), 0.0), ["Pressure 101 kPa", "N2   78.08 %", "O2   20.95 %", "Ar    0.93 %", "CO2  400.0 ppm"]);
+        assert_eq!(text(air_lines(terra.gases.as_ref(), 0.0)), ["Breathable", "Pressure 101 kPa", "N2   78.08 %", "O2   20.95 %", "Ar    0.93 %", "CO2  400.0 ppm"]);
         let mars = rows.iter().find(|r| r.name == "Mars").unwrap();
-        assert_eq!(air_lines(mars.gases.as_ref(), 0.0)[..2], ["Pressure 0.61 kPa", "CO2  95.30 %"]);
-        assert_eq!(air_lines(None, 0.0), ["no air"]);
+        assert_eq!(text(air_lines(mars.gases.as_ref(), 0.0))[1..3], ["Pressure 0.61 kPa", "CO2  95.30 %"]);
+        assert_eq!(text(air_lines(None, 0.0)), ["no air"]);
         // a planet warmed by its CO2 says so
-        assert_eq!(air_lines(terra.gases.as_ref(), 0.25).last().unwrap(), "Warmer by its CO2 +0.25 K");
+        assert_eq!(air_lines(terra.gases.as_ref(), 0.25).last().unwrap().0, "Warmer by its CO2 +0.25 K");
+    }
+
+    #[test]
+    fn the_air_is_rated_by_what_an_ape_breathes() {
+        use Safe::*;
+        let rows = &*engine::bodies::BODIES;
+        let safes = |g: &engine::bodies::Gases| air_lines(Some(g), 0.0).into_iter().map(|l| l.1).collect::<Vec<_>>();
+        let terra = rows.iter().find(|r| r.name == "Terra").unwrap().gases.unwrap();
+        // verdict, pressure, N2, O2, Ar, CO2
+        assert_eq!(safes(&terra), [Fine, Plain, Plain, Fine, Plain, Fine]);
+        // Mars: too thin to live in, no oxygen to speak of, its CO2 a hard 0.58 kPa
+        let mars = rows.iter().find(|r| r.name == "Mars").unwrap().gases.unwrap();
+        // verdict, pressure, CO2, N2, Ar, O2
+        assert_eq!(safes(&mars), [Deadly, Deadly, Hard, Plain, Plain, Deadly]);
+        // half Terra's oxygen burnt to CO2: short of breath, and the CO2 deadly
+        let mut a = engine::atmos::Atmos::new(&terra, 1e8, 19.62);
+        a.burn(a.kg0[engine::gas::O2] / 2.0);
+        let l = air_lines(Some(&a.gases()), 0.0);
+        assert_eq!(l[0], ("Deadly to breathe".to_string(), Deadly));
+        assert_eq!((l.iter().find(|l| l.0.starts_with("O2")).unwrap().1, l.iter().find(|l| l.0.starts_with("CO2")).unwrap().1), (Hard, Deadly));
+        assert_eq!(air_lines(None, 0.0)[0].1, Deadly);
     }
 
     #[test]

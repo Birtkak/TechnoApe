@@ -65,6 +65,9 @@ impl Server {
             if let Some(b) = self.herds_loaded.take() {
                 self.log(Ev::Herds(b));
             }
+            if let Some(b) = self.atmos_loaded.take() {
+                self.log(Ev::Atmos(b));
+            }
             // (only a world with a body loaded on approach: one with all in replays with all in, `load_all`)
             if self.world.lazy.iter().any(Option::is_some) {
                 self.log(Ev::Lazy);

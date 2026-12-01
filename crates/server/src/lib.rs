@@ -90,6 +90,8 @@ pub enum Ev {
     AirReady,
     /// The air job handed over before landed at tick `tick` (`Weather::landed`).
     Air { tick: u64 },
+    /// Right after `Loaded` and its `Herds`: the bodies' whole air kept beside the save (ADR 0326, `<save>.atmos`).
+    Atmos(Vec<u8>),
 }
 
 /// A new world's generation from the arguments: `gen=` when given (-1: not), else the newest, or 0 with
@@ -483,6 +485,8 @@ pub struct Server {
     pub live_data: bool,
     /// The herds read beside a save (`read_herds`), until the recorder has logged them.
     herds_loaded: Option<Vec<u8>>,
+    /// The bodies' air read beside the save, recorded once (`Ev::Atmos`).
+    atmos_loaded: Option<Vec<u8>>,
     /// Loose blocks awake to fall or slide (ADR 0079).
     pub falls: engine::fall::Falls,
     /// Meteorites on their way (ADR 0230): the cell each strikes, its flight's direction, the strike and

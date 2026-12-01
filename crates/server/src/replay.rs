@@ -69,12 +69,20 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
         Some(save) if save.version < 4 => return Err(std::io::Error::other("a recording of an older world (0.5 m blocks, ADR 0033)")),
         Some(save) => {
             let mut s = Server::from_save(save, rx);
-            match evs.get(2 + tails) {
+            let rest = match evs.get(2 + tails) {
                 Some(Ev::Herds(b)) => {
                     s.herds.load(b).map_err(std::io::Error::other)?;
-                    (s, &evs[3 + tails..])
+                    &evs[3 + tails..]
                 }
-                _ => (s, &evs[2 + tails..]),
+                _ => &evs[2 + tails..],
+            };
+            // the bodies' air the run carried on from (ADR 0326)
+            match rest.first() {
+                Some(Ev::Atmos(b)) => {
+                    s.atmos = postcard::from_bytes(b).map_err(std::io::Error::other)?;
+                    (s, &rest[1..])
+                }
+                _ => (s, rest),
             }
         }
         // A recording from the seed is of the generation `Gen` after its Start says, of generation 1 (the deep
@@ -115,7 +123,7 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
         let t = match ev {
             Ev::Join { tick, .. } | Ev::Msg { tick, .. } | Ev::Leave { tick, .. } | Ev::Check { tick, .. } | Ev::Body { tick, .. } | Ev::Roles { tick, .. } | Ev::Air { tick } => *tick,
             Ev::Lazy | Ev::AirReady => continue,
-            Ev::Start { .. } | Ev::Start21 { .. } | Ev::Loaded(_) | Ev::Loaded21(_) | Ev::Herds(_) | Ev::Tails(_) | Ev::Mantle | Ev::Gen(_) => return Err(std::io::Error::other("a Start, Loaded, Herds or Mantle past the start")),
+            Ev::Start { .. } | Ev::Start21 { .. } | Ev::Loaded(_) | Ev::Loaded21(_) | Ev::Herds(_) | Ev::Atmos(_) | Ev::Tails(_) | Ev::Mantle | Ev::Gen(_) => return Err(std::io::Error::other("a Start, Loaded, Herds or Mantle past the start")),
         };
         run_to(&mut r.server, &mut r.slow, &links, t);
         if r.server.tick >= until {
@@ -150,7 +158,7 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
                     break;
                 }
             }
-            Ev::Start { .. } | Ev::Start21 { .. } | Ev::Loaded(_) | Ev::Loaded21(_) | Ev::Herds(_) | Ev::Tails(_) | Ev::Mantle | Ev::Gen(_) | Ev::Lazy | Ev::AirReady => unreachable!(),
+            Ev::Start { .. } | Ev::Start21 { .. } | Ev::Loaded(_) | Ev::Loaded21(_) | Ev::Herds(_) | Ev::Atmos(_) | Ev::Tails(_) | Ev::Mantle | Ev::Gen(_) | Ev::Lazy | Ev::AirReady => unreachable!(),
         }
     }
     if until != u64::MAX && r.diverged.is_none() {

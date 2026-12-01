@@ -105,6 +105,7 @@ impl Server {
             defs_seen: None,
             live_data: false,
             herds_loaded: None,
+            atmos_loaded: None,
             falls: Default::default(),
             meteors: Vec::new(),
             bombs: 0,
@@ -147,7 +148,7 @@ impl Server {
     pub fn read_herds(&mut self, save: &Path) {
         if let Ok(b) = std::fs::read(save.with_extension("atmos")) {
             match postcard::from_bytes(&b) {
-                Ok(a) => self.atmos = a,
+                Ok(a) => (self.atmos, self.atmos_loaded) = (a, Some(b)),
                 Err(e) => eprintln!("[technoape-server] {}: {e}", save.with_extension("atmos").display()),
             }
         }
@@ -448,6 +449,10 @@ impl Server {
         let mut h = fnv(fnv(self.world.hash(), &self.tick.to_le_bytes()), &self.debt.to_bits().to_le_bytes());
         if let Some(w) = &self.weather {
             h = fnv(h, &w.view().hash.to_le_bytes());
+        }
+        // the bodies' whole air (ADR 0326), once made
+        if !self.atmos.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&self.atmos).expect("the air serialises"));
         }
         // the rigid bodies (ADR 0227), when there are any, so a replay sees one go astray before it settles
         if !self.world.rigid.list.is_empty() {

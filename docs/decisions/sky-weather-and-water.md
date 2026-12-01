@@ -1381,7 +1381,10 @@ server sets `World::gases` from it: the air at rest the near gas takes, a fire b
 (`<save>.atmos`, postcard). `ToClient::Totals` (last of the variants) every 5 s and on join gives every body's air and
 its liquids by kind, m^3: the map's seas and lakes (`atmos::sea_m3`), the water carried in or out since the seed, and
 every other liquid the stored columns hold. The map (M) shows both in the upper right: gases by share, under 0.1 % in
-ppm, the warming once it is a hundredth of a K; liquids together and by share. The developer's call (2026-12-01):
+ppm, the warming once it is a hundredth of a K, each line coloured by how an ape breathes it (green fine, amber
+hard, red deadly; by partial pressure: O2 16 to 50 kPa fine, under 10 or over 160 deadly; CO2 under 0.5 kPa fine, from
+4 deadly; N2 over 300 kPa narcotic; under 6.3 kPa in all, the Armstrong limit, deadly) under a verdict line of the worst;
+liquids together and by share. A recording carries the air a save had (`Ev::Atmos`) and the server's hash holds it. The developer's call (2026-12-01):
 the air total feeds back now, and the liquids are every liquid, not only water.
 Open: no sink takes CO2 back (plants, rock, the sea); lava far from players and water generated in caves are not in the
 liquids; a cell's area is a sixth of the sphere over `m * m`, not its own; a volcano breathes out no CO2 yet.
