@@ -140,6 +140,38 @@ Open: the colour speckle left (leaf tops against bare ground, column by column, 
 the grassland's flat saturated green from orbit; the 10-20 m step where a level 2 chunk's raised canopy meets
 a level 3 chunk's flat one (not seen at 150 m over forest, out/wl/ring150_0.png; watch it in flight).
 
+### A far cell by what its area holds: far colour [draft, 2026-12-02]
+Behind any run's `farcolour=1` (`world::FAR_COVER`, off by default; the first step is on main since 2026-12-01), a
+cell from level 3 up (`FLAT_CANOPY`) is coloured by its whole area, not by one point of it:
+- **It stays its ground and carries its canopy.** Sixteen points in it (four a side) are asked for a crown: how many
+  lie under leaves is its cover, 1..=15, in the four bits over the block's 12 (a quad's bits 20-23, by `mesh::id_bits`;
+  the mesher is not touched and cells of unlike cover do not merge); the commonest of those leaves goes as its place
+  among the cutout blocks + 1 (`blocks::Registry::cutouts`, 255 at most) in a byte a column (`HeightTile::leaf`), put
+  on the quads after meshing (`mesh::leaves_onto`, bits 24-31, free above level 0; only quads of the column's own top
+  cell, cover and all; a quad over unlike columns is cut into one a column).
+- **Its ground is its biome's commonest block** (`Biome::top_far`: the largest share of patches and ground, the
+  ground's own on a tie; the snow line as before), not the 3 m patch its sample point fell in. Under no canopy the
+  same byte names the next commonest block and its share (`Biome::far_patch`, `Rows::far_code`: its place in
+  `Rows::far_patches` + 1 in the high four bits, 15 at most, sixteenths in the low).
+- **The shader mixes** (`canopy_mix`, after `ground_tint`, which takes any green top for meadow): ground and the
+  leaves' colour by the cover, the leaves as the mean of four points of the season's stagger (a far cell holds many
+  trees); or, on a top face under no canopy, the ground and the other block's one colour by its share. The lists are
+  in the look rows' last word (`Look.leaf`: row k the k-th cutout block, row 256 + k the k-th patch block). A ray's
+  hit on such a cell throws back the same mix (shader_light.wgsl).
+Why: bug 2026-11-29_15-19-14 and what [0305] left open. By experiment (prototypes/far-colour/README.md) the
+speckle of a far forest was, in order: the season's stagger read once a far cell; the species of the highest crown of
+four points flipping cell by cell; and the ground's patches (a cold forest is 15 % snow in 3 m patches, so 15 % of
+its far cells were all snow). The cover alone changed nothing visible.
+Alternatives rejected: the commonest leaves of the whole tile (calm, but every forest the same kind); the cover
+averaged with the eight cells around (little change); a cell of the first flat level standing one cell over its
+ground where the 16 m cell holding it is half under crowns (built with its test, filmed 150 m and 400 m up: about
+3,000 of 1.4 million pixels changed, the level starts too far out at the default detail; taken out).
+Open: whether it becomes the rule (the developer's eye: a far forest is calmer and darker, its thin places show
+their ground); the tile cache has no key for the argument, so a setting must drop the tiles; one patch a cell and
+none under a canopy; a plant topped by something else than leaves (a cactus) has no far colour; levels 1 and 2
+(2 and 4 m cells, a column of leaves a tree) are as before, and are now the roughest band of a forest seen from
+150 to 400 m.
+
 ## Builds seen from afar
 
 A coarse cell (edge s blocks, s = 2^level) shows, from the edits inside it [0109]:

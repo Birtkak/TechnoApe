@@ -75,6 +75,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   Sky and effects' Sky and air (scattered by default; flat the old hand-made sky): the sun's light scattered
   through the planet's air, so the sky is blue overhead and paler at the horizon, far land sinks into a blue
   haze, a low sun reddens it, and from orbit the air is a lit rim round the planet (ADR 0342); any run's `atmo=0|1`.
+- **Far colour** (a trial, off by default; prototypes/far-colour): any run's `farcolour=1` colours a far cell
+  (8 m and up) by what its whole area holds: its ground and its canopy mixed by how much of it the crowns cover,
+  its biome's commonest ground with the patches as a tint. No keys or commands.
 - Display's FPS counter (off by default): the frame rate, averaged over the last 240 frames, at the top right
   while F3 is not up. Controls' Sprint: hold (as before) or press once, which sprints on until the walk ahead
   stops (no forward key). Sound's first row, Sound device: the system's default, or one of its outputs by name; a

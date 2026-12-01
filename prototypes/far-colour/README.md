@@ -7,7 +7,8 @@ First spike of `reports/Distant rendering and LOD options.md` (2026-11-30), on b
 colour of the highest crown found. Does colouring it by what its whole area holds remove the speckle, and what
 does that cost a far tile?
 
-**Answer: yes, in four steps, and no cause was the one expected.** The leaves by area calm the forest; the white
+**Answer: yes, in four steps, and no cause was the one expected.** Decision entry (draft):
+`docs/decisions/streaming-and-meshing.md`, "A far cell by what its area holds". The leaves by area calm the forest; the white
 dots were the ground's patches, cured by the ground by area (step 3), at no cost of its own. The code is in the
 engine behind `farcolour=1` (off by default), not in this folder.
 
@@ -74,6 +75,22 @@ Step 4 (2026-12-01), the patches' share as a colour:
 13. Limits: one patch a cell (dry scrub's 4 % of gravel is lost); a cell under any canopy carries leaves, not
     its patch (a cold forest's snow shows only in its clearings); a top that is a bed, a cone or the ice has none.
 
+Step 5 (2026-12-02), the review and what was tried after:
+
+14. **A fresh reviewer read steps 2 to 4**: no blocking finding. Answered: a quad took its column's byte whatever
+    its cover (a block of the ground's kind built under a canopy read the leaves' place as a patch): now only the
+    column's own top cell, cover and all; a ray's hit on a far forest cell bounced its ground's colour (snow white
+    under a forest drawn green): now the same mix; tests tightened; the patches' list no longer built for tiles
+    that do not use it.
+15. **A raised canopy at the first flat level: built, filmed, taken out.** An 8 m cell under crowns stood one
+    cell over its ground where the 16 m cell holding it was half under crowns (by that larger cell, so a forest
+    rose together and tiles agreed on their shared columns; test and all). From 150 m and 400 m up it changed
+    about 3,000 of 1.4 million pixels: at the default detail the 8 m level starts so far out that one cell is a
+    pixel or two. The step the LOD report feared between the 4 m and the 8 m level is not what the eye meets.
+16. **What the eye does meet from 150 to 400 m** is the band of levels 1 and 2: every tree a column of leaves from
+    the ground to its crown's top, 2 or 4 m wide, flat-topped (`out/farcolour/canopy_k150_zoom.png`). Far colour
+    does not touch it. That band's shape is the next thing to try, and a matter of taste.
+
 Two things step 2's rule changes besides: a plant whose top is not leaves (a cactus) no longer paints a far cell
 (one cactus at a sample point made an 8-64 m cactus), and a far forest cell is lit as ground, not as a plant
 (no normal bent toward up, no crown shade).
@@ -122,7 +139,7 @@ Two things step 2's rule changes besides: a plant whose top is not leaves (a cac
 - 255 kinds of leaves fit the quad's 8 bits (`blocks::Registry::cutouts`); a plant topped by something else has
   no far colour.
 - The same stagger speckle is on any far block with seasons (grass under snow in autumn): not looked at.
-- Levels 1 and 2 (2 and 4 m cells) keep today's raised canopy and stagger: a cell there is one tree.
+- Levels 1 and 2 (2 and 4 m cells) keep today's raised canopy and stagger: a cell there is one tree (finding 16).
 
 To see it: `technoape.exe run=stand at=-0.708737,0.618796,-0.338797 yaw=-115.4 pitch=-87.4 eye=3000
 time=2716113.9 seed=1337 planet=6144 farcolour=1 capture_ms=400 capture_w=1600 sheet=out/x.png`, or
