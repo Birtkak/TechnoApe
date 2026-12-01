@@ -90,7 +90,7 @@ impl Loaded {
         Mat4::from_translation(Vec3::splat(0.5) - tip.transform_point3((lo + hi) * 0.5)) * tip
     }
 
-    /// A painted item (clutter, a hand axe): painted boxes in one rigid part, held, laid and pictured by its
+    /// A painted item (clutter, a flint tool): painted boxes in one rigid part, held, laid and pictured by its
     /// bounds (ADR 0114). A figure of several parts (a creature, the furnace) is so by its cell as a voxel model
     /// is, painted or not (ADR 0116).
     pub fn painted_item(&self) -> bool {
@@ -245,7 +245,7 @@ pub struct Hand<'a> {
 /// A tool in hand turned a quarter about its cell's up, so its head (the model's +x) points ahead, away from the
 /// eye, as a tool is held to strike (bug 2026-11-26_15-03-34: it stood across the view, its head out to the
 /// right). Only a tool whose head runs across its stick (pick, axe, hammer): a shovel's or knife's blade is a flat
-/// plate that turned would show the eye its edge, and the hand axe (`any`) is a flat stone; those and anything else
+/// plate that turned would show the eye its edge; those and anything else
 /// as they are.
 /// How strong a furnace's light is at heat `c` (C) against its state's own: a third at 300 and under, rising to
 /// twice from 1500 (ADR 0276).
@@ -533,7 +533,7 @@ fn worn(m: &Model, wear: f32) -> Vec<(usize, Mat4)> {
     let out = |b: &engine::models::Bx| (b.at[0] - mid).abs().max((b.at[0] + b.size[0] as f32 - mid).abs());
     let far = boxes.iter().map(|b| out(b)).fold(0.0, f32::max);
     let s = 1.0 - 0.6 * wear.clamp(0.0, 1.0);
-    // (a box across the middle is no end: a shovel's blade, the hand axe's stone; the review of 0276)
+    // (a box across the middle is no end: a shovel's blade; the review of 0276)
     let across = |b: &engine::models::Bx| b.at[0] < mid && b.at[0] + b.size[0] as f32 > mid;
     let ends: Vec<(usize, &&engine::models::Bx)> = boxes.iter().enumerate().filter(|(_, b)| b.turn == [0.0; 3] && b.size[0] > 0 && !across(b) && out(b) >= (far - 3.0).max(6.0)).collect();
     let right = |b: &engine::models::Bx| b.at[0] + b.size[0] as f32 / 2.0 > mid;
@@ -1506,7 +1506,7 @@ impl Models {
 }
 
 /// The view of a model's slot picture (yaw, pitch), so its painted face shows: a painted item standing taller
-/// than wide (the hand axe) from its front (+z, the face the eye sees in hand), a flat one (flint, the stick)
+/// than wide (a flint tool) from its front (+z, the face the eye sees in hand), a flat one (flint, the stick)
 /// from above as it lies, a painted lump (berries, a stone) from three-quarters above; a voxel model as before.
 fn picture_view(l: &Loaded) -> (f32, f32) {
     let d = l.bounds[1] - l.bounds[0];
@@ -1885,8 +1885,8 @@ mod tests {
         let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
         assert!(near(s[0].1, 12.0) && near(s[2].1, s[0].0) && near(s[2].0, 12.0 - 0.4 * 7.0), "left {s:?}");
         assert!(near(s[1].0, 20.0) && near(s[3].0, s[1].1) && near(s[3].1, 20.0 + 0.4 * 7.0), "right {s:?}");
-        // a shovel's blade and the hand axe's stone lie across the middle: no end, nothing worn away
-        for name in ["copper shovel", "hand axe"] {
+        // a shovel's blade lies across the middle: no end, nothing worn away
+        for name in ["copper shovel"] {
             let text = std::fs::read_to_string(format!("{}/../../data/models/{name}.toml", env!("CARGO_MANIFEST_DIR"))).unwrap().replace("\r\n", "\n");
             let m = Model::parse(&format!("{name}.toml"), &text, &pal).unwrap();
             let bs: Vec<_> = m.parts.iter().flat_map(|p| p.boxes.iter()).collect();
@@ -1978,14 +1978,13 @@ voxels = \"a\"
     }
 
     /// Bug 2026-11-26_15-03-34: a pick, axe or hammer in hand has its head (the model's +x) pointing ahead, away from the
-    /// eye (the hand's frame has the model's -z ahead), about its cell's middle; the hand axe and a non-tool face
+    /// eye (the hand's frame has the model's -z ahead), about its cell's middle; a flat blade and a non-tool face
     /// the eye as before.
     #[test]
     fn a_hafted_tool_points_its_head_ahead() {
         let t = tool_turn("bronze pick");
         assert!(t.transform_vector3(Vec3::X).abs_diff_eq(-Vec3::Z, 1e-6), "the head points ahead");
         assert!(t.transform_point3(Vec3::splat(0.5)).abs_diff_eq(Vec3::splat(0.5), 1e-6), "turned about its cell's middle");
-        assert_eq!(tool_turn("hand axe"), Mat4::IDENTITY);
         assert_eq!(tool_turn("bronze shovel"), Mat4::IDENTITY, "a flat blade faces the eye");
         assert_eq!(tool_turn("flint"), Mat4::IDENTITY);
     }
@@ -1997,7 +1996,7 @@ voxels = \"a\"
         let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/models");
         let mut tipped = vec![];
-        for name in ["berries", "flint", "hand axe", "loose stone", "mushroom", "stick", "boar", "furnace", "ape", "deer"] {
+        for name in ["berries", "flint", "loose stone", "mushroom", "stick", "boar", "furnace", "ape", "deer"] {
             let text = std::fs::read_to_string(dir.join(format!("{name}.toml"))).unwrap();
             let (model, life) = parse_life(&format!("{name}.toml"), &text, &pal, &|_| true, &|_| true).unwrap();
             let png = painting_of(&model, std::fs::read(dir.join(format!("{name}.png"))).ok(), &pal).unwrap();
@@ -2028,7 +2027,7 @@ voxels = \"a\"
         }
     }
 
-    /// ADR 0114 second round: the hand axe lying in a pile rests on the ground's top (its lowest quad corner at the
+    /// ADR 0114 second round: the flint axe lying in a pile rests on the ground's top (its lowest quad corner at the
     /// floor, not in it); a tool lies at `TOOL_LYING` times its `item` size (the developer's call: about 42 cm),
     /// anything else at its item size.
     #[test]
@@ -2040,13 +2039,13 @@ voxels = \"a\"
         }
     }
 
-    /// The hand axe lying alone (as a tool or not): its lowest corner over the floor, its length on the ground,
+    /// The flint axe lying alone (as a tool or not): its lowest corner over the floor, its length on the ground,
     /// its item size's length.
     fn lying_axe(tool: bool, fit: f32) -> (f32, f32, f32) {
         let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
-        let (model, life) = parse_life("hand axe.toml", include_str!("../../../data/models/hand axe.toml"), &pal, &|_| true, &|_| true).unwrap();
-        let paint = engine::models::painting(include_bytes!("../../../data/models/hand axe.png"), &pal).unwrap();
-        let l = Loaded::new("hand axe".into(), model, life, Some(&paint));
+        let (model, life) = parse_life("flint axe.toml", include_str!("../../../data/models/flint axe.toml"), &pal, &|_| true, &|_| true).unwrap();
+        let paint = engine::models::painting(include_bytes!("../../../data/models/flint axe.png"), &pal).unwrap();
+        let l = Loaded::new("flint axe".into(), model, life, Some(&paint));
         let long = (l.bounds[1] - l.bounds[0]).max_element() * l.model.item.unwrap();
         let w = World::new(768, 256, 1);
         let b = &w.bodies[0];
@@ -2056,7 +2055,7 @@ voxels = \"a\"
         let quads: Vec<[u32; 4]> = l.quads.concat();
         m.list = vec![(l, parts.clone())];
         let floor = crate::fx::At::floor_of(&w, w.air_over_ground(0, b.spawn));
-        m.piles = vec![crate::piles::Lying { name: "hand axe".into(), item: true, tool, body: 0, p: floor.p, axes: floor.axes, turn: 0.7, fit }];
+        m.piles = vec![crate::piles::Lying { name: "flint axe".into(), item: true, tool, body: 0, p: floor.p, axes: floor.axes, turn: 0.7, fit }];
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
         m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, None, &[], &mut fx, &mut audio);

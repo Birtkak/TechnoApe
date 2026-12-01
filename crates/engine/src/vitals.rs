@@ -62,7 +62,7 @@ impl Choke {
     }
 }
 
-/// How the air stands for an ape breathing it (ADR 0327): fine, hard on it (a point every `HARD_S`), deadly (a point
+/// How the air stands for an ape breathing it (ADR 0334): fine, hard on it (a point every `HARD_S`), deadly (a point
 /// every `DEADLY_S`). The map's colours are these.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {

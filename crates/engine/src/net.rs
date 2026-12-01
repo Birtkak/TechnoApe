@@ -85,7 +85,7 @@ pub enum ToServer {
     /// full. Answered by `Vitals` and `Inventory`; refused, nothing.
     Eat,
     /// The dig button on animal `id` (ADR 0211): alive, not a spectator, its body within `herds::HIT_REACH` of
-    /// the eye, at most one every `herds::HIT_WAIT_S`. Fist 1 point, a tool 2 + 2 a grade (the hand axe 4); a
+    /// the eye, at most one every `herds::HIT_WAIT_S`. Fist 1 point, a tool 2 + 2 a grade (a flint tool 4); a
     /// tool wears a use. Killed, it leaves its row's `meat` as raw meat in a pile.
     Hit(u32),
     /// A cell of rigid body `id` (ADR 0226; bugs/2026-11-26_14-51-04): `material` `AIR` breaks the block at `at` (its
@@ -250,7 +250,7 @@ pub enum ToClient {
     /// Furnaces with a crucible in them (true) or none any more (false), to everyone as it changes and every one on
     /// join (ADR 0325): the client draws the crucible standing in the fire.
     Pots(Vec<(Block, bool)>),
-    /// Each body's whole air and its liquids by kind (ADR 0326), to everyone every `atmos::SEND_S` seconds and on join:
+    /// Each body's whole air and its liquids by kind (ADR 0333), to everyone every `atmos::SEND_S` seconds and on join:
     /// the map's panels. Last of the variants.
     Totals(Vec<crate::atmos::Totals>),
 }

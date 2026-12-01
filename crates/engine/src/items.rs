@@ -10,8 +10,9 @@ use serde::{Deserialize, Serialize};
 /// The first id of an item that is not a block: far over any block id (the shader's 8 bits, ADR 0062's 16).
 pub const ITEM_BASE: u16 = 0x8000;
 /// Items whose rows were deleted (the developer, 2026-11-30: thirst and drinking gone, "just keep buckets"): a save
-/// that names one loads its stacks as empty slots. The clay mould became a mould a shape (ADR 0323).
-pub const DELETED: &[&str] = &["water pouch", "full water pouch", "unfired pot", "clay pot", "pot of water", "damp fibre", "clay mould"];
+/// that names one loads its stacks as empty slots. The clay mould became a mould a shape (ADR 0323); the hand axe,
+/// every kind at once, went for tools of one kind each (ADR 0331).
+pub const DELETED: &[&str] = &["water pouch", "full water pouch", "unfired pot", "clay pot", "pot of water", "damp fibre", "clay mould", "hand axe"];
 /// A full slot of a block, and of an item whose row names no `stack`.
 pub const STACK: u16 = 64;
 /// The ape's slots: the hotbar's 9, then the worn pack's, then its own two rows (`BASE_ROWS`, ADR 0288), then the
@@ -169,7 +170,7 @@ struct File {
     item: Vec<Row>,
 }
 
-/// A tool (ADR 0110): its kind (`blocks::TOOLS`; None counts as every kind, the unhafted hand axe) and its head
+/// A tool (ADR 0110): its kind (`blocks::TOOLS`, or `FIRE`, `HOE`; always named since the hand axe went, ADR 0331) and its head
 /// material's numbers.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tool {
@@ -329,10 +330,10 @@ impl Items {
                 (None, None) => None,
                 (Some(kind), Some(head)) => {
                     let m = f.material.iter().find(|m| &m.name == head).ok_or(format!("item '{}': no material '{head}' for its head", r.name))?;
-                    if !(crate::blocks::TOOLS.contains(&kind.as_str()) || kind == "any" || kind == FIRE || kind == HOE) || r.stack != 1 {
-                        return Err(format!("item '{}': a tool is one of {:?}, \"any\", \"{FIRE}\" or \"{HOE}\", and stacks by one", r.name, crate::blocks::TOOLS));
+                    if !(crate::blocks::TOOLS.contains(&kind.as_str()) || kind == FIRE || kind == HOE) || r.stack != 1 {
+                        return Err(format!("item '{}': a tool is one of {:?}, \"{FIRE}\" or \"{HOE}\", and stacks by one", r.name, crate::blocks::TOOLS));
                     }
-                    Some(Tool { kind: (kind != "any").then(|| kind.clone()), speed: m.speed, grade: m.grade, uses: m.uses, prospect: m.prospect, leaves: None })
+                    Some(Tool { kind: Some(kind.clone()), speed: m.speed, grade: m.grade, uses: m.uses, prospect: m.prospect, leaves: None })
                 }
                 _ => return Err(format!("item '{}': a tool names both its kind and its head", r.name)),
             };
@@ -442,7 +443,7 @@ impl Items {
         }
     }
 
-    /// The block or item of this name, any case; `_` stands for a space (`/give hand_axe`).
+    /// The block or item of this name, any case; `_` stands for a space (`/give flint_pick`).
     pub fn named(&self, name: &str) -> Option<u16> {
         let name = &name.replace('_', " ");
         BLOCKS.placeable().find(|d| d.name.eq_ignore_ascii_case(name)).map(|d| d.id).or_else(|| self.defs.iter().find(|d| d.name.eq_ignore_ascii_case(name)).map(|d| d.id))
@@ -869,11 +870,11 @@ mod tests {
         assert!(e.contains("sample 'gold nugget'"), "{e}");
     }
 
-    /// Prospecting (ADR 0138): the hand axe, of flint, hears ore 16 m off; a pick or
-    /// an every-kind tool prospects, an axe does not, nor a head of no reach.
+    /// Prospecting (ADR 0138): the flint pick hears ore 16 m off; a pick prospects, an axe does not, nor a head of
+    /// no reach.
     #[test]
     fn a_flint_tool_prospects_sixteen_metres() {
-        let axe = ITEMS.get(ITEMS.named("hand axe").unwrap()).unwrap().tool.clone().unwrap();
+        let axe = ITEMS.get(ITEMS.named("flint pick").unwrap()).unwrap().tool.clone().unwrap();
         assert_eq!(axe.prospects(), Some(16.0));
         assert_eq!(Tool { kind: Some("axe".into()), ..axe.clone() }.prospects(), None);
         assert_eq!(Tool { kind: Some("pick".into()), ..axe.clone() }.prospects(), Some(16.0));
@@ -904,10 +905,16 @@ mod tests {
             let reached = d.flame || tools.iter().any(|t| t.takes(d));
             assert!(reached != d.later, "{}: a tool takes it {reached}, later {}", d.name, d.later);
         }
-        // the first tool, from flint (ADR 0110): every kind at grade 1, faster than hands, a few dozen digs
-        let axe = ITEMS.named("hand_axe").and_then(|i| ITEMS.get(i)).expect("a hand axe");
-        let t = axe.tool.as_ref().unwrap();
-        assert!(t.kind.is_none() && t.grade == 1 && t.speed > 1.0 && axe.stack == 1);
+        // every tool is of one kind (ADR 0331: the hand axe, every kind at once, is gone), so none digs faster
+        // a block that names another kind; the first tools, of flint, are grade 1 and faster than hands
+        assert!(tools.iter().all(|t| t.kind.is_some()), "a tool of every kind");
+        assert!(ITEMS.named("hand axe").is_none());
+        for n in ["flint pick", "flint axe", "flint shovel", "flint knife"] {
+            let t = ITEMS.get(ITEMS.named(n).unwrap()).unwrap().tool.as_ref().unwrap();
+            assert!(t.grade == 1 && t.speed > 1.0, "{n}");
+        }
+        let (shovel, log) = (ITEMS.get(ITEMS.named("flint shovel").unwrap()).unwrap().tool.as_ref().unwrap(), BLOCKS.get(BLOCKS.id("log")).unwrap());
+        assert_eq!(crate::edit::block_time(log, Some(shovel)), log.hardness, "a shovel digs a log as bare hands");
     }
 
     /// The first foods (ADR 0210): what is found on the ground feeds; a block or a tool does not.
@@ -915,13 +922,13 @@ mod tests {
     fn foraged_food_feeds_and_other_things_do_not() {
         let feeds = |n: &str| ITEMS.get(ITEMS.named(n).unwrap()).unwrap().feeds;
         assert!(feeds("berries") > 0 && feeds("mushroom") > 0);
-        assert_eq!((feeds("flint"), feeds("hand axe")), (0, 0));
+        assert_eq!((feeds("flint"), feeds("flint pick")), (0, 0));
     }
 
-    /// A tool's payload counts its digs (ADR 0110): it wears one a dig and is gone at its last, leaving nothing.
+    /// A tool's payload counts its digs (ADR 0110): it wears one a dig and is gone at its last, leaving its stick.
     #[test]
     fn a_tool_wears_one_use_a_dig_and_is_gone_at_its_last() {
-        let axe = ITEMS.named("hand axe").unwrap();
+        let axe = ITEMS.named("flint pick").unwrap();
         let uses = ITEMS.get(axe).unwrap().tool.as_ref().unwrap().uses;
         let mut slot = Some(Stack::new(axe, 1));
         assert_eq!(left(slot), Some(uses));
@@ -929,14 +936,14 @@ mod tests {
             assert!(!wear(&mut slot), "gone after {k}");
             assert_eq!(left(slot), Some(uses - k));
         }
-        assert!(wear(&mut slot) && slot.is_none());
+        assert!(wear(&mut slot) && slot == Some(Stack::new(ITEMS.named("stick").unwrap(), 1)));
         // a stack that is no tool wears nothing
         let mut stone = Some(Stack::new(BLOCKS.id("stone"), 3));
         assert!(!wear(&mut stone) && stone == Some(Stack::new(BLOCKS.id("stone"), 3)) && left(stone).is_none());
-        // the block it digs: every kind fits; stone is the hand axe's to take, copper waits for grade 2
+        // the block it digs: its own kind only; stone is the flint pick's to take, copper waits for grade 2
         let t = tool(Some(Stack::new(axe, 1))).unwrap();
         let get = |n: &str| BLOCKS.get(BLOCKS.id(n)).unwrap();
-        assert!(t.takes(get("stone")) && t.fits(get("log")) && t.fits(get("copper")) && !t.takes(get("copper")));
+        assert!(t.takes(get("stone")) && !t.fits(get("log")) && t.fits(get("copper")) && !t.takes(get("copper")));
         assert!(hard_rock(get("granite")) && !hard_rock(get("gravel")) && !hard_rock(get("dirt")) && !hard_rock(get("log")) && !hard_rock(get("stone rubble")));
     }
 
@@ -961,7 +968,6 @@ mod tests {
         }
         let pick = tool(Some(Stack::new(ITEMS.named("copper pick").unwrap(), 1))).unwrap();
         assert!(pick.takes(BLOCKS.get(BLOCKS.id("copper")).unwrap()) && pick.prospects() == Some(24.0));
-        assert_eq!(tool(Some(Stack::new(ITEMS.named("hand axe").unwrap(), 1))).unwrap().leaves, None);
     }
 
     #[test]
@@ -1172,7 +1178,7 @@ mod tests {
         let time = |t: Option<&Tool>| crate::edit::block_time(granite, t);
         let mut s = ape();
         s[0] = Some(Stack::new(id("stick"), 3));
-        s[2] = Some(Stack::new(id("hand axe"), 1));
+        s[2] = Some(Stack::new(id("flint pick"), 1));
         s[6] = Some(Stack::new(id("copper pick"), 1));
         s[ROWS_AT] = Some(Stack::new(id("copper pick"), 1));
         let pick = tool(s[6]);

@@ -90,7 +90,7 @@ pub enum Ev {
     AirReady,
     /// The air job handed over before landed at tick `tick` (`Weather::landed`).
     Air { tick: u64 },
-    /// Right after `Loaded` and its `Herds`: the bodies' whole air kept beside the save (ADR 0326, `<save>.atmos`).
+    /// Right after `Loaded` and its `Herds`: the bodies' whole air kept beside the save (ADR 0333, `<save>.atmos`).
     Atmos(Vec<u8>),
 }
 
@@ -342,7 +342,7 @@ struct Client {
     was: DVec3,
     /// The breath (draft breath: buried, under water, above the air; not saved: a load starts it anew, ADR 0079).
     breath: vitals::Breath,
-    /// The air's harms' clocks (ADR 0327; not saved).
+    /// The air's harms' clocks (ADR 0334; not saved).
     air: vitals::AirClock,
     /// The core body temperature (ADR 0296; not saved, as the breath) and the felt temperature at the eye that
     /// moves it, worked out every `net::AIR_EVERY` ticks.
@@ -528,7 +528,7 @@ pub struct Server {
     fires_changed: Vec<(Block, bool)>,
     /// The furnaces with a crucible in them as everyone was last told (`ToClient::Pots`, ADR 0325).
     pots: BTreeSet<PileKey>,
-    /// Each body's whole air (ADR 0326, `atmos`), by body: None until first asked, and on an airless one. Kept beside
+    /// Each body's whole air (ADR 0333, `atmos`), by body: None until first asked, and on an airless one. Kept beside
     /// the save (`<save>.atmos`).
     pub atmos: Vec<Option<engine::atmos::Atmos>>,
     /// Each body's map's seas and lakes, m^3, once counted (`totals`; not saved).
@@ -543,6 +543,9 @@ pub struct Server {
     /// `gas_sources`: the place over each and its heat, C.
     gas_fires: Vec<(engine::liquid::Col, i32, f64)>,
     gas_sent: bool,
+    /// Gas to let into the near gas at its next step (ADR 0332: a meteorite's steam and CO2, the steam of fluid boiled
+    /// off): (cell, `gas::SPECIES`, kg, K).
+    gas_due: Vec<(Block, usize, f64, f64)>,
     /// The cells burning (fire that spreads, ADR 0286; their blocks kept, what catches or goes out told as a
     /// furnace's fire is, `fires_changed`).
     burning: engine::fire::Fires,

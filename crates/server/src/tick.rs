@@ -639,7 +639,7 @@ impl Server {
         // the gas near the ground, and the air over lava it warms (ADR 0257)
         lap.mark("herds");
         self.gas_tick();
-        // what burnt this tick out of the body's whole air, and once a second its air at rest (ADR 0326)
+        // what burnt this tick out of the body's whole air, and once a second its air at rest (ADR 0333)
         self.atmos_tick();
         // once a second stored lava gives its heat to the air and rock round it, and what froze through is basalt
         // (lava basics, draft decision): through the edits as any other block, so the clients and the save see it
@@ -749,8 +749,13 @@ impl Server {
             }
             lap.mark("s_layers");
             // lava meeting water boiled it off there (liquids.md step 4): its steam, by the events' path to the clients
-            for (at, kind) in self.world.take_boils() {
+            // and its steam into the near gas (ADR 0332), at its boil
+            for (at, kind, units) in self.world.take_boils() {
                 self.events.push(Event::Boil { at, kind });
+                let rows = engine::fluids::FLUIDS.now();
+                let f = rows.get(kind);
+                let t = f.boil.as_ref().map_or(100.0, |b| b.at as f64) + 273.15;
+                self.gas_due.push((at, engine::gas::H2O, units as f64 / engine::liquid::U as f64 * f.density as f64, t));
             }
             // the volcanoes' chambers fill and erupt by the same clock (draft eruptions): their lava is poured in
             // the water's columns, which the step below runs and sends; the warning and the eruption are chat lines
@@ -1201,7 +1206,7 @@ fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, s
     if c.vitals.smother(&mut c.breath, under, name) {
         deaths.extend(c.vitals.dead.clone());
     }
-    // the air at the eye (ADR 0327): too thin, too dense, too little or too much oxygen, too much CO2 or nitrogen,
+    // the air at the eye (ADR 0334): too thin, too dense, too little or too much oxygen, too much CO2 or nitrogen,
     // each its own harm, so they add up; the gases only while it breathes
     // shortcut: the body's whole air at rest there, not the near gas's cell (a room a fire burnt the oxygen out of
     // chokes the fire, not yet the ape)

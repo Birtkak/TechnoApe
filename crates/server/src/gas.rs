@@ -20,10 +20,10 @@ impl Server {
             self.gas_sources = self.lava_near();
             self.gas_fires = self.fires_near();
         }
-        if self.gas_sources.is_empty() && self.gas_fires.is_empty() && self.gas.is_empty() && !self.gas_sent {
+        if self.gas_sources.is_empty() && self.gas_fires.is_empty() && self.gas.is_empty() && !self.gas_sent && self.gas_due.is_empty() {
             return;
         }
-        let Server { world, weather, gas, gas_sources, gas_fires, clients, .. } = self;
+        let Server { world, weather, gas, gas_sources, gas_fires, gas_due, clients, .. } = self;
         let b0 = &world.bodies[0];
         // the air at rest the gas takes: the live air grid's on the planet, as the water's phases go by
         let live = |c: engine::liquid::Col, z: f64| {
@@ -36,10 +36,16 @@ impl Server {
         // the planet's air at rest under the live air is the weather's view's (its theta) and the rock's, whatever the
         // hour: kept from step to step until the next landing or a /heat (the baked year's air, without a live grid,
         // follows the hour: asked each step); given before the sources, which may make cells
-        // (and the planet's whole air, ADR 0326: its mix and pressure are the air at rest's)
+        // (and the planet's whole air, ADR 0333: its mix and pressure are the air at rest's)
         let air = world.gases.first().copied().flatten().map_or(0, |g| g.pa.to_bits() ^ g.mix[engine::gas::O2].to_bits().rotate_left(13) ^ g.mix[engine::gas::CO2].to_bits().rotate_left(29));
         let key = weather.as_ref().map(|w| (0u8, w.view().hash ^ w.view().t.to_bits().rotate_left(21) ^ (w.heat.to_bits() as u64).rotate_left(42) ^ air));
         gas.key(key);
+        // what was let out since (ADR 0332): in its cell, or the first open one over it; none where there is no air
+        // (Luna: it is gone to space)
+        for (b, s, kg, t) in gas_due.drain(..) {
+            let c = engine::world::World::col(b);
+            let _ = (b.pos.z..b.pos.z + 4).any(|z| gas.release(&g, c, z, s, kg, t));
+        }
         for &(c, z, t) in gas_sources.iter().chain(gas_fires.iter()) {
             gas.hot_surface(&g, c, z, t);
         }

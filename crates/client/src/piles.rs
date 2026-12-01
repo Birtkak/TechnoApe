@@ -159,7 +159,7 @@ mod tests {
         let w = World::new(768, 256, 1);
         let b = w.air_over_ground(0, w.bodies[0].spawn);
         let id = |n: &str| ITEMS.named(n).unwrap_or_else(|| panic!("no {n}"));
-        let slots = vec![Some(Stack::new(id("hand axe"), 1)), Some(Stack::new(id("granite"), 3)), None, Some(Stack::new(id("flint"), 2))];
+        let slots = vec![Some(Stack::new(id("flint axe"), 1)), Some(Stack::new(id("granite"), 3)), None, Some(Stack::new(id("flint"), 2))];
         let piles = [(b, slots)].into_iter().collect();
         let me = w.block_centre(b) + (w.block_centre(b) - w.bodies[0].centre).normalize().any_orthonormal_vector() * me_off;
         let (m, c, _) = lay(&w, &piles, me, &|n, _, _| has.contains(&n).then_some(0.1));
@@ -197,7 +197,7 @@ mod tests {
         use engine::blocks::{AIR, BLOCKS};
         use engine::liquid::{Ground, OPEN, U};
         let id = |n: &str| ITEMS.named(n).unwrap();
-        let slots = vec![Some(Stack::new(id("hand axe"), 1)), Some(Stack::new(id("granite"), 3)), Some(Stack::new(id("flint"), 2)), Some(Stack::new(id("granite"), 1))];
+        let slots = vec![Some(Stack::new(id("flint axe"), 1)), Some(Stack::new(id("granite"), 3)), Some(Stack::new(id("flint"), 2)), Some(Stack::new(id("granite"), 1))];
         let shades = |under: Option<u16>, wet: bool| {
             let mut w = World::new(768, 256, 1);
             let b = w.air_over_ground(0, w.bodies[0].spawn);
@@ -209,7 +209,7 @@ mod tests {
                 w.water.set_column(&(World::col(b), vec![(floor, OPEN, U)]));
             }
             let piles = [(b, slots.clone())].into_iter().collect();
-            lay(&w, &piles, w.block_centre(b), &|n, _, _| ["hand axe", "flint"].contains(&n).then_some(0.2)).2
+            lay(&w, &piles, w.block_centre(b), &|n, _, _| ["flint axe", "flint"].contains(&n).then_some(0.2)).2
         };
         for (what, under, wet) in [("air", Some(AIR), false), ("glass", Some(BLOCKS.id("glass")), false), ("leaves", Some(BLOCKS.id("broadleaf leaves")), false), ("water", None, true)] {
             assert!(shades(under, wet).is_empty(), "none over {what}");
@@ -224,7 +224,7 @@ mod tests {
         let w = World::new(768, 256, 1);
         let b = w.air_over_ground(0, w.bodies[0].spawn);
         let at = fx::At::floor_of(&w, b);
-        let slots = vec![Some(Stack::new(ITEMS.named("hand axe").unwrap(), 1))];
+        let slots = vec![Some(Stack::new(ITEMS.named("flint axe").unwrap(), 1))];
         let piles = [(b, slots)].into_iter().collect();
         let (long, footprint) = (0.8, |_: &str, _, _| Some(0.8));
         let (m, _, s) = lay(&w, &piles, w.block_centre(b), &footprint);
@@ -239,8 +239,8 @@ mod tests {
     /// turned the same each time; past `PILE_DRAWN` nothing; a model not loaded falls back to the cube.
     #[test]
     fn a_pile_draws_its_models_and_cubes_for_the_rest() {
-        let (models, cubes) = pile(&["hand axe", "flint"], 1.0);
-        assert_eq!(models.iter().map(|m| (m.name.as_str(), m.item, m.tool)).collect::<Vec<_>>(), [("hand axe", true, true), ("flint", true, false)]);
+        let (models, cubes) = pile(&["flint axe", "flint"], 1.0);
+        assert_eq!(models.iter().map(|m| (m.name.as_str(), m.item, m.tool)).collect::<Vec<_>>(), [("flint axe", true, true), ("flint", true, false)]);
         assert_eq!(cubes.len(), 1, "granite: a block's look is its cube");
         assert_eq!(cubes[0].info & fx::BLOCK_BITS, fx::block_bits(ITEMS.look(ITEMS.named("granite").unwrap())));
         // drawn as the block's own cell look (its painting, as the world has it; ADR 0114 second round), 0.2 m,
@@ -252,10 +252,10 @@ mod tests {
         assert!(cubes[0].p[0].abs() < 0.5 - 0.1 && cubes[0].p[1].abs() < 0.5 - 0.1, "inside its cell: {:?}", cubes[0].p);
         assert_ne!(models[0].p, models[1].p, "apart in the cell");
         assert_ne!(models[0].turn, models[1].turn);
-        assert_eq!(pile(&["hand axe", "flint"], 1.0).0, models, "the same every frame");
-        let (far, far_cubes) = pile(&["hand axe", "flint"], 70.0);
+        assert_eq!(pile(&["flint axe", "flint"], 1.0).0, models, "the same every frame");
+        let (far, far_cubes) = pile(&["flint axe", "flint"], 70.0);
         assert!(far.is_empty() && far_cubes.is_empty(), "past 64 m nothing");
-        let (one, cubes) = pile(&["hand axe"], 1.0);
+        let (one, cubes) = pile(&["flint axe"], 1.0);
         assert_eq!((one.len(), cubes.len()), (1, 2), "flint without its model is a cube");
     }
 }

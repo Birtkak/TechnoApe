@@ -181,7 +181,6 @@ data/models/loose stone.toml
 data/models/loose stone.png
 data/models/flint.toml
 data/models/flint.png
-data/models/hand axe.toml
 data/sounds.toml#knap
 data/sounds.toml#tool.break
 data/effects.toml#knap
@@ -291,7 +290,6 @@ data/textures/anorthosite rubble.png
 data/textures/mare basalt rubble.png
 data/textures/iron-nickel rubble.png
 data/textures/kreep rubble.png
-data/models/hand axe.png
 data/models/ape.png
 data/models/boar.png
 data/models/deer.png

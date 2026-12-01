@@ -273,7 +273,7 @@ fn a_burning_log_stays_a_log_with_the_fire_on_it() {
     assert_eq!((f.news.as_slice(), w.fires.contains(&log)), ([(log, false)].as_slice(), false));
 }
 
-/// ADR 0326: the air at rest the near gas takes, and a fire breathes, is the world's whole air once the server sets
+/// ADR 0333: the air at rest the near gas takes, and a fire breathes, is the world's whole air once the server sets
 /// it (`World::gases`): half the oxygen burnt to CO2, half the oxygen at rest; none set, the row's.
 #[test]
 fn the_air_at_rest_is_the_worlds_whole_air() {

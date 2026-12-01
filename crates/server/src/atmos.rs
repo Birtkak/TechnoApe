@@ -1,4 +1,4 @@
-//! Server: each body's whole air (ADR 0326, `engine::atmos`). What burns books its oxygen to CO2 every tick; once a
+//! Server: each body's whole air (ADR 0333, `engine::atmos`). What burns books its oxygen to CO2 every tick; once a
 //! second the world's air at rest (`World::gases`) and the weather's warming follow it; every `SEND_S` seconds, and
 //! on join, everyone is told it with each body's liquids by kind (the map's panels).
 use super::*;

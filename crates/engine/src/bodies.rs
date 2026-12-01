@@ -43,11 +43,19 @@ impl Bake {
     }
     /// `get` for a world of generation `gen`.
     pub fn get_at(&self, seed: i32, n: i32, gen: u8) -> std::sync::Arc<crate::bake::Map> {
-        if self.0[..] == Stage::TERRA && self.2.is_none() { crate::bake::get_at(seed, n, gen) } else { self.at(gen).get(seed, n) }
+        match &self.0[..] {
+            s if s == Stage::TERRA && self.2.is_none() => crate::bake::get_at(seed, n, gen),
+            s if s == Stage::LUNA && self.2.is_none() => crate::bake::luna::get_at(seed, n, gen),
+            _ => self.at(gen).get(seed, n),
+        }
     }
     /// `file` for a world of generation `gen`.
     pub fn file_at(&self, seed: i32, n: i32, gen: u8) -> std::path::PathBuf {
-        if self.0[..] == Stage::TERRA && self.2.is_none() { crate::bake::file_at(seed, n, gen) } else { self.at(gen).file(seed, n) }
+        match &self.0[..] {
+            s if s == Stage::TERRA && self.2.is_none() => crate::bake::file_at(seed, n, gen),
+            s if s == Stage::LUNA && self.2.is_none() => crate::bake::luna::file_at(seed, n, gen),
+            _ => self.at(gen).file(seed, n),
+        }
     }
     /// This bake's map of a world: from memory, the disk or baked now.
     pub fn get(&self, seed: i32, n: i32) -> std::sync::Arc<crate::bake::Map> {

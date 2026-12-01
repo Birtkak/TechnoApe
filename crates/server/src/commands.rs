@@ -81,9 +81,18 @@ impl Server {
         }
         // (the column's water learns its new floor first: poured into its old gaps the melt was lost)
         self.world.regap(at);
+        // the heat boils the bowl's water first, the rest melts rock (ADR 0332); the steam, and the gas the shock drove
+        // off, go into the near gas
+        let heat = engine::impact::heat(s);
+        let (steam, used) = engine::impact::boil(&mut self.world, hit, &c, heat);
+        let tb = engine::fluids::FLUIDS.now().get(engine::fluids::WATER).boil.as_ref().map_or(100.0, |b| b.at as f64) + 273.15;
+        let steam_kg: f64 = steam.iter().map(|s| s.1).sum();
+        self.gas_due.extend(steam.into_iter().map(|(b, kg)| (b, engine::gas::H2O, kg, tb)));
+        let gas_kg = c.gas.iter().map(|g| g.2).sum::<f64>().abs();
+        self.gas_due.extend(c.gas.iter().map(|&(b, sp, kg)| (b, sp, kg, engine::impact::GAS_K)));
         // at most what the bowl holds, half a paraboloid's cylinder (the review: 6 m at 20 km/s melts 11,500 m³)
         let bowl = std::f64::consts::PI / 2.0 * c.radius * c.radius * c.depth;
-        let melt = engine::impact::melt(s).min(bowl).round() as i64;
+        let melt = engine::impact::melt(heat - used).min(bowl).round() as i64;
         let gas = self.world.bodies[hit.body as usize].gas;
         let poured = if !gas && self.world.pour_melt(at, melt) { melt } else { 0 };
         // and what stands in the blast dies (bugs/2026-11-30_19-28-58)
@@ -97,7 +106,7 @@ impl Server {
         }
         self.events.push(Event::Impact { at: hit, radius: c.radius as f32 });
         self.say(format!(
-            "meteorite struck: a crater {:.0} m across, {:.0} m deep; {} blocks dug, {} thrown, {} laid as the rim; {} of {} in its floor, {} m³ of melt ({:.0} ms)",
+            "meteorite struck: a crater {:.0} m across, {:.0} m deep; {} blocks dug, {} thrown, {} laid as the rim; {} of {} in its floor, {} m³ of melt; {:.0} kg of water boiled, {} blocks gone to {:.0} kg of gas ({:.0} ms)",
             c.radius * 2.0,
             c.depth,
             c.dug,
@@ -106,6 +115,9 @@ impl Server {
             c.impactor,
             engine::impact::IMPACTOR,
             poured,
+            steam_kg,
+            c.gassed,
+            gas_kg,
             t0.elapsed().as_secs_f64() * 1000.0
         ));
     }

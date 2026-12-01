@@ -280,7 +280,7 @@ fn an_ape_beside_a_campfire_in_freezing_air_stops_losing_heat() {
     assert!(rate(&s) >= 0.0, "beside the fire the core holds: {cold:.1} C then {:.1} C felt, the warmest air {air:.1} C", felt(&s));
 }
 
-/// ADR 0326: a log alight breathes its oxygen out of the planet's whole air, 38 g a second, and gives it back as CO2
+/// ADR 0333: a log alight breathes its oxygen out of the planet's whole air, 38 g a second, and gives it back as CO2
 /// mole for mole; once a second the world's air at rest is the whole air's, and every `SEND_S` seconds everyone is
 /// told the totals (this test's noise land has no map, so no seas in them).
 #[test]
@@ -306,7 +306,7 @@ fn a_fire_burns_the_planets_oxygen_to_co2() {
     assert!(told[0].air.is_some_and(|t| t.change[O2] < a.change[O2]), "Terra's air as it burns on");
 }
 
-/// The review of ADR 0326: a stick lit by the bow drill (`Furnace::kindle`, not a step) gives its carbon's oxygen to
+/// The review of ADR 0333: a stick lit by the bow drill (`Furnace::kindle`, not a step) gives its carbon's oxygen to
 /// the air as CO2 at once.
 #[test]
 fn a_campfire_lit_by_a_drill_books_its_fuel() {
@@ -326,7 +326,7 @@ fn a_campfire_lit_by_a_drill_books_its_fuel() {
     assert!(stick > 0.0 && took >= want * 0.999, "the stick's {want} kg of oxygen, took {took}");
 }
 
-/// The review of ADR 0326: the bodies' air is kept beside the save, and a recording that carries on from that save
+/// The review of ADR 0333: the bodies' air is kept beside the save, and a recording that carries on from that save
 /// carries it too (`Ev::Atmos`), so its replay burns on from the same air.
 #[test]
 fn burnt_air_is_kept_beside_the_save_and_replays() {
@@ -352,7 +352,7 @@ fn burnt_air_is_kept_beside_the_save_and_replays() {
     assert_eq!(r.server.atmos, back.atmos, "the replay's air is the run's");
 }
 
-/// ADR 0327: Terra's own air harms nobody; with most of its oxygen burnt to CO2 an ape standing in it dies within
+/// ADR 0334: Terra's own air harms nobody; with most of its oxygen burnt to CO2 an ape standing in it dies within
 /// seconds, of the thin oxygen or the CO2 (two deadly harms, each its own point a second), told as such.
 #[test]
 fn an_ape_dies_of_air_burnt_too_far() {

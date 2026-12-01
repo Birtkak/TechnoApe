@@ -33,11 +33,15 @@ impl Body {
         }
         t.min((zs - DRY_ZONE).max(open().unwrap_or(f64::NEG_INFINITY)))
     }
-    /// Whether column (i, j) of `face` lies in the wetland biome (whose ground is wet: its table stays at the bake's).
+    /// Whether column (i, j) of `face` lies in a wet biome (the marsh, a bog, a swamp, a mangrove or salt marsh, ADR
+    /// 0329: its ground is wet, its table stays at the bake's).
     fn wetland(&self, face: u8, i: i32, j: i32) -> bool {
-        static WET: std::sync::LazyLock<Option<u8>> = std::sync::LazyLock::new(|| crate::biomes::ROWS.biomes.iter().position(|b| b.name == "wetland").map(|b| b as u8));
+        use crate::bake::life::{BOG, MANGROVE, SALT_MARSH, SWAMP, WETLAND};
+        if self.baked.is_none() {
+            return false;
+        }
         let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
-        WET.is_some() && self.biome_at(face as usize, ci, cj, self.dir(face as usize, ci, cj)) == *WET
+        matches!(self.biome_at(face as usize, ci, cj, self.dir(face as usize, ci, cj)), Some(WETLAND | BOG | SWAMP | MANGROVE | SALT_MARSH))
     }
     /// The bake's table under column (i, j) of `face`, layers: the map's table between its cells' middles.
     pub fn map_table(&self, face: u8, i: i32, j: i32) -> Option<f64> {

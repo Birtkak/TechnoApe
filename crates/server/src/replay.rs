@@ -53,7 +53,7 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
     // recording made before W6 or with another Luna version replays with other ground there (ADR 0070)
     let (bodies, seed, dt) = match evs.first() {
         Some(Ev::Start { bodies, seed, dt }) => (bodies.clone(), *seed, *dt),
-        Some(Ev::Start21 { planet_n, moon_n, seed, dt, map }) => (vec![(*planet_n, *map), (*moon_n, map.map(|_| engine::bake::luna::get(*seed, *moon_n).hash))], *seed, *dt),
+        Some(Ev::Start21 { planet_n, moon_n, seed, dt, map }) => (vec![(*planet_n, *map), (*moon_n, map.map(|_| engine::bake::luna::get_at(*seed, *moon_n, 0).hash))], *seed, *dt),
         _ => return Err(std::io::Error::other("not a recording: no Start")),
     };
     let (loaded, tails) = match (evs.get(1), evs.get(2)) {
@@ -76,7 +76,7 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
                 }
                 _ => &evs[2 + tails..],
             };
-            // the bodies' air the run carried on from (ADR 0326)
+            // the bodies' air the run carried on from (ADR 0333)
             match rest.first() {
                 Some(Ev::Atmos(b)) => {
                     s.atmos = postcard::from_bytes(b).map_err(std::io::Error::other)?;

@@ -118,6 +118,24 @@ killed by it, its meat and hide laid where it was, as a kill by hand.
 Open: whether the playtest default becomes a real speed (the developer's taste: it was slow to be watched); harm to
 players.
 
+### A meteorite boils its bowl's water and shocks carbonates to CO2, into the air [0332, 2026-12-01]
+The developer asked that meteorites vaporise water and put what they destroy in the air as CO2 or whatever gas comes
+off the material; asked whether the heat budget or strict shock physics decides it, they chose both. The heat
+(`impact::heat`, 0.3 of the kinetic energy, ADR 0319) is shared between the bowl's water and its rock by their share
+of the bowl's cells: the water's part boils it (`impact::boil`, nearest the strike first, warmed from its pour heat
+and through its `vaporise` heat, water's row of `data/fluids.toml`), booked as water's `vapour`; the rock's part melts
+as before. The shock decides the rock: `impact::shock` is the peak pressure at contact by the planar impedance match
+of iron on granite (Melosh 1989, linear shock speeds), along the strike's vertical speed, falling as (a/r)^2 past the
+impactor's radius. A block whose row names `gas = [species, share, GPa]` (limestone and marble 0.44 CO2, dolomite
+0.477, at 50 GPa, between calcite's incipient and complete loss) is gone where the shock passes that pressure, its
+share of its 2600 kg let out as that gas at 1500 K in its cell (`Crater::gas`, `gassed`; dug = laid + thrown +
+gassed). The playtest strike (1 km/s) shocks to about 4 GPa: it boils water but drives off no CO2; a 20 km/s
+strike passes 50 GPa some three impactor radii out. The server lets all of it into the near gas (ADR 0254) at its
+next step, and the steam of any fluid boiled off by lava or hot rock too (`World::take_boils` now gives its units;
+before it was an effect only). On a body without air (Luna) it is gone.
+Shortcuts: silicate rock is not vaporised (past ~100 GPa: no rock vapour species); a carbonate's lime is not kept;
+one decay exponent; the gas's heat one value. Water's heat share by cells, not by mass or by where the heat lies.
+
 ## Lava bombs
 
 ### An eruption throws lava bombs as bodies that cool to scoria [0243, 2026-11-26]

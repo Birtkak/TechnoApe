@@ -1000,7 +1000,7 @@ mod tests {
         assert_eq!((back.version, &back.players[0].marks, back.players[0].water, back.players[0].journal.is_empty()), (18, &marks, 5, true));
         let mut now = back.clone();
         now.version = VERSION;
-        now.players[0].journal = vec![("flint".into(), State::Known), ("hand-axe".into(), State::Noticed)];
+        now.players[0].journal = vec![("flint".into(), State::Known), ("workbench".into(), State::Noticed)];
         assert_eq!(load(&now.to_bytes()).unwrap().players[0].journal, now.players[0].journal);
         // the older paths
         let p = Saved { name: "ape".into(), pos: [1.0, 2.0, 3.0], fwd: [1.0, 0.0, 0.0], creative: false, slots: items::ape(), water: 5, vitals: Vitals::default(), marks: (), journal: () };

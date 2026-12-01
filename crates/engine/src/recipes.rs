@@ -174,7 +174,9 @@ fn density(d: &crate::blocks::Def) -> f64 {
 
 /// Every item's mass (lane C): a block's its cell's (unless a recipe makes it), an item's its row's; a grid recipe's or a cast's output weighs
 /// what it takes (a kept tool not), a full bucket its bucket (the fluid is in the water's ledger). So a grid or a
-/// cast keeps matter exactly; a melt and a worn tool may only lose it, never make it.
+/// cast keeps matter exactly; a melt and a worn tool may only lose it, never make it. A grid's output may name its
+/// own mass when grids make each other (an ingot from nine nuggets, nine nuggets from an ingot): the check below
+/// holds every grid recipe to what it takes.
 fn masses(items: &Items, rows: &[Recipe], works: &[Work]) -> Result<std::collections::HashMap<u16, f64>, String> {
     let mut m: std::collections::HashMap<u16, f64> = crate::blocks::BLOCKS.placeable().map(|d| (d.id, density(d))).collect();
     let cast = |w: &&Work| w.mould.is_some();
@@ -183,9 +185,9 @@ fn masses(items: &Items, rows: &[Recipe], works: &[Work]) -> Result<std::collect
         m.remove(&r.out.0);
     }
     for d in &items.defs {
-        let made = rows.iter().any(|r| r.out.0 == d.id) || works.iter().filter(cast).any(|w| w.out.0 == d.id) || d.full.is_some();
+        let made = works.iter().filter(cast).any(|w| w.out.0 == d.id) || d.full.is_some();
         if !(d.mass >= 0.0 && d.mass.is_finite()) || (d.mass > 0.0 && made) {
-            return Err(format!("item '{}': a mass is kg over 0, and none when a grid recipe or a cast makes it or it is a full bucket", d.name));
+            return Err(format!("item '{}': a mass is kg over 0, and none when a cast makes it or it is a full bucket", d.name));
         }
         if d.mass > 0.0 {
             m.insert(d.id, d.mass);
@@ -662,8 +664,8 @@ mod tests {
         assert_eq!((m("water bucket"), m("copper pick head"), m("log")), (m("bucket"), 2.0 * m("copper ingot"), 600.0));
         let melt = "[[melt]]
 name='gold'
-in=['copper nugget', 1]
-out=['copper ingot', 1]
+in=['tin ingot', 1]
+out=['copper ingot', 2]
 heat=1100
 seconds=8
 ";
@@ -712,7 +714,7 @@ seconds=8
         assert!(c.bench() && c.out == (id("raw crucible"), 1) && c.cells.iter().filter(|k| k.is_some()).count() == 5);
         let fired = RECIPES.work_making(id("crucible")).unwrap();
         assert!(fired.input == (id("raw crucible"), 1) && !fired.crucible && fired.heat <= RECIPES.furnace(id("campfire")).unwrap().top);
-        assert!(RECIPES.works.iter().all(|w| w.crucible == (w.mould.is_some() || ["copper ingot", "tin ingot", "bronze ingot"].iter().any(|&n| w.out.0 == id(n)))));
+        assert!(RECIPES.works.iter().all(|w| w.crucible == (w.mould.is_some() || ["copper ingot", "copper nugget", "tin ingot", "bronze ingot"].iter().any(|&n| w.out.0 == id(n)))));
         // ADR 0323: a mould a shape, of clay raw (the small ones by hand, the pick's arch and the saw's row at a
         // bench), fired at a campfire's heat into the mould
         let campfire = RECIPES.furnace(id("campfire")).unwrap().top;
@@ -852,8 +854,22 @@ seconds=8
         let bench = g(["flint", "flint", "", "pine log", "log", "", "", "", ""]);
         assert_eq!(RECIPES.matched(&bench, false).map(|r| r.out), Some((id("workbench"), 1)));
         assert!(RECIPES.matched(&g(["log", "log", "", "log", "log", "", "", "", ""]), true).is_none());
-        // the hand axe (knapping retired): a flint over the loose stone that shapes it, by hand
-        let axe = g(["flint", "", "", "loose stone", "", "", "", "", ""]);
-        assert_eq!(RECIPES.matched(&axe, false).map(|r| r.out), Some((id("hand axe"), 1)));
+        // the hand axe is gone (ADR 0331): a flint over a loose stone makes nothing
+        assert!(RECIPES.matched(&g(["flint", "", "", "loose stone", "", "", "", "", ""]), false).is_none());
+    }
+
+    /// The developer, 2026-12-01: an ingot is nine nuggets, both ways: nine fill the workbench's grid, one ingot
+    /// splits by hand.
+    #[test]
+    fn nine_copper_nuggets_make_an_ingot_and_an_ingot_nine_nuggets() {
+        let mut s = items::ape();
+        for k in 0..CRAFT {
+            s[CRAFT_AT + k] = Some(Stack::new(id("copper nugget"), 1));
+        }
+        assert_eq!(RECIPES.matched(&s, true).map(|r| r.out), Some((id("copper ingot"), 1)));
+        assert!(RECIPES.matched(&s, false).is_none(), "nine cells want the bench");
+        let mut s = items::ape();
+        s[CRAFT_AT] = Some(Stack::new(id("copper ingot"), 1));
+        assert_eq!(RECIPES.matched(&s, false).map(|r| r.out), Some((id("copper nugget"), 9)));
     }
 }

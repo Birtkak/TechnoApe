@@ -326,7 +326,7 @@ impl App {
                 // the provinces the map holds: Terra's six, Luna's three, none (a grey) on the rest
                 let map = w.bodies[b].map().or(g.maps[b].as_ref());
                 ids = match map {
-                    Some(m) if m.version == engine::bake::luna::VERSION => 6..9,
+                    Some(m) if engine::bake::luna::is(m.version) => 6..9,
                     Some(m) if !m.rock.is_empty() => 0..6,
                     _ => 0..0,
                 };
@@ -604,7 +604,7 @@ impl App {
         if !sys {
             self.globe_legend(p, lw, lh);
             // the body's air by volume and its liquids by kind, in the upper right under the tabs: the server's totals
-            // (ADR 0326), the row's air until they come
+            // (ADR 0333), the row's air until they come
             let told = g.totals.iter().find(|t| t.body as usize == b);
             let air = match told {
                 Some(t) => t.air.map(|a| (a.gases(), a.warming())),

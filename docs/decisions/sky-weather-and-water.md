@@ -1370,7 +1370,7 @@ dirt are carried.
   sea's heat capacity is 1/15 of its seasonal mixed layer's for the game's year, so an open polar sea still runs warm
   in its summer.
 
-### Each body's whole air, burnt to CO2, and the map's air and liquids [0326, 2026-12-01]
+### Each body's whole air, burnt to CO2, and the map's air and liquids [0333, 2026-12-01]
 Each body with air keeps its whole air as kilograms of n2, o2, ar and co2 (`engine::atmos::Atmos`): started from its
 row as a column of `pa / g` over the sphere at its datum, the change kept apart so a tick's grams are not lost in the
 1e11. What burns books its oxygen to CO2 mole for mole: every burning cell its `fire::HRR` by Thornton's rule every
@@ -1389,8 +1389,8 @@ the air total feeds back now, and the liquids are every liquid, not only water.
 Open: no sink takes CO2 back (plants, rock, the sea); lava far from players and water generated in caves are not in the
 liquids; a cell's area is a sixth of the sphere over `m * m`, not its own; a volcano breathes out no CO2 yet.
 
-### The air at the eye harms an ape, each limit on its own [0327, 2026-12-01]
-Every step of a survival player the air at the eye (its pressure there, the body's whole air's mix, ADR 0326) is
+### The air at the eye harms an ape, each limit on its own [0334, 2026-12-01]
+Every step of a survival player the air at the eye (its pressure there, the body's whole air's mix, ADR 0333) is
 rated by `vitals::harms`, each harm on its own clock so they add up: under the Armstrong limit (6.3 kPa) the
 vacuum; over 500 kPa the pressure (crushing over 2 MPa); and while it breathes (no `Choke`), oxygen under 16 kPa or
 over 50 kPa (deadly under 10 or over 160), CO2 from 0.5 kPa (deadly from 4) and nitrogen over 300 kPa. A hard harm

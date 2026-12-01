@@ -293,7 +293,7 @@ pub trait Ground {
     fn humidity(&self, _c: Col, _z: f64) -> Option<f64> {
         None
     }
-    /// Body `body`'s air at rest (ADR 0326): its row's, or the world's whole air as it is now.
+    /// Body `body`'s air at rest (ADR 0333): its row's, or the world's whole air as it is now.
     fn gases(&self, body: u8) -> Option<crate::bodies::Gases> {
         crate::bodies::BODIES.get(body as usize).and_then(|r| r.gases)
     }
@@ -714,8 +714,8 @@ pub struct Liquids {
     /// Units of each fluid boiled off by a reaction (`react`): steam the air grid will take in (liquids.md step 6).
     /// `counted_of(kind)` plus this and `froze` is what was carried in.
     pub vapour: std::collections::BTreeMap<u8, i64>,
-    /// Where a reaction boiled fluid off since the caller last took them, (column, layer, kind): the steam's places.
-    pub boils: Vec<(Col, i32, u8)>,
+    /// Where fluid boiled off since the caller last took them, (column, layer, kind, units): the steam's places.
+    pub boils: Vec<(Col, i32, u8, i64)>,
     /// Blocks frozen (booked in `froze`) whose cell was taken, (column, layer, kind): rock waiting for its cell, set
     /// by the next `cool`'s caller; never liquid again, so it holds no heat to give.
     pub waiting: Vec<(Col, i32, u8)>,
@@ -2112,7 +2112,7 @@ impl Liquids {
             let boil = if skin > 0 { ((skin as f64 * e_r / e_w) as i64).min(wn.water) } else { wn.water };
             let (rc, rf, rk, rw, wk) = (rn.col, rn.floor, rn.kind, rn.water, wn.kind);
             let z = ((rn.surface().min(wn.surface()) - 1).div_euclid(U)) as i32;
-            self.boils.push((wn.col, z, wk));
+            self.boils.push((wn.col, z, wk, boil));
             cols.extend([rc, wn.col]);
             let n = &mut self.nodes[w as usize];
             n.water -= boil;

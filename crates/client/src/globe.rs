@@ -69,7 +69,8 @@ fn texel_geo(x: usize, y: usize, (w, h): (usize, usize)) -> (f64, f64) {
 }
 
 /// Luna's kinds (`bake::luna`, HIGHLAND .. SHADOW) in the picture's colours: pale highlands, dark maria.
-const LUNA: [[u8; 3]; 7] = [[168, 166, 160], [82, 82, 88], [214, 212, 204], [118, 118, 124], [150, 120, 96], [160, 140, 110], [40, 40, 52]];
+/// (by `luna::slot`: the first seven, then the later four, ADR 0330: dark mantle, swirl, impact melt, basin floor)
+const LUNA: [[u8; 3]; 11] = [[168, 166, 160], [82, 82, 88], [214, 212, 204], [118, 118, 124], [150, 120, 96], [160, 140, 110], [40, 40, 52], [52, 48, 50], [200, 200, 196], [96, 92, 96], [128, 124, 120]];
 /// The giant's icy moon's kinds (`bake::icy`, PLAIN .. FROST): dark plains, bright fresh ice, pale palimpsests, frost.
 const ICY: [[u8; 3]; 4] = [[78, 70, 62], [196, 214, 230], [150, 140, 130], [228, 226, 224]];
 /// Mars's kinds (`bake::mars`, HIGHLAND .. FROST): rust highlands, ochre plains, dark lava, pale sediment, white ice.
@@ -98,6 +99,23 @@ pub fn image(map: &Map, zero: DVec3, size: (usize, usize), cap: f64) -> (Vec<u32
 
 /// `image` in a view mode (`Mode`): the same heights and relief, the colours of its field; `sky` the server's air
 /// columns (`weather::Sky::cur`) for the live modes. A data mode leaves the shading to the shader's light on the slopes.
+/// An alpine texel's colour from its height over the sea and its cell's slope, as the ground shows it (ADR 0327).
+/// The zones' heights are the biome row's (`turf`, `snow_over`), blended over the 30 m their lines wander.
+fn alpine_rgb(z: f32, slope: f32) -> [f32; 3] {
+    const TURF: [f32; 3] = [118.0, 148.0, 88.0];
+    const SCREE: [f32; 3] = [142.0, 139.0, 135.0];
+    const SNOW: [f32; 3] = [240.0, 246.0, 252.0];
+    const ROCK: [f32; 3] = [104.0, 101.0, 99.0];
+    if slope as f64 > engine::world::ALPINE_CRAG {
+        return ROCK;
+    }
+    let row = &engine::biomes::ROWS.biomes[engine::bake::life::ALPINE as usize];
+    let (turf, snow) = (row.turf.map_or(f32::MIN, |t| t.1), row.snow_over.unwrap_or(f32::MAX));
+    let mix = |a: [f32; 3], b: [f32; 3], t: f32| [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t.clamp(0.0, 1.0));
+    let up = |line: f32| (z - line + 15.0) / 30.0;
+    mix(mix(TURF, SCREE, up(turf)), SNOW, up(snow))
+}
+
 pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mode, sky: Option<&[engine::weather::Cell]>, dust: Option<&engine::world::Dust>) -> (Vec<u32>, f64) {
     let (w, h) = size;
     let air = if mode.live() { Fields::of(sky) } else { Fields(None) };
@@ -140,7 +158,7 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
             } else if mars {
                 MARS[(map.biome[c].saturating_sub(engine::bake::mars::HIGHLAND) as usize).min(10)].map(f32::from)
             } else if luna {
-                LUNA[(map.biome[c].saturating_sub(engine::bake::luna::HIGHLAND) as usize).min(6)].map(f32::from)
+                LUNA[engine::bake::luna::slot(map.biome[c]).min(LUNA.len() - 1)].map(f32::from)
             } else if map.biome[c] == engine::bake::life::ICE {
                 // the polar caps over land, lake and sea alike (ADR 0107)
                 engine::bake::life::BIOMES[0].1.map(f32::from)
@@ -149,8 +167,11 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
             } else if z < 0.0 {
                 let t = (-z / 160.0).clamp(0.0, 1.0);
                 [70.0 + (16.0 - 70.0) * t, 140.0 + (40.0 - 140.0) * t, 190.0 + (100.0 - 190.0) * t]
+            } else if map.biome[c] == engine::bake::life::ALPINE {
+                let f = c / (m * m);
+                alpine_rgb(z, map.slope(f, (c % m) as f64 + 0.5, (c / m % m) as f64 + 0.5))
             } else {
-                engine::bake::life::BIOMES[(map.biome[c] as usize).min(14)].1.map(f32::from)
+                engine::bake::life::named(map.biome[c]).map_or([128, 128, 128], |b| b.1).map(f32::from)
             };
             // every slope shaded to a light in the north-west, so the small relief reads under the real sun's (the
             // shader's, on the coarser height it stands out by)
@@ -303,7 +324,7 @@ impl Fields {
 /// Cell c's rock province: Luna's from her kinds (her map keeps no rock field, `Map::rock`), else the map's; None on
 /// a body without provinces.
 pub fn rock_at(map: &Map, c: usize) -> Option<u8> {
-    if map.version == engine::bake::luna::VERSION {
+    if engine::bake::luna::is(map.version) {
         return map.biome.get(c).map(|&k| engine::bake::luna::province(k));
     }
     map.rock.get(c).copied()
@@ -513,7 +534,7 @@ pub struct State {
     /// Each body's map as its last picture was made from, so a body not loaded (its bake on the worker) is drawn
     /// again in another mode.
     pub maps: Vec<Option<std::sync::Arc<Map>>>,
-    /// Each body's whole air and liquids as the server last told them (`ToClient::Totals`, ADR 0326).
+    /// Each body's whole air and liquids as the server last told them (`ToClient::Totals`, ADR 0333).
     pub totals: Vec<engine::atmos::Totals>,
     /// Each body's heights as its picture has them (the top byte, `lift`) and its relief, for the marks to sit on
     /// the ground the shader draws.
@@ -1053,7 +1074,7 @@ impl Safe {
     }
 }
 
-/// How a gas at partial pressure `pp` Pa stands for an ape: the rule its health goes by (`vitals::gas_level`, ADR 0327).
+/// How a gas at partial pressure `pp` Pa stands for an ape: the rule its health goes by (`vitals::gas_level`, ADR 0334).
 fn safe(gas: usize, pp: f64) -> Safe {
     match engine::vitals::gas_level(gas, pp) {
         None => Safe::Plain,
@@ -1165,6 +1186,32 @@ mod tests {
         assert_eq!(liquid_lines(&[(0, 4.0e9), (lava, 2.0e4)]), ["All 4.000 km3", "Water  100.00 %", "Lava      5.0 ppm"]);
         assert_eq!(liquid_lines(&[(lava, 300.0)]), ["All 300 m3", "Lava   100.00 %"]);
         assert_eq!(liquid_lines(&[]), ["no liquids"]);
+    }
+
+    #[test]
+    fn the_heights_show_turf_scree_snow_and_crags() {
+        let grey = |c: [f32; 3]| c.iter().fold(0.0f32, |a, &v| a.max(v)) - c.iter().fold(255.0f32, |a, &v| a.min(v));
+        let (turf, scree, snow, crag) = (alpine_rgb(160.0, 0.5), alpine_rgb(212.0, 0.5), alpine_rgb(280.0, 0.5), alpine_rgb(212.0, 1.6));
+        assert!(turf[1] > turf[0] && turf[1] > turf[2], "turf is green: {turf:?}");
+        assert!(grey(scree) < 20.0, "scree is grey: {scree:?}");
+        assert!(snow.iter().all(|&v| v > 220.0), "snow is white: {snow:?}");
+        assert!(grey(crag) < 20.0 && crag[0] < scree[0] - 15.0, "a crag is darker rock: {crag:?}");
+    }
+
+    /// Not a check: the map's terrain picture of PROBE_SEED on PROBE_N to PROBE_PNG, run in PROBE_DIR (its saves/bakes).
+    #[test]
+    #[ignore]
+    fn probe_globe_png() {
+        let var = |k: &str| std::env::var(k).unwrap();
+        std::env::set_current_dir(var("PROBE_DIR")).unwrap();
+        let (seed, n) = (var("PROBE_SEED").parse().unwrap(), var("PROBE_N").parse().unwrap());
+        // PROBE_LUNA=1: her map; PROBE_MODE=k: `Mode::ALL[k]` in place of the terrain
+        let map = if std::env::var("PROBE_LUNA").is_ok() { engine::bake::luna::get(seed, n) } else { engine::bake::get(seed, n) };
+        let size = (2048, 1024);
+        let mode = std::env::var("PROBE_MODE").map_or(Mode::Terrain, |k| Mode::ALL[k.parse::<usize>().unwrap()]);
+        let img = picture(&map, DVec3::Y, size, 10.0, mode, None, None).0;
+        let px: Vec<u8> = img.iter().flat_map(|&p| [p as u8, (p >> 8) as u8, (p >> 16) as u8]).collect();
+        image::save_buffer(var("PROBE_PNG"), &px, size.0 as u32, size.1 as u32, image::ColorType::Rgb8).unwrap();
     }
 
     #[test]

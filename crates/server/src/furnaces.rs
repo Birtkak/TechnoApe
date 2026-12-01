@@ -46,7 +46,7 @@ impl Server {
             return;
         }
         self.fires_changed.push((at, true));
-        // what it lit, and a pack's tinder, take their carbon's oxygen out of the air (ADR 0326)
+        // what it lit, and a pack's tinder, take their carbon's oxygen out of the air (ADR 0333)
         let lit = fuel_burnt(&moved) + if in_fire { 0.0 } else { fuel_burnt(&[(tinder, -1)]) };
         if let Some(a) = self.atmos_mut(at.body as usize) {
             a.burn_fuel(lit);
@@ -195,7 +195,7 @@ impl Server {
 }
 
 /// The kilograms of fuel a furnace's step or kindling used (`moved`'s fuels taken): what takes its carbon's oxygen out
-/// of the body's air, as CO2 (ADR 0326).
+/// of the body's air, as CO2 (ADR 0333).
 fn fuel_burnt(moved: &[(u16, i64)]) -> f64 {
     moved.iter().filter(|&&(item, d)| d < 0 && RECIPES.fuel(item).is_some()).map(|&(item, d)| -d as f64 * engine::recipes::mass(item)).sum()
 }

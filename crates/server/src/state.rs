@@ -14,7 +14,7 @@ impl Server {
     /// save and the welcome say it, and the block grid follows from it (`world::grid_warp`, ADR 0131). `warp`
     /// warps the grid of a world of an earlier generation (tests; it is in no save).
     pub fn baked_warp(planet_n: i32, moon_n: i32, seed: i32, warp: f64, gen: u8, accept: Receiver<ServerLink>) -> Server {
-        let lazy = World::with_grid_lazy(planet_n, moon_n, seed, Some(engine::bake::get_at(seed, planet_n, gen)), Some(engine::bake::luna::get(seed, moon_n)), warp, gen, true);
+        let lazy = World::with_grid_lazy(planet_n, moon_n, seed, Some(engine::bake::get_at(seed, planet_n, gen)), Some(engine::bake::luna::get_at(seed, moon_n, gen)), warp, gen, true);
         Server::with_world(lazy, seed, accept)
     }
     /// A server on `bodies` (columns and baked map's hash of every row, as a save has them; 0163-n-bodies),
@@ -131,6 +131,7 @@ impl Server {
             gas_sources: Vec::new(),
             gas_fires: Vec::new(),
             gas_sent: false,
+            gas_due: Vec::new(),
             burning: Default::default(),
             tiles_asked: Default::default(),
             events: Vec::new(),
@@ -450,7 +451,7 @@ impl Server {
         if let Some(w) = &self.weather {
             h = fnv(h, &w.view().hash.to_le_bytes());
         }
-        // the bodies' whole air (ADR 0326), once made
+        // the bodies' whole air (ADR 0333), once made
         if !self.atmos.is_empty() {
             h = fnv(h, &postcard::to_allocvec(&self.atmos).expect("the air serialises"));
         }

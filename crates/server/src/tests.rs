@@ -1044,7 +1044,7 @@ fn a_survival_dig_leaves_rock_as_rubble_and_digging_that_takes_it() {
     assert_eq!(s.world.block(deeper), AIR);
 }
 
-/// Knapping is retired (the hand axe is a recipe): flint struck on hard rock stays flint, however often.
+/// Knapping is retired (the flint pick is a recipe): flint struck on hard rock stays flint, however often.
 #[test]
 fn flint_struck_on_rock_stays_flint() {
     let (mut s, links) = server_with(1);
@@ -1062,18 +1062,18 @@ fn flint_struck_on_rock_stays_flint() {
     assert_eq!(held(&s.clients[0].slots), vec![(flint, 2)]);
 }
 
-/// The tool in hand (ADR 0110): the hand axe digs a pick's block in `hardness / speed`, which bare hands
+/// The tool in hand (ADR 0110): the flint pick digs a pick's block in `hardness / speed`, which bare hands
 /// cannot; it takes a block hands only break (dolomite: no rubble, so it lies as a pile) but not one over its
 /// grade (copper); every dig costs one use, and at the last it is gone with the ledger exact. Creative is as it
 /// was: an instant dig that wears nothing.
 #[test]
-fn the_hand_axe_digs_faster_takes_more_and_wears_out() {
+fn the_flint_pick_digs_faster_takes_more_and_wears_out() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
     let cell = over_dirt(&mut s, l);
-    let axe = ITEMS.named("hand axe").unwrap();
+    let axe = ITEMS.named("flint pick").unwrap();
     let t = ITEMS.get(axe).unwrap().tool.clone().unwrap();
-    l.send(ToServer::Chat("/give hand_axe".into()));
+    l.send(ToServer::Chat("/give flint_pick".into()));
     s.tick();
     let (mut seq, mut seen) = (0, Vec::new());
     let mut dig = |s: &mut Server, b: Block, secs: f32| {
@@ -1117,18 +1117,18 @@ fn the_hand_axe_digs_faster_takes_more_and_wears_out() {
     assert!(dig(&mut s, cell, n) && s.world.block(cell) == AIR);
     assert_eq!(piled(&s, copper), 0, "copper wants grade 2");
     assert_eq!(used(&s), Some(3));
-    // the last use: gone, leaving nothing, and the ledger knows
+    // the last use: gone, leaving its stick, and the ledger knows
     s.clients[0].slots[0].as_mut().unwrap().payload = t.uses as u64 - 1;
-    s.world.set_block(cell, BLOCKS.id("dirt"));
+    s.world.set_block(cell, BLOCKS.id("stone"));
     let n = edit::dig_time_with(&s.world, &one, Some(&t)) * 1.1;
     assert!(dig(&mut s, cell, n));
-    assert_eq!(s.clients[0].slots[0], None, "worn away");
+    assert_eq!(s.clients[0].slots[0], Some(Stack::new(ITEMS.named("stick").unwrap(), 1)), "worn away to its stick");
     assert!(s.item_ledger().iter().all(|x| x.0 != axe), "{:?}", s.item_ledger());
     // the wear is an event, once, at the last use (ADR 0149: the client's snap plays from it)
     let worn: Vec<&Event> = seen.iter().filter(|e| matches!(e, Event::Worn { .. })).collect();
     assert_eq!(worn, vec![&Event::Worn { item: axe, by: s.clients[0].player.id }]);
     // creative: instant, and its axe wears nothing
-    l.send(ToServer::Chat("/give hand_axe".into()));
+    l.send(ToServer::Chat("/give flint_pick".into()));
     l.send(ToServer::Creative(true));
     s.tick();
     s.world.set_block(cell, granite);
@@ -1146,10 +1146,10 @@ fn a_shape_dug_with_a_tool_costs_a_use_a_cell() {
     let cell = over_dirt(&mut s, l);
     let next = Block { pos: cell.pos + glam::IVec3::X, ..cell };
     s.world.set_block(next, BLOCKS.id("dirt"));
-    l.send(ToServer::Chat("/give hand_axe".into()));
+    l.send(ToServer::Chat("/give flint_shovel".into()));
     s.tick();
     let shape = Shape { min: cell.pos, max: next.pos, ..Shape::one(cell) };
-    let t = ITEMS.get(ITEMS.named("hand axe").unwrap()).unwrap().tool.clone().unwrap();
+    let t = ITEMS.get(ITEMS.named("flint shovel").unwrap()).unwrap().tool.clone().unwrap();
     l.send(ToServer::Dig(Some(shape)));
     s.tick();
     let need = edit::dig_time_with(&s.world, &shape, Some(&t)) * 1.1;
@@ -1166,7 +1166,7 @@ fn a_save_keeps_a_tools_wear() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
     l.send(ToServer::Hello { name: "ape".into() });
-    l.send(ToServer::Chat("/give hand_axe".into()));
+    l.send(ToServer::Chat("/give flint_pick".into()));
     s.tick();
     s.clients[0].slots[0].as_mut().unwrap().payload = 7;
     drop(links);
@@ -1176,7 +1176,7 @@ fn a_save_keeps_a_tools_wear() {
     let back = Server::from_save(Save::read(&path).unwrap(), channel().1);
     std::fs::remove_file(&path).unwrap();
     let st = back.absent["ape"].slots[0].unwrap();
-    assert_eq!((st.item, st.payload, items::left(Some(st))), (ITEMS.named("hand axe").unwrap(), 7, Some(ITEMS.get(st.item).unwrap().tool.as_ref().unwrap().uses - 7)));
+    assert_eq!((st.item, st.payload, items::left(Some(st))), (ITEMS.named("flint pick").unwrap(), 7, Some(ITEMS.get(st.item).unwrap().tool.as_ref().unwrap().uses - 7)));
 }
 
 /// Moves `n` from slot `a` to slot `b` of the ape, as the client sends it, and a tick.
@@ -2020,7 +2020,7 @@ fn a_player_digs_an_ore_body_out_and_its_ledger_reaches_zero() {
     assert_eq!((s.world.ore_left.clone(), s.ore_ledger()), (Some(vec![0]), vec![]), "dug out");
 }
 
-/// Prospecting (ADR 0138): the hand axe struck on rock over a lead lump 3.5 m down
+/// Prospecting (ADR 0138): the flint pick struck on rock over a lead lump 3.5 m down
 /// answers that player "lead: strong" and costs a use; a strike sooner than a second after is not answered and
 /// costs nothing; soil and creative answer nothing; a body the ledger has dug out leaves the rock ringing empty.
 #[test]
@@ -2042,11 +2042,11 @@ fn a_prospecting_strike_hears_the_ore_below_and_costs_a_use() {
     l.send(ToServer::Move { pos: (ground + (ground - s.world.bodies[0].centre).normalize()).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     let cell = Block { pos: top.pos - glam::IVec3::Z, ..top };
     s.world.set_block(cell, BLOCKS.id("granite"));
-    l.send(ToServer::Chat("/give hand_axe 1".into()));
+    l.send(ToServer::Chat("/give flint_pick 1".into()));
     l.send(ToServer::Hand(0));
     s.tick();
     drain(&l);
-    let axe = ITEMS.named("hand axe").unwrap();
+    let axe = ITEMS.named("flint pick").unwrap();
     let uses = ITEMS.get(axe).unwrap().tool.as_ref().unwrap().uses;
     let strike = |s: &mut Server| {
         l.send(ToServer::Strike(cell));
@@ -2842,6 +2842,7 @@ fn oil_on_water_reaches_the_client_and_lava_into_it_makes_basalt_and_steam() {
     }
     let boiled = s.world.water.vapour.get(&engine::fluids::WATER).copied().unwrap_or(0);
     assert!(boiled > 0 && events.iter().any(|e| matches!(e, engine::events::Event::Boil { .. })), "steam: {boiled} units, the client told");
+    assert!(s.gas.made[engine::gas::H2O] > 0, "the steam into the near gas (ADR 0332)");
     assert!(events.iter().any(|e| matches!(e, engine::events::Event::Edit { now, .. } if *now == basalt)), "basalt through the edits");
     assert_eq!(s.water_ledger(), 0, "water's ledger, its steam counted");
     assert_eq!(s.world.water.counted_of(lava) + s.world.water.froze.get(&lava).copied().unwrap_or(0), U, "lava's");
@@ -4103,7 +4104,7 @@ fn a_deer_leaves_a_hide_and_clothes_go_on_their_part() {
     let deer = s.herds.add(&s.world, "deer", (d + fwd * 2.0 / s.world.bodies[0].radius).normalize(), DVec3::X, s.herds.clock).unwrap();
     let meat_n = s.herds.kinds[s.herds.find(deer).unwrap().kind as usize].meat as u16;
     let hand = s.clients[0].hand as usize;
-    let axe = ITEMS.named("hand axe").unwrap();
+    let axe = ITEMS.named("flint pick").unwrap();
     // (wounded to one point short of death: the blow that kills is the one looked at)
     let health = s.herds.kinds[s.herds.find(deer).unwrap().kind as usize].health;
     s.herds.wounds.insert(deer, engine::herds::Wound { taken: health - 1, hit: 0, bite: 0 });
@@ -4169,10 +4170,10 @@ fn the_offhand_takes_any_item_and_an_old_save_gets_one() {
     assert!(got.len() == items::SLOTS && got[items::OFFHAND].is_none() && got[items::WEAR_AT].is_some(), "{got:?}");
 }
 
-/// ADR 0211: `Hit` with the hand axe kills a hare in one blow, its meat laid in a pile, the ledger exact and
+/// ADR 0211: `Hit` with the flint pick kills a hare in one blow, its meat laid in a pile, the ledger exact and
 /// the axe worn; out of reach or too soon after the last, nothing; a fist on a deer only hurts it.
 #[test]
-fn a_hare_hit_with_the_hand_axe_dies_and_leaves_meat() {
+fn a_hare_hit_with_the_flint_pick_dies_and_leaves_meat() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
     l.send(ToServer::Hello { name: "ape".into() });
@@ -4184,7 +4185,7 @@ fn a_hare_hit_with_the_hand_axe_dies_and_leaves_meat() {
     let hare = s.herds.add(&s.world, "hare", (d + fwd * 2.0 / s.world.bodies[0].radius).normalize(), DVec3::X, s.herds.clock).unwrap();
     let far = s.herds.add(&s.world, "deer", (d + fwd * 30.0 / s.world.bodies[0].radius).normalize(), DVec3::X, s.herds.clock).unwrap();
     let hand = s.clients[0].hand as usize;
-    let axe = ITEMS.named("hand axe").unwrap();
+    let axe = ITEMS.named("flint pick").unwrap();
     s.clients[0].slots[hand] = Some(items::Stack::new(axe, 1));
     *s.item_made.entry(axe).or_default() += 1;
     l.send(ToServer::Hit(far));
@@ -4234,7 +4235,7 @@ fn a_killed_fish_leaves_raw_fish() {
     let fish = s.herds.kinds.iter().position(|k| k.name == "fish").unwrap() as u16;
     s.herds.sites.values_mut().flat_map(|h| h.animals.iter_mut()).find(|a| a.id == id).unwrap().kind = fish;
     let hand = s.clients[0].hand as usize;
-    let axe = ITEMS.named("hand axe").unwrap();
+    let axe = ITEMS.named("flint pick").unwrap();
     s.clients[0].slots[hand] = Some(items::Stack::new(axe, 1));
     *s.item_made.entry(axe).or_default() += 1;
     l.send(ToServer::Hit(id));
@@ -4881,7 +4882,7 @@ fn water_in_a_campfires_cell_puts_it_out() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
-/// A crucible used and fed copper gravel and a log melts it at 1085 C into ingots, the open window told the heat
+/// A crucible used and fed malachite rubble and a log melts it at 1085 C into ingots, the open window told the heat
 /// as it rises, everyone told the fire; a mould and a cast chosen make a pick head and keep the mould. The
 /// items' ledger is exact at every step; the fire goes out and the heat falls when the work is done.
 #[test]
@@ -4893,7 +4894,7 @@ fn a_crucible_melts_gravel_and_casts_a_head_with_the_ledger_exact() {
     l.send(ToServer::Use(at));
     s.tick();
     assert_eq!(s.clients[0].furnace, Some(at));
-    feed(&mut s, l, 0, at, "copper gravel", 4, IN as u16);
+    feed(&mut s, l, 0, at, "malachite rubble", 2, IN as u16);
     drain(&links[1]);
     assert!(!furnace_of(&s, at).burning(), "no fuel, no fire");
     // the log in: the fire is lit and everyone hears of it; the window's heat rises
@@ -4994,7 +4995,7 @@ fn two_hundred_crucibles_cost() {
         s.world.set_block(b, BLOCKS.id("campfire"));
         let mut f = engine::furnace::Furnace::default();
         f.slots[engine::furnace::CRUCIBLE] = Some(Stack::new(ITEMS.named("crucible").unwrap(), 1));
-        f.slots[IN] = Some(Stack::new(ITEMS.named("copper gravel").unwrap(), 64));
+        f.slots[IN] = Some(Stack::new(ITEMS.named("malachite rubble").unwrap(), 16));
         f.slots[FUEL] = Some(Stack::new(ITEMS.named("oak log").unwrap(), 64));
         f.kindle(engine::recipes::RECIPES.furnace(BLOCKS.id("campfire")).unwrap(), &engine::recipes::RECIPES, &mut Vec::new());
         s.furnaces.insert(key(b), f);
@@ -5073,7 +5074,7 @@ fn a_crucible_dug_full_drops_all_it_held() {
 #[test]
 fn a_save_mid_melt_carries_on() {
     let (mut s, links, at, _) = at_crucible(1);
-    feed(&mut s, &links[0], 0, at, "copper nugget", 8, 0);
+    feed(&mut s, &links[0], 0, at, "copper nugget", 9, 0);
     feed(&mut s, &links[0], 0, at, "pine log", 1, 1);
     light(&mut s, &links[0], 0, at, true);
     wait(&mut s, 22.0);
@@ -5489,7 +5490,7 @@ fn every_ape_is_told_every_entry_known_once() {
     let mut sv = saved(&s.clients[0]);
     assert!(sv.journal.is_empty(), "not saved");
     // a save from before draft ADR journal-open, with entries noticed and unknown
-    sv.journal = vec![("flint".into(), Unknown), ("hand-axe".into(), Noticed)];
+    sv.journal = vec![("flint".into(), Unknown), ("workbench".into(), Noticed)];
     s.absent.insert("bob".into(), sv);
     late.send(ToServer::Hello { name: "bob".into() });
     s.tick();
@@ -6507,6 +6508,44 @@ fn a_meteorite_kills_what_stands_in_its_blast_and_leaves_its_crater_hot() {
     assert!(hot >= 10, "{hot} cells of melt in the crater's floor: {struck}");
 }
 
+/// ADR 0332: a meteorite into a pond boils its water with its heat: the steam goes into the near gas, water's
+/// ledger holds (the steam counted), and lava boiling water off puts its steam there too.
+#[test]
+fn a_meteorite_boils_a_pond_into_the_air() {
+    let (mut s, links) = server_with(1);
+    let (pole, top) = on_land(&s);
+    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    // a pond 5 x 5 x 2 at the strike
+    for (di, dj, dz) in (-2..=2).flat_map(|i| (-2..=2).flat_map(move |j| [(i, j, 1), (i, j, 2)])) {
+        let c = Block { pos: top.pos + glam::IVec3::new(di, dj, -dz), ..top };
+        s.world.set_block(c, 0);
+        s.world.regap(c);
+    }
+    let hit = Block { pos: top.pos - glam::IVec3::Z * 3, ..top };
+    {
+        let engine::world::World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        for (di, dj) in (-2..=2).flat_map(|i| (-2..=2).map(move |j| (i, j))) {
+            let c = Block { pos: top.pos + glam::IVec3::new(di, dj, -2), ..top };
+            assert!(water.pour(&g, engine::world::World::col(c), c.pos.z, 2 * U));
+        }
+    }
+    let ledger = s.water_ledger();
+    let d = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
+    let mut changed = Vec::new();
+    s.meteor_strike(hit, -d, &engine::impact::DEFAULT, &mut changed);
+    let steam = s.world.water.vapour.get(&engine::fluids::WATER).copied().unwrap_or(0);
+    // the pond's share of the default strike's heat (about 4 GJ, the pond a few % of the bowl) boils some of it
+    assert!(steam > 0 && steam < 2 * U, "{} m³ of the pond's 50 boiled", steam as f64 / U as f64);
+    assert_eq!(s.water_ledger(), ledger, "the steam counted");
+    s.tick();
+    let h2o = s.gas.made[engine::gas::H2O] as f64 / engine::gas::MU_PER_KG as f64;
+    assert!((h2o - steam as f64 / U as f64 * 1000.0).abs() < 1.0, "{h2o} kg of steam in the air for {steam} units");
+    assert!(s.gas.closes());
+}
+
 /// bugs/2026-11-29_15-27-54 ("I cannot even see it arrive on the moon"): a meteorite's fireball and its impact are
 /// seen from afar, as an eruption's plume is: a watcher who moved 400 m off to see it pass is told both.
 #[test]
@@ -6735,7 +6774,7 @@ fn melting_casting_crafting_and_eating_keep_the_matter() {
     let id = |n: &str| ITEMS.named(n).unwrap();
     l.send(ToServer::Use(at));
     s.tick();
-    feed(&mut s, l, 0, at, "copper gravel", 2, IN as u16);
+    feed(&mut s, l, 0, at, "malachite rubble", 1, IN as u16);
     feed(&mut s, l, 0, at, "oak log", 2, FUEL as u16);
     feed(&mut s, l, 0, at, "knife blade mould", 1, MOULD as u16);
     light(&mut s, l, 0, at, true);
@@ -6743,7 +6782,7 @@ fn melting_casting_crafting_and_eating_keep_the_matter() {
     let m = s.matter();
     wait(&mut s, 28.0);
     assert_eq!(furnace_of(&s, at).slots[OUT], Some(Stack::new(id("copper ingot"), 1)), "{:?}", furnace_of(&s, at));
-    assert!(s.matter_out.get("fire").is_some_and(|x| *x > 0.0), "the gravel's slag and the log's ash left: {:?}", s.matter_out);
+    assert!(s.matter_out.get("fire").is_some_and(|x| *x > 0.0), "the rubble's slag and the log's ash left: {:?}", s.matter_out);
     kept(&s, m, "melted");
     // the ingot cast into a knife blade, the blade hafted on a stick at the grid
     l.send(ToServer::Items { seq: 1, from: (Holder::Furnace(at), OUT as u16), to: (Holder::Furnace(at), IN as u16), n: 1 });

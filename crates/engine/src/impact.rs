@@ -4,7 +4,11 @@
 //! deeper (the overturned flap). Matter is counted: every solid block dug lands somewhere.
 //! ADR 0319: the impact's heat melts some of the ground (`melt`), poured in the floor as lava; what stands within `LETHAL`
 //! radii is killed (bugs/2026-11-30_19-04-25, 19-28-58).
-//! shortcut: vapour is not made; a plant or other non-solid block in the bowl is blown away uncounted.
+//! ADR 0332: the heat boils the bowl's water first (`boil`), the melt takes what is left; the shock (`shock`) drives a
+//! block's gas off where it passes the block's pressure (carbonates' CO2, `blocks.toml`'s `gas`): the block gone,
+//! its gas in the air.
+//! shortcut: silicate rock is not vaporised (no rock vapour in the gas, past ~100 GPa); a carbonate's lime is not
+//! kept; a plant or other non-solid block in the bowl is blown away uncounted.
 use crate::blocks::{AIR, BLOCKS};
 use crate::world::{fold, Block, World};
 use glam::{DVec3, IVec3};
@@ -41,15 +45,48 @@ pub const LETHAL: f64 = 2.0;
 /// half of it for a strike into rock; the lower end).
 const HEAT_SHARE: f64 = 0.3;
 
-/// The ground melted by strike `s`, m³: its heat share over what a cubic metre of rock takes to be lava (warmed from
-/// the air's heat to lava's pour heat, then its latent heat; `data/fluids.toml`'s lava row). A whole one at least,
-/// so every strike leaves its floor hot.
-pub fn melt(s: &Strike) -> f64 {
+/// The heat strike `s` leaves in the ground, J: its share of the impactor's kinetic energy.
+pub fn heat(s: &Strike) -> f64 {
     let mass = IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi(3);
+    HEAT_SHARE * 0.5 * mass * s.speed * s.speed
+}
+
+/// The ground `joules` melt, m³: over what a cubic metre of rock takes to be lava (warmed from the air's heat to
+/// lava's pour heat, then its latent heat; `data/fluids.toml`'s lava row). A whole one at least, so every strike
+/// leaves its floor hot.
+pub fn melt(joules: f64) -> f64 {
     let row = crate::fluids::FLUIDS.now();
     let h = row.kind("lava").and_then(|k| row.get(k).heat.clone()).expect("data/fluids.toml's lava has its heat");
     let per_m3 = h.capacity as f64 * GROUND_RHO * (h.pour as f64 - crate::liquid::AMBIENT as f64) + h.latent as f64 * GROUND_RHO;
-    (HEAT_SHARE * 0.5 * mass * s.speed * s.speed / per_m3).max(1.0)
+    (joules.max(0.0) / per_m3).max(1.0)
+}
+
+/// Linear shock speeds U = C + S u (m/s and none; Melosh 1989, table AII.2): iron for the impactor, granite for the ground.
+const IRON_US: (f64, f64) = (3570.0, 1.92);
+const ROCK_US: (f64, f64) = (3680.0, 1.24);
+/// The peak pressure falls as (a/r)^this past the impactor's radius a.
+/// shortcut: one exponent (the near field's, about 2; Pierazzo et al. 1997 fit it to the speed), until strikes over
+/// 20 km/s matter.
+const SHOCK_DECAY: f64 = 2.0;
+/// The heat of a gas the shock drives off, K. shortcut: one value (about a melt's), not the shock's own heating.
+pub const GAS_K: f64 = 1500.0;
+
+/// The peak shock pressure of strike `s` at contact, Pa: the planar impedance match of the impactor on the ground,
+/// along the vertical part of its speed (Melosh 1989, ch. 4).
+pub fn shock(s: &Strike) -> f64 {
+    let v = s.speed * s.angle.to_radians().sin();
+    let p = |rho: f64, (c, k): (f64, f64), u: f64| rho * (c + k * u) * u;
+    // the ground's particle speed u: its pressure equals the impactor's at v - u (both rise with their speed)
+    let (mut lo, mut hi) = (0.0, v);
+    for _ in 0..60 {
+        let u = 0.5 * (lo + hi);
+        if p(GROUND_RHO, ROCK_US, u) < p(IMPACTOR_RHO, IRON_US, v - u) {
+            lo = u;
+        } else {
+            hi = u;
+        }
+    }
+    p(GROUND_RHO, ROCK_US, lo)
 }
 
 /// The final crater's diameter (m) on ground pulling `g` m/s²: 1.25 times the transient crater's,
@@ -80,6 +117,9 @@ pub struct Crater {
     pub dug: usize,
     pub laid: usize,
     pub impactor: usize,
+    /// Blocks the shock drove off as gas (`dug = laid + thrown + gassed`), and their gas: (cell, `gas::SPECIES`, kg).
+    pub gassed: usize,
+    pub gas: Vec<(Block, usize, f64)>,
 }
 
 /// An order of cells for ties, so the same strike digs the same everywhere.
@@ -194,6 +234,21 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
             e.1 = iron;
         }
     }
+    // the shock drives a block's gas off where it passes the block's pressure (not the impactor's cells): the block
+    // gone, its gas left in its cell
+    let (p0, a) = (shock(s), s.size / 2.0);
+    let mut gas = Vec::new();
+    solid.retain(|&(b, m, h, r)| {
+        let Some((name, share, gpa)) = BLOCKS.get(m).and_then(|d| d.gas.as_ref()) else { return true };
+        let d = (h * h + r * r).sqrt();
+        if floor_cells.contains(&b) || p0 * (a / d).min(1.0).powf(SHOCK_DECAY) < *gpa as f64 * 1e9 {
+            return true;
+        }
+        let sp = crate::gas::SPECIES.iter().position(|x| x.name == name).expect("blocks.rs checks a gas's species");
+        gas.push((b, sp, *share as f64 * GROUND_RHO));
+        false
+    });
+    let gassed = gas.len();
     // what lay highest flies furthest: shallow first, then outward
     solid.sort_by(|a, b| b.2.total_cmp(&a.2).then(b.3.total_cmp(&a.3)).then(key(a.0).cmp(&key(b.0))));
     // a share of the ground thrown as bodies, picked evenly through the layers
@@ -267,7 +322,61 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
             }
         }
     }
-    Crater { radius, depth, edits, thrown, dug, laid, impactor }
+    Crater { radius, depth, edits, thrown, dug, laid, impactor, gassed, gas }
+}
+
+/// Boils the water in the bowl of crater `c` struck at `hit` (on `world`, its edits applied) with its share of
+/// `joules` (the water's cells over them and the solid blocks dug), nearest the strike first: each kg warmed from its pour heat to its boil and boiled (`data/fluids.toml`'s water
+/// row), booked in the water's `vapour`. The steam's cells and kg, and the joules taken.
+pub fn boil(world: &mut World, hit: Block, c: &Crater, joules: f64) -> (Vec<(Block, f64)>, f64) {
+    let rows = crate::fluids::FLUIDS.now();
+    let wr = rows.get(crate::fluids::WATER);
+    let h = wr.heat.as_ref().expect("data/fluids.toml's water has its heat");
+    let tb = wr.boil.as_ref().map_or(100.0, |b| b.at as f64);
+    let kg_unit = wr.density as f64 / crate::liquid::U as f64;
+    let j_unit = kg_unit * (h.capacity as f64 * (tb - h.pour as f64).max(0.0) + h.vaporise as f64);
+    let body = &world.bodies[hit.body as usize];
+    let (n, p) = (body.n, world.block_centre(hit));
+    let up = (p - body.centre).normalize();
+    // the bowl's cells, from its floor to as high as `dig` clears, within its radius of the axis
+    let k = (c.radius / 0.6).ceil() as i32 + 2;
+    let mut cells = Vec::new();
+    for di in -k..=k {
+        for dj in -k..=k {
+            let (f, i, j) = fold(hit.face as usize, hit.pos.x + di, hit.pos.y + dj, n);
+            for dl in -(c.depth.ceil() as i32 + 3)..=(c.radius.max(12.0).ceil() as i32 + 2) {
+                let b = Block { body: hit.body, face: f as u8, pos: IVec3::new(i, j, hit.pos.z + dl) };
+                let q = world.block_centre(b) - p;
+                let (h, r) = (q.dot(up), (q - up * q.dot(up)).length());
+                // over the bowl's floor (a cell under it, as `dig`'s): water in a cave below is not reached (the review)
+                if b.pos.z >= 0 && r < c.radius && h > -c.depth * (1.0 - (r / c.radius).powi(2)) - 1.0 {
+                    cells.push((q.length(), b));
+                }
+            }
+        }
+    }
+    cells.sort_by(|a, b| a.0.total_cmp(&b.0).then(key(a.1).cmp(&key(b.1))));
+    let World { bodies, edits, water, sky, time, .. } = world;
+    let g = crate::world::Solid::at(bodies, edits, sky, *time);
+    cells.retain(|&(_, b)| water.kind_in(&g, World::col(b), b.pos.z) == Some(crate::fluids::WATER));
+    // the water takes the heat by its share of what the bowl held, the rock dug the rest (a strike on a shore does
+    // not spend all of it on the sea)
+    let share = cells.len() as f64 / (cells.len() + c.dug).max(1) as f64;
+    let (mut steam, mut left) = (Vec::new(), (joules * share / j_unit).floor() as i64);
+    for (_, b) in cells {
+        if left <= 0 {
+            break;
+        }
+        let col = World::col(b);
+        let took = water.scoop(&g, col, b.pos.z, left);
+        if took > 0 {
+            left -= took;
+            *water.vapour.entry(crate::fluids::WATER).or_default() += took;
+            steam.push((b, took as f64 * kg_unit));
+        }
+    }
+    let used = steam.iter().map(|s| s.1).sum::<f64>() / kg_unit * j_unit;
+    (steam, used)
 }
 
 #[cfg(test)]
@@ -316,7 +425,7 @@ mod tests {
         assert!(c.radius > 4.0 && c.radius < 20.0, "{}", c.radius);
         assert_eq!(c, dig(&w, hit, &s, dir, 7), "the same from the same seed");
         assert!(c.thrown.len() <= THROWN && !c.thrown.is_empty());
-        assert_eq!(c.dug, c.laid + c.thrown.len(), "every block dug is thrown or laid");
+        assert_eq!(c.dug, c.laid + c.thrown.len() + c.gassed, "every block dug is thrown, laid or gassed");
         let k = (c.radius * BLANKET / 0.6) as i32 + 4;
         let layers = -(c.depth as i32 + 6)..=40;
         let before = solids(&w, hit, k, layers.clone());
@@ -342,7 +451,7 @@ mod tests {
 
 impl PartialEq for Crater {
     fn eq(&self, o: &Self) -> bool {
-        (self.radius, self.depth, &self.edits, &self.thrown, self.dug, self.laid, self.impactor) == (o.radius, o.depth, &o.edits, &o.thrown, o.dug, o.laid, o.impactor)
+        (self.radius, self.depth, &self.edits, &self.thrown, self.dug, self.laid, self.impactor, &self.gas) == (o.radius, o.depth, &o.edits, &o.thrown, o.dug, o.laid, o.impactor, &o.gas)
     }
 }
 
@@ -354,6 +463,70 @@ mod review {
         let d = DVec3::new(0.3, 0.5, 0.8).normalize();
         let top = w.air_over_ground(0, d);
         (Block { pos: top.pos - IVec3::Z, ..top }, -d)
+    }
+
+    /// ADR 0332: the playtest's slow strike shocks the ground to a few GPa, far under what drives CO2 off a carbonate;
+    /// a 20 km/s one passes it near the strike: there limestone is gone to CO2, every block still counted.
+    #[test]
+    fn a_fast_strike_drives_co2_off_limestone_a_slow_one_does_not() {
+        assert!((1e9..1e10).contains(&shock(&DEFAULT)), "{:.2e} Pa", shock(&DEFAULT));
+        let fast = Strike { size: 2.0, speed: 20_000.0, angle: 90.0 };
+        assert!(shock(&fast) > 3e11, "{:.2e} Pa", shock(&fast));
+        let mut w = World::new(512, 32, 5);
+        let (hit, dir) = place(&w);
+        let lime = BLOCKS.id("limestone");
+        let n = w.bodies[0].n;
+        for di in -8..=8 {
+            for dj in -8..=8 {
+                let (f, i, j) = fold(hit.face as usize, hit.pos.x + di, hit.pos.y + dj, n);
+                for dl in -8..=0 {
+                    let b = Block { face: f as u8, pos: IVec3::new(i, j, hit.pos.z + dl), ..hit };
+                    if BLOCKS.solid(w.block(b)) {
+                        w.set_block(b, lime);
+                    }
+                }
+            }
+        }
+        let slow = dig(&w, hit, &DEFAULT, dir, 3);
+        assert_eq!((slow.gassed, slow.gas.len()), (0, 0));
+        let c = dig(&w, hit, &fast, dir, 3);
+        assert!(c.gassed > 10, "{} blocks gassed", c.gassed);
+        assert_eq!(c.dug, c.laid + c.thrown.len() + c.gassed);
+        let kg: f64 = c.gas.iter().map(|g| g.2).sum();
+        assert!(c.gas.iter().all(|g| g.1 == crate::gas::CO2) && (kg - c.gassed as f64 * 0.44 * GROUND_RHO).abs() < 1.0, "{kg} kg");
+        // a gassed cell is left open, never laid on
+        let open: HashSet<Block> = c.edits.iter().filter(|e| e.1 == AIR).map(|e| e.0).collect();
+        assert!(c.gas.iter().all(|g| open.contains(&g.0)));
+    }
+
+    /// ADR 0332: the impact's heat boils the bowl's water, as much as it has heat for, booked as vapour.
+    #[test]
+    fn the_heat_boils_the_bowl_s_water() {
+        let mut w = World::new(512, 32, 5);
+        let (hit, dir) = place(&w);
+        let c = dig(&w, hit, &Strike { size: 0.8, ..DEFAULT }, dir, 7);
+        for &(b, m) in &c.edits {
+            w.set_block(b, m);
+        }
+        let poured = 6 * crate::liquid::U;
+        let top = Block { pos: hit.pos + IVec3::Z * 2, ..hit };
+        {
+            let World { bodies, edits, water, sky, time, .. } = &mut w;
+            assert!(water.pour(&crate::world::Solid::at(bodies, edits, sky, *time), World::col(top), top.pos.z, poured));
+        }
+        let before = w.water.counted();
+        // heat for two cubic metres: the water's share of it boils some, about 2.6 MJ a kilogram
+        let j = 2.0 * 1000.0 * 2.62e6;
+        let (steam, used) = boil(&mut w, hit, &c, j);
+        let kg: f64 = steam.iter().map(|s| s.1).sum();
+        assert!(kg > 1.0 && kg < 1000.0 && used < j / 2.0, "{kg} kg, {used:.3e} J");
+        assert!((used / kg - 2.61e6).abs() < 1e4, "{} J/kg", used / kg);
+        let boiled = (kg / 1000.0 * crate::liquid::U as f64).round() as i64;
+        assert_eq!((before - w.water.counted(), w.water.vapour[&crate::fluids::WATER]), (boiled, boiled), "booked as vapour");
+        // with heat to spare all of it goes
+        let (rest, _) = boil(&mut w, hit, &c, 1e12);
+        let all = kg + rest.iter().map(|s| s.1).sum::<f64>();
+        assert!((all - 6000.0).abs() < 1.0, "{all} kg of 6000");
     }
 
     /// (the review) a large slow impactor's floor cells are many: none of them is thrown from, a body would start
