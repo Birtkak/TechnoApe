@@ -1023,6 +1023,16 @@ pub fn clip(a: (f64, f64), b: (f64, f64), (w, h): (f64, f64)) -> Option<((f64, f
 pub fn fit(h: f64) -> f64 {
     h * 0.4
 }
+/// The map's air panel: the pressure at the datum, then each gas's share by volume, most first; None: airless.
+pub fn air_lines(g: Option<&engine::bodies::Gases>) -> Vec<String> {
+    let Some(g) = g else { return vec!["no air".into()] };
+    let kpa = g.pa / 1000.0;
+    let mut gases: Vec<(&str, f64)> = ["N2", "O2", "Ar", "CO2"].into_iter().zip(g.mix).filter(|s| s.1 > 0.0).collect();
+    gases.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let head = if kpa >= 10.0 { format!("Pressure {kpa:.0} kPa") } else { format!("Pressure {kpa:.2} kPa") };
+    std::iter::once(head).chain(gases.into_iter().map(|(n, x)| format!("{n:<4}{:>6.2} %", 100.0 * x))).collect()
+}
+
 /// How far the wheel zooms: from the whole globe to 64 times closer.
 pub const ZOOM_MAX: f64 = 64.0;
 
@@ -1030,6 +1040,16 @@ pub const ZOOM_MAX: f64 = 64.0;
 mod tests {
     use super::*;
     use std::f64::consts::FRAC_PI_2;
+
+    #[test]
+    fn the_air_panel_lists_terras_gases_most_first_and_luna_has_none() {
+        let rows = &*engine::bodies::BODIES;
+        let terra = rows.iter().find(|r| r.name == "Terra").unwrap();
+        assert_eq!(air_lines(terra.gases.as_ref()), ["Pressure 101 kPa", "N2   78.08 %", "O2   20.95 %", "Ar    0.93 %", "CO2   0.04 %"]);
+        let mars = rows.iter().find(|r| r.name == "Mars").unwrap();
+        assert_eq!(air_lines(mars.gases.as_ref())[..2], ["Pressure 0.61 kPa", "CO2  95.30 %"]);
+        assert_eq!(air_lines(None), ["no air"]);
+    }
 
     #[test]
     fn a_direction_comes_back_through_its_latitude_and_longitude() {
