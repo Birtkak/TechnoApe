@@ -2740,10 +2740,13 @@ fn a_far_tree_is_its_blocks_counted_into_larger_cells() {
     let w = world_bands();
     let b = &w.bodies[0];
     let tree = |id: u16| ROWS.plants.iter().any(|p| p.trunk != 0 && (p.trunk == id || p.leaves == id));
-    let trunk = |id: u16| ROWS.plants.iter().any(|p| p.trunk != 0 && p.trunk == id);
+    // (a reed is its own trunk: a cutout block counts as leaves)
+    let trunk = |id: u16| ROWS.plants.iter().any(|p| p.trunk != 0 && p.trunk == id) && !BLOCKS.cutouts().any(|c| c == id);
     for level in 1..heights::FLAT_CANOPY {
         let q = 1i32 << level;
-        let tiles: Vec<(usize, i32, i32)> = (0..6).flat_map(|f| (0..b.n / SPACING).step_by(3).flat_map(move |cx| (0..b.n / SPACING).step_by(3).map(move |cy| (f, cx, cy)))).filter_map(|(f, cx, cy)| b.candidate(f, cx, cy).filter(|t| ROWS.plants[t.plant].trunk != 0).map(|t| (f, (t.i >> level) / CS, (t.j >> level) / CS))).collect::<std::collections::BTreeSet<_>>().into_iter().take(12).collect();
+        let (mut feet, mut lone) = (0, 0);
+        let tiles: Vec<(usize, i32, i32)> = (0..6).flat_map(|f| (0..b.n / SPACING).step_by(3).flat_map(move |cx| (0..b.n / SPACING).step_by(3).map(move |cy| (f, cx, cy)))).filter_map(|(f, cx, cy)| b.candidate(f, cx, cy).filter(|t| ROWS.plants[t.plant].trunk != 0).map(|t| (f, (t.i >> level) / CS, (t.j >> level) / CS))).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+        let tiles: Vec<(usize, i32, i32)> = tiles.iter().copied().step_by((tiles.len() / 12).max(1)).collect();
         let (mut cells, mut fine, mut hung, mut wood, mut shared) = (0u64, 0u64, 0, 0, 0);
         for &(face, x, y) in &tiles {
             let (t, plain) = (b.build_tile_as(face, level, x, y, true), b.build_tile_as(face, level, x, y, false));
@@ -2772,8 +2775,30 @@ fn a_far_tree_is_its_blocks_counted_into_larger_cells() {
             // the level-0 trees' blocks over the same columns
             for (u, v) in (0..P).flat_map(|u| (0..P).map(move |v| (u, v))).filter(|&(u, v)| inside(u, v)) {
                 let (ci, cj) = (x * CS - 1 + u as i32, y * CS - 1 + v as i32);
+                // counted here cell by cell: [leaves, wood] by the larger cell's layer
+                let mut n: std::collections::BTreeMap<i32, [i32; 2]> = Default::default();
                 for k in 0..q * q {
-                    fine += b.plants_with(face, (ci << level) + k % q, (cj << level) + k / q, &mut |g, cx, cy| b.tree_candidate(g, cx, cy)).iter().filter(|c| tree(c.1)).count() as u64;
+                    for c in b.plants_with(face, (ci << level) + k % q, (cj << level) + k / q, &mut |g, cx, cy| b.tree_candidate(g, cx, cy)).iter().filter(|c| tree(c.1)) {
+                        n.entry(c.0.div_euclid(q)).or_default()[trunk(c.1) as usize] += 1;
+                        fine += 1;
+                    }
+                }
+                // a listed cell is where its blocks are: half full, or a quarter of wood; else a trunk's foot
+                // under its trunk, or the fullest of leaves of a column with a trunk and no full cell
+                let full = |c: &[i32; 2]| (c[0] + c[1]) * 2 >= q * q * q || c[1] * 4 >= q * q * q;
+                let col = (u + v * P) as u16;
+                let listed: Vec<(i32, u16)> = t.plants.iter().filter(|p| p.0 == col).map(|p| (p.1, p.2)).collect();
+                assert!(listed.windows(2).all(|w| w[0].0 < w[1].0), "by layer");
+                for (z, c) in &n {
+                    assert!(!full(c) || listed.iter().any(|l| l.0 == *z), "a full cell at layer {z} of column {u} {v} is not listed");
+                }
+                for &(z, m) in &listed {
+                    let c = n.get(&z).copied().unwrap_or([0; 2]);
+                    let foot = c[1] > 0 && trunk(m) && listed.contains(&(z + 1, m));
+                    let alone = !n.values().any(full) && c[0] > 0 && n.values().all(|o| o[0] <= c[0]) && listed.iter().filter(|l| !trunk(l.1)).count() == 1;
+                    assert!(full(&c) || foot || alone, "level {level} column {u} {v} layer {z}: {c:?} of {} is no cell", q * q * q);
+                    feet += (!full(&c) && foot) as u32;
+                    lone += (!full(&c) && !foot) as u32;
                 }
             }
             // the tile beside it lists the same cells on the two columns they share
@@ -2788,6 +2813,8 @@ fn a_far_tree_is_its_blocks_counted_into_larger_cells() {
         assert!(fine > 1000 && (0.7..1.5).contains(&kept), "level {level}: {cells} cells are {kept:.2} of the volume of {fine} blocks");
         assert!(hung > 0 && shared > 0, "level {level}: {hung} cells over air, {shared} seams looked at");
         assert!(wood > 0 || level > 1, "a trunk alone is a cell at 2 m");
+        assert!(feet > 0 || level > 1, "no trunk's foot at 2 m");
+        assert!(lone > 0 || level < 2, "no tree that fills no 4 m cell kept its fullest");
     }
 }
 

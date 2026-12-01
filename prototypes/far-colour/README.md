@@ -109,6 +109,11 @@ Step 6 (2026-12-02), the trees of levels 1 and 2 (the developer: "those tree LOD
     lying over four columns would vanish.
 20. Cost, one run each on a shared PC: the mean job 1032 -> 1308 us 150 m up and 1459 -> 2174 us 400 m up, quads
     +4 %, GPU within noise. Worker threads only.
+21. **Its review** (the same fresh reviewer): nothing blocking. Answered: the test now recounts every listed
+    cell from the level-0 blocks (it checked totals only, and so missed that a lone tree's kept cell was named
+    wood, not leaves: fixed); a trunk's lowest block in a cell it does not fill is a cell too, or some trunks
+    stood a metre over the ground; a reed, its own trunk, counts as leaves, so two reeds no longer make a 2 m
+    cube. Not answered: the ceiling's margin is not tested with the argument on (a tile over it raises it).
 
 Two things step 2's rule changes besides: a plant whose top is not leaves (a cactus) no longer paints a far cell
 (one cactus at a sample point made an 8-64 m cactus), and a far forest cell is lit as ground, not as a plant

@@ -402,8 +402,10 @@ impl Body {
                             let mut cells: Vec<(i32, [u16; 2], [u16; 2])> = Vec::new();
                             for k in 0..q * q {
                                 for (z, m) in self.plants_with(f, (fi << level) + k % q, (fj << level) + k / q, &mut spots) {
-                                    let wood = trunks.contains(&m);
-                                    if !wood && !leaves.contains(&m) {
+                                    // (a reed is its own trunk: a cutout block counts as leaves)
+                                    let leaf = leaves.contains(&m);
+                                    let wood = !leaf && trunks.contains(&m);
+                                    if !wood && !leaf {
                                         continue;
                                     }
                                     let zc = z.div_euclid(q);
@@ -419,11 +421,15 @@ impl Body {
                             let full = |n: [u16; 2]| (n[0] + n[1]) as i32 >= q * q * q / 2 || n[1] as i32 >= q * q * q / 4;
                             let thin = !cells.iter().any(|c| full(c.1)) && cells.iter().map(|c| c.1[1]).sum::<u16>() >= 2;
                             let fullest = cells.iter().filter(|c| thin && c.1[0] > 0).max_by_key(|c| (c.1[0], c.0)).map(|c| c.0);
-                            for &(zc, n, m) in &cells {
-                                if full(n) || fullest == Some(zc) {
-                                    t.max = t.max.max(self.layer_r(((zc + 1) * q) as f64) as f32);
-                                    t.plants.push(((u + v * P) as u16, zc, m[(n[1] > n[0]) as usize]));
-                                }
+                            cells.sort_unstable_by_key(|c| c.0);
+                            let mut put: Vec<(i32, u16)> = cells.iter().filter(|c| full(c.1) || fullest == Some(c.0)).map(|c| (c.0, c.2[(full(c.1) && c.1[1] > c.1[0]) as usize])).collect();
+                            // a trunk's foot: its lowest block in a cell it does not fill, or the trunk stands over the ground
+                            let feet: Vec<(i32, u16)> = cells.iter().filter(|c| c.1[1] > 0 && !put.iter().any(|p| p.0 == c.0) && put.contains(&(c.0 + 1, c.2[1]))).map(|c| (c.0, c.2[1])).collect();
+                            put.extend(feet);
+                            put.sort_unstable();
+                            for (zc, m) in put {
+                                t.max = t.max.max(self.layer_r(((zc + 1) * q) as f64) as f32);
+                                t.plants.push(((u + v * P) as u16, zc, m));
                             }
                         }
                         if cover {

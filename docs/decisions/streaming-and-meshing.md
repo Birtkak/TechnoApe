@@ -163,7 +163,8 @@ cell from level 3 up (`FLAT_CANOPY`) is coloured by its whole area, not by one p
   already stamps into a chunk's cells at any level) the 2 m or 4 m cells that are half full or more of the
   level-0 trees' wood and leaves over their columns, or a quarter full of wood, each as what it holds most of. So
   a crown hangs over air, a trunk alone is a cell at 2 m and none at 4 m (only a trunk of 2 x 2 is one), and a
-  column a trunk stands in whose cells are all thinner keeps its fullest cell of leaves. The trees keep their
+  column a trunk stands in whose cells are all thinner keeps its fullest cell of leaves; under a trunk's cell its
+  foot's cell is wood too, however thin; a cutout block that is its own trunk (a reed) counts as leaves. The trees keep their
   volume (1.22 and 1.30 of it on the test planet; the raised canopy made every tree a prism of leaves from the
   ground up, a 4 m one as wide as the widest of four points). By column, so two tiles agree on shared columns.
 Why: bug 2026-11-29_15-19-14, what [0305] left open, and the developer on 2026-12-02 of the band from 150 to 400 m:

@@ -539,8 +539,9 @@ pub struct HeightTile {
     pub leaf: [u8; P * P],
     /// Each column's rock under the band (`rock::Rocks::at`).
     pub rock: [Rock; P * P],
-    /// Plant blocks over the ground (level 0 of a baked planet only): (column, layer, block), by column then
-    /// layer. They stand where the generated ground is air; an edit wins over them.
+    /// Plant blocks over the ground (level 0 of a baked planet; with far colour's spike the trees of levels 1 and 2
+    /// too, in cells and cell layers of that level): (column, layer, block), by column then layer. They stand where
+    /// the generated ground is air; an edit wins over them.
     pub plants: Vec<(u16, i32, u16)>,
     /// Each column's biome (0 on a planet with no map), and the trunks of the plants within `REACH` of the
     /// footprint (level 0 of a baked planet): what clutter asks (ADR 0082).
