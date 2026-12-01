@@ -88,7 +88,7 @@ impl Server {
         }
         // and those cooled to scoria still in the air: `MAX_BOMBS` caps every bomb flying, not only the hot (an
         // eruption of minutes, ADR 0236 stage 4, threw 40 at once while the cooled ones flew on uncounted)
-        flying + rigid.list.iter().filter(|b| !b.asleep && b.cells.iter().all(|&m| m == cold)).count()
+        flying + rigid.list.iter().filter(|b| !b.asleep && b.loose.is_none() && b.cells.iter().all(|&m| m == cold)).count()
     }
 
     /// A meteorite strikes cell `hit` flying along `dir` (ADR 0230): its crater dug (on a worker while it came in, if

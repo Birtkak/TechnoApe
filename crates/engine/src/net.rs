@@ -237,8 +237,9 @@ pub enum ToClient {
     Seat(Option<([f64; 3], [f64; 3])>),
     /// Rigid bodies (ADR 0226): `full` the bodies made since the last (on a join, all of them), whole; `poses` the
     /// bodies that moved this tick, each its id, centre and turn (x, y, z, w); `gone` the bodies snapped into the
-    /// grid or removed. Last of the variants, as `Layers`.
-    Rigid { full: Vec<crate::rigid::Rigid>, poses: Vec<(u32, [f64; 3], [f64; 4])>, gone: Vec<u32> },
+    /// grid or removed; `loose` the loose stacks among `full` (ADR 0341), which a body's own bytes do not carry.
+    /// Last of the variants, as `Layers`.
+    Rigid { full: Vec<crate::rigid::Rigid>, poses: Vec<(u32, [f64; 3], [f64; 4])>, gone: Vec<u32>, loose: Vec<(u32, crate::rigid::Loose)> },
     /// The chest this player has open (`Use`, lane C) as it is now, its `items::CHEST_SLOTS` slots: sent on
     /// opening and on every tick it changes while open.
     Chest { at: Block, slots: Vec<crate::items::Slot> },
@@ -431,13 +432,18 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Unedit(v) => v.iter().all(ok),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
-        ToClient::Rigid { full, .. } => full.iter().all(|b| {
-            let d = b.dims;
-            d.cmpgt(glam::IVec3::ZERO).all()
-                && (d.x as i64 * d.y as i64 * d.z as i64) <= crate::rigid::MAX_CELLS as i64
-                && b.cells.len() == (d.x * d.y * d.z) as usize
-                && b.cells.iter().all(|m| crate::blocks::BLOCKS.get(*m).is_some())
-        }),
+        ToClient::Rigid { full, loose, .. } => {
+            full.iter().all(|b| {
+                let d = b.dims;
+                d.cmpgt(glam::IVec3::ZERO).all()
+                    && (d.x as i64 * d.y as i64 * d.z as i64) <= crate::rigid::MAX_CELLS as i64
+                    && b.cells.len() == (d.x * d.y * d.z) as usize
+                    && b.cells.iter().all(|m| crate::blocks::BLOCKS.get(*m).is_some())
+            }) && loose.iter().all(|(_, l)| {
+                // a loose stack: a known item, a box of a few centimetres to two metres, a mass
+                crate::items::ITEMS.get(l.stack.item).is_some() && l.size.is_finite() && l.size.min_element() > 0.005 && l.size.max_element() <= 2.0 && l.kg.is_finite() && l.kg > 0.0
+            })
+        }
         ToClient::Layers(v) => v.iter().all(|(c, s)| {
             let b = Block { body: c.body(), face: c.face(), pos: glam::IVec3::new(c.i(), c.j(), s.map_or(0, |s| s.z)) };
             ok(&b) && s.is_none_or(|s| crate::blocks::BLOCKS.get(s.block).is_some())
