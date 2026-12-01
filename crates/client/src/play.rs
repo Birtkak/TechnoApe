@@ -2792,7 +2792,7 @@ impl App {
                 let pace = if self.me.on_ground { (self.me.vel.length() / 4.0).min(1.0) as f32 } else { 0.0 };
                 let [bx, by] = BOB.at(self.walked).map(|v| v * pace);
                 let (colour, side, pattern) = crate::gpu::shown(d, season);
-                let (x, y) = (lw - 250.0 + dx + bx, lh - 236.0 + dy + by);
+                let (x, y) = (lw - 226.0 + dx + bx, lh - 236.0 + dy + by);
                 // a block with a model of its name is held as the model (frame.rs, ADR 0047)
                 let pt = crate::gpu::painting(d);
                 if !self.models.has(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), x, y, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
@@ -2803,7 +2803,7 @@ impl App {
                 let [bx, by] = BOB.at(self.walked).map(|v| v * pace);
                 let (colour, side, pattern) = crate::gpu::shown(d, season);
                 let pt = crate::gpu::painting(d);
-                if !self.models.has(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), 74.0 - bx, lh - 236.0 + by, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
+                if !self.models.has(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), 50.0 - bx, lh - 236.0 + by, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
             }
         }
         if self.looking && !title {
