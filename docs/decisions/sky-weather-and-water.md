@@ -1394,13 +1394,15 @@ Every step of a survival player the air at the eye (its pressure there, the body
 rated by `vitals::harms`, each harm on its own clock so they add up: under the Armstrong limit (6.3 kPa) the
 vacuum; over 500 kPa the pressure (crushing over 2 MPa); and while it breathes (no `Choke`), oxygen under 16 kPa or
 over 50 kPa (deadly under 10 or over 160), CO2 from 0.5 kPa (deadly from 4) and nitrogen over 300 kPa. A hard harm
-costs a point every 20 s, a deadly one a point a second, from the first step; each kills with its own words ("boiled
+costs a point every 20 s felt, a deadly one a point a second, the first a period in, a harm's count kept while it is
+away (a head bobbing at the water pays no more); the air at the eye is read once a second; each kills with its own words ("boiled
 in the vacuum", "suffocated in thin air", "was poisoned by oxygen", "choked on carbon dioxide", "drifted off in a
 nitrogen stupor", "was crushed by the air"). Naked on Luna the vacuum, the held breath and the cold all count; on Mars
 the vacuum, the thin oxygen and the CO2. The map's colours are the same rule (`vitals::gas_level`). The developer's call
 (2026-12-01): every limit kills, each independently.
 Open: the near gas's own cell is not read (a room a fire burnt out chokes the fire, not yet the ape); no suit or
-mask yet; water's pressure on a diver is not a crush.
+mask yet; no place yet reaches the crushing pressure or narcotic nitrogen (the air's pressure is the datum's below
+it, water's depth is not counted): the rule waits for one.
 
 ## No longer holds
 

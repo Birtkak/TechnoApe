@@ -152,9 +152,15 @@ pub fn harms(pa: f64, mix: [f64; 4], breathing: bool) -> Vec<(Harm, Level)> {
     out
 }
 
-/// The clocks of the air's harms, by `Harm`: steps since each last cost a point (not saved).
+/// The clocks of the air's harms, by `Harm`: steps felt since each last cost a point, kept while it is away so a harm
+/// that comes and goes (a head bobbing at the water) costs no more than one that stays; and the air at the eye as last
+/// read (`seen`, Pa and mix) with the steps since (`age`): the server reads it once a second (not saved).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct AirClock(pub [u32; HARMS]);
+pub struct AirClock {
+    pub clocks: [u32; HARMS],
+    pub seen: (f64, [f64; 4]),
+    pub age: u32,
+}
 
 /// The breath (needs.md): 0 to MAX points like the other needs, and the steps since none last cost a point. It
 /// is the server's per player and not saved: a load starts it anew, as ADR 0079's buried count.
@@ -383,19 +389,18 @@ impl Vitals {
         hit && self.hurt(1, || c.death(name))
     }
 
-    /// One step of the air's harms (`harms`): each on its own clock a point every `HARD_S` or `DEADLY_S`, from the first
-    /// step it is felt, to its own death; a harm gone starts its clock again. True when that killed.
+    /// One step of the air's harms (`harms`): each on its own clock a point every `HARD_S` or `DEADLY_S` felt, the first
+    /// a whole period in, to its own death; a harm away keeps its count. True when that killed.
     pub fn breathe_air(&mut self, k: &mut AirClock, harms: &[(Harm, Level)], name: &str) -> bool {
         let mut died = false;
         for h in 0..HARMS {
-            let Some(&(harm, level)) = harms.iter().find(|x| x.0 as usize == h) else {
-                k.0[h] = 0;
-                continue;
-            };
-            let every = ((if level == Level::Deadly { DEADLY_S } else { HARD_S }) / phys::DT).round() as u32;
-            let hit = k.0[h] % every.max(1) == 0;
-            k.0[h] += 1;
-            died |= hit && self.hurt(1, || harm.death(name));
+            let Some(&(harm, level)) = harms.iter().find(|x| x.0 as usize == h) else { continue };
+            let every = (((if level == Level::Deadly { DEADLY_S } else { HARD_S }) / phys::DT).round() as u32).max(1);
+            k.clocks[h] += 1;
+            if k.clocks[h] >= every {
+                k.clocks[h] = 0;
+                died |= self.hurt(1, || harm.death(name));
+            }
         }
         died
     }
@@ -522,15 +527,22 @@ mod tests {
             }
             (n as f64 * phys::DT, v.dead.unwrap())
         };
-        // one deadly harm: a point a second from the first step, 20 points
+        // one deadly harm: a point a second, the first a second in, 20 points
         let (t, why) = steps(&[(Harm::Vacuum, Level::Deadly)]);
-        assert!((t - 19.0).abs() < 0.01 && why == "ape boiled in the vacuum", "{t} {why}");
+        assert!((t - (20.0 - phys::DT)).abs() < 0.01 && why == "ape boiled in the vacuum", "{t} {why}");
         // Mars's three: twice as fast and a bit, the last to land names the death
         let (t2, _) = steps(&harms(mars.pa, mars.mix, true));
         assert!(t2 < 10.0 && t2 > 8.0, "{t2}");
         // a hard harm alone takes 20 s a point
         let (t3, why3) = steps(&[(Harm::Co2, Level::Hard)]);
-        assert!((t3 - 19.0 * HARD_S).abs() < 0.01 && why3 == "ape choked on carbon dioxide", "{t3}");
+        assert!((t3 - (20.0 * HARD_S - phys::DT)).abs() < 0.01 && why3 == "ape choked on carbon dioxide", "{t3}");
+        // a hard harm that comes and goes every other step costs no more than one that stays: a point per 20 s felt
+        let (mut v, mut k) = (Vitals::default(), AirClock::default());
+        let co2 = [(Harm::Co2, Level::Hard)];
+        for s in 0..(4.0 * HARD_S / phys::DT) as usize {
+            v.breathe_air(&mut k, if s % 2 == 0 { &co2 } else { &[] }, "ape");
+        }
+        assert_eq!(v.health, MAX - 2, "two points in 40 s felt of 80");
     }
 
     #[test]

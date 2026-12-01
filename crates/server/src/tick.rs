@@ -1210,13 +1210,16 @@ fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, s
     // each its own harm, so they add up; the gases only while it breathes
     // shortcut: the body's whole air at rest there, not the near gas's cell (a room a fire burnt the oxygen out of
     // chokes the fire, not yet the ape)
-    let (pa, mix) = {
+    // (read once a second: the air at the eye barely changes in a step, and it costs the climate's look-ups)
+    if c.air.age % TICK_HZ as u32 == 0 {
         let at = world.block_at(eye);
         let (col, z) = (World::col(at), at.pos.z as f64 + 0.5);
         let mut g = world.ground();
         g.air = Some(engine::world::Air { sky: &world.sky, t: world.time, temp: None, humid: None });
-        (engine::liquid::Ground::air(&g, col, z).1, engine::liquid::Ground::gases(&g, col.body()).map_or([0.0; 4], |g| g.mix))
-    };
+        c.air.seen = (engine::liquid::Ground::air(&g, col, z).1, engine::liquid::Ground::gases(&g, col.body()).map_or([0.0; 4], |g| g.mix));
+    }
+    c.air.age += 1;
+    let (pa, mix) = c.air.seen;
     if c.vitals.breathe_air(&mut c.air, &vitals::harms(pa, mix, under.is_none()), name) {
         deaths.extend(c.vitals.dead.clone());
     }
