@@ -103,6 +103,14 @@ fn sky_colour(d: vec3f) -> vec3f {
     }
     let el = clamp(dot(d, normalize(-ctr)), 0.0, 1.0);
     c = c * mix(1.0, 0.8, el * air) + vec3f(0.55, 0.60, 0.62) * g.sky.w * pow(1.0 - el, 5.0) * 0.45;
+    // the scattered air (ADR 0340, gas2.z): the planet's air marched to its top, the hand-made sky above only under
+    // cloud (gas2.w the overcast's share, whose grey the scattering does not know)
+    let scattered = g.gas2.z > 0.0 && g.bodies[0].sea >= 0.0;
+    if (scattered) {
+        let b0 = g.bodies[0];
+        let a = atmo_ray(-b0.ctr.xyz, d, 1e9, s, g.sun_col.rgb / max(tint, vec3f(1e-3)), b0.r0 * exp(b0.sea * b0.lnq));
+        c = mix(a.light + g.sky.rgb * (1.0 - air), c, g.gas2.w);
+    }
     // a night in the air is never black: airglow and starlight, a faint blue, brighter towards the horizon,
     // on every night, so one with neither Sol nor Luna up is not black either (the developer's call on bug
     // 2026-11-11_17-47-11, ADR 0041); frame.rs `haze` takes its horizon value, so far ground fades into it
@@ -111,7 +119,7 @@ fn sky_colour(d: vec3f) -> vec3f {
     c += g.sun_col.rgb * tint * vec3f(1.0, 0.9, 0.75) * glow * g.sky.w;
     // a low sun reddens the sky around it
     let h = g.stars[1].w;
-    let low = (1.0 - smoothstep(0.0, 0.3, h)) * smoothstep(-0.15, 0.0, h) * air;
+    let low = (1.0 - smoothstep(0.0, 0.3, h)) * smoothstep(-0.15, 0.0, h) * air * select(1.0, g.gas2.w, scattered);
     c = mix(c, vec3f(0.95, 0.45, 0.15) * max(g.sky.w, 0.15), 0.75 * exp(-ang * 1.6) * low);
     // the disc is its own size, in the air too (its glare is the aureole round it, not a larger disc): drawn 2.3
     // times as wide in the air, it stood out round the moon in a total eclipse (bug 2026-11-25_19-53-55)

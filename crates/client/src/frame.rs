@@ -1362,7 +1362,18 @@ impl App {
         // the far bodies as points, the giant's disc (step 6a)
         let px = (self.fov() as f64).to_radians() / h() as f64;
         let held: Vec<bool> = (0..self.world.bodies.len()).map(|b| self.world.lazy[b].is_some() && !self.streamer.ready(b)).collect();
+        // the scattered air (ADR 0340): on over the planet's air while the camera is not under water or in lava, and
+        // the overcast's share, whose grey only the flat sky knows
+        let scatter = self.args.0.get("atmo").map_or(self.settings.on(S::Air), |v| v == "1") && b0.air && b0.sea.is_some() && fog == 0.0;
+        let atmo = [
+            [if scatter { b0.layer_r(b0.sea.unwrap()) as f32 } else { 0.0 }, grey, 0.0, 0.0],
+            {
+                let s = Vec3::new(0.65, 0.97 * 0.65, 0.9 * 0.65).lerp(Vec3::splat(0.65), 1.0 - air) * dust_sun;
+                [s.x, s.y, s.z, 0.0]
+            },
+        ];
         (g.far, g.gas, g.gas2) = far_lights(&self.world, self.world.to_inertial(p.pos), sky_c, px, &g.bodies, &frustum_planes(vp), field_scale(&self.args), &held);
+        (g.gas2[2], g.gas2[3]) = (scatter as u32 as f32, grey);
         gpu.take_textures();
         // the players' bodies in the traced scene (ADR 0119): this one's while playing, the roster's near, and
         // `bodies=n` more round the camera for a measure or a still; `proxy=0` none
@@ -1841,7 +1852,7 @@ impl App {
                 }
             }
             stamp(&mut enc, 3);
-            gi.record(&gpu.queue, &mut enc, vp, p.pos, cf, self.shot.is_some(), tune, cl, &mut |e, k| stamp(e, 4 + k));
+            gi.record(&gpu.queue, &mut enc, vp, p.pos, cf, self.shot.is_some(), tune, cl, atmo, &mut |e, k| stamp(e, 4 + k));
             if let Some(f) = vfog {
                 gi.fog_march(&gpu.queue, &mut enc, f, &gpu.bind);
             }

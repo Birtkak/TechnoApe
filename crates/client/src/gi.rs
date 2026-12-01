@@ -28,6 +28,9 @@ struct Post {
     /// The clouds' (ADR 0076, post.wgsl `Post`): the planet's centre and frame, the sun, its light, the sky's
     /// light, `Globals::cloud`; and the aurora's (frame.rs `aurora_post`).
     clouds: [[f32; 4]; 9],
+    /// The scattered air (ADR 0340, post.wgsl `atmo`): the sea radius (0: off) and the overcast's share; the sun
+    /// above the air.
+    atmo: [[f32; 4]; 2],
 }
 
 pub struct Gi {
@@ -172,7 +175,7 @@ impl Gi {
 
         let post = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("post"),
-            source: wgpu::ShaderSource::Wgsl(concat!(include_str!("post.wgsl"), include_str!("clouds.wgsl")).into()),
+            source: wgpu::ShaderSource::Wgsl(concat!(include_str!("post.wgsl"), include_str!("clouds.wgsl"), include_str!("atmo.wgsl")).into()),
         });
         let texture = |binding, visibility| wgpu::BindGroupLayoutEntry {
             binding,
@@ -504,7 +507,7 @@ impl Gi {
     /// After the terrain pass: trace, gather over frames, smooth. `cam` is the camera in frame `cf`'s
     /// coordinates; a change of frame or a jump drops the history. `still` averages without a limit.
     /// `stamp(enc, k)` writes the timer after the trace (0) and after `temporal` (1) (ADR 0025).
-    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
+    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], atmo: [[f32; 4]; 2], stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
         let p = (self.frame % 2) as usize;
         let (prev_vp, delta, reset) = match self.prev {
             Some((pvp, pcam, pcf)) if pcf == cf && (cam - pcam).length() < 20.0 => (pvp, (cam - pcam).as_vec3(), 0.0),
@@ -531,6 +534,7 @@ impl Gi {
                 air: tune.2,
                 amb: tune.3,
                 clouds,
+                atmo,
             };
             queue.write_buffer(u, 0, bytemuck::bytes_of(&post));
         }
@@ -704,6 +708,86 @@ mod tests {
         let _ = device.poll(wgpu::PollType::wait_indefinitely());
         let v = bytemuck::cast_slice::<u8, [f32; 4]>(&read.slice(..).get_mapped_range().unwrap()[..]).to_vec();
         Some(v)
+    }
+
+    /// atmo.wgsl's `atmo_ray` on the GPU per case (o and tmax, d, s and the sea radius): its light and what it lets
+    /// through; None on a PC without a Vulkan GPU.
+    fn atmo_on_gpu(cases: &[[[f32; 4]; 3]]) -> Option<Vec<[[f32; 4]; 2]>> {
+        let wgsl = format!(
+            "{}\n@group(0) @binding(0) var<storage, read> cases: array<array<vec4f, 3>>;\n@group(0) @binding(1) var<storage, read_write> outs: array<array<vec4f, 2>>;\n\
+             @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {{\n\
+             let c = cases[id.x];\n let a = atmo_ray(c[0].xyz, normalize(c[1].xyz), c[0].w, normalize(c[2].xyz), vec3f(0.65, 0.63, 0.585), c[2].w);\n\
+             outs[id.x] = array<vec4f, 2>(vec4f(a.light, 0.0), vec4f(a.trans, 0.0));\n}}",
+            include_str!("atmo.wgsl")
+        );
+        let mut idesc = wgpu::InstanceDescriptor::new_without_display_handle();
+        idesc.backends = wgpu::Backends::VULKAN;
+        let instance = wgpu::Instance::new(idesc);
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("skipped: no Vulkan GPU to run the air on");
+            return None;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(wgsl.into()) });
+        let pipe = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: None, layout: None, module: &module, entry_point: Some("main"), compilation_options: Default::default(), cache: None });
+        let input = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(cases), usage: wgpu::BufferUsages::STORAGE });
+        let size = (cases.len() * 32) as u64;
+        let out = device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+        let read = device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &pipe.get_bind_group_layout(0),
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: input.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: out.as_entire_binding() }],
+        });
+        let mut enc = device.create_command_encoder(&Default::default());
+        {
+            let mut cp = enc.begin_compute_pass(&Default::default());
+            cp.set_pipeline(&pipe);
+            cp.set_bind_group(0, &bind, &[]);
+            cp.dispatch_workgroups(cases.len() as u32, 1, 1);
+        }
+        enc.copy_buffer_to_buffer(&out, 0, &read, 0, size);
+        queue.submit([enc.finish()]);
+        read.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        let v = bytemuck::cast_slice::<u8, [[f32; 4]; 2]>(&read.slice(..).get_mapped_range().unwrap()[..]).to_vec();
+        Some(v)
+    }
+
+    /// The scattered air (ADR 0340) on the 4 km planet: a blue zenith at noon near the old sky's, a horizon lighter
+    /// than the zenith, far ground dimmer and bluer with distance, a red low sun, a lit rim round the planet from
+    /// orbit that thins upwards, and nothing at all for a ray that misses the air.
+    #[test]
+    fn the_air_scatters_as_air_does() {
+        let rg = 3911.0f32;
+        let v = |x: f32, y: f32, z: f32, w: f32| [x, y, z, w];
+        let sun = |el: f32| v(el.to_radians().cos(), 0.0, el.to_radians().sin(), rg);
+        let eye = v(0.0, 0.0, rg + 2.0, 1e9);
+        let ground = |dist: f32| [v(0.0, 0.0, rg + 40.0, dist), v(0.0, 1.0, 0.0, 0.0), sun(70.0)];
+        let far = v(0.0, -20000.0, 0.0, 1e9);
+        let cases = [
+            [eye, v(0.0, 0.0, 1.0, 0.0), sun(70.0)],          // 0 the zenith at noon
+            [eye, v(-1.0, 0.0, 0.02, 0.0), sun(70.0)],        // 1 the horizon at noon
+            ground(100.0),                                     // 2 ground 100 m away
+            ground(1000.0),                                    // 3 ground 1 km away
+            [eye, v(1.0, 0.0, 0.02, 0.0), sun(1.0)],          // 4 the horizon under a setting sun
+            [eye, v(1.0, 0.0, 0.02, 0.0), sun(70.0)],         // 5 the same at noon
+            [far, v(0.0, 20000.0, rg + 200.0, 0.0), sun(20.0)], // 6 from orbit, just over the limb
+            [far, v(0.0, 20000.0, rg + 1300.0, 0.0), sun(20.0)], // 7 high over it
+            [far, v(0.0, 20000.0, rg + 3000.0, 0.0), sun(20.0)], // 8 past the air
+        ];
+        let Some(o) = atmo_on_gpu(&cases) else { return };
+        let (l, t) = (|i: usize| glam::Vec3::from_slice(&o[i][0][..3]), |i: usize| glam::Vec3::from_slice(&o[i][1][..3]));
+        let zen = l(0);
+        assert!(zen.z > zen.y && zen.y > zen.x, "a blue zenith: {zen}");
+        assert!((zen - glam::Vec3::new(0.45, 0.65, 0.95)).abs().max_element() < 0.15, "the zenith near the old sky: {zen}");
+        assert!(l(1).element_sum() > zen.element_sum(), "a horizon lighter than the zenith: {} {zen}", l(1));
+        assert!(t(3).max_element() < t(2).min_element() && t(3).z < t(3).x, "far ground dimmer, its blue lost first: {} {}", t(2), t(3));
+        assert!(l(3).element_sum() > 2.0 * l(2).element_sum() && l(3).z > l(3).x, "more air light far, blue: {} {}", l(2), l(3));
+        assert!(t(2).min_element() > 0.9, "ground 100 m off barely touched: {}", t(2));
+        assert!(l(4).x > 1.3 * l(4).z && l(5).z > l(5).x, "a setting sun's sky red towards it, blue at noon: {} {}", l(4), l(5));
+        assert!(l(6).element_sum() > 2.0 * l(7).element_sum() && l(7).element_sum() > 0.01, "a rim thinning upwards: {} {}", l(6), l(7));
+        assert!(l(8) == glam::Vec3::ZERO && t(8) == glam::Vec3::ONE, "nothing past the air: {} {}", l(8), t(8));
     }
 
     const SNAP: &str = " let at = tx_grid_of(c.xyz, gr);\n let gs = tx_snap(at.g, u32(c.w), 16.0);\n \

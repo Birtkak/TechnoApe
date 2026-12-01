@@ -86,6 +86,9 @@ settings! {
     // the plants of planes (ADR 0091): how many, and how far before they shrink into the ground
     Vegetation "vegetation" "Vegetation" Kind::Choice(&["few", "normal", "many"]), 1.0;
     Stars "stars" "Stars and galaxy" Kind::Choice(OFF_ON), 1.0;
+    // the air (ADR 0340): scattered, the sun's light marched through it (a blue sky, far land sinking into its
+    // haze, a lit rim from orbit); flat, the hand-made sky and one fade colour (ADR 0030). `atmo=0|1` over it
+    Air "air" "Sky and air" Kind::Choice(&["flat", "scattered"]), 1.0;
     // off: the old flat sheet; simple: ripples and the sky in it, no rays of its own; traced: the bed seen
     // through it, the world in it, foam at the shore (ADR 0071)
     Water "water" "Water" Kind::Choice(&["off", "simple", "traced"]), 2.0;
@@ -314,7 +317,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
             Row::Group("Picture"), Set(S::RenderScale), Set(S::Sharpness), Set(S::Aa),
             Row::Group("Light and shadow"), Set(S::RayTracing), Set(S::Shadows), Set(S::Bounce), Set(S::Reflections), Set(S::Lamps), Set(S::Fog),
             Row::Group("World detail"), Set(S::Detail), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Vegetation),
-            Row::Group("Sky and effects"), Set(S::Clouds), Set(S::Rain), Set(S::Stars), Set(S::Particles),
+            Row::Group("Sky and effects"), Set(S::Air), Set(S::Clouds), Set(S::Rain), Set(S::Stars), Set(S::Particles),
         ],
         2 => vec![Set(S::Sensitivity), Set(S::ZoomSens), Set(S::InvertY), Set(S::ZoomMode), Set(S::SprintMode), Set(S::AutoJump), Set(S::AutoTool), Set(S::FlyTap)],
         3 => Settings::default().key_rows(""),

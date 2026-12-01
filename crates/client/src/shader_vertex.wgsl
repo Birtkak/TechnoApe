@@ -64,7 +64,8 @@ struct Globals {
     // the far bodies' points (step 6a, gpu.rs `Globals::far`): per body its colour times its brightness here
     far: array<vec4f, MAX_BODIES>,
     // the gas giant (gpu.rs `Globals::gas`): x its body (negative: none), y its bands' turn, z its disc's share,
-    // w its aurora's colatitude; gas2.x the aurora's brightness, gas2.y the world's body count (the sky's loops)
+    // w its aurora's colatitude; gas2.x the aurora's brightness, gas2.y the world's body count (the sky's loops),
+    // gas2.z 1 for the scattered air (ADR 0340, atmo.wgsl), gas2.w the overcast's share of the flat sky under it
     gas: vec4f,
     gas2: vec4f,
     // the wind seas (ADR 0255, gpu.rs `Globals::waves`), by body: x its gravity, y its cells a face edge, z the

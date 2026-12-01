@@ -1381,7 +1381,8 @@ impl Gpu {
                 include_str!("shader_water.wgsl"),
                 include_str!("shader_sky_fx.wgsl"),
                 include_str!("shader_models.wgsl"),
-                include_str!("clouds.wgsl")
+                include_str!("clouds.wgsl"),
+                include_str!("atmo.wgsl")
             ), a.get("refl_share", 2u32), feats.contains(wgpu::Features::SUBGROUP)).into()),
         });
         let storage = |b| wgpu::BindGroupLayoutEntry {
