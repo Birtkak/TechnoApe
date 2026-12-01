@@ -7029,3 +7029,88 @@ fn a_players_charts_are_kept_beside_the_save_and_sent_on_join() {
     assert!(drain(&a.0).contains(&ToClient::Charts(vec![1, 2, 3])), "its own charts back");
     assert!(!drain(&b.0).iter().any(|m| matches!(m, ToClient::Charts(_))), "another name has none");
 }
+
+/// The water on a block in the sea in bugs/2026-11-30_18-37-16's save (and 18-32-47's): what the columns there hold, and
+/// whether it runs off. `cargo test -p server --profile play --lib probe_bug_water -- --ignored --nocapture` with the
+/// map in saves/bakes.
+#[test]
+#[ignore]
+fn probe_bug_water() {
+    let dir = std::env::var("BUG").unwrap_or("../../bugs/2026-11-30_18-37-16".into());
+    let (f, i, j) = (4u8, 6826, 11779);
+    let (f, i, j) = (std::env::var("F").map_or(f, |v| v.parse().unwrap()), std::env::var("I").map_or(i, |v| v.parse().unwrap()), std::env::var("J").map_or(j, |v| v.parse().unwrap()));
+    let bytes = std::fs::read(format!("{dir}/world.sav")).unwrap();
+    let mut s = Server::from_save(Save::from_bytes(&bytes).unwrap(), channel().1);
+    let show = |s: &Server, t: &str| {
+        for dj in -2..=2 {
+            for di in -2..=2 {
+                let c = engine::liquid::Col::new(0, f, i + di, j + dj);
+                if let Some(ns) = s.world.water.column(c) {
+                    let v: Vec<_> = ns.filter(|n| n.water > 0).map(|n| (n.floor, n.ceil, n.water, n.kind)).collect();
+                    if !v.is_empty() {
+                        println!("{t} ({di},{dj}): {v:?}");
+                    }
+                }
+            }
+        }
+    };
+    show(&s, "load");
+    if let Ok(r) = std::env::var("SCAN") {
+        // thin water standing over a lower neighbour, within r columns, now and after 10 s of ticks
+        let r: i32 = r.parse().unwrap();
+        let scan = |s: &Server, t: &str| {
+            let mut n = 0;
+            for dj in -r..=r {
+                for di in -r..=r {
+                    let c = engine::liquid::Col::new(0, f, i + di, j + dj);
+                    let Some(ns) = s.world.water.column(c) else { continue };
+                    for x in ns.filter(|x| x.water > 0 && x.water < 2 * engine::liquid::MIN) {
+                        let low = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(a, b)| s.world.water.column(engine::liquid::Col::new(0, f, i + di + a, j + dj + b)).is_some_and(|mut m| m.any(|y| y.floor < x.floor && y.surface() < x.floor as i64 * U)));
+                        if low {
+                            n += 1;
+                            if n <= 12 {
+                                println!("{t} film ({di},{dj}) floor {} water {}", x.floor, x.water);
+                            }
+                        }
+                    }
+                }
+            }
+            println!("{t}: {n} films over an edge");
+        };
+        scan(&s, "load");
+        for _ in 0..200 {
+            s.tick();
+        }
+        scan(&s, "10 s");
+        return;
+    }
+    for _ in 0..200 {
+        s.tick();
+    }
+    show(&s, "10 s");
+    // dug out, the sea settled, and set back block by block as a player places them (WAIT ticks apart)
+    let wait: usize = std::env::var("WAIT").map_or(4, |v| v.parse().unwrap());
+    let b = |z: i32| Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z) };
+    let (m6, m7) = (s.world.block(b(3006)), s.world.block(b(3007)));
+    println!("pillar blocks {m6} {m7}");
+    for z in [3007, 3006] {
+        s.world.set_block(b(z), 0);
+        s.world.regap(b(z));
+    }
+    for _ in 0..400 {
+        s.tick();
+    }
+    show(&s, "dug");
+    for (z, m) in [(3006, m6), (3007, m7)] {
+        s.world.set_block(b(z), m);
+        s.world.regap(b(z));
+        for _ in 0..wait {
+            s.tick();
+        }
+    }
+    show(&s, "placed");
+    for _ in 0..200 {
+        s.tick();
+    }
+    show(&s, "placed 10 s");
+}

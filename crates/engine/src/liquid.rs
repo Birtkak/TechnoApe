@@ -2402,6 +2402,8 @@ impl Liquids {
             }
             let first = outs.len();
             let mut total = 0i64;
+            // the links over an edge: the neighbour's surface under this floor, so what goes over falls (`drip`)
+            let mut edges = 0u8;
             for l in &n.links {
                 let b = &nodes[l.to as usize];
                 let (lo, hi) = window(n, b);
@@ -2409,6 +2411,9 @@ impl Liquids {
                 let area = (sa.min(hi) - lo.max(n.bottom())).clamp(0, ACAP);
                 let mut v = l.v as i64;
                 let hb = if area > 0 && spreads(n, b) { carry(nodes, cols, &dens, most, n, b) } else { None };
+                if hb.is_some() && b.surface() < n.floor as i64 * U {
+                    edges |= 1 << (outs.len() - first);
+                }
                 if let Some(hb) = hb {
                     // the tide's force: the potential's slope between the two (ADR 0236 stage 2)
                     let mut dh = ha - hb.max(lo) - (n.eta - b.eta) as i64;
@@ -2463,6 +2468,18 @@ impl Liquids {
                 }
                 outs.push((v as i32, (flow >> VF) as i32, (flow & ((1 << VF) - 1)) as i32));
                 total += flow >> VF;
+            }
+            // a film of water too thin to hold together over an edge drips off it at once, shared over the edges
+            // (bugs/2026-11-30_18-37-16, 18-32-47): the thin sheet's friction let it out ever slower, so it stood on
+            // a block for good, awake, its links drawn as falls
+            if edges != 0 && visc == 1 && wa < 2 * MIN && n.ceil == OPEN {
+                let k = edges.count_ones() as i64;
+                let mut left = wa;
+                for (j, o) in outs[first..].iter_mut().enumerate() {
+                    let share = if edges & (1 << j) != 0 { let s = wa / k + (left - wa / k * k > 0) as i64; left -= s; s } else { 0 };
+                    *o = (if share > 0 { o.0.max(VSTOP as i32 + 1) } else { 0 }, share as i32, 0);
+                }
+                total = wa;
             }
             // never more out than there is
             if total > wa {
@@ -3227,6 +3244,8 @@ pub mod test_ground {
         pub tide: Vec<i64>,
         /// `Ground::g`, every column's.
         pub g: f64,
+        /// `Ground::real_water`, every column's (false: the old rule, a displaced block's water booked to the sea).
+        pub real: bool,
         /// `Ground::heat`, everywhere, C.
         pub heat: f32,
         /// `Ground::air` (C, Pa), everywhere.
@@ -3241,7 +3260,7 @@ pub mod test_ground {
 
     impl Box3 {
         pub fn new(nx: i32, ny: i32, nz: i32) -> Box3 {
-            Box3 { nx, ny, nz, solid: vec![false; (nx * ny * nz) as usize], sea: None, epoch: 0, tide: Vec::new(), g: EARTH_G, heat: AMBIENT, air: (AMBIENT as f64, phases::ATM), humid: None, ice: Vec::new(), asked: Default::default() }
+            Box3 { nx, ny, nz, solid: vec![false; (nx * ny * nz) as usize], sea: None, epoch: 0, tide: Vec::new(), g: EARTH_G, real: false, heat: AMBIENT, air: (AMBIENT as f64, phases::ATM), humid: None, ice: Vec::new(), asked: Default::default() }
         }
         /// Generation fills every column to `level` units over the terrain as it is now.
         pub fn with_sea(&mut self, level: i64) {
@@ -3269,6 +3288,9 @@ pub mod test_ground {
     impl Ground for Box3 {
         fn g(&self, _body: u8) -> f64 {
             self.g
+        }
+        fn real_water(&self, _c: Col) -> bool {
+            self.real
         }
         fn heat(&self, _c: Col, _z: f64) -> f32 {
             self.heat
@@ -3625,6 +3647,38 @@ mod tests {
         assert!(up <= 6 * 2 * MIN, "{up} units left on the ledge: more than a film");
     }
 
+    /// Blocks set into the sea, one on another up out of it, push their water up; it runs off the top at once and
+    /// no film stays on it (bugs/2026-11-30_18-37-16 "this water should instantly drop back down"; 18-32-47: blocks
+    /// placed fast in the water left sheets standing on them).
+    #[test]
+    fn water_pushed_up_onto_a_block_runs_off_it() {
+        // the report's: the sea 7/8 of a block over its floor, a pillar two blocks high (one tall, five too)
+        for (high, wait, pull) in [(2, 3, EARTH_G), (2, 0, EARTH_G), (2, 40, EARTH_G), (1, 3, EARTH_G), (5, 3, EARTH_G), (2, 4, 4.9), (2, 4, 2.0), (2, 4, 19.6)] {
+            let mut g = Box3::new(12, 12, 10);
+            (g.g, g.real) = (pull, true);
+            g.fill(0..12, 0..12, 0..2, true);
+            g.with_sea(2 * U + 7 * U / 8);
+            let mut w = Liquids::default();
+            for z in 2..2 + high {
+                g.set(5, 5, z, true);
+                w.regap(&g, col(5, 5));
+                for _ in 0..wait {
+                    w.step(&g);
+                }
+            }
+            // a second under Earth's pull, longer under a weaker one (a fall's speed goes as its root)
+            for _ in 0..(60.0 * (EARTH_G / pull).sqrt()).ceil() as usize {
+                w.step(&g);
+            }
+            let top: Vec<_> = w.column(col(5, 5)).unwrap().map(|n| (n.floor, n.water)).collect();
+            assert_eq!(top, vec![(2 + high, 0)], "a pillar {high} high, {wait} steps between blocks, g {pull}: its top is dry");
+            for _ in 0..180 {
+                w.step(&g);
+            }
+            assert_eq!(w.awake(), 0, "and the water sleeps");
+        }
+    }
+
     /// A drop of water on a wide floor spreads into a puddle and stops: it does not crawl on as a film.
     #[test]
     fn a_puddle_stops_spreading() {
@@ -3745,7 +3799,9 @@ mod tests {
             w.step(&g);
         }
         assert_eq!(w.total(), t);
-        assert!(tank(&w) < 25 * MIN, "{} units left in the tank", tank(&w));
+        // (a film under 2 MIN a column may stay: the floor by the hole drips dry, and a film that thin does not
+        // spread onto dry floor, `spreads`)
+        assert!(tank(&w) < 25 * 2 * MIN, "{} units left in the tank", tank(&w));
     }
 
     /// A channel dug from the sea fills to sea level; the sea far away stays generated and untouched.
@@ -4076,6 +4132,7 @@ mod tests {
     /// Water alone steps to the bit as it did before fluids lay in layers (liquids.md step 4): the `deterministic`
     /// run's every column and gap after every step, hashed, against the number the build before layers made: the
     /// same trace run on commit cddfd4f2's engine (the parent of layers) printed this hash and ledger, seen equal.
+    /// Re-pinned when films began to drip off edges (bugs/2026-11-30_18-37-16): the ledger the same, the trace not.
     #[test]
     fn water_alone_steps_to_the_bit_as_before_layers() {
         let mut g = Box3::new(30, 30, 6);
@@ -4098,7 +4155,7 @@ mod tests {
                 gaps.iter().for_each(|&(f, t, u)| [f as i64, t as i64, u].into_iter().for_each(&mut eat));
             }
         }
-        assert_eq!((h, w.counted()), (12127160028250922625, 164620), "the trace's hash and the ledger");
+        assert_eq!((h, w.counted()), (4826152611789252108, 164620), "the trace's hash and the ledger");
     }
 
     const LAVA: u8 = 1;
