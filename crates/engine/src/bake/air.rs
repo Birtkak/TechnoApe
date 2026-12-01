@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 pub const LAYERS: usize = 4;
 /// grams of water in one unit (1/4096 of a 1 m block)
-const G_PER_UNIT: f64 = 1.0e6 / 4096.0;
+pub const G_PER_UNIT: f64 = 1.0e6 / 4096.0;
 pub const DAY: f64 = crate::sky::DAY;
 /// kg of fine dust in one unit of `dirt` (ADR 0339): a cell holds at most `CELL_MAX` units, 2.7e8 kg, so 1e10 kg
 /// spread over a 4 km planet's 27,648 upper cells is some 3.6e5 a cell, a thousandth of what one can hold; a kilogram

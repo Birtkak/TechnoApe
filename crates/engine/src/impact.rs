@@ -797,10 +797,6 @@ mod flight_tests {
 mod tests {
     use super::*;
 
-    /// ADR 0345: one law for every strike. The playtest's into stone is held by the stone's strength (Collins's gravity
-    /// law alone gave it 30 m); into dirt it is wider; the destroyer's is held by gravity, its ground's strength all
-    /// but beside the point; and the contact's outcome follows: a slow rock rests, a faster one crushes a pit, a fast
-    /// one craters.
     /// ADR 0346: a plume's reach follows its speed on its body. A slow rock's dust stays near; a fast one's reaches
     /// further; the destroyer's leaves past escape speed and darkens the whole sky. Every split keeps all the mass.
     #[test]
@@ -823,6 +819,10 @@ mod tests {
         assert!((thrown(10.0, g, r) / (100.0 / g) - 1.0).abs() < 1e-3);
     }
 
+    /// ADR 0345: one law for every strike. The playtest's into stone is held by the stone's strength (Collins's gravity
+    /// law alone gave it 30 m); into dirt it is wider; the destroyer's is held by gravity, its ground's strength all
+    /// but beside the point; and the contact's outcome follows: a slow rock rests, a faster one crushes a pit, a fast
+    /// one craters.
     #[test]
     fn one_law_sizes_every_crater_from_a_dent_to_a_scar() {
         let g = 19.6;

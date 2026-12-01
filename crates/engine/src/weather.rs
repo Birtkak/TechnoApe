@@ -241,6 +241,9 @@ pub struct Weather {
     tau: Vec<f32>,
     /// Dust and vapour to loft (`loft_dust`, `loft_vapour`): laid into the grid when it is next handed to its worker.
     lofts: Vec<(Loft, DVec3, f64, f64)>,
+    /// What the lofts' whole units left over, dust's and vapour's, in units: carried into the next (ADR 0346: a plume
+    /// lofted in 6 parts lost or gained up to 3 units a kind, all of a small one).
+    carry: [f64; 2],
     /// Water units lofted from outside the grid (`loft_vapour`): `ledger` leaves them out, so it never changes.
     pub lofted: i128,
 }
@@ -284,7 +287,7 @@ impl Weather {
         let land = (0..a.n).map(|c| a.area[c] as f64 * (1.0 - a.water[c] as f64).max(0.0)).collect();
         let ledger = view.ledger;
         let (snow, has, humid, tau) = (snow_mm(&a), has(&a), humid(&a), tau(&a));
-        Ok(Weather { landing: Land::Due, landed: Vec::new(), grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, land, split: Vec::new(), ledger, snow, has, humid, heat: 0.0, greenhouse: 0.0, tau, lofts: Vec::new(), lofted: 0 })
+        Ok(Weather { landing: Land::Due, landed: Vec::new(), grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, land, split: Vec::new(), ledger, snow, has, humid, heat: 0.0, greenhouse: 0.0, tau, lofts: Vec::new(), carry: [0.0; 2], lofted: 0 })
     }
 
     /// The water cycle on `map` (ADR 0236 stage 3, `world::WATER_CYCLE`): the coarse land under the air, at the bake's rest
@@ -405,13 +408,17 @@ impl Weather {
     /// (`Air::tau`), moves with the wind and is washed down by the rain. Laid when the grid is next handed to its
     /// worker; seen at the landing after.
     pub fn loft_dust(&mut self, at: DVec3, kg: f64, reach_m: f64) {
-        self.lofts.push((Loft::Dust, at, kg, reach_m));
+        if kg > 0.0 {
+            self.lofts.push((Loft::Dust, at, kg, reach_m));
+        }
     }
 
     /// As `loft_dust` for `kg` of water vapour (an impact's steam): it makes cloud and rain by the grid's own rules. It
     /// is water from outside the grid, counted in `lofted`.
     pub fn loft_vapour(&mut self, at: DVec3, kg: f64, reach_m: f64) {
-        self.lofts.push((Loft::Vapour, at, kg, reach_m));
+        if kg > 0.0 {
+            self.lofts.push((Loft::Vapour, at, kg, reach_m));
+        }
     }
 
     /// The air's ledger now, less what it handed to the reaches (constant with those units added back).
@@ -534,6 +541,15 @@ impl Weather {
         let Some(Job::Idle(mut sim)) = job.take() else { unreachable!("idle by now") };
         let air = &mut sim.air;
         for (what, at, kg, reach) in self.lofts.drain(..) {
+            // (in whole units, what they leave carried into the next)
+            let (k, unit) = match what {
+                Loft::Dust => (0, crate::bake::air::KG_PER_DIRT),
+                Loft::Vapour => (1, crate::bake::air::G_PER_UNIT / 1000.0),
+            };
+            let units = kg / unit + self.carry[k];
+            let whole = units.round();
+            self.carry[k] = units - whole;
+            let kg = whole * unit;
             match what {
                 Loft::Dust => {
                     air.loft_dirt(at, kg, reach);
@@ -711,6 +727,21 @@ mod tests {
         assert!(wet.lofted > 0, "the steam was laid");
         let more = fallen(&wet) - fallen(&dry);
         assert!(more > wet.lofted / 10, "{more} of {} units lofted came out as cloud or rain", wet.lofted);
+    }
+
+    /// (ADR 0346, the review) a plume lofted in parts each under half a unit keeps its mass: what a part's whole units
+    /// leave is carried into the next, not rounded away.
+    #[test]
+    fn a_plume_lofted_in_small_parts_keeps_its_mass() {
+        let mut w = Weather::new(&climate(), None, crate::sky::YEAR).unwrap();
+        let unit = crate::bake::air::G_PER_UNIT / 1000.0;
+        for _ in 0..6 {
+            w.loft_vapour(DVec3::X, 0.4 * unit, 150.0);
+        }
+        for tick in 0..200u64 {
+            w.tick(tick, tick as f64);
+        }
+        assert_eq!(w.lofted, 2, "2.4 units lofted in six parts");
     }
 
     /// The runoff's cost on Terra (W5): the split built once, and a landing's hand-over against a landing
