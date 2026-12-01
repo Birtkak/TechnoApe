@@ -374,3 +374,106 @@ fn an_ape_dies_of_air_burnt_too_far() {
     assert!(why.ends_with("suffocated in thin air") || why.ends_with("choked on carbon dioxide"), "{why}");
     assert!(drain(&links[0]).iter().any(|m| matches!(m, ToClient::Chat(l) if l.contains(&why))), "told");
 }
+
+/// ADR 0335: an ape shut in a stone room with a log burning breathes the room's own air: the fire takes its oxygen and
+/// gives back CO2 and smoke, and the ape dies of that air, not of the fire, while the same ape in the open lives.
+#[test]
+fn an_ape_shut_in_with_a_fire_dies_of_the_rooms_air() {
+    let (mut s, links, at, _) = at_crucible(1);
+    let cell = |di: i32, dj: i32, dz: i32| Block { pos: at.pos + IVec3::new(di, dj, dz), ..at };
+    // a room 3 x 3 x 3 inside, stone round it
+    for di in -2i32..=2 {
+        for dj in -2i32..=2 {
+            for dz in -1..=3 {
+                let inside = di.abs() <= 1 && dj.abs() <= 1 && (0..=2).contains(&dz);
+                s.world.set_block(cell(di, dj, dz), if inside { AIR } else { BLOCKS.id("stone") });
+            }
+            s.world.regap(cell(di, dj, 0));
+        }
+    }
+    let up = phys::up(&s.world, s.world.block_centre(cell(-1, -1, 0)));
+    let feet = s.world.block_centre(cell(-1, -1, 0)) - up * 0.45;
+    links[0].send(ToServer::Move { pos: feet.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links[0].send(ToServer::Input(Input::default()));
+    s.clients[0].vitals.hunger = vitals::MAX as f64;
+    s.tick();
+    s.world.set_block(cell(1, 1, 0), BLOCKS.id("log"));
+    let (seed, tick) = (s.seed, s.tick);
+    s.burning.light(&mut s.world, cell(1, 1, 0), seed, tick);
+    let t0 = s.tick;
+    while s.clients[0].vitals.dead.is_none() {
+        s.tick();
+        s.clients[0].vitals.hunger = vitals::MAX as f64;
+        assert!(s.tick - t0 < 180 * TICK_HZ as u64, "dead within 3 minutes: {} health, {:?}", s.clients[0].vitals.health, s.clients[0].air.seen);
+    }
+    let why = s.clients[0].vitals.dead.clone().unwrap();
+    assert!(["suffocated in thin air", "choked on carbon dioxide", "choked on smoke"].iter().any(|w| why.ends_with(w)), "{why}");
+    eprintln!("{why} after {:.0} s: the air last read {:?}", (s.tick - t0) as f64 / TICK_HZ, s.clients[0].air.seen);
+    assert!(s.gas.closes(), "the gas's ledger");
+}
+
+/// ADR 0335: under a liquid its weight over the eye presses on the ape: at the bottom of a 10 m shaft of water the
+/// pressure read is the air's and some 8 m of water's.
+#[test]
+fn the_water_over_a_divers_eye_presses_on_it() {
+    let (mut s, links, at, _) = at_crucible(1);
+    let cell = |dz: i32| Block { pos: at.pos + IVec3::new(0, 0, dz), ..at };
+    for dz in -10..=0 {
+        s.world.set_block(cell(dz), AIR);
+    }
+    s.world.regap(cell(0));
+    {
+        let engine::world::World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        assert!(water.pour(&g, World::col(cell(0)), cell(-10).pos.z, 10 * U));
+    }
+    let up = phys::up(&s.world, s.world.block_centre(cell(-10)));
+    let feet = s.world.block_centre(cell(-10)) - up * 0.45;
+    links[0].send(ToServer::Move { pos: feet.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links[0].send(ToServer::Input(Input::default()));
+    wait(&mut s, 2.0);
+    let g = engine::liquid::Ground::g(&s.world.ground(), at.body);
+    let (pa, _, _) = s.clients[0].air.seen;
+    assert!(pa > 101325.0 * 0.95 + 1000.0 * g * 7.0 && pa < 101325.0 * 1.05 + 1000.0 * g * 9.5, "{pa} Pa at the bottom");
+}
+
+/// ADR 0335: a meteorite into limestone drives its CO2 off into the near gas and, for good, into the planet's whole air.
+#[test]
+fn a_meteorite_into_limestone_adds_its_co2_to_the_planets_air() {
+    let (mut s, links) = server_with(1);
+    let (pole, top) = on_land(&s);
+    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    for (di, dj, dz) in (-3..=3).flat_map(|i| (-3..=3).flat_map(move |j| (1..=6).map(move |k| (i, j, k)))) {
+        s.world.set_block(Block { pos: top.pos + IVec3::new(di, dj, -dz), ..top }, BLOCKS.id("limestone"));
+    }
+    let hit = Block { pos: top.pos - IVec3::Z * 3, ..top };
+    let before = s.atmos_mut(0).unwrap().change[engine::gas::CO2];
+    let d = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
+    let mut changed = Vec::new();
+    // (a 20 km/s strike: the slow default one shocks the ground far under what drives CO2 off)
+    s.meteor_strike(hit, -d, &engine::impact::Strike { size: 2.0, speed: 20_000.0, angle: 90.0 }, &mut changed);
+    s.tick();
+    let added = s.atmos[0].unwrap().change[engine::gas::CO2] - before;
+    let made = s.gas.made[engine::gas::CO2] as f64 / engine::gas::MU_PER_KG as f64;
+    assert!(added > 1.0 && (added - made).abs() < 1e-3 * added, "{added} kg into the planet's air, {made} into the near gas");
+}
+
+/// The review of ADR 0335: a log burning under the open sky beside a player gives its CO2 and smoke to cells that
+/// blow away and go back to rest: the near gas stays the size of the fire's warm plume (about 5,000 cells with or
+/// without its products, measured 2026-12-01), far under its cap, and does not keep growing.
+#[test]
+fn a_fire_in_the_open_keeps_the_near_gas_small() {
+    let (mut s, _links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("log"));
+    let (seed, tick) = (s.seed, s.tick);
+    s.burning.light(&mut s.world, at, seed, tick);
+    let mut most = 0;
+    for _ in 0..180 * TICK_HZ as usize {
+        s.tick();
+        most = most.max(s.gas.len());
+    }
+    eprintln!("the near gas held at most {most} cells over three minutes of an open fire");
+    assert!(most < engine::gas::MAX_CELLS / 3, "{most} cells");
+}
