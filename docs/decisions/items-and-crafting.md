@@ -407,6 +407,54 @@ Replaces: 0115's pose constants in `models.rs` and `SWING_S`/`models::swing`.
   nuggets and rubble smelt but the ore ledger never held that metal; one rubble gives one ingot (a crusher later should
   give more); the copper hammer head has no use; the air's heat is not the biome's.
 
+### A mould a shape; the bloomery drawn [0323, 2026-12-01]
+The developer's call: one clay mould a shape replaces the one clay mould and the cast chosen in the window. The
+mould in the Mould slot is the shape; the metal in an In slot picks that mould's row (copper or bronze). Seven moulds;
+clay laid out as the shape makes the raw one (`raw pick head mould`, ...), fired in a furnace's In (a `[[melt]]`,
+500 C, 15 s: a campfire will do) into the mould, which weighs 1 kg. The patterns: by hand `hoe head mould` `["CC"]`, `shovel head mould` `["C", "C"]`, `knife blade
+mould` `["C ", " C"]`, `axe head mould` `["CC", "C "]`, `hammer head mould` `["CC", "CC"]`; at a workbench `saw blade
+mould` `["CCC"]`, `pick head mould` `["CCC", "C C"]`. They last forever, as before. The developer's call: the cast heads and blades stack 1, so a cast fills the Out slot
+and the crucible casts one and stops until it is taken. A `[[cast]]` row has no `shape`;
+two casts of one mould and input are refused. The window shows under the heat what the mould casts ("Casts copper
+pick head: 2 copper ingot"), "Put in a mould" when ingots wait without one; the cast row of buttons, the act
+`cast:<name>` and the bot's `cast` are gone. `Furnace.choice` and `ToServer::Choose` stay unread, so saves and the
+wire keep their layout. `clay mould` is in `items::DELETED`: an old save's moulds load as empty slots (2 clay each).
+The bloomery gets its model (`data/models/bloomery.toml`, `tools/paint_clutter.py`): a clay shaft in three courses, the charcoal glowing in its throat, a tapping arch glowing on the front, a tuyere in its side; its
+`working` state plays fire, smoke, the furnace's sound and a light while it burns. The crucible's model redrawn: a
+round pot in six courses (foot, belly, shoulder, neck, flared rim), molten copper in its mouth, two lugs, a pouring
+lip and a blowpipe slanting into its foot. Each mould,
+raw and fired, has a model, a clay slab hollowed to its head. The bloomery is 1.5 blocks tall (the developer's call;
+shortcut: the top half stands in the cell over it, which stays free). The campfire is well filled: nine big stones of
+several sizes, smaller ones piled on them out of line, two logs across the embers and five leaning in at their own
+leans.
+The developer's call: a model's painting has no size limit (was 128 px a side, ADR 0081), for big models (a drill of
+5 x 5 x 5 blocks). A painted box is at most `models::MAX_BOX_PX` 255 px a side (its pixel grid is a `Quad`'s u8
+corner); the client draws a box over 63 px (`vs_model`'s 6-bit corner) as tiles of `models::TILE` 63 px, each with
+its own frame. `MAX_BOXES` 64 a model stands.
+Replaces: 0141's clay mould (2 clay side by side) and its cast chosen in the window; 0142's casts offered by shape.
+
+### The crucible goes in the campfire [0324, 2026-12-01]
+The developer's call ("more like Vintage Story"): the crucible is no longer a furnace block of its own. Five clay at a
+workbench (`["C C", "CCC"]`) make a `raw crucible` (stack 4, its own model in wet clay), fired in a fire's In (a
+`[[melt]]`, 500 C, 30 s) into the `crucible`: the block's item, carried or placed; placed it only stands (no
+`window`, no `[[furnace]]` row; its model is the empty pot, without the blowpipe and the molten copper). A furnace
+has a sixth slot, `furnace::CRUCIBLE`; a `[[furnace]]` row names the crucible it takes and the top it then holds to
+(`crucible = ["crucible", 1100]`, the campfire alone: the fire banked round the pot). A `[[melt]]` with `crucible =
+true` (the copper, tin and bronze melts) and every `[[cast]]` is worked only with a crucible in that slot, and then
+nothing else is (no meat cooks in the pot, no log chars). The window: the campfire shows In, Fuel, Out and the
+Crucible slot under Out; a crucible in it opens the second In and the Mould slot under it; the bloomery shows In,
+Fuel and Out (iron needs no crucible). The recipe viewer files the crucible's works under one tab, "Crucible in a
+campfire, to 1100 C", the crucible and the campfire its stations. Saves: a furnace's five slots load as six (the
+crucible's empty); a crucible block placed before it is no furnace now: the server lays what it held beside it as
+a pile, as for any furnace whose block is gone. The bloomery's casts and copper are gone (it
+had them by heat alone). Shortcut: the campfire's model does not show a crucible in it; it should, when furnaces
+send their slots to every client near (today only to an open window). A slot that holds something always shows (the
+second In and the Mould with no crucible, from a save before this or the crucible taken out), so nothing is out of
+reach; a furnace that takes no crucible refuses one in its slot (`furnace::fits` is given the crucible it takes).
+Shortcut: the crucible, no longer made at the grid, weighs its block's cell by density (2600 kg) and the raw crucible
+its five clay, so a firing books the difference as the fire's; a `mass` for the crucible when weights matter.
+Replaces: 0141's crucible as a furnace block (eight clay at a workbench, its own window and 1100 C fire).
+
 ### The cooking fire [0251, 2026-11-27]
 - The developer's call (2026-11-27): a ring of stones round a few sticks, made by hand, a placed block, flames and
   smoke while it burns. Block `campfire` (id 248): two loose stones and two sticks crossed in the 2 x 2 grid; its
@@ -744,3 +792,5 @@ and hard ore keep 16 (bugs/2026-11-30_20-03-54).
 - 0140's crafting grid and viewer drawn inside the one inventory screen, the viewer under the hotbar at 11 x 2: replaced
   by 0143.
 - 0141's four-slot furnace and cast row of copper only: amended by 0142 (five slots, casts by shape).
+- 0141's one clay mould (2 clay side by side) and the cast chosen in the window, 0142's casts offered once a shape:
+  a mould a shape, the mould the cast (0323).

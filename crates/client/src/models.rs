@@ -100,8 +100,18 @@ impl Loaded {
         let mut boxes = Vec::new();
         for (i, p) in model.parts.iter().enumerate() {
             for b in p.boxes.iter().filter(|_| paint.is_some()) {
-                quads.push(b.pixel_quads(paint.unwrap()).iter().map(|(q, c)| pack(q, *c)).collect());
-                boxes.push((i, b.frame()));
+                // a box over `TILE` px a side drawn in tiles of it, each moved to its place (ADR 0323): the quad's
+                // corner has 6 bits
+                let mut tiles: std::collections::BTreeMap<[u8; 3], Vec<[u32; 4]>> = Default::default();
+                for (q, c) in b.pixel_quads(paint.unwrap()) {
+                    let t = q.at.map(|v| v / engine::models::TILE as u8);
+                    let at = [0, 1, 2].map(|a| q.at[a] - t[a] * engine::models::TILE as u8);
+                    tiles.entry(t).or_default().push(pack(&engine::models::Quad { at, ..q }, c));
+                }
+                for (t, qs) in tiles {
+                    quads.push(qs);
+                    boxes.push((i, b.frame() * Mat4::from_translation(Vec3::from(t.map(|v| (v as u32 * engine::models::TILE) as f32)))));
+                }
             }
         }
         // the corners of every quad's cell at rest
