@@ -123,6 +123,8 @@ impl Server {
             crops: BTreeSet::new(),
             fires_changed: Vec::new(),
             pots: BTreeSet::new(),
+            atmos: Vec::new(),
+            sea_m3: Vec::new(),
             heats: BTreeMap::new(),
             gas: Default::default(),
             gas_sources: Vec::new(),
@@ -143,6 +145,12 @@ impl Server {
     /// met. A file this build cannot read is refused on stderr and the herds start from the seed. The players'
     /// charts (`<save>.charts`) are read here too, the same way: none, or unreadable, is no player's.
     pub fn read_herds(&mut self, save: &Path) {
+        if let Ok(b) = std::fs::read(save.with_extension("atmos")) {
+            match postcard::from_bytes(&b) {
+                Ok(a) => self.atmos = a,
+                Err(e) => eprintln!("[technoape-server] {}: {e}", save.with_extension("atmos").display()),
+            }
+        }
         if let Ok(b) = std::fs::read(save.with_extension("charts")) {
             match postcard::from_bytes(&b) {
                 Ok(c) => self.charts = c,
@@ -156,17 +164,18 @@ impl Server {
         }
     }
 
-    /// Writes the herds and the players' charts (`charts`, postcard) beside the save at `path`, each through a
+    /// Writes the herds, the players' charts (`charts`, postcard) and the bodies' air (`atmos`, postcard) beside the save at `path`, each through a
     /// temporary file synced as the save's is.
-    pub(super) fn write_herds((herds, charts): &(Vec<u8>, Vec<u8>), path: &Path) -> std::io::Result<()> {
+    pub(super) fn write_herds((herds, charts, atmos): &(Vec<u8>, Vec<u8>, Vec<u8>), path: &Path) -> std::io::Result<()> {
         // the herds first: charts that cannot be written never cost them
         crate::save::synced(herds, &path.with_extension("herds.tmp"), &path.with_extension("herds"))?;
-        crate::save::synced(charts, &path.with_extension("charts.tmp"), &path.with_extension("charts"))
+        crate::save::synced(charts, &path.with_extension("charts.tmp"), &path.with_extension("charts"))?;
+        crate::save::synced(atmos, &path.with_extension("atmos.tmp"), &path.with_extension("atmos"))
     }
 
-    /// What `write_herds` writes: the herds' bytes and the charts'.
-    pub(super) fn beside(&self) -> (Vec<u8>, Vec<u8>) {
-        (self.herds.to_bytes(), postcard::to_allocvec(&self.charts).expect("the charts serialise"))
+    /// What `write_herds` writes: the herds' bytes, the charts' and the bodies' air's.
+    pub(super) fn beside(&self) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+        (self.herds.to_bytes(), postcard::to_allocvec(&self.charts).expect("the charts serialise"), postcard::to_allocvec(&self.atmos).expect("the air serialises"))
     }
 
     /// A server that carries on from `save` (its seed and planet win over any given elsewhere).

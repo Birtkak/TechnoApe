@@ -127,6 +127,7 @@ impl Server {
             if !self.heats.is_empty() {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
             }
+            link.send(ToClient::Totals(self.totals()));
             let layers: Vec<(Col, Option<engine::snow::Seen>)> = self.world.snow.seen.iter().map(|(c, s)| (*c, Some(*s))).collect();
             for part in layers.chunks(EDITS_PART) {
                 link.send(ToClient::Layers(part.to_vec()));
@@ -633,6 +634,8 @@ impl Server {
         // the gas near the ground, and the air over lava it warms (ADR 0257)
         lap.mark("herds");
         self.gas_tick();
+        // what burnt this tick out of the body's whole air, and once a second its air at rest (ADR 0326)
+        self.atmos_tick();
         // once a second stored lava gives its heat to the air and rock round it, and what froze through is basalt
         // (lava basics, draft decision): through the edits as any other block, so the clients and the save see it
         lap.mark("gas");

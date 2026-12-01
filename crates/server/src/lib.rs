@@ -37,6 +37,7 @@ mod farm;
 mod roles;
 mod furnaces;
 mod gas;
+mod atmos;
 mod fire;
 mod tiles;
 mod water;
@@ -521,6 +522,11 @@ pub struct Server {
     fires_changed: Vec<(Block, bool)>,
     /// The furnaces with a crucible in them as everyone was last told (`ToClient::Pots`, ADR 0325).
     pots: BTreeSet<PileKey>,
+    /// Each body's whole air (ADR 0326, `atmos`), by body: None until first asked, and on an airless one. Kept beside
+    /// the save (`<save>.atmos`).
+    pub atmos: Vec<Option<engine::atmos::Atmos>>,
+    /// Each body's map's seas and lakes, m^3, once counted (`totals`; not saved).
+    sea_m3: Vec<Option<f64>>,
     /// Each warm furnace's heat as everyone was last told it (`ToClient::Heats`), C in `net::HEAT_STEP`s.
     heats: BTreeMap<PileKey, u16>,
     /// The gas near the ground (ADR 0254), the lava surfaces near players that heat it (ADR 0257: the place over

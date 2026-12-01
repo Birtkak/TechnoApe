@@ -102,7 +102,7 @@ pub fn temp(m: &[i64; NS], e: i64) -> f64 {
 /// The air at rest in layer `z` of column `c`: the body's mix at the world's air there; None where there is none.
 /// shortcut: dry (no vapour at rest: the weather's humidity not read), so steam lingers till it is under `tol`.
 pub fn amb(g: &dyn Ground, c: Col, z: i32) -> Option<Amb> {
-    let gases = crate::bodies::BODIES.get(c.body() as usize).and_then(|r| r.gases)?;
+    let gases = g.gases(c.body())?;
     let (tc, p) = g.air(c, z as f64 + 0.5);
     if !(p > 0.0) {
         return None;

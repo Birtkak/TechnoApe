@@ -279,3 +279,29 @@ fn an_ape_beside_a_campfire_in_freezing_air_stops_losing_heat() {
     assert!(air > cold + 3.0, "the fire warmed the air within 3 m of the eye: {air:.1} C, {cold:.1} C felt before");
     assert!(rate(&s) >= 0.0, "beside the fire the core holds: {cold:.1} C then {:.1} C felt, the warmest air {air:.1} C", felt(&s));
 }
+
+/// ADR 0326: a log alight breathes its oxygen out of the planet's whole air, 38 g a second, and gives it back as CO2
+/// mole for mole; once a second the world's air at rest is the whole air's, and every `SEND_S` seconds everyone is
+/// told the totals (this test's noise land has no map, so no seas in them).
+#[test]
+fn a_fire_burns_the_planets_oxygen_to_co2() {
+    use engine::gas::{CO2, O2, SPECIES};
+    let (mut s, links, at, _) = at_crucible(1);
+    let l = &links[0];
+    s.world.set_block(at, BLOCKS.id("log"));
+    let a0 = *s.atmos_mut(0).expect("Terra has air");
+    light(&mut s, l, 0, at, true);
+    wait(&mut s, 3.0);
+    let a = s.atmos[0].unwrap();
+    let o2 = -a.change[O2];
+    assert!(o2 >= fire::HRR / fire::J_PER_KG_O2 * 2.0, "at least two seconds of a burning cell's oxygen: {o2} kg");
+    assert!((a.change[CO2] - o2 / SPECIES[O2].molar * SPECIES[CO2].molar).abs() < 1e-9, "{:?}", a.change);
+    let row = engine::bodies::BODIES[0].gases.unwrap();
+    let live = s.world.gases[0].expect("the world's air is the whole air's");
+    assert!(live.mix[O2] < row.mix[O2] && live.mix[CO2] > row.mix[CO2], "{live:?}");
+    assert!(a0.change == [0.0; 4]);
+    drain(l);
+    wait(&mut s, engine::atmos::SEND_S as f32);
+    let told = drain(l).into_iter().filter_map(|m| if let ToClient::Totals(t) = m { Some(t) } else { None }).last().expect("the totals were sent");
+    assert!(told[0].air.is_some_and(|t| t.change[O2] < a.change[O2]), "Terra's air as it burns on");
+}

@@ -168,6 +168,19 @@ pub struct Gases {
     pub mix: [f64; 4],
 }
 
+impl Gases {
+    /// The air of `kg` of each gas (`GASES`' order) at `pa` at the datum: its mole shares, molar mass and heat capacity
+    /// (`atmos::Atmos::gases`).
+    pub fn of_kg(pa: f64, kg: [f64; 4]) -> Gases {
+        let mol: [f64; 4] = std::array::from_fn(|s| kg[s] / GASES[s].1);
+        let n: f64 = mol.iter().sum();
+        let mix = mol.map(|m| m / n);
+        let molar: f64 = (0..4).map(|s| mix[s] * GASES[s].1).sum();
+        let heat: f64 = (0..4).map(|s| mix[s] * GASES[s].1 * GASES[s].2).sum();
+        Gases { pa, molar, cp: heat / molar, mix }
+    }
+}
+
 impl RawGases {
     fn gases(&self) -> Result<Gases, String> {
         let (mut sum, mut molar, mut heat, mut mix) = (0.0, 0.0, 0.0, [0.0; 4]);

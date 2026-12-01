@@ -10,6 +10,8 @@ pub struct Solid<'a> {
     pub tide: Option<(i64, Tide)>,
     /// The air water's phases go by (`liquid::phases`; `World::cool_fluids`): None, `Ground::air`'s default.
     pub air: Option<Air<'a>>,
+    /// Each body's air at rest now (`World::gases`, ADR 0326); empty, or None for a body: its row's.
+    pub gases: &'a [Option<crate::bodies::Gases>],
 }
 
 /// How far down a hollow the open air's reach runs, m: the air there is 1 - exp(-depth / this) the rock's (2 m down
@@ -36,7 +38,7 @@ impl<'a> Solid<'a> {
     pub fn at(bodies: &'a [Arc<Body>], edits: &'a FxMap<Key, FxMap<IVec3, u16>>, sky: &Sky, t: f64) -> Solid<'a> {
         let s = t.floor();
         let tide = bodies.first().filter(|b| b.sea.is_some()).map(|b| (s as i64, sky.tide(s, &b.ocean)));
-        Solid { bodies, edits, tide, air: None }
+        Solid { bodies, edits, tide, air: None, gases: &[] }
     }
     /// The air at layer z of column c, C and Pa (`Ground::air`): over the ground the weather's (`open_air`); in a
     /// hollow under it the rock's round it (`Body::heat`), blended from the open air's by depth under the column's
@@ -56,7 +58,7 @@ impl<'a> Solid<'a> {
         let b = &self.bodies[c.body() as usize];
         let (face, fi, fj) = (c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5);
         let ground = || b.heat(c.face(), c.i(), c.j(), z).map_or(crate::liquid::AMBIENT, |t| t) as f64;
-        let Some(gases) = crate::bodies::BODIES.get(c.body() as usize).and_then(|r| r.gases) else {
+        let Some(gases) = self.gases(c.body()) else {
             // no air: the ground's own heat, nothing to hold a liquid
             return (ground(), 0.0);
         };
@@ -204,6 +206,9 @@ impl Ground for Solid<'_> {
             Some(a) => self.air_at(a, c, z),
             None => (crate::liquid::AMBIENT as f64, crate::liquid::phases::ATM),
         }
+    }
+    fn gases(&self, body: u8) -> Option<crate::bodies::Gases> {
+        self.gases.get(body as usize).copied().flatten().or_else(|| crate::bodies::BODIES.get(body as usize).and_then(|r| r.gases))
     }
     fn humidity(&self, c: Col, z: f64) -> Option<f64> {
         // shortcut: not followed where no live air gives it (the baked year keeps no humidity: Mars, Luna, a world
