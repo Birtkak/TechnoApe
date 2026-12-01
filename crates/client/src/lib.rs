@@ -1021,7 +1021,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         ghost_n: 0,
         gas_view: false,
         gas_cells: Vec::new(),
-        gas_vacuum: (None, Vec::new()),
+        gas_open: (None, Vec::new()),
         gas_dirty: false,
         gas_n: 0,
         ui_n: 0,

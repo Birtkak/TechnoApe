@@ -2581,14 +2581,14 @@ impl App {
             gpu.queue.write_buffer(&gpu.ghost_buf, 0, bytemuck::cast_slice(&verts));
             (self.ghost_n, self.ghost_of, self.ghost_thing, self.ghost_body) = (verts.len() as u32, ghost, thing, body.is_some());
         }
-        // the vacuum's cells again when the player is in another cell
+        // the open cells for the air's dots again when the player is in another cell
         let here = self.gas_view.then(|| self.world.block_at(self.me.pos));
-        if here != self.gas_vacuum.0 {
-            self.gas_vacuum = (here, here.map(|b| hud::vacuum_near(&self.world, b)).unwrap_or_default());
+        if here != self.gas_open.0 {
+            self.gas_open = (here, here.map(|b| hud::open_near(&self.world, b)).unwrap_or_default());
             self.gas_dirty = true;
         }
         if self.gas_dirty {
-            let verts = if self.gas_view { hud::gas(&self.world, &self.gas_cells, &self.gas_vacuum.1) } else { Vec::new() };
+            let verts = if self.gas_view { hud::gas(&self.world, &self.gas_cells, &self.gas_open.1) } else { Vec::new() };
             gpu.queue.write_buffer(&gpu.gas_buf, 0, bytemuck::cast_slice(&verts));
             (self.gas_n, self.gas_dirty) = (verts.len() as u32, false);
         }
