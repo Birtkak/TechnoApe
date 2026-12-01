@@ -1415,6 +1415,11 @@ body's whole air too (`Atmos::add`), as the near gas gives its cells back to the
 (2026-12-01).
 Open: a room's air reaches the body's whole air only as its fire's booking (the near gas's own CO2 is not added
 again); smoke is not drawn; an open fire's smoke dilutes and is not followed far from players.
+Review (2026-12-01): the depth is from the surface of any liquid over the eye (`World::fluid_surface`: lava's as
+well as water's) to the eye's own radius. A log burning in the open beside a player keeps about 5,600 near-gas cells
+(three minutes, a test), the size of its warm plume, with or without its CO2 and smoke: under a third of the cap.
+Still open: smoke has no molar mass, so it does not rise; the breath jumps from the cell's pressure to the rest's where
+a cell dissolves (within `P_REST`); a sealed room's smoke stays (no soot settles).
 
 ## No longer holds
 

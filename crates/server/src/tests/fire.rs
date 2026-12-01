@@ -459,3 +459,21 @@ fn a_meteorite_into_limestone_adds_its_co2_to_the_planets_air() {
     let made = s.gas.made[engine::gas::CO2] as f64 / engine::gas::MU_PER_KG as f64;
     assert!(added > 1.0 && (added - made).abs() < 1e-3 * added, "{added} kg into the planet's air, {made} into the near gas");
 }
+
+/// The review of ADR 0335: a log burning under the open sky beside a player gives its CO2 and smoke to cells that
+/// blow away and go back to rest: the near gas stays the size of the fire's warm plume (about 5,000 cells with or
+/// without its products, measured 2026-12-01), far under its cap, and does not keep growing.
+#[test]
+fn a_fire_in_the_open_keeps_the_near_gas_small() {
+    let (mut s, _links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("log"));
+    let (seed, tick) = (s.seed, s.tick);
+    s.burning.light(&mut s.world, at, seed, tick);
+    let mut most = 0;
+    for _ in 0..180 * TICK_HZ as usize {
+        s.tick();
+        most = most.max(s.gas.len());
+    }
+    eprintln!("the near gas held at most {most} cells over three minutes of an open fire");
+    assert!(most < engine::gas::MAX_CELLS / 3, "{most} cells");
+}

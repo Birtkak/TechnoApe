@@ -1218,8 +1218,8 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
         g.air = Some(engine::world::Air { sky: &world.sky, t: world.time, temp: None, humid: None });
         let rest = || (engine::liquid::Ground::air(&g, col, z).1, engine::liquid::Ground::gases(&g, col.body()).map_or([0.0; 4], |g| g.mix), 0.0);
         let (mut pa, mix, smoke) = gas.breath_at(col, at.pos.z).unwrap_or_else(rest);
-        if let (Some(top), Some(kind)) = (world.water_surface(eye), world.water.kind_at(&g, col, z)) {
-            let depth = (top - world.bodies[at.body as usize].layer_r(z)).max(0.0);
+        if let Some((top, kind)) = world.fluid_surface(eye) {
+            let depth = (top - (eye - world.bodies[at.body as usize].centre).length()).max(0.0);
             pa += engine::fluids::FLUIDS.now().get(kind).density as f64 * engine::liquid::Ground::g(&g, col.body()) * depth;
         }
         c.air.seen = (pa, mix, smoke);
