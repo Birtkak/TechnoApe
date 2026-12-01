@@ -268,12 +268,14 @@ pub struct Mover {
 }
 
 impl Mover {
-    /// On the ground; flying (creative); its feet in a fluid; sprinting; holding a dig (`ToServer::Dig`).
+    /// On the ground; flying (creative); its feet in a fluid; sprinting; holding a dig (`ToServer::Dig`); crouching.
     pub const GROUND: u8 = 1;
     pub const FLYING: u8 = 2;
     pub const SWIMMING: u8 = 4;
     pub const SPRINT: u8 = 8;
     pub const DIGGING: u8 = 16;
+    /// Crouching (the down key on the ground, out of the water; bugs/2026-11-30_18-28-02): its figure sneaks.
+    pub const CROUCH: u8 = 32;
 }
 
 /// Ticks between the `ToClient::Near` a player is sent (10 a second).

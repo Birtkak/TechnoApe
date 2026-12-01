@@ -404,7 +404,12 @@ pub struct Figure {
     /// How hurt it is (`net::hurt_share`) and the seconds since that last rose (ADR 0229).
     pub hurt: u8,
     pub since: f32,
+    /// How far it leans over its hips crouching (radians; 0 standing, `CROUCH_LEAN` crouched; bugs/2026-11-30_18-28-02).
+    pub crouch: f32,
 }
+
+/// A crouching figure's lean forward over its hips, its legs kept upright (radians).
+pub const CROUCH_LEAN: f32 = 0.5;
 
 /// How long a flinch plays (`creatures::act`'s "hurt", ADR 0229), and the wounds on one about to die.
 const FLINCH_S: f32 = 0.35;
@@ -521,7 +526,7 @@ fn worn(m: &Model, wear: f32) -> Vec<(usize, Mat4)> {
         .collect()
 }
 
-fn tweak(m: &Model, poses: &mut [Mat4], pitch: f32, swing: f32, look: f32) {
+fn tweak(m: &Model, poses: &mut [Mat4], pitch: f32, swing: f32, look: f32, crouch: f32) {
     let mut turn = |i: Option<usize>, r: Mat4| {
         if let Some(i) = i {
             let c = Vec3::from(m.parts[i].pivot);
@@ -538,6 +543,24 @@ fn tweak(m: &Model, poses: &mut [Mat4], pitch: f32, swing: f32, look: f32) {
     if look != 0.0 {
         let names: Vec<(&str, &str)> = m.parts.iter().map(|p| (p.name.as_str(), p.parent.as_str())).collect();
         turn(crate::watch::part(&names), Mat4::from_rotation_y(look));
+    }
+    // a crouch: everything but the legs (and what hangs from them) turned forward about the root's pivot, the hips
+    if crouch != 0.0 {
+        let Some(root) = m.up.iter().position(|u| u.is_none()) else { return };
+        let hip = poses[root].transform_point3(Vec3::from(m.parts[root].pivot));
+        let lean = Mat4::from_translation(hip) * Mat4::from_rotation_x(crouch) * Mat4::from_translation(-hip);
+        let on_leg = |mut i: usize| loop {
+            if m.parts[i].name.starts_with("leg") {
+                break true;
+            }
+            match m.up[i] {
+                Some(k) => i = k,
+                None => break false,
+            }
+        };
+        for i in (0..m.parts.len()).filter(|&i| !on_leg(i)) {
+            poses[i] = lean * poses[i];
+        }
     }
 }
 
@@ -1096,7 +1119,7 @@ impl Models {
         }
         // (by model and place in its instances: the shadows' body to pass, the head's pitch, the arm's swing, an
         // animal's watch)
-        let mut tweaks: std::collections::BTreeMap<(usize, usize), (u32, f32, f32, f32)> = std::collections::BTreeMap::new();
+        let mut tweaks: std::collections::BTreeMap<(usize, usize), (u32, f32, f32, f32, f32)> = std::collections::BTreeMap::new();
         // the wounds on the hurt (ADR 0229): their frames, bodies and shadow passes, drawn after the figures
         let mut hurt: Vec<(Mat4, u32, u32)> = Vec::new();
         // the animals (ADR 0083): the clip of what each does, each a little out of step with the others; the
@@ -1120,12 +1143,12 @@ impl Models {
             };
             let f = (DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), up.extend(0.0), z.extend(0.0), (o - cam).extend(1.0))).as_mat4();
             if a.look != 0.0 {
-                tweaks.insert((m, inst[m].len()), (0, 0.0, 0.0, a.look));
+                tweaks.insert((m, inst[m].len()), (0, 0.0, 0.0, a.look, 0.0));
             }
             inst[m].push((c, ct, f, 0, a.scale));
             if a.hurt > 0 {
                 let mut pose = model.pose(c.map(|c| model.clips[c].name.as_str()), ct as f32);
-                tweak(model, &mut pose, 0.0, 0.0, a.look);
+                tweak(model, &mut pose, 0.0, 0.0, a.look, 0.0);
                 hurt.extend(wounds_on(model, f * about_floor(a.scale), &pose, a.id, a.hurt).into_iter().map(|w| (w, 0, 0)));
             }
         }
@@ -1150,18 +1173,18 @@ impl Models {
                 Some(h) if g.since < FLINCH_S => (Some(h), g.since as f64),
                 _ => (l.model.clips.iter().position(|k| k.name == g.clip), g.t),
             };
-            tweaks.insert((m, inst[m].len()), (g.pass, g.pitch, g.swing, 0.0));
+            tweaks.insert((m, inst[m].len()), (g.pass, g.pitch, g.swing, 0.0, g.crouch));
             inst[m].push((clip, gt, whole, g.body as u32, 1.0));
             if g.hurt > 0 {
                 let mut pose = l.model.pose(clip.map(|c| l.model.clips[c].name.as_str()), gt as f32);
-                tweak(&l.model, &mut pose, g.pitch, g.swing, 0.0);
+                tweak(&l.model, &mut pose, g.pitch, g.swing, 0.0, g.crouch);
                 hurt.extend(wounds_on(&l.model, whole, &pose, g.id, g.hurt).into_iter().map(|w| (w, g.body as u32, g.pass)));
             }
             // what it holds, when a model has its name: in its right hand, standing in the fist, turned with the arm
             let held_by = g.item.as_deref().and_then(|n| drawn(&self.list, n)).zip(hand_part(&l.model));
             if let Some((i, a)) = held_by {
                 let mut pose = l.model.pose(clip.map(|c| l.model.clips[c].name.as_str()), gt as f32);
-                tweak(&l.model, &mut pose, g.pitch, g.swing, 0.0);
+                tweak(&l.model, &mut pose, g.pitch, g.swing, 0.0, g.crouch);
                 let hand = whole * pose[a];
                 let part = &l.model.parts[a];
                 let at = hand.transform_point3(Vec3::new(part.size[0] as f32 * 0.5, 0.0, part.size[2] as f32 * 0.5));
@@ -1169,7 +1192,7 @@ impl Models {
                 let s = self.list[i].0.model.item.unwrap_or(engine::models::ITEM_M);
                 let o = at - (x + z) * (s * 0.5) - y * (s * 0.25);
                 let cell = Mat4::from_cols((x * s).extend(0.0), (y * s).extend(0.0), (z * s).extend(0.0), o.extend(1.0));
-                tweaks.insert((i, inst[i].len()), (g.pass, 0.0, 0.0, 0.0));
+                tweaks.insert((i, inst[i].len()), (g.pass, 0.0, 0.0, 0.0, 0.0));
                 inst[i].push((idle(i), t, cell * self.list[i].0.held(), g.body as u32, 1.0));
             }
         }
@@ -1224,7 +1247,7 @@ impl Models {
         if let Some(w) = by_name(WOUND) {
             for (x, body, pass) in hurt {
                 if pass != 0 {
-                    tweaks.insert((w, inst[w].len()), (pass, 0.0, 0.0, 0.0));
+                    tweaks.insert((w, inst[w].len()), (pass, 0.0, 0.0, 0.0, 0.0));
                 }
                 inst[w].push((idle(w), t, x, body, 1.0));
             }
@@ -1340,7 +1363,7 @@ impl Models {
                         None => l.model.pose(c.map(|c| l.model.clips[c].name.as_str()), *t as f32),
                     };
                     if let Some(w) = tweaks.get(&(m, k)) {
-                        tweak(&l.model, &mut p, w.1, w.2, w.3);
+                        tweak(&l.model, &mut p, w.1, w.2, w.3, w.4);
                     }
                     p.extend(l.boxes.iter().map(|(part, f)| p[*part] * *f).collect::<Vec<_>>());
                     // the tool in hand worn back as it is used (first person)
@@ -2322,7 +2345,7 @@ want {want:?}");
         let (head, arm, body) = (part(HEAD), part(ARM), part("body"));
         let rest = l.model.pose(None, 0.0);
         let mut p = rest.clone();
-        tweak(&l.model, &mut p, 0.6, 1.0, 0.0);
+        tweak(&l.model, &mut p, 0.6, 1.0, 0.0, 0.0);
         // the middle of the face (the head's +z side) rises and the neck stays put
         let size = |i: usize| Vec3::new(l.model.parts[i].size[0] as f32, l.model.parts[i].size[1] as f32, l.model.parts[i].size[2] as f32);
         let face = size(head) * Vec3::new(0.5, 0.5, 1.0);
@@ -2336,8 +2359,30 @@ want {want:?}");
         assert_eq!(p[body], rest[body]);
         // level and at rest nothing changes
         let mut q = rest.clone();
-        tweak(&l.model, &mut q, 0.0, 0.0, 0.0);
+        tweak(&l.model, &mut q, 0.0, 0.0, 0.0, 0.0);
         assert!(q.iter().zip(&rest).all(|(a, b)| a.abs_diff_eq(*b, 1e-5)));
+    }
+
+    /// bugs/2026-11-30_18-28-02: a crouching figure leans forward over its hips, its head lower and ahead, its legs
+    /// as they were.
+    #[test]
+    fn a_crouching_figure_leans_over_its_hips() {
+        let l = shipped(FIGURE);
+        let part = |n: &str| l.model.parts.iter().position(|p| p.name == n).unwrap();
+        let rest = l.model.pose(None, 0.0);
+        let mut p = rest.clone();
+        tweak(&l.model, &mut p, 0.0, 0.0, 0.0, CROUCH_LEAN);
+        let top = |q: &[Mat4]| q[part(HEAD)].transform_point3(Vec3::new(2.0, 4.0, 1.0));
+        let (was, now) = (top(&rest), top(&p));
+        assert!(now.y < was.y - 0.05 && now.z > was.z + 0.1, "the head from {was} to {now}");
+        for leg in ["leg_l", "leg_r"] {
+            assert!(p[part(leg)].abs_diff_eq(rest[part(leg)], 1e-5), "{leg} kept");
+        }
+        // the arms go with the body
+        let shoulder = |q: &[Mat4]| q[part(ARM)].transform_point3(Vec3::from(l.model.parts[part(ARM)].pivot));
+        assert!(shoulder(&p).z > shoulder(&rest).z + 0.05, "the arm leans with it");
+        let (fore, arm) = (part("fore_r"), part(ARM));
+        assert!((p[fore] * rest[fore].inverse()).abs_diff_eq(p[arm] * rest[arm].inverse(), 1e-4), "the forearm with the arm");
     }
 
     /// ADR 0116: every model of `data/models` together stays under `MAX_MQUADS` with 30 % to spare.

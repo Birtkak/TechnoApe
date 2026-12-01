@@ -1019,11 +1019,13 @@ impl Server {
                 let p = &c.phys;
                 let up = phys::up(world, p.pos);
                 let bit = |on: bool, b: u8| if on { b } else { 0 };
+                let wet = world.fluid_surface(p.pos + up * (engine::phys::HEIGHT * 0.5)).is_some();
                 let state = bit(p.on_ground, Mover::GROUND)
                     | bit(c.creative && c.last.fly > 0.0, Mover::FLYING)
-                    | bit(world.fluid_surface(p.pos + up * (engine::phys::HEIGHT * 0.5)).is_some(), Mover::SWIMMING)
+                    | bit(wet, Mover::SWIMMING)
                     | bit(c.last.sprint, Mover::SPRINT)
-                    | bit(c.hold.shape().is_some(), Mover::DIGGING);
+                    | bit(c.hold.shape().is_some(), Mover::DIGGING)
+                    | bit(p.on_ground && !wet && phys::crouches(&c.last, 0.0), Mover::CROUCH);
                 (p.pos, Mover { id: c.player.id, pos: p.pos.to_array(), fwd: p.fwd.as_vec3().to_array(), pitch: c.player.pitch, state, swing: c.swing, hurt: engine::net::hurt_share(engine::vitals::MAX - c.vitals.health.min(engine::vitals::MAX), engine::vitals::MAX) })
             })
             .collect();

@@ -206,7 +206,8 @@ impl App {
                 pitch: self.pitch as f32,
                 fly: if self.flying { self.fly_speed as f32 } else { 0.0 },
                 // (walking, a crouch on land, ADR 0307; in the water it swims down, ADR 0118)
-                down: self.settings.held(&self.keys, Act::Down),
+                // (`crouch=1` holds it the whole run, to film the crouch off-screen)
+                down: self.settings.held(&self.keys, Act::Down) || a.get("crouch", 0) == 1,
                 t: self.world.time,
                 // held; each step's prediction refuses it below the floor as the server will (ADR 0118)
                 // (a press in flight is let go, not kept for the landing)
@@ -1455,7 +1456,7 @@ impl App {
             // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
             let max = engine::vitals::MAX;
             let (hurt, since) = (engine::net::hurt_share(max - self.vitals.0.min(max), max), self.flash[0].0.elapsed().as_secs_f32());
-            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing, lean, item: held, hurt, since });
+            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing, lean, item: held, hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN });
         }
         // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
         let play = self.run == "play";
@@ -1490,6 +1491,7 @@ impl App {
                 item: item(o.hand),
                 hurt: s.hurt,
                 since: s.hit.map_or(f32::MAX, |h| now.duration_since(h).as_secs_f32()),
+                crouch: if s.state & engine::net::Mover::CROUCH != 0 { crate::models::CROUCH_LEAN } else { 0.0 },
             });
         }
         // dressed (ADR 0300): this player in its own clothes slots, the others as the roster says
