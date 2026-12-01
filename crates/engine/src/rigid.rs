@@ -11,7 +11,7 @@
 //! iterations, deep pairs parted along their centres, sleeping, waking on approach only. Deterministic: f64, ordered
 //! maps, a fixed order, the same on every run.
 //!
-//! A loose stack (ADR 0340) is a body of one cell that is a dropped stack of items: its box `Loose::size` metres, its
+//! A loose stack (ADR 0341) is a body of one cell that is a dropped stack of items: its box `Loose::size` metres, its
 //! mass its own, so stacks tumble, heap on each other, orbit and float as any body does. In a liquid every body is
 //! held up by the weight of what it puts aside, slowed by a drag, and pushed down the surface's slope.
 use crate::blocks::{AIR, BLOCKS};
@@ -57,7 +57,7 @@ const DIRS: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3:
 /// a second (its heave is about 13 rad/s on Terra) and iron sinks at about 2 m/s.
 const LIQUID_DRAG: f64 = 8.0;
 
-/// A dropped stack as a body (ADR 0340): what it is, its box (m, along the body's x, y, z; z its thin side lying
+/// A dropped stack as a body (ADR 0341): what it is, its box (m, along the body's x, y, z; z its thin side lying
 /// flat) and its mass (kg).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Loose {
@@ -101,7 +101,7 @@ pub struct Rigid {
     /// on the spot starts its spell again on its next tick, so it may sleep up to SLEEP_T later than it would have.
     #[serde(skip)]
     pub rest: (DVec3, DQuat),
-    /// A loose stack (ADR 0340); None: a body of blocks. Not in the body's own bytes (a save's tenth tail and the
+    /// A loose stack (ADR 0341); None: a body of blocks. Not in the body's own bytes (a save's tenth tail and the
     /// wire kept their layout): the server writes the loose apart, by id (`Bodies::loose`, `set_loose`).
     #[serde(skip)]
     pub loose: Option<Loose>,
@@ -312,6 +312,11 @@ impl Rigid {
 /// shortcut: the box's height by its turned box, not its cells (a ship's share under is a box's); the liquid asked
 /// at the box's lowest point alone.
 fn wetted(world: &World, b: &Rigid) -> (f64, f64, DVec3) {
+    // shortcut: only loose stacks feel a liquid; bodies of blocks (falls, lava bombs, ejecta) pass through it as
+    // before ADR 0341 (a bomb landing in its lava splashes, it does not float). Give them buoyancy with its own tests.
+    if b.loose.is_none() {
+        return (0.0, 0.0, DVec3::ZERO);
+    }
     let g = world.gravity(b.pos);
     let Some(up) = (-g).try_normalize() else { return (0.0, 0.0, DVec3::ZERO) };
     let half_box = b.dims.as_dvec3() * b.size() * 0.5;
@@ -454,6 +459,8 @@ impl<'a> Ground<'a> {
 }
 
 type Key = (u32, u32, u8, u64);
+/// What the contacts carry from step to step (`Bodies::contacts`): the warm starts and the pairs held apart deep.
+pub type Contacts = (Vec<(Key, (DVec3, f64, [f64; 2]))>, Vec<(u32, u32)>);
 const WORLD: u32 = u32::MAX;
 
 struct Raw {
@@ -510,7 +517,7 @@ impl Bodies {
         id
     }
 
-    /// A loose stack (ADR 0340) let go with its middle at `pos`, turned by `rot`, moving at `v` and spinning at `w`;
+    /// A loose stack (ADR 0341) let go with its middle at `pos`, turned by `rot`, moving at `v` and spinning at `w`;
     /// its id. Its one cell is its look's block when that is solid, else stone (it only says the cell is solid).
     pub fn spawn_loose(&mut self, l: Loose, pos: DVec3, rot: DQuat, v: DVec3, w: DVec3) -> u32 {
         let look = crate::items::ITEMS.look(l.stack.item);
@@ -531,6 +538,16 @@ impl Bodies {
     /// loaded world wakes the same ones the running one does.
     pub fn wet(&self) -> Vec<u32> {
         self.list.iter().filter(|b| b.wet).map(|b| b.id).collect()
+    }
+
+    /// The contacts' state a step carries to the next (warm starts, deep pairs): a save keeps it, so a loaded
+    /// server's bodies go on as the running one's do (a heap of loose stacks is awake for seconds, ADR 0341).
+    pub fn contacts(&self) -> Contacts {
+        (self.warm.iter().map(|(k, v)| (*k, *v)).collect(), self.deep.iter().copied().collect())
+    }
+
+    pub fn set_contacts(&mut self, (warm, deep): Contacts) {
+        (self.warm, self.deep) = (warm.into_iter().collect(), deep.into_iter().collect());
     }
 
     /// The bodies a save kept as fallen asleep in a liquid (`wet`).
@@ -1256,13 +1273,13 @@ mod tests {
         assert_eq!(a.hash(), b.hash());
     }
 
-    /// A loose stack of `size` metres and `kg` (ADR 0340) let go at `p`, turned by `rot`, moving at `v`.
+    /// A loose stack of `size` metres and `kg` (ADR 0341) let go at `p`, turned by `rot`, moving at `v`.
     fn loose(bodies: &mut Bodies, item: u16, size: DVec3, kg: f64, p: DVec3, rot: DQuat, v: DVec3) -> u32 {
         let l = Loose { stack: crate::items::Stack::new(item, 1), size, kg, wait: (0, 0), mark: 0 };
         bodies.spawn_loose(l, p, rot, v, DVec3::ZERO)
     }
 
-    /// ADR 0340: a flat stack (30 x 30 x 6 cm) let go tilted a metre over the floor lands flat on it and sleeps.
+    /// ADR 0341: a flat stack (30 x 30 x 6 cm) let go tilted a metre over the floor lands flat on it and sleeps.
     #[test]
     fn a_loose_stack_lands_flat_and_sleeps() {
         let (w, over) = floor();
@@ -1279,7 +1296,7 @@ mod tests {
         assert!(b.asleep, "asleep after 4 s");
     }
 
-    /// ADR 0340: a death's 36 stacks let go at once, jumbled, fall into a heap: low and spread, not a tower, none in
+    /// ADR 0341: a death's 36 stacks let go at once, jumbled, fall into a heap: low and spread, not a tower, none in
     /// the floor, all asleep within 8 s.
     #[test]
     fn thirty_six_stacks_let_go_at_once_heap_low_and_spread() {
@@ -1300,7 +1317,9 @@ mod tests {
             let v = t1 * rnd() * 1.5 + t2 * rnd() * 1.5 + up * rnd();
             loose(&mut bodies, BLOCKS.id("stone"), size, 3.0, p, rot, v);
         }
+        let t0 = std::time::Instant::now();
         run(&mut bodies, &w, 8.0);
+        eprintln!("36 stacks stepped 8 s in {:.0} ms", t0.elapsed().as_secs_f64() * 1000.0);
         let hs: Vec<f64> = bodies.list.iter().map(|b| height(&w, over, b.pos)).collect();
         let top = hs.iter().cloned().fold(f64::MIN, f64::max);
         let low = hs.iter().cloned().fold(f64::MAX, f64::min);
@@ -1314,7 +1333,7 @@ mod tests {
         assert_eq!(awake, 0, "all asleep");
     }
 
-    /// ADR 0340: in a column of water a log's 20 cm cube let go under the surface comes up and floats there, an iron
+    /// ADR 0341: in a column of water a log's 20 cm cube let go under the surface comes up and floats there, an iron
     /// one sinks to the floor.
     #[test]
     fn a_loose_log_floats_and_iron_sinks() {
@@ -1344,7 +1363,7 @@ mod tests {
         assert!((height(&w, over, iron.pos) - 0.1).abs() < 0.03, "the iron on the floor: {}", height(&w, over, iron.pos));
     }
 
-    /// ADR 0340: a loose stack given a circle's speed high over the planet goes round it on that circle, as anything
+    /// ADR 0341: a loose stack given a circle's speed high over the planet goes round it on that circle, as anything
     /// does under `World::gravity`: its height kept within 1 % over a quarter turn.
     #[test]
     fn a_loose_stack_on_an_orbit_keeps_it() {

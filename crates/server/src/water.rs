@@ -40,7 +40,7 @@ impl Server {
     pub(super) fn held_now(&self) -> BTreeMap<u16, i64> {
         let mut h: BTreeMap<u16, i64> = BTreeMap::new();
         let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots)).chain(self.chests.values());
-        // and every loose stack (ADR 0340)
+        // and every loose stack (ADR 0341)
         let loose = self.world.rigid.list.iter().filter_map(|b| b.loose.map(|l| l.stack));
         for st in slots.flatten().flatten().copied().chain(loose) {
             *h.entry(st.item).or_default() += st.n as i64;

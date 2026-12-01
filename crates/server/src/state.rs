@@ -267,7 +267,7 @@ impl Server {
         s.absent = save.players.iter().map(|p| (p.name.clone(), moved(p))).collect();
         // the piles, and the players of a save from before slots (ADR 0074): their stacks into slots, what does
         // not fit laid at their feet
-        // the bodies first (ADR 0226): what is laid below is let go among them as loose stacks (ADR 0340)
+        // the bodies first (ADR 0226): what is laid below is let go among them as loose stacks (ADR 0341)
         s.world.rigid = save.rigid.clone();
         // their shapes now: players step before the bodies do, and stand on them from the first tick
         for b in &mut s.world.rigid.list {
@@ -326,7 +326,7 @@ impl Server {
         s.taken =save.held.taken.iter().map(|(b, y)| (key(*b), *y)).collect();
         s.item_made = s.held_now();
         s.worn = save.looks.iter().cloned().collect();
-        // a save's piles (ADR 0074) are let go as loose stacks where they lay (ADR 0340); a death's mark on one goes
+        // a save's piles (ADR 0074) are let go as loose stacks where they lay (ADR 0341); a death's mark on one goes
         // with them
         let piles = std::mem::take(&mut s.piles);
         for (k, p) in piles {

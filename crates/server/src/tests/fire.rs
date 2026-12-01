@@ -483,7 +483,7 @@ fn a_fire_in_the_open_keeps_the_near_gas_small() {
     assert!(most < engine::gas::MAX_CELLS / 3, "{most} cells");
 }
 
-/// ADR 0340: stacks let go over a 5 m pool are loose stacks that fall into it: within a few seconds a log floats at its
+/// ADR 0341: stacks let go over a 5 m pool are loose stacks that fall into it: within a few seconds a log floats at its
 /// surface and an iron ingot lies on its floor; drained, the log comes down to the floor too.
 #[test]
 fn a_log_let_go_over_a_pool_floats_and_iron_sinks() {

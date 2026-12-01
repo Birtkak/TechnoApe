@@ -383,9 +383,17 @@ impl Server {
                             let (feet, vel) = (self.clients[i].phys.pos, self.clients[i].phys.vel);
                             let left: Vec<Stack> = self.clients[i].slots.iter_mut().filter_map(Option::take).collect();
                             // (with nothing carried the last death's mark stays)
-                            // let go as loose stacks at its middle with its motion (ADR 0340): a heap where it fell,
+                            // let go as loose stacks at its middle with its motion (ADR 0341): a heap where it fell,
                             // an orbit where it was in one; each carries its mark
                             let mark = super::piles::mark_of(&self.clients[i].player.name);
+                            // only the last death is marked: an earlier death's stacks lose their mark
+                            if !left.is_empty() {
+                                for b in self.world.rigid.list.iter_mut() {
+                                    if let Some(l) = b.loose.as_mut().filter(|l| l.mark == mark) {
+                                        l.mark = 0;
+                                    }
+                                }
+                            }
                             let ids = self.let_go(feet + phys::up(&self.world, feet) * 0.8, vel, left, (0, 0), mark);
                             let laid = self.cells_of(&ids);
                             if let Some(&at) = laid.first() {
@@ -840,7 +848,7 @@ impl Server {
         self.furnaces();
         // the chests: one broken lays what it held; an open window told what changed (lane C)
         self.chests();
-        // a sleeping body whose water came or went wakes to float or fall (ADR 0340)
+        // a sleeping body whose water came or went wakes to float or fall (ADR 0341)
         if self.tick % TICK_HZ as u64 == 0 {
             let mut rigid = std::mem::take(&mut self.world.rigid);
             rigid.wake_wet(&self.world);
@@ -958,7 +966,7 @@ impl Server {
                 c.sent = Some(shown);
                 c.link.send(ToClient::Vitals { health: shown.0 .0, hunger: shown.0 .1, breath: shown.1, dead: c.vitals.dead.clone(), core: shown.3 });
             }
-            // the death mark goes with its stacks (needs.md, ADR 0340): once a second the cells its death's loose
+            // the death mark goes with its stacks (needs.md, ADR 0341): once a second the cells its death's loose
             // stacks are in (and any old pile it was on), gone when they are all taken
             if self.tick % TICK_HZ as u64 == 0 && !c.marks.death.is_empty() {
                 let m = super::piles::mark_of(&c.player.name);

@@ -9,7 +9,7 @@ fn clear_line(w: &World, a: DVec3, b: DVec3, except: Block) -> bool {
     (0..=n).map(|k| w.block_at(a + (b - a) * (k as f64 / n as f64))).all(|c| c == except || !BLOCKS.solid(w.block(c)))
 }
 
-/// A stack as a loose body (ADR 0340): a block's a 20 cm cube (as piles drew it), a tool a long flat box, any other
+/// A stack as a loose body (ADR 0341): a block's a 20 cm cube (as piles drew it), a tool a long flat box, any other
 /// item a flat one, as heavy as its box of what it is made of (`recipes::density_of`), so it floats on what is denser.
 /// shortcut: one box a kind, not its model's own bounds, and a stack weighs its box whatever its count.
 fn loose_of(st: Stack, wait: (u32, u64), mark: u64) -> engine::rigid::Loose {
@@ -525,7 +525,7 @@ impl Server {
     }
 
     /// Lays `stacks` in cell `at`, out of a solid block upwards (ADR 0074): each let go there at rest as a loose
-    /// stack (`let_go`, ADR 0340). `wait` is the thrower and the tick it may take them back from. The cells they start
+    /// stack (`let_go`, ADR 0341). `wait` is the thrower and the tick it may take them back from. The cells they start
     /// in, lowest first.
     pub(super) fn lay(&mut self, mut at: Block, stacks: Vec<Stack>, wait: (u32, u64)) -> Vec<Block> {
         if stacks.is_empty() {
@@ -545,7 +545,7 @@ impl Server {
         self.cells_of(&ids)
     }
 
-    /// Stacks let go at world point `p` moving at `v` (ADR 0340): each its own loose body (`loose_of`), spread
+    /// Stacks let go at world point `p` moving at `v` (ADR 0341): each its own loose body (`loose_of`), spread
     /// `SPREAD` apart round p in rows of three, three rows a layer and the layers up, so none starts in another, and
     /// each turned and pushed a little its own way, by the tick and its place (the same on every run). Their ids.
     pub(super) fn let_go(&mut self, p: DVec3, v: DVec3, stacks: Vec<Stack>, wait: (u32, u64), mark: u64) -> Vec<u32> {
@@ -563,8 +563,15 @@ impl Server {
         let mut ids = Vec::new();
         for (k, st) in stacks.into_iter().filter(|s| s.n > 0).enumerate() {
             let at = p + t1 * ((k % 3) as f64 - 1.0) * SPREAD + t2 * (((k / 3) % 3) as f64 - 1.0) * SPREAD + up * ((k / 9) as f64 * SPREAD);
-            // (by a wall: straight up from p instead)
-            let at = if BLOCKS.solid(self.world.block(self.world.block_at(at))) { p + up * (k as f64 * 0.1) } else { at };
+            // (by a wall: straight up from p instead, or at p under a low roof; out of the rock upwards when p is in it)
+            let solid = |q: DVec3| BLOCKS.solid(self.world.block(self.world.block_at(q)));
+            let mut at = if !solid(at) { at } else if !solid(p + up * (k as f64 * 0.1)) { p + up * (k as f64 * 0.1) } else { p };
+            for _ in 0..64 {
+                if !solid(at) {
+                    break;
+                }
+                at += up;
+            }
             let rot = turn * glam::DQuat::from_euler(glam::EulerRot::XYZ, rnd() * 0.8, rnd() * 0.8, rnd() * 6.3);
             let (dv, w) = ((t1 * rnd() + t2 * rnd()) * 0.6, DVec3::new(rnd(), rnd(), rnd()) * 3.0);
             ids.push(self.world.rigid.spawn_loose(loose_of(st, wait, mark), at, rot, v + dv, w));
@@ -625,7 +632,7 @@ impl Server {
             let feet = c.phys.pos;
             // what it put down waits until it steps away from it (or it rolled away)
             c.laid.retain(|&id| world.rigid.get(id).is_some_and(|b| b.pos.distance(feet) <= PICK));
-            // the loose stacks within reach of its feet (ADR 0340), in id order
+            // the loose stacks within reach of its feet (ADR 0341), in id order
             let near: Vec<u32> = world.rigid.list.iter().filter(|b| b.loose.is_some_and(|l| !(l.wait.0 == c.player.id && *tick < l.wait.1)) && !c.laid.contains(&b.id) && b.pos.distance(feet) <= PICK).map(|b| b.id).collect();
             for id in near {
                 let Some(l) = world.rigid.list.iter_mut().find(|b| b.id == id).and_then(|b| b.loose.as_mut()) else { continue };
@@ -666,7 +673,7 @@ impl Server {
         }
     }
 
-    /// Client `i` throws `stacks` (ADR 0340): let go from its hand ahead and up at `THROW_SPEED` and `THROW_UP` over
+    /// Client `i` throws `stacks` (ADR 0341): let go from its hand ahead and up at `THROW_SPEED` and `THROW_UP` over
     /// its own motion (in orbit, an orbit of their own), or at its feet when a wall is at its hand; it cannot take
     /// them back for `THROW_WAIT` ticks.
     fn throw(&mut self, i: usize, stacks: Vec<Stack>) {

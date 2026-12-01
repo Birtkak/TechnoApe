@@ -273,7 +273,7 @@ const ROCK_HIT: u8 = 4;
 /// A pile can be opened from this far (m).
 const PILE_REACH: f64 = items::PILE_REACH;
 /// A throw lands this far ahead (m), and its thrower cannot take it back for this many ticks (2 s).
-/// A throw's speed from the hand, m/s, ahead and up: added to the thrower's own (ADR 0340).
+/// A throw's speed from the hand, m/s, ahead and up: added to the thrower's own (ADR 0341).
 const THROW_SPEED: f64 = 5.0;
 const THROW_UP: f64 = 2.0;
 /// Stacks let go at once are spread this far apart, m (in rows of three, three rows a layer).

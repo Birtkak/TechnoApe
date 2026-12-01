@@ -144,7 +144,7 @@ impl App {
         self.fx.lay(self.slabs.iter().copied());
         let models = &self.models;
         let (mut lying, still, shades) = lay(&self.world, &self.piles, self.me.pos, &|n, item, tool| models.lying_half(n, item, tool));
-        // and the loose stacks (ADR 0340)
+        // and the loose stacks (ADR 0341)
         let (loose, cubes) = crate::rigid::loose(&self.world, &self.rigid, self.me.pos, std::time::Instant::now(), &|n, item, tool| models.lying_half(n, item, tool));
         lying.extend(loose);
         self.models.piles = lying;

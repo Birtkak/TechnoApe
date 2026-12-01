@@ -491,7 +491,7 @@ impl App {
                 Recv::Msg(ToClient::You { .. }) => {}
                 // spectator mode on or off (ADR 0202): it flies from now on; out of it, flying is creative's again
                 Recv::Msg(mut m @ ToClient::Rigid { .. }) => {
-                    // (the loose stacks given to their bodies first, ADR 0340)
+                    // (the loose stacks given to their bodies first, ADR 0341)
                     if let ToClient::Rigid { full, loose, .. } = &mut m {
                         engine::rigid::with_loose(full, loose);
                     }

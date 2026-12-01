@@ -802,6 +802,29 @@ than its rock; ice 917, so it floats).
 Review (2026-12-01): a stack let go under a flooded ceiling rests against it (a test), and one sinking through a
 lighter liquid stops on a denser one under it (water on lava).
 
+### A dropped stack is a loose body with a box of its own [0341, 2026-12-01]
+Every stack let go in the world (a dig's yield, a throw, a put-down, a death, a chest or furnace broken, a torch
+knocked off) is its own loose rigid body (`engine::rigid::Loose`, ADR 0226's bodies): a box by its kind (a block
+item a 20 cm cube, a tool 42 x 12 x 5 cm, any other item 25 x 25 x 6 cm), as heavy as that box of what it is made of
+(0336's densities). They fall, tumble, rest on each other and sleep, so a death's 36 stacks heap where it fell
+(about half a metre high and wide) instead of a tower of piles; under `World::gravity` like everything, so one let go
+in orbit keeps an orbit of its own. A throw lets go from the hand at 5 m/s ahead and 2 m/s up over the thrower's own
+motion; a death at its middle with its motion; each stack spread 0.3 m and given a small push and spin of its own
+by the tick (the same on every run). A player takes a stack by walking within reach of it (1.5 m of its feet); what
+it put down waits until it steps away. In a liquid a loose stack is held up by what it puts aside, slowed (2 /s
+of its speed a second, 8 when all under, so a log stops bobbing within a second) and pushed down the surface's
+slope: a log floats, iron sinks, a river carries a log. The developer's call (2026-12-01): "they really have hitboxes
+so they can lay chaotically on each other in a pile; in space they orbit, plus the momentum of the throw".
+Only the last death is marked: its stacks carry the player's mark and the mark's cells follow them once a second.
+On the wire `ToClient::Rigid` carries them in `loose`; in a save they follow the bodies (the top bit of the saved id
+counter says so, so older saves read as they were), with which bodies slept in a liquid and the contacts' warm starts,
+so a loaded server goes on as the running one does. An old save's piles become loose stacks where they lay.
+Shortcuts: one box a kind, not the model's bounds, and a stack weighs its box whatever its count; only loose stacks
+feel liquids (bodies of blocks and lava bombs pass through as before); the current is still the surface's slope;
+stacks are not merged, so a dug field is many bodies (each asleep within seconds). Replaces 0336's float and drift of
+piles. Opening a pile by its cell in the inventory has nothing to open now (old piles only).
+Review (2026-12-01): pending.
+
 ## No longer holds
 
 - 0294's water pouch and pot still (the clay pot, the damp fibre that `quenches`): deleted with thirst ([draft,
@@ -809,6 +832,8 @@ lighter liquid stops on a denser one under it (water on lava).
 - 0217's invisible V bucket, survival's pouring an old save's water and creative's scooping and pouring the `/fluid`
   chosen: the copper bucket is the one bucket ([draft, 2026-11-30] Dropping, putting down and the one bucket).
 - 0288's hand axe (a flint over a loose stone in the grid, every kind at once): deleted by 0331.
+- 0336's piles laid on the first denser liquid, floated up and down with it and drifted a cell down its slope once a
+  second (`Server::float_piles`): every dropped stack is a loose body that floats by buoyancy (0341).
 - 0110's knapping: flint struck 4 times on hard rock became a hand axe; the hand axe is a grid recipe (ADR 0288).
 - 0074's 46 slots (the rows 10..36 a pack opens, the grid at 37..45): 64, the ape's own two rows first (ADR 0288).
 - 0144's place button that picks up only with the hand empty: with anything that is no block (ADR 0288).

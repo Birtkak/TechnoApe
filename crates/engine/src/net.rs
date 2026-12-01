@@ -237,7 +237,7 @@ pub enum ToClient {
     Seat(Option<([f64; 3], [f64; 3])>),
     /// Rigid bodies (ADR 0226): `full` the bodies made since the last (on a join, all of them), whole; `poses` the
     /// bodies that moved this tick, each its id, centre and turn (x, y, z, w); `gone` the bodies snapped into the
-    /// grid or removed; `loose` the loose stacks among `full` (ADR 0340), which a body's own bytes do not carry.
+    /// grid or removed; `loose` the loose stacks among `full` (ADR 0341), which a body's own bytes do not carry.
     /// Last of the variants, as `Layers`.
     Rigid { full: Vec<crate::rigid::Rigid>, poses: Vec<(u32, [f64; 3], [f64; 4])>, gone: Vec<u32>, loose: Vec<(u32, crate::rigid::Loose)> },
     /// The chest this player has open (`Use`, lane C) as it is now, its `items::CHEST_SLOTS` slots: sent on

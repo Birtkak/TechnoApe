@@ -41,7 +41,7 @@ use std::path::Path;
 /// `data/bodies.toml`'s row order (0163-n-bodies) in place of the planet's and the moon's: a 21 or older lies
 /// on disk as a `Save21` and reads as its two bodies, Terra (`planet_n`, `map`) and Luna (`moon_n`, `luna`).
 pub const VERSION: u32 = 22;
-/// Set in the saved bodies' id counter when their loose stacks follow them (ADR 0340).
+/// Set in the saved bodies' id counter when their loose stacks follow them (ADR 0341).
 const LOOSE_BIT: u32 = 1 << 31;
 
 /// A save of this version (22): `Save21`'s fields, every body in a list.
@@ -444,12 +444,13 @@ impl Save {
             b.extend(postcard::to_allocvec(&self.looks).expect("the looks serialise"));
         }
         if rigid {
-            // the loose stacks (ADR 0340) right after the bodies, when there are any: the top bit of `next` says so
+            // the loose stacks (ADR 0341) right after the bodies, when there are any: the top bit of `next` says so
             // (an id never reaches it), so a save written before them reads as it was
             // (with which sleeping bodies fell asleep in a liquid, `Bodies::wet`)
-            let more = (self.rigid.loose(), self.rigid.wet());
+            // (and the contacts' warm starts and deep pairs, so loaded bodies go on as the running ones do)
+            let more = (self.rigid.loose(), self.rigid.wet(), self.rigid.contacts());
             let mut bodies = self.rigid.clone();
-            let flag = !more.0.is_empty() || !more.1.is_empty();
+            let flag = !more.0.is_empty() || !more.1.is_empty() || !more.2 .0.is_empty() || !more.2 .1.is_empty();
             if flag {
                 bodies.next |= LOOSE_BIT;
             }
@@ -512,13 +513,14 @@ impl Save {
                                                                                                                                 match postcard::take_from_bytes(rigid) {
                                                                                                                                     Ok((r, land)) => {
                                                                                                                                         s.rigid = r;
-                                                                                                                                        // the loose stacks (ADR 0340), flagged in `next`
+                                                                                                                                        // the loose stacks (ADR 0341), flagged in `next`
                                                                                                                                         let land = if s.rigid.next & LOOSE_BIT != 0 {
                                                                                                                                             s.rigid.next &= !LOOSE_BIT;
-                                                                                                                                            match postcard::take_from_bytes::<(Vec<(u32, engine::rigid::Loose)>, Vec<u32>)>(land) {
-                                                                                                                                                Ok(((l, wet), land)) => {
+                                                                                                                                            match postcard::take_from_bytes::<(Vec<(u32, engine::rigid::Loose)>, Vec<u32>, engine::rigid::Contacts)>(land) {
+                                                                                                                                                Ok(((l, wet, contacts), land)) => {
                                                                                                                                                     s.rigid.set_loose(&l);
                                                                                                                                                     s.rigid.set_wet(&wet);
+                                                                                                                                                    s.rigid.set_contacts(contacts);
                                                                                                                                                     land
                                                                                                                                                 }
                                                                                                                                                 Err(e) => {
