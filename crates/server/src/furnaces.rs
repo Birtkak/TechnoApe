@@ -147,8 +147,8 @@ impl Server {
             }
         }
         // the furnaces with a crucible in them, to everyone as it changes (ADR 0325: drawn in the fire)
-        let w = &self.world;
-        let pots: BTreeSet<PileKey> = self.furnaces.iter().filter(|(k, f)| RECIPES.furnace(w.block(unkey(**k))).is_some_and(|d| f.crucible(d))).map(|(k, _)| *k).collect();
+        // (the slot alone: `fits` lets only the furnace's own crucible in, and no block lookup flickers on an unloaded body)
+        let pots: BTreeSet<PileKey> = self.furnaces.iter().filter(|(_, f)| f.slots[engine::furnace::CRUCIBLE].is_some()).map(|(k, _)| *k).collect();
         if pots != self.pots {
             let changed: Vec<(Block, bool)> = pots.symmetric_difference(&self.pots).map(|k| (unkey(*k), pots.contains(k))).collect();
             for c in &self.clients {
