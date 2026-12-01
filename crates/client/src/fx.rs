@@ -40,6 +40,9 @@ pub enum Face {
     Flight,
     /// Turning about an axis of its own (a leaf, a chip).
     Tumble,
+    /// Facing the camera as a ragged round billow lit as a ball (a fireball's, a cloud's: a square a
+    /// hundred metres across reads as a flat panel; ADR 03xx-impacts).
+    Puff,
 }
 
 /// Motion through a moving noise field: `strength` m/s² at most, `scale` the field's grain in metres, `speed`
@@ -888,6 +891,9 @@ pub struct Fx {
     /// `id`'s row numbers (the built-in set's) to the set's; `NO` where a row is gone.
     remap: Vec<u16>,
     emitters: Vec<Emitter>,
+    /// The scale of each handle started scaled (`start_scaled`, `play_scaled`): its particles' sizes, spread,
+    /// speeds and pushes times it; the last few kept.
+    scaled: Vec<(u32, f32)>,
     /// This step's particles with a model look, and the lamps of the lasting effects that glow (body, world
     /// place, light).
     mout: Vec<FxModel>,
@@ -981,6 +987,7 @@ impl Fx {
             set,
             remap,
             emitters: Vec::new(),
+            scaled: Vec::new(),
             mout: Vec::new(),
             lamps: Vec::new(),
             clock: 0.0,
@@ -1072,12 +1079,35 @@ impl Fx {
 
     /// Plays a row or group once where `at` is: each row's `count`. False when no row or group has that name.
     pub fn play_named(&mut self, name: &str, at: &At) -> bool {
+        self.play_scaled(name, at, 1.0)
+    }
+
+    /// `play_named` `k` times as large (`scaled`): a meteorite's head by its size.
+    pub fn play_scaled(&mut self, name: &str, at: &At, k: f32) -> bool {
         let Some(rows) = self.set.rows_of(name) else { return false };
         for r in rows {
             let tag = self.tag();
+            self.scale_tag(tag, k);
             self.burst(r, at, tag);
         }
         true
+    }
+
+    /// Particles of tag `tag` are `k` times as large, far and fast from now on.
+    fn scale_tag(&mut self, tag: u32, k: f32) {
+        if k != 1.0 {
+            self.scaled.push((tag, k));
+            if self.scaled.len() > 64 {
+                self.scaled.remove(0);
+            }
+        }
+    }
+
+    /// `start_for` `k` times as large (`scaled`): an impact's fireball and cloud by its energy (ADR 03xx-impacts).
+    pub fn start_scaled(&mut self, name: &str, at: &At, secs: f32, k: f32) {
+        let h = self.next_tag;
+        self.scale_tag(h, k);
+        self.start_for(name, at, secs);
     }
 
     /// Starts a row or group lasting at `at`: each row's `count` at once, then its `rate` a second until
@@ -1283,7 +1313,9 @@ impl Fx {
                 (s * u * b[0] + up * v * b[1] + t * w * b[2]) * 0.5
             }
         };
-        let speed = r.speed[0] + (r.speed[1] - r.speed[0]) * self.rnd();
+        let k = self.scaled.iter().rev().find(|s| s.0 == tag).map_or(1.0, |s| s.1);
+        let off = off * k;
+        let speed = (r.speed[0] + (r.speed[1] - r.speed[0]) * self.rnd()) * k;
         let d = if r.start == Start::Cone {
             // uniform over the cap within `angle` of the axis
             let axis = (s * r.dir[0] + up * r.dir[1] + t * r.dir[2]).normalize();
@@ -1295,7 +1327,7 @@ impl Fx {
             self.dir()
         };
         let life = r.life[0] + (r.life[1] - r.life[0]) * self.rnd();
-        let size = if r.grow > 0.0 { r.size[0] } else { r.size[0] + (r.size[1] - r.size[0]) * self.rnd() };
+        let size = if r.grow > 0.0 { r.size[0] } else { r.size[0] + (r.size[1] - r.size[0]) * self.rnd() } * k;
         let spin = r.spin * (self.rnd() * 2.0 - 1.0);
         let seed = (self.rnd() * 16777216.0) as u32;
         let (a, b) = match (r.look, at.cell) {
@@ -1311,6 +1343,7 @@ impl Fx {
             let a = self.rnd() * 2.0 * PI;
             push += (s * a.cos() + t * a.sin()) * r.spread;
         }
+        let push = push * k;
         let mut x = at.p + off;
         // no part of it starts under the floor it lands on
         let half = if matches!(r.look, Look::Block | Look::Model) { 0.0 } else { size * 0.5 };
@@ -1319,7 +1352,7 @@ impl Fx {
         }
         let p = P {
             p: x,
-            v: at.v + d * speed + up * r.up,
+            v: at.v + d * speed + up * r.up * k,
             age: 0.0,
             life,
             size,
@@ -1995,6 +2028,21 @@ mod tests {
         assert!(bad("[[effect]]\nname='a'\ncount=1\nlife=[1,1]\nsize=[0.1,0.1]\nlook='square'"));
         assert!(bad("[[effect]]\nname='a'\ncount=1\nlife=[1,1]\nsize=[0.1,0.1]\nlook='debris'\nwind=2"));
         assert!(!bad("[[effect]]\nname='a'\ncount=1\nlife=[1,1]\nsize=[0.1,0.1]\nlook='debris'"));
+    }
+
+    /// ADR 03xx-impacts: a row played k times as large: its particles k times the size, as the same seed's at 1.
+    #[test]
+    fn a_scaled_play_is_k_times_as_large() {
+        let w = world();
+        let at = At::point(0, w.block_centre(surface(&w)) + glam::DVec3::Z * 50.0, glam::DVec3::ZERO, 0.0);
+        let sizes = |k: f32| {
+            let mut fx = Fx::new(true, 4096, 1.0, 7);
+            fx.play_scaled("impact fireball", &at, k);
+            fx.pool.iter().map(|p| p.size).collect::<Vec<f32>>()
+        };
+        let (one, four) = (sizes(1.0), sizes(4.0));
+        assert!(!one.is_empty() && one.len() == four.len());
+        assert!(one.iter().zip(&four).all(|(a, b)| (b / a - 4.0).abs() < 1e-4), "{one:?} {four:?}");
     }
 
     #[test]

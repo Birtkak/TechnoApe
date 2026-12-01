@@ -6465,7 +6465,7 @@ fn a_meteorite_strikes_digs_its_crater_and_throws_ejecta() {
     let struck = said.iter().find(|t| t.starts_with("meteorite struck")).unwrap_or_else(|| panic!("{said:?}"));
     let events: Vec<Event> = got.iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().collect();
     assert!(events.iter().any(|e| matches!(e, Event::Meteor { secs, .. } if *secs == crate::commands::METEOR_S as f32)));
-    let Some(Event::Impact { at, radius }) = events.iter().find(|e| matches!(e, Event::Impact { .. })) else { panic!("no impact told") };
+    let Some(Event::Impact { at, radius, .. }) = events.iter().find(|e| matches!(e, Event::Impact { .. })) else { panic!("no impact told") };
     assert!((10.0..20.0).contains(radius), "{radius}: {struck}");
     let edits: Vec<(Block, u16)> = got.iter().filter_map(|m| if let ToClient::Edits(v) = m { Some(v.clone()) } else { None }).flatten().collect();
     let iron = BLOCKS.id(engine::impact::IMPACTOR);

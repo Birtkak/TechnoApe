@@ -451,6 +451,10 @@ fn vs_fx(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fx
         }
         o.clip = g.view_proj * vec4f(o.rel, 1.0);
         o.normal = -fwd;
+        if (face == 3u) {
+            // a billow: its normal bulges out to its rim, so the sun lights it as a ball
+            o.normal = normalize(-fwd * 0.6 + right * cx[k] + up * cy[k]);
+        }
         o.uvw = vec3f(cx[k], cy[k], 0.0) * 0.5 + 0.5;
         return o;
     } else {
@@ -571,6 +575,14 @@ fn cracked(i: FxOut) -> bool {
 fn fs_fx(i: FxOut) -> GOut {
     let look = fx_look(i.info);
     if (look == 3u && !cracked(i)) { discard; }
+    if (look == 1u && ((i.info >> 16u) & 3u) == 3u) {
+        // a billow (face 3): a disc with a lumpy rim, its lumps by its seed
+        let p = i.uvw.xy * 2.0 - 1.0;
+        let h = fx_hash(i.a);
+        let ang = atan2(p.y, p.x);
+        let lump = 0.82 + 0.1 * sin(ang * 5.0 + f32(h & 255u)) + 0.08 * sin(ang * 9.0 + f32((h >> 8u) & 255u));
+        if (dot(p, p) > lump * lump) { discard; }
+    }
     let l = light(i.rel, normalize(i.normal), fx_body(i.info));
     // a crack shows the block's own texel, dark, as a gap in it
     return fx_out(i, fx_colour(i) * select(1.0, 0.3, look == 3u), l.l);

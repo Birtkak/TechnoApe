@@ -111,6 +111,28 @@ pub fn shock(s: &Strike) -> f64 {
 
 /// The final crater's diameter (m) on ground pulling `g` m/s²: 1.25 times the transient crater's,
 /// D_tc = 1.161 (ρi/ρt)^(1/3) L^0.78 v^0.44 g^-0.22 sin(θ)^(1/3) (Collins et al. 2005, eq. 21).
+/// The strike's kinetic energy, J: the impactor's iron-nickel sphere at its speed.
+pub fn energy(s: &Strike) -> f64 {
+    0.5 * IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi(3) * s.speed * s.speed
+}
+
+/// Its energy as tonnes of TNT (4.184 GJ a tonne).
+pub fn tnt_t(joules: f64) -> f64 {
+    joules / 4.184e9
+}
+
+/// The radius of the fireball of an explosion of `joules`, m: Glasstone and Dolan's 66 m x (kilotons)^0.4 (an
+/// impact's vapour plume is such a fireball; ADR 03xx-impacts).
+pub fn fireball_m(joules: f64) -> f64 {
+    66.0 * (tnt_t(joules) / 1000.0).max(0.0).powf(0.4)
+}
+
+/// How high the hot cloud of an explosion of `joules` rises, m: a buoyant plume's top grows as its energy to the
+/// quarter (Morton, Taylor and Turner), 3 km x (kilotons)^0.25 (a megaton some 17 km; ADR 03xx-impacts).
+pub fn cloud_m(joules: f64) -> f64 {
+    3000.0 * (tnt_t(joules) / 1000.0).max(0.0).powf(0.25)
+}
+
 pub fn diameter(s: &Strike, g: f64) -> f64 {
     let tc = 1.161 * (IMPACTOR_RHO / GROUND_RHO).cbrt() * s.size.powf(0.78) * s.speed.powf(0.44) * g.powf(-0.22) * s.angle.to_radians().sin().cbrt();
     (1.25 * tc).min(MAX_DIAMETER)
@@ -628,6 +650,19 @@ mod review {
         // a gassed cell is left open, never laid on
         let open: HashSet<Block> = c.edits.iter().filter(|e| e.1 == AIR).map(|e| e.0).collect();
         assert!(c.gas.iter().all(|g| open.contains(&g.0)));
+    }
+
+    /// ADR 03xx-impacts: the blast by its energy alone: a kiloton's fireball 66 m, a megaton's some 1 km and its cloud
+    /// some 17 km; the planet destroyer on the 8 km planet (13.3 m at 20 km/s) half a megaton, a fireball of some 770 m.
+    #[test]
+    fn the_blast_is_sized_by_the_energy_alone() {
+        let kt = 4.184e12;
+        assert!((fireball_m(kt) - 66.0).abs() < 0.01 && (fireball_m(1000.0 * kt) / 1000.0 - 1.05).abs() < 0.01);
+        assert!((cloud_m(1000.0 * kt) / 1000.0 - 16.9).abs() < 0.1, "{}", cloud_m(1000.0 * kt));
+        let j = energy(&destroyer(8491.0));
+        assert!((tnt_t(j) / 1e3 - 455.0).abs() < 20.0, "{} kt", tnt_t(j) / 1e3);
+        assert!((700.0..850.0).contains(&fireball_m(j)), "{}", fireball_m(j));
+        assert_eq!(fireball_m(0.0), 0.0);
     }
 
     /// ADR 0338: past 100 GPa the ground is vaporised, past 200 GPa the impactor: both dust, none of the iron left;

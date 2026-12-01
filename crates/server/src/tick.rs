@@ -800,10 +800,19 @@ impl Server {
         lap.mark("s_erupt");
         // water finds the new gaps of every column an edit changed, then flows: as many steps as the physics
         // took, fewer when that would spend more than WATER_BUDGET
-        // (a crater's edit that lays rock on a column with no water stored opens no gap: most of its blanket is
-        // passed, ADR 0338)
-        let wet = |k: usize, (b, m): &(Block, u16)| !formed.contains(&k) || !BLOCKS.solid(*m) || self.world.water.is_stored(World::col(*b));
+        // (a crater's edit that lays rock on a column with no water, stored or generated, opens no gap: most of its
+        // blanket is passed, ADR 0338; rock laid in the sea's generated water must be, or the water reads in the rock)
+        let ground = self.world.ground();
+        let wet = |k: usize, (b, m): &(Block, u16)| {
+            use engine::liquid::Ground;
+            let c = World::col(*b);
+            !formed.contains(&k) || !BLOCKS.solid(*m) || self.world.water.is_stored(c) || {
+                let (lo, hi) = ground.generated(c);
+                lo < hi || !ground.generated_other(c).is_empty()
+            }
+        };
         let mut cols: Vec<Block> = changed.iter().enumerate().filter(|(k, e)| wet(*k, e)).map(|(_, (b, _))| Block { pos: glam::IVec3::new(b.pos.x, b.pos.y, 0), ..*b }).collect();
+        drop(ground);
         cols.sort_unstable_by_key(|b| (b.body, b.face, b.pos.x, b.pos.y));
         cols.dedup();
         for b in cols {
