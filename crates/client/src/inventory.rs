@@ -1794,7 +1794,13 @@ impl App {
             } else {
                 IN
             };
-            return fits(k).then_some((Holder::Furnace(*b), k as u16));
+            // only what it can work there now (ADR 0325: the server refuses the rest)
+            let works = self.furnace_def().is_some_and(|d| match k {
+                IN | IN2 => f.takes(d, &RECIPES, st.item),
+                MOULD => f.casts(d, &RECIPES, st.item),
+                _ => true,
+            });
+            return (fits(k) && works).then_some((Holder::Furnace(*b), k as u16));
         }
         // a chest open: from the ape's own slots into it, the first of the same item with room, else the first empty
         if let (Holder::Ape, Some((b, c))) = (h, self.chest.as_ref()) {

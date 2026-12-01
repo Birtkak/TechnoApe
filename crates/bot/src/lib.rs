@@ -449,7 +449,7 @@ impl Bot {
                 // (a bot draws no sea: ADR 0255)
                 Recv::Msg(ToClient::Waves { .. }) => {}
                 // (nor a map: what it charted is the game's)
-                Recv::Msg(ToClient::Charts(_)) => {}
+                Recv::Msg(ToClient::Charts(_) | ToClient::Pots(_)) => {}
                 // a far tile's coarse copy takes the whole one back (ADR 0250)
                 Recv::Msg(ToClient::FarWater(v)) => {
                     if let Some(w) = self.world.as_mut() {
@@ -1063,7 +1063,7 @@ mod tests {
              move 4 {g} 1; move 4 {} 1; move 0 {} 1; move 0 {} 1; wait 0.5; craft; wait 0.5; place {bench} {wb}; wait 0.5; use {bench}; wait 0.3; \
              place {cru} {cb}; wait 0.5; block {cru}; \
              say /give crucible 1; say /give pick_head_mould 1; wait 0.5; slots; \
-             use {cru}; wait 0.3; put 2 {cru} 0 2; put 0 {cru} 1 2; put 1 {cru} 5 1; put 4 {cru} 2 1; say /give bow_drill 1; say /give tinder 1; wait 0.5; hold 0; strike {cru}; wait 0.3; drop 0 1; wait 40; furnace; \
+             use {cru}; wait 0.3; put 1 {cru} 5 1; put 2 {cru} 0 2; put 0 {cru} 1 2; put 4 {cru} 2 1; say /give bow_drill 1; say /give tinder 1; wait 0.5; hold 0; strike {cru}; wait 0.3; drop 0 1; wait 40; furnace; \
              take {cru} 3 5 2; wait 0.3; put 5 {cru} 0 2; wait 6; furnace; take {cru} 3 6 1; wait 0.3; \
              move 6 {g} 1; move 3 {} 1; wait 0.5; craft; wait 0.5; slots; hold 0; dig {d}; wait 0.5; slots; block {d}",
             at.face, at.pos.x, at.pos.y, at.pos.z, g + 1, g + 3, g + 4, g + 3
@@ -1098,7 +1098,7 @@ mod tests {
         let script = format!(
             "wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; say /place campfire {} {} {} {}; \
              say /give copper_ingot 3; say /give tin_ingot 1; say /give oak_log 1; say /give crucible 1; wait 0.5; \
-             use {d}; wait 0.3; put 0 {d} 4 3; put 1 {d} 0 1; put 2 {d} 1 1; put 3 {d} 5 1; say /give bow_drill 1; say /give tinder 1; wait 0.5; hold 0; strike {d}; wait 36; furnace",
+             use {d}; wait 0.3; put 3 {d} 5 1; put 0 {d} 4 3; put 1 {d} 0 1; put 2 {d} 1 1; say /give bow_drill 1; say /give tinder 1; wait 0.5; hold 0; strike {d}; wait 36; furnace",
             at.face, at.pos.x, at.pos.y, at.pos.z
         );
         let mut out = Vec::new();
