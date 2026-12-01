@@ -314,7 +314,7 @@ pub(crate) struct App {
     /// Or the pick-up whose outline they hold.
     pub(crate) ghost_thing: Option<(Block, engine::clutter::Thing)>,
     pub(crate) ghost_n: u32,
-    /// The 3D gas overlay (F7, ADR 0335): on or off, the cells the server last sent, whether its buffer must be
+    /// The 3D gas overlay (F7, ADR 0337): on or off, the cells the server last sent, whether its buffer must be
     /// written again, and its vertex count.
     pub(crate) gas_view: bool,
     pub(crate) gas_cells: Vec<(Block, [f32; engine::gas::NS], f32)>,

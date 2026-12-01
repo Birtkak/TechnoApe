@@ -939,7 +939,7 @@ impl App {
             // the waypoints' marks on and off (bugs/2026-11-11_13-16-39), kept in the settings
             // the globe map (ADR 0077): M, and its acts= inputs
             a if a == "map" || a.starts_with("globe:") => self.globe_act(a),
-            // F7: the 3D gas overlay (ADR 0335)
+            // F7: the 3D gas overlay (ADR 0337)
             "gas" => {
                 (self.gas_view, self.gas_dirty) = (!self.gas_view, true);
                 self.note(if self.gas_view { "gas overlay on: oxygen green, CO2 dark red, nitrogen light red, argon purple, steam blue, smoke brown, vacuum grey".into() } else { "gas overlay off".into() });

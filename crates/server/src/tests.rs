@@ -5236,7 +5236,13 @@ fn a_death_leaves_exactly_what_was_carried_in_a_marked_pile_wherever_it_died() {
         let c = death.expect("a death mark");
         assert!(s.piles.contains_key(&key(c)), "{name}: the mark is on its pile");
         assert!(!BLOCKS.solid(s.world.block(c)), "{name}: the pile lies in an open cell");
-        assert!(s.world.block_centre(c).distance(at) < 3.0 || name == "air", "{name}: where it died");
+        if name == "sea bed" {
+            // its logs float: they lie on the sea's surface over where it died
+            let p = s.world.block_centre(c) - centre;
+            assert!(p.normalize().distance(d) * sea < 3.0 && (p.length() - sea).abs() < 2.0, "{name}: on the surface over it, {} m from the centre", p.length());
+        } else {
+            assert!(s.world.block_centre(c).distance(at) < 3.0 || name == "air", "{name}: where it died");
+        }
         cell = Some(c);
     }
     // another player empties the last pile: the mark goes
@@ -7308,7 +7314,7 @@ fn probe_bug_water() {
     show(&s, "placed 10 s");
 }
 
-/// ADR 0335: gas let out beside a player is sent to it once a second, each cell's excess over the air at rest: what
+/// ADR 0337: gas let out beside a player is sent to it once a second, each cell's excess over the air at rest: what
 /// the 3D gas overlay draws.
 #[test]
 fn gas_beside_a_player_is_sent_for_the_overlay() {

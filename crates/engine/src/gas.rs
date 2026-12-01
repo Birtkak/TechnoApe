@@ -75,7 +75,7 @@ pub const SPECIES: [Species; NS] = [
     Species { name: "smoke", molar: 0.0, cp: 710.0, tol: 1e-7 },
 ];
 
-/// The 3D gas overlay's kinds (ADR 0335): a species by its index, or vacuum.
+/// The 3D gas overlay's kinds (ADR 0337): a species by its index, or vacuum.
 pub const VACUUM: usize = NS;
 /// What a species must be over the air at rest in a cell to show on the overlay (`seen`), kg in its 1 m3: N2 and O2
 /// about 1 % of Terra's air's, Ar 6 %, CO2 about 1,100 ppm, steam, smoke. Far over the store's own rest tolerances
@@ -86,7 +86,7 @@ pub const SEEN_EMPTY: f32 = 0.1;
 /// The most cells a player is sent for the overlay, the nearest.
 pub const SENT_MAX: usize = 4096;
 
-/// What the 3D gas overlay shows of a cell (ADR 0335) from its excess over the air at rest (`Gas::excess`) and the
+/// What the 3D gas overlay shows of a cell (ADR 0337) from its excess over the air at rest (`Gas::excess`) and the
 /// air at rest's kg there: `VACUUM` when it holds under `SEEN_EMPTY` of that, else the species most over its `SEEN`
 /// and by how many times; None when none is (a cell off only in heat, or a species short).
 pub fn seen(m: &[f32; NS], rest: f32) -> Option<(usize, f32)> {
@@ -274,6 +274,15 @@ impl Gas {
         self.made_e += e;
         true
     }
+    /// What an ape breathes in layer z of column c where the store holds a cell (ADR 0335): its pressure, Pa, the shares
+    /// by moles of n2, o2, ar and co2 of all its gas, and its smoke, kg/m3; None where there is no cell (the air at
+    /// rest is the body's).
+    pub fn breath_at(&self, c: Col, z: i32) -> Option<(f64, [f64; 4], f64)> {
+        let cell = &self.cells[*self.at.get(&(c, z))? as usize];
+        let n = moles(&cell.m);
+        let mix = std::array::from_fn(|s| if n > 0.0 { cell.m[s] as f64 / MU_PER_KG as f64 / SPECIES[s].molar / n } else { 0.0 });
+        Some((n * R * temp(&cell.m, cell.e), mix, cell.m[SMOKE] as f64 / MU_PER_KG as f64))
+    }
     /// Oxygen's share by moles of the air in layer z of column c: the cell's where there is one, else the air at rest's;
     /// None where there is no air (solid, or a body without air). `porous`: the place holds a block the air goes through
     /// (leaves, plants), read as the air at rest's.
@@ -340,7 +349,7 @@ impl Gas {
         }
     }
 
-    /// Each cell's way off its rest (the 3D gas overlay, ADR 0335): each species' kg over the air at rest there (a
+    /// Each cell's way off its rest (the 3D gas overlay, ADR 0337): each species' kg over the air at rest there (a
     /// cell is 1 m3), negative where it has less, and the air at rest's kg there.
     pub fn excess(&self) -> Vec<(Pos, [f32; NS], f32)> {
         self.cells

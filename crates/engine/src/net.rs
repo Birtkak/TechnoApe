@@ -253,7 +253,7 @@ pub enum ToClient {
     /// Each body's whole air and its liquids by kind (ADR 0333), to everyone every `atmos::SEND_S` seconds and on join:
     /// the map's panels.
     Totals(Vec<crate::atmos::Totals>),
-    /// The near gas's cells near this player (ADR 0335), once a second while there are any and once empty after: each
+    /// The near gas's cells near this player (ADR 0337), once a second while there are any and once empty after: each
     /// cell, each species' kg over the air at rest there (`gas::SPECIES` order) and the air at rest's kg there; the
     /// nearest `gas::SENT_MAX` that `gas::seen` shows. The 3D gas
     /// overlay (F7) draws them. Last of the variants.

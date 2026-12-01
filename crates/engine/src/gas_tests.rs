@@ -190,7 +190,40 @@ fn tonnes_of_steam_at_once_spread_and_every_ledger_closes() {
     assert!(gas.len() > 100, "it spread: {} cells", gas.len());
 }
 
-/// What the 3D gas overlay is sent (ADR 0335): each cell's excess over the air at rest there per species, and the
+/// ADR 0335: what an ape breathes in a cell is the cell's own: CO2 let into it raises its share and its pressure, smoke
+/// its smoke; a place with no cell has none to read.
+#[test]
+fn a_cell_is_breathed_as_it_holds() {
+    let g = pit();
+    let t = crate::liquid::AMBIENT as f64 + 273.15;
+    let mut gas = Gas::default();
+    assert!(gas.breath_at(col(5, 5), 1).is_none());
+    let rest = amb(&g, col(5, 5), 1).unwrap();
+    assert!(gas.release(&g, col(5, 5), 1, CO2, 0.2, t) && gas.release(&g, col(5, 5), 1, SMOKE, 0.004, t));
+    let (pa, mix, smoke) = gas.breath_at(col(5, 5), 1).unwrap();
+    assert!((pa - rest.p).abs() / rest.p < 0.15 && pa > rest.p, "{pa} over {}", rest.p);
+    assert!(mix[CO2] > 0.08 && mix[O2] < 0.2095, "{mix:?}");
+    assert!((smoke - 0.004).abs() < 1e-6, "{smoke}");
+}
+
+/// Heat beats weight: carbon dioxide let out hot (600 K, thinner than the air at rest though heavier by the mole)
+/// climbs out of the pit in half a minute (about 0.11 kg of 0.5), where the same let out cool pools (none).
+#[test]
+fn hot_co2_rises_out_of_a_pit_where_cool_co2_pools() {
+    let g = pit();
+    let t = crate::liquid::AMBIENT as f64 + 273.15;
+    let mut out = [0.0; 2];
+    for (k, temp) in [t, 600.0].into_iter().enumerate() {
+        let mut gas = Gas::default();
+        assert!(gas.release(&g, col(5, 5), 1, CO2, 0.5, temp));
+        run(&mut gas, &g, 600);
+        out[k] = excess(&gas, &g, CO2, false);
+    }
+    eprintln!("after 30 s, kg of CO2 out of the pit: let out cool {}, hot {}", out[0], out[1]);
+    assert!(out[0] < 0.01 && out[1] > 0.08, "{out:?}");
+}
+
+/// What the 3D gas overlay is sent (ADR 0337): each cell's excess over the air at rest there per species, and the
 /// air at rest's kg.
 #[test]
 fn excess_gives_each_cells_excess_over_its_rest() {
@@ -209,7 +242,7 @@ fn excess_gives_each_cells_excess_over_its_rest() {
     assert!(co2 > 0.1 && co2 < 0.5 + 1e-3, "the excess is at most what was let out: {co2}");
 }
 
-/// The overlay's rule (ADR 0335): the species most over its threshold; a cell nearly empty is vacuum; a species
+/// The overlay's rule (ADR 0337): the species most over its threshold; a cell nearly empty is vacuum; a species
 /// short of its rest, alone, shows nothing.
 #[test]
 fn seen_picks_the_species_most_over_or_vacuum() {

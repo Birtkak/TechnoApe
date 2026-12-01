@@ -1,5 +1,5 @@
 //! Server: the gas near the ground (ADR 0254, `engine::gas`), stepped each tick while it holds cells or lava near a
-//! player heats the air over it (ADR 0257); the warm cells near each player sent to it once a second, and every cell near it for the 3D gas overlay (ADR 0335).
+//! player heats the air over it (ADR 0257); the warm cells near each player sent to it once a second, and every cell near it for the 3D gas overlay (ADR 0337).
 use super::*;
 use glam::IVec3;
 
@@ -76,7 +76,7 @@ impl Server {
             let near: Vec<(Block, f32)> = warm.iter().filter(|w| (w.2 - c.phys.pos).length() < REACH).map(|w| (w.0, w.1)).collect();
             c.link.send(ToClient::WarmAir(near));
         }
-        // every cell near each player the 3D gas overlay shows, as it is off its rest (ADR 0335; not one off only in
+        // every cell near each player the 3D gas overlay shows, as it is off its rest (ADR 0337; not one off only in
         // pressure: a release's wave wakes thousands)
         let off: Vec<(Block, [f32; engine::gas::NS], f32, DVec3)> = gas
             .excess()

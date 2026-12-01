@@ -930,12 +930,12 @@ fn grid_point(world: &World, bi: u8, face: u8) -> impl Fn(IVec3) -> [f32; 3] + '
 
 /// The 3D gas overlay's reach for vacuum on an airless body, m: the open cells within it of the player's.
 pub const VAC_R: i32 = 6;
-/// The most gas overlay cells drawn (ADR 0335): the server's and the vacuum's; their vertices, six faces of two
+/// The most gas overlay cells drawn (ADR 0337): the server's and the vacuum's; their vertices, six faces of two
 /// triangles each.
 pub const GAS_CELLS: usize = engine::gas::SENT_MAX + ((2 * VAC_R + 1) * (2 * VAC_R + 1) * (2 * VAC_R + 1)) as usize;
 pub const GAS_MAX: usize = GAS_CELLS * 36;
 
-/// The colour the 3D gas overlay gives a kind (ADR 0335; the developer's: oxygen green, CO2 dark red, nitrogen light
+/// The colour the 3D gas overlay gives a kind (ADR 0337; the developer's: oxygen green, CO2 dark red, nitrogen light
 /// red, argon purple, vacuum grey; steam pale blue, smoke dark brown), more opaque the further over its threshold
 /// (0.08 at it to 0.3 at a hundred times).
 pub fn gas_colour(kind: usize, k: f32) -> [u8; 4] {
@@ -978,7 +978,7 @@ pub fn vacuum_near(world: &World, at: engine::world::Block) -> Vec<engine::world
     out
 }
 
-/// The 3D gas overlay (ADR 0335): each cell the server sent that `engine::gas::seen` shows, and each vacuum cell, as a
+/// The 3D gas overlay (ADR 0337): each cell the server sent that `engine::gas::seen` shows, and each vacuum cell, as a
 /// translucent box, each kind's cloud by its skin (faces to a cell not shown or of another kind; vacuum's only to the
 /// ground, so an airless body's ground is greyed, not a ball round the player); triangles, seen through the ground.
 /// shortcut: neighbours on the same face only, so a cloud over a face's edge shows a seam there.
@@ -2123,7 +2123,7 @@ pub(crate) mod tests {
         assert!(ghost(&w, &big, [255; 4]).len() <= GHOST_MAX);
     }
 
-    /// ADR 0335: the gas overlay draws a cloud of one kind by its skin, a cell of another kind whole, nothing for a
+    /// ADR 0337: the gas overlay draws a cloud of one kind by its skin, a cell of another kind whole, nothing for a
     /// cell under every threshold; vacuum only toward the ground.
     #[test]
     fn the_gas_overlay_draws_each_kinds_skin() {

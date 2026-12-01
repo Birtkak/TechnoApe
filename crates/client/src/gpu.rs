@@ -793,7 +793,7 @@ pub(crate) struct Gpu {
     /// The overlays (ADR 0017): ghost lines and the 2D layer, with their vertex and rectangle buffers.
     pub(crate) ghost_pipeline: wgpu::RenderPipeline,
     pub(crate) ghost_buf: wgpu::Buffer,
-    /// The 3D gas overlay's boxes (ADR 0335): the ghost's shader as filled triangles, and their buffer.
+    /// The 3D gas overlay's boxes (ADR 0337): the ghost's shader as filled triangles, and their buffer.
     pub(crate) gas_pipeline: wgpu::RenderPipeline,
     pub(crate) gas_buf: wgpu::Buffer,
     pub(crate) ui_pipeline: wgpu::RenderPipeline,
