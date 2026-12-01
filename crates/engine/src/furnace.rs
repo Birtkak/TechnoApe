@@ -457,9 +457,9 @@ mod tests {
             assert!(f.slots[OUT].is_none() && led.into_iter().collect::<Vec<_>>() == [(id("oak log"), -1)], "{slots:?}: {f:?}");
             assert!(slots.iter().all(|&(k, n, c)| f.slots[k] == Some(Stack::new(id(n), c))), "{slots:?}: {f:?}");
         }
-        let mut f = holding(&[(IN2, "copper gravel", 2), (FUEL, "oak log", 1)]);
+        let mut f = holding(&[(IN2, "copper gravel", 1), (FUEL, "oak log", 1)]);
         run(&mut f, 40.0, &mut Ledger::new());
-        assert_eq!((f.slots[IN2], f.slots[OUT]), (None, Some(Stack::new(id("copper ingot"), 1))), "{f:?}");
+        assert_eq!((f.slots[IN2], f.slots[OUT]), (None, Some(Stack::new(id("copper nugget"), 1))), "{f:?}");
     }
 
     /// Draft ADR tin-and-bronze: tin melts at 232 C in 4 s from 4 pebbles, 2 gravel or 1 cassiterite rubble; a
@@ -538,9 +538,10 @@ mod tests {
 
     #[test]
     fn a_melt_happens_only_at_its_heat_takes_its_seconds_and_counts_every_item() {
-        let (gravel, ingot, log) = (id("copper gravel"), id("copper ingot"), id("oak log"));
+        // a copper gravel melts into one nugget, nine of which are an ingot (the developer, 2026-12-01)
+        let (gravel, nugget, ingot, log) = (id("copper gravel"), id("copper nugget"), id("copper ingot"), id("oak log"));
         let melt = RECIPES.works.iter().find(|w| w.input.0 == gravel).unwrap();
-        assert_eq!((melt.input.1, melt.out, melt.heat, melt.mould), (2, (ingot, 1), 1085.0, None));
+        assert_eq!((melt.input.1, melt.out, melt.heat, melt.mould), (1, (nugget, 1), 1085.0, None));
         let mut f = with([(IN, "copper gravel", 4), (FUEL, "oak log", 2)]);
         let mut led = std::collections::BTreeMap::new();
         // until the heat reaches 1085 nothing counts
@@ -548,18 +549,18 @@ mod tests {
         let warm = (melt.heat - AIR_C) / c.rise;
         run(&mut f, warm - 0.5, &mut led);
         assert!(f.heat < melt.heat && f.work == 0.0 && f.slots[OUT].is_none(), "{f:?}");
-        // then its seconds, and one ingot from two gravel
+        // then its seconds, and one nugget from one gravel
         run(&mut f, 0.5 + melt.secs - 0.2, &mut led);
         assert!(f.slots[OUT].is_none(), "not yet: {f:?}");
         run(&mut f, 0.3, &mut led);
-        assert_eq!((f.slots[OUT], f.slots[IN]), (Some(Stack::new(ingot, 1)), Some(Stack::new(gravel, 2))));
+        assert_eq!((f.slots[OUT], f.slots[IN]), (Some(Stack::new(nugget, 1)), Some(Stack::new(gravel, 3))));
         run(&mut f, melt.secs + 0.1, &mut led);
-        assert_eq!((f.slots[OUT], f.slots[IN]), (Some(Stack::new(ingot, 2)), None));
-        // the ledger: 4 gravel used, 2 ingots made, both logs burned (an open fire burns on with nothing to work)
+        assert_eq!((f.slots[OUT], f.slots[IN]), (Some(Stack::new(nugget, 2)), Some(Stack::new(gravel, 2))));
+        // the ledger: 4 gravel used, 4 nuggets made, both logs burned (an open fire burns on with nothing to work)
         run(&mut f, 120.0, &mut led);
-        assert_eq!(led, [(log, -2), (gravel, -4), (ingot, 2)].into_iter().collect::<std::collections::BTreeMap<_, _>>(), "{f:?}");
-        // the other melts: nuggets, and the two ores' rubble
-        for (n, k) in [("copper nugget", 4), ("malachite rubble", 1), ("chalcopyrite rubble", 1)] {
+        assert_eq!(led, [(log, -2), (gravel, -4), (nugget, 4)].into_iter().collect::<std::collections::BTreeMap<_, _>>(), "{f:?}");
+        // the other melts: nine nuggets, and the two ores' rubble
+        for (n, k) in [("copper nugget", 9), ("malachite rubble", 1), ("chalcopyrite rubble", 1)] {
             let w = RECIPES.works.iter().find(|w| w.input.0 == id(n)).unwrap_or_else(|| panic!("no melt of {n}"));
             assert_eq!((w.input.1, w.out, w.heat), (k, (ingot, 1), 1085.0), "{n}");
         }
@@ -569,13 +570,13 @@ mod tests {
     fn nothing_is_worked_that_it_cannot_work() {
         let fire = |n: &str| (id(n), -1);
         // too little to melt, nothing it melts, or a full output: only the fire's fuel goes
-        for mut f in [with([(FUEL, "oak log", 1), (IN, "copper gravel", 1)]), with([(FUEL, "oak log", 1), (IN, "flint", 5)])] {
+        for mut f in [with([(FUEL, "oak log", 1), (IN, "copper nugget", 8)]), with([(FUEL, "oak log", 1), (IN, "flint", 5)])] {
             let mut led = Ledger::new();
             run(&mut f, 30.0, &mut led);
             assert!(f.slots[OUT].is_none() && led.into_iter().collect::<Vec<_>>() == [fire("oak log")], "{f:?}");
         }
         let mut full = with([(FUEL, "oak log", 1), (IN, "copper gravel", 2)]);
-        full.slots[OUT] = Some(Stack::new(id("copper ingot"), ITEMS.stack(id("copper ingot"))));
+        full.slots[OUT] = Some(Stack::new(id("copper nugget"), ITEMS.stack(id("copper nugget"))));
         let mut led = Ledger::new();
         run(&mut full, 30.0, &mut led);
         assert_eq!(led.into_iter().collect::<Vec<_>>(), [fire("oak log")]);
@@ -604,10 +605,10 @@ mod tests {
         tin.slots[CRUCIBLE] = pot;
         run_in(fire, &mut tin, 30.0, &mut Ledger::new());
         assert_eq!((tin.slots[OUT], tin.slots[CRUCIBLE]), (Some(Stack::new(id("tin ingot"), 1)), pot), "{tin:?}");
-        let mut cu = holding(&[(IN, "copper gravel", 2), (FUEL, "oak log", 1)]);
+        let mut cu = holding(&[(IN, "copper gravel", 1), (FUEL, "oak log", 1)]);
         cu.slots[CRUCIBLE] = pot;
         run_in(fire, &mut cu, 40.0, &mut Ledger::new());
-        assert_eq!(cu.slots[OUT], Some(Stack::new(id("copper ingot"), 1)), "{cu:?}");
+        assert_eq!(cu.slots[OUT], Some(Stack::new(id("copper nugget"), 1)), "{cu:?}");
         let mut meat = holding(&[(IN, "raw meat", 1), (FUEL, "oak log", 1)]);
         meat.slots[CRUCIBLE] = pot;
         run_in(fire, &mut meat, 40.0, &mut Ledger::new());

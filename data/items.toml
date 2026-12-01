@@ -232,11 +232,11 @@ warmth = 2.0
 tip = ["blue: Worn: 2 C warmer against the cold"]
 
 # Ore samples (ADR 0138): loose bits lying on the ground over an ore body
-# (data/minerals.toml `sample`, data/clutter.toml), taken by hand. They hold no metal.
-# shortcut: samples are only a sign for now; nuggets become smeltable with the copper age's recipes.
+# (data/minerals.toml `sample`, data/clutter.toml), taken by hand. A copper nugget is also a ninth of an ingot
+# (data/recipes.toml: nine make one, one splits into nine; a copper gravel melts into one).
+# (no mass: a ninth of the ingot's, from the grid that splits one)
 [[item]]
 name = "copper nugget"
-mass = 0.25
 stack = 16
 look = "copper"
 
