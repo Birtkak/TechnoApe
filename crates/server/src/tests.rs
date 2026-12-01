@@ -4881,7 +4881,7 @@ fn water_in_a_campfires_cell_puts_it_out() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
-/// A crucible used and fed copper gravel and a log melts it at 1085 C into ingots, the open window told the heat
+/// A crucible used and fed malachite rubble and a log melts it at 1085 C into ingots, the open window told the heat
 /// as it rises, everyone told the fire; a mould and a cast chosen make a pick head and keep the mould. The
 /// items' ledger is exact at every step; the fire goes out and the heat falls when the work is done.
 #[test]
@@ -4893,7 +4893,7 @@ fn a_crucible_melts_gravel_and_casts_a_head_with_the_ledger_exact() {
     l.send(ToServer::Use(at));
     s.tick();
     assert_eq!(s.clients[0].furnace, Some(at));
-    feed(&mut s, l, 0, at, "copper gravel", 4, IN as u16);
+    feed(&mut s, l, 0, at, "malachite rubble", 2, IN as u16);
     drain(&links[1]);
     assert!(!furnace_of(&s, at).burning(), "no fuel, no fire");
     // the log in: the fire is lit and everyone hears of it; the window's heat rises
@@ -4994,7 +4994,7 @@ fn two_hundred_crucibles_cost() {
         s.world.set_block(b, BLOCKS.id("campfire"));
         let mut f = engine::furnace::Furnace::default();
         f.slots[engine::furnace::CRUCIBLE] = Some(Stack::new(ITEMS.named("crucible").unwrap(), 1));
-        f.slots[IN] = Some(Stack::new(ITEMS.named("copper gravel").unwrap(), 64));
+        f.slots[IN] = Some(Stack::new(ITEMS.named("malachite rubble").unwrap(), 16));
         f.slots[FUEL] = Some(Stack::new(ITEMS.named("oak log").unwrap(), 64));
         f.kindle(engine::recipes::RECIPES.furnace(BLOCKS.id("campfire")).unwrap(), &engine::recipes::RECIPES, &mut Vec::new());
         s.furnaces.insert(key(b), f);
@@ -5073,7 +5073,7 @@ fn a_crucible_dug_full_drops_all_it_held() {
 #[test]
 fn a_save_mid_melt_carries_on() {
     let (mut s, links, at, _) = at_crucible(1);
-    feed(&mut s, &links[0], 0, at, "copper nugget", 8, 0);
+    feed(&mut s, &links[0], 0, at, "copper nugget", 9, 0);
     feed(&mut s, &links[0], 0, at, "pine log", 1, 1);
     light(&mut s, &links[0], 0, at, true);
     wait(&mut s, 22.0);
@@ -6735,7 +6735,7 @@ fn melting_casting_crafting_and_eating_keep_the_matter() {
     let id = |n: &str| ITEMS.named(n).unwrap();
     l.send(ToServer::Use(at));
     s.tick();
-    feed(&mut s, l, 0, at, "copper gravel", 2, IN as u16);
+    feed(&mut s, l, 0, at, "malachite rubble", 1, IN as u16);
     feed(&mut s, l, 0, at, "oak log", 2, FUEL as u16);
     feed(&mut s, l, 0, at, "knife blade mould", 1, MOULD as u16);
     light(&mut s, l, 0, at, true);
@@ -6743,7 +6743,7 @@ fn melting_casting_crafting_and_eating_keep_the_matter() {
     let m = s.matter();
     wait(&mut s, 28.0);
     assert_eq!(furnace_of(&s, at).slots[OUT], Some(Stack::new(id("copper ingot"), 1)), "{:?}", furnace_of(&s, at));
-    assert!(s.matter_out.get("fire").is_some_and(|x| *x > 0.0), "the gravel's slag and the log's ash left: {:?}", s.matter_out);
+    assert!(s.matter_out.get("fire").is_some_and(|x| *x > 0.0), "the rubble's slag and the log's ash left: {:?}", s.matter_out);
     kept(&s, m, "melted");
     // the ingot cast into a knife blade, the blade hafted on a stick at the grid
     l.send(ToServer::Items { seq: 1, from: (Holder::Furnace(at), OUT as u16), to: (Holder::Furnace(at), IN as u16), n: 1 });

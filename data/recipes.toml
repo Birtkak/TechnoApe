@@ -47,6 +47,20 @@ grid = ["F", "S"]
 key = { F = "flint", S = "stick" }
 out = ["flint knife", 1]
 
+# Nuggets (the developer, 2026-12-01): nine copper nuggets make an ingot at the workbench, an ingot splits into
+# nine by hand.
+[[recipe]]
+name = "copper ingot from nuggets"
+grid = ["NNN", "NNN", "NNN"]
+key = { N = "copper nugget" }
+out = ["copper ingot", 1]
+
+[[recipe]]
+name = "copper nuggets"
+grid = ["I"]
+key = { I = "copper ingot" }
+out = ["copper nugget", 9]
+
 # Woodwork (ADR 0213): the copper saw over a log cuts four planks and stays in its cell (`keep`: those letters'
 # tool is worn a use a make, not taken); planks make the furniture at the workbench.
 [[recipe]]
@@ -506,9 +520,11 @@ out = ["charcoal", 2]
 heat = 400
 seconds = 20
 
+# An ingot is nine nuggets (the developer, 2026-12-01): a copper gravel melts into one nugget, nine melt into an
+# ingot (or nine make one at the workbench, the grid's rows above).
 [[melt]]
 name = "copper from nuggets"
-in = ["copper nugget", 4]
+in = ["copper nugget", 9]
 out = ["copper ingot", 1]
 heat = 1085
 seconds = 8
@@ -516,10 +532,10 @@ crucible = true
 
 [[melt]]
 name = "copper from gravel"
-in = ["copper gravel", 2]
-out = ["copper ingot", 1]
+in = ["copper gravel", 1]
+out = ["copper nugget", 1]
 heat = 1085
-seconds = 8
+seconds = 2
 crucible = true
 
 [[melt]]
