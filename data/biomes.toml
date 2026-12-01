@@ -4,7 +4,9 @@
 #
 # A biome: `top` the block at the surface, `band` the blocks under it to 4 m, `rock` below.
 # `patches`: [block, share] pairs: that share of the surface (in clumps of a few metres) is that block
-# instead of `top`. `snow_over`: the top is snow from this height over the sea (metres) up.
+# instead of `top`. `snow_over`: the top is snow from this height over the sea (metres) up. `turf`: [block, height]:
+# under that height over the sea the top is that block instead of `top` (patches still lie on it). Both lines wander
+# 15 m up and down over the patches.
 # `plants`: [plant, share] pairs: the share of the candidate spots (one every 4 x 4 columns, jittered)
 # that grow that plant; the shares add up to at most 1.
 #
@@ -237,8 +239,9 @@ name = "alpine"
 top = "gravel"
 band = "stone"
 rock = "stone"
-patches = [["stone", 0.4]]
-snow_over = 100.0
+patches = [["stone", 0.25]]
+turf = ["tundra grass", 190.0]
+snow_over = 235.0
 clutter = [["pebbles", 3], ["flint", 2.1]]
 
 [[biome]]

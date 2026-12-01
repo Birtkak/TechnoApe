@@ -659,6 +659,11 @@ impl Body {
             let rock = self.rock_at(face, i, j, d);
             return ([ROCKS.at(rock, (h - 0.5) as f32, row.ground[2]), ROCKS.at(rock, (h - 2.0) as f32, row.ground[2]), row.ground[2]], biome);
         }
+        // the heights' crags are bare rock (ADR 0323)
+        if biome == life::ALPINE && b.map.slope(face, mx, my) as f64 > ALPINE_CRAG {
+            let rock = self.rock_at(face, i, j, d);
+            return ([ROCKS.at(rock, (h - 0.5) as f32, row.ground[2]), ROCKS.at(rock, (h - 2.0) as f32, row.ground[2]), row.ground[2]], biome);
+        }
         ([row.top(roll, (h - (self.radius - SEA_DEPTH)) as f32), self.cliff_band(b, face, i, j, d, h, row.ground), row.ground[2]], biome)
     }
     /// The soil band of a dry column (ADR 0224): the biome's, but on a natural cliff (generation 18, raised 2 m or

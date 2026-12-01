@@ -368,7 +368,7 @@ show), so the client's drawing of stored lava far from the spawn wants a look by
   | savanna | straw grass / dirt | flat-topped acacias far apart, shrubs |
   | rain forest | deep green grass / dirt | dense jungle trees 12-16 m, undergrowth |
   | wetland | mud, dark marsh grass patches / clay | reeds, shrubs |
-  | alpine | gravel, stone patches / stone; snow over 100 m | none |
+  | alpine | turf under 190 m, gravel over it, stone patches, snow over 235 m, bare rock on crags (0323) / stone | none |
   | beach, shelf | sand / sand | none |
   | deep sea | mud / clay | none |
   | warm reef | sand, coral patches / sand | none |
@@ -853,6 +853,18 @@ layout of 18), world generation 28 (`world::SCALED_LAND`); a world of generation
 Alternatives rejected: twice the coarse steps too (`coarse_iters` 640: lakes 3.5 %, but the bake much longer; alone it
 lowered nothing).
 Replaces: 0292's 24 fine erosion steps (the 10 m cells of 0293 stay).
+
+## The heights' ground
+
+### Turf, scree, snow and crags on the heights [0323, 2026-12-01]
+The developer: "make alpine look a bit better", on the map and in the world. Over the tree line (150 m) all of it was
+snow (`snow_over` 100 m, under the line), speckled with stone patches: one white blanket. Now by height and slope:
+under 190 m over the sea the top is alpine turf (tundra grass, `turf` on a biome row), over it gravel scree, from 235 m
+snow (`snow_over`); both lines wander 15 m up and down over the patches (`ZONE_RAGGED`), and a quarter of stone patches
+lies at any height. Dry alpine ground steeper on the map than 1.2 (`world::ALPINE_CRAG`, about 50 degrees, the steepest
+quarter of the heights on the 4 km planet) is the province's bare rock, as a lake's sill is. Seed 1337 on the 4 km
+planet, alpine tops: turf 25 %, gravel 20 %, stone 15 %, snow 12 %, province rock 27 %. Not by generation: a world of
+any generation shows it where it has not been dug.
 
 ## River widths
 

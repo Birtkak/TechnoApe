@@ -41,6 +41,9 @@ pub const SEA_DEPTH: f64 = 4.0;
 /// Beds under water (ADR 0086, `Body::bed`): ground steeper than this (rise over run, across the map's cells)
 /// is bare rock under any water: past sediment's angle of repose, about 35 degrees, nothing settles.
 pub const BED_STEEP: f64 = 0.7;
+/// Dry alpine ground steeper than this on the map (rise over run, about 50 degrees: the steepest quarter of the
+/// heights on the 4 km planet) is the province's bare rock: crags (ADR 0323).
+pub const ALPINE_CRAG: f64 = 1.2;
 /// A river falling this much a metre or more runs fast enough to leave gravel; under BED_SLOW it drops clay,
 /// as it does BED_DEEP_RIVER metres down.
 pub const BED_RAPID: f64 = 0.01;
