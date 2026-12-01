@@ -452,7 +452,7 @@ fn a_meteorite_into_limestone_adds_its_co2_to_the_planets_air() {
     let before = s.atmos_mut(0).unwrap().change[engine::gas::CO2];
     let d = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
     // (a 20 km/s strike: the slow default one shocks the ground far under what drives CO2 off; its crater forms over
-    // ticks, ADR 0337)
+    // ticks, ADR 0338)
     s.meteor_strike(hit, -d, &engine::impact::Strike { size: 2.0, speed: 20_000.0, angle: 90.0 }, s.tick);
     s.tick();
     while !s.forming.is_empty() {
@@ -460,7 +460,7 @@ fn a_meteorite_into_limestone_adds_its_co2_to_the_planets_air() {
     }
     let added = s.atmos[0].unwrap().change[engine::gas::CO2] - before;
     let made = s.gas.made[engine::gas::CO2] as f64 / engine::gas::MU_PER_KG as f64;
-    // (all of it into the planet's air, the near gas taking at most `NEAR_KG` of it, nearest first: ADR 0337)
+    // (all of it into the planet's air, the near gas taking at most `NEAR_KG` of it, nearest first: ADR 0338)
     let near = added.min(crate::commands::NEAR_KG);
     assert!(added > 1.0 && (near - made).abs() < 1e-3 * near, "{added} kg into the planet's air, {made} into the near gas");
 }

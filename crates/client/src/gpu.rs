@@ -793,6 +793,9 @@ pub(crate) struct Gpu {
     /// The overlays (ADR 0017): ghost lines and the 2D layer, with their vertex and rectangle buffers.
     pub(crate) ghost_pipeline: wgpu::RenderPipeline,
     pub(crate) ghost_buf: wgpu::Buffer,
+    /// The 3D gas overlay's boxes (ADR 0337): the ghost's shader as filled triangles, and their buffer.
+    pub(crate) gas_pipeline: wgpu::RenderPipeline,
+    pub(crate) gas_buf: wgpu::Buffer,
     pub(crate) ui_pipeline: wgpu::RenderPipeline,
     pub(crate) ui_buf: wgpu::Buffer,
     /// The globe map's view, pictures and seen-masks (ADR 0077, `globe::off`).
@@ -1642,6 +1645,13 @@ impl Gpu {
             wgpu::VertexBufferLayout { array_stride: 20, step_mode: wgpu::VertexStepMode::Vertex, attributes: &ghost_attrs },
             wgpu::PrimitiveTopology::LineList,
         );
+        let gas_pipeline = over(
+            "gas",
+            "ghost_vs",
+            "ghost_fs",
+            wgpu::VertexBufferLayout { array_stride: 20, step_mode: wgpu::VertexStepMode::Vertex, attributes: &ghost_attrs },
+            wgpu::PrimitiveTopology::TriangleList,
+        );
         let ui_attrs = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Uint32];
         let ui_pipeline = over(
             "ui",
@@ -1651,6 +1661,7 @@ impl Gpu {
             wgpu::PrimitiveTopology::TriangleList,
         );
         let ghost_buf = buf("ghost", (hud::GHOST_MAX * 20) as u64, U::VERTEX | U::COPY_DST);
+        let gas_buf = buf("gas", (hud::GAS_MAX * 20) as u64, U::VERTEX | U::COPY_DST);
         let ui_buf = buf("ui", (hud::RECTS_MAX * 36) as u64, U::VERTEX | U::COPY_DST);
         let depth = depth_view(&device);
         // a timestamp between passes needs both features; without them no GPU times
@@ -1733,6 +1744,8 @@ impl Gpu {
             model_pipeline,
             ghost_pipeline,
             ghost_buf,
+            gas_pipeline,
+            gas_buf,
             ui_pipeline,
             ui_buf,
             globe_buf,

@@ -222,3 +222,40 @@ fn hot_co2_rises_out_of_a_pit_where_cool_co2_pools() {
     eprintln!("after 30 s, kg of CO2 out of the pit: let out cool {}, hot {}", out[0], out[1]);
     assert!(out[0] < 0.01 && out[1] > 0.08, "{out:?}");
 }
+
+/// What the 3D gas overlay is sent (ADR 0337): each cell's excess over the air at rest there per species, and the
+/// air at rest's kg.
+#[test]
+fn excess_gives_each_cells_excess_over_its_rest() {
+    let g = pit();
+    let t = crate::liquid::AMBIENT as f64 + 273.15;
+    let mut gas = Gas::default();
+    gas.release(&g, col(5, 5), 1, CO2, 0.5, t + 40.0);
+    let off = gas.excess();
+    assert_eq!(off.len(), 1);
+    let ((c, z), d, rest) = off[0];
+    assert_eq!((c, z), (col(5, 5), 1));
+    assert!((d[CO2] - 0.5).abs() < 1e-4 && d[N2].abs() < 1e-6 && rest > 1.0 && rest < 1.4, "{d:?} {rest}");
+    run(&mut gas, &g, 200);
+    let co2: f64 = gas.excess().iter().map(|o| o.1[CO2] as f64).sum();
+    // (cells at the store's edge trade with the air at rest, and settled ones dissolve into it: some is given back)
+    assert!(co2 > 0.1 && co2 < 0.5 + 1e-3, "the excess is at most what was let out: {co2}");
+}
+
+/// The overlay's rule (ADR 0337): the species most over its threshold; a cell nearly empty is vacuum; a species
+/// short of its rest, alone, shows nothing.
+#[test]
+fn seen_picks_the_species_most_over_or_vacuum() {
+    let mut m = [0.0f32; NS];
+    m[O2] = -0.05;
+    assert_eq!(seen(&m, 1.2), None, "oxygen short alone is not shown");
+    m[CO2] = 0.01;
+    m[N2] = 0.02;
+    assert_eq!(seen(&m, 1.2).map(|w| w.0), Some(CO2), "5 times CO2's threshold over twice N2's");
+    m[AR] = 0.01;
+    assert_eq!(seen(&m, 1.2).map(|w| w.0), Some(AR));
+    let mut empty = [0.0f32; NS];
+    empty[N2] = -1.0;
+    empty[O2] = -0.15;
+    assert_eq!(seen(&empty, 1.2).map(|w| w.0), Some(VACUUM), "under a tenth of its air");
+}

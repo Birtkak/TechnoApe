@@ -1420,8 +1420,24 @@ well as water's) to the eye's own radius. A log burning in the open beside a pla
 (three minutes, a test), the size of its warm plume, with or without its CO2 and smoke: under a third of the cap.
 Still open: smoke has no molar mass, so it does not rise; the breath jumps from the cell's pressure to the rest's where
 a cell dissolves (within `P_REST`); a sealed room's smoke stays (no soot settles).
+### The 3D gas overlay: the near gas's cells drawn in the world [0337, 2026-12-01]
+F7 (act `gas`, the Keys page's "Gas overlay") shows the gas around the player in the world, the developer's ask: once
+a second the server sends each player `ToClient::Gas` (last variant), the nearest 4,096 cells within 24 m that
+`gas::seen` shows, each with every species' kg over the air at rest there and the air at rest's kg. A cell shows the
+species most over its `gas::SEEN` (kg in its 1 m3: N2 and O2 10 g, about 1 %; Ar 1 g; CO2 2 g, about 1,100 ppm;
+steam 2 g; smoke 10 mg), or vacuum when it holds under a tenth of its air at rest, as a translucent box (0.2 to 0.5
+opaque the further over), each kind's cloud by its skin. Every other open cell within 8 m (not those beside the
+player's body) holds a small dot (0.14 of the cell) of one gas of the body's air at rest, drawn by the cell's place
+with the odds of its share by mole, so the air reads as the mix it is (the developer: empty air must show its oxygen
+and nitrogen): Terra's about 78 in 100 nitrogen, 21 oxygen, one argon; grey where the body has no air or less than
+the Armstrong limit (Luna, Mars, space). The colours are the developer's: oxygen green, CO2 dark red, nitrogen light
+red, argon purple, vacuum grey; steam pale blue and smoke dark brown were picked to fit. Seen through the ground like
+the outline. Warm air and a species short of its rest are not shown (the developer: gases only).
+Alternatives rejected: the store's own rest tolerances (a fire lit its whole surroundings); every cell (a release's
+pressure wave wakes 20,000, 600 KB/s a player).
+Open: depth-tested boxes instead of seen through the ground, if wanted.
 
-### Dust aloft dims the sunlight: an impact winter [0338, 2026-12-01]
+### Dust aloft dims the sunlight: an impact winter [0339, 2026-12-01]
 - **The air grid's `dirt` is fine dust, 1 kg a unit** (`air::KG_PER_DIRT`): a cell holds `CELL_MAX` (2^28) units,
   2.7e8 kg, so 1e10 kg spread over the 4 km planet's upper cells is a thousandth of what they hold; a loft into a full
   cell lays no more there (`Air::loft_dirt` returns what it laid; `dirt_total` grows by exactly that).

@@ -515,13 +515,13 @@ impl Server {
         lap.mark("deaths");
         self.burn(&mut changed);
         // meteorites that strike this tick (ADR 0230): the crater's edits are the tick's, its ejecta bodies
-        // (on its tick, its worker's dig waited for if it is not done: a replay strikes on the same tick, ADR 0337)
+        // (on its tick, its worker's dig waited for if it is not done: a replay strikes on the same tick, ADR 0338)
         let due: Vec<_> = self.meteors.iter().filter(|m| m.3 <= self.tick).cloned().collect();
         self.meteors.retain(|m| m.3 > self.tick);
         for (hit, dir, s, at) in due {
             self.meteor_strike(hit, dir, &s, at);
         }
-        // and the craters forming put this tick's share of their edits in (ADR 0337), joined to the tick's edits after
+        // and the craters forming put this tick's share of their edits in (ADR 0338), joined to the tick's edits after
         // the falls: shortcut: loose blocks on a crater's walls are not woken (each edit's neighbours took 0.45 s a
         // tick of 60,000), until a fall checked once a column is done
         let mut forming = Vec::new();

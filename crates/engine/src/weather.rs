@@ -99,7 +99,7 @@ pub struct Here {
 /// What a client draws of one air column (ADR 0076), a byte each: cloud cover (0 to 1 as 0 to 255), rain (the
 /// root of its share of `RAIN_TOP`), the wind east and north (`WIND_STEP` m/s a step, signed), lying snow
 /// (water mm over `SNOW_TOP`), the surface air's temperature at sea level (C + 128), and the column's dust's optical
-/// depth (`dust_byte`, ADR 0338; `encode` leaves it 0).
+/// depth (`dust_byte`, ADR 0339; `encode` leaves it 0).
 pub type Cell = [u8; 7];
 /// Rain, mm an hour, the top of a cell's rain byte: a cloudburst.
 pub const RAIN_TOP: f32 = 40.0;
@@ -401,7 +401,7 @@ impl Weather {
     }
 
     /// Lays `kg` of fine dust into the air's upper layers over the columns within `reach_m` of unit direction `at`
-    /// (Terra's frame, from her centre), nearer ones more (ADR 0338): an impact's. It dims the sunlight under it
+    /// (Terra's frame, from her centre), nearer ones more (ADR 0339): an impact's. It dims the sunlight under it
     /// (`Air::tau`), moves with the wind and is washed down by the rain. Laid when the grid is next handed to its
     /// worker; seen at the landing after.
     pub fn loft_dust(&mut self, at: DVec3, kg: f64, reach_m: f64) {

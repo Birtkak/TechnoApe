@@ -7,7 +7,7 @@
 //! ADR 0332: the heat boils the bowl's water first (`boil`), the melt takes what is left; the shock (`shock`) drives a
 //! block's gas off where it passes the block's pressure (carbonates' CO2, `blocks.toml`'s `gas`): the block gone,
 //! its gas in the air.
-//! ADR 0337: past `ROCK_VAPOUR` the ground is vaporised, past `IRON_VAPOUR` the impactor too: what condenses from the
+//! ADR 0338: past `ROCK_VAPOUR` the ground is vaporised, past `IRON_VAPOUR` the impactor too: what condenses from the
 //! vapour, and a gassed carbonate's lime, is fine dust (`Crater::dust`) the server lofts into the air grid.
 //! shortcut: a plant or other non-solid block in the bowl is blown away uncounted.
 use crate::blocks::{AIR, BLOCKS};
@@ -32,13 +32,13 @@ pub const IMPACTOR: &str = "iron-nickel";
 const IMPACTOR_RHO: f64 = 7800.0;
 const GROUND_RHO: f64 = crate::rigid::BLOCK_KG;
 /// Craters this wide or less are dug on the server's tick as the meteorite strikes; a wider one on a worker while
-/// it comes in (ADR 0337: the planet destroyer's 500 m dig on the 8 km map takes some 15 s on every core), its edits applied a share a tick.
+/// it comes in (ADR 0338: the planet destroyer's 500 m dig on the 8 km map takes some 15 s on every core), its edits applied a share a tick.
 pub const ONE_TICK: f64 = 40.0;
 /// The largest crater dug (m across): a bound on what a strike can ask of the server's memory (the planet
 /// destroyer's on the 8 km planet would be 610 m: 42 million edits dug in 26 s on its map, longer than it is seen
-/// coming; 500 m is some 23 million, ADR 0337).
+/// coming; 500 m is some 23 million, ADR 0338).
 pub const MAX_DIAMETER: f64 = 500.0;
-/// The planet destroyer (ADR 0337): the impactor that ended the dinosaurs, scaled to the body it strikes. About 10
+/// The planet destroyer (ADR 0338): the impactor that ended the dinosaurs, scaled to the body it strikes. About 10
 /// km across against Earth's 6371 km radius, at 20 km/s, some 60 degrees up (Collins et al. 2020).
 pub fn destroyer(radius: f64) -> Strike {
     Strike { size: 10_000.0 * radius / 6.371e6, speed: 20_000.0, angle: 60.0 }
@@ -141,7 +141,7 @@ pub struct Crater {
     pub gassed: usize,
     pub gas: Vec<(Block, usize, f64)>,
     /// Blocks the shock vaporised (`dug = laid + thrown + gassed + vaporised`), and the fine dust, kg, that their
-    /// vapour, a gassed block's residue and a vaporised impactor condense to (ADR 0337).
+    /// vapour, a gassed block's residue and a vaporised impactor condense to (ADR 0338).
     pub vaporised: usize,
     pub dust: f64,
     /// How many of `edits` are the bowl's (the rest the rim and blanket), each part nearest the strike first after
@@ -153,7 +153,7 @@ impl Crater {
     /// Its edits put in the order a crater forms, from `hit`: the bowl from its middle out, then the blanket from
     /// the rim out (ejecta landing further later), a column at a time from its top down. For a crater applied over
     /// ticks: a column's cells in one tick, so the water finds its gaps once (by the cells' own distance each tick
-    /// touched a shell of thousands of columns, and their regaps took 1.3 s a tick; ADR 0337).
+    /// touched a shell of thousands of columns, and their regaps took 1.3 s a tick; ADR 0338).
     pub fn in_order(&mut self, world: &World, hit: Block) {
         let p = world.block_centre(hit);
         // (a distance is never negative, so its bits order as it does; each cell's worked out once)
@@ -223,7 +223,7 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
     let radius = diameter(s, g) / 2.0;
     let depth = DEPTH * 2.0 * radius;
     // over the bowl everything in the way goes too (trees), up to this height: walked up from the ground until `GAP`
-    // open cells in a row (a crown over its trunk is reached, the empty sky is not walked: ADR 0337)
+    // open cells in a row (a crown over its trunk is reached, the empty sky is not walked: ADR 0338)
     let clear = radius.max(12.0);
     const GAP: i32 = 4;
     let column = |di: i32, dj: i32| {
@@ -237,7 +237,7 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
         (h, (q - up * h).length())
     };
     // a column's height tile built before its cells are read: without one a baked planet works out the column's
-    // height, ground, rock and plants again for every cell (the 610 m dig on the 8 km map took 98 s; ADR 0337)
+    // height, ground, rock and plants again for every cell (the 610 m dig on the 8 km map took 98 s; ADR 0338)
     let warm = |cols: &mut dyn Iterator<Item = (u8, i32, i32)>| {
         let tiles: HashSet<(u8, i32, i32)> = cols.map(|(f, i, j)| (f, i.div_euclid(CS), j.div_euclid(CS))).collect();
         tiles.into_par_iter().for_each(|(f, x, y)| {
@@ -247,7 +247,7 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
     // columns are 0.7 to 1 m wide (ADR 0033)
     let reach = |r: f64| (r / 0.6).ceil() as i32 + 2;
     // the ground dug (cell, block, height over the hit, distance from the axis), and what stood over it, a column
-    // at a time on every core (ADR 0337), each column once (past a cube's corner two offsets fold onto one)
+    // at a time on every core (ADR 0338), each column once (past a cube's corner two offsets fold onto one)
     let mut solid: Vec<(Block, u16, f64, f64)> = Vec::new();
     let mut standing: Vec<u16> = Vec::new();
     let mut edits: Vec<(Block, u16)> = Vec::new();
@@ -630,7 +630,7 @@ mod review {
         assert!(c.gas.iter().all(|g| open.contains(&g.0)));
     }
 
-    /// ADR 0337: past 100 GPa the ground is vaporised, past 200 GPa the impactor: both dust, none of the iron left;
+    /// ADR 0338: past 100 GPa the ground is vaporised, past 200 GPa the impactor: both dust, none of the iron left;
     /// the shock falls by the speed's exponent.
     #[test]
     fn a_fast_strike_vaporises_rock_and_itself_into_dust() {
@@ -725,7 +725,7 @@ mod review {
 #[cfg(test)]
 mod probe {
     use super::*;
-    /// The planet destroyer's dig on the 4 km planet, timed (ADR 0337; perf-debt.md): `cargo test --profile play -p
+    /// The planet destroyer's dig on the 4 km planet, timed (ADR 0338; perf-debt.md): `cargo test --profile play -p
     /// engine --lib destroyer_dig_cost -- --ignored --nocapture`.
     #[test]
     #[ignore]

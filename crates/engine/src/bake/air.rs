@@ -19,7 +19,7 @@ pub const LAYERS: usize = 4;
 /// grams of water in one unit (1/4096 of a 1 m block)
 const G_PER_UNIT: f64 = 1.0e6 / 4096.0;
 pub const DAY: f64 = crate::sky::DAY;
-/// kg of fine dust in one unit of `dirt` (ADR 0338): a cell holds at most `CELL_MAX` units, 2.7e8 kg, so 1e10 kg
+/// kg of fine dust in one unit of `dirt` (ADR 0339): a cell holds at most `CELL_MAX` units, 2.7e8 kg, so 1e10 kg
 /// spread over a 4 km planet's 27,648 upper cells is some 3.6e5 a cell, a thousandth of what one can hold; a kilogram
 /// over one of its columns (128 m a side) is already an optical depth of 0.2.
 pub const KG_PER_DIRT: f64 = 1.0;
@@ -611,7 +611,7 @@ impl Air {
         self.dirt.iter().chain(&self.dirt_down).map(|&x| x as u128).sum()
     }
 
-    /// Column c's optical depth: its dust in the air, kg/m^2, times `DUST_EXT` (ADR 0338).
+    /// Column c's optical depth: its dust in the air, kg/m^2, times `DUST_EXT` (ADR 0339).
     pub fn tau(&self, c: usize) -> f32 {
         let units: u64 = self.dirt[c * LAYERS..c * LAYERS + LAYERS].iter().map(|&x| x as u64).sum();
         (units as f64 * KG_PER_DIRT / self.area[c] as f64 * DUST_EXT) as f32
@@ -680,7 +680,7 @@ impl Air {
             let (cover, alb) = me.cover_albedo(c);
             let w = me.water[c];
             let cos = me.dir[c].dot(sun).max(0.0) as f32;
-            // the dust aloft lets exp(-tau) of the sunlight through (ADR 0338): the rest it reflects or takes in.
+            // the dust aloft lets exp(-tau) of the sunlight through (ADR 0339): the rest it reflects or takes in.
             // shortcut: what it takes in is not given to the upper air, and its slant path is not longer at a low sun;
             // a warmed stratosphere and a dimmer dawn when the impact winter wants them
             let s_abs = p.s0 * cos * (1.0 - alb) * (1.0 - p.cloud_shade * cover) * (-me.tau(c)).exp() + p.olr_b * p.heat;
@@ -1535,7 +1535,7 @@ mod tests {
         assert!(a.dirt_down.iter().any(|&x| x > 0), "rain washed dirt down");
     }
 
-    /// Dust lofted into the air (ADR 0338) is all counted: what `loft_dirt` laid is in `dirt_total`, and after a
+    /// Dust lofted into the air (ADR 0339) is all counted: what `loft_dirt` laid is in `dirt_total`, and after a
     /// day of steps (the wind carrying it, the rain washing it down) still is. A day under its optical depth leaves the
     /// ground colder than the same day under a clear sky.
     #[test]
