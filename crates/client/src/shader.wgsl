@@ -71,14 +71,19 @@ fn gi_trace(@builtin(global_invocation_id) id: vec3u) {
 // every `c.y`-th step and at the last; where the two ends of such a gap see the sun alike the steps between take
 // that, else each is traced. So only a shadow that begins and ends between two traced steps (shorter than
 // `c.y` steps along the view) is missed. `c.y` 1 traces every step (`fog_rays=all`, the reference).
+// The rays are a kernel of their own, `fog_shadow`, run before the march: it writes which steps the sun reaches, a
+// byte a step (what of the sun gets through, leaves' share too), into `fog_vis`, and `fog_march` reads them. The ray query compiled into the march made it ~1.2 ms at
+// 1440p/77 % by its registers alone, tracing no ray, against 0.17 ms without.
 // post.wgsl `fs_fog_up` lays it over the screen.
 struct FogU {
     a: vec4f, // x the mist's density at sea level per m, y its scale height m; z the haze's, w its scale height
-    b: vec4f, // x the steps, y the farthest it marches m, z the sun's forward scatter (Henyey-Greenstein g), w the sky's share
+    b: vec4f, // x the steps (at most 32, a byte each in `fog_vis`), y the farthest it marches m, z the sun's forward scatter (Henyey-Greenstein g), w the sky's share
     c: vec4f, // x the ground's height over the sea under the camera, m: the mist lies on it; y a shadow ray every y steps
 };
 @group(1) @binding(3) var fog_out: texture_storage_2d<rgba16float, write>;
 @group(1) @binding(4) var<uniform> fog_u: FogU;
+// per half-resolution pixel, 8 u32: byte i of the 32 the share of the sun step i sees (read only where the step is lit)
+@group(1) @binding(5) var<storage, read_write> fog_vis: array<u32>;
 
 fn fog_density(h: f32) -> f32 {
     // under the sea level the eye looks at the sea's surface, which the G-buffer does not hold: no air there
@@ -86,87 +91,115 @@ fn fog_density(h: f32) -> f32 {
     return fog_u.a.x * exp(-max(h - fog_u.c.x, 0.0) / fog_u.a.y) + fog_u.a.z * exp(-max(h, 0.0) / fog_u.a.w);
 }
 
-@compute @workgroup_size(8, 8)
-fn fog_march(@builtin(global_invocation_id) id: vec3u) {
-    let half = textureDimensions(fog_out);
-    if (id.x >= half.x || id.y >= half.y) { return; }
+// what both kernels need of a pixel's march: the view's direction, the step, the jitter, the steps, the phase
+struct FogRay { vd: vec3f, dt: f32, j: f32, n: u32, ph: f32 };
+fn fog_ray(id: vec2u) -> FogRay {
     let size = textureDimensions(gb_t);
-    let q = min(id.xy * 2u, size - 1u);
+    let q = min(id * 2u, size - 1u);
     let dist = bitcast<f32>(textureLoad(gb_t, q, 0).y);
     let tmax = select(fog_u.b.y, min(dist, fog_u.b.y), dist > 0.0);
     let uv = (vec2f(q) + 0.5) / vec2f(size);
     let w = g.inv_vp * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 1.0, 1.0);
     let vd = normalize(w.xyz / w.w);
-    let b = g.bodies[0];
-    let rs = b.r0 * exp(b.sea * b.lnq);
-    let n = u32(fog_u.b.x);
-    let dt = tmax / f32(n);
+    let n = min(u32(fog_u.b.x), 32u);
     // interleaved gradient noise, moved each frame: the upsample's four rays and the eye average the grain
     let f = f32(g.n_lamps.y % 64u) * 5.588238;
     let j = fract(52.9829189 * fract(0.06711056 * (f32(id.x) + f) + 0.00583715 * (f32(id.y) + f)));
     // Henyey-Greenstein, 1 for no preference: the sun's light scattered towards the eye
     let gg = fog_u.b.z;
     let ph = (1.0 - gg * gg) / pow(1.0 + gg * gg - 2.0 * gg * dot(vd, normalize(g.sun_pos.xyz)), 1.5);
+    return FogRay(vd, tmax / f32(n), j, n, ph);
+}
+
+// the sun's light at step point p (r from the body's centre, sd towards the sun) before any shadow
+fn fog_sun(p: vec3f, r: f32, sd: vec3f, ph: f32) -> vec3f {
+    return g.sun_col.rgb * sunset((p - g.bodies[0].ctr.xyz) / r, sd, 0u) * ph;
+}
+// whether it is bright enough to trace a shadow for
+fn fog_lit(sun: vec3f) -> bool {
+    return max(sun.r, max(sun.g, sun.b)) > 1e-4;
+}
+
+// a step's share of the sun into `fog_vis` (a byte; 255 whole, so an unshadowed step reads back 1 exactly)
+fn fog_set(base: u32, i: u32, x: f32) {
+    let w = base + i / 4u;
+    let sh = (i % 4u) * 8u;
+    fog_vis[w] = (fog_vis[w] & ~(255u << sh)) | (u32(round(clamp(x, 0.0, 1.0) * 255.0)) << sh);
+}
+
+// The shadow rays of the march: how much of the sun each step sees, into `fog_vis`. Only the traced steps' density
+// and sun are worked out here, and a gap's steps only where its ends differ.
+@compute @workgroup_size(8, 8)
+fn fog_shadow(@builtin(global_invocation_id) id: vec3u) {
+    let half = textureDimensions(fog_out);
+    if (id.x >= half.x || id.y >= half.y) { return; }
+    let fr = fog_ray(id.xy);
+    let b = g.bodies[0];
+    let rs = b.r0 * exp(b.sea * b.lnq);
     let k = clamp(u32(fog_u.c.y), 1u, 4u);
-    var tr = 1.0;
-    var l = vec3f(0.0);
-    // the lit untraced steps since the last traced step i0 (their sun light unshadowed, summed); tr0 what came
-    // through to just past i0, to march the gap again at a shadow's edge (no arrays: they went to slow memory)
-    var psum = vec3f(0.0);
-    var np = 0u;
+    let base = (id.y * half.x + id.x) * 8u;
+    for (var w = 0u; w < 8u; w++) { fog_vis[base + w] = 0xffffffffu; }
     var i0 = 0u;
-    var tr0 = 1.0;
     // the last traced step's sight of the sun, -1 unknown (no sun there)
     var vprev = -1.0;
-    for (var i = 0u; i < n; i++) {
-        let p = vd * ((f32(i) + j) * dt);
+    for (var i = 0u; i < fr.n; i++) {
+        if (i % k != 0u && i != fr.n - 1u) { continue; }
+        let p = fr.vd * ((f32(i) + fr.j) * fr.dt);
         let r = length(p - b.ctr.xyz);
-        let s = fog_density(r - rs);
-        let traced = i % k == 0u || i == n - 1u;
-        // (a traced step goes on even in clear air: its gap's ends are needed)
-        if (s < 1e-7 && !(traced && k > 1u)) { continue; }
-        let up = (p - b.ctr.xyz) / r;
+        // (with k > 1 a traced step goes on even in clear air: its gap's ends are needed)
+        if (k == 1u && fog_density(r - rs) < 1e-7) { continue; }
         let sd = normalize(g.sun_pos.xyz - p);
-        let sun = g.sun_col.rgb * sunset(up, sd, 0u) * ph;
-        let lit = max(sun.r, max(sun.g, sun.b)) > 1e-4;
-        let st = exp(-s * dt);
-        let c = tr * sun * (1.0 - st);
-        l += tr * sky_light(p, 0u) * fog_u.b.w * (1.0 - st);
-        tr *= st;
-        if (!traced) {
-            if (!lit) { l += c; } else if (s >= 1e-7) { psum += c; np++; }
-            continue;
-        }
         // (an `if`, not `select`: select evaluates both, so it traced unlit steps too, at night every one)
         var v = -1.0;
         // vl: the light that got through, leaves' share too (`ray_tint`); v stays 0 or 1 for the gap's test
         var vl = 0.0;
-        if (lit) { v = ray(p, sd, sd, 0u, 256.0); vl = v * dot(ray_tint, vec3f(1.0 / 3.0)); }
-        if (np > 0u) {
+        if (fog_lit(fog_sun(p, r, sd, fr.ph))) { v = ray(p, sd, sd, 0u, 256.0); vl = v * dot(ray_tint, vec3f(1.0 / 3.0)); }
+        if (i > i0 + 1u) {
             if (v >= 0.0 && v == vprev) {
-                l += psum * vl;
+                // the steps between take the gap's closing end's light
+                for (var m = i0 + 1u; m < i; m++) { fog_set(base, m, vl); }
             } else {
-                // the ends differ: the gap's lit steps again, each with its own ray
-                var t = tr0;
+                // the ends differ (or neither has sun): the gap's lit steps, each with its own ray
                 for (var m = i0 + 1u; m < i; m++) {
-                    let pm = vd * ((f32(m) + j) * dt);
+                    let pm = fr.vd * ((f32(m) + fr.j) * fr.dt);
                     let rm = length(pm - b.ctr.xyz);
-                    let sm = fog_density(rm - rs);
-                    if (sm < 1e-7) { continue; }
+                    if (fog_density(rm - rs) < 1e-7) { continue; }
                     let dm = normalize(g.sun_pos.xyz - pm);
-                    let sunm = g.sun_col.rgb * sunset((pm - b.ctr.xyz) / rm, dm, 0u) * ph;
-                    let stm = exp(-sm * dt);
-                    if (max(sunm.r, max(sunm.g, sunm.b)) > 1e-4) { l += t * sunm * (1.0 - stm) * ray(pm, dm, dm, 0u, 256.0) * dot(ray_tint, vec3f(1.0 / 3.0)); }
-                    t *= stm;
+                    if (fog_lit(fog_sun(pm, rm, dm, fr.ph))) { fog_set(base, m, ray(pm, dm, dm, 0u, 256.0) * dot(ray_tint, vec3f(1.0 / 3.0))); }
                 }
             }
-            psum = vec3f(0.0);
-            np = 0u;
         }
-        l += c * select(1.0, vl, lit);
+        if (v >= 0.0) { fog_set(base, i, vl); }
         vprev = v;
         i0 = i;
-        tr0 = tr;
+    }
+}
+
+// The march itself, no ray in it: the density, what comes through, the sky's light and the sun's where
+// `fog_shadow` found it reaches the step.
+@compute @workgroup_size(8, 8)
+fn fog_march(@builtin(global_invocation_id) id: vec3u) {
+    let half = textureDimensions(fog_out);
+    if (id.x >= half.x || id.y >= half.y) { return; }
+    let fr = fog_ray(id.xy);
+    let b = g.bodies[0];
+    let rs = b.r0 * exp(b.sea * b.lnq);
+    let k = clamp(u32(fog_u.c.y), 1u, 4u);
+    let base = (id.y * half.x + id.x) * 8u;
+    var tr = 1.0;
+    var l = vec3f(0.0);
+    for (var i = 0u; i < fr.n; i++) {
+        let p = fr.vd * ((f32(i) + fr.j) * fr.dt);
+        let r = length(p - b.ctr.xyz);
+        let s = fog_density(r - rs);
+        let traced = i % k == 0u || i == fr.n - 1u;
+        if (s < 1e-7 && !(traced && k > 1u)) { continue; }
+        let sun = fog_sun(p, r, normalize(g.sun_pos.xyz - p), fr.ph);
+        let st = exp(-s * fr.dt);
+        // (a step too dim to trace keeps its light unshadowed, as the reference)
+        let seen = select(1.0, f32((fog_vis[base + i / 4u] >> ((i % 4u) * 8u)) & 255u) / 255.0, fog_lit(sun));
+        l += tr * (sun * seen + sky_light(p, 0u) * fog_u.b.w) * (1.0 - st);
+        tr *= st;
     }
     textureStore(fog_out, id.xy, vec4f(l, tr));
 }

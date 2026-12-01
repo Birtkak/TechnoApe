@@ -2261,7 +2261,7 @@ pub(crate) fn fog_numbers(level: usize, sun_h: f32, air: f32, k: f32, ground: f3
     let mist = (0.0008 + 0.004 * low_sun * low_sun) * air * k;
     let haze = 0.00025 * air * k;
     let (steps, far) = if level >= 2 { (20.0, 320.0) } else { (8.0, 160.0) };
-    // a shadow ray every FOG_RAY_EVERY steps, the steps between only at a shadow's edge (shader.wgsl fog_march);
+    // a shadow ray every FOG_RAY_EVERY steps, the steps between only at a shadow's edge (shader.wgsl fog_shadow);
     // `fog_rays=all` traces every step, the reference, `fog_rays=2..4` another spacing
     let every = match rays { Some("all") => 1.0, Some(v) => v.parse::<f32>().unwrap_or(FOG_RAY_EVERY).clamp(1.0, 4.0), None => FOG_RAY_EVERY };
     Some([[mist, 30.0, haze, 600.0], [steps, far, 0.45, 1.0], [ground, every, 0.0, 0.0]])
@@ -2535,6 +2535,8 @@ mod tests {
         assert!(dawn[0][0] > 2.0 * noon[0][0] && noon[0][0] > 0.0, "{dawn:?} {noon:?}");
         let high = fog_numbers(2, 0.9, 1.0, 1.0, 0.0, None).unwrap();
         assert!(high[1][0] > noon[1][0] && high[1][1] > noon[1][1] && noon[1][0] >= 4.0);
+        // fog_shadow hands the march a byte a step (shader.wgsl `fog_vis`, 8 u32 a pixel)
+        assert!(high[1][0] <= 32.0, "at most 32 steps");
         assert_eq!(fog_numbers(1, 0.9, 1.0, 2.0, 0.0, None).unwrap()[0][0], 2.0 * noon[0][0]);
         assert_eq!(fog_numbers(1, 0.9, 1.0, 1.0, 120.0, None).unwrap()[2][0], 120.0, "the mist lies on the ground");
         let every = |r| fog_numbers(2, 0.9, 1.0, 1.0, 0.0, r).unwrap()[2][1];
