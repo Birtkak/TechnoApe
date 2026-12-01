@@ -214,14 +214,15 @@ pub(crate) fn held_lamp(world: &World, d: Option<&engine::blocks::Def>, cf: u8, 
 pub(crate) fn others_lamps(world: &World, others: &[engine::net::Player], me: u32) -> Vec<(u32, (u8, DVec3, [f32; 3]))> {
     others
         .iter()
-        .filter(|o| o.id != me && o.hand != 0)
+        .filter(|o| o.id != me && (o.hand != 0 || o.off != 0))
         .filter_map(|o| {
             let pos = DVec3::from_array(o.pos);
             let body = world.frame_at(pos);
             let up = (pos - world.bodies.get(body)?.centre).normalize_or(DVec3::Z);
             let fwd = DVec3::from_array(o.fwd.map(f64::from));
             let fwd = (fwd - up * fwd.dot(up)).normalize_or(up.any_orthonormal_vector());
-            held_lamp(world, engine::blocks::BLOCKS.get(o.hand), body as u8, pos + up * 1.5, fwd, up).map(|l| (o.id, l))
+            // the hand's light, else the offhand's (ADR 0321)
+            [o.hand, o.off].into_iter().find_map(|m| held_lamp(world, engine::blocks::BLOCKS.get(m), body as u8, pos + up * 1.5, fwd, up)).map(|l| (o.id, l))
         })
         .collect()
 }
@@ -308,10 +309,13 @@ mod lamp_tests {
         let w = World::new(768, 256, 1);
         let up = w.bodies[0].spawn;
         let feet = w.bodies[0].centre + up * w.bodies[0].height(up);
-        let p = |id: u32, hand: u16| engine::net::Player { id, name: format!("p{id}"), pos: feet.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0, hand, wear: [0; 4] };
+        let p = |id: u32, hand: u16| engine::net::Player { id, name: format!("p{id}"), pos: feet.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0, hand, wear: [0; 4], off: 0 };
         let torch = b.id("torch");
         let got = others_lamps(&w, &[p(1, torch), p(2, torch), p(3, 0), p(4, b.id("dirt"))], 1);
         assert_eq!(got.len(), 1, "player 2's only: {got:?}");
+        // (a torch in the offhand beside a dark hand lights too, ADR 0321)
+        let off = engine::net::Player { off: torch, ..p(5, b.id("dirt")) };
+        assert_eq!(others_lamps(&w, &[off], 1).len(), 1, "the offhand's torch");
         let (id, (body, at, light)) = got[0];
         assert_eq!(id, 2);
         assert_eq!((body, light), (0, b.get(torch).unwrap().light));
@@ -407,6 +411,15 @@ mod eclipse_tests {
         }
         assert!(overlaps_seen[0] > 0 && overlaps_seen[1] > 0, "the test saw no eclipse: {overlaps_seen:?}");
     }
+}
+
+/// `refl_share=` reaches the shader's `REFL_SHARE`, and without subgroups no quad op is left and none is shared.
+#[test]
+fn refl_share_sets_the_shader_and_falls_back_without_subgroups() {
+    let src = include_str!("shader.wgsl");
+    assert!(refl_share(src, 2, true).contains("const REFL_SHARE: u32 = 2u;"));
+    let plain = refl_share(src, 2, false);
+    assert!(plain.contains("const REFL_SHARE: u32 = 0u;") && !plain.contains("quadSwap"));
 }
 
 /// More bodies than the GPU holds are refused with a message naming the limit (0163-n-bodies); this build's
@@ -780,6 +793,9 @@ pub(crate) struct Gpu {
     /// The overlays (ADR 0017): ghost lines and the 2D layer, with their vertex and rectangle buffers.
     pub(crate) ghost_pipeline: wgpu::RenderPipeline,
     pub(crate) ghost_buf: wgpu::Buffer,
+    /// The 3D gas overlay's boxes (ADR 0337): the ghost's shader as filled triangles, and their buffer.
+    pub(crate) gas_pipeline: wgpu::RenderPipeline,
+    pub(crate) gas_buf: wgpu::Buffer,
     pub(crate) ui_pipeline: wgpu::RenderPipeline,
     pub(crate) ui_buf: wgpu::Buffer,
     /// The globe map's view, pictures and seen-masks (ADR 0077, `globe::off`).
@@ -1210,6 +1226,13 @@ fn watch_textures(dir: std::path::PathBuf) -> std::sync::mpsc::Receiver<engine::
     })
 }
 
+/// The terrain shader with `REFL_SHARE` set to `mode` (shader.wgsl: a metal's reflection ray a pixel, a pair or a
+/// quad); without subgroups every pixel traces its own and the quad swaps are taken out.
+fn refl_share(src: &str, mode: u32, subgroups: bool) -> String {
+    let src = src.replace("const REFL_SHARE: u32 = 0u;", &format!("const REFL_SHARE: u32 = {}u;", if subgroups { mode.min(2) } else { 0 }));
+    if subgroups { src } else { src.replace("quadSwapX(", "(").replace("quadSwapY(", "(") }
+}
+
 impl Gpu {
     /// The GPU, and the traced terrain bound to it. Vulkan only: wgpu's ray queries are there (ADR 0022).
     pub(crate) fn new(window: Arc<Window>, a: &Args, cap: u32) -> (Gpu, rt::Rt, gi::Gi) {
@@ -1238,7 +1261,8 @@ impl Gpu {
             info.name
         );
         let want = wgpu::Features::INDIRECT_FIRST_INSTANCE | wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS;
-        let want = want | wgpu::Features::PIPELINE_CACHE;
+        // the quad ops that share a metal's reflection ray (`refl_share`)
+        let want = want | wgpu::Features::PIPELINE_CACHE | wgpu::Features::SUBGROUP;
         let feats = (af & want) | wgpu::Features::EXPERIMENTAL_RAY_QUERY | wgpu::Features::RG11B10UFLOAT_RENDERABLE;
         let mut limits = wgpu::Limits::default().using_minimum_supported_acceleration_structure_values();
         let al = adapter.limits();
@@ -1360,15 +1384,16 @@ impl Gpu {
         let tex_rx = watch_textures(std::path::PathBuf::from(a.get("textures", String::from("data/textures"))));
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: None,
-            source: wgpu::ShaderSource::Wgsl(concat!(
+            source: wgpu::ShaderSource::Wgsl(refl_share(concat!(
                 include_str!("shader_vertex.wgsl"),
                 include_str!("shader_light.wgsl"),
                 include_str!("shader.wgsl"),
                 include_str!("shader_water.wgsl"),
                 include_str!("shader_sky_fx.wgsl"),
                 include_str!("shader_models.wgsl"),
-                include_str!("clouds.wgsl")
-            ).into()),
+                include_str!("clouds.wgsl"),
+                include_str!("atmo.wgsl")
+            ), a.get("refl_share", 2u32), feats.contains(wgpu::Features::SUBGROUP)).into()),
         });
         let storage = |b| wgpu::BindGroupLayoutEntry {
             binding: b,
@@ -1631,6 +1656,13 @@ impl Gpu {
             wgpu::VertexBufferLayout { array_stride: 20, step_mode: wgpu::VertexStepMode::Vertex, attributes: &ghost_attrs },
             wgpu::PrimitiveTopology::LineList,
         );
+        let gas_pipeline = over(
+            "gas",
+            "ghost_vs",
+            "ghost_fs",
+            wgpu::VertexBufferLayout { array_stride: 20, step_mode: wgpu::VertexStepMode::Vertex, attributes: &ghost_attrs },
+            wgpu::PrimitiveTopology::TriangleList,
+        );
         let ui_attrs = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Uint32];
         let ui_pipeline = over(
             "ui",
@@ -1640,6 +1672,7 @@ impl Gpu {
             wgpu::PrimitiveTopology::TriangleList,
         );
         let ghost_buf = buf("ghost", (hud::GHOST_MAX * 20) as u64, U::VERTEX | U::COPY_DST);
+        let gas_buf = buf("gas", (hud::GAS_MAX * 20) as u64, U::VERTEX | U::COPY_DST);
         let ui_buf = buf("ui", (hud::RECTS_MAX * 36) as u64, U::VERTEX | U::COPY_DST);
         let depth = depth_view(&device);
         // a timestamp between passes needs both features; without them no GPU times
@@ -1722,6 +1755,8 @@ impl Gpu {
             model_pipeline,
             ghost_pipeline,
             ghost_buf,
+            gas_pipeline,
+            gas_buf,
             ui_pipeline,
             ui_buf,
             globe_buf,

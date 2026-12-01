@@ -37,6 +37,95 @@ what our own solver gets by construction); bodies that only split when mined (a 
 - **The order of the work:** the solver's prototype; bodies in the engine and on the wire; bonds; the meteorite;
   melts and vapour as matter.
 
+### A meteorite is a body; one impact rule for every size, speed and target [0340, 2026-12-01]
+The developer, on seeing the planet destroyer: meteorites should be real objects and all of it dynamic, since in play
+anything of any size and speed can crash into anything; a 10 km asteroid keeps its worldwide effects by the same logic
+as a small crash in space, so it is clear what will happen. Asked, they chose:
+- **Literal sizes.** `/meteor 10000` is 10 km across; on our small planets that is planet-ending, and the rule must
+  carry it there (the whole surface melted, the body disrupted) rather than scale it down. The planet destroyer row
+  stays the dinosaurs' impactor at the body's size, as one case of the rule.
+- **The land reshaped past the blocks.** A crater larger than block edits can carry (some 500 m) is written into the
+  planet's land itself (its height map), its blocks generated from that; the dust, heat, gas and blast are never capped.
+The plan, merged a stage at a time:
+1. A meteoroid is a body flying by every body's gravity (ADR 0226, 0177), spawned on a real path (`/meteor` far out on
+   one that meets the aim); it strikes whatever it meets: ground, a build, a body, a creature, a player, another moon.
+2. One rule at the contact, from its mass, speed, angle and both materials: the shock pressure (impedance match) against
+   the target's strength decides a bounce or rest (a thrown rock), a crushed pit, or a crater (Holsapple's scaling,
+   strength to gravity regime in one law); vapour, melt, gas and ejecta as now; the blast and heat by its energy.
+3. Its plume's speed decides how far the dust and vapour go: ballistic on that body, the whole sky past orbital speed.
+4. The land reshaped for craters past the block limit; past the body's binding energy, its surface melted or the body
+   broken.
+Done first (2026-12-01): an impact's fireball and cloud are sized by its energy (`impact::energy`, `Event::Impact`'s
+`joules`): the fireball's radius 66 m x kt^0.4 (Glasstone and Dolan), the cloud's top 3 km x kt^0.25 (a buoyant
+plume), the meteor's head by its size; large particles draw as billows (`face = "puff"`). The destroyer on the 8 km
+planet is some 455 kt: a 770 m fireball, a 14 km cloud.
+
+### A meteoroid flies as a body [0343, 2026-12-01]
+Stage 1 of 0340. A meteoroid (`impact::Meteoroid`: its place, velocity and size) flies each server tick by every
+body's gravity (`World::gravity`), a leapfrog step (half a kick, the drift, half a kick), and strikes the first solid
+cell the tick's path meets (`edit::aim` along it; not swept higher than 3 km over every sea): the ground, a build,
+anything placed in its way after it was sent. Its strike is made from what it is then: its speed, its direction and how
+steeply it meets the ground there. `/meteor` aims as before, but its path is real: flown backward from the strike it
+asks for (the leapfrog run backward retraces itself) for its 5 s or 30 s, stopping early where further back would start
+it in the ground (a slow rock was thrown), then forward as the ticks will fly it, which foresees the cell and tick it
+strikes; a crater too wide for a tick is dug on a worker for that cell (0338). One that strikes elsewhere (something
+built in its way) is dug when it strikes; a worker's dig whose meteoroid no longer flies is dropped; one that meets
+nothing is gone a minute after its foreseen tick. On the wire `Event::Meteoroid` (at the end; `Meteor` is no longer
+sent): the foreseen cell, where it is from there, its velocity, the seconds and its size; the client flies the same
+path by gravity alone (`impact::flight`, a point a tick) and draws its head along it. Alternatives rejected: a rigid
+body (ADR 0226) for it: its substeps hold a quarter block at 8 a tick, so at 20 km/s it would pass through the ground,
+and a 13 m iron sphere is some 2,000 cells (a 10 km one cannot be one). Open: it does not yet strike rigid bodies,
+creatures or players, nor bounce: the contact rule is stage 2.
+
+### One contact rule: rest, pit or crater [0345, 2026-12-01]
+Stage 2 of 0340. What a meteoroid meeting a cell makes follows from one law, Holsapple's pi-scaling of the crater's
+volume with the strength and the gravity regimes in one sum (`impact::crater_m`; mu 0.55, nu 0.4, K1 0.2, K2 0.75,
+Kr 1.1, the final crater 1.25 times the transient's 2 Kr V^(1/3)), from its size, its speed into the ground, gravity
+and the cell's strength (`impact::strength`: shortcut, the block's hardness times 2 MPa: stone 15 MPa, dirt 1.5, sand
+0.9). A crater no wider than the rock is none: it stays whole and goes on as a body of iron-nickel (ADR 0226) that the
+solver bounces and lays at rest, snapped into the grid as a block to mine; one under `PIT_M` (3 m) crushes the cells
+within its radius (shortcut: to nothing, not gravel) and the rock lodges, nearly stopped; a wider one is the crater of
+0230/0338 with its blast, ejecta, heat, gas and dust. Small strikes are held by the ground's strength, so the playtest's
+1.9 m at 1 km/s digs some 11 m in stone and 20 m in dirt (Collins's gravity law alone, used before, gave 30 m in any
+ground); the destroyer's is held by gravity (some 470 m on stone, its strength all but beside the point). A 1 m rock at
+5 m/s rests, at 30 m/s pits, at 1 km/s craters. `/meteor`'s speed now goes down to 1 m/s; a slow one's path is flown back
+only to where it would have been rising, so it is a rock dropped from rest (at 5 m/s from some 0.6 m). Replaces:
+Collins et al.'s eq. 21 for every crater (`diameter` is now the law on stone). Open: one set of constants for every
+ground; a rigid body, a creature or a player in its path is not yet met (it meets the cells behind them); a body
+bounces as the solver's soft contacts let it, not by the rock's own restitution. A rock met whole goes on at 40 m/s at most (`REST_V`: the solver holds a quarter block a substep), made in the open cell over the one it met; the pit and the rock are where it really met the ground, a crater at its foreseen cell when within 4 m. Open (review): a pit's crushed cells go to nothing without a door's other half or a chest's contents; the angle is reckoned against the body's up, not the face met (a rock flung into a cliff counts as grazing).
+
+### Dust and vapour reach as far as the plume throws them [0346, 2026-12-01]
+Stage 3 of 0340. An impact's dust and the steam the near gas does not take are lofted as far as its plume's speeds
+throw them on that body (`impact::plume`), not 10 crater radii. The plume is split into 6 speeds from sqrt(g r) at the
+rim of a crater of radius r (the gravity regime's slowest ejecta, Housen and Holsapple 2011) to half the speed into the
+ground; the mass faster than v falls as v^(-3 mu) (mu 0.55, as the crater's law). Each speed flies ballistic at 45
+degrees on the sphere: tan(theta/2) = (nu/2)/(1 - nu/2), nu = v²/(g R), the reach R theta along the ground (v²/g on
+a slow throw, a quarter of the way round at orbital speed); past escape speed (nu >= 2) the whole body, evenly. So a
+rock's dust stays near and a fast one's reaches km; the destroyer on the 4 km planet (escape some 390 m/s) puts some 6 %
+of its dust over the whole sky and three quarters within some 600 m, the rest out to the far side. Shortcuts: what leaves
+past escape speed all comes down over the whole body (a large impact's spherules did); no drag. Replaces: 0339's
+10 crater radii (`LOFT_REACH`).
+
+### Fast ejecta fly by gravity, round the body or off it [0350, 2026-12-01]
+The developer: the destroyer should throw blocks into orbit, to come back down or go round. A thrown block's speed is
+now also Housen and Holsapple's v = C1 sqrt(g R) (x/R)^(-1/mu) (C1 0.55, mu 0.55) from its launch distance x (from the
+impactor's radius out), at most half the speed into the ground, where that is faster than the old landing 1.2 to 3
+radii off. A thrown block faster than the rigid bodies' solver holds (`REST_V`, 40 m/s: a quarter block a substep) is a
+body the solver does not step (`Server::flying`): it flies each tick by every body's gravity as a meteoroid does (0343),
+its path swept for what it meets, and clients see it as any body. Where it meets something the contact rule (0345)
+decides as for a meteorite of its matter 1 m across: it rests or lodges as a body of its own block, or makes a crater
+of its own, its floor of its block, not iron (secondary craters); nothing said in chat. One gone 10 minutes has left.
+On the 4 km planet the destroyer throws 160, all past 40 m/s, 23 past orbital speed (289 m/s), 19 past escape; 45 are
+still flying when its crater has formed. A block's own crater lays all it digs (throws none: craters do not breed
+craters) and its matter in its floor (`impact::dig_with`); it strikes as the iron sphere of its mass (0.86 m,
+`block_size`); at most 4 meet the ground a tick (the rest wait a tick); a save loads its fast one-block bodies as
+flying. Physics, not a choice: a block thrown from the ground cannot stay in orbit
+(its path comes back through where it left), so one between orbital and escape speed goes far round the body and comes
+down; past escape it leaves (Luna's pull may take it); one still flying after 10 minutes is gone (nothing comes round
+for longer: Luna's pull might lift one into a lasting orbit, which this drops). Shortcuts: no drag; a save does not keep when one was thrown
+(it flies its 10 minutes again). Also: the crater's chat counted its thrown blocks as 0 (a later
+tick's empty list overwrote them).
+
 ## Bodies in the engine
 
 ### Rigid bodies on the planet's grid, on the wire and in the save [0227, 2026-11-26]
@@ -105,6 +194,81 @@ kinds; the client draws the fireball on its line each frame (`meteor fireball`, 
 `impact` group (flash, spray, dust) and a boom. `run=impact` is a played run with F10's row a second in, 25 s.
 Not yet: melt and vapour (ADR 0226's next step; a plant cell in the bowl is blown away uncounted), harm to players,
 bonds. A pending meteorite is not saved.
+
+### A meteorite's heat melts ground into its floor; what stands in its blast dies [0319, 2026-11-30]
+The developer's reports (bugs/2026-11-30_19-04-25 "crater should be hot", 19-28-58 "deer survived meteor").
+`engine::impact::melt`: 0.3 of the impactor's kinetic energy is left as heat in the ground (O'Keefe and Ahrens: a
+third to a half), melting what that warms from 15 C to lava's pour heat and through its latent heat (lava's row of
+`data/fluids.toml`, 2600 kg/m3): at least 1 m3, poured as counted lava (`World::splash`) in the floor over the hit,
+after the column learns its new floor. The playtest default (1.9 m at 1 km/s) melts about 1 m3, which runs thin and is
+gone in half a second; a real meteorite arrives at 11 km/s or more (12 km/s at 1 m: 19 m3, a pool of some 20 cells that
+glows and heats the air over it, ADR 0257). Every creature within `impact::LETHAL` (2) crater radii of the strike is
+killed by it, its meat and hide laid where it was, as a kill by hand.
+Open: whether the playtest default becomes a real speed (the developer's taste: it was slow to be watched); harm to
+players.
+
+### A meteorite boils its bowl's water and shocks carbonates to CO2, into the air [0332, 2026-12-01]
+The developer asked that meteorites vaporise water and put what they destroy in the air as CO2 or whatever gas comes
+off the material; asked whether the heat budget or strict shock physics decides it, they chose both. The heat
+(`impact::heat`, 0.3 of the kinetic energy, ADR 0319) is shared between the bowl's water and its rock by their share
+of the bowl's cells: the water's part boils it (`impact::boil`, nearest the strike first, warmed from its pour heat
+and through its `vaporise` heat, water's row of `data/fluids.toml`), booked as water's `vapour`; the rock's part melts
+as before. The shock decides the rock: `impact::shock` is the peak pressure at contact by the planar impedance match
+of iron on granite (Melosh 1989, linear shock speeds), along the strike's vertical speed, falling as (a/r)^2 past the
+impactor's radius. A block whose row names `gas = [species, share, GPa]` (limestone and marble 0.44 CO2, dolomite
+0.477, at 50 GPa, between calcite's incipient and complete loss) is gone where the shock passes that pressure, its
+share of its 2600 kg let out as that gas at 1500 K in its cell (`Crater::gas`, `gassed`; dug = laid + thrown +
+gassed). The playtest strike (1 km/s) shocks to about 4 GPa: it boils water but drives off no CO2; a 20 km/s
+strike passes 50 GPa some three impactor radii out. The server lets all of it into the near gas (ADR 0254) at its
+next step, and the steam of any fluid boiled off by lava or hot rock too (`World::take_boils` now gives its units;
+before it was an effect only). On a body without air (Luna) it is gone.
+Shortcuts: silicate rock is not vaporised (past ~100 GPa: no rock vapour species); a carbonate's lime is not kept;
+one decay exponent (by speed since ADR 0338); the gas's heat one value. Water's heat share by cells, not by mass or by where the heat lies.
+
+### The planet destroyer; wide craters dug on a worker and formed over ticks; rock and impactor vaporised to dust [0338, 2026-12-01]
+The developer asked that the costs and limits be fixed, the small 60 m playtest meteorite dropped (the big one kept), and
+a planet destroyer added: the impactor that ended most life on Earth at the same relative size or bigger, to test the
+game's most extreme moments, with so much dust in the air that it reflects sunlight (that part is ADR 0339).
+- **The destroyer** (`impact::destroyer(radius)`, `/meteor [ahead] destroyer`, F10's row 15, `run=impact destroyer=1`):
+  10 km across against Earth's 6371 km radius, scaled to the body struck, of iron-nickel, at 20 km/s, 60 degrees up,
+  seen coming for `DESTROYER_S` (30 s), watched from 1.5 km off its path and 600 m up. On the 4 km planet 6.7 m and a
+  355 m crater (7.2 million edits), on the 8 km one 13.3 m and the largest crater, 500 m (some 23 million). `/meteor`'s own sizes stay 0.3-6 m.
+- **Limits**: a crater is at most `MAX_DIAMETER` (500 m: the 8 km planet's 610 m was 42 million edits, dug in 26 s on its map, longer than its flight); the
+  near gas takes at most `NEAR_KG` (500 kg) of each impact's steam and of its gas, nearest first (two tonnes of a
+  lake's steam filled its 20,000 cells), the rest of the steam to the air grid with the dust (ADR 0339), all the CO2
+  to the body's whole air (ADR 0335).
+- **Costs**: what stands over the bowl and the blanket is walked up from the ground only until 4 open cells in a row
+  (a crown over its trunk is reached, the empty sky is not: the 355 m dig 180 s -> 7.8 s); the columns are dug on every
+  core (rayon, each column once), the sorts parallel with each cell's distance worked out once: the 610 m dig with its
+  order 11.3 s on the play build on the noise land, but 98 s on the baked map, where every cell worked out its
+  column again: its height tiles are built first (26 s; the rest is the cells' tile lookups, each under the cache's lock). A crater over `ONE_TICK` (40 m)
+  is dug on a worker from `World::view_near` (the ground within twice its width) while the meteorite comes in; the
+  strike waits for it on its own tick (it is done well before). Its edits are then applied `FORM_EDITS` (15,000) a tick, a column at a time from its top down, the
+  bowl from its middle out, then the blanket from the rim out, its ejecta thrown once the bowl is open; when all are in,
+  its heat, gas, steam and melt (`formed`); its dust goes up as it strikes. The 500 m crater would form over some 80 s at 50 to 60 ms a tick (its edits' water gaps, ice and cooling; the
+  loose blocks' wake and the hanging blocks' check are not run for them: 0.45 s a tick of 60,000; by the cells' own distance
+  each tick touched a shell of thousands of columns, regapped every tick: 1.3 s).
+- **Vaporised**: the shock's decay exponent is by the impact speed (Pierazzo et al. 1997: n = -1.84 + 2.61 log10 v
+  km/s, 1.5 to 3); rock past 100 GPa is vaporised (`Crater::vaporised`), and the impactor itself past 200 GPa (none
+  of it laid in the floor); both, and a carbonate's lime, are dust (`Crater::dust`, kg), lofted with the steam the near
+  gas does not take into Terra's air grid as far as its plume throws them (0346); on other bodies it is gone.
+  Counted: dug = laid + thrown + gassed + vaporised.
+- The boil scans only the columns with water, stored or generated (the bowl's cells were 6.3 ms of the playtest's strike).
+- The small row (60 m ahead, from 25 m up) is gone; `run=impact` is the big meteorite at 4 s for 30 s, the destroyer's
+  130 s (strike at 34 s, formed by about 115 s).
+Open: the clients take each forming tick's 15,000 edits as they come (not measured apart); the dust's look is 0339's;
+a pending meteorite and a forming crater are not saved.
+Review (2026-12-01): a worker's dig is named by its cell and its strike tick (two meteorites on one cell took each
+other's); the strike waits for it on its own tick, so a replay strikes on the same tick (a dig later than its 30 s
+flight stalls that tick, said in chat); a dig that panics is a meteorite burnt up, said in chat, not a server down;
+the worker digs on a rayon pool of its own, two cores left for the air, tiles and meshing; walking down, a cell above
+`clear` or outside the rim is passed, not an end (a cliff's foot in the bowl was left as a pillar). Still open: the
+edits come from a copy of the ground at the command and are written over what was changed in the 30 s after (a
+creative tool); a forming crater and the dust not yet laid are lost in a save; 15,000 edits a tick are some 300 KB a
+tick to each client; loose blocks on a crater's walls do not slide (shortcut). Filmed (2026-12-01, the 8 km planet's
+spawn, a coastal strike): once the sea floods the bowl and the blanket's thin columns come, a tick of 15,000 edits
+takes 0.2 to 1 s (water's regap, its steps and its cooling: some 47 us an edit), so the 500 m crater forms over
+many minutes; the perf-debt row has the ideas.
 
 ## Lava bombs
 
@@ -185,6 +349,15 @@ in the edits (new wire and save fields), a model per burning block (a model is a
 another's). The air the near gas warms over a fire, lava or a furnace (ADR 0303) is now the server's own
 `World::warm_air` too, so every server reader of the air takes it, not only the felt temperature: a crop beside a
 campfire grows or dies by that warm air (the review, 2026-11-30: said here on purpose, one physics).
+
+### The campfire is walked into and burns the feet in it [0318, 2026-11-30]
+The developer's call (bugs/2026-11-30_19-47-34): the campfire is not solid (collision is whole cells, and a fire a
+few hands high is not stood on); it is aimed at, used and dug as before. A lit open fire burns the feet in or on it as
+a cell of spreading fire does (a point every 0.3 s, `vitals::FIRE_BURN`); a closed furnace does not. A block not
+solid may name a tool and a window when it has a hardness, and digs in its time (an open door: hardness 2, axe, as
+the shut one). Its light: the campfire state's strength 2.0 (was 0.9). A cell alight reads its flame's heat on the
+look-at panel (800 C, an open fire its furnace's top), not the air's (bugs/2026-11-30_19-02-41, 19-44-53).
+Water in an open fire's cell puts it out, its embers cold (`Furnace::douse`), so it needs a spark again.
 
 ## No longer holds
 

@@ -37,6 +37,7 @@ mod farm;
 mod roles;
 mod furnaces;
 mod gas;
+mod atmos;
 mod fire;
 mod tiles;
 mod water;
@@ -89,6 +90,8 @@ pub enum Ev {
     AirReady,
     /// The air job handed over before landed at tick `tick` (`Weather::landed`).
     Air { tick: u64 },
+    /// Right after `Loaded` and its `Herds`: the bodies' whole air kept beside the save (ADR 0333, `<save>.atmos`).
+    Atmos(Vec<u8>),
 }
 
 /// A new world's generation from the arguments: `gen=` when given (-1: not), else the newest, or 0 with
@@ -263,8 +266,6 @@ pub struct Pile {
     pub wait: (u32, u64),
 }
 
-/// The most layers a laid pile falls to find its floor.
-const FALL: i32 = 64;
 /// A pile is picked up by a player whose feet are within this of its cell's middle (m), checked every tick.
 const PICK: f64 = 1.5;
 /// Points a falling rock takes from the head it falls through (ADR 0094).
@@ -272,7 +273,11 @@ const ROCK_HIT: u8 = 4;
 /// A pile can be opened from this far (m).
 const PILE_REACH: f64 = items::PILE_REACH;
 /// A throw lands this far ahead (m), and its thrower cannot take it back for this many ticks (2 s).
-const THROW: f64 = 2.0;
+/// A throw's speed from the hand, m/s, ahead and up: added to the thrower's own (ADR 0341).
+const THROW_SPEED: f64 = 5.0;
+const THROW_UP: f64 = 2.0;
+/// Stacks let go at once are spread this far apart, m (in rows of three, three rows a layer).
+const SPREAD: f64 = 0.3;
 const THROW_WAIT: u64 = 40;
 /// The most /give hands out at once: 36 stacks.
 const GIVE_MAX: u32 = 36 * items::STACK as u32;
@@ -300,7 +305,7 @@ struct Client {
     /// Its slots (`items::SLOTS`): the hotbar, the worn pack, the rows the pack opens, the crafting grid's cells.
     slots: Vec<Slot>,
     /// The piles it put down (`Server::put_down`) and still stands at: not taken back until it has stepped away.
-    laid: Vec<Block>,
+    laid: Vec<u32>,
     /// A survival break of a rigid body's block begun (`Server::body_edit`): the body, its cell, the clock then.
     body_dig: Option<(u32, glam::IVec3, f64)>,
     /// The workbench it opened (`ToServer::Use`, ADR 0140): its grid's 3 x 3 counts while that is
@@ -339,6 +344,8 @@ struct Client {
     was: DVec3,
     /// The breath (draft breath: buried, under water, above the air; not saved: a load starts it anew, ADR 0079).
     breath: vitals::Breath,
+    /// The air's harms' clocks (ADR 0334; not saved).
+    air: vitals::AirClock,
     /// The core body temperature (ADR 0296; not saved, as the breath) and the felt temperature at the eye that
     /// moves it, worked out every `net::AIR_EVERY` ticks.
     core: vitals::Core,
@@ -356,7 +363,7 @@ struct Client {
     /// The hotbar slot in hand (`ToServer::Hand`, ADR 0110).
     hand: u8,
     /// The item in hand as the roster last told everyone (ADR 0117): a change sends the roster at once.
-    sent_hand: (u16, [u16; 4]),
+    sent_hand: (u16, [u16; 4], u16),
     /// The tick of its last prospecting strike that was answered (ADR 0138).
     prospected: Option<u64>,
     /// The tick of its last hit on an animal (ADR 0211).
@@ -482,11 +489,18 @@ pub struct Server {
     pub live_data: bool,
     /// The herds read beside a save (`read_herds`), until the recorder has logged them.
     herds_loaded: Option<Vec<u8>>,
+    /// The bodies' air read beside the save, recorded once (`Ev::Atmos`).
+    atmos_loaded: Option<Vec<u8>>,
     /// Loose blocks awake to fall or slide (ADR 0079).
     pub falls: engine::fall::Falls,
-    /// Meteorites on their way (ADR 0230): the cell each strikes, its flight's direction, the strike and
-    /// the tick it lands. shortcut: not saved; one on its way when the server stops never lands.
-    pub meteors: Vec<(Block, DVec3, engine::impact::Strike, u64)>,
+    /// Meteoroids in flight (ADR 0230, 0343): each flies by gravity every tick and strikes what its path meets;
+    /// with the cell and tick it was foreseen to strike at (its crater's worker dig is keyed by them).
+    /// shortcut: not saved; one on its way when the server stops never lands.
+    pub meteors: Vec<(Block, engine::impact::Meteoroid, u64)>,
+    /// Ejecta faster than the rigid bodies' solver holds (`REST_V`), flying by gravity alone as a meteoroid does until
+    /// they meet something (ADR 0350, `fly_ejecta`): each body's id and the tick it was thrown. shortcut: not saved; a
+    /// save made while they fly loads them as ordinary bodies.
+    pub flying: Vec<(u32, u64)>,
     /// Lava bombs in flight as of the last tick, hot or cooled to scoria (`bombs_step`): a crater throws no more while
     /// `MAX_BOMBS` fly. shortcut: any flying body all of scoria counts, until a body carries a bomb flag.
     pub bombs: usize,
@@ -519,6 +533,13 @@ pub struct Server {
     /// stages are blocks, so a load finds them again among the edits.
     crops: BTreeSet<PileKey>,
     fires_changed: Vec<(Block, bool)>,
+    /// The furnaces with a crucible in them as everyone was last told (`ToClient::Pots`, ADR 0325).
+    pots: BTreeSet<PileKey>,
+    /// Each body's whole air (ADR 0333, `atmos`), by body: None until first asked, and on an airless one. Kept beside
+    /// the save (`<save>.atmos`).
+    pub atmos: Vec<Option<engine::atmos::Atmos>>,
+    /// Each body's map's seas and lakes, m^3, once counted (`totals`; not saved).
+    sea_m3: Vec<Option<f64>>,
     /// Each warm furnace's heat as everyone was last told it (`ToClient::Heats`), C in `net::HEAT_STEP`s.
     heats: BTreeMap<PileKey, u16>,
     /// The gas near the ground (ADR 0254), the lava surfaces near players that heat it (ADR 0257: the place over
@@ -529,6 +550,13 @@ pub struct Server {
     /// `gas_sources`: the place over each and its heat, C.
     gas_fires: Vec<(engine::liquid::Col, i32, f64)>,
     gas_sent: bool,
+    /// Gas to let into the near gas at its next step (ADR 0332: a meteorite's steam and CO2, the steam of fluid boiled
+    /// off): (cell, `gas::SPECIES`, kg, K).
+    gas_due: Vec<(Block, usize, f64, f64)>,
+    /// Big craters dug on workers while their meteorite comes in, by the cell it strikes (ADR 0338).
+    digs: Vec<((Block, u64), std::thread::JoinHandle<engine::impact::Crater>)>,
+    /// The craters forming, their edits put in a share a tick (`form`, ADR 0338).
+    forming: Vec<commands::Forming>,
     /// The cells burning (fire that spreads, ADR 0286; their blocks kept, what catches or goes out told as a
     /// furnace's fire is, `fires_changed`).
     burning: engine::fire::Fires,
@@ -542,6 +570,9 @@ pub struct Server {
     /// The looks there are (ADR 0212): the models `data/models/ape *.toml` by name, sorted, read at the start
     /// (none without the folder: then no look is given and none sent).
     pub looks: Vec<String>,
+    /// What each player has charted on its map, by name (`ToServer::Charts`): kept beside the save as
+    /// `<save>.charts` (`read_herds`, `write_herds`) and sent back on join (bugs/2026-11-30_20-01-19).
+    pub charts: BTreeMap<String, Vec<u8>>,
     /// Each player's look by name, connected or absent, kept in the save (`Save::looks`).
     worn: BTreeMap<String, String>,
     /// A look was given or changed this tick: `ToClient::Looks` goes to everyone after it.

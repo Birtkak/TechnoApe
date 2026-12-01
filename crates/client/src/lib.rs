@@ -311,6 +311,7 @@ impl ApplicationHandler for App {
                     self.repeat = None;
                     self.dig_again = false;
                     self.held = None;
+                    self.looking = false;
                     (self.body_held, self.body_dig) = (false, None);
                 }
                 // the pointer's hold is set again on coming back
@@ -509,15 +510,16 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         }
         args.0.remove("moon");
     }
-    // run=impact (ADR 0230): a played run with no save that sets F10's meteorite off a second in
-    // and watches it for 25 s (acts= and seconds= add to or change that)
-    // (`big=1` the big one, watched from the side, set off at 4 s: time for a `/goto luna` act to land and load)
+    // run=impact (ADR 0230): a played run with no save that sets F10's big meteorite off at 4 s (time for a
+    // `/goto luna` act to land and load), watched from the side, and watches it for 30 s (acts= and seconds= add to
+    // or change that); `destroyer=1` the planet destroyer (ADR 0338), watched 130 s: its 30 s coming in, its crater
+    // forming and its dust going up
     if args.s("run", "") == "impact" {
-        let big = args.s("big", "0") == "1";
-        let acts = if big { format!("4:playtest:{}", play::PLAYTEST.len() + 1) } else { format!("1:playtest:{}", play::PLAYTEST.len()) };
+        let destroyer = args.s("destroyer", "0") == "1";
+        let acts = format!("4:playtest:{}", play::PLAYTEST.len() + destroyer as usize);
         let acts = args.0.get("acts").map_or(acts.clone(), |a| format!("{acts},{a}"));
         args.0.insert("acts".into(), acts);
-        for (k, v) in [("run", "play"), ("save", "0"), ("seconds", if big { "30" } else { "25" })] {
+        for (k, v) in [("run", "play"), ("save", "0"), ("seconds", if destroyer { "130" } else { "30" })] {
             args.0.entry(k.into()).or_insert(v.into());
         }
         args.0.insert("run".into(), "play".into());
@@ -723,6 +725,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     // fxedit=t:di:dj:dl:block,... does the same t seconds after loading, as a click would, with its effects
     // (ADR 0031; with fx=1): filmstrips of a break and a place
     let mut fx_edits = Vec::new();
+    // pot=1 (a stand run's): every placed fire that takes a crucible is drawn with one in it (ADR 0325)
+    let mut stand_pots = Vec::new();
     let mut pours: Vec<(f64, Block, u8)> = Vec::new();
     let erupt = args.0.get("erupt").and_then(|v| v.parse::<f64>().ok());
     let up = stand_at(&args).unwrap_or_else(|e| {
@@ -741,6 +745,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         let feet = world.block_at(b.centre + up * (b.top(up) - stand_depth(&args, b, up) + 0.1));
         for (d, id) in place {
             world.set_block(Block { pos: feet.pos + d, ..feet }, id);
+            if args.s("pot", "") == "1" && engine::recipes::RECIPES.furnace(id).is_some_and(|f| f.crucible.is_some()) {
+                stand_pots.push(Block { pos: feet.pos + d, ..feet });
+            }
         }
         // structure=name[:seed] stands data/structures/<name>.toml (a grown one from that seed) with its anchor in
         // the first air over the stand point (ADR 0052): x along j, z along i, y up the layers (the camera frame of
@@ -842,7 +849,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         }
         fx
     };
-    let models = models::Models::new(&args);
+    let mut models = models::Models::new(&args);
+    for b in stand_pots {
+        models.set_pot(b, true);
+    }
     // the globe's pictures start on a worker now; what was seen is kept beside the save (ADR 0077); the
     // meridians as `App::meridian` has them
     let mut globe = globe::State::new(
@@ -927,6 +937,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         struck_at: glam::DVec3::ZERO,
         prospect_way: None,
         held_name: (usize::MAX, Instant::now()),
+        vote: None,
+        vote_btns: [[0.0; 4]; 2],
+        ghost_pile: None,
         ground_label: ((usize::MAX, 0, 0, 0), None, Instant::now()),
         spectator: false,
         seat: None,
@@ -1007,6 +1020,11 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         ghost_of: None,
         ghost_thing: None,
         ghost_n: 0,
+        gas_view: false,
+        gas_cells: Vec::new(),
+        gas_open: (None, Vec::new()),
+        gas_dirty: false,
+        gas_n: 0,
         ui_n: 0,
         acts,
         title: String::new(),
@@ -1102,6 +1120,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         rebind: None,
         revert: None,
         zoomed: false,
+        looking: false,
+        glass: crate::play::GLASS,
         scope: None,
         watch_sent: None,
         sprint_latch: false,

@@ -40,7 +40,9 @@ impl Server {
     pub(super) fn held_now(&self) -> BTreeMap<u16, i64> {
         let mut h: BTreeMap<u16, i64> = BTreeMap::new();
         let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots)).chain(self.chests.values());
-        for st in slots.flatten().flatten() {
+        // and every loose stack (ADR 0341)
+        let loose = self.world.rigid.list.iter().filter_map(|b| b.loose.map(|l| l.stack));
+        for st in slots.flatten().flatten().copied().chain(loose) {
             *h.entry(st.item).or_default() += st.n as i64;
         }
         h
@@ -49,7 +51,8 @@ impl Server {
     /// The units of `fluid` every full bucket holds (its payload), wherever it lies (ADR 0217).
     pub(super) fn in_buckets(&self, fluid: &str) -> i64 {
         let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots)).chain(self.chests.values());
-        slots.flatten().flatten().filter(|st| ITEMS.get(st.item).and_then(|d| d.full.as_ref()).is_some_and(|f| f.0 == fluid)).map(|st| st.payload as i64).sum()
+        let loose = self.world.rigid.list.iter().filter_map(|b| b.loose.map(|l| l.stack));
+        slots.flatten().flatten().copied().chain(loose).filter(|st| ITEMS.get(st.item).and_then(|d| d.full.as_ref()).is_some_and(|f| f.0 == fluid)).map(|st| st.payload as i64).sum()
     }
 
     /// The items' conservation law (ADR 0074, fundamentals 4.8): each item whose count over every player and
@@ -355,8 +358,18 @@ impl Server {
         let tool = c.creative && !held.is_some_and(|d| d.melts.is_some() || d.full.is_some());
         let ok = match (fill, tool) {
             (true, false) => {
-                let Some((empty, melts)) = held.and_then(|d| Some((d.id, d.melts?))) else { return false };
-                let Some(kind) = water.kind_at(&g, col, at.pos.z as f64 + 0.5) else { return false };
+                // an empty bucket, or one part full that takes more of its fluid (bugs/2026-11-30_18-39-32: a bucket
+                // holds a block, U units, 1000 mB; a thin film fills it part way and the next scoop tops it up)
+                let (empty, melts, had) = match held {
+                    Some(d) if d.melts.is_some() => (d.id, d.melts.unwrap(), 0),
+                    Some(d) if d.full.is_some() => {
+                        let e = d.full.as_ref().unwrap().1;
+                        (e, ITEMS.get(e).and_then(|e| e.melts).unwrap_or(0.0), c.slots[k].map_or(0, |s| s.payload as i64))
+                    }
+                    _ => return false,
+                };
+                // the fluid anywhere in the cell: a film under its middle is water too
+                let Some(kind) = water.kind_in(&g, col, at.pos.z) else { return false };
                 let fluids = engine::fluids::FLUIDS.now();
                 let f = fluids.get(kind);
                 let Some(full) = ITEMS.filled(empty, &f.name) else {
@@ -364,14 +377,22 @@ impl Server {
                     c.link.send(ToClient::Chat(format!("the {} {why} {}", ITEMS.name(empty), f.name)));
                     return false;
                 };
+                // a part full bucket of another fluid takes none of this one
+                if had > 0 && held.is_some_and(|d| d.id != full) {
+                    return false;
+                }
                 // up to a block: a shallow cell fills it part way, the units it holds kept as the stack's payload
-                let took = water.scoop_kind(&g, col, at.pos.z, U, kind);
+                let took = water.scoop_kind(&g, col, at.pos.z, U - had, kind);
                 if took <= 0 {
                     return false;
                 }
-                c.slots[k] = Some(Stack { payload: took as u64, ..Stack::new(full, 1) });
-                *self.item_made.entry(empty).or_default() -= 1;
-                *self.item_made.entry(full).or_default() += 1;
+                // the item in hand becomes the full bucket (an empty one, or a full one that held none, of any fluid)
+                let was = held.unwrap().id;
+                c.slots[k] = Some(Stack { payload: (had + took) as u64, ..Stack::new(full, 1) });
+                if was != full {
+                    *self.item_made.entry(was).or_default() -= 1;
+                    *self.item_made.entry(full).or_default() += 1;
+                }
                 true
             }
             (false, false) if held.is_some_and(|d| d.full.is_some()) => {

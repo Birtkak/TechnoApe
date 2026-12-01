@@ -117,7 +117,7 @@ impl World {
     }
     /// The solid world as the water sees it.
     pub fn ground(&self) -> Solid<'_> {
-        Solid::at(&self.bodies, &self.edits, &self.sky, self.time)
+        Solid { gases: &self.gases, ..Solid::at(&self.bodies, &self.edits, &self.sky, self.time) }
     }
     /// The planet's tide now, to the frame (`Solid` takes it at the whole second): what the sea's shader is given.
     pub fn tide(&self) -> Tide {
@@ -188,8 +188,9 @@ impl World {
     /// ice sublimates into. None: dry.
     pub fn cool_fluids_with(&mut self, dt: f64, busy: impl Fn(Block) -> bool, temp: Option<&dyn Fn(Col, f64) -> Option<f64>>, humid: Option<&dyn Fn(Col, f64) -> Option<f64>>) -> Vec<(Block, u16, u16)> {
         let cells = {
-            let World { bodies, edits, water, sky, time, .. } = self;
+            let World { bodies, edits, water, sky, time, gases, .. } = self;
             let mut g = Solid::at(bodies, edits, sky, *time);
+            g.gases = gases;
             g.air = Some(Air { sky, t: *time, temp, humid });
             // ground water at the same pace (ADR 0190): wells and caves trade with their cells
             water.seep(&g, dt);
@@ -254,9 +255,10 @@ impl World {
             }
         }
     }
-    /// The cells where a reaction boiled fluid off since the last call (`Liquids::react`): the steam's places.
-    pub fn take_boils(&mut self) -> Vec<(Block, u8)> {
-        std::mem::take(&mut self.water.boils).into_iter().map(|(c, z, k)| (Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) }, k)).collect()
+    /// The cells where fluid boiled off since the last call (`Liquids::react`, `phases`), its kind and units: the
+    /// steam's places.
+    pub fn take_boils(&mut self) -> Vec<(Block, u8, i64)> {
+        std::mem::take(&mut self.water.boils).into_iter().map(|(c, z, k, u)| (Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) }, k, u)).collect()
     }
     /// The lamps of glowing fluids (`data/fluids.toml`'s `light`) within `reach` m of each body's camera `cams`, as
     /// a lamp block's (`lights`): a stored one's surface's top cells, one lamp a 2 x 2 columns' patch (its first cell

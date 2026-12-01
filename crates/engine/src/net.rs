@@ -85,7 +85,7 @@ pub enum ToServer {
     /// full. Answered by `Vitals` and `Inventory`; refused, nothing.
     Eat,
     /// The dig button on animal `id` (ADR 0211): alive, not a spectator, its body within `herds::HIT_REACH` of
-    /// the eye, at most one every `herds::HIT_WAIT_S`. Fist 1 point, a tool 2 + 2 a grade (the hand axe 4); a
+    /// the eye, at most one every `herds::HIT_WAIT_S`. Fist 1 point, a tool 2 + 2 a grade (a flint tool 4); a
     /// tool wears a use. Killed, it leaves its row's `meat` as raw meat in a pile.
     Hit(u32),
     /// A cell of rigid body `id` (ADR 0226; bugs/2026-11-26_14-51-04): `material` `AIR` breaks the block at `at` (its
@@ -97,6 +97,9 @@ pub enum ToServer {
     /// creative or spectator player has one, what is near it counts as near the player too (the players, animals
     /// and events within `SEE`), and the herds there are kept awake. Sent on a change; ignored in survival.
     Watch(Option<[f64; 3]>),
+    /// What the player has charted on the map (the client's seen masks, globe.rs `State::masks` as bytes): kept by
+    /// its name beside the server's save and sent back on join (bugs/2026-11-30_20-01-19). Sent as it changes.
+    Charts(Vec<u8>),
 }
 
 impl ToServer {
@@ -234,14 +237,28 @@ pub enum ToClient {
     Seat(Option<([f64; 3], [f64; 3])>),
     /// Rigid bodies (ADR 0226): `full` the bodies made since the last (on a join, all of them), whole; `poses` the
     /// bodies that moved this tick, each its id, centre and turn (x, y, z, w); `gone` the bodies snapped into the
-    /// grid or removed. Last of the variants, as `Layers`.
-    Rigid { full: Vec<crate::rigid::Rigid>, poses: Vec<(u32, [f64; 3], [f64; 4])>, gone: Vec<u32> },
+    /// grid or removed; `loose` the loose stacks among `full` (ADR 0341), which a body's own bytes do not carry.
+    /// Last of the variants, as `Layers`.
+    Rigid { full: Vec<crate::rigid::Rigid>, poses: Vec<(u32, [f64; 3], [f64; 4])>, gone: Vec<u32>, loose: Vec<(u32, crate::rigid::Loose)> },
     /// The chest this player has open (`Use`, lane C) as it is now, its `items::CHEST_SLOTS` slots: sent on
     /// opening and on every tick it changes while open.
     Chest { at: Block, slots: Vec<crate::items::Slot> },
     /// Furnaces' heat, C in `HEAT_STEP`s, to everyone as it passes a step and every warm one on join; 0: cold again
-    /// (forgotten). The furnace glows by it: its light dull red to white-hot (ADR 0276). Last of the variants.
+    /// (forgotten). The furnace glows by it: its light dull red to white-hot (ADR 0276).
     Heats(Vec<(Block, u16)>),
+    /// What this player charted before (`ToServer::Charts`), on join when its name has any.
+    Charts(Vec<u8>),
+    /// Furnaces with a crucible in them (true) or none any more (false), to everyone as it changes and every one on
+    /// join (ADR 0325): the client draws the crucible standing in the fire.
+    Pots(Vec<(Block, bool)>),
+    /// Each body's whole air and its liquids by kind (ADR 0333), to everyone every `atmos::SEND_S` seconds and on join:
+    /// the map's panels.
+    Totals(Vec<crate::atmos::Totals>),
+    /// The near gas's cells near this player (ADR 0337), once a second while there are any and once empty after: each
+    /// cell, each species' kg over the air at rest there (`gas::SPECIES` order) and the air at rest's kg there; the
+    /// nearest `gas::SENT_MAX` that `gas::seen` shows. The 3D gas
+    /// overlay (F7) draws them. Last of the variants.
+    Gas(Vec<(Block, [f32; crate::gas::NS], f32)>),
 }
 
 /// The step a furnace's heat is told to everyone in (`ToClient::Heats`), C.
@@ -263,12 +280,14 @@ pub struct Mover {
 }
 
 impl Mover {
-    /// On the ground; flying (creative); its feet in a fluid; sprinting; holding a dig (`ToServer::Dig`).
+    /// On the ground; flying (creative); its feet in a fluid; sprinting; holding a dig (`ToServer::Dig`); crouching.
     pub const GROUND: u8 = 1;
     pub const FLYING: u8 = 2;
     pub const SWIMMING: u8 = 4;
     pub const SPRINT: u8 = 8;
     pub const DIGGING: u8 = 16;
+    /// Crouching (the down key on the ground, out of the water; bugs/2026-11-30_18-28-02): its figure sneaks.
+    pub const CROUCH: u8 = 32;
 }
 
 /// Ticks between the `ToClient::Near` a player is sent (10 a second).
@@ -331,6 +350,9 @@ pub struct Player {
     /// The clothes it wears (ADR 0300): the item in each of `items::WEAR`'s slots, 0 none; with the roster, so
     /// its figure is drawn dressed.
     pub wear: [u16; 4],
+    /// The item in its offhand (`items::OFFHAND`; 0 none; ADR 0321), with the roster: drawn in its left hand, and a
+    /// torch there lights the world as one in its hand does.
+    pub off: u16,
 }
 
 /// The download's stage name in `bake::Progress`.
@@ -399,8 +421,9 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Edits(v) => v.iter().all(|(b, m)| ok(b) && crate::blocks::BLOCKS.get(*m).is_some()),
         ToClient::Taken(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Piles(v) => v.iter().all(|(b, _)| ok(b)),
-        ToClient::Fires(v) => v.iter().all(|(b, _)| ok(b)),
+        ToClient::Fires(v) | ToClient::Pots(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::WarmAir(v) => v.iter().all(|(b, _)| ok(b)),
+        ToClient::Gas(v) => v.iter().all(|(b, ..)| ok(b)),
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
@@ -409,13 +432,18 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Unedit(v) => v.iter().all(ok),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
-        ToClient::Rigid { full, .. } => full.iter().all(|b| {
-            let d = b.dims;
-            d.cmpgt(glam::IVec3::ZERO).all()
-                && (d.x as i64 * d.y as i64 * d.z as i64) <= crate::rigid::MAX_CELLS as i64
-                && b.cells.len() == (d.x * d.y * d.z) as usize
-                && b.cells.iter().all(|m| crate::blocks::BLOCKS.get(*m).is_some())
-        }),
+        ToClient::Rigid { full, loose, .. } => {
+            full.iter().all(|b| {
+                let d = b.dims;
+                d.cmpgt(glam::IVec3::ZERO).all()
+                    && (d.x as i64 * d.y as i64 * d.z as i64) <= crate::rigid::MAX_CELLS as i64
+                    && b.cells.len() == (d.x * d.y * d.z) as usize
+                    && b.cells.iter().all(|m| crate::blocks::BLOCKS.get(*m).is_some())
+            }) && loose.iter().all(|(_, l)| {
+                // a loose stack: a known item, a box of a few centimetres to two metres, a mass
+                crate::items::ITEMS.known(l.stack.item) && l.size.is_finite() && l.size.min_element() > 0.005 && l.size.max_element() <= 2.0 && l.kg.is_finite() && l.kg > 0.0
+            })
+        }
         ToClient::Layers(v) => v.iter().all(|(c, s)| {
             let b = Block { body: c.body(), face: c.face(), pos: glam::IVec3::new(c.i(), c.j(), s.map_or(0, |s| s.z)) };
             ok(&b) && s.is_none_or(|s| crate::blocks::BLOCKS.get(s.block).is_some())
@@ -633,6 +661,7 @@ pub const HELP: &[&str] = &[
     "  /journal             the journal's entries, by name",
     "  /look [species colour]  your look and the looks there are;",
     "    [random]           sets one, or another at random",
+    "  /players             who is online",
     "  /help                this list",
     "Creative: double space flies, the wheel sets the speed.",
     "While the chat is open: the wheel scrolls it, a click on a",
@@ -722,6 +751,17 @@ mod tests {
         let read: Input = postcard::from_bytes(&postcard::to_stdvec(&old).unwrap()).unwrap();
         assert_eq!((read, read.sprint), (walk, false));
         assert_eq!(postcard::to_stdvec(&inputs[1]).unwrap(), postcard::to_stdvec(&old).unwrap(), "the bit is not in the old bytes");
+    }
+
+    /// ADR 0341: a loose stack of a block item (dirt) or of an item passes the client's check; air or an id no
+    /// build has does not (a dug block's stack was dropped whole, so nothing dug was drawn).
+    #[test]
+    fn a_loose_stack_of_a_block_or_an_item_fits_and_nothing_else() {
+        let w = crate::world::World::new(256, 32, 5);
+        let msg = |item: u16| ToClient::Rigid { full: vec![], poses: vec![], gone: vec![], loose: vec![(1, crate::rigid::Loose { stack: crate::items::Stack::new(item, 3), size: glam::DVec3::splat(0.2), kg: 5.0, wait: (0, 0), mark: 0 })] };
+        assert!(fits(&w, &msg(crate::blocks::BLOCKS.id("dirt"))), "a block item");
+        assert!(fits(&w, &msg(crate::items::ITEMS.named("iron ingot").unwrap())), "an item");
+        assert!(!fits(&w, &msg(crate::blocks::AIR)) && !fits(&w, &msg(u16::MAX)), "air or an unknown id");
     }
 
     #[test]
@@ -935,7 +975,7 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "meteor", "erupt", "ignite", "heal", "feed", "hurt", "journal", "look", "help"];
+        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "meteor", "erupt", "ignite", "heal", "feed", "hurt", "journal", "look", "players", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
         assert_eq!(c("/h"), (1, ["heat", "heal", "hurt", "help"].map(String::from).to_vec()));
@@ -958,7 +998,7 @@ mod tests {
         assert_eq!((at, v), (6, vec!["blue lamp".to_string()]));
         assert_eq!(c("/give stone 5").1, Vec::<String>::new());
         assert_eq!(c("/place blue l"), (7, vec!["blue lamp".to_string()]));
-        assert_eq!(c("/p"), (1, vec!["playmode".to_string(), "place".to_string()]));
+        assert_eq!(c("/p"), (1, vec!["playmode".to_string(), "place".to_string(), "players".to_string()]));
         // the completion put in place completes nothing more
         let (at, v) = c("/time set no");
         assert_eq!(format!("{}{}", &"/time set no"[..at], v[0]), "/time set noon");

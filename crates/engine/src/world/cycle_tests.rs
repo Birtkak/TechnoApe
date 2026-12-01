@@ -240,3 +240,54 @@ fn a_drained_lake_refills() {
     }
     assert!(lake_water(&w) * 2 >= full, "the lake refilled at least half in an hour of game");
 }
+
+/// The landing's `own` asks each column's coarse store with the generation `Liquids` keeps (`gen_at`), not generation
+/// anew (150 ms a landing at 50,000 stored columns): the same stores and inlets as asking generation (`own_ref`), as the
+/// tide moves.
+#[test]
+fn the_kept_generation_owns_the_same_stores() {
+    let (mut w, _, c) = cycle_world();
+    store(&mut w, c, 24);
+    let mut seen = 0;
+    for k in 0..6 {
+        w.time = k as f64 * 7000.0;
+        for _ in 0..70 {
+            w.step_water();
+        }
+        let World { bodies, edits, water, sky, time, .. } = &mut w;
+        let g = Solid::at(bodies, edits, sky, *time);
+        let kept = (water.own(&g), water.inlets.clone());
+        let asked = (water.own_ref(&g), water.inlets.clone());
+        assert_eq!(kept, asked, "at {} s", w.time);
+        seen += kept.0.len();
+    }
+    assert!(seen > 0, "the river's stores are owned");
+}
+
+/// `forget_matching` walks a body that failed to match generation without asking generation further (50,000 columns
+/// round a moving river, 10-13 ms a call four times a second on the Luna save): the same water stored and forgotten
+/// as the walk that asks every node (`forget_matching_ref`), a river stored round a column and grown, stepped side by
+/// side.
+#[test]
+fn the_cheaper_walk_forgets_the_same_water() {
+    let (mut a, _, c) = cycle_world();
+    let (mut b, _, _) = cycle_world();
+    b.water.slow_walks = true;
+    let (mut most, mut fewest) = (0, usize::MAX);
+    for (k, w) in [&mut a, &mut b].into_iter().enumerate() {
+        store(w, c, 10);
+        for tick in 0..1800u64 {
+            w.time = tick as f64 / crate::net::TICK_HZ;
+            w.step_water();
+            if tick == 600 {
+                store(w, c, 16);
+            }
+            if k == 0 {
+                (most, fewest) = (most.max(w.water.stored()), fewest.min(w.water.stored()));
+            }
+        }
+    }
+    assert!(fewest < most, "columns were forgotten: {fewest} .. {most}");
+    assert_eq!(a.water.all(), b.water.all());
+    assert_eq!((a.water.counted(), a.water.stored()), (b.water.counted(), b.water.stored()));
+}

@@ -103,6 +103,15 @@ fn sky_colour(d: vec3f) -> vec3f {
     }
     let el = clamp(dot(d, normalize(-ctr)), 0.0, 1.0);
     c = c * mix(1.0, 0.8, el * air) + vec3f(0.55, 0.60, 0.62) * g.sky.w * pow(1.0 - el, 5.0) * 0.45;
+    // the scattered air (ADR 0342, gas2.z): the planet's air marched to its top, the hand-made sky above only under
+    // cloud (gas2.w the overcast's share, whose grey the scattering does not know)
+    // (gas2.z is 1 plus the share of the sun's disc an eclipse leaves, 0 for the flat sky)
+    let scattered = g.gas2.z > 0.5 && g.bodies[0].sea >= 0.0;
+    if (scattered) {
+        let b0 = g.bodies[0];
+        let a = atmo_ray(-b0.ctr.xyz, d, 1e9, s, g.sun_col.rgb / max(tint, vec3f(1e-3)) * (g.gas2.z - 1.0), b0.r0 * exp(b0.sea * b0.lnq));
+        c = mix(a.light + g.sky.rgb * (1.0 - air), c, g.gas2.w);
+    }
     // a night in the air is never black: airglow and starlight, a faint blue, brighter towards the horizon,
     // on every night, so one with neither Sol nor Luna up is not black either (the developer's call on bug
     // 2026-11-11_17-47-11, ADR 0041); frame.rs `haze` takes its horizon value, so far ground fades into it
@@ -111,7 +120,7 @@ fn sky_colour(d: vec3f) -> vec3f {
     c += g.sun_col.rgb * tint * vec3f(1.0, 0.9, 0.75) * glow * g.sky.w;
     // a low sun reddens the sky around it
     let h = g.stars[1].w;
-    let low = (1.0 - smoothstep(0.0, 0.3, h)) * smoothstep(-0.15, 0.0, h) * air;
+    let low = (1.0 - smoothstep(0.0, 0.3, h)) * smoothstep(-0.15, 0.0, h) * air * select(1.0, g.gas2.w, scattered);
     c = mix(c, vec3f(0.95, 0.45, 0.15) * max(g.sky.w, 0.15), 0.75 * exp(-ang * 1.6) * low);
     // the disc is its own size, in the air too (its glare is the aureole round it, not a larger disc): drawn 2.3
     // times as wide in the air, it stood out round the moon in a total eclipse (bug 2026-11-25_19-53-55)
@@ -186,7 +195,8 @@ fn vnoise(p: vec3f) -> f32 {
 
 // the stars and the galaxy's band, fixed in the inertial frame, where the sky is dark enough to show them
 fn stars(dc: vec3f, px: f32) -> vec3f {
-    let dark = 1.0 - smoothstep(0.004, 0.08, dot(g.sky.rgb, vec3f(0.3, 0.5, 0.2)));
+    // (stars[2].w: the share of starlight the dust overhead takes, frame.rs `dusty`)
+    let dark = (1.0 - smoothstep(0.004, 0.08, dot(g.sky.rgb, vec3f(0.3, 0.5, 0.2)))) * (1.0 - g.stars[2].w);
     // none in front of the sun's disc
     let to_sun = normalize(g.sun_pos.xyz);
     let behind = dot(dc, to_sun) > cos(g.sun_pos.w / length(g.sun_pos.xyz));
@@ -450,6 +460,12 @@ fn vs_fx(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fx
         }
         o.clip = g.view_proj * vec4f(o.rel, 1.0);
         o.normal = -fwd;
+        if (face == 3u) {
+            // a billow: its normal bulges out to its rim, turned with its corners, so the sun lights it as a ball
+            let cs = cos(q.angle);
+            let sn = sin(q.angle);
+            o.normal = normalize(-fwd * 0.6 + right * (cx[k] * cs - cy[k] * sn) + up * (cx[k] * sn + cy[k] * cs));
+        }
         o.uvw = vec3f(cx[k], cy[k], 0.0) * 0.5 + 0.5;
         return o;
     } else {
@@ -570,6 +586,14 @@ fn cracked(i: FxOut) -> bool {
 fn fs_fx(i: FxOut) -> GOut {
     let look = fx_look(i.info);
     if (look == 3u && !cracked(i)) { discard; }
+    if (look == 1u && ((i.info >> 16u) & 3u) == 3u) {
+        // a billow (face 3): a disc with a lumpy rim, its lumps by its seed
+        let p = i.uvw.xy * 2.0 - 1.0;
+        let h = fx_hash(i.a);
+        let ang = atan2(p.y, p.x);
+        let lump = 0.82 + 0.1 * sin(ang * 5.0 + f32(h & 255u)) + 0.08 * sin(ang * 9.0 + f32((h >> 8u) & 255u));
+        if (dot(p, p) > lump * lump) { discard; }
+    }
     let l = light(i.rel, normalize(i.normal), fx_body(i.info));
     // a crack shows the block's own texel, dark, as a gap in it
     return fx_out(i, fx_colour(i) * select(1.0, 0.3, look == 3u), l.l);

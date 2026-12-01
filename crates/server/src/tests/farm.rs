@@ -31,7 +31,7 @@ fn use_on(s: &mut Server, l: &Link<ToServer, ToClient>, item: &str, at: Block) -
 
 /// Of `item`, what the player holds and what lies in piles.
 fn found(s: &Server, item: u16) -> u32 {
-    items::count(&s.clients[0].slots, item) + s.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|t| t.item == item).map(|t| t.n as u32).sum::<u32>()
+    items::count(&s.clients[0].slots, item) + lying(&s).iter().flatten().filter(|t| t.item == item).map(|t| t.n as u32).sum::<u32>()
 }
 
 /// The world's clock set to the middle of the season the cell has as `q` (0 spring .. 3 winter), and the crops

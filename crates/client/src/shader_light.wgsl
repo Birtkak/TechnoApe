@@ -84,6 +84,7 @@ var<private> skip_proxy: u32 = 0xffffffffu;
 fn trace(o: vec3f, db: vec3f, body: u32, tmax: f32, flags: u32) -> RayIntersection {
     var rq: ray_query;
     ray_tint = vec3f(1.0);
+    var leaf_faces = 0u;
     // Ray tracing off (settings.rs, ADR 0273): every ray misses, so no shadow falls
     if ((g.opt.x & 64u) != 0u) { var none: RayIntersection; return none; }
     // the stills are instances of their own (rt.rs): only shadow and lamp rays, which they stop, ask for them
@@ -118,13 +119,22 @@ fn trace(o: vec3f, db: vec3f, body: u32, tmax: f32, flags: u32) -> RayIntersecti
             var t = vec4f(seen_colour(quad_id(q.y), vec3f(0.0)), 0.45);
             if (((chunks[c.instance_custom_data].info >> 3u) & 31u) == 0u) { t = hit_texel(c.instance_custom_data, q, c.primitive_index, c.barycentrics, sn); }
             ray_tint *= mix(vec3f(1.0), t.rgb, t.a);
+        } else if (leaf_faces >= 2u && flags == RAY_FLAG_TERMINATE_ON_FIRST_HIT && ((chunks[c.instance_custom_data].info >> 18u) & 1u) == 1u && looks[quad_id(q.y)].through > 0.0) {
+            // a shadow ray past two leaf faces: further fast leaves take nothing, no texel asked (a cutout that lets
+            // none through, a torch, still stops it below)
+            continue;
         } else if (!hit_empty(c.instance_custom_data, q, c.primitive_index, c.barycentrics, hit_season(c.instance_custom_data, q, sn))) {
             // a shadow ray through a face of fast leaves takes its share of the light (`fluff.light`, the block row)
-            // and goes on: a soft green shade under a crown, not a whole block's (ADR 0090); nearly none left stops it.
-            // shortcut: a fast crown is a shell, so any crown passes light squared whatever its thickness; weigh by
-            // the distance from the entry face if thin and thick crowns should differ
+            // and goes on: a soft green shade under a crown, not a whole block's (ADR 0090). Light trickles to the
+            // floor under any canopy (the developer, 2026-12-01): the first face met takes its share and the green,
+            // the second half its share (in log), the rest nothing, so an oak's 0.55 lets 0.41 through a whole
+            // forest, as the gaps of a real canopy would; only leaves letting under about 0.08 through stop a ray.
+            // shortcut: candidates come unordered, so under a mixed canopy which share counts whole is the
+            // traversal's; take the two smallest if it shows
             if (flags == RAY_FLAG_TERMINATE_ON_FIRST_HIT && ((chunks[c.instance_custom_data].info >> 18u) & 1u) == 1u) {
-                ray_tint *= looks[quad_id(q.y)].through * vec3f(0.9, 1.0, 0.75);
+                let k = looks[quad_id(q.y)].through;
+                if (leaf_faces == 0u || k == 0.0) { ray_tint *= k * vec3f(0.9, 1.0, 0.75); } else if (leaf_faces == 1u) { ray_tint *= sqrt(k); }
+                leaf_faces += 1u;
                 if (max(ray_tint.r, max(ray_tint.g, ray_tint.b)) < 0.02) { rayQueryConfirmIntersection(&rq); }
             } else {
                 rayQueryConfirmIntersection(&rq);

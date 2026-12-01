@@ -14,15 +14,7 @@ title = "Flint"
 question = "A grey stone with a glassy skin. It rings when struck."
 text = "Flint breaks into edges sharper than any other stone. Struck with another stone, it can be shaped."
 known_by = ["have:flint"]
-points_at = ["hand-axe", "workbench"]
-
-[[entry]]
-name = "hand-axe"
-age = "steam"
-title = "Hand axe"
-question = "Struck the right way, could a flint hold an edge?"
-text = "A flint struck on a stone until one side is a blade: it cuts wood and digs faster than bare hands."
-known_by = ["have:hand axe"]
+points_at = ["workbench"]
 
 [[entry]]
 name = "plant-fibre"
@@ -59,7 +51,7 @@ name = "crucible"
 age = "steam"
 title = "Crucible"
 question = "A pot that does not crack in the fire might hold molten stone."
-text = "A crucible of clay stands in the fire and holds what melts: ore and charcoal in, metal out."
+text = "A crucible of clay: five clay at a workbench make it raw, a campfire fires it. Set in a campfire's crucible slot, it holds what melts: ore in, metal out, and a mould beside it casts the metal."
 known_by = ["have:crucible"]
 
 [[entry]]
@@ -110,10 +102,10 @@ known_by = ["have:bow drill"]
 [[entry]]
 name = "clay-mould"
 age = "steam"
-title = "Clay mould"
+title = "Clay moulds"
 question = "Molten metal needs a shape to cool in."
-text = "Two clay side by side make a mould. In the crucible it casts the heads of copper tools and keeps for the next cast."
-known_by = ["have:clay mould"]
+text = "Clay laid out in a shape makes a raw mould of that shape, fired on a campfire into the mould: a pick head, an axe head, a shovel head, a knife or saw blade, a hammer or hoe head. With a crucible in the fire the mould says what is cast, and it keeps for the next cast."
+known_by = ["have:pick head mould", "have:axe head mould", "have:shovel head mould", "have:knife blade mould", "have:hammer head mould", "have:saw blade mould", "have:hoe head mould"]
 points_at = ["copper-tools"]
 
 [[entry]]

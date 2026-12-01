@@ -442,20 +442,16 @@ pub fn starter(pal: &Palette, kind: &str) -> Option<Model> {
 }
 
 /// The longest side of a painted box the game draws, model pixels (a quad's 6-bit size, ADR 0116).
-pub const BOX_SIDE: u32 = 63;
+pub const BOX_SIDE: u32 = engine::models::MAX_BOX_PX;
 
 /// A painted box of `size` px added to part `part` at its corner, its net laid below the painting (which grows to
-/// hold it, at most `MAX_PAINT` a side) and filled with `c`, so it shows at once.
+/// hold it) and filled with `c`, so it shows at once.
 pub fn add_box(m: &mut Model, paint: &mut Img, part: usize, size: [u32; 3], c: [u8; 3]) -> Result<(), String> {
     if let Some(v) = size.iter().find(|&&v| v > BOX_SIDE) {
         return Err(format!("a box side of {v} px: the game draws at most {BOX_SIDE}"));
     }
     let [sx, sy, sz] = size;
     let (w, h) = (paint.w.max((2 * (sx + sz)) as usize), paint.h + (sz + sy) as usize);
-    let max = engine::models::MAX_PAINT as usize;
-    if w > max || h > max {
-        return Err(format!("the painting would be {w} x {h} px, at most {max} a side"));
-    }
     let b = engine::models::Bx { at: [0.0; 3], size, turn: [0.0; 3], uv: [0, paint.h as u32] };
     let p = m.parts.get_mut(part).ok_or("no such part")?;
     let mut grown = Img { w, h, px: vec![crate::art::EMPTY; w * h] };

@@ -6,19 +6,19 @@
 
 [[herd]]
 creature = "deer"
-biomes = ["grassland", "temperate forest", "cold forest", "savanna"]
+biomes = ["grassland", "temperate forest", "cold forest", "savanna", "montane forest", "temperate rain forest", "dry forest", "forest tundra"]
 share = 0.3
 size = [3, 6]
 
 [[herd]]
 creature = "hare"
-biomes = ["grassland", "tundra", "cold forest", "dry scrub", "alpine"]
+biomes = ["grassland", "tundra", "cold forest", "dry scrub", "alpine", "steppe", "forest tundra"]
 share = 0.3
 size = [2, 4]
 
 [[herd]]
 creature = "boar"
-biomes = ["temperate forest", "rain forest", "wetland", "savanna", "dry scrub"]
+biomes = ["temperate forest", "rain forest", "wetland", "savanna", "dry scrub", "swamp", "dry forest", "oasis", "temperate rain forest"]
 share = 0.25
 size = [2, 5]
 

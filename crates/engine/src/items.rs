@@ -10,8 +10,9 @@ use serde::{Deserialize, Serialize};
 /// The first id of an item that is not a block: far over any block id (the shader's 8 bits, ADR 0062's 16).
 pub const ITEM_BASE: u16 = 0x8000;
 /// Items whose rows were deleted (the developer, 2026-11-30: thirst and drinking gone, "just keep buckets"): a save
-/// that names one loads its stacks as empty slots.
-pub const DELETED: &[&str] = &["water pouch", "full water pouch", "unfired pot", "clay pot", "pot of water", "damp fibre"];
+/// that names one loads its stacks as empty slots. The clay mould became a mould a shape (ADR 0323); the hand axe,
+/// every kind at once, went for tools of one kind each (ADR 0331).
+pub const DELETED: &[&str] = &["water pouch", "full water pouch", "unfired pot", "clay pot", "pot of water", "damp fibre", "clay mould", "hand axe"];
 /// A full slot of a block, and of an item whose row names no `stack`.
 pub const STACK: u16 = 64;
 /// The ape's slots: the hotbar's 9, then the worn pack's, then its own two rows (`BASE_ROWS`, ADR 0288), then the
@@ -26,15 +27,18 @@ pub const OLD_APE_SLOTS: usize = ROWS_AT + 27;
 /// The crafting grid's cells (ADR 0140): the 9 slots after those, a 3 x 3 row by row (cell k at
 /// `CRAFT_AT + k`, row k / 3, column k % 3). The inventory's 2 x 2 is its top left; the rest count at a workbench.
 /// Real slots of the player, so moves, saves and the ledger see them; nothing goes into or out of them but by a
-/// move or a make (`give`, `count` and `take` keep to the first `APE_SLOTS`).
+/// move or a make (`give`, `count` and `take` keep to the first `APE_SLOTS` and the offhand).
 pub const CRAFT_AT: usize = APE_SLOTS;
 pub const CRAFT: usize = 9;
 /// The clothes worn (ADR 0298): a slot for each part of the body in `WEAR`'s order, after the grid's cells. A
 /// slot takes only an item whose `wear` names its part.
 pub const WEAR_AT: usize = CRAFT_AT + CRAFT;
 pub const WEAR: [&str; 4] = ["head", "chest", "legs", "feet"];
+/// The offhand (bugs/2026-11-30_18-41-54, ADR 0321): the second thing held, in the left hand, after the clothes;
+/// it takes any item.
+pub const OFFHAND: usize = WEAR_AT + WEAR.len();
 /// Every slot a player has.
-pub const SLOTS: usize = WEAR_AT + WEAR.len();
+pub const SLOTS: usize = OFFHAND + 1;
 
 /// How far from the feet a workbench (a block with a window) may be, to the middle of its cell, for its use and
 /// while its 3 x 3 counts: the server's rule, which the client keeps too.
@@ -111,6 +115,10 @@ struct Row {
     /// What one weighs, kg (lane C's matter, `recipes::mass`); left out: what its grid recipe or cast takes.
     #[serde(default)]
     mass: f64,
+    /// What it is made of weighs this, kg/m3: whether it floats on a liquid (`recipes::density_of`); left out: its
+    /// `look` block's.
+    #[serde(default)]
+    density: f64,
     /// A crop's seed (simple farming, ADR 0285): its blocks, the seasons it grows in, the air it lives in.
     crop: Option<CropRow>,
     /// Clothes (ADR 0298): the part of the body it is worn on (one of `WEAR`), and how many degrees C it lowers
@@ -166,7 +174,7 @@ struct File {
     item: Vec<Row>,
 }
 
-/// A tool (ADR 0110): its kind (`blocks::TOOLS`; None counts as every kind, the unhafted hand axe) and its head
+/// A tool (ADR 0110): its kind (`blocks::TOOLS`, or `FIRE`, `HOE`; always named since the hand axe went, ADR 0331) and its head
 /// material's numbers.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tool {
@@ -251,6 +259,8 @@ pub struct Def {
     pub tip: Vec<String>,
     /// Its row's mass, kg; 0: its recipe's (`recipes::mass` is what it weighs).
     pub mass: f64,
+    /// Its row's density, kg/m3; 0: its look block's (`recipes::density_of`).
+    pub density: f64,
     /// Planted on farmland it grows (simple farming, ADR 0285).
     pub crop: Option<Crop>,
     /// Clothes (ADR 0298): its part of the body (an index of `WEAR`), and the degrees it lowers the band's cold end.
@@ -326,13 +336,16 @@ impl Items {
                 (None, None) => None,
                 (Some(kind), Some(head)) => {
                     let m = f.material.iter().find(|m| &m.name == head).ok_or(format!("item '{}': no material '{head}' for its head", r.name))?;
-                    if !(crate::blocks::TOOLS.contains(&kind.as_str()) || kind == "any" || kind == FIRE || kind == HOE) || r.stack != 1 {
-                        return Err(format!("item '{}': a tool is one of {:?}, \"any\", \"{FIRE}\" or \"{HOE}\", and stacks by one", r.name, crate::blocks::TOOLS));
+                    if !(crate::blocks::TOOLS.contains(&kind.as_str()) || kind == FIRE || kind == HOE) || r.stack != 1 {
+                        return Err(format!("item '{}': a tool is one of {:?}, \"{FIRE}\" or \"{HOE}\", and stacks by one", r.name, crate::blocks::TOOLS));
                     }
-                    Some(Tool { kind: (kind != "any").then(|| kind.clone()), speed: m.speed, grade: m.grade, uses: m.uses, prospect: m.prospect, leaves: None })
+                    Some(Tool { kind: Some(kind.clone()), speed: m.speed, grade: m.grade, uses: m.uses, prospect: m.prospect, leaves: None })
                 }
                 _ => return Err(format!("item '{}': a tool names both its kind and its head", r.name)),
             };
+            if !(r.density >= 0.0 && r.density < 30_000.0) {
+                return Err(format!("item '{}': a density is kg/m3, 0 (its look's) to 30,000", r.name));
+            }
             if r.feeds > crate::vitals::MAX {
                 return Err(format!("item '{}': feeds 0 to {} hunger points", r.name, crate::vitals::MAX));
             }
@@ -357,7 +370,7 @@ impl Items {
             if wear.is_some() != (r.warmth > 0.0) || !(0.0..=20.0).contains(&r.warmth) || (wear.is_some() && r.stack != 1) {
                 return Err(format!("item '{}': clothes name their part and a warmth of 0 to 20 C and stack by one; nothing else keeps warm", r.name));
             }
-            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, crop, wear, warmth: r.warmth });
+            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, density: r.density, crop, wear, warmth: r.warmth });
         }
         for m in &f.material {
             if !(m.speed > 1.0 && m.speed <= 20.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {
@@ -439,7 +452,7 @@ impl Items {
         }
     }
 
-    /// The block or item of this name, any case; `_` stands for a space (`/give hand_axe`).
+    /// The block or item of this name, any case; `_` stands for a space (`/give flint_pick`).
     pub fn named(&self, name: &str) -> Option<u16> {
         let name = &name.replace('_', " ");
         BLOCKS.placeable().find(|d| d.name.eq_ignore_ascii_case(name)).map(|d| d.id).or_else(|| self.defs.iter().find(|d| d.name.eq_ignore_ascii_case(name)).map(|d| d.id))
@@ -484,17 +497,17 @@ pub fn usable(slots: &[Slot]) -> impl Iterator<Item = usize> + Clone + use<> {
 }
 
 /// Whether an ape's slots keep the rules: every stack of a known item, 1 to its stack size; the worn slot
-/// a pack or nothing; each clothes slot its part's clothes or nothing (ADR 0298); nothing in a row its pack does not
+/// a pack or nothing; each clothes slot its part's clothes or nothing (ADR 0298), the offhand anything; nothing in a row its pack does not
 /// open (the grid's cells take anything).
 pub fn ape_fits(slots: &[Slot]) -> bool {
     let worn = slots.get(WORN).copied().flatten();
     slots.len() == SLOTS && stacks_fit(slots) && worn.is_none_or(|s| ITEMS.get(s.item).is_some_and(|d| d.pack > 0)) && slots[open(slots)..APE_SLOTS].iter().all(Option::is_none)
-        && slots[WEAR_AT..].iter().enumerate().all(|(k, s)| s.is_none_or(|s| ITEMS.get(s.item).is_some_and(|d| d.wear == Some(k as u8))))
+        && slots[WEAR_AT..OFFHAND].iter().enumerate().all(|(k, s)| s.is_none_or(|s| ITEMS.get(s.item).is_some_and(|d| d.wear == Some(k as u8))))
 }
 
 /// The warmth of the clothes worn, C: what they lower the comfortable band's cold end by (ADR 0298).
 pub fn warmth(slots: &[Slot]) -> f64 {
-    slots.get(WEAR_AT..SLOTS).into_iter().flatten().flatten().filter_map(|s| ITEMS.get(s.item)).map(|d| d.warmth as f64).sum()
+    slots.get(WEAR_AT..OFFHAND).into_iter().flatten().flatten().filter_map(|s| ITEMS.get(s.item)).map(|d| d.warmth as f64).sum()
 }
 
 /// Every stack of a known item, 1 to its stack size.
@@ -522,15 +535,23 @@ pub fn add(slots: &mut [Slot], at: impl Iterator<Item = usize> + Clone, s: Stack
     left
 }
 
-/// Puts `s` into an ape's usable slots (`add`); how many did not fit.
-pub fn give(slots: &mut [Slot], s: Stack) -> u16 {
+/// Puts `s` into an ape's usable slots (`add`); how many did not fit. The offhand's stack of the same item is
+/// topped up first; an empty offhand is never filled (ADR 0321, the developer 2026-12-01).
+pub fn give(slots: &mut [Slot], mut s: Stack) -> u16 {
+    if let Some(t) = slots.get_mut(OFFHAND).and_then(Option::as_mut).filter(|t| t.item == s.item && t.payload == s.payload) {
+        let put = s.n.min(ITEMS.stack(s.item).saturating_sub(t.n));
+        (t.n, s.n) = (t.n + put, s.n - put);
+    }
+    if s.n == 0 {
+        return 0;
+    }
     let at = usable(slots);
     add(slots, at, s)
 }
 
 /// How many of `item` the slots hold (an ape's grid cells not counted).
 pub fn count(slots: &[Slot], item: u16) -> u32 {
-    slots.iter().take(APE_SLOTS).flatten().filter(|s| s.item == item).map(|s| s.n as u32).sum()
+    slots.iter().take(APE_SLOTS).chain(slots.get(OFFHAND)).flatten().filter(|s| s.item == item).map(|s| s.n as u32).sum()
 }
 
 /// Takes `n` of `item` from the slots, the first slots first; all of it or nothing.
@@ -539,7 +560,10 @@ pub fn take(slots: &mut [Slot], item: u16, n: u32) -> bool {
         return false;
     }
     let mut left = n;
-    for s in slots.iter_mut().take(APE_SLOTS) {
+    // (the ape's own slots, then the offhand: ADR 0321)
+    let off = slots.len() > OFFHAND;
+    let (own, rest) = slots.split_at_mut(APE_SLOTS.min(slots.len()));
+    for s in own.iter_mut().chain(rest.get_mut(OFFHAND - APE_SLOTS).filter(|_| off)) {
         if let Some(t) = s.as_mut().filter(|t| t.item == item && left > 0) {
             let k = left.min(t.n as u32) as u16;
             (t.n, left) = (t.n - k, left - k as u32);
@@ -608,7 +632,11 @@ pub fn shift(a: &mut [Slot], i: usize, b: Option<&mut [Slot]>, j: usize, n: u16)
 /// pack's open rows (not the hotbar): stacks of one item merged, then laid from the first row on in the item
 /// list's order (`ItemDefs::all`), the fuller stack first. Plain moves (`rule`), so the server keeps them as any.
 pub fn sort_moves(slots: &[Slot]) -> Vec<(usize, usize, u16)> {
-    let pack: Vec<usize> = (ROWS_AT..open(slots).min(APE_SLOTS).min(slots.len())).collect();
+    sort_moves_in(slots, (ROWS_AT..open(slots).min(APE_SLOTS).min(slots.len())).collect())
+}
+
+/// Sort's moves within the slots `pack` of `slots` (the pack's open rows, or a chest's every slot).
+pub fn sort_moves_in(slots: &[Slot], pack: Vec<usize>) -> Vec<(usize, usize, u16)> {
     let (mut s, mut moves) = (slots.to_vec(), Vec::new());
     // merge: each stack onto an earlier one of the same item with room
     for (a, &j) in pack.iter().enumerate() {
@@ -747,6 +775,28 @@ pub fn tip_line(line: &str) -> ([f32; 3], &str) {
 
 #[cfg(test)]
 mod tests {
+    /// The offhand's stack counts and is paid from, after the ape's own slots (a torch placed from it, ADR 0321).
+    #[test]
+    fn the_offhand_counts_and_pays() {
+        let torch = ITEMS.named("torch").unwrap();
+        let mut s = ape();
+        s[OFFHAND] = Some(Stack::new(torch, 2));
+        assert_eq!(count(&s, torch), 2);
+        assert!(take(&mut s, torch, 1) && s[OFFHAND] == Some(Stack::new(torch, 1)));
+        assert!(ape_fits(&s), "anything may be held there");
+        // (the developer, 2026-12-01) a pick-up tops up the offhand's stack of the same item, first; an empty offhand
+        // is never filled by one
+        s[OFFHAND] = Some(Stack::new(torch, 60));
+        assert_eq!(give(&mut s, Stack::new(torch, 6)), 0);
+        assert_eq!((s[OFFHAND], count(&s, torch)), (Some(Stack::new(torch, 64)), 66), "four onto it, the rest in the slots");
+        s[OFFHAND] = None;
+        give(&mut s, Stack::new(torch, 3));
+        assert!(s[OFFHAND].is_none(), "an empty offhand stays empty");
+        // (the review) clothes held there warm nobody
+        s[OFFHAND] = Some(Stack::new(ITEMS.named("leather chestpiece").unwrap(), 1));
+        assert_eq!(warmth(&s), 0.0);
+    }
+
     #[test]
     fn a_tip_line_takes_its_colour_from_a_known_name_only() {
         assert_eq!(super::tip_line("green: Grows by water"), ([0.45, 0.9, 0.5], "Grows by water"));
@@ -829,11 +879,11 @@ mod tests {
         assert!(e.contains("sample 'gold nugget'"), "{e}");
     }
 
-    /// Prospecting (ADR 0138): the hand axe, of flint, hears ore 16 m off; a pick or
-    /// an every-kind tool prospects, an axe does not, nor a head of no reach.
+    /// Prospecting (ADR 0138): the flint pick hears ore 16 m off; a pick prospects, an axe does not, nor a head of
+    /// no reach.
     #[test]
     fn a_flint_tool_prospects_sixteen_metres() {
-        let axe = ITEMS.get(ITEMS.named("hand axe").unwrap()).unwrap().tool.clone().unwrap();
+        let axe = ITEMS.get(ITEMS.named("flint pick").unwrap()).unwrap().tool.clone().unwrap();
         assert_eq!(axe.prospects(), Some(16.0));
         assert_eq!(Tool { kind: Some("axe".into()), ..axe.clone() }.prospects(), None);
         assert_eq!(Tool { kind: Some("pick".into()), ..axe.clone() }.prospects(), Some(16.0));
@@ -864,10 +914,16 @@ mod tests {
             let reached = d.flame || tools.iter().any(|t| t.takes(d));
             assert!(reached != d.later, "{}: a tool takes it {reached}, later {}", d.name, d.later);
         }
-        // the first tool, from flint (ADR 0110): every kind at grade 1, faster than hands, a few dozen digs
-        let axe = ITEMS.named("hand_axe").and_then(|i| ITEMS.get(i)).expect("a hand axe");
-        let t = axe.tool.as_ref().unwrap();
-        assert!(t.kind.is_none() && t.grade == 1 && t.speed > 1.0 && axe.stack == 1);
+        // every tool is of one kind (ADR 0331: the hand axe, every kind at once, is gone), so none digs faster
+        // a block that names another kind; the first tools, of flint, are grade 1 and faster than hands
+        assert!(tools.iter().all(|t| t.kind.is_some()), "a tool of every kind");
+        assert!(ITEMS.named("hand axe").is_none());
+        for n in ["flint pick", "flint axe", "flint shovel", "flint knife"] {
+            let t = ITEMS.get(ITEMS.named(n).unwrap()).unwrap().tool.as_ref().unwrap();
+            assert!(t.grade == 1 && t.speed > 1.0, "{n}");
+        }
+        let (shovel, log) = (ITEMS.get(ITEMS.named("flint shovel").unwrap()).unwrap().tool.as_ref().unwrap(), BLOCKS.get(BLOCKS.id("log")).unwrap());
+        assert_eq!(crate::edit::block_time(log, Some(shovel)), log.hardness, "a shovel digs a log as bare hands");
     }
 
     /// The first foods (ADR 0210): what is found on the ground feeds; a block or a tool does not.
@@ -875,13 +931,13 @@ mod tests {
     fn foraged_food_feeds_and_other_things_do_not() {
         let feeds = |n: &str| ITEMS.get(ITEMS.named(n).unwrap()).unwrap().feeds;
         assert!(feeds("berries") > 0 && feeds("mushroom") > 0);
-        assert_eq!((feeds("flint"), feeds("hand axe")), (0, 0));
+        assert_eq!((feeds("flint"), feeds("flint pick")), (0, 0));
     }
 
-    /// A tool's payload counts its digs (ADR 0110): it wears one a dig and is gone at its last, leaving nothing.
+    /// A tool's payload counts its digs (ADR 0110): it wears one a dig and is gone at its last, leaving its stick.
     #[test]
     fn a_tool_wears_one_use_a_dig_and_is_gone_at_its_last() {
-        let axe = ITEMS.named("hand axe").unwrap();
+        let axe = ITEMS.named("flint pick").unwrap();
         let uses = ITEMS.get(axe).unwrap().tool.as_ref().unwrap().uses;
         let mut slot = Some(Stack::new(axe, 1));
         assert_eq!(left(slot), Some(uses));
@@ -889,14 +945,14 @@ mod tests {
             assert!(!wear(&mut slot), "gone after {k}");
             assert_eq!(left(slot), Some(uses - k));
         }
-        assert!(wear(&mut slot) && slot.is_none());
+        assert!(wear(&mut slot) && slot == Some(Stack::new(ITEMS.named("stick").unwrap(), 1)));
         // a stack that is no tool wears nothing
         let mut stone = Some(Stack::new(BLOCKS.id("stone"), 3));
         assert!(!wear(&mut stone) && stone == Some(Stack::new(BLOCKS.id("stone"), 3)) && left(stone).is_none());
-        // the block it digs: every kind fits; stone is the hand axe's to take, copper waits for grade 2
+        // the block it digs: its own kind only; stone is the flint pick's to take, copper waits for grade 2
         let t = tool(Some(Stack::new(axe, 1))).unwrap();
         let get = |n: &str| BLOCKS.get(BLOCKS.id(n)).unwrap();
-        assert!(t.takes(get("stone")) && t.fits(get("log")) && t.fits(get("copper")) && !t.takes(get("copper")));
+        assert!(t.takes(get("stone")) && !t.fits(get("log")) && t.fits(get("copper")) && !t.takes(get("copper")));
         assert!(hard_rock(get("granite")) && !hard_rock(get("gravel")) && !hard_rock(get("dirt")) && !hard_rock(get("log")) && !hard_rock(get("stone rubble")));
     }
 
@@ -921,7 +977,6 @@ mod tests {
         }
         let pick = tool(Some(Stack::new(ITEMS.named("copper pick").unwrap(), 1))).unwrap();
         assert!(pick.takes(BLOCKS.get(BLOCKS.id("copper")).unwrap()) && pick.prospects() == Some(24.0));
-        assert_eq!(tool(Some(Stack::new(ITEMS.named("hand axe").unwrap(), 1))).unwrap().leaves, None);
     }
 
     #[test]
@@ -1042,6 +1097,25 @@ mod tests {
         assert!(sort_moves(&s).is_empty(), "sorted already: nothing to move");
     }
 
+    /// A chest sorts as the pack does, all its slots (bugs/2026-11-30_20-24-43).
+    #[test]
+    fn a_chest_sorts_all_its_slots() {
+        use super::*;
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let (flint, stick) = (id("flint"), id("stick"));
+        let rank = |i: u16| ITEMS.all().position(|j| j == i).unwrap();
+        let (first, second) = if rank(flint) < rank(stick) { (flint, stick) } else { (stick, flint) };
+        let mut c: Vec<Slot> = vec![None; CHEST_SLOTS];
+        c[0] = Some(Stack::new(second, 3));
+        c[5] = Some(Stack::new(first, 2));
+        c[17] = Some(Stack::new(second, 4));
+        let moves = sort_moves_in(&c, (0..CHEST_SLOTS).collect());
+        for (a, b, n) in moves {
+            assert!(shift(&mut c, a, None, b, n), "{a} {b} {n}");
+        }
+        assert_eq!(&c[..3], &[Some(Stack::new(first, 2)), Some(Stack::new(second, 7)), None]);
+    }
+
     #[test]
     fn quick_stack_moves_from_the_pack_what_the_container_holds() {
         use super::*;
@@ -1113,7 +1187,7 @@ mod tests {
         let time = |t: Option<&Tool>| crate::edit::block_time(granite, t);
         let mut s = ape();
         s[0] = Some(Stack::new(id("stick"), 3));
-        s[2] = Some(Stack::new(id("hand axe"), 1));
+        s[2] = Some(Stack::new(id("flint pick"), 1));
         s[6] = Some(Stack::new(id("copper pick"), 1));
         s[ROWS_AT] = Some(Stack::new(id("copper pick"), 1));
         let pick = tool(s[6]);

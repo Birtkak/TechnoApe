@@ -6,7 +6,8 @@
 use crate::world::Block;
 use serde::{Deserialize, Serialize};
 
-/// One thing that happened. On the wire: new kinds go at the end, a kind's fields never change.
+/// One thing that happened. On the wire: new kinds go at the end, a kind's fields never change (one exception,
+/// `Impact`'s `joules`: client and server of one build only, the friends' build updates itself, ADR 0297).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum Event {
     /// A cell's block changed from `was` to `now`: a player's dig, place or command (`by` its id), or the world
@@ -38,17 +39,21 @@ pub enum Event {
     /// `dir` (world) at `speed` m/s, `size` m across. The client draws its fireball coming in.
     Meteor { at: Block, dir: [f32; 3], speed: f32, secs: f32, size: f32 },
     /// It struck at `at`: a crater `radius` m. The flash, the dust and the boom.
-    Impact { at: Block, radius: f32 },
+    /// `joules`: its kinetic energy, which sizes its fireball and its cloud (ADR 0340).
+    Impact { at: Block, radius: f32, joules: f32 },
     /// Animal `id` of kind `kind` (`ToClient::Kinds`' index) was killed with its feet at `pos` in cell `at`, looking
     /// along `fwd` (ADR 0231): where its body falls.
     Killed { id: u32, kind: u16, at: Block, pos: [f64; 3], fwd: [f32; 3] },
+    /// A meteoroid on its way (ADR 0343; `Meteor` is no longer sent): it is at `from` metres from cell `at`'s
+    /// centre flying at `v` m/s, `size` m across, and by its path (`impact::flight`) strikes `at` in `secs` s.
+    Meteoroid { at: Block, from: [f32; 3], v: [f32; 3], secs: f32, size: f32 },
 }
 
 impl Event {
     /// Where it happened, a cell; None when it happened to a player (`by`), where that player is.
     pub fn cell(&self) -> Option<Block> {
         match self {
-            Event::Edit { at, .. } | Event::Taken { at, .. } | Event::Fire { at, .. } | Event::Laid { at, .. } | Event::Boil { at, .. } | Event::Erupt { at } | Event::Meteor { at, .. } | Event::Impact { at, .. } | Event::Killed { at, .. } => Some(*at),
+            Event::Edit { at, .. } | Event::Taken { at, .. } | Event::Fire { at, .. } | Event::Laid { at, .. } | Event::Boil { at, .. } | Event::Erupt { at } | Event::Meteor { at, .. } | Event::Impact { at, .. } | Event::Killed { at, .. } | Event::Meteoroid { at, .. } => Some(*at),
             Event::Fall { to, .. } => Some(*to),
             Event::Worn { .. } | Event::Craft { .. } | Event::Died { .. } => None,
         }
@@ -58,7 +63,7 @@ impl Event {
         match self {
             Event::Edit { by, .. } => *by,
             Event::Worn { by, .. } | Event::Taken { by, .. } | Event::Craft { by, .. } | Event::Died { by } | Event::Laid { by, .. } => Some(*by),
-            Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } | Event::Erupt { .. } | Event::Meteor { .. } | Event::Impact { .. } | Event::Killed { .. } => None,
+            Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } | Event::Erupt { .. } | Event::Meteor { .. } | Event::Impact { .. } | Event::Killed { .. } | Event::Meteoroid { .. } => None,
         }
     }
 }

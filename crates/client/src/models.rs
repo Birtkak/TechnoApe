@@ -21,6 +21,9 @@ pub const MAX_MQUADS: usize = 1 << 19;
 pub const MAX_PIECES: usize = 1 << 16;
 /// The middle of a cell's floor, in its metres: where a model stands and is scaled about.
 const FLOOR: Vec3 = Vec3::new(0.5, 0.0, 0.5);
+/// A crucible standing in a fire (ADR 0325): its model's scale and its lift onto the embers, m.
+const POT_SCALE: f32 = 0.6;
+const POT_LIFT: f32 = 1.0 / 32.0;
 /// Cells with a model block are drawn this near the camera, metres.
 const NEAR_M: f64 = 128.0;
 
@@ -87,7 +90,7 @@ impl Loaded {
         Mat4::from_translation(Vec3::splat(0.5) - tip.transform_point3((lo + hi) * 0.5)) * tip
     }
 
-    /// A painted item (clutter, a hand axe): painted boxes in one rigid part, held, laid and pictured by its
+    /// A painted item (clutter, a flint tool): painted boxes in one rigid part, held, laid and pictured by its
     /// bounds (ADR 0114). A figure of several parts (a creature, the furnace) is so by its cell as a voxel model
     /// is, painted or not (ADR 0116).
     pub fn painted_item(&self) -> bool {
@@ -100,8 +103,18 @@ impl Loaded {
         let mut boxes = Vec::new();
         for (i, p) in model.parts.iter().enumerate() {
             for b in p.boxes.iter().filter(|_| paint.is_some()) {
-                quads.push(b.pixel_quads(paint.unwrap()).iter().map(|(q, c)| pack(q, *c)).collect());
-                boxes.push((i, b.frame()));
+                // a box over `TILE` px a side drawn in tiles of it, each moved to its place (ADR 0323): the quad's
+                // corner has 6 bits
+                let mut tiles: std::collections::BTreeMap<[u8; 3], Vec<[u32; 4]>> = Default::default();
+                for (q, c) in b.pixel_quads(paint.unwrap()) {
+                    let t = q.at.map(|v| v / engine::models::TILE as u8);
+                    let at = [0, 1, 2].map(|a| q.at[a] - t[a] * engine::models::TILE as u8);
+                    tiles.entry(t).or_default().push(pack(&engine::models::Quad { at, ..q }, c));
+                }
+                for (t, qs) in tiles {
+                    quads.push(qs);
+                    boxes.push((i, b.frame() * Mat4::from_translation(Vec3::from(t.map(|v| (v as u32 * engine::models::TILE) as f32)))));
+                }
             }
         }
         // the corners of every quad's cell at rest
@@ -225,18 +238,25 @@ pub struct Hand<'a> {
     pub swing: f32,
     /// lifted to the mouth, eating (0 not, 1 there; `play::mouth`)
     pub mouth: f32,
+    /// the offhand's item (ADR 0321): drawn in the left hand, still, when it has a model
+    pub off: Option<&'a str>,
 }
 
 /// A tool in hand turned a quarter about its cell's up, so its head (the model's +x) points ahead, away from the
 /// eye, as a tool is held to strike (bug 2026-11-26_15-03-34: it stood across the view, its head out to the
 /// right). Only a tool whose head runs across its stick (pick, axe, hammer): a shovel's or knife's blade is a flat
-/// plate that turned would show the eye its edge, and the hand axe (`any`) is a flat stone; those and anything else
+/// plate that turned would show the eye its edge; those and anything else
 /// as they are.
 /// How strong a furnace's light is at heat `c` (C) against its state's own: a third at 300 and under, rising to
 /// twice from 1500 (ADR 0276).
 fn glow_strength(c: f32) -> f32 {
     1.0 / 3.0 + (2.0 - 1.0 / 3.0) * ((c - 300.0) / 1200.0).clamp(0.0, 1.0)
 }
+
+/// Where a tool is held, right and down of the eye (m), and any other item; further out than before to clear the
+/// middle of the view (the developer, 2026-12-01: "a small bit more to the side")
+const TOOL_HOLD: (f64, f64) = (0.62, 0.48);
+const ITEM_HOLD: (f64, f64) = (0.50, 0.36);
 
 fn tool_turn(item: &str) -> Mat4 {
     let items = &engine::items::ITEMS;
@@ -254,6 +274,10 @@ const ARM: &str = "arm_r";
 const FORE: &str = "fore_r";
 fn hand_part(m: &engine::models::Model) -> Option<usize> {
     m.parts.iter().position(|p| p.name == FORE).or_else(|| m.parts.iter().position(|p| p.name == ARM))
+}
+/// The left hand's part, as `hand_part`'s right: the forearm `fore_l`, else the arm `arm_l`.
+fn left_hand_part(m: &engine::models::Model) -> Option<usize> {
+    m.parts.iter().position(|p| p.name == "fore_l").or_else(|| m.parts.iter().position(|p| p.name == "arm_l"))
 }
 /// The model the inventory shows large, standing, and the pixels of its picture and of a slot's.
 pub const FIGURE: &str = "ape";
@@ -398,17 +422,33 @@ pub struct Figure {
     pub swing: f32,
     pub lean: f32,
     pub item: Option<String>,
+    /// The item in its offhand, in its left hand (ADR 0321).
+    pub off: Option<String>,
     /// How hurt it is (`net::hurt_share`) and the seconds since that last rose (ADR 0229).
     pub hurt: u8,
     pub since: f32,
+    /// How far it leans over its hips crouching (radians; 0 standing, `CROUCH_LEAN` crouched; bugs/2026-11-30_18-28-02).
+    pub crouch: f32,
 }
+
+/// A crouching figure's lean forward over its hips, its legs kept upright (radians).
+pub const CROUCH_LEAN: f32 = 0.5;
 
 /// How long a flinch plays (`creatures::act`'s "hurt", ADR 0229), and the wounds on one about to die.
 const FLINCH_S: f32 = 0.35;
 pub const WOUNDS: u32 = 6;
-/// The wound model (data/models/wound.toml) and its edge in its host part's voxels.
+/// How long one hurt flashes red (ADR 0349), and the share of it that fades out at its end.
+const FLASH_S: f32 = 0.4;
+const FLASH_FADE: f32 = 0.3;
+
+/// The red flash's strength, 0 to 255, `since` seconds after the hurt rose (ADR 0349): full at once, held, faded out
+/// over its last `FLASH_FADE`, none after `FLASH_S` (nor for `f32::MAX`, never hurt).
+pub fn flash(since: f32) -> u32 {
+    (((FLASH_S - since) / (FLASH_S * FLASH_FADE)).clamp(0.0, 1.0) * 255.0).round() as u32
+}
+/// The wound model (data/models/wound.toml) and the edge of its voxels in its host part's voxels.
 const WOUND: &str = "wound";
-const WOUND_VOXELS: f32 = 1.0;
+const WOUND_VOXELS: f32 = 0.5;
 
 /// How many wounds one `hurt` (`net::hurt_share`) shows: one at any hurt, `WOUNDS` at death.
 pub fn wounds(hurt: u8) -> u32 {
@@ -466,12 +506,32 @@ pub struct Corpse {
 /// How long a body lies.
 pub const CORPSE_S: f32 = 3.0;
 
-/// The wound model's frames for one drawn at `whole` in `pose` (its parts' frames) with `hurt`: each a clot
-/// centred on its spot, half in the part.
+/// The wound model's frames for one drawn at `whole` in `pose` (its parts' frames) with `hurt`: each a gash laid
+/// on its spot (`wound_frame`).
 fn wounds_on(m: &Model, whole: Mat4, pose: &[Mat4], id: u32, hurt: u8) -> Vec<Mat4> {
-    // (the wound model is 2 voxels a side, its middle 1 voxel in; `pose` maps a part's voxels to metres)
-    let fit = Mat4::from_scale(Vec3::splat(WOUND_VOXELS / 2.0)) * Mat4::from_translation(-Vec3::ONE);
-    wound_spots(m, id, wounds(hurt)).into_iter().map(|(i, p)| whole * pose[i] * Mat4::from_translation(p) * fit * Mat4::from_scale(Vec3::splat(1.0 / VOXEL))).collect()
+    wound_spots(m, id, wounds(hurt))
+        .into_iter()
+        .map(|(i, p)| whole * pose[i] * wound_frame(Vec3::from(m.parts[i].size.map(|v| v as f32)), p) * Mat4::from_scale(Vec3::splat(1.0 / VOXEL)))
+        .collect()
+}
+
+/// One wound's frame from the wound model's voxels to its part's (ADR 0348): the gash's middle on `p`, a spot on a
+/// face of a part `size` voxels (`wound_spots`), the model's z out of that face and a fifth of a host voxel proud, its
+/// y (the drip) down a side face, and slid along the face so all of it lies on the face where it fits. Never turned
+/// or scaled off the body's grid of voxels, so it reads as the body's own pixels.
+fn wound_frame(size: Vec3, mut p: Vec3) -> Mat4 {
+    // the gash's middle and the model's box, in the model's voxels
+    const MID: Vec3 = Vec3::new(2.5, 4.0, 0.6);
+    const BOX: Vec3 = Vec3::new(5.0, 6.0, 1.0);
+    let n = if p.x < 1e-4 { -Vec3::X } else if p.x > size.x - 1e-4 { Vec3::X } else if p.y > size.y - 1e-4 { Vec3::Y } else if p.z < 1e-4 { -Vec3::Z } else { Vec3::Z };
+    let up = if n.y == 0.0 { Vec3::Y } else { Vec3::Z };
+    let turn = Mat4::from_cols(up.cross(n).extend(0.0), up.extend(0.0), n.extend(0.0), Vec3::ZERO.extend(1.0)) * Mat4::from_scale(Vec3::splat(WOUND_VOXELS)) * Mat4::from_translation(-MID);
+    let (a, b) = (turn.transform_point3(Vec3::ZERO), turn.transform_point3(BOX));
+    let (lo, hi) = (a.min(b), a.max(b));
+    for k in (0..3).filter(|&k| n[k] == 0.0) {
+        p[k] = if hi[k] - lo[k] <= size[k] { p[k].clamp(-lo[k], size[k] - hi[k]) } else { size[k] * 0.5 - (lo[k] + hi[k]) * 0.5 };
+    }
+    Mat4::from_translation(p) * turn
 }
 
 /// Scaled by `s` about its cell's floor centre (a creature's scale).
@@ -502,7 +562,7 @@ fn worn(m: &Model, wear: f32) -> Vec<(usize, Mat4)> {
     let out = |b: &engine::models::Bx| (b.at[0] - mid).abs().max((b.at[0] + b.size[0] as f32 - mid).abs());
     let far = boxes.iter().map(|b| out(b)).fold(0.0, f32::max);
     let s = 1.0 - 0.6 * wear.clamp(0.0, 1.0);
-    // (a box across the middle is no end: a shovel's blade, the hand axe's stone; the review of 0276)
+    // (a box across the middle is no end: a shovel's blade; the review of 0276)
     let across = |b: &engine::models::Bx| b.at[0] < mid && b.at[0] + b.size[0] as f32 > mid;
     let ends: Vec<(usize, &&engine::models::Bx)> = boxes.iter().enumerate().filter(|(_, b)| b.turn == [0.0; 3] && b.size[0] > 0 && !across(b) && out(b) >= (far - 3.0).max(6.0)).collect();
     let right = |b: &engine::models::Bx| b.at[0] + b.size[0] as f32 / 2.0 > mid;
@@ -518,7 +578,7 @@ fn worn(m: &Model, wear: f32) -> Vec<(usize, Mat4)> {
         .collect()
 }
 
-fn tweak(m: &Model, poses: &mut [Mat4], pitch: f32, swing: f32, look: f32) {
+fn tweak(m: &Model, poses: &mut [Mat4], pitch: f32, swing: f32, look: f32, crouch: f32) {
     let mut turn = |i: Option<usize>, r: Mat4| {
         if let Some(i) = i {
             let c = Vec3::from(m.parts[i].pivot);
@@ -535,6 +595,24 @@ fn tweak(m: &Model, poses: &mut [Mat4], pitch: f32, swing: f32, look: f32) {
     if look != 0.0 {
         let names: Vec<(&str, &str)> = m.parts.iter().map(|p| (p.name.as_str(), p.parent.as_str())).collect();
         turn(crate::watch::part(&names), Mat4::from_rotation_y(look));
+    }
+    // a crouch: everything but the legs (and what hangs from them) turned forward about the root's pivot, the hips
+    if crouch != 0.0 {
+        let Some(root) = m.up.iter().position(|u| u.is_none()) else { return };
+        let hip = poses[root].transform_point3(Vec3::from(m.parts[root].pivot));
+        let lean = Mat4::from_translation(hip) * Mat4::from_rotation_x(crouch) * Mat4::from_translation(-hip);
+        let on_leg = |mut i: usize| loop {
+            if m.parts[i].name.starts_with("leg") {
+                break true;
+            }
+            match m.up[i] {
+                Some(k) => i = k,
+                None => break false,
+            }
+        };
+        for i in (0..m.parts.len()).filter(|&i| !on_leg(i)) {
+            poses[i] = lean * poses[i];
+        }
     }
 }
 
@@ -632,12 +710,17 @@ pub struct Models {
     /// Placed model cells asked into a state (`set_state`), and the states playing.
     states: std::collections::HashMap<Block, String>,
     runs: std::collections::HashMap<Block, Run>,
+    /// The lasting effects of things held burning (a torch's flame): by hand (0 the hand, 1 the offhand, then two
+    /// a figure: `2 + 2 * id + side`), each its `placed` state's effects (2026-12-01).
+    hand_fx: std::collections::HashMap<u64, Vec<crate::fx::Handle>>,
     /// The looping sounds held last frame, each sound's reach, and this frame's state lights (body, place, light).
     held: Vec<String>,
     reach: std::collections::HashMap<String, f32>,
     lamps: Vec<(u8, DVec3, [f32; 3])>,
     /// Furnaces' heat as the server tells it, C (`set_heat`).
     heat: std::collections::HashMap<Block, f32>,
+    /// Furnaces with a crucible in them (`set_pot`, ADR 0325): the crucible's model drawn in the fire.
+    pots: std::collections::HashSet<Block>,
     cells: Vec<Block>,
     pieces: Vec<Piece>,
     pub draws: Vec<Draw>,
@@ -713,10 +796,12 @@ impl Models {
             looks: Vec::new(),
             states: Default::default(),
             runs: Default::default(),
+            hand_fx: Default::default(),
             held: Vec::new(),
             reach,
             lamps: Vec::new(),
             heat: std::collections::HashMap::new(),
+            pots: Default::default(),
             cells: Vec::new(),
             pieces: Vec::new(),
             draws: Vec::new(),
@@ -732,6 +817,15 @@ impl Models {
             Some(s) => self.states.insert(b, s.to_string()),
             None => self.states.remove(&b),
         };
+    }
+
+    /// Whether the furnace at `b` holds a crucible (ADR 0325): it is drawn standing in the fire.
+    pub fn set_pot(&mut self, b: Block, on: bool) {
+        if on {
+            self.pots.insert(b);
+        } else {
+            self.pots.remove(&b);
+        }
     }
 
     /// A furnace's heat at `b`, C (0: cold, forgotten): its state's light glows by it (ADR 0276).
@@ -1082,6 +1176,7 @@ impl Models {
                 }
             }
         }
+        let pot = by_name("crucible");
         for (b, id) in &world.models {
             let Some(m) = BLOCKS.get(*id).and_then(|d| d.model.as_deref()).and_then(by_name) else { continue };
             let x = cell_frame(world, cams, *b);
@@ -1089,13 +1184,19 @@ impl Models {
                 let x = x * lean(world, *b);
                 let (c, t) = posed.get(b).copied().unwrap_or((idle(m), t));
                 inst[m].push((c, t, x, b.body as u32, 1.0));
+                // a crucible in the fire (ADR 0325): its model, smaller, standing on the embers
+                if let Some(p) = pot.filter(|_| self.pots.contains(b)) {
+                    inst[p].push((idle(p), t, x * Mat4::from_translation(Vec3::Y * POT_LIFT), b.body as u32, POT_SCALE));
+                }
             }
         }
         // (by model and place in its instances: the shadows' body to pass, the head's pitch, the arm's swing, an
         // animal's watch)
-        let mut tweaks: std::collections::BTreeMap<(usize, usize), (u32, f32, f32, f32)> = std::collections::BTreeMap::new();
+        let mut tweaks: std::collections::BTreeMap<(usize, usize), (u32, f32, f32, f32, f32)> = std::collections::BTreeMap::new();
         // the wounds on the hurt (ADR 0229): their frames, bodies and shadow passes, drawn after the figures
         let mut hurt: Vec<(Mat4, u32, u32)> = Vec::new();
+        // (by model and place in its instances: its red flash, `flash`)
+        let mut flashes: std::collections::BTreeMap<(usize, usize), u32> = std::collections::BTreeMap::new();
         // the animals (ADR 0083): the clip of what each does, each a little out of step with the others; the
         // model's floor centre on its feet, its +z along its look
         for a in herd {
@@ -1117,12 +1218,13 @@ impl Models {
             };
             let f = (DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), up.extend(0.0), z.extend(0.0), (o - cam).extend(1.0))).as_mat4();
             if a.look != 0.0 {
-                tweaks.insert((m, inst[m].len()), (0, 0.0, 0.0, a.look));
+                tweaks.insert((m, inst[m].len()), (0, 0.0, 0.0, a.look, 0.0));
             }
+            flashes.insert((m, inst[m].len()), flash(a.since));
             inst[m].push((c, ct, f, 0, a.scale));
             if a.hurt > 0 {
                 let mut pose = model.pose(c.map(|c| model.clips[c].name.as_str()), ct as f32);
-                tweak(model, &mut pose, 0.0, 0.0, a.look);
+                tweak(model, &mut pose, 0.0, 0.0, a.look, 0.0);
                 hurt.extend(wounds_on(model, f * about_floor(a.scale), &pose, a.id, a.hurt).into_iter().map(|w| (w, 0, 0)));
             }
         }
@@ -1131,6 +1233,8 @@ impl Models {
         // along the look
         // shortcut: empty-handed, the head level; hang the held item on the arm and pitch the head when wanted
         // (by model and place in its instances: the shadows' body to pass, the head's pitch, the arm's swing)
+        // the things held this frame, for their flames: key (`hand_fx`), model, frame in the camera's, body
+        let mut flames: Vec<(u64, usize, Mat4, usize)> = Vec::new();
         for g in &self.figures {
             let Some(m) = by_name(&g.look).or_else(|| by_name(FIGURE)) else { continue };
             let l = &self.list[m].0;
@@ -1147,18 +1251,20 @@ impl Models {
                 Some(h) if g.since < FLINCH_S => (Some(h), g.since as f64),
                 _ => (l.model.clips.iter().position(|k| k.name == g.clip), g.t),
             };
-            tweaks.insert((m, inst[m].len()), (g.pass, g.pitch, g.swing, 0.0));
+            tweaks.insert((m, inst[m].len()), (g.pass, g.pitch, g.swing, 0.0, g.crouch));
+            flashes.insert((m, inst[m].len()), flash(g.since));
             inst[m].push((clip, gt, whole, g.body as u32, 1.0));
             if g.hurt > 0 {
                 let mut pose = l.model.pose(clip.map(|c| l.model.clips[c].name.as_str()), gt as f32);
-                tweak(&l.model, &mut pose, g.pitch, g.swing, 0.0);
+                tweak(&l.model, &mut pose, g.pitch, g.swing, 0.0, g.crouch);
                 hurt.extend(wounds_on(&l.model, whole, &pose, g.id, g.hurt).into_iter().map(|w| (w, g.body as u32, g.pass)));
             }
             // what it holds, when a model has its name: in its right hand, standing in the fist, turned with the arm
-            let held_by = g.item.as_deref().and_then(|n| drawn(&self.list, n)).zip(hand_part(&l.model));
-            if let Some((i, a)) = held_by {
+            // (and the offhand's in its left, ADR 0321)
+            let held_by = [(g.item.as_deref(), hand_part(&l.model)), (g.off.as_deref(), left_hand_part(&l.model))].into_iter().filter_map(|(n, a)| n.and_then(|n| drawn(&self.list, n)).zip(a));
+            for (side, (i, a)) in held_by.enumerate() {
                 let mut pose = l.model.pose(clip.map(|c| l.model.clips[c].name.as_str()), gt as f32);
-                tweak(&l.model, &mut pose, g.pitch, g.swing, 0.0);
+                tweak(&l.model, &mut pose, g.pitch, g.swing, 0.0, g.crouch);
                 let hand = whole * pose[a];
                 let part = &l.model.parts[a];
                 let at = hand.transform_point3(Vec3::new(part.size[0] as f32 * 0.5, 0.0, part.size[2] as f32 * 0.5));
@@ -1166,8 +1272,9 @@ impl Models {
                 let s = self.list[i].0.model.item.unwrap_or(engine::models::ITEM_M);
                 let o = at - (x + z) * (s * 0.5) - y * (s * 0.25);
                 let cell = Mat4::from_cols((x * s).extend(0.0), (y * s).extend(0.0), (z * s).extend(0.0), o.extend(1.0));
-                tweaks.insert((i, inst[i].len()), (g.pass, 0.0, 0.0, 0.0));
+                tweaks.insert((i, inst[i].len()), (g.pass, 0.0, 0.0, 0.0, 0.0));
                 inst[i].push((idle(i), t, cell * self.list[i].0.held(), g.body as u32, 1.0));
+                flames.push((2 + 2 * g.id as u64 + side as u64, i, cell * self.list[i].0.held(), g.body));
             }
         }
         // the dead (ADR 0231, 0232): each a ragdoll in its own frame (x its right, y up, z its look, from its feet)
@@ -1216,12 +1323,13 @@ impl Models {
             self.corpse_mids.insert((c.figure, c.id), rag.middle());
             hurt.extend(wounds_on(&l.model, f, &pose, c.id, 255).into_iter().map(|w| (w, c.body as u32, 0)));
             rag_poses.insert((m, inst[m].len()), pose);
+            flashes.insert((m, inst[m].len()), flash(c.t));
             inst[m].push((None, 0.0, f, c.body as u32, 1.0));
         }
         if let Some(w) = by_name(WOUND) {
             for (x, body, pass) in hurt {
                 if pass != 0 {
-                    tweaks.insert((w, inst[w].len()), (pass, 0.0, 0.0, 0.0));
+                    tweaks.insert((w, inst[w].len()), (pass, 0.0, 0.0, 0.0, 0.0));
                 }
                 inst[w].push((idle(w), t, x, body, 1.0));
             }
@@ -1254,11 +1362,18 @@ impl Models {
                 Some((n, m)) => {
                     // first person only, IN_HAND times its size (bugs/2026-11-29_08-13-09: "make items bigger in hand")
                     let s = self.list[m].0.model.item.unwrap_or(engine::models::ITEM_M) as f64 * IN_HAND;
-                    let o = fwd * 0.8 + right * 0.42 - up * 0.36 - (right + up - fwd) * (s * 0.5);
+                    // a tool lower and further right, clear of the view (bugs/2026-11-30_18-41-07), at its size
+                    let tool = engine::items::ITEMS.named(n).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some());
+                    let (side, low) = if tool { TOOL_HOLD } else { ITEM_HOLD };
+                    let o = fwd * 0.8 + right * side - up * low - (right + up - fwd) * (s * 0.5);
                     let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
                     held = Some((m, inst[m].len()));
                     inst[m].push((idle(m), t, (turn * x).as_mat4() * tool_turn(n) * self.list[m].0.held(), cf as u32, 1.0));
+                    flames.push((0, m, (turn * x).as_mat4() * tool_turn(n) * self.list[m].0.held(), cf));
                 }
+                // a block with no model is the HUD's cube at the lower right (play.rs), no arm with it
+                // (bugs/2026-11-30_18-32-07)
+                None if h.item.and_then(|n| engine::items::ITEMS.named(n)).is_some_and(|id| id != engine::blocks::AIR && BLOCKS.get(id).is_some()) => {}
                 None => {
                     let m = drawn(&self.list, &self.look).or_else(|| drawn(&self.list, FIGURE));
                     if let Some((m, a)) = m.and_then(|m| Some((m, self.list[m].0.model.parts.iter().position(|p| p.name == ARM)?))) {
@@ -1275,6 +1390,54 @@ impl Models {
                 }
             }
         }
+        // the offhand's item (ADR 0321): the hand's place mirrored to the left, still (no swing), only one with a model
+        if let Some((n, m)) = hand.and_then(|h| h.off).and_then(|n| Some((n, drawn(&self.list, n)?))) {
+            let (_, fwd, up) = eye;
+            let right = fwd.cross(up).normalize();
+            let up = right.cross(fwd);
+            let s = self.list[m].0.model.item.unwrap_or(engine::models::ITEM_M) as f64 * IN_HAND;
+            let tool = engine::items::ITEMS.named(n).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some());
+            let (side, low) = if tool { TOOL_HOLD } else { ITEM_HOLD };
+            let o = fwd * 0.8 - right * side - up * low - (right + up - fwd) * (s * 0.5);
+            let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
+            inst[m].push((idle(m), t, (DMat4::from_mat3(cams[cf].1) * x).as_mat4() * tool_turn(n) * self.list[m].0.held(), cf as u32, 1.0));
+            flames.push((1, m, (DMat4::from_mat3(cams[cf].1) * x).as_mat4() * tool_turn(n) * self.list[m].0.held(), cf));
+        }
+        // a torch held still burns (the developer, 2026-12-01): its `placed` state's effects at their points, moved
+        // with the hand each frame (unlit: the torch held is its own lamp); out under water
+        let mut burning = std::collections::HashSet::new();
+        for (key, m, x, body) in flames {
+            let l = &self.list[m].0;
+            let (Some(s), Some(&(cam, turn)), Some(b)) = (l.life.states.iter().find(|s| s.name == PLACED && !s.effects.is_empty()), cams.get(body), world.bodies.get(body)) else { continue };
+            let poses = l.model.pose(None, 0.0);
+            let at: Vec<DVec3> = s.effects.iter().map(|e| cam + turn.transpose() * x.transform_point3(l.model.point_at(&poses, &e.point).unwrap_or(FLOOR)).as_dvec3()).collect();
+            if at.iter().any(|p| world.water_surface(*p).is_some()) {
+                continue;
+            }
+            let here = |p: DVec3| crate::fx::At::point(body as u8, p - b.centre, DVec3::ZERO, b.layer_r(world.block_at(p).pos.z as f64));
+            let hs = self.hand_fx.entry(key).or_default();
+            if hs.len() != at.len() {
+                hs.drain(..).for_each(|h| fx.stop(h));
+                for (e, p) in s.effects.iter().zip(&at) {
+                    if let Some(h) = fx.start(&e.effect, &here(*p)) {
+                        fx.unlit(h);
+                        hs.push(h);
+                    }
+                }
+            } else {
+                for (h, p) in hs.iter().zip(&at) {
+                    fx.moved(*h, &here(*p));
+                }
+            }
+            burning.insert(key);
+        }
+        self.hand_fx.retain(|k, hs| {
+            let keep = burning.contains(k);
+            if !keep {
+                hs.drain(..).for_each(|h| fx.stop(h));
+            }
+            keep
+        });
         // the stacks lying in piles (ADR 0114): at the item's size (a model of painted boxes at its real size unless
         // its file says), an item standing taller than it is wide laid down on its face (+z up), turned about the
         // cell's up, its rest bounds centred on its place and resting on the floor
@@ -1331,7 +1494,7 @@ impl Models {
                         None => l.model.pose(c.map(|c| l.model.clips[c].name.as_str()), *t as f32),
                     };
                     if let Some(w) = tweaks.get(&(m, k)) {
-                        tweak(&l.model, &mut p, w.1, w.2, w.3);
+                        tweak(&l.model, &mut p, w.1, w.2, w.3, w.4);
                     }
                     p.extend(l.boxes.iter().map(|(part, f)| p[*part] * *f).collect::<Vec<_>>());
                     // the tool in hand worn back as it is used (first person)
@@ -1353,8 +1516,9 @@ impl Models {
                     let r = (*x * sc(*s) * poses[k][pi]).transpose();
                     // (a figure too: its own shadow's boxes would shade it, ADR 0208)
                     let hand = if held == Some((m, k)) { self.hand } else { tweaks.get(&(m, k)).map_or(0, |w| w.0) };
-                    // (1: the first person's view model, drawn in front of the world, vs_model)
-                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: *body, _p: [hand, (held == Some((m, k))) as u32] });
+                    // (bit 0: the first person's view model, drawn in front of the world; bits 8-15 its red flash; vs_model)
+                    let look = (held == Some((m, k))) as u32 | flashes.get(&(m, k)).copied().unwrap_or(0) << 8;
+                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: *body, _p: [hand, look] });
                 }
                 if let Some((_, _, x)) = bare.filter(|_| pi < rest.len() && arm(owner(pi))) {
                     let r = (x * rest[pi]).transpose();
@@ -1377,7 +1541,7 @@ impl Models {
 }
 
 /// The view of a model's slot picture (yaw, pitch), so its painted face shows: a painted item standing taller
-/// than wide (the hand axe) from its front (+z, the face the eye sees in hand), a flat one (flint, the stick)
+/// than wide (a flint tool) from its front (+z, the face the eye sees in hand), a flat one (flint, the stick)
 /// from above as it lies, a painted lump (berries, a stone) from three-quarters above; a voxel model as before.
 fn picture_view(l: &Loaded) -> (f32, f32) {
     let d = l.bounds[1] - l.bounds[0];
@@ -1524,6 +1688,26 @@ mod tests {
             assert!(on(at.x, s.x) || on(at.y, s.y) || on(at.z, s.z), "{at} on a face of {s}");
         }
         assert_ne!(wound_spots(&m, 8, WOUNDS), all);
+        // ADR 0349: red at once, held, gone by 0.4 s and for the never hurt
+        assert_eq!((flash(0.0), flash(0.25), flash(0.4), flash(f32::MAX)), (255, 255, 0, 0));
+        assert!(flash(0.34) > 0 && flash(0.34) < 255);
+        // each lies flat on its face, its depth along the face's outward normal, its drip down a side face, and
+        // all of it on the face, a little proud and never turned inside out
+        for (i, at) in &all {
+            let s = Vec3::from(m.parts[*i].size.map(|v| v as f32));
+            let w = wound_frame(s, *at);
+            let out = w.transform_vector3(Vec3::Z).normalize();
+            let n = if at.x.abs() < 1e-4 { -Vec3::X } else if (at.x - s.x).abs() < 1e-4 { Vec3::X } else if (at.y - s.y).abs() < 1e-4 { Vec3::Y } else if at.z.abs() < 1e-4 { -Vec3::Z } else { Vec3::Z };
+            assert!(out.dot(n) > 0.999, "{out} faces {n}");
+            assert!(w.determinant() > 0.0);
+            if n.y == 0.0 {
+                assert!(w.transform_vector3(-Vec3::Y).normalize().dot(-Vec3::Y) > 0.9, "drips down");
+            }
+            let (a, b) = (w.transform_point3(Vec3::ZERO), w.transform_point3(Vec3::new(5.0, 6.0, 0.0)));
+            for k in (0..3).filter(|&k| n[k] == 0.0) {
+                assert!(a[k].min(b[k]) >= -1e-3 && a[k].max(b[k]) <= s[k] + 1e-3, "{a} {b} on the face of {s}");
+            }
+        }
     }
 
     fn furnace(effects: bool) -> Loaded {
@@ -1618,7 +1802,7 @@ mod tests {
         let cams = vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()];
         let mut t = 0.0;
         while t < 2.0 {
-            m.frame(&w, &cams, 0, eye, t, in_hand.then_some(Hand { item: Some("boar"), swing: 0.0, mouth: 0.0 }), &[], &mut fx, &mut audio);
+            m.frame(&w, &cams, 0, eye, t, in_hand.then_some(Hand { item: Some("boar"), swing: 0.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
             t += 1.0 / 60.0;
         }
         let n = m.draws[0].count as usize;
@@ -1685,7 +1869,7 @@ mod tests {
         }
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
-        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("boar"), swing: 0.0, mouth: 0.0 }), &[], &mut fx, &mut audio);
+        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("boar"), swing: 0.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
         m.pieces[..m.draws[0].count as usize].to_vec()
     }
 
@@ -1714,7 +1898,7 @@ mod tests {
         m.list = vec![(l, parts)];
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
-        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("flint"), swing: 0.0, mouth: 0.0 }), &[], &mut fx, &mut audio);
+        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("flint"), swing: 0.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
         assert_eq!(m.draws.iter().map(|d| d.count as usize).sum::<usize>(), n, "each box drawn once, in hand");
         assert!(m.draws.iter().all(|d| d.quads > 0));
         // its middle where the hand holds things (not low in its cell, under the screen's edge), its painted top
@@ -1756,8 +1940,8 @@ mod tests {
         let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
         assert!(near(s[0].1, 12.0) && near(s[2].1, s[0].0) && near(s[2].0, 12.0 - 0.4 * 7.0), "left {s:?}");
         assert!(near(s[1].0, 20.0) && near(s[3].0, s[1].1) && near(s[3].1, 20.0 + 0.4 * 7.0), "right {s:?}");
-        // a shovel's blade and the hand axe's stone lie across the middle: no end, nothing worn away
-        for name in ["copper shovel", "hand axe"] {
+        // a shovel's blade lies across the middle: no end, nothing worn away
+        for name in ["copper shovel"] {
             let text = std::fs::read_to_string(format!("{}/../../data/models/{name}.toml", env!("CARGO_MANIFEST_DIR"))).unwrap().replace("\r\n", "\n");
             let m = Model::parse(&format!("{name}.toml"), &text, &pal).unwrap();
             let bs: Vec<_> = m.parts.iter().flat_map(|p| p.boxes.iter()).collect();
@@ -1809,7 +1993,7 @@ voxels = \"a\"
         assert_eq!((lying.len(), cubes.len()), (0, 1), "its cube in the pile");
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
-        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("flint"), swing: 0.0, mouth: 0.0 }), &[], &mut fx, &mut audio);
+        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("flint"), swing: 0.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
         assert!(m.draws.is_empty(), "nothing in hand");
     }
 
@@ -1829,13 +2013,13 @@ voxels = \"a\"
         m.list = vec![(l, parts)];
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
-        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("boar"), swing: 0.0, mouth: 0.0 }), &[], &mut fx, &mut audio);
+        m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, Some(Hand { item: Some("boar"), swing: 0.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
         // main's hold: the cell's corner so that its middle is at the hand's point, its axes 0.35 m
         let (fwd, up) = (eye.1, eye.2);
         let right = fwd.cross(up).normalize();
         let up = right.cross(fwd);
         let s = 0.35 * IN_HAND;
-        let o = fwd * 0.8 + right * 0.42 - up * 0.36 - (right + up - fwd) * (s * 0.5);
+        let o = fwd * 0.8 + right * ITEM_HOLD.0 - up * ITEM_HOLD.1 - (right + up - fwd) * (s * 0.5);
         let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0)).as_mat4();
         let l = &m.list[0].0;
         let idle = l.model.clips.iter().find(|c| c.name == "idle").map(|c| c.name.as_str());
@@ -1849,14 +2033,13 @@ voxels = \"a\"
     }
 
     /// Bug 2026-11-26_15-03-34: a pick, axe or hammer in hand has its head (the model's +x) pointing ahead, away from the
-    /// eye (the hand's frame has the model's -z ahead), about its cell's middle; the hand axe and a non-tool face
+    /// eye (the hand's frame has the model's -z ahead), about its cell's middle; a flat blade and a non-tool face
     /// the eye as before.
     #[test]
     fn a_hafted_tool_points_its_head_ahead() {
         let t = tool_turn("bronze pick");
         assert!(t.transform_vector3(Vec3::X).abs_diff_eq(-Vec3::Z, 1e-6), "the head points ahead");
         assert!(t.transform_point3(Vec3::splat(0.5)).abs_diff_eq(Vec3::splat(0.5), 1e-6), "turned about its cell's middle");
-        assert_eq!(tool_turn("hand axe"), Mat4::IDENTITY);
         assert_eq!(tool_turn("bronze shovel"), Mat4::IDENTITY, "a flat blade faces the eye");
         assert_eq!(tool_turn("flint"), Mat4::IDENTITY);
     }
@@ -1868,7 +2051,7 @@ voxels = \"a\"
         let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/models");
         let mut tipped = vec![];
-        for name in ["berries", "flint", "hand axe", "loose stone", "mushroom", "stick", "boar", "furnace", "ape", "deer"] {
+        for name in ["berries", "flint", "loose stone", "mushroom", "stick", "boar", "furnace", "ape", "deer"] {
             let text = std::fs::read_to_string(dir.join(format!("{name}.toml"))).unwrap();
             let (model, life) = parse_life(&format!("{name}.toml"), &text, &pal, &|_| true, &|_| true).unwrap();
             let png = painting_of(&model, std::fs::read(dir.join(format!("{name}.png"))).ok(), &pal).unwrap();
@@ -1899,7 +2082,7 @@ voxels = \"a\"
         }
     }
 
-    /// ADR 0114 second round: the hand axe lying in a pile rests on the ground's top (its lowest quad corner at the
+    /// ADR 0114 second round: the flint axe lying in a pile rests on the ground's top (its lowest quad corner at the
     /// floor, not in it); a tool lies at `TOOL_LYING` times its `item` size (the developer's call: about 42 cm),
     /// anything else at its item size.
     #[test]
@@ -1911,13 +2094,13 @@ voxels = \"a\"
         }
     }
 
-    /// The hand axe lying alone (as a tool or not): its lowest corner over the floor, its length on the ground,
+    /// The flint axe lying alone (as a tool or not): its lowest corner over the floor, its length on the ground,
     /// its item size's length.
     fn lying_axe(tool: bool, fit: f32) -> (f32, f32, f32) {
         let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
-        let (model, life) = parse_life("hand axe.toml", include_str!("../../../data/models/hand axe.toml"), &pal, &|_| true, &|_| true).unwrap();
-        let paint = engine::models::painting(include_bytes!("../../../data/models/hand axe.png"), &pal).unwrap();
-        let l = Loaded::new("hand axe".into(), model, life, Some(&paint));
+        let (model, life) = parse_life("flint axe.toml", include_str!("../../../data/models/flint axe.toml"), &pal, &|_| true, &|_| true).unwrap();
+        let paint = engine::models::painting(include_bytes!("../../../data/models/flint axe.png"), &pal).unwrap();
+        let l = Loaded::new("flint axe".into(), model, life, Some(&paint));
         let long = (l.bounds[1] - l.bounds[0]).max_element() * l.model.item.unwrap();
         let w = World::new(768, 256, 1);
         let b = &w.bodies[0];
@@ -1927,7 +2110,7 @@ voxels = \"a\"
         let quads: Vec<[u32; 4]> = l.quads.concat();
         m.list = vec![(l, parts.clone())];
         let floor = crate::fx::At::floor_of(&w, w.air_over_ground(0, b.spawn));
-        m.piles = vec![crate::piles::Lying { name: "hand axe".into(), item: true, tool, body: 0, p: floor.p, axes: floor.axes, turn: 0.7, fit }];
+        m.piles = vec![crate::piles::Lying { name: "flint axe".into(), item: true, tool, body: 0, p: floor.p, axes: floor.axes, turn: 0.7, fit }];
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
         m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, None, &[], &mut fx, &mut audio);
@@ -2084,7 +2267,7 @@ want {want:?}");
     #[test]
     fn an_empty_hand_draws_the_figures_arm_only() {
         // ADR 0253: the arm is its upper arm and the forearm hung from it, the hand on the forearm
-        let (m, l, [fwd, up, right]) = ape_hand(Some(Hand { item: None, swing: 0.0, mouth: 0.0 }));
+        let (m, l, [fwd, up, right]) = ape_hand(Some(Hand { item: None, swing: 0.0, mouth: 0.0, off: None }));
         let arm = |n: &str| l.model.parts.iter().position(|p| p.name == n).unwrap();
         let (upper, fore) = (arm("arm_r"), arm("fore_r"));
         let want: Vec<u32> = l.boxes.iter().enumerate().filter(|(_, b)| b.0 == upper || b.0 == fore).map(|(k, _)| (l.model.parts.len() + k) as u32 * 1000).collect();
@@ -2104,10 +2287,17 @@ want {want:?}");
     /// never nothing (bugs/2026-11-29_15-07-10, 15-08-29: the hand was gone and no click seemed to do anything).
     #[test]
     fn an_item_without_a_model_shows_the_arm() {
-        let bare = ape_hand(Some(Hand { item: None, swing: 0.5, mouth: 0.0 })).0;
-        let fish = ape_hand(Some(Hand { item: Some("raw fish"), swing: 0.5, mouth: 0.0 })).0;
+        let bare = ape_hand(Some(Hand { item: None, swing: 0.5, mouth: 0.0, off: None })).0;
+        let fish = ape_hand(Some(Hand { item: Some("raw fish"), swing: 0.5, mouth: 0.0, off: None })).0;
         assert!(!bare.pieces.is_empty());
         assert_eq!(fish.pieces.iter().map(|p| (p.q0, p.x)).collect::<Vec<_>>(), bare.pieces.iter().map(|p| (p.q0, p.x)).collect::<Vec<_>>());
+    }
+
+    /// A block in hand with no model is drawn as the HUD's cube at the lower right; the arm is not drawn with it
+    /// (bugs/2026-11-30_18-32-07: "hand still there when holding items").
+    #[test]
+    fn a_block_in_hand_draws_no_arm() {
+        assert!(ape_hand(Some(Hand { item: Some("granite"), swing: 0.0, mouth: 0.0, off: None })).0.pieces.is_empty());
     }
 
     /// ADR 0115: nothing shown in hand (a hidden HUD, the death screen) draws no arm.
@@ -2120,7 +2310,7 @@ want {want:?}");
     /// pose turned it down and the arm left the screen for a third of the swing), and puts it back at its end.
     #[test]
     fn the_swing_strikes_toward_the_aim_and_back() {
-        let at = |s: f32| hand_end(&ape_hand(Some(Hand { item: None, swing: s, mouth: 0.0 })).0);
+        let at = |s: f32| hand_end(&ape_hand(Some(Hand { item: None, swing: s, mouth: 0.0, off: None })).0);
         let (_, _, [fwd, up, _]) = ape_hand(None);
         let off = |p: DVec3| p.angle_between(fwd);
         let (rest, peak) = (at(0.0), at(1.0));
@@ -2201,7 +2391,7 @@ want {want:?}");
             assert!(!on || fx.live() > 0, "its flame plays");
             let n = w.lights.keys().filter(|b| **b == cell).count() + fx.lamps().len() + m.lamps().len();
             assert_eq!(n, 1, "placed, effects {on}: one lamp (block {:?}, fx {:?}, states {:?})", w.lights.get(&cell), fx.lamps(), m.lamps());
-            m.frame(&w, &cams, 0, eye, 1.0, Some(Hand { item: Some("torch"), swing: 0.0, mouth: 0.0 }), &[], &mut fx, &mut audio);
+            m.frame(&w, &cams, 0, eye, 1.0, Some(Hand { item: Some("torch"), swing: 0.0, mouth: 0.0, off: None }), &[], &mut fx, &mut audio);
             fx.step(&w, 0.1);
             let held = crate::gpu::held_lamp(&w, BLOCKS.get(BLOCKS.id("torch")), 0, eye.0, eye.1, eye.2);
             assert_eq!(held.iter().count() + m.lamps().len(), 1, "held: the hand's lamp alone");
@@ -2306,7 +2496,7 @@ want {want:?}");
         let (head, arm, body) = (part(HEAD), part(ARM), part("body"));
         let rest = l.model.pose(None, 0.0);
         let mut p = rest.clone();
-        tweak(&l.model, &mut p, 0.6, 1.0, 0.0);
+        tweak(&l.model, &mut p, 0.6, 1.0, 0.0, 0.0);
         // the middle of the face (the head's +z side) rises and the neck stays put
         let size = |i: usize| Vec3::new(l.model.parts[i].size[0] as f32, l.model.parts[i].size[1] as f32, l.model.parts[i].size[2] as f32);
         let face = size(head) * Vec3::new(0.5, 0.5, 1.0);
@@ -2320,8 +2510,30 @@ want {want:?}");
         assert_eq!(p[body], rest[body]);
         // level and at rest nothing changes
         let mut q = rest.clone();
-        tweak(&l.model, &mut q, 0.0, 0.0, 0.0);
+        tweak(&l.model, &mut q, 0.0, 0.0, 0.0, 0.0);
         assert!(q.iter().zip(&rest).all(|(a, b)| a.abs_diff_eq(*b, 1e-5)));
+    }
+
+    /// bugs/2026-11-30_18-28-02: a crouching figure leans forward over its hips, its head lower and ahead, its legs
+    /// as they were.
+    #[test]
+    fn a_crouching_figure_leans_over_its_hips() {
+        let l = shipped(FIGURE);
+        let part = |n: &str| l.model.parts.iter().position(|p| p.name == n).unwrap();
+        let rest = l.model.pose(None, 0.0);
+        let mut p = rest.clone();
+        tweak(&l.model, &mut p, 0.0, 0.0, 0.0, CROUCH_LEAN);
+        let top = |q: &[Mat4]| q[part(HEAD)].transform_point3(Vec3::new(2.0, 4.0, 1.0));
+        let (was, now) = (top(&rest), top(&p));
+        assert!(now.y < was.y - 0.05 && now.z > was.z + 0.1, "the head from {was} to {now}");
+        for leg in ["leg_l", "leg_r"] {
+            assert!(p[part(leg)].abs_diff_eq(rest[part(leg)], 1e-5), "{leg} kept");
+        }
+        // the arms go with the body
+        let shoulder = |q: &[Mat4]| q[part(ARM)].transform_point3(Vec3::from(l.model.parts[part(ARM)].pivot));
+        assert!(shoulder(&p).z > shoulder(&rest).z + 0.05, "the arm leans with it");
+        let (fore, arm) = (part("fore_r"), part(ARM));
+        assert!((p[fore] * rest[fore].inverse()).abs_diff_eq(p[arm] * rest[arm].inverse(), 1e-4), "the forearm with the arm");
     }
 
     /// ADR 0116: every model of `data/models` together stays under `MAX_MQUADS` with 30 % to spare.

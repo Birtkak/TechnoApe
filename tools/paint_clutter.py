@@ -40,7 +40,7 @@ SAMPLES = [("copper nugget", "copper"), ("tin pebble", "cassiterite"), ("iron pe
 RAMPS.update({"potato leaf": rich_rgb(108, 0.7, -0.05), "carrot leaf": rich_rgb(88, 0.8, 0.0), "potato skin": rich_rgb(34, 0.42, 0.06),
               "carrot root": rich_rgb(24, 1.0, 0.1), "dead leaf": rich_rgb(36, 0.4, -0.02), "white petal": rich_rgb(60, 0.2, 0.34),
               "potato flower": rich_rgb(280, 0.35, 0.22)})
-RAMPS.update({"fired clay": rich_rgb(32, 0.24, 0.2), "ember": rich_rgb(18, 1.0, 0.1), "verdigris": rich_rgb(165, 0.5, 0.1), "bench wood": rich_rgb(30, 0.5, 0.06), "bronze": rich_rgb(31, 0.8, 0.06), "tin": rich_rgb(212, 0.06, 0.2), "copper nugget": rich_rgb(22, 0.75, 0.04), "native copper": rich_rgb(20, 1.0, 0.18), "tin pebble": rich_rgb(25, 0.3, -0.12), "iron pebble": rich_rgb(8, 0.8, 0.02), "coal lump": rich_rgb(220, 0.06, -0.08), "lead pebble": rich_rgb(212, 0.24, 0.08), "malachite": rich_rgb(178, 0.7, 0.14), "glint": rich_rgb(48, 0.2, 0.45), "gold nugget": rich_rgb(46, 0.95, 0.08), "pitchblende pebble": rich_rgb(35, 0.15, -0.04), "wrought iron": rich_rgb(215, 0.08, -0.04)})
+RAMPS.update({"raw clay": rich_rgb(28, 0.16, 0.04), "fired clay": rich_rgb(32, 0.24, 0.2), "ember": rich_rgb(18, 1.0, 0.1), "verdigris": rich_rgb(165, 0.5, 0.1), "bench wood": rich_rgb(30, 0.5, 0.06), "bronze": rich_rgb(31, 0.8, 0.06), "tin": rich_rgb(212, 0.06, 0.2), "copper nugget": rich_rgb(22, 0.75, 0.04), "native copper": rich_rgb(20, 1.0, 0.18), "tin pebble": rich_rgb(25, 0.3, -0.12), "iron pebble": rich_rgb(8, 0.8, 0.02), "coal lump": rich_rgb(220, 0.06, -0.08), "lead pebble": rich_rgb(212, 0.24, 0.08), "malachite": rich_rgb(178, 0.7, 0.14), "glint": rich_rgb(48, 0.2, 0.45), "gold nugget": rich_rgb(46, 0.95, 0.08), "pitchblende pebble": rich_rgb(35, 0.15, -0.04), "wrought iron": rich_rgb(215, 0.08, -0.04)})
 
 
 def ramps():
@@ -71,15 +71,22 @@ class Model:
 
     def __init__(self, name, w=64):
         self.name, self.w = name, w
-        self.boxes, self.cells = [], {}
+        self.boxes, self.cells, self.shared = [], {}, {}
         self.x = self.y = self.row = 0
 
-    def box(self, at, size, paint, turn=(0, 0, 0)):
+    def box(self, at, size, paint, turn=(0, 0, 0), share=None):
+        """`share`: boxes of one key and size use one net of the painting (painted by the first)."""
+        if share in self.shared:
+            assert self.shared[share][1] == tuple(size), share
+            self.boxes.append((at, size, turn, self.shared[share][0]))
+            return
         sx, sy, sz = size
         nw, nh = 2 * (sx + sz), sz + sy
         if self.x + nw > self.w:
             self.x, self.y, self.row = 0, self.y + self.row, 0
         u, v = self.x, self.y
+        if share is not None:
+            self.shared[share] = ((u, v), tuple(size))
         self.x += nw
         self.row = max(self.row, nh)
         self.boxes.append((at, size, turn, (u, v)))
@@ -475,79 +482,93 @@ def coals(seed):
     return p
 
 
+def molten(seed):
+    """Molten copper in the pot's mouth seen from above: a dark rim of slag, the metal bright and swirling."""
+    def p(face, x, y, w, h):
+        edge = min(x, y, w - 1 - x, h - 1 - y)
+        if edge < 1:
+            return R("coal lump", 1.5)
+        swirl = (x * 2 + y * 3 + int(4 * rnd(seed, x // 3, y // 3))) % 7
+        return R("ember", 5 + (2 if swirl == 0 else 0) + 1.5 * rnd(seed, x, y) - (1.5 if edge == 1 else 0))
+    return p
+
+
 def hole(seed):
     return lambda face, x, y, w, h: R("coal lump", 0.5) if face == "side" else R("fired clay", 2)
 
 
-def crucible():
-    """The crucible furnace as a block's model (ADR 0141, the developer's picture of 2026-11-16): a squat clay
-    cylinder a little under a block wide, eight-sided from three crossed boxes, a thick rim round an open top, the
-    charcoal glowing inside, the blowpipe's hole low on the front. Its `working` state: fire and smoke from the
-    top, the furnace's sound, a warm light (the points are in the model's voxels, 4 px each)."""
-    m = Model("crucible", w=128)  # a painting is at most 128 px a side: the boxes below are ordered to fit its shelves
-    # the three walls' tops and bottoms a quarter pixel apart: two faces on one plane flicker
-    for k, (x, z, sx, sz) in enumerate([(6, 6, 20, 20), (4, 9, 24, 14), (9, 4, 14, 24)]):
-        m.box((x, (0, -0.25, 0.25)[k], z), (sx, 13, sz), clay(("wall", k), coals(("coals", k))))
-    for k, (x, z, sx, sz) in enumerate([(8, 5, 16, 3), (8, 24, 16, 3)]):
-        m.box((x, 13, z), (sx, 2, sz), clay(("rim", k)))
-    m.box((14, 3, 3.5), (4, 4, 1), hole("hole"))
-    for k, (x, z, sx, sz) in enumerate([(5, 8, 3, 16), (24, 8, 3, 16)]):
-        m.box((x, 13, z), (sx, 2, sz), clay(("rim", 2 + k)))
-    files = m.write("clay", "a clay crucible furnace, its coals glowing in the open top")
+def crucible(raw=False):
+    """The crucible as an item and a block's model (ADR 0324, was a furnace of its own, ADR 0141): a round clay pot,
+    empty, carried, set down or set in a campfire; `raw` the same pot in wet clay, not yet fired. (2026-12-01, the
+    developer: "make crucible look even better") six courses, a narrow foot, a full belly, a shoulder, a neck and a
+    flared rim, eight-sided from three crossed boxes a course (the tops and bottoms of one course's boxes a quarter
+    pixel apart, as two faces on one plane flicker; no side on another's plane: the widths are chosen so); two lugs
+    to lift it by, the pouring lip over the rim at the front (-z), its mouth dark."""
+    m = Model("raw crucible" if raw else "crucible", w=256)
+    wall = (lambda seed: wet(seed)) if raw else (lambda seed: clay(seed))
+    inside = mouth("coal lump", 1.5 if not raw else 2.5, "raw clay" if raw else "fired clay", 5.6)
+    courses = [(0, 3, 16), (3, 5, 21), (8, 6, 24), (14, 4, 20), (18, 2, 17), (20, 2, 20)]
+    for c, (y, hgt, wide) in enumerate(courses):
+        last = c == len(courses) - 1
+        top = topped(wall(("pot", c)), inside) if last else wall(("pot", c))
+        side = topped(wall(("pot", c, "x")), inside) if last else wall(("pot", c, "x"))
+        course(m, y, hgt, wide, top, None, None, "square")
+        course(m, y, hgt, wide, None, side, f"c{c}", "cross")
+    for k, x in enumerate([1.5, 28.5]):
+        m.box((x, 10, 14), (2, 3, 4), wall(("lug", k)))
+    m.box((14, 20.5, 3.75), (4, 2, 2), wall("lip"))
+    if raw:
+        return m.write("clay", "a round pot of wet clay, not yet fired", item=0.5)
+    files = m.write("clay", "a round clay crucible with lugs and a lip, empty")
     path = OUT / "crucible.toml"
-    path.write_text(path.read_text(encoding="utf-8").replace("clutter, ADR 0082", "a block's model, ADR 0141") + """
-# the top of the coals, and a little over the rim (ADR 0050)
-[[point]]
-name = "flame"
-part = "body"
-at = [4, 3.25, 4]
-
-[[point]]
-name = "chimney"
-part = "body"
-at = [4, 4.25, 4]
-
-# working: a fire burns on the coals and smoke rises, it hums and glows warm
-[[state]]
-name = "working"
-effects = [{ effect = "fire", point = "flame" }, { effect = "smoke", point = "chimney" }]
-sound = "furnace.burn"
-light = { point = "flame", colour = "lamp", strength = 0.7 }
-""", encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8").replace("clutter, ADR 0082", "a block's model, ADR 0141, 0324"), encoding="utf-8")
     return files
 
 
 def campfire():
-    """The cooking fire as a block's model (ADR 0251): eight worn stones in a ring a little under a block wide, a bed
-    of embers in it and four sticks leaning in over it. Its `working` state: fire and smoke from the middle, the
-    furnace's sound, a warm light (the points are in the model's voxels, 4 px each)."""
-    m = Model("campfire", w=128)
-    m.box((8, 0, 8), (16, 1, 16), coals("embers"))
-    ring = [(4, 13), (7, 6), (13, 3), (20, 5), (25, 11), (25, 18), (19, 25), (10, 24)]
-    for k, (x, z) in enumerate(ring):
-        m.box((x - 1, 0, z - 1), (5, 4, 5), stone(("ring", k)), (0, 35 * k, 0))
-    for k, (x, z, t) in enumerate([(9, 15, 0), (15, 9, 90), (16, 16, 45), (11, 11, -45)]):
-        m.box((x, 1, z), (10, 2, 2), rock("twig", ("fire stick", k)), (0, t, 25))
-    files = m.write("stone", "a ring of stones round embers and crossed sticks")
+    """The cooking fire as a block's model (ADR 0251), well filled (the developer, 2026-12-01): a ring of nine big
+    stones of different sizes a block wide, a few smaller ones piled on them out of line, a bed of embers, two logs
+    lying across it and five leaning in over it as a rough cone, each at its own lean. Its `working` state: fire
+    and smoke from the middle, the furnace's sound, a warm light (the points are in the model's voxels, 4 px each)."""
+    import math
+    m = Model("campfire", w=256)
+    m.box((6, 0, 6), (20, 1, 20), coals("embers"))
+    for k in range(9):
+        a = 2 * math.pi * (k + 0.3 * rnd("ring a", k)) / 9
+        sx, sy, sz = 6 + k % 3, 5 + 2 * (k % 2), 6 + (k + 1) % 3
+        r = 12 + 1.5 * rnd("ring r", k)
+        x, z = 16 + r * math.cos(a) - sx / 2, 16 + r * math.sin(a) - sz / 2
+        m.box((round(x * 4) / 4, 0, round(z * 4) / 4), (sx, sy, sz), stone(("ring", k), moss=0.2 * (k % 3 == 0)), (0, 41 * k + 7, 0))
+        if k % 2 == 0:  # a smaller stone piled on it, out of line
+            m.box((round(x * 4) / 4 + 0.5, sy - 1, round(z * 4) / 4 + 1), (5, 4, 4), stone(("ring top", k)), (6, 63 * k + 20, 8))
+    for k, (yaw, y) in enumerate([(20, 1), (105, 3)]):  # logs lying across the embers
+        m.box((8, y, 14.5), (16, 3, 3), rock("twig", ("fire log", k), 0.4), (0, yaw, 0))
+    for k in range(5):  # leaning in as a rough cone: each a log upright, tipped (about x) and turned (about y)
+        yaw, lean, n = 72 * k + 25 * rnd("lean yaw", k), 28 + 14 * rnd("lean", k), 14 + k % 3
+        d = (n / 2) * math.sin(math.radians(lean))
+        mx, mz = 16 - d * math.sin(math.radians(yaw)), 16 - d * math.cos(math.radians(yaw))
+        m.box((round((mx - 1.5) * 4) / 4, 1.5 + (n / 2) * (math.cos(math.radians(lean)) - 1), round((mz - 1.5) * 4) / 4), (3, n, 3),
+              rock("twig", ("fire stick", k), 0.4), (lean, yaw, 0))
+    files = m.write("stone", "a ring of piled stones round embers, logs across them and leaning in")
     path = OUT / "campfire.toml"
     path.write_text(path.read_text(encoding="utf-8").replace("clutter, ADR 0082", "a block's model, ADR 0251") + """
 # the middle of the sticks, and over them (ADR 0050)
 [[point]]
 name = "flame"
 part = "body"
-at = [4, 0.75, 4]
+at = [4, 1, 4]
 
 [[point]]
 name = "chimney"
 part = "body"
-at = [4, 2.5, 4]
+at = [4, 3.5, 4]
 
 # working: the fire burns and smoke rises, it crackles and glows warm
 [[state]]
 name = "working"
 effects = [{ effect = "fire", point = "flame" }, { effect = "smoke", point = "chimney" }]
 sound = "fire"
-light = { point = "flame", colour = "lamp", strength = 0.9 }
+light = { point = "flame", colour = "lamp", strength = 2.0 }
 """, encoding="utf-8")
     return files
 
@@ -583,7 +604,7 @@ def wood(seed, plank=0):
 def workbench():
     """The workbench as a block's model (ADR 0140): a heavy table a block wide, a plank top on four legs with a rail
     between them, a hand axe and a stick left lying on it."""
-    m = Model("workbench", w=128)  # ordered to fit the painting's shelves, 128 px a side at most
+    m = Model("workbench", w=128)
     m.box((1, 26, 1), (30, 4, 30), wood("top", 6))
     for k, (x, z) in enumerate([(2, 2), (26, 2), (2, 26), (26, 26)]):
         m.box((x, 0, z), (4, 26, 4), wood(("leg", k)))
@@ -787,10 +808,153 @@ def carried():
         for k, (at, size) in enumerate([((9, 13, 16.5), (1, 6, 1)), ((22, 13, 16.5), (1, 6, 1)), ((10, 18, 16.5), (12, 1, 1))]):
             m.box(at, size, metal((name, "handle", k), None))
         written += m.write("copper", "a beaten copper bucket" + (", full of water" if name == "water bucket" else ""), item=0.6)
-    m = Model("clay mould")
-    m.box((8, 0, 10), (16, 4, 12), topped(clay("mould"), mouth("fired clay", 1.5, "fired clay", 5.5)))
-    written += m.write("clay", "a fired clay slab with a cavity to cast in", item=0.5)
+    return written + moulds()
+
+
+# The crucible's moulds (ADR 0323): one a shape, a fired clay slab 16 x 12 px whose top is hollowed to the head it
+# casts; '#' the hollow, seen from above (x along the slab, rows along z).
+MOULDS = {
+    "pick head": ["................", "................", "................", "....########....", "..###......###..", ".##....##....##.",
+                  "..#....##....#..", ".......##.......", "................", "................", "................", "................"],
+    "axe head": ["................", "................", "..........##....", "...###...####...", "..##.##########.", "..##.##########.",
+                 "...###...####...", "..........##....", "................", "................", "................", "................"],
+    "shovel head": ["................", "......####......", ".......##.......", "....########....", "...##########...", "...##########...",
+                    "...##########...", "....########....", ".....######.....", ".......##.......", "................", "................"],
+    "knife blade": ["................", "................", "................", "................", "................", ".##.............",
+                    ".###########....", ".############...", ".##.............", "................", "................", "................"],
+    "hammer head": ["................", "................", "................", "................", "...##########...", "...##########...",
+                    "...####..####...", "...##########...", "...##########...", "................", "................", "................"],
+    "saw blade": ["................", "................", "................", "................", "................", ".##############.",
+                  ".##############.", ".#.#.#.#.#.#.#..", "................", "................", "................", "................"],
+    "hoe head": ["................", "................", "................", "..##............", "..##########....", "..##.....####...",
+                 ".........####...", ".........####...", ".........####...", "................", "................", "................"],
+}
+
+
+def hollow(shape, seed, ramp="fired clay"):
+    """A mould's top: the slab's lit clay, its edge a pixel paler, the hollow dark (fired: sooted from the metal)."""
+    raw = ramp == "raw clay"
+    def p(face, x, y, w, h):
+        n = (rnd(seed, x, y) - 0.5) * 0.8
+        if MOULDS[shape][y][x] == "#":
+            return R(ramp, (2.4 if raw else 1.0) + n + (0.6 if (x + y) % 4 == 0 else 0))
+        return R(ramp, (6.2 if min(x, y, w - 1 - x, h - 1 - y) == 0 else 5.4) + n)
+    return p
+
+
+def wet(seed):
+    """Raw clay's sides: smooth and damp, darker at the foot, a finger's smear here and there."""
+    def p(face, x, y, w, h):
+        n = (rnd(seed, face, x, y) - 0.5) * 0.6
+        smear = rnd(seed, face, x // 3, y // 2) < 0.12
+        return R("raw clay", 4.4 - 1.2 * y / max(1, h - 1) + (0.9 if smear else 0) + n)
+    return p
+
+
+def moulds():
+    """Each shape twice: raw (ADR 0323: wet clay, made at the grid) and fired at a fire (the mould itself)."""
+    written = []
+    for shape in MOULDS:
+        m = Model(f"raw {shape} mould")
+        m.box((8, 0, 10), (16, 4, 12), topped(wet((shape, "raw")), hollow(shape, ("raw", shape), "raw clay")))
+        written += m.write("clay", f"a slab of wet clay pressed to a {shape}, not yet fired", item=0.5)
+        m = Model(f"{shape} mould")
+        m.box((8, 0, 10), (16, 4, 12), topped(clay((shape, "mould")), hollow(shape, shape)))
+        written += m.write("clay", f"a fired clay slab hollowed to a {shape}", item=0.5)
     return written
+
+
+def stones(seed):
+    """Fieldstones laid dry as a furnace's footing: rounded grey stones, dark joints between them, earth on the lowest."""
+    def p(face, x, y, w, h):
+        n = (rnd(seed, face, x, y) - 0.5) * 0.9
+        if face in ("top", "bottom"):
+            return R("pebble", 3.5 + n)
+        row = y // 3
+        col = (x + 3 * (row % 2) + int(3 * rnd(seed, face, row))) // 5
+        if y % 3 == 2 or (x + 3 * (row % 2) + int(3 * rnd(seed, face, row))) % 5 == 4:
+            return R("pebble", 0.8 + n * 0.5)
+        return R("pebble", 3.6 + 1.6 * rnd(seed, face, row, col) - 0.4 * (y % 3) + n)
+    return p
+
+
+def throat(seed):
+    """The shaft's open top seen from above: a rim of clay, then the charcoal glowing down the throat."""
+    def p(face, x, y, w, h):
+        if face != "top":
+            return clay(seed)(face, x, y, w, h)
+        edge = min(x, y, w - 1 - x, h - 1 - y)
+        if edge < 2:
+            return R("fired clay", 5.2 - edge + (rnd(seed, x, y) - 0.5))
+        return coals(seed)(face, x, y, w, h)
+    return p
+
+
+def glow(seed):
+    """The tapping arch's mouth: dark at its edge, slag glowing orange inside."""
+    def p(face, x, y, w, h):
+        edge = min(x, w - 1 - x, h - 1 - y)
+        if edge == 0:
+            return R("coal lump", 0.5)
+        return R("ember", 3.5 + 1.5 * edge + 2 * rnd(seed, face, x, y))
+    return p
+
+
+def ring(m, n, r, size, paint, key):
+    """`n` stones of one painting in a ring of radius `r` px round the cell's middle, each turned its own way."""
+    import math
+    for k in range(n):
+        a = 2 * math.pi * (k + 0.5) / n
+        x, z = 16 + r * math.cos(a) - size[0] / 2, 16 + r * math.sin(a) - size[2] / 2
+        m.box((round(x * 4) / 4, 0, round(z * 4) / 4), size, paint, (0, 37 * k + 11, 0), share=key)
+
+
+def course(m, y, hgt, wide, top, side, key, part):
+    """One course of an eight-sided shaft (`part` "square" or "cross"): the square `wide` px a side, or the box
+    `wide` + 2 by `wide` - 6 and the same box turned a quarter (one net), a quarter pixel higher each so no two tops
+    share a plane."""
+    if part == "square":
+        m.box((16 - wide / 2, y, 16 - wide / 2), (wide, hgt, wide), top)
+    else:
+        sx, sz = wide + 2, wide - 6
+        for k in range(2):
+            m.box((16 - sx / 2, y + 0.25 * (k + 1), 16 - sz / 2), (sx, hgt, sz), side, (0, 90 * k, 0), share=key)
+
+
+def bloomery():
+    """The bloomery as a block's model (ADR 0284): a clay shaft furnace (its stones gone, the developer, 2026-12-01), narrowing in
+    three courses to an open throat where the charcoal glows; a tapping arch low on the front (-z) glowing with slag,
+    a clay blowpipe (the tuyere) into its side. Eight-sided from three crossed boxes a course, as the crucible.
+    Its `working` state: fire in the throat and smoke over it, the furnace's sound, a warm light. 1.5 blocks tall
+    (the developer, 2026-12-01): its top half block stands in the cell over it, which stays free (shortcut)."""
+    m = Model("bloomery", w=256)
+    for c, (y, hgt, wide) in enumerate([(0, 17, 24), (17, 16, 20), (33, 15, 16)]):
+        course(m, y, hgt, wide, throat("throat") if c == 2 else clay(("course", c)), None, None, "square")
+        course(m, y, hgt, wide, None, throat(("throat", "x")) if c == 2 else clay(("course", c, "x")), f"c{c}", "cross")
+    m.box((11, 1, 2.5), (10, 9, 1), glow("arch"))
+    m.box((28.5, 7, 14), (3, 3, 4), clay("tuyere"))
+    files = m.write("clay", "a clay shaft furnace, its throat and arch glowing")
+    path = OUT / "bloomery.toml"
+    path.write_text(path.read_text(encoding="utf-8").replace("clutter, ADR 0082", "a block's model, ADR 0284") + """
+# the throat's charcoal, and over it (ADR 0050)
+[[point]]
+name = "flame"
+part = "body"
+at = [4, 12, 4]
+
+[[point]]
+name = "chimney"
+part = "body"
+at = [4, 13, 4]
+
+# working: a fire in the throat and smoke over it, it roars and glows warm
+[[state]]
+name = "working"
+effects = [{ effect = "fire", point = "flame" }, { effect = "smoke", point = "chimney" }]
+sound = "furnace.burn"
+light = { point = "flame", colour = "lamp", strength = 1.0 }
+""", encoding="utf-8")
+    return files
 
 
 # The hafted flint tools (ADR 0213), reshaped 2026-11-26 (the developer: the copper shapes in stone looked wrong):
@@ -914,9 +1078,53 @@ def farming():
     return written
 
 
+def fish_flank(seed, cooked_):
+    """A fish lying on its side (bug list 2026-11-30: the fish items drew a block's colours): its flank on top, dark
+    along the back (z 0) and pale to the belly, an eye near the head (x 0); cooked, browned with grill lines."""
+    def p(face, x, y, w, h):
+        n = (rnd(seed, face, x, y) - 0.5) * 0.8
+        back = 1 - (y / max(1, h - 1) if face == "top" else 0.5)
+        if face == "top" and x == 2 and y == h // 3:
+            return R("eye", 0.5)
+        if cooked_:
+            if face == "top" and (x + y) % 5 == 0:
+                return R("coal lump", 2 + n)
+            return R("leather", 2.6 + 1.4 * (1 - back) + n)
+        if face == "top" and (x + y) % 3 == 0:
+            n += 0.7  # scales catching the light
+        return R("flint", 1.5 + 3.0 * (1 - back) + n) if back > 0.45 else R("fish belly", 3.5 + 2.5 * (1 - back) + n)
+    return p
+
+
+def fin(seed, cooked_):
+    def p(face, x, y, w, h):
+        if face == "top" and (x + 2 > w and y % 2) or rnd(seed, x, y) < 0.08:
+            return None  # a ragged fin's edge
+        n = (rnd(seed, face, x, y) - 0.5) * 0.8
+        return R("coal lump", 2.5 + n) if cooked_ else R("fish fin", 3 + 2 * (y % 2) + n)
+    return p
+
+
+def fish_items():
+    """What a killed fish leaves (data/items.toml `raw fish`, `cooked fish`): a fish about 0.6 m long lying on its side,
+    its tail fin a plane; cooked, browned and a little shrunk."""
+    written = []
+    for name, cooked_, colours, note in [("raw fish", False, "clay", "a fish lying on its side, silver flank, tail fin"),
+                                         ("cooked fish", True, "mud", "a grilled fish on its side, browned, tail charred")]:
+        m = Model(name)
+        k = 1 if cooked_ else 0
+        m.box((5, 0, 12 + k), (15 - k, 4 - k, 8 - k), fish_flank((name, "body"), cooked_))
+        m.box((3, 0.5, 13 + k), (2, 3 - k, 6 - k), fish_flank((name, "head"), cooked_))
+        m.box((20 - k, 0.5, 14), (4, 3 - k, 4 - k), fish_flank((name, "tail"), cooked_))
+        m.box((24 - k, 1.5, 12), (6, 0, 8), fin((name, "tail fin"), cooked_))
+        m.box((9, 2, 8 + k), (8, 0, 4), fin((name, "back fin"), cooked_))
+        written += m.write(colours, note, item=0.4)
+    return written
+
+
 def make():
-    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged_iron() + fire_kit() + crucible() + campfire() + workbench() + chest()
-    written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming()
+    written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged_iron() + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
+    written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming() + fish_items()
     # (grass tuft, fern and flowers became plants of planes: tools/paint_plants.py, ADR 0091)
     m = Model("fallen leaves")
     for k, (x, z) in enumerate([(6, 8), (16, 14), (11, 20), (20, 6)]):
@@ -966,12 +1174,6 @@ def make():
         m.box((4, 0.5 + k % 2, z), (24, 1, 1), rock("meadow green", ("fibre", k)), (0, t, 0))
     m.box((15, 0, 12), (2, 3, 9), rock("twig", "fibre tie"))
     written += m.write("grass", "a bundle of stems, tied in the middle", item=0.5)
-    # the hand axe (ADR 0110), standing point up as the hand holds it, its flaked face to +z (the eye in hand)
-    m = Model("hand axe")
-    for x, y, z, sx, sy, sz in [(12, 0, 14.5, 8, 3, 3), (10, 3, 14, 12, 5, 4), (11, 8, 14, 10, 5, 4), (12.5, 13, 14.5, 7, 4, 3), (14, 17, 15, 4, 3, 2), (15, 20, 15, 2, 2, 2)]:
-        m.box((x, y, z), (sx, sy, sz), axe("hand axe", 22 - y - sy, y == 0))
-    # one cell 0.3 m as an item (ADR 0114): about 21 cm long in hand and lying in a pile
-    written += m.write("slate", "a knapped flint teardrop, point up", item=0.3)
     for name, look in SAMPLES:
         m = Model(name)
         shape, note = ORE[name]

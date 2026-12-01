@@ -2813,3 +2813,75 @@ fn the_far_canopy_lies_on_its_ground() {
         assert_eq!(raised, 0, "level {level}: {raised} of {leafy} leafy columns stand over their ground");
     }
 }
+
+/// The heights in zones (ADR 0327): on dry alpine ground the top is turf low, scree over it and snow on the peaks,
+/// and where the map's ground is steeper than `ALPINE_CRAG` the province's bare rock; no one block covers it all.
+#[test]
+fn the_heights_are_turf_scree_snow_and_bare_crags() {
+    // the small test planets have no heights: the 4 km planet's map, its columns sampled
+    let w = World::with_map(6144, 32, 1337, Some(crate::bake::shared(1337, 6144)));
+    let b = &w.bodies[0];
+    let baked = b.baked.as_ref().unwrap();
+    let s = baked.map.m as f64 / b.n as f64;
+    let mut tops: std::collections::HashMap<u16, usize> = Default::default();
+    let (mut crags, mut bare) = (0, 0);
+    for face in 0..6u8 {
+        for j in (0..b.n as i32).step_by(7) {
+            for i in (0..b.n as i32).step_by(7) {
+                let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
+                let (mx, my) = b.map_xy(s, ci, cj);
+                if baked.map.biome(face as usize, mx, my) != life::ALPINE {
+                    continue;
+                }
+                let d = b.dir(face as usize, ci, cj);
+                let h = b.col_height(face, i, j);
+                if b.water_at(face, i, j).is_some_and(|w| b.layer_r(w.0) > h) {
+                    continue;
+                }
+                let (ground, biome) = b.ground_biome_at(face as usize, ci, cj, d, h);
+                if biome != life::ALPINE {
+                    continue;
+                }
+                *tops.entry(ground[0]).or_default() += 1;
+                let (_, _, mx, my) = b.map_point(baked, ci, cj, d);
+                if baked.map.slope(face as usize, mx, my) as f64 > ALPINE_CRAG {
+                    crags += 1;
+                    bare += ROCKS.provinces.iter().any(|p| p.layers.iter().any(|l| l.0 == ground[0])) as usize;
+                }
+            }
+        }
+    }
+    let n: usize = tops.values().sum();
+    let mut named: Vec<(String, usize)> = tops.iter().map(|(&k, &v)| (BLOCKS.get(k).map_or("?".into(), |d| d.name.clone()), v)).collect();
+    named.sort_by_key(|t| std::cmp::Reverse(t.1));
+    eprintln!("alpine tops of {n}: {named:?}; {crags} crags, {bare} bare");
+    assert!(n > 200 && named[0].1 * 10 < n * 7, "one block covers the heights: {named:?}");
+    assert!(crags > 20 && bare == crags, "{bare} of {crags} crags bare rock");
+}
+
+/// The walk's ceiling estimated from the map (ADR 0344) holds every height tile built on it: no footprint's
+/// ground, plants or far canopy reaches over it at levels 0 to 3, so the walk misses nothing before a tile mends it.
+#[test]
+fn the_map_ceiling_holds_the_built_tiles() {
+    let w = world();
+    let b = &w.bodies[0];
+    let c = Ceiling::new(b);
+    let (mut worst, mut over, mut n) = (f64::MIN, 0, 0);
+    for level in 0..4u8 {
+        let e = b.n / CS >> level;
+        for face in 0..6u8 {
+            for y in 0..e {
+                for x in 0..e {
+                    let t = b.build_tile(face as usize, level, x, y);
+                    let top = b.layer_of(t.max as f64 + 4.0).ceil() as i32 + 1;
+                    let lim = c.layer(face, level, x, y);
+                    worst = worst.max((top - lim) as f64);
+                    over += (top > lim) as u32;
+                    n += 1;
+                }
+            }
+        }
+    }
+    println!("{{\"map_ceiling\":{{\"tiles\":{n},\"over\":{over},\"worst_layers\":{worst}}}}}");
+    assert_eq!(over, 0, "{over} of {n} tiles reach over the map's ceiling, by up to {worst} layers");
+}

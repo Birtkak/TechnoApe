@@ -1,5 +1,5 @@
 //! Server: the gas near the ground (ADR 0254, `engine::gas`), stepped each tick while it holds cells or lava near a
-//! player heats the air over it (ADR 0257); the warm cells near each player sent to it once a second.
+//! player heats the air over it (ADR 0257); the warm cells near each player sent to it once a second, and every cell near it for the 3D gas overlay (ADR 0337).
 use super::*;
 use glam::IVec3;
 
@@ -20,10 +20,10 @@ impl Server {
             self.gas_sources = self.lava_near();
             self.gas_fires = self.fires_near();
         }
-        if self.gas_sources.is_empty() && self.gas_fires.is_empty() && self.gas.is_empty() && !self.gas_sent {
+        if self.gas_sources.is_empty() && self.gas_fires.is_empty() && self.gas.is_empty() && !self.gas_sent && self.gas_due.is_empty() {
             return;
         }
-        let Server { world, weather, gas, gas_sources, gas_fires, clients, .. } = self;
+        let Server { world, weather, gas, gas_sources, gas_fires, gas_due, clients, .. } = self;
         let b0 = &world.bodies[0];
         // the air at rest the gas takes: the live air grid's on the planet, as the water's phases go by
         let live = |c: engine::liquid::Col, z: f64| {
@@ -33,10 +33,23 @@ impl Server {
         };
         let mut g = world.ground();
         g.air = Some(engine::world::Air { sky: &world.sky, t: world.time, temp: Some(&live), humid: None });
+        // the planet's air at rest under the live air is the weather's view's (its theta) and the rock's, whatever the
+        // hour: kept from step to step until the next landing or a /heat (the baked year's air, without a live grid,
+        // follows the hour: asked each step); given before the sources, which may make cells
+        // (and the planet's whole air, ADR 0333: its mix and pressure are the air at rest's)
+        let air = world.gases.first().copied().flatten().map_or(0, |g| g.pa.to_bits() ^ g.mix[engine::gas::O2].to_bits().rotate_left(13) ^ g.mix[engine::gas::CO2].to_bits().rotate_left(29));
+        let key = weather.as_ref().map(|w| (0u8, w.view().hash ^ w.view().t.to_bits().rotate_left(21) ^ (w.heat.to_bits() as u64).rotate_left(42) ^ air));
+        gas.key(key);
+        // what was let out since (ADR 0332): in its cell, or the first open one over it; none where there is no air
+        // (Luna: it is gone to space)
+        for (b, s, kg, t) in gas_due.drain(..) {
+            let c = engine::world::World::col(b);
+            let _ = (b.pos.z..b.pos.z + 4).any(|z| gas.release(&g, c, z, s, kg, t));
+        }
         for &(c, z, t) in gas_sources.iter().chain(gas_fires.iter()) {
             gas.hot_surface(&g, c, z, t);
         }
-        gas.step(&g);
+        gas.step_keyed(&g, key);
         if !second {
             return;
         }
@@ -63,9 +76,22 @@ impl Server {
             let near: Vec<(Block, f32)> = warm.iter().filter(|w| (w.2 - c.phys.pos).length() < REACH).map(|w| (w.0, w.1)).collect();
             c.link.send(ToClient::WarmAir(near));
         }
+        // every cell near each player the 3D gas overlay shows, as it is off its rest (ADR 0337; not one off only in
+        // pressure: a release's wave wakes thousands)
+        let off: Vec<(Block, [f32; engine::gas::NS], f32, DVec3)> = gas
+            .excess()
+            .into_iter()
+            .filter(|&((c, z), m, rest)| engine::gas::seen(&m, rest).is_some() && world.water.kind_at(&g, c, z as f64 + 0.5).is_none())
+            .map(|((c, z), m, rest)| (Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) }, m, rest, centre((c, z))))
+            .collect();
+        for c in clients.iter() {
+            let mut near: Vec<(f64, usize)> = off.iter().enumerate().map(|(k, o)| ((o.3 - c.phys.pos).length(), k)).filter(|d| d.0 < REACH).collect();
+            near.sort_by(|a, b| a.0.total_cmp(&b.0));
+            c.link.send(ToClient::Gas(near.iter().take(engine::gas::SENT_MAX).map(|&(_, k)| (off[k].0, off[k].1, off[k].2)).collect()));
+        }
         // the server's own felt temperatures take the warm air as the clients' do (ADR 0303: the air warms the ape)
         world.warm_air = warm.iter().map(|w| (w.0, w.1)).collect();
-        self.gas_sent = !warm.is_empty();
+        self.gas_sent = !warm.is_empty() || !off.is_empty();
     }
 
     /// The flames within `REACH` of a player (ADR 0303: a fire warms the air around it, and the air the ape): each

@@ -195,14 +195,14 @@ impl Body {
     /// Whether `rock_at` answers a province here: a map with a rock layer, or Luna's from generation 4
     /// (0165-bake-stages). Without one no ore body or cave by rock is made.
     pub fn rock_field(&self) -> bool {
-        self.map().is_some_and(|m| !m.rock.is_empty() || m.version == crate::bake::luna::VERSION && self.gen >= 4)
+        self.map().is_some_and(|m| !m.rock.is_empty() || crate::bake::luna::is(m.version) && self.gen >= 4)
     }
     /// The row of `data/bodies.toml` whose provinces its rock field names (`Map::rock` hands them out by the
     /// map: the home's moon's on a Luna map, the home's on any other): a mineral or cave kind is made only on
     /// the body its provinces are of.
     pub fn rock_body(&self) -> usize {
         match self.map() {
-            Some(m) if m.version == crate::bake::luna::VERSION => crate::bodies::moon(&BODIES).unwrap_or(0),
+            Some(m) if crate::bake::luna::is(m.version) => crate::bodies::moon(&BODIES).unwrap_or(0),
             // shortcut: the one row that bakes a planet's crust; a second such row needs its index in the body
             Some(m) if crate::bake::mars::is(m.version) => BODIES.iter().position(|r| r.bake.as_ref().is_some_and(|b| b.2.is_some())).unwrap_or(0),
             _ => 0,
@@ -548,24 +548,31 @@ impl Body {
     /// The rock's temperature at layer z of column (face, i, j), C (ADR 0063): the year's mean air at the
     /// ground, and under it `geotherm` by the province's `heat`. None without a map's climate and rock.
     pub fn heat(&self, face: u8, i: i32, j: i32, z: f64) -> Option<f32> {
+        self.heats(face, i, j, [z]).map(|[t]| t)
+    }
+    /// `heat` at several layers of one column, its column's part (the map's air, the rock, the height) asked once.
+    pub fn heats<const N: usize>(&self, face: u8, i: i32, j: i32, zs: [f64; N]) -> Option<[f32; N]> {
         let b = self.baked.as_ref()?;
         let s = b.map.m as f64 / self.n as f64;
         let (x, y) = self.map_xy(s, i as f64 + 0.5, j as f64 + 0.5);
         let air = b.map.temp(face as usize, x, y)?;
         let p = ROCKS.provinces.get(self.col_rock(face, i, j).province as usize)?;
-        let far = air + self.geotherm(p.heat, self.col_height(face, i, j), self.layer_r(z));
-        if b.craters.is_empty() {
-            return Some(far);
-        }
-        // a live volcano's chamber and conduit warm the rock round them (generation 10's map)
-        Some(self.volcano_heat(self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5) * self.layer_r(z), far))
+        let h = self.col_height(face, i, j);
+        Some(zs.map(|z| {
+            let far = air + self.geotherm(p.heat, h, self.layer_r(z));
+            if b.craters.is_empty() {
+                return far;
+            }
+            // a live volcano's chamber and conduit warm the rock round them (generation 10's map)
+            self.volcano_heat(self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5) * self.layer_r(z), far)
+        }))
     }
     /// The rock at face point (i, j) in columns, d its direction (ADR 0063): the province of the map cell, its
     /// border wandering as the biomes' do, and its layers' top, folded. `Rock::NONE` without a map's rock, and on
     /// Luna before generation 4 (her kinds' rocks, 0165-bake-stages).
     pub fn rock_at(&self, face: usize, i: f64, j: f64, d: DVec3) -> Rock {
         let Some(b) = &self.baked else { return Rock::NONE };
-        if self.gen < 4 && b.map.version == crate::bake::luna::VERSION {
+        if self.gen < 4 && crate::bake::luna::is(b.map.version) {
             return Rock::NONE;
         }
         self.rock_from(b, face, i, j, d, self.map_point(b, i, j, d))
@@ -650,6 +657,11 @@ impl Body {
         // a lake's sill and a fall's face are the province's rock, its strata, to the top (at full detail: a far
         // tile's mip height is not the column's)
         if fine && self.lip(face, i, j, d, h) {
+            let rock = self.rock_at(face, i, j, d);
+            return ([ROCKS.at(rock, (h - 0.5) as f32, row.ground[2]), ROCKS.at(rock, (h - 2.0) as f32, row.ground[2]), row.ground[2]], biome);
+        }
+        // the heights' crags are bare rock (ADR 0327)
+        if biome == life::ALPINE && b.map.slope(face, mx, my) as f64 > ALPINE_CRAG {
             let rock = self.rock_at(face, i, j, d);
             return ([ROCKS.at(rock, (h - 0.5) as f32, row.ground[2]), ROCKS.at(rock, (h - 2.0) as f32, row.ground[2]), row.ground[2]], biome);
         }

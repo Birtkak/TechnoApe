@@ -14,7 +14,7 @@ impl World {
     /// `baked`, the planet of generation `gen` (`with_grid`), every body's block grid warped by `warp` or by the
     /// generation's (`grid_warp`), the more of the two.
     pub fn baked_warp(planet_n: i32, moon_n: i32, seed: i32, warp: f64, gen: u8) -> Self {
-        World::with_grid(planet_n, moon_n, seed, Some(crate::bake::get_at(seed, planet_n, gen)), Some(crate::bake::luna::get(seed, moon_n)), warp, gen)
+        World::with_grid(planet_n, moon_n, seed, Some(crate::bake::get_at(seed, planet_n, gen)), Some(crate::bake::luna::get_at(seed, moon_n, gen)), warp, gen)
     }
     /// The planet on `map` when one is given (its seed and size must be these), else on the noise land; Luna
     /// on its hills.
@@ -176,6 +176,7 @@ impl World {
             lights_rev: 0,
             models: FxMap::default(),
             fires: Default::default(),
+            gases: Vec::new(),
             warm_air: Default::default(),
             water: Liquids::default(),
             snow: Default::default(),
@@ -201,6 +202,7 @@ impl World {
             lights_rev: 0,
             models: FxMap::default(),
             fires: Default::default(),
+            gases: Vec::new(),
             warm_air: Default::default(),
             water: Liquids::default(),
             snow: Default::default(),
@@ -210,6 +212,20 @@ impl World {
             rigid: Default::default(),
             fall_jobs: Vec::new(),
         }
+    }
+    /// A world to read the ground round `at` from on another thread (a big crater's dig, ADR 0338): this one's
+    /// bodies, shared, its clock, and its edits in the chunks within `reach` m of `at`; nothing else.
+    pub fn view_near(&self, at: Block, reach: f64) -> World {
+        let p = self.block_centre(at);
+        let mut w = self.fresh();
+        w.time = self.time;
+        let near = |k: &Key| {
+            let mid = Block { body: k.body, face: k.face, pos: k.pos * CS + IVec3::splat(CS / 2) };
+            k.body == at.body && (self.block_centre(mid) - p).length() < reach + 2.0 * CS as f64
+        };
+        w.edits = self.edits.iter().filter(|(k, _)| near(k)).map(|(k, v)| (*k, v.clone())).collect();
+        w.edit_count = w.edits.values().map(|c| c.len()).sum();
+        w
     }
     /// Body `i` to change, in a test or as it is made: shared with no one yet.
     pub fn body_mut(&mut self, i: usize) -> &mut Body {
@@ -237,7 +253,10 @@ impl World {
         Some(move || {
             let bake = row.bake.as_ref().expect("a lazy body has a bake");
             let map = bake.for_hash(seed, n, hash).ok_or_else(|| format!("this world was played on another map of {} of seed {seed} (map version {}): it stays out of reach", row.name, bake.version()))?;
-            Ok(build(map))
+            // (the walk's ceiling made here, off the frame thread: a few tens of ms on the 4 km planet)
+            let b = build(map);
+            b.ceiling();
+            Ok(b)
         })
     }
     /// `loader`'s second half: body `i` built on `map`.

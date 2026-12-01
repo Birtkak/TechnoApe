@@ -371,9 +371,9 @@ pub struct Streamer {
     /// Quad-buffer offsets released since the client last took them: their BLAS go too (ADR 0025, G).
     pub released: Vec<u32>,
     /// What level 0 lays its clutter with (ADR 0082): the still models, the sky's time it was last set at (its
-    /// season picks the rows, its year what has come back), that time's (nearest season, year), and the Clutter
-    /// setting's density and the Vegetation setting's (ADR 0091).
-    pub clutter: (Arc<Still>, f64, (i64, u32), [f32; 2]),
+    /// season picks the rows, its year what has come back), that time's (nearest season, year), and the
+    /// Vegetation setting's density (ADR 0091).
+    pub clutter: (Arc<Still>, f64, (i64, u32), f32),
     /// The pick-ups taken (ADR 0082): the cell each lay in and the year it was taken, as the server sends them.
     pub taken: FxMap<Block, u32>,
     /// Cells level 0 meshes as air while the client draws their block gliding in (ADR 0101): few, a slump's.
@@ -382,6 +382,15 @@ pub struct Streamer {
     visits: u64,
     /// Walk every empty leaf one by one, as before the shortcut: the test's reference.
     slow_walk: bool,
+    /// Pass over chunks wholly above their footprint's ceiling (`Body::ceiling`, ADR 0344): off only as the
+    /// test's reference.
+    pub ceiling: bool,
+    /// Every chunk, at every level, that holds an edited level-0 chunk (`World::edits`): an edit can stand above
+    /// the ceiling. Made again when the edited chunks' count changes or a block is touched.
+    edited: std::collections::HashSet<Key, std::hash::BuildHasherDefault<crate::world::Fx>>,
+    edited_n: Option<usize>,
+    /// `CEILING_RAISED` at the last frame.
+    raised_seen: u64,
     /// Counts the walks of both kinds (drawn and look-ahead): what a slot's remembered `complete` is for.
     walk_no: u64,
     /// Per body (step 6b, `seen`): whether its roots are walked, and whether the last drawn walk left no hole in
@@ -524,6 +533,9 @@ impl Streamer {
                 }
             }
         }
+        for b in world.bodies.iter().filter(|b| !b.gas) {
+            b.ceiling();
+        }
         Streamer {
             slots: Slots::default(),
             tx,
@@ -549,11 +561,15 @@ impl Streamer {
             touched: Vec::new(),
             walks: 0,
             released: Vec::new(),
-            clutter: (Arc::new(Still::default()), 0.0, (i64::MIN, 0), [1.0; 2]),
+            clutter: (Arc::new(Still::default()), 0.0, (i64::MIN, 0), 1.0),
             taken: FxMap::default(),
             gliding: Vec::new(),
             visits: 0,
             slow_walk: false,
+            ceiling: true,
+            edited: Default::default(),
+            edited_n: None,
+            raised_seen: 0,
             walk_no: 0,
             on: world.bodies.iter().enumerate().map(|(i, b)| !b.gas && world.loaded(i)).collect(),
             ready: vec![false; world.bodies.len()],
@@ -606,10 +622,29 @@ impl Streamer {
         self.on.get(b) == Some(&true) && self.ready[b]
     }
 
-    /// Does the chunk reach into the streamed layers? (Sideways every child of a root is on its face.)
-    fn in_band(world: &World, k: Key) -> bool {
+    /// Does the chunk reach into the streamed layers, and not wholly over its footprint's ceiling (its lowest cell's
+    /// padding too) unless it holds an edit? (Sideways every child of a root is on its face.)
+    fn in_band(&self, world: &World, k: Key) -> bool {
         let s = k.span();
-        k.pos.z * s < world.bodies[k.body as usize].layers && (k.pos.z + 1) * s > 0
+        let b = &world.bodies[k.body as usize];
+        k.pos.z * s < b.layers
+            && (k.pos.z + 1) * s > 0
+            && (!self.ceiling || k.pos.z * s - (1 << k.level) <= b.ceiling().layer(k.face, k.level, k.pos.x, k.pos.y) || self.edited.contains(&k))
+    }
+
+    /// `edited` made again if the edited chunks changed since.
+    fn mark_edited(&mut self, world: &World) {
+        if self.edited_n == Some(world.edits.len()) {
+            return;
+        }
+        self.edited.clear();
+        for k in world.edits.keys() {
+            let mut k = *k;
+            while self.edited.insert(k) && k.level < world.bodies[k.body as usize].root_level {
+                k = Key { level: k.level + 1, pos: k.pos.div_euclid(IVec3::splat(2)), ..k };
+            }
+        }
+        self.edited_n = Some(world.edits.len());
     }
 
     fn resolved(&self, k: &Key) -> bool {
@@ -630,7 +665,7 @@ impl Streamer {
             || (self.splits(world, view, k, kk)
                 && (0..8).all(|i| {
                     let c = k.child(i);
-                    !Self::in_band(world, c) || self.complete(world, view, &c, kk)
+                    !self.in_band(world, c) || self.complete(world, view, &c, kk)
                 }))
     }
 
@@ -654,7 +689,7 @@ impl Streamer {
         let done = splits
             && (0..8).all(|i| {
                 let c = k.child(i);
-                !Self::in_band(world, c) || {
+                !self.in_band(world, c) || {
                     let ci = self.slots.kid(id, i as usize, &c);
                     self.slots.at_mut(id).kids[i as usize] = ci;
                     self.complete_at(world, view, &c, ci, kk)
@@ -668,7 +703,7 @@ impl Streamer {
     fn kids_below(&self, world: &World, k: &Key) -> bool {
         (0..8).all(|i| {
             let c = k.child(i);
-            !Self::in_band(world, c) || self.resolved(&c) || (c.level > 0 && self.kids_below(world, &c))
+            !self.in_band(world, c) || self.resolved(&c) || (c.level > 0 && self.kids_below(world, &c))
         })
     }
 
@@ -676,7 +711,7 @@ impl Streamer {
     fn emit_below(&mut self, world: &World, view: &View, k: Key, out: &mut Vec<DrawChunk>) {
         for i in 0..8 {
             let c = k.child(i);
-            if Self::in_band(world, c) && !self.emit(view, c, None, out) && c.level > 0 {
+            if self.in_band(world, c) && !self.emit(view, c, None, out) && c.level > 0 {
                 self.emit_below(world, view, c, out);
             }
         }
@@ -715,7 +750,10 @@ impl Streamer {
             // picks the same, and at detail 8 one that never came, its quad buffer full, walked 6 ms every frame,
             // ADR 0111)
             let turned = self.look_dirty && (!within(0.0) || self.walk.as_ref().is_some_and(|w| w.planes != view.planes));
-            if still && !self.dirty && !turned {
+            // a tile raised a ceiling since: the chunks it lets in want a walk (a tile built by physics or a remesh)
+            let raised = crate::world::CEILING_RAISED.load(std::sync::atomic::Ordering::Relaxed);
+            let lifted = std::mem::replace(&mut self.raised_seen, raised) != raised;
+            if still && !self.dirty && !turned && !lifted {
                 self.cull(view, prio_mul, out, reqs, st);
                 return;
             }
@@ -726,13 +764,14 @@ impl Streamer {
             self.walks += 1;
         }
         self.walk_no += 1;
+        self.mark_edited(world);
         self.drawn.clear();
         let (first, missing0, holes0) = (out.len(), st.missing, st.holes);
         // (chunk, covered, its slot's place when its parent knew it, which root it is or `NONE`)
         let slots = &self.slots;
         let known = |k: &Key, i: u32| (!self.slow_walk && i != NONE && slots.slab[i as usize].live && slots.slab[i as usize].key == *k).then_some(i);
         let mut stack: Vec<(Key, bool, u32, u32)> = (self.roots.iter().zip(&self.root_ids).enumerate())
-            .filter(|(_, (k, _))| self.on[k.body as usize])
+            .filter(|(_, (k, _))| self.on[k.body as usize] && self.in_band(world, **k))
             .map(|(r, (k, &i))| (*k, false, known(k, i).unwrap_or(NONE), r as u32))
             .collect();
         let mut holes_on = vec![0u32; self.on.len()];
@@ -760,7 +799,7 @@ impl Streamer {
                 let mut nk = 0;
                 for i in 0..8 {
                     let c = k.child(i);
-                    if Self::in_band(world, c) {
+                    if self.in_band(world, c) {
                         let ci = if self.slow_walk { NONE } else { self.slots.kid(id, i as usize, &c) };
                         if !self.slow_walk {
                             self.slots.at_mut(id).kids[i as usize] = ci;
@@ -1008,7 +1047,7 @@ impl Streamer {
                     _ => crate::mesh::Cut::Solid,
                 };
                 // the sky's time the clutter was set at: both hemispheres change season at once (`sky::season_at`)
-                let (still, sky_t, _, density) = self.clutter.clone();
+                let (still, sky_t, _, vegetation) = self.clutter.clone();
                 // shortcut: every taken mark is looked through for every level-0 job; a map by chunk once a world
                 // holds thousands
                 let near = |b: &&Block| b.body == k.body && b.face == k.face && b.pos.x.div_euclid(CS) == k.pos.x && b.pos.y.div_euclid(CS) == k.pos.y;
@@ -1051,7 +1090,7 @@ impl Streamer {
                         crate::mesh::leaves_onto(m, &t.leaf, &t.g);
                     }
                     if let (Gen::Cells(c), Some(m)) = (&gen, mesh.as_mut()) {
-                        let q = crate::clutter::quads(body, k, c, &edits, &still, sky_t, density, &taken);
+                        let q = crate::clutter::quads(body, k, c, &edits, &still, sky_t, vegetation, &taken);
                         m.still = q.len() as u32;
                         m.quads.extend(q);
                     }
@@ -1160,16 +1199,16 @@ impl Streamer {
         self.dirty = true;
     }
 
-    /// The clutter's models, the sky's time and the Clutter and Vegetation settings' densities (ADR 0082, 0091): level 0 is meshed again
+    /// The clutter's models, the sky's time and the Vegetation setting's density (ADR 0082, 0091): level 0 is meshed again
     /// when the models are new, the year turns into another part (an eighth, ADR 0091) or begins again, or the density changes.
     /// shortcut: every level-0 chunk, though only those with seasonal rows change; by row when it shows in p99.
-    pub fn set_clutter(&mut self, still: &Arc<Still>, t: f64, year: f64, density: [f32; 2]) {
+    pub fn set_clutter(&mut self, still: &Arc<Still>, t: f64, year: f64, vegetation: f32) {
         let quarter = crate::clutter::stamp(t, year);
         let c = &self.clutter;
-        if Arc::ptr_eq(&c.0, still) && c.2 == quarter && c.3 == density {
+        if Arc::ptr_eq(&c.0, still) && c.2 == quarter && c.3 == vegetation {
             return;
         }
-        self.clutter = (still.clone(), t, quarter, density);
+        self.clutter = (still.clone(), t, quarter, vegetation);
         for (k, sl) in self.slots.iter_mut() {
             if k.level == 0 {
                 sl.want_v += 1;
@@ -1186,6 +1225,11 @@ impl Streamer {
 
     /// An edit changed a block: every chunk that samples it, in its cells or its padding, gets a new version.
     pub fn touch_block(&mut self, world: &World, b: Block) {
+        // the edited chunk and those over it walked from now on (a stale one only keeps the walk generous)
+        let mut k = Key { body: b.body, face: b.face, level: 0, pos: b.pos.div_euclid(IVec3::splat(CS)) };
+        while self.edited.insert(k) && k.level < world.bodies[k.body as usize].root_level {
+            k = Key { level: k.level + 1, pos: k.pos.div_euclid(IVec3::splat(2)), ..k };
+        }
         // coarse chunks only where a far cell changed (ADR 0109)
         for k in sampling(world, b, world.far_levels(b)) {
             if let Some(sl) = self.slots.get_mut(&k) {
@@ -2045,6 +2089,50 @@ mod tests {
             }
             println!("{{\"walk_cost_baked\":{{\"camera\":\"{what}\",\"slots\":{},\"us\":{:.0},\"visits\":{}}}}}", s.slots.len(), t.elapsed().as_secs_f64() * 1e6 / n as f64, (s.visits - v0) / n);
         }
+    }
+
+    /// The walk's ceiling (ADR 0344): with it the walk makes few slots in the air over the ground and draws
+    /// just what it drew without it, on the noise land and on a baked map, standing and 120 m up.
+    #[test]
+    fn the_walk_makes_no_slots_over_the_ground() {
+        let baked = World::with_map(512, 32, 5, Some(Arc::new(crate::bake::Map::bake(5, 512))));
+        for (name, w) in [("noise", World::new(1536, 64, 1337)), ("baked", baked)] {
+            let b = &w.bodies[0];
+            for up in [1.7, 120.0] {
+                let cam = b.spawn_point() + b.spawn * up;
+                let run = |ceiling: bool| {
+                    let opts = Opts { k: 4.0, greedy: true, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+                    let mut s = Streamer::new(&w, 1 << 24, opts);
+                    s.ceiling = ceiling;
+                    let out = settle(&mut s, &w, cam);
+                    let mut drawn: Vec<(u8, u8, u8, i32, i32, i32)> = out.iter().filter(|d| d.len + d.water + d.cut + d.glass > 0).map(|d| (d.key.body, d.key.face, d.key.level, d.key.pos.x, d.key.pos.y, d.key.pos.z)).collect();
+                    drawn.sort();
+                    (s.slots.len(), drawn)
+                };
+                let (with, without) = (run(true), run(false));
+                println!("{{\"ceiling\":{{\"land\":\"{name}\",\"up\":{up},\"slots\":{},\"slots_without\":{},\"drawn\":{}}}}}", with.0, without.0, with.1.len());
+                assert_eq!(with.1, without.1, "{name} at {up} m: the same chunks drawn");
+                // (the noise land has no map: its ceiling is generation's AMP, a little under the streamed layers)
+                assert!(name == "noise" || with.0 * 4 < without.0 * 3, "{name} at {up} m: {} slots with the ceiling, {} without", with.0, without.0);
+            }
+        }
+    }
+
+    /// A block placed high over the ground, over the ceiling, still streams in: the chunks that hold an edit are
+    /// walked whatever the ceiling says.
+    #[test]
+    fn a_block_placed_high_over_the_ground_is_drawn() {
+        let mut w = World::with_map(512, 32, 5, Some(Arc::new(crate::bake::Map::bake(5, 512))));
+        let (up, ground) = (w.bodies[0].spawn, w.bodies[0].spawn_point());
+        let at = w.block_at(ground + up * 300.0);
+        w.set_block(at, crate::blocks::BLOCKS.id("granite"));
+        let k = Key { body: at.body, face: at.face, level: 0, pos: at.pos.div_euclid(IVec3::splat(CS)) };
+        let b = &w.bodies[0];
+        assert!(k.pos.z * CS - 1 > b.ceiling().layer(k.face, 0, k.pos.x, k.pos.y), "the block stands over the ceiling");
+        let opts = Opts { k: 4.0, greedy: true, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let mut s = Streamer::new(&w, 1 << 24, opts);
+        let out = settle(&mut s, &w, ground + up * 305.0);
+        assert!(out.iter().any(|d| d.key == k && d.len > 0), "the edited chunk {k:?} is drawn");
     }
 
     #[test]

@@ -7,7 +7,7 @@
 
 [[hint]]
 trigger = "flint"
-text = "Flint! Knock it on a loose stone in the inventory's grid for a hand axe."
+text = "Flint! Two over two logs in the inventory's grid make a workbench, where flint makes tools."
 
 [[hint]]
 trigger = "cold"

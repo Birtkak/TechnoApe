@@ -9,6 +9,29 @@ fn clear_line(w: &World, a: DVec3, b: DVec3, except: Block) -> bool {
     (0..=n).map(|k| w.block_at(a + (b - a) * (k as f64 / n as f64))).all(|c| c == except || !BLOCKS.solid(w.block(c)))
 }
 
+/// How much bigger than its first boxes a loose stack lies (the developer, 2026-12-01: "a bit bigger").
+const LOOSE_SCALE: f64 = 1.3;
+
+/// A stack as a loose body (ADR 0341): a block's a 26 cm cube, a tool a long flat box, any other item a flat one
+/// (the boxes below times `LOOSE_SCALE`), as heavy as its box of what it is made of (`recipes::density_of`), so it floats on what is denser.
+/// shortcut: one box a kind, not its model's own bounds, and a stack weighs its box whatever its count.
+fn loose_of(st: Stack, wait: (u32, u64), mark: u64) -> engine::rigid::Loose {
+    let size = if st.item < items::ITEM_BASE {
+        DVec3::splat(0.2)
+    } else if items::tool(Some(st)).is_some() {
+        DVec3::new(0.42, 0.12, 0.05)
+    } else {
+        DVec3::new(0.25, 0.25, 0.06)
+    } * LOOSE_SCALE;
+    let kg = engine::recipes::density_of(st.item) * size.x * size.y * size.z;
+    engine::rigid::Loose { stack: st, size, kg, wait, mark }
+}
+
+/// The mark a death's loose stacks carry for player `name` (FNV-1a of its name; never 0).
+pub(super) fn mark_of(name: &str) -> u64 {
+    name.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3)).max(1)
+}
+
 impl Server {
     /// Client i holds its dig on `at` now, or on nothing (ADR 0034; `edit::Hold` keeps a left shape's
     /// seconds), and the others are told.
@@ -88,14 +111,17 @@ impl Server {
                 // (ADR 0034, 0110; rock leaves its rubble either way). Rubble goes into the slots (mining.md 4: no
                 // pile to walk over); with no room for all of it the dig is refused and the rubble stays a block
                 let (mut slots, mut taken) = (c.slots.clone(), Vec::new());
-                let takes = |d: &engine::blocks::Def| d.loose || tool.is_some_and(|t| t.takes(d));
+                // a block that yields items (coal's lumps) gives them by hand too, as its rubble did
+                let takes = |d: &engine::blocks::Def| d.loose || d.yields.is_some() || tool.is_some_and(|t| t.takes(d));
                 for &(b, old) in cells.iter().filter(|(_, old)| leave(*old) == AIR && BLOCKS.get(*old).is_some_and(takes)) {
                     // a door's top half dug with its lower one (a bed's head with its foot): the lower drops it, once
                     let pair = BLOCKS.get(old).is_some_and(|d| d.below.is_some()) && edit::partner(&self.world, b, old).is_some_and(|p| cells.iter().any(|c| c.0 == p));
                     if pair {
                         continue;
                     }
-                    if let Some(d) = engine::farm::drops(old, cell_hash(b, self.tick0.wrapping_add(self.tick))) {
+                    if let Some((item, n)) = edit::yields(old) {
+                        drops.extend(std::iter::repeat_n(item, n as usize));
+                    } else if let Some(d) = engine::farm::drops(old, cell_hash(b, self.tick0.wrapping_add(self.tick))) {
                         // a crop (simple farming, ADR 0285): ripe 2 to 4 of its item, unripe its seed, dead nothing
                         drops.extend(d);
                     } else if BLOCKS.get(old).is_none_or(|d| d.rubble_of.is_none()) {
@@ -240,22 +266,27 @@ impl Server {
             c.inv_dirty = true;
         }
         if let engine::herds::Struck::Killed { kind, at, fwd } = struck {
-            // where its body falls (ADR 0231)
-            self.events.push(Event::Killed { id, kind, at: self.world.block_at(at), pos: at.to_array(), fwd: fwd.as_vec3().to_array() });
-            let k = &self.herds.kinds[kind as usize];
-            let n = k.meat as u16;
-            if let Some(meat) = ITEMS.named(&k.meat_item).filter(|_| n > 0) {
-                let b = self.world.block_at(at + phys::up(&self.world, at) * 0.3);
-                self.lay(b, vec![Stack::new(meat, n)], (0, 0));
-                *self.item_made.entry(meat).or_default() += n as i64;
-            }
-            // and its hide, half its meat (clothes, ADR 0298)
-            // shortcut: half the meat, not a creature's own `hide`; a row of data/creatures.toml when one differs
-            if let Some(hide) = ITEMS.named("hide").filter(|_| n >= 2) {
-                let b = self.world.block_at(at + phys::up(&self.world, at) * 0.3);
-                self.lay(b, vec![Stack::new(hide, n / 2)], (0, 0));
-                *self.item_made.entry(hide).or_default() += (n / 2) as i64;
-            }
+            self.killed(id, kind, at, fwd);
+        }
+    }
+
+    /// Animal `id` of `kind` killed at `at` facing `fwd`: its death told and its meat and hide laid where it fell.
+    pub(super) fn killed(&mut self, id: u32, kind: u16, at: DVec3, fwd: DVec3) {
+        // where its body falls (ADR 0231)
+        self.events.push(Event::Killed { id, kind, at: self.world.block_at(at), pos: at.to_array(), fwd: fwd.as_vec3().to_array() });
+        let k = &self.herds.kinds[kind as usize];
+        let n = k.meat as u16;
+        if let Some(meat) = ITEMS.named(&k.meat_item).filter(|_| n > 0) {
+            let b = self.world.block_at(at + phys::up(&self.world, at) * 0.3);
+            self.lay(b, vec![Stack::new(meat, n)], (0, 0));
+            *self.item_made.entry(meat).or_default() += n as i64;
+        }
+        // and its hide, half its meat (clothes, ADR 0298)
+        // shortcut: half the meat, not a creature's own `hide`; a row of data/creatures.toml when one differs
+        if let Some(hide) = ITEMS.named("hide").filter(|_| n >= 2) {
+            let b = self.world.block_at(at + phys::up(&self.world, at) * 0.3);
+            self.lay(b, vec![Stack::new(hide, n / 2)], (0, 0));
+            *self.item_made.entry(hide).or_default() += (n / 2) as i64;
         }
     }
 
@@ -496,9 +527,9 @@ impl Server {
         self.lay(at, items::stacks(m, ms.len() as u32).collect(), (0, 0));
     }
 
-    /// Lays `stacks` in cell `at` (ADR 0074): out of a solid block upwards, down to the first floor, into that
-    /// cell's pile and, while it has no room, the piles over it. `wait` is the thrower and the tick it may take
-    /// them back from. The cells something went into, lowest first.
+    /// Lays `stacks` in cell `at`, out of a solid block upwards (ADR 0074): each let go there at rest as a loose
+    /// stack (`let_go`, ADR 0341). `wait` is the thrower and the tick it may take them back from. The cells they start
+    /// in, lowest first.
     pub(super) fn lay(&mut self, mut at: Block, stacks: Vec<Stack>, wait: (u32, u64)) -> Vec<Block> {
         if stacks.is_empty() {
             return Vec::new();
@@ -507,46 +538,57 @@ impl Server {
         if !self.world.loaded(at.body as usize) {
             at = self.world.block_at(self.spawn());
         }
-        let body = &self.world.bodies[at.body as usize];
-        let layers = body.layers;
+        let layers = self.world.bodies[at.body as usize].layers;
         // a gas body's floor is its cloud tops' cell, where a player stands (step 6a), never under it
-        let floor = if body.gas { body.layer_of(body.radius + 0.01) as i32 } else { 0 };
-        at.pos.z = at.pos.z.max(floor);
-        let solid = |w: &World, b: Block| BLOCKS.solid(w.block(b));
-        while at.pos.z + 1 < layers && solid(&self.world, at) {
+        at.pos.z = at.pos.z.max(self.pile_floor(at.body));
+        while at.pos.z + 1 < layers && BLOCKS.solid(self.world.block(at)) {
             at.pos.z += 1;
         }
-        // a fall of at most FALL layers: a throw or a death in space leaves its pile floating there, not a walk
-        // down tens of thousands of layers on the tick thread
-        let lowest = (at.pos.z - FALL).max(floor);
-        while at.pos.z > lowest && !solid(&self.world, Block { pos: at.pos - glam::IVec3::Z, ..at }) {
-            at.pos.z -= 1;
-        }
-        let mut into = Vec::new();
-        for st in stacks {
-            let (mut c, mut left) = (at, st);
-            // shortcut: a column full of piles to the top of the world would lose the rest; nothing nears that
-            while left.n > 0 && c.pos.z < layers {
-                if !solid(&self.world, c) {
-                    let p = self.piles.entry(key(c)).or_insert_with(|| Pile { slots: vec![None; items::PILE_SLOTS], wait: (0, 0) });
-                    let n = items::add(&mut p.slots, 0..items::PILE_SLOTS, left);
-                    if n < left.n && !into.contains(&c) {
-                        into.push(c);
-                    }
-                    if n < left.n && wait.0 != 0 {
-                        p.wait = wait;
-                    }
-                    if p.slots.iter().all(Option::is_none) {
-                        self.piles.remove(&key(c));
-                    }
-                    left.n = n;
-                    self.piles_changed.push(c);
+        let ids = self.let_go(self.world.block_centre(at), DVec3::ZERO, stacks, wait, 0);
+        self.cells_of(&ids)
+    }
+
+    /// Stacks let go at world point `p` moving at `v` (ADR 0341): each its own loose body (`loose_of`), spread
+    /// `SPREAD` apart round p in rows of three, three rows a layer and the layers up (long or turned ones may start
+    /// touching: the contacts part them), and
+    /// each turned and pushed a little its own way, by the tick and its place (the same on every run). Their ids.
+    pub(super) fn let_go(&mut self, p: DVec3, v: DVec3, stacks: Vec<Stack>, wait: (u32, u64), mark: u64) -> Vec<u32> {
+        let (turn, _) = engine::rigid::cell_turn(&self.world, self.world.block_at(p));
+        let (t1, t2, up) = (turn * DVec3::X, turn * DVec3::Y, turn * DVec3::Z);
+        let mut seed = self.tick ^ p.x.to_bits().rotate_left(21) ^ p.y.to_bits().rotate_left(42) ^ p.z.to_bits();
+        let mut rnd = move || {
+            // splitmix64, as a share in -0.5..0.5
+            seed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = seed;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64 - 0.5
+        };
+        let mut ids = Vec::new();
+        for (k, st) in stacks.into_iter().filter(|s| s.n > 0).enumerate() {
+            let at = p + t1 * ((k % 3) as f64 - 1.0) * SPREAD + t2 * (((k / 3) % 3) as f64 - 1.0) * SPREAD + up * ((k / 9) as f64 * SPREAD);
+            // (by a wall: straight up from p instead, or at p under a low roof; out of the rock upwards when p is in it)
+            let solid = |q: DVec3| BLOCKS.solid(self.world.block(self.world.block_at(q)));
+            let mut at = if !solid(at) { at } else if !solid(p + up * (k as f64 * 0.1)) { p + up * (k as f64 * 0.1) } else { p };
+            for _ in 0..64 {
+                if !solid(at) {
+                    break;
                 }
-                c.pos.z += 1;
+                at += up;
             }
+            let rot = turn * glam::DQuat::from_euler(glam::EulerRot::XYZ, rnd() * 0.8, rnd() * 0.8, rnd() * 6.3);
+            let (dv, w) = ((t1 * rnd() + t2 * rnd()) * 0.6, DVec3::new(rnd(), rnd(), rnd()) * 3.0);
+            ids.push(self.world.rigid.spawn_loose(loose_of(st, wait, mark), at, rot, v + dv, w));
         }
-        into.sort_by_key(|b| b.pos.z);
-        into
+        ids
+    }
+
+    /// The cells loose stacks `ids` are in now, lowest first.
+    pub(super) fn cells_of(&self, ids: &[u32]) -> Vec<Block> {
+        let mut cells: Vec<Block> = ids.iter().filter_map(|id| self.world.rigid.get(*id)).map(|b| self.world.block_at(b.pos)).collect();
+        cells.sort_by_key(|b| (b.pos.z, key(*b)));
+        cells.dedup();
+        cells
     }
 
     /// The piles from cell `at` up its column, laid again: a dig under them lets them fall, a block placed in
@@ -560,18 +602,28 @@ impl Server {
         for (b, p) in column {
             self.piles_changed.push(b);
             let to = self.lay(b, p.slots.into_iter().flatten().collect(), p.wait);
-            // a death's mark on this pile goes where it went (online or not)
-            let marks = self.clients.iter_mut().map(|c| &mut c.marks).chain(self.absent.values_mut().map(|p| &mut p.marks));
-            for m in marks.filter(|m| m.death.contains(&b)) {
-                m.death.retain(|d| *d != b);
-                for t in &to {
-                    if !m.death.contains(t) {
-                        m.death.push(*t);
-                    }
-                }
-                m.death.sort_by_key(|d| d.pos.z);
-            }
+            self.marks_follow(b, &to);
         }
+    }
+
+    /// A death's mark on the pile that was in `b` goes where it went, `to` (online or not).
+    fn marks_follow(&mut self, b: Block, to: &[Block]) {
+        let marks = self.clients.iter_mut().map(|c| &mut c.marks).chain(self.absent.values_mut().map(|p| &mut p.marks));
+        for m in marks.filter(|m| m.death.contains(&b)) {
+            m.death.retain(|d| *d != b);
+            for t in to {
+                if !m.death.contains(t) {
+                    m.death.push(*t);
+                }
+            }
+            m.death.sort_by_key(|d| d.pos.z);
+        }
+    }
+
+    /// The lowest layer a pile lies in on `body`: a gas body's cloud tops' cell, where a player stands (step 6a).
+    fn pile_floor(&self, body: u8) -> i32 {
+        let b = &self.world.bodies[body as usize];
+        if b.gas { b.layer_of(b.radius + 0.01) as i32 } else { 0 }
     }
 
     /// Every living player takes what its slots have room for from the piles within `PICK` of its feet,
@@ -582,13 +634,28 @@ impl Server {
         // (a spectator picks up nothing, ADR 0202)
         for c in clients.iter_mut().filter(|c| c.vitals.dead.is_none() && !c.spectator) {
             let feet = c.phys.pos;
-            // what it put down waits until it steps away from it (or it fell elsewhere)
-            c.laid.retain(|&b| piles.contains_key(&key(b)) && world.block_centre(b).distance(feet) <= PICK);
+            // what it put down waits until it steps away from it (or it rolled away)
+            c.laid.retain(|&id| world.rigid.get(id).is_some_and(|b| b.pos.distance(feet) <= PICK));
+            // the loose stacks within reach of its feet (ADR 0341), in id order
+            let near: Vec<u32> = world.rigid.list.iter().filter(|b| b.loose.is_some_and(|l| !(l.wait.0 == c.player.id && *tick < l.wait.1)) && !c.laid.contains(&b.id) && b.pos.distance(feet) <= PICK).map(|b| b.id).collect();
+            for id in near {
+                let Some(l) = world.rigid.list.iter_mut().find(|b| b.id == id).and_then(|b| b.loose.as_mut()) else { continue };
+                let left = items::give(&mut c.slots, l.stack);
+                if left < l.stack.n {
+                    c.inv_dirty = true;
+                    l.stack.n = left;
+                    if left == 0 {
+                        world.rigid.remove(id);
+                    } else {
+                        world.rigid.changed(id);
+                    }
+                }
+            }
             let mid = world.block_at(feet + phys::up(world, feet) * 0.5);
             for (dz, dy, dx) in (-1..=1).flat_map(|z| (-1..=1).flat_map(move |y| (-1..=1).map(move |x| (z, y, x)))) {
                 let b = Block { pos: mid.pos + glam::IVec3::new(dx, dy, dz), ..mid };
                 let Some(p) = piles.get_mut(&key(b)) else { continue };
-                if (p.wait.0 == c.player.id && *tick < p.wait.1) || c.laid.contains(&b) || world.block_centre(b).distance(feet) > PICK {
+                if (p.wait.0 == c.player.id && *tick < p.wait.1) || world.block_centre(b).distance(feet) > PICK {
                     continue;
                 }
                 let mut took = false;
@@ -610,19 +677,18 @@ impl Server {
         }
     }
 
-    /// Client `i` throws `stacks` ahead of it (`THROW`), onto the ground there, or at its feet when a wall is
-    /// in the way; it cannot take them back for `THROW_WAIT` ticks.
+    /// Client `i` throws `stacks` (ADR 0341): let go from its hand ahead and up at `THROW_SPEED` and `THROW_UP` over
+    /// its own motion (in orbit, an orbit of their own), or at its feet when a wall is at its hand; it cannot take
+    /// them back for `THROW_WAIT` ticks.
     fn throw(&mut self, i: usize, stacks: Vec<Stack>) {
         let c = &self.clients[i];
-        let (feet, id) = (c.phys.pos, c.player.id);
+        let (feet, id, vel) = (c.phys.pos, c.player.id, c.phys.vel);
         let up = phys::up(&self.world, feet);
         let ahead = (c.phys.fwd - up * c.phys.fwd.dot(up)).normalize_or_zero();
-        let mid = feet + up * 0.5;
-        let mut at = self.world.block_at(mid + ahead * THROW);
-        if BLOCKS.solid(self.world.block(at)) {
-            at = self.world.block_at(mid);
-        }
-        self.lay(at, stacks, (id, self.tick + THROW_WAIT));
+        let hand = feet + up * 1.3 + ahead * 0.5;
+        let (from, v) = if BLOCKS.solid(self.world.block(self.world.block_at(hand))) { (feet + up * 0.5, vel) } else { (hand, vel + ahead * THROW_SPEED + up * THROW_UP) };
+        let wait = (id, self.tick + THROW_WAIT);
+        self.let_go(from, v, stacks, wait, 0);
     }
 
     /// Client `i` takes the pick-up lying in air cell `at` (`ToServer::Take`, ADR 0082): within `REACH`, one lies
@@ -642,17 +708,23 @@ impl Server {
         let lies = |b: Block, th: &engine::clutter::Thing| engine::clutter::lies(&CLUTTER[th.row], self.taken.get(&key(b)).copied(), year);
         let Some(th) = engine::clutter::thing_at(&self.world, at, t, VEGETATION[VEGETATION.len() - 1], false, lies) else { return false };
         let row = &CLUTTER[th.row];
-        // what it gives, an item that exists, or nothing is taken or cut (a plant is never cut for nothing)
-        let Some((item, _)) = row.item() else { return false };
-        // (a wild crop gives 1 to 3, by the thing's own roll)
-        let n = row.count(th.h);
-        let mut slots = c.slots.clone();
-        if items::stacks(item, n as u32).any(|st| items::give(&mut slots, st) > 0) {
+        // what it gives, an item that exists, or nothing is taken or cut (a plant is never cut for nothing); a
+        // pick-up that gives nothing (fallen leaves) is only broken
+        if row.gives.is_some() {
+            let Some((item, _)) = row.item() else { return false };
+            // (a wild crop gives 1 to 3, by the thing's own roll)
+            let n = row.count(th.h);
+            let mut slots = c.slots.clone();
+            if items::stacks(item, n as u32).any(|st| items::give(&mut slots, st) > 0) {
+                return false;
+            }
+            let c = &mut self.clients[i];
+            (c.slots, c.inv_dirty) = (slots, true);
+            *self.item_made.entry(item).or_default() += n as i64;
+        } else if row.kind == Kind::Plant {
             return false;
         }
-        let c = &mut self.clients[i];
-        (c.slots, c.inv_dirty) = (slots, true);
-        *self.item_made.entry(item).or_default() += n as i64;
+        let c = &self.clients[i];
         self.events.push(Event::Taken { at, row: th.row as u16, by: c.player.id });
         if row.kind == Kind::Plant {
             // the cell was air and stays air: its event is an edit of nothing, as the client heard it before the
@@ -678,7 +750,7 @@ impl Server {
     /// shortcut: a body broken in two stays one body.
     pub(super) fn body_edit(&mut self, i: usize, id: u32, at: glam::IVec3, m: u16) -> bool {
         let c = &self.clients[i];
-        let Some(b) = self.world.rigid.get(id).filter(|b| b.shape.is_some()) else { return false };
+        let Some(b) = self.world.rigid.get(id).filter(|b| b.shape.is_some() && b.loose.is_none()) else { return false };
         if c.vitals.dead.is_some() || c.spectator || b.to_world(at.as_dvec3() + 0.5).distance(c.phys.pos) > REACH || BLOCKS.get(m).is_none() {
             return false;
         }
@@ -715,12 +787,13 @@ impl Server {
                     return false;
                 }
                 c.body_dig = None;
-                if d.loose || tool.is_some_and(|t| t.takes(d)) {
-                    let got = d.drops.unwrap_or(old);
-                    if items::give(&mut c.slots, Stack::new(got, 1)) > 0 {
+                // a block that yields items (coal's lumps) gives them, by hand too, as a dig of the ground's
+                if d.loose || d.yields.is_some() || tool.is_some_and(|t| t.takes(d)) {
+                    let (got, n) = edit::yields(old).unwrap_or((d.drops.unwrap_or(old), 1));
+                    if items::give(&mut c.slots, Stack::new(got, n)) > 0 {
                         return false;
                     }
-                    *self.item_made.entry(got).or_default() += 1;
+                    *self.item_made.entry(got).or_default() += n as i64;
                 }
                 // a use worn, as a dig of the ground's (its last leaves what its row says)
                 let k = c.hand as usize;
@@ -760,7 +833,8 @@ impl Server {
         }
         let c = &mut self.clients[i];
         c.slots[k] = Some(Stack { n: st.n - n, ..st }).filter(|o| o.n > 0);
-        let into = self.lay(at, vec![Stack { n, ..st }], (0, 0));
+        let p = self.world.block_centre(at);
+        let into = self.let_go(p, DVec3::ZERO, vec![Stack { n, ..st }], (0, 0), 0);
         self.clients[i].laid.extend(into);
         true
     }
@@ -855,7 +929,7 @@ impl Server {
         // a furnace keeps its slots' rules too: fuel, mould, nothing put into what comes out
         let fits = |h: Holder, s: &Option<Vec<Slot>>| match h {
             Holder::Ape => s.as_ref().is_none_or(|s| items::ape_fits(s)),
-            Holder::Furnace(fb) => s.as_ref().is_none_or(|s| engine::furnace::fits(s, &self.furnace_slots(fb), &engine::recipes::RECIPES)),
+            Holder::Furnace(fb) => s.as_ref().is_none_or(|s| engine::recipes::RECIPES.furnace(self.world.block(fb)).is_some_and(|d| engine::furnace::fits(s, &self.furnace_slots(fb), &engine::recipes::RECIPES, d))),
             _ => true,
         };
         if !fits(from.0, &a) || !fits(to.0, &b) {

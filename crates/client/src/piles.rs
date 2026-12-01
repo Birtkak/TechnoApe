@@ -7,7 +7,7 @@ use engine::world::{Block, World};
 use glam::{DVec3, Vec3};
 
 /// Piles farther than this are not drawn: a quarter-metre cube is a few pixels there.
-const PILE_DRAWN: f64 = 64.0;
+pub(crate) const PILE_DRAWN: f64 = 64.0;
 
 /// A block lying in a pile: its edge in cells (about metres).
 const BLOCK_M: f32 = 0.2;
@@ -46,6 +46,8 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
         let solid = engine::blocks::BLOCKS.opaque(below) && engine::blocks::BLOCKS.solid(below);
         // asked a few centimetres up: the floor itself is the top of the block below, which holds no water
         let dry = world.water_surface(world.bodies[b.body as usize].centre + (at.p + at.axes[0] * 0.05).as_dvec3()).is_none_or(|s| s <= at.p.length() as f64 + 1e-3);
+        // a liquid in the cell, its surface over the floor (m) and its density: a stack lighter floats on it (ADR 0336)
+        let wet = world.fluid_surface(world.bodies[b.body as usize].centre + (at.p + at.axes[0] * 0.01).as_dvec3()).map(|(r, k)| ((r - at.p.length() as f64).clamp(0.0, 2.0 * at.half.x as f64) as f32, engine::fluids::FLUIDS.now().get(k).density as f64));
         // each stack's footprint on the floor, in metres from the cell's middle: one shadow round them all
         let mut feet: Vec<((f32, f32), f32)> = Vec::new();
         let seed = b.pos.x as u32 ^ (b.pos.y as u32).rotate_left(11) ^ (fx::gpu_cell(world, *b).pos.z as u32).rotate_left(22);
@@ -56,7 +58,10 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
             let side = if tool { (0.25f32.copysign(side.0), 0.25f32.copysign(side.1)) } else { side };
             // in cells, as the cubes are placed: a cell is 0.7 to 1 m across by where it is on its face
             let off = (side.0 * 2.0 * at.half.y, side.1 * 2.0 * at.half.z);
-            let floor = at.p + at.axes[1] * off.0 + at.axes[2] * off.1;
+            let lift = wet.filter(|w| engine::recipes::density_of(s.item) < w.1).map_or(0.0, |w| w.0);
+            // never out of the top of its cell (a flooded cell under a ceiling): a model 0.1 m under it at most
+            let lift = lift.min(2.0 * at.half.x - 0.1);
+            let floor = at.p + at.axes[0] * lift + at.axes[1] * off.0 + at.axes[2] * off.1;
             let name = ITEMS.name(s.item);
             if let Some(half) = footprint(name, s.item >= ITEM_BASE, tool) {
                 // shrunk so that turned any way its footprint stays inside its cell (a long tool, a narrow cell)
@@ -70,7 +75,7 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
             // in cells (bit 19, as a glide) to its corner and down onto the floor
             let info = fx::block_bits(ITEMS.look(s.item)) | fx::body_bits(b.body) | fx::look_bits(fx::Look::Block as u32) | 1 << 19;
             let (a, code) = fx::cell_code(fx::gpu_cell(world, *b));
-            still.push(FxGpu { p: [side.0, side.1, BLOCK_M / 2.0 - 0.5], size: BLOCK_M, info, angle: 0.0, a, b: code });
+            still.push(FxGpu { p: [side.0, side.1, (BLOCK_M / 2.0 - 0.5 + lift / (2.0 * at.half.x)).min(0.5 - BLOCK_M / 2.0)], size: BLOCK_M, info, angle: 0.0, a, b: code });
             feet.push((off, BLOCK_M * std::f32::consts::FRAC_1_SQRT_2 * 2.0 * at.half.y.max(at.half.z)));
         }
         if !feet.is_empty() {
@@ -138,9 +143,13 @@ impl App {
         }
         self.fx.lay(self.slabs.iter().copied());
         let models = &self.models;
-        let (lying, still, shades) = lay(&self.world, &self.piles, self.me.pos, &|n, item, tool| models.lying_half(n, item, tool));
+        let (mut lying, still, shades) = lay(&self.world, &self.piles, self.me.pos, &|n, item, tool| models.lying_half(n, item, tool));
+        // and the loose stacks (ADR 0341)
+        let (loose, cubes) = crate::rigid::loose(&self.world, &self.rigid, self.me.pos, std::time::Instant::now(), &|n, item, tool| models.lying_half(n, item, tool));
+        lying.extend(loose);
         self.models.piles = lying;
         self.fx.lay(still);
+        self.fx.lay(cubes);
         // this player's prints (ADR 0266) are contact shadows too
         let mut shades = shades;
         shades.extend(self.prints.shades(self.start.elapsed().as_secs_f64()));
@@ -159,7 +168,7 @@ mod tests {
         let w = World::new(768, 256, 1);
         let b = w.air_over_ground(0, w.bodies[0].spawn);
         let id = |n: &str| ITEMS.named(n).unwrap_or_else(|| panic!("no {n}"));
-        let slots = vec![Some(Stack::new(id("hand axe"), 1)), Some(Stack::new(id("granite"), 3)), None, Some(Stack::new(id("flint"), 2))];
+        let slots = vec![Some(Stack::new(id("flint axe"), 1)), Some(Stack::new(id("granite"), 3)), None, Some(Stack::new(id("flint"), 2))];
         let piles = [(b, slots)].into_iter().collect();
         let me = w.block_centre(b) + (w.block_centre(b) - w.bodies[0].centre).normalize().any_orthonormal_vector() * me_off;
         let (m, c, _) = lay(&w, &piles, me, &|n, _, _| has.contains(&n).then_some(0.1));
@@ -197,7 +206,7 @@ mod tests {
         use engine::blocks::{AIR, BLOCKS};
         use engine::liquid::{Ground, OPEN, U};
         let id = |n: &str| ITEMS.named(n).unwrap();
-        let slots = vec![Some(Stack::new(id("hand axe"), 1)), Some(Stack::new(id("granite"), 3)), Some(Stack::new(id("flint"), 2)), Some(Stack::new(id("granite"), 1))];
+        let slots = vec![Some(Stack::new(id("flint axe"), 1)), Some(Stack::new(id("granite"), 3)), Some(Stack::new(id("flint"), 2)), Some(Stack::new(id("granite"), 1))];
         let shades = |under: Option<u16>, wet: bool| {
             let mut w = World::new(768, 256, 1);
             let b = w.air_over_ground(0, w.bodies[0].spawn);
@@ -209,7 +218,7 @@ mod tests {
                 w.water.set_column(&(World::col(b), vec![(floor, OPEN, U)]));
             }
             let piles = [(b, slots.clone())].into_iter().collect();
-            lay(&w, &piles, w.block_centre(b), &|n, _, _| ["hand axe", "flint"].contains(&n).then_some(0.2)).2
+            lay(&w, &piles, w.block_centre(b), &|n, _, _| ["flint axe", "flint"].contains(&n).then_some(0.2)).2
         };
         for (what, under, wet) in [("air", Some(AIR), false), ("glass", Some(BLOCKS.id("glass")), false), ("leaves", Some(BLOCKS.id("broadleaf leaves")), false), ("water", None, true)] {
             assert!(shades(under, wet).is_empty(), "none over {what}");
@@ -224,7 +233,7 @@ mod tests {
         let w = World::new(768, 256, 1);
         let b = w.air_over_ground(0, w.bodies[0].spawn);
         let at = fx::At::floor_of(&w, b);
-        let slots = vec![Some(Stack::new(ITEMS.named("hand axe").unwrap(), 1))];
+        let slots = vec![Some(Stack::new(ITEMS.named("flint axe").unwrap(), 1))];
         let piles = [(b, slots)].into_iter().collect();
         let (long, footprint) = (0.8, |_: &str, _, _| Some(0.8));
         let (m, _, s) = lay(&w, &piles, w.block_centre(b), &footprint);
@@ -239,8 +248,8 @@ mod tests {
     /// turned the same each time; past `PILE_DRAWN` nothing; a model not loaded falls back to the cube.
     #[test]
     fn a_pile_draws_its_models_and_cubes_for_the_rest() {
-        let (models, cubes) = pile(&["hand axe", "flint"], 1.0);
-        assert_eq!(models.iter().map(|m| (m.name.as_str(), m.item, m.tool)).collect::<Vec<_>>(), [("hand axe", true, true), ("flint", true, false)]);
+        let (models, cubes) = pile(&["flint axe", "flint"], 1.0);
+        assert_eq!(models.iter().map(|m| (m.name.as_str(), m.item, m.tool)).collect::<Vec<_>>(), [("flint axe", true, true), ("flint", true, false)]);
         assert_eq!(cubes.len(), 1, "granite: a block's look is its cube");
         assert_eq!(cubes[0].info & fx::BLOCK_BITS, fx::block_bits(ITEMS.look(ITEMS.named("granite").unwrap())));
         // drawn as the block's own cell look (its painting, as the world has it; ADR 0114 second round), 0.2 m,
@@ -252,10 +261,28 @@ mod tests {
         assert!(cubes[0].p[0].abs() < 0.5 - 0.1 && cubes[0].p[1].abs() < 0.5 - 0.1, "inside its cell: {:?}", cubes[0].p);
         assert_ne!(models[0].p, models[1].p, "apart in the cell");
         assert_ne!(models[0].turn, models[1].turn);
-        assert_eq!(pile(&["hand axe", "flint"], 1.0).0, models, "the same every frame");
-        let (far, far_cubes) = pile(&["hand axe", "flint"], 70.0);
+        assert_eq!(pile(&["flint axe", "flint"], 1.0).0, models, "the same every frame");
+        let (far, far_cubes) = pile(&["flint axe", "flint"], 70.0);
         assert!(far.is_empty() && far_cubes.is_empty(), "past 64 m nothing");
-        let (one, cubes) = pile(&["hand axe"], 1.0);
+        let (one, cubes) = pile(&["flint axe"], 1.0);
         assert_eq!((one.len(), cubes.len()), (1, 2), "flint without its model is a cube");
+    }
+
+    /// ADR 0336: in a cell half full of water a log floats at the water's surface, an iron ingot lies on the floor.
+    #[test]
+    fn a_floating_stack_is_drawn_at_the_surface() {
+        let mut w = World::new(768, 256, 1);
+        let b = w.air_over_ground(0, w.bodies[0].spawn);
+        {
+            let engine::world::World { bodies, edits, water, sky, time, .. } = &mut w;
+            let g = engine::world::Solid::at(bodies, edits, sky, *time);
+            assert!(water.pour(&g, World::col(b), b.pos.z, engine::liquid::U / 2));
+        }
+        let slots = vec![Some(Stack::new(engine::blocks::BLOCKS.id("log"), 1)), Some(Stack::new(ITEMS.named("iron ingot").unwrap(), 1))];
+        let piles = [(b, slots)].into_iter().collect();
+        let (_, cubes, _) = lay(&w, &piles, w.block_centre(b), &|_, _, _| None);
+        let floor = cubes[1].size / 2.0 - 0.5;
+        assert!((cubes[1].p[2] - floor).abs() < 1e-6, "iron on the floor: {:?}", cubes[1].p);
+        assert!((cubes[0].p[2] - floor - 0.5).abs() < 0.05, "the log half a cell up, at the surface: {:?}", cubes[0].p);
     }
 }

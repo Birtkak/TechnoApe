@@ -272,3 +272,19 @@ fn a_burning_log_stays_a_log_with_the_fire_on_it() {
     assert_eq!(edits, vec![(log, BLOCKS.id("log"), BLOCKS.id("ash"))], "the one edit: burnt out to ash");
     assert_eq!((f.news.as_slice(), w.fires.contains(&log)), ([(log, false)].as_slice(), false));
 }
+
+/// ADR 0333: the air at rest the near gas takes, and a fire breathes, is the world's whole air once the server sets
+/// it (`World::gases`): half the oxygen burnt to CO2, half the oxygen at rest; none set, the row's.
+#[test]
+fn the_air_at_rest_is_the_worlds_whole_air() {
+    use crate::gas::{amb, CO2, O2};
+    let mut w = world();
+    let c = crate::liquid::Col::new(0, 0, 10, 10);
+    let row = amb(&w.ground(), c, 0).expect("Terra has air").m;
+    let mut a = crate::atmos::Atmos::new(&crate::bodies::BODIES[0].gases.unwrap(), 1e8, 19.62);
+    a.burn(a.kg0[O2] / 2.0);
+    w.gases = vec![Some(a.gases())];
+    let live = amb(&w.ground(), c, 0).unwrap().m;
+    let o2 = live[O2] as f64 / row[O2] as f64;
+    assert!((o2 - 0.5).abs() < 0.01 && live[CO2] > 100 * row[CO2], "{row:?} -> {live:?}");
+}

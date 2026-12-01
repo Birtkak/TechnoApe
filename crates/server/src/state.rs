@@ -14,7 +14,7 @@ impl Server {
     /// save and the welcome say it, and the block grid follows from it (`world::grid_warp`, ADR 0131). `warp`
     /// warps the grid of a world of an earlier generation (tests; it is in no save).
     pub fn baked_warp(planet_n: i32, moon_n: i32, seed: i32, warp: f64, gen: u8, accept: Receiver<ServerLink>) -> Server {
-        let lazy = World::with_grid_lazy(planet_n, moon_n, seed, Some(engine::bake::get_at(seed, planet_n, gen)), Some(engine::bake::luna::get(seed, moon_n)), warp, gen, true);
+        let lazy = World::with_grid_lazy(planet_n, moon_n, seed, Some(engine::bake::get_at(seed, planet_n, gen)), Some(engine::bake::luna::get_at(seed, moon_n, gen)), warp, gen, true);
         Server::with_world(lazy, seed, accept)
     }
     /// A server on `bodies` (columns and baked map's hash of every row, as a save has them; 0163-n-bodies),
@@ -105,8 +105,10 @@ impl Server {
             defs_seen: None,
             live_data: false,
             herds_loaded: None,
+            atmos_loaded: None,
             falls: Default::default(),
             meteors: Vec::new(),
+            flying: Vec::new(),
             bombs: 0,
             sky: Vec::new(),
             sky_at: None,
@@ -122,24 +124,44 @@ impl Server {
             chests: BTreeMap::new(),
             crops: BTreeSet::new(),
             fires_changed: Vec::new(),
+            pots: BTreeSet::new(),
+            atmos: Vec::new(),
+            sea_m3: Vec::new(),
             heats: BTreeMap::new(),
             gas: Default::default(),
             gas_sources: Vec::new(),
             gas_fires: Vec::new(),
             gas_sent: false,
+            gas_due: Vec::new(),
+            digs: Vec::new(),
+            forming: Vec::new(),
             burning: Default::default(),
             tiles_asked: Default::default(),
             events: Vec::new(),
             loads: Default::default(),
             looks: looks_listed(std::path::Path::new("data/models")),
+            charts: BTreeMap::new(),
             worn: BTreeMap::new(),
             looks_due: false,
         }
     }
 
     /// The herds kept beside save `save` (`<save>.herds`, ADR 0083): none there is a world where no herd was
-    /// met. A file this build cannot read is refused on stderr and the herds start from the seed.
+    /// met. A file this build cannot read is refused on stderr and the herds start from the seed. The players'
+    /// charts (`<save>.charts`) are read here too, the same way: none, or unreadable, is no player's.
     pub fn read_herds(&mut self, save: &Path) {
+        if let Ok(b) = std::fs::read(save.with_extension("atmos")) {
+            match postcard::from_bytes(&b) {
+                Ok(a) => (self.atmos, self.atmos_loaded) = (a, Some(b)),
+                Err(e) => eprintln!("[technoape-server] {}: {e}", save.with_extension("atmos").display()),
+            }
+        }
+        if let Ok(b) = std::fs::read(save.with_extension("charts")) {
+            match postcard::from_bytes(&b) {
+                Ok(c) => self.charts = c,
+                Err(e) => eprintln!("[technoape-server] {}: {e}", save.with_extension("charts").display()),
+            }
+        }
         let Ok(b) = std::fs::read(save.with_extension("herds")) else { return };
         match self.herds.load(&b) {
             Ok(()) => self.herds_loaded = Some(b),
@@ -147,9 +169,18 @@ impl Server {
         }
     }
 
-    /// Writes the herds beside the save at `path`, through a temporary file synced as the save's is.
-    pub(super) fn write_herds(bytes: &[u8], path: &Path) -> std::io::Result<()> {
-        crate::save::synced(bytes, &path.with_extension("herds.tmp"), &path.with_extension("herds"))
+    /// Writes the herds, the players' charts (`charts`, postcard) and the bodies' air (`atmos`, postcard) beside the save at `path`, each through a
+    /// temporary file synced as the save's is.
+    pub(super) fn write_herds((herds, charts, atmos): &(Vec<u8>, Vec<u8>, Vec<u8>), path: &Path) -> std::io::Result<()> {
+        // the herds first: charts that cannot be written never cost them
+        crate::save::synced(herds, &path.with_extension("herds.tmp"), &path.with_extension("herds"))?;
+        crate::save::synced(charts, &path.with_extension("charts.tmp"), &path.with_extension("charts"))?;
+        crate::save::synced(atmos, &path.with_extension("atmos.tmp"), &path.with_extension("atmos"))
+    }
+
+    /// What `write_herds` writes: the herds' bytes, the charts' and the bodies' air's.
+    pub(super) fn beside(&self) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+        (self.herds.to_bytes(), postcard::to_allocvec(&self.charts).expect("the charts serialise"), postcard::to_allocvec(&self.atmos).expect("the air serialises"))
     }
 
     /// A server that carries on from `save` (its seed and planet win over any given elsewhere).
@@ -237,6 +268,16 @@ impl Server {
         s.absent = save.players.iter().map(|p| (p.name.clone(), moved(p))).collect();
         // the piles, and the players of a save from before slots (ADR 0074): their stacks into slots, what does
         // not fit laid at their feet
+        // the bodies first (ADR 0226): what is laid below is let go among them as loose stacks (ADR 0341)
+        s.world.rigid = save.rigid.clone();
+        // ejecta flying when it was saved fly on by gravity (ADR 0350 review: the solver would let them through the
+        // ground); a lava bomb keeps to the solver
+        let bomb = engine::blocks::BLOCKS.id("lava bomb");
+        s.flying = s.world.rigid.list.iter().filter(|b| b.cells.len() == 1 && b.loose.is_none() && b.cells[0] != bomb && b.v.length() > crate::commands::REST_V).map(|b| (b.id, 0)).collect();
+        // their shapes now: players step before the bodies do, and stand on them from the first tick
+        for b in &mut s.world.rigid.list {
+            b.shape();
+        }
         // (any whose slots do not fit: a save from before slots, a pack or a stack made smaller in data/items.toml)
         // (a chest's slots lie in the same list, `CHEST_SLOTS` long where a pile's are `PILE_SLOTS`: lane C)
         let chest = |p: &&(Block, Vec<Slot>)| p.1.len() == items::CHEST_SLOTS;
@@ -264,8 +305,8 @@ impl Server {
         for p in s.absent.values_mut().filter(|p| p.slots.len() == items::APE_SLOTS) {
             p.slots.resize(items::SLOTS, None);
         }
-        // a save from before the clothes (ADR 0298): none worn
-        for p in s.absent.values_mut().filter(|p| p.slots.len() == items::WEAR_AT) {
+        // a save from before the clothes (ADR 0298): none worn; from before the offhand (ADR 0321): nothing in it
+        for p in s.absent.values_mut().filter(|p| [items::WEAR_AT, items::OFFHAND].contains(&p.slots.len())) {
             p.slots.resize(items::SLOTS, None);
         }
         let old: Vec<String> = s.absent.iter().filter(|(_, p)| !items::ape_fits(&p.slots)).map(|(n, _)| n.clone()).collect();
@@ -290,10 +331,21 @@ impl Server {
         s.taken =save.held.taken.iter().map(|(b, y)| (key(*b), *y)).collect();
         s.item_made = s.held_now();
         s.worn = save.looks.iter().cloned().collect();
-        s.world.rigid = save.rigid.clone();
-        // their shapes now: players step before the bodies do, and stand on them from the first tick
-        for b in &mut s.world.rigid.list {
-            b.shape();
+        // a save's piles (ADR 0074) are let go as loose stacks where they lay (ADR 0341); a death's mark on one goes
+        // with them
+        let piles = std::mem::take(&mut s.piles);
+        for (k, p) in piles {
+            let b = unkey(k);
+            let owner = s.absent.iter().find(|(_, a)| a.marks.death.contains(&b)).map(|(n, _)| super::piles::mark_of(n)).unwrap_or(0);
+            let ids = s.let_go(s.world.block_centre(b), DVec3::ZERO, p.slots.into_iter().flatten().collect(), (0, 0), owner);
+            if owner == 0 {
+                continue;
+            }
+            for a in s.absent.values_mut().filter(|a| a.marks.death.contains(&b)) {
+                a.marks.death.retain(|d| *d != b);
+                let cells: Vec<Block> = ids.iter().filter_map(|id| s.world.rigid.get(*id)).map(|r| s.world.block_at(r.pos)).collect();
+                a.marks.extend_death(cells.into_iter());
+            }
         }
         s.loaded = Some(save);
         s
@@ -423,6 +475,10 @@ impl Server {
         if let Some(w) = &self.weather {
             h = fnv(h, &w.view().hash.to_le_bytes());
         }
+        // the bodies' whole air (ADR 0333), once made
+        if !self.atmos.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&self.atmos).expect("the air serialises"));
+        }
         // the rigid bodies (ADR 0227), when there are any, so a replay sees one go astray before it settles
         if !self.world.rigid.list.is_empty() {
             h = fnv(h, &self.world.rigid.hash().to_le_bytes());
@@ -524,7 +580,7 @@ impl Server {
             let _ = h.join();
         }
         if let Some((path, _)) = &self.autosave {
-            match self.snapshot().write(path).and_then(|_| Server::write_herds(&self.herds.to_bytes(), path)) {
+            match self.snapshot().write(path).and_then(|_| Server::write_herds(&self.beside(), path)) {
                 Ok(()) => eprintln!("[technoape-server] saved to {}", path.display()),
                 Err(e) => eprintln!("[technoape-server] save failed: {e}"),
             }

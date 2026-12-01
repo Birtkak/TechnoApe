@@ -1,17 +1,25 @@
-# A draft wound (Claude's, listed in data/drafts.txt; ADR 0229): a small clot of blood the client sets half into
-# a hurt animal's or player's body, more of them the more it is hurt (models.rs `wound_spots`).
-colours = ["red petal r2", "red petal r4"]
+# A draft wound (Claude's, listed in data/drafts.txt; ADR 0229, 0348): a gash the client lays flat on a face of a hurt
+# animal's or player's body, a dark core in a wet red rim, its blood running down below it, more of them the more
+# it is hurt (models.rs `wound_spots`, `wound_frame`). x across the gash, y up (layers from the bottom), z out of
+# the body, one voxel deep.
+colours = ["red petal r1", "red petal r2", "red petal r3", "red petal r4"]
 
 [[part]]
 name = "body"
 parent = ""
 at = [0, 0, 0]
-pivot = [1, 1, 1]
-box = [2, 2, 2]
+pivot = [2, 4, 0]
+box = [5, 6, 1]
 voxels = """
-ab
-ba
+.b...
 
-ba
-ab
+.c...
+
+cba..
+
+.cab.
+
+..cab
+
+...cd
 """

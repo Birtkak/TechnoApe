@@ -450,3 +450,30 @@ fn a_shallow_dig_far_from_water_stays_dry_and_one_under_a_rivers_level_fills() {
     println!("{kept} columns keep a table within the dry zone by open water ({by_water} by a river's, a lake's or the sea's level)");
     assert!(by_water > 0, "no shore column to try");
 }
+
+/// `aquifer` asks the column's height and open water once and gives what `table_at` and `open_water` gave
+/// (`aquifer_ref`), to the bit, over land, sea, rivers and lakes, before and from generation `DRY_ZONE`.
+#[test]
+fn the_aquifer_asked_in_one_pass_is_the_two_calls() {
+    for gen in [GROUND_WATER, crate::world::DRY_ZONE, GENERATION] {
+        let w = World::with_grid(1536, 32, 5, Some(MAP.clone()), None, 0.0, gen);
+        let b = &w.bodies[0];
+        let (mut some, mut open, mut n, mut land, mut lowered) = (0, 0, 0, 0, 0);
+        for f in 0..6u8 {
+            for i in (0..b.n).step_by(9) {
+                for j in (0..b.n).step_by(9) {
+                    let (a, r) = (b.aquifer(f, i, j), b.aquifer_ref(f, i, j));
+                    assert_eq!(format!("{a:?}"), format!("{r:?}"), "gen {gen} face {f} ({i}, {j})");
+                    some += a.is_some() as u32;
+                    open += b.open_water(f, i, j) as u32;
+                    land += b.land_water(f, i, j).is_some() as u32;
+                    lowered += (b.table_at(f, i, j) != b.map_table(f, i, j)) as u32;
+                    n += 1;
+                }
+            }
+        }
+        assert!(some > n / 20 && open > n / 20, "gen {gen}: {some} aquifers, {open} open water of {n}");
+        // (a river's or a lake's columns, and from `DRY_ZONE` columns whose table the dry zone moved)
+        assert!(land > 0 && (gen < crate::world::DRY_ZONE || lowered > 0), "gen {gen}: {land} river or lake, {lowered} moved");
+    }
+}

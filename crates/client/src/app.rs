@@ -190,6 +190,11 @@ pub(crate) struct App {
     pub(crate) new_world: menu::NewWorld,
     /// The slot whose block's name shows over the hotbar, and since when.
     pub(crate) held_name: (usize, Instant),
+    /// A vote the server asked (bugs/2026-11-30_20-11-03): its question and since when, and its Yes and No boxes as drawn.
+    pub(crate) vote: Option<(String, Instant)>,
+    pub(crate) vote_btns: [[f32; 4]; 2],
+    /// The pile the outline is drawn round, as last written to the ghost's buffer.
+    pub(crate) ghost_pile: Option<Block>,
     /// Spectator mode as the server last said (`ToClient::Spectator`, ADR 0202).
     pub(crate) spectator: bool,
     /// Seated on a chair (ADR 0216): its feet on the seat and where it stands up, as predicted;
@@ -209,7 +214,8 @@ pub(crate) struct App {
     pub(crate) sight_pitch: Option<(f64, std::time::Instant)>,
     /// Meteorites on their way (ADR 0230): when told, the cell each strikes, its flight's direction, speed
     /// (m/s), the seconds it had to go, and its glow (a lasting effect, the light it casts on its way).
-    pub(crate) meteors: Vec<(std::time::Instant, Block, DVec3, f64, f64, Option<crate::fx::Handle>)>,
+    /// (when told, where it strikes, its way, speed, seconds to go, its glow, its size m)
+    pub(crate) meteors: Vec<(std::time::Instant, Block, Vec<DVec3>, f64, Option<crate::fx::Handle>, f64)>,
     /// The compass's ground label: the column (body, face, i, j) it was looked up for, its name there
     /// (`nav::ground_name`) and since when it shows, for its fade.
     pub(crate) ground_label: ((usize, u8, i32, i32), Option<&'static str>, Instant),
@@ -309,6 +315,14 @@ pub(crate) struct App {
     /// Or the pick-up whose outline they hold.
     pub(crate) ghost_thing: Option<(Block, engine::clutter::Thing)>,
     pub(crate) ghost_n: u32,
+    /// The 3D gas overlay (F7, ADR 0337): on or off, the cells the server last sent, whether its buffer must be
+    /// written again, and its vertex count.
+    pub(crate) gas_view: bool,
+    pub(crate) gas_cells: Vec<(Block, [f32; engine::gas::NS], f32)>,
+    /// The open cells near the player (the overlay's air dots) and the player's cell they are for.
+    pub(crate) gas_open: (Option<Block>, Vec<Block>),
+    pub(crate) gas_dirty: bool,
+    pub(crate) gas_n: u32,
     pub(crate) ui_n: u32,
     /// acts=: scripted input for checks without hands, as (seconds after load, action), soonest last.
     pub(crate) acts: Vec<(f64, String)>,
@@ -442,6 +456,10 @@ pub(crate) struct App {
     pub(crate) revert: Option<(Settings, Instant)>,
     /// The zoom is on; the window has the keyboard; when the frame cap lets the next frame start.
     pub(crate) zoomed: bool,
+    /// The telescope (bugs/2026-11-30_19-20-07): whether the player looks through it (the place button held with
+    /// it in hand), and its zoom, kept between looks (`play::glass_step`).
+    pub(crate) looking: bool,
+    pub(crate) glass: f64,
     /// The dev telescope while it is up (`play::Scope`), and the watch point last sent for it (`ToServer::Watch`).
     pub(crate) scope: Option<crate::play::Scope>,
     pub(crate) watch_sent: Option<DVec3>,

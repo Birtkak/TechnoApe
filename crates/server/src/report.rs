@@ -134,7 +134,7 @@ fn baked_tubes(b: &engine::world::Body) -> String {
     // the first pit, and a roofed ball four on from it with its depth under the ground (`run=stand at= depth=`)
     let pit = map.tubes.iter().position(|t| t.1 < t.2).unwrap_or(0);
     // only where this world cuts them (to generation 3); from 4 the made tubes' lines under `caves` serve
-    let on = map.tubes.get(pit + 4).filter(|t| t.1 > t.2 && !b.rock_field() && map.version == engine::bake::luna::VERSION).map_or("null".to_string(), |t| {
+    let on = map.tubes.get(pit + 4).filter(|t| t.1 > t.2 && !b.rock_field() && engine::bake::luna::is(map.version)).map_or("null".to_string(), |t| {
         let d = at(t.0).normalize();
         format!("\"at={:.6},{:.6},{:.6} depth={:.1}\"", d.x, d.y, d.z, t.1 + t.2 - 1.0)
     });
@@ -482,7 +482,7 @@ fn minerals(b: &engine::world::Body) -> Vec<String> {
 }
 
 /// The first pick-ups lying on the generated ground within `NEAR` columns of the spawn in spring (ADR 0288: the
-/// flint and loose stone a hand axe takes): how many, and the nearest's distance in columns.
+/// flint and loose stone, the first tools' stone): how many, and the nearest's distance in columns.
 fn near_spawn(b: &engine::world::Body) -> String {
     use engine::world::CS;
     const NEAR: i32 = 64;
@@ -499,7 +499,7 @@ fn near_spawn(b: &engine::world::Body) -> String {
         }
         let tile = tiles.entry((i.div_euclid(CS), j.div_euclid(CS))).or_insert_with(|| b.tile(f, 0, i.div_euclid(CS), j.div_euclid(CS)));
         let Some((_, top, biome)) = engine::clutter::ground(b, tile, f, i, j) else { continue };
-        let Some(t) = engine::clutter::pick(b, seed, f, i, j, biome, top, 0, 1.0, &tile.trees) else { continue };
+        let Some(t) = engine::clutter::pick(b, seed, f, i, j, biome, top, 0, &tile.trees) else { continue };
         if let Some(k) = names.iter().position(|n| rows[t.row].name == *n) {
             found[k] = (found[k].0 + 1, found[k].1.min((i - si).abs().max((j - sj).abs())));
         }

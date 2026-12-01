@@ -181,7 +181,6 @@ data/models/loose stone.toml
 data/models/loose stone.png
 data/models/flint.toml
 data/models/flint.png
-data/models/hand axe.toml
 data/sounds.toml#knap
 data/sounds.toml#tool.break
 data/effects.toml#knap
@@ -291,7 +290,6 @@ data/textures/anorthosite rubble.png
 data/textures/mare basalt rubble.png
 data/textures/iron-nickel rubble.png
 data/textures/kreep rubble.png
-data/models/hand axe.png
 data/models/ape.png
 data/models/boar.png
 data/models/deer.png
@@ -463,8 +461,6 @@ data/models/bucket.toml
 data/models/bucket.png
 data/models/water bucket.toml
 data/models/water bucket.png
-data/models/clay mould.toml
-data/models/clay mould.png
 data/models/campfire.toml
 data/models/campfire.png
 data/models/cooked meat.toml
@@ -557,3 +553,41 @@ data/models/leather.toml
 data/models/leather.png
 data/models/ladder.toml
 data/models/ladder.png
+data/models/raw fish.toml
+data/models/raw fish.png
+data/models/cooked fish.toml
+data/models/cooked fish.png
+data/models/coal torch.toml
+data/models/coal torch.png
+data/models/bloomery.toml
+data/models/bloomery.png
+data/models/pick head mould.toml
+data/models/pick head mould.png
+data/models/axe head mould.toml
+data/models/axe head mould.png
+data/models/shovel head mould.toml
+data/models/shovel head mould.png
+data/models/knife blade mould.toml
+data/models/knife blade mould.png
+data/models/hammer head mould.toml
+data/models/hammer head mould.png
+data/models/saw blade mould.toml
+data/models/saw blade mould.png
+data/models/hoe head mould.toml
+data/models/hoe head mould.png
+data/models/raw pick head mould.toml
+data/models/raw pick head mould.png
+data/models/raw axe head mould.toml
+data/models/raw axe head mould.png
+data/models/raw shovel head mould.toml
+data/models/raw shovel head mould.png
+data/models/raw knife blade mould.toml
+data/models/raw knife blade mould.png
+data/models/raw hammer head mould.toml
+data/models/raw hammer head mould.png
+data/models/raw saw blade mould.toml
+data/models/raw saw blade mould.png
+data/models/raw hoe head mould.toml
+data/models/raw hoe head mould.png
+data/models/raw crucible.toml
+data/models/raw crucible.png

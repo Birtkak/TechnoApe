@@ -135,3 +135,127 @@ fn lava_warms_the_air_over_it_into_a_plume() {
     gas.retain(|(c, z)| c.i() < 8 && z < 8);
     assert!(gas.cells().all(|((c, z), _)| c.i() < 8 && z < 8) && gas.closes(), "only what is kept, given back whole");
 }
+
+/// The step as optimised (each cell's air at rest and shares once a step, the air at rest kept while its key holds)
+/// gives the reference step's numbers to the unit and the millijoule: a lava plume of some thousand cells stepped
+/// 300 times both ways, the air at rest and the key changed once on the way.
+#[test]
+fn the_kept_air_and_the_cheaper_transport_give_the_reference_numbers() {
+    let mut g = Box3::new(16, 16, 40);
+    g.fill(0..16, 0..16, 0..4, true);
+    let body = col(0, 0).body();
+    let (mut a, mut b, mut c) = (Gas::default(), Gas::default(), Gas::default());
+    for k in 0..300u64 {
+        if k == 150 {
+            // a weather landing: the air at rest 3 K warmer
+            g.air.0 += 3.0;
+        }
+        // (the key given before the tick's sources, as the server does)
+        c.key(Some((body, k / 150)));
+        for gas in [&mut a, &mut b, &mut c] {
+            for (x, y) in (6..10).flat_map(|x| (6..10).map(move |y| (x, y))) {
+                gas.hot_surface(&g, col(x, y), 4, 1100.0);
+            }
+            if k == 150 {
+                // and in that tick sources make cells where the plume was some steps ago and is not now
+                for (x, y, z) in (0..16).flat_map(|x| (0..16).flat_map(move |y| (4..30).map(move |z| (x, y, z)))) {
+                    gas.release(&g, col(x, y), z, CO2, 1e-6, 300.0);
+                }
+            }
+        }
+        a.step_ref(&g);
+        b.step(&g);
+        c.step_keyed(&g, Some((body, k / 150)));
+    }
+    assert!(a.len() > 1000, "a plume: {} cells", a.len());
+    for o in [&b, &c] {
+        assert_eq!((a.len(), a.lent, a.lent_e, a.made, a.made_e), (o.len(), o.lent, o.lent_e, o.made, o.made_e));
+        for (x, y) in a.cells.iter().zip(&o.cells) {
+            assert_eq!((x.p, x.m, x.e, x.v.map(f64::to_bits), x.nb), (y.p, y.m, y.e, y.v.map(f64::to_bits), y.nb));
+        }
+    }
+}
+
+/// ADR 0332: a meteorite into a lake lets tonnes of steam into a few cells at once: the store stays finite and every
+/// ledger closes while it spreads.
+#[test]
+fn tonnes_of_steam_at_once_spread_and_every_ledger_closes() {
+    let mut g = Box3::new(24, 24, 24);
+    g.fill(0..24, 0..24, 0..4, true);
+    let mut gas = Gas::default();
+    assert!(gas.release(&g, col(12, 12), 4, H2O, 2000.0, 373.15));
+    run(&mut gas, &g, 400);
+    assert!(gas.cells().all(|(_, p)| p.t.is_finite() && p.rho.is_finite() && p.t > 0.0), "a cell went bad");
+    eprintln!("after 20 s: {} cells", gas.len());
+    assert!(gas.len() > 100, "it spread: {} cells", gas.len());
+}
+
+/// ADR 0335: what an ape breathes in a cell is the cell's own: CO2 let into it raises its share and its pressure, smoke
+/// its smoke; a place with no cell has none to read.
+#[test]
+fn a_cell_is_breathed_as_it_holds() {
+    let g = pit();
+    let t = crate::liquid::AMBIENT as f64 + 273.15;
+    let mut gas = Gas::default();
+    assert!(gas.breath_at(col(5, 5), 1).is_none());
+    let rest = amb(&g, col(5, 5), 1).unwrap();
+    assert!(gas.release(&g, col(5, 5), 1, CO2, 0.2, t) && gas.release(&g, col(5, 5), 1, SMOKE, 0.004, t));
+    let (pa, mix, smoke) = gas.breath_at(col(5, 5), 1).unwrap();
+    assert!((pa - rest.p).abs() / rest.p < 0.15 && pa > rest.p, "{pa} over {}", rest.p);
+    assert!(mix[CO2] > 0.08 && mix[O2] < 0.2095, "{mix:?}");
+    assert!((smoke - 0.004).abs() < 1e-6, "{smoke}");
+}
+
+/// Heat beats weight: carbon dioxide let out hot (600 K, thinner than the air at rest though heavier by the mole)
+/// climbs out of the pit in half a minute (about 0.11 kg of 0.5), where the same let out cool pools (none).
+#[test]
+fn hot_co2_rises_out_of_a_pit_where_cool_co2_pools() {
+    let g = pit();
+    let t = crate::liquid::AMBIENT as f64 + 273.15;
+    let mut out = [0.0; 2];
+    for (k, temp) in [t, 600.0].into_iter().enumerate() {
+        let mut gas = Gas::default();
+        assert!(gas.release(&g, col(5, 5), 1, CO2, 0.5, temp));
+        run(&mut gas, &g, 600);
+        out[k] = excess(&gas, &g, CO2, false);
+    }
+    eprintln!("after 30 s, kg of CO2 out of the pit: let out cool {}, hot {}", out[0], out[1]);
+    assert!(out[0] < 0.01 && out[1] > 0.08, "{out:?}");
+}
+
+/// What the 3D gas overlay is sent (ADR 0337): each cell's excess over the air at rest there per species, and the
+/// air at rest's kg.
+#[test]
+fn excess_gives_each_cells_excess_over_its_rest() {
+    let g = pit();
+    let t = crate::liquid::AMBIENT as f64 + 273.15;
+    let mut gas = Gas::default();
+    gas.release(&g, col(5, 5), 1, CO2, 0.5, t + 40.0);
+    let off = gas.excess();
+    assert_eq!(off.len(), 1);
+    let ((c, z), d, rest) = off[0];
+    assert_eq!((c, z), (col(5, 5), 1));
+    assert!((d[CO2] - 0.5).abs() < 1e-4 && d[N2].abs() < 1e-6 && rest > 1.0 && rest < 1.4, "{d:?} {rest}");
+    run(&mut gas, &g, 200);
+    let co2: f64 = gas.excess().iter().map(|o| o.1[CO2] as f64).sum();
+    // (cells at the store's edge trade with the air at rest, and settled ones dissolve into it: some is given back)
+    assert!(co2 > 0.1 && co2 < 0.5 + 1e-3, "the excess is at most what was let out: {co2}");
+}
+
+/// The overlay's rule (ADR 0337): the species most over its threshold; a cell nearly empty is vacuum; a species
+/// short of its rest, alone, shows nothing.
+#[test]
+fn seen_picks_the_species_most_over_or_vacuum() {
+    let mut m = [0.0f32; NS];
+    m[O2] = -0.05;
+    assert_eq!(seen(&m, 1.2), None, "oxygen short alone is not shown");
+    m[CO2] = 0.01;
+    m[N2] = 0.02;
+    assert_eq!(seen(&m, 1.2).map(|w| w.0), Some(CO2), "5 times CO2's threshold over twice N2's");
+    m[AR] = 0.01;
+    assert_eq!(seen(&m, 1.2).map(|w| w.0), Some(AR));
+    let mut empty = [0.0f32; NS];
+    empty[N2] = -1.0;
+    empty[O2] = -0.15;
+    assert_eq!(seen(&empty, 1.2).map(|w| w.0), Some(VACUUM), "under a tenth of its air");
+}

@@ -26,7 +26,7 @@
 //! `close` closes the screen (the cells back into the pack). `slots` shows what came of it after a tick.
 //! Furnaces (ADR 0141): `use dx dy dz` on a crucible opens its window; `put` and `take` at its cell reach
 //! its slots (0 what goes in, 1 the fuel, 2 the mould, 3 what comes out, 4 the second input for an alloy) in place
-//! of a pile's; `cast dx dy dz name` chooses its cast's shape by any row of it (`cast dx dy dz` alone none); `furnace` reports the open one: slots, heat, fire and work.
+//! of a pile's (the mould in slot 2 is the cast's shape, ADR 0323); `furnace` reports the open one: slots, heat, fire and work.
 //! Sprint (ADR 0118): `sprint on` makes every walk after it a sprint, `sprint off` a walk again. A walk looks at
 //! its target, so in water a sprint swims to it, down or up as well (a dive, a lake's crossing at the surface).
 //! Crouch (ADR 0307): `crouch on` makes every walk after it a crouch (slower; an edge over half a
@@ -82,8 +82,7 @@ pub enum Cmd {
     Craft(u16),
     Use(DVec3),
     Close,
-    /// Choose the cast of the furnace at this offset (None: none); report the open furnace.
-    Cast(DVec3, Option<String>),
+    /// Report the open furnace.
     Furnace,
     /// Walks from now on sprint, or not (ADR 0118).
     Sprint(bool),
@@ -138,7 +137,6 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
         "craft" => Cmd::Craft(num(1)? as u16),
         "use" => Cmd::Use(v()?),
         "close" => Cmd::Close,
-        "cast" => Cmd::Cast(v()?, (w.len() > 4).then(|| w[4..].join(" "))),
         "furnace" => Cmd::Furnace,
         "eat" => Cmd::Eat,
         "hit" => Cmd::Hit,
@@ -450,6 +448,8 @@ impl Bot {
                 }
                 // (a bot draws no sea: ADR 0255)
                 Recv::Msg(ToClient::Waves { .. }) => {}
+                // (nor a map: what it charted is the game's)
+                Recv::Msg(ToClient::Charts(_) | ToClient::Pots(_) | ToClient::Totals(_) | ToClient::Gas(_)) => {}
                 // a far tile's coarse copy takes the whole one back (ADR 0250)
                 Recv::Msg(ToClient::FarWater(v)) => {
                     if let Some(w) = self.world.as_mut() {
@@ -588,7 +588,6 @@ impl Bot {
             }
             Cmd::Use(d) => self.link.send(ToServer::Use(w.block_at(self.feet() + *d))),
             Cmd::Close => self.link.send(ToServer::Close),
-            Cmd::Cast(d, cast) => self.link.send(ToServer::Choose { at: w.block_at(self.feet() + *d), cast: cast.clone() }),
             Cmd::Furnace => {
                 let Some((_, f)) = &self.furnace else { return Some(format!("{{\"bot\":{:?},\"furnace\":null}}", self.name)) };
                 let slots: Vec<String> = f.slots.iter().enumerate().filter_map(|(k, s)| s.map(|st| format!("[{k},{:?},{}]", ITEMS.name(st.item), st.n))).collect();
@@ -997,7 +996,7 @@ mod tests {
         let script = format!("wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; report; say /give flint 1; say /place clay {} {} {} {}; look {d}; wait 1; report", at.face, at.pos.x, at.pos.y, at.pos.z);
         bot.run(parse_script(&script).unwrap(), None, |l| out.push(l));
         let reports: Vec<&String> = out.iter().filter(|l| l.contains("\"journal\"")).collect();
-        for name in ["flint", "hand-axe", "clay", "crucible"] {
+        for name in ["flint", "workbench", "clay", "crucible"] {
             assert!(reports[0].contains(&format!("\"{name}\":\"known\"")), "{name}: {out:?}");
         }
         assert!(!reports[0].contains("noticed") && !reports[0].contains("unknown"), "{out:?}");
@@ -1041,9 +1040,9 @@ mod tests {
         assert!(parse("craft copper pick").is_err(), "crafting by name is gone");
     }
 
-    /// The copper age end to end (ADR 0141): a survival bot given logs, clay, copper gravel and a stick
-    /// makes a workbench, at it a crucible and by hand a clay mould; fed gravel and logs the crucible melts two
-    /// ingots (lit with tinder and the bow drill, ADR 0283), which cast with the mould into a pick head; the head on the stick is a copper pick, which digs.
+    /// The copper age end to end (ADR 0141): a survival bot given logs, clay, malachite rubble and a stick
+    /// makes a workbench and at it a crucible, and is given a pick head's mould (ADR 0323); fed rubble and logs the crucible melts two
+    /// ingots (lit with tinder and the bow drill, ADR 0283), which cast in the mould into a pick head; the head on the stick is a copper pick, which digs.
     #[test]
     fn a_survival_bot_melts_gravel_casts_a_head_and_digs_with_the_pick() {
         let (tx, rx) = channel();
@@ -1055,19 +1054,19 @@ mod tests {
         let h = w.bodies[0].height(DVec3::Y);
         let (d, at) = ("1.0 -0.5 0.25", w.block_at(DVec3::new(1.25, h - 0.5, 0.5)));
         let (bench, wb) = ("-1.5 0.5 0.25", engine::blocks::BLOCKS.id("workbench"));
-        let (cru, cb) = ("0.25 0.5 -1.5", engine::blocks::BLOCKS.id("crucible"));
+        // a campfire with a crucible in it (ADR 0324)
+        let (cru, cb) = ("0.25 0.5 -1.5", engine::blocks::BLOCKS.id("campfire"));
         let g = engine::items::CRAFT_AT;
-        let ring: String = [0, 1, 2, 3, 5, 6, 7, 8].iter().map(|k| format!("move 1 {} 1; ", g + k)).collect();
         let script = format!(
             "wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; say /place copper {} {} {} {}; \
-             say /give oak_log 4; say /give clay 10; say /give copper_gravel 4; say /give stick 1; say /give flint 2; wait 0.5; \
+             say /give oak_log 4; say /give campfire 1; say /give malachite_rubble 2; say /give stick 1; say /give flint 2; wait 0.5; \
              move 4 {g} 1; move 4 {} 1; move 0 {} 1; move 0 {} 1; wait 0.5; craft; wait 0.5; place {bench} {wb}; wait 0.5; use {bench}; wait 0.3; \
-             {ring}wait 0.5; craft; wait 0.5; place {cru} {cb}; wait 0.5; block {cru}; \
-             move 1 {g} 1; move 1 {} 1; wait 0.5; craft; wait 0.5; slots; \
-             use {cru}; wait 0.3; put 2 {cru} 0 4; put 0 {cru} 1 2; put 1 {cru} 2 1; cast {cru} cast pick head; say /give bow_drill 1; say /give tinder 1; wait 0.5; hold 0; strike {cru}; wait 0.3; drop 0 1; wait 28; furnace; \
+             place {cru} {cb}; wait 0.5; block {cru}; \
+             say /give crucible 1; say /give pick_head_mould 1; wait 0.5; slots; \
+             use {cru}; wait 0.3; put 1 {cru} 5 1; put 2 {cru} 0 2; put 0 {cru} 1 2; put 4 {cru} 2 1; say /give bow_drill 1; say /give tinder 1; wait 0.5; hold 0; strike {cru}; wait 0.3; drop 0 1; wait 40; furnace; \
              take {cru} 3 5 2; wait 0.3; put 5 {cru} 0 2; wait 6; furnace; take {cru} 3 6 1; wait 0.3; \
              move 6 {g} 1; move 3 {} 1; wait 0.5; craft; wait 0.5; slots; hold 0; dig {d}; wait 0.5; slots; block {d}",
-            at.face, at.pos.x, at.pos.y, at.pos.z, g + 1, g + 3, g + 4, g + 1, g + 3
+            at.face, at.pos.x, at.pos.y, at.pos.z, g + 1, g + 3, g + 4, g + 3
         );
         let mut out = Vec::new();
         bot.run(parse_script(&script).unwrap(), None, |l| out.push(l));
@@ -1075,18 +1074,16 @@ mod tests {
         let furnace: Vec<&String> = out.iter().filter(|l| l.contains("\"furnace\"")).collect();
         let blocks: Vec<&String> = out.iter().filter(|l| l.contains("\"material\"")).collect();
         let uses = ITEMS.get(ITEMS.named("copper pick").unwrap()).unwrap().tool.as_ref().unwrap().uses;
-        assert!(blocks[0].contains(&format!("\"material\":{cb}")), "the crucible placed: {out:?}");
-        assert!(slots[0].contains("\"clay mould\",1") && !slots[0].contains("\"clay\""), "{out:?}");
-        assert!(furnace[0].contains("[3,\"copper ingot\",2]") && !furnace[0].contains("gravel") && furnace[0].contains("\"burning\":true"), "{out:?}");
-        assert!(furnace[1].contains("[3,\"copper pick head\",1]") && furnace[1].contains("[2,\"clay mould\",1]"), "{out:?}");
+        assert!(blocks[0].contains(&format!("\"material\":{cb}")), "the campfire placed: {out:?}");
+        assert!(slots[0].contains("\"pick head mould\",1") && slots[0].contains("\"crucible\",1"), "{out:?}");
+        assert!(furnace[0].contains("[3,\"copper ingot\",2]") && !furnace[0].contains("malachite") && furnace[0].contains("\"burning\":true"), "{out:?}");
+        assert!(furnace[1].contains("[3,\"copper pick head\",1]") && furnace[1].contains("[2,\"pick head mould\",1]"), "{out:?}");
         assert!(slots[1].contains(&format!("\"copper pick\",1,{uses}]")) && !slots[1].contains("head"), "{out:?}");
         assert!(slots[2].contains(&format!("\"copper pick\",1,{}]", uses - 1)), "{out:?} ({} refused)", bot.refused);
         assert!(blocks[1].contains("\"material\":0"), "{out:?}");
-        assert!(parse("cast 1 0 0 cast pick head").unwrap() == Some(Cmd::Cast(DVec3::new(1.0, 0.0, 0.0), Some("cast pick head".into()))));
-        assert!(parse("cast 1 0 0").unwrap() == Some(Cmd::Cast(DVec3::X, None)));
     }
 
-    /// Draft ADR tin-and-bronze: a bot puts copper ingots into a crucible's second input (slot 4) and tin into
+    /// Draft ADR tin-and-bronze: a bot puts copper ingots into the second input (slot 4) of a campfire with a crucible (ADR 0324) and tin into
     /// the first, and the furnace it reports has melted them into bronze.
     #[test]
     fn a_survival_bot_alloys_bronze_through_the_second_input() {
@@ -1099,9 +1096,9 @@ mod tests {
         let h = w.bodies[0].height(DVec3::Y);
         let (d, at) = ("1.0 -0.5 0.25", w.block_at(DVec3::new(1.25, h - 0.5, 0.5)));
         let script = format!(
-            "wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; say /place crucible {} {} {} {}; \
-             say /give copper_ingot 3; say /give tin_ingot 1; say /give oak_log 1; wait 0.5; \
-             use {d}; wait 0.3; put 0 {d} 4 3; put 1 {d} 0 1; put 2 {d} 1 1; say /give bow_drill 1; say /give tinder 1; wait 0.5; hold 0; strike {d}; wait 26; furnace",
+            "wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; say /place campfire {} {} {} {}; \
+             say /give copper_ingot 3; say /give tin_ingot 1; say /give oak_log 1; say /give crucible 1; wait 0.5; \
+             use {d}; wait 0.3; put 3 {d} 5 1; put 0 {d} 4 3; put 1 {d} 0 1; put 2 {d} 1 1; say /give bow_drill 1; say /give tinder 1; wait 0.5; hold 0; strike {d}; wait 36; furnace",
             at.face, at.pos.x, at.pos.y, at.pos.z
         );
         let mut out = Vec::new();
@@ -1110,7 +1107,7 @@ mod tests {
         assert!(f.contains("[3,\"bronze ingot\",4]") && !f.contains("tin") && !f.contains("copper"), "{out:?}");
     }
 
-    /// Prospecting by script (ADR 0138): a survival bot given a hand axe strikes granite
+    /// Prospecting by script (ADR 0138): a survival bot given a flint pick strikes granite
     /// beside its feet and prints the answer as one JSON line (no ore on the noise land: the rock rings empty); a
     /// strike sooner than a second after is not answered, and each answered one costs the axe a use.
     #[test]
@@ -1124,13 +1121,13 @@ mod tests {
         let h = w.bodies[0].height(DVec3::Y);
         let (d, at) = ("1.0 -0.5 0.25", w.block_at(DVec3::new(1.25, h - 0.5, 0.5)));
         let mut out = Vec::new();
-        let script = format!("wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; say /place granite {} {} {} {}; say /give hand_axe 1; hold 0; wait 0.5; prospect {d}; strike {d}; wait 1.1; prospect {d}; wait 0.5; slots", at.face, at.pos.x, at.pos.y, at.pos.z);
+        let script = format!("wait 0.5; say /playmode survival; spawn 0.25 {h} 0.25; wait 0.5; say /place granite {} {} {} {}; say /give flint_pick 1; hold 0; wait 0.5; prospect {d}; strike {d}; wait 1.1; prospect {d}; wait 0.5; slots", at.face, at.pos.x, at.pos.y, at.pos.z);
         bot.run(parse_script(&script).unwrap(), None, |l| out.push(l));
         let heard: Vec<&String> = out.iter().filter(|l| l.contains("\"prospect\"")).collect();
         assert_eq!(heard.len(), 2, "{out:?}");
         assert!(heard.iter().all(|l| l.contains("\"prospect\":[]")), "{out:?}");
-        let uses = ITEMS.get(ITEMS.named("hand axe").unwrap()).unwrap().tool.as_ref().unwrap().uses;
-        assert!(out.last().unwrap().contains(&format!("[0,\"hand axe\",1,{}]", uses - 2)), "{out:?}");
+        let uses = ITEMS.get(ITEMS.named("flint pick").unwrap()).unwrap().tool.as_ref().unwrap().uses;
+        assert!(out.last().unwrap().contains(&format!("[0,\"flint pick\",1,{}]", uses - 2)), "{out:?}");
     }
 
     /// Following the bearing (ADR 0242): a lead lump lies 20 m east of the spawn and 5 m down; a bot with a

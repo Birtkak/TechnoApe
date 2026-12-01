@@ -441,7 +441,7 @@ fn survival_digs_into_the_inventory_and_pays_for_what_it_places() {
         assert!(brush.cells().all(|b| s.world.block(b) == left));
     }
     assert_eq!((items::count(&s.clients[0].slots, stone), items::count(&s.clients[0].slots, rubble)), (0, 8));
-    assert!(s.item_ledger().is_empty() && s.piles.is_empty(), "into the slots, not a pile");
+    assert!(s.item_ledger().is_empty() && lying(&s).is_empty(), "into the slots, not a pile");
     s.clients[0].slots = items::ape();
     s.item_made.clear();
     l.send(ToServer::Chat("/give stone 8".into()));
@@ -502,8 +502,7 @@ fn a_torch_needs_a_floor_or_a_wall_and_drops_when_it_goes() {
     // the dig is the player's event, the torch's drop the world's (ADR 0149)
     let by = Some(s.clients[0].player.id);
     assert_eq!(events(&got), vec![Event::Edit { at: at(3, 3), was: stone, now: AIR, by }, Event::Edit { at: wall, was: torch, now: AIR, by: None }]);
-    let pile = got.iter().rev().find_map(|m| if let ToClient::Piles(v) = m { v.iter().find(|p| p.1.iter().flatten().any(|st| st.item == torch)).map(|p| p.1.clone()) } else { None });
-    assert_eq!(pile, Some(vec![Some(Stack::new(torch, 1)), None, None, None]), "one torch lies");
+    assert_eq!(loose_in(&got), vec![Stack::new(torch, 1)], "one torch lies");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
@@ -536,7 +535,7 @@ fn a_torch_is_knocked_off_by_sand_and_water_and_taken_by_hand() {
         s.tick();
     }
     assert_eq!(s.world.block(at(2, 1)), sand);
-    let lying = |s: &Server| s.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|st| st.item == torch).map(|st| st.n as u32).sum::<u32>();
+    let lying = |s: &Server| lying(&s).iter().flatten().filter(|st| st.item == torch).map(|st| st.n as u32).sum::<u32>();
     assert_eq!(lying(&s), 1, "the knocked-off torch lies");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
     // a survival click on the second takes it at once (no time held), as one torch
@@ -622,9 +621,14 @@ fn over_dirt(s: &mut Server, l: &Link<ToServer, ToClient>) -> Block {
     cell
 }
 
-/// The piles of `got`'s last `Piles` that names `b`: what it held then.
-fn pile_in(got: &[ToClient], b: Block) -> Option<Vec<Slot>> {
-    got.iter().rev().find_map(|m| if let ToClient::Piles(v) = m { v.iter().find(|p| p.0 == b).map(|p| p.1.clone()) } else { None })
+/// The loose stacks `got`'s `Rigid` messages made (ADR 0341), in order.
+fn loose_in(got: &[ToClient]) -> Vec<Stack> {
+    got.iter().flat_map(|m| if let ToClient::Rigid { loose, .. } = m { loose.iter().map(|(_, l)| l.stack).collect() } else { Vec::new() }).collect()
+}
+
+/// Every loose stack lying in `s` (ADR 0341): its body's id, the cell its centre is in, its stack.
+fn loose_at(s: &Server) -> Vec<(u32, Block, Stack)> {
+    s.world.rigid.list.iter().filter_map(|b| Some((b.id, s.world.block_at(b.pos), b.loose?.stack))).collect()
 }
 
 /// A survival player (ADR 0047, 0074): dirt dug falls to the ground as a pile where it was, and walking over
@@ -647,20 +651,24 @@ fn a_dug_block_falls_as_a_pile_and_walking_over_it_picks_it_up() {
     let got = drain(l);
     let d = BLOCKS.id("dirt");
     assert!(got.contains(&ToClient::Done { seq: 1, ok: true }), "{got:?}");
-    assert_eq!(pile_in(&got, dirt), Some(vec![Some(Stack::new(d, 1)), None, None, None]), "the pile lies where the block was");
-    assert_eq!((items::count(&s.clients[0].slots, d), s.item_ledger()), (0, vec![]), "2 m up: not picked up yet");
+    assert_eq!(loose_in(&got), vec![Stack::new(d, 1)], "the dirt is let go as a loose stack");
+    wait(&mut s, 1.0);
+    assert_eq!(loose_at(&s).iter().map(|l| (l.1, l.2)).collect::<Vec<_>>(), vec![(dirt, Stack::new(d, 1))], "it lies where the block was");
+    assert_eq!((items::count(&s.clients[0].slots, d), s.item_ledger()), (0, vec![]), "2 m down: not picked up yet");
     // the floor under it dug (creative, so no second pile): it falls a block
     l.send(ToServer::Creative(true));
     l.send(ToServer::Edit { seq: 2, shape: Shape::one(below), material: AIR });
-    s.tick();
-    let got = drain(l);
-    assert_eq!((pile_in(&got, dirt), pile_in(&got, below)), (Some(vec![]), Some(vec![Some(Stack::new(d, 1)), None, None, None])));
+    wait(&mut s, 2.0);
+    let id = loose_at(&s)[0].0;
+    assert_eq!(loose_at(&s), vec![(id, below, Stack::new(d, 1))], "it fell a block");
+    drain(l);
     // the player comes down onto it: taken
     l.send(ToServer::Move { pos: s.world.block_centre(below).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
     let got = drain(l);
-    assert_eq!((invs(&got).last().cloned(), pile_in(&got, below)), (Some(vec![(d, 1)]), Some(vec![])), "{got:?}");
-    assert!(s.piles.is_empty() && s.item_ledger().is_empty());
+    let gone = got.iter().any(|m| matches!(m, ToClient::Rigid { gone, .. } if gone.contains(&id)));
+    assert_eq!((invs(&got).last().cloned(), gone), (Some(vec![(d, 1)]), true), "{got:?}");
+    assert!(lying(&s).is_empty() && s.item_ledger().is_empty());
 }
 
 /// The move message (ADR 0074): within the slots, onto the ground ahead and back, refused for creative's grid in
@@ -689,20 +697,22 @@ fn moves_follow_the_rule_and_a_refused_one_changes_nothing() {
     l.send(mv(5, (Holder::Ape, 0), (Holder::Ground, 0), 10));
     s.tick();
     assert_eq!(items::count(&s.clients[0].slots, stone), 60);
-    let (k, p) = s.piles.iter().next().map(|(k, p)| (*k, p.clone())).expect("a pile");
-    let at = s.world.block_centre(unkey(k));
-    assert!((at.distance(pole) - 2.0).abs() < 2.0 && p.slots[0] == Some(Stack::new(stone, 10)), "{at} from {pole}");
+    // (only the bodies stepped: the throw's wait does not pass)
+    settle(&mut s, 2.0);
+    let lie = loose_at(&s);
+    let at = s.world.rigid.get(lie[0].0).unwrap().pos;
+    assert!(lie.len() == 1 && (1.0..5.0).contains(&at.distance(pole)) && lie[0].2 == Stack::new(stone, 10), "{at} from {pole}");
     assert!(s.item_ledger().is_empty());
-    // out of reach of a pile 4 m off: refused
+    // a loose stack is no holder (ADR 0341): a move out of its cell from 6 m off is refused
     l.send(ToServer::Move { pos: (at + (at - s.world.bodies[0].centre).normalize() * 6.0).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
-    l.send(mv(6, (Holder::Pile(unkey(k)), 0), (Holder::Ape, 8), 10));
+    l.send(mv(6, (Holder::Pile(lie[0].1), 0), (Holder::Ape, 8), 10));
     s.tick();
     assert!(drain(l).contains(&ToClient::Done { seq: 6, ok: false }));
     l.send(ToServer::Move { pos: at.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
     assert_eq!(items::count(&s.clients[0].slots, stone), 60, "its own throw waits");
     wait(&mut s, 2.0);
-    assert_eq!((items::count(&s.clients[0].slots, stone), s.piles.len()), (70, 0));
+    assert_eq!((items::count(&s.clients[0].slots, stone), lying(&s).len()), (70, 0));
     // a basket worn opens nine slots; off again while they hold things: refused
     l.send(ToServer::Chat("/give basket".into()));
     s.tick();
@@ -740,9 +750,9 @@ fn a_held_thing_is_put_down_as_a_pile() {
     s.tick();
     assert!(drain(l).contains(&ToClient::Done { seq: 1, ok: true }));
     assert_eq!(items::count(&s.clients[0].slots, rock), 1);
-    let (pk, p) = s.piles.iter().next().map(|(k, p)| (*k, p.clone())).expect("a pile");
-    assert_eq!(p.slots[0], Some(Stack::new(rock, 1)));
-    assert!(s.world.block_centre(unkey(pk)).distance(feet) < 2.0, "where it was put");
+    let lie = loose_at(&s);
+    assert_eq!(lie.iter().map(|l| l.2).collect::<Vec<_>>(), vec![Stack::new(rock, 1)]);
+    assert!(s.world.rigid.get(lie[0].0).unwrap().pos.distance(feet) < 2.0, "where it was put");
     wait(&mut s, 3.0);
     assert_eq!(items::count(&s.clients[0].slots, rock), 1, "not taken back while standing at it");
     // too far, or into a solid cell: refused
@@ -758,7 +768,7 @@ fn a_held_thing_is_put_down_as_a_pile() {
     s.tick();
     l.send(ToServer::Move { pos: feet.to_array(), fwd: t.as_vec3().to_array(), pitch: 0.0 });
     wait(&mut s, 0.5);
-    assert_eq!((items::count(&s.clients[0].slots, rock), s.piles.len()), (2, 0));
+    assert_eq!((items::count(&s.clients[0].slots, rock), lying(&s).len()), (2, 0));
     assert!(s.item_ledger().is_empty());
 }
 
@@ -797,7 +807,8 @@ fn an_unnamed_leaver_leaves_its_things_lying() {
     s.tick();
     drop(links);
     s.tick();
-    assert!(s.clients.is_empty() && s.piles.len() == 1 && s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    assert!(s.clients.is_empty() && s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    assert_eq!(counted(lying(&s).iter()), [(BLOCKS.id("dirt"), 20)].into());
 }
 
 /// A save keeps the piles and the slots, and one from before slots puts what did not fit at its feet.
@@ -826,13 +837,13 @@ fn piles_and_slots_are_saved_and_old_counts_overflow_to_the_feet() {
     l.send(ToServer::Items { seq: 1, from: (Holder::Ape, 0), to: (Holder::Ground, 0), n: 5 });
     s.tick();
     let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
-    assert_eq!((back.snapshot(), back.piles.len()), (s.snapshot(), 1));
+    assert_eq!((back.snapshot(), loose_at(&back).len()), (s.snapshot(), 1));
     let mut old = s.snapshot();
     old.players[0].slots = items::from_counts(&[(BLOCKS.id("snow"), 64 * 27 + 1)]);
     let back = Server::from_save(old, channel().1);
     // (the hotbar and the ape's own two rows, ADR 0288)
     assert_eq!(held(&back.absent["ape"].slots), vec![(BLOCKS.id("snow"), 64 * 27)]);
-    assert_eq!(back.piles.len(), 2, "the throw's and the overflow's");
+    assert_eq!(loose_at(&back).len(), 2, "the throw's and the overflow's");
     assert!(back.item_ledger().is_empty());
     // exactly 37 stacks, as many as the ape has slots, and a stack over its size (a smaller `stack` in
     // data/items.toml): re-packed all the same, nothing stuck in rows no pack opens, nothing lost
@@ -843,7 +854,7 @@ fn piles_and_slots_are_saved_and_old_counts_overflow_to_the_feet() {
     assert!(items::ape_fits(&back.absent["ape"].slots));
     assert_eq!(held(&back.absent["ape"].slots), vec![(BLOCKS.id("snow"), 64 * 27)]);
     assert!(back.item_ledger().is_empty());
-    let n: u32 = back.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|s| s.item == BLOCKS.id("snow")).map(|s| s.n as u32).sum();
+    let n: u32 = lying(&back).iter().flatten().filter(|s| s.item == BLOCKS.id("snow")).map(|s| s.n as u32).sum();
     assert_eq!(n, 64 * 36 + 100 - 64 * 27, "the rest at its feet");
 }
 
@@ -873,7 +884,7 @@ fn a_survival_dig_takes_its_time_and_stone_by_hand_gives_nothing() {
     s.tick();
     let got = drain(l);
     assert!(got.contains(&ToClient::Done { seq: 3, ok: true }), "{got:?}");
-    assert!(pile_in(&got, dirt).is_some_and(|p| p[0] == Some(Stack::new(BLOCKS.id("dirt"), 1))), "{got:?}");
+    assert_eq!(loose_in(&got), vec![Stack::new(BLOCKS.id("dirt"), 1)], "{got:?}");
     assert!(drain(&links[1]).contains(&ToClient::Digging { id, at: None }), "the cracks end with the dig");
     // stone by hand: slow, and it leaves rubble, not a pile (ADR 0093)
     let stone = Block { pos: dirt.pos - glam::IVec3::Z, ..dirt };
@@ -888,13 +899,44 @@ fn a_survival_dig_takes_its_time_and_stone_by_hand_gives_nothing() {
     let got = drain(l);
     assert!(got.contains(&ToClient::Done { seq: 4, ok: true }) && s.world.block(stone) == BLOCKS.id("stone rubble"), "{got:?}");
     assert_eq!(items::count(&s.clients[0].slots, BLOCKS.id("stone")), 0);
-    assert!(pile_in(&got, stone).is_none());
+    assert!(loose_in(&got).is_empty());
     // creative does not wait
     l.send(ToServer::Creative(true));
     let below = Block { pos: stone.pos - glam::IVec3::Z, ..stone };
     l.send(ToServer::Edit { seq: 5, shape: Shape::one(below), material: AIR });
     s.tick();
     assert!(drain(l).contains(&ToClient::Done { seq: 5, ok: true }));
+}
+
+/// bugs/2026-11-30_20-32-19: coal dug in survival gives coal lumps, the fuel, and leaves no rubble; the coal rubble
+/// in worlds from before gives them too. The items' ledger stays even.
+#[test]
+fn coal_dug_gives_coal_lumps_not_rubble() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let dirt = over_dirt(&mut s, l);
+    s.world.set_block(dirt, AIR);
+    let lump = ITEMS.named("coal lump").unwrap();
+    let lumps = |s: &Server| lying(&s).iter().flatten().filter(|x| x.item == lump).map(|x| x.n as u32).sum::<u32>() + items::count(&s.clients[0].slots, lump);
+    let mut seq = 0;
+    for (k, block) in ["coal", "coal rubble"].into_iter().enumerate() {
+        let cell = Block { pos: dirt.pos - glam::IVec3::Z * (k as i32 + 1), ..dirt };
+        s.world.set_block(cell, BLOCKS.id(block));
+        let one = Shape::one(cell);
+        l.send(ToServer::Dig(Some(one)));
+        s.tick();
+        let t = edit::dig_time(&s.world, &one);
+        wait(&mut s, t * 1.05);
+        seq += 1;
+        l.send(ToServer::Edit { seq, shape: one, material: AIR });
+        s.tick();
+        let got = drain(l);
+        assert!(got.contains(&ToClient::Done { seq, ok: true }), "{block}: {got:?}");
+        assert_eq!(s.world.block(cell), AIR, "{block} leaves no rubble");
+        assert_eq!(lumps(&s), 2 * (k as u32 + 1), "{block} gives two lumps");
+        assert_eq!(items::count(&s.clients[0].slots, BLOCKS.id("coal rubble")), 0);
+    }
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
 /// Mining (ADR 0093, mining.md 4): granite dug in survival leaves granite rubble in its cell, which falls
@@ -931,7 +973,7 @@ fn generated_gravel_holds_flint_and_gravel_put_back_none() {
     let share = with.len() as f64 / cells.len() as f64;
     assert!((0.15..0.35).contains(&share), "{share} of gravel holds flint");
     let without = *cells.iter().find(|c| !with.contains(c)).unwrap();
-    let flints = |s: &Server| s.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|x| x.item == flint).map(|x| x.n as u32).sum::<u32>() + items::count(&s.clients[0].slots, flint);
+    let flints = |s: &Server| lying(&s).iter().flatten().filter(|x| x.item == flint).map(|x| x.n as u32).sum::<u32>() + items::count(&s.clients[0].slots, flint);
     let mut seq = 0;
     let mut dig = |s: &mut Server, cell: Block| {
         let b = &s.world.bodies[0];
@@ -983,14 +1025,14 @@ fn a_survival_dig_leaves_rock_as_rubble_and_digging_that_takes_it() {
     assert!(got.contains(&ToClient::Done { seq: 1, ok: true }), "{got:?}");
     assert!(got.iter().any(|m| matches!(m, ToClient::Edits(v) if v.contains(&(cell, rubble)))), "the digger is told the rubble");
     assert_eq!(items::count(&s.clients[0].slots, granite) + items::count(&s.clients[0].slots, rubble), 0);
-    assert!(s.piles.is_empty());
+    assert!(lying(&s).is_empty());
     wait(&mut s, 1.0);
     assert_eq!((s.world.block(cell), s.world.block(below)), (AIR, rubble), "it fell into the open cell");
     assert!(edit::dig_time(&s.world, &Shape::one(below)) < 1.0, "rubble goes fast by hand");
     let got = dig(&mut s, below, 2);
     assert!(got.contains(&ToClient::Done { seq: 2, ok: true }) && s.world.block(below) == AIR, "{got:?}");
     assert_eq!(items::count(&s.clients[0].slots, rubble), 1);
-    assert!(s.piles.is_empty() && s.item_ledger().is_empty());
+    assert!(lying(&s).is_empty() && s.item_ledger().is_empty());
     // a full pack: the rubble is not dug, it stays a block (nothing lost, no pile; the developer, via the lead)
     let snow = BLOCKS.id("snow");
     let full = s.clients[0].slots.clone();
@@ -1002,7 +1044,7 @@ fn a_survival_dig_leaves_rock_as_rubble_and_digging_that_takes_it() {
     s.world.set_block(below, rubble);
     let got = dig(&mut s, below, 9);
     assert!(got.contains(&ToClient::Done { seq: 9, ok: false }) && s.world.block(below) == rubble, "{got:?}");
-    assert!(s.piles.is_empty() && s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    assert!(lying(&s).is_empty() && s.item_ledger().is_empty(), "{:?}", s.item_ledger());
     s.world.set_block(below, AIR);
     // creative is unchanged: a dig takes the cell away
     l.send(ToServer::Creative(true));
@@ -1013,7 +1055,7 @@ fn a_survival_dig_leaves_rock_as_rubble_and_digging_that_takes_it() {
     assert_eq!(s.world.block(deeper), AIR);
 }
 
-/// Knapping is retired (the hand axe is a recipe): flint struck on hard rock stays flint, however often.
+/// Knapping is retired (the flint pick is a recipe): flint struck on hard rock stays flint, however often.
 #[test]
 fn flint_struck_on_rock_stays_flint() {
     let (mut s, links) = server_with(1);
@@ -1031,18 +1073,18 @@ fn flint_struck_on_rock_stays_flint() {
     assert_eq!(held(&s.clients[0].slots), vec![(flint, 2)]);
 }
 
-/// The tool in hand (ADR 0110): the hand axe digs a pick's block in `hardness / speed`, which bare hands
+/// The tool in hand (ADR 0110): the flint pick digs a pick's block in `hardness / speed`, which bare hands
 /// cannot; it takes a block hands only break (dolomite: no rubble, so it lies as a pile) but not one over its
 /// grade (copper); every dig costs one use, and at the last it is gone with the ledger exact. Creative is as it
 /// was: an instant dig that wears nothing.
 #[test]
-fn the_hand_axe_digs_faster_takes_more_and_wears_out() {
+fn the_flint_pick_digs_faster_takes_more_and_wears_out() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
     let cell = over_dirt(&mut s, l);
-    let axe = ITEMS.named("hand axe").unwrap();
+    let axe = ITEMS.named("flint pick").unwrap();
     let t = ITEMS.get(axe).unwrap().tool.clone().unwrap();
-    l.send(ToServer::Chat("/give hand_axe".into()));
+    l.send(ToServer::Chat("/give flint_pick".into()));
     s.tick();
     let (mut seq, mut seen) = (0, Vec::new());
     let mut dig = |s: &mut Server, b: Block, secs: f32| {
@@ -1077,7 +1119,7 @@ fn the_hand_axe_digs_faster_takes_more_and_wears_out() {
     s.world.set_block(cell, dolomite);
     let n = edit::dig_time_with(&s.world, &one, Some(&t)) * 1.1;
     assert!(dig(&mut s, cell, n));
-    let piled = |s: &Server, m: u16| s.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|x| x.item == m).count();
+    let piled = |s: &Server, m: u16| lying(&s).iter().flatten().filter(|x| x.item == m).count();
     assert_eq!(piled(&s, dolomite), 1, "dolomite lies dug");
     // over its grade: broken, nothing
     let copper = BLOCKS.id("copper");
@@ -1086,18 +1128,18 @@ fn the_hand_axe_digs_faster_takes_more_and_wears_out() {
     assert!(dig(&mut s, cell, n) && s.world.block(cell) == AIR);
     assert_eq!(piled(&s, copper), 0, "copper wants grade 2");
     assert_eq!(used(&s), Some(3));
-    // the last use: gone, leaving nothing, and the ledger knows
+    // the last use: gone, leaving its stick, and the ledger knows
     s.clients[0].slots[0].as_mut().unwrap().payload = t.uses as u64 - 1;
-    s.world.set_block(cell, BLOCKS.id("dirt"));
+    s.world.set_block(cell, BLOCKS.id("stone"));
     let n = edit::dig_time_with(&s.world, &one, Some(&t)) * 1.1;
     assert!(dig(&mut s, cell, n));
-    assert_eq!(s.clients[0].slots[0], None, "worn away");
+    assert_eq!(s.clients[0].slots[0], Some(Stack::new(ITEMS.named("stick").unwrap(), 1)), "worn away to its stick");
     assert!(s.item_ledger().iter().all(|x| x.0 != axe), "{:?}", s.item_ledger());
     // the wear is an event, once, at the last use (ADR 0149: the client's snap plays from it)
     let worn: Vec<&Event> = seen.iter().filter(|e| matches!(e, Event::Worn { .. })).collect();
     assert_eq!(worn, vec![&Event::Worn { item: axe, by: s.clients[0].player.id }]);
     // creative: instant, and its axe wears nothing
-    l.send(ToServer::Chat("/give hand_axe".into()));
+    l.send(ToServer::Chat("/give flint_pick".into()));
     l.send(ToServer::Creative(true));
     s.tick();
     s.world.set_block(cell, granite);
@@ -1115,10 +1157,10 @@ fn a_shape_dug_with_a_tool_costs_a_use_a_cell() {
     let cell = over_dirt(&mut s, l);
     let next = Block { pos: cell.pos + glam::IVec3::X, ..cell };
     s.world.set_block(next, BLOCKS.id("dirt"));
-    l.send(ToServer::Chat("/give hand_axe".into()));
+    l.send(ToServer::Chat("/give flint_shovel".into()));
     s.tick();
     let shape = Shape { min: cell.pos, max: next.pos, ..Shape::one(cell) };
-    let t = ITEMS.get(ITEMS.named("hand axe").unwrap()).unwrap().tool.clone().unwrap();
+    let t = ITEMS.get(ITEMS.named("flint shovel").unwrap()).unwrap().tool.clone().unwrap();
     l.send(ToServer::Dig(Some(shape)));
     s.tick();
     let need = edit::dig_time_with(&s.world, &shape, Some(&t)) * 1.1;
@@ -1135,7 +1177,7 @@ fn a_save_keeps_a_tools_wear() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
     l.send(ToServer::Hello { name: "ape".into() });
-    l.send(ToServer::Chat("/give hand_axe".into()));
+    l.send(ToServer::Chat("/give flint_pick".into()));
     s.tick();
     s.clients[0].slots[0].as_mut().unwrap().payload = 7;
     drop(links);
@@ -1145,7 +1187,7 @@ fn a_save_keeps_a_tools_wear() {
     let back = Server::from_save(Save::read(&path).unwrap(), channel().1);
     std::fs::remove_file(&path).unwrap();
     let st = back.absent["ape"].slots[0].unwrap();
-    assert_eq!((st.item, st.payload, items::left(Some(st))), (ITEMS.named("hand axe").unwrap(), 7, Some(ITEMS.get(st.item).unwrap().tool.as_ref().unwrap().uses - 7)));
+    assert_eq!((st.item, st.payload, items::left(Some(st))), (ITEMS.named("flint pick").unwrap(), 7, Some(ITEMS.get(st.item).unwrap().tool.as_ref().unwrap().uses - 7)));
 }
 
 /// Moves `n` from slot `a` to slot `b` of the ape, as the client sends it, and a tick.
@@ -1256,10 +1298,16 @@ fn a_wooden_door_is_two_high_swings_as_one_and_digs_as_one() {
     l.send(ToServer::Use(low));
     s.tick();
     assert_eq!(s.world.block(high), open_top);
+    // held for its time: open, it digs as the shut door (bugs/2026-11-30_20-26-26)
+    l.send(ToServer::Dig(Some(Shape::one(high))));
+    s.tick();
+    let t = edit::dig_time(&s.world, &Shape::one(high));
+    assert_eq!(t, BLOCKS.get(door).unwrap().hardness);
+    wait(&mut s, t * 1.05);
     l.send(ToServer::Edit { seq: 3, shape: Shape::one(high), material: AIR });
     s.tick();
     assert_eq!((s.world.block(low), s.world.block(high)), (AIR, AIR));
-    let dropped: Vec<(u16, u16)> = s.piles.values().flat_map(|p| p.slots.iter().flatten()).map(|x| (x.item, x.n)).collect();
+    let dropped: Vec<(u16, u16)> = lying(&s).iter().flatten().map(|x| (x.item, x.n)).collect();
     assert_eq!(dropped, vec![(door, 1)], "one door drops");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
     // an open door where the player stands stays open
@@ -1321,7 +1369,7 @@ fn a_bed_is_two_cells_placed_along_the_look_and_dug_as_one() {
     l.send(ToServer::Edit { seq: 2, shape: Shape::one(head), material: AIR });
     s.tick();
     assert_eq!((s.world.block(foot), s.world.block(head)), (AIR, AIR));
-    let dropped: Vec<(u16, u16)> = s.piles.values().flat_map(|p| p.slots.iter().flatten()).map(|x| (x.item, x.n)).collect();
+    let dropped: Vec<(u16, u16)> = lying(&s).iter().flatten().map(|x| (x.item, x.n)).collect();
     assert_eq!(dropped, vec![(bed, 1)], "one bed drops");
     // refused where the head's cell is taken
     s.world.set_block(head, BLOCKS.id("stone"));
@@ -1466,7 +1514,7 @@ fn an_open_door_knocked_off_by_sand_drops_one_door() {
     }
     assert_eq!((s.world.block(at(1)), s.world.block(at(2))), (sand, AIR));
     let door = BLOCKS.id("wooden door");
-    let lying: u32 = s.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|st| st.item == door).map(|st| st.n as u32).sum();
+    let lying: u32 = lying(&s).iter().flatten().filter(|st| st.item == door).map(|st| st.n as u32).sum();
     assert_eq!(lying, 1, "one door knocked off");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
@@ -1589,7 +1637,7 @@ fn the_cells_go_back_on_close_death_and_leaving_and_a_save_keeps_them() {
     }
     l.send(ToServer::Close);
     s.tick();
-    let lying = |s: &Server, m: u16| s.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|x| x.item == m).map(|x| x.n as u32).sum::<u32>();
+    let lying = |s: &Server, m: u16| lying(&s).iter().flatten().filter(|x| x.item == m).map(|x| x.n as u32).sum::<u32>();
     assert_eq!((cell(&s, 3), lying(&s, stick)), (None, 5));
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
     // a death: the cells into the pack at once (the pack lies where it fell after the respawn, ADR 0040)
@@ -1689,7 +1737,7 @@ fn copper_tools_dig_their_kind_take_copper_and_leave_a_stick() {
     s.world.set_block(cell, copper);
     let need = edit::dig_time_with(&s.world, &one, Some(&pick)) * 1.1;
     assert!(dig(&mut s, need));
-    let piled = s.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|x| x.item == copper).count();
+    let piled = lying(&s).iter().flatten().filter(|x| x.item == copper).count();
     assert_eq!(piled, 1, "copper lies dug");
     s.clients[0].slots[0].as_mut().unwrap().payload = pick.uses as u64 - 1;
     s.world.set_block(cell, BLOCKS.id("granite"));
@@ -1983,7 +2031,7 @@ fn a_player_digs_an_ore_body_out_and_its_ledger_reaches_zero() {
     assert_eq!((s.world.ore_left.clone(), s.ore_ledger()), (Some(vec![0]), vec![]), "dug out");
 }
 
-/// Prospecting (ADR 0138): the hand axe struck on rock over a lead lump 3.5 m down
+/// Prospecting (ADR 0138): the flint pick struck on rock over a lead lump 3.5 m down
 /// answers that player "lead: strong" and costs a use; a strike sooner than a second after is not answered and
 /// costs nothing; soil and creative answer nothing; a body the ledger has dug out leaves the rock ringing empty.
 #[test]
@@ -2005,11 +2053,11 @@ fn a_prospecting_strike_hears_the_ore_below_and_costs_a_use() {
     l.send(ToServer::Move { pos: (ground + (ground - s.world.bodies[0].centre).normalize()).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     let cell = Block { pos: top.pos - glam::IVec3::Z, ..top };
     s.world.set_block(cell, BLOCKS.id("granite"));
-    l.send(ToServer::Chat("/give hand_axe 1".into()));
+    l.send(ToServer::Chat("/give flint_pick 1".into()));
     l.send(ToServer::Hand(0));
     s.tick();
     drain(&l);
-    let axe = ITEMS.named("hand axe").unwrap();
+    let axe = ITEMS.named("flint pick").unwrap();
     let uses = ITEMS.get(axe).unwrap().tool.as_ref().unwrap().uses;
     let strike = |s: &mut Server| {
         l.send(ToServer::Strike(cell));
@@ -2079,6 +2127,50 @@ fn an_ore_sample_is_taken_once_and_the_ore_ledger_holds() {
     assert!(s.ore_ledger().is_empty() && s.item_ledger().is_empty(), "{:?} {:?}", s.ore_ledger(), s.item_ledger());
 }
 
+/// Fallen leaves are broken by hand (the developer, 2026-12-01): a take removes them for the year, saved as taken
+/// as a pick-up is, and gives nothing.
+#[test]
+fn fallen_leaves_break_and_give_nothing() {
+    use engine::clutter::{pickup_at, CLUTTER};
+    let (tx, rx) = channel();
+    let mut s = Server::baked(1536, 32, 7, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    drain(&l);
+    let leaves = CLUTTER.iter().position(|r| r.name == "fallen leaves").unwrap();
+    let year = s.world.sky.year;
+    let found = {
+        let b = &s.world.bodies[0];
+        let (f, si, sj) = b.locate(b.spawn);
+        let (f, si, sj) = (f as u8, si as i32, sj as i32);
+        (-200..=200).flat_map(|a| (-200..=200).map(move |c| (si + a, sj + c))).find_map(|(i, j)| {
+            let tile = b.tile(f, 0, i.div_euclid(engine::world::CS), j.div_euclid(engine::world::CS));
+            let (z, _, _) = engine::clutter::ground(b, &tile, f, i, j)?;
+            let at = Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z) };
+            // an autumn time of this column's hemisphere
+            let t = (0..8).map(|k| (k as f64 + 0.5) * year / 8.0).find(|&t| engine::clutter::season(b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5), t, year) == 2)?;
+            pickup_at(&s.world, at, t).filter(|th| th.row == leaves).map(|_| (at, t))
+        })
+    };
+    let (at, t) = found.expect("fallen leaves near the spawn in autumn");
+    s.world.time = t;
+    let b = &s.world.bodies[0];
+    let up = b.dir(at.face as usize, at.pos.x as f64 + 0.5, at.pos.y as f64 + 0.5);
+    let pos = b.centre + up * (b.layer_r(at.pos.z as f64) + 0.5) + up.any_orthonormal_vector() * 1.5;
+    l.send(ToServer::Move { pos: pos.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let before = s.clients[0].slots.clone();
+    l.send(ToServer::Take { seq: 1, at });
+    l.send(ToServer::Take { seq: 2, at });
+    s.tick();
+    let got = drain(&l);
+    assert!(got.contains(&ToClient::Done { seq: 1, ok: true }) && got.contains(&ToClient::Done { seq: 2, ok: false }), "broken once: {got:?}");
+    assert_eq!(s.clients[0].slots, before, "fallen leaves give nothing");
+    assert!(s.taken.contains_key(&key(at)), "saved as taken");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
 /// Things on the ground aimed at by their own faces (ADR 0144): a take aimed past a pick-up, at the
 /// ground beside it, names a cell where nothing lies and the server refuses it; one aimed at it takes it.
 #[test]
@@ -2102,7 +2194,7 @@ fn a_take_aimed_at_a_thing_takes_it_and_one_aimed_past_it_does_not() {
         let tile = b.tile(f, 0, i.div_euclid(engine::world::CS), j.div_euclid(engine::world::CS));
         let Some((z, _, _)) = engine::clutter::ground(b, &tile, f, i, j) else { continue };
         let at = Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z) };
-        let Some(th) = pickup_at(w, at, 0.0) else { continue };
+        let Some(th) = pickup_at(w, at, 0.0).filter(|th| CLUTTER[th.row].gives.is_some()) else { continue };
         let up = b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5);
         let eye = w.block_centre(at) + up * 1.8 + up.any_orthonormal_vector() * 0.3;
         let mid = engine::clutter::thing_faces(w, &still, at, &th).iter().flatten().sum::<DVec3>() / (engine::clutter::thing_faces(w, &still, at, &th).len() * 3) as f64;
@@ -2167,7 +2259,7 @@ fn columns_near_spawn(s: &Server, r: i32) -> Vec<Col0> {
                 return None;
             }
             let wet = b.water_at(f, i, j).is_some_and(|w| z as f64 <= w.0);
-            let any = !wet && (0..4).any(|k| pick(b, seed, f, i, j, biome, top, k, 1.0, &tile.trees).is_some_and(|t| CLUTTER[t.row].kind == Kind::Pickup));
+            let any = !wet && (0..4).any(|k| pick(b, seed, f, i, j, biome, top, k, &tile.trees).is_some_and(|t| CLUTTER[t.row].kind == Kind::Pickup));
             let up = b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5);
             let plant = plant(seed, f, i, j, biome, top, engine::clutter::part(up, 0.0, b.year) / 2, VEGETATION[2], &tile.trees).filter(|g| !wet || CLUTTER[g.row].wades);
             Some(Col0 { at, now: pickup_at(w, at, 0.0), any, plant })
@@ -2420,6 +2512,79 @@ fn the_bucket_carries_water_and_none_is_lost() {
     assert!(drain(l).contains(&ToClient::Done { seq: 5, ok: false }));
     // settled level with the sea again: forgotten, what it brought booked to the sea
     assert_eq!((s.world.water.stored(), s.world.water.sea_extra), (0, U));
+}
+
+/// Thin water is scooped too (bugs/2026-11-30_18-39-32 "I cant pick up smaller bits of water"): a film a few
+/// centimetres deep in a pit fills the bucket part way, a bucket part full takes more until it holds a block (a bucket
+/// is a cubic metre, 1000 mB), and a full one takes no more. No unit appears or vanishes.
+#[test]
+fn a_bucket_takes_thin_water_and_tops_up_to_a_block() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let b = s.world.bodies.clone();
+    let b = &b[0];
+    let sea = b.radius - engine::world::SEA_DEPTH;
+    let dry = (0..4000)
+        .map(|k| {
+            let z = 1.0 - 2.0 * (k as f64 + 0.5) / 4000.0;
+            let t = k as f64 * 2.4;
+            DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
+        })
+        .find(|&d| b.height(d) > sea + 3.0)
+        .unwrap();
+    let top = s.world.air_over_ground(0, dry);
+    // two pits a block deep and a column wide, apart
+    let pits: Vec<Block> = [0, 3].into_iter().map(|i| Block { pos: top.pos + glam::IVec3::new(i, 0, -1), ..top }).collect();
+    for &p in &pits {
+        s.world.set_block(p, 0);
+        s.world.regap(p);
+    }
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Move { pos: s.world.block_centre(top).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    empty_hands(&mut s, 0);
+    l.send(ToServer::Chat("/give bucket 1".into()));
+    s.tick();
+    // a film in each pit: an eighth of a block, and three quarters
+    let made = U / 8 + 3 * U / 4;
+    {
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        assert!(water.pour(&g, World::col(pits[0]), pits[0].pos.z, U / 8));
+        assert!(water.pour(&g, World::col(pits[1]), pits[1].pos.z, 3 * U / 4));
+    }
+    s.made += made;
+    for _ in 0..20 {
+        s.tick();
+    }
+    let payload = |s: &Server| s.clients[0].slots[s.clients[0].hand as usize].map(|st| (st.item, st.payload));
+    let full = ITEMS.named("water bucket").unwrap();
+    l.send(ToServer::Bucket { seq: 1, at: pits[0], fill: true });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 1, ok: true }), "the film is scooped");
+    assert_eq!(payload(&s), Some((full, (U / 8) as u64)));
+    l.send(ToServer::Bucket { seq: 2, at: pits[1], fill: true });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 2, ok: true }), "a bucket part full takes more");
+    assert_eq!(payload(&s), Some((full, made as u64)));
+    assert_eq!(s.water_ledger(), 0);
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    // a full bucket /give made holds none: it scoops as an empty one would, and no bucket appears or vanishes
+    // (the review: it was booked as an empty one used up)
+    empty_hands(&mut s, 0);
+    l.send(ToServer::Chat("/give water bucket 1".into()));
+    s.tick();
+    {
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        assert!(water.pour(&g, World::col(pits[0]), pits[0].pos.z, U / 4));
+    }
+    s.made += U / 4;
+    l.send(ToServer::Bucket { seq: 3, at: pits[0], fill: true });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 3, ok: true }));
+    assert_eq!(payload(&s), Some((full, (U / 4) as u64)));
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
 /// Real buckets (ADR 0217, bug 2026-11-25_20-17-58): a copper bucket in hand takes a block of water
@@ -2688,6 +2853,7 @@ fn oil_on_water_reaches_the_client_and_lava_into_it_makes_basalt_and_steam() {
     }
     let boiled = s.world.water.vapour.get(&engine::fluids::WATER).copied().unwrap_or(0);
     assert!(boiled > 0 && events.iter().any(|e| matches!(e, engine::events::Event::Boil { .. })), "steam: {boiled} units, the client told");
+    assert!(s.gas.made[engine::gas::H2O] > 0, "the steam into the near gas (ADR 0332)");
     assert!(events.iter().any(|e| matches!(e, engine::events::Event::Edit { now, .. } if *now == basalt)), "basalt through the edits");
     assert_eq!(s.water_ledger(), 0, "water's ledger, its steam counted");
     assert_eq!(s.world.water.counted_of(lava) + s.world.water.froze.get(&lava).copied().unwrap_or(0), U, "lava's");
@@ -3160,9 +3326,11 @@ fn a_death_on_the_giant_leaves_its_pile_on_the_cloud_tops_and_no_water_is_poured
     assert!(s.clients[0].vitals.dead.is_some(), "dead");
     l.send(ToServer::Respawn);
     s.tick();
-    let pile = s.piles.keys().copied().find(|k| k.0 == 3).expect("a pile on the giant");
+    // (its loose stacks given time to come to rest, ADR 0341)
+    wait(&mut s, 3.0);
+    let at = s.world.rigid.list.iter().find(|b| b.loose.is_some() && s.world.block_at(b.pos).body == 3).expect("a pile on the giant").pos;
     // within a pick-up of a player standing on the cloud tops over it
-    let (j, at) = (&s.world.bodies[3], s.world.block_centre(unkey(pile)));
+    let j = &s.world.bodies[3];
     let tops = j.centre + (at - j.centre).normalize() * j.radius;
     assert!(at.distance(tops) < 1.0 && at.distance(tops) < PICK, "the pile lies at the cloud tops: {} m from them", at.distance(tops));
     // the bucket: a creative pour at the feet is refused, no water is made
@@ -3866,7 +4034,7 @@ fn death_stops_the_player_tells_everyone_and_lasts_until_a_respawn() {
     c.send(ToServer::Respawn);
     back.tick();
     let me = &back.clients[0];
-    assert!(held(&me.slots).is_empty() && back.piles.values().any(|p| p.slots[0] == dirt), "{:?}", held(&me.slots));
+    assert!(held(&me.slots).is_empty() && lying(&back) == vec![dirt], "{:?}", held(&me.slots));
     assert!(me.phys.pos.distance(back.world.bodies[0].spawn_point()) < 1.0);
     assert_eq!(me.vitals, Vitals::default());
     let got = drain(&c);
@@ -3949,7 +4117,7 @@ fn a_deer_leaves_a_hide_and_clothes_go_on_their_part() {
     let deer = s.herds.add(&s.world, "deer", (d + fwd * 2.0 / s.world.bodies[0].radius).normalize(), DVec3::X, s.herds.clock).unwrap();
     let meat_n = s.herds.kinds[s.herds.find(deer).unwrap().kind as usize].meat as u16;
     let hand = s.clients[0].hand as usize;
-    let axe = ITEMS.named("hand axe").unwrap();
+    let axe = ITEMS.named("flint pick").unwrap();
     // (wounded to one point short of death: the blow that kills is the one looked at)
     let health = s.herds.kinds[s.herds.find(deer).unwrap().kind as usize].health;
     s.herds.wounds.insert(deer, engine::herds::Wound { taken: health - 1, hit: 0, bite: 0 });
@@ -3958,7 +4126,7 @@ fn a_deer_leaves_a_hide_and_clothes_go_on_their_part() {
     l.send(ToServer::Hit(deer));
     s.tick();
     assert!(s.herds.find(deer).is_none(), "the deer died");
-    let laid = |item: u16| s.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|st| st.item == item).map(|st| st.n).sum::<u16>();
+    let laid = |item: u16| lying(&s).iter().flatten().filter(|st| st.item == item).map(|st| st.n).sum::<u16>();
     let hide = ITEMS.named("hide").unwrap();
     assert!(meat_n >= 2 && laid(hide) == meat_n / 2, "{} hides for {meat_n} meat", laid(hide));
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
@@ -3988,10 +4156,37 @@ fn a_deer_leaves_a_hide_and_clothes_go_on_their_part() {
     assert!(got.len() == items::SLOTS && got[items::WEAR_AT..].iter().all(Option::is_none) && items::count(got, ITEMS.named("fibre cap").unwrap()) == 0);
 }
 
-/// ADR 0211: `Hit` with the hand axe kills a hare in one blow, its meat laid in a pile, the ledger exact and
+/// The offhand (bugs/2026-11-30_18-41-54): a slot after the clothes that takes any item; a torch moved into it
+/// stays the player's; a save of before (its slots ending at the clothes) loads with it empty, the clothes kept.
+#[test]
+fn the_offhand_takes_any_item_and_an_old_save_gets_one() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Chat("/give torch 3".into()));
+    l.send(ToServer::Chat("/give fibre cap".into()));
+    s.tick();
+    let at = |s: &Server, n: &str| s.clients[0].slots.iter().position(|x| x.is_some_and(|x| x.item == ITEMS.named(n).unwrap())).unwrap() as u16;
+    let mv = |seq, from, to, n| ToServer::Items { seq, from, to, n };
+    l.send(mv(1, (Holder::Ape, at(&s, "torch")), (Holder::Ape, items::OFFHAND as u16), 3));
+    l.send(mv(2, (Holder::Ape, at(&s, "fibre cap")), (Holder::Ape, items::WEAR_AT as u16), 1));
+    s.tick();
+    let got = drain(l);
+    assert!(got.contains(&ToClient::Done { seq: 1, ok: true }) && got.contains(&ToClient::Done { seq: 2, ok: true }), "{got:?}");
+    assert_eq!(s.clients[0].slots[items::OFFHAND], Some(Stack::new(ITEMS.named("torch").unwrap(), 3)));
+    // the others see it in the left hand (and its light): the roster names it
+    assert!(got.iter().any(|m| matches!(m, ToClient::Players(v) if v[0].off == ITEMS.named("torch").unwrap())), "the roster's offhand");
+    let mut old = s.snapshot();
+    old.players[0].slots.truncate(items::OFFHAND);
+    let back = Server::from_save(old, channel().1);
+    let got = &back.absent["ape"].slots;
+    assert!(got.len() == items::SLOTS && got[items::OFFHAND].is_none() && got[items::WEAR_AT].is_some(), "{got:?}");
+}
+
+/// ADR 0211: `Hit` with the flint pick kills a hare in one blow, its meat laid in a pile, the ledger exact and
 /// the axe worn; out of reach or too soon after the last, nothing; a fist on a deer only hurts it.
 #[test]
-fn a_hare_hit_with_the_hand_axe_dies_and_leaves_meat() {
+fn a_hare_hit_with_the_flint_pick_dies_and_leaves_meat() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
     l.send(ToServer::Hello { name: "ape".into() });
@@ -4003,7 +4198,7 @@ fn a_hare_hit_with_the_hand_axe_dies_and_leaves_meat() {
     let hare = s.herds.add(&s.world, "hare", (d + fwd * 2.0 / s.world.bodies[0].radius).normalize(), DVec3::X, s.herds.clock).unwrap();
     let far = s.herds.add(&s.world, "deer", (d + fwd * 30.0 / s.world.bodies[0].radius).normalize(), DVec3::X, s.herds.clock).unwrap();
     let hand = s.clients[0].hand as usize;
-    let axe = ITEMS.named("hand axe").unwrap();
+    let axe = ITEMS.named("flint pick").unwrap();
     s.clients[0].slots[hand] = Some(items::Stack::new(axe, 1));
     *s.item_made.entry(axe).or_default() += 1;
     l.send(ToServer::Hit(far));
@@ -4016,7 +4211,7 @@ fn a_hare_hit_with_the_hand_axe_dies_and_leaves_meat() {
     let killed = events(&drain(l)).into_iter().find_map(|e| if let Event::Killed { id, kind, .. } = e { Some((id, kind)) } else { None });
     assert_eq!(killed.map(|k| (k.0, s.herds.kinds[k.1 as usize].name.as_str())), Some((hare, "hare")), "the kill is an event");
     let meat = ITEMS.named("raw meat").unwrap();
-    let laid: u16 = s.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|st| st.item == meat).map(|st| st.n).sum();
+    let laid: u16 = lying(&s).iter().flatten().filter(|st| st.item == meat).map(|st| st.n).sum();
     assert_eq!(laid, 1, "a hare's meat lies there");
     assert!(s.clients[0].slots[hand].is_some_and(|st| st.payload == 1), "the axe wore a use");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
@@ -4053,13 +4248,13 @@ fn a_killed_fish_leaves_raw_fish() {
     let fish = s.herds.kinds.iter().position(|k| k.name == "fish").unwrap() as u16;
     s.herds.sites.values_mut().flat_map(|h| h.animals.iter_mut()).find(|a| a.id == id).unwrap().kind = fish;
     let hand = s.clients[0].hand as usize;
-    let axe = ITEMS.named("hand axe").unwrap();
+    let axe = ITEMS.named("flint pick").unwrap();
     s.clients[0].slots[hand] = Some(items::Stack::new(axe, 1));
     *s.item_made.entry(axe).or_default() += 1;
     l.send(ToServer::Hit(id));
     s.tick();
     assert!(s.herds.find(id).is_none(), "one blow kills a fish");
-    let laid = |name: &str| s.piles.values().flat_map(|p| p.slots.iter().flatten()).filter(|st| st.item == ITEMS.named(name).unwrap()).map(|st| st.n).sum::<u16>();
+    let laid = |name: &str| lying(&s).iter().flatten().filter(|st| st.item == ITEMS.named(name).unwrap()).map(|st| st.n).sum::<u16>();
     assert_eq!((laid("raw fish"), laid("raw meat")), (1, 0), "a fish leaves raw fish");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
@@ -4516,8 +4711,8 @@ fn a_block_that_does_not_exist_is_refused_not_indexed() {
     }
 }
 
-/// The crucible's tests (ADR 0141): `n` survival players on land beside a crucible two cells off
-/// (within `BENCH_REACH`), and its cell.
+/// The crucible's tests (ADR 0141): `n` survival players on land beside a campfire two cells off
+/// (within `BENCH_REACH`) with a crucible in it (ADR 0324), and its cell.
 fn at_crucible(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>, Block, DVec3) {
     let (mut s, links) = server_with(n);
     let (pole, under) = on_land(&s);
@@ -4525,7 +4720,11 @@ fn at_crucible(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>, Block, DVec3
         l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     }
     let at = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
-    s.world.set_block(at, BLOCKS.id("crucible"));
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    let mut f = engine::furnace::Furnace::default();
+    f.slots[engine::furnace::CRUCIBLE] = Some(Stack::new(ITEMS.named("crucible").unwrap(), 1));
+    s.furnaces.insert(key(at), f);
+    *s.item_made.entry(ITEMS.named("crucible").unwrap()).or_default() += 1;
     s.tick();
     (s, links, at, pole)
 }
@@ -4637,7 +4836,66 @@ fn a_campfire_burns_its_log_and_the_world_knows_it() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
-/// A crucible used and fed copper gravel and a log melts it at 1085 C into ingots, the open window told the heat
+/// bugs/2026-11-30_19-47-34: a campfire is walked into, not stood on (it is not solid), and a lit one burns the feet
+/// in it as fire that spreads does; out, it burns nothing.
+#[test]
+fn a_lit_campfire_is_walked_into_and_burns_the_feet_in_it() {
+    use engine::furnace::FUEL;
+    let (mut s, links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    let l = &links[0];
+    let centre = s.world.block_centre(at);
+    let up = (centre - s.world.bodies[at.body as usize].centre).normalize();
+    assert!(!phys::blocked(&s.world, centre), "a campfire is no wall");
+    l.send(ToServer::Input(Input::default()));
+    let hold = |s: &mut Server, secs: f64| {
+        for _ in 0..(secs * TICK_HZ) as u32 {
+            (s.clients[0].phys.pos, s.clients[0].phys.vel) = (centre - up * 0.45, DVec3::ZERO);
+            s.tick();
+        }
+    };
+    hold(&mut s, 1.0);
+    assert_eq!(s.clients[0].vitals.health, vitals::MAX, "an unlit campfire burns nothing");
+    l.send(ToServer::Use(at));
+    s.tick();
+    feed(&mut s, l, 0, at, "stick", 1, FUEL as u16);
+    light(&mut s, l, 0, at, true);
+    assert!(s.world.fires.contains(&at));
+    hold(&mut s, 1.0);
+    assert!(s.clients[0].vitals.health < vitals::MAX, "a lit one burns: {}", s.clients[0].vitals.health);
+}
+
+/// The review of bugs/2026-11-30_19-47-34: a campfire not solid lets water into its cell, and water there puts a lit
+/// one out (as it does a torch), its embers cold, so it neither cooks, lights nor burns a swimmer.
+#[test]
+fn water_in_a_campfires_cell_puts_it_out() {
+    use engine::furnace::FUEL;
+    let (mut s, links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    let l = &links[0];
+    l.send(ToServer::Use(at));
+    s.tick();
+    feed(&mut s, l, 0, at, "log", 1, FUEL as u16);
+    light(&mut s, l, 0, at, true);
+    assert!(furnace_of(&s, at).burning());
+    // walled in, so the water poured stays in its cell
+    for d in [glam::IVec3::X, glam::IVec3::NEG_X, glam::IVec3::Y, glam::IVec3::NEG_Y, glam::IVec3::NEG_Z] {
+        s.world.set_block(Block { pos: at.pos + d, ..at }, BLOCKS.id("stone"));
+    }
+    {
+        let c = engine::liquid::Col::new(at.body, at.face, at.pos.x, at.pos.y);
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        water.regap(&g, c);
+        assert!(water.pour_kind(&g, c, at.pos.z, U / 2, engine::fluids::WATER));
+    }
+    assert!(s.world.water_surface(s.world.block_centre(at) - (s.world.block_centre(at) - s.world.bodies[0].centre).normalize() * 0.4).is_some(), "water in the campfire's cell");
+    s.tick();
+    assert!(!furnace_of(&s, at).lit() && !s.world.fires.contains(&at), "put out and cold");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
+/// A crucible used and fed malachite rubble and a log melts it at 1085 C into ingots, the open window told the heat
 /// as it rises, everyone told the fire; a mould and a cast chosen make a pick head and keep the mould. The
 /// items' ledger is exact at every step; the fire goes out and the heat falls when the work is done.
 #[test]
@@ -4649,7 +4907,7 @@ fn a_crucible_melts_gravel_and_casts_a_head_with_the_ledger_exact() {
     l.send(ToServer::Use(at));
     s.tick();
     assert_eq!(s.clients[0].furnace, Some(at));
-    feed(&mut s, l, 0, at, "copper gravel", 4, IN as u16);
+    feed(&mut s, l, 0, at, "malachite rubble", 2, IN as u16);
     drain(&links[1]);
     assert!(!furnace_of(&s, at).burning(), "no fuel, no fire");
     // the log in: the fire is lit and everyone hears of it; the window's heat rises
@@ -4668,27 +4926,21 @@ fn a_crucible_melts_gravel_and_casts_a_head_with_the_ledger_exact() {
     wait(&mut s, 5.0);
     let heats: Vec<f32> = drain(l).iter().filter_map(|m| if let ToClient::Furnace { at: b, f } = m { (*b == at).then_some(f.heat) } else { None }).collect();
     assert!(heats.len() > 50 && heats.windows(2).all(|w| w[1] > w[0]) && heats[0] < 1085.0, "{heats:?}");
-    // two ingots by 10.7 + 2 x 8 s, the next log not lit
-    wait(&mut s, 22.0);
+    // two ingots by 17.8 + 2 x 8 s (a campfire heats 60 C a second, ADR 0324), the next log not yet lit
+    wait(&mut s, 30.0);
     let f = furnace_of(&s, at);
     assert_eq!((f.slots[IN], f.slots[OUT], f.slots[FUEL]), (None, Some(Stack::new(id("copper ingot"), 2)), Some(Stack::new(id("oak log"), 1))), "{f:?}");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
-    // the ingots back into the input, a mould, the pick head chosen: one head, the mould kept
+    // the ingots back into the input, the pick head's mould (ADR 0323: the mould is the shape): one head, the mould kept
     l.send(ToServer::Items { seq: 1, from: (Holder::Furnace(at), OUT as u16), to: (Holder::Furnace(at), IN as u16), n: 2 });
     s.tick();
-    l.send(ToServer::Chat("/give clay 2".into()));
+    l.send(ToServer::Chat("/give pick_head_mould 1".into()));
     s.tick();
-    let clay = (0..9).find(|&k| s.clients[0].slots[k].is_some_and(|t| t.item == id("clay"))).unwrap();
-    shift(&mut s, l, clay, items::CRAFT_AT, 1);
-    shift(&mut s, l, clay, items::CRAFT_AT + 1, 1);
-    l.send(ToServer::Craft { recipe: "clay mould".into(), n: 1 });
-    s.tick();
-    let m = (0..9).find(|&k| s.clients[0].slots[k].is_some_and(|t| t.item == id("clay mould"))).unwrap();
+    let m = (0..9).find(|&k| s.clients[0].slots[k].is_some_and(|t| t.item == id("pick head mould"))).unwrap();
     l.send(ToServer::Items { seq: 1, from: (Holder::Ape, m as u16), to: (Holder::Furnace(at), MOULD as u16), n: 1 });
-    l.send(ToServer::Choose { at, cast: Some("cast pick head".into()) });
     wait(&mut s, 6.0);
     let f = furnace_of(&s, at);
-    assert_eq!((f.slots[IN], f.slots[OUT], f.slots[MOULD]), (None, Some(Stack::new(id("copper pick head"), 1)), Some(Stack::new(id("clay mould"), 1))), "{f:?}");
+    assert_eq!((f.slots[IN], f.slots[OUT], f.slots[MOULD]), (None, Some(Stack::new(id("copper pick head"), 1)), Some(Stack::new(id("pick head mould"), 1))), "{f:?}");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
     // the head taken out; nothing put into the output; the fire out and the heat back at the air's in time
     l.send(ToServer::Items { seq: 1, from: (Holder::Furnace(at), OUT as u16), to: (Holder::Ape, 8), n: 1 });
@@ -4706,9 +4958,9 @@ fn a_crucible_melts_gravel_and_casts_a_head_with_the_ledger_exact() {
 }
 
 /// Draft ADR tin-and-bronze: over the wire, copper ingots into the second input and tin into the first melt
-/// into bronze; a cast chosen by copper's row name casts a bronze head from it. The ledger is exact throughout.
+/// into bronze; the pick head's mould casts a bronze head from it (ADR 0323). The ledger is exact throughout.
 #[test]
-fn a_crucible_alloys_bronze_from_both_inputs_and_casts_it_by_shape() {
+fn a_crucible_alloys_bronze_from_both_inputs_and_casts_it_by_its_mould() {
     use engine::furnace::{FUEL, IN, IN2, MOULD, OUT};
     let (mut s, links, at, _) = at_crucible(1);
     let l = &links[0];
@@ -4728,12 +4980,11 @@ fn a_crucible_alloys_bronze_from_both_inputs_and_casts_it_by_shape() {
     // the window told the second input as it changed
     assert!(drain(l).iter().any(|m| matches!(m, ToClient::Furnace { f, .. } if f.slots[IN2] == Some(Stack::new(id("copper ingot"), 3)))));
     l.send(ToServer::Items { seq: 1, from: (Holder::Furnace(at), OUT as u16), to: (Holder::Furnace(at), IN as u16), n: 4 });
-    feed(&mut s, l, 0, at, "clay mould", 1, MOULD as u16);
+    feed(&mut s, l, 0, at, "pick head mould", 1, MOULD as u16);
     feed(&mut s, l, 0, at, "oak log", 1, FUEL as u16);
-    l.send(ToServer::Choose { at, cast: Some("cast pick head".into()) });
     wait(&mut s, 30.0);
     let f = furnace_of(&s, at);
-    assert_eq!((f.slots[IN], f.slots[OUT]), (None, Some(Stack::new(id("bronze pick head"), 2))), "{f:?}");
+    assert_eq!((f.slots[IN], f.slots[OUT]), (Some(Stack::new(id("bronze ingot"), 2)), Some(Stack::new(id("bronze pick head"), 1))), "{f:?}");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
@@ -4754,11 +5005,12 @@ fn two_hundred_crucibles_cost() {
     let bare = time(&mut s);
     for k in 0..200 {
         let b = Block { pos: at.pos + glam::IVec3::new(k % 20, 0, 3 + k / 20), ..at };
-        s.world.set_block(b, BLOCKS.id("crucible"));
+        s.world.set_block(b, BLOCKS.id("campfire"));
         let mut f = engine::furnace::Furnace::default();
-        f.slots[IN] = Some(Stack::new(ITEMS.named("copper gravel").unwrap(), 64));
+        f.slots[engine::furnace::CRUCIBLE] = Some(Stack::new(ITEMS.named("crucible").unwrap(), 1));
+        f.slots[IN] = Some(Stack::new(ITEMS.named("malachite rubble").unwrap(), 16));
         f.slots[FUEL] = Some(Stack::new(ITEMS.named("oak log").unwrap(), 64));
-        f.kindle(engine::recipes::RECIPES.furnace(BLOCKS.id("crucible")).unwrap(), &engine::recipes::RECIPES, &mut Vec::new());
+        f.kindle(engine::recipes::RECIPES.furnace(BLOCKS.id("campfire")).unwrap(), &engine::recipes::RECIPES, &mut Vec::new());
         s.furnaces.insert(key(b), f);
     }
     s.tick();
@@ -4790,17 +5042,21 @@ fn two_players_work_one_crucible() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
-/// A crucible dug with all five slots full drops everything it held and itself; nothing is lost, the ledger exact.
+/// A campfire with a crucible (ADR 0324) dug with all six slots full drops everything it held and itself; nothing is
+/// lost, the ledger exact.
 #[test]
 fn a_crucible_dug_full_drops_all_it_held() {
     let (mut s, links, at, _) = at_crucible(1);
     let l = &links[0];
     let id = |n: &str| ITEMS.named(n).unwrap();
     // (flint and tin in: nothing to work, so no log burns while it is dug)
-    let held: [(&str, u16); 5] = [("flint", 3), ("oak log", 2), ("clay mould", 1), ("copper ingot", 4), ("tin ingot", 2)];
+    let held: [(&str, u16); 6] = [("flint", 3), ("oak log", 2), ("pick head mould", 1), ("copper ingot", 4), ("tin ingot", 2), ("crucible", 1)];
     let mut f = engine::furnace::Furnace::default();
     for (k, (n, c)) in held.iter().enumerate() {
         f.slots[k] = Some(Stack::new(id(n), *c));
+    }
+    // (the crucible at_crucible put in is booked already)
+    for (n, c) in &held[..5] {
         *s.item_made.entry(id(n)).or_default() += *c as i64;
     }
     s.furnaces.insert(key(at), f);
@@ -4816,12 +5072,12 @@ fn a_crucible_dug_full_drops_all_it_held() {
     assert!(s.furnaces.is_empty());
     let all: Vec<(u16, u32)> = {
         let mut m: BTreeMap<u16, u32> = BTreeMap::new();
-        for st in s.piles.values().flat_map(|p| p.slots.iter().flatten()).chain(s.clients[0].slots.iter().flatten()) {
+        for st in lying(&s).iter().flatten().chain(s.clients[0].slots.iter().flatten()) {
             *m.entry(st.item).or_default() += st.n as u32;
         }
         m.into_iter().collect()
     };
-    for (n, c) in held.iter().chain(&[("crucible", 1)]) {
+    for (n, c) in held.iter().chain(&[("campfire", 1)]) {
         assert!(all.contains(&(id(n), *c as u32)), "{n} x {c}: {all:?}");
     }
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
@@ -4831,10 +5087,10 @@ fn a_crucible_dug_full_drops_all_it_held() {
 #[test]
 fn a_save_mid_melt_carries_on() {
     let (mut s, links, at, _) = at_crucible(1);
-    feed(&mut s, &links[0], 0, at, "copper nugget", 8, 0);
+    feed(&mut s, &links[0], 0, at, "copper nugget", 9, 0);
     feed(&mut s, &links[0], 0, at, "pine log", 1, 1);
     light(&mut s, &links[0], 0, at, true);
-    wait(&mut s, 14.0);
+    wait(&mut s, 22.0);
     let f = furnace_of(&s, at);
     assert!(f.burning() && f.heat >= 1085.0 && f.work > 0.0 && f.slots[3].is_none(), "{f:?}");
     let mut back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
@@ -4847,6 +5103,34 @@ fn a_save_mid_melt_carries_on() {
     assert_eq!(furnace_of(&back, at), furnace_of(&s, at));
     assert!(furnace_of(&back, at).slots[3].is_some_and(|o| o.n >= 1));
     assert!(back.item_ledger().is_empty(), "{:?}", back.item_ledger());
+}
+
+/// ADR 0325: a campfire's crucible is told to everyone (drawn in the fire) as it goes in and out; without it the
+/// fire refuses tin in its input, with it takes it; the ledger holds.
+#[test]
+fn a_crucible_in_the_fire_is_told_and_decides_what_goes_in() {
+    use engine::furnace::{CRUCIBLE, IN};
+    let (mut s, links, at, _) = at_crucible(2);
+    let pots = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Pots(v) = m { Some(v) } else { None }).flatten().collect::<Vec<_>>();
+    assert_eq!(pots(&links[1]), [(at, true)], "the other player told of the crucible in the fire");
+    let l = &links[0];
+    l.send(ToServer::Use(at));
+    s.tick();
+    l.send(ToServer::Items { seq: 1, from: (Holder::Furnace(at), CRUCIBLE as u16), to: (Holder::Ape, 0), n: 1 });
+    s.tick();
+    assert!(furnace_of(&s, at).slots[CRUCIBLE].is_none() && s.clients[0].slots[0].is_some_and(|t| t.item == ITEMS.named("crucible").unwrap()));
+    assert_eq!(pots(&links[1]), [(at, false)], "and of it taken out");
+    l.send(ToServer::Chat("/give tin_pebble 4".into()));
+    s.tick();
+    let a = (0..items::APE_SLOTS).find(|&a| s.clients[0].slots[a].is_some_and(|t| t.item == ITEMS.named("tin pebble").unwrap())).unwrap();
+    l.send(ToServer::Items { seq: 2, from: (Holder::Ape, a as u16), to: (Holder::Furnace(at), IN as u16), n: 4 });
+    s.tick();
+    assert!(furnace_of(&s, at).slots[IN].is_none(), "no tin in a fire without a crucible");
+    l.send(ToServer::Items { seq: 3, from: (Holder::Ape, 0), to: (Holder::Furnace(at), CRUCIBLE as u16), n: 1 });
+    l.send(ToServer::Items { seq: 4, from: (Holder::Ape, a as u16), to: (Holder::Furnace(at), IN as u16), n: 4 });
+    s.tick();
+    assert_eq!(furnace_of(&s, at).slots[IN].map(|t| t.n), Some(4), "with one, it goes in");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
 /// A furnace's slots and choice are reached only within `BENCH_REACH` of a crucible there: a use, a move or a
@@ -4872,7 +5156,7 @@ fn a_far_or_made_up_crucible_is_refused() {
     l.send(ToServer::Move { pos: away.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
     tries(&mut s, at);
-    assert!(s.furnaces.is_empty() && s.clients[0].furnace.is_none() && s.clients[0].slots == near);
+    assert!(s.furnaces.len() == 1 && furnace_of(&s, at).slots[..engine::furnace::CRUCIBLE].iter().all(Option::is_none) && s.clients[0].furnace.is_none() && s.clients[0].slots == near);
     // a cast that is no cast is refused at the crucible too
     l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     l.send(ToServer::Choose { at, cast: Some("copper from gravel".into()) });
@@ -4888,6 +5172,21 @@ fn a_far_or_made_up_crucible_is_refused() {
 }
 
 /// The items as (item, count) over some slots.
+/// Every stack lying in the world: in the old piles and loose (ADR 0341).
+fn lying(s: &Server) -> Vec<Slot> {
+    let loose = s.world.rigid.list.iter().filter_map(|b| b.loose.map(|l| Some(l.stack)));
+    s.piles.values().flat_map(|p| p.slots.iter().copied()).filter(|x| x.is_some()).chain(loose).collect()
+}
+
+/// The loose stacks' bodies stepped `secs` seconds (only them, not the rest of a tick).
+fn settle(s: &mut Server, secs: f64) {
+    for _ in 0..(secs * TICK_HZ as f64) as usize {
+        let mut r = std::mem::take(&mut s.world.rigid);
+        r.step(&s.world);
+        s.world.rigid = r;
+    }
+}
+
 fn counted<'a>(slots: impl Iterator<Item = &'a Slot>) -> std::collections::BTreeMap<u16, u32> {
     let mut m = std::collections::BTreeMap::new();
     for st in slots.flatten() {
@@ -4949,32 +5248,52 @@ fn a_death_leaves_exactly_what_was_carried_in_a_marked_pile_wherever_it_died() {
         }
         let carried = counted(s.clients[0].slots.iter());
         assert!(!carried.is_empty(), "{name}: it carries something");
-        let lying = counted(s.piles.values().flat_map(|p| p.slots.iter()));
+        let before = counted(lying(&s).iter());
+        let old: Vec<u32> = loose_at(&s).iter().map(|l| l.0).collect();
         l.send(ToServer::Chat("/hurt 40".into()));
         hold(&mut s, at);
         assert!(s.clients[0].vitals.dead.is_some(), "{name}: dead");
         drain(l);
         l.send(ToServer::Respawn);
         s.tick();
-        let now = counted(s.piles.values().flat_map(|p| p.slots.iter()));
-        let added: std::collections::BTreeMap<u16, u32> = now.iter().map(|(k, n)| (*k, n - lying.get(k).copied().unwrap_or(0))).filter(|(_, n)| *n > 0).collect();
+        let now = counted(lying(&s).iter());
+        let added: std::collections::BTreeMap<u16, u32> = now.iter().map(|(k, n)| (*k, n - before.get(k).copied().unwrap_or(0))).filter(|(_, n)| *n > 0).collect();
         assert_eq!(added, carried, "{name}: the piles hold exactly what it carried");
         assert!(s.clients[0].slots.iter().all(Option::is_none), "{name}: it wakes with empty hands");
         assert!(s.item_ledger().is_empty(), "{name}: {:?}", s.item_ledger());
         let (death, _) = marks_of(&drain(l)).expect("its marks are told");
         let c = death.expect("a death mark");
-        assert!(s.piles.contains_key(&key(c)), "{name}: the mark is on its pile");
-        assert!(!BLOCKS.solid(s.world.block(c)), "{name}: the pile lies in an open cell");
-        assert!(s.world.block_centre(c).distance(at) < 3.0 || name == "air", "{name}: where it died");
-        cell = Some(c);
+        // its loose stacks (ADR 0341): the mark is on one of their cells
+        let new: Vec<u32> = loose_at(&s).iter().map(|l| l.0).filter(|id| !old.contains(id)).collect();
+        assert!(s.cells_of(&new).contains(&c), "{name}: the mark is on its stacks");
+        // (let go inside the stone, they are pushed out of it within a second or two)
+        if name == "buried" {
+            wait(&mut s, 2.0);
+        }
+        assert!(s.cells_of(&new).iter().all(|c| !BLOCKS.solid(s.world.block(*c))), "{name}: the pile lies in an open cell");
+        if name == "sea bed" {
+            // its logs float: given time they rise to the sea's surface over where it died
+            wait(&mut s, 20.0);
+            for id in &new {
+                let p = s.world.rigid.get(*id).expect("lying").pos - centre;
+                assert!(p.normalize().distance(d) * sea < 3.0 && (p.length() - sea).abs() < 2.0, "{name}: on the surface over it, {} m from the centre", p.length());
+            }
+        } else {
+            assert!(s.cells_of(&new).iter().all(|c| s.world.block_centre(*c).distance(at) < 3.0) || name == "air", "{name}: where it died");
+        }
+        cell = Some(new);
     }
     // another player empties the last pile: the mark goes
-    let c = cell.unwrap();
-    for _ in 0..5 {
-        (s.clients[1].phys.pos, s.clients[1].phys.vel) = (s.world.block_centre(c), DVec3::ZERO);
+    let new = cell.unwrap();
+    for _ in 0..3 * TICK_HZ as usize {
+        let Some(at) = new.iter().find_map(|id| s.world.rigid.get(*id)).map(|b| b.pos) else { break };
+        // (picked up where it lies: the buried ones lie in the pocket the ape died in, which a player's head does not fit)
+        (s.clients[1].phys.pos, s.clients[1].phys.vel) = (at, DVec3::ZERO);
+        s.pick_up();
         s.tick();
     }
-    assert!(!s.piles.contains_key(&key(c)), "taken");
+    assert!(new.iter().all(|id| s.world.rigid.get(*id).is_none()), "taken");
+    wait(&mut s, 1.0);
     assert_eq!(marks_of(&drain(l)).map(|m| m.0), Some(None), "the death mark goes with its pile");
 }
 
@@ -5076,31 +5395,44 @@ fn the_death_mark_follows_its_pile_down_and_goes_when_it_is_taken() {
     s.tick();
     l.send(ToServer::Respawn);
     s.tick();
-    assert_eq!(s.clients[0].marks.death.len(), 1);
-    let pile = s.clients[0].marks.death[0];
-    assert_eq!(counted(s.piles[&key(pile)].slots.iter()), carried);
-    // dug under (as the tick does for a dug cell): two cells down
+    // its loose stacks settled where it died (ADR 0341): the mark on their cells
+    wait(&mut s, 2.0);
+    let ids: Vec<u32> = loose_at(&s).iter().map(|l| l.0).collect();
+    assert_eq!(counted(lying(&s).iter()), carried);
+    let cells = s.cells_of(&ids);
+    let pile = cells[0];
+    assert_eq!(s.clients[0].marks.death, cells);
+    // dug under (and the bodies woken, as the tick does for a dug cell): two cells down
     for k in 1..=2 {
-        let under = Block { pos: pile.pos - glam::IVec3::Z * k, ..pile };
-        s.world.set_block(under, AIR);
-        s.resettle(Block { pos: under.pos + glam::IVec3::Z, ..under });
+        for c in &cells {
+            for (dx, dy) in (-1..=1).flat_map(|x| (-1..=1).map(move |y| (x, y))) {
+                let under = Block { pos: c.pos + glam::IVec3::new(dx, dy, -k), ..*c };
+                s.world.set_block(under, AIR);
+                let mut r = std::mem::take(&mut s.world.rigid);
+                r.wake_near(&s.world, under);
+                s.world.rigid = r;
+            }
+        }
     }
-    let fell = Block { pos: pile.pos - glam::IVec3::Z * 2, ..pile };
-    assert_eq!(counted(s.piles[&key(fell)].slots.iter()), carried, "the pile fell two cells");
     drain(l);
-    s.tick();
-    assert_eq!(marks_of(&drain(l)).map(|m| m.0), Some(Some(fell)), "the mark went with it");
+    wait(&mut s, 3.0);
+    let fell = s.cells_of(&ids);
+    assert!(fell.iter().all(|c| c.pos.z == pile.pos.z - 2), "the stacks fell two cells: {fell:?} from {pile:?}");
+    assert_eq!(marks_of(&drain(l)).map(|m| m.0), Some(Some(fell[0])), "the mark went with it");
+    let fell = fell[0];
     // taken by the other, then the other drops a thing in the old and the new cell: no stale mark
-    for _ in 0..3 {
-        (s.clients[1].phys.pos, s.clients[1].phys.vel) = (s.world.block_centre(fell), DVec3::ZERO);
+    for _ in 0..3 * TICK_HZ as usize {
+        let Some(at) = ids.iter().find_map(|id| s.world.rigid.get(*id)).map(|b| b.pos) else { break };
+        (s.clients[1].phys.pos, s.clients[1].phys.vel) = (at, DVec3::ZERO);
         s.tick();
     }
-    assert!(!s.piles.contains_key(&key(fell)) && s.clients[0].marks.death.is_empty(), "taken: the mark goes");
+    wait(&mut s, 1.0);
+    assert!(lying(&s).is_empty() && s.clients[0].marks.death.is_empty(), "taken: the mark goes");
     s.clients[1].phys.pos = s.spawn();
     s.lay(fell, vec![Stack::new(log, 1)], (0, 0));
     s.lay(pile, vec![Stack::new(log, 1)], (0, 0));
     *s.item_made.entry(log).or_default() += 2;
-    s.tick();
+    wait(&mut s, 1.0);
     assert!(s.clients[0].marks.death.is_empty(), "another's pile in its cell does not keep the mark");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
@@ -5147,10 +5479,10 @@ fn a_death_with_the_grid_full_and_a_leave_while_dead_lose_and_double_nothing() {
     let l = join(&mut s);
     assert!(s.clients[0].vitals.dead.is_some(), "back, still dead");
     // (what it got on joining again, before its name, was laid at its feet: it is in `before`)
-    let before = counted(s.piles.values().flat_map(|p| p.slots.iter()));
+    let before = counted(lying(&s).iter());
     l.send(ToServer::Respawn);
     s.tick();
-    let after = counted(s.piles.values().flat_map(|p| p.slots.iter()));
+    let after = counted(lying(&s).iter());
     let laid: std::collections::BTreeMap<u16, u32> = after.iter().map(|(k, n)| (*k, n - before.get(k).copied().unwrap_or(0))).filter(|(_, n)| *n > 0).collect();
     assert_eq!(laid, all, "the pile holds all of it, the grid's too");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
@@ -5178,7 +5510,7 @@ fn creative_never_dies_so_never_leaves_a_pile() {
         (s.clients[0].phys.pos, s.clients[0].phys.vel) = (deep, DVec3::ZERO);
         s.tick();
     }
-    assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].slots == slots && s.piles.is_empty());
+    assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].slots == slots && lying(&s).is_empty());
 }
 
 /// `ToClient::Marks` keeps its tag on the wire: 24 (21 when it was appended after `Fires`; three variants were
@@ -5219,7 +5551,7 @@ fn every_ape_is_told_every_entry_known_once() {
     let mut sv = saved(&s.clients[0]);
     assert!(sv.journal.is_empty(), "not saved");
     // a save from before draft ADR journal-open, with entries noticed and unknown
-    sv.journal = vec![("flint".into(), Unknown), ("hand-axe".into(), Noticed)];
+    sv.journal = vec![("flint".into(), Unknown), ("workbench".into(), Noticed)];
     s.absent.insert("bob".into(), sv);
     late.send(ToServer::Hello { name: "bob".into() });
     s.tick();
@@ -6152,7 +6484,7 @@ fn a_body_falls_debris_snaps_into_the_grid_and_a_build_is_saved() {
     let said: Vec<&String> = got.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
     assert!(said.iter().any(|t| t.starts_with("body 0: 1x1x1 stone")) && said.iter().any(|t| t.contains("usage: /body")), "{said:?}");
     assert!(said.iter().any(|t| t.contains("/body is creative's")), "survival makes no blocks from nothing: {said:?}");
-    let rigid: Vec<_> = got.iter().filter_map(|m| if let ToClient::Rigid { full, poses, gone } = m { Some((full.clone(), poses.clone(), gone.clone())) } else { None }).collect();
+    let rigid: Vec<_> = got.iter().filter_map(|m| if let ToClient::Rigid { full, poses, gone, .. } = m { Some((full.clone(), poses.clone(), gone.clone())) } else { None }).collect();
     assert!(rigid.iter().any(|(f, _, _)| f.iter().any(|b| b.id == 0)), "told the debris whole");
     assert!(rigid.iter().filter(|(_, p, _)| p.iter().any(|(id, _, _)| *id == 0)).count() > 10, "and its poses as it fell");
     assert!(rigid.iter().any(|(_, _, g)| g.contains(&0)), "and that it is gone");
@@ -6187,17 +6519,235 @@ fn a_meteorite_strikes_digs_its_crater_and_throws_ejecta() {
     assert!(said.iter().any(|t| t.starts_with("meteorite: 1.9 m of iron-nickel")), "{said:?}");
     let struck = said.iter().find(|t| t.starts_with("meteorite struck")).unwrap_or_else(|| panic!("{said:?}"));
     let events: Vec<Event> = got.iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().collect();
-    assert!(events.iter().any(|e| matches!(e, Event::Meteor { secs, .. } if *secs == crate::commands::METEOR_S as f32)));
-    let Some(Event::Impact { at, radius }) = events.iter().find(|e| matches!(e, Event::Impact { .. })) else { panic!("no impact told") };
+    assert!(events.iter().any(|e| matches!(e, Event::Meteoroid { secs, .. } if (*secs - crate::commands::METEOR_S as f32).abs() < 0.2)));
+    let Some(Event::Impact { at, radius, .. }) = events.iter().find(|e| matches!(e, Event::Impact { .. })) else { panic!("no impact told") };
     assert!((10.0..20.0).contains(radius), "{radius}: {struck}");
     let edits: Vec<(Block, u16)> = got.iter().filter_map(|m| if let ToClient::Edits(v) = m { Some(v.clone()) } else { None }).flatten().collect();
     let iron = BLOCKS.id(engine::impact::IMPACTOR);
     assert!(edits.iter().filter(|e| e.1 == AIR).count() > 1000, "the bowl dug: {struck}");
     assert!(edits.iter().any(|e| e.1 == iron && s.world.block(e.0) == iron && (s.world.block_centre(e.0) - s.world.block_centre(*at)).length() < 12.0), "iron-nickel in its floor");
     let thrown: usize = struck.split(" thrown").next().and_then(|t| t.rsplit(' ').next()).and_then(|n| n.parse().ok()).unwrap();
-    let born: usize = got.iter().filter_map(|m| if let ToClient::Rigid { full, .. } = m { Some(full.len()) } else { None }).sum();
+    // (the rubble's yields are loose stacks, ADR 0341: not ejecta)
+    let born: usize = got.iter().filter_map(|m| if let ToClient::Rigid { full, loose, .. } = m { Some(full.len() - loose.len()) } else { None }).sum();
     assert!(thrown > 50 && born == thrown, "{thrown} thrown, {born} bodies told: {struck}");
     assert!((50.0..72.0).contains(&(s.world.block_centre(*at) - pole).length()), "60 m ahead");
+}
+
+/// bugs/2026-11-30_19-28-58 ("deer survived meteor") and 19-04-25 ("crater should be hot"): a deer standing where
+/// the meteorite strikes is killed by it, one far off is not; a strike at a real meteorite's speed (12 km/s, about the
+/// least one arrives at) melts enough of the ground to lie in the crater's floor as lava.
+#[test]
+fn a_meteorite_kills_what_stands_in_its_blast_and_leaves_its_crater_hot() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links[0].send(ToServer::Chat("/playmode creative".into()));
+    links[0].send(ToServer::Chat("/meteor ahead 1 12000".into()));
+    for _ in 0..3 {
+        s.tick();
+    }
+    let hit = s.meteors[0].0;
+    let c = s.world.block_centre(hit);
+    let d = (c - s.world.bodies[0].centre).normalize();
+    let fwd = phys::tangent(DVec3::X, d, DVec3::Y);
+    let r = s.world.bodies[0].radius;
+    let near = s.herds.add(&s.world, "deer", (d + fwd * 4.0 / r).normalize(), DVec3::X, s.herds.clock).unwrap();
+    let far = s.herds.add(&s.world, "deer", (d + fwd * 200.0 / r).normalize(), DVec3::X, s.herds.clock).unwrap();
+    let lava = engine::fluids::FLUIDS.now().kind("lava");
+    for _ in 0..(crate::commands::METEOR_S * TICK_HZ) as usize + 30 {
+        s.tick();
+    }
+    let got = drain(&links[0]);
+    let struck = got.iter().find_map(|m| if let ToClient::Chat(t) = m { t.starts_with("meteorite struck").then(|| t.clone()) } else { None }).expect("no strike told");
+    let events: Vec<Event> = got.into_iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v) } else { None }).flatten().collect();
+    assert!(s.herds.find(near).is_none(), "the deer in the blast lives");
+    assert!(events.iter().any(|e| matches!(e, Event::Killed { id, .. } if *id == near)), "its death not told");
+    assert!(s.herds.find(far).is_some(), "a deer 200 m off died");
+    let near_hit = |dx: i32, dy: i32, dz: i32| s.world.block_centre(Block { pos: hit.pos + glam::IVec3::new(dx, dy, dz), ..hit });
+    let cells: Vec<DVec3> = (-10..=10).flat_map(|x| (-10..=10).flat_map(move |y| (-16..=4).map(move |z| (x, y, z)))).map(|(x, y, z)| near_hit(x, y, z)).collect();
+    let hot = cells.iter().filter(|&&p| s.world.fluid_at(p) == lava).count();
+    assert!(hot >= 10, "{hot} cells of melt in the crater's floor: {struck}");
+}
+
+/// ADR 0332: a meteorite into a pond boils its water with its heat: the steam goes into the near gas, water's
+/// ledger holds (the steam counted), and lava boiling water off puts its steam there too.
+#[test]
+fn a_meteorite_boils_a_pond_into_the_air() {
+    let (mut s, links) = server_with(1);
+    let (pole, top) = on_land(&s);
+    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    // a pond 5 x 5 x 2 at the strike
+    for (di, dj, dz) in (-2..=2).flat_map(|i| (-2..=2).flat_map(move |j| [(i, j, 1), (i, j, 2)])) {
+        let c = Block { pos: top.pos + glam::IVec3::new(di, dj, -dz), ..top };
+        s.world.set_block(c, 0);
+        s.world.regap(c);
+    }
+    let hit = Block { pos: top.pos - glam::IVec3::Z * 3, ..top };
+    {
+        let engine::world::World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        for (di, dj) in (-2..=2).flat_map(|i| (-2..=2).map(move |j| (i, j))) {
+            let c = Block { pos: top.pos + glam::IVec3::new(di, dj, -2), ..top };
+            assert!(water.pour(&g, engine::world::World::col(c), c.pos.z, 2 * U));
+        }
+    }
+    let ledger = s.water_ledger();
+    let d = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
+    s.meteor_strike(hit, -d, &engine::impact::DEFAULT, s.tick, None);
+    s.tick();
+    let steam = s.world.water.vapour.get(&engine::fluids::WATER).copied().unwrap_or(0);
+    // the pond's share of the default strike's heat (about 4 GJ, the pond a few % of the bowl) boils some of it
+    assert!(steam > 0 && steam < 2 * U, "{} m³ of the pond's 50 boiled", steam as f64 / U as f64);
+    assert_eq!(s.water_ledger(), ledger, "the steam counted");
+    s.tick();
+    let h2o = s.gas.made[engine::gas::H2O] as f64 / engine::gas::MU_PER_KG as f64;
+    assert!((h2o - steam as f64 / U as f64 * 1000.0).abs() < 1.0, "{h2o} kg of steam in the air for {steam} units");
+    assert!(s.gas.closes());
+}
+
+/// ADR 0343: a meteoroid is a body in flight: a pillar built where it was foreseen to strike, after it was sent, is
+/// what it strikes, not the ground under it.
+#[test]
+fn a_meteoroid_strikes_a_pillar_built_in_its_path() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links[0].send(ToServer::Chat("/playmode creative".into()));
+    links[0].send(ToServer::Chat("/meteor ahead 1 1000 90".into()));
+    s.tick();
+    let hit = s.meteors[0].0;
+    let top = Block { pos: hit.pos + glam::IVec3::Z * 8, ..hit };
+    for z in 1..=8 {
+        s.world.set_block(Block { pos: hit.pos + glam::IVec3::Z * z, ..hit }, BLOCKS.id("stone"));
+    }
+    for _ in 0..(crate::commands::METEOR_S * TICK_HZ) as usize + 30 {
+        s.tick();
+    }
+    assert!(s.meteors.is_empty());
+    let events: Vec<Event> = drain(&links[0]).iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().collect();
+    let Some(Event::Impact { at, .. }) = events.iter().find(|e| matches!(e, Event::Impact { .. })) else { panic!("no impact told") };
+    assert_eq!(*at, top, "struck the pillar's top, not {hit:?}");
+}
+
+/// ADR 0343 review: the cell it was foreseen to strike dug out while it flies, it strikes the cell under; that is
+/// near enough to make the crater foreseen (a big one's dug on its worker), told at the foreseen cell.
+#[test]
+fn a_meteoroid_striking_next_to_its_foreseen_cell_makes_the_crater_foreseen() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links[0].send(ToServer::Chat("/playmode creative".into()));
+    links[0].send(ToServer::Chat("/meteor ahead 1 1000 90".into()));
+    s.tick();
+    let (hit, due) = (s.meteors[0].0, s.meteors[0].2);
+    s.world.set_block(hit, AIR);
+    while !s.meteors.is_empty() {
+        assert!(s.tick <= due + 1, "struck by the tick after its foreseen {due} (its cell gone, the next under)");
+        s.tick();
+    }
+    let events: Vec<Event> = drain(&links[0]).iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().collect();
+    let Some(Event::Impact { at, .. }) = events.iter().find(|e| matches!(e, Event::Impact { .. })) else { panic!("no impact told") };
+    assert_eq!(*at, hit);
+}
+
+/// ADR 0345: one contact rule. A 1 m iron rock dropped at 5 m/s meets the ground whole and goes on as a body of
+/// iron-nickel, the ground untouched; at 30 m/s it crushes a pit and lodges in it; neither makes a blast.
+#[test]
+fn a_slow_meteorite_rests_whole_a_faster_one_crushes_a_pit() {
+    for (speed, pit) in [(5.0, false), (30.0, true)] {
+        let (mut s, links) = server_with(1);
+        let (pole, _) = on_land(&s);
+        links[0].send(ToServer::Hello { name: "a".into() });
+        links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+        links[0].send(ToServer::Chat("/playmode creative".into()));
+        let bodies = s.world.rigid.list.len();
+        links[0].send(ToServer::Chat(format!("/meteor ahead 1 {speed} 90")));
+        s.tick();
+        let first = drain(&links[0]);
+        let Some(Event::Meteoroid { at: hit, secs, .. }) = first.iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().find(|e| matches!(e, Event::Meteoroid { .. })) else { panic!("{first:?}") };
+        let fall = speed * speed / (2.0 * 9.81 * 2.0);
+        assert!(secs >= 0.05 || speed < 4.0, "{speed} m/s: dropped from some {fall:.1} m, {secs} s");
+        let was = s.world.block(hit);
+        let iron = BLOCKS.id(engine::impact::IMPACTOR);
+        for _ in 0..(crate::commands::METEOR_S * TICK_HZ) as usize + 10 {
+            s.tick();
+        }
+        assert!(s.meteors.is_empty());
+        let got = [first, drain(&links[0])].concat();
+        let said: Vec<&String> = got.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+        let events: Vec<Event> = got.iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().collect();
+        assert!(!events.iter().any(|e| matches!(e, Event::Impact { .. })), "{speed} m/s: no blast");
+        // (a body still, or at rest laid in the grid as a block of iron-nickel near where it met the ground)
+        let c = s.world.block_centre(hit);
+        let laid = (-3..=3).any(|x| (-3..=3).any(|y| (-3..=3).any(|z| s.world.block(s.world.block_at(c + DVec3::new(x as f64, y as f64, z as f64))) == iron)));
+        assert!(laid || s.world.rigid.list.iter().any(|b| b.cells.contains(&iron)), "{speed} m/s: the rock goes on as a body ({bodies} before)");
+        if pit {
+            assert!(said.iter().any(|t| t.contains("crushed a pit")), "{said:?}");
+            assert!(was != iron && [AIR, iron].contains(&s.world.block(hit)), "the cell it met crushed, the rock lodged there or near");
+        } else {
+            assert!(said.iter().any(|t| t.contains("met the ground whole")), "{said:?}");
+            assert_eq!(s.world.block(hit), was, "the ground untouched");
+        }
+    }
+}
+
+/// ADR 0345 review: a rock met in the cell it is already in (a slow one dropped from under half a cell, a corner
+/// its path's 5 cm steps clipped) is made a body in the open cell over it, not in the ground.
+#[test]
+fn a_rock_met_inside_its_cell_is_made_over_it() {
+    let (mut s, _links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    let up = phys::up(&s.world, pole);
+    let (hit, _) = engine::edit::aim(&s.world, pole + up * 20.0, -up, 100.0).expect("ground");
+    let m = engine::impact::Meteoroid { p: s.world.block_centre(hit), v: -up * 3.0, size: 1.0 };
+    let before = s.world.rigid.list.len();
+    let mut changed = Vec::new();
+    s.meteor_contact(hit, hit, m, None, None, &mut changed);
+    let b = s.world.rigid.list.last().filter(|_| s.world.rigid.list.len() > before).expect("the rock a body");
+    assert!(!BLOCKS.solid(s.world.block(s.world.block_at(b.pos))), "made in the ground at {:?}", s.world.block_at(b.pos));
+}
+
+/// ADR 0338: a crater too wide to dig in a tick is dug on a worker while its meteorite comes in, and forms over
+/// ticks, `FORM_EDITS` a tick, the bowl first: every edit of its dig is in the world when it is told.
+#[test]
+fn a_wide_crater_is_dug_on_a_worker_and_forms_over_ticks() {
+    let (tx, rx) = channel();
+    let mut s = Server::new(2048, 32, 1, rx);
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    let (pole, _) = on_land(&s);
+    c.send(ToServer::Hello { name: "a".into() });
+    c.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    c.send(ToServer::Chat("/playmode creative".into()));
+    c.send(ToServer::Chat("/meteor ahead 6 3000 60".into()));
+    s.tick();
+    assert_eq!((s.digs.len(), s.meteors.len()), (1, 1), "dug on a worker: {:?}", drain(&c));
+    while !s.meteors.is_empty() {
+        s.tick();
+    }
+    assert_eq!((s.digs.len(), s.forming.len()), (0, 1), "struck and forming");
+    let f = &s.forming[0];
+    let (all, ticks) = (f.c.edits.clone(), f.c.edits.len().div_ceil(crate::commands::FORM_EDITS));
+    assert!(ticks >= 3 && f.next == crate::commands::FORM_EDITS, "{} edits, {} in", all.len(), f.next);
+    for _ in 1..ticks {
+        assert_eq!(s.forming.len(), 1);
+        s.tick();
+    }
+    assert!(s.forming.is_empty(), "formed in {ticks} ticks");
+    let mut last = FxMap::default();
+    for &(b, m) in &all {
+        last.insert(b, m);
+    }
+    let off = last.iter().filter(|(b, m)| s.world.block(**b) != **m).count();
+    assert!(off * 1000 < all.len(), "{off} of {} cells not as dug", all.len());
+    let said: Vec<String> = drain(&c).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+    assert!(said.iter().any(|t| t.starts_with("meteorite struck")), "{said:?}");
 }
 
 /// bugs/2026-11-29_15-27-54 ("I cannot even see it arrive on the moon"): a meteorite's fireball and its impact are
@@ -6217,8 +6767,34 @@ fn a_meteorite_is_seen_coming_from_afar() {
         s.tick();
     }
     let events: Vec<Event> = drain(&links[0]).into_iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v) } else { None }).flatten().collect();
-    assert!(events.iter().any(|e| matches!(e, Event::Meteor { .. })), "the fireball not told 400 m off");
+    assert!(events.iter().any(|e| matches!(e, Event::Meteoroid { .. })), "the fireball not told 400 m off");
     assert!(events.iter().any(|e| matches!(e, Event::Impact { .. })), "the impact not told 400 m off");
+}
+
+/// bugs/2026-11-30_18-28-02: a player holding the down key on the ground is sent to the others as crouching
+/// (`Mover::CROUCH`), so their figure sneaks; let go, it stands.
+#[test]
+fn a_crouch_is_sent_to_the_others() {
+    let (mut s, links) = server_with(2);
+    let (pole, _) = on_land(&s);
+    for l in &links {
+        l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    }
+    let crouched = |s: &mut Server, down: bool| {
+        for _ in 0..4 {
+            s.clients[1].last.down = down;
+            s.clients[1].phys.on_ground = true;
+            s.tick();
+        }
+        let other = s.clients[1].player.id;
+        drain(&links[0]).iter().rev().find_map(|m| match m {
+            ToClient::Near(v) => v.iter().find(|n| n.id == other).map(|n| n.state & engine::net::Mover::CROUCH != 0),
+            _ => None,
+        })
+    };
+    crouched(&mut s, false);
+    assert_eq!(crouched(&mut s, true), Some(true), "crouching");
+    assert_eq!(crouched(&mut s, false), Some(false), "standing");
 }
 
 /// The dev telescope (bugs/2026-11-29_15-30-09): a creative player's watch point makes what is near it near the
@@ -6402,19 +6978,18 @@ fn melting_casting_crafting_and_eating_keep_the_matter() {
     let id = |n: &str| ITEMS.named(n).unwrap();
     l.send(ToServer::Use(at));
     s.tick();
-    feed(&mut s, l, 0, at, "copper gravel", 2, IN as u16);
+    feed(&mut s, l, 0, at, "malachite rubble", 1, IN as u16);
     feed(&mut s, l, 0, at, "oak log", 2, FUEL as u16);
-    feed(&mut s, l, 0, at, "clay mould", 1, MOULD as u16);
+    feed(&mut s, l, 0, at, "knife blade mould", 1, MOULD as u16);
     light(&mut s, l, 0, at, true);
     let kept = |s: &Server, m: f64, why: &str| assert!((s.matter() - m).abs() < 1e-6 * m, "{why}: {} kg, was {m} kg ({:?})", s.matter(), s.matter_out);
     let m = s.matter();
-    wait(&mut s, 20.0);
+    wait(&mut s, 28.0);
     assert_eq!(furnace_of(&s, at).slots[OUT], Some(Stack::new(id("copper ingot"), 1)), "{:?}", furnace_of(&s, at));
-    assert!(s.matter_out.get("fire").is_some_and(|x| *x > 0.0), "the gravel's slag and the log's ash left: {:?}", s.matter_out);
+    assert!(s.matter_out.get("fire").is_some_and(|x| *x > 0.0), "the rubble's slag and the log's ash left: {:?}", s.matter_out);
     kept(&s, m, "melted");
     // the ingot cast into a knife blade, the blade hafted on a stick at the grid
     l.send(ToServer::Items { seq: 1, from: (Holder::Furnace(at), OUT as u16), to: (Holder::Furnace(at), IN as u16), n: 1 });
-    l.send(ToServer::Choose { at, cast: Some("cast knife blade".into()) });
     wait(&mut s, 30.0);
     kept(&s, m, "cast");
     l.send(ToServer::Chat("/give stick 1".into()));
@@ -6503,7 +7078,7 @@ fn a_chest_keeps_its_stacks_through_a_save_and_spills_them_broken() {
     s.world.set_block(at, AIR);
     s.tick();
     // (laid where it stood, the pile falls to the floor, or the ape beside it takes it up)
-    let lying = s.piles.values().any(|p| p.slots.contains(&Some(Stack::new(stick, 10)))) || items::count(&s.clients[0].slots, stick) == 10;
+    let lying = lying(&s).contains(&Some(Stack::new(stick, 10))) || items::count(&s.clients[0].slots, stick) == 10;
     assert!(s.chests.is_empty() && lying, "broken, it spills where it stood");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
@@ -6696,6 +7271,18 @@ fn a_bed_sleeps_the_hours_more_than_half_the_players_vote_for() {
         assert_eq!(s.warp, warp, "{say} woke the sleep");
     }
     (s.warp, s.admin_all) = (1, false);
+    // (bugs/2026-11-30_18-47-46) waking, off the bed before the hours are up, ends the warp at once
+    links[0].send(ToServer::Chat("/sleep 8".into()));
+    s.tick();
+    links[1].send(ToServer::Chat("/sleep yes".into()));
+    s.tick();
+    assert!(s.warp > 1, "sleeping");
+    let t2 = s.world.time;
+    s.clients[0].seat = None;
+    s.tick();
+    assert!(s.warp == 1 && s.sleeping.is_none() && s.world.time - t2 < hours / 2.0, "woke: {}x", s.warp);
+    links[0].send(ToServer::Use(bed));
+    s.tick();
     // (a sleep asked, then the asker off the bed: a yes after it sleeps nothing)
     links[0].send(ToServer::Chat("/sleep 8".into()));
     s.tick();
@@ -6809,4 +7396,196 @@ fn a_save_holding_a_deleted_item_loads_it_as_an_empty_slot() {
     assert_eq!((back.players[0].slots[0], back.players[0].slots[1].map(|s| (s.item, s.n))), (None, Some((flint, 2))));
     assert!(back.held.piles.iter().find(|p| p.0 == at).unwrap().1.iter().all(|s| s.is_none()), "the chest's pouch is gone");
     assert_eq!(back.removed, save.removed + 16, "the pouch's water is booked as removed");
+}
+
+/// What a player has charted on the map (bugs/2026-11-30_20-01-19: a survival player's map was blank again after a
+/// rejoin on a remote server): kept by name beside the save (`<save>.charts`) and sent back when it joins again.
+#[test]
+fn a_players_charts_are_kept_beside_the_save_and_sent_on_join() {
+    let (mut s, links) = server_with(1);
+    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::Charts(vec![1, 2, 3]));
+    s.tick();
+    s.tick();
+    let dir = std::env::temp_dir().join(format!("technoape-charts-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("w.sav");
+    s.autosave = Some((path.clone(), u64::MAX));
+    s.save_now();
+    let (tx, rx) = channel();
+    let mut back = Server::from_save(Save::read(&path).unwrap(), rx);
+    back.read_herds(&path);
+    let _ = std::fs::remove_dir_all(&dir);
+    let (a, b) = (local(), local());
+    tx.send(a.1).unwrap();
+    tx.send(b.1).unwrap();
+    a.0.send(ToServer::Hello { name: "a".into() });
+    b.0.send(ToServer::Hello { name: "b".into() });
+    back.tick();
+    back.tick();
+    assert!(drain(&a.0).contains(&ToClient::Charts(vec![1, 2, 3])), "its own charts back");
+    assert!(!drain(&b.0).iter().any(|m| matches!(m, ToClient::Charts(_))), "another name has none");
+}
+
+/// The water on a block in the sea in bugs/2026-11-30_18-37-16's save (and 18-32-47's): what the columns there hold, and
+/// whether it runs off. `cargo test -p server --profile play --lib probe_bug_water -- --ignored --nocapture` with the
+/// map in saves/bakes.
+#[test]
+#[ignore]
+fn probe_bug_water() {
+    let dir = std::env::var("BUG").unwrap_or("../../bugs/2026-11-30_18-37-16".into());
+    let (f, i, j) = (4u8, 6826, 11779);
+    let (f, i, j) = (std::env::var("F").map_or(f, |v| v.parse().unwrap()), std::env::var("I").map_or(i, |v| v.parse().unwrap()), std::env::var("J").map_or(j, |v| v.parse().unwrap()));
+    let bytes = std::fs::read(format!("{dir}/world.sav")).unwrap();
+    let mut s = Server::from_save(Save::from_bytes(&bytes).unwrap(), channel().1);
+    let show = |s: &Server, t: &str| {
+        for dj in -2..=2 {
+            for di in -2..=2 {
+                let c = engine::liquid::Col::new(0, f, i + di, j + dj);
+                if let Some(ns) = s.world.water.column(c) {
+                    let v: Vec<_> = ns.filter(|n| n.water > 0).map(|n| (n.floor, n.ceil, n.water, n.kind)).collect();
+                    if !v.is_empty() {
+                        println!("{t} ({di},{dj}): {v:?}");
+                    }
+                }
+            }
+        }
+    };
+    show(&s, "load");
+    if let Ok(r) = std::env::var("SCAN") {
+        // thin water standing over a lower neighbour, within r columns, now and after 10 s of ticks
+        let r: i32 = r.parse().unwrap();
+        let scan = |s: &Server, t: &str| {
+            let mut n = 0;
+            for dj in -r..=r {
+                for di in -r..=r {
+                    let c = engine::liquid::Col::new(0, f, i + di, j + dj);
+                    let Some(ns) = s.world.water.column(c) else { continue };
+                    for x in ns.filter(|x| x.water > 0 && x.water < 2 * engine::liquid::MIN) {
+                        let low = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(a, b)| s.world.water.column(engine::liquid::Col::new(0, f, i + di + a, j + dj + b)).is_some_and(|mut m| m.any(|y| y.floor < x.floor && y.surface() < x.floor as i64 * U)));
+                        if low {
+                            n += 1;
+                            if n <= 12 {
+                                println!("{t} film ({di},{dj}) floor {} water {}", x.floor, x.water);
+                            }
+                        }
+                    }
+                }
+            }
+            println!("{t}: {n} films over an edge");
+        };
+        scan(&s, "load");
+        for _ in 0..200 {
+            s.tick();
+        }
+        scan(&s, "10 s");
+        return;
+    }
+    for _ in 0..200 {
+        s.tick();
+    }
+    show(&s, "10 s");
+    // dug out, the sea settled, and set back block by block as a player places them (WAIT ticks apart)
+    let wait: usize = std::env::var("WAIT").map_or(4, |v| v.parse().unwrap());
+    let b = |z: i32| Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z) };
+    let (m6, m7) = (s.world.block(b(3006)), s.world.block(b(3007)));
+    println!("pillar blocks {m6} {m7}");
+    for z in [3007, 3006] {
+        s.world.set_block(b(z), 0);
+        s.world.regap(b(z));
+    }
+    for _ in 0..400 {
+        s.tick();
+    }
+    show(&s, "dug");
+    for (z, m) in [(3006, m6), (3007, m7)] {
+        s.world.set_block(b(z), m);
+        s.world.regap(b(z));
+        for _ in 0..wait {
+            s.tick();
+        }
+    }
+    show(&s, "placed");
+    for _ in 0..200 {
+        s.tick();
+    }
+    show(&s, "placed 10 s");
+}
+
+/// ADR 0337: gas let out beside a player is sent to it once a second, each cell's excess over the air at rest: what
+/// the 3D gas overlay draws.
+#[test]
+fn gas_beside_a_player_is_sent_for_the_overlay() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let b = s.world.bodies[0].clone();
+    let (f, i, j) = b.locate(b.spawn);
+    let (f, i, j) = (f as u8, i as i32, j as i32);
+    let top = b.first_air(b.col_height(f, i + 2, j));
+    l.send(ToServer::Hello { name: "ape".into() });
+    let stand = s.world.block_centre(Block { body: 0, face: f, pos: glam::IVec3::new(i, j, b.first_air(b.col_height(f, i, j))) });
+    l.send(ToServer::Move { pos: stand.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let at = Block { body: 0, face: f, pos: glam::IVec3::new(i + 2, j, top) };
+    s.gas_due.push((at, engine::gas::CO2, 2.0, 300.0));
+    for _ in 0..(2 * TICK_HZ as usize) {
+        s.tick();
+    }
+    let sent = drain(l).into_iter().filter_map(|m| if let ToClient::Gas(v) = m { Some(v) } else { None }).last().expect("the gas sent");
+    let co2: f32 = sent.iter().map(|c| c.1[engine::gas::CO2]).sum();
+    eprintln!("{} cells in the store, {} sent, {co2} kg of CO2 in them", s.gas.len(), sent.len());
+    assert!(co2 > 0.5 && sent.iter().all(|c| engine::gas::seen(&c.1, c.2).is_some()), "the CO2 beside the player: {co2} kg in {} cells", sent.len());
+    assert!(sent.len() < 2000, "not the release's pressure wave: {} cells", sent.len());
+}
+
+/// ADR 0341 review: a loose stack over a body whose ground is not in yet (Mars before anyone goes) is held where it
+/// is, not let fall through the missing ground; and a player walks through loose stacks.
+#[test]
+fn a_loose_stack_over_an_unloaded_body_waits_for_its_ground_and_never_bars_a_walk() {
+    let (_tx, rx) = channel();
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, 6, rx);
+    assert!(!s.world.loaded(2), "Mars is not in");
+    let m = &s.world.bodies[2];
+    let p = m.centre + DVec3::X * (m.radius + 2.0);
+    let r0 = (p - m.centre).length();
+    let id = s.let_go(p, DVec3::ZERO, vec![Stack::new(BLOCKS.id("dirt"), 3)], (0, 0), 0)[0];
+    settle(&mut s, 3.0);
+    let b = s.world.rigid.get(id).expect("still there");
+    let r = (b.pos - s.world.bodies[2].centre).length();
+    assert!((r - r0).abs() < 0.01, "held: {r} m from Mars's centre, was {r0}");
+    assert!(!engine::phys::in_a_body(&s.world, b.pos - DVec3::X * 0.05), "walked through");
+}
+
+/// ADR 0350: ejecta faster than the rigid bodies' solver holds fly by gravity alone, as a meteoroid does, until they
+/// meet the ground, where the contact rule makes them a body or a crater of their own matter (never the meteorite's
+/// iron), which throws nothing (the review: craters bred craters).
+#[test]
+fn fast_ejecta_fly_by_gravity_and_meet_the_ground_as_their_own_matter() {
+    let (mut s, _links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    let up = phys::up(&s.world, pole);
+    let stone = BLOCKS.id("stone");
+    let t = engine::impact::Thrown { block: stone, pos: pole + up * 5.0, v: up * 60.0, w: DVec3::new(1.0, 0.0, 0.0) };
+    let id = s.throw_body(&t);
+    s.flying.push((id, s.tick));
+    // on the path by gravity alone a client draws (`impact::flight`), not the solver's
+    let path = engine::impact::flight(&s.world, t.pos, t.v, 1.0 / TICK_HZ, 20);
+    for _ in 0..20 {
+        s.tick();
+    }
+    let b = s.world.rigid.list.iter().find(|b| b.id == id).expect("still flying");
+    assert!(b.pos.distance(path[20]) < 0.1, "a second up: {:.2} m off its path", b.pos.distance(path[20]));
+    for _ in 0..2000 {
+        s.tick();
+        if s.flying.is_empty() {
+            break;
+        }
+    }
+    assert!(s.flying.is_empty() && s.world.rigid.list.iter().all(|b| b.id != id), "it met the ground");
+    let iron = BLOCKS.id(engine::impact::IMPACTOR);
+    // (on this small, weakly pulling planet a block at 60 m/s craters its dirt: its floor gets its stone)
+    let body = s.world.rigid.list.iter().any(|b| b.cells.contains(&stone));
+    let crater = s.forming.iter().any(|f| f.block == Some(stone) && f.c.edits.iter().all(|e| e.1 != iron) && f.c.thrown.is_empty());
+    assert!(body || crater, "a body of its stone, or a crater of its own: {} forming", s.forming.len());
+    assert!(s.world.rigid.list.iter().all(|b| !b.cells.contains(&iron)), "no meteorite's iron");
 }

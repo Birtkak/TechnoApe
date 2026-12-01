@@ -173,11 +173,14 @@ impl App {
             // the player: mouse turns the look, keys make the input, the shared physics moves the box here in
             // the same fixed steps as on the server, whose position wins when the two drift apart
             let (mx, my) = std::mem::take(&mut self.mouse);
-            // C held zooms 3x, eased over about 0.1 s; the mouse turns as much slower
-            let want = if self.zoomed { ZOOM } else { 1.0 };
+            // C held zooms 3x, eased over about 0.1 s, the telescope as far as it is set (put away, it is let go);
+            // the mouse turns as much slower
+            // (and when a menu opens: the button's release goes to the menu, bugs' review)
+            self.looking &= self.telescope_in_hand() && self.menu.is_none();
+            let want = if self.looking { self.glass } else if self.zoomed { ZOOM } else { 1.0 };
             self.zoom += (want - self.zoom) * (1.0 - (-dt / 0.04).exp());
-            // zoomed, the mouse turns as much slower, times the settings' own factor for it
-            let zs = 1.0 + (self.settings.get(S::ZoomSens) - 1.0) * (self.zoom - 1.0) / (ZOOM - 1.0);
+            // zoomed, the mouse turns as much slower, times the settings' own factor for it (C's at the most)
+            let zs = 1.0 + (self.settings.get(S::ZoomSens) - 1.0) * ((self.zoom - 1.0) / (ZOOM - 1.0)).min(1.0);
             // (and the telescope's zoom: the view pans around the point at its speed)
             let sens = 0.0025 * self.settings.get(S::Sensitivity) * zs / (self.zoom * self.scope.map_or(1.0, |s| s.zoom));
             let my = if self.settings.on(S::InvertY) { -my } else { my };
@@ -203,7 +206,8 @@ impl App {
                 pitch: self.pitch as f32,
                 fly: if self.flying { self.fly_speed as f32 } else { 0.0 },
                 // (walking, a crouch on land, ADR 0307; in the water it swims down, ADR 0118)
-                down: self.settings.held(&self.keys, Act::Down),
+                // (`crouch=1` holds it the whole run, to film the crouch off-screen)
+                down: self.settings.held(&self.keys, Act::Down) || a.get("crouch", 0) == 1,
                 t: self.world.time,
                 // held; each step's prediction refuses it below the floor as the server will (ADR 0118)
                 // (a press in flight is let go, not kept for the landing)
@@ -486,9 +490,13 @@ impl App {
                 }
                 Recv::Msg(ToClient::You { .. }) => {}
                 // spectator mode on or off (ADR 0202): it flies from now on; out of it, flying is creative's again
-                Recv::Msg(m @ ToClient::Rigid { .. }) => {
+                Recv::Msg(mut m @ ToClient::Rigid { .. }) => {
+                    // (the loose stacks given to their bodies first, ADR 0341)
+                    if let ToClient::Rigid { full, loose, .. } = &mut m {
+                        engine::rigid::with_loose(full, loose);
+                    }
                     // the physics' copy too: the player stands on them and aims at them as the server has them
-                    if let ToClient::Rigid { full, poses, gone } = &m {
+                    if let ToClient::Rigid { full, poses, gone, .. } = &m {
                         self.carry_news(full, poses, gone);
                     }
                     crate::rigid::take(&mut self.rigid, m, std::time::Instant::now())
@@ -541,12 +549,23 @@ impl App {
                         // lake for the second until the next, and its rumble, fainter the further off (as thunder's)
                         // (the server sends it within `events::ERUPT_SEEN`; the rumble carries `ERUPT_HEARD`)
                         // a meteorite coming in, and its impact: the flash, the flung rock, the dust and the boom
-                        if let engine::events::Event::Meteor { at, dir, speed, secs, .. } = e {
-                            self.meteors.push((Instant::now(), *at, DVec3::from_array(dir.map(|v| v as f64)), *speed as f64, *secs as f64, None));
+                        // (its path by gravity, a point a tick, as the server flies it: ADR 0343)
+                        if let engine::events::Event::Meteoroid { at, from, v, secs, size } = e {
+                            let d = |a: &[f32; 3]| DVec3::from_array(a.map(|x| x as f64));
+                            let ticks = (*secs as f64 * engine::net::TICK_HZ).round() as usize;
+                            let path = engine::impact::flight(&self.world, self.world.block_centre(*at) + d(from), d(v), 1.0 / engine::net::TICK_HZ, ticks);
+                            self.meteors.push((Instant::now(), *at, path, *secs as f64, None, *size as f64));
                         }
-                        if let engine::events::Event::Impact { at, .. } = e {
+                        if let engine::events::Event::Impact { at, joules, .. } = e {
                             let far = self.world.block_centre(*at).distance(self.me.pos);
-                            self.fx.start_for("impact", &fx::At::cell(&self.world, *at, 0), 0.6);
+                            // one rule for every strike (ADR 0340): its fireball and its cloud as large as its
+                            // energy makes them (`impact::fireball_m`, `cloud_m`), the rows drawn for a 100 m fireball and
+                            // a 2 km cloud
+                            let j = *joules as f64;
+                            let (kf, kc) = ((engine::impact::fireball_m(j) / 100.0) as f32, (engine::impact::cloud_m(j) / 2000.0) as f32);
+                            let here = fx::At::cell(&self.world, *at, 0);
+                            self.fx.start_scaled("impact fireball", &here, 1.0, kf);
+                            self.fx.start_scaled("impact cloud", &here, 8.0, kc);
                             // (told within ERUPT_SEEN since bugs/2026-11-29_15-27-54; heard, as an eruption, within ERUPT_HEARD)
                             if far <= engine::events::ERUPT_HEARD {
                                 self.audio.play("eruption", None, (1.6 - far / 1500.0).clamp(0.2, 1.5) as f32, 0.7, false);
@@ -618,11 +637,7 @@ impl App {
                 // rings higher the stronger the best band; the way to the strongest body ends the line and shows
                 // on the compass for `PROSPECT_WAY_S` (ADR 0242)
                 Recv::Msg(ToClient::Prospect(v, way)) => {
-                    let line = if v.is_empty() { "the rock rings empty".to_string() } else { v.iter().map(|(e, b)| format!("{e}: {}", engine::ore::BANDS.get(*b as usize).unwrap_or(&"?"))).collect::<Vec<_>>().join(", ") };
-                    let line = match way {
-                        Some(b) => format!("{line}  -> {}", b.text()),
-                        None => line,
-                    };
+                    let line = prospect_line(&v, way);
                     self.prospect_way = way.and_then(|b| b.deg()).map(|d| (d, self.start.elapsed().as_secs_f64() + crate::play::PROSPECT_WAY_S));
                     let pitch = v.first().map_or(0.85, |(_, b)| 1.0 + 0.12 * (*b as f32 + 1.0));
                     self.audio.play("knap", Some(self.struck_at), 1.0, pitch, false);
@@ -640,15 +655,27 @@ impl App {
                         self.chest = Some((at, slots));
                     }
                 }
+                // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
+                Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),
                 Recv::Msg(ToClient::Marks { death, home }) => self.marks = crate::nav::game_marks(&self.world, death, home),
                 // every entry is readable from the start (draft ADR journal-open): what the server says it knows changes nothing
                 Recv::Msg(ToClient::Journal(_)) => {}
                 // (the air over lava the near gas warmed, ADR 0257)
                 Recv::Msg(ToClient::WarmAir(v)) => self.world.warm_air = v.into_iter().collect(),
+                // the near gas's cells for the 3D gas overlay (ADR 0337)
+                Recv::Msg(ToClient::Gas(v)) => (self.gas_cells, self.gas_dirty) = (v, true),
                 // furnaces' heat (ADR 0276): their light glows by it
                 Recv::Msg(ToClient::Heats(v)) => {
                     for (b, h) in v {
                         self.models.set_heat(b, h as f32);
+                    }
+                }
+                // each body's whole air and liquids (ADR 0333): the map's panels
+                Recv::Msg(ToClient::Totals(t)) => self.globe.totals = t,
+                // furnaces holding a crucible (ADR 0325): drawn standing in the fire
+                Recv::Msg(ToClient::Pots(v)) => {
+                    for (b, on) in v {
+                        self.models.set_pot(b, on);
                     }
                 }
                 Recv::Msg(ToClient::Fires(v)) => {
@@ -965,10 +992,8 @@ impl App {
             self.world.refresh_defs();
         }
         self.streamer.set_cutout(fancy);
-        // the Clutter setting (ADR 0082), or a run's clutter=off|few|normal|many
-        let level = self.args.0.get("clutter").and_then(|v| ["off", "few", "normal", "many"].iter().position(|n| n == v)).unwrap_or(self.settings.at(S::Clutter));
         let still = self.gpu.as_ref().unwrap().still.clone();
-        self.streamer.set_clutter(&still, self.world.time, self.world.sky.year, [[0.0, 0.25, 1.0, 4.0][level.min(3)], engine::clutter::VEGETATION[self.vegetation()]]);
+        self.streamer.set_clutter(&still, self.world.time, self.world.sky.year, engine::clutter::VEGETATION[self.vegetation()]);
         self.streamer.dispatch(&self.world, &mut reqs);
         let sel = ts0.elapsed().as_secs_f64();
         lap!("dispatch");
@@ -1239,6 +1264,9 @@ impl App {
         // (by the cover the clouds fill to, clouds.wgsl `cl_cover`: a fair sky of scattered heaps stays blue, ADR 0108)
         let grey = crate::weather::cl_cover(here.cover) * air;
         let sky_c = Vec3::new(0.45, 0.65, 0.95).lerp(Vec3::new(0.52, 0.56, 0.62) * (1.0 - 0.45 * wet), grey) * day * air + Vec3::new(0.01, 0.012, 0.025);
+        // the dust overhead (ADR 0339): the server's column over the eye, in the air only
+        let tau = if title || cf != 0 { 0.0 } else { crate::globe::sky_at(&self.sky.cur, (p.pos - b0.centre).normalize()).map_or(0.0, |c| engine::weather::dust_tau(c[6])) * air };
+        let (sky_c, dust_sun, dust_sky) = dusty(sky_c, tau);
         // the bounce light on or off (off: a flat fill from the sky), and the screen's brightness
         let fill = sky_c * 0.35 + Vec3::splat(0.01);
         // the air: the horizon's colour (as `sky_colour` in shader.wgsl makes it) for far ground to fade
@@ -1247,7 +1275,7 @@ impl App {
         // (with the night's glow at the horizon, NIGHT_GLOW in shader.wgsl `sky_colour`)
         let x = (day * air / 0.15).clamp(0.0, 1.0);
         let night = 1.0 - x * x * (3.0 - 2.0 * x);
-        let haze = sky_c + Vec3::new(0.55, 0.60, 0.62) * day * air * 0.45 + Vec3::new(0.02, 0.03, 0.07) * air * night * 1.5;
+        let haze = sky_c + Vec3::new(0.55, 0.60, 0.62) * day * air * dust_sky * 0.45 + Vec3::new(0.02, 0.03, 0.07) * air * night * 1.5;
         // under water (ADR 0071): a blue fog over everything, thick by 12 m, as dim as the day above it
         // inside lava (bug 2026-11-24_18-47-07): its own glow close around the eye and nothing through it, thick by
         // a metre; told to the composite by the fog's sign (post.wgsl). What is drawn over the composite is left
@@ -1269,7 +1297,7 @@ impl App {
             let mass = (1.0 / (sun_h.max(0.0) + 0.035)).min(28.0);
             Vec3::ONE.lerp(Vec3::new((-k.x * mass).exp(), (-k.y * mass).exp(), (-k.z * mass).exp()) / Vec3::new((-k.x).exp(), (-k.y).exp(), (-k.z).exp()), air)
         };
-        let sun_light = Vec3::new(0.65, 0.97 * 0.65, 0.9 * 0.65).lerp(Vec3::splat(0.65), 1.0 - air) * tint;
+        let sun_light = Vec3::new(0.65, 0.97 * 0.65, 0.9 * 0.65).lerp(Vec3::splat(0.65), 1.0 - air) * tint * dust_sun;
         let to_stars = glam::DMat3::from_quat(self.world.pose(cf, wt).rot).as_mat3();
         // the planet's tide (ADR 0067) in layers: the sea's shader lays its quads at it
         let tide = self.world.tide();
@@ -1307,7 +1335,7 @@ impl App {
             sun_pos: [sun_at.x as f32, sun_at.y as f32, sun_at.z as f32, self.world.sky.sun_radius as f32],
             sun_col: [sun_light.x, sun_light.y, sun_light.z, cf.min(255) as f32],
             moon_col: [moon.x, moon.y, moon.z, self.world.moon as f32],
-            sky: [sky_c.x, sky_c.y, sky_c.z, day * air],
+            sky: [sky_c.x, sky_c.y, sky_c.z, day * air * dust_sky],
             n_lamps: [0; 4],
             // (`bump=k` sets Texel relief's strength to k / 2, 0 off, over the setting)
             opt: [match self.args.0.get("bump").and_then(|v| v.parse::<u32>().ok()) {
@@ -1317,7 +1345,7 @@ impl App {
             stars: [
                 [to_stars.x_axis.x, to_stars.x_axis.y, to_stars.x_axis.z, air],
                 [to_stars.y_axis.x, to_stars.y_axis.y, to_stars.y_axis.z, sun_h],
-                [to_stars.z_axis.x, to_stars.z_axis.y, to_stars.z_axis.z, 0.0],
+                [to_stars.z_axis.x, to_stars.z_axis.y, to_stars.z_axis.z, 1.0 - dust_sun],
             ],
         };
         // per body: the camera in its coordinates, and its frame in the camera's
@@ -1349,7 +1377,20 @@ impl App {
         // the far bodies as points, the giant's disc (step 6a)
         let px = (self.fov() as f64).to_radians() / h() as f64;
         let held: Vec<bool> = (0..self.world.bodies.len()).map(|b| self.world.lazy[b].is_some() && !self.streamer.ready(b)).collect();
+        // the scattered air (ADR 0342): on over the planet's air while the camera is not under water or in lava, and
+        // the overcast's share, whose grey only the flat sky knows
+        let scatter = self.args.0.get("atmo").map_or(self.settings.on(S::Air), |v| v == "1") && b0.air && b0.sea.is_some() && fog == 0.0;
+        // (the share of the sun's disc an eclipse leaves: the scattered sky darkens with it as `day` darkens the flat)
+        let lit = 1.0 - sky_m.eclipse(wt, self.world.to_inertial(p.pos)) as f32;
+        let atmo = [
+            [if scatter { b0.layer_r(b0.sea.unwrap()) as f32 } else { 0.0 }, grey, 0.0, 0.0],
+            {
+                let s = Vec3::new(0.65, 0.97 * 0.65, 0.9 * 0.65).lerp(Vec3::splat(0.65), 1.0 - air) * dust_sun * lit;
+                [s.x, s.y, s.z, 0.0]
+            },
+        ];
         (g.far, g.gas, g.gas2) = far_lights(&self.world, self.world.to_inertial(p.pos), sky_c, px, &g.bodies, &frustum_planes(vp), field_scale(&self.args), &held);
+        (g.gas2[2], g.gas2[3]) = (if scatter { 1.0 + lit } else { 0.0 }, grey);
         gpu.take_textures();
         // the players' bodies in the traced scene (ADR 0119): this one's while playing, the roster's near, and
         // `bodies=n` more round the camera for a measure or a still; `proxy=0` none
@@ -1367,7 +1408,7 @@ impl App {
                 let a = k as f64 * 2.399963;
                 let r = 3.0 + (k % 8) as f64;
                 let d = (side * a.cos() + up.cross(side) * a.sin()) * r;
-                engine::net::Player { id: u32::MAX - k as u32, name: String::new(), pos: (p.pos - up * phys::EYE + d).to_array(), fwd: (-d).normalize().as_vec3().to_array(), pitch: 0.0, hand: 0, wear: [0; 4] }
+                engine::net::Player { id: u32::MAX - k as u32, name: String::new(), pos: (p.pos - up * phys::EYE + d).to_array(), fwd: (-d).normalize().as_vec3().to_array(), pitch: 0.0, hand: 0, wear: [0; 4], off: 0 }
             });
             // (the others where their figures are drawn, eased between the rosters, ADR 0209)
             let at = Instant::now();
@@ -1388,8 +1429,9 @@ impl App {
         // the models (ADR 0047): the watcher's newest, then this frame's pieces (timed under "table")
         self.models.take(&gpu.queue, &gpu.mquads);
         // (a spectator has no hand: it holds and strikes nothing, ADR 0202)
-        let hand = (hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && !self.spectator && !self.third() && self.scope.is_none())
+        let hand = (hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && !self.spectator && !self.third() && self.scope.is_none() && !self.looking)
             .then(|| self.inv.get(self.slot).copied().flatten().map(|s| engine::items::ITEMS.name(s.item).to_string()));
+        let off_name = self.inv.get(engine::items::OFFHAND).copied().flatten().map(|s| engine::items::ITEMS.name(s.item).to_string());
         let swing = engine::hand::HAND.curve(self.start.elapsed().as_secs_f64() - self.dip.tween.start);
         let now = Instant::now();
         let herd: Vec<crate::models::Beast> = self
@@ -1454,7 +1496,7 @@ impl App {
             // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
             let max = engine::vitals::MAX;
             let (hurt, since) = (engine::net::hurt_share(max - self.vitals.0.min(max), max), self.flash[0].0.elapsed().as_secs_f32());
-            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing, lean, item: held, hurt, since });
+            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing, lean, item: held, off: off_name.clone(), hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN });
         }
         // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
         let play = self.run == "play";
@@ -1487,8 +1529,10 @@ impl App {
                 swing: s.swing_at(now, clock),
                 lean,
                 item: item(o.hand),
+                off: item(o.off),
                 hurt: s.hurt,
                 since: s.hit.map_or(f32::MAX, |h| now.duration_since(h).as_secs_f32()),
+                crouch: if s.state & engine::net::Mover::CROUCH != 0 { crate::models::CROUCH_LEAN } else { 0.0 },
             });
         }
         // dressed (ADR 0300): this player in its own clothes slots, the others as the roster says
@@ -1505,7 +1549,7 @@ impl App {
         self.models.corpses = lain;
         // the tool in hand's wear, its head worn back (2026-11-28)
         self.models.held_wear = self.inv.get(self.slot).copied().flatten().and_then(crate::play::wear).map_or(0.0, |left| 1.0 - left);
-        self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| crate::models::Hand { item: n.as_deref(), swing, mouth: crate::play::mouth(self.start.elapsed().as_secs_f64(), self.ate_at) }), &herd, &mut self.fx, &mut self.audio);
+        self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| crate::models::Hand { item: n.as_deref(), swing, mouth: crate::play::mouth(self.start.elapsed().as_secs_f64(), self.ate_at), off: off_name.as_deref() }), &herd, &mut self.fx, &mut self.audio);
         self.models.upload(&gpu.queue, &gpu.mpieces);
         // the lamps: gathered again when they change or every 10 frames, placed and gridded every frame
         let ec = self.world.lights_rev;
@@ -1522,9 +1566,7 @@ impl App {
         // screen, nor with a tool of its own up), and the other players' (their roster's hands, ADR 0117); none
         // between the bodies, in the inertial frame: lamps belong to a body
         let held = (hand_shown(self.run == "play", self.hammer, false, self.home(), self.menu) && cf < self.world.bodies.len())
-            .then(|| self.slot_block(self.slot))
-            .flatten()
-            .and_then(|m| crate::gpu::held_lamp(&self.world, BLOCKS.get(m), cf as u8, eye.pos, eye.fwd, eye.up));
+            .then(|| [self.slot, engine::items::OFFHAND].into_iter().find_map(|k| crate::gpu::held_lamp(&self.world, self.slot_block(k).and_then(|m| BLOCKS.get(m)), cf as u8, eye.pos, eye.fwd, eye.up))).flatten();
         let others_held = crate::gpu::others_lamps(&self.world, &self.globe.others, self.globe.id);
         let others: Vec<_> = others_held.iter().map(|o| o.1).collect();
         // a held lamp's rays pass through its holder's body (ADR 0119): its place in the proxies plus one
@@ -1560,7 +1602,7 @@ impl App {
         }
         let mut cl = {
             let b = &g.bodies[0];
-            let sky_amb = Vec3::new(0.42, 0.55, 0.75) * 0.6;
+            let sky_amb = Vec3::new(0.42, 0.55, 0.75) * 0.6 * dust_sky;
             let eclipse = 1.0 - sky_m.eclipse(wt, self.world.to_inertial(p.pos)) as f32;
             [
                 [b.ctr[0], b.ctr[1], b.ctr[2], if clouds_on { g.cloud[2] } else { 0.0 }],
@@ -1827,7 +1869,7 @@ impl App {
                 }
             }
             stamp(&mut enc, 3);
-            gi.record(&gpu.queue, &mut enc, vp, p.pos, cf, self.shot.is_some(), tune, cl, &mut |e, k| stamp(e, 4 + k));
+            gi.record(&gpu.queue, &mut enc, vp, p.pos, cf, self.shot.is_some(), tune, cl, atmo, &mut |e, k| stamp(e, 4 + k));
             if let Some(f) = vfog {
                 gi.fog_march(&gpu.queue, &mut enc, f, &gpu.bind);
             }
@@ -1901,6 +1943,11 @@ impl App {
                 drop(rp);
                 rp = up.record(&mut enc, &fview);
                 rp.set_bind_group(0, &gpu.bind, &[]);
+            }
+            if self.gas_n > 0 {
+                rp.set_pipeline(&gpu.gas_pipeline);
+                rp.set_vertex_buffer(0, gpu.gas_buf.slice(..));
+                rp.draw(0..self.gas_n, 4..5); // the middle of ghost_vs's nine: no pixel offset
             }
             if self.ghost_n > 0 {
                 rp.set_pipeline(&gpu.ghost_pipeline);
@@ -2316,9 +2363,75 @@ pub(crate) fn aurora_seen(planes: &[Vec4; 6], ctr: Vec3, rot: [Vec3; 3], sun: Ve
     false
 }
 
+/// A prospecting strike's answer in plain words (bugs/2026-11-30_20-29-17: "coal: strong -> NW, level" was unclear):
+/// each ore by how near its body is (the band is a distance, `ore::band`), then the way to the nearest.
+pub(crate) fn prospect_line(v: &[(String, u8)], way: Option<engine::ore::Bearing>) -> String {
+    if v.is_empty() {
+        return "Prospecting: no ore within reach of this rock".to_string();
+    }
+    let near = ["far off", "a way off", "close", "very close"];
+    let ores: Vec<String> = v.iter().map(|(e, b)| format!("{e} {}", near.get(*b as usize).unwrap_or(&"?"))).collect();
+    let mut line = format!("Prospecting: {}", ores.join(", "));
+    if let Some(b) = way {
+        let words = |w: &str| match w {
+            "N" => "north", "NE" => "north-east", "E" => "east", "SE" => "south-east",
+            "S" => "south", "SW" => "south-west", "W" => "west", "NW" => "north-west",
+            "down" => "deeper down", "up" => "higher up", "level" => "at this depth",
+            "below" => "straight below", "above" => "straight above", w => w,
+        }
+        .to_string();
+        let t = b.text();
+        let mut parts = t.split(", ").map(words);
+        let dir = parts.next().unwrap_or_default();
+        let dir = if b.ways > 0 { format!("to the {dir}") } else { dir };
+        let rest: Vec<String> = parts.collect();
+        line += &format!(". Nearest, {}: {dir}{}", v[0].0, rest.iter().map(|r| format!(", {r}")).collect::<String>());
+    }
+    line
+}
+
+/// The sky's colour and the light's shares under dust of optical depth `tau` overhead (ADR 0339): (the sky,
+/// the sun's direct light, the sky's light). The sun's beam keeps exp(-tau); the sky's light, scattered on down through
+/// the dust, keeps exp(-tau / 2) and turns a brown grey of the sky's own brightness as the dust thickens.
+/// shortcut: the half is a forward-scattering dust's rough share, not a radiative transfer; one would give the sky's light
+/// by the sun's height.
+pub(crate) fn dusty(sky: Vec3, tau: f32) -> (Vec3, f32, f32) {
+    if tau <= 0.0 {
+        return (sky, 1.0, 1.0);
+    }
+    let (sun, light) = ((-tau).exp(), (-0.5 * tau).exp());
+    let brown = Vec3::new(1.2, 0.95, 0.7) * sky.dot(Vec3::new(0.3, 0.5, 0.2));
+    (sky.lerp(brown, 1.0 - sun) * light, sun, light)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_prospect_reads_in_plain_words() {
+        use engine::ore::Bearing;
+        let v = vec![("coal".to_string(), 2u8), ("copper".to_string(), 0)];
+        assert_eq!(super::prospect_line(&v, Some(Bearing { ways: 8, sector: 7, tilt: Some(0) })), "Prospecting: coal close, copper far off. Nearest, coal: to the north-west, at this depth");
+        assert_eq!(super::prospect_line(&v[..1], Some(Bearing { ways: 0, sector: 0, tilt: Some(-1) })), "Prospecting: coal close. Nearest, coal: straight below");
+        assert_eq!(super::prospect_line(&[], None), "Prospecting: no ore within reach of this rock");
+    }
+
     use super::*;
+
+    /// A clear sky is left as it was; dust dims the sun by its optical depth and the sky with it, the thicker the
+    /// darker and the browner (red over blue).
+    #[test]
+    fn dust_dims_the_sun_and_browns_the_sky() {
+        let sky = Vec3::new(0.45, 0.65, 0.95);
+        assert_eq!(dusty(sky, 0.0), (sky, 1.0, 1.0));
+        let mut last = (sky, 1.0, 1.0);
+        for tau in [1.0, 10.0, 100.0] {
+            let (c, sun, light) = dusty(sky, tau);
+            assert!((sun - (-tau as f32).exp()).abs() < 1e-6, "the sun's beam at tau {tau}: {sun}");
+            assert!(light < last.2 && c.length() < last.0.length() && c.x / c.z > last.0.x / last.0.z, "tau {tau}: {c} {light}");
+            last = (c, sun, light);
+        }
+        assert!(last.0.length() < 0.01 && last.2 < 0.01, "a sky under tau 100 is dark");
+    }
 
     /// The in-view test never hides an aurora that a dense sampling of the band finds on screen, over the
     /// horizon and in the night (it may draw one that is not there), over many camera poses; and it does skip
@@ -2496,6 +2609,25 @@ mod tests {
         assert_eq!(fog_numbers(1, 0.9, 1.0, 1.0, 120.0, None).unwrap()[2][0], 120.0, "the mist lies on the ground");
         let every = |r| fog_numbers(2, 0.9, 1.0, 1.0, 0.0, r).unwrap()[2][1];
         assert_eq!((every(None), every(Some("all")), every(Some("2")), every(Some("9"))), (FOG_RAY_EVERY, 1.0, 2.0, 4.0), "the shadow rays' spacing");
+    }
+
+    /// A pile lying on the ground is aimed at (bugs/2026-11-30_19-15-13): the ray through its cell's foot finds it.
+    #[test]
+    fn a_pile_on_the_ground_is_aimed_at() {
+        let w = World::new(256, 32, 1);
+        let feet = w.bodies[0].centre + w.bodies[0].spawn_point();
+        let up = phys::up(&w, feet);
+        let b = w.block_at(feet + up * 0.1);
+        let c = w.block_centre(b);
+        let side = up.any_orthonormal_vector();
+        let eye = c + up * 1.2 + side * 1.5;
+        let fwd = ((c - up * 0.35) - eye).normalize();
+        let stick = engine::items::Stack::new(engine::items::ITEMS.named("stick").unwrap(), 2);
+        let mut piles = std::collections::HashMap::new();
+        assert_eq!(crate::play::pile_aimed(&w, &piles, eye, fwd), None);
+        piles.insert(b, vec![Some(stick)]);
+        assert_eq!(crate::play::pile_aimed(&w, &piles, eye, fwd), Some((b, stick)));
+        assert_eq!(crate::play::pile_aimed(&w, &piles, eye, -fwd), None, "looking away");
     }
 
     #[test]

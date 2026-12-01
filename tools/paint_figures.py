@@ -23,7 +23,7 @@ import paint_clutter as pc  # noqa: E402  the Model's net, the ramps, the palett
 from paint_clutter import DATA, OUT, R, rnd  # noqa: E402
 from paint_textures import Palette, rich_rgb, to8, turned  # noqa: E402
 
-W = 128  # engine MAX_PAINT: a painting at most 128 px a side
+W = 128  # the painting's width (a painting has no size limit since ADR 0323)
 MAX_SIDE = 63  # a box over 63 px a side is not drawn on the instance path (ADR 0114)
 RAMPS = {
     "ape fur": rich_rgb(20, 0.62, 0.0), "ape skin": rich_rgb(26, 0.6, 0.12),
@@ -608,7 +608,7 @@ voxels = "."
 [[point]]
 name = "flame"
 part = "body"
-at = [4.0, 5.3, 4.0]
+at = [4.0, 5.55, 4.0]
 
 [[state]]
 name = "placed"
@@ -616,28 +616,89 @@ effects = [{ effect = "torch flame", point = "flame" }]
 """
 
 
+def handle(m, key):
+    """A torch's handle: a stick 2 px across with its grain (streaks down each face, a knot or two), lit toward the
+    head, a leather grip bound round its lower third and a cord collar under the head (the developer, 2026-12-01:
+    "make the torch more pretty")."""
+    def stick(s):
+        if s.f == "bottom":
+            return R("twig", 1)
+        x = int(s.q[0] + s.q[2] + 0.5)
+        y = s.p[1]
+        grain = (rnd(key, "grain", s.f, x) - 0.5) * 1.6
+        knot = -1.6 if rnd(key, "knot", s.f, x, int(y)) > 0.93 else 0
+        return R("twig", 2.0 + 3.2 * s.up() + grain + knot + 0.6 * (x % 2) + (rnd(key, s.f, x, int(y)) - 0.5) * 0.5)
+    m.add("body", (15, 0, 15), (2, 14, 2), stick)  # its top inside the collar, not flush with it
+
+    def grip(s):
+        if s.f in ("top", "bottom"):
+            return R("leather", 2)
+        y, x = s.q[1], s.q[0] + s.q[2]
+        lap = (y * 2 + x * 0.7) % 2 < 0.35  # the strip's edge, wound on a slant
+        return R("leather", (1.5 if lap else 3.6) + (rnd(key, "grip", s.f, int(x), int(y * 2)) - 0.5) * 0.8)
+    m.add("body", (14.5, 2, 14.5), (3, 4, 3), grip)
+
+    def collar(s):
+        y = s.q[1]
+        return R("cord", 2.2 if s.f == "bottom" else (5.0 if y > 1 else 3.4) + (rnd(key, "coll", s.f, int(s.q[0] + s.q[2])) - 0.5))
+    m.add("body", (14.5, 13, 14.5), (3, 2, 3), collar)
+
+
 def torch(m):
-    """A torch (ADR 0117): a pale stick darker toward its foot, a head of charred wraps under cord bands, its top
-    glowing embers."""
+    """A torch (ADR 0117): the handle, a head of pitch-soaked cloth wound in slanting wraps, charred darker toward its
+    top where embers glow through, and a crown of embers under the flame."""
     m.base = TORCH
-    stick = lambda s: R("twig", 2.2 + 3.0 * s.up() + (rnd("stick", s.f, int(s.p[1])) - 0.5) * 0.8) if s.f != "bottom" else R("twig", 1)
-    m.add("body", (15, 0, 15), (2, 15, 2), stick)
+    handle(m, "torch")
+
+    def head(s):
+        y, x = s.q[1], s.q[0] + s.q[2]
+        if s.f == "bottom":
+            return R("leather", 0.6)
+        if s.f == "top":
+            return R("ember", 3.5 + (rnd("coal", int(s.p[0]), int(s.p[2])) - 0.5) * 3)
+        n = rnd("char", s.f, int(x), int(y))
+        row = int(y)
+        if row < 2:  # cloth wound on a slant, each turn's edge in shadow
+            lap = (y + x * 0.5) % 2 < 0.6
+            return R("leather", (1.2 if lap else 3.4 - row * 0.4) + (n - 0.5) * 0.8)
+        if row == 2:
+            return R("cord", 4.8 + (n - 0.5))  # the cord holding the wraps
+        # charred cloth, its seams glowing more toward the top
+        if n < (0.0, 0.0, 0.0, 0.1, 0.22, 0.38)[row]:
+            return R("ember", 3.4 + row * 0.5 + n * 2)
+        return R("eye", 1.6 - (row - 3) * 0.4 + (n - 0.5) * 1.0)
+    m.add("body", (14, 15, 14), (4, 6, 4), head)
+
+    def crown(s):
+        if s.f == "bottom":
+            return R("eye", 0)
+        c = abs(s.p[0] - 16) + abs(s.p[2] - 16)
+        return R("ember", 6.5 - 1.6 * c + (rnd("crown", s.f, int(s.p[0]), int(s.p[2]), int(s.q[1])) - 0.5) * 1.5) if s.f == "top" else R("ember", 2.5 + (rnd("crw", s.f, int(s.q[0] + s.q[2])) - 0.5) * 2)
+    m.add("body", (14.5, 21, 14.5), (3, 1, 3), crown)
+
+
+def coal_torch(m):
+    """The coal torch (bug 2026-11-30_20-32-19): the torch's handle under a lump of coal bound in cord, a bit brighter;
+    the coal black with a glint, its top a bed of embers."""
+    m.base = TORCH.replace("A draft torch", "A draft coal torch").replace("torch` (ADR 0117)", "coal torch` (bug 2026-11-30_20-32-19)").replace("a charred head", "a coal lump for its head")
+    handle(m, "coal torch")
 
     def head(s):
         y = s.q[1]
         if s.f == "top":
-            return R("ember", 4.5 + (rnd("coal", int(s.p[0]), int(s.p[2])) - 0.5) * 3)
-        if int(y) in (1, 3):
-            return R("twig", 5.2)  # the cord
-        return R("eye", 0.8 + (rnd("char", s.f, int(s.q[0] + s.q[2]), int(y)) - 0.5) * 1.2 + 0.4 * (y > 4))
-    m.add("body", (14.5, 15, 14.5), (3, 6, 3), head)
+            return R("ember", 5 + (rnd("ccoal", int(s.p[0]), int(s.p[2])) - 0.5) * 3)
+        if int(y) == 1:
+            return R("cord", 4.4)  # the cord
+        n = rnd("cchar", s.f, int(s.q[0] + s.q[2]), int(y))
+        return R("ember", 3.5) if n > 0.9 and y > 3 else R("coal lump", 1.2 + (n - 0.5) * 1.6 + 0.5 * (y > 4))
+    m.add("body", (14, 15, 14), (4, 6, 4), head)
 
 
 def make():
     ramps()
     written, total = [], 0
     looks = [(f"ape {s} {c}", lambda m, s=s, c=c: look(m, s, f"ape fur {c}")) for s in SPECIES for c in COATS]
-    for name, recipe in [("ape", ape), ("boar", boar), ("deer", deer), ("hare", hare), ("snake", snake), ("fish", fish), ("furnace", furnace), ("leaf", leaf), ("torch", torch)] + looks:
+    for name, recipe in [("ape", ape), ("boar", boar), ("deer", deer), ("hare", hare), ("snake", snake), ("fish", fish), ("furnace", furnace), ("leaf", leaf), ("torch", torch), ("coal torch", coal_torch)] + looks:
         m = Figure(name)
         recipe(m)
         written += m.write()

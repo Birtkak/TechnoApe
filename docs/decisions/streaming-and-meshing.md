@@ -35,6 +35,22 @@ number. Light and the shader side are in `rendering-and-lighting.md`.
 - Accepted: ray-traced shadows lose the parent as a caster where a hidden child is not meshed yet; the shadow pops in
   when the child lands [0073].
 
+### The walk's ceiling: no slots in the air [0344, 2026-12-01]
+The walk passes over any chunk wholly above its footprint's ceiling (its lowest cell's padding too), as over one out of
+the streamed layers, unless it holds an edited level-0 chunk (`Streamer::in_band`, `edited`). The ceiling
+(`Body::ceiling`, `world/ceiling.rs`) is a layer per chunk footprint at every level: on a baked map the highest cell
+within two of the footprint (a lake at its level, the sea at 0) plus `MARGIN` (24 m and the tallest plant), each
+level the max of the four under it; with no map, generation's own bound (radius + AMP). Every height tile a worker
+builds raises its footprint and those over it to its ground and plants plus 4 m (`CEILING_RAISED` counts it), so an
+estimate that was low mends itself at the next walk. Made off the frame thread with a lazy body's map (`loader`),
+at a streamer's start for the rest. Why: the LOD report's item 3; at detail 8 a walk made tens of thousands of slots
+in the air over the ground and meshed them all as empty (the row "Taller mountains" of `docs/perf-debt.md`).
+Tests: `the_walk_makes_no_slots_over_the_ground` (the same chunks drawn, slots about halved on a baked map),
+`a_block_placed_high_over_the_ground_is_drawn`, `the_map_ceiling_holds_the_built_tiles` (2,040 tiles of the 512
+planet at levels 0-3, none over; 13 layers to spare at the closest).
+Alternatives rejected: a ceiling learned from built tiles alone (a coarse tile's mean heights do not bound the finer
+levels' peaks); a floor under the ground the same way (left: caves and ores under it, `Open`).
+
 ## Flight
 
 - `phys::FLY_MAX` is 10 000 m/s; the wheel reaches it (its steps are a factor per notch). No server check limits
@@ -200,6 +216,8 @@ The structure [0109]:
 
 ## Open
 
+- The walk's floor: chunks wholly under the lowest ground with no cave, ore or edit are solid and draw nothing,
+  yet the walk recurses into them (the mantle's row of `docs/perf-debt.md`) [the walk's ceiling, 0344].
 - Whether to skip `leaf_hole` when no cutout pipeline draws (fast is not quite free on the GPU: +0.32 ms p50
   standing) [0069].
 - A 1-wide far tower stays as wide as a cell; a far lamp lights nothing on the ground [0109].

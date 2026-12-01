@@ -17,8 +17,19 @@ use serde::{Deserialize, Serialize};
 
 pub const LAYERS: usize = 4;
 /// grams of water in one unit (1/4096 of a 1 m block)
-const G_PER_UNIT: f64 = 1.0e6 / 4096.0;
+pub const G_PER_UNIT: f64 = 1.0e6 / 4096.0;
 pub const DAY: f64 = crate::sky::DAY;
+/// kg of fine dust in one unit of `dirt` (ADR 0339): a cell holds at most `CELL_MAX` units, 2.7e8 kg, so 1e10 kg
+/// spread over a 4 km planet's 27,648 upper cells is some 3.6e5 a cell, a thousandth of what one can hold; a kilogram
+/// over one of its columns (128 m a side) is already an optical depth of 0.2.
+pub const KG_PER_DIRT: f64 = 1.0;
+/// The mass extinction coefficient of fine (about 1 um) silicate dust and soot, m^2 per kg: 3 m^2/g, the accumulation
+/// mode's (Seinfeld and Pandis, Atmospheric Chemistry and Physics, ch. 15; Toon et al. 1997's impact dust): a column's
+/// optical depth is its dust's kg/m^2 times this.
+pub const DUST_EXT: f64 = 3000.0;
+/// The most water or dirt a cell holds, units (`restore` refuses more: a step's sums of a column and its neighbours stay
+/// in a u32).
+pub const CELL_MAX: u32 = 1 << 28;
 
 /// Every constant of the model (air.md: tuning, later `data/air.toml`). Rates are per second.
 #[derive(Clone, Debug)]
@@ -478,7 +489,7 @@ impl Air {
         }
         // water and dirt a cell holds, units: what a step's sums of a column and its neighbours keep in a u32
         // (a column of Terra's soil holds some 13 million)
-        if s.vap.iter().chain(&s.cloud).chain(&s.dirt).chain(&s.soil).chain(&s.snow).chain(&s.dirt_down).any(|&x| x > 1 << 28) {
+        if s.vap.iter().chain(&s.cloud).chain(&s.dirt).chain(&s.soil).chain(&s.snow).chain(&s.dirt_down).any(|&x| x > CELL_MAX) {
             return Err("an air state holding more water or dirt than a cell can".into());
         }
         self.t = s.t;
@@ -600,6 +611,54 @@ impl Air {
         self.dirt.iter().chain(&self.dirt_down).map(|&x| x as u128).sum()
     }
 
+    /// Column c's optical depth: its dust in the air, kg/m^2, times `DUST_EXT` (ADR 0339).
+    pub fn tau(&self, c: usize) -> f32 {
+        let units: u64 = self.dirt[c * LAYERS..c * LAYERS + LAYERS].iter().map(|&x| x as u64).sum();
+        (units as f64 * KG_PER_DIRT / self.area[c] as f64 * DUST_EXT) as f32
+    }
+
+    /// Lays `kg` of fine dust into the upper two layers of the columns within `reach_m` of unit direction `at` (body
+    /// frame), nearer columns more (the column holding `at` alone when none is that near). Returns the units laid: a
+    /// cell takes no more than `CELL_MAX`, the rest is not laid. `dirt_total` grows by exactly that.
+    pub fn loft_dirt(&mut self, at: DVec3, kg: f64, reach_m: f64) -> u64 {
+        let spread = self.spread(at, kg / KG_PER_DIRT, reach_m);
+        put(&mut self.dirt, &spread)
+    }
+
+    /// As `loft_dirt` for `kg` of water vapour: the ledger grows by exactly the units it returns.
+    pub fn loft_vap(&mut self, at: DVec3, kg: f64, reach_m: f64) -> u64 {
+        let spread = self.spread(at, kg * 1000.0 / G_PER_UNIT, reach_m);
+        put(&mut self.vap, &spread)
+    }
+
+    /// `units` shared over the columns within `reach_m` of `at`, weighted 1 - distance / reach, in whole units (largest
+    /// remainders).
+    fn spread(&self, at: DVec3, units: f64, reach_m: f64) -> Vec<(usize, u64)> {
+        let units = if units.is_finite() { units.max(0.0).round() as u64 } else { 0 };
+        let at = at.normalize_or(DVec3::Z);
+        let near = (0..self.n).max_by(|&a, &b| self.dir[a].dot(at).total_cmp(&self.dir[b].dot(at))).unwrap_or(0);
+        let mut w: Vec<(usize, f64)> = (0..self.n)
+            .filter_map(|c| {
+                let d = self.r * self.dir[c].dot(at).clamp(-1.0, 1.0).acos();
+                (d < reach_m).then(|| (c, 1.0 - d / reach_m))
+            })
+            .collect();
+        if w.is_empty() {
+            w.push((near, 1.0));
+        }
+        let sum: f64 = w.iter().map(|x| x.1).sum();
+        let share: Vec<f64> = w.iter().map(|&(_, x)| units as f64 * x / sum).collect();
+        let mut out: Vec<(usize, u64)> = w.iter().zip(&share).map(|(&(c, _), s)| (c, s.floor() as u64)).collect();
+        // what the floors left, a unit each to the largest remainders (a thin dust stays thin, not piled on one column)
+        let left = units.saturating_sub(out.iter().map(|x| x.1).sum());
+        let mut by: Vec<usize> = (0..out.len()).collect();
+        by.sort_by(|&a, &b| (share[b] - share[b].floor()).total_cmp(&(share[a] - share[a].floor())).then(a.cmp(&b)));
+        for &i in by.iter().cycle().take(left as usize) {
+            out[i].1 += 1;
+        }
+        out
+    }
+
     /// One step of `dt` seconds (air.md: 1 s live, the bake's longer).
     pub fn step(&mut self, dt: f32) {
         self.sun_ground(dt);
@@ -621,7 +680,10 @@ impl Air {
             let (cover, alb) = me.cover_albedo(c);
             let w = me.water[c];
             let cos = me.dir[c].dot(sun).max(0.0) as f32;
-            let s_abs = p.s0 * cos * (1.0 - alb) * (1.0 - p.cloud_shade * cover) + p.olr_b * p.heat;
+            // the dust aloft lets exp(-tau) of the sunlight through (ADR 0339): the rest it reflects or takes in.
+            // shortcut: what it takes in is not given to the upper air, and its slant path is not longer at a low sun;
+            // a warmed stratosphere and a dimmer dawn when the impact winter wants them
+            let s_abs = p.s0 * cos * (1.0 - alb) * (1.0 - p.cloud_shade * cover) * (-me.tau(c)).exp() + p.olr_b * p.heat;
             let olr = (p.olr_a + p.olr_b * *tg) * (1.0 - p.cloud_trap * cover);
             let h = p.exchange * (*tg - th[0]);
             let cap = w * p.cap_sea + (1.0 - w) * p.cap_land;
@@ -699,10 +761,12 @@ impl Air {
             let w = me.water[c];
             let cap = w * p.cap_sea + (1.0 - w) * p.cap_land;
             let vl = &me.vol[c * LAYERS..c * LAYERS + LAYERS];
+            // (the dust's dimming as `sun_ground`'s, held over the jump)
+            let clear = (-me.tau(c)).exp();
             let heat = |sd: &mut dyn Iterator<Item = f32>, laid: f32| {
                 let (mut g, mut t) = (*tg, [th[0], th[1], th[2], th[3]]);
                 for sd in sd {
-                    let s_abs = day_sun(p, me.lat[c], sd) * (1.0 - alb) * (1.0 - p.cloud_shade * cover) + p.olr_b * laid;
+                    let s_abs = day_sun(p, me.lat[c], sd) * (1.0 - alb) * (1.0 - p.cloud_shade * cover) * clear + p.olr_b * laid;
                     let olr = (p.olr_a + p.olr_b * g) * (1.0 - p.cloud_trap * cover);
                     let h = p.exchange * (g - t[0]);
                     g = me.on_ice(c, g + dt * (s_abs - olr - h) / cap);
@@ -1269,6 +1333,21 @@ fn exchange(th: &mut [f32], v: &mut [u32], cl: &mut [u32], di: &mut [u32], vl: &
     th[to] = (th[to] * vl[to] + th[from] * vol_moved) / (vl[to] + vol_moved);
 }
 
+/// Adds each column's units of `spread` to its upper two layers of `v`, half each, a cell to `CELL_MAX` at most; the
+/// units laid.
+fn put(v: &mut [u32], spread: &[(usize, u64)]) -> u64 {
+    let mut laid = 0;
+    for &(c, u) in spread {
+        for (k, part) in [(LAYERS - 2, u / 2), (LAYERS - 1, u - u / 2)] {
+            let x = &mut v[c * LAYERS + k];
+            let take = part.min((CELL_MAX - (*x).min(CELL_MAX)) as u64);
+            *x += take as u32;
+            laid += take;
+        }
+    }
+    laid
+}
+
 /// A body with land and sea for the tests and the cost runs: noise-free continents from a few caps.
 pub fn test_world(m: usize, r: f64) -> (Vec<f32>, Vec<f32>) {
     let g = cube::Grid::new(m, r);
@@ -1454,6 +1533,36 @@ mod tests {
         assert!(fell > 0, "it rained");
         assert_eq!(a.dirt_total(), d0);
         assert!(a.dirt_down.iter().any(|&x| x > 0), "rain washed dirt down");
+    }
+
+    /// Dust lofted into the air (ADR 0339) is all counted: what `loft_dirt` laid is in `dirt_total`, and after a
+    /// day of steps (the wind carrying it, the rain washing it down) still is. A day under its optical depth leaves the
+    /// ground colder than the same day under a clear sky.
+    #[test]
+    fn dust_aloft_is_counted_and_cools_the_ground_under_it() {
+        let (mut clear, mut dusty) = (small(), small());
+        let d0 = dusty.dirt_total();
+        // about 0.02 kg/m^2 over the whole small planet (r 1 km): an optical depth of some 60
+        let laid = dusty.loft_dirt(DVec3::X, 2.5e5, 1e5);
+        assert!((laid as f64 - 2.5e5 / KG_PER_DIRT).abs() < 1.0, "laid {laid}");
+        assert_eq!(dusty.dirt_total(), d0 + laid as u128);
+        assert!((0..dusty.n).all(|c| dusty.tau(c) > 10.0), "every column under thick dust");
+        for _ in 0..(DAY / 10.0) as usize {
+            clear.step(10.0);
+            dusty.step(10.0);
+        }
+        assert_eq!(dusty.dirt_total(), d0 + laid as u128, "the dust's ledger after a day");
+        let land: Vec<usize> = (0..clear.n).filter(|&c| clear.water[c] == 0.0).collect();
+        let mean = |a: &Air| land.iter().map(|&c| a.tg[c] as f64).sum::<f64>() / land.len() as f64;
+        assert!(mean(&dusty) < mean(&clear) - 2.0, "the land under dust {:.2} C, under a clear sky {:.2} C", mean(&dusty), mean(&clear));
+        // a thin dust stays thin: 100 kg over the planet is a unit here and there, not 100 on one column
+        let mut thin = small();
+        assert_eq!(thin.loft_dirt(DVec3::X, 100.0, 1e5), 100);
+        assert!((0..thin.n).all(|c| thin.dirt[c * LAYERS..c * LAYERS + LAYERS].iter().sum::<u32>() <= 1));
+        // a cell never takes more than it can hold: the rest is not laid
+        let mut full = small();
+        let laid = full.loft_dirt(DVec3::Y, 1e12, 1.0);
+        assert_eq!(laid, 2 * CELL_MAX as u64, "one column's two upper cells, full");
     }
 
     /// Every column has four edges (the corners too), and a flow that is the same

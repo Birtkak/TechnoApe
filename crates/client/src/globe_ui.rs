@@ -21,8 +21,10 @@ const GLOBE_PX: f64 = 24.0;
 const MARKS_PX: f64 = 40.0;
 /// Columns worked out again a frame after edits (`globe::State::refresh`).
 const TOPS_A_FRAME: usize = 64;
-/// The most edited columns drawn a frame (`globe::State::visible`): the UI's rectangles are `hud::RECTS_MAX`.
-const EDITS_MAX: usize = 8000;
+/// The most edited columns drawn a frame (`globe::State::visible`): the UI's rectangles are `hud::RECTS_MAX`. A
+/// big meteorite's crater and blanket is some 25,000 columns: 8,000 cut it off along tile edges
+/// (bugs/2026-11-30_19-42-26, 20-21-00); a whole screen of edits at the deepest zoom fits in this.
+pub(crate) const EDITS_MAX: usize = 200_000;
 /// The sun's colour on the map.
 const SUN: [f32; 3] = [1.0, 0.86, 0.45];
 
@@ -107,6 +109,11 @@ impl App {
     /// Keeps what was seen beside the save; says so when it cannot.
     pub(crate) fn globe_save(&mut self) {
         self.globe.saved = Instant::now();
+        // the server keeps it by the player's name too, so a remote server's player keeps its map
+        // (bugs/2026-11-30_20-01-19)
+        if self.globe.dirty.1 {
+            self.link.send(engine::net::ToServer::Charts(self.globe.bytes()));
+        }
         if let Err(e) = self.globe.save() {
             self.note(format!("the map of what you have seen could not be saved: {e}"));
         }
@@ -319,7 +326,7 @@ impl App {
                 // the provinces the map holds: Terra's six, Luna's three, none (a grey) on the rest
                 let map = w.bodies[b].map().or(g.maps[b].as_ref());
                 ids = match map {
-                    Some(m) if m.version == engine::bake::luna::VERSION => 6..9,
+                    Some(m) if engine::bake::luna::is(m.version) => 6..9,
                     Some(m) if !m.rock.is_empty() => 0..6,
                     _ => 0..0,
                 };
@@ -596,6 +603,26 @@ impl App {
         p.text_px(24.0, 20.0, &body.name, [1.0, 1.0, 1.0, 0.95], hud::PX * 1.5);
         if !sys {
             self.globe_legend(p, lw, lh);
+            // the body's air by volume and its liquids by kind, in the upper right under the tabs: the server's totals
+            // (ADR 0333), the row's air until they come
+            let told = g.totals.iter().find(|t| t.body as usize == b);
+            let air = match told {
+                Some(t) => t.air.map(|a| (a.gases(), a.warming())),
+                None => engine::bodies::BODIES.iter().find(|r| r.name == body.name).and_then(|r| r.gases).map(|g| (g, 0.0)),
+            };
+            let liquids = told.map_or_else(|| vec!["not told yet".to_string()], |t| globe::liquid_lines(&t.liquids)).into_iter().map(|l| (l, globe::Safe::Plain)).collect();
+            let (pw, x0, step) = (240.0, lw - 264.0, 8.0 * hud::SMALL + 6.0);
+            let mut y = 70.0;
+            // the air's lines coloured by how they stand for an ape breathing it (`globe::Safe`)
+            for (title, lines) in [("Air", globe::air_lines(air.as_ref().map(|a| &a.0), air.map_or(0.0, |a| a.1))), ("Liquids", liquids)] {
+                let h = 36.0 + step * lines.len() as f32;
+                p.rect(x0, y, pw, h, [0.08, 0.08, 0.11, 0.88], 0);
+                p.text_px(x0 + 12.0, y + 10.0, title, [1.0, 1.0, 1.0, 0.95], hud::PX * 0.8);
+                for (k, (l, safe)) in lines.iter().enumerate() {
+                    p.text_px(x0 + 12.0, y + 34.0 + step * k as f32, l, safe.colour(), hud::SMALL);
+                }
+                y += h + 8.0;
+            }
         }
         // the coordinates under the pointer are creative's, like the compass's read-out (ADR 0077)
         let under = g.pick(b, &v, self.pointer.0 as f64, self.pointer.1 as f64).filter(|_| self.creative && !sys).map(|d| format!("{} {}", body.name, nav::geo_text(nav::geo(d, zero))));

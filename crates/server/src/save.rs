@@ -41,6 +41,8 @@ use std::path::Path;
 /// `data/bodies.toml`'s row order (0163-n-bodies) in place of the planet's and the moon's: a 21 or older lies
 /// on disk as a `Save21` and reads as its two bodies, Terra (`planet_n`, `map`) and Luna (`moon_n`, `luna`).
 pub const VERSION: u32 = 22;
+/// Set in the saved bodies' id counter when their loose stacks follow them (ADR 0341).
+const LOOSE_BIT: u32 = 1 << 31;
 
 /// A save of this version (22): `Save21`'s fields, every body in a list.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -258,6 +260,15 @@ pub struct Marks {
     pub home: Option<Block>,
 }
 
+impl Marks {
+    /// The death mark's cells as they are now: these besides the ones it keeps, lowest first, each once.
+    pub fn extend_death(&mut self, cells: impl Iterator<Item = Block>) {
+        self.death.extend(cells);
+        self.death.sort_by_key(|b| (b.pos.z, b.body, b.face, b.pos.x, b.pos.y));
+        self.death.dedup();
+    }
+}
+
 /// A player the save remembers, found again by name on `Hello` (`V`: its vitals' layout, `Vitals16` up to 16;
 /// `K`: its marks, `()` up to 17).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -433,7 +444,20 @@ impl Save {
             b.extend(postcard::to_allocvec(&self.looks).expect("the looks serialise"));
         }
         if rigid {
-            b.extend(postcard::to_allocvec(&self.rigid).expect("the bodies serialise"));
+            // the loose stacks (ADR 0341) right after the bodies, when there are any: the top bit of `next` says so
+            // (an id never reaches it), so a save written before them reads as it was
+            // (with which sleeping bodies fell asleep in a liquid, `Bodies::wet`)
+            // (and the contacts' warm starts and deep pairs, so loaded bodies go on as the running ones do)
+            let more = (self.rigid.loose(), self.rigid.wet(), self.rigid.contacts());
+            let mut bodies = self.rigid.clone();
+            let flag = !more.0.is_empty() || !more.1.is_empty() || !more.2 .0.is_empty() || !more.2 .1.is_empty();
+            if flag {
+                bodies.next |= LOOSE_BIT;
+            }
+            b.extend(postcard::to_allocvec(&bodies).expect("the bodies serialise"));
+            if flag {
+                b.extend(postcard::to_allocvec(&more).expect("the loose stacks serialise"));
+            }
         }
         if let Some(l) = &self.land {
             b.extend(postcard::to_allocvec(l).expect("the land serialises"));
@@ -489,6 +513,25 @@ impl Save {
                                                                                                                                 match postcard::take_from_bytes(rigid) {
                                                                                                                                     Ok((r, land)) => {
                                                                                                                                         s.rigid = r;
+                                                                                                                                        // the loose stacks (ADR 0341), flagged in `next`
+                                                                                                                                        let land = if s.rigid.next & LOOSE_BIT != 0 {
+                                                                                                                                            s.rigid.next &= !LOOSE_BIT;
+                                                                                                                                            match postcard::take_from_bytes::<(Vec<(u32, engine::rigid::Loose)>, Vec<u32>, engine::rigid::Contacts)>(land) {
+                                                                                                                                                Ok(((l, wet, contacts), land)) => {
+                                                                                                                                                    s.rigid.set_loose(&l);
+                                                                                                                                                    s.rigid.set_wet(&wet);
+                                                                                                                                                    s.rigid.set_contacts(contacts);
+                                                                                                                                                    land
+                                                                                                                                                }
+                                                                                                                                                Err(e) => {
+                                                                                                                                                    eprintln!("the save's loose stacks unread, their bodies dropped: {e}");
+                                                                                                                                                    s.rigid.list.retain(|b| b.dims != glam::IVec3::ONE);
+                                                                                                                                                    &[]
+                                                                                                                                                }
+                                                                                                                                            }
+                                                                                                                                        } else {
+                                                                                                                                            land
+                                                                                                                                        };
                                                                                                                                         // the water cycle's land (ADR 0236 stage 3): unread, it starts from the bake's rest
                                                                                                                                         if !land.is_empty() {
                                                                                                                                             match postcard::from_bytes(land) {
@@ -574,9 +617,9 @@ impl Save {
             })
             .collect::<Result<_, _>>()?;
         let Save { players, held, removed, .. } = &mut s;
-        // a 15's furnaces had four slots: the second input, appended, starts empty
-        for f in held.furnaces.iter_mut().filter(|f| f.1.slots.len() == 4) {
-            f.1.slots.push(None);
+        // a 15's furnaces had four slots (the second input), a later one's five (until the crucible's slot, ADR 0324): appended, empty
+        for f in held.furnaces.iter_mut().filter(|f| (4..engine::furnace::SLOTS).contains(&f.1.slots.len())) {
+            f.1.slots.resize(engine::furnace::SLOTS, None);
         }
         for slot in players.iter_mut().flat_map(|p| p.slots.iter_mut()).chain(held.piles.iter_mut().flat_map(|p| p.1.iter_mut())).chain(held.furnaces.iter_mut().flat_map(|f| f.1.slots.iter_mut())) {
             if let Some(st) = slot.as_mut().filter(|st| st.item >= ITEM_BASE) {
@@ -1000,7 +1043,7 @@ mod tests {
         assert_eq!((back.version, &back.players[0].marks, back.players[0].water, back.players[0].journal.is_empty()), (18, &marks, 5, true));
         let mut now = back.clone();
         now.version = VERSION;
-        now.players[0].journal = vec![("flint".into(), State::Known), ("hand-axe".into(), State::Noticed)];
+        now.players[0].journal = vec![("flint".into(), State::Known), ("workbench".into(), State::Noticed)];
         assert_eq!(load(&now.to_bytes()).unwrap().players[0].journal, now.players[0].journal);
         // the older paths
         let p = Saved { name: "ape".into(), pos: [1.0, 2.0, 3.0], fwd: [1.0, 0.0, 0.0], creative: false, slots: items::ape(), water: 5, vitals: Vitals::default(), marks: (), journal: () };

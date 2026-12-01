@@ -437,9 +437,9 @@ mod tests {
         let n = b.rows().len();
         l.rows = 3;
         let over_list = (l.list[0] + 5.0, l.list[1] + 5.0);
-        b.scroll(&l, over_list, 100);
+        b.scroll(&l, over_list, 10_000);
         assert_eq!(b.scrolls(&l).0, n - 3, "to the last row");
-        b.scroll(&l, over_list, -100);
+        b.scroll(&l, over_list, -10_000);
         assert_eq!(b.scrolls(&l).0, 0);
         b.select(k("copper"));
         let over_page = (l.body[0] + 5.0, l.body[1] + 5.0);

@@ -96,7 +96,7 @@ impl Journal {
                     let name = what.strip_prefix("block:").ok_or(format!("trigger '{t}': look: names a block, as look:block:clay"))?;
                     BLOCKS.placeable().find(|d| d.name == name).map(|d| Trigger::Look(d.id)).ok_or(format!("trigger '{t}': data/blocks.toml has no block '{name}'"))
                 }
-                // `named` reads '_' as a space for typed commands (/give hand_axe); the file writes names as
+                // `named` reads '_' as a space for typed commands (/give flint_pick); the file writes names as
                 // data/items.toml does, so a search for a row by its name finds its triggers
                 "have" if what.contains('_') => Err(format!("trigger '{t}': write the name as data/items.toml does, with spaces, not '_'")),
                 "have" => items.named(what).map(Trigger::Have).ok_or(format!("trigger '{t}': data/items.toml has no block or item '{what}'")),
@@ -240,7 +240,7 @@ mod tests {
         bad("noticed_by = [\"look:block:no such block\"]", "no block 'no such block'");
         bad("noticed_by = [\"look:clay\"]", "look: names a block");
         bad("noticed_by = [\"have:no such item\"]", "no block or item 'no such item'");
-        bad("noticed_by = [\"have:hand_axe\"]", "with spaces, not '_'");
+        bad("noticed_by = [\"have:flint_pick\"]", "with spaces, not '_'");
         bad("noticed_by = [\"see:process:dry:clay\"]", "step 4");
         bad("noticed_by = [\"smell:clay\"]", "no kind 'smell'");
         bad("noticed_by = [\"clay\"]", "has no kind");
@@ -253,7 +253,7 @@ mod tests {
         assert!(Journal::parse(&format!("{old}known_by = [\"have:flint\"]\n"), &ITEMS).err().is_some_and(|e| e.contains("age 'stone'")));
         let wordless = ROW.replace("\"q\"", "\" \"");
         assert!(Journal::parse(&format!("{wordless}known_by = [\"have:flint\"]\n"), &ITEMS).err().is_some_and(|e| e.contains("a question")));
-        assert!(parse("noticed_by = [\"look:block:clay\", \"have:hand axe\"]").is_ok());
+        assert!(parse("noticed_by = [\"look:block:clay\", \"have:flint pick\"]").is_ok());
     }
 
     /// Every entry is readable from the start (the developer, 2026-11-30): a new ape knows them all, and an

@@ -83,11 +83,12 @@ settings! {
     Relief "texel_relief" "Texel relief" Kind::Choice(OFF_ON), 0.0;
     // fancy: seen through, light through them; fast by default: fancy's fly-through misses ADR 0004's p99 (ADR 0069)
     Leaves "leaves" "Leaves" Kind::Choice(&["fast", "fancy"]), 0.0;
-    // the ground's small things (ADR 0082): pick-ups lie there whatever this says, it thins the rest
-    Clutter "clutter" "Clutter" Kind::Choice(&["off", "few", "normal", "many"]), 2.0;
     // the plants of planes (ADR 0091): how many, and how far before they shrink into the ground
     Vegetation "vegetation" "Vegetation" Kind::Choice(&["few", "normal", "many"]), 1.0;
     Stars "stars" "Stars and galaxy" Kind::Choice(OFF_ON), 1.0;
+    // the air (ADR 0342): scattered, the sun's light marched through it (a blue sky, far land sinking into its
+    // haze, a lit rim from orbit); flat, the hand-made sky and one fade colour (ADR 0030). `atmo=0|1` over it
+    Air "air" "Sky and air" Kind::Choice(&["flat", "scattered"]), 1.0;
     // off: the old flat sheet; simple: ripples and the sky in it, no rays of its own; traced: the bed seen
     // through it, the world in it, foam at the shore (ADR 0071)
     Water "water" "Water" Kind::Choice(&["off", "simple", "traced"]), 2.0;
@@ -112,7 +113,8 @@ settings! {
     Hints "hints" "First-hour hints" Kind::Choice(OFF_ON), 1.0;
     HintsSeen "hints_seen" "Hints shown" Kind::Slider { lo: 0.0, hi: 127.0, step: 1.0, max: 127.0, unit: Unit::Pct }, 0.0;
     // the aimed-at outline's rainbow wave (ADR 0073); still holds its colours where they are
-    Outline "outline_colours" "Outline colours" Kind::Choice(&["moving", "still"]), 0.0;
+    // or plain black (bugs/2026-11-30_19-45-27)
+    Outline "outline_colours" "Outline colours" Kind::Choice(&["moving", "still", "black"]), 0.0;
     Volume "volume" "Master volume" VOLUME, 100.0;
     SoundDevice "sound_device" "Sound device" Kind::Steps { list: &[], lo: 0.0, hi: 16.0 }, 0.0; // 0: the system's default
     VolWorld "volume_world" "World" VOLUME, 100.0;
@@ -219,6 +221,7 @@ acts! {
     Inventory "inventory" "Inventory" k(KeyCode::Tab), "inventory" "";
     Pick "pick" "Pick block (creative)" [Some(Bind::Mouse(3)), None], "pick" "";
     Drop "drop" "Drop one (with Sprint: the stack)" k(KeyCode::KeyQ), "drop" "";
+    Offhand "offhand" "Swap hand and offhand" k(KeyCode::KeyF), "offhand" "";
     Chat "chat" "Chat" k(KeyCode::KeyT), "t" "";
     Command "command" "Command" k(KeyCode::Slash), "/" "";
     Overlay "overlay" "Numbers overlay" k(KeyCode::F3), "f3" "";
@@ -229,6 +232,7 @@ acts! {
     WarpDown "warp_down" "Time warp slower" k(KeyCode::Comma), "warp-" "";
     Waypoint "waypoint" "Drop a waypoint" k(KeyCode::KeyN), "waypoint" "";
     Marks "waypoint_overlay" "Show or hide waypoints" k(KeyCode::KeyK), "waypoints" "";
+    GasView "gas_overlay" "Gas overlay" k(KeyCode::F7), "gas" "";
     Map "map" "Globe map" k(KeyCode::KeyM), "map" "";
     Journal "journal" "Journal" k(KeyCode::KeyJ), "journal" "";
     Guide "guide" "Guide (hold over a thing)" k(KeyCode::KeyG), "" "";
@@ -282,9 +286,9 @@ pub enum Row {
 /// The keys page's groups, in order (bugs/2026-11-11_13-13-42); every action is in one.
 const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::Down, Act::RollLeft, Act::RollRight]),
-    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Inventory, Act::Pick, Act::Drop]),
+    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Inventory, Act::Pick, Act::Drop, Act::Offhand]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
-    ("Looking and finding", &[Act::Zoom, Act::Waypoint, Act::Marks, Act::Map, Act::Journal, Act::Guide, Act::Overlay, Act::Person]),
+    ("Looking and finding", &[Act::Zoom, Act::Waypoint, Act::Marks, Act::Map, Act::Journal, Act::Guide, Act::Overlay, Act::GasView, Act::Person]),
     ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Sort]),
     ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest, Act::Telescope, Act::Console]),
 ];
@@ -312,8 +316,8 @@ pub fn page_rows(page: usize) -> Vec<Row> {
             Row::Group("Quality preset"), Row::AutoPreset, Row::Preset,
             Row::Group("Picture"), Set(S::RenderScale), Set(S::Sharpness), Set(S::Aa),
             Row::Group("Light and shadow"), Set(S::RayTracing), Set(S::Shadows), Set(S::Bounce), Set(S::Reflections), Set(S::Lamps), Set(S::Fog),
-            Row::Group("World detail"), Set(S::Detail), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Clutter), Set(S::Vegetation),
-            Row::Group("Sky and effects"), Set(S::Clouds), Set(S::Rain), Set(S::Stars), Set(S::Particles),
+            Row::Group("World detail"), Set(S::Detail), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Vegetation),
+            Row::Group("Sky and effects"), Set(S::Air), Set(S::Clouds), Set(S::Rain), Set(S::Stars), Set(S::Particles),
         ],
         2 => vec![Set(S::Sensitivity), Set(S::ZoomSens), Set(S::InvertY), Set(S::ZoomMode), Set(S::SprintMode), Set(S::AutoJump), Set(S::AutoTool), Set(S::FlyTap)],
         3 => Settings::default().key_rows(""),
@@ -642,6 +646,11 @@ pub fn gfx_bits(s: &Settings) -> u32 {
         | ((s.at(S::Outline) == 1) as u32) << 16
 }
 
+/// The aimed-at outline's colour for the ghost: white asks overlay.wgsl for the rainbow, black is drawn as it is.
+pub fn outline_colour(s: &Settings) -> [u8; 4] {
+    if s.at(S::Outline) == 2 { [0, 0, 0, 220] } else { [255, 255, 255, 150] }
+}
+
 /// The smallest UI, in its own pixels, every screen is laid out for (ADR 0279): the interface's scale never leaves
 /// less, so a screen need only fit `UI_MIN` and up, of any shape.
 pub const UI_MIN: (f64, f64) = (1024.0, 600.0);
@@ -694,6 +703,15 @@ mod tests {
     }
 
 
+    /// The aimed-at outline (bugs/2026-11-30_19-45-27): the rainbow, moving or still, or plain black.
+    #[test]
+    fn the_outline_is_the_rainbow_or_plain_black() {
+        let mut s = Settings::default();
+        assert_eq!(outline_colour(&s), [255, 255, 255, 150], "white asks overlay.wgsl for the rainbow");
+        s.set(S::Outline, 2.0);
+        assert_eq!(outline_colour(&s)[..3], [0, 0, 0]);
+        assert_eq!(gfx_bits(&s) & 65536, 0);
+    }
     /// Texel relief (the look pass): off by default, no bits; on, bit 128 and a strength of 2 halves in bits 8-11.
     #[test]
     fn texel_relief_is_off_by_default_and_on_asks_for_the_tilt() {

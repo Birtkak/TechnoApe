@@ -5,10 +5,13 @@ use super::*;
 /// a crown is lower than a cell is tall (bug 2026-11-29_15-19-14).
 pub const FLAT_CANOPY: u8 = 3;
 
+/// Built tiles that reached over their footprint's ceiling estimate (`Ceiling::raise`), for the tests and gauges.
+pub static CEILING_RAISED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 /// Far colour's spike (`farcolour=1`, prototypes/far-colour): from `FLAT_CANOPY` up a cell under trees stays its
 /// ground and carries its canopy: how many of sixteen points in it lie under leaves, and the commonest of those
 /// leaves (not the highest crown of four points in the ground's place). The renderer mixes the ground's colour and
-/// the leaves' by that cover and takes the leaves' mean over the season's spread.
+/// the leaves' by that cover and takes the leaves' mean over the season's spread. Its ground is its biome's
+/// commonest block, the next commonest's share carried beside it (`biomes::Biome::top_far`, `far_patch`).
 // shortcut: one switch for the process, read when a far tile is built; a setting or the only rule once it is chosen
 pub static FAR_COVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -280,6 +283,10 @@ impl Body {
         let h = self.n as f64 * 0.5;
         ((i - h) * th).tan()
     }
+    /// The walk's ceiling over every chunk footprint (ADR 0344), made on the first call (a streamer's start).
+    pub fn ceiling(&self) -> &Ceiling {
+        self.tiles.ceil.get_or_init(|| Ceiling::new(self))
+    }
     /// `tile` if it is built already, else None: the frame thread's lookups, which never build one (principle 8).
     pub fn tile_if_built(&self, face: u8, level: u8, x: i32, y: i32) -> Option<Arc<HeightTile>> {
         self.tiles.map.lock().unwrap().get(&(face, level, x, y)).map(|e| e.0.clone())
@@ -290,12 +297,22 @@ impl Body {
         use std::sync::atomic::Ordering::Relaxed;
         let k = (face, level, x, y);
         let now = self.tiles.tick.fetch_add(1, Relaxed);
-        if let Some(e) = self.tiles.map.lock().unwrap().get_mut(&k) {
+        let hit = self.tiles.map.lock().unwrap().get_mut(&k).map(|e| {
             e.1 = now;
-            return e.0.clone();
-        }
+            e.0.clone()
+        });
         // built outside the lock; two workers may build the same tile, the result is the same
-        let tile = Arc::new(self.build_tile(face as usize, level, x, y));
+        let tile = hit.clone().unwrap_or_else(|| Arc::new(self.build_tile(face as usize, level, x, y)));
+        // every tile asked raises the walk's ceiling, a cached one too (it may be older than the ceiling)
+        if let Some(c) = self.tiles.ceil.get() {
+            // (4 m over the ground and plants: a river's water, the clutter on the ground)
+            if c.raise(face, level, x, y, self.layer_of(tile.max as f64 + 4.0).ceil() as i32 + 1) {
+                CEILING_RAISED.fetch_add(1, Relaxed);
+            }
+        }
+        if hit.is_some() {
+            return tile;
+        }
         let mut m = self.tiles.map.lock().unwrap();
         let mut gone = Vec::new();
         if m.len() >= HEIGHT_TILES {
@@ -359,7 +376,7 @@ impl Body {
                     // one jittered point for the ground and the rock (each looked it up for itself)
                     let at = self.map_point(b, pi, pj, d);
                     (t.g[u + v * P], t.biome[u + v * P]) = self.ground_biome_from(b, f, pi, pj, d, hv, at, level == 0, avg && level >= FLAT_CANOPY);
-                    t.rock[u + v * P] = if self.gen < 4 && b.map.version == crate::bake::luna::VERSION { Rock::NONE } else { self.rock_from(b, f, pi, pj, d, at) };
+                    t.rock[u + v * P] = if self.gen < 4 && crate::bake::luna::is(b.map.version) { Rock::NONE } else { self.rock_from(b, f, pi, pj, d, at) };
                     if level == 0 {
                         for (z, m) in self.plants_with(f, fi, fj, &mut spots) {
                             t.max = t.max.max(self.layer_r(z as f64 + 1.0) as f32);

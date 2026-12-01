@@ -5,6 +5,7 @@
 # `stack`: how many make a full slot (1..64, 64 if left out). `pack`: slots it opens when worn (packs only).
 # `mass`: what one weighs, kg (ADR 0256); none on what a grid recipe or a cast makes, or a full bucket: they weigh
 # what made them. A block item is its whole cell (`recipes::mass`).
+# `density`: what it is made of weighs, kg/m3: it floats on a denser liquid; left out, its look block's.
 # `look`: the block whose colours it is drawn in, in a slot and lying in a pile, until items have pictures.
 # `tip`: the tooltip's lines under the name (a block's row in blocks.toml takes it too); a line `colour: text`
 # is drawn in that colour (grey, white, green, red, yellow, gold, blue, purple: engine::items::TIP_COLOURS),
@@ -52,39 +53,23 @@ name = "flint"
 mass = 1.0
 stack = 16
 look = "slate"
-tip = ["A hard stone that breaks to a sharp edge", "yellow: Over a loose stone in the grid it makes a hand axe"]
+tip = ["A hard stone that breaks to a sharp edge", "yellow: Bound on a stick at the workbench it makes the flint tools"]
 
-# Tools (ADR 0110, items.md "Tools"): `tool` is the kind (axe, pick, shovel, hammer, knife, or "any": counts as
-# every kind) and `head` its material, a [[material]] row whose numbers it digs by: `speed` (dig time is
+# Tools (ADR 0110, items.md "Tools"): `tool` is the kind (axe, pick, shovel, hammer, knife, saw, fire or hoe;
+# a tool digs faster only the blocks that name its kind) and `head` its material, a [[material]] row whose numbers it digs by: `speed` (dig time is
 # hardness / speed on a block whose `tool` is its kind; else the bare-hand time), `grade` (1 stone, 2 copper and
 # bronze, 3 iron, 4 steel: it takes a block that is not loose of at most that grade) and `uses` (digs; a dig
 # costs one, at none it is gone and leaves its `leaves`, or nothing). A tool stacks by one. Copper's hafted
 # tools are at the end of the file.
-[[material]]
-name = "flint"
-speed = 2.0
-grade = 1
-uses = 40
-# `prospect`: how far a prospecting strike with a tool of it hears ore, metres (ADR 0138;
-# 0 or left out: it does not prospect; at most 64). The place button with a pick or an every-kind tool on rock.
-prospect = 16
-
-# The first tool: a flint shaped with a loose stone, by hand in the grid (ADR 0288; was knapped on rock, ADR 0110),
-# unhafted, so every kind at once, slow and soon worn. It weighs what made it.
-[[item]]
-name = "hand axe"
-stack = 1
-look = "slate"
-tool = "any"
-head = "flint"
-
-# Hafted flint (ADR 0213): a knapped flint bound to a stick with plant fibre at the workbench, one kind each,
-# faster and longer lived than the hand axe; a worn one leaves its stick.
+# Hafted flint (ADR 0213): a flint bound to a stick with plant fibre at the workbench, one kind each; a worn
+# one leaves its stick. The first tools (the hand axe, every kind at once, is gone: ADR 0331).
 [[material]]
 name = "hafted flint"
 speed = 3.0
 grade = 1
 uses = 100
+# `prospect`: how far a prospecting strike with a tool of it hears ore, metres (ADR 0138;
+# 0 or left out: it does not prospect; at most 64). The place button with a pick or a hammer on rock.
 prospect = 16
 
 [[item]]
@@ -151,6 +136,7 @@ feeds = 6
 # tools (docs/design/crafting.md).
 [[item]]
 name = "plant fibre"
+density = 500
 mass = 0.05
 look = "grass"
 
@@ -232,11 +218,11 @@ warmth = 2.0
 tip = ["blue: Worn: 2 C warmer against the cold"]
 
 # Ore samples (ADR 0138): loose bits lying on the ground over an ore body
-# (data/minerals.toml `sample`, data/clutter.toml), taken by hand. They hold no metal.
-# shortcut: samples are only a sign for now; nuggets become smeltable with the copper age's recipes.
+# (data/minerals.toml `sample`, data/clutter.toml), taken by hand. A copper nugget is also a ninth of an ingot
+# (data/recipes.toml: nine make one, one splits into nine; a copper gravel melts into one).
+# (no mass: a ninth of the ingot's, from the grid that splits one)
 [[item]]
 name = "copper nugget"
-mass = 0.25
 stack = 16
 look = "copper"
 
@@ -266,6 +252,7 @@ look = "galena"
 
 [[item]]
 name = "gold nugget"
+density = 19300
 mass = 0.05
 stack = 16
 look = "gold quartz"
@@ -289,6 +276,7 @@ prospect = 24
 
 [[item]]
 name = "copper ingot"
+density = 8960
 mass = 1.0
 look = "copper"
 
@@ -308,29 +296,37 @@ stack = 1
 look = "ice"
 full = ["water", "bucket"]
 
+# The telescope (bugs/2026-11-30_19-20-07): held, the place button held looks through it, the player's own view
+# narrowed 8x wherever it looks, the sky too; the wheel zooms it 2x to 64x.
+[[item]]
+name = "telescope"
+stack = 1
+look = "copper"
+tip = ["yellow: Hold right click to look through it", "yellow: The wheel zooms it while you look"]
+
 [[item]]
 name = "copper pick head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
 name = "copper axe head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
 name = "copper shovel head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
 name = "copper knife blade"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
 name = "copper hammer head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
@@ -374,11 +370,11 @@ tool = "hammer"
 head = "copper"
 leaves = "stick"
 
-# The copper saw (ADR 0213): its blade cast in the clay mould, hafted on a stick. No block is dug with it (as
+# The copper saw (ADR 0213): its blade cast in the saw blade's mould, hafted on a stick. No block is dug with it (as
 # the hammer); at the grid it stays in its cell and cuts a log into planks, worn a use a cut.
 [[item]]
 name = "copper saw blade"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
@@ -394,6 +390,7 @@ leaves = "stick"
 # shortcut: bronze's items are drawn in copper's colours until their models are painted.
 [[item]]
 name = "tin ingot"
+density = 7290
 mass = 1.0
 look = "cassiterite"
 
@@ -406,32 +403,33 @@ prospect = 32
 
 [[item]]
 name = "bronze ingot"
+density = 8800
 mass = 1.0
 look = "copper"
 
 [[item]]
 name = "bronze pick head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
 name = "bronze axe head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
 name = "bronze shovel head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
 name = "bronze knife blade"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
 name = "bronze hammer head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
@@ -474,16 +472,112 @@ tool = "hammer"
 head = "bronze"
 leaves = "stick"
 
-# The crucible's mould (ADR 0141): two clay side by side in the 2 x 2. It lasts forever: a cast keeps it.
+# The raw crucible (ADR 0324): five clay at a workbench, fired at a fire into the crucible (the block's item).
 [[item]]
-name = "clay mould"
+name = "raw crucible"
+stack = 4
+look = "clay"
+tip = ["A wet clay pot", "yellow: Fire it at a campfire to make a crucible"]
+
+# The crucible's moulds (ADR 0323, was one clay mould for every shape, ADR 0141): one a shape. Clay laid out as
+# the shape makes the raw mould; fired at a fire (a melt at 500 C, a campfire will do) it is the mould. The mould
+# in the crucible's mould slot says what is cast; it lasts forever: a cast keeps it. A fired one weighs 1 kg.
+[[item]]
+name = "raw pick head mould"
 stack = 16
 look = "clay"
+tip = ["Wet clay shaped to a pick head", "yellow: Fire it at a campfire to make the mould"]
+
+[[item]]
+name = "raw axe head mould"
+stack = 16
+look = "clay"
+tip = ["Wet clay shaped to an axe head", "yellow: Fire it at a campfire to make the mould"]
+
+[[item]]
+name = "raw shovel head mould"
+stack = 16
+look = "clay"
+tip = ["Wet clay shaped to a shovel head", "yellow: Fire it at a campfire to make the mould"]
+
+[[item]]
+name = "raw knife blade mould"
+stack = 16
+look = "clay"
+tip = ["Wet clay shaped to a knife blade", "yellow: Fire it at a campfire to make the mould"]
+
+[[item]]
+name = "raw hammer head mould"
+stack = 16
+look = "clay"
+tip = ["Wet clay shaped to a hammer head", "yellow: Fire it at a campfire to make the mould"]
+
+[[item]]
+name = "raw saw blade mould"
+stack = 16
+look = "clay"
+tip = ["Wet clay shaped to a saw blade", "yellow: Fire it at a campfire to make the mould"]
+
+[[item]]
+name = "raw hoe head mould"
+stack = 16
+look = "clay"
+tip = ["Wet clay shaped to a hoe head", "yellow: Fire it at a campfire to make the mould"]
+
+[[item]]
+name = "pick head mould"
+mass = 1.0
+stack = 16
+look = "clay"
+tip = ["Fired clay hollowed to a pick head", "yellow: In a fire with a crucible, casts a pick head"]
+
+[[item]]
+name = "axe head mould"
+mass = 1.0
+stack = 16
+look = "clay"
+tip = ["Fired clay hollowed to an axe head", "yellow: In a fire with a crucible, casts an axe head"]
+
+[[item]]
+name = "shovel head mould"
+mass = 1.0
+stack = 16
+look = "clay"
+tip = ["Fired clay hollowed to a shovel head", "yellow: In a fire with a crucible, casts a shovel head"]
+
+[[item]]
+name = "knife blade mould"
+mass = 1.0
+stack = 16
+look = "clay"
+tip = ["Fired clay hollowed to a knife blade", "yellow: In a fire with a crucible, casts a knife blade"]
+
+[[item]]
+name = "hammer head mould"
+mass = 1.0
+stack = 16
+look = "clay"
+tip = ["Fired clay hollowed to a hammer head", "yellow: In a fire with a crucible, casts a hammer head"]
+
+[[item]]
+name = "saw blade mould"
+mass = 1.0
+stack = 16
+look = "clay"
+tip = ["Fired clay hollowed to a saw blade", "yellow: In a fire with a crucible, casts a saw blade"]
+
+[[item]]
+name = "hoe head mould"
+mass = 1.0
+stack = 16
+look = "clay"
+tip = ["Fired clay hollowed to a hoe head", "yellow: In a fire with a crucible, casts a hoe head"]
 
 # Fire-making (ADR 0283): a fire's fuel waits unlit until a spark lights it. Tinder (two plant fibre rubbed into a
 # nest, by hand) catches the spark; it is also a fuel (data/recipes.toml), so it may lie in the fire's fuel slot.
 [[item]]
 name = "tinder"
+density = 300
 look = "grass"
 tip = ["A dry nest of fibre that catches a spark", "yellow: With a bow drill, lights a fire"]
 
@@ -507,6 +601,7 @@ tip = ["A bow, a spindle and a hearth board", "yellow: Use it on a fire with fue
 # hotter than coal, the bloomery's (data/recipes.toml).
 [[item]]
 name = "charcoal"
+density = 400
 mass = 0.5
 look = "coal"
 tip = ["Wood burnt without air", "yellow: Burns hot enough for a bloomery's iron"]
@@ -523,6 +618,7 @@ prospect = 40
 
 [[item]]
 name = "iron ingot"
+density = 7874
 mass = 1.0
 look = "hematite"
 
@@ -600,7 +696,7 @@ tip = ["yellow: Use it on dirt or grass to till farmland"]
 
 [[item]]
 name = "copper hoe head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
@@ -614,7 +710,7 @@ tip = ["yellow: Use it on dirt or grass to till farmland"]
 
 [[item]]
 name = "bronze hoe head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]

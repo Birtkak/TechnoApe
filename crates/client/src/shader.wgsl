@@ -139,10 +139,12 @@ fn fog_march(@builtin(global_invocation_id) id: vec3u) {
         }
         // (an `if`, not `select`: select evaluates both, so it traced unlit steps too, at night every one)
         var v = -1.0;
-        if (lit) { v = ray(p, sd, sd, 0u, 256.0); }
+        // vl: the light that got through, leaves' share too (`ray_tint`); v stays 0 or 1 for the gap's test
+        var vl = 0.0;
+        if (lit) { v = ray(p, sd, sd, 0u, 256.0); vl = v * dot(ray_tint, vec3f(1.0 / 3.0)); }
         if (np > 0u) {
             if (v >= 0.0 && v == vprev) {
-                l += psum * v;
+                l += psum * vl;
             } else {
                 // the ends differ: the gap's lit steps again, each with its own ray
                 var t = tr0;
@@ -154,14 +156,14 @@ fn fog_march(@builtin(global_invocation_id) id: vec3u) {
                     let dm = normalize(g.sun_pos.xyz - pm);
                     let sunm = g.sun_col.rgb * sunset((pm - b.ctr.xyz) / rm, dm, 0u) * ph;
                     let stm = exp(-sm * dt);
-                    if (max(sunm.r, max(sunm.g, sunm.b)) > 1e-4) { l += t * sunm * (1.0 - stm) * ray(pm, dm, dm, 0u, 256.0); }
+                    if (max(sunm.r, max(sunm.g, sunm.b)) > 1e-4) { l += t * sunm * (1.0 - stm) * ray(pm, dm, dm, 0u, 256.0) * dot(ray_tint, vec3f(1.0 / 3.0)); }
                     t *= stm;
                 }
             }
             psum = vec3f(0.0);
             np = 0u;
         }
-        l += c * select(1.0, v, lit);
+        l += c * select(1.0, vl, lit);
         vprev = v;
         i0 = i;
         tr0 = tr;
@@ -505,8 +507,14 @@ fn pattern_texel(look: Look, dir: u32, cell: vec3i, x: i32, y: i32, h: f32, tone
 // the terrain: opaque quads (`fs`), with early depth; the cutout blocks' quads of level 0 (`fs_cut`, ADR 0069),
 // which leave an empty texel out. A cutout block on a coarse level is its one colour (no stretched holes), and
 // through `fs` (fast leaves) an empty texel shows the block's colour, darker
+// a metal's reflection ray a pixel (0), a pixel pair across (1) or a 2 x 2 quad (2) (gpu.rs sets it from
+// `refl_share=`); only where no lane of the quad was discarded (`fs`), so every lane is there to swap with
+const REFL_SHARE: u32 = 0u;
+var<private> refl_quad_ok: bool = false;
+
 @fragment
 fn fs(i: VOut) -> GOut {
+    refl_quad_ok = true;
     return terrain_lit(i, canopy_mix(i, ground_tint(i, terrain_texel(i).rgb)), foot(i.rel));
 }
 
@@ -770,7 +778,18 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
         // a metal mirrors what is around it, tinted by its colour, more so at a grazing angle
         let v = -normalize(i.rel);
         let fres = metal + (1.0 - metal) * pow(1.0 - max(dot(n, v), 0.0), 5.0);
-        let r = seen(i.rel + n * (0.02 + length(i.rel) * 2e-5), reflect(-v, n), body, px, false, 4000.0);
+        // shared across the pixel quad (`REFL_SHARE`): one lane traces, its neighbours take its answer (a quad's
+        // lanes are one primitive's, so one face and one metal; uniform here, as the quad ops need)
+        let qp = px & vec2u(1u);
+        let share = select(0u, REFL_SHARE, refl_quad_ok);
+        var r = vec3f(0.0);
+        if (share == 0u || (qp.x == 0u && (share == 1u || qp.y == 0u))) {
+            r = seen(i.rel + n * (0.02 + length(i.rel) * 2e-5), reflect(-v, n), body, px, false, 4000.0);
+        }
+        if (share != 0u) {
+            r = select(r, quadSwapX(r), qp.x == 1u);
+            if (share == 2u) { r = select(r, quadSwapY(r), qp.y == 1u); }
+        }
         out = mix(out, r * mix(vec3f(1.0), col, metal), fres);
         diffuse = 1.0 - fres;
         // and the sun's glint, where the sun reaches

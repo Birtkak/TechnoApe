@@ -10,6 +10,10 @@
 //! contacts (Box2D v3's soft step), warm starting gated on an unchanged normal, speculative contacts, 4 substeps of 4
 //! iterations, deep pairs parted along their centres, sleeping, waking on approach only. Deterministic: f64, ordered
 //! maps, a fixed order, the same on every run.
+//!
+//! A loose stack (ADR 0341) is a body of one cell that is a dropped stack of items: its box `Loose::size` metres, its
+//! mass its own, so stacks tumble, heap on each other, orbit and float as any body does. In a liquid every body is
+//! held up by the weight of what it puts aside, slowed by a drag, and pushed down the surface's slope.
 use crate::blocks::{AIR, BLOCKS};
 use crate::world::{fold, Block, FxMap, World};
 use glam::{DMat3, DQuat, DVec3, IVec3};
@@ -48,6 +52,33 @@ const WORLD_POINTS_MAX: i64 = 20_000;
 /// A body's box holds at most this many cells (ADR 0226: about 100k blocks, a large ship).
 pub const MAX_CELLS: usize = 1 << 18;
 const DIRS: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
+/// A body in a liquid loses this share of its speed and spin a second, all of it under. shortcut: a stand-in for
+/// form drag (its speed's square) and the waves a bobbing body makes, not derived: at 8 a 20 cm log bobs out within
+/// a second (its heave is about 13 rad/s on Terra) and iron sinks at about 2 m/s.
+const LIQUID_DRAG: f64 = 8.0;
+
+/// A dropped stack as a body (ADR 0341): what it is, its box (m, along the body's x, y, z; z its thin side lying
+/// flat) and its mass (kg).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Loose {
+    pub stack: crate::items::Stack,
+    pub size: DVec3,
+    pub kg: f64,
+    /// Who threw it and the tick it may take it back from (0: anyone, now).
+    pub wait: (u32, u64),
+    /// The player whose death let it go (`mark_of` its name; 0 none): its death mark follows it.
+    pub mark: u64,
+}
+
+/// The loose stacks a message or a save carried given to their bodies in `full` (`Bodies::loose`).
+pub fn with_loose(full: &mut [Rigid], loose: &[(u32, Loose)]) {
+    for b in full {
+        if let Some(&(_, l)) = loose.iter().find(|(id, _)| *id == b.id) {
+            (b.loose, b.shape) = (Some(l), None);
+            b.shape();
+        }
+    }
+}
 
 /// One body. `cells` is x fastest, then y, then z, each a block id (`AIR` empty); its cell (x, y, z) spans
 /// [x, x+1) and so on in the body's own coordinates, turned by `rot` about its centre of mass at `pos`.
@@ -70,12 +101,19 @@ pub struct Rigid {
     /// on the spot starts its spell again on its next tick, so it may sleep up to SLEEP_T later than it would have.
     #[serde(skip)]
     pub rest: (DVec3, DQuat),
+    /// A loose stack (ADR 0341); None: a body of blocks. Not in the body's own bytes (a save's tenth tail and the
+    /// wire kept their layout): the server writes the loose apart, by id (`Bodies::loose`, `set_loose`).
+    #[serde(skip)]
+    pub loose: Option<Loose>,
+    /// Whether the body was in a liquid when it fell asleep: a sleeping one wakes when that changes (`wake_wet`).
+    #[serde(skip)]
+    pub wet: bool,
 }
 
 /// Alike in everything kept (the shape is worked out again from the cells).
 impl PartialEq for Rigid {
     fn eq(&self, o: &Rigid) -> bool {
-        (self.id, self.dims, &self.cells, self.pos, self.rot, self.v, self.w, self.debris, self.asleep, self.idle) == (o.id, o.dims, &o.cells, o.pos, o.rot, o.v, o.w, o.debris, o.asleep, o.idle)
+        (self.id, self.dims, &self.cells, self.pos, self.rot, self.v, self.w, self.debris, self.asleep, self.idle, self.loose) == (o.id, o.dims, &o.cells, o.pos, o.rot, o.v, o.w, o.debris, o.asleep, o.idle, o.loose)
     }
 }
 
@@ -89,6 +127,8 @@ pub struct Shape {
     pub radius: f64,
     pub points: Vec<DVec3>,
     pub count: usize,
+    /// Its volume, m^3 (what it puts aside in a liquid).
+    pub volume: f64,
 }
 
 impl Rigid {
@@ -101,6 +141,16 @@ impl Rigid {
 
     pub fn solid(&self, c: IVec3) -> bool {
         BLOCKS.solid(self.cell(c))
+    }
+
+    /// Metres a cell of its grid spans along its x, y and z: a block's 1, a loose stack's box.
+    pub fn size(&self) -> DVec3 {
+        self.loose.map_or(DVec3::ONE, |l| l.size)
+    }
+
+    /// Its thinnest side, m: how deep two bodies may be in each other before they part along their centres.
+    fn thin(&self) -> f64 {
+        self.size().min_element()
     }
 
     /// Its shape, worked out once.
@@ -166,19 +216,25 @@ impl Rigid {
                 }
             }
         }
+        if let Some(l) = self.loose {
+            // one box of its own size and mass, its points scaled by `to_world`
+            let (s, m) = (l.size, l.kg);
+            let ib = DMat3::from_diagonal(DVec3::new(s.y * s.y + s.z * s.z, s.x * s.x + s.z * s.z, s.x * s.x + s.y * s.y) * (m / 12.0));
+            return Shape { com, inv_mass: 1.0 / m, inv_ib: ib.inverse(), radius: (s * 0.5).length(), points, count: n, volume: s.x * s.y * s.z };
+        }
         let mass = n.max(1) as f64 * BLOCK_KG;
         let inv_ib = if n > 0 { ib.inverse() } else { DMat3::IDENTITY / mass };
-        Shape { com, inv_mass: 1.0 / mass, inv_ib, radius, points, count: n }
+        Shape { com, inv_mass: 1.0 / mass, inv_ib, radius, points, count: n, volume: n as f64 }
     }
 
     /// A point of the body's cell coordinates in shared coordinates.
     pub fn to_world(&self, p: DVec3) -> DVec3 {
-        self.pos + self.rot * (p - self.sh().com)
+        self.pos + self.rot * ((p - self.sh().com) * self.size())
     }
 
     /// A point in shared coordinates in the body's cell coordinates.
     pub fn to_local(&self, p: DVec3) -> DVec3 {
-        self.rot.inverse() * (p - self.pos) + self.sh().com
+        self.rot.inverse() * (p - self.pos) / self.size() + self.sh().com
     }
 
     /// Sets cell `c` to block `m` (a break: `AIR`; a place: a cell outside the box grows it), every other block
@@ -220,7 +276,8 @@ impl Rigid {
         if (self.pos - eye).length() > sh.radius + reach + 1.0 {
             return None;
         }
-        let (o, d) = (self.to_local(eye), self.rot.inverse() * dir);
+        // (d in cells a metre: the walk's distances stay metres along the ray)
+        let (o, d) = (self.to_local(eye), self.rot.inverse() * dir / self.size());
         let mut c = o.floor().as_ivec3();
         let step = IVec3::new(d.x.signum() as i32, d.y.signum() as i32, d.z.signum() as i32);
         let next = |k: usize| {
@@ -247,6 +304,44 @@ impl Rigid {
         let r = DMat3::from_quat(self.rot);
         r * self.sh().inv_ib * r.transpose()
     }
+}
+
+/// How body b lies in a liquid: the share of it under the surface (0 to 1, by its box's height along the pull and
+/// the surface over its lowest point), the liquid's density (kg/m3) and the surface's slope (its fall a metre, along
+/// the ground; zero where the water beside is not known).
+/// shortcut: the box's height by its turned box, not its cells (a ship's share under is a box's); the liquid asked
+/// at the box's lowest point alone.
+/// Whether `p` is near a body whose ground is not loaded (within 64 m over its sea-level radius: under its tallest
+/// land), where `Ground::probe` finds nothing to stand on.
+fn unloaded_under(world: &World, p: DVec3) -> bool {
+    let bi = world.nearest(p);
+    !world.loaded(bi) && (p - world.bodies[bi].centre).length() < world.bodies[bi].radius + 64.0
+}
+
+fn wetted(world: &World, b: &Rigid) -> (f64, f64, DVec3) {
+    // shortcut: only loose stacks feel a liquid; bodies of blocks (falls, lava bombs, ejecta) pass through it as
+    // before ADR 0341 (a bomb landing in its lava splashes, it does not float). Give them buoyancy with its own tests.
+    if b.loose.is_none() {
+        return (0.0, 0.0, DVec3::ZERO);
+    }
+    let g = world.gravity(b.pos);
+    let Some(up) = (-g).try_normalize() else { return (0.0, 0.0, DVec3::ZERO) };
+    let half_box = b.dims.as_dvec3() * b.size() * 0.5;
+    let half = (0..3).map(|k| (b.rot * DVec3::AXES[k]).dot(up).abs() * half_box[k]).sum::<f64>();
+    let low = b.pos - up * half;
+    let Some((top, kind)) = world.fluid_surface(low) else { return (0.0, 0.0, DVec3::ZERO) };
+    let centre = world.bodies[world.nearest(low)].centre;
+    let r_low = (low - centre).length();
+    let under = ((top - r_low) / (2.0 * half).max(1e-6)).clamp(0.0, 1.0);
+    let density = crate::fluids::FLUIDS.now().get(kind).density as f64;
+    // the slope from the surface half a metre either side, each way along the ground
+    let (t1, t2) = up.any_orthonormal_pair();
+    let at = |d: DVec3| world.fluid_surface(low + d).map(|s| s.0);
+    let fall = |t: DVec3| match (at(t * 0.5), at(-t * 0.5)) {
+        (Some(a), Some(b)) => (b - a) * t,
+        _ => DVec3::ZERO,
+    };
+    (under, density, fall(t1) + fall(t2))
 }
 
 fn outer(a: DVec3, b: DVec3) -> DMat3 {
@@ -281,7 +376,9 @@ fn face_probe(solid: &dyn Fn(IVec3) -> bool, c: IVec3, to_face: &dyn Fn(IVec3) -
 fn probe_body(b: &Rigid, p: DVec3) -> Option<(DVec3, f64)> {
     let c = p.floor().as_ivec3();
     let f = p - c.as_dvec3();
-    let to_face = |d: IVec3| unit_face(f, d);
+    // metres: a loose stack's cell is its box
+    let s = b.size();
+    let to_face = |d: IVec3| unit_face(f, d) * if d.x != 0 { s.x } else if d.y != 0 { s.y } else { s.z };
     face_probe(&|c| b.solid(c), c, &to_face, true).map(|(d, depth)| (b.rot * d.as_dvec3(), depth))
 }
 
@@ -369,6 +466,8 @@ impl<'a> Ground<'a> {
 }
 
 type Key = (u32, u32, u8, u64);
+/// What the contacts carry from step to step (`Bodies::contacts`): the warm starts and the pairs held apart deep.
+pub type Contacts = (Vec<(Key, (DVec3, f64, [f64; 2]))>, Vec<(u32, u32)>);
 const WORLD: u32 = u32::MAX;
 
 struct Raw {
@@ -418,11 +517,75 @@ impl Bodies {
         assert!(cells.len() <= MAX_CELLS);
         let id = self.next;
         self.next += 1;
-        let mut b = Rigid { id, dims, cells, pos, rot, v: DVec3::ZERO, w: DVec3::ZERO, debris, asleep: false, idle: 0.0, shape: None, rest: (pos, rot) };
+        let mut b = Rigid { id, dims, cells, pos, rot, v: DVec3::ZERO, w: DVec3::ZERO, debris, asleep: false, idle: 0.0, shape: None, rest: (pos, rot), loose: None, wet: false };
         b.shape();
         self.list.push(b);
         self.born.push(id);
         id
+    }
+
+    /// A loose stack (ADR 0341) let go with its middle at `pos`, turned by `rot`, moving at `v` and spinning at `w`;
+    /// its id. Its one cell is its look's block when that is solid, else stone (it only says the cell is solid).
+    pub fn spawn_loose(&mut self, l: Loose, pos: DVec3, rot: DQuat, v: DVec3, w: DVec3) -> u32 {
+        let look = crate::items::ITEMS.look(l.stack.item);
+        let m = if BLOCKS.solid(look) { look } else { BLOCKS.id("stone") };
+        let id = self.spawn(IVec3::ONE, vec![m], pos, rot, false);
+        let b = self.list.last_mut().expect("just spawned");
+        (b.loose, b.v, b.w, b.shape) = (Some(l), v, w, None);
+        b.shape();
+        id
+    }
+
+    /// Every loose stack's (id, loose), in id order: what a save and the wire carry beside the bodies.
+    pub fn loose(&self) -> Vec<(u32, Loose)> {
+        self.list.iter().filter_map(|b| Some((b.id, b.loose?))).collect()
+    }
+
+    /// The sleeping bodies that fell asleep in a liquid (`Rigid::wet`), in id order: what a save keeps of it, so a
+    /// loaded world wakes the same ones the running one does.
+    pub fn wet(&self) -> Vec<u32> {
+        self.list.iter().filter(|b| b.wet).map(|b| b.id).collect()
+    }
+
+    /// The contacts' state a step carries to the next (warm starts, deep pairs): a save keeps it, so a loaded
+    /// server's bodies go on as the running one's do (a heap of loose stacks is awake for seconds, ADR 0341).
+    pub fn contacts(&self) -> Contacts {
+        (self.warm.iter().map(|(k, v)| (*k, *v)).collect(), self.deep.iter().copied().collect())
+    }
+
+    pub fn set_contacts(&mut self, (warm, deep): Contacts) {
+        (self.warm, self.deep) = (warm.into_iter().collect(), deep.into_iter().collect());
+    }
+
+    /// The bodies a save kept as fallen asleep in a liquid (`wet`).
+    pub fn set_wet(&mut self, ids: &[u32]) {
+        for b in self.list.iter_mut() {
+            b.wet = ids.contains(&b.id);
+        }
+    }
+
+    /// The loose stacks a save or the wire carried, given back to their bodies (`loose`).
+    pub fn set_loose(&mut self, all: &[(u32, Loose)]) {
+        for &(id, l) in all {
+            if let Some(b) = self.list.iter_mut().find(|b| b.id == id) {
+                (b.loose, b.shape) = (Some(l), None);
+                b.shape();
+            }
+        }
+    }
+
+    /// Wakes every sleeping body whose being in a liquid changed since it fell asleep (a flood came, its water
+    /// drained). The server asks it once a second: it asks the water of every sleeping body.
+    pub fn wake_wet(&mut self, world: &World) {
+        // (at a body whose ground is not in, its liquids are not either: left asleep)
+        for b in self.list.iter_mut().filter(|b| b.asleep && !unloaded_under(world, b.pos)) {
+            if b.shape.is_none() {
+                b.shape();
+            }
+            if (wetted(world, b).0 > 0.0) != b.wet {
+                (b.asleep, b.idle) = (false, 0.0);
+            }
+        }
     }
 
     pub fn get(&self, id: u32) -> Option<&Rigid> {
@@ -446,14 +609,21 @@ impl Bodies {
         // no body moves more than a quarter block a substep
         let subs = ((vmax * DT / 0.25).ceil() as usize).clamp(SUBSTEPS, 8);
         let h = DT / subs as f64;
+        // a loose stack at a body whose ground is not in yet (Luna before anyone goes) would fall through it: held
+        // where it is, its motion kept, until the ground comes in (ADR 0341 review)
+        let held: Vec<(usize, DVec3, DQuat, DVec3, DVec3)> = self.list.iter().enumerate().filter(|(_, b)| !b.asleep && b.loose.is_some() && unloaded_under(world, b.pos)).map(|(i, b)| (i, b.pos, b.rot, b.v, b.w)).collect();
         for _ in 0..subs {
             self.substep(&ground, h);
+        }
+        for (i, pos, rot, v, w) in held {
+            let b = &mut self.list[i];
+            (b.pos, b.rot, b.v, b.w) = (pos, rot, v, w);
         }
         for b in &mut self.list {
             if b.asleep {
                 continue;
             }
-            let slow = b.v.length() < SLEEP_V && b.w.length() * b.sh().radius.max(0.5) < SLEEP_V;
+            let slow = b.v.length() < SLEEP_V && b.w.length() * b.sh().radius.max(if b.loose.is_some() { 0.0 } else { 0.5 }) < SLEEP_V;
             let on_the_spot = b.pos.distance(b.rest.0) < CREEP && b.rot.angle_between(b.rest.1) < CREEP_TURN;
             if slow || on_the_spot {
                 b.idle += DT;
@@ -461,6 +631,7 @@ impl Bodies {
                     b.asleep = true;
                     b.v = DVec3::ZERO;
                     b.w = DVec3::ZERO;
+                    b.wet = wetted(world, b).0 > 0.0;
                 }
             } else {
                 (b.idle, b.rest) = (0.0, (b.pos, b.rot));
@@ -561,7 +732,29 @@ impl Bodies {
     fn substep(&mut self, ground: &Ground, h: f64) {
         for b in &mut self.list {
             if !b.asleep {
-                b.v += ground.world.gravity(b.pos) * h;
+                let g = ground.world.gravity(b.pos);
+                b.v += g * h;
+                // in a liquid: held up by the weight of what it puts aside, slowed, and pushed down the surface
+                let (under, density, slope) = wetted(ground.world, b);
+                if under > 0.0 {
+                    let sh = b.sh();
+                    b.v -= g * (density * sh.volume * under * sh.inv_mass) * h;
+                    b.v += slope * g.length() * under * h;
+                    let keep = 1.0 / (1.0 + LIQUID_DRAG * under * h);
+                    (b.v, b.w) = (b.v * keep, b.w * keep);
+                }
+                // a gas body's cloud tops hold a loose stack up, as they hold a player (step 6a)
+                if b.loose.is_some() {
+                    let bi = ground.world.nearest(b.pos);
+                    let body = &ground.world.bodies[bi];
+                    let d = b.pos - body.centre;
+                    let top = body.radius + b.sh().radius;
+                    if body.gas && d.length() < top {
+                        let up = d.normalize_or(DVec3::Z);
+                        b.pos = body.centre + up * top;
+                        b.v -= up * b.v.dot(up).min(0.0);
+                    }
+                }
             }
         }
         let mut raw = self.gather(ground);
@@ -579,9 +772,11 @@ impl Bodies {
         self.deep.retain(|k| touching.contains(k));
         for (&(a, b), &d) in &deep {
             let k = (self.list[a].id, self.list[b].id);
-            if d > DEEP {
+            // (a thin stack is deep at half its thickness)
+            let thin = self.list[a].thin().min(self.list[b].thin());
+            if d > DEEP.min(0.5 * thin) {
                 self.deep.insert(k);
-            } else if d < 0.01 {
+            } else if d < 0.01f64.min(0.1 * thin) {
                 self.deep.remove(&k);
             }
         }
@@ -730,7 +925,8 @@ impl Bodies {
     /// The nearest body a ray from `eye` along unit `dir` meets within `reach` (`Rigid::aim`): its id, the distance,
     /// the cell hit and the one before it.
     pub fn aim(&self, eye: DVec3, dir: DVec3, reach: f64) -> Option<(u32, f64, IVec3, IVec3)> {
-        self.list.iter().filter_map(|b| b.aim(eye, dir, reach).map(|(d, c, n)| (b.id, d, c, n))).min_by(|a, b| a.1.total_cmp(&b.1))
+        // (a loose stack is taken by walking over it, not built on or dug)
+        self.list.iter().filter(|b| b.loose.is_none()).filter_map(|b| b.aim(eye, dir, reach).map(|(d, c, n)| (b.id, d, c, n))).min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
     /// Body `id` changed in its cells (`Rigid::set_cell`): told whole again with the next news, gone if empty.
@@ -783,6 +979,9 @@ impl Bodies {
         for b in &self.list {
             for x in [b.pos.x, b.pos.y, b.pos.z, b.rot.x, b.rot.y, b.rot.z, b.rot.w, b.v.x, b.v.y, b.v.z] {
                 h = (h ^ x.to_bits()).wrapping_mul(0x100000001b3);
+            }
+            if let Some(l) = b.loose {
+                h = (h ^ ((l.stack.item as u64) << 32 | l.stack.n as u64)).wrapping_mul(0x100000001b3);
             }
         }
         h
@@ -871,7 +1070,7 @@ mod tests {
     fn a_set_cell_keeps_the_rest_in_place_and_a_ray_finds_the_body() {
         let (dims, cells) = cube(2);
         let rot = DQuat::from_rotation_y(0.4) * DQuat::from_rotation_x(0.3);
-        let mut b = Rigid { id: 3, dims, cells, pos: DVec3::new(5.0, 6.0, 7.0), rot, v: DVec3::ZERO, w: DVec3::ZERO, debris: false, asleep: true, idle: 0.0, shape: None, rest: (DVec3::new(5.0, 6.0, 7.0), rot) };
+        let mut b = Rigid { id: 3, dims, cells, pos: DVec3::new(5.0, 6.0, 7.0), rot, v: DVec3::ZERO, w: DVec3::ZERO, debris: false, asleep: true, idle: 0.0, shape: None, rest: (DVec3::new(5.0, 6.0, 7.0), rot), loose: None, wet: false };
         b.shape();
         let at = |b: &Rigid, c: IVec3, lo: IVec3| b.to_world((c - lo).as_dvec3() + 0.5);
         let was: Vec<DVec3> = (0..8).map(|k| at(&b, IVec3::new(k & 1, (k >> 1) & 1, k >> 2), IVec3::ZERO)).collect();
@@ -1087,5 +1286,116 @@ mod tests {
         run(&mut a, &w, 1.0);
         run(&mut b, &w, 1.0);
         assert_eq!(a.hash(), b.hash());
+    }
+
+    /// A loose stack of `size` metres and `kg` (ADR 0341) let go at `p`, turned by `rot`, moving at `v`.
+    fn loose(bodies: &mut Bodies, item: u16, size: DVec3, kg: f64, p: DVec3, rot: DQuat, v: DVec3) -> u32 {
+        let l = Loose { stack: crate::items::Stack::new(item, 1), size, kg, wait: (0, 0), mark: 0 };
+        bodies.spawn_loose(l, p, rot, v, DVec3::ZERO)
+    }
+
+    /// ADR 0341: a flat stack (30 x 30 x 6 cm) let go tilted a metre over the floor lands flat on it and sleeps.
+    #[test]
+    fn a_loose_stack_lands_flat_and_sleeps() {
+        let (w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let mut bodies = Bodies::default();
+        let rot = turn * DQuat::from_rotation_x(0.5) * DQuat::from_rotation_y(0.3);
+        loose(&mut bodies, BLOCKS.id("stone"), DVec3::new(0.3, 0.3, 0.06), 2.0, w.block_centre(over) + up * 0.5, rot, DVec3::ZERO);
+        run(&mut bodies, &w, 4.0);
+        let b = &bodies.list[0];
+        let hgt = height(&w, over, b.pos);
+        assert!((hgt - 0.03).abs() < 0.015, "rests 3 cm over the floor, not {hgt}");
+        assert!((b.rot * DVec3::Z).dot(up).abs() > 0.99, "flat: {}", (b.rot * DVec3::Z).dot(up));
+        assert!(b.asleep, "asleep after 4 s");
+    }
+
+    /// ADR 0341: a death's 36 stacks let go at once, jumbled, fall into a heap: low and spread, not a tower, none in
+    /// the floor, all asleep within 8 s.
+    #[test]
+    fn thirty_six_stacks_let_go_at_once_heap_low_and_spread() {
+        let (w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let (t1, t2) = up.any_orthonormal_pair();
+        let mut bodies = Bodies::default();
+        let mut r = 12345u64;
+        let mut rnd = || {
+            r = r.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (r >> 11) as f64 / (1u64 << 53) as f64 - 0.5
+        };
+        for k in 0..36 {
+            let size = if k % 3 == 0 { DVec3::splat(0.2) } else { DVec3::new(0.3, 0.3, 0.06) };
+            let p = w.block_centre(over) + up * (0.6 + k as f64 * 0.02) + t1 * rnd() * 0.3 + t2 * rnd() * 0.3;
+            let rot = turn * DQuat::from_euler(glam::EulerRot::XYZ, rnd() * 3.0, rnd() * 3.0, rnd() * 3.0);
+            let v = t1 * rnd() * 1.5 + t2 * rnd() * 1.5 + up * rnd();
+            loose(&mut bodies, BLOCKS.id("stone"), size, 3.0, p, rot, v);
+        }
+        let t0 = std::time::Instant::now();
+        run(&mut bodies, &w, 8.0);
+        eprintln!("36 stacks stepped 8 s in {:.0} ms", t0.elapsed().as_secs_f64() * 1000.0);
+        let hs: Vec<f64> = bodies.list.iter().map(|b| height(&w, over, b.pos)).collect();
+        let top = hs.iter().cloned().fold(f64::MIN, f64::max);
+        let low = hs.iter().cloned().fold(f64::MAX, f64::min);
+        let mid = bodies.list.iter().map(|b| b.pos).sum::<DVec3>() / 36.0;
+        let spread = bodies.list.iter().map(|b| { let d = b.pos - mid; (d - up * d.dot(up)).length() }).fold(0.0, f64::max);
+        let awake = bodies.awake();
+        eprintln!("36 stacks: the highest middle {top:.2} m, the lowest {low:.3}, spread {spread:.2} m, {awake} awake");
+        assert!(low > 0.0, "none in the floor: {low}");
+        assert!(top < 0.8, "a heap, not a tower: {top}");
+        assert!(spread > 0.3, "spread: {spread}");
+        assert_eq!(awake, 0, "all asleep");
+    }
+
+    /// ADR 0341: in a column of water a log's 20 cm cube let go under the surface comes up and floats there, an iron
+    /// one sinks to the floor.
+    #[test]
+    fn a_loose_log_floats_and_iron_sinks() {
+        let (mut w, over) = floor();
+        {
+            let World { bodies, edits, water, sky, time, .. } = &mut w;
+            let g = crate::world::Solid::at(bodies, edits, sky, *time);
+            assert!(water.pour(&g, World::col(over), over.pos.z, 3 * crate::liquid::U));
+        }
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let top = w.fluid_surface(w.block_centre(over)).expect("water").0;
+        // each alone (the iron let go over the log would press it down): from 1.5 m up, under the water's top
+        let at = w.block_centre(over) + up * 1.5;
+        let s = DVec3::splat(0.2);
+        let alone = |kg: f64| {
+            let mut bodies = Bodies::default();
+            loose(&mut bodies, BLOCKS.id("log"), s, kg, at, turn, DVec3::ZERO);
+            run(&mut bodies, &w, 8.0);
+            bodies.list[0].clone()
+        };
+        let (log, iron) = (alone(0.008 * 600.0), alone(0.008 * 7874.0));
+        let r = |b: &Rigid| (b.pos - w.bodies[0].centre).length();
+        eprintln!("the log's middle {:.3} m from the surface, the iron's {:.3} over the floor", r(&log) - top, height(&w, over, iron.pos));
+        // floating, 0.6 of it under: its middle 0.02 m under the surface
+        assert!((r(&log) - top + 0.02).abs() < 0.03, "the log floats: {}", r(&log) - top);
+        assert!((height(&w, over, iron.pos) - 0.1).abs() < 0.03, "the iron on the floor: {}", height(&w, over, iron.pos));
+    }
+
+    /// ADR 0341: a loose stack given a circle's speed high over the planet goes round it on that circle, as anything
+    /// does under `World::gravity`: its height kept within 1 % over a quarter turn.
+    #[test]
+    fn a_loose_stack_on_an_orbit_keeps_it() {
+        let w = World::new(512, 32, 5);
+        let c = w.bodies[0].centre;
+        let r0 = w.bodies[0].radius * 3.0;
+        let p = c + DVec3::X * r0;
+        let g = w.gravity(p).length();
+        let v = (g * r0).sqrt();
+        let mut bodies = Bodies::default();
+        loose(&mut bodies, BLOCKS.id("stone"), DVec3::splat(0.2), 10.0, p, DQuat::IDENTITY, DVec3::Y * v);
+        let quarter = std::f64::consts::FRAC_PI_2 * r0 / v;
+        run(&mut bodies, &w, quarter);
+        let b = &bodies.list[0];
+        let r = (b.pos - c).length();
+        eprintln!("after a quarter turn ({quarter:.0} s at {v:.1} m/s) {r:.1} m from the centre, of {r0:.1}");
+        assert!((r / r0 - 1.0).abs() < 0.01, "{r} of {r0}");
+        assert!((b.pos - c).normalize().dot(DVec3::Y) > 0.97, "a quarter of the way round");
     }
 }

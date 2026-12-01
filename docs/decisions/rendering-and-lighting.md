@@ -268,7 +268,7 @@ Players' bodies are shadow proxies in the traced scene (`crates/client/src/proxy
   pixels of 1/32 m (`models::PIXEL`), a turn about its middle, and `uv` where the net of its six faces lies in the
   model's painting `data/models/<name>.png` (`Bx::rects`: top and bottom in the first row, the sides below). A box thin
   on one axis is a plane (two faces back to back on one rectangle). A part may rest turned (`turn`). A painting is 8-bit
-  RGBA, 1..128 px a side, every pixel empty or a palette colour; at most 64 boxes a model (`check`, `check_painting`,
+  RGBA of any size (was 1..128 px a side, 0323), every pixel empty or a palette colour; a box at most 255 px a side; at most 64 boxes a model (`check`, `check_painting`,
   `painting`). A part of boxes alone has one empty voxel.
 - Still models are meshed into the chunk and drawn by `vs_still`/`fs_still` into the G-buffer, lit as blocks are; they
   are in no BLAS (no shadow, no light) [0081]. Not built: moving box models in hand or `model=` (the client's voxel
@@ -403,6 +403,24 @@ Below the sea level there is no fog (the eye sees the sea's surface there, which
 on the planet (body 0) for now. Open: the clouds are drawn over the fog undimmed by it; the density's numbers are a first guess for the developer to judge (`fog_k=`); weather (rain, cloud) does not
 thicken it yet; no temporal accumulation (its grain is averaged only by the upsample); the shafts were not yet seen
 in a shot with the sun behind trees.
+
+## Scattered air [0342, 2026-12-01]
+Graphics' **Sky and air** (flat, scattered; default scattered; `atmo=0|1` over it), the second change of
+`reports/Distant rendering and LOD options.md`. `atmo.wgsl` `atmo_ray` marches the planet's air (body 0, with a sea and
+air) in 12 steps along a ray: single Rayleigh and Mie scattering of the sun (Mie g 0.6), the sun's light to each
+step from Schüler's approximation of the Chapman function (no lookup tables), and a share of 0.3 for light scattered
+more than once (from a sun 0.1 higher, so the twilight sky away from it is not black). The air is Earth's made
+thicker and lower for a 3.9 km planet (realistic but exaggerated): scale heights 500 m and 150 m, Rayleigh 12 and Mie
+2 times Earth's, its top 1500 m over the sea (`AIR_TOP_M`); the sun's own path is taken as on a world 25 times as wide,
+since on one this curved it crosses at most ~4 air masses and a sunset would not redden. The sky (`sky_colour`, which
+the bounce rays and reflections read too) is that light to the air's top, its sun disc, glare and night glow as
+before; the composite gives every body's ground `c * T + L` along the pixel's ray to it, far clouds the same. Under
+cloud both blend back to the flat sky and fade by the overcast's share, whose grey the scattering does not know; none
+under water or in lava. Alternatives rejected for now: Hillaire's lookup tables (a transmittance and a sky-view
+table a frame, read by `sky_colour`): the same picture faster per pixel, but new textures bound to every pipeline;
+the spike first. Replaces: the flat fade's colour and rate (post.wgsl `air`, a third of the way by 1 km) and the hand-made sky's gradient and
+low-sun red while it is on. Open: its cost; the moon's light is not scattered (night is the old glow); the fog
+march's haze (0275) still adds over it near the eye.
 
 ## Texel relief [0290, 2026-11-29]
 A Graphics setting, **Texel relief** (`texel_relief`, off by default; `bump=k` on the command line, 0 off, 1..15 the

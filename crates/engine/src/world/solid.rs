@@ -10,6 +10,8 @@ pub struct Solid<'a> {
     pub tide: Option<(i64, Tide)>,
     /// The air water's phases go by (`liquid::phases`; `World::cool_fluids`): None, `Ground::air`'s default.
     pub air: Option<Air<'a>>,
+    /// Each body's air at rest now (`World::gases`, ADR 0333); empty, or None for a body: its row's.
+    pub gases: &'a [Option<crate::bodies::Gases>],
 }
 
 /// How far down a hollow the open air's reach runs, m: the air there is 1 - exp(-depth / this) the rock's (2 m down
@@ -36,7 +38,7 @@ impl<'a> Solid<'a> {
     pub fn at(bodies: &'a [Arc<Body>], edits: &'a FxMap<Key, FxMap<IVec3, u16>>, sky: &Sky, t: f64) -> Solid<'a> {
         let s = t.floor();
         let tide = bodies.first().filter(|b| b.sea.is_some()).map(|b| (s as i64, sky.tide(s, &b.ocean)));
-        Solid { bodies, edits, tide, air: None }
+        Solid { bodies, edits, tide, air: None, gases: &[] }
     }
     /// The air at layer z of column c, C and Pa (`Ground::air`): over the ground the weather's (`open_air`); in a
     /// hollow under it the rock's round it (`Body::heat`), blended from the open air's by depth under the column's
@@ -56,7 +58,7 @@ impl<'a> Solid<'a> {
         let b = &self.bodies[c.body() as usize];
         let (face, fi, fj) = (c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5);
         let ground = || b.heat(c.face(), c.i(), c.j(), z).map_or(crate::liquid::AMBIENT, |t| t) as f64;
-        let Some(gases) = crate::bodies::BODIES.get(c.body() as usize).and_then(|r| r.gases) else {
+        let Some(gases) = self.gases(c.body()) else {
             // no air: the ground's own heat, nothing to hold a liquid
             return (ground(), 0.0);
         };
@@ -69,7 +71,7 @@ impl<'a> Solid<'a> {
                 let ap = crate::bake::air::Params::default();
                 let clim = match b.climate_at(face, fi, fj) {
                     Some((theta, swing, _)) => Some(((theta - ap.cool(over.max(0.0) as f32)) as f64, swing as f64)),
-                    None => b.biome_at(face, fi, fj, d).map(|bio| crate::sky::BIOME_CLIMATE[bio as usize]),
+                    None => b.biome_at(face, fi, fj, d).map(crate::sky::biome_climate),
                 };
                 match clim {
                     Some((mean, swing)) => {
@@ -188,6 +190,9 @@ impl Ground for Solid<'_> {
     fn heat(&self, c: Col, z: f64) -> f32 {
         self.bodies[c.body() as usize].rest_heat(c.face(), c.i(), c.j(), z)
     }
+    fn heats(&self, c: Col, zs: [f64; 2]) -> [f32; 2] {
+        self.bodies[c.body() as usize].rest_heats(c.face(), c.i(), c.j(), zs)
+    }
     fn heat_of(&self, c: Col, z: f64, kind: u8) -> f32 {
         let b = &self.bodies[c.body() as usize];
         if kind == super::volcano::lava().0 { b.fluid_heat(c.face(), c.i(), c.j(), z) } else { b.rest_heat(c.face(), c.i(), c.j(), z) }
@@ -201,6 +206,9 @@ impl Ground for Solid<'_> {
             Some(a) => self.air_at(a, c, z),
             None => (crate::liquid::AMBIENT as f64, crate::liquid::phases::ATM),
         }
+    }
+    fn gases(&self, body: u8) -> Option<crate::bodies::Gases> {
+        self.gases.get(body as usize).copied().flatten().or_else(|| crate::bodies::BODIES.get(body as usize).and_then(|r| r.gases))
     }
     fn humidity(&self, c: Col, z: f64) -> Option<f64> {
         // shortcut: not followed where no live air gives it (the baked year keeps no humidity: Mars, Luna, a world
@@ -255,6 +263,9 @@ impl Ground for Solid<'_> {
         self.bodies[0].gen >= crate::world::WATER_CYCLE && self.bodies[0].baked.is_some()
     }
     fn coarse(&self, c: Col) -> u32 {
+        self.coarse_of(c, self.generated(c))
+    }
+    fn coarse_of(&self, c: Col, (lo, hi): (i64, i64)) -> u32 {
         // Terra's map's water at the column's middle (Luna has no rivers): its river cell, else its lake
         let b = &self.bodies[c.body() as usize];
         let Some(bk) = b.baked.as_ref().filter(|_| c.body() == 0) else { return crate::liquid::SEA };
@@ -262,7 +273,6 @@ impl Ground for Solid<'_> {
         // (a river with flow always has its river part, so a reach id of NONE, SEA's value, is not mistaken for it)
         // and a column generation leaves dry is no store's (bugs/2026-11-29_15-12-19: a hole dug beside the sea in a river's
         // map cell took the river's store, its water poured into that one hole)
-        let (lo, hi) = self.generated(c);
         if lo >= hi || matches!(self.water(c), None | Some((_, crate::liquid::SEA, None))) {
             return crate::liquid::SEA;
         }

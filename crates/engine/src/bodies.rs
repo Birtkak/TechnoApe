@@ -43,11 +43,19 @@ impl Bake {
     }
     /// `get` for a world of generation `gen`.
     pub fn get_at(&self, seed: i32, n: i32, gen: u8) -> std::sync::Arc<crate::bake::Map> {
-        if self.0[..] == Stage::TERRA && self.2.is_none() { crate::bake::get_at(seed, n, gen) } else { self.at(gen).get(seed, n) }
+        match &self.0[..] {
+            s if s == Stage::TERRA && self.2.is_none() => crate::bake::get_at(seed, n, gen),
+            s if s == Stage::LUNA && self.2.is_none() => crate::bake::luna::get_at(seed, n, gen),
+            _ => self.at(gen).get(seed, n),
+        }
     }
     /// `file` for a world of generation `gen`.
     pub fn file_at(&self, seed: i32, n: i32, gen: u8) -> std::path::PathBuf {
-        if self.0[..] == Stage::TERRA && self.2.is_none() { crate::bake::file_at(seed, n, gen) } else { self.at(gen).file(seed, n) }
+        match &self.0[..] {
+            s if s == Stage::TERRA && self.2.is_none() => crate::bake::file_at(seed, n, gen),
+            s if s == Stage::LUNA && self.2.is_none() => crate::bake::luna::file_at(seed, n, gen),
+            _ => self.at(gen).file(seed, n),
+        }
     }
     /// This bake's map of a world: from memory, the disk or baked now.
     pub fn get(&self, seed: i32, n: i32) -> std::sync::Arc<crate::bake::Map> {
@@ -166,6 +174,19 @@ pub struct Gases {
     /// The mix by mole fraction, in `GASES`' order (n2, o2, ar, co2; 0 where it names none), summing to 1: the air at
     /// rest the near gas takes and gives back (`gas::amb`).
     pub mix: [f64; 4],
+}
+
+impl Gases {
+    /// The air of `kg` of each gas (`GASES`' order) at `pa` at the datum: its mole shares, molar mass and heat capacity
+    /// (`atmos::Atmos::gases`).
+    pub fn of_kg(pa: f64, kg: [f64; 4]) -> Gases {
+        let mol: [f64; 4] = std::array::from_fn(|s| kg[s] / GASES[s].1);
+        let n: f64 = mol.iter().sum();
+        let mix = mol.map(|m| m / n);
+        let molar: f64 = (0..4).map(|s| mix[s] * GASES[s].1).sum();
+        let heat: f64 = (0..4).map(|s| mix[s] * GASES[s].1 * GASES[s].2).sum();
+        Gases { pa, molar, cp: heat / molar, mix }
+    }
 }
 
 impl RawGases {

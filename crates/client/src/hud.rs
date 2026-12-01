@@ -911,21 +911,172 @@ pub fn body_ghost(world: &World, b: &engine::rigid::Rigid, c: IVec3, colour: [u8
 }
 
 /// The edges of every face of the shape that has no shape cell beside it: its outline on the curved grid.
-pub fn ghost(world: &World, s: &Shape, colour: [u8; 4]) -> Vec<GhostVert> {
-    let cells: FxMap<IVec3, ()> = s.cells().map(|b| (b.pos, ())).collect();
-    let body = &world.bodies[s.body as usize];
-    // where the mesh draws grid point p: between the exact points of its lattice cell, as shader.wgsl `place`
-    // does (on the sphere the outline stood up to 2 mm off its block, bug 2026-11-11_17-38-47)
+/// Grid point p of a face of body `bi`, from the body's centre, where the mesh draws it: between the exact points of
+/// its lattice cell, as shader.wgsl `place` does (on the sphere the outline stood up to 2 mm off its block, bug
+/// 2026-11-11_17-38-47).
+fn grid_point(world: &World, bi: u8, face: u8) -> impl Fn(IVec3) -> [f32; 3] + '_ {
+    let body = &world.bodies[bi as usize];
     let n = body.lattice(0) as i32;
-    let corner = |p: IVec3| {
+    move |p: IVec3| {
         let l0 = p.map(|c| c.div_euclid(n) * n);
         let t = (p - l0).as_dvec3() / n as f64;
-        let d = |i: i32, j: i32| body.dir(s.face as usize, i as f64, j as f64);
+        let d = |i: i32, j: i32| body.dir(face as usize, i as f64, j as f64);
         let u0 = d(l0.x, l0.y).lerp(d(l0.x + n, l0.y), t.x);
         let u1 = d(l0.x, l0.y + n).lerp(d(l0.x + n, l0.y + n), t.x);
         let r = body.layer_r(l0.z as f64) + (body.layer_r((l0.z + n) as f64) - body.layer_r(l0.z as f64)) * t.z;
-        GhostVert { pos: (u0.lerp(u1, t.y) * r).as_vec3().to_array(), body: s.body as u32, colour }
-    };
+        (u0.lerp(u1, t.y) * r).as_vec3().to_array()
+    }
+}
+
+/// The 3D gas overlay's reach for the air at rest, m: a box of its air in each open cell within it of the player's.
+pub const AIR_R: i32 = 8;
+/// The most gas overlay cells drawn (ADR 0337): the server's and the air's; their vertices, six faces of two
+/// triangles each.
+pub const GAS_CELLS: usize = engine::gas::SENT_MAX + ((2 * AIR_R + 1) * (2 * AIR_R + 1) * (2 * AIR_R + 1)) as usize;
+pub const GAS_MAX: usize = GAS_CELLS * 36;
+
+/// A gas's colour on the overlay (ADR 0337; the developer's: oxygen green, CO2 dark red, nitrogen light red, argon
+/// purple, vacuum grey; steam pale blue, smoke dark brown).
+fn gas_rgb(kind: usize) -> [u8; 3] {
+    use engine::gas::{AR, CO2, H2O, N2, O2, SMOKE, VACUUM};
+    match kind {
+        N2 => [255, 150, 150],
+        O2 => [60, 220, 80],
+        AR => [160, 80, 230],
+        CO2 => [140, 15, 20],
+        H2O => [150, 200, 255],
+        SMOKE => [75, 55, 40],
+        VACUUM => [128, 128, 128],
+        _ => [255, 0, 255],
+    }
+}
+
+/// The colour of a cell off its rest on the overlay: its kind's, more opaque the further over its threshold (0.2 at
+/// it to 0.5 at a hundred times: CO2's dark red was lost under a bright fire at less).
+pub fn gas_colour(kind: usize, k: f32) -> [u8; 4] {
+    let [r, g, b] = gas_rgb(kind);
+    [r, g, b, ((0.2 + 0.15 * k.log10()).clamp(0.2, 0.5) * 255.0) as u8]
+}
+
+/// The gas an air box in open cell `b` shows (ADR 0337): one gas of the body's air at rest, drawn by the cell's place
+/// with the odds of its share by mole (Terra's: about 78 of 100 dots nitrogen, 21 oxygen, one argon), so the air
+/// reads as the mix it is; vacuum where the body has no air or less than the Armstrong limit (Luna, Mars, space).
+pub fn air_dot(world: &World, b: engine::world::Block) -> usize {
+    let air = world.gases.get(b.body as usize).copied().flatten().or_else(|| engine::bodies::BODIES.get(b.body as usize).and_then(|r| r.gases));
+    let Some(g) = air.filter(|g| g.pa >= engine::vitals::ARMSTRONG) else { return engine::gas::VACUUM };
+    let h = (b.pos.x as u32).wrapping_mul(73_856_093) ^ (b.pos.y as u32).wrapping_mul(19_349_663) ^ (b.pos.z as u32).wrapping_mul(83_492_791) ^ (b.face as u32).wrapping_mul(2_654_435_761);
+    let mut r = (h.wrapping_mul(2_246_822_519) >> 8) as f64 / (1u32 << 24) as f64;
+    // (the mix's order is `bodies::GASES`': n2, o2, ar, co2, the near gas's first four)
+    for (s, &x) in g.mix.iter().enumerate() {
+        if r < x {
+            return s;
+        }
+        r -= x;
+    }
+    engine::gas::N2
+}
+
+/// The open cells within `AIR_R` of the player's cell `at` (the feet's), but those beside its body, for the overlay's air dots; none on a body without blocks.
+pub fn open_near(world: &World, at: engine::world::Block) -> Vec<engine::world::Block> {
+    if world.bodies[at.body as usize].gas {
+        return Vec::new();
+    }
+    let r = AIR_R;
+    let mut out = Vec::new();
+    for dz in -r..=r {
+        for dy in -r..=r {
+            for dx in -r..=r {
+                // (not the cells round the player's head and feet: a dot a hand's width from the eye fills the screen)
+                if dx.abs() <= 1 && dy.abs() <= 1 && (-1..=2).contains(&dz) {
+                    continue;
+                }
+                let b = engine::world::Block { pos: at.pos + IVec3::new(dx, dy, dz), ..at };
+                if Shape::one(b).fits(world) && world.block(b) == engine::blocks::AIR {
+                    out.push(b);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The gas overlay's legend (ADR 0337), in its order: each kind and the name it is given.
+pub const GAS_LEGEND: [(usize, &str); 7] = [
+    (engine::gas::N2, "Nitrogen N2"),
+    (engine::gas::O2, "Oxygen O2"),
+    (engine::gas::AR, "Argon Ar"),
+    (engine::gas::CO2, "Carbon dioxide CO2"),
+    (engine::gas::H2O, "Steam H2O"),
+    (engine::gas::SMOKE, "Smoke"),
+    (engine::gas::VACUUM, "Vacuum"),
+];
+
+/// The gas overlay's legend at the left edge, halfway down a `h` high screen: a swatch of each kind's colour and its
+/// name, under a title.
+pub fn gas_legend(p: &mut Paint, h: f32) {
+    let (row, w) = (22.0, 256.0);
+    let (x, y) = (12.0, h * 0.5 - (GAS_LEGEND.len() as f32 + 1.0) * row / 2.0);
+    glass(p, x, y, w, (GAS_LEGEND.len() as f32 + 1.0) * row + 12.0);
+    p.text(x + 10.0, y + 8.0, "Gas overlay (F7)", [0.85, 0.9, 0.95, 1.0]);
+    for (k, &(kind, name)) in GAS_LEGEND.iter().enumerate() {
+        let ry = y + 8.0 + (k as f32 + 1.0) * row;
+        let c = gas_rgb(kind).map(|v| v as f32 / 255.0);
+        p.rect(x + 10.0, ry - 1.0, 16.0, 16.0, [c[0], c[1], c[2], 1.0], 0);
+        p.text(x + 34.0, ry, name, [0.85, 0.9, 0.95, 1.0]);
+    }
+}
+
+/// The air's boxes' opacity on the gas overlay by default (`gas_alpha=` sets another, 0 to 1).
+pub const AIR_ALPHA: f32 = 0.05;
+
+/// The 3D gas overlay (ADR 0337): each cell the server sent that `engine::gas::seen` shows, in its kind's colour
+/// (`gas_colour`), and every other open cell in `open`, in the colour of one gas of its air (`air_dot`) at
+/// `air_alpha`, as a translucent box filling the cell: a cloud off its rest by its skin (faces to a cell not shown or
+/// of another kind), each air box its three lower faces; triangles, seen through the ground.
+/// shortcut: neighbours on the same face only, so a cloud over a face's edge shows a seam there.
+pub fn gas(world: &World, cells: &[(engine::world::Block, [f32; engine::gas::NS], f32)], open: &[engine::world::Block], air_alpha: f32) -> Vec<GhostVert> {
+    // (kind, colour, whether it is the air at rest's)
+    let mut shown: FxMap<engine::world::Block, (usize, [u8; 4], bool)> =
+        cells.iter().filter_map(|c| engine::gas::seen(&c.1, c.2).map(|(kind, k)| (c.0, (kind, gas_colour(kind, k), false)))).take(engine::gas::SENT_MAX).collect();
+    let a = (air_alpha.clamp(0.0, 1.0) * 255.0) as u8;
+    for b in open.iter().take(GAS_CELLS - shown.len()) {
+        shown.entry(*b).or_insert_with(|| {
+            let kind = air_dot(world, *b);
+            let [r, g, bl] = gas_rgb(kind);
+            (kind, [r, g, bl, a], true)
+        });
+    }
+    let mut out = Vec::new();
+    for (b, &(kind, colour, air)) in shown.iter() {
+        let corner = grid_point(world, b.body, b.face);
+        for ax in 0..3 {
+            for side in [0, 1] {
+                let mut e = IVec3::ZERO;
+                e[ax] = side * 2 - 1;
+                // the air's boxes each their three lower faces, whatever is beside them: a gas's share of the faces
+                // is its share of the cells (by the skin, a minority's cells among the rest drew all six and Terra's
+                // air looked mostly oxygen)
+                let skip = if air { side == 1 } else { shown.get(&engine::world::Block { pos: b.pos + e, ..*b }).is_some_and(|n| n.0 == kind && !n.2) };
+                if skip {
+                    continue;
+                }
+                let (mut u, mut v) = (IVec3::ZERO, IVec3::ZERO);
+                u[(ax + 1) % 3] = 1;
+                v[(ax + 2) % 3] = 1;
+                let mut o = b.pos;
+                o[ax] += side;
+                let q = [o, o + u, o + u + v, o + v].map(|p| GhostVert { pos: corner(p), body: b.body as u32, colour });
+                out.extend([q[0], q[1], q[2], q[0], q[2], q[3]]);
+            }
+        }
+    }
+    out
+}
+
+pub fn ghost(world: &World, s: &Shape, colour: [u8; 4]) -> Vec<GhostVert> {
+    let cells: FxMap<IVec3, ()> = s.cells().map(|b| (b.pos, ())).collect();
+    let at = grid_point(world, s.body, s.face);
+    let corner = |p: IVec3| GhostVert { pos: at(p), body: s.body as u32, colour };
     let mut out = Vec::new();
     for p in cells.keys() {
         for a in 0..3 {
@@ -1284,9 +1435,21 @@ pub fn layer(w: f32, h: f32, slots: &[Option<Slot>], selected: usize, creative: 
             }
         }
     }
+    // the offhand (ADR 0321; `slots`' tenth, `look`'s k 9): its own pane left of the bar, only while it holds something
+    if let Some(Some(sl)) = slots.get(9) {
+        let x = x0 - pad - 14.0 - pad - size;
+        glass(&mut p, x - pad, y0 - pad, size + 2.0 * pad, size + 2.0 * pad);
+        p.rect(x, y0, size, size, [0.09, 0.12, 0.17, 0.85], 0);
+        look(&mut p, 9, x + 6.0, y0 + 6.0, size - 12.0);
+        if let Some(left) = sl.wear {
+            wear_bar(&mut p, x + 6.0, y0 + size - 8.0, size - 12.0, left);
+        } else if let Some(c) = sl.count {
+            digits(&mut p, x + size - 3.0, y0 + size - 3.0, c, 2.0, [1.0, 1.0, 1.0, 1.0]);
+        }
+    }
     // what is in hand by name, over the bar, and the mode as a small word at its left end
     // (in survival over the health and hunger rows, `vitals`)
-    let ly = y0 - pad - 34.0 - if creative { 0.0 } else { 2.0 * VITALS_H + 18.0 };
+    let ly = if creative { y0 - pad - 34.0 } else { core_y(h) - 6.0 - LINE - 6.0 };
     if let Some((name, a)) = held.filter(|h| h.1 > 0.0) {
         let tw = text_width(name);
         p.rect(cx - tw / 2.0 - 10.0, ly, tw + 20.0, LINE + 6.0, [PANEL[0], PANEL[1], PANEL[2], PANEL[3] * a], 0);
@@ -1399,7 +1562,8 @@ pub fn breath(p: &mut Paint, value: u8) {
     }
     let (cx, low_y) = (p.w / 2.0, p.h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H);
     let (pw, track, bar_h) = (262.0, VITALS_TRACK, 12.0);
-    let (x, y0) = (cx - 6.0 - pw, low_y - VITALS_H - 8.0);
+    // its right end clear of the core sign, which is centred over the gap
+    let (x, y0) = (cx - 22.0 - pw, low_y - VITALS_H - 8.0);
     glass(p, x, y0, pw, VITALS_H);
     let (tx, by) = (x + 36.0, y0 + (VITALS_H - bar_h) / 2.0);
     p.rect(tx, by, track, bar_h, [0.10, 0.14, 0.19, 0.9], 0);
@@ -1420,7 +1584,7 @@ pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
     let px = 2.0;
     let size = 16.0 * px;
     let shake = if level == 0 || level == 4 { (t * 40.0).sin().signum() * px * 0.5 } else { 0.0 };
-    let (x, y) = (p.w / 2.0 - size / 2.0 + shake, p.h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H - 2.0 * (VITALS_H + 8.0) + VITALS_H - size);
+    let (x, y) = (p.w / 2.0 - size / 2.0 + shake, core_y(p.h));
     let white = if since < FLASH_S && ((since * 10.0) as u32).is_multiple_of(2) { 0.6 } else { 0.0 };
     let icon = core_icon(level);
     for (j, row) in icon.iter().enumerate() {
@@ -1431,6 +1595,52 @@ pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
             }
         }
     }
+}
+
+/// Another player's name over its head (bugs/2026-11-30_19-46-46, as Minecraft's): centred on `at`, on a dark pane,
+/// drawn on the 2D layer so walls never hide it.
+pub fn nametag(p: &mut Paint, at: (f32, f32), name: &str) {
+    let w = text_width(name);
+    let (x, y) = ((at.0 - w / 2.0).round(), (at.1 - LINE - 4.0).round());
+    p.rect(x - 5.0, y - 3.0, w + 10.0, LINE + 6.0, [0.0, 0.0, 0.0, 0.45], 0);
+    p.text(x, y, name, [1.0, 1.0, 1.0, 0.95]);
+}
+
+/// A vote's buttons: Yes green, No red (bugs/2026-11-30_20-11-03).
+pub const VOTE_YES: [f32; 4] = [0.16, 0.62, 0.3, 0.95];
+pub const VOTE_NO: [f32; 4] = [0.72, 0.18, 0.16, 0.95];
+
+/// The question of a server's vote line ("anna wants to sleep 8 hours: /sleep yes to agree"), none for any other.
+pub fn vote_of(line: &str) -> Option<String> {
+    line.strip_suffix(": /sleep yes to agree").map(str::to_string)
+}
+
+/// A vote on the screen (bugs/2026-11-30_20-11-03): the question on a pane under the look-at panel, a green Yes and
+/// a red No beside it; `free` says whether the pointer is free to click them (else a hint: T frees it). Returns the
+/// two buttons' boxes, x, y, w, h.
+pub fn vote(p: &mut Paint, question: &str, free: bool) -> [[f32; 4]; 2] {
+    let hint = if free { "" } else { "T, then click" };
+    let (bw, bh) = (64.0, LINE + 10.0);
+    let w = text_width(question).max(text_width(hint)) + 2.0 * bw + 48.0;
+    let (x, y) = ((p.w - w) / 2.0, (p.h * 0.2).round());
+    let h = if free { bh + 16.0 } else { bh + LINE + 20.0 };
+    glass(p, x, y, w, h);
+    p.text(x + 12.0, y + 8.0 + 5.0, question, [0.95, 0.95, 0.95, 1.0]);
+    if !free {
+        p.text_px(x + 12.0, y + bh + 14.0, hint, [0.75, 0.8, 0.85, 0.9], SMALL);
+    }
+    let yes = [x + w - 2.0 * bw - 18.0, y + 8.0, bw, bh];
+    let no = [x + w - bw - 10.0, y + 8.0, bw, bh];
+    for (b, c, s) in [(yes, VOTE_YES, "Yes"), (no, VOTE_NO, "No")] {
+        p.rect(b[0], b[1], b[2], b[3], c, 0);
+        p.text(b[0] + (b[2] - text_width(s)) / 2.0, b[1] + 5.0, s, [1.0, 1.0, 1.0, 1.0]);
+    }
+    [yes, no]
+}
+
+/// The core sign's top: just over the vitals' row (2026-11-30_19-46-06), the held name over it.
+fn core_y(h: f32) -> f32 {
+    h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H - 6.0 - 32.0
 }
 
 /// The core's level, 0 icy to 4 hot: under `vitals::HYPO`, under 36.5, to 37.5, to `vitals::STROKE`, over it.
@@ -1672,6 +1882,19 @@ pub(crate) mod tests {
         assert_eq!(n(&r, HUNGER), 0);
     }
 
+    /// A vote's question (bugs/2026-11-30_20-11-03): read from the server's line, and drawn with a green Yes and a
+    /// red No to click.
+    #[test]
+    fn a_vote_is_read_and_drawn_with_green_yes_and_red_no() {
+        assert_eq!(vote_of("anna wants to sleep 8 hours: /sleep yes to agree").as_deref(), Some("anna wants to sleep 8 hours"));
+        assert_eq!(vote_of("anna: who wants to sleep?"), None);
+        let mut p = Paint::new(1920.0, 1080.0);
+        let [yes, no] = vote(&mut p, "anna wants to sleep 8 hours", true);
+        assert!(yes[0] + yes[2] <= no[0], "Yes left of No");
+        let has = |b: [f32; 4], c: [f32; 4]| p.out.iter().any(|r| r.colour == c && r.glyph == 0 && (r.xy[0] - (b[0] / 960.0 - 1.0)).abs() < 1e-4);
+        assert!(has(yes, VOTE_YES) && has(no, VOTE_NO));
+    }
+
     #[test]
     fn the_core_sign_is_one_icon_over_the_vitals_by_level_and_flashes_when_the_level_changes() {
         let draw = |c: i16, since: f32| {
@@ -1693,7 +1916,19 @@ pub(crate) mod tests {
         let mut v = Paint::new(1920.0, 1080.0);
         vitals(&mut v, (20, 20), [(10.0, 0); 2], 0.3);
         let row_top = v.out.iter().map(|q| q.xy[3]).fold(f32::MIN, f32::max);
-        assert!(q.iter().all(|q| q.xy[1] >= row_top + VITALS_H / 1080.0), "over the second row");
+        // just over the vitals (2026-11-30_19-46-06: it floated two rows up, under the held name)
+        let low = q.iter().map(|q| q.xy[1]).fold(f32::MAX, f32::min);
+        assert!(low >= row_top && low - row_top < 12.0 * 2.0 / 1080.0, "just over the vitals: {low} {row_top}");
+        // and the name of what is in hand over it
+        let name = layer(1920.0, 1080.0, &[const { None }; 9], 0, false, None, Some(("stick", 1.0)), &mut |_, _, _, _, _| {});
+        let top = q.iter().map(|q| q.xy[3]).fold(f32::MIN, f32::max);
+        let name_low = name.iter().filter(|r| r.glyph != 0 && r.colour == [0.95, 0.95, 0.95, 1.0]).map(|r| r.xy[1]).fold(f32::MAX, f32::min);
+        assert!(name_low > top, "the held name over the sign: {name_low} {top}");
+        // and not over the breath pane
+        let mut b = Paint::new(1920.0, 1080.0);
+        breath(&mut b, 5);
+        let breath_r = b.out.iter().map(|r| r.xy[2]).fold(f32::MIN, f32::max);
+        assert!(breath_r < l, "breath's pane clear of the sign: {breath_r} {l}");
         // just changed: whiter
         let bright = |q: &[Rect]| q.iter().map(|r| r.colour[0] + r.colour[1] + r.colour[2]).sum::<f32>();
         assert!(bright(&draw(370, 0.0)) > bright(&q) + 10.0);
@@ -1943,6 +2178,56 @@ pub(crate) mod tests {
         assert_eq!(ghost(&w, &brush, [255; 4]).len(), 24 * 8, "a 2 x 2 x 2 cube shows its 24 outer faces");
         let big = Shape { max: b.pos + IVec3::new(31, 31, 1), kind: Kind::Box, ..Shape::one(b) };
         assert!(ghost(&w, &big, [255; 4]).len() <= GHOST_MAX);
+    }
+
+    /// ADR 0337: the gas overlay draws a cloud of one kind by its skin, a cell of another kind whole, nothing for a
+    /// cell under every threshold; an open cell not off its rest a dot of its air.
+    #[test]
+    fn the_gas_overlay_draws_each_kinds_skin() {
+        use engine::gas::{CO2, H2O, NS, O2};
+        let w = World::new(256, 32, 1);
+        let b = Block { body: 0, face: 4, pos: IVec3::new(10, 10, 20) };
+        let with = |s: usize, kg: f32| {
+            let mut m = [0.0; NS];
+            m[s] = kg;
+            m
+        };
+        let next = Block { pos: b.pos + IVec3::X, ..b };
+        let two = gas(&w, &[(b, with(CO2, 0.01), 1.2), (next, with(CO2, 0.01), 1.2)], &[], AIR_ALPHA);
+        assert_eq!(two.len(), 10 * 6, "two CO2 cells side by side: ten outer faces of two triangles");
+        assert_eq!(gas(&w, &[(b, with(CO2, 0.01), 1.2), (next, with(H2O, 0.01), 1.2)], &[], AIR_ALPHA).len(), 12 * 6, "two kinds: each whole");
+        assert!(gas(&w, &[(b, with(O2, -0.05), 1.2)], &[], AIR_ALPHA).is_empty(), "oxygen short alone shows nothing");
+        assert_eq!(gas(&w, &[(b, with(O2, 0.05), 1.2)], &[], AIR_ALPHA)[0].colour[..3], [60, 220, 80], "oxygen green");
+        assert!(gas_colour(CO2, 100.0)[3] > gas_colour(CO2, 1.0)[3], "further over is more opaque");
+        // an open cell is a box of its air; one the server sent off its rest is its own box instead
+        assert_eq!(gas(&w, &[], &[next], AIR_ALPHA).len(), 18, "an air box: its three lower faces");
+        assert_eq!(gas(&w, &[(next, with(CO2, 0.01), 1.2)], &[next], AIR_ALPHA).len(), 36, "the server's box, not the air's too");
+        // the legend names every kind the overlay draws, one swatch each
+        let mut q = Paint::new(1920.0, 1080.0);
+        gas_legend(&mut q, 1080.0);
+        let swatches = q.out.iter().filter(|r| r.glyph == 0 && (r.xy[2] - r.xy[0]) * 960.0 - 16.0 < 0.01 && (r.xy[2] - r.xy[0]) * 960.0 > 15.99).count();
+        assert_eq!(swatches, GAS_LEGEND.len());
+    }
+
+    /// Terra's air's dots are its mix: about 78 in 100 nitrogen, 21 oxygen, one argon; an airless body's are vacuum.
+    #[test]
+    fn the_air_dots_show_the_mix() {
+        use engine::gas::{AR, N2, O2, VACUUM};
+        let w = World::new(256, 32, 1);
+        let mut n = [0usize; 8];
+        for x in 0..40 {
+            for y in 0..40 {
+                for z in 0..10 {
+                    n[air_dot(&w, Block { body: 0, face: 4, pos: IVec3::new(x, y, z) })] += 1;
+                }
+            }
+        }
+        let share = |s: usize| n[s] as f64 / 16000.0;
+        eprintln!("n2 {} o2 {} ar {}", share(N2), share(O2), share(AR));
+        assert!((share(N2) - 0.78).abs() < 0.02 && (share(O2) - 0.21).abs() < 0.02 && share(AR) > 0.003 && share(AR) < 0.02);
+        let mut airless = w;
+        airless.gases = vec![Some(engine::bodies::Gases { pa: 100.0, molar: 0.044, cp: 840.0, mix: [0.0, 0.0, 0.0, 1.0] })];
+        assert_eq!(air_dot(&airless, Block { body: 0, face: 4, pos: IVec3::new(1, 2, 3) }), VACUUM, "under the Armstrong limit");
     }
 
     /// A body's aimed block is outlined by its twelve edges, each a metre long and turned with the body.
