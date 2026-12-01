@@ -948,7 +948,9 @@ Open: a glass lens in its recipe once glass can be made; far land is as coarse a
   in the left hand of the figure others see: `net::Player` gains `off: u16` with the roster (the wire's Player
   changed: client and server together).
 - Open: a shield (no such item yet: blocking wants a damage model of hits from the front first); using a tool or
-  food from the offhand; creative's inventory has no offhand slot (F still swaps).
+  food from the offhand; creative's inventory has no offhand slot (F still swaps); a place from the offhand is paid
+  from the hotbar's and pack's stacks of the block first; F onto the same item merges instead of swapping; pick-ups
+  do not top up the offhand's stack (the review, 2026-12-01).
 
 ## No longer holds
 - Thirst and drinking (0145), drinking taking its water from the world (0246): no thirst, nothing drinks ([draft,
