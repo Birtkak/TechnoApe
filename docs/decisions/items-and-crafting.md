@@ -448,7 +448,11 @@ campfire, to 1100 C", the crucible and the campfire its stations. Saves: a furna
 crucible's empty); a crucible block placed before it is no furnace now: the server lays what it held beside it as
 a pile, as for any furnace whose block is gone. The bloomery's casts and copper are gone (it
 had them by heat alone). Shortcut: the campfire's model does not show a crucible in it; it should, when furnaces
-send their slots to every client near (today only to an open window).
+send their slots to every client near (today only to an open window). A slot that holds something always shows (the
+second In and the Mould with no crucible, from a save before this or the crucible taken out), so nothing is out of
+reach; a furnace that takes no crucible refuses one in its slot (`furnace::fits` is given the crucible it takes).
+Shortcut: the crucible, no longer made at the grid, weighs its block's cell by density (2600 kg) and the raw crucible
+its five clay, so a firing books the difference as the fire's; a `mass` for the crucible when weights matter.
 Replaces: 0141's crucible as a furnace block (eight clay at a workbench, its own window and 1100 C fire).
 
 ### The cooking fire [0251, 2026-11-27]

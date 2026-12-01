@@ -78,7 +78,8 @@ const INSET_PAD: f32 = 4.0;
 const HINT_CREATIVE: &str = "Click: stack, put  Right: one, put one  Shift: hotbar  Wheel: more";
 
 /// A furnace's crucible slot (ADR 0324): none (the bloomery: in, fuel, out), empty (a campfire: those and the
-/// crucible), or a crucible in it (and the second input and the mould: it melts and casts the metals).
+/// crucible), or a crucible in it (and the second input and the mould: it melts and casts the metals). Full too
+/// while the second input or the mould holds something, so it can be taken out.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Pot {
     None,
@@ -1522,8 +1523,13 @@ impl App {
         }
         match (&self.furnace, self.bench) {
             (Some(f), _) => {
+                use engine::furnace::{IN2, MOULD};
+                // a slot that holds something always shows, so nothing is ever out of reach (the review: the crucible
+                // taken out, or a save from before ADR 0324 with things there)
+                let held = f.1.slots[IN2].is_some() || f.1.slots[MOULD].is_some();
                 let pot = match self.furnace_def().map(|d| (d.crucible.is_some(), f.1.crucible(d))) {
                     Some((true, true)) => Pot::Full,
+                    _ if held => Pot::Full,
                     Some((true, false)) => Pot::Empty,
                     _ => Pot::None,
                 };
