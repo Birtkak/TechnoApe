@@ -155,11 +155,15 @@ pub struct Recipes {
 }
 
 /// A block's density, kg/m3, by its sound (lane C): a block item is its whole cell of it.
-/// shortcut: one density a sound and wood's, an ore no heavier than its rock; a block row's own `density` when
+/// shortcut: one density a sound and wood's and ice's, an ore no heavier than its rock; a block row's own `density` when
 /// carrying weight or a scale needs it.
 fn density(d: &crate::blocks::Def) -> f64 {
     if d.wood {
         return 600.0;
+    }
+    // ice floats (its sound is glass's)
+    if d.name == "ice" {
+        return 917.0;
     }
     match d.sound.as_str() {
         "dirt" => 1500.0,

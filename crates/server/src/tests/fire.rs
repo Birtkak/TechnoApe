@@ -501,3 +501,21 @@ fn a_log_floats_on_a_pool_and_iron_sinks() {
     assert_eq!(s.lay(cell(-4), vec![Stack::new(log, 1)], (0, 0)), vec![cell(0)], "let go under water, it comes up");
     assert_eq!(s.lay(cell(-1), vec![Stack::new(iron, 1)], (0, 0)), vec![cell(-5)]);
 }
+
+/// The review of ADR 0336: a log let go in a flooded cave comes up against its ceiling, not down to its floor.
+#[test]
+fn a_log_under_a_flooded_ceiling_rests_against_it() {
+    let (mut s, _links, at, _) = at_crucible(1);
+    let cell = |dz: i32| Block { pos: at.pos + IVec3::new(0, 0, dz), ..at };
+    for dz in -5..=2 {
+        s.world.set_block(cell(dz), AIR);
+    }
+    s.world.set_block(cell(-2), BLOCKS.id("stone"));
+    s.world.regap(cell(-3));
+    {
+        let engine::world::World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        assert!(water.pour(&g, World::col(cell(-3)), cell(-5).pos.z, 3 * U));
+    }
+    assert_eq!(s.lay(cell(-5), vec![Stack::new(BLOCKS.id("log"), 1)], (0, 0)), vec![cell(-3)]);
+}

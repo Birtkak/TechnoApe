@@ -529,19 +529,25 @@ impl Server {
         let lowest = (at.pos.z - FALL).max(floor);
         // each stack sinks through liquids lighter than it and lies on the first denser one (a log on a pool, iron on
         // its floor). shortcut: it lies in the cell over the liquid's top cell, drawn at that cell's floor, so over a
-        // partly full cell it hangs as high as the cell is empty; a pile does not rise when water comes in later.
+        // partly full cell it hangs as high as the cell is empty; a pile does not rise when water comes in later, nor come down when it drains or is scooped away (it
+        // hangs until a dig or a place beside it resettles it).
         let fluids = engine::fluids::FLUIDS.now();
         let g = self.world.ground();
         let holds = |b: Block| self.world.water.kind_at(&g, World::col(b), b.pos.z as f64 + 0.5).map(|k| fluids.get(k).density as f64);
         let rest = |dens: f64| {
             let mut c = at;
             // let go under a denser liquid, it comes up to its top
-            while c.pos.z + 1 < layers && holds(c).is_some_and(|d| d > dens) && !solid(&self.world, Block { pos: c.pos + glam::IVec3::Z, ..c }) {
+            // (or up against a ceiling over it, a flooded cave's)
+            while holds(c).is_some_and(|d| d > dens) {
+                if c.pos.z + 1 >= layers || solid(&self.world, Block { pos: c.pos + glam::IVec3::Z, ..c }) {
+                    return c;
+                }
                 c.pos.z += 1;
             }
             while c.pos.z > lowest {
                 let below = Block { pos: c.pos - glam::IVec3::Z, ..c };
-                if solid(&self.world, below) || holds(c).is_none() && holds(below).is_some_and(|d| d > dens) {
+                // it stops on a denser liquid under a lighter one too (water on lava)
+                if solid(&self.world, below) || holds(below).is_some_and(|d| d > dens) {
                     break;
                 }
                 c = below;
