@@ -152,6 +152,28 @@ pub struct Still {
     pub land: Option<f64>,
 }
 
+/// The nodes a walk of the water has reached (`Liquids::gather`): a flag a node, or a map (the reference).
+trait Marks {
+    fn has(&self, a: u32) -> bool;
+    fn mark(&mut self, a: u32);
+}
+impl Marks for Vec<bool> {
+    fn has(&self, a: u32) -> bool {
+        self[a as usize]
+    }
+    fn mark(&mut self, a: u32) {
+        self[a as usize] = true;
+    }
+}
+impl Marks for FxMap<u32, ()> {
+    fn has(&self, a: u32) -> bool {
+        self.contains_key(&a)
+    }
+    fn mark(&mut self, a: u32) {
+        self.insert(a, ());
+    }
+}
+
 /// Column c's generated water (`Ground::generated`) from the part kept across moments: the generator is asked
 /// once a column, the tide every time (cheap).
 fn gen_of(gen_at: &mut FxMap<Col, Still>, g: &impl Ground, c: Col) -> (i64, i64) {
@@ -610,6 +632,9 @@ pub struct Liquids {
     /// Nodes fallen asleep since the last `forget_matching`: a body that slept before it matched generation
     /// is tried once more.
     slept: Vec<u32>,
+    /// The walks of the water by a map of the nodes seen, `forget_matching_ref` in its place (tests: the reference).
+    #[cfg(test)]
+    pub(crate) slow_walks: bool,
     /// Columns the clients must hear about.
     dirty: FxMap<Col, ()>,
     /// What generation put into each stored column, and its sum.
@@ -2641,9 +2666,9 @@ impl Liquids {
             }
         }
         moved.sort_unstable();
-        let mut seen: FxMap<u32, ()> = FxMap::default();
+        let mut seen = vec![false; self.nodes.len()];
         for a in moved {
-            if seen.contains_key(&a) {
+            if seen.has(a) {
                 continue;
             }
             match self.gather(g, a, &mut seen) {
@@ -2700,11 +2725,18 @@ impl Liquids {
     /// tilted and lets the last millimetres creep for minutes; a body whose flow is all slow and whose level
     /// differs by less than SETTLE_DH is given its one exact level instead (every unit kept).
     fn settle(&mut self, g: &impl Ground) {
-        let mut seen: FxMap<u32, ()> = FxMap::default();
+        #[cfg(test)]
+        if self.slow_walks {
+            return self.settle_with(g, FxMap::<u32, ()>::default());
+        }
+        // (a flag a node: a map of a 44,000-node body was a third of a walk)
+        self.settle_with(g, vec![false; self.nodes.len()]);
+    }
+    fn settle_with(&mut self, g: &impl Ground, mut seen: impl Marks) {
         let mut forget: Vec<Col> = Vec::new();
         let starts = self.awake.clone();
         for a in starts {
-            if seen.contains_key(&a) {
+            if seen.has(a) {
                 continue;
             }
             let Some((body, sea)) = self.gather(g, a, &mut seen) else { continue };
@@ -2722,8 +2754,7 @@ impl Liquids {
                 }
             }
         }
-        let flat: FxMap<u32, ()> = seen;
-        self.awake.retain(|a| self.nodes[*a as usize].quiet != u16::MAX || !flat.contains_key(a));
+        self.awake.retain(|a| self.nodes[*a as usize].quiet != u16::MAX || !seen.has(*a));
         self.forget(g, forget);
     }
 
@@ -2731,9 +2762,9 @@ impl Liquids {
     /// calm (its flow under VSLOW, its heads less the tide within SETTLE_DH of each other and of the open sea beside
     /// it, at most SETTLE_MAX nodes), and the open sea's level and account beside it: what `settle` and `relay` lay.
     /// Every node it reaches is put in `seen`.
-    fn gather(&mut self, g: &impl Ground, a: u32, seen: &mut FxMap<u32, ()>) -> Option<(Vec<u32>, Option<(i64, u32)>)> {
+    fn gather(&mut self, g: &impl Ground, a: u32, seen: &mut impl Marks) -> Option<(Vec<u32>, Option<(i64, u32)>)> {
         let mut body = vec![a];
-        seen.insert(a, ());
+        seen.mark(a);
         // a node pouring over a fall is the fall's: never laid, its body lies flat without it (its drawdown and the
         // friction of the flow to it would hold a fed lake past SETTLE_DH), and the shore wake keeps feeding it
         if pours(&self.nodes, &self.nodes[a as usize]) {
@@ -2770,8 +2801,8 @@ impl Liquids {
                 }
                 calm &= (l.v as i64) < VSLOW;
                 let (lo, hi) = window(n, b);
-                if n.surface().min(hi) > lo && b.surface().min(hi) > lo && b.kind == n.kind && !seen.contains_key(&l.to) {
-                    seen.insert(l.to, ());
+                if n.surface().min(hi) > lo && b.surface().min(hi) > lo && b.kind == n.kind && !seen.has(l.to) {
+                    seen.mark(l.to);
                     body.push(l.to);
                 }
             }
@@ -2918,6 +2949,87 @@ impl Liquids {
     /// moving or not: a river's patch flows on in its open water once it matches it. The difference goes to
     /// each column's account (`Ground::reach`), so the count holds.
     fn forget_matching(&mut self, g: &impl Ground) {
+        #[cfg(test)]
+        if self.slow_walks {
+            return self.forget_matching_ref(g);
+        }
+        // (by node: a map of 50,000 nodes was a third of a walk of a big body)
+        let mut seen = vec![false; self.nodes.len()];
+        let mut starts = self.awake.clone();
+        starts.append(&mut self.slept);
+        let mut gone: Vec<Col> = Vec::new();
+        // columns whose ground was changed under generated water (a pit dug in a river's bed): generation
+        // cannot describe them, so they stay stored, asleep, once the water around them is forgotten
+        let mut keep: Vec<u32> = Vec::new();
+        for a in starts {
+            // a slept node may have been removed since (its index free or reused)
+            let live = self.cols.get(&self.nodes[a as usize].col).is_some_and(|ids| ids.contains(&a));
+            if !live || seen[a as usize] || self.nodes[a as usize].water == 0 {
+                continue;
+            }
+            let mut body = vec![a];
+            seen[a as usize] = true;
+            let (mut k, mut ok, mut open, mut kept) = (0, true, false, Vec::new());
+            // the whole body, even once it fails: a part left unseen would pass as a body of its own
+            while k < body.len() {
+                k += 1;
+                // (once it fails only its extent is needed: generation is asked while it may still match)
+                if ok {
+                    let c = self.nodes[body[k - 1] as usize].col;
+                    let (lo, hi) = gen_of(&mut self.gen_at, g, c);
+                    let n = &self.nodes[body[k - 1] as usize];
+                    let dug = lo < hi && n.floor as i64 * U < lo;
+                    let want = if lo < hi && (n.floor as i64 * U == lo || dug) { hi - n.floor as i64 * U } else { 0 };
+                    ok &= self.cols[&c].len() == 1 && n.ceil == OPEN && n.kind == crate::fluids::WATER && (n.water - want).abs() < DEAD;
+                    if dug {
+                        kept.push(body[k - 1]);
+                    }
+                    open |= !n.rim;
+                }
+                let n = &self.nodes[body[k - 1] as usize];
+                for l in &n.links {
+                    let b = &self.nodes[l.to as usize];
+                    if b.water > 0 && b.kind == n.kind && !seen[l.to as usize] {
+                        seen[l.to as usize] = true;
+                        body.push(l.to);
+                    }
+                }
+            }
+            if !ok || !open {
+                continue;
+            }
+            if !self.falls.is_empty() && body.iter().any(|&a| self.falls.get(&river_of(&mut self.river_at, g, self.nodes[a as usize].col).0) == Some(&true)) {
+                continue;
+            }
+            keep.extend(kept);
+            for &a in &body {
+                let c = self.nodes[a as usize].col;
+                gone.push(c);
+                // its dry shore too: the banks stored around it, linked or not
+                gone.extend(g.neighbours(c).into_iter().flatten());
+            }
+        }
+        self.forget(g, gone);
+        for a in keep {
+            let n = &mut self.nodes[a as usize];
+            n.quiet = u16::MAX;
+            for l in &mut n.links {
+                (l.v, l.out, l.frac, l.fin, l.vin) = (0, 0, 0, 0, 0);
+            }
+            if n.water != n.sent {
+                let c = n.col;
+                self.dirty.insert(c, ());
+            }
+        }
+        let quiet: Vec<u32> = self.awake.iter().copied().filter(|&a| self.nodes[a as usize].quiet == u16::MAX).collect();
+        if !quiet.is_empty() {
+            self.awake.retain(|a| !quiet.contains(a));
+        }
+    }
+
+    /// `forget_matching` asking every node of a body, failed or not, with a map of the nodes seen: the reference.
+    #[cfg(test)]
+    fn forget_matching_ref(&mut self, g: &impl Ground) {
         let mut seen: FxMap<u32, ()> = FxMap::default();
         let mut starts = self.awake.clone();
         starts.append(&mut self.slept);
