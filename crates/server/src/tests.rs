@@ -6655,6 +6655,47 @@ fn a_meteoroid_striking_next_to_its_foreseen_cell_makes_the_crater_foreseen() {
     assert_eq!(*at, hit);
 }
 
+/// ADR 0345: one contact rule. A 1 m iron rock dropped at 5 m/s meets the ground whole and goes on as a body of
+/// iron-nickel, the ground untouched; at 30 m/s it crushes a pit and lodges in it; neither makes a blast.
+#[test]
+fn a_slow_meteorite_rests_whole_a_faster_one_crushes_a_pit() {
+    for (speed, pit) in [(5.0, false), (30.0, true)] {
+        let (mut s, links) = server_with(1);
+        let (pole, _) = on_land(&s);
+        links[0].send(ToServer::Hello { name: "a".into() });
+        links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+        links[0].send(ToServer::Chat("/playmode creative".into()));
+        let bodies = s.world.rigid.list.len();
+        links[0].send(ToServer::Chat(format!("/meteor ahead 1 {speed} 90")));
+        s.tick();
+        let first = drain(&links[0]);
+        let Some(Event::Meteoroid { at: hit, secs, .. }) = first.iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().find(|e| matches!(e, Event::Meteoroid { .. })) else { panic!("{first:?}") };
+        let fall = speed * speed / (2.0 * 9.81 * 2.0);
+        assert!(secs >= 0.05, "{speed} m/s: dropped from some {fall:.1} m, {secs} s");
+        let was = s.world.block(hit);
+        for _ in 0..(crate::commands::METEOR_S * TICK_HZ) as usize + 10 {
+            s.tick();
+        }
+        assert!(s.meteors.is_empty());
+        let got = [first, drain(&links[0])].concat();
+        let said: Vec<&String> = got.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+        let events: Vec<Event> = got.iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().collect();
+        assert!(!events.iter().any(|e| matches!(e, Event::Impact { .. })), "{speed} m/s: no blast");
+        let iron = BLOCKS.id(engine::impact::IMPACTOR);
+        // (a body still, or at rest laid in the grid as a block of iron-nickel near where it met the ground)
+        let c = s.world.block_centre(hit);
+        let laid = (-3..=3).any(|x| (-3..=3).any(|y| (-3..=3).any(|z| s.world.block(s.world.block_at(c + DVec3::new(x as f64, y as f64, z as f64))) == iron)));
+        assert!(laid || s.world.rigid.list.iter().any(|b| b.cells.contains(&iron)), "{speed} m/s: the rock goes on as a body ({bodies} before)");
+        if pit {
+            assert!(said.iter().any(|t| t.contains("crushed a pit")), "{said:?}");
+            assert!(was != iron && [AIR, iron].contains(&s.world.block(hit)), "the cell it met crushed, the rock lodged there or near");
+        } else {
+            assert!(said.iter().any(|t| t.contains("met the ground whole")), "{said:?}");
+            assert_eq!(s.world.block(hit), was, "the ground untouched");
+        }
+    }
+}
+
 /// ADR 0338: a crater too wide to dig in a tick is dug on a worker while its meteorite comes in, and forms over
 /// ticks, `FORM_EDITS` a tick, the bowl first: every edit of its dig is in the world when it is told.
 #[test]
