@@ -547,7 +547,7 @@ impl Server {
             None => tick < *due + 60 * TICK_HZ as u64,
         });
         for (hit, prev, m, foreseen) in struck {
-            self.meteor_contact(hit, prev, m, foreseen, &mut changed);
+            self.meteor_contact(hit, prev, m, foreseen, None, &mut changed);
         }
         // a dig whose meteoroid struck elsewhere or never will is dropped (its thread finishes unheeded)
         let left: Vec<(Block, u64)> = self.meteors.iter().map(|m| (m.0, m.2)).collect();
@@ -560,8 +560,12 @@ impl Server {
         // rigid bodies (ADR 0226): they move, and debris at rest goes back into the grid as this tick's edits, so the
         // falls below wake over it
         // (out of the world while they step: they read its ground)
+        // ejecta too fast for the solver fly by gravity alone (ADR 0350), and are not stepped by it
+        self.fly_ejecta(&mut changed);
         lap.mark("burn_meteors");
         let mut rigid = std::mem::take(&mut self.world.rigid);
+        let flying = &self.flying;
+        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id)).collect();
         for (b, _) in &changed {
             rigid.wake_near(&self.world, *b);
         }
@@ -581,6 +585,7 @@ impl Server {
         self.carry(&rigid, &near);
         // lava bombs cool as they fly, and one at rest still hot splashes (`bombs_step`), before debris settles
         self.bombs = self.bombs_step(&mut rigid);
+        rigid.list.extend(aloft);
         // a body that moved this tick: awake as it began, or woken in it by a strike
         let moving: Vec<u32> = rigid.list.iter().filter(|b| !b.asleep || was.contains(&b.id)).map(|b| b.id).collect();
         rigid.settle(&mut self.world, &mut changed);

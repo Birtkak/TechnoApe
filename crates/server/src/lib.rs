@@ -497,6 +497,10 @@ pub struct Server {
     /// with the cell and tick it was foreseen to strike at (its crater's worker dig is keyed by them).
     /// shortcut: not saved; one on its way when the server stops never lands.
     pub meteors: Vec<(Block, engine::impact::Meteoroid, u64)>,
+    /// Ejecta faster than the rigid bodies' solver holds (`REST_V`), flying by gravity alone as a meteoroid does until
+    /// they meet something (ADR 0350, `fly_ejecta`): each body's id and the tick it was thrown. shortcut: not saved; a
+    /// save made while they fly loads them as ordinary bodies.
+    pub flying: Vec<(u32, u64)>,
     /// Lava bombs in flight as of the last tick, hot or cooled to scoria (`bombs_step`): a crater throws no more while
     /// `MAX_BOMBS` fly. shortcut: any flying body all of scoria counts, until a body carries a bomb flag.
     pub bombs: usize,

@@ -106,6 +106,26 @@ of its dust over the whole sky and three quarters within some 600 m, the rest ou
 past escape speed all comes down over the whole body (a large impact's spherules did); no drag. Replaces: 0339's
 10 crater radii (`LOFT_REACH`).
 
+### Fast ejecta fly by gravity, round the body or off it [0350, 2026-12-01]
+The developer: the destroyer should throw blocks into orbit, to come back down or go round. A thrown block's speed is
+now also Housen and Holsapple's v = C1 sqrt(g R) (x/R)^(-1/mu) (C1 0.55, mu 0.55) from its launch distance x (from the
+impactor's radius out), at most half the speed into the ground, where that is faster than the old landing 1.2 to 3
+radii off. A thrown block faster than the rigid bodies' solver holds (`REST_V`, 40 m/s: a quarter block a substep) is a
+body the solver does not step (`Server::flying`): it flies each tick by every body's gravity as a meteoroid does (0343),
+its path swept for what it meets, and clients see it as any body. Where it meets something the contact rule (0345)
+decides as for a meteorite of its matter 1 m across: it rests or lodges as a body of its own block, or makes a crater
+of its own, its floor of its block, not iron (secondary craters); nothing said in chat. One gone 10 minutes has left.
+On the 4 km planet the destroyer throws 160, all past 40 m/s, 23 past orbital speed (289 m/s), 19 past escape; 45 are
+still flying when its crater has formed. A block's own crater lays all it digs (throws none: craters do not breed
+craters) and its matter in its floor (`impact::dig_with`); it strikes as the iron sphere of its mass (0.86 m,
+`block_size`); at most 4 meet the ground a tick (the rest wait a tick); a save loads its fast one-block bodies as
+flying. Physics, not a choice: a block thrown from the ground cannot stay in orbit
+(its path comes back through where it left), so one between orbital and escape speed goes far round the body and comes
+down; past escape it leaves (Luna's pull may take it); one still flying after 10 minutes is gone (nothing comes round
+for longer: Luna's pull might lift one into a lasting orbit, which this drops). Shortcuts: no drag; a save does not keep when one was thrown
+(it flies its 10 minutes again). Also: the crater's chat counted its thrown blocks as 0 (a later
+tick's empty list overwrote them).
+
 ## Bodies in the engine
 
 ### Rigid bodies on the planet's grid, on the wire and in the save [0227, 2026-11-26]

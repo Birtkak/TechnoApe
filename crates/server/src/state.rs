@@ -108,6 +108,7 @@ impl Server {
             atmos_loaded: None,
             falls: Default::default(),
             meteors: Vec::new(),
+            flying: Vec::new(),
             bombs: 0,
             sky: Vec::new(),
             sky_at: None,
@@ -269,6 +270,10 @@ impl Server {
         // not fit laid at their feet
         // the bodies first (ADR 0226): what is laid below is let go among them as loose stacks (ADR 0341)
         s.world.rigid = save.rigid.clone();
+        // ejecta flying when it was saved fly on by gravity (ADR 0350 review: the solver would let them through the
+        // ground); a lava bomb keeps to the solver
+        let bomb = engine::blocks::BLOCKS.id("lava bomb");
+        s.flying = s.world.rigid.list.iter().filter(|b| b.cells.len() == 1 && b.loose.is_none() && b.cells[0] != bomb && b.v.length() > crate::commands::REST_V).map(|b| (b.id, 0)).collect();
         // their shapes now: players step before the bodies do, and stand on them from the first tick
         for b in &mut s.world.rigid.list {
             b.shape();
