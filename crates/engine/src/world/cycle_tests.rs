@@ -240,3 +240,26 @@ fn a_drained_lake_refills() {
     }
     assert!(lake_water(&w) * 2 >= full, "the lake refilled at least half in an hour of game");
 }
+
+/// The landing's `own` asks each column's coarse store with the generation `Liquids` keeps (`gen_at`), not generation
+/// anew (150 ms a landing at 50,000 stored columns): the same stores and inlets as asking generation (`own_ref`), as the
+/// tide moves.
+#[test]
+fn the_kept_generation_owns_the_same_stores() {
+    let (mut w, _, c) = cycle_world();
+    store(&mut w, c, 24);
+    let mut seen = 0;
+    for k in 0..6 {
+        w.time = k as f64 * 7000.0;
+        for _ in 0..70 {
+            w.step_water();
+        }
+        let World { bodies, edits, water, sky, time, .. } = &mut w;
+        let g = Solid::at(bodies, edits, sky, *time);
+        let kept = (water.own(&g), water.inlets.clone());
+        let asked = (water.own_ref(&g), water.inlets.clone());
+        assert_eq!(kept, asked, "at {} s", w.time);
+        seen += kept.0.len();
+    }
+    assert!(seen > 0, "the river's stores are owned");
+}

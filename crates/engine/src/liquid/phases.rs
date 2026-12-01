@@ -253,7 +253,8 @@ impl Liquids {
             let aired = lo >= hi && (n.ceil == OPEN || g.ice(n.col, n.ceil));
             // its held rock is looked at only where it could matter: rock under or at it over its boiling point, or
             // freezing air over it. shortcut: the walls' rock is taken as near the column's own as that tells
-            let near = (g.heat(n.col, n.floor as f64) as f64).max(g.heat(n.col, n.surface() as f64 / U as f64) as f64);
+            let [hf, hs] = g.heats(n.col, [n.floor as f64, n.surface() as f64 / U as f64]);
+            let near = (hf as f64).max(hs as f64);
             let freezing = aired && (ta < ph.tf || p < ph.pt);
             if near < tb + REST_K && !freezing {
                 continue;

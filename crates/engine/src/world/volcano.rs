@@ -174,14 +174,21 @@ impl Body {
     /// lava (`lava_col`), its volcano's chamber heat, which by the formula holds it there liquid (the lake's lava
     /// is its conduit's, turned over); elsewhere the rock's and air's (`heat`), or `liquid::AMBIENT` without a map.
     pub fn rest_heat(&self, face: u8, i: i32, j: i32, z: f64) -> f32 {
-        let u = (z * U as f64) as i64;
+        let [t] = self.rest_heats(face, i, j, [z]);
+        t
+    }
+    /// `rest_heat` at several layers of one column, its column's part asked once (`Body::heats`).
+    pub fn rest_heats<const N: usize>(&self, face: u8, i: i32, j: i32, zs: [f64; N]) -> [f32; N] {
         let d = |c: &Crater| (i as f64 + 0.5 - c.at.0).hypot(j as f64 + 0.5 - c.at.1);
-        if let Some(c) = self.craters().iter().find(|c| c.face == face && c.lake.is_some() && d(c) < c.v.crater.max(c.v.chamber_r) as f64 + 1.0) {
-            if self.lava_col(face, i, j).iter().any(|w| (w.0..w.1).contains(&u)) {
-                return c.heat;
+        let lava = self.craters().iter().find(|c| c.face == face && c.lake.is_some() && d(c) < c.v.crater.max(c.v.chamber_r) as f64 + 1.0).map(|c| (c.heat, self.lava_col(face, i, j)));
+        let rock = self.heats(face, i, j, zs);
+        std::array::from_fn(|k| {
+            let u = (zs[k] * U as f64) as i64;
+            match &lava {
+                Some((t, col)) if col.iter().any(|w| (w.0..w.1).contains(&u)) => *t,
+                _ => rock.map_or(crate::liquid::AMBIENT, |r| r[k]),
             }
-        }
-        self.heat(face, i, j, z).unwrap_or(crate::liquid::AMBIENT)
+        })
     }
     /// The heat lava at layer z of column (face, i, j) rests at (`liquid::Ground::heat_of`): `rest_heat`, and in a
     /// live crater's bowl over its lake's floor, up to the crater's depth over the lake, its chamber's heat: the lake
@@ -1058,6 +1065,56 @@ mod tests {
         assert_eq!(g.heat_of(col, z, lava().0), c.heat, "lava in the bowl keeps the conduit's heat");
         let t = g.heat_of(col, z, crate::fluids::WATER);
         assert!(t == b.rest_heat(c.face, i, j, z) && t < c.heat - 500.0, "water in the bowl rests at {t} C");
+    }
+
+    /// A column's rest heat at two heights at once (`Ground::heats`, the water's phases a second) is `heat` at each, to the
+    /// bit: in a live crater's bowl and lake, round its conduit, and on open ground far off.
+    #[test]
+    fn two_heights_at_once_are_the_heat_at_each() {
+        let w = world(false);
+        let c = live(&w);
+        let b = &w.bodies[0];
+        let g = w.ground();
+        // `Body::heat` and `rest_heat` as they were before `heats`: one layer, the column asked anew (the reference)
+        let old_heat = |face: u8, i: i32, j: i32, z: f64| -> Option<f32> {
+            let bk = b.baked.as_ref()?;
+            let s = bk.map.m as f64 / b.n as f64;
+            let (x, y) = b.map_xy(s, i as f64 + 0.5, j as f64 + 0.5);
+            let air = bk.map.temp(face as usize, x, y)?;
+            let p = crate::rock::ROCKS.provinces.get(b.col_rock(face, i, j).province as usize)?;
+            let far = air + b.geotherm(p.heat, b.col_height(face, i, j), b.layer_r(z));
+            if bk.craters.is_empty() {
+                return Some(far);
+            }
+            Some(b.volcano_heat(b.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5) * b.layer_r(z), far))
+        };
+        let old_rest = |face: u8, i: i32, j: i32, z: f64| -> f32 {
+            let u = (z * U as f64) as i64;
+            let d = |c: &Crater| (i as f64 + 0.5 - c.at.0).hypot(j as f64 + 0.5 - c.at.1);
+            if let Some(c) = b.craters().iter().find(|c| c.face == face && c.lake.is_some() && d(c) < c.v.crater.max(c.v.chamber_r) as f64 + 1.0) {
+                if b.lava_col(face, i, j).iter().any(|w| (w.0..w.1).contains(&u)) {
+                    return c.heat;
+                }
+            }
+            old_heat(face, i, j, z).unwrap_or(crate::liquid::AMBIENT)
+        };
+        let (mut n, mut in_lava) = (0, 0);
+        for di in (-40..=40).step_by(3) {
+            for dj in (-40..=40).step_by(5).chain([400, 900]) {
+                let (i, j) = (c.at.0.floor() as i32 + di, c.at.1.floor() as i32 + dj);
+                let top = b.first_air(b.col_height(c.face, i, j)) as f64;
+                let col = Col::new(0, c.face, i, j);
+                for (z1, z2) in [(top - 30.0, top + 0.5), (top - 1.0, top + 2.25), (top + 0.5, top - 60.0)] {
+                    let two = g.heats(col, [z1, z2]);
+                    assert_eq!(two.map(f32::to_bits), [old_rest(c.face, i, j, z1), old_rest(c.face, i, j, z2)].map(f32::to_bits), "column {di} {dj} at {z1} and {z2}");
+                    assert_eq!(two.map(f32::to_bits), [g.heat(col, z1), g.heat(col, z2)].map(f32::to_bits), "column {di} {dj} at {z1} and {z2}");
+                    n += (two[0] != two[1]) as usize;
+                    in_lava += two.iter().filter(|&&t| t == c.heat).count();
+                }
+            }
+        }
+        assert!(n > 100, "the heights differ in heat: {n}");
+        assert!(in_lava > 0, "some heights are in the crater's lava");
     }
 
     /// It ends because the melt is spent, not on a timer: twice the melt over its rest pours twice as long.
