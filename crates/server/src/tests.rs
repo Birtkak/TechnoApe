@@ -6596,7 +6596,7 @@ fn a_meteorite_boils_a_pond_into_the_air() {
     }
     let ledger = s.water_ledger();
     let d = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
-    s.meteor_strike(hit, -d, &engine::impact::DEFAULT, s.tick);
+    s.meteor_strike(hit, -d, &engine::impact::DEFAULT, s.tick, None);
     s.tick();
     let steam = s.world.water.vapour.get(&engine::fluids::WATER).copied().unwrap_or(0);
     // the pond's share of the default strike's heat (about 4 GJ, the pond a few % of the bowl) boils some of it
@@ -6707,7 +6707,7 @@ fn a_rock_met_inside_its_cell_is_made_over_it() {
     let m = engine::impact::Meteoroid { p: s.world.block_centre(hit), v: -up * 3.0, size: 1.0 };
     let before = s.world.rigid.list.len();
     let mut changed = Vec::new();
-    s.meteor_contact(hit, hit, m, None, &mut changed);
+    s.meteor_contact(hit, hit, m, None, None, &mut changed);
     let b = s.world.rigid.list.last().filter(|_| s.world.rigid.list.len() > before).expect("the rock a body");
     assert!(!BLOCKS.solid(s.world.block(s.world.block_at(b.pos))), "made in the ground at {:?}", s.world.block_at(b.pos));
 }
@@ -7554,4 +7554,38 @@ fn a_loose_stack_over_an_unloaded_body_waits_for_its_ground_and_never_bars_a_wal
     let r = (b.pos - s.world.bodies[2].centre).length();
     assert!((r - r0).abs() < 0.01, "held: {r} m from Mars's centre, was {r0}");
     assert!(!engine::phys::in_a_body(&s.world, b.pos - DVec3::X * 0.05), "walked through");
+}
+
+/// ADR 0347: ejecta faster than the rigid bodies' solver holds fly by gravity alone, as a meteoroid does, until they
+/// meet the ground, where the contact rule makes them a body or a crater of their own matter (never the meteorite's
+/// iron).
+#[test]
+fn fast_ejecta_fly_by_gravity_and_meet_the_ground_as_their_own_matter() {
+    let (mut s, _links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    let up = phys::up(&s.world, pole);
+    let stone = BLOCKS.id("stone");
+    let t = engine::impact::Thrown { block: stone, pos: pole + up * 5.0, v: up * 60.0, w: DVec3::new(1.0, 0.0, 0.0) };
+    let id = s.throw_body(&t);
+    s.flying.push((id, s.tick));
+    // on the path by gravity alone a client draws (`impact::flight`), not the solver's
+    let path = engine::impact::flight(&s.world, t.pos, t.v, 1.0 / TICK_HZ, 20);
+    for _ in 0..20 {
+        s.tick();
+    }
+    let b = s.world.rigid.list.iter().find(|b| b.id == id).expect("still flying");
+    assert!(b.pos.distance(path[20]) < 0.1, "a second up: {:.2} m off its path", b.pos.distance(path[20]));
+    for _ in 0..2000 {
+        s.tick();
+        if s.flying.is_empty() {
+            break;
+        }
+    }
+    assert!(s.flying.is_empty() && s.world.rigid.list.iter().all(|b| b.id != id), "it met the ground");
+    let iron = BLOCKS.id(engine::impact::IMPACTOR);
+    // (on this small, weakly pulling planet a block at 60 m/s craters its dirt: its floor gets its stone)
+    let body = s.world.rigid.list.iter().any(|b| b.cells.contains(&stone));
+    let crater = s.forming.iter().any(|f| f.block == Some(stone) && f.c.edits.iter().all(|e| e.1 != iron));
+    assert!(body || crater, "a body of its stone, or a crater of its own: {} forming", s.forming.len());
+    assert!(s.world.rigid.list.iter().all(|b| !b.cells.contains(&iron)), "no meteorite's iron");
 }

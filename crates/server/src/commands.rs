@@ -21,6 +21,9 @@ pub struct Forming {
     pub next: usize,
     pub thrown: bool,
     pub t0: Instant,
+    /// The matter of the ejecta that struck it (ADR 0347), laid in its floor for the meteorite's iron and its crater
+    /// not told in chat; None for a meteorite.
+    pub block: Option<u16>,
 }
 
 /// Gas let out by an impact into the near gas's queue, nearest first, up to `NEAR_KG` in all: the kg taken.
@@ -51,6 +54,8 @@ pub const MAX_BOMBS: usize = 24;
 /// A meteorite that met the ground whole goes on at this speed at most, m/s (ADR 0345 review: the rigid bodies'
 /// solver holds a quarter block a substep, 8 substeps at most: some 120 m/s; a grazing rock at 100 m/s skidded on).
 const REST_V: f64 = 40.0;
+/// Ejecta flying longer than this (10 minutes of ticks) have left the body (ADR 0347).
+const FLY_TICKS: u64 = 600 * TICK_HZ as u64;
 
 impl Server {
     /// A block thrown (ejecta, a lava bomb) made a body of one block, moving as it was thrown: its id.
@@ -99,7 +104,8 @@ impl Server {
     /// strike and the cell's strength: a crater (`meteor_strike`; at the cell and tick it was foreseen at, `foreseen`,
     /// when it struck near it: its worker's dig), a pit crushed with the rock lodged in it, or the rock whole, going
     /// on as a body that bounces or comes to rest; the pit and the rock where it really met the ground.
-    pub(super) fn meteor_contact(&mut self, hit: Block, prev: Block, m: engine::impact::Meteoroid, foreseen: Option<(Block, u64)>, changed: &mut Vec<(Block, u16)>) {
+    /// `block`: the matter of ejecta flying as a meteoroid (ADR 0347; nothing said in chat), None for a meteorite.
+    pub(super) fn meteor_contact(&mut self, hit: Block, prev: Block, m: engine::impact::Meteoroid, foreseen: Option<(Block, u64)>, block: Option<u16>, changed: &mut Vec<(Block, u16)>) {
         let (s, dir) = m.strike(&self.world, hit);
         let p = self.world.block_centre(hit);
         let g = self.world.gravity(p).length().max(0.1);
@@ -116,9 +122,9 @@ impl Server {
             engine::impact::Contact::Crater(_) => match foreseen {
                 Some((at, due)) => {
                     let (s, dir) = m.strike(&self.world, at);
-                    self.meteor_strike(at, dir, &s, due)
+                    self.meteor_strike(at, dir, &s, due, block)
                 }
-                None => self.meteor_strike(hit, dir, &s, u64::MAX),
+                None => self.meteor_strike(hit, dir, &s, u64::MAX, block),
             },
             engine::impact::Contact::Pit(d) => {
                 // the cells within the pit's radius of where it met the ground crushed (shortcut: to nothing, not to
@@ -138,15 +144,61 @@ impl Server {
                         }
                     }
                 }
-                self.meteor_rest(prev, m.v * 0.1, s.size);
+                self.meteor_rest(prev, m.v * 0.1, s.size, block);
+                if block.is_some() {
+                    return;
+                }
                 self.say(format!("a meteorite of {:.1} m at {:.0} m/s crushed a pit {d:.1} m across and lodged in it", s.size, s.speed));
             }
             engine::impact::Contact::Rest => {
                 // (at most `REST_V`: the rigid bodies' solver holds a quarter block a substep; a grazing rock that met
                 // the ground whole is slowed by it, as the solver's friction would)
-                self.meteor_rest(prev, m.v.clamp_length_max(REST_V), s.size);
+                self.meteor_rest(prev, m.v.clamp_length_max(REST_V), s.size, block);
+                if block.is_some() {
+                    return;
+                }
                 self.say(format!("a meteorite of {:.1} m at {:.0} m/s met the ground whole", s.size, s.speed));
             }
+        }
+    }
+
+    /// Ejecta faster than the solver holds (`flying`) fly a tick by gravity alone, swept for what they meet as a
+    /// meteoroid is (ADR 0347): past orbital speed round the body, past escape speed off it (gone after `FLY_TICKS`);
+    /// where one meets something the contact rule decides, as for a meteorite of its matter 1 m across: it rests, pits
+    /// or makes a crater of its own.
+    pub(super) fn fly_ejecta(&mut self, changed: &mut Vec<(Block, u16)>) {
+        if self.flying.is_empty() {
+            return;
+        }
+        let dt = 1.0 / TICK_HZ;
+        let (tick, world) = (self.tick, &mut self.world);
+        let (mut met, mut lost) = (Vec::new(), Vec::new());
+        self.flying.retain(|&(id, since)| {
+            let Some(i) = world.rigid.list.iter().position(|b| b.id == id) else { return false };
+            let mut m = engine::impact::Meteoroid { p: world.rigid.list[i].pos, v: world.rigid.list[i].v, size: 1.0 };
+            let hit = m.step(world, dt);
+            let b = &mut world.rigid.list[i];
+            (b.pos, b.v) = (m.p, m.v);
+            b.rot = (glam::DQuat::from_scaled_axis(b.w * dt) * b.rot).normalize();
+            (b.asleep, b.idle) = (false, 0.0);
+            match hit {
+                Some((h, prev)) => {
+                    met.push((id, b.cells[0], h, prev, m));
+                    false
+                }
+                None if tick.saturating_sub(since) > FLY_TICKS => {
+                    lost.push(id);
+                    false
+                }
+                None => true,
+            }
+        });
+        for id in lost {
+            self.world.rigid.remove(id);
+        }
+        for (id, block, hit, prev, m) in met {
+            self.world.rigid.remove(id);
+            self.meteor_contact(hit, prev, m, None, Some(block), changed);
         }
     }
 
@@ -154,20 +206,20 @@ impl Server {
     /// bodies' solver bounces it and lays it at rest. shortcut: a cube of its size, at most 4 blocks a side, raised by
     /// half its size over the cell; a cube of 2 or more may still reach into a slope's cells beside it (the solver
     /// parts them).
-    fn meteor_rest(&mut self, at: Block, v: DVec3, size: f64) {
+    fn meteor_rest(&mut self, at: Block, v: DVec3, size: f64, block: Option<u16>) {
         let n = size.round().clamp(1.0, 4.0) as i32;
         let pos = self.world.block_centre(at) + engine::phys::up(&self.world, self.world.block_centre(at)) * ((n - 1) as f64 / 2.0);
         let (turn, _) = engine::rigid::cell_turn(&self.world, at);
-        let iron = BLOCKS.id(engine::impact::IMPACTOR);
-        let id = self.world.rigid.spawn(glam::IVec3::splat(n), vec![iron; (n * n * n) as usize], pos, turn, true);
+        let m = block.unwrap_or(BLOCKS.id(engine::impact::IMPACTOR));
+        let id = self.world.rigid.spawn(glam::IVec3::splat(n), vec![m; (n * n * n) as usize], pos, turn, true);
         if let Some(b) = self.world.rigid.list.iter_mut().find(|b| b.id == id) {
             b.v = v;
         }
     }
 
-    pub(super) fn meteor_strike(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, strikes: u64) {
+    pub(super) fn meteor_strike(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, strikes: u64, block: Option<u16>) {
         let t0 = Instant::now();
-        let c = match self.digs.iter().position(|d| d.0 == (hit, strikes)) {
+        let mut c = match self.digs.iter().position(|d| d.0 == (hit, strikes)) {
             Some(k) => {
                 let (_, job) = self.digs.swap_remove(k);
                 let Ok(c) = job.join() else {
@@ -194,7 +246,14 @@ impl Server {
         // its dust goes up as it strikes, not once its crater has formed (ADR 0339)
         let up = (mid - self.world.bodies[hit.body as usize].centre).normalize();
         self.loft(hit.body, up, c.dust, 0.0, s, c.radius);
-        self.forming.push(Forming { hit, s: *s, c, next: 0, thrown: false, t0 });
+        // (ejecta's own matter in its floor, not the meteorite's iron)
+        if let Some(k) = block {
+            let iron = BLOCKS.id(engine::impact::IMPACTOR);
+            for e in c.edits.iter_mut().filter(|e| e.1 == iron) {
+                e.1 = k;
+            }
+        }
+        self.forming.push(Forming { hit, s: *s, c, next: 0, thrown: false, t0, block });
     }
 
     /// The craters forming (ADR 0338): `FORM_EDITS` of their edits a tick, the bowl's from its middle out and then
@@ -215,10 +274,15 @@ impl Server {
                 changed.push((b, m));
             }
             for t in &thrown {
-                self.throw_body(t);
+                let id = self.throw_body(t);
+                if t.v.length() > REST_V {
+                    self.flying.push((id, self.tick));
+                }
             }
-            // (the count of what was thrown kept for the chat)
-            self.forming[k].c.thrown = thrown;
+            // (the count of what was thrown kept for the chat; later ticks' empty lists left out)
+            if throw {
+                self.forming[k].c.thrown = thrown;
+            }
             if self.forming[k].next < self.forming[k].c.edits.len() {
                 k += 1;
                 continue;
@@ -230,7 +294,7 @@ impl Server {
 
     /// A crater's edits are all in (`form`): its heat, gas and dust.
     fn formed(&mut self, f: Forming) {
-        let Forming { hit, s, c, t0, .. } = f;
+        let Forming { hit, s, c, t0, block, .. } = f;
         // its melt poured in the floor over the hit's column (bugs/2026-11-30_19-04-25): up out of what lies there,
         // down to the first floor, a few layers at most (the review: bounded as `lay` is)
         let mut at = hit;
@@ -268,12 +332,16 @@ impl Server {
         let melt = engine::impact::melt(heat - used).min(bowl).round() as i64;
         let gas = self.world.bodies[hit.body as usize].gas;
         let poured = if !gas && melt > 0 && self.world.pour_melt(at, melt) { melt } else { 0 };
+        if block.is_some() {
+            return;
+        }
         self.say(format!(
-            "meteorite struck: a crater {:.0} m across, {:.0} m deep; {} blocks dug, {} thrown, {} laid as the rim; {} of {} in its floor, {} m\u{b3} of melt; {:.0} kg of water boiled, {} blocks gone to {:.0} kg of gas, {} vaporised, {:.2e} kg of dust into the air ({:.0} ms)",
+            "meteorite struck: a crater {:.0} m across, {:.0} m deep; {} blocks dug, {} thrown ({} flying by gravity now), {} laid as the rim; {} of {} in its floor, {} m\u{b3} of melt; {:.0} kg of water boiled, {} blocks gone to {:.0} kg of gas, {} vaporised, {:.2e} kg of dust into the air ({:.0} ms)",
             c.radius * 2.0,
             c.depth,
             c.dug,
             c.thrown.len(),
+            self.flying.len(),
             c.laid,
             c.impactor,
             engine::impact::IMPACTOR,

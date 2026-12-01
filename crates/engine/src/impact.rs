@@ -487,6 +487,8 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
     let mut lay: Vec<u16> = Vec::new();
     // sideways along the flight's own heading, a little (an oblique strike throws more downrange)
     let ahead = (dir - up * dir.dot(up)).normalize_or_zero();
+    // the fastest leave at half the speed into the ground (`plume`)
+    let fastest = s.speed * s.angle.to_radians().sin().max(0.0) / 2.0;
     for (k, &(b, m, _, r)) in solid.iter().enumerate() {
         // (not from the impactor's cells, whose iron a body would start inside: the review)
         if k % every == 0 && thrown.len() < THROWN && !floor_cells.contains(&b) {
@@ -504,6 +506,10 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
             let range = radius * (1.2 + 1.8 * (1.0 - r / radius) * (0.6 + 0.4 * rng.f()));
             let lift = (40.0 + 20.0 * rng.f()).to_radians();
             let speed = (g * range / (2.0 * lift).sin()).sqrt();
+            // and from nearer the middle faster still, as Housen and Holsapple's v = C1 sqrt(g R) (x/R)^(-1/mu) (C1
+            // 0.55), from the impactor's radius out, at most `fastest` (ADR 0347: a large strike's past orbit)
+            let housen = 0.55 * (g * radius).sqrt() * (r.max(s.size / 2.0) / radius).powf(-1.0 / MU);
+            let speed = speed.max(housen.min(fastest));
             let v = (out * lift.cos() + up * lift.sin()) * speed;
             let w = DVec3::new(rng.f() - 0.5, rng.f() - 0.5, rng.f() - 0.5) * 8.0;
             thrown.push(Thrown { block: m, pos: c, v, w });
@@ -903,6 +909,13 @@ mod tests {
         for t in &c.thrown {
             assert!(t.v.dot(up) > 0.0 && (t.pos - w.block_centre(hit)).dot(t.v - up * t.v.dot(up)) >= -1.0);
         }
+        // (ADR 0347) those from near the middle fastest, on this 326 m planet some past orbital speed, none past half
+        // the speed into the ground
+        let g = w.gravity(w.block_centre(hit)).length();
+        let orbital = (g * w.bodies[0].radius).sqrt();
+        let top = c.thrown.iter().map(|t| t.v.length()).fold(0.0, f64::max);
+        let fast = c.thrown.iter().filter(|t| t.v.length() > orbital).count();
+        assert!(fast > 0 && top <= s.speed * s.angle.to_radians().sin() / 2.0 + 1e-9, "{fast} past {orbital:.0} m/s, the fastest {top:.0}");
     }
 }
 
@@ -1087,6 +1100,9 @@ mod probe {
         let mut c = dig(&w, hit, &s, -d, 1);
         c.in_order(&w, hit);
         eprintln!("dig and order {:.0} ms: {} edits, dug {}, vaporised {}, dust {:.2e} kg, thrown {}", t.elapsed().as_secs_f64()*1000.0, c.edits.len(), c.dug, c.vaporised, c.dust, c.thrown.len());
+        let orbital = (g * r).sqrt();
+        let n = |k: f64| c.thrown.iter().filter(|t| t.v.length() > k * orbital).count();
+        eprintln!("thrown past orbital speed ({orbital:.0} m/s) {}, past escape {}, over 40 m/s {}", n(1.0), n(2f64.sqrt()), c.thrown.iter().filter(|t| t.v.length() > 40.0).count());
         let mut w = w;
         let t = std::time::Instant::now();
         for &(b, m) in &c.edits { w.set_block(b, m); }

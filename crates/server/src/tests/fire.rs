@@ -463,7 +463,7 @@ fn a_meteorite_into_limestone_adds_its_co2_to_the_planets_air() {
     let d = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
     // (a 20 km/s strike: the slow default one shocks the ground far under what drives CO2 off; its crater forms over
     // ticks, ADR 0338)
-    s.meteor_strike(hit, -d, &engine::impact::Strike { size: 2.0, speed: 20_000.0, angle: 90.0 }, s.tick);
+    s.meteor_strike(hit, -d, &engine::impact::Strike { size: 2.0, speed: 20_000.0, angle: 90.0 }, s.tick, None);
     s.tick();
     while !s.forming.is_empty() {
         s.tick();

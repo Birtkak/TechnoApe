@@ -108,6 +108,7 @@ impl Server {
             atmos_loaded: None,
             falls: Default::default(),
             meteors: Vec::new(),
+            flying: Vec::new(),
             bombs: 0,
             sky: Vec::new(),
             sky_at: None,
