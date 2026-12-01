@@ -7433,3 +7433,21 @@ fn gas_beside_a_player_is_sent_for_the_overlay() {
     assert!(co2 > 0.5 && sent.iter().all(|c| engine::gas::seen(&c.1, c.2).is_some()), "the CO2 beside the player: {co2} kg in {} cells", sent.len());
     assert!(sent.len() < 2000, "not the release's pressure wave: {} cells", sent.len());
 }
+
+/// ADR 0341 review: a loose stack over a body whose ground is not in yet (Mars before anyone goes) is held where it
+/// is, not let fall through the missing ground; and a player walks through loose stacks.
+#[test]
+fn a_loose_stack_over_an_unloaded_body_waits_for_its_ground_and_never_bars_a_walk() {
+    let (_tx, rx) = channel();
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, 6, rx);
+    assert!(!s.world.loaded(2), "Mars is not in");
+    let m = &s.world.bodies[2];
+    let p = m.centre + DVec3::X * (m.radius + 2.0);
+    let r0 = (p - m.centre).length();
+    let id = s.let_go(p, DVec3::ZERO, vec![Stack::new(BLOCKS.id("dirt"), 3)], (0, 0), 0)[0];
+    settle(&mut s, 3.0);
+    let b = s.world.rigid.get(id).expect("still there");
+    let r = (b.pos - s.world.bodies[2].centre).length();
+    assert!((r - r0).abs() < 0.01, "held: {r} m from Mars's centre, was {r0}");
+    assert!(!engine::phys::in_a_body(&s.world, b.pos - DVec3::X * 0.05), "walked through");
+}

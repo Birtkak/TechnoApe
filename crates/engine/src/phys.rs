@@ -266,7 +266,8 @@ pub fn in_ground(world: &World, pos: DVec3) -> bool {
 /// up, so a turned body's edge can poke between them by a few centimetres; an exact box against turned cubes when
 /// ships want it.
 pub fn in_a_body(world: &World, pos: DVec3) -> bool {
-    let mut near = world.rigid.list.iter().filter(|b| b.shape.as_ref().is_some_and(|s| (b.pos - pos).length_squared() < (s.radius + HEIGHT + 1.0).powi(2))).peekable();
+    // (a loose stack, ADR 0341, is walked through and over: it is taken by walking to it, and never bars the way)
+    let mut near = world.rigid.list.iter().filter(|b| b.loose.is_none() && b.shape.as_ref().is_some_and(|s| (b.pos - pos).length_squared() < (s.radius + HEIGHT + 1.0).powi(2))).peekable();
     if near.peek().is_none() {
         return false;
     }

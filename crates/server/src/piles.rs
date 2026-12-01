@@ -546,7 +546,8 @@ impl Server {
     }
 
     /// Stacks let go at world point `p` moving at `v` (ADR 0341): each its own loose body (`loose_of`), spread
-    /// `SPREAD` apart round p in rows of three, three rows a layer and the layers up, so none starts in another, and
+    /// `SPREAD` apart round p in rows of three, three rows a layer and the layers up (long or turned ones may start
+    /// touching: the contacts part them), and
     /// each turned and pushed a little its own way, by the tick and its place (the same on every run). Their ids.
     pub(super) fn let_go(&mut self, p: DVec3, v: DVec3, stacks: Vec<Stack>, wait: (u32, u64), mark: u64) -> Vec<u32> {
         let (turn, _) = engine::rigid::cell_turn(&self.world, self.world.block_at(p));

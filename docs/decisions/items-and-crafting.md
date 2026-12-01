@@ -823,7 +823,11 @@ Shortcuts: one box a kind, not the model's bounds, and a stack weighs its box wh
 feel liquids (bodies of blocks and lava bombs pass through as before); the current is still the surface's slope;
 stacks are not merged, so a dug field is many bodies (each asleep within seconds). Replaces 0336's float and drift of
 piles. Opening a pile by its cell in the inventory has nothing to open now (old piles only).
-Review (2026-12-01): pending.
+Review (2026-12-01): a loose stack at a body whose ground is not in yet (an old save's pile on Luna, one in flight)
+fell through it: held where it is, its motion kept, until the ground comes in, and not woken by liquids there; loose
+stacks were solid to a walk, so a full pack could not cross a death heap: they are walked through now (a test holds
+both); a cooled loose scoria was counted as a flying bomb. Kept: a corrupt save tail drops every one-cell body, since
+the loose cannot be told from the rest without it; the count of loose bodies has no cap or despawn (perf-debt row).
 
 ## No longer holds
 

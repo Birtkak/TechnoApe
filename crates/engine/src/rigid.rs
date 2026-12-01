@@ -311,6 +311,13 @@ impl Rigid {
 /// the ground; zero where the water beside is not known).
 /// shortcut: the box's height by its turned box, not its cells (a ship's share under is a box's); the liquid asked
 /// at the box's lowest point alone.
+/// Whether `p` is near a body whose ground is not loaded (within 64 m over its sea-level radius: under its tallest
+/// land), where `Ground::probe` finds nothing to stand on.
+fn unloaded_under(world: &World, p: DVec3) -> bool {
+    let bi = world.nearest(p);
+    !world.loaded(bi) && (p - world.bodies[bi].centre).length() < world.bodies[bi].radius + 64.0
+}
+
 fn wetted(world: &World, b: &Rigid) -> (f64, f64, DVec3) {
     // shortcut: only loose stacks feel a liquid; bodies of blocks (falls, lava bombs, ejecta) pass through it as
     // before ADR 0341 (a bomb landing in its lava splashes, it does not float). Give them buoyancy with its own tests.
@@ -570,7 +577,8 @@ impl Bodies {
     /// Wakes every sleeping body whose being in a liquid changed since it fell asleep (a flood came, its water
     /// drained). The server asks it once a second: it asks the water of every sleeping body.
     pub fn wake_wet(&mut self, world: &World) {
-        for b in self.list.iter_mut().filter(|b| b.asleep) {
+        // (at a body whose ground is not in, its liquids are not either: left asleep)
+        for b in self.list.iter_mut().filter(|b| b.asleep && !unloaded_under(world, b.pos)) {
             if b.shape.is_none() {
                 b.shape();
             }
@@ -601,8 +609,15 @@ impl Bodies {
         // no body moves more than a quarter block a substep
         let subs = ((vmax * DT / 0.25).ceil() as usize).clamp(SUBSTEPS, 8);
         let h = DT / subs as f64;
+        // a loose stack at a body whose ground is not in yet (Luna before anyone goes) would fall through it: held
+        // where it is, its motion kept, until the ground comes in (ADR 0341 review)
+        let held: Vec<(usize, DVec3, DQuat, DVec3, DVec3)> = self.list.iter().enumerate().filter(|(_, b)| !b.asleep && b.loose.is_some() && unloaded_under(world, b.pos)).map(|(i, b)| (i, b.pos, b.rot, b.v, b.w)).collect();
         for _ in 0..subs {
             self.substep(&ground, h);
+        }
+        for (i, pos, rot, v, w) in held {
+            let b = &mut self.list[i];
+            (b.pos, b.rot, b.v, b.w) = (pos, rot, v, w);
         }
         for b in &mut self.list {
             if b.asleep {
