@@ -6,7 +6,8 @@
 use crate::world::Block;
 use serde::{Deserialize, Serialize};
 
-/// One thing that happened. On the wire: new kinds go at the end, a kind's fields never change.
+/// One thing that happened. On the wire: new kinds go at the end, a kind's fields never change (one exception,
+/// `Impact`'s `joules`: client and server of one build only, the friends' build updates itself, ADR 0297).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum Event {
     /// A cell's block changed from `was` to `now`: a player's dig, place or command (`by` its id), or the world

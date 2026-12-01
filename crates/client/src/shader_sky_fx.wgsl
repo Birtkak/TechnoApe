@@ -452,8 +452,10 @@ fn vs_fx(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fx
         o.clip = g.view_proj * vec4f(o.rel, 1.0);
         o.normal = -fwd;
         if (face == 3u) {
-            // a billow: its normal bulges out to its rim, so the sun lights it as a ball
-            o.normal = normalize(-fwd * 0.6 + right * cx[k] + up * cy[k]);
+            // a billow: its normal bulges out to its rim, turned with its corners, so the sun lights it as a ball
+            let cs = cos(q.angle);
+            let sn = sin(q.angle);
+            o.normal = normalize(-fwd * 0.6 + right * (cx[k] * cs - cy[k] * sn) + up * (cx[k] * sn + cy[k] * cs));
         }
         o.uvw = vec3f(cx[k], cy[k], 0.0) * 0.5 + 0.5;
         return o;

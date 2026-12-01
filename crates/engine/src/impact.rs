@@ -109,8 +109,6 @@ pub fn shock(s: &Strike) -> f64 {
     p(GROUND_RHO, ROCK_US, lo)
 }
 
-/// The final crater's diameter (m) on ground pulling `g` m/s²: 1.25 times the transient crater's,
-/// D_tc = 1.161 (ρi/ρt)^(1/3) L^0.78 v^0.44 g^-0.22 sin(θ)^(1/3) (Collins et al. 2005, eq. 21).
 /// The strike's kinetic energy, J: the impactor's iron-nickel sphere at its speed.
 pub fn energy(s: &Strike) -> f64 {
     0.5 * IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi(3) * s.speed * s.speed
@@ -133,6 +131,8 @@ pub fn cloud_m(joules: f64) -> f64 {
     3000.0 * (tnt_t(joules) / 1000.0).max(0.0).powf(0.25)
 }
 
+/// The final crater's diameter (m) on ground pulling `g` m/s²: 1.25 times the transient crater's,
+/// D_tc = 1.161 (ρi/ρt)^(1/3) L^0.78 v^0.44 g^-0.22 sin(θ)^(1/3) (Collins et al. 2005, eq. 21).
 pub fn diameter(s: &Strike, g: f64) -> f64 {
     let tc = 1.161 * (IMPACTOR_RHO / GROUND_RHO).cbrt() * s.size.powf(0.78) * s.speed.powf(0.44) * g.powf(-0.22) * s.angle.to_radians().sin().cbrt();
     (1.25 * tc).min(MAX_DIAMETER)

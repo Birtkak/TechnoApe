@@ -1098,7 +1098,11 @@ impl Fx {
         if k != 1.0 {
             self.scaled.push((tag, k));
             if self.scaled.len() > 64 {
-                self.scaled.remove(0);
+                // the oldest whose emitter has stopped: a lasting cloud keeps its scale while meteors' heads come and go
+                let live = |t: u32| self.emitters.iter().any(|e| e.handle == t);
+                if let Some(i) = self.scaled.iter().position(|s| !live(s.0)) {
+                    self.scaled.remove(i);
+                }
             }
         }
     }
@@ -1108,6 +1112,10 @@ impl Fx {
         let h = self.next_tag;
         self.scale_tag(h, k);
         self.start_for(name, at, secs);
+        if self.next_tag == h {
+            // nothing started (no such row, effects off): the next play must not take its scale
+            self.scaled.retain(|s| s.0 != h);
+        }
     }
 
     /// Starts a row or group lasting at `at`: each row's `count` at once, then its `rate` a second until
@@ -2043,6 +2051,24 @@ mod tests {
         let (one, four) = (sizes(1.0), sizes(4.0));
         assert!(!one.is_empty() && one.len() == four.len());
         assert!(one.iter().zip(&four).all(|(a, b)| (b / a - 4.0).abs() < 1e-4), "{one:?} {four:?}");
+    }
+
+    /// Review: a lasting scaled start keeps its scale while many scaled plays (meteors' heads) come after it, and
+    /// a start of no such row leaves no scale for the next play.
+    #[test]
+    fn a_lasting_scale_outlives_many_plays() {
+        let w = world();
+        let at = At::point(0, w.block_centre(surface(&w)) + glam::DVec3::Z * 50.0, glam::DVec3::ZERO, 0.0);
+        let mut fx = Fx::new(true, 4096, 1.0, 7);
+        let h = fx.next_tag;
+        fx.start_scaled("impact cloud", &at, 8.0, 5.0);
+        for _ in 0..200 {
+            fx.play_scaled("impact fireball", &at, 2.0);
+        }
+        assert!(fx.scaled.iter().any(|s| s.0 == h && s.1 == 5.0));
+        let n = fx.next_tag;
+        fx.start_scaled("no such row", &at, 8.0, 3.0);
+        assert!(!fx.scaled.iter().any(|s| s.0 == n), "{:?}", fx.scaled.last());
     }
 
     #[test]
