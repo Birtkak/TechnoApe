@@ -451,13 +451,18 @@ fn a_meteorite_into_limestone_adds_its_co2_to_the_planets_air() {
     let hit = Block { pos: top.pos - IVec3::Z * 3, ..top };
     let before = s.atmos_mut(0).unwrap().change[engine::gas::CO2];
     let d = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
-    let mut changed = Vec::new();
-    // (a 20 km/s strike: the slow default one shocks the ground far under what drives CO2 off)
-    s.meteor_strike(hit, -d, &engine::impact::Strike { size: 2.0, speed: 20_000.0, angle: 90.0 }, &mut changed);
+    // (a 20 km/s strike: the slow default one shocks the ground far under what drives CO2 off; its crater forms over
+    // ticks, ADR 0336)
+    s.meteor_strike(hit, -d, &engine::impact::Strike { size: 2.0, speed: 20_000.0, angle: 90.0 });
     s.tick();
+    while !s.forming.is_empty() {
+        s.tick();
+    }
     let added = s.atmos[0].unwrap().change[engine::gas::CO2] - before;
     let made = s.gas.made[engine::gas::CO2] as f64 / engine::gas::MU_PER_KG as f64;
-    assert!(added > 1.0 && (added - made).abs() < 1e-3 * added, "{added} kg into the planet's air, {made} into the near gas");
+    // (all of it into the planet's air, the near gas taking at most `NEAR_KG` of it, nearest first: ADR 0336)
+    let near = added.min(crate::commands::NEAR_KG);
+    assert!(added > 1.0 && (near - made).abs() < 1e-3 * near, "{added} kg into the planet's air, {made} into the near gas");
 }
 
 /// The review of ADR 0335: a log burning under the open sky beside a player gives its CO2 and smoke to cells that

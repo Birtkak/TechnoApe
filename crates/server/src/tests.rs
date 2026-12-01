@@ -6546,7 +6546,7 @@ fn a_meteorite_boils_a_pond_into_the_air() {
     assert!(s.gas.closes());
 }
 
-/// ADR 0333: a crater too wide to dig in a tick is dug on a worker while its meteorite comes in, and forms over
+/// ADR 0336: a crater too wide to dig in a tick is dug on a worker while its meteorite comes in, and forms over
 /// ticks, `FORM_EDITS` a tick, the bowl first: every edit of its dig is in the world when it is told.
 #[test]
 fn a_wide_crater_is_dug_on_a_worker_and_forms_over_ticks() {

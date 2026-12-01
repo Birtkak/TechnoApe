@@ -7,7 +7,7 @@
 //! ADR 0332: the heat boils the bowl's water first (`boil`), the melt takes what is left; the shock (`shock`) drives a
 //! block's gas off where it passes the block's pressure (carbonates' CO2, `blocks.toml`'s `gas`): the block gone,
 //! its gas in the air.
-//! ADR 0333: past `ROCK_VAPOUR` the ground is vaporised, past `IRON_VAPOUR` the impactor too: what condenses from the
+//! ADR 0336: past `ROCK_VAPOUR` the ground is vaporised, past `IRON_VAPOUR` the impactor too: what condenses from the
 //! vapour, and a gassed carbonate's lime, is fine dust (`Crater::dust`) the server lofts into the air grid.
 //! shortcut: a plant or other non-solid block in the bowl is blown away uncounted.
 use crate::blocks::{AIR, BLOCKS};
@@ -31,12 +31,12 @@ pub const IMPACTOR: &str = "iron-nickel";
 const IMPACTOR_RHO: f64 = 7800.0;
 const GROUND_RHO: f64 = crate::rigid::BLOCK_KG;
 /// Craters this wide or less are dug on the server's tick as the meteorite strikes; a wider one on a worker while
-/// it comes in (ADR 0333: the planet destroyer's 355 m dig takes some 8 s), its edits applied a share a tick.
+/// it comes in (ADR 0336: the planet destroyer's 355 m dig takes some 8 s), its edits applied a share a tick.
 pub const ONE_TICK: f64 = 40.0;
 /// The largest crater dug (m across): a bound on what a strike can ask of the server's memory (the planet
 /// destroyer's on the 8 km planet, about 640 m: some 40 million edits).
 pub const MAX_DIAMETER: f64 = 640.0;
-/// The planet destroyer (ADR 0333): the impactor that ended the dinosaurs, scaled to the body it strikes. About 10
+/// The planet destroyer (ADR 0336): the impactor that ended the dinosaurs, scaled to the body it strikes. About 10
 /// km across against Earth's 6371 km radius, at 20 km/s, some 60 degrees up (Collins et al. 2020).
 pub fn destroyer(radius: f64) -> Strike {
     Strike { size: 10_000.0 * radius / 6.371e6, speed: 20_000.0, angle: 60.0 }
@@ -139,7 +139,7 @@ pub struct Crater {
     pub gassed: usize,
     pub gas: Vec<(Block, usize, f64)>,
     /// Blocks the shock vaporised (`dug = laid + thrown + gassed + vaporised`), and the fine dust, kg, that their
-    /// vapour, a gassed block's residue and a vaporised impactor condense to (ADR 0333).
+    /// vapour, a gassed block's residue and a vaporised impactor condense to (ADR 0336).
     pub vaporised: usize,
     pub dust: f64,
     /// How many of `edits` are the bowl's (the rest the rim and blanket), each part nearest the strike first after
@@ -214,7 +214,7 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
     let radius = diameter(s, g) / 2.0;
     let depth = DEPTH * 2.0 * radius;
     // over the bowl everything in the way goes too (trees), up to this height: walked up from the ground until `GAP`
-    // open cells in a row (a crown over its trunk is reached, the empty sky is not walked: ADR 0333)
+    // open cells in a row (a crown over its trunk is reached, the empty sky is not walked: ADR 0336)
     let clear = radius.max(12.0);
     const GAP: i32 = 4;
     let column = |di: i32, dj: i32| {
@@ -593,7 +593,7 @@ mod review {
         assert!(c.gas.iter().all(|g| open.contains(&g.0)));
     }
 
-    /// ADR 0333: past 100 GPa the ground is vaporised, past 200 GPa the impactor: both dust, none of the iron left;
+    /// ADR 0336: past 100 GPa the ground is vaporised, past 200 GPa the impactor: both dust, none of the iron left;
     /// the shock falls by the speed's exponent.
     #[test]
     fn a_fast_strike_vaporises_rock_and_itself_into_dust() {
@@ -688,7 +688,7 @@ mod review {
 #[cfg(test)]
 mod probe {
     use super::*;
-    /// The planet destroyer's dig on the 4 km planet, timed (ADR 0333; perf-debt.md): `cargo test --profile play -p
+    /// The planet destroyer's dig on the 4 km planet, timed (ADR 0336; perf-debt.md): `cargo test --profile play -p
     /// engine --lib destroyer_dig_cost -- --ignored --nocapture`.
     #[test]
     #[ignore]

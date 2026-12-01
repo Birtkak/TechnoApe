@@ -3,17 +3,17 @@ use super::*;
 
 /// Seconds a meteorite is seen coming before it strikes (ADR 0230).
 pub const METEOR_S: f64 = 5.0;
-/// Seconds the planet destroyer is seen coming (ADR 0333): time for its dig on a worker (some 8 s on the 4 km
+/// Seconds the planet destroyer is seen coming (ADR 0336): time for its dig on a worker (some 8 s on the 4 km
 /// planet) and to watch it.
 pub const DESTROYER_S: f64 = 15.0;
-/// A forming crater's edits applied a tick (ADR 0333): the planet destroyer's 7 million in some 6 s, about as long
+/// A forming crater's edits applied a tick (ADR 0336): the planet destroyer's 7 million in some 6 s, about as long
 /// as a crater that size takes to open and its blanket to land.
 pub const FORM_EDITS: usize = 60_000;
-/// Kilograms of each gas an impact lets into the near gas at most, nearest first (ADR 0333: two tonnes of steam
+/// Kilograms of each gas an impact lets into the near gas at most, nearest first (ADR 0336: two tonnes of steam
 /// filled its 20,000 cells; the rest of the steam goes into the air grid).
 pub const NEAR_KG: f64 = 500.0;
 
-/// A crater forming (ADR 0333): its strike, its dig, how many of its edits are in, whether its ejecta are thrown.
+/// A crater forming (ADR 0336): its strike, its dig, how many of its edits are in, whether its ejecta are thrown.
 pub struct Forming {
     pub hit: Block,
     pub s: engine::impact::Strike,
@@ -89,7 +89,7 @@ impl Server {
     }
 
     /// A meteorite strikes cell `hit` flying along `dir` (ADR 0230): its crater dug (on a worker while it came in, if
-    /// one was started: ADR 0333) and set forming (`form`), what stands in its blast killed, the impact told.
+    /// one was started: ADR 0336) and set forming (`form`), what stands in its blast killed, the impact told.
     pub(super) fn meteor_strike(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike) {
         let t0 = Instant::now();
         let c = match self.digs.iter().position(|d| d.0 == hit) {
@@ -117,7 +117,7 @@ impl Server {
         self.forming.push(Forming { hit, s: *s, c, next: 0, thrown: false, t0 });
     }
 
-    /// The craters forming (ADR 0333): `FORM_EDITS` of their edits a tick, the bowl's from its middle out and then
+    /// The craters forming (ADR 0336): `FORM_EDITS` of their edits a tick, the bowl's from its middle out and then
     /// the blanket's from the rim out, its ejecta thrown once the bowl is open; once all are in (`formed`), its heat,
     /// gas and dust. A crater of `FORM_EDITS` edits or fewer forms in the tick it strikes.
     pub(super) fn form(&mut self, changed: &mut Vec<(Block, u16)>) {
@@ -165,7 +165,7 @@ impl Server {
         // (the column's water learns its new floor first: poured into its old gaps the melt was lost)
         self.world.regap(at);
         // the heat boils the bowl's water first, the rest melts rock (ADR 0332); the steam, and the gas the shock drove
-        // off, go into the near gas up to `NEAR_KG` each, nearest first (ADR 0333: a lake's tonnes of steam filled its
+        // off, go into the near gas up to `NEAR_KG` each, nearest first (ADR 0336: a lake's tonnes of steam filled its
         // cells' cap); the rest of the steam goes up into the air grid, as the dust does
         let heat = engine::impact::heat(&s);
         let (steam, used) = engine::impact::boil(&mut self.world, hit, &c, heat);
@@ -208,7 +208,7 @@ impl Server {
     }
 
     /// An impact's dust and the steam the near gas does not take, into body `body`'s air grid over unit direction
-    /// `up` (ADR 0333), spread by the crater's radius: its fines and vapour reach far.
+    /// `up` (ADR 0336), spread by the crater's radius: its fines and vapour reach far.
     fn loft(&mut self, body: u8, up: DVec3, dust: f64, vapour: f64, radius: f64) {
         let _ = (body, up, dust, vapour, radius);
     }
@@ -681,7 +681,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     return "already 4 meteorites on their way".into();
                 }
                 let ahead = w.get(1).is_some_and(|s| s.eq_ignore_ascii_case("ahead"));
-                // the planet destroyer (ADR 0333): the dinosaurs' impactor scaled to this body, seen coming longer
+                // the planet destroyer (ADR 0336): the dinosaurs' impactor scaled to this body, seen coming longer
                 let destroyer = w.get(1 + ahead as usize).is_some_and(|s| s.eq_ignore_ascii_case("destroyer"));
                 let (s, secs) = if destroyer {
                     if w.len() > 2 + ahead as usize {
@@ -718,7 +718,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let g = world.gravity(world.block_centre(hit)).length();
                 let strikes = self.tick + (secs * TICK_HZ as f64) as u64;
                 // a crater too big to dig in a tick is dug on a worker while it comes in, from a copy of the ground
-                // round it (ADR 0333)
+                // round it (ADR 0336)
                 let wide = engine::impact::diameter(&s, g);
                 if wide > engine::impact::ONE_TICK {
                     let view = world.view_near(hit, wide * 2.0 + 64.0);
