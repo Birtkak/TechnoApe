@@ -16,7 +16,9 @@ use std::f64::consts::{FRAC_PI_2, PI};
 use std::sync::Arc;
 mod body;
 mod heights;
-pub use heights::FAR_COVER;
+pub use heights::{CEILING_RAISED, FAR_COVER};
+mod ceiling;
+pub use ceiling::Ceiling;
 mod solid;
 pub use solid::*;
 mod frames;
@@ -551,6 +553,8 @@ pub struct HeightTile {
 struct HeightCache {
     map: std::sync::Mutex<FxMap<(u8, u8, i32, i32), (Arc<HeightTile>, u64)>>,
     tick: std::sync::atomic::AtomicU64,
+    /// The walk's ceiling (`Body::ceiling`), made when a streamer first asks; built tiles raise it.
+    ceil: std::sync::OnceLock<Ceiling>,
 }
 
 /// About 9 KB each: 37 MB at most, more than the streamer's footprints at default detail.
