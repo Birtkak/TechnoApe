@@ -582,8 +582,6 @@ mod tests {
         (p, dir, quad_id(q[1]))
     }
 
-    /// ADR 0094: a crack along the top of one cell of a row draws on its two side faces' upper edges (u+ of a y face:
-    /// u is z there) and stops them merging; its own top lies on the plane and draws nothing; the rest merge as before.
     #[test]
     fn a_cells_cover_rides_into_its_quads_and_stops_their_merge() {
         // far colour's spike: the four bits over a far cell's block id (`world::FAR_COVER`)
@@ -596,6 +594,8 @@ mod tests {
         assert_eq!(tops, [(4, 3, 1), (9, 3, 1)], "cover, block, width - 1");
     }
 
+    /// ADR 0094: a crack along the top of one cell of a row draws on its two side faces' upper edges (u+ of a y face:
+    /// u is z there) and stops them merging; its own top lies on the plane and draws nothing; the rest merge as before.
     #[test]
     fn a_crack_marks_the_edges_of_the_faces_beside_it_and_stops_their_merge() {
         let mut c = [0u16; P * P * P];
