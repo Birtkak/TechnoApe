@@ -294,10 +294,12 @@ fn vs_model(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
     o.clip = g.view_proj * vec4f(o.rel, 1.0);
     // the first person's view model (models.rs `_p[1]`): its depth squeezed into the nearest tenth of the range
     // (reversed z, 0.9 to 1: nearer than 0.11 m), so a wall closer than the hand never cuts it (bug 2026-11-26_14-46-04)
-    if (m._b == 1u) { o.clip.z = o.clip.w * 0.9 + o.clip.z * 0.1; }
+    if ((m._b & 1u) == 1u) { o.clip.z = o.clip.w * 0.9 + o.clip.z * 0.1; }
     o.normal = vec3f(dot(m.x0, n), dot(m.x1, n), dot(m.x2, n));
     o.info = m.body << 8u;
-    o.b = q.z;
+    // hurt: its red flash over its colours, bits 8-15 of `_b` (models.rs `flash`, ADR 0349)
+    let c = unpack4x8unorm(q.z);
+    o.b = pack4x8unorm(vec4f(mix(c.rgb, vec3f(0.9, 0.06, 0.04), f32((m._b >> 8u) & 255u) / 255.0 * 0.6), c.a));
     // in hand (models.rs): the body it passes through, plus one (ADR 0119)
     o.a = m._a;
     return o;
