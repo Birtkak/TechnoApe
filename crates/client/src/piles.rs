@@ -46,6 +46,8 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
         let solid = engine::blocks::BLOCKS.opaque(below) && engine::blocks::BLOCKS.solid(below);
         // asked a few centimetres up: the floor itself is the top of the block below, which holds no water
         let dry = world.water_surface(world.bodies[b.body as usize].centre + (at.p + at.axes[0] * 0.05).as_dvec3()).is_none_or(|s| s <= at.p.length() as f64 + 1e-3);
+        // a liquid in the cell, its surface over the floor (m) and its density: a stack lighter floats on it (ADR 0336)
+        let wet = world.fluid_surface(world.bodies[b.body as usize].centre + (at.p + at.axes[0] * 0.01).as_dvec3()).map(|(r, k)| ((r - at.p.length() as f64).clamp(0.0, 2.0 * at.half.x as f64) as f32, engine::fluids::FLUIDS.now().get(k).density as f64));
         // each stack's footprint on the floor, in metres from the cell's middle: one shadow round them all
         let mut feet: Vec<((f32, f32), f32)> = Vec::new();
         let seed = b.pos.x as u32 ^ (b.pos.y as u32).rotate_left(11) ^ (fx::gpu_cell(world, *b).pos.z as u32).rotate_left(22);
@@ -56,7 +58,8 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
             let side = if tool { (0.25f32.copysign(side.0), 0.25f32.copysign(side.1)) } else { side };
             // in cells, as the cubes are placed: a cell is 0.7 to 1 m across by where it is on its face
             let off = (side.0 * 2.0 * at.half.y, side.1 * 2.0 * at.half.z);
-            let floor = at.p + at.axes[1] * off.0 + at.axes[2] * off.1;
+            let lift = wet.filter(|w| engine::recipes::density_of(s.item) < w.1).map_or(0.0, |w| w.0);
+            let floor = at.p + at.axes[0] * lift + at.axes[1] * off.0 + at.axes[2] * off.1;
             let name = ITEMS.name(s.item);
             if let Some(half) = footprint(name, s.item >= ITEM_BASE, tool) {
                 // shrunk so that turned any way its footprint stays inside its cell (a long tool, a narrow cell)
@@ -70,7 +73,7 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
             // in cells (bit 19, as a glide) to its corner and down onto the floor
             let info = fx::block_bits(ITEMS.look(s.item)) | fx::body_bits(b.body) | fx::look_bits(fx::Look::Block as u32) | 1 << 19;
             let (a, code) = fx::cell_code(fx::gpu_cell(world, *b));
-            still.push(FxGpu { p: [side.0, side.1, BLOCK_M / 2.0 - 0.5], size: BLOCK_M, info, angle: 0.0, a, b: code });
+            still.push(FxGpu { p: [side.0, side.1, BLOCK_M / 2.0 - 0.5 + lift / (2.0 * at.half.x)], size: BLOCK_M, info, angle: 0.0, a, b: code });
             feet.push((off, BLOCK_M * std::f32::consts::FRAC_1_SQRT_2 * 2.0 * at.half.y.max(at.half.z)));
         }
         if !feet.is_empty() {
@@ -257,5 +260,23 @@ mod tests {
         assert!(far.is_empty() && far_cubes.is_empty(), "past 64 m nothing");
         let (one, cubes) = pile(&["flint axe"], 1.0);
         assert_eq!((one.len(), cubes.len()), (1, 2), "flint without its model is a cube");
+    }
+
+    /// ADR 0336: in a cell half full of water a log floats at the water's surface, an iron ingot lies on the floor.
+    #[test]
+    fn a_floating_stack_is_drawn_at_the_surface() {
+        let mut w = World::new(768, 256, 1);
+        let b = w.air_over_ground(0, w.bodies[0].spawn);
+        {
+            let engine::world::World { bodies, edits, water, sky, time, .. } = &mut w;
+            let g = engine::world::Solid::at(bodies, edits, sky, *time);
+            assert!(water.pour(&g, World::col(b), b.pos.z, engine::liquid::U / 2));
+        }
+        let slots = vec![Some(Stack::new(engine::blocks::BLOCKS.id("log"), 1)), Some(Stack::new(ITEMS.named("iron ingot").unwrap(), 1))];
+        let piles = [(b, slots)].into_iter().collect();
+        let (_, cubes, _) = lay(&w, &piles, w.block_centre(b), &|_, _, _| None);
+        let floor = cubes[1].size / 2.0 - 0.5;
+        assert!((cubes[1].p[2] - floor).abs() < 1e-6, "iron on the floor: {:?}", cubes[1].p);
+        assert!((cubes[0].p[2] - floor - 0.5).abs() < 0.05, "the log half a cell up, at the surface: {:?}", cubes[0].p);
     }
 }
