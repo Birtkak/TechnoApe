@@ -5091,6 +5091,34 @@ fn a_save_mid_melt_carries_on() {
     assert!(back.item_ledger().is_empty(), "{:?}", back.item_ledger());
 }
 
+/// ADR 0325: a campfire's crucible is told to everyone (drawn in the fire) as it goes in and out; without it the
+/// fire refuses tin in its input, with it takes it; the ledger holds.
+#[test]
+fn a_crucible_in_the_fire_is_told_and_decides_what_goes_in() {
+    use engine::furnace::{CRUCIBLE, IN};
+    let (mut s, links, at, _) = at_crucible(2);
+    let pots = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Pots(v) = m { Some(v) } else { None }).flatten().collect::<Vec<_>>();
+    assert_eq!(pots(&links[1]), [(at, true)], "the other player told of the crucible in the fire");
+    let l = &links[0];
+    l.send(ToServer::Use(at));
+    s.tick();
+    l.send(ToServer::Items { seq: 1, from: (Holder::Furnace(at), CRUCIBLE as u16), to: (Holder::Ape, 0), n: 1 });
+    s.tick();
+    assert!(furnace_of(&s, at).slots[CRUCIBLE].is_none() && s.clients[0].slots[0].is_some_and(|t| t.item == ITEMS.named("crucible").unwrap()));
+    assert_eq!(pots(&links[1]), [(at, false)], "and of it taken out");
+    l.send(ToServer::Chat("/give tin_pebble 4".into()));
+    s.tick();
+    let a = (0..items::APE_SLOTS).find(|&a| s.clients[0].slots[a].is_some_and(|t| t.item == ITEMS.named("tin pebble").unwrap())).unwrap();
+    l.send(ToServer::Items { seq: 2, from: (Holder::Ape, a as u16), to: (Holder::Furnace(at), IN as u16), n: 4 });
+    s.tick();
+    assert!(furnace_of(&s, at).slots[IN].is_none(), "no tin in a fire without a crucible");
+    l.send(ToServer::Items { seq: 3, from: (Holder::Ape, 0), to: (Holder::Furnace(at), CRUCIBLE as u16), n: 1 });
+    l.send(ToServer::Items { seq: 4, from: (Holder::Ape, a as u16), to: (Holder::Furnace(at), IN as u16), n: 4 });
+    s.tick();
+    assert_eq!(furnace_of(&s, at).slots[IN].map(|t| t.n), Some(4), "with one, it goes in");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
 /// A furnace's slots and choice are reached only within `BENCH_REACH` of a crucible there: a use, a move or a
 /// choice from 20 m, at a block that is no crucible, or at a made-up block, changes nothing and opens nothing.
 #[test]

@@ -121,6 +121,9 @@ impl Server {
             if !fires.is_empty() {
                 link.send(ToClient::Fires(fires));
             }
+            if !self.pots.is_empty() {
+                link.send(ToClient::Pots(self.pots.iter().map(|k| (unkey(*k), true)).collect()));
+            }
             if !self.heats.is_empty() {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
             }

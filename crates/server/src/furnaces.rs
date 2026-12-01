@@ -146,6 +146,16 @@ impl Server {
                 c.link.send(ToClient::Heats(heats.clone()));
             }
         }
+        // the furnaces with a crucible in them, to everyone as it changes (ADR 0325: drawn in the fire)
+        let w = &self.world;
+        let pots: BTreeSet<PileKey> = self.furnaces.iter().filter(|(k, f)| RECIPES.furnace(w.block(unkey(**k))).is_some_and(|d| f.crucible(d))).map(|(k, _)| *k).collect();
+        if pots != self.pots {
+            let changed: Vec<(Block, bool)> = pots.symmetric_difference(&self.pots).map(|k| (unkey(*k), pots.contains(k))).collect();
+            for c in &self.clients {
+                c.link.send(ToClient::Pots(changed.clone()));
+            }
+            self.pots = pots;
+        }
         // (what burns, for the felt temperature's rays: ADR 0251; rebuilt so a loaded save's fires count too)
         self.world.fires.clear();
         self.world.fires.extend(self.furnaces.iter().filter(|(_, f)| f.burning()).map(|(k, _)| unkey(*k)));
