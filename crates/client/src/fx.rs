@@ -41,7 +41,7 @@ pub enum Face {
     /// Turning about an axis of its own (a leaf, a chip).
     Tumble,
     /// Facing the camera as a ragged round billow lit as a ball (a fireball's, a cloud's: a square a
-    /// hundred metres across reads as a flat panel; ADR 03xx-impacts).
+    /// hundred metres across reads as a flat panel; ADR 0340).
     Puff,
 }
 
@@ -1107,7 +1107,7 @@ impl Fx {
         }
     }
 
-    /// `start_for` `k` times as large (`scaled`): an impact's fireball and cloud by its energy (ADR 03xx-impacts).
+    /// `start_for` `k` times as large (`scaled`): an impact's fireball and cloud by its energy (ADR 0340).
     pub fn start_scaled(&mut self, name: &str, at: &At, secs: f32, k: f32) {
         let h = self.next_tag;
         self.scale_tag(h, k);
@@ -2038,7 +2038,7 @@ mod tests {
         assert!(!bad("[[effect]]\nname='a'\ncount=1\nlife=[1,1]\nsize=[0.1,0.1]\nlook='debris'"));
     }
 
-    /// ADR 03xx-impacts: a row played k times as large: its particles k times the size, as the same seed's at 1.
+    /// ADR 0340: a row played k times as large: its particles k times the size, as the same seed's at 1.
     #[test]
     fn a_scaled_play_is_k_times_as_large() {
         let w = world();

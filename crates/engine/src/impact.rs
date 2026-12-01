@@ -120,13 +120,13 @@ pub fn tnt_t(joules: f64) -> f64 {
 }
 
 /// The radius of the fireball of an explosion of `joules`, m: Glasstone and Dolan's 66 m x (kilotons)^0.4 (an
-/// impact's vapour plume is such a fireball; ADR 03xx-impacts).
+/// impact's vapour plume is such a fireball; ADR 0340).
 pub fn fireball_m(joules: f64) -> f64 {
     66.0 * (tnt_t(joules) / 1000.0).max(0.0).powf(0.4)
 }
 
 /// How high the hot cloud of an explosion of `joules` rises, m: a buoyant plume's top grows as its energy to the
-/// quarter (Morton, Taylor and Turner), 3 km x (kilotons)^0.25 (a megaton some 17 km; ADR 03xx-impacts).
+/// quarter (Morton, Taylor and Turner), 3 km x (kilotons)^0.25 (a megaton some 17 km; ADR 0340).
 pub fn cloud_m(joules: f64) -> f64 {
     3000.0 * (tnt_t(joules) / 1000.0).max(0.0).powf(0.25)
 }
@@ -652,7 +652,7 @@ mod review {
         assert!(c.gas.iter().all(|g| open.contains(&g.0)));
     }
 
-    /// ADR 03xx-impacts: the blast by its energy alone: a kiloton's fireball 66 m, a megaton's some 1 km and its cloud
+    /// ADR 0340: the blast by its energy alone: a kiloton's fireball 66 m, a megaton's some 1 km and its cloud
     /// some 17 km; the planet destroyer on the 8 km planet (13.3 m at 20 km/s) half a megaton, a fireball of some 770 m.
     #[test]
     fn the_blast_is_sized_by_the_energy_alone() {

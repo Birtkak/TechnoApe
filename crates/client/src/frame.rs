@@ -550,7 +550,7 @@ impl App {
                         }
                         if let engine::events::Event::Impact { at, joules, .. } = e {
                             let far = self.world.block_centre(*at).distance(self.me.pos);
-                            // one rule for every strike (ADR 03xx-impacts): its fireball and its cloud as large as its
+                            // one rule for every strike (ADR 0340): its fireball and its cloud as large as its
                             // energy makes them (`impact::fireball_m`, `cloud_m`), the rows drawn for a 100 m fireball and
                             // a 2 km cloud
                             let j = *joules as f64;

@@ -30,7 +30,8 @@
 # `look` also: model (`model` = a file of data/models/, drawn at `size` times its own size, resting on its foot),
 # texture (`texture` = a block: its top face, painted in data/textures/ or its pattern, times the gradient).
 # `face` (squares, textures, models): camera (default), flight (along its flight, a streak of a 30th of a second;
-# a model's y along it), tumble (turning about an axis of its own at `spin`).
+# a model's y along it), tumble (turning about an axis of its own at `spin`), puff (squares: facing the camera as a
+# round billow with a lumpy rim, lit as a ball; ADR 0340).
 # [[group]] name, rows = [...]: several rows played and stopped as one (fire = flames + embers + smoke).
 # The file is read again within a second of a change in a running game; a refused one is named on stderr and
 # the rows before stay.
@@ -720,7 +721,7 @@ spin = 0.3
 name = "impact"
 rows = ["impact flash", "impact spray", "impact dust"]
 
-# every impact's (ADR 03xx-impacts): drawn for a fireball of 100 m and a cloud of 2 km, and played scaled by the strike's
+# every impact's (ADR 0340): drawn for a fireball of 100 m and a cloud of 2 km, and played scaled by the strike's
 # energy (`impact::fireball_m`, `cloud_m`): the flash, the fireball rising off the strike, the rock flung out, and the
 # dust column over it
 [[effect]]

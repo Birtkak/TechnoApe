@@ -37,7 +37,7 @@ what our own solver gets by construction); bodies that only split when mined (a 
 - **The order of the work:** the solver's prototype; bodies in the engine and on the wire; bonds; the meteorite;
   melts and vapour as matter.
 
-### A meteorite is a body; one impact rule for every size, speed and target [03xx-impacts, 2026-12-01]
+### A meteorite is a body; one impact rule for every size, speed and target [0340, 2026-12-01]
 The developer, on seeing the planet destroyer: meteorites should be real objects and all of it dynamic, since in play
 anything of any size and speed can crash into anything; a 10 km asteroid keeps its worldwide effects by the same logic
 as a small crash in space, so it is clear what will happen. Asked, they chose:
@@ -55,6 +55,10 @@ The plan, merged a stage at a time:
 3. Its plume's speed decides how far the dust and vapour go: ballistic on that body, the whole sky past orbital speed.
 4. The land reshaped for craters past the block limit; past the body's binding energy, its surface melted or the body
    broken.
+Done first (2026-12-01): an impact's fireball and cloud are sized by its energy (`impact::energy`, `Event::Impact`'s
+`joules`): the fireball's radius 66 m x kt^0.4 (Glasstone and Dolan), the cloud's top 3 km x kt^0.25 (a buoyant
+plume), the meteor's head by its size; large particles draw as billows (`face = "puff"`). The destroyer on the 8 km
+planet is some 455 kt: a 770 m fireball, a 14 km cloud.
 
 ## Bodies in the engine
 

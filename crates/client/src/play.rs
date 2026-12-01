@@ -1460,7 +1460,7 @@ impl App {
             let here = fx::At::point(at.body, p, DVec3::ZERO, 0.0);
             let (eye, to) = (self.cam.0 - c, p - (self.cam.0 - c));
             let seen = fx::At::point(at.body, eye + to * (GLARE_M / to.length()).min(1.0), DVec3::ZERO, 0.0);
-            // its glowing head some 8 times the rock across (the air it heats round it; ADR 03xx-impacts), the row's
+            // its glowing head some 8 times the rock across (the air it heats round it; ADR 0340), the row's
             // squares 4.5 m: as large as that would look from here, never smaller than the glare; its trail as the rock
             let k = (HEAD * m.6 / 4.5 * (GLARE_M / to.length()).min(1.0)).max(1.0) as f32;
             self.fx.play_scaled("meteor fireball", &seen, k);
