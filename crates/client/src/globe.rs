@@ -98,6 +98,23 @@ pub fn image(map: &Map, zero: DVec3, size: (usize, usize), cap: f64) -> (Vec<u32
 
 /// `image` in a view mode (`Mode`): the same heights and relief, the colours of its field; `sky` the server's air
 /// columns (`weather::Sky::cur`) for the live modes. A data mode leaves the shading to the shader's light on the slopes.
+/// An alpine texel's colour from its height over the sea and its cell's slope, as the ground shows it (ADR 0323).
+/// The zones' heights are the biome row's (`turf`, `snow_over`), blended over the 30 m their lines wander.
+fn alpine_rgb(z: f32, slope: f32) -> [f32; 3] {
+    const TURF: [f32; 3] = [118.0, 148.0, 88.0];
+    const SCREE: [f32; 3] = [142.0, 139.0, 135.0];
+    const SNOW: [f32; 3] = [240.0, 246.0, 252.0];
+    const ROCK: [f32; 3] = [104.0, 101.0, 99.0];
+    if slope as f64 > engine::world::ALPINE_CRAG {
+        return ROCK;
+    }
+    let row = &engine::biomes::ROWS.biomes[engine::bake::life::ALPINE as usize];
+    let (turf, snow) = (row.turf.map_or(f32::MIN, |t| t.1), row.snow_over.unwrap_or(f32::MAX));
+    let mix = |a: [f32; 3], b: [f32; 3], t: f32| [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t.clamp(0.0, 1.0));
+    let up = |line: f32| (z - line + 15.0) / 30.0;
+    mix(mix(TURF, SCREE, up(turf)), SNOW, up(snow))
+}
+
 pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mode, sky: Option<&[engine::weather::Cell]>, dust: Option<&engine::world::Dust>) -> (Vec<u32>, f64) {
     let (w, h) = size;
     let air = if mode.live() { Fields::of(sky) } else { Fields(None) };
@@ -149,6 +166,9 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
             } else if z < 0.0 {
                 let t = (-z / 160.0).clamp(0.0, 1.0);
                 [70.0 + (16.0 - 70.0) * t, 140.0 + (40.0 - 140.0) * t, 190.0 + (100.0 - 190.0) * t]
+            } else if map.biome[c] == engine::bake::life::ALPINE {
+                let f = c / (m * m);
+                alpine_rgb(z, map.slope(f, (c % m) as f64 + 0.5, (c / m % m) as f64 + 0.5))
             } else {
                 engine::bake::life::BIOMES[(map.biome[c] as usize).min(14)].1.map(f32::from)
             };
@@ -1030,6 +1050,29 @@ pub const ZOOM_MAX: f64 = 64.0;
 mod tests {
     use super::*;
     use std::f64::consts::FRAC_PI_2;
+
+    #[test]
+    fn the_heights_show_turf_scree_snow_and_crags() {
+        let grey = |c: [f32; 3]| c.iter().fold(0.0f32, |a, &v| a.max(v)) - c.iter().fold(255.0f32, |a, &v| a.min(v));
+        let (turf, scree, snow, crag) = (alpine_rgb(160.0, 0.5), alpine_rgb(212.0, 0.5), alpine_rgb(280.0, 0.5), alpine_rgb(212.0, 1.6));
+        assert!(turf[1] > turf[0] && turf[1] > turf[2], "turf is green: {turf:?}");
+        assert!(grey(scree) < 20.0, "scree is grey: {scree:?}");
+        assert!(snow.iter().all(|&v| v > 220.0), "snow is white: {snow:?}");
+        assert!(grey(crag) < 20.0 && crag[0] < scree[0] - 15.0, "a crag is darker rock: {crag:?}");
+    }
+
+    /// Not a check: the map's terrain picture of PROBE_SEED on PROBE_N to PROBE_PNG, run in PROBE_DIR (its saves/bakes).
+    #[test]
+    #[ignore]
+    fn probe_globe_png() {
+        let var = |k: &str| std::env::var(k).unwrap();
+        std::env::set_current_dir(var("PROBE_DIR")).unwrap();
+        let map = engine::bake::get(var("PROBE_SEED").parse().unwrap(), var("PROBE_N").parse().unwrap());
+        let size = (2048, 1024);
+        let img = image(&map, DVec3::Y, size, 10.0).0;
+        let px: Vec<u8> = img.iter().flat_map(|&p| [p as u8, (p >> 8) as u8, (p >> 16) as u8]).collect();
+        image::save_buffer(var("PROBE_PNG"), &px, size.0 as u32, size.1 as u32, image::ColorType::Rgb8).unwrap();
+    }
 
     #[test]
     fn a_direction_comes_back_through_its_latitude_and_longitude() {
