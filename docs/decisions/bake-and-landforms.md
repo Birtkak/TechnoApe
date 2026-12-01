@@ -734,6 +734,25 @@ show), so the client's drawing of stored lava far from the spawn wants a look by
   a `shortcut:`); a ragged shoreline of the maria would come from more crust noise at the basins' rims; the ambient term
   and the metal glint are not raised with the moon gain.
 
+### Her later kinds: dark mantle, swirl, impact melt, basin floor [0326, 2026-12-01]
+The developer: "also update/add Luna biomes". Her seven kinds were the highland, the mare, their fresh rays, the metal
+crater, KREEP and the polar shadow: the real Moon shows four more. On her map of version 103 (`luna::more_kinds`, laid last
+from the craters her `impacts` stamped, by its own draws so her heights, tubes and older kinds are unchanged; ids 47 to 50
+after Terra's later biomes, `luna::MORE`, rows in `data/biomes.toml`):
+- **dark mantle** (basalt sand on scoria): 2 or 3 vents on each flooded basin's edge (0.62 of its diameter from the
+  centre), each a blanket 0.05 to 0.09 of the diameter wide over mare, highland or KREEP, the pyroclastic glass beads of
+  the real maria's rims;
+- **swirl** (fresh regolith on mare regolith): one bright winding band on the widest mare, where a ridged noise is near its
+  crest, as Reiner Gamma;
+- **impact melt** (mare regolith on breccia over anorthosite): the inner 0.4 of the floor of every crater 60 m and wider
+  younger than the maria;
+- **basin floor** (regolith on breccia over basalt): the inner 0.3 of a basin no lava filled, where it is highland.
+Their province is the mare's (dark mantle, swirl) or the highland's (the rest). A world before generation 29 keeps her map
+of version 102 (`luna::get_at`, `bake_v102`); every other airless body's map is as before. The developer asked for the map's
+biome and rock views as one if that looked good: on Luna her kinds are her provinces already; on Terra both a dark
+outline of the provinces over the biomes (lost in the relief's shading, the provinces mottled at that scale) and a 30 %
+tint of their colour (forests turned brown) read worse than either alone, so Terrain and Rock stay two modes.
+
 ## The Mars-like planet's baked map
 
 [0167] (planet-model step 5a; not a body in any world yet: no row in `data/bodies.toml`, no change to saves, the wire,
@@ -870,6 +889,13 @@ Weaker cones (0.045 radii, 0.9 uplift) all sank under the erosion; 0.07 radii le
 12 islands far out (none before), the continents' land as before within 0.5 %. Map version 20 (the layout of 19),
 world generation 29 (`world::ISLES`); a world of generation 28 keeps version 19 (`Map::bake_v19`,
 `Params::before_isles`).
+The sea's level is the heights' `ocean_share` quantile, and the heights stand in two humps (the deep sea, the
+continents) with that level in the thin gap between: even the few cells the cones take out of the deep one raised it and
+drowned the continents' coasts (seed 5 on 3072 columns: their median 41 m to 32 m). So the erosion's sea and the final
+sea's share are counted without the cells the cones raised (`Tectonics::isle`, `quantile_without`). And the land on
+oceanic crust is eased under half `mountain_m` above a quarter of it, so a cone stays an island and not a range; the
+continents' height scaling reads only continental land (`top`). A lake that crosses where the two crusts meet above that
+quarter could take two levels (review); none seen, decide the cap by lake if one shows.
 
 ## The later biomes
 

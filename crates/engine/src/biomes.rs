@@ -632,7 +632,7 @@ pub fn parse(text: &str) -> Result<Rows, String> {
     }
     // Terra's biomes, then Luna's kinds of ground (`bake::luna`, ADR 0070), then Mars's (`bake::mars`), then the
     // giant's icy moon's (`bake::icy`)
-    let names: Vec<&str> = life::BIOMES.iter().map(|b| b.0).chain(crate::bake::luna::KINDS).chain(crate::bake::mars::KINDS).chain(crate::bake::icy::KINDS).chain(life::MORE.iter().map(|b| b.0)).collect();
+    let names: Vec<&str> = life::BIOMES.iter().map(|b| b.0).chain(crate::bake::luna::KINDS).chain(crate::bake::mars::KINDS).chain(crate::bake::icy::KINDS).chain(life::MORE.iter().map(|b| b.0)).chain(crate::bake::luna::MORE).collect();
     if f.biome.len() != names.len() {
         return Err(format!("{} biomes, the bakes make {}", f.biome.len(), names.len()));
     }
@@ -695,7 +695,14 @@ mod tests {
     fn the_data_file_has_every_biome_of_the_bake() {
         let r = &*ROWS;
         use crate::bake::mars;
-        assert_eq!(r.biomes.len(), 15 + crate::bake::luna::KINDS.len() + mars::KINDS.len() + crate::bake::icy::KINDS.len() + life::MORE.len(), "Terra's 15, then Luna's kinds, then Mars's, then the icy moon's, then Terra's later ones");
+        assert_eq!(r.biomes.len(), 15 + crate::bake::luna::KINDS.len() + mars::KINDS.len() + crate::bake::icy::KINDS.len() + life::MORE.len() + crate::bake::luna::MORE.len(), "Terra's 15, then Luna's kinds, then Mars's, then the icy moon's, then Terra's later ones, then Luna's");
+        // Luna's later kinds (ADR 0326) after Terra's later biomes: nothing of Terra's life
+        assert_eq!(crate::bake::luna::DARK_MANTLE as usize, life::ALL_BIOMES);
+        for (k, name) in crate::bake::luna::MORE.iter().enumerate() {
+            let row = &r.biomes[crate::bake::luna::DARK_MANTLE as usize + k];
+            assert_eq!(&row.name, name);
+            assert!(row.plants.is_empty() && row.clutter.is_empty() && row.patches.is_empty(), "{name}: nothing of Terra's life");
+        }
         // Terra's later biomes (ADR 0325) from `life::BOG`, after the icy moon's: each with its plants or undergrowth
         assert_eq!(life::BOG as usize, crate::bake::icy::FROST as usize + 1);
         for (k, (name, _)) in life::MORE.iter().enumerate() {

@@ -321,7 +321,7 @@ impl Map {
             2 => postcard::to_stdvec(&(2u32, self.seed, self.n, self.m, &self.h, &self.biome, self.spawn, rivers())),
             3 => postcard::to_stdvec(&(3u32, self.seed, self.n, self.m, &self.h, &self.biome, self.spawn, rivers(), &self.climate)),
             4 => postcard::to_stdvec(&(4u32, self.seed, self.n, self.m, &self.h, &self.biome, self.spawn, &self.rivers, &self.lakes, &self.climate)),
-            luna::VERSION | mars::VERSION | mars::CONES => postcard::to_stdvec(&(self, &self.tubes)),
+            luna::VERSION | luna::BEFORE_MORE | mars::VERSION | mars::CONES => postcard::to_stdvec(&(self, &self.tubes)),
             VERSION | 19 | 18 | 17 | 16 | 15 | 14 | 13 | 12 | 11 | 10 => postcard::to_stdvec(&(self, &self.volcanoes, &self.table, self.solve)),
             9 => postcard::to_stdvec(&(self, &self.volcanoes)),
             _ => postcard::to_stdvec(self),
@@ -345,7 +345,7 @@ impl Map {
                 let (table, solve) = postcard::from_bytes(rest).map_err(|e| format!("not a map's water table: {e}"))?;
                 Map { volcanoes, table, solve, ..m }
             }
-            luna::VERSION | mars::VERSION | mars::CONES => {
+            luna::VERSION | luna::BEFORE_MORE | mars::VERSION | mars::CONES => {
                 let (m, rest) = postcard::take_from_bytes::<Map>(b).map_err(|e| format!("not a map: {e}"))?;
                 Map { tubes: postcard::from_bytes(rest).map_err(|e| format!("not a map's tubes: {e}"))?, ..m }
             }
@@ -377,7 +377,7 @@ impl Map {
             c.forces = m.version >= 15 && m.version < 100;
             c.check()?;
         }
-        let known = m.version == VERSION || m.version == 19 || m.version == 18 || m.version == 17 || m.version == 16 || m.version == 15 || m.version == 14 || m.version == 13 || m.version == 12 || m.version == 11 || m.version == 10 || m.version == 9 || m.version == 8 || m.version == 7 || m.version == luna::VERSION || mars::is(m.version) || m.version == icy::VERSION || m.version == 6 || m.version == 5 || m.version == 4 || m.version == 3 || (m.version == 2 && m.climate.is_none()) || (m.version == 1 && m.rivers.is_empty());
+        let known = m.version == VERSION || m.version == 19 || m.version == 18 || m.version == 17 || m.version == 16 || m.version == 15 || m.version == 14 || m.version == 13 || m.version == 12 || m.version == 11 || m.version == 10 || m.version == 9 || m.version == 8 || m.version == 7 || luna::is(m.version) || mars::is(m.version) || m.version == icy::VERSION || m.version == 6 || m.version == 5 || m.version == 4 || m.version == 3 || (m.version == 2 && m.climate.is_none()) || (m.version == 1 && m.rivers.is_empty());
         // a river drains into a neighbouring cell (bytes from a server: a far one would build a huge index)
         let mm = m.m as i32;
         let next_to = |r: &Reach| {
@@ -397,7 +397,7 @@ impl Map {
         // Luna's maps (`luna::VERSION`) hold no rock provinces: her rock is her kinds' (`Map::rock`); a Terra map's
         // are Terra's; a planet's crust (`mars::VERSION`) and an icy body's (`icy::VERSION`) have none yet (their
         // provinces are later runs')
-        let rocks = if m.version >= 5 && ![luna::VERSION, mars::VERSION, mars::CONES, icy::VERSION].contains(&m.version) { m.rock.len() == cells && m.rock.iter().all(|&r| r <= rock::OCEAN) } else { m.rock.is_empty() };
+        let rocks = if m.version >= 5 && ![luna::VERSION, luna::BEFORE_MORE, mars::VERSION, mars::CONES, icy::VERSION].contains(&m.version) { m.rock.len() == cells && m.rock.iter().all(|&r| r <= rock::OCEAN) } else { m.rock.is_empty() };
         let kinds = match m.version {
             mars::VERSION | mars::CONES => m.biome.iter().all(|k| (mars::HIGHLAND..=mars::FROST).contains(k)),
             icy::VERSION => m.biome.iter().all(|k| (icy::PLAIN..=icy::FROST).contains(k)) && m.tubes.is_empty(),
@@ -521,12 +521,12 @@ impl Map {
     }
     /// Whether it is an airless crust's map, Luna's, a planet's (Mars's) or an icy body's: no sea on it.
     pub fn crust(&self) -> bool {
-        [luna::VERSION, mars::VERSION, mars::CONES, icy::VERSION].contains(&self.version)
+        [luna::VERSION, luna::BEFORE_MORE, mars::VERSION, mars::CONES, icy::VERSION].contains(&self.version)
     }
     /// The rock province of the cell that holds face point (x, y), in cells; None on a map from before the rock.
     /// Luna's from her kinds (`luna::province`; a world asks it from generation 4, `Body::rock_at`).
     pub fn rock(&self, face: usize, x: f64, y: f64) -> Option<u8> {
-        if self.version == luna::VERSION {
+        if luna::is(self.version) {
             return Some(luna::province(self.biome(face, x, y)));
         }
         if self.rock.is_empty() {
@@ -864,7 +864,7 @@ fn file_v(seed: i32, n: i32, v: u32) -> PathBuf {
 /// The map of (seed, n) if it is in memory or on disk, and its hash is `hash` (any of this version, when
 /// None; a save that names one of version 1 gets that too).
 pub fn find(seed: i32, n: i32, hash: Option<u64>) -> Option<Arc<Map>> {
-    find_in(seed, n, hash, if hash.is_some() { &[VERSION, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, luna::VERSION] } else { &[VERSION] }).or_else(|| mars::find(seed, n, hash?))
+    find_in(seed, n, hash, if hash.is_some() { &[VERSION, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, luna::VERSION, luna::BEFORE_MORE] } else { &[VERSION] }).or_else(|| mars::find(seed, n, hash?))
 }
 
 /// `find` among maps of these versions.
@@ -1211,6 +1211,14 @@ mod tests {
         assert_eq!(luna::for_hash(seed, 64, l).map(|m| (m.version, m.hash)), Some((luna::VERSION, l)), "Luna's");
         gone();
         let _ = std::fs::remove_file(file_v(seed, 64, luna::VERSION));
+        // her map before the later kinds (ADR 0326), which a save of an older world names, is baked again by its hash
+        let old = luna::bake_v102(seed, 64).hash;
+        assert_ne!(old, l);
+        LOADED.lock().unwrap().remove(&(seed, 64, luna::BEFORE_MORE));
+        assert_eq!(luna::for_hash(seed, 64, old).map(|m| (m.version, m.hash)), Some((luna::BEFORE_MORE, old)), "Luna's before her later kinds");
+        gone();
+        let _ = std::fs::remove_file(file_v(seed, 64, luna::BEFORE_MORE));
+        let _ = std::fs::remove_file(file_v(seed, 64, luna::VERSION));
     }
 
     /// Bytes from a server are checked before anything is built from them.
@@ -1406,7 +1414,7 @@ mod tests {
     /// a bake still makes, and Luna's, to the bit.
     #[test]
     fn the_stages_bake_terra_and_luna_to_the_bit_as_before() {
-        let got = [Map::bake_v7(5, 256).hash, Map::bake_v6(5, 256).hash, Map::bake_v5(5, 256).hash, luna::bake(7, 416).hash, Map::bake_v8(5, 256).hash, Map::bake_v9(5, 256).hash];
+        let got = [Map::bake_v7(5, 256).hash, Map::bake_v6(5, 256).hash, Map::bake_v5(5, 256).hash, luna::bake_v102(7, 416).hash, Map::bake_v8(5, 256).hash, Map::bake_v9(5, 256).hash];
         // (version 8, real gravity's year: taken on its first build, 2026-11-23; `bake_v8` since version 9's volcanoes;
         // version 9 taken on the code before the ground water, 2026-11-24: `bake_v9` since version 10's table)
         assert_eq!(got.map(|h| format!("{h:016x}")), ["16ee32bb94308b73", "065e789cbd17a892", "5bfb7a403005f7d7", "cb20ef2abc8ed3a7", "4875a8c0286c488d", "6f6f417558937668"]);

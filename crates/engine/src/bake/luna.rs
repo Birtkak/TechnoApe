@@ -20,8 +20,15 @@ use std::f64::consts::TAU;
 use std::sync::Arc;
 
 /// Changes whenever this bake makes other ground or bytes: 100 + Luna's own version (102: the map gained W4's
-/// empty rock field).
-pub const VERSION: u32 = 102;
+/// empty rock field; 103: her later kinds, ADR 0326, `MORE`).
+pub const VERSION: u32 = 103;
+/// Her map before the later kinds: the worlds before generation 29 (`world::ISLES`) keep it (`get_at`).
+pub const BEFORE_MORE: u32 = 102;
+
+/// Whether a map of `version` is Luna's, of either version.
+pub fn is(version: u32) -> bool {
+    version == VERSION || version == BEFORE_MORE
+}
 
 /// The kinds, rows of `data/biomes.toml` after Terra's 15: what the surface is and how deep its dust.
 pub const HIGHLAND: u8 = 15;
@@ -32,6 +39,21 @@ pub const METAL: u8 = 19;
 pub const KREEP: u8 = 20;
 pub const SHADOW: u8 = 21;
 pub const KINDS: [&str; 7] = ["highland", "mare", "fresh highland", "fresh mare", "metal crater", "kreep", "polar shadow"];
+/// Her later kinds (ADR 0326), rows of `data/biomes.toml` after Terra's later biomes (`life::SALT_MARSH`): dark
+/// volcanic glass round the vents at the maria's edges, a bright swirl on a mare, the smooth melt on a large young
+/// crater's floor, and the darker floor of an old basin no lava filled.
+pub const DARK_MANTLE: u8 = 47;
+pub const SWIRL: u8 = 48;
+pub const MELT: u8 = 49;
+pub const BASIN_FLOOR: u8 = 50;
+pub const MORE: [&str; 4] = ["dark mantle", "swirl", "impact melt", "basin floor"];
+/// A crater this wide (m) and younger than the maria keeps a sheet of melt on its floor.
+const MELT_D: f64 = 60.0;
+
+/// A kind's slot in `Stats::area`: the first seven, then the later four.
+pub fn slot(kind: u8) -> usize {
+    if kind >= DARK_MANTLE { 7 + (kind - DARK_MANTLE) as usize } else { (kind - HIGHLAND) as usize }
+}
 
 /// The rock province under a kind of ground (0165-bake-stages): her crust stage's rock field, read from the
 /// kinds the stages laid, so her map's bytes and hash stay as they were. The maria (fresh or not) are basalt over
@@ -40,7 +62,7 @@ pub const KINDS: [&str; 7] = ["highland", "mare", "fresh highland", "fresh mare"
 pub fn province(kind: u8) -> u8 {
     use super::rock::{LUNA_HIGHLAND, LUNA_KREEP, LUNA_MARE};
     match kind {
-        MARE | MARE_FRESH => LUNA_MARE,
+        MARE | MARE_FRESH | DARK_MANTLE | SWIRL => LUNA_MARE,
         KREEP => LUNA_KREEP,
         _ => LUNA_HIGHLAND,
     }
@@ -85,8 +107,8 @@ pub struct Stats {
     /// Polar ground the sun never reaches: cells, m^2, and how far from the pole, radians (each such cell).
     pub shadow: Vec<f64>,
     pub shadow_m2: f64,
-    /// Every kind's area, m^2.
-    pub area: [f64; 7],
+    /// Every kind's area, m^2, by `slot`.
+    pub area: [f64; 11],
     /// Tubes, their balls, and the pits open to the sky.
     pub tubes: usize,
     pub balls: usize,
@@ -262,7 +284,13 @@ pub fn bake(seed: i32, n: i32) -> Map {
 /// this map is (`World::with_grid`).
 pub fn bake_stats(seed: i32, n: i32) -> (Map, Stats) {
     let luna = &crate::bodies::BODIES[crate::bodies::moon(&crate::bodies::BODIES).expect("the home has a moon (bodies::parse)")];
-    run(&super::Stage::LUNA, seed, n, sun_high(luna.size, luna.orbit))
+    run_more(&super::Stage::LUNA, seed, n, sun_high(luna.size, luna.orbit), true)
+}
+
+/// Luna's map before her later kinds (version 102): the worlds before generation 29.
+pub fn bake_v102(seed: i32, n: i32) -> Map {
+    let luna = &crate::bodies::BODIES[crate::bodies::moon(&crate::bodies::BODIES).expect("the home has a moon (bodies::parse)")];
+    run(&super::Stage::LUNA, seed, n, sun_high(luna.size, luna.orbit)).0
 }
 
 /// The sun's highest over the equator of a body `size` times smaller than the home and `orbit` radii of its
@@ -276,6 +304,12 @@ pub fn sun_high(size: Option<f64>, orbit: Option<(f64, f64)>) -> f64 {
 /// The bake of a list (`super::check`ed) on a crust without plates, the stages in its order, and what it
 /// measured; `high` is `sun_high` of the body baked.
 pub fn run(stages: &[super::Stage], seed: i32, n: i32, high: f64) -> (Map, Stats) {
+    run_more(stages, seed, n, high, false)
+}
+
+/// `run`, with Luna's later kinds (`more_kinds`) laid last when `more`: her map of `VERSION`, every other of
+/// `BEFORE_MORE` as before.
+fn run_more(stages: &[super::Stage], seed: i32, n: i32, high: f64, more: bool) -> (Map, Stats) {
     use super::Stage::*;
     super::check(stages, true).unwrap_or_else(|e| panic!("a bake of {stages:?}: {e}"));
     let mut w = crust(seed, n);
@@ -287,7 +321,67 @@ pub fn run(stages: &[super::Stage], seed: i32, n: i32, high: f64) -> (Map, Stats
             Plates | Crust | Erosion | Climate | Life => unreachable!("checked: one crust, nothing of plates on it"),
         }
     }
+    if more {
+        more_kinds(&mut w);
+        return w.finish_as(VERSION);
+    }
     w.finish()
+}
+
+/// Her later kinds (ADR 0326) laid over the kinds her stages left, from her craters: melt on a large young crater's
+/// floor, the floor of a basin no lava filled, dark mantle round vents at a mare's edge, one swirl on the widest mare.
+/// Its own draws, so her heights, her tubes and every older kind stay as they were.
+fn more_kinds(w: &mut Work) {
+    let mut kind = std::mem::take(&mut w.land.kind);
+    let (r, land, craters) = (w.r, &w.land, &w.craters);
+    let mut rng = Rng::new(w.seed as u32 as u64 ^ 0x6d6f_7265);
+    let flooded = |b: &Crater| b.basin && b.c.dot(DVec3::NEG_X) > 0.5;
+    // the large craters younger than the maria: melt on the floor (oldest first, so a younger one's own lies over it)
+    for cr in craters.iter().filter(|c| !c.basin && c.d >= MELT_D && c.t > T_MARE) {
+        land.cap(cr.c, 0.4 * 0.5 * cr.d, |cell, _| {
+            if kind[cell] != METAL && kind[cell] != SHADOW {
+                kind[cell] = MELT;
+            }
+        });
+    }
+    for b in craters.iter().filter(|b| b.basin) {
+        if !flooded(b) {
+            // an old basin no lava filled: its floor, where the highland's dust lies on it
+            land.cap(b.c, 0.3 * b.d, |cell, _| {
+                if kind[cell] == HIGHLAND {
+                    kind[cell] = BASIN_FLOOR;
+                }
+            });
+            continue;
+        }
+        // two or three vents round the mare's edge, each under a dark blanket of glass beads
+        let (e1, e2) = (b.c.any_orthonormal_vector(), b.c.cross(b.c.any_orthonormal_vector()));
+        for _ in 0..2 + rng.u64() % 2 {
+            let a = rng.range(0.0, TAU);
+            let at = (b.c + (e1 * a.cos() + e2 * a.sin()) * (0.62 * b.d / r)).normalize();
+            let reach = rng.range(0.05, 0.09) * b.d;
+            land.cap(at, reach, |cell, _| {
+                if matches!(kind[cell], MARE | HIGHLAND | KREEP) {
+                    kind[cell] = DARK_MANTLE;
+                }
+            });
+        }
+    }
+    // one swirl: a bright band that winds over the widest mare, where a ridged noise is near its crest
+    if let Some(b) = craters.iter().filter(|b| flooded(b)).max_by(|a, b| a.d.total_cmp(&b.d)) {
+        let (e1, e2) = (b.c.any_orthonormal_vector(), b.c.cross(b.c.any_orthonormal_vector()));
+        let a = rng.range(0.0, TAU);
+        let at = (b.c + (e1 * a.cos() + e2 * a.sin()) * (rng.range(0.1, 0.35) * b.d / r)).normalize();
+        let wave = noise(w.seed, 0x5317, (1.0 / (0.04 * b.d)) as f32, 2);
+        land.cap(at, 0.12 * b.d, |cell, dist| {
+            let p = land.g.d(cell as u32) * r;
+            let crest = 1.0 - wave.get_noise_3d(p.x as f32, p.y as f32, p.z as f32).abs() as f64;
+            if kind[cell] == MARE && crest > 0.9 + 0.08 * dist / (0.12 * b.d) {
+                kind[cell] = SWIRL;
+            }
+        });
+    }
+    w.land.kind = kind;
 }
 
 /// A bake of an airless body under way (0165-bake-stages): its ground and kinds, its craters, its tubes.
@@ -472,13 +566,18 @@ pub fn volcanism(w: &mut Work) {
 impl Work {
     /// The map of what the stages made, and what they measured.
     pub fn finish(self) -> (Map, Stats) {
+        self.finish_as(BEFORE_MORE)
+    }
+
+    /// `finish`, the map stamped `version`.
+    fn finish_as(self, version: u32) -> (Map, Stats) {
         let Work { seed, n, land, tubes, mut stats, t0, .. } = self;
         for c in 0..land.g.n() as u32 {
-            stats.area[(land.kind[c as usize] - HIGHLAND) as usize] += land.g.area(c) as f64;
+            stats.area[slot(land.kind[c as usize])] += land.g.area(c) as f64;
         }
-        stats.shadow_m2 = stats.area[(SHADOW - HIGHLAND) as usize];
+        stats.shadow_m2 = stats.area[slot(SHADOW)];
         let spawn = spawn(&land, CELL);
-        let mut map = Map { version: VERSION, seed, n, m: land.g.m as u32, h: land.h, biome: land.kind, spawn, tubes, ..Map::empty() };
+        let mut map = Map { version, seed, n, m: land.g.m as u32, h: land.h, biome: land.kind, spawn, tubes, ..Map::empty() };
         map.finish(&map.to_bytes());
         stats.seconds = t0.elapsed().as_secs_f64();
         eprintln!("[bake] Luna of seed {seed} planet {n}: {:.1} s", stats.seconds);
@@ -571,9 +670,24 @@ pub fn get(seed: i32, n: i32) -> Arc<Map> {
     super::find_in(seed, n, None, &[VERSION]).unwrap_or_else(|| super::keep(bake(seed, n)))
 }
 
-/// The map a save names by `hash`: kept, or baked now; None if this bake makes another.
+/// `get` for a world of generation `gen`: before generation 29 (`world::ISLES`) her map before the later kinds.
+pub fn get_at(seed: i32, n: i32, gen: u8) -> Arc<Map> {
+    if gen >= crate::world::ISLES {
+        return get(seed, n);
+    }
+    super::find_in(seed, n, None, &[BEFORE_MORE]).unwrap_or_else(|| super::keep(bake_v102(seed, n)))
+}
+
+/// `file` for a world of generation `gen`.
+pub fn file_at(seed: i32, n: i32, gen: u8) -> std::path::PathBuf {
+    super::file_v(seed, n, if gen >= crate::world::ISLES { VERSION } else { BEFORE_MORE })
+}
+
+/// The map a save names by `hash`: kept, or baked now (of either version); None if this bake makes another.
 pub fn for_hash(seed: i32, n: i32, hash: u64) -> Option<Arc<Map>> {
-    super::find_in(seed, n, Some(hash), &[VERSION]).or_else(|| Some(super::keep(bake(seed, n))).filter(|m| m.hash == hash))
+    super::find_in(seed, n, Some(hash), &[VERSION, BEFORE_MORE])
+        .or_else(|| Some(super::keep(bake(seed, n))).filter(|m| m.hash == hash))
+        .or_else(|| Some(super::keep(bake_v102(seed, n))).filter(|m| m.hash == hash))
 }
 
 #[cfg(test)]
@@ -626,9 +740,10 @@ mod tests {
             c.iter().filter(|&&c| matches!(m.biome[c], MARE | MARE_FRESH)).count() as f64 / c.len() as f64
         };
         assert!(mare(-1.0) > 0.15 && mare(1.0) < 0.05, "maria on Terra's side {:.2}, the far side {:.2}", mare(-1.0), mare(1.0));
-        for (k, a) in s.area.iter().enumerate() {
-            if KINDS[k] != "polar shadow" {
-                assert!(*a > 0.0, "no {}", KINDS[k]);
+        // (her first seven: the later four are `her_later_kinds_lie_where_their_craters_put_them`'s, on a larger Luna)
+        for (name, a) in KINDS.iter().zip(s.area) {
+            if *name != "polar shadow" {
+                assert!(a > 0.0, "no {name}");
             }
         }
         assert!(s.tubes >= 2 && s.pits >= 2, "{} tubes, {} pits", s.tubes, s.pits);
@@ -661,7 +776,32 @@ mod tests {
         let s = polar_shadow(&bowl, sun_high(None, None));
         assert!(!s.is_empty() && s.iter().all(|c| c.1 < 0.1), "{} cells in shadow, all in the bowl", s.len());
         let (tiny, st) = bake_stats(1, 64);
-        assert!(st.area[(MARE - HIGHLAND) as usize] > 0.0 && tiny.biome.contains(&MARE), "a tiny Luna's maria");
+        assert!(st.area[slot(MARE)] > 0.0 && tiny.biome.contains(&MARE), "a tiny Luna's maria");
+    }
+
+    /// Her later kinds (ADR 0326) each lie on her map of version 103, on the ground of the kinds they take over, and
+    /// change nothing else: her heights, her tubes, and the map of version 102 (the worlds before generation 29).
+    #[test]
+    fn her_later_kinds_lie_where_their_craters_put_them() {
+        let (new, old) = (bake(7, 1664), bake_v102(7, 1664));
+        assert_eq!((new.version, old.version), (VERSION, BEFORE_MORE));
+        assert!(new.h == old.h && new.tubes == old.tubes, "her heights and tubes as before");
+        assert!(!old.biome.iter().any(|&k| k >= DARK_MANTLE), "no later kind on the old map");
+        for (k, name) in MORE.iter().enumerate() {
+            let kind = DARK_MANTLE + k as u8;
+            let cells = new.biome.iter().filter(|&&b| b == kind).count();
+            assert!(cells > 20, "{name}: {cells} cells");
+        }
+        for (c, (&a, &b)) in old.biome.iter().zip(&new.biome).enumerate() {
+            let took = match b {
+                DARK_MANTLE => matches!(a, MARE | HIGHLAND | KREEP),
+                SWIRL => a == MARE,
+                MELT => a != METAL && a != SHADOW,
+                BASIN_FLOOR => a == HIGHLAND,
+                _ => a == b,
+            };
+            assert!(took, "cell {c}: {a} became {b}");
+        }
     }
 
     /// Luna's body stands on the bake: no sea, its tubes hollow the ground under a roof, the highland's dust
@@ -720,7 +860,8 @@ mod tests {
 
     fn luna_blocks_hash(gen: u8) -> u64 {
         use crate::world::{Block, World};
-        let map = Arc::new(bake(7, 416));
+        // (the map a world of these generations bakes, `get_at`: hers before the later kinds)
+        let map = Arc::new(bake_v102(7, 416));
         let w = World::with_grid(256, 416, 7, None, Some(map), 0.0, gen);
         let b = &w.bodies[1];
         let mut h = crate::world::FNV0;
@@ -753,7 +894,7 @@ mod tests {
         use crate::rock::ROCKS;
         use crate::world::{Block, World, GENERATION};
         assert!(GENERATION >= 4);
-        let map = Arc::new(bake(7, 416));
+        let map = Arc::new(bake_v102(7, 416));
         let w = World::with_grid(256, 416, 7, None, Some(map.clone()), 0.0, 4);
         let b = &w.bodies[1];
         let luna = crate::bodies::find("luna").unwrap();
@@ -993,7 +1134,7 @@ mod tests {
         let seen = |d: f64| s.craters.iter().filter(|c| c.0 >= d && c.1).count();
         let bins: Vec<String> = [6.0, 12.0, 24.0, 48.0, 96.0].iter().map(|&d| format!("[{d}, {}, {}]", made(d), seen(d))).collect();
         let slope = |f: &dyn Fn(f64) -> usize| (f(48.0) as f64 / f(6.0) as f64).ln() / 8f64.ln();
-        let kinds: Vec<String> = KINDS.iter().zip(s.area).map(|(k, a)| format!("\"{k}\": {:.3}", a / 1e6)).collect();
+        let kinds: Vec<String> = KINDS.iter().chain(&MORE).zip(s.area).map(|(k, a)| format!("\"{k}\": {:.3}", a / 1e6)).collect();
         let pole = s.shadow.iter().fold(0f64, |a, &b| a.max(b)).to_degrees();
         println!(
             "{{\"seconds\": {:.2}, \"bytes\": {}, \"craters_made_seen_over_d\": [{}], \"slope_made\": {:.2}, \"slope_seen\": {:.2}, \"km2\": {{{}}}, \"shadow_m2\": {:.0}, \"shadow_cells_8m\": {}, \"shadow_farthest_deg\": {pole:.1}, \"tubes\": {}, \"balls\": {}, \"pits\": {}}}",

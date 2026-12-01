@@ -483,7 +483,7 @@ band = "dirt"
 rock = "stone"
 patches = [["tundra grass", 0.2], ["dirt", 0.05]]
 plants = [["shrub", 0.04]]
-clutter = [["pebbles", 2], ["loose stone", 0.42], ["flint", 2.1], ["wild carrot", 0.0015]]
+clutter = [["pebbles", 2], ["loose stone", 0.42], ["flint", 2.1]]
 undergrowth = [["tall grass", 40], ["short grass", 30], ["wild wheat", 15], ["flowers", 3]]
 
 # the wettest mild ground: tall conifers, ferns and moss
@@ -527,7 +527,7 @@ band = "dirt"
 rock = "stone"
 patches = [["jungle grass", 0.2], ["sand", 0.1]]
 plants = [["palm", 0.12], ["shrub", 0.08], ["reed", 0.05]]
-clutter = [["twigs", 2], ["stick", 0.7], ["pebbles", 1], ["berries", 0.28], ["flint", 2.1], ["wild potato", 0.0025]]
+clutter = [["twigs", 2], ["stick", 0.7], ["pebbles", 1], ["berries", 0.28], ["flint", 2.1]]
 undergrowth = [["tall grass", 30], ["short grass", 25], ["reeds", 10], ["flowers", 3]]
 
 # a mild salt coast: mud flats under sea grass
@@ -540,3 +540,32 @@ patches = [["marsh grass", 0.55], ["sand", 0.1]]
 plants = [["reed", 0.15], ["shrub", 0.03]]
 clutter = [["pebbles", 1], ["flint", 2.1]]
 undergrowth = [["reeds", 30], ["short grass", 15]]
+
+# Luna's later kinds (ADR 0326), after Terra's later biomes: ids 47 to 50 (`luna::MORE`)
+# dark volcanic glass beads blown round a vent at a mare's edge
+[[biome]]
+name = "dark mantle"
+top = "basalt sand"
+band = "scoria"
+rock = "mare basalt"
+
+# a bright swirl winding over a mare: dust the sun has not darkened
+[[biome]]
+name = "swirl"
+top = "fresh regolith"
+band = "mare regolith"
+rock = "mare basalt"
+
+# the smooth sheet of melt on a large young crater's floor
+[[biome]]
+name = "impact melt"
+top = "mare regolith"
+band = "breccia"
+rock = "anorthosite"
+
+# the floor of an old basin no lava filled
+[[biome]]
+name = "basin floor"
+top = "regolith"
+band = "breccia"
+rock = "basalt"

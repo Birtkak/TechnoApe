@@ -822,7 +822,7 @@ mod tests {
         }
         let days = year / crate::sky::DAY;
         let live = Climate { rain: (0..a.n).map(|k| (fell[k] / days / 4096.0 / a.area[k] as f64 * 1000.0) as f32).collect(), ..c.clone() };
-        let mut by = [(0usize, 0f64, 0f64); 15];
+        let mut by = [(0usize, 0f64, 0f64); crate::bake::life::ALL_BIOMES];
         for (cell, &bio) in map.biome.iter().enumerate() {
             let d = crate::bake::grid::Grid::bare(m, c.r).dir_at(cell / (m * m), (cell % m) as f64 + 0.5, ((cell / m) % m) as f64 + 0.5);
             let row = &mut by[bio as usize];
@@ -830,7 +830,7 @@ mod tests {
             row.1 += c.at(&g, d).2 as f64;
             row.2 += live.at(&g, d).2 as f64;
         }
-        let rows = (0..15u8)
+        let rows = (0..crate::bake::life::ALL_BIOMES as u8)
             .filter(|&b| by[b as usize].0 >= min_cells)
             .map(|b| {
                 let (k, x, y) = by[b as usize];

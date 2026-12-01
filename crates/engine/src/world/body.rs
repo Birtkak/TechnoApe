@@ -195,14 +195,14 @@ impl Body {
     /// Whether `rock_at` answers a province here: a map with a rock layer, or Luna's from generation 4
     /// (0165-bake-stages). Without one no ore body or cave by rock is made.
     pub fn rock_field(&self) -> bool {
-        self.map().is_some_and(|m| !m.rock.is_empty() || m.version == crate::bake::luna::VERSION && self.gen >= 4)
+        self.map().is_some_and(|m| !m.rock.is_empty() || crate::bake::luna::is(m.version) && self.gen >= 4)
     }
     /// The row of `data/bodies.toml` whose provinces its rock field names (`Map::rock` hands them out by the
     /// map: the home's moon's on a Luna map, the home's on any other): a mineral or cave kind is made only on
     /// the body its provinces are of.
     pub fn rock_body(&self) -> usize {
         match self.map() {
-            Some(m) if m.version == crate::bake::luna::VERSION => crate::bodies::moon(&BODIES).unwrap_or(0),
+            Some(m) if crate::bake::luna::is(m.version) => crate::bodies::moon(&BODIES).unwrap_or(0),
             // shortcut: the one row that bakes a planet's crust; a second such row needs its index in the body
             Some(m) if crate::bake::mars::is(m.version) => BODIES.iter().position(|r| r.bake.as_ref().is_some_and(|b| b.2.is_some())).unwrap_or(0),
             _ => 0,
@@ -572,7 +572,7 @@ impl Body {
     /// Luna before generation 4 (her kinds' rocks, 0165-bake-stages).
     pub fn rock_at(&self, face: usize, i: f64, j: f64, d: DVec3) -> Rock {
         let Some(b) = &self.baked else { return Rock::NONE };
-        if self.gen < 4 && b.map.version == crate::bake::luna::VERSION {
+        if self.gen < 4 && crate::bake::luna::is(b.map.version) {
             return Rock::NONE;
         }
         self.rock_from(b, face, i, j, d, self.map_point(b, i, j, d))
