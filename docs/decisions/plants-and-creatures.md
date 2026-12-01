@@ -553,6 +553,21 @@ kept as a delta, and not ticked when nobody is near. Design: `docs/design/creatu
 - Open: how the wounds, flinch and pop look in motion (the developer judges them with the GIF capture);
   wounds that bleed, close or follow where a hit landed; another cry per kind (the voice rows).
 
+### Wounds as gashes [0348, 2026-12-01]
+- The developer asked for wounds on animals and apes that look better. 0229's clots were 2 x 2 x 2 checker cubes
+  of two reds standing half out of the body: they read as red blocks stuck on, not wounds.
+- `data/models/wound.toml` is now a gash 5 x 6 voxels and 1 deep: a diagonal slash, its darkest red in the middle
+  of a lighter wet rim, a two-voxel drip of blood running down from its lower end. A wound voxel is half a voxel of
+  its host part, as before.
+- `models::wound_frame` lays it flat on the face `wound_spots` chose: its depth along the face's outward normal,
+  four fifths sunk (only a fifth of a host voxel proud), its drip down on a side face (on a top face, towards the
+  part's back), slid along the face so the whole gash lies on it (centred where the face is smaller). Never turned
+  or scaled off the body's grid, so it reads as the body's own pixels; a tilt and a size by id were tried and
+  dropped for their jagged mixels.
+- Where the wounds sit and how many (1-6 by hurt) are unchanged; the dead keep their six on the ragdoll.
+- Open: every wound the same gash (a second or third model chosen by id would vary them); wounds near each other
+  merge into one blotch; no wound where the hit landed.
+
 ### The dead fall and go [0231, 2026-11-26]
 - The developer asked: a dead animal or player ragdolls for 3 s, then is gone in small white particles at its
   middle. A kill is `Event::Killed { id, kind, at, pos, fwd }` (appended; sent as the other events, to those
@@ -623,6 +638,7 @@ Open: a hard landing or a thump as a noise; a calmer kind (a boar) that only loo
 
 ## No longer holds
 
+- 0229's wound as 2 voxels of two blood reds, set 1 voxel a side and half sunk: replaced by 0348's flat gash.
 - 0052's "small plants as models" (`voxel::plant`, the Models page's "Plant..."): removed with the voxel plant
   generator; plants are crossed painted planes (0091, removal in 0133).
 - 0052's face margin and seam band of 6 columns for plants: replaced by 0100 (feet anywhere in a face, neighbours'

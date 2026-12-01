@@ -437,9 +437,9 @@ pub const CROUCH_LEAN: f32 = 0.5;
 /// How long a flinch plays (`creatures::act`'s "hurt", ADR 0229), and the wounds on one about to die.
 const FLINCH_S: f32 = 0.35;
 pub const WOUNDS: u32 = 6;
-/// The wound model (data/models/wound.toml) and its edge in its host part's voxels.
+/// The wound model (data/models/wound.toml) and the edge of its voxels in its host part's voxels.
 const WOUND: &str = "wound";
-const WOUND_VOXELS: f32 = 1.0;
+const WOUND_VOXELS: f32 = 0.5;
 
 /// How many wounds one `hurt` (`net::hurt_share`) shows: one at any hurt, `WOUNDS` at death.
 pub fn wounds(hurt: u8) -> u32 {
@@ -497,12 +497,32 @@ pub struct Corpse {
 /// How long a body lies.
 pub const CORPSE_S: f32 = 3.0;
 
-/// The wound model's frames for one drawn at `whole` in `pose` (its parts' frames) with `hurt`: each a clot
-/// centred on its spot, half in the part.
+/// The wound model's frames for one drawn at `whole` in `pose` (its parts' frames) with `hurt`: each a gash laid
+/// on its spot (`wound_frame`).
 fn wounds_on(m: &Model, whole: Mat4, pose: &[Mat4], id: u32, hurt: u8) -> Vec<Mat4> {
-    // (the wound model is 2 voxels a side, its middle 1 voxel in; `pose` maps a part's voxels to metres)
-    let fit = Mat4::from_scale(Vec3::splat(WOUND_VOXELS / 2.0)) * Mat4::from_translation(-Vec3::ONE);
-    wound_spots(m, id, wounds(hurt)).into_iter().map(|(i, p)| whole * pose[i] * Mat4::from_translation(p) * fit * Mat4::from_scale(Vec3::splat(1.0 / VOXEL))).collect()
+    wound_spots(m, id, wounds(hurt))
+        .into_iter()
+        .map(|(i, p)| whole * pose[i] * wound_frame(Vec3::from(m.parts[i].size.map(|v| v as f32)), p) * Mat4::from_scale(Vec3::splat(1.0 / VOXEL)))
+        .collect()
+}
+
+/// One wound's frame from the wound model's voxels to its part's (ADR 0348): the gash's middle on `p`, a spot on a
+/// face of a part `size` voxels (`wound_spots`), the model's z out of that face and only its outer fifth proud, its
+/// y (the drip) down a side face, and slid along the face so all of it lies on the face where it fits. Never turned
+/// or scaled off the body's grid of voxels, so it reads as the body's own pixels.
+fn wound_frame(size: Vec3, mut p: Vec3) -> Mat4 {
+    // the gash's middle and the model's box, in the model's voxels
+    const MID: Vec3 = Vec3::new(2.5, 4.0, 0.8);
+    const BOX: Vec3 = Vec3::new(5.0, 6.0, 1.0);
+    let n = if p.x < 1e-4 { -Vec3::X } else if p.x > size.x - 1e-4 { Vec3::X } else if p.y > size.y - 1e-4 { Vec3::Y } else if p.z < 1e-4 { -Vec3::Z } else { Vec3::Z };
+    let up = if n.y == 0.0 { Vec3::Y } else { Vec3::Z };
+    let turn = Mat4::from_cols(up.cross(n).extend(0.0), up.extend(0.0), n.extend(0.0), Vec3::ZERO.extend(1.0)) * Mat4::from_scale(Vec3::splat(WOUND_VOXELS)) * Mat4::from_translation(-MID);
+    let (a, b) = (turn.transform_point3(Vec3::ZERO), turn.transform_point3(BOX));
+    let (lo, hi) = (a.min(b), a.max(b));
+    for k in (0..3).filter(|&k| n[k] == 0.0) {
+        p[k] = if hi[k] - lo[k] <= size[k] { p[k].clamp(-lo[k], size[k] - hi[k]) } else { size[k] * 0.5 - (lo[k] + hi[k]) * 0.5 };
+    }
+    Mat4::from_translation(p) * turn
 }
 
 /// Scaled by `s` about its cell's floor centre (a creature's scale).
@@ -1653,6 +1673,23 @@ mod tests {
             assert!(on(at.x, s.x) || on(at.y, s.y) || on(at.z, s.z), "{at} on a face of {s}");
         }
         assert_ne!(wound_spots(&m, 8, WOUNDS), all);
+        // each lies flat on its face, its depth along the face's outward normal, its drip down a side face, and
+        // all of it on the face, a little proud and never turned inside out
+        for (i, at) in &all {
+            let s = Vec3::from(m.parts[*i].size.map(|v| v as f32));
+            let w = wound_frame(s, *at);
+            let out = w.transform_vector3(Vec3::Z).normalize();
+            let n = if at.x.abs() < 1e-4 { -Vec3::X } else if (at.x - s.x).abs() < 1e-4 { Vec3::X } else if (at.y - s.y).abs() < 1e-4 { Vec3::Y } else if at.z.abs() < 1e-4 { -Vec3::Z } else { Vec3::Z };
+            assert!(out.dot(n) > 0.999, "{out} faces {n}");
+            assert!(w.determinant() > 0.0);
+            if n.y == 0.0 {
+                assert!(w.transform_vector3(-Vec3::Y).normalize().dot(-Vec3::Y) > 0.9, "drips down");
+            }
+            let (a, b) = (w.transform_point3(Vec3::ZERO), w.transform_point3(Vec3::new(5.0, 6.0, 0.0)));
+            for k in (0..3).filter(|&k| n[k] == 0.0) {
+                assert!(a[k].min(b[k]) >= -1e-3 && a[k].max(b[k]) <= s[k] + 1e-3, "{a} {b} on the face of {s}");
+            }
+        }
     }
 
     fn furnace(effects: bool) -> Loaded {
