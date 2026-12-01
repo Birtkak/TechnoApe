@@ -547,7 +547,7 @@ pub struct Server {
     /// off): (cell, `gas::SPECIES`, kg, K).
     gas_due: Vec<(Block, usize, f64, f64)>,
     /// Big craters dug on workers while their meteorite comes in, by the cell it strikes (ADR 0336).
-    digs: Vec<(Block, std::thread::JoinHandle<engine::impact::Crater>)>,
+    digs: Vec<((Block, u64), std::thread::JoinHandle<engine::impact::Crater>)>,
     /// The craters forming, their edits put in a share a tick (`form`, ADR 0336).
     forming: Vec<commands::Forming>,
     /// The cells burning (fire that spreads, ADR 0286; their blocks kept, what catches or goes out told as a

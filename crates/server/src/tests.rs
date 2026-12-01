@@ -6534,7 +6534,7 @@ fn a_meteorite_boils_a_pond_into_the_air() {
     }
     let ledger = s.water_ledger();
     let d = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
-    s.meteor_strike(hit, -d, &engine::impact::DEFAULT);
+    s.meteor_strike(hit, -d, &engine::impact::DEFAULT, s.tick);
     s.tick();
     let steam = s.world.water.vapour.get(&engine::fluids::WATER).copied().unwrap_or(0);
     // the pond's share of the default strike's heat (about 4 GJ, the pond a few % of the bowl) boils some of it

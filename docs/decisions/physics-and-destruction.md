@@ -153,7 +153,7 @@ game's most extreme moments, with so much dust in the air that it reflects sunli
   core (rayon, each column once), the sorts parallel with each cell's distance worked out once: the 610 m dig with its
   order 11.3 s on the play build (it was 220 s, a stalled server, in the first film). A crater over `ONE_TICK` (40 m)
   is dug on a worker from `World::view_near` (the ground within twice its width) while the meteorite comes in; the
-  strike waits a tick rather than block until it is dug. Its edits are then applied `FORM_EDITS` (60,000) a tick, the
+  strike waits for it on its own tick (it is done well before). Its edits are then applied `FORM_EDITS` (60,000) a tick, the
   bowl from its middle out, then the blanket from the rim out, its ejecta thrown once the bowl is open; when all are in,
   its heat, gas, dust and melt (`formed`). The 610 m crater forms over some 30 s.
 - **Vaporised**: the shock's decay exponent is by the impact speed (Pierazzo et al. 1997: n = -1.84 + 2.61 log10 v
@@ -166,6 +166,14 @@ game's most extreme moments, with so much dust in the air that it reflects sunli
   75 s (strike at 19 s, formed by about 50 s).
 Open: the clients take each forming tick's 60,000 edits as they come (not measured apart); the dust's look is 0337's;
 a pending meteorite and a forming crater are not saved.
+Review (2026-12-01): a worker's dig is named by its cell and its strike tick (two meteorites on one cell took each
+other's); the strike waits for it on its own tick, so a replay strikes on the same tick (a dig later than its 15 s
+flight stalls that tick, said in chat); a dig that panics is a meteorite burnt up, said in chat, not a server down;
+the worker digs on a rayon pool of its own, two cores left for the air, tiles and meshing; walking down, a cell above
+`clear` or outside the rim is passed, not an end (a cliff's foot in the bowl was left as a pillar). Still open: the
+edits come from a copy of the ground at the command and are written over what was changed in the 15 s after (a
+creative tool); a forming crater and the dust not yet laid are lost in a save; 60,000 edits a tick are some 1.2 MB a
+tick to each client.
 
 ## Lava bombs
 

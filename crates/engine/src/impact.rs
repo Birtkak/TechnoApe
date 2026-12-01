@@ -255,6 +255,11 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
                     return Some(false);
                 }
                 let (h, r) = place(world.block_centre(b));
+                // (walking down, a cell over `clear` or outside the rim is passed, not an end: the columns close in
+                // on the axis with depth, and a cliff's foot is still in the bowl; the review)
+                if !above && h > -depth * (1.0 - (r / radius).min(1.0).powi(2)) && (r >= radius || h > clear) {
+                    return Some(false);
+                }
                 if r >= radius || (!above && h <= -depth * (1.0 - (r / radius).powi(2))) || h > clear {
                     return None;
                 }

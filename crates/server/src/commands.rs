@@ -93,12 +93,15 @@ impl Server {
 
     /// A meteorite strikes cell `hit` flying along `dir` (ADR 0230): its crater dug (on a worker while it came in, if
     /// one was started: ADR 0336) and set forming (`form`), what stands in its blast killed, the impact told.
-    pub(super) fn meteor_strike(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike) {
+    /// `strikes`: its tick, which with its cell names its worker's dig (the review: two meteorites on one cell).
+    pub(super) fn meteor_strike(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, strikes: u64) {
         let t0 = Instant::now();
-        let c = match self.digs.iter().position(|d| d.0 == hit) {
+        let c = match self.digs.iter().position(|d| d.0 == (hit, strikes)) {
             Some(k) => {
                 let (_, job) = self.digs.swap_remove(k);
-                let c = job.join().expect("a crater's dig panicked");
+                let Ok(c) = job.join() else {
+                    return self.say("the meteorite burnt up: its crater's dig failed".to_string());
+                };
                 let waited = t0.elapsed().as_secs_f64() * 1000.0;
                 if waited > 50.0 {
                     self.say(format!("(the crater's dig was {waited:.0} ms late)"));
@@ -743,11 +746,19 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     let view = world.view_near(hit, wide * 2.0 + 64.0);
                     let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ strikes;
                     let job = std::thread::spawn(move || {
-                        let mut c = engine::impact::dig(&view, hit, &s, dir, seed);
-                        c.in_order(&view, hit);
-                        c
+                        // (on a pool of its own, two cores left: the air's step, tiles and meshing share the global one)
+                        let n = std::thread::available_parallelism().map_or(2, |n| n.get()).saturating_sub(2).max(1);
+                        let dig = || {
+                            let mut c = engine::impact::dig(&view, hit, &s, dir, seed);
+                            c.in_order(&view, hit);
+                            c
+                        };
+                        match rayon::ThreadPoolBuilder::new().num_threads(n).build() {
+                            Ok(pool) => pool.install(dig),
+                            Err(_) => dig(),
+                        }
                     });
-                    self.digs.push((hit, job));
+                    self.digs.push(((hit, strikes), job));
                 }
                 self.meteors.push((hit, dir, s, strikes));
                 let f = |v: DVec3| v.as_vec3().to_array();
