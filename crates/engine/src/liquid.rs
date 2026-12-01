@@ -246,6 +246,10 @@ pub trait Ground {
     fn heat(&self, _c: Col, _z: f64) -> f32 {
         AMBIENT
     }
+    /// `heat` at two heights of column `c` at once (the column's part asked once).
+    fn heats(&self, c: Col, zs: [f64; 2]) -> [f32; 2] {
+        zs.map(|z| self.heat(c, z))
+    }
     /// `heat` for a node of fluid `kind`: where only that fluid is held hot (a live crater's bowl holds lava at its
     /// chamber's heat, `Body::fluid_heat`; water there rests at the rock's).
     fn heat_of(&self, c: Col, z: f64, _kind: u8) -> f32 {
@@ -615,8 +619,8 @@ pub struct Liquids {
     /// kind: never forgotten, a column of it stays stored.
     gen_other: std::collections::BTreeMap<u8, i64>,
     /// `Ground::generated` of the columns next to awake ones, kept: it samples the terrain noise, and a shore
-    /// that trades with the sea asks for the same columns every step. shortcut: never pruned (24 bytes a shore
-    /// column); prune it with `forget` if a long-lived server's shores ever make it large.
+    /// that trades with the sea asks for the same columns every step. Pruned to the stored columns by `relay` when
+    /// grown to twice their number.
     gen_at: FxMap<Col, Still>,
     /// `Ground::reach` and `Ground::river` of the same columns, kept the same way (`open_ends` asks every step).
     river_at: FxMap<Col, (u32, Option<(f64, f64, f64)>)>,

@@ -548,17 +548,24 @@ impl Body {
     /// The rock's temperature at layer z of column (face, i, j), C (ADR 0063): the year's mean air at the
     /// ground, and under it `geotherm` by the province's `heat`. None without a map's climate and rock.
     pub fn heat(&self, face: u8, i: i32, j: i32, z: f64) -> Option<f32> {
+        self.heats(face, i, j, [z]).map(|[t]| t)
+    }
+    /// `heat` at several layers of one column, its column's part (the map's air, the rock, the height) asked once.
+    pub fn heats<const N: usize>(&self, face: u8, i: i32, j: i32, zs: [f64; N]) -> Option<[f32; N]> {
         let b = self.baked.as_ref()?;
         let s = b.map.m as f64 / self.n as f64;
         let (x, y) = self.map_xy(s, i as f64 + 0.5, j as f64 + 0.5);
         let air = b.map.temp(face as usize, x, y)?;
         let p = ROCKS.provinces.get(self.col_rock(face, i, j).province as usize)?;
-        let far = air + self.geotherm(p.heat, self.col_height(face, i, j), self.layer_r(z));
-        if b.craters.is_empty() {
-            return Some(far);
-        }
-        // a live volcano's chamber and conduit warm the rock round them (generation 10's map)
-        Some(self.volcano_heat(self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5) * self.layer_r(z), far))
+        let h = self.col_height(face, i, j);
+        Some(zs.map(|z| {
+            let far = air + self.geotherm(p.heat, h, self.layer_r(z));
+            if b.craters.is_empty() {
+                return far;
+            }
+            // a live volcano's chamber and conduit warm the rock round them (generation 10's map)
+            self.volcano_heat(self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5) * self.layer_r(z), far)
+        }))
     }
     /// The rock at face point (i, j) in columns, d its direction (ADR 0063): the province of the map cell, its
     /// border wandering as the biomes' do, and its layers' top, folded. `Rock::NONE` without a map's rock, and on

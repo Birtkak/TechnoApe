@@ -188,6 +188,9 @@ impl Ground for Solid<'_> {
     fn heat(&self, c: Col, z: f64) -> f32 {
         self.bodies[c.body() as usize].rest_heat(c.face(), c.i(), c.j(), z)
     }
+    fn heats(&self, c: Col, zs: [f64; 2]) -> [f32; 2] {
+        self.bodies[c.body() as usize].rest_heats(c.face(), c.i(), c.j(), zs)
+    }
     fn heat_of(&self, c: Col, z: f64, kind: u8) -> f32 {
         let b = &self.bodies[c.body() as usize];
         if kind == super::volcano::lava().0 { b.fluid_heat(c.face(), c.i(), c.j(), z) } else { b.rest_heat(c.face(), c.i(), c.j(), z) }
