@@ -9,6 +9,8 @@ pub const FLAT_CANOPY: u8 = 3;
 /// by the commonest leaves of sixteen points in it, not the highest crown of four, and carries how many of them
 /// lie under a crown; the renderer mixes leaf and meadow by that and takes the leaves' mean over the season's spread.
 // shortcut: one switch for the process, read when a far tile is built; a setting or the only rule once it is chosen
+/// Built tiles that reached over their footprint's ceiling estimate (`Ceiling::raise`), for the tests and gauges.
+pub static CEILING_RAISED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 pub static FAR_COVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 impl Body {
@@ -279,6 +281,10 @@ impl Body {
         let h = self.n as f64 * 0.5;
         ((i - h) * th).tan()
     }
+    /// The walk's ceiling over every chunk footprint (ADR 0343 draft), made on the first call (a streamer's start).
+    pub fn ceiling(&self) -> &Ceiling {
+        self.tiles.ceil.get_or_init(|| Ceiling::new(self))
+    }
     /// `tile` if it is built already, else None: the frame thread's lookups, which never build one (principle 8).
     pub fn tile_if_built(&self, face: u8, level: u8, x: i32, y: i32) -> Option<Arc<HeightTile>> {
         self.tiles.map.lock().unwrap().get(&(face, level, x, y)).map(|e| e.0.clone())
@@ -295,6 +301,12 @@ impl Body {
         }
         // built outside the lock; two workers may build the same tile, the result is the same
         let tile = Arc::new(self.build_tile(face as usize, level, x, y));
+        if let Some(c) = self.tiles.ceil.get() {
+            // (4 m over the ground and plants: a river's water, the clutter on the ground)
+            if c.raise(face, level, x, y, self.layer_of(tile.max as f64 + 4.0).ceil() as i32 + 1) {
+                CEILING_RAISED.fetch_add(1, Relaxed);
+            }
+        }
         let mut m = self.tiles.map.lock().unwrap();
         let mut gone = Vec::new();
         if m.len() >= HEIGHT_TILES {

@@ -2831,3 +2831,30 @@ fn the_heights_are_turf_scree_snow_and_bare_crags() {
     assert!(n > 200 && named[0].1 * 10 < n * 7, "one block covers the heights: {named:?}");
     assert!(crags > 20 && bare == crags, "{bare} of {crags} crags bare rock");
 }
+
+/// The walk's ceiling estimated from the map (ADR 0343 draft) holds every height tile built on it: no footprint's
+/// ground, plants or far canopy reaches over it at levels 0 to 3, so the walk misses nothing before a tile mends it.
+#[test]
+fn the_map_ceiling_holds_the_built_tiles() {
+    let w = world();
+    let b = &w.bodies[0];
+    let c = Ceiling::new(b);
+    let (mut worst, mut over, mut n) = (f64::MIN, 0, 0);
+    for level in 0..4u8 {
+        let e = b.n / CS >> level;
+        for face in 0..6u8 {
+            for y in 0..e {
+                for x in 0..e {
+                    let t = b.build_tile(face as usize, level, x, y);
+                    let top = b.layer_of(t.max as f64 + 4.0).ceil() as i32 + 1;
+                    let lim = c.layer(face, level, x, y);
+                    worst = worst.max((top - lim) as f64);
+                    over += (top > lim) as u32;
+                    n += 1;
+                }
+            }
+        }
+    }
+    println!("{{\"map_ceiling\":{{\"tiles\":{n},\"over\":{over},\"worst_layers\":{worst}}}}}");
+    assert_eq!(over, 0, "{over} of {n} tiles reach over the map's ceiling, by up to {worst} layers");
+}

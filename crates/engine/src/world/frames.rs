@@ -253,7 +253,10 @@ impl World {
         Some(move || {
             let bake = row.bake.as_ref().expect("a lazy body has a bake");
             let map = bake.for_hash(seed, n, hash).ok_or_else(|| format!("this world was played on another map of {} of seed {seed} (map version {}): it stays out of reach", row.name, bake.version()))?;
-            Ok(build(map))
+            // (the walk's ceiling made here, off the frame thread: a few tens of ms on the 4 km planet)
+            let b = build(map);
+            b.ceiling();
+            Ok(b)
         })
     }
     /// `loader`'s second half: body `i` built on `map`.
