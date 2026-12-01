@@ -257,8 +257,11 @@ pub enum ToClient {
     /// The near gas's cells near this player (ADR 0337), once a second while there are any and once empty after: each
     /// cell, each species' kg over the air at rest there (`gas::SPECIES` order) and the air at rest's kg there; the
     /// nearest `gas::SENT_MAX` that `gas::seen` shows. The 3D gas
-    /// overlay (F7) draws them. Last of the variants.
+    /// overlay (F7) draws them.
     Gas(Vec<(Block, [f32; crate::gas::NS], f32)>),
+    /// Scars on bodies' land (ADR 0351, `World::add_scar`): every one on join, each new one to everyone as it is
+    /// made, wherever they are (the land is everyone's). Last of the variants.
+    Scars(Vec<(u8, crate::world::Scar)>),
 }
 
 /// The step a furnace's heat is told to everyone in (`ToClient::Heats`), C.
@@ -424,6 +427,8 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Fires(v) | ToClient::Pots(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::WarmAir(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Gas(v) => v.iter().all(|(b, ..)| ok(b)),
+        // (a scar on a body there is, its numbers finite: ADR 0351)
+        ToClient::Scars(v) => v.iter().all(|(b, s)| (*b as usize) < crate::bodies::MAX && s.dir.is_finite() && s.dir.length() > 0.5 && [s.radius, s.depth, s.rim].iter().all(|x| x.is_finite() && *x >= 0.0)),
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),

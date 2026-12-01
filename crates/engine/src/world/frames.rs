@@ -227,6 +227,11 @@ impl World {
         w.edit_count = w.edits.values().map(|c| c.len()).sum();
         w
     }
+    /// A scar on body `i`'s land (ADR 0351, `Body::add_scar`), its generated water asked again.
+    pub fn add_scar(&mut self, i: usize, s: Scar) {
+        self.bodies[i].add_scar(s);
+        self.water.forget_generated(i as u8);
+    }
     /// Body `i` to change, in a test or as it is made: shared with no one yet.
     pub fn body_mut(&mut self, i: usize) -> &mut Body {
         Arc::get_mut(&mut Arc::get_mut(&mut self.bodies).expect("the bodies are not shared yet")[i]).expect("the body is not shared yet")
@@ -271,6 +276,10 @@ impl World {
         let l = self.lazy[i].as_mut().expect("a lazy body");
         assert!(body.map().is_some_and(|m| m.hash == l.hash), "the body of its hash");
         l.loaded = true;
+        // (the scars made while it was a stub, ADR 0351)
+        for s in self.bodies[i].scars() {
+            body.add_scar(s);
+        }
         let at = self.ore_base(i);
         Arc::make_mut(&mut self.bodies)[i] = body;
         self.water.forget_generated(i as u8);

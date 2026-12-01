@@ -121,6 +121,11 @@ impl Server {
             }
             prev.pos.z += 1;
         }
+        // past the blocks' limit the land itself is reshaped (ADR 0351)
+        let full = engine::impact::crater_full(&s, g, engine::impact::ground_strength(&self.world, hit));
+        if full > engine::impact::MAX_DIAMETER {
+            return self.meteor_scar(hit, dir, &s, full, block);
+        }
         match engine::impact::contact(&s, g, engine::impact::ground_strength(&self.world, hit)) {
             engine::impact::Contact::Crater(_) => match foreseen {
                 Some((at, due)) => {
@@ -162,6 +167,53 @@ impl Server {
                 }
                 self.say(format!("a meteorite of {:.1} m at {:.0} m/s met the ground whole", s.size, s.speed));
             }
+        }
+    }
+
+    /// A crater too wide for blocks (ADR 0351): the land itself reshaped, a scar `diameter` m across on the body's
+    /// heights (`impact::scar`), told to every client; what stands in its blast dies; its bowl's ground thrown
+    /// (`impact::scar_ejecta`) before it is reshaped, the fast ones flying by gravity; its vaporised rock lofted as
+    /// dust as its plume throws it. shortcut: no heat, melt, steam or gas yet; builds and stored water in its bowl
+    /// stay where they were, over the lowered ground.
+    pub(super) fn meteor_scar(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, diameter: f64, block: Option<u16>) {
+        let t0 = Instant::now();
+        let body = hit.body as usize;
+        let mid = self.world.block_centre(hit);
+        let up = (mid - self.world.bodies[body].centre).normalize();
+        let radius = diameter / 2.0;
+        let reach = radius * engine::impact::LETHAL;
+        let dead: Vec<u32> = self.herds.all().filter(|a| a.p.pos.distance(mid) < reach).map(|a| a.id).collect();
+        for id in dead {
+            if let engine::herds::Struck::Killed { kind, at, fwd } = self.herds.strike(&self.world, id, u8::MAX, mid, self.herds.clock) {
+                self.killed(id, kind, at, fwd);
+            }
+        }
+        let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ self.tick;
+        let thrown = engine::impact::scar_ejecta(&self.world, hit, s, dir, radius, seed);
+        let scar = engine::impact::scar(up, diameter);
+        self.world.add_scar(body, scar);
+        for c in &mut self.clients {
+            c.link.send(ToClient::Scars(vec![(hit.body, scar)]));
+        }
+        for t in &thrown {
+            let id = self.throw_body(t);
+            if t.v.length() > REST_V {
+                self.flying.push((id, self.tick));
+            }
+        }
+        self.events.push(Event::Impact { at: hit, radius: radius as f32, joules: engine::impact::energy(s) as f32 });
+        let dust = engine::impact::vapour_kg(s);
+        self.loft(hit.body, up, dust, 0.0, s, radius);
+        if block.is_none() {
+            self.say(format!(
+                "meteorite struck: the land reshaped, a crater {:.0} m across, {:.0} m deep (past the blocks' {:.0} m); {} blocks thrown, {:.2e} kg of dust into the air ({:.0} ms)",
+                diameter,
+                scar.depth,
+                engine::impact::MAX_DIAMETER,
+                thrown.len(),
+                dust,
+                t0.elapsed().as_secs_f64() * 1000.0
+            ));
         }
     }
 
@@ -847,7 +899,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
             Some("meteor") => {
                 // the meteorite playtest (ADR 0230): at the crosshair, or `ahead` 60 m on the ground
                 // before you; it comes in from beyond that point, towards you, and strikes in METEOR_S
-                let usage = "usage: /meteor [ahead] [size m 0.3-6] [speed m/s 1-20000] [angle 10-90], or /meteor [ahead] destroyer";
+                let usage = "usage: /meteor [ahead] [size m 0.3-100000] [speed m/s 1-20000] [angle 10-90], or /meteor [ahead] destroyer";
                 let c = &self.clients[i];
                 // it makes iron from nothing and digs a crater: creative's, or a spectator's watching a playtest
                 if !c.creative && !c.spectator {
@@ -871,7 +923,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     };
                     let d = engine::impact::DEFAULT;
                     let s = engine::impact::Strike { size: v.first().copied().unwrap_or(d.size), speed: v.get(1).copied().unwrap_or(d.speed), angle: v.get(2).copied().unwrap_or(d.angle) };
-                    if v.len() > 3 || !(0.3..=6.0).contains(&s.size) || !(1.0..=20000.0).contains(&s.speed) || !(10.0..=90.0).contains(&s.angle) {
+                    if v.len() > 3 || !(0.3..=100_000.0).contains(&s.size) || !(1.0..=20000.0).contains(&s.speed) || !(10.0..=90.0).contains(&s.angle) {
                         return usage.into();
                     }
                     (s, METEOR_S)
@@ -908,7 +960,12 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 // round it (ADR 0338)
                 // (by the one rule it meets the ground with, ADR 0345)
                 let met = engine::impact::contact(&s, g.max(0.1), engine::impact::ground_strength(world, hit));
-                let wide = if let engine::impact::Contact::Crater(d) = met { d } else { 0.0 };
+                // (past the blocks' limit nothing is dug: the land is reshaped when it strikes, ADR 0351)
+                let full = engine::impact::crater_full(&s, g.max(0.1), engine::impact::ground_strength(world, hit));
+                let wide = match met {
+                    engine::impact::Contact::Crater(d) if full <= engine::impact::MAX_DIAMETER => d,
+                    _ => 0.0,
+                };
                 if wide > engine::impact::ONE_TICK {
                     let view = world.view_near(hit, wide * 2.0 + 64.0);
                     let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ strikes;
@@ -934,6 +991,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let from = seen.p - world.block_centre(hit);
                 self.events.push(Event::Meteoroid { at: hit, from: f(from), v: f(seen.v), secs: secs as f32, size: s.size as f32 });
                 let makes = match met {
+                    _ if full > engine::impact::MAX_DIAMETER => format!("the land reshaped, a crater of about {full:.0} m"),
                     engine::impact::Contact::Crater(d) => format!("a crater of about {d:.0} m"),
                     engine::impact::Contact::Pit(d) => format!("a pit of about {d:.1} m"),
                     engine::impact::Contact::Rest => "it stays whole".to_string(),

@@ -7589,3 +7589,36 @@ fn fast_ejecta_fly_by_gravity_and_meet_the_ground_as_their_own_matter() {
     assert!(body || crater, "a body of its stone, or a crater of its own: {} forming", s.forming.len());
     assert!(s.world.rigid.list.iter().all(|b| !b.cells.contains(&iron)), "no meteorite's iron");
 }
+
+/// ADR 0351: a strike whose crater would pass the blocks' limit reshapes the land itself: a scar on the body's heights,
+/// nothing dug, its bowl's ground thrown, every client told, and the scar kept by a save.
+#[test]
+fn a_strike_past_the_blocks_limit_reshapes_the_land() {
+    let (tx, rx) = channel();
+    let mut s = Server::new(2048, 32, 1, rx);
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    c.send(ToServer::Hello { name: "a".into() });
+    s.tick();
+    let (pole, _) = on_land(&s);
+    let up = phys::up(&s.world, pole);
+    let (hit, _) = engine::edit::aim(&s.world, pole + up * 50.0, -up, 200.0).expect("ground");
+    let d = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
+    let h0 = s.world.bodies[0].height(d);
+    let m = engine::impact::Meteoroid { p: s.world.block_centre(hit) + up * 5.0, v: -up * 20_000.0, size: 40.0 };
+    let g = s.world.gravity(pole).length();
+    let full = engine::impact::crater_full(&m.strike(&s.world, hit).0, g, engine::impact::ground_strength(&s.world, hit));
+    assert!(full > engine::impact::MAX_DIAMETER, "{full:.0} m");
+    drain(&c);
+    let mut changed = Vec::new();
+    s.meteor_contact(hit, hit, m, None, None, &mut changed);
+    assert_eq!(s.world.bodies[0].scars().len(), 1, "a scar");
+    assert!(s.forming.is_empty() && changed.is_empty(), "nothing dug in blocks");
+    let h1 = s.world.bodies[0].height(d);
+    assert!(h1 < h0 - 50.0, "the middle lowered: {h0:.0} -> {h1:.0}");
+    assert!(!s.flying.is_empty(), "its ground thrown, flying");
+    assert!(drain(&c).iter().any(|m| matches!(m, ToClient::Scars(v) if v.len() == 1)), "told");
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.world.bodies[0].scars(), s.world.bodies[0].scars(), "kept by a save");
+}

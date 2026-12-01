@@ -238,10 +238,20 @@ impl App {
     }
 }
 
-/// acts="2:C,2.5:c,3:R,3.5:r": (seconds after load, action), sorted so the soonest is last.
+/// acts="2:C,2.5:c,3:R,3.5:r": (seconds after load, action), sorted so the soonest is last. A comma not followed by
+/// `seconds:` stays in its act (`1:say:/goto 0.1,0.8,0.5`).
 pub(crate) fn parse_acts(s: &str) -> Vec<(f64, String)> {
-    let mut v: Vec<(f64, String)> =
-        s.split(',').filter_map(|e| e.trim().split_once(':')).filter_map(|(t, a)| Some((t.parse().ok()?, a.to_string()))).collect();
+    let mut v: Vec<(f64, String)> = Vec::new();
+    for e in s.split(',') {
+        match e.trim().split_once(':').and_then(|(t, a)| Some((t.parse::<f64>().ok()?, a))) {
+            Some((t, a)) => v.push((t, a.to_string())),
+            None => {
+                if let Some(last) = v.last_mut() {
+                    last.1 = format!("{},{e}", last.1);
+                }
+            }
+        }
+    }
     v.sort_by(|a, b| b.0.total_cmp(&a.0));
     v
 }
@@ -3228,5 +3238,14 @@ mod looked_tests {
         w.snow.apply(&[(World::col(at), Some(snow))]);
         let l = looked(&w, edit::Look::Block(at), Some(-3.0));
         assert_eq!((l.name.as_str(), l.note.as_str()), ("Snow", "3 eighths deep, on granite"));
+    }
+}
+
+#[cfg(test)]
+mod acts_tests {
+    #[test]
+    fn a_comma_that_starts_no_timed_act_stays_in_its_act() {
+        let v = super::parse_acts("1:say:/goto 0.1,0.8,0.5,2:F");
+        assert_eq!(v, vec![(2.0, "F".to_string()), (1.0, "say:/goto 0.1,0.8,0.5".to_string())]);
     }
 }

@@ -155,6 +155,11 @@ pub fn strength(block: u16) -> f64 {
 /// transient crater 2 Kr V^(1/3) across, the final 1.25 times it (Collins et al. 2005). Small strikes are held by the
 /// ground's strength, large ones by gravity; at most `MAX_DIAMETER`.
 pub fn crater_m(s: &Strike, g: f64, y: f64) -> f64 {
+    crater_full(s, g, y).min(MAX_DIAMETER)
+}
+
+/// `crater_m` without its cap (ADR 0351): past `MAX_DIAMETER` the crater is a scar on the land (`scar`).
+pub fn crater_full(s: &Strike, g: f64, y: f64) -> f64 {
     let u = s.speed * s.angle.to_radians().sin().max(0.0);
     if u <= 0.0 || s.size <= 0.0 {
         return 0.0;
@@ -165,7 +170,54 @@ pub fn crater_m(s: &Strike, g: f64, y: f64) -> f64 {
     let pi3 = y / (GROUND_RHO * u * u);
     let sum = pi2 * r.powf((6.0 * NU - 2.0 - MU) / (3.0 * MU)) + (K2 * pi3 * r.powf((6.0 * NU - 2.0) / (3.0 * MU))).powf((2.0 + MU) / 2.0);
     let volume = K1 * sum.powf(-3.0 * MU / (2.0 + MU)) * mass / GROUND_RHO;
-    (1.25 * 2.0 * KR * volume.cbrt()).min(MAX_DIAMETER)
+    1.25 * 2.0 * KR * volume.cbrt()
+}
+
+/// The scar of a crater `diameter` m across at unit direction `up` from the body's centre (ADR 0351): the bowl `DEPTH`
+/// of its width deep, the rim 0.036 of it high (Pike's simple craters), the blanket out to `BLANKET` radii.
+pub fn scar(up: DVec3, diameter: f64) -> crate::world::Scar {
+    crate::world::Scar { dir: up.normalize(), radius: diameter / 2.0, depth: DEPTH * diameter, rim: 0.036 * diameter }
+}
+
+/// The rock strike `s` vaporises, kg, with its impactor when the shock passes `IRON_VAPOUR` (ADR 0351): what `dig`
+/// counts cell by cell, as a half sphere out to where the shock falls to `ROCK_VAPOUR`; the dust of a scar.
+pub fn vapour_kg(s: &Strike) -> f64 {
+    let (p0, a) = (shock(s), s.size / 2.0);
+    let r = if p0 > ROCK_VAPOUR { a * (p0 / ROCK_VAPOUR).powf(1.0 / decay(s)) } else { a };
+    let rock = GROUND_RHO * 2.0 / 3.0 * std::f64::consts::PI * (r.powi(3) - a.powi(3)).max(0.0);
+    rock + if p0 >= IRON_VAPOUR { IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi(3) } else { 0.0 }
+}
+
+/// The blocks a scar's strike throws (ADR 0351), `THROWN` of them from its bowl's ground before the land is reshaped:
+/// each the top block of a point spread evenly over the bowl `radius` m round `hit`, as `dig`'s by Housen's speeds
+/// from where it lay, at least enough to land past the rim, 45 degrees up and outward.
+pub fn scar_ejecta(world: &World, hit: Block, s: &Strike, dir: DVec3, radius: f64, seed: u64) -> Vec<Thrown> {
+    let mut rng = Rng(seed);
+    let body = &world.bodies[hit.body as usize];
+    let up = (world.block_centre(hit) - body.centre).normalize();
+    let g = world.gravity(world.block_centre(hit)).length().max(0.1);
+    let ahead = (dir - up * dir.dot(up)).normalize_or_zero();
+    let fastest = s.speed * s.angle.to_radians().sin().max(0.0) / 2.0;
+    let (e1, e2) = (up.any_orthonormal_vector(), up.cross(up.any_orthonormal_vector()));
+    let mut out = Vec::new();
+    for _ in 0..THROWN {
+        let (x, a) = (radius * rng.f().sqrt(), rng.f() * std::f64::consts::TAU);
+        let side = e1 * a.cos() + e2 * a.sin();
+        let q = (up * (x / body.radius).cos() + side * (x / body.radius).sin()).normalize();
+        let top = world.air_over_ground(hit.body as usize, q);
+        let ground = Block { pos: top.pos - IVec3::Z, ..top };
+        let m = world.block(ground);
+        if !BLOCKS.solid(m) {
+            continue;
+        }
+        let housen = 0.55 * (g * radius).sqrt() * (x.max(s.size / 2.0) / radius).powf(-1.0 / MU);
+        let speed = housen.min(fastest).max((1.2 * g * radius).sqrt());
+        let flat = (side + ahead * 0.3).normalize();
+        let lift = (40.0 + 10.0 * rng.f()).to_radians();
+        let w = DVec3::new(rng.f() - 0.5, rng.f() - 0.5, rng.f() - 0.5) * 8.0;
+        out.push(Thrown { block: m, pos: world.block_centre(ground), v: (flat * lift.cos() + q * lift.sin()) * speed, w });
+    }
+    out
 }
 
 /// How many speeds an impact's plume is split into (`plume`).
@@ -885,6 +937,30 @@ mod tests {
             }
         }
         c
+    }
+
+    /// ADR 0351: a scar reshapes the land itself, also where its heights were made before: its middle lowered by
+    /// its depth, its rim raised, the land three radii out as it was.
+    #[test]
+    fn a_scar_lowers_its_bowl_raises_its_rim_and_leaves_the_land_beyond() {
+        let mut w = World::new(512, 32, 5);
+        let d = DVec3::new(0.3, 0.5, 0.8).normalize();
+        let r = w.bodies[0].radius;
+        let at = |w: &World, x: f64| {
+            let side = d.any_orthonormal_vector();
+            let q = (d * (x / r).cos() + side * (x / r).sin()).normalize();
+            w.bodies[0].layer_r(w.air_over_ground(0, q).pos.z as f64)
+        };
+        let (s0, s1, s4) = (at(&w, 0.0), at(&w, 60.0), at(&w, 200.0));
+        let scar = crate::world::Scar { dir: d, radius: 60.0, depth: 24.0, rim: 4.0 };
+        w.add_scar(0, scar);
+        let (t0, t1, t4) = (at(&w, 0.0), at(&w, 60.0), at(&w, 200.0));
+        assert!((s0 - t0 - 24.0).abs() < 2.0, "the middle {s0:.1} -> {t0:.1}");
+        assert!((t1 - s1 - 4.0).abs() < 2.0, "the rim {s1:.1} -> {t1:.1}");
+        assert!((t4 - s4).abs() < 1.0, "beyond {s4:.1} -> {t4:.1}");
+        assert_eq!(scar.offset(0.0), -24.0);
+        assert!((scar.offset(60.0) - 4.0).abs() < 1e-9 && (scar.offset(60.0 - 1e-9) - 4.0).abs() < 1e-6, "no step at the rim");
+        assert!(scar.offset(180.0).abs() < 1e-9);
     }
 
     #[test]

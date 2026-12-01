@@ -270,6 +270,12 @@ impl Server {
         // not fit laid at their feet
         // the bodies first (ADR 0226): what is laid below is let go among them as loose stacks (ADR 0341)
         s.world.rigid = save.rigid.clone();
+        // the scars on its land (ADR 0351)
+        for &(b, sc) in &save.scars {
+            if (b as usize) < s.world.bodies.len() {
+                s.world.add_scar(b as usize, sc);
+            }
+        }
         // ejecta flying when it was saved fly on by gravity (ADR 0350 review: the solver would let them through the
         // ground); a lava bomb keeps to the solver
         let bomb = engine::blocks::BLOCKS.id("lava bomb");
@@ -390,6 +396,7 @@ impl Server {
             looks: self.worn.iter().map(|(n, l)| (n.clone(), l.clone())).collect(),
             rigid: self.world.rigid.clone(),
             land: self.weather.as_ref().and_then(|w| w.land_state()),
+            scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u8, s))).collect(),
         }
     }
 

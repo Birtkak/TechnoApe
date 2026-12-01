@@ -478,10 +478,12 @@ impl Body {
             return self.height_at(f, i, j, d, 0);
         }
         let p = d * self.radius;
-        if let Some(l) = &self.land {
-            return l.sea_r + l.over_sea(p);
-        }
-        self.radius + HILLS * self.noise.get_noise_3d(p.x as f32, p.y as f32, p.z as f32) as f64
+        let h = match &self.land {
+            Some(l) => l.sea_r + l.over_sea(p),
+            None => self.radius + HILLS * self.noise.get_noise_3d(p.x as f32, p.y as f32, p.z as f32) as f64,
+        };
+        // (the noise land's scars, ADR 0351; a map's are in `height_at`)
+        self.scarred(h, d)
     }
     /// Bounding sphere of a chunk, clamped to the streamed layers.
     pub fn bounds(&self, k: Key) -> Bounds {

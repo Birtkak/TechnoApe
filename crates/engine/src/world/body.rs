@@ -20,7 +20,7 @@ impl Body {
         // small bodies keep half their radius; the deep ground lies under the old floor, layer for layer
         let r0 = (radius - CRUST.min(radius * 0.5)) * (-lnq * deep_layers(n) as f64).exp();
         let layers = (((radius + AMP + BUILD_HEADROOM) / r0).ln() / lnq).ceil() as i32;
-        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ocean: glam::DMat3::from_diagonal(DVec3::splat(1.0 / 3.0)), ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), baked: None }
+        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ocean: glam::DMat3::from_diagonal(DVec3::splat(1.0 / 3.0)), ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), scars: Default::default(), baked: None }
     }
     /// The body as it was before its map (step 6b): a stub of a body whose ground is not in, and what `World::loader`
     /// gives its map to, its noise made again of its seed `seed`. Only for a body not yet on a map (its land is none).
@@ -37,6 +37,7 @@ impl Body {
             ore_tiles: FxMap::default(),
             ore_z: Vec::new(),
             tiles: HeightCache::default(),
+            scars: Default::default(),
             baked: None,
             land: None,
             ..*self
@@ -276,6 +277,10 @@ impl Body {
     pub fn land_water(&self, face: u8, i: i32, j: i32) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
         let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
         let b = self.baked.as_ref()?;
+        // (no river or lake stands where a scar lowered its ground: its level was the old ground's; ADR 0351)
+        if self.scar_offset(self.dir(face as usize, ci, cj)) < -1.0 {
+            return None;
+        }
         let s = b.map.m as f64 / self.n as f64;
         let (mx, my) = self.map_xy(s, ci, cj);
         if !b.map.maybe_wet(face as usize, mx, my) {
@@ -393,8 +398,43 @@ impl Body {
         let p = self.dir(face, i as f64 + 0.5, j as f64 + 0.5) * self.radius;
         b.jitter.get_noise_3d((p.x * 24.0 / w) as f32 + k, (p.y * 24.0 / w) as f32 - k, (p.z * 24.0 / w) as f32 + 2.0 * k) as f64
     }
+    /// The scars on it (ADR 0351).
+    pub fn scars(&self) -> Vec<Scar> {
+        self.scars.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+    /// A scar on its land (ADR 0351): every height made from now on has it; the heights, plant feet and water
+    /// levels made before are dropped, so whatever is built again is built on it.
+    pub fn add_scar(&self, s: Scar) {
+        self.scars.write().unwrap_or_else(|e| e.into_inner()).push(s);
+        self.tiles.map.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        if let Some(b) = &self.baked {
+            b.spots.lock().unwrap_or_else(|e| e.into_inner()).clear();
+            b.levels.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        }
+    }
+    /// What the scars add to the ground at unit direction `d`, m.
+    pub fn scar_offset(&self, d: DVec3) -> f64 {
+        let s = self.scars.read().unwrap_or_else(|e| e.into_inner());
+        s.iter().map(|c| c.offset(self.radius * d.dot(c.dir).clamp(-1.0, 1.0).acos())).sum()
+    }
+    /// Surface radius `h` at unit direction `d` with the scars on it, kept within the heights generation's
+    /// early-outs know (`AMP` over and under the radius: a bowl no deeper).
+    pub(super) fn scarred(&self, h: f64, d: DVec3) -> f64 {
+        if self.scars.read().unwrap_or_else(|e| e.into_inner()).is_empty() {
+            return h;
+        }
+        (h + self.scar_offset(d)).clamp(self.radius - AMP + 8.0, self.radius + AMP - 8.0 - TALLEST as f64)
+    }
     /// `height_at` without the lakes' sills.
     fn height_raw(&self, face: usize, i: f64, j: f64, d: DVec3, level: u8) -> f64 {
+        // (the noise land's `height` has its scars)
+        if self.baked.is_none() {
+            return self.height(d);
+        }
+        let h = self.height_unscarred(face, i, j, d, level);
+        self.scarred(h, d)
+    }
+    fn height_unscarred(&self, face: usize, i: f64, j: f64, d: DVec3, level: u8) -> f64 {
         let Some(b) = &self.baked else { return self.height(d) };
         let s = b.map.m as f64 / self.n as f64;
         let k = (level as i32 - (1.0 / s).log2().round() as i32).max(0) as usize;
