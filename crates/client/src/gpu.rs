@@ -221,7 +221,7 @@ pub(crate) fn others_lamps(world: &World, others: &[engine::net::Player], me: u3
             let up = (pos - world.bodies.get(body)?.centre).normalize_or(DVec3::Z);
             let fwd = DVec3::from_array(o.fwd.map(f64::from));
             let fwd = (fwd - up * fwd.dot(up)).normalize_or(up.any_orthonormal_vector());
-            // the hand's light, else the offhand's (ADR 0320)
+            // the hand's light, else the offhand's (ADR 0321)
             [o.hand, o.off].into_iter().find_map(|m| held_lamp(world, engine::blocks::BLOCKS.get(m), body as u8, pos + up * 1.5, fwd, up)).map(|l| (o.id, l))
         })
         .collect()
@@ -313,7 +313,7 @@ mod lamp_tests {
         let torch = b.id("torch");
         let got = others_lamps(&w, &[p(1, torch), p(2, torch), p(3, 0), p(4, b.id("dirt"))], 1);
         assert_eq!(got.len(), 1, "player 2's only: {got:?}");
-        // (a torch in the offhand beside a dark hand lights too, ADR 0320)
+        // (a torch in the offhand beside a dark hand lights too, ADR 0321)
         let off = engine::net::Player { off: torch, ..p(5, b.id("dirt")) };
         assert_eq!(others_lamps(&w, &[off], 1).len(), 1, "the offhand's torch");
         let (id, (body, at, light)) = got[0];

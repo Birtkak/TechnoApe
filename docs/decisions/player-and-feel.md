@@ -934,7 +934,7 @@ Open: a glass lens in its recipe once glass can be made; far land is as coarse a
 
 ## The offhand
 
-### The offhand: a second held slot, F to swap, drawn in the left hand [0320, 2026-12-01]
+### The offhand: a second held slot, F to swap, drawn in the left hand [0321, 2026-12-01]
 - The developer's call (bugs/2026-11-30_18-41-54): "add a offhand feature like mc".
 - `items::OFFHAND`, a slot after the clothes (`SLOTS` one more, on disk and on the wire); it takes any item. A save
   of before (its slots ending at the clothes) loads with it empty. `count` and `take` reach it after the ape's own

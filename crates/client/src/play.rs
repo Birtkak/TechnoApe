@@ -445,7 +445,7 @@ pub(crate) fn grows(m: u16) -> bool {
     BLOCKS.get(m).is_some_and(|d| d.solid && d.model.is_none())
 }
 
-/// The move F makes (ADR 0320): the stack in hand `k` to the offhand (a swap when it holds another), or with the
+/// The move F makes (ADR 0321): the stack in hand `k` to the offhand (a swap when it holds another), or with the
 /// hand empty the offhand's back into it. None: both empty.
 pub(crate) fn offhand_swap(k: usize, inv: &[engine::items::Slot]) -> Option<(usize, usize, u16)> {
     let off = engine::items::OFFHAND;
@@ -794,7 +794,9 @@ impl App {
             // too: else it fell through to being put down as a pile (bugs/2026-11-29_15-13-57)
             "R" if self.bucket_in_hand().is_some() => {
                 if let Some((_, before)) = self.aim {
-                    let fill = self.bucket_in_hand() == Some(true);
+                    // a part full one aimed at a fluid takes more of it (a bucket holds a block, 1000 mB; bugs/2026-11-30_18-39-32)
+                    let part = self.inv.get(self.slot).copied().flatten().is_some_and(|s| (s.payload as i64) < engine::liquid::U);
+                    let fill = self.bucket_in_hand() == Some(true) || part && self.world.water.kind_in(&self.world.ground(), World::col(before), before.pos.z).is_some();
                     self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: before, fill });
                 }
             }
@@ -971,7 +973,7 @@ impl App {
                     self.swung(self.start.elapsed().as_secs_f64());
                 }
             }
-            // F swaps the hand's stack and the offhand's (ADR 0320)
+            // F swaps the hand's stack and the offhand's (ADR 0321)
             "offhand" if self.dead.is_none() && !self.spectator => {
                 if let Some((from, to, n)) = offhand_swap(self.slot, &self.inv) {
                     let ape = engine::items::Holder::Ape;
@@ -2082,7 +2084,7 @@ impl App {
     }
 
     /// The block in hotbar slot `k` (ADR 0074): what its stack holds, when that is a block one can place.
-    /// The block a place puts: the hand's, else the offhand's (a torch beside a tool, ADR 0320).
+    /// The block a place puts: the hand's, else the offhand's (a torch beside a tool, ADR 0321).
     pub(crate) fn place_block(&self) -> Option<u16> {
         self.slot_block(self.slot).or_else(|| self.slot_block(engine::items::OFFHAND))
     }
@@ -2586,7 +2588,7 @@ impl App {
         }
         let season = crate::gpu::season_here(&self.world, self.me.pos);
         // the hotbar's nine slots as they lie (ADR 0074), each drawn as the inventory draws it (ADR 0114)
-        // (and the offhand's after them, drawn apart at its left, ADR 0320)
+        // (and the offhand's after them, drawn apart at its left, ADR 0321)
         let slots: Vec<Option<hud::Slot>> = (0..engine::items::HOTBAR)
             .chain([engine::items::OFFHAND])
             .map(|k| self.inv.get(k).copied().flatten().map(|s| hud::Slot { count: (!self.creative).then_some(s.n as u32), wear: wear(s) }))
@@ -2799,7 +2801,7 @@ impl App {
                 let pt = crate::gpu::painting(d);
                 if !self.models.has(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), x, y, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
             }
-            // the offhand's block, its mirror at the lower left, still (ADR 0320)
+            // the offhand's block, its mirror at the lower left, still (ADR 0321)
             if let (Some(d), false) = (self.slot_block(engine::items::OFFHAND).and_then(|m| BLOCKS.get(m)), self.hammer || self.f3 || self.spectator || self.third() || lw < 1100.0) {
                 let pace = if self.me.on_ground { (self.me.vel.length() / 4.0).min(1.0) as f32 } else { 0.0 };
                 let [bx, by] = BOB.at(self.walked).map(|v| v * pace);

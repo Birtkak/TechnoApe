@@ -1284,7 +1284,7 @@ pub fn layer(w: f32, h: f32, slots: &[Option<Slot>], selected: usize, creative: 
             }
         }
     }
-    // the offhand (ADR 0320; `slots`' tenth, `look`'s k 9): its own pane left of the bar, only while it holds something
+    // the offhand (ADR 0321; `slots`' tenth, `look`'s k 9): its own pane left of the bar, only while it holds something
     if let Some(Some(sl)) = slots.get(9) {
         let x = x0 - pad - 14.0 - pad - size;
         glass(&mut p, x - pad, y0 - pad, size + 2.0 * pad, size + 2.0 * pad);

@@ -225,7 +225,7 @@ pub struct Hand<'a> {
     pub swing: f32,
     /// lifted to the mouth, eating (0 not, 1 there; `play::mouth`)
     pub mouth: f32,
-    /// the offhand's item (ADR 0320): drawn in the left hand, still, when it has a model
+    /// the offhand's item (ADR 0321): drawn in the left hand, still, when it has a model
     pub off: Option<&'a str>,
 }
 
@@ -407,7 +407,7 @@ pub struct Figure {
     pub swing: f32,
     pub lean: f32,
     pub item: Option<String>,
-    /// The item in its offhand, in its left hand (ADR 0320).
+    /// The item in its offhand, in its left hand (ADR 0321).
     pub off: Option<String>,
     /// How hurt it is (`net::hurt_share`) and the seconds since that last rose (ADR 0229).
     pub hurt: u8,
@@ -1195,7 +1195,7 @@ impl Models {
                 hurt.extend(wounds_on(&l.model, whole, &pose, g.id, g.hurt).into_iter().map(|w| (w, g.body as u32, g.pass)));
             }
             // what it holds, when a model has its name: in its right hand, standing in the fist, turned with the arm
-            // (and the offhand's in its left, ADR 0320)
+            // (and the offhand's in its left, ADR 0321)
             let held_by = [(g.item.as_deref(), hand_part(&l.model)), (g.off.as_deref(), left_hand_part(&l.model))].into_iter().filter_map(|(n, a)| n.and_then(|n| drawn(&self.list, n)).zip(a));
             for (side, (i, a)) in held_by.enumerate() {
                 let mut pose = l.model.pose(clip.map(|c| l.model.clips[c].name.as_str()), gt as f32);
@@ -1324,7 +1324,7 @@ impl Models {
                 }
             }
         }
-        // the offhand's item (ADR 0320): the hand's place mirrored to the left, still (no swing), only one with a model
+        // the offhand's item (ADR 0321): the hand's place mirrored to the left, still (no swing), only one with a model
         if let Some((n, m)) = hand.and_then(|h| h.off).and_then(|n| Some((n, drawn(&self.list, n)?))) {
             let (_, fwd, up) = eye;
             let right = fwd.cross(up).normalize();

@@ -275,7 +275,7 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
             l.rows = [mx, ct + HEAD, wide, most * step - GAP];
             (hx, hot_y) = (mx, l.rows[1] + l.rows[3] + 20.0 + HEAD);
             l.spots.push((Holder::Ape, items::WORN as u16, [x0, hot_y, SIZE, SIZE]));
-            // the offhand (ADR 0320): right of the hotbar, under the crafting grid's column
+            // the offhand (ADR 0321): right of the hotbar, under the crafting grid's column
             l.spots.push((Holder::Ape, items::OFFHAND as u16, [mx + wide + SEP, hot_y, SIZE, SIZE]));
             // the clothes (ADR 0298): a 2 x 2 under the ape, head and chest over legs and feet
             for k in 0..items::WEAR.len() {
@@ -633,7 +633,7 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             assert_eq!(has(&|s| matches!(s.0, Holder::Furnace(_))), furnace, "{at}: a furnace's slots");
             assert_eq!(l.ape[2] > 0.0, screen == Screen::Inventory, "{at}: the ape");
             let clothes: Vec<[f32; 4]> = l.spots.iter().filter(|s| s.0 == Holder::Ape && (items::WEAR_AT..items::OFFHAND).contains(&(s.1 as usize))).map(|s| s.2).collect();
-            assert_eq!(has(&|s| (s.0, s.1 as usize) == (Holder::Ape, items::OFFHAND)), screen == Screen::Inventory, "{at}: the offhand (ADR 0320)");
+            assert_eq!(has(&|s| (s.0, s.1 as usize) == (Holder::Ape, items::OFFHAND)), screen == Screen::Inventory, "{at}: the offhand (ADR 0321)");
             assert_eq!(clothes.len(), if screen == Screen::Inventory { items::WEAR.len() } else { 0 }, "{at}: the clothes slots");
             if let Some(&(_, _, wb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)).filter(|_| screen == Screen::Inventory) {
                 // under the ape, over the pack slot's heading (18 px over it), inside the ape's column
@@ -2761,6 +2761,10 @@ fn tip(h: Holder, s: Stack) -> Option<String> {
     if let Some(d) = ITEMS.get(s.item).filter(|d| d.pack > 0) {
         return Some(format!("Worn: +{} slots", d.pack));
     }
+    // a full bucket's fluid in millibuckets, a block 1000 (bugs/2026-11-30_18-39-32)
+    if ITEMS.get(s.item).is_some_and(|d| d.full.is_some()) {
+        return Some(format!("Holds {} / 1000 mB", (s.payload as i64 * 1000 + engine::liquid::U / 2) / engine::liquid::U));
+    }
     let stack = ITEMS.stack(s.item);
     match h {
         _ if stack <= 1 => None,
@@ -2853,6 +2857,9 @@ fn a_tooltip_says_a_tools_uses_and_what_a_pack_opens() {
     assert_eq!(tip(Holder::Ape, Stack::new(pack, 1)).as_deref(), Some("Worn: +27 slots"));
     assert_eq!(tip(Holder::Ape, Stack::new(granite, 12)), Some(format!("Stack: 12 / {}", ITEMS.stack(granite))));
     assert_eq!(tip(Holder::Grid, Stack::new(granite, 64)), Some(format!("Stacks to {}", ITEMS.stack(granite))));
+    // a full bucket says how much it holds: a block is 1000 mB (bugs/2026-11-30_18-39-32)
+    let water = ITEMS.named("water bucket").unwrap();
+    assert_eq!(tip(Holder::Ape, Stack { payload: (engine::liquid::U / 4) as u64, ..Stack::new(water, 1) }).as_deref(), Some("Holds 250 / 1000 mB"));
     // the item list's and the recipe window's (JEI's) say a tool's uses too (bugs/2026-11-30_20-19-30), and no stack
     assert_eq!(tip(Holder::Ground, Stack::new(axe, 1)).as_deref(), Some("Lasts 40 uses"));
     assert_eq!(tip(Holder::Ground, Stack::new(granite, 1)), None);

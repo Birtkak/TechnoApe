@@ -33,7 +33,7 @@ pub const CRAFT: usize = 9;
 /// slot takes only an item whose `wear` names its part.
 pub const WEAR_AT: usize = CRAFT_AT + CRAFT;
 pub const WEAR: [&str; 4] = ["head", "chest", "legs", "feet"];
-/// The offhand (bugs/2026-11-30_18-41-54, ADR 0320): the second thing held, in the left hand, after the clothes;
+/// The offhand (bugs/2026-11-30_18-41-54, ADR 0321): the second thing held, in the left hand, after the clothes;
 /// it takes any item.
 pub const OFFHAND: usize = WEAR_AT + WEAR.len();
 /// Every slot a player has.
@@ -542,7 +542,7 @@ pub fn take(slots: &mut [Slot], item: u16, n: u32) -> bool {
         return false;
     }
     let mut left = n;
-    // (the ape's own slots, then the offhand: ADR 0320)
+    // (the ape's own slots, then the offhand: ADR 0321)
     let off = slots.len() > OFFHAND;
     let (own, rest) = slots.split_at_mut(APE_SLOTS.min(slots.len()));
     for s in own.iter_mut().chain(rest.get_mut(OFFHAND - APE_SLOTS).filter(|_| off)) {
@@ -757,7 +757,7 @@ pub fn tip_line(line: &str) -> ([f32; 3], &str) {
 
 #[cfg(test)]
 mod tests {
-    /// The offhand's stack counts and is paid from, after the ape's own slots (a torch placed from it, ADR 0320).
+    /// The offhand's stack counts and is paid from, after the ape's own slots (a torch placed from it, ADR 0321).
     #[test]
     fn the_offhand_counts_and_pays() {
         let torch = ITEMS.named("torch").unwrap();
