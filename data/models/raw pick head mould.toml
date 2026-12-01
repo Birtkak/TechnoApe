@@ -1,0 +1,14 @@
+# A draft raw pick head mould (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a slab of wet clay pressed to a pick head, not yet fired); made by tools/paint_clutter.py.
+colours = ["clay"]
+item = 0.5
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 0.0, 10.0]
+size = [16, 4, 12]
+uv = [0, 0]

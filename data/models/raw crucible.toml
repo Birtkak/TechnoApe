@@ -1,0 +1,120 @@
+# A draft raw crucible (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a round pot of wet clay, not yet fired); made by tools/paint_clutter.py.
+colours = ["clay"]
+item = 0.5
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 0.0, 8.0]
+size = [16, 3, 16]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [7.0, 0.25, 11.0]
+size = [18, 3, 10]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [7.0, 0.5, 11.0]
+size = [18, 3, 10]
+turn = [0.0, 90.0, 0.0]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [5.5, 3.0, 5.5]
+size = [21, 5, 21]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [4.5, 3.25, 8.5]
+size = [23, 5, 15]
+uv = [0, 26]
+
+[[part.boxes]]
+at = [4.5, 3.5, 8.5]
+size = [23, 5, 15]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 26]
+
+[[part.boxes]]
+at = [4.0, 8.0, 4.0]
+size = [24, 6, 24]
+uv = [76, 26]
+
+[[part.boxes]]
+at = [3.0, 8.25, 7.0]
+size = [26, 6, 18]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [3.0, 8.5, 7.0]
+size = [26, 6, 18]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [6.0, 14.0, 6.0]
+size = [20, 4, 20]
+uv = [88, 56]
+
+[[part.boxes]]
+at = [5.0, 14.25, 9.0]
+size = [22, 4, 14]
+uv = [168, 56]
+
+[[part.boxes]]
+at = [5.0, 14.5, 9.0]
+size = [22, 4, 14]
+turn = [0.0, 90.0, 0.0]
+uv = [168, 56]
+
+[[part.boxes]]
+at = [7.5, 18.0, 7.5]
+size = [17, 2, 17]
+uv = [0, 80]
+
+[[part.boxes]]
+at = [6.5, 18.25, 10.5]
+size = [19, 2, 11]
+uv = [68, 80]
+
+[[part.boxes]]
+at = [6.5, 18.5, 10.5]
+size = [19, 2, 11]
+turn = [0.0, 90.0, 0.0]
+uv = [68, 80]
+
+[[part.boxes]]
+at = [6.0, 20.0, 6.0]
+size = [20, 2, 20]
+uv = [128, 80]
+
+[[part.boxes]]
+at = [5.0, 20.25, 9.0]
+size = [22, 2, 14]
+uv = [0, 102]
+
+[[part.boxes]]
+at = [5.0, 20.5, 9.0]
+size = [22, 2, 14]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 102]
+
+[[part.boxes]]
+at = [1.5, 10.0, 14.0]
+size = [2, 3, 4]
+uv = [72, 102]
+
+[[part.boxes]]
+at = [28.5, 10.0, 14.0]
+size = [2, 3, 4]
+uv = [84, 102]
+
+[[part.boxes]]
+at = [14.0, 20.5, 3.75]
+size = [4, 2, 2]
+uv = [96, 102]

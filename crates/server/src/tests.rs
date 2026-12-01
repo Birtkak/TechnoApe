@@ -4697,8 +4697,8 @@ fn a_block_that_does_not_exist_is_refused_not_indexed() {
     }
 }
 
-/// The crucible's tests (ADR 0141): `n` survival players on land beside a crucible two cells off
-/// (within `BENCH_REACH`), and its cell.
+/// The crucible's tests (ADR 0141): `n` survival players on land beside a campfire two cells off
+/// (within `BENCH_REACH`) with a crucible in it (ADR 0324), and its cell.
 fn at_crucible(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>, Block, DVec3) {
     let (mut s, links) = server_with(n);
     let (pole, under) = on_land(&s);
@@ -4706,7 +4706,11 @@ fn at_crucible(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>, Block, DVec3
         l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     }
     let at = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
-    s.world.set_block(at, BLOCKS.id("crucible"));
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    let mut f = engine::furnace::Furnace::default();
+    f.slots[engine::furnace::CRUCIBLE] = Some(Stack::new(ITEMS.named("crucible").unwrap(), 1));
+    s.furnaces.insert(key(at), f);
+    *s.item_made.entry(ITEMS.named("crucible").unwrap()).or_default() += 1;
     s.tick();
     (s, links, at, pole)
 }
@@ -4908,27 +4912,21 @@ fn a_crucible_melts_gravel_and_casts_a_head_with_the_ledger_exact() {
     wait(&mut s, 5.0);
     let heats: Vec<f32> = drain(l).iter().filter_map(|m| if let ToClient::Furnace { at: b, f } = m { (*b == at).then_some(f.heat) } else { None }).collect();
     assert!(heats.len() > 50 && heats.windows(2).all(|w| w[1] > w[0]) && heats[0] < 1085.0, "{heats:?}");
-    // two ingots by 10.7 + 2 x 8 s, the next log not lit
-    wait(&mut s, 22.0);
+    // two ingots by 17.8 + 2 x 8 s (a campfire heats 60 C a second, ADR 0324), the next log not yet lit
+    wait(&mut s, 30.0);
     let f = furnace_of(&s, at);
     assert_eq!((f.slots[IN], f.slots[OUT], f.slots[FUEL]), (None, Some(Stack::new(id("copper ingot"), 2)), Some(Stack::new(id("oak log"), 1))), "{f:?}");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
-    // the ingots back into the input, a mould, the pick head chosen: one head, the mould kept
+    // the ingots back into the input, the pick head's mould (ADR 0323: the mould is the shape): one head, the mould kept
     l.send(ToServer::Items { seq: 1, from: (Holder::Furnace(at), OUT as u16), to: (Holder::Furnace(at), IN as u16), n: 2 });
     s.tick();
-    l.send(ToServer::Chat("/give clay 2".into()));
+    l.send(ToServer::Chat("/give pick_head_mould 1".into()));
     s.tick();
-    let clay = (0..9).find(|&k| s.clients[0].slots[k].is_some_and(|t| t.item == id("clay"))).unwrap();
-    shift(&mut s, l, clay, items::CRAFT_AT, 1);
-    shift(&mut s, l, clay, items::CRAFT_AT + 1, 1);
-    l.send(ToServer::Craft { recipe: "clay mould".into(), n: 1 });
-    s.tick();
-    let m = (0..9).find(|&k| s.clients[0].slots[k].is_some_and(|t| t.item == id("clay mould"))).unwrap();
+    let m = (0..9).find(|&k| s.clients[0].slots[k].is_some_and(|t| t.item == id("pick head mould"))).unwrap();
     l.send(ToServer::Items { seq: 1, from: (Holder::Ape, m as u16), to: (Holder::Furnace(at), MOULD as u16), n: 1 });
-    l.send(ToServer::Choose { at, cast: Some("cast pick head".into()) });
     wait(&mut s, 6.0);
     let f = furnace_of(&s, at);
-    assert_eq!((f.slots[IN], f.slots[OUT], f.slots[MOULD]), (None, Some(Stack::new(id("copper pick head"), 1)), Some(Stack::new(id("clay mould"), 1))), "{f:?}");
+    assert_eq!((f.slots[IN], f.slots[OUT], f.slots[MOULD]), (None, Some(Stack::new(id("copper pick head"), 1)), Some(Stack::new(id("pick head mould"), 1))), "{f:?}");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
     // the head taken out; nothing put into the output; the fire out and the heat back at the air's in time
     l.send(ToServer::Items { seq: 1, from: (Holder::Furnace(at), OUT as u16), to: (Holder::Ape, 8), n: 1 });
@@ -4946,9 +4944,9 @@ fn a_crucible_melts_gravel_and_casts_a_head_with_the_ledger_exact() {
 }
 
 /// Draft ADR tin-and-bronze: over the wire, copper ingots into the second input and tin into the first melt
-/// into bronze; a cast chosen by copper's row name casts a bronze head from it. The ledger is exact throughout.
+/// into bronze; the pick head's mould casts a bronze head from it (ADR 0323). The ledger is exact throughout.
 #[test]
-fn a_crucible_alloys_bronze_from_both_inputs_and_casts_it_by_shape() {
+fn a_crucible_alloys_bronze_from_both_inputs_and_casts_it_by_its_mould() {
     use engine::furnace::{FUEL, IN, IN2, MOULD, OUT};
     let (mut s, links, at, _) = at_crucible(1);
     let l = &links[0];
@@ -4968,12 +4966,11 @@ fn a_crucible_alloys_bronze_from_both_inputs_and_casts_it_by_shape() {
     // the window told the second input as it changed
     assert!(drain(l).iter().any(|m| matches!(m, ToClient::Furnace { f, .. } if f.slots[IN2] == Some(Stack::new(id("copper ingot"), 3)))));
     l.send(ToServer::Items { seq: 1, from: (Holder::Furnace(at), OUT as u16), to: (Holder::Furnace(at), IN as u16), n: 4 });
-    feed(&mut s, l, 0, at, "clay mould", 1, MOULD as u16);
+    feed(&mut s, l, 0, at, "pick head mould", 1, MOULD as u16);
     feed(&mut s, l, 0, at, "oak log", 1, FUEL as u16);
-    l.send(ToServer::Choose { at, cast: Some("cast pick head".into()) });
     wait(&mut s, 30.0);
     let f = furnace_of(&s, at);
-    assert_eq!((f.slots[IN], f.slots[OUT]), (None, Some(Stack::new(id("bronze pick head"), 2))), "{f:?}");
+    assert_eq!((f.slots[IN], f.slots[OUT]), (Some(Stack::new(id("bronze ingot"), 2)), Some(Stack::new(id("bronze pick head"), 1))), "{f:?}");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
@@ -4994,11 +4991,12 @@ fn two_hundred_crucibles_cost() {
     let bare = time(&mut s);
     for k in 0..200 {
         let b = Block { pos: at.pos + glam::IVec3::new(k % 20, 0, 3 + k / 20), ..at };
-        s.world.set_block(b, BLOCKS.id("crucible"));
+        s.world.set_block(b, BLOCKS.id("campfire"));
         let mut f = engine::furnace::Furnace::default();
+        f.slots[engine::furnace::CRUCIBLE] = Some(Stack::new(ITEMS.named("crucible").unwrap(), 1));
         f.slots[IN] = Some(Stack::new(ITEMS.named("copper gravel").unwrap(), 64));
         f.slots[FUEL] = Some(Stack::new(ITEMS.named("oak log").unwrap(), 64));
-        f.kindle(engine::recipes::RECIPES.furnace(BLOCKS.id("crucible")).unwrap(), &engine::recipes::RECIPES, &mut Vec::new());
+        f.kindle(engine::recipes::RECIPES.furnace(BLOCKS.id("campfire")).unwrap(), &engine::recipes::RECIPES, &mut Vec::new());
         s.furnaces.insert(key(b), f);
     }
     s.tick();
@@ -5030,17 +5028,21 @@ fn two_players_work_one_crucible() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
-/// A crucible dug with all five slots full drops everything it held and itself; nothing is lost, the ledger exact.
+/// A campfire with a crucible (ADR 0324) dug with all six slots full drops everything it held and itself; nothing is
+/// lost, the ledger exact.
 #[test]
 fn a_crucible_dug_full_drops_all_it_held() {
     let (mut s, links, at, _) = at_crucible(1);
     let l = &links[0];
     let id = |n: &str| ITEMS.named(n).unwrap();
     // (flint and tin in: nothing to work, so no log burns while it is dug)
-    let held: [(&str, u16); 5] = [("flint", 3), ("oak log", 2), ("clay mould", 1), ("copper ingot", 4), ("tin ingot", 2)];
+    let held: [(&str, u16); 6] = [("flint", 3), ("oak log", 2), ("pick head mould", 1), ("copper ingot", 4), ("tin ingot", 2), ("crucible", 1)];
     let mut f = engine::furnace::Furnace::default();
     for (k, (n, c)) in held.iter().enumerate() {
         f.slots[k] = Some(Stack::new(id(n), *c));
+    }
+    // (the crucible at_crucible put in is booked already)
+    for (n, c) in &held[..5] {
         *s.item_made.entry(id(n)).or_default() += *c as i64;
     }
     s.furnaces.insert(key(at), f);
@@ -5061,7 +5063,7 @@ fn a_crucible_dug_full_drops_all_it_held() {
         }
         m.into_iter().collect()
     };
-    for (n, c) in held.iter().chain(&[("crucible", 1)]) {
+    for (n, c) in held.iter().chain(&[("campfire", 1)]) {
         assert!(all.contains(&(id(n), *c as u32)), "{n} x {c}: {all:?}");
     }
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
@@ -5074,7 +5076,7 @@ fn a_save_mid_melt_carries_on() {
     feed(&mut s, &links[0], 0, at, "copper nugget", 8, 0);
     feed(&mut s, &links[0], 0, at, "pine log", 1, 1);
     light(&mut s, &links[0], 0, at, true);
-    wait(&mut s, 14.0);
+    wait(&mut s, 22.0);
     let f = furnace_of(&s, at);
     assert!(f.burning() && f.heat >= 1085.0 && f.work > 0.0 && f.slots[3].is_none(), "{f:?}");
     let mut back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
@@ -5112,7 +5114,7 @@ fn a_far_or_made_up_crucible_is_refused() {
     l.send(ToServer::Move { pos: away.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
     tries(&mut s, at);
-    assert!(s.furnaces.is_empty() && s.clients[0].furnace.is_none() && s.clients[0].slots == near);
+    assert!(s.furnaces.len() == 1 && furnace_of(&s, at).slots[..engine::furnace::CRUCIBLE].iter().all(Option::is_none) && s.clients[0].furnace.is_none() && s.clients[0].slots == near);
     // a cast that is no cast is refused at the crucible too
     l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     l.send(ToServer::Choose { at, cast: Some("copper from gravel".into()) });
@@ -6707,17 +6709,16 @@ fn melting_casting_crafting_and_eating_keep_the_matter() {
     s.tick();
     feed(&mut s, l, 0, at, "copper gravel", 2, IN as u16);
     feed(&mut s, l, 0, at, "oak log", 2, FUEL as u16);
-    feed(&mut s, l, 0, at, "clay mould", 1, MOULD as u16);
+    feed(&mut s, l, 0, at, "knife blade mould", 1, MOULD as u16);
     light(&mut s, l, 0, at, true);
     let kept = |s: &Server, m: f64, why: &str| assert!((s.matter() - m).abs() < 1e-6 * m, "{why}: {} kg, was {m} kg ({:?})", s.matter(), s.matter_out);
     let m = s.matter();
-    wait(&mut s, 20.0);
+    wait(&mut s, 28.0);
     assert_eq!(furnace_of(&s, at).slots[OUT], Some(Stack::new(id("copper ingot"), 1)), "{:?}", furnace_of(&s, at));
     assert!(s.matter_out.get("fire").is_some_and(|x| *x > 0.0), "the gravel's slag and the log's ash left: {:?}", s.matter_out);
     kept(&s, m, "melted");
     // the ingot cast into a knife blade, the blade hafted on a stick at the grid
     l.send(ToServer::Items { seq: 1, from: (Holder::Furnace(at), OUT as u16), to: (Holder::Furnace(at), IN as u16), n: 1 });
-    l.send(ToServer::Choose { at, cast: Some("cast knife blade".into()) });
     wait(&mut s, 30.0);
     kept(&s, m, "cast");
     l.send(ToServer::Chat("/give stick 1".into()));
