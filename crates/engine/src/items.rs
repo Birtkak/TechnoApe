@@ -115,6 +115,10 @@ struct Row {
     /// What one weighs, kg (lane C's matter, `recipes::mass`); left out: what its grid recipe or cast takes.
     #[serde(default)]
     mass: f64,
+    /// What it is made of weighs this, kg/m3: whether it floats on a liquid (`recipes::density_of`); left out: its
+    /// `look` block's.
+    #[serde(default)]
+    density: f64,
     /// A crop's seed (simple farming, ADR 0285): its blocks, the seasons it grows in, the air it lives in.
     crop: Option<CropRow>,
     /// Clothes (ADR 0298): the part of the body it is worn on (one of `WEAR`), and how many degrees C it lowers
@@ -255,6 +259,8 @@ pub struct Def {
     pub tip: Vec<String>,
     /// Its row's mass, kg; 0: its recipe's (`recipes::mass` is what it weighs).
     pub mass: f64,
+    /// Its row's density, kg/m3; 0: its look block's (`recipes::density_of`).
+    pub density: f64,
     /// Planted on farmland it grows (simple farming, ADR 0285).
     pub crop: Option<Crop>,
     /// Clothes (ADR 0298): its part of the body (an index of `WEAR`), and the degrees it lowers the band's cold end.
@@ -337,6 +343,9 @@ impl Items {
                 }
                 _ => return Err(format!("item '{}': a tool names both its kind and its head", r.name)),
             };
+            if !(r.density >= 0.0 && r.density < 30_000.0) {
+                return Err(format!("item '{}': a density is kg/m3, 0 (its look's) to 30,000", r.name));
+            }
             if r.feeds > crate::vitals::MAX {
                 return Err(format!("item '{}': feeds 0 to {} hunger points", r.name, crate::vitals::MAX));
             }
@@ -361,7 +370,7 @@ impl Items {
             if wear.is_some() != (r.warmth > 0.0) || !(0.0..=20.0).contains(&r.warmth) || (wear.is_some() && r.stack != 1) {
                 return Err(format!("item '{}': clothes name their part and a warmth of 0 to 20 C and stack by one; nothing else keeps warm", r.name));
             }
-            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, crop, wear, warmth: r.warmth });
+            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, density: r.density, crop, wear, warmth: r.warmth });
         }
         for m in &f.material {
             if !(m.speed > 1.0 && m.speed <= 20.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {

@@ -477,3 +477,27 @@ fn a_fire_in_the_open_keeps_the_near_gas_small() {
     eprintln!("the near gas held at most {most} cells over three minutes of an open fire");
     assert!(most < engine::gas::MAX_CELLS / 3, "{most} cells");
 }
+
+/// A stack dropped over water floats or sinks by its density against the water's: a log lies on the surface of a
+/// 5 m pool, an iron ingot on its floor, wherever they are let go.
+#[test]
+fn a_log_floats_on_a_pool_and_iron_sinks() {
+    let (mut s, _links, at, _) = at_crucible(1);
+    let cell = |dz: i32| Block { pos: at.pos + IVec3::new(0, 0, dz), ..at };
+    for dz in -5..=2 {
+        s.world.set_block(cell(dz), AIR);
+    }
+    s.world.regap(cell(0));
+    {
+        let engine::world::World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        assert!(water.pour(&g, World::col(cell(0)), cell(-5).pos.z, 5 * U));
+    }
+    let (log, iron) = (BLOCKS.id("log"), engine::items::ITEMS.named("iron ingot").unwrap());
+    let floats = s.lay(cell(2), vec![Stack::new(log, 1)], (0, 0));
+    let sinks = s.lay(cell(2), vec![Stack::new(iron, 1)], (0, 0));
+    assert_eq!(floats, vec![cell(0)], "the log on the surface (the water fills -5..-1)");
+    assert_eq!(sinks, vec![cell(-5)], "the iron on the floor");
+    assert_eq!(s.lay(cell(-4), vec![Stack::new(log, 1)], (0, 0)), vec![cell(0)], "let go under water, it comes up");
+    assert_eq!(s.lay(cell(-1), vec![Stack::new(iron, 1)], (0, 0)), vec![cell(-5)]);
+}

@@ -527,12 +527,31 @@ impl Server {
         // a fall of at most FALL layers: a throw or a death in space leaves its pile floating there, not a walk
         // down tens of thousands of layers on the tick thread
         let lowest = (at.pos.z - FALL).max(floor);
-        while at.pos.z > lowest && !solid(&self.world, Block { pos: at.pos - glam::IVec3::Z, ..at }) {
-            at.pos.z -= 1;
-        }
+        // each stack sinks through liquids lighter than it and lies on the first denser one (a log on a pool, iron on
+        // its floor). shortcut: it lies in the cell over the liquid's top cell, drawn at that cell's floor, so over a
+        // partly full cell it hangs as high as the cell is empty; a pile does not rise when water comes in later.
+        let fluids = engine::fluids::FLUIDS.now();
+        let g = self.world.ground();
+        let holds = |b: Block| self.world.water.kind_at(&g, World::col(b), b.pos.z as f64 + 0.5).map(|k| fluids.get(k).density as f64);
+        let rest = |dens: f64| {
+            let mut c = at;
+            // let go under a denser liquid, it comes up to its top
+            while c.pos.z + 1 < layers && holds(c).is_some_and(|d| d > dens) && !solid(&self.world, Block { pos: c.pos + glam::IVec3::Z, ..c }) {
+                c.pos.z += 1;
+            }
+            while c.pos.z > lowest {
+                let below = Block { pos: c.pos - glam::IVec3::Z, ..c };
+                if solid(&self.world, below) || holds(c).is_none() && holds(below).is_some_and(|d| d > dens) {
+                    break;
+                }
+                c = below;
+            }
+            c
+        };
+        let starts: Vec<Block> = stacks.iter().map(|st| rest(engine::recipes::density_of(st.item))).collect();
         let mut into = Vec::new();
-        for st in stacks {
-            let (mut c, mut left) = (at, st);
+        for (st, c) in stacks.into_iter().zip(starts) {
+            let (mut c, mut left) = (c, st);
             // shortcut: a column full of piles to the top of the world would lose the rest; nothing nears that
             while left.n > 0 && c.pos.z < layers {
                 if !solid(&self.world, c) {

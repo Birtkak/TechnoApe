@@ -172,6 +172,17 @@ fn density(d: &crate::blocks::Def) -> f64 {
     }
 }
 
+/// What item `id` is made of weighs, kg/m3: a block's its cell's (`density`), an item's its row's or else its look
+/// block's. What a stack floats on (`Server::lay`): a liquid denser than it.
+pub fn density_of(id: u16) -> f64 {
+    let item = crate::items::ITEMS.get(id).filter(|d| d.id >= crate::items::ITEM_BASE);
+    match item {
+        Some(d) if d.density > 0.0 => d.density,
+        Some(d) => crate::blocks::BLOCKS.get(d.look).map_or(2600.0, density),
+        None => crate::blocks::BLOCKS.get(id).map_or(2600.0, density),
+    }
+}
+
 /// Every item's mass (lane C): a block's its cell's (unless a recipe makes it), an item's its row's; a grid recipe's or a cast's output weighs
 /// what it takes (a kept tool not), a full bucket its bucket (the fluid is in the water's ledger). So a grid or a
 /// cast keeps matter exactly; a melt and a worn tool may only lose it, never make it. A grid's output may name its

@@ -5,6 +5,7 @@
 # `stack`: how many make a full slot (1..64, 64 if left out). `pack`: slots it opens when worn (packs only).
 # `mass`: what one weighs, kg (ADR 0256); none on what a grid recipe or a cast makes, or a full bucket: they weigh
 # what made them. A block item is its whole cell (`recipes::mass`).
+# `density`: what it is made of weighs, kg/m3: it floats on a denser liquid; left out, its look block's.
 # `look`: the block whose colours it is drawn in, in a slot and lying in a pile, until items have pictures.
 # `tip`: the tooltip's lines under the name (a block's row in blocks.toml takes it too); a line `colour: text`
 # is drawn in that colour (grey, white, green, red, yellow, gold, blue, purple: engine::items::TIP_COLOURS),
@@ -135,6 +136,7 @@ feeds = 6
 # tools (docs/design/crafting.md).
 [[item]]
 name = "plant fibre"
+density = 500
 mass = 0.05
 look = "grass"
 
@@ -250,6 +252,7 @@ look = "galena"
 
 [[item]]
 name = "gold nugget"
+density = 19300
 mass = 0.05
 stack = 16
 look = "gold quartz"
@@ -273,6 +276,7 @@ prospect = 24
 
 [[item]]
 name = "copper ingot"
+density = 8960
 mass = 1.0
 look = "copper"
 
@@ -386,6 +390,7 @@ leaves = "stick"
 # shortcut: bronze's items are drawn in copper's colours until their models are painted.
 [[item]]
 name = "tin ingot"
+density = 7290
 mass = 1.0
 look = "cassiterite"
 
@@ -398,6 +403,7 @@ prospect = 32
 
 [[item]]
 name = "bronze ingot"
+density = 8800
 mass = 1.0
 look = "copper"
 
@@ -571,6 +577,7 @@ tip = ["Fired clay hollowed to a hoe head", "yellow: In a fire with a crucible, 
 # nest, by hand) catches the spark; it is also a fuel (data/recipes.toml), so it may lie in the fire's fuel slot.
 [[item]]
 name = "tinder"
+density = 300
 look = "grass"
 tip = ["A dry nest of fibre that catches a spark", "yellow: With a bow drill, lights a fire"]
 
@@ -594,6 +601,7 @@ tip = ["A bow, a spindle and a hearth board", "yellow: Use it on a fire with fue
 # hotter than coal, the bloomery's (data/recipes.toml).
 [[item]]
 name = "charcoal"
+density = 400
 mass = 0.5
 look = "coal"
 tip = ["Wood burnt without air", "yellow: Burns hot enough for a bloomery's iron"]
@@ -610,6 +618,7 @@ prospect = 40
 
 [[item]]
 name = "iron ingot"
+density = 7874
 mass = 1.0
 look = "hematite"
 
