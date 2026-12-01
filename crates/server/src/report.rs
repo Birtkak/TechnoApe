@@ -499,7 +499,7 @@ fn near_spawn(b: &engine::world::Body) -> String {
         }
         let tile = tiles.entry((i.div_euclid(CS), j.div_euclid(CS))).or_insert_with(|| b.tile(f, 0, i.div_euclid(CS), j.div_euclid(CS)));
         let Some((_, top, biome)) = engine::clutter::ground(b, tile, f, i, j) else { continue };
-        let Some(t) = engine::clutter::pick(b, seed, f, i, j, biome, top, 0, 1.0, &tile.trees) else { continue };
+        let Some(t) = engine::clutter::pick(b, seed, f, i, j, biome, top, 0, &tile.trees) else { continue };
         if let Some(k) = names.iter().position(|n| rows[t.row].name == *n) {
             found[k] = (found[k].0 + 1, found[k].1.min((i - si).abs().max((j - sj).abs())));
         }

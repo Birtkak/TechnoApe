@@ -7007,3 +7007,43 @@ ramp = "fish fin rich"
 name = "fish fin r8"
 rgb = "#c9a97d"
 ramp = "fish fin rich"
+
+[[colour]]
+name = "raw clay r1"
+rgb = "#25201d"
+ramp = "raw clay rich"
+
+[[colour]]
+name = "raw clay r2"
+rgb = "#362f29"
+ramp = "raw clay rich"
+
+[[colour]]
+name = "raw clay r3"
+rgb = "#4a4037"
+ramp = "raw clay rich"
+
+[[colour]]
+name = "raw clay r4"
+rgb = "#5f5346"
+ramp = "raw clay rich"
+
+[[colour]]
+name = "raw clay r5"
+rgb = "#736656"
+ramp = "raw clay rich"
+
+[[colour]]
+name = "raw clay r6"
+rgb = "#887a67"
+ramp = "raw clay rich"
+
+[[colour]]
+name = "raw clay r7"
+rgb = "#9a8f7c"
+ramp = "raw clay rich"
+
+[[colour]]
+name = "raw clay r8"
+rgb = "#aaa292"
+ramp = "raw clay rich"

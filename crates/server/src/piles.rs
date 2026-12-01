@@ -650,17 +650,23 @@ impl Server {
         let lies = |b: Block, th: &engine::clutter::Thing| engine::clutter::lies(&CLUTTER[th.row], self.taken.get(&key(b)).copied(), year);
         let Some(th) = engine::clutter::thing_at(&self.world, at, t, VEGETATION[VEGETATION.len() - 1], false, lies) else { return false };
         let row = &CLUTTER[th.row];
-        // what it gives, an item that exists, or nothing is taken or cut (a plant is never cut for nothing)
-        let Some((item, _)) = row.item() else { return false };
-        // (a wild crop gives 1 to 3, by the thing's own roll)
-        let n = row.count(th.h);
-        let mut slots = c.slots.clone();
-        if items::stacks(item, n as u32).any(|st| items::give(&mut slots, st) > 0) {
+        // what it gives, an item that exists, or nothing is taken or cut (a plant is never cut for nothing); a
+        // pick-up that gives nothing (fallen leaves) is only broken
+        if row.gives.is_some() {
+            let Some((item, _)) = row.item() else { return false };
+            // (a wild crop gives 1 to 3, by the thing's own roll)
+            let n = row.count(th.h);
+            let mut slots = c.slots.clone();
+            if items::stacks(item, n as u32).any(|st| items::give(&mut slots, st) > 0) {
+                return false;
+            }
+            let c = &mut self.clients[i];
+            (c.slots, c.inv_dirty) = (slots, true);
+            *self.item_made.entry(item).or_default() += n as i64;
+        } else if row.kind == Kind::Plant {
             return false;
         }
-        let c = &mut self.clients[i];
-        (c.slots, c.inv_dirty) = (slots, true);
-        *self.item_made.entry(item).or_default() += n as i64;
+        let c = &self.clients[i];
         self.events.push(Event::Taken { at, row: th.row as u16, by: c.player.id });
         if row.kind == Kind::Plant {
             // the cell was air and stays air: its event is an edit of nothing, as the client heard it before the
@@ -864,7 +870,7 @@ impl Server {
         // a furnace keeps its slots' rules too: fuel, mould, nothing put into what comes out
         let fits = |h: Holder, s: &Option<Vec<Slot>>| match h {
             Holder::Ape => s.as_ref().is_none_or(|s| items::ape_fits(s)),
-            Holder::Furnace(fb) => s.as_ref().is_none_or(|s| engine::furnace::fits(s, &self.furnace_slots(fb), &engine::recipes::RECIPES)),
+            Holder::Furnace(fb) => s.as_ref().is_none_or(|s| engine::recipes::RECIPES.furnace(self.world.block(fb)).is_some_and(|d| engine::furnace::fits(s, &self.furnace_slots(fb), &engine::recipes::RECIPES, d))),
             _ => true,
         };
         if !fits(from.0, &a) || !fits(to.0, &b) {

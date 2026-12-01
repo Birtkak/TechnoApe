@@ -17,7 +17,8 @@ impl Server {
         if c.vitals.dead.is_some() || !self.reaches_furnace(at, c.phys.pos) {
             return;
         }
-        let top = RECIPES.furnace(self.world.block(at)).map_or(0.0, |f| f.top);
+        // (with a crucible in, its top: ADR 0324)
+        let top = RECIPES.furnace(self.world.block(at)).map_or(0.0, |d| self.furnaces.get(&key(at)).map_or(d.top, |f| f.top(d)));
         if cast.as_ref().is_some_and(|n| !RECIPES.casts(top).any(|w| &w.name == n)) {
             return;
         }
@@ -144,6 +145,16 @@ impl Server {
             for c in &self.clients {
                 c.link.send(ToClient::Heats(heats.clone()));
             }
+        }
+        // the furnaces with a crucible in them, to everyone as it changes (ADR 0325: drawn in the fire)
+        // (the slot alone: `fits` lets only the furnace's own crucible in, and no block lookup flickers on an unloaded body)
+        let pots: BTreeSet<PileKey> = self.furnaces.iter().filter(|(_, f)| f.slots[engine::furnace::CRUCIBLE].is_some()).map(|(k, _)| *k).collect();
+        if pots != self.pots {
+            let changed: Vec<(Block, bool)> = pots.symmetric_difference(&self.pots).map(|k| (unkey(*k), pots.contains(k))).collect();
+            for c in &self.clients {
+                c.link.send(ToClient::Pots(changed.clone()));
+            }
+            self.pots = pots;
         }
         // (what burns, for the felt temperature's rays: ADR 0251; rebuilt so a loaded save's fires count too)
         self.world.fires.clear();

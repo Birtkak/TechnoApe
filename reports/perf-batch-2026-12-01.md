@@ -80,3 +80,58 @@ The speed guard flagged nothing, so `tests/perf/baseline.json` needed no `accept
 The soak's slow-tick list (report only): 1,019 of 1,200 ticks were over 20 ms. The clock runs 32 times faster
 there, with 30,000 stored columns. The worst tick was 186 ms (`water` 92, `s_snow` 40, `gas` 14). `s_snow` and
 `settle`'s re-laying are the next server items.
+
+## Second round (2026-12-01, by day)
+
+The developer asked for one more round with the same rules: the four items left above, biggest CPU win first.
+
+| Item | Thread | Before | After | Merged |
+|---|---|---|---|---|
+| `seep`'s bursts: the aquifer look-up for newly stored columns (`Body::aquifer`) | server tick | 413-521 ms over 175,446 columns at generation 27 (3.0 us a column); on the Luna save a burst second 37-42 ms | 180-223 ms (1.1 us a column); a burst second 16-39 ms (PC shared) | a9b7d002 |
+
+- **`settle` re-laying an unmoved body: dropped.** Timed on the Luna save, every re-lay of the 44,000-node body
+  changed its water: 9-493 nodes, 12-886 units moved, with 3-71 nodes awake since the last lay. The shore had
+  flowed in between, so an unmoved body never comes up, and a skip would change the water.
+- **`seep`'s bursts: won.** About 7,000 columns a second are newly stored for some five seconds, nearly all of
+  them generation's sea and lakes. Each one asked the column's height and generation's water twice (`table_at`,
+  then `open_water`), about 5 us a column not yet streamed. Now each is asked once.
+  - The old path is kept as `aquifer_ref`. The test holds the two equal to the bit at generations 12, 24 and 27,
+    over land, sea, rivers and lakes, and it was seen red.
+  - The before and after numbers were timed side by side in one process, so other sessions' builds on the PC
+    disturbed both alike.
+  - Fresh review: no defect. Its test gap (rivers and lakes not proven sampled) was closed with asserts.
+- **The orbit run's 3 s spike: gone on main.** Three runs alone show no slow frame near 3-4 s.
+  - frame_max was 17.4 and 18.2 ms, p99 8.27 and 8.28. A third run (max 81 ms) overlapped other sessions' builds.
+  - The worst frames now come at other times. On them, `acquire` takes 8-16 ms while the frame thread's own work
+    is 0.5-3 ms and the GPU sits idle. That is the swap chain's wait, not a frame-thread stall, so nothing was
+    changed.
+- **`relay` and `wake_water`'s `g.air`: no cheap exact win.** Both are a per-column cost:
+  - `relay` makes one `g.tide` call per column, about 140 ns each for 50,000 columns.
+  - Keeping each column's direction would trade the grid warp for a map look-up, a few ms a second at most.
+  - Both were left and noted in `docs/perf-debt.md`.
+
+### The fast gate on main (a9b7d002)
+
+`bash tools/slot.sh measure bash tools/check.sh fast` returned `ok: false`, on speed only.
+
+What passed:
+
+- The tests.
+- The soak, with 50 bots and 39,026 stored columns at its peak.
+- Its replay, with the same hash.
+- Every view. `lake` came in at 0.002 %, inside its allowance this time.
+- The feel report.
+
+What failed: `stand`, `fly` and `sim` were over budget, and the speed guard flagged job time 2.5-3.4 times its
+baseline (`stand` 3,336 against 982 us). The PC was not alone for the run:
+
+- Other sessions' builds and tests held the CPU at 100 %: several `rustc` at 60-300 % each, and a server test.
+- The test step took 819 s, against its usual few minutes.
+
+Rerun by hand with no build running at the start, the guard passed `stand` and failed `fly` (820 against 657 us)
+and `sim` (1,160 against 846). Frame p99 in those runs swung from 9 to 51 ms between reps, and the other
+sessions' compiles started again during them.
+
+The one change this round is `Body::aquifer`, which only the server's water calls (`seep`, `phases`,
+`regap`). No mesh job reaches it, so it cannot have moved job time. `tests/perf/baseline.json` was not accepted.
+**Still owed: the speed guard on a quiet PC.**

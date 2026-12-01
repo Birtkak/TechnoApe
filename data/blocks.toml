@@ -212,7 +212,7 @@ name = "spruce leaves"
 burns = 10.0
 catches = 0.3
 see = "cutout"
-fluff = { size = 1.2, push = 0.22, droop = 0.35, long = 1.4, light = 0.35 }
+fluff = { size = 1.2, push = 0.22, droop = 0.35, long = 1.4, light = 0.45 }
 hardness = 1.0
 tool = "axe"
 loose = true
@@ -249,7 +249,7 @@ name = "jungle leaves"
 burns = 10.0
 catches = 0.3
 see = "cutout"
-fluff = { size = 2.0, push = 0.4, droop = 0.25, long = 1.4 }
+fluff = { size = 2.0, push = 0.4, droop = 0.25, long = 1.4, light = 0.6 }
 hardness = 1.0
 tool = "axe"
 loose = true
@@ -264,7 +264,7 @@ name = "acacia leaves"
 burns = 10.0
 catches = 0.3
 see = "cutout"
-fluff = { size = 1.9, push = 0.25, dense = 0.8, light = 0.65 }
+fluff = { size = 1.9, push = 0.25, dense = 0.8, light = 0.75 }
 hardness = 1.0
 tool = "axe"
 loose = true
@@ -288,7 +288,7 @@ name = "shrub"
 burns = 6.0
 catches = 0.4
 see = "cutout"
-fluff = { size = 1.4, push = 0.2, droop = 0.1 }
+fluff = { size = 1.4, push = 0.2, droop = 0.1, light = 0.6 }
 hardness = 0.3
 tool = "knife"
 loose = true
@@ -310,7 +310,7 @@ name = "reed"
 burns = 6.0
 catches = 0.4
 see = "cutout"
-fluff = { size = 1.68, push = 0.35, droop = 0, long = 1, dense = 1, light = 0.7 }
+fluff = { size = 1.68, push = 0.35, droop = 0, long = 1, dense = 1, light = 0.8 }
 hardness = 0.2
 tool = "knife"
 loose = true
@@ -1198,7 +1198,7 @@ id = 207
 name = "birch leaves"
 burns = 10.0
 catches = 0.3
-fluff = { size = 1.5, push = 0.3, dense = 0.9, light = 0.6 }
+fluff = { size = 1.5, push = 0.3, dense = 0.9, light = 0.7 }
 see = "cutout"
 hardness = 1.0
 tool = "axe"
@@ -1232,7 +1232,7 @@ id = 209
 name = "oak leaves"
 burns = 10.0
 catches = 0.3
-fluff = { light = 0.45 }
+fluff = { light = 0.55 }
 see = "cutout"
 hardness = 1.0
 tool = "axe"
@@ -1266,7 +1266,7 @@ id = 211
 name = "pine leaves"
 burns = 10.0
 catches = 0.3
-fluff = { size = 1.2, push = 0.22, droop = 0.35, long = 1.4, light = 0.35 }
+fluff = { size = 1.2, push = 0.22, droop = 0.35, long = 1.4, light = 0.45 }
 see = "cutout"
 hardness = 1.0
 tool = "axe"
@@ -1296,7 +1296,7 @@ id = 213
 name = "willow leaves"
 burns = 10.0
 catches = 0.3
-fluff = { size = 1.0, push = 0.15, droop = 1.0, long = 2.5, light = 0.6 }
+fluff = { size = 1.0, push = 0.15, droop = 1.0, long = 2.5, light = 0.7 }
 see = "cutout"
 hardness = 1.0
 tool = "axe"
@@ -1330,7 +1330,7 @@ id = 215
 name = "palm leaves"
 burns = 10.0
 catches = 0.3
-fluff = { size = 1.2, push = 0.3, droop = 0.6, long = 3.0, light = 0.6 }
+fluff = { size = 1.2, push = 0.3, droop = 0.6, long = 3.0, light = 0.7 }
 see = "cutout"
 hardness = 1.0
 tool = "axe"
@@ -1358,7 +1358,7 @@ id = 217
 name = "bamboo leaves"
 burns = 10.0
 catches = 0.3
-fluff = { size = 1.0, push = 0.25, droop = 0.2, long = 2.2, light = 0.65 }
+fluff = { size = 1.0, push = 0.25, droop = 0.2, long = 2.2, light = 0.75 }
 see = "cutout"
 hardness = 1.0
 tool = "axe"
@@ -1385,14 +1385,13 @@ colour = [0.55, 0.40, 0.24]
 colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
 
-# The crucible (ADR 0141): the first furnace. Eight clay round an empty middle at a workbench make
-# it; the place button on it opens its window (what goes in, the fuel, the mould, what comes out, its heat).
+# The crucible (ADR 0324, was a furnace of its own, ADR 0141): a fired clay pot, the item a raw crucible fired at
+# a fire gives. Put in a campfire's crucible slot it melts the metals and casts them; placed, it stands (no window).
 # Drawn with its own model (data/models/crucible.toml, tools/paint_clutter.py), whose `working` state plays while its fire burns;
 # collides as a whole block. Its top heat, its fuels, melts and casts are rows of data/recipes.toml.
 [[block]]
 id = 219
 name = "crucible"
-window = "crucible"
 model = "crucible"
 hardness = 3.0
 tool = "pick"
@@ -1677,7 +1676,8 @@ colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
 
 # The cooking fire (lane C, ADR 0251): a ring of stones round crossed sticks, two of each by hand. The place
-# button opens the crucible's window (in, fuel, out, heat); it is an open furnace (data/recipes.toml `open`): its
+# button opens the furnace window (in, fuel, out, heat, and a crucible slot: with a crucible in it the window opens the
+# second input and the mould, ADR 0324); it is an open furnace (data/recipes.toml `open`): its
 # fuel burns with or without work, for warmth (the felt temperature's rays see it while it burns) and light, and it
 # cooks what its 600 C reaches. A bed of leaves beside it is a sleeping place, as beside a torch. Not solid (bug
 # 2026-11-30_19-47-34): it is walked into, not stood on, and a lit one burns the feet in it; it still digs in its time.
@@ -1715,12 +1715,13 @@ colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
 
 # The bloomery (ADR 0284): a closed furnace to 1400 C, a shaft of clay on stone at a workbench. The crucible's
-# window; charcoal alone burns hot enough in it, and iron comes out as ingots. shortcut: drawn as a brick cube,
-# no model of its own yet.
+# window; charcoal alone burns hot enough in it, and iron comes out as ingots. Drawn with its own model
+# (data/models/bloomery.toml, tools/paint_clutter.py): a clay shaft on stones, whose `working` state plays while it burns.
 [[block]]
 id = 250
 name = "bloomery"
 window = "crucible"
+model = "bloomery"
 hardness = 3.0
 tool = "pick"
 loose = true

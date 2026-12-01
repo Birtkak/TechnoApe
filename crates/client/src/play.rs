@@ -164,7 +164,7 @@ pub(crate) fn thing_looked(b: Block, th: &engine::clutter::Thing) -> Looked {
     let row = &engine::clutter::CLUTTER[th.row];
     let item = row.item().map(|i| i.0);
     let how = if row.kind == engine::clutter::Kind::Plant { "cut" } else { "taken" };
-    let note = item.map_or(String::new(), |i| format!("{} {}, {how} by hand", row.count(th.h), engine::items::ITEMS.name(i)));
+    let note = item.map_or("broken by hand".into(), |i| format!("{} {}, {how} by hand", row.count(th.h), engine::items::ITEMS.name(i)));
     Looked { what: edit::Look::Block(b), name: row.name.clone(), note, item }
 }
 
@@ -443,6 +443,28 @@ pub(crate) fn picks_with(held: Option<engine::items::Stack>) -> bool {
 /// shown by its own shape at once (bugs/2026-11-29_15-23-21: a planted sprout filled its cell for a second).
 pub(crate) fn grows(m: u16) -> bool {
     BLOCKS.get(m).is_some_and(|d| d.solid && d.model.is_none())
+}
+
+/// The move F makes (ADR 0321): the stack in hand `k` to the offhand (a swap when it holds another), or with the
+/// hand empty the offhand's back into it. None: both empty.
+pub(crate) fn offhand_swap(k: usize, inv: &[engine::items::Slot]) -> Option<(usize, usize, u16)> {
+    let off = engine::items::OFFHAND;
+    match (inv.get(k).copied().flatten(), inv.get(off).copied().flatten()) {
+        (Some(s), _) => Some((k, off, s.n)),
+        (None, Some(s)) => Some((off, k, s.n)),
+        _ => None,
+    }
+}
+
+#[test]
+fn f_swaps_the_hand_and_the_offhand() {
+    use engine::items::{ape, Stack, OFFHAND};
+    let mut inv = ape();
+    assert_eq!(offhand_swap(2, &inv), None);
+    inv[OFFHAND] = Some(Stack::new(engine::items::ITEMS.named("torch").unwrap(), 5));
+    assert_eq!(offhand_swap(2, &inv), Some((OFFHAND, 2, 5)), "into an empty hand");
+    inv[2] = Some(Stack::new(engine::items::ITEMS.named("stick").unwrap(), 3));
+    assert_eq!(offhand_swap(2, &inv), Some((2, OFFHAND, 3)), "the hand's whole stack: a swap");
 }
 
 /// How many of the stack in hand Q drops (bugs/2026-11-29_15-07-59): one, or with Sprint's key (Ctrl) held the whole
@@ -951,6 +973,13 @@ impl App {
                     self.swung(self.start.elapsed().as_secs_f64());
                 }
             }
+            // F swaps the hand's stack and the offhand's (ADR 0321)
+            "offhand" if self.dead.is_none() && !self.spectator => {
+                if let Some((from, to, n)) = offhand_swap(self.slot, &self.inv) {
+                    let ape = engine::items::Holder::Ape;
+                    self.send_items((ape, from as u16), (ape, to as u16), n);
+                }
+            }
             "h" => self.hammer = !self.hammer,
             // the chat and the bug report (ADR 0023): t opens the chat, / opens it on a command, type:x writes,
             // back takes a character, enter sends or saves, cancel closes; say:x sends a line at once
@@ -1045,18 +1074,12 @@ impl App {
             "press" | "rpress" if self.menu == Some(Menu::Inventory) => self.inv_click(a == "rpress", false),
             "release" => self.inv_release(),
             "stack" if self.menu == Some(Menu::Inventory) => self.quick_stack(),
-            // a furnace by script (ADR 0141): sslot:k shift-clicks the ape's slot k (into the furnace open),
-            // cast:<name> chooses its cast as a click on it does
+            // a furnace by script (ADR 0141): sslot:k shift-clicks the ape's slot k (into the furnace open)
             a if a.starts_with("sslot:") && self.menu == Some(Menu::Inventory) => {
                 let l = self.inv_layout();
                 if let Some(b) = a[6..].parse::<u16>().ok().and_then(|k| l.spots.iter().find(|s| (s.0, s.1) == (engine::items::Holder::Ape, k))) {
                     self.pointer = ((b.2[0] + 8.0) * l.k, (b.2[1] + 8.0) * l.k);
                     self.inv_tap(false, true);
-                }
-            }
-            a if a.starts_with("cast:") => {
-                if let Some(b) = self.furnace.as_ref().map(|f| f.0) {
-                    self.link.send(ToServer::Choose { at: b, cast: Some(a[5..].replace('_', " ")) });
                 }
             }
             "esc" => self.set_menu(match self.menu {
@@ -1975,9 +1998,10 @@ impl App {
     }
 
     /// Whether all that taking or cutting `th` gives fits in the slots (ADR 0082, ADR 0147): else a click
-    /// does what it does on the block behind.
+    /// does what it does on the block behind. A pick-up that gives nothing (fallen leaves) always fits.
     pub(crate) fn fits(&self, th: &engine::clutter::Thing) -> bool {
-        engine::clutter::CLUTTER[th.row].item().is_some_and(|(item, n)| {
+        let row = &engine::clutter::CLUTTER[th.row];
+        row.item().map_or(row.gives.is_none(), |(item, n)| {
             let mut slots = self.inv.clone();
             !engine::items::stacks(item, n as u32).any(|st| engine::items::give(&mut slots, st) > 0)
         })
@@ -2554,7 +2578,9 @@ impl App {
         }
         let season = crate::gpu::season_here(&self.world, self.me.pos);
         // the hotbar's nine slots as they lie (ADR 0074), each drawn as the inventory draws it (ADR 0114)
+        // (and the offhand's after them, drawn apart at its left, ADR 0321)
         let slots: Vec<Option<hud::Slot>> = (0..engine::items::HOTBAR)
+            .chain([engine::items::OFFHAND])
             .map(|k| self.inv.get(k).copied().flatten().map(|s| hud::Slot { count: (!self.creative).then_some(s.n as u32), wear: wear(s) }))
             .collect();
         let height = (self.hammer && self.tool.kind != Kind::Box).then_some(self.tool.height);
@@ -2569,6 +2595,7 @@ impl App {
         let shown = (2.5 - self.held_name.1.elapsed().as_secs_f32()).clamp(0.0, 0.5) * 2.0;
         let held = self.inv.get(self.slot).copied().flatten().map(|s| (engine::items::ITEMS.name(s.item).to_string(), shown));
         let mut rects = if title { Vec::new() } else { hud::layer(lw, lh, &slots, self.slot, self.creative, height, held.as_ref().map(|h| (h.0.as_str(), h.1)), &mut |p, k, x, y, size| {
+                let k = if k == engine::items::HOTBAR { engine::items::OFFHAND } else { k };
                 if let Some(s) = self.inv.get(k).copied().flatten() {
                     self.look_of(p, s.item, x, y, size, season);
                 }
@@ -2759,10 +2786,18 @@ impl App {
                 let pace = if self.me.on_ground { (self.me.vel.length() / 4.0).min(1.0) as f32 } else { 0.0 };
                 let [bx, by] = BOB.at(self.walked).map(|v| v * pace);
                 let (colour, side, pattern) = crate::gpu::shown(d, season);
-                let (x, y) = (lw - 250.0 + dx + bx, lh - 236.0 + dy + by);
+                let (x, y) = (lw - 226.0 + dx + bx, lh - 236.0 + dy + by);
                 // a block with a model of its name is held as the model (frame.rs, ADR 0047)
                 let pt = crate::gpu::painting(d);
                 if !self.models.has(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), x, y, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
+            }
+            // the offhand's block, its mirror at the lower left, still (ADR 0321)
+            if let (Some(d), false) = (self.slot_block(engine::items::OFFHAND).and_then(|m| BLOCKS.get(m)), self.hammer || self.f3 || self.spectator || self.third() || lw < 1100.0) {
+                let pace = if self.me.on_ground { (self.me.vel.length() / 4.0).min(1.0) as f32 } else { 0.0 };
+                let [bx, by] = BOB.at(self.walked).map(|v| v * pace);
+                let (colour, side, pattern) = crate::gpu::shown(d, season);
+                let pt = crate::gpu::painting(d);
+                if !self.models.has(&d.name) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), 50.0 - bx, lh - 236.0 + by, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
             }
         }
         if self.looking && !title {

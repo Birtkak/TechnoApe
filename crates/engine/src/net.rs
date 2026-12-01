@@ -245,8 +245,11 @@ pub enum ToClient {
     /// Furnaces' heat, C in `HEAT_STEP`s, to everyone as it passes a step and every warm one on join; 0: cold again
     /// (forgotten). The furnace glows by it: its light dull red to white-hot (ADR 0276).
     Heats(Vec<(Block, u16)>),
-    /// What this player charted before (`ToServer::Charts`), on join when its name has any. Last of the variants.
+    /// What this player charted before (`ToServer::Charts`), on join when its name has any.
     Charts(Vec<u8>),
+    /// Furnaces with a crucible in them (true) or none any more (false), to everyone as it changes and every one on
+    /// join (ADR 0325): the client draws the crucible standing in the fire. Last of the variants.
+    Pots(Vec<(Block, bool)>),
 }
 
 /// The step a furnace's heat is told to everyone in (`ToClient::Heats`), C.
@@ -268,12 +271,14 @@ pub struct Mover {
 }
 
 impl Mover {
-    /// On the ground; flying (creative); its feet in a fluid; sprinting; holding a dig (`ToServer::Dig`).
+    /// On the ground; flying (creative); its feet in a fluid; sprinting; holding a dig (`ToServer::Dig`); crouching.
     pub const GROUND: u8 = 1;
     pub const FLYING: u8 = 2;
     pub const SWIMMING: u8 = 4;
     pub const SPRINT: u8 = 8;
     pub const DIGGING: u8 = 16;
+    /// Crouching (the down key on the ground, out of the water; bugs/2026-11-30_18-28-02): its figure sneaks.
+    pub const CROUCH: u8 = 32;
 }
 
 /// Ticks between the `ToClient::Near` a player is sent (10 a second).
@@ -336,6 +341,9 @@ pub struct Player {
     /// The clothes it wears (ADR 0300): the item in each of `items::WEAR`'s slots, 0 none; with the roster, so
     /// its figure is drawn dressed.
     pub wear: [u16; 4],
+    /// The item in its offhand (`items::OFFHAND`; 0 none; ADR 0321), with the roster: drawn in its left hand, and a
+    /// torch there lights the world as one in its hand does.
+    pub off: u16,
 }
 
 /// The download's stage name in `bake::Progress`.
@@ -404,7 +412,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Edits(v) => v.iter().all(|(b, m)| ok(b) && crate::blocks::BLOCKS.get(*m).is_some()),
         ToClient::Taken(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Piles(v) => v.iter().all(|(b, _)| ok(b)),
-        ToClient::Fires(v) => v.iter().all(|(b, _)| ok(b)),
+        ToClient::Fires(v) | ToClient::Pots(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::WarmAir(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),

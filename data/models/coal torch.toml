@@ -13,13 +13,23 @@ voxels = """
 
 [[part.boxes]]
 at = [15.0, 0.0, 15.0]
-size = [2, 15, 2]
+size = [2, 14, 2]
 uv = [0, 0]
 
 [[part.boxes]]
 at = [14.0, 15.0, 14.0]
 size = [4, 6, 4]
 uv = [8, 0]
+
+[[part.boxes]]
+at = [14.5, 2.0, 14.5]
+size = [3, 4, 3]
+uv = [24, 0]
+
+[[part.boxes]]
+at = [14.5, 13.0, 14.5]
+size = [3, 2, 3]
+uv = [36, 0]
 
 # the flame's place, on the head's top, and the state a placed one plays (ADR 0050): its small fire
 [[point]]
