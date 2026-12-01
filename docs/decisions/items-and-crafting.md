@@ -782,6 +782,21 @@ workbench (two flint over two logs by hand), the knife by hand; logs and the ben
 Prospecting starts with the flint pick (16 m). A save holding a hand axe loads it as an empty slot
 (`items::DELETED`). Tests that used it hold a flint pick (rock) or a flint axe (lying in a pile) instead.
 
+### A dropped stack floats on a denser liquid [0336, 2026-12-01]
+Every item weighs a density (`recipes::density_of`, kg/m3): a block item its cell's (by its sound, wood 600), an item
+its row's `density` in `data/items.toml` or else its `look` block's; the ingots have their metals' (iron 7,874, copper
+8,960), charcoal 400, plant fibre 500, tinder 300. A stack laid in the world (`Server::lay`: a drop, a throw, a death,
+a dig's yield) sinks through liquids lighter than it and lies in the cell over the first denser one, and one let go
+under a denser liquid comes up to its top: a log lies on a pool's surface, iron on its floor, every fluid by its row's
+density. The developer's call (2026-12-01), with gases rising and sinking by their weight and heat, which the near
+gas already did (its cell's density is its mass, smoke's included; ADR 0191), now held by a test that hot CO2 climbs
+out of a pit where cool CO2 pools.
+Shortcuts: a floating pile lies in the cell over the liquid's top cell and is drawn at its floor, so over a partly full
+cell it hangs as high as the cell is empty; a pile does not rise when water comes in later, come down when it drains, or drift with a current; a block's
+density is still one a sound (a metal ore no heavier than its rock; ice 917, so it floats).
+Review (2026-12-01): a stack let go under a flooded ceiling rests against it (a test), and one sinking through a
+lighter liquid stops on a denser one under it (water on lava).
+
 ## No longer holds
 
 - 0294's water pouch and pot still (the clay pot, the damp fibre that `quenches`): deleted with thirst ([draft,
