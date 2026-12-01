@@ -86,6 +86,10 @@ pub struct Params {
     /// the 8 km planet 1200 m of blur raised the whole inland to one plateau over the alpine line). false: the maps
     /// before it (version 18 and older), 1200 m on every planet.
     pub rise_scaled: bool,
+    /// Volcanic island chains in the open ocean (ADR 0324, the developer: "a couple islands to break up big oceans"):
+    /// `isle_chains` chains of hotspot islands, laid along their plate's motion where the ocean is wider than
+    /// `isle_open` of the radius from any continent. false: the maps before them (version 19 and older).
+    pub isles: bool,
 }
 
 impl Params {
@@ -117,7 +121,11 @@ impl Params {
     /// The maps before the huge planet's land scaled with it (versions 17 and 18, ADR 0320): 24 fine erosion steps,
     /// the rise blurred over 1200 m.
     pub fn before_scaled() -> Params {
-        Params { huge: (10.0, 24), rise_scaled: false, ..Params::default() }
+        Params { huge: (10.0, 24), rise_scaled: false, ..Params::before_isles() }
+    }
+    /// The maps before the island chains (version 19, ADR 0324).
+    pub fn before_isles() -> Params {
+        Params { isles: false, ..Params::default() }
     }
     /// These parameters as a planet of `n` columns bakes them: `huge` in place of the fine cell and steps on a big one.
     pub fn on(&self, n: i32) -> Params {
@@ -175,6 +183,7 @@ impl Default for Params {
             // left the 8 km planet's inland a field of lakes the erosion had not drained)
             huge: (10.0, 48),
             rise_scaled: true,
+            isles: true,
         }
     }
 }
@@ -433,7 +442,62 @@ pub fn tectonics(g: &Grid, seed: u64, p: &Params) -> Tectonics {
             (-(20.0 + 40.0 * a.sqrt()) + 4.0 * nz) as f32
         };
     });
+    if p.isles {
+        isles(g, seed, &cont, &vel, &mut uplift, &mut h0, p);
+    }
     Tectonics { plate, continental: cont, boundary, uplift, h0 }
+}
+
+/// Island chains (in radii): how far from any continent the ocean must be to hold one, an island's radius and the
+/// step between two of a chain.
+const ISLE_OPEN: f64 = 0.25;
+const ISLE_R: f64 = 0.1;
+const ISLE_STEP: (f64, f64) = (2.2, 3.4);
+
+/// Hotspot island chains (ADR 0324): 2 to 4 chains, each of 3 to 5 volcanic cones started at a random cell of the open
+/// ocean (`ISLE_OPEN`) and stepped along its plate's motion, each cone smaller than the last (older, sunk and worn, as
+/// Hawaii's chain); a cone stands over the sea from the start and keeps an uplift, so the erosion wears it into an
+/// island with its own rivers. A step that comes nearer a continent than half `ISLE_OPEN` ends the chain.
+fn isles(g: &Grid, seed: u64, cont: &[bool], vel: &impl Fn(u32) -> DVec3, uplift: &mut [f32], h0: &mut [f32], p: &Params) {
+    let r = g.r;
+    let coast: Vec<(u32, f64)> = (0..g.n() as u32).filter(|&c| cont[c as usize]).map(|c| (c, 0.0)).collect();
+    let (shore, _) = dijkstra(g, &coast, f64::INFINITY, |_, _, d, _| d);
+    let open: Vec<u32> = (0..g.n() as u32).filter(|&c| shore[c as usize] as f64 > ISLE_OPEN * r).collect();
+    if open.is_empty() {
+        return;
+    }
+    let mut rng = Rng::new(seed ^ 0x15_1e5);
+    let mut cones: Vec<(DVec3, f64)> = Vec::new();
+    for _ in 0..rng.range(2.0, 5.0) as usize {
+        let start = open[(rng.range(0.0, open.len() as f64) as usize).min(open.len() - 1)];
+        let mut at = g.d(start);
+        let v = vel(start);
+        let mut t = (if v.length() > 1e-9 { v } else { rng.dir() }).reject_from(at).normalize();
+        let mut size = rng.range(0.7, 1.0);
+        for _ in 0..rng.range(3.0, 6.0) as usize {
+            if (shore[g.locate(at) as usize] as f64) < 0.5 * ISLE_OPEN * r {
+                break;
+            }
+            cones.push((at, size));
+            let a = rng.range(ISLE_STEP.0, ISLE_STEP.1) * ISLE_R * size;
+            (at, t) = ((at * a.cos() + t * a.sin()).normalize(), (t * a.cos() - at * a.sin()).normalize());
+            size *= 0.85;
+        }
+    }
+    // a noise about an island's size bends each cone's reach, so its coast has bays and capes, not a circle
+    let shape = noise(seed as i32 ^ 0x1515, 3);
+    h0.par_iter_mut().zip(uplift.par_iter_mut()).enumerate().for_each(|(c, (h, u))| {
+        let d = g.d(c as u32);
+        let bend = 1.0 + 0.45 * at(&shape, d, 1.4 / ISLE_R) as f64;
+        for &(s, size) in &cones {
+            let b = (-(d.dot(s).clamp(-1.0, 1.0).acos() / (ISLE_R * size * bend)).powi(2)).exp();
+            if b > 1e-3 {
+                // the cone's top stands over the shelf's height on a continent's coast; its uplift a hotspot's
+                *h = h.max((*h as f64 + b * (40.0 * size - *h as f64)) as f32);
+                *u += (b * 3.0 * size * p.uplift as f64) as f32;
+            }
+        }
+    });
 }
 
 /// The sea level: the height under which `share` of the surface lies (by cell count; cells are within
@@ -1494,6 +1558,44 @@ mod tests {
         assert!(new.0 > 1.2 * old.0 && new.1 > 1.3 * old.1, "half and a tenth of the land stand over {:?}, before {:?}", new, old);
         assert!((new.2 - old.2).abs() < 0.01, "the highest land {} against {}", new.2, old.2);
         assert!((new.3 - old.3).abs() < 0.02, "the land's share {} against {}", new.3, old.3);
+    }
+
+    /// The island chains (ADR 0324): land stands on oceanic crust, far out from every continent, in several islands of
+    /// their own; before them none stood there, and the continents' land is as before within a few per cent.
+    #[test]
+    fn island_chains_rise_in_the_open_ocean() {
+        let far_land = |b: &Bake| {
+            let coast: Vec<(u32, f64)> = (0..b.g.n() as u32).filter(|&c| b.continental[c as usize]).map(|c| (c, 0.0)).collect();
+            let (shore, _) = dijkstra(&b.g, &coast, f64::INFINITY, |_, _, d, _| d);
+            let far: Vec<bool> = (0..b.g.n()).map(|c| !b.ocean[c] && shore[c] as f64 > 0.5 * ISLE_OPEN * b.g.r).collect();
+            // the islands: far land's pieces of 20 cells and more
+            let (mut seen, mut isles, mut cells) = (vec![false; b.g.n()], 0, 0);
+            for c0 in 0..b.g.n() {
+                if !far[c0] || seen[c0] {
+                    continue;
+                }
+                let (mut stack, mut k) = (vec![c0 as u32], 0);
+                seen[c0] = true;
+                while let Some(c) = stack.pop() {
+                    k += 1;
+                    for o in b.g.around(c) {
+                        if far[o as usize] && !seen[o as usize] {
+                            seen[o as usize] = true;
+                            stack.push(o);
+                        }
+                    }
+                }
+                isles += (k >= 20) as usize;
+                cells += k;
+            }
+            let land = (0..b.g.n()).filter(|&c| !b.ocean[c]).count();
+            (isles, cells, land)
+        };
+        let p = |p: Params| Params { volcanoes: false, ..p };
+        let (new, old) = (far_land(&bake(3072, 5, &p(Params::default()))), far_land(&bake(3072, 5, &p(Params::before_isles()))));
+        eprintln!("islands {new:?}, before {old:?}");
+        assert!(new.0 >= 4 && old.1 == 0, "islands far out {new:?}, before {old:?}");
+        assert!(((new.2 - new.1) as f64 / old.2 as f64 - 1.0).abs() < 0.05, "the continents' land {} against {}", new.2 - new.1, old.2);
     }
 
     /// The gentle rise (bugs/2026-11-25_19-58-17, ADR 0221): the land climbs from the coast to the

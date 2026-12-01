@@ -63,6 +63,7 @@ map by hash. A map is kept in the file of its own version, in the bytes of its o
 | 17 | the layout of 15; the 8 km planet and larger ones on 10 m cells with 24 fine erosion steps (generation 26) | 0293 |
 | 18 | the bake of 17; its rivers widen with what they drain (`rivers::WIDE`, generation 27) | 0295 |
 | 19 | the layout of 18; the 8 km planet's land scaled with it: 48 fine erosion steps, the gentle rise as wide as the planet (generation 28) | 0320 |
+| 20 | the layout of 19; hotspot island chains in the open ocean (`land::Params::isles`, generation 29) | 0324 |
 
 - Luna's maps count from 101 (now `luna::VERSION` 102: the `rock` field is empty on Luna; a 101 file is baked again)
   [0070]. A planet's crust's maps count from 201 (`mars::VERSION` 201, Luna's layout: the map, then the tubes) [0167].
@@ -853,6 +854,22 @@ layout of 18), world generation 28 (`world::SCALED_LAND`); a world of generation
 Alternatives rejected: twice the coarse steps too (`coarse_iters` 640: lakes 3.5 %, but the bake much longer; alone it
 lowered nothing).
 Replaces: 0292's 24 fine erosion steps (the 10 m cells of 0293 stay).
+
+## Islands
+
+### Hotspot island chains in the open ocean [0324, 2026-12-01]
+The developer: "have planets also have a couple islands to break up big oceans". The plates' arcs where oceans meet
+stay under the sea and the 3 to 7 hotspots lift only land, so a wide ocean was empty. Now, in the tectonics stage
+(`land::isles`), 2 to 4 chains each of 3 to 5 volcanic cones start at random cells of the open ocean (over
+`ISLE_OPEN` = 0.25 radii from any continent) and step along their plate's motion, each cone 0.85 of the last's size
+(an older, worn one, as along Hawaii's chain) and 2.2 to 3.4 of its radius (`ISLE_R` = 0.1 radii) on; a step that
+comes within half `ISLE_OPEN` of a continent ends its chain. A cone raises the starting height to 40 x its size over
+the shelf and adds an uplift of 3 x its size, so it stands over the sea and the erosion wears it into an island with
+beaches and streams; a noise of about an island's size bends each cone's reach, so its coast has bays and capes.
+Weaker cones (0.045 radii, 0.9 uplift) all sank under the erosion; 0.07 radii left specks. Seed 5 on 3072 columns:
+12 islands far out (none before), the continents' land as before within 0.5 %. Map version 20 (the layout of 19),
+world generation 29 (`world::ISLES`); a world of generation 28 keeps version 19 (`Map::bake_v19`,
+`Params::before_isles`).
 
 ## The heights' ground
 

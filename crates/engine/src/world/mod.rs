@@ -125,7 +125,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// the basins' limestone in place of ADR 0063's worm (0161-karst-caves), 4 Luna's rock field (0165-bake-stages:
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5).
-pub const GENERATION: u8 = SCALED_LAND;
+pub const GENERATION: u8 = ISLES;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's
 /// make-up, `bodies::Row::makeup_at`), the periods by Kepler's law from the masses, the sun's mass from its row,
 /// tides from the masses and distances, water by its body's pull, and Terra's map baked over that year. A world of
@@ -221,6 +221,9 @@ pub const WIDE_RIVERS: u8 = 27;
 /// steps and the gentle rise as wide as the planet (map version 19; the same land up to 4 km). A world of generation 27
 /// plays on a map of version 18.
 pub const SCALED_LAND: u8 = 28;
+/// The generation of the island chains (ADR 0324): hotspot islands in the open ocean (map version 20). A world of
+/// generation 28 plays on a map of version 19.
+pub const ISLES: u8 = 29;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
