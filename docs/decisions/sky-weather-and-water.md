@@ -1425,13 +1425,14 @@ F7 (act `gas`, the Keys page's "Gas overlay") shows the gas around the player in
 a second the server sends each player `ToClient::Gas` (last variant), the nearest 4,096 cells within 24 m that
 `gas::seen` shows, each with every species' kg over the air at rest there and the air at rest's kg. A cell shows the
 species most over its `gas::SEEN` (kg in its 1 m3: N2 and O2 10 g, about 1 %; Ar 1 g; CO2 2 g, about 1,100 ppm;
-steam 2 g; smoke 10 mg), or vacuum when it holds under a tenth of its air at rest; on a body without air or under the
-Armstrong limit (Luna, Mars, space) the open cells within 6 m of the player are vacuum too. The colours are the
-developer's: oxygen green, CO2 dark red, nitrogen light red, argon purple, vacuum grey; steam pale blue and smoke dark
-brown were picked to fit. More opaque the further over (0.08 to 0.3). Drawn as translucent boxes, each kind's cloud
-by its skin (faces to a cell not shown or of another kind; vacuum's only to the ground, which it greys), seen
-through the ground like the outline. Warm air and a species short of its rest are not shown (the developer: gases
-only).
+steam 2 g; smoke 10 mg), or vacuum when it holds under a tenth of its air at rest, as a translucent box (0.2 to 0.5
+opaque the further over), each kind's cloud by its skin. Every other open cell within 8 m (not those beside the
+player's body) holds a small dot (0.14 of the cell) of one gas of the body's air at rest, drawn by the cell's place
+with the odds of its share by mole, so the air reads as the mix it is (the developer: empty air must show its oxygen
+and nitrogen): Terra's about 78 in 100 nitrogen, 21 oxygen, one argon; grey where the body has no air or less than
+the Armstrong limit (Luna, Mars, space). The colours are the developer's: oxygen green, CO2 dark red, nitrogen light
+red, argon purple, vacuum grey; steam pale blue and smoke dark brown were picked to fit. Seen through the ground like
+the outline. Warm air and a species short of its rest are not shown (the developer: gases only).
 Alternatives rejected: the store's own rest tolerances (a fire lit its whole surroundings); every cell (a release's
 pressure wave wakes 20,000, 600 KB/s a player).
 Open: depth-tested boxes instead of seen through the ground, if wanted.
