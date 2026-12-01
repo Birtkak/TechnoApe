@@ -6519,7 +6519,7 @@ fn a_meteorite_strikes_digs_its_crater_and_throws_ejecta() {
     assert!(said.iter().any(|t| t.starts_with("meteorite: 1.9 m of iron-nickel")), "{said:?}");
     let struck = said.iter().find(|t| t.starts_with("meteorite struck")).unwrap_or_else(|| panic!("{said:?}"));
     let events: Vec<Event> = got.iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().collect();
-    assert!(events.iter().any(|e| matches!(e, Event::Meteor { secs, .. } if *secs == crate::commands::METEOR_S as f32)));
+    assert!(events.iter().any(|e| matches!(e, Event::Meteoroid { secs, .. } if (*secs - crate::commands::METEOR_S as f32).abs() < 0.2)));
     let Some(Event::Impact { at, radius, .. }) = events.iter().find(|e| matches!(e, Event::Impact { .. })) else { panic!("no impact told") };
     assert!((10.0..20.0).contains(radius), "{radius}: {struck}");
     let edits: Vec<(Block, u16)> = got.iter().filter_map(|m| if let ToClient::Edits(v) = m { Some(v.clone()) } else { None }).flatten().collect();
@@ -6608,6 +6608,31 @@ fn a_meteorite_boils_a_pond_into_the_air() {
     assert!(s.gas.closes());
 }
 
+/// ADR 0343: a meteoroid is a body in flight: a pillar built where it was foreseen to strike, after it was sent, is
+/// what it strikes, not the ground under it.
+#[test]
+fn a_meteoroid_strikes_a_pillar_built_in_its_path() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links[0].send(ToServer::Chat("/playmode creative".into()));
+    links[0].send(ToServer::Chat("/meteor ahead 1 1000 90".into()));
+    s.tick();
+    let hit = s.meteors[0].0;
+    let top = Block { pos: hit.pos + glam::IVec3::Z * 8, ..hit };
+    for z in 1..=8 {
+        s.world.set_block(Block { pos: hit.pos + glam::IVec3::Z * z, ..hit }, BLOCKS.id("stone"));
+    }
+    for _ in 0..(crate::commands::METEOR_S * TICK_HZ) as usize + 30 {
+        s.tick();
+    }
+    assert!(s.meteors.is_empty());
+    let events: Vec<Event> = drain(&links[0]).iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().collect();
+    let Some(Event::Impact { at, .. }) = events.iter().find(|e| matches!(e, Event::Impact { .. })) else { panic!("no impact told") };
+    assert_eq!(*at, top, "struck the pillar's top, not {hit:?}");
+}
+
 /// ADR 0338: a crater too wide to dig in a tick is dug on a worker while its meteorite comes in, and forms over
 /// ticks, `FORM_EDITS` a tick, the bowl first: every edit of its dig is in the world when it is told.
 #[test]
@@ -6663,7 +6688,7 @@ fn a_meteorite_is_seen_coming_from_afar() {
         s.tick();
     }
     let events: Vec<Event> = drain(&links[0]).into_iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v) } else { None }).flatten().collect();
-    assert!(events.iter().any(|e| matches!(e, Event::Meteor { .. })), "the fireball not told 400 m off");
+    assert!(events.iter().any(|e| matches!(e, Event::Meteoroid { .. })), "the fireball not told 400 m off");
     assert!(events.iter().any(|e| matches!(e, Event::Impact { .. })), "the impact not told 400 m off");
 }
 

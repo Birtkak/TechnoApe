@@ -493,9 +493,10 @@ pub struct Server {
     atmos_loaded: Option<Vec<u8>>,
     /// Loose blocks awake to fall or slide (ADR 0079).
     pub falls: engine::fall::Falls,
-    /// Meteorites on their way (ADR 0230): the cell each strikes, its flight's direction, the strike and
-    /// the tick it lands. shortcut: not saved; one on its way when the server stops never lands.
-    pub meteors: Vec<(Block, DVec3, engine::impact::Strike, u64)>,
+    /// Meteoroids in flight (ADR 0230, 0343): each flies by gravity every tick and strikes what its path meets;
+    /// with the cell and tick it was foreseen to strike at (its crater's worker dig is keyed by them).
+    /// shortcut: not saved; one on its way when the server stops never lands.
+    pub meteors: Vec<(Block, engine::impact::Meteoroid, u64)>,
     /// Lava bombs in flight as of the last tick, hot or cooled to scoria (`bombs_step`): a crater throws no more while
     /// `MAX_BOMBS` fly. shortcut: any flying body all of scoria counts, until a body carries a bomb flag.
     pub bombs: usize,
