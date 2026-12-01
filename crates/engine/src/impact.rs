@@ -168,6 +168,39 @@ pub fn crater_m(s: &Strike, g: f64, y: f64) -> f64 {
     (1.25 * 2.0 * KR * volume.cbrt()).min(MAX_DIAMETER)
 }
 
+/// How many speeds an impact's plume is split into (`plume`).
+pub const PLUME_BINS: usize = 6;
+
+/// Where an impact's dust and vapour come down (ADR 0346): its plume split into `PLUME_BINS` speeds, each a share of
+/// the mass and the reach, m along the ground, it falls within on a body of radius `body_r` pulling `g`. The slowest
+/// leaves the rim of a crater of radius `crater_r` at sqrt(g r) (the gravity regime's ejecta, Housen and Holsapple
+/// 2011), the fastest at half the speed into the ground; the mass faster than v falls as v^(-3 mu). Each flies
+/// ballistic at 45 degrees on the sphere (`thrown`), at least the crater's radius; past escape speed the whole sky.
+/// shortcut: what leaves past escape speed is all counted as coming down over the whole body (a large impact's
+/// spherules did), and no drag: until the air slows a plume.
+pub fn plume(s: &Strike, g: f64, body_r: f64, crater_r: f64) -> [(f64, f64); PLUME_BINS] {
+    let lo = (g * crater_r).max(1e-6).sqrt();
+    let hi = (s.speed * s.angle.to_radians().sin().max(0.0) / 2.0).max(lo);
+    let faster = |v: f64| (v / lo).powf(-3.0 * MU).min(1.0);
+    let k = (hi / lo).powf(1.0 / PLUME_BINS as f64);
+    std::array::from_fn(|i| {
+        let (a, b) = (lo * k.powi(i as i32), lo * k.powi(i as i32 + 1));
+        let share = if i + 1 == PLUME_BINS { faster(a) } else { faster(a) - faster(b) };
+        (share, thrown((a * b).sqrt(), g, body_r).max(crater_r))
+    })
+}
+
+/// How far along the ground, m, a body of radius `r` pulling `g` throws what leaves at `v` 45 degrees up (`plume`):
+/// tan(theta/2) = (nu/2)/(1 - nu/2), nu = v²/(g r), the reach r theta; past escape speed (nu >= 2) everywhere,
+/// `f64::INFINITY`.
+fn thrown(v: f64, g: f64, r: f64) -> f64 {
+    let nu = v * v / (g * r);
+    if nu >= 2.0 {
+        return f64::INFINITY;
+    }
+    r * 2.0 * (nu / 2.0).atan2(1.0 - nu / 2.0)
+}
+
 /// The final crater's diameter (m) on stone pulling `g` m/s² (`crater_m`).
 pub fn diameter(s: &Strike, g: f64) -> f64 {
     crater_m(s, g, ROCK_Y)
@@ -768,6 +801,28 @@ mod tests {
     /// law alone gave it 30 m); into dirt it is wider; the destroyer's is held by gravity, its ground's strength all
     /// but beside the point; and the contact's outcome follows: a slow rock rests, a faster one crushes a pit, a fast
     /// one craters.
+    /// ADR 0346: a plume's reach follows its speed on its body. A slow rock's dust stays near; a fast one's reaches
+    /// further; the destroyer's leaves past escape speed and darkens the whole sky. Every split keeps all the mass.
+    #[test]
+    fn a_plume_reaches_as_far_as_its_speed_throws_it() {
+        let (g, r) = (19.6, 3900.0);
+        let far = |p: &[(f64, f64); PLUME_BINS]| p.iter().map(|b| b.0 * b.1.min(1e9)).sum::<f64>();
+        let slow = plume(&Strike { size: 1.9, speed: 100.0, angle: 90.0 }, g, r, 3.0);
+        let fast = plume(&Strike { size: 1.9, speed: 1000.0, angle: 90.0 }, g, r, 6.0);
+        let destroyer = plume(&Strike { size: 10_000.0, speed: 20_000.0, angle: 45.0 }, g, r, 250.0);
+        for p in [&slow, &fast, &destroyer] {
+            assert!((p.iter().map(|b| b.0).sum::<f64>() - 1.0).abs() < 1e-9, "{p:?}");
+            assert!(p.windows(2).all(|w| w[0].1 <= w[1].1), "slower falls nearer: {p:?}");
+        }
+        assert!(slow.iter().all(|b| b.1 < 300.0), "a 50 m/s plume stays within a few hundred m: {slow:?}");
+        assert!(far(&fast) > far(&slow) && fast[PLUME_BINS - 1].1 > 1000.0, "{fast:?} {slow:?}");
+        let sky: f64 = destroyer.iter().filter(|b| b.1.is_infinite()).map(|b| b.0).sum();
+        assert!(sky > 0.01, "{destroyer:?}");
+        // a 45 degree throw at orbital speed lands a quarter of the way round; a slow one as on flat ground, v²/g
+        assert!((thrown((g * r).sqrt(), g, r) - r * std::f64::consts::FRAC_PI_2).abs() < 1e-6);
+        assert!((thrown(10.0, g, r) / (100.0 / g) - 1.0).abs() < 1e-3);
+    }
+
     #[test]
     fn one_law_sizes_every_crater_from_a_dent_to_a_scar() {
         let g = 19.6;

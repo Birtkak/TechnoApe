@@ -9,9 +9,6 @@ pub const DESTROYER_S: f64 = 30.0;
 /// A forming crater's edits applied a tick (ADR 0338): the planet destroyer's 7 million in some 6 s, about as long
 /// as a crater that size takes to open and its blanket to land.
 pub const FORM_EDITS: usize = 15_000;
-/// How far an impact's dust and steam are lofted, in crater radii (ADR 0339): the planet destroyer's 6 km on the
-/// 8 km planet, its sky dark from the strike out past where it is watched.
-const LOFT_REACH: f64 = 10.0;
 /// Kilograms of each gas an impact lets into the near gas at most, nearest first (ADR 0338: two tonnes of steam
 /// filled its 20,000 cells; the rest of the steam goes into the air grid).
 pub const NEAR_KG: f64 = 500.0;
@@ -196,7 +193,7 @@ impl Server {
         self.events.push(Event::Impact { at: hit, radius: c.radius as f32, joules: engine::impact::energy(s) as f32 });
         // its dust goes up as it strikes, not once its crater has formed (ADR 0339)
         let up = (mid - self.world.bodies[hit.body as usize].centre).normalize();
-        self.loft(hit.body, up, c.dust, 0.0, c.radius);
+        self.loft(hit.body, up, c.dust, 0.0, s, c.radius);
         self.forming.push(Forming { hit, s: *s, c, next: 0, thrown: false, t0 });
     }
 
@@ -265,7 +262,7 @@ impl Server {
             }
         }
         let up = (self.world.block_centre(hit) - self.world.bodies[hit.body as usize].centre).normalize();
-        self.loft(hit.body, up, 0.0, steam_kg - near_steam, c.radius);
+        self.loft(hit.body, up, 0.0, steam_kg - near_steam, &s, c.radius);
         // at most what the bowl holds, half a paraboloid's cylinder (the review: 6 m at 20 km/s melts 11,500 m³)
         let bowl = std::f64::consts::PI / 2.0 * c.radius * c.radius * c.depth;
         let melt = engine::impact::melt(heat - used).min(bowl).round() as i64;
@@ -291,12 +288,18 @@ impl Server {
     }
 
     /// An impact's dust and the steam the near gas does not take, into body `body`'s air grid over unit direction
-    /// `up` (ADR 0338, 0339), within `LOFT_REACH` crater radii, the wind taking them on from there.
-    fn loft(&mut self, body: u8, up: DVec3, dust: f64, vapour: f64, radius: f64) {
+    /// `up` (ADR 0338, 0339), as far as strike `s`'s plume throws them on its body (ADR 0346: `impact::plume`), the
+    /// wind taking them on from there.
+    fn loft(&mut self, body: u8, up: DVec3, dust: f64, vapour: f64, s: &engine::impact::Strike, radius: f64) {
+        let (g, r) = (self.world.surface_g(body as usize), self.world.bodies[body as usize].radius);
         // (only Terra has an air grid; elsewhere they are gone)
         if let (0, Some(w)) = (body, self.weather.as_mut()) {
-            w.loft_dust(up, dust, radius * LOFT_REACH);
-            w.loft_vapour(up, vapour, radius * LOFT_REACH);
+            for (share, reach) in engine::impact::plume(s, g, r, radius) {
+                if share > 0.0 {
+                    w.loft_dust(up, dust * share, reach);
+                    w.loft_vapour(up, vapour * share, reach);
+                }
+            }
         }
     }
 
