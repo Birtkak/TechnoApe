@@ -94,7 +94,7 @@ count = 30
 blocks = 500
 depth = [0.75, 0.75]
 provinces = ["shield", "basin", "folded belt", "volcanic arc", "rift"]
-biomes = ["wetland", "cold forest", "temperate forest"]
+biomes = ["wetland", "cold forest", "temperate forest", "bog", "swamp"]
 near_before_2 = [0.0, 500.0]
 
 [[kind]]
@@ -134,7 +134,7 @@ count = 4
 blocks = 47500
 depth = [0.5, 0.5]
 provinces = ["shield", "basin", "folded belt", "volcanic arc", "rift"]
-biomes = ["rain forest", "savanna"]
+biomes = ["rain forest", "savanna", "dry forest"]
 
 [[kind]]
 name = "lead pocket"

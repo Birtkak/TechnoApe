@@ -326,7 +326,7 @@ impl App {
                 // the provinces the map holds: Terra's six, Luna's three, none (a grey) on the rest
                 let map = w.bodies[b].map().or(g.maps[b].as_ref());
                 ids = match map {
-                    Some(m) if m.version == engine::bake::luna::VERSION => 6..9,
+                    Some(m) if engine::bake::luna::is(m.version) => 6..9,
                     Some(m) if !m.rock.is_empty() => 0..6,
                     _ => 0..0,
                 };
