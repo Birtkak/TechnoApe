@@ -519,6 +519,8 @@ pub struct Server {
     /// stages are blocks, so a load finds them again among the edits.
     crops: BTreeSet<PileKey>,
     fires_changed: Vec<(Block, bool)>,
+    /// The furnaces with a crucible in them as everyone was last told (`ToClient::Pots`, ADR 0325).
+    pots: BTreeSet<PileKey>,
     /// Each warm furnace's heat as everyone was last told it (`ToClient::Heats`), C in `net::HEAT_STEP`s.
     heats: BTreeMap<PileKey, u16>,
     /// The gas near the ground (ADR 0254), the lava surfaces near players that heat it (ADR 0257: the place over

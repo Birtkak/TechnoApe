@@ -122,6 +122,7 @@ impl Server {
             chests: BTreeMap::new(),
             crops: BTreeSet::new(),
             fires_changed: Vec::new(),
+            pots: BTreeSet::new(),
             heats: BTreeMap::new(),
             gas: Default::default(),
             gas_sources: Vec::new(),

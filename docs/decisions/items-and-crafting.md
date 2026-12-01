@@ -433,6 +433,18 @@ corner); the client draws a box over 63 px (`vs_model`'s 6-bit corner) as tiles 
 its own frame. `MAX_BOXES` 64 a model stands.
 Replaces: 0141's clay mould (2 clay side by side) and its cast chosen in the window; 0142's casts offered by shape.
 
+### A furnace takes only what it can work; the crucible seen in the fire [0325, 2026-12-01]
+The developer's call ("cannot put tin in a campfire without a crucible or dirt in a bloomery"; "make it seen in the
+fire"). `furnace::fits` holds what is put in an input slot (In, the second In) to `Furnace::takes`: a work the furnace
+can run with the slots as they would be after the move (its heat top, and a crucible's works only with one in it, then
+no other) has it as input or second input; a mould put in casts there (`Furnace::casts`). Only what is put in (another
+item, or more than lay there) is held to it, so what already lies there (a save, the crucible taken out beside tin)
+may still be taken or moved out. The crucible goes in first, then the ore. The server refuses a move that breaks
+it; the client's shift-click routes an item only to a slot that takes it. The wire: `ToClient::Pots(Vec<(Block,
+bool)>)`, the last variant: the furnaces with a crucible in them, to everyone as the set changes (each furnace tick)
+and every one on join. The client draws the crucible's model at 0.6 scale on the embers of each such fire
+(`Models::set_pot`); a stand run shows it with `pot=1`.
+
 ### The crucible goes in the campfire [0324, 2026-12-01]
 The developer's call ("more like Vintage Story"): the crucible is no longer a furnace block of its own. Five clay at a
 workbench (`["C C", "CCC"]`) make a `raw crucible` (stack 4, its own model in wet clay), fired in a fire's In (a
@@ -447,8 +459,7 @@ Fuel and Out (iron needs no crucible). The recipe viewer files the crucible's wo
 campfire, to 1100 C", the crucible and the campfire its stations. Saves: a furnace's five slots load as six (the
 crucible's empty); a crucible block placed before it is no furnace now: the server lays what it held beside it as
 a pile, as for any furnace whose block is gone. The bloomery's casts and copper are gone (it
-had them by heat alone). Shortcut: the campfire's model does not show a crucible in it; it should, when furnaces
-send their slots to every client near (today only to an open window). A slot that holds something always shows (the
+had them by heat alone). The crucible is drawn in the fire since 0325. A slot that holds something always shows (the
 second In and the Mould with no crucible, from a save before this or the crucible taken out), so nothing is out of
 reach; a furnace that takes no crucible refuses one in its slot (`furnace::fits` is given the crucible it takes).
 Shortcut: the crucible, no longer made at the grid, weighs its block's cell by density (2600 kg) and the raw crucible
