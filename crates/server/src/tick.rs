@@ -598,6 +598,7 @@ impl Server {
             self.events.push(Event::Edit { at: b, was: m, now: AIR, by: None });
             self.knock_off(b, m);
         }
+        let formed = changed.len()..changed.len() + forming.len();
         changed.extend(forming);
         lap.mark("falls");
         self.note_crops(&changed);
@@ -799,7 +800,19 @@ impl Server {
         lap.mark("s_erupt");
         // water finds the new gaps of every column an edit changed, then flows: as many steps as the physics
         // took, fewer when that would spend more than WATER_BUDGET
-        let mut cols: Vec<Block> = changed.iter().map(|(b, _)| Block { pos: glam::IVec3::new(b.pos.x, b.pos.y, 0), ..*b }).collect();
+        // (a crater's edit that lays rock on a column with no water, stored or generated, opens no gap: most of its
+        // blanket is passed, ADR 0338; rock laid in the sea's generated water must be, or the water reads in the rock)
+        let ground = self.world.ground();
+        let wet = |k: usize, (b, m): &(Block, u16)| {
+            use engine::liquid::Ground;
+            let c = World::col(*b);
+            !formed.contains(&k) || !BLOCKS.solid(*m) || self.world.water.is_stored(c) || {
+                let (lo, hi) = ground.generated(c);
+                lo < hi || !ground.generated_other(c).is_empty()
+            }
+        };
+        let mut cols: Vec<Block> = changed.iter().enumerate().filter(|(k, e)| wet(*k, e)).map(|(_, (b, _))| Block { pos: glam::IVec3::new(b.pos.x, b.pos.y, 0), ..*b }).collect();
+        drop(ground);
         cols.sort_unstable_by_key(|b| (b.body, b.face, b.pos.x, b.pos.y));
         cols.dedup();
         for b in cols {
@@ -807,8 +820,11 @@ impl Server {
         }
         lap.mark("c_regap");
         // an ice block placed, or one an edit beside it laid open, is followed from now on (water's phases)
-        for (b, _) in &changed {
-            self.world.watch_ice_near(*b);
+        // (not round a crater's edits: shortcut, ice its blast laid open is not followed)
+        for (k, (b, _)) in changed.iter().enumerate() {
+            if !formed.contains(&k) {
+                self.world.watch_ice_near(*b);
+            }
         }
         lap.mark("c_ice");
         // a live column's snow finds its floor again after an edit; a packed block of snow taken away soaks in
