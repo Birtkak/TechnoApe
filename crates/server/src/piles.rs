@@ -9,10 +9,25 @@ fn clear_line(w: &World, a: DVec3, b: DVec3, except: Block) -> bool {
     (0..=n).map(|k| w.block_at(a + (b - a) * (k as f64 / n as f64))).all(|c| c == except || !BLOCKS.solid(w.block(c)))
 }
 
-/// Layers the surface beside a floating pile must lie under its own for the pile to drift there (1 cm a metre).
-const DRIFT: f64 = 0.01;
-/// Open cells down beside a floating pile its water is looked for in: lower water than that is a fall, not a current.
-const DOWN: i32 = 4;
+/// A stack as a loose body (ADR 0340): a block's a 20 cm cube (as piles drew it), a tool a long flat box, any other
+/// item a flat one, as heavy as its box of what it is made of (`recipes::density_of`), so it floats on what is denser.
+/// shortcut: one box a kind, not its model's own bounds, and a stack weighs its box whatever its count.
+fn loose_of(st: Stack, wait: (u32, u64), mark: u64) -> engine::rigid::Loose {
+    let size = if st.item < items::ITEM_BASE {
+        DVec3::splat(0.2)
+    } else if items::tool(Some(st)).is_some() {
+        DVec3::new(0.42, 0.12, 0.05)
+    } else {
+        DVec3::new(0.25, 0.25, 0.06)
+    };
+    let kg = engine::recipes::density_of(st.item) * size.x * size.y * size.z;
+    engine::rigid::Loose { stack: st, size, kg, wait, mark }
+}
+
+/// The mark a death's loose stacks carry for player `name` (FNV-1a of its name; never 0).
+pub(super) fn mark_of(name: &str) -> u64 {
+    name.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3)).max(1)
+}
 
 impl Server {
     /// Client i holds its dig on `at` now, or on nothing (ADR 0034; `edit::Hold` keeps a left shape's
@@ -509,9 +524,9 @@ impl Server {
         self.lay(at, items::stacks(m, ms.len() as u32).collect(), (0, 0));
     }
 
-    /// Lays `stacks` in cell `at` (ADR 0074): out of a solid block upwards, down to the first floor, into that
-    /// cell's pile and, while it has no room, the piles over it. `wait` is the thrower and the tick it may take
-    /// them back from. The cells something went into, lowest first.
+    /// Lays `stacks` in cell `at`, out of a solid block upwards (ADR 0074): each let go there at rest as a loose
+    /// stack (`let_go`, ADR 0340). `wait` is the thrower and the tick it may take them back from. The cells they start
+    /// in, lowest first.
     pub(super) fn lay(&mut self, mut at: Block, stacks: Vec<Stack>, wait: (u32, u64)) -> Vec<Block> {
         if stacks.is_empty() {
             return Vec::new();
@@ -522,41 +537,47 @@ impl Server {
         }
         let layers = self.world.bodies[at.body as usize].layers;
         // a gas body's floor is its cloud tops' cell, where a player stands (step 6a), never under it
-        let floor = self.pile_floor(at.body);
-        at.pos.z = at.pos.z.max(floor);
-        let solid = |w: &World, b: Block| BLOCKS.solid(w.block(b));
-        while at.pos.z + 1 < layers && solid(&self.world, at) {
+        at.pos.z = at.pos.z.max(self.pile_floor(at.body));
+        while at.pos.z + 1 < layers && BLOCKS.solid(self.world.block(at)) {
             at.pos.z += 1;
         }
-        // a fall of at most FALL layers: a throw or a death in space leaves its pile floating there, not a walk
-        // down tens of thousands of layers on the tick thread
-        let lowest = (at.pos.z - FALL).max(floor);
-        let starts: Vec<Block> = stacks.iter().map(|st| self.rest(at, engine::recipes::density_of(st.item), lowest)).collect();
-        let mut into = Vec::new();
-        for (st, c) in stacks.into_iter().zip(starts) {
-            let (mut c, mut left) = (c, st);
-            // shortcut: a column full of piles to the top of the world would lose the rest; nothing nears that
-            while left.n > 0 && c.pos.z < layers {
-                if !solid(&self.world, c) {
-                    let p = self.piles.entry(key(c)).or_insert_with(|| Pile { slots: vec![None; items::PILE_SLOTS], wait: (0, 0) });
-                    let n = items::add(&mut p.slots, 0..items::PILE_SLOTS, left);
-                    if n < left.n && !into.contains(&c) {
-                        into.push(c);
-                    }
-                    if n < left.n && wait.0 != 0 {
-                        p.wait = wait;
-                    }
-                    if p.slots.iter().all(Option::is_none) {
-                        self.piles.remove(&key(c));
-                    }
-                    left.n = n;
-                    self.piles_changed.push(c);
-                }
-                c.pos.z += 1;
-            }
+        let ids = self.let_go(self.world.block_centre(at), DVec3::ZERO, stacks, wait, 0);
+        self.cells_of(&ids)
+    }
+
+    /// Stacks let go at world point `p` moving at `v` (ADR 0340): each its own loose body (`loose_of`), spread
+    /// `SPREAD` apart round p in rows of three, three rows a layer and the layers up, so none starts in another, and
+    /// each turned and pushed a little its own way, by the tick and its place (the same on every run). Their ids.
+    pub(super) fn let_go(&mut self, p: DVec3, v: DVec3, stacks: Vec<Stack>, wait: (u32, u64), mark: u64) -> Vec<u32> {
+        let (turn, _) = engine::rigid::cell_turn(&self.world, self.world.block_at(p));
+        let (t1, t2, up) = (turn * DVec3::X, turn * DVec3::Y, turn * DVec3::Z);
+        let mut seed = self.tick ^ p.x.to_bits().rotate_left(21) ^ p.y.to_bits().rotate_left(42) ^ p.z.to_bits();
+        let mut rnd = move || {
+            // splitmix64, as a share in -0.5..0.5
+            seed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = seed;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64 - 0.5
+        };
+        let mut ids = Vec::new();
+        for (k, st) in stacks.into_iter().filter(|s| s.n > 0).enumerate() {
+            let at = p + t1 * ((k % 3) as f64 - 1.0) * SPREAD + t2 * (((k / 3) % 3) as f64 - 1.0) * SPREAD + up * ((k / 9) as f64 * SPREAD);
+            // (by a wall: straight up from p instead)
+            let at = if BLOCKS.solid(self.world.block(self.world.block_at(at))) { p + up * (k as f64 * 0.1) } else { at };
+            let rot = turn * glam::DQuat::from_euler(glam::EulerRot::XYZ, rnd() * 0.8, rnd() * 0.8, rnd() * 6.3);
+            let (dv, w) = ((t1 * rnd() + t2 * rnd()) * 0.6, DVec3::new(rnd(), rnd(), rnd()) * 3.0);
+            ids.push(self.world.rigid.spawn_loose(loose_of(st, wait, mark), at, rot, v + dv, w));
         }
-        into.sort_by_key(|b| b.pos.z);
-        into
+        ids
+    }
+
+    /// The cells loose stacks `ids` are in now, lowest first.
+    pub(super) fn cells_of(&self, ids: &[u32]) -> Vec<Block> {
+        let mut cells: Vec<Block> = ids.iter().filter_map(|id| self.world.rigid.get(*id)).map(|b| self.world.block_at(b.pos)).collect();
+        cells.sort_by_key(|b| (b.pos.z, key(*b)));
+        cells.dedup();
+        cells
     }
 
     /// The piles from cell `at` up its column, laid again: a dig under them lets them fall, a block placed in
@@ -594,103 +615,6 @@ impl Server {
         if b.gas { b.layer_of(b.radius + 0.01) as i32 } else { 0 }
     }
 
-    /// Where a stack of density `dens` (kg/m3) let go in open cell `at` comes to rest (ADR 0336): it sinks through
-    /// liquids lighter than it and, in one denser, comes up to that liquid's top cell (or a ceiling over it, a flooded
-    /// cave's), the client drawing it at the surface; else it lies on the first solid floor, no lower than `lowest`.
-    pub(super) fn rest(&self, at: Block, dens: f64, lowest: i32) -> Block {
-        let fluids = engine::fluids::FLUIDS.now();
-        let g = self.world.ground();
-        // any of a denser liquid in the cell (asked just over its floor, so a cell a centimetre deep counts)
-        let floats = |b: Block| self.world.water.kind_at(&g, World::col(b), b.pos.z as f64 + 0.01).is_some_and(|k| fluids.get(k).density as f64 > dens);
-        let solid = |b: Block| BLOCKS.solid(self.world.block(b));
-        let layers = self.world.bodies[at.body as usize].layers;
-        let mut c = at;
-        loop {
-            if floats(c) {
-                loop {
-                    let up = Block { pos: c.pos + glam::IVec3::Z, ..c };
-                    if up.pos.z >= layers || solid(up) || !floats(up) {
-                        return c;
-                    }
-                    c = up;
-                }
-            }
-            let below = Block { pos: c.pos - glam::IVec3::Z, ..c };
-            if c.pos.z <= lowest || solid(below) {
-                return c;
-            }
-            c = below;
-        }
-    }
-
-    /// Once a second: every pile that is not where its stacks rest (water came in under it, or drained or was scooped
-    /// from under it) is laid again; one whose stacks all float drifts a cell toward the lowest surface beside it
-    /// (`DRIFT`), the way its water runs (ADR 0336).
-    /// shortcut: the current is the slope of the surfaces, not the water's own speed (the store keeps none): a cell a
-    /// second down any slope, none on a level sea or lake, and no wind on it. A surface wavering within a centimetre of
-    /// a cell's top moves its floating pile a cell up or down each second, and the piles are taken in one pass, so one
-    /// that drifts into a pile drifting after it in the same second goes on with it.
-    pub(super) fn float_piles(&mut self) {
-        let (mut off, mut drift) = (Vec::new(), Vec::new());
-        let fluids = engine::fluids::FLUIDS.now();
-        let g = self.world.ground();
-        let top = |b: Block| self.world.water.fluid_surface_at(&g, World::col(b), b.pos.z as f64 + 0.01);
-        for (&k, p) in &self.piles {
-            let b = unkey(k);
-            // (a body whose ground is not in yet holds its piles as they were, as its chests and furnaces)
-            if !self.world.loaded(b.body as usize) {
-                continue;
-            }
-            let lowest = (b.pos.z - FALL).max(self.pile_floor(b.body));
-            let column = |r: Block| (r.pos.z..b.pos.z).all(|z| self.piles.contains_key(&key(Block { pos: glam::IVec3::new(b.pos.x, b.pos.y, z), ..b })));
-            let mut dens: Vec<f64> = p.slots.iter().flatten().map(|s| engine::recipes::density_of(s.item)).collect();
-            dens.sort_by(f64::total_cmp);
-            dens.dedup();
-            // (a stack held up the column by a full pile under it is at rest there; one whose fall ended at `FALL`
-            // layers over nothing, a pile hanging in space, is at rest where it hangs, not walked down a second at a time)
-            let hangs = |r: Block| r.pos.z == lowest && lowest > self.pile_floor(b.body) && !BLOCKS.solid(self.world.block(Block { pos: r.pos - glam::IVec3::Z, ..r }));
-            if dens.iter().any(|&d| {
-                let r = self.rest(b, d, lowest);
-                r != b && !(r.pos.z < b.pos.z && column(r)) && !hangs(r)
-            }) {
-                off.push(b);
-                continue;
-            }
-            let Some((here, kind)) = top(b) else { continue };
-            if here < b.pos.z as f64 || !dens.iter().all(|&d| d < fluids.get(kind).density as f64) {
-                continue;
-            }
-            let n = self.world.bodies[b.body as usize].n;
-            let down = [(1, 0), (-1, 0), (0, 1), (0, -1)]
-                .into_iter()
-                .map(|(di, dj)| {
-                    let (f, i, j) = engine::world::fold(b.face as usize, b.pos.x + di, b.pos.y + dj, n);
-                    Block { body: b.body, face: f as u8, pos: glam::IVec3::new(i, j, b.pos.z) }
-                })
-                // its water's top: in its cell or down its open cells (lower water beside, a step down)
-                .filter_map(|c| {
-                    let t = (0..DOWN).map(|dz| Block { pos: c.pos - glam::IVec3::Z * dz, ..c }).take_while(|d| !BLOCKS.solid(self.world.block(*d))).find_map(top)?;
-                    Some((c, t.0))
-                })
-                .filter(|&(_, t)| t < here - DRIFT)
-                .min_by(|a, b| a.1.total_cmp(&b.1));
-            if let Some((c, _)) = down {
-                drift.push((b, c));
-            }
-        }
-        // (the lowest of a column first: its resettle lays the ones over it)
-        off.sort_by_key(|b| b.pos.z);
-        for b in off {
-            self.resettle(b);
-        }
-        for (b, c) in drift {
-            let Some(p) = self.piles.remove(&key(b)) else { continue };
-            self.piles_changed.push(b);
-            let to = self.lay(c, p.slots.into_iter().flatten().collect(), p.wait);
-            self.marks_follow(b, &to);
-        }
-    }
-
     /// Every living player takes what its slots have room for from the piles within `PICK` of its feet,
     /// players in their order, piles in theirs (ADR 0074). shortcut: the cells around the feet are on the
     /// feet's face, so a pile just over a cube face's edge waits until the player steps across.
@@ -699,13 +623,28 @@ impl Server {
         // (a spectator picks up nothing, ADR 0202)
         for c in clients.iter_mut().filter(|c| c.vitals.dead.is_none() && !c.spectator) {
             let feet = c.phys.pos;
-            // what it put down waits until it steps away from it (or it fell elsewhere)
-            c.laid.retain(|&b| piles.contains_key(&key(b)) && world.block_centre(b).distance(feet) <= PICK);
+            // what it put down waits until it steps away from it (or it rolled away)
+            c.laid.retain(|&id| world.rigid.get(id).is_some_and(|b| b.pos.distance(feet) <= PICK));
+            // the loose stacks within reach of its feet (ADR 0340), in id order
+            let near: Vec<u32> = world.rigid.list.iter().filter(|b| b.loose.is_some_and(|l| !(l.wait.0 == c.player.id && *tick < l.wait.1)) && !c.laid.contains(&b.id) && b.pos.distance(feet) <= PICK).map(|b| b.id).collect();
+            for id in near {
+                let Some(l) = world.rigid.list.iter_mut().find(|b| b.id == id).and_then(|b| b.loose.as_mut()) else { continue };
+                let left = items::give(&mut c.slots, l.stack);
+                if left < l.stack.n {
+                    c.inv_dirty = true;
+                    l.stack.n = left;
+                    if left == 0 {
+                        world.rigid.remove(id);
+                    } else {
+                        world.rigid.changed(id);
+                    }
+                }
+            }
             let mid = world.block_at(feet + phys::up(world, feet) * 0.5);
             for (dz, dy, dx) in (-1..=1).flat_map(|z| (-1..=1).flat_map(move |y| (-1..=1).map(move |x| (z, y, x)))) {
                 let b = Block { pos: mid.pos + glam::IVec3::new(dx, dy, dz), ..mid };
                 let Some(p) = piles.get_mut(&key(b)) else { continue };
-                if (p.wait.0 == c.player.id && *tick < p.wait.1) || c.laid.contains(&b) || world.block_centre(b).distance(feet) > PICK {
+                if (p.wait.0 == c.player.id && *tick < p.wait.1) || world.block_centre(b).distance(feet) > PICK {
                     continue;
                 }
                 let mut took = false;
@@ -727,19 +666,18 @@ impl Server {
         }
     }
 
-    /// Client `i` throws `stacks` ahead of it (`THROW`), onto the ground there, or at its feet when a wall is
-    /// in the way; it cannot take them back for `THROW_WAIT` ticks.
+    /// Client `i` throws `stacks` (ADR 0340): let go from its hand ahead and up at `THROW_SPEED` and `THROW_UP` over
+    /// its own motion (in orbit, an orbit of their own), or at its feet when a wall is at its hand; it cannot take
+    /// them back for `THROW_WAIT` ticks.
     fn throw(&mut self, i: usize, stacks: Vec<Stack>) {
         let c = &self.clients[i];
-        let (feet, id) = (c.phys.pos, c.player.id);
+        let (feet, id, vel) = (c.phys.pos, c.player.id, c.phys.vel);
         let up = phys::up(&self.world, feet);
         let ahead = (c.phys.fwd - up * c.phys.fwd.dot(up)).normalize_or_zero();
-        let mid = feet + up * 0.5;
-        let mut at = self.world.block_at(mid + ahead * THROW);
-        if BLOCKS.solid(self.world.block(at)) {
-            at = self.world.block_at(mid);
-        }
-        self.lay(at, stacks, (id, self.tick + THROW_WAIT));
+        let hand = feet + up * 1.3 + ahead * 0.5;
+        let (from, v) = if BLOCKS.solid(self.world.block(self.world.block_at(hand))) { (feet + up * 0.5, vel) } else { (hand, vel + ahead * THROW_SPEED + up * THROW_UP) };
+        let wait = (id, self.tick + THROW_WAIT);
+        self.let_go(from, v, stacks, wait, 0);
     }
 
     /// Client `i` takes the pick-up lying in air cell `at` (`ToServer::Take`, ADR 0082): within `REACH`, one lies
@@ -801,7 +739,7 @@ impl Server {
     /// shortcut: a body broken in two stays one body.
     pub(super) fn body_edit(&mut self, i: usize, id: u32, at: glam::IVec3, m: u16) -> bool {
         let c = &self.clients[i];
-        let Some(b) = self.world.rigid.get(id).filter(|b| b.shape.is_some()) else { return false };
+        let Some(b) = self.world.rigid.get(id).filter(|b| b.shape.is_some() && b.loose.is_none()) else { return false };
         if c.vitals.dead.is_some() || c.spectator || b.to_world(at.as_dvec3() + 0.5).distance(c.phys.pos) > REACH || BLOCKS.get(m).is_none() {
             return false;
         }
@@ -884,7 +822,8 @@ impl Server {
         }
         let c = &mut self.clients[i];
         c.slots[k] = Some(Stack { n: st.n - n, ..st }).filter(|o| o.n > 0);
-        let into = self.lay(at, vec![Stack { n, ..st }], (0, 0));
+        let p = self.world.block_centre(at);
+        let into = self.let_go(p, DVec3::ZERO, vec![Stack { n, ..st }], (0, 0), 0);
         self.clients[i].laid.extend(into);
         true
     }

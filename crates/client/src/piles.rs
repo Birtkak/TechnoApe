@@ -7,7 +7,7 @@ use engine::world::{Block, World};
 use glam::{DVec3, Vec3};
 
 /// Piles farther than this are not drawn: a quarter-metre cube is a few pixels there.
-const PILE_DRAWN: f64 = 64.0;
+pub(crate) const PILE_DRAWN: f64 = 64.0;
 
 /// A block lying in a pile: its edge in cells (about metres).
 const BLOCK_M: f32 = 0.2;
@@ -143,9 +143,13 @@ impl App {
         }
         self.fx.lay(self.slabs.iter().copied());
         let models = &self.models;
-        let (lying, still, shades) = lay(&self.world, &self.piles, self.me.pos, &|n, item, tool| models.lying_half(n, item, tool));
+        let (mut lying, still, shades) = lay(&self.world, &self.piles, self.me.pos, &|n, item, tool| models.lying_half(n, item, tool));
+        // and the loose stacks (ADR 0340)
+        let (loose, cubes) = crate::rigid::loose(&self.world, &self.rigid, self.me.pos, std::time::Instant::now(), &|n, item, tool| models.lying_half(n, item, tool));
+        lying.extend(loose);
         self.models.piles = lying;
         self.fx.lay(still);
+        self.fx.lay(cubes);
         // this player's prints (ADR 0266) are contact shadows too
         let mut shades = shades;
         shades.extend(self.prints.shades(self.start.elapsed().as_secs_f64()));

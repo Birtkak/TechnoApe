@@ -110,7 +110,7 @@ impl Server {
                 link.send(ToClient::Sky { t: self.world.time, all: self.sky.clone(), changed: Vec::new() });
             }
             if !self.world.rigid.list.is_empty() {
-                link.send(ToClient::Rigid { full: self.world.rigid.list.clone(), poses: Vec::new(), gone: Vec::new() });
+                link.send(ToClient::Rigid { full: self.world.rigid.list.clone(), poses: Vec::new(), gone: Vec::new(), loose: self.world.rigid.loose() });
             }
             let piles: Vec<(Block, Vec<Slot>)> = self.piles.iter().map(|(k, p)| (unkey(*k), p.slots.clone())).collect();
             for part in piles.chunks(EDITS_PART) {
@@ -380,10 +380,14 @@ impl Server {
                         if self.clients[i].vitals.dead.is_some() {
                             // what it carried stays where it died, marked until the pile is empty (ADR 0047, 0074,
                             // needs.md); creative loses nothing because it cannot die
-                            let feet = self.clients[i].phys.pos;
+                            let (feet, vel) = (self.clients[i].phys.pos, self.clients[i].phys.vel);
                             let left: Vec<Stack> = self.clients[i].slots.iter_mut().filter_map(Option::take).collect();
                             // (with nothing carried the last death's mark stays)
-                            let laid = self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), left, (0, 0));
+                            // let go as loose stacks at its middle with its motion (ADR 0340): a heap where it fell,
+                            // an orbit where it was in one; each carries its mark
+                            let mark = super::piles::mark_of(&self.clients[i].player.name);
+                            let ids = self.let_go(feet + phys::up(&self.world, feet) * 0.8, vel, left, (0, 0), mark);
+                            let laid = self.cells_of(&ids);
                             if let Some(&at) = laid.first() {
                                 self.events.push(Event::Laid { at, by: self.clients[i].player.id });
                             }
@@ -836,9 +840,11 @@ impl Server {
         self.furnaces();
         // the chests: one broken lays what it held; an open window told what changed (lane C)
         self.chests();
-        // piles follow their water: up when it comes in, down when it goes, along when it runs (ADR 0336)
+        // a sleeping body whose water came or went wakes to float or fall (ADR 0340)
         if self.tick % TICK_HZ as u64 == 0 {
-            self.float_piles();
+            let mut rigid = std::mem::take(&mut self.world.rigid);
+            rigid.wake_wet(&self.world);
+            self.world.rigid = rigid;
         }
         self.pick_up();
         // lakes that spill over a drop near a player are stored, so their falls run (ADR 0236 stage 1)
@@ -952,9 +958,13 @@ impl Server {
                 c.sent = Some(shown);
                 c.link.send(ToClient::Vitals { health: shown.0 .0, hunger: shown.0 .1, breath: shown.1, dead: c.vitals.dead.clone(), core: shown.3 });
             }
-            // the death mark goes with its piles (needs.md): a cell emptied leaves it at once, so a pile laid there
-            // later does not keep it; `resettle` moves the cells with the piles
-            c.marks.death.retain(|d| self.piles.contains_key(&key(*d)));
+            // the death mark goes with its stacks (needs.md, ADR 0340): once a second the cells its death's loose
+            // stacks are in (and any old pile it was on), gone when they are all taken
+            if self.tick % TICK_HZ as u64 == 0 && !c.marks.death.is_empty() {
+                let m = super::piles::mark_of(&c.player.name);
+                c.marks.death.retain(|d| self.piles.contains_key(&key(*d)));
+                c.marks.extend_death(self.world.rigid.list.iter().filter(|b| b.loose.is_some_and(|l| l.mark == m)).map(|b| self.world.block_at(b.pos)));
+            }
             let now = (c.marks.death.first().copied(), c.marks.home);
             if c.sent_marks != now {
                 c.sent_marks = now;
@@ -1115,7 +1125,8 @@ impl Server {
         if full.is_empty() && poses.is_empty() && gone.is_empty() {
             return;
         }
-        let m = ToClient::Rigid { full, poses, gone };
+        let loose = full.iter().filter_map(|b| Some((b.id, b.loose?))).collect();
+        let m = ToClient::Rigid { full, poses, gone, loose };
         for c in &self.clients {
             c.link.send(m.clone());
         }

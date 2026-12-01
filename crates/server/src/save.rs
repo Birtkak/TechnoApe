@@ -41,6 +41,8 @@ use std::path::Path;
 /// `data/bodies.toml`'s row order (0163-n-bodies) in place of the planet's and the moon's: a 21 or older lies
 /// on disk as a `Save21` and reads as its two bodies, Terra (`planet_n`, `map`) and Luna (`moon_n`, `luna`).
 pub const VERSION: u32 = 22;
+/// Set in the saved bodies' id counter when their loose stacks follow them (ADR 0340).
+const LOOSE_BIT: u32 = 1 << 31;
 
 /// A save of this version (22): `Save21`'s fields, every body in a list.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -258,6 +260,15 @@ pub struct Marks {
     pub home: Option<Block>,
 }
 
+impl Marks {
+    /// The death mark's cells as they are now: these besides the ones it keeps, lowest first, each once.
+    pub fn extend_death(&mut self, cells: impl Iterator<Item = Block>) {
+        self.death.extend(cells);
+        self.death.sort_by_key(|b| (b.pos.z, b.body, b.face, b.pos.x, b.pos.y));
+        self.death.dedup();
+    }
+}
+
 /// A player the save remembers, found again by name on `Hello` (`V`: its vitals' layout, `Vitals16` up to 16;
 /// `K`: its marks, `()` up to 17).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -433,7 +444,17 @@ impl Save {
             b.extend(postcard::to_allocvec(&self.looks).expect("the looks serialise"));
         }
         if rigid {
-            b.extend(postcard::to_allocvec(&self.rigid).expect("the bodies serialise"));
+            // the loose stacks (ADR 0340) right after the bodies, when there are any: the top bit of `next` says so
+            // (an id never reaches it), so a save written before them reads as it was
+            let loose = self.rigid.loose();
+            let mut bodies = self.rigid.clone();
+            if !loose.is_empty() {
+                bodies.next |= LOOSE_BIT;
+            }
+            b.extend(postcard::to_allocvec(&bodies).expect("the bodies serialise"));
+            if !loose.is_empty() {
+                b.extend(postcard::to_allocvec(&loose).expect("the loose stacks serialise"));
+            }
         }
         if let Some(l) = &self.land {
             b.extend(postcard::to_allocvec(l).expect("the land serialises"));
@@ -489,6 +510,23 @@ impl Save {
                                                                                                                                 match postcard::take_from_bytes(rigid) {
                                                                                                                                     Ok((r, land)) => {
                                                                                                                                         s.rigid = r;
+                                                                                                                                        // the loose stacks (ADR 0340), flagged in `next`
+                                                                                                                                        let land = if s.rigid.next & LOOSE_BIT != 0 {
+                                                                                                                                            s.rigid.next &= !LOOSE_BIT;
+                                                                                                                                            match postcard::take_from_bytes::<Vec<(u32, engine::rigid::Loose)>>(land) {
+                                                                                                                                                Ok((l, land)) => {
+                                                                                                                                                    s.rigid.set_loose(&l);
+                                                                                                                                                    land
+                                                                                                                                                }
+                                                                                                                                                Err(e) => {
+                                                                                                                                                    eprintln!("the save's loose stacks unread, their bodies dropped: {e}");
+                                                                                                                                                    s.rigid.list.retain(|b| b.dims != glam::IVec3::ONE);
+                                                                                                                                                    &[]
+                                                                                                                                                }
+                                                                                                                                            }
+                                                                                                                                        } else {
+                                                                                                                                            land
+                                                                                                                                        };
                                                                                                                                         // the water cycle's land (ADR 0236 stage 3): unread, it starts from the bake's rest
                                                                                                                                         if !land.is_empty() {
                                                                                                                                             match postcard::from_bytes(land) {

@@ -53,7 +53,7 @@ impl Seen {
 
 /// A `ToClient::Rigid` taken in: new bodies kept, poses moved on, the gone dropped.
 pub(crate) fn take(seen: &mut BTreeMap<u32, Seen>, m: ToClient, now: Instant) {
-    let ToClient::Rigid { full, poses, gone } = m else { return };
+    let ToClient::Rigid { full, poses, gone, .. } = m else { return };
     for b in full {
         seen.insert(b.id, Seen::new(b, now));
     }
@@ -71,7 +71,8 @@ pub(crate) fn take(seen: &mut BTreeMap<u32, Seen>, m: ToClient, now: Instant) {
 /// Every drawn block of the bodies near `me` as a particle cube.
 pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: Instant) -> Vec<FxGpu> {
     let mut out = Vec::new();
-    for s in seen.values() {
+    // (a loose stack is drawn as its stack, `loose`)
+    for s in seen.values().filter(|s| s.body.loose.is_none()) {
         let (pos, rot) = s.pose(now);
         if pos.distance(me) > DRAWN + s.body.dims.max_element() as f64 {
             continue;
@@ -89,6 +90,37 @@ pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
         }
     }
     out
+}
+
+/// The loose stacks near `me` as drawn (ADR 0340): a block's as a cube of its look turned with its body, an item's as
+/// its model (`footprint`: its lying footprint's half width, as a pile's) lying on its box's floor with the box's
+/// turn, shrunk to fit the box.
+pub(crate) fn loose(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: Instant, footprint: &dyn Fn(&str, bool, bool) -> Option<f32>) -> (Vec<crate::piles::Lying>, Vec<FxGpu>) {
+    let (mut models, mut cubes) = (Vec::new(), Vec::new());
+    for s in seen.values() {
+        let Some(l) = s.body.loose else { continue };
+        let (pos, rot) = s.pose(now);
+        if pos.distance(me) > crate::piles::PILE_DRAWN {
+            continue;
+        }
+        let bi = world.nearest(pos);
+        let centre = world.bodies[bi].centre;
+        let item = l.stack.item;
+        let name = engine::items::ITEMS.name(item);
+        let tool = engine::items::tool(Some(l.stack)).is_some();
+        let is_item = item >= engine::items::ITEM_BASE;
+        if let Some(half) = footprint(name, is_item, tool) {
+            let up = rot * DVec3::Z;
+            let floor = pos - up * (l.size.z * 0.5);
+            let fit = (l.size.x.min(l.size.y) as f32 * 0.5 / half).min(1.0);
+            models.push(crate::piles::Lying { name: name.to_string(), item: is_item, tool, body: bi as u8, p: (floor - centre).as_vec3(), axes: [up.as_vec3(), (rot * DVec3::X).as_vec3(), (rot * DVec3::Y).as_vec3()], turn: 0.0, fit });
+            continue;
+        }
+        let (axis, angle) = rot.to_axis_angle();
+        let info = fx::block_bits(engine::items::ITEMS.look(item)) | fx::body_bits(bi as u8) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT;
+        cubes.push(FxGpu { p: (pos - centre).as_vec3().to_array(), size: l.size.x as f32, info, angle: angle as f32, a: fx::pack_dir(axis.as_vec3()), b: s.body.id.wrapping_mul(0x9e37_79b9) });
+    }
+    (models, cubes)
 }
 
 impl App {
@@ -136,13 +168,13 @@ mod tests {
         bodies.spawn(IVec3::splat(3), vec![stone; 27], p, DQuat::IDENTITY, false);
         let t0 = Instant::now();
         let mut seen = BTreeMap::new();
-        take(&mut seen, ToClient::Rigid { full: bodies.list.clone(), poses: vec![], gone: vec![] }, t0);
+        take(&mut seen, ToClient::Rigid { full: bodies.list.clone(), poses: vec![], gone: vec![], loose: vec![] }, t0);
         assert_eq!(cubes(&w, &seen, p, t0).len(), 26, "the middle of a 3-cube is hidden");
-        take(&mut seen, ToClient::Rigid { full: vec![], poses: vec![(0, (p + DVec3::X).to_array(), DQuat::IDENTITY.to_array())], gone: vec![] }, t0);
+        take(&mut seen, ToClient::Rigid { full: vec![], poses: vec![(0, (p + DVec3::X).to_array(), DQuat::IDENTITY.to_array())], gone: vec![], loose: vec![] }, t0);
         let half = t0 + std::time::Duration::from_secs_f64(engine::rigid::DT / 2.0);
         assert!((seen[&0].pose(half).0 - (p + DVec3::X * 0.5)).length() < 1e-6, "half way at half a tick (a Duration is whole nanoseconds)");
         assert!((seen[&0].pose(t0 + std::time::Duration::from_secs(1)).0 - (p + DVec3::X)).length() < 1e-9);
-        take(&mut seen, ToClient::Rigid { full: vec![], poses: vec![], gone: vec![0] }, t0);
+        take(&mut seen, ToClient::Rigid { full: vec![], poses: vec![], gone: vec![0], loose: vec![] }, t0);
         assert!(seen.is_empty());
     }
 }

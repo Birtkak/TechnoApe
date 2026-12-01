@@ -267,6 +267,12 @@ impl Server {
         s.absent = save.players.iter().map(|p| (p.name.clone(), moved(p))).collect();
         // the piles, and the players of a save from before slots (ADR 0074): their stacks into slots, what does
         // not fit laid at their feet
+        // the bodies first (ADR 0226): what is laid below is let go among them as loose stacks (ADR 0340)
+        s.world.rigid = save.rigid.clone();
+        // their shapes now: players step before the bodies do, and stand on them from the first tick
+        for b in &mut s.world.rigid.list {
+            b.shape();
+        }
         // (any whose slots do not fit: a save from before slots, a pack or a stack made smaller in data/items.toml)
         // (a chest's slots lie in the same list, `CHEST_SLOTS` long where a pile's are `PILE_SLOTS`: lane C)
         let chest = |p: &&(Block, Vec<Slot>)| p.1.len() == items::CHEST_SLOTS;
@@ -320,10 +326,21 @@ impl Server {
         s.taken =save.held.taken.iter().map(|(b, y)| (key(*b), *y)).collect();
         s.item_made = s.held_now();
         s.worn = save.looks.iter().cloned().collect();
-        s.world.rigid = save.rigid.clone();
-        // their shapes now: players step before the bodies do, and stand on them from the first tick
-        for b in &mut s.world.rigid.list {
-            b.shape();
+        // a save's piles (ADR 0074) are let go as loose stacks where they lay (ADR 0340); a death's mark on one goes
+        // with them
+        let piles = std::mem::take(&mut s.piles);
+        for (k, p) in piles {
+            let b = unkey(k);
+            let owner = s.absent.iter().find(|(_, a)| a.marks.death.contains(&b)).map(|(n, _)| super::piles::mark_of(n)).unwrap_or(0);
+            let ids = s.let_go(s.world.block_centre(b), DVec3::ZERO, p.slots.into_iter().flatten().collect(), (0, 0), owner);
+            if owner == 0 {
+                continue;
+            }
+            for a in s.absent.values_mut().filter(|a| a.marks.death.contains(&b)) {
+                a.marks.death.retain(|d| *d != b);
+                let cells: Vec<Block> = ids.iter().filter_map(|id| s.world.rigid.get(*id)).map(|r| s.world.block_at(r.pos)).collect();
+                a.marks.extend_death(cells.into_iter());
+            }
         }
         s.loaded = Some(save);
         s

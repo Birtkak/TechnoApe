@@ -266,8 +266,6 @@ pub struct Pile {
     pub wait: (u32, u64),
 }
 
-/// The most layers a laid pile falls to find its floor.
-const FALL: i32 = 64;
 /// A pile is picked up by a player whose feet are within this of its cell's middle (m), checked every tick.
 const PICK: f64 = 1.5;
 /// Points a falling rock takes from the head it falls through (ADR 0094).
@@ -275,7 +273,11 @@ const ROCK_HIT: u8 = 4;
 /// A pile can be opened from this far (m).
 const PILE_REACH: f64 = items::PILE_REACH;
 /// A throw lands this far ahead (m), and its thrower cannot take it back for this many ticks (2 s).
-const THROW: f64 = 2.0;
+/// A throw's speed from the hand, m/s, ahead and up: added to the thrower's own (ADR 0340).
+const THROW_SPEED: f64 = 5.0;
+const THROW_UP: f64 = 2.0;
+/// Stacks let go at once are spread this far apart, m (in rows of three, three rows a layer).
+const SPREAD: f64 = 0.3;
 const THROW_WAIT: u64 = 40;
 /// The most /give hands out at once: 36 stacks.
 const GIVE_MAX: u32 = 36 * items::STACK as u32;
@@ -303,7 +305,7 @@ struct Client {
     /// Its slots (`items::SLOTS`): the hotbar, the worn pack, the rows the pack opens, the crafting grid's cells.
     slots: Vec<Slot>,
     /// The piles it put down (`Server::put_down`) and still stands at: not taken back until it has stepped away.
-    laid: Vec<Block>,
+    laid: Vec<u32>,
     /// A survival break of a rigid body's block begun (`Server::body_edit`): the body, its cell, the clock then.
     body_dig: Option<(u32, glam::IVec3, f64)>,
     /// The workbench it opened (`ToServer::Use`, ADR 0140): its grid's 3 x 3 counts while that is
