@@ -314,6 +314,14 @@ pub(crate) struct App {
     /// Or the pick-up whose outline they hold.
     pub(crate) ghost_thing: Option<(Block, engine::clutter::Thing)>,
     pub(crate) ghost_n: u32,
+    /// The 3D gas overlay (F7, ADR 0337): on or off, the cells the server last sent, whether its buffer must be
+    /// written again, and its vertex count.
+    pub(crate) gas_view: bool,
+    pub(crate) gas_cells: Vec<(Block, [f32; engine::gas::NS], f32)>,
+    /// The open cells near the player on an airless body (the overlay's vacuum) and the player's cell they are for.
+    pub(crate) gas_vacuum: (Option<Block>, Vec<Block>),
+    pub(crate) gas_dirty: bool,
+    pub(crate) gas_n: u32,
     pub(crate) ui_n: u32,
     /// acts=: scripted input for checks without hands, as (seconds after load, action), soonest last.
     pub(crate) acts: Vec<(f64, String)>,

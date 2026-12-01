@@ -75,6 +75,27 @@ pub const SPECIES: [Species; NS] = [
     Species { name: "smoke", molar: 0.0, cp: 710.0, tol: 1e-7 },
 ];
 
+/// The 3D gas overlay's kinds (ADR 0337): a species by its index, or vacuum.
+pub const VACUUM: usize = NS;
+/// What a species must be over the air at rest in a cell to show on the overlay (`seen`), kg in its 1 m3: N2 and O2
+/// about 1 % of Terra's air's, Ar 6 %, CO2 about 1,100 ppm, steam, smoke. Far over the store's own rest tolerances
+/// (`Species::tol`), which lit a fire's whole surroundings (the first film).
+pub const SEEN: [f32; NS] = [1e-2, 1e-2, 1e-3, 2e-3, 2e-3, 1e-5];
+/// A cell holding under this share of its air at rest shows as vacuum.
+pub const SEEN_EMPTY: f32 = 0.1;
+/// The most cells a player is sent for the overlay, the nearest.
+pub const SENT_MAX: usize = 4096;
+
+/// What the 3D gas overlay shows of a cell (ADR 0337) from its excess over the air at rest (`Gas::excess`) and the
+/// air at rest's kg there: `VACUUM` when it holds under `SEEN_EMPTY` of that, else the species most over its `SEEN`
+/// and by how many times; None when none is (a cell off only in heat, or a species short).
+pub fn seen(m: &[f32; NS], rest: f32) -> Option<(usize, f32)> {
+    if rest > 0.0 && rest + m.iter().sum::<f32>() < SEEN_EMPTY * rest {
+        return Some((VACUUM, 10.0));
+    }
+    (0..NS).map(|s| (s, m[s] / SEEN[s])).filter(|w| w.1 >= 1.0).max_by(|a, b| a.1.total_cmp(&b.1))
+}
+
 /// The air at rest at one place, as a 1 m3 cell would hold it.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Amb {
@@ -328,6 +349,17 @@ impl Gas {
         }
     }
 
+    /// Each cell's way off its rest (the 3D gas overlay, ADR 0337): each species' kg over the air at rest there (a
+    /// cell is 1 m3), negative where it has less, and the air at rest's kg there.
+    pub fn excess(&self) -> Vec<(Pos, [f32; NS], f32)> {
+        self.cells
+            .iter()
+            .filter_map(|c| {
+                let a = &self.amb.get(&c.p)?.0;
+                Some((c.p, std::array::from_fn(|s| ((c.m[s] - a.m[s]) as f64 / MU_PER_KG as f64) as f32), a.rho as f32))
+            })
+            .collect()
+    }
     /// The cells over `min` K warmer than the air at rest at their place (as of the last step), and by how much.
     pub fn warm(&self, min: f64) -> Vec<(Pos, f64)> {
         self.cells.iter().filter_map(|c| Some((c.p, temp(&c.m, c.e) - self.amb.get(&c.p)?.0.t))).filter(|&(_, dt)| dt > min).collect()

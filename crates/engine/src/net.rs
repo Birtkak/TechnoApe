@@ -251,8 +251,13 @@ pub enum ToClient {
     /// join (ADR 0325): the client draws the crucible standing in the fire.
     Pots(Vec<(Block, bool)>),
     /// Each body's whole air and its liquids by kind (ADR 0333), to everyone every `atmos::SEND_S` seconds and on join:
-    /// the map's panels. Last of the variants.
+    /// the map's panels.
     Totals(Vec<crate::atmos::Totals>),
+    /// The near gas's cells near this player (ADR 0337), once a second while there are any and once empty after: each
+    /// cell, each species' kg over the air at rest there (`gas::SPECIES` order) and the air at rest's kg there; the
+    /// nearest `gas::SENT_MAX` that `gas::seen` shows. The 3D gas
+    /// overlay (F7) draws them. Last of the variants.
+    Gas(Vec<(Block, [f32; crate::gas::NS], f32)>),
 }
 
 /// The step a furnace's heat is told to everyone in (`ToClient::Heats`), C.
@@ -417,6 +422,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Piles(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Fires(v) | ToClient::Pots(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::WarmAir(v) => v.iter().all(|(b, _)| ok(b)),
+        ToClient::Gas(v) => v.iter().all(|(b, ..)| ok(b)),
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),

@@ -1420,6 +1420,21 @@ well as water's) to the eye's own radius. A log burning in the open beside a pla
 (three minutes, a test), the size of its warm plume, with or without its CO2 and smoke: under a third of the cap.
 Still open: smoke has no molar mass, so it does not rise; the breath jumps from the cell's pressure to the rest's where
 a cell dissolves (within `P_REST`); a sealed room's smoke stays (no soot settles).
+### The 3D gas overlay: the near gas's cells drawn in the world [0337, 2026-12-01]
+F7 (act `gas`, the Keys page's "Gas overlay") shows the gas around the player in the world, the developer's ask: once
+a second the server sends each player `ToClient::Gas` (last variant), the nearest 4,096 cells within 24 m that
+`gas::seen` shows, each with every species' kg over the air at rest there and the air at rest's kg. A cell shows the
+species most over its `gas::SEEN` (kg in its 1 m3: N2 and O2 10 g, about 1 %; Ar 1 g; CO2 2 g, about 1,100 ppm;
+steam 2 g; smoke 10 mg), or vacuum when it holds under a tenth of its air at rest; on a body without air or under the
+Armstrong limit (Luna, Mars, space) the open cells within 6 m of the player are vacuum too. The colours are the
+developer's: oxygen green, CO2 dark red, nitrogen light red, argon purple, vacuum grey; steam pale blue and smoke dark
+brown were picked to fit. More opaque the further over (0.08 to 0.3). Drawn as translucent boxes, each kind's cloud
+by its skin (faces to a cell not shown or of another kind; vacuum's only to the ground, which it greys), seen
+through the ground like the outline. Warm air and a species short of its rest are not shown (the developer: gases
+only).
+Alternatives rejected: the store's own rest tolerances (a fire lit its whole surroundings); every cell (a release's
+pressure wave wakes 20,000, 600 KB/s a player).
+Open: depth-tested boxes instead of seen through the ground, if wanted.
 
 ## No longer holds
 

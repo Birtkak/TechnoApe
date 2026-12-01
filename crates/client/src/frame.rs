@@ -647,6 +647,8 @@ impl App {
                 Recv::Msg(ToClient::Journal(_)) => {}
                 // (the air over lava the near gas warmed, ADR 0257)
                 Recv::Msg(ToClient::WarmAir(v)) => self.world.warm_air = v.into_iter().collect(),
+                // the near gas's cells for the 3D gas overlay (ADR 0337)
+                Recv::Msg(ToClient::Gas(v)) => (self.gas_cells, self.gas_dirty) = (v, true),
                 // furnaces' heat (ADR 0276): their light glows by it
                 Recv::Msg(ToClient::Heats(v)) => {
                     for (b, h) in v {
@@ -1910,6 +1912,11 @@ impl App {
                 drop(rp);
                 rp = up.record(&mut enc, &fview);
                 rp.set_bind_group(0, &gpu.bind, &[]);
+            }
+            if self.gas_n > 0 {
+                rp.set_pipeline(&gpu.gas_pipeline);
+                rp.set_vertex_buffer(0, gpu.gas_buf.slice(..));
+                rp.draw(0..self.gas_n, 4..5); // the middle of ghost_vs's nine: no pixel offset
             }
             if self.ghost_n > 0 {
                 rp.set_pipeline(&gpu.ghost_pipeline);
