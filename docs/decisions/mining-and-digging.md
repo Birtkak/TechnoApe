@@ -236,7 +236,7 @@ Alternatives rejected: pebbles drawn unlike a stone (art; the stone on the groun
 Open: whether loose stones that common on beaches and twigs as a second source of sticks suit the balance (the
 developer's call).
 
-### Fallen leaves are broken by hand; no decoration, no Clutter setting [draft, 2026-12-01]
+### Fallen leaves are broken by hand; no decoration, no Clutter setting [0320, 2026-12-01]
 The developer's call: nothing on the ground is show-only. Fallen leaves are a pick-up that gives nothing: aimed and
 clicked as any pick-up (ADR 0144), the server marks the cell taken and gives no item; `regrow = "year"`, so they lie
 again the next autumn. A pick-up row's `gives` may be left out; a plant without `gives` is still never cut. The

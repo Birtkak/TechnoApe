@@ -90,7 +90,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0079 | Loose blocks fall and slide; collapse designed | [mining-and-digging.md](mining-and-digging.md) - Loose blocks fall | amended by 0106 |
 | 0080 | The palette grows where you paint; recovery on the Models and Sounds pages | [studio-and-art.md](studio-and-art.md) - Palette | in force |
 | 0081 | Glass, and models of painted boxes | [rendering-and-lighting.md](rendering-and-lighting.md) - Glass [0081] | in force |
-| 0082 | Clutter and pick-ups: computed from the seed, only what was taken is kept | [mining-and-digging.md](mining-and-digging.md) - Clutter and pick-ups | amended by 0144 |
+| 0082 | Clutter and pick-ups: computed from the seed, only what was taken is kept | [mining-and-digging.md](mining-and-digging.md) - Clutter and pick-ups | amended by 0144, 0320 |
 | 0083 | Peaceful animals in the world | [plants-and-creatures.md](plants-and-creatures.md) - Peaceful animals in the world | amended by 0134 |
 | 0084 | Every block painted: calm, readable textures from a script | [studio-and-art.md](studio-and-art.md) - Painted block textures (the generator) | in force |
 | 0085 | Lamps side by side glow as one surface | [rendering-and-lighting.md](rendering-and-lighting.md) - Block light | in force |
@@ -328,3 +328,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0317 | A survival dig of coal gives two coal lumps (`yields = [item, n]` on a block row; its rubble twin gives them too); the coal torch (a coal lump on a stick, a bit brighter than the torch); loose ore stacks by 64 | [items-and-crafting.md](items-and-crafting.md) - Coal yields lumps; the coal torch | in force |
 | 0318 | The campfire is not solid: walked into, a lit one burns the feet in it, water in its cell puts it out; its light 2.0; a block not solid with a hardness digs in its time (the open door as the shut one); a cell alight reads its flame's heat | [physics-and-destruction.md](physics-and-destruction.md) - The campfire is walked into and burns the feet in it | in force |
 | 0319 | A meteorite's heat melts ground into its crater by its energy (0.3 of it, at most the bowl's fill), poured as lava; every creature within 2 crater radii dies | [physics-and-destruction.md](physics-and-destruction.md) - A meteorite's heat melts ground into its floor; what stands in its blast dies | in force |
+| 0320 | Fallen leaves are a pick-up broken for nothing (regrows yearly); no decoration kind, no Clutter setting; a cell holds one pick-up row all year | [mining-and-digging.md](mining-and-digging.md) - Fallen leaves are broken by hand | in force |
