@@ -86,8 +86,10 @@ pub enum Harm {
     Co2,
     /// Nitrogen narcosis.
     Narcosis,
+    /// A fire's smoke (`gas::SMOKE`, its soot and the carbon monoxide it stands for) over `SMOKE_HARD` kg/m3.
+    Smoke,
 }
-pub const HARMS: usize = 6;
+pub const HARMS: usize = 7;
 
 impl Harm {
     /// The death it gives, for the death screen and the chat.
@@ -99,6 +101,7 @@ impl Harm {
             Harm::HighO2 => format!("{name} was poisoned by oxygen"),
             Harm::Co2 => format!("{name} choked on carbon dioxide"),
             Harm::Narcosis => format!("{name} drifted off in a nitrogen stupor"),
+            Harm::Smoke => format!("{name} choked on smoke"),
         }
     }
 }
@@ -111,6 +114,10 @@ pub const ARMSTRONG: f64 = 6.3e3;
 /// Over this the air presses hard (ears, lungs), and over the next it crushes, Pa.
 pub const CRUSH_HARD: f64 = 500e3;
 pub const CRUSH_DEADLY: f64 = 2e6;
+/// Smoke over this is hard on the lungs, and over the next deadly in a minute, kg/m3: wood smoke's carbon monoxide
+/// (about a tenth of its smoke by mass in a room short of air) at some 1,600 ppm and 6,400 ppm.
+pub const SMOKE_HARD: f64 = 2e-3;
+pub const SMOKE_DEADLY: f64 = 8e-3;
 
 /// How gas `gas` (`gas::SPECIES`' order) at partial pressure `pp` Pa stands, None: it does nothing either way. Oxygen
 /// under 16 kPa starves (hypoxia; under 10 it faints and dies), over 50 kPa poisons over days and over 160 in minutes;
@@ -129,9 +136,9 @@ pub fn gas_level(gas: usize, pp: f64) -> Option<Level> {
     })
 }
 
-/// Every harm the air at `pa` Pa of mix `mix` (by moles) does, past fine; `breathing`: false while the breath is held
+/// Every harm the air at `pa` Pa of mix `mix` (by moles) with `smoke` kg/m3 of smoke does, past fine; `breathing`: false while the breath is held
 /// (`Choke`), when no oxygen comes in, too much or too little, and no gas but by its pressure.
-pub fn harms(pa: f64, mix: [f64; 4], breathing: bool) -> Vec<(Harm, Level)> {
+pub fn harms(pa: f64, mix: [f64; 4], smoke: f64, breathing: bool) -> Vec<(Harm, Level)> {
     use crate::gas::{CO2, N2, O2};
     let mut out = Vec::new();
     if pa < ARMSTRONG {
@@ -148,17 +155,20 @@ pub fn harms(pa: f64, mix: [f64; 4], breathing: bool) -> Vec<(Harm, Level)> {
                 _ => {}
             }
         }
+        if smoke > SMOKE_HARD {
+            out.push((Harm::Smoke, if smoke > SMOKE_DEADLY { Level::Deadly } else { Level::Hard }));
+        }
     }
     out
 }
 
 /// The clocks of the air's harms, by `Harm`: steps felt since each last cost a point, kept while it is away so a harm
 /// that comes and goes (a head bobbing at the water) costs no more than one that stays; and the air at the eye as last
-/// read (`seen`, Pa and mix) with the steps since (`age`): the server reads it once a second (not saved).
+/// read (`seen`, Pa, mix and smoke kg/m3) with the steps since (`age`): the server reads it once a second (not saved).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct AirClock {
     pub clocks: [u32; HARMS],
-    pub seen: (f64, [f64; 4]),
+    pub seen: (f64, [f64; 4], f64),
     pub age: u32,
 }
 
@@ -496,7 +506,7 @@ mod tests {
     fn terras_air_is_fine_and_the_limits_are_where_an_ape_breathes() {
         use crate::gas::{CO2, N2, O2};
         let terra = crate::bodies::BODIES[0].gases.unwrap();
-        assert!(harms(terra.pa, terra.mix, true).is_empty());
+        assert!(harms(terra.pa, terra.mix, 0.0, true).is_empty());
         assert_eq!(gas_level(O2, 0.2095 * 101325.0), Some(Level::Fine));
         assert_eq!((gas_level(O2, 12e3), gas_level(O2, 8e3), gas_level(O2, 80e3), gas_level(O2, 200e3)), (Some(Level::Hard), Some(Level::Deadly), Some(Level::Hard), Some(Level::Deadly)));
         assert_eq!((gas_level(CO2, 40.0), gas_level(CO2, 1e3), gas_level(CO2, 5e3)), (Some(Level::Fine), Some(Level::Hard), Some(Level::Deadly)));
@@ -506,12 +516,16 @@ mod tests {
     #[test]
     fn mars_thin_air_does_three_harms_and_a_held_breath_only_the_vacuums() {
         let mars = crate::bodies::BODIES.iter().find(|r| r.name == "Mars").unwrap().gases.unwrap();
-        let h = harms(mars.pa, mars.mix, true);
+        let h = harms(mars.pa, mars.mix, 0.0, true);
         assert_eq!(h, [(Harm::Vacuum, Level::Deadly), (Harm::LowO2, Level::Deadly), (Harm::Co2, Level::Hard)]);
         // Luna's none, the breath held: the vacuum alone (the breath has its own rule, `smother`)
-        assert_eq!(harms(0.0, [0.0; 4], false), [(Harm::Vacuum, Level::Deadly)]);
+        assert_eq!(harms(0.0, [0.0; 4], 0.0, false), [(Harm::Vacuum, Level::Deadly)]);
         // a deep shaft's 3 MPa of Terra's air: crushed, the oxygen and the nitrogen each harm too
-        let deep = harms(3e6, crate::bodies::BODIES[0].gases.unwrap().mix, true);
+        let deep = harms(3e6, crate::bodies::BODIES[0].gases.unwrap().mix, 0.0, true);
+        // a smoky room: hard, then deadly; not while the breath is held
+        let mix = crate::bodies::BODIES[0].gases.unwrap().mix;
+        assert_eq!((harms(101325.0, mix, 4e-3, true), harms(101325.0, mix, 1e-2, true), harms(101325.0, mix, 1e-2, false)), (vec![(Harm::Smoke, Level::Hard)], vec![(Harm::Smoke, Level::Deadly)], vec![]));
+        assert_eq!(Harm::Smoke.death("ape"), "ape choked on smoke");
         assert!(deep.contains(&(Harm::Crush, Level::Deadly)) && deep.contains(&(Harm::HighO2, Level::Deadly)) && deep.contains(&(Harm::Narcosis, Level::Hard)), "{deep:?}");
     }
 
@@ -531,7 +545,7 @@ mod tests {
         let (t, why) = steps(&[(Harm::Vacuum, Level::Deadly)]);
         assert!((t - (20.0 - phys::DT)).abs() < 0.01 && why == "ape boiled in the vacuum", "{t} {why}");
         // Mars's three: twice as fast and a bit, the last to land names the death
-        let (t2, _) = steps(&harms(mars.pa, mars.mix, true));
+        let (t2, _) = steps(&harms(mars.pa, mars.mix, 0.0, true));
         assert!(t2 < 10.0 && t2 > 8.0, "{t2}");
         // a hard harm alone takes 20 s a point
         let (t3, why3) = steps(&[(Harm::Co2, Level::Hard)]);

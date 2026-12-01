@@ -94,8 +94,13 @@ impl Server {
         let near = |b: &Block| players.iter().any(|p| (world.block_centre(*b) - *p).length() < super::gas::KEEP);
         for b in burning.cells().filter(near).collect::<Vec<_>>() {
             let open: Vec<_> = breathes(world, b).filter(|&(c, z, _)| gas.o2_share(&g, c, z, false).is_some()).collect();
+            // and gives back its CO2, mole for mole, and its smoke where it took it (ADR 0335): a closed room fills
             for &(c, z, _) in &open {
-                gas.take_o2(&g, c, z, kg / open.len() as f64);
+                let took = gas.take_o2(&g, c, z, kg / open.len() as f64);
+                let t = engine::gas::amb(&g, c, z).map_or(293.15, |a| a.t);
+                let o2 = engine::gas::SPECIES[engine::gas::O2].molar;
+                gas.release(&g, c, z, engine::gas::CO2, took / o2 * engine::gas::SPECIES[engine::gas::CO2].molar, t);
+                gas.release(&g, c, z, engine::gas::SMOKE, took * fire::SMOKE_PER_O2, t);
             }
         }
         for (b, was, now) in edits {

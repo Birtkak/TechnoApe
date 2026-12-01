@@ -48,6 +48,12 @@ impl Atmos {
         self.change[CO2] += o2 / SPECIES[O2].molar * SPECIES[CO2].molar;
     }
 
+    /// `kg` of gas `s` (`bodies::GASES`' order) let into the air from outside it (a meteorite's shock drives CO2 out of
+    /// carbonate rock, ADR 0335); less where taken, never past none.
+    pub fn add(&mut self, s: usize, kg: f64) {
+        self.change[s] += kg.max(-self.kg()[s]);
+    }
+
     /// `kg` of fuel burnt (a furnace's): its carbon's oxygen (`FUEL_CARBON`).
     pub fn burn_fuel(&mut self, kg: f64) {
         self.burn(kg * FUEL_CARBON / M_C * SPECIES[O2].molar);
@@ -142,6 +148,16 @@ mod tests {
         let map = crate::bake::Map { m: 1, h: vec![-2.0, -1.0, 0.0, 3.0, 5.0, -0.5], lakes: vec![(3, 4.0)], ..Default::default() };
         let cell = 4.0 * std::f64::consts::PI / 6.0;
         assert!((sea_m3(&map, 1.0) - 4.5 * cell).abs() < 1e-9, "{}", sea_m3(&map, 1.0));
+    }
+
+    #[test]
+    fn gas_let_in_is_added_and_never_taken_past_none() {
+        let mut a = terra();
+        a.add(CO2, 1e6);
+        assert_eq!(a.change[CO2], 1e6);
+        assert!(a.warming() > 0.0);
+        a.add(CO2, -1e30);
+        assert_eq!(a.kg()[CO2], 0.0);
     }
 
     #[test]

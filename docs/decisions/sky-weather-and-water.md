@@ -1400,9 +1400,21 @@ in the vacuum", "suffocated in thin air", "was poisoned by oxygen", "choked on c
 nitrogen stupor", "was crushed by the air"). Naked on Luna the vacuum, the held breath and the cold all count; on Mars
 the vacuum, the thin oxygen and the CO2. The map's colours are the same rule (`vitals::gas_level`). The developer's call
 (2026-12-01): every limit kills, each independently.
-Open: the near gas's own cell is not read (a room a fire burnt out chokes the fire, not yet the ape); no suit or
-mask yet; no place yet reaches the crushing pressure or narcotic nitrogen (the air's pressure is the datum's below
+Open: no suit or mask yet; no place yet reaches the crushing pressure or narcotic nitrogen (the air's pressure is the datum's below
 it, water's depth is not counted): the rule waits for one.
+
+### A room's own air is breathed, a liquid presses on the eye, a meteorite's CO2 stays [0335, 2026-12-01]
+The air an ape breathes is the near gas's cell at the eye where the store holds one (`Gas::breath_at`: its pressure,
+its mix, its smoke in kg/m3), else the body's air at rest. A fire near a player gives back the CO2 of the oxygen it
+takes, mole for mole, and smoke (`fire::SMOKE_PER_O2`, 5 % of the fuel's mass: its soot and carbon monoxide) into
+the cells it breathes, so a closed room fills: a log in a 3 x 3 x 3 stone room kills the ape in it in about 85 s
+(CO2 5 %, O2 16 %, smoke 2.7 g/m3). Smoke is a seventh harm: over 2 g/m3 hard, over 8 deadly ("choked on smoke").
+Under a liquid its weight over the eye is added (`density g depth`, its row's density), so a diver 20 m down on
+Terra is pressed hard and some 100 m down crushed. A meteorite's gas driven off carbonates (ADR 0332) is added to the
+body's whole air too (`Atmos::add`), as the near gas gives its cells back to the air at rest. The developer's call
+(2026-12-01).
+Open: a room's air reaches the body's whole air only as its fire's booking (the near gas's own CO2 is not added
+again); smoke is not drawn; an open fire's smoke dilutes and is not followed far from players.
 
 ## No longer holds
 

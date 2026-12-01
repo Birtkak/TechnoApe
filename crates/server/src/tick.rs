@@ -338,7 +338,7 @@ impl Server {
                         let (c, warp) = (&mut self.clients[i], self.warp);
                         if c.input.is_none() && !c.queue.is_empty() {
                             let dead = c.vitals.dead.is_some();
-                            while c.credit > -EDIT_FLOOR && queued_step(c, &mut self.world, warp, dead, &mut deaths) {
+                            while c.credit > -EDIT_FLOOR && queued_step(c, &mut self.world, &self.gas, warp, dead, &mut deaths) {
                                 c.credit -= 1;
                             }
                             c.player.pos = c.phys.pos.to_array();
@@ -483,7 +483,7 @@ impl Server {
                     let before = c.phys;
                     let sprinted = if sat(c, &self.world, &inp) { false } else { phys::step(&self.world, &mut c.phys, &inp, phys::DT) };
                     c.last = inp;
-                    live(c, &mut self.world, &before, &inp, sprinted, &mut deaths);
+                    live(c, &mut self.world, &self.gas, &before, &inp, sprinted, &mut deaths);
                 }
                 c.player.pos = c.phys.pos.to_array();
                 c.player.fwd = c.phys.fwd.as_vec3().to_array();
@@ -491,7 +491,7 @@ impl Server {
             } else {
                 // each step once, at most as fast as real time; a late batch catches up within CREDIT_MAX
                 c.credit = (c.credit + steps as i32).min(CREDIT_MAX);
-                while c.credit > 0 && queued_step(c, &mut self.world, self.warp, dead, &mut deaths) {
+                while c.credit > 0 && queued_step(c, &mut self.world, &self.gas, self.warp, dead, &mut deaths) {
                     c.credit -= 1;
                 }
                 c.player.pos = c.phys.pos.to_array();
@@ -1143,7 +1143,7 @@ impl Server {
 /// something solid hard enough, and a step of hunger. Creative has neither: nothing drains, nothing hurts.
 /// A death's line for everyone goes to `deaths`.
 /// Takes client `c`'s next queued step, if any (`dead`: as it was when the tick's steps began).
-fn queued_step(c: &mut Client, world: &mut World, warp: u64, dead: bool, deaths: &mut Vec<String>) -> bool {
+fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: u64, dead: bool, deaths: &mut Vec<String>) -> bool {
     let Some((seq, mut inp)) = c.queue.pop_front() else { return false };
     // at the client's time when it is near this clock (it predicted the step then), else at this one
     // (as long as a held tick is caught up: its steps come that late)
@@ -1162,7 +1162,7 @@ fn queued_step(c: &mut Client, world: &mut World, warp: u64, dead: bool, deaths:
     let before = c.phys;
     let sprinted = if sat(c, world, &inp) { false } else { phys::step_at(world, &mut c.phys, &inp, phys::DT) };
     c.last = inp;
-    live(c, world, &before, &inp, sprinted, deaths);
+    live(c, world, gas, &before, &inp, sprinted, deaths);
     (c.acked, c.player.pitch) = (seq, inp.pitch);
     true
 }
@@ -1183,7 +1183,7 @@ fn sat(c: &mut Client, world: &World, inp: &Input) -> bool {
     true
 }
 
-fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, sprinted: bool, deaths: &mut Vec<String>) {
+fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys::Player, inp: &Input, sprinted: bool, deaths: &mut Vec<String>) {
     let (now, hit) = vitals::impact(c.was, before, &c.phys, phys::DT);
     c.was = now;
     if c.creative {
@@ -1206,21 +1206,27 @@ fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, s
     if c.vitals.smother(&mut c.breath, under, name) {
         deaths.extend(c.vitals.dead.clone());
     }
-    // the air at the eye (ADR 0334): too thin, too dense, too little or too much oxygen, too much CO2 or nitrogen,
-    // each its own harm, so they add up; the gases only while it breathes
-    // shortcut: the body's whole air at rest there, not the near gas's cell (a room a fire burnt the oxygen out of
-    // chokes the fire, not yet the ape)
+    // the air at the eye (ADR 0334): too thin, too dense, too little or too much oxygen, too much CO2, nitrogen or
+    // smoke, each its own harm, so they add up; the gases only while it breathes. The near gas's cell there where it
+    // holds one (a room a fire burnt the oxygen out of, its CO2 and smoke), else the body's air at rest; under a liquid
+    // its weight over the eye on top (ADR 0335)
     // (read once a second: the air at the eye barely changes in a step, and it costs the climate's look-ups)
     if c.air.age % TICK_HZ as u32 == 0 {
         let at = world.block_at(eye);
         let (col, z) = (World::col(at), at.pos.z as f64 + 0.5);
         let mut g = world.ground();
         g.air = Some(engine::world::Air { sky: &world.sky, t: world.time, temp: None, humid: None });
-        c.air.seen = (engine::liquid::Ground::air(&g, col, z).1, engine::liquid::Ground::gases(&g, col.body()).map_or([0.0; 4], |g| g.mix));
+        let rest = || (engine::liquid::Ground::air(&g, col, z).1, engine::liquid::Ground::gases(&g, col.body()).map_or([0.0; 4], |g| g.mix), 0.0);
+        let (mut pa, mix, smoke) = gas.breath_at(col, at.pos.z).unwrap_or_else(rest);
+        if let (Some(top), Some(kind)) = (world.water_surface(eye), world.water.kind_at(&g, col, z)) {
+            let depth = (top - world.bodies[at.body as usize].layer_r(z)).max(0.0);
+            pa += engine::fluids::FLUIDS.now().get(kind).density as f64 * engine::liquid::Ground::g(&g, col.body()) * depth;
+        }
+        c.air.seen = (pa, mix, smoke);
     }
     c.air.age += 1;
-    let (pa, mix) = c.air.seen;
-    if c.vitals.breathe_air(&mut c.air, &vitals::harms(pa, mix, under.is_none()), name) {
+    let (pa, mix, smoke) = c.air.seen;
+    if c.vitals.breathe_air(&mut c.air, &vitals::harms(pa, mix, smoke, under.is_none()), name) {
         deaths.extend(c.vitals.dead.clone());
     }
     // the core body temperature, pulled by the felt one (ADR 0296)

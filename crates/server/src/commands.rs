@@ -90,6 +90,12 @@ impl Server {
         self.gas_due.extend(steam.into_iter().map(|(b, kg)| (b, engine::gas::H2O, kg, tb)));
         let gas_kg = c.gas.iter().map(|g| g.2).sum::<f64>().abs();
         self.gas_due.extend(c.gas.iter().map(|&(b, sp, kg)| (b, sp, kg, engine::impact::GAS_K)));
+        // and into the body's whole air for good (ADR 0335): the near gas gives its cells back to the air at rest
+        for &(b, sp, kg) in c.gas.iter().filter(|g| g.1 < 4) {
+            if let Some(a) = self.atmos_mut(b.body as usize) {
+                a.add(sp, kg);
+            }
+        }
         // at most what the bowl holds, half a paraboloid's cylinder (the review: 6 m at 20 km/s melts 11,500 m³)
         let bowl = std::f64::consts::PI / 2.0 * c.radius * c.radius * c.depth;
         let melt = engine::impact::melt(heat - used).min(bowl).round() as i64;
