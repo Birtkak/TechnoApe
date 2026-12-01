@@ -156,7 +156,7 @@ game's most extreme moments, with so much dust in the air that it reflects sunli
   is dug on a worker from `World::view_near` (the ground within twice its width) while the meteorite comes in; the
   strike waits for it on its own tick (it is done well before). Its edits are then applied `FORM_EDITS` (15,000) a tick, a column at a time from its top down, the
   bowl from its middle out, then the blanket from the rim out, its ejecta thrown once the bowl is open; when all are in,
-  its heat, gas, dust and melt (`formed`). The 500 m crater forms over some 80 s, 50 to 60 ms a tick (its edits' water gaps, ice and cooling; the
+  its heat, gas, steam and melt (`formed`); its dust goes up as it strikes. The 500 m crater would form over some 80 s at 50 to 60 ms a tick (its edits' water gaps, ice and cooling; the
   loose blocks' wake and the hanging blocks' check are not run for them: 0.45 s a tick of 60,000; by the cells' own distance
   each tick touched a shell of thousands of columns, regapped every tick: 1.3 s).
 - **Vaporised**: the shock's decay exponent is by the impact speed (Pierazzo et al. 1997: n = -1.84 + 2.61 log10 v
@@ -176,7 +176,10 @@ the worker digs on a rayon pool of its own, two cores left for the air, tiles an
 `clear` or outside the rim is passed, not an end (a cliff's foot in the bowl was left as a pillar). Still open: the
 edits come from a copy of the ground at the command and are written over what was changed in the 30 s after (a
 creative tool); a forming crater and the dust not yet laid are lost in a save; 15,000 edits a tick are some 300 KB a
-tick to each client; loose blocks on a crater's walls do not slide (shortcut).
+tick to each client; loose blocks on a crater's walls do not slide (shortcut). Filmed (2026-12-01, the 8 km planet's
+spawn, a coastal strike): once the sea floods the bowl and the blanket's thin columns come, a tick of 15,000 edits
+takes 0.2 to 1 s (water's regap, its steps and its cooling: some 47 us an edit), so the 500 m crater forms over
+many minutes; the perf-debt row has the ideas.
 
 ## Lava bombs
 

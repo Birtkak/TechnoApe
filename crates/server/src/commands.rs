@@ -120,6 +120,9 @@ impl Server {
             }
         }
         self.events.push(Event::Impact { at: hit, radius: c.radius as f32 });
+        // its dust goes up as it strikes, not once its crater has formed (ADR 0338)
+        let up = (mid - self.world.bodies[hit.body as usize].centre).normalize();
+        self.loft(hit.body, up, c.dust, 0.0, c.radius);
         self.forming.push(Forming { hit, s: *s, c, next: 0, thrown: false, t0 });
     }
 
@@ -188,7 +191,7 @@ impl Server {
             }
         }
         let up = (self.world.block_centre(hit) - self.world.bodies[hit.body as usize].centre).normalize();
-        self.loft(hit.body, up, c.dust, steam_kg - near_steam, c.radius);
+        self.loft(hit.body, up, 0.0, steam_kg - near_steam, c.radius);
         // at most what the bowl holds, half a paraboloid's cylinder (the review: 6 m at 20 km/s melts 11,500 m³)
         let bowl = std::f64::consts::PI / 2.0 * c.radius * c.radius * c.depth;
         let melt = engine::impact::melt(heat - used).min(bowl).round() as i64;
