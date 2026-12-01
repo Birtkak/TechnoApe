@@ -854,9 +854,8 @@ seconds=8
         let bench = g(["flint", "flint", "", "pine log", "log", "", "", "", ""]);
         assert_eq!(RECIPES.matched(&bench, false).map(|r| r.out), Some((id("workbench"), 1)));
         assert!(RECIPES.matched(&g(["log", "log", "", "log", "log", "", "", "", ""]), true).is_none());
-        // the hand axe (knapping retired): a flint over the loose stone that shapes it, by hand
-        let axe = g(["flint", "", "", "loose stone", "", "", "", "", ""]);
-        assert_eq!(RECIPES.matched(&axe, false).map(|r| r.out), Some((id("hand axe"), 1)));
+        // the hand axe is gone (ADR 0327): a flint over a loose stone makes nothing
+        assert!(RECIPES.matched(&g(["flint", "", "", "loose stone", "", "", "", "", ""]), false).is_none());
     }
 
     /// The developer, 2026-12-01: an ingot is nine nuggets, both ways: nine fill the workbench's grid, one ingot

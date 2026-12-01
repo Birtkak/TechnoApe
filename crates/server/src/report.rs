@@ -482,7 +482,7 @@ fn minerals(b: &engine::world::Body) -> Vec<String> {
 }
 
 /// The first pick-ups lying on the generated ground within `NEAR` columns of the spawn in spring (ADR 0288: the
-/// flint and loose stone a hand axe takes): how many, and the nearest's distance in columns.
+/// flint and loose stone, the first tools' stone): how many, and the nearest's distance in columns.
 fn near_spawn(b: &engine::world::Body) -> String {
     use engine::world::CS;
     const NEAR: i32 = 64;

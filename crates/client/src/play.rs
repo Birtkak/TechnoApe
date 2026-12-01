@@ -510,7 +510,7 @@ fn only_a_cube_grows_into_place() {
 #[test]
 fn the_place_button_picks_up_with_an_item_in_hand_but_not_a_block() {
     let st = |n: &str| Some(engine::items::Stack::new(engine::items::ITEMS.named(n).unwrap(), 1));
-    assert!(picks_with(None) && picks_with(st("flint")) && picks_with(st("hand axe")) && picks_with(st("berries")));
+    assert!(picks_with(None) && picks_with(st("flint")) && picks_with(st("flint axe")) && picks_with(st("berries")));
     assert!(!picks_with(st("granite")) && !picks_with(st("dirt")));
     // a bucket keeps its click for the water a pick-up lies by (the review of ADR 0288)
     assert!(!picks_with(st("bucket")) && !picks_with(st("water bucket")));
