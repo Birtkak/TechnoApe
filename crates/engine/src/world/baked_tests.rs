@@ -2728,6 +2728,69 @@ fn inland_cave_mouths_are_common_enough_to_find_on_foot() {
 }
 
 
+/// A far tree is its own blocks counted into the larger cells, not its ground raised into a column of leaves (far
+/// colour's spike; "those tree LODs are still quite ugly", 2026-12-02: from 150 to 400 m every tree was a flat-topped
+/// prism of leaves from the ground to its crown's top, a 4 m one as wide as the widest of four points found). At
+/// levels 1 and 2 the ground keeps its height and its block, and the tile lists the cells half full or more of
+/// the level-0 trees' wood and leaves, or a quarter full of wood: a crown hangs over air, the trees keep their
+/// volume (1.22 and 1.30 of it on this planet: the trunks are fattened, 1 m to 2), a trunk alone is a cell at 2 m,
+/// and two tiles agree on the columns they share.
+#[test]
+fn a_far_tree_is_its_blocks_counted_into_larger_cells() {
+    let w = world_bands();
+    let b = &w.bodies[0];
+    let tree = |id: u16| ROWS.plants.iter().any(|p| p.trunk != 0 && (p.trunk == id || p.leaves == id));
+    let trunk = |id: u16| ROWS.plants.iter().any(|p| p.trunk != 0 && p.trunk == id);
+    for level in 1..heights::FLAT_CANOPY {
+        let q = 1i32 << level;
+        let tiles: Vec<(usize, i32, i32)> = (0..6).flat_map(|f| (0..b.n / SPACING).step_by(3).flat_map(move |cx| (0..b.n / SPACING).step_by(3).map(move |cy| (f, cx, cy)))).filter_map(|(f, cx, cy)| b.candidate(f, cx, cy).filter(|t| ROWS.plants[t.plant].trunk != 0).map(|t| (f, (t.i >> level) / CS, (t.j >> level) / CS))).collect::<std::collections::BTreeSet<_>>().into_iter().take(12).collect();
+        let (mut cells, mut fine, mut hung, mut wood, mut shared) = (0u64, 0u64, 0, 0, 0);
+        for &(face, x, y) in &tiles {
+            let (t, plain) = (b.build_tile_as(face, level, x, y, true), b.build_tile_as(face, level, x, y, false));
+            assert!(plain.plants.is_empty(), "the raised canopy lists no cells");
+            for k in 0..P * P {
+                assert!(!tree(t.g[k][0]) && t.h[k] <= plain.h[k], "the ground is not raised into leaves");
+                if !tree(plain.g[k][0]) {
+                    assert_eq!((t.h[k], t.g[k]), (plain.h[k], plain.g[k]), "the ground stays");
+                }
+            }
+            let set: std::collections::BTreeSet<(u16, i32)> = t.plants.iter().map(|p| (p.0, p.1)).collect();
+            assert_eq!(set.len(), t.plants.len(), "a cell is listed once");
+            // (the columns of this face: one past a seam is its neighbour's)
+            let inside = |u: usize, v: usize| (0..b.n >> level).contains(&(x * CS - 1 + u as i32)) && (0..b.n >> level).contains(&(y * CS - 1 + v as i32));
+            for &(col, z, m) in &t.plants {
+                assert!(tree(m), "{:?} in a far tree", BLOCKS.get(m).map(|d| &d.name));
+                assert!(t.max as f64 > b.layer_r(((z + 1) * q) as f64) - 0.01, "under the tile's top");
+                if !inside(col as usize % P, col as usize / P) {
+                    continue;
+                }
+                cells += 1;
+                wood += trunk(m) as u32;
+                // over air: no cell of a tree under it, and the ground a metre or more below
+                hung += (!set.contains(&(col, z - 1)) && b.layer_r((z * q) as f64) > t.h[col as usize] + 1.0) as u32;
+            }
+            // the level-0 trees' blocks over the same columns
+            for (u, v) in (0..P).flat_map(|u| (0..P).map(move |v| (u, v))).filter(|&(u, v)| inside(u, v)) {
+                let (ci, cj) = (x * CS - 1 + u as i32, y * CS - 1 + v as i32);
+                for k in 0..q * q {
+                    fine += b.plants_with(face, (ci << level) + k % q, (cj << level) + k / q, &mut |g, cx, cy| b.tree_candidate(g, cx, cy)).iter().filter(|c| tree(c.1)).count() as u64;
+                }
+            }
+            // the tile beside it lists the same cells on the two columns they share
+            if (x + 1) * CS < b.n >> level {
+                let next = b.build_tile_as(face, level, x + 1, y, true);
+                let at = |t: &HeightTile, u: usize| t.plants.iter().filter(|p| p.0 as usize % P == u).map(|p| (p.0 as usize / P, p.1, p.2)).collect::<std::collections::BTreeSet<_>>();
+                assert_eq!((at(&t, P - 2), at(&t, P - 1)), (at(&next, 0), at(&next, 1)), "tile {x} {y} and the next");
+                shared += 1;
+            }
+        }
+        let kept = cells as f64 * (q * q * q) as f64 / fine as f64;
+        assert!(fine > 1000 && (0.7..1.5).contains(&kept), "level {level}: {cells} cells are {kept:.2} of the volume of {fine} blocks");
+        assert!(hung > 0 && shared > 0, "level {level}: {hung} cells over air, {shared} seams looked at");
+        assert!(wood > 0 || level > 1, "a trunk alone is a cell at 2 m");
+    }
+}
+
 /// A far forest cell says how much of it the crowns cover and whose leaves they are (far colour's spike, bug
 /// 2026-11-29_15-19-14: a cell that was leaves or ground by four points made a forest's thin places a speckle).
 /// It stays its ground, whatever that is: the block's four high bits carry the cover, 1..=15, and the tile the

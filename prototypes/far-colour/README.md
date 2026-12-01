@@ -91,6 +91,25 @@ Step 5 (2026-12-02), the review and what was tried after:
     the ground to its crown's top, 2 or 4 m wide, flat-topped (`out/farcolour/canopy_k150_zoom.png`). Far colour
     does not touch it. That band's shape is the next thing to try, and a matter of taste.
 
+Step 6 (2026-12-02), the trees of levels 1 and 2 (the developer: "those tree LODs are still quite ugly"):
+
+17. **A far tree is its own blocks, counted into the larger cells.** The raised canopy made every tree of the
+    2 m and 4 m levels a flat-topped prism of leaves from the ground to its crown's top, a 4 m one as wide as the
+    widest of four points found: a forest of crystals. A far chunk is a grid of cells like a near one, and
+    `generate` already stamps a tile's plant list into it at any level; only level 0 filled the list. Now levels
+    1 and 2 fill it too: the level-0 trees' wood and leaves over a cell's columns, counted by layer of the larger
+    cells, a cell where they are half full or more, or a quarter full of wood. The ground is not raised.
+18. **What shows** (`out/farcolour/trees_150_zoom.png`, `trees_400_zoom.png`: pillars, then counted trees): crowns
+    over air, brown trunks at 2 m (a birch's white one too), spruces dark and tapering; from 400 m a canopy of
+    small blocks, no tall prisms. Past the 4 m level crowns are single floating cells, which reads as canopy but
+    is thin on a ridge's skyline.
+19. **The threshold matters.** A quarter full kept 1.56 times the trees' volume at 2 m (everything a block
+    fatter); half full, with a quarter of wood enough for a trunk, keeps 1.22 at 2 m and 1.30 at 4 m. A tree
+    that fills no cell keeps its fullest cell of leaves in the column its trunk stands in, or a small tree
+    lying over four columns would vanish.
+20. Cost, one run each on a shared PC: the mean job 1032 -> 1308 us 150 m up and 1459 -> 2174 us 400 m up, quads
+    +4 %, GPU within noise. Worker threads only.
+
 Two things step 2's rule changes besides: a plant whose top is not leaves (a cactus) no longer paints a far cell
 (one cactus at a sample point made an 8-64 m cactus), and a far forest cell is lit as ground, not as a plant
 (no normal bent toward up, no crown shade).
@@ -139,7 +158,9 @@ Two things step 2's rule changes besides: a plant whose top is not leaves (a cac
 - 255 kinds of leaves fit the quad's 8 bits (`blocks::Registry::cutouts`); a plant topped by something else has
   no far colour.
 - The same stagger speckle is on any far block with seasons (grass under snow in autumn): not looked at.
-- Levels 1 and 2 (2 and 4 m cells) keep today's raised canopy and stagger: a cell there is one tree (finding 16).
+- A far leaf cell is one flat colour: its painting with its holes as shade would make a far crown leafy (the
+  renderer's `terrain_texel`). Where the 4 m level meets the flat 8 m one a forest still loses its thickness.
+- The counted trees' job time: by tree, not by column (docs/perf-debt.md).
 
 To see it: `technoape.exe run=stand at=-0.708737,0.618796,-0.338797 yaw=-115.4 pitch=-87.4 eye=3000
 time=2716113.9 seed=1337 planet=6144 farcolour=1 capture_ms=400 capture_w=1600 sheet=out/x.png`, or

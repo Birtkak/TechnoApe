@@ -336,7 +336,9 @@ impl Body {
     /// `build_tile`; `avg`: far colour's spike, a far forest cell carries its canopy cover.
     pub(super) fn build_tile_as(&self, face: usize, level: u8, x: i32, y: i32, avg: bool) -> HeightTile {
         // the leaves a covered cell names by their place (`cover` below)
-        let leaves: Vec<u16> = if avg && level >= FLAT_CANOPY { BLOCKS.cutouts().collect() } else { Vec::new() };
+        let leaves: Vec<u16> = if avg && level > 0 { BLOCKS.cutouts().collect() } else { Vec::new() };
+        // the wood of the trees a far cell counts (`counted` below)
+        let trunks: Vec<u16> = if avg && level > 0 && level < FLAT_CANOPY { ROWS.plants.iter().map(|p| p.trunk).filter(|&m| m != 0).collect() } else { Vec::new() };
         let mixes = if avg && level >= FLAT_CANOPY { ROWS.far_patches() } else { Vec::new() };
         let s = (1i32 << level) as f64;
         let nl = self.n >> level;
@@ -388,6 +390,42 @@ impl Body {
                         // so a forest reads as one (ADR 0100)
                         let q = 1 << level;
                         let cover = avg && level >= FLAT_CANOPY;
+                        let counted = avg && level < FLAT_CANOPY;
+                        if counted {
+                            // far colour's spike: a tree in a 2 m or 4 m cell is its own blocks, counted: the level-0
+                            // trees' wood and leaves over the cell's columns, by layer of the larger cells. A cell
+                            // half full or more is a cell of what it holds most of: a crown hangs over air and keeps
+                            // its volume. A trunk alone is a cell at 2 m and none at 4 m, where only a trunk of 2 x 2
+                            // is one. A column a trunk stands in whose cells are all thinner keeps its fullest of
+                            // leaves (a small tree over four columns would be none). The ground keeps its height;
+                            // `generate` stamps `plants` into the chunks
+                            let mut cells: Vec<(i32, [u16; 2], [u16; 2])> = Vec::new();
+                            for k in 0..q * q {
+                                for (z, m) in self.plants_with(f, (fi << level) + k % q, (fj << level) + k / q, &mut spots) {
+                                    let wood = trunks.contains(&m);
+                                    if !wood && !leaves.contains(&m) {
+                                        continue;
+                                    }
+                                    let zc = z.div_euclid(q);
+                                    let at = cells.iter().position(|c| c.0 == zc).unwrap_or_else(|| {
+                                        cells.push((zc, [0; 2], [0; 2]));
+                                        cells.len() - 1
+                                    });
+                                    cells[at].1[wood as usize] += 1;
+                                    cells[at].2[wood as usize] = m;
+                                }
+                            }
+                            // (half full of anything, or a quarter of wood: a trunk of one block through a 2 m cell)
+                            let full = |n: [u16; 2]| (n[0] + n[1]) as i32 >= q * q * q / 2 || n[1] as i32 >= q * q * q / 4;
+                            let thin = !cells.iter().any(|c| full(c.1)) && cells.iter().map(|c| c.1[1]).sum::<u16>() >= 2;
+                            let fullest = cells.iter().filter(|c| thin && c.1[0] > 0).max_by_key(|c| (c.1[0], c.0)).map(|c| c.0);
+                            for &(zc, n, m) in &cells {
+                                if full(n) || fullest == Some(zc) {
+                                    t.max = t.max.max(self.layer_r(((zc + 1) * q) as f64) as f32);
+                                    t.plants.push(((u + v * P) as u16, zc, m[(n[1] > n[0]) as usize]));
+                                }
+                            }
+                        }
                         if cover {
                             // sixteen points, four a side: how many lie under leaves is the cell's cover, the
                             // commonest of those leaves its canopy's (a tie to the lower id)
@@ -411,7 +449,7 @@ impl Body {
                                 t.leaf[u + v * P] = l as u8 + 1;
                             }
                         }
-                        let at: &[(i32, i32)] = if cover { &[] } else if level == 1 { &[(1, 1)] } else { &[(q / 4, q / 4), (3 * q / 4, q / 4), (q / 4, 3 * q / 4), (3 * q / 4, 3 * q / 4)] };
+                        let at: &[(i32, i32)] = if cover || counted { &[] } else if level == 1 { &[(1, 1)] } else { &[(q / 4, q / 4), (3 * q / 4, q / 4), (q / 4, 3 * q / 4), (3 * q / 4, 3 * q / 4)] };
                         let tops = at.iter().filter_map(|&(a, c)| self.plant_top_with(f, (fi << level) + a, (fj << level) + c, &mut spots));
                         if let Some((z, m)) = tops.max_by_key(|o| o.0) {
                             let top = self.layer_r(z as f64 + 1.0);

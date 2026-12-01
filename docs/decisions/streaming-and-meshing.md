@@ -158,7 +158,16 @@ cell from level 3 up (`FLAT_CANOPY`) is coloured by its whole area, not by one p
   trees); or, on a top face under no canopy, the ground and the other block's one colour by its share. The lists are
   in the look rows' last word (`Look.leaf`: row k the k-th cutout block, row 256 + k the k-th patch block). A ray's
   hit on such a cell throws back the same mix (shader_light.wgsl).
-Why: bug 2026-11-29_15-19-14 and what [0305] left open. By experiment (prototypes/far-colour/README.md) the
+- **At levels 1 and 2 a tree is its own blocks, counted** (replacing, behind the argument, [0100]'s raised canopy
+  there): the ground keeps its height and block, and the tile lists (`HeightTile::plants`, which `generate`
+  already stamps into a chunk's cells at any level) the 2 m or 4 m cells that are half full or more of the
+  level-0 trees' wood and leaves over their columns, or a quarter full of wood, each as what it holds most of. So
+  a crown hangs over air, a trunk alone is a cell at 2 m and none at 4 m (only a trunk of 2 x 2 is one), and a
+  column a trunk stands in whose cells are all thinner keeps its fullest cell of leaves. The trees keep their
+  volume (1.22 and 1.30 of it on the test planet; the raised canopy made every tree a prism of leaves from the
+  ground up, a 4 m one as wide as the widest of four points). By column, so two tiles agree on shared columns.
+Why: bug 2026-11-29_15-19-14, what [0305] left open, and the developer on 2026-12-02 of the band from 150 to 400 m:
+"those tree LODs are still quite ugly". By experiment (prototypes/far-colour/README.md) the
 speckle of a far forest was, in order: the season's stagger read once a far cell; the species of the highest crown of
 four points flipping cell by cell; and the ground's patches (a cold forest is 15 % snow in 3 m patches, so 15 % of
 its far cells were all snow). The cover alone changed nothing visible.
@@ -168,9 +177,9 @@ ground where the 16 m cell holding it is half under crowns (built with its test,
 3,000 of 1.4 million pixels changed, the level starts too far out at the default detail; taken out).
 Open: whether it becomes the rule (the developer's eye: a far forest is calmer and darker, its thin places show
 their ground); the tile cache has no key for the argument, so a setting must drop the tiles; one patch a cell and
-none under a canopy; a plant topped by something else than leaves (a cactus) has no far colour; levels 1 and 2
-(2 and 4 m cells, a column of leaves a tree) are as before, and are now the roughest band of a forest seen from
-150 to 400 m.
+none under a canopy; a plant topped by something else than leaves (a cactus) has no far colour; a far leaf cell is
+one flat colour (no painting, no holes), and where the 4 m level meets the flat 8 m one a forest still loses its
+thickness; the counted trees' job time (docs/perf-debt.md).
 
 ## Builds seen from afar
 
