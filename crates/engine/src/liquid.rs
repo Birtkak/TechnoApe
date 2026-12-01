@@ -293,6 +293,10 @@ pub trait Ground {
     fn humidity(&self, _c: Col, _z: f64) -> Option<f64> {
         None
     }
+    /// Body `body`'s air at rest (ADR 0333): its row's, or the world's whole air as it is now.
+    fn gases(&self, body: u8) -> Option<crate::bodies::Gases> {
+        crate::bodies::BODIES.get(body as usize).and_then(|r| r.gases)
+    }
     /// Whether cell `z` of column `c` holds water's solid (its row's `freeze` block, ice).
     fn ice(&self, _c: Col, _z: i32) -> bool {
         false
@@ -865,6 +869,14 @@ impl Liquids {
     /// The total of fluid `kind` stored, in units.
     pub fn total_of(&self, kind: u8) -> i64 {
         self.cols.values().flatten().map(|&i| &self.nodes[i as usize]).filter(|n| n.kind == kind).map(|n| n.water).sum()
+    }
+    /// The units stored by (body, kind): what the map's totals add to a body's seas (`atmos::Totals`).
+    pub fn by_body(&self) -> std::collections::BTreeMap<(u8, u8), i64> {
+        let mut out = std::collections::BTreeMap::new();
+        for n in self.cols.values().flatten().map(|&i| &self.nodes[i as usize]).filter(|n| n.water > 0) {
+            *out.entry((n.col.body(), n.kind)).or_default() += n.water;
+        }
+        out
     }
     /// What generation put into the stored columns.
     pub fn generated_total(&self) -> i64 {

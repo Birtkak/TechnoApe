@@ -653,6 +653,8 @@ impl App {
                         self.models.set_heat(b, h as f32);
                     }
                 }
+                // each body's whole air and liquids (ADR 0333): the map's panels
+                Recv::Msg(ToClient::Totals(t)) => self.globe.totals = t,
                 // furnaces holding a crucible (ADR 0325): drawn standing in the fire
                 Recv::Msg(ToClient::Pots(v)) => {
                     for (b, on) in v {

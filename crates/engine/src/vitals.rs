@@ -62,6 +62,106 @@ impl Choke {
     }
 }
 
+/// How the air stands for an ape breathing it (ADR 0334): fine, hard on it (a point every `HARD_S`), deadly (a point
+/// every `DEADLY_S`). The map's colours are these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Level {
+    Fine,
+    Hard,
+    Deadly,
+}
+
+/// What the air at the eye does to an ape, each its own harm on its own clock, so they add up (naked on Luna: the
+/// vacuum, the breath held, the cold at once).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Harm {
+    /// Under the Armstrong limit (`ARMSTRONG`): the body's fluids boil at body heat.
+    Vacuum,
+    /// Over `CRUSH_HARD` Pa: barotrauma.
+    Crush,
+    /// Too little oxygen in what it breathes (hypoxia).
+    LowO2,
+    /// Too much (oxygen toxicity).
+    HighO2,
+    Co2,
+    /// Nitrogen narcosis.
+    Narcosis,
+}
+pub const HARMS: usize = 6;
+
+impl Harm {
+    /// The death it gives, for the death screen and the chat.
+    pub fn death(self, name: &str) -> String {
+        match self {
+            Harm::Vacuum => format!("{name} boiled in the vacuum"),
+            Harm::Crush => format!("{name} was crushed by the air"),
+            Harm::LowO2 => format!("{name} suffocated in thin air"),
+            Harm::HighO2 => format!("{name} was poisoned by oxygen"),
+            Harm::Co2 => format!("{name} choked on carbon dioxide"),
+            Harm::Narcosis => format!("{name} drifted off in a nitrogen stupor"),
+        }
+    }
+}
+
+/// A point of health every this many seconds for a hard harm, and for a deadly one.
+pub const HARD_S: f64 = 20.0;
+pub const DEADLY_S: f64 = 1.0;
+/// Below this pressure a body's fluids boil at body heat (the Armstrong limit), Pa.
+pub const ARMSTRONG: f64 = 6.3e3;
+/// Over this the air presses hard (ears, lungs), and over the next it crushes, Pa.
+pub const CRUSH_HARD: f64 = 500e3;
+pub const CRUSH_DEADLY: f64 = 2e6;
+
+/// How gas `gas` (`gas::SPECIES`' order) at partial pressure `pp` Pa stands, None: it does nothing either way. Oxygen
+/// under 16 kPa starves (hypoxia; under 10 it faints and dies), over 50 kPa poisons over days and over 160 in minutes;
+/// carbon dioxide over 0.5 kPa (the long day's limit) is hard and from 4 kPa (the immediate danger) deadly; nitrogen
+/// over 300 kPa is narcotic.
+pub fn gas_level(gas: usize, pp: f64) -> Option<Level> {
+    use crate::gas::{CO2, N2, O2};
+    Some(match gas {
+        O2 if !(10e3..160e3).contains(&pp) => Level::Deadly,
+        O2 if !(16e3..50e3).contains(&pp) => Level::Hard,
+        CO2 if pp >= 4e3 => Level::Deadly,
+        CO2 if pp >= 0.5e3 => Level::Hard,
+        O2 | CO2 => Level::Fine,
+        N2 if pp > 300e3 => Level::Hard,
+        _ => return None,
+    })
+}
+
+/// Every harm the air at `pa` Pa of mix `mix` (by moles) does, past fine; `breathing`: false while the breath is held
+/// (`Choke`), when no oxygen comes in, too much or too little, and no gas but by its pressure.
+pub fn harms(pa: f64, mix: [f64; 4], breathing: bool) -> Vec<(Harm, Level)> {
+    use crate::gas::{CO2, N2, O2};
+    let mut out = Vec::new();
+    if pa < ARMSTRONG {
+        out.push((Harm::Vacuum, Level::Deadly));
+    }
+    if pa > CRUSH_HARD {
+        out.push((Harm::Crush, if pa > CRUSH_DEADLY { Level::Deadly } else { Level::Hard }));
+    }
+    if breathing {
+        let o2 = pa * mix[O2];
+        for (harm, gas) in [(if o2 < 16e3 { Harm::LowO2 } else { Harm::HighO2 }, O2), (Harm::Co2, CO2), (Harm::Narcosis, N2)] {
+            match gas_level(gas, pa * mix[gas]) {
+                Some(l) if l > Level::Fine => out.push((harm, l)),
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// The clocks of the air's harms, by `Harm`: steps felt since each last cost a point, kept while it is away so a harm
+/// that comes and goes (a head bobbing at the water) costs no more than one that stays; and the air at the eye as last
+/// read (`seen`, Pa and mix) with the steps since (`age`): the server reads it once a second (not saved).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct AirClock {
+    pub clocks: [u32; HARMS],
+    pub seen: (f64, [f64; 4]),
+    pub age: u32,
+}
+
 /// The breath (needs.md): 0 to MAX points like the other needs, and the steps since none last cost a point. It
 /// is the server's per player and not saved: a load starts it anew, as ADR 0079's buried count.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -289,6 +389,22 @@ impl Vitals {
         hit && self.hurt(1, || c.death(name))
     }
 
+    /// One step of the air's harms (`harms`): each on its own clock a point every `HARD_S` or `DEADLY_S` felt, the first
+    /// a whole period in, to its own death; a harm away keeps its count. True when that killed.
+    pub fn breathe_air(&mut self, k: &mut AirClock, harms: &[(Harm, Level)], name: &str) -> bool {
+        let mut died = false;
+        for h in 0..HARMS {
+            let Some(&(harm, level)) = harms.iter().find(|x| x.0 as usize == h) else { continue };
+            let every = (((if level == Level::Deadly { DEADLY_S } else { HARD_S }) / phys::DT).round() as u32).max(1);
+            k.clocks[h] += 1;
+            if k.clocks[h] >= every {
+                k.clocks[h] = 0;
+                died |= self.hurt(1, || harm.death(name));
+            }
+        }
+        died
+    }
+
     /// One step of core temperature `k` at felt `felt` C (None: not yet worked out, it holds); out of
     /// `HYPO`..`STROKE` a point of health goes every `EXPOSE` steps, to death by the cold or the heat of `name`.
     /// True when that killed.
@@ -375,6 +491,59 @@ pub fn wake_at(w: &crate::world::World, bed: crate::world::Block) -> DVec3 {
 mod tests {
     use super::*;
     use crate::world::World;
+
+    #[test]
+    fn terras_air_is_fine_and_the_limits_are_where_an_ape_breathes() {
+        use crate::gas::{CO2, N2, O2};
+        let terra = crate::bodies::BODIES[0].gases.unwrap();
+        assert!(harms(terra.pa, terra.mix, true).is_empty());
+        assert_eq!(gas_level(O2, 0.2095 * 101325.0), Some(Level::Fine));
+        assert_eq!((gas_level(O2, 12e3), gas_level(O2, 8e3), gas_level(O2, 80e3), gas_level(O2, 200e3)), (Some(Level::Hard), Some(Level::Deadly), Some(Level::Hard), Some(Level::Deadly)));
+        assert_eq!((gas_level(CO2, 40.0), gas_level(CO2, 1e3), gas_level(CO2, 5e3)), (Some(Level::Fine), Some(Level::Hard), Some(Level::Deadly)));
+        assert_eq!((gas_level(N2, 79e3), gas_level(N2, 400e3), gas_level(2, 1e6)), (None, Some(Level::Hard), None));
+    }
+
+    #[test]
+    fn mars_thin_air_does_three_harms_and_a_held_breath_only_the_vacuums() {
+        let mars = crate::bodies::BODIES.iter().find(|r| r.name == "Mars").unwrap().gases.unwrap();
+        let h = harms(mars.pa, mars.mix, true);
+        assert_eq!(h, [(Harm::Vacuum, Level::Deadly), (Harm::LowO2, Level::Deadly), (Harm::Co2, Level::Hard)]);
+        // Luna's none, the breath held: the vacuum alone (the breath has its own rule, `smother`)
+        assert_eq!(harms(0.0, [0.0; 4], false), [(Harm::Vacuum, Level::Deadly)]);
+        // a deep shaft's 3 MPa of Terra's air: crushed, the oxygen and the nitrogen each harm too
+        let deep = harms(3e6, crate::bodies::BODIES[0].gases.unwrap().mix, true);
+        assert!(deep.contains(&(Harm::Crush, Level::Deadly)) && deep.contains(&(Harm::HighO2, Level::Deadly)) && deep.contains(&(Harm::Narcosis, Level::Hard)), "{deep:?}");
+    }
+
+    #[test]
+    fn the_airs_harms_add_up_each_to_its_own_death() {
+        let mars = crate::bodies::BODIES.iter().find(|r| r.name == "Mars").unwrap().gases.unwrap();
+        let steps = |h: &[(Harm, Level)]| {
+            let (mut v, mut k) = (Vitals::default(), AirClock::default());
+            let mut n = 0;
+            while !v.breathe_air(&mut k, h, "ape") {
+                n += 1;
+                assert!(n < 100_000, "it kills");
+            }
+            (n as f64 * phys::DT, v.dead.unwrap())
+        };
+        // one deadly harm: a point a second, the first a second in, 20 points
+        let (t, why) = steps(&[(Harm::Vacuum, Level::Deadly)]);
+        assert!((t - (20.0 - phys::DT)).abs() < 0.01 && why == "ape boiled in the vacuum", "{t} {why}");
+        // Mars's three: twice as fast and a bit, the last to land names the death
+        let (t2, _) = steps(&harms(mars.pa, mars.mix, true));
+        assert!(t2 < 10.0 && t2 > 8.0, "{t2}");
+        // a hard harm alone takes 20 s a point
+        let (t3, why3) = steps(&[(Harm::Co2, Level::Hard)]);
+        assert!((t3 - (20.0 * HARD_S - phys::DT)).abs() < 0.01 && why3 == "ape choked on carbon dioxide", "{t3}");
+        // a hard harm that comes and goes every other step costs no more than one that stays: a point per 20 s felt
+        let (mut v, mut k) = (Vitals::default(), AirClock::default());
+        let co2 = [(Harm::Co2, Level::Hard)];
+        for s in 0..(4.0 * HARD_S / phys::DT) as usize {
+            v.breathe_air(&mut k, if s % 2 == 0 { &co2 } else { &[] }, "ape");
+        }
+        assert_eq!(v.health, MAX - 2, "two points in 40 s felt of 80");
+    }
 
     #[test]
     fn the_core_settles_where_the_cold_and_the_body_balance_and_hurts_past_hypothermia() {

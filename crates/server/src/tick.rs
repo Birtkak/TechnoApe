@@ -65,6 +65,9 @@ impl Server {
             if let Some(b) = self.herds_loaded.take() {
                 self.log(Ev::Herds(b));
             }
+            if let Some(b) = self.atmos_loaded.take() {
+                self.log(Ev::Atmos(b));
+            }
             // (only a world with a body loaded on approach: one with all in replays with all in, `load_all`)
             if self.world.lazy.iter().any(Option::is_some) {
                 self.log(Ev::Lazy);
@@ -127,6 +130,7 @@ impl Server {
             if !self.heats.is_empty() {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
             }
+            link.send(ToClient::Totals(self.totals()));
             let layers: Vec<(Col, Option<engine::snow::Seen>)> = self.world.snow.seen.iter().map(|(c, s)| (*c, Some(*s))).collect();
             for part in layers.chunks(EDITS_PART) {
                 link.send(ToClient::Layers(part.to_vec()));
@@ -153,6 +157,7 @@ impl Server {
                 inv_dirty: true,
                 vitals: Vitals::default(),
                 breath: vitals::Breath::default(),
+                air: vitals::AirClock::default(),
                 core: vitals::Core::default(),
                 felt: None,
                 burn: 0,
@@ -394,6 +399,7 @@ impl Server {
                             self.put(i, p, DVec3::X);
                             self.clients[i].vitals = Vitals::default();
                             self.clients[i].breath = vitals::Breath::default();
+                            self.clients[i].air = vitals::AirClock::default();
                             self.clients[i].core = vitals::Core::default();
                         }
                     }
@@ -633,6 +639,8 @@ impl Server {
         // the gas near the ground, and the air over lava it warms (ADR 0257)
         lap.mark("herds");
         self.gas_tick();
+        // what burnt this tick out of the body's whole air, and once a second its air at rest (ADR 0333)
+        self.atmos_tick();
         // once a second stored lava gives its heat to the air and rock round it, and what froze through is basalt
         // (lava basics, draft decision): through the edits as any other block, so the clients and the save see it
         lap.mark("gas");
@@ -1179,7 +1187,7 @@ fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, s
     let (now, hit) = vitals::impact(c.was, before, &c.phys, phys::DT);
     c.was = now;
     if c.creative {
-        (c.breath, c.core, c.felt) = (vitals::Breath::default(), vitals::Core::default(), None);
+        (c.breath, c.core, c.felt, c.air) = (vitals::Breath::default(), vitals::Core::default(), None, vitals::AirClock::default());
         return;
     }
     let name = if c.player.name.is_empty() { "?" } else { c.player.name.as_str() };
@@ -1196,6 +1204,23 @@ fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, s
         None
     };
     if c.vitals.smother(&mut c.breath, under, name) {
+        deaths.extend(c.vitals.dead.clone());
+    }
+    // the air at the eye (ADR 0334): too thin, too dense, too little or too much oxygen, too much CO2 or nitrogen,
+    // each its own harm, so they add up; the gases only while it breathes
+    // shortcut: the body's whole air at rest there, not the near gas's cell (a room a fire burnt the oxygen out of
+    // chokes the fire, not yet the ape)
+    // (read once a second: the air at the eye barely changes in a step, and it costs the climate's look-ups)
+    if c.air.age % TICK_HZ as u32 == 0 {
+        let at = world.block_at(eye);
+        let (col, z) = (World::col(at), at.pos.z as f64 + 0.5);
+        let mut g = world.ground();
+        g.air = Some(engine::world::Air { sky: &world.sky, t: world.time, temp: None, humid: None });
+        c.air.seen = (engine::liquid::Ground::air(&g, col, z).1, engine::liquid::Ground::gases(&g, col.body()).map_or([0.0; 4], |g| g.mix));
+    }
+    c.air.age += 1;
+    let (pa, mix) = c.air.seen;
+    if c.vitals.breathe_air(&mut c.air, &vitals::harms(pa, mix, under.is_none()), name) {
         deaths.extend(c.vitals.dead.clone());
     }
     // the core body temperature, pulled by the felt one (ADR 0296)

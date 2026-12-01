@@ -534,6 +534,8 @@ pub struct State {
     /// Each body's map as its last picture was made from, so a body not loaded (its bake on the worker) is drawn
     /// again in another mode.
     pub maps: Vec<Option<std::sync::Arc<Map>>>,
+    /// Each body's whole air and liquids as the server last told them (`ToClient::Totals`, ADR 0333).
+    pub totals: Vec<engine::atmos::Totals>,
     /// Each body's heights as its picture has them (the top byte, `lift`) and its relief, for the marks to sit on
     /// the ground the shader draws.
     pub heights: Vec<Vec<u8>>,
@@ -598,6 +600,7 @@ impl State {
             busy: vec![false; n],
             range: vec![(0.0, 0.0); n],
             maps: vec![None; n],
+            totals: Vec::new(),
             heights: vec![Vec::new(); n],
             relief: vec![0.0; n],
             seen,
@@ -1044,6 +1047,97 @@ pub fn clip(a: (f64, f64), b: (f64, f64), (w, h): (f64, f64)) -> Option<((f64, f
 pub fn fit(h: f64) -> f64 {
     h * 0.4
 }
+/// A share for the map's panels, six wide: per cent to two places, under a thousandth in parts per million (CO2 is
+/// followed to a tenth of a ppm).
+fn share(x: f64) -> String {
+    if x >= 1e-3 { format!("{:>6.2} %", 100.0 * x) } else { format!("{:>6.1} ppm", 1e6 * x) }
+}
+
+/// How an air line stands for an ape breathing it (its colour on the map): fine, hard on it, deadly, or nothing to say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Safe {
+    Plain,
+    Fine,
+    Hard,
+    Deadly,
+}
+
+impl Safe {
+    /// Its colour on the map's panel.
+    pub fn colour(self) -> [f32; 4] {
+        match self {
+            Safe::Plain => [0.85, 0.85, 0.9, 0.95],
+            Safe::Fine => [0.45, 0.9, 0.5, 1.0],
+            Safe::Hard => [1.0, 0.8, 0.3, 1.0],
+            Safe::Deadly => [1.0, 0.4, 0.35, 1.0],
+        }
+    }
+}
+
+/// How a gas at partial pressure `pp` Pa stands for an ape: the rule its health goes by (`vitals::gas_level`, ADR 0334).
+fn safe(gas: usize, pp: f64) -> Safe {
+    match engine::vitals::gas_level(gas, pp) {
+        None => Safe::Plain,
+        Some(engine::vitals::Level::Fine) => Safe::Fine,
+        Some(engine::vitals::Level::Hard) => Safe::Hard,
+        Some(engine::vitals::Level::Deadly) => Safe::Deadly,
+    }
+}
+
+/// The map's air panel: how it stands for an ape breathing it (the worst of its lines), the pressure at the datum,
+/// then each gas's share by volume, most first, each by how it stands (`Safe`), and the warming its CO2 lays on the
+/// planet (`warm`, K) once it is a hundredth; None: airless.
+pub fn air_lines(g: Option<&engine::bodies::Gases>, warm: f64) -> Vec<(String, Safe)> {
+    let Some(g) = g else { return vec![("no air".into(), Safe::Deadly)] };
+    let kpa = g.pa / 1000.0;
+    let mut gases: Vec<(usize, &str, f64)> = ["N2", "O2", "Ar", "CO2"].into_iter().enumerate().map(|(k, n)| (k, n, g.mix[k])).filter(|s| s.2 > 0.0).collect();
+    gases.sort_by(|a, b| b.2.total_cmp(&a.2));
+    let head = if kpa >= 10.0 { format!("Pressure {kpa:.0} kPa") } else { format!("Pressure {kpa:.2} kPa") };
+    let pressure = if g.pa < engine::vitals::ARMSTRONG || g.pa > engine::vitals::CRUSH_DEADLY {
+        Safe::Deadly
+    } else if g.pa > engine::vitals::CRUSH_HARD {
+        Safe::Hard
+    } else {
+        Safe::Plain
+    };
+    let mut lines = vec![(head, pressure)];
+    lines.extend(gases.into_iter().map(|(k, n, x)| (format!("{n:<4}{}", share(x)), safe(k, x * g.pa))));
+    // no oxygen at all is the worst of them
+    let worst = if g.mix[engine::gas::O2] > 0.0 { lines.iter().map(|l| l.1).max().unwrap_or(Safe::Plain) } else { Safe::Deadly };
+    let verdict = match worst {
+        Safe::Deadly => "Deadly to breathe",
+        Safe::Hard => "Hard to breathe",
+        _ => "Breathable",
+    };
+    lines.insert(0, (verdict.into(), worst.max(Safe::Fine)));
+    if warm.abs() >= 0.005 {
+        lines.push((format!("Warmer by its CO2 {warm:+.2} K"), Safe::Plain));
+    }
+    lines
+}
+
+/// The map's liquids panel: every liquid on the body together, then each kind's share of it (`data/fluids.toml`'s
+/// names), most first; (kind, m^3) as the server counts them (`atmos::Totals`).
+pub fn liquid_lines(l: &[(u8, f64)]) -> Vec<String> {
+    let all: f64 = l.iter().map(|x| x.1).sum();
+    if !(all > 0.0) {
+        return vec!["no liquids".into()];
+    }
+    let mut l = l.to_vec();
+    l.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let rows = engine::fluids::FLUIDS.now();
+    let head = if all >= 1e6 { format!("All {:.3} km3", all / 1e9) } else { format!("All {all:.0} m3") };
+    std::iter::once(head)
+        .chain(l.iter().map(|&(k, v)| {
+            let mut name = rows.get(k).name.clone();
+            if let Some(c) = name.get_mut(..1) {
+                c.make_ascii_uppercase();
+            }
+            format!("{name:<7}{}", share(v / all))
+        }))
+        .collect()
+}
+
 /// How far the wheel zooms: from the whole globe to 64 times closer.
 pub const ZOOM_MAX: f64 = 64.0;
 
@@ -1051,6 +1145,48 @@ pub const ZOOM_MAX: f64 = 64.0;
 mod tests {
     use super::*;
     use std::f64::consts::FRAC_PI_2;
+
+    #[test]
+    fn the_air_panel_lists_terras_gases_most_first_and_luna_has_none() {
+        let rows = &*engine::bodies::BODIES;
+        let text = |l: Vec<(String, Safe)>| l.into_iter().map(|l| l.0).collect::<Vec<_>>();
+        let terra = rows.iter().find(|r| r.name == "Terra").unwrap();
+        assert_eq!(text(air_lines(terra.gases.as_ref(), 0.0)), ["Breathable", "Pressure 101 kPa", "N2   78.08 %", "O2   20.95 %", "Ar    0.93 %", "CO2  400.0 ppm"]);
+        let mars = rows.iter().find(|r| r.name == "Mars").unwrap();
+        assert_eq!(text(air_lines(mars.gases.as_ref(), 0.0))[1..3], ["Pressure 0.61 kPa", "CO2  95.30 %"]);
+        assert_eq!(text(air_lines(None, 0.0)), ["no air"]);
+        // a planet warmed by its CO2 says so
+        assert_eq!(air_lines(terra.gases.as_ref(), 0.25).last().unwrap().0, "Warmer by its CO2 +0.25 K");
+    }
+
+    #[test]
+    fn the_air_is_rated_by_what_an_ape_breathes() {
+        use Safe::*;
+        let rows = &*engine::bodies::BODIES;
+        let safes = |g: &engine::bodies::Gases| air_lines(Some(g), 0.0).into_iter().map(|l| l.1).collect::<Vec<_>>();
+        let terra = rows.iter().find(|r| r.name == "Terra").unwrap().gases.unwrap();
+        // verdict, pressure, N2, O2, Ar, CO2
+        assert_eq!(safes(&terra), [Fine, Plain, Plain, Fine, Plain, Fine]);
+        // Mars: too thin to live in, no oxygen to speak of, its CO2 a hard 0.58 kPa
+        let mars = rows.iter().find(|r| r.name == "Mars").unwrap().gases.unwrap();
+        // verdict, pressure, CO2, N2, Ar, O2
+        assert_eq!(safes(&mars), [Deadly, Deadly, Hard, Plain, Plain, Deadly]);
+        // half Terra's oxygen burnt to CO2: short of breath, and the CO2 deadly
+        let mut a = engine::atmos::Atmos::new(&terra, 1e8, 19.62);
+        a.burn(a.kg0[engine::gas::O2] / 2.0);
+        let l = air_lines(Some(&a.gases()), 0.0);
+        assert_eq!(l[0], ("Deadly to breathe".to_string(), Deadly));
+        assert_eq!((l.iter().find(|l| l.0.starts_with("O2")).unwrap().1, l.iter().find(|l| l.0.starts_with("CO2")).unwrap().1), (Hard, Deadly));
+        assert_eq!(air_lines(None, 0.0)[0].1, Deadly);
+    }
+
+    #[test]
+    fn the_liquids_panel_lists_every_liquid_by_its_share() {
+        let lava = engine::fluids::FLUIDS.now().kind("lava").unwrap();
+        assert_eq!(liquid_lines(&[(0, 4.0e9), (lava, 2.0e4)]), ["All 4.000 km3", "Water  100.00 %", "Lava      5.0 ppm"]);
+        assert_eq!(liquid_lines(&[(lava, 300.0)]), ["All 300 m3", "Lava   100.00 %"]);
+        assert_eq!(liquid_lines(&[]), ["no liquids"]);
+    }
 
     #[test]
     fn the_heights_show_turf_scree_snow_and_crags() {

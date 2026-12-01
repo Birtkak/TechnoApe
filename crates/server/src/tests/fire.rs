@@ -279,3 +279,98 @@ fn an_ape_beside_a_campfire_in_freezing_air_stops_losing_heat() {
     assert!(air > cold + 3.0, "the fire warmed the air within 3 m of the eye: {air:.1} C, {cold:.1} C felt before");
     assert!(rate(&s) >= 0.0, "beside the fire the core holds: {cold:.1} C then {:.1} C felt, the warmest air {air:.1} C", felt(&s));
 }
+
+/// ADR 0333: a log alight breathes its oxygen out of the planet's whole air, 38 g a second, and gives it back as CO2
+/// mole for mole; once a second the world's air at rest is the whole air's, and every `SEND_S` seconds everyone is
+/// told the totals (this test's noise land has no map, so no seas in them).
+#[test]
+fn a_fire_burns_the_planets_oxygen_to_co2() {
+    use engine::gas::{CO2, O2, SPECIES};
+    let (mut s, links, at, _) = at_crucible(1);
+    let l = &links[0];
+    s.world.set_block(at, BLOCKS.id("log"));
+    let a0 = *s.atmos_mut(0).expect("Terra has air");
+    light(&mut s, l, 0, at, true);
+    wait(&mut s, 3.0);
+    let a = s.atmos[0].unwrap();
+    let o2 = -a.change[O2];
+    assert!(o2 >= fire::HRR / fire::J_PER_KG_O2 * 2.0, "at least two seconds of a burning cell's oxygen: {o2} kg");
+    assert!((a.change[CO2] - o2 / SPECIES[O2].molar * SPECIES[CO2].molar).abs() < 1e-9, "{:?}", a.change);
+    let row = engine::bodies::BODIES[0].gases.unwrap();
+    let live = s.world.gases[0].expect("the world's air is the whole air's");
+    assert!(live.mix[O2] < row.mix[O2] && live.mix[CO2] > row.mix[CO2], "{live:?}");
+    assert!(a0.change == [0.0; 4]);
+    drain(l);
+    wait(&mut s, engine::atmos::SEND_S as f32);
+    let told = drain(l).into_iter().filter_map(|m| if let ToClient::Totals(t) = m { Some(t) } else { None }).last().expect("the totals were sent");
+    assert!(told[0].air.is_some_and(|t| t.change[O2] < a.change[O2]), "Terra's air as it burns on");
+}
+
+/// The review of ADR 0333: a stick lit by the bow drill (`Furnace::kindle`, not a step) gives its carbon's oxygen to
+/// the air as CO2 at once.
+#[test]
+fn a_campfire_lit_by_a_drill_books_its_fuel() {
+    use engine::furnace::FUEL;
+    use engine::gas::O2;
+    let (mut s, links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    let l = &links[0];
+    l.send(ToServer::Use(at));
+    s.tick();
+    feed(&mut s, l, 0, at, "stick", 1, FUEL as u16);
+    let before = s.atmos_mut(0).unwrap().change[O2];
+    light(&mut s, l, 0, at, true);
+    let stick = engine::recipes::mass(ITEMS.named("stick").unwrap());
+    let want = stick * engine::atmos::FUEL_CARBON / 0.012_011 * 0.031_998;
+    let took = before - s.atmos[0].unwrap().change[O2];
+    assert!(stick > 0.0 && took >= want * 0.999, "the stick's {want} kg of oxygen, took {took}");
+}
+
+/// The review of ADR 0333: the bodies' air is kept beside the save, and a recording that carries on from that save
+/// carries it too (`Ev::Atmos`), so its replay burns on from the same air.
+#[test]
+fn burnt_air_is_kept_beside_the_save_and_replays() {
+    let (mut s, _links) = server_with(0);
+    s.tick();
+    s.atmos_mut(0).unwrap().burn(1e9);
+    let dir = std::env::temp_dir().join(format!("technoape-atmos-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("a.sav");
+    s.autosave = Some((path.clone(), u64::MAX));
+    s.save_now();
+    let mut back = Server::from_save(Save::read(&path).unwrap(), channel().1);
+    back.read_herds(&path);
+    assert_eq!(back.atmos, s.atmos, "through the save");
+    let rec = dir.join("a.rec");
+    back.record(&rec).unwrap();
+    for _ in 0..3 * TICK_HZ as usize {
+        back.tick();
+    }
+    let r = replay(&rec, None).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(r.diverged.is_none(), "diverged {:?}", r.diverged);
+    assert_eq!(r.server.atmos, back.atmos, "the replay's air is the run's");
+}
+
+/// ADR 0334: Terra's own air harms nobody; with most of its oxygen burnt to CO2 an ape standing in it dies within
+/// seconds, of the thin oxygen or the CO2 (two deadly harms, each its own point a second), told as such.
+#[test]
+fn an_ape_dies_of_air_burnt_too_far() {
+    let (mut s, links, _, _) = at_crucible(1);
+    s.clients[0].vitals.hunger = vitals::MAX as f64;
+    // (a player steps, and lives, by its inputs)
+    links[0].send(ToServer::Input(Input::default()));
+    wait(&mut s, 25.0);
+    assert_eq!(s.clients[0].vitals.health, vitals::MAX, "Terra's air is fine");
+    let o2 = s.atmos_mut(0).unwrap().kg0[engine::gas::O2];
+    s.atmos_mut(0).unwrap().burn(o2 * 0.7);
+    wait(&mut s, 1.0);
+    let t0 = s.tick;
+    while s.clients[0].vitals.dead.is_none() {
+        s.tick();
+        assert!(s.tick - t0 < 15 * TICK_HZ as u64, "dead within 15 s: {}", s.clients[0].vitals.health);
+    }
+    let why = s.clients[0].vitals.dead.clone().unwrap();
+    assert!(why.ends_with("suffocated in thin air") || why.ends_with("choked on carbon dioxide"), "{why}");
+    assert!(drain(&links[0]).iter().any(|m| matches!(m, ToClient::Chat(l) if l.contains(&why))), "told");
+}

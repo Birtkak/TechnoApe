@@ -46,6 +46,11 @@ impl Server {
             return;
         }
         self.fires_changed.push((at, true));
+        // what it lit, and a pack's tinder, take their carbon's oxygen out of the air (ADR 0333)
+        let lit = fuel_burnt(&moved) + if in_fire { 0.0 } else { fuel_burnt(&[(tinder, -1)]) };
+        if let Some(a) = self.atmos_mut(at.body as usize) {
+            a.burn_fuel(lit);
+        }
         let c = &mut self.clients[i];
         if !in_fire {
             items::take(&mut c.slots, tinder, 1);
@@ -98,6 +103,7 @@ impl Server {
             let water = |f: &engine::furnace::Furnace| f.slots.iter().flatten().filter(|s| ITEMS.get(s.item).and_then(|d| d.full.as_ref()).is_some_and(|w| w.0 == "water")).map(|s| s.payload as i64).sum::<i64>();
             let before = water(f);
             let moved = f.step(def, &RECIPES, dt);
+            let lit = fuel_burnt(&moved);
             self.removed += before - water(f);
             for (item, d) in moved {
                 *self.item_made.entry(item).or_default() += d;
@@ -109,6 +115,11 @@ impl Server {
             }
             if f.idle() {
                 self.furnaces.remove(&k);
+            }
+            if lit > 0.0 {
+                if let Some(a) = self.atmos_mut(b.body as usize) {
+                    a.burn_fuel(lit);
+                }
             }
         }
         for i in 0..self.clients.len() {
@@ -181,4 +192,10 @@ impl Server {
     pub(super) fn furnace_slots(&self, at: Block) -> Vec<Slot> {
         self.furnaces.get(&key(at)).map_or_else(|| Furnace::default().slots, |f| f.slots.clone())
     }
+}
+
+/// The kilograms of fuel a furnace's step or kindling used (`moved`'s fuels taken): what takes its carbon's oxygen out
+/// of the body's air, as CO2 (ADR 0333).
+fn fuel_burnt(moved: &[(u16, i64)]) -> f64 {
+    moved.iter().filter(|&&(item, d)| d < 0 && RECIPES.fuel(item).is_some()).map(|&(item, d)| -d as f64 * engine::recipes::mass(item)).sum()
 }

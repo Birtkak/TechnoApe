@@ -603,6 +603,26 @@ impl App {
         p.text_px(24.0, 20.0, &body.name, [1.0, 1.0, 1.0, 0.95], hud::PX * 1.5);
         if !sys {
             self.globe_legend(p, lw, lh);
+            // the body's air by volume and its liquids by kind, in the upper right under the tabs: the server's totals
+            // (ADR 0333), the row's air until they come
+            let told = g.totals.iter().find(|t| t.body as usize == b);
+            let air = match told {
+                Some(t) => t.air.map(|a| (a.gases(), a.warming())),
+                None => engine::bodies::BODIES.iter().find(|r| r.name == body.name).and_then(|r| r.gases).map(|g| (g, 0.0)),
+            };
+            let liquids = told.map_or_else(|| vec!["not told yet".to_string()], |t| globe::liquid_lines(&t.liquids)).into_iter().map(|l| (l, globe::Safe::Plain)).collect();
+            let (pw, x0, step) = (240.0, lw - 264.0, 8.0 * hud::SMALL + 6.0);
+            let mut y = 70.0;
+            // the air's lines coloured by how they stand for an ape breathing it (`globe::Safe`)
+            for (title, lines) in [("Air", globe::air_lines(air.as_ref().map(|a| &a.0), air.map_or(0.0, |a| a.1))), ("Liquids", liquids)] {
+                let h = 36.0 + step * lines.len() as f32;
+                p.rect(x0, y, pw, h, [0.08, 0.08, 0.11, 0.88], 0);
+                p.text_px(x0 + 12.0, y + 10.0, title, [1.0, 1.0, 1.0, 0.95], hud::PX * 0.8);
+                for (k, (l, safe)) in lines.iter().enumerate() {
+                    p.text_px(x0 + 12.0, y + 34.0 + step * k as f32, l, safe.colour(), hud::SMALL);
+                }
+                y += h + 8.0;
+            }
         }
         // the coordinates under the pointer are creative's, like the compass's read-out (ADR 0077)
         let under = g.pick(b, &v, self.pointer.0 as f64, self.pointer.1 as f64).filter(|_| self.creative && !sys).map(|d| format!("{} {}", body.name, nav::geo_text(nav::geo(d, zero))));

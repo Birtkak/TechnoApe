@@ -248,8 +248,11 @@ pub enum ToClient {
     /// What this player charted before (`ToServer::Charts`), on join when its name has any.
     Charts(Vec<u8>),
     /// Furnaces with a crucible in them (true) or none any more (false), to everyone as it changes and every one on
-    /// join (ADR 0325): the client draws the crucible standing in the fire. Last of the variants.
+    /// join (ADR 0325): the client draws the crucible standing in the fire.
     Pots(Vec<(Block, bool)>),
+    /// Each body's whole air and its liquids by kind (ADR 0333), to everyone every `atmos::SEND_S` seconds and on join:
+    /// the map's panels. Last of the variants.
+    Totals(Vec<crate::atmos::Totals>),
 }
 
 /// The step a furnace's heat is told to everyone in (`ToClient::Heats`), C.
