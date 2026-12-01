@@ -6829,6 +6829,18 @@ fn a_bed_sleeps_the_hours_more_than_half_the_players_vote_for() {
         assert_eq!(s.warp, warp, "{say} woke the sleep");
     }
     (s.warp, s.admin_all) = (1, false);
+    // (bugs/2026-11-30_18-47-46) waking, off the bed before the hours are up, ends the warp at once
+    links[0].send(ToServer::Chat("/sleep 8".into()));
+    s.tick();
+    links[1].send(ToServer::Chat("/sleep yes".into()));
+    s.tick();
+    assert!(s.warp > 1, "sleeping");
+    let t2 = s.world.time;
+    s.clients[0].seat = None;
+    s.tick();
+    assert!(s.warp == 1 && s.sleeping.is_none() && s.world.time - t2 < hours / 2.0, "woke: {}x", s.warp);
+    links[0].send(ToServer::Use(bed));
+    s.tick();
     // (a sleep asked, then the asker off the bed: a yes after it sleeps nothing)
     links[0].send(ToServer::Chat("/sleep 8".into()));
     s.tick();

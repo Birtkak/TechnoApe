@@ -14,7 +14,12 @@ impl Server {
         // (a tick moves the clock `warp` ticks; a `/time set` or a load past the end wakes at once)
         if let Some((end, h, back)) = self.sleeping {
             let left = end.saturating_sub(self.tick0.wrapping_add(self.tick));
-            if left == 0 {
+            // (bugs/2026-11-30_18-47-46) nobody left on a bed: woken, the warp ends early
+            let lying = self.clients.iter().any(|c| c.seat.is_some_and(|s| BLOCKS.get(self.world.block(self.world.block_at(s.0))).is_some_and(|d| d.lie)));
+            if !lying {
+                (self.sleeping, self.warp) = (None, back);
+                self.say("woke up".to_string());
+            } else if left == 0 {
                 (self.sleeping, self.warp) = (None, back);
                 self.say(format!("slept {h} hours"));
             } else {
