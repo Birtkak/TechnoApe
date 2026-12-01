@@ -85,8 +85,8 @@ pub(crate) enum Screen {
     Creative,
     Inventory,
     Bench,
-    /// A furnace (ADR 0141): its block and how many casts it offers.
-    Furnace(Block, usize),
+    /// A furnace (ADR 0141): its block.
+    Furnace(Block),
     /// A chest (lane C): its `items::CHEST_SLOTS` slots in rows of nine.
     Chest(Block),
 }
@@ -148,10 +148,9 @@ pub(crate) struct Layout {
     pub bar: [f32; 4],
     pub row_h: f32,
     pub fit: usize,
-    /// A furnace's window (ADR 0141), in its top part: its heat bar and the casts to choose from (its four slots
-    /// are spots of `Holder::Furnace`, the output's at `out`).
+    /// A furnace's window (ADR 0141), in its top part: its heat bar, the line of what its mould casts under it (its
+    /// slots are spots of `Holder::Furnace`, the output's at `out`).
     pub heat: [f32; 4],
-    pub casts: Vec<[f32; 4]>,
     /// The Sort button at the right end of the pack's heading (the developer, 2026-11-30); none in creative.
     pub sort: [f32; 4],
     /// A chest's Sort, left of its Stack (bugs/2026-11-30_20-24-43).
@@ -180,7 +179,7 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
             l.out = [x + 3.0 * step - GAP + 34.0, y0 + (l.craft[3] - SIZE) / 2.0, SIZE, SIZE];
             (CRAFT_W, HEAD + l.craft[3])
         }
-        Screen::Furnace(b, casts) => {
+        Screen::Furnace(b) => {
             use engine::furnace::{FUEL, IN, IN2, MOULD, OUT};
             l.craft = [x, y0, CRAFT_W, 3.0 * step - GAP];
             l.out = [x + CRAFT_W - SIZE, y0, SIZE, SIZE];
@@ -189,9 +188,8 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
                 l.spots.push((Holder::Furnace(b), k as u16, [at[0], at[1], SIZE, SIZE]));
             }
             l.heat = [x, y0 + 3.0 * step - GAP + 14.0, CRAFT_W, 10.0];
-            l.casts = (0..casts).map(|k| [x + k as f32 * (VSIZE + VGAP), l.heat[1] + 30.0, VSIZE, VSIZE]).collect();
-            // and the chosen cast's line under them
-            (CRAFT_W, l.heat[1] + 30.0 + VSIZE + 20.0 - y)
+            // and the mould's cast's line under it (ADR 0321: the mould is the shape, nothing to choose)
+            (CRAFT_W, l.heat[1] + 40.0 - y)
         }
         Screen::Chest(b) => {
             l.craft = [x, y0, COLS as f32 * step - GAP, (items::CHEST_SLOTS / COLS) as f32 * step - GAP];
@@ -442,7 +440,7 @@ fn the_recipe_window_fits_between_the_docks_its_parts_apart() {
     let over = |a: [f32; 4], b: [f32; 4]| a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
     let n_fires = fires().len();
     for (lw, lh) in [(640.0 / 3.0, 120.0), (1280.0 / 1.5, 480.0), (1280.0, 720.0), (1600.0, 900.0), (1920.0, 1080.0), (2560.0, 1440.0)] {
-        for screen in [Screen::Creative, Screen::Inventory, Screen::Bench, Screen::Furnace(pile, 5), Screen::Chest(pile)] {
+        for screen in [Screen::Creative, Screen::Inventory, Screen::Bench, Screen::Furnace(pile), Screen::Chest(pile)] {
             for cat in [Cat::Hand, Cat::Bench, Cat::Fire(0), Cat::Fire(n_fires)] {
                 let mut l = layout(lw, lh, screen, (&grid, 0), (&grid, 0, 8), &grid[..3], items::APE_SLOTS, Some(pile));
                 win_layout(&mut l, 2 + n_fires + 1, 3, Some(cat));
@@ -566,8 +564,8 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
     let sizes = crate::ui_fit::ui_sizes().into_iter().map(|s| (s.3, s.4));
     for (lw, lh) in [(640.0 / 3.0, 120.0), (1280.0 / 1.5, 480.0), (1280.0, 720.0), (1920.0, 1080.0)].into_iter().chain(sizes) {
         // creative, the inventory bare and with a pack and a pile, a workbench's window and a crucible's (ADR 0141):
-        // its five slots, the heat's bar and five casts
-        for (screen, open, pile) in [(Screen::Creative, items::ROWS_AT, None), (Screen::Creative, items::APE_SLOTS, None), (Screen::Inventory, items::ROWS_AT, None), (Screen::Inventory, items::APE_SLOTS, Some(pile)), (Screen::Bench, items::APE_SLOTS, Some(pile)), (Screen::Furnace(pile, 5), items::APE_SLOTS, Some(pile)), (Screen::Chest(pile), items::APE_SLOTS, Some(pile))] {
+        // its five slots and the heat's bar
+        for (screen, open, pile) in [(Screen::Creative, items::ROWS_AT, None), (Screen::Creative, items::APE_SLOTS, None), (Screen::Inventory, items::ROWS_AT, None), (Screen::Inventory, items::APE_SLOTS, Some(pile)), (Screen::Bench, items::APE_SLOTS, Some(pile)), (Screen::Furnace(pile), items::APE_SLOTS, Some(pile)), (Screen::Chest(pile), items::APE_SLOTS, Some(pile))] {
             let favs = &grid[..grid.len().min(30)];
             let l = layout(lw, lh, screen, (&grid, 0), (&grid, 0, 8), favs, open, pile);
             let at = format!("{lw}x{lh} {screen:?}");
@@ -585,11 +583,10 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             assert_eq!(l.list.len(), grid.len().min(l.cols * l.vrows), "{at}");
             // the viewer's list fills the screen's height: more rows on a tall screen
             assert!(l.vrows >= VROWS && (lh < 1080.0 || l.vrows > VROWS + 4), "{at}: {} rows", l.vrows);
-            assert_eq!(l.casts.len(), if furnace { 5 } else { 0 });
-            // the window's own boxes: the crafting output or the heat's bar, the casts; in the panel, apart, over no slot
+            // the window's own boxes: the crafting output or the heat's bar; in the panel, apart, over no slot
             // (a chest's part is its slots alone)
             let chest = matches!(screen, Screen::Chest(_));
-            let mut own: Vec<[f32; 4]> = if creative || chest { vec![] } else { std::iter::once(if furnace { l.heat } else { l.out }).chain(l.casts.iter().copied()).collect() };
+            let mut own: Vec<[f32; 4]> = if creative || chest { vec![] } else { vec![if furnace { l.heat } else { l.out }] };
             // the Sort button on the pack's heading, a chest's Stack on its own (2026-11-30)
             assert_eq!((l.sort[2] > 0.0, l.stack[2] > 0.0), (!creative && open > items::ROWS_AT, chest), "{at}: Sort and Stack");
             own.extend([l.sort, l.stack].into_iter().filter(|b| b[2] > 0.0));
@@ -1095,7 +1092,7 @@ fn the_viewer_shows_both_of_an_alloys_inputs() {
     let bronze = RECIPES.works.iter().find(|w| w.out.0 == id("bronze ingot") && w.mould.is_none()).unwrap();
     assert_eq!(work_cells(bronze), [Some((id("copper ingot"), 3)), Some((id("tin ingot"), 1)), None]);
     let cast = RECIPES.work_making(id("bronze pick head")).unwrap();
-    assert_eq!(work_cells(cast), [Some((id("bronze ingot"), 2)), Some((id("clay mould"), 1))]);
+    assert_eq!(work_cells(cast), [Some((id("bronze ingot"), 2)), Some((id("pick head mould"), 1))]);
 }
 
 impl App {
@@ -1148,12 +1145,9 @@ impl App {
         !self.creative || self.open_block().is_some()
     }
 
-    /// The open furnace's row (`recipes::FurnaceDef`) and the casts it offers, each shape once (the first row of
-    /// it: the metal in the input slot picks the row that runs), in its window's order.
-    fn furnace_def(&self) -> Option<(&'static engine::recipes::FurnaceDef, Vec<&'static engine::recipes::Work>)> {
-        let (b, _) = self.furnace.as_ref()?;
-        let d = RECIPES.furnace(self.world.block(*b))?;
-        Some((d, RECIPES.shapes(d.top)))
+    /// The open furnace's row (`recipes::FurnaceDef`).
+    fn furnace_def(&self) -> Option<&'static engine::recipes::FurnaceDef> {
+        RECIPES.furnace(self.world.block(self.furnace.as_ref()?.0))
     }
 
     /// The rows the grid or the viewer scrolls by at most.
@@ -1425,7 +1419,7 @@ impl App {
             let parts = self.win_slots(&l).into_iter().map(|s| s.0).chain(l.win_tabs).chain(back).chain([l.win_close]).chain(l.cat_tabs.iter().copied()).chain(pages).chain(fills);
             return parts.chain(docks).filter(|b| b[2] > 0.0).find(|b| inside(*b, p));
         }
-        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort, l.stack, l.chest_sort]).chain(l.tabs.iter().copied()).chain(l.casts.iter().copied());
+        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort, l.stack, l.chest_sort]).chain(l.tabs.iter().copied());
         parts.filter(|b| b[2] > 0.0).find(|b| inside(*b, p))
     }
 
@@ -1500,7 +1494,7 @@ impl App {
             return Screen::Chest(*b);
         }
         match (&self.furnace, self.bench) {
-            (Some(f), _) => Screen::Furnace(f.0, self.furnace_def().map_or(0, |d| d.1.len())),
+            (Some(f), _) => Screen::Furnace(f.0),
             (None, Some(_)) => Screen::Bench,
             _ if self.creative => Screen::Creative,
             _ => Screen::Inventory,
@@ -1633,15 +1627,6 @@ impl App {
             if inside(l.chest_sort, p) && self.lifted.is_none() {
                 self.audio.play("ui.tick", None, 1.0, 1.0, false);
                 return self.sort_chest();
-            }
-            // a furnace's cast: chosen, or (clicked again) none
-            if let (Some(k), Some((b, f)), Some((_, casts))) = (l.casts.iter().position(|c| inside(*c, p)), self.furnace.as_ref(), self.furnace_def()) {
-                let name = casts[k].name.clone();
-                let on = f.choice.as_deref().and_then(|c| RECIPES.shape(c)) == casts[k].shape.as_deref();
-                let cast = (!on).then_some(name);
-                self.link.send(ToServer::Choose { at: *b, cast });
-                self.audio.play("ui.tick", None, 1.0, 1.0, false);
-                return;
             }
             // the output: one made, with shift as many as the cells hold (the server makes them and sends the slots)
             if inside(l.out, p) && self.furnace.is_none() {
@@ -2090,7 +2075,7 @@ impl App {
         let head = |p: &mut hud::Paint, x: f32, y: f32, s: &str| p.text_px(x, y - 18.0, &s.to_uppercase(), [CYAN[0], CYAN[1], CYAN[2], 0.85], hud::SMALL);
         let (small, dim) = (hud::SMALL, [0.55, 0.62, 0.7, 0.9]);
         if self.furnace.is_some() {
-            return self.furnace_draw(p, l, season, pointer);
+            return self.furnace_draw(p, l);
         }
         if self.chest.is_some() {
             button(p, l.stack, STACK, false, [1.0; 4], pointer);
@@ -2387,12 +2372,12 @@ impl App {
 
     /// A furnace's window in the grid's room (ADR 0141): its slots' headings, the arrow to what comes out
     /// filling with the work done, the fire's seconds and the heat as a number and a bar marked where the work
-    /// needs it, and the casts to choose from (the chosen one lit, its ingots under it).
-    fn furnace_draw(&self, p: &mut hud::Paint, l: &Layout, season: (f64, f64), pointer: (f32, f32)) {
+    /// needs it, and what the mould casts from the metal in it (ADR 0321).
+    fn furnace_draw(&self, p: &mut hud::Paint, l: &Layout) {
         use engine::furnace::{FUEL, IN, IN2, MOULD};
         let head = |p: &mut hud::Paint, x: f32, y: f32, s: &str| p.text_px(x, y - 18.0, &s.to_uppercase(), [CYAN[0], CYAN[1], CYAN[2], 0.85], hud::SMALL);
         let (small, dim, faint) = (hud::SMALL, [0.55, 0.62, 0.7, 0.9], [0.55, 0.62, 0.7, 0.6]);
-        let (Some((_, f)), Some((def, casts))) = (self.furnace.as_ref(), self.furnace_def()) else { return };
+        let (Some((_, f)), Some(def)) = (self.furnace.as_ref(), self.furnace_def()) else { return };
         let spot = |k: usize| l.spots.iter().find(|s| matches!(s.0, Holder::Furnace(_)) && s.1 as usize == k).map_or([0.0; 4], |s| s.2);
         let (i, j, m, u) = (spot(IN), spot(IN2), spot(MOULD), spot(FUEL));
         head(p, i[0], i[1], "In (two to alloy)");
@@ -2412,7 +2397,7 @@ impl App {
         let doing = match want {
             Some(w) if f.heat >= w.heat => format!("Working {:.0} %", done * 100.0),
             Some(w) => format!("Needs {:.0} °C", w.heat),
-            None if f.slots[IN].or(f.slots[IN2]).is_some_and(|s| RECIPES.works.iter().any(|w| w.mould.is_some() && w.input.0 == s.item)) => "Choose a cast below".into(),
+            None if f.slots[MOULD].is_none() && f.slots[IN].or(f.slots[IN2]).is_some_and(|s| RECIPES.works.iter().any(|w| w.mould.is_some() && w.input.0 == s.item)) => "Put in a mould".into(),
             None => "Nothing to work".into(),
         };
         // under the in and mould slots: beside the arrow it ran over the out slot and the window's edge
@@ -2444,23 +2429,14 @@ impl App {
             p.rect(x - 1.0, h[1] - 4.0, 2.0, h[3] + 8.0, [1.0; 4], 0);
             p.text_px((x - 50.0).max(h[0]), h[1] - 16.0, &format!("{:.0} °C", w.heat), glow_colour(w.heat), small);
         }
-        // the casts, each shape once, drawn as the row the metal in an input slot would run (else the first)
-        let chosen = f.choice.as_deref().and_then(|c| RECIPES.shape(c));
-        let metal = |c: &'static engine::recipes::Work| {
-            RECIPES.casts(def.top).find(|w| w.shape == c.shape && [IN, IN2].iter().any(|&k| f.slots[k].is_some_and(|s| s.item == w.input.0))).unwrap_or(c)
-        };
-        for (k, (c, b)) in casts.iter().zip(&l.casts).enumerate() {
-            let on = chosen.is_some() && chosen == c.shape.as_deref();
-            let lit = inside(*b, pointer);
-            p.rect(b[0], b[1], b[2], b[3], if on { [0.17, 0.24, 0.33, 1.0] } else if lit { [0.12, 0.17, 0.24, 1.0] } else { [0.07, 0.1, 0.15, 0.9] }, 0);
-            edge(p, *b, if on { CYAN } else { [1.0, 1.0, 1.0, 0.14] });
-            self.icon(p, Stack::new(metal(c).out.0, 1), b[0] + 4.0, b[1] + 4.0, VSIZE - 8.0, season, false);
-            if k == 0 {
-                head(p, b[0], b[1], "Cast (click to choose)");
+        // what the mould casts (ADR 0321): the row of the metal in an input slot, else the mould's first
+        if let Some(m) = f.slots[MOULD] {
+            let rows = || RECIPES.casts(def.top).filter(|w| w.mould == Some(m.item));
+            let metal = rows().find(|w| [IN, IN2].iter().any(|&k| f.slots[k].is_some_and(|s| s.item == w.input.0)));
+            if let Some(c) = metal.or_else(|| rows().next()) {
+                let line = format!("Casts {}: {} {}", ITEMS.name(c.out.0), c.input.1, ITEMS.name(c.input.0));
+                p.text_px(h[0], h[1] + h[3] + 12.0, &line, if metal.is_some() { dim } else { faint }, small);
             }
-        }
-        if let Some(c) = casts.iter().find(|c| chosen.is_some() && chosen == c.shape.as_deref()).map(|c| metal(c)) {
-            p.text_px(l.casts[0][0], l.casts[0][1] + VSIZE + 6.0, &format!("{}: {} ingots", ITEMS.name(c.out.0), c.input.1), dim, small);
         }
     }
 
@@ -2953,7 +2929,7 @@ fn an_item_shows_every_recipe_and_every_use() {
         Card::Craft(_) => None,
     };
     assert!(uses.iter().filter_map(work).any(|n| n == "bronze") && uses.iter().filter_map(work).any(|n| n == "cast pick head"), "{uses:?}");
-    let mould = uses_of(id("clay mould"));
+    let mould = uses_of(id("pick head mould"));
     assert!(mould.iter().filter_map(work).any(|n| n == "cast pick head"), "the mould's uses: {mould:?}");
     let head = uses_of(id("copper pick head"));
     assert!(head.iter().any(|c| matches!(c, Card::Craft(k) if RECIPES.rows[*k].name == "copper pick")), "{head:?}");

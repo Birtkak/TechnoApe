@@ -258,12 +258,56 @@ grid = ["PPP", "P P", "PPP"]
 key = { P = "planks" }
 out = ["chest", 1]
 
-# The clay mould: two clay side by side, by hand. A cast keeps it.
+# The crucible's moulds (ADR 0321): one a shape, of clay laid out as the shape, raw; fired at a fire (the melts
+# below) it is the mould, and the mould in the crucible's mould slot says what is cast. A cast keeps it.
+# an arch of five, the pick's curve, at a workbench
 [[recipe]]
-name = "clay mould"
+name = "raw pick head mould"
+grid = ["CCC", "C C"]
+key = { C = "clay" }
+out = ["raw pick head mould", 1]
+
+# three in an L, the axe's blade and socket
+[[recipe]]
+name = "raw axe head mould"
+grid = ["CC", "C "]
+key = { C = "clay" }
+out = ["raw axe head mould", 1]
+
+# two one over the other
+[[recipe]]
+name = "raw shovel head mould"
+grid = ["C", "C"]
+key = { C = "clay" }
+out = ["raw shovel head mould", 1]
+
+# two corner to corner, the blade's slant
+[[recipe]]
+name = "raw knife blade mould"
+grid = ["C ", " C"]
+key = { C = "clay" }
+out = ["raw knife blade mould", 1]
+
+# four in a square, the hammer's block
+[[recipe]]
+name = "raw hammer head mould"
+grid = ["CC", "CC"]
+key = { C = "clay" }
+out = ["raw hammer head mould", 1]
+
+# three in a row, the long blade, at a workbench
+[[recipe]]
+name = "raw saw blade mould"
+grid = ["CCC"]
+key = { C = "clay" }
+out = ["raw saw blade mould", 1]
+
+# two side by side
+[[recipe]]
+name = "raw hoe head mould"
 grid = ["CC"]
 key = { C = "clay" }
-out = ["clay mould", 1]
+out = ["raw hoe head mould", 1]
 
 # Furnaces: a block whose window is a furnace's (data/blocks.toml `window`), its fire held to `top` (C); the
 # heat rises `rise` and falls `fall` C a second (down to the air's 20 C with no fire). A furnace works every melt
@@ -347,6 +391,56 @@ heat = 1450
 # Melts: `in` = [item, n] in the input slot becomes `out` after `seconds` at `heat` (C) or more; no two melts
 # of one input. Copper melts at 1085. shortcut: one ore rubble makes one ingot; a crusher later gives more.
 # Cooking (ADR 0251): any furnace whose heat reaches it, the cooking fire first.
+# Firing the raw moulds (ADR 0321): 500 C for 15 s, so a campfire's 600 C will do.
+[[melt]]
+name = "fire pick head mould"
+in = ["raw pick head mould", 1]
+out = ["pick head mould", 1]
+heat = 500
+seconds = 15
+
+[[melt]]
+name = "fire axe head mould"
+in = ["raw axe head mould", 1]
+out = ["axe head mould", 1]
+heat = 500
+seconds = 15
+
+[[melt]]
+name = "fire shovel head mould"
+in = ["raw shovel head mould", 1]
+out = ["shovel head mould", 1]
+heat = 500
+seconds = 15
+
+[[melt]]
+name = "fire knife blade mould"
+in = ["raw knife blade mould", 1]
+out = ["knife blade mould", 1]
+heat = 500
+seconds = 15
+
+[[melt]]
+name = "fire hammer head mould"
+in = ["raw hammer head mould", 1]
+out = ["hammer head mould", 1]
+heat = 500
+seconds = 15
+
+[[melt]]
+name = "fire saw blade mould"
+in = ["raw saw blade mould", 1]
+out = ["saw blade mould", 1]
+heat = 500
+seconds = 15
+
+[[melt]]
+name = "fire hoe head mould"
+in = ["raw hoe head mould", 1]
+out = ["hoe head mould", 1]
+heat = 500
+seconds = 15
+
 [[melt]]
 name = "cooked meat"
 in = ["raw meat", 1]
@@ -489,104 +583,92 @@ out = ["bronze ingot", 4]
 heat = 1085
 seconds = 12
 
-# Casts: `in` in the input slot, the `mould` in the mould slot (kept: moulds last forever), and the cast's
-# `shape` chosen in the window, which offers each shape once, in this order; the metal in the input slot picks
-# the row of that shape. With none chosen, or no mould, the ingots stay.
+# Casts: `in` in the input slot, the `mould` in the mould slot (kept: moulds last forever). The mould is the shape
+# (ADR 0321): the metal in the input slot picks the row of that mould. With no mould, the ingots stay.
 [[cast]]
 name = "cast pick head"
-shape = "pick head"
 in = ["copper ingot", 2]
-mould = "clay mould"
+mould = "pick head mould"
 out = ["copper pick head", 1]
 heat = 1085
 seconds = 5
 
 [[cast]]
 name = "cast axe head"
-shape = "axe head"
 in = ["copper ingot", 2]
-mould = "clay mould"
+mould = "axe head mould"
 out = ["copper axe head", 1]
 heat = 1085
 seconds = 5
 
 [[cast]]
 name = "cast shovel head"
-shape = "shovel head"
 in = ["copper ingot", 1]
-mould = "clay mould"
+mould = "shovel head mould"
 out = ["copper shovel head", 1]
 heat = 1085
 seconds = 5
 
 [[cast]]
 name = "cast knife blade"
-shape = "knife blade"
 in = ["copper ingot", 1]
-mould = "clay mould"
+mould = "knife blade mould"
 out = ["copper knife blade", 1]
 heat = 1085
 seconds = 5
 
 [[cast]]
 name = "cast hammer head"
-shape = "hammer head"
 in = ["copper ingot", 3]
-mould = "clay mould"
+mould = "hammer head mould"
 out = ["copper hammer head", 1]
 heat = 1085
 seconds = 5
 
 [[cast]]
 name = "cast saw blade"
-shape = "saw blade"
 in = ["copper ingot", 2]
-mould = "clay mould"
+mould = "saw blade mould"
 out = ["copper saw blade", 1]
 heat = 1085
 seconds = 5
 
 [[cast]]
 name = "cast bronze pick head"
-shape = "pick head"
 in = ["bronze ingot", 2]
-mould = "clay mould"
+mould = "pick head mould"
 out = ["bronze pick head", 1]
 heat = 950
 seconds = 5
 
 [[cast]]
 name = "cast bronze axe head"
-shape = "axe head"
 in = ["bronze ingot", 2]
-mould = "clay mould"
+mould = "axe head mould"
 out = ["bronze axe head", 1]
 heat = 950
 seconds = 5
 
 [[cast]]
 name = "cast bronze shovel head"
-shape = "shovel head"
 in = ["bronze ingot", 1]
-mould = "clay mould"
+mould = "shovel head mould"
 out = ["bronze shovel head", 1]
 heat = 950
 seconds = 5
 
 [[cast]]
 name = "cast bronze knife blade"
-shape = "knife blade"
 in = ["bronze ingot", 1]
-mould = "clay mould"
+mould = "knife blade mould"
 out = ["bronze knife blade", 1]
 heat = 950
 seconds = 5
 
 [[cast]]
 name = "cast bronze hammer head"
-shape = "hammer head"
 in = ["bronze ingot", 3]
-mould = "clay mould"
+mould = "hammer head mould"
 out = ["bronze hammer head", 1]
 heat = 950
 seconds = 5
@@ -613,18 +695,16 @@ out = ["bronze hoe", 1]
 
 [[cast]]
 name = "cast hoe head"
-shape = "hoe head"
 in = ["copper ingot", 1]
-mould = "clay mould"
+mould = "hoe head mould"
 out = ["copper hoe head", 1]
 heat = 1085
 seconds = 5
 
 [[cast]]
 name = "cast bronze hoe head"
-shape = "hoe head"
 in = ["bronze ingot", 1]
-mould = "clay mould"
+mould = "hoe head mould"
 out = ["bronze hoe head", 1]
 heat = 950
 seconds = 5

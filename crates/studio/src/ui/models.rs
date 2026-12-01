@@ -1116,7 +1116,7 @@ impl Models {
                 ui.end_row();
                 look::label(ui, "net at");
                 for v in &mut nb.uv {
-                    look::tip(ui.add(egui::DragValue::new(v).range(0..=engine::models::MAX_PAINT)), "Where its net starts in the painting", "");
+                    look::tip(ui.add(egui::DragValue::new(v).range(0..=4096)), "Where its net starts in the painting", "");
                 }
                 if look::tip(ui.small_button("Remove"), "Remove this box (its pixels stay in the painting)", "").clicked() {
                     remove = Some(j);

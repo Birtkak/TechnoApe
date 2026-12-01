@@ -1,5 +1,5 @@
 # A draft crucible (Claude's, listed in data/drafts.txt): a block's model, ADR 0141. Painted
-# boxes at 32 px a metre (a clay crucible furnace, its coals glowing in the open top); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a bellied clay crucible, copper molten in its top); made by tools/paint_clutter.py.
 colours = ["clay"]
 
 [[part]]
@@ -8,55 +8,78 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [6.0, 0.0, 6.0]
-size = [20, 13, 20]
+at = [5.0, 5.0, 5.0]
+size = [22, 6, 22]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [4.0, -0.25, 9.0]
-size = [24, 13, 14]
-uv = [0, 33]
+at = [26.5, 1.0, 14.0]
+size = [4, 3, 4]
+uv = [88, 0]
 
 [[part.boxes]]
-at = [9.0, 0.25, 4.0]
-size = [14, 13, 24]
-uv = [0, 60]
+at = [6.5, 0.0, 6.5]
+size = [19, 5, 19]
+uv = [0, 28]
 
 [[part.boxes]]
-at = [8.0, 13.0, 5.0]
-size = [16, 2, 3]
-uv = [76, 60]
+at = [14.0, 12.5, 5.5]
+size = [4, 2, 2]
+uv = [76, 28]
 
 [[part.boxes]]
-at = [8.0, 13.0, 24.0]
-size = [16, 2, 3]
-uv = [0, 97]
+at = [14.0, 1.0, 4.75]
+size = [4, 3, 1]
+uv = [88, 28]
 
 [[part.boxes]]
-at = [14.0, 3.0, 3.5]
-size = [4, 4, 1]
-uv = [38, 97]
+at = [4.0, 5.25, 8.0]
+size = [24, 6, 16]
+uv = [0, 52]
 
 [[part.boxes]]
-at = [5.0, 13.0, 8.0]
-size = [3, 2, 16]
-uv = [48, 97]
+at = [4.0, 5.5, 8.0]
+size = [24, 6, 16]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 52]
 
 [[part.boxes]]
-at = [24.0, 13.0, 8.0]
-size = [3, 2, 16]
-uv = [86, 97]
+at = [5.5, 0.25, 9.5]
+size = [21, 5, 13]
+uv = [0, 74]
 
-# the top of the coals, and a little over the rim (ADR 0050)
+[[part.boxes]]
+at = [5.5, 0.5, 9.5]
+size = [21, 5, 13]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 74]
+
+[[part.boxes]]
+at = [7.0, 11.0, 7.0]
+size = [18, 3, 18]
+uv = [0, 92]
+
+[[part.boxes]]
+at = [6.0, 11.25, 10.0]
+size = [20, 3, 12]
+uv = [0, 113]
+
+[[part.boxes]]
+at = [6.0, 11.5, 10.0]
+size = [20, 3, 12]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 113]
+
+# the top of the melt, and a little over the rim (ADR 0050)
 [[point]]
 name = "flame"
 part = "body"
-at = [4, 3.25, 4]
+at = [4, 3.5, 4]
 
 [[point]]
 name = "chimney"
 part = "body"
-at = [4, 4.25, 4]
+at = [4, 4.5, 4]
 
 # working: a fire burns on the coals and smoke rises, it hums and glows warm
 [[state]]

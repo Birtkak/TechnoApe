@@ -29,7 +29,8 @@ pub struct Furnace {
     /// Seconds the current work has had at its heat, and that work's name (a change of it starts again).
     pub work: f32,
     pub doing: Option<String>,
-    /// The cast chosen in the window (a `cast` row's name); None: ingots stay ingots.
+    /// The cast once chosen in the window. Unread since ADR 0321 (the mould in its slot is the shape); kept so
+    /// saves and the wire keep their layout.
     pub choice: Option<String>,
 }
 
@@ -54,11 +55,10 @@ impl Furnace {
 
     /// The work its slots hold now, whatever the heat: of the works `f` reaches, its inputs there (enough of
     /// them: a work `with` a second input one in each input slot, either order; any other in one input slot with
-    /// the other empty), for a cast its mould there and its shape chosen, and room for the output.
+    /// the other empty), for a cast its mould there (ADR 0321: the mould is the shape), and room for the output.
     pub fn wants<'a>(&self, f: &FurnaceDef, r: &'a Recipes) -> Option<&'a Work> {
         let (a, b) = (self.slots[IN], self.slots[IN2]);
         let has = |s: Slot, (item, n): (u16, u16)| s.is_some_and(|s| s.item == item && s.n >= n);
-        let shape = self.choice.as_deref().and_then(|c| r.shape(c));
         r.works.iter().filter(|w| w.heat <= f.top).find(|w| {
             let held = match (w.with, a.is_some(), b.is_some()) {
                 (Some(x), true, true) => has(a, w.input) && has(b, x) || has(b, w.input) && has(a, x),
@@ -66,7 +66,7 @@ impl Furnace {
                 (None, false, true) => has(b, w.input),
                 _ => false,
             };
-            held && w.mould.is_none_or(|m| self.slots[MOULD].is_some_and(|s| s.item == m) && shape.is_some() && w.shape.as_deref() == shape) && room(self.slots[OUT], w.out)
+            held && w.mould.is_none_or(|m| self.slots[MOULD].is_some_and(|s| s.item == m)) && room(self.slots[OUT], w.out)
         })
     }
 
@@ -116,9 +116,9 @@ impl Furnace {
         (self.burn, self.flame, self.heat) = (0.0, 0.0, AIR_C);
     }
 
-    /// Nothing in it, cold, no fire and nothing chosen: no different from a fresh one.
+    /// Nothing in it, cold and no fire: no different from a fresh one.
     pub fn idle(&self) -> bool {
-        self.slots.iter().all(Option::is_none) && !self.burning() && self.heat <= AIR_C && self.choice.is_none()
+        self.slots.iter().all(Option::is_none) && !self.burning() && self.heat <= AIR_C
     }
 
     /// One step of `dt` seconds: a fuel item is lit when the fire is out and there is work (none is burned with
@@ -454,24 +454,31 @@ mod tests {
         }
     }
 
-    /// Draft ADR tin-and-bronze: the window offers each shape once; the copper row's name (what a recording
-    /// chooses) casts bronze from bronze ingots and copper from copper.
+    /// ADR 0321: the pick head's mould casts bronze from bronze ingots and copper from copper, with nothing chosen.
     #[test]
-    fn a_bronze_cast_is_chosen_by_its_shape_and_the_metal_picks_the_row() {
-        let top = crucible().top;
-        let shapes: Vec<&str> = RECIPES.shapes(top).iter().map(|w| w.shape.as_deref().unwrap()).collect();
-        assert_eq!(shapes, ["pick head", "axe head", "shovel head", "knife blade", "hammer head", "saw blade", "hoe head"]);
-        assert_eq!(RECIPES.casts(top).count(), 13);
+    fn a_bronze_cast_is_the_moulds_shape_and_the_metal_picks_the_row() {
+        assert_eq!(RECIPES.casts(crucible().top).count(), 13);
         for (metal, head) in [("bronze ingot", "bronze pick head"), ("copper ingot", "copper pick head")] {
-            let mut f = holding(&[(IN, metal, 5), (MOULD, "clay mould", 1), (FUEL, "oak log", 1)]);
-            f.choice = Some("cast pick head".into());
+            let mut f = holding(&[(IN, metal, 5), (MOULD, "pick head mould", 1), (FUEL, "oak log", 1)]);
             let mut led = Ledger::new();
             run(&mut f, 30.0, &mut led);
-            assert_eq!((f.slots[IN], f.slots[OUT]), (Some(Stack::new(id(metal), 1)), Some(Stack::new(id(head), 2))), "{metal}: {f:?}");
-            assert_eq!(led.get(&id(metal)), Some(&-4));
+            // a head stacks 1 (the developer, 2026-12-01): one cast fills the out slot and the crucible stops
+            assert_eq!((f.slots[IN], f.slots[OUT]), (Some(Stack::new(id(metal), 3)), Some(Stack::new(id(head), 1))), "{metal}: {f:?}");
+            assert_eq!(led.get(&id(metal)), Some(&-2));
         }
         let w = RECIPES.work_making(id("bronze hammer head")).unwrap();
-        assert_eq!((w.input, w.heat, w.mould, w.shape.as_deref()), ((id("bronze ingot"), 3), 950.0, Some(id("clay mould")), Some("hammer head")));
+        assert_eq!((w.input, w.heat, w.mould), ((id("bronze ingot"), 3), 950.0, Some(id("hammer head mould"))));
+    }
+
+    /// ADR 0321: a raw mould in a campfire's In fires into its mould, a raw one a fired one, the ledger exact.
+    #[test]
+    fn a_raw_mould_fires_into_its_mould_at_a_campfire() {
+        let fire = RECIPES.furnace(crate::blocks::BLOCKS.id("campfire")).unwrap();
+        let mut f = holding(&[(IN, "raw pick head mould", 1), (FUEL, "oak log", 1)]);
+        let mut led = Ledger::new();
+        run_in(fire, &mut f, 30.0, &mut led);
+        assert_eq!((f.slots[IN], f.slots[OUT]), (None, Some(Stack::new(id("pick head mould"), 1))), "{f:?}");
+        assert_eq!((led.get(&id("raw pick head mould")), led.get(&id("pick head mould"))), (Some(&-1), Some(&1)));
     }
 
     #[test]
@@ -547,29 +554,28 @@ mod tests {
         full.slots[OUT] = Some(Stack::new(id("copper ingot"), ITEMS.stack(id("copper ingot"))));
         run(&mut full, 30.0, &mut led);
         assert!(!full.burning() && led.is_empty());
-        // ingots with no cast chosen, or no mould: they stay, and nothing burns
+        // ingots with no mould, or too few for the mould's cast: they stay, and nothing burns
         let mut ingots = with([(FUEL, "oak log", 3), (IN, "copper ingot", 2)]);
         run(&mut ingots, 30.0, &mut led);
-        ingots.slots[MOULD] = Some(Stack::new(id("clay mould"), 1));
+        ingots.slots[MOULD] = Some(Stack::new(id("hammer head mould"), 1));
         run(&mut ingots, 30.0, &mut led);
         assert!(!ingots.burning() && ingots.slots[IN] == Some(Stack::new(id("copper ingot"), 2)) && led.is_empty());
     }
 
     #[test]
-    fn a_cast_needs_the_mould_and_the_choice_and_keeps_the_mould() {
-        let (ingot, head, mould) = (id("copper ingot"), id("copper pick head"), id("clay mould"));
-        let casts: Vec<(&str, u16, u16)> = RECIPES.shapes(crucible().top).iter().map(|w| (ITEMS.name(w.out.0), w.input.1, w.mould.unwrap())).collect();
-        assert_eq!(casts, [("copper pick head", 2, mould), ("copper axe head", 2, mould), ("copper shovel head", 1, mould), ("copper knife blade", 1, mould), ("copper hammer head", 3, mould), ("copper saw blade", 2, mould), ("copper hoe head", 1, mould)]);
-        let pick = RECIPES.works.iter().find(|w| w.out.0 == head).unwrap();
+    fn a_cast_is_its_moulds_shape_and_keeps_the_mould() {
+        let (ingot, head, mould) = (id("copper ingot"), id("copper pick head"), id("pick head mould"));
+        // ADR 0321: one mould a shape, each copper cast its own
+        let casts: Vec<(&str, u16, &str)> = RECIPES.casts(crucible().top).filter(|w| w.input.0 == ingot).map(|w| (ITEMS.name(w.out.0), w.input.1, ITEMS.name(w.mould.unwrap()))).collect();
+        assert_eq!(casts, [("copper pick head", 2, "pick head mould"), ("copper axe head", 2, "axe head mould"), ("copper shovel head", 1, "shovel head mould"), ("copper knife blade", 1, "knife blade mould"), ("copper hammer head", 3, "hammer head mould"), ("copper saw blade", 2, "saw blade mould"), ("copper hoe head", 1, "hoe head mould")]);
         let mut led = std::collections::BTreeMap::new();
         let mut f = with([(IN, "copper ingot", 5), (FUEL, "oak log", 1)]);
-        f.choice = Some(pick.name.clone());
         run(&mut f, 30.0, &mut led);
         assert!(f.slots[OUT].is_none() && !f.burning(), "no mould: nothing");
         f.slots[MOULD] = Some(Stack::new(mould, 1));
         run(&mut f, 40.0, &mut led);
-        assert_eq!((f.slots[OUT], f.slots[IN], f.slots[MOULD]), (Some(Stack::new(head, 2)), Some(Stack::new(ingot, 1)), Some(Stack::new(mould, 1))), "{f:?}");
-        assert_eq!((led.get(&ingot), led.get(&head), led.get(&mould)), (Some(&-4), Some(&2), None));
+        assert_eq!((f.slots[OUT], f.slots[IN], f.slots[MOULD]), (Some(Stack::new(head, 1)), Some(Stack::new(ingot, 3)), Some(Stack::new(mould, 1))), "{f:?}");
+        assert_eq!((led.get(&ingot), led.get(&head), led.get(&mould)), (Some(&-2), Some(&1), None));
         // the moves a furnace keeps: fuel only in the fuel slot, a mould only in the mould slot, nothing put into
         // the output; taking from the output is a move like any other
         let old = f.slots.clone();
@@ -580,11 +586,9 @@ mod tests {
         s[MOULD] = Some(Stack::new(id("stick"), 1));
         assert!(!fits(&s, &old, &RECIPES));
         let mut s = old.clone();
-        s[OUT] = Some(Stack::new(head, 3));
-        assert!(!fits(&s, &old, &RECIPES));
         s[OUT] = Some(Stack::new(ingot, 1));
         assert!(!fits(&s, &old, &RECIPES));
-        s[OUT] = Some(Stack::new(head, 1));
+        s[OUT] = None;
         assert!(fits(&s, &old, &RECIPES));
         s[OUT] = None;
         s[FUEL] = Some(Stack::new(id("stick"), 4));

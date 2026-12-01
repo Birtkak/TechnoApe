@@ -1715,12 +1715,13 @@ colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
 
 # The bloomery (ADR 0284): a closed furnace to 1400 C, a shaft of clay on stone at a workbench. The crucible's
-# window; charcoal alone burns hot enough in it, and iron comes out as ingots. shortcut: drawn as a brick cube,
-# no model of its own yet.
+# window; charcoal alone burns hot enough in it, and iron comes out as ingots. Drawn with its own model
+# (data/models/bloomery.toml, tools/paint_clutter.py): a clay shaft on stones, whose `working` state plays while it burns.
 [[block]]
 id = 250
 name = "bloomery"
 window = "crucible"
+model = "bloomery"
 hardness = 3.0
 tool = "pick"
 loose = true

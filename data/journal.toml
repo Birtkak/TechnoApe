@@ -110,10 +110,10 @@ known_by = ["have:bow drill"]
 [[entry]]
 name = "clay-mould"
 age = "steam"
-title = "Clay mould"
+title = "Clay moulds"
 question = "Molten metal needs a shape to cool in."
-text = "Two clay side by side make a mould. In the crucible it casts the heads of copper tools and keeps for the next cast."
-known_by = ["have:clay mould"]
+text = "Clay laid out in a shape makes a raw mould of that shape, fired on a campfire into the mould: a pick head, an axe head, a shovel head, a knife or saw blade, a hammer or hoe head. In the crucible the mould says what is cast, and it keeps for the next cast."
+known_by = ["have:pick head mould", "have:axe head mould", "have:shovel head mould", "have:knife blade mould", "have:hammer head mould", "have:saw blade mould", "have:hoe head mould"]
 points_at = ["copper-tools"]
 
 [[entry]]

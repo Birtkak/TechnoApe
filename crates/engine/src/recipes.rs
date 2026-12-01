@@ -36,9 +36,8 @@ struct WorkRow {
     input: (String, u16),
     /// A melt's second input, in the other input slot (ADR 0142).
     with: Option<(String, u16)>,
+    /// A cast's mould (ADR 0321): one mould a shape, so the mould in its slot says what is cast.
     mould: Option<String>,
-    /// A cast's shape: the window offers each shape once, the metal in the input slot picks the row.
-    shape: Option<String>,
     out: (String, u16),
     heat: f32,
     seconds: f32,
@@ -83,14 +82,13 @@ struct File {
 /// What a furnace works (ADR 0141): `in` of one item in an input slot becomes `out` once it has
 /// been at least `heat` (C) for `secs`. A melt `with` a second input needs both, one in each input slot, in
 /// either order; a work of one input runs only while the other input slot is empty, so what runs is never in
-/// doubt (ADR 0142). A cast needs `mould` in the mould slot (kept) and its `shape` chosen.
+/// doubt (ADR 0142). A cast needs its `mould` in the mould slot (kept): the mould is the shape (ADR 0321).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Work {
     pub name: String,
     pub input: (u16, u16),
     pub with: Option<(u16, u16)>,
     pub mould: Option<u16>,
-    pub shape: Option<String>,
     pub out: (u16, u16),
     pub heat: f32,
     pub secs: f32,
@@ -379,29 +377,13 @@ impl Recipes {
     pub fn casts(&self, top: f32) -> impl Iterator<Item = &Work> {
         self.works.iter().filter(move |w| w.mould.is_some() && w.heat <= top)
     }
-
-    /// The first cast of each shape a furnace of `top` C can work: what its window offers to choose from.
-    pub fn shapes(&self, top: f32) -> Vec<&Work> {
-        let mut v: Vec<&Work> = Vec::new();
-        for w in self.casts(top) {
-            if !v.iter().any(|o| o.shape == w.shape) {
-                v.push(w);
-            }
-        }
-        v
-    }
-
-    /// The shape of the cast named `name` (a chosen cast: any row of that shape stands for all of them).
-    pub fn shape(&self, name: &str) -> Option<&str> {
-        self.works.iter().find(|w| w.name == name)?.shape.as_deref()
-    }
 }
 
 /// Reads and checks the furnaces' rows (ADR 0141), refused with the row's name: an unknown item or
 /// block, an amount of 0, a heat or seconds out of range, a melt with a mould or a cast without, a work that
 /// makes its own input or mould, a name any other recipe or work has, two melts of one input (or one pair of
-/// inputs, either order), a second input on a cast or the same as the first, a cast without a shape or a melt
-/// with one, two casts of one shape and input, a fuel twice, a furnace whose block opens no crucible's window.
+/// inputs, either order), a second input on a cast or the same as the first, two casts of one mould and
+/// input, a fuel twice, a furnace whose block opens no crucible's window.
 fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fuel>, Vec<FurnaceDef>), String> {
     let item = |who: &str, n: &str| items.named(n).ok_or(format!("'{who}': no item '{n}'"));
     let heat = |who: &str, h: f32| if h > 0.0 && h <= HEAT_MAX { Ok(h) } else { Err(format!("'{who}': a heat over 0 to {HEAT_MAX} C")) };
@@ -428,9 +410,6 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if cast && with.is_some() || with.is_some_and(|w| w.0 == input.0) {
             return bad("a second input only on a melt, and another item than the first");
         }
-        if cast != r.shape.is_some() {
-            return bad("a cast names its shape, a melt none");
-        }
         if out.0 == input.0 || Some(out.0) == mould || with.is_some_and(|w| w.0 == out.0) {
             return bad("it makes its own input or mould");
         }
@@ -443,14 +422,14 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if !cast && works.iter().any(|w| w.mould.is_none() && pair(w.input.0, w.with.map(|x| x.0)) == pair(input.0, with.map(|x| x.0))) {
             return bad("two melts of one input");
         }
-        if cast && works.iter().any(|w| w.shape == r.shape && w.input.0 == input.0) {
-            return bad("two casts of one shape and input");
+        if cast && works.iter().any(|w| w.mould == mould && w.input.0 == input.0) {
+            return bad("two casts of one mould and input");
         }
         let leaves = r.leaves.as_ref().map(|n| item(&who, n)).transpose()?;
         if leaves.is_some() && (cast || input.1 != 1 || items.stack(input.0) != 1 || items.get(input.0).and_then(|d| d.full.as_ref()).map(|f| f.1) != leaves) {
             return bad("leaves only on a melt of one full container, its own empty one");
         }
-        works.push(Work { name: r.name.clone(), input, with, mould, shape: r.shape.clone(), out, heat: heat(&who, r.heat)?, secs: secs(&who, r.seconds)?, leaves });
+        works.push(Work { name: r.name.clone(), input, with, mould, out, heat: heat(&who, r.heat)?, secs: secs(&who, r.seconds)?, leaves });
     }
     let mut fuels: Vec<Fuel> = Vec::new();
     for r in &f.fuel {
@@ -712,21 +691,29 @@ seconds=8
     fn the_crucible_needs_the_bench_and_its_rows_read() {
         let c = RECIPES.named("crucible").unwrap();
         assert!(c.bench() && c.out == (id("crucible"), 1) && c.cells.iter().filter(|k| k.is_some()).count() == 8 && c.cells[4].is_none());
-        let m = RECIPES.named("clay mould").unwrap();
-        assert!(!m.bench() && m.out == (id("clay mould"), 1) && (m.w, m.h) == (2, 1));
+        // ADR 0321: a mould a shape, of clay raw (the small ones by hand, the pick's arch and the saw's row at a
+        // bench), fired at a campfire's heat into the mould
+        let campfire = RECIPES.furnace(id("campfire")).unwrap().top;
+        for (mould, bench) in [("pick head mould", true), ("axe head mould", false), ("shovel head mould", false), ("knife blade mould", false), ("hammer head mould", false), ("saw blade mould", true), ("hoe head mould", false)] {
+            let raw = format!("raw {mould}");
+            let m = RECIPES.named(&raw).unwrap_or_else(|| panic!("no recipe for the {raw}"));
+            assert!(m.bench() == bench && m.out == (id(&raw), 1) && RECIPES.mould(id(mould)) && !RECIPES.mould(id(&raw)), "{mould}");
+            let fire = RECIPES.work_making(id(mould)).unwrap();
+            assert!(fire.input == (id(&raw), 1) && fire.mould.is_none() && fire.heat <= campfire, "{mould}");
+        }
         let f = RECIPES.furnace(id("crucible")).unwrap();
         assert_eq!((f.top, f.rise > 0.0, f.fall > 0.0), (1100.0, true, true));
-        assert!(RECIPES.mould(id("clay mould")) && !RECIPES.mould(id("clay")));
+        assert!(!RECIPES.mould(id("clay")));
         assert!(RECIPES.fuel(id("pine log")).is_some() && RECIPES.fuel(id("copper ingot")).is_none());
         assert_eq!(RECIPES.work_making(id("copper ingot")).map(|w| w.heat), Some(1085.0));
-        assert_eq!(RECIPES.work_making(id("copper hammer head")).map(|w| (w.input.1, w.mould)), Some((3, Some(id("clay mould")))));
+        assert_eq!(RECIPES.work_making(id("copper hammer head")).map(|w| (w.input.1, w.mould)), Some((3, Some(id("hammer head mould")))));
     }
 
     #[test]
     fn bad_furnace_rows_are_refused_with_their_name() {
         let melt = |name: &str, inp: &str, out: &str, more: &str| format!("[[melt]]\nname='{name}'\nin={inp}\nout={out}\nheat=1085\nseconds=8\n{more}");
         let cast = |name: &str, more: &str| format!("[[cast]]\nname='{name}'\nin=['copper ingot', 2]\nout=['copper pick head', 1]\nheat=1085\nseconds=5\n{more}");
-        let ok = format!("{}{}", melt("m", "['copper gravel', 2]", "['copper ingot', 1]", ""), cast("c", "mould='clay mould'\nshape='pick'\n"));
+        let ok = format!("{}{}", melt("m", "['copper gravel', 2]", "['copper ingot', 1]", ""), cast("c", "mould='clay'\n"));
         let r = Recipes::parse(&ok, &ITEMS).unwrap();
         assert_eq!(r.works.len(), 2);
         // ADR 0142: a melt of two inputs, and one of either of them alone, read
@@ -741,25 +728,23 @@ seconds=8
             (melt("m", "['copper gravel', 0]", "['copper ingot', 1]", ""), "'m'", "amount"),
             (melt("m", "['copper gravel', 2]", "['copper ingot', 0]", ""), "'m'", "amount"),
             (melt("m", "['copper gravel', 2]", "['copper gravel', 1]", ""), "'m'", "its own"),
-            (melt("m", "['copper gravel', 2]", "['copper ingot', 1]", "mould='clay mould'\n"), "'m'", "mould"),
-            (cast("c", "shape='pick'\n"), "'c'", "mould"),
-            (cast("c", "mould='copper pick head'\nshape='pick'\n"), "'c'", "its own"),
-            // a second input: unknown, of 0, on a cast, the first again, its own output; a cast with no shape
-            // or two of one shape and input; two melts of one pair, either order
+            (melt("m", "['copper gravel', 2]", "['copper ingot', 1]", "mould='clay'\n"), "'m'", "mould"),
+            (cast("c", ""), "'c'", "mould"),
+            (cast("c", "mould='copper pick head'\n"), "'c'", "its own"),
+            // a second input: unknown, of 0, on a cast, the first again, its own output; two casts of one mould
+            // and input; two melts of one pair, either order
             (alloy("a", "['copper ingot', 3]", "['spoon', 1]"), "'a'", "no item 'spoon'"),
             (alloy("a", "['copper ingot', 3]", "['tin ingot', 0]"), "'a'", "amount"),
             (alloy("a", "['copper ingot', 3]", "['copper ingot', 1]"), "'a'", "second input"),
             (alloy("a", "['copper ingot', 3]", "['bronze ingot', 1]"), "'a'", "its own"),
-            (cast("c", "mould='clay mould'\nshape='pick'\nwith=['tin ingot', 1]\n"), "'c'", "second input"),
-            (cast("c", "mould='clay mould'\n"), "'c'", "shape"),
-            (melt("m", "['copper gravel', 2]", "['copper ingot', 1]", "shape='pick'\n"), "'m'", "shape"),
-            (format!("{ok}{}", cast("d", "mould='clay mould'\nshape='pick'\n").replace("copper pick head", "copper axe head")), "'d'", "one shape"),
+            (cast("c", "mould='clay'\nwith=['tin ingot', 1]\n"), "'c'", "second input"),
+            (format!("{ok}{}", cast("d", "mould='clay'\n").replace("copper pick head", "copper axe head")), "'d'", "one mould"),
             (format!("{two}{}", alloy("b", "['tin ingot', 1]", "['copper ingot', 3]")), "'b'", "one input"),
             (format!("{two}{}", alloy("b", "['copper ingot', 2]", "['tin ingot', 2]")), "'b'", "one input"),
             (melt("m", "['copper gravel', 2]", "['copper ingot', 1]", "").replace("heat=1085", "heat=0"), "'m'", "heat"),
             (melt("m", "['copper gravel', 2]", "['copper ingot', 1]", "").replace("heat=1085", "heat=9000"), "'m'", "heat"),
             (melt("m", "['copper gravel', 2]", "['copper ingot', 1]", "").replace("seconds=8", "seconds=0"), "'m'", "seconds"),
-            (format!("{ok}{}", cast("c", "mould='clay mould'\n")), "'c'", "twice"),
+            (format!("{ok}{}", cast("c", "mould='flint'\n")), "'c'", "twice"),
             (melt("workbench", "['copper gravel', 2]", "['copper ingot', 1]", "").replace("[[melt]]", "[[recipe]]\nname='workbench'\ngrid=['L']\nkey={L='log'}\nout=['stick', 1]\n[[melt]]"), "'workbench'", "twice"),
             (format!("{ok}{}", melt("n", "['copper gravel', 4]", "['copper ingot', 2]", "")), "'n'", "one input"),
             (fuel("spoon", "8", "700"), "'spoon'", "no item"),

@@ -42,7 +42,7 @@ text = "Melting: malachite rubble, copper gravel or nuggets give copper ingots a
 callout = [{ at = [3, 0, 2], text = "copper wants logs" }]
 
 [[step]]
-text = "Casting: put in a clay mould (two clay side by side, by hand) and choose a shape. A cast keeps its mould."
+text = "Casting: put in a mould of the shape you want: clay laid out as that shape makes a raw mould, fired on a campfire it is the mould. The mould says what is cast, one head at a time, and a cast keeps it."
 callout = [{ at = [3, 0, 2], text = "pick, axe, shovel, knife, hammer heads" }]
 
 [[step]]
