@@ -27,8 +27,8 @@ const APE_W: f32 = 196.0;
 const APE_H: f32 = 196.0;
 /// The hints' text size, and each screen's (short enough to fit its window).
 const HINT_PX: f32 = hud::SMALL;
-const HINT_SURVIVAL: &str = "Click: lift, put   Right: half, one   Shift: across, take all   Outside: throw";
-const HINT_BLOCK: &str = "Click: lift  Right: half  Shift: across";
+const HINT_SURVIVAL: &str = "Click: lift, put   Right: half, put one   Shift: across, take all   Outside: throw";
+const HINT_BLOCK: &str = "Click: lift, put  Right: half, put one  Shift: across";
 /// The crafting grid's room with its arrow and output: the workbench's 3 x 3 (also a furnace's top part's
 /// width), the inventory's 2 x 2.
 const CRAFT_W: f32 = 3.0 * (SIZE + GAP) - GAP + 34.0 + SIZE;
@@ -75,7 +75,7 @@ const OWN_GAP: f32 = 12.0;
 /// The dark inset behind a block window's own part, and how far it reaches round it.
 const INSET: [f32; 4] = [0.0, 0.01, 0.03, 0.45];
 const INSET_PAD: f32 = 4.0;
-const HINT_CREATIVE: &str = "Click: stack  Right: one  Shift: hotbar  Wheel: more";
+const HINT_CREATIVE: &str = "Click: stack, put  Right: one, put one  Shift: hotbar  Wheel: more";
 
 /// Which window is open: creative's grid, survival's own inventory, or a block's window (the developer,
 /// 2026-11-17: a block's window apart from the inventory). A block's window is its own top part over the pack's
