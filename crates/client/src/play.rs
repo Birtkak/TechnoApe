@@ -942,7 +942,7 @@ impl App {
             // F7: the 3D gas overlay (ADR 0335)
             "gas" => {
                 (self.gas_view, self.gas_dirty) = (!self.gas_view, true);
-                self.note(if self.gas_view { "gas overlay on: CO2 amber, steam blue, smoke grey, short of oxygen violet, warm air red".into() } else { "gas overlay off".into() });
+                self.note(if self.gas_view { "gas overlay on: oxygen green, CO2 dark red, nitrogen light red, argon purple, steam blue, smoke brown, vacuum grey".into() } else { "gas overlay off".into() });
             }
             "waypoints" => {
                 let on = !self.settings.on(S::Marks);
@@ -2581,8 +2581,14 @@ impl App {
             gpu.queue.write_buffer(&gpu.ghost_buf, 0, bytemuck::cast_slice(&verts));
             (self.ghost_n, self.ghost_of, self.ghost_thing, self.ghost_body) = (verts.len() as u32, ghost, thing, body.is_some());
         }
+        // the vacuum's cells again when the player is in another cell
+        let here = self.gas_view.then(|| self.world.block_at(self.me.pos));
+        if here != self.gas_vacuum.0 {
+            self.gas_vacuum = (here, here.map(|b| hud::vacuum_near(&self.world, b)).unwrap_or_default());
+            self.gas_dirty = true;
+        }
         if self.gas_dirty {
-            let verts = if self.gas_view { hud::gas(&self.world, &self.gas_cells) } else { Vec::new() };
+            let verts = if self.gas_view { hud::gas(&self.world, &self.gas_cells, &self.gas_vacuum.1) } else { Vec::new() };
             gpu.queue.write_buffer(&gpu.gas_buf, 0, bytemuck::cast_slice(&verts));
             (self.gas_n, self.gas_dirty) = (verts.len() as u32, false);
         }

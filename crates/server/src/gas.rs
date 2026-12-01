@@ -81,11 +81,13 @@ impl Server {
         let off: Vec<(Block, [f32; engine::gas::NS], f32, DVec3)> = gas
             .excess()
             .into_iter()
-            .filter(|&((c, z), m, dt)| engine::gas::seen(&m, dt).is_some() && world.water.kind_at(&g, c, z as f64 + 0.5).is_none())
-            .map(|((c, z), m, dt)| (Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) }, m, dt, centre((c, z))))
+            .filter(|&((c, z), m, rest)| engine::gas::seen(&m, rest).is_some() && world.water.kind_at(&g, c, z as f64 + 0.5).is_none())
+            .map(|((c, z), m, rest)| (Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) }, m, rest, centre((c, z))))
             .collect();
         for c in clients.iter() {
-            c.link.send(ToClient::Gas(off.iter().filter(|o| (o.3 - c.phys.pos).length() < REACH).map(|o| (o.0, o.1, o.2)).collect()));
+            let mut near: Vec<(f64, usize)> = off.iter().enumerate().map(|(k, o)| ((o.3 - c.phys.pos).length(), k)).filter(|d| d.0 < REACH).collect();
+            near.sort_by(|a, b| a.0.total_cmp(&b.0));
+            c.link.send(ToClient::Gas(near.iter().take(engine::gas::SENT_MAX).map(|&(_, k)| (off[k].0, off[k].1, off[k].2)).collect()));
         }
         // the server's own felt temperatures take the warm air as the clients' do (ADR 0303: the air warms the ape)
         world.warm_air = warm.iter().map(|w| (w.0, w.1)).collect();

@@ -928,40 +928,79 @@ fn grid_point(world: &World, bi: u8, face: u8) -> impl Fn(IVec3) -> [f32; 3] + '
     }
 }
 
-/// The most gas overlay cells drawn (ADR 0335), and their vertices: six faces of two triangles each.
-pub const GAS_CELLS: usize = 4096;
+/// The 3D gas overlay's reach for vacuum on an airless body, m: the open cells within it of the player's.
+pub const VAC_R: i32 = 6;
+/// The most gas overlay cells drawn (ADR 0335): the server's and the vacuum's; their vertices, six faces of two
+/// triangles each.
+pub const GAS_CELLS: usize = engine::gas::SENT_MAX + ((2 * VAC_R + 1) * (2 * VAC_R + 1) * (2 * VAC_R + 1)) as usize;
 pub const GAS_MAX: usize = GAS_CELLS * 36;
 
-/// The colour the 3D gas overlay gives a cell (ADR 0335) from what `engine::gas::seen` makes of it: CO2 amber, steam
-/// pale blue, smoke grey, air short of oxygen violet, warm air red; more opaque the further off (0.06 at its
-/// threshold to 0.3 at a hundred times it). None for a cell it does not show.
-pub fn gas_colour(m: &[f32; engine::gas::NS], dt: f32) -> Option<[u8; 4]> {
-    use engine::gas::{CO2, H2O, NS, O2, SMOKE};
-    let (way, k) = engine::gas::seen(m, dt)?;
-    let rgb = match way {
-        CO2 => [255, 170, 40],
+/// The colour the 3D gas overlay gives a kind (ADR 0335; the developer's: oxygen green, CO2 dark red, nitrogen light
+/// red, argon purple, vacuum grey; steam pale blue, smoke dark brown), more opaque the further over its threshold
+/// (0.08 at it to 0.3 at a hundred times).
+pub fn gas_colour(kind: usize, k: f32) -> [u8; 4] {
+    use engine::gas::{AR, CO2, H2O, N2, O2, SMOKE, VACUUM};
+    let rgb = match kind {
+        N2 => [255, 150, 150],
+        O2 => [60, 220, 80],
+        AR => [160, 80, 230],
+        CO2 => [140, 15, 20],
         H2O => [150, 200, 255],
-        SMOKE => [95, 95, 100],
-        O2 => [170, 90, 255],
-        NS => [255, 70, 40],
-        _ => return None,
+        SMOKE => [75, 55, 40],
+        VACUUM => [128, 128, 128],
+        _ => [255, 0, 255],
     };
-    let a = (0.06 + 0.12 * k.log10()).clamp(0.06, 0.3);
-    Some([rgb[0], rgb[1], rgb[2], (a * 255.0) as u8])
+    let a = (0.08 + 0.11 * k.log10()).clamp(0.08, 0.3);
+    [rgb[0], rgb[1], rgb[2], (a * 255.0) as u8]
 }
 
-/// The 3D gas overlay (ADR 0335): each cell `gas_colour` shows as a translucent box, its faces to a cell not shown or
-/// shown in another colour (inside a cloud of one kind only its skin); triangles, seen through the ground.
-pub fn gas(world: &World, cells: &[(engine::world::Block, [f32; engine::gas::NS], f32)]) -> Vec<GhostVert> {
-    let shown: FxMap<engine::world::Block, [u8; 4]> = cells.iter().filter_map(|c| Some((c.0, gas_colour(&c.1, c.2)?))).collect();
+/// The open cells within `VAC_R` of the player's cell `at` when its body is airless (no air, or under the Armstrong
+/// limit, `vitals::ARMSTRONG`: Luna, Mars, space over a body), for the overlay's vacuum; none on a body with air or
+/// one without blocks.
+pub fn vacuum_near(world: &World, at: engine::world::Block) -> Vec<engine::world::Block> {
+    let body = &world.bodies[at.body as usize];
+    let air = world.gases.get(at.body as usize).copied().flatten().or_else(|| engine::bodies::BODIES.get(at.body as usize).and_then(|r| r.gases));
+    if body.gas || air.is_some_and(|g| g.pa >= engine::vitals::ARMSTRONG) {
+        return Vec::new();
+    }
+    let r = VAC_R;
     let mut out = Vec::new();
-    for (b, &colour) in shown.iter().take(GAS_CELLS) {
+    for dz in -r..=r {
+        for dy in -r..=r {
+            for dx in -r..=r {
+                let b = engine::world::Block { pos: at.pos + IVec3::new(dx, dy, dz), ..at };
+                if Shape::one(b).fits(world) && world.block(b) == engine::blocks::AIR {
+                    out.push(b);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The 3D gas overlay (ADR 0335): each cell the server sent that `engine::gas::seen` shows, and each vacuum cell, as a
+/// translucent box, each kind's cloud by its skin (faces to a cell not shown or of another kind; vacuum's only to the
+/// ground, so an airless body's ground is greyed, not a ball round the player); triangles, seen through the ground.
+/// shortcut: neighbours on the same face only, so a cloud over a face's edge shows a seam there.
+pub fn gas(world: &World, cells: &[(engine::world::Block, [f32; engine::gas::NS], f32)], vacuum: &[engine::world::Block]) -> Vec<GhostVert> {
+    let shown: FxMap<engine::world::Block, (usize, f32)> = vacuum
+        .iter()
+        .map(|b| (*b, (engine::gas::VACUUM, 10.0)))
+        .chain(cells.iter().filter_map(|c| Some((c.0, engine::gas::seen(&c.1, c.2)?))))
+        .take(GAS_CELLS)
+        .collect();
+    let mut out = Vec::new();
+    for (b, &(kind, k)) in shown.iter() {
         let corner = grid_point(world, b.body, b.face);
+        let colour = gas_colour(kind, k);
         for a in 0..3 {
             for side in [0, 1] {
                 let mut e = IVec3::ZERO;
                 e[a] = side * 2 - 1;
-                if shown.get(&engine::world::Block { pos: b.pos + e, ..*b }).is_some_and(|c| c[..3] == colour[..3]) {
+                let nb = engine::world::Block { pos: b.pos + e, ..*b };
+                let same = shown.get(&nb).is_some_and(|n| n.0 == kind);
+                let open = kind == engine::gas::VACUUM && Shape::one(nb).fits(world) && world.block(nb) == engine::blocks::AIR;
+                if same || open {
                     continue;
                 }
                 let (mut u, mut v) = (IVec3::ZERO, IVec3::ZERO);
@@ -2085,10 +2124,10 @@ pub(crate) mod tests {
     }
 
     /// ADR 0335: the gas overlay draws a cloud of one kind by its skin, a cell of another kind whole, nothing for a
-    /// cell off only in pressure.
+    /// cell under every threshold; vacuum only toward the ground.
     #[test]
     fn the_gas_overlay_draws_each_kinds_skin() {
-        use engine::gas::{CO2, H2O, N2, NS};
+        use engine::gas::{CO2, H2O, NS, O2, VACUUM};
         let w = World::new(256, 32, 1);
         let b = Block { body: 0, face: 4, pos: IVec3::new(10, 10, 20) };
         let with = |s: usize, kg: f32| {
@@ -2097,11 +2136,26 @@ pub(crate) mod tests {
             m
         };
         let next = Block { pos: b.pos + IVec3::X, ..b };
-        let two = gas(&w, &[(b, with(CO2, 0.01), 0.0), (next, with(CO2, 0.01), 0.0)]);
+        let two = gas(&w, &[(b, with(CO2, 0.01), 1.2), (next, with(CO2, 0.01), 1.2)], &[]);
         assert_eq!(two.len(), 10 * 6, "two CO2 cells side by side: ten outer faces of two triangles");
-        assert_eq!(gas(&w, &[(b, with(CO2, 0.01), 0.0), (next, with(H2O, 0.01), 0.0)]).len(), 12 * 6, "two kinds: each whole");
-        assert!(gas(&w, &[(b, with(N2, 0.5), 0.0)]).is_empty(), "pressure alone shows nothing");
-        assert!(gas_colour(&with(CO2, 1.0), 0.0).unwrap()[3] > gas_colour(&with(CO2, 0.003), 0.0).unwrap()[3], "denser is more opaque");
+        assert_eq!(gas(&w, &[(b, with(CO2, 0.01), 1.2), (next, with(H2O, 0.01), 1.2)], &[]).len(), 12 * 6, "two kinds: each whole");
+        assert!(gas(&w, &[(b, with(O2, -0.05), 1.2)], &[]).is_empty(), "oxygen short alone shows nothing");
+        assert_eq!(gas(&w, &[(b, with(O2, 0.05), 1.2)], &[])[0].colour[..3], [60, 220, 80], "oxygen green");
+        assert!(gas_colour(CO2, 100.0)[3] > gas_colour(CO2, 1.0)[3], "further over is more opaque");
+        // a vacuum cell on the ground: its faces to the ground only, and grey
+        let ground = Block { pos: IVec3::new(10, 10, w.bodies[0].first_air(w.bodies[0].col_height(4, 10, 10))), ..b };
+        assert!(w.block(ground) == engine::blocks::AIR && w.block(Block { pos: ground.pos - IVec3::Z, ..ground }) != engine::blocks::AIR);
+        let v = gas(&w, &[], &[ground]);
+        assert!(!v.is_empty() && v.len() <= 5 * 6 && v[0].colour[..3] == [128, 128, 128], "{} vertices", v.len());
+        assert_eq!(gas_colour(VACUUM, 10.0)[..3], [128, 128, 128]);
+    }
+
+    /// The vacuum's cells come only on an airless body: Terra's air keeps none.
+    #[test]
+    fn vacuum_is_found_only_without_air() {
+        let w = World::new(256, 32, 1);
+        let b = Block { body: 0, face: 4, pos: IVec3::new(10, 10, 40) };
+        assert!(vacuum_near(&w, b).is_empty(), "Terra has air");
     }
 
     /// A body's aimed block is outlined by its twelve edges, each a metre long and turned with the body.

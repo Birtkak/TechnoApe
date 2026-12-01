@@ -254,7 +254,8 @@ pub enum ToClient {
     /// the map's panels.
     Totals(Vec<crate::atmos::Totals>),
     /// The near gas's cells near this player (ADR 0335), once a second while there are any and once empty after: each
-    /// cell, each species' kg over the air at rest there (`gas::SPECIES` order) and how much warmer, K. The 3D gas
+    /// cell, each species' kg over the air at rest there (`gas::SPECIES` order) and the air at rest's kg there; the
+    /// nearest `gas::SENT_MAX` that `gas::seen` shows. The 3D gas
     /// overlay (F7) draws them. Last of the variants.
     Gas(Vec<(Block, [f32; crate::gas::NS], f32)>),
 }
