@@ -87,7 +87,7 @@ use std::sync::{Arc, LazyLock, Mutex, Weak};
 /// land scaled with it, 48 fine erosion steps and the gentle rise as wide as the planet (ADR 0320,
 /// `land::Params::rise_scaled`; the layout of 18, the same land up to 4 km): a world of generation 27 plays on an 18
 /// (`Map::bake_v18`); 20 raises hotspot island chains in the open ocean (ADR 0324, `land::Params::isles`): a world of
-/// generation 28 plays on a 19 (`Map::bake_v19`).
+/// generation 28 plays on a 19 (`Map::bake_v19`); 20 also lays ten later biomes (ADR 0325, `life::MORE`).
 pub const VERSION: u32 = 20;
 
 /// How far in longitude from the +y meridian the spawn may lie, radians (about 26 degrees: 9 am at world
@@ -660,7 +660,7 @@ pub fn run_with(stages: &[Stage], seed: i32, n: i32, p: &land::Params, year: f64
     let p = &p.on(n);
     let (t, s) = (std::time::Instant::now(), seed as u32 as u64);
     let lp = if stages.contains(&Ice) { life::LifeParams::default() } else { life::LifeParams::capless() };
-    let lp = life::LifeParams { year, air_coarse: if p.coarse_air { lp.air_coarse } else { 1 }, alpine_m: if p.hills > 0.0 { 150.0 } else { lp.alpine_m }, rest_from_air: p.rest_from_air, air_forces: p.wind_forces, ..lp };
+    let lp = life::LifeParams { year, air_coarse: if p.coarse_air { lp.air_coarse } else { 1 }, alpine_m: if p.hills > 0.0 { 150.0 } else { lp.alpine_m }, rest_from_air: p.rest_from_air, air_forces: p.wind_forces, more: p.more_biomes, ..lp };
     let (mut crust, mut plates, mut year, mut life, mut volcanoes) = (None, None, None, None, Vec::new());
     for &st in stages {
         match st {
@@ -712,9 +712,9 @@ pub fn rough(slope: f32, biome: u8, h: f32) -> f32 {
     let calm = if h < 0.0 { 0.1 + 0.9 * s((-h - 4.0) / 12.0) } else { 1.0 };
     let kind = match biome {
         life::BEACH => 0.3,
-        life::WETLAND => 0.4,
+        life::WETLAND | life::BOG | life::SWAMP | life::SALT_MARSH | life::MANGROVE => 0.4,
         life::DESERT => 0.6,
-        life::GRASSLAND | life::SAVANNA => 0.8,
+        life::GRASSLAND | life::SAVANNA | life::STEPPE | life::OASIS => 0.8,
         life::ICE | life::TUNDRA => 1.1,
         life::ALPINE => 1.3,
         _ => 1.0,
@@ -1495,7 +1495,7 @@ mod probe {
         let q = |s: f32| hs[((hs.len() - 1) as f32 * s) as usize].round();
         println!("PROBE seed {seed} n {n} m {m} v{}: land cells {} lakes {} ({} lake cells, {:.2} % of land) river cells {} ({:.2} %)", map.version, land.len(), map.lakes.iter().map(|l| l.1.to_bits()).collect::<std::collections::HashSet<_>>().len(), lake.len(), lake.len() as f64 / land.len() as f64 * 100.0, map.rivers.len(), map.rivers.len() as f64 / land.len() as f64 * 100.0);
         println!("PROBE height m (10 25 50 75 90 99 %): {:?}", [0.1, 0.25, 0.5, 0.75, 0.9, 0.99].map(q));
-        let shares: Vec<String> = (0..life::LAND_BIOMES as usize).map(|b| format!("{} {:.1}", life::BIOMES[b].0, land.iter().filter(|&&c| map.biome[c] as usize == b).count() as f64 / land.len() as f64 * 100.0)).collect();
+        let shares: Vec<String> = (0..life::ALL_BIOMES).filter(|&b| life::is_land(b as u8)).map(|b| format!("{} {:.1}", life::named(b as u8).unwrap().0, land.iter().filter(|&&c| map.biome[c] as usize == b).count() as f64 / land.len() as f64 * 100.0)).collect();
         println!("PROBE biomes % of land: {}", shares.join(", "));
         // PROBE_ALPINE: stand lines over alpine land, a few heights up its range, at a cell 40 m under its highest neighbour within 6
         if std::env::var("PROBE_ALPINE").is_ok() {
@@ -1520,7 +1520,7 @@ mod probe {
             for k in 0..w * h {
                 let c = cells[k];
                 let z = map.h[c];
-                let rgb = if lake.contains(&(c as u32)) { [60, 120, 190] } else if z < 0.0 { [30, 70, 140] } else { life::BIOMES[(map.biome[c] as usize).min(14)].1 };
+                let rgb = if lake.contains(&(c as u32)) { [60, 120, 190] } else if z < 0.0 { [30, 70, 140] } else { life::named(map.biome[c]).map_or([128, 128, 128], |b| b.1) };
                 let e = map.h[cells[(k / w) * w + (k + 1) % w]].max(0.0) - z.max(0.0);
                 let s = (1.0 - e * 0.02).clamp(0.6, 1.3);
                 img.px[k] = rgb.map(|v| (v as f32 * if z >= 0.0 { s } else { 1.0 }).clamp(0.0, 255.0) as u8);

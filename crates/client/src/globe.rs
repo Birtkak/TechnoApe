@@ -170,7 +170,7 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
                 let f = c / (m * m);
                 alpine_rgb(z, map.slope(f, (c % m) as f64 + 0.5, (c / m % m) as f64 + 0.5))
             } else {
-                engine::bake::life::BIOMES[(map.biome[c] as usize).min(14)].1.map(f32::from)
+                engine::bake::life::named(map.biome[c]).map_or([128, 128, 128], |b| b.1).map(f32::from)
             };
             // every slope shaded to a light in the north-west, so the small relief reads under the real sun's (the
             // shader's, on the coarser height it stands out by)

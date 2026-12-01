@@ -428,3 +428,115 @@ name = "polar frost"
 top = "frost"
 band = "dark lag"
 rock = "ice"
+
+# Terra's later biomes (ADR 0325), after the other bodies' kinds: `bake::life::MORE` in order.
+
+# a cold wetland: mud and sedge, a few stunted spruce
+[[biome]]
+name = "bog"
+top = "mud"
+band = "dirt"
+rock = "stone"
+patches = [["marsh grass", 0.45], ["cold grass", 0.2]]
+plants = [["reed", 0.15], ["spruce", 0.04], ["shrub", 0.08]]
+clutter = [["twigs", 2], ["mushroom", 0.7], ["berries", 0.42], ["flint", 2.1]]
+undergrowth = [["reeds", 30], ["short grass", 25], ["berry bush", 2]]
+
+# a warm wetland: trees standing in mud and water
+[[biome]]
+name = "swamp"
+top = "mud"
+band = "clay"
+rock = "stone"
+patches = [["marsh grass", 0.3], ["jungle grass", 0.15]]
+plants = [["willow", 0.12], ["jungle tree", 0.06], ["reed", 0.15], ["shrub", 0.05]]
+clutter = [["twigs", 4], ["stick", 1.4], ["mushroom", 1.05], ["flint", 2.1]]
+undergrowth = [["reeds", 30], ["fern", 20], ["short grass", 10]]
+
+# a warm salt coast: low trees on the tidal mud
+[[biome]]
+name = "mangrove"
+top = "mud"
+band = "clay"
+rock = "stone"
+patches = [["sand", 0.15], ["marsh grass", 0.1]]
+plants = [["willow", 0.2], ["palm", 0.02], ["reed", 0.05]]
+clutter = [["twigs", 3], ["stick", 1.05], ["pebbles", 1], ["flint", 2.1]]
+undergrowth = [["reeds", 15]]
+
+# between the savanna and the rain forest: open woods that drop their leaves in the dry season
+[[biome]]
+name = "dry forest"
+top = "savanna grass"
+band = "dirt"
+rock = "stone"
+patches = [["scrub grass", 0.25], ["dirt", 0.05]]
+plants = [["acacia", 0.06], ["broadleaf", 0.08], ["bamboo", 0.02], ["shrub", 0.12]]
+clutter = [["fallen leaves", 4], ["twigs", 4], ["stick", 1.05], ["loose stone", 0.35], ["flint", 2.1]]
+undergrowth = [["tall grass", 30], ["short grass", 25], ["fern", 5]]
+
+# cold and dry grass between the cold desert and the grassland
+[[biome]]
+name = "steppe"
+top = "scrub grass"
+band = "dirt"
+rock = "stone"
+patches = [["tundra grass", 0.2], ["dirt", 0.05]]
+plants = [["shrub", 0.04]]
+clutter = [["pebbles", 2], ["loose stone", 0.42], ["flint", 2.1], ["wild carrot", 0.0015]]
+undergrowth = [["tall grass", 40], ["short grass", 30], ["wild wheat", 15], ["flowers", 3]]
+
+# the wettest mild ground: tall conifers, ferns and moss
+[[biome]]
+name = "temperate rain forest"
+top = "grass"
+band = "dirt"
+rock = "stone"
+patches = [["jungle grass", 0.2]]
+plants = [["spruce", 0.22], ["pine", 0.1], ["broadleaf", 0.06], ["shrub", 0.12]]
+clutter = [["fallen leaves", 3], ["twigs", 5], ["stick", 1.75], ["mushroom", 1.75], ["berries", 0.35], ["flint", 2.1]]
+undergrowth = [["fern", 40], ["short grass", 15], ["berry bush", 1.5]]
+
+# the cold forest's edge toward the tundra: stunted spruce far apart
+[[biome]]
+name = "forest tundra"
+top = "tundra grass"
+band = "dirt"
+rock = "stone"
+patches = [["cold grass", 0.3], ["snow", 0.1]]
+plants = [["spruce", 0.08], ["birch", 0.03], ["shrub", 0.06]]
+clutter = [["twigs", 2], ["pebbles", 2], ["stick", 0.7], ["loose stone", 0.42], ["berries", 0.35], ["flint", 2.1]]
+undergrowth = [["short grass", 30], ["tall grass", 4], ["berry bush", 2]]
+
+# under the tree line in mild and warm lands: conifers on the slopes
+[[biome]]
+name = "montane forest"
+top = "cold grass"
+band = "dirt"
+rock = "stone"
+patches = [["stone", 0.08], ["gravel", 0.04]]
+plants = [["spruce", 0.22], ["pine", 0.12], ["birch", 0.03], ["shrub", 0.05]]
+clutter = [["twigs", 3], ["pebbles", 2], ["stick", 1.05], ["loose stone", 0.56], ["mushroom", 0.7], ["flint", 2.1]]
+undergrowth = [["short grass", 25], ["fern", 10], ["tall grass", 4]]
+
+# green along a river through dry land
+[[biome]]
+name = "oasis"
+top = "grass"
+band = "dirt"
+rock = "stone"
+patches = [["jungle grass", 0.2], ["sand", 0.1]]
+plants = [["palm", 0.12], ["shrub", 0.08], ["reed", 0.05]]
+clutter = [["twigs", 2], ["stick", 0.7], ["pebbles", 1], ["berries", 0.28], ["flint", 2.1], ["wild potato", 0.0025]]
+undergrowth = [["tall grass", 30], ["short grass", 25], ["reeds", 10], ["flowers", 3]]
+
+# a mild salt coast: mud flats under sea grass
+[[biome]]
+name = "salt marsh"
+top = "mud"
+band = "clay"
+rock = "stone"
+patches = [["marsh grass", 0.55], ["sand", 0.1]]
+plants = [["reed", 0.15], ["shrub", 0.03]]
+clutter = [["pebbles", 1], ["flint", 2.1]]
+undergrowth = [["reeds", 30], ["short grass", 15]]

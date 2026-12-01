@@ -23,6 +23,48 @@ pub const SHELF: u8 = 12;
 pub const DEEP: u8 = 13;
 pub const REEF: u8 = 14;
 pub const LAND_BIOMES: u8 = 12;
+/// Terra's later biomes (ADR 0325), after Luna's, Mars's and the icy moon's kinds (15 to 36): the wetland by its
+/// heat (bog, swamp; the old wetland is the temperate marsh), warm and temperate salt coasts, the rain's and the
+/// heat's in-between bands, and the green along rivers through dry land. All are land.
+pub const BOG: u8 = 37;
+pub const SWAMP: u8 = 38;
+pub const MANGROVE: u8 = 39;
+pub const DRY_FOREST: u8 = 40;
+pub const STEPPE: u8 = 41;
+pub const TEMPERATE_RAIN: u8 = 42;
+pub const FOREST_TUNDRA: u8 = 43;
+pub const MONTANE: u8 = 44;
+pub const OASIS: u8 = 45;
+pub const SALT_MARSH: u8 = 46;
+/// The later biomes' names (`data/biomes.toml`'s rows from `BOG`) and map colours.
+pub const MORE: [(&str, [u8; 3]); 10] = [
+    ("bog", [120, 110, 70]),
+    ("swamp", [40, 80, 50]),
+    ("mangrove", [30, 110, 80]),
+    ("dry forest", [130, 140, 50]),
+    ("steppe", [190, 180, 120]),
+    ("temperate rain forest", [20, 80, 55]),
+    ("forest tundra", [100, 130, 100]),
+    ("montane forest", [50, 100, 75]),
+    ("oasis", [90, 170, 60]),
+    ("salt marsh", [140, 160, 110]),
+];
+/// One past Terra's last biome: `shares`' length.
+pub const ALL_BIOMES: usize = SALT_MARSH as usize + 1;
+
+/// Whether biome `b` of Terra is land (every one but the sea's three); Luna's, Mars's and the icy moon's are not Terra's.
+pub fn is_land(b: u8) -> bool {
+    b < LAND_BIOMES || (BOG..=SALT_MARSH).contains(&b)
+}
+
+/// A Terra biome's name and map colour (the sea's too), None for another body's kind.
+pub fn named(b: u8) -> Option<(&'static str, [u8; 3])> {
+    match b {
+        0..=14 => Some(BIOMES[b as usize]),
+        BOG..=SALT_MARSH => Some(MORE[(b - BOG) as usize]),
+        _ => None,
+    }
+}
 
 /// Names and map colours (the sheets' legend; the look in play is the developer's pick).
 pub const BIOMES: [(&str, [u8; 3]); 15] = [
@@ -112,6 +154,15 @@ pub struct LifeParams {
     pub shelf_m: f32,
     pub reef_t: f32,
     pub reef_m: f32,
+    /// the later biomes (ADR 0325): wetland by heat, salt coasts, the in-between bands, oases; false: the maps
+    /// before them (version 19 and older), the 15 of before
+    pub more: bool,
+    /// a salt coast lies within this many metres of the sea; montane forest this many metres under `alpine_m`; an
+    /// oasis this many metres from a river; a forest tundra this many K over `t_tundra`
+    pub salt_m: f32,
+    pub montane_m: f32,
+    pub oasis_m: f32,
+    pub forest_tundra_k: f32,
 }
 
 impl Default for LifeParams {
@@ -150,6 +201,11 @@ impl Default for LifeParams {
             shelf_m: 22.0,
             reef_t: 21.0,
             reef_m: 12.0,
+            more: true,
+            salt_m: 48.0,
+            montane_m: 35.0,
+            oasis_m: 24.0,
+            forest_tundra_k: 4.0,
         }
     }
 }
@@ -491,6 +547,12 @@ pub fn life_of(b: &Bake, seed: u64, p: &LifeParams, y: Year) -> Life {
     let nt = noise(seed as i32 ^ 0x51ed, 2);
     let nr = noise(seed as i32 ^ 0x7a11, 2);
     let f = g.r / p.blend_m;
+    // the rivers the map draws, for the oases
+    let mut river = vec![false; n];
+    for rv in &b.rivers {
+        river[rv.cell as usize] = true;
+    }
+    let to_river = if p.more { distance(g, |c| river[c]) } else { Vec::new() };
     let biome: Vec<u8> = (0..n)
         .into_par_iter()
         .map(|c| {
@@ -514,6 +576,9 @@ pub fn life_of(b: &Bake, seed: u64, p: &LifeParams, y: Year) -> Life {
             }
             let rr = rain[c] * (p.blend_rain * at(&nr, d, f)).exp();
             let h = b.h[c];
+            if p.more && cold >= p.t_ice {
+                return more_biome(p, tt, rr, h, sl[c], soil[c], wet[c], to_sea[c], to_river[c]);
+            }
             if cold < p.t_ice {
                 ICE
             } else if h > p.alpine_m {
@@ -557,8 +622,8 @@ pub fn life_of(b: &Bake, seed: u64, p: &LifeParams, y: Year) -> Life {
 }
 
 /// Each biome's share: of the land (lakes left out) for the land biomes, of the sea for the sea's.
-pub fn shares(b: &Bake, l: &Life) -> [f64; 15] {
-    let mut a = [0f64; 15];
+pub fn shares(b: &Bake, l: &Life) -> [f64; ALL_BIOMES] {
+    let mut a = [0f64; ALL_BIOMES];
     let (mut land, mut sea) = (0f64, 0f64);
     for c in 0..b.g.n() {
         if b.lake(c) {
@@ -572,9 +637,94 @@ pub fn shares(b: &Bake, l: &Life) -> [f64; 15] {
         if b.ocean[c] { sea += ar } else { land += ar }
     }
     for (k, v) in a.iter_mut().enumerate() {
-        *v /= if k < LAND_BIOMES as usize { land } else { sea };
+        *v /= if is_land(k as u8) { land } else { sea };
     }
     a
+}
+
+/// The land biome of a cell over the ice's line by ADR 0325's table: the heights, then the coast (a salt marsh or
+/// mangrove where it is low, flat and sheltered: by a river's mouth or wet; else a beach on sand), then wet ground by its heat (bog, marsh, swamp), then
+/// Whittaker's table by heat and rain with the bands between (steppe, forest tundra, temperate rain forest, dry
+/// forest), montane forest under the tree line, and an oasis where a dry biome lies by a river. `tt` the jittered
+/// mean temperature, `rr` the jittered rain, `h` the height, `sl` the slope.
+#[allow(clippy::too_many_arguments)]
+fn more_biome(p: &LifeParams, tt: f32, rr: f32, h: f32, sl: f32, soil: u8, wet: bool, to_sea: f32, to_river: f32) -> u8 {
+    if h > p.alpine_m {
+        return ALPINE;
+    }
+    if tt < p.t_tundra {
+        return TUNDRA;
+    }
+    // a sheltered low coast: a river's mouth or wet ground by the sea (the soil there is the beach's sand)
+    let low_coast = to_sea <= p.salt_m && h < p.beach_h && sl < p.wet_slope && (wet || to_river <= p.salt_m);
+    if low_coast && tt >= p.t_cold {
+        return if tt >= p.t_warm { MANGROVE } else { SALT_MARSH };
+    }
+    if soil == SAND && to_sea <= p.beach_m && h < p.beach_h {
+        return BEACH;
+    }
+    if wet {
+        return if tt < p.t_cold { BOG } else if tt < p.t_warm { WETLAND } else { SWAMP };
+    }
+    let base = if tt < p.t_cold {
+        let r = p.r_cold;
+        if rr < 0.5 * r[0] {
+            if tt < 0.0 { TUNDRA } else { DESERT }
+        } else if rr < r[0] {
+            STEPPE
+        } else if rr < r[1] {
+            GRASSLAND
+        } else if tt < p.t_tundra + p.forest_tundra_k {
+            FOREST_TUNDRA
+        } else {
+            COLD_FOREST
+        }
+    } else if tt < p.t_warm {
+        let r = p.r_temp;
+        if rr < r[0] { DESERT } else if rr < r[1] { DRY_SCRUB } else if rr < r[2] { GRASSLAND } else if rr < 2.5 * r[2] { TEMPERATE_FOREST } else { TEMPERATE_RAIN }
+    } else {
+        let r = p.r_warm;
+        if rr < r[0] { DESERT } else if rr < r[1] { DRY_SCRUB } else if rr < 0.5 * (r[1] + r[2]) { SAVANNA } else if rr < r[2] { DRY_FOREST } else { RAIN_FOREST }
+    };
+    match base {
+        DESERT | DRY_SCRUB | SAVANNA | STEPPE if to_river <= p.oasis_m => OASIS,
+        TEMPERATE_FOREST | GRASSLAND | TEMPERATE_RAIN | DRY_FOREST | RAIN_FOREST if h > p.alpine_m - p.montane_m => MONTANE,
+        b => b,
+    }
+}
+
+#[cfg(test)]
+mod more_tests {
+    use super::*;
+
+    /// ADR 0325's table: each later biome where its heat and water put it, and the old ones keep their places.
+    #[test]
+    fn the_later_biomes_lie_where_their_heat_and_water_put_them() {
+        let p = LifeParams { alpine_m: 150.0, ..LifeParams::default() };
+        let far = 1e9;
+        // (temperature, rain, height, slope, soil, wet, to the sea, to a river) -> biome
+        let at = |tt, rr, h, sl, soil, wet, sea, river| more_biome(&p, tt, rr, h, sl, soil, wet, sea, river);
+        assert_eq!(at(0.0, 1.0, 20.0, 0.01, PEAT, true, far, far), BOG);
+        assert_eq!(at(10.0, 1.0, 20.0, 0.01, CLAY, true, far, far), WETLAND, "the marsh");
+        assert_eq!(at(25.0, 1.0, 20.0, 0.01, CLAY, true, far, far), SWAMP);
+        assert_eq!(at(25.0, 1.0, 1.0, 0.01, SAND, false, 10.0, 20.0), MANGROVE, "a warm river mouth");
+        assert_eq!(at(10.0, 1.0, 1.0, 0.01, SAND, true, 10.0, far), SALT_MARSH, "wet ground by a mild sea");
+        assert_eq!(at(10.0, 1.0, 1.0, 0.01, SAND, false, 10.0, far), BEACH, "an open sandy coast stays a beach");
+        assert_eq!(at(25.0, 0.5, 20.0, 0.1, LOAM, false, far, far), DRY_FOREST);
+        assert_eq!(at(25.0, 0.3, 20.0, 0.1, LOAM, false, far, far), SAVANNA);
+        assert_eq!(at(25.0, 1.0, 20.0, 0.1, LOAM, false, far, far), RAIN_FOREST);
+        assert_eq!(at(2.0, 0.04, 20.0, 0.1, LOAM, false, far, far), STEPPE);
+        assert_eq!(at(2.0, 0.01, 20.0, 0.1, SAND, false, far, far), DESERT);
+        assert_eq!(at(10.0, 1.0, 20.0, 0.1, LOAM, false, far, far), TEMPERATE_RAIN);
+        assert_eq!(at(10.0, 0.4, 20.0, 0.1, LOAM, false, far, far), TEMPERATE_FOREST);
+        assert_eq!(at(-5.0, 0.5, 20.0, 0.1, LOAM, false, far, far), FOREST_TUNDRA);
+        assert_eq!(at(2.0, 0.5, 20.0, 0.1, LOAM, false, far, far), COLD_FOREST);
+        assert_eq!(at(10.0, 0.4, 130.0, 0.1, LOAM, false, far, far), MONTANE);
+        assert_eq!(at(10.0, 0.4, 160.0, 0.1, LOAM, false, far, far), ALPINE);
+        assert_eq!(at(25.0, 0.01, 20.0, 0.1, SAND, false, far, 10.0), OASIS, "a river through the desert");
+        assert_eq!(at(25.0, 0.01, 20.0, 0.1, SAND, false, far, 100.0), DESERT);
+        assert!((0..=255u8).filter(|&b| is_land(b)).count() == 22 && named(OASIS).unwrap().0 == "oasis");
+    }
 }
 
 #[cfg(test)]

@@ -864,7 +864,7 @@ mod tests {
         let (rows, noons) = rain_check(&map, 2000);
         eprintln!("the spawn's air at noon, spring summer autumn winter: {noons:?} C");
         for r in &rows {
-            eprintln!("{:<18} cells {:>8}  bake {:.3}  live {:.3} mm/day  {:+.1} %", crate::bake::life::BIOMES[r.0 as usize].0, r.1, r.2, r.3, (r.3 / r.2 - 1.0) * 100.0);
+            eprintln!("{:<18} cells {:>8}  bake {:.3}  live {:.3} mm/day  {:+.1} %", crate::bake::life::named(r.0 as u8).map_or("?", |b| b.0), r.1, r.2, r.3, (r.3 / r.2 - 1.0) * 100.0);
         }
         let worst = rows.iter().map(|r| ((r.3 - r.2) / r.2).abs()).fold(0.0, f64::max);
         assert!(worst <= RAIN_TOLERANCE, "worst biome off by {:.1} %", worst * 100.0);

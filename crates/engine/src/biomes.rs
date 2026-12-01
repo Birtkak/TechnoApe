@@ -632,7 +632,7 @@ pub fn parse(text: &str) -> Result<Rows, String> {
     }
     // Terra's biomes, then Luna's kinds of ground (`bake::luna`, ADR 0070), then Mars's (`bake::mars`), then the
     // giant's icy moon's (`bake::icy`)
-    let names: Vec<&str> = life::BIOMES.iter().map(|b| b.0).chain(crate::bake::luna::KINDS).chain(crate::bake::mars::KINDS).chain(crate::bake::icy::KINDS).collect();
+    let names: Vec<&str> = life::BIOMES.iter().map(|b| b.0).chain(crate::bake::luna::KINDS).chain(crate::bake::mars::KINDS).chain(crate::bake::icy::KINDS).chain(life::MORE.iter().map(|b| b.0)).collect();
     if f.biome.len() != names.len() {
         return Err(format!("{} biomes, the bakes make {}", f.biome.len(), names.len()));
     }
@@ -695,7 +695,14 @@ mod tests {
     fn the_data_file_has_every_biome_of_the_bake() {
         let r = &*ROWS;
         use crate::bake::mars;
-        assert_eq!(r.biomes.len(), 15 + crate::bake::luna::KINDS.len() + mars::KINDS.len() + crate::bake::icy::KINDS.len(), "Terra's 15, then Luna's kinds, then Mars's, then the icy moon's");
+        assert_eq!(r.biomes.len(), 15 + crate::bake::luna::KINDS.len() + mars::KINDS.len() + crate::bake::icy::KINDS.len() + life::MORE.len(), "Terra's 15, then Luna's kinds, then Mars's, then the icy moon's, then Terra's later ones");
+        // Terra's later biomes (ADR 0325) from `life::BOG`, after the icy moon's: each with its plants or undergrowth
+        assert_eq!(life::BOG as usize, crate::bake::icy::FROST as usize + 1);
+        for (k, (name, _)) in life::MORE.iter().enumerate() {
+            let row = &r.biomes[life::BOG as usize + k];
+            assert_eq!(&row.name, name);
+            assert!(!row.plants.is_empty() || !row.clutter.is_empty(), "{name}: Terra's life");
+        }
         // the giant's icy moon's (step 6c): a dark lag over dirty ice over clean ice on its old plains, clean ice in
         // its young craters, dirty ice on the flowed-flat basins, frost where no sun reaches; nothing of Terra's life
         {

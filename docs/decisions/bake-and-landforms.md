@@ -63,7 +63,7 @@ map by hash. A map is kept in the file of its own version, in the bytes of its o
 | 17 | the layout of 15; the 8 km planet and larger ones on 10 m cells with 24 fine erosion steps (generation 26) | 0293 |
 | 18 | the bake of 17; its rivers widen with what they drain (`rivers::WIDE`, generation 27) | 0295 |
 | 19 | the layout of 18; the 8 km planet's land scaled with it: 48 fine erosion steps, the gentle rise as wide as the planet (generation 28) | 0320 |
-| 20 | the layout of 19; hotspot island chains in the open ocean (`land::Params::isles`, generation 29) | 0324 |
+| 20 | the layout of 19; hotspot island chains in the open ocean (`land::Params::isles`), ten later biomes (`land::Params::more_biomes`, ids 37 to 46) (generation 29) | 0324, 0325 |
 
 - Luna's maps count from 101 (now `luna::VERSION` 102: the `rock` field is empty on Luna; a 101 file is baked again)
   [0070]. A planet's crust's maps count from 201 (`mars::VERSION` 201, Luna's layout: the map, then the tubes) [0167].
@@ -870,6 +870,27 @@ Weaker cones (0.045 radii, 0.9 uplift) all sank under the erosion; 0.07 radii le
 12 islands far out (none before), the continents' land as before within 0.5 %. Map version 20 (the layout of 19),
 world generation 29 (`world::ISLES`); a world of generation 28 keeps version 19 (`Map::bake_v19`,
 `Params::before_isles`).
+
+## The later biomes
+
+### Ten biomes between the heat and water bands [0325, 2026-12-01]
+The developer, asked which biomes would smooth the steps of the heat and water systems ("like swamps"), chose all four
+groups offered. One wetland stood from -7 C to the tropics, the cold band jumped from desert to grassland, the warm
+from savanna to rain forest, and dry land by a river was as dry as any. On a map of version 20 (`life::LifeParams::more`,
+`life::more_biome`; ids 37 to 46 after the other bodies' kinds, `life::MORE`, rows in `data/biomes.toml` in that order):
+- wet ground by heat: **bog** under 5 C, the old wetland as the temperate **marsh**, **swamp** from 15 C;
+- low, flat, sheltered coasts (within 48 m of the sea, under the beach's height and the wet slope, and wet or within
+  48 m of a river's mouth): **salt marsh** from 5 C, **mangrove** from 15 C; an open sandy coast stays a beach (the
+  first rule, on sand that is not sand, left both at 0.0 % of the land: the soil makes every low coast sand);
+- the rain's in-between bands: **steppe** between the cold desert and the grassland (the lower half of the old desert's
+  rain), **dry forest** on the wetter half of the old savanna, **temperate rain forest** over 2.5 times the forest's rain;
+- the heat's: **forest tundra** for a cold forest within 4 K of the tundra, **montane forest** for a temperate or warm
+  forest or grassland within 35 m under the tree line;
+- **oasis**: desert, dry scrub, savanna or steppe within 24 m of a river the map draws.
+Their grounds, plants, clutter and herds are made from today's blocks and plants (no new texture); the marsh's, bog's,
+swamp's, mangrove's and salt marsh's water table stays at the bake's as the wetland's did (`Body::wetland`). Bog iron
+lies in bogs and swamps too, the laterite blanket in dry forest. A map of version 19 and older keeps the 15.
+Left for later: their own blocks (peat, moss, salt-crusted mud) and plants (a mangrove on stilt roots, a cypress).
 
 ## The heights' ground
 
