@@ -1,5 +1,5 @@
 # A draft crucible (Claude's, listed in data/drafts.txt): a block's model, ADR 0141. Painted
-# boxes at 32 px a metre (a bellied clay crucible, copper molten in its top); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a round clay crucible with lugs and a lip, copper molten in its top); made by tools/paint_clutter.py.
 colours = ["clay"]
 
 [[part]]
@@ -8,78 +8,137 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [5.0, 5.0, 5.0]
-size = [22, 6, 22]
+at = [8.0, 0.0, 8.0]
+size = [16, 3, 16]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [26.5, 1.0, 14.0]
-size = [4, 3, 4]
-uv = [88, 0]
+at = [7.0, 0.25, 11.0]
+size = [18, 3, 10]
+uv = [64, 0]
 
 [[part.boxes]]
-at = [6.5, 0.0, 6.5]
-size = [19, 5, 19]
-uv = [0, 28]
+at = [7.0, 0.5, 11.0]
+size = [18, 3, 10]
+turn = [0.0, 90.0, 0.0]
+uv = [64, 0]
 
 [[part.boxes]]
-at = [14.0, 12.5, 5.5]
-size = [4, 2, 2]
-uv = [76, 28]
+at = [5.5, 3.0, 5.5]
+size = [21, 5, 21]
+uv = [120, 0]
 
 [[part.boxes]]
-at = [14.0, 1.0, 4.75]
+at = [4.5, 3.25, 8.5]
+size = [23, 5, 15]
+uv = [0, 26]
+
+[[part.boxes]]
+at = [4.5, 3.5, 8.5]
+size = [23, 5, 15]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 26]
+
+[[part.boxes]]
+at = [4.0, 8.0, 4.0]
+size = [24, 6, 24]
+uv = [76, 26]
+
+[[part.boxes]]
+at = [3.0, 8.25, 7.0]
+size = [26, 6, 18]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [3.0, 8.5, 7.0]
+size = [26, 6, 18]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [6.0, 14.0, 6.0]
+size = [20, 4, 20]
+uv = [88, 56]
+
+[[part.boxes]]
+at = [5.0, 14.25, 9.0]
+size = [22, 4, 14]
+uv = [168, 56]
+
+[[part.boxes]]
+at = [5.0, 14.5, 9.0]
+size = [22, 4, 14]
+turn = [0.0, 90.0, 0.0]
+uv = [168, 56]
+
+[[part.boxes]]
+at = [7.5, 18.0, 7.5]
+size = [17, 2, 17]
+uv = [0, 80]
+
+[[part.boxes]]
+at = [6.5, 18.25, 10.5]
+size = [19, 2, 11]
+uv = [68, 80]
+
+[[part.boxes]]
+at = [6.5, 18.5, 10.5]
+size = [19, 2, 11]
+turn = [0.0, 90.0, 0.0]
+uv = [68, 80]
+
+[[part.boxes]]
+at = [6.0, 20.0, 6.0]
+size = [20, 2, 20]
+uv = [128, 80]
+
+[[part.boxes]]
+at = [5.0, 20.25, 9.0]
+size = [22, 2, 14]
+uv = [0, 102]
+
+[[part.boxes]]
+at = [5.0, 20.5, 9.0]
+size = [22, 2, 14]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 102]
+
+[[part.boxes]]
+at = [1.5, 10.0, 14.0]
+size = [2, 3, 4]
+uv = [72, 102]
+
+[[part.boxes]]
+at = [28.5, 10.0, 14.0]
+size = [2, 3, 4]
+uv = [84, 102]
+
+[[part.boxes]]
+at = [23.0, 2.0, 14.5]
+size = [9, 3, 3]
+turn = [0.0, 0.0, -18.0]
+uv = [96, 102]
+
+[[part.boxes]]
+at = [14.0, 3.5, 4.25]
 size = [4, 3, 1]
-uv = [88, 28]
+uv = [120, 102]
 
 [[part.boxes]]
-at = [4.0, 5.25, 8.0]
-size = [24, 6, 16]
-uv = [0, 52]
-
-[[part.boxes]]
-at = [4.0, 5.5, 8.0]
-size = [24, 6, 16]
-turn = [0.0, 90.0, 0.0]
-uv = [0, 52]
-
-[[part.boxes]]
-at = [5.5, 0.25, 9.5]
-size = [21, 5, 13]
-uv = [0, 74]
-
-[[part.boxes]]
-at = [5.5, 0.5, 9.5]
-size = [21, 5, 13]
-turn = [0.0, 90.0, 0.0]
-uv = [0, 74]
-
-[[part.boxes]]
-at = [7.0, 11.0, 7.0]
-size = [18, 3, 18]
-uv = [0, 92]
-
-[[part.boxes]]
-at = [6.0, 11.25, 10.0]
-size = [20, 3, 12]
-uv = [0, 113]
-
-[[part.boxes]]
-at = [6.0, 11.5, 10.0]
-size = [20, 3, 12]
-turn = [0.0, 90.0, 0.0]
-uv = [0, 113]
+at = [14.0, 20.5, 3.75]
+size = [4, 2, 2]
+uv = [130, 102]
 
 # the top of the melt, and a little over the rim (ADR 0050)
 [[point]]
 name = "flame"
 part = "body"
-at = [4, 3.5, 4]
+at = [4, 5.5, 4]
 
 [[point]]
 name = "chimney"
 part = "body"
-at = [4, 4.5, 4]
+at = [4, 6.5, 4]
 
 # working: a fire burns on the coals and smoke rises, it hums and glows warm
 [[state]]

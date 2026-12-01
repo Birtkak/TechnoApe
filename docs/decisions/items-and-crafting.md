@@ -419,10 +419,10 @@ two casts of one mould and input are refused. The window shows under the heat wh
 pick head: 2 copper ingot"), "Put in a mould" when ingots wait without one; the cast row of buttons, the act
 `cast:<name>` and the bot's `cast` are gone. `Furnace.choice` and `ToServer::Choose` stay unread, so saves and the
 wire keep their layout. `clay mould` is in `items::DELETED`: an old save's moulds load as empty slots (2 clay each).
-The bloomery gets its model (`data/models/bloomery.toml`, `tools/paint_clutter.py`): a clay shaft in three courses on
-dry-laid stones, the charcoal glowing in its throat, a tapping arch glowing on the front, a tuyere in its side; its
+The bloomery gets its model (`data/models/bloomery.toml`, `tools/paint_clutter.py`): a clay shaft in three courses, the charcoal glowing in its throat, a tapping arch glowing on the front, a tuyere in its side; its
 `working` state plays fire, smoke, the furnace's sound and a light while it burns. The crucible's model redrawn: a
-bellied pot in three courses, molten copper in its mouth, a pouring lip and a blowpipe. Each mould,
+round pot in six courses (foot, belly, shoulder, neck, flared rim), molten copper in its mouth, two lugs, a pouring
+lip and a blowpipe slanting into its foot. Each mould,
 raw and fired, has a model, a clay slab hollowed to its head. The bloomery is 1.5 blocks tall (the developer's call;
 shortcut: the top half stands in the cell over it, which stays free). The campfire is well filled: nine big stones of
 several sizes, smaller ones piled on them out of line, two logs across the embers and five leaning in at their own
