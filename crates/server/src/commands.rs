@@ -51,6 +51,10 @@ pub const BOMB_COOL_M: f64 = 70.0;
 /// Lava bombs in flight at most (`World::bombs`): a long eruption throws no more while this many fly.
 pub const MAX_BOMBS: usize = 24;
 
+/// A meteorite that met the ground whole goes on at this speed at most, m/s (ADR 0345 review: the rigid bodies'
+/// solver holds a quarter block a substep, 8 substeps at most: some 120 m/s; a grazing rock at 100 m/s skidded on).
+const REST_V: f64 = 40.0;
+
 impl Server {
     /// A block thrown (ejecta, a lava bomb) made a body of one block, moving as it was thrown: its id.
     pub(super) fn throw_body(&mut self, t: &engine::impact::Thrown) -> u32 {
@@ -95,14 +99,30 @@ impl Server {
     /// one was started: ADR 0338) and set forming (`form`), what stands in its blast killed, the impact told.
     /// `strikes`: its tick, which with its cell names its worker's dig (the review: two meteorites on one cell).
     /// A meteoroid meets cell `hit`, coming from the open cell `prev` (ADR 0345): one rule, `impact::contact`, from its
-    /// strike and the cell's strength: a crater (`meteor_strike`, `key` its worker dig's tick), a pit crushed with the
-    /// rock lodged in it, or the rock whole, going on as a body that bounces or comes to rest.
-    pub(super) fn meteor_contact(&mut self, hit: Block, prev: Block, m: engine::impact::Meteoroid, key: u64, changed: &mut Vec<(Block, u16)>) {
+    /// strike and the cell's strength: a crater (`meteor_strike`; at the cell and tick it was foreseen at, `foreseen`,
+    /// when it struck near it: its worker's dig), a pit crushed with the rock lodged in it, or the rock whole, going
+    /// on as a body that bounces or comes to rest; the pit and the rock where it really met the ground.
+    pub(super) fn meteor_contact(&mut self, hit: Block, prev: Block, m: engine::impact::Meteoroid, foreseen: Option<(Block, u64)>, changed: &mut Vec<(Block, u16)>) {
         let (s, dir) = m.strike(&self.world, hit);
         let p = self.world.block_centre(hit);
         let g = self.world.gravity(p).length().max(0.1);
+        // (the open cell it came from: over the cell it met when it was already in it, a slow rock dropped there or a
+        // corner its path's 5 cm steps clipped; the review)
+        let mut prev = if prev == hit { Block { pos: hit.pos + glam::IVec3::Z, ..hit } } else { prev };
+        for _ in 0..4 {
+            if !BLOCKS.solid(self.world.block(prev)) {
+                break;
+            }
+            prev.pos.z += 1;
+        }
         match engine::impact::contact(&s, g, engine::impact::ground_strength(&self.world, hit)) {
-            engine::impact::Contact::Crater(_) => self.meteor_strike(hit, dir, &s, key),
+            engine::impact::Contact::Crater(_) => match foreseen {
+                Some((at, due)) => {
+                    let (s, dir) = m.strike(&self.world, at);
+                    self.meteor_strike(at, dir, &s, due)
+                }
+                None => self.meteor_strike(hit, dir, &s, u64::MAX),
+            },
             engine::impact::Contact::Pit(d) => {
                 // the cells within the pit's radius of where it met the ground crushed (shortcut: to nothing, not to
                 // gravel), at least the one it met; the rock lodged, nearly stopped
@@ -125,14 +145,18 @@ impl Server {
                 self.say(format!("a meteorite of {:.1} m at {:.0} m/s crushed a pit {d:.1} m across and lodged in it", s.size, s.speed));
             }
             engine::impact::Contact::Rest => {
-                self.meteor_rest(prev, m.v, s.size);
+                // (at most `REST_V`: the rigid bodies' solver holds a quarter block a substep; a grazing rock that met
+                // the ground whole is slowed by it, as the solver's friction would)
+                self.meteor_rest(prev, m.v.clamp_length_max(REST_V), s.size);
                 self.say(format!("a meteorite of {:.1} m at {:.0} m/s met the ground whole", s.size, s.speed));
             }
         }
     }
 
     /// The meteorite whole as a body of iron-nickel (ADR 0345), its middle at cell `at`'s, moving at `v`: the rigid
-    /// bodies' solver bounces it and lays it at rest. shortcut: a cube of its size, at most 4 blocks a side.
+    /// bodies' solver bounces it and lays it at rest. shortcut: a cube of its size, at most 4 blocks a side, raised by
+    /// half its size over the cell; a cube of 2 or more may still reach into a slope's cells beside it (the solver
+    /// parts them).
     fn meteor_rest(&mut self, at: Block, v: DVec3, size: f64) {
         let n = size.round().clamp(1.0, 4.0) as i32;
         let pos = self.world.block_centre(at) + engine::phys::up(&self.world, self.world.block_centre(at)) * ((n - 1) as f64 / 2.0);
@@ -246,7 +270,7 @@ impl Server {
         let bowl = std::f64::consts::PI / 2.0 * c.radius * c.radius * c.depth;
         let melt = engine::impact::melt(heat - used).min(bowl).round() as i64;
         let gas = self.world.bodies[hit.body as usize].gas;
-        let poured = if !gas && self.world.pour_melt(at, melt) { melt } else { 0 };
+        let poured = if !gas && melt > 0 && self.world.pour_melt(at, melt) { melt } else { 0 };
         self.say(format!(
             "meteorite struck: a crater {:.0} m across, {:.0} m deep; {} blocks dug, {} thrown, {} laid as the rim; {} of {} in its floor, {} m\u{b3} of melt; {:.0} kg of water boiled, {} blocks gone to {:.0} kg of gas, {} vaporised, {:.2e} kg of dust into the air ({:.0} ms)",
             c.radius * 2.0,

@@ -6671,8 +6671,9 @@ fn a_slow_meteorite_rests_whole_a_faster_one_crushes_a_pit() {
         let first = drain(&links[0]);
         let Some(Event::Meteoroid { at: hit, secs, .. }) = first.iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().find(|e| matches!(e, Event::Meteoroid { .. })) else { panic!("{first:?}") };
         let fall = speed * speed / (2.0 * 9.81 * 2.0);
-        assert!(secs >= 0.05, "{speed} m/s: dropped from some {fall:.1} m, {secs} s");
+        assert!(secs >= 0.05 || speed < 4.0, "{speed} m/s: dropped from some {fall:.1} m, {secs} s");
         let was = s.world.block(hit);
+        let iron = BLOCKS.id(engine::impact::IMPACTOR);
         for _ in 0..(crate::commands::METEOR_S * TICK_HZ) as usize + 10 {
             s.tick();
         }
@@ -6681,7 +6682,6 @@ fn a_slow_meteorite_rests_whole_a_faster_one_crushes_a_pit() {
         let said: Vec<&String> = got.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
         let events: Vec<Event> = got.iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().collect();
         assert!(!events.iter().any(|e| matches!(e, Event::Impact { .. })), "{speed} m/s: no blast");
-        let iron = BLOCKS.id(engine::impact::IMPACTOR);
         // (a body still, or at rest laid in the grid as a block of iron-nickel near where it met the ground)
         let c = s.world.block_centre(hit);
         let laid = (-3..=3).any(|x| (-3..=3).any(|y| (-3..=3).any(|z| s.world.block(s.world.block_at(c + DVec3::new(x as f64, y as f64, z as f64))) == iron)));
@@ -6694,6 +6694,22 @@ fn a_slow_meteorite_rests_whole_a_faster_one_crushes_a_pit() {
             assert_eq!(s.world.block(hit), was, "the ground untouched");
         }
     }
+}
+
+/// ADR 0345 review: a rock met in the cell it is already in (a slow one dropped from under half a cell, a corner
+/// its path's 5 cm steps clipped) is made a body in the open cell over it, not in the ground.
+#[test]
+fn a_rock_met_inside_its_cell_is_made_over_it() {
+    let (mut s, _links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    let up = phys::up(&s.world, pole);
+    let (hit, _) = engine::edit::aim(&s.world, pole + up * 20.0, -up, 100.0).expect("ground");
+    let m = engine::impact::Meteoroid { p: s.world.block_centre(hit), v: -up * 3.0, size: 1.0 };
+    let before = s.world.rigid.list.len();
+    let mut changed = Vec::new();
+    s.meteor_contact(hit, hit, m, None, &mut changed);
+    let b = s.world.rigid.list.last().filter(|_| s.world.rigid.list.len() > before).expect("the rock a body");
+    assert!(!BLOCKS.solid(s.world.block(s.world.block_at(b.pos))), "made in the ground at {:?}", s.world.block_at(b.pos));
 }
 
 /// ADR 0338: a crater too wide to dig in a tick is dug on a worker while its meteorite comes in, and forms over

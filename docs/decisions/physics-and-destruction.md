@@ -92,7 +92,7 @@ ground); the destroyer's is held by gravity (some 470 m on stone, its strength a
 only to where it would have been rising, so it is a rock dropped from rest (at 5 m/s from some 0.6 m). Replaces:
 Collins et al.'s eq. 21 for every crater (`diameter` is now the law on stone). Open: one set of constants for every
 ground; a rigid body, a creature or a player in its path is not yet met (it meets the cells behind them); a body
-bounces as the solver's soft contacts let it, not by the rock's own restitution.
+bounces as the solver's soft contacts let it, not by the rock's own restitution. A rock met whole goes on at 40 m/s at most (`REST_V`: the solver holds a quarter block a substep), made in the open cell over the one it met; the pit and the rock are where it really met the ground, a crater at its foreseen cell when within 4 m. Open (review): a pit's crushed cells go to nothing without a door's other half or a chest's contents; the angle is reckoned against the body's up, not the face met (a rock flung into a cliff counts as grazing).
 
 ## Bodies in the engine
 

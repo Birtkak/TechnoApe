@@ -775,9 +775,9 @@ mod tests {
         assert!((8.0..16.0).contains(&d), "{d:.1} m");
         let dirt = crater_m(&DEFAULT, g, strength(BLOCKS.id("dirt")));
         assert!(dirt > d * 1.4, "dirt {dirt:.1} m, stone {d:.1} m");
-        let big = Strike { size: 13.3, speed: 20_000.0, angle: 60.0 };
+        let big = Strike { size: 10.0, speed: 20_000.0, angle: 60.0 };
         let (hard, soft) = (crater_m(&big, g, ROCK_Y), crater_m(&big, g, ROCK_Y / 10.0));
-        assert!((300.0..=MAX_DIAMETER).contains(&hard) && soft / hard < 1.25, "{hard:.0} m, {soft:.0} m");
+        assert!(hard > 300.0 && soft < MAX_DIAMETER && soft / hard < 1.25, "{hard:.0} m, {soft:.0} m");
         let rock = |v: f64| contact(&Strike { size: 1.0, speed: v, angle: 90.0 }, g, ROCK_Y);
         assert_eq!(rock(5.0), Contact::Rest);
         assert!(matches!(rock(30.0), Contact::Pit(_)), "{:?}", rock(30.0));
