@@ -2842,6 +2842,7 @@ fn oil_on_water_reaches_the_client_and_lava_into_it_makes_basalt_and_steam() {
     }
     let boiled = s.world.water.vapour.get(&engine::fluids::WATER).copied().unwrap_or(0);
     assert!(boiled > 0 && events.iter().any(|e| matches!(e, engine::events::Event::Boil { .. })), "steam: {boiled} units, the client told");
+    assert!(s.gas.made[engine::gas::H2O] > 0, "the steam into the near gas (ADR 0332)");
     assert!(events.iter().any(|e| matches!(e, engine::events::Event::Edit { now, .. } if *now == basalt)), "basalt through the edits");
     assert_eq!(s.water_ledger(), 0, "water's ledger, its steam counted");
     assert_eq!(s.world.water.counted_of(lava) + s.world.water.froze.get(&lava).copied().unwrap_or(0), U, "lava's");
@@ -6505,6 +6506,44 @@ fn a_meteorite_kills_what_stands_in_its_blast_and_leaves_its_crater_hot() {
     let cells: Vec<DVec3> = (-10..=10).flat_map(|x| (-10..=10).flat_map(move |y| (-8..=4).map(move |z| (x, y, z)))).map(|(x, y, z)| near_hit(x, y, z)).collect();
     let hot = cells.iter().filter(|&&p| s.world.fluid_at(p) == lava).count();
     assert!(hot >= 10, "{hot} cells of melt in the crater's floor: {struck}");
+}
+
+/// ADR 0332: a meteorite into a pond boils its water with its heat: the steam goes into the near gas, water's
+/// ledger holds (the steam counted), and lava boiling water off puts its steam there too.
+#[test]
+fn a_meteorite_boils_a_pond_into_the_air() {
+    let (mut s, links) = server_with(1);
+    let (pole, top) = on_land(&s);
+    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    // a pond 5 x 5 x 2 at the strike
+    for (di, dj, dz) in (-2..=2).flat_map(|i| (-2..=2).flat_map(move |j| [(i, j, 1), (i, j, 2)])) {
+        let c = Block { pos: top.pos + glam::IVec3::new(di, dj, -dz), ..top };
+        s.world.set_block(c, 0);
+        s.world.regap(c);
+    }
+    let hit = Block { pos: top.pos - glam::IVec3::Z * 3, ..top };
+    {
+        let engine::world::World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        for (di, dj) in (-2..=2).flat_map(|i| (-2..=2).map(move |j| (i, j))) {
+            let c = Block { pos: top.pos + glam::IVec3::new(di, dj, -2), ..top };
+            assert!(water.pour(&g, engine::world::World::col(c), c.pos.z, 2 * U));
+        }
+    }
+    let ledger = s.water_ledger();
+    let d = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
+    let mut changed = Vec::new();
+    s.meteor_strike(hit, -d, &engine::impact::DEFAULT, &mut changed);
+    let steam = s.world.water.vapour.get(&engine::fluids::WATER).copied().unwrap_or(0);
+    // the pond's share of the default strike's heat (about 4 GJ, the pond a few % of the bowl) boils some of it
+    assert!(steam > 0 && steam < 2 * U, "{} m³ of the pond's 50 boiled", steam as f64 / U as f64);
+    assert_eq!(s.water_ledger(), ledger, "the steam counted");
+    s.tick();
+    let h2o = s.gas.made[engine::gas::H2O] as f64 / engine::gas::MU_PER_KG as f64;
+    assert!((h2o - steam as f64 / U as f64 * 1000.0).abs() < 1.0, "{h2o} kg of steam in the air for {steam} units");
+    assert!(s.gas.closes());
 }
 
 /// bugs/2026-11-29_15-27-54 ("I cannot even see it arrive on the moon"): a meteorite's fireball and its impact are

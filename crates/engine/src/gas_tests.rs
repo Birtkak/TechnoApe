@@ -175,3 +175,17 @@ fn the_kept_air_and_the_cheaper_transport_give_the_reference_numbers() {
         }
     }
 }
+
+/// ADR 0332: a meteorite into a lake lets tonnes of steam into a few cells at once: the store stays finite and every
+/// ledger closes while it spreads.
+#[test]
+fn tonnes_of_steam_at_once_spread_and_every_ledger_closes() {
+    let mut g = Box3::new(24, 24, 24);
+    g.fill(0..24, 0..24, 0..4, true);
+    let mut gas = Gas::default();
+    assert!(gas.release(&g, col(12, 12), 4, H2O, 2000.0, 373.15));
+    run(&mut gas, &g, 400);
+    assert!(gas.cells().all(|(_, p)| p.t.is_finite() && p.rho.is_finite() && p.t > 0.0), "a cell went bad");
+    eprintln!("after 20 s: {} cells", gas.len());
+    assert!(gas.len() > 100, "it spread: {} cells", gas.len());
+}

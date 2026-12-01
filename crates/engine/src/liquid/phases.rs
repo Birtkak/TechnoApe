@@ -482,7 +482,7 @@ impl Liquids {
         }
         if boiled > 0 {
             *self.vapour.entry(water).or_default() += boiled;
-            self.boils.push((c, cell, water));
+            self.boils.push((c, cell, water, boiled));
         }
         let left = w - boiled - blocks * U;
         if left != w {

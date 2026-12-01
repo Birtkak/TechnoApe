@@ -117,6 +117,7 @@ struct Raw {
     #[serde(default = "full")]
     stack: u16,
     holds: Option<(String, f32)>,
+    gas: Option<(String, f32, f32)>,
     yields: Option<(String, u16)>,
     tool: Option<String>,
     #[serde(default)]
@@ -330,6 +331,9 @@ pub struct Def {
     /// What a generated, never-edited cell of it may hold besides itself, and the chance (ADR 0097: flint in
     /// gravel): an item by name, as the items' rows read these (`edit::held` resolves it).
     pub holds: Option<(String, f32)>,
+    /// What a shock over its pressure drives off (carbonates' CO2, ADR 0332): a gas (`gas::SPECIES`' name), the share
+    /// of the block's mass, and the pressure, GPa (`impact::dig`). Its rubble's the same.
+    pub gas: Option<(String, f32, f32)>,
     /// What a survival dig of it gives in place of itself or its rubble, and how many: an item by name (coal's lumps,
     /// bugs/2026-11-30_20-32-19); its rubble twin gives them too, and the dug cell is left open (`edit::dug`).
     pub yields: Option<(String, u16)>,
@@ -490,6 +494,11 @@ impl Registry {
             if !(r.bedding == 0.0 || (1.0..=50.0).contains(&r.bedding)) || r.joints == 1 || r.joints > 100 || (r.bedding > 0.0 || r.joints > 0) && r.rubble.is_none() {
                 return Err(format!("block '{}': bedding 1..50 m, joints 2..100 columns, and only on a rock that makes rubble", r.name));
             }
+            if let Some((g, share, gpa)) = &r.gas {
+                if !crate::gas::SPECIES.iter().any(|s| s.name == g) || !(0.0..=1.0).contains(share) || !(*gpa > 0.0) || !r.solid {
+                    return Err(format!("block '{}': gas names a species of gas::SPECIES, a share 0..1 and a pressure over 0 GPa, on a solid block", r.name));
+                }
+            }
             // a joining face's sides ride on the quad's bits 24-27, a cutout's twigs' and a bedding line's place
             if r.joins && (r.see == See::Cutout || r.bedding > 0.0 || r.joints > 0) {
                 return Err(format!("block '{}': joins is for a block that is not cutout and has no bedding or joints", r.name));
@@ -513,7 +522,7 @@ impl Registry {
                 // shortcut: a cell loosened along a crack takes the dug block's rubble, so a block that yields does not crack
                 return Err(format!("block '{}': yields 1..64 of an item, on a block without bedding, joints or span", r.name));
             }
-            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), yields: r.yields.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, above: None, below: None, seat: r.seat, lie: r.lie, climb: r.climb, turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates };
+            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), gas: r.gas.clone(), yields: r.yields.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, above: None, below: None, seat: r.seat, lie: r.lie, climb: r.climb, turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates };
             if !(0.0..=600.0).contains(&r.burns) || !(0.0..=1.0).contains(&r.catches) || (r.burns > 0.0) != (r.catches > 0.0) || r.ash.is_some() && r.burns == 0.0 || r.radiates < 0.0 {
                 return Err(format!("block '{}': burns 0..600 s and catches 0..1 together, ash only on a block that burns", r.name));
             }

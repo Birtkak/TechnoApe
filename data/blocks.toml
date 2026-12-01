@@ -11,6 +11,8 @@
 # (lamps, ADR 0085). `wood`: a tree grows from it (log, branches): a bare crown's twigs start at it (ADR 0090).
 # `yields`: [item, n]: a survival dig gives n of that item in place of the block or its rubble and leaves the cell
 # open (coal's lumps); its rubble, kept so older worlds load, gives them too. Not on rock that cracks.
+# `gas`: [species, mass share, GPa]: a shock over that pressure (a meteorite's, `impact::shock`) drives that share of the
+# block off as that gas (`gas::SPECIES`), the block gone (carbonates: CO2; ADR 0332).
 # `holds`: [item, chance]: a generated cell of it, never edited, gives that item too when dug in survival, by a
 # roll from the seed and the cell (ADR 0097: flint in gravel).
 # `sound`: its material's sound, a family of rows in data/sounds.toml (stone when it names none).
@@ -513,6 +515,7 @@ contrast = 0.8
 [[block]]
 id = 34
 name = "limestone"
+gas = ["co2", 0.44, 50.0]
 hardness = 6.0
 tool = "pick"
 grade = 1
@@ -544,6 +547,7 @@ amount = 0.25
 [[block]]
 id = 36
 name = "marble"
+gas = ["co2", 0.44, 50.0]
 hardness = 7.0
 tool = "pick"
 grade = 1
@@ -1164,6 +1168,7 @@ contrast = 0.7
 [[block]]
 id = 105
 name = "dolomite"
+gas = ["co2", 0.477, 50.0]
 hardness = 6.0
 tool = "pick"
 grade = 1
