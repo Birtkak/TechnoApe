@@ -6633,6 +6633,28 @@ fn a_meteoroid_strikes_a_pillar_built_in_its_path() {
     assert_eq!(*at, top, "struck the pillar's top, not {hit:?}");
 }
 
+/// ADR 0343 review: the cell it was foreseen to strike dug out while it flies, it strikes the cell under; that is
+/// near enough to make the crater foreseen (a big one's dug on its worker), told at the foreseen cell.
+#[test]
+fn a_meteoroid_striking_next_to_its_foreseen_cell_makes_the_crater_foreseen() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    links[0].send(ToServer::Chat("/playmode creative".into()));
+    links[0].send(ToServer::Chat("/meteor ahead 1 1000 90".into()));
+    s.tick();
+    let (hit, due) = (s.meteors[0].0, s.meteors[0].2);
+    s.world.set_block(hit, AIR);
+    while !s.meteors.is_empty() {
+        assert!(s.tick <= due + 1, "struck by the tick after its foreseen {due} (its cell gone, the next under)");
+        s.tick();
+    }
+    let events: Vec<Event> = drain(&links[0]).iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().collect();
+    let Some(Event::Impact { at, .. }) = events.iter().find(|e| matches!(e, Event::Impact { .. })) else { panic!("no impact told") };
+    assert_eq!(*at, hit);
+}
+
 /// ADR 0338: a crater too wide to dig in a tick is dug on a worker while its meteorite comes in, and forms over
 /// ticks, `FORM_EDITS` a tick, the bowl first: every edit of its dig is in the world when it is told.
 #[test]

@@ -4,6 +4,10 @@ use super::*;
 /// The most bytes of charts a player's message may hold (`ToServer::Charts`): every body's seen mask is some 150 kB.
 const CHARTS_MAX: usize = 1 << 20;
 
+/// A meteoroid striking this near (m) the cell it was foreseen to strike makes the crater dug for that cell (ADR 0343): a
+/// cell dug out, a snow layer or a torch there meanwhile does not send a big crater's dig onto the tick.
+const NEAR_FORESEEN: f64 = 4.0;
+
 impl Server {
     pub fn tick(&mut self) {
         let mut lap = Lap::new();
@@ -527,15 +531,17 @@ impl Server {
         lap.mark("deaths");
         self.burn(&mut changed);
         // meteoroids fly a tick by gravity (ADR 0343) and strike the first cell their path meets: the crater's edits
-        // are the tick's, its ejecta bodies; where and when it was foreseen, its worker's dig (waited for if not done:
-        // a replay strikes on the same tick, ADR 0338), else dug now; one long past its foreseen tick has flown off
+        // are the tick's, its ejecta bodies; within `NEAR_FORESEEN` of where it was foreseen (the cell dug out or
+        // snowed over meanwhile), its worker's dig there (waited for if not done: a replay strikes on the same tick,
+        // ADR 0338), else dug now; one long past its foreseen tick has flown off
         let dt = 1.0 / TICK_HZ;
         let mut struck = Vec::new();
         let world = &self.world;
         let tick = self.tick;
         self.meteors.retain_mut(|(at, m, due)| match m.step(world, dt) {
             Some(b) => {
-                struck.push((b, *m, if b == *at { *due } else { u64::MAX }));
+                let near = world.block_centre(b).distance(world.block_centre(*at)) <= NEAR_FORESEEN;
+                struck.push(if near { (*at, *m, *due) } else { (b, *m, u64::MAX) });
                 false
             }
             None => tick < *due + 60 * TICK_HZ as u64,
