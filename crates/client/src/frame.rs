@@ -2174,7 +2174,7 @@ pub(crate) fn fog_numbers(level: usize, sun_h: f32, air: f32, k: f32, ground: f3
     let mist = (0.0008 + 0.004 * low_sun * low_sun) * air * k;
     let haze = 0.00025 * air * k;
     let (steps, far) = if level >= 2 { (20.0, 320.0) } else { (8.0, 160.0) };
-    // a shadow ray every FOG_RAY_EVERY steps, the steps between only at a shadow's edge (shader.wgsl fog_march);
+    // a shadow ray every FOG_RAY_EVERY steps, the steps between only at a shadow's edge (shader.wgsl fog_shadow);
     // `fog_rays=all` traces every step, the reference, `fog_rays=2..4` another spacing
     let every = match rays { Some("all") => 1.0, Some(v) => v.parse::<f32>().unwrap_or(FOG_RAY_EVERY).clamp(1.0, 4.0), None => FOG_RAY_EVERY };
     Some([[mist, 30.0, haze, 600.0], [steps, far, 0.45, 1.0], [ground, every, 0.0, 0.0]])

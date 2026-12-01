@@ -146,10 +146,10 @@ fn fog_shadow(@builtin(global_invocation_id) id: vec3u) {
         if (fog_lit(fog_sun(p, r, sd, fr.ph))) { v = ray(p, sd, sd, 0u, 256.0); }
         if (i > i0 + 1u) {
             // the steps between: in shadow whole where both ends are, each traced where the ends differ. Both
-            // unlit, none is traced (at night none is lit; only at twilight's very edge could one between be)
+            // unlit, each lit one between is traced (at night none is: a test each, no ray), as the march before the split
             if (v == 0.0 && vprev == 0.0) {
                 vis &= ~(((1u << (i - i0 - 1u)) - 1u) << (i0 + 1u));
-            } else if (v != vprev && max(v, vprev) >= 0.0) {
+            } else if (!(v >= 0.0 && v == vprev)) {
                 for (var m = i0 + 1u; m < i; m++) {
                     let pm = fr.vd * ((f32(m) + fr.j) * fr.dt);
                     let rm = length(pm - b.ctr.xyz);
