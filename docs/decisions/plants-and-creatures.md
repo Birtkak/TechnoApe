@@ -560,13 +560,22 @@ kept as a delta, and not ticked when nobody is near. Design: `docs/design/creatu
   of a lighter wet rim, a two-voxel drip of blood running down from its lower end. A wound voxel is half a voxel of
   its host part, as before.
 - `models::wound_frame` lays it flat on the face `wound_spots` chose: its depth along the face's outward normal,
-  four fifths sunk (only a fifth of a host voxel proud), its drip down on a side face (on a top face, towards the
+  a fifth of a host voxel proud, the rest sunk, its drip down on a side face (on a top face, towards the
   part's back), slid along the face so the whole gash lies on it (centred where the face is smaller). Never turned
   or scaled off the body's grid, so it reads as the body's own pixels; a tilt and a size by id were tried and
   dropped for their jagged mixels.
 - Where the wounds sit and how many (1-6 by hurt) are unchanged; the dead keep their six on the ragdoll.
 - Open: every wound the same gash (a second or third model chosen by id would vary them); wounds near each other
   merge into one blotch; no wound where the hit landed.
+
+### The hurt flash red [0349, 2026-12-01]
+- The developer asked: when something gets hurt, its model flashes red for 0.4 s. An animal or a player's figure
+  whose hurt rose (`since`, as the flinch's), and a body just dead (its seconds since death), is drawn with
+  `models::flash(since)`: full at once, held, faded out over the last 0.12 s, none from 0.4 s on.
+- The strength rides in the model piece's spare word (`Piece::_p[1]` bits 8-15, bit 0 still the view model) and
+  `vs_model` mixes 60 % of a blood red (0.9, 0.06, 0.04) into the piece's colours, so painted and voxel models
+  alike, lit as before. The wounds and anything held do not flash.
+- This player's own figure flashes in third person; first person keeps its screen's red edge (`flash[0]`).
 
 ### The dead fall and go [0231, 2026-11-26]
 - The developer asked: a dead animal or player ragdolls for 3 s, then is gone in small white particles at its

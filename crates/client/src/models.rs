@@ -437,6 +437,15 @@ pub const CROUCH_LEAN: f32 = 0.5;
 /// How long a flinch plays (`creatures::act`'s "hurt", ADR 0229), and the wounds on one about to die.
 const FLINCH_S: f32 = 0.35;
 pub const WOUNDS: u32 = 6;
+/// How long one hurt flashes red (ADR 0349), and the share of it that fades out at its end.
+const FLASH_S: f32 = 0.4;
+const FLASH_FADE: f32 = 0.3;
+
+/// The red flash's strength, 0 to 255, `since` seconds after the hurt rose (ADR 0349): full at once, held, faded out
+/// over its last `FLASH_FADE`, none after `FLASH_S` (nor for `f32::MAX`, never hurt).
+pub fn flash(since: f32) -> u32 {
+    (((FLASH_S - since) / (FLASH_S * FLASH_FADE)).clamp(0.0, 1.0) * 255.0).round() as u32
+}
 /// The wound model (data/models/wound.toml) and the edge of its voxels in its host part's voxels.
 const WOUND: &str = "wound";
 const WOUND_VOXELS: f32 = 0.5;
@@ -507,12 +516,12 @@ fn wounds_on(m: &Model, whole: Mat4, pose: &[Mat4], id: u32, hurt: u8) -> Vec<Ma
 }
 
 /// One wound's frame from the wound model's voxels to its part's (ADR 0348): the gash's middle on `p`, a spot on a
-/// face of a part `size` voxels (`wound_spots`), the model's z out of that face and only its outer fifth proud, its
+/// face of a part `size` voxels (`wound_spots`), the model's z out of that face and a fifth of a host voxel proud, its
 /// y (the drip) down a side face, and slid along the face so all of it lies on the face where it fits. Never turned
 /// or scaled off the body's grid of voxels, so it reads as the body's own pixels.
 fn wound_frame(size: Vec3, mut p: Vec3) -> Mat4 {
     // the gash's middle and the model's box, in the model's voxels
-    const MID: Vec3 = Vec3::new(2.5, 4.0, 0.8);
+    const MID: Vec3 = Vec3::new(2.5, 4.0, 0.6);
     const BOX: Vec3 = Vec3::new(5.0, 6.0, 1.0);
     let n = if p.x < 1e-4 { -Vec3::X } else if p.x > size.x - 1e-4 { Vec3::X } else if p.y > size.y - 1e-4 { Vec3::Y } else if p.z < 1e-4 { -Vec3::Z } else { Vec3::Z };
     let up = if n.y == 0.0 { Vec3::Y } else { Vec3::Z };
@@ -1186,6 +1195,8 @@ impl Models {
         let mut tweaks: std::collections::BTreeMap<(usize, usize), (u32, f32, f32, f32, f32)> = std::collections::BTreeMap::new();
         // the wounds on the hurt (ADR 0229): their frames, bodies and shadow passes, drawn after the figures
         let mut hurt: Vec<(Mat4, u32, u32)> = Vec::new();
+        // (by model and place in its instances: its red flash, `flash`)
+        let mut flashes: std::collections::BTreeMap<(usize, usize), u32> = std::collections::BTreeMap::new();
         // the animals (ADR 0083): the clip of what each does, each a little out of step with the others; the
         // model's floor centre on its feet, its +z along its look
         for a in herd {
@@ -1209,6 +1220,7 @@ impl Models {
             if a.look != 0.0 {
                 tweaks.insert((m, inst[m].len()), (0, 0.0, 0.0, a.look, 0.0));
             }
+            flashes.insert((m, inst[m].len()), flash(a.since));
             inst[m].push((c, ct, f, 0, a.scale));
             if a.hurt > 0 {
                 let mut pose = model.pose(c.map(|c| model.clips[c].name.as_str()), ct as f32);
@@ -1240,6 +1252,7 @@ impl Models {
                 _ => (l.model.clips.iter().position(|k| k.name == g.clip), g.t),
             };
             tweaks.insert((m, inst[m].len()), (g.pass, g.pitch, g.swing, 0.0, g.crouch));
+            flashes.insert((m, inst[m].len()), flash(g.since));
             inst[m].push((clip, gt, whole, g.body as u32, 1.0));
             if g.hurt > 0 {
                 let mut pose = l.model.pose(clip.map(|c| l.model.clips[c].name.as_str()), gt as f32);
@@ -1310,6 +1323,7 @@ impl Models {
             self.corpse_mids.insert((c.figure, c.id), rag.middle());
             hurt.extend(wounds_on(&l.model, f, &pose, c.id, 255).into_iter().map(|w| (w, c.body as u32, 0)));
             rag_poses.insert((m, inst[m].len()), pose);
+            flashes.insert((m, inst[m].len()), flash(c.t));
             inst[m].push((None, 0.0, f, c.body as u32, 1.0));
         }
         if let Some(w) = by_name(WOUND) {
@@ -1502,8 +1516,9 @@ impl Models {
                     let r = (*x * sc(*s) * poses[k][pi]).transpose();
                     // (a figure too: its own shadow's boxes would shade it, ADR 0208)
                     let hand = if held == Some((m, k)) { self.hand } else { tweaks.get(&(m, k)).map_or(0, |w| w.0) };
-                    // (1: the first person's view model, drawn in front of the world, vs_model)
-                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: *body, _p: [hand, (held == Some((m, k))) as u32] });
+                    // (bit 0: the first person's view model, drawn in front of the world; bits 8-15 its red flash; vs_model)
+                    let look = (held == Some((m, k))) as u32 | flashes.get(&(m, k)).copied().unwrap_or(0) << 8;
+                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: *body, _p: [hand, look] });
                 }
                 if let Some((_, _, x)) = bare.filter(|_| pi < rest.len() && arm(owner(pi))) {
                     let r = (x * rest[pi]).transpose();
@@ -1673,6 +1688,9 @@ mod tests {
             assert!(on(at.x, s.x) || on(at.y, s.y) || on(at.z, s.z), "{at} on a face of {s}");
         }
         assert_ne!(wound_spots(&m, 8, WOUNDS), all);
+        // ADR 0349: red at once, held, gone by 0.4 s and for the never hurt
+        assert_eq!((flash(0.0), flash(0.25), flash(0.4), flash(f32::MAX)), (255, 255, 0, 0));
+        assert!(flash(0.34) > 0 && flash(0.34) < 255);
         // each lies flat on its face, its depth along the face's outward normal, its drip down a side face, and
         // all of it on the face, a little proud and never turned inside out
         for (i, at) in &all {
