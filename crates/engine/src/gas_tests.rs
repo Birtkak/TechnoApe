@@ -205,3 +205,20 @@ fn a_cell_is_breathed_as_it_holds() {
     assert!(mix[CO2] > 0.08 && mix[O2] < 0.2095, "{mix:?}");
     assert!((smoke - 0.004).abs() < 1e-6, "{smoke}");
 }
+
+/// Heat beats weight: carbon dioxide let out hot (600 K, thinner than the air at rest though heavier by the mole)
+/// climbs out of the pit in half a minute (about 0.11 kg of 0.5), where the same let out cool pools (none).
+#[test]
+fn hot_co2_rises_out_of_a_pit_where_cool_co2_pools() {
+    let g = pit();
+    let t = crate::liquid::AMBIENT as f64 + 273.15;
+    let mut out = [0.0; 2];
+    for (k, temp) in [t, 600.0].into_iter().enumerate() {
+        let mut gas = Gas::default();
+        assert!(gas.release(&g, col(5, 5), 1, CO2, 0.5, temp));
+        run(&mut gas, &g, 600);
+        out[k] = excess(&gas, &g, CO2, false);
+    }
+    eprintln!("after 30 s, kg of CO2 out of the pit: let out cool {}, hot {}", out[0], out[1]);
+    assert!(out[0] < 0.01 && out[1] > 0.08, "{out:?}");
+}

@@ -1421,7 +1421,7 @@ well as water's) to the eye's own radius. A log burning in the open beside a pla
 Still open: smoke has no molar mass, so it does not rise; the breath jumps from the cell's pressure to the rest's where
 a cell dissolves (within `P_REST`); a sealed room's smoke stays (no soot settles).
 
-### Dust aloft dims the sunlight: an impact winter [0337, 2026-12-01]
+### Dust aloft dims the sunlight: an impact winter [0338, 2026-12-01]
 - **The air grid's `dirt` is fine dust, 1 kg a unit** (`air::KG_PER_DIRT`): a cell holds `CELL_MAX` (2^28) units,
   2.7e8 kg, so 1e10 kg spread over the 4 km planet's upper cells is a thousandth of what they hold; a loft into a full
   cell lays no more there (`Air::loft_dirt` returns what it laid; `dirt_total` grows by exactly that).

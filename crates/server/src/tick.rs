@@ -515,13 +515,13 @@ impl Server {
         lap.mark("deaths");
         self.burn(&mut changed);
         // meteorites that strike this tick (ADR 0230): the crater's edits are the tick's, its ejecta bodies
-        // (on its tick, its worker's dig waited for if it is not done: a replay strikes on the same tick, ADR 0336)
+        // (on its tick, its worker's dig waited for if it is not done: a replay strikes on the same tick, ADR 0337)
         let due: Vec<_> = self.meteors.iter().filter(|m| m.3 <= self.tick).cloned().collect();
         self.meteors.retain(|m| m.3 > self.tick);
         for (hit, dir, s, at) in due {
             self.meteor_strike(hit, dir, &s, at);
         }
-        // and the craters forming put this tick's share of their edits in (ADR 0336)
+        // and the craters forming put this tick's share of their edits in (ADR 0337)
         self.form(&mut changed);
         // rigid bodies (ADR 0226): they move, and debris at rest goes back into the grid as this tick's edits, so the
         // falls below wake over it

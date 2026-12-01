@@ -213,7 +213,7 @@ impl World {
             fall_jobs: Vec::new(),
         }
     }
-    /// A world to read the ground round `at` from on another thread (a big crater's dig, ADR 0336): this one's
+    /// A world to read the ground round `at` from on another thread (a big crater's dig, ADR 0337): this one's
     /// bodies, shared, its clock, and its edits in the chunks within `reach` m of `at`; nothing else.
     pub fn view_near(&self, at: Block, reach: f64) -> World {
         let p = self.block_centre(at);

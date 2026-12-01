@@ -29,10 +29,10 @@ pub(crate) const PLAYTEST: &[(&str, sights::Event)] = {
 };
 
 /// The playtest menu's row after the sky's sights (bugs/2026-11-29_15-27-54: "I cannot even see it arrive on the
-/// moon"; the small one 60 m ahead gone, ADR 0336): the largest `/meteor` makes, slower, watched from the side of its
+/// moon"; the small one 60 m ahead gone, ADR 0337): the largest `/meteor` makes, slower, watched from the side of its
 /// path, so it is seen crossing the sky to its strike (`acts="4:playtest:14"`, `run=impact`).
 pub(crate) const BIG_METEOR_ROW: &str = "Big meteorite: watched from 300 m off its path";
-/// The row after it (ADR 0336): the planet destroyer, the dinosaurs' impactor at this body's size (`/meteor ahead
+/// The row after it (ADR 0337): the planet destroyer, the dinosaurs' impactor at this body's size (`/meteor ahead
 /// destroyer`), watched from five times as far (`run=impact destroyer=1`).
 pub(crate) const DESTROYER_ROW: &str = "Planet destroyer: the dinosaurs' impactor";
 /// How much further than the big meteorite's the planet destroyer is watched from (`side_view`): 1.5 km off its
@@ -1395,7 +1395,7 @@ impl App {
     /// is (the strike 60 m ahead, as the server finds it), then the player stood 300 m to the side of its path as a
     /// spectator, turned to see the strike and the path's last seconds (`side_view`), so it crosses the sky to the
     /// ground and is not a dot flying straight at the eye. The server tells a fireball that far (`ERUPT_SEEN`).
-    /// `destroyer`: the planet destroyer instead (ADR 0336), watched `DESTROYER_FAR` times as far.
+    /// `destroyer`: the planet destroyer instead (ADR 0337), watched `DESTROYER_FAR` times as far.
     pub(crate) fn big_meteor_row(&mut self, destroyer: bool) {
         let row = if destroyer { DESTROYER_ROW } else { BIG_METEOR_ROW };
         if self.dead.is_some() {
@@ -3112,7 +3112,7 @@ mod meteor_tests {
         assert!((eye - t).length() > 300.0, "watched from outside its crater");
     }
 
-    /// ADR 0336: the planet destroyer on the 4 km planet is watched from outside its blast (2 crater radii) and its
+    /// ADR 0337: the planet destroyer on the 4 km planet is watched from outside its blast (2 crater radii) and its
     /// blanket (3), the strike in view.
     #[test]
     fn the_planet_destroyer_is_watched_from_outside_its_blast() {

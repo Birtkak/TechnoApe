@@ -155,11 +155,15 @@ pub struct Recipes {
 }
 
 /// A block's density, kg/m3, by its sound (lane C): a block item is its whole cell of it.
-/// shortcut: one density a sound and wood's, an ore no heavier than its rock; a block row's own `density` when
+/// shortcut: one density a sound and wood's and ice's, an ore no heavier than its rock; a block row's own `density` when
 /// carrying weight or a scale needs it.
 fn density(d: &crate::blocks::Def) -> f64 {
     if d.wood {
         return 600.0;
+    }
+    // ice floats (its sound is glass's)
+    if d.name == "ice" {
+        return 917.0;
     }
     match d.sound.as_str() {
         "dirt" => 1500.0,
@@ -169,6 +173,17 @@ fn density(d: &crate::blocks::Def) -> f64 {
         "plant" => 200.0,
         "metal" => 7800.0,
         _ => 2600.0,
+    }
+}
+
+/// What item `id` is made of weighs, kg/m3: a block's its cell's (`density`), an item's its row's or else its look
+/// block's. What a stack floats on (`Server::lay`): a liquid denser than it.
+pub fn density_of(id: u16) -> f64 {
+    let item = crate::items::ITEMS.get(id).filter(|d| d.id >= crate::items::ITEM_BASE);
+    match item {
+        Some(d) if d.density > 0.0 => d.density,
+        Some(d) => crate::blocks::BLOCKS.get(d.look).map_or(2600.0, density),
+        None => crate::blocks::BLOCKS.get(id).map_or(2600.0, density),
     }
 }
 

@@ -5236,7 +5236,13 @@ fn a_death_leaves_exactly_what_was_carried_in_a_marked_pile_wherever_it_died() {
         let c = death.expect("a death mark");
         assert!(s.piles.contains_key(&key(c)), "{name}: the mark is on its pile");
         assert!(!BLOCKS.solid(s.world.block(c)), "{name}: the pile lies in an open cell");
-        assert!(s.world.block_centre(c).distance(at) < 3.0 || name == "air", "{name}: where it died");
+        if name == "sea bed" {
+            // its logs float: they lie on the sea's surface over where it died
+            let p = s.world.block_centre(c) - centre;
+            assert!(p.normalize().distance(d) * sea < 3.0 && (p.length() - sea).abs() < 2.0, "{name}: on the surface over it, {} m from the centre", p.length());
+        } else {
+            assert!(s.world.block_centre(c).distance(at) < 3.0 || name == "air", "{name}: where it died");
+        }
         cell = Some(c);
     }
     // another player empties the last pile: the mark goes
@@ -6546,7 +6552,7 @@ fn a_meteorite_boils_a_pond_into_the_air() {
     assert!(s.gas.closes());
 }
 
-/// ADR 0336: a crater too wide to dig in a tick is dug on a worker while its meteorite comes in, and forms over
+/// ADR 0337: a crater too wide to dig in a tick is dug on a worker while its meteorite comes in, and forms over
 /// ticks, `FORM_EDITS` a tick, the bowl first: every edit of its dig is in the world when it is told.
 #[test]
 fn a_wide_crater_is_dug_on_a_worker_and_forms_over_ticks() {

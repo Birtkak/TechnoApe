@@ -512,7 +512,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     }
     // run=impact (ADR 0230): a played run with no save that sets F10's big meteorite off at 4 s (time for a
     // `/goto luna` act to land and load), watched from the side, and watches it for 30 s (acts= and seconds= add to
-    // or change that); `destroyer=1` the planet destroyer (ADR 0336), watched 75 s: its 15 s coming in, its crater
+    // or change that); `destroyer=1` the planet destroyer (ADR 0337), watched 75 s: its 15 s coming in, its crater
     // forming and its dust going up
     if args.s("run", "") == "impact" {
         let destroyer = args.s("destroyer", "0") == "1";

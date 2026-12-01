@@ -134,19 +134,19 @@ strike passes 50 GPa some three impactor radii out. The server lets all of it in
 next step, and the steam of any fluid boiled off by lava or hot rock too (`World::take_boils` now gives its units;
 before it was an effect only). On a body without air (Luna) it is gone.
 Shortcuts: silicate rock is not vaporised (past ~100 GPa: no rock vapour species); a carbonate's lime is not kept;
-one decay exponent (by speed since ADR 0336); the gas's heat one value. Water's heat share by cells, not by mass or by where the heat lies.
+one decay exponent (by speed since ADR 0337); the gas's heat one value. Water's heat share by cells, not by mass or by where the heat lies.
 
-### The planet destroyer; wide craters dug on a worker and formed over ticks; rock and impactor vaporised to dust [0336, 2026-12-01]
+### The planet destroyer; wide craters dug on a worker and formed over ticks; rock and impactor vaporised to dust [0337, 2026-12-01]
 The developer asked that the costs and limits be fixed, the small 60 m playtest meteorite dropped (the big one kept), and
 a planet destroyer added: the impactor that ended most life on Earth at the same relative size or bigger, to test the
-game's most extreme moments, with so much dust in the air that it reflects sunlight (that part is ADR 0337).
+game's most extreme moments, with so much dust in the air that it reflects sunlight (that part is ADR 0338).
 - **The destroyer** (`impact::destroyer(radius)`, `/meteor [ahead] destroyer`, F10's row 15, `run=impact destroyer=1`):
   10 km across against Earth's 6371 km radius, scaled to the body struck, of iron-nickel, at 20 km/s, 60 degrees up,
   seen coming for `DESTROYER_S` (15 s), watched from 1.5 km off its path and 600 m up. On the 4 km planet 6.7 m and a
   355 m crater (7.2 million edits), on the 8 km one 13.3 m and 610 m (35 million). `/meteor`'s own sizes stay 0.3-6 m.
 - **Limits**: a crater is at most `MAX_DIAMETER` (640 m, some 40 million edits: a bound on the server's memory); the
   near gas takes at most `NEAR_KG` (500 kg) of each impact's steam and of its gas, nearest first (two tonnes of a
-  lake's steam filled its 20,000 cells), the rest of the steam to the air grid with the dust (ADR 0337), all the CO2
+  lake's steam filled its 20,000 cells), the rest of the steam to the air grid with the dust (ADR 0338), all the CO2
   to the body's whole air (ADR 0335).
 - **Costs**: what stands over the bowl and the blanket is walked up from the ground only until 4 open cells in a row
   (a crown over its trunk is reached, the empty sky is not: the 355 m dig 180 s -> 7.8 s); the columns are dug on every
@@ -164,7 +164,7 @@ game's most extreme moments, with so much dust in the air that it reflects sunli
 - The boil scans only the columns with water, stored or generated (the bowl's cells were 6.3 ms of the playtest's strike).
 - The small row (60 m ahead, from 25 m up) is gone; `run=impact` is the big meteorite at 4 s for 30 s, the destroyer's
   75 s (strike at 19 s, formed by about 50 s).
-Open: the clients take each forming tick's 60,000 edits as they come (not measured apart); the dust's look is 0337's;
+Open: the clients take each forming tick's 60,000 edits as they come (not measured apart); the dust's look is 0338's;
 a pending meteorite and a forming crater are not saved.
 Review (2026-12-01): a worker's dig is named by its cell and its strike tick (two meteorites on one cell took each
 other's); the strike waits for it on its own tick, so a replay strikes on the same tick (a dig later than its 15 s

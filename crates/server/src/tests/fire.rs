@@ -452,7 +452,7 @@ fn a_meteorite_into_limestone_adds_its_co2_to_the_planets_air() {
     let before = s.atmos_mut(0).unwrap().change[engine::gas::CO2];
     let d = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
     // (a 20 km/s strike: the slow default one shocks the ground far under what drives CO2 off; its crater forms over
-    // ticks, ADR 0336)
+    // ticks, ADR 0337)
     s.meteor_strike(hit, -d, &engine::impact::Strike { size: 2.0, speed: 20_000.0, angle: 90.0 }, s.tick);
     s.tick();
     while !s.forming.is_empty() {
@@ -460,7 +460,7 @@ fn a_meteorite_into_limestone_adds_its_co2_to_the_planets_air() {
     }
     let added = s.atmos[0].unwrap().change[engine::gas::CO2] - before;
     let made = s.gas.made[engine::gas::CO2] as f64 / engine::gas::MU_PER_KG as f64;
-    // (all of it into the planet's air, the near gas taking at most `NEAR_KG` of it, nearest first: ADR 0336)
+    // (all of it into the planet's air, the near gas taking at most `NEAR_KG` of it, nearest first: ADR 0337)
     let near = added.min(crate::commands::NEAR_KG);
     assert!(added > 1.0 && (near - made).abs() < 1e-3 * near, "{added} kg into the planet's air, {made} into the near gas");
 }
@@ -481,4 +481,46 @@ fn a_fire_in_the_open_keeps_the_near_gas_small() {
     }
     eprintln!("the near gas held at most {most} cells over three minutes of an open fire");
     assert!(most < engine::gas::MAX_CELLS / 3, "{most} cells");
+}
+
+/// A stack dropped over water floats or sinks by its density against the water's: a log lies on the surface of a
+/// 5 m pool, an iron ingot on its floor, wherever they are let go.
+#[test]
+fn a_log_floats_on_a_pool_and_iron_sinks() {
+    let (mut s, _links, at, _) = at_crucible(1);
+    let cell = |dz: i32| Block { pos: at.pos + IVec3::new(0, 0, dz), ..at };
+    for dz in -5..=2 {
+        s.world.set_block(cell(dz), AIR);
+    }
+    s.world.regap(cell(0));
+    {
+        let engine::world::World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        assert!(water.pour(&g, World::col(cell(0)), cell(-5).pos.z, 5 * U));
+    }
+    let (log, iron) = (BLOCKS.id("log"), engine::items::ITEMS.named("iron ingot").unwrap());
+    let floats = s.lay(cell(2), vec![Stack::new(log, 1)], (0, 0));
+    let sinks = s.lay(cell(2), vec![Stack::new(iron, 1)], (0, 0));
+    assert_eq!(floats, vec![cell(0)], "the log on the surface (the water fills -5..-1)");
+    assert_eq!(sinks, vec![cell(-5)], "the iron on the floor");
+    assert_eq!(s.lay(cell(-4), vec![Stack::new(log, 1)], (0, 0)), vec![cell(0)], "let go under water, it comes up");
+    assert_eq!(s.lay(cell(-1), vec![Stack::new(iron, 1)], (0, 0)), vec![cell(-5)]);
+}
+
+/// The review of ADR 0336: a log let go in a flooded cave comes up against its ceiling, not down to its floor.
+#[test]
+fn a_log_under_a_flooded_ceiling_rests_against_it() {
+    let (mut s, _links, at, _) = at_crucible(1);
+    let cell = |dz: i32| Block { pos: at.pos + IVec3::new(0, 0, dz), ..at };
+    for dz in -5..=2 {
+        s.world.set_block(cell(dz), AIR);
+    }
+    s.world.set_block(cell(-2), BLOCKS.id("stone"));
+    s.world.regap(cell(-3));
+    {
+        let engine::world::World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        assert!(water.pour(&g, World::col(cell(-3)), cell(-5).pos.z, 3 * U));
+    }
+    assert_eq!(s.lay(cell(-5), vec![Stack::new(BLOCKS.id("log"), 1)], (0, 0)), vec![cell(-3)]);
 }

@@ -1247,7 +1247,7 @@ impl App {
         // (by the cover the clouds fill to, clouds.wgsl `cl_cover`: a fair sky of scattered heaps stays blue, ADR 0108)
         let grey = crate::weather::cl_cover(here.cover) * air;
         let sky_c = Vec3::new(0.45, 0.65, 0.95).lerp(Vec3::new(0.52, 0.56, 0.62) * (1.0 - 0.45 * wet), grey) * day * air + Vec3::new(0.01, 0.012, 0.025);
-        // the dust overhead (ADR 0337): the server's column over the eye, in the air only
+        // the dust overhead (ADR 0338): the server's column over the eye, in the air only
         let tau = if title || cf != 0 { 0.0 } else { crate::globe::sky_at(&self.sky.cur, (p.pos - b0.centre).normalize()).map_or(0.0, |c| engine::weather::dust_tau(c[6])) * air };
         let (sky_c, dust_sun, dust_sky) = dusty(sky_c, tau);
         // the bounce light on or off (off: a flat fill from the sky), and the screen's brightness
@@ -2355,7 +2355,7 @@ pub(crate) fn prospect_line(v: &[(String, u8)], way: Option<engine::ore::Bearing
     line
 }
 
-/// The sky's colour and the light's shares under dust of optical depth `tau` overhead (ADR 0337): (the sky,
+/// The sky's colour and the light's shares under dust of optical depth `tau` overhead (ADR 0338): (the sky,
 /// the sun's direct light, the sky's light). The sun's beam keeps exp(-tau); the sky's light, scattered on down through
 /// the dust, keeps exp(-tau / 2) and turns a brown grey of the sky's own brightness as the dust thickens.
 /// shortcut: the half is a forward-scattering dust's rough share, not a radiative transfer; one would give the sky's light
