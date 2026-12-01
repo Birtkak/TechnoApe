@@ -246,19 +246,21 @@ rows = ["flames", "embers", "smoke"]
 # every face of it and over its top, as a thing on the block, not a block of its own; played on the cell itself
 [[effect]]
 name = "flames on a block"
-rate = 110
+rate = 140
 start = "faces"
 speed = [0.0, 0.15]
 up = 0.5
 gravity = 0.0
-rise = 1.4
+rise = 2.2
 drag = 1.5
-life = [0.35, 0.75]
-size = [0.12, 0.24]
+life = [0.45, 0.9]
+size = [0.26, 0.46]
 size_curve = [[0.0, 0.6], [0.25, 1.0], [1.0, 0.15]]
 look = "square"
-gradient = [[0.0, "lamp"], [0.2, "copper"], [0.75, "copper dark"], [1.0, "stone dark"]]
-glow = 1.5
+# saturated gold to orange to rust, so the flames read against the orange light the fire casts (pale lamp and copper
+# tones were lost in it: the developer could not see a tree burning)
+gradient = [[0.0, "lamp lit"], [0.12, "autumn gold"], [0.4, "autumn orange"], [0.75, "autumn rust"], [1.0, "stone dark"]]
+glow = 0.8
 noise = { strength = 2.5, scale = 0.3, speed = 1.5 }
 spin = 2.0
 

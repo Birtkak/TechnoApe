@@ -764,6 +764,10 @@ pub fn burns(world: &World, b: Block) -> bool {
     m == engine::fire::id() || (world.fires.contains(&b) && engine::recipes::RECIPES.furnace(m).is_none())
 }
 
+/// A burning cell's light, a share of the fire block's: a burning tree is dozens of cells, and at the fire's full light
+/// each they wash the scene and their own flames out to yellow-white (the developer could not see a tree burning).
+pub const BURNING_LIGHT: f32 = 0.1;
+
 /// Cell b told burning (`on`) or out (`ToClient::Fires`): a burning cell of fire that spreads glows with the fire
 /// block's light while it burns, its own block's after (a furnace's light is its model's, untouched).
 pub fn glow(world: &mut World, b: Block, on: bool) {
@@ -772,7 +776,7 @@ pub fn glow(world: &mut World, b: Block, on: bool) {
         return;
     }
     let light = |m: u16| engine::blocks::BLOCKS.get(m).map_or([0.0; 3], |d| d.light);
-    let lamp = light(if on { engine::fire::id() } else { m });
+    let lamp = if on { light(engine::fire::id()).map(|c| c * BURNING_LIGHT) } else { light(m) };
     let changed = if lamp != [0.0; 3] { world.lights.insert(b, lamp) != Some(lamp) } else { world.lights.remove(&b).is_some() };
     world.lights_rev += changed as u64;
 }
