@@ -135,3 +135,43 @@ fn lava_warms_the_air_over_it_into_a_plume() {
     gas.retain(|(c, z)| c.i() < 8 && z < 8);
     assert!(gas.cells().all(|((c, z), _)| c.i() < 8 && z < 8) && gas.closes(), "only what is kept, given back whole");
 }
+
+/// The step as optimised (each cell's air at rest and shares once a step, the air at rest kept while its key holds)
+/// gives the reference step's numbers to the unit and the millijoule: a lava plume of some thousand cells stepped
+/// 300 times both ways, the air at rest and the key changed once on the way.
+#[test]
+fn the_kept_air_and_the_cheaper_transport_give_the_reference_numbers() {
+    let mut g = Box3::new(16, 16, 40);
+    g.fill(0..16, 0..16, 0..4, true);
+    let body = col(0, 0).body();
+    let (mut a, mut b, mut c) = (Gas::default(), Gas::default(), Gas::default());
+    for k in 0..300u64 {
+        if k == 150 {
+            // a weather landing: the air at rest 3 K warmer
+            g.air.0 += 3.0;
+        }
+        // (the key given before the tick's sources, as the server does)
+        c.key(Some((body, k / 150)));
+        for gas in [&mut a, &mut b, &mut c] {
+            for (x, y) in (6..10).flat_map(|x| (6..10).map(move |y| (x, y))) {
+                gas.hot_surface(&g, col(x, y), 4, 1100.0);
+            }
+            if k == 150 {
+                // and in that tick sources make cells where the plume was some steps ago and is not now
+                for (x, y, z) in (0..16).flat_map(|x| (0..16).flat_map(move |y| (4..30).map(move |z| (x, y, z)))) {
+                    gas.release(&g, col(x, y), z, CO2, 1e-6, 300.0);
+                }
+            }
+        }
+        a.step_ref(&g);
+        b.step(&g);
+        c.step_keyed(&g, Some((body, k / 150)));
+    }
+    assert!(a.len() > 1000, "a plume: {} cells", a.len());
+    for o in [&b, &c] {
+        assert_eq!((a.len(), a.lent, a.lent_e, a.made, a.made_e), (o.len(), o.lent, o.lent_e, o.made, o.made_e));
+        for (x, y) in a.cells.iter().zip(&o.cells) {
+            assert_eq!((x.p, x.m, x.e, x.v.map(f64::to_bits), x.nb), (y.p, y.m, y.e, y.v.map(f64::to_bits), y.nb));
+        }
+    }
+}

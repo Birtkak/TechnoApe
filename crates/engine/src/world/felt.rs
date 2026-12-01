@@ -61,6 +61,21 @@ impl Dust {
     }
 }
 
+/// A column as the felt temperature's rays read it, kept for a march: its ground's height (`World::column_height`) and,
+/// once a ray asks, its generated water and other fluids (`Ground::generated`, `generated_other`).
+struct Column {
+    h: f64,
+    gen: Option<((i64, i64), Vec<(i64, i64, i64, u8)>)>,
+}
+
+/// What a cell is to a felt temperature's ray (`World::seen`).
+#[derive(Clone, Copy)]
+enum Seen {
+    Glow(f64, f64),
+    Wall,
+    Through,
+}
+
 /// The temperature felt at a point, C: the air there, the mean radiant temperature, and the operative temperature
 /// of the two (`operative`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -156,8 +171,10 @@ impl World {
         let g = self.ground();
         let rows = crate::fluids::FLUIDS.now();
         let start = r.probes;
+        // each column's ground and generated fluid, worked out once a call: the rays cross the same columns
+        let mut seen = FxMap::default();
         while r.done < RAYS && (r.probes - start).saturating_add(RAY_CELLS) <= budget {
-            if let Some((t, eps)) = self.ray(&g, rows, p, ray_dir(r.done), &mut r.probes) {
+            if let Some((t, eps)) = self.ray(&g, rows, p, ray_dir(r.done), &mut r.probes, Some(&mut seen)) {
                 r.eps += eps;
                 r.eps_t4 += eps * (t + 273.15).powi(4);
             }
@@ -171,7 +188,7 @@ impl World {
     /// glass, leaves and plants let it through.
     /// shortcut: a wall blocks all radiant heat and passes none by conduction, until blocks' rows carry conductivity,
     /// heat capacity and emissivity.
-    fn ray(&self, g: &Solid<'_>, rows: &crate::fluids::Fluids, p: DVec3, dir: DVec3, probes: &mut u64) -> Option<(f64, f64)> {
+    fn ray(&self, g: &Solid<'_>, rows: &crate::fluids::Fluids, p: DVec3, dir: DVec3, probes: &mut u64, mut seen: Option<&mut FxMap<Col, Column>>) -> Option<(f64, f64)> {
         // where the ray is now, in the grid: placed once a step (placing a point is the dear part)
         let mut here = self.grid_at(p);
         let mut cell = self.block_of(here);
@@ -196,34 +213,70 @@ impl World {
             cell = next;
             looked += 1;
             *probes += 1;
-            let m = self.block(cell);
-            // a burning open fire's flame (ADR 0251), at its furnace's top heat
-            if !self.fires.is_empty() && self.fires.contains(&cell) {
-                if let Some(f) = crate::recipes::RECIPES.furnace(m).filter(|f| f.open) {
-                    return Some((f.top as f64, FLAME_EPS));
-                }
+            match self.seen(g, rows, cell, seen.as_deref_mut()) {
+                Seen::Glow(t, eps) => return Some((t, eps)),
+                Seen::Wall => return None,
+                Seen::Through => {}
             }
-            // a burning cell's flame (fire that spreads, ADR 0286)
-            if let Some(t) = BLOCKS.get(m).map(|d| d.radiates).filter(|&t| t > 0.0) {
-                return Some((t as f64, FLAME_EPS));
-            }
-            if BLOCKS.solid(m) {
-                if BLOCKS.opaque(m) {
-                    return None;
-                }
-                continue;
-            }
-            // (any fluid in the cell: the bottom of it, so a cell part full counts)
-            let Some(k) = self.water.kind_at(g, World::col(cell), cell.pos.z as f64 + 0.05) else { continue };
-            let row = rows.get(k);
-            if !row.glows() {
-                continue;
-            }
-            let heat = row.heat.as_ref();
-            let temp = heat.filter(|h| h.surface != 0.0).map_or_else(|| self.fluid_temp(cell, k, None), |h| h.surface as f64);
-            return Some((temp, heat.map_or(0.95, |h| h.emissivity as f64)));
         }
         None
+    }
+
+    /// What cell b is to a ray of `ray`: a glow (a flame's or a glowing fluid's surface, C and emissivity), a wall (a
+    /// solid, opaque block) or nothing to it. With `cols`, its column's ground and generated fluid kept there (or
+    /// worked out and kept); without, `World::block` and `Liquids::kind_at` asked (the reference).
+    fn seen(&self, g: &Solid<'_>, rows: &crate::fluids::Fluids, cell: Block, mut cols: Option<&mut FxMap<Col, Column>>) -> Seen {
+        let c = World::col(cell);
+        let mut col = cols.as_deref_mut().map(|cols| cols.entry(c).or_insert_with(|| Column { h: self.column_height(cell), gen: None }));
+        let m = match &col {
+            // `block`, its column's height kept
+            Some(col) => if self.bodies[cell.body as usize].gas || !self.loaded(cell.body as usize) { AIR } else { self.edit(cell).unwrap_or_else(|| self.generated_under(cell, col.h)) },
+            None => self.block(cell),
+        };
+        // a burning open fire's flame (ADR 0251), at its furnace's top heat
+        if let Some(t) = self.flame_heat(cell, m) {
+            return Seen::Glow(t, FLAME_EPS);
+        }
+        // a burning cell's flame (fire that spreads, ADR 0286)
+        if let Some(t) = BLOCKS.get(m).map(|d| d.radiates).filter(|&t| t > 0.0) {
+            return Seen::Glow(t as f64, FLAME_EPS);
+        }
+        if BLOCKS.solid(m) {
+            return if BLOCKS.opaque(m) { Seen::Wall } else { Seen::Through };
+        }
+        // (any fluid in the cell: the bottom of it, so a cell part full counts; `kind_at`, its column's generated
+        // fluid kept)
+        let layer = cell.pos.z as f64 + 0.05;
+        let k = match col.as_deref_mut() {
+            Some(col) if !self.water.is_stored(c) => {
+                let (gen, other) = col.gen.get_or_insert_with(|| (g.generated(c), g.generated_other(c)));
+                crate::liquid::generated_kind(layer, *gen, other)
+            }
+            _ => self.water.kind_at(g, c, layer),
+        };
+        let Some(k) = k else { return Seen::Through };
+        let row = rows.get(k);
+        if !row.glows() {
+            return Seen::Through;
+        }
+        let heat = row.heat.as_ref();
+        let temp = heat.filter(|h| h.surface != 0.0).map_or_else(|| self.fluid_temp(cell, k, None), |h| h.surface as f64);
+        Seen::Glow(temp, heat.map_or(0.95, |h| h.emissivity as f64))
+    }
+
+    /// `march` with every cell worked out anew for each ray: the reference the kept cells are held to.
+    #[cfg(test)]
+    fn march_ref(&self, p: DVec3, r: &mut Rays, budget: u64) {
+        let g = self.ground();
+        let rows = crate::fluids::FLUIDS.now();
+        let start = r.probes;
+        while r.done < RAYS && (r.probes - start).saturating_add(RAY_CELLS) <= budget {
+            if let Some((t, eps)) = self.ray(&g, rows, p, ray_dir(r.done), &mut r.probes, None) {
+                r.eps += eps;
+                r.eps_t4 += eps * (t + 273.15).powi(4);
+            }
+            r.done += 1;
+        }
     }
 
     /// The air in cell b at layer z, C (`felt`'s air without the radiant heat).
@@ -333,12 +386,27 @@ impl World {
         b.pos.z < body.first_air(body.col_height(b.face, b.pos.x, b.pos.y)) - 1
     }
 
-    /// The temperature of the block in cell b, C (the look-at panel): in the ground the rock's (`Body::rest_heat`:
+    /// The heat of the flame on cell b holding block m, C, while it burns (`World::fires`): an open fire's furnace top
+    /// (ADR 0251), a cell of fire that spreads the fire block's (it keeps its block, ADR 0286); a closed furnace none.
+    fn flame_heat(&self, b: Block, m: u16) -> Option<f64> {
+        if self.fires.is_empty() || !self.fires.contains(&b) {
+            return None;
+        }
+        match crate::recipes::RECIPES.furnace(m) {
+            Some(f) => f.open.then_some(f.top as f64),
+            None => Some(BLOCKS.get(crate::fire::id()).map_or(800.0, |d| d.radiates as f64)),
+        }
+    }
+
+    /// The temperature of the block in cell b, C (the look-at panel): its flame's while it burns (`flame_heat`); in the ground the rock's (`Body::rest_heat`:
     /// the geotherm, a volcano's heat; `ground_heat`), over it the air's there; a fluid's frozen block (ice) at most
     /// its freeze point.
     pub fn block_temp(&self, b: Block, live: Option<f64>) -> f64 {
-        let t = if self.in_ground(b) { self.ground_heat(b) } else { self.air_in(b, b.pos.z as f64 + 0.5, live) };
         let m = self.block(b);
+        if let Some(t) = self.flame_heat(b, m) {
+            return t;
+        }
+        let t = if self.in_ground(b) { self.ground_heat(b) } else { self.air_in(b, b.pos.z as f64 + 0.5, live) };
         let freeze = crate::fluids::FLUIDS.now().rows.iter().filter_map(|r| r.freeze.as_ref()).find(|f| BLOCKS.id(&f.into) == m).map(|f| f.at as f64);
         freeze.map_or(t, |f| t.min(f))
     }
@@ -453,6 +521,34 @@ mod tests {
             eprintln!("a set of rays: {frames} frames, at most {most} cells a frame, {} in all, {} of 384 met lava", r.probes, r.eps / 0.95);
             assert!(most <= FRAME_PROBES && frames < 100, "{frames} frames, {most} a frame");
             assert_eq!(r, all);
+        }
+    }
+
+
+    /// The cells a march keeps for its rays give the reference's sets to the bit: on a live crater's lava shore (rays
+    /// that meet lava) and on open ground, whole and a frame's budget at a time.
+    #[test]
+    fn the_kept_cells_give_the_reference_rays() {
+        let w = volcano_world();
+        let b = &w.bodies[0];
+        let c = b.craters().iter().find(|c| c.lake.is_some()).expect("a lake").clone();
+        let ej = c.at.1 as i32;
+        let edge = c.lake_cols.iter().filter(|q| q.1 == ej).map(|q| q.0).max().unwrap() + 1;
+        let up = b.dir(c.face as usize, edge as f64 + 0.5, ej as f64 + 0.5);
+        let shore = b.centre + up * (b.layer_r(b.first_air(b.col_height(c.face, edge, ej)) as f64) + 1.6);
+        let open = b.centre + b.spawn * (b.height(b.spawn) + 1.6);
+        for p in [shore, open] {
+            for budget in [u64::MAX, FRAME_PROBES] {
+                let (mut kept, mut reference) = (Rays::default(), Rays::default());
+                while kept.done < RAYS {
+                    w.march(p, &mut kept, budget);
+                    w.march_ref(p, &mut reference, budget);
+                    assert_eq!(kept, reference);
+                }
+            }
+            let mut r = Rays::default();
+            w.march(p, &mut r, u64::MAX);
+            eprintln!("{} of 384 rays met a glow, {} cells looked at", r.eps.signum() as i32 * (r.eps / 0.95).round() as i32, r.probes);
         }
     }
 
@@ -576,6 +672,26 @@ mod tests {
         eprintln!("by a campfire: 2 m {cold2:.1} -> {warm2:.1} C, 10 m {cold10:.1} -> {warm10:.1} C; a whole felt {out:.0} us, {lit:.0} us with a fire burning");
         assert!(warm2 - cold2 > 5.0 && warm2 < 60.0, "two metres off: {cold2} -> {warm2}");
         assert!(warm10 - cold10 < 2.0, "ten off: {cold10} -> {warm10}");
+    }
+
+    /// bugs/2026-11-30_19-02-41: a burning log read the night air's 3 C on the look-at panel; a cell alight reads its
+    /// flame's heat, an open fire's its furnace's top, and out again the air's.
+    #[test]
+    fn a_burning_cell_reads_its_flames_heat() {
+        let mut w = lava_world();
+        let b = w.bodies[0].clone();
+        let (f, i, j) = b.locate(b.spawn);
+        let at = |m: &str, w: &mut World| { let c = Block { body: 0, face: f as u8, pos: IVec3::new(i as i32, j as i32, b.first_air(b.col_height(f as u8, i as i32, j as i32)) + 2) }; w.set_block(c, BLOCKS.id(m)); c };
+        let log = at("log", &mut w);
+        let cold = w.block_temp(log, Some(3.0));
+        w.fires.insert(log);
+        assert_eq!(w.block_temp(log, Some(3.0)), BLOCKS.get(crate::fire::id()).unwrap().radiates as f64, "was {cold}");
+        w.fires.clear();
+        let camp = at("campfire", &mut w);
+        w.fires.insert(camp);
+        assert_eq!(w.block_temp(camp, Some(3.0)), crate::recipes::RECIPES.furnace(BLOCKS.id("campfire")).unwrap().top as f64);
+        w.fires.clear();
+        assert_eq!(w.block_temp(camp, Some(3.0)), cold);
     }
 
     fn lava_world() -> World {

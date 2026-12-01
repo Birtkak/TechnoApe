@@ -97,7 +97,7 @@ Plan: `docs/plans/roadmap.md`. Prototype results: `prototypes/*/README.md`.
   `run=stand|fly|orbit|edit|sim|fx|impact` (`fx` keeps `fx_n=` particles alive, ADR 0031; `impact` films F10's meteorite, ADR 0230), `quick=1` (quarter length, a smoke check in seconds), `planet=6144|12288|768`
   (columns per face edge: the standard 4 km planet, the huge 8 km one, a small one; ADR 0021), `seed=`, `out=file.jsonl`, `connect=host[:7777]` to join a running server
   (`technoape-server listen=0.0.0.0:7777 planet= seed=` prints a JSON line every 5 s).
-- A new world's planet is baked (ADR 0043, 0060: about 49 s for the 4 km planet and 169 s for the 8 km one on the `play` build, 2026-11-25, once per seed and planet; kept in
+- A new world's planet is baked (ADR 0043, 0060: about 49 s for the 4 km planet (2026-11-25) and 267 s for the 8 km one (2026-12-01, ADR 0320) on the `play` build, once per seed and planet; kept in
   `saves/bakes/`); `World::new` is the old noise land (tests, saves from before the bake), `World::baked` the map.
 - Saves (ADR 0016): `run=play` keeps `saves/seed-<seed>-planet-<n>.sav`, the server `saves/server.sav`; both
   carry on from it. `save=file` names another, `save=0` keeps none.
@@ -153,7 +153,7 @@ Plan: `docs/plans/roadmap.md`. Prototype results: `prototypes/*/README.md`.
   mineral's bodies, blocks, ingots against `ore-budget.md`, nearest distance and depth, and `made_hash`; Luna's the same under `luna` (her provinces, baked tubes, caves, minerals).
 - **The home server** (ADR 0130): `bash tools/deploy.sh [all|server|client]` builds the committed source in Docker
   on the box and restarts the container (`docker stop` saves first: `stop` on the server's stdin), and builds the friends'
-  client (`target/friends`, any AVX2 CPU) into a zip whose `Join Tower.bat` updates itself from the page; the page
+  client (`target/friends`, any AVX2 CPU) into a zip; a double-clicked friends' build updates itself from the page before play (ADR 0297); the page
   `http://100.124.84.125:7780` (Tailscale) shows the server's output and the download. `python -I deploy/web_test.py`.
 - Viewpoints: `bash tools/views.sh` renders `tests/views/views.txt` and compares by number (cracks, pixels);
   after a deliberate visual change, look at `out/views/*.png`, then `bash tools/views.sh accept`.

@@ -70,8 +70,12 @@ fn guide(hp: vec2i) -> vec2i {
 
 // how much a guide at q with G-buffer gq counts for the point p0 with normal n0 at distance d0
 fn edge_w(n0: vec3f, p0: vec3f, d0: f32, q: vec2i, gq: vec4f) -> f32 {
-    let wn = pow(max(dot(n0, gq.xyz), 0.0), 32.0);
-    let plane = abs(dot(n0, point_at(q, gq.w) - p0));
+    return edge_wp(n0, p0, d0, gq.xyz, point_at(q, gq.w));
+}
+// the same with the guide's normal nq and point pq already known
+fn edge_wp(n0: vec3f, p0: vec3f, d0: f32, nq: vec3f, pq: vec3f) -> f32 {
+    let wn = pow(max(dot(n0, nq), 0.0), 32.0);
+    let plane = abs(dot(n0, pq - p0));
     return wn * exp(-plane / (0.03 + 0.004 * d0));
 }
 
@@ -165,10 +169,17 @@ fn atrous(@builtin(global_invocation_id) id: vec3u) {
 // 0098), from a point jittered per pixel. `a_near` gets the share hidden by the clouds nearer than `near` metres
 // alone: the half-resolution pass keeps it for the pixels of its 2x2 that are nearer than the farthest (draft
 // "Clouds at half resolution")
+// Henyey-Greenstein's phase for cos of the angle to the light c, its 4 pi times (1 where scattering is even)
+fn cl_hg(c: f32, g: f32) -> f32 {
+    let k = 1.0 + g * g - 2.0 * g * c;
+    return (1.0 - g * g) / (k * sqrt(k));
+}
+
 fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32>) -> vec4f {
     *a_near = 0.0;
     let sea = u.ctr.w;
     let steps = u.sun_col.w;
+    let vol = steps >= CL_VOL_STEPS;
     if (sea <= 0.0 || steps <= 0.0 || u.cloud.w <= 0.0) { return vec4f(0.0); }
     let m = mat3x3f(u.rot0.xyz, u.rot1.xyz, u.rot2.xyz);
     let o = (-u.ctr.xyz) * m;
@@ -223,7 +234,8 @@ fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32
             let t = s.x + (i + jit) * dt;
             if (an < 0.0 && t > near) { an = 1.0 - tr; }
             let q = o + d * t;
-            let cs = cl_sample(q, sea, wind, u.cloud);
+            var cs: ClS;
+            if (vol) { cs = cl_vol(q, sea, u.cloud); } else { cs = cl_sample(q, sea, wind, u.cloud); }
             if (cs.d <= 0.0) { continue; }
             if (first < 0.0) { first = t; }
             let r = length(q);
@@ -233,9 +245,24 @@ fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32
             // (by the sun's height where the cloud is: from orbit the night side's clouds are dark)
             let mu = dot(up, sd);
             let dayk = smoothstep(-0.2, 0.15, mu);
-            let sun = u.sun_col.rgb * u.sun.w * clamp(mu * 1.5 + 0.6, 0.0, 1.0) * dayk * (0.45 + 0.55 * hf);
+            var sun = u.sun_col.rgb * u.sun.w * clamp(mu * 1.5 + 0.6, 0.0, 1.0) * dayk * (0.45 + 0.55 * hf);
+            var amb = u.sky_amb.rgb * (0.06 + 0.94 * dayk) * (0.55 + 0.45 * hf);
+            if (vol) {
+                // the sun's light through the cloud itself (three samples towards it, 4 to 34 m), scattered
+                // forward (a silver edge looking sunwards) and kept from going black deep inside (a share of
+                // light scattered many times); the sky's light falls off into the base
+                var od = 0.0;
+                if (dayk > 0.0) {
+                    od = cl_vol(q + sd * 4.0, sea, u.cloud).d * 6.0 + cl_vol(q + sd * 12.0, sea, u.cloud).d * 10.0
+                        + cl_vol(q + sd * 26.0, sea, u.cloud).d * 16.0;
+                }
+                let tl = max(exp(-CL_K * od), 0.3 * exp(-CL_K * 0.25 * od));
+                let cg = dot(d, sd);
+                let ph = 0.75 * cl_hg(cg, 0.55) + 0.25 * cl_hg(cg, -0.25);
+                sun = u.sun_col.rgb * u.sun.w * dayk * tl * ph * 2.4;
+                amb = u.sky_amb.rgb * (0.06 + 0.94 * dayk) * (0.35 + 0.65 * smoothstep(0.0, 0.8, hf));
+            }
             let albedo = mix(0.95, 0.32, smoothstep(0.15, 0.75, cs.rain));
-            let amb = u.sky_amb.rgb * (0.06 + 0.94 * dayk) * (0.55 + 0.45 * hf);
             let lit = albedo * (sun + amb + vec3f(0.9, 0.92, 1.0) * u.sky_amb.w);
             let a = 1.0 - exp(-CL_K * dt * min(cs.d, 1.0));
             col += tr * a * lit;
@@ -256,28 +283,60 @@ fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32
 // dither into a gradient without blurring the paint (bug 2026-11-13_14-24-14). Since ADR 0108 the direct light
 // has no dither (a texel's light is flat, shader.wgsl `sun_seen`, `lamp_seen`): this only softens a texel step's
 // edge by a pixel. Kept until stills show it can go.
-fn direct_smooth(px: vec2i, gb: vec4f) -> vec3f {
+// (the 3x3's neighbours come from `cs_composite`'s tile: per texel its normal and whether it counts (w), its point
+// and its light, direct over albedo; loaded once a workgroup instead of 27 loads a pixel)
+fn direct_smooth(px: vec2i, t: vec2i, gb: vec4f) -> vec3f {
     let d0 = textureLoad(direct_t, px, 0).rgb;
     // (a pixel that glows or mirrors, its albedo near 0, keeps its own: its light over its albedo means nothing)
     let a0 = textureLoad(albedo_t, px, 0).rgb;
     if (gb.w <= 0.0 || max(a0.r, max(a0.g, a0.b)) < 0.05) { return d0; }
     let p0 = point_at(px, gb.w);
-    let size = vec2i(textureDimensions(gbuf));
     var k = array<f32, 3>(0.25, 0.5, 0.25);
     var sum = vec3f(0.0);
     var ws = 0.0;
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
-            let q = clamp(px + vec2i(x, y), vec2i(0), size - 1);
-            let gq = gload(gbuf, q);
-            let aq = textureLoad(albedo_t, q, 0).rgb;
-            if (gq.w <= 0.0 || max(aq.r, max(aq.g, aq.b)) < 0.05) { continue; }
-            let w = k[x + 1] * k[y + 1] * edge_w(gb.xyz, p0, gb.w, q, gq);
-            sum += textureLoad(direct_t, q, 0).rgb / max(aq, vec3f(0.02)) * w;
+            let i = (t.y + y) * TILE_W + t.x + x;
+            let nq = tile_n[i];
+            if (nq.w == 0.0) { continue; }
+            let w = k[x + 1] * k[y + 1] * edge_wp(gb.xyz, p0, gb.w, nq.xyz, tile_p[i].xyz);
+            sum += tile_l[i].rgb * w;
             ws += w;
         }
     }
     return select(d0, sum / ws * a0, ws > 1e-4);
+}
+
+// the composite as a compute pass (16x16 pixels a workgroup and a pixel's apron round them in `tile_*`), into
+// `comp_out`, which `fs_composite` puts on the screen under the water and the overlays
+const TILE_W: i32 = 18;
+// (3 x 324 x 16 = 15552 bytes of the 16384 wgpu gives a workgroup by default: no room for a fourth tile)
+var<workgroup> tile_n: array<vec4f, 324>;
+var<workgroup> tile_p: array<vec4f, 324>;
+var<workgroup> tile_l: array<vec4f, 324>;
+@group(1) @binding(3) var comp_out: texture_storage_2d<rgba16float, write>;
+@group(1) @binding(4) var comp_in: texture_2d<f32>;
+
+@compute @workgroup_size(16, 16)
+fn cs_composite(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: u32) {
+    let size = vec2i(textureDimensions(gbuf));
+    let base = vec2i(wg.xy) * 16 - 1;
+    for (var i = i32(li); i < TILE_W * TILE_W; i += 256) {
+        let q = clamp(base + vec2i(i % TILE_W, i / TILE_W), vec2i(0), size - 1);
+        let gq = gload(gbuf, q);
+        let aq = textureLoad(albedo_t, q, 0).rgb;
+        let ok = gq.w > 0.0 && max(aq.r, max(aq.g, aq.b)) >= 0.05;
+        tile_n[i] = vec4f(gq.xyz, select(0.0, 1.0, ok));
+        if (ok) {
+            tile_p[i] = vec4f(point_at(q, gq.w), 0.0);
+            tile_l[i] = vec4f(textureLoad(direct_t, q, 0).rgb / max(aq, vec3f(0.02)), 0.0);
+        }
+    }
+    workgroupBarrier();
+    let t = vec2i(i32(li % 16u), i32(li / 16u)) + 1;
+    let px = base + t;
+    if (any(px >= size)) { return; }
+    textureStore(comp_out, px, composite(px, t));
 }
 
 @vertex
@@ -288,9 +347,12 @@ fn vs_composite(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
 
 @fragment
 fn fs_composite(@builtin(position) pos: vec4f) -> @location(0) vec4f {
-    let px = vec2i(pos.xy);
+    return textureLoad(comp_in, vec2i(pos.xy), 0);
+}
+
+fn composite(px: vec2i, tp: vec2i) -> vec4f {
     let gb = gload(gbuf, px);
-    var c = direct_smooth(px, gb);
+    var c = direct_smooth(px, tp, gb);
     if (gb.w > 0.0 && u.cfg.w == 1u) {
         c += textureLoad(albedo_t, px, 0).rgb * u.tune.rgb;
     } else if (gb.w > 0.0) {

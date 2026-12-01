@@ -68,25 +68,27 @@ what comes out, and the condition it holds now (ADR 0137).
   - **reachability:** starting from what the world gives (the bake's blocks and plants), every item of
     tier N is reachable using only processes of tier N or lower;
   - no loop of recipes returns more than it took;
-  - the cost of every machine and megaproject per tier, summed, stays near `ore-budget.md`'s demand row.
+  - the cost of every machine per age, summed, stays near `ore-budget.md`'s demand row (its amounts are
+    stale since ADR 0301 and are redone from the recipes).
 
 ## The Steam Age, step by step (*proposal*; the first content to build)
 
 | When | The ape | Needs from the world | Process |
 |---|---|---|---|
-| 0-10 min | drinks, eats what grows, picks up sticks, flint, loose stones, cuts plant fibre; makes a hand axe (flint over a loose stone) and a knife in the grid, ADR 0288 | fresh water, plants, a stream bed | the 2 x 2 grid |
+| 0-10 min | eats what grows, picks up sticks, flint, loose stones, cuts plant fibre; makes a hand axe (flint over a loose stone) and a knife in the grid, ADR 0288 | plants, a stream bed | the 2 x 2 grid |
 | 10-20 min | lights a fire before night; digs clay and builds the crucible | tinder, dry wood, a floodplain's clay | fire |
 | 20-30 min | pans copper nuggets, melts them in the crucible, casts a pick and an axe | the stream's gravel | wash, melt, cast |
 | to hour 2 | walks to tin, burns charcoal, makes bronze; a hand crank lifts water and turns a millstone | the tin vein a walk away, wood | melt (two metals), mill |
 | hours 2-6 | boiler, steam engine, wooden then bronze cogs; crusher, saw, bellows on one shaft; farm and oven | wood, water, bronze | the shaft machines |
-| hours 6-10 | the bloomery, iron and lodestone; the steam generator | bog iron | the age ends at LV |
+| hours 6-10 | the bloomery, iron and lodestone; the steam generator | bog iron | the age ends at the first electricity |
 
 **Plant fibre** (the developer, 2026-11-14; ADR 0147): cut by hand from the small plants (grass, ferns,
 reeds; how many from which is `gives` in `data/clutter.toml`). It is for **cord** and for **hafting tools**: a
 head bound to its handle. The flint tools are hafted with it (ADR 0213); cord has no recipe yet.
 
-The megaproject at its end is a measurement (`progression.md`): **POWER!** is ingots out of a line over a
-day with no ape's input counted.
+The hours in this table were written for a Steam Age of 7 to 10 hours; it is now about 4 (ADR 0301), found
+by the bot playthrough. The age has no megaproject (ADR 0301); its goal is the roadmap's: a line that turns
+ore into ingots with no ape touching it.
 
 ## Machines as data
 - A machine is a block entity (`world-data.md`) with a window, slots, ports onto networks (`networks.md`)
@@ -95,7 +97,7 @@ day with no ape's input counted.
 - A new machine that runs an existing process is a data row and a model. Only a new **process kind**
   needs code.
 - The three furnaces are single blocks. The blast furnace later gets a multi-block version (a built stack,
-  judged by a rule over its blocks, like a megaproject in small) that is hotter and makes more at a time.
+  judged by a rule over its blocks) that is hotter and makes more at a time.
 
 ## What this needs from the engine, in order
 1. Items and inventories beyond blocks: designed in `items.md`. What the ape has learned: `journal.md`.

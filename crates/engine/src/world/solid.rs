@@ -69,7 +69,7 @@ impl<'a> Solid<'a> {
                 let ap = crate::bake::air::Params::default();
                 let clim = match b.climate_at(face, fi, fj) {
                     Some((theta, swing, _)) => Some(((theta - ap.cool(over.max(0.0) as f32)) as f64, swing as f64)),
-                    None => b.biome_at(face, fi, fj, d).map(|bio| crate::sky::BIOME_CLIMATE[bio as usize]),
+                    None => b.biome_at(face, fi, fj, d).map(crate::sky::biome_climate),
                 };
                 match clim {
                     Some((mean, swing)) => {
@@ -142,8 +142,21 @@ impl Ground for Solid<'_> {
         out
     }
     fn generated(&self, c: Col) -> (i64, i64) {
-        let Some((top, _, _)) = self.water(c) else { return (0, 0) };
-        (self.gen_floor(c) as i64 * U, (top * U as f64) as i64)
+        self.at_tide(c, self.still(c))
+    }
+    fn still(&self, c: Col) -> crate::liquid::Still {
+        let b = &self.bodies[c.body() as usize];
+        crate::liquid::Still { lo: self.gen_floor(c) as i64 * U, land: b.land_water(c.face(), c.i(), c.j()).map(|w| w.0) }
+    }
+    fn at_tide(&self, c: Col, s: crate::liquid::Still) -> (i64, i64) {
+        let tide = if c.body() == 0 { self.tide.as_ref().map(|t| &t.1) } else { None };
+        let sea = self.bodies[c.body() as usize].sea_tide(c.face(), c.i(), c.j(), tide);
+        // (as `Body::water_tide`: the sea's where it stands at or over the river's or lake's top)
+        let top = match s.land {
+            Some(t) if !sea.is_some_and(|s| s >= t) => Some(t),
+            _ => sea,
+        };
+        top.map_or((0, 0), |t| (s.lo, (t * U as f64) as i64))
     }
     fn generated_other(&self, c: Col) -> Vec<(i64, i64, i64, u8)> {
         let b = &self.bodies[c.body() as usize];
@@ -174,6 +187,9 @@ impl Ground for Solid<'_> {
     }
     fn heat(&self, c: Col, z: f64) -> f32 {
         self.bodies[c.body() as usize].rest_heat(c.face(), c.i(), c.j(), z)
+    }
+    fn heats(&self, c: Col, zs: [f64; 2]) -> [f32; 2] {
+        self.bodies[c.body() as usize].rest_heats(c.face(), c.i(), c.j(), zs)
     }
     fn heat_of(&self, c: Col, z: f64, kind: u8) -> f32 {
         let b = &self.bodies[c.body() as usize];
@@ -242,12 +258,17 @@ impl Ground for Solid<'_> {
         self.bodies[0].gen >= crate::world::WATER_CYCLE && self.bodies[0].baked.is_some()
     }
     fn coarse(&self, c: Col) -> u32 {
+        self.coarse_of(c, self.generated(c))
+    }
+    fn coarse_of(&self, c: Col, (lo, hi): (i64, i64)) -> u32 {
         // Terra's map's water at the column's middle (Luna has no rivers): its river cell, else its lake
         let b = &self.bodies[c.body() as usize];
         let Some(bk) = b.baked.as_ref().filter(|_| c.body() == 0) else { return crate::liquid::SEA };
         // the sea where it stands over a river's or a lake's top at its tide: `water` gives the sea's (SEA, no river)
         // (a river with flow always has its river part, so a reach id of NONE, SEA's value, is not mistaken for it)
-        if let Some((_, crate::liquid::SEA, None)) = self.water(c) {
+        // and a column generation leaves dry is no store's (bugs/2026-11-29_15-12-19: a hole dug beside the sea in a river's
+        // map cell took the river's store, its water poured into that one hole)
+        if lo >= hi || matches!(self.water(c), None | Some((_, crate::liquid::SEA, None))) {
             return crate::liquid::SEA;
         }
         let (ci, cj) = (c.i() as f64 + 0.5, c.j() as f64 + 0.5);

@@ -37,6 +37,11 @@ fn found(s: &Server, item: u16) -> u32 {
 /// The world's clock set to the middle of the season the cell has as `q` (0 spring .. 3 winter), and the crops
 /// looked at `looks` times, the clock moving on a look's seconds each.
 fn looks(s: &mut Server, b: Block, q: u8, looks: u32) {
+    looks_warped(s, b, q, looks, 1.0)
+}
+
+/// `looks` with the world's clock running `warp` times as fast as the looks (a time warp).
+fn looks_warped(s: &mut Server, b: Block, q: u8, looks: u32, warp: f64) {
     let year = s.world.sky.year;
     let every = (farm::EVERY_S * TICK_HZ) as u64;
     let body = &s.world.bodies[b.body as usize];
@@ -49,12 +54,14 @@ fn looks(s: &mut Server, b: Block, q: u8, looks: u32) {
     } else {
         s.tick0 = s.tick0.wrapping_add(every - now % every);
     }
-    for _ in 0..looks {
+    // (then the clock moved as the server moves it, the server's `warp` ticks a tick, the crops asked each tick)
+    let step = s.warp.max(1);
+    for _ in 0..looks as u64 * every * warp as u64 / step {
         s.world.time = s.tick0.wrapping_add(s.tick) as f64 / TICK_HZ;
         let mut changed = Vec::new();
         s.grow(&mut changed);
         s.note_crops(&changed);
-        s.tick0 += every;
+        s.tick0 += step;
     }
 }
 
@@ -106,6 +113,52 @@ fn planting_a_potato_on_farmland_uses_it() {
     assert_eq!(items::count(&s.clients[0].slots, potato), 2, "the cell over it is taken: nothing used");
     assert!(s.crops.contains(&key(up(cell))), "on the list the growth looks at");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
+/// Under a time warp a crop grows by the world's time, not the looks' (bugs/2026-11-29_15-23-40: no growth at
+/// 10,000x): at 50x a potato planted in spring is ripe after 20 looks, 10,000 s of its season, where it takes about
+/// 2,700 s.
+#[test]
+fn a_crop_grows_by_the_worlds_time_under_a_time_warp() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let cell = over_grass(&mut s, l);
+    use_on(&mut s, l, "flint hoe", cell);
+    use_on(&mut s, l, "potato", cell);
+    let stages = ITEMS.named("potato").map(|p| ITEMS.get(p).unwrap().crop.as_ref().unwrap().stages.clone()).unwrap();
+    assert_eq!(s.world.block(up(cell)), stages[0]);
+    s.warp = 50;
+    looks_warped(&mut s, up(cell), 0, 20, 50.0);
+    assert_eq!(s.world.block(up(cell)), *stages.last().unwrap(), "ripe after 10,000 s of spring");
+}
+
+/// A sleep's warp is no multiple of a look's ticks (8 hours over 5 s is 120x): a crop grows by the world's time
+/// through it, a look for each look's seconds the clock passes, not now and then a warp's worth (the review of
+/// sleeping as a time warp: most sleeps grew nothing, the rest 40 times too much).
+#[test]
+fn a_crop_grows_by_the_worlds_time_under_a_warp_that_is_no_multiple_of_a_look() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let cell = over_grass(&mut s, l);
+    use_on(&mut s, l, "flint hoe", cell);
+    use_on(&mut s, l, "potato", cell);
+    let at = up(cell);
+    let stages = ITEMS.named("potato").map(|p| ITEMS.get(p).unwrap().crop.as_ref().unwrap().stages.clone()).unwrap();
+    looks(&mut s, at, 0, 1);
+    s.warp = 120;
+    let step = |s: &mut Server, n: u32| {
+        for _ in 0..n {
+            s.tick0 += 120;
+            s.world.time = s.tick0.wrapping_add(s.tick) as f64 / TICK_HZ;
+            let mut changed = Vec::new();
+            s.grow(&mut changed);
+            s.note_crops(&changed);
+        }
+    };
+    step(&mut s, 50);
+    assert_ne!(s.world.block(at), *stages.last().unwrap(), "300 s of spring: not yet ripe (about 2,700 s)");
+    step(&mut s, 1650);
+    assert_eq!(s.world.block(at), *stages.last().unwrap(), "ripe after 10,000 s of spring");
 }
 
 /// A potato planted grows a stage at a time to ripe in its season (spring) in about a day and a half, waits in

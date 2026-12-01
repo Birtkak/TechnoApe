@@ -106,6 +106,18 @@ kinds; the client draws the fireball on its line each frame (`meteor fireball`, 
 Not yet: melt and vapour (ADR 0226's next step; a plant cell in the bowl is blown away uncounted), harm to players,
 bonds. A pending meteorite is not saved.
 
+### A meteorite's heat melts ground into its floor; what stands in its blast dies [0319, 2026-11-30]
+The developer's reports (bugs/2026-11-30_19-04-25 "crater should be hot", 19-28-58 "deer survived meteor").
+`engine::impact::melt`: 0.3 of the impactor's kinetic energy is left as heat in the ground (O'Keefe and Ahrens: a
+third to a half), melting what that warms from 15 C to lava's pour heat and through its latent heat (lava's row of
+`data/fluids.toml`, 2600 kg/m3): at least 1 m3, poured as counted lava (`World::splash`) in the floor over the hit,
+after the column learns its new floor. The playtest default (1.9 m at 1 km/s) melts about 1 m3, which runs thin and is
+gone in half a second; a real meteorite arrives at 11 km/s or more (12 km/s at 1 m: 19 m3, a pool of some 20 cells that
+glows and heats the air over it, ADR 0257). Every creature within `impact::LETHAL` (2) crater radii of the strike is
+killed by it, its meat and hide laid where it was, as a kill by hand.
+Open: whether the playtest default becomes a real speed (the developer's taste: it was slow to be watched); harm to
+players.
+
 ## Lava bombs
 
 ### An eruption throws lava bombs as bodies that cool to scoria [0243, 2026-11-26]
@@ -154,6 +166,48 @@ block per fuel (the fuel kept beside it is enough); scanning for flammable block
 stepped). Not yet: lightning that strikes the ground (the client's is a picture only), a lava bomb that lands hot
 lighting what it hits (its splash is lava, which does), smoke as a gas, charred blocks.
 
+### No fire without oxygen [ADR 0311, 2026-11-30]
+bugs/2026-11-29_15-25-59 (a fire lit where there is no air). A fire breathes the near gas (ADR 0254), not a rule of
+its own: a burning cell draws on the air of its own cell and the six beside it, and burns while the most oxygen in
+them is at least 14 % by moles (`fire::MIN_O2`, wood's limiting oxygen; Terra's air holds 21 %, Mars's 0.2 %, Luna
+none). Under it a fire goes out as water puts it out (its fuel left, damp 10 s), a cell does not catch, lava and a
+campfire light nothing, and the bow drill lights nothing (its tinder kept). Each second a burning cell takes the
+oxygen its heat burns out of its open cells beside it, by Thornton's rule (13.1 MJ a kg of oxygen whatever burns) at
+0.5 MW a cell (`fire::HRR`: its flaming faces', not its whole mass over the game's minute-long burn), so a stone
+pocket's air is breathed down and its fire goes out within seconds, while in the open the air at rest flows back in.
+Leaves and plants let the air through (solid but not opaque: read as the air at rest), so a crown's fire is not
+choked; another fire is not air. Spread in the open is unchanged. Not yet: the oxygen turned into CO2, smoke and heat
+in the near gas (docs/design/reactive-world.md, stage 3); a porous cell's own store (a room packed with leaves never
+runs out); a flue's draught (a 1 m shaft over a fire chokes it, the near gas has no buoyant flow).
+
+### A fire is flames on the block that burns [ADR 0312, 2026-11-30]
+bugs/2026-11-29_15-09-43 and 15-09-54, the developer: "make fire more real instead of being a weird leaf looking
+block", "an entity that sits on top of the block and around". A burning cell keeps its block: a log alight is a log,
+its flames on it. What burns lives only in the server's `fire::Fires` (the fuel and till when) and in
+`World::fires` beside the furnaces' fires; what catches and goes out is told as a furnace's fire is
+(`ToClient::Fires`, and the list to a joining player), so the wire and the save have nothing new. Burnt out the cell
+is its ash or air (the one edit); put out by water, rain or want of air it is simply out, the block untouched; dug or
+built over it stops. A client glows a burning cell with the fire block's light while it burns and plays the effect
+group `burning` on the cell itself: flames off its faces (`start = "faces"`) and over its top, embers and smoke, on
+the 16 burning cells nearest the camera (the rest glow). The felt temperature's rays see a burning cell's flame at
+the fire's 800 C, the near gas is warmed over it (ADR 0303), feet on it burn. The `fire` block stays for a fire placed
+by hand (creative) and a save's fires from before, which burn 30 s to air as before. Not saved: a save loaded holds
+its fires out, their fuel left (a fire block of a save from before burns on). Alternatives rejected: a burning flag
+in the edits (new wire and save fields), a model per burning block (a model is a block's own look, not laid over
+another's). The air the near gas warms over a fire, lava or a furnace (ADR 0303) is now the server's own
+`World::warm_air` too, so every server reader of the air takes it, not only the felt temperature: a crop beside a
+campfire grows or dies by that warm air (the review, 2026-11-30: said here on purpose, one physics).
+
+### The campfire is walked into and burns the feet in it [0318, 2026-11-30]
+The developer's call (bugs/2026-11-30_19-47-34): the campfire is not solid (collision is whole cells, and a fire a
+few hands high is not stood on); it is aimed at, used and dug as before. A lit open fire burns the feet in or on it as
+a cell of spreading fire does (a point every 0.3 s, `vitals::FIRE_BURN`); a closed furnace does not. A block not
+solid may name a tool and a window when it has a hardness, and digs in its time (an open door: hardness 2, axe, as
+the shut one). Its light: the campfire state's strength 2.0 (was 0.9). A cell alight reads its flame's heat on the
+look-at panel (800 C, an open fire its furnace's top), not the air's (bugs/2026-11-30_19-02-41, 19-44-53).
+Water in an open fire's cell puts it out, its embers cold (`Furnace::douse`), so it needs a spark again.
+
 ## No longer holds
 
-(Nothing yet.)
+- ADR 0286's "a burning cell is the new block `fire`" (and its client effect on the floor of the cell over it): a
+  burning cell keeps its block, above.

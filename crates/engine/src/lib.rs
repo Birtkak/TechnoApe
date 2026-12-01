@@ -5,6 +5,7 @@ pub mod blocks;
 pub mod bodies;
 pub mod caves;
 pub mod clutter;
+pub mod crash;
 pub mod crack;
 pub mod ore;
 pub mod creatures;

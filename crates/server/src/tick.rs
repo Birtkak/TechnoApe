@@ -1,22 +1,46 @@
 //! Server: one tick of the world, and a player's health and hunger after its physics step.
 use super::*;
 
+/// The most bytes of charts a player's message may hold (`ToServer::Charts`): every body's seen mask is some 150 kB.
+const CHARTS_MAX: usize = 1 << 20;
+
 impl Server {
     pub fn tick(&mut self) {
         let mut lap = Lap::new();
         if self.live_data && self.tick % TICK_HZ as u64 == 0 {
             self.watch_defs();
         }
+        // a sleep's warp lands on its hour, then the warp before it is back
+        // (a tick moves the clock `warp` ticks; a `/time set` or a load past the end wakes at once)
+        if let Some((end, h, back)) = self.sleeping {
+            let left = end.saturating_sub(self.tick0.wrapping_add(self.tick));
+            // (bugs/2026-11-30_18-47-46) nobody left on a bed: woken, the warp ends early
+            let lying = self.clients.iter().any(|c| c.seat.is_some_and(|s| BLOCKS.get(self.world.block(self.world.block_at(s.0))).is_some_and(|d| d.lie)));
+            if !lying {
+                (self.sleeping, self.warp) = (None, back);
+                self.say("woke up".to_string());
+            } else if left == 0 {
+                (self.sleeping, self.warp) = (None, back);
+                self.say(format!("slept {h} hours"));
+            } else {
+                self.warp = self.warp.min(left);
+            }
+        }
         // the sky's clock: the world's age, which a save carries on (ADR 0022)
         self.tick0 = self.tick0.wrapping_add(self.warp - 1);
         self.world.time = self.tick0.wrapping_add(self.tick) as f64 / TICK_HZ;
+        let mut landed = Vec::new();
         if let Some(w) = &mut self.weather {
+            if self.air_ready {
+                w.landing = engine::weather::Land::Ready;
+            }
             // the air's runoff into the rivers (W5, ADR 0059), already out of the air's sea term
             // (and what the live snow owes the air settled, ADR 0189)
             // (in the water cycle, ADR 0236 stage 3, the trade with the coarse land at each landing instead)
             for (reach, units) in w.tick_world(self.tick, &mut self.world) {
                 self.world.water.rain(reach, units);
             }
+            landed = std::mem::take(&mut w.landed);
             self.send_sky();
         }
         lap.mark("weather");
@@ -45,10 +69,17 @@ impl Server {
             if self.world.lazy.iter().any(Option::is_some) {
                 self.log(Ev::Lazy);
             }
+            if self.air_ready {
+                self.log(Ev::AirReady);
+            }
             // (only a server that gives no one admin by default: a recording without it is all admins)
             if !self.admin_all {
                 self.log_roles();
             }
+        }
+        // (after the head: a loaded save's job due at once lands at tick 0)
+        for tick in landed {
+            self.log(Ev::Air { tick });
         }
         // the player list changed this tick (a join, a name, a leave): it is sent only then
         lap.mark("bodies_in");
@@ -90,6 +121,9 @@ impl Server {
             if !fires.is_empty() {
                 link.send(ToClient::Fires(fires));
             }
+            if !self.pots.is_empty() {
+                link.send(ToClient::Pots(self.pots.iter().map(|k| (unkey(*k), true)).collect()));
+            }
             if !self.heats.is_empty() {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
             }
@@ -100,7 +134,7 @@ impl Server {
             let spawn = self.spawn();
             self.clients.push(Client {
                 link,
-                player: Player { id, name: String::new(), pos: spawn.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0, hand: 0 },
+                player: Player { id, name: String::new(), pos: spawn.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0, hand: 0, wear: [0; 4], off: 0 },
                 phys: phys::Player::at(spawn, DVec3::X),
                 input: None,
                 queue: VecDeque::new(),
@@ -109,6 +143,7 @@ impl Server {
                 creative: false,
                 spectator: false,
                 entered: DVec3::ZERO,
+                watch: None,
                 slots: items::ape(),
                 water: 0,
                 tiles: FxMap::default(),
@@ -118,26 +153,25 @@ impl Server {
                 inv_dirty: true,
                 vitals: Vitals::default(),
                 breath: vitals::Breath::default(),
+                core: vitals::Core::default(),
+                felt: None,
                 burn: 0,
                 marks: save::Marks::default(),
                 sent_marks: (None, None),
                 was: DVec3::ZERO,
                 sent: None,
-                drink: None,
-                sip: 0.0,
                 laid: Vec::new(),
                 body_dig: None,
                 hold: edit::Hold::default(),
                 animals: FxMap::default(),
                 hand: 0,
-                sent_hand: AIR,
+                sent_hand: (AIR, [0; 4], 0),
                 seat: None,
                 sent_seat: None,
                 prospected: None,
                 hit_at: None,
                 journal: engine::journal::JOURNAL.fresh(),
                 told: None,
-                kept: Vec::new(),
                 bench: None,
                 furnace: None,
                 sent_furnace: None,
@@ -230,7 +264,6 @@ impl Server {
                             let p = if phys::blocked(&self.world, p) { phys::open_ground(&self.world, p).unwrap_or(p) } else { p };
                             c.phys = phys::Player::at(p, phys::tangent(DVec3::from_array(sv.fwd.map(f64::from)), phys::up(&self.world, p), DVec3::X));
                             (c.player.pos, c.player.fwd, c.creative, c.inv_dirty, c.water, c.vitals, c.slots, c.marks) = (p.to_array(), sv.fwd, sv.creative, true, sv.water, sv.vitals, sv.slots, sv.marks);
-                            (c.journal, c.kept) = engine::journal::JOURNAL.load(&sv.journal);
                         }
                         let feet = self.clients[i].phys.pos;
                         self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), before, (0, 0));
@@ -243,6 +276,10 @@ impl Server {
                             self.worn.insert(name.clone(), first);
                         }
                         self.looks_due = true;
+                        // what it charted before (bugs/2026-11-30_20-01-19)
+                        if let Some(b) = self.charts.get(&self.clients[i].player.name) {
+                            self.clients[i].link.send(ToClient::Charts(b.clone()));
+                        }
                         // no admin plays survival (lane C, roles)
                         self.demote(i);
                         let line = format!("{} joined", self.clients[i].player.name);
@@ -286,7 +323,7 @@ impl Server {
                     }
                     // (creative too: it would change the mode it leaves to. Kept: Move, for F10 and a teleport; Hand, the
                     // hotbar slot only)
-                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Craft { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Drink(_) | ToServer::Eat | ToServer::Hit(_) | ToServer::Creative(_)) if self.clients[i].spectator => {}
+                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Craft { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Creative(_)) if self.clients[i].spectator => {}
                     Recv::Msg(ToServer::Edit { seq, shape, material }) => {
                         // the steps the client took before this edit came before it: they are taken first, so the
                         // edit falls between the same two steps here as in its prediction (ADR 0015, 0019). Taken
@@ -296,7 +333,7 @@ impl Server {
                         let (c, warp) = (&mut self.clients[i], self.warp);
                         if c.input.is_none() && !c.queue.is_empty() {
                             let dead = c.vitals.dead.is_some();
-                            while c.credit > -EDIT_FLOOR && queued_step(c, &mut self.world, warp, dead, &mut deaths, &mut self.removed) {
+                            while c.credit > -EDIT_FLOOR && queued_step(c, &mut self.world, warp, dead, &mut deaths) {
                                 c.credit -= 1;
                             }
                             c.player.pos = c.phys.pos.to_array();
@@ -356,11 +393,11 @@ impl Server {
                             let p = home.map_or_else(|| self.spawn(), |b| vitals::wake_at(&self.world, b));
                             self.put(i, p, DVec3::X);
                             self.clients[i].vitals = Vitals::default();
-                            (self.clients[i].breath, self.clients[i].drink) = (vitals::Breath::default(), None);
+                            self.clients[i].breath = vitals::Breath::default();
+                            self.clients[i].core = vitals::Core::default();
                         }
                     }
                     Recv::Msg(ToServer::Dig(at)) => self.dig(i, at),
-                    Recv::Msg(ToServer::Drink(at)) => self.hold_drink(i, at),
                     Recv::Msg(ToServer::Hand(k)) => self.clients[i].hand = k.min(items::HOTBAR as u8 - 1),
                     // a hoe or a crop's item in hand tills or plants (simple farming, ADR 0285)
                     Recv::Msg(ToServer::Strike(at)) if self.farms(i) => self.farm(i, at, &mut changed),
@@ -373,6 +410,12 @@ impl Server {
                         self.clients[i].swing = self.clients[i].swing.wrapping_add(ok as u8);
                         self.clients[i].inv_dirty = true;
                     }
+                    // (a named player's only, and no bigger than every body's masks: what a client sends is kept)
+                    Recv::Msg(ToServer::Charts(b)) if b.len() <= CHARTS_MAX && !self.clients[i].player.name.is_empty() => {
+                        self.charts.insert(self.clients[i].player.name.clone(), b);
+                    }
+                    Recv::Msg(ToServer::Charts(_)) => {}
+                    Recv::Msg(ToServer::Watch(at)) => self.clients[i].watch = at.filter(|p| p.iter().all(|c| c.is_finite())).map(DVec3::from_array),
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
@@ -434,7 +477,7 @@ impl Server {
                     let before = c.phys;
                     let sprinted = if sat(c, &self.world, &inp) { false } else { phys::step(&self.world, &mut c.phys, &inp, phys::DT) };
                     c.last = inp;
-                    live(c, &mut self.world, &before, &inp, sprinted, &mut deaths, &mut self.removed);
+                    live(c, &mut self.world, &before, &inp, sprinted, &mut deaths);
                 }
                 c.player.pos = c.phys.pos.to_array();
                 c.player.fwd = c.phys.fwd.as_vec3().to_array();
@@ -442,7 +485,7 @@ impl Server {
             } else {
                 // each step once, at most as fast as real time; a late batch catches up within CREDIT_MAX
                 c.credit = (c.credit + steps as i32).min(CREDIT_MAX);
-                while c.credit > 0 && queued_step(c, &mut self.world, self.warp, dead, &mut deaths, &mut self.removed) {
+                while c.credit > 0 && queued_step(c, &mut self.world, self.warp, dead, &mut deaths) {
                     c.credit -= 1;
                 }
                 c.player.pos = c.phys.pos.to_array();
@@ -564,6 +607,10 @@ impl Server {
         // a spectator keeps the herds near it awake, but none of them sees it (ADR 0202)
         for c in self.clients.iter().filter(|c| c.spectator && self.world.frame_at(c.phys.pos) == 0) {
             self.herds.wake(&self.world, c.phys.pos, t);
+        }
+        // and the herds at a dev telescope's watch point (bugs/2026-11-29_15-30-09), so the herd seen there is live
+        for w in self.clients.iter().filter_map(|c| c.watching()).filter(|w| self.world.frame_at(*w) == 0) {
+            self.herds.wake(&self.world, w, t);
         }
         // a charging biter's bites (ADR 0211): `players` is `herd_players`'s order; only the living in survival
         let who: Vec<usize> = (0..self.clients.len()).filter(|&i| !self.clients[i].spectator && self.world.frame_at(self.clients[i].phys.pos) == 0).collect();
@@ -845,8 +892,19 @@ impl Server {
             }
         }
         lap.mark("far");
-        self.learn();
-        for c in &mut self.clients {
+        for (i, c) in self.clients.iter_mut().enumerate() {
+            // the felt temperature at the eye every AIR_EVERY ticks, the players spread over them (ADR 0296): all
+            // its rays at once, the live air's temperature there on Terra
+            // (a spectator's body is not out there: it comes back at 37; the dead and creative need none)
+            if c.spectator {
+                (c.core, c.felt) = (vitals::Core::default(), None);
+            } else if !c.creative && c.vitals.dead.is_none() && (self.tick + i as u64).is_multiple_of(engine::net::AIR_EVERY) {
+                let eye = c.phys.pos + phys::up(&self.world, c.phys.pos) * phys::EYE;
+                let b = &self.world.bodies[0];
+                let rel = c.phys.pos - b.centre;
+                let live = self.weather.as_ref().filter(|_| self.world.frame_at(c.phys.pos) == 0 && rel.length() > 0.0).map(|w| w.here(rel.normalize(), b.over_sea(c.phys.pos).unwrap_or(0.0)).temp as f64);
+                c.felt = Some(self.world.felt(eye, live).temp);
+            }
             for (seq, ok) in c.done.drain(..) {
                 c.link.send(ToClient::Done { seq, ok });
             }
@@ -862,10 +920,10 @@ impl Server {
                     c.link.send(ToClient::Air(self.force.map_or(h, |f| f.here(h, w.view().theta[w.column(d)]))));
                 }
             }
-            let shown = (c.vitals.shown(), c.breath.shown(), c.vitals.dead.is_some());
+            let shown = (c.vitals.shown(), c.breath.shown(), c.vitals.dead.is_some(), c.core.shown());
             if c.sent != Some(shown) {
                 c.sent = Some(shown);
-                c.link.send(ToClient::Vitals { health: shown.0 .0, hunger: shown.0 .1, thirst: shown.0 .2, breath: shown.1, dead: c.vitals.dead.clone() });
+                c.link.send(ToClient::Vitals { health: shown.0 .0, hunger: shown.0 .1, breath: shown.1, dead: c.vitals.dead.clone(), core: shown.3 });
             }
             // the death mark goes with its piles (needs.md): a cell emptied leaves it at once, so a pile laid there
             // later does not keep it; `resettle` moves the cells with the piles
@@ -891,12 +949,13 @@ impl Server {
         // with it once a second too, for the globe map (ADR 0077)
         // (with what each holds, ADR 0117: another's held torch lights the world for everyone; a change of it is
         // sent at once)
-        let holds = |c: &Client| c.slots.get(c.hand as usize).copied().flatten().map_or(AIR, |s| s.item);
+        // (and what each wears, ADR 0300: a change sent at once too)
+        let holds = |c: &Client| (c.slots.get(c.hand as usize).copied().flatten().map_or(AIR, |s| s.item), std::array::from_fn(|k| c.slots.get(items::WEAR_AT + k).copied().flatten().map_or(0, |s| s.item)), c.slots.get(items::OFFHAND).copied().flatten().map_or(0, |s| s.item));
         if roster || self.tick % TICK_HZ as u64 == 0 || self.clients.iter().any(|c| c.sent_hand != holds(c)) {
             for c in &mut self.clients {
                 c.sent_hand = holds(c);
             }
-            let players: Vec<(bool, Player)> = self.clients.iter().map(|c| (c.spectator, Player { hand: c.sent_hand, ..c.player.clone() })).collect();
+            let players: Vec<(bool, Player)> = self.clients.iter().map(|c| (c.spectator, Player { hand: c.sent_hand.0, wear: c.sent_hand.1, off: c.sent_hand.2, ..c.player.clone() })).collect();
             for c in &self.clients {
                 // a spectator is sent to itself only (ADR 0202)
                 c.link.send(ToClient::Players(players.iter().filter(|(ghost, p)| !ghost || p.id == c.player.id).map(|p| p.1.clone()).collect()));
@@ -914,9 +973,13 @@ impl Server {
         lap.mark("send_near");
         self.tick += 1;
         if let Some((path, every)) = &self.autosave {
-            if self.tick % every == 0 {
+            self.save_owed |= self.tick % every == 0;
+            // (never while the air's job is out on a server that does not wait for it: the snapshot would wait
+            // for it on the tick; the first tick it is back by saves)
+            if self.save_owed && !(self.air_ready && self.weather.as_ref().is_some_and(|w| w.busy())) {
+                self.save_owed = false;
                 // the snapshot is taken here, between ticks; serialising and writing are a thread's
-                let (s, path, herds) = (self.snapshot(), path.clone(), self.herds.to_bytes());
+                let (s, path, herds) = (self.snapshot(), path.clone(), self.beside());
                 if let Some(h) = self.saving.take() {
                     let _ = h.join();
                 }
@@ -959,16 +1022,18 @@ impl Server {
                 let p = &c.phys;
                 let up = phys::up(world, p.pos);
                 let bit = |on: bool, b: u8| if on { b } else { 0 };
+                let wet = world.fluid_surface(p.pos + up * (engine::phys::HEIGHT * 0.5)).is_some();
                 let state = bit(p.on_ground, Mover::GROUND)
                     | bit(c.creative && c.last.fly > 0.0, Mover::FLYING)
-                    | bit(world.fluid_surface(p.pos + up * (engine::phys::HEIGHT * 0.5)).is_some(), Mover::SWIMMING)
+                    | bit(wet, Mover::SWIMMING)
                     | bit(c.last.sprint, Mover::SPRINT)
-                    | bit(c.hold.shape().is_some(), Mover::DIGGING);
+                    | bit(c.hold.shape().is_some(), Mover::DIGGING)
+                    | bit(p.on_ground && !wet && phys::crouches(&c.last, 0.0), Mover::CROUCH);
                 (p.pos, Mover { id: c.player.id, pos: p.pos.to_array(), fwd: p.fwd.as_vec3().to_array(), pitch: c.player.pitch, state, swing: c.swing, hurt: engine::net::hurt_share(engine::vitals::MAX - c.vitals.health.min(engine::vitals::MAX), engine::vitals::MAX) })
             })
             .collect();
         for c in &self.clients {
-            let near: Vec<engine::net::Mover> = movers.iter().filter(|(p, m)| m.id != c.player.id && (*p - c.phys.pos).length() < engine::net::SEE).map(|m| m.1).collect();
+            let near: Vec<engine::net::Mover> = movers.iter().filter(|(p, m)| m.id != c.player.id && c.near(*p, engine::net::SEE)).map(|m| m.1).collect();
             if !near.is_empty() {
                 c.link.send(ToClient::Near(near));
             }
@@ -980,34 +1045,8 @@ impl Server {
         self.clients.iter().filter(|c| !c.spectator && self.world.frame_at(c.phys.pos) == 0).map(|c| (c.phys.pos, c.phys.vel)).collect()
     }
 
-    /// The journal's triggers (draft ADR journal-data), once a tick after the events: `have:` from the slots
-    /// when they changed, `look:` from the block the player's look meets every `LOOK_EVERY` ticks. Not for a
-    /// creative player (its slots are a builder's), a dead one, or one without its name yet.
-    pub(super) fn learn(&mut self) {
-        let j = &*engine::journal::JOURNAL;
-        let look = self.tick % LOOK_EVERY == 0;
-        let world = &self.world;
-        for c in self.clients.iter_mut().filter(|c| !c.creative && !c.spectator && c.vitals.dead.is_none() && !c.player.name.is_empty()) {
-            // and on the tick its name came (`told` none yet): what it held before is no change of this tick
-            if c.inv_dirty || c.told.is_none() {
-                for s in c.slots.iter().flatten() {
-                    j.had(&mut c.journal, s.item);
-                }
-            }
-            if look {
-                let p = &c.phys;
-                let up = p.body_up(phys::up(world, p.pos));
-                let pitch = c.player.pitch as f64;
-                let dir = (p.fwd * pitch.cos() + up * pitch.sin()).normalize_or_zero();
-                if let Some((hit, _)) = edit::aim(world, p.pos + up * phys::EYE, dir, LOOK_REACH) {
-                    j.looked(&mut c.journal, world.block(hit));
-                }
-            }
-        }
-    }
-
     /// Each client is sent, in their order and in parts of at most `EDITS_PART`, the events it can perceive
-    /// (ADR 0149): every `Edit` and `Fall`, as their edits go to every client, an `Erupt` within `events::ERUPT_SEEN` (a plume is seen from afar) (the effects of a cave-in
+    /// (ADR 0149): every `Edit` and `Fall`, as their edits go to every client, an `Erupt`, `Meteor` or `Impact` within `events::ERUPT_SEEN` (a plume or a fireball is seen from afar) (the effects of a cave-in
     /// 300 m off played before the list, and play still), and of the rest those within `events::PERCEIVE` of
     /// it (where a player's own happened, where that player is) and every one of its own.
     pub(super) fn send_events(&self, events: &[Event]) {
@@ -1015,10 +1054,11 @@ impl Server {
             return;
         }
         for c in &self.clients {
-            let near = |p: DVec3| p.distance(c.phys.pos) <= engine::events::PERCEIVE;
+            let near = |p: DVec3| c.near(p, engine::events::PERCEIVE);
             let sees = |e: &Event| match e {
                 Event::Edit { .. } | Event::Fall { .. } => true,
-                Event::Erupt { at } => self.world.block_centre(*at).distance(c.phys.pos) <= engine::events::ERUPT_SEEN,
+                // a meteorite's fireball and its impact are seen as far (bugs/2026-11-29_15-27-54)
+                Event::Erupt { at } | Event::Meteor { at, .. } | Event::Impact { at, .. } => c.near(self.world.block_centre(*at), engine::events::ERUPT_SEEN),
                 _ if e.by() == Some(c.player.id) => true,
                 _ => match e.cell() {
                     Some(b) => near(self.world.block_centre(b)),
@@ -1090,7 +1130,7 @@ impl Server {
 /// something solid hard enough, and a step of hunger. Creative has neither: nothing drains, nothing hurts.
 /// A death's line for everyone goes to `deaths`.
 /// Takes client `c`'s next queued step, if any (`dead`: as it was when the tick's steps began).
-fn queued_step(c: &mut Client, world: &mut World, warp: u64, dead: bool, deaths: &mut Vec<String>, removed: &mut i64) -> bool {
+fn queued_step(c: &mut Client, world: &mut World, warp: u64, dead: bool, deaths: &mut Vec<String>) -> bool {
     let Some((seq, mut inp)) = c.queue.pop_front() else { return false };
     // at the client's time when it is near this clock (it predicted the step then), else at this one
     // (as long as a held tick is caught up: its steps come that late)
@@ -1109,7 +1149,7 @@ fn queued_step(c: &mut Client, world: &mut World, warp: u64, dead: bool, deaths:
     let before = c.phys;
     let sprinted = if sat(c, world, &inp) { false } else { phys::step_at(world, &mut c.phys, &inp, phys::DT) };
     c.last = inp;
-    live(c, world, &before, &inp, sprinted, deaths, removed);
+    live(c, world, &before, &inp, sprinted, deaths);
     (c.acked, c.player.pitch) = (seq, inp.pitch);
     true
 }
@@ -1130,11 +1170,11 @@ fn sat(c: &mut Client, world: &World, inp: &Input) -> bool {
     true
 }
 
-fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, sprinted: bool, deaths: &mut Vec<String>, removed: &mut i64) {
+fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, sprinted: bool, deaths: &mut Vec<String>) {
     let (now, hit) = vitals::impact(c.was, before, &c.phys, phys::DT);
     c.was = now;
     if c.creative {
-        c.breath = vitals::Breath::default();
+        (c.breath, c.core, c.felt) = (vitals::Breath::default(), vitals::Core::default(), None);
         return;
     }
     let name = if c.player.name.is_empty() { "?" } else { c.player.name.as_str() };
@@ -1153,12 +1193,20 @@ fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, s
     if c.vitals.smother(&mut c.breath, under, name) {
         deaths.extend(c.vitals.dead.clone());
     }
+    // the core body temperature, pulled by the felt one (ADR 0296)
+    if c.vitals.expose(&mut c.core, c.felt, items::warmth(&c.slots), name) {
+        deaths.extend(c.vitals.dead.clone());
+    }
     // feet in a layer-0 cell open down to the liquid metal sea burn (draft the metal sea), and feet in lava (a
     // volcano's, generated or stored, or poured) by the same rule
     let feet = world.block_at(c.phys.pos);
     let metal = feet.pos.z == 0 && world.bodies[feet.body as usize].core.is_some() && !BLOCKS.solid(world.block(feet));
     // and, more slowly, feet in or on a burning cell (fire that spreads, ADR 0286)
-    let alight = [feet, world.block_at(c.phys.pos - up * 0.3)].iter().any(|b| world.block(*b) == engine::fire::id());
+    // (a burning cell keeps its block: it is in `World::fires`, as a furnace is; a closed furnace does not burn feet,
+    // a lit open fire walked into does, bugs/2026-11-30_19-47-34)
+    let alight = [feet, world.block_at(c.phys.pos - up * 0.3)]
+        .iter()
+        .any(|b| world.block(*b) == engine::fire::id() || (world.fires.contains(b) && engine::recipes::RECIPES.furnace(world.block(*b)).is_none_or(|f| f.open)));
     let hot = if metal { Some("the liquid metal") } else if world.lava_at(c.phys.pos) { Some("lava") } else { alight.then_some("fire") };
     if let Some(what) = hot {
         c.burn += 1;
@@ -1184,33 +1232,5 @@ fn live(c: &mut Client, world: &mut World, before: &phys::Player, inp: &Input, s
     // (a sprint's drain only for a step that sprinted: not into a wall, not in the water; ADR 0118)
     if c.vitals.drain(vitals::rate(inp, sprinted), || format!("{name} starved")) {
         deaths.extend(c.vitals.dead.clone());
-    }
-    if c.vitals.parch(vitals::rate(inp, sprinted), || format!("{name} died of thirst")) {
-        deaths.extend(c.vitals.dead.clone());
-    }
-    // the use button held with a truly empty hand on fresh water within reach (ADR 0145)
-    // a mouthful is the cell's water: a step's part of a unit, a whole unit taken when the sip runs short
-    // (booked as removed, as a bucket's is); a cell drunk dry gives no more
-    // (death lets go, whatever killed: a command, an impact, thirst)
-    if c.vitals.dead.is_some() {
-        c.drink = None;
-    }
-    let empty = c.slots.get(c.hand as usize).copied().flatten().is_none();
-    let Some((b, true)) = c.drink else { return };
-    if !empty || c.vitals.thirst >= vitals::MAX as f64 || world.block_centre(b).distance(c.phys.pos) > items::BENCH_REACH {
-        return;
-    }
-    // (what the step gives, so topping up a bar nearly full costs its part only)
-    let cost = vitals::DRINK.min(vitals::MAX as f64 - c.vitals.thirst) / vitals::MAX as f64 * vitals::BAR_UNITS;
-    // (only while water is still in the held cell, its floor's: one drained down a pit is out of the mouth's reach)
-    if c.sip < cost && world.water.surface_at(&world.ground(), World::col(b), b.pos.z as f64).is_some() {
-        let World { bodies, edits, water, sky, time, .. } = world;
-        let took = water.scoop(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(b), b.pos.z, 1);
-        *removed += took;
-        c.sip += took as f64;
-    }
-    if c.sip >= cost {
-        c.sip -= cost;
-        c.vitals.drink();
     }
 }

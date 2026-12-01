@@ -17,9 +17,7 @@ pub const ALTERNATES: usize = 4;
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
-    /// Drawn only: no collision, no shadow, thinned by the Clutter setting.
-    Decoration,
-    /// Taken by hand (7b): the server answers for it.
+    /// Taken by hand (7b): the server answers for it; one that gives nothing is broken (fallen leaves).
     Pickup,
     /// crossed painted planes (ADR 0091), thinned by the Vegetation setting
     Plant,
@@ -105,8 +103,8 @@ pub struct Row {
     pub wild: bool,
 }
 
-/// Reads and checks the rows: names unique, ground blocks and items that exist, a pick-up gives something and a
-/// decoration does not, seasons by name, `regrow` "year" on a pick-up only.
+/// Reads and checks the rows: names unique, ground blocks and items that exist, at least one of what a row gives,
+/// seasons by name, `regrow` "year" on a pick-up only.
 pub fn parse(text: &str) -> Result<Vec<Row>, String> {
     let f: Raw = toml::from_str(text).map_err(|e| e.to_string())?;
     let mut out: Vec<Row> = Vec::new();
@@ -118,8 +116,8 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         let on = r.on.iter().map(|n| crate::blocks::BLOCKS.placeable().find(|d| &d.name == n).map(|d| d.id).ok_or(format!("{who}: no block '{n}'"))).collect::<Result<Vec<_>, _>>()?;
         let gives = match (&r.gives, r.kind) {
             (Some((n, k)), Kind::Pickup | Kind::Plant) if *k >= 1 => Some((n.clone(), *k)),
-            (None, Kind::Decoration | Kind::Plant) => None,
-            _ => return Err(format!("{who}: a pick-up gives an item and at least one, a plant may (when cut), a decoration nothing")),
+            (None, _) => None,
+            _ => return Err(format!("{who}: gives an item and at least one")),
         };
         let mut seasons = if r.season.is_empty() { 15 } else { 0 };
         for s in &r.season {
@@ -168,7 +166,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
 }
 
 impl Row {
-    /// A pick-up's item id and how many (None for decoration, or an item name no row has).
+    /// A pick-up's item id and how many (None when it gives nothing, or an item name no row has).
     pub fn item(&self) -> Option<(u16, u16)> {
         self.gives.as_ref().and_then(|(n, k)| Some((crate::items::ITEMS.named(n)?, *k)))
     }
@@ -199,12 +197,12 @@ impl Thing {
 }
 
 /// The model that lies on column (face, i, j) of a body with `seed`, of biome `biome` and generated top block
-/// `ground`, in `season` (0..4): one roll over the biome's models of that ground and season, pick-ups at their
-/// full weight (what the server answers for), decoration at `density` times its own (the Clutter setting: off 0,
-/// few 0.25, normal 1, many 4), so a lower setting is a subset of a higher one. `trees`: the trunks near the
-/// column. Plants have a roll of their own (`plant`).
+/// `ground`, in `season` (0..4): one roll over the biome's pick-ups of that ground, at their weights (what the
+/// server answers for), then nothing if that row is out of season. So a cell holds one row in every season: the
+/// server's taken mark is the cell's, and breaking autumn leaves must never hide a summer flint (the review of
+/// 2026-12-01). `trees`: the trunks near the column. Plants have a roll of their own (`plant`).
 #[allow(clippy::too_many_arguments)]
-pub fn pick(body: &Body, seed: u64, face: u8, i: i32, j: i32, biome: u8, ground: u16, season: u8, density: f32, trees: &[(i32, i32)]) -> Option<Thing> {
+pub fn pick(body: &Body, seed: u64, face: u8, i: i32, j: i32, biome: u8, ground: u16, season: u8, trees: &[(i32, i32)]) -> Option<Thing> {
     let h = roll(seed, face, i, j);
     // a sample over an ore body first: it lies on any ground (ADR 0138)
     if let Some(t) = sample(body, seed, face, i, j) {
@@ -213,7 +211,11 @@ pub fn pick(body: &Body, seed: u64, face: u8, i: i32, j: i32, biome: u8, ground:
     // a model's place rule (ADR 0097: near water, over a rock) last
     let b = crate::biomes::ROWS.biomes.get(biome as usize)?;
     let keep = |t: &Thing| wet_or_over(body, face, i, j, &CLUTTER[t.row]);
-    wild(h, i, j, &b.clutter, ground, season, trees).filter(keep).or_else(|| choose(h, &[(Kind::Pickup, 1.0), (Kind::Decoration, density)], i, j, &b.clutter, ground, season, trees).filter(keep))
+    let t = match wild(h, i, j, &b.clutter, ground, trees) {
+        Some(t) => Some(t),
+        None => choose(h, &[(Kind::Pickup, 1.0)], i, j, &b.clutter, ground, season, trees),
+    };
+    t.filter(|t| CLUTTER[t.row].seasons >> season & 1 == 1).filter(keep)
 }
 
 /// Per mineral kind (`ore::MINERALS`), the pick-up row that gives its `sample`: the row of a sample lying on
@@ -237,12 +239,12 @@ pub fn sample(body: &Body, seed: u64, face: u8, i: i32, j: i32) -> Option<Thing>
 const SAMPLE_ROLL: u64 = 0x5a3b_1e00_0063;
 
 /// The wild crop on the column (ADR 0285), if one is: a roll of its own (`WILD_ROLL`) over the biome's wild rows
-/// that fit the ground and the season, each at its weight, and the `near` rule. Apart from `choose`, which never
-/// counts a wild row, so listing one moved no other thing of any world.
-fn wild(h: u64, i: i32, j: i32, list: &[(usize, f32)], ground: u16, season: u8, trees: &[(i32, i32)]) -> Option<Thing> {
+/// that fit the ground (in season or not, as `pick`), each at its weight, and the `near` rule. Apart from
+/// `choose`, which never counts a wild row, so listing one moved no other thing of any world.
+fn wild(h: u64, i: i32, j: i32, list: &[(usize, f32)], ground: u16, trees: &[(i32, i32)]) -> Option<Thing> {
     let rows = &*CLUTTER;
     let mut u = unit(mix(h ^ WILD_ROLL));
-    let &(row, _) = list.iter().filter(|c| rows[c.0].wild && rows[c.0].on.contains(&ground) && rows[c.0].seasons >> season & 1 == 1).find(|c| {
+    let &(row, _) = list.iter().filter(|c| rows[c.0].wild && rows[c.0].on.contains(&ground)).find(|c| {
         u -= c.1 / 100.0;
         u < 0.0
     })?;
@@ -261,7 +263,7 @@ fn near_ok(row: &Row, i: i32, j: i32, trees: &[(i32, i32)]) -> bool {
 }
 
 /// The plant that grows on the column (ADR 0091), as `pick` but by its own roll at `vegetation` times the
-/// biome's weights (`VEGETATION`): neither the Clutter setting nor a seasonal model moves a plant, and a lower
+/// biome's weights (`VEGETATION`): no seasonal pick-up moves a plant, and a lower
 /// Vegetation setting is a subset of a higher one. A plant may stand over a model.
 #[allow(clippy::too_many_arguments)]
 pub fn plant(seed: u64, face: u8, i: i32, j: i32, biome: u8, ground: u16, season: u8, vegetation: f32, trees: &[(i32, i32)]) -> Option<Thing> {
@@ -271,12 +273,13 @@ pub fn plant(seed: u64, face: u8, i: i32, j: i32, biome: u8, ground: u16, season
 const PLANT_ROLL: u64 = 0x91a4_7000_0091;
 
 /// One roll `h` over the biome's rows of `kinds` (each at its weight times its density, in that order) that fit
-/// the ground and the season, then which row of the kind by a second roll; the `near` rule last.
+/// the ground and (a plant) the season, then which row of the kind by a second roll; the `near` rule last. A
+/// pick-up's season is `pick`'s to ask.
 #[allow(clippy::too_many_arguments)]
 fn choose(h: u64, kinds: &[(Kind, f32)], i: i32, j: i32, list: &[(usize, f32)], ground: u16, season: u8, trees: &[(i32, i32)]) -> Option<Thing> {
     let rows = &*CLUTTER;
     // (a wild row is `wild`'s, never counted here)
-    let fits = |r: &Row| !r.wild && r.on.contains(&ground) && r.seasons >> season & 1 == 1;
+    let fits = |r: &Row| !r.wild && r.on.contains(&ground) && (r.kind == Kind::Pickup || r.seasons >> season & 1 == 1);
     let mut u = unit(h);
     let mut found = None;
     for &(k, d) in kinds {
@@ -327,23 +330,22 @@ fn roll(seed: u64, face: u8, i: i32, j: i32) -> u64 {
 }
 
 /// Whether anything can lie on the column at all: its rolls against every row of the biome, of any ground and
-/// season (`density`: the Clutter and the Vegetation settings'). A bound on `pick` and `plant` that costs two
+/// season (`vegetation`: the Vegetation setting's). A bound on `pick` and `plant` that costs two
 /// hashes, so the mesher asks the ground and the season only of the columns that pass.
-pub fn may(seed: u64, face: u8, i: i32, j: i32, biome: u8, density: [f32; 2]) -> bool {
-    may_of(may_shares(biome, density), seed, face, i, j)
+pub fn may(seed: u64, face: u8, i: i32, j: i32, biome: u8, vegetation: f32) -> bool {
+    may_of(may_shares(biome, vegetation), seed, face, i, j)
 }
 
 /// `may`'s two shares of a biome (things lying, plants): the same for every column of the biome, so the mesher
 /// sums them once a run of columns.
-fn may_shares(biome: u8, density: [f32; 2]) -> Option<(f32, f32, f32)> {
+fn may_shares(biome: u8, vegetation: f32) -> Option<(f32, f32, f32)> {
     let b = crate::biomes::ROWS.biomes.get(biome as usize)?;
     let (mut models, mut plants, mut wild) = (0.0, 0.0, 0.0);
     for c in &b.clutter {
         match CLUTTER[c.0].kind {
             _ if CLUTTER[c.0].wild => wild += c.1 / 100.0,
             Kind::Pickup => models += c.1 / 100.0,
-            Kind::Decoration => models += c.1 / 100.0 * density[0],
-            Kind::Plant => plants += c.1 / 100.0 * density[1],
+            Kind::Plant => plants += c.1 / 100.0 * vegetation,
         }
     }
     Some((models, plants, wild))
@@ -487,21 +489,21 @@ type Column<'a> = (&'a Body, u64, std::sync::Arc<HeightTile>, u16, u8, bool);
 /// The pick-up `pick` puts on column `c` (of cell `b`) in `season`; none where fresh water stands, as `quads`.
 fn pick_in(c: &Column, b: Block, season: u8) -> Option<Thing> {
     let (body, seed, tile, top, biome, wet) = c;
-    let th = pick(body, *seed, b.face, b.pos.x, b.pos.y, *biome, *top, season, 1.0, &tile.trees)?;
+    let th = pick(body, *seed, b.face, b.pos.x, b.pos.y, *biome, *top, season, &tile.trees)?;
     (CLUTTER[th.row].kind == Kind::Pickup && !wet).then_some(th)
 }
 
 /// What a click on air cell `b` reaches (ADR 0082, 0144, ADR 0147): the pick-up lying there (`lies`: not
 /// taken), else the plant growing there at Vegetation `density` that gives a known item. A plant is never reached
-/// on a column that holds a pick-up in any season, taken or not: cutting it (an air edit on the column) would
-/// hide that pick-up for good. `built` as `pickup`.
+/// on a column that holds a pick-up that gives something in any season, taken or not: cutting it (an air edit on
+/// the column) would hide that pick-up for good (fallen leaves, giving nothing, do not hold it back). `built` as `pickup`.
 pub fn thing_at(world: &World, b: Block, t: f64, density: f32, built: bool, lies: impl Fn(Block, &Thing) -> bool) -> Option<Thing> {
     let c = column(world, b, built, WADE)?;
     let p8 = part(c.0.dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5), t, world.sky.year);
     if let Some(p) = pick_in(&c, b, p8 / 2) {
         return lies(b, &p).then_some(p);
     }
-    if (0..4).any(|s| s != p8 / 2 && pick_in(&c, b, s).is_some()) {
+    if (0..4).any(|s| s != p8 / 2 && pick_in(&c, b, s).is_some_and(|p| CLUTTER[p.row].gives.is_some())) {
         return None;
     }
     let (_, seed, tile, top, biome, wet) = &c;
@@ -625,6 +627,7 @@ pub fn thing_faces(world: &World, still: &Still, b: Block, th: &Thing) -> Vec<[g
 /// within the cell; the models stay inside theirs but for a turned corner.
 #[allow(clippy::too_many_arguments)]
 pub fn aim_thing(world: &World, still: &Still, eye: glam::DVec3, dir: glam::DVec3, reach: f64, t: f64, density: f32, lies: impl Fn(Block, &Thing) -> bool) -> Option<(Block, Thing)> {
+    // the distance along the ray to a face, grown by AIM_SLACK metres each way (small things are hard to hit)
     let hits = |[o, a, c]: &[glam::DVec3; 3]| {
         let (eu, ev) = (*a - *o, *c - *o);
         let den = dir.dot(eu.cross(ev));
@@ -633,10 +636,13 @@ pub fn aim_thing(world: &World, still: &Still, eye: glam::DVec3, dir: glam::DVec
         let (uu, uv, vv, qu, qv) = (eu.dot(eu), eu.dot(ev), ev.dot(ev), q.dot(eu), q.dot(ev));
         let det = uu * vv - uv * uv;
         let (x, y) = ((qu * vv - qv * uv) / det, (qv * uu - qu * uv) / det);
-        den.abs() > 1e-12 && (0.0..=reach).contains(&d) && (0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y)
+        let (mx, my) = (AIM_SLACK / uu.sqrt().max(1e-6), AIM_SLACK / vv.sqrt().max(1e-6));
+        (den.abs() > 1e-12 && (0.0..=reach).contains(&d) && (-mx..=1.0 + mx).contains(&x) && (-my..=1.0 + my).contains(&y)).then_some(d)
     };
     let mut prev = None;
     let mut s = 0.0;
+    // the nearest hit so far, returned once the ray has reached it (never through a block in front of it)
+    let mut best: Option<(f64, Block, Thing)> = None;
     while s < reach {
         let b = world.block_at(eye + dir * s);
         s += 0.05;
@@ -644,18 +650,27 @@ pub fn aim_thing(world: &World, still: &Still, eye: glam::DVec3, dir: glam::DVec
             continue;
         }
         prev = Some(b);
-        if b.pos.z >= 0 && crate::blocks::BLOCKS.get(world.block(b)).is_some_and(|d| d.solid || d.model.is_some()) {
-            return None;
-        }
-        // only tiles already built: a miss is no thing there this frame (it runs on the frame thread)
-        if let Some(th) = thing_at(world, b, t, density, true, &lies) {
-            if thing_faces(world, still, b, &th).iter().any(hits) {
-                return Some((b, th));
+        // the things of this cell and of its eight neighbours: a plant set off its middle overhangs the next
+        // column (bugs/2026-11-29_08-11-23). shortcut: neighbours across a face's edge are not looked at
+        for n in (-1..=1).flat_map(|di| (-1..=1).map(move |dj| Block { pos: b.pos + IVec3::new(di, dj, 0), ..b })) {
+            let Some(th) = thing_at(world, n, t, density, true, &lies) else { continue };
+            if let Some(d) = thing_faces(world, still, n, &th).iter().filter_map(hits).reduce(f64::min) {
+                if best.as_ref().is_none_or(|x| d < x.0) {
+                    best = Some((d, n, th));
+                }
             }
         }
+        let solid = b.pos.z >= 0 && crate::blocks::BLOCKS.get(world.block(b)).is_some_and(|d| d.solid || d.model.is_some());
+        if solid || best.as_ref().is_some_and(|x| x.0 <= s) {
+            return best.filter(|x| x.0 <= s).map(|(_, n, th)| (n, th));
+        }
     }
-    None
+    best.map(|(_, n, th)| (n, th))
 }
+
+/// Metres a thing's hit box is grown by on every side when aimed at: small things on the ground are hard to hit
+/// (bugs/2026-11-29, "make it a bit easier to target smaller things on the ground").
+pub const AIM_SLACK: f64 = 0.06;
 
 /// The still models' faces (ADR 0068, 0081): every face of every clutter row's model and alternates once, at rest
 /// in the cell's metres, with the paintings they read; what the GPU holds and the mesher indexes.
@@ -848,7 +863,7 @@ pub fn quad(x: u32, y: u32, z: u32, du: u32, dv: u32, face: u32, turn: u32) -> [
 /// `taken` (cell, year) and has not come back by the year of the sky's time `t`. Each column takes its own season
 /// at `t` (its hemisphere's), as `pickup_at` does.
 #[allow(clippy::too_many_arguments)]
-pub fn quads(body: &Body, key: Key, cells: &[u16; P * P * P], edits: &[(u32, u16)], still: &Still, t: f64, density: [f32; 2], taken: &[(IVec3, u32)]) -> Vec<[u32; 2]> {
+pub fn quads(body: &Body, key: Key, cells: &[u16; P * P * P], edits: &[(u32, u16)], still: &Still, t: f64, vegetation: f32, taken: &[(IVec3, u32)]) -> Vec<[u32; 2]> {
     let mut out = Vec::new();
     let Some(seed) = body.baked_seed() else { return out };
     if key.level != 0 || still.faces.is_empty() {
@@ -881,7 +896,7 @@ pub fn quads(body: &Body, key: Key, cells: &[u16; P * P * P], edits: &[(u32, u16
             // the roll first: one hash turns most columns away before the ground's lookups
             let bi = tile.biome[u + v * P];
             if shares.is_none_or(|s| s.0 != bi) {
-                shares = Some((bi, may_shares(bi, density)));
+                shares = Some((bi, may_shares(bi, vegetation)));
             }
             if !may_of(shares.unwrap().1, seed, key.face, i, j) && (!ores || sample(body, seed, key.face, i, j).is_none()) {
                 continue;
@@ -896,8 +911,8 @@ pub fn quads(body: &Body, key: Key, cells: &[u16; P * P * P], edits: &[(u32, u16
                 continue;
             }
             let p8 = part(body.dir(key.face as usize, i as f64 + 0.5, j as f64 + 0.5), t, body.year);
-            let model = pick(body, seed, key.face, i, j, biome, top, p8 / 2, density[0], &tile.trees).filter(|_| !wet);
-            let grows = plant(seed, key.face, i, j, biome, top, p8 / 2, density[1], &tile.trees).filter(|g| !wet || CLUTTER[g.row].wades);
+            let model = pick(body, seed, key.face, i, j, biome, top, p8 / 2, &tile.trees).filter(|_| !wet);
+            let grows = plant(seed, key.face, i, j, biome, top, p8 / 2, vegetation, &tile.trees).filter(|g| !wet || CLUTTER[g.row].wades);
             for t in [model, grows].into_iter().flatten() {
                 let row = &CLUTTER[t.row];
                 // (only a pick-up is ever taken: the list is not looked through for the rest)
@@ -922,7 +937,7 @@ pub fn quads(body: &Body, key: Key, cells: &[u16; P * P * P], edits: &[(u32, u16
                     }
                     h.get() == 1
                 };
-                let inside = || [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|&(di, dj)| has_ground(i + di, j + dj) && plant(seed, key.face, i + di, j + dj, biome, top, p8 / 2, density[1], &tile.trees).is_some_and(|o| o.row == t.row));
+                let inside = || [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|&(di, dj)| has_ground(i + di, j + dj) && plant(seed, key.face, i + di, j + dj, biome, top, p8 / 2, vegetation, &tile.trees).is_some_and(|o| o.row == t.row));
                 let alt = match still.back[t.row] {
                     Some(b) if row.kind == Kind::Plant && inside() => b,
                     _ => alts[a],
@@ -1126,6 +1141,52 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         assert!(tried >= 3 && beside >= 1 && fibre >= 1, "{tried} plants looked at, {beside} from the side, {fibre} giving fibre");
     }
 
+    /// Bug report 2026-11-29_08-11-23 ("non selectable grass"): a plant set off its cell's middle reaches over into
+    /// the next column; looked at from above where it overhangs, it is aimed at, not the ground under it.
+    #[test]
+    fn a_plant_is_aimed_at_where_it_overhangs_the_next_column() {
+        let w = World::with_map(1536, 32, 5, Some(crate::bake::shared(5, 1536)));
+        let pal = Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let still = Still::load(&data.join("models"), &data.join("plants"), &pal).0;
+        let b = &w.bodies[0];
+        let (f, si, sj) = b.locate(b.spawn);
+        let (f, si, sj) = (f as u8, si as i32, sj as i32);
+        let mut tried = 0;
+        for (i, j) in (-60..=60).flat_map(|a| (-60..=60).map(move |c| (si + a, sj + c))) {
+            let tile = b.tile(f, 0, i.div_euclid(CS), j.div_euclid(CS));
+            let Some((z, _, _)) = ground_under(b, &tile, f, i, j, WADE) else { continue };
+            let at = Block { body: 0, face: f, pos: IVec3::new(i, j, z) };
+            let Some(th) = thing_at(&w, at, 0.0, 1.0, false, |_, _| true) else { continue };
+            if CLUTTER[th.row].kind != Kind::Plant {
+                continue;
+            }
+            let shrub = still.faces[still.rows[th.row][th.shape(still.rows[th.row].len()).0].0 as usize][13] & SHRUB != 0;
+            let (off, wide, _) = plant_turn(f, i, j, shrub);
+            let su = if off.x > 0.0 { 1.0 } else { -1.0 };
+            let u = 0.5 + off.x + su * (PLANT_BOX * wide - 0.03);
+            if (0.0..1.0).contains(&u) {
+                continue;
+            }
+            let next = Block { pos: at.pos + IVec3::new(su as i32, 0, 0), ..at };
+            if crate::blocks::BLOCKS.get(w.block(next)).is_some_and(|d| d.solid) || (-1..=1).any(|dz| thing_at(&w, Block { pos: next.pos + IVec3::Z * dz, ..next }, 0.0, 1.0, false, |_, _| true).is_some()) {
+                continue;
+            }
+            let p = at.pos.as_dvec3();
+            let up = b.dir(f as usize, p.x + u, p.y + 0.5 + off.y);
+            let eye = b.centre + up * b.layer_r(p.z + 1.8);
+            if crate::edit::aim(&w, eye, -up, 8.0).is_none() {
+                continue;
+            }
+            tried += 1;
+            assert_eq!(aim_thing(&w, &still, eye, -up, 8.0, 0.0, 1.0, |_, _| true), Some((at, th)), "{}: aimed at where it overhangs", CLUTTER[th.row].name);
+            if tried >= 8 {
+                break;
+            }
+        }
+        assert!(tried >= 2, "{tried} overhanging plants looked at");
+    }
+
     /// Bug report 2026-11-19_03-41-59 ("when hovering a non full block like these reeds the selection box should
     /// follow it instead of taking the entire block around it"): a plant's box (its outline and its hit box) stands
     /// where its planes are drawn, set off the cell's middle and sized by its column's hash as
@@ -1267,18 +1328,19 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
     #[test]
     fn the_rows_load_and_the_biomes_name_them() {
         let rows = &*CLUTTER;
-        // (pebbles and twigs are pick-ups since ADR 0214)
-        assert!(rows.iter().filter(|r| r.kind == Kind::Decoration).count() >= 1);
+        // (pebbles and twigs are pick-ups since ADR 0214; fallen leaves one that gives nothing, 2026-12-01)
+        assert!(rows.iter().find(|r| r.name == "fallen leaves").is_some_and(|r| r.kind == Kind::Pickup && r.gives.is_none() && r.regrow));
         assert!(crate::biomes::ROWS.biomes.iter().filter(|b| !b.clutter.is_empty()).count() >= 4);
         // every row that gives something (a pick-up always, a plant when cut) names an item of data/items.toml
-        for r in rows.iter().filter(|r| r.kind == Kind::Pickup || r.gives.is_some()) {
+        for r in rows.iter().filter(|r| r.gives.is_some()) {
             assert!(r.item().is_some(), "{}: gives {:?}, an item of data/items.toml", r.name, r.gives);
         }
         let bad = |t: &str| parse(t).is_err();
-        assert!(bad("[[clutter]]\nname = \"x\"\nkind = \"decoration\"\non = [\"no such block\"]\n"));
-        assert!(bad("[[clutter]]\nname = \"x\"\nkind = \"pickup\"\non = [\"grass\"]\n"), "a pick-up gives something");
-        assert!(bad("[[clutter]]\nname = \"x\"\nkind = \"decoration\"\non = [\"grass\"]\nseason = [\"monsoon\"]\n"));
-        assert!(!bad("[[clutter]]\nname = \"x\"\nkind = \"decoration\"\non = [\"grass\"]\nseason = [\"autumn\"]\n"));
+        assert!(bad("[[clutter]]\nname = \"x\"\nkind = \"pickup\"\non = [\"no such block\"]\n"));
+        assert!(bad("[[clutter]]\nname = \"x\"\nkind = \"decoration\"\non = [\"grass\"]\n"), "no decoration kind: what lies there is broken or taken");
+        assert!(bad("[[clutter]]\nname = \"x\"\nkind = \"pickup\"\ngives = [\"stick\", 0]\non = [\"grass\"]\n"), "at least one");
+        assert!(bad("[[clutter]]\nname = \"x\"\nkind = \"pickup\"\non = [\"grass\"]\nseason = [\"monsoon\"]\n"));
+        assert!(!bad("[[clutter]]\nname = \"x\"\nkind = \"pickup\"\non = [\"grass\"]\nseason = [\"autumn\"]\n"), "a pick-up may give nothing");
     }
 
     /// Every row's model and painting load and fit the palette and the face table (ADR 0081, 0082).
@@ -1398,10 +1460,10 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         assert!(bad(&row("planes = 1\n")) && bad(&row("planes = 5\n")));
         // a plant that stands in shallow fresh water too (reeds), and only a plant
         assert!(!bad(&row("wades = true\n")));
-        assert!(bad("[[clutter]]\nname = \"x\"\nkind = \"decoration\"\non = [\"grass\"]\nwades = true\n"), "wading is a plant's");
+        assert!(bad("[[clutter]]\nname = \"x\"\nkind = \"pickup\"\non = [\"grass\"]\nwades = true\n"), "wading is a plant's");
         assert!(bad(&row("looks = { fruit = [\"midsummer\"] }\n")));
-        assert!(bad("[[clutter]]\nname = \"x\"\nkind = \"decoration\"\non = [\"grass\"]\nplanes = 2\n"), "planes are a plant's");
-        assert!(bad("[[clutter]]\nname = \"x\"\nkind = \"decoration\"\non = [\"grass\"]\nlooks = { a = [\"spring\"] }\n"));
+        assert!(bad("[[clutter]]\nname = \"x\"\nkind = \"pickup\"\non = [\"grass\"]\nplanes = 2\n"), "planes are a plant's");
+        assert!(bad("[[clutter]]\nname = \"x\"\nkind = \"pickup\"\non = [\"grass\"]\nlooks = { a = [\"spring\"] }\n"));
         let r = &parse(&row("looks = { fruit = [\"late summer\"], bloom = [\"spring\"] }\n")).unwrap()[0];
         assert_eq!(r.looks, vec![("bloom".to_string(), 0b11), ("fruit".to_string(), 0b1000)]);
         assert!(CLUTTER.iter().filter(|r| r.kind == Kind::Plant).count() >= 7, "short and tall grass, fern, reeds, flowers, meadow grass, berry bush");
@@ -1433,10 +1495,9 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
     }
 
     /// Dense meadows (ADR 0091): plants cover most open meadow; the Vegetation setting thins them as a subset
-    /// and moves no pick-up and no decoration.
+    /// and moves no pick-up.
     #[test]
     fn vegetation_scales_plants_only() {
-        let rows = &*CLUTTER;
         let bi = crate::biomes::ROWS.biomes.iter().position(|b| b.name == "grassland").unwrap() as u8;
         let meadow = crate::blocks::BLOCKS.id("meadow grass");
         let w = crate::world::World::with_map(256, 32, 1, None);
@@ -1454,12 +1515,10 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
                     assert_eq!(k[2], Some(t), "few is a subset of many");
                     assert_eq!(CLUTTER[t.row].kind, Kind::Plant);
                 }
-                // the review of 2026-11-13: plants shared the models' roll and hopped with the Clutter setting and
-                // the seasons' models; now that roll lays no plant, and `plant` takes no Clutter density
-                for d in [0.0, 0.25, 4.0] {
-                    if let Some(m) = pick(body, 9, 1, i, j, bi, meadow, 1, d, &[]) {
-                        assert_ne!(CLUTTER[m.row].kind, Kind::Plant);
-                    }
+                // the review of 2026-11-13: plants shared the models' roll and hopped with the seasons' models; now
+                // that roll lays no plant
+                if let Some(m) = pick(body, 9, 1, i, j, bi, meadow, 1, &[]) {
+                    assert_ne!(CLUTTER[m.row].kind, Kind::Plant);
                 }
             }
         }
@@ -1514,56 +1573,56 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         let (mut laid, mut asked) = (0, 0);
         for i in 0..300 {
             for j in 0..300 {
-                for d in [0.0, 1.0, 4.0] {
-                    let m = may(7, 2, i, j, bi, [d, d]);
+                for d in VEGETATION {
+                    let m = may(7, 2, i, j, bi, d);
                     asked += m as usize;
-                    if pick(body, 7, 2, i, j, bi, grass, 1, d, &[(150, 150)]).is_some() || plant(7, 2, i, j, bi, grass, 1, d, &[(150, 150)]).is_some() {
+                    if pick(body, 7, 2, i, j, bi, grass, 1, &[(150, 150)]).is_some() || plant(7, 2, i, j, bi, grass, 1, d, &[(150, 150)]).is_some() {
                         laid += 1;
                         assert!(m);
                     }
                 }
             }
         }
-        assert!(laid > 0 && asked < 300 * 300 * 2, "{asked} asked");
+        assert!(laid > 0 && asked < 300 * 300 * 3, "{asked} asked");
     }
 
-    /// A lower Clutter setting is a subset of a higher one, pick-ups do not change with it, and the season and
-    /// the ground choose the rows.
+    /// `pick` lays only pick-ups (fallen leaves among them, near trunks in autumn), and the season and the
+    /// ground choose the rows.
     #[test]
-    fn density_thins_decoration_only_and_seasons_choose() {
+    fn pick_lays_pickups_and_seasons_choose() {
         let rows = &*CLUTTER;
         let bi = crate::biomes::ROWS.biomes.iter().position(|b| b.name == "temperate forest").unwrap() as u8;
         let grass = crate::blocks::BLOCKS.id("grass");
         let w = crate::world::World::with_map(256, 32, 1, None);
         let body = &w.bodies[0];
-        // trunks all over: the forest's decoration left is the fallen leaves near them (twigs and pebbles are pick-ups)
+        // trunks all over: fallen leaves lie near them
         let trees: Vec<(i32, i32)> = (0..200).step_by(6).flat_map(|i| (0..200).step_by(6).map(move |j| (i, j))).collect();
-        let (mut few, mut many, mut picks) = (0, 0, 0);
+        let leaves = rows.iter().position(|r| r.name == "fallen leaves").unwrap();
+        let (mut fallen, mut picks) = (0, 0);
         let mut by_season = [0usize; 4];
         for i in 0..200 {
             for j in 0..200 {
-                let f = pick(body, 7, 2, i, j, bi, grass, 2, 0.25, &trees);
-                let m = pick(body, 7, 2, i, j, bi, grass, 2, 4.0, &trees);
-                if let Some(f) = f {
-                    assert_eq!(Some(f), m, "few is a subset of many");
-                    few += 1;
-                }
-                many += m.is_some() as usize;
-                if let Some(t) = m.filter(|t| rows[t.row].kind == Kind::Pickup) {
+                if let Some(t) = pick(body, 7, 2, i, j, bi, grass, 2, &trees) {
+                    assert_eq!(rows[t.row].kind, Kind::Pickup);
                     picks += 1;
-                    assert_eq!(pick(body, 7, 2, i, j, bi, grass, 2, 0.0, &trees), Some(t), "a pick-up stays with clutter off");
+                    fallen += (t.row == leaves) as usize;
                 }
-                assert!(pick(body, 7, 2, i, j, bi, crate::blocks::BLOCKS.id("stone"), 2, 4.0, &[]).is_none_or(|t| rows[t.row].on.contains(&crate::blocks::BLOCKS.id("stone"))));
+                assert!(pick(body, 7, 2, i, j, bi, crate::blocks::BLOCKS.id("stone"), 2, &[]).is_none_or(|t| rows[t.row].on.contains(&crate::blocks::BLOCKS.id("stone"))));
                 for (s, n) in by_season.iter_mut().enumerate() {
-                    if let Some(t) = pick(body, 7, 2, i, j, bi, grass, s as u8, 1.0, &trees).or(plant(7, 2, i, j, bi, grass, s as u8, 1.0, &trees)) {
+                    if let Some(t) = pick(body, 7, 2, i, j, bi, grass, s as u8, &trees).or(plant(7, 2, i, j, bi, grass, s as u8, 1.0, &trees)) {
                         assert!(rows[t.row].seasons >> s & 1 == 1);
                         *n += 1;
                     }
                 }
+                // one pick-up row a cell in every season it lies (the review of 2026-12-01): the taken mark is the
+                // cell's, so breaking autumn leaves never hides the cell's summer flint
+                let mut seen = (0..4).filter_map(|s| pick(body, 7, 2, i, j, bi, grass, s, &trees)).map(|t| t.row);
+                if let Some(first) = seen.next() {
+                    assert!(seen.all(|r| r == first), "({i}, {j}) holds two pick-ups by season");
+                }
             }
         }
-        assert!(few > 0 && many > 3 * few, "few {few}, many {many}");
-        assert!(picks > 0);
+        assert!(fallen > 0 && picks > fallen, "fallen leaves {fallen} of {picks} pick-ups");
         assert!(by_season.iter().all(|&n| n > 0), "{by_season:?}");
     }
 
@@ -1587,11 +1646,11 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         let (potato, mut found, mut counts) = (row("wild potato"), 0, [0; 4]);
         for i in 0..1000 {
             for j in 0..1000 {
-                if let Some(t) = pick(body, 7, 2, i, j, bi, grass, 0, 1.0, &[]).filter(|t| t.row == potato) {
+                if let Some(t) = pick(body, 7, 2, i, j, bi, grass, 0, &[]).filter(|t| t.row == potato) {
                     found += 1;
                     counts[rows[t.row].count(t.h) as usize] += 1;
                 }
-                assert!(pick(body, 7, 2, i, j, desert, grass, 0, 1.0, &[]).is_none_or(|t| !rows[t.row].name.starts_with("wild ")));
+                assert!(pick(body, 7, 2, i, j, desert, grass, 0, &[]).is_none_or(|t| !rows[t.row].name.starts_with("wild ")));
             }
         }
         assert!((5..=60).contains(&found), "{found} wild potatoes a km2 of open grassland");
@@ -1602,11 +1661,11 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         let mut moved = 0;
         for i in 0..1000 {
             for j in 0..1000 {
-                let t = pick(body, 7, 2, i, j, bi, grass, 0, 1.0, &[]);
+                let t = pick(body, 7, 2, i, j, bi, grass, 0, &[]);
                 if t.is_some_and(|t| rows[t.row].wild) {
                     continue;
                 }
-                let was = sample(body, 7, 2, i, j).or_else(|| choose(roll(7, 2, i, j), &[(Kind::Pickup, 1.0), (Kind::Decoration, 1.0)], i, j, &old, grass, 0, &[]).filter(|t| wet_or_over(body, 2, i, j, &rows[t.row])));
+                let was = sample(body, 7, 2, i, j).or_else(|| choose(roll(7, 2, i, j), &[(Kind::Pickup, 1.0)], i, j, &old, grass, 0, &[]).filter(|t| rows[t.row].seasons & 1 == 1 && wet_or_over(body, 2, i, j, &rows[t.row])));
                 moved += (t != was) as u32;
             }
         }

@@ -3,6 +3,9 @@ use super::*;
 
 /// Seconds a meteorite is seen coming before it strikes (ADR 0230).
 pub const METEOR_S: f64 = 5.0;
+/// A sleep's hours pass as a time warp over about this many real seconds (the world goes on through the night: crops,
+/// snow, the air; was a jump of the clock).
+pub const SLEEP_S: f64 = 5.0;
 /// Bodies `/body` makes at most at once (ADR 0227).
 const MAX_BODIES: usize = 64;
 
@@ -65,9 +68,36 @@ impl Server {
         for t in &c.thrown {
             self.throw_body(t);
         }
+        // its melt poured in the floor over the hit's column (bugs/2026-11-30_19-04-25): up out of what lies there,
+        // down to the first floor, a few layers at most (the review: bounded as `lay` is)
+        let mut at = hit;
+        let layers = self.world.bodies[hit.body as usize].layers;
+        while at.pos.z + 1 < layers && at.pos.z < hit.pos.z + 4 && BLOCKS.solid(self.world.block(at)) {
+            at.pos.z += 1;
+        }
+        let lowest = (at.pos.z - c.depth.ceil() as i32 - 4).max(0);
+        while at.pos.z > lowest && !BLOCKS.solid(self.world.block(Block { pos: at.pos - glam::IVec3::Z, ..at })) {
+            at.pos.z -= 1;
+        }
+        // (the column's water learns its new floor first: poured into its old gaps the melt was lost)
+        self.world.regap(at);
+        // at most what the bowl holds, half a paraboloid's cylinder (the review: 6 m at 20 km/s melts 11,500 m³)
+        let bowl = std::f64::consts::PI / 2.0 * c.radius * c.radius * c.depth;
+        let melt = engine::impact::melt(s).min(bowl).round() as i64;
+        let gas = self.world.bodies[hit.body as usize].gas;
+        let poured = if !gas && self.world.pour_melt(at, melt) { melt } else { 0 };
+        // and what stands in the blast dies (bugs/2026-11-30_19-28-58)
+        let mid = self.world.block_centre(hit);
+        let reach = c.radius * engine::impact::LETHAL;
+        let dead: Vec<u32> = self.herds.all().filter(|a| a.p.pos.distance(mid) < reach).map(|a| a.id).collect();
+        for id in dead {
+            if let engine::herds::Struck::Killed { kind, at, fwd } = self.herds.strike(&self.world, id, u8::MAX, mid, self.herds.clock) {
+                self.killed(id, kind, at, fwd);
+            }
+        }
         self.events.push(Event::Impact { at: hit, radius: c.radius as f32 });
         self.say(format!(
-            "meteorite struck: a crater {:.0} m across, {:.0} m deep; {} blocks dug, {} thrown, {} laid as the rim; {} of {} in its floor ({:.0} ms)",
+            "meteorite struck: a crater {:.0} m across, {:.0} m deep; {} blocks dug, {} thrown, {} laid as the rim; {} of {} in its floor, {} m³ of melt ({:.0} ms)",
             c.radius * 2.0,
             c.depth,
             c.dug,
@@ -75,6 +105,7 @@ impl Server {
             c.laid,
             c.impactor,
             engine::impact::IMPACTOR,
+            poured,
             t0.elapsed().as_secs_f64() * 1000.0
         ));
     }
@@ -87,11 +118,13 @@ impl Server {
         // (the awake ones listed once: every client walked every site ever met)
         let awake: Vec<_> = herds.awake_animals(age).collect();
         for c in &mut self.clients {
+            // (the herds are Terra's: the player there, or its watch point there)
             let me = c.phys.pos;
             let on = world.frame_at(me) == 0;
+            let watch = c.watching().filter(|w| world.frame_at(*w) == 0);
             let mut seen = Vec::new();
             let mut here: engine::world::FxMap<u32, ()> = Default::default();
-            for a in awake.iter().filter(|a| on && (a.p.pos - me).length() < engine::net::SEE) {
+            for a in awake.iter().filter(|a| (on && (a.p.pos - me).length() < engine::net::SEE) || watch.is_some_and(|w| (a.p.pos - w).length() < engine::net::SEE)) {
                 here.insert(a.id, ());
                 let v = engine::net::Animal { id: a.id, kind: a.kind, pos: a.p.pos.to_array(), fwd: a.p.fwd.as_vec3().to_array(), act: a.mind as u8, call: a.call, hurt: engine::net::hurt_share(herds.wounds.get(&a.id).map_or(0, |w| w.taken), herds.kinds[a.kind as usize].health) };
                 let old = c.animals.get(&a.id);
@@ -156,6 +189,10 @@ impl Server {
         let ticks = (t.min(1e12) * TICK_HZ).round() as u64; // past 1e12 s the clock steps coarser than 0.1 ms
         self.tick0 = ticks.wrapping_sub(self.tick);
         self.world.time = ticks as f64 / TICK_HZ;
+        // a clock set wakes a sleep, the warp before it back (the review: set back, it warped on to its old end)
+        if let Some((_, _, back)) = self.sleeping.take() {
+            self.warp = back;
+        }
         self.world.time
     }
 
@@ -241,10 +278,13 @@ impl Server {
                 let n = yes.iter().filter(|id| self.clients.iter().any(|c| c.player.id == **id)).count();
                 if n * 2 > self.clients.len() {
                     self.sleep_vote = None;
-                    let now = self.tick0.wrapping_add(self.tick) as f64 / TICK_HZ;
-                    self.set_clock(now + h as f64 / 24.0 * sky::DAY);
-                    self.say(format!("slept {h} hours"));
-                    String::new()
+                    // the hours as a time warp over SLEEP_S (the tick lands it on the hour and says so), so the crops,
+                    // the snow and the air go on through the night
+                    let span = (h as f64 / 24.0 * sky::DAY * TICK_HZ).round() as u64;
+                    let back = self.sleeping.map_or(self.warp, |s| s.2);
+                    self.sleeping = Some((self.tick0.wrapping_add(self.tick).wrapping_add(span), h, back));
+                    self.warp = ((span as f64 / (SLEEP_S * TICK_HZ)).ceil() as u64).clamp(1, MAX_WARP);
+                    format!("sleeping {h} hours")
                 } else {
                     format!("{n} of {} say yes; more than half must", self.clients.len())
                 }
@@ -299,27 +339,16 @@ impl Server {
                     None => format!("{what} day {day}, {} at the spawn (world time {t:.0} s)", hm(h)),
                 }
             }
-            // for trying the journal (draft ADR journal-data) until the book shows it
-            Some("journal") => {
-                let j = &*engine::journal::JOURNAL;
-                let c = &mut self.clients[i];
-                match (w.get(1), w.get(2).and_then(|s| engine::journal::State::named(&s.to_lowercase()))) {
-                    (None, _) => j.entries.iter().zip(&c.journal).map(|(e, s)| format!("{}: {}", e.name, s.name())).collect::<Vec<_>>().join("
-"),
-                    (Some(name), Some(to)) => match j.index(name) {
-                        Some(k) => {
-                            c.journal[k] = engine::journal::State::Unknown;
-                            j.raise(&mut c.journal, k, to);
-                            format!("{name}: {}", to.name())
-                        }
-                        None => format!("no journal entry '{name}': {}", j.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(", ")),
-                    },
-                    _ => "usage: /journal [<entry> unknown|noticed|known]".into(),
-                }
+            // the journal's entries by name (every one readable from the start, draft ADR journal-open)
+            // who is online (bugs/2026-11-30_19-46-31)
+            Some("players") => {
+                let names: Vec<&str> = self.clients.iter().map(|c| c.player.name.as_str()).collect();
+                format!("{} online: {}", names.len(), names.join(", "))
             }
+            Some("journal") => engine::journal::JOURNAL.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(", "),
             // shortcut: until there is food and harm of more kinds, these let the overlay and the death screen be
             // tried (ADR 0040); they go to the operator role with the others
-            Some(cmd @ ("heal" | "feed" | "thirst" | "hurt")) => {
+            Some(cmd @ ("heal" | "feed" | "hurt")) => {
                 let c = &mut self.clients[i];
                 if c.vitals.dead.is_some() {
                     return "you are dead: respawn first".into();
@@ -343,18 +372,6 @@ impl Server {
                             format!("hunger {n} of {}", vitals::MAX)
                         }
                         _ => format!("usage: /feed [0 to {}]", vitals::MAX),
-                    },
-                    // the same for thirst: /thirst 0 shows it empty
-                    "thirst" => match w.get(1).map(|s| s.parse::<u8>()) {
-                        None => {
-                            c.vitals.thirst = vitals::MAX as f64;
-                            "thirst full".into()
-                        }
-                        Some(Ok(n)) if n <= vitals::MAX => {
-                            c.vitals.thirst = n as f64;
-                            format!("thirst {n} of {}", vitals::MAX)
-                        }
-                        _ => format!("usage: /thirst [0 to {}]", vitals::MAX),
                     },
                     _ => {
                         let Some(n) = w.get(1).and_then(|s| s.parse::<u32>().ok()).filter(|n| *n > 0) else {
@@ -424,6 +441,22 @@ impl Server {
   /weather <{}>", engine::weather::Force::NAMES),
                 },
             },
+            Some("heat") => match (w.get(1), self.weather.as_mut()) {
+                (_, None) => "this world has no air grid".into(),
+                (None, Some(wx)) if wx.heat == 0.0 => "the planet's air is as the sun leaves it\nusage: /heat <K> (+20 warms, -20 cools, 0 the sun's own)".into(),
+                (None, Some(wx)) => format!("the planet's air is laid {:.0} K {}\nusage: /heat <K> (0 the sun's own)", wx.heat.abs(), if wx.heat > 0.0 { "warmer" } else { "colder" }),
+                (Some(v), Some(wx)) => match v.trim_start_matches('+').trim_end_matches(['K', 'k']).parse::<f32>() {
+                    Ok(k) if k.is_finite() && k.abs() <= 100.0 => {
+                        wx.heat = k;
+                        if k == 0.0 {
+                            "the planet's air is as the sun leaves it again: it settles back over a few hours".into()
+                        } else {
+                            format!("the planet's air is laid {:.0} K {}: it settles there over a few hours (a warp speeds it)", k.abs(), if k > 0.0 { "warmer" } else { "colder" })
+                        }
+                    }
+                    _ => format!("not a heat: {v}\nusage: /heat <K>, -100 to 100"),
+                },
+            },
             Some("timewarp") | Some("warp") => {
                 let now = self.warp;
                 let to = match w.get(1).map(|s| s.to_lowercase()).as_deref() {
@@ -437,9 +470,42 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
   1 (real time) to {MAX_WARP}"),
                     },
                 };
-                self.warp = to;
+                // (a sleep ends: the warp asked stays, not the one before the sleep at its end; the review)
+                (self.warp, self.sleeping) = (to, None);
                 let (day, year) = (sky::DAY / to as f64, self.world.sky.year / to as f64);
                 format!("time warp {to}x: a day in {day:.0} s, a year in {year:.0} s")
+            }
+            // (a dev command, to film and try fire: bugs/2026-11-29_15-09-43) as the bow drill does, in air enough
+            Some("ignite") => {
+                let usage = "usage: /ignite [r]: sets alight what burns within r m of you (1 to 16, 3 if left out)";
+                let r = match w.get(1).map(|v| v.parse::<i32>()) {
+                    None => 3,
+                    Some(Ok(r)) if (1..=16).contains(&r) => r,
+                    _ => return usage.into(),
+                };
+                let p = self.clients[i].phys.pos;
+                let at = self.world.block_at(p);
+                let mut cells: Vec<(f64, Block)> = Vec::new();
+                for dx in -r..=r {
+                    for dy in -r..=r {
+                        for dz in -r..=r {
+                            let b = Block { pos: at.pos + glam::IVec3::new(dx, dy, dz), ..at };
+                            let d = self.world.block_centre(b).distance(p);
+                            if d <= r as f64 && engine::fire::catches(self.world.block(b)) > 0.0 {
+                                cells.push((d, b));
+                            }
+                        }
+                    }
+                }
+                cells.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let (seed, tick) = (self.seed, self.tick);
+                let mut n = 0;
+                for (_, b) in cells {
+                    if super::fire::breath(&self.world, &self.gas, b) >= engine::fire::MIN_O2 {
+                        n += self.burning.light(&mut self.world, b, seed, tick).len();
+                    }
+                }
+                format!("{n} blocks set alight within {r} m")
             }
             Some("erupt") => match self.world.force_eruption(self.clients[i].phys.pos) {
                 Some(k) => {
@@ -568,11 +634,11 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 }
                 let was = c.spectator;
                 if !was && spectator {
-                    // a dig held ends, the others' cracks with it, and a drink; where it went in is kept (`landing`)
+                    // a dig held ends, the others' cracks with it; where it went in is kept (`landing`)
                     self.tell_dig(i, None);
                     let c = &mut self.clients[i];
                     c.hold.done();
-                    (c.drink, c.entered) = (None, c.phys.pos);
+                    c.entered = c.phys.pos;
                 }
                 if was && !spectator {
                     // out of it standing on the open ground (`landing`); the input is cleared here only, as a

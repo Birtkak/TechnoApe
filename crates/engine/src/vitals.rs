@@ -12,8 +12,9 @@ pub const MAX: u8 = 20;
 /// and each metre of such a fall more costs a point. In speed: points = v^2 / (2 G) - SAFE_FALL, rounded,
 /// with G Terra's pull at the surface (`phys::G`): 10.8 m/s is free, 30 m/s (a 23 m fall) kills from full.
 pub const SAFE_FALL: f64 = 3.0;
-/// Hunger lost per physics step standing: the whole of it in one game day.
-pub const DRAIN: f64 = MAX as f64 / (crate::sky::DAY / phys::DT);
+/// Hunger lost per physics step standing: the whole of it in a game day and a half (was one day; the developer,
+/// 2026-11-29: "make food and water last a bit longer").
+pub const DRAIN: f64 = MAX as f64 / (crate::sky::DAY * 1.5 / phys::DT);
 /// Walking drains this many times as fast; a block dug costs DIG points.
 pub const WALK_DRAIN: f64 = 2.0;
 pub const DIG: f64 = 0.05;
@@ -81,16 +82,47 @@ impl Breath {
         self.left.ceil() as u8
     }
 }
-/// Thirst (ADR 0145, docs/design/needs.md) lost per physics step standing: the whole of it in two thirds of a game day
-/// (1,200 s); it takes hunger's rate (`rate`: a walk twice, a sprint more).
-pub const THIRST_DRAIN: f64 = MAX as f64 / (crate::sky::DAY * 2.0 / 3.0 / phys::DT);
-/// Thirst a step of drinking fresh water gives: empty to full in two seconds.
-pub const DRINK: f64 = MAX as f64 / (2.0 / phys::DT);
-/// The water units (`liquid::U` a cubic metre) a full thirst bar holds: about 2 litres, two thirds of a
-/// day's need (a bar lasts two thirds of a day). Drinking takes them from the world (lane C).
-pub const BAR_UNITS: f64 = 8.0;
-/// At no thirst health goes a point every PARCH steps (10 s), to death.
-pub const PARCH: u32 = (10.0 / phys::DT) as u32;
+/// The core body temperature (body temperature, ADR 0296, docs/design/needs.md): C, the server's per player
+/// and not saved (a load starts it at `CORE`, as the breath). The felt temperature at the eye (`World::felt`)
+/// pulls it: outside the band an unclothed ape holds 37 C in (`COMFORT`, needs.md's bare band) it drifts by `CHILL` or `HEAT` a second
+/// for each degree out, and the body pulls it back to `CORE` at `BACK` of the gap a second, so it settles where
+/// the two balance (felt 0 C: about 35.4, -10 C: 33.8, 40 C: 39.6, 45 C: 40.9). Under `HYPO` or over `STROKE` health goes a
+/// point every `EXPOSE` steps, to death.
+pub const CORE: f64 = 37.0;
+pub const COMFORT: (f64, f64) = (10.0, 30.0);
+pub const CHILL: f64 = 8e-4;
+pub const HEAT: f64 = 1.3e-3;
+pub const BACK: f64 = 0.005;
+pub const HYPO: f64 = 35.0;
+pub const STROKE: f64 = 40.0;
+pub const EXPOSE: u32 = (5.0 / phys::DT) as u32;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Core {
+    pub c: f64,
+    /// Steps since the cold or the heat last cost a point.
+    pub clock: u32,
+}
+
+impl Default for Core {
+    fn default() -> Core {
+        Core { c: CORE, clock: 0 }
+    }
+}
+
+impl Core {
+    /// The core's change a second at felt temperature `felt` C, in clothes of `warmth` C (`items::warmth`: the
+    /// band's cold end that much lower, ADR 0298).
+    pub fn rate(&self, felt: f64, warmth: f64) -> f64 {
+        let cold = COMFORT.0 - warmth;
+        let out = if felt < cold { -CHILL * (cold - felt) } else if felt > COMFORT.1 { HEAT * (felt - COMFORT.1) } else { 0.0 };
+        out + BACK * (CORE - self.c)
+    }
+    /// What the HUD shows: tenths of a degree.
+    pub fn shown(&self) -> i16 {
+        (self.c * 10.0).round() as i16
+    }
+}
 
 /// The fastest impact that costs nothing, m/s.
 pub fn safe_speed() -> f64 {
@@ -131,6 +163,7 @@ pub fn impact(was: DVec3, before: &phys::Player, after: &phys::Player, dt: f64) 
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(from = "OnDisk", into = "OnDisk")]
 pub struct Vitals {
     pub health: u8,
     pub hunger: f64,
@@ -138,14 +171,36 @@ pub struct Vitals {
     pub clock: u32,
     /// How the player died, while it is dead (health 0); a respawn clears it.
     pub dead: Option<String>,
-    pub thirst: f64,
-    /// Steps since empty thirst last cost a point.
-    pub dry: u32,
+}
+
+/// `Vitals` as saves of 17 on keep them (postcard keeps no names, only the layout): with thirst and the steps it had
+/// been empty, which went with thirst itself (the developer, 2026-11-30: one need, hunger). Read and ignored;
+/// written full, so a build from before reads a new save as unharmed.
+#[derive(Serialize, Deserialize, Clone)]
+struct OnDisk {
+    health: u8,
+    hunger: f64,
+    clock: u32,
+    dead: Option<String>,
+    thirst: f64,
+    dry: u32,
+}
+
+impl From<OnDisk> for Vitals {
+    fn from(v: OnDisk) -> Vitals {
+        Vitals { health: v.health, hunger: v.hunger, clock: v.clock, dead: v.dead }
+    }
+}
+
+impl From<Vitals> for OnDisk {
+    fn from(v: Vitals) -> OnDisk {
+        OnDisk { health: v.health, hunger: v.hunger, clock: v.clock, dead: v.dead, thirst: MAX as f64, dry: 0 }
+    }
 }
 
 impl Default for Vitals {
     fn default() -> Vitals {
-        Vitals { health: MAX, hunger: MAX as f64, clock: 0, dead: None, thirst: MAX as f64, dry: 0 }
+        Vitals { health: MAX, hunger: MAX as f64, clock: 0, dead: None }
     }
 }
 
@@ -164,8 +219,7 @@ impl Vitals {
         }
         self.hunger = drained(self.hunger, rate);
         let (every, heal) = match (self.hunger > FED, self.hunger <= 0.0) {
-            // (no healing while thirst is empty, however fed: `parch` takes health then)
-            (true, _) if self.health < MAX && self.thirst > 0.0 => (REGEN, true),
+            (true, _) if self.health < MAX => (REGEN, true),
             (_, true) => (STARVE, false),
             _ => {
                 self.clock = 0;
@@ -188,31 +242,6 @@ impl Vitals {
     pub fn eat(&mut self, feeds: u8) {
         if self.dead.is_none() {
             self.hunger = (self.hunger + feeds as f64).min(MAX as f64);
-        }
-    }
-
-    /// One step of thirst at `rate` times its standing drain; at none a point of health goes every PARCH
-    /// steps, to death by `cause`. True when that killed.
-    pub fn parch(&mut self, rate: f64, cause: impl FnOnce() -> String) -> bool {
-        if self.dead.is_some() {
-            return false;
-        }
-        self.thirst = (self.thirst - THIRST_DRAIN * rate).max(0.0);
-        if self.thirst > 0.0 {
-            self.dry = 0;
-            return false;
-        }
-        self.dry += 1;
-        self.dry >= PARCH && {
-            self.dry = 0;
-            self.hurt(1, cause)
-        }
-    }
-
-    /// One step of drinking fresh water (the caller asks `World::salt`: the sea's does nothing).
-    pub fn drink(&mut self) {
-        if self.dead.is_none() {
-            self.thirst = (self.thirst + DRINK).min(MAX as f64);
         }
     }
 
@@ -260,9 +289,30 @@ impl Vitals {
         hit && self.hurt(1, || c.death(name))
     }
 
-    /// What the HUD shows: health, and hunger and thirst in whole points (a point started counts).
-    pub fn shown(&self) -> (u8, u8, u8) {
-        (self.health, self.hunger.ceil() as u8, self.thirst.ceil() as u8)
+    /// One step of core temperature `k` at felt `felt` C (None: not yet worked out, it holds); out of
+    /// `HYPO`..`STROKE` a point of health goes every `EXPOSE` steps, to death by the cold or the heat of `name`.
+    /// True when that killed.
+    pub fn expose(&mut self, k: &mut Core, felt: Option<f64>, warmth: f64, name: &str) -> bool {
+        let Some(felt) = felt.filter(|_| self.dead.is_none()) else { return false };
+        k.c = (k.c + k.rate(felt, warmth) * phys::DT).clamp(20.0, 45.0);
+        let cause = if k.c < HYPO {
+            "froze to death"
+        } else if k.c > STROKE {
+            "died of heat stroke"
+        } else {
+            k.clock = 0;
+            return false;
+        };
+        k.clock += 1;
+        k.clock >= EXPOSE && {
+            k.clock = 0;
+            self.hurt(1, || format!("{name} {cause}"))
+        }
+    }
+
+    /// What the HUD shows: health, and hunger in whole points (a point started counts).
+    pub fn shown(&self) -> (u8, u8) {
+        (self.health, self.hunger.ceil() as u8)
     }
 }
 
@@ -312,7 +362,7 @@ pub fn sleeping_place(w: &crate::world::World, bed: crate::world::Block) -> bool
         && (1..=2).all(|k| w.block(over(k)) == crate::blocks::AIR)
         && !phys::blocked(w, feet)
         && w.water_surface(eye).is_none()
-        && (made || (-1..=1).flat_map(|x| (-1..=1).flat_map(move |y| (-1..=1).map(move |z| glam::IVec3::new(x, y, z)))).any(|d| d != glam::IVec3::ZERO && is(crate::world::Block { pos: bed.pos + d, ..bed }, |n| n == "torch" || n == "campfire")))
+        && (made || (-1..=1).flat_map(|x| (-1..=1).flat_map(move |y| (-1..=1).map(move |z| glam::IVec3::new(x, y, z)))).any(|d| d != glam::IVec3::ZERO && is(crate::world::Block { pos: bed.pos + d, ..bed }, |n| n == "torch" || n == "coal torch" || n == "campfire")))
 }
 
 /// Where an ape wakes on its bed: its feet just over the bed's top, in the cell over it.
@@ -325,6 +375,45 @@ pub fn wake_at(w: &crate::world::World, bed: crate::world::Block) -> DVec3 {
 mod tests {
     use super::*;
     use crate::world::World;
+
+    #[test]
+    fn the_core_settles_where_the_cold_and_the_body_balance_and_hurts_past_hypothermia() {
+        let settle = |felt: f64| {
+            let (mut v, mut k) = (Vitals::default(), Core::default());
+            for _ in 0..(1200.0 / phys::DT) as usize {
+                v.expose(&mut k, Some(felt), 0.0, "ape");
+            }
+            (k.c, v)
+        };
+        // in the band it holds 37
+        assert!((settle(25.0).0 - CORE).abs() < 1e-9);
+        // a frosty night settles cold but harmless; deep frost goes under HYPO and kills
+        let (c10, v10) = settle(0.0);
+        assert!(c10 > HYPO && c10 < 36.5, "{c10}");
+        assert!((c10 - (CORE - CHILL * 10.0 / BACK)).abs() < 0.01, "{c10}");
+        assert_eq!(v10.health, MAX);
+        let (c0, v0) = settle(-10.0);
+        assert!(c0 < HYPO, "{c0}");
+        assert_eq!(v0.dead.as_deref(), Some("ape froze to death"));
+        // and too hot, heat stroke kills
+        let (c50, v50) = settle(50.0);
+        assert!(c50 > STROKE, "{c50}");
+        assert_eq!(v50.dead.as_deref(), Some("ape died of heat stroke"));
+        // it moves slowly: a minute at -10 C takes off a degree or so
+        let (mut v, mut k) = (Vitals::default(), Core::default());
+        for _ in 0..(60.0 / phys::DT) as usize {
+            v.expose(&mut k, Some(-10.0), 0.0, "ape");
+        }
+        assert!(k.c < CORE - 0.5 && k.c > CORE - 1.5, "{}", k.c);
+        // a felt not yet known holds it
+        let was = k.c;
+        v.expose(&mut k, None, 0.0, "ape");
+        assert_eq!(k.c, was);
+        // clothes of 10 C at -10 C felt: as bare at 0 C
+        let bare = Core { c: 36.0, clock: 0 };
+        assert!((bare.rate(-10.0, 10.0) - bare.rate(0.0, 0.0)).abs() < 1e-12);
+    }
+
 
     #[test]
     fn a_bed_of_leaves_beside_a_fire_is_a_sleeping_place() {
@@ -483,15 +572,15 @@ mod tests {
     }
 
     #[test]
-    fn hunger_lasts_a_day_standing_and_half_a_day_walking() {
+    fn hunger_lasts_a_day_and_a_half_standing_and_three_quarters_walking() {
         let day = (crate::sky::DAY / phys::DT) as u32;
         let mut v = Vitals::default();
-        for _ in 0..day / 2 {
+        for _ in 0..day * 3 / 4 {
             v.step(false);
         }
         assert!((v.hunger - 10.0).abs() < 1e-6, "{}", v.hunger);
         let mut w = Vitals::default();
-        for _ in 0..day / 2 {
+        for _ in 0..day * 3 / 4 {
             w.step(true);
         }
         assert!(w.hunger.abs() < 1e-6, "{}", w.hunger);
@@ -589,68 +678,21 @@ mod tests {
         assert_eq!((v.health, v.dead.as_deref()), (0, Some("ape hit the ground at 30 m/s")));
         assert!(!v.hurt(3, || "again".into()), "the dead die once");
         assert_eq!(v.dead.as_deref(), Some("ape hit the ground at 30 m/s"));
-        let (h, th) = (v.hunger, v.thirst);
+        let h = v.hunger;
         v.step(true);
-        v.parch(2.0, || "again".into());
-        assert_eq!((v.health, v.hunger, v.thirst), (0, h, th), "nothing drains a dead player");
+        assert_eq!((v.health, v.hunger), (0, h), "nothing drains a dead player");
     }
 
-    /// needs.md: thirst lasts two thirds of a day standing (1,200 s), a third walking.
+    /// Saves of 17 on keep thirst in the vitals' layout (the developer, 2026-11-30: thirst is gone): such bytes
+    /// read as the vitals they hold, and the vitals write that layout again.
     #[test]
-    fn thirst_lasts_two_thirds_of_a_day_standing_and_a_third_walking() {
-        let steps = |s: f64| (s / phys::DT).round() as u32;
-        let mut v = Vitals::default();
-        for _ in 0..steps(600.0) {
-            v.parch(1.0, || "thirst".into());
-        }
-        assert!((v.thirst - 10.0).abs() < 1e-6, "{}", v.thirst);
-        let mut w = Vitals::default();
-        for _ in 0..steps(600.0) {
-            w.parch(WALK_DRAIN, || "thirst".into());
-        }
-        assert!(w.thirst.abs() < 1e-6, "{}", w.thirst);
-        assert_eq!(w.health, MAX, "empty only just now: nothing lost yet");
-    }
-
-    /// Drinking fresh water fills thirst in two seconds, never over full; the dead do not drink.
-    #[test]
-    fn drinking_fills_thirst_in_two_seconds() {
-        let mut v = Vitals { thirst: 0.0, ..Default::default() };
-        for _ in 0..(1.0 / phys::DT).round() as u32 {
-            v.drink();
-        }
-        assert!((v.thirst - 10.0).abs() < 1e-6, "half in a second: {}", v.thirst);
-        for _ in 0..(5.0 / phys::DT) as u32 {
-            v.drink();
-        }
-        assert_eq!(v.thirst, MAX as f64);
-        let mut d = Vitals { thirst: 3.0, health: 0, dead: Some("gone".into()), ..Default::default() };
-        d.drink();
-        assert_eq!(d.thirst, 3.0);
-    }
-
-    /// needs.md: empty thirst costs a point every 10 s, to death (an ape that never drinks nor eats dies at
-    /// 1,400 s), and no health comes back while it is empty, however fed.
-    #[test]
-    fn empty_thirst_costs_a_point_every_ten_seconds_and_kills() {
-        let mut v = Vitals { thirst: 0.0, health: 5, ..Default::default() };
-        for _ in 0..PARCH - 1 {
-            assert!(!v.parch(1.0, || "ape died of thirst".into()));
-            v.drain(1.0, || "starved".into());
-        }
-        assert_eq!(v.health, 5, "not yet, and full hunger does not heal");
-        v.parch(1.0, || "ape died of thirst".into());
-        assert_eq!(v.health, 4, "a point at 10 s");
-        let killed = (0..PARCH * 10).any(|_| v.parch(1.0, || "ape died of thirst".into()));
-        assert!(killed && v.dead.as_deref() == Some("ape died of thirst"), "{v:?}");
-        let mut v = Vitals::default();
-        let mut t = 0u32;
-        while v.dead.is_none() && t < 10_000_000 {
-            v.drain(1.0, || "starved".into());
-            v.parch(1.0, || "thirst".into());
-            t += 1;
-        }
-        assert!((t as f64 * phys::DT - 1400.0).abs() < 1.0, "dies at {} s", t as f64 * phys::DT);
+    fn vitals_keep_the_layout_with_thirst() {
+        let old = OnDisk { health: 7, hunger: 3.5, clock: 11, dead: Some("ape starved".into()), thirst: 0.0, dry: 42 };
+        let b = postcard::to_allocvec(&old).unwrap();
+        let v: Vitals = postcard::from_bytes(&b).unwrap();
+        assert_eq!(v, Vitals { health: 7, hunger: 3.5, clock: 11, dead: Some("ape starved".into()) });
+        let again = postcard::to_allocvec(&v).unwrap();
+        assert_eq!(again.len(), b.len(), "the same layout");
     }
 
     #[test]

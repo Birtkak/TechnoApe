@@ -6,6 +6,94 @@ use super::*;
 pub(crate) const TITLE_ARGS: [&str; 6] = ["run=play", "onscreen=1", "title=1", "save=0", "record=0", "planet=768"];
 /// shortcut: the title lists the newest six saves; a scrolling list when there are more.
 pub(crate) const WORLDS_SHOWN: usize = 20;
+/// The home server (ADR 0130) the title's Multiplayer joins; its page hands out the friends' build (`update`, ADR 0297).
+pub(crate) const TOWER: &str = "100.124.84.125:7777";
+/// The Tower's web page (deploy/web.py): its first `/log` line is the server's stats, `/version.txt` the deployed build.
+pub(crate) const TOWER_WEB: u16 = 7780;
+
+/// What the title last heard from the Tower.
+pub(crate) struct Tower {
+    pub online: bool,
+    pub players: Option<u32>,
+    /// The deployed commit, the first word of `/version.txt` (deploy.sh: the client and server built from it).
+    pub version: Option<String>,
+}
+
+/// The title's look at the Tower: again every 10 s on its own thread, never on the frame thread (principle 8).
+#[derive(Default)]
+pub(crate) struct TowerProbe {
+    asked: std::cell::Cell<Option<Instant>>,
+    got: Arc<std::sync::Mutex<Option<Tower>>>,
+}
+
+impl TowerProbe {
+    /// The row's text and its tone for `hud::menu` (`tower_row`).
+    pub(crate) fn row(&self) -> (String, u8) {
+        if self.asked.get().is_none_or(|t| t.elapsed() > Duration::from_secs(10)) {
+            self.asked.set(Some(Instant::now()));
+            let got = self.got.clone();
+            std::thread::spawn(move || *got.lock().unwrap() = Some(look_at_tower()));
+        }
+        tower_row(self.got.lock().unwrap().as_ref(), gpu::BUILD)
+    }
+}
+
+fn look_at_tower() -> Tower {
+    use std::io::BufRead;
+    let wait = Duration::from_secs(3);
+    let game: std::net::SocketAddr = TOWER.parse().expect("TOWER is an ip:port");
+    // the first line of a page's body
+    let get = |path: &str| update::get(path, wait).and_then(|(_, r)| r.lines().next()?.ok());
+    Tower {
+        online: std::net::TcpStream::connect_timeout(&game, wait).is_ok(),
+        players: get("/log").and_then(|l| players_of(&l)),
+        version: get("/version.txt").and_then(|v| v.split_whitespace().next().map(str::to_string)),
+    }
+}
+
+/// The player count in the server's stats line (`{"tick":..,"players":2,..}`).
+pub(crate) fn players_of(line: &str) -> Option<u32> {
+    line.split("\"players\":").nth(1)?.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+}
+
+/// The Multiplayer row: the Tower's state, its players, and whether its build is this one (`build`: gpu::BUILD),
+/// with its tone (`hud::TINTS`): grey while it is asked, green up on this version, orange on another, red down.
+pub(crate) fn tower_row(t: Option<&Tower>, build: &str) -> (String, u8) {
+    const GREY: u8 = 3 + 1;
+    const GREEN: u8 = 3 + 4;
+    const ORANGE: u8 = 3 + 6;
+    const RED: u8 = 3 + 7;
+    let (state, tone) = match t {
+        None => ("looking...".to_string(), GREY),
+        Some(t) if !t.online => ("offline".into(), RED),
+        Some(t) => {
+            let n = t.players.map_or("? players".into(), |n| format!("{n} player{}", if n == 1 { "" } else { "s" }));
+            // two short hashes may differ in length; a build with changes is never the server's
+            let same = |v: &str| !build.contains('+') && v.len() >= 7 && build.len() >= 7 && (build.starts_with(v) || v.starts_with(build));
+            let (v, tone) = match &t.version {
+                Some(v) if same(v) => ("same version", GREEN),
+                Some(_) if build != "unknown" => ("other version", ORANGE),
+                _ => ("version unknown", ORANGE),
+            };
+            (format!("online, {n}, {v}"), tone)
+        }
+    };
+    (format!("Multiplayer:   {state}"), tone)
+}
+
+#[test]
+fn the_multiplayer_row_says_what_the_tower_is() {
+    assert_eq!(players_of(r#"{"tick":200482,"players":3,"edits":0,"water":{"stored":0}}"#), Some(3));
+    assert_eq!(players_of("Traceback (most recent call last):"), None);
+    let t = |online, players, v: &str| Tower { online, players, version: Some(v.into()).filter(|v: &String| !v.is_empty()) };
+    assert_eq!(tower_row(None, "5e3c4214"), ("Multiplayer:   looking...".into(), 4));
+    assert_eq!(tower_row(Some(&t(false, Some(2), "5e3c4214")), "5e3c4214"), ("Multiplayer:   offline".into(), 10));
+    assert_eq!(tower_row(Some(&t(true, Some(1), "5e3c4214")), "5e3c4214"), ("Multiplayer:   online, 1 player, same version".into(), 7));
+    assert_eq!(tower_row(Some(&t(true, Some(0), "5e3c421")), "5e3c4214"), ("Multiplayer:   online, 0 players, same version".into(), 7), "short hashes of two lengths");
+    assert_eq!(tower_row(Some(&t(true, None, "5e3c4214")), "5e3c4214+changes"), ("Multiplayer:   online, ? players, other version".into(), 9));
+    assert_eq!(tower_row(Some(&t(true, Some(4), "aaaa1111")), "5e3c4214"), ("Multiplayer:   online, 4 players, other version".into(), 9));
+    assert_eq!(tower_row(Some(&t(true, Some(4), "")), "unknown"), ("Multiplayer:   online, 4 players, version unknown".into(), 9));
+}
 
 /// The planets a new world offers: columns per face edge (3 * 2^k, so every level of detail halves evenly)
 /// and the radius that gives. Luna is 3.7 times smaller (`engine::bodies::columns`: 3328 under the 8 km Terra, ADR 0041).
@@ -277,6 +365,15 @@ pub(crate) enum Menu {
     Guide,
     /// F1's console (ADR 0281, console.rs): the game's output, no buttons.
     Console,
+    /// The sleep panel (a bed lain on, the developer's queue 2026-11-30): the hours' slider, Sleep, Back.
+    Sleep,
+    /// A remote server's connection lost (reconnect.rs): tried again on its own; the one button goes to the title.
+    Lost,
+}
+
+/// The sleep panel's Sleep: what `/sleep <hours>` sends, for the slider's hours.
+pub(crate) fn sleep_line(s: &Settings) -> String {
+    format!("/sleep {}", s.get(S::SleepHours) as u32)
 }
 
 /// Window sizes the settings offer, those that fit the monitor.
@@ -346,15 +443,19 @@ impl App {
     pub(crate) fn page_row(&self, k: usize) -> Option<Row> {
         match self.menu {
             Some(Menu::Page(p)) => self.page_rows(p).get(k).copied(),
+            Some(Menu::Sleep) => (k == 0).then_some(Row::Set(S::SleepHours)),
             _ => None,
         }
     }
     /// A settings page's rows: the keys page's as its search leaves them.
     pub(crate) fn page_rows(&self, p: usize) -> Vec<Row> {
-        if p == 3 { self.settings.key_rows(&self.key_query) } else { settings::page_rows(p) }
+        if p == 3 { self.settings.key_rows(&self.key_query) } else { settings::fold(settings::page_rows(p), &self.toggled) }
     }
     /// The open page's rows' tones for `hud::menu`: a key another action shares red, a heading plain.
     pub(crate) fn menu_tones(&self) -> Vec<u8> {
+        if self.menu == Some(Menu::Title) {
+            return vec![0, self.tower.row().1, 0, 0];
+        }
         if self.menu == Some(Menu::NewWorld) {
             // a colour per kind of value: the name white, a typed seed yellow, the size by how large, the mode
             let n = &self.new_world;
@@ -370,12 +471,16 @@ impl App {
                 .collect();
         }
         let Some(Menu::Page(p)) = self.menu else { return Vec::new() };
-        self.page_rows(p)
-            .into_iter()
-            .map(|r| match r {
-                Row::Key(a) if self.settings.clashes(a) => 1,
-                Row::Group(_) => 2,
-                _ => 0,
+        let rows = self.page_rows(p);
+        // a page's groups each in a colour: the heading, and the values under it (bugs/2026-11-29_08-09-26)
+        rows.iter()
+            .zip(settings::group_tints(&rows))
+            .map(|(r, t)| match (r, t) {
+                (Row::Key(a), _) if self.settings.clashes(*a) => 1,
+                (Row::Group(_), Some(t)) => hud::HEAD + t,
+                (Row::Group(_), None) => 2,
+                (Row::Key(_), _) | (Row::Search, _) | (Row::KeyDefaults, _) | (_, None) => 0,
+                (_, Some(t)) => 3 + t,
             })
             .collect()
     }
@@ -385,7 +490,7 @@ impl App {
         let s = &self.settings;
         match self.menu {
             None | Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Console) => Vec::new(),
-            Some(Menu::Title) => vec!["Singleplayer".into(), "Settings".into(), "Quit game".into()],
+            Some(Menu::Title) => vec!["Singleplayer".into(), self.tower.row().0, "Settings".into(), "Quit game".into()],
             Some(Menu::Worlds) => {
                 let names = self.worlds.iter().zip(&self.world_notes).map(|(p, n)| format!("{}   {n}", p.trim_start_matches("saves/").trim_end_matches(".sav")));
                 names.chain(["New universe".into(), "Back".into()]).collect()
@@ -393,7 +498,7 @@ impl App {
             Some(Menu::NewWorld) => {
                 let n = &self.new_world;
                 let typed = |row: usize, text: &str, none: &str| match &self.edit {
-                    Some((k, t)) if *k == row => format!("{t}_"),
+                    Some((k, t)) if *k == row => self.field.label(t),
                     _ if text.is_empty() => none.to_string(),
                     _ => text.to_string(),
                 };
@@ -405,7 +510,7 @@ impl App {
                 vec![
                     "World".into(),
                     format!("Name:  {}", typed(NW_NAME, &n.name, "")),
-                    format!("Seed:  {}", typed(NW_SEED, &seed, "random (click to type a number or words)")),
+                    format!("Seed:  {}", typed(NW_SEED, &seed, &self.prebake.as_ref().map_or("random (click to type a number or words)".into(), |p| p.offer()))),
                     "Planet".into(),
                     format!("Size:  {}, {km} radius, {} km around", SIZE_WORDS[n.size].0, cols * 4 / 1000),
                     "Rules".into(),
@@ -424,6 +529,8 @@ impl App {
                 rows
             }
             Some(Menu::Dead) => vec!["Respawn".into(), "To the title".into()],
+            Some(Menu::Sleep) => vec![s.row_text(S::SleepHours), "Sleep".into(), "Back".into()],
+            Some(Menu::Lost) => vec!["To the title".into()],
             Some(Menu::Globe) => self.globe_items(),
             Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Main menu".into(), "Quit game".into()],
             Some(Menu::Waypoints) => {
@@ -438,7 +545,7 @@ impl App {
             }
             Some(Menu::Waypoint(k)) => {
                 let Some(p) = self.waypoints.get(k) else { return vec!["Back".into()] };
-                let name = self.edit.as_ref().map_or(p.name.clone(), |e| format!("{}_", e.1));
+                let name = self.edit.as_ref().map_or(p.name.clone(), |e| self.field.label(&e.1));
                 vec![
                     format!("Name: {name}"),
                     format!("Colour: {}", nav::COLOUR_NAMES[p.colour % nav::COLOURS.len()]),
@@ -448,7 +555,7 @@ impl App {
                     "Back".into(),
                 ]
             }
-            Some(Menu::Playtest) => play::PLAYTEST.iter().map(|r| r.0.to_string()).chain([play::METEOR_ROW.to_string()]).chain(play::COMMAND_ROWS.iter().map(|r| r.0.to_string())).chain(["Back to game".to_string()]).collect(),
+            Some(Menu::Playtest) => play::PLAYTEST.iter().map(|r| r.0.to_string()).chain([play::METEOR_ROW.to_string(), play::BIG_METEOR_ROW.to_string()]).chain(play::COMMAND_ROWS.iter().map(|r| r.0.to_string())).chain(["Back to game".to_string()]).collect(),
             Some(Menu::Settings) => settings::PAGES.iter().map(|p| p.0.to_string()).chain(["Done".into()]).collect(),
             Some(Menu::Confirm) => {
                 let left = self.revert.as_ref().map_or(0, |r| r.1.saturating_duration_since(Instant::now()).as_secs() + 1);
@@ -473,13 +580,20 @@ impl App {
                     },
                     Row::Set(x) => s.row_text(x),
                     Row::Preset => format!("Preset: {}", s.preset().map_or("Custom", |i| settings::PRESETS[i])),
+                    Row::AutoPreset => {
+                        let (vram, threads) = crate::sys::pc_specs();
+                        let p = settings::PRESETS[settings::preset_for(vram, threads)];
+                        format!("Best for this PC: {p} ({:.0} GB graphics memory, {threads} threads)", vram / 1024.0)
+                    }
                     Row::Key(a) if self.rebind.map(|r| r.0) == Some(a) => format!("{}: press a key or a button", settings::ACTS[a as usize].label),
                     Row::Key(a) => s.key_text(a),
                     Row::KeyDefaults => "Back to the default keys".into(),
-                    Row::Search if self.edit.is_some() => format!("Search: {}_", self.key_query),
+                    Row::Search if self.edit.is_some() => format!("Search: {}", self.field.label(&self.key_query)),
                     Row::Search if self.key_query.is_empty() => "Search: click, then type an action or a key".into(),
                     Row::Search => format!("Search: {}", self.key_query),
-                    Row::Group(name) => name.into(),
+                    // a folding heading: + shut, - open (the keys page's do not fold)
+                    Row::Group(name) if p == 3 => name.into(),
+                    Row::Group(name) => format!("{} {name}", if settings::folded(&settings::page_rows(p), name, &self.toggled) { "+" } else { "-" }),
                 })
                 .chain(["Back".into()])
                 .collect(),
@@ -627,7 +741,7 @@ impl App {
 
     /// Left and right on the keyboard's row: a slider a step, any other row its value before or after.
     pub(crate) fn nudge(&mut self, back: bool) {
-        let Some(k) = self.sel.filter(|_| matches!(self.menu, Some(Menu::Page(_)))) else { return };
+        let Some(k) = self.sel.filter(|_| matches!(self.menu, Some(Menu::Page(_) | Menu::Sleep))) else { return };
         if let Some(Row::Set(s)) = self.page_row(k) {
             if let settings::Kind::Slider { step, .. } = settings::DEFS[s as usize].kind {
                 let before = self.settings.clone();
@@ -649,8 +763,13 @@ impl App {
         match (self.menu, k) {
             (Some(Menu::Globe), k) => self.globe_button(k),
             (Some(Menu::Title), 0) => self.set_menu(Some(Menu::Worlds)),
-            (Some(Menu::Title) | Some(Menu::Pause), 1) => self.set_menu(Some(Menu::Settings)),
-            (Some(Menu::Title), 2) | (Some(Menu::Pause), 4) => self.finish(),
+            // a connect= run: the title downloads the server's map first when it is not kept (`join_args`)
+            (Some(Menu::Title), 1) => {
+                let name = self.args.0.get("name").cloned().or_else(|| std::env::var("USERNAME").ok()).unwrap_or("player".into());
+                self.start_again(vec![format!("connect={TOWER}"), format!("name={name}")]);
+            }
+            (Some(Menu::Title), 2) | (Some(Menu::Pause), 1) => self.set_menu(Some(Menu::Settings)),
+            (Some(Menu::Title), 3) | (Some(Menu::Pause), 4) => self.finish(),
             (Some(Menu::Pause), 2) => self.set_menu(Some(Menu::Waypoints)),
             (Some(Menu::Waypoints), k) if k < self.waypoints.len() => {
                 if back {
@@ -676,7 +795,7 @@ impl App {
                 self.set_menu(Some(Menu::Waypoints));
             }
             (Some(Menu::Waypoint(_)), _) => self.set_menu(Some(Menu::Waypoints)),
-            (Some(Menu::Playtest), k) if k <= play::PLAYTEST.len() + play::COMMAND_ROWS.len() => {
+            (Some(Menu::Playtest), k) if k <= play::PLAYTEST.len() + 1 + play::COMMAND_ROWS.len() => {
                 self.playtest(k);
                 self.set_menu(None);
             }
@@ -713,7 +832,7 @@ impl App {
                     k if NW_HEADS.contains(&k) => {}
                     NW_CREATE => {
                         // the server makes the file; a seed from the clock when none was typed
-                        let clock = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos() as i32 & 0x3fff_ffff);
+                        let clock = self.prebake.as_ref().map_or_else(clock_seed, |p| p.key.0);
                         let args = new_world_args(&self.new_world, clock, |p| std::path::Path::new(p).exists());
                         self.bake_then(args);
                     }
@@ -724,6 +843,16 @@ impl App {
             (Some(Menu::Pause), 0) => self.set_menu(None),
             // the server answers a respawn with full health, which closes this page (`vitals_in`)
             (Some(Menu::Dead), 0) => self.link.send(ToServer::Respawn),
+            // the sleep panel: Sleep sends the command (it stays), Back or anything else closes it
+            (Some(Menu::Sleep), 0) => {}
+            (Some(Menu::Sleep), k) => {
+                if k == 1 {
+                    self.link.send(ToServer::Chat(sleep_line(&self.settings)));
+                    self.save_settings();
+                }
+                self.set_menu(None);
+            }
+            (Some(Menu::Lost), _) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Dead), 1) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Pause), 3) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Settings), k) if k < settings::PAGES.len() => self.set_menu(Some(Menu::Page(k))),
@@ -774,6 +903,10 @@ impl App {
                 };
                 self.settings.set_preset(n);
             }
+            Row::AutoPreset => {
+                let (vram, threads) = crate::sys::pc_specs();
+                self.settings.set_preset(settings::preset_for(vram, threads));
+            }
             Row::Set(S::SoundDevice) => {
                 // 0 (the default), then each output the card's thread found
                 // (never fewer than the one set: a list not yet read, or unread, must not reset it to the default)
@@ -799,7 +932,12 @@ impl App {
                 self.edit = Some((0, self.key_query.clone()));
                 return;
             }
-            Row::Group(_) => return,
+            Row::Group(name) => {
+                if !self.toggled.remove(name) {
+                    self.toggled.insert(name);
+                }
+                return;
+            }
         }
         self.apply_settings(&before);
     }
@@ -972,8 +1110,14 @@ impl App {
     /// A new world: its bodies baked here on a worker thread first when it is not kept yet (ADR 0043), the
     /// title screen drawing the bar, then the game starts again with `then`.
     pub(crate) fn bake_then(&mut self, then: Vec<String>) {
+        // the pre-bake of this very world goes on as its bake; of another, it stops (dropped)
+        let pre = self.prebake.take();
         match world_bakes(&then) {
             Some((gen, todo)) if todo.iter().any(|(b, seed, k)| !b.file_at(*seed, *k, gen).exists()) => {
+                if let Some(p) = pre.filter(|p| todo.first().is_some_and(|t| p.key == (t.1, t.2, gen))) {
+                    self.loading = Some(p.adopt(self.again_args(then)));
+                    return;
+                }
                 self.loading = Some(Loading::start(self.again_args(then), "Making the universe", move || {
                     drop(engine::bodies::get_all(todo, gen));
                     Ok(())
@@ -983,8 +1127,22 @@ impl App {
         }
     }
 
-    /// Each frame: a finished bake or download starts the game again, a failed one says why.
+    /// Each frame: a finished bake or download starts the game again, a failed one says why. On the title's pages, on
+    /// screen (or `prebake=1`; `prebake=0` never), with nothing loading, the seed the New World page will offer is baked
+    /// meanwhile (`Prebake`).
     pub(crate) fn poll_loading(&mut self) {
+        let title = matches!(self.menu, Some(Menu::Title | Menu::Worlds | Menu::NewWorld)) && self.next.is_none() && !self.done;
+        // stopped by a seed typed (or being typed), another size, or its child failing; another size gets its own
+        let typed = !self.new_world.seed.trim().is_empty() || matches!(self.edit, Some((NW_SEED, _)));
+        let n = SIZES[self.new_world.size.min(SIZES.len() - 1)].0;
+        if self.prebake.as_ref().is_some_and(|p| typed || p.key.1 != n || p.failed()) {
+            self.prebake = None;
+        }
+        let want = self.args.get("prebake", self.args.get("onscreen", 0)) == 1 && self.prebake_tried != Some(self.new_world.size);
+        if title && want && !typed && self.prebake.is_none() && self.loading.is_none() {
+            self.prebake_tried = Some(self.new_world.size);
+            self.prebake = Prebake::start(new_world_args(&NewWorld { size: self.new_world.size, ..NewWorld::default() }, clock_seed(), |_| false));
+        }
         if !self.loading.as_ref().is_some_and(|l| l.work.is_finished()) {
             return;
         }
@@ -994,7 +1152,10 @@ impl App {
                 self.next = Some(l.then);
                 self.finish();
             }
-            Ok(Err(e)) => self.note(e),
+            Ok(Err(e)) => {
+                self.title_note = Some(e.clone());
+                self.note(e);
+            }
             Err(_) => self.note("the world could not be made (see the log)".into()),
         }
     }
@@ -1006,6 +1167,8 @@ impl App {
             self.world_notes = self.worlds.iter().map(|p| world_note(p)).collect();
         }
         if m != self.menu {
+            // a press held in the inventory ends with it
+            self.inv_drag = None;
             // the inventory and the block windows open and close with a swish (2026-11-28)
             match (self.menu == Some(Menu::Inventory), m == Some(Menu::Inventory)) {
                 (false, true) => _ = self.audio.play("ui.open", None, 1.0, 1.0, false),
@@ -1036,9 +1199,7 @@ impl App {
         }
         self.menu = m;
         (self.held, self.mouse, self.globe.drag) = (None, (0.0, 0.0), None);
-        if let Some(msg) = crate::play::let_go(m, &mut self.picking, &mut self.drinking, &mut self.drink_sent) {
-            self.link.send(msg);
-        }
+        crate::play::let_go(m, &mut self.picking);
         self.keys.clear();
         self.zoomed &= self.settings.at(S::ZoomMode) == 1;
         // (set again on every page change, as before: a window may have lost its hold)
@@ -1126,6 +1287,165 @@ impl App {
     }
 }
 
+
+/// A seed from the clock, for a new world none was typed for.
+fn clock_seed() -> i32 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos() as i32 & 0x3fff_ffff)
+}
+
+/// The title's pre-bake (the overseer's idea, 2026-11-29): while its pages are open, the seed the New World page
+/// offers is baked by this exe in a child process (`bake_only=1`) at below-normal priority, kept in saves/bakes/ as
+/// any bake. Create World on that seed and size takes it over part-way (`adopt`: its bar, read from the child's
+/// lines) or finds it kept; any other world, another size, or the app going (a game starting) kills it: a map is
+/// written whole by a rename, so nothing of it is left. (A process, not a thread: the builds abort on a panic, so a
+/// bake in this one cannot be stopped short.)
+pub(crate) struct Prebake {
+    /// (seed, planet columns, generation)
+    pub(crate) key: (i32, i32, u8),
+    progress: Arc<engine::bake::Progress>,
+    child: Arc<std::sync::Mutex<std::process::Child>>,
+    work: Option<std::thread::JoinHandle<Result<(), String>>>,
+}
+
+impl Prebake {
+    /// The bake of the new world `args` (`new_world_args`) started; None when every body of it is kept already or
+    /// the child does not start.
+    fn start(args: Vec<String>) -> Option<Prebake> {
+        let (gen, todo) = world_bakes(&args)?;
+        let key = todo.first().map(|t| (t.1, t.2, gen))?;
+        if todo.iter().all(|(b, seed, k)| b.file_at(*seed, *k, gen).exists()) {
+            return None;
+        }
+        clear_tmps(std::path::Path::new(engine::bake::DIR), sys::alive);
+        let mut cmd = std::process::Command::new(std::env::current_exe().ok()?);
+        // (its stdin is this process's to hold: when this one goes, however, the child reads its end and stops)
+        cmd.args(&args).arg("bake_only=1").stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            // BELOW_NORMAL_PRIORITY_CLASS: every thread of it, the moons' too
+            cmd.creation_flags(0x4000);
+        }
+        let mut child = cmd.spawn().map_err(|e| eprintln!("[technoape] the pre-bake did not start: {e}")).ok()?;
+        let out = child.stdout.take()?;
+        let child = Arc::new(std::sync::Mutex::new(child));
+        let progress = Arc::new(engine::bake::Progress::default());
+        let (p, c) = (progress.clone(), child.clone());
+        let work = std::thread::spawn(move || {
+            use std::io::BufRead;
+            // its lines: "<fraction>\t<stage>"; a stage's name kept once (a bake has 15)
+            let mut names: Vec<&'static str> = Vec::new();
+            for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+                let Some((f, stage)) = line.split_once('\t') else { continue };
+                let name = match names.iter().find(|n| **n == stage) {
+                    Some(n) => *n,
+                    None => {
+                        names.push(Box::leak(stage.to_string().into_boxed_str()));
+                        names[names.len() - 1]
+                    }
+                };
+                p.set(name, f.parse().unwrap_or(0.0));
+            }
+            let done = c.lock().unwrap().wait().map_err(|e| e.to_string())?;
+            if done.success() { Ok(()) } else { Err(format!("the world could not be made ({done})")) }
+        });
+        Some(Prebake { key, progress, child, work: Some(work) })
+    }
+    /// Its child ended short of the bake's end (it failed, or was killed from outside).
+    fn failed(&self) -> bool {
+        self.work.as_ref().is_some_and(|w| w.is_finished()) && self.progress.get().1 < 1.0
+    }
+    /// The New World page's seed row with none typed: the seed offered and how far it is made.
+    fn offer(&self) -> String {
+        if self.work.as_ref().is_some_and(|w| w.is_finished()) && self.progress.get().1 >= 1.0 {
+            format!("{} (random, made: click to type another)", self.key.0)
+        } else {
+            format!("{} (random, being made {:.0} %: click to type another)", self.key.0, self.progress.get().1 * 100.0)
+        }
+    }
+    /// Its bake as the world's (`App::bake_then`).
+    fn adopt(mut self, then: Vec<String>) -> Loading {
+        let work = self.work.take().expect("adopted once");
+        Loading { progress: self.progress.clone(), work, then, what: "Making the universe" }
+    }
+}
+
+impl Drop for Prebake {
+    fn drop(&mut self) {
+        // (held by the reader's `wait` only once the child closed its output: it is ending then anyway)
+        if let (Some(_), Ok(mut c)) = (&self.work, self.child.try_lock()) {
+            let _ = c.kill();
+        }
+    }
+}
+
+/// Deletes the temporary files a bake killed part-way left in `dir` (`<map>.<pid>.tmp`, `bake::write`) whose process
+/// is not `alive`; how many.
+fn clear_tmps(dir: &std::path::Path, alive: impl Fn(u32) -> bool) -> usize {
+    let Ok(files) = std::fs::read_dir(dir) else { return 0 };
+    let mut n = 0;
+    for f in files.flatten() {
+        let name = f.file_name().to_string_lossy().into_owned();
+        // (only a bake's: a map's name, then the pid)
+        let Some(pid) = name.strip_suffix(".tmp").and_then(|r| r.rsplit_once('.')).filter(|(m, _)| m.starts_with("seed-")).and_then(|(_, p)| p.parse::<u32>().ok()) else { continue };
+        if !alive(pid) && std::fs::remove_file(f.path()).is_ok() {
+            n += 1;
+        }
+    }
+    n
+}
+
+/// A bake killed part-way leaves its `<map>.<pid>.tmp`: the next pre-bake's start deletes those whose process is
+/// gone, and keeps a live one's and every map.
+#[test]
+fn a_killed_bakes_temporary_files_are_cleared_and_a_live_ones_kept() {
+    let dir = std::env::temp_dir().join(format!("technoape-tmps-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let names = ["seed-1-planet-768-v15.111.tmp", "seed-1-planet-192-v102.222.tmp", "seed-1-planet-768-v15.map", "notes.tmp"];
+    for n in names {
+        std::fs::write(dir.join(n), b"x").unwrap();
+    }
+    assert_eq!(clear_tmps(&dir, |pid| pid == 222), 1);
+    let left: Vec<bool> = names.iter().map(|n| dir.join(n).exists()).collect();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(left, [false, true, true, true], "the dead one's gone; a live one's, a map and a file of no bake's kept");
+    assert!(sys::alive(std::process::id()) && !sys::alive(0xFFFF_FFF0), "this process lives, no process has that id");
+}
+
+/// `bake_only=1` (the title's pre-bake, `Prebake`): the bodies of the new world the other arguments name, baked and
+/// kept, the progress a line "<fraction>\t<stage>" on stdout as it moves; the exit code.
+pub fn bake_only(args: &[String]) -> i32 {
+    let Some((gen, todo)) = world_bakes(args) else { return 2 };
+    let p = Arc::new(engine::bake::Progress::default());
+    let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (q, d) = (p.clone(), done.clone());
+    // the title gone (its end of stdin closed, however it went): this bake is no one's
+    std::thread::spawn(|| {
+        use std::io::Read;
+        let _ = std::io::stdin().read(&mut [0u8; 1]);
+        std::process::exit(1);
+    });
+    let tell = std::thread::spawn(move || {
+        use std::io::Write;
+        let mut last = ("", -1.0);
+        while !d.load(std::sync::atomic::Ordering::Relaxed) {
+            let now = q.get();
+            if now != last {
+                last = now;
+                // (the title gone: its pipe closed, so this bake is no one's)
+                if writeln!(std::io::stdout(), "{}\t{}", now.1, now.0).is_err() {
+                    std::process::exit(1);
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+    });
+    engine::bake::reporting(p.clone(), || drop(engine::bodies::get_all(todo, gen)));
+    done.store(true, std::sync::atomic::Ordering::Relaxed);
+    let _ = tell.join();
+    println!("1\tdone");
+    0
+}
 
 /// A bake or a map's download under way on a worker thread, and what the game starts again with after it.
 pub(crate) struct Loading {

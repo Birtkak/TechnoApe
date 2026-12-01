@@ -1,5 +1,11 @@
 # The ore budget: what Terra and Luna must hold, and where
 
+> **Stale amounts (2026-11-30, ADR 0301).** The demand below was estimated for the longer game: tiers LV to
+> Exotic and a megaproject an age. The game is now three ages with orbit at 10 to 15 hours and no
+> megaprojects, so every amount is too high and the tier names are history. The method (stock = demand x
+> players x slack, the generator places to the budget, a test sums the recipes) still holds; the numbers are
+> redone from the recipes once the first machines exist.
+
 - **Status:** design proposal, 2026-11-10. It answers `progression.md`'s open question "which ores sit
   where and how much". **Every number is a first estimate** made before any recipe exists; the method and
   the checks are the lasting part. The numbers move into `data/budget.toml` and are tuned there.

@@ -344,7 +344,7 @@ mod tests {
         let w = engine::world::World::with_map(512, 32, 5, Some(std::sync::Arc::new(engine::bake::Map::bake(5, 512))));
         let b = &w.bodies[0];
         let names: std::collections::HashSet<&str> = (0..6u8).flat_map(|f| (0..8).map(move |k| (f, 20 + k * 60))).filter_map(|(f, k)| ground_name(b, f, k, k)).collect();
-        assert!(names.len() >= 2 && names.iter().all(|n| engine::bake::life::BIOMES.iter().any(|b| b.0 == *n)), "{names:?}");
+        assert!(names.len() >= 2 && names.iter().all(|n| (0..=255u8).filter_map(engine::bake::life::named).any(|b| b.0 == *n)), "{names:?}");
         assert!(province_name(b, 0, 100, 100).is_some());
     }
 

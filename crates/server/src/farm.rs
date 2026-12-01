@@ -71,10 +71,15 @@ impl Server {
     /// more (dug, dead) drops out of the list; `note_crops` puts every crop an edit makes on it.
     pub(super) fn grow(&mut self, changed: &mut Vec<(Block, u16)>) {
         let now = self.tick0.wrapping_add(self.tick);
-        if self.crops.is_empty() || now % (farm::EVERY_S * TICK_HZ) as u64 != 0 {
+        // a look for each look's ticks the clock passed this tick (it moved `warp`): a time warp's crops grow by the
+        // world's time (bugs/2026-11-29_15-23-40), under any warp, a sleep's 120x too (the review of sleeping as a warp)
+        let every = (farm::EVERY_S * TICK_HZ) as u64;
+        let passed = now / every - now.saturating_sub(self.warp.max(1)) / every;
+        if self.crops.is_empty() || passed == 0 {
             return;
         }
         let (t, year, seed) = (self.world.time, self.world.sky.year, self.seed as u64);
+        let secs = farm::EVERY_S * passed as f64;
         for k in self.crops.clone() {
             let b = unkey(k);
             let m = self.world.block(b);
@@ -88,7 +93,7 @@ impl Server {
             }
             let body = &self.world.bodies[b.body as usize];
             let season = engine::clutter::season(body.dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5), t, year);
-            if let Some(m2) = farm::grow(m, season, self.world.block_temp(b, None), farm::roll(seed, b, now)) {
+            if let Some(m2) = farm::grow(m, season, self.world.block_temp(b, None), farm::roll(seed, b, now), secs) {
                 self.world.set_block(b, m2);
                 changed.push((b, m2));
                 self.events.push(Event::Edit { at: b, was: m, now: m2, by: None });

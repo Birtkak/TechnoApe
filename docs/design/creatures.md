@@ -3,7 +3,7 @@
 - **Status:** design and first build, 2026-11-12 (ADR 0083). Peaceful animals only: what the hostile creatures
   are is still the developer's open call (`open-questions.md`). The walk rig and the rows are ADR 0053.
 - **Later, not tonight:** combat and hurting an animal, drops (meat, hide), breeding and herds that grow,
-  taming, hostile creatures, birds and fish, animals on Luna, footfall sounds on live animals, a sleep pose.
+  taming, hostile creatures, birds, animals on Luna, footfall sounds on live animals, a sleep pose.
 
 ## One idea: a herd is computed until someone meets it
 The planet is cut into **sites** of 64 x 64 columns on each cube face. Whether a site has a herd, of which
@@ -40,6 +40,11 @@ it costs nothing while away and is the same on a replay.
     stands by every client that sees it.
 - An animal at rest on the ground is not stepped (no physics) except once a second, so a grazing herd costs
   little; a walking one is stepped like a player.
+
+## Fish (ADR 0299)
+A creature that `swims` lives in water at least 1.5 m deep: a `water` herd row puts a school in any site whose
+spot is such water, and it swims there without gravity, turning where the water gets shallow. Killed, it leaves
+its row's `meat_item` (raw fish).
 
 ## Spawning: `data/herds.toml`
 One row per herd kind: the creature, the biomes it lives in, its share of a site (the chance a site of that

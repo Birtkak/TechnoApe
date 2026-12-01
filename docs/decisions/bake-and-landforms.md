@@ -59,6 +59,11 @@ map by hash. A map is kept in the file of its own version, in the bytes of its o
 | 6 | the peaks stretched (`land::stretch`), the air's own lapse in the cells' temperature | 0105 |
 | 7 | same layout and ground as 6, only the biomes differ: the polar caps. `bake::VERSION` is 7 | 0107 |
 | 9 | the arcs' volcanoes raised before the climate, kept after the map's bytes; `bake::VERSION` is 9 (8: real gravity's year, the layout of 7) | draft 2026-11-23 |
+| 16 | the layout of 15; the 8 km planet and larger ones on 12 m cells with 24 fine erosion steps (generation 25) | 0292 |
+| 17 | the layout of 15; the 8 km planet and larger ones on 10 m cells with 24 fine erosion steps (generation 26) | 0293 |
+| 18 | the bake of 17; its rivers widen with what they drain (`rivers::WIDE`, generation 27) | 0295 |
+| 19 | the layout of 18; the 8 km planet's land scaled with it: 48 fine erosion steps, the gentle rise as wide as the planet (generation 28) | 0320 |
+| 20 | the layout of 19; hotspot island chains in the open ocean (`land::Params::isles`), ten later biomes (`land::Params::more_biomes`, ids 37 to 46) (generation 29) | 0328, 0329 |
 
 - Luna's maps count from 101 (now `luna::VERSION` 102: the `rock` field is empty on Luna; a 101 file is baked again)
   [0070]. A planet's crust's maps count from 201 (`mars::VERSION` 201, Luna's layout: the map, then the tubes) [0167].
@@ -364,7 +369,7 @@ show), so the client's drawing of stored lava far from the spawn wants a look by
   | savanna | straw grass / dirt | flat-topped acacias far apart, shrubs |
   | rain forest | deep green grass / dirt | dense jungle trees 12-16 m, undergrowth |
   | wetland | mud, dark marsh grass patches / clay | reeds, shrubs |
-  | alpine | gravel, stone patches / stone; snow over 100 m | none |
+  | alpine | turf under 190 m, gravel over it, stone patches, snow over 235 m, bare rock on crags (0327) / stone | none |
   | beach, shelf | sand / sand | none |
   | deep sea | mud / clay | none |
   | warm reef | sand, coral patches / sand | none |
@@ -729,6 +734,25 @@ show), so the client's drawing of stored lava far from the spawn wants a look by
   a `shortcut:`); a ragged shoreline of the maria would come from more crust noise at the basins' rims; the ambient term
   and the metal glint are not raised with the moon gain.
 
+### Her later kinds: dark mantle, swirl, impact melt, basin floor [0330, 2026-12-01]
+The developer: "also update/add Luna biomes". Her seven kinds were the highland, the mare, their fresh rays, the metal
+crater, KREEP and the polar shadow: the real Moon shows four more. On her map of version 103 (`luna::more_kinds`, laid last
+from the craters her `impacts` stamped, by its own draws so her heights, tubes and older kinds are unchanged; ids 47 to 50
+after Terra's later biomes, `luna::MORE`, rows in `data/biomes.toml`):
+- **dark mantle** (basalt sand on scoria): 2 or 3 vents on each flooded basin's edge (0.62 of its diameter from the
+  centre), each a blanket 0.05 to 0.09 of the diameter wide over mare, highland or KREEP, the pyroclastic glass beads of
+  the real maria's rims;
+- **swirl** (fresh regolith on mare regolith): one bright winding band on the widest mare, where a ridged noise is near its
+  crest, as Reiner Gamma;
+- **impact melt** (mare regolith on breccia over anorthosite): the inner 0.4 of the floor of every crater 60 m and wider
+  younger than the maria;
+- **basin floor** (regolith on breccia over basalt): the inner 0.3 of a basin no lava filled, where it is highland.
+Their province is the mare's (dark mantle, swirl) or the highland's (the rest). A world before generation 29 keeps her map
+of version 102 (`luna::get_at`, `bake_v102`); every other airless body's map is as before. The developer asked for the map's
+biome and rock views as one if that looked good: on Luna her kinds are her provinces already; on Terra both a dark
+outline of the provinces over the biomes (lost in the relief's shading, the provinces mottled at that scale) and a 30 %
+tint of their colour (forests turned brown) read worse than either alone, so Terrain and Rock stay two modes.
+
 ## The Mars-like planet's baked map
 
 [0167] (planet-model step 5a; not a body in any world yet: no row in `data/bodies.toml`, no change to saves, the wire,
@@ -815,7 +839,120 @@ the sky, the renderer or world generation)
   highland lake beds (237 of 282 mouths), the caps are thin bands in the projection, smooth shield cones, no fretted
   terrain along the scarp.
 
+## The huge planet's coarser bake
+
+### 12 m cells and 24 fine erosion steps from 8 km up [0292, 2026-11-29]
+The developer's call (2026-11-29, "a and b"): a planet of `land::HUGE_N` = 12288 columns (the 8 km Terra, every new
+world's) and larger bakes on 12 m map cells (was 8: 1024 cells a face edge, the coarse level 48 m) with 24 fine
+erosion steps (was 48), `land::Params::huge` = (12.0, 24), applied by `Params::on(n)` in `run_with`; planets under 8 km
+bake as before. A new world of seed 777 bakes in 65 s (was 192 s, `play` build): fine erosion 9 s (43), coarse 8 (18), climate 37 (104). Map version 16 (the
+layout of 15), world generation 25 (`world::HUGE_CELLS`); a world of an earlier generation keeps its map of
+version 15 (`Map::bake_v15`, `Params::before_huge`).
+Alternatives rejected: fewer steps on 8 m cells only (less than half the gain); a smaller climate grid (another taste
+call, not asked).
+
+### 10 m cells for the huge planet [0293, 2026-11-29]
+The developer's call (bugs/2026-11-29_08-24-13: 12 m was "a small bit too coarse now on the map"; of 10 m or 8 m, 10 m):
+a planet of `land::HUGE_N` columns and larger bakes on 10 m map cells, 24 fine erosion steps as 0292
+(`land::Params::huge` = (10.0, 24)). Seed 777's new world bakes Terra in 76.5 s on the `play` build (12 m: 65 s, 8 m
+and 48 steps: 192 s). Map version 17, world generation 26 (`world::TEN_M_CELLS`); a world of generation 25 keeps its
+version 16 map (`Map::bake_v16`, `Params::twelve_m`), older ones as before.
+Alternatives rejected: back to 8 m (about 150 s or more).
+
+### The 8 km planet's land scaled with it [0320, 2026-12-01]
+bugs/2026-11-30_18-30-59 ("world generation isnt right", seed 968027000 on the 8 km planet): the big continent's inland
+was one plateau over the alpine line under a field of lakes. Against the same seed on the 4 km planet (`probe_terra`):
+median land height 99 m (4 km: 48), alpine 29 % of the land (17), lakes 6.0 % (2.3). Two settings were metres or steps
+that do not grow with the planet: the gentle rise's blur radius (`rise.1`, 1200 m, so twice as much of a twice as
+wide continent stood at the full rise) and 0292's 24 fine erosion steps (the drainage not cut through). Now on a
+planet over 4 km `rise.1` grows with `n / 6144` (`land::Params::rise_scaled`, applied by `Params::on`), and the huge
+planet erodes 48 fine steps as every smaller one (`huge` = (10.0, 48)): median 48 m, alpine 17.4 %, lakes 4.6 %, the
+alpine land a range with lowlands round it. Planets of 4 km and less bake as before to the bit. Map version 19 (the
+layout of 18), world generation 28 (`world::SCALED_LAND`); a world of generation 27 keeps version 18 (`Map::bake_v18`,
+`Params::before_scaled`).
+Alternatives rejected: twice the coarse steps too (`coarse_iters` 640: lakes 3.5 %, but the bake much longer; alone it
+lowered nothing).
+Replaces: 0292's 24 fine erosion steps (the 10 m cells of 0293 stay).
+
+## Islands
+
+### Hotspot island chains in the open ocean [0328, 2026-12-01]
+The developer: "have planets also have a couple islands to break up big oceans". The plates' arcs where oceans meet
+stay under the sea and the 3 to 7 hotspots lift only land, so a wide ocean was empty. Now, in the tectonics stage
+(`land::isles`), 2 to 4 chains each of 3 to 5 volcanic cones start at random cells of the open ocean (over
+`ISLE_OPEN` = 0.25 radii from any continent) and step along their plate's motion, each cone 0.85 of the last's size
+(an older, worn one, as along Hawaii's chain) and 2.2 to 3.4 of its radius (`ISLE_R` = 0.1 radii) on; a step that
+comes within half `ISLE_OPEN` of a continent ends its chain. A cone raises the starting height to 40 x its size over
+the shelf and adds an uplift of 3 x its size, so it stands over the sea and the erosion wears it into an island with
+beaches and streams; a noise of about an island's size bends each cone's reach, so its coast has bays and capes.
+Weaker cones (0.045 radii, 0.9 uplift) all sank under the erosion; 0.07 radii left specks. Seed 5 on 3072 columns:
+12 islands far out (none before), the continents' land as before within 0.5 %. Map version 20 (the layout of 19),
+world generation 29 (`world::ISLES`); a world of generation 28 keeps version 19 (`Map::bake_v19`,
+`Params::before_isles`).
+The sea's level is the heights' `ocean_share` quantile, and the heights stand in two humps (the deep sea, the
+continents) with that level in the thin gap between: even the few cells the cones take out of the deep one raised it and
+drowned the continents' coasts (seed 5 on 3072 columns: their median 41 m to 32 m). So the erosion's sea and the final
+sea's share are counted without the cells the cones raised (`Tectonics::isle`, `quantile_without`). And the land on
+oceanic crust is eased under half `mountain_m` above a quarter of it, so a cone stays an island and not a range; the
+continents' height scaling reads only continental land (`top`). A lake that crosses where the two crusts meet above that
+quarter could take two levels (review); none seen, decide the cap by lake if one shows.
+
+## The later biomes
+
+### Ten biomes between the heat and water bands [0329, 2026-12-01]
+The developer, asked which biomes would smooth the steps of the heat and water systems ("like swamps"), chose all four
+groups offered. One wetland stood from -7 C to the tropics, the cold band jumped from desert to grassland, the warm
+from savanna to rain forest, and dry land by a river was as dry as any. On a map of version 20 (`life::LifeParams::more`,
+`life::more_biome`; ids 37 to 46 after the other bodies' kinds, `life::MORE`, rows in `data/biomes.toml` in that order):
+- wet ground by heat: **bog** under 5 C, the old wetland as the temperate **marsh**, **swamp** from 15 C;
+- low, flat, sheltered coasts (within 48 m of the sea, under the beach's height and the wet slope, and wet or within
+  48 m of a river's mouth): **salt marsh** from 5 C, **mangrove** from 15 C; an open sandy coast stays a beach (the
+  first rule, on sand that is not sand, left both at 0.0 % of the land: the soil makes every low coast sand);
+- the rain's in-between bands: **steppe** between the cold desert and the grassland (the lower half of the old desert's
+  rain), **dry forest** on the wetter half of the old savanna, **temperate rain forest** over 2.5 times the forest's rain;
+- the heat's: **forest tundra** for a cold forest within 4 K of the tundra, **montane forest** for a temperate or warm
+  forest or grassland within 35 m under the tree line;
+- **oasis**: desert, dry scrub, savanna or steppe within 24 m of a river the map draws.
+Their grounds, plants, clutter and herds are made from today's blocks and plants (no new texture); the marsh's, bog's,
+swamp's, mangrove's and salt marsh's water table stays at the bake's as the wetland's did (`Body::wetland`). Bog iron
+lies in bogs and swamps too, the laterite blanket in dry forest. A map of version 19 and older keeps the 15.
+Left for later: their own blocks (peat, moss, salt-crusted mud) and plants (a mangrove on stilt roots, a cypress).
+
+## The heights' ground
+
+### Turf, scree, snow and crags on the heights [0327, 2026-12-01]
+The developer: "make alpine look a bit better", on the map and in the world. Over the tree line (150 m) all of it was
+snow (`snow_over` 100 m, under the line), speckled with stone patches: one white blanket. Now by height and slope:
+under 190 m over the sea the top is alpine turf (tundra grass, `turf` on a biome row), over it gravel scree, from 235 m
+snow (`snow_over`); both lines wander 15 m up and down over the patches (`ZONE_RAGGED`), and a quarter of stone patches
+lies at any height. Dry alpine ground steeper on the map than 1.2 (`world::ALPINE_CRAG`, about 50 degrees, the steepest
+quarter of the heights on the 4 km planet) is the province's bare rock, as a lake's sill is. Seed 1337 on the 4 km
+planet, alpine tops: turf 25 %, gravel 20 %, stone 15 %, snow 12 %, province rock 27 %. Not by generation: a world of
+any generation shows it where it has not been dug.
+
+## River widths
+
+### Rivers widen with what they drain [0295, 2026-11-29]
+The developer's call ("all our rivers are just 1 block wide ... springs with 1 block rivers, combining and winding until
+we got at least 5 worldwide huge collector rivers"; of wider, merging or both: both). On a map of version 18 and
+later (`rivers::WIDE`; the bodies' own versions, 100 and over, keep the old rule) a river's half width is
+`(area / 1.5e5 m^2)^0.56` clamped to 1 to 20 m (was `^0.4`, 1 to 6 m) and its depth `0.6 + 0.2 * half width` (was
+`0.6 + 0.4 *`, so a wide river is not a canyon). Seed 777 on the 8 km planet (`river_census`): springs 2 m across as
+before, a river of 1 km^2 about 6 m, the five largest mouths 20 to 28 m (were 10 to 12 m); segments by half width
+(<1, 1, 2, 4, 8, 12, 16+ m) [0, 24747, 8734, 5229, 1313, 19, 0] (were [0, 28254, 6430, 3419, 1685, 235, 19] by whole
+metres to 6). The widths are drawn from the map at load (`Lines::new`), so the bake is 17's: map version 18 only marks
+it, world generation 27 (`world::WIDE_RIVERS`); a world of generation 26 keeps version 17 (`Map::bake_v17`).
+Merging, not done: the basins are what the stream-power bake settles (seed 777: 285 mouths, the largest drains 17
+km^2, 4 % of the land), because the continents rise to their middle and drain to every coast. Tried on the 4 km
+planet (`relief_report`, the largest basin's share of the land, 3 % before): the shields' uplift tilted down to a few
+"low coasts" (3 to 5 %), the starting surface tilted the same (3 to 5 %), the uplift swelling and sagging over a few
+thousand km (up to 10 %, but the sags fill into flat plateaus and the land loses its hills). Bigger basins need the
+continents reshaped: a taste call left to the developer.
+
 ## No longer holds
+
+- 0292's (and 0293's) 24 fine erosion steps on the 8 km planet: replaced by 0320's 48, as on every smaller planet (24 left
+  the inland a field of undrained lakes); generation 25 to 27 worlds keep their maps.
 
 - 0196's 1 % of a chamber an eruption (`bulk` 1000 MPa) and its pour on the lip, and 0220's 20 m3/s from a flank vent 8
   m under the lip (`vent`, `Crater::lip`): replaced by 0236 stage 4 (sky-weather-and-water.md, "Real water, in

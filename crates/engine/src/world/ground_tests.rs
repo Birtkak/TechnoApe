@@ -2,6 +2,7 @@
 //! worlds left dry.
 use super::*;
 use crate::liquid::{Ground, K, SUB};
+use super::ground::DRY_ZONE;
 use std::sync::LazyLock;
 
 /// The 1536 planet of seed 5 baked with its table (map version 10), shared by these tests.
@@ -280,4 +281,199 @@ fn two_worlds_of_one_seed_agree() {
     }
     println!("{wet} cave columns with water, the same in both");
     assert!(wet > 0, "no flooded cave column to compare");
+}
+
+/// Holes 3 blocks deep dug at `n` dry-land spots within `r` columns of the spawn of `w`, `secs` seconds of the
+/// server's water after: per hole (column, ground's first air, table there, water in it, units).
+fn shallow_digs(w: &mut World, n: usize, r: i32, secs: usize) -> Vec<(Col, i32, Option<f64>, i64)> {
+    let s = w.block_at(w.bodies[0].spawn_point());
+    let (f, si, sj) = (s.face, s.pos.x, s.pos.y);
+    let mut spots = Vec::new();
+    let mut x: u64 = 0x9e37_79b9_7f4a_7c15;
+    while spots.len() < n {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        let (i, j) = (si + (x % (2 * r as u64)) as i32 - r, sj + ((x >> 32) % (2 * r as u64)) as i32 - r);
+        let b = &w.bodies[0];
+        let zs = b.first_air(b.col_height(f, i, j));
+        let dry = !b.open_water(f, i, j) && b.col_caves(f, i, j).is_empty();
+        if dry && !spots.iter().any(|&(c, _): &(Col, i32)| (c.i() - i).abs() < 3 && (c.j() - j).abs() < 3) {
+            spots.push((Col::new(0, f, i, j), zs));
+        }
+    }
+    for &(c, zs) in &spots {
+        for z in zs - 3..zs {
+            let b = Block { body: 0, face: c.face(), pos: IVec3::new(c.i(), c.j(), z) };
+            w.set_block(b, AIR);
+            w.regap(b);
+        }
+    }
+    for _ in 0..secs {
+        second(w);
+    }
+    spots.into_iter().map(|(c, zs)| (c, zs, w.bodies[0].table_at(c.face(), c.i(), c.j()), in_well(w, c))).collect()
+}
+
+/// The developer's (2026-11-28): "when u dig 1 to 3 blocks down in most place on the world surface it will fill with
+/// a small row of water". The 8 km planet of seed 891131900 (its map in saves/bakes): ten holes 3 blocks deep on dry
+/// land near the spawn, ten minutes of water. `cargo test -p engine --lib shallow_digs_near -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn shallow_digs_near_the_spawn_stay_dry() {
+    let seed = 891131900;
+    let mut w = World::with_grid(12288, 32, seed, Some(crate::bake::get_at(seed, 12288, GENERATION)), None, 0.0, GENERATION);
+    let holes = shallow_digs(&mut w, 30, 300, 600);
+    for (c, zs, t, got) in &holes {
+        let wa = w.bodies[0].water_at(c.face(), c.i(), c.j());
+        println!("hole ({}, {}, {}): ground {zs}, table {:+.2} m, water_at {:?}, water {got} units", c.face(), c.i(), c.j(), t.map_or(f64::NAN, |t| t - *zs as f64), wa.map(|x| (x.0 - *zs as f64, x.1)));
+    }
+    let wet = holes.iter().filter(|h| h.3 > U / 16).count();
+    println!("{wet} of {} filled", holes.len());
+    assert_eq!(wet, 0, "shallow holes on dry land fill");
+}
+
+/// How deep the table lies under dry land on the 8 km planet of seed 891131900: the share of land columns (no open
+/// water) whose table is within 1, 2, 3, 6 m of the ground, and how far those lie from open water.
+#[test]
+#[ignore]
+fn table_depths_on_land() {
+    let seed = 891131900;
+    let w = World::with_grid(12288, 32, seed, Some(crate::bake::get_at(seed, 12288, GENERATION)), None, 0.0, GENERATION);
+    let b = &w.bodies[0];
+    let (mut land, mut none, mut within) = (0usize, 0usize, [0usize; 4]);
+    let mut hist = std::collections::BTreeMap::new();
+    for f in 0..6u8 {
+        for i in (0..b.n).step_by(97) {
+            for j in (0..b.n).step_by(97) {
+                let zs = b.first_air(b.col_height(f, i, j));
+                if b.open_water(f, i, j) || b.water_at(f, i, j).is_some_and(|x| x.1 == crate::liquid::SEA && x.0 > zs as f64) {
+                    continue;
+                }
+                land += 1;
+                let Some(t) = b.table_at(f, i, j) else {
+                    none += 1;
+                    continue;
+                };
+                let d = zs as f64 - t;
+                for (k, m) in [1.0, 2.0, 3.0, 6.0].into_iter().enumerate() {
+                    within[k] += (d < m) as usize;
+                }
+                if d < 3.0 {
+                    let near = |r: i32| (0..16).any(|k| {
+                        let a = k as f64 * std::f64::consts::TAU / 16.0;
+                        b.open_water(f, i + (a.cos() * r as f64) as i32, j + (a.sin() * r as f64) as i32)
+                    });
+                    let bi = b.biome_at(f as usize, i as f64 + 0.5, j as f64 + 0.5, b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5));
+                    let r = [8, 16, 32, 64, 128].into_iter().find(|&r| near(r));
+                    *hist.entry((r, bi)).or_insert(0usize) += 1;
+                }
+            }
+        }
+    }
+    let pc = |x: usize| 100.0 * x as f64 / land as f64;
+    println!("{land} land columns: no table {:.1} %; table within 1 m {:.1} %, 2 m {:.1} %, 3 m {:.1} %, 6 m {:.1} %", pc(none), pc(within[0]), pc(within[1]), pc(within[2]), pc(within[3]));
+    let names: Vec<String> = crate::biomes::ROWS.biomes.iter().map(|b| b.name.clone()).collect();
+    for ((r, bi), k) in hist {
+        println!("  table within 3 m: open water within {r:?} columns, biome {:?}: {k}", bi.and_then(|b| names.get(b as usize)));
+    }
+}
+
+/// A hole 3 blocks deep in column `c` (ground's first air `zs`), then `secs` seconds of the server's water: what
+/// stands in it, units.
+fn dig3(w: &mut World, c: Col, zs: i32, secs: usize) -> i64 {
+    for z in zs - 3..zs {
+        let b = Block { body: 0, face: c.face(), pos: IVec3::new(c.i(), c.j(), z) };
+        w.set_block(b, AIR);
+        w.regap(b);
+    }
+    for _ in 0..secs {
+        second(w);
+    }
+    in_well(w, c)
+}
+
+/// The developer's (2026-11-28): a hole 1 to 3 blocks deep "in most place on the world surface" filled with a row of
+/// water. Away from open water, outside a wetland, the table lies at least `DRY_ZONE` under the ground, so such a
+/// hole stays dry where the bake's table stood at the ground (a valley floor far from any river); by a river, a lake
+/// or the sea it lies no lower than that water's level, so a hole dug under it fills; dug deeper it fills.
+#[test]
+fn a_shallow_dig_far_from_water_stays_dry_and_one_under_a_rivers_level_fills() {
+    let w = World::with_grid(1536, 32, 5, Some(MAP.clone()), None, 0.0, GENERATION);
+    let b = &w.bodies[0];
+    let wet = crate::biomes::ROWS.biomes.iter().position(|x| x.name == "wetland").map(|x| x as u8);
+    let mut site = None;
+    for f in 0..6u8 {
+        for (c, runs, zs, _) in columns(&w, f, 5) {
+            let (i, j) = (c.i(), c.j());
+            let Some(raw) = b.map_table(f, i, j) else { continue };
+            let level = b.water_at(f, i, j).map_or(f64::NEG_INFINITY, |x| x.0);
+            let d = b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5);
+            if runs.is_empty() && !b.open_water(f, i, j) && (zs as f64 - raw) < 1.5 && level < zs as f64 - 8.0 && b.biome_at(f as usize, i as f64 + 0.5, j as f64 + 0.5, d) != wet {
+                site = Some((c, zs, raw));
+                break;
+            }
+        }
+        if site.is_some() {
+            break;
+        }
+    }
+    let (c, zs, raw) = site.expect("a column far from water whose baked table is at the ground");
+    // a world of the generation before keeps the bake's table (its saves' cave water and ledgers hold)
+    let old = world();
+    let ob = &old.bodies[0];
+    assert_eq!(ob.table_at(c.face(), c.i(), c.j()), ob.map_table(c.face(), c.i(), c.j()), "generation {GROUND_WATER} keeps the bake's");
+    let mut w = w;
+    let got = dig3(&mut w, c, zs, 300);
+    println!("({}, {}, {}): ground {zs}, baked table {raw:.2}, the world's {:?}: {got} units in the hole", c.face(), c.i(), c.j(), w.bodies[0].table_at(c.face(), c.i(), c.j()));
+    assert_eq!(got, 0, "a 3-block hole far from water fills");
+    // the rule on every land column: never over the bake's, at least the dry zone under the ground unless open
+    // water's level by it (a river's, a lake's: none under that level) or a wetland keeps it higher
+    let b = &w.bodies[0];
+    let (mut kept, mut by_water) = (0, 0);
+    for f in 0..6u8 {
+        for (c, _, zs, t) in columns(&w, f, 9) {
+            let (Some(t), Some(raw)) = (t, b.map_table(f, c.i(), c.j())) else { continue };
+            let level = b.water_at(f, c.i(), c.j()).map_or(f64::NEG_INFINITY, |x| x.0);
+            let d = b.dir(f as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5);
+            assert!(t <= raw, "over the bake's at {c:?}");
+            if b.biome_at(f as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5, d) == wet {
+                assert_eq!(t, raw);
+                continue;
+            }
+            assert!(t <= zs as f64 - DRY_ZONE || t >= raw.min(level), "{c:?}: {t} with the ground {zs}, open water at {level}");
+            assert!(t >= raw.min(level), "under the open water's level at {c:?}");
+            kept += (t > zs as f64 - DRY_ZONE) as usize;
+            by_water += (level > zs as f64 - DRY_ZONE && raw > zs as f64 - DRY_ZONE) as usize;
+        }
+    }
+    println!("{kept} columns keep a table within the dry zone by open water ({by_water} by a river's, a lake's or the sea's level)");
+    assert!(by_water > 0, "no shore column to try");
+}
+
+/// `aquifer` asks the column's height and open water once and gives what `table_at` and `open_water` gave
+/// (`aquifer_ref`), to the bit, over land, sea, rivers and lakes, before and from generation `DRY_ZONE`.
+#[test]
+fn the_aquifer_asked_in_one_pass_is_the_two_calls() {
+    for gen in [GROUND_WATER, crate::world::DRY_ZONE, GENERATION] {
+        let w = World::with_grid(1536, 32, 5, Some(MAP.clone()), None, 0.0, gen);
+        let b = &w.bodies[0];
+        let (mut some, mut open, mut n, mut land, mut lowered) = (0, 0, 0, 0, 0);
+        for f in 0..6u8 {
+            for i in (0..b.n).step_by(9) {
+                for j in (0..b.n).step_by(9) {
+                    let (a, r) = (b.aquifer(f, i, j), b.aquifer_ref(f, i, j));
+                    assert_eq!(format!("{a:?}"), format!("{r:?}"), "gen {gen} face {f} ({i}, {j})");
+                    some += a.is_some() as u32;
+                    open += b.open_water(f, i, j) as u32;
+                    land += b.land_water(f, i, j).is_some() as u32;
+                    lowered += (b.table_at(f, i, j) != b.map_table(f, i, j)) as u32;
+                    n += 1;
+                }
+            }
+        }
+        assert!(some > n / 20 && open > n / 20, "gen {gen}: {some} aquifers, {open} open water of {n}");
+        // (a river's or a lake's columns, and from `DRY_ZONE` columns whose table the dry zone moved)
+        assert!(land > 0 && (gen < crate::world::DRY_ZONE || lowered > 0), "gen {gen}: {land} river or lake, {lowered} moved");
+    }
 }

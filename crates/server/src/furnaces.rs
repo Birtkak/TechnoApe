@@ -17,7 +17,8 @@ impl Server {
         if c.vitals.dead.is_some() || !self.reaches_furnace(at, c.phys.pos) {
             return;
         }
-        let top = RECIPES.furnace(self.world.block(at)).map_or(0.0, |f| f.top);
+        // (with a crucible in, its top: ADR 0324)
+        let top = RECIPES.furnace(self.world.block(at)).map_or(0.0, |d| self.furnaces.get(&key(at)).map_or(d.top, |f| f.top(d)));
         if cast.as_ref().is_some_and(|n| !RECIPES.casts(top).any(|w| &w.name == n)) {
             return;
         }
@@ -85,9 +86,20 @@ impl Server {
                 self.lay(b, f.slots.into_iter().flatten().collect(), (0, 0));
                 continue;
             };
+            // an open fire is not solid: water in its cell puts it out, as it does a torch (the review of
+            // bugs/2026-11-30_19-47-34)
+            let wet = def.open && self.world.water_surface(self.world.block_centre(b) - phys::up(&self.world, self.world.block_centre(b)) * 0.4).is_some();
             let f = self.furnaces.get_mut(&k).unwrap();
             let was = f.burning();
-            for (item, d) in f.step(def, &RECIPES, dt) {
+            if wet {
+                f.douse();
+            }
+            // water a work takes out of a container leaves the world's water as steam: booked as removed
+            let water = |f: &engine::furnace::Furnace| f.slots.iter().flatten().filter(|s| ITEMS.get(s.item).and_then(|d| d.full.as_ref()).is_some_and(|w| w.0 == "water")).map(|s| s.payload as i64).sum::<i64>();
+            let before = water(f);
+            let moved = f.step(def, &RECIPES, dt);
+            self.removed += before - water(f);
+            for (item, d) in moved {
                 *self.item_made.entry(item).or_default() += d;
                 // what burnt and the melts' slag leave the items (lane C's matter)
                 *self.matter_out.entry("fire").or_default() -= d as f64 * engine::recipes::mass(item);
@@ -134,9 +146,23 @@ impl Server {
                 c.link.send(ToClient::Heats(heats.clone()));
             }
         }
+        // the furnaces with a crucible in them, to everyone as it changes (ADR 0325: drawn in the fire)
+        // (the slot alone: `fits` lets only the furnace's own crucible in, and no block lookup flickers on an unloaded body)
+        let pots: BTreeSet<PileKey> = self.furnaces.iter().filter(|(_, f)| f.slots[engine::furnace::CRUCIBLE].is_some()).map(|(k, _)| *k).collect();
+        if pots != self.pots {
+            let changed: Vec<(Block, bool)> = pots.symmetric_difference(&self.pots).map(|k| (unkey(*k), pots.contains(k))).collect();
+            for c in &self.clients {
+                c.link.send(ToClient::Pots(changed.clone()));
+            }
+            self.pots = pots;
+        }
         // (what burns, for the felt temperature's rays: ADR 0251; rebuilt so a loaded save's fires count too)
         self.world.fires.clear();
         self.world.fires.extend(self.furnaces.iter().filter(|(_, f)| f.burning()).map(|(k, _)| unkey(*k)));
+        // (a burning cell dug or built over is no fire at once, though `Fires::step` lets it go at its own second)
+        let w = &self.world;
+        let lit: Vec<Block> = self.burning.cells().filter(|&b| self.burning.get(b).is_some_and(|f| w.block(b) == f.fuel)).collect();
+        self.world.fires.extend(lit);
         if !self.fires_changed.is_empty() {
             let fires = std::mem::take(&mut self.fires_changed);
             self.events.extend(fires.iter().map(|&(at, on)| Event::Fire { at, on }));
@@ -146,9 +172,9 @@ impl Server {
         }
     }
 
-    /// The furnaces burning now: what a joining client is told.
+    /// The furnaces and the cells of fire that spreads burning now: what a joining client is told.
     pub(super) fn fires(&self) -> Vec<(Block, bool)> {
-        self.furnaces.iter().filter(|(_, f)| f.burning()).map(|(k, _)| (unkey(*k), true)).collect()
+        self.furnaces.iter().filter(|(_, f)| f.burning()).map(|(k, _)| (unkey(*k), true)).chain(self.burning.cells().map(|b| (b, true))).collect()
     }
 
     /// The furnace at `at`'s slots (a fresh one's when none is kept).

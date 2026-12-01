@@ -1,0 +1,29 @@
+# A draft fibre pants (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a pair of pants of woven fibre); made by tools/paint_clutter.py.
+colours = ["reed"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.0, 15.0, 14.0]
+size = [12, 3, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [10.0, 0.0, 14.0]
+size = [5, 15, 4]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [17.0, 0.0, 14.0]
+size = [5, 15, 4]
+uv = [0, 19]
+
+[[part.boxes]]
+at = [9.5, 17.25, 13.5]
+size = [13, 1, 5]
+uv = [18, 19]

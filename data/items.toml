@@ -154,12 +154,89 @@ name = "plant fibre"
 mass = 0.05
 look = "grass"
 
+# Clothes (ADR 0298): a hide is what a killed animal leaves besides its meat (half its meat, rounded down); a flint
+# knife scrapes it into leather. Fibre is woven from plant fibre. `wear`: the part of the body (head, chest, legs,
+# feet; its slot in the inventory), `warmth`: the degrees C it lowers the cold end of the comfortable band
+# (vitals::COMFORT, 10 C bare): the fibre set 6, the leather set 12.
+[[item]]
+name = "hide"
+mass = 1.0
+look = "mud"
+
+[[item]]
+name = "leather"
+look = "mud"
+
+[[item]]
+name = "fibre cap"
+stack = 1
+look = "reed"
+wear = "head"
+warmth = 1.0
+tip = ["blue: Worn: 1 C warmer against the cold"]
+
+[[item]]
+name = "fibre shirt"
+stack = 1
+look = "reed"
+wear = "chest"
+warmth = 2.5
+tip = ["blue: Worn: 2.5 C warmer against the cold"]
+
+[[item]]
+name = "fibre pants"
+stack = 1
+look = "reed"
+wear = "legs"
+warmth = 1.5
+tip = ["blue: Worn: 1.5 C warmer against the cold"]
+
+[[item]]
+name = "fibre boots"
+stack = 1
+look = "reed"
+wear = "feet"
+warmth = 1.0
+tip = ["blue: Worn: 1 C warmer against the cold"]
+
+[[item]]
+name = "leather cap"
+stack = 1
+look = "mud"
+wear = "head"
+warmth = 2.0
+tip = ["blue: Worn: 2 C warmer against the cold"]
+
+[[item]]
+name = "leather chestpiece"
+stack = 1
+look = "mud"
+wear = "chest"
+warmth = 5.0
+tip = ["blue: Worn: 5 C warmer against the cold"]
+
+[[item]]
+name = "leather pants"
+stack = 1
+look = "mud"
+wear = "legs"
+warmth = 3.0
+tip = ["blue: Worn: 3 C warmer against the cold"]
+
+[[item]]
+name = "leather boots"
+stack = 1
+look = "mud"
+wear = "feet"
+warmth = 2.0
+tip = ["blue: Worn: 2 C warmer against the cold"]
+
 # Ore samples (ADR 0138): loose bits lying on the ground over an ore body
-# (data/minerals.toml `sample`, data/clutter.toml), taken by hand. They hold no metal.
-# shortcut: samples are only a sign for now; nuggets become smeltable with the copper age's recipes.
+# (data/minerals.toml `sample`, data/clutter.toml), taken by hand. A copper nugget is also a ninth of an ingot
+# (data/recipes.toml: nine make one, one splits into nine; a copper gravel melts into one).
+# (no mass: a ninth of the ingot's, from the grid that splits one)
 [[item]]
 name = "copper nugget"
-mass = 0.25
 stack = 16
 look = "copper"
 
@@ -231,29 +308,37 @@ stack = 1
 look = "ice"
 full = ["water", "bucket"]
 
+# The telescope (bugs/2026-11-30_19-20-07): held, the place button held looks through it, the player's own view
+# narrowed 8x wherever it looks, the sky too; the wheel zooms it 2x to 64x.
+[[item]]
+name = "telescope"
+stack = 1
+look = "copper"
+tip = ["yellow: Hold right click to look through it", "yellow: The wheel zooms it while you look"]
+
 [[item]]
 name = "copper pick head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
 name = "copper axe head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
 name = "copper shovel head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
 name = "copper knife blade"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
 name = "copper hammer head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
@@ -297,11 +382,11 @@ tool = "hammer"
 head = "copper"
 leaves = "stick"
 
-# The copper saw (ADR 0213): its blade cast in the clay mould, hafted on a stick. No block is dug with it (as
+# The copper saw (ADR 0213): its blade cast in the saw blade's mould, hafted on a stick. No block is dug with it (as
 # the hammer); at the grid it stays in its cell and cuts a log into planks, worn a use a cut.
 [[item]]
 name = "copper saw blade"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
@@ -334,27 +419,27 @@ look = "copper"
 
 [[item]]
 name = "bronze pick head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
 name = "bronze axe head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
 name = "bronze shovel head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
 name = "bronze knife blade"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
 name = "bronze hammer head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
@@ -397,11 +482,106 @@ tool = "hammer"
 head = "bronze"
 leaves = "stick"
 
-# The crucible's mould (ADR 0141): two clay side by side in the 2 x 2. It lasts forever: a cast keeps it.
+# The raw crucible (ADR 0324): five clay at a workbench, fired at a fire into the crucible (the block's item).
 [[item]]
-name = "clay mould"
+name = "raw crucible"
+stack = 4
+look = "clay"
+tip = ["A wet clay pot", "yellow: Fire it at a campfire to make a crucible"]
+
+# The crucible's moulds (ADR 0323, was one clay mould for every shape, ADR 0141): one a shape. Clay laid out as
+# the shape makes the raw mould; fired at a fire (a melt at 500 C, a campfire will do) it is the mould. The mould
+# in the crucible's mould slot says what is cast; it lasts forever: a cast keeps it. A fired one weighs 1 kg.
+[[item]]
+name = "raw pick head mould"
 stack = 16
 look = "clay"
+tip = ["Wet clay shaped to a pick head", "yellow: Fire it at a campfire to make the mould"]
+
+[[item]]
+name = "raw axe head mould"
+stack = 16
+look = "clay"
+tip = ["Wet clay shaped to an axe head", "yellow: Fire it at a campfire to make the mould"]
+
+[[item]]
+name = "raw shovel head mould"
+stack = 16
+look = "clay"
+tip = ["Wet clay shaped to a shovel head", "yellow: Fire it at a campfire to make the mould"]
+
+[[item]]
+name = "raw knife blade mould"
+stack = 16
+look = "clay"
+tip = ["Wet clay shaped to a knife blade", "yellow: Fire it at a campfire to make the mould"]
+
+[[item]]
+name = "raw hammer head mould"
+stack = 16
+look = "clay"
+tip = ["Wet clay shaped to a hammer head", "yellow: Fire it at a campfire to make the mould"]
+
+[[item]]
+name = "raw saw blade mould"
+stack = 16
+look = "clay"
+tip = ["Wet clay shaped to a saw blade", "yellow: Fire it at a campfire to make the mould"]
+
+[[item]]
+name = "raw hoe head mould"
+stack = 16
+look = "clay"
+tip = ["Wet clay shaped to a hoe head", "yellow: Fire it at a campfire to make the mould"]
+
+[[item]]
+name = "pick head mould"
+mass = 1.0
+stack = 16
+look = "clay"
+tip = ["Fired clay hollowed to a pick head", "yellow: In a fire with a crucible, casts a pick head"]
+
+[[item]]
+name = "axe head mould"
+mass = 1.0
+stack = 16
+look = "clay"
+tip = ["Fired clay hollowed to an axe head", "yellow: In a fire with a crucible, casts an axe head"]
+
+[[item]]
+name = "shovel head mould"
+mass = 1.0
+stack = 16
+look = "clay"
+tip = ["Fired clay hollowed to a shovel head", "yellow: In a fire with a crucible, casts a shovel head"]
+
+[[item]]
+name = "knife blade mould"
+mass = 1.0
+stack = 16
+look = "clay"
+tip = ["Fired clay hollowed to a knife blade", "yellow: In a fire with a crucible, casts a knife blade"]
+
+[[item]]
+name = "hammer head mould"
+mass = 1.0
+stack = 16
+look = "clay"
+tip = ["Fired clay hollowed to a hammer head", "yellow: In a fire with a crucible, casts a hammer head"]
+
+[[item]]
+name = "saw blade mould"
+mass = 1.0
+stack = 16
+look = "clay"
+tip = ["Fired clay hollowed to a saw blade", "yellow: In a fire with a crucible, casts a saw blade"]
+
+[[item]]
+name = "hoe head mould"
+mass = 1.0
+stack = 16
+look = "clay"
+tip = ["Fired clay hollowed to a hoe head", "yellow: In a fire with a crucible, casts a hoe head"]
 
 # Fire-making (ADR 0283): a fire's fuel waits unlit until a spark lights it. Tinder (two plant fibre rubbed into a
 # nest, by hand) catches the spark; it is also a fuel (data/recipes.toml), so it may lie in the fire's fuel slot.
@@ -523,7 +703,7 @@ tip = ["yellow: Use it on dirt or grass to till farmland"]
 
 [[item]]
 name = "copper hoe head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
@@ -537,7 +717,7 @@ tip = ["yellow: Use it on dirt or grass to till farmland"]
 
 [[item]]
 name = "bronze hoe head"
-stack = 16
+stack = 1
 look = "copper"
 
 [[item]]
@@ -548,3 +728,17 @@ tool = "hoe"
 head = "bronze"
 leaves = "stick"
 tip = ["yellow: Use it on dirt or grass to till farmland"]
+
+# What a killed fish leaves (data/creatures.toml `meat_item`; the developer, 2026-11-29): less than meat, and
+# cooked at a fire as meat is.
+[[item]]
+name = "raw fish"
+mass = 0.4
+look = "clay"
+feeds = 2
+
+[[item]]
+name = "cooked fish"
+mass = 0.3
+look = "mud"
+feeds = 5

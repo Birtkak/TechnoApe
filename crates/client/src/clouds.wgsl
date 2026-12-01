@@ -184,3 +184,68 @@ fn cl_snow(d: vec3f, cfg: vec4f) -> f32 {
     let at = cl_locate(d, cfg.w);
     return cl_map(at.f, at.xy, cfg.w, 6u).r;
 }
+
+// the Clouds setting's "volumetric" (draft "Volumetric clouds"): its march takes this many steps at most, and the
+// number tells `clouds` (post.wgsl) to take `cl_vol`'s soft shape and light it through itself
+const CL_VOL_STEPS: f32 = 32.0;
+
+// smooth value noise, 0 to 1, a lattice a unit apart (8 hashes)
+fn cl_noise(p: vec3f, salt: i32) -> f32 {
+    let i = vec3i(floor(p));
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let o = vec3i(salt, 0, 0);
+    let a = mix(cl_hash(i + o), cl_hash(i + o + vec3i(1, 0, 0)), u.x);
+    let b = mix(cl_hash(i + o + vec3i(0, 1, 0)), cl_hash(i + o + vec3i(1, 1, 0)), u.x);
+    let c = mix(cl_hash(i + o + vec3i(0, 0, 1)), cl_hash(i + o + vec3i(1, 0, 1)), u.x);
+    let d = mix(cl_hash(i + o + vec3i(0, 1, 1)), cl_hash(i + o + vec3i(1, 1, 1)), u.x);
+    return mix(mix(a, b, u.y), mix(c, d, u.y), u.z);
+}
+
+// a point's soft cloud (the volumetric look): where `cl_soft` says a cloud is, as tall as its field is thick (a
+// flat base, a rounded top), its edges eaten by two octaves of noise riding the wind as the cells do (the same two
+// phases), so heaps billow instead of standing as squares; an overcast field stays a closed deck. Same `ClS`
+// as `cl_sample` (the rain the column holds).
+fn cl_vol(q: vec3f, sea: f32, cfg: vec4f) -> ClS {
+    var o = ClS(0.0, 0.0);
+    let r = length(q);
+    let h = (r - sea - CL_BASE) / CL_THICK;
+    if (h < 0.0 || h > 1.0) { return o; }
+    let m = cfg.w;
+    let up = q / r;
+    let at = cl_locate(up, m);
+    let fa = cl_face(at.f);
+    let tx = cl_map(at.f, at.xy, m, 0u);
+    let cover = cl_cover(tx.r);
+    if (cover <= CL_OPEN) { return o; }
+    let w = (tx.ba - 128.0 / 255.0) * 255.0 * 0.25;
+    let east = normalize(cross(vec3f(0.0, 0.0, 1.0), up) + vec3f(1e-6, 0.0, 0.0));
+    let wind = east * w.x + cross(up, east) * w.y;
+    let wf = vec2f(dot(wind, fa.s), dot(wind, fa.t)) / (sea * CL_PI * 0.5 / m) * CL_SUB;
+    let fi = i32(at.f) * 977;
+    // the slab's height in cells (16 m on Terra), the noise's third axis
+    let z = h * CL_THICK / (sea * CL_PI * 0.5 / m) * CL_SUB;
+    for (var k = 0u; k < 2u; k++) {
+        let ph = fract(cfg.x + 0.5 * f32(k));
+        let wk = 1.0 - abs(2.0 * ph - 1.0);
+        let pc = at.xy * CL_SUB - wf * (ph * cfg.y);
+        let margin = cover - (0.7 * cl_clump(at.f, pc) + 0.15 + CL_OPEN);
+        let f = smoothstep(-0.15, 0.2, margin);
+        if (f <= 0.0) { continue; }
+        // a flat base, a top that rises with the field: thin wisps low, a thick heap's core the whole slab
+        // (the noise changes faster up than across: the slab is low over the ground, and a heap's outline carried
+        // straight up its height streaked to the zenith; so its sides billow out and in)
+        let n1 = cl_noise(vec3f(pc * 0.16, z * 0.7), fi);
+        let n2 = cl_noise(vec3f(pc * 0.55, z * 1.6), fi + 7);
+        // a dome: its top as high as the field and the large noise say, its base rolling a little with them
+        let top = 0.2 + 0.6 * f * (0.35 + 0.65 * n1);
+        let base = 0.12 * n1;
+        let prof = smoothstep(base, base + 0.12, h) * (1.0 - smoothstep(top - 0.35, top, h));
+        var v = f * prof * 1.6 - 0.55 * (1.0 - (0.6 * n1 + 0.4 * n2));
+        // a fine octave only where the edge is (the core is dense whatever it says): crisp wisps, not a blur
+        if (v > -0.15 && v < 0.35) { v -= 0.18 * (1.0 - cl_noise(vec3f(pc * 1.8, z * 3.0), fi + 19)); }
+        o.d += wk * clamp(v * 2.0, 0.0, 1.0);
+    }
+    o.rain = tx.g;
+    return o;
+}

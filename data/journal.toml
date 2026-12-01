@@ -1,17 +1,11 @@
-# The journal (docs/design/journal.md, draft ADR journal-data; schema and checks in crates/engine/src/journal.rs).
+# The journal (docs/design/journal.md, ADR 0150; schema and checks in crates/engine/src/journal.rs).
 # DRAFTS: these entries and their words are Claude's first try at the things the game has today, to be
 # rewritten with the starter's entries (journal.md, step 4).
 #
-# An entry is unknown, noticed (the player sees its question) or known (its text). A trigger in `noticed_by`
-# notices it, one in `known_by` makes it known; a known entry notices every entry it `points_at`.
-# Triggers so far:
-#   look:block:<block>   the crosshair is on that block (data/blocks.toml), looked at twice a second
-#   have:<item>          that block or item (data/items.toml) is in the ape's slots
-# `do:`, `see:` and `need:` come with the process runner (journal.md, step 4).
+# Every entry is readable from the start (draft ADR journal-open): `noticed_by` and `known_by` are still read and
+# checked (`look:block:<block>`, `have:<item>`), but gate nothing and may be left out. `points_at` lists the entries
+# the page leads to. `do:`, `see:` and `need:` stay refused.
 # `age`: the age it belongs to (docs/design/progression.md): steam, lv, mv, hv, ev, iv or exotic.
-# Saves keep each ape's entries by name. A save's entry this file does not have (renamed, a typo) is kept
-# aside, unseen, and saved again; named so here again, it is found with its state. A rename therefore starts
-# every ape over on that entry unless the old name comes back.
 
 [[entry]]
 name = "flint"
@@ -65,7 +59,7 @@ name = "crucible"
 age = "steam"
 title = "Crucible"
 question = "A pot that does not crack in the fire might hold molten stone."
-text = "A crucible of clay stands in the fire and holds what melts: ore and charcoal in, metal out."
+text = "A crucible of clay: five clay at a workbench make it raw, a campfire fires it. Set in a campfire's crucible slot, it holds what melts: ore in, metal out, and a mould beside it casts the metal."
 known_by = ["have:crucible"]
 
 [[entry]]
@@ -116,10 +110,10 @@ known_by = ["have:bow drill"]
 [[entry]]
 name = "clay-mould"
 age = "steam"
-title = "Clay mould"
+title = "Clay moulds"
 question = "Molten metal needs a shape to cool in."
-text = "Two clay side by side make a mould. In the crucible it casts the heads of copper tools and keeps for the next cast."
-known_by = ["have:clay mould"]
+text = "Clay laid out in a shape makes a raw mould of that shape, fired on a campfire into the mould: a pick head, an axe head, a shovel head, a knife or saw blade, a hammer or hoe head. With a crucible in the fire the mould says what is cast, and it keeps for the next cast."
+known_by = ["have:pick head mould", "have:axe head mould", "have:shovel head mould", "have:knife blade mould", "have:hammer head mould", "have:saw blade mould", "have:hoe head mould"]
 points_at = ["copper-tools"]
 
 [[entry]]

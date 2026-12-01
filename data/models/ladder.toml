@@ -1,0 +1,43 @@
+# A draft ladder (Claude's, listed in data/drafts.txt): a block's model, ADR crouch-and-ladders (draft). Painted
+# boxes at 32 px a metre (a ladder of sticks against the wall); made by tools/paint_clutter.py.
+colours = ["log"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 0.0, 28.0]
+size = [3, 32, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [25.0, 0.0, 28.0]
+size = [3, 32, 3]
+uv = [12, 0]
+
+[[part.boxes]]
+at = [5.0, 3.0, 28.5]
+size = [22, 2, 2]
+uv = [24, 0]
+
+[[part.boxes]]
+at = [5.0, 9.5, 28.5]
+size = [22, 2, 2]
+uv = [72, 0]
+
+[[part.boxes]]
+at = [5.0, 16.0, 28.5]
+size = [22, 2, 2]
+uv = [0, 35]
+
+[[part.boxes]]
+at = [5.0, 22.5, 28.5]
+size = [22, 2, 2]
+uv = [48, 35]
+
+[[part.boxes]]
+at = [5.0, 29.0, 28.5]
+size = [22, 2, 2]
+uv = [0, 39]

@@ -11,6 +11,7 @@ pub enum Unit {
     Times,
     Secs,
     Pct,
+    Hours,
 }
 
 /// What kind of value a setting holds. All are kept as an f64: a choice is its index.
@@ -74,13 +75,14 @@ settings! {
     Lamps "lamps" "Lamp light" Kind::Choice(&["nearest 16", "nearest 64", "all in range"]), 2.0;
     Particles "particles" "Particles" Kind::Choice(&["few", "normal", "many"]), 1.0;
     // the weather (ADR 0076): the clouds' steps a ray (and their shadow), the rain's and snow's particles
-    Clouds "clouds" "Clouds" Kind::Choice(&["off", "low", "high"]), 1.0;
+    Clouds "clouds" "Clouds" Kind::Choice(&["off", "low", "high", "volumetric"]), 1.0;
     Rain "rain" "Rain and snow" Kind::Choice(&["off", "light", "full"]), 2.0;
     Textures "textures" "Block textures" Kind::Choice(&["flat colours", "16 px"]), 1.0;
+    // each texel tilted by its painting's brightness, so the light catches it (the look pass, 2026-11-29); off by
+    // default while the developer judges it (+0.7 ms walking at 1440p); shader bit 128
+    Relief "texel_relief" "Texel relief" Kind::Choice(OFF_ON), 0.0;
     // fancy: seen through, light through them; fast by default: fancy's fly-through misses ADR 0004's p99 (ADR 0069)
     Leaves "leaves" "Leaves" Kind::Choice(&["fast", "fancy"]), 0.0;
-    // the ground's small things (ADR 0082): pick-ups lie there whatever this says, it thins the rest
-    Clutter "clutter" "Clutter" Kind::Choice(&["off", "few", "normal", "many"]), 2.0;
     // the plants of planes (ADR 0091): how many, and how far before they shrink into the ground
     Vegetation "vegetation" "Vegetation" Kind::Choice(&["few", "normal", "many"]), 1.0;
     Stars "stars" "Stars and galaxy" Kind::Choice(OFF_ON), 1.0;
@@ -93,6 +95,8 @@ settings! {
     ZoomMode "zoom_mode" "Zoom" Kind::Choice(&["hold", "press once"]), 0.0;
     SprintMode "sprint_mode" "Sprint" Kind::Choice(&["hold", "press once"]), 0.0; // press once: until the walk ahead stops
     AutoJump "auto_jump" "Auto jump" Kind::Choice(OFF_ON), 0.0;
+    // a held survival dig takes the hotbar's fastest tool for it in hand (2026-11-30)
+    AutoTool "auto_tool" "Pick the tool to dig with" Kind::Choice(OFF_ON), 0.0;
     FlyTap "fly_tap" "Double tap to fly" Kind::Slider { lo: 0.15, hi: 0.6, step: 0.05, max: 0.6, unit: Unit::Secs }, 0.3;
     // 0 is Auto (the developer, 2026-11-28: a GUI scale as Minecraft's, Auto by default): `ui_scale`
     UiScale "interface_scale" "Interface scale" Kind::Steps { list: &[0.0, 0.75, 1.0, 1.25, 1.5, 2.0], lo: 0.0, hi: 3.0 }, 0.0;
@@ -100,8 +104,14 @@ settings! {
     // the item viewer's items a row (bugs/2026-11-26_15-02-59): its grip drags it too
     ViewerCols "item_list_columns" "Item list width" Kind::Steps { list: &[4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0], lo: 4.0, hi: 12.0 }, 8.0;
     Marks "waypoints_shown" "Waypoints shown" Kind::Choice(OFF_ON), 1.0;
+    // the sleep panel's hours (a bed's right click), on no page: the last chosen kept
+    SleepHours "sleep_hours" "Hours to sleep" Kind::Slider { lo: 1.0, hi: 24.0, step: 1.0, max: 24.0, unit: Unit::Hours }, 8.0;
+    // first-hour hints (tips.rs): shown or not, and which were shown, a bit a trigger (on no page)
+    Hints "hints" "First-hour hints" Kind::Choice(OFF_ON), 1.0;
+    HintsSeen "hints_seen" "Hints shown" Kind::Slider { lo: 0.0, hi: 127.0, step: 1.0, max: 127.0, unit: Unit::Pct }, 0.0;
     // the aimed-at outline's rainbow wave (ADR 0073); still holds its colours where they are
-    Outline "outline_colours" "Outline colours" Kind::Choice(&["moving", "still"]), 0.0;
+    // or plain black (bugs/2026-11-30_19-45-27)
+    Outline "outline_colours" "Outline colours" Kind::Choice(&["moving", "still", "black"]), 0.0;
     Volume "volume" "Master volume" VOLUME, 100.0;
     SoundDevice "sound_device" "Sound device" Kind::Steps { list: &[], lo: 0.0, hi: 16.0 }, 0.0; // 0: the system's default
     VolWorld "volume_world" "World" VOLUME, 100.0;
@@ -196,17 +206,19 @@ acts! {
     Right "right" "Right" k(KeyCode::KeyD), "" "";
     Jump "jump" "Jump, swim up, fly up" k(KeyCode::Space), "space" "";
     Sprint "sprint" "Sprint" k(KeyCode::ControlLeft), "sprint" "";
-    Down "down" "Fly down, swim down" [Some(Bind::Key(KeyCode::ShiftLeft)), Some(Bind::Key(KeyCode::ShiftRight))], "" "";
+    Down "down" "Crouch, fly down, swim down" [Some(Bind::Key(KeyCode::ShiftLeft)), Some(Bind::Key(KeyCode::ShiftRight))], "" "";
     RollLeft "roll_left" "Roll left (space)" k(KeyCode::KeyQ), "" "";
     RollRight "roll_right" "Roll right (space)" k(KeyCode::KeyE), "" "";
     Zoom "zoom" "Zoom" k(KeyCode::KeyC), "zoom" "unzoom";
+    Telescope "telescope" "Dev telescope (creative, spectator)" k(KeyCode::KeyZ), "telescope" "";
     Dig "dig" "Dig, scoop" [Some(Bind::Mouse(1)), None], "L" "l";
     Place "place" "Place, pour" [Some(Bind::Mouse(2)), None], "R" "r";
     Hammer "hammer" "Build hammer" k(KeyCode::KeyH), "h" "";
     Shape "shape" "Hammer shape" k(KeyCode::KeyB), "b" "";
-    Bucket "bucket" "Bucket" k(KeyCode::KeyV), "v" "";
     Inventory "inventory" "Inventory" k(KeyCode::Tab), "inventory" "";
     Pick "pick" "Pick block (creative)" [Some(Bind::Mouse(3)), None], "pick" "";
+    Drop "drop" "Drop one (with Sprint: the stack)" k(KeyCode::KeyQ), "drop" "";
+    Offhand "offhand" "Swap hand and offhand" k(KeyCode::KeyF), "offhand" "";
     Chat "chat" "Chat" k(KeyCode::KeyT), "t" "";
     Command "command" "Command" k(KeyCode::Slash), "/" "";
     Overlay "overlay" "Numbers overlay" k(KeyCode::F3), "f3" "";
@@ -223,6 +235,7 @@ acts! {
     Recipes "recipes" "Recipes of the item (inventory)" k(KeyCode::KeyR), "" "";
     Uses "uses" "Uses of the item (inventory)" k(KeyCode::KeyU), "" "";
     Favourite "favourite" "Favourite the item (inventory)" k(KeyCode::KeyA), "" "";
+    Sort "sort" "Sort the pack (inventory)" k(KeyCode::KeyS), "" "";
     Playtest "playtest" "Playtest menu" k(KeyCode::F10), "f10" "";
     Console "console" "Console (the game's output)" k(KeyCode::F1), "console" "";
     Slot1 "slot1" "Hotbar 1" k(KeyCode::Digit1), "1" "";
@@ -240,9 +253,11 @@ acts! {
 /// keys do nothing: sharing a key with a world's action is no clash (A is Left and Favourite). The inventory's key
 /// and the guide's work there too.
 fn apart(a: Act, o: Act) -> bool {
-    let screen = |a: Act| matches!(a, Act::Recipes | Act::Uses | Act::Favourite);
+    let screen = |a: Act| matches!(a, Act::Recipes | Act::Uses | Act::Favourite | Act::Sort);
     let both = |a: Act| matches!(a, Act::Inventory | Act::Guide);
-    screen(a) != screen(o) && !both(a) && !both(o)
+    // Q drops on the ground and rolls only out in free flight, where nothing is dropped (`play::drops`)
+    let roll_or_drop = |a: Act, o: Act| matches!((a, o), (Act::Drop, Act::RollLeft) | (Act::RollLeft, Act::Drop));
+    roll_or_drop(a, o) || screen(a) != screen(o) && !both(a) && !both(o)
 }
 
 /// A row of a settings page.
@@ -253,6 +268,8 @@ pub enum Row {
     Resolution,
     /// Low to Ultra: sets the graphics rows, and reads "Custom" when they match none.
     Preset,
+    /// Sets the preset `preset_for` picks from this PC's graphics memory and threads.
+    AutoPreset,
     Key(Act),
     /// All bindings back to the defaults.
     KeyDefaults,
@@ -265,11 +282,11 @@ pub enum Row {
 /// The keys page's groups, in order (bugs/2026-11-11_13-13-42); every action is in one.
 const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::Down, Act::RollLeft, Act::RollRight]),
-    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Bucket, Act::Inventory, Act::Pick]),
+    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Inventory, Act::Pick, Act::Drop, Act::Offhand]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Waypoint, Act::Marks, Act::Map, Act::Journal, Act::Guide, Act::Overlay, Act::Person]),
-    ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite]),
-    ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest, Act::Console]),
+    ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Sort]),
+    ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest, Act::Telescope, Act::Console]),
 ];
 
 /// The settings' pages in the menu's order, each with its hint.
@@ -285,19 +302,90 @@ pub const PAGES: &[(&str, &str)] = &[
 pub fn page_rows(page: usize) -> Vec<Row> {
     use Row::Set;
     match page {
-        0 => vec![Row::Resolution, Set(S::Monitor), Set(S::Display), Set(S::FrameCap), Set(S::BackCap), Set(S::Vsync), Set(S::ShowFps), Set(S::Fov), Set(S::HeadBob), Set(S::Brightness)],
-        1 => vec![Set(S::RenderScale), Set(S::Sharpness), Set(S::Aa), Set(S::RayTracing), Set(S::Fog), Row::Preset, Set(S::Detail), Set(S::Shadows), Set(S::Bounce), Set(S::Reflections), Set(S::Lamps), Set(S::Particles), Set(S::Clouds), Set(S::Rain), Set(S::Textures), Set(S::Leaves), Set(S::Water), Set(S::Clutter), Set(S::Vegetation), Set(S::Stars)],
-        2 => vec![Set(S::Sensitivity), Set(S::ZoomSens), Set(S::InvertY), Set(S::ZoomMode), Set(S::SprintMode), Set(S::AutoJump), Set(S::FlyTap)],
+        // grouped under headings that fold (bugs/2026-11-29_08-09-26: "the recommended preset should not just be
+        // lost in the list ... categorise with drop down menus and colour coded")
+        0 => vec![
+            Row::Group("Screen"), Row::Resolution, Set(S::Monitor), Set(S::Display), Set(S::FrameCap), Set(S::BackCap), Set(S::Vsync), Set(S::ShowFps),
+            Row::Group("View"), Set(S::Fov), Set(S::HeadBob), Set(S::Brightness),
+        ],
+        1 => vec![
+            Row::Group("Quality preset"), Row::AutoPreset, Row::Preset,
+            Row::Group("Picture"), Set(S::RenderScale), Set(S::Sharpness), Set(S::Aa),
+            Row::Group("Light and shadow"), Set(S::RayTracing), Set(S::Shadows), Set(S::Bounce), Set(S::Reflections), Set(S::Lamps), Set(S::Fog),
+            Row::Group("World detail"), Set(S::Detail), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Vegetation),
+            Row::Group("Sky and effects"), Set(S::Clouds), Set(S::Rain), Set(S::Stars), Set(S::Particles),
+        ],
+        2 => vec![Set(S::Sensitivity), Set(S::ZoomSens), Set(S::InvertY), Set(S::ZoomMode), Set(S::SprintMode), Set(S::AutoJump), Set(S::AutoTool), Set(S::FlyTap)],
         3 => Settings::default().key_rows(""),
-        4 => vec![Set(S::SoundDevice), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic), Set(S::MuteBack), Set(S::SpaceSound)],
-        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Marks), Set(S::Outline), Set(S::ZoomMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
+        4 => vec![
+            Row::Group("Volume"), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic),
+            Row::Group("Output"), Set(S::SoundDevice), Set(S::MuteBack), Set(S::SpaceSound),
+        ],
+        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Marks), Set(S::Hints), Set(S::Outline), Set(S::ZoomMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
     }
+}
+
+/// A group's colour, by its place on its page: an index of `hud::TINTS` (cyan, green, orange, yellow, lime).
+pub const GROUP_TINTS: [u8; 5] = [3, 4, 6, 2, 5];
+
+/// Whether group `name` on a page of `rows` is folded: the first group of a page starts open, the others shut,
+/// and a group in `toggled` the other way.
+pub fn folded(rows: &[Row], name: &str, toggled: &std::collections::HashSet<&'static str>) -> bool {
+    let first = rows.iter().find_map(|r| if let Row::Group(g) = r { Some(*g) } else { None }) == Some(name);
+    first == toggled.contains(name)
+}
+
+/// A page's rows with its folded groups' rows left out (their headings stay).
+pub fn fold(rows: Vec<Row>, toggled: &std::collections::HashSet<&'static str>) -> Vec<Row> {
+    let mut shut = false;
+    let all = rows.clone();
+    rows.into_iter()
+        .filter(|r| match r {
+            Row::Group(g) => {
+                shut = folded(&all, g, toggled);
+                true
+            }
+            _ => !shut,
+        })
+        .collect()
+}
+
+/// Each row's group colour (`GROUP_TINTS` by the group's place on the page), none before the first heading.
+pub fn group_tints(rows: &[Row]) -> Vec<Option<u8>> {
+    let mut k: Option<usize> = None;
+    rows.iter()
+        .map(|r| {
+            if let Row::Group(_) = r {
+                k = Some(k.map_or(0, |k| k + 1));
+            }
+            k.map(|k| GROUP_TINTS[k % GROUP_TINTS.len()])
+        })
+        .collect()
 }
 
 pub const PRESETS: [&str; 4] = ["Low", "Medium", "High", "Ultra"];
 /// What a preset sets, and each preset's values (a choice by its index).
 const PRESET_ROWS: [S; 5] = [S::Detail, S::Shadows, S::Bounce, S::Reflections, S::Lamps];
 const PRESET_VALUES: [[f64; 5]; 4] = [[3.0, 0.0, 0.0, 0.0, 0.0], [4.0, 1.0, 1.0, 0.0, 1.0], [4.0, 1.0, 1.0, 1.0, 2.0], [6.0, 1.0, 1.0, 1.0, 2.0]];
+
+/// The preset for a PC with `vram_mb` of graphics memory and `threads` hardware threads: High is tuned for
+/// 8 GB and 12 threads (ADR 0004's dev PC, 6 GB of VRAM at High); the weaker of the two decides.
+/// shortcut: memory and threads only, not the GPU's speed; a timed test scene would be truer.
+pub fn preset_for(vram_mb: f64, threads: usize) -> usize {
+    let by_vram = match vram_mb {
+        v if v >= 11_000.0 => 3,
+        v if v >= 7_000.0 => 2,
+        v if v >= 5_000.0 || v <= 0.0 => 1,
+        _ => 0,
+    };
+    let by_cpu = match threads {
+        t if t >= 16 => 3,
+        t if t >= 12 => 2,
+        t if t >= 8 => 1,
+        _ => 0,
+    };
+    by_vram.min(by_cpu)
+}
 
 /// The settings that can leave the player without a picture: a change to one is kept only when confirmed.
 pub const RISKY: [S; 4] = [S::Width, S::Height, S::Monitor, S::Display];
@@ -373,6 +461,7 @@ impl Settings {
             Unit::Times => format!("{v:.2}x"),
             Unit::Secs => format!("{v:.2}s"),
             Unit::Pct => format!("{v:.0}%"),
+            Unit::Hours => format!("{v:.0} h"),
         };
         Some((((v - lo) / (hi - lo)) as f32, text))
     }
@@ -548,7 +637,14 @@ pub fn gfx_bits(s: &Settings) -> u32 {
         // the water's quality, 0 traced (ADR 0071); without rays simple at best
         | ((2 - s.at(S::Water).min(if rays { 2 } else { 1 })) as u32) << 4
         | (!rays as u32) << 6
+        // the texels' tilt and its strength in halves (shader.wgsl `texel_heights`)
+        | if s.on(S::Relief) { 128 | 2 << 8 } else { 0 }
         | ((s.at(S::Outline) == 1) as u32) << 16
+}
+
+/// The aimed-at outline's colour for the ghost: white asks overlay.wgsl for the rainbow, black is drawn as it is.
+pub fn outline_colour(s: &Settings) -> [u8; 4] {
+    if s.at(S::Outline) == 2 { [0, 0, 0, 220] } else { [255, 255, 255, 150] }
 }
 
 /// The smallest UI, in its own pixels, every screen is laid out for (ADR 0279): the interface's scale never leaves
@@ -570,6 +666,22 @@ pub fn ui_scale(chosen: f64, w: u32, h: u32) -> f64 {
 mod tests {
     use super::*;
 
+    /// The sleep panel (the developer's queue, 2026-11-30): its slider is 1 to 24 hours a step, 8 at first and kept,
+    /// and its Sleep sends what `/sleep <hours>` sends.
+    #[test]
+    fn the_sleep_panel_s_slider_is_whole_hours_and_sends_the_command() {
+        let mut s = Settings::default();
+        assert_eq!((s.get(S::SleepHours), crate::menu::sleep_line(&s)), (8.0, "/sleep 8".to_string()));
+        assert_eq!(s.slider(S::SleepHours).map(|v| v.1), Some("8 h".into()));
+        s.slide(S::SleepHours, 1.0);
+        assert_eq!(crate::menu::sleep_line(&s), "/sleep 24");
+        s.slide(S::SleepHours, 0.0);
+        assert_eq!(crate::menu::sleep_line(&s), "/sleep 1");
+        s.slide(S::SleepHours, 0.5);
+        assert_eq!(s.get(S::SleepHours).fract(), 0.0, "whole hours");
+        assert_eq!(Settings::parse(&s.text()).get(S::SleepHours), s.get(S::SleepHours), "kept in the file");
+    }
+
     /// The GUI scale (the developer, 2026-11-28: "like in minecraft", Auto by default): Auto follows the window's
     /// height in half steps, so the pixel font keeps whole pixels; a saved 100 % (the old default) becomes Auto.
     #[test]
@@ -586,6 +698,24 @@ mod tests {
         assert!(s.row_text(S::UiScale).ends_with("100%") && Settings::default().row_text(S::UiScale).ends_with("Auto"));
     }
 
+
+    /// The aimed-at outline (bugs/2026-11-30_19-45-27): the rainbow, moving or still, or plain black.
+    #[test]
+    fn the_outline_is_the_rainbow_or_plain_black() {
+        let mut s = Settings::default();
+        assert_eq!(outline_colour(&s), [255, 255, 255, 150], "white asks overlay.wgsl for the rainbow");
+        s.set(S::Outline, 2.0);
+        assert_eq!(outline_colour(&s)[..3], [0, 0, 0]);
+        assert_eq!(gfx_bits(&s) & 65536, 0);
+    }
+    /// Texel relief (the look pass): off by default, no bits; on, bit 128 and a strength of 2 halves in bits 8-11.
+    #[test]
+    fn texel_relief_is_off_by_default_and_on_asks_for_the_tilt() {
+        let mut s = Settings::default();
+        assert_eq!(gfx_bits(&s) & 0xf80, 0);
+        s.set(S::Relief, 1.0);
+        assert_eq!(gfx_bits(&s) & 0xf80, 128 | 2 << 8);
+    }
 
     #[test]
     fn ray_tracing_off_casts_no_ray_and_asks_for_no_traced_look() {
@@ -642,6 +772,16 @@ mod tests {
     }
 
     #[test]
+    fn preset_for_this_pc() {
+        assert_eq!(preset_for(8192.0, 12), 2, "the dev PC is High");
+        assert_eq!(preset_for(24576.0, 32), 3);
+        assert_eq!(preset_for(24576.0, 8), 1, "few threads hold a big GPU back");
+        assert_eq!(preset_for(6144.0, 16), 1);
+        assert_eq!(preset_for(4096.0, 12), 0);
+        assert_eq!(preset_for(0.0, 12), 1, "memory unknown: Medium");
+    }
+
+    #[test]
     fn rows_cycle_slide_and_presets_match() {
         let mut s = Settings::default();
         assert_eq!(s.preset(), Some(2), "the defaults are High");
@@ -679,10 +819,10 @@ mod tests {
         // the row reads as a table: the action, then each key in its own column
         let s = Settings::default();
         assert_eq!(s.key_text(Act::Zoom).find('C'), s.key_text(Act::Forward).find('W'), "{}|{}", s.key_text(Act::Zoom), s.key_text(Act::Forward));
-        // every setting is on a page, but for width and height, which the resolution row holds
+        // every setting is on a page, but for width and height, which the resolution row holds, and the sleep panel's hours
         let on_pages: Vec<Row> = (0..PAGES.len()).flat_map(page_rows).collect();
         for (i, d) in DEFS.iter().enumerate() {
-            assert!(i < 2 || on_pages.iter().any(|r| matches!(r, Row::Set(s) if *s as usize == i)), "{} is on no page", d.key);
+            assert!(i < 2 || [S::SleepHours, S::HintsSeen].iter().any(|s| *s as usize == i) || on_pages.iter().any(|r| matches!(r, Row::Set(s) if *s as usize == i)), "{} is on no page", d.key);
         }
     }
 
@@ -704,7 +844,16 @@ mod tests {
         assert!(ALL_ACTS.iter().all(|a| !s.clashes(*a)), "the default keys do not clash");
         s.binds[Act::Back as usize][0] = Some(Bind::Key(KeyCode::KeyQ));
         assert!(s.clashes(Act::Back) && s.clashes(Act::RollLeft) && !s.clashes(Act::Forward));
-        assert_eq!(keys(s.key_rows("q")), [Act::Back, Act::RollLeft], "a key's search shows who shares it");
+        assert_eq!(keys(s.key_rows("q")), [Act::Back, Act::RollLeft, Act::Drop], "a key's search shows who shares it");
+    }
+
+    /// The developer, 2026-11-30: creative's bucket tool is gone (the copper bucket in hand is the one bucket); an
+    /// old settings file's `key.bucket` line is kept as an unknown line and binds nothing.
+    #[test]
+    fn there_is_no_bucket_tool_key() {
+        assert!(ACTS.iter().all(|a| a.key != "bucket" && a.press != "v"));
+        let s = Settings::default();
+        assert_eq!(s.acts_of(Bind::Key(KeyCode::KeyV)).count(), 0, "V is free");
     }
 
     /// Sprint (ADR 0118): held on Left Ctrl, in the moving group, rebound and kept in the file like any action.
@@ -735,5 +884,27 @@ mod tests {
         assert_eq!(s.binds[Act::RollRight as usize][0], Some(Bind::Key(KeyCode::KeyF)));
         let s = Settings::parse(&Settings::parse("version=1\nkey.inventory=KeyE\nkey.roll_right=KeyR\n").text().replace("key.roll_right=KeyE", "key.roll_right=KeyR"));
         assert_eq!(s.binds[Act::RollRight as usize][0], r, "a file written after the move keeps R as chosen");
+    }
+
+    /// bugs/2026-11-29_08-09-26: the graphics page opens on its preset rows; the other groups start folded, a
+    /// press opens one, and each group has its own colour.
+    #[test]
+    fn the_pages_group_under_folding_coloured_headings() {
+        let g = page_rows(1);
+        assert_eq!(&g[..3], [Row::Group("Quality preset"), Row::AutoPreset, Row::Preset]);
+        let mut toggled = std::collections::HashSet::new();
+        let shut = fold(g.clone(), &toggled);
+        assert_eq!(shut.iter().filter(|r| !matches!(r, Row::Group(_))).count(), 2, "only the presets open: {shut:?}");
+        assert_eq!(shut.iter().filter(|r| matches!(r, Row::Group(_))).count(), 5, "every heading stays");
+        toggled.insert("Light and shadow");
+        let open = fold(g.clone(), &toggled);
+        assert!(open.contains(&Row::Set(S::Shadows)) && !open.contains(&Row::Set(S::Clouds)));
+        toggled.insert("Quality preset");
+        assert!(!fold(g.clone(), &toggled).contains(&Row::Preset), "the first group folds too");
+        let t = group_tints(&g);
+        assert_eq!((t[0], t[1], t[3]), (Some(GROUP_TINTS[0]), Some(GROUP_TINTS[0]), Some(GROUP_TINTS[1])));
+        for p in [0, 1, 4] {
+            assert!(matches!(page_rows(p)[0], Row::Group(_)), "page {p}");
+        }
     }
 }

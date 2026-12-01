@@ -84,6 +84,11 @@ pub enum Ev {
     /// Lane C's roles, at the first tick of a server that gives no one admin by default and on every change on its
     /// console: whether everyone is admin and the operators, from tick `tick` on, so a replay judges commands the same.
     Roles { tick: u64, all: bool, ops: Vec<String> },
+    /// At the first tick of a server whose air job lands when it is back, never waited for (`weather::Land::Ready`):
+    /// its replay lands each where `Air` says. A recording without it waited for each at its due tick.
+    AirReady,
+    /// The air job handed over before landed at tick `tick` (`Weather::landed`).
+    Air { tick: u64 },
 }
 
 /// A new world's generation from the arguments: `gen=` when given (-1: not), else the newest, or 0 with
@@ -171,7 +176,7 @@ const SUN_VIEW: f64 = 5.0;
 
 /// The longest chat line the server takes, in characters.
 const CHAT_MAX: usize = 256;
-/// The fastest time warp: the 54-day year in about 6 s.
+/// The fastest time warp: a day (`sky::DAY`) in 0.18 s, the year of real gravity's sky (334 days) in about a minute.
 const MAX_WARP: u64 = 10_000;
 
 /// The cell of WATER_RANGE a water tile's centre (or a client) is in.
@@ -217,7 +222,7 @@ fn looks_listed(dir: &std::path::Path) -> Vec<String> {
 
 /// What a save keeps of a connected player.
 fn saved(c: &Client) -> Saved {
-    Saved { name: c.player.name.clone(), pos: c.seat.map_or(c.phys.pos, |s| s.1).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal, &c.kept) }
+    Saved { name: c.player.name.clone(), pos: c.seat.map_or(c.phys.pos, |s| s.1).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: Vec::new() }
 }
 
 /// `saved` in `world`: a spectator (not saved itself, ADR 0202) is kept where leaving the mode would
@@ -271,10 +276,6 @@ const THROW: f64 = 2.0;
 const THROW_WAIT: u64 = 40;
 /// The most /give hands out at once: 36 stacks.
 const GIVE_MAX: u32 = 36 * items::STACK as u32;
-/// The journal's `look:` (draft ADR journal-data) is judged this often, in ticks (twice a second), from the
-/// player's look as the server holds it, as far as a client aims.
-const LOOK_EVERY: u64 = 10;
-const LOOK_REACH: f64 = 8.0;
 
 struct Client {
     link: ServerLink,
@@ -294,6 +295,8 @@ struct Client {
     spectator: bool,
     /// Where it went into spectator mode: where it lands if its own column has no ground to stand on (`landing`).
     entered: DVec3,
+    /// The dev telescope's watch point (`ToServer::Watch`): counted only in creative or spectator (`Client::near`).
+    watch: Option<DVec3>,
     /// Its slots (`items::SLOTS`): the hotbar, the worn pack, the rows the pack opens, the crafting grid's cells.
     slots: Vec<Slot>,
     /// The piles it put down (`Server::put_down`) and still stands at: not taken back until it has stepped away.
@@ -336,18 +339,16 @@ struct Client {
     was: DVec3,
     /// The breath (draft breath: buried, under water, above the air; not saved: a load starts it anew, ADR 0079).
     breath: vitals::Breath,
+    /// The core body temperature (ADR 0296; not saved, as the breath) and the felt temperature at the eye that
+    /// moves it, worked out every `net::AIR_EVERY` ticks.
+    core: vitals::Core,
+    felt: Option<f64>,
     /// Steps the feet have been in the liquid metal sea since it last took a point (not saved).
     burn: u32,
     /// Its death mark and sleeping place (draft death's cost), saved; what its client was last told of them.
     marks: save::Marks,
     sent_marks: (Option<Block>, Option<Block>),
-    sent: Option<((u8, u8, u8), u8, bool)>,
-    /// The water cell the use button is held on (`ToServer::Drink`) and whether it holds fresh water, judged
-    /// once when the cell comes (`Server::hold_drink`); not saved, let go on death.
-    drink: Option<(Block, bool)>,
-    /// Water units drunk ahead of the thirst they give (a step takes a part of a unit; a whole one is taken
-    /// from the cell when this runs short). Not saved: under a unit, already booked as removed.
-    sip: f64,
+    sent: Option<((u8, u8), u8, bool, i16)>,
     /// The survival dig it holds (ADR 0034), on the server's clock.
     hold: edit::Hold,
     /// The animals as this client was last told of them (ADR 0083).
@@ -355,17 +356,15 @@ struct Client {
     /// The hotbar slot in hand (`ToServer::Hand`, ADR 0110).
     hand: u8,
     /// The item in hand as the roster last told everyone (ADR 0117): a change sends the roster at once.
-    sent_hand: u16,
+    sent_hand: (u16, [u16; 4], u16),
     /// The tick of its last prospecting strike that was answered (ADR 0138).
     prospected: Option<u64>,
     /// The tick of its last hit on an animal (ADR 0211).
     hit_at: Option<u64>,
-    /// Its journal (draft ADR journal-data): a state per entry of `JOURNAL`, saved; what its client was last
-    /// told of it (None: nothing yet).
+    /// Its journal (ADR 0150): a state per entry of `JOURNAL`, every one known (draft ADR journal-open; not saved); what its
+    /// client was last told of it (None: nothing yet).
     journal: Vec<engine::journal::State>,
     told: Option<Vec<engine::journal::State>>,
-    /// Its save's journal entries data/journal.toml does not have (renamed, a typo), saved again untouched.
-    kept: Vec<(String, engine::journal::State)>,
     /// Counts its digs, places, counted strikes, takes and bucket uses (ADR 0212, `Mover::swing`), wrapping.
     swing: u8,
     /// The input of its last physics step, as taken (flight and sprint gated): its `Mover::state`.
@@ -377,6 +376,16 @@ struct Client {
 }
 
 impl Client {
+    /// Its watch point when it counts: the dev telescope's, in creative or spectator only (`ToServer::Watch`).
+    fn watching(&self) -> Option<DVec3> {
+        self.watch.filter(|_| self.creative || self.spectator)
+    }
+
+    /// Whether `p` is within `r` of the player, or of its watch point (bugs/2026-11-29_15-30-09).
+    fn near(&self, p: DVec3, r: f64) -> bool {
+        p.distance(self.phys.pos) <= r || self.watching().is_some_and(|w| p.distance(w) <= r)
+    }
+
     /// The tool in hand, in survival (ADR 0110).
     fn tool(&self) -> Option<&'static items::Tool> {
         items::tool(self.slots.get(self.hand as usize).copied().flatten()).filter(|_| !self.creative)
@@ -401,6 +410,8 @@ pub struct Server {
     /// A sleep asked for on a bed (`/sleep`): its hours, the asker's id and the ids of the players who said yes.
     /// It ends when the asker leaves the bed; a new /sleep replaces it.
     sleep_vote: Option<(u32, u32, Vec<u32>)>,
+    /// A sleep agreed: the clock's tick it ends at, the hours, and the warp to go back to (`/sleep`, a time warp).
+    sleeping: Option<(u64, u32, u64)>,
     /// The time warp (/timewarp): world ticks per tick, 1 is real time. A restart is back at 1.
     /// shortcut: only the clock runs faster, not the physics, so a player leaving a body's frame under warp
     /// keeps its real-time velocity; physics steps under warp when ships fly orbits.
@@ -450,6 +461,11 @@ pub struct Server {
     map_pieces: HashMap<u64, Vec<ToClient>>,
     /// The live air grid (W3), on a planet whose map keeps a climate.
     pub weather: Option<engine::weather::Weather>,
+    /// The tick never waits for the air's job: it lands on the first tick it is back by (`weather::Land::Ready`),
+    /// recorded (`Ev::Air`). Set by the running loops; a test's server lands it at its due tick, waiting.
+    pub air_ready: bool,
+    /// An autosave due and not yet taken (put off while the air's job is out, `air_ready`).
+    save_owed: bool,
     /// The wind sea of every body with seas or lakes under an air grid (ADR 0255; `water::seas`). shortcut: not saved
     /// (a loaded world lays its rest state again from the wind it has).
     pub seas: Vec<Sea>,
@@ -503,16 +519,21 @@ pub struct Server {
     /// stages are blocks, so a load finds them again among the edits.
     crops: BTreeSet<PileKey>,
     fires_changed: Vec<(Block, bool)>,
+    /// The furnaces with a crucible in them as everyone was last told (`ToClient::Pots`, ADR 0325).
+    pots: BTreeSet<PileKey>,
     /// Each warm furnace's heat as everyone was last told it (`ToClient::Heats`), C in `net::HEAT_STEP`s.
     heats: BTreeMap<PileKey, u16>,
     /// The gas near the ground (ADR 0254), the lava surfaces near players that heat it (ADR 0257: the place over
     /// each and its heat, C, found once a second), and whether warm air was sent last second (an empty list clears it).
     gas: engine::gas::Gas,
     gas_sources: Vec<(engine::liquid::Col, i32, f64)>,
+    /// The flames near players that heat the near gas as lava does (ADR 0303: a fire warms the air), found with
+    /// `gas_sources`: the place over each and its heat, C.
+    gas_fires: Vec<(engine::liquid::Col, i32, f64)>,
     gas_sent: bool,
-    /// The cells burning (fire that spreads, ADR 0286), and the cells a fire tool set alight this tick, as edits.
+    /// The cells burning (fire that spreads, ADR 0286; their blocks kept, what catches or goes out told as a
+    /// furnace's fire is, `fires_changed`).
     burning: engine::fire::Fires,
-    lit: Vec<(Block, u16, u16)>,
     /// The height tiles asked of a worker (`warm_tiles`) by (body, face, x, y), and the tick each was asked.
     tiles_asked: FxMap<(u8, u8, i32, i32), u64>,
     /// What happened this tick (`engine::events`, ADR 0149), in the order the tick's systems pushed it;
@@ -523,6 +544,9 @@ pub struct Server {
     /// The looks there are (ADR 0212): the models `data/models/ape *.toml` by name, sorted, read at the start
     /// (none without the folder: then no look is given and none sent).
     pub looks: Vec<String>,
+    /// What each player has charted on its map, by name (`ToServer::Charts`): kept beside the save as
+    /// `<save>.charts` (`read_herds`, `write_herds`) and sent back on join (bugs/2026-11-30_20-01-19).
+    pub charts: BTreeMap<String, Vec<u8>>,
     /// Each player's look by name, connected or absent, kept in the save (`Save::looks`).
     worn: BTreeMap<String, String>,
     /// A look was given or changed this tick: `ToClient::Looks` goes to everyone after it.

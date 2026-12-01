@@ -17,7 +17,7 @@ pub enum Plan {
     Quadruped,
     /// Two legs as a biped's, two wings beating with the step.
     Bird,
-    /// No legs: the tail and the head carry the motion.
+    /// No legs: a snake's wave down its spine, from the head to the tail fin.
     Fish,
     /// Six legs (front left, front right, middle left, middle right, back left, back right) as two tripods:
     /// front and back of one side with the middle of the other.
@@ -99,6 +99,12 @@ pub struct Creature {
     /// Health points a hurt one's bite takes from the player it charges; 0: hurt, it flees.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub bite: u8,
+    /// What `meat` is a piece of (a row of data/items.toml); "" for raw meat (fish, the developer, 2026-11-29).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub meat_item: String,
+    /// It lives under water and swims there (`herds::swim_spot`), never walks: a fish.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub swims: bool,
 }
 
 /// A row without ADR 0211's numbers is written without them, so a saved file keeps its bytes.
@@ -179,6 +185,9 @@ impl Creature {
             if !m.parts.iter().any(|q| &q.name == p) {
                 return Err(format!("model '{}' has no part '{p}'", self.model));
             }
+        }
+        if !self.meat_item.is_empty() && crate::items::ITEMS.now().named(&self.meat_item).is_none() {
+            return Err(format!("meat_item: no item '{}' in data/items.toml", self.meat_item));
         }
         for s in [&self.step_sound, &self.voice] {
             if !s.is_empty() && !sound(s) {
@@ -266,7 +275,7 @@ pub fn walk(m: &Model, c: &Creature, speed: f32) -> Clip {
         Plan::Fish | Plan::Snake => {}
     }
     // a snake: each part of its spine turns on the one before, a third of a cycle behind it, so a wave runs down
-    let chain = if c.plan == Plan::Snake { spine(m) } else { Vec::new() };
+    let chain = if matches!(c.plan, Plan::Snake | Plan::Fish) { spine(m) } else { Vec::new() };
     let wave_parts: Vec<(&str, f32)> = chain.iter().skip(1).enumerate().map(|(k, p)| (*p, -(k as f32) / 3.0)).collect();
     if c.arms.len() == 2 {
         swings.extend([(c.arms[0].as_str(), 0.5, 0, amp * 0.8), (c.arms[1].as_str(), 0.0, 0, amp * 0.8)]);

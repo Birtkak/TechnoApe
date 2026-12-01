@@ -41,6 +41,9 @@ pub const SEA_DEPTH: f64 = 4.0;
 /// Beds under water (ADR 0086, `Body::bed`): ground steeper than this (rise over run, across the map's cells)
 /// is bare rock under any water: past sediment's angle of repose, about 35 degrees, nothing settles.
 pub const BED_STEEP: f64 = 0.7;
+/// Dry alpine ground steeper than this on the map (rise over run, about 50 degrees: the steepest quarter of the
+/// heights on the 4 km planet) is the province's bare rock: crags (ADR 0327).
+pub const ALPINE_CRAG: f64 = 1.2;
 /// A river falling this much a metre or more runs fast enough to leave gravel; under BED_SLOW it drops clay,
 /// as it does BED_DEEP_RIVER metres down.
 pub const BED_RAPID: f64 = 0.01;
@@ -122,7 +125,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// the basins' limestone in place of ADR 0063's worm (0161-karst-caves), 4 Luna's rock field (0165-bake-stages:
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5).
-pub const GENERATION: u8 = WIND_FORCES;
+pub const GENERATION: u8 = ISLES;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's
 /// make-up, `bodies::Row::makeup_at`), the periods by Kepler's law from the masses, the sun's mass from its row,
 /// tides from the masses and distances, water by its body's pull, and Terra's map baked over that year. A world of
@@ -201,6 +204,26 @@ pub const WATER_CYCLE: u8 = 22;
 /// the spin and dragged by the ground (`bake::air::Params::momentum`), in the bake's year (map version 15) and live. A
 /// world of an earlier generation keeps the bands and plays on a map of version 14.
 pub const WIND_FORCES: u8 = 23;
+/// The generation of the dry zone (ADR 0289): the table a column sees lies at least
+/// `ground::DRY_ZONE` under the ground away from open water and wetland (`Body::table_at`), so its caves and wells
+/// near the surface are dry. Same map (version 15). A world of an earlier generation keeps the bake's table.
+pub const DRY_ZONE: u8 = 24;
+/// The generation of the huge planet's coarser bake (ADR 0292): the 8 km planet and larger ones on 12 m map cells
+/// with 24 fine erosion steps (map version 16). A world of an earlier generation plays on a map of version 15.
+pub const HUGE_CELLS: u8 = 25;
+/// The generation of the huge planet on 10 m map cells (ADR 0293, the developer: 12 m was "a small bit too coarse
+/// on the map"), 24 fine erosion steps as at 25 (map version 17). A world of generation 25 plays on a map of version 16.
+pub const TEN_M_CELLS: u8 = 26;
+/// The generation of rivers that widen with what they drain (ADR 0295): a spring 1 block, the largest 20 to 30 m
+/// (map version 18, the same bake as 17). A world of generation 26 plays on a map of version 17.
+pub const WIDE_RIVERS: u8 = 27;
+/// The generation of the 8 km planet's land scaled with it (ADR 0320, bugs/2026-11-30_18-30-59): 48 fine erosion
+/// steps and the gentle rise as wide as the planet (map version 19; the same land up to 4 km). A world of generation 27
+/// plays on a map of version 18.
+pub const SCALED_LAND: u8 = 28;
+/// The generation of the island chains (ADR 0328): hotspot islands in the open ocean (map version 20). A world of
+/// generation 28 plays on a map of version 19.
+pub const ISLES: u8 = 29;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
@@ -710,8 +733,9 @@ pub struct World {
     pub lights_rev: u64,
     /// The cells whose block names a model (ADR 0047), with the block: drawn as models, not cubes.
     pub models: FxMap<Block, u16>,
-    /// The furnaces' cells whose fire burns now (ADR 0251): the server's from its furnaces each tick, a client's
-    /// from `ToClient::Fires`. An open one's flame is what the felt temperature's rays see.
+    /// The furnaces' cells whose fire burns now (ADR 0251) and the cells of fire that spreads that burn (their blocks
+    /// kept, `fire::Fires`): the server's from its furnaces and fires each tick, a client's from `ToClient::Fires`. An
+    /// open one's flame, and a burning cell's, is what the felt temperature's rays see.
     pub fires: std::collections::HashSet<Block>,
     /// The air warmer than at rest near this client, C (ADR 0257: `ToClient::WarmAir`, the near gas over lava): what
     /// the felt temperature and the look-at panel read for the air in those cells.

@@ -128,6 +128,20 @@ impl Looks {
     }
 }
 
+/// A ring of RING_DOTS dots round (cx, cy) at radius `r`, the first `f` of them (0..1, clockwise from the top)
+/// lit: a hold's progress round the crosshair (bugs/2026-11-29_08-20-15: "a small progression wheel ... when
+/// hold to pick up"). Each dot on a dark edge, as the crosshair's arms.
+pub fn ring(p: &mut Paint, cx: f32, cy: f32, r: f32, f: f32) {
+    let lit = (f.clamp(0.0, 1.0) * RING_DOTS as f32).round() as usize;
+    for k in 0..RING_DOTS {
+        let a = std::f32::consts::TAU * k as f32 / RING_DOTS as f32;
+        let (x, y) = (cx + r * a.sin() - 1.5, cy - r * a.cos() - 1.5);
+        p.rect(x - 1.0, y - 1.0, 5.0, 5.0, [0.0, 0.0, 0.0, 0.4], 0);
+        p.rect(x, y, 3.0, 3.0, if k < lit { [1.0, 1.0, 1.0, 0.95] } else { [1.0, 1.0, 1.0, 0.18] }, 0);
+    }
+}
+pub const RING_DOTS: usize = 20;
+
 /// A glow in from the screen's edges, `rgb` at opacity `a` at the very edge and gone a fifth of the way in (the shorter
 /// side's): bands of rects, each a little fainter. Low health's red, the cold's frost, the heat's orange (2026-11-28).
 pub fn edge_glow(p: &mut Paint, rgb: [f32; 3], a: f32) {
@@ -234,8 +248,54 @@ impl Paint {
     }
 }
 
+/// A focused text field's caret (when the blink shows it) and selection, in chars of its text (`textedit::Field`).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Marks {
+    pub caret: usize,
+    pub blink: bool,
+    pub sel: Option<(usize, usize)>,
+}
+
+/// The marks on one drawn line of a field, its text at (x, y) `px` a font pixel: `idx` is the text's char index of
+/// each drawn char; the caret goes on this line when it is at or after `from` and before `upto` (the next line's
+/// first). Drawn before the text: the selection lit behind it, the caret a bar before its char.
+pub fn field_marks(p: &mut Paint, x: f32, y: f32, px: f32, idx: &[usize], from: usize, upto: usize, m: Marks) {
+    let w = ADV * px;
+    if let Some((a, b)) = m.sel {
+        let mut cols = idx.iter().enumerate().filter(|(_, i)| (a..b).contains(*i)).map(|(k, _)| k);
+        if let Some(c0) = cols.next() {
+            let c1 = cols.last().unwrap_or(c0);
+            p.rect(x + c0 as f32 * w - px, y - px, (c1 - c0 + 1) as f32 * w + px, 10.0 * px, [0.44, 0.83, 1.0, 0.45], 0);
+        }
+    }
+    if let Some(c) = Some(m.caret).filter(|c| m.blink && (from..upto).contains(c)) {
+        let col = idx.iter().position(|i| *i >= c).unwrap_or(idx.len());
+        p.rect(x + col as f32 * w - px, y - px, px.max(1.0), 10.0 * px, [1.0, 1.0, 1.0, 1.0], 0);
+    }
+}
+
 pub fn text_width(s: &str) -> f32 {
     s.chars().count() as f32 * ADV * PX
+}
+
+/// Each char of `wrap`'s lines as its char index in `s` (a line break drops a space, which no line holds).
+pub fn wrapped_index(s: &str, lines: &[String]) -> Vec<Vec<usize>> {
+    let chars: Vec<char> = s.chars().collect();
+    let mut i = 0;
+    lines
+        .iter()
+        .map(|l| {
+            l.chars()
+                .map(|c| {
+                    while i < chars.len() && chars[i] != c {
+                        i += 1;
+                    }
+                    i += 1;
+                    i - 1
+                })
+                .collect()
+        })
+        .collect()
 }
 
 /// `s` broken into lines of at most `cols` characters, at spaces where it can.
@@ -293,7 +353,7 @@ fn chat_colour(line: &str) -> [f32; 3] {
 /// the list is hidden). `scroll`: while typing, how many rows back from the newest the list ends (the wheel's,
 /// held to what there is). Returns the rows drawn while typing, each its box and its line's place in `lines`,
 /// and the scroll as held.
-pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, caret: bool, at: usize, hints: &[String], pick: Option<usize>, scroll: usize) -> (Vec<([f32; 4], usize)>, usize) {
+pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, marks: Option<Marks>, at: usize, hints: &[String], pick: Option<usize>, scroll: usize) -> (Vec<([f32; 4], usize)>, usize) {
     let mut rows: Vec<(f32, [f32; 3], String, usize)> = Vec::new();
     for (k, (age, l)) in lines.iter().enumerate() {
         let a = if typing.is_some() { 1.0 } else { ((CHAT_SECS - age) / 2.0).clamp(0.0, 1.0) };
@@ -334,16 +394,19 @@ pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, caret: b
         p.text(12.0, y + 2.0, &s, [0.62, 0.62, 0.62, 1.0]);
     }
     if let Some(t) = typing {
-        // the end of a long line shows
+        // the end of a long line shows, or from the caret when it is further back
         let cols = ((p.w - 24.0) / (ADV * PX)) as usize - 1;
-        let shown: String = t.chars().skip(t.chars().count().saturating_sub(cols)).collect();
+        let n = t.chars().count();
+        let s0 = n.saturating_sub(cols).min(marks.map_or(n, |m| m.caret));
+        let shown: String = t.chars().skip(s0).take(cols).collect();
         let y = p.h - LINE - 8.0;
         p.rect(4.0, y - 2.0, p.w - 8.0, LINE + 4.0, [PANEL[0], PANEL[1], PANEL[2], 0.9], 0);
         p.rect(4.0, y - 2.0, 3.0, LINE + 4.0, CYAN, 0);
-        p.text(12.0, y + 2.0, &shown, [1.0, 1.0, 1.0, 1.0]);
-        if caret {
-            p.text(12.0 + text_width(&shown), y + 2.0, "_", [1.0, 1.0, 1.0, 1.0]);
+        if let Some(m) = marks {
+            let idx: Vec<usize> = (s0..s0 + shown.chars().count()).collect();
+            field_marks(p, 12.0, y + 2.0, PX, &idx, 0, usize::MAX, m);
         }
+        p.text(12.0, y + 2.0, &shown, [1.0, 1.0, 1.0, 1.0]);
         // the completions over the bar, under the word they complete, the picked one yellow
         if let (Some(k), false) = (pick, hints.is_empty()) {
             const SHOW: usize = 10;
@@ -647,6 +710,8 @@ pub const TINTS: [[f32; 3]; 8] = [
     [1.0, 0.42, 0.38],  // red
 ];
 pub const ACTION: u8 = 255;
+/// `HEAD + t` marks a group's heading drawn in `TINTS[t]`.
+pub const HEAD: u8 = 200;
 
 /// A world being made or fetched: the screen dimmed, the game's name, what is done (`what`), the stage and a
 /// bar with its share, centred, and one button under it to quit: its box (the review of bugs/2026-11-25_19-56-13).
@@ -668,7 +733,7 @@ pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32) -> [f32; 4] {
     q
 }
 
-pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], tones: &[u8], hint: &str, hover: Option<usize>, caret: bool, first: usize, ease: (f32, f32)) {
+pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], tones: &[u8], hint: &str, hover: Option<usize>, marks: Option<Marks>, first: usize, ease: (f32, f32)) {
     // the world a little darker under any menu but the title's, whose backdrop is the picture
     if title != GAME_NAME {
         p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.01, 0.03, 0.35], 0);
@@ -710,8 +775,13 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
         let b = &[b[0] + dx, b[1], b[2], b[3]];
         let ty = b[1] + (b[3] - 7.0 * lp) / 2.0;
         let tone = tones.get(k).copied().unwrap_or(0);
-        if tone == 2 {
-            p.text_px(b[0] + 4.0, ty + 6.0, &label.to_uppercase(), CYAN, PX * 1.25);
+        if tone == 2 || (HEAD..ACTION).contains(&tone) {
+            // a group's heading in its colour, a line of it under the words (bugs/2026-11-29_08-09-26)
+            let c = TINTS.get((tone as usize).wrapping_sub(HEAD as usize)).map_or(CYAN, |c| [c[0], c[1], c[2], 1.0]);
+            p.text_px(b[0] + 4.0, ty + 6.0, &label.to_uppercase(), c, PX * 1.25);
+            if tone != 2 {
+                p.rect(b[0] + 4.0, b[1] + b[3] - 3.0, b[2] - 8.0, 2.0, [c[0], c[1], c[2], 0.45], 0);
+            }
             continue;
         }
         let red = [1.0, 0.42, 0.38, 1.0];
@@ -759,11 +829,14 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
             p.rect(t[0], cy - 2.0, t[2], 4.0, dim, 0);
             p.rect(t[0], cy - 2.0, t[2] * at, 4.0, ink, 0);
             p.rect(t[0] + t[2] * at - 5.0, cy - 12.0, 10.0, 24.0, if lit { ink } else { [0.96, 0.98, 1.0, 1.0] }, 0);
-            let shown = if *typing && caret { format!("{value}_") } else { value.clone() };
+            let shown = value.clone();
             if *typing {
                 // the number being typed sits in its own dark field, bracketed
                 p.rect(n[0] - 8.0, n[1] + 4.0, n[2], n[3] - 8.0, [0.02, 0.04, 0.07, 0.95], 0);
                 brackets(p, [n[0] - 8.0, n[1] + 4.0, n[2], n[3] - 8.0], 8.0, true, CYAN);
+                if let Some(m) = marks {
+                    field_marks(p, n[0], ty, lp, &(0..shown.chars().count()).collect::<Vec<_>>(), 0, usize::MAX, m);
+                }
                 p.text_px(n[0], ty, &shown, [1.0, 1.0, 1.0, 1.0], lp);
             } else if lit {
                 p.text_flat(n[0], ty, &shown, ink, lp);
@@ -775,7 +848,7 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
 }
 
 /// The bug report's form (F9): a panel in the middle of the screen with the text written so far.
-pub fn bug_form(p: &mut Paint, text: &str, caret: bool) {
+pub fn bug_form(p: &mut Paint, text: &str, marks: Marks) {
     let cols = 60;
     let (pw, ph) = (cols as f32 * ADV * PX + 40.0, 15.0 * LINE + 50.0);
     let (x, y) = ((p.w - pw) / 2.0, (p.h - ph) / 2.0);
@@ -788,18 +861,16 @@ pub fn bug_form(p: &mut Paint, text: &str, caret: bool) {
     let top = y + 20.0 + LINE * 4.6;
     p.rect(x + 14.0, top - 4.0, pw - 28.0, LINE * 10.0 + 8.0, [0.44, 0.83, 1.0, 0.06], 0);
     p.rect(x + 14.0, top - 4.0, 2.0, LINE * 10.0 + 8.0, [0.44, 0.83, 1.0, 0.5], 0);
-    let mut lines = wrap(text, cols);
-    if caret {
-        let last = lines.last_mut().unwrap();
-        if last.chars().count() < cols {
-            last.push('_');
-        } else {
-            lines.push("_".into());
-        }
-    }
-    let lines = &lines[lines.len().saturating_sub(10)..];
-    for (k, l) in lines.iter().enumerate() {
-        p.text(x + 20.0, top + k as f32 * LINE, l, [1.0, 1.0, 1.0, 1.0]);
+    let lines = wrap(text, cols);
+    let idx = wrapped_index(text, &lines);
+    // ten lines show: the last ones, or from the caret's line when it is further up
+    let caret_line = idx.iter().rposition(|l| l.first().is_none_or(|i| *i <= marks.caret)).unwrap_or(0);
+    let first = lines.len().saturating_sub(10).min(caret_line);
+    for k in first..lines.len().min(first + 10) {
+        let (ly, from) = (top + (k - first) as f32 * LINE, if k == 0 { 0 } else { idx[k].first().copied().unwrap_or(usize::MAX) });
+        let upto = idx.get(k + 1).and_then(|l| l.first().copied()).unwrap_or(usize::MAX);
+        field_marks(p, x + 20.0, ly, PX, &idx[k], from, upto, marks);
+        p.text(x + 20.0, ly, &lines[k], [1.0, 1.0, 1.0, 1.0]);
     }
 }
 
@@ -980,6 +1051,19 @@ pub fn ground_tag(p: &mut Paint, name: &str, a: f32) {
     let start = p.out.len();
     glass(p, x, y, tw + 20.0, h);
     p.text_px(x + 10.0, y + (h - 8.0 * px) / 2.0, name, [0.72, 0.9, 0.7, 1.0], px);
+    for r in &mut p.out[start..] {
+        r.colour[3] *= a.clamp(0.0, 1.0);
+    }
+}
+
+/// A first-hour hint (tips.rs): one line on the HUD's glass under the compass, centred, `a` its opacity.
+pub fn tip(p: &mut Paint, line: &str, a: f32) {
+    let px = SMALL;
+    let tw = line.chars().count() as f32 * ADV * px;
+    let (x, y, h) = (((p.w - tw) / 2.0 - 14.0).max(0.0), 60.0, 40.0);
+    let start = p.out.len();
+    glass(p, x, y, tw + 28.0, h);
+    p.text_px(x + 14.0, y + (h - 8.0 * px) / 2.0, line, [1.0, 0.93, 0.7, 1.0], px);
     for r in &mut p.out[start..] {
         r.colour[3] *= a.clamp(0.0, 1.0);
     }
@@ -1200,9 +1284,21 @@ pub fn layer(w: f32, h: f32, slots: &[Option<Slot>], selected: usize, creative: 
             }
         }
     }
+    // the offhand (ADR 0321; `slots`' tenth, `look`'s k 9): its own pane left of the bar, only while it holds something
+    if let Some(Some(sl)) = slots.get(9) {
+        let x = x0 - pad - 14.0 - pad - size;
+        glass(&mut p, x - pad, y0 - pad, size + 2.0 * pad, size + 2.0 * pad);
+        p.rect(x, y0, size, size, [0.09, 0.12, 0.17, 0.85], 0);
+        look(&mut p, 9, x + 6.0, y0 + 6.0, size - 12.0);
+        if let Some(left) = sl.wear {
+            wear_bar(&mut p, x + 6.0, y0 + size - 8.0, size - 12.0, left);
+        } else if let Some(c) = sl.count {
+            digits(&mut p, x + size - 3.0, y0 + size - 3.0, c, 2.0, [1.0, 1.0, 1.0, 1.0]);
+        }
+    }
     // what is in hand by name, over the bar, and the mode as a small word at its left end
     // (in survival over the health and hunger rows, `vitals`)
-    let ly = y0 - pad - 34.0 - if creative { 0.0 } else { 2.0 * VITALS_H + 18.0 };
+    let ly = if creative { y0 - pad - 34.0 } else { core_y(h) - 6.0 - LINE - 6.0 };
     if let Some((name, a)) = held.filter(|h| h.1 > 0.0) {
         let tw = text_width(name);
         p.rect(cx - tw / 2.0 - 10.0, ly, tw + 20.0, LINE + 6.0, [PANEL[0], PANEL[1], PANEL[2], PANEL[3] * a], 0);
@@ -1226,7 +1322,6 @@ pub const VITALS_H: f32 = 32.0;
 /// A lit cell of health, of hunger, a dark one, and the warning colour.
 pub const HEALTH: [f32; 4] = [0.36, 0.95, 0.62, 1.0];
 pub const HUNGER: [f32; 4] = [1.0, 0.7, 0.22, 1.0];
-pub const THIRST: [f32; 4] = [0.33, 0.67, 1.0, 1.0];
 pub const WARN: [f32; 4] = [1.0, 0.36, 0.26, 1.0];
 /// How long a lost point flashes, seconds.
 pub const FLASH_S: f32 = 0.6;
@@ -1238,17 +1333,15 @@ pub const FLASH_S: f32 = 0.6;
 /// change the bars", then look B of three). `ages` is, for each, how long ago it last fell and from what:
 /// the stretch lost flashes for FLASH_S. At 4 points or less health's bar pulses slowly and its corners
 /// turn the warning colour; hunger at none is outlined in it. `t` is the clock the pulse runs on.
-/// Thirst (ADR 0145, docs/design/needs.md) is a third pane like hunger's, over it, with a drop for its sign.
-/// shortcut: placed and coloured as plain structure; its look is still to be settled with the developer
-pub fn vitals(p: &mut Paint, (health, hunger, thirst): (u8, u8, u8), ages: [(f32, u8); 3], t: f32) {
+pub fn vitals(p: &mut Paint, (health, hunger): (u8, u8), ages: [(f32, u8); 2], t: f32) {
     let contrast = CONTRAST.load(std::sync::atomic::Ordering::Relaxed);
     let (cx, low_y) = (p.w / 2.0, p.h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H);
     let (pw, track, bar_h) = (262.0, VITALS_TRACK, 12.0);
     let dark = if contrast { [0.24, 0.28, 0.34, 1.0] } else { [0.10, 0.14, 0.19, 0.9] };
     let max = engine::vitals::MAX as f32;
-    for (k, (value, lit)) in [(health, HEALTH), (hunger, HUNGER), (thirst, THIRST)].into_iter().enumerate() {
+    for (k, (value, lit)) in [(health, HEALTH), (hunger, HUNGER)].into_iter().enumerate() {
         let right = k >= 1;
-        let y0 = if k == 2 { low_y - VITALS_H - 8.0 } else { low_y };
+        let y0 = low_y;
         let x = if right { cx + 6.0 } else { cx - 6.0 - pw };
         glass(p, x, y0, pw, VITALS_H);
         let low = !right && value <= 4 && value > 0;
@@ -1275,7 +1368,7 @@ pub fn vitals(p: &mut Paint, (health, hunger, thirst): (u8, u8, u8), ages: [(f32
             (0, false) => dark,
             _ => [lit[0], lit[1], lit[2], pulse],
         };
-        let rows: &[&str] = [&CROSS[..], &STOMACH[..], &DROP[..]][k];
+        let rows: &[&str] = [&CROSS[..], &STOMACH[..]][k];
         let px = SIGN / rows.len() as f32;
         let tone = |k: f32, white: f32| [sign[0] * k + white, sign[1] * k + white, sign[2] * k + white, sign[3]];
         for (j, row) in rows.iter().enumerate() {
@@ -1318,7 +1411,8 @@ pub fn breath(p: &mut Paint, value: u8) {
     }
     let (cx, low_y) = (p.w / 2.0, p.h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H);
     let (pw, track, bar_h) = (262.0, VITALS_TRACK, 12.0);
-    let (x, y0) = (cx - 6.0 - pw, low_y - VITALS_H - 8.0);
+    // its right end clear of the core sign, which is centred over the gap
+    let (x, y0) = (cx - 22.0 - pw, low_y - VITALS_H - 8.0);
     glass(p, x, y0, pw, VITALS_H);
     let (tx, by) = (x + 36.0, y0 + (VITALS_H - bar_h) / 2.0);
     p.rect(tx, by, track, bar_h, [0.10, 0.14, 0.19, 0.9], 0);
@@ -1328,6 +1422,132 @@ pub fn breath(p: &mut Paint, value: u8) {
     let n = value.to_string();
     p.text(x + pw - 8.0 - text_width(&n), y0 + 9.0, &n, [1.0, 1.0, 1.0, 0.9]);
     brackets(p, [x - 3.0, y0 - 3.0, pw + 6.0, VITALS_H + 6.0], 7.0, value <= 4, if value <= 4 { WARN } else { CYAN });
+}
+/// The core body temperature's sign (ADR 0296, the developer 2026-11-29: "like Tough As Nails", whose sign is one
+/// round icon over the hotbar): a 16-pixel picture of our own drawn 2 px a pixel, centred over the vitals' panes, one
+/// of five by the core's level (`core_level`): a snowflake (icy, hypothermia), a pale blue orb (cold), a grey one
+/// (neutral), an amber one (warm), a flame (hot, heat stroke). `since` is how long ago the level last changed:
+/// for FLASH_S it flashes white. Icy or hot, where health goes, it shakes.
+pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
+    let level = core_level(tenths as f32 / 10.0);
+    let px = 2.0;
+    let size = 16.0 * px;
+    let shake = if level == 0 || level == 4 { (t * 40.0).sin().signum() * px * 0.5 } else { 0.0 };
+    let (x, y) = (p.w / 2.0 - size / 2.0 + shake, core_y(p.h));
+    let white = if since < FLASH_S && ((since * 10.0) as u32).is_multiple_of(2) { 0.6 } else { 0.0 };
+    let icon = core_icon(level);
+    for (j, row) in icon.iter().enumerate() {
+        for (i, c) in row.iter().enumerate() {
+            if let Some(c) = c {
+                let c = [0, 1, 2].map(|k| c[k] + (1.0 - c[k]) * white);
+                p.rect(x + i as f32 * px, y + j as f32 * px, px, px, [c[0], c[1], c[2], 1.0], 0);
+            }
+        }
+    }
+}
+
+/// Another player's name over its head (bugs/2026-11-30_19-46-46, as Minecraft's): centred on `at`, on a dark pane,
+/// drawn on the 2D layer so walls never hide it.
+pub fn nametag(p: &mut Paint, at: (f32, f32), name: &str) {
+    let w = text_width(name);
+    let (x, y) = ((at.0 - w / 2.0).round(), (at.1 - LINE - 4.0).round());
+    p.rect(x - 5.0, y - 3.0, w + 10.0, LINE + 6.0, [0.0, 0.0, 0.0, 0.45], 0);
+    p.text(x, y, name, [1.0, 1.0, 1.0, 0.95]);
+}
+
+/// A vote's buttons: Yes green, No red (bugs/2026-11-30_20-11-03).
+pub const VOTE_YES: [f32; 4] = [0.16, 0.62, 0.3, 0.95];
+pub const VOTE_NO: [f32; 4] = [0.72, 0.18, 0.16, 0.95];
+
+/// The question of a server's vote line ("anna wants to sleep 8 hours: /sleep yes to agree"), none for any other.
+pub fn vote_of(line: &str) -> Option<String> {
+    line.strip_suffix(": /sleep yes to agree").map(str::to_string)
+}
+
+/// A vote on the screen (bugs/2026-11-30_20-11-03): the question on a pane under the look-at panel, a green Yes and
+/// a red No beside it; `free` says whether the pointer is free to click them (else a hint: T frees it). Returns the
+/// two buttons' boxes, x, y, w, h.
+pub fn vote(p: &mut Paint, question: &str, free: bool) -> [[f32; 4]; 2] {
+    let hint = if free { "" } else { "T, then click" };
+    let (bw, bh) = (64.0, LINE + 10.0);
+    let w = text_width(question).max(text_width(hint)) + 2.0 * bw + 48.0;
+    let (x, y) = ((p.w - w) / 2.0, (p.h * 0.2).round());
+    let h = if free { bh + 16.0 } else { bh + LINE + 20.0 };
+    glass(p, x, y, w, h);
+    p.text(x + 12.0, y + 8.0 + 5.0, question, [0.95, 0.95, 0.95, 1.0]);
+    if !free {
+        p.text_px(x + 12.0, y + bh + 14.0, hint, [0.75, 0.8, 0.85, 0.9], SMALL);
+    }
+    let yes = [x + w - 2.0 * bw - 18.0, y + 8.0, bw, bh];
+    let no = [x + w - bw - 10.0, y + 8.0, bw, bh];
+    for (b, c, s) in [(yes, VOTE_YES, "Yes"), (no, VOTE_NO, "No")] {
+        p.rect(b[0], b[1], b[2], b[3], c, 0);
+        p.text(b[0] + (b[2] - text_width(s)) / 2.0, b[1] + 5.0, s, [1.0, 1.0, 1.0, 1.0]);
+    }
+    [yes, no]
+}
+
+/// The core sign's top: just over the vitals' row (2026-11-30_19-46-06), the held name over it.
+fn core_y(h: f32) -> f32 {
+    h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H - 6.0 - 32.0
+}
+
+/// The core's level, 0 icy to 4 hot: under `vitals::HYPO`, under 36.5, to 37.5, to `vitals::STROKE`, over it.
+pub fn core_level(c: f32) -> usize {
+    [engine::vitals::HYPO as f32, 36.5, 37.5, engine::vitals::STROKE as f32].iter().filter(|&&e| c >= e).count()
+}
+
+/// Level `level`'s 16 x 16 picture (`core`), each pixel a colour or none, outlined dark: worked out from shapes.
+pub fn core_icon(level: usize) -> [[Option<[f32; 3]>; 16]; 16] {
+    let mut fill = [[None; 16]; 16];
+    for (j, row) in fill.iter_mut().enumerate() {
+        for (i, px) in row.iter_mut().enumerate() {
+            let (u, v) = (i as f32 - 7.5, j as f32 - 7.5);
+            let d = u.hypot(v);
+            *px = match level {
+                // six arms and a short branch on each, and a heart
+                0 => {
+                    let arm = (0..3).any(|k| {
+                        let a = k as f32 * std::f32::consts::PI / 3.0;
+                        (u * a.sin() - v * a.cos()).abs() < 0.75
+                    });
+                    let branch = (0..6).any(|k| {
+                        let a = k as f32 * std::f32::consts::PI / 3.0;
+                        let (along, across) = (u * a.cos() + v * a.sin(), (u * a.sin() - v * a.cos()).abs());
+                        (4.0..5.8).contains(&along) && (across - (along - 3.6)).abs() < 0.7
+                    });
+                    ((arm && d < 7.4) || (branch && d < 7.4) || d < 2.0).then_some(if d < 2.0 { [0.85, 0.97, 1.0] } else { [0.35, 0.82, 1.0] })
+                }
+                // a ball lit from the top left: the body, shaded to the bottom right, a highlight
+                1..=3 => (d < 7.0).then(|| {
+                    let base = [[0.62, 0.86, 0.94], [0.66, 0.68, 0.7], [0.9, 0.62, 0.32]][level - 1];
+                    let k = 0.82 + 0.2 * (-(u + v) / 2.0 / 7.0) - if d > 5.6 { 0.12 } else { 0.0 };
+                    let hi = (u + 2.8).hypot(v + 2.8) < 1.3;
+                    if hi { [0.97, 0.97, 0.97] } else { base.map(|c| (c * k).min(1.0)) }
+                }),
+                // a flame: a round foot narrowing to a tip, two tongues beside, yellow in its heart
+                _ => {
+                    let w = |top: f32, half: f32| j as f32 >= top && u.abs() < half * ((j as f32 - top) / (15.0 - top)).sqrt();
+                    let body = w(0.5, 6.8) && (j < 10 || u.hypot(v - 3.0) < 5.2 || u.abs() < 4.0);
+                    let tongues = (u + 4.5).hypot(j as f32 - 6.0) < 1.6 || (u - 4.8).hypot(j as f32 - 4.0) < 1.4;
+                    let heart = w(6.5, 3.5);
+                    (body || tongues).then_some(if heart { [1.0, 0.9, 0.35] } else if j < 6 { [0.95, 0.28, 0.08] } else { [1.0, 0.55, 0.12] })
+                }
+            };
+        }
+    }
+    // the outline: every empty pixel beside a filled one, dark in the picture's own hue
+    let edge = [[0.05, 0.2, 0.32], [0.12, 0.22, 0.28], [0.16, 0.17, 0.19], [0.3, 0.17, 0.06], [0.35, 0.06, 0.02]][level];
+    let mut out = fill;
+    for j in 0..16 {
+        for i in 0..16 {
+            let near = [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)].iter().any(|(di, dj)| fill.get((j as i32 + dj) as usize).and_then(|r| r.get((i as i32 + di) as usize)).is_some_and(|c| c.is_some()));
+            if fill[j][i].is_none() && near {
+                out[j][i] = Some(edge);
+            }
+        }
+    }
+    out
 }
 /// The breath bar's colour.
 pub const BREATH: [f32; 4] = [0.75, 0.92, 1.0, 1.0];
@@ -1400,37 +1620,6 @@ const STOMACH: [&str; 28] = [
     ".o-#--o.....................",
     ".oo--oo.....................",
     "...oo.......................",
-];
-#[rustfmt::skip]
-const DROP: [&str; 28] = [
-    "............................",
-    "............................",
-    ".............oo.............",
-    ".............oo.............",
-    "............o#-o............",
-    "............o#-o............",
-    "...........o###-o...........",
-    "...........o###-o...........",
-    "..........o#####-o..........",
-    "..........o#####-o..........",
-    ".........o#######-o.........",
-    ".........o#######-o.........",
-    "........o#########-o........",
-    ".......o###########-o.......",
-    ".......o###########-o.......",
-    "......o###++########-o......",
-    "......o###++########-o......",
-    "......o###++########-o......",
-    "......o###++########-o......",
-    "......o###++########-o......",
-    "......o############--o......",
-    ".......o###########-o.......",
-    ".......o-#########--o.......",
-    "........o--#####---o........",
-    ".........oo------oo.........",
-    "...........oooooo...........",
-    "............................",
-    "............................",
 ];
 
 #[cfg(test)]
@@ -1506,10 +1695,9 @@ pub(crate) mod tests {
 
     #[test]
     fn the_vitals_are_two_bars_as_long_as_what_is_left_and_warn_when_low() {
-        // (thirst full: its own bar is checked at the end)
         let draw = |v: (u8, u8), ages: [(f32, u8); 2]| {
             let mut p = Paint::new(1280.0, 720.0);
-            vitals(&mut p, (v.0, v.1, 20), [ages[0], ages[1], (10.0, 0)], 0.3);
+            vitals(&mut p, v, ages, 0.3);
             p.out
         };
         let old = [(10.0, 0); 2];
@@ -1526,13 +1714,12 @@ pub(crate) mod tests {
         // each has its sign: its body is a run or more on most of its 28 rows
         assert!((1 + 14..=1 + 60).contains(&n(&r, HEALTH)) && (1 + 14..=1 + 60).contains(&n(&r, HUNGER)), "{} {}", n(&r, HEALTH), n(&r, HUNGER));
         // (each character is drawn with its shadow)
-        assert_eq!(r.iter().filter(|q| q.glyph != 0).count(), 2 * (2 + 2 + 2), "13, 20 and 20");
+        assert_eq!(r.iter().filter(|q| q.glyph != 0).count(), 2 * (2 + 2), "13 and 20");
         assert_eq!(n(&r, WARN), 0, "nothing to warn of");
         assert!(r.iter().all(|q| q.xy.iter().all(|v| (-1.0..=1.0).contains(v))), "on screen");
         // over the hotbar: every rect above its pane (which starts 84 px from the bottom), the signs too
         assert!(r.iter().all(|q| (1.0 - q.xy[1]) / 2.0 * 720.0 <= 720.0 - 84.0 + 0.01));
         const _: () = assert!(SIGN + 4.0 <= VITALS_H, "a sign fits inside its pane");
-        assert_eq!(DROP.iter().map(|r| r.len()).collect::<Vec<_>>(), vec![28; 28]);
         // a drop from 20 to 13 flashes the stretch lost, then not
         let white = [1.0, 1.0, 1.0, 0.95];
         let f = draw((13, 20), [(0.05, 20), (10.0, 0)]);
@@ -1542,15 +1729,58 @@ pub(crate) mod tests {
         let r = draw((3, 0), old);
         assert!(n(&r, WARN) >= 4 + 8 + 4 + 8, "{}", n(&r, WARN));
         assert_eq!(n(&r, HUNGER), 0);
-        // thirst (needs.md): a third bar as long as what is left, its pane over hunger's, outlined when empty
-        let mut p = Paint::new(1280.0, 720.0);
-        vitals(&mut p, (20, 20, 6), [(10.0, 0); 3], 0.3);
-        assert!((bar(&p.out, THIRST) - VITALS_TRACK * 6.0 / 20.0).abs() < 0.01, "6 of 20: {}", bar(&p.out, THIRST));
-        let top = |c: [f32; 4]| p.out.iter().filter(|q| q.colour == c).map(|q| q.xy[1]).fold(f32::MIN, f32::max);
-        assert!(top(THIRST) > top(HUNGER) + 2.0 * VITALS_H / 720.0, "over hunger's pane");
-        let mut q = Paint::new(1280.0, 720.0);
-        vitals(&mut q, (20, 20, 0), [(10.0, 0); 3], 0.3);
-        assert!(n(&q.out, WARN) >= 4 + 8, "{}", n(&q.out, WARN));
+    }
+
+    /// A vote's question (bugs/2026-11-30_20-11-03): read from the server's line, and drawn with a green Yes and a
+    /// red No to click.
+    #[test]
+    fn a_vote_is_read_and_drawn_with_green_yes_and_red_no() {
+        assert_eq!(vote_of("anna wants to sleep 8 hours: /sleep yes to agree").as_deref(), Some("anna wants to sleep 8 hours"));
+        assert_eq!(vote_of("anna: who wants to sleep?"), None);
+        let mut p = Paint::new(1920.0, 1080.0);
+        let [yes, no] = vote(&mut p, "anna wants to sleep 8 hours", true);
+        assert!(yes[0] + yes[2] <= no[0], "Yes left of No");
+        let has = |b: [f32; 4], c: [f32; 4]| p.out.iter().any(|r| r.colour == c && r.glyph == 0 && (r.xy[0] - (b[0] / 960.0 - 1.0)).abs() < 1e-4);
+        assert!(has(yes, VOTE_YES) && has(no, VOTE_NO));
+    }
+
+    #[test]
+    fn the_core_sign_is_one_icon_over_the_vitals_by_level_and_flashes_when_the_level_changes() {
+        let draw = |c: i16, since: f32| {
+            let mut p = Paint::new(1920.0, 1080.0);
+            core(&mut p, c, since, 0.0);
+            p.out
+        };
+        assert_eq!([340, 355, 370, 390, 405].map(|c| core_level(c as f32 / 10.0)), [0, 1, 2, 3, 4]);
+        // five different pictures, each with something drawn and an outline round it
+        let icons: Vec<_> = (0..5).map(core_icon).collect();
+        for (k, a) in icons.iter().enumerate() {
+            assert!(a.iter().flatten().filter(|c| c.is_some()).count() > 60, "level {k} draws");
+            assert!(icons[k + 1..].iter().all(|b| b != a), "level {k} is its own");
+        }
+        // centred, above the vitals' second row (breath's)
+        let q = draw(370, 10.0);
+        let (l, r) = q.iter().fold((f32::MAX, f32::MIN), |(l, r), q| (l.min(q.xy[0]), r.max(q.xy[2])));
+        assert!(((l + r) / 2.0).abs() < 0.01, "{l} {r}");
+        let mut v = Paint::new(1920.0, 1080.0);
+        vitals(&mut v, (20, 20), [(10.0, 0); 2], 0.3);
+        let row_top = v.out.iter().map(|q| q.xy[3]).fold(f32::MIN, f32::max);
+        // just over the vitals (2026-11-30_19-46-06: it floated two rows up, under the held name)
+        let low = q.iter().map(|q| q.xy[1]).fold(f32::MAX, f32::min);
+        assert!(low >= row_top && low - row_top < 12.0 * 2.0 / 1080.0, "just over the vitals: {low} {row_top}");
+        // and the name of what is in hand over it
+        let name = layer(1920.0, 1080.0, &[const { None }; 9], 0, false, None, Some(("stick", 1.0)), &mut |_, _, _, _, _| {});
+        let top = q.iter().map(|q| q.xy[3]).fold(f32::MIN, f32::max);
+        let name_low = name.iter().filter(|r| r.glyph != 0 && r.colour == [0.95, 0.95, 0.95, 1.0]).map(|r| r.xy[1]).fold(f32::MAX, f32::min);
+        assert!(name_low > top, "the held name over the sign: {name_low} {top}");
+        // and not over the breath pane
+        let mut b = Paint::new(1920.0, 1080.0);
+        breath(&mut b, 5);
+        let breath_r = b.out.iter().map(|r| r.xy[2]).fold(f32::MIN, f32::max);
+        assert!(breath_r < l, "breath's pane clear of the sign: {breath_r} {l}");
+        // just changed: whiter
+        let bright = |q: &[Rect]| q.iter().map(|r| r.colour[0] + r.colour[1] + r.colour[2]).sum::<f32>();
+        assert!(bright(&draw(370, 0.0)) > bright(&q) + 10.0);
     }
 
     #[test]
@@ -1564,9 +1794,9 @@ pub(crate) mod tests {
         let r = draw(7);
         let bar = r.iter().filter(|q| q.colour == BREATH).map(|q| (q.xy[2] - q.xy[0]) * 640.0).fold(0.0f32, f32::max);
         assert!((bar - VITALS_TRACK * 7.0 / 20.0).abs() < 0.01, "7 of 20: {bar}");
-        // on the left, above health's pane (as thirst is above hunger's)
+        // on the left, above health's pane
         let mut v = Paint::new(1280.0, 720.0);
-        vitals(&mut v, (20, 20, 20), [(10.0, 0); 3], 0.3);
+        vitals(&mut v, (20, 20), [(10.0, 0); 2], 0.3);
         let top = |r: &[Rect], c: [f32; 4]| r.iter().filter(|q| q.colour == c).map(|q| q.xy[1]).fold(f32::MIN, f32::max);
         // (half a pane at least: the bar sits in the middle of its pane, health's sign fills its own)
         assert!(top(&r, BREATH) > top(&v.out, HEALTH) + VITALS_H / 720.0);
@@ -1870,11 +2100,11 @@ pub(crate) mod tests {
         let f = font_wgsl();
         assert_eq!(f.matches('u').count(), 2 * 96 + 1, "two words a character (ASCII and the degree sign), and the u of u32");
         let mut c = Paint::new(1920.0, 1080.0);
-        chat(&mut c, &[(1.0, "hello"), (30.0, "old")], None, false, 0, &[], None, 0);
+        chat(&mut c, &[(1.0, "hello"), (30.0, "old")], None, None, 0, &[], None, 0);
         assert_eq!(c.out.iter().filter(|r| r.glyph >= 32).count(), 10, "the old line has faded");
         // the completions of "/ti" stand over the bar, on screen
         let n = c.out.len();
-        chat(&mut c, &[(30.0, "old")], Some("/ti"), true, 1, &["time".to_string(), "timewarp".to_string()], Some(1), 0);
+        chat(&mut c, &[(30.0, "old")], Some("/ti"), Some(Marks { caret: 3, blink: true, sel: None }), 1, &["time".to_string(), "timewarp".to_string()], Some(1), 0);
         assert!(c.out.len() - n > 2 * 12, "the bar and both completions");
         assert!(c.out.iter().all(|r| r.xy.iter().all(|v| (-1.0..=1.0).contains(v))));
     }
@@ -1887,15 +2117,15 @@ pub(crate) mod tests {
         let lines: Vec<(f32, &str)> = text.iter().map(|t| (100.0, t.as_str())).collect();
         let mut p = Paint::new(1920.0, 1080.0);
         let shown = |r: &[([f32; 4], usize)]| r.iter().map(|r| r.1).collect::<Vec<_>>();
-        let (rows, s) = chat(&mut p, &lines, Some(""), false, 0, &[], None, 0);
+        let (rows, s) = chat(&mut p, &lines, Some(""), None, 0, &[], None, 0);
         assert_eq!((rows.len(), rows[0].1, s), (CHAT_LINES * 2, 49, 0), "the newest at the bottom, drawn first");
-        let (rows, s) = chat(&mut p, &lines, Some(""), false, 0, &[], None, 7);
+        let (rows, s) = chat(&mut p, &lines, Some(""), None, 0, &[], None, 7);
         assert_eq!((rows[0].1, s), (42, 7));
-        let (rows, s) = chat(&mut p, &lines, Some(""), false, 0, &[], None, 999);
+        let (rows, s) = chat(&mut p, &lines, Some(""), None, 0, &[], None, 999);
         assert_eq!((*shown(&rows).iter().min().unwrap(), s), (0, 50 - CHAT_LINES * 2), "held at the oldest");
         // each row's box is a line high, the newest lowest
         assert!(rows[0].0[1] > rows[1].0[1] && (rows[0].0[3] - LINE).abs() < 1e-6);
-        let (rows, s) = chat(&mut p, &lines, None, false, 0, &[], None, 7);
+        let (rows, s) = chat(&mut p, &lines, None, None, 0, &[], None, 7);
         assert_eq!((rows.len(), s), (0, 0), "closed: no rows to click, no scroll");
     }
 
@@ -1918,6 +2148,22 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_ring_lights_its_share_of_dots_clockwise_from_the_top() {
+        let lit = |f: f32| {
+            let mut p = Paint::new(200.0, 200.0);
+            ring(&mut p, 100.0, 100.0, 20.0, f);
+            assert_eq!(p.out.len(), 2 * RING_DOTS, "a dot and its edge each");
+            p.out.iter().filter(|r| r.colour[3] > 0.9).map(|r| (r.xy[0], r.xy[1])).collect::<Vec<_>>()
+        };
+        assert!(lit(0.0).is_empty());
+        assert_eq!(lit(0.5).len(), RING_DOTS / 2);
+        assert_eq!(lit(1.0).len(), RING_DOTS);
+        // the first lit is at the top, the second right of it and lower (clip space: y up)
+        let q = lit(0.1);
+        assert!(q[0].1 > q[1].1 && q[0].0 < q[1].0, "{q:?}");
+    }
+
+    #[test]
     fn the_layer_has_a_crosshair_and_nine_slots() {
         let slots = [Some(Slot { count: Some(12), wear: None }), None, Some(Slot { count: None, wear: Some(0.5) })];
         // each slot's look is drawn by the caller (the inventory's own choice of picture, flat painting or cube),
@@ -1935,4 +2181,41 @@ pub(crate) mod tests {
         assert!((asked[1].1 - asked[0].1 - 2.0 * 58.0).abs() < 1e-3, "two slots on");
         assert_eq!(r.iter().filter(|r| r.colour == [1.0, 0.0, 1.0, 1.0]).count(), 2, "what it drew is in the layer");
     }
+}
+
+#[test]
+fn a_wrapped_fields_chars_keep_their_place_in_the_text() {
+    let s = "the bucket is placed as a block";
+    let lines = wrap(s, 12);
+    let idx = wrapped_index(s, &lines);
+    let chars: Vec<char> = s.chars().collect();
+    for (l, ix) in lines.iter().zip(&idx) {
+        assert_eq!(l.chars().collect::<Vec<_>>(), ix.iter().map(|i| chars[*i]).collect::<Vec<_>>());
+    }
+    // the spaces at the breaks are the only chars no line holds
+    let held: Vec<usize> = idx.concat();
+    assert!((0..chars.len()).filter(|i| !held.contains(i)).all(|i| chars[i] == ' '));
+    assert_eq!(held.len() + lines.len() - 1, chars.len());
+}
+
+#[test]
+fn the_bug_forms_caret_stands_before_its_char_on_the_wrapped_line() {
+    let s = "the bucket is placed as a block instead of scooping water and potatoes are not placed on the ground at all when right clicked";
+    let caret = s.find("when").unwrap();
+    let mut p = Paint::new(1920.0, 1080.0);
+    bug_form(&mut p, s, Marks { caret, blink: true, sel: None });
+    // the caret: the one white rect no wider than a font pixel
+    let bars: Vec<&Rect> = p.out.iter().filter(|r| r.glyph == 0 && r.colour == [1.0; 4] && (r.xy[2] - r.xy[0]) * 960.0 <= PX + 0.01).collect();
+    assert_eq!(bars.len(), 1);
+    // on the second line, before "when": the text's left edge plus its column
+    let lines = wrap(s, 60);
+    let col = lines[1].find("when").unwrap();
+    let (pw, ph) = (60.0 * ADV * PX + 40.0, 15.0 * LINE + 50.0);
+    let (x, y) = ((1920.0 - pw) / 2.0 + 20.0, (1080.0 - ph) / 2.0 + 20.0 + LINE * 4.6 + LINE);
+    let at = ((bars[0].xy[0] + 1.0) * 960.0, (1.0 - bars[0].xy[3]) * 540.0);
+    assert!((at.0 - (x + col as f32 * ADV * PX - PX)).abs() < 0.01 && (at.1 - (y - PX)).abs() < 0.01, "{at:?}");
+    // the blink off: no bar
+    let mut q = Paint::new(1920.0, 1080.0);
+    bug_form(&mut q, s, Marks { caret, blink: false, sel: None });
+    assert_eq!(q.out.len(), p.out.len() - 1);
 }

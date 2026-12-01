@@ -1,6 +1,10 @@
 //! Body: column heights and plants, layers, directions, height tiles and chunk bounds.
 use super::*;
 
+/// From this level of far chunks up (8 m cells) a forest's canopy is its ground's top block, not a raised column:
+/// a crown is lower than a cell is tall (bug 2026-11-29_15-19-14).
+pub const FLAT_CANOPY: u8 = 3;
+
 impl Body {
     /// The surface radius at face point (i, j) in columns, as level 0 makes it.
     pub fn ground_r(&self, face: usize, i: f64, j: f64) -> f64 {
@@ -341,7 +345,7 @@ impl Body {
                     // one jittered point for the ground and the rock (each looked it up for itself)
                     let at = self.map_point(b, pi, pj, d);
                     (t.g[u + v * P], t.biome[u + v * P]) = self.ground_biome_from(b, f, pi, pj, d, hv, at, level == 0);
-                    t.rock[u + v * P] = if self.gen < 4 && b.map.version == crate::bake::luna::VERSION { Rock::NONE } else { self.rock_from(b, f, pi, pj, d, at) };
+                    t.rock[u + v * P] = if self.gen < 4 && crate::bake::luna::is(b.map.version) { Rock::NONE } else { self.rock_from(b, f, pi, pj, d, at) };
                     if level == 0 {
                         for (z, m) in self.plants_with(f, fi, fj, &mut spots) {
                             t.max = t.max.max(self.layer_r(z as f64 + 1.0) as f32);
@@ -358,7 +362,12 @@ impl Body {
                             let top = self.layer_r(z as f64 + 1.0);
                             // not where the coarse column's middle is under water: a lakeside crown would hide the lake
                             let wet = self.water_at(f as u8, (fi << level) + q / 2, (fj << level) + q / 2).is_some_and(|w| w.0 > self.layer_of(hv));
-                            if top > hv && !wet {
+                            if top > hv && !wet && level >= FLAT_CANOPY {
+                                // a crown is lower than these cells are tall: raised, each column rounded to a
+                                // cell over its ground or none, and a forest was a field of lone cubes from orbit
+                                // (bug 2026-11-29_15-19-14); its leaves top the ground instead
+                                t.g[u + v * P][0] = m;
+                            } else if top > hv && !wet {
                                 (t.h[u + v * P], t.g[u + v * P], t.rock[u + v * P]) = (top, [m; 3], Rock::NONE);
                                 t.max = t.max.max(top as f32);
                             }

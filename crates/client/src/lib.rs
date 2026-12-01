@@ -37,6 +37,10 @@ mod settings;
 pub mod sprite;
 mod sim;
 mod sys;
+mod reconnect;
+mod tips;
+mod textedit;
+mod update;
 mod upscale;
 mod view;
 mod water;
@@ -151,7 +155,14 @@ impl ApplicationHandler for App {
                 self.finish();
                 el.exit();
             }
-            WindowEvent::KeyboardInput { event: KeyEvent { physical_key: PhysicalKey::Code(code), state, text, repeat, .. }, .. } => {
+            WindowEvent::KeyboardInput { event: KeyEvent { physical_key: PhysicalKey::Code(code), logical_key, state, text, repeat, .. }, .. } => {
+                // a text field's keys (bugs/2026-11-29_15-21-22): the arrows, Home, End, Delete, Backspace and Ctrl's
+                // A, Z, Y, C, X, V by the layout's letter
+                let letter = match &logical_key {
+                    winit::keyboard::Key::Character(s) => s.chars().next().map(|c| c.to_ascii_lowercase()),
+                    _ => None,
+                };
+                let field_key = textedit::key_act(code, letter, self.ctrl, self.shift);
                 if self.texting() {
                     // the chat's bar or the bug report's form takes the keys; Esc closes it
                     if state == ElementState::Pressed {
@@ -162,7 +173,7 @@ impl ApplicationHandler for App {
                             // F3 still works over the console (F9's form would need the typing line: close the console first)
                             KeyCode::F3 if self.menu == Some(Menu::Console) => self.act("f3"),
                             KeyCode::Enter | KeyCode::NumpadEnter => self.act("enter"),
-                            KeyCode::Backspace => self.act("back"),
+                            _ if field_key.is_some() => self.act(field_key.as_deref().unwrap()),
                             KeyCode::ArrowUp => self.act("earlier"),
                             KeyCode::ArrowDown => self.act("later"),
                             KeyCode::Tab => self.act("tab"),
@@ -188,6 +199,11 @@ impl ApplicationHandler for App {
                     // the inventory (ADR 0075): `inventory::inv_key_acts` routes the key (its key or Esc closes it,
                     // the focused search types, R, U and A over an item)
                     let acts: Vec<settings::Act> = self.settings.acts_of(Bind::Key(code)).collect();
+                    // the focused search's own keys first
+                    if let Some(k) = field_key.filter(|_| self.search_on) {
+                        self.act(&k);
+                        return;
+                    }
                     // F1's console over the inventory too, unless its search is typing (ADR 0281)
                     if !repeat && !self.search_on && acts.contains(&settings::Act::Console) {
                         self.act("console");
@@ -255,14 +271,17 @@ impl ApplicationHandler for App {
                     }
                 }
             }
-            WindowEvent::ModifiersChanged(m) => self.shift = m.state().shift_key(),
+            // AltGr is Ctrl with Alt on Windows: its letters (Polish ą, ż) type, they are no shortcuts
+            WindowEvent::ModifiersChanged(m) => (self.shift, self.ctrl) = (m.state().shift_key(), m.state().control_key() && !m.state().alt_key()),
             WindowEvent::CursorMoved { position, .. } => {
                 self.globe_move((position.x as f32 / self.ui(), position.y as f32 / self.ui()));
                 self.guide_move((position.x as f32 / self.ui(), position.y as f32 / self.ui()));
                 self.pointer = (position.x as f32 / self.ui(), position.y as f32 / self.ui());
                 self.sel = None;
                 self.slide();
+                self.inv_drag_over();
             }
+            WindowEvent::MouseInput { state: ElementState::Released, .. } if self.inv_drag.is_some() => self.inv_release(),
             WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } if self.drag.is_some() || self.dock_drag => {
                 (self.drag, self.dock_drag) = (None, false);
                 self.save_settings();
@@ -285,11 +304,14 @@ impl ApplicationHandler for App {
                 // through an alt-tab sprinted on)
                 if !f {
                     self.keys.clear();
+                    // a press held in the inventory whose release is never seen (the review)
+                    self.inv_drag = None;
                     self.guide.hold = None;
                     // nor a button: creative's held dig or place would go on every quarter second
                     self.repeat = None;
                     self.dig_again = false;
                     self.held = None;
+                    self.looking = false;
                     (self.body_held, self.body_dig) = (false, None);
                 }
                 // the pointer's hold is set again on coming back
@@ -384,12 +406,20 @@ impl ApplicationHandler for App {
 
 /// The game: reads the command line's key=value pairs and runs until the window closes.
 pub fn main() {
+    // a panic writes bugs/<UTC time>-crash/ first (bugs/2026-11-29_15-30-09: the release build aborts, its message was lost)
+    engine::crash::install(concat!("technoape ", env!("TECHNOAPE_BUILD")), console::crash_tail);
     console::attach();
     if let Err(e) = gpu::bodies_fit(BODIES.len()) {
         eprintln!("[technoape] {e}");
         std::process::exit(1);
     }
     let mut args = parse_args(std::env::args().skip(1));
+    // crash=1: a panic on purpose, to see the crash's report written
+    assert!(args.get("crash", 0) != 1, "crash=1: a panic on purpose");
+    if args.0.contains_key("bake_only") {
+        let raw: Vec<String> = std::env::args().skip(1).collect();
+        std::process::exit(menu::bake_only(&raw));
+    }
     if args.0.is_empty() {
         // started without arguments (a double click, playtest/): the title menu on screen, in the repository the
         // exe sits in, so saves/ and bugs/ are the usual ones
@@ -397,6 +427,10 @@ pub fn main() {
         let exe = std::env::current_exe().unwrap_or_default();
         if let Some(r) = exe.ancestors().skip(1).find(|d| d.join("Cargo.toml").exists() && d.join("crates").is_dir()) {
             let _ = std::env::set_current_dir(r);
+        }
+        // the friends' build: a newer one on the Tower is taken under the title's bar before play (`update`)
+        if update::folder().is_some_and(|(d, _)| update::newer(&d).is_some()) {
+            args.0.insert("update".into(), "1".into());
         }
     }
     let threads: usize = args.get("threads", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(8).saturating_sub(2).max(1));
@@ -409,6 +443,12 @@ pub fn main() {
     let mut el = EventLoop::new().unwrap();
     let mut window = None;
     while let Some((next, win)) = session(args, &mut el, threads, window) {
+        if next.iter().any(|a| a == update::RESTART) {
+            if let Some((dir, exe)) = update::folder() {
+                update::restart(&dir, &exe);
+            }
+            return;
+        }
         args = parse_args(next.into_iter());
         window = win;
     }
@@ -419,12 +459,51 @@ fn parse_args(a: impl Iterator<Item = String>) -> Args {
     Args(a.filter_map(|a| a.split_once('=').map(|(k, v)| (k.to_string(), v.to_string()))).collect())
 }
 
+
+/// Why a server whose `Welcome` names these block and item hashes is not this build's, in words for the title; None
+/// when it is (bugs/2026-11-30_18-48-24-crash: the two asserts that stood here ended the game).
+fn other_build(blocks: u64, items: u64) -> Option<&'static str> {
+    if blocks != engine::blocks::BLOCKS.hash {
+        Some("The server runs another version (other blocks): update the game")
+    } else if items != engine::items::ITEMS.hash {
+        Some("The server runs another version (other items): update the game")
+    } else {
+        None
+    }
+}
+
+/// Whether a join that fails sends this run back to the title with the reason: a player's, on screen. A scripted,
+/// off-screen or measured run stops with it instead, so its caller sees the failure.
+fn to_title(run: &str, args: &Args) -> bool {
+    run == "play" && args.0.contains_key("connect") && args.get("onscreen", 0) == 1
+}
+
+/// The title's line for a server that does not answer (the home server is reached over Tailscale, ADR 0130).
+fn no_answer(addr: &str) -> String {
+    format!("No answer from the server at {addr}. Is Tailscale on and signed in?")
+}
+
+/// The title's arguments with a line to show there: where a played `connect=` run goes when the server refuses it.
+fn title_with_note(args: &Args, note: &str) -> Vec<String> {
+    let mut a: Vec<String> = TITLE_ARGS.iter().map(|s| s.to_string()).collect();
+    a[1] = format!("onscreen={}", args.get("onscreen", 0));
+    a.extend(["seconds", "settings"].iter().filter_map(|k| args.0.get(*k).map(|v| format!("{k}={v}"))));
+    a.push(format!("note={note}"));
+    a
+}
+
+
 /// One world (or the title's) in `window`, or a new window when there is none yet: runs until it closes, and
 /// returns what to start next in the same window.
 fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: Option<Arc<Window>>) -> Option<(Vec<String>, Option<Arc<Window>>)> {
     // join=host:port: the title screen downloading a server's map under its bar (a connect= run that lacked it
     // started this); the join starts first, and the title's own world is a small one with no save
     let loading = args.0.get("join").map(|addr| menu::Loading::join(addr.clone(), args.s("name", "player"), menu::joined_args(&args.0)));
+    // update=1 (`main`): the Tower's newer build downloaded and laid over the folder under the title's bar, then started
+    let loading = loading.or_else(|| {
+        let (dir, exe) = update::folder().filter(|_| args.get("update", 0) == 1)?;
+        Some(menu::Loading::start(vec![update::RESTART.into()], "Updating TechnoApe", move || update::run(dir, exe)))
+    });
     if loading.is_some() {
         for (k, v) in [("run", "play"), ("title", "1"), ("save", "0"), ("record", "0"), ("planet", "768")] {
             args.0.insert(k.into(), v.into());
@@ -433,11 +512,13 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     }
     // run=impact (ADR 0230): a played run with no save that sets F10's meteorite off a second in
     // and watches it for 25 s (acts= and seconds= add to or change that)
+    // (`big=1` the big one, watched from the side, set off at 4 s: time for a `/goto luna` act to land and load)
     if args.s("run", "") == "impact" {
-        let acts = format!("1:playtest:{}", play::PLAYTEST.len());
+        let big = args.s("big", "0") == "1";
+        let acts = if big { format!("4:playtest:{}", play::PLAYTEST.len() + 1) } else { format!("1:playtest:{}", play::PLAYTEST.len()) };
         let acts = args.0.get("acts").map_or(acts.clone(), |a| format!("{acts},{a}"));
         args.0.insert("acts".into(), acts);
-        for (k, v) in [("run", "play"), ("save", "0"), ("seconds", "25")] {
+        for (k, v) in [("run", "play"), ("save", "0"), ("seconds", if big { "30" } else { "25" })] {
             args.0.entry(k.into()).or_insert(v.into());
         }
         args.0.insert("run".into(), "play".into());
@@ -459,7 +540,16 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         let mut link: Link<ToServer, ToClient> = match args.0.get("connect") {
             Some(addr) => {
                 let addr = menu::server_addr(addr);
-                net::tcp(std::net::TcpStream::connect(&addr).expect("connect to the server")).expect("link")
+                let link = std::net::TcpStream::connect(&addr).map_err(|e| e.to_string()).and_then(|s| net::tcp(s).map_err(|e| format!("{e:?}")));
+                match link {
+                    Ok(l) => l,
+                    // a friend without Tailscale on clicked Multiplayer and the game closed (their crash.md, 2026-11-30)
+                    Err(e) if to_title(&run, &args) => {
+                        eprintln!("[technoape] {addr}: {e}");
+                        return Err(title_with_note(&args, &no_answer(&addr)));
+                    }
+                    Err(e) => panic!("connect to the server at {addr}: {e}"),
+                }
             }
             None => {
                 let (accept_tx, accept_rx) = std::sync::mpsc::channel();
@@ -542,8 +632,13 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
             Ok(ToClient::Welcome { id, seed, bodies, blocks, items, gen }) => {
                 let gen = engine::world::known_generation(gen).unwrap_or_else(|e| panic!("{e}"));
                 engine::bodies::known_bodies(bodies.len(), gen).unwrap_or_else(|e| panic!("{e}"));
-                assert_eq!(blocks, engine::blocks::BLOCKS.hash, "the server's build has other blocks (data/blocks.toml)");
-                assert_eq!(items, engine::items::ITEMS.hash, "the server's build has other items (data/items.toml)");
+                if let Some(why) = other_build(blocks, items) {
+                    // a player goes back to the title with the reason; a scripted or measured run fails loudly
+                    if to_title(&run, &args) {
+                        return Err(title_with_note(&args, why));
+                    }
+                    panic!("{why} (data/blocks.toml, data/items.toml)");
+                }
                 // the baked maps (ADR 0043): the local server's in memory, else from the disk or the server
                 // (a local server's body loaded on approach is not looked up here at all: step 6b, below)
                 let local = !args.0.contains_key("connect");
@@ -629,6 +724,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     // fxedit=t:di:dj:dl:block,... does the same t seconds after loading, as a click would, with its effects
     // (ADR 0031; with fx=1): filmstrips of a break and a place
     let mut fx_edits = Vec::new();
+    // pot=1 (a stand run's): every placed fire that takes a crucible is drawn with one in it (ADR 0325)
+    let mut stand_pots = Vec::new();
     let mut pours: Vec<(f64, Block, u8)> = Vec::new();
     let erupt = args.0.get("erupt").and_then(|v| v.parse::<f64>().ok());
     let up = stand_at(&args).unwrap_or_else(|e| {
@@ -647,6 +744,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         let feet = world.block_at(b.centre + up * (b.top(up) - stand_depth(&args, b, up) + 0.1));
         for (d, id) in place {
             world.set_block(Block { pos: feet.pos + d, ..feet }, id);
+            if args.s("pot", "") == "1" && engine::recipes::RECIPES.furnace(id).is_some_and(|f| f.crucible.is_some()) {
+                stand_pots.push(Block { pos: feet.pos + d, ..feet });
+            }
         }
         // structure=name[:seed] stands data/structures/<name>.toml (a grown one from that seed) with its anchor in
         // the first air over the stand point (ADR 0052): x along j, z along i, y up the layers (the camera frame of
@@ -746,7 +846,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         }
         fx
     };
-    let models = models::Models::new(&args);
+    let mut models = models::Models::new(&args);
+    for b in stand_pots {
+        models.set_pot(b, true);
+    }
     // the globe's pictures start on a worker now; what was seen is kept beside the save (ADR 0077); the
     // meridians as `App::meridian` has them
     let mut globe = globe::State::new(
@@ -755,6 +858,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         save_path.as_ref().map(|s| format!("{s}.seen")),
     );
     globe.id = my_id;
+    // note=: a line the title shows as it opens (why a server refused the join)
+    let note = args.0.get("note").cloned();
     let mut app = App {
         time0,
         args,
@@ -813,7 +918,6 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         pred: Predictor::default(),
         tool: Tool { kind: Kind::Box, single: true, height: 4 },
         hammer: false,
-        bucket: false,
         aim: None,
         aim_body: None,
         body_held: false,
@@ -830,6 +934,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         struck_at: glam::DVec3::ZERO,
         prospect_way: None,
         held_name: (usize::MAX, Instant::now()),
+        vote: None,
+        vote_btns: [[0.0; 4]; 2],
+        ghost_pile: None,
         ground_label: ((usize::MAX, 0, 0, 0), None, Instant::now()),
         spectator: false,
         seat: None,
@@ -860,6 +967,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         pour_fluid: None,
         erupt,
         world_notes: Vec::new(),
+        tower: Default::default(),
         new_world: Default::default(),
         creative,
         inv: engine::items::ape(),
@@ -870,12 +978,16 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         slabs: Vec::new(),
         slabs_at: None,
         lifted: None,
+        inv_drag: None,
+        lift_at: None,
         inv_tab: 0,
         inv_query: String::new(),
         inv_scroll: 0,
         dock_scroll: 0,
         chat_wheel: 0.0,
         shift: false,
+        ctrl: false,
+        field: Default::default(),
         bench: None,
         furnace: None,
         chest: None,
@@ -892,12 +1004,12 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         sky: Default::default(),
         fall: Default::default(),
         burning: Default::default(),
-        vitals: (engine::vitals::MAX, engine::vitals::MAX, engine::vitals::MAX),
+        vitals: (engine::vitals::MAX, engine::vitals::MAX),
         health_min: engine::vitals::MAX,
-        flash: [(Instant::now() - Duration::from_secs(10), 0); 3],
+        flash: [(Instant::now() - Duration::from_secs(10), 0); 2],
         breath: engine::vitals::MAX,
-        drink_sent: None,
-        drinking: false,
+        core: ((engine::vitals::CORE * 10.0) as i16, None),
+        ate_at: f64::NEG_INFINITY,
         dead: None,
         water: water::WaterMesh::default(),
         sea: water::Sea::default(),
@@ -929,6 +1041,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         next_cap: 0.0,
         done: false,
         cap_prev: false,
+        title_note: None,
         chat: Vec::new(),
         typing: None,
         chat_scroll: 0,
@@ -939,6 +1052,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         pick: None,
         zoom: 1.0,
         sprint_fov: 0.0,
+        crouch_eye: 0.0,
+        reconnect: None,
+        rejoin_used: 0,
+        tip: None,
         clock: None,
         f3: false,
         recent: VecDeque::new(),
@@ -949,6 +1066,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         globe,
         waypoint_file,
         key_query: String::new(),
+        toggled: Default::default(),
         menu_since: Instant::now(),
         lit: (None, Instant::now()),
         ticks: VecDeque::new(),
@@ -963,6 +1081,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         bug: None,
         bug_shot: None,
         bug_said: std::sync::mpsc::channel(),
+        crash_noted: f64::NEG_INFINITY,
         lines: lines_on.then(|| {
             let (tx, rx) = std::sync::mpsc::channel();
             // (ends with the pipe, or with the game: nothing waits for it)
@@ -993,6 +1112,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         rebind: None,
         revert: None,
         zoomed: false,
+        looking: false,
+        glass: crate::play::GLASS,
+        scope: None,
+        watch_sent: None,
         sprint_latch: false,
         focused: true,
         audio: audio::Audio::new(),
@@ -1010,11 +1133,17 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         worlds: Vec::new(),
         next: None,
         loading,
+        prebake: None,
+        prebake_tried: None,
         view: None,
         carried: window,
         load_peak: 0,
         body_loads: Default::default(),
     };
+    if let Some(n) = note {
+        app.note(n.clone());
+        app.title_note = Some(n);
+    }
     el.run_app_on_demand(&mut app).unwrap();
     // the local server saves as it stops
     if let Some((stop, thread)) = local_server {
@@ -1113,6 +1242,30 @@ pub fn stand_args(args: &Args, data: &str) -> Result<(Vec<(IVec3, u16)>, Vec<(f6
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A server of another build is refused in words, and a player's run goes back to the title with them
+    /// (bugs/2026-11-30_18-48-24-crash: it was a panic that closed the game).
+    #[test]
+    fn another_builds_server_sends_the_player_to_the_title_with_the_reason() {
+        let (b, i) = (engine::blocks::BLOCKS.hash, engine::items::ITEMS.hash);
+        assert_eq!(other_build(b, i), None);
+        assert!(other_build(b ^ 1, i).is_some_and(|w| w.contains("blocks")));
+        assert!(other_build(b, i ^ 1).is_some_and(|w| w.contains("items")));
+        let kv = [("connect", "box"), ("run", "play"), ("onscreen", "1"), ("settings", "out/x.txt")];
+        let args = Args(kv.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect());
+        let t = title_with_note(&args, "why it was refused");
+        for want in ["title=1", "onscreen=1", "settings=out/x.txt", "note=why it was refused"] {
+            assert!(t.contains(&want.to_string()), "{want} in {t:?}");
+        }
+        assert!(!t.iter().any(|a| a.starts_with("connect=")), "{t:?}");
+        // only a player's run on screen goes to the title: a script must see the failure
+        let run = |kv: &[(&str, &str)]| Args(kv.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect());
+        assert!(to_title("play", &run(&[("connect", "box"), ("onscreen", "1")])));
+        assert!(!to_title("play", &run(&[("connect", "box"), ("onscreen", "0")])));
+        assert!(!to_title("fly", &run(&[("connect", "box"), ("onscreen", "1")])));
+        assert!(!to_title("play", &run(&[("onscreen", "1")])), "singleplayer has no server to refuse it");
+        assert!(no_answer("box:7777").contains("box:7777") && no_answer("box:7777").contains("Tailscale"));
+    }
 
     const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data");
 

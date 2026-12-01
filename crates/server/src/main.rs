@@ -23,6 +23,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
+    // a panic writes bugs/<UTC time>-crash/ first (bugs/2026-11-29_15-30-09)
+    engine::crash::install("technoape-server", String::new);
     let args: HashMap<String, String> = std::env::args().skip(1).filter_map(|a| a.split_once('=').map(|(k, v)| (k.to_string(), v.to_string()))).collect();
     let num = |k: &str, d: i32| args.get(k).and_then(|v| v.parse().ok()).unwrap_or(d);
     if args.contains_key("report") {
@@ -104,6 +106,7 @@ fn main() {
     let step = Duration::from_secs_f64(1.0 / TICK_HZ);
     let mut next = Instant::now();
     let mut report = Instant::now();
+    server.air_ready = true;
     loop {
         if stop.load(std::sync::atomic::Ordering::Relaxed) {
             server.save_now();
@@ -225,16 +228,17 @@ fn run_replay(path: &str, until: Option<u64>) {
         s.world.time,
         s.positions()
     );
-    // the slowest ticks, each with its three slowest parts
+    // the slowest ticks, each with its three slowest parts: on stderr, report only (stdout stays the one JSON
+    // line the gate reads)
     let mut slow: Vec<_> = r.slow.iter().collect();
     slow.sort_by(|a, b| b.1.total().total_cmp(&a.1.total()));
     for (t, lap) in slow.iter().take(12) {
         let mut parts = lap.parts.clone();
         parts.sort_by(|a, b| b.1.total_cmp(&a.1));
         let parts: Vec<String> = parts.iter().take(3).map(|(n, ms)| format!("\"{n}\":{ms:.1}")).collect();
-        println!("{{\"slow_tick\":{t},\"ms\":{:.1},\"parts\":{{{}}}}}", lap.total(), parts.join(","));
+        eprintln!("{{\"slow_tick\":{t},\"ms\":{:.1},\"parts\":{{{}}}}}", lap.total(), parts.join(","));
     }
-    println!("{{\"slow_ticks\":{}}}", r.slow.len());
+    eprintln!("{{\"slow_ticks\":{}}}", r.slow.len());
     if r.diverged.is_some() {
         std::process::exit(1);
     }

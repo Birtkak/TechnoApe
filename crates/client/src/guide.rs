@@ -17,11 +17,14 @@ pub const HOLD: f32 = 0.5;
 /// UI pixels a pixel of the diorama's picture.
 const PIC: f32 = 3.0;
 const MARGIN: f32 = 24.0;
-const TITLE_H: f32 = 48.0;
-const FOOT_H: f32 = 118.0;
+const TITLE_H: f32 = 74.0;
+const FOOT_H: f32 = 138.0;
 /// Where the light comes from (not turning with the camera, so a turn shows the shading move).
 const LIGHT: Vec3 = Vec3::new(0.45, 0.85, 0.3);
-const HINT: &str = "Drag: turn   Wheel: zoom   Left/Right: step   Space: pause   R: again   Esc: close";
+/// The keys under the picture, each a key cap and what it does (bugs/2026-11-30_20-13-10: one long line ran out of
+/// the panel).
+const HINTS: [(&str, &str); 6] = [("Drag", "turn"), ("Wheel", "zoom"), ("< >", "step"), ("Space", "pause"), ("R", "again"), ("Esc", "close")];
+const GOLD: [f32; 4] = [1.0, 0.82, 0.35, 1.0];
 
 /// The guides, the one open and the key held.
 pub struct State {
@@ -333,13 +336,20 @@ pub struct Layout {
     pub marks: Vec<[f32; 4]>,
 }
 
+/// How wide the keys' hint line is drawn: each cap padded 6 px a side, 6 px to its word, 18 px to the next.
+pub fn hint_width() -> f32 {
+    HINTS.iter().map(|(k, w)| hud::text_width(k) + 12.0 + 6.0 + hud::text_width(w) + 18.0).sum::<f32>() - 18.0
+}
+
 pub fn layout(lw: f32, lh: f32, steps: usize) -> Layout {
     let (w, h) = ((lw - 2.0 * MARGIN).min(980.0), (lh - 2.0 * MARGIN).min(680.0));
     let (x, y) = ((lw - w) / 2.0, (lh - h) / 2.0);
     let (pw, ph) = (((w - 32.0) / PIC) as usize, ((h - TITLE_H - FOOT_H) / PIC) as usize);
     let pic = (x + (w - pw as f32 * PIC) / 2.0, y + TITLE_H, pw, ph);
-    let marks = (0..steps).map(|k| [x + w / 2.0 - steps as f32 * 9.0 + k as f32 * 18.0, y + h - 30.0, 12.0, 12.0]).collect();
-    Layout { panel: [x, y, w, h], pic, text_y: y + h - FOOT_H + 10.0, marks }
+    // the steps as pills in the title bar's right, clicked to go there
+    let (mw, mg) = (22.0, 6.0);
+    let marks = (0..steps).map(|k| [x + w - 20.0 - steps as f32 * (mw + mg) + mg + k as f32 * (mw + mg), y + 40.0, mw, 8.0]).collect();
+    Layout { panel: [x, y, w, h], pic, text_y: y + h - FOOT_H + 16.0, marks }
 }
 
 /// `text` with each `{act}` the key bound to that action now (its first key; "?" for no such action).
@@ -512,13 +522,22 @@ impl App {
         let step = &g.steps[o.step];
         let l = layout(lw, lh, g.steps.len());
         let [x, y, w, h] = l.panel;
+        // the HUD's glass and cyan corners, as the game's other panes (bugs/2026-11-30_20-13-10)
         hud::glass(p, x, y, w, h);
-        p.rect(x, y, w, h, [0.05, 0.06, 0.08, 0.55], 0);
-        p.text_px(x + 20.0, y + 14.0, &g.title, [0.97, 0.97, 0.97, 1.0], hud::PX * 1.5);
-        let count = format!("{} / {}{}", o.step + 1, g.steps.len(), if o.paused { "  paused" } else { "" });
-        p.text(x + w - 20.0 - hud::text_width(&count), y + 18.0, &count, [0.7, 0.75, 0.8, 1.0]);
-        // the picture
+        p.rect(x, y, w, h, [0.03, 0.05, 0.08, 0.6], 0);
+        hud::brackets(p, [x - 3.0, y - 3.0, w + 6.0, h + 6.0], 14.0, true, hud::CYAN);
+        // the title bar: what this is, the guide's name, the step
+        p.text_px(x + 20.0, y + 9.0, "PONDER", GOLD, hud::SMALL);
+        p.text_px(x + 20.0, y + 34.0, &g.title, [0.97, 0.97, 0.97, 1.0], hud::PX * 1.5);
+        let count = format!("Step {} of {}{}", o.step + 1, g.steps.len(), if o.paused { "  (paused)" } else { "" });
+        p.text(x + w - 20.0 - hud::text_width(&count), y + 14.0, &count, [0.75, 0.8, 0.85, 1.0]);
+        // the picture on a darker stage with a thin frame
         let (px, py, cw, ch) = l.pic;
+        let (sw, sh) = (cw as f32 * PIC, ch as f32 * PIC);
+        p.rect(px, py, sw, sh, [0.02, 0.03, 0.05, 0.55], 0);
+        for (rx, ry, rw, rh) in [(px, py, sw, 1.0), (px, py + sh - 1.0, sw, 1.0), (px, py, 1.0, sh), (px + sw - 1.0, py, 1.0, sh)] {
+            p.rect(rx, ry, rw, rh, [0.44, 0.83, 1.0, 0.25], 0);
+        }
         let size = Vec3::new(g.size[0] as f32, g.size[1] as f32 + 1.0, g.size[2] as f32);
         let cam = Cam::new(o.yaw, o.pitch, Vec3::new(size.x / 2.0, size.y / 2.0 - 1.0, size.z / 2.0), o.zoom * fit(size, o.pitch, cw, ch), cw, ch);
         let mut c = Canvas::new(cw, ch);
@@ -545,20 +564,32 @@ impl App {
             p.rect(bx, by, 2.0, 26.0, gold, 0);
             p.text(bx + 9.0, by + 4.0, &text, [0.98, 0.95, 0.85, 1.0]);
         }
-        // the step's text, its marks, the hint
-        let cols = ((w - 40.0) / (hud::ADV * hud::PX)) as usize;
-        for (k, line) in hud::wrap(&keyed(&step.text, &self.settings), cols).iter().take(3).enumerate() {
-            p.text(x + 20.0, l.text_y + k as f32 * hud::LINE, line, [0.95, 0.95, 0.95, 1.0]);
+        // the step's text on its own pane, a gold bar at its left that fills as the step plays
+        let cols = ((w - 64.0) / (hud::ADV * hud::PX)) as usize;
+        let lines = hud::wrap(&keyed(&step.text, &self.settings), cols);
+        let (ty, th) = (l.text_y - 8.0, 3.0 * hud::LINE + 16.0);
+        p.rect(x + 20.0, ty, w - 40.0, th, [0.0, 0.0, 0.0, 0.3], 0);
+        p.rect(x + 20.0, ty, 3.0, th, [GOLD[0], GOLD[1], GOLD[2], 0.35], 0);
+        let f = (o.t / step.length.max(0.01)).min(1.0);
+        p.rect(x + 20.0, ty, 3.0, th * f, GOLD, 0);
+        for (k, line) in lines.iter().take(3).enumerate() {
+            p.text(x + 36.0, l.text_y + k as f32 * hud::LINE, line, [0.95, 0.95, 0.95, 1.0]);
         }
         for (k, b) in l.marks.iter().enumerate() {
-            let c = if k == o.step { [1.0, 0.82, 0.35, 1.0] } else if k < o.step { [0.75, 0.75, 0.75, 0.9] } else { [0.35, 0.35, 0.38, 0.9] };
+            let c = if k == o.step { GOLD } else if k < o.step { [0.75, 0.78, 0.8, 0.9] } else { [0.3, 0.33, 0.37, 0.9] };
             p.rect(b[0], b[1], b[2], b[3], c, 0);
         }
-        // how far this step is
-        let f = (o.t / step.length.max(0.01)).min(1.0);
-        p.rect(x + 20.0, y + h - 12.0, (w - 40.0) * f, 2.0, [1.0, 0.82, 0.35, 0.6], 0);
-        let hint_px = hud::SMALL;
-        p.text_px(x + w - 20.0 - HINT.len() as f32 * hud::ADV * hint_px, y + h - 52.0, HINT, [0.6, 0.62, 0.66, 1.0], hint_px);
+        // the keys: a light cap, then what it does, centred along the foot
+        let mut hx = x + (w - hint_width()) / 2.0;
+        let hy = y + h - 30.0;
+        for (key, what) in HINTS {
+            let kw = hud::text_width(key) + 12.0;
+            p.rect(hx, hy - 3.0, kw, hud::LINE + 4.0, [0.8, 0.84, 0.88, 0.9], 0);
+            p.text(hx + 6.0, hy, key, [0.05, 0.07, 0.1, 1.0]);
+            hx += kw + 6.0;
+            p.text(hx, hy, what, [0.7, 0.74, 0.78, 1.0]);
+            hx += hud::text_width(what) + 18.0;
+        }
     }
 
     /// The hold's bar under the pointer (in the inventory) or the crosshair, while the key is held over a thing
@@ -566,8 +597,8 @@ impl App {
     pub(crate) fn guide_hold_draw(&self, p: &mut hud::Paint, f: f32) {
         let (lw, lh) = self.ui_size();
         let (x, y) = if self.menu == Some(Menu::Inventory) { (self.pointer.0 - 20.0, self.pointer.1 + 24.0) } else { (lw / 2.0 - 20.0, lh / 2.0 + 20.0) };
-        p.rect(x, y, 40.0, 4.0, [0.0, 0.0, 0.0, 0.6], 0);
-        p.rect(x, y, 40.0 * f, 4.0, [1.0, 0.82, 0.35, 1.0], 0);
+        p.rect(x - 11.0, y - 1.0, 62.0, 7.0, [0.0, 0.0, 0.0, 0.7], 0);
+        p.rect(x - 10.0, y, 60.0 * f, 5.0, GOLD, 0);
     }
 
     /// The tooltip's line for an item with a guide.
@@ -578,13 +609,20 @@ impl App {
         }
         self.guide.guides.of(engine::items::ITEMS.name(item))?;
         let key = settings::ACTS.iter().position(|d| d.key == "guide").and_then(|k| self.settings.binds[k].iter().flatten().next().map(|b| b.label()))?;
-        Some(format!("hold {key}: its guide"))
+        Some(format!("Hold {key} to ponder"))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The keys' hint fits inside the panel at the smallest UI (bugs/2026-11-30_20-13-10: it ran out at the left).
+    #[test]
+    fn the_hint_fits_the_panel() {
+        let l = layout(crate::settings::UI_MIN.0 as f32, crate::settings::UI_MIN.1 as f32, 8);
+        assert!(hint_width() <= l.panel[2] - 40.0, "{} in {}", hint_width(), l.panel[2]);
+    }
 
     #[test]
     fn the_camera_from_the_front_puts_right_right_and_up_up() {

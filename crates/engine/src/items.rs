@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 
 /// The first id of an item that is not a block: far over any block id (the shader's 8 bits, ADR 0062's 16).
 pub const ITEM_BASE: u16 = 0x8000;
+/// Items whose rows were deleted (the developer, 2026-11-30: thirst and drinking gone, "just keep buckets"): a save
+/// that names one loads its stacks as empty slots. The clay mould became a mould a shape (ADR 0323).
+pub const DELETED: &[&str] = &["water pouch", "full water pouch", "unfired pot", "clay pot", "pot of water", "damp fibre", "clay mould"];
 /// A full slot of a block, and of an item whose row names no `stack`.
 pub const STACK: u16 = 64;
 /// The ape's slots: the hotbar's 9, then the worn pack's, then its own two rows (`BASE_ROWS`, ADR 0288), then the
@@ -23,11 +26,18 @@ pub const OLD_APE_SLOTS: usize = ROWS_AT + 27;
 /// The crafting grid's cells (ADR 0140): the 9 slots after those, a 3 x 3 row by row (cell k at
 /// `CRAFT_AT + k`, row k / 3, column k % 3). The inventory's 2 x 2 is its top left; the rest count at a workbench.
 /// Real slots of the player, so moves, saves and the ledger see them; nothing goes into or out of them but by a
-/// move or a make (`give`, `count` and `take` keep to the first `APE_SLOTS`).
+/// move or a make (`give`, `count` and `take` keep to the first `APE_SLOTS` and the offhand).
 pub const CRAFT_AT: usize = APE_SLOTS;
 pub const CRAFT: usize = 9;
+/// The clothes worn (ADR 0298): a slot for each part of the body in `WEAR`'s order, after the grid's cells. A
+/// slot takes only an item whose `wear` names its part.
+pub const WEAR_AT: usize = CRAFT_AT + CRAFT;
+pub const WEAR: [&str; 4] = ["head", "chest", "legs", "feet"];
+/// The offhand (bugs/2026-11-30_18-41-54, ADR 0321): the second thing held, in the left hand, after the clothes;
+/// it takes any item.
+pub const OFFHAND: usize = WEAR_AT + WEAR.len();
 /// Every slot a player has.
-pub const SLOTS: usize = CRAFT_AT + CRAFT;
+pub const SLOTS: usize = OFFHAND + 1;
 
 /// How far from the feet a workbench (a block with a window) may be, to the middle of its cell, for its use and
 /// while its 3 x 3 counts: the server's rule, which the client keeps too.
@@ -106,6 +116,11 @@ struct Row {
     mass: f64,
     /// A crop's seed (simple farming, ADR 0285): its blocks, the seasons it grows in, the air it lives in.
     crop: Option<CropRow>,
+    /// Clothes (ADR 0298): the part of the body it is worn on (one of `WEAR`), and how many degrees C it lowers
+    /// the cold end of the comfortable band worn (`vitals::COMFORT`).
+    wear: Option<String>,
+    #[serde(default)]
+    warmth: f32,
 }
 
 #[derive(Deserialize)]
@@ -241,6 +256,9 @@ pub struct Def {
     pub mass: f64,
     /// Planted on farmland it grows (simple farming, ADR 0285).
     pub crop: Option<Crop>,
+    /// Clothes (ADR 0298): its part of the body (an index of `WEAR`), and the degrees it lowers the band's cold end.
+    pub wear: Option<u8>,
+    pub warmth: f32,
 }
 
 impl Items {
@@ -337,7 +355,12 @@ impl Items {
                     Some(Crop { stages, seasons, lives: c.lives })
                 }
             };
-            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, crop });
+            // clothes are worn on one part, stack by one and keep some warmth; nothing else keeps any
+            let wear = r.wear.as_ref().map(|w| WEAR.iter().position(|p| p == w).map(|p| p as u8).ok_or(format!("item '{}': worn on one of {WEAR:?}", r.name))).transpose()?;
+            if wear.is_some() != (r.warmth > 0.0) || !(0.0..=20.0).contains(&r.warmth) || (wear.is_some() && r.stack != 1) {
+                return Err(format!("item '{}': clothes name their part and a warmth of 0 to 20 C and stack by one; nothing else keeps warm", r.name));
+            }
+            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, crop, wear, warmth: r.warmth });
         }
         for m in &f.material {
             if !(m.speed > 1.0 && m.speed <= 20.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {
@@ -391,7 +414,7 @@ impl Items {
             tabs[t].push(d.id);
         }
         tabs[5] = defs.iter().map(|d| d.id).collect();
-        Ok(Items { defs, tabs, hash: crate::world::fnv(BLOCKS.hash, text.as_bytes()) })
+        Ok(Items { defs, tabs, hash: crate::blocks::text_hash(BLOCKS.hash, text) })
     }
 
     /// An item's row; None for a block or an unknown id.
@@ -464,10 +487,17 @@ pub fn usable(slots: &[Slot]) -> impl Iterator<Item = usize> + Clone + use<> {
 }
 
 /// Whether an ape's slots keep the rules: every stack of a known item, 1 to its stack size; the worn slot
-/// a pack or nothing; nothing in a row its pack does not open (the grid's cells take anything).
+/// a pack or nothing; each clothes slot its part's clothes or nothing (ADR 0298), the offhand anything; nothing in a row its pack does not
+/// open (the grid's cells take anything).
 pub fn ape_fits(slots: &[Slot]) -> bool {
     let worn = slots.get(WORN).copied().flatten();
     slots.len() == SLOTS && stacks_fit(slots) && worn.is_none_or(|s| ITEMS.get(s.item).is_some_and(|d| d.pack > 0)) && slots[open(slots)..APE_SLOTS].iter().all(Option::is_none)
+        && slots[WEAR_AT..OFFHAND].iter().enumerate().all(|(k, s)| s.is_none_or(|s| ITEMS.get(s.item).is_some_and(|d| d.wear == Some(k as u8))))
+}
+
+/// The warmth of the clothes worn, C: what they lower the comfortable band's cold end by (ADR 0298).
+pub fn warmth(slots: &[Slot]) -> f64 {
+    slots.get(WEAR_AT..OFFHAND).into_iter().flatten().flatten().filter_map(|s| ITEMS.get(s.item)).map(|d| d.warmth as f64).sum()
 }
 
 /// Every stack of a known item, 1 to its stack size.
@@ -495,15 +525,23 @@ pub fn add(slots: &mut [Slot], at: impl Iterator<Item = usize> + Clone, s: Stack
     left
 }
 
-/// Puts `s` into an ape's usable slots (`add`); how many did not fit.
-pub fn give(slots: &mut [Slot], s: Stack) -> u16 {
+/// Puts `s` into an ape's usable slots (`add`); how many did not fit. The offhand's stack of the same item is
+/// topped up first; an empty offhand is never filled (ADR 0321, the developer 2026-12-01).
+pub fn give(slots: &mut [Slot], mut s: Stack) -> u16 {
+    if let Some(t) = slots.get_mut(OFFHAND).and_then(Option::as_mut).filter(|t| t.item == s.item && t.payload == s.payload) {
+        let put = s.n.min(ITEMS.stack(s.item).saturating_sub(t.n));
+        (t.n, s.n) = (t.n + put, s.n - put);
+    }
+    if s.n == 0 {
+        return 0;
+    }
     let at = usable(slots);
     add(slots, at, s)
 }
 
 /// How many of `item` the slots hold (an ape's grid cells not counted).
 pub fn count(slots: &[Slot], item: u16) -> u32 {
-    slots.iter().take(APE_SLOTS).flatten().filter(|s| s.item == item).map(|s| s.n as u32).sum()
+    slots.iter().take(APE_SLOTS).chain(slots.get(OFFHAND)).flatten().filter(|s| s.item == item).map(|s| s.n as u32).sum()
 }
 
 /// Takes `n` of `item` from the slots, the first slots first; all of it or nothing.
@@ -512,7 +550,10 @@ pub fn take(slots: &mut [Slot], item: u16, n: u32) -> bool {
         return false;
     }
     let mut left = n;
-    for s in slots.iter_mut().take(APE_SLOTS) {
+    // (the ape's own slots, then the offhand: ADR 0321)
+    let off = slots.len() > OFFHAND;
+    let (own, rest) = slots.split_at_mut(APE_SLOTS.min(slots.len()));
+    for s in own.iter_mut().chain(rest.get_mut(OFFHAND - APE_SLOTS).filter(|_| off)) {
         if let Some(t) = s.as_mut().filter(|t| t.item == item && left > 0) {
             let k = left.min(t.n as u32) as u16;
             (t.n, left) = (t.n - k, left - k as u32);
@@ -577,6 +618,123 @@ pub fn shift(a: &mut [Slot], i: usize, b: Option<&mut [Slot]>, j: usize, n: u16)
     }
 }
 
+/// Sort (the developer, 2026-11-30): the moves, (from, to, n) within the ape's slots in order, that tidy the
+/// pack's open rows (not the hotbar): stacks of one item merged, then laid from the first row on in the item
+/// list's order (`ItemDefs::all`), the fuller stack first. Plain moves (`rule`), so the server keeps them as any.
+pub fn sort_moves(slots: &[Slot]) -> Vec<(usize, usize, u16)> {
+    sort_moves_in(slots, (ROWS_AT..open(slots).min(APE_SLOTS).min(slots.len())).collect())
+}
+
+/// Sort's moves within the slots `pack` of `slots` (the pack's open rows, or a chest's every slot).
+pub fn sort_moves_in(slots: &[Slot], pack: Vec<usize>) -> Vec<(usize, usize, u16)> {
+    let (mut s, mut moves) = (slots.to_vec(), Vec::new());
+    // merge: each stack onto an earlier one of the same item with room
+    for (a, &j) in pack.iter().enumerate() {
+        for &i in &pack[..a] {
+            let Some(f) = s[j] else { break };
+            if s[i].is_some_and(|t| t.item == f.item && t.payload == f.payload && t.n < ITEMS.stack(t.item)) {
+                let n = f.n.min(ITEMS.stack(f.item) - s[i].unwrap().n);
+                if shift(&mut s, j, None, i, n) {
+                    moves.push((j, i, n));
+                }
+            }
+        }
+    }
+    // order: what each slot should hold, then the stack that should be at a slot brought there (a swap, or a
+    // move into the empty one)
+    let rank: std::collections::HashMap<u16, usize> = ITEMS.all().enumerate().map(|(k, i)| (i, k)).collect();
+    let mut want: Vec<Stack> = pack.iter().filter_map(|&k| s[k]).collect();
+    want.sort_by_key(|t| (rank.get(&t.item).copied().unwrap_or(usize::MAX), t.item, t.payload, std::cmp::Reverse(t.n)));
+    for (a, &p) in pack.iter().enumerate() {
+        let w = want.get(a).copied();
+        if s[p] == w {
+            continue;
+        }
+        let Some(w) = w else { break };
+        let Some(&q) = pack[a + 1..].iter().find(|&&q| s[q] == Some(w)) else { break };
+        if !shift(&mut s, q, None, p, w.n) || s[p] != Some(w) {
+            break;
+        }
+        moves.push((q, p, w.n));
+    }
+    moves
+}
+
+/// Quick-stack (the developer, 2026-11-30): the moves, (ape slot, container slot, n), that take from the pack's
+/// open rows (not the hotbar) every item the container `into` already holds: onto its stacks of that item first,
+/// then into its empty slots. Plain moves, so the server keeps them as any.
+pub fn stack_moves(ape: &[Slot], into: &[Slot]) -> Vec<(usize, usize, u16)> {
+    let (mut a, mut c, mut moves) = (ape.to_vec(), into.to_vec(), Vec::new());
+    for j in ROWS_AT..open(ape).min(APE_SLOTS).min(ape.len()) {
+        let Some(st) = a[j].filter(|st| into.iter().flatten().any(|t| t.item == st.item && t.payload == st.payload)) else { continue };
+        let same = |t: &Slot| t.is_some_and(|t| t.item == st.item && t.payload == st.payload && t.n < ITEMS.stack(t.item));
+        // its stacks with room first, then the empty slots, until the slot is emptied or the container full
+        let to: Vec<usize> = (0..c.len()).filter(|&k| same(&c[k])).chain((0..c.len()).filter(|&k| c[k].is_none())).collect();
+        for k in to {
+            let Some(left) = a[j] else { break };
+            let n = c[k].map_or(left.n, |t| left.n.min(ITEMS.stack(t.item) - t.n));
+            if n > 0 && shift(&mut a, j, Some(&mut c), k, n) {
+                moves.push((j, k, n));
+            }
+        }
+    }
+    moves
+}
+
+/// A drag with a lifted stack over slots (the developer, 2026-11-30): how many of `held` (n of them lifted) each
+/// of `over` gets, in order. Left (`one` false) spreads them evenly, the rest kept lifted; right gives one each
+/// while they last. A slot of another item gets none, and none past its room.
+pub fn spread(held: Stack, n: u16, over: &[Slot], one: bool) -> Vec<u16> {
+    let max = ITEMS.stack(held.item);
+    let room = |t: &Slot| match t {
+        None => max,
+        Some(t) if t.item == held.item && t.payload == held.payload => max.saturating_sub(t.n),
+        Some(_) => 0,
+    };
+    let takers = over.iter().filter(|t| room(t) > 0).count() as u16;
+    let each = if one || takers == 0 { 1 } else { (n / takers).max(1) };
+    let mut left = n;
+    over.iter()
+        .map(|t| {
+            let k = each.min(room(t)).min(left);
+            left -= k;
+            k
+        })
+        .collect()
+}
+
+/// Double-click (the developer, 2026-11-30): the moves, (from, to, n), that gather into slot `at` every other
+/// stack of its item from the ape's usable slots, up to a full stack; the fullest last, so small ones go first.
+pub fn gather_moves(slots: &[Slot], at: usize) -> Vec<(usize, usize, u16)> {
+    let Some(st) = slots.get(at).copied().flatten().filter(|_| slots.len() >= APE_SLOTS) else { return Vec::new() };
+    let mut from: Vec<usize> = usable(slots).filter(|&k| k != at && slots[k].is_some_and(|t| t.item == st.item && t.payload == st.payload)).collect();
+    from.sort_by_key(|&k| slots[k].map_or(0, |t| t.n));
+    let (mut want, mut moves) = (ITEMS.stack(st.item).saturating_sub(st.n), Vec::new());
+    for k in from {
+        let n = slots[k].map_or(0, |t| t.n).min(want);
+        if n == 0 {
+            break;
+        }
+        moves.push((k, at, n));
+        want -= n;
+    }
+    moves
+}
+
+/// Auto-pick the tool (the developer, 2026-11-30, a setting off by default): the hotbar slot whose tool digs
+/// fastest by `time` (a dig's seconds with that tool in hand, `None` the bare hand's or a thing that is no tool);
+/// `cur` kept unless another is strictly faster. Never a slot past the hotbar.
+pub fn best_tool(slots: &[Slot], cur: usize, time: impl Fn(Option<&Tool>) -> f32) -> usize {
+    let t = |k: usize| time(tool(slots.get(k).copied().flatten()));
+    let (mut best, mut fastest) = (cur, t(cur));
+    for k in 0..HOTBAR.min(slots.len()) {
+        if t(k) < fastest {
+            (best, fastest) = (k, t(k));
+        }
+    }
+    best
+}
+
 /// An old save's counts of each block (before slots, ADR 0014) as stacks in block id order: the server puts
 /// them into the slots and lays what does not fit at the player's feet.
 pub fn from_counts(counts: &[(u16, u32)]) -> Vec<Slot> {
@@ -607,6 +765,28 @@ pub fn tip_line(line: &str) -> ([f32; 3], &str) {
 
 #[cfg(test)]
 mod tests {
+    /// The offhand's stack counts and is paid from, after the ape's own slots (a torch placed from it, ADR 0321).
+    #[test]
+    fn the_offhand_counts_and_pays() {
+        let torch = ITEMS.named("torch").unwrap();
+        let mut s = ape();
+        s[OFFHAND] = Some(Stack::new(torch, 2));
+        assert_eq!(count(&s, torch), 2);
+        assert!(take(&mut s, torch, 1) && s[OFFHAND] == Some(Stack::new(torch, 1)));
+        assert!(ape_fits(&s), "anything may be held there");
+        // (the developer, 2026-12-01) a pick-up tops up the offhand's stack of the same item, first; an empty offhand
+        // is never filled by one
+        s[OFFHAND] = Some(Stack::new(torch, 60));
+        assert_eq!(give(&mut s, Stack::new(torch, 6)), 0);
+        assert_eq!((s[OFFHAND], count(&s, torch)), (Some(Stack::new(torch, 64)), 66), "four onto it, the rest in the slots");
+        s[OFFHAND] = None;
+        give(&mut s, Stack::new(torch, 3));
+        assert!(s[OFFHAND].is_none(), "an empty offhand stays empty");
+        // (the review) clothes held there warm nobody
+        s[OFFHAND] = Some(Stack::new(ITEMS.named("leather chestpiece").unwrap(), 1));
+        assert_eq!(warmth(&s), 0.0);
+    }
+
     #[test]
     fn a_tip_line_takes_its_colour_from_a_known_name_only() {
         assert_eq!(super::tip_line("green: Grows by water"), ([0.45, 0.9, 0.5], "Grows by water"));
@@ -785,6 +965,32 @@ mod tests {
     }
 
     #[test]
+    fn clothes_go_only_on_their_part_and_keep_warm() {
+        let it = |n: &str| ITEMS.named(n).unwrap_or_else(|| panic!("{n}"));
+        let mut s = ape();
+        assert!(ape_fits(&s) && warmth(&s) == 0.0);
+        s[WEAR_AT] = Some(Stack::new(it("fibre cap"), 1));
+        s[WEAR_AT + 1] = Some(Stack::new(it("leather chestpiece"), 1));
+        s[WEAR_AT + 3] = Some(Stack::new(it("fibre boots"), 1));
+        assert!(ape_fits(&s));
+        let w = |n: &str| ITEMS.get(it(n)).unwrap().warmth as f64;
+        assert!((warmth(&s) - (w("fibre cap") + w("leather chestpiece") + w("fibre boots"))).abs() < 1e-9);
+        // a shirt on the head, a stone on the legs, two boots in one: refused
+        for (k, st) in [(0, Stack::new(it("fibre shirt"), 1)), (2, Stack::new(stone(), 1))] {
+            let mut t = s.clone();
+            t[WEAR_AT + k] = Some(st);
+            assert!(!ape_fits(&t), "slot {k}");
+        }
+        // clothes in the rows are only carried: no warmth
+        let mut t = ape();
+        t[0] = Some(Stack::new(it("leather pants"), 1));
+        assert_eq!(warmth(&t), 0.0);
+        // the leather set is warmer than the fibre one
+        let set = |m: &str, top: &str| [format!("{m} cap"), format!("{m} {top}"), format!("{m} pants"), format!("{m} boots")].iter().map(|n| w(n)).sum::<f64>();
+        assert!(set("leather", "chestpiece") > set("fibre", "shirt") && set("fibre", "shirt") > 0.0);
+    }
+
+    #[test]
     fn stacks_merge_up_to_their_size_then_fill_empty_slots() {
         let mut s = ape();
         assert_eq!(give(&mut s, Stack::new(stone(), 50)), 0);
@@ -850,4 +1056,134 @@ mod tests {
         let want = if d < st { vec![Stack::new(d, 3), Stack::new(st, 64), Stack::new(st, 6)] } else { vec![Stack::new(st, 64), Stack::new(st, 6), Stack::new(d, 3)] };
         assert_eq!(s, want.into_iter().map(Some).collect::<Vec<_>>());
     }
+    #[test]
+    fn sort_merges_the_pack_and_lays_it_in_the_lists_order_leaving_the_hotbar() {
+        use super::*;
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let (flint, stick) = (id("flint"), id("stick"));
+        let rank = |i: u16| ITEMS.all().position(|j| j == i).unwrap();
+        let (first, second) = if rank(flint) < rank(stick) { (flint, stick) } else { (stick, flint) };
+        let mut s = ape();
+        s[2] = Some(Stack::new(second, 3));
+        s[ROWS_AT + 1] = Some(Stack::new(second, 10));
+        s[ROWS_AT + 4] = Some(Stack::new(first, 2));
+        s[ROWS_AT + 9] = Some(Stack::new(second, 4));
+        s[ROWS_AT + 17] = Some(Stack::new(first, 5));
+        let before = (count(&s, first), count(&s, second));
+        let moves = sort_moves(&s);
+        assert!(!moves.is_empty(), "an untidy pack moves");
+        for (a, b, n) in moves {
+            assert!(shift(&mut s, a, None, b, n) && ape_fits(&s), "each move is a plain one: {a} {b} {n}");
+        }
+        assert_eq!((count(&s, first), count(&s, second)), before, "nothing made or lost");
+        assert_eq!(s[2], Some(Stack::new(second, 3)), "the hotbar is not the pack's");
+        assert_eq!(&s[ROWS_AT..ROWS_AT + 3], &[Some(Stack::new(first, 7)), Some(Stack::new(second, 14)), None], "merged, in order");
+        assert!(s[ROWS_AT + 3..APE_SLOTS].iter().all(Option::is_none));
+        assert!(sort_moves(&s).is_empty(), "sorted already: nothing to move");
+    }
+
+    /// A chest sorts as the pack does, all its slots (bugs/2026-11-30_20-24-43).
+    #[test]
+    fn a_chest_sorts_all_its_slots() {
+        use super::*;
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let (flint, stick) = (id("flint"), id("stick"));
+        let rank = |i: u16| ITEMS.all().position(|j| j == i).unwrap();
+        let (first, second) = if rank(flint) < rank(stick) { (flint, stick) } else { (stick, flint) };
+        let mut c: Vec<Slot> = vec![None; CHEST_SLOTS];
+        c[0] = Some(Stack::new(second, 3));
+        c[5] = Some(Stack::new(first, 2));
+        c[17] = Some(Stack::new(second, 4));
+        let moves = sort_moves_in(&c, (0..CHEST_SLOTS).collect());
+        for (a, b, n) in moves {
+            assert!(shift(&mut c, a, None, b, n), "{a} {b} {n}");
+        }
+        assert_eq!(&c[..3], &[Some(Stack::new(first, 2)), Some(Stack::new(second, 7)), None]);
+    }
+
+    #[test]
+    fn quick_stack_moves_from_the_pack_what_the_container_holds() {
+        use super::*;
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let (flint, stick, fibre) = (id("flint"), id("stick"), id("plant fibre"));
+        let mut s = ape();
+        s[0] = Some(Stack::new(flint, 4));
+        s[ROWS_AT] = Some(Stack::new(flint, 6));
+        s[ROWS_AT + 3] = Some(Stack::new(stick, ITEMS.stack(stick)));
+        s[ROWS_AT + 5] = Some(Stack::new(fibre, 2));
+        let mut chest = vec![None; CHEST_SLOTS];
+        chest[2] = Some(Stack::new(flint, 1));
+        chest[7] = Some(Stack::new(stick, ITEMS.stack(stick) - 1));
+        for (a, k, n) in stack_moves(&s, &chest) {
+            assert!(shift(&mut s, a, Some(&mut chest), k, n), "a plain move: {a} {k} {n}");
+        }
+        assert_eq!((s[0], s[ROWS_AT], s[ROWS_AT + 3], s[ROWS_AT + 5]), (Some(Stack::new(flint, 4)), None, None, Some(Stack::new(fibre, 2))), "the hotbar and what the chest lacks stay");
+        assert_eq!(chest[2], Some(Stack::new(flint, 7)));
+        assert_eq!(chest[7].map(|t| t.n), Some(ITEMS.stack(stick)), "onto its stack first");
+        assert_eq!(count(&chest, stick), ITEMS.stack(stick) as u32 * 2 - 1, "the rest into an empty slot");
+        assert_eq!(count(&chest, fibre), 0);
+    }
+
+    #[test]
+    fn a_drag_spreads_a_lifted_stack_evenly_or_one_each() {
+        use super::*;
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let (flint, stick) = (Stack::new(id("flint"), 1), Stack::new(id("stick"), 1));
+        let max = ITEMS.stack(flint.item);
+        let over = [None, Some(Stack::new(flint.item, max - 1)), Some(stick), None, None];
+        // 10 over five: the stick's slot none, the near-full one its room, the empties 10 / 4 each
+        assert_eq!(spread(flint, 10, &over, false), vec![2, 1, 0, 2, 2]);
+        // right: one each while they last
+        assert_eq!(spread(flint, 10, &over, true), vec![1, 1, 0, 1, 1]);
+        assert_eq!(spread(flint, 2, &over, true), vec![1, 1, 0, 0, 0]);
+        // fewer than the slots: one each to the first
+        assert_eq!(spread(flint, 2, &[None, None, None], false), vec![1, 1, 0]);
+    }
+
+    #[test]
+    fn a_double_click_gathers_the_item_up_to_a_full_stack() {
+        use super::*;
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let flint = id("flint");
+        let max = ITEMS.stack(flint);
+        let mut s = ape();
+        s[ROWS_AT + 2] = Some(Stack::new(flint, 3));
+        s[1] = Some(Stack::new(flint, max - 2));
+        s[ROWS_AT + 7] = Some(Stack::new(flint, 1));
+        s[ROWS_AT + 9] = Some(Stack::new(id("stick"), 2));
+        s[CRAFT_AT] = Some(Stack::new(flint, 5));
+        for (a, b, n) in gather_moves(&s, ROWS_AT + 2) {
+            assert_eq!(b, ROWS_AT + 2);
+            assert!(shift(&mut s, a, None, b, n), "a plain move: {a} {b} {n}");
+        }
+        assert_eq!(s[ROWS_AT + 2], Some(Stack::new(flint, max)), "full");
+        assert_eq!((s[ROWS_AT + 7], s[1].map(|t| t.n)), (None, Some(max - 2 - (max - 4))), "the small one first, then from the big one");
+        assert_eq!(s[CRAFT_AT], Some(Stack::new(flint, 5)), "the grid is not gathered from");
+        // a short list of slots (a bot before its first inventory): nothing, no panic (the review)
+        let short = vec![Some(Stack::new(flint, 1)), None, Some(Stack::new(flint, 2))];
+        assert!(gather_moves(&short, 0).is_empty() && sort_moves(&short).is_empty());
+    }
+
+    #[test]
+    fn the_tool_picked_is_the_hotbars_fastest_and_the_hand_kept_on_a_tie() {
+        use super::*;
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let granite = crate::blocks::BLOCKS.get(crate::blocks::BLOCKS.id("granite")).unwrap();
+        let time = |t: Option<&Tool>| crate::edit::block_time(granite, t);
+        let mut s = ape();
+        s[0] = Some(Stack::new(id("stick"), 3));
+        s[2] = Some(Stack::new(id("hand axe"), 1));
+        s[6] = Some(Stack::new(id("copper pick"), 1));
+        s[ROWS_AT] = Some(Stack::new(id("copper pick"), 1));
+        let pick = tool(s[6]);
+        assert!(time(pick) < time(tool(s[2])) && time(tool(s[2])) < time(None), "the pick is the fastest on granite");
+        assert_eq!(best_tool(&s, 0, time), 6, "the pick, from the hotbar");
+        s[6] = None;
+        assert_eq!(best_tool(&s, 0, time), 2, "never the pack's pick");
+        // nothing faster than what is in hand: the hand kept
+        assert_eq!(best_tool(&s, 2, time), 2);
+        let dirt = |_: Option<&Tool>| 1.0;
+        assert_eq!(best_tool(&s, 4, dirt), 4, "a tie keeps the hand");
+    }
+
 }

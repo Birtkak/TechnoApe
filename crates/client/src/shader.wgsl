@@ -72,17 +72,17 @@ fn gi_trace(@builtin(global_invocation_id) id: vec3u) {
 // that, else each is traced. So only a shadow that begins and ends between two traced steps (shorter than
 // `c.y` steps along the view) is missed. `c.y` 1 traces every step (`fog_rays=all`, the reference).
 // The rays are a kernel of their own, `fog_shadow`, run before the march: it writes which steps the sun reaches, a
-// bit a step, into `fog_vis`, and `fog_march` reads them. The ray query compiled into the march made it ~1.2 ms at
+// byte a step (what of the sun gets through, leaves' share too), into `fog_vis`, and `fog_march` reads them. The ray query compiled into the march made it ~1.2 ms at
 // 1440p/77 % by its registers alone, tracing no ray, against 0.17 ms without.
 // post.wgsl `fs_fog_up` lays it over the screen.
 struct FogU {
     a: vec4f, // x the mist's density at sea level per m, y its scale height m; z the haze's, w its scale height
-    b: vec4f, // x the steps (at most 32, a bit each in `fog_vis`), y the farthest it marches m, z the sun's forward scatter (Henyey-Greenstein g), w the sky's share
+    b: vec4f, // x the steps (at most 32, a byte each in `fog_vis`), y the farthest it marches m, z the sun's forward scatter (Henyey-Greenstein g), w the sky's share
     c: vec4f, // x the ground's height over the sea under the camera, m: the mist lies on it; y a shadow ray every y steps
 };
 @group(1) @binding(3) var fog_out: texture_storage_2d<rgba16float, write>;
 @group(1) @binding(4) var<uniform> fog_u: FogU;
-// per half-resolution pixel: bit i clear where step i's sun is shadowed (counts only where the step is lit)
+// per half-resolution pixel, 8 u32: byte i of the 32 the share of the sun step i sees (read only where the step is lit)
 @group(1) @binding(5) var<storage, read_write> fog_vis: array<u32>;
 
 fn fog_density(h: f32) -> f32 {
@@ -120,8 +120,15 @@ fn fog_lit(sun: vec3f) -> bool {
     return max(sun.r, max(sun.g, sun.b)) > 1e-4;
 }
 
-// The shadow rays of the march, which steps see the sun into `fog_vis`. Only the traced steps' density and sun
-// are worked out here, and a gap's steps only where its ends differ.
+// a step's share of the sun into `fog_vis` (a byte; 255 whole, so an unshadowed step reads back 1 exactly)
+fn fog_set(base: u32, i: u32, x: f32) {
+    let w = base + i / 4u;
+    let sh = (i % 4u) * 8u;
+    fog_vis[w] = (fog_vis[w] & ~(255u << sh)) | (u32(round(clamp(x, 0.0, 1.0) * 255.0)) << sh);
+}
+
+// The shadow rays of the march: how much of the sun each step sees, into `fog_vis`. Only the traced steps' density
+// and sun are worked out here, and a gap's steps only where its ends differ.
 @compute @workgroup_size(8, 8)
 fn fog_shadow(@builtin(global_invocation_id) id: vec3u) {
     let half = textureDimensions(fog_out);
@@ -130,7 +137,8 @@ fn fog_shadow(@builtin(global_invocation_id) id: vec3u) {
     let b = g.bodies[0];
     let rs = b.r0 * exp(b.sea * b.lnq);
     let k = clamp(u32(fog_u.c.y), 1u, 4u);
-    var vis = 0xffffffffu;
+    let base = (id.y * half.x + id.x) * 8u;
+    for (var w = 0u; w < 8u; w++) { fog_vis[base + w] = 0xffffffffu; }
     var i0 = 0u;
     // the last traced step's sight of the sun, -1 unknown (no sun there)
     var vprev = -1.0;
@@ -143,29 +151,28 @@ fn fog_shadow(@builtin(global_invocation_id) id: vec3u) {
         let sd = normalize(g.sun_pos.xyz - p);
         // (an `if`, not `select`: select evaluates both, so it traced unlit steps too, at night every one)
         var v = -1.0;
-        if (fog_lit(fog_sun(p, r, sd, fr.ph))) { v = ray(p, sd, sd, 0u, 256.0); }
+        // vl: the light that got through, leaves' share too (`ray_tint`); v stays 0 or 1 for the gap's test
+        var vl = 0.0;
+        if (fog_lit(fog_sun(p, r, sd, fr.ph))) { v = ray(p, sd, sd, 0u, 256.0); vl = v * dot(ray_tint, vec3f(1.0 / 3.0)); }
         if (i > i0 + 1u) {
-            // the steps between: in shadow whole where both ends are, each traced where the ends differ. Both
-            // unlit, each lit one between is traced (at night none is: a test each, no ray), as the march before the split
-            if (v == 0.0 && vprev == 0.0) {
-                vis &= ~(((1u << (i - i0 - 1u)) - 1u) << (i0 + 1u));
-            } else if (!(v >= 0.0 && v == vprev)) {
+            if (v >= 0.0 && v == vprev) {
+                // the steps between take the gap's closing end's light
+                for (var m = i0 + 1u; m < i; m++) { fog_set(base, m, vl); }
+            } else {
+                // the ends differ (or neither has sun): the gap's lit steps, each with its own ray
                 for (var m = i0 + 1u; m < i; m++) {
                     let pm = fr.vd * ((f32(m) + fr.j) * fr.dt);
                     let rm = length(pm - b.ctr.xyz);
                     if (fog_density(rm - rs) < 1e-7) { continue; }
                     let dm = normalize(g.sun_pos.xyz - pm);
-                    if (fog_lit(fog_sun(pm, rm, dm, fr.ph))) {
-                        if (ray(pm, dm, dm, 0u, 256.0) == 0.0) { vis &= ~(1u << m); }
-                    }
+                    if (fog_lit(fog_sun(pm, rm, dm, fr.ph))) { fog_set(base, m, ray(pm, dm, dm, 0u, 256.0) * dot(ray_tint, vec3f(1.0 / 3.0))); }
                 }
             }
         }
-        if (v == 0.0) { vis &= ~(1u << i); }
+        if (v >= 0.0) { fog_set(base, i, vl); }
         vprev = v;
         i0 = i;
     }
-    fog_vis[id.y * half.x + id.x] = vis;
 }
 
 // The march itself, no ray in it: the density, what comes through, the sky's light and the sun's where
@@ -178,7 +185,7 @@ fn fog_march(@builtin(global_invocation_id) id: vec3u) {
     let b = g.bodies[0];
     let rs = b.r0 * exp(b.sea * b.lnq);
     let k = clamp(u32(fog_u.c.y), 1u, 4u);
-    let vis = fog_vis[id.y * half.x + id.x];
+    let base = (id.y * half.x + id.x) * 8u;
     var tr = 1.0;
     var l = vec3f(0.0);
     for (var i = 0u; i < fr.n; i++) {
@@ -190,7 +197,7 @@ fn fog_march(@builtin(global_invocation_id) id: vec3u) {
         let sun = fog_sun(p, r, normalize(g.sun_pos.xyz - p), fr.ph);
         let st = exp(-s * fr.dt);
         // (a step too dim to trace keeps its light unshadowed, as the reference)
-        let seen = select(1.0, f32((vis >> i) & 1u), fog_lit(sun));
+        let seen = select(1.0, f32((fog_vis[base + i / 4u] >> ((i % 4u) * 8u)) & 255u) / 255.0, fog_lit(sun));
         l += tr * (sun * seen + sky_light(p, 0u) * fog_u.b.w) * (1.0 - st);
         tr *= st;
     }
@@ -670,6 +677,30 @@ fn terrain_texel(i: VOut) -> vec4f {
     return vec4f(col.rgb, select(col.a, 1.0, (g.opt.x & 4u) != 0u && !is_glass(quad_id(i.mat))));
 }
 
+// how steep the painting is at this pixel's texel, by its brightness as a height (the look pass): the rise to the next
+// texel along the face's two axes (back from the last texel of a face), in brightness a texel
+fn texel_heights(i: VOut) -> vec2f {
+    let a = i.dir / 2u;
+    let sgn = select(1.0, -1.0, (i.dir & 1u) == 1u);
+    let c = chunks[i.ci];
+    let cell = vec3i(floor(i.local - axis(a) * sgn * 0.5)) + (c.base >> vec3u((c.info >> 3u) & 31u)) + vec3i(i32(c.info & 7u) * 977);
+    let f = fract(i.local);
+    let tx = floor(vec2f(f[(a + 1u) % 3u], f[(a + 2u) % 3u]) * TEXELS);
+    let tc = (tx + 0.5) / TEXELS;
+    let s = select(vec2f(1.0), vec2f(-1.0), tx >= vec2f(TEXELS - 1.0));
+    let body = (c.info >> 8u) & 255u;
+    var sn = season(g.bodies[body], i.rel);
+    sn.z = stagger((vec2i(floor(i.local.xy - axis(a).xy * sgn * 0.5)) + (c.base.xy >> vec2u(0u))), c.info & 7u);
+    let lum = vec3f(0.3, 0.5, 0.2);
+    let h0 = dot(texel_a(i.mat, i.dir, cell, tc, f.z, sn).rgb, lum);
+    // a side's neighbour across the layer's height reads its own row (the grass fringe), not the pixel's
+    let tu = tc + vec2f(s.x / TEXELS, 0.0);
+    let tv = tc + vec2f(0.0, s.y / TEXELS);
+    let hu = dot(texel_a(i.mat, i.dir, cell, tu, select(f.z, tu.x, a == 1u), sn).rgb, lum);
+    let hv = dot(texel_a(i.mat, i.dir, cell, tv, select(f.z, tv.y, a == 0u), sn).rgb, lum);
+    return vec2f(hu - h0, hv - h0) * s;
+}
+
 // a pixel's footprint on the surface (`terrain_lit`'s `fpx`): taken where every pixel of the quad is still there
 fn foot(p: vec3f) -> f32 { return max(length(dpdx(p)), length(dpdy(p))); }
 
@@ -688,12 +719,25 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
     // (its face is not the grid's) and a still keep the pixel's point.
     let b = g.bodies[body];
     var lit_at = i.rel;
+    var bn = vec3f(0.0);
     if (fpx >= 0.0 && !sloped) {
         let gr = body_grid(b);
         let gp = grid(c, i.local);
         let k = tx_k(TEXELS / f32(1u << ((c.info >> 3u) & 31u)), fpx);
         let gs = tx_snap(gp, i.dir / 2u, k);
-        lit_at = i.rel + brot(b, tx_point(c.info & 7u, gs, gr) - tx_point(c.info & 7u, gp, gr));
+        let at = tx_point(c.info & 7u, gs, gr);
+        lit_at = i.rel + brot(b, at - tx_point(c.info & 7u, gp, gr));
+        // the texel's tilt (the look pass): on level 0, near (a texel a light texel), not a plant lit as a mass
+        if ((g.opt.x & 132u) == 128u && k == TEXELS && ((look.info >> 25u) & 1u) == 0u) {
+            let a = i.dir / 2u;
+            let h = texel_heights(i);
+            // the face's two axes on the warped grid, from the texel's middle a texel along each
+            let eu = vec3f(f32(a == 2u), f32(a == 0u), f32(a == 1u)) / TEXELS;
+            let ev = vec3f(f32(a == 1u), f32(a == 2u), f32(a == 0u)) / TEXELS;
+            let tu = normalize(brot(b, tx_point(c.info & 7u, gs + eu, gr) - at));
+            let tv = normalize(brot(b, tx_point(c.info & 7u, gs + ev, gr) - at));
+            bn = normalize(n - (h.x * tu + h.y * tv) * f32((g.opt.x >> 8u) & 15u) * 0.5);
+        }
     }
     var col = col_in;
     // the planet's lying snow (ADR 0076, the air grid's per column): white over what faces up, the face's own
@@ -723,7 +767,9 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
     // normal for the bounce and the denoiser
     var ln = n;
     if (((look.info >> 25u) & 1u) == 1u) { ln = normalize(n + normalize(i.rel - g.bodies[body].ctr.xyz) * 0.5); }
+    bump_n = bn;
     let l = light(lit_at, ln, body);
+    bump_n = vec3f(0.0);
     var out = col * l.l;
     // its own shade darkens its sunlit side too, so a plane facing the sun keeps the painting's greens
     if (((look.info >> 25u) & 1u) == 1u) { out *= i.ao; }

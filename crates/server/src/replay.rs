@@ -53,7 +53,7 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
     // recording made before W6 or with another Luna version replays with other ground there (ADR 0070)
     let (bodies, seed, dt) = match evs.first() {
         Some(Ev::Start { bodies, seed, dt }) => (bodies.clone(), *seed, *dt),
-        Some(Ev::Start21 { planet_n, moon_n, seed, dt, map }) => (vec![(*planet_n, *map), (*moon_n, map.map(|_| engine::bake::luna::get(*seed, *moon_n).hash))], *seed, *dt),
+        Some(Ev::Start21 { planet_n, moon_n, seed, dt, map }) => (vec![(*planet_n, *map), (*moon_n, map.map(|_| engine::bake::luna::get_at(*seed, *moon_n, 0).hash))], *seed, *dt),
         _ => return Err(std::io::Error::other("not a recording: no Start")),
     };
     let (loaded, tails) = match (evs.get(1), evs.get(2)) {
@@ -90,6 +90,10 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
     };
     s.dt = dt;
     // a recording from before bodies came in on approach had them all from the start (step 6b)
+    // a recording of a server that never waited for the air lands each job where it says (`Ev::Air`)
+    if let Some(w) = s.weather.as_mut().filter(|_| evs.iter().any(|e| matches!(e, Ev::AirReady))) {
+        w.landing = engine::weather::Land::Told(Default::default());
+    }
     if evs.iter().any(|e| matches!(e, Ev::Lazy)) {
         s.loads.replaying = true;
     } else {
@@ -109,8 +113,8 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
     };
     for ev in rest {
         let t = match ev {
-            Ev::Join { tick, .. } | Ev::Msg { tick, .. } | Ev::Leave { tick, .. } | Ev::Check { tick, .. } | Ev::Body { tick, .. } | Ev::Roles { tick, .. } => *tick,
-            Ev::Lazy => continue,
+            Ev::Join { tick, .. } | Ev::Msg { tick, .. } | Ev::Leave { tick, .. } | Ev::Check { tick, .. } | Ev::Body { tick, .. } | Ev::Roles { tick, .. } | Ev::Air { tick } => *tick,
+            Ev::Lazy | Ev::AirReady => continue,
             Ev::Start { .. } | Ev::Start21 { .. } | Ev::Loaded(_) | Ev::Loaded21(_) | Ev::Herds(_) | Ev::Tails(_) | Ev::Mantle | Ev::Gen(_) => return Err(std::io::Error::other("a Start, Loaded, Herds or Mantle past the start")),
         };
         run_to(&mut r.server, &mut r.slow, &links, t);
@@ -132,6 +136,11 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
                 links.remove(id);
             }
             Ev::Body { body, .. } => r.server.loads.replay.push(*body as usize),
+            Ev::Air { tick } => {
+                if let Some(engine::weather::Land::Told(at)) = r.server.weather.as_mut().map(|w| &mut w.landing) {
+                    at.push_back(*tick);
+                }
+            }
             Ev::Roles { all, ops, .. } => (r.server.admin_all, r.server.ops) = (*all, ops.iter().cloned().collect()),
             Ev::Check { tick, hash } => {
                 r.checks += 1;
@@ -141,7 +150,7 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
                     break;
                 }
             }
-            Ev::Start { .. } | Ev::Start21 { .. } | Ev::Loaded(_) | Ev::Loaded21(_) | Ev::Herds(_) | Ev::Tails(_) | Ev::Mantle | Ev::Gen(_) | Ev::Lazy => unreachable!(),
+            Ev::Start { .. } | Ev::Start21 { .. } | Ev::Loaded(_) | Ev::Loaded21(_) | Ev::Herds(_) | Ev::Tails(_) | Ev::Mantle | Ev::Gen(_) | Ev::Lazy | Ev::AirReady => unreachable!(),
         }
     }
     if until != u64::MAX && r.diverged.is_none() {

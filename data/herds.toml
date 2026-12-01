@@ -6,18 +6,26 @@
 
 [[herd]]
 creature = "deer"
-biomes = ["grassland", "temperate forest", "cold forest", "savanna"]
+biomes = ["grassland", "temperate forest", "cold forest", "savanna", "montane forest", "temperate rain forest", "dry forest", "forest tundra"]
 share = 0.3
 size = [3, 6]
 
 [[herd]]
 creature = "hare"
-biomes = ["grassland", "tundra", "cold forest", "dry scrub", "alpine"]
+biomes = ["grassland", "tundra", "cold forest", "dry scrub", "alpine", "steppe", "forest tundra"]
 share = 0.3
 size = [2, 4]
 
 [[herd]]
 creature = "boar"
-biomes = ["temperate forest", "rain forest", "wetland", "savanna", "dry scrub"]
+biomes = ["temperate forest", "rain forest", "wetland", "savanna", "dry scrub", "swamp", "dry forest", "oasis", "temperate rain forest"]
 share = 0.25
 size = [2, 5]
+
+# Fish (the developer, 2026-11-29): a school in a site whose spot is water at least 1.5 m deep (herds.rs
+# `SWIM_DEPTH`): the sea, a lake, a deep river; no biomes.
+[[herd]]
+creature = "fish"
+water = true
+share = 0.6
+size = [3, 7]

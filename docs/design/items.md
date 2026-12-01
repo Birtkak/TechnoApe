@@ -73,7 +73,7 @@ feel, which the developer chose for digging (ADR 0034).
 - `data/blocks.toml` gains `tool` and `grade` beside `hardness` and `loose`. A data test: every block
   that is not loose names a tool, and some tool of its grade can be made by its tier (the reachability
   test of `crafting.md`).
-- The build hammer (ADR 0017) stays what it is; powered tools (the MV drill) later carry a larger brush,
+- The build hammer (ADR 0017) stays what it is; powered tools (the electric drill) later carry a larger brush,
   the "better tools, bigger brushes" of `fundamentals.md`.
 
 ## Things lying in the world: the pile

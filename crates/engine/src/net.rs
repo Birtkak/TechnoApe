@@ -81,11 +81,6 @@ pub enum ToServer {
     /// The cast the furnace at `at` works its ingots into (a `cast` row's name), or none (ADR 0141):
     /// alive, within `items::BENCH_REACH`, a furnace there and a cast it reaches. Answered by its `Furnace`.
     Choose { at: Block, cast: Option<String> },
-    /// The use button held on the water in cell `at`, or let go (none; ADR 0145): while it is held,
-    /// alive, in survival, nothing in hand, within `items::BENCH_REACH` and the water there fresh (`World::salt`,
-    /// judged when the cell comes), each of the player's physics steps drinks (`Vitals::drink`). Sent on a
-    /// change, as `Dig`; death lets go.
-    Drink(Option<Block>),
     /// Eat one of the food in hand (ADR 0210): alive, in survival, an item whose row `feeds`, hunger not
     /// full. Answered by `Vitals` and `Inventory`; refused, nothing.
     Eat,
@@ -98,6 +93,13 @@ pub enum ToServer {
     /// the feet, alive, not a spectator; survival pays a placed block and takes a broken one as a dig would take it
     /// (loose, or the tool in hand takes it), else nothing. Answered by `Done`; the body comes again whole.
     Body { seq: u32, id: u32, at: [i32; 3], material: u16 },
+    /// The dev telescope's watch point, or none (bugs/2026-11-29_15-30-09, docs/design/telescope.md): while a
+    /// creative or spectator player has one, what is near it counts as near the player too (the players, animals
+    /// and events within `SEE`), and the herds there are kept awake. Sent on a change; ignored in survival.
+    Watch(Option<[f64; 3]>),
+    /// What the player has charted on the map (the client's seen masks, globe.rs `State::masks` as bytes): kept by
+    /// its name beside the server's save and sent back on join (bugs/2026-11-30_20-01-19). Sent as it changes.
+    Charts(Vec<u8>),
 }
 
 impl ToServer {
@@ -171,10 +173,10 @@ pub enum ToClient {
     Waves { body: u8, m: u16, cells: Vec<(u32, [u8; 3])> },
     /// A line for the chat (ADR 0023): a player's words, an answer to a command, someone joining or leaving.
     Chat(String),
-    /// This player's health, hunger, thirst and breath, 0 to `vitals::MAX` (ADR 0040, 0145, draft breath; the
+    /// This player's health, hunger and breath, 0 to `vitals::MAX` (ADR 0040, draft breath; the
     /// HUD shows breath only under MAX), and how it died while it is dead; sent on join and when what the HUD
-    /// shows changes.
-    Vitals { health: u8, hunger: u8, thirst: u8, breath: u8, dead: Option<String> },
+    /// shows changes; `core` the core body temperature in tenths of a degree C (ADR 0296).
+    Vitals { health: u8, hunger: u8, breath: u8, dead: Option<String>, core: i16 },
     /// Another player's dig (ADR 0034): the shape, the share of it done when this was sent and the share it
     /// gains a second (the client runs the cracks on from those), or none when it stopped or finished.
     Digging { id: u32, at: Option<(Shape, f32, f32)> },
@@ -210,8 +212,8 @@ pub enum ToClient {
     /// What happened this tick that this player can perceive (`events`, ADR 0149), in the tick's
     /// order; sent before the tick's `Edits`, so the client knows which of their cells were digs and falls.
     Events(Vec<crate::events::Event>),
-    /// This player's journal entries that changed state (`journal`, draft ADR journal-data), by name; once
-    /// it has its name (`Hello`), every entry not unknown, then each change at the end of its tick.
+    /// This player's journal entries by state (`journal`, ADR 0150), by name: once it has its name (`Hello`),
+    /// every entry known (draft ADR journal-open), and nothing after.
     Journal(Vec<(String, crate::journal::State)>),
     /// Snow, and ice and rock short of a block, in eighths (ADR 0189, `snow::Seen`): every column that shows
     /// some on join, then the columns whose eighths changed (None: nothing shows), at most once a second. Last of the
@@ -241,8 +243,13 @@ pub enum ToClient {
     /// opening and on every tick it changes while open.
     Chest { at: Block, slots: Vec<crate::items::Slot> },
     /// Furnaces' heat, C in `HEAT_STEP`s, to everyone as it passes a step and every warm one on join; 0: cold again
-    /// (forgotten). The furnace glows by it: its light dull red to white-hot (ADR 0276). Last of the variants.
+    /// (forgotten). The furnace glows by it: its light dull red to white-hot (ADR 0276).
     Heats(Vec<(Block, u16)>),
+    /// What this player charted before (`ToServer::Charts`), on join when its name has any.
+    Charts(Vec<u8>),
+    /// Furnaces with a crucible in them (true) or none any more (false), to everyone as it changes and every one on
+    /// join (ADR 0325): the client draws the crucible standing in the fire. Last of the variants.
+    Pots(Vec<(Block, bool)>),
 }
 
 /// The step a furnace's heat is told to everyone in (`ToClient::Heats`), C.
@@ -264,12 +271,14 @@ pub struct Mover {
 }
 
 impl Mover {
-    /// On the ground; flying (creative); its feet in a fluid; sprinting; holding a dig (`ToServer::Dig`).
+    /// On the ground; flying (creative); its feet in a fluid; sprinting; holding a dig (`ToServer::Dig`); crouching.
     pub const GROUND: u8 = 1;
     pub const FLYING: u8 = 2;
     pub const SWIMMING: u8 = 4;
     pub const SPRINT: u8 = 8;
     pub const DIGGING: u8 = 16;
+    /// Crouching (the down key on the ground, out of the water; bugs/2026-11-30_18-28-02): its figure sneaks.
+    pub const CROUCH: u8 = 32;
 }
 
 /// Ticks between the `ToClient::Near` a player is sent (10 a second).
@@ -329,6 +338,12 @@ pub struct Player {
     /// The item in its hand (its selected slot's; 0 none), sent with the roster once a second (ADR 0117): a
     /// client lights the world from another player's held torch or lamp by it.
     pub hand: u16,
+    /// The clothes it wears (ADR 0300): the item in each of `items::WEAR`'s slots, 0 none; with the roster, so
+    /// its figure is drawn dressed.
+    pub wear: [u16; 4],
+    /// The item in its offhand (`items::OFFHAND`; 0 none; ADR 0321), with the roster: drawn in its left hand, and a
+    /// torch there lights the world as one in its hand does.
+    pub off: u16,
 }
 
 /// The download's stage name in `bake::Progress`.
@@ -397,7 +412,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Edits(v) => v.iter().all(|(b, m)| ok(b) && crate::blocks::BLOCKS.get(*m).is_some()),
         ToClient::Taken(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Piles(v) => v.iter().all(|(b, _)| ok(b)),
-        ToClient::Fires(v) => v.iter().all(|(b, _)| ok(b)),
+        ToClient::Fires(v) | ToClient::Pots(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::WarmAir(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
@@ -612,6 +627,8 @@ pub const HELP: &[&str] = &[
     "  /timewarp <n>        the clock n times faster (1 to 10000,",
     "                       up, down); . and , step it too",
     "  /weather <what>      clear cloudy rain storm snow, or auto",
+    "  /heat <K>            the whole world's air K warmer (or",
+    "                       with a minus colder; 0 the sun's own)",
     "  /fluid <name>        what creative's bucket pours (water,",
     "                       lava, oil: data/fluids.toml)",
     "  /body <n> [block]    an n-cube body (1 to 8) dropped ahead",
@@ -622,13 +639,14 @@ pub const HELP: &[&str] = &[
     "                       iron at 1000 m/s, 30 degrees up",
     "  /erupt               fills the nearest live volcano's",
     "                       chamber to bursting: it erupts",
+    "  /ignite [r]          sets alight what burns within r m",
+    "                       of you (1 to 16; 3 if left out)",
     "  /heal, /feed [n]     full health, full hunger (or n)",
-    "  /thirst [n]          full thirst (or n)",
     "  /hurt <points>       takes health: 2 points a segment",
-    "  /journal [entry      your journal's entries; sets one",
-    "    unknown|noticed|known]  (known notices what it points at)",
+    "  /journal             the journal's entries, by name",
     "  /look [species colour]  your look and the looks there are;",
     "    [random]           sets one, or another at random",
+    "  /players             who is online",
     "  /help                this list",
     "Creative: double space flies, the wheel sets the speed.",
     "While the chat is open: the wheel scrolls it, a click on a",
@@ -931,10 +949,10 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "fluid", "body", "meteor", "erupt", "heal", "feed", "thirst", "hurt", "journal", "look", "help"];
+        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "meteor", "erupt", "ignite", "heal", "feed", "hurt", "journal", "look", "players", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
-        assert_eq!(c("/h"), (1, ["heal", "hurt", "help"].map(String::from).to_vec()));
+        assert_eq!(c("/h"), (1, ["heat", "heal", "hurt", "help"].map(String::from).to_vec()));
         assert_eq!(c("/g"), (1, vec!["give".to_string(), "goto".to_string()]));
         assert_eq!(c("/time "), (6, vec!["set".to_string(), "add".to_string()]));
         assert_eq!(c("/sleep "), (7, vec!["yes".to_string(), "8".to_string()]));
@@ -954,7 +972,7 @@ mod tests {
         assert_eq!((at, v), (6, vec!["blue lamp".to_string()]));
         assert_eq!(c("/give stone 5").1, Vec::<String>::new());
         assert_eq!(c("/place blue l"), (7, vec!["blue lamp".to_string()]));
-        assert_eq!(c("/p"), (1, vec!["playmode".to_string(), "place".to_string()]));
+        assert_eq!(c("/p"), (1, vec!["playmode".to_string(), "place".to_string(), "players".to_string()]));
         // the completion put in place completes nothing more
         let (at, v) = c("/time set no");
         assert_eq!(format!("{}{}", &"/time set no"[..at], v[0]), "/time set noon");

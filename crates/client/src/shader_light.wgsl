@@ -84,6 +84,7 @@ var<private> skip_proxy: u32 = 0xffffffffu;
 fn trace(o: vec3f, db: vec3f, body: u32, tmax: f32, flags: u32) -> RayIntersection {
     var rq: ray_query;
     ray_tint = vec3f(1.0);
+    var leaf_faces = 0u;
     // Ray tracing off (settings.rs, ADR 0273): every ray misses, so no shadow falls
     if ((g.opt.x & 64u) != 0u) { var none: RayIntersection; return none; }
     // the stills are instances of their own (rt.rs): only shadow and lamp rays, which they stop, ask for them
@@ -118,13 +119,22 @@ fn trace(o: vec3f, db: vec3f, body: u32, tmax: f32, flags: u32) -> RayIntersecti
             var t = vec4f(seen_colour(quad_id(q.y), vec3f(0.0)), 0.45);
             if (((chunks[c.instance_custom_data].info >> 3u) & 31u) == 0u) { t = hit_texel(c.instance_custom_data, q, c.primitive_index, c.barycentrics, sn); }
             ray_tint *= mix(vec3f(1.0), t.rgb, t.a);
+        } else if (leaf_faces >= 2u && flags == RAY_FLAG_TERMINATE_ON_FIRST_HIT && ((chunks[c.instance_custom_data].info >> 18u) & 1u) == 1u && looks[quad_id(q.y)].through > 0.0) {
+            // a shadow ray past two leaf faces: further fast leaves take nothing, no texel asked (a cutout that lets
+            // none through, a torch, still stops it below)
+            continue;
         } else if (!hit_empty(c.instance_custom_data, q, c.primitive_index, c.barycentrics, hit_season(c.instance_custom_data, q, sn))) {
             // a shadow ray through a face of fast leaves takes its share of the light (`fluff.light`, the block row)
-            // and goes on: a soft green shade under a crown, not a whole block's (ADR 0090); nearly none left stops it.
-            // shortcut: a fast crown is a shell, so any crown passes light squared whatever its thickness; weigh by
-            // the distance from the entry face if thin and thick crowns should differ
+            // and goes on: a soft green shade under a crown, not a whole block's (ADR 0090). Light trickles to the
+            // floor under any canopy (the developer, 2026-12-01): the first face met takes its share and the green,
+            // the second half its share (in log), the rest nothing, so an oak's 0.55 lets 0.41 through a whole
+            // forest, as the gaps of a real canopy would; only leaves letting under about 0.08 through stop a ray.
+            // shortcut: candidates come unordered, so under a mixed canopy which share counts whole is the
+            // traversal's; take the two smallest if it shows
             if (flags == RAY_FLAG_TERMINATE_ON_FIRST_HIT && ((chunks[c.instance_custom_data].info >> 18u) & 1u) == 1u) {
-                ray_tint *= looks[quad_id(q.y)].through * vec3f(0.9, 1.0, 0.75);
+                let k = looks[quad_id(q.y)].through;
+                if (leaf_faces == 0u || k == 0.0) { ray_tint *= k * vec3f(0.9, 1.0, 0.75); } else if (leaf_faces == 1u) { ray_tint *= sqrt(k); }
+                leaf_faces += 1u;
                 if (max(ray_tint.r, max(ray_tint.g, ray_tint.b)) < 0.02) { rayQueryConfirmIntersection(&rq); }
             } else {
                 rayQueryConfirmIntersection(&rq);
@@ -350,6 +360,14 @@ fn tx_k(k0: f32, px: f32) -> f32 {
 
 struct Light { l: vec3f, sun: f32, day: f32 };
 
+// the texel's own tilt (`terrain_lit`'s bump, the look pass): the sun's, the moon's and the lamps' N.L take it where
+// the face itself faces the light; the rays keep the face's normal, so nothing lights a face turned away. 0: none
+var<private> bump_n: vec3f = vec3f(0.0);
+fn shade_dot(n: vec3f, d: vec3f) -> f32 {
+    let g = dot(n, d);
+    return select(g, max(dot(bump_n, d), 0.0), g > 0.0 && dot(bump_n, bump_n) > 0.0);
+}
+
 // the sky's light over point p of body `body`, for bounce rays that leave: blue by day where the body has
 // air (a sea), fading through twilight; no sun's disc
 const DAY_SKY: vec3f = vec3f(0.32, 0.46, 0.66);
@@ -387,6 +405,21 @@ const NONE: u32 = 0xffffffffu;
 fn lamp_light(lp: Lamp, d2: f32) -> vec3f {
     let x = 1.0 - d2 / (LAMP_R * LAMP_R);
     return lp.col.rgb * x * x * 2.0 / (1.0 + 0.1 * d2);
+}
+
+// the lamps' light added up, held under LAMP_TOP by a soft knee from LAMP_KNEE on its brightest channel, the colour
+// kept: a burning tree's hundred `fire` cells added up washed the whole screen out yellow-white (each channel
+// clipped in turn by the post pass). A lamp or a campfire passes the knee only within about a metre (3.9 on a face
+// touching a lamp, kept to 2.85: a softer hot spot, the post pass's shoulder had clipped it already), a lone
+// `fire` cell within 1.4 m; past that they are as they were. A knee of 4 would leave those alone but let the tree
+// wash out again
+const LAMP_KNEE: f32 = 2.0;
+const LAMP_TOP: f32 = 3.0;
+fn lamp_knee(l: vec3f) -> vec3f {
+    let m = max(l.r, max(l.g, l.b));
+    if (m <= LAMP_KNEE) { return l; }
+    let r = LAMP_TOP - LAMP_KNEE;
+    return l * ((LAMP_KNEE + r * (1.0 - exp(-(m - LAMP_KNEE) / r))) / m);
 }
 
 // the sunlight on body `body`: through the air as the camera sees the sun on its own body; white on
@@ -516,7 +549,7 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
     let mi = u32(g.moon_col.w);
     let moon = g.moon_col.rgb * select(1.0, 0.0, body == mi);
     o.l = vec3f(0.0);
-    let ndl = dot(n, sd);
+    let ndl = shade_dot(n, sd);
     // (the sun's light fades as it nears the horizon on a body with air, ADR 0038 C)
     let occ = left_by(body, p, g.sun_pos.xyz, g.sun_pos.w) * sunset(up, sd, body);
     if (ndl > 0.0 && occ > 0.0 && max(ecl, copper) > 0.0) {
@@ -535,7 +568,7 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
     if (o.day < 0.5 && max(moon.r, moon.b) > 0.001) {
         let mc = g.bodies[mi].ctr;
         let md = normalize(mc.xyz - p);
-        let ndm = dot(n, md);
+        let ndm = shade_dot(n, md);
         if (ndm > 0.0) {
             var mv = 1.0;
             var mm = g.n_lamps.w & ~(1u << mi);
@@ -571,7 +604,7 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
         let v = lp.pos.xyz - p;
         let d2 = dot(v, v);
         if (u32(lp.pos.w) != body || d2 > LAMP_R * LAMP_R) { continue; }
-        let ndv = dot(n, v);
+        let ndv = shade_dot(n, v);
         if (ndv <= 0.0) { continue; }
         // its direct light here before its shadow, worked out once (ADR 0025, H)
         var lj = lamp_light(lp, d2) * (ndv * inverseSqrt(d2));
@@ -601,6 +634,7 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
     }
     var seen_n = 0.0;
     var seen_v = 0.0;
+    var lamp = vec3f(0.0);
     for (var k = 0u; k < LAMP_RAYS; k++) {
         if (top[k] == NONE) { continue; }
         // a held lamp's rays pass through its holder's body (ADR 0119)
@@ -609,11 +643,12 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
         if (lw > 0.0) { skip_proxy = PROXY_INST + u32(lw) - 1u; }
         let vis = lamp_seen(p, n, lamps[top[k]], body);
         skip_proxy = keep;
-        o.l += topl[k] * vis * ray_tint;
+        lamp += topl[k] * vis * ray_tint;
         seen_n += 1.0;
         seen_v += vis;
     }
-    if (seen_n > 0.0) { o.l += rest * (seen_v / seen_n); }
+    if (seen_n > 0.0) { lamp += rest * (seen_v / seen_n); }
+    o.l += lamp_knee(lamp);
     return o;
 }
 

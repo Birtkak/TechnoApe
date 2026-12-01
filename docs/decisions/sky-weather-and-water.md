@@ -342,6 +342,26 @@ Built (2026-11-24), what holds:
   (water poured into a well runs off at the rim); a touched cell trades with its four neighbours only; a layered
   gap (oil on water) takes no part.
 
+### Shallow holes stay dry, films dry up, thin water is drawn thick [0289, 2026-11-29]
+The developer's (2026-11-28): a hole of 1 to 3 blocks filled with a row of water almost anywhere, and water left by a
+meteorite stayed on a block's side for days, looking like a texture. Three rules:
+- The table a column sees (`Body::table_at`; caves, wells and `seep` all read it) lies at least `DRY_ZONE`, 3 m,
+  under the ground, never under the level of the open water `water_at` gives there (a river's, a lake's, the sea's),
+  and a wetland keeps the bake's (`map_table`), in a world of generation 24 (`world::DRY_ZONE`) on: an older world
+  keeps the bake's, so its saves' cave water and ledgers hold (and its holes already filled stay filled). The bake's
+  own table and its springs are unchanged (map 15). On the 8 km planet of seed 891131900 the bake's table stood within 3 m of the ground under 19.9 % of
+  the dry land (11.4 % within 1 m), half of it over 128 columns from open water: valley floors where the solve on
+  77 m cells met its ceiling. A hole of three blocks there stays dry; a fourth fills.
+- Water under `liquid::MIN` (what the friction stop leaves on a ledge or a slope, an impact's splash) alone in an
+  open gap, not in a well and not on generated water, evaporates into air whose humidity is followed
+  (`Phases::evaporation`: the Lewis analogy over the liquid at the air's heat, paced as sublimation), booked to
+  `vapour`. Two units at 15 C and 70 % in 54 s.
+- The client draws water at least `THICK`, 0.1 layer, deep, with sides of that height; a film's sides stop at its
+  own floor, never a fall.
+Alternatives rejected: a new bake with a vadose zone (a new map version and generation for what a read-time rule
+gives); evaporating every pond (the water cycle's balance is the rain's and the reaches', not this step's).
+Open: the dry zone by the climate and the soil (one depth everywhere now); a pond's own evaporation.
+
 ### Snow lies in thin layers that build and melt [0189, 2026-11-23]
 The developer: "have snow be smaller layers that build or melt over time", a slice of a block as in Minecraft,
 "but our world interactions". Snow on the ground is a layer of a block's height in eighths, not a whole block. A player sinks into layers (feet on the ground under them, slowed by their depth) and walks on top of a full snow block. It is counted water: what falls leaves the air's vapour, a layer is its units, and
@@ -1156,6 +1176,22 @@ Alternatives rejected: colouring in the shader (a shader change in an area anoth
 already has a worker); a field sent by the server (the sky's columns already hold every live field the map needs).
 Open: a lazy body not yet loaded keeps its Terrain picture in every mode; a season slider for the year's means.
 
+### The server keeps each player's charts [0314, 2026-11-30]
+What a player has charted (every body's seen mask, `globe::State::bytes`, about 150 KB) goes to the server as
+`ToServer::Charts` with each 60 s map save and on exit, kept by player name in `Server::charts` and beside the save as
+`<save>.charts` (postcard of name -> bytes, written with `<save>.herds`), and comes back as `ToClient::Charts` on join,
+OR'd into the client's masks (bugs/2026-11-30_20-01-19: a remote server's survival player lost its map on a rejoin).
+The client's own `<save>.seen` stays for a local world. At most 1 MiB a message is kept.
+Replaces: 0077's "a client joined with `connect=` ... lasts a session there".
+
+### The map's picture four times finer [0315, 2026-11-30]
+Each body's picture is `globe::DETAIL` = 4 times finer each way than its seen mask (Terra 4096 x 2048, about 12 m a
+texel on the 8 km Terra, near the bake's cells; Luna 2048 x 1024), made on every core (rayon) on the picture's
+worker; the masks keep their grid (word 28 of the head is the mask's width), so `.seen` files and the server's
+charts read as before. The march takes up to 768 steps (was 192: two a texel, the long chords only the limb's).
+bugs/2026-11-30_20-21-00 ("make the map more detailed"). The globe buffer grows to about 80 MB of VRAM.
+Replaces: 0077's picture sizes and 2.70 MB.
+
 ## Each body's air (lane B: the air's stand-ins made simulation, 2026-11-27)
 
 ### Each body breathes its own air [0244, 2026-11-27]
@@ -1312,6 +1348,27 @@ dirt are carried.
   lid at 1.5 km; Terra's pull and spin on every body's grid; |V| clamped at 30 m/s; the sideways mixing explicit, held
   under its stability bound (cells under about 30 m mix less); the bake's year against a year of live weather under the
   forces is not checked (the rain and rivers tests run on small planets' maps by the bands).
+
+### The live air knows the ice, follows the seasons under a warp, and takes a dev heat [ADR 0310, 2026-11-30]
+- **Ice in the live grid** (bugs/2026-11-29_15-16-03: 17.7 C over the ice cap at 80 N in late spring): each column's
+  share of the map's ice biome (ADR 0107's sheets and sea ice) is `Air::ice`, set when the live grid is made
+  (`Weather::cycle`/`feeding`). Ice reflects as snow (0.65) in the ground's and the upper air's balance and holds the
+  ground at its melting point, the sun's surplus going into melt (a sheet metres thick outlasts any summer). On a
+  1 km test planet an iced pole's summer air is 5.6 C where the same land bare reaches 25 C. The bake's year still
+  runs without it (the ice biome comes from the bake's climate; ADR 0107's colder count stands), so maps do not change.
+- **The seasons under a time warp** (bugs/2026-11-29_15-18-00): when the grid falls more than 160 s behind the clock it
+  no longer only jumps its clock: `Air::skip` runs each column's heat (the day's mean sun, ground and surface air, the
+  upper layers' balance, convection) over the last 12,000 s of the jump in 100 s substeps, twice, along the jump's sun
+  and with the sun held, and adds the difference: the season's change, the rest of the heat (rain, carry) as the steps
+  left it. At 10,000x from the equinox to the northern solstice the 60-90 N band comes to 20.1 C against 20.9 C stepped
+  (3.5 C before); the southern winter 6 K colder than stepped (the jump has no carry between columns).
+- **`/heat <K>`** (the developer's ask, a dev command): the whole planet's air K warmer (minus: colder) at rest, as
+  `olr_b` W/m2 a K more sunlight and the upper air's balance K higher (`Params::heat`); 0 the sun's own; -100 to 100;
+  not saved. Ice stays at its melting point under any heat (a sheet takes years to melt); world blocks of ice and snow
+  melt only by their own rules.
+- Open: ice that comes and goes with the climate (the bake's year with ice, sea ice that freezes and thaws); the
+  sea's heat capacity is 1/15 of its seasonal mixed layer's for the game's year, so an open polar sea still runs warm
+  in its summer.
 
 ## No longer holds
 

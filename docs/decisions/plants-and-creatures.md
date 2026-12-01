@@ -600,6 +600,27 @@ kept as a delta, and not ticked when nobody is near. Design: `docs/design/creatu
   seed makes changes, only how live animals answer).
 Open: a hard landing or a thump as a noise; a calmer kind (a boar) that only looks up instead of fleeing.
 
+### Live fish [0299, 2026-11-29]
+- The developer asked for fish as another food, and chose live swimming fish over a fishing spear or a fish trap.
+- A creature row may say `swims = true` and `meat_item` (an item of `data/items.toml`, checked; "" is raw meat).
+  `fish`: plan `fish` (the snake's wave down its spine: head, body, tail), scale 0.6, walk 0.8, run 3.5 m/s,
+  health 2, one `raw fish` (feeds 2), cooked at a fire in 10 s into `cooked fish` (feeds 5). Its model is Claude's
+  draft (`tools/paint_figures.py` `fish`): olive with dark bars, a pale belly, reddish fins.
+- A herd row may say `water = true` and then names no biomes and must be of a swimmer (a land row of a walker):
+  a site whose spot is water at least `herds::SWIM_DEPTH` 1.5 m deep rolls among the water rows alone (fish: share
+  0.6, 3 to 7), the sea, lakes and deep rivers alike, but only where the land rows made no animal there (their own
+  rolls): every land herd, shore herds on a spot in water too, is made as before;
+  sites already met keep what they hold.
+- `herds::swim`: no gravity; along its heading at `swim_spot`'s depth (45 % of the water from the floor), eased 4/s,
+  turning where the water ahead is under 1.5 m (`steer`, the land walk's look-ahead made shared) and holding at the
+  shore between looks. Minds as every animal's (it rests at night, flees a player coming at it). Drift and
+  `/spawn fish live` place it by `swim_spot`. Out of deep water (drained, dug out) it falls and lies as a land animal.
+- A killed animal leaves its kind's `meat_item` (`piles.rs`).
+- Open: a spear or a line to catch them with, sea and fresh kinds, schools that keep together, fish breathing
+  (dying out of water), bubbles. Known: its hit sphere is a land animal's (0.3 m at its scale, its centre 0.27 m
+  over its feet), generous for a fish; a fish in water shallower than 1.5 m (a block changed under it) is not swum;
+  the herds' bytes name the new kind, so recordings made before hash their herds otherwise (as with every kind added).
+
 ## No longer holds
 
 - 0052's "small plants as models" (`voxel::plant`, the Models page's "Plant..."): removed with the voxel plant

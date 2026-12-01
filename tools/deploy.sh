@@ -30,8 +30,6 @@ if [[ "$what" != server ]]; then
   cp -r data "$stage/data"
   echo "$version" > "$stage/version.txt"
   cp "$stage/version.txt" out/deploy/version.txt
-  # the launcher updates the folder from the page before it joins (deploy/join.bat)
-  sed -e "s/100\.124\.84\.125/$HOST/g" -e 's/\r$//' -e 's/$/\r/' deploy/join.bat > "$stage/Join Tower.bat"
   python -I -c "import shutil; shutil.make_archive('out/deploy/TechnoApe', 'zip', 'out/deploy', 'TechnoApe')"
   ssh "root@$HOST" "mkdir -p $DIR/data/client"
   # the zip under another name first: a download in flight never gets half a file

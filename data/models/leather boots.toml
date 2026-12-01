@@ -1,0 +1,39 @@
+# A draft leather boots (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a pair of boots of leather); made by tools/paint_clutter.py.
+colours = ["mud"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 3.0, 14.0]
+size = [5, 8, 5]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 1.0, 14.0]
+size = [8, 2, 5]
+uv = [20, 0]
+
+[[part.boxes]]
+at = [4.5, 0.0, 13.5]
+size = [9, 1, 6]
+uv = [0, 13]
+
+[[part.boxes]]
+at = [21.0, 3.0, 14.0]
+size = [5, 8, 5]
+uv = [30, 13]
+
+[[part.boxes]]
+at = [18.0, 1.0, 14.0]
+size = [8, 2, 5]
+uv = [0, 26]
+
+[[part.boxes]]
+at = [17.5, 0.0, 13.5]
+size = [9, 1, 6]
+uv = [26, 26]

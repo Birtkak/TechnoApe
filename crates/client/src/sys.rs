@@ -8,26 +8,7 @@ use windows::Win32::Graphics::Dxgi::*;
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
 use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
 
-/// A UTC date and time for file names, from seconds since 1970: 2026-11-10_14-03-22.
-pub fn utc_stamp(secs: u64) -> String {
-    // days to a civil date (Howard Hinnant's algorithm)
-    let (z, s) = ((secs / 86400) as i64 + 719468, secs % 86400);
-    let era = z.div_euclid(146097);
-    let doe = z - era * 146097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
-    let y = yoe + era * 400 + (m <= 2) as i64;
-    format!("{y:04}-{m:02}-{d:02}_{:02}-{:02}-{:02}", s / 3600, s / 60 % 60, s % 60)
-}
-
-#[test]
-fn utc_stamps() {
-    assert_eq!(utc_stamp(0), "1970-01-01_00-00-00");
-    assert_eq!(utc_stamp(1_700_000_000), "2023-11-14_22-13-20");
-    assert_eq!(utc_stamp(951_782_400), "2000-02-29_00-00-00");
-}
+pub use engine::crash::utc_stamp;
 
 /// What a third body (Mars, generation 5) costs in RAM: one world of generation 4 and one of 5 built in turn (as
 /// the server's or a client's), the working set after each, and the Mars map's own arrays. Run from the repository
@@ -79,6 +60,23 @@ pub fn ram_mb() -> f64 {
     c.WorkingSetSize as f64 / 1048576.0
 }
 
+/// Whether process `pid` is running (a pre-bake's temporary file's owner, `menu::clear_tmps`).
+pub fn alive(pid: u32) -> bool {
+    use windows::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
+    use windows::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    unsafe {
+        // (one we may not open is someone's: kept)
+        let h = match OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+            Ok(h) => h,
+            Err(e) => return e.code() == windows::Win32::Foundation::ERROR_ACCESS_DENIED.to_hresult(),
+        };
+        let mut code = 0u32;
+        let running = GetExitCodeProcess(h, &mut code).is_ok() && code == STILL_ACTIVE.0 as u32;
+        let _ = CloseHandle(h);
+        running
+    }
+}
+
 /// Puts the calling thread below normal priority.
 pub fn below_normal() {
     unsafe {
@@ -88,10 +86,10 @@ pub fn below_normal() {
     }
 }
 
-/// This process's dedicated VRAM use on the adapter with the most dedicated memory (WDDM counts all APIs).
-pub fn vram_mb() -> f64 {
+/// The adapter with the most dedicated memory, and that memory in bytes.
+fn best_adapter() -> Option<(usize, IDXGIAdapter1)> {
     unsafe {
-        let Ok(f) = CreateDXGIFactory1::<IDXGIFactory4>() else { return -1.0 };
+        let f = CreateDXGIFactory1::<IDXGIFactory4>().ok()?;
         let mut best: Option<(usize, IDXGIAdapter1)> = None;
         let mut i = 0;
         while let Ok(a) = f.EnumAdapters1(i) {
@@ -102,7 +100,23 @@ pub fn vram_mb() -> f64 {
             }
             i += 1;
         }
-        let Some((_, a)) = best else { return -1.0 };
+        best
+    }
+}
+
+/// The PC's graphics memory in MB (0 when unknown) and its hardware threads, read once.
+pub fn pc_specs() -> (f64, usize) {
+    static SPECS: std::sync::OnceLock<(f64, usize)> = std::sync::OnceLock::new();
+    *SPECS.get_or_init(|| {
+        let vram = best_adapter().map_or(0.0, |b| b.0 as f64 / 1048576.0);
+        (vram, std::thread::available_parallelism().map_or(4, |n| n.get()))
+    })
+}
+
+/// This process's dedicated VRAM use on the adapter with the most dedicated memory (WDDM counts all APIs).
+pub fn vram_mb() -> f64 {
+    unsafe {
+        let Some((_, a)) = best_adapter() else { return -1.0 };
         let Ok(a3) = windows::core::Interface::cast::<IDXGIAdapter3>(&a) else { return -1.0 };
         let mut info = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
         if a3.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut info).is_err() {
@@ -142,12 +156,9 @@ pub fn meshbench(args: &HashMap<String, String>) {
         }
     }
     let near = at.is_some().then_some(1u32);
-    // clutter=off|few|normal|many (ADR 0082): its quads laid after each mesh, timed apart, in summer (time=)
-    // and vegetation=few|normal|many (ADR 0091)
-    let density = [
-        args.get("clutter").and_then(|v| ["off", "few", "normal", "many"].iter().position(|n| n == v)).map_or(1.0, |l| [0.0, 0.25, 1.0, 4.0][l]),
-        args.get("vegetation").and_then(|v| ["few", "normal", "many"].iter().position(|n| n == v)).map_or(1.0, |l| engine::clutter::VEGETATION[l]),
-    ];
+    // the clutter's quads (ADR 0082) laid after each mesh, timed apart, in summer (time=), at
+    // vegetation=few|normal|many (ADR 0091)
+    let density = args.get("vegetation").and_then(|v| ["few", "normal", "many"].iter().position(|n| n == v)).map_or(1.0, |l| engine::clutter::VEGETATION[l]);
     let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
     let still = engine::clutter::Still::load(std::path::Path::new("data/models"), std::path::Path::new("data/plants"), &pal).0;
     let t_sky = args.get("time").and_then(|v| v.parse::<f64>().ok()).unwrap_or(23625.0);

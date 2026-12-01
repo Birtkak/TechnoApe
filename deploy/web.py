@@ -1,55 +1,174 @@
 #!/usr/bin/env python3
 """The container's command (ADR 0130): runs the server given as arguments, passes its output on, and serves
 a page on WEB_PORT (7780) with that output and the newest client build, CLIENT_ZIP with version.txt beside it.
-The server's 5 s stats line is kept apart as the page's status, so the log holds what happened."""
-import collections, html, os, shutil, signal, subprocess, sys, threading, time
+The server's 5 s stats line is kept apart as the page's status, so the log holds what happened: `/log` is that
+line then the log (the game's title reads its first line, crates/client menu.rs), `/status.json` the page's."""
+import collections, html, json, os, shutil, signal, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 LOG = collections.deque(maxlen=5000)
 STATUS = [""]
+STATUS_AT = [0.0]  # when the stats line last came: none for 15 s is a server that stalled or is still baking
+STARTED = time.time()
 ZIP = os.environ.get("CLIENT_ZIP", "/data/client/TechnoApe.zip")
-# the launcher (deploy/join.bat) compares version.txt with its own and takes the zip when they differ
+# a friends' build compares version.txt with its own at its start and takes the zip when they differ (ADR 0297)
 FILES = {"/TechnoApe.zip": ZIP, "/version.txt": os.path.join(os.path.dirname(ZIP), "version.txt")}
-PAGE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>TechnoApe server</title>
-<style>body{background:#111;color:#ddd;font:15px system-ui;margin:16px}a{color:#7cf}
-pre{background:#000;padding:8px;height:65vh;overflow:auto;white-space:pre-wrap}</style>
-<h1>TechnoApe server</h1>
-<p>%s</p>
-<p>Unzip it and start <b>Join Tower.bat</b>: it joins the server, <b id=addr></b>, and from then on fetches a
-newer build by itself. You need Tailscale running, Windows 10 or 11, a graphics card with ray tracing (RTX 20
-series, RX 6000, Arc, or newer) on a current driver, and a CPU from 2013 or later.</p>
-<p id=status></p><pre id=log aria-label="Server log"></pre>
+PAGE = """<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>TechnoApe &middot; Tower</title>
+<link rel=icon href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='%%2370d4ff'/></svg>">
+<style>
+:root{--bg:#05080f;--panel:rgba(14,22,36,.72);--line:rgba(112,212,255,.16);--cyan:#70d4ff;--text:#e6eef7;--dim:#8a9bb0;
+  --green:#6bdb73;--orange:#ff9e38;--red:#ff6b61;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--text);font:15px/1.5 system-ui,"Segoe UI",sans-serif;background:var(--bg);overflow-x:hidden}
+body:before{content:"";position:fixed;inset:0;z-index:-2;background:
+  radial-gradient(1px 1px at 12%% 18%%,#fff8,transparent),radial-gradient(1px 1px at 73%% 9%%,#fff9,transparent),
+  radial-gradient(1px 1px at 41%% 63%%,#fff6,transparent),radial-gradient(1.5px 1.5px at 88%% 44%%,#fffa,transparent),
+  radial-gradient(1px 1px at 25%% 82%%,#fff7,transparent),radial-gradient(1px 1px at 60%% 35%%,#fff5,transparent),
+  radial-gradient(1px 1px at 94%% 78%%,#fff8,transparent),radial-gradient(1.5px 1.5px at 6%% 52%%,#fff9,transparent),
+  radial-gradient(ellipse 80%% 50%% at 70%% -10%%,#12305a 0,transparent 70%%),var(--bg)}
+body:after{content:"";position:fixed;z-index:-1;width:900px;height:900px;right:-380px;bottom:-520px;border-radius:50%%;
+  background:radial-gradient(circle at 35%% 30%%,#2a6fa8 0,#123d6b 38%%,#071a33 62%%,transparent 72%%);
+  box-shadow:0 0 160px 40px #1d5d9a33;opacity:.55}
+main{max-width:1080px;margin:0 auto;padding:40px 24px 64px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:28px}
+h1{margin:0;font:800 clamp(34px,6vw,56px)/1 var(--mono);letter-spacing:.08em;
+  background:linear-gradient(180deg,#fff 0,#bdeaff 45%%,var(--cyan) 100%%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 0 18px #70d4ff55)}
+.sub{color:var(--dim);font:13px var(--mono);letter-spacing:.18em;text-transform:uppercase;margin-top:6px}
+.badge{display:inline-flex;align-items:center;gap:10px;padding:10px 18px;border-radius:999px;border:1px solid var(--line);
+  background:var(--panel);backdrop-filter:blur(8px);font:600 14px var(--mono);letter-spacing:.06em;text-transform:uppercase}
+.dot{width:10px;height:10px;border-radius:50%%;background:var(--dim)}
+.on .dot{background:var(--green);box-shadow:0 0 0 0 #6bdb73aa;animation:pulse 2s infinite}.on{color:var(--green)}
+.wait .dot{background:var(--orange)}.wait{color:var(--orange)}.off .dot{background:var(--red)}.off{color:var(--red)}
+@keyframes pulse{70%%{box-shadow:0 0 0 10px #6bdb7300}100%%{box-shadow:0 0 0 0 #6bdb7300}}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin-bottom:22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;backdrop-filter:blur(8px);position:relative;overflow:hidden}
+.card:before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:2px;background:var(--cyan);opacity:.7}
+.k{color:var(--dim);font:12px var(--mono);letter-spacing:.14em;text-transform:uppercase}
+.v{font:700 28px var(--mono);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:22px}
+@media(max-width:820px){.two{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;backdrop-filter:blur(8px)}
+h2{margin:0 0 14px;font:700 13px var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--cyan)}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%%;padding:14px;border-radius:12px;text-decoration:none;
+  font:700 16px system-ui;color:#04121f;background:linear-gradient(180deg,#9be3ff,var(--cyan));box-shadow:0 8px 30px #70d4ff40,inset 0 1px #fff8;
+  transition:transform .15s,box-shadow .15s}
+.btn:hover{transform:translateY(-1px);box-shadow:0 12px 38px #70d4ff66,inset 0 1px #fff8}
+.meta{color:var(--dim);font:12px var(--mono);text-align:center;margin:8px 0 18px}
+ol{margin:0;padding:0;list-style:none;counter-reset:s}
+ol li{counter-increment:s;position:relative;padding:0 0 12px 38px;color:#c8d4e2}
+ol li:before{content:counter(s,decimal-leading-zero);position:absolute;left:0;top:1px;font:600 12px var(--mono);color:var(--cyan);
+  border:1px solid var(--line);border-radius:6px;padding:1px 5px}
+b{color:var(--text)}
+.addr{display:flex;gap:8px;align-items:center;margin-top:6px}
+code{font:13px var(--mono);background:#0009;border:1px solid var(--line);border-radius:6px;padding:4px 8px;color:var(--cyan)}
+button{font:12px var(--mono);color:var(--dim);background:none;border:1px solid var(--line);border-radius:6px;padding:4px 8px;cursor:pointer}
+button:hover{color:var(--text);border-color:var(--cyan)}
+.logbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.logbar h2{margin:0}
+pre{margin:0;height:min(62vh,560px);overflow:auto;background:#02050acc;border:1px solid var(--line);border-radius:10px;padding:12px 14px;
+  font:12.5px/1.55 var(--mono);white-space:pre-wrap;word-break:break-word;color:#b5c3d3}
+pre .t{color:#4d5d70}pre .bake{color:var(--cyan)}pre .srv{color:#c9b6ff}pre .bad{color:var(--red)}pre .warn{color:var(--orange)}
+footer{margin-top:26px;color:#4d5d70;font:12px var(--mono);text-align:center}
+</style>
+<main>
+<header>
+  <div><h1>TECHNOAPE</h1><div class=sub>Tower &middot; dedicated server</div></div>
+  <div id=badge class="badge wait" role=status><span class=dot></span><span id=state>connecting</span></div>
+</header>
+<section class=grid aria-label="Server stats">
+  <div class=card><div class=k>Players</div><div class=v id=players>&ndash;</div></div>
+  <div class=card><div class=k>Uptime</div><div class=v id=uptime>&ndash;</div></div>
+  <div class=card><div class=k>World time</div><div class=v id=world>&ndash;</div></div>
+  <div class=card><div class=k>Edits</div><div class=v id=edits>&ndash;</div></div>
+  <div class=card><div class=k>Build</div><div class=v id=build>%(version)s</div></div>
+</section>
+<div class=two>
+  <section class=panel>
+    <h2>Join the Tower</h2>
+    %(download)s
+    <ol>
+      <li>Start <b>Tailscale</b> and sign in to the tailnet.</li>
+      <li>Open <b>TechnoApe</b> and click <b>Multiplayer</b> on the title.</li>
+    </ol>
+    <div class=k style="margin-top:6px">Server address</div>
+    <div class=addr><code id=addr></code><button id=copy type=button>copy</button></div>
+  </section>
+  <section class=panel>
+    <div class=logbar><h2>Server log</h2><button id=follow type=button aria-pressed=true>following</button></div>
+    <pre id=log aria-label="Server log" aria-live=off></pre>
+  </section>
+</div>
+<footer>Pillars of Simulation Engine</footer>
+</main>
 <script>
-addr.textContent = location.hostname + ':%s'
+const $ = id => document.getElementById(id), port = '%(port)s'
+$('addr').textContent = location.hostname + ':' + port
+$('copy').onclick = () => navigator.clipboard.writeText($('addr').textContent).then(() => { $('copy').textContent = 'copied'; setTimeout(() => $('copy').textContent = 'copy', 1500) })
+let follow = true
+$('follow').onclick = () => { follow = !follow; $('follow').textContent = follow ? 'following' : 'paused'; $('follow').setAttribute('aria-pressed', follow) }
+const span = s => s < 60 ? Math.floor(s) + 's' : s < 3600 ? Math.floor(s / 60) + 'm' : s < 86400 ? Math.floor(s / 3600) + 'h ' + Math.floor(s %% 3600 / 60) + 'm' : Math.floor(s / 86400) + 'd ' + Math.floor(s %% 86400 / 3600) + 'h'
+const esc = s => s.replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'})[c])
+function line(l) {
+  const m = l.match(/^(\\S+ \\S+) (.*)$/), t = m ? m[1] : '', rest = esc(m ? m[2] : l)
+  const k = /panic|error|failed|fatal/i.test(rest) ? 'bad' : /warn|not recording|refused/i.test(rest) ? 'warn' : rest.startsWith('[bake]') ? 'bake' : rest.startsWith('[technoape-server]') ? 'srv' : ''
+  return '<span class=t>' + t.slice(11) + '</span> ' + (k ? '<span class=' + k + '>' + rest + '</span>' : rest)
+}
+function badge(cls, text) { $('badge').className = 'badge ' + cls; $('state').textContent = text }
 async function tick() {
   try {
-    const t = await (await fetch('/log')).text(), i = t.indexOf('\\n')
-    const end = log.scrollTop + log.clientHeight >= log.scrollHeight - 4
-    status.textContent = t.slice(0, i); log.textContent = t.slice(i + 1)
-    if (end) log.scrollTop = log.scrollHeight
-  } catch (e) { status.textContent = 'server unreachable' }
+    const s = await (await fetch('/status.json', {cache: 'no-store'})).json(), st = s.stats
+    $('uptime').textContent = span(s.uptime)
+    if (st && s.age < 15) {
+      badge('on', 'online')
+      $('players').textContent = st.players
+      $('world').textContent = span(st.tick / 20); $('world').title = st.tick.toLocaleString() + ' ticks'
+      $('edits').textContent = st.edits.toLocaleString()
+    } else badge('wait', st ? 'not answering' : 'starting up')
+    const log = $('log'), lines = s.log.map(line).join('\\n')
+    if (log.dataset.n != s.log.length + s.log.at(-1)) { log.innerHTML = lines; log.dataset.n = s.log.length + s.log.at(-1); if (follow) log.scrollTop = log.scrollHeight }
+  } catch (e) { badge('off', 'unreachable') }
 }
 tick(); setInterval(tick, 2000)
-</script>"""
+</script>
+</html>"""
 
 
-def build():
-    if not os.path.isfile(ZIP):
-        return "No client build uploaded yet."
+def version():
     try:
-        version = open(FILES["/version.txt"]).read().strip()
+        return open(FILES["/version.txt"]).read().strip()
     except OSError:
-        version = time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(ZIP)))
-    return '<a href="/TechnoApe.zip" download>Download the newest build</a> (%s, %.1f MB)' % (html.escape(version), os.path.getsize(ZIP) / 1e6)
+        return ""
+
+
+def download():
+    if not os.path.isfile(ZIP):
+        return '<p class=meta>No client build uploaded yet.</p>'
+    v = version() or time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(ZIP)))
+    return ('<a class=btn href="/TechnoApe.zip" download>&#11015; Download TechnoApe</a><div class=meta>%s &middot; %.1f MB</div>'
+            % (html.escape(v), os.path.getsize(ZIP) / 1e6))
+
+
+def status():
+    """The page's state: the stats line read (None before the first), its age, the container's uptime, the log."""
+    try:
+        stats = json.loads(STATUS[0]) if STATUS[0] else None
+    except ValueError:
+        stats = None
+    return {"stats": stats, "age": time.time() - STATUS_AT[0], "uptime": time.time() - STARTED, "version": version(),
+            "log": [l.rstrip("\n") for l in list(LOG)[-400:]]}
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/":
-            self.reply("text/html; charset=utf-8", (PAGE % (build(), os.environ.get("PORT", "7777"))).encode())
+            short = html.escape(version().split(" ")[0]) or "&ndash;"
+            page = PAGE % {"version": short, "download": download(), "port": os.environ.get("PORT", "7777")}
+            self.reply("text/html; charset=utf-8", page.encode())
         elif self.path == "/log":
             self.reply("text/plain; charset=utf-8", (STATUS[0].strip() + "\n" + "".join(LOG)).encode())
+        elif self.path == "/status.json":
+            self.reply("application/json", json.dumps(status()).encode())
         elif self.path in FILES and os.path.isfile(FILES[self.path]):
             with open(FILES[self.path], "rb") as f:
                 self.send_response(200)
@@ -90,7 +209,7 @@ def main():
         sys.stdout.write(line)
         sys.stdout.flush()
         if line.startswith('{"tick"'):
-            STATUS[0] = line
+            STATUS[0], STATUS_AT[0] = line, time.time()
         else:
             LOG.append(time.strftime("%Y-%m-%d %H:%M:%S ") + line)
     sys.exit(child.wait())  # the server ended: so does the container, and Docker starts it again

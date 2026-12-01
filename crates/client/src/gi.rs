@@ -37,7 +37,12 @@ pub struct Gi {
     trace: wgpu::ComputePipeline,
     temporal: wgpu::ComputePipeline,
     atrous: wgpu::ComputePipeline,
+    /// The composite's compute pass into `comp_out` (16x16 tiles in workgroup memory), its group 1, and the
+    /// screen pass's copy of it with its group 1.
+    composite_cs: wgpu::ComputePipeline,
+    comp_w: wgpu::BindGroup,
     composite: wgpu::RenderPipeline,
+    comp_r: wgpu::BindGroup,
     clouds: wgpu::RenderPipeline,
     /// The clouds at half resolution (ADR 0206): the march's pipeline, the upsample's, the two targets (colour;
     /// the two distances and what is hidden up to each, in 32-bit floats: an orbit is far) and the upsample's group 1 that reads them.
@@ -260,19 +265,20 @@ impl Gi {
         });
 
         let fs = wgpu::ShaderStages::FRAGMENT;
+        let fcs = fs | cs;
         let cbgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("composite"),
             entries: &[
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
-                    visibility: fs,
+                    visibility: fcs,
                     ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
                     count: None,
                 },
-                utexture(2, fs),
-                texture(6, fs),
-                texture(7, fs),
-                texture(8, fs),
+                utexture(2, fcs),
+                texture(6, fcs),
+                texture(7, fcs),
+                texture(8, fcs),
                 wgpu::BindGroupLayoutEntry {
                     binding: 9,
                     visibility: fs,
@@ -299,9 +305,33 @@ impl Gi {
             })
         });
         let clayout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&cbgl)], immediate_size: 0 });
+        // the composite's colour, written by `cs_composite`, copied onto the screen by `fs_composite`
+        let comp_tex = tex("composite", f16, st);
+        let cwbgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("composite-out"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: cs,
+                ty: wgpu::BindingType::StorageTexture { access: wgpu::StorageTextureAccess::WriteOnly, format: f16, view_dimension: wgpu::TextureViewDimension::D2 },
+                count: None,
+            }],
+        });
+        let comp_w = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &cwbgl, entries: &[wgpu::BindGroupEntry { binding: 3, resource: view(&comp_tex) }] });
+        let crbgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("composite-in"), entries: &[texture(4, fs)] });
+        let comp_r = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &crbgl, entries: &[wgpu::BindGroupEntry { binding: 4, resource: view(&comp_tex) }] });
+        let cslayout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&cbgl), Some(&cwbgl)], immediate_size: 0 });
+        let composite_cs = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("composite"),
+            layout: Some(&cslayout),
+            module: &post,
+            entry_point: Some("cs_composite"),
+            compilation_options: Default::default(),
+            cache,
+        });
+        let crlayout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&cbgl), Some(&crbgl)], immediate_size: 0 });
         let composite = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("composite"),
-            layout: Some(&clayout),
+            layout: Some(&crlayout),
             vertex: wgpu::VertexState { module: &post, entry_point: Some("vs_composite"), buffers: &[], compilation_options: Default::default() },
             fragment: Some(wgpu::FragmentState {
                 module: &post,
@@ -406,8 +436,8 @@ impl Gi {
         let fog_shadow = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("fog-shadow"), layout: Some(&flayout), module: shader, entry_point: Some("fog_shadow"), compilation_options: Default::default(), cache });
         let fog_tex = tex_at("fog", f16, st, (w.div_ceil(2), h.div_ceil(2)));
         let fog_u = device.create_buffer(&wgpu::BufferDescriptor { label: Some("fog"), size: 48, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        // which of the march's steps the sun reaches, a u32 a half-resolution pixel (shader.wgsl `fog_vis`)
-        let fog_vis = device.create_buffer(&wgpu::BufferDescriptor { label: Some("fog-vis"), size: 4 * (w.div_ceil(2) * h.div_ceil(2)).max(1) as u64, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
+        // how much of the sun each of the march's 32 steps sees, a byte a step: 8 u32 a half-resolution pixel (shader.wgsl `fog_vis`)
+        let fog_vis = device.create_buffer(&wgpu::BufferDescriptor { label: Some("fog-vis"), size: 32 * (w.div_ceil(2) * h.div_ceil(2)).max(1) as u64, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
         let fog1 = [0, 1].map(|p| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
@@ -450,7 +480,7 @@ impl Gi {
             multiview_mask: None,
             cache,
         });
-        Gi { direct, albedo, gbuf, trace, temporal, atrous, composite, clouds, clouds_half, clouds_up, cloud_half, cloud_up, trace0, fog, fog_shadow, fog1, fog_u, fog_up, fog_up1, trace1, passes, comp, ubufs, prev: None, frame: 0, size: (w, h) }
+        Gi { direct, albedo, gbuf, trace, temporal, atrous, composite_cs, comp_w, composite, comp_r, clouds, clouds_half, clouds_up, cloud_half, cloud_up, trace0, fog, fog_shadow, fog1, fog_u, fog_up, fog_up1, trace1, passes, comp, ubufs, prev: None, frame: 0, size: (w, h) }
     }
 
     /// The terrain pass's targets this frame, in `TARGETS` order.
@@ -537,11 +567,21 @@ impl Gi {
         self.frame += 1;
     }
 
-    /// The bounce light onto the screen, under the water and the overlays.
+    /// The composite of direct and bounce light, before the screen's pass (after `record`); `composite` copies it on.
+    pub fn composite_pass(&self, enc: &mut wgpu::CommandEncoder) {
+        let mut cp = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("composite"), timestamp_writes: None });
+        cp.set_pipeline(&self.composite_cs);
+        // record() has counted this frame already
+        cp.set_bind_group(0, &self.comp[((self.frame + 1) % 2) as usize], &[]);
+        cp.set_bind_group(1, &self.comp_w, &[]);
+        cp.dispatch_workgroups(self.size.0.div_ceil(16), self.size.1.div_ceil(16), 1);
+    }
+
+    /// The bounce light onto the screen, under the water and the overlays: `composite_pass`'s colour.
     pub fn composite<'a>(&'a self, rp: &mut wgpu::RenderPass<'a>) {
         rp.set_pipeline(&self.composite);
-        // record() has counted this frame already
         rp.set_bind_group(0, &self.comp[((self.frame + 1) % 2) as usize], &[]);
+        rp.set_bind_group(1, &self.comp_r, &[]);
         rp.draw(0..3, 0..1);
     }
 

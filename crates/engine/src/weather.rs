@@ -188,7 +188,23 @@ enum Job {
     Back { air: Box<Sim>, view: View, due: u64 },
 }
 
+/// When a job handed over lands (its air and view shown, its runoff handed on). The server's running loop never
+/// waits for one (`Ready`); a replay of its recording lands each on the tick the recording says (`Told`).
+#[derive(Default)]
+pub enum Land {
+    /// At its due tick, waited for there: tests, and the replay of a recording from before `Ready`.
+    #[default]
+    Due,
+    /// On the first tick from its due on that it is back by; each such tick goes in `landed` (the recording's).
+    Ready,
+    /// At the ticks given (the replay of `Ready`'s recording), waited for there; none lands before.
+    Told(std::collections::VecDeque<u64>),
+}
+
 pub struct Weather {
+    /// When a job lands, and (`Land::Ready`) the ticks jobs landed on since the caller last took them.
+    pub landing: Land,
+    pub landed: Vec<u64>,
     grid: Grid,
     p: crate::bake::air::Params,
     job: Mutex<Option<Job>>,
@@ -206,6 +222,8 @@ pub struct Weather {
     has: Vec<i64>,
     /// Each column's surface humidity (`Air::humidity`), as of the last landing (not in the view, as `snow`).
     humid: Vec<f32>,
+    /// The `/heat` dev command's warming, K (`Params::heat`), laid on the grid from the next job on; not saved.
+    pub heat: f32,
 }
 
 fn has(a: &Air) -> Vec<i64> {
@@ -237,12 +255,13 @@ impl Weather {
         let land = (0..a.n).map(|c| a.area[c] as f64 * (1.0 - a.water[c] as f64).max(0.0)).collect();
         let ledger = view.ledger;
         let (snow, has, humid) = (snow_mm(&a), has(&a), humid(&a));
-        Ok(Weather { grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, land, split: Vec::new(), ledger, snow, has, humid })
+        Ok(Weather { landing: Land::Due, landed: Vec::new(), grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, land, split: Vec::new(), ledger, snow, has, humid, heat: 0.0 })
     }
 
     /// The water cycle on `map` (ADR 0236 stage 3, `world::WATER_CYCLE`): the coarse land under the air, at the bake's rest
     /// or a save's (`land`), stepped with it; the runoff feeds it, not the reaches (`tick_world` trades with the stored water).
     pub fn cycle(mut self, map: &crate::bake::Map, land: Option<&crate::hydro::State>) -> Result<Weather, String> {
+        self.ice(map);
         let Some(Job::Idle(sim)) = self.job.get_mut().unwrap().as_mut() else { unreachable!("a new grid is idle") };
         let mut l = crate::hydro::Land::new(map, &sim.air);
         if let Some(st) = land {
@@ -252,6 +271,29 @@ impl Weather {
         self.ledger = sim.ledger();
         Ok(self)
     }
+    /// Tells the grid where `map` has ice (`Air::ice`, ADR 0107's sheets and sea ice): each column's share of the
+    /// map's cells whose biome is ice. `cycle` and `feeding` call it, one of which every live grid goes through.
+    fn ice(&mut self, map: &crate::bake::Map) {
+        let Some(Job::Idle(sim)) = self.job.get_mut().unwrap().as_mut() else { unreachable!("a new grid is idle") };
+        let m = map.m as usize;
+        let cells = Grid::bare(m, 1.0);
+        // shortcut: every k-th cell each way (k up to 4 on the 8 km planet's map), plenty for columns of tens of cells
+        let k = (m / 512).max(1);
+        let (mut ice, mut all) = (vec![0f32; sim.air.n], vec![0f32; sim.air.n]);
+        for f in 0..6 {
+            for j in (0..m).step_by(k) {
+                for i in (0..m).step_by(k) {
+                    let c = self.grid.locate(cells.dir_at(f, i as f64 + 0.5, j as f64 + 0.5)) as usize;
+                    all[c] += 1.0;
+                    if map.biome.get((f * m + j) * m + i) == Some(&crate::bake::life::ICE) {
+                        ice[c] += 1.0;
+                    }
+                }
+            }
+        }
+        sim.air.set_ice(ice.iter().zip(&all).map(|(i, a)| if *a > 0.0 { i / a } else { 0.0 }).collect());
+    }
+
     /// The coarse land's state to save (the water cycle's; None before it), a job in flight waited for as `state` does.
     pub fn land_state(&self) -> Option<crate::hydro::State> {
         self.wait();
@@ -283,6 +325,7 @@ impl Weather {
     /// Feeds `map`'s reaches from the runoff (W5, ADR 0059): a river cell's own catchment (its drained area less
     /// what flows into it) is shared out of its air column's land; what no river drains stays in the sea term.
     pub fn feeding(mut self, map: &crate::bake::Map) -> Weather {
+        self.ice(map);
         let m = map.m;
         let cells = Grid::bare(m as usize, 1.0);
         let mut inflow: crate::world::FxMap<u32, f64> = Default::default();
@@ -351,12 +394,35 @@ impl Weather {
 
     fn tick_with(&mut self, tick: u64, time: f64, owed: &mut crate::snow::Owed, trade: Option<&mut dyn FnMut(&mut Sim)>) -> Vec<(u32, i64)> {
         let job = self.job.get_mut().unwrap();
-        let ready = match job.take() {
-            Some(Job::Busy { back, due }) if tick >= due => {
-                let (air, view) = back.recv().expect("the air's worker ends with its job");
-                Some((air, view))
+        // (a replay: whether the recording landed one on this tick)
+        let told = match &mut self.landing {
+            Land::Told(at) => {
+                while at.front().is_some_and(|&t| t < tick) {
+                    at.pop_front();
+                }
+                Some(at.front() == Some(&tick))
             }
-            Some(Job::Back { air, view, due }) if tick >= due => Some((air, view)),
+            _ => None,
+        };
+        let ready = match job.take() {
+            Some(Job::Busy { back, due }) => match told {
+                Some(true) => Some(back.recv().expect("the air's worker ends with its job")),
+                None if tick >= due && matches!(self.landing, Land::Ready) => match back.try_recv() {
+                    Ok(r) => Some(r),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        // late: the tick goes on with the air it has, and looks again next tick
+                        *job = Some(Job::Busy { back, due });
+                        return Vec::new();
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => panic!("the air's worker ends with its job"),
+                },
+                None if tick >= due => Some(back.recv().expect("the air's worker ends with its job")),
+                _ => {
+                    *job = Some(Job::Busy { back, due });
+                    return Vec::new();
+                }
+            },
+            Some(Job::Back { air, view, due }) if told.unwrap_or(tick >= due) => Some((air, view)),
             Some(Job::Idle(air)) => {
                 *job = Some(Job::Idle(air));
                 None
@@ -366,6 +432,15 @@ impl Weather {
                 return Vec::new();
             }
         };
+        if ready.is_some() {
+            match &mut self.landing {
+                Land::Ready => self.landed.push(tick),
+                Land::Told(at) => {
+                    at.pop_front();
+                }
+                Land::Due => {}
+            }
+        }
         let mut fed = std::collections::BTreeMap::<u32, i64>::new();
         if let Some((mut sim, view)) = ready {
             let air = &mut sim.air;
@@ -425,8 +500,10 @@ impl Weather {
         }
         let steps = ((behind / DT as f64) as usize).min(MAX_STEPS);
         if behind > 2.0 * MAX_STEPS as f64 * DT as f64 {
-            air.t = time - (MAX_STEPS as f64 * DT as f64);
+            // the heat still follows the seasons over the jump (bugs/2026-11-29_15-18-00)
+            air.skip(time - (MAX_STEPS as f64 * DT as f64) - air.t, self.heat);
         }
+        air.p.heat = self.heat;
         let (done, back) = channel();
         std::thread::Builder::new()
             .name("air".into())
@@ -461,6 +538,11 @@ impl Weather {
             Some(Job::Idle(a)) | Some(Job::Back { air: a, .. }) => a.air.state(),
             _ => unreachable!("not busy by now"),
         }
+    }
+
+    /// Whether a job is out on its worker (a `state` now would wait for it).
+    pub fn busy(&self) -> bool {
+        matches!(self.job.lock().unwrap().as_ref(), Some(Job::Busy { .. }))
     }
 
     /// What the game reads now.
@@ -611,6 +693,40 @@ mod tests {
         assert!((w.view().t - 20.0).abs() < 1e-9);
     }
 
+    /// The server's tick never waits for the air (`Land::Ready`; live 2026-11-29: a 1.4 s job against a 1 s lag
+    /// held the tick 0.4 s every 10 s, and the first after loading 8 to 34 s): a job late at its due tick lands on
+    /// the first tick it is back by, which is kept; told those ticks, a replay lands each on the same one and
+    /// shows the same weather.
+    #[test]
+    fn a_late_air_job_is_not_waited_for_and_lands_where_told() {
+        let c = climate();
+        // (no time passes before the first job is due, so it is late there; later ticks take 2 ms)
+        let run = |land: Land, ticks: u64| {
+            let mut w = Weather::new(&c, None, crate::sky::YEAR).unwrap();
+            w.landing = land;
+            let (mut hashes, mut worst, mut landed) = (Vec::new(), 0f64, Vec::new());
+            for tick in 0..ticks {
+                let t = std::time::Instant::now();
+                w.tick(tick, 200.0 + tick as f64 / 20.0);
+                worst = worst.max(t.elapsed().as_secs_f64() * 1000.0);
+                hashes.push(w.view().hash);
+                landed.append(&mut w.landed);
+                if tick > LAG + 5 {
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
+            }
+            (hashes, worst, landed)
+        };
+        // waited for, it lands at its due tick; not, on a later one (the ticks before took microseconds)
+        let (due, _, _) = run(Land::Due, LAG + 2);
+        assert_ne!(due[LAG as usize], due[LAG as usize - 1], "landed at its due tick");
+        let (seen, worst, landed) = run(Land::Ready, 1200);
+        assert!(landed.len() >= 2 && landed[0] > LAG, "landed at {landed:?} (the longest tick {worst:.2} ms)");
+        assert_eq!(seen[LAG as usize], seen[0], "not waited for at its due tick");
+        let (again, _, _) = run(Land::Told(landed.iter().copied().collect()), 1200);
+        assert_eq!(again, seen, "the replay shows the same weather on the same ticks");
+    }
+
     /// Far behind the clock (a time warp), the grid jumps to it rather than running days of steps.
     #[test]
     fn far_behind_the_clock_the_air_jumps() {
@@ -618,6 +734,61 @@ mod tests {
         w.tick(0, 10_000.0);
         w.tick(20, 10_000.0);
         assert!((w.view().t - 10_000.0).abs() < 1e-9, "{}", w.view().t);
+    }
+
+    /// The live grid knows the map's ice (bugs/2026-11-29_15-16-03): its polar columns carry the ice biome's share,
+    /// its tropics none.
+    #[test]
+    fn the_live_grid_has_the_maps_ice() {
+        let map = crate::bake::shared(5, 256);
+        let w = Weather::new(map.climate.as_ref().unwrap(), None, map.year()).unwrap().feeding(&map);
+        let Some(Job::Idle(sim)) = w.job.lock().unwrap().take() else { unreachable!("a new grid is idle") };
+        let a = &sim.air;
+        let share = |lo: f32, hi: f32| {
+            let cs: Vec<usize> = (0..a.n).filter(|&c| (lo..hi).contains(&a.lat[c].to_degrees().abs())).collect();
+            cs.iter().map(|&c| a.ice[c]).sum::<f32>() / cs.len() as f32
+        };
+        let (polar, tropic) = (share(75.0, 90.0), share(0.0, 30.0));
+        eprintln!("ice: polar {polar:.2}, tropics {tropic:.2}");
+        assert!(polar > 0.1 && tropic == 0.0, "ice: polar {polar:.2}, tropics {tropic:.2}");
+    }
+
+    /// Under a time warp the steps cannot keep up, but the seasons still come: a grid ticked at 10,000x from the
+    /// spring equinox to the northern summer stands within 6 K of one stepped through every second of it,
+    /// at both poles (bugs/2026-11-29_15-18-00: no seasons at the poles under the warp).
+    /// (The jump leaves out the carry between columns, which tempers a dark pole: the southern winter comes 6 K
+    /// colder than stepped; the jump before this left the north 17 K behind its summer.)
+    #[test]
+    fn under_a_time_warp_the_seasons_still_come() {
+        let c = climate();
+        let to = 0.25 * crate::sky::YEAR;
+        let mut real = c.air().unwrap();
+        real.year = crate::sky::YEAR;
+        real.t = 0.0;
+        real.steps((to / DT as f64).round() as usize, DT);
+        let mut w = Weather::new(&c, None, crate::sky::YEAR).unwrap();
+        let (mut tick, mut time) = (0u64, 0.0);
+        while time < to {
+            time = (time + 10_000.0).min(to);
+            w.tick(tick, time);
+            tick += LAG;
+            w.tick(tick, time);
+        }
+        assert!((w.view().t - to).abs() < 1e-6, "{}", w.view().t);
+        let lat = |k: usize| real.lat[k].to_degrees();
+        let mut off = Vec::new();
+        // (the poles, where the seasons are: the tropics have none to follow, and their hour and rain differ by 5 K
+        // between two runs of other steps)
+        for (lo, hi) in [(60.0, 90.0), (-90.0, -60.0)] {
+            let cs: Vec<usize> = (0..real.n).filter(|&k| (lo..hi).contains(&lat(k))).collect();
+            let mean = |f: &dyn Fn(usize) -> f32| cs.iter().map(|&k| f(k)).sum::<f32>() / cs.len() as f32;
+            let (a, b) = (mean(&|k| real.theta[k * LAYERS]), mean(&|k| w.view().theta[k]));
+            eprintln!("{lo}..{hi}: stepped {a:.1} C, warped {b:.1} C");
+            if (a - b).abs() > 6.0 {
+                off.push(format!("{lo}..{hi} degrees: stepped {a:.1} C, warped {b:.1} C"));
+            }
+        }
+        assert!(off.is_empty(), "{off:?}");
     }
 
     /// W3's rain check: per biome, the bake's mean rain (its year at 10 s steps) against the live grid's next
@@ -651,7 +822,7 @@ mod tests {
         }
         let days = year / crate::sky::DAY;
         let live = Climate { rain: (0..a.n).map(|k| (fell[k] / days / 4096.0 / a.area[k] as f64 * 1000.0) as f32).collect(), ..c.clone() };
-        let mut by = [(0usize, 0f64, 0f64); 15];
+        let mut by = [(0usize, 0f64, 0f64); crate::bake::life::ALL_BIOMES];
         for (cell, &bio) in map.biome.iter().enumerate() {
             let d = crate::bake::grid::Grid::bare(m, c.r).dir_at(cell / (m * m), (cell % m) as f64 + 0.5, ((cell / m) % m) as f64 + 0.5);
             let row = &mut by[bio as usize];
@@ -659,7 +830,7 @@ mod tests {
             row.1 += c.at(&g, d).2 as f64;
             row.2 += live.at(&g, d).2 as f64;
         }
-        let rows = (0..15u8)
+        let rows = (0..crate::bake::life::ALL_BIOMES as u8)
             .filter(|&b| by[b as usize].0 >= min_cells)
             .map(|b| {
                 let (k, x, y) = by[b as usize];
@@ -693,7 +864,7 @@ mod tests {
         let (rows, noons) = rain_check(&map, 2000);
         eprintln!("the spawn's air at noon, spring summer autumn winter: {noons:?} C");
         for r in &rows {
-            eprintln!("{:<18} cells {:>8}  bake {:.3}  live {:.3} mm/day  {:+.1} %", crate::bake::life::BIOMES[r.0 as usize].0, r.1, r.2, r.3, (r.3 / r.2 - 1.0) * 100.0);
+            eprintln!("{:<18} cells {:>8}  bake {:.3}  live {:.3} mm/day  {:+.1} %", crate::bake::life::named(r.0 as u8).map_or("?", |b| b.0), r.1, r.2, r.3, (r.3 / r.2 - 1.0) * 100.0);
         }
         let worst = rows.iter().map(|r| ((r.3 - r.2) / r.2).abs()).fold(0.0, f64::max);
         assert!(worst <= RAIN_TOLERANCE, "worst biome off by {:.1} %", worst * 100.0);

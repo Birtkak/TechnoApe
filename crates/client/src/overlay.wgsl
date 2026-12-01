@@ -60,8 +60,7 @@ fn ghost_vs(@builtin(instance_index) inst: u32, @location(0) pos: vec3f, @locati
 fn ghost_fs(i: GhostOut) -> @location(0) vec4f {
     // the outline of what is aimed at (white from the client, play.rs) is a keyboard's rainbow wave: the hues
     // run along its edges, a whole turn of the wheel every metre, and flow along them a turn every 3 s (it
-    // was 12 s and paler, which read as standing still: bug 2026-11-11_17-38-47); a held dig stays red and a
-    // held place green
+    // was 12 s and paler, which read as standing still: bug 2026-11-11_17-38-47); a held dig stays red
     if (i.colour.a < 0.7 && min(i.colour.r, min(i.colour.g, i.colour.b)) > 0.99) {
         // the Accessibility page's still outline colours (bit 16, ADR 0073) keep the hues where they are
         let h = fract(i.along - select(g.sun.w / 3.0, 0.0, (g.opt.x & 65536u) != 0u));
@@ -106,11 +105,14 @@ const DIGITS = array<u32, 10>(31599u, 11415u, 29671u, 29647u, 23497u, 31183u, 31
 @group(0) @binding(20) var<storage, read> globe: array<u32>;
 fn gf(k: u32) -> f32 { return bitcast<f32>(globe[k]); }
 
-// The focused body's texel in direction v (the body's frame): the picture's width (twice its height) is word 25.
+// The focused body's texel in direction v (the body's frame): the picture's width (twice its height) is word 25,
+// its seen mask's (globe.rs `DETAIL` times coarser) word 28.
 fn globe_k(v: vec3f) -> u32 {
+    return globe_kw(v, globe[25u]);
+}
+fn globe_kw(v: vec3f, w: u32) -> u32 {
     let lat = degrees(asin(clamp(v.z, -1.0, 1.0)));
     let lon = fract((degrees(atan2(v.y, v.x) - gf(22u)) + 180.0) / 360.0) * 360.0 - 180.0;
-    let w = globe[25u];
     let h = w / 2u;
     return min(u32(max(floor((90.0 - lat) / 180.0 * f32(h)), 0.0)), h - 1u) * w + min(u32(floor((lon + 180.0) / 360.0 * f32(w))), w - 1u);
 }
@@ -148,7 +150,7 @@ fn globe_px(frag: vec2f) -> vec4f {
     var below = t0;
     var hit = false;
     // two steps a texel of the picture, so a one-texel ridge at the limb is never stepped over (globe.rs `march_steps`)
-    let steps = i32(clamp(ceil((t0 - t1) * f32(globe[25u]) / 3.14159265), 8.0, 192.0));
+    let steps = i32(clamp(ceil((t0 - t1) * f32(globe[25u]) / 3.14159265), 8.0, 768.0));
     for (var i = 0; i <= steps; i++) {
         let t = t0 + (t1 - t0) * f32(i) / f32(steps);
         let x = e * p.x + n * p.y + d * t;
@@ -174,7 +176,8 @@ fn globe_px(frag: vec2f) -> vec4f {
     let texel = unpack4x8unorm(globe[globe[24u] + k]);
     let mask = globe[26u];
     var rgb = texel.rgb;
-    if (gf(21u) < 0.5 && ((globe[mask + k / 32u] >> (k % 32u)) & 1u) == 0u) {
+    let km = globe_kw(v, globe[28u]);
+    if (gf(21u) < 0.5 && ((globe[mask + km / 32u] >> (km % 32u)) & 1u) == 0u) {
         rgb = vec3f(0.32, 0.30, 0.27);
     }
     // the ground's slope from its neighbours a texel and a half away, east-west and north-south

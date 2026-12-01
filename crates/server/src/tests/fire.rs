@@ -1,9 +1,15 @@
 //! Fire that spreads (ADR 0286) on the server: what sets it going, and the edits everyone is told.
 use super::*;
+use engine::fire;
 use glam::IVec3;
 
 fn fire() -> u16 {
     engine::fire::id()
+}
+
+/// Whether cell b burns (it keeps its block: bugs/2026-11-29_15-09-43).
+fn alight(s: &Server, b: Block) -> bool {
+    s.burning.get(b).is_some() && s.world.fires.contains(&b)
 }
 
 /// Lava poured into a pit beside a log sets the log alight within seconds, and the client hears of it as an edit.
@@ -42,13 +48,13 @@ fn lava_beside_a_log_sets_it_alight() {
     let mut heard = false;
     for _ in 0..10 {
         wait(&mut s, 1.0);
-        heard |= drain(l).iter().any(|m| matches!(m, ToClient::Edits(v) if v.contains(&(log, fire()))));
-        if s.world.block(log) == fire() {
+        heard |= drain(l).iter().any(|m| matches!(m, ToClient::Fires(v) if v.contains(&(log, true))));
+        if alight(&s, log) {
             break;
         }
     }
-    assert_eq!(s.world.block(log), fire(), "the log beside the lava is alight");
-    assert!(heard || drain(l).iter().any(|m| matches!(m, ToClient::Edits(v) if v.contains(&(log, fire())))), "the client is told");
+    assert!(alight(&s, log) && s.world.block(log) == BLOCKS.id("log"), "the log beside the lava is alight, a log still");
+    assert!(heard || drain(l).iter().any(|m| matches!(m, ToClient::Fires(v) if v.contains(&(log, true)))), "the client is told");
 }
 
 /// A lit campfire with planks on its four sides burns for two minutes and sets none of them alight (it heats only
@@ -82,9 +88,9 @@ fn a_bow_drill_sets_a_log_alight_and_standing_in_fire_hurts() {
     let over = Block { pos: at.pos + IVec3::Z, ..at };
     s.world.set_block(over, BLOCKS.id("oak leaves"));
     light(&mut s, l, 0, at, true);
-    assert_eq!(s.world.block(at), fire(), "struck alight");
+    assert!(alight(&s, at), "struck alight");
     wait(&mut s, 10.0);
-    assert!(s.world.block(over) == fire() || s.world.block(over) == AIR, "the leaves over it caught");
+    assert!(alight(&s, over) || s.world.block(over) == AIR, "the leaves over it caught");
     // a player on the burning log
     s.world.set_block(at, BLOCKS.id("log"));
     let mut f = std::mem::take(&mut s.burning);
@@ -97,6 +103,89 @@ fn a_bow_drill_sets_a_log_alight_and_standing_in_fire_hurts() {
     let hp = s.clients[0].vitals.health;
     wait(&mut s, 2.0);
     assert!(s.clients[0].vitals.health < hp, "the fire hurts: {hp} -> {}", s.clients[0].vitals.health);
+}
+
+/// No fire without oxygen (bugs/2026-11-29_15-25-59): a log alight in a sealed pocket of stone breathes the pocket's
+/// oxygen out of the near gas (a 0.5 MW fire, 38 g a second) and goes out once under 14 %, the log left; the same log
+/// under the open sky burns on, the air flowing back in. The gas store's ledger closes throughout.
+#[test]
+fn a_fire_in_a_sealed_pocket_breathes_its_air_out_and_goes_out() {
+    for sealed in [true, false] {
+        let (mut s, _links, at, _) = at_crucible(1);
+        let cell = |di: i32, dj: i32, dz: i32| Block { pos: at.pos + IVec3::new(di, dj, dz), ..at };
+        // (a box of stone round the log and the cell over it; under the open sky only its floor)
+        for di in -1..=1 {
+            for dj in -1..=1 {
+                for dz in -1..=4 {
+                    let inside = di == 0 && dj == 0 && (0..=1).contains(&dz);
+                    let open_sky = !sealed && dz >= 0;
+                    s.world.set_block(cell(di, dj, dz), if inside || open_sky { AIR } else { BLOCKS.id("stone") });
+                }
+                s.world.regap(cell(di, dj, 0));
+            }
+        }
+        s.world.set_block(at, BLOCKS.id("log"));
+        let (seed, tick) = (s.seed, s.tick);
+        s.burning.light(&mut s.world, at, seed, tick);
+        wait(&mut s, 15.0);
+        assert!(s.gas.closes(), "the gas's ledger");
+        if sealed {
+            assert!(s.world.block(at) == BLOCKS.id("log") && !alight(&s, at), "the sealed pocket's fire is out, the log left");
+            let g = s.world.ground();
+            let o2 = s.gas.o2_share(&g, World::col(cell(0, 0, 1)), at.pos.z + 1, false).unwrap();
+            assert!(o2 < fire::MIN_O2 + 0.02, "the pocket's air breathed down to {o2:.3}");
+        } else {
+            let g = s.world.ground();
+            let o2 = s.gas.o2_share(&g, World::col(cell(0, 0, 1)), at.pos.z + 1, false);
+            assert!(alight(&s, at), "under the open sky it burns on ({o2:?} oxygen over it)");
+        }
+    }
+}
+
+/// A log alight in a ball of leaves (the heart of a tree's crown) burns on: leaves and plants let the air through, so
+/// a crown's fire is not choked for want of an open cell beside it (no fire without oxygen must not weaken spread).
+#[test]
+fn a_fire_in_a_crown_of_leaves_breathes_through_them() {
+    let (mut s, _links, at, _) = at_crucible(1);
+    let at = Block { pos: at.pos + IVec3::new(0, 0, 2), ..at };
+    for d in [IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y, IVec3::Z, -IVec3::Z] {
+        s.world.set_block(Block { pos: at.pos + d, ..at }, BLOCKS.id("oak leaves"));
+    }
+    s.world.set_block(at, BLOCKS.id("log"));
+    s.world.regap(at);
+    let (seed, tick) = (s.seed, s.tick);
+    s.burning.light(&mut s.world, at, seed, tick);
+    wait(&mut s, 3.0);
+    assert!(alight(&s, at), "the log in the crown burns on");
+    // (the review) and once the leaves round it burn too, it breathes through them still
+    let leaves: Vec<Block> = [IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y, IVec3::Z, -IVec3::Z].iter().map(|d| Block { pos: at.pos + *d, ..at }).collect();
+    for &b in &leaves {
+        s.burning.light(&mut s.world, b, seed, tick);
+    }
+    wait(&mut s, 4.0);
+    assert!(alight(&s, at), "the log in a burning crown burns on");
+}
+
+/// `/ignite [r]` (a dev command, to film and try fire): what burns within r m of the player is set alight, its block
+/// kept; stone is not; a bad r says how.
+#[test]
+fn ignite_sets_alight_what_burns_near_the_player() {
+    let (mut s, links, at, _) = at_crucible(1);
+    let l = &links[0];
+    let (log, stone) = (at, Block { pos: at.pos + IVec3::Y, ..at });
+    s.world.set_block(log, BLOCKS.id("log"));
+    s.world.set_block(stone, BLOCKS.id("stone"));
+    drain(l);
+    let said = |s: &mut Server, line: &str| {
+        l.send(ToServer::Chat(line.into()));
+        s.tick();
+        drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>().join("
+")
+    };
+    assert!(said(&mut s, "/ignite 99").contains("usage: /ignite"));
+    assert!(said(&mut s, "/ignite 4").contains("set alight"));
+    assert!(alight(&s, log) && s.world.block(log) == BLOCKS.id("log"), "the log alight, a log still");
+    assert!(!alight(&s, stone), "stone does not burn");
 }
 
 /// The review: a shovel takes no fire whole (digging a fire puts it out and gives nothing).
@@ -146,10 +235,47 @@ fn the_bow_drill_needs_a_tinder_to_light_a_log_and_wears() {
     let l = &links[0];
     s.world.set_block(at, BLOCKS.id("log"));
     let k = light(&mut s, l, 0, at, false);
-    assert_eq!(s.world.block(at), BLOCKS.id("log"), "no tinder: nothing");
+    assert!(s.world.block(at) == BLOCKS.id("log") && !alight(&s, at), "no tinder: nothing");
     light(&mut s, l, 0, at, true);
-    assert_eq!(s.world.block(at), fire(), "a tinder: alight");
+    assert!(alight(&s, at) && s.world.block(at) == BLOCKS.id("log"), "a tinder: alight, a log still");
     assert_eq!(items::count(&s.clients[0].slots, ITEMS.named("tinder").unwrap()), 0, "the tinder used");
     assert_eq!(s.clients[0].slots[k].unwrap().payload, 1, "the drill worn a use");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
+/// A fire warms the air around it, and the air warms the ape (ADR 0303, no direct warmth rule): an ape a metre
+/// from a campfire in freezing winter air (winter, laid 25 K colder) loses body heat before it is lit; once the near gas
+/// over the fire has warmed the air beside it, the server's own felt temperature at the ape's eye reads that air and
+/// the core stops falling. The gas's ledger closes.
+#[test]
+fn an_ape_beside_a_campfire_in_freezing_air_stops_losing_heat() {
+    use engine::furnace::FUEL;
+    let (tx, rx) = channel();
+    let mut s = Server::baked(256, 128, 5, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Chat("/heat -25".into()));
+    l.send(ToServer::Chat("/time set winter".into()));
+    wait(&mut s, 3.0);
+    let at = Block { pos: under.pos + IVec3::new(1, 0, 1), ..under };
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    let felt = |s: &Server| s.clients[0].felt.expect("worked out within AIR_EVERY ticks");
+    let rate = |s: &Server| s.clients[0].core.rate(felt(s), 0.0);
+    let cold = felt(&s);
+    assert!(cold < 0.0 && rate(&s) < 0.0, "freezing, the core falling: {cold:.1} C");
+    l.send(ToServer::Use(at));
+    s.tick();
+    feed(&mut s, &l, 0, at, "oak log", 2, FUEL as u16);
+    light(&mut s, &l, 0, at, true);
+    wait(&mut s, 30.0);
+    let eye = s.clients[0].phys.pos + phys::up(&s.world, s.clients[0].phys.pos) * phys::EYE;
+    let air = s.world.warm_air.iter().filter(|(b, _)| (s.world.block_centre(**b) - eye).length() < 3.0).fold(f32::MIN, |a, (_, &t)| a.max(t)) as f64;
+    eprintln!("freezing {cold:.1} C felt; beside the fire {:.1} C felt, the air {air:.1} C", felt(&s));
+    assert!(s.gas.closes(), "the gas's ledger");
+    assert!(air > cold + 3.0, "the fire warmed the air within 3 m of the eye: {air:.1} C, {cold:.1} C felt before");
+    assert!(rate(&s) >= 0.0, "beside the fire the core holds: {cold:.1} C then {:.1} C felt, the warmest air {air:.1} C", felt(&s));
 }

@@ -78,6 +78,17 @@ the wire carries no version): the friends' client updates itself (ADR 0130).
 Replaces: 0209's look worked out on each client from the seed and the name (the client keeps the hash only
 for a server that sends no `Looks`).
 
+### A second centre for what a client is sent: the dev telescope's watch point [0306, 2026-11-30]
+- `ToServer::Watch(Option<[f64; 3]>)` (the last variant): the dev telescope's point (bugs/2026-11-29_15-30-09,
+  docs/design/telescope.md), sent on a change once its drawing eye is within 150 m of it, none when put down. The
+  server keeps it per client, unsaved and unrecorded apart from the message itself, and counts it only in creative
+  or spectator (`Client::near`): the players and animals within `SEE`, the events within `PERCEIVE` (and the far
+  kinds within `ERUPT_SEEN`) near it are sent as if near the player, and Terra's herds there are kept awake.
+- The developer's calls (2026-11-30): the zoom moves the drawing eye along the line of sight; a dev key now (Z), a
+  survival telescope later; live things come by themselves.
+- Not near it: water tiles (`WATER_RANGE` stays the player's; the far coarse copy covers the look) and rigid
+  bodies (sent to all).
+
 ## Input steps and reconciliation
 
 - Numbered steps, each taken once, in order (the Quake/Overwatch model) [0019].
@@ -231,6 +242,16 @@ Replaces: 0062's 255-id limit and its `shortcut:` in `blocks.rs`.
 - A recording keeps no live reload: a session that reloaded replays with the build's rows [0134].
 - The edits' chunk hash keeps old recordings replayable (see ids) [0062].
 
+### The air's job lands when it is back, recorded [0291, 2026-11-29]
+The server's running loops never wait for the air's job (`Weather::landing = Land::Ready`): it lands on the
+first tick from its due tick on that it is back by, and the tick goes on with the air it has until then. A
+recording made so starts with `Ev::AirReady` and keeps each landing's tick (`Ev::Air { tick }`, logged after
+the tick's head); its replay lands each job on that tick, waiting for it there (`Land::Told`). A recording
+without the marker replays as before (`Land::Due`: at its due tick, waited for); tests and servers built
+directly keep `Due`. An autosave is put off while a job is out, so a snapshot never waits for one either.
+Alternatives rejected: a longer fixed lag (a busy PC or the first job after a load still overruns it; the
+first took 8-34 s against 1 s).
+
 ## Fine cells
 
 - The vision: blocks are solid and cheap; where something happens they break into fine 12.5 cm cells (debris, sand,
@@ -247,7 +268,7 @@ Replaces: 0062's 255-id limit and its `shortcut:` in `blocks.rs`.
 - Material fine cells: only where the world holds less than a block (chiselling, a blast, a pile that does not fit
   whole blocks): a reserved `fine` kind plus a sparse 512-byte payload per block, its own awake list capped at
   20,000 visits a tick, settling back by a rounding the ledger counts, reusing `FINE`, the 45 degree rule and the
-  awake-set pattern of `engine::fall`. Designed, not built; built with chiselling [0078] (also mining-and-digging.md).
+  awake-set pattern of `engine::fall`. Designed, never built: dropped with chiselling by 0303 [0078].
 
 ## Live definitions
 
@@ -344,17 +365,14 @@ From the audit of 2026-11-19 (a sleeping laptop stayed online for ever; one clie
   runs it under `deploy/web.py` (Python standard library), host network, world and bake in the `/data` volume. The
   server's code does not change [0130].
 - The page on port 7780 shows the last 5000 lines of output, the 5 s stats line apart as a status, and hands out
-  `/data/client/TechnoApe.zip`: the client, `data/` and a `Join Tower.bat` that connects to the server's Tailscale
-  address. The log is in memory: a restart empties the page (`docker logs` has the same lines) [0130]. The page is
+  `/data/client/TechnoApe.zip`: the client, `data/` and `version.txt` [0130, 0297]. The log is in memory: a restart empties the page (`docker logs` has the same lines) [0130]. The page is
   `http://100.124.84.125:7780` (CLAUDE.md).
 - `bash tools/deploy.sh [all|server|client]` does it; `all` keeps client and server on one commit. `python -I
   deploy/web_test.py` checks the page [0130].
 - The friends' client is its own build (`target/friends`, `play` profile): `-C target-cpu=x86-64-v3` (any CPU with
   AVX2, 2013 on) and `-C target-feature=+crt-static`, so nothing is installed first. `build/TechnoApe.exe` stays
   this PC's own [0130; checked in `tools/deploy.sh`].
-- The client updates itself in its launcher: `Join Tower.bat` compares the page's `version.txt` with its own and,
-  when they differ, takes the zip and unpacks it over its folder (Windows' own curl and tar) before it joins. The
-  game has no other way to join a server than the launcher's `connect=` yet [0130].
+- The client updates itself: see "The game is its own launcher" [0297].
 - The container carries Unraid's WebUI label, so its menu opens the page [0130].
 - A clean stop: the wrapper writes `stop` on the server's stdin on `docker stop` (30 s allowed); no signal crate
   [0130].
@@ -408,7 +426,24 @@ From the audit of 2026-11-19 (a sleeping laptop stayed online for ever; one clie
 - A server older or newer than the client: nothing refuses a client older than the server beyond the registry hash
   check; the launcher's update is the only guard [0130].
 
+### The game is its own launcher [0297, 2026-11-29]
+The developer's call: no `Join Tower.bat`; the game updates itself before play. A double-clicked `TechnoApe.exe`
+whose folder holds `version.txt` (the friends' zip) asks the page's `/version.txt` at its start (2 s at most); when
+it differs, the title opens under its loading bar ("Updating TechnoApe"), the zip is downloaded and unpacked by
+Windows' own `tar` into `update.new/`, each file moved over the folder (the running exe renamed to
+`TechnoApe.old.exe` first, removed at the next start, and the old `Join Tower.bat` deleted), and the new exe is
+started; no button answers meanwhile. A build without `version.txt` (the repository's) never updates. The title's
+Multiplayer row joins the server (`menu::TOWER`) and says whether it is up, its players and whether its build is
+this one. `crates/client/src/update.rs`.
+Alternatives rejected: a separate launcher window (a second binary and UI for one bar and a button).
+Replaces: 0130's launcher (`Join Tower.bat`).
+Open: a file the new build dropped stays in the folder; the Tower's address is in the client (`menu::TOWER`), not
+`tools/deploy.sh`'s HOST.
+
 ## No longer holds
+
+- `Join Tower.bat` [0130]: the friends' launcher compared `version.txt`, took the zip with curl and tar and joined
+  with `connect=`; replaced by the game updating itself [0297].
 
 - 0005's "CI builds the client and the server image; the server publishes a version manifest; the client checks it
   at start": replaced by 0130 (the box builds from committed source; a page `version.txt`; the launcher updates).

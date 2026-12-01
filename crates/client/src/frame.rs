@@ -173,12 +173,16 @@ impl App {
             // the player: mouse turns the look, keys make the input, the shared physics moves the box here in
             // the same fixed steps as on the server, whose position wins when the two drift apart
             let (mx, my) = std::mem::take(&mut self.mouse);
-            // C held zooms 3x, eased over about 0.1 s; the mouse turns as much slower
-            let want = if self.zoomed { ZOOM } else { 1.0 };
+            // C held zooms 3x, eased over about 0.1 s, the telescope as far as it is set (put away, it is let go);
+            // the mouse turns as much slower
+            // (and when a menu opens: the button's release goes to the menu, bugs' review)
+            self.looking &= self.telescope_in_hand() && self.menu.is_none();
+            let want = if self.looking { self.glass } else if self.zoomed { ZOOM } else { 1.0 };
             self.zoom += (want - self.zoom) * (1.0 - (-dt / 0.04).exp());
-            // zoomed, the mouse turns as much slower, times the settings' own factor for it
-            let zs = 1.0 + (self.settings.get(S::ZoomSens) - 1.0) * (self.zoom - 1.0) / (ZOOM - 1.0);
-            let sens = 0.0025 * self.settings.get(S::Sensitivity) * zs / self.zoom;
+            // zoomed, the mouse turns as much slower, times the settings' own factor for it (C's at the most)
+            let zs = 1.0 + (self.settings.get(S::ZoomSens) - 1.0) * ((self.zoom - 1.0) / (ZOOM - 1.0)).min(1.0);
+            // (and the telescope's zoom: the view pans around the point at its speed)
+            let sens = 0.0025 * self.settings.get(S::Sensitivity) * zs / (self.zoom * self.scope.map_or(1.0, |s| s.zoom));
             let my = if self.settings.on(S::InvertY) { -my } else { my };
             // the look is the player's own and turns in the steps, so no frame change makes it mean another way
             self.turn -= mx * sens;
@@ -201,14 +205,18 @@ impl App {
                 jump: auto || self.settings.held(&self.keys, Act::Jump) || (self.settings.on(S::AutoJump) && !self.flying && phys::ledge_ahead(&self.world, &self.me)),
                 pitch: self.pitch as f32,
                 fly: if self.flying { self.fly_speed as f32 } else { 0.0 },
-                // (walking, only the water reads it: it swims down, ADR 0118)
-                down: self.settings.held(&self.keys, Act::Down),
+                // (walking, a crouch on land, ADR 0307; in the water it swims down, ADR 0118)
+                // (`crouch=1` holds it the whole run, to film the crouch off-screen)
+                down: self.settings.held(&self.keys, Act::Down) || a.get("crouch", 0) == 1,
                 t: self.world.time,
                 // held; each step's prediction refuses it below the floor as the server will (ADR 0118)
                 // (a press in flight is let go, not kept for the landing)
                 sprint: crate::play::sprinting(self.settings.at(S::SprintMode) == 1, self.settings.held(&self.keys, Act::Sprint), &mut self.sprint_latch, !self.flying && (auto || k(Act::Forward) > k(Act::Back))) && !self.flying,
                 ..Default::default()
             };
+            // a crouch lowers the eye, eased over about a tenth of a second
+            let low = if inp.down && !self.flying && self.me.on_ground { phys::CROUCH_EYE } else { 0.0 };
+            self.crouch_eye += (low - self.crouch_eye) * (dt * 12.0).min(1.0);
             // a sprint widens the view while the last step sprinted (not a refused or blocked one)
             self.sprint_fov = crate::play::sprint_fov(self.sprint_fov, self.sprinted && !self.flying, dt);
             // nothing moves before the server says where this player starts
@@ -330,6 +338,9 @@ impl App {
         // the eye: where the player aims, senses, casts its shadow and holds its lamp; `p` from here is the camera,
         // in third person off the head (ADR 0208)
         let eye = p;
+        if self.run == "play" {
+            self.scope_frame(&eye);
+        }
         let p = if self.home() == Menu::Title { self.title_view(t) } else { self.camera(&eye) };
         let p = if self.run == "play" && self.loaded_at.is_some() && self.home() != Menu::Title { self.felt_camera(&eye, p, dt) } else { p };
         let vel = if dt > 0.0 && self.loaded_at.is_some() { (eye.pos - self.last_pos) / dt } else { DVec3::ZERO };
@@ -490,12 +501,19 @@ impl App {
                     let s = s.map(|(a, b)| (DVec3::from_array(a), DVec3::from_array(b)));
                     let was = self.seat.is_some();
                     (self.seat, self.seat_told) = (s, s);
-                    // just lain down on a bed: the look turned along it, head to feet, and up at the sky
+                    // just lain down on a bed: the look turned along it, head to feet, and up at the sky, and the sleep
+                    // panel open (only once the server has laid the ape down; it closes when the ape gets up)
                     if let (false, Some(d), Some((at, _))) = (was, self.lies(), s) {
                         let up = phys::up(&self.world, at);
                         let f = phys::tangent(self.me.fwd, up, self.me.fwd);
                         self.turn += f.cross(d).dot(up).atan2(f.dot(d));
                         self.pitch = 0.9;
+                        if self.menu.is_none() {
+                            self.set_menu(Some(Menu::Sleep));
+                        }
+                    }
+                    if s.is_none() && self.menu == Some(Menu::Sleep) {
+                        self.set_menu(None);
                     }
                 }
                 Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),
@@ -533,8 +551,11 @@ impl App {
                         if let engine::events::Event::Impact { at, .. } = e {
                             let far = self.world.block_centre(*at).distance(self.me.pos);
                             self.fx.start_for("impact", &fx::At::cell(&self.world, *at, 0), 0.6);
-                            self.audio.play("eruption", None, (1.6 - far / 1500.0).clamp(0.2, 1.5) as f32, 0.7, false);
-                            self.audio.play("thunder", None, (1.4 - far / 1500.0).clamp(0.2, 1.3) as f32, 0.8, false);
+                            // (told within ERUPT_SEEN since bugs/2026-11-29_15-27-54; heard, as an eruption, within ERUPT_HEARD)
+                            if far <= engine::events::ERUPT_HEARD {
+                                self.audio.play("eruption", None, (1.6 - far / 1500.0).clamp(0.2, 1.5) as f32, 0.7, false);
+                                self.audio.play("thunder", None, (1.4 - far / 1500.0).clamp(0.2, 1.3) as f32, 0.8, false);
+                            }
                         }
                         if let engine::events::Event::Erupt { at } = e {
                             let far = self.world.block_centre(*at).distance(self.me.pos);
@@ -565,9 +586,10 @@ impl App {
                         }
                     }
                 }
-                Recv::Msg(ToClient::Vitals { health, hunger, thirst, breath, dead }) => {
+                Recv::Msg(ToClient::Vitals { health, hunger, breath, dead, core }) => {
                     self.breath = breath;
-                    self.vitals_in(health, hunger, thirst, dead)
+                    self.core_in(core);
+                    self.vitals_in(health, hunger, dead)
                 },
                 Recv::Msg(ToClient::Water(v)) => {
                     let mut ts = Vec::with_capacity(v.len());
@@ -600,11 +622,7 @@ impl App {
                 // rings higher the stronger the best band; the way to the strongest body ends the line and shows
                 // on the compass for `PROSPECT_WAY_S` (ADR 0242)
                 Recv::Msg(ToClient::Prospect(v, way)) => {
-                    let line = if v.is_empty() { "the rock rings empty".to_string() } else { v.iter().map(|(e, b)| format!("{e}: {}", engine::ore::BANDS.get(*b as usize).unwrap_or(&"?"))).collect::<Vec<_>>().join(", ") };
-                    let line = match way {
-                        Some(b) => format!("{line}  -> {}", b.text()),
-                        None => line,
-                    };
+                    let line = prospect_line(&v, way);
                     self.prospect_way = way.and_then(|b| b.deg()).map(|d| (d, self.start.elapsed().as_secs_f64() + crate::play::PROSPECT_WAY_S));
                     let pitch = v.first().map_or(0.85, |(_, b)| 1.0 + 0.12 * (*b as f32 + 1.0));
                     self.audio.play("knap", Some(self.struck_at), 1.0, pitch, false);
@@ -622,18 +640,23 @@ impl App {
                         self.chest = Some((at, slots));
                     }
                 }
+                // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
+                Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),
                 Recv::Msg(ToClient::Marks { death, home }) => self.marks = crate::nav::game_marks(&self.world, death, home),
-                Recv::Msg(ToClient::Journal(v)) => {
-                    for line in self.book.take(&v) {
-                        self.chat_line(line);
-                    }
-                }
+                // every entry is readable from the start (draft ADR journal-open): what the server says it knows changes nothing
+                Recv::Msg(ToClient::Journal(_)) => {}
                 // (the air over lava the near gas warmed, ADR 0257)
                 Recv::Msg(ToClient::WarmAir(v)) => self.world.warm_air = v.into_iter().collect(),
                 // furnaces' heat (ADR 0276): their light glows by it
                 Recv::Msg(ToClient::Heats(v)) => {
                     for (b, h) in v {
                         self.models.set_heat(b, h as f32);
+                    }
+                }
+                // furnaces holding a crucible (ADR 0325): drawn standing in the fire
+                Recv::Msg(ToClient::Pots(v)) => {
+                    for (b, on) in v {
+                        self.models.set_pot(b, on);
                     }
                 }
                 Recv::Msg(ToClient::Fires(v)) => {
@@ -645,6 +668,8 @@ impl App {
                         } else {
                             self.world.fires.remove(&b);
                         }
+                        // (a burning cell of fire that spreads keeps its block and glows as the fire does)
+                        crate::fx::glow(&mut self.world, b, on);
                     }
                 }
                 // snow, ice and rock in eighths (ADR 0189): the slabs are laid again once, not each frame
@@ -678,10 +703,34 @@ impl App {
                 }
                 Recv::Empty => break,
                 Recv::Closed => {
+                    if self.reconnect.is_some() {
+                        break;
+                    }
                     eprintln!("[technoape] the server closed the connection");
+                    // a remote server's (connect=) is tried again under "Connection lost"; singleplayer's ends the run
+                    // (a rejoined run the server closed again before it was let in keeps the tries already used,
+                    // `rejoin=`, so a port that answers and hangs up is not tried forever)
+                    if let Some(addr) = self.args.0.get("connect").filter(|_| self.run == "play") {
+                        let used = if self.spawned { 0 } else { self.args.get("rejoin", 0usize).min(crate::reconnect::WAITS.len()) };
+                        self.reconnect = Some((crate::reconnect::Reconnect::new(crate::menu::server_addr(addr), &crate::reconnect::WAITS[used..]), now));
+                        self.rejoin_used = used;
+                        self.set_menu(Some(Menu::Lost));
+                        break;
+                    }
                     self.finish();
                     return;
                 }
+            }
+        }
+        // the server answered a try: joined again as the same player, the way the title's Multiplayer joins
+        if let Some((r, at)) = &mut self.reconnect {
+            if r.tick((now - *at).as_secs_f64()) == crate::reconnect::Step::Rejoin {
+                let addr = r.addr.clone();
+                eprintln!("[technoape] {addr} answers again: joining");
+                // the same name the first join gave (`Hello`), and the tries used so far
+                let (name, used) = (self.args.s("name", "player"), self.rejoin_used + r.tries);
+                self.start_again(vec![format!("connect={addr}"), format!("name={name}"), format!("rejoin={used}")]);
+                return;
             }
         }
         if (now - self.last_move).as_secs_f64() >= 1.0 / TICK_HZ {
@@ -804,7 +853,7 @@ impl App {
             self.world.set_block(b, m);
             self.globe.touch(b);
             fx::changed(&mut self.fx, &self.world, b, was, m);
-            if self.fx.on && BLOCKS.solid(m) && !BLOCKS.solid(was) {
+            if self.fx.on && crate::play::grows(m) && !BLOCKS.solid(was) {
                 self.grow(b, m);
             } else {
                 self.streamer.touch_block(&self.world, b);
@@ -924,10 +973,8 @@ impl App {
             self.world.refresh_defs();
         }
         self.streamer.set_cutout(fancy);
-        // the Clutter setting (ADR 0082), or a run's clutter=off|few|normal|many
-        let level = self.args.0.get("clutter").and_then(|v| ["off", "few", "normal", "many"].iter().position(|n| n == v)).unwrap_or(self.settings.at(S::Clutter));
         let still = self.gpu.as_ref().unwrap().still.clone();
-        self.streamer.set_clutter(&still, self.world.time, self.world.sky.year, [[0.0, 0.25, 1.0, 4.0][level.min(3)], engine::clutter::VEGETATION[self.vegetation()]]);
+        self.streamer.set_clutter(&still, self.world.time, self.world.sky.year, engine::clutter::VEGETATION[self.vegetation()]);
         self.streamer.dispatch(&self.world, &mut reqs);
         let sel = ts0.elapsed().as_secs_f64();
         lap!("dispatch");
@@ -1103,6 +1150,30 @@ impl App {
             let x = ((h + 0.2) / 0.35).clamp(0.0, 1.0);
             (x * x * (3.0 - 2.0 * x) * (1.0 - sky_m.eclipse(wt, self.world.to_inertial(p.pos)))) as f32
         };
+        // first-hour hints (tips.rs): the first time each happens, once per player and install
+        if self.run == "play" && self.spawned && self.home() != Menu::Title && self.settings.on(S::Hints) && self.tip.is_none_or(|t| t.1.elapsed().as_secs_f32() > crate::tips::SHOW_S) {
+            let survival = !self.creative && !self.spectator;
+            let flint = engine::items::ITEMS.named("flint");
+            let level = crate::hud::core_level(self.core.0 as f32 / 10.0);
+            let now_true = [
+                self.inv.iter().flatten().any(|s| Some(s.item) == flint),
+                survival && level < 2,
+                survival && level > 2,
+                // (the sun under this horizon, not `day`, which an eclipse dims too)
+                self.world.up_at(p.pos).dot(sun_at.normalize()) < -0.1,
+                self.dead.is_some(),
+                self.menu == Some(Menu::Inventory),
+            ];
+            let seen = self.settings.get(S::HintsSeen) as u32;
+            if let Some(k) = crate::tips::first_new(seen, now_true) {
+                self.tip = Some((k, Instant::now()));
+                self.settings.set(S::HintsSeen, (seen | 1 << k) as f64);
+                // (as save_settings, which the gpu's borrow here keeps out)
+                if self.revert.is_none() {
+                    let _ = std::fs::write(&self.settings_file, self.settings.text());
+                }
+            }
+        }
         // the bodies with air (data/bodies.toml): the nearest one's sky
         let x = self.world.to_inertial(p.pos);
         let over_air = (0..self.world.bodies.len())
@@ -1244,7 +1315,11 @@ impl App {
             moon_col: [moon.x, moon.y, moon.z, self.world.moon as f32],
             sky: [sky_c.x, sky_c.y, sky_c.z, day * air],
             n_lamps: [0; 4],
-            opt: [self.gfx_bits(), (self.settings.get(S::Brightness) * 1000.0).round() as u32, w(), h()],
+            // (`bump=k` sets Texel relief's strength to k / 2, 0 off, over the setting)
+            opt: [match self.args.0.get("bump").and_then(|v| v.parse::<u32>().ok()) {
+                Some(k) => self.gfx_bits() & !0xf80 | if k > 0 { 128 | k.min(15) << 8 } else { 0 },
+                None => self.gfx_bits(),
+            }, (self.settings.get(S::Brightness) * 1000.0).round() as u32, w(), h()],
             stars: [
                 [to_stars.x_axis.x, to_stars.x_axis.y, to_stars.x_axis.z, air],
                 [to_stars.y_axis.x, to_stars.y_axis.y, to_stars.y_axis.z, sun_h],
@@ -1298,7 +1373,7 @@ impl App {
                 let a = k as f64 * 2.399963;
                 let r = 3.0 + (k % 8) as f64;
                 let d = (side * a.cos() + up.cross(side) * a.sin()) * r;
-                engine::net::Player { id: u32::MAX - k as u32, name: String::new(), pos: (p.pos - up * phys::EYE + d).to_array(), fwd: (-d).normalize().as_vec3().to_array(), pitch: 0.0, hand: 0 }
+                engine::net::Player { id: u32::MAX - k as u32, name: String::new(), pos: (p.pos - up * phys::EYE + d).to_array(), fwd: (-d).normalize().as_vec3().to_array(), pitch: 0.0, hand: 0, wear: [0; 4], off: 0 }
             });
             // (the others where their figures are drawn, eased between the rosters, ADR 0209)
             let at = Instant::now();
@@ -1319,8 +1394,9 @@ impl App {
         // the models (ADR 0047): the watcher's newest, then this frame's pieces (timed under "table")
         self.models.take(&gpu.queue, &gpu.mquads);
         // (a spectator has no hand: it holds and strikes nothing, ADR 0202)
-        let hand = (hand_shown(self.run == "play", self.hammer || self.bucket, self.f3, self.home(), self.menu) && !self.spectator && !self.third())
+        let hand = (hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && !self.spectator && !self.third() && self.scope.is_none() && !self.looking)
             .then(|| self.inv.get(self.slot).copied().flatten().map(|s| engine::items::ITEMS.name(s.item).to_string()));
+        let off_name = self.inv.get(engine::items::OFFHAND).copied().flatten().map(|s| engine::items::ITEMS.name(s.item).to_string());
         let swing = engine::hand::HAND.curve(self.start.elapsed().as_secs_f64() - self.dip.tween.start);
         let now = Instant::now();
         let herd: Vec<crate::models::Beast> = self
@@ -1363,6 +1439,7 @@ impl App {
         };
         let me = self.globe.id;
         let my_name = self.globe.others.iter().find(|o| o.id == me).map_or_else(|| self.args.s("name", "player"), |o| o.name.clone());
+        let mine = std::array::from_fn(|k| self.inv.get(engine::items::WEAR_AT + k).copied().flatten().map_or(0, |s| s.item));
         self.models.look = look(me, &my_name);
         let clock = self.start.elapsed().as_secs_f64();
         let item = |id: u16| (id != 0).then(|| engine::items::ITEMS.name(id).to_string());
@@ -1384,7 +1461,7 @@ impl App {
             // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
             let max = engine::vitals::MAX;
             let (hurt, since) = (engine::net::hurt_share(max - self.vitals.0.min(max), max), self.flash[0].0.elapsed().as_secs_f32());
-            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing, lean, item: held, hurt, since });
+            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing, lean, item: held, off: off_name.clone(), hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN });
         }
         // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
         let play = self.run == "play";
@@ -1417,16 +1494,27 @@ impl App {
                 swing: s.swing_at(now, clock),
                 lean,
                 item: item(o.hand),
+                off: item(o.off),
                 hurt: s.hurt,
                 since: s.hit.map_or(f32::MAX, |h| now.duration_since(h).as_secs_f32()),
+                crouch: if s.state & engine::net::Mover::CROUCH != 0 { crate::models::CROUCH_LEAN } else { 0.0 },
             });
+        }
+        // dressed (ADR 0300): this player in its own clothes slots, the others as the roster says
+        let look = self.models.look.clone();
+        self.models.look = self.models.dressed(&look, mine);
+        for f in figures.iter_mut() {
+            let wear = if f.id == me { Some(mine) } else { self.globe.others.iter().find(|o| o.id == f.id).map(|o| o.wear) };
+            if let Some(w) = wear {
+                f.look = self.models.dressed(&f.look, w);
+            }
         }
         self.models.figures = figures;
         let lain = lying(&mut self.corpses, &self.world, &mut self.fx, &self.models.corpse_mids, now);
         self.models.corpses = lain;
         // the tool in hand's wear, its head worn back (2026-11-28)
         self.models.held_wear = self.inv.get(self.slot).copied().flatten().and_then(crate::play::wear).map_or(0.0, |left| 1.0 - left);
-        self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| crate::models::Hand { item: n.as_deref(), swing }), &herd, &mut self.fx, &mut self.audio);
+        self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| crate::models::Hand { item: n.as_deref(), swing, mouth: crate::play::mouth(self.start.elapsed().as_secs_f64(), self.ate_at), off: off_name.as_deref() }), &herd, &mut self.fx, &mut self.audio);
         self.models.upload(&gpu.queue, &gpu.mpieces);
         // the lamps: gathered again when they change or every 10 frames, placed and gridded every frame
         let ec = self.world.lights_rev;
@@ -1442,10 +1530,8 @@ impl App {
         // and the block in hand's, when it gives light, while the hand is there (not on the title or the death
         // screen, nor with a tool of its own up), and the other players' (their roster's hands, ADR 0117); none
         // between the bodies, in the inertial frame: lamps belong to a body
-        let held = (hand_shown(self.run == "play", self.hammer || self.bucket, false, self.home(), self.menu) && cf < self.world.bodies.len())
-            .then(|| self.slot_block(self.slot))
-            .flatten()
-            .and_then(|m| crate::gpu::held_lamp(&self.world, BLOCKS.get(m), cf as u8, eye.pos, eye.fwd, eye.up));
+        let held = (hand_shown(self.run == "play", self.hammer, false, self.home(), self.menu) && cf < self.world.bodies.len())
+            .then(|| [self.slot, engine::items::OFFHAND].into_iter().find_map(|k| crate::gpu::held_lamp(&self.world, self.slot_block(k).and_then(|m| BLOCKS.get(m)), cf as u8, eye.pos, eye.fwd, eye.up))).flatten();
         let others_held = crate::gpu::others_lamps(&self.world, &self.globe.others, self.globe.id);
         let others: Vec<_> = others_held.iter().map(|o| o.1).collect();
         // a held lamp's rays pass through its holder's body (ADR 0119): its place in the proxies plus one
@@ -1489,7 +1575,7 @@ impl App {
                 b.rot[1],
                 b.rot[2],
                 [sun.x, sun.y, sun.z, eclipse],
-                [sun_light.x, sun_light.y, sun_light.z, [0.0, 12.0, 24.0][self.settings.at(S::Clouds).min(2)]],
+                [sun_light.x, sun_light.y, sun_light.z, [0.0, 12.0, 24.0, 32.0][self.settings.at(S::Clouds).min(3)]],
                 [sky_amb.x, sky_amb.y, sky_amb.z, flash],
                 g.cloud,
                 aurora_post(&self.world, field_scale(&self.args), day * air, if self.shot.is_some() { self.time0 } else { wt }),
@@ -1759,6 +1845,7 @@ impl App {
             if clouds_seen && clouds_half {
                 gi.clouds_half(&mut enc);
             }
+            gi.composite_pass(&mut enc);
             // the screen: direct and bounced light, then the water and the overlays over it; under a render scale
             // the scene's target, upscaled to the window before the overlays (ADR 0272)
             let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -2236,8 +2323,44 @@ pub(crate) fn aurora_seen(planes: &[Vec4; 6], ctr: Vec3, rot: [Vec3; 3], sun: Ve
     false
 }
 
+/// A prospecting strike's answer in plain words (bugs/2026-11-30_20-29-17: "coal: strong -> NW, level" was unclear):
+/// each ore by how near its body is (the band is a distance, `ore::band`), then the way to the nearest.
+pub(crate) fn prospect_line(v: &[(String, u8)], way: Option<engine::ore::Bearing>) -> String {
+    if v.is_empty() {
+        return "Prospecting: no ore within reach of this rock".to_string();
+    }
+    let near = ["far off", "a way off", "close", "very close"];
+    let ores: Vec<String> = v.iter().map(|(e, b)| format!("{e} {}", near.get(*b as usize).unwrap_or(&"?"))).collect();
+    let mut line = format!("Prospecting: {}", ores.join(", "));
+    if let Some(b) = way {
+        let words = |w: &str| match w {
+            "N" => "north", "NE" => "north-east", "E" => "east", "SE" => "south-east",
+            "S" => "south", "SW" => "south-west", "W" => "west", "NW" => "north-west",
+            "down" => "deeper down", "up" => "higher up", "level" => "at this depth",
+            "below" => "straight below", "above" => "straight above", w => w,
+        }
+        .to_string();
+        let t = b.text();
+        let mut parts = t.split(", ").map(words);
+        let dir = parts.next().unwrap_or_default();
+        let dir = if b.ways > 0 { format!("to the {dir}") } else { dir };
+        let rest: Vec<String> = parts.collect();
+        line += &format!(". Nearest, {}: {dir}{}", v[0].0, rest.iter().map(|r| format!(", {r}")).collect::<String>());
+    }
+    line
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_prospect_reads_in_plain_words() {
+        use engine::ore::Bearing;
+        let v = vec![("coal".to_string(), 2u8), ("copper".to_string(), 0)];
+        assert_eq!(super::prospect_line(&v, Some(Bearing { ways: 8, sector: 7, tilt: Some(0) })), "Prospecting: coal close, copper far off. Nearest, coal: to the north-west, at this depth");
+        assert_eq!(super::prospect_line(&v[..1], Some(Bearing { ways: 0, sector: 0, tilt: Some(-1) })), "Prospecting: coal close. Nearest, coal: straight below");
+        assert_eq!(super::prospect_line(&[], None), "Prospecting: no ore within reach of this rock");
+    }
+
     use super::*;
 
     /// The in-view test never hides an aurora that a dense sampling of the band finds on screen, over the
@@ -2412,12 +2535,31 @@ mod tests {
         assert!(dawn[0][0] > 2.0 * noon[0][0] && noon[0][0] > 0.0, "{dawn:?} {noon:?}");
         let high = fog_numbers(2, 0.9, 1.0, 1.0, 0.0, None).unwrap();
         assert!(high[1][0] > noon[1][0] && high[1][1] > noon[1][1] && noon[1][0] >= 4.0);
-        // fog_shadow hands the march a bit a step (shader.wgsl `fog_vis`, a u32)
+        // fog_shadow hands the march a byte a step (shader.wgsl `fog_vis`, 8 u32 a pixel)
         assert!(high[1][0] <= 32.0, "at most 32 steps");
         assert_eq!(fog_numbers(1, 0.9, 1.0, 2.0, 0.0, None).unwrap()[0][0], 2.0 * noon[0][0]);
         assert_eq!(fog_numbers(1, 0.9, 1.0, 1.0, 120.0, None).unwrap()[2][0], 120.0, "the mist lies on the ground");
         let every = |r| fog_numbers(2, 0.9, 1.0, 1.0, 0.0, r).unwrap()[2][1];
         assert_eq!((every(None), every(Some("all")), every(Some("2")), every(Some("9"))), (FOG_RAY_EVERY, 1.0, 2.0, 4.0), "the shadow rays' spacing");
+    }
+
+    /// A pile lying on the ground is aimed at (bugs/2026-11-30_19-15-13): the ray through its cell's foot finds it.
+    #[test]
+    fn a_pile_on_the_ground_is_aimed_at() {
+        let w = World::new(256, 32, 1);
+        let feet = w.bodies[0].centre + w.bodies[0].spawn_point();
+        let up = phys::up(&w, feet);
+        let b = w.block_at(feet + up * 0.1);
+        let c = w.block_centre(b);
+        let side = up.any_orthonormal_vector();
+        let eye = c + up * 1.2 + side * 1.5;
+        let fwd = ((c - up * 0.35) - eye).normalize();
+        let stick = engine::items::Stack::new(engine::items::ITEMS.named("stick").unwrap(), 2);
+        let mut piles = std::collections::HashMap::new();
+        assert_eq!(crate::play::pile_aimed(&w, &piles, eye, fwd), None);
+        piles.insert(b, vec![Some(stick)]);
+        assert_eq!(crate::play::pile_aimed(&w, &piles, eye, fwd), Some((b, stick)));
+        assert_eq!(crate::play::pile_aimed(&w, &piles, eye, -fwd), None, "looking away");
     }
 
     #[test]

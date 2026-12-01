@@ -241,6 +241,30 @@ spin = 0.6
 name = "fire"
 rows = ["flames", "embers", "smoke"]
 
+# a burning block of fire that spreads (bugs/2026-11-29_15-09-43, 15-09-54): the block stays, its flames lick up off
+# every face of it and over its top, as a thing on the block, not a block of its own; played on the cell itself
+[[effect]]
+name = "flames on a block"
+rate = 110
+start = "faces"
+speed = [0.0, 0.15]
+up = 0.5
+gravity = 0.0
+rise = 1.4
+drag = 1.5
+life = [0.35, 0.75]
+size = [0.12, 0.24]
+size_curve = [[0.0, 0.6], [0.25, 1.0], [1.0, 0.15]]
+look = "square"
+gradient = [[0.0, "lamp"], [0.2, "copper"], [0.75, "copper dark"], [1.0, "stone dark"]]
+glow = 1.5
+noise = { strength = 2.5, scale = 0.3, speed = 1.5 }
+spin = 2.0
+
+[[group]]
+name = "burning"
+rows = ["flames on a block", "embers", "smoke"]
+
 # a torch's flame (ADR 0117): the fire's flames small, on the torch's head; its glow flickers as a lamp over the
 # torch block's own steady light
 [[effect]]

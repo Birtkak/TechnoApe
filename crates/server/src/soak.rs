@@ -170,10 +170,7 @@ fn act(b: &mut Bot, s: &Server, me: usize) {
         // the bucket, mostly where it reaches water or air, some of it out of reach or into rock
         let feet = s.clients[me].phys.pos;
         let at = s.world.block_at(feet + b.rng.dir() * b.rng.range(0.0, 5.0));
-        // or a drink there (needs.md), held on, or let go
         match b.rng.f() {
-            f if f < 0.2 => b.link.send(ToServer::Drink(Some(at))),
-            f if f < 0.3 => b.link.send(ToServer::Drink(None)),
             // or a bite of whatever is in hand (ADR 0210): the ledger counts what is eaten
             f if f < 0.35 => b.link.send(ToServer::Eat),
             // or a hit on an animal, real or made up (ADR 0211): the ledger counts the meat
@@ -277,7 +274,7 @@ fn check(s: &Server) -> Result<(), String> {
         }
         // no need outside 0..20 (needs.md)
         let max = engine::vitals::MAX as f64;
-        if !((0.0..=max).contains(&c.vitals.hunger) && (0.0..=max).contains(&c.vitals.thirst) && (0.0..=max).contains(&c.breath.left)) {
+        if !((0.0..=max).contains(&c.vitals.hunger) && (0.0..=max).contains(&c.breath.left)) {
             return Err(format!("player {id}'s needs out of range: {:?} breath {}", c.vitals, c.breath.left));
         }
         // a spectator flies through rock (ADR 0202); the core holds it (`phys::GHOST_FLOOR`, above)

@@ -53,9 +53,33 @@ const A0: f32 = 1.5e5;
 /// How far past its half width a bed's bank cuts the ground, metres, at a slope of 1.
 pub const BANK: f32 = 6.0;
 
-/// Half the width of a river that drains `area` m^2: 1 m (a 2 m stream) to 6 m.
+/// Half the width of a river that drains `area` m^2 on a map before wide rivers (version 17 and older): 1 m (a 2 m
+/// stream) to 6 m.
 pub fn half_width(area: f32) -> f32 {
     (area / A0).powf(0.4).clamp(1.0, 6.0)
+}
+
+/// The first Terra map whose rivers widen with what they drain (ADR 0295, the developer 2026-11-29: "springs with 1
+/// block rivers ... some bigger rivers"): a spring 1 block, a river of 1 km^2 about 6 m across, the largest of the
+/// 8 km planet (10 to 17 km^2) 20 to 30 m. The bodies' own versions (Luna, Mars, the icy ones) are 100 and over.
+pub const WIDE: u32 = 18;
+
+/// Half the width of a river that drains `area` m^2 on a map of `version`.
+pub fn half_width_at(area: f32, version: u32) -> f32 {
+    if (WIDE..100).contains(&version) {
+        (area / A0).powf(0.56).clamp(1.0, 20.0)
+    } else {
+        half_width(area)
+    }
+}
+
+/// The depth of a river on a map of `version`: a wide river is not as deep for its width as a stream.
+pub fn depth_at(area: f32, version: u32) -> f32 {
+    if (WIDE..100).contains(&version) {
+        0.6 + 0.2 * half_width_at(area, version)
+    } else {
+        depth(area)
+    }
 }
 /// Its depth under the banks: 1 to 3 m.
 pub fn depth(area: f32) -> f32 {
@@ -215,13 +239,13 @@ impl Lines {
             .iter()
             .enumerate()
             .map(|(k, v)| {
-                let (d0, w0) = (depth(v.area), half_width(v.area));
+                let (d0, w0) = (depth_at(v.area, map.version), half_width_at(v.area, map.version));
                 let (bank, area, next) = match node.get(&v.to) {
                     // (a receiver later in the list would be a cycle: end the line there)
                     Some(&j) if j < k => (s[j], map.rivers[j].area, j as u32),
                     _ => (s[k].min(surf(v.to)), v.area, NONE),
                 };
-                let (d1, w1) = (depth(area), half_width(area));
+                let (d1, w1) = (depth_at(area, map.version), half_width_at(area, map.version));
                 let lake = level.contains_key(&v.cell);
                 Seg { a: centre(v.cell), b: centre(v.to), bed: [s[k] - d0, bank - d1], depth: [d0, d1], hw: [w0, w1], next, wl: [0.0; 2], fill: [0.0; 2], q: [0.0; 2], reach: NONE, lake }
             })
@@ -1104,5 +1128,92 @@ mod tests {
         let dir = std::path::Path::new("../../saves/bakes");
         std::fs::create_dir_all(dir).unwrap();
         std::fs::write(dir.join(crate::bake::file(1337, 6144).file_name().unwrap()), map.to_bytes()).unwrap();
+    }
+
+    /// Wide rivers (ADR 0295): a spring as narrow as ever, the largest rivers of the 8 km planet (10 to 17 km^2
+    /// drained) 20 to 30 m across; the maps before them as they were.
+    #[test]
+    fn rivers_widen_with_what_they_drain_from_version_18() {
+        assert_eq!(half_width_at(A0, WIDE), 1.0, "a spring");
+        assert!((5.0..7.0).contains(&(2.0 * half_width_at(1e6, WIDE))), "1 km2: {}", 2.0 * half_width_at(1e6, WIDE));
+        for (a, lo, hi) in [(1e7, 18.0, 26.0), (1.7e7, 26.0, 34.0)] {
+            let w = 2.0 * half_width_at(a, WIDE);
+            assert!((lo..hi).contains(&w), "{a} m2: {w} m across");
+        }
+        assert!(depth_at(1.7e7, WIDE) < 4.0 && depth_at(A0, WIDE) >= 0.75, "{}", depth_at(1.7e7, WIDE));
+        for v in [17, 1, crate::bake::luna::VERSION, crate::bake::mars::VERSION] {
+            assert_eq!((half_width_at(1.7e7, v), depth_at(1.7e7, v)), (half_width(1.7e7), depth(1.7e7)), "version {v}");
+        }
+    }
+
+    /// The rivers of a world as the game makes them (the developer, 2026-11-29: "all our rivers are just 1 block
+    /// wide"): how wide, how many reach the sea and how big the largest are. `cargo test --release -p engine --lib --
+    /// --ignored --nocapture river_census`
+    #[test]
+    #[ignore]
+    fn river_census() {
+        let map = crate::bake::get(777, 12288);
+        let segs = &map.lines.segs;
+        let wet: Vec<&Seg> = segs.iter().filter(|g| !g.lake).collect();
+        let mut buckets = [0usize; 7];
+        for g in &wet {
+            buckets[[1.0, 2.0, 4.0, 8.0, 12.0, 16.0].iter().filter(|&&b| g.hw[0] >= b).count()] += 1;
+        }
+        println!("segments {} (lakes {}), by half width (<1, 1, 2, 4, 8, 12, 16+ m): {buckets:?}", segs.len(), segs.len() - wet.len());
+        println!("filled (fill > 0.3 m): {}", wet.iter().filter(|g| g.fill[0] > 0.3).count());
+        let mouths: Vec<&Seg> = wet.iter().copied().filter(|g| g.next == NONE).collect();
+        let mut areas: Vec<f32> = map.rivers.iter().filter(|r| !map.rivers.iter().any(|o| o.cell == r.to)).map(|r| r.area).collect();
+        areas.sort_by(|a, b| b.total_cmp(a));
+        println!("mouths {} ; river reaches {} ; largest drained areas km2: {:?}", mouths.len(), map.rivers.len(), areas.iter().take(10).map(|a| (a / 1e6 * 10.0).round() / 10.0).collect::<Vec<_>>());
+        let mut q: Vec<f32> = mouths.iter().map(|g| g.q[1]).collect();
+        q.sort_by(|a, b| b.total_cmp(a));
+        println!("largest mouth flows m3/s: {:?}", q.iter().take(10).map(|x| x.round()).collect::<Vec<_>>());
+        let mut hw: Vec<(f32, f32)> = mouths.iter().map(|g| (g.hw[1], g.fill[1])).collect();
+        hw.sort_by(|a, b| b.0.total_cmp(&a.0));
+        println!("widest mouths (half width, fill): {:?}", hw.iter().take(10).collect::<Vec<_>>());
+        // where to stand to see the widest: 6 segments up from its mouth, looking down it
+        if let Some(k) = (0..segs.len()).filter(|&k| !segs[k].lake && segs[k].next == NONE).max_by(|&a, &c| segs[a].hw[1].total_cmp(&segs[c].hw[1])) {
+            let back = (0..segs.len()).filter(|&j| !segs[j].lake && (segs[j].b - segs[k].a).length() < 1.0).max_by(|&a, &c| segs[a].hw[0].total_cmp(&segs[c].hw[0])).unwrap_or(k);
+            let up = segs[back].a.normalize();
+            let r = if up.y.abs() > 0.9 { DVec3::Z } else { DVec3::Y };
+            let ahead = (r - up * r.dot(up)).normalize();
+            let to = segs[k].b - segs[back].a;
+            println!("widest spot: at={:.6},{:.6},{:.6} yaw={:.1}", up.x, up.y, up.z, to.dot(up.cross(ahead)).atan2(to.dot(ahead)).to_degrees());
+        }
+        // the basins: each river cell's mouth; the ten largest in their own colours (CENSUS_PNG: the six faces side by side)
+        let at: HashMap<u32, usize> = map.rivers.iter().enumerate().map(|(k, r)| (r.cell, k)).collect();
+        let mouth = |mut k: usize| {
+            while let Some(&j) = at.get(&map.rivers[k].to) {
+                k = j;
+            }
+            map.rivers[k].cell
+        };
+        let mut by: Vec<(u32, f32)> = map.rivers.iter().filter(|r| !at.contains_key(&r.to)).map(|r| (r.cell, r.area)).collect();
+        by.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let land = map.h.iter().filter(|&&v| v > 0.0).count() as f64;
+        println!("basins over 5 km2: {} ; land cells {land} ; largest basin {:.1} % of the land", by.iter().filter(|b| b.1 > 5e6).count(), by[0].1 as f64 / (land * (map.n as f64 * 6.0 / map.m as f64).powi(2) / 36.0) * 100.0);
+        if let Ok(path) = std::env::var("CENSUS_PNG") {
+            let m = map.m as usize;
+            let k = 2;
+            let (w, h) = (3 * m / k, 2 * m / k);
+            let mut img = crate::bake::pictures::Img { w, h, px: vec![[0; 3]; w * h] };
+            for f in 0..6 {
+                for j in (0..m).step_by(k) {
+                    for i in (0..m).step_by(k) {
+                        let v = map.h[(f * m + j) * m + i];
+                        let c = if v <= 0.0 { [30, 50, 90] } else { let t = (v / 200.0).clamp(0.0, 1.0); [(110.0 + 100.0 * t) as u8, (120.0 + 60.0 * t) as u8, (90.0 + 100.0 * t) as u8] };
+                        img.put(((f % 3) * m + i) as i64 / k as i64, ((f / 3) * m + j) as i64 / k as i64, c);
+                    }
+                }
+            }
+            const TEN: [[u8; 3]; 10] = [[255, 60, 60], [255, 160, 0], [255, 255, 0], [0, 255, 0], [0, 255, 255], [255, 0, 255], [255, 255, 255], [160, 100, 255], [255, 120, 180], [0, 140, 255]];
+            for (q, r) in map.rivers.iter().enumerate() {
+                let b = mouth(q);
+                let c = by.iter().take(10).position(|x| x.0 == b).map_or([20, 40, 200], |p| TEN[p]);
+                let (f, i, j) = ((r.cell as usize) / (m * m), (r.cell as usize) % m, (r.cell as usize / m) % m);
+                img.put(((f % 3) * m + i) as i64 / k as i64, ((f / 3) * m + j) as i64 / k as i64, c);
+            }
+            img.save(&path).unwrap();
+        }
     }
 }

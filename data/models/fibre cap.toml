@@ -1,0 +1,24 @@
+# A draft fibre cap (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a cap with a brim of woven fibre); made by tools/paint_clutter.py.
+colours = ["reed"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 0.0, 11.0]
+size = [16, 1, 11]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [10.0, 1.0, 12.0]
+size = [12, 5, 9]
+uv = [0, 12]
+
+[[part.boxes]]
+at = [12.0, 6.0, 13.5]
+size = [8, 1, 6]
+uv = [0, 26]

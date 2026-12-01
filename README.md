@@ -52,39 +52,35 @@ The full plan, with dates and the decision behind each step, is in
 | **Volcanoes** | Cones on the plates' arcs, some alive: a chamber held hot, a lava lake, a bare upper cone · eruptions when a chamber bursts its plug, pouring lava that runs down the cone and freezes to basalt |
 | **Fluids and heat** | Ground water with springs and flooded caves · snow and ice in eighths of a block · water, lava and oil as one counted system, lying in layers by density · lava and water react to basalt and steam · ponds freeze from the top, ice melts, water boils by the air's pressure · one rule of heat for all of it · the temperature you feel, from the weather, the depth and the lava in sight |
 | **The sky** | Day and night, eclipses, Luna's phases · a magnetic field per body, seen as the aurora · a seamless flight from the ground to orbit and over to Luna |
-| **Survival** | Digging along a rock's own cracks · rubble, piles and undercut roofs that fall · meteorite impacts and lava bombs as falling bodies · inventory, flint tools, crafting grid and workbench · the campfire and the crucible: copper, tin and bronze · a recipe window as JEI's |
-| **Needs and the journal** | Thirst, breath, hunger and eating, what death costs · a journal book that fills in as the ape learns by doing |
+| **Survival** | Digging along a rock's own cracks · rubble, piles and undercut roofs that fall · meteorite impacts and lava bombs as falling bodies · inventory, flint tools, crafting grid and workbench · fire lit with a bow drill, and fire that spreads · the crucible and the bloomery: copper, tin, bronze and iron · simple farming, fish, a bed and a chest · a recipe window as JEI's |
+| **Needs and the journal** | Hunger and eating, breath, body temperature and clothes against the cold, what death costs · a journal book that explains the game, readable from the start |
 | **Multiplayer** | Authoritative dedicated server · client prediction · scripted bots · recordings that replay to the same state · saves of what changed |
 | **Tools** | The Studio for textures, models, effects, sounds and maps · a gate of tests, a 50-bot soak, a speed guard and fixed viewpoints |
 
 ### In work
 
-- [ ] **Mars** as a third body: its map is baked (highlands, giant volcanoes, a canyon, dry rivers, ice caps); next it joins the world
-- [ ] **The living ground:** gases near the ground and fire that spreads · heat that walls keep in or let out, so a base wants insulation
-- [ ] **Speed:** winning back the frame time the deep world and the fluids cost
+- [ ] **A bug round** from play-testing, and one calendar for the world: a 25-minute day and a 36-day year
+- [ ] **A world that reacts:** real waterfalls on rivers, a sea that rises with its water, burning that makes smog and warms the planet
+- [ ] **The first machines and the shaft:** a line that turns ore into ingots with no ape touching it
 
 ### To do
 
-- [ ] **Mining in depth:** blasting, chiselled blocks, bonds that break under load, felled trees
-- [ ] **Blueprints:** capture a build, name it, paste it, pay its materials from storage
-- [ ] **Crafting and the first machines**, then the three networks: shafts, pipes and wires
-- [ ] **The climb to orbit by your own means:** the jetpack, rockets, real orbits
-- [ ] **Core mining:** draining a planet's liquid core weakens its magnetic field, and the planet pays for it
-- [ ] **More bodies:** a gas giant you can dive into, icy moons, other stars
+- [ ] **Finding ore:** the pan, the prospecting pickaxe, a core drill and a survey you can turn in 3D
+- [ ] **The Electric age:** generators, wires and machines in lines
+- [ ] **The climb to orbit by your own means:** the jetpack, rockets, real orbits, then Luna
+- [ ] **Speed:** winning back the frame time the deep world and the fluids cost
+- [ ] **Mars** as a third body: its map is baked; next it joins the world
+- [ ] **Later:** blasting, blueprints, more bodies
 
 ### The ages
 
-The game is played through ages, each ending in a megaproject the player designs:
+The game is played through three ages. First orbit is meant to come roughly 10 to 15 hours in.
 
-| Age | The megaproject |
-|:----|:----------------|
-| **Steam** | One shaft drives a line that turns raw ore into ingots for a full day, untouched |
-| **LV** | A steady power grid held through a day and a night |
-| **MV** | A railway once around the planet |
-| **HV** | A power ring that runs three days without burning fuel |
-| **EV** | A satellite in a stable orbit, and the first visit to Luna |
-| **IV** | A moon base that keeps an ape alive with nothing delivered |
-| **Exotic** | The Ark: a ship that sustains itself and leaves for the next planet |
+| Age | From | To |
+|:----|:-----|:---|
+| **Steam** | Bare hands, flint, fire, copper and bronze | Shafts and cogs, machines that work alone, iron, the first generator |
+| **Electric** | Wires, generators, machines in lines | A factory that processes ore, the instruments and drills, the rocket |
+| **Space** | First orbit | The satellite, Luna visited, then lived on |
 
 ## Build and run
 
@@ -95,7 +91,7 @@ cargo build --profile play
 target/play/technoape.exe
 ```
 
-The title menu opens; Singleplayer makes a new universe (the first bake of a new 8 km planet takes about three minutes, once per seed).
+The title menu opens; Singleplayer makes a new universe (the first bake of a new planet takes one to three minutes by its size, once per seed).
 Keys, chat commands and the arguments that run the game off-screen are in `docs/playing.md`.
 
 `cargo test` runs the logic tests. `bash tools/check.sh fast` is the gate the project holds itself to: tests,

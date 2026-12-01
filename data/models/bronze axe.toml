@@ -10,7 +10,7 @@ voxels = "."
 
 [[part.boxes]]
 at = [15.0, 0.0, 15.0]
-size = [2, 26, 2]
+size = [2, 25, 2]
 uv = [0, 0]
 
 [[part.boxes]]
