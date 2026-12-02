@@ -19,6 +19,8 @@ mod heights;
 pub use heights::{CEILING_RAISED, FAR_COVER, FLAT_CANOPY};
 mod ceiling;
 pub use ceiling::Ceiling;
+mod cells;
+pub use cells::{Cell, Plane};
 mod solid;
 pub use solid::*;
 mod frames;
@@ -480,6 +482,12 @@ pub struct Body {
     /// Impacts too wide for blocks (ADR 0351): the ground lowered in a bowl and raised in a rim round each
     /// (`Body::add_scar`), in every height made after; and whether each is dry (`Body::scar_dry`).
     scars: std::sync::RwLock<Vec<(Scar, bool)>>,
+    /// The cells that flew off it when it broke (`Body::remove`): air at every depth inside each.
+    removed: std::sync::RwLock<Vec<Cell>>,
+    /// How many: the cells' fast path (a body with scars alone asks no cell).
+    removed_n: std::sync::atomic::AtomicUsize,
+    /// A fragment's land: its parent's inside a cell, moved (`Body::with_cell`); None for every other body.
+    piece: Option<Box<cells::Piece>>,
     /// A baked planet's map and the noise over it (ADR 0043); None: the noise land of ADR 0021.
     baked: Option<Box<Baked>>,
 }
@@ -949,6 +957,9 @@ mod tests;
 
 #[cfg(test)]
 mod water_tests;
+
+#[cfg(test)]
+mod break_tests;
 
 #[cfg(test)]
 mod frame_tests {

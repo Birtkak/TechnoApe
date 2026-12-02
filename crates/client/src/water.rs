@@ -278,10 +278,13 @@ impl WaterMesh {
 /// The wind seas as the server last told them, a body's in its own six layers (ADR 0255, `ToClient::Waves`): a texel a cell, a face a layer, for the
 /// GPU's `waves_tex` (`gpu::WAVES_TEX` a side): Hs in 4 cm and the peak period in 0.1 s as sent, and the direction's
 /// cosine and sine along the face's +i and +j as 0.5 + 0.5 x, so the sampler's blend between cells turns it smoothly.
-/// A body's six layers (body x 6 + face). Indexed by body; a body never sent any has m 0.
+/// Every body's sea is kept; the nearest hold a block of six layers on the GPU (`place`, ADR 0359: block x 6 + face).
+/// Indexed by body; a body never sent any has m 0.
 #[derive(Default)]
 pub struct Sea {
     pub bodies: Vec<SeaBody>,
+    /// Each body's layer block (`place`), `gpu::NO_SLOT` none.
+    block: Vec<u16>,
 }
 
 #[derive(Default)]
@@ -293,9 +296,6 @@ pub struct SeaBody {
 
 impl Sea {
     pub fn take(&mut self, body: usize, m: usize, cells: &[(u32, [u8; 3])]) {
-        if body >= crate::gpu::WAVES_BODIES {
-            return;
-        }
         if self.bodies.len() <= body {
             self.bodies.resize_with(body + 1, SeaBody::default);
         }
@@ -318,20 +318,47 @@ impl Sea {
         self.bodies.get(body).map_or(0, |s| s.m)
     }
 
+    /// The layer blocks this frame (ADR 0359): `n` of them to the nearest bodies with a sea (`dist` by body), each
+    /// kept while its body stays among them (`gpu::keep_nearest`); a body that takes one is uploaded again.
+    pub fn place(&mut self, dist: &[f64], n: usize) {
+        let d: Vec<f64> = dist.iter().enumerate().map(|(b, &d)| if self.m(b) > 0 && self.m(b) <= crate::gpu::WAVES_TEX as usize { d } else { f64::INFINITY }).collect();
+        let now = crate::gpu::keep_nearest(&self.block, &d, n);
+        for (b, &k) in now.iter().enumerate() {
+            if k != crate::gpu::NO_SLOT && self.block.get(b) != Some(&k) {
+                self.bodies[b].dirty = true;
+            }
+        }
+        self.block = now;
+    }
+
+    /// Body `body`'s first layer in `waves_tex`, None without a block.
+    pub fn layer(&self, body: usize) -> Option<u32> {
+        self.block.get(body).filter(|&&k| k != crate::gpu::NO_SLOT).map(|&k| 6 * k as u32)
+    }
+
+    /// The seas to write again (body, first layer): those holding a block whose cells changed or that took it.
+    pub fn due(&mut self) -> Vec<(usize, u32)> {
+        let mut out = Vec::new();
+        for b in 0..self.bodies.len() {
+            let m = self.bodies[b].m;
+            if let Some(l) = self.layer(b).filter(|_| self.bodies[b].dirty && m > 0 && m <= crate::gpu::WAVES_TEX as usize) {
+                self.bodies[b].dirty = false;
+                out.push((b, l));
+            }
+        }
+        out
+    }
+
     /// The texture's layers written again where they changed.
     pub fn upload(&mut self, queue: &wgpu::Queue, tex: &wgpu::Texture) {
-        for (body, s) in self.bodies.iter_mut().enumerate() {
-            let m = s.m as u32;
-            if !s.dirty || m == 0 || m > crate::gpu::WAVES_TEX {
-                continue;
-            }
+        for (body, z) in self.due() {
+            let (m, s) = (self.bodies[body].m as u32, &self.bodies[body]);
             queue.write_texture(
-                wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: wgpu::Origin3d { x: 0, y: 0, z: 6 * body as u32 }, aspect: wgpu::TextureAspect::All },
+                wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: wgpu::Origin3d { x: 0, y: 0, z }, aspect: wgpu::TextureAspect::All },
                 bytemuck::cast_slice(&s.texels),
                 wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(m * 4), rows_per_image: Some(m) },
                 wgpu::Extent3d { width: m, height: m, depth_or_array_layers: 6 },
             );
-            s.dirty = false;
         }
     }
 }
@@ -515,6 +542,40 @@ mod tests {
         let t = s.texels[2 * 16 + 3 * 4 + 1];
         assert!(t[..2] == [25, 31] && (127..=128).contains(&t[2]) && t[3] == 255, "a quarter turn: along +j: {t:?}");
         assert_eq!(s.texels[0], [0, 0, 128, 128], "a cell never sent is calm");
+    }
+
+    /// ADR 0359: the waves' layer blocks go to the bodies with a sea, the nearest first, each keeping its block while
+    /// it stays among them; a body's six layers are uploaded into its own block, again when it takes another.
+    #[test]
+    fn the_nearest_seas_hold_the_layer_blocks() {
+        let mut sea = Sea::default();
+        // bodies 0..50 have a sea, 50 none; body b at distance 100 - b, so 49 down to 8 are the 42 nearest seas
+        for b in 0..50 {
+            sea.take(b, 2, &[(0, [10, 20, 30])]);
+        }
+        let mut dist: Vec<f64> = (0..51).map(|b| 100.0 - b as f64).collect();
+        sea.place(&dist, 42);
+        let first: Vec<Option<u32>> = (0..51).map(|b| sea.layer(b)).collect();
+        assert!((0..8).chain([50]).all(|b| first[b].is_none()), "the far seas and the sea-less body hold none: {first:?}");
+        let mut held: Vec<u32> = (8..50).map(|b| first[b].expect("a near sea holds a block")).collect();
+        assert!(held.iter().all(|l| l % 6 == 0 && *l < 6 * 42), "{held:?}");
+        held.sort();
+        held.dedup();
+        assert_eq!(held.len(), 42, "each block once");
+        let mut due = sea.due();
+        due.sort();
+        assert_eq!(due, (8..50).map(|b| (b, first[b].unwrap())).collect::<Vec<_>>(), "each uploads into its own block");
+        assert!(sea.due().is_empty(), "once");
+        // body 8 goes far, body 0 comes near: 0 takes 8's block, the rest keep theirs, and only 0 uploads
+        (dist[8], dist[0]) = (1e9, 0.5);
+        sea.place(&dist, 42);
+        assert_eq!((sea.layer(0), sea.layer(8)), (first[8], None));
+        assert!((9..50).all(|b| sea.layer(b) == first[b]), "the blocks that stay do not move");
+        assert_eq!(sea.due(), vec![(0, first[8].unwrap())]);
+        // a new cell of a held sea uploads it again; one of a sea without a block waits for one
+        sea.take(20, 2, &[(1, [1, 2, 3])]);
+        sea.take(8, 2, &[(1, [1, 2, 3])]);
+        assert_eq!(sea.due(), vec![(20, first[20].unwrap())]);
     }
 
     /// Oil on water (liquids.md step 4): the column's top is the stack's, drawn in oil's own colour (bit 31 and its

@@ -73,9 +73,9 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
             }
             // the block's own cell look (its painting, as the world draws it) shrunk about the cell's middle, moved
             // in cells (bit 19, as a glide) to its corner and down onto the floor
-            let info = fx::block_bits(ITEMS.look(s.item)) | fx::body_bits(b.body) | fx::look_bits(fx::Look::Block as u32) | 1 << 19;
+            let info = fx::block_bits(ITEMS.look(s.item)) | fx::look_bits(fx::Look::Block as u32) | 1 << 19;
             let (a, code) = fx::cell_code(fx::gpu_cell(world, *b));
-            still.push(FxGpu { p: [side.0, side.1, (BLOCK_M / 2.0 - 0.5 + lift / (2.0 * at.half.x)).min(0.5 - BLOCK_M / 2.0)], size: BLOCK_M, info, angle: 0.0, a, b: code });
+            still.push(FxGpu { p: [side.0, side.1, (BLOCK_M / 2.0 - 0.5 + lift / (2.0 * at.half.x)).min(0.5 - BLOCK_M / 2.0)], size: BLOCK_M, info, angle: 0.0, a, b: code, body: fx::slot_word(b.body) });
             feet.push((off, BLOCK_M * std::f32::consts::FRAC_1_SQRT_2 * 2.0 * at.half.y.max(at.half.z)));
         }
         if !feet.is_empty() {
@@ -105,7 +105,7 @@ pub(crate) fn shade(at: &fx::At, off: (f32, f32), half: f32, open: bool) -> Opti
     let r = ((half * 1.15 * TEXELS).ceil() + 1.0) / TEXELS;
     let r = r.min(((hy - x.abs()).min(hz - y.abs()) * TEXELS).floor() / TEXELS);
     let p = at.p + at.axes[1] * x + at.axes[2] * y;
-    (open && r > 0.0).then(|| FxGpu { p: p.to_array(), size: r, info: fx::body_bits(at.body), angle: 0.0, a: fx::pack_dir(at.axes[1]), b: 0 })
+    (open && r > 0.0).then(|| FxGpu { p: p.to_array(), size: r, info: 0, angle: 0.0, a: fx::pack_dir(at.axes[1]), b: 0, body: fx::slot_word(at.body) })
 }
 
 /// Slabs of snow, ice or rock in eighths farther than this are not laid (the live snow's square is 33 columns).
@@ -127,9 +127,9 @@ pub(crate) fn slabs(world: &World, me: DVec3) -> Vec<FxGpu> {
         }
         let h = s.eighths as f32 / 8.0;
         let mid = s.top - h / 2.0 + if s.top > h { ICE_LIFT } else { 0.0 };
-        let info = fx::block_bits(s.block) | fx::body_bits(b.body) | fx::look_bits(fx::Look::Block as u32) | 1 << 19;
+        let info = fx::block_bits(s.block) | fx::look_bits(fx::Look::Block as u32) | 1 << 19;
         let (a, code) = fx::cell_code(fx::gpu_cell(world, b));
-        out.push(FxGpu { p: [0.0, 0.0, mid - 0.5], size: 1.0, info, angle: h, a, b: code });
+        out.push(FxGpu { p: [0.0, 0.0, mid - 0.5], size: 1.0, info, angle: h, a, b: code, body: fx::slot_word(b.body) });
     }
     out
 }

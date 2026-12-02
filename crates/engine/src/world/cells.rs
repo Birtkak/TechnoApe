@@ -1,0 +1,366 @@
+//! A body that breaks (step 4a of ADR 0340's 4b): the convex cells taken out of it, and a fragment, which is its
+//! parent's own ground inside one cell, moved rigidly. Both read one predicate (`Cell::inside`), so their faces meet
+//! exactly.
+use super::*;
+use glam::DAffine3;
+
+/// A half-space of a cell: the points q (from the body's centre, in its frame) with n.q <= d, n a unit normal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Plane {
+    pub n: DVec3,
+    pub d: f64,
+}
+
+/// A convex cell of a body that breaks: the points behind every plane. Its faces are roughened by one warp of the
+/// point before the planes are asked (`noise_amp` m at most a way, on a 6 m lattice from `noise_seed`): the cells of
+/// one break share a seed, so they still divide space exactly, and the warp is felt only within `noise_amp` of a face.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cell {
+    pub planes: Vec<Plane>,
+    pub noise_seed: u64,
+    pub noise_amp: f64,
+}
+
+/// The warp's lattice, m.
+const WARP_M: f64 = 6.0;
+
+impl Cell {
+    /// A cell of these planes, their normals made unit.
+    pub fn new(planes: impl IntoIterator<Item = Plane>, noise_seed: u64, noise_amp: f64) -> Cell {
+        let planes = planes.into_iter().map(|p| Plane { n: p.n / p.n.length(), d: p.d / p.n.length() }).collect();
+        Cell { planes, noise_seed, noise_amp }
+    }
+    /// The cap of a body of `radius` beyond the plane perpendicular to `dir` at `radius - depth` from its centre.
+    pub fn cap(dir: DVec3, radius: f64, depth: f64) -> Cell {
+        Cell::new([Plane { n: -dir, d: (depth - radius) * dir.length() }], 0, 0.0)
+    }
+    /// The depth of the cap that leaves a ball of radius `radius` `kept` of its volume: the cap, pi h^2 (3R - h) / 3,
+    /// is (1 - kept) of 4/3 pi R^3.
+    pub fn for_fraction(radius: f64, kept: f64) -> f64 {
+        // in x = h / R: x^2 (3 - x) = 4 (1 - kept), rising over 0..2, halved to the bit
+        let want = 4.0 * (1.0 - kept.clamp(0.0, 1.0));
+        let (mut lo, mut hi) = (0.0f64, 2.0f64);
+        for _ in 0..64 {
+            let x = 0.5 * (lo + hi);
+            if x * x * (3.0 - x) < want {
+                lo = x
+            } else {
+                hi = x
+            }
+        }
+        0.5 * (lo + hi) * radius
+    }
+    /// The greatest of n.q - d over its planes, m: at most 0 inside its planes, before the warp.
+    pub fn margin(&self, q: DVec3) -> f64 {
+        self.planes.iter().map(|p| p.n.dot(q) - p.d).fold(f64::MIN, f64::max)
+    }
+    /// How far the warp moves a point at most, m.
+    fn reach(&self) -> f64 {
+        self.noise_amp * 3f64.sqrt()
+    }
+    /// Whether point q (from the body's centre, its frame) lies in the cell.
+    pub fn inside(&self, q: DVec3) -> bool {
+        let (m, a) = (self.margin(q), self.reach());
+        // (the warp moves no point farther than `reach`: away from the faces it changes nothing)
+        if m <= -a {
+            return true;
+        }
+        if m > a {
+            return false;
+        }
+        self.margin(q + self.warp(q)) <= 0.0
+    }
+    /// The span [lo, hi] of t >= 0 of the ray o + t e (e unit) within its planes widened by the warp's reach: empty
+    /// (lo > hi) where it misses them.
+    pub fn span(&self, o: DVec3, e: DVec3) -> (f64, f64) {
+        let a = self.reach();
+        let (mut lo, mut hi) = (0.0f64, f64::INFINITY);
+        for p in &self.planes {
+            let (k, c) = (p.n.dot(e), p.d + a - p.n.dot(o));
+            if k.abs() < 1e-12 {
+                if c < 0.0 {
+                    return (1.0, 0.0);
+                }
+            } else if k > 0.0 {
+                hi = hi.min(c / k);
+            } else {
+                lo = lo.max(c / k);
+            }
+        }
+        (lo, hi)
+    }
+    /// The warp at q: smooth value noise, each way within +-`noise_amp`.
+    fn warp(&self, q: DVec3) -> DVec3 {
+        let g = q / WARP_M;
+        let b = g.floor();
+        let f = g - b;
+        let s = f * f * (DVec3::splat(3.0) - 2.0 * f);
+        let mut w = DVec3::ZERO;
+        for k in 0..8u32 {
+            let o = DVec3::new((k & 1) as f64, (k >> 1 & 1) as f64, (k >> 2) as f64);
+            let c = b + o;
+            let h = mix(self.noise_seed ^ (c.x as i64 as u64).wrapping_mul(0x9e3779b97f4a7c15) ^ (c.y as i64 as u64).wrapping_mul(0xc2b2ae3d27d4eb4f) ^ (c.z as i64 as u64).wrapping_mul(0x165667b19e3779f9));
+            let wt = (if k & 1 == 1 { s.x } else { 1.0 - s.x }) * (if k >> 1 & 1 == 1 { s.y } else { 1.0 - s.y }) * (if k >> 2 == 1 { s.z } else { 1.0 - s.z });
+            w += wt * DVec3::new(unit(h) as f64, unit(mix(h ^ 1)) as f64, unit(mix(h ^ 2)) as f64);
+        }
+        (w * 2.0 - DVec3::ONE) * self.noise_amp
+    }
+}
+
+/// A fragment's land (`Body::with_cell`): its parent's ground inside `cell`, carried by `t` (the parent's frame,
+/// from its centre, to the fragment's, from its centre).
+pub(super) struct Piece {
+    pub parent: Arc<Body>,
+    pub cell: Cell,
+    pub t: DAffine3,
+    pub inv: DAffine3,
+}
+
+/// What a fragment's cells read of its parent, by parent column (face, i, j): its height, ground, rock and plants
+/// (once asked), and the plant spots, so a chunk asks each once.
+#[derive(Default)]
+pub(super) struct Memo {
+    cols: FxMap<(usize, i32, i32), (f64, [u16; 3], Rock, Option<Vec<(i32, u16)>>)>,
+    spots: FxMap<(usize, i32, i32), Option<Foot>>,
+}
+
+/// The farthest t of the ray o + t e (e unit) within radius r of the origin, -inf where it misses.
+fn sphere_exit(o: DVec3, e: DVec3, r: f64) -> f64 {
+    let (b, c) = (o.dot(e), o.length_squared() - r * r);
+    let disc = b * b - c;
+    if disc < 0.0 { f64::NEG_INFINITY } else { -b + disc.sqrt() }
+}
+
+impl Body {
+    /// The cells taken out of it.
+    pub fn removed(&self) -> Vec<Cell> {
+        self.removed.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+    /// A cell taken out of it when it broke: every cell inside is air at every depth (caves, ores and the deep layers
+    /// too), its ground stops at the cell's faces and the face is bare deep rock with no plant, soil or water. The
+    /// heights, plant feet and water levels made before are dropped, as `add_scar`'s.
+    pub fn remove(&self, cell: Cell) {
+        self.removed.write().unwrap_or_else(|e| e.into_inner()).push(cell);
+        self.removed_n.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.reshaped();
+    }
+    /// Whether any cell was taken out of it.
+    pub fn has_removed(&self) -> bool {
+        self.removed_n.load(std::sync::atomic::Ordering::Relaxed) != 0
+    }
+    /// Whether point q (from its centre, its frame) lies in a cell taken out of it.
+    pub fn in_removed(&self, q: DVec3) -> bool {
+        if !self.has_removed() {
+            return false;
+        }
+        self.removed.read().unwrap_or_else(|e| e.into_inner()).iter().any(|c| c.inside(q))
+    }
+    /// Whether a removed cell may reach the ball of radius `rad` round q.
+    pub(super) fn removed_near(&self, q: DVec3, rad: f64) -> bool {
+        self.has_removed() && self.removed.read().unwrap_or_else(|e| e.into_inner()).iter().any(|c| c.margin(q) <= rad + c.reach())
+    }
+    /// Surface radius `h` along unit direction d with the removed cells out of it: a column whose top lies in one
+    /// ends at its face.
+    // shortcut: a warped face is found by halving between the cell's planes and the old top, so a column the warp
+    // takes in and out more than once may keep a sliver over the face; upgrade if a rough face shows floating bits
+    pub(super) fn cut(&self, h: f64, d: DVec3) -> f64 {
+        if !self.has_removed() {
+            return h;
+        }
+        let cells = self.removed.read().unwrap_or_else(|e| e.into_inner());
+        let (mut h, mut last) = (h, usize::MAX);
+        // (a column through several cells: each one under the last one's face, which is in the last one still)
+        for _ in 0..=cells.len() {
+            let Some((k, c)) = cells.iter().enumerate().find(|&(k, c)| k != last && c.inside(d * h)) else { break };
+            last = k;
+            let lo = c.span(DVec3::ZERO, d).0.max(0.0);
+            let was = h;
+            h = if c.noise_amp == 0.0 {
+                lo
+            } else {
+                let (mut a, mut b) = (lo, h);
+                for _ in 0..24 {
+                    let m = 0.5 * (a + b);
+                    if c.inside(d * m) { b = m } else { a = m }
+                }
+                a
+            };
+            if h == was && c.noise_amp != 0.0 {
+                break;
+            }
+        }
+        h
+    }
+    /// Whether ground at radius `h` along d (`height`'s) is a removed cell's face.
+    pub fn on_cut(&self, d: DVec3, h: f64) -> bool {
+        self.in_removed(d * (h + 0.05))
+    }
+    /// The ground (`material`) of a column whose ground, at radius `h`, is a removed cell's face: the deep rock of
+    /// `rock` (the mantle's where it has one) at the top's and the band's depth, the column's rock under them.
+    pub(super) fn cut_ground(&self, rock: Rock, h: f64, g: [u16; 3]) -> [u16; 3] {
+        let at = |r: f64| self.rock(rock, r as f32, g[2]);
+        [at(h - 0.5), at(h - 2.0), g[2]]
+    }
+    /// The body as the fragment of `parent` in `cell`, carried by `t` (step 4a of ADR 0340's 4b): its blocks are its
+    /// parent's before the break (`piece_block`) and its height the outermost of them along each ray from its centre
+    /// (`piece_height`), read through its own grid. Its grid reaches down to an eighth of its radius, as a slab's
+    /// face can lie far under its outer radius. Only on the noise land (a body with no map).
+    // shortcut: a fragment's ground under an eighth of its radius is not stored (a slab thinner than that has its
+    // middle undrawn); upgrade with the deep grid of `with_mantle` if thin pieces show it
+    pub fn with_cell(mut self, parent: Arc<Body>, cell: Cell, t: DAffine3) -> Self {
+        assert!(self.baked.is_none() && self.land.is_none(), "a fragment's land is its parent's");
+        self.r0 = self.radius / 8.0;
+        self.layers = (((self.radius + AMP + BUILD_HEADROOM) / self.r0).ln() / self.lnq).ceil() as i32;
+        self.piece = Some(Box::new(Piece { parent, cell, inv: t.inverse(), t }));
+        self
+    }
+    /// `with_cell` on a body just big enough for the piece: its radius the farthest of its ground over 4096
+    /// directions and 8 m (`n` a whole number of chunks), its noise from the cell's seed.
+    pub fn from_cell(parent: Arc<Body>, cell: Cell, t: DAffine3) -> Body {
+        let probe = Piece { parent: parent.clone(), cell: cell.clone(), inv: t.inverse(), t };
+        let far = lattice(4096).map(|d| Body::piece_height(&probe, d)).fold(0.0, f64::max) + 8.0;
+        let n = ((far / Body::radius_of(CS)).ceil() as i32).max(1) * CS;
+        Body::new(DVec3::ZERO, n, cell.noise_seed as i32).with_cell(parent, cell, t)
+    }
+    /// The transform from its parent's frame to its own (a fragment), None for any other body.
+    pub fn piece_transform(&self) -> Option<DAffine3> {
+        self.piece.as_ref().map(|p| p.t)
+    }
+    /// A fragment's surface radius along its unit direction d: the outermost point of its ray that is its parent's
+    /// ground (under the parent's height before the break) inside its cell; 0 where the ray meets none.
+    // shortcut: stepped down from the cell's or the parent's top by the gap to the parent's ground, then found by false
+    // position, so a ridge narrower than a step is stepped over; upgrade if a fragment's skyline loses its peaks
+    pub(super) fn piece_height(pc: &Piece, d: DVec3) -> f64 {
+        let p = &pc.parent;
+        let (o, e) = (pc.inv.translation, pc.inv.transform_vector3(d));
+        let (lo, hi) = pc.cell.span(o, e);
+        let top = hi.min(sphere_exit(o, e, p.radius + AMP));
+        if !(lo <= top) {
+            return 0.0;
+        }
+        let at = |t: f64| o + e * t;
+        // metres over the parent's ground before the break, radially
+        let gap = |t: f64| at(t).length() - p.height_uncut(at(t).try_normalize().unwrap_or(DVec3::Y));
+        let mut t = top;
+        let mut gb = gap(t);
+        if gb > 0.0 {
+            // down by the gap over the ray's slant till under the ground, then false position between the two
+            let (mut a, mut ga) = (t, gb);
+            loop {
+                let slant = at(a).try_normalize().map_or(1.0, |u| u.dot(e)).max(0.2);
+                t = (a - (ga / slant).max(0.25)).max(lo);
+                gb = gap(t);
+                if gb <= 0.0 {
+                    break;
+                }
+                if t <= lo {
+                    return 0.0;
+                }
+                (a, ga) = (t, gb);
+            }
+            for _ in 0..30 {
+                if a - t < 0.01 {
+                    break;
+                }
+                let m = (a - ga * (a - t) / (ga - gb)).clamp(t + 0.001 * (a - t), a - 0.001 * (a - t));
+                let gm = gap(m);
+                if gm <= 0.0 { (t, gb) = (m, gm) } else { (a, ga) = (m, gm) }
+            }
+        }
+        // a warped face: down till in the cell, then halved
+        if !pc.cell.inside(at(t)) {
+            let solid = |t: f64| pc.cell.inside(at(t)) && gap(t) <= 0.0;
+            let mut a = t;
+            loop {
+                t -= 0.25;
+                if t <= lo {
+                    return 0.0;
+                }
+                if solid(t) {
+                    break;
+                }
+                a = t;
+            }
+            for _ in 0..12 {
+                let m = 0.5 * (a + t);
+                if solid(m) { t = m } else { a = m }
+            }
+        }
+        t
+    }
+    /// A fragment's ground over its direction d, its top at radius `h`: its parent's ground at that point before
+    /// the break where the top is the parent's old surface, else the face's rock at that depth.
+    pub(super) fn piece_ground(&self, pc: &Piece, d: DVec3, h: f64) -> [u16; 3] {
+        let q = pc.inv.transform_point3(d * h);
+        let p = &pc.parent;
+        let e = q.try_normalize().unwrap_or(DVec3::Y);
+        let (f, i, j) = p.locate(e);
+        let hp = p.height_uncut_at(f, i, j, e, 0);
+        let g = p.ground_at(f, i, j, e, hp);
+        if q.length() > hp - 0.5 { g } else { p.cut_ground(p.rock_at(f, i, j, e), q.length() + 0.5, g) }
+    }
+    /// A fragment's generated block at point p (from its centre, its frame): its parent's before the break at
+    /// T^-1 p inside its cell, air outside; AIR for a body that is no fragment.
+    pub fn piece_block(&self, p: DVec3) -> u16 {
+        self.piece_block_with(p, &mut Memo::default())
+    }
+    pub(super) fn piece_block_with(&self, p: DVec3, memo: &mut Memo) -> u16 {
+        let Some(pc) = &self.piece else { return AIR };
+        let q = pc.inv.transform_point3(p);
+        if !pc.cell.inside(q) {
+            return AIR;
+        }
+        pc.parent.uncut_block(q, memo)
+    }
+    /// What it generated at point q (from its centre) before any cell was taken out of it: `generated_under`'s rule
+    /// on the land before the break.
+    // shortcut: a river's bed on that land is asked of the water after the break (`bed`), so a bed by a face may
+    // read as the biome's ground; upgrade if fragments show it
+    pub(super) fn uncut_block(&self, q: DVec3, memo: &mut Memo) -> u16 {
+        if self.gas {
+            return AIR;
+        }
+        let (f, i, j) = self.locate(q);
+        let (ci, cj) = ((i.floor() as i32).clamp(0, self.n - 1), (j.floor() as i32).clamp(0, self.n - 1));
+        let z = self.layer_of(q.length()).floor() as i32;
+        let Memo { cols, spots } = memo;
+        let col = cols.entry((f, ci, cj)).or_insert_with(|| {
+            let (x, y) = (ci as f64 + 0.5, cj as f64 + 0.5);
+            let d = self.dir(f, x, y);
+            let h = self.height_uncut_at(f, x, y, d, 0);
+            (h, self.ground_at(f, x, y, d, h), self.col_rock(f as u8, ci, cj), None)
+        });
+        let (h, g, rock) = (col.0, col.1, col.2);
+        let r = self.layer_r(z as f64 + 0.5);
+        let depth = h - r;
+        if depth < 0.0 {
+            if self.baked.is_none() || -depth > PLANT_TOP {
+                return AIR;
+            }
+            let plants = col.3.get_or_insert_with(|| self.plants_with(f, ci, cj, &mut |g, cx, cy| *spots.entry((g, cx, cy)).or_insert_with(|| self.candidate_of(g, cx, cy, false, true))));
+            return plants.iter().find(|p| p.0 == z).map_or(AIR, |p| p.1);
+        }
+        if self.col_caves(f as u8, ci, cj).iter().any(|&(lo, hi)| (lo..hi).contains(&z)) {
+            return AIR;
+        }
+        if let Some(k) = self.ore_at(f as u8, ci, cj, z, h) {
+            return self.ore_block(k);
+        }
+        if z < 0 {
+            return g[2];
+        }
+        if depth >= 4.0 {
+            if let Some((k, gk)) = self.halo_at(f as u8, ci, cj, z) {
+                return self.halo_block(k, gk);
+            }
+            return self.rock(rock, r as f32, g[2]);
+        }
+        material(depth, &g)
+    }
+    /// Its surface radius over a cube map of `res` x `res` points a face (face, then row, then column), m: a
+    /// fragment's shape for its far impostor.
+    pub fn radii(&self, res: usize) -> Vec<f32> {
+        let k = self.n as f64 / res as f64;
+        (0..6).flat_map(|f| (0..res * res).map(move |c| (f, c))).map(|(f, c)| self.height(self.dir(f, ((c % res) as f64 + 0.5) * k, ((c / res) as f64 + 0.5) * k)) as f32).collect()
+    }
+}

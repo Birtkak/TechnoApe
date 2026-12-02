@@ -82,7 +82,8 @@ fn sea_field(bi: u32, face: u32, gp: vec2f) -> vec4f {
     // shortcut: each face phases its waves in its own columns, so on the cube's 12 edges through open sea the crests
     // step (up to Hs); blend the two faces' surfaces near an edge when a seam is seen at sea
     let c = clamp(gp / (2.0 * b.half_n) * m, vec2f(0.5), vec2f(m - 0.5));
-    let t = textureSampleLevel(waves_t, cl_samp, c / wv.z, bi * 6u + face, 0.0);
+    // (its six layers from wv.z, the block it holds: ADR 0359)
+    let t = textureSampleLevel(waves_t, cl_samp, c / f32(textureDimensions(waves_t).x), u32(wv.z) + face, 0.0);
     let d = t.zw * 2.0 - 1.0;
     let hs = t.x * 10.2;
     return vec4f(hs, max(hs / WAVE_STEEP, 1.0), select(vec2f(1.0, 0.0), normalize(d), length(d) > 0.01));

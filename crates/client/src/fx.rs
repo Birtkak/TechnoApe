@@ -13,7 +13,6 @@ use engine::world::{Block, World};
 use glam::{DVec3, IVec3, Vec3};
 use serde::Deserialize;
 use std::path::Path;
-use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, LazyLock};
 
 #[derive(Deserialize, Clone, Copy, PartialEq, Debug, Default)]
@@ -840,69 +839,23 @@ pub(crate) const fn block_bits(id: u16) -> u32 {
     (id as u32 & 255) | (id as u32 >> 8) << 20
 }
 pub(crate) const BLOCK_BITS: u32 = 255 | 15 << 20;
-/// A particle's (a model's, a contact shadow's) body in its `info` (shader_sky_fx.wgsl `fx_body`): its lane
-/// (`lane`), 4 bits.
-pub(crate) fn body_bits(body: u16) -> u32 {
-    lane(body) << 8
-}
-/// The lane bodies without one pack (`lanes_for`): their particles and models are not drawn.
-pub(crate) const CULLED: u8 = 15;
-/// No body: `Globals::lanes`' entry for `CULLED` with more than 16 bodies (shader_sky_fx.wgsl `NO_BODY`).
+/// No body: the body word of a particle (a model piece, a contact shadow) whose body has no GPU slot, not drawn
+/// (shader_sky_fx.wgsl `NO_BODY`).
 pub(crate) const NO_BODY: u32 = u32::MAX;
-/// Each body's lane this frame (`set_lanes`), as `body_bits` packs it; the body itself until a world of more
-/// than 16 bodies sets them.
-static LANE: [AtomicU8; crate::gpu::MAX_BODIES] = {
-    let mut a = [const { AtomicU8::new(0) }; crate::gpu::MAX_BODIES];
-    let mut b = 0;
-    while b < a.len() {
-        a[b] = AtomicU8::new(if b < 16 { b as u8 } else { CULLED });
-        b += 1;
-    }
-    a
-};
-/// A body's lane this frame (`set_lanes`): models write it into their pieces' body as particles into `info`. Lanes
-/// go by GPU slot (ADR 0356); a body without one is `CULLED`.
-pub(crate) fn lane(body: u16) -> u32 {
-    crate::gpu::slot(body).map_or(CULLED, |s| LANE[s].load(Ordering::Relaxed)) as u32
-}
-/// Each body's lane and each lane's body (`Globals::lanes`), from the lanes before and every body's distance from
-/// the camera (one a body). A particle's and a model's word has 4 bits for its body (step 6b): with 16 bodies or
-/// fewer the lane is the body, so their bytes are those of before; with more, the 15 nearest have lanes 0..14,
-/// each kept while its body stays among them (rt.rs `lanes_n`), and the rest `CULLED`, whose body is `NO_BODY`.
-/// shortcut: a body past the 15 nearest shows no particles, piles, debris or models; give the word more bits
-/// when one that far is seen to lack them
-pub(crate) fn lanes_for(prev: &[u8; crate::gpu::MAX_BODIES], dist: &[f64]) -> ([u8; crate::gpu::MAX_BODIES], [u32; 16]) {
-    if dist.len() <= 16 {
-        return (std::array::from_fn(|b| if b < 16 { b as u8 } else { CULLED }), std::array::from_fn(|l| l as u32));
-    }
-    let held = prev.map(|l| if l < CULLED { l } else { crate::rt::NO_LANE });
-    let near: Vec<(usize, f64)> = dist.iter().copied().enumerate().collect();
-    let lane = crate::rt::lanes_n(&held, &near, CULLED as usize).map(|l| if l == crate::rt::NO_LANE { CULLED } else { l });
-    let mut table = [NO_BODY; 16];
-    for (b, &l) in lane.iter().enumerate().take(dist.len()) {
-        if l < CULLED {
-            table[l as usize] = b as u32;
-        }
-    }
-    (lane, table)
-}
-/// This frame's lanes (`lanes_for`), set before its particles, piles, debris and models are packed; the table
-/// for `Globals::lanes`. `dist` is by GPU slot (`gpu::set_slots`), one a slot in use.
-pub(crate) fn set_lanes(dist: &[f64]) -> [[u32; 4]; 4] {
-    let (lane, table) = lanes_for(&LANE.each_ref().map(|l| l.load(Ordering::Relaxed)), dist);
-    for (a, l) in LANE.iter().zip(lane) {
-        a.store(l, Ordering::Relaxed);
-    }
-    bytemuck::cast(table)
+/// A particle's (a model piece's, a contact shadow's) body word (`FxGpu::body`, `Piece::body`; ADR 0359): its body's
+/// whole GPU slot (`gpu::slot`), `NO_BODY` for one without.
+pub(crate) fn slot_word(body: u16) -> u32 {
+    crate::gpu::slot(body).map_or(NO_BODY, |s| s as u32)
 }
 /// A particle's look in its `info` (shader_sky_fx.wgsl `fx_look`).
 pub(crate) const fn look_bits(look: u32) -> u32 {
     look << 12
 }
 
-/// A particle as the shader reads it (`FxP` in shader.wgsl), 32 bytes: where, its edge now, the block
-/// (`block_bits`) | body's lane << 8 (4 bits, `body_bits`) | look << 12 (`look_bits`) | a rigid body's block << 14 (`rigid::BODY_BIT`) | face << 16 | texture << 18 | an offset in cells << 19 | glow << 24,
-/// its turn, and `a`, `b` as `P` has them.
+/// A particle as the shader reads it (`FxP` in shader_sky_fx.wgsl), 36 bytes: where, its edge now, the block
+/// (`block_bits`) | look << 12 (`look_bits`) | a rigid body's block << 14 (`rigid::BODY_BIT`) | face << 16 | texture << 18 | an offset in cells << 19 | glow << 24,
+/// its turn, `a`, `b` as `P` has them, and its body's slot (`slot_word`; ADR 0359: was a lane of 4 bits in info).
+/// (Nine words, no vec3 among them: the shader's array stride is 36, not 48.)
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable, Debug, PartialEq)]
 pub struct FxGpu {
@@ -912,6 +865,7 @@ pub struct FxGpu {
     pub angle: f32,
     pub a: u32,
     pub b: u32,
+    pub body: u32,
 }
 
 /// The pool: fixed when made, never grown, the oldest dropped when it is full. `on` false (benchmark and view
@@ -1616,7 +1570,7 @@ impl Fx {
                 b = c[0] | c[1] << 8 | c[2] << 16 | 255 << 24;
             }
             let (gl, mut a, mut angle) = (if r.look == Look::Texture { Look::Square } else { r.look } as u32, q.a, q.angle);
-            let mut info = block_bits(q.block) | body_bits(q.body) | look_bits(gl);
+            let mut info = block_bits(q.block) | look_bits(gl);
             if gl == 1 {
                 // the new looks' bits (ADR 0050): face << 16, a texture's block in the block's place | 1 << 18,
                 // glow * 32 << 24; along the flight `a` is its direction and `angle` its streak, a 30th of a second
@@ -1629,7 +1583,7 @@ impl Fx {
                     angle = q.v.length() / 30.0;
                 }
             }
-            self.out.push(FxGpu { p: q.p.to_array(), size, info, angle, a, b });
+            self.out.push(FxGpu { p: q.p.to_array(), size, info, angle, a, b, body: slot_word(q.body) });
             i += 1;
         }
         self.held = held;
@@ -1697,7 +1651,7 @@ impl Fx {
         }
         self.cracks += 1;
         let (a, code) = cell_code(gpu_cell(world, b));
-        self.out.push(FxGpu { p: [0.0; 3], size: 1.0, info: block_bits(world.block(b)) | body_bits(b.body) | look_bits(Look::Crack as u32), angle: k.clamp(0.0, 1.0), a, b: code });
+        self.out.push(FxGpu { p: [0.0; 3], size: 1.0, info: block_bits(world.block(b)) | look_bits(Look::Crack as u32), angle: k.clamp(0.0, 1.0), a, b: code, body: slot_word(b.body) });
     }
 
     /// Debris no step moves, drawn after this step's particles until the next step: the piles on the ground
@@ -1775,7 +1729,7 @@ impl Glide {
     /// As the GPU draws it: a whole-cell look of `to`, bit 19 saying `p` is the offset in cells (`vs_fx`).
     pub fn gpu(&self, now: f64, mantle: i32) -> FxGpu {
         let (a, b) = cell_code(Block { pos: self.to.pos - IVec3::Z * mantle, ..self.to });
-        FxGpu { p: self.offset(now).to_array(), size: 1.0, info: block_bits(self.block) | body_bits(self.to.body) | look_bits(Look::Block as u32) | 1 << 19, angle: 0.0, a, b }
+        FxGpu { p: self.offset(now).to_array(), size: 1.0, info: block_bits(self.block) | look_bits(Look::Block as u32) | 1 << 19, angle: 0.0, a, b, body: slot_word(self.to.body) }
     }
 }
 
@@ -2572,14 +2526,15 @@ mod tests {
         }
     }
 
-    /// The drawn particles with their info in the layout before sixteen bodies (step 6b: body at 8-9, look at
-    /// 10-11), so the locks below hold the bytes they always did: the body's two new bits and the look's move are
-    /// all that changed.
-    fn before_16(d: &[FxGpu]) -> Vec<FxGpu> {
+    /// The drawn particles in the layout before sixteen bodies (step 6b: 32 bytes, body at 8-9 of info, look at
+    /// 10-11), so the locks below hold the bytes they always did: the body's move to a word of its own (ADR 0359)
+    /// and the look's are all that changed.
+    fn before_16(d: &[FxGpu]) -> Vec<[u32; 8]> {
         d.iter().map(|g| {
-            let (body, look) = ((g.info >> 8) & 15, (g.info >> 12) & 3);
-            assert!(body < 4 && (g.info >> 14) & 3 == 0);
-            FxGpu { info: (g.info & !0xff00) | body << 8 | look << 10, ..*g }
+            let look = (g.info >> 12) & 3;
+            assert!(g.body < 4 && (g.info >> 8) & 15 == 0 && (g.info >> 14) & 3 == 0);
+            let info = (g.info & !0xff00) | g.body << 8 | look << 10;
+            [g.p[0].to_bits(), g.p[1].to_bits(), g.p[2].to_bits(), g.size.to_bits(), info, g.angle.to_bits(), g.a, g.b]
         }).collect()
     }
 

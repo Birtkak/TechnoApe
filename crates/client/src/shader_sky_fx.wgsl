@@ -35,18 +35,11 @@ fn fs_sky(i: SkyOut) -> GOut {
     var c = sky_colour(d) + st;
     // (to the world's body count, gas2.y: not MAX_BODIES's empty slots)
     for (var i = 0u; i < u32(g.gas2.y); i++) {
-        let f = g.far[i].rgb;
-        if (f.r + f.g + f.b <= 0.0) { continue; }
-        let s = g.bodies[i].ctr.xyz;
-        let ls = length(s);
-        if (in_sun && ls > sd) { continue; }
-        // its brightest channel at most POINT_CAP, the others in their ratio: more light widens the glow, so a
-        // bright point keeps its hue instead of burning white
-        let m = max(f.r, max(f.g, f.b));
-        let k = min(m, POINT_CAP);
-        let r = length(cross(d, s / ls)) / (px * 1.4 * sqrt(m / k));
-        let behind = select(0.0, gi.a, i32(i) != i32(g.gas.x) && ls > gi_dist(d));
-        c += f * (k / m) * exp(-r * r * 1.2) * step(0.0, dot(d, s)) * (1.0 - behind);
+        c += far_point(g.far[i].rgb, g.bodies[i].ctr.xyz, d, px, in_sun, sd, select(0.0, gi.a, i32(i) != i32(g.gas.x)));
+    }
+    // the bodies past the slots, points only (ADR 0359; never the giant, whose disc has a slot)
+    for (var i = 0u; i < g.n_lamps.z; i++) {
+        c += far_point(farp[i].col.rgb, farp[i].pos.xyz, d, px, in_sun, sd, gi.a);
     }
     c += moon_aureole(d);
     // the air in front of it lightens it as it does the sky; in space it hides the sun and the stars behind it
@@ -55,6 +48,26 @@ fn fs_sky(i: SkyOut) -> GOut {
     o.albedo = vec4f(0.0);
     o.gbuf = vec2u(0u);
     return o;
+}
+
+// the bodies past the GPU's slots as points of light (gpu.rs `FarGpu`, frame.rs `far_lights`; ADR 0359): the centre
+// from the camera, w the radius; the colour times the brightness
+struct FarP { pos: vec4f, col: vec4f };
+@group(0) @binding(23) var<storage, read> farp: array<FarP>;
+
+// a far body's point of light `f` at `s` (from the camera) in direction d: none where the sun's disc (in_sun, at
+// distance sd) is nearer, and hidden by `giant` (the giant's cover in d) where the giant is nearer
+fn far_point(f: vec3f, s: vec3f, d: vec3f, px: f32, in_sun: bool, sd: f32, giant: f32) -> vec3f {
+    if (f.r + f.g + f.b <= 0.0) { return vec3f(0.0); }
+    let ls = length(s);
+    if (in_sun && ls > sd) { return vec3f(0.0); }
+    // its brightest channel at most POINT_CAP, the others in their ratio: more light widens the glow, so a
+    // bright point keeps its hue instead of burning white
+    let m = max(f.r, max(f.g, f.b));
+    let k = min(m, POINT_CAP);
+    let r = length(cross(d, s / ls)) / (px * 1.4 * sqrt(m / k));
+    let behind = select(0.0, giant, ls > gi_dist(d));
+    return f * (k / m) * exp(-r * r * 1.2) * step(0.0, dot(d, s)) * (1.0 - behind);
 }
 
 // the moon's aureole at night in the air: its light scattered forward round its disc, as the sun's, by its lit
@@ -129,11 +142,13 @@ fn sky_colour(d: vec3f) -> vec3f {
     // the glare is the disc's light scattered: as bright as the share of the disc no body hides (a moon in front
     // of it; the camera's own body leaves it, `left_by`), so a total eclipse leaves no white ring round the moon
     var left = 1.0;
-    var em = g.n_lamps.z;
-    while (em != 0u) {
-        let i = firstTrailingBit(em);
-        em &= em - 1u;
-        left *= left_by(i, vec3f(0.0), g.sun_pos.xyz, g.sun_pos.w);
+    for (var w = 0u; w < 8u; w++) {
+        var em = g.eclipse[w / 4u][w % 4u];
+        while (em != 0u) {
+            let i = w * 32u + firstTrailingBit(em);
+            em &= em - 1u;
+            left *= left_by(i, vec3f(0.0), g.sun_pos.xyz, g.sun_pos.w);
+        }
     }
     // the aureole: in the air a bright halo a few sun widths across, under the disc's soft edge too
     c += tint * vec3f(1.0, 0.85, 0.6) * exp(-max(ang - r, 0.0) / (rs * 3.0)) * 0.6 * air * left;
@@ -347,14 +362,15 @@ fn giant(d: vec3f, px: f32) -> vec4f {
 // One instanced draw into the G-buffer: 36 vertices a particle, a cube (debris, or a whole cell) or a square
 // facing the camera (its last 30 vertices folded away). Lit by `light()` as the terrain is, so the sun, its
 // shadows and the lamps fall on them, and the bounce light after the G-buffer; not in the traced scene, so
-// they cast no shadow. p: in its body's frame from the centre; info = block | body << 8 (4 bits) | look << 12 (0
+// they cast no shadow. p: in its body's frame from the centre; info = block | look << 12 (0
 // debris, 1 square, 2 block, 3 crack: a dig's cracks over a real cell, angle its share done, ADR 0034); a, b: a
 // debris' texel seed, a square's colour (b, rgba8), a cell's columns (a = i | j << 15) and layer | face << 16 (b).
-struct FxP { p: vec3f, size: f32, info: u32, angle: f32, a: u32, b: u32 };
-// a particle's body and look in its info (fx.rs `body_bits`, `look_bits`): the body through its lane, NO_BODY for
-// the lane of bodies without one (fx.rs `lanes_for`), whose particles and models are culled
+// body: its body's GPU slot (fx.rs `slot_word`, ADR 0359), NO_BODY for a body without one, whose particles and
+// models are culled. (p in three floats, not a vec3f: nine words, a stride of 36 as fx.rs `FxGpu`.)
+struct FxP { p: array<f32, 3>, size: f32, info: u32, angle: f32, a: u32, b: u32, body: u32 };
 const NO_BODY: u32 = 0xffffffffu;
-fn fx_body(info: u32) -> u32 { let l = (info >> 8u) & 15u; return g.lanes[l / 4u][l % 4u]; }
+fn fx_p(q: FxP) -> vec3f { return vec3f(q.p[0], q.p[1], q.p[2]); }
+// a particle's look in its info (fx.rs `look_bits`)
 fn fx_look(info: u32) -> u32 { return (info >> 12u) & 3u; }
 @group(0) @binding(10) var<storage, read> fxp: array<FxP>;
 
@@ -368,6 +384,7 @@ struct FxOut {
     @location(4) @interpolate(flat) a: u32,
     @location(5) @interpolate(flat) b: u32,
     @location(6) @interpolate(flat) k: f32, // a crack's share done
+    @location(8) @interpolate(flat) body: u32, // its body's slot, as FxP's
 };
 
 // corner k (0..5) of face `dir` (axis dir / 2, negative when odd) of the unit cube, 0..1: CCW from outside,
@@ -402,9 +419,10 @@ fn turn_about(ax: vec3f, cs: f32, sn: f32) -> mat3x3f {
 @vertex
 fn vs_fx(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> FxOut {
     let q = fxp[ii];
+    let qp = fx_p(q);
     let look = fx_look(q.info);
     let face = (q.info >> 16u) & 3u;
-    let bi = fx_body(q.info);
+    let bi = q.body;
     // (clamped: a culled one's NO_BODY is read before it returns)
     let b = g.bodies[min(bi, MAX_BODIES - 1u)];
     let dir = vi / 6u;
@@ -415,6 +433,7 @@ fn vs_fx(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fx
         return o;
     }
     o.info = q.info;
+    o.body = bi;
     o.dir = dir;
     o.a = q.a;
     o.b = q.b;
@@ -429,7 +448,7 @@ fn vs_fx(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fx
         // a slab (snow, ice or rock in eighths, ADR 0189): a moved block cell whose `angle` is its height
         let moved = ((q.info >> 19u) & 1u) == 1u;
         let hz = select(1.0, q.angle, moved && look == 2u && q.angle > 0.0);
-        let gp = cell + 0.5 + (c - 0.5) * q.size * vec3f(1.0, 1.0, hz) + select(vec3f(0.0), q.p, moved);
+        let gp = cell + 0.5 + (c - 0.5) * q.size * vec3f(1.0, 1.0, hz) + select(vec3f(0.0), qp, moved);
         let f = frame_at(q.b >> 16u, b, gp.x, gp.y);
         pb = f.up * (b.r0 * exp(gp.z * b.lnq));
         let a = dir / 2u;
@@ -446,9 +465,9 @@ fn vs_fx(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fx
             o.clip = vec4f(0.0, 0.0, -1.0, 1.0);
             return o;
         }
-        let rel = brot(b, (q.p - b.cam_hi) - b.cam_lo);
+        let rel = brot(b, (qp - b.cam_hi) - b.cam_lo);
         let fwd = normalize(rel);
-        var along = brot(b, normalize(q.p));
+        var along = brot(b, normalize(qp));
         if (face == 1u) {
             along = brot(b, vec3f(f32(q.a & 1023u), f32((q.a >> 10u) & 1023u), f32((q.a >> 20u) & 1023u)) / 511.5 - 1.0);
         }
@@ -486,7 +505,7 @@ fn vs_fx(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fx
         }
         let c = cube_corner(dir, k);
         let turn = turn_about(ax, cos(q.angle), sin(q.angle));
-        pb = q.p + turn * ((c - 0.5) * q.size * vec3f(1.0, 1.0, select(1.0, 0.1, look == 1u)));
+        pb = qp + turn * ((c - 0.5) * q.size * vec3f(1.0, 1.0, select(1.0, 0.1, look == 1u)));
         nb = turn * (axis(dir / 2u) * select(1.0, -1.0, (dir & 1u) == 1u));
         o.uvw = c;
     }
@@ -516,7 +535,7 @@ fn fx_colour(i: FxOut) -> vec3f {
     let a = dir / 2u;
     let uv = vec2f(i.uvw[(a + 1u) % 3u], i.uvw[(a + 2u) % 3u]);
     let flat_t = (g.opt.x & 4u) != 0u;
-    let sn = season(g.bodies[fx_body(i.info)], i.rel);
+    let sn = season(g.bodies[i.body], i.rel);
     if (look == 1u) {
         // a square's colour; a texture's (ADR 0050): its block's top face times it (a billboard's uv is uvw.xy)
         if (((i.info >> 18u) & 1u) == 1u) {
@@ -544,7 +563,7 @@ fn fx_colour(i: FxOut) -> vec3f {
 }
 
 fn fx_out(i: FxOut, col: vec3f, l: vec3f) -> GOut {
-    let body = fx_body(i.info);
+    let body = i.body;
     var o: GOut;
     o.gbuf = gb_pack(normalize(i.normal), length(i.rel));
     let look = fx_look(i.info);
@@ -601,7 +620,7 @@ fn fs_fx(i: FxOut) -> GOut {
         let lump = 0.82 + 0.1 * sin(ang * 5.0 + f32(h & 255u)) + 0.08 * sin(ang * 9.0 + f32((h >> 8u) & 255u));
         if (dot(p, p) > lump * lump) { discard; }
     }
-    let l = light(i.rel, normalize(i.normal), fx_body(i.info));
+    let l = light(i.rel, normalize(i.normal), i.body);
     // a crack shows the block's own texel, dark, as a gap in it
     return fx_out(i, fx_colour(i) * select(1.0, 0.3, look == 3u), l.l);
 }
