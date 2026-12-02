@@ -101,6 +101,25 @@ fn wedge(b: &Body) -> (Cell, DAffine3, DVec3) {
     (cell, DAffine3::from_rotation_translation(rot, -(rot * mid)), mid)
 }
 
+/// A scar on the parent after its break leaves its pieces' ground as it was (the review of 0a4f21d6: a piece read
+/// every scar of its parent's, so a crater dug beside the hole later moved a piece's ground on a reload).
+#[test]
+fn a_later_scar_on_the_parent_leaves_its_pieces_ground() {
+    let w = World::new(1536, 512, 7);
+    let parent = w.bodies[0].clone();
+    let (cell, t, mid) = wedge(&parent);
+    let frag = Body::from_cell(parent.clone(), cell.clone(), t);
+    let ds = dirs();
+    let before: Vec<f64> = ds.iter().map(|&d| frag.height_uncut(d)).collect();
+    let up = mid.normalize();
+    let top = parent.height_uncut(up);
+    parent.add_scar(crate::impact::scar(up, 120.0));
+    assert!(parent.height_uncut(up) < top - 1.0, "the scar dug the parent");
+    let again = Body::of_cell(parent.clone(), cell, t, frag.radius, 0);
+    let moved = ds.iter().zip(&before).filter(|(d, h)| (again.height_uncut(**d) - **h).abs() > 1e-9).count();
+    assert_eq!(moved, 0, "of {} directions the scar moved the piece's ground", ds.len());
+}
+
 #[test]
 fn parent_and_fragment_share_the_cell_point_for_point() {
     let w = World::new(1536, 512, 7);
@@ -141,10 +160,16 @@ fn parent_and_fragment_share_the_cell_point_for_point() {
     // and its chunks are those blocks, cell for cell
     let d = t.transform_vector3(DVec3::Y);
     let (f, i, j) = frag.locate(d);
-    let z = frag.layer_of(frag.height(d) - 3.0) as i32;
-    let key = Key { body: 0, face: f as u8, level: 0, pos: IVec3::new(i as i32 / CS, j as i32 / CS, z / CS) };
+    // (the chunk the ground crosses: the one 3 m under it, or over it where that one is all rock)
+    let (key, cells) = [-3.0, 3.0]
+        .iter()
+        .find_map(|dh| {
+            let z = frag.layer_of(frag.height(d) + dh) as i32;
+            let key = Key { body: 0, face: f as u8, level: 0, pos: IVec3::new(i as i32 / CS, j as i32 / CS, z / CS) };
+            if let Gen::Cells(cells) = generate_raw(&frag, key, &[]) { Some((key, cells)) } else { None }
+        })
+        .expect("the fragment's top chunks are all one");
     let c0 = key.pos * CS - 1;
-    let Gen::Cells(cells) = generate_raw(&frag, key, &[]) else { panic!("the fragment's top chunk is all one") };
     let mut seen = 0;
     for (x, y, zz) in (1..P - 1).flat_map(|x| (1..P - 1).flat_map(move |y| (1..P - 1).map(move |z| (x, y, z)))) {
         let c = c0 + IVec3::new(x as i32, y as i32, zz as i32);

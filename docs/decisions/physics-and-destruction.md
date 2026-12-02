@@ -156,11 +156,95 @@ quenched the lava to basalt within 5 s), rain or a breach of its rim does; one s
 tiles of a frame's messages once (a flowing pool's twenty a second, meshed one by one, held the frame for minutes). The map's globe draws each body's scars on its heights, a dry one as bare grey-brown
 rock (`globe::Scars`). Shortcuts: the water it boils is taken from the open water's account, not from cells; a save made
 while it pours keeps what was poured; a scar's blanket reaches at most
-a quarter of the way round its body (larger ones are capped until the body breaks, stage 4b); builds, edits and stored
+a quarter of the way round its body (larger ones are capped; past Q_RD* the body breaks, 0362); builds, edits and stored
 water in a scar's bowl stay at their cells over the lowered ground; scars add (a second in a first's bowl deepens it). Review: a height tile, plant spot or water level made while a scar came is not
 kept (the scars' epoch), the caches are freed outside their locks, a lazy body unloaded keeps its scars on its stub,
 the re-meshing is not urgent, ejecta come from within 0.9 radii (past it the rim rose over them). Also: `acts=` keeps a
 comma that starts no timed act in its act, so `1:say:/goto x,y,z` plays.
+
+### A strike past binding energy breaks the body [0362, 2026-12-02]
+Stage 4b of 0340 (the developer's calls, 2026-12-02: a strike past the body's binding energy breaks it; the biggest
+piece stays Terra, same index and grid, lighter by `set_mass`; the pieces settle round each other by 0358's live
+n-body; each carries its land as a cell of the parent, 0360; energy decides the count, capped by the 1024 bodies;
+tilted land on shards accepted; real physics). The method is `reports/Planet break research.md` sections 1 and 2.
+- **The law** (`impact::disruption`, Leinhardt and Stewart 2012): Q_R = mu V^2 / 2 / M_tot in the centre-of-mass
+  frame; Q_RD* = 1.9 (3/5) G M_tot / R_C ((gamma + 1)^2 / (4 gamma))^0.852, R_C the radius of both masses at the
+  target's density, G the world's (`big_g`); the body breaks when Q_R > Q_RD*; the largest remnant keeps
+  1 - Q_R / (2 Q_RD*) of M_tot below 1.8 Q_RD*, 0.24 (Q_R / Q_RD*)^-1.5 past it. Head-on: the oblique strike's
+  smaller interacting mass is not taken (shortcut). Hooked where a scar would be made (`meteor_scar`): a strike under
+  Q_RD* still leaves a scar.
+- **The destroyer row** (`impact::destroyer`): the dinosaurs' impactor at the body's size (6.7 m on the 4 km planet)
+  was some 1e-12 of the energy that breaks Terra; it is now an iron 0.37 of the body's radius across at 49 times the
+  home's escape speed from that radius (20 km/s on the 4 km planet), 60 degrees up: Q_R = 1.30 Q_RD* on every
+  planet size (G goes as 1 / R), Terra keeps 35% as its remnant.
+- **The pieces** (`World::plan_break`): the ejected mass M_tot - M_lr is split by N(>r) ~ r^-2.85, the second-largest
+  piece 0.026 of it, down to `R_MIN` (20 m radius) or `PER_BREAK` (256) or the world's room. What is under the cut
+  (the unresolved: on the 4 km planet's film 57% of M_tot, some 87% of the ejected mass) goes explicitly: the share slower than escape (by the
+  speed law below, 63%) back into Terra's mass, the rest gone with its momentum. Pieces' mass + M_lr + returned +
+  lost = M_tot (tested).
+- **The cells**: a cap at the impact site of depth `Cell::for_fraction(R, M_lr / M_tot)` (constant density) is split
+  by a power diagram (a weighted Voronoi split) fitted over 120,000 deterministic points of the cap in 8 rounds (seeds
+  to their cells' middles, weights towards their masses); the unresolved mass has seeds too, whose cells are taken
+  out but made no body. A piece's cell is the cap's plane and the bisector planes that bound it (found by clipping a
+  polyhedron, at most 128), sharing one face warp (4 m, the break's seed); its mass and middle are its points'.
+  Terra loses the one cap cell (the union of the cells, exactly, under the shared warp). A piece of fewer than 8
+  points is unresolved.
+- **The motion**: each piece leaves along the line from the remnant's middle through its own at v_esc (0.5 + an
+  exponential tail of mean 0.5), plus the ground's turning where it was; its spin Terra's and up to 0.002 rad/s
+  more; every velocity is then shifted by one so the impactor's momentum is kept; Terra recoils by that shift through
+  its free state (`jolt`). Pieces of one break, and a piece and its parent, do not touch for `KIN_S` (30 s): their
+  spheres overlap where they were cut. A body whose centre lies beyond a removed cap's plane meets that plane (the
+  hole's floor), not its parent's sphere.
+- **Planned on a worker, applied 3 s after the strike** (`BREAK_TICKS`, 60 ticks): the strike's flash and event go
+  out at once; `World::break_job` reads the body's numbers for the break's tick (its turning is known ahead) and
+  `BreakJob::plan` makes the plan on a thread of its own: the power diagram and each piece's reach (`Body::piece_reach`,
+  its ground's farthest over 1024 directions), 0.4 to 1.1 s on the dev PC's cores for the 4 km planet's 147 to 169 pieces. At
+  its tick the server takes the plan, waiting for the worker if it is late (said in the chat), so the break is the
+  same whenever it finished and a replay breaks alike (tested: a run that waited and one that did not give the same
+  bodies). One break at a time: a strike meanwhile digs its crater. A break planned in the tick held it 2.06 s.
+  The worker has its own pool of half the cores (mesh jobs are not queued behind it); while a break comes the warp
+  does not move the clock and `/time` waits, so it lands at the world time it was planned for. A worker that fails
+  (no thread, a panic) digs the strike's crater instead, said in the chat.
+- **Applied in one tick** (`World::shatter`, the server's and every client's, under a millisecond): the cap out of
+  Terra, its mass and recoil, the pieces added in order as fragments (`Fragment::cut`: the cell, the transform from
+  Terra's frame, the break's time and the reach) with their free states, all of it or nothing (every piece checked first). Before it the server fits the plan to the
+world as it is then (`World::fit_break`): pieces past the room leave with the lost mass and momentum, and the names
+follow the fragments made meanwhile (a `/fragment`). A piece's transform is a translation, so it
+  starts where it lay and the land does not jump (tested to the micrometre). The animals in the cap are taken out
+  (left, they fell through the hole and their sweeps grew each tick: one tick of 117 s). A player standing on a piece
+  (in its cell and within its reach and 4 m: an outer cell is open outwards, so a spectator high over the body is on
+  none) is handed to its frame (`World::ride`, `reframe`'s handover) with their motion over the ground kept, so they
+  ride it, the client its own as the server does; a fragment keeps whoever is within its sphere (a neighbour's
+  overlapping sphere does not take them).
+- **A piece's grid** (`Body::of_cell`): its radius is its reach (the sphere it collides as) and its columns per face
+  edge the power of two of chunks nearest that, so its chunks have coarser levels over them as any body's (blocks 0.7
+  to 1.4 m across at its reach; 1 m layers there). Before, its columns were a whole number of chunks of no power of
+  two, so every chunk was a root: 2,500 roots a piece, 420,000 slots walked for 169 pieces, a frame of some 3 s; now
+  12 roots a piece, 3,160 in all. Roots wholly outside a piece's cell are not made (`Body::piece_misses`).
+- **Moving pieces walk alone** (`Streamer::select`): when only bodies other than the camera's moved past their slack
+  (or a fragment's job landed), those are walked and every other body's chunks are kept as the last walk drew them,
+  unless one of those still asks for jobs; a full walk after 60 such. The slack is now measured from each body's
+  centre (it was from the origin, so a body away from it, Luna, had some 100 km). A piece whose core is under 3
+  degrees across hides nothing behind it (its horizon cone is skipped: 170 cones were most of a frame's cull).
+- **Wire and saves**: `ToClient::Shatter` (the whole plan, a few kB) to everyone at the break; `ToClient::Removed`
+  (every body's removed cells) right after a joining client's `Welcome`; `fits` checks bodies, plane counts and unit
+  normals, every number finite and within reach and the room for the pieces. Saves v26 keep the cells after the free
+  states and the fragments' cuts (with its parent's scar count at the break: a piece's ground has those scars and
+  no later one, `Cut::scars`), and a break on its way (`breaking`: the ticks left and its plan, the worker waited
+  for at the save); a 25 (the dev heat, 0361), a 24 and a 23 read their fragments' old layout (`Fragment24`).
+- `/goto x,y,z h` stands h metres over that ground (to watch a body from space).
+- **Cost**: in docs/perf-debt.md. Filmed: `out/break.gif` (`run=play save=0 planet=6144 seconds=80 warmup=36
+  acts=...`, the destroyer's acts of docs/playing.md). The pale band of boxes in the first film was the destroyer
+  itself coming in (1.6 km of iron and its trail), before the break, not stand-ins for pieces.
+- Shortcuts: the break's heat, dust, gas and blast are not reckoned (only the flash event); rigid bodies, piles and
+  edits in the cap stay where they were, its animals are taken out (not carried on the pieces); bound unresolved mass is not drawn (no debris ring: the
+  research's ring inside the Roche limit); Terra's centre stays its grid's centre (the remnant's middle is off it)
+  and it keeps its row's turning; a piece's spin axis is its parent's pole; contact is still spheres but for the
+  hole's floor (a piece sinks into the kept ground beside the hole); a worker slower than 3 s (a PC busy compiling took 27 s) holds the tick until it is done; a fragment does not break again; a player at the hole's rim in a passing piece's
+  sphere is handed to it.
+Replaces: 0351's "a scar's blanket reaches at most a quarter of the way round its body (larger ones are capped until
+the body breaks, stage 4b)" for strikes past Q_RD*; 0338's destroyer row; 0360's "left for 4b" but a fragment's edits
+through its parent's store and collision against the cell.
 
 ## Bodies in the engine
 
@@ -397,5 +481,7 @@ Water in an open fire's cell puts it out, its embers cold (`Furnace::douse`), so
 
 ## No longer holds
 
+- ADR 0338's destroyer row as the dinosaurs' impactor at the body's size (6.7 m on the 4 km planet, a 355 m
+  crater): it breaks the planet since 0362.
 - ADR 0286's "a burning cell is the new block `fire`" (and its client effect on the floor of the cell over it): a
   burning cell keeps its block, above.

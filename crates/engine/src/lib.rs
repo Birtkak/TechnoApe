@@ -44,6 +44,7 @@ pub mod snow;
 pub mod stream;
 pub mod structures;
 pub mod textures;
+pub mod thermal;
 pub mod vitals;
 pub mod warp;
 pub mod waves;

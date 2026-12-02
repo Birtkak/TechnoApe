@@ -38,10 +38,13 @@ pub const ONE_TICK: f64 = 40.0;
 /// destroyer's on the 8 km planet would be 610 m: 42 million edits dug in 26 s on its map, longer than it is seen
 /// coming; 500 m is some 23 million, ADR 0338).
 pub const MAX_DIAMETER: f64 = 500.0;
-/// The planet destroyer (ADR 0338): the impactor that ended the dinosaurs, scaled to the body it strikes. About 10
-/// km across against Earth's 6371 km radius, at 20 km/s, some 60 degrees up (Collins et al. 2020).
+/// The planet destroyer: an iron 0.37 of the body's radius across at 49 times the home's escape speed from that
+/// radius (20 km/s on the 4 km planet), 60 degrees up. It breaks the home by Leinhardt and Stewart's law with a third
+/// to spare on every planet size (the world's G goes as 1 / radius, so the ratio does not change): Q_R some 1.3
+/// Q_RD*, a third of the mass left in Terra. (ADR 0338's dinosaurs' impactor at the body's size, 6.7 m on the 4 km
+/// planet, was some 1e-12 of the energy that breaks it.)
 pub fn destroyer(radius: f64) -> Strike {
-    Strike { size: 10_000.0 * radius / 6.371e6, speed: 20_000.0, angle: 60.0 }
+    Strike { size: 0.37 * radius, speed: 49.0 * (2.0 * crate::interior::G * radius).sqrt(), angle: 60.0 }
 }
 /// Blocks thrown as bodies at most; the rest is laid at once. 500 ejecta cost the solver 3.5 ms a tick (ADR 0226).
 pub const THROWN: usize = 160;
@@ -111,7 +114,51 @@ pub fn shock(s: &Strike) -> f64 {
 
 /// The strike's kinetic energy, J: the impactor's iron-nickel sphere at its speed.
 pub fn energy(s: &Strike) -> f64 {
-    0.5 * IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi(3) * s.speed * s.speed
+    0.5 * impactor_kg(s) * s.speed * s.speed
+}
+
+/// The impactor's mass, kg: its iron-nickel sphere.
+pub fn impactor_kg(s: &Strike) -> f64 {
+    IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi(3)
+}
+
+/// Leinhardt and Stewart (2012)'s c* for strengthless (gravity-held) bodies, 1.9 +- 0.3.
+pub const C_STAR: f64 = 1.9;
+/// Their mass-ratio exponent 2 / (3 mu-bar) - 1 for mu-bar 0.36: 0.852.
+pub const RATIO_EXP: f64 = 0.852;
+
+/// What a strike does to a whole body by Leinhardt and Stewart (2012): the specific energy in the centre-of-mass
+/// frame `q_r` (J/kg), the catastrophic threshold for this mass ratio `q_rd` (J/kg, the strike that leaves half the
+/// mass in the largest remnant), and the largest remnant's share of the two bodies' mass `lr`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Disruption {
+    pub q_r: f64,
+    pub q_rd: f64,
+    pub lr: f64,
+}
+
+impl Disruption {
+    /// Whether the body breaks: past the catastrophic threshold (the developer, 2026-12-02).
+    pub fn breaks(&self) -> bool {
+        self.q_r > self.q_rd
+    }
+}
+
+/// An impactor of `m_imp` kg at `v` m/s into a body of `m_tar` kg and `r_tar` m, under the world's `big_g`:
+/// Q_R = mu V^2 / 2 / M_tot (mu the reduced mass), Q_RD* = c* (3/5) G M_tot / R_C ((gamma + 1)^2 / (4 gamma))^0.852
+/// (R_C the radius of both masses at the target's density, gamma = m_imp / m_tar), and the largest remnant's share
+/// 1 - Q_R / (2 Q_RD*) up to 1.8 Q_RD*, 0.24 (Q_R / Q_RD*)^-1.5 past it. shortcut: head-on (their oblique strike's
+/// smaller interacting mass is not taken); upgrade when a grazing strike should do less.
+pub fn disruption(m_tar: f64, r_tar: f64, m_imp: f64, v: f64, big_g: f64) -> Disruption {
+    let m_tot = m_tar + m_imp;
+    let mu = m_tar * m_imp / m_tot;
+    let q_r = 0.5 * mu * v * v / m_tot;
+    let gamma = m_imp / m_tar;
+    let r_c = r_tar * (m_tot / m_tar).cbrt();
+    let q_rd = C_STAR * 0.6 * big_g * m_tot / r_c * ((gamma + 1.0).powi(2) / (4.0 * gamma)).powf(RATIO_EXP);
+    let k = q_r / q_rd;
+    let lr = if k < 1.8 { 1.0 - 0.5 * k } else { 0.24 * k.powf(-1.5) };
+    Disruption { q_r, q_rd, lr }
 }
 
 /// Its energy as tonnes of TNT (4.184 GJ a tonne).
@@ -1020,6 +1067,48 @@ mod flight_tests {
 mod tests {
     use super::*;
 
+    /// Leinhardt and Stewart (2012) as the research report reads them: equal masses need no ratio factor, a hundredth
+    /// some 16 times the energy; a strike of the binding energy 3GM^2/5R leaves some 74% (its Q_R is 1 / 1.9 of
+    /// Q_RD*), 1.9 times it half, and the super-catastrophic law takes over at 1.8 Q_RD* (3.4 binding energies)
+    /// without a step.
+    #[test]
+    fn leinhardt_and_stewart_numbers() {
+        let g = 1.0;
+        // equal masses: Q_R = mu v^2 / 2 / M_tot = v^2 / 8; Q_RD* = 1.9 * 0.6 * 2 / 2^(1/3)
+        let d = disruption(1.0, 1.0, 1.0, 2.0, g);
+        assert!((d.q_r - 0.5).abs() < 1e-12, "{d:?}");
+        assert!((d.q_rd - C_STAR * 0.6 * 2.0 / 2f64.cbrt()).abs() < 1e-12, "{d:?}");
+        let factor = |gamma: f64| disruption(1.0, 1.0, gamma, 1.0, g).q_rd / (C_STAR * 0.6 * (1.0 + gamma) / (1.0 + gamma).cbrt());
+        assert!((factor(1.0) - 1.0).abs() < 1e-12);
+        assert!((factor(0.01) - 15.8).abs() < 0.1, "{}", factor(0.01));
+        // at k binding energies per kg (the ratio factor in): its remnant
+        let q = |gamma: f64, k: f64| {
+            let d0 = disruption(1.0, 1.0, gamma, 1.0, g);
+            let v = (k * d0.q_rd / C_STAR / d0.q_r).sqrt();
+            disruption(1.0, 1.0, gamma, v, g)
+        };
+        assert!((q(1e-6, 1.0).lr - 0.737).abs() < 0.002, "{:?}", q(1e-6, 1.0));
+        assert!((q(1e-6, 1.9).lr - 0.5).abs() < 1e-6);
+        let (a, b) = (q(1e-6, 1.8 * 1.9 - 1e-6).lr, q(1e-6, 1.8 * 1.9 + 1e-6).lr);
+        assert!((a - b).abs() < 1e-3 && (a - 0.1).abs() < 1e-3, "{a} {b}");
+        assert!(!q(1e-6, 1.9 * 0.999).breaks() && q(1e-6, 1.9 * 1.001).breaks());
+    }
+
+    /// The destroyer row breaks the home with a margin on any planet size: Q_R about 1.3 Q_RD*, a third left.
+    #[test]
+    fn the_destroyer_breaks_the_home() {
+        for n in [768, 1536] {
+            let w = crate::world::World::new(n, 512.min(n), 7);
+            let b = &w.bodies[0];
+            let s = destroyer(b.radius);
+            let d = disruption(w.mass(0), b.radius, impactor_kg(&s), s.speed, w.big_g());
+            eprintln!("R {:.0} m: {:.0} m at {:.0} m/s, Q_R {:.3e} Q_RD* {:.3e} ({:.2}), remnant {:.3}", b.radius, s.size, s.speed, d.q_r, d.q_rd, d.q_r / d.q_rd, d.lr);
+            assert!(d.breaks() && (1.2..1.5).contains(&(d.q_r / d.q_rd)), "{d:?}");
+        }
+        // on the 4 km planet at 20 km/s
+        assert!((destroyer(4245.0).speed - 20_000.0).abs() < 50.0, "{:?}", destroyer(4245.0));
+    }
+
     /// ADR 0346: a plume's reach follows its speed on its body. A slow rock's dust stays near; a fast one's reaches
     /// further; the destroyer's leaves past escape speed and darkens the whole sky. Every split keeps all the mass.
     #[test]
@@ -1238,7 +1327,8 @@ mod review {
         let kt = 4.184e12;
         assert!((fireball_m(kt) - 66.0).abs() < 0.01 && (fireball_m(1000.0 * kt) / 1000.0 - 1.05).abs() < 0.01);
         assert!((cloud_m(1000.0 * kt) / 1000.0 - 16.9).abs() < 0.1, "{}", cloud_m(1000.0 * kt));
-        let j = energy(&destroyer(8491.0));
+        // (ADR 0338's dinosaurs' impactor at that size; the destroyer row breaks the planet since 4b)
+        let j = energy(&Strike { size: 10_000.0 * 8491.0 / 6.371e6, speed: 20_000.0, angle: 60.0 });
         assert!((tnt_t(j) / 1e3 - 455.0).abs() < 20.0, "{} kt", tnt_t(j) / 1e3);
         assert!((700.0..850.0).contains(&fireball_m(j)), "{}", fireball_m(j));
         assert_eq!(fireball_m(0.0), 0.0);
