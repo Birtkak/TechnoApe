@@ -51,7 +51,7 @@ const AIR_MAX_K: f64 = 1500.0;
 /// A block that burns is set alight once its heat passes this, C (a wood's piloted ignition is some 300 C).
 const IGNITES: f64 = 300.0;
 /// The rock cells whose heat is kept at most; past it the oldest are forgotten (all at once: shortcut).
-const HEAT_CELLS: usize = 65_536;
+pub(super) const HEAT_CELLS: usize = 65_536;
 /// Rock's conductivity, W/(m K) (basalt and granite, Turcotte and Schubert, Geodynamics, table 4.1, as
 /// `liquid::phases`' rock), and its face's emissivity (rock 0.9 to 0.95; the lower end).
 const ROCK_K: f64 = 2.0;
@@ -146,6 +146,15 @@ fn rock_heat() -> (f64, f64) {
     (per_k * (h.pour as f64 - engine::liquid::AMBIENT as f64) + h.latent as f64 * engine::rigid::BLOCK_KG, per_k)
 }
 
+/// Which of the `TICK_HZ` parts of the heat map cell b is stepped in (`dev_conduct_part`): a hash of the cell.
+fn heat_part(b: Block) -> u64 {
+    let h = (b.pos.x as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ (b.pos.y as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
+        ^ (b.pos.z as u64).wrapping_mul(0x1656_67B1_9E37_79F9)
+        ^ ((b.face as u64) << 8 | (b.body as u64) << 16).wrapping_mul(0x27D4_EB2F_1656_67C5);
+    (h >> 32) % TICK_HZ as u64
+}
+
 /// The heat that warms a rock cell a kelvin, J/K (`rock_heat`'s).
 pub(super) fn rock_per_k() -> f64 {
     rock_heat().1
@@ -206,9 +215,9 @@ impl Server {
         if bodies != self.dev_heat.0 {
             self.dev_heat = (bodies, FxMap::default());
         }
-        // the heat kept cools and spreads, once a second (`cool_fluids`' pace)
-        if self.tick % TICK_HZ as u64 == 0 && !self.dev_heat.1.is_empty() {
-            self.dev_conduct(1.0);
+        // the heat kept cools and spreads, a second's step for a twentieth of the cells each tick (`dev_conduct_part`)
+        if !self.dev_heat.1.is_empty() {
+            self.dev_conduct_part(1.0, Some(self.tick % TICK_HZ as u64), changed);
         }
         let mut left = BEAM_EDITS;
         for i in 0..self.clients.len() {
@@ -237,18 +246,25 @@ impl Server {
     /// `LIGHT`: 300 times real, as lava cools): each cell conducts through each face into the solid cell beside it (held
     /// or at rest, which then is held), and gives heat to the air at each open face by radiation and convection
     /// (`liquid::surface`, as a lava's surface does, through half a block of itself); a cell within `REST_K` of the
-    /// rest is forgotten. Over the held cells only, at most `HEAT_CELLS`; a cell that would pass it is not held, its
-    /// heat forgotten. Returns (J given at the open faces, J forgotten).
+    /// rest is forgotten; a cell warmed to its block's melt (`melt_of`) melts as the beam melts it, its edit into
+    /// `changed`. Over the held cells only; a new cell is held only while the map is under nine tenths of `HEAT_CELLS`,
+    /// else its heat is forgotten. Returns (J given at the open faces, J forgotten, J of the cells that melted).
     /// shortcut: the air at a face is `liquid::AMBIENT`'s and a fluid there is air; a cell beside a face's edge is
-    /// not reached; heat conducted in melts nothing and lights nothing until the beam warms it again.
-    pub(super) fn dev_conduct(&mut self, dt: f64) -> (f64, f64) {
+    /// not reached; every block conducts and stores heat as rock; heat conducted in lights nothing.
+    pub(super) fn dev_conduct(&mut self, dt: f64, changed: &mut Vec<(Block, u16)>) -> (f64, f64, f64) {
+        self.dev_conduct_part(dt, None, changed)
+    }
+    /// `dev_conduct` for the cells of part `part` of `TICK_HZ` (by their cell, `heat_part`), all with None: a tick steps
+    /// one part a second's worth, so every cell and every pair (by the part of its lower cell) is stepped once a second
+    /// and the cost is spread over the ticks.
+    pub(super) fn dev_conduct_part(&mut self, dt: f64, part: Option<u64>, changed: &mut Vec<(Block, u16)>) -> (f64, f64, f64) {
         use engine::interior::{HEAT_PACE, LIGHT};
         let per_k = rock_per_k();
         let amb = engine::liquid::AMBIENT as f64;
         // a face of a square metre between centres a metre apart, and half a block to an open face
         let g = ROCK_K * HEAT_PACE * LIGHT;
         let r_in = 0.5 / (ROCK_K * HEAT_PACE);
-        let mut cells: Vec<(Block, f64)> = self.dev_heat.1.iter().map(|(b, e)| (*b, *e)).collect();
+        let mut cells: Vec<(Block, f64)> = self.dev_heat.1.iter().filter(|(b, _)| part.is_none_or(|p| heat_part(**b) == p)).map(|(b, e)| (*b, *e)).collect();
         cells.sort_unstable_by_key(|c| key(c.0));
         let w = &self.world;
         let mut delta: FxMap<Block, f64> = FxMap::default();
@@ -262,7 +278,7 @@ impl Server {
                     continue;
                 }
                 let q = if let Some(&eb) = self.dev_heat.1.get(&b) {
-                    // (each pair once)
+                    // (each pair once: by the lower cell, in its part)
                     if key(b) < key(a) {
                         continue;
                     }
@@ -288,21 +304,81 @@ impl Server {
         }
         let mut delta: Vec<(Block, f64)> = delta.into_iter().collect();
         delta.sort_unstable_by_key(|c| key(c.0));
+        let mut melted = 0.0;
+        // (each block's melt asked once a step)
+        let mut melts: FxMap<u16, f64> = FxMap::default();
         for (b, q) in delta {
-            let held = self.dev_heat.1.len() < HEAT_CELLS || self.dev_heat.1.contains_key(&b);
+            let held = self.dev_heat.1.len() < HEAT_CELLS * 9 / 10 || self.dev_heat.1.contains_key(&b);
             if !held {
                 gone += q;
                 continue;
             }
             let e = self.dev_heat.1.entry(b).or_default();
             *e += q;
+            let now = *e;
             // (forgotten as it cools past near rest; one only warming a hair is kept, to warm on)
-            if q <= 0.0 && *e / per_k < REST_K {
-                gone += *e;
+            if q <= 0.0 && now / per_k < REST_K {
+                gone += now;
                 self.dev_heat.1.remove(&b);
+                continue;
+            }
+            // warmed to its melt: it melts, its heat spent on it (what burns waits for the beam: shortcut)
+            let m = self.world.block(b);
+            if q > 0.0 && engine::fire::catches(m) == 0.0 && BLOCKS.solid(m) && now >= *melts.entry(m).or_insert_with(|| engine::fluids::melt_of(m).2) && self.melt_cell(b, m, changed) {
+                melted += now;
             }
         }
-        (faces, gone)
+        (faces, gone, melted)
+    }
+
+    /// Room for one more held cell: at `HEAT_CELLS` the coldest tenth is forgotten (by heat, then by cell: the same
+    /// on every run), never all.
+    fn heat_room(&mut self) {
+        if self.dev_heat.1.len() < HEAT_CELLS {
+            return;
+        }
+        let mut v: Vec<(f64, PileKey)> = self.dev_heat.1.iter().map(|(b, e)| (*e, key(*b))).collect();
+        v.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        for (_, k) in v.into_iter().take(HEAT_CELLS / 10) {
+            self.dev_heat.1.remove(&Block { body: k.0, face: k.1, pos: glam::IVec3::new(k.2, k.3, k.4) });
+        }
+    }
+
+    /// Block m at cell b melted through (`melt_of`): its fluid where it stood. Rock lava, a cubic metre (`pour_melt`,
+    /// booked as erupted); a metal its molten metal and frozen water its water, booked out of `froze` as a thaw is; a
+    /// block whose row names its melt (snow) its share, booked as made (it was no counted water), or, a block the snow
+    /// store packed, nothing poured: the tick's edits give its units back as a dig's. Its edit into `changed`; false,
+    /// and nothing changed, when its gap has no room (at its most layers).
+    fn melt_cell(&mut self, b: Block, m: u16, changed: &mut Vec<(Block, u16)>) -> bool {
+        let (into, share, _) = engine::fluids::melt_of(m);
+        self.dev_heat.1.remove(&b);
+        self.world.set_block(b, AIR);
+        self.world.regap(b);
+        let units = (share * U as f64).round() as i64;
+        let named = BLOCKS.get(m).is_some_and(|d| d.melts.is_some());
+        let packed = named && self.world.snow.packed.contains_key(&(World::col(b), b.pos.z));
+        let poured = if into == engine::fluids::FLUIDS.now().kind("lava").expect("lava's row") {
+            self.world.pour_melt(b, 1)
+        } else if packed {
+            true
+        } else {
+            let World { bodies, edits, water, sky, time, .. } = &mut self.world;
+            let ok = water.pour_kind(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(b), b.pos.z, units, into);
+            if ok && named {
+                self.made += units;
+            } else if ok {
+                *water.froze.entry(into).or_default() -= units;
+            }
+            ok
+        };
+        if !poured {
+            self.world.set_block(b, m);
+            self.world.regap(b);
+            return false;
+        }
+        changed.push((b, AIR));
+        self.dev_taken += 1;
+        true
     }
 
     /// Each client the other players' beams firing this tick whose eye is within `REACH` and `net::SEE` of it
@@ -402,13 +478,14 @@ impl Server {
                 break;
             }
             let m = self.world.block(b);
-            let (into, share, melt) = engine::fluids::melt_of(m);
+            let (_, _, melt) = engine::fluids::melt_of(m);
             let has = self.dev_heat.1.get(&b).copied().unwrap_or(0.0);
-            let put = j.min(melt - has);
+            // (a cell already past its melt, warmed by conduction, takes nothing)
+            let put = j.min((melt - has).max(0.0));
             j -= put;
             let now = has + put;
-            if self.dev_heat.1.len() >= HEAT_CELLS {
-                self.dev_heat.1.clear();
+            if !self.dev_heat.1.contains_key(&b) {
+                self.heat_room();
             }
             if engine::fire::catches(m) > 0.0 {
                 // what burns catches once hot, its heat spent on it (shortcut: warmed as rock is)
@@ -424,37 +501,9 @@ impl Server {
                 self.dev_heat.1.insert(b, now);
                 continue;
             }
-            // molten: its fluid where it stood (`melt_of`): rock lava, a cubic metre (`pour_melt`, booked as erupted);
-            // a metal its molten metal and frozen water its water, booked out of `froze` as a thaw is; a block whose
-            // row names its melt (snow) its share, unbooked (shortcut: snow's water is not taken from the snow store's
-            // ledger but where the store packed the block, whose units the tick's edits soak in as a dig's)
-            self.dev_heat.1.remove(&b);
-            self.world.set_block(b, AIR);
-            self.world.regap(b);
-            let units = (share * U as f64).round() as i64;
-            let named = BLOCKS.get(m).is_some_and(|d| d.melts.is_some());
-            let packed = named && self.world.snow.packed.contains_key(&(World::col(b), b.pos.z));
-            let poured = if into == engine::fluids::FLUIDS.now().kind("lava").expect("lava's row") {
-                self.world.pour_melt(b, 1)
-            } else if packed {
-                true
-            } else {
-                let World { bodies, edits, water, sky, time, .. } = &mut self.world;
-                let ok = water.pour_kind(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(b), b.pos.z, units, into);
-                if ok && !named {
-                    *water.froze.entry(into).or_default() -= units;
-                }
-                ok
-            };
-            if !poured {
-                // no room for it (the gap at its most layers): it stays solid
-                self.world.set_block(b, m);
-                self.world.regap(b);
-                continue;
+            if self.melt_cell(b, m, changed) {
+                *left -= 1;
             }
-            changed.push((b, AIR));
-            *left -= 1;
-            self.dev_taken += 1;
         }
         0.0
     }

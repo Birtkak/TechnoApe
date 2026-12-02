@@ -62,7 +62,8 @@ colour = [0.06, 0.05, 0.03]
 # leaves a furnace), `capacity` the solid's mean from 15 C to the melting point (its enthalpy rise over the range),
 # `latent` the heat of fusion, `conduct` the liquid's, `emissivity` a clean melt's (metals are poor radiators),
 # `viscosity` times water's 1 mPa s at the melting point. `light`: the glow of a body at its pour heat (tin at 300 C
-# gives none), as lava's. Sources: CRC Handbook of Chemistry and Physics; Assael et al., J. Phys. Chem. Ref. Data 35
+# gives none), as lava's. `reacts`: water on it boils off and its skin freezes, as on lava, by the rows' own heats.
+# Sources: CRC Handbook of Chemistry and Physics; Assael et al., J. Phys. Chem. Ref. Data 35
 # (2006) and 39 (2010) for liquid copper and iron; NIST-JANAF for the enthalpies; the Cu-Sn phase diagram (ASM).
 [[fluid]]
 name = "molten copper"
@@ -72,6 +73,7 @@ colour = [1.0, 0.55, 0.22]
 light = [2.0, 0.7, 0.15]
 freeze = { at = 1085.0, into = "copper" }
 heat = { pour = 1185.0, capacity = 425.0, latent = 209000.0, conduct = 165.0, emissivity = 0.15 }
+reacts = [{ with = "water", gives = ["copper", "steam"], heat = 0.0 }]
 
 [[fluid]]
 name = "molten tin"
@@ -80,6 +82,7 @@ viscosity = 2
 colour = [0.78, 0.78, 0.8]
 freeze = { at = 232.0, into = "tin" }
 heat = { pour = 300.0, capacity = 230.0, latent = 60200.0, conduct = 30.0, emissivity = 0.07 }
+reacts = [{ with = "water", gives = ["tin", "steam"], heat = 0.0 }]
 
 [[fluid]]
 name = "molten bronze"
@@ -89,6 +92,7 @@ colour = [1.0, 0.45, 0.12]
 light = [1.4, 0.35, 0.05]
 freeze = { at = 800.0, into = "bronze" }
 heat = { pour = 900.0, capacity = 380.0, latent = 170000.0, conduct = 40.0, emissivity = 0.2 }
+reacts = [{ with = "water", gives = ["bronze", "steam"], heat = 0.0 }]
 
 [[fluid]]
 name = "molten iron"
@@ -98,6 +102,7 @@ colour = [1.0, 0.8, 0.5]
 light = [3.0, 1.5, 0.5]
 freeze = { at = 1538.0, into = "iron" }
 heat = { pour = 1600.0, capacity = 830.0, latent = 247000.0, conduct = 40.0, emissivity = 0.3 }
+reacts = [{ with = "water", gives = ["iron", "steam"], heat = 0.0 }]
 
 # meteoritic iron, some 10 % nickel: its liquidus near 1500 C
 [[fluid]]
@@ -108,3 +113,4 @@ colour = [1.0, 0.78, 0.48]
 light = [2.9, 1.4, 0.45]
 freeze = { at = 1500.0, into = "iron-nickel" }
 heat = { pour = 1560.0, capacity = 820.0, latent = 255000.0, conduct = 40.0, emissivity = 0.3 }
+reacts = [{ with = "water", gives = ["iron-nickel", "steam"], heat = 0.0 }]

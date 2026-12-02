@@ -1478,12 +1478,13 @@ iron-nickel 7050 kg/m3), the melting point (1085, 232, 800 for the crucible's 25
 about 100 K over it, the solid's mean heat capacity to its melting point, its heat of fusion, the liquid's
 conductivity and a clean melt's emissivity (CRC Handbook; Assael et al. 2006, 2010; NIST-JANAF; the Cu-Sn diagram).
 They glow by `light` as lava does (the glow of a body at its pour heat; tin at 300 C none): one light a row, not
-following the temperature as it cools.
+following the temperature as it cools. Water meeting one boils off and its skin freezes into the metal (`reacts`, as
+lava's, by the rows' real heats). Any fluid poured at 200 C or more burns a player or animal in it as lava does
+(`World::lava_at`, `world::BURNS_C`).
 Alternatives rejected: a metal melting into lava (the developer: a metal is kept); a metal block's U units of liquid at
 the liquid's density is not the solid's mass (a liquid metal is 5-12 % less dense): units count the metal, not kg.
 Open: an ore's metal share melting out of it (ore rows give 1 to 3 ingots, under a unit: it melts into lava now);
-the crucible and bloomery pouring molten metal into the world; a molten metal meeting water (no `reacts` yet); a
-glow that follows the melt's temperature.
+the crucible and bloomery pouring molten metal into the world; a glow that follows the melt's temperature.
 
 ## No longer holds
 

@@ -304,7 +304,8 @@ fn heated_rock_cools_to_rest_warming_its_neighbours_and_its_heat_is_kept() {
     let (mut faces, mut gone) = (0.0, 0.0);
     let mut warmed = false;
     for k in 0..600 {
-        let (f, g) = s.dev_conduct(1.0);
+        let (f, g, m) = s.dev_conduct(1.0, &mut Vec::new());
+        assert_eq!(m, 0.0, "rock this warm melts nothing");
         faces += f;
         gone += g;
         warmed |= s.dev_heat_at(under) > rest + 1.0;
@@ -323,7 +324,7 @@ fn heated_rock_cools_to_rest_warming_its_neighbours_and_its_heat_is_kept() {
     let (mut steps, mut most) = (0, 0);
     while !s.dev_heat.1.is_empty() && n < 2_000_000 {
         most = most.max(s.dev_heat.1.len());
-        s.dev_conduct(60.0);
+        s.dev_conduct(60.0, &mut Vec::new());
         n += 60;
         steps += 1;
     }
@@ -337,9 +338,108 @@ fn heated_rock_cools_to_rest_warming_its_neighbours_and_its_heat_is_kept() {
             }
         }
     }
-    let t0 = Instant::now();
-    s.dev_conduct(1.0);
-    eprintln!("a step over {} cells: {:.1} ms", 32 * 32 * 32, t0.elapsed().as_secs_f64() * 1000.0);
+    // (a tick steps a twentieth of them: the slowest of the twenty parts)
+    let mut ms: Vec<f64> = Vec::new();
+    for part in 0..2 * TICK_HZ as u64 {
+        let t0 = Instant::now();
+        s.dev_conduct_part(1.0, Some(part % TICK_HZ as u64), &mut Vec::new());
+        ms.push(t0.elapsed().as_secs_f64() * 1000.0);
+    }
+    let most = ms.iter().copied().fold(0.0, f64::max);
+    ms.sort_by(f64::total_cmp);
+    eprintln!("a tick's part of {} cells: median {:.2} ms, {most:.2} ms at the most", 32 * 32 * 32, ms[ms.len() / 2]);
+}
+
+/// The review of 82710449: rock heated past a block's melt (conduction into snow) is no store of free energy: the beam
+/// spends nothing on a cell already past its melt, which melts on its own heat, and melts nothing more than its own
+/// joules pay for.
+#[test]
+fn a_beam_melts_no_more_than_its_energy_and_the_heat_already_there() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    let down = holding(&mut s, &links[0], HEAT_GUN, pole);
+    let eye = pole + -down * phys::EYE;
+    let hit = edit::aim(&s.world, eye, down, 20.0).expect("ground under").0;
+    s.world.set_block(hit, BLOCKS.id("snow"));
+    let (_, _, snow) = engine::fluids::melt_of(BLOCKS.id("snow"));
+    // 200 snow blocks' melt kept in it (some 8 GJ: more than a block of rock takes)
+    s.dev_heat.1.insert(hit, 200.0 * snow);
+    let taken = s.dev_taken;
+    // 1x for a tick: 0.5 MJ, not a block of rock's 4.6 GJ
+    beam(&links[0], down, 1.0);
+    s.tick();
+    links[0].send(ToServer::Beam(None));
+    s.tick();
+    assert_eq!(s.dev_taken - taken, 1, "the snow melted on its own heat, nothing more");
+}
+
+/// Conducted heat melts: snow beside rock held hot melts into its water once it has taken its melt.
+#[test]
+fn snow_beside_hot_rock_melts_by_conduction() {
+    let (mut s, _links) = server_with(1);
+    let (_, ground) = on_land(&s);
+    let snow = Block { pos: ground.pos + glam::IVec3::Z, ..ground };
+    s.world.set_block(snow, BLOCKS.id("snow"));
+    let per_k = crate::devtools::rock_per_k();
+    s.dev_heat.1.insert(ground, 1000.0 * per_k);
+    let (mut melted, mut changed) = (0.0, Vec::new());
+    for _ in 0..600 {
+        melted += s.dev_conduct(1.0, &mut changed).2;
+        if s.world.block(snow) != BLOCKS.id("snow") {
+            break;
+        }
+    }
+    assert_eq!(s.world.block(snow), AIR, "melted");
+    assert!(changed.contains(&(snow, AIR)), "told as an edit");
+    assert!(melted > 0.0);
+}
+
+/// The review of 82710449: a full heat map keeps its hottest cells; a new hot cell evicts the coldest, never all.
+#[test]
+fn a_full_heat_map_keeps_its_hottest_cells() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    let down = holding(&mut s, &links[0], HEAT_GUN, pole);
+    let eye = pole + -down * phys::EYE;
+    let hit = edit::aim(&s.world, eye, down, 20.0).expect("ground under").0;
+    let per_k = crate::devtools::rock_per_k();
+    let hot = Block { pos: hit.pos - glam::IVec3::Z * 3, ..hit };
+    s.dev_heat.1.insert(hot, 900.0 * per_k);
+    // the rest of the map cold rock far under (2 K over its rest), to the cap
+    let mut k = 0;
+    while s.dev_heat.1.len() < crate::devtools::HEAT_CELLS {
+        let b = Block { pos: glam::IVec3::new(k % 200, (k / 200) % 200, 5 + k / 40_000), ..hit };
+        s.dev_heat.1.insert(b, 2.0 * per_k);
+        k += 1;
+    }
+    beam(&links[0], down, 1.0);
+    s.tick();
+    assert!(s.dev_heat.1.len() <= crate::devtools::HEAT_CELLS && s.dev_heat.1.len() > crate::devtools::HEAT_CELLS / 2, "{}", s.dev_heat.1.len());
+    assert!(s.dev_heat_at(hot) > 800.0, "the hottest kept");
+    assert!(s.dev_heat_at(hit) > s.dev_heat_at(Block { pos: glam::IVec3::new(0, 0, 5), ..hit }), "the beam's cell held");
+}
+
+/// The review of 82710449: snow the heat gun melts into water keeps the water ledger whole.
+#[test]
+fn melted_snow_keeps_the_water_ledger() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    let down = holding(&mut s, &links[0], HEAT_GUN, pole);
+    let eye = pole + -down * phys::EYE;
+    let hit = edit::aim(&s.world, eye, down, 20.0).expect("ground under").0;
+    s.world.set_block(hit, BLOCKS.id("snow"));
+    let l0 = s.water_ledger();
+    beam(&links[0], down, 10.0);
+    for _ in 0..TICK_HZ as u32 {
+        s.tick();
+        if s.world.block(hit) != BLOCKS.id("snow") {
+            break;
+        }
+    }
+    links[0].send(ToServer::Beam(None));
+    s.tick();
+    assert_ne!(s.world.block(hit), BLOCKS.id("snow"), "melted");
+    assert_eq!(s.water_ledger(), l0, "its water booked");
 }
 
 /// The review of 7e5f621c: a beam held through a tick it cannot fire (dead, a body not in) is kept, not dropped.

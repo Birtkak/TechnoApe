@@ -621,6 +621,36 @@ mod tests {
         assert_eq!(blocks * U + crust, poured, "{blocks} blocks and {crust} units of crust");
     }
 
+    /// The review of 82710449: water poured on molten copper boils off, its skin freezing to copper (the rows' `reacts`,
+    /// their real heats), and molten copper burns as lava does (`lava_at`: any hot fluid), water does not.
+    #[test]
+    fn water_on_molten_copper_boils_and_molten_copper_burns() {
+        let mut w = world(false);
+        let kind = crate::fluids::FLUIDS.now().kind("molten copper").unwrap();
+        let (cols, z0) = pit(&mut w, 1, 4, 2 * U, kind);
+        let mid = |w: &World, z: f64| {
+            let c = cols[0];
+            let b = Block { body: 0, face: c.face(), pos: IVec3::new(c.i(), c.j(), z0) };
+            w.block_centre(b) + crate::phys::up(w, w.block_centre(b)) * z
+        };
+        assert!(w.lava_at(mid(&w, 0.0)), "in molten copper");
+        let v0 = w.water.vapour.get(&crate::fluids::WATER).copied().unwrap_or(0);
+        {
+            let World { bodies, edits, water, sky, time, .. } = &mut w;
+            let g = Solid::at(bodies, edits, sky, *time);
+            assert!(water.pour_kind(&g, cols[0], z0 + 2, U / 2, crate::fluids::WATER));
+        }
+        w.cool_fluids(1.0, |_| false);
+        let v1 = w.water.vapour.get(&crate::fluids::WATER).copied().unwrap_or(0);
+        assert!(v1 > v0, "the water boiled off");
+        assert!(w.water.froze.get(&kind).copied().unwrap_or(0) > 0, "its skin froze");
+        // water alone does not burn
+        let mut w = world(false);
+        let (wc, wz) = pit(&mut w, 1, 2, U, crate::fluids::WATER);
+        let b = Block { body: 0, face: wc[0].face(), pos: IVec3::new(wc[0].i(), wc[0].j(), wz) };
+        assert!(!w.lava_at(w.block_centre(b)), "water is no lava");
+    }
+
     /// Freezing buries nothing: while the cell is taken (a player in it) the lava sets no block there and every unit
     /// stays booked; once it is free the lava freezes through as before, and the edit names the air it filled.
     #[test]

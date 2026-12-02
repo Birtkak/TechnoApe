@@ -857,23 +857,26 @@ Amended [draft, 2026-12-02] (three limits lifted):
   [draft] Molten metals in `sky-weather-and-water.md`; basalt lava); else lava (rock, ore). The heat is the fluid's
   row's, real and unscaled as the crater's rock (`impact::melt`): density x (capacity x (pour - 15 C) + latent), a
   block's share of it (rock 4.6 GJ/m3, copper 5.7, iron 10.9, tin 0.88, ice 334 MJ, snow 42). A metal or ice poured is
-  booked out of `froze` as a thaw is, lava as erupted; snow's water is not booked (shortcut below).
+  booked out of `froze` as a thaw is, lava as erupted, snow's water as made (a block the snow store packed pours
+  nothing: the tick's edits give its units back). A cell already past its melt takes none of the beam's heat.
 - **Other players see the beam**: `ToClient::Beams(Vec<net::Beam>)` (who, eye, unit way, tool 0 laser 1 heat gun,
   power), the last variant, to each client for the beams firing within 160 m + `SEE` of it but its own, when the
   list changes (a tenth of a metre, a thousandth of a radian, a power) and once a second while any fire, empty once
   when the last stops; `fits` refuses more than 64, a way that is no unit, a tool past 1, a power outside
   `DEV_POWER`. The client draws each as its own (`draw_beam`), forgets a list two seconds unrefreshed.
-- **Heated rock cools and spreads** (`Server::dev_conduct`, once a second): each held cell conducts through each face
+- **Heated rock cools and spreads** (`Server::dev_conduct_part`: each tick a twentieth of the cells, by a hash of
+  the cell, steps a second's worth, so every cell and pair once a second): each held cell conducts through each face
   into the solid cell beside it (rock 2.0 W/(m K), Turcotte and Schubert), gives heat at each open face by
   `liquid::surface` (radiation at emissivity 0.9 and free convection, through half a block of itself), on the
   world's heat (HEAT_PACE x LIGHT: 300 times real, as lava cools); forgotten within 0.5 K of rest, and a cell within
-  5 K warms no new cell (its heat into rock at rest is the rest's). No ground-temperature grid of cells existed to
+  5 K warms no new cell (its heat into rock at rest is the rest's). A cell conduction warms to its block's melt melts
+  as the beam melts it. New cells are held only under nine tenths of the cap; a heat-gun cell at the cap forgets the
+  coldest tenth (by heat, then cell), never all. No ground-temperature grid of cells existed to
   reuse (the seasons' ground heat is a column's, lava's rock a semi-infinite solid's); lava already freezes back
   into basalt (0193). Filmed rock heat has no look: the heat map is not drawn.
 Shortcuts left: the heat map is not saved (a load forgets it); the air at an open face is 15 C and a fluid there is
-air; heat conducted in melts or lights nothing until the beam warms the cell again; a cell over a face's edge is not
-reached; snow's water is poured unbooked (a packed block's own units the tick's edits give back to the soil
-instead); an ore melts into lava only (its 1 to 3 ingots are well under a unit of molten metal).
+air; every block conducts and stores heat as rock; heat conducted in lights nothing; a cell over a face's edge is not
+reached; an ore melts into lava only (its 1 to 3 ingots are well under a unit of molten metal).
 
 ## No longer holds
 
