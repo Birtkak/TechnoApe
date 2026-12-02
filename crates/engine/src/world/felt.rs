@@ -283,7 +283,11 @@ impl World {
     fn air_in(&self, b: Block, z: f64, live: Option<f64>) -> f64 {
         let body = &self.bodies[b.body as usize];
         if !body.air {
-            let top = body.first_air(body.col_height(b.face, b.pos.x, b.pos.y)) as f64 - 0.5;
+            // under the dust (a lava tube, a dug base) the rock's own steady heat, not the surface's swing
+            if self.in_ground(b) {
+                return self.ground_heat(b);
+            }
+            let top =body.first_air(body.col_height(b.face, b.pos.x, b.pos.y)) as f64 - 0.5;
             let sun = self.dust_temp(b, 0.0);
             // a live crater's lake where it is hotter: `rest_heat`'s own case, where it differs from the map's rock
             // (or the no-map default). A map's climate is never maxed in, so it puts no floor under the dust's night
@@ -606,6 +610,27 @@ mod tests {
         let deep = Block { pos: top.pos - glam::IVec3::Z * 3, ..top };
         let (t_top, t_deep) = (w.block_temp(top, None), w.block_temp(deep, None));
         assert!(t_top > 90.0 && (cold + 20.0..hot - 20.0).contains(&t_deep), "top {t_top}, 3 m down {t_deep}");
+    }
+
+    /// Under the dust of a body without air (a lava tube, a dug base) the felt temperature is the rock's there, the
+    /// day's mean, not the surface's swing: the same at noon and at midnight, between the two (Luna features 5).
+    #[test]
+    fn under_an_airless_bodys_ground_it_is_the_rocks_steady_heat() {
+        let w = World::new(768, crate::bodies::moon_columns(768), 1);
+        let b = &w.bodies[1];
+        let pose = w.pose(1, w.time);
+        let sun = (pose.rot.inverse() * (w.sky.sun(w.time) - pose.centre)).normalize();
+        let (noon, night) = ((sun + DVec3::Z * 1e-3).normalize(), -sun);
+        // a point 5 m under the top in each column (the felt's air rule there: no rays meet a glowing thing)
+        let under = |d: DVec3| b.centre + d * (b.height(d) - 5.0);
+        w.dust_temp_wait(w.block_at(under(noon)), 0.0, true);
+        let air = |p: DVec3| w.air_in(w.block_at(p), w.grid_at(p).2.z, Some(30.0));
+        let (hot, cold) = (air(under(noon)), air(under(night)));
+        let open = |d: DVec3| air(b.centre + d * (b.height(d) + 1.6));
+        eprintln!("Luna 5 m down: noon {hot:.1} C, midnight {cold:.1} C; the open {:.1} and {:.1}", open(noon), open(night));
+        assert!(open(noon) - open(night) > 200.0);
+        assert!(hot > open(night) + 50.0 && hot < open(noon) - 50.0, "noon's under {hot}");
+        assert!(cold > open(night) + 50.0 && cold < open(noon) - 50.0, "midnight's under {cold}");
     }
 
     fn volcano_world() -> World {

@@ -351,6 +351,14 @@ struct Client {
     /// moves it, worked out every `net::AIR_EVERY` ticks.
     core: vitals::Core,
     felt: Option<f64>,
+    /// Radiation (`radiation`; not saved, as the breath): its dose, the shares of the sky's cosmic rays and storm
+    /// that reach its eye through the blocks over it (`shade`) and through the body's air and field (`sky`), worked
+    /// out once a second; the rate, mSv/s, every tick; what its client was last told (dose and rate in tenths).
+    dose: engine::radiation::Dose,
+    shade: [f64; 2],
+    sky: [f64; 2],
+    rad_rate: f64,
+    sent_rad: Option<(u32, u32, Option<(bool, u32)>)>,
     /// Steps the feet have been in the liquid metal sea since it last took a point (not saved).
     burn: u32,
     /// Its death mark and sleeping place (draft death's cost), saved; what its client was last told of them.
@@ -419,6 +427,8 @@ pub struct Server {
     pub data: String,
     /// The world's age when this server started (from its save): the sky's clock runs on from it.
     tick0: u64,
+    /// The solar storms' phase at the last tick (`radiation::storm`: 0 calm, 1 warned, 2 on): a change is said.
+    storm_phase: u8,
     /// A sleep asked for on a bed (`/sleep`): its hours, the asker's id and the ids of the players who said yes.
     /// It ends when the asker leaves the bed; a new /sleep replaces it.
     sleep_vote: Option<(u32, u32, Vec<u32>)>,

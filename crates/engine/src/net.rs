@@ -279,8 +279,12 @@ pub enum ToClient {
     /// them and steps them on to its own clock (`World::free_to`).
     Free(Vec<(u16, crate::bodies::Free)>),
     /// The other players' dev tool beams firing near this player (ADR 0361), each drawn as its own: sent when one
-    /// starts, changes or stops, and once a second while any fire; empty once the last stops. Last of the variants.
+    /// starts, changes or stops, and once a second while any fire; empty once the last stops.
     Beams(Vec<Beam>),
+    /// This player's radiation (`radiation`, Luna features 5 and 6), when what it shows changes: its dose, mSv, the
+    /// rate, mSv an hour of the game's day, and a solar storm where they bite: (on, seconds to its start or its end).
+    /// Last of the variants.
+    Radiation { dose: f32, rate: f32, storm: Option<(bool, u32)> },
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -513,6 +517,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
                     b.from.iter().all(|x| x.is_finite()) && d.is_finite() && (d.length() - 1.0).abs() < 1e-3 && b.tool < 2 && (DEV_POWER.0..=DEV_POWER.1).contains(&b.power)
                 })
         }
+        ToClient::Radiation { dose, rate, .. } => dose.is_finite() && rate.is_finite(),
         ToClient::Events(v) => v.iter().all(|e| e.cell().iter().chain(if let crate::events::Event::Fall { from, .. } = e { Some(from) } else { None }).all(ok)),
         _ => true,
     }

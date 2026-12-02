@@ -1015,6 +1015,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         flash: [(Instant::now() - Duration::from_secs(10), 0); 2],
         breath: engine::vitals::MAX,
         core: ((engine::vitals::CORE * 10.0) as i16, None),
+        rad: (0.0, 0.0, None, Instant::now()),
         ate_at: f64::NEG_INFINITY,
         dead: None,
         water: water::WaterMesh::default(),

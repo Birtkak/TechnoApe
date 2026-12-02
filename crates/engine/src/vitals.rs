@@ -436,6 +436,29 @@ impl Vitals {
         }
     }
 
+    /// One step of radiation dose `d` at `rate` mSv/s (`radiation`): it builds and fades; from `sick_msv` a point of
+    /// health every `sick_s`, from `deadly_msv` every `deadly_s`, to death by radiation sickness. True when that killed.
+    pub fn irradiate(&mut self, d: &mut crate::radiation::Dose, rate: f64, name: &str) -> bool {
+        if self.dead.is_some() {
+            return false;
+        }
+        d.step(rate, phys::DT);
+        let p = &*crate::radiation::RAD;
+        let every = if d.msv >= p.deadly_msv {
+            p.deadly_s
+        } else if d.msv >= p.sick_msv {
+            p.sick_s
+        } else {
+            d.clock = 0;
+            return false;
+        };
+        d.clock += 1;
+        d.clock as f64 * phys::DT >= every && {
+            d.clock = 0;
+            self.hurt(1, || format!("{name} died of radiation sickness"))
+        }
+    }
+
     /// What the HUD shows: health, and hunger in whole points (a point started counts).
     pub fn shown(&self) -> (u8, u8) {
         (self.health, self.hunger.ceil() as u8)
@@ -557,6 +580,24 @@ mod tests {
             v.breathe_air(&mut k, if s % 2 == 0 { &co2 } else { &[] }, "ape");
         }
         assert_eq!(v.health, MAX - 2, "two points in 40 s felt of 80");
+    }
+
+    /// Radiation (`radiation`): under `sick_msv` no harm; over it a point each `sick_s`, over `deadly_msv` each
+    /// `deadly_s`, to its own death.
+    #[test]
+    fn a_dose_past_its_thresholds_hurts_to_death() {
+        let p = &*crate::radiation::RAD;
+        let hurt = |msv: f64, secs: f64| {
+            let (mut v, mut d) = (Vitals::default(), crate::radiation::Dose { msv, clock: 0 });
+            for _ in 0..(secs / phys::DT).round() as usize {
+                v.irradiate(&mut d, 0.0, "ape");
+            }
+            v
+        };
+        assert_eq!(hurt(p.sick_msv * 0.9, 60.0).health, MAX);
+        assert_eq!(hurt(p.sick_msv * 1.1, 2.0 * p.sick_s + 0.5).health, MAX - 2);
+        let dead = hurt(p.deadly_msv * 1.1, 21.0 * p.deadly_s);
+        assert_eq!((dead.health, dead.dead.as_deref()), (0, Some("ape died of radiation sickness")));
     }
 
     #[test]

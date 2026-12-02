@@ -681,6 +681,7 @@ impl App {
                 // the fragments' free states at the server's time (ADR 0358; `fits` checked them), on to this clock
                 Recv::Msg(ToClient::Free(v)) => self.world.set_free(v),
                 // the other players' dev tool beams (ADR 0361; `fits` checked them), drawn by `dev_frame`
+                Recv::Msg(ToClient::Radiation { dose, rate, storm }) => self.rad = (dose, rate, storm, Instant::now()),
                 Recv::Msg(ToClient::Beams(v)) => (self.dev.others, self.dev.others_at) = (v, self.start.elapsed().as_secs_f64()),
                 // scars on the land (ADR 0351): its heights made again, every chunk over it meshed again
                 Recv::Msg(ToClient::Scars(v)) => {

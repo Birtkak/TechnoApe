@@ -1486,6 +1486,32 @@ the liquid's density is not the solid's mass (a liquid metal is 5-12 % less dens
 Open: an ore's metal share melting out of it (ore rows give 1 to 3 ingots, under a unit: it melts into lava now);
 the crucible and bloomery pouring molten metal into the world; a glow that follows the melt's temperature.
 
+### Radiation from the sky, shelter under rock, and solar storms [number at merge, 2026-12-02]
+A survival player's radiation dose (`engine::radiation`, `data/radiation.toml`) is a vital as the breath and the core
+(not saved, reset at respawn and in creative): it builds at the dose rate and the body repairs a share of it a game
+day. The open sky's rate is the Moon's measured surface dose, 1.4 mSv/day (Chang'e 4 LND, Zhang 2020), times a play
+scale. Two sources, each cut by e^-(g/cm2 / its length): cosmic rays (100 g/cm2, hard) and a storm's protons (15
+g/cm2, soft). The g/cm2 come from 10 rays up from the eye over the sky's half, sampled every 0.5 m to 32 m through the
+blocks by density (by kind: rock 2.7, soil and rubble 1.6, wood 0.6, plants 0.1, metal 7.9 g/cm3), worked out once a
+second a player; the body's air counts as its column at rest (pressure over the pull: Terra 1033 g/cm2, Mars about 16,
+Luna 0), and a field (`World::field`, Terra 1) turns away 65 % of the cosmic rays (the ISS's 0.5 against the Moon's
+1.4 mSv/day) and all of a storm. Nothing is special-cased: a lava tube's roof, a buried base and Terra's air all
+shield by that rule; 5 m of rock leaves nothing. Harm at real thresholds: from 1 Sv a point every 20 s (acute
+radiation syndrome), from 4 Sv a point every 5 s ("died of radiation sickness"). Solar storms are the seed's and the
+world clock's alone (`radiation::storm`): one in each 10-day window, at a time in its last four fifths, 4 game hours
+long, told 180 s ahead; every body at once, so they bite where the sky lets a storm through (Luna, Mars, space). A
+change of phase is a chat line to those players, and the HUD (beside the core's sign) shows the dose, the rate a game
+hour and the storm's countdown (`ToClient::Radiation`, appended last). `Server::dose_rate(i)` serves other systems;
+`radiation::rate`'s `worn` g/cm2 is the suit's hook (0 now). Under the dust of a body without air the felt temperature
+is the rock's at that depth (`ground_heat`, the day's mean, the same at noon and midnight), no longer the surface's swing.
+Taste defaults, the developer may change: the play scale 100 (140 mSv a day in the open), a storm 50 times the quiet
+rate, 10 % repaired a game day (the open for good settles near 1.3 Sv), a storm every 10 game days, 4 hours long,
+180 s of warning.
+Alternatives rejected: a radiation field stored in the world (a few rays a second a player are cheap and see every
+edit); a storm flag in the save (the schedule is a pure function of the seed and the clock).
+Open: liquids do not shield yet (water is 1 g/cm3); per-block densities as a row value; radioactive ore and reactors
+(the second source); the dose in the save.
+
 ## No longer holds
 
 - 0187, "Weather-driven heat runs at the calendar's pace" (2026-11-23), both its paces: heat exchanged with the air
