@@ -108,8 +108,19 @@ fn atmo_ray(o: vec3f, d: vec3f, tmax: f32, s: vec3f, sun: vec3f, rg: f32) -> Atm
         l += tv * (ts * (sc * pr + vec3f(sm * pm)) + ts2 * (sc + vec3f(sm)) * (ATMO_MS / (4.0 * 3.14159265))) * dt;
         od += step;
     }
-    out.light = ATMO_ROLL * (1.0 - exp(-l * sun * ATMO_GAIN * mix(ATMO_SPACE, 1.0, k)));
+    let gain = sun * ATMO_GAIN * mix(ATMO_SPACE, 1.0, k);
     out.trans = exp(-od);
+    if (t1 < top.y) {
+        // a ray that ends in the air (on land, the sea, a cloud): the light of a long path through this air
+        // times what the land loses, 1 - T, as in real air. A long path's is the gain's curve of all the
+        // light this air would give by the time nothing comes through, l / (1 - T). By the curve of l alone
+        // the air before land 300 m off was three times that, the sky's gain on a short path: a blue wash
+        // over all that is seen from a hill (the developer, 2026-12-02; gi.rs `the_air_scatters_as_air_does`)
+        let lost = max(vec3f(1.0) - out.trans, vec3f(1e-4));
+        out.light = ATMO_ROLL * (1.0 - exp(-l / lost * gain)) * lost;
+    } else {
+        out.light = ATMO_ROLL * (1.0 - exp(-l * gain));
+    }
     return out;
 }
 // ---- end of the air's scattering ----

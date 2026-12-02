@@ -766,6 +766,8 @@ mod tests {
             [far, v(0.0, 20000.0, rg + 3000.0, 0.0), sun(20.0)], // 8 past the air
             [eye, v(1.0, 0.0, 0.02, 0.0), sun(-89.99)],        // 9 midnight, the sun at the nadir
             [v(0.0, 0.0, rg - 30.0, 1e9), v(0.3, 0.0, -1.0, 0.0), sun(70.0)], // 10 a dry crater under the sea level, looking down
+            [v(0.0, 0.0, rg + 40.0, 1e9), v(0.0, 1.0, 0.0, 0.0), sun(70.0)], // 11 the sky the way case 3's ground lies
+            ground(300.0),                                     // 12 ground 300 m away
         ];
         let Some(o) = atmo_on_gpu(&cases) else { return };
         let (l, t) = (|i: usize| glam::Vec3::from_slice(&o[i][0][..3]), |i: usize| glam::Vec3::from_slice(&o[i][1][..3]));
@@ -781,6 +783,12 @@ mod tests {
         assert!(l(8) == glam::Vec3::ZERO && t(8) == glam::Vec3::ONE, "nothing past the air: {} {}", l(8), t(8));
         assert!(l(9).is_finite() && t(9).is_finite() && l(9).max_element() < 0.05, "a dark finite sky at midnight: {} {}", l(9), t(9));
         assert!(l(10) == glam::Vec3::ZERO, "no air down into the planet: {}", l(10));
+        // the air before land is the light of a long path through that air, times what the land loses (1 - T): as in
+        // real air, the same light a metre of loss at 300 m and at 1 km, and never more than the sky's brightest. By
+        // the sky's gain on the short path alone 300 m of air shone three times that: a blue wash over all that
+        // is seen from a hill (the developer, 2026-12-02: "make the blue less intense")
+        let (near, mid) = (l(12) / (glam::Vec3::ONE - t(12)), l(3) / (glam::Vec3::ONE - t(3)));
+        assert!(near.max_element() < 1.41 && ((near - mid) / mid).abs().max_element() < 0.15, "the air's light by its loss, at 300 m {near} and at 1 km {mid}");
     }
 
     const SNAP: &str = " let at = tx_grid_of(c.xyz, gr);\n let gs = tx_snap(at.g, u32(c.w), 16.0);\n \
