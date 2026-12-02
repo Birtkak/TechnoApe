@@ -126,6 +126,35 @@ for longer: Luna's pull might lift one into a lasting orbit, which this drops). 
 (it flies its 10 minutes again). Also: the crater's chat counted its thrown blocks as 0 (a later
 tick's empty list overwrote them).
 
+### A crater past the blocks' limit reshapes the land [0351, 2026-12-02]
+Stage 4a of 0340 (the developer: reshape the land past the block limit; the planet breaks into pieces past its
+binding energy, stage 4b). A strike whose crater by the scaling law (0345, now uncapped: `impact::crater_full`) is wider
+than the 500 m blocks can dig (`MAX_DIAMETER`) is not dug: it leaves a scar on its body's land (`world::Scar`), the
+ground's height changed wherever it is made from then on: a paraboloid bowl a fifth as deep as wide (`DEPTH`), a rim
+0.036 of the width high (Pike's simple craters), its blanket falling off as the cube of the distance out to 3 radii.
+Heights, plant feet and water levels made before are dropped and the chunks within 3 radii meshed again; no river or lake
+of the bake stands where the ground was lowered (the sea's own rule fills a bowl under sea level, a crater lake); heights
+stay within the generator's bounds (AMP less 8 m). Every scar goes to every client (`ToClient::Scars`, all on join),
+is saved (flagged by a bit in the bodies' `next`, after the loose stacks: an older save reads as before) and set again
+on a body loaded later. The strike also kills within its lethal reach, throws 160 blocks from its bowl's ground at
+Housen's speeds (0350: the fast ones fly by gravity) and lofts as dust the rock its shock vaporises (a half sphere out to
+where it falls to rock's vapour pressure, the impactor too past iron's) by its plume (0346). `/meteor` sizes go to 100 km.
+The developer: it carries heat and its own matter as a crater of blocks does (`impact::scar_heat`, reckoned from 2048
+points over the bowl before it is reshaped, as `boil` and `dig` walk a small one's cells): the water there boils first
+by its share of what the bowl held (steam to the near gas and the air grid), the rest of the heat melts rock, at most
+the bowl, poured as lava 2 m deep on the floor; each kind of block gives off its gas where the shock passes its
+pressure (into the near gas and the body's air for good, its lime to the dust); the impactor's iron, unless vaporised,
+lies in the floor as a half sphere of its volume (at most a million cells), laid over ticks as a crater's edits are.
+Whoever stands within 3 radii is set on the new ground. On the 4 km planet 60 m of iron at 2.5 km/s makes a scar
+757 m across and 151 m deep. Shortcuts: at most 20,000 m3 of the melt poured (the rest counted); the water it boils is
+counted, not taken (the sea's rule fills a bowl under sea level again, a crater lake); a scar's blanket reaches at most
+a quarter of the way round its body (larger ones are capped until the body breaks, stage 4b); builds, edits and stored
+water in a scar's bowl stay at their cells over the lowered ground; scars add (a second in a first's bowl deepens it);
+the map's globe does not show them. Review: a height tile, plant spot or water level made while a scar came is not
+kept (the scars' epoch), the caches are freed outside their locks, a lazy body unloaded keeps its scars on its stub,
+the re-meshing is not urgent, ejecta come from within 0.9 radii (past it the rim rose over them). Also: `acts=` keeps a
+comma that starts no timed act in its act, so `1:say:/goto x,y,z` plays.
+
 ## Bodies in the engine
 
 ### Rigid bodies on the planet's grid, on the wire and in the save [0227, 2026-11-26]

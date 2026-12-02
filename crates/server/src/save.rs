@@ -43,6 +43,8 @@ use std::path::Path;
 pub const VERSION: u32 = 22;
 /// Set in the saved bodies' id counter when their loose stacks follow them (ADR 0341).
 const LOOSE_BIT: u32 = 1 << 31;
+/// `next`'s bit that says the scars follow the bodies (ADR 0351).
+const SCARS_BIT: u32 = 1 << 30;
 
 /// A save of this version (22): `Save21`'s fields, every body in a list.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -118,6 +120,10 @@ pub struct Save {
     /// starts the land from the bake's rest.
     #[serde(skip)]
     pub land: Option<engine::hydro::State>,
+    /// The scars on the bodies' land (ADR 0351): after the rigid bodies and their loose stacks, flagged by
+    /// `SCARS_BIT` in their `next`, so a save without them reads as it was.
+    #[serde(skip)]
+    pub scars: Vec<(u8, engine::world::Scar)>,
 }
 
 /// `Liquids::chambers` and `Liquids::erupted`.
@@ -134,7 +140,7 @@ impl From<Save21> for Save {
     /// Terra and Luna, as a 21 or older names them.
     fn from(s: Save21) -> Save {
         let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen } = s;
-        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new(), rigid: Default::default(), land: None }
+        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new(), rigid: Default::default(), land: None, scars: Vec::new() }
     }
 }
 
@@ -407,7 +413,7 @@ impl Save {
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut b = postcard::to_allocvec(self).expect("a save serialises");
         let land = self.land.is_some();
-        let rigid = !self.rigid.list.is_empty() || land;
+        let rigid = !self.rigid.list.is_empty() || !self.scars.is_empty() || land;
         let looks = !self.looks.is_empty() || rigid;
         let gens = !self.gens.is_empty() || looks;
         let ground = self.ground != GroundTail::default() || gens;
@@ -454,9 +460,15 @@ impl Save {
             if flag {
                 bodies.next |= LOOSE_BIT;
             }
+            if !self.scars.is_empty() {
+                bodies.next |= SCARS_BIT;
+            }
             b.extend(postcard::to_allocvec(&bodies).expect("the bodies serialise"));
             if flag {
                 b.extend(postcard::to_allocvec(&more).expect("the loose stacks serialise"));
+            }
+            if !self.scars.is_empty() {
+                b.extend(postcard::to_allocvec(&self.scars).expect("the scars serialise"));
             }
         }
         if let Some(l) = &self.land {
@@ -526,6 +538,22 @@ impl Save {
                                                                                                                                                 Err(e) => {
                                                                                                                                                     eprintln!("the save's loose stacks unread, their bodies dropped: {e}");
                                                                                                                                                     s.rigid.list.retain(|b| b.dims != glam::IVec3::ONE);
+                                                                                                                                                    &[]
+                                                                                                                                                }
+                                                                                                                                            }
+                                                                                                                                        } else {
+                                                                                                                                            land
+                                                                                                                                        };
+                                                                                                                                        // the scars (ADR 0351), flagged in `next`
+                                                                                                                                        let land = if s.rigid.next & SCARS_BIT != 0 {
+                                                                                                                                            s.rigid.next &= !SCARS_BIT;
+                                                                                                                                            match postcard::take_from_bytes::<Vec<(u8, engine::world::Scar)>>(land) {
+                                                                                                                                                Ok((v, land)) => {
+                                                                                                                                                    s.scars = v;
+                                                                                                                                                    land
+                                                                                                                                                }
+                                                                                                                                                Err(e) => {
+                                                                                                                                                    eprintln!("the save's scars unread, the land loaded without them: {e}");
                                                                                                                                                     &[]
                                                                                                                                                 }
                                                                                                                                             }

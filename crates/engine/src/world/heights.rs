@@ -154,12 +154,15 @@ impl Body {
                 return *f;
             }
             // looked at outside the lock; two threads may both, to the same result
+            let epoch = self.scar_epoch();
             let f = self.candidate(g, cx, cy);
             let mut m = spots.lock().unwrap();
             if m.len() >= SPOTS {
                 m.clear();
             }
-            m.insert((g as u8, cx, cy), f);
+            if self.scar_epoch() == epoch {
+                m.insert((g as u8, cx, cy), f);
+            }
             f
         })
     }
@@ -294,6 +297,7 @@ impl Body {
     pub fn tile(&self, face: u8, level: u8, x: i32, y: i32) -> Arc<HeightTile> {
         use std::sync::atomic::Ordering::Relaxed;
         let k = (face, level, x, y);
+        let epoch = self.scar_epoch();
         let now = self.tiles.tick.fetch_add(1, Relaxed);
         let hit = self.tiles.map.lock().unwrap().get_mut(&k).map(|e| {
             e.1 = now;
@@ -323,7 +327,10 @@ impl Body {
             m = self.tiles.map.lock().unwrap();
             gone.extend(m.extract_if(|_, e| e.1 <= cut));
         }
-        m.insert(k, (tile.clone(), now));
+        // (not kept when a scar came while it was built: ADR 0351)
+        if self.tiles.epoch.load(std::sync::atomic::Ordering::SeqCst) == epoch {
+            m.insert(k, (tile.clone(), now));
+        }
         drop(m);
         drop(gone);
         tile
@@ -478,10 +485,12 @@ impl Body {
             return self.height_at(f, i, j, d, 0);
         }
         let p = d * self.radius;
-        if let Some(l) = &self.land {
-            return l.sea_r + l.over_sea(p);
-        }
-        self.radius + HILLS * self.noise.get_noise_3d(p.x as f32, p.y as f32, p.z as f32) as f64
+        let h = match &self.land {
+            Some(l) => l.sea_r + l.over_sea(p),
+            None => self.radius + HILLS * self.noise.get_noise_3d(p.x as f32, p.y as f32, p.z as f32) as f64,
+        };
+        // (the noise land's scars, ADR 0351; a map's are in `height_at`)
+        self.scarred(h, d)
     }
     /// Bounding sphere of a chunk, clamped to the streamed layers.
     pub fn bounds(&self, k: Key) -> Bounds {

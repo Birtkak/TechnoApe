@@ -120,6 +120,7 @@ pub fn river_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2
     let m = n + 2;
     let ck = (key.face, key.level, key.pos.x, key.pos.y);
     let cached = b.levels.lock().unwrap().get(&ck).cloned();
+    let epoch = body.scar_epoch();
     let lv = cached.unwrap_or_else(|| {
         let lv: Arc<Vec<Option<f64>>> = Arc::new(
             (0..m * m)
@@ -136,7 +137,9 @@ pub fn river_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2
         if c.len() >= LEVEL_GRIDS {
             c.clear();
         }
-        c.insert(ck, lv.clone());
+        if body.scar_epoch() == epoch {
+            c.insert(ck, lv.clone());
+        }
         lv
     });
     let mut code: Vec<Option<(u32, u32)>> = vec![None; n * n];
