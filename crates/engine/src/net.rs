@@ -286,6 +286,11 @@ pub enum ToClient {
     Shatter(crate::world::Shatter),
     /// The cells taken out of bodies that broke (`Body::removed`), by body, to a client right after its `Welcome`.
     Removed(Vec<(u16, crate::world::Cell)>),
+    /// This player's radiation (`radiation`, Luna features 5 and 6), about once a second while what it shows changes
+    /// and at once on a storm's change of phase: its dose, mSv, the
+    /// rate, mSv an hour of the game's day, and a solar storm where they bite: (on, seconds to its start or its end).
+    /// Last of the variants.
+    Radiation { dose: f32, rate: f32, storm: Option<(bool, u32)> },
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -539,6 +544,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
                     b.from.iter().all(|x| x.is_finite()) && d.is_finite() && (d.length() - 1.0).abs() < 1e-3 && b.tool < 2 && (DEV_POWER.0..=DEV_POWER.1).contains(&b.power)
                 })
         }
+        ToClient::Radiation { dose, rate, .. } => dose.is_finite() && *dose >= 0.0 && rate.is_finite() && *rate >= 0.0,
         ToClient::Events(v) => v.iter().all(|e| e.cell().iter().chain(if let crate::events::Event::Fall { from, .. } = e { Some(from) } else { None }).all(ok)),
         _ => true,
     }

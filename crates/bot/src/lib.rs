@@ -479,6 +479,8 @@ impl Bot {
                 Recv::Msg(ToClient::Heats(_)) => {}
                 // other players' dev tool beams (ADR 0361): nothing a bot sees
                 Recv::Msg(ToClient::Beams(_)) => {}
+                // radiation's dose and the storms (Luna features 5, 6): nothing a bot reports yet
+                Recv::Msg(ToClient::Radiation { .. }) => {}
                 Recv::Msg(ToClient::Prospect(v, way)) => {
                     let heard: Vec<String> = v.iter().map(|(e, b)| format!("[{e:?},{:?}]", engine::ore::BANDS.get(*b as usize).unwrap_or(&"?"))).collect();
                     let said = way.map_or("null".to_string(), |b| format!("{:?}", b.text()));

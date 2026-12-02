@@ -82,6 +82,7 @@ impl Server {
             tick: 0,
             data: "data".into(),
             tick0: 0,
+            storm_phase: None,
             sleep_vote: None,
             sleeping: None,
             warp: 1,
