@@ -834,18 +834,6 @@ impl Buckets {
     pub fn new() -> Buckets {
         Buckets { cur: 0, heap: BinaryHeap::new(), b: vec![Vec::new(); 1 << (64 - Self::SHIFT)] }
     }
-    /// Runs `f` on this thread's empty buckets, kept between floods (2^20 of them were made and freed every erosion
-    /// step). A flood pops its queue empty; an unwinding one leaves none behind.
-    pub fn kept<R>(f: impl FnOnce(&mut Buckets) -> R) -> R {
-        thread_local!(static KEPT: std::cell::RefCell<Option<Buckets>> = const { std::cell::RefCell::new(None) });
-        let mut b = KEPT.with(|k| k.borrow_mut().take()).unwrap_or_else(Buckets::new);
-        b.cur = 0;
-        b.heap.clear();
-        debug_assert!(b.b.iter().all(|v| v.is_empty()));
-        let out = f(&mut b);
-        KEPT.with(|k| *k.borrow_mut() = Some(b));
-        out
-    }
     pub fn push(&mut self, x: u64) {
         let i = (x >> Self::SHIFT) as usize;
         if i <= self.cur && !self.heap.is_empty() {
@@ -870,6 +858,23 @@ impl Buckets {
             let v = std::mem::take(&mut self.b[self.cur]);
             self.heap = BinaryHeap::from(v.into_iter().map(Reverse).collect::<Vec<_>>());
         }
+    }
+}
+
+/// Empty buckets kept between the big floods of one erosion (2^20 of them, 24 MB, were made and freed every
+/// step), at most one a flood running at once; freed when the erosion drops it.
+#[derive(Default)]
+pub struct Kept(std::sync::Mutex<Vec<Buckets>>);
+impl Kept {
+    /// Runs `f` on empty buckets. A flood pops its queue empty; an unwinding one leaves none behind.
+    fn with<R>(&self, f: impl FnOnce(&mut Buckets) -> R) -> R {
+        let mut b = self.0.lock().unwrap().pop().unwrap_or_else(Buckets::new);
+        b.cur = 0;
+        b.heap.clear();
+        debug_assert!(b.b.iter().all(|v| v.is_empty()));
+        let out = f(&mut b);
+        self.0.lock().unwrap().push(b);
+        out
     }
 }
 
@@ -1057,12 +1062,17 @@ fn masses_ref(g: &Grid, ocean: &[bool], coast: &[u32]) -> Vec<Vec<u32>> {
 }
 
 pub fn drain(g: &Grid, h: &[f32], sea: f32) -> Drainage {
+    drain_in(g, h, sea, &Kept::default())
+}
+
+/// `drain`, its big floods' buckets taken from `kept` (an erosion keeps them over its steps).
+fn drain_in(g: &Grid, h: &[f32], sea: f32, kept: &Kept) -> Drainage {
     // (a height that is not a number goes the slow way too)
-    drain_by(g, h, sea, h.par_iter().any(|v| !(v.abs() < 1024.0)))
+    drain_by(g, h, sea, h.par_iter().any(|v| !(v.abs() < 1024.0)), kept)
 }
 
 /// `drain`, by the slow flood if `slow` (its reference).
-fn drain_by(g: &Grid, h: &[f32], sea: f32, slow: bool) -> Drainage {
+fn drain_by(g: &Grid, h: &[f32], sea: f32, slow: bool, kept: &Kept) -> Drainage {
     let n = g.n();
     let ocean = oceans(g, h, sea);
     let mut w: Vec<f32> = h.par_iter().zip(&ocean).map(|(&v, &o)| if o { sea } else { v }).collect();
@@ -1078,7 +1088,7 @@ fn drain_by(g: &Grid, h: &[f32], sea: f32, slow: bool) -> Drainage {
             // a long coast means a big mass: buckets beat the radix heap there, a small one needs no 2^20 buckets
             unsafe {
                 match (slow, coast.len() > 20_000) {
-                    (false, true) => Buckets::kept(|b| flood(b, coast, g, h, ws, ls, ds)),
+                    (false, true) => kept.with(|b| flood(b, coast, g, h, ws, ls, ds)),
                     (false, false) => flood(Radix::new(), coast, g, h, ws, ls, ds),
                     (true, true) => flood_ref(Buckets::new(), coast, g, h, ws, ls, ds),
                     (true, false) => flood_ref(Radix::new(), coast, g, h, ws, ls, ds),
@@ -1167,10 +1177,11 @@ fn drain_by(g: &Grid, h: &[f32], sea: f32, slow: bool) -> Drainage {
 pub fn erode(g: &Grid, h: &mut [f32], u: &[f32], p: &Params, iters: usize, dt: f32, skip: &[bool]) -> f32 {
     let mut last = 0.0;
     let n = g.n();
+    let kept = Kept::default();
     for k in 0..iters {
         super::within(k as f32 / iters as f32);
         let sea = quantile_without(h, p.ocean_share, skip);
-        let d = drain(g, h, sea);
+        let d = drain_in(g, h, sea, &kept);
         let before: Vec<f32> = h.par_iter().copied().collect();
         let hs = Shared(h.as_mut_ptr());
         (0..d.start.len() - 1).into_par_iter().for_each(|k| {
@@ -1621,7 +1632,7 @@ mod tests {
             for inside in [&|c: usize| h[c] < sea, &|c: usize| h[c] >= sea + 5.0 * (c % 3) as f32] as [&(dyn Fn(usize) -> bool + Sync); 2] {
                 assert_eq!(components(g, inside), components_ref(g, inside), "field {k}: the groups");
             }
-            let (a, b) = (drain(g, h, sea), drain_by(g, h, sea, true));
+            let (a, b) = (drain(g, h, sea), drain_by(g, h, sea, true, &Kept::default()));
             let coast: Vec<u32> = (0..g.n() as u32).filter(|&c| !a.ocean[c as usize] && g.around(c).any(|o| a.ocean[o as usize])).collect();
             assert_eq!(masses(g, &a.ocean, &coast), masses_ref(g, &a.ocean, &coast), "field {k}: the masses");
             let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
@@ -1633,6 +1644,31 @@ mod tests {
             assert_eq!(a.cells, b.cells, "field {k}: cells");
             assert_eq!(a.start, b.start, "field {k}: start");
             assert_eq!(bits(&a.area), bits(&b.area), "field {k}: area");
+        }
+    }
+
+    /// The fast drainage on grids whose last band of rows is short (102 = 4 x 25 + 2, 37 = 2 x 16 + 5), with seas
+    /// over every cell, under every cell and between.
+    #[test]
+    fn the_fast_drainage_holds_on_short_bands_and_all_or_no_sea() {
+        for m in [102, 37] {
+            let g = Grid::new(m, 3000.0);
+            let h: Vec<f32> = (0..g.n()).map(|c| {
+                let d = g.d(c as u32);
+                (100.0 * (5.0 * d.x).sin() * (4.0 * d.y).cos() + 50.0 * (7.0 * d.z).sin()) as f32
+            }).collect();
+            for sea in [-1000.0, 0.0, 20.0, 1000.0] {
+                assert_eq!(oceans(&g, &h, sea), oceans_ref(&g, &h, sea), "m {m} sea {sea}: the seas");
+                for inside in [&|c: usize| h[c] < sea, &|c: usize| h[c] >= sea] as [&(dyn Fn(usize) -> bool + Sync); 2] {
+                    assert_eq!(components(&g, inside), components_ref(&g, inside), "m {m} sea {sea}: the groups");
+                }
+                let (a, b) = (drain(&g, &h, sea), drain_by(&g, &h, sea, true, &Kept::default()));
+                let coast: Vec<u32> = (0..g.n() as u32).filter(|&c| !a.ocean[c as usize] && g.around(c).any(|o| a.ocean[o as usize])).collect();
+                assert_eq!(masses(&g, &a.ocean, &coast), masses_ref(&g, &a.ocean, &coast), "m {m} sea {sea}: the masses");
+                let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+                assert_eq!((bits(&a.w), bits(&a.lvl), bits(&a.area)), (bits(&b.w), bits(&b.lvl), bits(&b.area)), "m {m} sea {sea}: w, lvl, area");
+                assert_eq!((&a.order, &a.recv, &a.cells, &a.start), (&b.order, &b.recv, &b.cells, &b.start), "m {m} sea {sea}: the order");
+            }
         }
     }
 

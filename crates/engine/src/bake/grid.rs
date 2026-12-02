@@ -165,32 +165,35 @@ mod tests {
     /// to the sphere's: the seams fold.
     #[test]
     fn neighbours_fold_over_the_seams() {
-        let g = Grid::new(24, 100.0);
-        let mut seven = 0;
-        for c in 0..g.n() as u32 {
-            let (nb, k) = g.neigh(c);
-            // the border by the cell's place on its face, and its area there, as before the border bits
-            let (_, i, j) = g.fij(c);
-            let inner = i > 0 && j > 0 && i + 1 < g.m && j + 1 < g.m;
-            assert_eq!(inner, !g.edge.contains_key(&c), "cell {c}: inside its face");
-            if inner {
-                assert_eq!(nb, OFFS.map(|(di, dj)| (c as i64 + di + dj * g.m as i64) as u32));
+        // (an odd edge too: a face with a middle row and column)
+        for m in [24, 25] {
+            let g = Grid::new(m, 100.0);
+            let mut seven = 0;
+            for c in 0..g.n() as u32 {
+                let (nb, k) = g.neigh(c);
+                // the border by the cell's place on its face, and its area there, as before the border bits
+                let (_, i, j) = g.fij(c);
+                let inner = i > 0 && j > 0 && i + 1 < g.m && j + 1 < g.m;
+                assert_eq!(inner, !g.edge.contains_key(&c), "m {m} cell {c}: inside its face");
+                if inner {
+                    assert_eq!(nb, OFFS.map(|(di, dj)| (c as i64 + di + dj * g.m as i64) as u32));
+                }
+                assert_eq!(g.area(c).to_bits(), g.area[j * g.m + i].to_bits());
+                assert!(k == 8 || k == 7, "m {m} cell {c}: {k}");
+                seven += (k == 7) as usize;
+                let cell = (g.area(c) as f64).sqrt();
+                for &o in &nb[..k] {
+                    let d = g.dist(c, o) as f64;
+                    assert!(d > 0.5 * cell && d < 2.0 * cell, "m {m} cell {c} to {o}: {d} m, a cell is {cell}");
+                }
             }
-            assert_eq!(g.area(c).to_bits(), g.area[j * g.m + i].to_bits());
-            assert!(k == 8 || k == 7, "cell {c}: {k}");
-            seven += (k == 7) as usize;
-            let cell = (g.area(c) as f64).sqrt();
-            for &o in &nb[..k] {
-                let d = g.dist(c, o) as f64;
-                assert!(d > 0.5 * cell && d < 2.0 * cell, "cell {c} to {o}: {d} m, a cell is {cell}");
+            assert_eq!(seven, 24, "m {m}: 3 cells at each of the 8 corners");
+            let a: f64 = (0..g.n() as u32).map(|c| g.area(c) as f64).sum();
+            let want = 4.0 * std::f64::consts::PI * 100.0 * 100.0;
+            assert!((a / want - 1.0).abs() < 1e-3, "m {m}: {a} of {want}");
+            for c in [0, 77, 3000] {
+                assert_eq!(g.locate(g.d(c)), c);
             }
-        }
-        assert_eq!(seven, 24, "3 cells at each of the 8 corners");
-        let a: f64 = (0..g.n() as u32).map(|c| g.area(c) as f64).sum();
-        let want = 4.0 * std::f64::consts::PI * 100.0 * 100.0;
-        assert!((a / want - 1.0).abs() < 1e-3, "{a} of {want}");
-        for c in [0, 77, 3000] {
-            assert_eq!(g.locate(g.d(c)), c);
         }
     }
 }

@@ -757,7 +757,10 @@ impl Air {
         let mut sc = std::mem::take(&mut self.scratch);
         // the sun and the ground, then each column's heat over its layers (the pressure); done already when the step
         // before ran it on each column after its rain
-        if sc.pre.take() != Some(dt) {
+        let pre = sc.pre.take();
+        // (a step of another length cannot undo the sun already laid on its ground: a wrong `ahead` is a bug)
+        assert!(pre.is_none() || pre == Some(dt), "the step before ran the sun for a step of {pre:?}, this one is {dt}");
+        if pre.is_none() {
             let (mut tg, mut theta) = (std::mem::take(&mut self.tg), std::mem::take(&mut self.theta));
             sc.over.resize(n, [0.0; LAYERS]);
             {
@@ -1698,6 +1701,17 @@ mod tests {
             assert!(bits(&fused) == bits(&passes), "the fused step differs from the passes on {threads} threads");
             assert!(bits(&ahead) == bits(&passes), "the fused step run ahead differs from the passes on {threads} threads");
         }
+    }
+
+    /// A step told the next one's length wrong has laid that one's sun already: it stops, not runs the sun twice.
+    #[test]
+    #[should_panic(expected = "the step before ran the sun")]
+    fn a_wrong_ahead_stops_the_step() {
+        let (ground, water) = test_world(8, 3000.0);
+        let mut a = Air::new(8, 3000.0, ground, water, Params::default());
+        a.scratch.ahead = Some(20.0);
+        a.step(20.0);
+        a.step(10.0);
     }
 
     /// The year's means with the sums the fused step takes are those of the steps pass by pass and a sweep of sums
