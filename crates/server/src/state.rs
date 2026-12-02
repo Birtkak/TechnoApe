@@ -117,6 +117,8 @@ impl Server {
             falls: Default::default(),
             meteors: Vec::new(),
             flying: Vec::new(),
+            breaking: None,
+            last_break_ms: 0.0,
             bombs: 0,
             sky: Vec::new(),
             sky_at: None,
@@ -199,6 +201,10 @@ impl Server {
     pub fn from_save(save: Save, accept: Receiver<ServerLink>) -> Server {
         engine::world::known_generation(save.gen).unwrap_or_else(|e| panic!("{e}"));
         let mut s = Server::on_map(&save.bodies, &save.fragments, save.seed, save.gen, accept);
+        // the cells broken bodies lost (ADR 0340 4b; `Save::from_bytes` refused one of no body)
+        for (b, c) in &save.cells {
+            s.world.remove_cell(*b as usize, c.clone());
+        }
         for (b, m) in &save.edits {
             s.world.set_block(*b, *m);
         }
@@ -252,6 +258,12 @@ impl Server {
         water.rain_held = save.rain.0.iter().copied().collect();
         water.steps = save.rain.2;
         s.tick0 = save.tick;
+        // a break on its way lands as it would have (ADR 0362)
+        s.breaking = save.breaking.clone().map(|p| {
+            let done = std::sync::OnceLock::new();
+            let _ = done.set((p.plan, p.worker_s));
+            Breaking { tick: s.tick + p.left, body: p.body as usize, ratio: p.ratio, lr: p.lr, m_tot: p.m_tot, crater: None, worker: channel().1, done }
+        });
         // the stored lakes that fall are held and fed again (ADR 0236 stage 1; not saved)
         s.world.restore_falls();
         // the air carries on from the save; an older save on a map with a climate starts from the map's
@@ -402,6 +414,12 @@ impl Server {
             bodies: self.bodies(),
             fragments: self.world.fragments.clone(),
             free: self.world.free_states(),
+            cells: self.world.removed_cells(),
+            // (its worker waited for: a save keeps the plan, ADR 0362)
+            breaking: self.breaking.as_ref().and_then(|b| {
+                let (plan, worker_s) = b.plan()?.clone();
+                Some(save::Pending { left: b.tick.saturating_sub(self.tick), body: b.body as u16, ratio: b.ratio, lr: b.lr, m_tot: b.m_tot, plan, worker_s })
+            }),
             blocks: save::registry(),
             edits,
             players: players.into_values().collect(),

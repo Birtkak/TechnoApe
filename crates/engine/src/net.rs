@@ -279,8 +279,13 @@ pub enum ToClient {
     /// them and steps them on to its own clock (`World::free_to`).
     Free(Vec<(u16, crate::bodies::Free)>),
     /// The other players' dev tool beams firing near this player (ADR 0361), each drawn as its own: sent when one
-    /// starts, changes or stops, and once a second while any fire; empty once the last stops. Last of the variants.
+    /// starts, changes or stops, and once a second while any fire; empty once the last stops.
     Beams(Vec<Beam>),
+    /// A body broken (ADR 0340 4b, `World::plan_break`), to everyone as it breaks: the client applies it in the
+    /// server's order (`World::shatter`: the cap out, the mass and recoil, the pieces in) and meshes what it reaches.
+    Shatter(crate::world::Shatter),
+    /// The cells taken out of bodies that broke (`Body::removed`), by body, to a client right after its `Welcome`.
+    Removed(Vec<(u16, crate::world::Cell)>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -482,6 +487,27 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
             };
             v.iter().all(|(i, s)| (*i as usize) < n && (s.around == crate::bodies::SUN || (s.around as usize) < n && s.around != *i) && s.finite() && s.t == v[0].1.t && ends(*i))
         }
+        // (a rocky body there, every cell within reach, the pieces fragments of it with room for all, their states
+        // round it at the break's time, every number finite: ADR 0340 4b)
+        ToClient::Shatter(s) => {
+            let n = world.bodies.len();
+            let fin = |x: f64| x.is_finite() && x.abs() < 1e40;
+            (s.body as usize) < n
+                && !world.bodies[s.body as usize].gas
+                && s.cap.valid()
+                && fin(s.t)
+                && s.t.abs() < 1e12
+                && s.mass > 0.0
+                && fin(s.mass)
+                && s.dv.is_finite()
+                && s.dv.length() < 3e8
+                && fin(s.returned)
+                && fin(s.lost.0)
+                && s.lost.1.is_finite()
+                && n + s.pieces.len() <= crate::bodies::MAX
+                && s.pieces.iter().all(|(f, st)| f.from == s.body && f.cut.is_some() && f.check(&world.rows).is_ok() && f.name.len() <= 64 && st.finite() && st.around == s.body && st.t == s.t)
+        }
+        ToClient::Removed(v) => v.iter().all(|(b, c)| (*b as usize) < world.bodies.len() && c.valid()),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
         ToClient::Chest { at, slots } => ok(at) && slots.len() == crate::items::CHEST_SLOTS,
@@ -942,7 +968,7 @@ mod tests {
     #[test]
     fn a_fragment_of_no_body_or_bad_numbers_does_not_fit() {
         let w = crate::world::World::new(1536, 64, 1337);
-        let f = crate::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0) };
+        let f = crate::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0), cut: None };
         assert!(fits(&w, &ToClient::Fragment(f.clone())));
         use crate::bodies::Fragment as F;
         for bad in [F { from: 2, ..f.clone() }, F { size: 0.0, ..f.clone() }, F { size: f64::NAN, ..f.clone() }, F { orbit: (f64::INFINITY, 0.0), ..f.clone() }, F { orbit: (3.0, -1.0), ..f.clone() }, F { name: "x".repeat(65), ..f.clone() }, F { size: 1e-300, ..f.clone() }, F { size: 0.5, ..f.clone() }, F { size: 1e300, ..f.clone() }, F { orbit: (1e300, 0.0), ..f.clone() }, F { orbit: (3.0, 1e300), ..f.clone() }] {
@@ -967,6 +993,33 @@ mod tests {
         for bad in [vec![(2, s), (0, home)], vec![(2, s), (0, R { around: crate::bodies::SUN, t: s.t + 1.0, ..s })], vec![(2, R { p: glam::DVec3::X * 1e300, ..s })], vec![(2, R { v: glam::DVec3::X * 1e300, ..s })], vec![(2, R { t: 1e300, ..s })]] {
             assert!(!fits(&w, &ToClient::Free(bad.clone())), "{bad:?}");
         }
+    }
+
+    /// A break (ADR 0340 4b) fits when its numbers do; one of a body not there, a cell of no or too many planes or a
+    /// plane not unit, a number past reach, or a piece of another body does not; nor removed cells of no body.
+    #[test]
+    fn a_break_of_bad_numbers_does_not_fit() {
+        let w = crate::world::World::new(768, 256, 7);
+        let s = w.plan_break(0, glam::DVec3::Y * w.bodies[0].radius, &crate::impact::destroyer(w.bodies[0].radius), glam::DVec3::NEG_Y, 1, 3).unwrap();
+        assert!(fits(&w, &ToClient::Shatter(s.clone())));
+        use crate::world::{Plane, Shatter as S};
+        let mut no_planes = s.clone();
+        no_planes.cap.planes.clear();
+        let mut many = s.clone();
+        many.cap.planes = vec![many.cap.planes[0]; 129];
+        let mut skew = s.clone();
+        skew.cap.planes[0] = Plane { n: glam::DVec3::X * 2.0, d: 0.0 };
+        let mut other = s.clone();
+        other.pieces[0].0.from = 1;
+        let mut nan = s.clone();
+        nan.pieces[1].1.v = glam::DVec3::NAN;
+        let mut cell = s.clone();
+        cell.pieces[0].0.cut.as_mut().unwrap().cell.planes[0].d = f64::INFINITY;
+        for bad in [S { body: 9, ..s.clone() }, S { mass: 0.0, ..s.clone() }, S { dv: glam::DVec3::NAN, ..s.clone() }, S { t: f64::NAN, ..s.clone() }, no_planes, many, skew, other, nan, cell] {
+            assert!(!fits(&w, &ToClient::Shatter(bad.clone())), "{bad:?}");
+        }
+        assert!(fits(&w, &ToClient::Removed(vec![(0, s.cap.clone())])));
+        assert!(!fits(&w, &ToClient::Removed(vec![(5, s.cap.clone())])));
     }
 
     /// A client that lacks the map gets it in pieces, and what the server sent meanwhile still comes, in order.
