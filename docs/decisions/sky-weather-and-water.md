@@ -1509,6 +1509,8 @@ rate, 10 % repaired a game day (the open for good settles near 1.3 Sv), a storm 
 180 s of warning.
 Alternatives rejected: a radiation field stored in the world (a few rays a second a player are cheap and see every
 edit); a storm flag in the save (the schedule is a pure function of the seed and the clock).
+Known limit: under a time warp or a sleep the dose builds per real physics step, as hunger does, while the storms run
+on the world's clock, so a storm slept through costs little. Deep space takes the nearest body's whole field.
 Open: liquids do not shield yet (water is 1 g/cm3); per-block densities as a row value; radioactive ore and reactors
 (the second source); the dose in the save.
 

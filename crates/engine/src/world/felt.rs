@@ -283,11 +283,13 @@ impl World {
     fn air_in(&self, b: Block, z: f64, live: Option<f64>) -> f64 {
         let body = &self.bodies[b.body as usize];
         if !body.air {
-            // under the dust (a lava tube, a dug base) the rock's own steady heat, not the surface's swing
-            if self.in_ground(b) {
+            let first = body.first_air(body.col_height(b.face, b.pos.x, b.pos.y));
+            // under the dust with something over it (a lava tube, a roofed base) the rock's own steady heat, not the
+            // surface's swing; an open pit's floor is the sun's
+            if self.in_ground(b) && (b.pos.z + 1..=first).any(|z| BLOCKS.solid(self.block(Block { pos: IVec3::new(b.pos.x, b.pos.y, z), ..b }))) {
                 return self.ground_heat(b);
             }
-            let top =body.first_air(body.col_height(b.face, b.pos.x, b.pos.y)) as f64 - 0.5;
+            let top = first as f64 - 0.5;
             let sun = self.dust_temp(b, 0.0);
             // a live crater's lake where it is hotter: `rest_heat`'s own case, where it differs from the map's rock
             // (or the no-map default). A map's climate is never maxed in, so it puts no floor under the dust's night
@@ -631,6 +633,29 @@ mod tests {
         assert!(open(noon) - open(night) > 200.0);
         assert!(hot > open(night) + 50.0 && hot < open(noon) - 50.0, "noon's under {hot}");
         assert!(cold > open(night) + 50.0 && cold < open(noon) - 50.0, "midnight's under {cold}");
+    }
+
+    /// An open pit dug in the sun is the sun's dust's heat at its floor (nothing over it); roofed over, the rock's.
+    #[test]
+    fn an_open_pit_on_an_airless_body_is_the_suns_until_roofed() {
+        let mut w = World::new(768, crate::bodies::moon_columns(768), 1);
+        let pose = w.pose(1, w.time);
+        let sun = (pose.rot.inverse() * (w.sky.sun(w.time) - pose.centre)).normalize();
+        let noon = (sun + DVec3::Z * 1e-3).normalize();
+        let b = w.bodies[1].clone();
+        let top = w.block_at(b.centre + noon * (b.height(noon) + 0.5));
+        w.dust_temp_wait(top, 0.0, true);
+        let cell = |dz: i32| Block { pos: top.pos + IVec3::Z * dz, ..top };
+        for dz in -4..=-1 {
+            w.set_block(cell(dz), AIR);
+        }
+        let floor = cell(-4);
+        let open = w.air_in(cell(0), cell(0).pos.z as f64 + 0.5, None);
+        let pit = w.air_in(floor, floor.pos.z as f64 + 0.5, None);
+        assert!((pit - open).abs() < 1.0, "the open pit's floor {pit} against the open {open}");
+        w.set_block(cell(0), BLOCKS.id("basalt"));
+        let roofed = w.air_in(floor, floor.pos.z as f64 + 0.5, None);
+        assert!(roofed < open - 50.0, "roofed {roofed} against the open {open}");
     }
 
     fn volcano_world() -> World {

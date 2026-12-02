@@ -1029,12 +1029,14 @@ impl Server {
             radiation::Storm::Warn(s) => (1, Some((false, s.ceil() as u32))),
             radiation::Storm::On(s) => (2, Some((true, s.ceil() as u32))),
         };
-        let line = (phase != self.storm_phase).then(|| match phase {
+        // (a server started or loaded in a phase does not say it: it was said when it began)
+        let changed = self.storm_phase.is_some_and(|was| was != phase);
+        let line = changed.then(|| match phase {
             0 => "The solar storm has passed".to_string(),
             1 => format!("A solar storm reaches every airless world in {} s: get under rock, 2 m or more", told.map_or(0, |t| t.1)),
             _ => "The solar storm is here: stay under rock".to_string(),
         });
-        self.storm_phase = phase;
+        self.storm_phase = Some(phase);
         let hour = engine::sky::DAY / 24.0;
         for (i, c) in self.clients.iter_mut().enumerate() {
             // radiation (`radiation`): the shares through the blocks over the eye and through the body's air and field
@@ -1060,7 +1062,9 @@ impl Server {
                     c.link.send(ToClient::Chat(line.clone()));
                 }
                 let shown = ((c.dose.msv * 10.0).round() as u32, (c.rad_rate * hour * 10.0).round() as u32, storm);
-                if c.sent_rad != Some(shown) {
+                // about once a second while it changes (the players spread over it), at once on a change of phase
+                let due = changed || (self.tick + i as u64).is_multiple_of(TICK_HZ as u64) || c.sent_rad.is_none();
+                if due && c.sent_rad != Some(shown) {
                     c.sent_rad = Some(shown);
                     c.link.send(ToClient::Radiation { dose: c.dose.msv as f32, rate: (c.rad_rate * hour) as f32, storm });
                 }

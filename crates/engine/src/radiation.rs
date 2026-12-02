@@ -108,7 +108,7 @@ pub fn sky(air_gcm2: f64, field: f64) -> [f64; 2] {
 /// The dose rate, mSv a second of the world's clock, at shares `through` (`shade` times `sky`) with a storm on or
 /// not; `worn` g/cm2 is what the player wears (the suit's shielding goes here; none yet).
 pub fn rate(through: [f64; 2], storm: bool, worn: f64) -> f64 {
-    let p = &*RAD;
+    let (p, worn) = (&*RAD, worn.max(0.0));
     let open = p.surface_msv_day * p.play / crate::sky::DAY;
     open * (through[0] * (-worn / p.gcr_gcm2).exp() + if storm { p.storm * through[1] * (-worn / p.storm_gcm2).exp() } else { 0.0 })
 }
@@ -194,6 +194,7 @@ mod tests {
         assert!(luna[0] > 0.99 && luna[1] > 0.99, "{luna:?}");
         // a suit's few g/cm2 take a share of a storm
         assert!(rate([1.0; 2], true, 5.0) < rate([1.0; 2], true, 0.0));
+        assert_eq!(rate([1.0; 2], true, -50.0), rate([1.0; 2], true, 0.0), "nothing worn adds no dose");
     }
 
     #[test]

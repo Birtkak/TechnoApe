@@ -80,5 +80,13 @@ fn a_solar_storm_is_warned_then_bites_on_luna() {
     s.tick0 = ((start + 10.0) * TICK_HZ).round() as u64 - s.tick;
     run(&mut s, 2.0);
     assert!(s.dose_rate(0) > 20.0 * calm, "the storm's rate: {} against {calm}", s.dose_rate(0));
-    assert!(drain(l).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("solar storm"))), "told it is here");
+    let got = drain(l);
+    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("solar storm"))), "told it is here");
+    // the HUD's line about once a second, not every tick, though the dose moves every tick in a storm
+    let told = got.iter().filter(|m| matches!(m, ToClient::Radiation { .. })).count();
+    assert!((1..=4).contains(&told), "{told} Radiation messages in 2 s");
+    // a server started (or loaded) in a running storm does not say it again: it was said when it began
+    s.storm_phase = None;
+    run(&mut s, 1.0);
+    assert!(!drain(l).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("solar storm"))), "not said again on a start");
 }
