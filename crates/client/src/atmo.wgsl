@@ -70,6 +70,12 @@ struct Atmo { light: vec3f, trans: vec3f };
 // The light the air adds along a ray from o (from the planet's centre) along d up to tmax metres, and what it lets
 // through; s towards the sun, sun its light above the air, rg the sea radius. The ray stops at the sea's sphere
 // (a sky pixel below the horizon is the ground's or the sea's) and outside the air there is nothing.
+// A ray that ends in the air (on land, a cloud, the sea) takes the light the unbroken ray would give, as much of
+// it as is gathered by where it ends: the whole ray is marched to the air's far side, through the sea's sphere
+// too (so there is no seam where a ray stops meeting the sea), and what ends it sooner takes its share of each
+// step. By the gain's curve of the short path alone, 300 m of air before land shone half as much again in blue as
+// in red and a third of the whole sky's light: a blue wash over all that is seen from a hill (the developer,
+// 2026-12-02: "make the blue less intense"; ADR 0353, gi.rs `the_air_scatters_as_air_does`).
 fn atmo_ray(o: vec3f, d: vec3f, tmax: f32, s: vec3f, sun: vec3f, rg: f32) -> Atmo {
     // (sun is the light above the air, an eclipse's share already taken off: the caller's)
     var out = Atmo(vec3f(0.0), vec3f(1.0));
@@ -77,10 +83,11 @@ fn atmo_ray(o: vec3f, d: vec3f, tmax: f32, s: vec3f, sun: vec3f, rg: f32) -> Atm
     if (dot(o, o) < rg * rg && dot(o, d) < 0.0) { return out; }
     let top = atmo_sphere(o, d, rg + ATMO_TOP);
     let t0 = max(top.x, 0.0);
-    var t1 = min(top.y, tmax);
+    let t1 = top.y;
+    var tc = min(t1, tmax);
     let sea = atmo_sphere(o, d, rg);
-    if (sea.y >= sea.x && sea.x > 0.0) { t1 = min(t1, sea.x); }
-    if (t1 <= t0) { return out; }
+    if (sea.y >= sea.x && sea.x > 0.0) { tc = min(tc, sea.x); }
+    if (tc <= t0) { return out; }
     let dt = (t1 - t0) / f32(ATMO_STEPS);
     let mu = dot(d, s);
     let pr = 3.0 / (16.0 * 3.14159265) * (1.0 + mu * mu);
@@ -91,6 +98,9 @@ fn atmo_ray(o: vec3f, d: vec3f, tmax: f32, s: vec3f, sun: vec3f, rg: f32) -> Atm
     let k = 1.0 - smoothstep(ATMO_TOP * 0.5, ATMO_TOP, length(o) - rg);
     var od = vec3f(0.0);
     var l = vec3f(0.0);
+    // the same up to where the ray ends, `tc`
+    var odc = vec3f(0.0);
+    var lc = vec3f(0.0);
     for (var i = 0u; i < ATMO_STEPS; i++) {
         let p = o + d * (t0 + (f32(i) + 0.5) * dt);
         let r = length(p);
@@ -105,21 +115,18 @@ fn atmo_ray(o: vec3f, d: vec3f, tmax: f32, s: vec3f, sun: vec3f, rg: f32) -> Atm
         let ts2 = exp(-atmo_sun_od(p, up, normalize(s + up * 0.1), rg));
         let sc = ATMO_BR * rr;
         let sm = ATMO_BM * rm;
-        l += tv * (ts * (sc * pr + vec3f(sm * pm)) + ts2 * (sc + vec3f(sm)) * (ATMO_MS / (4.0 * 3.14159265))) * dt;
+        let part = clamp((tc - t0) / dt - f32(i), 0.0, 1.0);
+        let add = tv * (ts * (sc * pr + vec3f(sm * pm)) + ts2 * (sc + vec3f(sm)) * (ATMO_MS / (4.0 * 3.14159265))) * dt;
+        l += add;
+        lc += add * part;
         od += step;
+        odc += step * part;
     }
-    let gain = sun * ATMO_GAIN * mix(ATMO_SPACE, 1.0, k);
+    out.light = ATMO_ROLL * (1.0 - exp(-l * sun * ATMO_GAIN * mix(ATMO_SPACE, 1.0, k)));
     out.trans = exp(-od);
-    if (t1 < top.y) {
-        // a ray that ends in the air (on land, the sea, a cloud): the light of a long path through this air
-        // times what the land loses, 1 - T, as in real air. A long path's is the gain's curve of all the
-        // light this air would give by the time nothing comes through, l / (1 - T). By the curve of l alone
-        // the air before land 300 m off was three times that, the sky's gain on a short path: a blue wash
-        // over all that is seen from a hill (the developer, 2026-12-02; gi.rs `the_air_scatters_as_air_does`)
-        let lost = max(vec3f(1.0) - out.trans, vec3f(1e-4));
-        out.light = ATMO_ROLL * (1.0 - exp(-l / lost * gain)) * lost;
-    } else {
-        out.light = ATMO_ROLL * (1.0 - exp(-l * gain));
+    if (tc < t1) {
+        out.light *= lc / max(l, vec3f(1e-12));
+        out.trans = exp(-odc);
     }
     return out;
 }
