@@ -22,11 +22,14 @@ pub(crate) struct Dev {
     sent: Option<([f32; 3], f32)>,
     sent_at: f64,
     frame: u32,
+    /// The other players' beams the server last told (`ToClient::Beams`, ADR 0361) and when (`App::start`'s seconds).
+    pub(crate) others: Vec<engine::net::Beam>,
+    pub(crate) others_at: f64,
 }
 
 impl Default for Dev {
     fn default() -> Dev {
-        Dev { power: [DEV_POWER.0; 2], firing: false, sent: None, sent_at: f64::NEG_INFINITY, frame: 0 }
+        Dev { power: [DEV_POWER.0; 2], firing: false, sent: None, sent_at: f64::NEG_INFINITY, frame: 0, others: Vec::new(), others_at: 0.0 }
     }
 }
 
@@ -64,24 +67,37 @@ impl App {
             self.link.send(ToServer::Beam(want));
             (self.dev.sent, self.dev.sent_at) = (want, now);
         }
+        self.dev.frame = self.dev.frame.wrapping_add(1);
+        // the other players' beams, drawn as this one's; a list the server has not refreshed in two seconds is gone
+        // (its stop lost)
+        if now - self.dev.others_at > 2.0 {
+            self.dev.others.clear();
+        }
+        for b in self.dev.others.clone() {
+            let (from, dir) = (DVec3::from_array(b.from), DVec3::from_array(b.dir.map(f64::from)));
+            self.draw_beam(from, dir, from + dir * 1.5, b.tool as usize);
+        }
         let Some(k) = tool else { return };
-        // what it meets: solid ground, or for the heat gun water (the server's rule)
+        let right = eye.fwd.cross(eye.up).normalize_or_zero();
+        // (from a metre and a half out: dots nearer the eye fill the view)
+        self.draw_beam(eye.pos, eye.fwd, eye.pos + eye.fwd * 1.5 - eye.up * 0.3 + right * 0.3, k);
+    }
+
+    /// Tool k's beam from an eye at `eye` along unit `fwd`, drawn from `from` to what it meets: solid ground, or for
+    /// the heat gun water (the server's rule).
+    fn draw_beam(&mut self, eye: DVec3, fwd: DVec3, from: DVec3, k: usize) {
         let w = &self.world;
         let g = w.ground();
         let water = |b: Block| k == 1 && b.pos.z >= 0 && w.water.kind_in(&g, World::col(b), b.pos.z) == Some(engine::fluids::WATER);
         let solid = |b: Block| b.pos.z >= 0 && BLOCKS.solid(w.block(b));
         let t = (1..).map(|n| n as f64 * 0.25).take_while(|t| *t < BEAM_REACH).find(|t| {
-            let b = w.block_at(eye.pos + eye.fwd * *t);
+            let b = w.block_at(eye + fwd * *t);
             solid(b) || water(b)
         });
         drop(g);
-        let end = eye.pos + eye.fwd * t.unwrap_or(if k == 1 { 3.0 } else { BEAM_REACH });
-        let right = eye.fwd.cross(eye.up).normalize_or_zero();
-        // (from a metre and a half out: dots nearer the eye fill the view)
-        let from = eye.pos + eye.fwd * 1.5 - eye.up * 0.3 + right * 0.3;
-        let body = w.block_at(eye.pos).body;
+        let end = eye + fwd * t.unwrap_or(if k == 1 { 3.0 } else { BEAM_REACH });
+        let body = w.block_at(eye).body;
         let c = w.bodies[body as usize].centre;
-        self.dev.frame = self.dev.frame.wrapping_add(1);
         let row = if k == 0 { "laser beam" } else { "heat beam" };
         for n in 0..BEAM_DOTS {
             // spread along the beam, each frame a little further on, so the dots of a few frames fill it
@@ -90,7 +106,7 @@ impl App {
             self.fx.play_named(row, &crate::fx::At::point(body, p - c, DVec3::ZERO, 0.0));
         }
         if t.is_some() {
-            let at = crate::fx::At::point(body, end - eye.fwd * 0.3 - c, DVec3::ZERO, 0.0);
+            let at = crate::fx::At::point(body, end - fwd * 0.3 - c, DVec3::ZERO, 0.0);
             self.fx.play_named(if k == 0 { "sparks" } else { "heat shimmer" }, &at);
         }
     }

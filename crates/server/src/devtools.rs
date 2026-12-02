@@ -34,7 +34,7 @@ pub(super) const HEAT_GUN: &str = "dev heat gun";
 /// Blocks the laser takes a second per unit of power: one a second at the least, 10,000 at the most (a chunk of
 /// 32,768 in some 3 s, `BEAM_EDITS` allowing).
 const LASER_RATE: f64 = 1.0;
-/// The heat gun's power at 1, W: a rock block (3.2 MJ/K) warms some 3 K a second; at 10,000 (100 GW) a cubic metre
+/// The heat gun's power at 1, W: a rock block (2.4 MJ/K, data/thermal.toml) warms some 4 K a second; at 10,000 (100 GW) a cubic metre
 /// of rock melts in under 0.05 s and some 38 m3 of water boil a second.
 pub(super) const HEAT_W: f64 = 1.0e7;
 /// The dev tools' edits a tick at most, all beams together: 10,000 a second, a crater's `FORM_EDITS` a thirtieth.
@@ -51,7 +51,13 @@ const AIR_MAX_K: f64 = 1500.0;
 /// A block that burns is set alight once its heat passes this, C (a wood's piloted ignition is some 300 C).
 const IGNITES: f64 = 300.0;
 /// The rock cells whose heat is kept at most; past it the oldest are forgotten (all at once: shortcut).
-const HEAT_CELLS: usize = 65_536;
+pub(super) const HEAT_CELLS: usize = 65_536;
+/// A face's emissivity (rock 0.9 to 0.95; the lower end). shortcut: every block's, metals' (0.1 to 0.3) too.
+const ROCK_E: f64 = 0.9;
+/// A held cell within this of the place's rest, K, is forgotten; one within `SPREAD_K` warms no new cell (what it
+/// gives the rock at rest beside it is the rest's, forgotten), so the held cells end where the heat has thinned out.
+const REST_K: f64 = 0.5;
+const SPREAD_K: f64 = 5.0;
 
 /// The dev tool item `item` is, if any.
 pub(super) fn dev_of(item: u16) -> Option<Dev> {
@@ -102,11 +108,10 @@ fn meet(world: &World, eye: DVec3, dir: DVec3, fluids: bool) -> Option<Hit> {
     None
 }
 
-/// The cells of the ball of radius `r` about cell `hit`'s middle, on its face, that `keep` takes, nearest first (by
-/// cell after that: the same on every run); never a closed floor nor a gas body's cell, which `set_block` refuses (as
-/// `edit::changes` leaves them out). shortcut: the cells of `hit`'s face only; a ball over a face's edge is cut
-/// there, until the grid's neighbours are walked across the edge.
-fn ball(world: &World, hit: Block, r: f64, keep: impl Fn(Block) -> bool) -> Vec<Block> {
+/// The cells of the ball of radius `r` about cell `hit`'s middle that `keep` takes, nearest first (by cell after
+/// that: the same on every run), over a face's edge onto the next face (`world::fold`, as water flows; each cell once);
+/// never a closed floor nor a gas body's cell, which `set_block` refuses (as `edit::changes` leaves them out).
+pub(super) fn ball(world: &World, hit: Block, r: f64, keep: impl Fn(Block) -> bool) -> Vec<Block> {
     let n = world.bodies[hit.body as usize].n;
     let p = world.block_centre(hit);
     let k = r.ceil() as i32;
@@ -114,8 +119,9 @@ fn ball(world: &World, hit: Block, r: f64, keep: impl Fn(Block) -> bool) -> Vec<
     for di in -k..=k {
         for dj in -k..=k {
             for dl in -k..=k {
-                let b = Block { pos: hit.pos + glam::IVec3::new(di, dj, dl), ..hit };
-                if b.pos.x < 0 || b.pos.y < 0 || b.pos.x >= n || b.pos.y >= n || b.pos.z < 0 {
+                let (f, i, j) = engine::world::fold(hit.face as usize, hit.pos.x + di, hit.pos.y + dj, n);
+                let b = Block { face: f as u8, pos: glam::IVec3::new(i, j, hit.pos.z + dl), ..hit };
+                if b.pos.z < 0 {
                     continue;
                 }
                 let d = world.block_centre(b).distance(p);
@@ -126,49 +132,95 @@ fn ball(world: &World, hit: Block, r: f64, keep: impl Fn(Block) -> bool) -> Vec<
         }
     }
     cells.sort_by(|a, b| a.0.total_cmp(&b.0).then(key(a.1).cmp(&key(b.1))));
+    // (past a corner two offsets fold onto one cell: sorted, the two lie side by side)
+    cells.dedup_by_key(|c| c.1);
     cells.into_iter().map(|c| c.1).collect()
 }
 
+/// The six cells beside cell a: the four on its layer over a face's edge onto the next face (`world::fold`, as water
+/// flows), and the ones over and under it, none under the grid's floor.
+fn beside(w: &World, a: Block) -> impl Iterator<Item = Block> {
+    let n = w.bodies[a.body as usize].n;
+    let side = [(1, 0), (-1, 0), (0, 1), (0, -1)].map(|(di, dj)| {
+        let (f, i, j) = engine::world::fold(a.face as usize, a.pos.x + di, a.pos.y + dj, n);
+        Block { face: f as u8, pos: glam::IVec3::new(i, j, a.pos.z), ..a }
+    });
+    side.into_iter().chain([1, -1].map(|dz| Block { pos: a.pos + glam::IVec3::Z * dz, ..a })).filter(|b| b.pos.z >= 0)
+}
+
+/// Block m's heat capacity, J/K a cell (`data/thermal.toml`).
+pub(super) fn cap_of(m: u16) -> f64 {
+    engine::thermal::THERMAL.of(m).1
+}
+
+/// Block m's conductivity, W/(m K), its capacity, J/K a cell, and the most a cell of it shows over the place's rest,
+/// K: its melt's pour heat (`melt_of`'s fluid), where it holds while it takes its latent heat (snow and ice melt at
+/// 0 C, under the rest's 15 C: they show the rest and pass nothing on while they melt).
+fn heat_props(m: u16) -> (f64, f64, f64) {
+    let (k, c) = engine::thermal::THERMAL.of(m);
+    let rows = engine::fluids::FLUIDS.now();
+    let pour = rows.get(engine::fluids::melt_of(m).0).heat.as_ref().map_or(f64::INFINITY, |h| h.pour as f64);
+    (k, c, (pour - engine::liquid::AMBIENT as f64).max(0.0))
+}
+
+/// What passes between two cells a metre apart through their square metre a kelvin, W/K on the world's heat
+/// (`interior::HEAT_PACE` x `LIGHT`): their two half-cells in series (conductivities `ka`, `kb`, W/(m K)), held to
+/// a sixth of what levels the two (capacities `ca`, `cb`, J/K) in a step of `dt` s, so an explicit step never
+/// overshoots. shortcut: of every class only diamond's 2200 W/(m K) meets that hold at a second's step.
+fn conductance(ka: f64, ca: f64, kb: f64, cb: f64, dt: f64) -> f64 {
+    use engine::interior::{HEAT_PACE, LIGHT};
+    let g = 2.0 * ka * kb / (ka + kb) * HEAT_PACE * LIGHT;
+    g.min(1.0 / (6.0 * dt * (1.0 / ca + 1.0 / cb)))
+}
+
+/// The metal an ore block holds, by the furnaces' melts of it or its rubble (data/recipes.toml, ADR 0323-0326, 0284):
+/// the molten fluid of the ingot or nugget it gives (`molten <metal>`) and its kg a block (the output's mass, an ingot
+/// 1 kg and a nugget a ninth, over the inputs it takes). None: no melt of it gives a metal that has a molten row.
+/// Read once from the rows (`ORES`).
+pub(super) fn ore_metal(m: u16) -> Option<(u8, f64)> {
+    ORES.get(&m).copied()
+}
+
+/// `ore_metal` by block, the first melt of a block (or of its rubble, by the block it is rubble of) that gives one.
+static ORES: std::sync::LazyLock<FxMap<u16, (u8, f64)>> = std::sync::LazyLock::new(|| {
+    let rows = engine::fluids::FLUIDS.now();
+    let mut ores = FxMap::default();
+    for w in engine::recipes::RECIPES.works.iter().filter(|w| w.mould.is_none() && w.with.is_none()) {
+        let Some(d) = BLOCKS.get(w.input.0) else { continue };
+        let Some(name) = ITEMS.get(w.out.0).map(|o| &o.name) else { continue };
+        let Some(metal) = name.strip_suffix(" ingot").or_else(|| name.strip_suffix(" nugget")) else { continue };
+        let Some(k) = rows.kind(&format!("molten {metal}")) else { continue };
+        ores.entry(d.rubble_of.unwrap_or(d.id)).or_insert((k, w.out.1 as f64 * engine::recipes::mass(w.out.0) / w.input.1 as f64));
+    }
+    ores
+});
+
+/// The bodies', fragments' and removed cells' counts the heat map is kept under (`Server::dev_heat`: a change forgets it).
+pub(super) fn heat_key(w: &World) -> (usize, usize, usize) {
+    (w.bodies.len(), w.fragments.len(), w.bodies.iter().map(|b| b.removed().len()).sum::<usize>())
+}
+
 /// The heat to melt a cubic metre of rock from the place's rest, J (`impact::melt`'s: warmed to lava's pour heat,
-/// then its latent heat), and the heat that warms it a kelvin, J/K.
-fn rock_heat() -> (f64, f64) {
+/// then its latent heat).
+fn rock_melt() -> f64 {
     let rows = engine::fluids::FLUIDS.now();
     let h = rows.kind("lava").and_then(|k| rows.get(k).heat.clone()).expect("data/fluids.toml's lava has its heat");
-    let per_k = h.capacity as f64 * engine::rigid::BLOCK_KG;
-    (per_k * (h.pour as f64 - engine::liquid::AMBIENT as f64) + h.latent as f64 * engine::rigid::BLOCK_KG, per_k)
+    h.capacity as f64 * engine::rigid::BLOCK_KG * (h.pour as f64 - engine::liquid::AMBIENT as f64) + h.latent as f64 * engine::rigid::BLOCK_KG
 }
 
-/// What a block the heat gun melts becomes (`melt_of`).
-enum Melt {
-    /// Lava, a cubic metre (`pour_melt`).
-    Lava,
-    /// Water, this many units, poured where it stood (ice, snow).
-    Water(i64),
+/// Which of the `TICK_HZ` parts of the heat map cell b is stepped in (`dev_conduct_part`): a hash of the cell.
+fn heat_part(b: Block) -> u64 {
+    let h = (b.pos.x as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ (b.pos.y as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
+        ^ (b.pos.z as u64).wrapping_mul(0x1656_67B1_9E37_79F9)
+        ^ ((b.face as u64) << 8 | (b.body as u64) << 16).wrapping_mul(0x27D4_EB2F_1656_67C5);
+    (h >> 32) % TICK_HZ as u64
 }
 
-/// Packed snow's water, a share of a block's (some 300 kg/m3).
-const SNOW_SHARE: f64 = 0.3;
-
-/// What block m melts into and the heat that takes from the place's rest, J. Frozen water (the water row's `freeze`
-/// block, and snow) melts at water ice's latent heat, taken as at its melting point, into its units of water: a block
-/// of ice `U` units (as a thaw pours it), packed snow `SNOW_SHARE` of that. Everything else melts as rock into lava.
-/// shortcut: metal and ore blocks melt at rock's heat into lava; the block rows carry no melting heat of their own yet
-/// (a crucible's melts are items' at a furnace's heat). Give them one when a block row has it.
-fn melt_of(m: u16) -> (Melt, f64) {
-    let rows = engine::fluids::FLUIDS.now();
-    let wr = rows.get(engine::fluids::WATER);
-    let ice = wr.freeze.as_ref().map(|f| BLOCKS.id(&f.into));
-    let units = if Some(m) == ice {
-        U
-    } else if m == BLOCKS.id("snow") {
-        (U as f64 * SNOW_SHARE) as i64
-    } else {
-        0
-    };
-    match wr.heat.as_ref() {
-        Some(h) if units > 0 => (Melt::Water(units), units as f64 * wr.density as f64 / U as f64 * h.latent as f64),
-        _ => (Melt::Lava, rock_heat().0),
-    }
+/// The heat that warms a rock cell a kelvin, J/K (data/thermal.toml's first class, every block no class names).
+#[cfg(test)]
+pub(super) fn rock_per_k() -> f64 {
+    cap_of(BLOCKS.id("granite"))
 }
 
 /// The heat to boil a unit of water from its pour heat, J (`impact::boil`'s), its kg, and its boiling point, K.
@@ -210,21 +262,25 @@ impl Server {
         c.vitals.dead.is_some() || body >= self.world.bodies.len() || !self.world.loaded(body)
     }
 
-    /// The temperature the heat gun has brought rock cell b to, C (the place's rest when it has put nothing in).
+    /// The temperature the heat gun has brought cell b to, C (the place's rest when it has put nothing in): its heat
+    /// over its block's capacity.
     #[cfg(test)]
     pub(super) fn dev_heat_at(&self, b: Block) -> f64 {
-        let (_, per_k) = rock_heat();
-        engine::liquid::AMBIENT as f64 + self.dev_heat.1.get(&b).copied().unwrap_or(0.0) / per_k
+        let (_, c, most) = heat_props(self.world.block(b));
+        engine::liquid::AMBIENT as f64 + (self.dev_heat.1.get(&b).copied().unwrap_or(0.0) / c).min(most)
     }
 
     /// One tick of every beam held: its edits into `changed`, `BEAM_EDITS` of them at most in all.
     pub(super) fn dev_tools(&mut self, changed: &mut Vec<(Block, u16)>) {
         // a body added or broken, a fragment made, a cell taken (ADR 0357, 0360): the heat kept by cell may name other
         // ground now, so it is forgotten
-        let w = &self.world;
-        let bodies = (w.bodies.len(), w.fragments.len(), w.bodies.iter().map(|b| b.removed().len()).sum::<usize>());
+        let bodies = heat_key(&self.world);
         if bodies != self.dev_heat.0 {
             self.dev_heat = (bodies, FxMap::default());
+        }
+        // the heat kept cools and spreads, a second's step for a twentieth of the cells each tick (`dev_conduct_part`)
+        if !self.dev_heat.1.is_empty() {
+            self.dev_conduct_part(1.0, Some(self.tick % TICK_HZ as u64), changed);
         }
         let mut left = BEAM_EDITS;
         for i in 0..self.clients.len() {
@@ -244,6 +300,224 @@ impl Server {
             };
             if let Some(b) = self.clients[i].beam.as_mut() {
                 b.due = due;
+            }
+        }
+    }
+
+    /// One step of `dt` s of the heat the heat gun left in the ground (`dev_heat`, J over the place's rest by cell; a
+    /// cell's temperature is that over its block's capacity, data/thermal.toml), on the world's heat
+    /// (`interior::HEAT_PACE` on every flow; the cells store the real heat, so the flows also take `LIGHT`: 300 times
+    /// real, as lava cools): each cell conducts through each face into the solid cell beside it (held or at rest,
+    /// which then is held; over a face's edge onto the next face too), through the two half-cells in series
+    /// (`conductance`), and gives heat to the air at each open face by radiation and convection (`liquid::surface`, as
+    /// a lava's surface does, through half a block of itself); a cell within `REST_K` of the rest is forgotten; a cell
+    /// warmed to its block's melt (`melt_of`) melts as the beam melts it, its edit into `changed`. Over the held cells
+    /// only; a new cell is held only while the map is under nine tenths of `HEAT_CELLS`, else its heat is forgotten.
+    /// Returns (J given at the open faces, J forgotten, J of the cells that melted).
+    /// shortcut: the air at a face is `liquid::AMBIENT`'s and a fluid there is air; heat conducted in lights nothing.
+    pub(super) fn dev_conduct(&mut self, dt: f64, changed: &mut Vec<(Block, u16)>) -> (f64, f64, f64) {
+        self.dev_conduct_part(dt, None, changed)
+    }
+    /// `dev_conduct` for the cells of part `part` of `TICK_HZ` (by their cell, `heat_part`), all with None: a tick steps
+    /// one part a second's worth, so every cell and every pair (by the part of its lower cell) is stepped once a second
+    /// and the cost is spread over the ticks.
+    pub(super) fn dev_conduct_part(&mut self, dt: f64, part: Option<u64>, changed: &mut Vec<(Block, u16)>) -> (f64, f64, f64) {
+        use engine::interior::{HEAT_PACE, LIGHT};
+        // (each block's asked once a step)
+        let mut props: FxMap<u16, (f64, f64, f64)> = FxMap::default();
+        let mut of = |m: u16| *props.entry(m).or_insert_with(|| heat_props(m));
+        let amb = engine::liquid::AMBIENT as f64;
+        let mut cells: Vec<(Block, f64)> = self.dev_heat.1.iter().filter(|(b, _)| part.is_none_or(|p| heat_part(**b) == p)).map(|(b, e)| (*b, *e)).collect();
+        cells.sort_unstable_by_key(|c| key(c.0));
+        let w = &self.world;
+        let mut delta: FxMap<Block, f64> = FxMap::default();
+        let (mut faces, mut gone) = (0.0, 0.0);
+        for &(a, e) in &cells {
+            let (ka, ca, most) = of(w.block(a));
+            let t = (e / ca).min(most);
+            for b in beside(w, a) {
+                let mb = w.block(b);
+                let q = if let Some(&eb) = self.dev_heat.1.get(&b) {
+                    // (each pair once: by the lower cell, in its part)
+                    if key(b) < key(a) {
+                        continue;
+                    }
+                    let (kb, cb, mb_most) = of(mb);
+                    conductance(ka, ca, kb, cb, dt) * (t - (eb / cb).min(mb_most)) * dt
+                } else if BLOCKS.solid(mb) {
+                    let (kb, cb, _) = of(mb);
+                    let q = conductance(ka, ca, kb, cb, dt) * t * dt;
+                    if t <= SPREAD_K {
+                        // (into rock at rest it is the rest's: a cell this near it spreads to no new cell)
+                        *delta.entry(a).or_default() -= q;
+                        gone += q;
+                        continue;
+                    }
+                    q
+                } else {
+                    // (through half a block of itself to its open face)
+                    let lost = engine::liquid::surface(amb + t, amb, 0.5 / (ka * HEAT_PACE), ROCK_E) * LIGHT * dt;
+                    *delta.entry(a).or_default() -= lost;
+                    faces += lost;
+                    continue;
+                };
+                *delta.entry(a).or_default() -= q;
+                *delta.entry(b).or_default() += q;
+            }
+        }
+        let mut delta: Vec<(Block, f64)> = delta.into_iter().collect();
+        delta.sort_unstable_by_key(|c| key(c.0));
+        let mut melted = 0.0;
+        // (each block's melt asked once a step)
+        let mut melts: FxMap<u16, f64> = FxMap::default();
+        for (b, q) in delta {
+            let held = self.dev_heat.1.len() < HEAT_CELLS * 9 / 10 || self.dev_heat.1.contains_key(&b);
+            if !held {
+                gone += q;
+                continue;
+            }
+            let e = self.dev_heat.1.entry(b).or_default();
+            *e += q;
+            let now = *e;
+            let m = self.world.block(b);
+            // (forgotten as it cools past near rest; one only warming a hair is kept, to warm on)
+            if q <= 0.0 && now / of(m).1 < REST_K {
+                gone += now;
+                self.dev_heat.1.remove(&b);
+                continue;
+            }
+            // warmed to its melt: it melts, its heat spent on it (what burns waits for the beam: shortcut)
+            if q > 0.0 && engine::fire::catches(m) == 0.0 && BLOCKS.solid(m) && now >= *melts.entry(m).or_insert_with(|| engine::fluids::melt_of(m).2) && self.melt_cell(b, m, changed) {
+                melted += now;
+            }
+        }
+        (faces, gone, melted)
+    }
+
+    /// Room for one more held cell: at `HEAT_CELLS` the coldest tenth is forgotten (by heat, then by cell: the same
+    /// on every run), never all.
+    fn heat_room(&mut self) {
+        if self.dev_heat.1.len() < HEAT_CELLS {
+            return;
+        }
+        let mut v: Vec<(f64, PileKey)> = self.dev_heat.1.iter().map(|(b, e)| (*e, key(*b))).collect();
+        v.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        for (_, k) in v.into_iter().take(HEAT_CELLS / 10) {
+            self.dev_heat.1.remove(&Block { body: k.0, face: k.1, pos: glam::IVec3::new(k.2, k.3, k.4) });
+        }
+    }
+
+    /// Block m at cell b melted through (`melt_of`): its fluid where it stood. Rock lava, a cubic metre booked as
+    /// erupted; an ore its metal as its molten metal (`ore_metal`, booked out of `froze` as a thaw is) and lava for
+    /// the rest of its mass, each by its fluid's density, the fraction of a unit owed (`pour_owed`); a metal its
+    /// molten metal and frozen water its water, booked out of `froze` as a thaw is; a
+    /// block whose row names its melt (snow) its share, booked as made (it was no counted water), or, a block the snow
+    /// store packed, nothing poured: the tick's edits give its units back as a dig's. Its edit into `changed`; false,
+    /// and nothing changed, when its gap has no room (at its most layers).
+    fn melt_cell(&mut self, b: Block, m: u16, changed: &mut Vec<(Block, u16)>) -> bool {
+        let (into, share, _) = engine::fluids::melt_of(m);
+        self.world.set_block(b, AIR);
+        self.world.regap(b);
+        let units = (share * U as f64).round() as i64;
+        let named = BLOCKS.get(m).is_some_and(|d| d.melts.is_some());
+        let packed = named && self.world.snow.packed.contains_key(&(World::col(b), b.pos.z));
+        let rows = engine::fluids::FLUIDS.now();
+        let lava = rows.kind("lava").expect("lava's row");
+        let poured = if into == lava {
+            let (metal, kg) = ore_metal(m).unwrap_or((lava, 0.0));
+            let units = |k: u8, kg: f64| kg / rows.get(k).density as f64 * U as f64;
+            let ok = self.pour_owed(b, lava, units(lava, engine::rigid::BLOCK_KG - kg), true);
+            if ok && kg > 0.0 {
+                self.pour_owed(b, metal, units(metal, kg), false);
+            }
+            ok
+        } else if packed {
+            true
+        } else {
+            let World { bodies, edits, water, sky, time, .. } = &mut self.world;
+            let ok = water.pour_kind(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(b), b.pos.z, units, into);
+            if ok && named {
+                self.made += units;
+            } else if ok {
+                *water.froze.entry(into).or_default() -= units;
+            }
+            ok
+        };
+        if !poured {
+            // (no room: the block stays, its heat with it)
+            self.world.set_block(b, m);
+            self.world.regap(b);
+            return false;
+        }
+        self.dev_heat.1.remove(&b);
+        changed.push((b, AIR));
+        self.dev_taken += 1;
+        true
+    }
+
+    /// Pours `units` of fluid k into cell b's gap with what k was owed (`dev_owed`): the whole units, the fraction
+    /// owed on (never rounded away); lava booked as erupted, another fluid out of `froze` as a thaw is (as a metal
+    /// block's melt is: `froze` below 0 is metal that was never frozen fluid, and every ledger sums `counted_of + froze`
+    /// by kind, none asks it to be 0 or more). When the gap has no room: false, and with `must` nothing changed, else
+    /// all of it owed on.
+    fn pour_owed(&mut self, b: Block, k: u8, units: f64, must: bool) -> bool {
+        let owed = self.dev_owed.get(&k).copied().unwrap_or(0.0) + units;
+        let whole = owed.floor() as i64;
+        let lava = engine::fluids::FLUIDS.now().kind("lava") == Some(k);
+        let World { bodies, edits, water, sky, time, .. } = &mut self.world;
+        let ok = whole <= 0 || water.pour_kind(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(b), b.pos.z, whole, k);
+        if !ok && must {
+            return false;
+        }
+        let poured = if ok { whole.max(0) } else { 0 };
+        if lava {
+            water.erupted += poured;
+        } else {
+            *water.froze.entry(k).or_default() -= poured;
+        }
+        let rest = owed - poured as f64;
+        if rest == 0.0 {
+            self.dev_owed.remove(&k);
+        } else {
+            self.dev_owed.insert(k, rest);
+        }
+        ok
+    }
+
+    /// Each client the other players' beams firing this tick whose eye is within `REACH` and `net::SEE` of it
+    /// (`ToClient::Beams`): when what it would be told differs from what it was last told (a beam started, turned,
+    /// changed its power or stopped: then an empty list once), and once a second while any fire.
+    pub(super) fn send_beams(&mut self) {
+        let mut firing = Vec::new();
+        for i in 0..self.clients.len() {
+            let Some(b) = self.clients[i].beam else { continue };
+            let Some(dev) = self.dev_in_hand(i) else { continue };
+            if self.dev_waits(i) {
+                continue;
+            }
+            let pos = self.clients[i].phys.pos;
+            let eye = pos + phys::up(&self.world, pos) * phys::EYE;
+            let tool = match dev {
+                Dev::Laser => 0,
+                Dev::Heat => 1,
+            };
+            firing.push(engine::net::Beam { id: self.clients[i].player.id, from: eye.to_array(), dir: b.dir.as_vec3().to_array(), tool, power: b.power });
+        }
+        let tick = self.tick;
+        for c in &mut self.clients {
+            let mut seen: Vec<engine::net::Beam> = firing.iter().filter(|b| b.id != c.player.id && c.near(DVec3::from_array(b.from), REACH + engine::net::SEE)).copied().collect();
+            seen.truncate(engine::net::BEAMS_MAX);
+            let refresh = !seen.is_empty() && tick >= c.beams_sent.1 + TICK_HZ as u64;
+            // (the same within a tenth of a metre and a thousandth of a radian: a body's turning moves an eye a hair a tick)
+            let same = |a: &engine::net::Beam, b: &engine::net::Beam| {
+                (a.id, a.tool, a.power) == (b.id, b.tool, b.power)
+                    && DVec3::from_array(a.from).distance(DVec3::from_array(b.from)) < 0.1
+                    && glam::Vec3::from_array(a.dir).dot(glam::Vec3::from_array(b.dir)) > 0.999_999_5
+            };
+            let changed = seen.len() != c.beams_sent.0.len() || seen.iter().zip(&c.beams_sent.0).any(|(a, b)| !same(a, b));
+            if changed || refresh {
+                c.link.send(ToClient::Beams(seen.clone()));
+                c.beams_sent = (seen, tick);
             }
         }
     }
@@ -297,9 +571,8 @@ impl Server {
         if hit.fluid {
             return self.boil_at(hit, beam.due + joules);
         }
-        let (rock, per_k) = rock_heat();
         let w = &self.world;
-        let r = ball_r(joules / rock);
+        let r = ball_r(joules / rock_melt());
         let cells = ball(w, hit.at, r, |b| BLOCKS.solid(w.block(b)));
         let mut j = joules;
         for b in cells {
@@ -307,18 +580,19 @@ impl Server {
                 break;
             }
             let m = self.world.block(b);
-            let (into, melt) = melt_of(m);
+            let (_, _, melt) = engine::fluids::melt_of(m);
             let has = self.dev_heat.1.get(&b).copied().unwrap_or(0.0);
-            let put = j.min(melt - has);
+            // (a cell already past its melt, warmed by conduction, takes nothing)
+            let put = j.min((melt - has).max(0.0));
             j -= put;
             let now = has + put;
-            if self.dev_heat.1.len() >= HEAT_CELLS {
-                self.dev_heat.1.clear();
+            if !self.dev_heat.1.contains_key(&b) {
+                self.heat_room();
             }
             if engine::fire::catches(m) > 0.0 {
-                // what burns catches once hot, its heat spent on it (shortcut: warmed as rock is)
+                // what burns catches once hot (its heat over its own capacity), its heat spent on it
                 self.dev_heat.1.insert(b, now);
-                if now / per_k + engine::liquid::AMBIENT as f64 >= IGNITES && super::fire::breath(&self.world, &self.gas, b) >= engine::fire::MIN_O2 {
+                if now / cap_of(m) + engine::liquid::AMBIENT as f64 >= IGNITES && super::fire::breath(&self.world, &self.gas, b) >= engine::fire::MIN_O2 {
                     let (seed, tick) = (self.seed, self.tick);
                     self.burning.light(&mut self.world, b, seed, tick);
                     self.dev_heat.1.remove(&b);
@@ -329,29 +603,9 @@ impl Server {
                 self.dev_heat.1.insert(b, now);
                 continue;
             }
-            // molten: lava where it stood, a cubic metre; frozen water its water, booked out of `froze` as a thaw is
-            self.dev_heat.1.remove(&b);
-            self.world.set_block(b, AIR);
-            self.world.regap(b);
-            match into {
-                Melt::Lava => {
-                    self.world.pour_melt(b, 1);
-                }
-                Melt::Water(units) => {
-                    let World { bodies, edits, water, sky, time, .. } = &mut self.world;
-                    if water.pour(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(b), b.pos.z, units) {
-                        *water.froze.entry(engine::fluids::WATER).or_default() -= units;
-                    } else {
-                        // no room for its water (the gap at its most layers): it stays frozen
-                        self.world.set_block(b, m);
-                        self.world.regap(b);
-                        continue;
-                    }
-                }
+            if self.melt_cell(b, m, changed) {
+                *left -= 1;
             }
-            changed.push((b, AIR));
-            *left -= 1;
-            self.dev_taken += 1;
         }
         0.0
     }

@@ -1,6 +1,10 @@
 //! World: blocks, generated ground, water steps, edits and hashes.
 use super::*;
 
+/// A fluid poured at this or hotter burns what is in it as lava does (`World::lava_at`), C: past scalding (water at
+/// 60 C burns skin in seconds); molten tin's 300 C and every melt over it.
+pub const BURNS_C: f64 = 200.0;
+
 impl World {
     /// The block of the nearest body that holds world point p.
     pub fn block_at(&self, p: DVec3) -> Block {
@@ -166,11 +170,12 @@ impl World {
         let l = self.water.surface_at(&self.ground(), World::col(b), g.z)?;
         Some(self.bodies[bi].layer_r(l))
     }
-    /// Whether world point p is in lava (`data/fluids.toml`'s lava): stored, or as generation gives it (a volcano's).
+    /// Whether world point p is in a fluid that burns (lava, a molten metal: a row poured over `BURNS_C`): stored, or as
+    /// generation gives it (a volcano's).
     pub fn lava_at(&self, p: DVec3) -> bool {
         let at = self.grid_at(p);
         let kind = self.water.kind_at(&self.ground(), World::col(self.block_of(at)), at.2.z);
-        kind.is_some() && kind == crate::fluids::FLUIDS.now().kind("lava")
+        kind.is_some_and(|k| crate::fluids::FLUIDS.now().get(k).heat.as_ref().is_some_and(|h| h.pour as f64 >= BURNS_C))
     }
     /// The radius of the surface of the fluid over world point p and its kind, if p is in one (`water_surface` is
     /// water's alone): what holds a body up (`phys::step`).

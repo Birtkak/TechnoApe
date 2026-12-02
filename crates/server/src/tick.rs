@@ -206,6 +206,7 @@ impl Server {
                 seat: None,
                 sent_seat: None,
                 beam: None,
+                beams_sent: (Vec::new(), 0),
                 prospected: None,
                 hit_at: None,
                 journal: engine::journal::JOURNAL.fresh(),
@@ -562,6 +563,7 @@ impl Server {
         self.burn(&mut changed);
         // the dev tools' beams (ADR draft-dev-tools): the laser's and the heat gun's edits are the tick's
         self.dev_tools(&mut changed);
+        self.send_beams();
         // meteoroids fly a tick by gravity (ADR 0343) and strike the first cell their path meets: the crater's edits
         // are the tick's, its ejecta bodies; within `NEAR_FORESEEN` of where it was foreseen (the cell dug out or
         // snowed over meanwhile), its worker's dig there (waited for if not done: a replay strikes on the same tick,

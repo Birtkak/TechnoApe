@@ -228,10 +228,10 @@ follow the fragments made meanwhile (a `/fragment`). A piece's transform is a tr
   degrees across hides nothing behind it (its horizon cone is skipped: 170 cones were most of a frame's cull).
 - **Wire and saves**: `ToClient::Shatter` (the whole plan, a few kB) to everyone at the break; `ToClient::Removed`
   (every body's removed cells) right after a joining client's `Welcome`; `fits` checks bodies, plane counts and unit
-  normals, every number finite and within reach and the room for the pieces. Saves v25 keep the cells after the free
+  normals, every number finite and within reach and the room for the pieces. Saves v26 keep the cells after the free
   states and the fragments' cuts (with its parent's scar count at the break: a piece's ground has those scars and
   no later one, `Cut::scars`), and a break on its way (`breaking`: the ticks left and its plan, the worker waited
-  for at the save); a 24 and a 23 read their fragments' old layout (`Fragment24`).
+  for at the save); a 25 (the dev heat, 0361), a 24 and a 23 read their fragments' old layout (`Fragment24`).
 - `/goto x,y,z h` stands h metres over that ground (to watch a body from space).
 - **Cost**: in docs/perf-debt.md. Filmed: `out/break.gif` (`run=play save=0 planet=6144 seconds=80 warmup=36
   acts=...`, the destroyer's acts of docs/playing.md). The pale band of boxes in the first film was the destroyer

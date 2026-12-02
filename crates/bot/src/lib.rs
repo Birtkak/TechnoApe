@@ -95,8 +95,9 @@ pub enum Cmd {
     /// Look at the middle of the block at this offset from the feet, until the next walk (sent as the
     /// player's look; nothing reads it for the journal any more, draft ADR journal-open).
     Look(DVec3),
-    /// A dev tool's beam (ADR draft-dev-tools) at this power, fired straight down from the eye until `beam 0`.
-    Beam(f32),
+    /// A dev tool's beam (ADR draft-dev-tools) at this power, fired from the eye until `beam 0`: straight down, or at
+    /// the middle of the block at this offset from the feet (`beam <power> dx dy dz`).
+    Beam(f32, Option<DVec3>),
     Quit,
 }
 
@@ -143,7 +144,7 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
         "eat" => Cmd::Eat,
         "hit" => Cmd::Hit,
         "look" => Cmd::Look(v()?),
-        "beam" => Cmd::Beam(num(1)? as f32),
+        "beam" => Cmd::Beam(num(1)? as f32, if w.len() > 2 { Some(DVec3::new(num(2)?, num(3)?, num(4)?)) } else { None }),
         "sprint" => match w.get(1).copied() {
             Some("on") => Cmd::Sprint(true),
             Some("off") => Cmd::Sprint(false),
@@ -476,6 +477,8 @@ impl Bot {
                 Recv::Msg(ToClient::Chest { .. }) => {}
                 // furnaces' glow (ADR 0276): nothing a bot sees
                 Recv::Msg(ToClient::Heats(_)) => {}
+                // other players' dev tool beams (ADR 0361): nothing a bot sees
+                Recv::Msg(ToClient::Beams(_)) => {}
                 Recv::Msg(ToClient::Prospect(v, way)) => {
                     let heard: Vec<String> = v.iter().map(|(e, b)| format!("[{e:?},{:?}]", engine::ore::BANDS.get(*b as usize).unwrap_or(&"?"))).collect();
                     let said = way.map_or("null".to_string(), |b| format!("{:?}", b.text()));
@@ -619,8 +622,9 @@ impl Bot {
             Cmd::Sprint(on) => self.sprint = *on,
             Cmd::Crouch(on) => self.crouch = *on,
             Cmd::Eat => self.link.send(ToServer::Eat),
-            Cmd::Beam(p) => {
-                let down = -phys::up(w, self.pos);
+            Cmd::Beam(p, at) => {
+                let eye = self.pos + phys::up(w, self.pos) * phys::EYE;
+                let down = at.and_then(|d| (w.block_centre(w.block_at(self.feet() + d)) - eye).try_normalize()).unwrap_or(-phys::up(w, self.pos));
                 self.link.send(ToServer::Beam((*p > 0.0).then(|| (down.as_vec3().to_array(), *p))));
             }
             Cmd::Hit => {

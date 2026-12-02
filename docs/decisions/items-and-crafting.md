@@ -848,9 +848,65 @@ lava where it stood (`pour_melt`); ice and snow at water ice's latent heat into 
 ahead warmed (`Gas::heat`), to 1500 K at most. All beams together make at most 500 edits a tick (10,000 a second),
 joined to the tick's edits as a dig's are (regapped, falls woken); never a closed floor nor a gas body's cell, which
 the world refuses. The heat kept by cell is forgotten when a body, a fragment or a removed cell is added (ADR 0360).
-Shortcuts: the ball stays on the hit cell's face; rock's heat is kept per cell without conduction or cooling (65,536
-cells, then forgotten); metal and ore blocks melt at rock's heat into lava (no block row has a melting heat); water boils whole units without warming first; the beam
-is drawn by its own client only.
+Shortcuts: the ball stays on the hit cell's face; water boils whole units without warming first.
+
+Amended [2026-12-02] (three limits lifted):
+- **Each material melts at its own heat** (`fluids::melt_of`, data only): a block whose row names `melts = [fluid,
+  share]` becomes that share of a block of it (snow: water, 0.125, the snow store's 125 kg/m3; fresh snow is 50-300);
+  else the fluid whose `freeze` makes the block (or its rubble's) a block of it (ice water, a metal its molten metal,
+  0363 (molten metals, `sky-weather-and-water.md`); basalt lava); else lava (rock, ore). The heat is the fluid's
+  row's, real and unscaled as the crater's rock (`impact::melt`): density x (capacity x (pour - 15 C) + latent), a
+  block's share of it (rock 4.6 GJ/m3, copper 5.7, iron 10.9, tin 0.88, ice 334 MJ, snow 42). A metal or ice poured is
+  booked out of `froze` as a thaw is, lava as erupted, snow's water as made (a block the snow store packed pours
+  nothing: the tick's edits give its units back). A cell already past its melt takes none of the beam's heat.
+- **Other players see the beam**: `ToClient::Beams(Vec<net::Beam>)` (who, eye, unit way, tool 0 laser 1 heat gun,
+  power), the last variant, to each client for the beams firing within 160 m + `SEE` of it but its own, when the
+  list changes (a tenth of a metre, a thousandth of a radian, a power) and once a second while any fire, empty once
+  when the last stops; `fits` refuses more than 64, a way that is no unit, a tool past 1, a power outside
+  `DEV_POWER`. The client draws each as its own (`draw_beam`), forgets a list two seconds unrefreshed.
+- **Heated rock cools and spreads** (`Server::dev_conduct_part`: each tick a twentieth of the cells, by a hash of
+  the cell, steps a second's worth, so every cell and pair once a second): each held cell conducts through each face
+  into the solid cell beside it (rock 2.0 W/(m K), Turcotte and Schubert), gives heat at each open face by
+  `liquid::surface` (radiation at emissivity 0.9 and free convection, through half a block of itself), on the
+  world's heat (HEAT_PACE x LIGHT: 300 times real, as lava cools); forgotten within 0.5 K of rest, and a cell within
+  5 K warms no new cell (its heat into rock at rest is the rest's). A cell conduction warms to its block's melt melts
+  as the beam melts it. New cells are held only under nine tenths of the cap; a heat-gun cell at the cap forgets the
+  coldest tenth (by heat, then cell), never all. No ground-temperature grid of cells existed to
+  reuse (the seasons' ground heat is a column's, lava's rock a semi-infinite solid's); lava already freezes back
+  into basalt (0193). Filmed rock heat has no look: the heat map is not drawn.
+Shortcuts left: the heat map is not saved (a load forgets it); the air at an open face is 15 C and a fluid there is
+air; every block conducts and stores heat as rock; heat conducted in lights nothing; a cell over a face's edge is not
+reached; an ore melts into lava only (its 1 to 3 ingots are well under a unit of molten metal).
+
+Amended again [2026-12-02] (four more limits lifted):
+- **The heat map is saved**: save version 25 keeps `dev_heat` after `gen`, the held cells sorted with their joules
+  and the fluid the melts still owe by kind (below); a 24 lies on disk as `Save<_, _, ()>` and loads with none. A
+  loaded map is kept under the world as loaded (its bodies', fragments' and removed cells' counts).
+- **Each material holds and passes heat as it does**: `data/thermal.toml` (`engine::thermal`) gives classes of a
+  conductivity, W/(m K), and a capacity, J/(m3 K), with the blocks of each; the first class (rock: 2.0, 2.4e6,
+  Turcotte and Schubert table 4.1, basalt 2900 kg/m3 x 840 J/(kg K)) is every block no class names, and the class
+  marked `rubble` (gravel: 0.6, 1.4e6) every rubble block. Soil, wet soil, sand, snow and ice are Oke's Boundary
+  Layer Climates table 2.1; lunar regolith 0.01 (Langseth 1976), martian soil 0.039 (InSight HP3); wood 0.14, 1.0e6
+  (Wood Handbook); plants an estimate (0.05, 0.18e6: a crown is mostly air); coal, glass, diamond and the metals
+  (copper 401, 3.45e6; tin 66.8; iron 80.4; bronze 50; iron-nickel 30) the CRC Handbook's. A test checks every block
+  resolves. The map stores joules; a cell's temperature is its heat over its capacity, held at its melt's pour heat
+  while it takes its latent heat (snow and ice, melting at 0 C under the rest's 15 C, show the rest and pass nothing
+  on while they melt). Two cells pass heat through their half-cells in series, 2 k_a k_b / (k_a + k_b), held to a
+  sixth of what levels the two in a step so an explicit step never overshoots (only diamond meets that hold). What
+  burns lights at 300 C over its own capacity.
+- **An ore melts into its metal and lava**: a block that melts into lava and that a furnace melt (or its rubble's)
+  turns into an ingot or nugget (data/recipes.toml) gives that metal's mass a block (an ingot 1 kg, a nugget a ninth:
+  malachite, chalcopyrite, cassiterite, bog iron and hematite 1 kg, tin gravel 0.5, copper gravel 0.11) as its
+  `molten <metal>` by that fluid's density (1 kg of copper is 0.51 of a unit), and lava for the rest of the block's
+  2600 kg; the mass melted is the mass poured. What falls short of a whole unit is owed by fluid kind
+  (`Server::dev_owed`, saved) and poured with the next melt's, never rounded away; metal is booked out of `froze`
+  as a thaw is, lava as erupted.
+- **Heat and the beam's ball cross a face's edge**: a cell's four neighbours on its layer and the ball's cells are
+  walked with `world::fold`, as water flows, onto the next face (each cell once).
+Cost: 32,768 held cells median 2.2 ms a tick, `play` profile, as before within the noise (`docs/perf-debt.md`).
+Shortcuts left: the air at an open face is 15 C and a fluid there is air; every face radiates at rock's emissivity;
+heat conducted in lights nothing; a block row added by a live reload is rock's until the next start; an ore's metal
+is the furnace's yield (1 kg a block), not its mineral's real share.
 
 ## No longer holds
 
