@@ -9,6 +9,46 @@ use std::net::TcpStream;
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 
 pub const DEFAULT_PORT: u16 = 7777;
+/// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
+/// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
+pub const PROTOCOL: u32 = 1;
+
+impl ToServer {
+    /// This build's first message.
+    pub fn hello(name: String) -> Self {
+        ToServer::Hello { name, version: PROTOCOL }
+    }
+}
+
+/// The reason a client and a server of other wire versions part, None when they match.
+pub fn other_version(server: u32, client: u32) -> Option<String> {
+    (server != client).then(|| format!("server is version {server}, client {client}: update"))
+}
+
+/// A recording's Hello from before the version (ADR [number at merge, 2026-12-03]) ends at its name: read as 0.
+fn or_zero<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    Ok(u32::deserialize(d).unwrap_or(0))
+}
+
+/// A message of the wire. A frame that does not decode is first read as another build's first message
+/// (`other_version`): its version, so the reader hands on a message that names it before the link closes.
+pub trait Wire: DeserializeOwned {
+    fn other_version(bytes: &[u8]) -> Option<Self>;
+}
+
+impl Wire for ToServer {
+    /// None: a Hello ends at its version, so another build's (more after it) decodes whole.
+    fn other_version(_: &[u8]) -> Option<Self> {
+        None
+    }
+}
+
+impl Wire for ToClient {
+    fn other_version(bytes: &[u8]) -> Option<Self> {
+        let ((variant, version), _) = postcard::take_from_bytes::<(u32, u32)>(bytes).ok()?;
+        (variant == 0 && version != PROTOCOL).then(|| ToClient::Welcome { version, id: 0, seed: 0, bodies: Vec::new(), blocks: 0, items: 0, gen: 0, fragments: Vec::new() })
+    }
+}
 pub const TICK_HZ: f64 = 20.0;
 /// Columns a side of a cell of far water's coarse copy (`ToClient::FarWater`): 4 m, `liquid::TILE` / 4.
 pub const FAR_CELL: i32 = 4;
@@ -17,7 +57,14 @@ pub const REACH: f64 = 16.0;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum ToServer {
-    Hello { name: String },
+    /// First message: the player's name and the client's `PROTOCOL` (ADR [number at merge, 2026-12-03]). The
+    /// version is last so a recording from before it reads (as 0); it stays the first variant, its name and version
+    /// in this order and anything new after them, so another build's Hello is still read that far.
+    Hello {
+        name: String,
+        #[serde(deserialize_with = "or_zero")]
+        version: u32,
+    },
     /// Fly or teleport: the position is taken as sent (creative mode; no check yet).
     Move { pos: [f64; 3], fwd: [f32; 3], pitch: f32 },
     /// Walk: the server moves the player with `phys::step` from this input every tick until a `Move`.
@@ -144,7 +191,9 @@ pub enum ToClient {
     /// registry's hash (`ITEMS.hash`, ADR 0074), refused the same way as `blocks`. `gen`: the world's generation (`Body::gen`; from 1 the planet's grid
     /// goes down through the mantle, ADR 0152), which the client builds its world of (`World::of`). `fragments`: the
     /// bodies added at runtime (ADR 0357), the last of `bodies`, which the client adds in order (`World::add_fragment`).
-    Welcome { id: u32, seed: i32, bodies: Vec<(i32, Option<u64>)>, blocks: u64, items: u64, gen: u8, fragments: Vec<crate::bodies::Fragment> },
+    /// `version`: the server's `PROTOCOL`, first and in the first variant forever, so a client of another build reads
+    /// it even when nothing after it decodes (`Wire::other_version`) and refuses with `other_version`'s reason.
+    Welcome { version: u32, id: u32, seed: i32, bodies: Vec<(i32, Option<u64>)>, blocks: u64, items: u64, gen: u8, fragments: Vec<crate::bodies::Fragment> },
     /// The block and item files' text in force on the server (`live::apply`, ADR 0134): to everyone when the
     /// server reloads them, and before `Welcome` to a client that joins a server whose files are not the build's.
     Defs { blocks: String, items: String },
@@ -477,21 +526,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Fragment(f) => f.check(&world.rows).is_ok() && f.name.len() <= 64,
         // (bodies there are, each relative to the sun or another body there, every number finite and its mass over 0:
         // ADR 0358)
-        ToClient::Free(v) => {
-            let n = world.bodies.len();
-            // (one time for all; and every chain of bodies round bodies ends at the sun, no loop: `World::motion` follows them)
-            let ends = |i: u16| {
-                let mut k = i;
-                for _ in 0..=v.len() {
-                    match v.iter().find(|(j, _)| *j == k) {
-                        Some((_, s)) => k = s.around,
-                        None => return true,
-                    }
-                }
-                false
-            };
-            v.iter().all(|(i, s)| (*i as usize) < n && (s.around == crate::bodies::SUN || (s.around as usize) < n && s.around != *i) && s.finite() && s.t == v[0].1.t && ends(*i))
-        }
+        ToClient::Free(v) => crate::bodies::free_states_ok(world.bodies.len(), v),
         // (a rocky body there, every cell within reach, the pieces fragments of it with room for all, their states
         // round it at the break's time, every number finite: ADR 0340 4b)
         ToClient::Shatter(s) => {
@@ -501,7 +536,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
                 && !world.bodies[s.body as usize].gas
                 && s.cap.valid()
                 && fin(s.t)
-                && s.t.abs() < 1e12
+                && s.t.abs() < crate::bodies::T_MAX
                 && s.mass > 0.0
                 && fin(s.mass)
                 && s.dv.is_finite()
@@ -589,7 +624,7 @@ pub fn local<A, B>() -> (Link<A, B>, Link<B, A>) {
 pub fn tcp<O, I>(stream: TcpStream) -> std::io::Result<Link<O, I>>
 where
     O: Serialize + Send + 'static,
-    I: DeserializeOwned + Send + 'static,
+    I: Wire + Send + 'static,
 {
     tcp_with(stream, Limits::TCP)
 }
@@ -620,7 +655,7 @@ impl Limits {
 pub fn tcp_with<O, I>(stream: TcpStream, Limits { ping, silent, in_max, out_max }: Limits) -> std::io::Result<Link<O, I>>
 where
     O: Serialize + Send + 'static,
-    I: DeserializeOwned + Send + 'static,
+    I: Wire + Send + 'static,
 {
     use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
     stream.set_nodelay(true)?;
@@ -702,7 +737,13 @@ where
                     }
                     Some(Err(std::sync::mpsc::TrySendError::Disconnected(_))) | None => break,
                 },
-                Err(_) => break,
+                Err(_) => {
+                    // another build's first message: what it names is handed on, then the link closes
+                    if let (Some(m), Some(tx)) = (I::other_version(&buf), in_tx.lock().unwrap_or_else(|e| e.into_inner()).as_ref()) {
+                        let _ = tx.try_send(m);
+                    }
+                    break;
+                }
             }
         }
         // the frame maker holds the sender too: dropping it here is what closes the link
@@ -863,6 +904,39 @@ mod tests {
         assert!(!fits(&w, &msg(crate::blocks::AIR)) && !fits(&w, &msg(u16::MAX)), "air or an unknown id");
     }
 
+    /// The wire's version (ADR [number at merge, 2026-12-03]): a peer of another build whose first message does not
+    /// decode past its version is still heard naming it, with the reason both sides show; a recording's Hello from
+    /// before the version reads as 0.
+    #[test]
+    fn a_first_message_of_another_version_names_it() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        let mut raw = TcpStream::connect(addr).unwrap();
+        let server: Link<ToClient, ToServer> = tcp(l.accept().unwrap().0).unwrap();
+        // a later client: Hello, its name, version 9, then a field this build does not know
+        let frame = postcard::to_stdvec(&(0u32, "ape".to_string(), 9u32, [7u8; 3], "more".to_string(), 1e300f64)).unwrap();
+        raw.write_all(&(frame.len() as u32 + 1).to_le_bytes()).unwrap();
+        raw.write_all(&frame).unwrap();
+        raw.write_all(&[0xff]).unwrap();
+        assert_eq!(server.rx.recv().unwrap(), ToServer::Hello { name: "ape".into(), version: 9 });
+        assert!(server.rx.recv().is_err(), "then closed");
+        // a later server's Welcome: its version first, the rest another layout
+        let client: Link<ToServer, ToClient> = tcp(TcpStream::connect(addr).unwrap()).unwrap();
+        let mut peer = l.accept().unwrap().0;
+        let frame = postcard::to_stdvec(&(0u32, 9u32, u64::MAX, "?".to_string())).unwrap();
+        peer.write_all(&(frame.len() as u32).to_le_bytes()).unwrap();
+        peer.write_all(&frame).unwrap();
+        match client.rx.recv_timeout(std::time::Duration::from_secs(5)) {
+            Ok(ToClient::Welcome { version, .. }) => assert_eq!(other_version(version, PROTOCOL).as_deref(), Some(format!("server is version 9, client {PROTOCOL}: update").as_str())),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(other_version(PROTOCOL, PROTOCOL), None);
+        // a recording's Hello of the old layout, its name last
+        let old = postcard::to_stdvec(&(0u32, "ape".to_string())).unwrap();
+        assert_eq!(postcard::from_bytes::<ToServer>(&old).unwrap(), ToServer::Hello { name: "ape".into(), version: 0 });
+        assert_eq!(postcard::from_bytes::<ToServer>(&postcard::to_stdvec(&ToServer::hello("ape".into())).unwrap()).unwrap(), ToServer::hello("ape".into()));
+    }
+
     #[test]
     fn tcp_round_trip() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -870,12 +944,12 @@ mod tests {
         let client: Link<ToServer, ToClient> = tcp(TcpStream::connect(addr).unwrap()).unwrap();
         let server: Link<ToClient, ToServer> = tcp(l.accept().unwrap().0).unwrap();
         let e = ToServer::Edit { seq: 4, shape: Shape::one(Block { body: 0, face: 3, pos: IVec3::new(5, -7, 9) }), material: 2 };
-        client.send(ToServer::Hello { name: "bot".into() });
+        client.send(ToServer::hello("bot".into()));
         client.send(e.clone());
-        assert_eq!(server.rx.recv().unwrap(), ToServer::Hello { name: "bot".into() });
+        assert_eq!(server.rx.recv().unwrap(), ToServer::hello("bot".into()));
         assert_eq!(server.rx.recv().unwrap(), e);
-        server.send(ToClient::Welcome { id: 1, seed: 7, bodies: vec![(1536, Some(42)), (416, Some(43)), (128, None)], blocks: 9, items: 8, gen: 2, fragments: Vec::new() });
-        assert_eq!(client.rx.recv().unwrap(), ToClient::Welcome { id: 1, seed: 7, bodies: vec![(1536, Some(42)), (416, Some(43)), (128, None)], blocks: 9, items: 8, gen: 2, fragments: Vec::new() });
+        server.send(ToClient::Welcome { version: PROTOCOL, id: 1, seed: 7, bodies: vec![(1536, Some(42)), (416, Some(43)), (128, None)], blocks: 9, items: 8, gen: 2, fragments: Vec::new() });
+        assert_eq!(client.rx.recv().unwrap(), ToClient::Welcome { version: PROTOCOL, id: 1, seed: 7, bodies: vec![(1536, Some(42)), (416, Some(43)), (128, None)], blocks: 9, items: 8, gen: 2, fragments: Vec::new() });
         drop(server);
         assert!(client.rx.recv().is_err(), "a dropped peer closes the link");
     }

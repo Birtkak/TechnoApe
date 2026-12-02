@@ -5,7 +5,7 @@ use crate::devtools::{BEAM_EDITS, HEAT_GUN, LASER};
 
 /// A creative player `at`, looking straight down, the dev tool `tool` in hand.
 fn holding(s: &mut Server, l: &Link<ToServer, ToClient>, tool: &str, at: DVec3) -> DVec3 {
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Creative(true));
     l.send(ToServer::Chat(format!("/give {tool}")));
     l.send(ToServer::Move { pos: at.to_array(), fwd: [1.0, 0.0, 0.0], pitch: -90.0 });
@@ -247,7 +247,7 @@ fn a_second_client_sees_the_first_players_beam_and_its_end() {
     let (mut s, links) = server_with(2);
     let (pole, _) = on_land(&s);
     let down = holding(&mut s, &links[0], LASER, pole);
-    links[1].send(ToServer::Hello { name: "other".into() });
+    links[1].send(ToServer::hello("other".into()));
     links[1].send(ToServer::Move { pos: (pole + down.cross(DVec3::X).normalize() * 4.0).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
     drain(&links[0]);
@@ -342,7 +342,7 @@ fn heated_rock_cools_to_rest_warming_its_neighbours_and_its_heat_is_kept() {
     let mut ms: Vec<f64> = Vec::new();
     for part in 0..2 * TICK_HZ as u64 {
         let t0 = Instant::now();
-        s.dev_conduct_part(1.0, Some(part % TICK_HZ as u64), &mut Vec::new());
+        s.dev_conduct_part(1.0, Some(part % TICK_HZ as u64), &mut { usize::MAX }, &mut Vec::new());
         ms.push(t0.elapsed().as_secs_f64() * 1000.0);
     }
     let most = ms.iter().copied().fold(0.0, f64::max);
@@ -380,6 +380,8 @@ fn snow_beside_hot_rock_melts_by_conduction() {
     let (_, ground) = on_land(&s);
     let snow = Block { pos: ground.pos + glam::IVec3::Z, ..ground };
     s.world.set_block(snow, BLOCKS.id("snow"));
+    // (rock: `on_land`'s cell may be the open one over the ground, which no longer conducts as rock)
+    s.world.set_block(ground, BLOCKS.id("granite"));
     let per_k = crate::devtools::cap_of(s.world.block(ground));
     let (mut melted, mut changed) = (0.0, Vec::new());
     // (held at 1000 K over its rest: snow passes heat poorly, 0.08 W/(m K), so it takes some fifteen minutes)
@@ -667,4 +669,171 @@ fn every_smelted_ore_has_its_metal() {
     assert!(crate::devtools::ore_metal(BLOCKS.id("copper gravel")).is_some_and(|m| (m.1 - 1.0 / 9.0).abs() < 1e-12));
     assert_eq!(crate::devtools::ore_metal(BLOCKS.id("granite")), None, "plain rock holds none");
     assert!(seen >= 7, "{seen} melts");
+}
+
+/// Pours `n` units of fluid `k` into cell b's gap.
+fn pour(s: &mut Server, b: Block, n: i64, k: u8) {
+    let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+    let g = engine::world::Solid::at(bodies, edits, sky, *time);
+    assert!(water.pour_kind(&g, World::col(b), b.pos.z, n, k), "poured");
+}
+
+/// The bug hunt of 2026-12-02 (S3): the heat gun on a trickle of water owes it no more than a unit's boil whatever
+/// the water was short of; it grew a tick's heat a tick, and the ball it boiled in with it.
+#[test]
+fn a_heat_gun_on_a_trickle_of_water_owes_no_more_than_a_unit() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    let down = holding(&mut s, &links[0], HEAT_GUN, pole);
+    let eye = pole + -down * phys::EYE;
+    let hit = edit::aim(&s.world, eye, down, 20.0).expect("ground under").0;
+    // a hole a cell deep, a unit of water poured into it each tick
+    s.world.set_block(hit, AIR);
+    s.world.regap(hit);
+    beam(&links[0], down, 10_000.0);
+    let tick_j = 10_000.0 * crate::devtools::HEAT_W / TICK_HZ;
+    for k in 0..10 {
+        pour(&mut s, hit, 1, engine::fluids::WATER);
+        s.tick();
+        let due = s.clients[0].beam.expect("held").due;
+        assert!(due <= tick_j, "tick {k}: {due:e} J owed, a tick's heat is {tick_j:e}");
+    }
+}
+
+/// The bug hunt of 2026-12-02 (S4): an ore's rubble (a crater's blanket, a fall) holds its ore's metal; `ORES` is by
+/// the ore, and the rubble's own id found none, so it melted into lava alone.
+#[test]
+fn an_ores_rubble_holds_its_metal() {
+    let lava = engine::fluids::FLUIDS.now().kind("lava").unwrap();
+    let mut seen = 0;
+    for d in BLOCKS.placeable().filter(|d| d.rubble_of.is_some()) {
+        let ore = d.rubble_of.unwrap();
+        assert_eq!(crate::devtools::ore_metal(d.id), crate::devtools::ore_metal(ore), "{}", d.name);
+        seen += crate::devtools::ore_metal(ore).is_some() as usize;
+    }
+    assert!(seen >= 3, "{seen} rubbles of an ore");
+    assert_eq!(engine::fluids::melt_of(BLOCKS.id("malachite rubble")).0, lava, "it melts as rock does");
+}
+
+/// The bug hunt of 2026-12-02 (S5): a beam that warms a cell to its melt where the melt finds no room keeps the heat
+/// it put in (the cell held at its melt); it was lost, the beam's joules spent on nothing.
+#[test]
+fn a_beams_melt_with_no_room_keeps_the_heat_it_put_in() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    let down = holding(&mut s, &links[0], HEAT_GUN, pole);
+    let eye = pole + -down * phys::EYE;
+    let hit = edit::aim(&s.world, eye, down, 20.0).expect("ground under").0;
+    let tin = BLOCKS.id("tin");
+    s.world.set_block(hit, tin);
+    // a gap of one layer at the most, oil in it over the tin: the tin's melt has no room
+    s.world.water.set_layers(1);
+    let oil = engine::fluids::FLUIDS.now().kind("oil").unwrap();
+    pour(&mut s, Block { pos: hit.pos + glam::IVec3::Z, ..hit }, 16, oil);
+    // (on a tick whose conduction does not step it)
+    while [s.tick, s.tick + 1].iter().any(|t| crate::devtools::heat_part(hit) == t % TICK_HZ as u64) {
+        s.tick();
+    }
+    let melt = engine::fluids::melt_of(tin).2;
+    s.dev_heat.1.insert(hit, melt - 1000.0);
+    beam(&links[0], down, 1.0);
+    s.tick();
+    assert_eq!(s.world.block(hit), tin, "no room: not melted");
+    assert!(s.dev_heat.1.get(&hit).is_some_and(|&e| e >= melt), "the beam's 1000 J kept: {:?} of {melt}", s.dev_heat.1.get(&hit));
+}
+
+/// The bug hunt of 2026-12-02 (S6): a hot cell dug by hand or taken by the laser keeps no heat, so what is put there
+/// next starts at rest; a held cell no longer solid is forgotten as conduction meets it (it conducted as rock).
+#[test]
+fn a_hot_cell_dug_or_lasered_keeps_no_heat() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    let down = holding(&mut s, &links[0], LASER, pole);
+    let eye = pole + -down * phys::EYE;
+    let hit = edit::aim(&s.world, eye, down, 20.0).expect("ground under").0;
+    let under = Block { pos: hit.pos - glam::IVec3::Z, ..hit };
+    let hot = 3.0e9;
+    s.dev_heat.1.insert(hit, hot);
+    links[0].send(ToServer::Edit { seq: 1, shape: Shape::one(hit), material: AIR });
+    s.tick();
+    assert_eq!(s.world.block(hit), AIR, "dug");
+    assert!(!s.dev_heat.1.contains_key(&hit), "the dug cell's heat forgotten");
+    // the laser: one block a second for a second, the cell it meets first
+    s.dev_heat.1.insert(under, hot);
+    beam(&links[0], down, 1.0);
+    for _ in 0..TICK_HZ as u32 {
+        s.tick();
+    }
+    assert_eq!(s.world.block(under), AIR, "lasered");
+    assert!(!s.dev_heat.1.contains_key(&under), "the lasered cell's heat forgotten");
+    // an open cell held (a fall's, a crater's) is forgotten by conduction, its heat counted as forgotten
+    s.dev_heat.1.clear();
+    s.dev_heat.1.insert(hit, hot);
+    let (_, gone, _) = s.dev_conduct(1.0, &mut Vec::new());
+    assert!(s.dev_heat.1.is_empty() && gone == hot, "{:?}, {gone} J forgotten", s.dev_heat.1);
+}
+
+/// The bug hunt of 2026-12-02 (S7): a closed floor cell (ADR 0179), which `set_block` refuses, warmed past its melt by
+/// conduction melts into nothing: it poured its lava while it stayed, a source without end.
+#[test]
+fn a_closed_floor_cell_pours_no_lava() {
+    let (mut s, _links) = server_with(1);
+    let (_, ground) = on_land(&s);
+    let floor = Block { pos: glam::IVec3::new(ground.pos.x, ground.pos.y, 0), ..ground };
+    assert!(s.world.closed_floor(floor), "the test body has no metal sea");
+    let m = s.world.block(floor);
+    assert!(BLOCKS.solid(m) && engine::fire::catches(m) == 0.0);
+    // iron over it 1500 K over the rest (its molten pour is hotter than lava's), the floor cells beside it at their
+    // melt's heat, so the floor cell gains
+    let iron = BLOCKS.id("iron");
+    let over = Block { pos: floor.pos + glam::IVec3::Z, ..floor };
+    s.world.set_block(over, iron);
+    let e_iron = 1500.0 * crate::devtools::cap_of(iron);
+    assert!(e_iron < engine::fluids::melt_of(iron).2);
+    s.dev_heat.1.insert(over, e_iron);
+    for d in [glam::IVec3::ZERO, glam::IVec3::X, glam::IVec3::NEG_X, glam::IVec3::Y, glam::IVec3::NEG_Y] {
+        let b = Block { pos: floor.pos + d, ..floor };
+        s.dev_heat.1.insert(b, engine::fluids::melt_of(s.world.block(b)).2 - 1.0);
+    }
+    let erupted = s.world.water.erupted;
+    let mut changed = Vec::new();
+    s.dev_conduct(1.0, &mut changed);
+    assert_eq!(s.world.block(floor), m, "the floor stays");
+    assert_eq!(s.world.water.erupted, erupted, "no lava poured");
+    assert!(changed.iter().all(|e| e.0.pos.z > 0), "no floor cell told: {changed:?}");
+}
+
+/// The bug hunt of 2026-12-02 (S8): conduction's melts are edits within the tick's `BEAM_EDITS` (ADR 0361); and a melt
+/// with no room leaves generated ground as it was, no edit of the block it already was.
+#[test]
+fn conduction_melts_count_against_the_cap_and_a_failed_one_leaves_no_edit() {
+    let (mut s, _links) = server_with(1);
+    let (_, ground) = on_land(&s);
+    let snow = BLOCKS.id("snow");
+    let rock = BLOCKS.id("granite");
+    let per_k = crate::devtools::cap_of(rock);
+    let melt = engine::fluids::melt_of(snow).2;
+    let cells = [glam::IVec3::Z, glam::IVec3::Z + glam::IVec3::X * 3].map(|d| Block { pos: ground.pos + d, ..ground });
+    for c in cells {
+        let under = Block { pos: c.pos - glam::IVec3::Z, ..c };
+        s.world.set_block(under, rock);
+        s.world.set_block(c, snow);
+        s.dev_heat.1.insert(under, 1000.0 * per_k);
+        s.dev_heat.1.insert(c, melt - 1.0);
+    }
+    let (mut left, mut changed) = (1, Vec::new());
+    s.dev_conduct_part(1.0, None, &mut left, &mut changed);
+    assert_eq!(cells.iter().filter(|c| s.world.block(**c) == AIR).count(), 1, "one edit left: one melted");
+    assert_eq!(left, 0);
+    // a generated cell under oil, the gap at one layer at the most: no room
+    let deep = Block { pos: ground.pos - glam::IVec3::Z * 3, ..ground };
+    let open = Block { pos: deep.pos + glam::IVec3::Z, ..deep };
+    let (m, was) = (s.world.block(deep), s.world.edit(deep));
+    assert_eq!(was, None, "generated");
+    s.world.set_block(open, AIR);
+    s.world.regap(open);
+    s.world.water.set_layers(1);
+    pour(&mut s, open, 16, engine::fluids::FLUIDS.now().kind("oil").unwrap());
+    assert!(!s.melt_cell(deep, m, &mut Vec::new()), "no room");
+    assert_eq!((s.world.block(deep), s.world.edit(deep)), (m, None), "as it was, no edit");
 }

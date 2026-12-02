@@ -137,7 +137,11 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
             }
             Ev::Msg { id, m, .. } => {
                 if let Some(l) = links.get(id) {
-                    l.send(m.clone());
+                    // (a Hello recorded before the wire's version, read as 0, was this build's client's)
+                    l.send(match m {
+                        ToServer::Hello { name, version: 0 } => ToServer::hello(name.clone()),
+                        m => m.clone(),
+                    });
                 }
             }
             Ev::Leave { id, .. } => {

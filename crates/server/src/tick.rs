@@ -121,7 +121,7 @@ impl Server {
             if let Some((blocks, items)) = engine::live::reloaded() {
                 link.send(ToClient::Defs { blocks, items });
             }
-            link.send(ToClient::Welcome { id, seed: self.seed, bodies: self.bodies(), blocks: BLOCKS.hash, items: ITEMS.hash, gen: self.world.bodies[0].gen, fragments: self.world.fragments.clone() });
+            link.send(ToClient::Welcome { version: engine::net::PROTOCOL, id, seed: self.seed, bodies: self.bodies(), blocks: BLOCKS.hash, items: ITEMS.hash, gen: self.world.bodies[0].gen, fragments: self.world.fragments.clone() });
             // the cells broken bodies lost (ADR 0340 4b), right after the bodies
             let removed = self.world.removed_cells();
             if !removed.is_empty() {
@@ -274,7 +274,13 @@ impl Server {
                 match r {
                     // a client names itself once: a second Hello would take another name's saved state
                     Recv::Msg(ToServer::Hello { .. }) if !self.clients[i].player.name.is_empty() => {}
-                    Recv::Msg(ToServer::Hello { name }) => {
+                    // a client of another wire version is told why and let go (ADR [number at merge, 2026-12-03])
+                    Recv::Msg(ToServer::Hello { version, .. }) if version != engine::net::PROTOCOL => {
+                        self.clients[i].link.send(ToClient::Chat(engine::net::other_version(engine::net::PROTOCOL, version).unwrap_or_default()));
+                        open = false;
+                        break;
+                    }
+                    Recv::Msg(ToServer::Hello { name, .. }) => {
                         let base: String = name.chars().filter(|c| !c.is_control()).take(32).collect();
                         // its own ghost (a connection gone quiet: it slept, or dropped off without closing) leaves
                         // now, so this one carries on as it; judged in ticks, so a replay judges the same

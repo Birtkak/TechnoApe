@@ -47,15 +47,30 @@ INDEX.md lists every number.
 - Positions of `Move` (fly, teleport) are taken as sent in creative; anyone may switch mode (`shortcut:` an
   operator role when servers go public) [0006, checked in code: `ToServer::Move`, `Creative`].
 - TCP carries everything; a lost packet delays the stream. Switch to QUIC when playtests show it [0006].
-- Wire version: there is no protocol version number. A client and server agree through `Welcome`'s hashes and
-  generation (see below); the client refuses a server whose block or item registry hash differs [0013, 0134].
-  (checked in code: no `PROTOCOL` or wire-version constant in `crates/engine/src/net.rs`.)
+- Wire version: `net::PROTOCOL` in `Hello` and `Welcome` (below); beside it a client and server agree through
+  `Welcome`'s hashes and generation; the client refuses a server whose block or item registry hash differs [0013,
+  0134, number at merge].
 - `Welcome { id, seed, bodies, blocks, items, gen }` is the first message: `bodies` is every body of
   `data/bodies.toml` in row order as (columns per face edge, hash of the baked map or None); `blocks` is
   `BLOCKS.hash`, `items` `ITEMS.hash` (FNV of the file text); `gen` the world's generation. The client rebuilds the
   terrain from them, asks for a baked map it lacks with `Map(hash)`, and then `Edits` brings what changed [0006,
   0013; fields as in `net.rs`].
 - A joining player receives every edit in one message (`shortcut:` chunked sync when worlds grow) [0006].
+
+### The wire's version [number at merge, 2026-12-03]
+- `net::PROTOCOL` (a u32, 1 now) is raised with every change to a message's layout. `ToServer::Hello { name,
+  version }` carries the client's, `ToClient::Welcome { version, id, .. }` the server's. Hello and Welcome stay the
+  first variant of their enum, Welcome's version its first field and Hello's after its name, and anything new goes
+  after them, so another build's first message is read that far: a Hello ends at its version and decodes whole; a
+  Welcome that does not decode past its version is handed on as one naming it (`net::Wire::other_version`).
+- A mismatch parts them with one reason both sides word alike, `server is version X, client Y: update`
+  (`net::other_version`): the client returns to the title with it (a scripted run and a bot panic with it); the
+  server answers a Hello of another version with it as a chat line and lets the client go.
+- Hello's version is last so a recording from before it reads (as 0, replayed as this build's client).
+- Builds from before this cannot read either first message of a new one: they fail at decode as before, with no
+  reason shown; from this version on, a mismatch says why.
+- Alternatives rejected: a version frame under the messages in `net::tcp` (the local links need none, but the
+  reason would not reach the client's title through the same `Welcome` path).
 
 ### The players' looks kept by the server, and their figures ten times a second [0212, 2026-11-25]
 The server lists the looks at its start: the file stems of `data/models/ape *.toml`, sorted; with no folder beside it, as in the home
@@ -452,6 +467,8 @@ Open: a file the new build dropped stays in the folder; the Tower's address is i
 - 0006's "positions are client-reported until gravity and collision move to the server": replaced by 0019 (the
   server steps the numbered inputs and answers `You`); `Move` remains for creative fly and teleport.
 - 0006's "Welcome (seed and planet sizes)": replaced by the `bodies` list and `gen` of the current `Welcome`.
+- "Wire version: there is no protocol version number" (the audit's reading of 0006 and 0013): replaced by the wire's
+  version [number at merge].
 - 0013's `id: u8` and `MATERIALS = 4`-style limits: replaced by 0062 (u16, registry limit 255 only for the shader).
 - 0013's "built into the binary with `include_str!`" as the only source: amended by 0134 (the files are `Live`, read
   from `data/` at start and watched).

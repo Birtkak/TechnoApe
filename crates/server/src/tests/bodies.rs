@@ -445,7 +445,7 @@ fn the_destroyer_breaks_terra_and_one_on_a_piece_rides_it() {
     let (c, sv) = local();
     tx.send(sv).unwrap();
     s.tick();
-    c.send(ToServer::Hello { name: "a".into() });
+    c.send(ToServer::hello("a".into()));
     s.tick();
     let (hit, m) = destroyer_at_spawn(&s);
     // the cells the strike will cut, to stand the player in one of its pieces
@@ -553,7 +553,7 @@ fn a_break_under_a_warp_lands_at_its_time() {
     let (c, sv) = local();
     tx.send(sv).unwrap();
     s.tick();
-    c.send(ToServer::Hello { name: "a".into() });
+    c.send(ToServer::hello("a".into()));
     s.tick();
     let (hit, m) = destroyer_at_spawn(&s);
     s.meteor_contact(hit, hit, m, None, None, &mut Vec::new());
@@ -633,7 +633,7 @@ fn a_breaks_cap_takes_its_animals() {
     let (c, sv) = local();
     tx.send(sv).unwrap();
     s.tick();
-    c.send(ToServer::Hello { name: "a".into() });
+    c.send(ToServer::hello("a".into()));
     for _ in 0..3 {
         s.tick();
     }

@@ -26,7 +26,7 @@ fn with_looks(seed: i32) -> (Server, std::sync::mpsc::Sender<ServerLink>) {
 fn join(s: &mut Server, tx: &std::sync::mpsc::Sender<ServerLink>, name: &str) -> Link<ToServer, ToClient> {
     let (c, sv) = local();
     tx.send(sv).unwrap();
-    c.send(ToServer::Hello { name: name.into() });
+    c.send(ToServer::hello(name.into()));
     s.tick();
     c
 }
