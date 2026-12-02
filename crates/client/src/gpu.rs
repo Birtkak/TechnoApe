@@ -205,6 +205,13 @@ pub(crate) fn slot(body: u16) -> Option<usize> {
 pub(crate) fn gpu_body(body: u16) -> u16 {
     slot(body).map_or(0, |s| s as u16)
 }
+/// Body `body`'s slot as a uniform word the shaders compare a slot with (the camera's body): MAX_BODIES, which no slot
+/// is, for none (the inertial frame, a body past the 256 nearest).
+pub(crate) fn body_word(body: usize) -> f32 {
+    u16::try_from(body).ok().and_then(slot).map_or(MAX_BODIES as f32, |s| s as f32)
+}
+/// Bumped whenever a body's slot changes (`set_slots`): what was packed with the old ones (the outline) is packed again.
+pub(crate) static SLOTS_MOVED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 /// This frame's slots (`slots_for`), once a frame before any word is packed: each slot's body (NO_SLOT for an empty
 /// one), and the bodies whose slot changed (their chunks' entries and water are written again).
 pub(crate) fn set_slots(dist: &[f64]) -> ([u16; MAX_BODIES], Vec<u16>) {
@@ -219,6 +226,9 @@ pub(crate) fn set_slots(dist: &[f64]) -> ([u16; MAX_BODIES], Vec<u16>) {
         if s != NO_SLOT {
             body[s as usize] = b as u16;
         }
+    }
+    if !moved.is_empty() {
+        SLOTS_MOVED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
     (body, moved)
 }
@@ -564,6 +574,21 @@ fn every_slotted_body_packs_its_own_slot() {
             assert!(l.contains("body: crate::fx::slot_word(") || l.contains("body: fx::slot_word(") || l.contains("body: slot_word("), "{name}: {l}");
         }
     }
+}
+
+/// The bug hunt's R1 to R3 (ADR 0356): the camera's body and the moon in the globals, the outline's vertices and the
+/// spray's quads go by slot, not by body index. The camera's body without a slot (the inertial frame) matches none.
+#[test]
+fn the_camera_moon_outline_and_spray_go_by_slot() {
+    assert_eq!((body_word(3), body_word(engine::world::INERTIAL), body_word(300)), (3.0, MAX_BODIES as f32, MAX_BODIES as f32));
+    let frame = include_str!("frame.rs");
+    assert!(frame.contains("deep_light, crate::gpu::body_word(cf)]") && frame.contains("sun_light.z, crate::gpu::body_word(cf)]"), "the camera's body by slot");
+    assert!(frame.contains("moon_col: [moon.x, moon.y, moon.z, crate::gpu::gpu_body(self.world.moon as u16) as f32]"), "the moon by slot");
+    let hud = include_str!("hud.rs");
+    let bodies: Vec<&str> = hud.match_indices("GhostVert { pos:").map(|(i, _)| &hud[i..i + hud[i..].find(" }").unwrap()]).collect();
+    assert!(bodies.len() >= 4 && bodies.iter().all(|l| l.contains("body: crate::gpu::gpu_body(")), "{bodies:?}");
+    assert!(include_str!("play.rs").contains("slots != self.ghost_slots"), "the outline packed again when the slots move");
+    assert!(include_str!("water.rs").contains("let bi = of_slot[slot] as usize;"), "the spray's body from its quad's slot");
 }
 
 /// 256 bodies (step 6b, then the fragments): a body's number up to 255 survives every packer that carries one,

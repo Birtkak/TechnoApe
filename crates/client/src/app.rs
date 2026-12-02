@@ -195,6 +195,8 @@ pub(crate) struct App {
     pub(crate) vote_btns: [[f32; 4]; 2],
     /// The pile the outline is drawn round, as last written to the ghost's buffer.
     pub(crate) ghost_pile: Option<Block>,
+    /// `gpu::SLOTS_MOVED` when the outline was last written: its body word is a slot, packed again when they move.
+    pub(crate) ghost_slots: u32,
     /// Spectator mode as the server last said (`ToClient::Spectator`, ADR 0202).
     pub(crate) spectator: bool,
     /// Seated on a chair (ADR 0216): its feet on the seat and where it stands up, as predicted;

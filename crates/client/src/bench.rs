@@ -488,10 +488,18 @@ impl App {
                 image::imageops::replace(&mut big, im, ((i as u32 % cols) * tw) as i64, ((i as u32 / cols) * th) as i64);
             }
             let path = a.s("sheet", &format!("{}_strip.png", self.run));
-            big.save(&path).unwrap();
-            eprintln!("[technoape] filmstrip {} ({} frames)", path, self.sheet.len());
+            match save_sheet(&big, &path) {
+                Ok(()) => eprintln!("[technoape] filmstrip {} ({} frames)", path, self.sheet.len()),
+                Err(e) => eprintln!("[technoape] filmstrip {path}: {e}"),
+            }
         }
     }
+}
+
+/// A filmstrip to `path` (`sheet=`): as a PNG when its extension names no image format (bugs/2026-12-01_14-46-59-crash:
+/// one it did not know panicked the run).
+pub(crate) fn save_sheet(img: &image::RgbaImage, path: &str) -> image::ImageResult<()> {
+    img.save_with_format(path, image::ImageFormat::from_path(path).unwrap_or(image::ImageFormat::Png))
 }
 
 /// Frames a shot waits after loading before it is taken (`shot=`, ADR 0018).
@@ -511,6 +519,17 @@ pub(crate) fn sky_time(run: &str, shot: bool, time0: f64, t: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `sheet=` with an extension no image format has (bugs/2026-12-01_14-46-59-crash) is written as a PNG, not a panic.
+    #[test]
+    fn a_sheet_of_an_unknown_extension_is_a_png() {
+        let dir = std::env::temp_dir().join(format!("technoape-sheet-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("strip.sheet").to_string_lossy().into_owned();
+        save_sheet(&image::RgbaImage::new(4, 2), &path).unwrap();
+        assert_eq!(image::ImageReader::open(&path).unwrap().with_guessed_format().unwrap().format(), Some(image::ImageFormat::Png));
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn a_shot_shows_the_sky_at_its_time_however_long_loading_took() {

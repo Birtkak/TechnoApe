@@ -151,8 +151,14 @@ impl World {
     }
     /// The free states to `t` (`step_free` from where they are: the server's tick, a client's frame).
     pub fn free_to(&mut self, t: f64) {
+        self.free_to_within(t, usize::MAX);
+    }
+    /// `free_to` in at most `chunks` chunks of the n-body (`FAR_S` each); a longer step is a jump, every free body on
+    /// its Kepler orbit alone (a client's frame under a sleep warp, W4: 100 chunks a frame stalled it; the server's
+    /// states, sent each second, put back what the jump left out).
+    pub fn free_to_within(&mut self, t: f64, chunks: usize) {
         if self.free.iter().any(Option::is_some) {
-            self.step_free(t - self.free_time());
+            self.step_within(t - self.free_time(), chunks);
         }
     }
     /// Moves every free body `dt` seconds on (ADR 0358), a hybrid of the kind of REBOUND's MERCURIUS: first each free
@@ -163,11 +169,16 @@ impl World {
     /// orbit alone. shortcut: over such a jump free bodies neither pull nor touch each other; step them through when
     /// /time should play pieces' meetings.
     pub fn step_free(&mut self, dt: f64) {
+        self.step_within(dt, usize::MAX);
+    }
+    /// `step_free` in at most `chunks` chunks, a jump past them (`free_to_within`).
+    fn step_within(&mut self, dt: f64, chunks: usize) {
         if dt == 0.0 || !dt.is_finite() || self.free.iter().all(Option::is_none) {
             return;
         }
         let t0 = self.free_time();
-        if dt.abs() > JUMP_S {
+        let n = (dt.abs() / FAR_S).ceil().max(1.0) as usize;
+        if dt.abs() > JUMP_S || n > chunks {
             self.modes(t0, 0.0);
             for i in 0..self.free.len() {
                 if let Some(mut s) = self.free[i] {
@@ -178,7 +189,6 @@ impl World {
             self.clocks_on(dt);
             return;
         }
-        let n = (dt.abs() / FAR_S).ceil().max(1.0) as usize;
         let h = dt / n as f64;
         for c in 0..n {
             self.modes(t0 + c as f64 * h, h);
@@ -321,7 +331,7 @@ impl World {
             let hs = h / n as f64;
             let mut jolts = vec![(DVec3::ZERO, DVec3::ZERO); live.len()];
             let mut a = vec![DVec3::ZERO; live.len()];
-            near(&x, &ml, g, &mut a);
+            near(&x, &ml, &rl, g, &mut a);
             // a break's pieces (ADR 0340 4b): which break each came from, and each body's holes (its removed caps)
             let kin: Vec<Option<(usize, f64)>> = live.iter().map(|&i| self.kin(i)).collect();
             let holes: Vec<Vec<(DVec3, f64)>> = live.iter().map(|&i| self.holes(i)).collect();
@@ -332,7 +342,7 @@ impl World {
                     u[k] += a[k] * (0.5 * hs);
                     x[k] += u[k] * hs;
                 }
-                near(&x, &ml, g, &mut a);
+                near(&x, &ml, &rl, g, &mut a);
                 for k in 0..live.len() {
                     u[k] += a[k] * (0.5 * hs);
                 }
@@ -365,7 +375,7 @@ impl World {
                     }
                 }
                 if moved {
-                    near(&x, &ml, g, &mut a);
+                    near(&x, &ml, &rl, g, &mut a);
                 }
             }
             // a body on rails round a live one that was pushed keeps its own motion (`jolt`; the live ones are
@@ -446,14 +456,16 @@ fn under(dom: &[u16], k: usize, b: usize) -> bool {
     false
 }
 
-/// The live bodies' pull on each other at `x` (of masses `m`), each pair once in a fixed order, its force shared (the
-/// third law): `a` m/s2.
-fn near(x: &[DVec3], m: &[f64], g: f64, a: &mut [DVec3]) {
+/// The live bodies' pull on each other at `x` (of masses `m`, radii `r`), each pair once in a fixed order, its force
+/// shared (the third law): `a` m/s2. Inside each other (closer than their radii together) the pull falls linearly to
+/// nothing at one centre, as inside a ball, not a point's: two pieces made on one spot are not flung apart (W1).
+fn near(x: &[DVec3], m: &[f64], r: &[f64], g: f64, a: &mut [DVec3]) {
     a.fill(DVec3::ZERO);
     for i in 0..x.len() {
         for j in i + 1..x.len() {
             let d = x[j] - x[i];
-            let f = d * (g / (d.length_squared() * d.length()).max(1e-9));
+            let s = d.length().max(r[i] + r[j]);
+            let f = d * (g / (s * s * s));
             a[i] += f * m[j];
             a[j] -= f * m[i];
         }
