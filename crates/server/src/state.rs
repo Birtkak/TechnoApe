@@ -145,6 +145,7 @@ impl Server {
             forming: Vec::new(),
             pouring: Vec::new(),
             dev_heat: ((0, 0, 0), FxMap::default()),
+            dev_owed: FxMap::default(),
             dev_taken: 0,
             burning: Default::default(),
             tiles_asked: Default::default(),
@@ -379,6 +380,9 @@ impl Server {
                 a.marks.extend_death(cells.into_iter());
             }
         }
+        // the dev heat gun's heat (ADR 0361 amended), kept under the world as loaded
+        s.dev_heat = (super::devtools::heat_key(&s.world), save.dev_heat.0.iter().copied().collect());
+        s.dev_owed = save.dev_heat.1.iter().copied().collect();
         s.loaded = Some(save);
         s
     }
@@ -413,6 +417,13 @@ impl Server {
             rain: (self.world.water.rain_held.iter().map(|(&a, &x)| (a, x)).collect(), self.weather.as_ref().and_then(|w| w.pending(self.tick)), self.world.water.steps),
             held: save::Held { items: ITEMS.table(), piles: self.piles.iter().map(|(k, p)| (unkey(*k), p.slots.clone())).chain(self.chests.iter().map(|(k, c)| (unkey(*k), c.clone()))).collect(), taken: self.taken.iter().map(|(k, y)| (unkey(*k), *y)).collect(), furnaces: self.furnaces.iter().map(|(k, f)| (unkey(*k), f.clone())).collect() },
             gen: self.world.bodies[0].gen,
+            dev_heat: {
+                let mut cells: Vec<(Block, f64)> = self.dev_heat.1.iter().map(|(b, e)| (*b, *e)).collect();
+                cells.sort_unstable_by_key(|c| key(c.0));
+                let mut owed: Vec<(u8, f64)> = self.dev_owed.iter().map(|(k, u)| (*k, *u)).collect();
+                owed.sort_unstable_by_key(|o| o.0);
+                (cells, owed)
+            },
             heat: (self.world.water.heats(), self.world.water.froze.iter().map(|(&k, &u)| (k, u)).collect()),
             booked: (self.world.water.vapour.iter().map(|(&k, &u)| (k, u)).collect(), self.world.water.spilt.iter().map(|(&k, &u)| (k, u)).collect(), self.world.water.waiting.clone()),
             kinds: self.world.water.heat_kinds(),
