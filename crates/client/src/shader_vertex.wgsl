@@ -87,8 +87,9 @@ struct Chunk { base: vec3i, info: u32, off: u32, opq: u32, clim: u32, sto: u32 }
 // (ADR 0039) and a pattern's second and third colours, its size in texels, amount and grain contrast; the
 // painted faces (ADR 0045, gpu.rs `looks_of`: 16 bits a face, layer | variants - 1 << 12 | painted << 15; top
 // and side in `tex`, the bottom in `tex2`) and a painted block's one colour, unorm 8-bit, painted << 24
-// (`side`: the block its sides and foot take, `blocks::Def::side`; joins << 27 in `info`, a joining block)
-struct Look { colour: vec3f, info: u32, colour2: vec3f, size: u32, colour3: vec3f, amount: f32, contrast: f32, tex: u32, mean: u32, tex2: u32, fluff: u32, through: f32, side: u32, _c: u32 };
+// (`side`: the block its sides and foot take, `blocks::Def::side`; joins << 27 in `info`, a joining block;
+// `leaf`: not this block's but row k's, the k-th cutout block, far colour's spike)
+struct Look { colour: vec3f, info: u32, colour2: vec3f, size: u32, colour3: vec3f, amount: f32, contrast: f32, tex: u32, mean: u32, tex2: u32, fluff: u32, through: f32, side: u32, leaf: u32 };
 // how many block ids (engine blocks::IDS): 12 bits, a look row each in every season
 const IDS: u32 = 4096u;
 // the block id a quad's second word carries: bits 0-7 and 16-19 (engine mesh::quad_id; gpu.rs checks the two agree)

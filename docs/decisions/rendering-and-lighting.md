@@ -422,6 +422,29 @@ the spike first. Replaces: the flat fade's colour and rate (post.wgsl `air`, a t
 low-sun red while it is on. Open: its cost; the moon's light is not scattered (night is the old glow); the fog
 march's haze (0275) still adds over it near the eye.
 
+### The air before land is the unbroken ray's light, as much as is gathered by the land [0353, 2026-12-02]
+`atmo_ray` marches every ray to the air's far side, through the sea's sphere too, in its 12 steps; a ray that ends
+sooner (on land, a cloud, the sea: `tc`) takes its share of each step, and for the air's light the unbroken ray's,
+`ATMO_ROLL * (1 - exp(-l * gain))`, times the share of `l` gathered by `tc`, a channel each; what comes through, `T`,
+is the air's up to `tc` as before. A ray to the air's far side is as it was: the sky, the sun's reddening and the rim
+from orbit do not change. Why: the developer, 2026-12-02, of the views from 150 to 400 m: "make the blue less
+intense". The sky's gain (72) and soft roll taken on the short path alone made 300 m of air before land a third of
+the whole sky's light in blue and a quarter in red, a blue wash over all that is seen from a hill and a sand hill
+1 km off blue-white; now it is a fifth of each of the sky's colours that way, the sky's own hue, and land keeps its
+colours. What ends a ray near the air's far side (a high cloud, a ridge on the skyline) has nearly all the sky's
+light before it, so it meets the sky. No constant of its own, no step more a pixel.
+Test: gi.rs `the_air_scatters_as_air_does` (the like share at 300 m and 1 km, a cloud under the air's top against the
+zenith, no seam at the sea's horizon).
+Alternatives rejected, each built: a long path's light times what the land loses, `f(l / (1 - T)) * (1 - T)` (the
+textbook rule: right where the air is thick, but on this planet red never is, so a cloud under the air's top had a
+quarter of the sky's light beside it and far clouds went grey; the review found it); the same share with the ray
+stopped at the sea's sphere (an arc of clear land past the line where a ray stops meeting the sea); a fixed share of
+the gain for such rays (a number to tune, never filmed).
+Amends: 0342's `c * T + L` for a ray that ends in the air.
+Open: a ray that ends close to the eye is a small part of its first step (the steps are the whole ray's, up to
+650 m): its light and loss are that step's by the part, good where the air is even; `sky_colour` under the horizon
+(a ray that misses everything drawn, a reflection downwards) is dimmer than it was, up to three times.
+
 ## Texel relief [0290, 2026-11-29]
 A Graphics setting, **Texel relief** (`texel_relief`, off by default; `bump=k` on the command line, 0 off, 1..15 the
 tilt, the setting's on is 2): on a full-texel face that is not sloped or joined, each texel's shading normal is tilted

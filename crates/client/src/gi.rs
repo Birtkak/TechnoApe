@@ -766,6 +766,12 @@ mod tests {
             [far, v(0.0, 20000.0, rg + 3000.0, 0.0), sun(20.0)], // 8 past the air
             [eye, v(1.0, 0.0, 0.02, 0.0), sun(-89.99)],        // 9 midnight, the sun at the nadir
             [v(0.0, 0.0, rg - 30.0, 1e9), v(0.3, 0.0, -1.0, 0.0), sun(70.0)], // 10 a dry crater under the sea level, looking down
+            [v(0.0, 0.0, rg + 40.0, 1e9), v(0.0, 1.0, 0.0, 0.0), sun(70.0)], // 11 the sky the way case 3's ground lies
+            ground(300.0),                                     // 12 ground 300 m away
+            [v(0.0, 0.0, rg + 2.0, 1450.0), v(0.0, 0.0, 1.0, 0.0), sun(70.0)], // 13 a cloud overhead, just under the air's top
+            // 14, 15 land 400 m off from 150 m up, a ray just over the sea's horizon (16 degrees down there) and one just under
+            [v(0.0, 0.0, rg + 150.0, 400.0), v(0.0, 15.5f32.to_radians().cos(), -15.5f32.to_radians().sin(), 0.0), sun(70.0)],
+            [v(0.0, 0.0, rg + 150.0, 400.0), v(0.0, 16.3f32.to_radians().cos(), -16.3f32.to_radians().sin(), 0.0), sun(70.0)],
         ];
         let Some(o) = atmo_on_gpu(&cases) else { return };
         let (l, t) = (|i: usize| glam::Vec3::from_slice(&o[i][0][..3]), |i: usize| glam::Vec3::from_slice(&o[i][1][..3]));
@@ -781,6 +787,17 @@ mod tests {
         assert!(l(8) == glam::Vec3::ZERO && t(8) == glam::Vec3::ONE, "nothing past the air: {} {}", l(8), t(8));
         assert!(l(9).is_finite() && t(9).is_finite() && l(9).max_element() < 0.05, "a dark finite sky at midnight: {} {}", l(9), t(9));
         assert!(l(10) == glam::Vec3::ZERO, "no air down into the planet: {}", l(10));
+        // the air before land is the light the unbroken ray would give, as much of it as is gathered by the land:
+        // the sky's colour that way, dimmer. By the sky's gain on the short path alone 300 m of air was half as
+        // much again in blue as in red, a blue wash over all that is seen from a hill (the developer, 2026-12-02:
+        // "make the blue less intense")
+        let (near, mid) = (l(12) / l(11), l(3) / l(11));
+        assert!(near.max_element() < 1.2 * near.min_element() && near.max_element() < 0.25, "300 m of air is a like share of each of the sky's colours: {near}");
+        assert!(mid.min_element() > 2.0 * near.max_element() && mid.max_element() < 0.8 && mid.z < 1.5 * mid.x, "1 km a larger one, the blue ahead: {mid}");
+        // what ends a ray near the air's far side has nearly all the sky's light before it
+        assert!(((l(13) - zen) / zen).abs().max_element() < 0.1, "a cloud under the air's top {} against the zenith {zen}", l(13));
+        // and no seam where a ray stops meeting the sea: the unbroken ray goes on through its sphere
+        assert!(((l(14) - l(15)) / l(15)).abs().max_element() < 0.05 && l(15).z > 0.01, "over the sea's horizon {} and under it {}", l(14), l(15));
     }
 
     const SNAP: &str = " let at = tx_grid_of(c.xyz, gr);\n let gs = tx_snap(at.g, u32(c.w), 16.0);\n \

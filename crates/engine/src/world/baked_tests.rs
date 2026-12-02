@@ -2728,32 +2728,149 @@ fn inland_cave_mouths_are_common_enough_to_find_on_foot() {
 }
 
 
-/// A far forest cell says how much of it the crowns cover (far colour's spike, bug 2026-11-29_15-19-14: a cell that
-/// was leaves or ground by four points made a forest's thin places a speckle). Its top block's id carries the
-/// cover, 1..=15, in its four high bits; nothing else of the column changes.
+/// A far tree is its own blocks counted into the larger cells, not its ground raised into a column of leaves (far
+/// colour's spike; "those tree LODs are still quite ugly", 2026-12-02: from 150 to 400 m every tree was a flat-topped
+/// prism of leaves from the ground to its crown's top, a 4 m one as wide as the widest of four points found). At
+/// levels 1 and 2 the ground keeps its height and its block, and the tile lists the cells half full or more of
+/// the level-0 trees' wood and leaves, or a quarter full of wood: a crown hangs over air, the trees keep their
+/// volume (1.22 and 1.30 of it on this planet: the trunks are fattened, 1 m to 2), a trunk alone is a cell at 2 m,
+/// and two tiles agree on the columns they share.
+#[test]
+fn a_far_tree_is_its_blocks_counted_into_larger_cells() {
+    let w = world_bands();
+    let b = &w.bodies[0];
+    let tree = |id: u16| ROWS.plants.iter().any(|p| p.trunk != 0 && (p.trunk == id || p.leaves == id));
+    // (a reed is its own trunk: a cutout block counts as leaves)
+    let trunk = |id: u16| ROWS.plants.iter().any(|p| p.trunk != 0 && p.trunk == id) && !BLOCKS.cutouts().any(|c| c == id);
+    for level in 1..heights::FLAT_CANOPY {
+        let q = 1i32 << level;
+        let (mut feet, mut lone) = (0, 0);
+        let tiles: Vec<(usize, i32, i32)> = (0..6).flat_map(|f| (0..b.n / SPACING).step_by(3).flat_map(move |cx| (0..b.n / SPACING).step_by(3).map(move |cy| (f, cx, cy)))).filter_map(|(f, cx, cy)| b.candidate(f, cx, cy).filter(|t| ROWS.plants[t.plant].trunk != 0).map(|t| (f, (t.i >> level) / CS, (t.j >> level) / CS))).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+        let tiles: Vec<(usize, i32, i32)> = tiles.iter().copied().step_by((tiles.len() / 12).max(1)).collect();
+        let (mut cells, mut fine, mut hung, mut wood, mut shared) = (0u64, 0u64, 0, 0, 0);
+        for &(face, x, y) in &tiles {
+            let (t, plain) = (b.build_tile_as(face, level, x, y, true), b.build_tile_as(face, level, x, y, false));
+            assert!(plain.plants.is_empty(), "the raised canopy lists no cells");
+            for k in 0..P * P {
+                assert!(!tree(t.g[k][0]) && t.h[k] <= plain.h[k], "the ground is not raised into leaves");
+                if !tree(plain.g[k][0]) {
+                    assert_eq!((t.h[k], t.g[k]), (plain.h[k], plain.g[k]), "the ground stays");
+                }
+            }
+            let set: std::collections::BTreeSet<(u16, i32)> = t.plants.iter().map(|p| (p.0, p.1)).collect();
+            assert_eq!(set.len(), t.plants.len(), "a cell is listed once");
+            // (the columns of this face: one past a seam is its neighbour's)
+            let inside = |u: usize, v: usize| (0..b.n >> level).contains(&(x * CS - 1 + u as i32)) && (0..b.n >> level).contains(&(y * CS - 1 + v as i32));
+            for &(col, z, m) in &t.plants {
+                assert!(tree(m), "{:?} in a far tree", BLOCKS.get(m).map(|d| &d.name));
+                assert!(t.max as f64 > b.layer_r(((z + 1) * q) as f64) - 0.01, "under the tile's top");
+                if !inside(col as usize % P, col as usize / P) {
+                    continue;
+                }
+                cells += 1;
+                wood += trunk(m) as u32;
+                // over air: no cell of a tree under it, and the ground a metre or more below
+                hung += (!set.contains(&(col, z - 1)) && b.layer_r((z * q) as f64) > t.h[col as usize] + 1.0) as u32;
+            }
+            // the level-0 trees' blocks over the same columns
+            for (u, v) in (0..P).flat_map(|u| (0..P).map(move |v| (u, v))).filter(|&(u, v)| inside(u, v)) {
+                let (ci, cj) = (x * CS - 1 + u as i32, y * CS - 1 + v as i32);
+                // counted here cell by cell: [leaves, wood] by the larger cell's layer
+                let mut n: std::collections::BTreeMap<i32, [i32; 2]> = Default::default();
+                for k in 0..q * q {
+                    for c in b.plants_with(face, (ci << level) + k % q, (cj << level) + k / q, &mut |g, cx, cy| b.tree_candidate(g, cx, cy)).iter().filter(|c| tree(c.1)) {
+                        n.entry(c.0.div_euclid(q)).or_default()[trunk(c.1) as usize] += 1;
+                        fine += 1;
+                    }
+                }
+                // a listed cell is where its blocks are: half full, or a quarter of wood; else a trunk's foot
+                // under its trunk, or the fullest of leaves of a column with a trunk and no full cell
+                let full = |c: &[i32; 2]| (c[0] + c[1]) * 2 >= q * q * q || c[1] * 4 >= q * q * q;
+                let col = (u + v * P) as u16;
+                let listed: Vec<(i32, u16)> = t.plants.iter().filter(|p| p.0 == col).map(|p| (p.1, p.2)).collect();
+                assert!(listed.windows(2).all(|w| w[0].0 < w[1].0), "by layer");
+                for (z, c) in &n {
+                    assert!(!full(c) || listed.iter().any(|l| l.0 == *z), "a full cell at layer {z} of column {u} {v} is not listed");
+                }
+                for &(z, m) in &listed {
+                    let c = n.get(&z).copied().unwrap_or([0; 2]);
+                    let foot = c[1] > 0 && trunk(m) && listed.contains(&(z + 1, m));
+                    let alone = !n.values().any(full) && c[0] > 0 && n.values().all(|o| o[0] <= c[0]) && listed.iter().filter(|l| !trunk(l.1)).count() == 1;
+                    assert!(full(&c) || foot || alone, "level {level} column {u} {v} layer {z}: {c:?} of {} is no cell", q * q * q);
+                    feet += (!full(&c) && foot) as u32;
+                    lone += (!full(&c) && !foot) as u32;
+                }
+            }
+            // the tile beside it lists the same cells on the two columns they share
+            if (x + 1) * CS < b.n >> level {
+                let next = b.build_tile_as(face, level, x + 1, y, true);
+                let at = |t: &HeightTile, u: usize| t.plants.iter().filter(|p| p.0 as usize % P == u).map(|p| (p.0 as usize / P, p.1, p.2)).collect::<std::collections::BTreeSet<_>>();
+                assert_eq!((at(&t, P - 2), at(&t, P - 1)), (at(&next, 0), at(&next, 1)), "tile {x} {y} and the next");
+                shared += 1;
+            }
+        }
+        let kept = cells as f64 * (q * q * q) as f64 / fine as f64;
+        assert!(fine > 1000 && (0.7..1.5).contains(&kept), "level {level}: {cells} cells are {kept:.2} of the volume of {fine} blocks");
+        assert!(hung > 0 && shared > 0, "level {level}: {hung} cells over air, {shared} seams looked at");
+        assert!(wood > 0 || level > 1, "a trunk alone is a cell at 2 m");
+        assert!(feet > 0 || level > 1, "no trunk's foot at 2 m");
+        assert!(lone > 0 || level < 2, "no tree that fills no 4 m cell kept its fullest");
+    }
+}
+
+/// A far forest cell says how much of it the crowns cover and whose leaves they are (far colour's spike, bug
+/// 2026-11-29_15-19-14: a cell that was leaves or ground by four points made a forest's thin places a speckle).
+/// It stays its ground, whatever that is: the block's four high bits carry the cover, 1..=15, and the tile the
+/// leaves; nothing else of the column changes.
 #[test]
 fn a_far_forest_cell_carries_its_canopy_cover() {
+    let leaves: Vec<u16> = BLOCKS.cutouts().collect();
     let w = world_bands();
     let b = &w.bodies[0];
     let level = heights::FLAT_CANOPY;
     let tiles: Vec<(usize, i32, i32)> = (0..6).flat_map(|f| (0..b.n / SPACING).step_by(3).flat_map(move |cx| (0..b.n / SPACING).step_by(3).map(move |cy| (f, cx, cy)))).filter_map(|(f, cx, cy)| b.candidate(f, cx, cy).filter(|t| ROWS.plants[t.plant].trunk != 0).map(|t| (f, (t.i >> level) / CS, (t.j >> level) / CS))).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
-    let (mut covered, mut part) = (0, 0);
+    let mixes = ROWS.far_patches();
+    assert_eq!(crate::biomes::Rows::far_code(&[7, 9], Some((9, 0.15))), 2 << 4 | 2, "place + 1, then sixteenths");
+    let (mut covered, mut part, mut patches, mut speckle, mut mixed) = (0, 0, 0, 0, 0);
     for &(face, x, y) in &tiles {
         let t = b.build_tile_as(face, level, x, y, true);
         let plain = b.build_tile_as(face, level, x, y, false);
         for k in 0..P * P {
             let (id, cover) = (t.g[k][0] & 0xfff, t.g[k][0] >> 12);
-            assert_eq!(plain.g[k][0] >> 12, 0, "the four-point rule carries no cover");
+            assert_eq!((plain.g[k][0] >> 12, plain.leaf[k]), (0, 0), "the four-point rule carries no cover");
+            assert!(cover == 0 || t.leaf[k] != 0, "leaves where there is cover");
+            // the ground it would be with no tree near: what the four-point rule left wherever it found no crown
+            let plant = |id: u16| ROWS.plants.iter().any(|p| p.trunk == id || p.leaves == id);
+            assert!(!plant(id), "{:?} under cover {cover}", BLOCKS.get(id).map(|d| &d.name));
+            // a far cell holds many 3 m patches: its ground is the commonest block of its biome, never the one
+            // patch a point of it fell in (a cold forest's snow, 15 % of it, was 15 % of its far cells all white)
+            let row = &ROWS.biomes[t.biome[k] as usize];
+            let patch = |id: u16| row.snow_over.is_none() && id == *crate::snow::SNOW && row.patches.iter().any(|p| p.0 == id && p.1 < 0.5);
+            patches += patch(plain.g[k][0]) as u32;
+            speckle += patch(id) as u32;
+            // the patches' share is not lost: under no canopy the byte names the biome's next commonest block and
+            // its share, for the renderer to mix in (a cold forest's far ground is grass with 15 % of snow in it)
+            if cover == 0 && row.snow_over.is_none() {
+                let want = if id == row.top_far(0.0) { crate::biomes::Rows::far_code(&mixes, row.far_patch(0.0)) } else { 0 };
+                assert_eq!(t.leaf[k], want, "{} with {:?} on top", row.name, BLOCKS.get(id).map(|d| &d.name));
+                mixed += (want != 0) as u32;
+            }
+            if !plant(plain.g[k][0]) && !row.patches.iter().any(|p| p.0 == plain.g[k][0]) {
+                assert_eq!(id, plain.g[k][0], "the ground stays");
+            }
             if cover == 0 {
                 continue;
             }
-            assert!(BLOCKS.get(id).is_some(), "block {id} under cover {cover}");
+            assert!(leaves.get(t.leaf[k] as usize - 1).is_some_and(|&l| plant(l)), "leaves {} of {}", t.leaf[k], leaves.len());
             assert_eq!((t.h[k], t.g[k][1], t.g[k][2]), (plain.h[k], plain.g[k][1], plain.g[k][2]), "only the top block changes");
             covered += 1;
             part += (cover < 15) as u32;
         }
     }
     assert!(covered > 100 && part * 10 > covered, "{covered} covered cells, {part} of them partly");
+    // (few on this small planet, and most of them under the four-point rule's leaves)
+    assert!(mixed > 0, "no far cell carries a patch's share");
+    assert!(patches > 0 && speckle == 0, "{speckle} far cells are one snow patch ({patches} by the one-point rule)");
 }
 
 /// The far canopy is no salt and pepper (bug 2026-11-29_15-19-14, "the LODs are still ugly": from orbit a forest
