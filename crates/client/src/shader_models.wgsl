@@ -363,3 +363,31 @@ fn fs_model(i: FxOut) -> GOut {
     let l = light(i.rel, normalize(i.normal), i.body);
     return fx_out(i, unpack4x8unorm(i.b).rgb, l.l);
 }
+
+// ---- a broken body's pieces small on screen (far_piece.rs, ADR 0362's cost) ----
+// One mesh a piece, from its centre in its frame, drawn in place of its chunks under some 100 px: the block's one
+// colour (`row_seen`), lit by `light()` as the terrain, from a point lifted off the mesh (`k`: its flat triangles
+// lie under the chunks' ground, which stays in the traced scene and would shadow it). Instance: the body's slot.
+struct PieceIn { @location(0) pos: vec3f, @location(1) normal: vec4f, @location(2) id: u32 };
+@vertex
+fn vs_piece(v: PieceIn, @builtin(instance_index) slot: u32) -> FxOut {
+    let b = g.bodies[slot];
+    var o: FxOut;
+    o.rel = brot(b, (v.pos - b.cam_hi) - b.cam_lo);
+    o.clip = g.view_proj * vec4f(o.rel, 1.0);
+    o.normal = brot(b, v.normal.xyz);
+    o.uvw = row_seen(v.id);
+    o.body = slot;
+    o.k = 2.0 + 0.04 * b.ctr.w;
+    return o;
+}
+@fragment
+fn fs_piece(i: FxOut) -> GOut {
+    let n = normalize(i.normal);
+    let l = light(i.rel + n * i.k, n, i.body);
+    var o: GOut;
+    o.gbuf = gb_pack(n, length(i.rel));
+    o.direct = vec4f(i.uvw * l.l, 1.0);
+    o.albedo = vec4f(i.uvw, gb_alpha(i.body));
+    return o;
+}

@@ -154,6 +154,8 @@ pub(crate) struct App {
     /// The voxel models and this frame's draws of them (ADR 0047).
     pub(crate) models: models::Models,
     pub(crate) fx_n: u32,
+    /// A broken body's pieces small on screen, drawn as one mesh each (far_piece.rs).
+    pub(crate) pieces: crate::far_piece::Pieces,
     /// How many of the last `fx_n` are contact shadows (`vs_shade`, ADR 0114).
     pub(crate) shade_n: u32,
     pub(crate) dip: fx::Track<[f32; 2]>,

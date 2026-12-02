@@ -41,10 +41,17 @@ fn left_by(i: u32, p: vec3f, lp: vec3f, lr: f32) -> f32 {
     let v = bc.xyz - p;
     let dist = length(v);
     let ld = lp - p;
-    if (bc.w <= 0.0 || dist <= bc.w || dist - bc.w > length(ld)) { return 1.0; }
-    let rs = asin(min(lr / length(ld), 1.0));
+    let ll = length(ld);
+    if (bc.w <= 0.0 || dist <= bc.w || dist - bc.w > ll) { return 1.0; }
+    // a body off the line to the light by more than its radius and the light's spread covers none of it (sin of a
+    // sum under the sum of sines, so never one that would): most of a broken body's pieces, before the asins
+    // (ADR 0362's cost: 160 pieces' bits in the mask a pixel)
+    let along = dot(ld, v);
+    let off = length(cross(ld, v));
+    if (along < -bc.w * ll || (along > 0.0 && off > (bc.w + dist * 1.1 * lr / ll) * ll)) { return 1.0; }
+    let rs = asin(min(lr / ll, 1.0));
     let rb = asin(bc.w / dist);
-    return 1.0 - cover(rs, rb, atan2(length(cross(ld, v)), dot(ld, v)));
+    return 1.0 - cover(rs, rb, atan2(off, along));
 }
 
 // where a ray from surface point p facing n starts: off the surface, more so far from the camera

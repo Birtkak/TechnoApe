@@ -1070,6 +1070,34 @@ impl App {
         let body_dist: Vec<f64> = (0..self.world.bodies.len()).map(|b| (at - self.world.pose(b, self.world.time).centre).length() - self.world.bodies[b].radius).collect();
         let (of_slot, moved) = crate::gpu::set_slots(&body_dist);
         self.water.reslot(&moved);
+        // a broken body's pieces small on screen: one mesh each, not their chunks (far_piece.rs); `pieces=0` draws
+        // their chunks at every size, as before
+        {
+            use crate::far_piece as fp;
+            let on = self.args.get("pieces", 1) == 1;
+            let px = (self.fov() as f64).to_radians() / h() as f64;
+            let (world, pieces) = (&self.world, &mut self.pieces);
+            if on {
+                if !pieces.indices_up {
+                    if let Some(b) = (0..world.bodies.len()).find(|&b| world.is_fragment(b)) {
+                        gpu.queue.write_buffer(&gpu.piece_ib, 0, bytemuck::cast_slice(&fp::indices(&world.bodies[b])));
+                        pieces.indices_up = true;
+                    }
+                }
+                pieces.update(world, |b, v| gpu.queue.write_buffer(&gpu.piece_vb, (b * fp::VERTS * std::mem::size_of::<fp::Vert>()) as u64, bytemuck::cast_slice(v)));
+            }
+            pieces.small.resize(world.bodies.len(), false);
+            pieces.draws.clear();
+            for b in 0..world.bodies.len() {
+                let r = world.bodies[b].radius;
+                let size = engine::stream::apparent_px(r, body_dist[b] + r, px);
+                let built = on && world.is_fragment(b) && pieces.built(world, b);
+                pieces.small[b] = fp::small(pieces.small[b], size, built, self.streamer.ready(b));
+                if let Some(s) = crate::gpu::slot(b as u16).filter(|_| pieces.small[b]) {
+                    pieces.draws.push((b, s));
+                }
+            }
+        }
         // the indirect args per frame; the chunk table's entries only for meshes new to it (ADR 0025, B), or whose
         // body's slot moved
         let mut table: Vec<(u32, ChunkGpu)> = Vec::new();
@@ -1114,7 +1142,8 @@ impl App {
                 // (ADR 0069, 0081, 0090, 0091): [cut][glass][still] at the land's end, contiguous whether cut is in or not
                 insts.push(rt::Inst { off: d.off, land: land + cast, cut: ray_cut + d.glass + cast, still: cast, dist: d.dist, base, info, body: gs as u16, ci });
             }
-            if d.hidden {
+            // (a piece drawn small: its chunks only traced)
+            if d.hidden || self.pieces.small.get(k.body as usize) == Some(&true) {
                 continue;
             }
             // the opaque quads, then the cutout blocks' through the pipeline that discards (ADR 0069)
@@ -1132,6 +1161,7 @@ impl App {
             }
             nquads += d.len as u64;
         }
+        nquads += crate::far_piece::QUADS * self.pieces.draws.len() as u64;
         // (shortcut: each list holds MAX_CHUNKS draws, its region of `indirect`; past that, which only chunks split at
         // QUAD_INDEX quads can reach, the farthest are not drawn: when a view holds that many)
         // near to far, so the depth test drops what is hidden before its fragments trace their rays (ADR 0025, D)
@@ -1445,7 +1475,7 @@ impl App {
         }
         // the far bodies as points, the giant's disc (step 6a)
         let px = (self.fov() as f64).to_radians() / h() as f64;
-        let held: Vec<bool> = (0..self.world.bodies.len()).map(|b| self.world.lazy[b].is_some() && !self.streamer.ready(b)).collect();
+        let held: Vec<bool> = (0..self.world.bodies.len()).map(|b| self.world.lazy[b].is_some() && !self.streamer.ready(b) && self.pieces.small.get(b) != Some(&true)).collect();
         // the scattered air (ADR 0342): on over the planet's air while the camera is not under water or in lava, and
         // the overcast's share, whose grey only the flat sky knows
         let scatter = self.args.0.get("atmo").map_or(self.settings.on(S::Air), |v| v == "1") && b0.air && b0.sea.is_some() && fog == 0.0;
@@ -1912,6 +1942,16 @@ impl App {
                 rp.set_pipeline(&gpu.model_pipeline);
                 for d in &self.models.draws {
                     rp.draw(0..d.quads * 6, d.first..d.first + d.count);
+                }
+            }
+            // a broken body's pieces small on screen (far_piece.rs): one mesh each, the instance its body's slot
+            if !self.pieces.draws.is_empty() {
+                use crate::far_piece as fp;
+                rp.set_pipeline(&gpu.piece_pipeline);
+                rp.set_vertex_buffer(0, gpu.piece_vb.slice(..));
+                rp.set_index_buffer(gpu.piece_ib.slice(..), wgpu::IndexFormat::Uint32);
+                for &(b, s) in &self.pieces.draws {
+                    rp.draw_indexed(0..fp::INDICES as u32, (b * fp::VERTS) as i32, s as u32..s as u32 + 1);
                 }
             }
             drop(rp);
