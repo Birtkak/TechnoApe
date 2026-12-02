@@ -209,7 +209,8 @@ impl Server {
                 }
             }
         }
-        // whoever stands where the rim rose stands on it (the review)
+        // whoever stands where the rim rose stands on it (the review; shortcut: bodies, stacks and items there stay
+        // where they were, in the new ground)
         for c in self.clients.iter_mut().filter(|c| self.world.frame_at(c.phys.pos) == body && c.phys.pos.distance(mid) < 3.0 * radius + 64.0) {
             engine::phys::onto_ground(&self.world, &mut c.phys);
             c.player.pos = c.phys.pos.to_array();
@@ -220,9 +221,17 @@ impl Server {
             let c = engine::impact::Crater { edits: lens, ..Default::default() };
             self.forming.push(Forming { hit, s: *s, c, next: 0, thrown: true, t0, block, scar: true });
         }
-        // the steam and the gas near it as far as the near gas takes them, all of the gas into the body's air
+        // the steam and the gas near it as far as the near gas takes them, all of the gas into the body's air; the water
+        // boiled taken from the open water's account as `boil` takes it from its cells (the review: the ledger)
         let floor = self.world.air_over_ground(body, up);
-        let tb = engine::fluids::FLUIDS.now().get(engine::fluids::WATER).boil.as_ref().map_or(100.0, |b| b.at as f64) + 273.15;
+        let wr = engine::fluids::FLUIDS.now().get(engine::fluids::WATER).clone();
+        let kg_unit = wr.density as f64 / engine::liquid::U as f64;
+        let units = (heat.steam_kg / kg_unit).round() as i64;
+        let mut heat = heat;
+        heat.steam_kg = units as f64 * kg_unit;
+        self.world.water.sea_extra -= units;
+        *self.world.water.vapour.entry(engine::fluids::WATER).or_default() += units;
+        let tb = wr.boil.as_ref().map_or(100.0, |b| b.at as f64) + 273.15;
         let near_steam = near_gas(std::iter::once((floor, engine::gas::H2O, heat.steam_kg, tb)), &mut self.gas_due);
         near_gas(heat.gas.iter().map(|&(sp, kg)| (floor, sp, kg, engine::impact::GAS_K)), &mut self.gas_due);
         for &(sp, kg) in heat.gas.iter().filter(|g| g.0 < 4) {

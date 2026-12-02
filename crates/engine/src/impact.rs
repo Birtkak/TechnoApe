@@ -179,14 +179,6 @@ pub fn scar(up: DVec3, diameter: f64) -> crate::world::Scar {
     crate::world::Scar { dir: up.normalize(), radius: diameter / 2.0, depth: DEPTH * diameter, rim: 0.036 * diameter }
 }
 
-/// The rock strike `s` vaporises, kg, with its impactor when the shock passes `IRON_VAPOUR` (ADR 0351): what `dig`
-/// counts cell by cell, as a half sphere out to where the shock falls to `ROCK_VAPOUR`; the dust of a scar.
-pub fn vapour_kg(s: &Strike) -> f64 {
-    let (p0, a) = (shock(s), s.size / 2.0);
-    let r = if p0 > ROCK_VAPOUR { a * (p0 / ROCK_VAPOUR).powf(1.0 / decay(s)) } else { a };
-    let rock = GROUND_RHO * 2.0 / 3.0 * std::f64::consts::PI * (r.powi(3) - a.powi(3)).max(0.0);
-    rock + if p0 >= IRON_VAPOUR { IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi(3) } else { 0.0 }
-}
 
 /// Points a scar's bowl is sampled at for its water and rock (`scar_heat`).
 const SCAR_SAMPLES: usize = 2048;
@@ -204,8 +196,9 @@ pub struct ScarHeat {
     pub melt_m3: f64,
     /// (`gas::SPECIES`, kg)
     pub gas: Vec<(usize, f64)>,
-    /// The dust it lofts, kg: its vapour's (`vapour_kg`), less the gas-bearing rock's share driven off as gas, plus
-    /// that rock's residue.
+    /// The dust it lofts, kg: the rock its shock vaporises (a half sphere out to where it falls to `ROCK_VAPOUR`,
+    /// within the bowl) and the impactor past `IRON_VAPOUR`, less the gas-bearing rock's share driven off as gas,
+    /// plus that rock's residue.
     pub dust: f64,
     pub iron_m3: f64,
 }
@@ -223,6 +216,8 @@ pub fn scar_heat(world: &World, hit: Block, s: &Strike, radius: f64, depth: f64,
         let top = world.air_over_ground(hit.body as usize, q);
         let (lo, hi) = crate::liquid::Ground::generated(&g0, World::col(top));
         water_m += (hi - lo).max(0) as f64 / crate::liquid::U as f64;
+        // shortcut: the rock's kinds are the ground's top blocks (a soil cap hides limestone under it); upgrade by
+        // sampling down the bowl's depth
         *kinds.entry(world.block(Block { pos: top.pos - IVec3::Z, ..top })).or_default() += 1;
     }
     let area = std::f64::consts::PI * radius * radius;
@@ -237,8 +232,10 @@ pub fn scar_heat(world: &World, hit: Block, s: &Strike, radius: f64, depth: f64,
     let melt_m3 = melt(joules - steam_kg * j_kg).min(bowl);
     // the gas: each kind's share of the samples, out to where the shock falls to its pressure
     let (p0, a, n) = (shock(s), s.size / 2.0, decay(s));
-    let shell = |p: f64| if p0 > p { 2.0 / 3.0 * std::f64::consts::PI * ((a * (p0 / p).powf(1.0 / n)).powi(3) - a.powi(3)).max(0.0) } else { 0.0 };
-    let (mut gas, mut dust) = (Vec::new(), vapour_kg(s));
+    // (each shell within the bowl: a strike larger than its scar's cap drives off no more than the bowl held)
+    let shell = |p: f64| if p0 > p { 2.0 / 3.0 * std::f64::consts::PI * ((a * (p0 / p).powf(1.0 / n)).min(radius).powi(3) - a.min(radius).powi(3)).max(0.0) } else { 0.0 };
+    let iron_gone = p0 >= IRON_VAPOUR;
+    let (mut gas, mut dust) = (Vec::new(), shell(ROCK_VAPOUR) * GROUND_RHO + if iron_gone { IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi(3) } else { 0.0 });
     let mut kinds: Vec<(u16, usize)> = kinds.into_iter().collect();
     kinds.sort();
     for (m, k) in kinds {
@@ -253,7 +250,7 @@ pub fn scar_heat(world: &World, hit: Block, s: &Strike, radius: f64, depth: f64,
         // (its rock inside the vapour's shell counted there as dust: gassed instead, its lime the dust)
         dust += kg * (1.0 - *share as f64) - f * shell(ROCK_VAPOUR) * GROUND_RHO;
     }
-    let iron_m3 = if p0 >= IRON_VAPOUR { 0.0 } else { std::f64::consts::PI / 6.0 * s.size.powi(3) };
+    let iron_m3 = if iron_gone { 0.0 } else { std::f64::consts::PI / 6.0 * s.size.powi(3) };
     ScarHeat { water_m3, steam_kg, melt_m3, gas, dust: dust.max(0.0), iron_m3 }
 }
 
@@ -307,6 +304,10 @@ fn disc(world: &World, bi: usize, up: DVec3, rho: f64) -> Vec<(Block, f64)> {
             }
         }
     }
+    // (near a cube's corner `fold` gives some columns twice: each once; shortcut: the third face's wedge there is
+    // left out)
+    out.sort_by_key(|(b, _)| (b.face, b.pos.x, b.pos.y));
+    out.dedup_by_key(|(b, _)| (b.face, b.pos.x, b.pos.y));
     out
 }
 
@@ -1060,6 +1061,23 @@ mod tests {
             }
         }
         c
+    }
+
+    /// ADR 0351 (the review): a scar's rock driven off as gas and dust is at most its bowl's half sphere, however
+    /// large the strike (a 100 km rock's shells ran to hundreds of km, more than the planet).
+    #[test]
+    fn a_scars_gas_and_dust_come_from_its_bowl_only() {
+        let w = World::new(512, 32, 5);
+        let d = DVec3::new(0.3, 0.5, 0.8).normalize();
+        let top = w.air_over_ground(0, d);
+        let hit = Block { pos: top.pos - IVec3::Z, ..top };
+        let s = Strike { size: 100_000.0, speed: 20_000.0, angle: 60.0 };
+        let radius = 300.0;
+        let h = scar_heat(&w, hit, &s, radius, radius * 0.4, 7);
+        let iron = IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi(3);
+        let rock = h.dust - iron + h.gas.iter().map(|g| g.1).sum::<f64>();
+        let most = 2.0 / 3.0 * std::f64::consts::PI * radius.powi(3) * GROUND_RHO;
+        assert!(rock.is_finite() && rock <= most * 1.0001, "{rock:.3e} kg of rock against a bowl of {most:.3e}");
     }
 
     /// ADR 0351: a scar reshapes the land itself, also where its heights were made before: its middle lowered by
