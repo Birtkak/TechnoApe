@@ -117,15 +117,37 @@ impl WaterMesh {
             }
         }
         if rebuild {
-            self.all.clear();
-            self.at.clear();
-            self.dirty.clear();
-            for (t, q) in &self.tiles {
+            self.rebuild();
+        }
+    }
+
+    /// `all` from the tiles: a body without a GPU slot (ADR 0356) is left out.
+    fn rebuild(&mut self) {
+        self.all.clear();
+        self.at.clear();
+        self.dirty.clear();
+        for (t, q) in &self.tiles {
+            if crate::gpu::slot(t.body()).is_some() {
                 self.at.insert(*t, self.all.len()..self.all.len() + q.len());
                 self.all.extend_from_slice(q);
             }
-            self.changed = true;
         }
+        self.changed = true;
+    }
+
+    /// Bodies `moved` changed their GPU slot (`gpu::set_slots`): their quads take the new one (a quad's body is its
+    /// slot: low 4 bits in `info`, high in `j`'s top byte), and `all` is built again.
+    pub fn reslot(&mut self, moved: &[u16]) {
+        if moved.is_empty() {
+            return;
+        }
+        for (t, q) in self.tiles.iter_mut().chain(self.far.iter_mut()).filter(|(t, _)| moved.contains(&t.body())) {
+            let s = crate::gpu::gpu_body(t.body());
+            for w in q {
+                (w.j, w.info) = (col_j(w.j & 0xFF_FFFF, s), w.info & !(15 << 3) | info(0, s, 0));
+            }
+        }
+        self.rebuild();
     }
 
     /// Far tile t's coarse copy came (ADR 0250): what the client held of it whole is dropped (the server sends it again
@@ -142,7 +164,7 @@ impl WaterMesh {
             .iter()
             .map(|&(c, h, kind)| {
                 let (i, j) = (t.i() * TILE + (c as i32 % (TILE / k)) * k, t.j() * TILE + (c as i32 / (TILE / k)) * k);
-                WQuad { i, j: col_j(j, t.body()), info: info(t.face(), t.body(), FAR) | look(kind), t0: 0.0, prev: [h - m; 4], cur: [h - m; 4] }
+                WQuad { i, j: col_j(j, crate::gpu::gpu_body(t.body())), info: info(t.face(), crate::gpu::gpu_body(t.body()), FAR) | look(kind), t0: 0.0, prev: [h - m; 4], cur: [h - m; 4] }
             })
             .collect();
         if q.is_empty() {
@@ -176,7 +198,7 @@ impl WaterMesh {
 
     fn mesh(&self, world: &World, t: Col) -> Vec<WQuad> {
         let n = world.bodies[t.body() as usize].n;
-        let info = info(t.face(), t.body(), 0);
+        let info = info(t.face(), crate::gpu::gpu_body(t.body()), 0);
         let g = world.ground();
         // shortcut: columns past the face's edge count as dry, so a cube edge has a seam
         // a neighbour's water, if its gap meets the gap (lo, hi) this column's water is in: a cave's water under a
@@ -225,7 +247,7 @@ impl WaterMesh {
             let film = q - fl < engine::liquid::MIN as f32 / U as f32;
             let (p, q) = (p.max(fl + THICK), q.max(fl + THICK));
             let info = info | glow(world, &g, c);
-            out.push(WQuad { i, j: col_j(j, t.body()), info, t0, prev: cp, cur: cq });
+            out.push(WQuad { i, j: col_j(j, crate::gpu::gpu_body(t.body())), info, t0, prev: cp, cur: cq });
             // a film (thinner than what the sim spreads, `liquid::MIN`; the sim leaves one on a ledge) stands over
             // nothing: its sides go down its own depth, never a fall to the floor beside, drawn and sprayed for good
             let low = if film { fl } else { f32::NEG_INFINITY };
@@ -237,7 +259,7 @@ impl WaterMesh {
                 };
                 let Some((bp, bq)) = below.map(|(bp, bq)| (bp.max(low), bq.max(low))) else { continue };
                 if q - bq > SIDE || p - bp > SIDE {
-                    out.push(WQuad { i, j: col_j(j, t.body()), info: info | kind << 7, t0, prev: [cp[a], cp[b], bp.min(cp[a]), bp.min(cp[b])], cur: [cq[a], cq[b], bq.min(cq[a]), bq.min(cq[b])] });
+                    out.push(WQuad { i, j: col_j(j, crate::gpu::gpu_body(t.body())), info: info | kind << 7, t0, prev: [cp[a], cp[b], bp.min(cp[a]), bp.min(cp[b])], cur: [cq[a], cq[b], bq.min(cq[a]), bq.min(cq[b])] });
                 }
             }
         }
