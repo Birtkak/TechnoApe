@@ -253,6 +253,15 @@ fn sounds_slider_reorder_mutate_play_save_one_row() {
 }
 
 #[test]
+fn ctrl_and_a_number_goes_to_each_of_the_nine_pages() {
+    let dir = scratch("page-keys");
+    for (k, page) in [(8, "Plants"), (9, "Maps")] {
+        let line = studio(&dir, &["page=Textures", &format!("input=key Ctrl+{k}")]);
+        assert!(line.contains(&format!("\"page\":\"{page}\"")), "Ctrl+{k}: {line}");
+    }
+}
+
+#[test]
 fn shell_search_find_and_the_close_question() {
     let dir = scratch("shell");
     // letters typed in Search stay text: no page key fires while typing, Ctrl+Z there is not the page's undo
