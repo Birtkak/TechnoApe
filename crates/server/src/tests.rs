@@ -3980,20 +3980,24 @@ fn a_cliff_on_luna_costs_what_its_landing_speed_says() {
 /// an oxygen tank in hand (`ToServer::Eat`) fills the suit again.
 #[test]
 fn a_suit_breathes_on_luna_and_an_oxygen_tank_fills_it() {
-    let on_luna = |suited: bool| {
+    let on_luna_for = |suited: Option<u64>, secs: usize| {
         let (mut s, links) = server_with(1);
         links[0].send(ToServer::Chat("/goto luna".into()));
         s.tick();
         let suit = ITEMS.named("space suit").unwrap();
-        if suited {
-            s.clients[0].slots[items::WEAR_AT + 1] = Some(Stack::new(suit, 1));
+        if let Some(payload) = suited {
+            s.clients[0].slots[items::WEAR_AT + 1] = Some(Stack { payload, ..Stack::new(suit, 1) });
         }
         links[0].send(ToServer::Input(Input::default()));
-        for _ in 0..40 * 20 {
+        for _ in 0..secs * 20 {
             s.tick();
         }
         (s, links)
     };
+    let on_luna = |suited: bool| on_luna_for(suited.then_some(0), 40);
+    // a suit out of air is no gas mask: the vacuum hurts within seconds, before the held breath runs out
+    let (e, _) = on_luna_for(Some(0xffff_ffff), 5);
+    assert!(e.clients[0].vitals.health < vitals::MAX, "an empty tank shields nothing");
     let (mut s, links) = on_luna(true);
     assert_eq!((s.clients[0].vitals.health, s.clients[0].breath.shown()), (vitals::MAX, vitals::MAX), "suited: no harm, a full breath");
     let (k, suit) = items::suit_worn(&s.clients[0].slots).unwrap();

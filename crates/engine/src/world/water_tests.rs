@@ -297,3 +297,29 @@ fn stored_lava_lights_a_camera_over_the_seam() {
     let lamps = w.fluid_lamps(&[cam, cam], 48.0);
     assert!(lamps.iter().any(|l| l.1.distance(lit) < 1.0), "the lava over the seam lights the camera: {lamps:?}");
 }
+
+/// What `Solid::ice` costs a cell on an airless body, where it also reads the ground's band (Luna's polar ice),
+/// against a body with air, at a column's top 6 cells (`docs/perf-debt.md`'s row; `--nocapture` prints it).
+#[test]
+fn solid_ice_cost_on_an_airless_body() {
+    use std::time::Instant;
+    let w = World::new(1536, 512, 1);
+    let g = w.ground();
+    let per = |body: usize| {
+        let b = &w.bodies[body];
+        let cells: Vec<(Col, i32)> = (0..b.n as i32)
+            .step_by(7)
+            .flat_map(|i| (0..b.n as i32).step_by(7).map(move |j| (i, j)))
+            .flat_map(|(i, j)| {
+                let top = b.layer_of(b.col_height(2, i, j)).floor() as i32;
+                (top - 5..=top).map(move |z| (Col::new(body as u16, 2, i, j), z))
+            })
+            .collect();
+        let t = Instant::now();
+        let n = cells.iter().filter(|&&(c, z)| std::hint::black_box(g.ice(c, z))).count();
+        (t.elapsed().as_secs_f64() * 1e9 / cells.len() as f64, n, cells.len())
+    };
+    let (terra, luna) = (per(0), per(1));
+    assert!(w.bodies[0].air && !w.bodies[1].air);
+    println!("Solid::ice: {:.0} ns a cell with air ({} cells), {:.0} ns airless ({} cells, {} ice)", terra.0, terra.2, luna.0, luna.2, luna.1);
+}

@@ -170,6 +170,11 @@ pub struct Recipes {
     pub chem: std::collections::HashMap<u16, BTreeMap<String, f64>>,
 }
 
+/// The tanks a melt may hand back holding what it made, not their own empty one (Luna's water and air): the water
+/// split leaves its tank holding hydrogen, the reduction its hydrogen's tank holding water, the molten dust its
+/// empty tank holding oxygen. Input, then what it leaves.
+pub const TANK_LEAVES: [(&str, &str); 3] = [("water tank", "hydrogen tank"), ("hydrogen tank", "water tank"), ("empty tank", "oxygen tank")];
+
 /// The elements of `formula`, kmol each: terms `N F` joined by ` + `, F a formula of element symbols each with an
 /// optional count (FeTiO3, H2O), or a lowercase word that counts as itself (a container).
 pub fn elements(formula: &str) -> Result<BTreeMap<String, f64>, String> {
@@ -441,6 +446,11 @@ impl Recipes {
         self.works.iter().find(|w| w.out.0 == item)
     }
 
+    /// Whether the furnace block `block` is a machine: a work names it, and it runs only those (the electrolyser).
+    pub fn machine(&self, block: u16) -> bool {
+        self.works.iter().any(|w| w.machine == Some(block))
+    }
+
     /// The furnace that block `m` is, if it is one.
     pub fn furnace(&self, m: u16) -> Option<&FurnaceDef> {
         self.furnaces.iter().find(|f| f.block == m)
@@ -513,9 +523,11 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
             return bad("two casts of one mould and input");
         }
         let leaves = r.leaves.as_ref().map(|n| item(&who, n)).transpose()?;
-        // (or a tank that comes out holding what the work made: the electrolyser's hydrogen, the reduction's water)
-        if leaves.is_some() && (cast || input.1 != 1 || items.stack(input.0) != 1 || leaves.is_some_and(|l| items.stack(l) != 1)) {
-            return bad("leaves only on a melt of one container that stacks by one, what is left of it stacking by one");
+        // its own empty one, or a tank named in `TANK_LEAVES` that comes out holding what the work made
+        let own = items.get(input.0).and_then(|d| d.full.as_ref()).map(|f| f.1) == leaves;
+        let tank = leaves.is_some_and(|l| TANK_LEAVES.iter().any(|&(i, o)| items.named(i) == Some(input.0) && items.named(o) == Some(l)));
+        if leaves.is_some() && (cast || input.1 != 1 || items.stack(input.0) != 1 || !(own || tank)) {
+            return bad("leaves only on a melt of one full container, its own empty one (or a tank of TANK_LEAVES)");
         }
         let machine = match &r.machine {
             Some(m) => Some(f.furnace.iter().any(|o| &o.block == m).then(|| crate::blocks::BLOCKS.placeable().find(|d| &d.name == m).map(|d| d.id)).flatten().ok_or(format!("{who}: machine '{m}' is no furnace"))?),
@@ -607,6 +619,9 @@ pub fn make(slots: &mut Vec<Slot>, r: &Recipe, n: u32) -> (u32, Vec<u16>, Vec<u1
                     took.push(st.item);
                     gave.extend(c.map(|l| l.item));
                 }
+            } else if st.payload != 0 && items::tool(Some(st)).is_none() {
+                // a stack partly used (an oxygen tank drawn from) is not the whole item a recipe takes
+                return (made, used, left);
             } else {
                 took.push(st.item);
                 *c = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
@@ -892,6 +907,22 @@ seconds=8
         assert_eq!(full, before, "no room: nothing changes");
     }
 
+    /// A tank drawn from (its payload the grams taken) is no full tank: a grid takes only untouched ones, else a
+    /// nearly empty oxygen tank would make full propellant.
+    #[test]
+    fn a_drawn_tank_makes_nothing() {
+        let r = RECIPES.named("rocket propellant").unwrap();
+        let (h, o) = (id("hydrogen tank"), id("oxygen tank"));
+        let mut s = items::ape();
+        s[CRAFT_AT] = Some(Stack::new(h, 1));
+        s[CRAFT_AT + 1] = Some(Stack { payload: 700_000, ..Stack::new(o, 1) });
+        let before = s.clone();
+        assert_eq!(make(&mut s, r, 1).0, 0, "drawn: refused");
+        assert_eq!(s, before);
+        s[CRAFT_AT + 1] = Some(Stack::new(o, 1));
+        assert_eq!(make(&mut s, r, 1).0, 1, "full: made");
+    }
+
     /// ADR 0213: the saw over a log, either column, cuts four planks a make and stays in its cell, worn a use; its
     /// last cut leaves its stick there, counted as left, and the saw as taken.
     #[test]
@@ -1038,6 +1069,18 @@ seconds=8
             assert_eq!(w(n).machine, Some(crate::blocks::BLOCKS.id("electrolyser")), "{n}");
         }
         assert!(RECIPES.works.iter().filter(|w| w.energy > 0.0).count() >= 4);
+    }
+
+    /// A container leaves its own empty one; the tanks' works are the only named exceptions (`TANK_LEAVES`), so a
+    /// melt of a water tank cannot hand back an oxygen tank it never was.
+    #[test]
+    fn a_container_leaves_its_own_empty_one_but_for_the_tanks() {
+        assert!(RECIPES.works.iter().filter(|w| w.leaves.is_some()).count() >= 3, "the tanks' works load");
+        let melt = |input: &str, leaves: &str| format!("[[melt]]\nname = 'x'\nin = ['{input}', 1]\nout = ['silicon', 1]\nheat = 100\nseconds = 1\nleaves = '{leaves}'\n");
+        assert!(Recipes::parse(&melt("water tank", "hydrogen tank"), &ITEMS).is_ok(), "named");
+        for (i, l) in [("water tank", "oxygen tank"), ("hydrogen tank", "empty tank"), ("empty tank", "water tank")] {
+            assert!(Recipes::parse(&melt(i, l), &ITEMS).err().is_some_and(|e| e.contains("leaves")), "{i} leaving {l}");
+        }
     }
 
     /// `elements` reads formulas and containers, and refuses what is not one.

@@ -242,7 +242,7 @@ pub fn suit_power_draw(s: &crate::items::Suit, felt: f64) -> f64 {
 
 /// One step of `dt` s of a worn suit `s` of payload `payload` (`items::suit_left`): with the head where it cannot
 /// breathe (`choking`) the ape breathes from the tank while it has air; the heater draws the battery at the felt
-/// temperature and, while it has charge, holds the body at `warm`. Returns the new payload, whether it breathed from
+/// temperature and, while it has charge, holds the body at `warm` or over (it does not cool). Returns the new payload, whether it breathed from
 /// the tank, and the felt temperature the core takes (`Vitals::expose`): the cold bites again once the battery is flat.
 pub fn suit_step(s: &crate::items::Suit, payload: u64, choking: bool, felt: Option<f64>, dt: f64) -> (u64, bool, Option<f64>) {
     let (mut air, mut charge) = crate::items::suit_left(s, payload);
@@ -255,8 +255,9 @@ pub fn suit_step(s: &crate::items::Suit, payload: u64, choking: bool, felt: Opti
             return f;
         }
         charge -= suit_power_draw(s, f) * dt;
-        // (its cooling, a sublimator's water as a real suit's, draws no charge: shortcut, not followed)
-        s.warm
+        // it heats, it does not cool: over its warm the heat comes through (shortcut: no cooling, a sublimator's
+        // water as a real suit's, when Luna's day or lava needs it)
+        f.max(s.warm)
     });
     (crate::items::suit_payload(s, air, charge), breathes, felt)
 }
@@ -995,6 +996,8 @@ mod tests {
         assert!((night - 1200.0).abs() <= 1.0, "a Luna night hour: {night} s");
         assert!(dusk > 4.0 * night, "milder cold, longer: {dusk} s");
         assert_eq!(suit_power_draw(&s, 30.0), 0.0);
+        // it heats, it does not cool: over its warm the heat comes through, charged or not
+        assert_eq!(suit_step(&s, 0, false, Some(60.0), 1.0).2, Some(60.0), "no free shield from the heat");
         assert_eq!(suit_step(&s, p, false, Some(-180.0), 1.0).2, Some(-180.0), "flat: the cold bites");
         // the charge hook (the sun's panels): back to full, and no more
         let id = crate::items::ITEMS.named("space suit").unwrap();

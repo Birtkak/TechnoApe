@@ -889,23 +889,27 @@ cube's law, in shade at -200 C it keeps. Carried ice sublimates the same way, on
 **Oxygen**: gases are in tanks (`empty tank`, eight iron ingots, 8 kg; stack 1), each holding what a block of ice gives,
 50 kmol of water, or what it splits into (50 kmol H2, 25 kmol O2). Furnace works (0141): ice + empty tank -> water
 tank (any fire); in the new `electrolyser` furnace alone (`machine`): water tank + empty tank -> oxygen tank, the water's
-tank left holding the hydrogen (`leaves` now any one-stack container), and 2 regolith + empty tank -> 2 silicon + an
+tank left holding the hydrogen (`leaves` is a container's own empty one, or a pair of `recipes::TANK_LEAVES`; a
+machine runs only the works that name it, never a fire's), and 2 regolith + empty tank -> 2 silicon + an
 oxygen tank at 1400 C (molten regolith electrolysis); in a furnace at 1000 C (the bloomery): hydrogen tank + 8 ilmenite
 rubble -> 8 reduced ilmenite (iron and rutile) + the tank holding the water, which splits again (its hydrogen back).
-A hydrogen and an oxygen tank make `rocket propellant`, a plain item until a rocket. `[chem]` in recipes.toml says
+A hydrogen and an oxygen tank make `rocket propellant`, a plain item until a rocket; a grid takes no stack partly
+used (a tank drawn from: `recipes::make`). `[chem]` in recipes.toml says
 what each holds (kmol, `recipes::elements`); tests hold every work to its elements and every tank's `mass` to its
 contents at IUPAC weights. Each work's `energy` (J) is real: Robie and Hemingway 1995's and NIST's formation
 enthalpies, 52.5 kWh/kg H2 for electrolysis (IEA 2021): 24 MJ/kg O2 from ice, 36 from molten dust.
 **Suit**: `space suit` (chest; `suit = { air_s, air_kg, battery_j, heater, warm }`), its payload the shares of air and
-charge used. Worn, the air outside harms nothing; with the head where it cannot breathe it breathes from the tank;
-its heater draws `heater` W/K under `warm` (`vitals::suit_power_draw`) and while charged the core feels `warm`, in her
-day's heat too (its cooling, a real suit's water sublimator, draws nothing: shortcut).
-An oxygen tank in hand, the place button, fills it (`items::refill`, the tank's grams drawn; dry, its empty tank).
+charge used. Where the head cannot breathe or the air harms, it breathes from the tank, and only while the tank has
+air does the air outside harm nothing (an empty suit is no gas mask); its heater draws `heater` W/K under `warm`
+(`vitals::suit_power_draw`) and while charged the core feels at least `warm`. It does not cool: over `warm` the heat
+comes through (shortcut: a real suit's water sublimator, when Luna's day or lava asks for it).
+An oxygen tank in hand, the place button, fills it while the suit lacks air (`items::refill`, the tank's grams drawn; dry, its empty tank).
 `items::charge` is the hook for power (the sun's panels). No suit: the 30-second breath rule stays. HUD: O2 and BAT
 bars right of the core's sign, from the worn stack's payload (no wire change).
 Taste defaults, the developer may change: sublimation at the real energy balance; a tank 20 minutes (`air_s` 1200);
 a battery one Luna hour of her night (1200 s at -180 C felt: 240 kJ at 1 W/K to 20 C); the suit's warmth 10 C.
-Shortcuts: the electrolyser burns fuel until there is electric power (its works book `energy`, nothing draws it);
+Shortcuts: the electrolyser's energy is only booked, not drawn: it burns fuel until it is wired to Luna's solar power
+(a later step); its works are listed in the recipe viewer under the fire of their heat;
 regolith counted as its silica alone; a pit's walls cast no shade on ice; a stack carried shows one face to the sun;
 volatiles (CO, NH3, CH4) not added (nothing uses them yet); a sealed room's own air does not reach ice (0254's store
 is not stepped), so ice melts to water only where a body's air is over 0 C or in a furnace.

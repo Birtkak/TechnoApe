@@ -1324,28 +1324,6 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     } else {
         None
     };
-    // a suit worn (Luna's suit): sealed, so the air outside does nothing; out of air it is breathed from its tank, and
-    // its heater holds the body warm while the battery lasts (`vitals::suit_step`). The bars are told when a percent
-    // of either goes.
-    let suit = items::suit_worn(&c.slots);
-    let (mut under, mut felt) = (under, c.felt);
-    if let Some((k, s)) = suit.filter(|_| c.vitals.dead.is_none()) {
-        let st = c.slots[k].unwrap();
-        let (p, breathes, f) = vitals::suit_step(&s, st.payload, under.is_some(), c.felt, phys::DT);
-        let pct = |p: u64| {
-            let (a, b) = items::suit_left(&s, p);
-            ((a / s.air_s * 100.0).ceil() as u32, (b / s.battery_j * 100.0).ceil() as u32)
-        };
-        c.inv_dirty |= pct(p) != pct(st.payload);
-        c.slots[k] = Some(items::Stack { payload: p, ..st });
-        if breathes {
-            under = None;
-        }
-        felt = f;
-    }
-    if c.vitals.smother(&mut c.breath, under, name) {
-        deaths.extend(c.vitals.dead.clone());
-    }
     // the air at the eye (ADR 0334): too thin, too dense, too little or too much oxygen, too much CO2, nitrogen or
     // smoke, each its own harm, so they add up; the gases only while it breathes. The near gas's cell there where it
     // holds one (a room a fire burnt the oxygen out of, its CO2 and smoke), else the body's air at rest; under a liquid
@@ -1366,7 +1344,28 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     }
     c.air.age += 1;
     let (pa, mix, smoke) = c.air.seen;
-    let harms = if suit.is_some() { Vec::new() } else { vitals::harms(pa, mix, smoke, under.is_none()) };
+    let mut harms = vitals::harms(pa, mix, smoke, under.is_none());
+    // a suit worn (Luna's suit): where the head cannot breathe or the air harms, it is breathed from the suit's tank,
+    // which shields from the air only while it has some; its heater holds the body warm while the battery lasts
+    // (`vitals::suit_step`). The bars are told when a percent of either goes.
+    let (mut under, mut felt) = (under, c.felt);
+    if let Some((k, s)) = items::suit_worn(&c.slots).filter(|_| c.vitals.dead.is_none()) {
+        let st = c.slots[k].unwrap();
+        let (p, breathes, f) = vitals::suit_step(&s, st.payload, under.is_some() || !harms.is_empty(), c.felt, phys::DT);
+        let pct = |p: u64| {
+            let (a, b) = items::suit_left(&s, p);
+            ((a / s.air_s * 100.0).ceil() as u32, (b / s.battery_j * 100.0).ceil() as u32)
+        };
+        c.inv_dirty |= pct(p) != pct(st.payload);
+        c.slots[k] = Some(items::Stack { payload: p, ..st });
+        if breathes {
+            (under, harms) = (None, Vec::new());
+        }
+        felt = f;
+    }
+    if c.vitals.smother(&mut c.breath, under, name) {
+        deaths.extend(c.vitals.dead.clone());
+    }
     if c.vitals.breathe_air(&mut c.air, &harms, name) {
         deaths.extend(c.vitals.dead.clone());
     }

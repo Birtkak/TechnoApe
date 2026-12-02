@@ -749,7 +749,9 @@ pub(crate) enum Cat {
 
 /// The furnaces (indexes of `RECIPES.furnaces`) from the coolest to the hottest.
 pub(crate) fn fires() -> Vec<usize> {
-    let mut f: Vec<usize> = (0..RECIPES.furnaces.len()).collect();
+    // (a machine is no fire: it runs only its own works. shortcut: its works are listed under the fire of their
+    // heat, with that fire's catalysts; a category of their own when a second machine comes)
+    let mut f: Vec<usize> = (0..RECIPES.furnaces.len()).filter(|&i| !RECIPES.machine(RECIPES.furnaces[i].block)).collect();
     f.sort_by(|a, b| RECIPES.furnaces[*a].top.total_cmp(&RECIPES.furnaces[*b].top));
     f
 }
@@ -905,11 +907,9 @@ fn a_categorys_catalysts_are_its_stations_and_a_stations_uses_are_all_of_it() {
     // the hand's recipes are made at a workbench too; a fire's by every furnace hot enough
     assert_eq!(catalysts(Cat::Hand), [bench]);
     assert_eq!(catalysts(Cat::Bench), [bench]);
-    // the electrolyser (Luna) runs hotter than both, so it does their works too
-    let electrolyser = id("electrolyser");
-    assert_eq!(catalysts(fire("campfire")), [campfire, bloomery, electrolyser]);
+    assert_eq!(catalysts(fire("campfire")), [campfire, bloomery]);
     assert_eq!(catalysts(Cat::Crucible), [crucible, campfire], "the crucible in a campfire (ADR 0324)");
-    assert_eq!(catalysts(fire("bloomery")), [bloomery, electrolyser]);
+    assert_eq!(catalysts(fire("bloomery")), [bloomery]);
     assert!(catalysts(Cat::Fire(fires().len())).is_empty(), "none gets hot enough");
     // a station's uses: every card of the categories it does (JEI's catalyst), as well as its own uses
     for (station, cats) in [(bench, vec![Cat::Hand, Cat::Bench]), (crucible, vec![Cat::Crucible]), (campfire, vec![fire("campfire"), Cat::Crucible])] {

@@ -2143,8 +2143,9 @@ impl App {
     /// Whether the hand holds a food (an item whose row `feeds`, ADR 0210), in survival.
     pub(crate) fn food_in_hand(&self) -> bool {
         let st = self.inv.get(self.slot).copied().flatten();
-        // (and an oxygen tank, which the same button empties into the suit worn: `items::refill`)
-        !self.creative && !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0 || d.breathes.is_some())
+        // (and an oxygen tank while it can fill the suit worn: the same button and test as the server's `items::refill`)
+        let tank = || engine::items::refill(&mut self.inv.clone(), self.slot).is_some();
+        !self.creative && !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0 || d.breathes.is_some() && tank())
     }
 
     /// The air cell before the aim, within `items::PILE_REACH`, where the thing in hand is put down: one that is no

@@ -68,9 +68,11 @@ impl Furnace {
     /// The works `f` can run as it is now (ADR 0324): at most its top, a crucible's only with one in it and then
     /// no other.
     fn runnable<'a>(&self, f: &FurnaceDef, r: &'a Recipes) -> impl Iterator<Item = &'a Work> {
-        let (top, crucible, block) = (self.top(f), self.crucible(f), f.block);
-        // (a machine's own works only in it: water is split in the electrolyser, not on a campfire)
-        r.works.iter().filter(move |w| w.heat <= top && w.crucible == crucible && w.machine.is_none_or(|m| m == block))
+        let (top, crucible) = (self.top(f), self.crucible(f));
+        // a machine runs its own works and they run nowhere else: water is split in the electrolyser, ore is not
+        // smelted in it
+        let machine = r.machine(f.block).then_some(f.block);
+        r.works.iter().filter(move |w| w.heat <= top && w.crucible == crucible && w.machine == machine)
     }
 
     /// Whether `item` may go in an input slot of `f` as it is now (ADR 0325): a work it can run takes it.
@@ -232,6 +234,19 @@ mod tests {
 
     fn id(n: &str) -> u16 {
         ITEMS.named(n).unwrap_or_else(|| panic!("no item {n}"))
+    }
+
+    /// A machine (the electrolyser) runs only the works that name it, however hot: it is no better bloomery; and
+    /// its works run nowhere else.
+    #[test]
+    fn a_machine_runs_only_its_own_works() {
+        let e = RECIPES.furnace(crate::blocks::BLOCKS.id("electrolyser")).expect("the electrolyser is a furnace");
+        let c = Furnace::default();
+        assert!(c.takes(e, &RECIPES, id("water tank")), "water is split in it");
+        let fire_works: Vec<&str> = RECIPES.works.iter().filter(|w| w.machine.is_none() && w.heat <= e.top && !w.crucible).map(|w| w.name.as_str()).collect();
+        assert!(!fire_works.is_empty());
+        assert!(c.runnable(e, &RECIPES).all(|w| w.machine == Some(e.block)), "a fire's work in the electrolyser among {fire_works:?}");
+        assert!(c.runnable(bloomery(), &RECIPES).all(|w| w.machine.is_none()));
     }
 
     /// ADR 0251, ADR 0283: the cooking fire is an open furnace: fuel in it waits unlit until a spark lights it, then a
