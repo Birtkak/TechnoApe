@@ -1574,6 +1574,23 @@ pub fn breath(p: &mut Paint, value: u8) {
     p.text(x + pw - 8.0 - text_width(&n), y0 + 9.0, &n, [1.0, 1.0, 1.0, 0.9]);
     brackets(p, [x - 3.0, y0 - 3.0, pw + 6.0, VITALS_H + 6.0], 7.0, value <= 4, if value <= 4 { WARN } else { CYAN });
 }
+/// A worn suit's tank and battery (Luna's suit): a pane right of the core's sign, opposite the breath's, its air over its
+/// charge, each a share 0 to 1; the brackets warn under a fifth of either.
+pub fn suit(p: &mut Paint, air: f32, charge: f32) {
+    let (cx, low_y) = (p.w / 2.0, p.h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H);
+    let (pw, track, bar_h) = (262.0, VITALS_TRACK, 6.0);
+    let (x, y0) = (cx + 22.0, low_y - VITALS_H - 8.0);
+    glass(p, x, y0, pw, VITALS_H);
+    let tx = x + 36.0;
+    for (k, (v, colour, name)) in [(air, BREATH, "O2"), (charge, [1.0, 0.78, 0.30, 1.0], "BAT")].into_iter().enumerate() {
+        let by = y0 + 7.0 + k as f32 * (bar_h + 6.0);
+        p.rect(tx, by, track, bar_h, [0.10, 0.14, 0.19, 0.9], 0);
+        p.rect(tx, by, track * v.clamp(0.0, 1.0), bar_h, colour, 0);
+        p.text(x + pw - 8.0 - text_width(name), by - 2.0, name, [1.0, 1.0, 1.0, 0.9]);
+    }
+    let low = air < 0.2 || charge < 0.2;
+    brackets(p, [x - 3.0, y0 - 3.0, pw + 6.0, VITALS_H + 6.0], 7.0, low, if low { WARN } else { CYAN });
+}
 /// The core body temperature's sign (ADR 0296, the developer 2026-11-29: "like Tough As Nails", whose sign is one
 /// round icon over the hotbar): a 16-pixel picture of our own drawn 2 px a pixel, centred over the vitals' panes, one
 /// of five by the core's level (`core_level`): a snowflake (icy, hypothermia), a pale blue orb (cold), a grey one

@@ -789,3 +789,105 @@ name = "leather boots"
 grid = ["R R", "R R"]
 key = { R = "leather" }
 out = ["leather boots", 1]
+
+# Luna's water, air and suit ([number at merge, 2026-12-02]). Tanks (data/items.toml) carry the water and the gases;
+# a work's `leaves` is the tank its input came in, now holding what the work made. `machine`: the furnace it runs
+# in alone. `energy`: J a make takes, booked for the power that will draw it (shortcut: the electrolyser runs on its
+# hearth's fuel until there is electric power). Sources: formation enthalpies from Robie and Hemingway 1995 (USGS
+# Bulletin 2131: FeTiO3 -1232.0, TiO2 rutile -944.0, SiO2 quartz -910.7 kJ/mol) and NIST (H2O liquid -285.83, gas
+# -241.83, its fusion 6.01 kJ/mol); today's electrolysers 50 to 55 kWh a kg of hydrogen (IEA Global Hydrogen
+# Review 2021). The rest is arithmetic in each row.
+[[recipe]]
+name = "empty tank"
+grid = ["III", "I I", "III"]
+key = { I = "iron ingot" }
+out = ["empty tank", 1]
+
+[[recipe]]
+name = "electrolyser"
+grid = ["IGI", "CGC", "III"]
+key = { I = "iron ingot", G = "glass", C = "copper ingot" }
+out = ["electrolyser", 1]
+
+[[recipe]]
+name = "space suit"
+grid = ["LGL", "ICI", "L L"]
+key = { L = "leather", G = "glass", I = "iron ingot", C = "copper ingot" }
+out = ["space suit", 1]
+
+[[recipe]]
+name = "rocket propellant"
+grid = ["HO"]
+key = { H = "hydrogen tank", O = "oxygen tank" }
+out = ["rocket propellant", 1]
+
+# The electrolyser: to 1450 C on charcoal, so molten regolith's 1400 C (mare basalt melts by about 1250 C).
+[[furnace]]
+block = "electrolyser"
+top = 1450
+rise = 80
+fall = 25
+
+# Ice melted into a tank, by any fire: 50 kmol x 6.01 kJ/mol of fusion.
+[[melt]]
+name = "water from ice"
+in = ["ice", 1]
+with = ["empty tank", 1]
+out = ["water tank", 1]
+heat = 100
+seconds = 20
+energy = 3.005e8
+
+# Water split (2 H2O -> 2 H2 + O2): the water's tank comes out holding the hydrogen, the empty one the oxygen. 100.8 kg
+# of hydrogen at 52.5 kWh/kg (IEA): 1.905e10 J, 24 MJ a kg of oxygen (the least, its Gibbs energy, 1.19e10 J).
+[[melt]]
+name = "water electrolysis"
+in = ["water tank", 1]
+leaves = "hydrogen tank"
+with = ["empty tank", 1]
+out = ["oxygen tank", 1]
+heat = 80
+seconds = 60
+machine = "electrolyser"
+energy = 1.905e10
+
+# Ilmenite reduced by hydrogen at 1000 C (FeTiO3 + H2 -> Fe + TiO2 + H2O): the hydrogen's tank comes out holding the
+# water, to be split again (its hydrogen back). 50 kmol x (46.2 kJ/mol of reaction + 117 to heat the ilmenite and
+# 29 the hydrogen to 1000 C): 9.6e9 J, heat.
+[[melt]]
+name = "ilmenite reduction"
+in = ["hydrogen tank", 1]
+leaves = "water tank"
+with = ["ilmenite rubble", 8]
+out = ["reduced ilmenite", 8]
+heat = 1000
+seconds = 60
+energy = 9.6e9
+
+# Molten regolith electrolysis (SiO2 -> Si + O2 at 1400 C): any dust anywhere, the costly route. 25 kmol x 910.7
+# kJ/mol, and 3000 kg of dust heated 1375 K at 1.2 kJ/(kg K) and melted at 0.4 MJ/kg: 2.89e10 J, 36 MJ a kg of oxygen.
+[[melt]]
+name = "molten regolith electrolysis"
+in = ["empty tank", 1]
+leaves = "oxygen tank"
+with = ["regolith", 2]
+out = ["silicon", 2]
+heat = 1400
+seconds = 120
+machine = "electrolyser"
+energy = 2.89e10
+
+# What each item is or holds, kmol (`recipes::elements`): the tests hold every work above to its elements. A block of
+# ice is 917 kg, 50.9 kmol, taken as 50; ilmenite rubble as 948 kg of the mineral; regolith as its silica alone
+# (45 % of a 1500 kg block, 751 kg: shortcut, its other oxides stay in the melt, not followed).
+[chem]
+"ice" = "50 H2O"
+"empty tank" = "1 tank"
+"water tank" = "50 H2O + 1 tank"
+"hydrogen tank" = "50 H2 + 1 tank"
+"oxygen tank" = "25 O2 + 1 tank"
+"ilmenite rubble" = "6.25 FeTiO3"
+"reduced ilmenite" = "6.25 Fe + 6.25 TiO2"
+"regolith" = "12.5 SiO2"
+"silicon" = "12.5 Si"
+"rocket propellant" = "50 H2 + 25 O2 + 2 tank"

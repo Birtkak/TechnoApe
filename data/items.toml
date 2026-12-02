@@ -751,3 +751,69 @@ name = "cooked fish"
 mass = 0.3
 look = "mud"
 feeds = 5
+
+# Luna's water, air and suit ([number at merge, 2026-12-02]). Gases are kept in tanks: an empty tank is eight iron
+# ingots; a tank holds what a block of ice gives (50 kmol of water) or what that water splits into. Each one's mass
+# is what it holds (data/recipes.toml `chem`, IUPAC 2021 atomic weights) and the tank's 8 kg. A suit is filled from
+# an oxygen tank in hand (the place button, `items::refill`).
+[[item]]
+name = "empty tank"
+stack = 1
+look = "iron-nickel"
+tip = ["blue: Holds water, hydrogen or oxygen"]
+
+# 50 kmol of water, 900.75 kg
+[[item]]
+name = "water tank"
+stack = 1
+mass = 908.75
+look = "ice"
+tip = ["blue: 900 kg of water, from a block of ice"]
+
+# 50 kmol of hydrogen, 100.8 kg
+[[item]]
+name = "hydrogen tank"
+stack = 1
+mass = 108.8
+look = "glass"
+tip = ["blue: 100 kg of hydrogen: reduces ilmenite, burns with oxygen"]
+
+# 25 kmol of oxygen, 799.95 kg: what a suit breathes (`breathes`: the empty it leaves and the kg in it)
+[[item]]
+name = "oxygen tank"
+stack = 1
+mass = 807.95
+look = "copper"
+breathes = ["empty tank", 799.95]
+tip = ["blue: 800 kg of oxygen", "yellow: Use it to fill the suit worn"]
+
+# Ilmenite reduced by hydrogen (FeTiO3 + H2 -> Fe + TiO2 + H2O): metallic iron through rutile, 6.25 kmol of each
+[[item]]
+name = "reduced ilmenite"
+mass = 848.19
+look = "hematite"
+
+# Molten regolith's silicon (SiO2 -> Si + O2 in the electrolyser), 12.5 kmol
+[[item]]
+name = "silicon"
+mass = 351.06
+look = "anorthosite"
+
+# A hydrogen tank and an oxygen tank strapped together, unburnt (2 H2 + O2): a load for a rocket that is not built yet.
+[[item]]
+name = "rocket propellant"
+stack = 1
+look = "glass"
+tip = ["blue: 100 kg of hydrogen and 800 kg of oxygen, for a rocket"]
+
+# The pressure suit: a tank of air for out of air (20 minutes; taste default) and a battery for its heater (one
+# Luna hour of her night, 1200 s at -180 C felt; taste default). `heater`: W a kelvin under `warm`; its insulation
+# is its `warmth`.
+[[item]]
+name = "space suit"
+stack = 1
+look = "snow"
+wear = "chest"
+warmth = 10.0
+suit = { air_s = 1200.0, air_kg = 0.5, battery_j = 240000.0, heater = 1.0, warm = 20.0 }
+tip = ["blue: Air for 20 minutes, a heater for a Luna night hour", "yellow: Fill it from an oxygen tank in hand"]

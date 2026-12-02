@@ -46,6 +46,12 @@ struct WorkRow {
     /// A melt worked only in a crucible in a fire (ADR 0324: the metals); a cast always is.
     #[serde(default)]
     crucible: bool,
+    /// The furnace block it is worked in alone (an electrolyser's); none: any whose heat reaches it.
+    machine: Option<String>,
+    /// The energy a make takes, J (its electricity, or its heat for a reduction): booked for the power that will
+    /// draw it, not drawn yet.
+    #[serde(default)]
+    energy: f64,
 }
 
 #[derive(Deserialize)]
@@ -83,6 +89,10 @@ struct File {
     fuel: Vec<FuelRow>,
     #[serde(default)]
     furnace: Vec<FurnaceRow>,
+    /// What an item is made of or holds, by its name: kmol of each formula, ` + ` between ("50 H2O + 1 tank"; a
+    /// lowercase word counts a container). Read by the tests that hold every work to its elements.
+    #[serde(default)]
+    chem: BTreeMap<String, String>,
 }
 
 /// What a furnace works (ADR 0141): `in` of one item in an input slot becomes `out` once it has
@@ -102,6 +112,10 @@ pub struct Work {
     pub leaves: Option<u16>,
     /// Worked only with a crucible in the fire's crucible slot (ADR 0324), and then only such works are.
     pub crucible: bool,
+    /// The furnace block it is worked in alone; None: any.
+    pub machine: Option<u16>,
+    /// J a make takes (`WorkRow::energy`).
+    pub energy: f64,
 }
 
 /// A fuel: one item burns `secs`, its fire heading for `heat` (C).
@@ -152,6 +166,42 @@ pub struct Recipes {
     pub furnaces: Vec<FurnaceDef>,
     /// What one of every item weighs, kg (lane C's matter): `mass`.
     pub masses: std::collections::HashMap<u16, f64>,
+    /// What items are made of (`File::chem`), each formula's elements in kmol (`elements`).
+    pub chem: std::collections::HashMap<u16, BTreeMap<String, f64>>,
+}
+
+/// The elements of `formula`, kmol each: terms `N F` joined by ` + `, F a formula of element symbols each with an
+/// optional count (FeTiO3, H2O), or a lowercase word that counts as itself (a container).
+pub fn elements(formula: &str) -> Result<BTreeMap<String, f64>, String> {
+    let mut out: BTreeMap<String, f64> = BTreeMap::new();
+    for term in formula.split(" + ") {
+        let (n, f) = term.trim().split_once(' ').ok_or(format!("'{term}': not 'N formula'"))?;
+        let n: f64 = n.parse().map_err(|_| format!("'{term}': no amount"))?;
+        if f.chars().all(|c| c.is_ascii_lowercase()) {
+            *out.entry(f.to_string()).or_default() += n;
+            continue;
+        }
+        let cs: Vec<char> = f.chars().collect();
+        let mut k = 0;
+        while k < cs.len() {
+            if !cs[k].is_ascii_uppercase() {
+                return Err(format!("'{term}': an element starts with a capital"));
+            }
+            let mut el = cs[k].to_string();
+            k += 1;
+            while k < cs.len() && cs[k].is_ascii_lowercase() {
+                el.push(cs[k]);
+                k += 1;
+            }
+            let d0 = k;
+            while k < cs.len() && cs[k].is_ascii_digit() {
+                k += 1;
+            }
+            let count: f64 = if k > d0 { cs[d0..k].iter().collect::<String>().parse().unwrap() } else { 1.0 };
+            *out.entry(el).or_default() += n * count;
+        }
+    }
+    Ok(out)
 }
 
 /// A block's density, kg/m3, by its sound (lane C): a block item is its whole cell of it.
@@ -378,7 +428,12 @@ impl Recipes {
         }
         let (works, fuels, furnaces) = works(&f, items, &rows)?;
         let masses = masses(items, &rows, &works)?;
-        Ok(Recipes { rows, works, fuels, furnaces, masses })
+        let mut chem = std::collections::HashMap::new();
+        for (n, formula) in &f.chem {
+            let id = items.named(n).ok_or(format!("chem: no item '{n}'"))?;
+            chem.insert(id, elements(formula).map_err(|e| format!("chem '{n}': {e}"))?);
+        }
+        Ok(Recipes { rows, works, fuels, furnaces, masses, chem })
     }
 
     /// The furnace work that makes `item`, if one does (the viewer's).
@@ -458,10 +513,18 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
             return bad("two casts of one mould and input");
         }
         let leaves = r.leaves.as_ref().map(|n| item(&who, n)).transpose()?;
-        if leaves.is_some() && (cast || input.1 != 1 || items.stack(input.0) != 1 || items.get(input.0).and_then(|d| d.full.as_ref()).map(|f| f.1) != leaves) {
-            return bad("leaves only on a melt of one full container, its own empty one");
+        // (or a tank that comes out holding what the work made: the electrolyser's hydrogen, the reduction's water)
+        if leaves.is_some() && (cast || input.1 != 1 || items.stack(input.0) != 1 || leaves.is_some_and(|l| items.stack(l) != 1)) {
+            return bad("leaves only on a melt of one container that stacks by one, what is left of it stacking by one");
         }
-        works.push(Work { name: r.name.clone(), input, with, mould, out, heat: heat(&who, r.heat)?, secs: secs(&who, r.seconds)?, leaves, crucible: cast || r.crucible });
+        let machine = match &r.machine {
+            Some(m) => Some(f.furnace.iter().any(|o| &o.block == m).then(|| crate::blocks::BLOCKS.placeable().find(|d| &d.name == m).map(|d| d.id)).flatten().ok_or(format!("{who}: machine '{m}' is no furnace"))?),
+            None => None,
+        };
+        if !(r.energy >= 0.0 && r.energy.is_finite()) {
+            return bad("energy is J, 0 or more");
+        }
+        works.push(Work { name: r.name.clone(), input, with, mould, out, heat: heat(&who, r.heat)?, secs: secs(&who, r.seconds)?, leaves, crucible: cast || r.crucible, machine, energy: r.energy });
     }
     let mut fuels: Vec<Fuel> = Vec::new();
     for r in &f.fuel {
@@ -886,5 +949,102 @@ seconds=8
         let mut s = items::ape();
         s[CRAFT_AT] = Some(Stack::new(id("copper ingot"), 1));
         assert_eq!(RECIPES.matched(&s, false).map(|r| r.out), Some((id("copper nugget"), 9)));
+    }
+
+    /// IUPAC 2021 standard atomic weights, kg/kmol.
+    fn atomic(e: &str) -> f64 {
+        match e {
+            "H" => 1.008,
+            "O" => 15.999,
+            "Fe" => 55.845,
+            "Ti" => 47.867,
+            "Si" => 28.085,
+            _ => panic!("no weight for {e}"),
+        }
+    }
+
+    /// Sums (item, n) of known matter into its elements.
+    fn sum(parts: &[(u16, u16)]) -> BTreeMap<String, f64> {
+        let mut out: BTreeMap<String, f64> = BTreeMap::new();
+        for &(i, n) in parts {
+            for (e, m) in &RECIPES.chem[&i] {
+                *out.entry(e.clone()).or_default() += m * n as f64;
+            }
+        }
+        out
+    }
+
+    fn same(a: &BTreeMap<String, f64>, b: &BTreeMap<String, f64>) -> bool {
+        a.len() == b.len() && a.iter().all(|(e, m)| b.get(e).is_some_and(|x| (x - m).abs() < 1e-9 * m.abs().max(1.0)))
+    }
+
+    /// Luna's water, air and suit: every furnace work and grid recipe whose items all say what they are (`chem`)
+    /// keeps each element and each tank: its inputs are its output and what its input slot is left holding.
+    #[test]
+    fn every_work_of_known_matter_keeps_each_element() {
+        let known = |i: &u16| RECIPES.chem.contains_key(i);
+        let mut n = 0;
+        for w in &RECIPES.works {
+            let ins: Vec<(u16, u16)> = std::iter::once(w.input).chain(w.with).collect();
+            let outs: Vec<(u16, u16)> = std::iter::once(w.out).chain(w.leaves.map(|l| (l, 1))).collect();
+            if ins.iter().chain(&outs).all(|p| known(&p.0)) {
+                assert!(same(&sum(&ins), &sum(&outs)), "work '{}': {:?} in, {:?} out", w.name, sum(&ins), sum(&outs));
+                n += 1;
+            }
+        }
+        for r in &RECIPES.rows {
+            let ins: Vec<(u16, u16)> = r.cells.iter().flatten().map(|c| (c[0], 1)).collect();
+            if ins.iter().all(|p| known(&p.0)) && known(&r.out.0) {
+                assert!(same(&sum(&ins), &sum(&[r.out])), "recipe '{}'", r.name);
+                n += 1;
+            }
+        }
+        // the ice melted, the water split, the ilmenite reduced, the dust electrolysed, the propellant strapped
+        assert!(n >= 5, "{n} works of known matter");
+    }
+
+    /// The tanks' and the products' rows weigh what they hold (their `chem` at the atomic weights) and their tank's.
+    #[test]
+    fn what_the_tanks_hold_is_what_they_weigh() {
+        let tank = mass(id("empty tank"));
+        assert!(tank > 0.0);
+        for (i, els) in &RECIPES.chem {
+            let Some(d) = ITEMS.get(*i).filter(|d| d.mass > 0.0) else { continue };
+            let kg: f64 = els.iter().map(|(e, m)| if e == "tank" { m * tank } else { m * atomic(e) }).sum();
+            assert!((kg - d.mass).abs() < 0.01, "{}: {} kg in its row, {kg} by what it holds", d.name, d.mass);
+        }
+        // the oxygen a tank gives a suit is all it holds
+        let (empty, o2) = ITEMS.get(id("oxygen tank")).unwrap().breathes.unwrap();
+        assert!(empty == id("empty tank") && (o2 - RECIPES.chem[&id("oxygen tank")]["O"] * atomic("O")).abs() < 0.01);
+    }
+
+    /// The energies are real: water split takes at least its Gibbs energy (237.13 kJ/mol, NIST) and at most twice its
+    /// enthalpy (285.83); the reduction at least its reaction's 46.2 kJ/mol; and a kilogram of oxygen from molten
+    /// dust costs more than one from ice (melted, then split): the costly route.
+    #[test]
+    fn the_works_take_their_real_energies() {
+        let w = |n: &str| RECIPES.works.iter().find(|w| w.name == n).unwrap_or_else(|| panic!("no work {n}"));
+        let kmol_water = RECIPES.chem[&id("water tank")]["O"];
+        let split = w("water electrolysis").energy;
+        assert!(split >= 237.13e6 * kmol_water &&split <= 2.0 * 285.83e6 * kmol_water, "{split} J");
+        let ilm = RECIPES.chem[&id("ilmenite rubble")]["Fe"] * 8.0;
+        assert!(w("ilmenite reduction").energy >= 46.2e6 * ilm);
+        let o2 = |k: &str| RECIPES.chem[&id(k)]["O"] * atomic("O");
+        let from_ice = (w("water from ice").energy + split) / o2("oxygen tank");
+        let from_dust = w("molten regolith electrolysis").energy / o2("oxygen tank");
+        assert!(from_dust > from_ice && from_ice > 15e6, "{from_ice} J/kg from ice, {from_dust} J/kg from dust");
+        // the electrolyser's works run in it alone, every work of this feature books its energy
+        for n in ["water electrolysis", "molten regolith electrolysis"] {
+            assert_eq!(w(n).machine, Some(crate::blocks::BLOCKS.id("electrolyser")), "{n}");
+        }
+        assert!(RECIPES.works.iter().filter(|w| w.energy > 0.0).count() >= 4);
+    }
+
+    /// `elements` reads formulas and containers, and refuses what is not one.
+    #[test]
+    fn a_formula_reads_into_its_elements() {
+        let e = elements("6.25 FeTiO3 + 1 tank").unwrap();
+        assert_eq!(e.iter().map(|(k, v)| (k.as_str(), *v)).collect::<Vec<_>>(), [("Fe", 6.25), ("O", 18.75), ("Ti", 6.25), ("tank", 1.0)]);
+        assert!(elements("H2O").is_err() && elements("2 h2O").is_err() && elements("x H2").is_err());
     }
 }

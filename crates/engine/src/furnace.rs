@@ -68,8 +68,9 @@ impl Furnace {
     /// The works `f` can run as it is now (ADR 0324): at most its top, a crucible's only with one in it and then
     /// no other.
     fn runnable<'a>(&self, f: &FurnaceDef, r: &'a Recipes) -> impl Iterator<Item = &'a Work> {
-        let (top, crucible) = (self.top(f), self.crucible(f));
-        r.works.iter().filter(move |w| w.heat <= top && w.crucible == crucible)
+        let (top, crucible, block) = (self.top(f), self.crucible(f), f.block);
+        // (a machine's own works only in it: water is split in the electrolyser, not on a campfire)
+        r.works.iter().filter(move |w| w.heat <= top && w.crucible == crucible && w.machine.is_none_or(|m| m == block))
     }
 
     /// Whether `item` may go in an input slot of `f` as it is now (ADR 0325): a work it can run takes it.

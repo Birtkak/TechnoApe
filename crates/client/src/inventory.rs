@@ -905,9 +905,11 @@ fn a_categorys_catalysts_are_its_stations_and_a_stations_uses_are_all_of_it() {
     // the hand's recipes are made at a workbench too; a fire's by every furnace hot enough
     assert_eq!(catalysts(Cat::Hand), [bench]);
     assert_eq!(catalysts(Cat::Bench), [bench]);
-    assert_eq!(catalysts(fire("campfire")), [campfire, bloomery]);
+    // the electrolyser (Luna) runs hotter than both, so it does their works too
+    let electrolyser = id("electrolyser");
+    assert_eq!(catalysts(fire("campfire")), [campfire, bloomery, electrolyser]);
     assert_eq!(catalysts(Cat::Crucible), [crucible, campfire], "the crucible in a campfire (ADR 0324)");
-    assert_eq!(catalysts(fire("bloomery")), [bloomery]);
+    assert_eq!(catalysts(fire("bloomery")), [bloomery, electrolyser]);
     assert!(catalysts(Cat::Fire(fires().len())).is_empty(), "none gets hot enough");
     // a station's uses: every card of the categories it does (JEI's catalyst), as well as its own uses
     for (station, cats) in [(bench, vec![Cat::Hand, Cat::Bench]), (crucible, vec![Cat::Crucible]), (campfire, vec![fire("campfire"), Cat::Crucible])] {

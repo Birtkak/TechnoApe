@@ -351,6 +351,8 @@ struct Client {
     /// moves it, worked out every `net::AIR_EVERY` ticks.
     core: vitals::Core,
     felt: Option<f64>,
+    /// Units of the ice it carries gone to vapour in the sun of a body without air, short of a block (not saved).
+    sublimed: f64,
     /// Steps the feet have been in the liquid metal sea since it last took a point (not saved).
     burn: u32,
     /// Its death mark and sleeping place (draft death's cost), saved; what its client was last told of them.

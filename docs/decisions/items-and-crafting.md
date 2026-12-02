@@ -878,6 +878,38 @@ Shortcuts left: the heat map is not saved (a load forgets it); the air at an ope
 air; every block conducts and stores heat as rock; heat conducted in lights nothing; a cell over a face's edge is not
 reached; an ore melts into lava only (its 1 to 3 ingots are well under a unit of molten metal).
 
+### Luna's water, air and suit [number at merge, 2026-12-02]
+The research's features 1 to 3 (`reports/Luna features research.md`). **Ice**: the polar shadow's band digs as `ice`
+(no new block). On a body without air the band's generated ice is ice to the water's phases (`Solid::ice`), and a
+followed ice block's open top takes the sun (`Ground::sun`: S times the sun's height, none under the horizon, under
+any solid cell over it or in the bake's polar shadow) at `phases::ICE_ALBEDO` 0.5 (dusty cold-trap ice), paying the
+latent heat of sublimation on the one ledger (0183): a block in her equatorial sun goes in 41,600 s by the shrinking
+cube's law, in shade at -200 C it keeps. Carried ice sublimates the same way, one face of a block in the sun
+(`phases::carried_sublimation`, the server per player each `AIR_EVERY`), each block gone booked out of the items.
+**Oxygen**: gases are in tanks (`empty tank`, eight iron ingots, 8 kg; stack 1), each holding what a block of ice gives,
+50 kmol of water, or what it splits into (50 kmol H2, 25 kmol O2). Furnace works (0141): ice + empty tank -> water
+tank (any fire); in the new `electrolyser` furnace alone (`machine`): water tank + empty tank -> oxygen tank, the water's
+tank left holding the hydrogen (`leaves` now any one-stack container), and 2 regolith + empty tank -> 2 silicon + an
+oxygen tank at 1400 C (molten regolith electrolysis); in a furnace at 1000 C (the bloomery): hydrogen tank + 8 ilmenite
+rubble -> 8 reduced ilmenite (iron and rutile) + the tank holding the water, which splits again (its hydrogen back).
+A hydrogen and an oxygen tank make `rocket propellant`, a plain item until a rocket. `[chem]` in recipes.toml says
+what each holds (kmol, `recipes::elements`); tests hold every work to its elements and every tank's `mass` to its
+contents at IUPAC weights. Each work's `energy` (J) is real: Robie and Hemingway 1995's and NIST's formation
+enthalpies, 52.5 kWh/kg H2 for electrolysis (IEA 2021): 24 MJ/kg O2 from ice, 36 from molten dust.
+**Suit**: `space suit` (chest; `suit = { air_s, air_kg, battery_j, heater, warm }`), its payload the shares of air and
+charge used. Worn, the air outside harms nothing; with the head where it cannot breathe it breathes from the tank;
+its heater draws `heater` W/K under `warm` (`vitals::suit_power_draw`) and while charged the core feels `warm`, in her
+day's heat too (its cooling, a real suit's water sublimator, draws nothing: shortcut).
+An oxygen tank in hand, the place button, fills it (`items::refill`, the tank's grams drawn; dry, its empty tank).
+`items::charge` is the hook for power (the sun's panels). No suit: the 30-second breath rule stays. HUD: O2 and BAT
+bars right of the core's sign, from the worn stack's payload (no wire change).
+Taste defaults, the developer may change: sublimation at the real energy balance; a tank 20 minutes (`air_s` 1200);
+a battery one Luna hour of her night (1200 s at -180 C felt: 240 kJ at 1 W/K to 20 C); the suit's warmth 10 C.
+Shortcuts: the electrolyser burns fuel until there is electric power (its works book `energy`, nothing draws it);
+regolith counted as its silica alone; a pit's walls cast no shade on ice; a stack carried shows one face to the sun;
+volatiles (CO, NH3, CH4) not added (nothing uses them yet); a sealed room's own air does not reach ice (0254's store
+is not stepped), so ice melts to water only where a body's air is over 0 C or in a furnace.
+
 ## No longer holds
 
 - 0294's water pouch and pot still (the clay pot, the damp fibre that `quenches`): deleted with thirst ([draft,

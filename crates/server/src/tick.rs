@@ -180,6 +180,7 @@ impl Server {
                 air: vitals::AirClock::default(),
                 core: vitals::Core::default(),
                 felt: None,
+                sublimed: 0.0,
                 burn: 0,
                 marks: save::Marks::default(),
                 sent_marks: (None, None),
@@ -1008,6 +1009,30 @@ impl Server {
                 let rel = c.phys.pos - b.centre;
                 let live = self.weather.as_ref().filter(|_| self.world.frame_at(c.phys.pos) == 0 && rel.length() > 0.0).map(|w| w.here(rel.normalize(), b.over_sea(c.phys.pos).unwrap_or(0.0)).temp as f64);
                 c.felt = Some(self.world.felt(eye, live).temp);
+                // ice carried in the sun of a body without air goes to vapour (Luna's water): a block a stack's face
+                // in the sun sublimates at the energy balance (`phases::carried_sublimation`), each block gone booked
+                // out of the items
+                let ice = BLOCKS.id("ice");
+                if items::count(&c.slots, ice) > 0 && !self.world.bodies[self.world.frame_at(c.phys.pos)].air {
+                    use engine::liquid::Ground;
+                    let suns = self.world.suns();
+                    let at = self.world.block_at(eye);
+                    let col = World::col(at);
+                    let mut g = self.world.ground();
+                    (g.suns, g.air) = (&suns, Some(engine::world::Air { sky: &self.world.sky, t: self.world.time, temp: None, humid: None }));
+                    let sun = g.sun(col, at.pos.z);
+                    if sun > 0.0 {
+                        let ph = engine::liquid::phases::Phases::water();
+                        c.sublimed += engine::liquid::phases::carried_sublimation(&ph, sun, g.air(col, at.pos.z as f64 + 0.5).0) * (engine::net::AIR_EVERY as f64 / TICK_HZ);
+                        let u = engine::liquid::U as f64;
+                        while c.sublimed >= u && items::take(&mut c.slots, ice, 1) {
+                            c.sublimed -= u;
+                            c.inv_dirty = true;
+                            *self.item_made.entry(ice).or_default() -= 1;
+                            *self.matter_out.entry("sublimed").or_default() += engine::recipes::mass(ice);
+                        }
+                    }
+                }
             }
             for (seq, ok) in c.done.drain(..) {
                 c.link.send(ToClient::Done { seq, ok });
@@ -1299,6 +1324,25 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     } else {
         None
     };
+    // a suit worn (Luna's suit): sealed, so the air outside does nothing; out of air it is breathed from its tank, and
+    // its heater holds the body warm while the battery lasts (`vitals::suit_step`). The bars are told when a percent
+    // of either goes.
+    let suit = items::suit_worn(&c.slots);
+    let (mut under, mut felt) = (under, c.felt);
+    if let Some((k, s)) = suit.filter(|_| c.vitals.dead.is_none()) {
+        let st = c.slots[k].unwrap();
+        let (p, breathes, f) = vitals::suit_step(&s, st.payload, under.is_some(), c.felt, phys::DT);
+        let pct = |p: u64| {
+            let (a, b) = items::suit_left(&s, p);
+            ((a / s.air_s * 100.0).ceil() as u32, (b / s.battery_j * 100.0).ceil() as u32)
+        };
+        c.inv_dirty |= pct(p) != pct(st.payload);
+        c.slots[k] = Some(items::Stack { payload: p, ..st });
+        if breathes {
+            under = None;
+        }
+        felt = f;
+    }
     if c.vitals.smother(&mut c.breath, under, name) {
         deaths.extend(c.vitals.dead.clone());
     }
@@ -1322,11 +1366,12 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     }
     c.air.age += 1;
     let (pa, mix, smoke) = c.air.seen;
-    if c.vitals.breathe_air(&mut c.air, &vitals::harms(pa, mix, smoke, under.is_none()), name) {
+    let harms = if suit.is_some() { Vec::new() } else { vitals::harms(pa, mix, smoke, under.is_none()) };
+    if c.vitals.breathe_air(&mut c.air, &harms, name) {
         deaths.extend(c.vitals.dead.clone());
     }
-    // the core body temperature, pulled by the felt one (ADR 0296)
-    if c.vitals.expose(&mut c.core, c.felt, items::warmth(&c.slots), name) {
+    // the core body temperature, pulled by the felt one (ADR 0296), or the suit's heater's
+    if c.vitals.expose(&mut c.core, felt, items::warmth(&c.slots), name) {
         deaths.extend(c.vitals.dead.clone());
     }
     // feet in a layer-0 cell open down to the liquid metal sea burn (draft the metal sea), and feet in lava (a

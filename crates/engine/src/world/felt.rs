@@ -316,6 +316,23 @@ impl World {
         self.dust(bi, turn, wait).at(self.bodies[bi].dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5))
     }
 
+    /// Every body without air's sun now, for `Solid::suns`: its direction in the body's frame and S, W/m2 (as `dust`'s);
+    /// None for a body with air, a gas body, or one not loaded.
+    pub fn suns(&self) -> Vec<Option<(DVec3, f64)>> {
+        let sun = self.sky.sun(self.time);
+        let home = (self.pose(0, self.time).centre - sun).length();
+        (0..self.bodies.len())
+            .map(|bi| {
+                let b = &self.bodies[bi];
+                (!b.air && !b.gas && self.loaded(bi)).then(|| {
+                    let pose = self.pose(bi, self.time);
+                    let to = pose.rot.inverse() * (sun - pose.centre);
+                    (to.normalize(), S0 * (home / to.length()).powi(2))
+                })
+            })
+            .collect()
+    }
+
     /// Body bi's dust now (its sun turned `turn` on), for `Dust::at` over any column: the map's heat mode on a body
     /// without air (bugs/2026-11-28_22-41-54) asks it of every texel, on a worker.
     pub fn dust(&self, bi: usize, turn: f64, wait: bool) -> Dust {
