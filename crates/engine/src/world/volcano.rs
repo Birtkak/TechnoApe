@@ -155,7 +155,7 @@ impl Body {
     }
     /// The water tiles (`liquid::Col::tile`) of body `body` (this one) that hold a live crater's lake: what a client
     /// draws as generated lava, as it draws stored fluid.
-    pub fn lava_tiles(&self, body: u8) -> Vec<Col> {
+    pub fn lava_tiles(&self, body: u16) -> Vec<Col> {
         let mut out: Vec<Col> = Vec::new();
         for c in self.craters().iter().filter(|c| c.lake.is_some()) {
             let r = c.v.crater as f64 + 1.0;
@@ -505,7 +505,7 @@ mod tests {
         let cams = vec![eye; w.bodies.len()];
         // this lake's own (another crater's lamps lie in reach too): what lies within its lamps' farthest from the eye
         let far = c.lamps.iter().map(|l| (w.bodies[0].centre + l.0 - eye).length()).fold(0.0, f64::max) + 2.0;
-        let near = |w: &World| -> Vec<(u8, DVec3, [f32; 3])> {
+        let near = |w: &World| -> Vec<(u16, DVec3, [f32; 3])> {
             let mut v: Vec<_> = w.fluid_lamps(&cams, 300.0).into_iter().filter(|l| (l.1 - eye).length() < far).collect();
             v.sort_by(|a, b| a.1.to_array().partial_cmp(&b.1.to_array()).unwrap());
             v

@@ -84,7 +84,7 @@ pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
         let com = s.body.shape.as_ref().expect("made in Seen::new").com;
         for &(c, m) in &s.shell {
             let wp = pos + rot * (c.as_dvec3() + 0.5 - com);
-            let info = fx::block_bits(m) | fx::body_bits(bi as u8) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT;
+            let info = fx::block_bits(m) | fx::body_bits(bi as u16) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT;
             let seed = (s.body.id.wrapping_mul(0x9e37_79b9)) ^ (c.x as u32) ^ (c.y as u32).rotate_left(10) ^ (c.z as u32).rotate_left(20);
             out.push(FxGpu { p: (wp - centre).as_vec3().to_array(), size: 1.0, info, angle: angle as f32, a, b: seed });
         }
@@ -113,11 +113,11 @@ pub(crate) fn loose(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
             let up = rot * DVec3::Z;
             let floor = pos - up * (l.size.z * 0.5);
             let fit = (l.size.x.min(l.size.y) as f32 * 0.5 / half).min(1.0);
-            models.push(crate::piles::Lying { name: name.to_string(), item: is_item, tool, body: bi as u8, p: (floor - centre).as_vec3(), axes: [up.as_vec3(), (rot * DVec3::X).as_vec3(), (rot * DVec3::Y).as_vec3()], turn: 0.0, fit });
+            models.push(crate::piles::Lying { name: name.to_string(), item: is_item, tool, body: bi as u16, p: (floor - centre).as_vec3(), axes: [up.as_vec3(), (rot * DVec3::X).as_vec3(), (rot * DVec3::Y).as_vec3()], turn: 0.0, fit });
             continue;
         }
         let (axis, angle) = rot.to_axis_angle();
-        let info = fx::block_bits(engine::items::ITEMS.look(item)) | fx::body_bits(bi as u8) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT;
+        let info = fx::block_bits(engine::items::ITEMS.look(item)) | fx::body_bits(bi as u16) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT;
         cubes.push(FxGpu { p: (pos - centre).as_vec3().to_array(), size: l.size.x as f32, info, angle: angle as f32, a: fx::pack_dir(axis.as_vec3()), b: s.body.id.wrapping_mul(0x9e37_79b9) });
     }
     (models, cubes)
@@ -142,7 +142,7 @@ impl App {
         for s in self.rigid.values().filter(|s| s.body.cells.contains(&hot)) {
             let (pos, _) = s.pose(now);
             let bi = self.world.nearest(pos);
-            let at = fx::At::point(bi as u8, pos - self.world.bodies[bi].centre, DVec3::ZERO, 0.0);
+            let at = fx::At::point(bi as u16, pos - self.world.bodies[bi].centre, DVec3::ZERO, 0.0);
             match self.bomb_fx.get(&s.body.id) {
                 Some(&h) => self.fx.moved(h, &at),
                 None => {

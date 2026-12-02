@@ -5837,7 +5837,7 @@ fn ground_hash(w: &engine::world::World, body: usize) -> u64 {
     let mut h = FNV0;
     for c in (0..6 * n * n).step_by(97) {
         let (f, i, j) = ((c / (n * n)) as u8, c % n, (c / n) % n);
-        let at = |z| Block { body: body as u8, face: f, pos: glam::IVec3::new(i, j, z) };
+        let at = |z| Block { body: body as u16, face: f, pos: glam::IVec3::new(i, j, z) };
         let top = w.column_height(at(0));
         for z in b.layer_of(top - 30.0).floor() as i32..=b.layer_of(top + 1.0).ceil() as i32 {
             h = fnv(h, &(w.generated_block(at(z)) as u16).to_le_bytes());

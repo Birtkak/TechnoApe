@@ -78,7 +78,7 @@ impl Atmos {
 /// liquids by kind (`data/fluids.toml`'s row), m^3.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Totals {
-    pub body: u8,
+    pub body: u16,
     pub air: Option<Atmos>,
     pub liquids: Vec<(u8, f64)>,
 }

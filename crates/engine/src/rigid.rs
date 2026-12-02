@@ -413,7 +413,7 @@ impl<'a> Ground<'a> {
         }
         let n = self.world.bodies[bi].n;
         let (f, i, j) = fold(face, c.x, c.y, n);
-        let b = Block { body: bi as u8, face: f as u8, pos: IVec3::new(i, j, c.z) };
+        let b = Block { body: bi as u16, face: f as u8, pos: IVec3::new(i, j, c.z) };
         if let Some(&s) = self.cache.borrow().get(&b) {
             return s;
         }

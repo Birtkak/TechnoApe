@@ -621,7 +621,7 @@ impl Server {
     }
 
     /// The lowest layer a pile lies in on `body`: a gas body's cloud tops' cell, where a player stands (step 6a).
-    fn pile_floor(&self, body: u8) -> i32 {
+    fn pile_floor(&self, body: u16) -> i32 {
         let b = &self.world.bodies[body as usize];
         if b.gas { b.layer_of(b.radius + 0.01) as i32 } else { 0 }
     }

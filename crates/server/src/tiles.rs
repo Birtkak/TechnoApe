@@ -29,7 +29,7 @@ impl Server {
             let span = |a: i32| ((a - AHEAD).max(0).div_euclid(CS))..=((a + AHEAD).min(body.n - 1).div_euclid(CS));
             for x in span(i) {
                 for y in span(j) {
-                    let key = (bi as u8, face as u8, x, y);
+                    let key = (bi as u16, face as u8, x, y);
                     if self.tiles_asked.contains_key(&key) || body.tile_if_built(face as u8, 0, x, y).is_some() {
                         continue;
                     }

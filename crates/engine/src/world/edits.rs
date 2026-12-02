@@ -10,7 +10,7 @@ impl World {
     pub fn block_of(&self, (bi, face, g): (usize, usize, DVec3)) -> Block {
         let n = self.bodies[bi].n;
         let col = |c: f64| (c.floor() as i32).clamp(0, n - 1);
-        Block { body: bi as u8, face: face as u8, pos: IVec3::new(col(g.x), col(g.y), g.z.floor() as i32) }
+        Block { body: bi as u16, face: face as u8, pos: IVec3::new(col(g.x), col(g.y), g.z.floor() as i32) }
     }
     /// Where world point p lies in the grid of the nearest body: (body, face, (column i, column j, layer)) with
     /// fractions, so column 3.5 is the middle of column 3. The columns are not clamped to the face.
@@ -265,7 +265,7 @@ impl World {
     /// in column order) at its row's light, from the tiles round the camera on every face within reach (over a seam
     /// too: ADR 0250); a live crater's lake by its own few lamps (`Crater::lamps`), worked out when the map came in,
     /// its stored columns left to them.
-    pub fn fluid_lamps(&self, cams: &[DVec3], reach: f64) -> Vec<(u8, DVec3, [f32; 3])> {
+    pub fn fluid_lamps(&self, cams: &[DVec3], reach: f64) -> Vec<(u16, DVec3, [f32; 3])> {
         let rows = crate::fluids::FLUIDS.now();
         let mut out = Vec::new();
         for (bi, body) in self.bodies.iter().enumerate() {
@@ -287,7 +287,7 @@ impl World {
                     let Some((i0, j0, i1, j1)) = *o else { continue };
                     // a tile's width over: the reach's points miss what lies past them on a face they barely touch
                     let (i0, j0) = ((i0 - crate::liquid::TILE).max(0), (j0 - crate::liquid::TILE).max(0));
-                    tiles.extend(self.water.wet_tiles(bi as u8, f as u8, i0, j0, (i1 - i0).max(j1 - j0) + 2 * crate::liquid::TILE));
+                    tiles.extend(self.water.wet_tiles(bi as u16, f as u8, i0, j0, (i1 - i0).max(j1 - j0) + 2 * crate::liquid::TILE));
                 }
                 let mut cells: std::collections::BTreeMap<(u8, i32, i32), (Block, u8)> = Default::default();
                 for (c, z, kind) in self.water.glowing_in(&tiles) {
@@ -300,7 +300,7 @@ impl World {
             }
             if let Some(lava) = rows.kind("lava") {
                 let light = rows.get(lava).light;
-                out.extend(lakes.iter().flat_map(|c| &c.lamps).map(|&(x, n)| (bi as u8, body.centre + x, light.map(|l| l * n))));
+                out.extend(lakes.iter().flat_map(|c| &c.lamps).map(|&(x, n)| (bi as u16, body.centre + x, light.map(|l| l * n))));
             }
         }
         out.retain(|(bi, x, _)| (*x - cams[*bi as usize]).length() < reach);
@@ -429,7 +429,7 @@ impl World {
     }
     /// The whole world's state as one number.
     pub fn hash(&self) -> u64 {
-        self.chunk_hashes().iter().fold(FNV0, |h, (k, c)| fnv(fnv_ivec(fnv(h, &[k.body, k.face, k.level]), k.pos), &c.to_le_bytes()))
+        self.chunk_hashes().iter().fold(FNV0, |h, (k, c)| fnv(fnv_ivec(fnv(h, &[k.body as u8, k.face | ((k.body >> 8) as u8) << 4, k.level]), k.pos), &c.to_le_bytes()))
     }
     /// The edits a chunk's padded cells show, as (padded cell index, material): at level 0 the edits, coarser
     /// each cell's pick (ADR 0109). Mesh jobs take `far_snap` and gather on the worker.

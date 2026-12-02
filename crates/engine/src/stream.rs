@@ -451,7 +451,7 @@ impl View {
         View { cam, planes, hz, at }
     }
     /// A point of body `body` from the camera, in the camera's frame.
-    fn rel(&self, body: u8, p: DVec3) -> DVec3 {
+    fn rel(&self, body: u16, p: DVec3) -> DVec3 {
         let (c, r) = self.at[body as usize];
         r * (p - c)
     }
@@ -466,7 +466,7 @@ impl View {
         let mut s = 1.0f64;
         for (b, body) in world.bodies.iter().enumerate().filter(|(_, b)| !b.gas) {
             // in the body's own frame, where the line is p + t d, t in 0..1
-            let (p, d) = (a.cam_in(b as u8) - body.centre, g.cam_in(b as u8) - a.cam_in(b as u8));
+            let (p, d) = (a.cam_in(b as u16) - body.centre, g.cam_in(b as u16) - a.cam_in(b as u16));
             let (e, qa) = (p + d, d.length_squared());
             // the ground over the end, a peak up to AMP over the radius (a body not loaded has no map: its radius)
             let ground = if world.loaded(b) && e.length() > 1.0 { body.top(e.normalize()) } else { body.radius };
@@ -486,10 +486,10 @@ impl View {
         if s < 1.0 { View::new(now + step * s, planes, world) } else { g }
     }
     /// The camera in body `body`'s frame.
-    pub fn cam_in(&self, body: u8) -> DVec3 {
+    pub fn cam_in(&self, body: u16) -> DVec3 {
         self.at[body as usize].0
     }
-    fn in_frustum(&self, body: u8, b: &Bounds) -> bool {
+    fn in_frustum(&self, body: u16, b: &Bounds) -> bool {
         let c = self.rel(body, b.c).as_vec3();
         let r = -b.rad as f32;
         self.planes.iter().all(|p| p.truncate().dot(c) + p.w >= r)
@@ -527,7 +527,7 @@ impl Streamer {
                 for z in 0..=top {
                     for y in 0..b.roots() {
                         for x in 0..b.roots() {
-                            roots.push(Key { body: bi as u8, face, level: b.root_level, pos: IVec3::new(x, y, z) });
+                            roots.push(Key { body: bi as u16, face, level: b.root_level, pos: IVec3::new(x, y, z) });
                         }
                     }
                 }
@@ -588,7 +588,7 @@ impl Streamer {
             if body.gas {
                 continue;
             }
-            let size = apparent_px(body.radius, (view.cam_in(b as u8) - body.centre).length(), px);
+            let size = apparent_px(body.radius, (view.cam_in(b as u16) - body.centre).length(), px);
             // shortcut: a body that is never lazy (the home, its moon) streams wherever the camera is, as before, unless
             // `size_all` (drop_home=1): their drop lost the GPU device until `rt::Rt::dead` kept the BLAS it frees; on
             // by default once its runs show no cost
@@ -717,7 +717,7 @@ impl Streamer {
         }
     }
 
-    fn hidden(&self, view: &View, body: u8, b: &Bounds) -> bool {
+    fn hidden(&self, view: &View, body: u16, b: &Bounds) -> bool {
         let v = view.rel(body, b.c);
         !view.in_frustum(body, b) || (self.opts.horizon && view.hz.iter().any(|h| horizon_hidden(v, h, b)))
     }
@@ -735,7 +735,7 @@ impl Streamer {
     ) {
         // the walk depends on the camera's place and the slots only: a frame where neither changed culls the
         // last walk's chunks for this look instead (ADR 0025, F)
-        let cams: Vec<DVec3> = (0..world.bodies.len()).map(|b| view.cam_in(b as u8)).collect();
+        let cams: Vec<DVec3> = (0..world.bodies.len()).map(|b| view.cam_in(b as u16)).collect();
         if draw {
             // 4 m near a body, more the higher over it: the moon's orbit alone does not force a walk
             let within = |slack: f64| {
@@ -1245,7 +1245,7 @@ impl Streamer {
 
     /// A scar reshaped body `body`'s land within `reach_m` of unit direction `dir` (ADR 0351): every chunk there, at
     /// every level, gets a new version.
-    pub fn touch_region(&mut self, world: &World, body: u8, dir: DVec3, reach_m: f64) {
+    pub fn touch_region(&mut self, world: &World, body: u16, dir: DVec3, reach_m: f64) {
         let b = &world.bodies[body as usize];
         let near = |bd: &Bounds| (bd.c - b.centre).normalize_or(dir).dot(dir).clamp(-1.0, 1.0).acos() * b.radius < reach_m + bd.rad;
         let keys: Vec<Key> = self.slots.iter_mut().filter(|(k, sl)| k.body == body && near(&sl.bounds)).map(|(k, _)| k).collect();
@@ -2120,7 +2120,7 @@ mod tests {
                     let mut s = Streamer::new(&w, 1 << 24, opts);
                     s.ceiling = ceiling;
                     let out = settle(&mut s, &w, cam);
-                    let mut drawn: Vec<(u8, u8, u8, i32, i32, i32)> = out.iter().filter(|d| d.len + d.water + d.cut + d.glass > 0).map(|d| (d.key.body, d.key.face, d.key.level, d.key.pos.x, d.key.pos.y, d.key.pos.z)).collect();
+                    let mut drawn: Vec<(u16, u8, u8, i32, i32, i32)> = out.iter().filter(|d| d.len + d.water + d.cut + d.glass > 0).map(|d| (d.key.body, d.key.face, d.key.level, d.key.pos.x, d.key.pos.y, d.key.pos.z)).collect();
                     drawn.sort();
                     (s.slots.len(), drawn)
                 };

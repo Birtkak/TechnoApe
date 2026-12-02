@@ -914,7 +914,7 @@ pub fn body_ghost(world: &World, b: &engine::rigid::Rigid, c: IVec3, colour: [u8
 /// Grid point p of a face of body `bi`, from the body's centre, where the mesh draws it: between the exact points of
 /// its lattice cell, as shader.wgsl `place` does (on the sphere the outline stood up to 2 mm off its block, bug
 /// 2026-11-11_17-38-47).
-fn grid_point(world: &World, bi: u8, face: u8) -> impl Fn(IVec3) -> [f32; 3] + '_ {
+fn grid_point(world: &World, bi: u16, face: u8) -> impl Fn(IVec3) -> [f32; 3] + '_ {
     let body = &world.bodies[bi as usize];
     let n = body.lattice(0) as i32;
     move |p: IVec3| {

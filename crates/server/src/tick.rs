@@ -102,7 +102,7 @@ impl Server {
             link.send(ToClient::Welcome { id, seed: self.seed, bodies: self.bodies(), blocks: BLOCKS.hash, items: ITEMS.hash, gen: self.world.bodies[0].gen });
             link.send(ToClient::Kinds(self.herds.kinds.iter().map(|k| k.name.clone()).collect()));
             // the scars on the land (ADR 0351), before the edits made on it
-            let scars: Vec<(u8, engine::world::Scar)> = (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u8, s))).collect();
+            let scars: Vec<(u16, engine::world::Scar)> = (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect();
             if !scars.is_empty() {
                 link.send(ToClient::Scars(scars));
             }

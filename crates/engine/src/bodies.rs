@@ -459,9 +459,9 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
 }
 
 /// The most bodies a world holds (step 6b; was 4, then 16, 0163-n-bodies): a planet breaks into as many fragments
-/// as a strike's energy gives. 256 because a `Block`, `Key` and `Col` keep the body in a u8, as a chunk's info does
-/// on the GPU (client `gpu::MAX_BODIES`, WGSL `MAX_BODIES`).
-pub const MAX: usize = 256;
+/// as a strike's energy gives. 1024 (ADR 0355): a `Block`, `Key` and `Col` keep the body in a u16 (a packed word's top
+/// 12 bits, `liquid::body_word`); the GPU holds 256 of them (client `gpu::MAX_BODIES`).
+pub const MAX: usize = 1024;
 
 /// A welcome's body list against this build's rows for the world's generation (the welcome has no version):
 /// one of another length is a server of another build, refused as `world::known_generation` refuses a newer world.
@@ -867,7 +867,7 @@ mix = { xe = 1.0 }
             s
         };
         let rows = parse(&file(MAX)).unwrap();
-        assert_eq!(MAX, 256);
+        assert_eq!(MAX, 1024);
         let w = crate::world::World::of(&rows, rows.iter().map(|r| (r.n, None)).collect(), 1, 0.0, crate::world::GENERATION);
         assert_eq!(w.bodies.len(), MAX);
         // each body's grid is its own frame, and the last one's gravity is its own
@@ -877,12 +877,12 @@ mix = { xe = 1.0 }
         let top = w.bodies[MAX - 1].centre + glam::DVec3::Z * w.bodies[MAX - 1].radius;
         assert!(w.gravity(top).normalize().dot(-glam::DVec3::Z) > 0.99);
         let e = parse(&file(MAX + 1)).unwrap_err();
-        assert!(e.contains("257 bodies") && e.contains("at most 256"), "{e}");
+        assert!(e.contains("1025 bodies") && e.contains("at most 1024"), "{e}");
         let mut more = rows.clone();
-        more.push(Row { name: "P256".into(), ..rows[MAX - 1].clone() });
+        more.push(Row { name: "P1024".into(), ..rows[MAX - 1].clone() });
         let e = std::panic::catch_unwind(|| crate::world::World::of(&more, more.iter().map(|r| (r.n, None)).collect(), 1, 0.0, crate::world::GENERATION)).map(|_| ()).unwrap_err();
         let e = e.downcast_ref::<String>().cloned().unwrap_or_default();
-        assert!(e.contains("257 bodies") && e.contains("at most 256"), "{e}");
+        assert!(e.contains("1025 bodies") && e.contains("at most 1024"), "{e}");
     }
 
     #[test]

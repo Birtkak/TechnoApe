@@ -223,6 +223,19 @@ calls: gas planets after Mars; a gas planet "can be entered and has a solid core
   stream keeps Mars's coarse chunks though it is a point: the "Mars a body" row); 0164's curtains on any body but the
   home; a second gas body drawn; the giant casting a shadow on the sky (its eclipses of the sun for its moons).
 
+### 1024 bodies: the body index a u16 [0355, 2026-12-02]
+A world holds up to **1024 bodies** (`bodies::MAX`; a 1025th is refused), the developer's "limited by 1048 or
+something" (2026-12-02) taken as 1024. A `Block`'s, chunk `Key`'s, `Shape`'s and `Totals`' body, the scars' and
+wind seas' messages and every key built from them are a **u16**.
+- Saves and messages keep their format and version: postcard writes a u16 under 128 as the one byte a u8 was, so
+  every save and message of today's bodies is the same bytes (the test `a_body_past_255_keeps_its_number...`).
+- A packed word keeps the body in its top 12 bits (`liquid::body_word`): its low byte in bits 56-63, where the whole
+  body was, its high bits in 52-55 (a liquid column's face is in 48-51, an aquifer cell's own index under 52). A
+  column or aquifer cell of a body under 256 is the number it was, so saved ones read as they are.
+- The GPU holds 256 (`gpu::MAX_BODIES`, ADR 0354); the client refuses a world of more at start. Shortcut: give the
+  nearest 256 the GPU's slots when a world first grows past it (stage 4b's fragments).
+Replaces: 0354's 256 as the world's cap (its GPU side holds).
+
 ### 256 bodies, the GPU's packed words by lane [0354, 2026-12-02]
 A world holds up to **256 bodies** (`bodies::MAX`, `gpu::MAX_BODIES`, shader_vertex.wgsl `MAX_BODIES`; a 257th is
 refused), so a planet broken past its binding energy can become as many fragments as the strike gives (ADR 0340

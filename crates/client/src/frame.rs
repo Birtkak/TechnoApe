@@ -1582,7 +1582,7 @@ impl App {
         // screen, nor with a tool of its own up), and the other players' (their roster's hands, ADR 0117); none
         // between the bodies, in the inertial frame: lamps belong to a body
         let held = (hand_shown(self.run == "play", self.hammer, false, self.home(), self.menu) && cf < self.world.bodies.len())
-            .then(|| [self.slot, engine::items::OFFHAND].into_iter().find_map(|k| crate::gpu::held_lamp(&self.world, self.slot_block(k).and_then(|m| BLOCKS.get(m)), cf as u8, eye.pos, eye.fwd, eye.up))).flatten();
+            .then(|| [self.slot, engine::items::OFFHAND].into_iter().find_map(|k| crate::gpu::held_lamp(&self.world, self.slot_block(k).and_then(|m| BLOCKS.get(m)), cf as u16, eye.pos, eye.fwd, eye.up))).flatten();
         let others_held = crate::gpu::others_lamps(&self.world, &self.globe.others, self.globe.id);
         let others: Vec<_> = others_held.iter().map(|o| o.1).collect();
         // a held lamp's rays pass through its holder's body (ADR 0119): its place in the proxies plus one
@@ -2683,7 +2683,7 @@ fn lying(corpses: &mut Vec<(crate::models::Corpse, Instant)>, world: &engine::wo
         let m = mids.get(&(c.figure, c.id)).copied().unwrap_or(glam::Vec3::Y * 0.25 * c.scale).as_dvec3();
         let mid = c.feet + up.cross(z) * m.x + up * m.y + z * m.z;
         let floor = b.layer_r(world.block_at(c.feet).pos.z as f64);
-        fx.play(fx::id("poof"), &fx::At::point(c.body as u8, mid - b.centre, DVec3::ZERO, floor));
+        fx.play(fx::id("poof"), &fx::At::point(c.body as u16, mid - b.centre, DVec3::ZERO, floor));
     }
     out
 }

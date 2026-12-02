@@ -17,7 +17,7 @@ impl Server {
             let body = &self.world.bodies[b];
             let row = engine::bodies::BODIES.iter().find(|r| r.name == body.name)?.gases?;
             let r = body.sea.map_or(body.radius, |s| body.layer_r(s));
-            let g = self.world.ground().g(b as u8);
+            let g = self.world.ground().g(b as u16);
             self.atmos[b] = Some(Atmos::new(&row, 4.0 * std::f64::consts::PI * r * r, g));
         }
         self.atmos[b].as_mut()
@@ -28,7 +28,7 @@ impl Server {
     /// `SEND_S` seconds they go to everyone.
     pub(crate) fn atmos_tick(&mut self) {
         let kg = engine::fire::HRR / engine::fire::J_PER_KG_O2 / TICK_HZ;
-        let mut by: BTreeMap<u8, usize> = BTreeMap::new();
+        let mut by: BTreeMap<u16, usize> = BTreeMap::new();
         for b in self.burning.cells() {
             *by.entry(b.body).or_default() += 1;
         }
@@ -74,11 +74,11 @@ impl Server {
                 let mut liquids: BTreeMap<u8, f64> = BTreeMap::new();
                 let water = self.sea_m3[b].unwrap_or(0.0) + if b == 0 { counted } else { 0.0 };
                 liquids.insert(engine::fluids::WATER, water);
-                for (&(_, k), &u) in stored.range((b as u8, 0)..=(b as u8, u8::MAX)).filter(|((_, k), _)| *k != engine::fluids::WATER) {
+                for (&(_, k), &u) in stored.range((b as u16, 0)..=(b as u16, u8::MAX)).filter(|((_, k), _)| *k != engine::fluids::WATER) {
                     *liquids.entry(k).or_default() += u as f64 / U as f64;
                 }
                 let air = self.atmos_mut(b).copied();
-                Totals { body: b as u8, air, liquids: liquids.into_iter().filter(|l| l.1 > 0.0).collect() }
+                Totals { body: b as u16, air, liquids: liquids.into_iter().filter(|l| l.1 > 0.0).collect() }
             })
             .collect()
     }

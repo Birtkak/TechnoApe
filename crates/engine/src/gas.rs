@@ -210,7 +210,7 @@ pub struct Gas {
     /// The key last given (`key`); whether it changed since the last step (then only the last step's air at rest is
     /// read until the next step asks it all anew); and the places whose air at rest is a cell's own stand-in (asked
     /// again each step).
-    amb_key: Option<(u8, u64)>,
+    amb_key: Option<(u16, u64)>,
     amb_stale: bool,
     amb_stand: Vec<Pos>,
 }
@@ -407,7 +407,7 @@ impl Gas {
 
     /// The key of the air at rest (`step_keyed`), given before anything makes cells in a tick (a source's heat), so a
     /// new key is seen by them too.
-    pub fn key(&mut self, key: Option<(u8, u64)>) {
+    pub fn key(&mut self, key: Option<(u16, u64)>) {
         if key.is_none() || key != self.amb_key {
             self.amb_stale = true;
         }
@@ -489,7 +489,7 @@ impl Gas {
     /// `step`, with `key` a body and a value that changes whenever the air at rest on that body may have (the live
     /// weather's view): while it is the same and every cell is on that body, each place's air at rest is kept from
     /// the last steps instead of asked of the world again (the same numbers).
-    pub fn step_keyed(&mut self, g: &dyn Ground, key: Option<(u8, u64)>) {
+    pub fn step_keyed(&mut self, g: &dyn Ground, key: Option<(u16, u64)>) {
         if self.cells.is_empty() {
             return;
         }

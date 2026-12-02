@@ -717,7 +717,7 @@ pub struct Models {
     /// The looping sounds held last frame, each sound's reach, and this frame's state lights (body, place, light).
     held: Vec<String>,
     reach: std::collections::HashMap<String, f32>,
-    lamps: Vec<(u8, DVec3, [f32; 3])>,
+    lamps: Vec<(u16, DVec3, [f32; 3])>,
     /// Furnaces' heat as the server tells it, C (`set_heat`).
     heat: std::collections::HashMap<Block, f32>,
     /// Furnaces with a crucible in them (`set_pot`, ADR 0325): the crucible's model drawn in the fire.
@@ -855,7 +855,7 @@ impl Models {
     }
 
     /// This frame's lights of the models in a state: (body, place in the world, light).
-    pub fn lamps(&self) -> &[(u8, DVec3, [f32; 3])] {
+    pub fn lamps(&self) -> &[(u16, DVec3, [f32; 3])] {
         &self.lamps
     }
 
@@ -1415,7 +1415,7 @@ impl Models {
             if at.iter().any(|p| world.water_surface(*p).is_some()) {
                 continue;
             }
-            let here = |p: DVec3| crate::fx::At::point(body as u8, p - b.centre, DVec3::ZERO, b.layer_r(world.block_at(p).pos.z as f64));
+            let here = |p: DVec3| crate::fx::At::point(body as u16, p - b.centre, DVec3::ZERO, b.layer_r(world.block_at(p).pos.z as f64));
             let hs = self.hand_fx.entry(key).or_default();
             if hs.len() != at.len() {
                 hs.drain(..).for_each(|h| fx.stop(h));
@@ -1519,11 +1519,11 @@ impl Models {
                     let hand = if held == Some((m, k)) { self.hand } else { tweaks.get(&(m, k)).map_or(0, |w| w.0) };
                     // (bit 0: the first person's view model, drawn in front of the world; bits 8-15 its red flash; vs_model)
                     let look = (held == Some((m, k))) as u32 | flashes.get(&(m, k)).copied().unwrap_or(0) << 8;
-                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::lane(*body as u8), _p: [hand, look] });
+                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::lane(*body as u16), _p: [hand, look] });
                 }
                 if let Some((_, _, x)) = bare.filter(|_| pi < rest.len() && arm(owner(pi))) {
                     let r = (x * rest[pi]).transpose();
-                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::lane(cf as u8), _p: [self.hand, 1] });
+                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::lane(cf as u16), _p: [self.hand, 1] });
                 }
                 let count = self.pieces.len() as u32 - first;
                 if count > 0 {

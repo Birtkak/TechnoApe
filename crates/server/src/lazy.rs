@@ -54,7 +54,7 @@ impl Server {
                     eprintln!("[technoape-server] {line}");
                     self.loads.failed.push(i);
                     // recorded as a load: the replay's (same build, same hash) fails at the same tick
-                    self.log(Ev::Body { tick: self.tick, body: i as u8 });
+                    self.log(Ev::Body { tick: self.tick, body: i as u16 });
                     // the /goto's that waited for it are answered so
                     let (gone, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut self.loads.gotos).into_iter().partition(|(_, to)| engine::bodies::find(to) == Some(i));
                     self.loads.gotos = wait;
@@ -124,7 +124,7 @@ impl Server {
             phys::onto_ground(&self.world, &mut c.phys);
             c.player.pos = c.phys.pos.to_array();
         }
-        self.log(Ev::Body { tick: self.tick, body: i as u8 });
+        self.log(Ev::Body { tick: self.tick, body: i as u16 });
     }
 
     /// The /goto's and map downloads that waited for a body now in.

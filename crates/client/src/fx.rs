@@ -598,7 +598,7 @@ pub fn field_push(p: Vec3, t: f32, n: &Noise, f: &Field) -> Vec3 {
 /// radius under it, and the block it shows.
 #[derive(Clone, Copy, Debug)]
 pub struct At {
-    pub body: u8,
+    pub body: u16,
     pub p: Vec3,
     pub axes: [Vec3; 3],
     pub half: Vec3,
@@ -691,13 +691,13 @@ impl At {
     }
     /// A point of body `body` (from its centre, in its frame) moving at v over the floor of the column it is in,
     /// looked up again as it crosses into others (a raindrop, ADR 0076); None inside a solid block.
-    pub fn falling(world: &World, body: u8, p: DVec3, v: DVec3) -> Option<At> {
+    pub fn falling(world: &World, body: u16, p: DVec3, v: DVec3) -> Option<At> {
         let b = Block { body, ..world.block_at(world.bodies[body as usize].centre + p) };
         let (floor, col) = ground(world, b);
         (floor <= world.bodies[body as usize].layer_r(b.pos.z as f64) as f32).then(|| At { col, ..At::point(body, p, v, floor as f64) })
     }
     /// A point of body `body` (from its centre, in its frame) moving at v, over a floor at radius `floor`.
-    pub fn point(body: u8, p: DVec3, v: DVec3, floor: f64) -> At {
+    pub fn point(body: u16, p: DVec3, v: DVec3, floor: f64) -> At {
         let up = p.normalize().as_vec3();
         let s = up.any_orthonormal_vector();
         At { body, p: p.as_vec3(), axes: [up, s, up.cross(s)], half: Vec3::ZERO, v: v.as_vec3(), floor: floor as f32, col: Column::NONE, block: 0, cell: None }
@@ -717,7 +717,7 @@ struct P {
     floor: f32,
     col: Column,
     row: u16,
-    body: u8,
+    body: u16,
     block: u16,
     rest: bool,
     /// For the shader: the debris' texel seed, or the cell's columns i | j << 15 for a `block` look.
@@ -828,7 +828,7 @@ struct Emitter {
 #[derive(Clone, Copy, Debug)]
 pub struct FxModel {
     pub row: u16,
-    pub body: u8,
+    pub body: u16,
     pub p: Vec3,
     pub turn: glam::Mat3,
     pub size: f32,
@@ -842,7 +842,7 @@ pub(crate) const fn block_bits(id: u16) -> u32 {
 pub(crate) const BLOCK_BITS: u32 = 255 | 15 << 20;
 /// A particle's (a model's, a contact shadow's) body in its `info` (shader_sky_fx.wgsl `fx_body`): its lane
 /// (`lane`), 4 bits.
-pub(crate) fn body_bits(body: u8) -> u32 {
+pub(crate) fn body_bits(body: u16) -> u32 {
     lane(body) << 8
 }
 /// The lane bodies without one pack (`lanes_for`): their particles and models are not drawn.
@@ -861,7 +861,7 @@ static LANE: [AtomicU8; crate::gpu::MAX_BODIES] = {
     a
 };
 /// A body's lane this frame (`set_lanes`): models write it into their pieces' body as particles into `info`.
-pub(crate) fn lane(body: u8) -> u32 {
+pub(crate) fn lane(body: u16) -> u32 {
     LANE[body as usize].load(Ordering::Relaxed) as u32
 }
 /// Each body's lane and each lane's body (`Globals::lanes`), from the lanes before and every body's distance from
@@ -952,7 +952,7 @@ pub struct Fx {
     /// This step's particles with a model look, and the lamps of the lasting effects that glow (body, world
     /// place, light).
     mout: Vec<FxModel>,
-    lamps: Vec<(u8, DVec3, [f32; 3])>,
+    lamps: Vec<(u16, DVec3, [f32; 3])>,
     /// Seconds stepped: the noise field's clock.
     clock: f32,
     rx: Option<std::sync::mpsc::Receiver<Result<Set, String>>>,
@@ -967,7 +967,7 @@ pub struct Fx {
 }
 
 /// A fine cell over a column's floor: (body, the column's frame, (across, along, cells up)).
-type FineCell = (u8, [u32; 6], IVec3);
+type FineCell = (u16, [u32; 6], IVec3);
 
 impl Column {
     /// The column's identity for the fine cells: its whole frame, so no two columns share a key.
@@ -1266,7 +1266,7 @@ impl Fx {
     }
 
     /// The lamps of the lasting effects that glow, this step: (body, place in the world, light).
-    pub fn lamps(&self) -> &[(u8, DVec3, [f32; 3])] {
+    pub fn lamps(&self) -> &[(u16, DVec3, [f32; 3])] {
         &self.lamps
     }
 

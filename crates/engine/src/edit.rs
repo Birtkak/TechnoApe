@@ -27,7 +27,7 @@ pub enum Kind {
 /// A `kind` inside the box from `min` to `max` (inclusive) in (column i, column j, layer).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shape {
-    pub body: u8,
+    pub body: u16,
     pub face: u8,
     pub min: IVec3,
     pub max: IVec3,

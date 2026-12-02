@@ -114,19 +114,30 @@ const QUIET: u16 = 30;
 /// Without it a closed tunnel could not pass on the pressure of the lake it leads from.
 pub const K: i64 = 16;
 
+/// A body in a packed word's top 12 bits (ADR 0355): its low byte in bits 56-63, where the whole body was while it
+/// was a byte (a word of a body under 256 is the number it was: saves hold columns and aquifer cells), its high bits
+/// in 52-55. The word's own part stays under bit 52 (a column's face in 48-51).
+pub const fn body_word(body: u16) -> u64 {
+    ((body & 0xFF) as u64) << 56 | ((body >> 8) as u64 & 0xF) << 52
+}
+/// The body of a word `body_word` packed.
+pub const fn word_body(v: u64) -> u16 {
+    (v >> 56) as u16 | (((v >> 52) & 0xF) as u16) << 8
+}
+
 /// A column: body, face and column (i, j), packed.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Col(pub u64);
 
 impl Col {
-    pub fn new(body: u8, face: u8, i: i32, j: i32) -> Col {
-        Col((body as u64) << 56 | (face as u64) << 48 | (i as u64 & 0xFF_FFFF) << 24 | (j as u64 & 0xFF_FFFF))
+    pub fn new(body: u16, face: u8, i: i32, j: i32) -> Col {
+        Col(body_word(body) | (face as u64 & 0xF) << 48 | (i as u64 & 0xFF_FFFF) << 24 | (j as u64 & 0xFF_FFFF))
     }
-    pub fn body(self) -> u8 {
-        (self.0 >> 56) as u8
+    pub fn body(self) -> u16 {
+        word_body(self.0)
     }
     pub fn face(self) -> u8 {
-        (self.0 >> 48) as u8
+        (self.0 >> 48 & 0xF) as u8
     }
     pub fn i(self) -> i32 {
         (self.0 >> 24 & 0xFF_FFFF) as i32
@@ -260,7 +271,7 @@ pub trait Ground {
         0
     }
     /// The pull water flows by on body `body`, m/s^2 (ADR 0180: its own from real gravity on; `EARTH_G` before).
-    fn g(&self, _body: u8) -> f64 {
+    fn g(&self, _body: u16) -> f64 {
         EARTH_G
     }
     /// The heat a fluid at layer `z` of column `c` rests at, C: what the air and rock round it hold (`Body::heat`),
@@ -294,7 +305,7 @@ pub trait Ground {
         None
     }
     /// Body `body`'s air at rest (ADR 0333): its row's, or the world's whole air as it is now.
-    fn gases(&self, body: u8) -> Option<crate::bodies::Gases> {
+    fn gases(&self, body: u16) -> Option<crate::bodies::Gases> {
         crate::bodies::BODIES.get(body as usize).and_then(|r| r.gases)
     }
     /// Whether cell `z` of column `c` holds water's solid (its row's `freeze` block, ice).
@@ -783,7 +794,7 @@ impl Liquids {
     /// `Push` for this world: each body's pull as its speed-up a step (`cg`), each fluid's friction a step in water's
     /// (`data/fluids.toml` viscosity), layers by density (`carry`) only once a fluid other than water was stored.
     fn push(&self, g: &impl Ground) -> Push {
-        let pulls: [f64; crate::bodies::MAX] = std::array::from_fn(|b| g.g(b as u8));
+        let pulls: [f64; crate::bodies::MAX] = std::array::from_fn(|b| g.g(b as u16));
         let rows = if self.viscosity.is_empty() { crate::fluids::FLUIDS.rows.iter().map(|r| r.viscosity as i64).collect() } else { self.viscosity.clone() };
         Push { cgs: pulls.map(cg), rows, dens: if self.other { densities() } else { Vec::new() }, most: self.most() }
     }
@@ -792,7 +803,7 @@ impl Liquids {
     }
     /// Body `body`'s ground was put in or taken out (`World::put`, `unload`): what generation gave its columns
     /// is asked again.
-    pub fn forget_generated(&mut self, body: u8) {
+    pub fn forget_generated(&mut self, body: u16) {
         self.gen_at.retain(|c, _| c.body() != body);
     }
     pub fn stored(&self) -> usize {
@@ -871,7 +882,7 @@ impl Liquids {
         self.cols.values().flatten().map(|&i| &self.nodes[i as usize]).filter(|n| n.kind == kind).map(|n| n.water).sum()
     }
     /// The units stored by (body, kind): what the map's totals add to a body's seas (`atmos::Totals`).
-    pub fn by_body(&self) -> std::collections::BTreeMap<(u8, u8), i64> {
+    pub fn by_body(&self) -> std::collections::BTreeMap<(u16, u8), i64> {
         let mut out = std::collections::BTreeMap::new();
         for n in self.cols.values().flatten().map(|&i| &self.nodes[i as usize]).filter(|n| n.water > 0) {
             *out.entry((n.col.body(), n.kind)).or_default() += n.water;
@@ -1413,7 +1424,7 @@ impl Liquids {
         self.tiles.contains_key(&t)
     }
     /// The wet tiles among the columns i0..i0+span, j0..j0+span of a face, sorted.
-    pub fn wet_tiles(&self, body: u8, face: u8, i0: i32, j0: i32, span: i32) -> Vec<Col> {
+    pub fn wet_tiles(&self, body: u16, face: u8, i0: i32, j0: i32, span: i32) -> Vec<Col> {
         let mut v = Vec::new();
         if self.tiles.is_empty() {
             return v;
@@ -2396,7 +2407,7 @@ impl Liquids {
         // water, so the nodes are worked out in parallel and written back in order
         let nodes = &self.nodes;
         // each body's pull (`fall_cap`), and what a level difference needs to move fluid
-        let pulls: [f64; crate::bodies::MAX] = std::array::from_fn(|b| g.g(b as u8));
+        let pulls: [f64; crate::bodies::MAX] = std::array::from_fn(|b| g.g(b as u16));
         let pu = self.push(g);
         let (cgs, rows, dens) = (pu.cgs, &pu.rows, &pu.dens);
         let (cols, most) = (&self.cols, self.most());
@@ -3300,7 +3311,7 @@ pub mod test_ground {
     }
 
     impl Ground for Box3 {
-        fn g(&self, _body: u8) -> f64 {
+        fn g(&self, _body: u16) -> f64 {
             self.g
         }
         fn real_water(&self, _c: Col) -> bool {

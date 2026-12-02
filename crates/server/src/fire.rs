@@ -11,7 +11,7 @@ pub const LAVA: f64 = 10.0;
 /// and none beside it: leaves hung over it catch in about a minute, planks over it in four, a wall never.
 pub const CAMPFIRE: f64 = 0.05;
 
-fn order(b: &Block) -> (u8, u8, i32, i32, i32) {
+fn order(b: &Block) -> (u16, u8, i32, i32, i32) {
     (b.body, b.face, b.pos.x, b.pos.y, b.pos.z)
 }
 

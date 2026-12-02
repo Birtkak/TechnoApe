@@ -89,7 +89,7 @@ pub struct Inst {
     pub dist: f32,
     pub base: [i32; 3],
     pub info: u32,
-    pub body: u8,
+    pub body: u16,
     /// Its index in the chunk table: a reflection ray finds the quad it hit from there.
     pub ci: u32,
 }
