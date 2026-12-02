@@ -397,7 +397,7 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
         // far ground fades into the air (ADR 0030). shortcut: by distance alone, so a long tunnel fades
         // too; the air's own grid (W3) will know where air is lit
         var flat = c;
-        if (u.air.w > 0.0 && round(textureLoad(albedo_t, px, 0).a * 15.0) == u.amb.w) {
+        if (u.air.w > 0.0 && round(textureLoad(albedo_t, px, 0).a * 255.0) == u.amb.w) {
             flat = mix(c, u.air.rgb, 1.0 - exp(-gb.w * u.air.w));
         }
         // the scattered air (ADR 0342): what any body's ground lets through the planet's air, and the air's own light

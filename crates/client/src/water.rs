@@ -5,7 +5,8 @@
 use engine::liquid::{Col, OPEN, TILE, U};
 use engine::world::{FxMap, World};
 
-/// One quad of the water mesh, as the shader reads it: column (i, j), info = face | body << 3 (4 bits) | kind << 7 (`info`)
+/// One quad of the water mesh, as the shader reads it: column (i, j; j's top byte the body's high 4 bits, `col_j`),
+/// info = face | body's low 4 bits << 3 | kind << 7 (`info`)
 /// | a glowing fluid's light << 10 (`glow`)
 /// (0 the top, 1..=4 a side toward -i, +i, -j, +j), the time its move starts, and its heights in layers
 /// before and after: a top's corners (0,0) (1,0) (1,1) (0,1); a side's top and bottom at its two ends.
@@ -20,9 +21,14 @@ pub struct WQuad {
     pub cur: [f32; 4],
 }
 
-/// A water quad's `info` (shader_water.wgsl): its face, body and kind.
+/// A water quad's `info` (shader_water.wgsl): its face, its body's low 4 bits and its kind.
 pub(crate) const fn info(face: u8, body: u8, kind: u32) -> u32 {
-    face as u32 | (body as u32) << 3 | kind << 7
+    face as u32 | (body as u32 & 15) << 3 | kind << 7
+}
+/// A water quad's `j`: its column, the body's high 4 bits in the top byte (`info` is full; a column is < 2^24), so a
+/// body under 16 leaves it the column.
+pub(crate) const fn col_j(j: i32, body: u8) -> i32 {
+    j | ((body >> 4) as i32) << 24
 }
 
 /// A water quad's kind (`info`'s bits 7..10) that is a far tile's coarse cell: a flat top FAR_CELL columns a side.
@@ -136,7 +142,7 @@ impl WaterMesh {
             .iter()
             .map(|&(c, h, kind)| {
                 let (i, j) = (t.i() * TILE + (c as i32 % (TILE / k)) * k, t.j() * TILE + (c as i32 / (TILE / k)) * k);
-                WQuad { i, j, info: info(t.face(), t.body(), FAR) | look(kind), t0: 0.0, prev: [h - m; 4], cur: [h - m; 4] }
+                WQuad { i, j: col_j(j, t.body()), info: info(t.face(), t.body(), FAR) | look(kind), t0: 0.0, prev: [h - m; 4], cur: [h - m; 4] }
             })
             .collect();
         if q.is_empty() {
@@ -219,7 +225,7 @@ impl WaterMesh {
             let film = q - fl < engine::liquid::MIN as f32 / U as f32;
             let (p, q) = (p.max(fl + THICK), q.max(fl + THICK));
             let info = info | glow(world, &g, c);
-            out.push(WQuad { i, j, info, t0, prev: cp, cur: cq });
+            out.push(WQuad { i, j: col_j(j, t.body()), info, t0, prev: cp, cur: cq });
             // a film (thinner than what the sim spreads, `liquid::MIN`; the sim leaves one on a ledge) stands over
             // nothing: its sides go down its own depth, never a fall to the floor beside, drawn and sprayed for good
             let low = if film { fl } else { f32::NEG_INFINITY };
@@ -231,7 +237,7 @@ impl WaterMesh {
                 };
                 let Some((bp, bq)) = below.map(|(bp, bq)| (bp.max(low), bq.max(low))) else { continue };
                 if q - bq > SIDE || p - bp > SIDE {
-                    out.push(WQuad { i, j, info: info | kind << 7, t0, prev: [cp[a], cp[b], bp.min(cp[a]), bp.min(cp[b])], cur: [cq[a], cq[b], bq.min(cq[a]), bq.min(cq[b])] });
+                    out.push(WQuad { i, j: col_j(j, t.body()), info: info | kind << 7, t0, prev: [cp[a], cp[b], bp.min(cp[a]), bp.min(cp[b])], cur: [cq[a], cq[b], bq.min(cq[a]), bq.min(cq[b])] });
                 }
             }
         }
@@ -265,7 +271,7 @@ pub struct SeaBody {
 
 impl Sea {
     pub fn take(&mut self, body: usize, m: usize, cells: &[(u32, [u8; 3])]) {
-        if body >= crate::gpu::MAX_BODIES {
+        if body >= crate::gpu::WAVES_BODIES {
             return;
         }
         if self.bodies.len() <= body {
@@ -327,7 +333,7 @@ impl WaterMesh {
             if !(1..=4).contains(&kind) || q.info >> 10 != 0 || fall < 1.0 || rnd().0 > dt * 12.0 * fall.min(8.0) {
                 continue;
             }
-            let (face, bi) = ((q.info & 7) as usize, (q.info >> 3 & 15) as usize);
+            let (face, bi) = ((q.info & 7) as usize, (q.info >> 3 & 15 | (q.j as u32 >> 24) << 4) as usize);
             let b = &world.bodies[bi];
             // (the quad's layers count from the GPU's floor, `mesh`)
             let m = b.mantle as f64;
@@ -338,7 +344,7 @@ impl WaterMesh {
                 _ => (0.0, 1.0, 1.0, 0.0),
             };
             let along = rnd().0 as f64;
-            let (u, v) = (q.i as f64 + 0.5 + out_u * 0.5 + edge_u * (along - 0.5), q.j as f64 + 0.5 + out_v * 0.5 + edge_v * (along - 0.5));
+            let (u, v) = (q.i as f64 + 0.5 + out_u * 0.5 + edge_u * (along - 0.5), (q.j & 0xff_ffff) as f64 + 0.5 + out_v * 0.5 + edge_v * (along - 0.5));
             let up = b.dir(face, u, v);
             let out = (b.dir(face, u + out_u * 0.01, v + out_v * 0.01) - up).normalize();
             let p = up * b.layer_r(q.cur[0] as f64 + m - 0.05);

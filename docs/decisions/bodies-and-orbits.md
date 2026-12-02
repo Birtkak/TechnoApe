@@ -223,6 +223,25 @@ calls: gas planets after Mars; a gas planet "can be entered and has a solid core
   stream keeps Mars's coarse chunks though it is a point: the "Mars a body" row); 0164's curtains on any body but the
   home; a second gas body drawn; the giant casting a shadow on the sky (its eclipses of the sun for its moons).
 
+### 256 bodies, the GPU's packed words by lane [0354, 2026-12-02]
+A world holds up to **256 bodies** (`bodies::MAX`, `gpu::MAX_BODIES`, shader_vertex.wgsl `MAX_BODIES`; a 257th is
+refused), so a planet broken past its binding energy can become as many fragments as the strike gives (ADR 0340
+stage 4b). The developer (2026-12-02): remove the 16-body limit, "limited by 1048 or something": the cap is to be
+1024 (a wider body index in blocks, saves and messages, the next step); 256 is the GPU side of it.
+- The globals' body arrays (`bodies`, `far`, `waves`) are 256 long, some 37 KB of the 64 KiB a uniform may be. A
+  chunk's info has 8 bits for the body already; the G-buffer's albedo alpha (8-bit) carries it in 255ths
+  (`gb_alpha`/`gb_body`); a water quad keeps the body's low 4 bits in `info` and its high 4 in the top byte of `j`
+  (`water::col_j`, a column is under 2^24).
+- A particle's, a pile's, a debris block's and a model piece's 4 bits hold a **lane**: up to 16 bodies the lane is
+  the body (every byte as before); past that the 15 nearest the camera take lanes 0-14 (sticky, `rt::lanes_n`), the
+  rest lane 15, which maps to no body (`Globals.lanes`, `fx::set_lanes` once a frame before any of them is packed),
+  and the vertex shaders drop it. Shortcuts: only the 15 nearest bodies show particles, piles, debris and models;
+  only the first 16 get wind seas (`WAVES_BODIES`, the waves texture's 96 layers); only the first 32 can cast an
+  eclipse (the masks' bits).
+- Nothing drawn changed for the 5 bodies: 11 of the 12 fixed views identical; the lake view moves by 3,000 pixels
+  between two runs of the same build, on main as here.
+Replaces: 0175's 16 (its loading on approach holds).
+
 ### Sixteen bodies, loaded on approach [0175, 2026-11-21]
 A world holds up to **16 bodies** (`bodies::MAX`, `gpu::MAX_BODIES`, shader_vertex.wgsl `MAX_BODIES`; a 17th row is
 refused with "17 bodies; a world holds at most 16"), and a far block body costs next to nothing until it is near.

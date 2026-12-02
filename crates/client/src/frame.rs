@@ -1119,6 +1119,9 @@ impl App {
         }
         self.wquad_n = n as u32;
         lap!("table");
+        // the particles' and models' lanes (fx.rs `lanes_for`), before any is packed: by each body's distance from the camera
+        let at = self.world.to_inertial(p.pos);
+        let fx_lanes = crate::fx::set_lanes(&(0..self.world.bodies.len()).map(|b| (at - self.world.pose(b, self.world.time).centre).length() - self.world.bodies[b].radius).collect::<Vec<f64>>());
         // the effects (ADR 0031): the water's spray, every particle moved on, the pool to the GPU
         self.fx_n = 0;
         self.shade_n = 0;
@@ -1340,6 +1343,7 @@ impl App {
                 let g = self.world.bodies.get(bi).map_or(0.0, |b| b.interior.surface_g);
                 [g as f32, m as f32, crate::gpu::WAVES_TEX as f32, (m > 0) as u32 as f32]
             }),
+            lanes: fx_lanes,
             view_proj: vp.to_cols_array_2d(),
             sun: [sun.x, sun.y, sun.z, clock],
             bodies: bytemuck::Zeroable::zeroed(),

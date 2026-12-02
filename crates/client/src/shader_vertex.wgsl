@@ -4,11 +4,11 @@ enable wgpu_ray_query;
 // Vertex pulling: no vertex buffers. One 8-byte quad per face; its 6 vertices are made here and mapped from
 // grid coordinates (column i, column j, layer) onto the cube-sphere (ADR 0003).
 // Every vertex is computed from its global integer grid point, so neighbouring quads and chunks agree exactly.
-// The most bodies (gpu.rs MAX_BODIES, engine bodies::MAX; step 6b): a particle's and a water quad's word carries a
-// body in 4 bits, a chunk's in 8; the G-buffer's albedo alpha in fifteenths (`gb_alpha`)
-const MAX_BODIES: u32 = 16u;
-fn gb_alpha(body: u32) -> f32 { return f32(body) / 15.0; }
-fn gb_body(a: f32) -> u32 { return u32(round(a * 15.0)); }
+// The most bodies (gpu.rs MAX_BODIES, engine bodies::MAX; step 6b): a chunk's and a water quad's word carries a body
+// in 8 bits, a particle's a lane of 4 (`Globals::lanes`); the G-buffer's albedo alpha in 255ths (`gb_alpha`)
+const MAX_BODIES: u32 = 256u;
+fn gb_alpha(body: u32) -> f32 { return f32(body) / 255.0; }
+fn gb_body(a: f32) -> u32 { return u32(round(a * 255.0)); }
 struct Body {
     cam_hi: vec3f, // camera relative to the body's centre, split in two floats per axis
     r0: f32,       // radius of layer 0
@@ -71,6 +71,8 @@ struct Globals {
     // the wind seas (ADR 0255, gpu.rs `Globals::waves`), by body: x its gravity, y its cells a face edge, z the
     // texture's side, w 1 once a cell came
     waves: array<vec4f, MAX_BODIES>,
+    // the particles' and models' lanes (gpu.rs `Globals::lanes`, shader_sky_fx.wgsl `fx_body`): lane l's body at [l / 4][l % 4]
+    lanes: array<vec4u, 4>,
 };
 // base in columns and layers; info = face | level << 3 | body << 8; off: its first quad
 // opq: its opaque land quads; the cutout ones follow them, the BLAS's second geometry (ADR 0069)

@@ -351,8 +351,10 @@ fn giant(d: vec3f, px: f32) -> vec4f {
 // debris, 1 square, 2 block, 3 crack: a dig's cracks over a real cell, angle its share done, ADR 0034); a, b: a
 // debris' texel seed, a square's colour (b, rgba8), a cell's columns (a = i | j << 15) and layer | face << 16 (b).
 struct FxP { p: vec3f, size: f32, info: u32, angle: f32, a: u32, b: u32 };
-// a particle's body and look in its info (fx.rs `body_bits`, `look_bits`)
-fn fx_body(info: u32) -> u32 { return (info >> 8u) & 15u; }
+// a particle's body and look in its info (fx.rs `body_bits`, `look_bits`): the body through its lane, NO_BODY for
+// the lane of bodies without one (fx.rs `lanes_for`), whose particles and models are culled
+const NO_BODY: u32 = 0xffffffffu;
+fn fx_body(info: u32) -> u32 { let l = (info >> 8u) & 15u; return g.lanes[l / 4u][l % 4u]; }
 fn fx_look(info: u32) -> u32 { return (info >> 12u) & 3u; }
 @group(0) @binding(10) var<storage, read> fxp: array<FxP>;
 
@@ -403,10 +405,15 @@ fn vs_fx(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fx
     let look = fx_look(q.info);
     let face = (q.info >> 16u) & 3u;
     let bi = fx_body(q.info);
-    let b = g.bodies[bi];
+    // (clamped: a culled one's NO_BODY is read before it returns)
+    let b = g.bodies[min(bi, MAX_BODIES - 1u)];
     let dir = vi / 6u;
     let k = vi % 6u;
     var o: FxOut;
+    if (bi == NO_BODY) {
+        o.clip = vec4f(0.0, 0.0, -1.0, 1.0);
+        return o;
+    }
     o.info = q.info;
     o.dir = dir;
     o.a = q.a;
