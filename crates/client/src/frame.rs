@@ -169,6 +169,8 @@ impl App {
             self.world.time += dt.min(0.1) * warp;
             self.world.time += (target - self.world.time) * (1.0 - (-dt / 0.3).exp());
         }
+        // the fragments move on to this clock by the server's live gravity (ADR 0358)
+        self.world.free_to(self.world.time);
         let p = if self.run == "play" {
             // the player: mouse turns the look, keys make the input, the shared physics moves the box here in
             // the same fixed steps as on the server, whose position wins when the two drift apart
@@ -675,6 +677,8 @@ impl App {
                 Recv::Msg(ToClient::Fragment(f)) => {
                     add_fragment(&mut self.world, &mut self.streamer, &mut self.globe, f);
                 }
+                // the fragments' free states at the server's time (ADR 0358; `fits` checked them), on to this clock
+                Recv::Msg(ToClient::Free(v)) => self.world.set_free(v),
                 // scars on the land (ADR 0351): its heights made again, every chunk over it meshed again
                 Recv::Msg(ToClient::Scars(v)) => {
                     for (b, s) in v {
@@ -2491,7 +2495,8 @@ mod tests {
         let opts = engine::stream::Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = engine::stream::Streamer::new(&w, 1 << 20, opts);
         let mut g = crate::globe::State::new(&w.rows, vec![-DVec3::X; w.rows.len()], None);
-        let f = engine::bodies::Fragment { name: "Luna fragment 1".into(), from: 1, size: 40.0, orbit: (3.0, 0.0) };
+        // (6 radii out: its Hill sphere holds it short of Luna's highest ground, ADR 0358)
+        let f = engine::bodies::Fragment { name: "Luna fragment 1".into(), from: 1, size: 40.0, orbit: (6.0, 0.0) };
         assert!(engine::net::fits(&w, &ToClient::Fragment(f.clone())));
         add_fragment(&mut w, &mut s, &mut g, f);
         let b = w.bodies.len() - 1;
@@ -2503,6 +2508,27 @@ mod tests {
         let view = engine::stream::View::new(cam, [glam::Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
         s.seen(&w, &view, 1000.0);
         assert_eq!(hud::air_dot(&w, w.block_at(cam)), engine::gas::VACUUM, "airless");
+    }
+
+    /// The fragments' free states the server sends (ADR 0358) are the client's, stepped on to its own clock: within
+    /// centimetres of where the server's own step has them.
+    #[test]
+    fn free_states_told_are_the_clients() {
+        let mut w = World::new(1536, 64, 1337);
+        let f = engine::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0) };
+        let b = w.add_fragment(f).unwrap();
+        let mut server = w.fresh();
+        server.time += 0.5;
+        server.free_to(server.time);
+        let m = ToClient::Free(server.free_states());
+        assert!(engine::net::fits(&w, &m));
+        w.time = server.time + 0.1;
+        let ToClient::Free(v) = m else { unreachable!() };
+        w.set_free(v);
+        server.time += 0.1;
+        server.free_to(server.time);
+        let (mine, theirs) = (w.free[b].unwrap(), server.free[b].unwrap());
+        assert!(mine.t == w.time && (mine.p - theirs.p).length() < 0.01, "{mine:?} against {theirs:?}");
     }
 
     /// ADR 0359: a body past the 256 nearest is still a point of light. A world of 400 bodies: the 144 without a GPU

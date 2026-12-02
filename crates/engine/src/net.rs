@@ -264,8 +264,11 @@ pub enum ToClient {
     /// made, wherever they are (the land is everyone's).
     Scars(Vec<(u16, crate::world::Scar)>),
     /// A body added at runtime (ADR 0357), to everyone as the server adds it: the client adds it too
-    /// (`World::add_fragment`), so it is the next body. Last of the variants.
+    /// (`World::add_fragment`), so it is the next body.
     Fragment(crate::bodies::Fragment),
+    /// Every free body's state at the server's time (ADR 0358), to everyone once a second and on join: the client sets
+    /// them and steps them on to its own clock (`World::free_to`). Last of the variants.
+    Free(Vec<(u16, crate::bodies::Free)>),
 }
 
 /// The step a furnace's heat is told to everyone in (`ToClient::Heats`), C.
@@ -436,6 +439,23 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         // (from a rocky body there is, its numbers finite and over 0, room for it, a name a line long: ADR 0357)
         ToClient::Fragment(f) => f.check(&world.rows).is_ok() && f.name.len() <= 64,
+        // (bodies there are, each relative to the sun or another body there, every number finite and its mass over 0:
+        // ADR 0358)
+        ToClient::Free(v) => {
+            let n = world.bodies.len();
+            // (one time for all; and every chain of bodies round bodies ends at the sun, no loop: `World::motion` follows them)
+            let ends = |i: u16| {
+                let mut k = i;
+                for _ in 0..=v.len() {
+                    match v.iter().find(|(j, _)| *j == k) {
+                        Some((_, s)) => k = s.around,
+                        None => return true,
+                    }
+                }
+                false
+            };
+            v.iter().all(|(i, s)| (*i as usize) < n && (s.around == crate::bodies::SUN || (s.around as usize) < n && s.around != *i) && s.finite() && s.t == v[0].1.t && ends(*i))
+        }
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
         ToClient::Chest { at, slots } => ok(at) && slots.len() == crate::items::CHEST_SLOTS,
@@ -894,12 +914,25 @@ mod tests {
         for bad in [F { from: 2, ..f.clone() }, F { size: 0.0, ..f.clone() }, F { size: f64::NAN, ..f.clone() }, F { orbit: (f64::INFINITY, 0.0), ..f.clone() }, F { orbit: (3.0, -1.0), ..f.clone() }, F { name: "x".repeat(65), ..f.clone() }, F { size: 1e-300, ..f.clone() }, F { size: 0.5, ..f.clone() }, F { size: 1e300, ..f.clone() }, F { orbit: (1e300, 0.0), ..f.clone() }, F { orbit: (3.0, 1e300), ..f.clone() }] {
             assert!(!fits(&w, &ToClient::Fragment(bad.clone())), "{bad:?}");
         }
-        // one too big for its own sphere of influence (a player on it would be in its parent's frame) is refused
+        // one too big for its own sphere of influence (its Hill sphere, ADR 0358: a player on it would be in its
+        // parent's frame) is refused: one as big as Terra all but touching it
         let mut w = w;
-        let big = F { size: 1.0, ..f.clone() };
+        let big = F { size: 1.0, orbit: (1.2, 0.0), ..f.clone() };
         let e = w.add_fragment(big).unwrap_err();
         assert!(e.contains("sphere of influence") && w.bodies.len() == 2 && w.rows.len() == 2, "{e}");
         assert_eq!(w.add_fragment(f).unwrap(), 2, "one that fits still goes in");
+        // its free state (ADR 0358) fits; one of a body not there, round itself or none, or not finite, does not
+        let s = w.free[2].unwrap();
+        assert!(fits(&w, &ToClient::Free(vec![(2, s), (0, crate::bodies::Free { around: crate::bodies::SUN, ..s })])));
+        use crate::bodies::Free as R;
+        for bad in [(3, s), (2, R { around: 2, ..s }), (2, R { around: 7, ..s }), (2, R { v: glam::DVec3::NAN, ..s }), (2, R { t: f64::INFINITY, ..s }), (2, R { m: 0.0, ..s })] {
+            assert!(!fits(&w, &ToClient::Free(vec![bad])), "{bad:?}");
+        }
+        // nor a loop of bodies round each other, states of two times, or numbers past any world's
+        let home = R { around: 2, ..s };
+        for bad in [vec![(2, s), (0, home)], vec![(2, s), (0, R { around: crate::bodies::SUN, t: s.t + 1.0, ..s })], vec![(2, R { p: glam::DVec3::X * 1e300, ..s })], vec![(2, R { v: glam::DVec3::X * 1e300, ..s })], vec![(2, R { t: 1e300, ..s })]] {
+            assert!(!fits(&w, &ToClient::Free(bad.clone())), "{bad:?}");
+        }
     }
 
     /// A client that lacks the map gets it in pieces, and what the server sent meanwhile still comes, in order.
