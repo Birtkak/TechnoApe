@@ -121,6 +121,16 @@ fn one_standing_in_a_cell_rides_its_piece() {
     let mut vel = DVec3::new(0.0, 0.0, 1.0);
     let k = w.piece_at(&p, range.start, pos).expect("in a piece's cell");
     assert_eq!(k, range.start + 1);
+    // high over the body, in an outer cell's cone perhaps, but on no piece
+    let r = w.bodies[0].radius;
+    let far = (0..p.pieces.len())
+        .flat_map(|j| {
+            let m = p.pieces[j].0.cut.as_ref().unwrap().t.inverse().translation;
+            (1..200).map(move |s| m.normalize() * (r + 100.0 * s as f64) + (m - m.normalize() * m.length()))
+        })
+        .find(|x| x.length() > r + 5_000.0 && p.pieces.iter().any(|(f, _)| f.cut.as_ref().unwrap().cell.inside(*x)))
+        .expect("an outer cell open outwards");
+    assert_eq!(w.piece_at(&p, range.start, w.bodies[0].centre + far), None, "one far over the body rides nothing");
     let x = w.to_inertial(pos);
     w.ride(&mut pos, &mut vel, k);
     assert_eq!(w.frame_at(pos), k);

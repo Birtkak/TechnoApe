@@ -35,6 +35,10 @@ impl Server {
         self.world.time = self.tick0.wrapping_add(self.tick) as f64 / TICK_HZ;
         // the fragments move by live gravity on the server's clock (ADR 0358), and everyone is told where once a second
         self.world.free_to(self.world.time);
+        // a break planned on a worker lands at its tick (ADR 0362)
+        if self.breaking.as_ref().is_some_and(|b| b.tick <= self.tick) {
+            self.apply_break();
+        }
         if self.tick % TICK_HZ as u64 == 0 && self.world.free.iter().any(Option::is_some) {
             let free = self.world.free_states();
             for c in &self.clients {

@@ -243,7 +243,7 @@ impl World {
     /// (its mass is its free state's), a moon of the parent at the distance it was cut from.
     pub(super) fn cut_body(&self, i: usize, f: &crate::bodies::Fragment, c: &crate::bodies::Cut) -> Body {
         let parent = self.bodies[f.from as usize].clone();
-        let mut b = Body::from_cell(parent.clone(), c.cell.clone(), c.t);
+        let mut b = Body::of_cell(parent.clone(), c.cell.clone(), c.t, c.far);
         let row = Row::fragment(&self.rows, f);
         (b.centre, b.name, b.air, b.ground, b.warp, b.gen) = (-MOON_AT * i as f64, row.name.clone(), false, parent.ground, parent.warp, parent.gen);
         b.parent = f.from as usize;

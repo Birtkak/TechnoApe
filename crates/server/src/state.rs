@@ -117,6 +117,8 @@ impl Server {
             falls: Default::default(),
             meteors: Vec::new(),
             flying: Vec::new(),
+            breaking: None,
+            last_break_ms: 0.0,
             bombs: 0,
             sky: Vec::new(),
             sky_at: None,

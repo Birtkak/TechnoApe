@@ -468,6 +468,17 @@ impl Herds {
     pub fn all(&self) -> impl Iterator<Item = &Animal> {
         self.sites.values().flat_map(|h| h.animals.iter())
     }
+    /// Every animal `gone` says taken out (a break's cap took them with it, ADR 0362: left, they fell through the
+    /// hole and their sweeps grew each tick); how many.
+    pub fn remove_where(&mut self, gone: impl Fn(&Animal) -> bool) -> usize {
+        let mut n = 0;
+        for h in self.sites.values_mut() {
+            let k = h.animals.len();
+            h.animals.retain(|a| !gone(a));
+            n += k - h.animals.len();
+        }
+        n
+    }
 
     /// The kept delta, for the save and the hash: the next id, the clock, the kinds by name (an animal keeps
     /// its kind when rows of data/creatures.toml move) and every met site.

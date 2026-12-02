@@ -406,6 +406,21 @@ use engine::edit::DIG_LAG_S;
 /// And a share of the dig's time: the server's clock drops the time of a late tick, the client's does not.
 const DIG_LAG_SHARE: f32 = 0.05;
 
+/// Ticks from a breaking strike to its break (`BREAK_TICKS`, 3 s): the worker plans it meanwhile (some 2 s on every
+/// core of the dev PC for the 4 km planet's destroyer).
+pub const BREAK_TICKS: u64 = 60;
+
+/// A break planned on a worker, applied at tick `tick` (`Server::apply_break`): the struck body, its Q_R over Q_RD*,
+/// the remnant's share and the masses' total (for the chat), and the worker with the plan and its time, s.
+pub struct Breaking {
+    pub tick: u64,
+    pub body: usize,
+    pub ratio: f64,
+    pub lr: f64,
+    pub m_tot: f64,
+    pub worker: std::thread::JoinHandle<(engine::world::Shatter, f64)>,
+}
+
 pub struct Server {
     pub world: World,
     seed: i32,
@@ -504,6 +519,10 @@ pub struct Server {
     /// they meet something (ADR 0350, `fly_ejecta`): each body's id and the tick it was thrown. shortcut: not saved; a
     /// save made while they fly loads them as ordinary bodies.
     pub flying: Vec<(u32, u64)>,
+    /// A break on its way (`meteor_break`, ADR 0362). shortcut: not saved; a save made in its `BREAK_TICKS` loses it.
+    pub breaking: Option<Breaking>,
+    /// How long the last break's applying took, ms (`apply_break`).
+    pub last_break_ms: f64,
     /// Lava bombs in flight as of the last tick, hot or cooled to scoria (`bombs_step`): a crater throws no more while
     /// `MAX_BOMBS` fly. shortcut: any flying body all of scoria counts, until a body carries a bomb flag.
     pub bombs: usize,

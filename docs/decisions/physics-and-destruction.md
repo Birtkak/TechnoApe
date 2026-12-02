@@ -195,24 +195,46 @@ tilted land on shards accepted; real physics). The method is `reports/Planet bre
   its free state (`jolt`). Pieces of one break, and a piece and its parent, do not touch for `KIN_S` (30 s): their
   spheres overlap where they were cut. A body whose centre lies beyond a removed cap's plane meets that plane (the
   hole's floor), not its parent's sphere.
-- **Applied in one tick** (`World::shatter`, the server's and every client's): the cap out of Terra, its mass and
-  recoil, the pieces added in order as fragments (`Fragment::cut`: the cell, the transform from Terra's frame, the
-  break's time; `Body::from_cell` built on every core) with their free states; a piece's transform is a translation,
-  so it starts where it lay and the land does not jump (tested to the micrometre). A player standing in a piece's
-  cell is handed to its frame (`World::ride`, `reframe`'s handover) with their motion over the ground kept, so they
-  ride it; a fragment keeps whoever is within its sphere (a neighbour's overlapping sphere does not take them).
+- **Planned on a worker, applied 3 s after the strike** (`BREAK_TICKS`, 60 ticks): the strike's flash and event go
+  out at once; `World::break_job` reads the body's numbers for the break's tick (its turning is known ahead) and
+  `BreakJob::plan` makes the plan on a thread of its own: the power diagram and each piece's reach (`Body::piece_reach`,
+  its ground's farthest over 1024 directions), 0.4 to 1.1 s on the dev PC's cores for the 4 km planet's 147 to 169 pieces. At
+  its tick the server takes the plan, waiting for the worker if it is late (said in the chat), so the break is the
+  same whenever it finished and a replay breaks alike (tested: a run that waited and one that did not give the same
+  bodies). One break at a time: a strike meanwhile digs its crater. A break planned in the tick held it 2.06 s.
+- **Applied in one tick** (`World::shatter`, the server's and every client's, under a millisecond): the cap out of
+  Terra, its mass and recoil, the pieces added in order as fragments (`Fragment::cut`: the cell, the transform from
+  Terra's frame, the break's time and the reach) with their free states; a piece's transform is a translation, so it
+  starts where it lay and the land does not jump (tested to the micrometre). The animals in the cap are taken out
+  (left, they fell through the hole and their sweeps grew each tick: one tick of 117 s). A player standing on a piece
+  (in its cell and within its reach and 4 m: an outer cell is open outwards, so a spectator high over the body is on
+  none) is handed to its frame (`World::ride`, `reframe`'s handover) with their motion over the ground kept, so they
+  ride it, the client its own as the server does; a fragment keeps whoever is within its sphere (a neighbour's
+  overlapping sphere does not take them).
+- **A piece's grid** (`Body::of_cell`): its radius is its reach (the sphere it collides as) and its columns per face
+  edge the power of two of chunks nearest that, so its chunks have coarser levels over them as any body's (blocks 0.7
+  to 1.4 m across at its reach; 1 m layers there). Before, its columns were a whole number of chunks of no power of
+  two, so every chunk was a root: 2,500 roots a piece, 420,000 slots walked for 169 pieces, a frame of some 3 s; now
+  12 roots a piece, 3,160 in all. Roots wholly outside a piece's cell are not made (`Body::piece_misses`).
+- **Moving pieces walk alone** (`Streamer::select`): when only bodies other than the camera's moved past their slack
+  (or a fragment's job landed), those are walked and every other body's chunks are kept as the last walk drew them,
+  unless one of those still asks for jobs; a full walk after 60 such. The slack is now measured from each body's
+  centre (it was from the origin, so a body away from it, Luna, had some 100 km). A piece whose core is under 3
+  degrees across hides nothing behind it (its horizon cone is skipped: 170 cones were most of a frame's cull).
 - **Wire and saves**: `ToClient::Shatter` (the whole plan, a few kB) to everyone at the break; `ToClient::Removed`
   (every body's removed cells) right after a joining client's `Welcome`; `fits` checks bodies, plane counts and unit
   normals, every number finite and within reach and the room for the pieces. Saves v25 keep the cells after the free
   states and the fragments' cuts; a 24 and a 23 read their fragments' old layout (`Fragment24`).
 - `/goto x,y,z h` stands h metres over that ground (to watch a body from space).
-- **Cost**: in docs/perf-debt.md. Filmed: `out/break.gif` (`run=play save=0 seconds=85 acts=...`).
-- Shortcuts: the break's heat, dust, gas and blast are not reckoned (only the flash event); creatures, rigid bodies,
-  piles and edits in the cap stay where they were; bound unresolved mass is not drawn (no debris ring: the
+- **Cost**: in docs/perf-debt.md. Filmed: `out/break.gif` (`run=play save=0 planet=6144 seconds=80 warmup=36
+  acts=...`, the destroyer's acts of docs/playing.md). The pale band of boxes in the first film was the destroyer
+  itself coming in (1.6 km of iron and its trail), before the break, not stand-ins for pieces.
+- Shortcuts: the break's heat, dust, gas and blast are not reckoned (only the flash event); rigid bodies, piles and
+  edits in the cap stay where they were, its animals are taken out (not carried on the pieces); bound unresolved mass is not drawn (no debris ring: the
   research's ring inside the Roche limit); Terra's centre stays its grid's centre (the remnant's middle is off it)
   and it keeps its row's turning; a piece's spin axis is its parent's pole; contact is still spheres but for the
-  hole's floor (a piece sinks into the kept ground beside the hole); the plan runs on the tick (not on a worker
-  while the meteor comes in); a fragment does not break again; a player at the hole's rim in a passing piece's
+  hole's floor (a piece sinks into the kept ground beside the hole); a break on its way is not saved (a save in its
+  3 s loses it); a worker slower than 3 s (a PC busy compiling took 27 s) holds the tick until it is done; a fragment does not break again; a player at the hole's rim in a passing piece's
   sphere is handed to it.
 Replaces: 0351's "a scar's blanket reaches at most a quarter of the way round its body (larger ones are capped until
 the body breaks, stage 4b)" for strikes past Q_RD*; 0338's destroyer row; 0360's "left for 4b" but a fragment's edits

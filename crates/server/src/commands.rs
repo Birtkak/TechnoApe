@@ -278,27 +278,58 @@ impl Server {
         (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ self.tick ^ 0xB12E
     }
 
-    /// A strike past the body's catastrophic threshold (Leinhardt and Stewart, `World::plan_break`) breaks it in this
-    /// tick (ADR 0340 4b): the cap at the impact site taken out, the body lighter and recoiling, its pieces added as
-    /// fragments flying off, everyone standing in a piece's cell handed to that piece's frame to ride it, every client
-    /// told. False where it does not break it. shortcut: the break's heat, dust and gas are not reckoned, creatures,
-    /// rigid bodies, piles and edits in the cap stay where they were, the unresolved bound mass is not drawn (a debris
-    /// ring); upgrade when the break should glow, darken the sky and leave a ring.
+    /// A strike past the body's catastrophic threshold (Leinhardt and Stewart, `World::plan_break`) breaks it
+    /// `BREAK_TICKS` after (ADR 0340 4b, 0362): the strike's flash and event now, the break planned on a worker from
+    /// the body's numbers at that tick, and applied there by `apply_break`. False where it does not break it, or while
+    /// another break is on its way (shortcut: one at a time; a strike meanwhile digs its crater).
     fn meteor_break(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike) -> bool {
-        let t0 = Instant::now();
+        if self.breaking.is_some() {
+            return false;
+        }
         let body = hit.body as usize;
         let site = self.world.block_centre(hit) - self.world.bodies[body].centre;
-        let Some(plan) = self.world.plan_break(body, site, s, dir, self.break_seed(), engine::world::PER_BREAK) else { return false };
-        let planned = t0.elapsed().as_secs_f64();
+        let tick = self.tick + BREAK_TICKS;
+        let at = self.tick0.wrapping_add(tick) as f64 / TICK_HZ;
+        let Some(job) = self.world.break_job(body, site, s, dir, self.break_seed(), engine::world::PER_BREAK, at) else { return false };
         let m_imp = engine::impact::impactor_kg(s);
-        let (m_tot, r) = (self.world.mass(body) + m_imp, self.world.bodies[body].radius);
-        let d = engine::impact::disruption(m_tot - m_imp, r, m_imp, s.speed, self.world.big_g());
+        let d = engine::impact::disruption(self.world.mass(body), self.world.bodies[body].radius, m_imp, s.speed, self.world.big_g());
+        let worker = std::thread::Builder::new()
+            .name("break".into())
+            .spawn(move || {
+                let t0 = Instant::now();
+                let plan = job.plan();
+                (plan, t0.elapsed().as_secs_f64())
+            })
+            .expect("a thread for the break");
+        self.breaking = Some(Breaking { tick, body, ratio: d.q_r / d.q_rd, lr: d.lr, m_tot: self.world.mass(body) + m_imp, worker });
+        self.events.push(Event::Impact { at: hit, radius: self.world.bodies[body].radius as f32, joules: engine::impact::energy(s) as f32 });
+        true
+    }
+
+    /// The break `meteor_break` started, at its tick: the cap at the impact site taken out, the body lighter and
+    /// recoiling, its pieces added as fragments flying off, everyone standing in a piece's cell handed to that
+    /// piece's frame to ride it, every client told. A worker not done yet is waited for (said in the chat), so the
+    /// break is the same whenever it finishes and a replay breaks alike. shortcut: the break's heat, dust and gas are
+    /// not reckoned, the animals in the cap are taken out, rigid bodies, piles and edits there stay where they were, the unresolved bound
+    /// mass is not drawn (a debris ring); upgrade when the break should glow, darken the sky and leave a ring.
+    pub(super) fn apply_break(&mut self) {
+        let Some(b) = self.breaking.take() else { return };
+        let t0 = Instant::now();
+        let late = !b.worker.is_finished();
+        let (plan, worker_s) = b.worker.join().expect("the break's worker");
+        let waited = t0.elapsed().as_secs_f64();
+        let t1 = Instant::now();
         let first = self.world.bodies.len();
-        let riders: Vec<(usize, usize)> = self.clients.iter().enumerate().filter(|(_, c)| self.world.frame_at(c.phys.pos) == body).filter_map(|(i, c)| self.world.piece_at(&plan, first, c.phys.pos).map(|k| (i, k))).collect();
+        let riders: Vec<(usize, usize)> = self.clients.iter().enumerate().filter(|(_, c)| self.world.frame_at(c.phys.pos) == b.body).filter_map(|(i, c)| self.world.piece_at(&plan, first, c.phys.pos).map(|k| (i, k))).collect();
+        // the animals in the cap fly off with it (shortcut: taken out, not carried on the pieces)
+        if b.body == 0 {
+            let centre = self.world.bodies[0].centre;
+            self.herds.remove_where(|a| plan.cap.inside(a.p.pos - centre));
+        }
         if let Err(e) = self.world.shatter(&plan) {
-            // (the plan is made for this world: a piece it cannot add is a bug, said rather than a server down)
+            // (a piece the world has no room for since the strike: said rather than a server down)
             self.say(format!("the break failed: {e}"));
-            return true;
+            return;
         }
         for (i, k) in riders {
             let c = &mut self.clients[i];
@@ -309,21 +340,22 @@ impl Server {
         for c in &mut self.clients {
             c.link.send(ToClient::Shatter(plan.clone()));
         }
-        self.events.push(Event::Impact { at: hit, radius: r as f32, joules: engine::impact::energy(s) as f32 });
+        let applied = t1.elapsed().as_secs_f64();
+        self.last_break_ms = applied * 1000.0;
         self.say(format!(
-            "{} broke: Q_R {:.2} of its Q_RD*, {:.0}% of the mass in it, {} pieces of {:.0} m or more ({:.0}% of the mass), {:.0}% fell back as dust, {:.0}% gone ({:.0} ms, {:.0} ms planning)",
-            self.world.rows[body].name,
-            d.q_r / d.q_rd,
-            100.0 * d.lr,
+            "{} broke: Q_R {:.2} of its Q_RD*, {:.0}% of the mass in it, {} pieces of {:.0} m or more ({:.0}% of the mass), {:.0}% fell back as dust, {:.0}% gone (planned in {:.0} ms on a worker{}, applied in {:.1} ms)",
+            self.world.rows[b.body].name,
+            b.ratio,
+            100.0 * b.lr,
             plan.pieces.len(),
             engine::world::R_MIN,
-            100.0 * plan.pieces.iter().map(|p| p.1.m).sum::<f64>() / m_tot,
-            100.0 * plan.returned / m_tot,
-            100.0 * plan.lost.0 / m_tot,
-            t0.elapsed().as_secs_f64() * 1000.0,
-            planned * 1000.0
+            100.0 * plan.pieces.iter().map(|p| p.1.m).sum::<f64>() / b.m_tot,
+            100.0 * plan.returned / b.m_tot,
+            100.0 * plan.lost.0 / b.m_tot,
+            worker_s * 1000.0,
+            if late { format!(", the tick waited {:.0} ms for it", waited * 1000.0) } else { String::new() },
+            applied * 1000.0
         ));
-        true
     }
 
     /// Ejecta faster than the solver holds (`flying`) fly a tick by gravity alone, swept for what they meet as a

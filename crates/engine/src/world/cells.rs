@@ -224,13 +224,27 @@ impl Body {
         self.piece = Some(Box::new(Piece { parent, cell, inv: t.inverse(), t }));
         self
     }
-    /// `with_cell` on a body just big enough for the piece: its radius the farthest of its ground over 4096
-    /// directions and 8 m (`n` a whole number of chunks), its noise from the cell's seed.
-    pub fn from_cell(parent: Arc<Body>, cell: Cell, t: DAffine3) -> Body {
+    /// The reach of the piece of `parent` in `cell` carried by `t`: the farthest of its ground over 1024 directions
+    /// and 8 m (a break's pieces' on its worker, sent with the cut; a ridge between the directions is under the
+    /// grid's headroom over the reach, `AMP` and more).
+    pub fn piece_reach(parent: &Arc<Body>, cell: &Cell, t: DAffine3) -> f64 {
         let probe = Piece { parent: parent.clone(), cell: cell.clone(), inv: t.inverse(), t };
-        let far = lattice(4096).map(|d| Body::piece_height(&probe, d)).fold(0.0, f64::max) + 8.0;
-        let n = ((far / Body::radius_of(CS)).ceil() as i32).max(1) * CS;
-        Body::new(DVec3::ZERO, n, cell.noise_seed as i32).with_cell(parent, cell, t)
+        lattice(1024).map(|d| Body::piece_height(&probe, d)).fold(0.0, f64::max) + 8.0
+    }
+    /// `with_cell` on a body just big enough for the piece (`piece_reach`), its noise from the cell's seed.
+    pub fn from_cell(parent: Arc<Body>, cell: Cell, t: DAffine3) -> Body {
+        let far = Body::piece_reach(&parent, &cell, t);
+        Body::of_cell(parent, cell, t, far)
+    }
+    /// `with_cell` on a body of radius `far` (its reach, the sphere it collides as). Its columns per face edge are a
+    /// power of two of chunks, the nearest to its size, so its chunks have coarser levels over them as any body's and
+    /// a far piece is a few chunks, not thousands (ADR 0362); its layers are 1 m at `far`, so its blocks are 0.7 to
+    /// 1.4 m across there.
+    pub fn of_cell(parent: Arc<Body>, cell: Cell, t: DAffine3, far: f64) -> Body {
+        let k = (far / Body::radius_of(CS)).max(1.0).log2().round() as u32;
+        let mut b = Body::new(DVec3::ZERO, CS << k, cell.noise_seed as i32);
+        (b.radius, b.lnq) = (far, (1.0 + BLOCK / far).ln());
+        b.with_cell(parent, cell, t)
     }
     /// Whether chunk k of a fragment lies wholly outside its cell, so holds none of its land (false for any other body).
     pub fn piece_misses(&self, k: crate::world::Key) -> bool {

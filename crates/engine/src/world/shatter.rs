@@ -49,6 +49,28 @@ pub struct Shatter {
     pub lost: (f64, DVec3),
 }
 
+/// What a break is planned from (`World::break_job`): the struck body's numbers at the time it breaks, its ground
+/// shared. `plan` makes the break from them alone, on any thread: the tick does not wait for it (ADR 0362).
+pub struct BreakJob {
+    body: usize,
+    parent: Arc<Body>,
+    m_t: f64,
+    m_imp: f64,
+    speed: f64,
+    dir: DVec3,
+    site: DVec3,
+    seed: u64,
+    room: usize,
+    big_g: f64,
+    rot: DQuat,
+    omega: DVec3,
+    t: f64,
+    name: String,
+    made: usize,
+    home_r: f64,
+    lr: f64,
+}
+
 /// A small deterministic stream of numbers in [0, 1).
 struct Rng(u64);
 impl Rng {
@@ -63,6 +85,12 @@ impl World {
     /// `dir` (its frame's axes), from `seed`, at most `most` pieces (`PER_BREAK`); None where it does not break it (Q_R at most Q_RD*), the body is a gas
     /// body or a fragment, or the world has no room for a piece.
     pub fn plan_break(&self, body: usize, site: DVec3, s: &crate::impact::Strike, dir: DVec3, seed: u64, most: usize) -> Option<Shatter> {
+        self.break_job(body, site, s, dir, seed, most, self.time).map(BreakJob::plan)
+    }
+    /// `plan_break`'s numbers, read now, for a break at world time `at` (now or later: the body's turning is known
+    /// ahead), to be planned on a worker; None where it does not break.
+    #[allow(clippy::too_many_arguments)]
+    pub fn break_job(&self, body: usize, site: DVec3, s: &crate::impact::Strike, dir: DVec3, seed: u64, most: usize, at: f64) -> Option<BreakJob> {
         let b = &self.bodies[body];
         let room = crate::bodies::MAX.saturating_sub(self.bodies.len()).min(most);
         if b.gas || self.is_fragment(body) || room == 0 {
@@ -74,18 +102,48 @@ impl World {
         if !d.breaks() {
             return None;
         }
+        const H: f64 = 0.5;
+        let rot = self.pose(body, at).rot;
+        let (ax, ang) = (self.pose(body, at + H).rot * self.pose(body, at - H).rot.inverse()).to_axis_angle();
+        Some(BreakJob {
+            body,
+            parent: b.clone(),
+            m_t,
+            m_imp,
+            speed: s.speed,
+            dir,
+            site,
+            seed,
+            room,
+            big_g: self.big_g(),
+            rot,
+            omega: ax * (ang / (2.0 * H)),
+            t: at,
+            name: self.rows[body].name.clone(),
+            made: self.fragments.iter().filter(|f| f.from as usize == body).count(),
+            home_r: self.bodies[0].radius,
+            lr: d.lr,
+        })
+    }
+}
+
+impl BreakJob {
+    /// The break (seconds of work on every core: the power diagram, each piece's reach).
+    pub fn plan(self) -> Shatter {
+        let BreakJob { body, parent, m_t, m_imp, dir, site, seed, rot, omega, t, made, .. } = self;
+        let r = parent.radius;
         let m_tot = m_t + m_imp;
-        let m_lr = d.lr * m_tot;
+        let m_lr = self.lr * m_tot;
         let m_ej = m_tot - m_lr;
         let axis = site.normalize();
-        let depth = Cell::for_fraction(r, d.lr);
+        let depth = Cell::for_fraction(r, self.lr);
         let s0 = r - depth;
         let mut rng = Rng(seed ^ 0x5a7e_b12e);
         let noise_seed = mix(seed ^ 0xce11);
         // the pieces' masses by the power law from the second largest down to R_MIN or the room
         let rho = m_t / (4.0 / 3.0 * PI * r.powi(3));
         let r2 = (3.0 * SECOND * m_ej / (4.0 * PI * rho)).cbrt();
-        let mut want: Vec<f64> = (1..=room).map(|k| r2 * (k as f64).powf(-1.0 / SLOPE)).take_while(|&rk| rk >= R_MIN).map(|rk| 4.0 / 3.0 * PI * rho * rk.powi(3)).collect();
+        let mut want: Vec<f64> = (1..=self.room).map(|k| r2 * (k as f64).powf(-1.0 / SLOPE)).take_while(|&rk| rk >= R_MIN).map(|rk| 4.0 / 3.0 * PI * rho * rk.powi(3)).collect();
         while want.iter().sum::<f64>() > 0.9 * m_ej {
             want.pop();
         }
@@ -151,19 +209,15 @@ impl World {
             })
             .collect();
         // the motion: the body's pose and turning at the break, the escape speed of both masses
-        let t = self.time;
-        const H: f64 = 0.5;
-        let rot = self.pose(body, t).rot;
-        let (ax, ang) = (self.pose(body, t + H).rot * self.pose(body, t - H).rot.inverse()).to_axis_angle();
-        let omega = ax * (ang / (2.0 * H));
-        let v_esc = (2.0 * self.big_g() * m_tot / r).sqrt();
+        let v_esc = (2.0 * self.big_g * m_tot / r).sqrt();
         let vol = |h: f64| PI * h * h * (3.0 * r - h) / 3.0;
         let z_cap = 3.0 * (2.0 * r - depth).powi(2) / (4.0 * (3.0 * r - depth));
         let lr_mid = -axis * (vol(depth) * z_cap / (4.0 / 3.0 * PI * r.powi(3) - vol(depth)));
-        let name = &self.rows[body].name;
-        let made = self.fragments.iter().filter(|f| f.from as usize == body).count();
+        let name = &self.name;
+        // each piece's reach from its middle, which sizes its body (`Body::of_cell`): the slow part, on every core
+        let fars: Vec<Option<f64>> = cells.par_iter().enumerate().map(|(k, c)| c.as_ref().map(|c| Body::piece_reach(&parent, c, DAffine3::from_translation(-centroid[k])))).collect();
         let (mut pieces, mut momentum, mut resolved) = (Vec::new(), DVec3::ZERO, 0.0);
-        for (k, cell) in cells.into_iter().enumerate() {
+        for (k, (cell, far)) in cells.into_iter().zip(fars).enumerate() {
             let speed = v_esc * (SPEED_MIN - SPEED_TAIL * (1.0 - rng.next()).ln());
             let spin = omega.dot(rot * DVec3::Z) + SPIN_RAND * (2.0 * rng.next() - 1.0);
             let Some(cell) = cell else { continue };
@@ -173,9 +227,9 @@ impl World {
             let f = Fragment {
                 name: format!("{name} fragment {}", made + pieces.len() + 1),
                 from: body as u16,
-                size: (self.bodies[0].radius / r_eq).clamp(1.0, 1e4),
+                size: (self.home_r / r_eq).clamp(1.0, 1e4),
                 orbit: ((c.length() / r).max(1e-3), 0.0),
-                cut: Some(Cut { cell, t: DAffine3::from_translation(-c), born: t }),
+                cut: Some(Cut { cell, t: DAffine3::from_translation(-c), born: t, far: far.unwrap_or(R_MIN) }),
             };
             momentum += vel * m;
             resolved += m;
@@ -187,10 +241,13 @@ impl World {
         let m_lost = unresolved - returned;
         let v_lost = rot * axis * (v_esc * (1.0 + SPEED_TAIL)) + omega.cross(rot * axis * z_cap);
         // every velocity shifted by one so the momentum (the impactor's, in the body's frame before) is kept
-        let p_imp = rot * dir.normalize() * (s.speed * m_imp);
+        let p_imp = rot * dir.normalize() * (self.speed * m_imp);
         let dv = (p_imp - momentum - v_lost * m_lost) / m_tot;
-        Some(Shatter { body: body as u16, t, cap, mass: m_lr + returned, dv, pieces, returned, lost: (m_lost, v_lost + dv) })
+        Shatter { body: body as u16, t, cap, mass: m_lr + returned, dv, pieces, returned, lost: (m_lost, v_lost + dv) }
     }
+}
+
+impl World {
 
     /// Applies break `s` (`plan_break`'s, here or from the server): the cap out of the body, its mass and recoil, its
     /// pieces added as fragments in order (built on every core) with their free states. The bodies added.
@@ -216,10 +273,12 @@ impl World {
         Ok(first..self.bodies.len())
     }
 
-    /// The piece of break `s` (its bodies from `first`) a point of its body's frame `pos` (shared coordinates) lies in.
+    /// The piece of break `s` (its bodies from `first`) one at `pos` of its body's frame (shared coordinates) stands
+    /// on: in its cell and within its reach (`Cut::far`, and 4 m: its ground). An outer cell is open outwards, so one
+    /// high over the body is in a cell but on no piece (the review: a spectator 20 km up was handed to one).
     pub fn piece_at(&self, s: &Shatter, first: usize, pos: DVec3) -> Option<usize> {
         let q = pos - self.bodies[s.body as usize].centre;
-        s.pieces.iter().position(|(f, _)| f.cut.as_ref().is_some_and(|c| c.cell.inside(q))).map(|k| first + k)
+        s.pieces.iter().position(|(f, _)| f.cut.as_ref().is_some_and(|c| c.t.transform_point3(q).length() <= c.far + 4.0 && c.cell.inside(q))).map(|k| first + k)
     }
 
     /// One standing at `pos` with `vel` (its frame's) handed to frame `g` where it is (`reframe`'s handover), its

@@ -141,10 +141,16 @@ fn parent_and_fragment_share_the_cell_point_for_point() {
     // and its chunks are those blocks, cell for cell
     let d = t.transform_vector3(DVec3::Y);
     let (f, i, j) = frag.locate(d);
-    let z = frag.layer_of(frag.height(d) - 3.0) as i32;
-    let key = Key { body: 0, face: f as u8, level: 0, pos: IVec3::new(i as i32 / CS, j as i32 / CS, z / CS) };
+    // (the chunk the ground crosses: the one 3 m under it, or over it where that one is all rock)
+    let (key, cells) = [-3.0, 3.0]
+        .iter()
+        .find_map(|dh| {
+            let z = frag.layer_of(frag.height(d) + dh) as i32;
+            let key = Key { body: 0, face: f as u8, level: 0, pos: IVec3::new(i as i32 / CS, j as i32 / CS, z / CS) };
+            if let Gen::Cells(cells) = generate_raw(&frag, key, &[]) { Some((key, cells)) } else { None }
+        })
+        .expect("the fragment's top chunks are all one");
     let c0 = key.pos * CS - 1;
-    let Gen::Cells(cells) = generate_raw(&frag, key, &[]) else { panic!("the fragment's top chunk is all one") };
     let mut seen = 0;
     for (x, y, zz) in (1..P - 1).flat_map(|x| (1..P - 1).flat_map(move |y| (1..P - 1).map(move |z| (x, y, z)))) {
         let c = c0 + IVec3::new(x as i32, y as i32, zz as i32);

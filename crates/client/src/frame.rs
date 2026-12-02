@@ -681,7 +681,15 @@ impl App {
                 // a body broken (ADR 0340 4b; `fits` checked it): applied as the server did, its pieces streamed and
                 // on the map, every chunk the cap reaches meshed again
                 Recv::Msg(ToClient::Shatter(s)) => {
+                    // one standing on a piece rides it, as the server hands it over (`Server::apply_break`)
+                    let first = self.world.bodies.len();
+                    let on = (self.world.frame_at(self.me.pos) == s.body as usize).then(|| self.world.piece_at(&s, first, self.me.pos)).flatten();
                     let added = self.world.shatter(&s).unwrap_or_else(|e| panic!("the server's break: {e}"));
+                    if let Some(k) = on {
+                        let turn = self.world.ride(&mut self.me.pos, &mut self.me.vel, k);
+                        (self.me.fwd, self.me.up) = (turn * self.me.fwd, turn * self.me.up);
+                        self.prev = self.me.pos;
+                    }
                     for b in added {
                         self.streamer.add_body(&self.world, b);
                         self.globe.grow(&self.world.rows[b]);

@@ -447,31 +447,41 @@ fn the_destroyer_breaks_terra_and_one_on_a_piece_rides_it() {
     s.tick();
     c.send(ToServer::Hello { name: "a".into() });
     s.tick();
-    let r = s.world.bodies[0].radius;
-    let d = s.world.bodies[0].spawn;
-    let (hit, _) = engine::edit::aim(&s.world, s.world.bodies[0].centre + d * (r + 300.0), -d, 600.0).expect("ground");
-    let up = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
-    let st = engine::impact::destroyer(r);
-    let m = engine::impact::Meteoroid { p: s.world.block_centre(hit) + up * 5.0, v: -up * st.speed, size: st.size };
-    // the plan the strike will make, to stand the player in one of its pieces
+    let (hit, m) = destroyer_at_spawn(&s);
+    // the cells the strike will cut, to stand the player in one of its pieces
     let (strike, dir) = m.strike(&s.world, hit);
     let site = s.world.block_centre(hit) - s.world.bodies[0].centre;
     let plan = s.world.plan_break(0, site, &strike, dir, s.break_seed(), engine::world::PER_BREAK).expect("it breaks");
     let q = plan.pieces[0].0.cut.as_ref().unwrap().t.inverse().translation;
-    s.clients[0].phys.pos = s.world.bodies[0].centre + q;
-    s.clients[0].phys.vel = DVec3::ZERO;
     let (n0, m0) = (s.world.bodies.len(), s.world.mass(0));
     drain(&c);
-    let t0 = std::time::Instant::now();
     let mut changed = Vec::new();
+    let t0 = std::time::Instant::now();
     s.meteor_contact(hit, hit, m, None, None, &mut changed);
-    eprintln!("the break of {} pieces: {:.0} ms", plan.pieces.len(), t0.elapsed().as_secs_f64() * 1000.0);
+    eprintln!("the strike's tick part: {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0);
+    assert_eq!(s.world.bodies.len(), n0, "the break planned on a worker, not in the tick");
+    let at = s.breaking.as_ref().expect("a break on its way").tick;
+    while s.tick < at {
+        s.tick();
+    }
+    // one standing in a piece's cell as it breaks
+    s.clients[0].phys.pos = s.world.bodies[0].centre + q;
+    s.clients[0].phys.vel = DVec3::ZERO;
+    let t0 = std::time::Instant::now();
+    s.tick();
+    let tick_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    eprintln!("the break of {} pieces: its tick {tick_ms:.0} ms, the applying {:.1} ms", plan.pieces.len(), s.last_break_ms);
+    // (a debug build: the play build's applying is a few ms)
+    assert!(s.last_break_ms < 250.0, "the applying took {:.0} ms", s.last_break_ms);
+    assert!(s.breaking.is_none());
     assert_eq!(s.world.bodies.len(), n0 + plan.pieces.len(), "every piece a body");
-    assert!(s.world.mass(0) == plan.mass && plan.mass < m0, "Terra lost the mass that flew off");
+    assert!(s.world.mass(0) < m0, "Terra lost the mass that flew off");
     assert_eq!(s.world.bodies[0].removed().len(), 1);
     assert_eq!(s.world.frame_at(s.clients[0].phys.pos), n0, "the player rides its piece");
     let told = drain(&c);
-    assert!(told.iter().any(|m| matches!(m, ToClient::Shatter(p) if p == &plan)), "every client told");
+    let sent = told.iter().find_map(|m| if let ToClient::Shatter(p) = m { Some(p.clone()) } else { None }).expect("every client told");
+    assert_eq!(sent.pieces.iter().map(|p| p.0.cut.as_ref().map(|c| c.cell.clone())).collect::<Vec<_>>(), plan.pieces.iter().map(|p| p.0.cut.as_ref().map(|c| c.cell.clone())).collect::<Vec<_>>(), "the cells foreseen");
+    assert_eq!(sent.t, s.world.time, "planned for the tick it lands on");
     // the piece flies and the player with it
     for _ in 0..20 {
         s.tick();
@@ -488,4 +498,68 @@ fn the_destroyer_breaks_terra_and_one_on_a_piece_rides_it() {
     tx.send(sv).unwrap();
     s.tick();
     assert!(drain(&late).iter().any(|m| matches!(m, ToClient::Removed(v) if v.len() == 1)));
+}
+
+/// The destroyer aimed at the spawn of `s`'s home: the block it strikes and the meteoroid.
+fn destroyer_at_spawn(s: &Server) -> (Block, engine::impact::Meteoroid) {
+    let r = s.world.bodies[0].radius;
+    let d = s.world.bodies[0].spawn;
+    let (hit, _) = engine::edit::aim(&s.world, s.world.bodies[0].centre + d * (r + 300.0), -d, 600.0).expect("ground");
+    let up = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
+    let st = engine::impact::destroyer(r);
+    (hit, engine::impact::Meteoroid { p: s.world.block_centre(hit) + up * 5.0, v: -up * st.speed, size: st.size })
+}
+
+/// A break lands at its tick however long its worker takes (ADR 0362): two runs of the same strike, one whose tick
+/// waits for the worker and one whose worker was long done, give the same bodies, as a replay must.
+#[test]
+fn a_break_is_the_same_whenever_its_worker_finishes() {
+    let run = |wait_first: bool| {
+        let mut s = Server::new(768, 32, 1, channel().1);
+        s.tick();
+        let (hit, m) = destroyer_at_spawn(&s);
+        s.meteor_contact(hit, hit, m, None, None, &mut Vec::new());
+        let at = s.breaking.as_ref().unwrap().tick;
+        if wait_first {
+            while !s.breaking.as_ref().unwrap().worker.is_finished() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
+        // (the other run's first tick after the strike may find the worker busy: it does not wait before `at`)
+        while s.tick <= at + 5 {
+            s.tick();
+        }
+        (s.world.fragments.clone(), s.world.free_states(), s.world.mass(0), s.world.bodies.len())
+    };
+    let (a, b) = (run(true), run(false));
+    assert!(a.0.len() > 1);
+    assert_eq!(a, b);
+}
+
+/// The animals in a break's cap go with it (ADR 0362): left, they fell through the hole and their sweeps grew each
+/// tick until one tick took 117 s (the film of 2026-12-02).
+#[test]
+fn a_breaks_cap_takes_its_animals() {
+    let (tx, rx) = channel();
+    let mut s = Server::new(768, 32, 1, rx);
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    c.send(ToServer::Hello { name: "a".into() });
+    for _ in 0..3 {
+        s.tick();
+    }
+    let (hit, m) = destroyer_at_spawn(&s);
+    s.meteor_contact(hit, hit, m, None, None, &mut Vec::new());
+    let at = s.breaking.as_ref().unwrap().tick;
+    while s.tick < at {
+        s.tick();
+        drain(&c);
+    }
+    let n = s.herds.all().count();
+    s.tick();
+    let cap = s.world.bodies[0].removed()[0].clone();
+    let centre = s.world.bodies[0].centre;
+    assert!(n > s.herds.all().count(), "herds round the spawn, in the cap");
+    assert_eq!(s.herds.all().filter(|a| cap.inside(a.p.pos - centre)).count(), 0, "none left in the cap");
 }

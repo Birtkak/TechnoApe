@@ -37,7 +37,7 @@ impl World {
         }
     }
     /// Whether body i was added at runtime (the fragments are the last bodies).
-    pub(super) fn is_fragment(&self, i: usize) -> bool {
+    pub fn is_fragment(&self, i: usize) -> bool {
         i + self.fragments.len() >= self.bodies.len()
     }
     /// G times the masses of body i and the body `around` its state is relative to: its two-body orbit's.

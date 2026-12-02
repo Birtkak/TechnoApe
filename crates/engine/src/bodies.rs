@@ -314,6 +314,8 @@ pub struct Cut {
     pub cell: crate::world::Cell,
     pub t: glam::DAffine3,
     pub born: f64,
+    /// Its reach from its middle, m: its body's radius (`Body::of_cell`), made with the plan.
+    pub far: f64,
 }
 
 impl Fragment {
@@ -331,7 +333,7 @@ impl Fragment {
                 Err(format!("fragment '{}': size {} is 1 to 10,000 and orbit {:?} over 0, at most 1,000 radii and 1e10 m", self.name, self.size, self.orbit))
             }
             // (a cut's cell within reach and its transform a finite turn and move: `net::fits`, a save's)
-            _ if self.cut.as_ref().is_some_and(|c| !(c.cell.valid() && c.t.is_finite() && c.t.translation.length() < 1e9 && c.born.abs() < 1e12 && (c.t.matrix3.determinant() - 1.0).abs() < 1e-6)) => {
+            _ if self.cut.as_ref().is_some_and(|c| !(c.cell.valid() && c.t.is_finite() && c.t.translation.length() < 1e9 && c.born.abs() < 1e12 && c.far >= 1.0 && c.far <= 1e5 && (c.t.matrix3.determinant() - 1.0).abs() < 1e-6)) => {
                 Err(format!("fragment '{}': its cut is out of reach", self.name))
             }
             _ => Ok(()),
