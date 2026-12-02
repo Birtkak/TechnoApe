@@ -191,15 +191,33 @@ impl World {
     /// run along +x, a gas body's ten times as far, so the two never meet). Every per-body list grows with it.
     /// Err when the world is full (`bodies::MAX`) or `f` is not a fragment of a rocky body here (`Fragment::check`).
     pub fn add_fragment(&mut self, f: crate::bodies::Fragment) -> Result<usize, String> {
+        self.push_fragment(f, None)
+    }
+    /// `add_fragment`, a piece's body built already (`shatter` builds them on every core).
+    pub(super) fn push_fragment(&mut self, f: crate::bodies::Fragment, built: Option<Body>) -> Result<usize, String> {
         f.check(&self.rows)?;
         let i = self.bodies.len();
-        self.rows.push(Row::fragment(&self.rows, &f));
-        let n = crate::bodies::sizes(&self.rows, self.bodies[0].n, self.bodies[self.moon].n)[i];
-        let (b, _) = make_body(&self.rows, i, n, Source::Now(None), -MOON_AT * i as f64, &self.bodies, &self.sky, self.seed, self.bodies[0].warp, self.bodies[0].gen);
+        let b = match (&f.cut, built) {
+            (Some(_), Some(b)) => {
+                self.rows.push(Row::fragment(&self.rows, &f));
+                Arc::new(b)
+            }
+            (Some(c), None) => {
+                let b = Arc::new(self.cut_body(i, &f, c));
+                self.rows.push(Row::fragment(&self.rows, &f));
+                b
+            }
+            (None, _) => {
+                self.rows.push(Row::fragment(&self.rows, &f));
+                let n = crate::bodies::sizes(&self.rows, self.bodies[0].n, self.bodies[self.moon].n)[i];
+                make_body(&self.rows, i, n, Source::Now(None), -MOON_AT * i as f64, &self.bodies, &self.sky, self.seed, self.bodies[0].warp, self.bodies[0].gen).0
+            }
+        };
         // one a player on it would stand outside of its own frame in is refused: its Hill sphere short of its parent's
         // ground (ADR 0358, `room_of`) holds its radius (`reframe` would hand them to its parent)
+        // (a piece of a break starts where it was, in its parent: `soi_of` holds its own ground)
         let soi = self.room_of(&b, i);
-        if b.radius > soi {
+        if f.cut.is_none() && b.radius > soi {
             self.rows.pop();
             return Err(format!("fragment '{}': {:.0} m across does not fit in its sphere of influence ({:.0} m): make it smaller or farther out", f.name, 2.0 * b.radius, soi));
         }
@@ -211,10 +229,29 @@ impl World {
         if let Some(left) = self.ore_left.as_mut() {
             left.extend(crate::ore::count(&self.bodies[i]).into_iter().map(|h| h.blocks as i64));
         }
+        // (a piece of a break is given its motion by the break, `shatter`, or by the save or the server)
+        let cut = f.cut.is_some();
         self.fragments.push(f);
         self.free.push(None);
-        self.start_free(i);
+        if !cut {
+            self.start_free(i);
+        }
         Ok(i)
+    }
+    /// Fragment `f`'s body as body i when it is a piece of a break (`Body::from_cell` of its parent): its grid on -x
+    /// as any fragment's, its row's name and the parent's ground, its interior of its row's make-up at its own size
+    /// (its mass is its free state's), a moon of the parent at the distance it was cut from.
+    pub(super) fn cut_body(&self, i: usize, f: &crate::bodies::Fragment, c: &crate::bodies::Cut) -> Body {
+        let parent = self.bodies[f.from as usize].clone();
+        let mut b = Body::from_cell(parent.clone(), c.cell.clone(), c.t);
+        let row = Row::fragment(&self.rows, f);
+        (b.centre, b.name, b.air, b.ground, b.warp, b.gen) = (-MOON_AT * i as f64, row.name.clone(), false, parent.ground, parent.warp, parent.gen);
+        b.parent = f.from as usize;
+        b.orbit = c.t.inverse().translation.length().max(1.0);
+        b.interior = Interior::new(row.makeup_at(b.gen), b.radius, 0.0, Some(&self.bodies[0].interior));
+        b.period = std::f64::consts::TAU * (b.orbit.powi(3) / (self.big_g() * (parent.interior.mass + b.interior.mass))).sqrt();
+        b.year = self.bodies[0].period;
+        b
     }
     /// Whether body `i`'s ground is in: every body but one loaded on approach that is not (step 6b).
     pub fn loaded(&self, i: usize) -> bool {
@@ -480,6 +517,11 @@ impl World {
         let inside = |i: usize, k: f64| (x - self.pose(i, t).centre).length() < self.soi(i) * k;
         // the innermost sphere that holds it: a moon's comes after its parent's in the rows (a moon of the giant lies
         // in the giant's), and the frame it is in keeps it to its whole sphere, another takes it inside 0.97 of its
+        // (a piece keeps whoever is within its sphere: a break's pieces overlap as spheres where they were cut, and the
+        // one ridden is not handed to its neighbour; ADR 0340 4b)
+        if f != INERTIAL && self.is_fragment(f) && inside(f, 1.0) {
+            return None;
+        }
         let g = (0..self.bodies.len()).rev().find(|&i| inside(i, if i == f { 1.0 } else { 0.97 })).unwrap_or(INERTIAL);
         if g == f {
             return None;

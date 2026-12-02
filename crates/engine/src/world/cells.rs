@@ -5,7 +5,7 @@ use super::*;
 use glam::DAffine3;
 
 /// A half-space of a cell: the points q (from the body's centre, in its frame) with n.q <= d, n a unit normal.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Plane {
     pub n: DVec3,
     pub d: f64,
@@ -14,12 +14,15 @@ pub struct Plane {
 /// A convex cell of a body that breaks: the points behind every plane. Its faces are roughened by one warp of the
 /// point before the planes are asked (`noise_amp` m at most a way, on a 6 m lattice from `noise_seed`): the cells of
 /// one break share a seed, so they still divide space exactly, and the warp is felt only within `noise_amp` of a face.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Cell {
     pub planes: Vec<Plane>,
     pub noise_seed: u64,
     pub noise_amp: f64,
 }
+
+/// The most planes a cell may have (a break's Voronoi cells have their neighbours' and the cap's).
+pub const MAX_PLANES: usize = 128;
 
 /// The warp's lattice, m.
 const WARP_M: f64 = 6.0;
@@ -29,6 +32,13 @@ impl Cell {
     pub fn new(planes: impl IntoIterator<Item = Plane>, noise_seed: u64, noise_amp: f64) -> Cell {
         let planes = planes.into_iter().map(|p| Plane { n: p.n / p.n.length(), d: p.d / p.n.length() }).collect();
         Cell { planes, noise_seed, noise_amp }
+    }
+    /// Whether a cell from the wire or a save is one to ask: 1 to `MAX_PLANES` planes of unit normals and finite
+    /// offsets within 1e9 m, a warp of 0 to 64 m.
+    pub fn valid(&self) -> bool {
+        (1..=MAX_PLANES).contains(&self.planes.len())
+            && self.planes.iter().all(|p| p.n.is_finite() && (p.n.length() - 1.0).abs() < 1e-6 && p.d.is_finite() && p.d.abs() < 1e9)
+            && (0.0..=64.0).contains(&self.noise_amp)
     }
     /// The cap of a body of `radius` beyond the plane perpendicular to `dir` at `radius - depth` from its centre.
     pub fn cap(dir: DVec3, radius: f64, depth: f64) -> Cell {
@@ -221,6 +231,12 @@ impl Body {
         let far = lattice(4096).map(|d| Body::piece_height(&probe, d)).fold(0.0, f64::max) + 8.0;
         let n = ((far / Body::radius_of(CS)).ceil() as i32).max(1) * CS;
         Body::new(DVec3::ZERO, n, cell.noise_seed as i32).with_cell(parent, cell, t)
+    }
+    /// Whether chunk k of a fragment lies wholly outside its cell, so holds none of its land (false for any other body).
+    pub fn piece_misses(&self, k: crate::world::Key) -> bool {
+        let Some(pc) = &self.piece else { return false };
+        let b = self.bounds(k);
+        pc.cell.margin(pc.inv.transform_point3(b.c - self.centre)) > b.rad + pc.cell.reach()
     }
     /// The transform from its parent's frame to its own (a fragment), None for any other body.
     pub fn piece_transform(&self) -> Option<DAffine3> {

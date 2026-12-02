@@ -184,12 +184,15 @@ impl Server {
     /// edits are (`impact::scar_heat`). shortcut: builds and stored water in its bowl stay where they were, over the
     /// lowered ground; its water boiled is counted, the sea's rule fills the bowl again.
     pub(super) fn meteor_scar(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, diameter: f64, block: Option<u16>) {
+        // a strike past the body's binding energy breaks it (ADR 0340 4b)
+        if self.meteor_break(hit, dir, s) {
+            return;
+        }
         let t0 = Instant::now();
         let body = hit.body as usize;
         let mid = self.world.block_centre(hit);
         let up = (mid - self.world.bodies[body].centre).normalize();
-        // shortcut: its blanket kept within a quarter of the way round the body (a larger one flattened all of it); a
-        // strike past the body's binding energy breaks it, stage 4b
+        // shortcut: its blanket kept within a quarter of the way round the body (a larger one flattened all of it)
         let diameter = diameter.min(self.world.bodies[body].radius * std::f64::consts::FRAC_PI_2 / 1.5);
         let radius = diameter / 2.0;
         let reach = radius * engine::impact::LETHAL;
@@ -268,6 +271,59 @@ impl Server {
                 t0.elapsed().as_secs_f64() * 1000.0
             ));
         }
+    }
+
+    /// The seed of a break on this tick: from the world's seed and the tick, so a replay breaks alike.
+    pub(super) fn break_seed(&self) -> u64 {
+        (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ self.tick ^ 0xB12E
+    }
+
+    /// A strike past the body's catastrophic threshold (Leinhardt and Stewart, `World::plan_break`) breaks it in this
+    /// tick (ADR 0340 4b): the cap at the impact site taken out, the body lighter and recoiling, its pieces added as
+    /// fragments flying off, everyone standing in a piece's cell handed to that piece's frame to ride it, every client
+    /// told. False where it does not break it. shortcut: the break's heat, dust and gas are not reckoned, creatures,
+    /// rigid bodies, piles and edits in the cap stay where they were, the unresolved bound mass is not drawn (a debris
+    /// ring); upgrade when the break should glow, darken the sky and leave a ring.
+    fn meteor_break(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike) -> bool {
+        let t0 = Instant::now();
+        let body = hit.body as usize;
+        let site = self.world.block_centre(hit) - self.world.bodies[body].centre;
+        let Some(plan) = self.world.plan_break(body, site, s, dir, self.break_seed(), engine::world::PER_BREAK) else { return false };
+        let planned = t0.elapsed().as_secs_f64();
+        let m_imp = engine::impact::impactor_kg(s);
+        let (m_tot, r) = (self.world.mass(body) + m_imp, self.world.bodies[body].radius);
+        let d = engine::impact::disruption(m_tot - m_imp, r, m_imp, s.speed, self.world.big_g());
+        let first = self.world.bodies.len();
+        let riders: Vec<(usize, usize)> = self.clients.iter().enumerate().filter(|(_, c)| self.world.frame_at(c.phys.pos) == body).filter_map(|(i, c)| self.world.piece_at(&plan, first, c.phys.pos).map(|k| (i, k))).collect();
+        if let Err(e) = self.world.shatter(&plan) {
+            // (the plan is made for this world: a piece it cannot add is a bug, said rather than a server down)
+            self.say(format!("the break failed: {e}"));
+            return true;
+        }
+        for (i, k) in riders {
+            let c = &mut self.clients[i];
+            let turn = self.world.ride(&mut c.phys.pos, &mut c.phys.vel, k);
+            (c.phys.fwd, c.phys.up) = (turn * c.phys.fwd, turn * c.phys.up);
+            c.player.pos = c.phys.pos.to_array();
+        }
+        for c in &mut self.clients {
+            c.link.send(ToClient::Shatter(plan.clone()));
+        }
+        self.events.push(Event::Impact { at: hit, radius: r as f32, joules: engine::impact::energy(s) as f32 });
+        self.say(format!(
+            "{} broke: Q_R {:.2} of its Q_RD*, {:.0}% of the mass in it, {} pieces of {:.0} m or more ({:.0}% of the mass), {:.0}% fell back as dust, {:.0}% gone ({:.0} ms, {:.0} ms planning)",
+            self.world.rows[body].name,
+            d.q_r / d.q_rd,
+            100.0 * d.lr,
+            plan.pieces.len(),
+            engine::world::R_MIN,
+            100.0 * plan.pieces.iter().map(|p| p.1.m).sum::<f64>() / m_tot,
+            100.0 * plan.returned / m_tot,
+            100.0 * plan.lost.0 / m_tot,
+            t0.elapsed().as_secs_f64() * 1000.0,
+            planned * 1000.0
+        ));
+        true
     }
 
     /// Ejecta faster than the solver holds (`flying`) fly a tick by gravity alone, swept for what they meet as a
@@ -792,6 +848,9 @@ impl Server {
                     let b = &self.world.bodies[0];
                     let at = b.stand_point(d);
                     let at = if phys::blocked(&self.world, at) { phys::open_ground(&self.world, at).unwrap_or(at) } else { at };
+                    // (`/goto x,y,z h`: h metres over that ground, to watch a whole body from space; ADR 0340 4b)
+                    let over = w.get(2).and_then(|h| h.parse::<f64>().ok()).filter(|h| (0.0..=1e6).contains(h)).unwrap_or(0.0);
+                    let at = at + d * over;
                     self.put(i, at, d.any_orthonormal_vector());
                     return format!("gone to {:.3},{:.3},{:.3} on {}", d.x, d.y, d.z, self.world.bodies[0].name);
                 }
@@ -984,7 +1043,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 }
                 let parent = self.world.bodies[from].name.clone();
                 let k = 1 + self.world.fragments.iter().filter(|f| f.from as usize == from).count();
-                let f = engine::bodies::Fragment { name: format!("{parent} fragment {k}"), from: from as u16, size, orbit: (3.0, 0.0) };
+                let f = engine::bodies::Fragment { name: format!("{parent} fragment {k}"), from: from as u16, size, orbit: (3.0, 0.0), cut: None };
                 match self.world.add_fragment(f.clone()) {
                     Ok(b) => {
                         for c in &self.clients {

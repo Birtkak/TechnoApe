@@ -254,10 +254,10 @@ its depth for a kept share of the volume (the cap's pi h^2 (3R - h) / 3).
   under an eighth of its radius is not stored; a ray's search can step over a ridge narrower than its step; a warped face
   that a column crosses more than once may keep a sliver; a river bed by a face reads the water after the break; "uncut"
   is the parent without any of its removed cells (a body broken twice gives a second fragment the first one's rock too).
-- Left for 4b: the strike making the cells and calling `remove` and `from_cell`; `Fragment`, saves and the wire
-  carrying a break as its cells and transforms (a few hundred bytes, nothing regenerated); a fragment's edits through
+- Done by 0362: the strike making the cells and calling `remove` and `from_cell`; `Fragment`, saves and the wire.
+  Still left: a fragment's edits through
   its parent's store (`World::block` on a fragment reading the parent's block at T^-1 p); collision against the cell
-  rather than a sphere.
+  rather than a sphere (0362 gives a hole's floor only).
 
 ### The drawing limits past 256 bodies lifted [0359, 2026-12-02]
 The developer: "fix shortcuts". A shattered planet's fragments (0357) make worlds of dozens to hundreds of bodies;

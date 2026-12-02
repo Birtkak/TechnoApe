@@ -348,6 +348,20 @@ impl Bot {
                         w.add_fragment(f).unwrap_or_else(|e| panic!("the server's {e}"));
                     }
                 }
+                // a body broken and the cells broken bodies lost (ADR 0340 4b; `fits` checked them): the bot stands on
+                // the pieces as the client does
+                Recv::Msg(ToClient::Shatter(s)) => {
+                    if let Some(w) = self.world.as_mut() {
+                        w.shatter(&s).unwrap_or_else(|e| panic!("the server's break: {e}"));
+                    }
+                }
+                Recv::Msg(ToClient::Removed(v)) => {
+                    if let Some(w) = self.world.as_mut() {
+                        for (b, c) in v {
+                            w.remove_cell(b as usize, c);
+                        }
+                    }
+                }
                 // the fragments' free states (ADR 0358; `fits` checked them): the bot's world moves them as the client's
                 // does, since it stands and walks on them
                 Recv::Msg(ToClient::Free(v)) => {

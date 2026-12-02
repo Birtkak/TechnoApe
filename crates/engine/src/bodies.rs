@@ -302,6 +302,18 @@ pub struct Fragment {
     pub from: u16,
     pub size: f64,
     pub orbit: (f64, f64),
+    /// A piece of a break (ADR 0340 4b): its parent's ground inside `cell`, carried by `t` (`Body::from_cell`); None:
+    /// a body of the seed's noise (`/fragment`).
+    pub cut: Option<Cut>,
+}
+
+/// A fragment's piece of its parent: the cell (the parent's frame, from its centre), the transform from the parent's
+/// frame to its own, and the world time of the break that made it (`World::shatter`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Cut {
+    pub cell: crate::world::Cell,
+    pub t: glam::DAffine3,
+    pub born: f64,
 }
 
 impl Fragment {
@@ -317,6 +329,10 @@ impl Fragment {
             _ if rows.len() >= MAX => Err(format!("fragment '{}': a world holds at most {MAX} bodies", self.name)),
             _ if !((1.0..=1e4).contains(&self.size) && k > 0.0 && k <= 1e3 && (0.0..=1e10).contains(&min)) => {
                 Err(format!("fragment '{}': size {} is 1 to 10,000 and orbit {:?} over 0, at most 1,000 radii and 1e10 m", self.name, self.size, self.orbit))
+            }
+            // (a cut's cell within reach and its transform a finite turn and move: `net::fits`, a save's)
+            _ if self.cut.as_ref().is_some_and(|c| !(c.cell.valid() && c.t.is_finite() && c.t.translation.length() < 1e9 && c.born.abs() < 1e12 && (c.t.matrix3.determinant() - 1.0).abs() < 1e-6)) => {
+                Err(format!("fragment '{}': its cut is out of reach", self.name))
             }
             _ => Ok(()),
         }
@@ -937,7 +953,7 @@ mix = { xe = 1.0 }
         let mut w = crate::world::World::of(&rows, rows.iter().map(|r| (r.n, None)).collect(), 1, 0.0, crate::world::GENERATION);
         assert_eq!(w.bodies.len(), MAX);
         // a fragment past the limit is refused (ADR 0357)
-        let e = w.add_fragment(Fragment { name: "B fragment 1".into(), from: 1, size: 8.0, orbit: (3.0, 0.0) }).unwrap_err();
+        let e = w.add_fragment(Fragment { name: "B fragment 1".into(), from: 1, size: 8.0, orbit: (3.0, 0.0), cut: None }).unwrap_err();
         assert!(e.contains("at most 1024") && w.bodies.len() == MAX, "{e}");
         // each body's grid is its own frame, and the last one's gravity is its own
         for i in 0..MAX {

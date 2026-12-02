@@ -43,17 +43,34 @@ use std::path::Path;
 /// 23 keeps the bodies added at runtime (ADR 0357: `fragments`, after `bodies`, which lists theirs last too); a 22 lies
 /// on disk as a `Save<(), ()>` and reads with none. 24 keeps the fragments' free states (ADR 0358: `free`, after
 /// `fragments`); a 23 lies on disk as a `Save<_, ()>` and reads with none, its fragments started on their circles at
-/// its time (`Server::from_save`).
-pub const VERSION: u32 = 24;
+/// its time (`Server::from_save`). 25 keeps the cells broken bodies lost (ADR 0340 4b: `cells`, after `free`) and a
+/// fragment's cut (`Fragment::cut`); a 24 or 23 lies on disk with `Fragment24`s and reads with none.
+pub const VERSION: u32 = 25;
+/// A fragment as saves of 23 and 24 keep it (ADR 0357): before its cut.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Fragment24 {
+    pub name: String,
+    pub from: u16,
+    pub size: f64,
+    pub orbit: (f64, f64),
+}
+
+impl From<Fragment24> for engine::bodies::Fragment {
+    fn from(f: Fragment24) -> Self {
+        engine::bodies::Fragment { name: f.name, from: f.from, size: f.size, orbit: f.orbit, cut: None }
+    }
+}
+
 /// Set in the saved bodies' id counter when their loose stacks follow them (ADR 0341).
 const LOOSE_BIT: u32 = 1 << 31;
 /// `next`'s bit that says the scars follow the bodies (ADR 0351).
 const SCARS_BIT: u32 = 1 << 30;
 
-/// A save of this version (24): `Save21`'s fields, every body in a list, the fragments and their free states;
-/// `Save<_, ()>` is a 23, `Save<(), ()>` a 22 (`()` is no bytes).
+/// A save of this version (25): `Save21`'s fields, every body in a list, the fragments, their free states and the
+/// cells taken out of broken bodies; `Save<Vec<Fragment24>, _, ()>` is a 24, `Save<Vec<Fragment24>, (), ()>` a 23,
+/// `Save<(), (), ()>` a 22 (`()` is no bytes).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Save<F = Vec<engine::bodies::Fragment>, R = Vec<(u16, engine::bodies::Free)>> {
+pub struct Save<F = Vec<engine::bodies::Fragment>, R = Vec<(u16, engine::bodies::Free)>, C = Vec<(u16, engine::world::Cell)>> {
     pub version: u32,
     pub seed: i32,
     /// Every body's columns per face edge and the hash of the baked map it stands on (None: the seed's noise
@@ -63,6 +80,8 @@ pub struct Save<F = Vec<engine::bodies::Fragment>, R = Vec<(u16, engine::bodies:
     pub fragments: F,
     /// Each fragment's free state (ADR 0358), by body.
     pub free: R,
+    /// The cells taken out of bodies that broke (ADR 0340 4b), by body, in the order they went.
+    pub cells: C,
     pub blocks: Vec<(u16, String)>,
     pub edits: Vec<(Block, u16)>,
     pub players: Vec<Saved>,
@@ -149,7 +168,7 @@ impl From<Save21> for Save {
     /// Terra and Luna, as a 21 or older names them.
     fn from(s: Save21) -> Save {
         let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen } = s;
-        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], fragments: Vec::new(), free: Vec::new(), blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new(), rigid: Default::default(), land: None, scars: Vec::new() }
+        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], fragments: Vec::new(), free: Vec::new(), cells: Vec::new(), blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new(), rigid: Default::default(), land: None, scars: Vec::new() }
     }
 }
 
@@ -418,15 +437,16 @@ impl Save21 {
     }
 }
 
-impl<F, R> Save<F, R> {
-    /// This save with `fragments` and `free` in place of its own (a 22's none, a 23's no free states).
-    fn with<G, S>(self, fragments: G, free: S) -> Save<G, S> {
-        let Save { version, seed, bodies, fragments: _, free: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars } = self;
-        Save { version, seed, bodies, fragments, free, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars }
+impl<F, R, C> Save<F, R, C> {
+    /// This save with `fragments`, `free` and `cells` in place of its own (a 22's none, a 23's no free states, a 24's
+    /// no cells).
+    fn with<G, S, D>(self, fragments: G, free: S, cells: D) -> Save<G, S, D> {
+        let Save { version, seed, bodies, fragments: _, free: _, cells: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars } = self;
+        Save { version, seed, bodies, fragments, free, cells, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars }
     }
 }
 
-impl<F: Serialize, R: Serialize> Save<F, R> {
+impl<F: Serialize, R: Serialize, C: Serialize> Save<F, R, C> {
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut b = postcard::to_allocvec(self).expect("a save serialises");
         let land = self.land.is_some();
@@ -503,11 +523,15 @@ impl Save {
         let now = postcard::take_from_bytes::<Save>(b)
             .ok()
             .filter(|s| s.0.version == VERSION)
-            .or_else(|| postcard::take_from_bytes::<Save<Vec<engine::bodies::Fragment>, ()>>(b).ok().filter(|s| s.0.version == 23).map(|(s, rest)| {
-                let f = s.fragments.clone();
-                (s.with(f, Vec::new()), rest)
+            .or_else(|| postcard::take_from_bytes::<Save<Vec<Fragment24>, Vec<(u16, engine::bodies::Free)>, ()>>(b).ok().filter(|s| s.0.version == 24).map(|(s, rest)| {
+                let (f, r) = (s.fragments.iter().cloned().map(Into::into).collect(), s.free.clone());
+                (s.with(f, r, Vec::new()), rest)
             }))
-            .or_else(|| postcard::take_from_bytes::<Save<(), ()>>(b).ok().filter(|s| s.0.version == 22).map(|(s, rest)| (s.with(Vec::new(), Vec::new()), rest)));
+            .or_else(|| postcard::take_from_bytes::<Save<Vec<Fragment24>, (), ()>>(b).ok().filter(|s| s.0.version == 23).map(|(s, rest)| {
+                let f = s.fragments.iter().cloned().map(Into::into).collect();
+                (s.with(f, Vec::new(), Vec::new()), rest)
+            }))
+            .or_else(|| postcard::take_from_bytes::<Save<(), (), ()>>(b).ok().filter(|s| s.0.version == 22).map(|(s, rest)| (s.with(Vec::new(), Vec::new(), Vec::new()), rest)));
         let mut s = match now {
             Some((mut s, rest)) => {
                 if !rest.is_empty() {
@@ -645,6 +669,13 @@ impl Save {
         if let Some((i, _)) = s.free.iter().find(|(i, f)| *i as usize >= n || !f.finite() || (f.around != engine::bodies::SUN && (f.around as usize >= n || f.around == *i))) {
             return Err(format!("the save's free state of body {i} is of no body here or out of reach"));
         }
+        // (each cell of a body the save has, within reach; each fragment's cut too: ADR 0340 4b)
+        if let Some((i, _)) = s.cells.iter().find(|(i, c)| *i as usize >= n || !c.valid()) {
+            return Err(format!("the save's broken cell of body {i} is of no body here or out of reach"));
+        }
+        if let Some(f) = s.fragments.iter().find(|f| f.cut.as_ref().is_some_and(|c| !c.cell.valid() || !c.t.is_finite())) {
+            return Err(format!("the save's fragment '{}' has a cut out of reach", f.name));
+        }
         if s.version < 10 {
             let deep: Vec<i32> = s.bodies.iter().map(|b| engine::world::deep_layers(b.0)).collect();
             for (b, _) in &mut s.edits {
@@ -766,10 +797,10 @@ mod tests {
     /// was with none, its tails (the looks here) still read.
     #[test]
     fn a_save_keeps_its_fragments_and_a_22_reads_with_none() {
-        let f = engine::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0) };
+        let f = engine::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0), cut: None };
         let s = Save { bodies: vec![(256, Some(0x5eed)), (64, Some(0x1a2a)), (64, None)], fragments: vec![f], looks: vec![("anna".into(), "ape yeti grey".into())], ..Save::from(save(VERSION, registry())) };
         assert_eq!(Save::from_bytes(&s.to_bytes()).unwrap(), s.clone());
-        let old = Save { version: 22, bodies: s.bodies[..2].to_vec(), ..s.clone() }.with((), ());
+        let old = Save { version: 22, bodies: s.bodies[..2].to_vec(), ..s.clone() }.with((), (), ());
         let back = Save::from_bytes(&old.to_bytes()).unwrap();
         assert_eq!(back, Save { version: 22, bodies: s.bodies[..2].to_vec(), fragments: Vec::new(), ..s });
     }
@@ -778,13 +809,35 @@ mod tests {
     /// none and its tails still read.
     #[test]
     fn a_save_keeps_its_free_states_and_a_23_reads_with_none() {
-        let f = engine::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0) };
+        let f = engine::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0), cut: None };
         let free = engine::bodies::Free { t: 99.5, around: 0, p: glam::DVec3::new(1.0, 2.0, 3.0), v: glam::DVec3::new(-4.0, 5.0, 0.5), base: glam::DQuat::from_rotation_x(0.3), angle: 1.25, spin: 0.01, m: 7.5e9, live: false };
         let s = Save { bodies: vec![(256, Some(0x5eed)), (64, Some(0x1a2a)), (64, None)], fragments: vec![f], free: vec![(2, free)], looks: vec![("anna".into(), "ape yeti grey".into())], ..Save::from(save(VERSION, registry())) };
-        assert_eq!((VERSION, Save::from_bytes(&s.to_bytes()).unwrap()), (24, s.clone()));
+        assert_eq!(Save::from_bytes(&s.to_bytes()).unwrap(), s.clone());
         let old = Save { version: 23, ..s.clone() };
-        let old = old.clone().with(old.fragments, ());
-        assert_eq!(Save::from_bytes(&old.to_bytes()).unwrap(), Save { version: 23, free: Vec::new(), ..s });
+        let old = old.clone().with(old.fragments.iter().map(f24).collect::<Vec<_>>(), (), ());
+        assert_eq!(Save::from_bytes(&old.to_bytes()).unwrap(), Save { version: 23, free: Vec::new(), ..s.clone() });
+        // a 24, its fragments of their old layout and no cells, reads with its free states
+        let old = Save { version: 24, ..s.clone() };
+        let old = old.clone().with(old.fragments.iter().map(f24).collect::<Vec<_>>(), old.free.clone(), ());
+        assert_eq!(Save::from_bytes(&old.to_bytes()).unwrap(), Save { version: 24, ..s });
+    }
+
+    fn f24(f: &engine::bodies::Fragment) -> Fragment24 {
+        Fragment24 { name: f.name.clone(), from: f.from, size: f.size, orbit: f.orbit }
+    }
+
+    /// 25 keeps a broken body's cells and its pieces' cuts (ADR 0340 4b): a broken world reads back as written, and
+    /// a cell of no body is refused.
+    #[test]
+    fn a_save_keeps_a_break() {
+        let w = engine::world::World::new(768, 256, 7);
+        let p = w.plan_break(0, glam::DVec3::Y * w.bodies[0].radius, &engine::impact::destroyer(w.bodies[0].radius), glam::DVec3::NEG_Y, 3, 2).unwrap();
+        let (fragments, free): (Vec<_>, Vec<_>) = p.pieces.iter().cloned().enumerate().map(|(k, (f, st))| (f, (2 + k as u16, st))).unzip();
+        let bodies = vec![(256, Some(0x5eed)), (64, Some(0x1a2a)), (64, None), (64, None)];
+        let s = Save { bodies, fragments, free, cells: vec![(0, p.cap.clone())], ..Save::from(save(VERSION, registry())) };
+        assert_eq!((VERSION, Save::from_bytes(&s.to_bytes()).unwrap()), (25, s.clone()));
+        let bad = Save { cells: vec![(9, p.cap.clone())], ..s };
+        assert!(Save::from_bytes(&bad.to_bytes()).is_err());
     }
 
     fn save(version: u32, blocks: Vec<(u16, String)>) -> Save21 {

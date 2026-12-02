@@ -1,0 +1,136 @@
+//! A body struck past its binding energy breaks (ADR 0340 4b): the plan's law, masses, momentum and cells, and the
+//! break applied on a world, a client's and a rider's.
+use super::*;
+use crate::impact::{destroyer, disruption, impactor_kg, Strike};
+
+const FEW: usize = 12;
+
+fn world() -> World {
+    World::new(768, 256, 7)
+}
+
+fn strike(w: &World) -> Strike {
+    destroyer(w.bodies[0].radius)
+}
+
+fn plan(w: &World, s: &Strike) -> Option<Shatter> {
+    w.plan_break(0, DVec3::Y * w.bodies[0].radius, s, DVec3::NEG_Y, 99, FEW)
+}
+
+#[test]
+fn a_strike_just_past_the_threshold_breaks_and_one_just_short_does_not() {
+    let w = world();
+    let s = strike(&w);
+    let d1 = disruption(w.mass(0), w.bodies[0].radius, impactor_kg(&s), 1.0, w.big_g());
+    let v = (d1.q_rd / d1.q_r).sqrt();
+    assert!(plan(&w, &Strike { speed: v * 0.99, ..s }).is_none(), "under Q_RD* it holds");
+    assert!(plan(&w, &Strike { speed: v * 1.01, ..s }).is_some(), "past Q_RD* it breaks");
+}
+
+#[test]
+fn the_masses_follow_the_law_and_add_up() {
+    let w = world();
+    let s = strike(&w);
+    let p = plan(&w, &s).expect("the destroyer breaks it");
+    let m_tot = w.mass(0) + impactor_kg(&s);
+    let d = disruption(w.mass(0), w.bodies[0].radius, impactor_kg(&s), s.speed, w.big_g());
+    let pieces: f64 = p.pieces.iter().map(|(_, f)| f.m).sum();
+    assert!((p.mass - p.returned - d.lr * m_tot).abs() < 1e-9 * m_tot, "the body keeps the largest remnant and the bound dust");
+    assert!((pieces + d.lr * m_tot + p.returned + p.lost.0 - m_tot).abs() < 1e-9 * m_tot, "every kg somewhere");
+    assert!(!p.pieces.is_empty() && p.pieces.len() <= FEW && p.returned > 0.0 && p.lost.0 > 0.0, "{} pieces", p.pieces.len());
+    // the biggest piece is far under the remnant, and the pieces fall in size roughly by the law
+    assert!(p.pieces.iter().all(|(_, f)| f.m < 0.1 * p.mass));
+}
+
+#[test]
+fn the_momentum_is_kept() {
+    let w = world();
+    let s = strike(&w);
+    let p = plan(&w, &s).unwrap();
+    let rot = w.pose(0, p.t).rot;
+    let before = rot * DVec3::NEG_Y * (s.speed * impactor_kg(&s));
+    let after = p.dv * p.mass + p.pieces.iter().map(|(_, f)| (f.v + p.dv) * f.m).sum::<DVec3>() + p.lost.1 * p.lost.0;
+    assert!((after - before).length() < 1e-9 * before.length(), "{before} -> {after}");
+    assert!(p.dv.length() > 0.0, "the body recoils");
+}
+
+#[test]
+fn the_cells_divide_the_cap_and_share_one_warp() {
+    let w = world();
+    let p = plan(&w, &strike(&w)).unwrap();
+    let cells: Vec<&Cell> = p.pieces.iter().map(|(f, _)| &f.cut.as_ref().unwrap().cell).collect();
+    assert!(cells.iter().all(|c| c.noise_seed == p.cap.noise_seed && c.noise_amp == p.cap.noise_amp && c.valid()), "one warp for the break");
+    let r = w.bodies[0].radius;
+    let mut s = 12345u64;
+    let mut roll = || {
+        s = mix(s.wrapping_add(0x9e37_79b9_7f4a_7c15));
+        (s >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
+    };
+    let (mut seen, mut outside) = (0, 0);
+    for _ in 0..40_000 {
+        let q = DVec3::new(roll(), roll(), roll()) * (r + 50.0);
+        let n = cells.iter().filter(|c| c.inside(q)).count();
+        assert!(n <= 1, "{q} in {n} pieces");
+        if n == 1 {
+            assert!(p.cap.inside(q), "{q}: a piece's cell outside the cap");
+            seen += 1;
+        } else if !p.cap.inside(q) {
+            outside += 1;
+        }
+    }
+    assert!(seen > 100 && outside > 100, "{seen} in pieces, {outside} out of the cap");
+}
+
+#[test]
+fn a_client_applying_the_break_ends_as_the_server() {
+    let mut server = world();
+    let p = server.plan_break(0, DVec3::Y * server.bodies[0].radius, &strike(&server), DVec3::NEG_Y, 99, 4).unwrap();
+    let bytes = postcard::to_allocvec(&p).unwrap();
+    let mut client = world();
+    let range = server.shatter(&p).unwrap();
+    let told: Shatter = postcard::from_bytes(&bytes).unwrap();
+    assert_eq!(client.shatter(&told).unwrap(), range.clone());
+    assert_eq!(client.bodies.len(), server.bodies.len());
+    assert_eq!(client.free_states(), server.free_states());
+    assert_eq!(client.bodies[0].removed(), server.bodies[0].removed());
+    for i in 0..client.bodies.len() {
+        assert_eq!(client.mass(i), server.mass(i), "body {i}");
+        assert_eq!(client.bodies[i].radius, server.bodies[i].radius, "body {i}");
+    }
+    assert!((server.mass(0) - p.mass).abs() < 1e-6 * p.mass);
+    // the land does not jump: a piece's ground stands where its parent's was, in the inertial frame
+    let (i, (f, _)) = (range.start, &p.pieces[0]);
+    let c = f.cut.as_ref().unwrap();
+    let q = c.t.inverse().translation;
+    let x0 = server.pose(0, server.time).to_inertial(server.nominal(0), server.bodies[0].centre + q);
+    let x1 = server.pose(i, server.time).to_inertial(server.nominal(i), server.bodies[i].centre);
+    assert!((x0 - x1).length() < 1e-6, "{x0} {x1}");
+    // and the two step on alike
+    server.free_to(server.time + 5.0);
+    client.free_to(client.time + 5.0);
+    assert_eq!(client.free_states(), server.free_states());
+}
+
+#[test]
+fn one_standing_in_a_cell_rides_its_piece() {
+    let mut w = world();
+    let p = w.plan_break(0, DVec3::Y * w.bodies[0].radius, &strike(&w), DVec3::NEG_Y, 99, 4).unwrap();
+    let range = w.shatter(&p).unwrap();
+    let q = p.pieces[1].0.cut.as_ref().unwrap().t.inverse().translation;
+    let mut pos = w.bodies[0].centre + q;
+    let mut vel = DVec3::new(0.0, 0.0, 1.0);
+    let k = w.piece_at(&p, range.start, pos).expect("in a piece's cell");
+    assert_eq!(k, range.start + 1);
+    let x = w.to_inertial(pos);
+    w.ride(&mut pos, &mut vel, k);
+    assert_eq!(w.frame_at(pos), k);
+    assert!((w.to_inertial(pos) - x).length() < 1e-6, "handed over where it stood");
+    assert!((vel - DVec3::new(0.0, 0.0, 1.0)).length() < 1e-9, "its motion over the ground kept");
+    // the piece flies off and takes it along: its place on the piece stays, the body's falls behind
+    let x_on_body = w.to_inertial(w.bodies[0].centre + q);
+    w.time += 3.0;
+    w.free_to(w.time);
+    let rider = w.to_inertial(pos);
+    assert!((rider - w.pose(k, w.time).to_inertial(w.nominal(k), w.bodies[k].centre)).length() < 1e-6);
+    assert!((rider - w.to_inertial(w.bodies[0].centre + q)).length() > 100.0, "the piece left the body: {}", (rider - x_on_body).length());
+}

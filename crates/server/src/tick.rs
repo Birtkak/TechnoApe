@@ -108,6 +108,11 @@ impl Server {
                 link.send(ToClient::Defs { blocks, items });
             }
             link.send(ToClient::Welcome { id, seed: self.seed, bodies: self.bodies(), blocks: BLOCKS.hash, items: ITEMS.hash, gen: self.world.bodies[0].gen, fragments: self.world.fragments.clone() });
+            // the cells broken bodies lost (ADR 0340 4b), right after the bodies
+            let removed = self.world.removed_cells();
+            if !removed.is_empty() {
+                link.send(ToClient::Removed(removed));
+            }
             if self.world.free.iter().any(Option::is_some) {
                 link.send(ToClient::Free(self.world.free_states()));
             }

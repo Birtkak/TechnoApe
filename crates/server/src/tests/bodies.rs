@@ -344,7 +344,7 @@ fn a_fragment_is_told_to_everyone_welcomed_and_saved() {
     links[0].send(ToServer::Chat("/fragment 16".into()));
     s.tick();
     s.tick();
-    let f = engine::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 16.0, orbit: (3.0, 0.0) };
+    let f = engine::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 16.0, orbit: (3.0, 0.0), cut: None };
     assert_eq!((s.world.bodies.len(), &s.world.fragments), (n + 1, &vec![f.clone()]));
     for l in &links {
         assert!(drain(l).contains(&ToClient::Fragment(f.clone())), "every client is told");
@@ -433,4 +433,59 @@ fn a_free_fragment_moves_is_told_saved_and_gone_to() {
     link.send(ToServer::Chat("/goto Terra fragment 1".into()));
     s.tick();
     assert_eq!(s.world.frame_at(s.clients[0].phys.pos), n, "{:?}", drain(&link).into_iter().filter(|m| matches!(m, ToClient::Chat(_))).collect::<Vec<_>>());
+}
+
+/// ADR 0340 4b: the destroyer struck past Terra's binding energy breaks it in one tick: the cap out, Terra lighter, its
+/// pieces fragments flying off, one standing in a piece's cell riding that piece, every client told, and a save keeps
+/// it all.
+#[test]
+fn the_destroyer_breaks_terra_and_one_on_a_piece_rides_it() {
+    let (tx, rx) = channel();
+    let mut s = Server::new(768, 32, 1, rx);
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    c.send(ToServer::Hello { name: "a".into() });
+    s.tick();
+    let r = s.world.bodies[0].radius;
+    let d = s.world.bodies[0].spawn;
+    let (hit, _) = engine::edit::aim(&s.world, s.world.bodies[0].centre + d * (r + 300.0), -d, 600.0).expect("ground");
+    let up = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
+    let st = engine::impact::destroyer(r);
+    let m = engine::impact::Meteoroid { p: s.world.block_centre(hit) + up * 5.0, v: -up * st.speed, size: st.size };
+    // the plan the strike will make, to stand the player in one of its pieces
+    let (strike, dir) = m.strike(&s.world, hit);
+    let site = s.world.block_centre(hit) - s.world.bodies[0].centre;
+    let plan = s.world.plan_break(0, site, &strike, dir, s.break_seed(), engine::world::PER_BREAK).expect("it breaks");
+    let q = plan.pieces[0].0.cut.as_ref().unwrap().t.inverse().translation;
+    s.clients[0].phys.pos = s.world.bodies[0].centre + q;
+    s.clients[0].phys.vel = DVec3::ZERO;
+    let (n0, m0) = (s.world.bodies.len(), s.world.mass(0));
+    drain(&c);
+    let t0 = std::time::Instant::now();
+    let mut changed = Vec::new();
+    s.meteor_contact(hit, hit, m, None, None, &mut changed);
+    eprintln!("the break of {} pieces: {:.0} ms", plan.pieces.len(), t0.elapsed().as_secs_f64() * 1000.0);
+    assert_eq!(s.world.bodies.len(), n0 + plan.pieces.len(), "every piece a body");
+    assert!(s.world.mass(0) == plan.mass && plan.mass < m0, "Terra lost the mass that flew off");
+    assert_eq!(s.world.bodies[0].removed().len(), 1);
+    assert_eq!(s.world.frame_at(s.clients[0].phys.pos), n0, "the player rides its piece");
+    let told = drain(&c);
+    assert!(told.iter().any(|m| matches!(m, ToClient::Shatter(p) if p == &plan)), "every client told");
+    // the piece flies and the player with it
+    for _ in 0..20 {
+        s.tick();
+    }
+    assert_eq!(s.world.frame_at(s.clients[0].phys.pos), n0);
+    // a save keeps the break
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.world.bodies.len(), s.world.bodies.len());
+    assert_eq!(back.world.bodies[0].removed(), s.world.bodies[0].removed());
+    assert_eq!(back.world.free_states(), s.world.free_states());
+    assert_eq!(back.world.fragments, s.world.fragments);
+    // and a client joining after it is sent the cells
+    let (late, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    assert!(drain(&late).iter().any(|m| matches!(m, ToClient::Removed(v) if v.len() == 1)));
 }

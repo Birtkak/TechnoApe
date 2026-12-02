@@ -527,7 +527,11 @@ fn roots_of(world: &World, bi: usize, roots: &mut Vec<Key>) {
         for z in 0..=top {
             for y in 0..b.roots() {
                 for x in 0..b.roots() {
-                    roots.push(Key { body: bi as u16, face, level: b.root_level, pos: IVec3::new(x, y, z) });
+                    let k = Key { body: bi as u16, face, level: b.root_level, pos: IVec3::new(x, y, z) };
+                    // (a fragment's roots outside its cell hold none of its land, ADR 0362)
+                    if !b.piece_misses(k) {
+                        roots.push(k);
+                    }
                 }
             }
         }
@@ -583,9 +587,10 @@ impl Streamer {
         }
     }
 
-    /// Body `bi`, the last of `world`'s, added at runtime (ADR 0357): its roots, and whether it streams.
+    /// Body `bi`, the next after the bodies this streamer has, added at runtime (ADR 0357; a break adds many at once,
+    /// ADR 0362): its roots, and whether it streams.
     pub fn add_body(&mut self, world: &World, bi: usize) {
-        assert_eq!(bi + 1, world.bodies.len(), "the last body");
+        assert_eq!(bi, self.on.len(), "the next body");
         let n = self.roots.len();
         roots_of(world, bi, &mut self.roots);
         self.root_ids.resize(self.root_ids.len() + self.roots.len() - n, NONE);
@@ -1601,7 +1606,7 @@ mod tests {
         let mut w = World::new(1536, 64, 1337);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
-        let b = w.add_fragment(crate::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0) }).unwrap();
+        let b = w.add_fragment(crate::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0), cut: None }).unwrap();
         s.add_body(&w, b);
         let f = &w.bodies[b];
         let cam = f.centre + DVec3::Z * (f.radius + 40.0);
@@ -1611,6 +1616,63 @@ mod tests {
         let out = settle(&mut s, &w, cam);
         assert!(out.iter().any(|d| d.key.body as usize == b && d.len > 0), "the fragment's chunks are drawn");
         assert!(s.ready(b));
+    }
+
+    /// A break's pieces (ADR 0362) come into the world together, then into the streamer one by one: each streams, a
+    /// camera over a piece draws its chunks (the client crashed taking them in: "the last body").
+    #[test]
+    fn a_breaks_pieces_stream_in() {
+        let mut w = World::new(768, 256, 7);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let mut s = Streamer::new(&w, 1 << 22, opts);
+        let p = w.plan_break(0, DVec3::Y * w.bodies[0].radius, &crate::impact::destroyer(w.bodies[0].radius), DVec3::NEG_Y, 5, 3).unwrap();
+        let added = w.shatter(&p).unwrap();
+        for b in added.clone() {
+            s.add_body(&w, b);
+        }
+        let b = added.start;
+        let f = &w.bodies[b];
+        let d = DVec3::Z;
+        let cam = f.centre + d * (f.height(d) + 20.0);
+        assert_eq!(w.frame_at(cam), b);
+        let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
+        assert!(s.seen(&w, &view, 1000.0).is_empty());
+        let out = settle(&mut s, &w, cam);
+        assert!(out.iter().any(|d| d.key.body as usize == b && d.len > 0), "the piece's chunks are drawn");
+    }
+
+    /// What a walk costs over a broken planet's pieces from far out (`--ignored --nocapture`).
+    #[test]
+    #[ignore]
+    fn a_walk_over_a_breaks_pieces_cost() {
+        let mut w = World::new(1536, 256, 7);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let mut s = Streamer::new(&w, 1 << 22, opts);
+        let p = w.plan_break(0, DVec3::Y * w.bodies[0].radius, &crate::impact::destroyer(w.bodies[0].radius), DVec3::NEG_Y, 5, 256).unwrap();
+        let added = w.shatter(&p).unwrap();
+        for b in added.clone() {
+            s.add_body(&w, b);
+        }
+        let t = std::time::Instant::now();
+        for b in added.clone() {
+            w.bodies[b].ceiling();
+        }
+        eprintln!("{} pieces: ceilings {:.0} ms", added.len(), t.elapsed().as_secs_f64() * 1e3);
+        let ns: Vec<(i32, u8, i32, f64)> = added.clone().map(|b| (w.bodies[b].n / CS, w.bodies[b].root_level, w.bodies[b].layers, w.bodies[b].radius)).take(12).collect();
+        eprintln!("{} roots; n/CS, root level, layers, radius: {ns:?}", s.roots.len());
+        let cam = w.bodies[0].centre + DVec3::new(1.0, 1.0, 0.0).normalize() * (w.bodies[0].radius + 15_000.0);
+        for k in 0..6 {
+            w.time += 0.05;
+            w.free_to(w.time);
+            let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
+            let t = std::time::Instant::now();
+            let seen = s.seen(&w, &view, 1000.0);
+            let t1 = t.elapsed().as_secs_f64() * 1e3;
+            let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
+            let t = std::time::Instant::now();
+            s.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
+            eprintln!("frame {k}: seen {t1:.0} ms ({} to load), select {:.0} ms, {} drawn, {} asked, {} slots", seen.len(), t.elapsed().as_secs_f64() * 1e3, out.len(), reqs.len(), s.slots.slab.len());
+        }
     }
 
     /// A player in a cave deep under the ground (W4): the chunks around it are fine ones, meshed with the

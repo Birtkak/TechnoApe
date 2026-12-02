@@ -196,6 +196,10 @@ impl Server {
     pub fn from_save(save: Save, accept: Receiver<ServerLink>) -> Server {
         engine::world::known_generation(save.gen).unwrap_or_else(|e| panic!("{e}"));
         let mut s = Server::on_map(&save.bodies, &save.fragments, save.seed, save.gen, accept);
+        // the cells broken bodies lost (ADR 0340 4b; `Save::from_bytes` refused one of no body)
+        for (b, c) in &save.cells {
+            s.world.remove_cell(*b as usize, c.clone());
+        }
         for (b, m) in &save.edits {
             s.world.set_block(*b, *m);
         }
@@ -396,6 +400,7 @@ impl Server {
             bodies: self.bodies(),
             fragments: self.world.fragments.clone(),
             free: self.world.free_states(),
+            cells: self.world.removed_cells(),
             blocks: save::registry(),
             edits,
             players: players.into_values().collect(),

@@ -677,6 +677,23 @@ impl App {
                 Recv::Msg(ToClient::Fragment(f)) => {
                     add_fragment(&mut self.world, &mut self.streamer, &mut self.globe, f);
                 }
+                // a body broken (ADR 0340 4b; `fits` checked it): applied as the server did, its pieces streamed and
+                // on the map, every chunk the cap reaches meshed again
+                Recv::Msg(ToClient::Shatter(s)) => {
+                    let added = self.world.shatter(&s).unwrap_or_else(|e| panic!("the server's break: {e}"));
+                    for b in added {
+                        self.streamer.add_body(&self.world, b);
+                        self.globe.grow(&self.world.rows[b]);
+                    }
+                    touch_cell(&self.world, &mut self.streamer, s.body, &s.cap);
+                }
+                // the cells broken bodies lost (ADR 0340 4b), on joining
+                Recv::Msg(ToClient::Removed(v)) => {
+                    for (b, c) in v {
+                        self.world.remove_cell(b as usize, c.clone());
+                        touch_cell(&self.world, &mut self.streamer, b, &c);
+                    }
+                }
                 // the fragments' free states at the server's time (ADR 0358; `fits` checked them), on to this clock
                 Recv::Msg(ToClient::Free(v)) => self.world.set_free(v),
                 // scars on the land (ADR 0351): its heights made again, every chunk over it meshed again
@@ -2283,6 +2300,14 @@ fn a_held_point_never_sits_on_a_wide_disc() {
     assert_eq!((share(1.0, false), share(4.0, false)), (0.0, 1.0), "not held: handed over at 1.5 to 4 px");
 }
 
+/// Every chunk of body `body` a cell taken out of it reaches (its first plane's cap, as far round as it goes)
+/// meshed again.
+fn touch_cell(world: &World, streamer: &mut engine::stream::Streamer, body: u16, cell: &engine::world::Cell) {
+    let r = world.bodies[body as usize].radius;
+    let p = cell.planes[0];
+    streamer.touch_region(world, body, -p.n, (-p.d / r).clamp(-1.0, 1.0).acos() * r + 64.0);
+}
+
 /// Fragment `f` added to the client's world (ADR 0357) and to every list it keeps by body: the streamer's and the
 /// map's (the GPU's tables are of `gpu::MAX_BODIES` slots and the wind seas grow as told).
 pub(crate) fn add_fragment(world: &mut World, streamer: &mut engine::stream::Streamer, globe: &mut crate::globe::State, f: engine::bodies::Fragment) {
@@ -2496,7 +2521,7 @@ mod tests {
         let mut s = engine::stream::Streamer::new(&w, 1 << 20, opts);
         let mut g = crate::globe::State::new(&w.rows, vec![-DVec3::X; w.rows.len()], None);
         // (6 radii out: its Hill sphere holds it short of Luna's highest ground, ADR 0358)
-        let f = engine::bodies::Fragment { name: "Luna fragment 1".into(), from: 1, size: 40.0, orbit: (6.0, 0.0) };
+        let f = engine::bodies::Fragment { name: "Luna fragment 1".into(), from: 1, size: 40.0, orbit: (6.0, 0.0), cut: None };
         assert!(engine::net::fits(&w, &ToClient::Fragment(f.clone())));
         add_fragment(&mut w, &mut s, &mut g, f);
         let b = w.bodies.len() - 1;
@@ -2515,7 +2540,7 @@ mod tests {
     #[test]
     fn free_states_told_are_the_clients() {
         let mut w = World::new(1536, 64, 1337);
-        let f = engine::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0) };
+        let f = engine::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0), cut: None };
         let b = w.add_fragment(f).unwrap();
         let mut server = w.fresh();
         server.time += 0.5;
@@ -2542,7 +2567,7 @@ mod tests {
         let mut g = crate::globe::State::new(&w.rows, vec![-DVec3::X; w.rows.len()], None);
         let mut k = 0;
         while w.bodies.len() < 400 {
-            let f = engine::bodies::Fragment { name: format!("Terra fragment {k}"), from: 0, size: 200.0, orbit: (3.0 + k as f64 * 0.05, 0.0) };
+            let f = engine::bodies::Fragment { name: format!("Terra fragment {k}"), from: 0, size: 200.0, orbit: (3.0 + k as f64 * 0.05, 0.0), cut: None };
             add_fragment(&mut w, &mut s, &mut g, f);
             k += 1;
         }
