@@ -8,6 +8,7 @@ mod bodies;
 mod fire;
 mod farm;
 mod devtools;
+mod power;
 mod radiation;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {
@@ -3974,6 +3975,46 @@ fn a_cliff_on_luna_costs_what_its_landing_speed_says() {
     let want = vitals::impact_damage((2.0 * g * 18.0).sqrt());
     assert!(s.clients[0].phys.on_ground);
     assert!(before.saturating_sub(s.clients[0].vitals.health).abs_diff(want) <= 1, "{} left of {before}, {want} expected under a pull of {g}", s.clients[0].vitals.health);
+}
+
+/// Luna's suit: on Luna a suited player breathes from its tank past the 30 s a breath lasts and the vacuum does
+/// nothing, the tank down by the time spent; without it the vacuum and the held breath hurt. The place button with
+/// an oxygen tank in hand (`ToServer::Eat`) fills the suit again.
+#[test]
+fn a_suit_breathes_on_luna_and_an_oxygen_tank_fills_it() {
+    let on_luna_for = |suited: Option<u64>, secs: usize| {
+        let (mut s, links) = server_with(1);
+        links[0].send(ToServer::Chat("/goto luna".into()));
+        s.tick();
+        let suit = ITEMS.named("space suit").unwrap();
+        if let Some(payload) = suited {
+            s.clients[0].slots[items::WEAR_AT + 1] = Some(Stack { payload, ..Stack::new(suit, 1) });
+        }
+        links[0].send(ToServer::Input(Input::default()));
+        for _ in 0..secs * 20 {
+            s.tick();
+        }
+        (s, links)
+    };
+    let on_luna = |suited: bool| on_luna_for(suited.then_some(0), 40);
+    // a suit out of air is no gas mask: the vacuum hurts within seconds, before the held breath runs out
+    let (e, _) = on_luna_for(Some(0xffff_ffff), 5);
+    assert!(e.clients[0].vitals.health < vitals::MAX, "an empty tank shields nothing");
+    let (mut s, links) = on_luna(true);
+    assert_eq!((s.clients[0].vitals.health, s.clients[0].breath.shown()), (vitals::MAX, vitals::MAX), "suited: no harm, a full breath");
+    let (k, suit) = items::suit_worn(&s.clients[0].slots).unwrap();
+    let air = items::suit_left(&suit, s.clients[0].slots[k].unwrap().payload).0;
+    assert!((suit.air_s - air - 40.0).abs() < 1.0, "the tank down by the 40 s: {air} s left");
+    let (b, _) = on_luna(false);
+    assert!(b.clients[0].vitals.health < vitals::MAX, "bare: the vacuum hurts");
+    let tank = ITEMS.named("oxygen tank").unwrap();
+    s.clients[0].slots[0] = Some(Stack::new(tank, 1));
+    s.clients[0].hand = 0;
+    links[0].send(ToServer::Eat);
+    s.tick();
+    let air = items::suit_left(&suit, s.clients[0].slots[k].unwrap().payload).0;
+    assert!(air > suit.air_s - 0.5, "filled: {air} s");
+    assert!(s.clients[0].slots[0].is_some_and(|t| t.item == tank && t.payload > 0), "the tank keeps what it gave");
 }
 
 #[test]

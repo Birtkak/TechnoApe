@@ -184,6 +184,21 @@ impl Phases {
     }
 }
 
+/// The Bond albedo of the ice dug from Luna's cold traps: dusty water ice, between clean ice's 0.6 to 0.9 and the
+/// dust's 0.12 (LCROSS found Cabeus's ice mixed through the regolith).
+pub const ICE_ALBEDO: f64 = 0.5;
+
+/// The world's heat (W at `HEAT_PACE`) that sunlight of `sun` W/m2 gives `area` m2 of ice facing it.
+pub fn sunlit(sun: f64, area: f64) -> f64 {
+    (1.0 - ICE_ALBEDO) * sun.max(0.0) * area * HEAT_PACE
+}
+
+/// Units a second a block of ice carried in the sun sublimates in no air at `ta` C: one face of a block taking the
+/// sun (shortcut: a stack shows the sun one face, however many it holds), its heat from the dust round it besides.
+pub fn carried_sublimation(ph: &Phases, sun: f64, ta: f64) -> f64 {
+    ph.sublimation(ph.h(ta, 0.0), 1.0, ta, 0.0, sunlit(sun, 1.0), 0.0)
+}
+
 /// Stored columns `wake_water` looks at a call (a second on the server).
 pub const WAKE_COLS: usize = 2500;
 
@@ -552,6 +567,10 @@ impl Liquids {
             let (m, v) = self.ice[&(c, z)];
             let s = ((U as f64 - m).max(0.5) / U as f64).cbrt();
             let area = open as f64 * s * s;
+            // the sun on its top where its top is open (Luna's ice dug out into her day)
+            if g.gaps(c).iter().any(|&(f, t)| f <= z + 1 && z + 1 < t) {
+                src += sunlit(g.sun(c, z), s * s);
+            }
             let ha = ph.h(ta, p);
             let melt = (ha * area * (ta - ph.tf) + src).max(0.0) * dt / ph.lf;
             let rh = g.humidity(c, z as f64 + 0.5);

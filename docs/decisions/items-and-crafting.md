@@ -877,7 +877,6 @@ Amended [2026-12-02] (three limits lifted):
 Shortcuts left: the heat map is not saved (a load forgets it); the air at an open face is 15 C and a fluid there is
 air; every block conducts and stores heat as rock; heat conducted in lights nothing; a cell over a face's edge is not
 reached; an ore melts into lava only (its 1 to 3 ingots are well under a unit of molten metal).
-
 Amended again [2026-12-02] (four more limits lifted):
 - **The heat map is saved**: save version 25 keeps `dev_heat` after `gen`, the held cells sorted with their joules
   and the fluid the melts still owe by kind (below); a 24 lies on disk as `Save<_, _, ()>` and loads with none. A
@@ -907,6 +906,88 @@ Cost: 32,768 held cells median 2.2 ms a tick, `play` profile, as before within t
 Shortcuts left: the air at an open face is 15 C and a fluid there is air; every face radiates at rock's emissivity;
 heat conducted in lights nothing; a block row added by a live reload is rock's until the next start; an ore's metal
 is the furnace's yield (1 kg a block), not its mineral's real share.
+
+## Electricity and Luna's own resources
+
+### Lit rims, solar power and Luna's thorium, rare earths and helium-3 [0365, 2026-12-02]
+Research features 7 and 8 (`reports/Luna features research.md`).
+- **Lit rims.** Luna's `ice` stage also marches the sun round each polar 8 m cell (within 20 degrees of a pole): its
+  centre at 32 hours of a day on 8 days of her year, the declination swinging `sky::INCLINATION` either way, seen
+  from 1 m over the ground, below the flat horizon too where the ground falls away round a height (`polar_sunlit`).
+  A cell lit `luna::LIT` (0.8) of the year or more is the kind `lit rim` (`LIT_RIM` 51, the last of `luna::MORE`), laid
+  over any kind but a metal crater or the polar shadow: regolith with half its top in patches of fresh regolith (taste
+  default). Her map is version 104; a world made on 103 (every Luna before this) keeps it, without the rims
+  (`luna::BEFORE_RIMS`, found by the hash its save names, as 102 is). `report=1`'s `luna` gains
+  `lit_rims`: how many, their area, and the nearest to the polar ice with a stand line on it.
+- **The smallest true network** (no power, energy or machine network existed: furnaces burn fuel, ADR 0141, and no
+  shafts or cogs are built yet). `data/power.toml` (`engine::power`): a machine is a block and a kind, `panel`
+  (area, efficiency, `tracks`), `store` (capacity J, rate W), `use` (watts, the `lit` block while fully powered) or
+  `wire`. Machines that touch face to face are one network; each second of world time the server sums its panels'
+  power (`power::sunlight`: the solar constant 1361 W/m2 by the inverse square of the body's distance from the sun,
+  times area x efficiency x the cosine of the sun from the panel's up, 1 for a tracker, 0 when an opaque block within
+  48 m or the ground out to 2 km is in the way), serves its uses first, charges its stores with the rest and spills
+  what no store takes; short, the stores give back what they can at their rate. made + drawn = used + charged +
+  spilled (`Server::power_ledger`). A lamp is lit only at its full power (the server swaps `electric lamp` and
+  `electric lamp lit`). The charge API for a suit later: `power::draw` and `Server::draw_power(at, joules)`.
+  The networks are kept between edits (built again after one that adds or takes a machine, a load, or a body
+  coming in); each panel looks at the sun once a second, a twentieth of them a tick (`docs/perf-debt.md`).
+- **An interim network** (principle 5): `docs/design/networks.md` says how; this one is self-contained and is
+  replaced by the shared graph when wires are built. **New format:** `data/power.toml` (schema and checks in
+  `engine::power`).
+- **Taste default the developer may change:** electricity on Luna before the generator (progression.md's
+  Industrial age), through solar, because the developer chose Luna's top 5.
+- **Rows** (blocks 340 to 345): `solar panel` (1 m2 at 20 %, taste default: today's silicon), `solar tracker` (the
+  panel on a rare-earth magnet motor), `electric flywheel` (9 MJ at 10 kW: an iron rotor of 1850 kg at a third of iron's
+  0.6 x 200 MPa / 7870 kg/m3), `electric lamp` (60 W), `copper cable`. On Luna's equator one panel and a flywheel
+  keep a lamp lit through her 14,400 s night; on a lit rim a tracker gives nearly constant power.
+- **Luna's own resources** (in the bloomery): merrillite rubble with charcoal at 1400 C gives 8 rare earth oxide
+  (8 kg of the 2600 kg block, 0.3 %; the thermal phosphorus process); a water bucket with 10 of the oxide at 100 C
+  gives 1 thorium oxide (0.1 kg, a hundredth: thorium precipitates first), "feeds the Reactor later"; the oxide with
+  two iron ingots at 1100 C sinters a rare earth magnet (2.8 kg), which under a solar panel makes the tracker.
+  Helium-3 (taste default: placed now, for fusion later): mare regolith at 700 C gives 16 mg (10 ppb of 1600 kg,
+  real, unscaled). Ilmenite is left alone: agent A's oxygen chain owns its reduction and titanium.
+Shortcuts: the stores' charge is not saved (machines are found again among the edits, as crops); no wire losses,
+overloads or networks across a face seam; glass cannot be made yet, so the panel and lamp wait for it (creative,
+`/give`); hot water stands for the acid, and the slag, the rare earths left after thorium and the baked dust are
+not given back; a rim across a face seam counts twice in the report; a machine on a body that never loads (a piece
+of a broken body that is not in) waits outside every network.
+Open: the motor the brief names beside the tracker (no motor exists yet); the suit's battery (agent A).
+
+### Luna's water, air and suit [0366, 2026-12-02]
+The research's features 1 to 3 (`reports/Luna features research.md`). **Ice**: the polar shadow's band digs as `ice`
+(no new block). On a body without air the band's generated ice is ice to the water's phases (`Solid::ice`), and a
+followed ice block's open top takes the sun (`Ground::sun`: S times the sun's height, none under the horizon, under
+any solid cell over it or in the bake's polar shadow) at `phases::ICE_ALBEDO` 0.5 (dusty cold-trap ice), paying the
+latent heat of sublimation on the one ledger (0183): a block in her equatorial sun goes in 41,600 s by the shrinking
+cube's law, in shade at -200 C it keeps. Carried ice sublimates the same way, one face of a block in the sun
+(`phases::carried_sublimation`, the server per player each `AIR_EVERY`), each block gone booked out of the items.
+**Oxygen**: gases are in tanks (`empty tank`, eight iron ingots, 8 kg; stack 1), each holding what a block of ice gives,
+50 kmol of water, or what it splits into (50 kmol H2, 25 kmol O2). Furnace works (0141): ice + empty tank -> water
+tank (any fire); in the new `electrolyser` furnace alone (`machine`): water tank + empty tank -> oxygen tank, the water's
+tank left holding the hydrogen (`leaves` is a container's own empty one, or a pair of `recipes::TANK_LEAVES`; a
+machine runs only the works that name it, never a fire's), and 2 regolith + empty tank -> 2 silicon + an
+oxygen tank at 1400 C (molten regolith electrolysis); in a furnace at 1000 C (the bloomery): hydrogen tank + 8 ilmenite
+rubble -> 8 reduced ilmenite (iron and rutile) + the tank holding the water, which splits again (its hydrogen back).
+A hydrogen and an oxygen tank make `rocket propellant`, a plain item until a rocket; a grid takes no stack partly
+used (a tank drawn from: `recipes::make`). `[chem]` in recipes.toml says
+what each holds (kmol, `recipes::elements`); tests hold every work to its elements and every tank's `mass` to its
+contents at IUPAC weights. Each work's `energy` (J) is real: Robie and Hemingway 1995's and NIST's formation
+enthalpies, 52.5 kWh/kg H2 for electrolysis (IEA 2021): 24 MJ/kg O2 from ice, 36 from molten dust.
+**Suit**: `space suit` (chest; `suit = { air_s, air_kg, battery_j, heater, warm }`), its payload the shares of air and
+charge used. Where the head cannot breathe or the air harms, it breathes from the tank, and only while the tank has
+air does the air outside harm nothing (an empty suit is no gas mask); its heater draws `heater` W/K under `warm`
+(`vitals::suit_power_draw`) and while charged the core feels at least `warm`. It does not cool: over `warm` the heat
+comes through (shortcut: a real suit's water sublimator, when Luna's day or lava asks for it).
+An oxygen tank in hand, the place button, fills it while the suit lacks air (`items::refill`, the tank's grams drawn; dry, its empty tank).
+`items::charge` is the hook for power (the sun's panels). No suit: the 30-second breath rule stays. HUD: O2 and BAT
+bars right of the core's sign, from the worn stack's payload (no wire change).
+Taste defaults, the developer may change: sublimation at the real energy balance; a tank 20 minutes (`air_s` 1200);
+a battery one Luna hour of her night (1200 s at -180 C felt: 240 kJ at 1 W/K to 20 C); the suit's warmth 10 C.
+Shortcuts: the electrolyser's energy is only booked, not drawn: it burns fuel until it is wired to Luna's solar power
+(a later step); its works are listed in the recipe viewer under the fire of their heat;
+regolith counted as its silica alone; a pit's walls cast no shade on ice; a stack carried shows one face to the sun;
+volatiles (CO, NH3, CH4) not added (nothing uses them yet); a sealed room's own air does not reach ice (0254's store
+is not stepped), so ice melts to water only where a body's air is over 0 C or in a furnace.
 
 ## No longer holds
 

@@ -312,6 +312,12 @@ pub trait Ground {
     fn ice(&self, _c: Col, _z: i32) -> bool {
         false
     }
+    /// The sunlight on the top of cell `z` of column `c`, W/m2 (S times the sun's height's sine): none in shade (night,
+    /// a roof over it, a polar crater's floor). Only a body without air gives it (`phases`: what ice there takes
+    /// from the sun); where air is, its weather's temperature carries the sun.
+    fn sun(&self, _c: Col, _z: i32) -> f64 {
+        0.0
+    }
     /// Whether the world has ground water at all (ADR 0190: a map with a table); without, `seep` does nothing.
     fn ground_water(&self) -> bool {
         false
@@ -3281,11 +3287,13 @@ pub mod test_ground {
         pub ice: Vec<(i32, i32, i32)>,
         /// How often generation was asked a column's water (`Ground::generated`, `still`): what a test bounds.
         pub asked: std::cell::Cell<usize>,
+        /// The sunlight on every cell's top (`Ground::sun`), W/m2.
+        pub sun: f64,
     }
 
     impl Box3 {
         pub fn new(nx: i32, ny: i32, nz: i32) -> Box3 {
-            Box3 { nx, ny, nz, solid: vec![false; (nx * ny * nz) as usize], sea: None, epoch: 0, tide: Vec::new(), g: EARTH_G, real: false, heat: AMBIENT, air: (AMBIENT as f64, phases::ATM), humid: None, ice: Vec::new(), asked: Default::default() }
+            Box3 { nx, ny, nz, solid: vec![false; (nx * ny * nz) as usize], sea: None, epoch: 0, tide: Vec::new(), g: EARTH_G, real: false, heat: AMBIENT, air: (AMBIENT as f64, phases::ATM), humid: None, ice: Vec::new(), asked: Default::default(), sun: 0.0 }
         }
         /// Generation fills every column to `level` units over the terrain as it is now.
         pub fn with_sea(&mut self, level: i64) {
@@ -3328,6 +3336,9 @@ pub mod test_ground {
         }
         fn ice(&self, c: Col, z: i32) -> bool {
             self.ice.contains(&(c.i(), c.j(), z))
+        }
+        fn sun(&self, _c: Col, _z: i32) -> f64 {
+            self.sun
         }
         fn gaps(&self, c: Col) -> Vec<(i32, i32)> {
             let (x, y) = (c.i(), c.j());

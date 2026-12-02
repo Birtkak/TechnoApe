@@ -126,6 +126,78 @@ struct Row {
     wear: Option<String>,
     #[serde(default)]
     warmth: f32,
+    /// A pressure suit (worn on the chest): its tank and battery (`Suit`).
+    suit: Option<Suit>,
+    /// A tank of oxygen a suit is filled from (`refill`): the empty one it leaves and the kg it holds.
+    breathes: Option<(String, f64)>,
+}
+
+/// A pressure suit (Luna's water, air and suit, [number at merge, 2026-12-02]): its air tank and its battery, which
+/// runs the heater. The stack's payload keeps what was used, as a tool's its digs (`suit_left`), so one made is full.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Suit {
+    /// Seconds a full tank is breathed from (out of air: in no air, under water, buried), and the oxygen it holds, kg.
+    pub air_s: f64,
+    pub air_kg: f64,
+    /// The battery, J.
+    pub battery_j: f64,
+    /// The heater's draw, W a kelvin the felt temperature is under `warm`, C, which it holds the body at while
+    /// charged (`vitals::suit_power_draw`).
+    pub heater: f64,
+    pub warm: f64,
+}
+
+/// A worn suit's air left, s, and charge left, J, from its stack's payload: the low 32 bits the share of the air
+/// used, the high 32 the share of the charge used, each out of 2^32 - 1 (a step's few joules count).
+pub fn suit_left(s: &Suit, payload: u64) -> (f64, f64) {
+    let share = |u: u64| 1.0 - u as f64 / FULL32;
+    (s.air_s * share(payload & 0xffff_ffff), s.battery_j * share(payload >> 32))
+}
+const FULL32: f64 = 0xffff_ffffu32 as f64;
+
+/// The payload of suit `s` with `air` s and `charge` J left (`suit_left`'s other way).
+pub fn suit_payload(s: &Suit, air: f64, charge: f64) -> u64 {
+    let used = |left: f64, all: f64| ((1.0 - (left / all).clamp(0.0, 1.0)) * FULL32).round() as u64;
+    used(air, s.air_s) | (used(charge, s.battery_j) << 32)
+}
+
+/// The suit worn, if one is: its slot (the chest's) and its row.
+pub fn suit_worn(slots: &[Slot]) -> Option<(usize, Suit)> {
+    let k = WEAR_AT + 1;
+    slots.get(k).copied().flatten().and_then(|s| ITEMS.get(s.item)?.suit).map(|s| (k, s))
+}
+
+/// The charge hook (for the sun's panels and the base's power): up to `j` J into the worn suit's battery; the J it
+/// took (none without a suit, or full).
+pub fn charge(slots: &mut [Slot], j: f64) -> f64 {
+    let Some((k, s)) = suit_worn(slots) else { return 0.0 };
+    let st = slots[k].as_mut().unwrap();
+    let (air, have) = suit_left(&s, st.payload);
+    let took = j.max(0.0).min(s.battery_j - have);
+    st.payload = suit_payload(&s, air, have + took);
+    took
+}
+
+/// The worn suit's tank filled from the oxygen tank in slot `hand` (its row's `breathes`): what the suit lacks drawn
+/// from what is left in the tank (its payload the grams drawn), and a tank drawn dry is its empty one. Returns the kg
+/// moved and whether the tank emptied; None without a suit worn and short of air, or a tank with some in hand.
+pub fn refill(slots: &mut [Slot], hand: usize) -> Option<(f64, bool)> {
+    let (k, s) = suit_worn(slots)?;
+    let t = slots.get(hand).copied().flatten()?;
+    let (empty, holds) = ITEMS.get(t.item)?.breathes?;
+    let (air, charge) = suit_left(&s, slots[k].unwrap().payload);
+    let left = holds - t.payload as f64 / 1000.0;
+    let kg = ((s.air_s - air) / s.air_s * s.air_kg).min(left);
+    if kg <= 0.0 {
+        return None;
+    }
+    let st = slots[k].as_mut().unwrap();
+    st.payload = suit_payload(&s, air + kg / s.air_kg * s.air_s, charge);
+    // (a tank short of a gram is empty)
+    let dry = left - kg < 1e-3;
+    slots[hand] = Some(if dry { Stack::new(empty, 1) } else { Stack { payload: t.payload + (kg * 1000.0).round() as u64, ..t } });
+    Some((kg, dry))
 }
 
 #[derive(Deserialize)]
@@ -266,6 +338,10 @@ pub struct Def {
     /// Clothes (ADR 0298): its part of the body (an index of `WEAR`), and the degrees it lowers the band's cold end.
     pub wear: Option<u8>,
     pub warmth: f32,
+    /// A pressure suit's tank and battery.
+    pub suit: Option<Suit>,
+    /// A tank of oxygen: the empty one it leaves and the kg it holds (`refill`).
+    pub breathes: Option<(u16, f64)>,
 }
 
 impl Items {
@@ -370,7 +446,14 @@ impl Items {
             if wear.is_some() != (r.warmth > 0.0) || !(0.0..=20.0).contains(&r.warmth) || (wear.is_some() && r.stack != 1) {
                 return Err(format!("item '{}': clothes name their part and a warmth of 0 to 20 C and stack by one; nothing else keeps warm", r.name));
             }
-            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, density: r.density, crop, wear, warmth: r.warmth });
+            // a suit is worn on the chest, its numbers over 0
+            if let Some(s) = &r.suit {
+                let ok = [s.air_s, s.air_kg, s.battery_j, s.heater].iter().all(|v| *v > 0.0 && v.is_finite()) && (-50.0..=50.0).contains(&s.warm);
+                if !ok || wear != Some(1) {
+                    return Err(format!("item '{}': a suit is worn on the chest, its air_s, air_kg, battery_j and heater over 0, warm -50 to 50 C", r.name));
+                }
+            }
+            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, density: r.density, crop, wear, warmth: r.warmth, suit: r.suit, breathes: None });
         }
         for m in &f.material {
             if !(m.speed > 1.0 && m.speed <= 20.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {
@@ -396,6 +479,14 @@ impl Items {
                     return Err(format!("item '{}': '{empty}' melts at {melts} C, under {fluid}'s {heat} C, or a bucket stacks by more than one", r.name));
                 }
                 defs[k].full = Some((fluid.clone(), id));
+            }
+            // a tank of oxygen: by ones, some kg in it, leaving an item of this file
+            if let Some((empty, kg)) = &r.breathes {
+                let to = defs.iter().find(|d| &d.name == empty).map(|d| d.id).ok_or(format!("item '{}': breathes leaves no item '{empty}'", r.name))?;
+                if !(*kg > 0.0 && kg.is_finite()) || r.stack != 1 {
+                    return Err(format!("item '{}': a tank breathes some kg over 0 and stacks by one", r.name));
+                }
+                defs[k].breathes = Some((to, *kg));
             }
         }
         let made: Vec<u16> = f.made.iter().map(|n| block(n).ok_or(format!("made: no block '{n}'"))).collect::<Result<_, _>>()?;

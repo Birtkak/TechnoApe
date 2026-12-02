@@ -50,13 +50,14 @@ pub fn report(w: &World) -> String {
     }
     let provinces: Vec<String> = NAMES.iter().zip(share).skip(engine::bake::rock::OCEAN as usize + 1).map(|(n, s)| format!("\"{n}\": {:.3}", s / cols)).collect();
     let out = format!(
-        "{}, \"{}\": {{\"n\": {}, \"made_hash\": \"{:016x}\", \"provinces\": {{{}}}, \"baked_tubes\": {}, \"caves\": {{\"balls\": {}, \"kinds\": {{{}}}}}, \"minerals\": {{{}}}}}}}",
+        "{}, \"{}\": {{\"n\": {}, \"made_hash\": \"{:016x}\", \"provinces\": {{{}}}, \"baked_tubes\": {}, \"lit_rims\": {}, \"caves\": {{\"balls\": {}, \"kinds\": {{{}}}}}, \"minerals\": {{{}}}}}}}",
         &out[..out.len() - 1],
         moon.name.to_lowercase(),
         lmap.n,
         made_hash(&moon.caves, &moon.ores),
         provinces.join(", "),
         baked_tubes(moon),
+        lit_rims(moon),
         moon.caves.len(),
         kinds(moon).join(", "),
         minerals(moon).join(", ")
@@ -149,6 +150,59 @@ fn baked_tubes(b: &engine::world::Body) -> String {
         p.y,
         p.z
     )
+}
+
+/// Luna's lit rims (research feature 7, `luna::LIT_RIM`): how many (their map cells that touch, on one face), their
+/// area, and the nearest to the polar ice (`luna::SHADOW`): metres across to it and a stand line on the rim
+/// (`run=stand at=`). Null on a body without them.
+/// shortcut: a rim across a face's seam counts as two.
+fn lit_rims(b: &engine::world::Body) -> String {
+    use engine::bake::luna::{LIT_RIM, SHADOW};
+    let Some(map) = b.map().filter(|m| engine::bake::luna::is(m.version)) else { return "null".into() };
+    let (m, k) = (map.m as usize, b.n as f64 / map.m as f64);
+    let fij = |c: usize| (c / (m * m), c % m, (c / m) % m);
+    let at = |c: usize| {
+        let (f, i, j) = fij(c);
+        let (ci, cj) = b.unwarp_col((i as f64 + 0.5) * k, (j as f64 + 0.5) * k);
+        b.dir(f, ci, cj)
+    };
+    // the rims: groups of touching cells
+    let mut group = vec![u32::MAX; map.biome.len()];
+    let mut rims = 0u32;
+    for c0 in 0..map.biome.len() {
+        if map.biome[c0] != LIT_RIM || group[c0] != u32::MAX {
+            continue;
+        }
+        group[c0] = rims;
+        let mut todo = vec![c0];
+        while let Some(c) = todo.pop() {
+            let (f, i, j) = fij(c);
+            for (di, dj) in [(1i64, 0i64), (-1, 0), (0, 1), (0, -1)] {
+                let (a, bj) = (i as i64 + di, j as i64 + dj);
+                if a < 0 || bj < 0 || a >= m as i64 || bj >= m as i64 {
+                    continue;
+                }
+                let n = (f * m + bj as usize) * m + a as usize;
+                if map.biome[n] == LIT_RIM && group[n] == u32::MAX {
+                    group[n] = rims;
+                    todo.push(n);
+                }
+            }
+        }
+        rims += 1;
+    }
+    let cells = group.iter().filter(|&&g| g != u32::MAX).count();
+    // the nearest rim cell to the ice, on every fourth cell each way (both lie in blocks of 4 x 4)
+    let every = |want: u8| (0..map.biome.len()).filter(move |&c| map.biome[c] == want && fij(c).1 % 4 == 0 && fij(c).2 % 4 == 0);
+    let ice: Vec<glam::DVec3> = every(SHADOW).map(at).collect();
+    let near = every(LIT_RIM).map(|c| (c, ice.iter().map(|&d| (at(c) - d).length()).fold(f64::MAX, f64::min))).min_by(|a, c| a.1.total_cmp(&c.1));
+    let (stand, metres) = near.filter(|n| n.1 < f64::MAX).map_or(("null".to_string(), "null".to_string()), |(c, d)| {
+        let p = at(c);
+        (format!("\"at={:.6},{:.6},{:.6}\"", p.x, p.y, p.z), format!("{:.0}", d * b.radius))
+    });
+    // (a cell's mean area: the sphere's over the map's cells)
+    let area = cells as f64 * 4.0 * std::f64::consts::PI * b.radius * b.radius / (6 * m * m) as f64;
+    format!("{{\"rims\": {rims}, \"cells_2m\": {cells}, \"km2\": {:.4}, \"nearest_ice_m\": {metres}, \"nearest_ice_at\": {stand}}}", area / 1e6)
 }
 
 /// Each body's interior as derived from its row (0162-planet-interior): its zones' outer radius (m) and
@@ -575,6 +629,18 @@ fn made_hash(caves: &[engine::world::Cave], ores: &[engine::ore::OreBody]) -> u6
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Luna's lit rims in the report (research feature 7): some, and the nearest to her polar ice within her polar cap.
+    #[test]
+    fn the_report_counts_lunas_lit_rims_and_the_nearest_to_the_ice() {
+        use std::sync::Arc;
+        let w = World::with_grid(256, 1664, 1, None, Some(Arc::new(engine::bake::luna::bake(1, 1664))), 0.0, engine::world::GENERATION);
+        let line = lit_rims(&w.bodies[engine::bodies::moon(&engine::bodies::BODIES).unwrap()]);
+        eprintln!("{line}");
+        let num = |k: &str| line.split(&format!("\"{k}\": ")).nth(1).and_then(|s| s.split([',', '}']).next()).and_then(|s| s.parse::<f64>().ok());
+        assert!(num("rims").unwrap() >= 1.0 && num("cells_2m").unwrap() > 0.0, "{line}");
+        assert!(num("nearest_ice_m").is_some_and(|m| m < 500.0) && line.contains("\"nearest_ice_at\": \"at="), "{line}");
+    }
 
     /// The `inside` stand line of Luna's baked tubes puts its feet in air: a world that does not cut them
     /// (generation 4) prints none (the made tubes have their own lines under `caves`).

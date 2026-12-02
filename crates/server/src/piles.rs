@@ -223,6 +223,21 @@ impl Server {
     pub(super) fn eat(&mut self, i: usize) {
         let c = &mut self.clients[i];
         let k = c.hand as usize;
+        // an oxygen tank in hand fills the suit worn (Luna's suit, `items::refill`); one drawn dry is its empty tank,
+        // the oxygen gone into the suit's air booked out of the items' matter
+        let held = c.slots[k].filter(|_| !c.spectator && c.vitals.dead.is_none());
+        if let Some(t) = held.filter(|t| ITEMS.get(t.item).is_some_and(|d| d.breathes.is_some())) {
+            if let Some((_, dry)) = items::refill(&mut c.slots, k) {
+                c.inv_dirty = true;
+                if dry {
+                    let empty = c.slots[k].unwrap().item;
+                    *self.item_made.entry(t.item).or_default() -= 1;
+                    *self.item_made.entry(empty).or_default() += 1;
+                    *self.matter_out.entry("breathed").or_default() += mass(t.item) - mass(empty);
+                }
+            }
+            return;
+        }
         let Some(st) = c.slots[k].filter(|_| !c.creative && !c.spectator && c.vitals.dead.is_none() && c.vitals.hunger < vitals::MAX as f64) else { return };
         let Some(feeds) = ITEMS.get(st.item).map(|d| d.feeds).filter(|f| *f > 0) else { return };
         c.slots[k] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });

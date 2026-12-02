@@ -1197,6 +1197,22 @@ mod tests {
         }
     }
 
+    /// A fragment of Mars is taken or refused alike whether Mars's map is in or not (the bug hunt's W2: the server held
+    /// Mars as a stub and took it, a client with the map in refused the server's fragment and panicked).
+    #[test]
+    fn a_fragment_of_a_stub_fits_as_it_does_loaded() {
+        use crate::world::Source;
+        let map = || Arc::new(Map::from_bytes(&shared(1, 832).0.to_bytes()).unwrap());
+        let mut w = crate::world::World::of_sources(crate::bodies::of(5), vec![(1536, Source::Now(None)), (32, Source::Now(None)), (832, Source::Later(map().hash))], 1, 0.0, 5);
+        let piece = |k: usize, tag: &str| crate::bodies::Fragment { name: format!("Mars fragment {tag}{k}"), from: 2, size: 2.0, orbit: (1.5 + 0.05 * k as f64, 0.0), cut: None };
+        let stub: Vec<bool> = (0..50).map(|k| w.add_fragment(piece(k, "s")).is_ok()).collect();
+        let b = w.loader(2).unwrap()().unwrap();
+        w.put(2, b);
+        let loaded: Vec<bool> = (0..50).map(|k| w.add_fragment(piece(k, "l")).is_ok()).collect();
+        assert!(stub.contains(&true) && stub.contains(&false), "the orbits span the edge: {stub:?}");
+        assert_eq!(stub, loaded);
+    }
+
     /// Step 6b: from Terra, Mars (a stub) is neither streamed nor asked for: no slot, no map, no tables. A camera
     /// near enough asks for it; once its ground is put in, its chunks stream until it is drawn with no hole (the
     /// sky's point held till then); the camera back on Terra drops every chunk of it and their room.

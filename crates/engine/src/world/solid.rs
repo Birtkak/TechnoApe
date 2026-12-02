@@ -12,6 +12,9 @@ pub struct Solid<'a> {
     pub air: Option<Air<'a>>,
     /// Each body's air at rest now (`World::gases`, ADR 0333); empty, or None for a body: its row's.
     pub gases: &'a [Option<crate::bodies::Gases>],
+    /// Each body without air's sun now (`World::suns`): its direction in the body's frame and S, W/m2; empty, or
+    /// None for a body: no sun asked (`Ground::sun` none).
+    pub suns: &'a [Option<(DVec3, f64)>],
 }
 
 /// How far down a hollow the open air's reach runs, m: the air there is 1 - exp(-depth / this) the rock's (2 m down
@@ -38,7 +41,7 @@ impl<'a> Solid<'a> {
     pub fn at(bodies: &'a [Arc<Body>], edits: &'a FxMap<Key, FxMap<IVec3, u16>>, sky: &Sky, t: f64) -> Solid<'a> {
         let s = t.floor();
         let tide = bodies.first().filter(|b| b.sea.is_some()).map(|b| (s as i64, sky.tide(s, &b.ocean)));
-        Solid { bodies, edits, tide, air: None, gases: &[] }
+        Solid { bodies, edits, tide, air: None, gases: &[], suns: &[] }
     }
     /// The air at layer z of column c, C and Pa (`Ground::air`): over the ground the weather's (`open_air`); in a
     /// hollow under it the rock's round it (`Body::heat`), blended from the open air's by depth under the column's
@@ -224,9 +227,31 @@ impl Ground for Solid<'_> {
         let k = Key { body: c.body(), face: c.face(), level: 0, pos: IVec3::new(c.i().div_euclid(CS), c.j().div_euclid(CS), z.div_euclid(CS)) };
         match self.edits.get(&k).and_then(|cells| cells.get(&IVec3::new(c.i(), c.j(), z))) {
             Some(&m) => ice(m),
-            // the bake's: its sea ice and the plants over the ground
-            None => self.bodies[c.body() as usize].col_plants(c.face(), c.i(), c.j()).iter().any(|&(zz, m)| zz == z && ice(m)),
+            // the bake's: its sea ice and the plants over the ground; on a body without air its ground's band too
+            // (Luna's polar ice, dug out into her day)
+            None => {
+                let b = &self.bodies[c.body() as usize];
+                b.col_plants(c.face(), c.i(), c.j()).iter().any(|&(zz, m)| zz == z && ice(m)) || !b.air && {
+                    let h = b.col_height(c.face(), c.i(), c.j());
+                    let depth = h - b.layer_r(z as f64 + 0.5);
+                    (0.0..4.0).contains(&depth) && ice(material(depth, &b.col_ground(c.face(), c.i(), c.j(), Some(h))))
+                }
+            }
         }
+    }
+    fn sun(&self, c: Col, z: i32) -> f64 {
+        let Some(&Some((to_sun, s))) = self.suns.get(c.body() as usize) else { return 0.0 };
+        let b = &self.bodies[c.body() as usize];
+        let (fi, fj) = (c.i() as f64 + 0.5, c.j() as f64 + 0.5);
+        let up = b.dir(c.face() as usize, fi, fj);
+        let high = up.dot(to_sun);
+        // under the horizon, roofed (a solid cell anywhere over it), or on a polar crater's floor the sun never reaches
+        // (the bake's polar shadow). shortcut: a pit's or a hill's walls cast no shade; a march toward the sun when a
+        // base's walls should shade its ice
+        if high <= 0.0 || self.gaps(c).last().is_none_or(|g| g.0 > z + 1) || b.biome_at(c.face() as usize, fi, fj, up) == Some(crate::bake::luna::SHADOW) {
+            return 0.0;
+        }
+        s * high
     }
     fn reach(&self, c: Col) -> u32 {
         self.water(c).map_or(crate::liquid::SEA, |w| w.1)

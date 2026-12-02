@@ -234,6 +234,34 @@ impl Core {
     }
 }
 
+/// The power suit `s`'s heater draws at felt temperature `felt` C, W: its `heater` W a kelvin under its `warm`, none
+/// over it (the hook a radiation or a power system reads).
+pub fn suit_power_draw(s: &crate::items::Suit, felt: f64) -> f64 {
+    s.heater * (s.warm - felt).max(0.0)
+}
+
+/// One step of `dt` s of a worn suit `s` of payload `payload` (`items::suit_left`): with the head where it cannot
+/// breathe (`choking`) the ape breathes from the tank while it has air; the heater draws the battery at the felt
+/// temperature and, while it has charge, holds the body at `warm` or over (it does not cool). Returns the new payload, whether it breathed from
+/// the tank, and the felt temperature the core takes (`Vitals::expose`): the cold bites again once the battery is flat.
+pub fn suit_step(s: &crate::items::Suit, payload: u64, choking: bool, felt: Option<f64>, dt: f64) -> (u64, bool, Option<f64>) {
+    let (mut air, mut charge) = crate::items::suit_left(s, payload);
+    let breathes = choking && air > 0.0;
+    if breathes {
+        air -= dt;
+    }
+    let felt = felt.map(|f| {
+        if charge <= 0.0 {
+            return f;
+        }
+        charge -= suit_power_draw(s, f) * dt;
+        // it heats, it does not cool: over its warm the heat comes through (shortcut: no cooling, a sublimator's
+        // water as a real suit's, when Luna's day or lava needs it)
+        f.max(s.warm)
+    });
+    (crate::items::suit_payload(s, air, charge), breathes, felt)
+}
+
 /// The fastest impact that costs nothing, m/s.
 pub fn safe_speed() -> f64 {
     (2.0 * phys::G * SAFE_FALL).sqrt()
@@ -950,5 +978,73 @@ mod tests {
         }
         assert!((1..=2).all(|k| w.block(at(glam::IVec3::Z * k)) == crate::blocks::AIR) && phys::blocked(&w, wake_at(&w, bed)), "the cells over it empty, the ape inside the blocks beside");
         assert!(!sleeping_place(&w, bed), "no room for the ape: no sleeping place");
+    }
+
+    fn suit() -> (u16, crate::items::Suit) {
+        let id = crate::items::ITEMS.named("space suit").expect("the space suit's row");
+        (id, crate::items::ITEMS.get(id).unwrap().suit.expect("a suit"))
+    }
+
+    /// Luna's suit: out of air the ape breathes from the tank, which drains in its `air_s` (20 minutes) and not while
+    /// there is air; an oxygen tank in hand fills it again (`items::refill`), the tank keeping what it gave.
+    #[test]
+    fn the_suits_tank_drains_out_of_air_and_refills_from_an_oxygen_tank() {
+        let (id, s) = suit();
+        assert_eq!(s.air_s, 1200.0, "the taste default: 20 minutes");
+        let mut p = 0;
+        for _ in 0..(600.0 / phys::DT) as u32 {
+            let (q, breathes, _) = suit_step(&s, p, true, None, phys::DT);
+            assert!(breathes);
+            p = q;
+        }
+        let half = crate::items::suit_left(&s, p).0;
+        assert!((half - 600.0).abs() < 0.5, "half the tank after 10 minutes: {half} s");
+        let (q, breathes, _) = suit_step(&s, p, false, None, phys::DT);
+        assert!(!breathes && q == p, "in air the tank keeps");
+        for _ in 0..(700.0 / phys::DT) as u32 {
+            p = suit_step(&s, p, true, None, phys::DT).0;
+        }
+        assert_eq!(crate::items::suit_left(&s, p).0, 0.0);
+        assert!(!suit_step(&s, p, true, None, phys::DT).1, "empty: the breath is held again (`Choke::Space`)");
+        // filled from an oxygen tank in hand
+        let tank = crate::items::ITEMS.named("oxygen tank").unwrap();
+        let mut slots = crate::items::ape();
+        slots[crate::items::WEAR_AT + 1] = Some(crate::items::Stack { item: id, n: 1, payload: p });
+        slots[0] = Some(crate::items::Stack::new(tank, 1));
+        let (kg, dry) = crate::items::refill(&mut slots, 0).expect("it fills");
+        assert!((kg - s.air_kg).abs() < 1e-6 && !dry);
+        assert!((crate::items::suit_left(&s, slots[crate::items::WEAR_AT + 1].unwrap().payload).0 - s.air_s).abs() < 1e-3, "full");
+        assert_eq!(slots[0].unwrap().payload, (s.air_kg * 1000.0).round() as u64, "the tank's grams drawn");
+        assert!(crate::items::refill(&mut slots, 0).is_none(), "a full suit takes no more");
+    }
+
+    /// The heater draws the battery by the cold: at Luna's night (-180 C felt) it lasts its Luna hour (1200 s), in
+    /// milder cold longer, over `warm` not at all; while charged the core feels `warm`, flat the cold bites.
+    #[test]
+    fn the_suits_battery_drains_faster_in_the_cold() {
+        let (_, s) = suit();
+        let last = |felt: f64| {
+            let (mut p, mut t) = (0u64, 0.0f64);
+            while crate::items::suit_left(&s, p).1 > 0.0 && t < 1e5 {
+                let (q, _, f) = suit_step(&s, p, false, Some(felt), 1.0);
+                assert_eq!(f, Some(s.warm), "charged, it holds the body at warm");
+                (p, t) = (q, t + 1.0);
+            }
+            (t, p)
+        };
+        let (night, p) = last(-180.0);
+        let (dusk, _) = last(-20.0);
+        assert!((night - 1200.0).abs() <= 1.0, "a Luna night hour: {night} s");
+        assert!(dusk > 4.0 * night, "milder cold, longer: {dusk} s");
+        assert_eq!(suit_power_draw(&s, 30.0), 0.0);
+        // it heats, it does not cool: over its warm the heat comes through, charged or not
+        assert_eq!(suit_step(&s, 0, false, Some(60.0), 1.0).2, Some(60.0), "no free shield from the heat");
+        assert_eq!(suit_step(&s, p, false, Some(-180.0), 1.0).2, Some(-180.0), "flat: the cold bites");
+        // the charge hook (the sun's panels): back to full, and no more
+        let id = crate::items::ITEMS.named("space suit").unwrap();
+        let mut slots = crate::items::ape();
+        slots[crate::items::WEAR_AT + 1] = Some(crate::items::Stack { item: id, n: 1, payload: p });
+        assert!((crate::items::charge(&mut slots, 1e9) - s.battery_j).abs() < 1.0);
+        assert_eq!(crate::items::charge(&mut slots, 1.0), 0.0);
     }
 }

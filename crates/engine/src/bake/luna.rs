@@ -20,14 +20,16 @@ use std::f64::consts::TAU;
 use std::sync::Arc;
 
 /// Changes whenever this bake makes other ground or bytes: 100 + Luna's own version (102: the map gained W4's
-/// empty rock field; 103: her later kinds, ADR 0330, `MORE`).
-pub const VERSION: u32 = 103;
+/// empty rock field; 103: her later kinds, ADR 0330, `MORE`; 104: the lit rims, `LIT_RIM`). A new world takes it.
+pub const VERSION: u32 = 104;
+/// Her map before the lit rims: a world made on it keeps it, found by the hash its save names (`for_hash`).
+pub const BEFORE_RIMS: u32 = 103;
 /// Her map before the later kinds: the worlds before generation 29 (`world::ISLES`) keep it (`get_at`).
 pub const BEFORE_MORE: u32 = 102;
 
-/// Whether a map of `version` is Luna's, of either version.
+/// Whether a map of `version` is Luna's, of any of her versions.
 pub fn is(version: u32) -> bool {
-    version == VERSION || version == BEFORE_MORE
+    version == VERSION || version == BEFORE_RIMS || version == BEFORE_MORE
 }
 
 /// The kinds, rows of `data/biomes.toml` after Terra's 15: what the surface is and how deep its dust.
@@ -46,7 +48,12 @@ pub const DARK_MANTLE: u8 = 47;
 pub const SWIRL: u8 = 48;
 pub const MELT: u8 = 49;
 pub const BASIN_FLOOR: u8 = 50;
-pub const MORE: [&str; 4] = ["dark mantle", "swirl", "impact melt", "basin floor"];
+/// A peak of eternal light (research feature 7): polar ground the sun lights `LIT` of the year or more, from the
+/// `ice` stage's march of the sun round the pole (`polar_sunlit`).
+pub const LIT_RIM: u8 = 51;
+pub const MORE: [&str; 5] = ["dark mantle", "swirl", "impact melt", "basin floor", "lit rim"];
+/// The share of the year a lit rim is in the sun, at least (the real peaks near the Moon's south pole: 80 to 90 %).
+pub const LIT: f32 = 0.8;
 /// A crater this wide (m) and younger than the maria keeps a sheet of melt on its floor.
 const MELT_D: f64 = 60.0;
 
@@ -107,8 +114,10 @@ pub struct Stats {
     /// Polar ground the sun never reaches: cells, m^2, and how far from the pole, radians (each such cell).
     pub shadow: Vec<f64>,
     pub shadow_m2: f64,
+    /// The lit rims (`LIT_RIM`), each 8 m cell: how far from the pole, radians, and the share of the year it is lit.
+    pub lit_rim: Vec<(f64, f32)>,
     /// Every kind's area, m^2, by `slot`.
-    pub area: [f64; 11],
+    pub area: [f64; 12],
     /// Tubes, their balls, and the pits open to the sky.
     pub tubes: usize,
     pub balls: usize,
@@ -284,7 +293,13 @@ pub fn bake(seed: i32, n: i32) -> Map {
 /// this map is (`World::with_grid`).
 pub fn bake_stats(seed: i32, n: i32) -> (Map, Stats) {
     let luna = &crate::bodies::BODIES[crate::bodies::moon(&crate::bodies::BODIES).expect("the home has a moon (bodies::parse)")];
-    run_more(&super::Stage::LUNA, seed, n, sun_high(luna.size, luna.orbit), true)
+    run_more(&super::Stage::LUNA, seed, n, sun_high(luna.size, luna.orbit), VERSION)
+}
+
+/// Luna's map before the lit rims (version 103): the worlds made on it before them.
+pub fn bake_v103(seed: i32, n: i32) -> Map {
+    let luna = &crate::bodies::BODIES[crate::bodies::moon(&crate::bodies::BODIES).expect("the home has a moon (bodies::parse)")];
+    run_more(&super::Stage::LUNA, seed, n, sun_high(luna.size, luna.orbit), BEFORE_RIMS).0
 }
 
 /// Luna's map before her later kinds (version 102): the worlds before generation 29.
@@ -304,12 +319,12 @@ pub fn sun_high(size: Option<f64>, orbit: Option<(f64, f64)>) -> f64 {
 /// The bake of a list (`super::check`ed) on a crust without plates, the stages in its order, and what it
 /// measured; `high` is `sun_high` of the body baked.
 pub fn run(stages: &[super::Stage], seed: i32, n: i32, high: f64) -> (Map, Stats) {
-    run_more(stages, seed, n, high, false)
+    run_more(stages, seed, n, high, BEFORE_MORE)
 }
 
-/// `run`, with Luna's later kinds (`more_kinds`) laid last when `more`: her map of `VERSION`, every other of
-/// `BEFORE_MORE` as before.
-fn run_more(stages: &[super::Stage], seed: i32, n: i32, high: f64, more: bool) -> (Map, Stats) {
+/// `run`, as her map of `version`: with Luna's later kinds (`more_kinds`) laid last from `BEFORE_RIMS`, and the lit
+/// rims with them at `VERSION`; every other body's of `BEFORE_MORE` as before.
+fn run_more(stages: &[super::Stage], seed: i32, n: i32, high: f64, version: u32) -> (Map, Stats) {
     use super::Stage::*;
     super::check(stages, true).unwrap_or_else(|e| panic!("a bake of {stages:?}: {e}"));
     let mut w = crust(seed, n);
@@ -321,9 +336,9 @@ fn run_more(stages: &[super::Stage], seed: i32, n: i32, high: f64, more: bool) -
             Plates | Crust | Erosion | Climate | Life => unreachable!("checked: one crust, nothing of plates on it"),
         }
     }
-    if more {
-        more_kinds(&mut w);
-        return w.finish_as(VERSION);
+    if version != BEFORE_MORE {
+        more_kinds(&mut w, version == VERSION);
+        return w.finish_as(version);
     }
     w.finish()
 }
@@ -331,7 +346,7 @@ fn run_more(stages: &[super::Stage], seed: i32, n: i32, high: f64, more: bool) -
 /// Her later kinds (ADR 0330) laid over the kinds her stages left, from her craters: melt on a large young crater's
 /// floor, the floor of a basin no lava filled, dark mantle round vents at a mare's edge, one swirl on the widest mare.
 /// Its own draws, so her heights, her tubes and every older kind stay as they were.
-fn more_kinds(w: &mut Work) {
+fn more_kinds(w: &mut Work, rims: bool) {
     let mut kind = std::mem::take(&mut w.land.kind);
     let (r, land, craters) = (w.r, &w.land, &w.craters);
     let mut rng = Rng::new(w.seed as u32 as u64 ^ 0x6d6f_7265);
@@ -381,6 +396,23 @@ fn more_kinds(w: &mut Work) {
             }
         });
     }
+    // the lit rims: an 8 m cell the sun lights `LIT` of the year or more (not a metal crater's floor)
+    let q = land.g.m / 4;
+    let mut lit_rim = Vec::new();
+    for &(c, frac) in w.sunlit.iter().filter(|s| rims && s.1 >= LIT) {
+        let (f, i, j) = (c / (q * q), c % q, (c / q) % q);
+        for b in 0..4 {
+            for a in 0..4 {
+                let cell = land.g.idx(f, 4 * i + a, 4 * j + b) as usize;
+                if kind[cell] != METAL && kind[cell] != SHADOW {
+                    kind[cell] = LIT_RIM;
+                }
+            }
+        }
+        let d = land.g.d(land.g.idx(f, 4 * i + 2, 4 * j + 2));
+        lit_rim.push((d.z.abs().min(1.0).acos(), frac));
+    }
+    w.stats.lit_rim = lit_rim;
     w.land.kind = kind;
 }
 
@@ -393,6 +425,8 @@ pub struct Work {
     pub(super) land: Land,
     pub(super) craters: Vec<Crater>,
     tubes: Vec<(u32, f32, f32)>,
+    /// The `ice` stage's polar 8 m cells (index on a grid of m/4), each with the share of the year it is in the sun.
+    sunlit: Vec<(usize, f32)>,
     pub(super) stats: Stats,
     pub(super) t0: std::time::Instant,
 }
@@ -423,7 +457,7 @@ pub fn crust(seed: i32, n: i32) -> Work {
         })
         .collect();
     let land = Land { kind: vec![HIGHLAND; g.n()], g, r, h };
-    Work { seed, n, r, rng, land, craters: Vec::new(), tubes: Vec::new(), stats: Stats::default(), t0 }
+    Work { seed, n, r, rng, land, craters: Vec::new(), tubes: Vec::new(), sunlit: Vec::new(), stats: Stats::default(), t0 }
 }
 
 /// The `impacts` stage: the giant basins and the craters by the power law, stamped oldest first; with
@@ -505,6 +539,8 @@ pub fn ice(w: &mut Work, high: f64) {
         }
     }
     w.stats.shadow = shadow.iter().map(|s| s.1).collect();
+    // the same polar cells' share of the year in the sun: laid as lit rims on her map of `VERSION` (`more_kinds`)
+    w.sunlit = polar_sunlit(land);
 }
 
 /// The `volcanism` stage after the impacts: the thorium (KREEP) province round the largest mare, and the lava
@@ -588,59 +624,110 @@ impl Work {
 /// The 8 m cells (index on a grid of m/4) near the poles that no sun reaches, the sun at most `high` over the
 /// equator (`sun_high`), and their distance from the pole.
 fn polar_shadow(land: &Land, high: f64) -> Vec<(usize, f64)> {
-    let (m, q) = (land.g.m, land.g.m / 4);
-    if q < 2 {
-        return Vec::new();
-    }
-    let coarse = Grid::bare(q, land.r);
-    let h: Vec<f32> = (0..6 * q * q)
-        .map(|c| {
-            let (f, i, j) = (c / (q * q), c % q, (c / q) % q);
-            let mut s = 0.0;
-            for b in 0..4 {
-                for a in 0..4 {
-                    s += land.h[(f * m + 4 * j + b) * m + 4 * i + a];
-                }
-            }
-            s / 16.0
-        })
-        .collect();
-    let rad = |h: f32| land.r - crate::world::SEA_DEPTH + h as f64;
-    let ground = |d: DVec3| {
-        let (f, x, y) = coarse.locate_xy(d);
-        let k = |v: f64| (v.floor().max(0.0) as usize).min(q - 1);
-        rad(h[(f * q + k(y)) * q + k(x)])
-    };
-    (0..6 * q * q)
+    let Some(sky) = Polar::new(land) else { return Vec::new() };
+    (0..sky.cells())
         .into_par_iter()
         .filter_map(|c| {
-            let (f, i, j) = (c / (q * q), c % q, (c / q) % q);
-            let d = coarse.dir_at(f, i as f64 + 0.5, j as f64 + 0.5);
-            let from_pole = d.z.abs().min(1.0).acos();
-            if from_pole > POLAR {
-                return None;
-            }
-            let p = d * (rad(h[c]) + 1.0);
+            let (d, from_pole) = sky.at(c)?;
             let dz = high * d.z.signum();
             let lit = (0..32).any(|k| {
                 let w = k as f64 / 32.0 * TAU;
                 let s = DVec3::new(dz.cos() * w.cos(), dz.cos() * w.sin(), dz.sin());
-                if s.dot(d) <= 0.0 {
-                    return false;
-                }
-                let mut t = 4.0;
-                while t < 700.0 {
-                    let x = p + s * t;
-                    if ground(x.normalize()) > x.length() {
-                        return false;
-                    }
-                    t *= 1.15;
-                }
-                true
+                s.dot(d) > 0.0 && sky.sees(c, d, s)
             });
             (!lit).then_some((c, from_pole))
         })
         .collect()
+}
+
+/// The polar 8 m cells (as `polar_shadow`'s) with the share of the year each is in the sun, 1 m over the ground:
+/// the sun's centre round the sky at `HOURS` hours of a day on `SEASONS` days of her year, its declination swinging
+/// the orbit's tilt (`sky::INCLINATION`) either way. Under the flat horizon it still counts where the ground falls
+/// away round a height (the horizon's dip, wide on so small a body): the peaks of eternal light.
+fn polar_sunlit(land: &Land) -> Vec<(usize, f32)> {
+    const HOURS: usize = 32;
+    const SEASONS: usize = 8;
+    let Some(sky) = Polar::new(land) else { return Vec::new() };
+    let suns: Vec<DVec3> = (0..SEASONS)
+        .flat_map(|y| {
+            let dec = crate::sky::INCLINATION * (TAU * (y as f64 + 0.5) / SEASONS as f64).sin();
+            (0..HOURS).map(move |k| {
+                let w = k as f64 / HOURS as f64 * TAU;
+                DVec3::new(dec.cos() * w.cos(), dec.cos() * w.sin(), dec.sin())
+            })
+        })
+        .collect();
+    (0..sky.cells())
+        .into_par_iter()
+        .filter_map(|c| {
+            let (d, _) = sky.at(c)?;
+            let lit = suns.iter().filter(|&&s| sky.sees(c, d, s)).count();
+            Some((c, lit as f32 / suns.len() as f32))
+        })
+        .collect()
+}
+
+/// The ground on 8 m cells (a grid of m/4, each the mean of its 16 cells), for the sun's march near the poles.
+struct Polar<'a> {
+    land: &'a Land,
+    q: usize,
+    coarse: Grid,
+    h: Vec<f32>,
+}
+
+impl<'a> Polar<'a> {
+    fn new(land: &'a Land) -> Option<Polar<'a>> {
+        let (m, q) = (land.g.m, land.g.m / 4);
+        if q < 2 {
+            return None;
+        }
+        let h = (0..6 * q * q)
+            .map(|c| {
+                let (f, i, j) = (c / (q * q), c % q, (c / q) % q);
+                let mut s = 0.0;
+                for b in 0..4 {
+                    for a in 0..4 {
+                        s += land.h[(f * m + 4 * j + b) * m + 4 * i + a];
+                    }
+                }
+                s / 16.0
+            })
+            .collect();
+        Some(Polar { land, q, coarse: Grid::bare(q, land.r), h })
+    }
+    fn cells(&self) -> usize {
+        6 * self.q * self.q
+    }
+    fn rad(&self, h: f32) -> f64 {
+        self.land.r - crate::world::SEA_DEPTH + h as f64
+    }
+    /// Cell c's middle and how far from the pole, radians: None farther than `POLAR`.
+    fn at(&self, c: usize) -> Option<(DVec3, f64)> {
+        let q = self.q;
+        let (f, i, j) = (c / (q * q), c % q, (c / q) % q);
+        let d = self.coarse.dir_at(f, i as f64 + 0.5, j as f64 + 0.5);
+        let from_pole = d.z.abs().min(1.0).acos();
+        (from_pole <= POLAR).then_some((d, from_pole))
+    }
+    /// Whether the sun along s is seen from 1 m over cell c (its middle d): no ground over the ray within 700 m.
+    fn sees(&self, c: usize, d: DVec3, s: DVec3) -> bool {
+        let q = self.q;
+        let ground = |d: DVec3| {
+            let (f, x, y) = self.coarse.locate_xy(d);
+            let k = |v: f64| (v.floor().max(0.0) as usize).min(q - 1);
+            self.rad(self.h[(f * q + k(y)) * q + k(x)])
+        };
+        let p = d * (self.rad(self.h[c]) + 1.0);
+        let mut t = 4.0;
+        while t < 700.0 {
+            let x = p + s * t;
+            if ground(x.normalize()) > x.length() {
+                return false;
+            }
+            t *= 1.15;
+        }
+        true
+    }
 }
 
 /// Where a player lands on Luna by default (and on a planet's crust, `mars`; its cells `cell` columns wide):
@@ -683,10 +770,11 @@ pub fn file_at(seed: i32, n: i32, gen: u8) -> std::path::PathBuf {
     super::file_v(seed, n, if gen >= crate::world::ISLES { VERSION } else { BEFORE_MORE })
 }
 
-/// The map a save names by `hash`: kept, or baked now (of either version); None if this bake makes another.
+/// The map a save names by `hash`: kept, or baked now (of any version); None if this bake makes another.
 pub fn for_hash(seed: i32, n: i32, hash: u64) -> Option<Arc<Map>> {
-    super::find_in(seed, n, Some(hash), &[VERSION, BEFORE_MORE])
+    super::find_in(seed, n, Some(hash), &[VERSION, BEFORE_RIMS, BEFORE_MORE])
         .or_else(|| Some(super::keep(bake(seed, n))).filter(|m| m.hash == hash))
+        .or_else(|| Some(super::keep(bake_v103(seed, n))).filter(|m| m.hash == hash))
         .or_else(|| Some(super::keep(bake_v102(seed, n))).filter(|m| m.hash == hash))
 }
 
@@ -762,6 +850,38 @@ mod tests {
         assert_eq!(t.to_bytes(), postcard::to_stdvec(&(&t, &t.volcanoes, &t.table, t.solve)).unwrap());
     }
 
+    /// The peaks of eternal light (research feature 7): a high rim round a polar crater is in the sun most of her
+    /// year, the horizon falling away round it on so small a body; the crater's floor inside it nearly never, flat
+    /// ground at the pole about half the year (the sun's declination swings either side of the horizon).
+    #[test]
+    fn a_polar_rim_is_lit_most_of_the_year_and_its_floor_is_not() {
+        let (m, r) = (256, 400.0);
+        let g = Grid::new(m, r);
+        let mut land = Land { h: vec![DATUM; g.n()], kind: vec![HIGHLAND; g.n()], g, r };
+        let flat = polar_sunlit(&land);
+        let mut h = std::mem::take(&mut land.h);
+        // a bowl 60 m wide at the pole, 15 m deep, inside a rim 40 m high
+        land.cap(DVec3::Z, 80.0, |cell, dist| h[cell] = DATUM + if dist < 30.0 { -15.0 } else if dist < 45.0 { 40.0 } else { 0.0 });
+        land.h = h;
+        let lit = polar_sunlit(&land);
+        let q = m / 4;
+        let polar = Polar::new(&land).unwrap();
+        // the share of the year at the 8 m cell nearest a point `dist` m from the pole, and its height
+        let at = |sunlit: &[(usize, f32)], dist: f64| {
+            let d = DVec3::new((dist / r).sin(), 0.0, (dist / r).cos());
+            let (f, x, y) = polar.coarse.locate_xy(d);
+            let c = (f * q + y as usize) * q + x as usize;
+            sunlit.iter().find(|s| s.0 == c).map(|s| s.1).unwrap()
+        };
+        let (rim, floor, pole, off) = (at(&lit, 38.0), at(&lit, 10.0), at(&flat, 2.0), at(&flat, 100.0));
+        eprintln!("lit: rim {rim:.2}, floor {floor:.2}, flat at the pole {pole:.2}, 14 degrees off {off:.2}");
+        assert!(rim >= LIT, "the rim is a peak of eternal light: {rim}");
+        assert!(floor < 0.1, "the floor is all but dark: {floor}");
+        // on so small a body a metre over flat ground sees 4 degrees under the flat horizon, past the 2 degree tilt
+        assert!(pole >= 0.95, "flat ground at the pole: {pole}");
+        assert!((0.3..0.7).contains(&off), "flat ground 14 degrees from the pole about half the time: {off}");
+    }
+
     /// A deep bowl at the north pole lies in shadow the whole year, flat ground there does not, and a moon too
     /// small for any crater still floods its maria.
     #[test]
@@ -798,10 +918,23 @@ mod tests {
                 SWIRL => a == MARE,
                 MELT => a != METAL && a != SHADOW,
                 BASIN_FLOOR => a == HIGHLAND,
+                LIT_RIM => a != METAL && a != SHADOW,
                 _ => a == b,
             };
             assert!(took, "cell {c}: {a} became {b}");
         }
+    }
+
+    /// A world made on her map before the lit rims (version 103: every Luna until 2026-12-02, the home server's
+    /// too) finds it again by the hash its save names, without them; a new world's map has them.
+    #[test]
+    fn a_save_on_her_map_before_the_lit_rims_finds_it_again() {
+        let (old, new) = (bake_v103(5, 416), bake(5, 416));
+        assert_eq!((old.version, new.version), (BEFORE_RIMS, VERSION));
+        assert!(!old.biome.contains(&LIT_RIM) && new.biome.contains(&LIT_RIM) && old.h == new.h);
+        assert!(is(BEFORE_RIMS));
+        assert_eq!(for_hash(5, 416, old.hash).map(|m| (m.version, m.hash)), Some((BEFORE_RIMS, old.hash)));
+        let _ = std::fs::remove_file(super::super::file_v(5, 416, BEFORE_RIMS));
     }
 
     /// A new world of a generation before 29 is made on her map before the later kinds, one of 29 on hers now
@@ -1147,6 +1280,7 @@ mod tests {
         let slope = |f: &dyn Fn(f64) -> usize| (f(48.0) as f64 / f(6.0) as f64).ln() / 8f64.ln();
         let kinds: Vec<String> = KINDS.iter().chain(&MORE).zip(s.area).map(|(k, a)| format!("\"{k}\": {:.3}", a / 1e6)).collect();
         let pole = s.shadow.iter().fold(0f64, |a, &b| a.max(b)).to_degrees();
+        eprintln!("lit rims: {} cells of 8 m, the nearest the pole {:.1} deg", s.lit_rim.len(), s.lit_rim.iter().fold(f64::MAX, |a, b| a.min(b.0)).to_degrees());
         println!(
             "{{\"seconds\": {:.2}, \"bytes\": {}, \"craters_made_seen_over_d\": [{}], \"slope_made\": {:.2}, \"slope_seen\": {:.2}, \"km2\": {{{}}}, \"shadow_m2\": {:.0}, \"shadow_cells_8m\": {}, \"shadow_farthest_deg\": {pole:.1}, \"tubes\": {}, \"balls\": {}, \"pits\": {}}}",
             s.seconds, m.to_bytes().len(), bins.join(", "), slope(&made), slope(&seen), kinds.join(", "), s.shadow_m2, s.shadow.len(), s.tubes, s.balls, s.pits
@@ -1176,6 +1310,7 @@ mod tests {
                     METAL => [1.0, 0.5, 0.2],
                     KREEP => [0.9, 0.75, 0.5],
                     SHADOW => [0.3, 0.5, 1.0],
+                    LIT_RIM => [1.0, 0.95, 0.3],
                     _ => [0.85, 0.85, 0.83],
                 };
                 for c in 0..3 {

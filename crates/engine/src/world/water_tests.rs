@@ -27,7 +27,7 @@ fn tide_cost() {
     let solid_ns = t.elapsed().as_secs_f64() * 1e9 / 100_000.0;
     // sea columns: the face's columns under the sea, every 37th
     let cols: Vec<Col> = (0..b.n).step_by(37).flat_map(|i| (0..b.n).step_by(37).map(move |j| Col::new(0, 2, i, j))).filter(|c| b.col_height(2, c.i(), c.j()) < b.layer_r(b.sea.unwrap()) - 3.0).collect();
-    let (mean, tidal) = (Solid { bodies: &w.bodies, edits: &w.edits, tide: None, air: None, gases: &[] }, w.ground());
+    let (mean, tidal) = (Solid { bodies: &w.bodies, edits: &w.edits, tide: None, air: None, gases: &[], suns: &[] }, w.ground());
     let time = |g: &Solid| {
         let t = Instant::now();
         for _ in 0..20 {
@@ -296,4 +296,66 @@ fn stored_lava_lights_a_camera_over_the_seam() {
     assert!(cam.distance(lit) < 12.0, "{} m off", cam.distance(lit));
     let lamps = w.fluid_lamps(&[cam, cam], 48.0);
     assert!(lamps.iter().any(|l| l.1.distance(lit) < 1.0), "the lava over the seam lights the camera: {lamps:?}");
+}
+
+/// A broken Terra's pieces (ADR 0340 4b) are bodies without air: the sun reaches their ice as Luna's, finite and no
+/// more than the sun gives, some of each piece's ground lit and none of it twice, and asking for ice there is sane.
+#[test]
+fn ice_on_a_broken_terras_piece_takes_its_sun_sanely() {
+    let mut w = World::new(768, 256, 7);
+    let s = crate::impact::destroyer(w.bodies[0].radius);
+    let p = w.plan_break(0, DVec3::Y * w.bodies[0].radius, &s, DVec3::NEG_Y, 99, 4).expect("the destroyer breaks it");
+    let range = w.shatter(&p).unwrap();
+    let suns = w.suns();
+    let mut g = w.ground();
+    g.suns = &suns;
+    assert!(suns[0].is_none(), "Terra keeps her air");
+    for i in range {
+        let b = &w.bodies[i];
+        let (to, flux) = suns[i].unwrap_or_else(|| panic!("piece {i} has no air: the sun reaches its ice"));
+        assert!(!b.air && flux.is_finite() && flux > 0.0 && (to.length() - 1.0).abs() < 1e-9);
+        let (mut lit, mut cells) = (0, 0);
+        for face in 0..6u8 {
+            for (ii, jj) in (0..b.n as i32).step_by(5).flat_map(|i| (0..b.n as i32).step_by(5).map(move |j| (i, j))) {
+                let h = b.col_height(face, ii, jj);
+                if !h.is_finite() {
+                    continue;
+                }
+                let top = b.layer_of(h).floor() as i32;
+                let c = Col::new(i as u16, face, ii, jj);
+                let sun = g.sun(c, top);
+                assert!(sun.is_finite() && (0.0..=flux).contains(&sun), "piece {i} face {face} ({ii}, {jj}): {sun} of {flux}");
+                let _ = g.ice(c, top);
+                lit += (sun > 0.0) as usize;
+                cells += 1;
+            }
+        }
+        assert!(lit > 0 && lit < cells, "piece {i}: {lit} of {cells} tops lit");
+    }
+}
+
+/// What `Solid::ice` costs a cell on an airless body, where it also reads the ground's band (Luna's polar ice),
+/// against a body with air, at a column's top 6 cells (`docs/perf-debt.md`'s row; `--nocapture` prints it).
+#[test]
+fn solid_ice_cost_on_an_airless_body() {
+    use std::time::Instant;
+    let w = World::new(1536, 512, 1);
+    let g = w.ground();
+    let per = |body: usize| {
+        let b = &w.bodies[body];
+        let cells: Vec<(Col, i32)> = (0..b.n as i32)
+            .step_by(7)
+            .flat_map(|i| (0..b.n as i32).step_by(7).map(move |j| (i, j)))
+            .flat_map(|(i, j)| {
+                let top = b.layer_of(b.col_height(2, i, j)).floor() as i32;
+                (top - 5..=top).map(move |z| (Col::new(body as u16, 2, i, j), z))
+            })
+            .collect();
+        let t = Instant::now();
+        let n = cells.iter().filter(|&&(c, z)| std::hint::black_box(g.ice(c, z))).count();
+        (t.elapsed().as_secs_f64() * 1e9 / cells.len() as f64, n, cells.len())
+    };
+    let (terra, luna) = (per(0), per(1));
+    assert!(w.bodies[0].air && !w.bodies[1].air);
+    println!("Solid::ice: {:.0} ns a cell with air ({} cells), {:.0} ns airless ({} cells, {} ice)", terra.0, terra.2, luna.0, luna.2, luna.1);
 }

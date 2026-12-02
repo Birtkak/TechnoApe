@@ -5,6 +5,11 @@
   are runs. This says what the shared engine is and how each rule set solves. Each rule set still gets
   its own ADR and benchmark when built. The feel of each (how punishing a burst boiler is) is taste, set
   when the content is.
+- **Interim (2026-12-02):** the solar network of `engine::power` (`data/power.toml`: panels, stores, lamps and
+  copper cable, joined face to face, stepped once a second; items-and-crafting.md, "Electricity and Luna's own
+  resources") is a self-contained electric network built before this engine, for Luna. It is not this graph: no
+  edges, ids, sleep or save of its own. When wires are built on the shared graph, it is replaced by their rule set
+  and its machines become nodes.
 
 ## What is shared
 - **A network is a graph** built from the blocks that form it: **nodes** (a machine's port, a junction,

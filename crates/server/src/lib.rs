@@ -36,6 +36,7 @@ mod chests;
 mod farm;
 mod roles;
 mod furnaces;
+mod power;
 mod gas;
 mod atmos;
 mod fire;
@@ -351,6 +352,8 @@ struct Client {
     /// moves it, worked out every `net::AIR_EVERY` ticks.
     core: vitals::Core,
     felt: Option<f64>,
+    /// Units of the ice it carries gone to vapour in the sun of a body without air, short of a block (not saved).
+    sublimed: f64,
     /// Radiation (`radiation`; not saved, as the breath): its dose, the shares of the sky's cosmic rays and storm
     /// that reach its eye through the blocks over it (`shade`) and through the body's air and field (`sky`), worked
     /// out once a second; the rate, mSv/s, every tick; what its client was last told (dose and rate in tenths).
@@ -588,6 +591,9 @@ pub struct Server {
     /// Every crop in the world (simple farming, ADR 0285), by its cell: what `grow` looks at. Not saved: the
     /// stages are blocks, so a load finds them again among the edits.
     crops: BTreeSet<PileKey>,
+    /// Every electric machine (`engine::power`), by its cell, found as the crops are; their networks, charge and
+    /// ledger (`power::Power`).
+    elec: power::Power,
     fires_changed: Vec<(Block, bool)>,
     /// The furnaces with a crucible in them as everyone was last told (`ToClient::Pots`, ADR 0325).
     pots: BTreeSet<PileKey>,

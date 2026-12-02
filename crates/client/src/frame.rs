@@ -170,7 +170,9 @@ impl App {
             self.world.time += (target - self.world.time) * (1.0 - (-dt / 0.3).exp());
         }
         // the fragments move on to this clock by the server's live gravity (ADR 0358)
-        self.world.free_to(self.world.time);
+        // (one chunk of the n-body a frame, as at real time; a warp's longer steps ride the Kepler orbits until the
+        // server's states come, W4)
+        self.world.free_to_within(self.world.time, 1);
         let p = if self.run == "play" {
             // the player: mouse turns the look, keys make the input, the shared physics moves the box here in
             // the same fixed steps as on the server, whose position wins when the two drift apart
@@ -1168,7 +1170,7 @@ impl App {
         self.shade_n = 0;
         if self.fx.on {
             self.fx.follow(self.settings.at(S::Particles));
-            self.water.spray(&self.world, dt as f32, &mut self.fx);
+            self.water.spray(&self.world, &of_slot, dt as f32, &mut self.fx);
             // the weather (ADR 0076): the wind on light particles, rain or snow round the camera on the planet
             if let Some(a) = self.air.filter(|_| self.world.frame_at(p.pos) == 0) {
                 self.fx.wind = crate::weather::wind_at((p.pos - self.world.bodies[0].centre).normalize(), a.wind).as_vec3();
@@ -1343,7 +1345,7 @@ impl App {
             crate::settings::bounce_on(&self.settings),
             [fill.x, fill.y, fill.z, self.settings.get(S::Brightness) as f32],
             [haze.x, haze.y, haze.z, air / 2500.0],
-            [0.5 * air, fog, deep_light, cf as f32],
+            [0.5 * air, fog, deep_light, crate::gpu::body_word(cf)],
         );
         // the sunlight through the air: the longer its way through it (the lower the sun), the more blue and
         // green it loses; at noon as it was, in space white (shader.wgsl sun_tint is the same)
@@ -1394,8 +1396,8 @@ impl App {
             bodies: bytemuck::Zeroable::zeroed(),
             inv_vp: vp.inverse().to_cols_array_2d(),
             sun_pos: [sun_at.x as f32, sun_at.y as f32, sun_at.z as f32, self.world.sky.sun_radius as f32],
-            sun_col: [sun_light.x, sun_light.y, sun_light.z, cf.min(255) as f32],
-            moon_col: [moon.x, moon.y, moon.z, self.world.moon as f32],
+            sun_col: [sun_light.x, sun_light.y, sun_light.z, crate::gpu::body_word(cf)],
+            moon_col: [moon.x, moon.y, moon.z, crate::gpu::gpu_body(self.world.moon as u16) as f32],
             sky: [sky_c.x, sky_c.y, sky_c.z, day * air * dust_sky],
             n_lamps: [0; 4],
             // (`bump=k` sets Texel relief's strength to k / 2, 0 off, over the setting)
