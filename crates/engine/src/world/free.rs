@@ -403,7 +403,9 @@ impl World {
                         jolts[j].1 += u[j] - bu;
                     }
                 }
-                if moved {
+                // (the pull stays where the bodies were before the contacts' pushes of a few cm: asking it again
+                // doubled the pull's work in a settling heap's substeps; the reference asks it again, `REPULL`)
+                if moved && repull() {
                     near(&x, &ml, &rl, g, &mut a);
                 }
             }
@@ -472,10 +474,19 @@ impl World {
 thread_local! {
     /// `modes` asks every pair, not its sweep's: the reference its tests hold it to.
     pub(super) static ALL_PAIRS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The pull is asked again after a substep's contacts moved bodies: the reference its tests hold `chunk` to.
+    pub(super) static REPULL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 fn all_pairs() -> bool {
     #[cfg(test)]
     if ALL_PAIRS.with(|a| a.get()) {
+        return true;
+    }
+    false
+}
+fn repull() -> bool {
+    #[cfg(test)]
+    if REPULL.with(|a| a.get()) {
         return true;
     }
     false

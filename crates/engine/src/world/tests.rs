@@ -1706,26 +1706,59 @@ fn step_free_cost_at_many_bodies() {
 #[test]
 #[ignore = "measures: step_free per tick after a break"]
 fn step_free_cost_after_a_break() {
-    let mut w = World::new(6144, crate::bodies::moon_columns(6144), 7);
-    let r = w.bodies[0].radius;
-    let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 256).unwrap();
-    let added = w.shatter(&p).unwrap();
-    let per = crate::net::TICK_HZ as usize;
-    let mut tick = 0;
-    for (from, to) in [(0, 5), (30, 35), (55, 60)] {
-        while tick < from * per {
-            tick_free(&mut w);
-            tick += 1;
+    for again in [true, false] {
+        super::free::REPULL.with(|a| a.set(again));
+        println!("{}", if again { "the pull asked again after contacts (the reference):" } else { "the pull once a substep:" });
+        let mut w = World::new(6144, crate::bodies::moon_columns(6144), 7);
+        let r = w.bodies[0].radius;
+        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 256).unwrap();
+        let added = w.shatter(&p).unwrap();
+        let per = crate::net::TICK_HZ as usize;
+        let mut tick = 0;
+        for (from, to) in [(0, 5), (30, 35), (55, 60)] {
+            while tick < from * per {
+                tick_free(&mut w);
+                tick += 1;
+            }
+            let t = std::time::Instant::now();
+            while tick < to * per {
+                tick_free(&mut w);
+                tick += 1;
+            }
+            let n = ((to - from) * per) as f64;
+            let live = w.free.iter().flatten().filter(|s| s.live).count();
+            println!("after a break, {} pieces ({live} live), {from}-{to} s: {:.3} ms a tick", added.len(), t.elapsed().as_secs_f64() * 1e3 / n);
         }
-        let t = std::time::Instant::now();
-        while tick < to * per {
-            tick_free(&mut w);
-            tick += 1;
-        }
-        let n = ((to - from) * per) as f64;
-        let live = w.free.iter().flatten().filter(|s| s.live).count();
-        println!("after a break, {} pieces ({live} live), {from}-{to} s: {:.3} ms a tick", added.len(), t.elapsed().as_secs_f64() * 1e3 / n);
     }
+    super::free::REPULL.with(|a| a.set(false));
+}
+
+/// The pull asked once a substep, not again after the contacts' pushes (`REPULL`): four pieces resting on each other
+/// on the home's orbit, a minute each way, end within a millimetre of each other.
+#[test]
+fn the_pull_left_as_it_was_before_contacts_moves_resting_pieces_under_a_millimetre() {
+    let run = |again: bool| {
+        super::free::REPULL.with(|a| a.set(again));
+        let mut w = free_world();
+        let ids: Vec<usize> = (0..4).map(|k| w.add_fragment(piece(k + 1, 6.0)).unwrap()).collect();
+        for (k, &i) in ids.iter().enumerate() {
+            let mut s = w.free[i].unwrap();
+            // each a body's radius and a half from the last along the orbit, so all touch their neighbours
+            let step = 1.5 * w.bodies[i].radius / s.p.length();
+            let q = DQuat::from_axis_angle((s.base * DVec3::Z).normalize(), k as f64 * step);
+            (s.p, s.v) = (q * s.p, q * s.v);
+            w.free[i] = Some(s);
+        }
+        for _ in 0..(60.0 * crate::net::TICK_HZ) as usize {
+            tick_free(&mut w);
+        }
+        super::free::REPULL.with(|a| a.set(false));
+        ids.iter().map(|&i| w.centre_at(i as u16, w.time)).collect::<Vec<DVec3>>()
+    };
+    let (again, once) = (run(true), run(false));
+    let worst = again.iter().zip(&once).map(|(a, b)| (*a - *b).length()).fold(0.0, f64::max);
+    println!("the pull once a substep: the worst piece {worst:.5} m from the pull asked again after a minute");
+    assert!(worst < 0.001, "a piece {worst:.5} m off");
 }
 
 /// `modes`' sweep finds what every pair does: 256 bodies stepped 40 ticks each way end in the same free states, bit
