@@ -134,6 +134,7 @@ impl Server {
             furnaces: BTreeMap::new(),
             chests: BTreeMap::new(),
             crops: BTreeSet::new(),
+            elec: Default::default(),
             fires_changed: Vec::new(),
             pots: BTreeSet::new(),
             atmos: Vec::new(),
@@ -210,6 +211,7 @@ impl Server {
             s.world.set_block(*b, *m);
         }
         s.note_crops(&save.edits);
+        s.note_power(&save.edits);
         // a block saved mid-fall, or over a hole it had not fallen into yet, carries on (ADR 0079): each falling
         // block of the edits, and the one over each dug cell when it falls, is looked at once
         for (b, m) in &save.edits {

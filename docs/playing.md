@@ -151,6 +151,14 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   over clean ice on the old plains, bright ice in young craters and their rays, paler dusty ice on the flat middles
   of its two ringed basins, frost at the poles; nothing grows, no ore or caves yet. `run=stand body=4 at=-1,0,0
   look=jupiter` stands under the giant (`at=1,0,0` the far side); `report=1` prints a `callisto` section.
+- Luna's lit rims and solar power (research features 7 and 8): polar ground lit 80 % of the year or more is
+  speckled regolith (the `lit rim` kind); `report=1`'s `luna.lit_rims` counts them and gives `nearest_ice_at`, a
+  stand line on the rim nearest the polar ice (`run=stand body=1 at=...`). Electric machines (`data/power.toml`):
+  `solar panel`, `solar tracker`, `electric flywheel`, `electric lamp`, `copper cable`; put them face to face (or joined by
+  cable) and they are one network: the lamp lights while it has its full 60 W, from the panels by day and the
+  flywheel by night. No keys: place them as any block (creative or `/give solar_tracker 4`). In the bloomery:
+  merrillite rubble + charcoal makes rare earth oxide; a water bucket + 10 oxide thorium oxide; oxide + 2 iron
+  ingots a rare earth magnet; mare regolith helium-3.
 - Far bodies are points of light under a pixel (Mars, the giant, Terra from Mars, Luna), brightest at night,
   hidden by day and under the horizon: `run=stand time=900 look=Jupiter` (or `look=Mars`) faces one at night.
 - Under the mantle's floor (layer 0 of a new world) lies the liquid outer core, a white-hot sea of iron and

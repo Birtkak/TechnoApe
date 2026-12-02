@@ -686,6 +686,9 @@ impl Server {
         changed.extend(forming);
         lap.mark("falls");
         self.note_crops(&changed);
+        // the machines put down, then the networks a second on: a lamp lit or put out is an edit of this tick
+        self.note_power(&changed);
+        self.power(&mut changed);
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
         let players = self.herd_players();
         let t = self.herds.clock;

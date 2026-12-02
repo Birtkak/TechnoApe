@@ -8,6 +8,7 @@ mod bodies;
 mod fire;
 mod farm;
 mod devtools;
+mod power;
 mod radiation;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {

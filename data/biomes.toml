@@ -569,3 +569,12 @@ name = "basin floor"
 top = "regolith"
 band = "breccia"
 rock = "basalt"
+
+# a peak of eternal light (research feature 7): polar rim ground the sun lights 80 % of the year or more; its old
+# dust speckled with bright fresh grains, so the rims can be seen (taste default)
+[[biome]]
+name = "lit rim"
+top = "regolith"
+band = "regolith"
+rock = "anorthosite"
+patches = [["fresh regolith", 0.5]]

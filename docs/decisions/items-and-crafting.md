@@ -908,6 +908,52 @@ Shortcuts left: the air at an open face is 15 C and a fluid there is air; every 
 heat conducted in lights nothing; a block row added by a live reload is rock's until the next start; an ore's metal
 is the furnace's yield (1 kg a block), not its mineral's real share.
 
+## Electricity and Luna's own resources
+
+### Lit rims, solar power and Luna's thorium, rare earths and helium-3 [0365, 2026-12-02]
+Research features 7 and 8 (`reports/Luna features research.md`).
+- **Lit rims.** Luna's `ice` stage also marches the sun round each polar 8 m cell (within 20 degrees of a pole): its
+  centre at 32 hours of a day on 8 days of her year, the declination swinging `sky::INCLINATION` either way, seen
+  from 1 m over the ground, below the flat horizon too where the ground falls away round a height (`polar_sunlit`).
+  A cell lit `luna::LIT` (0.8) of the year or more is the kind `lit rim` (`LIT_RIM` 51, the last of `luna::MORE`), laid
+  over any kind but a metal crater or the polar shadow: regolith with half its top in patches of fresh regolith (taste
+  default). Her map is version 104; a world made on 103 (every Luna before this) keeps it, without the rims
+  (`luna::BEFORE_RIMS`, found by the hash its save names, as 102 is). `report=1`'s `luna` gains
+  `lit_rims`: how many, their area, and the nearest to the polar ice with a stand line on it.
+- **The smallest true network** (no power, energy or machine network existed: furnaces burn fuel, ADR 0141, and no
+  shafts or cogs are built yet). `data/power.toml` (`engine::power`): a machine is a block and a kind, `panel`
+  (area, efficiency, `tracks`), `store` (capacity J, rate W), `use` (watts, the `lit` block while fully powered) or
+  `wire`. Machines that touch face to face are one network; each second of world time the server sums its panels'
+  power (`power::sunlight`: the solar constant 1361 W/m2 by the inverse square of the body's distance from the sun,
+  times area x efficiency x the cosine of the sun from the panel's up, 1 for a tracker, 0 when an opaque block within
+  48 m or the ground out to 2 km is in the way), serves its uses first, charges its stores with the rest and spills
+  what no store takes; short, the stores give back what they can at their rate. made + drawn = used + charged +
+  spilled (`Server::power_ledger`). A lamp is lit only at its full power (the server swaps `electric lamp` and
+  `electric lamp lit`). The charge API for a suit later: `power::draw` and `Server::draw_power(at, joules)`.
+  The networks are kept between edits (built again after one that adds or takes a machine, a load, or a body
+  coming in); each panel looks at the sun once a second, a twentieth of them a tick (`docs/perf-debt.md`).
+- **An interim network** (principle 5): `docs/design/networks.md` says how; this one is self-contained and is
+  replaced by the shared graph when wires are built. **New format:** `data/power.toml` (schema and checks in
+  `engine::power`).
+- **Taste default the developer may change:** electricity on Luna before the generator (progression.md's
+  Industrial age), through solar, because the developer chose Luna's top 5.
+- **Rows** (blocks 340 to 345): `solar panel` (1 m2 at 20 %, taste default: today's silicon), `solar tracker` (the
+  panel on a rare-earth magnet motor), `electric flywheel` (9 MJ at 10 kW: an iron rotor of 1850 kg at a third of iron's
+  0.6 x 200 MPa / 7870 kg/m3), `electric lamp` (60 W), `copper cable`. On Luna's equator one panel and a flywheel
+  keep a lamp lit through her 14,400 s night; on a lit rim a tracker gives nearly constant power.
+- **Luna's own resources** (in the bloomery): merrillite rubble with charcoal at 1400 C gives 8 rare earth oxide
+  (8 kg of the 2600 kg block, 0.3 %; the thermal phosphorus process); a water bucket with 10 of the oxide at 100 C
+  gives 1 thorium oxide (0.1 kg, a hundredth: thorium precipitates first), "feeds the Reactor later"; the oxide with
+  two iron ingots at 1100 C sinters a rare earth magnet (2.8 kg), which under a solar panel makes the tracker.
+  Helium-3 (taste default: placed now, for fusion later): mare regolith at 700 C gives 16 mg (10 ppb of 1600 kg,
+  real, unscaled). Ilmenite is left alone: agent A's oxygen chain owns its reduction and titanium.
+Shortcuts: the stores' charge is not saved (machines are found again among the edits, as crops); no wire losses,
+overloads or networks across a face seam; glass cannot be made yet, so the panel and lamp wait for it (creative,
+`/give`); hot water stands for the acid, and the slag, the rare earths left after thorium and the baked dust are
+not given back; a rim across a face seam counts twice in the report; a machine on a body that never loads (a piece
+of a broken body that is not in) waits outside every network.
+Open: the motor the brief names beside the tracker (no motor exists yet); the suit's battery (agent A).
+
 ## No longer holds
 
 - 0294's water pouch and pot still (the clay pot, the damp fibre that `quenches`): deleted with thirst ([draft,
