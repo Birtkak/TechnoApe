@@ -219,6 +219,21 @@ impl Server {
         // the clock of the save's last step first (a save's tick is one past it): its water is restored at that
         // step's tide, and the next step retides exactly when the running world's did (ADR 0067)
         s.world.time = save.tick.saturating_sub(1) as f64 / TICK_HZ;
+        // the fragments where the save had them moving (ADR 0358); a 23's start on their circles at its time
+        // (`Save::from_bytes` refused one of no body)
+        let n = s.world.free.len();
+        for (i, f) in save.free.iter().filter(|(i, _)| (*i as usize) < n) {
+            s.world.free[*i as usize] = Some(*f);
+        }
+        if save.free.is_empty() {
+            // (none free first, so they start at the save's time)
+            for i in 0..n {
+                s.world.free[i] = None;
+            }
+            for i in n - save.fragments.len()..n {
+                s.world.start_free(i);
+            }
+        }
         let World { bodies, edits, water, sky, time, .. } = &mut s.world;
         water.restore(&engine::world::Solid::at(bodies, edits, sky, *time), &save.water);
         water.restore_gens(&save.water, &save.gens);
@@ -382,6 +397,7 @@ impl Server {
             seed: self.seed,
             bodies: self.bodies(),
             fragments: self.world.fragments.clone(),
+            free: self.world.free_states(),
             blocks: save::registry(),
             edits,
             players: players.into_values().collect(),

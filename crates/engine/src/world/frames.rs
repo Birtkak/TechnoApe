@@ -105,6 +105,7 @@ impl World {
             bodies: Arc::new(bodies),
             rows: rows.to_vec(),
             fragments: Vec::new(),
+            free: vec![None; rows.len()],
             seed,
             sky,
             moon,
@@ -134,6 +135,7 @@ impl World {
             bodies: self.bodies.clone(),
             rows: self.rows.clone(),
             fragments: self.fragments.clone(),
+            free: self.free.clone(),
             seed: self.seed,
             sky: self.sky,
             moon: self.moon,
@@ -194,10 +196,10 @@ impl World {
         self.rows.push(Row::fragment(&self.rows, &f));
         let n = crate::bodies::sizes(&self.rows, self.bodies[0].n, self.bodies[self.moon].n)[i];
         let (b, _) = make_body(&self.rows, i, n, Source::Now(None), -MOON_AT * i as f64, &self.bodies, &self.sky, self.seed, self.bodies[0].warp, self.bodies[0].gen);
-        // one a player on it would stand outside of its own frame in is refused: its sphere of influence holds
-        // its radius half again (`reframe` would hand them to its parent)
-        let soi = self.soi_of(&b, i);
-        if b.radius * 1.5 > soi {
+        // one a player on it would stand outside of its own frame in is refused: its Hill sphere short of its parent's
+        // ground (ADR 0358, `room_of`) holds its radius (`reframe` would hand them to its parent)
+        let soi = self.room_of(&b, i);
+        if b.radius > soi {
             self.rows.pop();
             return Err(format!("fragment '{}': {:.0} m across does not fit in its sphere of influence ({:.0} m): make it smaller or farther out", f.name, 2.0 * b.radius, soi));
         }
@@ -210,6 +212,8 @@ impl World {
             left.extend(crate::ore::count(&self.bodies[i]).into_iter().map(|h| h.blocks as i64));
         }
         self.fragments.push(f);
+        self.free.push(None);
+        self.start_free(i);
         Ok(i)
     }
     /// Whether body `i`'s ground is in: every body but one loaded on approach that is not (step 6b).
@@ -346,6 +350,16 @@ impl World {
         // most that (the giant's icy moon's 16 km, inside the giant's); one that circles the sun the home's, or by
         // Laplace's rule from its mass and orbit against the home's where that is larger (the giant's 7.5 Mm;
         // Mars's would be 0.65 of the home's)
+        // a fragment's its Hill sphere round the body its state is relative to, at its distance now (ADR 0358: a big
+        // piece beside its parent keeps a frame its size), short of that body's ground but holding its own
+        // (`room_of`), at most a quarter of the grids' spacing so frames never meet. shortcut: a piece within 2 AMP
+        // of its parent's ground (resting on it) has a sphere that reaches into that ground; a player there is the
+        // piece's; split the ground between them when standing beside a resting piece matters.
+        // shortcut: a row's body keeps its sphere when it is free; give it its Hill sphere when frames should follow
+        // a moved planet
+        if self.is_fragment(i) {
+            return (self.room_of(b, i).max(b.radius + AMP)).min(0.25 * MOON_AT.x);
+        }
         if b.parent == 0 {
             return b.orbit * 0.25;
         }
@@ -359,10 +373,35 @@ impl World {
         let h = &self.bodies[0];
         home.max(home * b.orbit / h.orbit * (b.interior.mass / h.interior.mass).powf(0.4))
     }
-    /// Frame `f`'s pose at time t: its coordinates to the inertial frame. A body is posed on its parent's pose,
-    /// down the rows (0163-n-bodies): the home by the sky, a moon on its circle around its parent, one that
-    /// circles the sun not home on its ring (`Sky::round_sun`).
+    /// Fragment `b` (as body i)'s Hill sphere round the body its state is relative to, at their distance now, ended
+    /// `AMP` short of that body's ground so a player on it is never handed to the piece (ADR 0358). `soi_of` keeps
+    /// at least the piece's own ground (one resting on the home), `add_fragment` refuses one this does not hold.
+    fn room_of(&self, b: &Body, i: usize) -> f64 {
+        let s = self.free.get(i).copied().flatten();
+        let (d, around) = s.map_or((b.orbit, b.parent as u16), |s| (s.p.length(), s.around));
+        let m = s.map_or(b.interior.mass, |s| s.m);
+        // (its highest ground: a map's AMP, the noise land's NOISE_AMP)
+        let ground = match self.bodies.get(around as usize) {
+            Some(a) => d - a.radius - if a.map().is_some() { AMP } else { NOISE_AMP },
+            None => f64::INFINITY,
+        };
+        (d * (m / (3.0 * self.mass_of(around))).cbrt()).min(ground)
+    }
+    /// Frame `f`'s pose at time t: its coordinates to the inertial frame. A free body (ADR 0358) is where its state
+    /// has it (`centre_at`: away from the state's time on its two-body orbit), a fragment turning at its spin, a row's
+    /// body as its row turns it; any other on its analytic orbit (`rail_pose`).
     pub fn pose(&self, f: usize, t: f64) -> Pose {
+        match self.free.get(f).copied().flatten() {
+            Some(s) => {
+                let rot = if self.is_fragment(f) { s.base * DQuat::from_rotation_z(s.angle + s.spin * (t - s.t)) } else { self.rail_pose(f, t).rot };
+                Pose { centre: self.centre_at(f as u16, t), rot }
+            }
+            None => self.rail_pose(f, t),
+        }
+    }
+    /// Body f's pose on its analytic orbit, posed on its parent's pose down the rows (0163-n-bodies): the home by the
+    /// sky, a moon on its circle around its parent, one that circles the sun not home on its ring (`Sky::round_sun`).
+    fn rail_pose(&self, f: usize, t: f64) -> Pose {
         let Some(b) = self.bodies.get(f) else { return Pose { centre: DVec3::ZERO, rot: DQuat::IDENTITY } };
         match (f, b.parent) {
             (0, _) => self.sky.planet(t),
@@ -496,7 +535,12 @@ impl World {
                     let d = centre[i] - x;
                     let r = d.length().max(1e-6);
                     let b = &self.bodies[i].interior;
-                    d / r * b.surface_g * b.pull(r / b.radius)
+                    let g = d / r * b.surface_g * b.pull(r / b.radius);
+                    // (a mass set since, ADR 0358: its pull with it)
+                    match self.free[i] {
+                        Some(s) if s.m != b.mass => g * (s.m / b.mass),
+                        _ => g,
+                    }
                 })
                 .sum()
         };

@@ -351,6 +351,13 @@ impl Bot {
                         w.add_fragment(f).unwrap_or_else(|e| panic!("the server's {e}"));
                     }
                 }
+                // the fragments' free states (ADR 0358; `fits` checked them): the bot's world moves them as the client's
+                // does, since it stands and walks on them
+                Recv::Msg(ToClient::Free(v)) => {
+                    if let Some(w) = self.world.as_mut() {
+                        w.set_free(v);
+                    }
+                }
                 // scars on the land (ADR 0351): a bot walks the reshaped ground
                 Recv::Msg(ToClient::Scars(v)) => {
                     if let Some(w) = self.world.as_mut() {
@@ -383,6 +390,7 @@ impl Bot {
                     // the world's clock, as the client takes it: the sky's poses (the felt dust's sun on Luna)
                     if let Some(w) = self.world.as_mut() {
                         w.time = time;
+                        w.free_to(time);
                     }
                     if !self.flying {
                         self.pos = me.pos;
