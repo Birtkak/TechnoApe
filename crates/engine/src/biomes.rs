@@ -743,8 +743,11 @@ mod tests {
         for (k, name) in crate::bake::luna::MORE.iter().enumerate() {
             let row = &r.biomes[crate::bake::luna::DARK_MANTLE as usize + k];
             assert_eq!(&row.name, name);
-            assert!(row.plants.is_empty() && row.clutter.is_empty() && row.patches.is_empty(), "{name}: nothing of Terra's life");
+            assert!(row.plants.is_empty() && row.clutter.is_empty() && (row.patches.is_empty() || *name == "lit rim"), "{name}: nothing of Terra's life");
         }
+        // a lit rim (research feature 7): the highland's dust speckled with fresh, so it can be seen
+        let rim = &r.biomes[crate::bake::luna::LIT_RIM as usize];
+        assert_eq!((rim.ground[0], rim.patches.as_slice()), (BLOCKS.id("regolith"), [(BLOCKS.id("fresh regolith"), 0.5)].as_slice()));
         // Terra's later biomes (ADR 0329) from `life::BOG`, after the icy moon's: each with its plants or undergrowth
         assert_eq!(life::BOG as usize, crate::bake::icy::FROST as usize + 1);
         for (k, (name, _)) in life::MORE.iter().enumerate() {

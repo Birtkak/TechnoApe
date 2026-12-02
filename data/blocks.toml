@@ -2158,3 +2158,78 @@ sound = "dirt"
 colour = [0.55, 0.40, 0.24]
 colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
+
+# Electricity (research features 7 and 8; data/power.toml says what each machine does). Ids from 340 so the blocks
+# other lanes append before them keep theirs. Colours and patterns from the rows, no paintings yet.
+# The solar panel: dark silicon cells in a frame under glass; the tracker the same on a rare-earth magnet motor.
+[[block]]
+id = 340
+name = "solar panel"
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.10, 0.13, 0.30]
+colour2 = [0.62, 0.65, 0.70]
+pattern = "frame"
+metal = 0.3
+
+[[block]]
+id = 341
+name = "solar tracker"
+hardness = 1.5
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.10, 0.13, 0.30]
+colour2 = [0.80, 0.62, 0.25]
+pattern = "frame"
+metal = 0.4
+
+# The flywheel: an iron rotor spinning in its case, the energy store.
+[[block]]
+id = 342
+name = "flywheel"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.48, 0.47, 0.46]
+colour2 = [0.30, 0.30, 0.31]
+pattern = "rings"
+metal = 0.6
+
+# The electric lamp, dark; lit while its network gives it its full power (the server swaps the two).
+[[block]]
+id = 343
+name = "electric lamp"
+hardness = 0.45
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.78, 0.78, 0.74]
+
+[[block]]
+id = 344
+name = "electric lamp lit"
+drops = "electric lamp"
+hardness = 0.45
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [1.0, 0.95, 0.85]
+light = [1.0, 0.92, 0.80]
+joins = true
+
+# Copper cable: joins machines into one network.
+[[block]]
+id = 345
+name = "copper cable"
+hardness = 0.6
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.20, 0.20, 0.20]
+colour2 = [0.85, 0.50, 0.30]
+pattern = "frame"
+metal = 0.3

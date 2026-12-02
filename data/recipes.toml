@@ -317,6 +317,40 @@ grid = ["CC"]
 key = { C = "clay" }
 out = ["raw hoe head mould", 1]
 
+# Electricity (research features 7 and 8; data/power.toml). The solar panel: silicon cells under glass on copper
+# (shortcut: glass cannot be made yet, so the panel waits for it: creative or /give until then); the tracker is the
+# panel on a rare-earth magnet motor, by hand; the flywheel an iron rotor in a case of ingots; the lamp a bulb on
+# copper; three copper ingots draw out into three blocks of cable.
+[[recipe]]
+name = "solar panel"
+grid = ["GGG", "CCC"]
+key = { G = "glass", C = "copper ingot" }
+out = ["solar panel", 1]
+
+[[recipe]]
+name = "solar tracker"
+grid = ["P", "M"]
+key = { P = "solar panel", M = "rare earth magnet" }
+out = ["solar tracker", 1]
+
+[[recipe]]
+name = "flywheel"
+grid = ["III", "I I", "III"]
+key = { I = "iron ingot" }
+out = ["flywheel", 1]
+
+[[recipe]]
+name = "electric lamp"
+grid = ["G", "C"]
+key = { G = "glass", C = "copper ingot" }
+out = ["electric lamp", 1]
+
+[[recipe]]
+name = "copper cable"
+grid = ["CCC"]
+key = { C = "copper ingot" }
+out = ["copper cable", 3]
+
 # Furnaces: a block whose window is a furnace's (data/blocks.toml `window`), its fire held to `top` (C); the
 # heat rises `rise` and falls `fall` C a second (down to the air's 20 C with no fire). A furnace works every melt
 # and cast whose `heat` is at most its top; `open = true` (an open fire) burns its fuel with or without work and warms
@@ -789,3 +823,46 @@ name = "leather boots"
 grid = ["R R", "R R"]
 key = { R = "leather" }
 out = ["leather boots", 1]
+
+# Luna's own resources (research feature 8), in the bloomery. Merrillite rubble with charcoal at 1400 C: the carbon
+# drives the phosphorus off as vapour (the thermal phosphorus process) and leaves the rare earths' oxides, 8 kg of a
+# 2600 kg block of pocket rock (0.3 %); the rest is slag. shortcut: the slag is not given back.
+[[melt]]
+name = "rare earths from merrillite"
+in = ["merrillite rubble", 1]
+with = ["charcoal", 1]
+out = ["rare earth oxide", 8]
+heat = 1400
+seconds = 60
+
+# Thorium out of the rare earths: dissolved, it comes out of the solution first (thorium hydroxide falls at a lower
+# pH than theirs), one part in a hundred. shortcut: hot water stands for the acid until there are acids, and the
+# rare earths left in the solution are not given back.
+[[melt]]
+name = "thorium from rare earths"
+in = ["water bucket", 1]
+with = ["rare earth oxide", 10]
+out = ["thorium oxide", 1]
+heat = 100
+seconds = 30
+leaves = "bucket"
+
+# The magnet: the oxide reduced and sintered with twice its weight of iron at 1100 C (a neodymium iron magnet is
+# about a quarter rare earth); the oxide's oxygen leaves. shortcut: charcoal's fire stands for the calcium that
+# reduces it.
+[[melt]]
+name = "rare earth magnet"
+in = ["rare earth oxide", 1]
+with = ["iron ingot", 2]
+out = ["rare earth magnet", 1]
+heat = 1100
+seconds = 30
+
+# Helium-3 (taste default: placed now, kept for fusion): mare regolith, the high-titanium dust, heated to 700 C gives
+# up the solar wind's helium. shortcut: the dust baked out is not given back.
+[[melt]]
+name = "helium-3 from mare regolith"
+in = ["mare regolith", 1]
+out = ["helium-3", 1]
+heat = 700
+seconds = 20

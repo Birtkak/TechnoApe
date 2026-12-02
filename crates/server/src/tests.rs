@@ -8,6 +8,7 @@ mod bodies;
 mod fire;
 mod farm;
 mod devtools;
+mod power;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {
     let (tx, rx) = channel();

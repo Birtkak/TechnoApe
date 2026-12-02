@@ -1,0 +1,46 @@
+# Electric machines (research features 7 and 8; schema and checks in crates/engine/src/power.rs). Machines that
+# touch face to face, or through copper cable, are one network: its panels' power goes first to its lamps, what is
+# left into its stores, and at night the stores give it back. Electricity is one logic, no voltage tiers (ADR 0303).
+# shortcut: no wire losses or overloads yet (progression.md "Two ways to get it wrong").
+# `block`: the block it is (data/blocks.toml). `kind`: panel, store, use or wire.
+# panel: `area` (m2) and `efficiency` (0..1) of its cells: it makes the sunlight's flux (1361 W/m2 at Terra's
+#   distance from the sun, by the inverse square) times both, times the cosine of the sun from its face (`tracks`:
+#   turned to the sun, the cosine 1), and nothing in shadow.
+# store: `capacity` (J) and `rate` (W in or out at most).
+# use: `watts` it draws; `lit`: the block it is while it has its full power (it gives light), back without.
+# wire: carries power between the machines it joins.
+
+# A flat panel of silicon cells under glass: 20 % (taste default; good silicon today, 15 to 23 %).
+[[machine]]
+block = "solar panel"
+kind = "panel"
+area = 1.0
+efficiency = 0.2
+
+# The same panel on a rare-earth magnet motor that turns it to face the sun: at the poles, where the sun only
+# grazes the horizon, it gives full power all the year on a lit rim.
+[[machine]]
+block = "solar tracker"
+kind = "panel"
+area = 1.0
+efficiency = 0.2
+tracks = true
+
+# An iron flywheel: a rotor 1 m across and 0.3 m thick (1850 kg), spun to a third of what iron's strength allows
+# (0.6 x 200 MPa / 7870 kg/m3 / 3, about 5 kJ/kg): 9 MJ, 2.5 kWh. About ten lamps through Luna's night (14,400 s).
+[[machine]]
+block = "flywheel"
+kind = "store"
+capacity = 9.0e6
+rate = 10000.0
+
+# An electric lamp: a 60 W bulb.
+[[machine]]
+block = "electric lamp"
+kind = "use"
+watts = 60.0
+lit = "electric lamp lit"
+
+[[machine]]
+block = "copper cable"
+kind = "wire"
