@@ -13,6 +13,9 @@ pub fn generate(body: &Body, key: Key, edits: &[(u32, u16)]) -> Gen {
 
 /// `generate` without the skirts: the padding as the neighbours hold it (the slopes read it, ADR 0101).
 pub fn generate_raw(body: &Body, key: Key, edits: &[(u32, u16)]) -> Gen {
+    if body.piece.is_some() {
+        return generate_piece(body, key, edits);
+    }
     let s =(1i32 << key.level) as f64;
     let c0 = key.pos * CS - 1; // padded cell (0, 0, 0) in cells of this level
     let r_lo = body.layer_r(c0.z as f64 * s);
@@ -26,7 +29,13 @@ pub fn generate_raw(body: &Body, key: Key, edits: &[(u32, u16)]) -> Gen {
         d.x.max(d.y) < c.r + P as f64 * 0.5 && d.z < c.h.max(c.r) + P as f64 * 0.5
     });
     let ored = key.level == 0 && body.tile_ores(key.face, key.pos.x, key.pos.y).iter().any(|&k| body.ore_z[k as usize].0 < (c0.z + P as i32) as f64 && body.ore_z[k as usize].1 > c0.z as f64);
-    let plain = edits.is_empty() && !caved && !ored;
+    // a cell taken out of it reaching the chunk (step 4a of ADR 0340's 4b): its cells are asked one by one
+    // (`bounds` stops at layer 0: a chunk under it is holed by any cell reaching under layer 0)
+    let holed = body.has_removed() && {
+        let b = body.bounds(key);
+        body.removed_near(b.c - body.centre, b.rad) || key.pos.z < 0 && body.removed_near(DVec3::ZERO, body.layer_r(0.0))
+    };
+    let plain = edits.is_empty() && !caved && !ored && !holed;
     if plain {
         // whole chunk outside the terrain's height range: no noise needed
         if r_lo > body.radius + AMP {
@@ -135,6 +144,26 @@ pub fn generate_raw(body: &Body, key: Key, edits: &[(u32, u16)]) -> Gen {
             any_solid = true;
         }
     }
+    if holed {
+        // what lies in a removed cell is air, plants and the deep layers too (the rule of `generated_under`)
+        let (s, nl) = ((1i32 << key.level) as f64, body.n >> key.level);
+        for (y, x) in (0..P).flat_map(|y| (0..P).map(move |x| (y, x))) {
+            let (f, fi, fj) = fold(key.face as usize, c0.x + x as i32, c0.y + y as i32, nl);
+            let d = body.dir(f, (fi as f64 + 0.5) * s, (fj as f64 + 0.5) * s);
+            for z in 0..P {
+                let c = &mut cells[pidx(x, y, z)];
+                if *c != 0 && body.in_removed(d * body.layer_r((c0.z as f64 + z as f64 + 0.5) * s)) {
+                    *c = 0;
+                    any_air = true;
+                }
+            }
+        }
+    }
+    finish(cells, edits, any_air, any_solid)
+}
+
+/// The edits over a chunk's generated cells, and whether it is all air, all solid or neither.
+fn finish(mut cells: Box<[u16; P * P * P]>, edits: &[(u32, u16)], mut any_air: bool, mut any_solid: bool) -> Gen {
     for (i, m) in edits {
         cells[*i as usize] = *m;
         any_air |= *m == 0;
@@ -147,6 +176,44 @@ pub fn generate_raw(body: &Body, key: Key, edits: &[(u32, u16)]) -> Gen {
         return Gen::Solid;
     }
     Gen::Cells(cells)
+}
+
+/// A fragment's chunk (step 4a of ADR 0340's 4b): each cell its parent's before the break at the cell's middle, carried
+/// through the fragment's transform (`Body::piece_block`), so its faces meet the parent's exactly.
+// shortcut: the fragment's own grid samples the parent's blocks at its cells' middles, so its blocks are the parent's
+// resampled (a one-block feature can show twice or not at all); upgrade by drawing the parent's own chunks under the
+// fragment's transform when the renderer can
+fn generate_piece(body: &Body, key: Key, edits: &[(u32, u16)]) -> Gen {
+    let pc = body.piece.as_ref().expect("a fragment");
+    let (s, nl) = ((1i32 << key.level) as f64, body.n >> key.level);
+    let c0 = key.pos * CS - 1;
+    let tile = body.tile(key.face, key.level, key.pos.x, key.pos.y);
+    if edits.is_empty() {
+        if body.layer_r(c0.z as f64 * s) as f32 > tile.max {
+            return Gen::Empty;
+        }
+        // deep in its cell and under the parent's lowest ground: rock through. shortcut: its caves and ores show only
+        // once it is dug, as a plain chunk of the parent's own
+        let b = body.bounds(key);
+        let q = pc.inv.transform_point3(b.c - body.centre);
+        if pc.cell.margin(q) < -(b.rad + pc.cell.noise_amp * 2.0) && q.length() + b.rad < pc.parent.radius - AMP {
+            return Gen::Solid;
+        }
+    }
+    let mut memo = cells::Memo::default();
+    let mut cells = Box::new([0u16; P * P * P]);
+    let (mut any_air, mut any_solid) = (false, false);
+    for (y, x) in (0..P).flat_map(|y| (0..P).map(move |x| (y, x))) {
+        let (f, fi, fj) = fold(key.face as usize, c0.x + x as i32, c0.y + y as i32, nl);
+        let d = body.dir(f, (fi as f64 + 0.5) * s, (fj as f64 + 0.5) * s);
+        for z in 0..P {
+            let m = body.piece_block_with(d * body.layer_r((c0.z as f64 + z as f64 + 0.5) * s), &mut memo);
+            any_air |= m == 0;
+            any_solid |= m != 0;
+            cells[pidx(x, y, z)] = m;
+        }
+    }
+    finish(cells, edits, any_air, any_solid)
 }
 
 /// The skirts of `generate`.

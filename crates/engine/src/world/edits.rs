@@ -69,6 +69,16 @@ impl World {
     pub fn generated_under(&self, b: Block, height: f64) -> u16 {
         let body = &self.bodies[b.body as usize];
         let r = body.layer_r(b.pos.z as f64 + 0.5);
+        // a fragment's block is its parent's; a cell taken out of a body is air (step 4a of ADR 0340's 4b)
+        if body.piece.is_some() || body.has_removed() {
+            let p = body.dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5) * r;
+            if body.piece.is_some() {
+                return body.piece_block(p);
+            }
+            if body.in_removed(p) {
+                return AIR;
+            }
+        }
         let depth = height - r;
         if depth < 0.0 || body.gas {
             // over the ground: a plant's block, or air (a crown can hang over lower ground: `PLANT_TOP`)
@@ -103,7 +113,7 @@ impl World {
         let body = &self.bodies[b.body as usize];
         let solid = if body.gas {
             false
-        } else if height - body.layer_r(b.pos.z as f64 + 0.5) < 4.0 {
+        } else if height - body.layer_r(b.pos.z as f64 + 0.5) < 4.0 || body.piece.is_some() || body.has_removed() {
             BLOCKS.solid(self.generated_under(b, height))
         } else {
             !body.col_caves(b.face, b.pos.x, b.pos.y).iter().any(|&(lo, hi)| (lo..hi).contains(&b.pos.z))

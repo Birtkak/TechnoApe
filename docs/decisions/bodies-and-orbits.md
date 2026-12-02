@@ -223,6 +223,42 @@ calls: gas planets after Mars; a gas planet "can be entered and has a solid core
   stream keeps Mars's coarse chunks though it is a point: the "Mars a body" row); 0164's curtains on any body but the
   home; a second gas body drawn; the giant casting a shadow on the sky (its eclipses of the sun for its moons).
 
+### A broken body's cells: the parent loses them, a fragment is the parent's grid inside one [0360, 2026-12-02]
+Step 4a of 0340's stage 4b, the terrain half of a break (the developer, 2026-12-02: the biggest piece stays Terra, on its
+grid; the others carry their piece of the planet; then convex cells in place of a hemisphere's remap). A break is a set
+of convex **cells** (`world::Cell`: unit-normal `Plane`s n.q <= d in the body's frame from its centre, a `noise_seed`
+and `noise_amp`); `Cell::cap(dir, radius, depth)` is the one-plane cell beyond a plane, `Cell::for_fraction(R, kept)`
+its depth for a kept share of the volume (the cap's pi h^2 (3R - h) / 3).
+- **One predicate** (`Cell::inside`) decides both sides, so their faces meet exactly. A face is roughened by one warp of
+  the point before the planes are asked (value noise on a 6 m lattice, `noise_amp` a way): every cell of one break shares
+  its seed, so they still divide space exactly, and a point farther than the warp's reach from every face skips it. The
+  warp stands in for "noise on the faces, faded where they meet": the fade was there so pieces still fit, which a shared
+  warp gives by itself.
+- **The parent** (`Body::remove(cell)`, kept and invalidating as `add_scar`): a column whose top lies in a removed cell
+  ends at its face (`height`, the far tiles too; under the old `AMP` clamp, down to the centre), every cell inside is air
+  at every depth (`generated_under`, `generate` asks a chunk a cell reaches cell by cell, plants, caves, ores and the deep
+  layers too), and the face (`on_cut`) is the body's deep rock at that depth (the mantle's where it has one) with no
+  plant, soil or water (the sea and a river or lake whose top lies in a cell are none).
+- **A fragment** (`Body::from_cell(parent, cell, t)`, or `with_cell` on a body already made) keeps an `Arc` of its parent
+  and reads it through `t`'s inverse: its block at p is the parent's before the break at T^-1 p inside the cell, air
+  outside (`piece_block`: height, ground, rock, caves, ores and plants of the land before the break); its height along a
+  ray from its centre is the outermost of that ground (`piece_height`), so its old surface tilts towards its rim (down is
+  its own centre; the developer accepted it). It has its **own grid** (n from the farthest of its ground over 4096
+  directions; layers down to an eighth of its radius), whose `generate` asks the predicate at every cell's middle: the
+  streamer, mesher and physics need nothing new, where drawing the parent's chunks under a model matrix needs the
+  renderer and the streamer. `radii(res)` is a body's height over a small cube map, for the far impostor.
+- **Cost** (test profile, `a_fragments_block_and_tile_cost`, the 1536 noise planet): a block asked alone about 4 us, the same as a plain body's (3.9 against 4.0); a
+  height tile 23 ms against a plain body's 4.1 (5.6 times; 0.2 s before the search stepped by the gap) (the ray's search asks the parent's height about six times a column).
+- Shortcuts: the fragment's blocks are the parent's resampled on its own grid (a one-block feature can show twice or not
+  at all); a fragment's deep chunks under the parent's lowest ground show their caves and ores only once dug; its ground
+  under an eighth of its radius is not stored; a ray's search can step over a ridge narrower than its step; a warped face
+  that a column crosses more than once may keep a sliver; a river bed by a face reads the water after the break; "uncut"
+  is the parent without any of its removed cells (a body broken twice gives a second fragment the first one's rock too).
+- Left for 4b: the strike making the cells and calling `remove` and `from_cell`; `Fragment`, saves and the wire
+  carrying a break as its cells and transforms (a few hundred bytes, nothing regenerated); a fragment's edits through
+  its parent's store (`World::block` on a fragment reading the parent's block at T^-1 p); collision against the cell
+  rather than a sphere.
+
 ### The drawing limits past 256 bodies lifted [0359, 2026-12-02]
 The developer: "fix shortcuts". A shattered planet's fragments (0357) make worlds of dozens to hundreds of bodies;
 four limits of 0354 and 0356 on what such a world draws are gone.

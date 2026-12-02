@@ -174,6 +174,12 @@ impl World {
         self.bodies[i].add_scar(s);
         self.water.forget_generated(i as u16);
     }
+    /// A cell taken out of body `i` when it broke (step 4a of ADR 0340's 4b, `Body::remove`), its generated water
+    /// asked again, as `add_scar`'s.
+    pub fn remove_cell(&mut self, i: usize, cell: Cell) {
+        self.bodies[i].remove(cell);
+        self.water.forget_generated(i as u16);
+    }
     /// Body `i` to change, in a test or as it is made: shared with no one yet.
     pub fn body_mut(&mut self, i: usize) -> &mut Body {
         Arc::get_mut(&mut Arc::get_mut(&mut self.bodies).expect("the bodies are not shared yet")[i]).expect("the body is not shared yet")
