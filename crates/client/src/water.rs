@@ -321,7 +321,7 @@ impl Sea {
     /// The layer blocks this frame (ADR 0359): `n` of them to the nearest bodies with a sea (`dist` by body), each
     /// kept while its body stays among them (`gpu::keep_nearest`); a body that takes one is uploaded again.
     pub fn place(&mut self, dist: &[f64], n: usize) {
-        let d: Vec<f64> = dist.iter().enumerate().map(|(b, &d)| if self.m(b) > 0 { d } else { f64::INFINITY }).collect();
+        let d: Vec<f64> = dist.iter().enumerate().map(|(b, &d)| if self.m(b) > 0 && self.m(b) <= crate::gpu::WAVES_TEX as usize { d } else { f64::INFINITY }).collect();
         let now = crate::gpu::keep_nearest(&self.block, &d, n);
         for (b, &k) in now.iter().enumerate() {
             if k != crate::gpu::NO_SLOT && self.block.get(b) != Some(&k) {

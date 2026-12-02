@@ -2306,14 +2306,18 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: 
     for (i, &(c, r)) in balls.iter().enumerate() {
         let slot = crate::gpu::slot(i as u16);
         let dist = (c - eye).length();
-        let others: Vec<(DVec3, f64)> = balls.iter().enumerate().filter(|&(j, _)| j != i).map(|(_, b)| *b).collect();
-        if dist <= r || engine::sky::hidden(eye, c, &others) {
+        if dist <= r {
             continue;
         }
         let phase = (sun - c).normalize().dot((eye - c).normalize());
         // a body `held` (loaded on approach, its ground not yet drawn whole: step 6b) keeps its point till its disc
         // is 6 to 16 pixels across (`held_px`), so no frame shows neither and none a point on a wide disc
         let b = engine::sky::point_light(r, dist, home_sun / (c - sun).length(), phase, held_px(px, held.get(i) == Some(&true)), dark);
+        // a dark slotless body needs no occlusion test; the rest test the others in place (no list a body: 1024
+        // bodies would copy a million balls a frame)
+        if (slot.is_none() && b <= 0.0) || engine::sky::hidden(eye, c, &balls[..i]) || engine::sky::hidden(eye, c, &balls[i + 1..]) {
+            continue;
+        }
         let col = world.rows[i].colour;
         let lit = [col[0] * b as f32, col[1] * b as f32, col[2] * b as f32, 0.0];
         let Some(s) = slot else {

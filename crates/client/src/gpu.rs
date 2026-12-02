@@ -1475,7 +1475,7 @@ impl Gpu {
         // the models' two buffers (ADR 0047) take the main bind group past the default 8 storage buffers a stage
         limits.max_storage_buffers_per_shader_stage = al.max_storage_buffers_per_shader_stage;
         // the wind seas' layer blocks (ADR 0359): more than wgpu's 256 layers where the GPU has them
-        limits.max_texture_array_layers = al.max_texture_array_layers.max(limits.max_texture_array_layers);
+        limits.max_texture_array_layers = al.max_texture_array_layers;
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: None,
             required_features: feats,
