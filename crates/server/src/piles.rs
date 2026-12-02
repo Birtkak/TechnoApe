@@ -199,6 +199,10 @@ impl Server {
     /// Client i strikes what is in hand on block `at` (`ToServer::Strike`): a prospecting tool prospects (ADR
     /// 0138), a fire tool lights (ADR 0283); anything else does nothing (knapping is retired, ADR 0288).
     pub(super) fn strike(&mut self, i: usize, at: Block) {
+        // (a cell of no body here would index past the bodies: a forged message)
+        if !self.exists(at) {
+            return;
+        }
         if let Some(range) = self.clients[i].tool().and_then(|t| t.prospects()) {
             return self.prospect(i, at, range);
         }

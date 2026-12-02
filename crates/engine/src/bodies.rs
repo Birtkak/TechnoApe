@@ -335,7 +335,7 @@ impl Fragment {
                 Err(format!("fragment '{}': size {} is 1 to 10,000 and orbit {:?} over 0, at most 1,000 radii and 1e10 m", self.name, self.size, self.orbit))
             }
             // (a cut's cell within reach and its transform a finite turn and move: `net::fits`, a save's)
-            _ if self.cut.as_ref().is_some_and(|c| !(c.cell.valid() && c.t.is_finite() && c.t.translation.length() < 1e9 && c.born.abs() < 1e12 && c.far >= 1.0 && c.far <= 1e5 && (c.t.matrix3.determinant() - 1.0).abs() < 1e-6)) => {
+            _ if self.cut.as_ref().is_some_and(|c| !(c.cell.valid() && c.t.is_finite() && c.t.translation.length() < 1e9 && c.born.abs() < T_MAX && c.far >= 1.0 && c.far <= 1e5 && (c.t.matrix3.determinant() - 1.0).abs() < 1e-6)) => {
                 Err(format!("fragment '{}': its cut is out of reach", self.name))
             }
             _ => Ok(()),
@@ -361,6 +361,10 @@ pub struct Free {
     pub live: bool,
 }
 
+/// The world's clock is within this, s (some 30,000 years): a free state's, a cut's and a break's time are refused
+/// past it (`Free::finite`, `net::fits`, a save's), so the clock is held well short of it (`/time`).
+pub const T_MAX: f64 = 1e12;
+
 /// `Free::around` of a body relative to the sun.
 pub const SUN: u16 = u16::MAX;
 
@@ -368,8 +372,25 @@ impl Free {
     /// Every number finite and within any world's (`net::fits`, a save's): a clock within 30,000 years, a place within
     /// 1e15 m, speeds under light's, a mass over 0 and under 1e40 kg, so `World::kepler` stays finite on them.
     pub fn finite(&self) -> bool {
-        self.t.abs() < 1e12 && self.p.length() < 1e15 && self.v.length() < 3e8 && self.base.is_finite() && self.angle.is_finite() && self.spin.abs() < 1e3 && self.m > 0.0 && self.m < 1e40
+        self.t.abs() < T_MAX && self.p.length() < 1e15 && self.v.length() < 3e8 && self.base.is_finite() && self.angle.is_finite() && self.spin.abs() < 1e3 && self.m > 0.0 && self.m < 1e40
     }
+}
+
+/// Whether free states `v` hold together in a world of `n` bodies (`net::fits`'s `Free`, a save's, ADR 0358): each of a
+/// body there, round the sun or another body there not itself, `finite`, all at one time, and every chain of bodies
+/// round bodies ending at the sun, no loop (`World::motion` follows them).
+pub fn free_states_ok(n: usize, v: &[(u16, Free)]) -> bool {
+    let ends = |i: u16| {
+        let mut k = i;
+        for _ in 0..=v.len() {
+            match v.iter().find(|(j, _)| *j == k) {
+                Some((_, s)) => k = s.around,
+                None => return true,
+            }
+        }
+        false
+    };
+    v.iter().all(|(i, s)| (*i as usize) < n && (s.around == SUN || (s.around as usize) < n && s.around != *i) && s.finite() && s.t == v[0].1.t && ends(*i))
 }
 
 /// The real Sun's mean density, kg/m3: the sun's when the home's row names none.

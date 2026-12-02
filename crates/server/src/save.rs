@@ -693,8 +693,9 @@ impl Save {
         engine::world::known_generation(s.gen)?;
         // (each free state of a body the save has, round the sun or another of them, its numbers in reach, ADR 0358)
         let n = s.bodies.len();
-        if let Some((i, _)) = s.free.iter().find(|(i, f)| *i as usize >= n || !f.finite() || (f.around != engine::bodies::SUN && (f.around as usize >= n || f.around == *i))) {
-            return Err(format!("the save's free state of body {i} is of no body here or out of reach"));
+        // (checked as the wire checks them: one time, no loop round bodies, ADR 0358)
+        if !engine::bodies::free_states_ok(n, &s.free) {
+            return Err("the save's free states are of no body here, out of reach, of two times or round each other".into());
         }
         // (the dev heat's cells on a body the save has, on its grid: another would index past the bodies; dropped)
         let before = s.dev_heat.0.len();
@@ -703,6 +704,9 @@ impl Save {
         if s.dev_heat.0.len() < before {
             eprintln!("the save's dev heat: {} cells of no body here dropped", before - s.dev_heat.0.len());
         }
+        // (what the melts owe, of a fluid there and a number: another would index past the fluids' rows; dropped)
+        let fluids = engine::fluids::FLUIDS.now().rows.len();
+        s.dev_heat.1.retain(|&(k, u)| (k as usize) < fluids && u.is_finite() && u.abs() < 1e9);
         // (a break on its way of a body the save has, within its ticks; its pieces are checked as it lands)
         if s.breaking.as_ref().is_some_and(|p| p.body as usize >= n || p.left > crate::BREAK_TICKS) {
             return Err("a break on its way of no body".into());
@@ -910,6 +914,24 @@ mod tests {
         let cells = std::iter::once((ok, 5.0)).chain(bad.iter().map(|b| (*b, 1.0))).collect();
         let s = Save { dev_heat: (cells, Vec::new()), ..Save::from(save(VERSION, registry())) };
         assert_eq!(Save::from_bytes(&s.to_bytes()).unwrap().dev_heat.0, vec![(ok, 5.0)]);
+    }
+
+    /// The bug hunt of 2026-12-02 (S9): a save is checked as the wire is. What the melts owe of no fluid, or no number,
+    /// is dropped (it indexed past the fluids' rows); free states round each other in a loop, or of two times, are
+    /// refused (the loop recursed until the stack overflowed).
+    #[test]
+    fn a_save_is_checked_as_the_wire_is() {
+        let fluids = engine::fluids::FLUIDS.now().rows.len() as u8;
+        let owed = vec![(2, 0.5), (fluids, 0.5), (3, f64::NAN), (1, f64::INFINITY)];
+        let s = Save { dev_heat: (Vec::new(), owed), ..Save::from(save(VERSION, registry())) };
+        assert_eq!(Save::from_bytes(&s.to_bytes()).unwrap().dev_heat.1, vec![(2, 0.5)]);
+        let f = engine::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0), cut: None };
+        let free = engine::bodies::Free { t: 99.5, around: engine::bodies::SUN, p: glam::DVec3::new(1.0, 2.0, 3.0), v: glam::DVec3::new(-4.0, 5.0, 0.5), base: glam::DQuat::from_rotation_x(0.3), angle: 1.25, spin: 0.01, m: 7.5e9, live: false };
+        let with = |free: Vec<(u16, engine::bodies::Free)>| Save { bodies: vec![(256, Some(0x5eed)), (64, Some(0x1a2a)), (64, None)], fragments: vec![f.clone()], free, ..Save::from(save(VERSION, registry())) };
+        assert!(Save::from_bytes(&with(vec![(2, engine::bodies::Free { around: 0, ..free }), (0, free)]).to_bytes()).is_ok(), "a chain to the sun");
+        for bad in [vec![(2, engine::bodies::Free { around: 1, ..free }), (1, engine::bodies::Free { around: 2, ..free })], vec![(2, free), (1, engine::bodies::Free { t: 100.0, ..free })]] {
+            assert!(Save::from_bytes(&with(bad.clone()).to_bytes()).is_err(), "{bad:?}");
+        }
     }
 
     fn save(version: u32, blocks: Vec<(u16, String)>) -> Save21 {

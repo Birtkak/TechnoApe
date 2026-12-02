@@ -20,7 +20,7 @@ fn run(s: &mut Server, secs: f64) {
 fn the_dose_builds_on_luna_in_the_open_and_not_under_rock_and_terra_shields() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Input(Input::default()));
     run(&mut s, 2.0);
     assert!(s.dose_rate(0) < 1e-3 * open(), "Terra's surface: {} of {}", s.dose_rate(0), open());
@@ -63,7 +63,7 @@ fn the_dose_builds_on_luna_in_the_open_and_not_under_rock_and_terra_shields() {
 fn a_solar_storm_is_warned_then_bites_on_luna() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Input(Input::default()));
     l.send(ToServer::Chat("/goto luna".into()));
     l.send(ToServer::Input(Input::default()));

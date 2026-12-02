@@ -37,7 +37,7 @@ fn lava_beside_a_log_sets_it_alight() {
     let log = Block { pos: top.pos + IVec3::new(2, 0, -2), ..top };
     s.world.set_block(log, BLOCKS.id("log"));
     let at = Block { pos: top.pos + IVec3::new(0, 0, -2), ..top };
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Move { pos: s.world.block_centre(top).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     l.send(ToServer::Creative(true));
     l.send(ToServer::Chat("/fluid lava".into()));
@@ -256,7 +256,7 @@ fn an_ape_beside_a_campfire_in_freezing_air_stops_losing_heat() {
     tx.send(sv).unwrap();
     s.tick();
     let (pole, under) = on_land(&s);
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     l.send(ToServer::Chat("/heat -18".into()));
     l.send(ToServer::Chat("/time set winter".into()));
@@ -452,7 +452,7 @@ fn the_water_over_a_divers_eye_presses_on_it() {
 fn a_meteorite_into_limestone_adds_its_co2_to_the_planets_air() {
     let (mut s, links) = server_with(1);
     let (pole, top) = on_land(&s);
-    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::hello("a".into()));
     links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
     for (di, dj, dz) in (-3..=3).flat_map(|i| (-3..=3).flat_map(move |j| (1..=6).map(move |k| (i, j, k)))) {

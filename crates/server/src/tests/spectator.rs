@@ -232,7 +232,7 @@ fn leaving_spectator_inside_rock_comes_out_above_ground() {
 #[test]
 fn a_spectator_taken_over_comes_back_on_the_open_ground() {
     let (mut s, links) = server_with(2);
-    links[0].send(ToServer::Hello { name: "ape".into() });
+    links[0].send(ToServer::hello("ape".into()));
     let (pole, t) = spectator(&mut s, &links[0]);
     let up = phys::up(&s.world, pole);
     links[0].send(ToServer::Move { pos: (pole + up * 30.0).to_array(), fwd: t.as_vec3().to_array(), pitch: 0.0 });
@@ -240,7 +240,7 @@ fn a_spectator_taken_over_comes_back_on_the_open_ground() {
     for _ in 0..GHOST_TICKS {
         s.tick();
     }
-    links[1].send(ToServer::Hello { name: "ape".into() });
+    links[1].send(ToServer::hello("ape".into()));
     s.tick();
     let c = s.clients.iter().find(|c| c.player.name == "ape").unwrap();
     assert!(!c.spectator && (c.phys.pos - ground(&s, pole)).length() < 0.5, "{} m up", (c.phys.pos - pole).dot(up));

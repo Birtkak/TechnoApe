@@ -292,7 +292,7 @@ fn edit_reaches_the_other_player_and_a_late_joiner() {
 fn animals_reach_the_player_near_them_and_keep_beside_the_save() {
     let (mut s, links) = server_with(1);
     let (pole, _) = on_land(&s);
-    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::hello("a".into()));
     links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     links[0].send(ToServer::Chat("/spawn deer live".into()));
     links[0].send(ToServer::Chat("/spawn unicorn live".into()));
@@ -333,7 +333,7 @@ fn animals_reach_the_player_near_them_and_keep_beside_the_save() {
     back.record(&rec).unwrap();
     let (c, sv) = local();
     tx.send(sv).unwrap();
-    c.send(ToServer::Hello { name: "a".into() });
+    c.send(ToServer::hello("a".into()));
     for _ in 0..60 {
         back.tick();
         drain(&c);
@@ -834,7 +834,7 @@ fn piles_and_slots_are_saved_and_old_counts_overflow_to_the_feet() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
     let (pole, _) = on_land(&s);
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     l.send(ToServer::Chat("/give dirt 20".into()));
     l.send(ToServer::Items { seq: 1, from: (Holder::Ape, 0), to: (Holder::Ground, 0), n: 5 });
@@ -1179,7 +1179,7 @@ fn a_shape_dug_with_a_tool_costs_a_use_a_cell() {
 fn a_save_keeps_a_tools_wear() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Chat("/give flint_pick".into()));
     s.tick();
     s.clients[0].slots[0].as_mut().unwrap().payload = 7;
@@ -1621,7 +1621,7 @@ fn the_cells_go_back_on_close_death_and_leaving_and_a_save_keeps_them() {
     let id = |n: &str| ITEMS.named(n).unwrap();
     let (stick, flint, log) = (id("stick"), id("flint"), id("oak log"));
     let (pole, _) = on_land(&s);
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     l.send(ToServer::Chat("/give stick 5".into()));
     s.tick();
@@ -1669,7 +1669,7 @@ fn the_cells_go_back_on_close_death_and_leaving_and_a_save_keeps_them() {
     assert!(back.item_ledger().is_empty(), "{:?}", back.item_ledger());
     let (c, sv) = local();
     tx.send(sv).unwrap();
-    c.send(ToServer::Hello { name: "ape".into() });
+    c.send(ToServer::hello("ape".into()));
     back.tick();
     assert_eq!((back.clients[0].slots[items::CRAFT_AT + 1], items::count(&back.clients[0].slots, log)), (None, 3));
     assert!(back.item_ledger().is_empty(), "{:?}", back.item_ledger());
@@ -1704,7 +1704,7 @@ fn the_cells_go_back_on_close_death_and_leaving_and_a_save_keeps_them() {
 fn copper_tools_dig_their_kind_take_copper_and_leave_a_stick() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     let cell = over_dirt(&mut s, l);
     let one = Shape::one(cell);
     let mut seq = 0;
@@ -1851,7 +1851,7 @@ fn a_saved_player_comes_back_with_what_it_held() {
     let l = &links[0];
     let ground = s.world.bodies[0].centre + DVec3::Z * s.world.bodies[0].height(DVec3::Z);
     let deep = s.world.block_at(ground - DVec3::Z * 6.0);
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Move { pos: (ground + DVec3::Z).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     // stone by hand gives nothing (ADR 0034): the stone it holds is given, and the dig still changes the world
     l.send(ToServer::Chat("/give stone 1".into()));
@@ -1872,7 +1872,7 @@ fn a_saved_player_comes_back_with_what_it_held() {
     back.record(&rec).unwrap();
     let (c, sv) = local();
     tx.send(sv).unwrap();
-    c.send(ToServer::Hello { name: "ape".into() });
+    c.send(ToServer::hello("ape".into()));
     back.tick();
     let got = drain(&c);
     // a recording of a server that began from a save replays from that save
@@ -2021,7 +2021,7 @@ fn a_player_digs_an_ore_body_out_and_its_ledger_reaches_zero() {
     s.tick();
     let cells = engine::ore::cells(&s.world.bodies[0], 0);
     assert!(s.ore_open == vec![cells.len() as i64] && cells.len() > 20, "{:?} for {} cells", s.ore_open, cells.len());
-    l.send(ToServer::Hello { name: "miner".into() });
+    l.send(ToServer::hello("miner".into()));
     l.send(ToServer::Move { pos: (ground + (ground - s.world.bodies[0].centre).normalize()).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     l.send(ToServer::Creative(true));
     // from the top down, so every cell is reached through the hole over it
@@ -2052,7 +2052,7 @@ fn a_prospecting_strike_hears_the_ore_below_and_costs_a_use() {
     let (l, sv) = local();
     tx.send(sv).unwrap();
     s.tick();
-    l.send(ToServer::Hello { name: "prospector".into() });
+    l.send(ToServer::hello("prospector".into()));
     l.send(ToServer::Move { pos: (ground + (ground - s.world.bodies[0].centre).normalize()).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     let cell = Block { pos: top.pos - glam::IVec3::Z, ..top };
     s.world.set_block(cell, BLOCKS.id("granite"));
@@ -2455,7 +2455,7 @@ fn the_bucket_carries_water_and_none_is_lost() {
         .find(|&d| b.height(d) < sea - 2.0)
         .expect("the planet has sea");
     let at = s.world.block_at(b.centre + d * (sea - 0.25));
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Move { pos: (b.centre + d * (sea + 1.0)).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
     // (survival scoops into a bucket in hand, ADR 0217)
@@ -2542,7 +2542,7 @@ fn a_bucket_takes_thin_water_and_tops_up_to_a_block() {
         s.world.set_block(p, 0);
         s.world.regap(p);
     }
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Move { pos: s.world.block_centre(top).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
     empty_hands(&mut s, 0);
@@ -2615,7 +2615,7 @@ fn a_copper_bucket_carries_a_block_of_water_and_refuses_lava() {
     let at = s.world.block_at(b.centre + wet * (sea - 0.25));
     let (bucket, full) = (ITEMS.named("bucket").unwrap(), ITEMS.named("water bucket").unwrap());
     let hand = |s: &Server| s.clients[0].slots[s.clients[0].hand as usize].map(|st| st.item);
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Move { pos: (b.centre + wet * (sea + 1.0)).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
     empty_hands(&mut s, 0);
@@ -2744,7 +2744,7 @@ fn lava_poured_on_land_reaches_the_client_and_the_save() {
     }
     let at = Block { pos: top.pos + glam::IVec3::new(0, 0, -2), ..top };
     let lava = engine::fluids::FLUIDS.kind("lava").unwrap();
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Move { pos: s.world.block_centre(top).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     l.send(ToServer::Creative(true));
     l.send(ToServer::Chat("/fluid lava".into()));
@@ -2809,7 +2809,7 @@ fn oil_on_water_reaches_the_client_and_lava_into_it_makes_basalt_and_steam() {
     let at = Block { pos: top.pos + glam::IVec3::new(0, 0, -2), ..top };
     let fluids = engine::fluids::FLUIDS.now();
     let (oil, lava) = (fluids.kind("oil").unwrap(), fluids.kind("lava").unwrap());
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Move { pos: s.world.block_centre(top).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     l.send(ToServer::Creative(true));
     for seq in 1..=9 {
@@ -3110,8 +3110,8 @@ fn a_client_whose_clock_is_off_lands_where_it_predicted_in_space() {
 #[test]
 fn chat_reaches_everyone_and_commands_answer_their_sender() {
     let (mut s, links) = server_with(2);
-    links[0].send(ToServer::Hello { name: "ape".into() });
-    links[1].send(ToServer::Hello { name: "bot".into() });
+    links[0].send(ToServer::hello("ape".into()));
+    links[1].send(ToServer::hello("bot".into()));
     s.tick();
     let chat = |l: &Link<ToServer, ToClient>| -> Vec<String> {
         drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect()
@@ -3162,7 +3162,7 @@ fn chat_reaches_everyone_and_commands_answer_their_sender() {
 #[test]
 fn time_set_noon_is_noon_where_the_player_stands() {
     let (mut s, links) = server_with(1);
-    links[0].send(ToServer::Hello { name: "ape".into() });
+    links[0].send(ToServer::hello("ape".into()));
     s.tick();
     drain(&links[0]);
     for (body, dir) in [(0, DVec3::new(-0.3, -0.8, 0.5)), (s.world.moon, DVec3::new(0.2, 0.9, -0.4))] {
@@ -3313,7 +3313,7 @@ fn a_death_on_the_giant_leaves_its_pile_on_the_cloud_tops_and_no_water_is_poured
     let mut s = Server::baked_warp(256, 64, 3, 0.0, 6, rx);
     let (l, sv) = local();
     tx.send(sv).unwrap();
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Input(Input::default()));
     s.tick();
     l.send(ToServer::Chat("/goto jupiter".into()));
@@ -4042,7 +4042,7 @@ fn landing_in_water_costs_nothing() {
 #[test]
 fn death_stops_the_player_tells_everyone_and_lasts_until_a_respawn() {
     let (mut s, links) = server_with(2);
-    links[0].send(ToServer::Hello { name: "ape".into() });
+    links[0].send(ToServer::hello("ape".into()));
     s.tick();
     drain(&links[1]);
     assert_eq!(drop_from(&mut s, &links[0], 45.0), 0);
@@ -4074,7 +4074,7 @@ fn death_stops_the_player_tells_everyone_and_lasts_until_a_respawn() {
     back.accept = rx;
     let (c, sv) = local();
     tx.send(sv).unwrap();
-    c.send(ToServer::Hello { name: "ape".into() });
+    c.send(ToServer::hello("ape".into()));
     back.tick();
     assert_eq!(back.clients[0].vitals.dead.as_ref(), Some(&cause));
     assert!(vitals_of(&drain(&c)).contains(&(0, 20, Some(cause.clone()))));
@@ -4131,7 +4131,7 @@ fn structure_stands_a_structure_file_near_the_player_and_refuses_what_is_no_name
     let (mut s, links) = server_with(1);
     s.data = "../../data".into();
     let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     s.tick();
     drain(l);
     let log = BLOCKS.placeable().find(|d| d.name == "log").unwrap().id;
@@ -4158,7 +4158,7 @@ fn structure_stands_a_structure_file_near_the_player_and_refuses_what_is_no_name
 fn a_deer_leaves_a_hide_and_clothes_go_on_their_part() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Input(Input::default()));
     s.tick();
     let feet = s.clients[0].phys.pos;
@@ -4212,7 +4212,7 @@ fn a_deer_leaves_a_hide_and_clothes_go_on_their_part() {
 fn the_offhand_takes_any_item_and_an_old_save_gets_one() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Chat("/give torch 3".into()));
     l.send(ToServer::Chat("/give fibre cap".into()));
     s.tick();
@@ -4239,7 +4239,7 @@ fn the_offhand_takes_any_item_and_an_old_save_gets_one() {
 fn a_hare_hit_with_the_flint_pick_dies_and_leaves_meat() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Input(Input::default()));
     s.tick();
     let feet = s.clients[0].phys.pos;
@@ -4287,7 +4287,7 @@ fn a_hare_hit_with_the_flint_pick_dies_and_leaves_meat() {
 fn a_killed_fish_leaves_raw_fish() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Input(Input::default()));
     s.tick();
     let feet = s.clients[0].phys.pos;
@@ -4314,7 +4314,7 @@ fn a_killed_fish_leaves_raw_fish() {
 fn a_death_by_command_is_an_event() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Input(Input::default()));
     s.tick();
     l.send(ToServer::Chat("/playmode survival".into()));
@@ -4331,7 +4331,7 @@ fn a_death_by_command_is_an_event() {
 fn a_player_eats_the_food_in_hand_one_at_a_time() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Input(Input::default()));
     s.tick();
     let (berries, flint) = (ITEMS.named("berries").unwrap(), ITEMS.named("flint").unwrap());
@@ -4372,7 +4372,7 @@ fn a_player_eats_the_food_in_hand_one_at_a_time() {
 fn the_core_body_temperature_follows_the_felt_and_hypothermia_hurts() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Input(Input::default()));
     for _ in 0..(3.0 * TICK_HZ) as u32 {
         s.tick();
@@ -4403,7 +4403,7 @@ fn the_core_body_temperature_follows_the_felt_and_hypothermia_hurts() {
 fn under_water_the_breath_goes_then_health_and_air_brings_it_back() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Input(Input::default()));
     s.tick();
     let b = &s.world.bodies[0];
@@ -4437,7 +4437,7 @@ fn under_water_the_breath_goes_then_health_and_air_brings_it_back() {
 fn heal_feed_and_hurt_try_the_overlay_and_the_death_screen() {
     let (mut s, links) = server_with(2);
     let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     s.tick();
     drain(l);
     drain(&links[1]);
@@ -4473,12 +4473,12 @@ fn heal_feed_and_hurt_try_the_overlay_and_the_death_screen() {
 fn equal_names_are_kept_apart_and_a_second_hello_changes_nothing() {
     let (mut s, links) = server_with(3);
     s.absent.insert("bob".into(), saved(&s.clients[0]));
-    links[0].send(ToServer::Hello { name: "ape".into() });
+    links[0].send(ToServer::hello("ape".into()));
     links[0].send(ToServer::Chat("/give stone 1".into()));
-    links[1].send(ToServer::Hello { name: "ape".into() });
+    links[1].send(ToServer::hello("ape".into()));
     links[1].send(ToServer::Chat("/give dirt 2".into()));
-    links[0].send(ToServer::Hello { name: "bob".into() });
-    links[2].send(ToServer::Hello { name: "a\npe\u{7}".into() });
+    links[0].send(ToServer::hello("bob".into()));
+    links[2].send(ToServer::hello("a\npe\u{7}".into()));
     s.tick();
     let names: Vec<&str> = s.clients.iter().map(|c| c.player.name.as_str()).collect();
     assert_eq!(names, ["ape", "ape-2", "ape-3"]);
@@ -4505,14 +4505,14 @@ fn a_hello_takes_over_its_own_quiet_ghost() {
         })
         .collect();
     s.tick();
-    links[0].send(ToServer::Hello { name: "ape".into() });
+    links[0].send(ToServer::hello("ape".into()));
     links[0].send(ToServer::Chat("/give stone 3".into()));
     s.tick();
     let at = s.clients[0].phys.pos;
     for _ in 0..GHOST_TICKS {
         s.tick();
     }
-    links[1].send(ToServer::Hello { name: "ape".into() });
+    links[1].send(ToServer::hello("ape".into()));
     s.tick();
     let names: Vec<&str> = s.clients.iter().map(|c| c.player.name.as_str()).collect();
     assert_eq!(names, ["ape"]);
@@ -4535,15 +4535,15 @@ fn a_takeover_neither_skips_nor_repeats_another_client() {
     // (the ghost's, the other's and the new connection's link)
     for (a, c, b) in [(0, 1, 2), (0, 2, 1)] {
         let (mut s, links) = server_with(3);
-        links[a].send(ToServer::Hello { name: "ape".into() });
-        links[c].send(ToServer::Hello { name: "cat".into() });
+        links[a].send(ToServer::hello("ape".into()));
+        links[c].send(ToServer::hello("cat".into()));
         s.tick();
         for _ in 0..GHOST_TICKS {
             links[c].send(ToServer::Hand(0));
             s.tick();
         }
         let cat = s.clients.iter().find(|x| x.player.name == "cat").unwrap().player.id;
-        links[b].send(ToServer::Hello { name: "ape".into() });
+        links[b].send(ToServer::hello("ape".into()));
         for _ in 0..200 {
             links[c].send(ToServer::Hand(0));
         }
@@ -4657,7 +4657,7 @@ fn the_player_list_is_sent_when_it_changes_only() {
         s.tick();
     }
     assert_eq!(lists(&links[1]), [0usize; 0], "nothing changed");
-    links[0].send(ToServer::Hello { name: "ape".into() });
+    links[0].send(ToServer::hello("ape".into()));
     s.tick();
     assert_eq!(lists(&links[1]), [2], "a name");
     drop(links.remove(0));
@@ -5265,8 +5265,8 @@ fn marks_of(got: &[ToClient]) -> Option<(Option<Block>, Option<Block>)> {
 fn a_death_leaves_exactly_what_was_carried_in_a_marked_pile_wherever_it_died() {
     let (mut s, links) = server_with(2);
     let (l, other) = (&links[0], &links[1]);
-    l.send(ToServer::Hello { name: "ape".into() });
-    other.send(ToServer::Hello { name: "other".into() });
+    l.send(ToServer::hello("ape".into()));
+    other.send(ToServer::hello("other".into()));
     l.send(ToServer::Input(Input::default()));
     other.send(ToServer::Input(Input::default()));
     s.tick();
@@ -5353,7 +5353,7 @@ fn a_death_leaves_exactly_what_was_carried_in_a_marked_pile_wherever_it_died() {
 fn a_respawn_wakes_at_the_claimed_sleeping_place_while_it_stands_else_at_the_spawn() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Input(Input::default()));
     s.tick();
     l.send(ToServer::Chat("/playmode survival".into()));
@@ -5422,8 +5422,8 @@ fn a_respawn_wakes_at_the_claimed_sleeping_place_while_it_stands_else_at_the_spa
 fn the_death_mark_follows_its_pile_down_and_goes_when_it_is_taken() {
     let (mut s, links) = server_with(2);
     let (l, other) = (&links[0], &links[1]);
-    l.send(ToServer::Hello { name: "ape".into() });
-    other.send(ToServer::Hello { name: "other".into() });
+    l.send(ToServer::hello("ape".into()));
+    other.send(ToServer::hello("other".into()));
     l.send(ToServer::Input(Input::default()));
     other.send(ToServer::Input(Input::default()));
     s.tick();
@@ -5496,7 +5496,7 @@ fn a_death_with_the_grid_full_and_a_leave_while_dead_lose_and_double_nothing() {
     let join = |s: &mut Server| {
         let (c, sv) = local();
         tx.send(sv).unwrap();
-        c.send(ToServer::Hello { name: "ape".into() });
+        c.send(ToServer::hello("ape".into()));
         c.send(ToServer::Input(Input::default()));
         s.tick();
         c
@@ -5544,7 +5544,7 @@ fn a_death_with_the_grid_full_and_a_leave_while_dead_lose_and_double_nothing() {
 fn creative_never_dies_so_never_leaves_a_pile() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Input(Input::default()));
     s.tick();
     l.send(ToServer::Chat("/playmode creative".into()));
@@ -5586,8 +5586,8 @@ fn every_ape_is_told_every_entry_known_once() {
     let (l, friend, late) = (&links[0], &links[1], &links[2]);
     let all: Vec<(String, engine::journal::State)> = JOURNAL.entries.iter().map(|e| (e.name.clone(), Known)).collect();
     friend.send(ToServer::Chat("/playmode creative".into()));
-    l.send(ToServer::Hello { name: "ape".into() });
-    friend.send(ToServer::Hello { name: "friend".into() });
+    l.send(ToServer::hello("ape".into()));
+    friend.send(ToServer::hello("friend".into()));
     s.tick();
     assert_eq!(journals(&drain(l)), vec![all.clone()]);
     assert_eq!(journals(&drain(friend)), vec![all.clone()], "creative too");
@@ -5603,7 +5603,7 @@ fn every_ape_is_told_every_entry_known_once() {
     // a save from before draft ADR journal-open, with entries noticed and unknown
     sv.journal = vec![("flint".into(), Unknown), ("workbench".into(), Noticed)];
     s.absent.insert("bob".into(), sv);
-    late.send(ToServer::Hello { name: "bob".into() });
+    late.send(ToServer::hello("bob".into()));
     s.tick();
     assert_eq!(journals(&drain(late)), vec![all], "a returning ape knows every entry");
     s.clients[0].journal[0] = Noticed;
@@ -5758,7 +5758,7 @@ fn the_metal_sea_burns_a_player_who_steps_into_it() {
     }
     let (l, sv) = local();
     tx.send(sv).unwrap();
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Input(Input::default()));
     s.tick();
     let hold = |s: &mut Server, at: DVec3, secs: f64| {
@@ -5805,7 +5805,7 @@ fn lava_burns_a_player_whose_feet_are_in_it() {
     let feet = |di: i32| b.centre + b.dir(f as usize, (i + di) as f64 + 0.5, j as f64 + 0.5) * (b.layer_r(z0 as f64) + 0.3);
     let (l, sv) = local();
     tx.send(sv).unwrap();
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Input(Input::default()));
     s.tick();
     let hold = |s: &mut Server, at: DVec3, secs: f64| {
@@ -5877,6 +5877,72 @@ fn a_version_21_save_and_recordings_load_as_terra_and_luna() {
 #[should_panic(expected = "this world has 0 bodies")]
 fn a_save_without_bodies_says_so() {
     Server::on_map(&[], &[], 3, engine::world::GENERATION, channel().1);
+}
+
+/// The bug hunt of 2026-12-02 (S2): `/time set` or `/time add` past any world's clock is held short of `T_MAX`, so
+/// every free state stays in reach: the save loads again and the clients take them. 1e12 itself was let through.
+#[test]
+fn the_clock_set_far_ahead_keeps_the_world_loadable() {
+    let (mut s, links) = server_with(1);
+    links[0].send(ToServer::hello("ape".into()));
+    s.tick();
+    for cmd in ["/time set 1e12", "/time add 1e15", "/time set 99999999999999"] {
+        links[0].send(ToServer::Chat(cmd.into()));
+        s.tick();
+        assert!(s.world.time < engine::bodies::T_MAX, "{cmd}: {}", s.world.time);
+        let free = s.world.free_states();
+        assert!(engine::bodies::free_states_ok(s.world.bodies.len(), &free), "{cmd}: {free:?}");
+        assert!(Save::from_bytes(&s.snapshot().to_bytes()).is_ok(), "{cmd}: the save loads");
+    }
+}
+
+/// The bug hunt of 2026-12-02 (S1): a forged `Strike` with a fire tool on a cell of no body, face or column here
+/// changes nothing; it indexed past the bodies and took the server (and singleplayer's game) down.
+#[test]
+fn a_strike_on_a_cell_that_does_not_exist_is_ignored() {
+    let (mut s, links) = server_with(1);
+    links[0].send(ToServer::hello("ape".into()));
+    s.tick();
+    let ok = Block { body: 0, face: 0, pos: glam::IVec3::new(1, 1, 1) };
+    for bad in [Block { body: 900, ..ok }, Block { face: 9, ..ok }, Block { pos: glam::IVec3::new(-1, 1, 1), ..ok }, Block { pos: glam::IVec3::new(1, 1, i32::MAX), ..ok }] {
+        light(&mut s, &links[0], 0, bad, true);
+    }
+    assert_eq!(s.clients.len(), 1, "still served");
+}
+
+/// The review of 38cc9f0f: a recording's Hello written before the wire's version (its frame ends at the name) reads as
+/// this build's client; one recorded since keeps the version it came with, so an old client refused live is refused
+/// again on replay.
+#[test]
+fn a_recordings_hello_keeps_its_version_unless_it_is_from_before_it() {
+    let old = postcard::to_stdvec(&(3u32, 5u64, 1u32, 0u32, "ape".to_string())).unwrap();
+    let new = postcard::to_stdvec(&Ev::Msg { tick: 6, id: 2, m: ToServer::Hello { name: "bob".into(), version: 0 } }).unwrap();
+    let mut bytes = Vec::new();
+    for f in [&old, &new] {
+        bytes.extend((f.len() as u32).to_le_bytes());
+        bytes.extend(f);
+    }
+    let path = std::env::temp_dir().join(format!("technoape-hello-{}.rec", std::process::id()));
+    std::fs::write(&path, bytes).unwrap();
+    let evs = crate::replay::read_recording(&path).unwrap();
+    std::fs::remove_file(&path).ok();
+    let versions: Vec<u32> = evs.iter().filter_map(|e| if let Ev::Msg { m: ToServer::Hello { version, .. }, .. } = e { Some(*version) } else { None }).collect();
+    assert_eq!(versions, vec![engine::net::PROTOCOL, 0]);
+}
+
+/// The wire's version (ADR [number at merge, 2026-12-03], the bug hunt of 2026-12-02's N1): a client's Hello of
+/// another version is answered with the reason, and the client let go; its Welcome named the server's version.
+#[test]
+fn a_client_of_another_wire_version_is_told_why_and_let_go() {
+    let (mut s, links) = server_with(1);
+    links[0].send(ToServer::Hello { name: "ape".into(), version: engine::net::PROTOCOL + 1 });
+    s.tick();
+    let got = drain(&links[0]);
+    assert!(matches!(got.first(), Some(ToClient::Welcome { version, .. }) if *version == engine::net::PROTOCOL), "{:?}", got.first());
+    let why = format!("server is version {}, client {}: update", engine::net::PROTOCOL, engine::net::PROTOCOL + 1);
+    assert!(got.contains(&ToClient::Chat(why)), "told why");
+    assert!(s.clients.is_empty(), "let go");
+    assert!(matches!(links[0].try_recv(), Recv::Closed), "its link closed");
 }
 
 /// A body's generated blocks (edits not seen): an FNV over every 97th column, 30 m under its ground to a metre over,
@@ -6461,7 +6527,7 @@ fn a_player_coming_back_where_someone_built_since_stands_free() {
     let left = s.spawn();
     let up = phys::up(&s.world, left);
     s.absent.insert("free".into(), saved(&s.clients[0]));
-    links[0].send(ToServer::Hello { name: "free".into() });
+    links[0].send(ToServer::hello("free".into()));
     s.tick();
     assert_eq!(s.clients[0].phys.pos, left, "nothing built: the same point");
     s.absent.insert("bob".into(), saved(&s.clients[0]));
@@ -6470,7 +6536,7 @@ fn a_player_coming_back_where_someone_built_since_stands_free() {
         s.world.set_block(b, 3);
     }
     assert!(phys::blocked(&s.world, left), "built on");
-    links[1].send(ToServer::Hello { name: "bob".into() });
+    links[1].send(ToServer::hello("bob".into()));
     s.tick();
     let now = s.clients[1].phys.pos;
     assert!(!phys::blocked(&s.world, now), "back inside what was built there");
@@ -6489,7 +6555,7 @@ fn spawn_live_onto_lava_says_so() {
         let (l, sv) = local();
         tx.send(sv).unwrap();
         s.tick();
-        l.send(ToServer::Hello { name: "ape".into() });
+        l.send(ToServer::hello("ape".into()));
         s.tick();
         // a pit a cell deep three metres ahead, a cell of lava in it
         let c = &s.clients[0];
@@ -6522,7 +6588,7 @@ fn spawn_live_onto_lava_says_so() {
 fn a_body_falls_debris_snaps_into_the_grid_and_a_build_is_saved() {
     let (mut s, links) = server_with(1);
     let (pole, _) = on_land(&s);
-    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::hello("a".into()));
     links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     links[0].send(ToServer::Chat("/body 1 sand".into()));
     links[0].send(ToServer::Chat("/playmode creative".into()));
@@ -6555,7 +6621,7 @@ fn a_body_falls_debris_snaps_into_the_grid_and_a_build_is_saved() {
 fn a_meteorite_strikes_digs_its_crater_and_throws_ejecta() {
     let (mut s, links) = server_with(1);
     let (pole, _) = on_land(&s);
-    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::hello("a".into()));
     links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     links[0].send(ToServer::Chat("/meteor ahead".into()));
     links[0].send(ToServer::Chat("/playmode creative".into()));
@@ -6592,7 +6658,7 @@ fn a_meteorite_strikes_digs_its_crater_and_throws_ejecta() {
 fn a_meteorite_kills_what_stands_in_its_blast_and_leaves_its_crater_hot() {
     let (mut s, links) = server_with(1);
     let (pole, _) = on_land(&s);
-    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::hello("a".into()));
     links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     links[0].send(ToServer::Chat("/playmode creative".into()));
     links[0].send(ToServer::Chat("/meteor ahead 1 12000".into()));
@@ -6628,7 +6694,7 @@ fn a_meteorite_kills_what_stands_in_its_blast_and_leaves_its_crater_hot() {
 fn a_meteorite_boils_a_pond_into_the_air() {
     let (mut s, links) = server_with(1);
     let (pole, top) = on_land(&s);
-    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::hello("a".into()));
     links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
     // a pond 5 x 5 x 2 at the strike
@@ -6666,7 +6732,7 @@ fn a_meteorite_boils_a_pond_into_the_air() {
 fn a_meteoroid_strikes_a_pillar_built_in_its_path() {
     let (mut s, links) = server_with(1);
     let (pole, _) = on_land(&s);
-    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::hello("a".into()));
     links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     links[0].send(ToServer::Chat("/playmode creative".into()));
     links[0].send(ToServer::Chat("/meteor ahead 1 1000 90".into()));
@@ -6691,7 +6757,7 @@ fn a_meteoroid_strikes_a_pillar_built_in_its_path() {
 fn a_meteoroid_striking_next_to_its_foreseen_cell_makes_the_crater_foreseen() {
     let (mut s, links) = server_with(1);
     let (pole, _) = on_land(&s);
-    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::hello("a".into()));
     links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     links[0].send(ToServer::Chat("/playmode creative".into()));
     links[0].send(ToServer::Chat("/meteor ahead 1 1000 90".into()));
@@ -6714,7 +6780,7 @@ fn a_slow_meteorite_rests_whole_a_faster_one_crushes_a_pit() {
     for (speed, pit) in [(5.0, false), (30.0, true)] {
         let (mut s, links) = server_with(1);
         let (pole, _) = on_land(&s);
-        links[0].send(ToServer::Hello { name: "a".into() });
+        links[0].send(ToServer::hello("a".into()));
         links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
         links[0].send(ToServer::Chat("/playmode creative".into()));
         let bodies = s.world.rigid.list.len();
@@ -6774,7 +6840,7 @@ fn a_wide_crater_is_dug_on_a_worker_and_forms_over_ticks() {
     tx.send(sv).unwrap();
     s.tick();
     let (pole, _) = on_land(&s);
-    c.send(ToServer::Hello { name: "a".into() });
+    c.send(ToServer::hello("a".into()));
     c.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     c.send(ToServer::Chat("/playmode creative".into()));
     c.send(ToServer::Chat("/meteor ahead 6 3000 60".into()));
@@ -6808,7 +6874,7 @@ fn a_wide_crater_is_dug_on_a_worker_and_forms_over_ticks() {
 fn a_meteorite_is_seen_coming_from_afar() {
     let (mut s, links) = server_with(1);
     let (pole, _) = on_land(&s);
-    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::hello("a".into()));
     links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     links[0].send(ToServer::Chat("/playmode creative".into()));
     links[0].send(ToServer::Chat("/meteor ahead".into()));
@@ -6858,7 +6924,7 @@ fn a_watch_point_sends_what_is_near_it() {
     let up = phys::up(&s.world, pole);
     let far = pole + up.cross(DVec3::X).normalize() * 500.0;
     for (k, l) in links.iter().enumerate() {
-        l.send(ToServer::Hello { name: format!("p{k}") });
+        l.send(ToServer::hello(format!("p{k}")));
     }
     links[0].send(ToServer::Chat("/playmode creative".into()));
     links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
@@ -6907,7 +6973,7 @@ fn far_lava_is_sent_as_a_coarse_copy_and_the_whole_tile_comes_back_near() {
     }
     let at = Block { pos: top.pos + glam::IVec3::new(0, 0, -1), ..top };
     let lava = engine::fluids::FLUIDS.kind("lava").unwrap();
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Move { pos: s.world.block_centre(top).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     l.send(ToServer::Creative(true));
     l.send(ToServer::Chat("/fluid lava".into()));
@@ -6955,7 +7021,7 @@ fn far_water_cost() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
     let (pole, _) = on_land(&s);
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Move { pos: (pole * 10.0).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
     drain(l);
@@ -7002,7 +7068,7 @@ fn lava_beside_a_player_warms_the_air_it_feels() {
         let g = engine::world::Solid::at(bodies, edits, sky, *time);
         assert!(water.pour_kind(&g, engine::liquid::Col::new(0, f, x, y), top(x, y) - 2, U, lava));
     }
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     let stand = s.world.block_centre(Block { body: 0, face: f, pos: glam::IVec3::new(i, j, top(i, j)) });
     l.send(ToServer::Move { pos: stand.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     for _ in 0..(10 * TICK_HZ as usize) {
@@ -7148,7 +7214,7 @@ fn only_an_operator_runs_the_creative_commands_and_the_ops_are_kept() {
     s.autosave = Some((save.clone(), u64::MAX));
     s.admin_all = false;
     let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Input(Input::default()));
     s.tick();
     let said = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>().join("\n");
@@ -7192,7 +7258,7 @@ fn a_recording_replays_its_roles() {
     s.record(&rec).unwrap();
     let (c, sv) = local();
     tx.send(sv).unwrap();
-    c.send(ToServer::Hello { name: "ape".into() });
+    c.send(ToServer::hello("ape".into()));
     c.send(ToServer::Chat("/give stone 3".into()));
     for _ in 0..10 {
         s.tick();
@@ -7223,7 +7289,7 @@ fn lava_near_a_player_is_the_lakes_columns_within_reach() {
     let (l, sv) = local();
     tx.send(sv).unwrap();
     s.tick();
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     s.tick();
     let stand = s.world.block_centre(Block { body: 0, face: c.face, pos: glam::IVec3::new(i, j, lake + 2) });
     s.clients[0].phys.pos = stand;
@@ -7251,7 +7317,7 @@ fn the_tiles_round_a_player_are_built() {
     let (l, sv) = local();
     tx.send(sv).unwrap();
     s.tick();
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     s.tick();
     let (bi, face, g) = s.world.grid_at(s.clients[0].phys.pos);
     let (x, y) = ((g.x.floor() as i32).div_euclid(engine::world::CS), (g.y.floor() as i32).div_euclid(engine::world::CS));
@@ -7408,7 +7474,7 @@ fn a_late_air_job_is_recorded_and_replays_to_the_same_hash() {
 fn no_one_is_harmed_by_thirst() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     l.send(ToServer::Input(Input::default()));
     s.tick();
     l.send(ToServer::Chat("/thirst 0".into()));
@@ -7428,7 +7494,7 @@ fn no_one_is_harmed_by_thirst() {
 fn a_save_holding_a_deleted_item_loads_it_as_an_empty_slot() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     s.tick();
     empty_hands(&mut s, 0);
     let mut save = s.snapshot();
@@ -7455,7 +7521,7 @@ fn a_save_holding_a_deleted_item_loads_it_as_an_empty_slot() {
 #[test]
 fn a_players_charts_are_kept_beside_the_save_and_sent_on_join() {
     let (mut s, links) = server_with(1);
-    links[0].send(ToServer::Hello { name: "a".into() });
+    links[0].send(ToServer::hello("a".into()));
     links[0].send(ToServer::Charts(vec![1, 2, 3]));
     s.tick();
     s.tick();
@@ -7471,8 +7537,8 @@ fn a_players_charts_are_kept_beside_the_save_and_sent_on_join() {
     let (a, b) = (local(), local());
     tx.send(a.1).unwrap();
     tx.send(b.1).unwrap();
-    a.0.send(ToServer::Hello { name: "a".into() });
-    b.0.send(ToServer::Hello { name: "b".into() });
+    a.0.send(ToServer::hello("a".into()));
+    b.0.send(ToServer::hello("b".into()));
     back.tick();
     back.tick();
     assert!(drain(&a.0).contains(&ToClient::Charts(vec![1, 2, 3])), "its own charts back");
@@ -7574,7 +7640,7 @@ fn gas_beside_a_player_is_sent_for_the_overlay() {
     let (f, i, j) = b.locate(b.spawn);
     let (f, i, j) = (f as u8, i as i32, j as i32);
     let top = b.first_air(b.col_height(f, i + 2, j));
-    l.send(ToServer::Hello { name: "ape".into() });
+    l.send(ToServer::hello("ape".into()));
     let stand = s.world.block_centre(Block { body: 0, face: f, pos: glam::IVec3::new(i, j, b.first_air(b.col_height(f, i, j))) });
     l.send(ToServer::Move { pos: stand.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.tick();
@@ -7651,7 +7717,7 @@ fn a_strike_past_the_blocks_limit_reshapes_the_land() {
     let (c, sv) = local();
     tx.send(sv).unwrap();
     s.tick();
-    c.send(ToServer::Hello { name: "a".into() });
+    c.send(ToServer::hello("a".into()));
     s.tick();
     let (pole, _) = on_land(&s);
     let up = phys::up(&s.world, pole);
@@ -7692,7 +7758,7 @@ fn a_scars_iron_lies_in_its_floor_under_its_melt() {
     let (c, sv) = local();
     tx.send(sv).unwrap();
     s.tick();
-    c.send(ToServer::Hello { name: "a".into() });
+    c.send(ToServer::hello("a".into()));
     s.tick();
     let (pole, _) = on_land(&s);
     let up = phys::up(&s.world, pole);

@@ -612,7 +612,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                 c
             }
         };
-        link.send(ToServer::Hello { name: args.s("name", "player") });
+        link.send(ToServer::hello(args.s("name", "player")));
         // weather=: a forced weather from the start, for filming (ADR 0076, the server's /weather)
         if let Some(w) = args.0.get("weather") {
             link.send(ToServer::Chat(format!("/weather {w}")));
@@ -628,7 +628,14 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
             first = link.rx.recv_timeout(Duration::from_secs(10));
         }
         let (my_id, mut world, seed) = match first {
-            Ok(ToClient::Welcome { id, seed, mut bodies, blocks, items, gen, fragments }) => {
+            Ok(ToClient::Welcome { version, id, seed, mut bodies, blocks, items, gen, fragments }) => {
+                // a server of another wire version: the reason, before anything else of its Welcome is read
+                if let Some(why) = engine::net::other_version(version, engine::net::PROTOCOL) {
+                    if to_title(&run, &args) {
+                        return Err(title_with_note(&args, &why));
+                    }
+                    panic!("{why}");
+                }
                 let gen = engine::world::known_generation(gen).unwrap_or_else(|e| panic!("{e}"));
                 engine::bodies::known_bodies(bodies.len(), gen, fragments.len()).unwrap_or_else(|e| panic!("{e}"));
                 // (the fragments, ADR 0357, the last bodies: added once the rows' bodies are built)

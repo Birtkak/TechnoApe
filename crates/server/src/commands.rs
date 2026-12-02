@@ -689,7 +689,9 @@ impl Server {
     /// Sets the world's clock to world time t (`/time`, `/sleep`); the next tick shows it. The time set.
     fn set_clock(&mut self, t: f64) -> f64 {
         // a time before this session's start wraps the tick counter
-        let ticks = (t.min(1e12) * TICK_HZ).round() as u64; // past 1e12 s the clock steps coarser than 0.1 ms
+        // (half `T_MAX` at most: past it every free state is out of reach, so no save loads and no client takes them;
+        // the clock runs on from there for years of the fastest warp)
+        let ticks = (t.min(engine::bodies::T_MAX / 2.0) * TICK_HZ).round() as u64;
         self.tick0 = ticks.wrapping_sub(self.tick);
         self.world.time = ticks as f64 / TICK_HZ;
         // a clock set wakes a sleep, the warp before it back (the review: set back, it warped on to its old end)

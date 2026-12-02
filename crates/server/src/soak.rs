@@ -330,7 +330,7 @@ pub fn run_warp(seed: u64, which: &[u32], ticks: u64, planet_n: i32, record: Opt
         .map(|(i, &k)| {
             let (c, sv) = local();
             tx.send(sv).unwrap();
-            c.send(ToServer::Hello { name: format!("bot{k}") }); // named, so the save keeps it
+            c.send(ToServer::hello(format!("bot{k}"))); // named, so the save keeps it
             if i == 0 && warp > 1 {
                 c.send(ToServer::Chat(format!("/timewarp {warp}")));
             }

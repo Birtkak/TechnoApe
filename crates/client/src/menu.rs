@@ -1475,13 +1475,14 @@ impl Loading {
         Loading::start(then, "Joining the server", move || {
             engine::bake::report("connecting", 0.0);
             let mut link: Link<ToServer, ToClient> = net::tcp(std::net::TcpStream::connect(&addr).map_err(|e| format!("{addr}: {e}"))?).map_err(|e| format!("{addr}: {e}"))?;
-            link.send(ToServer::Hello { name });
+            link.send(ToServer::hello(name));
             // (a server whose rows were reloaded sends them first, ADR 0134: the joining run takes them)
             let mut first = link.rx.recv_timeout(Duration::from_secs(10));
             if let Ok(ToClient::Defs { .. }) = first {
                 first = link.rx.recv_timeout(Duration::from_secs(10));
             }
             match first {
+                Ok(ToClient::Welcome { version, .. }) if version != net::PROTOCOL => Err(net::other_version(version, net::PROTOCOL).unwrap_or_default()),
                 Ok(ToClient::Welcome { seed, bodies, gen, .. }) if bodies.first().is_some_and(|b| b.1.is_some()) => {
                     engine::bake::report(engine::net::DOWNLOAD, 0.0);
                     // (a map that could not be written would send the joining run back here, round and round)
