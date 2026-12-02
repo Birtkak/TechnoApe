@@ -67,6 +67,45 @@ pub const fn quad_id(hi: u32) -> u16 {
     (hi & 255 | hi >> 8 & 0xf00) as u16
 }
 
+/// Far colour's spike (`world::FAR_COVER`): every land quad of a far column's top block (`top`, the tile's `g`)
+/// takes that column's byte from `leaf` (padded columns, `HeightTile::leaf`: its canopy's leaves, or under none
+/// its biome's patch) into bits 24-31, free above level 0; a quad over columns of different bytes is cut into one
+/// a column. A quad of another block (something built there) takes none.
+pub fn leaves_onto(m: &mut Mesh, leaf: &[u8; P * P], top: &[[u16; 3]; P * P]) {
+    let land = m.counts.iter().sum::<u32>() as usize;
+    let mut out = Vec::with_capacity(m.quads.len());
+    let mut at = 0;
+    for d in 0..6 {
+        let from = out.len();
+        for &[lo, hi] in &m.quads[at..at + m.counts[d] as usize] {
+            let (x, y, w, h) = (lo & 63, lo >> 6 & 63, (lo >> 18 & 31) + 1, (lo >> 23 & 31) + 1);
+            // the padded columns it lies over, nx by ny from (x0, y0): an x face runs along y (its w) and a y face
+            // along x (its h), a + face on its cell's far side; and the extent that goes when it is cut
+            let (x0, y0, nx, ny, cut) = match d {
+                0 => (x, y + 1, 1, w, 31 << 18),
+                1 => (x + 1, y + 1, 1, w, 31 << 18),
+                2 => (x + 1, y, h, 1, 31 << 23),
+                3 => (x + 1, y + 1, h, 1, 31 << 23),
+                _ => (x + 1, y + 1, w, h, 31 << 18 | 31 << 23),
+            };
+            let l = |k: u32| {
+                let c = (x0 + k % nx) as usize + (y0 + k / nx) as usize * P;
+                // (the id with its cover: a block of the ground's kind built under a canopy carries none)
+                if top[c][0] as u32 == quad_id(hi) as u32 | (hi >> 20 & 15) << 12 { leaf[c] as u32 } else { 0 }
+            };
+            if (1..nx * ny).all(|k| l(k) == l(0)) {
+                out.push([lo, hi | l(0) << 24]);
+            } else {
+                out.extend((0..nx * ny).map(|k| [(lo & !cut) + k % nx + (k / nx << 6), hi | l(k) << 24]));
+            }
+        }
+        at += m.counts[d] as usize;
+        m.counts[d] = (out.len() - from) as u32;
+    }
+    out.extend_from_slice(&m.quads[land..]);
+    m.quads = out;
+}
+
 fn is_in(t: &[u64; 1024], c: u16) -> bool {
     t[c as usize >> 6] >> (c & 63) & 1 == 1
 }
@@ -580,6 +619,56 @@ mod tests {
             p[dir as usize / 2] -= 1; // a + face sits on the far side of its cell
         }
         (p, dir, quad_id(q[1]))
+    }
+
+    /// Far colour's spike: the quads of a cell that carries a canopy's cover take its column's leaves, and a quad
+    /// over columns of different leaves is cut into one a column.
+    #[test]
+    fn a_covered_cells_quads_take_their_columns_leaves() {
+        // covered cells two high on plain ground, every column its own leaves: their top and upper sides merge
+        let mut c = [0u16; P * P * P];
+        let mut leaf = [0u8; P * P];
+        let l = |x: usize, y: usize| 1 + ((x * 7 + y * 13) % 200) as u32;
+        for y in 0..P {
+            for x in 0..P {
+                c[pidx(x, y, 1)] = 3;
+                leaf[x + y * P] = l(x, y) as u8;
+                if (9..17).contains(&x) && (9..17).contains(&y) {
+                    c[pidx(x, y, 2)] = 3 | 9 << 12;
+                    c[pidx(x, y, 3)] = 3 | 9 << 12;
+                }
+            }
+        }
+        // something built on the ground, of another block than the columns' top
+        c[pidx(3, 3, 2)] = 5;
+        // and a block of the ground's own kind built on a covered column: no cover in it, so not the column's top
+        c[pidx(10, 10, 4)] = 3;
+        // and a pane of glass, which the mesher lists after the land
+        c[pidx(20, 20, 2)] = crate::blocks::BLOCKS.id("glass");
+        let mut m = mesh(&c, 8);
+        assert!(m.quads.iter().filter(|q| q[0] >> 28 & 7 == 4 && q[1] >> 20 & 15 != 0).count() < 16, "the tops merge");
+        // the tile's tops: the covered columns' carry their cover, as the cells do
+        let top: [[u16; 3]; P * P] = std::array::from_fn(|k| [if (9..17).contains(&(k % P)) && (9..17).contains(&(k / P)) { 3 | 9 << 12 } else { 3 }; 3]);
+        let tail = m.quads[m.counts.iter().sum::<u32>() as usize..].to_vec();
+        leaves_onto(&mut m, &leaf, &top);
+        assert!(!tail.is_empty() && m.quads[m.counts.iter().sum::<u32>() as usize..] == tail[..], "what is not land stays as it was");
+        assert!(m.quads.iter().filter(|q| quad_id(q[1]) == 5).all(|q| q[1] >> 24 == 0), "what is not the column's top takes none");
+        let land = m.counts.iter().sum::<u32>() as usize;
+        assert_eq!(land + tail.len(), m.quads.len());
+        assert!(m.quads[..land].windows(2).all(|w| w[0][0] >> 28 & 7 <= w[1][0] >> 28 & 7), "still grouped by face");
+        // a quad's (x, y) to its padded column, by face: a + face sits on its cell's far side
+        for (d, dx, dy, n) in [(0, 0, 1, 16), (1, 1, 1, 16), (2, 1, 0, 16), (3, 1, 1, 16), (4, 1, 1, 63)] {
+            let qs: Vec<[u32; 2]> = m.quads.iter().copied().filter(|q| q[0] >> 28 & 7 == d && q[1] >> 20 & 15 != 0).collect();
+            assert_eq!(qs.len(), n, "face {d}: a quad a column");
+            for q in qs {
+                let (x, y) = ((q[0] & 63) as usize, (q[0] >> 6 & 63) as usize);
+                assert_eq!((q[1] >> 24, q[1] >> 20 & 15, quad_id(q[1])), (l(x + dx, y + dy), 9, 3), "face {d} at {x} {y}");
+            }
+        }
+        // uncovered ground takes its columns' bytes too (there a patch's share, `biomes::Rows::far_code`)
+        let (built, plain): (Vec<[u32; 2]>, Vec<[u32; 2]>) = m.quads.iter().copied().filter(|q| q[0] >> 28 & 7 == 4 && q[1] >> 20 & 15 == 0 && quad_id(q[1]) == 3).partition(|q| (q[0] & 63, q[0] >> 6 & 63) == (9, 9));
+        assert_eq!(built.iter().map(|q| q[1] >> 24).collect::<Vec<_>>(), [0], "the ground's kind without the column's cover takes none");
+        assert!(plain.len() > 64 && plain.iter().all(|q| q[0] >> 18 & 1023 == 0 && q[1] >> 24 == l((q[0] & 63) as usize + 1, (q[0] >> 6 & 63) as usize + 1)), "the ground's tops, a quad a column");
     }
 
     #[test]

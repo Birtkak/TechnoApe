@@ -687,7 +687,7 @@ impl Body {
     /// `ground_at` and the biome it is of (0 on a planet with no map).
     pub(crate) fn ground_biome_at(&self, face: usize, i: f64, j: f64, d: DVec3, h: f64) -> ([u16; 3], u8) {
         let Some(b) = &self.baked else { return (self.ground, 0) };
-        self.ground_biome_from(b, face, i, j, d, h, self.map_point(b, i, j, d), true)
+        self.ground_biome_from(b, face, i, j, d, h, self.map_point(b, i, j, d), true, false)
     }
     /// The jittered point of face point (i, j) in columns and in the map's cells: what the ground's and the
     /// rock's lookups both start from (two noise reads and a look at the grid's warp).
@@ -697,9 +697,10 @@ impl Body {
         (x, y, mx, my)
     }
     /// `ground_biome_at` from the column's `map_point`.
-    /// `fine`: `h` is the column's level-0 height (a far tile's is its mip's).
+    /// `fine`: `h` is the column's level-0 height (a far tile's is its mip's). `area`: the column is a far cell
+    /// of many patches, its top their commonest block (far colour's spike).
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn ground_biome_from(&self, b: &Baked, face: usize, i: f64, j: f64, d: DVec3, h: f64, (x, y, mx, my): (f64, f64, f64, f64), fine: bool) -> ([u16; 3], u8) {
+    pub(super) fn ground_biome_from(&self, b: &Baked, face: usize, i: f64, j: f64, d: DVec3, h: f64, (x, y, mx, my): (f64, f64, f64, f64), fine: bool, area: bool) -> ([u16; 3], u8) {
         let biome = b.map.biome(face, mx, my);
         // a live volcano's upper cone is bare basalt (`volcano::BARE`)
         if !b.craters.is_empty() && self.bare_cone(face as u8, i.floor() as i32, j.floor() as i32) {
@@ -722,7 +723,8 @@ impl Body {
             let rock = self.rock_at(face, i, j, d);
             return ([ROCKS.at(rock, (h - 0.5) as f32, row.ground[2]), ROCKS.at(rock, (h - 2.0) as f32, row.ground[2]), row.ground[2]], biome);
         }
-        ([row.top(roll, (h - (self.radius - SEA_DEPTH)) as f32), self.cliff_band(b, face, i, j, d, h, row.ground), row.ground[2]], biome)
+        let over = (h - (self.radius - SEA_DEPTH)) as f32;
+        ([if area { row.top_far(over) } else { row.top(roll, over) }, self.cliff_band(b, face, i, j, d, h, row.ground), row.ground[2]], biome)
     }
     /// The soil band of a dry column (ADR 0224): the biome's, but on a natural cliff (generation 18, raised 2 m or
     /// more) the province's rock at the band's middle, so a cliff's face is rock under its top block, not a stripe of

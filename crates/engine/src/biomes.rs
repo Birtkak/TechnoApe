@@ -127,6 +127,23 @@ pub struct Rows {
 }
 
 impl Rows {
+    /// The blocks some biome's far cells are mixed with (`Biome::far_patch`), in the biomes' order: a far cell
+    /// names its own by its place here + 1, in 4 bits (`far_code`; the client's look rows hold the same list).
+    // shortcut: 15 such blocks; a wider place in the quad past that
+    pub fn far_patches(&self) -> Vec<u16> {
+        let mut v = Vec::new();
+        for (b, _) in self.biomes.iter().filter_map(|b| b.far_patch(f32::MIN)) {
+            if !v.contains(&b) && v.len() < 15 {
+                v.push(b);
+            }
+        }
+        v
+    }
+    /// A far cell's patch in a byte (`HeightTile::leaf` of a cell under no canopy): its block's place in
+    /// `far_patches` + 1 in the high four bits, its share in sixteenths, 1..=15, in the low; 0 for none.
+    pub fn far_code(patches: &[u16], patch: Option<(u16, f32)>) -> u8 {
+        patch.and_then(|(b, s)| Some(((patches.iter().position(|&p| p == b)? as u8 + 1) << 4) | ((s * 16.0).round() as u8).clamp(1, 15))).unwrap_or(0)
+    }
     /// Whether `roll` picks a tree in some biome (`tree_rolls`); false, it picks none in any.
     pub fn may_tree(&self, roll: f32) -> bool {
         self.tree_rolls.iter().any(|&(lo, hi)| roll >= lo && roll < hi)
@@ -155,6 +172,31 @@ impl Biome {
             Some((b, under)) if over_sea < under + edge => b,
             _ => self.ground[0],
         }
+    }
+    /// `top` of a far cell, which holds many patches: the block with the largest share of the surface (far
+    /// colour's spike; the ground's own on a tie).
+    pub fn top_far(&self, over_sea: f32) -> u16 {
+        if self.snow_over.is_some_and(|s| over_sea >= s) {
+            return *crate::snow::SNOW;
+        }
+        // (`max_by` keeps the last of equals: the ground's own)
+        self.shares().max_by(|a, b| a.1.total_cmp(&b.1)).map_or(self.ground[0], |p| p.0)
+    }
+    /// The block a far cell's top colour is mixed with, and its share of the surface: the largest after
+    /// `top_far`'s, so a far alpine slope keeps its stone as a tint. None over the snow line or with no patches.
+    // shortcut: one patch a far cell, a biome of three blocks loses its smallest from far; a second place in the quad then
+    pub fn far_patch(&self, over_sea: f32) -> Option<(u16, f32)> {
+        if self.snow_over.is_some_and(|s| over_sea >= s) {
+            return None;
+        }
+        let top = self.top_far(over_sea);
+        self.shares().filter(|p| p.0 != top && p.1 > 0.0).max_by(|a, b| a.1.total_cmp(&b.1))
+    }
+    /// Its surface's blocks and their shares: the patches, then the ground's own with the rest (a block a row
+    /// lists twice counts apart: no row of `data/biomes.toml` does).
+    fn shares(&self) -> impl Iterator<Item = (u16, f32)> + '_ {
+        let rest = 1.0 - self.patches.iter().map(|p| p.1).sum::<f32>();
+        self.patches.iter().copied().chain([(self.ground[0], rest)])
     }
     /// The plant at a candidate spot, from `roll` (uniform in 0..1): the first whose share, added up, passes it.
     pub fn plant(&self, roll: f32) -> Option<usize> {

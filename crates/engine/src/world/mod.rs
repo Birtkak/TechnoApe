@@ -16,7 +16,7 @@ use std::f64::consts::{FRAC_PI_2, PI};
 use std::sync::Arc;
 mod body;
 mod heights;
-pub use heights::{CEILING_RAISED, FAR_COVER};
+pub use heights::{CEILING_RAISED, FAR_COVER, FLAT_CANOPY};
 mod ceiling;
 pub use ceiling::Ceiling;
 mod solid;
@@ -536,10 +536,15 @@ pub struct HeightTile {
     pub h: [f64; P * P],
     /// Each column's ground (`material`): the top, the band, the rock.
     pub g: [[u16; 3]; P * P],
+    /// Far colour's spike (`FAR_COVER`): the leaves over each column that carries a canopy's cover, their place
+    /// among the cutout blocks + 1 (`blocks::Registry::cutouts`); under no canopy the biome's patch
+    /// (`biomes::Rows::far_code`), else 0.
+    pub leaf: [u8; P * P],
     /// Each column's rock under the band (`rock::Rocks::at`).
     pub rock: [Rock; P * P],
-    /// Plant blocks over the ground (level 0 of a baked planet only): (column, layer, block), by column then
-    /// layer. They stand where the generated ground is air; an edit wins over them.
+    /// Plant blocks over the ground (level 0 of a baked planet; with far colour's spike the trees of levels 1 and 2
+    /// too, in cells and cell layers of that level): (column, layer, block), by column then layer. They stand where
+    /// the generated ground is air; an edit wins over them.
     pub plants: Vec<(u16, i32, u16)>,
     /// Each column's biome (0 on a planet with no map), and the trunks of the plants within `REACH` of the
     /// footprint (level 0 of a baked planet): what clutter asks (ADR 0082).

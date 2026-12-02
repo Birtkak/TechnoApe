@@ -5,12 +5,14 @@ use super::*;
 /// a crown is lower than a cell is tall (bug 2026-11-29_15-19-14).
 pub const FLAT_CANOPY: u8 = 3;
 
-/// Far colour's spike (`farcolour=1`, prototypes/far-colour): from `FLAT_CANOPY` up a cell under trees is topped
-/// by the commonest leaves of sixteen points in it, not the highest crown of four, and carries how many of them
-/// lie under a crown; the renderer mixes leaf and meadow by that and takes the leaves' mean over the season's spread.
-// shortcut: one switch for the process, read when a far tile is built; a setting or the only rule once it is chosen
 /// Built tiles that reached over their footprint's ceiling estimate (`Ceiling::raise`), for the tests and gauges.
 pub static CEILING_RAISED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Far colour (ADR 0352; the client sets it unless `farcolour=0`; prototypes/far-colour): from `FLAT_CANOPY` up a cell under trees stays its
+/// ground and carries its canopy: how many of sixteen points in it lie under leaves, and the commonest of those
+/// leaves (not the highest crown of four points in the ground's place). The renderer mixes the ground's colour and
+/// the leaves' by that cover and takes the leaves' mean over the season's spread. Its ground is its biome's
+/// commonest block, the next commonest's share carried beside it (`biomes::Biome::top_far`, `far_patch`).
+// shortcut: one switch for the process, read when a far tile is built; a setting or the only rule once it is chosen
 pub static FAR_COVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 impl Body {
@@ -340,13 +342,17 @@ impl Body {
     }
     /// `build_tile`; `avg`: far colour's spike, a far forest cell carries its canopy cover.
     pub(super) fn build_tile_as(&self, face: usize, level: u8, x: i32, y: i32, avg: bool) -> HeightTile {
-        let grass = BLOCKS.id("grass");
+        // the leaves a covered cell names by their place (`cover` below)
+        let leaves: Vec<u16> = if avg && level > 0 { BLOCKS.cutouts().collect() } else { Vec::new() };
+        // the wood of the trees a far cell counts (`counted` below)
+        let trunks: Vec<u16> = if avg && level > 0 && level < FLAT_CANOPY { ROWS.plants.iter().map(|p| p.trunk).filter(|&m| m != 0).collect() } else { Vec::new() };
+        let mixes = if avg && level >= FLAT_CANOPY { ROWS.far_patches() } else { Vec::new() };
         let s = (1i32 << level) as f64;
         let nl = self.n >> level;
         let (c0x, c0y) = (x * CS - 1, y * CS - 1);
         let ta: [f64; P] = std::array::from_fn(|k| self.col_tan(((c0x + k as i32) as f64 + 0.5) * s));
         let tb: [f64; P] = std::array::from_fn(|k| self.col_tan(((c0y + k as i32) as f64 + 0.5) * s));
-        let mut t = HeightTile { h: [0.0; P * P], g: [self.ground; P * P], rock: [Rock::NONE; P * P], plants: Vec::new(), biome: [0; P * P], trees: Vec::new(), min: f32::MAX, max: f32::MIN };
+        let mut t = HeightTile { h: [0.0; P * P], g: [self.ground; P * P], leaf: [0; P * P], rock: [Rock::NONE; P * P], plants: Vec::new(), biome: [0; P * P], trees: Vec::new(), min: f32::MAX, max: f32::MIN };
         // the candidate spots the footprint's plants come from, each looked at once: this face's within reach of the
         // footprint in a grid (a hash map a lookup cost more than the far canopy's whole sample, ADR 0102), the rest
         // (over a seam) in a map; the far tiles ask only for trees
@@ -378,7 +384,7 @@ impl Body {
                 if let Some(b) = &self.baked {
                     // one jittered point for the ground and the rock (each looked it up for itself)
                     let at = self.map_point(b, pi, pj, d);
-                    (t.g[u + v * P], t.biome[u + v * P]) = self.ground_biome_from(b, f, pi, pj, d, hv, at, level == 0);
+                    (t.g[u + v * P], t.biome[u + v * P]) = self.ground_biome_from(b, f, pi, pj, d, hv, at, level == 0, avg && level >= FLAT_CANOPY);
                     t.rock[u + v * P] = if self.gen < 4 && crate::bake::luna::is(b.map.version) { Rock::NONE } else { self.rock_from(b, f, pi, pj, d, at) };
                     if level == 0 {
                         for (z, m) in self.plants_with(f, fi, fj, &mut spots) {
@@ -391,33 +397,72 @@ impl Body {
                         // so a forest reads as one (ADR 0100)
                         let q = 1 << level;
                         let cover = avg && level >= FLAT_CANOPY;
+                        let counted = avg && level < FLAT_CANOPY;
+                        if counted {
+                            // far colour's spike: a tree in a 2 m or 4 m cell is its own blocks, counted: the level-0
+                            // trees' wood and leaves over the cell's columns, by layer of the larger cells. A cell
+                            // half full or more is a cell of what it holds most of: a crown hangs over air and keeps
+                            // its volume. A trunk alone is a cell at 2 m and none at 4 m, where only a trunk of 2 x 2
+                            // is one. A column a trunk stands in whose cells are all thinner keeps its fullest of
+                            // leaves (a small tree over four columns would be none). The ground keeps its height;
+                            // `generate` stamps `plants` into the chunks
+                            let mut cells: Vec<(i32, [u16; 2], [u16; 2])> = Vec::new();
+                            for k in 0..q * q {
+                                for (z, m) in self.plants_with(f, (fi << level) + k % q, (fj << level) + k / q, &mut spots) {
+                                    // (a reed is its own trunk: a cutout block counts as leaves)
+                                    let leaf = leaves.contains(&m);
+                                    let wood = !leaf && trunks.contains(&m);
+                                    if !wood && !leaf {
+                                        continue;
+                                    }
+                                    let zc = z.div_euclid(q);
+                                    let at = cells.iter().position(|c| c.0 == zc).unwrap_or_else(|| {
+                                        cells.push((zc, [0; 2], [0; 2]));
+                                        cells.len() - 1
+                                    });
+                                    cells[at].1[wood as usize] += 1;
+                                    cells[at].2[wood as usize] = m;
+                                }
+                            }
+                            // (half full of anything, or a quarter of wood: a trunk of one block through a 2 m cell)
+                            let full = |n: [u16; 2]| (n[0] + n[1]) as i32 >= q * q * q / 2 || n[1] as i32 >= q * q * q / 4;
+                            let thin = !cells.iter().any(|c| full(c.1)) && cells.iter().map(|c| c.1[1]).sum::<u16>() >= 2;
+                            let fullest = cells.iter().filter(|c| thin && c.1[0] > 0).max_by_key(|c| (c.1[0], c.0)).map(|c| c.0);
+                            cells.sort_unstable_by_key(|c| c.0);
+                            let mut put: Vec<(i32, u16)> = cells.iter().filter(|c| full(c.1) || fullest == Some(c.0)).map(|c| (c.0, c.2[(full(c.1) && c.1[1] > c.1[0]) as usize])).collect();
+                            // a trunk's foot: its lowest block in a cell it does not fill, or the trunk stands over the ground
+                            let feet: Vec<(i32, u16)> = cells.iter().filter(|c| c.1[1] > 0 && !put.iter().any(|p| p.0 == c.0) && put.contains(&(c.0 + 1, c.2[1]))).map(|c| (c.0, c.2[1])).collect();
+                            put.extend(feet);
+                            put.sort_unstable();
+                            for (zc, m) in put {
+                                t.max = t.max.max(self.layer_r(((zc + 1) * q) as f64) as f32);
+                                t.plants.push(((u + v * P) as u16, zc, m));
+                            }
+                        }
                         if cover {
-                            // sixteen points, four a side: how many lie under a crown is the cell's cover, the
-                            // commonest block topping them its leaves (a tie to the lower id)
-                            let mut tops: Vec<(u16, u16)> = Vec::new();
+                            // sixteen points, four a side: how many lie under leaves is the cell's cover, the
+                            // commonest of those leaves its canopy's (a tie to the lower id)
+                            let mut tops: Vec<(usize, u16)> = Vec::new();
                             for k in 0..16 {
                                 let top = self.plant_top_with(f, (fi << level) + q / 8 + (k % 4) * q / 4, (fj << level) + q / 8 + (k / 4) * q / 4, &mut spots);
-                                if let Some((_, m)) = top.filter(|o| self.layer_r(o.0 as f64 + 1.0) > hv) {
-                                    match tops.iter_mut().find(|c| c.0 == m) {
+                                if let Some(l) = top.filter(|o| self.layer_r(o.0 as f64 + 1.0) > hv).and_then(|o| leaves.iter().position(|&l| l == o.1)) {
+                                    match tops.iter_mut().find(|c| c.0 == l) {
                                         Some(c) => c.1 += 1,
-                                        None => tops.push((m, 1)),
+                                        None => tops.push((l, 1)),
                                     }
                                 }
                             }
                             let n: u16 = tops.iter().map(|c| c.1).sum();
                             let wet = self.water_at(f as u8, (fi << level) + q / 2, (fj << level) + q / 2).is_some_and(|w| w.0 > self.layer_of(hv));
-                            if let (Some(&(m, _)), false) = (tops.iter().max_by_key(|c| (c.1, std::cmp::Reverse(c.0))), wet) {
-                                // 1..=15 over the block's 12 bits: the mesher carries them into the quad's bits 20-23.
-                                // The renderer mixes toward the meadow, so only grass shows through a thin canopy:
-                                // other ground is all leaves under a quarter of a canopy or more, else itself
-                                if t.g[u + v * P][0] == grass {
-                                    t.g[u + v * P][0] = m | (n * 15).div_ceil(16) << 12;
-                                } else if n >= 4 {
-                                    t.g[u + v * P][0] = m | 15 << 12;
-                                }
+                            if let (Some(&(l, _)), false) = (tops.iter().max_by_key(|c| (c.1, std::cmp::Reverse(c.0))), wet) {
+                                // the cell stays its ground. Its cover, 1..=15, rides over the block's 12 bits: the
+                                // mesher carries them into the quad's bits 20-23; its leaves go beside it, for
+                                // `mesh::leaves_onto`. The renderer mixes the ground's colour and the leaves' by the cover
+                                t.g[u + v * P][0] |= (n * 15).div_ceil(16) << 12;
+                                t.leaf[u + v * P] = l as u8 + 1;
                             }
                         }
-                        let at: &[(i32, i32)] = if cover { &[] } else if level == 1 { &[(1, 1)] } else { &[(q / 4, q / 4), (3 * q / 4, q / 4), (q / 4, 3 * q / 4), (3 * q / 4, 3 * q / 4)] };
+                        let at: &[(i32, i32)] = if cover || counted { &[] } else if level == 1 { &[(1, 1)] } else { &[(q / 4, q / 4), (3 * q / 4, q / 4), (q / 4, 3 * q / 4), (3 * q / 4, 3 * q / 4)] };
                         let tops = at.iter().filter_map(|&(a, c)| self.plant_top_with(f, (fi << level) + a, (fj << level) + c, &mut spots));
                         if let Some((z, m)) = tops.max_by_key(|o| o.0) {
                             let top = self.layer_r(z as f64 + 1.0);
@@ -440,8 +485,16 @@ impl Body {
                             let mid = (z.div_euclid(q) as f64 + 0.5) * q as f64 + 0.01;
                             let top = self.layer_r((z as f64 + 1.0).max(mid));
                             if top > t.h[u + v * P] {
-                                (t.h[u + v * P], t.g[u + v * P], t.rock[u + v * P]) = (top, [m; 3], Rock::NONE);
+                                (t.h[u + v * P], t.g[u + v * P], t.rock[u + v * P], t.leaf[u + v * P]) = (top, [m; 3], Rock::NONE, 0);
                                 t.max = t.max.max(top as f32);
+                            }
+                        }
+                        // under no canopy the byte is the biome's patch: the block its far cells are mixed with and
+                        // its share (`Rows::far_code`), where the top is the biome's own (not a bed, a cone, the ice)
+                        if cover && t.leaf[u + v * P] == 0 {
+                            let (row, over) = (&ROWS.biomes[t.biome[u + v * P] as usize], (hv - (self.radius - SEA_DEPTH)) as f32);
+                            if t.g[u + v * P][0] == row.top_far(over) {
+                                t.leaf[u + v * P] = crate::biomes::Rows::far_code(&mixes, row.far_patch(over));
                             }
                         }
                     }
