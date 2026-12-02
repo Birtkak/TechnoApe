@@ -323,6 +323,26 @@ impl Fragment {
     }
 }
 
+/// A fragment's free state (ADR 0358): where it is and how it moves at world time `t`, relative to its parent's
+/// centre (body `Fragment::from`) in the inertial axes, m and m/s, and its spin about its own +z: `angle` (rad) turned
+/// since `base`, the orientation its analytic pose had when it started, at `spin` rad/s. `World::step_free` moves it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Free {
+    pub t: f64,
+    pub p: glam::DVec3,
+    pub v: glam::DVec3,
+    pub base: glam::DQuat,
+    pub angle: f64,
+    pub spin: f64,
+}
+
+impl Free {
+    /// Every number finite (`net::fits`).
+    pub fn finite(&self) -> bool {
+        self.t.is_finite() && self.p.is_finite() && self.v.is_finite() && self.base.is_finite() && self.angle.is_finite() && self.spin.is_finite()
+    }
+}
+
 /// The real Sun's mean density, kg/m3: the sun's when the home's row names none.
 pub const SUN_DENSITY: f64 = 1408.0;
 

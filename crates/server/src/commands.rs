@@ -558,7 +558,7 @@ impl Server {
                 let (pos, f) = w.locate(x);
                 Some((pos, w.pose(f, w.time).rot.inverse() * (sun - x)))
             }
-            _ => match engine::bodies::find(to).filter(|&i| i < w.bodies.len())? {
+            _ => match w.find(to).filter(|&i| i < w.bodies.len())? {
                 // (the spawn as `spawn` gives it: on top of what was built there)
                 0 => Some((self.spawn(), w.bodies[0].spawn.any_orthonormal_vector())),
                 // the day side, the sun 45 degrees up: an airless night is black (on a gas body, its cloud tops:
@@ -781,7 +781,8 @@ impl Server {
             }
             Some("goto") if self.clients[i].vitals.dead.is_some() => "you are dead: respawn first".into(),
             Some("goto") => {
-                let to = w.get(1).map(|s| s.to_lowercase()).unwrap_or_default();
+                // (the whole rest: a fragment's name has spaces, ADR 0358)
+                let to = w.get(1..).unwrap_or_default().join(" ").to_lowercase();
                 // x,y,z: Terra's ground over that direction from its centre, as chat lines give places (a volcano's;
                 // a click on one in the chat sends this, bugs/2026-11-25_20-15-07); creative's, as /goto sun
                 if let Some(d) = engine::net::place_in(&to) {
@@ -797,19 +798,19 @@ impl Server {
                 if to == "sun" && !self.clients[i].creative {
                     return "the sun is creative's: there is nothing to stand on\n  /playmode creative, then /goto sun".into();
                 }
-                if let Some(b) = engine::bodies::find(&to).filter(|b| self.loads.failed.contains(b)) {
+                if let Some(b) = self.world.find(&to).filter(|b| self.loads.failed.contains(b)) {
                     return format!("{}'s ground cannot be loaded on this server (its map is not this build's)", self.world.bodies[b].name);
                 }
-                if engine::bodies::find(&to).is_some_and(|b| b < self.world.bodies.len() && !self.world.loaded(b)) {
+                if self.world.find(&to).is_some_and(|b| b < self.world.bodies.len() && !self.world.loaded(b)) {
                     // its ground comes in first (step 6b, `lazy.rs`): the player goes when it is in
                     self.loads.gotos.retain(|g| g.0 != self.clients[i].player.id);
                     self.loads.gotos.push((self.clients[i].player.id, to.clone()));
-                    return format!("going to {}: its ground is loading", self.world.bodies[engine::bodies::find(&to).unwrap()].name);
+                    return format!("going to {}: its ground is loading", self.world.bodies[self.world.find(&to).unwrap()].name);
                 }
                 match self.goto(&to) {
                     Some((p, look)) => {
                         self.put(i, p, look);
-                        format!("gone to {}", engine::bodies::find(&to).map_or("the sun", |b| self.world.bodies[b].name.as_str()))
+                        format!("gone to {}", self.world.find(&to).map_or("the sun", |b| self.world.bodies[b].name.as_str()))
                     }
                     None => {
                         let names: Vec<String> = self.world.bodies.iter().map(|b| b.name.to_lowercase()).collect();

@@ -22,7 +22,7 @@ pub use ceiling::Ceiling;
 mod solid;
 pub use solid::*;
 mod frames;
-pub use frames::lazy_row;
+pub use frames::{kepler, lazy_row};
 mod edits;
 mod far;
 mod water;
@@ -771,6 +771,9 @@ pub struct World {
     pub rows: Vec<crate::bodies::Row>,
     /// The bodies added at runtime (ADR 0357), in order: they are the last bodies, after the rows built at the start.
     pub fragments: Vec<crate::bodies::Fragment>,
+    /// Per body, the free state of one that moves by live gravity (ADR 0358: every fragment; None for every row's
+    /// body, posed by the analytic orbits). `step_free` moves them; `pose` reads them.
+    pub free: Vec<Option<crate::bodies::Free>>,
     /// The seed the bodies were made from (a fragment's ground is its noise).
     pub seed: i32,
     /// The sky's mechanics, and the world's time in seconds that poses them (ADR 0022).

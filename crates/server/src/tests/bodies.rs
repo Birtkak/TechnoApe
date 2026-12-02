@@ -361,3 +361,70 @@ fn a_fragment_is_told_to_everyone_welcomed_and_saved() {
     assert_eq!((&b.name, b.n, b.centre, b.orbit.to_bits(), b.period.to_bits()), (&a.name, a.n, a.centre, a.orbit.to_bits(), a.period.to_bits()));
     assert_eq!((&back.world.rows, back.world.pose(n, 1234.5)), (&s.world.rows, s.world.pose(n, 1234.5)));
 }
+
+/// A fragment moves by live gravity on the server (ADR 0358): every client is told its free state once a second and
+/// one that joins right after its welcome, a client stepping it on its own stays with the server's over a second, a
+/// save keeps the state (version 24) and one without states (a 23's) starts it on its circle at its time, and /goto
+/// knows it by name.
+#[test]
+fn a_free_fragment_moves_is_told_saved_and_gone_to() {
+    let (tx, rx) = channel();
+    let mut s = Server::new(256, 32, 1, rx);
+    let join = || {
+        let (c, sv) = local();
+        tx.send(sv).unwrap();
+        c
+    };
+    let link = join();
+    s.tick();
+    let n = s.world.bodies.len();
+    link.send(ToServer::Creative(true));
+    link.send(ToServer::Chat("/fragment 16".into()));
+    s.tick();
+    s.tick();
+    assert!(s.world.free[n].is_some_and(|f| f.t == s.world.time), "it moves on the server's clock");
+    let start = s.world.pose(n, s.world.time).centre;
+    drain(&link);
+    let told = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Free(v) = m { Some(v) } else { None }).last();
+    let mut got = None;
+    for _ in 0..TICK_HZ as usize {
+        s.tick();
+        got = got.or(told(&link));
+    }
+    let v = got.expect("told once a second");
+    assert!(v.iter().any(|(i, _)| *i as usize == n));
+    assert!((s.world.pose(n, s.world.time).centre - start).length() > 1.0, "it moved");
+    // a client of the state told, stepping on its own a second of frames, stays with the server's
+    let mut c = s.world.fresh();
+    c.time = s.world.time;
+    c.set_free(s.world.free_states());
+    for _ in 0..TICK_HZ as usize {
+        s.tick();
+    }
+    for _ in 0..60 {
+        c.time += 1.0 / 60.0;
+        let t = c.time;
+        c.free_to(t);
+    }
+    let off = (c.pose(n, s.world.time).centre - s.world.pose(n, s.world.time).centre).length();
+    assert!(off < 3.0, "the client's fragment {off:.2} m off the server's");
+    let later = join();
+    s.tick();
+    let msgs = drain(&later);
+    let w = msgs.iter().position(|m| matches!(m, ToClient::Welcome { .. })).unwrap();
+    assert!(msgs[w..].iter().any(|m| matches!(m, ToClient::Free(_))), "a joining client is told");
+    // saved and carried on (24)
+    let save = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    assert_eq!(save.free, s.world.free_states());
+    let back = Server::from_save(save.clone(), channel().1);
+    assert_eq!(back.world.free[n], s.world.free[n]);
+    // one without the states starts on its circle at its time
+    let old = Server::from_save(Save { version: 23, free: Vec::new(), ..save }, channel().1);
+    let (w, f) = (&old.world, &old.world.bodies[n]);
+    let circle = w.sky.circle(w.pose(0, w.time).centre, f.orbit, f.period, w.time);
+    assert!(w.free[n].is_some_and(|s| s.t == w.time) && (w.pose(n, w.time).centre - circle.centre).length() < 1e-3);
+    // /goto by its name
+    link.send(ToServer::Chat("/goto Terra fragment 1".into()));
+    s.tick();
+    assert_eq!(s.world.frame_at(s.clients[0].phys.pos), n, "{:?}", drain(&link).into_iter().filter(|m| matches!(m, ToClient::Chat(_))).collect::<Vec<_>>());
+}

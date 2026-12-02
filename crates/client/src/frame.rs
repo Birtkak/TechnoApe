@@ -169,6 +169,8 @@ impl App {
             self.world.time += dt.min(0.1) * warp;
             self.world.time += (target - self.world.time) * (1.0 - (-dt / 0.3).exp());
         }
+        // the fragments move on to this clock by the server's live gravity (ADR 0358)
+        self.world.free_to(self.world.time);
         let p = if self.run == "play" {
             // the player: mouse turns the look, keys make the input, the shared physics moves the box here in
             // the same fixed steps as on the server, whose position wins when the two drift apart
@@ -675,6 +677,8 @@ impl App {
                 Recv::Msg(ToClient::Fragment(f)) => {
                     add_fragment(&mut self.world, &mut self.streamer, &mut self.globe, f);
                 }
+                // the fragments' free states at the server's time (ADR 0358; `fits` checked them), on to this clock
+                Recv::Msg(ToClient::Free(v)) => self.world.set_free(v),
                 // scars on the land (ADR 0351): its heights made again, every chunk over it meshed again
                 Recv::Msg(ToClient::Scars(v)) => {
                     for (b, s) in v {
@@ -2483,6 +2487,27 @@ mod tests {
         let view = engine::stream::View::new(cam, [glam::Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
         s.seen(&w, &view, 1000.0);
         assert_eq!(hud::air_dot(&w, w.block_at(cam)), engine::gas::VACUUM, "airless");
+    }
+
+    /// The fragments' free states the server sends (ADR 0358) are the client's, stepped on to its own clock: within
+    /// centimetres of where the server's own step has them.
+    #[test]
+    fn free_states_told_are_the_clients() {
+        let mut w = World::new(1536, 64, 1337);
+        let f = engine::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0) };
+        let b = w.add_fragment(f).unwrap();
+        let mut server = w.fresh();
+        server.time += 0.5;
+        server.free_to(server.time);
+        let m = ToClient::Free(server.free_states());
+        assert!(engine::net::fits(&w, &m));
+        w.time = server.time + 0.1;
+        let ToClient::Free(v) = m else { unreachable!() };
+        w.set_free(v);
+        server.time += 0.1;
+        server.free_to(server.time);
+        let (mine, theirs) = (w.free[b].unwrap(), server.free[b].unwrap());
+        assert!(mine.t == w.time && (mine.p - theirs.p).length() < 0.01, "{mine:?} against {theirs:?}");
     }
 
     /// A clear sky is left as it was; dust dims the sun by its optical depth and the sky with it, the thicker the

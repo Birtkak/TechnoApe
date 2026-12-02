@@ -264,8 +264,11 @@ pub enum ToClient {
     /// made, wherever they are (the land is everyone's).
     Scars(Vec<(u16, crate::world::Scar)>),
     /// A body added at runtime (ADR 0357), to everyone as the server adds it: the client adds it too
-    /// (`World::add_fragment`), so it is the next body. Last of the variants.
+    /// (`World::add_fragment`), so it is the next body.
     Fragment(crate::bodies::Fragment),
+    /// Every free body's state at the server's time (ADR 0358), to everyone once a second and on join: the client sets
+    /// them and steps them on to its own clock (`World::free_to`). Last of the variants.
+    Free(Vec<(u16, crate::bodies::Free)>),
 }
 
 /// The step a furnace's heat is told to everyone in (`ToClient::Heats`), C.
@@ -436,6 +439,8 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         // (from a rocky body there is, its numbers finite and over 0, room for it, a name a line long: ADR 0357)
         ToClient::Fragment(f) => f.check(&world.rows).is_ok() && f.name.len() <= 64,
+        // (bodies there are that move freely, every number finite: ADR 0358)
+        ToClient::Free(v) => v.iter().all(|(i, s)| world.free.get(*i as usize).is_some_and(Option::is_some) && s.finite()),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
         ToClient::Chest { at, slots } => ok(at) && slots.len() == crate::items::CHEST_SLOTS,
@@ -900,6 +905,12 @@ mod tests {
         let e = w.add_fragment(big).unwrap_err();
         assert!(e.contains("sphere of influence") && w.bodies.len() == 2 && w.rows.len() == 2, "{e}");
         assert_eq!(w.add_fragment(f).unwrap(), 2, "one that fits still goes in");
+        // its free state (ADR 0358) fits; one of a body that does not move freely, or not there, or not finite, does not
+        let s = w.free[2].unwrap();
+        assert!(fits(&w, &ToClient::Free(vec![(2, s)])));
+        for bad in [(0, s), (3, s), (2, crate::bodies::Free { v: glam::DVec3::NAN, ..s }), (2, crate::bodies::Free { t: f64::INFINITY, ..s })] {
+            assert!(!fits(&w, &ToClient::Free(vec![bad])), "{bad:?}");
+        }
     }
 
     /// A client that lacks the map gets it in pieces, and what the server sent meanwhile still comes, in order.

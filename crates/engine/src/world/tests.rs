@@ -1000,9 +1000,9 @@ fn a_fragment_added_is_the_body_its_row_builds() {
         same(&w.bodies[4], &built.bodies[4]);
         assert_eq!(w.bodies[4].centre, -MOON_AT * 4.0);
         assert_eq!(w.bodies[4].n, 64);
-        for t in [0.0, 777.0, 1.0e6] {
-            assert_eq!(w.pose(4, t), built.pose(4, t));
-        }
+        // (it moves by live gravity from where its circle had it now, ADR 0358: the same pose at the world's time)
+        let (a, b) = (w.pose(4, w.time), built.pose(4, w.time));
+        assert!((a.centre - b.centre).length() < 1e-3 && a.rot.angle_between(b.rot) < 1e-9, "{a:?} against {b:?}");
         let top = w.bodies[4].centre + DVec3::new(0.2, -0.3, 0.9).normalize() * (w.bodies[4].radius + 1.0);
         assert_eq!(w.frame_at(top), 4);
         assert_eq!(w.locate(w.to_inertial(top)).1, 4);
@@ -1011,4 +1011,205 @@ fn a_fragment_added_is_the_body_its_row_builds() {
             assert_eq!(w.frame_at(w.bodies[i].centre), i);
         }
     }
+}
+
+/// A world of FOUR's rows of the real gravity (ADR 0180) for the free bodies' tests (ADR 0358), and a fragment of the
+/// home `k` radii out.
+fn free_world() -> World {
+    let rows = crate::bodies::parse(FOUR).unwrap();
+    let sizes = crate::bodies::sizes(&rows, 512, 128);
+    World::of(&rows, sizes.iter().map(|&n| (n, None)).collect(), 3, 0.0, GENERATION)
+}
+fn piece(k: usize, orbit: f64) -> crate::bodies::Fragment {
+    crate::bodies::Fragment { name: format!("A fragment {k}"), from: 0, size: 8.0, orbit: (orbit, 0.0) }
+}
+/// The world's clock and its free bodies a tick on, as the server's tick moves them.
+fn tick_free(w: &mut World) {
+    w.time += 1.0 / crate::net::TICK_HZ;
+    let t = w.time;
+    w.free_to(t);
+}
+
+/// A lone fragment started on its analytic circle (ADR 0358) stays on it under live gravity: its distance from its
+/// parent within 0.5 % over a whole orbit, back where it started, its energy all but unchanged (the other bodies'
+/// tides move it a little).
+#[test]
+fn a_lone_free_fragment_keeps_the_circle_it_started_on() {
+    let mut w = free_world();
+    w.time = 1234.5;
+    let i = w.add_fragment(piece(1, 6.0)).unwrap();
+    let (b, t0, s0) = (w.bodies[i].clone(), w.time, w.free[i].unwrap());
+    assert_eq!(s0.t, t0);
+    let circle = w.sky.circle(w.pose(0, t0).centre, b.orbit, b.period, t0);
+    assert!((w.pose(i, t0).centre - circle.centre).length() < 1e-3, "it starts where its circle had it");
+    let gm = w.big_g() * (w.bodies[0].interior.mass + b.interior.mass);
+    let energy = |s: &crate::bodies::Free| 0.5 * s.v.length_squared() - gm / s.p.length();
+    let ticks = (b.period * crate::net::TICK_HZ).round() as usize;
+    let mut worst: f64 = 0.0;
+    for k in 1..=ticks {
+        tick_free(&mut w);
+        worst = worst.max((w.free[i].unwrap().p.length() / b.orbit - 1.0).abs());
+        if k == ticks / 2 {
+            let half = w.free[i].unwrap().p + s0.p;
+            assert!(half.length() < 0.01 * b.orbit, "half an orbit on it is across its parent: {:.1} m off", half.length());
+        }
+    }
+    let s = w.free[i].unwrap();
+    assert!((s.t - w.time).abs() < 1e-6, "stepped to the world's time: {} against {}", s.t, w.time);
+    assert!(worst < 0.005, "off its circle by {:.4} of its orbit", worst);
+    assert!((s.p - s0.p).length() < 0.01 * b.orbit, "a whole orbit on it is back where it started: {:.1} m off", (s.p - s0.p).length());
+    // (not kept exactly: the other bodies' tides work on it)
+    assert!(((energy(&s) - energy(&s0)) / energy(&s0)).abs() < 1e-3, "energy drifted {:e}", (energy(&s) - energy(&s0)) / energy(&s0));
+}
+
+/// Two fragments of one parent placed overlapping and closing (ADR 0358) are pushed out to touching and stay so: they
+/// settle on each other, neither passing through nor flying apart.
+#[test]
+fn free_fragments_that_meet_settle_touching() {
+    let mut w = free_world();
+    let (a, b) = (w.add_fragment(piece(1, 6.0)).unwrap(), w.add_fragment(piece(2, 6.0)).unwrap());
+    let touch = w.bodies[a].radius + w.bodies[b].radius;
+    let sa = w.free[a].unwrap();
+    // the second half a touch over the first, off the orbit's plane, falling onto it at 2 m/s
+    let n = (sa.base * DVec3::Z).normalize();
+    w.free[b] = Some(crate::bodies::Free { p: sa.p + n * touch * 0.5, v: sa.v - n * 2.0, ..sa });
+    for k in 0..(120.0 * crate::net::TICK_HZ) as usize {
+        tick_free(&mut w);
+        let (pa, pb) = (w.free[a].unwrap(), w.free[b].unwrap());
+        let d = (pb.p - pa.p).length();
+        assert!(d > touch * (1.0 - 1e-6), "tick {k}: overlapping, {d:.2} m apart against {touch:.2}");
+        assert!(d < touch * 1.02, "tick {k}: flew apart, {d:.2} m against {touch:.2}");
+    }
+    let (pa, pb) = (w.free[a].unwrap(), w.free[b].unwrap());
+    assert!((pb.v - pa.v).length() < 0.5, "they move together: {:.2} m/s apart", (pb.v - pa.v).length());
+}
+
+/// The rows' bodies keep their analytic poses to the bit beside free bodies (ADR 0358), and a free body's pose does
+/// not jump across a step: the pose extrapolated before it is the stepped one after.
+#[test]
+fn free_bodies_leave_the_rows_poses_and_move_smoothly() {
+    let plain = free_world();
+    let mut w = free_world();
+    let i = w.add_fragment(piece(1, 6.0)).unwrap();
+    for _ in 0..40 {
+        tick_free(&mut w);
+    }
+    for f in 0..i {
+        for t in [0.0, 777.0, 1.0e6, w.time] {
+            assert_eq!(w.pose(f, t), plain.pose(f, t), "body {f} at {t}");
+        }
+        assert_eq!(w.soi(f).to_bits(), plain.soi(f).to_bits());
+    }
+    for _ in 0..40 {
+        let ahead = w.pose(i, w.time + 1.0 / crate::net::TICK_HZ);
+        tick_free(&mut w);
+        let now = w.pose(i, w.time);
+        assert!((now.centre - ahead.centre).length() < 0.01, "jumped {:.4} m", (now.centre - ahead.centre).length());
+        assert!(now.rot.angle_between(ahead.rot) < 1e-9);
+    }
+}
+
+/// A point on a moving fragment's ground keeps its frame (ADR 0358): over a minute of steps it is in the fragment's
+/// frame, `reframe` leaves it there and `locate` finds it there.
+#[test]
+fn a_point_on_a_free_fragment_keeps_its_frame() {
+    let mut w = free_world();
+    let i = w.add_fragment(piece(1, 6.0)).unwrap();
+    let top = w.bodies[i].centre + DVec3::new(0.2, -0.3, 0.9).normalize() * (w.bodies[i].radius + 1.0);
+    let start = w.pose(i, w.time).centre;
+    for k in 0..(60.0 * crate::net::TICK_HZ) as usize {
+        tick_free(&mut w);
+        let (mut pos, mut vel) = (top, DVec3::ZERO);
+        assert_eq!((w.frame_at(top), w.reframe(&mut pos, &mut vel), pos), (i, None, top), "tick {k}");
+        assert_eq!(w.locate(w.to_inertial(top)).1, i, "tick {k}");
+    }
+    assert!((w.pose(i, w.time).centre - start).length() > 100.0, "the fragment moved");
+}
+
+/// What `step_free` costs a server tick with 20 fragments (ADR 0358): printed, for the report and `docs/perf-debt.md`.
+#[test]
+fn free_steps_cost_with_twenty_fragments() {
+    let mut w = free_world();
+    for k in 0..20 {
+        let i = w.add_fragment(piece(k + 1, 6.0 + k as f64)).unwrap();
+        // (not all on one line: each on its own circle's phase)
+        let mut s = w.free[i].unwrap();
+        s.p = DQuat::from_axis_angle((s.base * DVec3::Z).normalize(), k as f64 * 0.3) * s.p;
+        s.v = DQuat::from_axis_angle((s.base * DVec3::Z).normalize(), k as f64 * 0.3) * s.v;
+        w.free[i] = Some(s);
+    }
+    let n = 2000;
+    let t = std::time::Instant::now();
+    for _ in 0..n {
+        tick_free(&mut w);
+    }
+    println!("step_free, 20 fragments: {:.1} us a tick", t.elapsed().as_secs_f64() / n as f64 * 1e6);
+}
+
+/// A free body's pose away from its state's time is its two-body orbit (ADR 0358, `kepler`): a lone fragment's pose
+/// an hour ahead is where stepping it an hour takes it, within 0.5 % of its distance; and `kepler` is exact on a
+/// circle and runs back to where it started.
+#[test]
+fn a_free_pose_an_hour_ahead_is_where_stepping_takes_it() {
+    let mut w = free_world();
+    // (3 radii out, where the other bodies' tides are small beside its parent's pull)
+    let i = w.add_fragment(piece(1, 3.0)).unwrap();
+    let ahead = w.pose(i, w.time + 3600.0).centre;
+    for _ in 0..(3600.0 * crate::net::TICK_HZ) as usize {
+        tick_free(&mut w);
+    }
+    let (now, d) = (w.pose(i, w.time).centre, w.free[i].unwrap().p.length());
+    assert!((now - ahead).length() < 0.005 * d, "{:.1} m off at {d:.0} m", (now - ahead).length());
+    // on a circle of radius 1000 m round mu, a quarter of its period turns it a quarter
+    let (mu, r): (f64, f64) = (4.0e9, 1000.0);
+    let v = (mu / r).sqrt();
+    let quarter = std::f64::consts::FRAC_PI_2 * r / v;
+    let (p, q) = kepler(DVec3::X * r, DVec3::Y * v, mu, quarter);
+    assert!((p - DVec3::Y * r).length() < 1e-6 * r && (q + DVec3::X * v).length() < 1e-6 * v, "{p} {q}");
+    // an ellipse and a hyperbola, there and back
+    for v0 in [DVec3::new(0.3, 1.1, 0.2) * v, DVec3::new(0.1, 1.6, 0.0) * v] {
+        let (p, q) = kepler(DVec3::X * r, v0, mu, 777.0);
+        let (p, q) = kepler(p, q, mu, -777.0);
+        assert!((p - DVec3::X * r).length() < 1e-6 * r && (q - v0).length() < 1e-6 * v, "{p} {q}");
+    }
+}
+
+/// A free body is pulled by every body, not only its parent (ADR 0358): a fragment of the moon B leaves the two-body
+/// orbit round B under A's tide by metres in an orbit (here about a tenth of its distance: A pulls hard, 30 of its
+/// radii off), not by more than a quarter.
+#[test]
+fn a_free_fragment_feels_the_tides_of_other_bodies() {
+    let mut w = free_world();
+    let i = w.add_fragment(crate::bodies::Fragment { name: "B fragment 1".into(), from: 1, size: 32.0, orbit: (4.0, 0.0) }).unwrap();
+    let (s0, period) = (w.free[i].unwrap(), w.bodies[i].period);
+    let mu = w.big_g() * (w.bodies[1].interior.mass + w.bodies[i].interior.mass);
+    for _ in 0..(period * crate::net::TICK_HZ) as usize {
+        tick_free(&mut w);
+    }
+    let s = w.free[i].unwrap();
+    let alone = kepler(s0.p, s0.v, mu, s.t - s0.t).0;
+    let off = (s.p - alone).length();
+    assert!(off > 1.0 && off < 0.25 * s.p.length(), "{off:.2} m off its two-body orbit at {:.0} m", s.p.length());
+}
+
+/// Pieces that land sliding on each other come to rest together (ADR 0358): friction takes the slide, so after a
+/// while they move as one.
+#[test]
+fn sliding_pieces_come_to_rest_on_each_other() {
+    let mut w = free_world();
+    let (a, b) = (w.add_fragment(piece(1, 6.0)).unwrap(), w.add_fragment(piece(2, 6.0)).unwrap());
+    let touch = w.bodies[a].radius + w.bodies[b].radius;
+    let sa = w.free[a].unwrap();
+    let n = (sa.base * DVec3::Z).normalize();
+    // the second just touching the first off the orbit's plane, sliding along it at 3 m/s
+    let along = n.cross(sa.p).normalize();
+    w.free[b] = Some(crate::bodies::Free { p: sa.p + n * touch, v: sa.v + along * 3.0 - n * 0.5, ..sa });
+    for _ in 0..(300.0 * crate::net::TICK_HZ) as usize {
+        tick_free(&mut w);
+    }
+    let (pa, pb) = (w.free[a].unwrap(), w.free[b].unwrap());
+    let d = pb.p - pa.p;
+    let slide = (pb.v - pa.v) - d.normalize() * (pb.v - pa.v).dot(d.normalize());
+    assert!(slide.length() < 0.05, "still sliding at {:.3} m/s", slide.length());
+    assert!(d.length() < touch * 1.02, "apart: {:.1} m against {touch:.1}", d.length());
 }
