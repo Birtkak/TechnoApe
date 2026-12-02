@@ -22,14 +22,22 @@ impl Server {
     /// that comes out other than the hash stops the game, as a save this build cannot read does: its edits
     /// belong to other ground, and the next autosave would write over the old map's name.
     /// `gen`: the world's generation (`Body::gen`), as the save says; a world whose home is on the noise land
-    /// (from before the bake) is of generation 0, as it always was.
-    pub fn on_map(bodies: &[(i32, Option<u64>)], seed: i32, gen: u8, accept: Receiver<ServerLink>) -> Server {
+    /// (from before the bake) is of generation 0, as it always was. `fragments`: the bodies added at runtime (ADR 0357),
+    /// the last of `bodies`, added again in order.
+    pub fn on_map(bodies: &[(i32, Option<u64>)], fragments: &[engine::bodies::Fragment], seed: i32, gen: u8, accept: Receiver<ServerLink>) -> Server {
         // a world has the rows of its generation (a world from before generation 5 has no Mars)
         let baked = bodies.first().is_some_and(|b| b.1.is_some());
         let rows = engine::bodies::of(if baked { gen } else { 0 });
-        assert_eq!(bodies.len(), rows.len(), "this world has {} bodies and data/bodies.toml {} of its generation {gen}: it cannot be carried on", bodies.len(), rows.len());
+        assert_eq!(bodies.len(), rows.len() + fragments.len(), "this world has {} bodies and data/bodies.toml {} of its generation {gen} and {} fragments: it cannot be carried on", bodies.len(), rows.len(), fragments.len());
+        let bodies = &bodies[..rows.len()];
+        let add = |mut w: World| {
+            for f in fragments {
+                w.add_fragment(f.clone()).unwrap_or_else(|e| panic!("this world's {e}: it cannot be carried on"));
+            }
+            w
+        };
         if !baked {
-            return Server::with_world(World::of(rows, bodies.iter().map(|b| (b.0, None)).collect(), seed, 0.0, 0), seed, accept);
+            return Server::with_world(add(World::of(rows, bodies.iter().map(|b| (b.0, None)).collect(), seed, 0.0, 0)), seed, accept);
         }
         // (a body loaded on approach is checked against its hash when it comes in, `World::loader`)
         let list = bodies
@@ -47,7 +55,7 @@ impl Server {
                 }
             })
             .collect();
-        Server::with_world(World::of_sources(rows, list, seed, 0.0, gen), seed, accept)
+        Server::with_world(add(World::of_sources(rows, list, seed, 0.0, gen)), seed, accept)
     }
     pub fn with_world(mut world: World, seed: i32, accept: Receiver<ServerLink>) -> Server {
         // (a world handed over with its ledger open, as a test's edited one, keeps it)
@@ -187,7 +195,7 @@ impl Server {
     /// A server that carries on from `save` (its seed and planet win over any given elsewhere).
     pub fn from_save(save: Save, accept: Receiver<ServerLink>) -> Server {
         engine::world::known_generation(save.gen).unwrap_or_else(|e| panic!("{e}"));
-        let mut s = Server::on_map(&save.bodies, save.seed, save.gen, accept);
+        let mut s = Server::on_map(&save.bodies, &save.fragments, save.seed, save.gen, accept);
         for (b, m) in &save.edits {
             s.world.set_block(*b, *m);
         }
@@ -371,6 +379,7 @@ impl Server {
             version: save::VERSION,
             seed: self.seed,
             bodies: self.bodies(),
+            fragments: self.world.fragments.clone(),
             blocks: save::registry(),
             edits,
             players: players.into_values().collect(),
@@ -397,7 +406,7 @@ impl Server {
             looks: self.worn.iter().map(|(n, l)| (n.clone(), l.clone())).collect(),
             rigid: self.world.rigid.clone(),
             land: self.weather.as_ref().and_then(|w| w.land_state()),
-            scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u8, s))).collect(),
+            scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect(),
         }
     }
 

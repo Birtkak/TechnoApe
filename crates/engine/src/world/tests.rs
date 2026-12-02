@@ -969,3 +969,46 @@ fn a_body_past_255_keeps_its_number_and_old_bytes_still_read() {
     let was = postcard::to_allocvec(&Was { body: 4, face: 2, pos: IVec3::new(1, -2, 3) }).unwrap();
     assert_eq!(postcard::from_bytes::<Block>(&was).unwrap(), Block { body: 4, face: 2, pos: IVec3::new(1, -2, 3) });
 }
+
+/// A fragment added at runtime (ADR 0357) is the body a world built with its row would have: the same size, orbit,
+/// month, pull and poses, its grid on -x (the rows' run along +x), its surface in its own frame; the bodies before it
+/// do not change by a bit, and one from no body is refused.
+#[test]
+fn a_fragment_added_is_the_body_its_row_builds() {
+    let rows = crate::bodies::parse(FOUR).unwrap();
+    for gen in [0, GENERATION] {
+        let sizes = crate::bodies::sizes(&rows, 512, 128);
+        let make = || World::of(&rows, sizes.iter().map(|&n| (n, None)).collect(), 3, 0.0, gen);
+        let (before, mut w) = (make(), make());
+        let f = crate::bodies::Fragment { name: "B fragment 1".into(), from: 1, size: 8.0, orbit: (3.0, 0.0) };
+        assert!(w.add_fragment(crate::bodies::Fragment { from: 4, ..f.clone() }).is_err(), "no body 4 yet");
+        assert_eq!(w.add_fragment(f.clone()), Ok(4));
+        let mut all = rows.clone();
+        all.push(crate::bodies::Row::fragment(&rows, &f));
+        assert_eq!((&w.rows, &w.fragments), (&all, &vec![f.clone()]));
+        let n = crate::bodies::sizes(&all, 512, 128);
+        let built = World::of(&all, n.iter().map(|&n| (n, None)).collect(), 3, 0.0, gen);
+        let same = |a: &Body, b: &Body| {
+            assert_eq!((a.name.as_str(), a.n, a.parent, a.radius.to_bits(), a.orbit.to_bits(), a.period.to_bits(), a.day.to_bits(), a.year.to_bits()), (b.name.as_str(), b.n, b.parent, b.radius.to_bits(), b.orbit.to_bits(), b.period.to_bits(), b.day.to_bits(), b.year.to_bits()));
+            assert_eq!((a.interior.mass.to_bits(), a.interior.surface_g.to_bits(), a.interior.field.to_bits()), (b.interior.mass.to_bits(), b.interior.surface_g.to_bits(), b.interior.field.to_bits()));
+            assert_eq!(a.col_height(2, 17, 23).to_bits(), b.col_height(2, 17, 23).to_bits());
+        };
+        for i in 0..4 {
+            same(&w.bodies[i], &before.bodies[i]);
+            assert_eq!(w.bodies[i].centre, before.bodies[i].centre);
+        }
+        same(&w.bodies[4], &built.bodies[4]);
+        assert_eq!(w.bodies[4].centre, -MOON_AT * 4.0);
+        assert_eq!(w.bodies[4].n, 64);
+        for t in [0.0, 777.0, 1.0e6] {
+            assert_eq!(w.pose(4, t), built.pose(4, t));
+        }
+        let top = w.bodies[4].centre + DVec3::new(0.2, -0.3, 0.9).normalize() * (w.bodies[4].radius + 1.0);
+        assert_eq!(w.frame_at(top), 4);
+        assert_eq!(w.locate(w.to_inertial(top)).1, 4);
+        assert_eq!(w.nearest(top), 4);
+        for i in 0..4 {
+            assert_eq!(w.frame_at(w.bodies[i].centre), i);
+        }
+    }
+}

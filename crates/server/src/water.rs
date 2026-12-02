@@ -220,7 +220,7 @@ impl Server {
         (world.bodies.iter().enumerate())
             .filter_map(|(body, b)| {
                 let air = Self::air_of(body, weather)?;
-                let gases = engine::bodies::BODIES.iter().find(|r| r.name == b.name)?.gases?;
+                let gases = world.rows.get(body)?.gases?;
                 let waves = engine::waves::Waves::new(b, liquid)?;
                 let cols = waves.up.iter().map(|&d| air.column(d)).collect();
                 Some(Sea { body, waves: Some(waves), cols, gases, t: f64::NAN, spin: None })

@@ -223,6 +223,26 @@ calls: gas planets after Mars; a gas planet "can be entered and has a solid core
   stream keeps Mars's coarse chunks though it is a point: the "Mars a body" row); 0164's curtains on any body but the
   home; a second gas body drawn; the giant casting a shadow on the sky (its eclipses of the sun for its moons).
 
+### Bodies added at runtime: fragments [0357, 2026-12-02]
+Step 2 of 0340's stage 4b (a planet struck past its binding energy breaks into fragment bodies): a body can be added to
+a running world, saved and sent. A **fragment** (`bodies::Fragment`: name, the body it came from, size, orbit) is the
+last body; its row (`Row::fragment`) is its parent's with its own name, size and orbit, a moon of the body it came from
+posed by the analytic orbit code as any moon, generated from the seed (no bake, no map). `World::add_fragment` builds it
+with `of_sources`' own step and grows every per-body list (the world's `rows`, `lazy`, `gases`, the ledger; the
+client's streamer and map). The world keeps `rows` (the generation's file rows, then a row a fragment) and reads a
+body's row from there by index, not from `data/bodies.toml`.
+- A fragment's grid lies on **-x** (`-MOON_AT` times its index): the rows' grids run along +x, a gas body's ten times as
+  far, so they never meet (body 30's would have been the giant's).
+- Saves **v23** keep the fragments after the bodies' list (a few bytes each; `bodies` lists theirs last); a 22 reads
+  with none. `ToClient::Welcome` carries them (the client adds them in order once the rows' bodies are built, and
+  `known_bodies` counts them); `ToClient::Fragment` tells everyone of a new one (`fits` checks it: from a rocky body
+  there is, numbers finite and over 0, room under 1024).
+- Creative's `/fragment [size]` makes one of the body you stand on, "<name> fragment k", 3 of its radii out.
+- Shortcuts: a fragment is airless (give it its share of the parent's air when the break is played, step 4); it is a
+  moon on its analytic circle (live n-body motion is step 3); a gas body does not break; a recording from the seed
+  replays a fragment only by its /fragment line (a save-based one carries them); a scar on a body past 255 is saved on
+  the wrong body (the save's scars keep a u8 body).
+
 ### The nearest 256 bodies hold the GPU's slots [0356, 2026-12-02]
 The GPU holds 256 bodies (ADR 0354), a world up to 1024 (0355): every word the GPU reads a body from carries its
 **slot** (`gpu::slot`), the index of `Globals::bodies`: a chunk's info and table entry, a traced instance and the

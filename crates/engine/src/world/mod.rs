@@ -766,6 +766,13 @@ pub const AIR_TOP_M: f64 = 1500.0;
 
 pub struct World {
     pub bodies: Arc<Vec<Arc<Body>>>,
+    /// The rows its bodies were built of (`bodies::of` the generation's, a test's), then a row for each fragment
+    /// added (`add_fragment`): what a body's row is read from by its index, a fragment having none in the file.
+    pub rows: Vec<crate::bodies::Row>,
+    /// The bodies added at runtime (ADR 0357), in order: they are the last bodies, after the rows built at the start.
+    pub fragments: Vec<crate::bodies::Fragment>,
+    /// The seed the bodies were made from (a fragment's ground is its noise).
+    pub seed: i32,
     /// The sky's mechanics, and the world's time in seconds that poses them (ADR 0022).
     pub sky: Sky,
     /// The home's first moon (`bodies::moon`): the body the sky's eclipses, tides and moonlight are of.

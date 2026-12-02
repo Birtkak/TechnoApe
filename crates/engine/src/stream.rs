@@ -516,25 +516,31 @@ impl Drop for Streamer {
     }
 }
 
+/// Body `bi`'s chunk tree roots (none for a gas body: step 6a, the sky's shader draws it).
+fn roots_of(world: &World, bi: usize, roots: &mut Vec<Key>) {
+    let b = &world.bodies[bi];
+    if b.gas {
+        return;
+    }
+    let top = (b.layers - 1) >> (5 + b.root_level);
+    for face in 0..6 {
+        for z in 0..=top {
+            for y in 0..b.roots() {
+                for x in 0..b.roots() {
+                    roots.push(Key { body: bi as u16, face, level: b.root_level, pos: IVec3::new(x, y, z) });
+                }
+            }
+        }
+    }
+    b.ceiling();
+}
+
 impl Streamer {
     pub fn new(world: &World, cap: u32, opts: Opts) -> Self {
         let (tx, rx) = channel();
         let mut roots = Vec::new();
-        // (a gas body has no chunks: step 6a, the sky's shader draws it)
-        for (bi, b) in world.bodies.iter().enumerate().filter(|(_, b)| !b.gas) {
-            let top = (b.layers - 1) >> (5 + b.root_level);
-            for face in 0..6 {
-                for z in 0..=top {
-                    for y in 0..b.roots() {
-                        for x in 0..b.roots() {
-                            roots.push(Key { body: bi as u16, face, level: b.root_level, pos: IVec3::new(x, y, z) });
-                        }
-                    }
-                }
-            }
-        }
-        for b in world.bodies.iter().filter(|b| !b.gas) {
-            b.ceiling();
+        for bi in 0..world.bodies.len() {
+            roots_of(world, bi, &mut roots);
         }
         Streamer {
             slots: Slots::default(),
@@ -577,6 +583,16 @@ impl Streamer {
         }
     }
 
+    /// Body `bi`, the last of `world`'s, added at runtime (ADR 0357): its roots, and whether it streams.
+    pub fn add_body(&mut self, world: &World, bi: usize) {
+        assert_eq!(bi + 1, world.bodies.len(), "the last body");
+        let n = self.roots.len();
+        roots_of(world, bi, &mut self.roots);
+        self.root_ids.resize(self.root_ids.len() + self.roots.len() - n, NONE);
+        self.on.push(!world.bodies[bi].gas && world.loaded(bi));
+        self.ready.push(false);
+        self.dirty = true;
+    }
     /// Step 6b: which bodies this view streams, by how big each looks (`IN_PX`, `OUT_PX`; the camera's own body
     /// always). One that drops out has its chunks and their quad-buffer room released now. Returns the bodies it
     /// would stream whose ground is not in (`World::loaded`): the caller loads them, and they stream from the first
@@ -1576,6 +1592,25 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         panic!("never settled");
+    }
+
+    /// A body added at runtime (ADR 0357) streams as any other: a camera over its ground draws its chunks, and the
+    /// streamer's lists hold it.
+    #[test]
+    fn a_fragment_added_streams_in() {
+        let mut w = World::new(1536, 64, 1337);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let mut s = Streamer::new(&w, 1 << 22, opts);
+        let b = w.add_fragment(crate::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0) }).unwrap();
+        s.add_body(&w, b);
+        let f = &w.bodies[b];
+        let cam = f.centre + DVec3::Z * (f.radius + 40.0);
+        assert_eq!(w.frame_at(cam), b);
+        let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
+        assert!(s.seen(&w, &view, 1000.0).is_empty(), "its ground is in: generated from the seed");
+        let out = settle(&mut s, &w, cam);
+        assert!(out.iter().any(|d| d.key.body as usize == b && d.len > 0), "the fragment's chunks are drawn");
+        assert!(s.ready(b));
     }
 
     /// A player in a cave deep under the ground (W4): the chunks around it are fine ones, meshed with the

@@ -60,7 +60,7 @@ impl App {
         if self.menu == Some(Menu::Globe) && !self.globe.asked.get(b).is_none_or(|a| *a) {
             if let Some(l) = self.world.lazy.get(b).and_then(Option::as_ref).filter(|l| !l.loaded) {
                 let body = &self.world.bodies[b];
-                let (row, seed, n, hash) = (engine::bodies::of(body.gen)[b].clone(), l.seed, body.n, l.hash);
+                let (row, seed, n, hash) = (self.world.rows[b].clone(), l.seed, body.n, l.hash);
                 self.globe.ask_with(b, move || row.bake.as_ref()?.for_hash(seed, n, hash));
             }
         }
@@ -435,7 +435,7 @@ impl App {
         let body = &w.bodies[b];
         let s = v.r / body.radius;
         let sys = globe::system(g.zoom);
-        let row = |i: usize| engine::bodies::BODIES.get(i).map_or([0.7; 3], |r| r.colour);
+        let row = |i: usize| w.rows.get(i).map_or([0.7; 3], |r| r.colour);
         p.rect(0.0, 0.0, lw, lh, [0.02, 0.02, 0.05, 0.94], 0);
         let n = w.bodies.len();
         let dots = if sys { self.globe_dots() } else { Vec::new() };
@@ -608,7 +608,7 @@ impl App {
             let told = g.totals.iter().find(|t| t.body as usize == b);
             let air = match told {
                 Some(t) => t.air.map(|a| (a.gases(), a.warming())),
-                None => engine::bodies::BODIES.iter().find(|r| r.name == body.name).and_then(|r| r.gases).map(|g| (g, 0.0)),
+                None => w.rows.get(b).and_then(|r| r.gases).map(|g| (g, 0.0)),
             };
             let liquids = told.map_or_else(|| vec!["not told yet".to_string()], |t| globe::liquid_lines(&t.liquids)).into_iter().map(|l| (l, globe::Safe::Plain)).collect();
             let (pw, x0, step) = (240.0, lw - 264.0, 8.0 * hud::SMALL + 6.0);

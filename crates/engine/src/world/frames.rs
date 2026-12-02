@@ -69,8 +69,6 @@ impl World {
         // the grid follows from the generation (CONFORMAL); `warp` only warps a world of an earlier one (a test's)
         let warp = warp.max(grid_warp(gen));
         let moon = crate::bodies::moon(rows).expect("the home has a moon (bodies::parse)");
-        // every body's interior from its row, its pull scaled by the first's (0162-planet-interior)
-        let mut first: Option<Interior> = None;
         // the sun is the home's `sun` radii away and as big as its first moon lets a total eclipse be perfect
         // (ADR 0041); under real gravity (ADR 0180) it has its row's density, and every period is Kepler's from the
         // masses and distances with the one G, a whole fraction of the sky's repeat (`sky::period_in`)
@@ -79,7 +77,6 @@ impl World {
         let mut sky = Sky::new(r0, Body::radius_of(list[moon].0), (r0 * k).max(min) / r0, rows[0].sun.expect("the home has the sun's distance"));
         let real = gen >= REAL;
         let big_g = crate::interior::constant(rows[0].makeup_at(gen), r0);
-        let kepler = |a: f64, mass: f64| crate::sky::period_in(std::f64::consts::TAU * (a.powi(3) / (big_g * mass)).sqrt(), crate::sky::REPEAT);
         let (home_mass, moon_mass) = (Interior::new(rows[0].makeup_at(gen), r0, 0.0, None).mass, Interior::new(rows[moon].makeup_at(gen), sky.moon_radius, 0.0, None).mass);
         sky.sun_mass = if real {
             rows[0].sun_density.unwrap_or(crate::bodies::SUN_DENSITY) * 4.0 / 3.0 * std::f64::consts::PI * sky.sun_radius.powi(3)
@@ -87,77 +84,16 @@ impl World {
             // what Kepler's law needs for the hand-set year
             (std::f64::consts::TAU / sky.year).powi(2) * sky.sun_dist.powi(3) / big_g - home_mass
         };
-        let repeat = if real { crate::sky::REPEAT } else { crate::sky::PERIOD };
         // the home's tide from its moon's mass and the sun's, at their distances (`sky::tide_rise`), in every world
         // (ADR 0236 stage 2: the hand-set metre of the worlds before real gravity went); every other raiser's is
         // under a micrometre (gravity_tests)
         (sky.tide_moon, sky.tide_sun) = (crate::sky::tide_rise(moon_mass, home_mass, r0, sky.moon_orbit), crate::sky::tide_rise(sky.sun_mass, home_mass, r0, sky.sun_dist));
         let mut bodies: Vec<Arc<Body>> = Vec::with_capacity(rows.len());
         let mut lazy = vec![None; rows.len()];
-        for (i, (row, (n, map))) in rows.iter().zip(list).enumerate() {
-            let mut b = Body::new(if row.gas() { GAS_AT } else { MOON_AT } * i as f64, n, seed + i as i32);
-            (b.name, b.air, b.ground, b.warp, b.gas, b.icy) = (row.name.clone(), row.air, row.ground, warp, row.gas(), row.makeup.kind == crate::bodies::Kind::Icy);
-            b.parent = row.parent.unwrap_or(INERTIAL);
-            let own = Interior::new(row.makeup_at(gen), b.radius, 0.0, first.as_ref()).mass;
-            // a moon `orbit` radii of its parent out (Luna 60, the Moon's), never nearer than orbit_min, once
-            // a month by Kepler's law against the home's first moon's, by the root of the home's mean density over
-            // its parent's (1 for the home's moons, to the bit; the giant's moon 2.1 times slower; `sky::period`);
-            // one that circles the sun once a year by Kepler's law against the home's distance
-            let month = match (row.parent, row.orbit) {
-                (Some(p), Some((k, min))) => {
-                    // (orbits in parent radii; the home's moon's from its row, which may come later)
-                    let q = |r: f64, (k, min): (f64, f64)| (r * k).max(min) / r;
-                    let r = bodies[p].radius;
-                    let mine = q(r, (k, min));
-                    b.orbit = r * mine;
-                    let luna = q(bodies[0].radius, rows[moon].orbit.expect("a moon has an orbit (bodies::parse)"));
-                    let dens = |b: &Body| b.interior.mass / b.radius.powi(3);
-                    b.period = if real {
-                        // (real gravity: sidereal, the two masses about each other)
-                        kepler(b.orbit, bodies[p].interior.mass + own)
-                    } else {
-                        crate::sky::period(if i == moon { crate::sky::MONTH } else { crate::sky::MONTH * (mine / luna).powf(1.5) * (dens(&bodies[0]) / dens(&bodies[p])).sqrt() })
-                    };
-                    Some(b.period)
-                }
-                _ => {
-                    b.orbit = b.radius * row.sun.expect("a body that circles the sun has its distance (bodies::parse)");
-                    b.period = if real {
-                        kepler(b.orbit, sky.sun_mass + own)
-                    } else if i == 0 {
-                        crate::sky::YEAR
-                    } else {
-                        crate::sky::period(crate::sky::YEAR * (b.orbit / bodies[0].orbit).powf(1.5))
-                    };
-                    None
-                }
-            };
-            // (one that circles the sun and is not home turns only with a `day`: its pose does not, 0163's ring)
-            let spin = if row.parent.is_none() && !row.home { row.day.map_or(0.0, |d| 1.0 / (d * crate::sky::DAY)) } else { crate::interior::spin(month, if real { f64::INFINITY } else { crate::sky::YEAR }, if i == 0 { b.period } else { bodies[0].period }) };
-            // its pose turns too (F9 "mars does not rotate"); shortcut: the giant's bands take their own angle in the
-            // client (frame.rs `far_lights`), so its pose stays still until that angle is read from here
-            if row.parent.is_none() && !row.home && !row.gas() {
-                b.day = row.day.map_or(0.0, |d| crate::sky::period_in(d * crate::sky::DAY, repeat));
-            }
-            b.year = if i == 0 { b.period } else { bodies[0].period };
-            b.interior = Interior::new(row.makeup_at(gen), b.radius, spin, first.as_ref());
-            first.get_or_insert_with(|| b.interior.clone());
-            // every body is of the world's generation (from 4 Luna's rock field asks it); the home's grid goes down
-            // through the mantle from 1, every body's with blocks from DEEP_BODIES (one too small for the deep crust
-            // gets none, as a small home)
-            b.gen = gen;
-            if row.home && gen >= 1 || gen >= DEEP_BODIES && !row.gas() {
-                b = b.with_mantle();
-            }
-            bodies.push(match map {
-                Source::Now(map) => Arc::new(b.on(row, map, seed + i as i32)),
-                Source::Later(hash) => {
-                    assert!(row.bake.is_some(), "body '{}' has no bake, so no map", row.name);
-                    let b = Arc::new(b);
-                    lazy[i] = Some(Lazy { hash, seed, loaded: false, stub: b.clone() });
-                    b
-                }
-            });
+        for (i, (n, map)) in list.into_iter().enumerate() {
+            let (b, l) = make_body(rows, i, n, map, if rows[i].gas() { GAS_AT } else { MOON_AT } * i as f64, &bodies, &sky, seed, warp, gen);
+            bodies.push(b);
+            lazy[i] = l;
         }
         let sky = if real {
             sky.real(bodies[0].period, bodies[moon].period)
@@ -167,6 +103,9 @@ impl World {
         debug_assert_eq!(sky.moon_orbit.to_bits(), bodies[moon].orbit.to_bits());
         World {
             bodies: Arc::new(bodies),
+            rows: rows.to_vec(),
+            fragments: Vec::new(),
+            seed,
             sky,
             moon,
             time: 0.0,
@@ -193,6 +132,9 @@ impl World {
     pub fn fresh(&self) -> World {
         World {
             bodies: self.bodies.clone(),
+            rows: self.rows.clone(),
+            fragments: self.fragments.clone(),
+            seed: self.seed,
             sky: self.sky,
             moon: self.moon,
             time: 0.0,
@@ -236,6 +178,34 @@ impl World {
     pub fn body_mut(&mut self, i: usize) -> &mut Body {
         Arc::get_mut(&mut Arc::get_mut(&mut self.bodies).expect("the bodies are not shared yet")[i]).expect("the body is not shared yet")
     }
+    /// Adds fragment `f` as the last body (ADR 0357): its row `Row::fragment`, generated from the seed, a moon of the
+    /// body it came from posed as any moon, its grid on -x (`MOON_AT` times its index the other way: the rows' grids
+    /// run along +x, a gas body's ten times as far, so the two never meet). Every per-body list grows with it.
+    /// Err when the world is full (`bodies::MAX`) or `f` is not a fragment of a rocky body here (`Fragment::check`).
+    pub fn add_fragment(&mut self, f: crate::bodies::Fragment) -> Result<usize, String> {
+        f.check(&self.rows)?;
+        let i = self.bodies.len();
+        self.rows.push(Row::fragment(&self.rows, &f));
+        let n = crate::bodies::sizes(&self.rows, self.bodies[0].n, self.bodies[self.moon].n)[i];
+        let (b, _) = make_body(&self.rows, i, n, Source::Now(None), -MOON_AT * i as f64, &self.bodies, &self.sky, self.seed, self.bodies[0].warp, self.bodies[0].gen);
+        // one a player on it would stand outside of its own frame in is refused: its sphere of influence holds
+        // its radius half again (`reframe` would hand them to its parent)
+        let soi = self.soi_of(&b, i);
+        if b.radius * 1.5 > soi {
+            self.rows.pop();
+            return Err(format!("fragment '{}': {:.0} m across does not fit in its sphere of influence ({:.0} m): make it smaller or farther out", f.name, 2.0 * b.radius, soi));
+        }
+        Arc::make_mut(&mut self.bodies).push(b);
+        self.lazy.push(None);
+        if !self.gases.is_empty() {
+            self.gases.push(None);
+        }
+        if let Some(left) = self.ore_left.as_mut() {
+            left.extend(crate::ore::count(&self.bodies[i]).into_iter().map(|h| h.blocks as i64));
+        }
+        self.fragments.push(f);
+        Ok(i)
+    }
     /// Whether body `i`'s ground is in: every body but one loaded on approach that is not (step 6b).
     pub fn loaded(&self, i: usize) -> bool {
         self.lazy.get(i).and_then(Option::as_ref).is_none_or(|l| l.loaded)
@@ -253,7 +223,7 @@ impl World {
     /// build bakes another map than the hash's; the body then stays a stub.
     pub fn loader(&self, i: usize) -> Option<impl FnOnce() -> Result<Body, String> + Send + 'static> {
         let l = self.lazy.get(i).and_then(Option::as_ref).filter(|l| !l.loaded)?;
-        let (row, seed, n, hash) = (crate::bodies::of(self.bodies[i].gen)[i].clone(), l.seed, self.bodies[i].n, l.hash);
+        let (row, seed, n, hash) = (self.rows[i].clone(), l.seed, self.bodies[i].n, l.hash);
         let build = self.builder(i)?;
         Some(move || {
             let bake = row.bake.as_ref().expect("a lazy body has a bake");
@@ -267,7 +237,7 @@ impl World {
     /// `loader`'s second half: body `i` built on `map`.
     pub fn builder(&self, i: usize) -> Option<impl FnOnce(Arc<Map>) -> Body + Send + 'static> {
         let l = self.lazy.get(i).and_then(Option::as_ref).filter(|l| !l.loaded)?;
-        let (row, seed, stub) = (crate::bodies::of(self.bodies[i].gen)[i].clone(), l.seed + i as i32, l.stub.stub(l.seed + i as i32));
+        let (row, seed, stub) = (self.rows[i].clone(), l.seed + i as i32, l.stub.stub(l.seed + i as i32));
         Some(move |map| stub.on(&row, Some(map), seed))
     }
     /// Body `i`'s ground, built by its `loader`, goes in (or one another world of this process has, shared).
@@ -362,11 +332,14 @@ impl World {
     }
     /// A body's sphere of influence: within it, a position belongs to the body's frame.
     pub fn soi(&self, i: usize) -> f64 {
+        self.soi_of(&self.bodies[i], i)
+    }
+    /// `soi` of body `b` as body `i` (`add_fragment` asks it of one not in the list yet).
+    fn soi_of(&self, b: &Body, i: usize) -> f64 {
         // a moon of the home a quarter of its orbit; a moon of another body by Laplace's rule against its parent, at
         // most that (the giant's icy moon's 16 km, inside the giant's); one that circles the sun the home's, or by
         // Laplace's rule from its mass and orbit against the home's where that is larger (the giant's 7.5 Mm;
         // Mars's would be 0.65 of the home's)
-        let b = &self.bodies[i];
         if b.parent == 0 {
             return b.orbit * 0.25;
         }
@@ -570,6 +543,83 @@ impl World {
             }
         }
         best
+    }
+}
+
+/// Body `i` of `rows` (`World::of_sources`' every body, `add_fragment`'s new one): of `n` columns on `map`, its grid at
+/// `at`, its orbit, month and spin reckoned against `bodies`, those before it; with its `Lazy` when it comes later.
+#[allow(clippy::too_many_arguments)]
+fn make_body(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies: &[Arc<Body>], sky: &Sky, seed: i32, warp: f64, gen: u8) -> (Arc<Body>, Option<Lazy>) {
+    let row = &rows[i];
+    let moon = crate::bodies::moon(rows).expect("the home has a moon (bodies::parse)");
+    let real = gen >= REAL;
+    // every body's interior from its row, its pull scaled by the first's (0162-planet-interior)
+    let first = bodies.first().map(|b| &b.interior);
+    let r0 = bodies.first().map_or(Body::radius_of(n), |b| b.radius);
+    let big_g = crate::interior::constant(rows[0].makeup_at(gen), r0);
+    let kepler = |a: f64, mass: f64| crate::sky::period_in(std::f64::consts::TAU * (a.powi(3) / (big_g * mass)).sqrt(), crate::sky::REPEAT);
+    let repeat = if real { crate::sky::REPEAT } else { crate::sky::PERIOD };
+    let mut b = Body::new(at, n, seed + i as i32);
+    (b.name, b.air, b.ground, b.warp, b.gas, b.icy) = (row.name.clone(), row.air, row.ground, warp, row.gas(), row.makeup.kind == crate::bodies::Kind::Icy);
+    b.parent = row.parent.unwrap_or(INERTIAL);
+    let own = Interior::new(row.makeup_at(gen), b.radius, 0.0, first).mass;
+    // a moon `orbit` radii of its parent out (Luna 60, the Moon's), never nearer than orbit_min, once
+    // a month by Kepler's law against the home's first moon's, by the root of the home's mean density over
+    // its parent's (1 for the home's moons, to the bit; the giant's moon 2.1 times slower; `sky::period`);
+    // one that circles the sun once a year by Kepler's law against the home's distance
+    let month = match (row.parent, row.orbit) {
+        (Some(p), Some((k, min))) => {
+            // (orbits in parent radii; the home's moon's from its row, which may come later)
+            let q = |r: f64, (k, min): (f64, f64)| (r * k).max(min) / r;
+            let r = bodies[p].radius;
+            let mine = q(r, (k, min));
+            b.orbit = r * mine;
+            let luna = q(bodies[0].radius, rows[moon].orbit.expect("a moon has an orbit (bodies::parse)"));
+            let dens = |b: &Body| b.interior.mass / b.radius.powi(3);
+            b.period = if real {
+                // (real gravity: sidereal, the two masses about each other)
+                kepler(b.orbit, bodies[p].interior.mass + own)
+            } else {
+                crate::sky::period(if i == moon { crate::sky::MONTH } else { crate::sky::MONTH * (mine / luna).powf(1.5) * (dens(&bodies[0]) / dens(&bodies[p])).sqrt() })
+            };
+            Some(b.period)
+        }
+        _ => {
+            b.orbit = b.radius * row.sun.expect("a body that circles the sun has its distance (bodies::parse)");
+            b.period = if real {
+                kepler(b.orbit, sky.sun_mass + own)
+            } else if i == 0 {
+                crate::sky::YEAR
+            } else {
+                crate::sky::period(crate::sky::YEAR * (b.orbit / bodies[0].orbit).powf(1.5))
+            };
+            None
+        }
+    };
+    // (one that circles the sun and is not home turns only with a `day`: its pose does not, 0163's ring)
+    let spin = if row.parent.is_none() && !row.home { row.day.map_or(0.0, |d| 1.0 / (d * crate::sky::DAY)) } else { crate::interior::spin(month, if real { f64::INFINITY } else { crate::sky::YEAR }, if i == 0 { b.period } else { bodies[0].period }) };
+    // its pose turns too (F9 "mars does not rotate"); shortcut: the giant's bands take their own angle in the
+    // client (frame.rs `far_lights`), so its pose stays still until that angle is read from here
+    if row.parent.is_none() && !row.home && !row.gas() {
+        b.day = row.day.map_or(0.0, |d| crate::sky::period_in(d * crate::sky::DAY, repeat));
+    }
+    b.year = if i == 0 { b.period } else { bodies[0].period };
+    b.interior = Interior::new(row.makeup_at(gen), b.radius, spin, first);
+    // every body is of the world's generation (from 4 Luna's rock field asks it); the home's grid goes down
+    // through the mantle from 1, every body's with blocks from DEEP_BODIES (one too small for the deep crust
+    // gets none, as a small home)
+    b.gen = gen;
+    if row.home && gen >= 1 || gen >= DEEP_BODIES && !row.gas() {
+        b = b.with_mantle();
+    }
+    match map {
+        Source::Now(map) => (Arc::new(b.on(row, map, seed + i as i32)), None),
+        Source::Later(hash) => {
+            assert!(row.bake.is_some(), "body '{}' has no bake, so no map", row.name);
+            let b = Arc::new(b);
+            let l = Lazy { hash, seed, loaded: false, stub: b.clone() };
+            (b, Some(l))
+        }
     }
 }
 

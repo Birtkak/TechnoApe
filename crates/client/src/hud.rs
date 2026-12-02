@@ -962,7 +962,7 @@ pub fn gas_colour(kind: usize, k: f32) -> [u8; 4] {
 /// with the odds of its share by mole (Terra's: about 78 of 100 dots nitrogen, 21 oxygen, one argon), so the air
 /// reads as the mix it is; vacuum where the body has no air or less than the Armstrong limit (Luna, Mars, space).
 pub fn air_dot(world: &World, b: engine::world::Block) -> usize {
-    let air = world.gases.get(b.body as usize).copied().flatten().or_else(|| engine::bodies::BODIES.get(b.body as usize).and_then(|r| r.gases));
+    let air = world.gases.get(b.body as usize).copied().flatten().or_else(|| world.rows.get(b.body as usize).and_then(|r| r.gases));
     let Some(g) = air.filter(|g| g.pa >= engine::vitals::ARMSTRONG) else { return engine::gas::VACUUM };
     let h = (b.pos.x as u32).wrapping_mul(73_856_093) ^ (b.pos.y as u32).wrapping_mul(19_349_663) ^ (b.pos.z as u32).wrapping_mul(83_492_791) ^ (b.face as u32).wrapping_mul(2_654_435_761);
     let mut r = (h.wrapping_mul(2_246_822_519) >> 8) as f64 / (1u32 << 24) as f64;
