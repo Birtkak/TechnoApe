@@ -243,7 +243,7 @@ impl World {
     /// (its mass is its free state's), a moon of the parent at the distance it was cut from.
     pub(super) fn cut_body(&self, i: usize, f: &crate::bodies::Fragment, c: &crate::bodies::Cut) -> Body {
         let parent = self.bodies[f.from as usize].clone();
-        let mut b = Body::of_cell(parent.clone(), c.cell.clone(), c.t, c.far);
+        let mut b = Body::of_cell(parent.clone(), c.cell.clone(), c.t, c.far, c.scars as usize);
         let row = Row::fragment(&self.rows, f);
         (b.centre, b.name, b.air, b.ground, b.warp, b.gen) = (-MOON_AT * i as f64, row.name.clone(), false, parent.ground, parent.warp, parent.gen);
         b.parent = f.from as usize;
@@ -518,8 +518,8 @@ impl World {
         // the innermost sphere that holds it: a moon's comes after its parent's in the rows (a moon of the giant lies
         // in the giant's), and the frame it is in keeps it to its whole sphere, another takes it inside 0.97 of its
         // (a piece keeps whoever is within its sphere: a break's pieces overlap as spheres where they were cut, and the
-        // one ridden is not handed to its neighbour; ADR 0340 4b)
-        if f != INERTIAL && self.is_fragment(f) && inside(f, 1.0) {
+        // one ridden is not handed to its neighbour; ADR 0340 4b; a `/fragment` hands on to one inside it, as a moon)
+        if f != INERTIAL && self.kin(f).is_some() && inside(f, 1.0) {
             return None;
         }
         let g = (0..self.bodies.len()).rev().find(|&i| inside(i, if i == f { 1.0 } else { 0.97 })).unwrap_or(INERTIAL);

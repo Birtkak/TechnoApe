@@ -411,14 +411,36 @@ const DIG_LAG_SHARE: f32 = 0.05;
 pub const BREAK_TICKS: u64 = 60;
 
 /// A break planned on a worker, applied at tick `tick` (`Server::apply_break`): the struck body, its Q_R over Q_RD*,
-/// the remnant's share and the masses' total (for the chat), and the worker with the plan and its time, s.
+/// the remnant's share and the masses' total (for the chat), the strike's crater (dug instead where the worker fails;
+/// None after a load, its plan done), and the plan with its time, s: from the worker (`plan`), or done.
 pub struct Breaking {
     pub tick: u64,
     pub body: usize,
     pub ratio: f64,
     pub lr: f64,
     pub m_tot: f64,
-    pub worker: std::thread::JoinHandle<(engine::world::Shatter, f64)>,
+    pub crater: Option<Crater>,
+    pub worker: std::sync::mpsc::Receiver<(engine::world::Shatter, f64)>,
+    pub done: std::sync::OnceLock<(engine::world::Shatter, f64)>,
+}
+
+impl Breaking {
+    /// The plan and its time, waited for; None where the worker failed (it panicked: its sender is gone).
+    pub fn plan(&self) -> Option<&(engine::world::Shatter, f64)> {
+        if self.done.get().is_none() {
+            let _ = self.done.set(self.worker.recv().ok()?);
+        }
+        self.done.get()
+    }
+}
+
+/// A strike's crater as `meteor_scar` digs it: the block struck, the direction, the strike, its diameter and matter.
+pub struct Crater {
+    pub hit: Block,
+    pub dir: DVec3,
+    pub strike: engine::impact::Strike,
+    pub diameter: f64,
+    pub block: Option<u16>,
 }
 
 pub struct Server {

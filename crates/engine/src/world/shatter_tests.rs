@@ -81,6 +81,35 @@ fn the_cells_divide_the_cap_and_share_one_warp() {
     assert!(seen > 100 && outside > 100, "{seen} in pieces, {outside} out of the cap");
 }
 
+/// A break the world cannot take whole changes nothing (the review of 0a4f21d6: a piece refused after the cap was out
+/// left the server and its clients apart), and `fit` makes one fit: the pieces past the room leave as the lost mass,
+/// the mass and momentum kept, their names after the fragments made meanwhile.
+#[test]
+fn a_break_that_does_not_fit_changes_nothing_and_fits_when_fitted() {
+    let mut w = world();
+    let mut p = w.plan_break(0, DVec3::Y * w.bodies[0].radius, &strike(&w), DVec3::NEG_Y, 99, 4).unwrap();
+    assert!(p.pieces.len() > 2);
+    let (n0, m0) = (w.bodies.len(), w.mass(0));
+    let mut bad = p.clone();
+    bad.pieces.last_mut().unwrap().0.cut.as_mut().unwrap().far = 0.0;
+    assert!(w.shatter(&bad).is_err());
+    assert_eq!((w.bodies.len(), w.mass(0), w.bodies[0].removed().len()), (n0, m0, 0), "a refused break left a change");
+    // a fragment made meanwhile, of the first piece's name, and room for two pieces
+    w.add_fragment(crate::bodies::Fragment { name: p.pieces[0].0.name.clone(), from: 0, size: 8.0, orbit: (3.0, 0.0), cut: None }).unwrap();
+    let momentum = |s: &Shatter| s.pieces.iter().map(|(_, f)| (f.v + s.dv) * f.m).sum::<DVec3>() + s.lost.1 * s.lost.0;
+    let (mass, mom) = (p.pieces.iter().map(|x| x.1.m).sum::<f64>() + p.lost.0, momentum(&p));
+    w.fit(&mut p, 2);
+    assert_eq!(p.pieces.len(), 2);
+    assert!((p.pieces.iter().map(|x| x.1.m).sum::<f64>() + p.lost.0 - mass).abs() < 1e-9 * mass);
+    assert!((momentum(&p) - mom).length() < 1e-9 * mom.length());
+    w.shatter(&p).unwrap();
+    let mut names: Vec<String> = w.rows.iter().map(|r| r.name.clone()).collect();
+    let n = names.len();
+    names.sort();
+    names.dedup();
+    assert_eq!(names.len(), n, "two bodies of one name");
+}
+
 #[test]
 fn a_client_applying_the_break_ends_as_the_server() {
     let mut server = world();

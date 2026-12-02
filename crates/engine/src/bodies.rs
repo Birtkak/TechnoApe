@@ -316,6 +316,8 @@ pub struct Cut {
     pub born: f64,
     /// Its reach from its middle, m: its body's radius (`Body::of_cell`), made with the plan.
     pub far: f64,
+    /// How many scars its parent had at the break: its ground has those and no later one (`Body::of_cell`).
+    pub scars: u32,
 }
 
 impl Fragment {

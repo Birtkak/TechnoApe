@@ -185,9 +185,14 @@ impl Server {
     /// lowered ground; its water boiled is counted, the sea's rule fills the bowl again.
     pub(super) fn meteor_scar(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, diameter: f64, block: Option<u16>) {
         // a strike past the body's binding energy breaks it (ADR 0340 4b)
-        if self.meteor_break(hit, dir, s) {
+        if self.meteor_break(hit, dir, s, diameter, block) {
             return;
         }
+        self.meteor_crater(hit, dir, s, diameter, block);
+    }
+
+    /// `meteor_scar`'s crater, the strike not breaking the body (or its break's worker failed).
+    fn meteor_crater(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, diameter: f64, block: Option<u16>) {
         let t0 = Instant::now();
         let body = hit.body as usize;
         let mid = self.world.block_centre(hit);
@@ -282,7 +287,7 @@ impl Server {
     /// `BREAK_TICKS` after (ADR 0340 4b, 0362): the strike's flash and event now, the break planned on a worker from
     /// the body's numbers at that tick, and applied there by `apply_break`. False where it does not break it, or while
     /// another break is on its way (shortcut: one at a time; a strike meanwhile digs its crater).
-    fn meteor_break(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike) -> bool {
+    fn meteor_break(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, diameter: f64, block: Option<u16>) -> bool {
         if self.breaking.is_some() {
             return false;
         }
@@ -293,15 +298,23 @@ impl Server {
         let Some(job) = self.world.break_job(body, site, s, dir, self.break_seed(), engine::world::PER_BREAK, at) else { return false };
         let m_imp = engine::impact::impactor_kg(s);
         let d = engine::impact::disruption(self.world.mass(body), self.world.bodies[body].radius, m_imp, s.speed, self.world.big_g());
-        let worker = std::thread::Builder::new()
-            .name("break".into())
-            .spawn(move || {
-                let t0 = Instant::now();
-                let plan = job.plan();
-                (plan, t0.elapsed().as_secs_f64())
-            })
-            .expect("a thread for the break");
-        self.breaking = Some(Breaking { tick, body, ratio: d.q_r / d.q_rd, lr: d.lr, m_tot: self.world.mass(body) + m_imp, worker });
+        // (its own pool of half the cores: the global one's mesh jobs and the frame thread are not queued behind it)
+        let (tx, worker) = channel();
+        let spawned = std::thread::Builder::new().name("break".into()).spawn(move || {
+            let t0 = Instant::now();
+            let threads = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(1));
+            let plan = match rayon::ThreadPoolBuilder::new().num_threads(threads).build() {
+                Ok(pool) => pool.install(|| job.plan()),
+                Err(_) => job.plan(),
+            };
+            let _ = tx.send((plan, t0.elapsed().as_secs_f64()));
+        });
+        if let Err(e) = spawned {
+            self.say(format!("the strike would break {}, but no thread was had for it ({e}): a crater instead", self.world.rows[body].name));
+            return false;
+        }
+        let crater = Some(Crater { hit, dir, strike: *s, diameter, block });
+        self.breaking = Some(Breaking { tick, body, ratio: d.q_r / d.q_rd, lr: d.lr, m_tot: self.world.mass(body) + m_imp, crater, worker, done: Default::default() });
         self.events.push(Event::Impact { at: hit, radius: self.world.bodies[body].radius as f32, joules: engine::impact::energy(s) as f32 });
         true
     }
@@ -315,21 +328,33 @@ impl Server {
     pub(super) fn apply_break(&mut self) {
         let Some(b) = self.breaking.take() else { return };
         let t0 = Instant::now();
-        let late = !b.worker.is_finished();
-        let (plan, worker_s) = b.worker.join().expect("the break's worker");
+        let Some((mut plan, worker_s)) = b.plan().cloned() else {
+            // (a worker that panicked: the strike digs its crater, the server goes on)
+            self.say(format!("the break of {} failed on its worker: a crater instead", self.world.rows[b.body].name));
+            if let Some(c) = b.crater {
+                self.meteor_crater(c.hit, c.dir, &c.strike, c.diameter, c.block);
+            }
+            return;
+        };
         let waited = t0.elapsed().as_secs_f64();
+        let late = waited > 0.001;
         let t1 = Instant::now();
+        // the world as it is now: room for the pieces and their names (a `/fragment` meanwhile)
+        self.world.fit_break(&mut plan);
         let first = self.world.bodies.len();
         let riders: Vec<(usize, usize)> = self.clients.iter().enumerate().filter(|(_, c)| self.world.frame_at(c.phys.pos) == b.body).filter_map(|(i, c)| self.world.piece_at(&plan, first, c.phys.pos).map(|k| (i, k))).collect();
+        if let Err(e) = self.world.shatter(&plan) {
+            // (nothing changed: `shatter` takes all of it or none; said rather than a server down, the crater dug)
+            self.say(format!("the break failed: {e}; a crater instead"));
+            if let Some(c) = b.crater {
+                self.meteor_crater(c.hit, c.dir, &c.strike, c.diameter, c.block);
+            }
+            return;
+        }
         // the animals in the cap fly off with it (shortcut: taken out, not carried on the pieces)
         if b.body == 0 {
             let centre = self.world.bodies[0].centre;
             self.herds.remove_where(|a| plan.cap.inside(a.p.pos - centre));
-        }
-        if let Err(e) = self.world.shatter(&plan) {
-            // (a piece the world has no room for since the strike: said rather than a server down)
-            self.say(format!("the break failed: {e}"));
-            return;
         }
         for (i, k) in riders {
             let c = &mut self.clients[i];
@@ -801,6 +826,9 @@ impl Server {
                     },
                     _ => return "usage:\n  /time\n  /time set <sunrise|day|noon|sunset|night|midnight|hh:mm|seconds>\n  /time set <spring|summer|autumn|winter>\n  /time add <seconds>".into(),
                 };
+                if to.is_some() && self.breaking.is_some() {
+                    return "the clock waits for the break coming (3 s)".into();
+                }
                 let t = to.map_or(now, |t| self.set_clock(t));
                 let (day, h) = sky::clock(t);
                 let what = if to.is_some() { "time set to" } else { "it is" };

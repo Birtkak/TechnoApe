@@ -1468,3 +1468,18 @@ fn free_states_told_replace_every_free_state() {
     assert!(w.free[3].is_none());
     assert_eq!(w.free_states(), told);
 }
+
+/// One in an old `/fragment`'s frame inside a smaller fragment's sphere is handed to that one (the review of
+/// 0a4f21d6: the hold that keeps a break's rider on its piece kept them on the outer fragment).
+#[test]
+fn one_inside_a_fragments_moon_is_handed_to_it() {
+    let mut w = big_world();
+    let a = w.add_fragment(crate::bodies::Fragment { name: "A fragment 1".into(), from: 0, size: 2.0, orbit: (6.0, 0.0), cut: None }).unwrap();
+    let b = w.add_fragment(crate::bodies::Fragment { name: "A fragment 1 fragment 1".into(), from: a as u16, size: 64.0, orbit: (3.0, 0.0), cut: None }).unwrap();
+    let pb = w.pose(b, w.time);
+    let x = pb.to_inertial(w.bodies[b].centre, w.bodies[b].centre + DVec3::Y * (w.bodies[b].radius + 2.0));
+    let (mut pos, mut vel) = (w.from_inertial(a, x), DVec3::ZERO);
+    assert_eq!(w.frame_at(pos), a);
+    assert!((x - pb.centre).length() < 0.97 * w.soi(b) && (x - w.pose(a, w.time).centre).length() < w.soi(a), "in both spheres");
+    assert!(w.reframe(&mut pos, &mut vel).is_some() && w.frame_at(pos) == b, "kept in the outer fragment's frame");
+}

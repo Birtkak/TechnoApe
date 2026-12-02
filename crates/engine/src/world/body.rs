@@ -1,6 +1,20 @@
 //! Body: construction, the baked map's lookups, ground, plants' feet, caves and ores.
 use super::*;
 
+thread_local! {
+    /// How many of a body's scars its ground has on this thread (`with_scars`): all but while a piece reads its parent.
+    static SCARS_SEEN: std::cell::Cell<usize> = const { std::cell::Cell::new(usize::MAX) };
+}
+
+/// `f` with only the first `n` scars of every body on its ground: a piece reads its parent as it was at its break
+/// (`Cut::scars`), so a crater dug by the hole later does not move a piece's ground, and a reload builds the same.
+pub(super) fn with_scars<R>(n: usize, f: impl FnOnce() -> R) -> R {
+    let old = SCARS_SEEN.replace(n);
+    let r = f();
+    SCARS_SEEN.set(old);
+    r
+}
+
 impl Body {
     /// The radius of a body of `n` columns per face edge, m: 6 n^2 columns cover 4 pi R^2.
     pub fn radius_of(n: i32) -> f64 {
@@ -482,6 +496,7 @@ impl Body {
     fn scars_offset(&self, d: DVec3, dry_only: bool) -> f64 {
         let s = self.scars.read().unwrap_or_else(|e| e.into_inner());
         s.iter()
+            .take(SCARS_SEEN.get())
             .filter(|c| (c.1 || !dry_only) && d.dot(c.0.dir) > (3.0 * c.0.radius.max(1.0) / self.radius).min(std::f64::consts::PI).cos())
             .map(|c| c.0.offset(self.radius * d.dot(c.0.dir).clamp(-1.0, 1.0).acos()))
             .sum()

@@ -2,6 +2,7 @@
 //! parent's own ground inside one cell, moved rigidly. Both read one predicate (`Cell::inside`), so their faces meet
 //! exactly.
 use super::*;
+use super::body::with_scars;
 use glam::DAffine3;
 
 /// A half-space of a cell: the points q (from the body's centre, in its frame) with n.q <= d, n a unit normal.
@@ -124,6 +125,8 @@ pub(super) struct Piece {
     pub cell: Cell,
     pub t: DAffine3,
     pub inv: DAffine3,
+    /// The parent's scars it was cut with (`Cut::scars`): one dug later is not on its ground (`with_scars`).
+    pub scars: usize,
 }
 
 /// What a fragment's cells read of its parent, by parent column (face, i, j): its height, ground, rock and plants
@@ -217,34 +220,35 @@ impl Body {
     /// face can lie far under its outer radius. Only on the noise land (a body with no map).
     // shortcut: a fragment's ground under an eighth of its radius is not stored (a slab thinner than that has its
     // middle undrawn); upgrade with the deep grid of `with_mantle` if thin pieces show it
-    pub fn with_cell(mut self, parent: Arc<Body>, cell: Cell, t: DAffine3) -> Self {
+    pub fn with_cell(mut self, parent: Arc<Body>, cell: Cell, t: DAffine3, scars: usize) -> Self {
         assert!(self.baked.is_none() && self.land.is_none(), "a fragment's land is its parent's");
         self.r0 = self.radius / 8.0;
         self.layers = (((self.radius + AMP + BUILD_HEADROOM) / self.r0).ln() / self.lnq).ceil() as i32;
-        self.piece = Some(Box::new(Piece { parent, cell, inv: t.inverse(), t }));
+        self.piece = Some(Box::new(Piece { parent, cell, inv: t.inverse(), t, scars }));
         self
     }
     /// The reach of the piece of `parent` in `cell` carried by `t`: the farthest of its ground over 1024 directions
     /// and 8 m (a break's pieces' on its worker, sent with the cut; a ridge between the directions is under the
     /// grid's headroom over the reach, `AMP` and more).
-    pub fn piece_reach(parent: &Arc<Body>, cell: &Cell, t: DAffine3) -> f64 {
-        let probe = Piece { parent: parent.clone(), cell: cell.clone(), inv: t.inverse(), t };
+    pub fn piece_reach(parent: &Arc<Body>, cell: &Cell, t: DAffine3, scars: usize) -> f64 {
+        let probe = Piece { parent: parent.clone(), cell: cell.clone(), inv: t.inverse(), t, scars };
         lattice(1024).map(|d| Body::piece_height(&probe, d)).fold(0.0, f64::max) + 8.0
     }
     /// `with_cell` on a body just big enough for the piece (`piece_reach`), its noise from the cell's seed.
     pub fn from_cell(parent: Arc<Body>, cell: Cell, t: DAffine3) -> Body {
-        let far = Body::piece_reach(&parent, &cell, t);
-        Body::of_cell(parent, cell, t, far)
+        let n = parent.scars().len();
+        let far = Body::piece_reach(&parent, &cell, t, n);
+        Body::of_cell(parent, cell, t, far, n)
     }
     /// `with_cell` on a body of radius `far` (its reach, the sphere it collides as). Its columns per face edge are a
     /// power of two of chunks, the nearest to its size, so its chunks have coarser levels over them as any body's and
     /// a far piece is a few chunks, not thousands (ADR 0362); its layers are 1 m at `far`, so its blocks are 0.7 to
     /// 1.4 m across there.
-    pub fn of_cell(parent: Arc<Body>, cell: Cell, t: DAffine3, far: f64) -> Body {
+    pub fn of_cell(parent: Arc<Body>, cell: Cell, t: DAffine3, far: f64, scars: usize) -> Body {
         let k = (far / Body::radius_of(CS)).max(1.0).log2().round() as u32;
         let mut b = Body::new(DVec3::ZERO, CS << k, cell.noise_seed as i32);
         (b.radius, b.lnq) = (far, (1.0 + BLOCK / far).ln());
-        b.with_cell(parent, cell, t)
+        b.with_cell(parent, cell, t, scars)
     }
     /// Whether chunk k of a fragment lies wholly outside its cell, so holds none of its land (false for any other body).
     pub fn piece_misses(&self, k: crate::world::Key) -> bool {
@@ -261,6 +265,9 @@ impl Body {
     // shortcut: stepped down from the cell's or the parent's top by the gap to the parent's ground, then found by false
     // position, so a ridge narrower than a step is stepped over; upgrade if a fragment's skyline loses its peaks
     pub(super) fn piece_height(pc: &Piece, d: DVec3) -> f64 {
+        with_scars(pc.scars, || Body::piece_height_seen(pc, d))
+    }
+    fn piece_height_seen(pc: &Piece, d: DVec3) -> f64 {
         let p = &pc.parent;
         let (o, e) = (pc.inv.translation, pc.inv.transform_vector3(d));
         let (lo, hi) = pc.cell.span(o, e);
@@ -321,6 +328,9 @@ impl Body {
     /// A fragment's ground over its direction d, its top at radius `h`: its parent's ground at that point before
     /// the break where the top is the parent's old surface, else the face's rock at that depth.
     pub(super) fn piece_ground(&self, pc: &Piece, d: DVec3, h: f64) -> [u16; 3] {
+        with_scars(pc.scars, || self.piece_ground_seen(pc, d, h))
+    }
+    fn piece_ground_seen(&self, pc: &Piece, d: DVec3, h: f64) -> [u16; 3] {
         let q = pc.inv.transform_point3(d * h);
         let p = &pc.parent;
         let e = q.try_normalize().unwrap_or(DVec3::Y);
@@ -340,7 +350,7 @@ impl Body {
         if !pc.cell.inside(q) {
             return AIR;
         }
-        pc.parent.uncut_block(q, memo)
+        with_scars(pc.scars, || pc.parent.uncut_block(q, memo))
     }
     /// What it generated at point q (from its centre) before any cell was taken out of it: `generated_under`'s rule
     /// on the land before the break.

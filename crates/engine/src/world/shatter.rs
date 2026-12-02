@@ -69,6 +69,7 @@ pub struct BreakJob {
     made: usize,
     home_r: f64,
     lr: f64,
+    scars: usize,
 }
 
 /// A small deterministic stream of numbers in [0, 1).
@@ -123,6 +124,7 @@ impl World {
             made: self.fragments.iter().filter(|f| f.from as usize == body).count(),
             home_r: self.bodies[0].radius,
             lr: d.lr,
+            scars: b.scars().len(),
         })
     }
 }
@@ -215,7 +217,7 @@ impl BreakJob {
         let lr_mid = -axis * (vol(depth) * z_cap / (4.0 / 3.0 * PI * r.powi(3) - vol(depth)));
         let name = &self.name;
         // each piece's reach from its middle, which sizes its body (`Body::of_cell`): the slow part, on every core
-        let fars: Vec<Option<f64>> = cells.par_iter().enumerate().map(|(k, c)| c.as_ref().map(|c| Body::piece_reach(&parent, c, DAffine3::from_translation(-centroid[k])))).collect();
+        let fars: Vec<Option<f64>> = cells.par_iter().enumerate().map(|(k, c)| c.as_ref().map(|c| Body::piece_reach(&parent, c, DAffine3::from_translation(-centroid[k]), self.scars))).collect();
         let (mut pieces, mut momentum, mut resolved) = (Vec::new(), DVec3::ZERO, 0.0);
         for (k, (cell, far)) in cells.into_iter().zip(fars).enumerate() {
             let speed = v_esc * (SPEED_MIN - SPEED_TAIL * (1.0 - rng.next()).ln());
@@ -229,7 +231,7 @@ impl BreakJob {
                 from: body as u16,
                 size: (self.home_r / r_eq).clamp(1.0, 1e4),
                 orbit: ((c.length() / r).max(1e-3), 0.0),
-                cut: Some(Cut { cell, t: DAffine3::from_translation(-c), born: t, far: far.unwrap_or(R_MIN) }),
+                cut: Some(Cut { cell, t: DAffine3::from_translation(-c), born: t, far: far.unwrap_or(R_MIN), scars: self.scars as u32 }),
             };
             momentum += vel * m;
             resolved += m;
@@ -248,11 +250,37 @@ impl BreakJob {
 }
 
 impl World {
+    /// Break `s`, planned at its strike, made to fit the world as it is when it lands (the server's, before `shatter`):
+    /// the pieces past the room now leave with the lost mass (their mass and momentum kept), and the pieces are named
+    /// after the fragments of its body made meanwhile (a `/fragment`), so no two bodies share a name.
+    pub fn fit_break(&self, s: &mut Shatter) {
+        self.fit(s, crate::bodies::MAX.saturating_sub(self.rows.len()));
+    }
+    pub(super) fn fit(&self, s: &mut Shatter, room: usize) {
+        for (_, st) in s.pieces.drain(room.min(s.pieces.len())..) {
+            let (m0, v0) = s.lost;
+            let m = m0 + st.m;
+            s.lost = (m, (v0 * m0 + (st.v + s.dv) * st.m) / m);
+        }
+        let b = s.body as usize;
+        let made = self.fragments.iter().filter(|f| f.from as usize == b).count();
+        for (k, (f, _)) in s.pieces.iter_mut().enumerate() {
+            f.name = format!("{} fragment {}", self.rows[b].name, made + k + 1);
+        }
+    }
 
     /// Applies break `s` (`plan_break`'s, here or from the server): the cap out of the body, its mass and recoil, its
     /// pieces added as fragments in order (built on every core) with their free states. The bodies added.
     pub fn shatter(&mut self, s: &Shatter) -> Result<std::ops::Range<usize>, String> {
         let b = s.body as usize;
+        // all of it or nothing: a piece refused after the cap was out would leave the server and its clients apart
+        if b >= self.bodies.len() || self.rows.len() + s.pieces.len() > crate::bodies::MAX {
+            return Err(format!("a break of {} pieces on body {b}: no room in a world of {} bodies", s.pieces.len(), self.rows.len()));
+        }
+        for (f, _) in &s.pieces {
+            f.check(&self.rows)?;
+            f.cut.as_ref().ok_or_else(|| format!("fragment '{}' of a break has no cut", f.name))?;
+        }
         self.free_to(s.t);
         if self.free[b].is_none() {
             let parent = self.bodies[b].parent;
@@ -262,7 +290,8 @@ impl World {
         self.set_mass(b, s.mass);
         self.jolt(b, DVec3::ZERO, s.dv);
         let first = self.bodies.len();
-        let built: Vec<Body> = s.pieces.par_iter().enumerate().map(|(k, (f, _))| self.cut_body(first + k, f, f.cut.as_ref().expect("a break's piece has its cut"))).collect();
+        // (one after the other: a body over its cut is quick, and the frame thread waits on no busy pool; the review)
+        let built: Vec<Body> = s.pieces.iter().enumerate().map(|(k, (f, _))| self.cut_body(first + k, f, f.cut.as_ref().expect("a break's piece has its cut"))).collect();
         for ((f, st), body) in s.pieces.iter().zip(built) {
             let i = self.push_fragment(f.clone(), Some(body))?;
             self.free[i] = Some(*st);

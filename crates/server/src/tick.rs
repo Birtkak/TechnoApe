@@ -31,7 +31,10 @@ impl Server {
             }
         }
         // the sky's clock: the world's age, which a save carries on (ADR 0022)
-        self.tick0 = self.tick0.wrapping_add(self.warp - 1);
+        // (not while a break comes: it lands at the world time it was planned for, ADR 0362)
+        if self.breaking.is_none() {
+            self.tick0 = self.tick0.wrapping_add(self.warp - 1);
+        }
         self.world.time = self.tick0.wrapping_add(self.tick) as f64 / TICK_HZ;
         // the fragments move by live gravity on the server's clock (ADR 0358), and everyone is told where once a second
         self.world.free_to(self.world.time);

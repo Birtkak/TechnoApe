@@ -521,9 +521,7 @@ fn a_break_is_the_same_whenever_its_worker_finishes() {
         s.meteor_contact(hit, hit, m, None, None, &mut Vec::new());
         let at = s.breaking.as_ref().unwrap().tick;
         if wait_first {
-            while !s.breaking.as_ref().unwrap().worker.is_finished() {
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
+            assert!(s.breaking.as_ref().unwrap().plan().is_some());
         }
         // (the other run's first tick after the strike may find the worker busy: it does not wait before `at`)
         while s.tick <= at + 5 {
@@ -534,6 +532,96 @@ fn a_break_is_the_same_whenever_its_worker_finishes() {
     let (a, b) = (run(true), run(false));
     assert!(a.0.len() > 1);
     assert_eq!(a, b);
+}
+
+/// The destroyer struck at the spawn of a fresh server: the server, its break on the way.
+fn struck() -> Server {
+    let mut s = Server::new(768, 32, 1, channel().1);
+    s.tick();
+    let (hit, m) = destroyer_at_spawn(&s);
+    s.meteor_contact(hit, hit, m, None, None, &mut Vec::new());
+    assert!(s.breaking.is_some());
+    s
+}
+
+/// A break under a warp or a clock set lands at the world time it was planned for (the review of 0a4f21d6: the warp
+/// moved the clock past it, so the body broke as it stood seconds before).
+#[test]
+fn a_break_under_a_warp_lands_at_its_time() {
+    let (tx, rx) = channel();
+    let mut s = Server::new(768, 32, 1, rx);
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    c.send(ToServer::Hello { name: "a".into() });
+    s.tick();
+    let (hit, m) = destroyer_at_spawn(&s);
+    s.meteor_contact(hit, hit, m, None, None, &mut Vec::new());
+    s.warp = 10;
+    c.send(ToServer::Chat("/time add 600".into()));
+    let t0 = s.world.time;
+    while s.breaking.is_some() {
+        s.tick();
+    }
+    let born = s.world.fragments.last().and_then(|f| f.cut.as_ref()).expect("it broke").born;
+    assert_eq!(born, s.world.time, "planned for {born}, broke at {}", s.world.time);
+    assert!(s.world.time < t0 + 600.0, "the clock set while the break came");
+}
+
+/// A fragment made while a break comes does not share a piece's name (the review of 0a4f21d6: the names were counted
+/// at the strike).
+#[test]
+fn a_fragment_made_while_a_break_comes_does_not_share_its_name() {
+    let mut s = struck();
+    s.world.add_fragment(engine::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0), cut: None }).unwrap();
+    while s.breaking.is_some() {
+        s.tick();
+    }
+    let mut names: Vec<String> = s.world.rows.iter().map(|r| r.name.clone()).collect();
+    let n = names.len();
+    names.sort();
+    names.dedup();
+    assert_eq!(names.len(), n, "two bodies of one name");
+}
+
+/// A save while a break comes keeps it, and the world loaded breaks on the same tick as the one saved (the review of
+/// 0a4f21d6: the strike was lost).
+#[test]
+fn a_save_while_a_break_comes_keeps_it() {
+    let mut s = struck();
+    for _ in 0..5 {
+        s.tick();
+    }
+    let mut back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    while back.breaking.is_some() {
+        back.tick();
+    }
+    while s.breaking.is_some() {
+        s.tick();
+    }
+    assert!(!s.world.fragments.is_empty());
+    assert_eq!(back.world.fragments, s.world.fragments);
+    assert_eq!(back.world.time, s.world.time, "it broke on the same tick");
+}
+
+/// A break whose worker fails digs the strike's crater, and the server goes on (the review of 0a4f21d6).
+#[test]
+fn a_break_whose_worker_fails_digs_a_crater() {
+    let mut s = Server::new(768, 32, 1, channel().1);
+    s.tick();
+    let scars = s.world.bodies[0].scars().len();
+    let (hit, m) = destroyer_at_spawn(&s);
+    let (tx, worker) = channel::<(engine::world::Shatter, f64)>();
+    let _ = std::thread::spawn(move || {
+        let _tx = tx;
+        panic!("a worker that fails")
+    })
+    .join();
+    let crater = Some(Crater { hit, dir: m.v.normalize(), strike: engine::impact::Strike { size: 2.0, speed: 1000.0, angle: 90.0 }, diameter: 12.0, block: None });
+    s.breaking = Some(Breaking { tick: s.tick, body: 0, ratio: 1.0, lr: 0.5, m_tot: 1.0, crater, worker, done: Default::default() });
+    s.tick();
+    assert!(s.breaking.is_none());
+    assert_eq!(s.world.bodies[0].scars().len(), scars + 1, "its crater dug");
 }
 
 /// The animals in a break's cap go with it (ADR 0362): left, they fell through the hole and their sweeps grew each

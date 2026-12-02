@@ -101,6 +101,25 @@ fn wedge(b: &Body) -> (Cell, DAffine3, DVec3) {
     (cell, DAffine3::from_rotation_translation(rot, -(rot * mid)), mid)
 }
 
+/// A scar on the parent after its break leaves its pieces' ground as it was (the review of 0a4f21d6: a piece read
+/// every scar of its parent's, so a crater dug beside the hole later moved a piece's ground on a reload).
+#[test]
+fn a_later_scar_on_the_parent_leaves_its_pieces_ground() {
+    let w = World::new(1536, 512, 7);
+    let parent = w.bodies[0].clone();
+    let (cell, t, mid) = wedge(&parent);
+    let frag = Body::from_cell(parent.clone(), cell.clone(), t);
+    let ds = dirs();
+    let before: Vec<f64> = ds.iter().map(|&d| frag.height_uncut(d)).collect();
+    let up = mid.normalize();
+    let top = parent.height_uncut(up);
+    parent.add_scar(crate::impact::scar(up, 120.0));
+    assert!(parent.height_uncut(up) < top - 1.0, "the scar dug the parent");
+    let again = Body::of_cell(parent.clone(), cell, t, frag.radius, 0);
+    let moved = ds.iter().zip(&before).filter(|(d, h)| (again.height_uncut(**d) - **h).abs() > 1e-9).count();
+    assert_eq!(moved, 0, "of {} directions the scar moved the piece's ground", ds.len());
+}
+
 #[test]
 fn parent_and_fragment_share_the_cell_point_for_point() {
     let w = World::new(1536, 512, 7);
