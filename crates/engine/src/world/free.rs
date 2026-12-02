@@ -239,7 +239,24 @@ impl World {
             }
         }
         // (in the chunk: what their speed apart could close of it too)
-        let near = |b: usize, k: usize| k != b && !under(&dom, k, b) && (r[k] - r[b]).length() < RAILS_HILL * hill[b] + (u[k] - u[b]).length() * h.abs();
+        // (the distance first: `under` walks the dominant bodies, and most pairs are far apart)
+        let near = |b: usize, k: usize| k != b && (r[k] - r[b]).length() < RAILS_HILL * hill[b] + (u[k] - u[b]).length() * h.abs() && !under(&dom, k, b);
+        // the bodies `near` could take for body b, by a sweep along x (every body under `ALL_PAIRS`, the reference): no
+        // farther off than its Hill term and what the two close at, at most each one's speed off one velocity
+        let c = u.first().copied().unwrap_or_default();
+        let w: Vec<f64> = u.iter().map(|v| (*v - c).length()).collect();
+        let wmax = w.iter().copied().fold(0.0, f64::max);
+        let mut by_x: Vec<usize> = (0..nb).collect();
+        by_x.sort_by(|&a, &b| r[a].x.total_cmp(&r[b].x));
+        let xs: Vec<f64> = by_x.iter().map(|&k| r[k].x).collect();
+        let window = |b: usize| -> std::ops::Range<usize> {
+            if all_pairs() {
+                return 0..nb;
+            }
+            // (a hair wider than the bound: rounding never leaves out a pair `near` takes)
+            let reach = (RAILS_HILL * hill[b] + (wmax + w[b]) * h.abs()) * (1.0 + 1e-9) + 1e-6;
+            xs.partition_point(|&x| x < r[b].x - reach)..xs.partition_point(|&x| x <= r[b].x + reach)
+        };
         let mut grazed = Vec::new();
         for b in 0..nb {
             let Some(mut s) = self.free[b] else { continue };
@@ -248,7 +265,7 @@ impl World {
                 (s.around, s.p, s.v) = (dom[b], x - xd, v - vd);
             }
             let grazes = self.grazes(b, &s);
-            s.live = grazes || (0..nb).any(|k| near(b, k));
+            s.live = grazes || by_x[window(b)].iter().any(|&k| near(b, k));
             if grazes {
                 grazed.push(dom[b] as usize);
             }
@@ -261,7 +278,7 @@ impl World {
         }
         for j in 0..nb {
             if self.free[j].is_some_and(|s| s.live) {
-                for k in (0..nb).filter(|&k| near(j, k)) {
+                for &k in by_x[window(j)].iter().filter(|&&k| near(j, k)) {
                     if let Some(s) = self.free[k].as_mut() {
                         s.live = true;
                     }
@@ -449,6 +466,19 @@ impl World {
             self.free[i] = Some(s);
         }
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// `modes` asks every pair, not its sweep's: the reference its tests hold it to.
+    pub(super) static ALL_PAIRS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+fn all_pairs() -> bool {
+    #[cfg(test)]
+    if ALL_PAIRS.with(|a| a.get()) {
+        return true;
+    }
+    false
 }
 
 /// The pull towards `d` at unit G and mass, 1/m2 along it.

@@ -1687,7 +1687,9 @@ fn crowd(n_total: usize) -> World {
 #[test]
 #[ignore = "measures: step_free per tick at 23, 256 and 1024 bodies"]
 fn step_free_cost_at_many_bodies() {
-    for (n, ticks) in [(23, 400), (256, 40), (1024, 4)] {
+    for (n, ticks, all) in [(23, 400, false), (256, 40, true), (256, 40, false), (1024, 4, true), (1024, 4, false)] {
+        super::free::ALL_PAIRS.with(|a| a.set(all));
+        println!("{}", if all { "every pair (the reference):" } else { "the sweep:" });
         let mut w = crowd(n);
         tick_free(&mut w);
         let t = std::time::Instant::now();
@@ -1724,6 +1726,24 @@ fn step_free_cost_after_a_break() {
         let live = w.free.iter().flatten().filter(|s| s.live).count();
         println!("after a break, {} pieces ({live} live), {from}-{to} s: {:.3} ms a tick", added.len(), t.elapsed().as_secs_f64() * 1e3 / n);
     }
+}
+
+/// `modes`' sweep finds what every pair does: 256 bodies stepped 40 ticks each way end in the same free states, bit
+/// for bit.
+#[test]
+fn the_modes_sweep_matches_every_pair() {
+    let run = |all: bool| {
+        super::free::ALL_PAIRS.with(|a| a.set(all));
+        let mut w = crowd(256);
+        for _ in 0..40 {
+            tick_free(&mut w);
+        }
+        super::free::ALL_PAIRS.with(|a| a.set(false));
+        w.free_states()
+    };
+    let (every, sweep) = (run(true), run(false));
+    assert!(sweep.iter().filter(|s| s.1.live).count() > 100, "a crowd of live bodies");
+    assert_eq!(every, sweep);
 }
 
 /// A client's frame under the fastest sleep warp (0.1 s at 10,000 times: 1000 s of world time; the bug hunt's W4) with
