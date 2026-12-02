@@ -355,20 +355,32 @@ impl World {
                         continue;
                     }
                     let before = [(x[i], u[i]), (x[k], u[k])];
+                    // what a body touches with along inertial unit n: a piece of a break its own shape (`Body::extent`),
+                    // any other its sphere
+                    let ext = |p: usize, n: DVec3| -> f64 {
+                        let b = &self.bodies[live[p]];
+                        if b.piece.is_none() { rl[p] } else { b.extent(self.pose(live[p], now).rot.inverse() * n) }
+                    };
                     // a body whose centre is in another's hole meets that hole's floor, not its sphere
                     let floor = |p: usize, o: usize| -> Option<(DVec3, f64)> {
                         let rot = rots[p]?;
                         holes[p].iter().find_map(|&(d, s0)| {
                             let axis = rot * d;
                             let h = axis.dot(x[o] - x[p]) - s0;
-                            (h >= 0.0).then_some((axis, rl[o] - h))
+                            (h >= 0.0).then(|| (axis, ext(o, -axis) - h))
                         })
                     };
-                    moved |= match (floor(i, k), floor(k, i)) {
-                        (Some((n, over)), _) => over > 0.0 && contact_along(&mut x, &mut u, &ml, &rl, &spin, i, k, n, over),
-                        (_, Some((n, over))) => over > 0.0 && contact_along(&mut x, &mut u, &ml, &rl, &spin, i, k, -n, over),
-                        _ => contact(&mut x, &mut u, &ml, &rl, &spin, i, k),
+                    let (fi, fk) = (floor(i, k), floor(k, i));
+                    let (n, over) = match (fi, fk) {
+                        (Some(f), _) => f,
+                        (_, Some((n, over))) => (-n, over),
+                        _ => {
+                            let d = x[k] - x[i];
+                            let n = d.normalize_or(DVec3::X);
+                            (n, ext(i, n) + ext(k, -n) - d.length())
+                        }
                     };
+                    moved |= over > 0.0 && contact_along(&mut x, &mut u, &ml, &rl, &spin, i, k, n, over);
                     for (j, (bx, bu)) in [i, k].into_iter().zip(before) {
                         jolts[j].0 += x[j] - bx;
                         jolts[j].1 += u[j] - bu;
@@ -492,21 +504,12 @@ pub(super) fn touching(x: &[DVec3], r: &[f64]) -> Vec<(usize, usize)> {
 }
 
 /// The contact of live bodies i and k (ADR 0358, how pieces settle), inertial positions `x`, velocities `u`: pushed
-/// apart along the line between their centres to just touching, each by the other's share of their mass; what they
-/// close at along that line goes (restitution 0), and what their grounds slide at along each other (their turning
-/// `spin` with it) is slowed by Coulomb friction, `FRICTION` times what closing went, shared the same way. Whether
-/// they touched. Friction does not turn them: a body's spin is about its own +z alone, which a push off that axis could
+/// apart along unit `n` (from i to k: the line between their centres, or a hole's floor) by `over` m, the depth they
+/// overlap by, each by the other's share of their mass; what they close at along that line goes (restitution 0), and
+/// what their grounds slide at along each other (their turning `spin` with it) is slowed by Coulomb friction,
+/// `FRICTION` times what closing went, shared the same way. Whether they touched. Friction does not turn them: a body's spin is about its own +z alone, which a push off that axis could
 /// not keep. shortcut: resting pieces are not welded into one compound (a body that sleeps); weld them when settled
 /// heaps cost too much to step.
-fn contact(x: &mut [DVec3], u: &mut [DVec3], m: &[f64], r: &[f64], spin: &[DVec3], i: usize, k: usize) -> bool {
-    let (dp, reach) = (x[k] - x[i], r[i] + r[k]);
-    if dp.length_squared() >= reach * reach {
-        return false;
-    }
-    contact_along(x, u, m, r, spin, i, k, dp.normalize_or(DVec3::X), reach - dp.length())
-}
-
-/// `contact` along unit `n` (from i to k) by `over` m deep: a sphere's, or a hole's floor (ADR 0340 4b).
 #[allow(clippy::too_many_arguments)]
 fn contact_along(x: &mut [DVec3], u: &mut [DVec3], m: &[f64], r: &[f64], spin: &[DVec3], i: usize, k: usize, n: DVec3, over: f64) -> bool {
     let (wi, wk) = (m[k] / (m[i] + m[k]), m[i] / (m[i] + m[k]));

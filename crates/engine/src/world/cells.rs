@@ -84,7 +84,10 @@ impl Cell {
     /// The span [lo, hi] of t >= 0 of the ray o + t e (e unit) within its planes widened by the warp's reach: empty
     /// (lo > hi) where it misses them.
     pub fn span(&self, o: DVec3, e: DVec3) -> (f64, f64) {
-        let a = self.reach();
+        self.span_by(o, e, self.reach())
+    }
+    /// `span` with its planes widened by `a` m.
+    fn span_by(&self, o: DVec3, e: DVec3, a: f64) -> (f64, f64) {
         let (mut lo, mut hi) = (0.0f64, f64::INFINITY);
         for p in &self.planes {
             let (k, c) = (p.n.dot(e), p.d + a - p.n.dot(o));
@@ -396,6 +399,18 @@ impl Body {
             return self.rock(rock, r as f32, g[2]);
         }
         material(depth, &g)
+    }
+    /// How far a piece of a break reaches from its centre along its unit direction d (its frame): to its cell's planes
+    /// or its parent's sphere, whichever is nearer (ADR 0358's contact: it rests on its flat cut face, not on its
+    /// sphere); its radius for any other body.
+    // shortcut: the cut faces' warp (a few m) and the parent's ground over or under its radius are left out; ask
+    // `piece_height` (far dearer) if a piece is seen resting in or over its ground by them
+    pub(super) fn extent(&self, d: DVec3) -> f64 {
+        let Some(pc) = &self.piece else { return self.radius };
+        let (o, e) = (pc.inv.translation, pc.inv.transform_vector3(d));
+        let (lo, hi) = pc.cell.span_by(o, e, 0.0);
+        let top = hi.min(sphere_exit(o, e, pc.parent.radius));
+        if lo <= top { top.clamp(0.0, self.radius) } else { 0.0 }
     }
     /// Its surface radius over a cube map of `res` x `res` points a face (face, then row, then column), m: a
     /// fragment's shape for its far impostor.

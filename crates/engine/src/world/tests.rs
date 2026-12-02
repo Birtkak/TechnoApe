@@ -1402,6 +1402,37 @@ fn a_piece_dropped_on_the_home_stops_at_its_ground() {
     }
 }
 
+/// A piece of a break set down on its flat cut face rests on that face, not on its sphere (ADR 0358's contact by
+/// `Body::extent`): a box of the home 60 m on a side, its centre 30 m over the home's sphere, neither floating nor
+/// sinking.
+#[test]
+fn a_piece_resting_on_its_flat_face_neither_floats_nor_sinks() {
+    let mut w = free_world();
+    let home = w.bodies[0].clone();
+    let r = home.radius;
+    let planes = [(-DVec3::Y, -(r - 60.0)), (DVec3::X, 30.0), (-DVec3::X, 30.0), (DVec3::Z, 30.0), (-DVec3::Z, 30.0)];
+    let cell = Cell::new(planes.map(|(n, d)| Plane { n, d }), 7, 0.0);
+    let mid = DVec3::Y * (r - 30.0);
+    let t = glam::DAffine3::from_translation(-mid);
+    let far = Body::piece_reach(&home, &cell, t, 0);
+    let cut = crate::bodies::Cut { cell, t, born: w.time - 1000.0, far, scars: 0 };
+    let i = w.add_fragment(crate::bodies::Fragment { name: "A fragment 1".into(), from: 0, size: 6.0, orbit: (mid.length() / r, 0.0), cut: Some(cut) }).unwrap();
+    let rot = w.pose(0, w.time).rot;
+    let (m, t0) = (w.bodies[i].interior.mass, w.free_time());
+    // its frame the home's moved by `mid`: its -y, its flat face's normal, straight down
+    w.free[i] = Some(crate::bodies::Free { t: t0, around: 0, p: rot * DVec3::Y * (r + 30.5), v: DVec3::ZERO, base: rot, angle: 0.0, spin: 0.0, m, live: true });
+    let over = |w: &World| (w.centre_at(i as u16, w.time) - w.centre_at(0, w.time)).length() - r;
+    let mut low = f64::MAX;
+    for _ in 0..(30.0 * crate::net::TICK_HZ) as usize {
+        tick_free(&mut w);
+        low = low.min(over(&w));
+    }
+    let end = over(&w);
+    println!("a piece on its face: its centre {end:.2} m over the home's sphere at the end, {low:.2} at the lowest (its sphere {far:.1} m)");
+    assert!((end - 30.0).abs() < 1.0, "rests {end:.2} m over the home's sphere, its face 30 m under its centre (its sphere {far:.1} m)");
+    assert!(low > 29.0, "sank to {low:.2} m");
+}
+
 /// FOUR's rows with a home of 2048 columns (a radius over 2 * AMP: the frames' tests of a big piece beside it).
 fn big_world() -> World {
     let rows = crate::bodies::parse(FOUR).unwrap();
@@ -1665,6 +1696,33 @@ fn step_free_cost_at_many_bodies() {
         }
         let live = w.free.iter().flatten().filter(|s| s.live).count();
         println!("step_free, {} bodies ({live} live): {:.3} ms a tick", w.bodies.len(), t.elapsed().as_secs_f64() / ticks as f64 * 1e3);
+    }
+}
+
+/// `World::step_free` per server tick after the destroyer breaks the 1536 planet (pieces of a power law of sizes,
+/// touching from `KIN_S` on): the mean over the first 5 s, 30 to 35 s and 55 to 60 s after. Printed.
+#[test]
+#[ignore = "measures: step_free per tick after a break"]
+fn step_free_cost_after_a_break() {
+    let mut w = World::new(1536, 256, 7);
+    let r = w.bodies[0].radius;
+    let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 256).unwrap();
+    let added = w.shatter(&p).unwrap();
+    let per = crate::net::TICK_HZ as usize;
+    let mut tick = 0;
+    for (from, to) in [(0, 5), (30, 35), (55, 60)] {
+        while tick < from * per {
+            tick_free(&mut w);
+            tick += 1;
+        }
+        let t = std::time::Instant::now();
+        while tick < to * per {
+            tick_free(&mut w);
+            tick += 1;
+        }
+        let n = ((to - from) * per) as f64;
+        let live = w.free.iter().flatten().filter(|s| s.live).count();
+        println!("after a break, {} pieces ({live} live), {from}-{to} s: {:.3} ms a tick", added.len(), t.elapsed().as_secs_f64() * 1e3 / n);
     }
 }
 
