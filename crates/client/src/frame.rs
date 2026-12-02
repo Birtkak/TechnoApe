@@ -342,6 +342,7 @@ impl App {
         let eye = p;
         if self.run == "play" {
             self.scope_frame(&eye);
+            self.dev_frame(&eye);
         }
         let p = if self.home() == Menu::Title { self.title_view(t) } else { self.camera(&eye) };
         let p = if self.run == "play" && self.loaded_at.is_some() && self.home() != Menu::Title { self.felt_camera(&eye, p, dt) } else { p };

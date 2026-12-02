@@ -193,6 +193,7 @@ impl Server {
                 sent_hand: (AIR, [0; 4], 0),
                 seat: None,
                 sent_seat: None,
+                beam: None,
                 prospected: None,
                 hit_at: None,
                 journal: engine::journal::JOURNAL.fresh(),
@@ -453,6 +454,7 @@ impl Server {
                         self.charts.insert(self.clients[i].player.name.clone(), b);
                     }
                     Recv::Msg(ToServer::Charts(_)) => {}
+                    Recv::Msg(ToServer::Beam(b)) => self.aim_beam(i, b),
                     Recv::Msg(ToServer::Watch(at)) => self.clients[i].watch = at.filter(|p| p.iter().all(|c| c.is_finite())).map(DVec3::from_array),
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
@@ -546,6 +548,8 @@ impl Server {
         // the fires: what caught, burnt out or was put out, as this tick's edits (fire that spreads, ADR 0286)
         lap.mark("deaths");
         self.burn(&mut changed);
+        // the dev tools' beams (ADR draft-dev-tools): the laser's and the heat gun's edits are the tick's
+        self.dev_tools(&mut changed);
         // meteoroids fly a tick by gravity (ADR 0343) and strike the first cell their path meets: the crater's edits
         // are the tick's, its ejecta bodies; within `NEAR_FORESEEN` of where it was foreseen (the cell dug out or
         // snowed over meanwhile), its worker's dig there (waited for if not done: a replay strikes on the same tick,

@@ -1,0 +1,34 @@
+# A draft dev heat gun (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a chunky body and a wide nozzle, its mouth glowing); made by tools/paint_clutter.py.
+colours = ["copper"]
+item = 0.8
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.5, 0.0, 14.5]
+size = [3, 9, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [12.0, 9.0, 12.0]
+size = [8, 8, 8]
+uv = [12, 0]
+
+[[part.boxes]]
+at = [13.0, 17.0, 13.0]
+size = [6, 3, 6]
+uv = [0, 16]
+
+[[part.boxes]]
+at = [11.0, 20.0, 11.0]
+size = [10, 3, 10]
+uv = [24, 16]
+
+[[part.boxes]]
+at = [12.0, 23.0, 12.0]
+size = [8, 1, 8]
+uv = [0, 29]

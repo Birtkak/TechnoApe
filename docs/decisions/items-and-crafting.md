@@ -830,6 +830,28 @@ stacks were solid to a walk, so a full pack could not cross a death heap: they a
 both); a cooled loose scoria was counted as a flying bomb. Kept: a corrupt save tail drops every one-cell body, since
 the loose cannot be told from the rest without it; the count of loose bodies has no cap or despawn (perf-debt row).
 
+### Dev tools: the dev laser and the dev heat gun [0361, 2026-12-02]
+Two items, `dev laser` and `dev heat gun` (data/items.toml, models by tools/paint_clutter.py), with no recipe: `/give`
+or creative's items tab hands them out, and only an operator fires one (`Server::admin`: everyone on singleplayer's
+server), no spectator; anyone else's beam is let go. A beam that cannot fire a tick (its player dead, its body's
+ground not in) is kept, not let go, and the client sends it again each second while held, so a lost one comes back. The developer's request (2026-12-02): both with a
+power the wheel sets, at the most "rapidly heat up rocks and oceans and destroy chunks off land". Held, either mouse
+button sends `ToServer::Beam(Some((dir, power)))` on a change, at most a tick apart, `None` let go; the wheel steps
+the tool's power by 1.25x within `net::DEV_POWER` (1 to 10,000), the server clamps it (a NaN is 1). Every tick the
+server walks the beam from the eye along `dir`, 160 m in 0.25 m steps. The laser owes `power` blocks a second and
+takes the whole ones, the solid cells nearest the cell it meets within a ball of twice as many cells: a tunnel at
+high power; no drops. The heat gun puts `power` x 10 MW into what it meets, by the game's own rules: water (it stops
+at water, passes lava) boiled nearest first at `impact::boil`'s heat a unit, booked in the water's `vapour` and let
+into the near gas as steam; rock warmed until it has taken `impact::melt`'s heat for a cubic metre, then poured as
+lava where it stood (`pour_melt`); ice and snow at water ice's latent heat into their water (a block of ice its
+`U` units, snow 0.3 of that, booked out of `froze` as a thaw is); a block that burns set alight at 300 C; with nothing in reach the near gas 3 m
+ahead warmed (`Gas::heat`), to 1500 K at most. All beams together make at most 500 edits a tick (10,000 a second),
+joined to the tick's edits as a dig's are (regapped, falls woken); never a closed floor nor a gas body's cell, which
+the world refuses. The heat kept by cell is forgotten when a body, a fragment or a removed cell is added (ADR 0360).
+Shortcuts: the ball stays on the hit cell's face; rock's heat is kept per cell without conduction or cooling (65,536
+cells, then forgotten); metal and ore blocks melt at rock's heat into lava (no block row has a melting heat); water boils whole units without warming first; the beam
+is drawn by its own client only.
+
 ## No longer holds
 
 - 0294's water pouch and pot still (the clay pot, the damp fibre that `quenches`): deleted with thirst ([draft,

@@ -463,6 +463,8 @@ pub(crate) struct App {
     /// The dev telescope while it is up (`play::Scope`), and the watch point last sent for it (`ToServer::Watch`).
     pub(crate) scope: Option<crate::play::Scope>,
     pub(crate) watch_sent: Option<DVec3>,
+    /// The dev laser's and heat gun's powers and beam (`devtools`).
+    pub(crate) dev: crate::devtools::Dev,
     /// Sprint pressed once (the Sprint setting's "press once"): on until the walk ahead stops (`play::sprinting`).
     pub(crate) sprint_latch: bool,
     pub(crate) focused: bool,

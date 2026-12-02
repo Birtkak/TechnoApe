@@ -100,7 +100,16 @@ pub enum ToServer {
     /// What the player has charted on the map (the client's seen masks, globe.rs `State::masks` as bytes): kept by
     /// its name beside the server's save and sent back on join (bugs/2026-11-30_20-01-19). Sent as it changes.
     Charts(Vec<u8>),
+    /// A dev tool's beam (the dev laser or heat gun in hand, ADR draft-dev-tools): the look's unit direction and the
+    /// power set by the wheel while the use button is held, None let go. Sent on a change, at most a tick apart. The
+    /// server clamps the power (`DEV_POWER`) and fires it every tick from the eye while the tool is in hand and the
+    /// player an operator (everyone on singleplayer's server), alive and no spectator.
+    Beam(Option<([f32; 3], f32)>),
 }
+
+/// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
+pub const DEV_POWER: (f32, f32) = (1.0, 10_000.0);
+pub const DEV_STEP: f32 = 1.25;
 
 impl ToServer {
     /// The predicted steps on the wire: `Sprints` when one of them sprints, else the old `Steps`.
