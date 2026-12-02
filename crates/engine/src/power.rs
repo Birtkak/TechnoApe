@@ -386,7 +386,7 @@ mod tests {
         // the tracker is the panel and the magnet; the cable a third of three ingots each
         assert!((m("solar tracker") - m("solar panel") - m("rare earth magnet")).abs() < 1e-9);
         assert!((m("solar panel") - 3.0 * m("glass") - 3.0 * m("copper ingot")).abs() < 1e-9);
-        assert!((m("electric flywheel") - 8.0 * m("iron ingot")).abs() < 1e-9 && (m("copper cable") - m("copper ingot")).abs() < 1e-9);
+        assert!((m("electric flywheel") - 8.0 * m("iron ingot") - m("copper ingot")).abs() < 1e-9 && (m("copper cable") - m("copper ingot")).abs() < 1e-9);
         // every machine can be made, the lit lamp only by its network
         for r in &MACHINES.rows {
             assert!(RECIPES.rows.iter().any(|x| x.out.0 == r.block), "no recipe makes '{}'", BLOCKS.get(r.block).unwrap().name);

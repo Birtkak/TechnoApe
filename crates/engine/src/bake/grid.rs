@@ -28,6 +28,8 @@ pub struct Grid {
     area: Vec<f32>,
     /// neighbours of the cells on a face's border, folded over the seam (NONE pads)
     edge: FxMap<u32, [u32; 8]>,
+    /// a bit a cell, set on a face's border (`neigh` without dividing by the face to find out)
+    border: Vec<u64>,
 }
 
 fn ax(f: usize) -> [DVec3; 3] {
@@ -36,7 +38,7 @@ fn ax(f: usize) -> [DVec3; 3] {
 
 impl Grid {
     pub fn new(m: usize, r: f64) -> Grid {
-        let mut g = Grid { m, r, dir: Vec::new(), area: Vec::new(), edge: FxMap::default() };
+        let mut g = Grid { m, r, dir: Vec::new(), area: Vec::new(), edge: FxMap::default(), border: Vec::new() };
         let n = 6 * m * m;
         g.dir = (0..n)
             .map(|c| {
@@ -75,6 +77,10 @@ impl Grid {
             }
             g.edge.insert(c, out);
         }
+        g.border = vec![0; n.div_ceil(64)];
+        for &c in g.edge.keys() {
+            g.border[c as usize / 64] |= 1 << (c % 64);
+        }
         g
     }
     pub fn n(&self) -> usize {
@@ -82,7 +88,7 @@ impl Grid {
     }
     /// A grid without its tables, for `dir_at` and `locate_xy` alone (a map's cells).
     pub fn bare(m: usize, r: f64) -> Grid {
-        Grid { m, r, dir: Vec::new(), area: Vec::new(), edge: FxMap::default() }
+        Grid { m, r, dir: Vec::new(), area: Vec::new(), edge: FxMap::default(), border: Vec::new() }
     }
     pub fn idx(&self, f: usize, i: usize, j: usize) -> u32 {
         ((f * self.m + j) * self.m + i) as u32
@@ -123,8 +129,8 @@ impl Grid {
         DVec3::from_array(self.dir[c as usize].map(f64::from))
     }
     pub fn area(&self, c: u32) -> f32 {
-        let (_, i, j) = self.fij(c);
-        self.area[j * self.m + i]
+        // (j m + i is the cell's place on its face)
+        self.area[c as usize % (self.m * self.m)]
     }
     /// Metres between two cells' centres (the chord: a cell is metres wide on a km sphere).
     pub fn dist(&self, a: u32, b: u32) -> f32 {
@@ -135,10 +141,8 @@ impl Grid {
     /// The 8 neighbours (7 at a corner cell), and how many.
     #[inline]
     pub fn neigh(&self, c: u32) -> ([u32; 8], usize) {
-        let (_, i, j) = self.fij(c);
-        let m = self.m;
-        if i > 0 && j > 0 && i + 1 < m && j + 1 < m {
-            let (c, m) = (c as i64, m as i64);
+        if self.border[c as usize / 64] & 1 << (c % 64) == 0 {
+            let (c, m) = (c as i64, self.m as i64);
             (OFFS.map(|(di, dj)| (c + di + dj * m) as u32), 8)
         } else {
             let e = self.edge[&c];
@@ -161,24 +165,35 @@ mod tests {
     /// to the sphere's: the seams fold.
     #[test]
     fn neighbours_fold_over_the_seams() {
-        let g = Grid::new(24, 100.0);
-        let mut seven = 0;
-        for c in 0..g.n() as u32 {
-            let (nb, k) = g.neigh(c);
-            assert!(k == 8 || k == 7, "cell {c}: {k}");
-            seven += (k == 7) as usize;
-            let cell = (g.area(c) as f64).sqrt();
-            for &o in &nb[..k] {
-                let d = g.dist(c, o) as f64;
-                assert!(d > 0.5 * cell && d < 2.0 * cell, "cell {c} to {o}: {d} m, a cell is {cell}");
+        // (an odd edge too: a face with a middle row and column)
+        for m in [24, 25] {
+            let g = Grid::new(m, 100.0);
+            let mut seven = 0;
+            for c in 0..g.n() as u32 {
+                let (nb, k) = g.neigh(c);
+                // the border by the cell's place on its face, and its area there, as before the border bits
+                let (_, i, j) = g.fij(c);
+                let inner = i > 0 && j > 0 && i + 1 < g.m && j + 1 < g.m;
+                assert_eq!(inner, !g.edge.contains_key(&c), "m {m} cell {c}: inside its face");
+                if inner {
+                    assert_eq!(nb, OFFS.map(|(di, dj)| (c as i64 + di + dj * g.m as i64) as u32));
+                }
+                assert_eq!(g.area(c).to_bits(), g.area[j * g.m + i].to_bits());
+                assert!(k == 8 || k == 7, "m {m} cell {c}: {k}");
+                seven += (k == 7) as usize;
+                let cell = (g.area(c) as f64).sqrt();
+                for &o in &nb[..k] {
+                    let d = g.dist(c, o) as f64;
+                    assert!(d > 0.5 * cell && d < 2.0 * cell, "m {m} cell {c} to {o}: {d} m, a cell is {cell}");
+                }
             }
-        }
-        assert_eq!(seven, 24, "3 cells at each of the 8 corners");
-        let a: f64 = (0..g.n() as u32).map(|c| g.area(c) as f64).sum();
-        let want = 4.0 * std::f64::consts::PI * 100.0 * 100.0;
-        assert!((a / want - 1.0).abs() < 1e-3, "{a} of {want}");
-        for c in [0, 77, 3000] {
-            assert_eq!(g.locate(g.d(c)), c);
+            assert_eq!(seven, 24, "m {m}: 3 cells at each of the 8 corners");
+            let a: f64 = (0..g.n() as u32).map(|c| g.area(c) as f64).sum();
+            let want = 4.0 * std::f64::consts::PI * 100.0 * 100.0;
+            assert!((a / want - 1.0).abs() < 1e-3, "m {m}: {a} of {want}");
+            for c in [0, 77, 3000] {
+                assert_eq!(g.locate(g.d(c)), c);
+            }
         }
     }
 }

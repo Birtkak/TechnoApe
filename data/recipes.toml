@@ -335,8 +335,8 @@ out = ["solar tracker", 1]
 
 [[recipe]]
 name = "electric flywheel"
-grid = ["III", "I I", "III"]
-key = { I = "iron ingot" }
+grid = ["III", "ICI", "III"]
+key = { I = "iron ingot", C = "copper ingot" }
 out = ["electric flywheel", 1]
 
 [[recipe]]
