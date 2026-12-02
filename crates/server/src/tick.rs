@@ -1,5 +1,6 @@
 //! Server: one tick of the world, and a player's health and hunger after its physics step.
 use super::*;
+use engine::radiation;
 
 /// The most bytes of charts a player's message may hold (`ToServer::Charts`): every body's seen mask is some 150 kB.
 const CHARTS_MAX: usize = 1 << 20;
@@ -9,6 +10,12 @@ const CHARTS_MAX: usize = 1 << 20;
 const NEAR_FORESEEN: f64 = 4.0;
 
 impl Server {
+    /// Player i's radiation dose rate now, mSv a second of the world's clock (`radiation::rate`; 0 while creative,
+    /// a spectator or dead), for any system that asks.
+    pub fn dose_rate(&self, i: usize) -> f64 {
+        self.clients.get(i).map_or(0.0, |c| c.rad_rate)
+    }
+
     pub fn tick(&mut self) {
         let mut lap = Lap::new();
         if self.live_data && self.tick % TICK_HZ as u64 == 0 {
@@ -31,10 +38,17 @@ impl Server {
             }
         }
         // the sky's clock: the world's age, which a save carries on (ADR 0022)
-        self.tick0 = self.tick0.wrapping_add(self.warp - 1);
+        // (not while a break comes: it lands at the world time it was planned for, ADR 0362)
+        if self.breaking.is_none() {
+            self.tick0 = self.tick0.wrapping_add(self.warp - 1);
+        }
         self.world.time = self.tick0.wrapping_add(self.tick) as f64 / TICK_HZ;
         // the fragments move by live gravity on the server's clock (ADR 0358), and everyone is told where once a second
         self.world.free_to(self.world.time);
+        // a break planned on a worker lands at its tick (ADR 0362)
+        if self.breaking.as_ref().is_some_and(|b| b.tick <= self.tick) {
+            self.apply_break();
+        }
         if self.tick % TICK_HZ as u64 == 0 && self.world.free.iter().any(Option::is_some) {
             let free = self.world.free_states();
             for c in &self.clients {
@@ -108,6 +122,11 @@ impl Server {
                 link.send(ToClient::Defs { blocks, items });
             }
             link.send(ToClient::Welcome { id, seed: self.seed, bodies: self.bodies(), blocks: BLOCKS.hash, items: ITEMS.hash, gen: self.world.bodies[0].gen, fragments: self.world.fragments.clone() });
+            // the cells broken bodies lost (ADR 0340 4b), right after the bodies
+            let removed = self.world.removed_cells();
+            if !removed.is_empty() {
+                link.send(ToClient::Removed(removed));
+            }
             if self.world.free.iter().any(Option::is_some) {
                 link.send(ToClient::Free(self.world.free_states()));
             }
@@ -181,6 +200,11 @@ impl Server {
                 core: vitals::Core::default(),
                 felt: None,
                 sublimed: 0.0,
+                dose: Default::default(),
+                shade: [0.0; 2],
+                sky: [0.0; 2],
+                rad_rate: 0.0,
+                sent_rad: None,
                 burn: 0,
                 marks: save::Marks::default(),
                 sent_marks: (None, None),
@@ -436,6 +460,7 @@ impl Server {
                             self.clients[i].breath = vitals::Breath::default();
                             self.clients[i].air = vitals::AirClock::default();
                             self.clients[i].core = vitals::Core::default();
+                            self.clients[i].dose = Default::default();
                         }
                     }
                     Recv::Msg(ToServer::Dig(at)) => self.dig(i, at),
@@ -997,7 +1022,54 @@ impl Server {
             }
         }
         lap.mark("far");
+        // the solar storms (`radiation::storm`, the seed's and the clock's): a change of phase is said to every player
+        // whose sky lets one through
+        let storm = radiation::storm(self.seed, self.world.time);
+        let (phase, told) = match storm {
+            radiation::Storm::Calm => (0, None),
+            radiation::Storm::Warn(s) => (1, Some((false, s.ceil() as u32))),
+            radiation::Storm::On(s) => (2, Some((true, s.ceil() as u32))),
+        };
+        // (a server started or loaded in a phase does not say it: it was said when it began)
+        let changed = self.storm_phase.is_some_and(|was| was != phase);
+        let line = changed.then(|| match phase {
+            0 => "The solar storm has passed".to_string(),
+            1 => format!("A solar storm reaches every airless world in {} s: get under rock, 2 m or more", told.map_or(0, |t| t.1)),
+            _ => "The solar storm is here: stay under rock".to_string(),
+        });
+        self.storm_phase = Some(phase);
+        let hour = engine::sky::DAY / 24.0;
         for (i, c) in self.clients.iter_mut().enumerate() {
+            // radiation (`radiation`): the shares through the blocks over the eye and through the body's air and field
+            // once a second, the players spread over it; the rate every tick (a storm bites at once)
+            if c.spectator || c.creative || c.vitals.dead.is_some() {
+                c.rad_rate = 0.0;
+            } else {
+                if (self.tick + i as u64).is_multiple_of(TICK_HZ as u64) {
+                    let up = phys::up(&self.world, c.phys.pos);
+                    let eye = c.phys.pos + up * phys::EYE;
+                    let at = self.world.block_at(eye);
+                    let col = World::col(at);
+                    let mut g = self.world.ground();
+                    g.air = Some(engine::world::Air { sky: &self.world.sky, t: self.world.time, temp: None, humid: None });
+                    // the air's column over the eye, g/cm2: its pressure at rest over the pull (a room's own air is no shield)
+                    let air = engine::liquid::Ground::air(&g, col, at.pos.z as f64 + 0.5).1 / engine::liquid::Ground::g(&g, col.body()).max(1e-3) / 10.0;
+                    c.shade = radiation::shade(&self.world, eye, up);
+                    c.sky = radiation::sky(air, self.world.field(self.world.nearest(eye)));
+                }
+                c.rad_rate = radiation::rate([c.shade[0] * c.sky[0], c.shade[1] * c.sky[1]], phase == 2, 0.0);
+                let storm = told.filter(|_| c.sky[1] > 0.01);
+                if let Some(line) = line.as_ref().filter(|_| c.sky[1] > 0.01) {
+                    c.link.send(ToClient::Chat(line.clone()));
+                }
+                let shown = ((c.dose.msv * 10.0).round() as u32, (c.rad_rate * hour * 10.0).round() as u32, storm);
+                // about once a second while it changes (the players spread over it), at once on a change of phase
+                let due = changed || (self.tick + i as u64).is_multiple_of(TICK_HZ as u64) || c.sent_rad.is_none();
+                if due && c.sent_rad != Some(shown) {
+                    c.sent_rad = Some(shown);
+                    c.link.send(ToClient::Radiation { dose: c.dose.msv as f32, rate: (c.rad_rate * hour) as f32, storm });
+                }
+            }
             // the felt temperature at the eye every AIR_EVERY ticks, the players spread over them (ADR 0296): all
             // its rays at once, the live air's temperature there on Terra
             // (a spectator's body is not out there: it comes back at 37; the dead and creative need none)
@@ -1308,7 +1380,7 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     let (now, hit) = vitals::impact(c.was, before, &c.phys, phys::DT);
     c.was = now;
     if c.creative {
-        (c.breath, c.core, c.felt, c.air) = (vitals::Breath::default(), vitals::Core::default(), None, vitals::AirClock::default());
+        (c.breath, c.core, c.felt, c.air, c.dose) = (vitals::Breath::default(), vitals::Core::default(), None, vitals::AirClock::default(), Default::default());
         return;
     }
     let name = if c.player.name.is_empty() { "?" } else { c.player.name.as_str() };
@@ -1371,6 +1443,10 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     }
     // the core body temperature, pulled by the felt one (ADR 0296), or the suit's heater's
     if c.vitals.expose(&mut c.core, felt, items::warmth(&c.slots), name) {
+        deaths.extend(c.vitals.dead.clone());
+    }
+    // the radiation dose at the rate the tick worked out (`radiation`)
+    if c.vitals.irradiate(&mut c.dose, c.rad_rate, name) {
         deaths.extend(c.vitals.dead.clone());
     }
     // feet in a layer-0 cell open down to the liquid metal sea burn (draft the metal sea), and feet in lava (a

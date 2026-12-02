@@ -380,10 +380,11 @@ fn snow_beside_hot_rock_melts_by_conduction() {
     let (_, ground) = on_land(&s);
     let snow = Block { pos: ground.pos + glam::IVec3::Z, ..ground };
     s.world.set_block(snow, BLOCKS.id("snow"));
-    let per_k = crate::devtools::rock_per_k();
-    s.dev_heat.1.insert(ground, 1000.0 * per_k);
+    let per_k = crate::devtools::cap_of(s.world.block(ground));
     let (mut melted, mut changed) = (0.0, Vec::new());
-    for _ in 0..600 {
+    // (held at 1000 K over its rest: snow passes heat poorly, 0.08 W/(m K), so it takes some fifteen minutes)
+    for _ in 0..3600 {
+        s.dev_heat.1.insert(ground, 1000.0 * per_k);
         melted += s.dev_conduct(1.0, &mut changed).2;
         if s.world.block(snow) != BLOCKS.id("snow") {
             break;
@@ -457,4 +458,213 @@ fn a_beam_survives_a_tick_it_cannot_fire() {
     let taken = s.dev_taken;
     s.tick();
     assert!(s.dev_taken > taken, "fires again");
+}
+
+/// The six cells beside cell b on its own face (the tests' cells lie away from the edges unless they say so).
+fn six(b: Block) -> [Block; 6] {
+    [glam::IVec3::X, glam::IVec3::NEG_X, glam::IVec3::Y, glam::IVec3::NEG_Y, glam::IVec3::Z, glam::IVec3::NEG_Z].map(|d| Block { pos: b.pos + d, ..b })
+}
+
+/// The heat map is saved (ADR 0361 amended): every held cell's heat and the fluid the melts owe come back from a
+/// save, and are kept on the next tick (not forgotten as another world's).
+#[test]
+fn the_heat_map_is_kept_through_a_save() {
+    let (mut s, _links) = server_with(1);
+    let (_, ground) = on_land(&s);
+    let n = s.world.bodies[0].n;
+    let cells = [Block { pos: ground.pos - glam::IVec3::Z * 4, ..ground }, Block { pos: glam::IVec3::new(n - 1, 3, ground.pos.z - 9), ..ground }];
+    for (k, b) in cells.into_iter().enumerate() {
+        s.dev_heat.1.insert(b, 4.0e8 * (k + 1) as f64);
+    }
+    s.dev_owed.insert(2, 0.51);
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.dev_heat.1, s.dev_heat.1, "every cell's heat");
+    assert_eq!(back.dev_owed, s.dev_owed, "what the melts owe");
+    let mut back = back;
+    back.tick();
+    assert!(cells.iter().all(|b| back.dev_heat.1.contains_key(b)), "not forgotten as another world's");
+}
+
+/// Each material holds and passes heat as it does (ADR 0361 amended, data/thermal.toml): a copper cell 100 K over
+/// its rest in granite gives each face the series conductance of the two half-cells times the difference, and each
+/// granite cell warms by that over granite's own capacity.
+#[test]
+fn heat_flows_from_hot_copper_into_cold_rock_at_the_series_rate() {
+    use engine::interior::{HEAT_PACE, LIGHT};
+    let (mut s, _links) = server_with(1);
+    let (_, ground) = on_land(&s);
+    let c = Block { pos: ground.pos - glam::IVec3::Z * 6, ..ground };
+    let (copper, granite) = (BLOCKS.id("copper"), BLOCKS.id("granite"));
+    s.world.set_block(c, copper);
+    for b in six(c) {
+        s.world.set_block(b, granite);
+    }
+    let th = &*engine::thermal::THERMAL;
+    let ((kc, cc), (kr, cr)) = (th.of(copper), th.of(granite));
+    assert!(kc > 100.0 * kr && cc != cr, "copper and rock are not alike");
+    let t = 100.0;
+    s.dev_heat.1.insert(c, t * cc);
+    let (f, g, _) = s.dev_conduct(1.0, &mut Vec::new());
+    let pair = 2.0 * kc * kr / (kc + kr) * HEAT_PACE * LIGHT * t;
+    let lost = t * cc - s.dev_heat.1[&c];
+    assert!((lost - 6.0 * pair).abs() < 1e-9 * lost, "{lost} J given, {} J by the series conductance", 6.0 * pair);
+    let rest = engine::liquid::AMBIENT as f64;
+    for b in six(c) {
+        assert!((s.dev_heat_at(b) - rest - pair / cr).abs() < 1e-9, "{:?} warmed {} K, {} K owed", b.pos, s.dev_heat_at(b) - rest, pair / cr);
+    }
+    assert_eq!((f, g), (0.0, 0.0), "nothing at a face, nothing forgotten");
+}
+
+/// Energy is kept across a material boundary: copper at the same temperature as the rock round it passes it
+/// nothing (temperature is heat over each one's capacity), and copper hotter than it gives every joule it loses to
+/// the cells, the faces or the rest.
+#[test]
+fn energy_is_kept_across_a_material_boundary() {
+    let (mut s, _links) = server_with(1);
+    let (_, ground) = on_land(&s);
+    let c = Block { pos: ground.pos - glam::IVec3::Z * 6, ..ground };
+    let (copper, granite) = (BLOCKS.id("copper"), BLOCKS.id("granite"));
+    s.world.set_block(c, copper);
+    let th = &*engine::thermal::THERMAL;
+    for b in six(c) {
+        s.world.set_block(b, granite);
+        s.dev_heat.1.insert(b, 50.0 * th.of(granite).1);
+    }
+    s.dev_heat.1.insert(c, 50.0 * th.of(copper).1);
+    s.dev_conduct(1.0, &mut Vec::new());
+    assert!((s.dev_heat_at(c) - engine::liquid::AMBIENT as f64 - 50.0).abs() < 1e-9, "no flow at one temperature: {} C", s.dev_heat_at(c));
+    s.dev_heat.1.clear();
+    let e0 = 600.0 * th.of(copper).1;
+    s.dev_heat.1.insert(c, e0);
+    let (mut faces, mut gone) = (0.0, 0.0);
+    for k in 0..300 {
+        let (f, g, _) = s.dev_conduct(1.0, &mut Vec::new());
+        faces += f;
+        gone += g;
+        let err = (s.dev_heat.1.values().sum::<f64>() + faces + gone - e0).abs();
+        assert!(err < 1e-6 * e0, "step {k}: {err} J not kept");
+    }
+    assert!(s.dev_heat.1.keys().any(|b| s.world.block(*b) == granite), "the rock took heat");
+}
+
+/// An ore melts into lava and its metal (ADR 0361 amended): a malachite block gives its ingot's kilogram of copper as
+/// molten copper (a fraction of a unit, owed, not lost) and lava for the rest; the mass melted is the mass poured.
+#[test]
+fn a_melted_ore_gives_its_metal_and_keeps_its_mass() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    let down = holding(&mut s, &links[0], HEAT_GUN, pole);
+    let eye = pole + -down * phys::EYE;
+    let hit = edit::aim(&s.world, eye, down, 20.0).expect("ground under").0;
+    let ore = BLOCKS.id("malachite");
+    s.world.set_block(hit, ore);
+    let rows = engine::fluids::FLUIDS.now();
+    let (lava, molten) = (rows.kind("lava").unwrap(), rows.kind("molten copper").unwrap());
+    let (erupted, taken) = (s.world.water.erupted, s.dev_taken);
+    let owed = |s: &Server, k: u8| s.dev_owed.get(&k).copied().unwrap_or(0.0);
+    let metal = |s: &Server| s.world.water.total_of(molten) as f64 + owed(s, molten);
+    beam(&links[0], down, 1000.0);
+    for _ in 0..2 * TICK_HZ as u32 {
+        s.tick();
+        if s.world.block(hit) != ore {
+            break;
+        }
+    }
+    links[0].send(ToServer::Beam(None));
+    s.tick();
+    assert_ne!(s.world.block(hit), ore, "melted");
+    let kg_unit = |k: u8| rows.get(k).density as f64 / U as f64;
+    let ingot = engine::recipes::mass(ITEMS.named("copper ingot").unwrap());
+    let cu = metal(&s) * kg_unit(molten);
+    assert!((cu - ingot).abs() < 1e-9, "{cu} kg of copper, the ingot's {ingot}");
+    assert!(owed(&s, molten) > 0.0, "under a unit: owed, not lost");
+    let lava_kg = ((s.world.water.erupted - erupted) as f64 + owed(&s, lava)) * kg_unit(lava);
+    let melted = (s.dev_taken - taken) as f64 * engine::rigid::BLOCK_KG;
+    assert!((lava_kg + cu - melted).abs() < 1e-6, "{lava_kg} kg of lava and {cu} of copper from {melted} kg melted");
+}
+
+/// Heat crosses a face's edge (ADR 0361 amended): a hot cell at the last column of its face warms the cell beside it
+/// on the next face (`world::fold`, as water flows), and the beam's ball over the edge takes cells on both faces.
+#[test]
+fn heat_and_the_beams_ball_cross_a_face_edge() {
+    let (mut s, _links) = server_with(1);
+    let (_, ground) = on_land(&s);
+    let n = s.world.bodies[0].n;
+    let a = Block { pos: glam::IVec3::new(n - 1, n / 2, ground.pos.z - 8), ..ground };
+    let (f, i, j) = engine::world::fold(a.face as usize, n, n / 2, n);
+    let b = Block { face: f as u8, pos: glam::IVec3::new(i, j, a.pos.z), ..a };
+    assert_ne!(b.face, a.face);
+    let granite = BLOCKS.id("granite");
+    s.world.set_block(a, granite);
+    s.world.set_block(b, granite);
+    s.dev_heat.1.insert(a, 500.0 * engine::thermal::THERMAL.of(granite).1);
+    s.dev_conduct(1.0, &mut Vec::new());
+    assert!(s.dev_heat_at(b) > engine::liquid::AMBIENT as f64 + 0.01, "the next face's cell warmed: {} C", s.dev_heat_at(b));
+    let cells = crate::devtools::ball(&s.world, a, 3.0, |_| true);
+    assert!(cells.iter().any(|c| c.face == a.face) && cells.iter().any(|c| c.face == b.face), "both faces");
+    let mut once = cells.clone();
+    once.sort_by_key(|c| (c.face, c.pos.x, c.pos.y, c.pos.z));
+    once.dedup();
+    assert_eq!(once.len(), cells.len(), "each cell once");
+}
+
+/// The review of 3815b871: a cell whose melt finds no room (its gap at its most layers, none of lava) stays the
+/// block it was and keeps its heat; no joule is lost.
+#[test]
+fn a_melt_with_no_room_keeps_its_heat() {
+    let (mut s, _links) = server_with(1);
+    let (_, ground) = on_land(&s);
+    let (tin, granite) = (BLOCKS.id("tin"), BLOCKS.id("granite"));
+    s.world.set_block(ground, tin);
+    let rows = engine::fluids::FLUIDS.now();
+    {
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        for name in ["water", "oil", "molten copper", "molten iron"] {
+            assert!(water.pour_kind(&g, World::col(ground), ground.pos.z, 64, rows.kind(name).unwrap()), "{name} poured");
+        }
+    }
+    // tin just short of its melt (no layer of molten tin can be added), warmed past it by hot rock round it
+    let melt = engine::fluids::melt_of(tin).2;
+    for d in [glam::IVec3::X, glam::IVec3::NEG_X, glam::IVec3::Y, glam::IVec3::NEG_Y, glam::IVec3::NEG_Z] {
+        let hot = Block { pos: ground.pos + d, ..ground };
+        s.world.set_block(hot, granite);
+        s.dev_heat.1.insert(hot, 1000.0 * crate::devtools::cap_of(granite));
+    }
+    s.dev_heat.1.insert(ground, melt - 1.0);
+    let e0: f64 = s.dev_heat.1.values().sum();
+    let (f, g, m) = s.dev_conduct(1.0, &mut Vec::new());
+    assert_eq!(s.world.block(ground), tin, "no room: not melted");
+    assert_eq!(m, 0.0);
+    assert!(s.dev_heat.1.get(&ground).is_some_and(|&e| e >= melt), "its heat kept");
+    let err = (s.dev_heat.1.values().sum::<f64>() + f + g - e0).abs();
+    assert!(err < 1e-6 * e0, "{err} J lost");
+}
+
+/// The review of 3815b871: every ore a furnace melt turns into an ingot or nugget of a metal with a molten row (by
+/// the block's own item or its rubble's) has that metal in `ore_metal`, at the melt's mass a block.
+#[test]
+fn every_smelted_ore_has_its_metal() {
+    let rows = engine::fluids::FLUIDS.now();
+    let mut seen = 0;
+    for w in engine::recipes::RECIPES.works.iter().filter(|w| w.mould.is_none() && w.with.is_none()) {
+        let Some(out) = ITEMS.get(w.out.0) else { continue };
+        let Some(metal) = out.name.strip_suffix(" ingot").or_else(|| out.name.strip_suffix(" nugget")) else { continue };
+        let Some(k) = rows.kind(&format!("molten {metal}")) else { continue };
+        // the block the input is, or the block whose rubble it is
+        let Some(d) = BLOCKS.get(w.input.0) else { continue };
+        let ore = d.rubble_of.unwrap_or(d.id);
+        if engine::fluids::melt_of(ore).0 != rows.kind("lava").unwrap() {
+            continue;
+        }
+        let kg = w.out.1 as f64 * engine::recipes::mass(w.out.0) / w.input.1 as f64;
+        assert_eq!(crate::devtools::ore_metal(ore), Some((k, kg)), "{} ({})", BLOCKS.get(ore).unwrap().name, w.name);
+        seen += 1;
+    }
+    for (ore, kg) in [("malachite", 1.0), ("chalcopyrite", 1.0), ("cassiterite", 1.0), ("bog iron", 1.0), ("hematite", 1.0), ("tin gravel", 0.5)] {
+        assert_eq!(crate::devtools::ore_metal(BLOCKS.id(ore)).map(|m| m.1), Some(kg), "{ore}");
+    }
+    assert!(crate::devtools::ore_metal(BLOCKS.id("copper gravel")).is_some_and(|m| (m.1 - 1.0 / 9.0).abs() < 1e-12));
+    assert_eq!(crate::devtools::ore_metal(BLOCKS.id("granite")), None, "plain rock holds none");
+    assert!(seen >= 7, "{seen} melts");
 }

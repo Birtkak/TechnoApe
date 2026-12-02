@@ -877,6 +877,35 @@ Amended [2026-12-02] (three limits lifted):
 Shortcuts left: the heat map is not saved (a load forgets it); the air at an open face is 15 C and a fluid there is
 air; every block conducts and stores heat as rock; heat conducted in lights nothing; a cell over a face's edge is not
 reached; an ore melts into lava only (its 1 to 3 ingots are well under a unit of molten metal).
+Amended again [2026-12-02] (four more limits lifted):
+- **The heat map is saved**: save version 25 keeps `dev_heat` after `gen`, the held cells sorted with their joules
+  and the fluid the melts still owe by kind (below); a 24 lies on disk as `Save<_, _, ()>` and loads with none. A
+  loaded map is kept under the world as loaded (its bodies', fragments' and removed cells' counts).
+- **Each material holds and passes heat as it does**: `data/thermal.toml` (`engine::thermal`) gives classes of a
+  conductivity, W/(m K), and a capacity, J/(m3 K), with the blocks of each; the first class (rock: 2.0, 2.4e6,
+  Turcotte and Schubert table 4.1, basalt 2900 kg/m3 x 840 J/(kg K)) is every block no class names, and the class
+  marked `rubble` (gravel: 0.6, 1.4e6) every rubble block. Soil, wet soil, sand, snow and ice are Oke's Boundary
+  Layer Climates table 2.1; lunar regolith 0.01 (Langseth 1976), martian soil 0.039 (InSight HP3); wood 0.14, 1.0e6
+  (Wood Handbook); plants an estimate (0.05, 0.18e6: a crown is mostly air); coal, glass, diamond and the metals
+  (copper 401, 3.45e6; tin 66.8; iron 80.4; bronze 50; iron-nickel 30) the CRC Handbook's. A test checks every block
+  resolves. The map stores joules; a cell's temperature is its heat over its capacity, held at its melt's pour heat
+  while it takes its latent heat (snow and ice, melting at 0 C under the rest's 15 C, show the rest and pass nothing
+  on while they melt). Two cells pass heat through their half-cells in series, 2 k_a k_b / (k_a + k_b), held to a
+  sixth of what levels the two in a step so an explicit step never overshoots (only diamond meets that hold). What
+  burns lights at 300 C over its own capacity.
+- **An ore melts into its metal and lava**: a block that melts into lava and that a furnace melt (or its rubble's)
+  turns into an ingot or nugget (data/recipes.toml) gives that metal's mass a block (an ingot 1 kg, a nugget a ninth:
+  malachite, chalcopyrite, cassiterite, bog iron and hematite 1 kg, tin gravel 0.5, copper gravel 0.11) as its
+  `molten <metal>` by that fluid's density (1 kg of copper is 0.51 of a unit), and lava for the rest of the block's
+  2600 kg; the mass melted is the mass poured. What falls short of a whole unit is owed by fluid kind
+  (`Server::dev_owed`, saved) and poured with the next melt's, never rounded away; metal is booked out of `froze`
+  as a thaw is, lava as erupted.
+- **Heat and the beam's ball cross a face's edge**: a cell's four neighbours on its layer and the ball's cells are
+  walked with `world::fold`, as water flows, onto the next face (each cell once).
+Cost: 32,768 held cells median 2.2 ms a tick, `play` profile, as before within the noise (`docs/perf-debt.md`).
+Shortcuts left: the air at an open face is 15 C and a fluid there is air; every face radiates at rock's emissivity;
+heat conducted in lights nothing; a block row added by a live reload is rock's until the next start; an ore's metal
+is the furnace's yield (1 kg a block), not its mineral's real share.
 
 ### Luna's water, air and suit [number at merge, 2026-12-02]
 The research's features 1 to 3 (`reports/Luna features research.md`). **Ice**: the polar shadow's band digs as `ice`

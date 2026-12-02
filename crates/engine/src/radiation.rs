@@ -1,0 +1,237 @@
+//! Radiation from the sky (progression.md "Radiation", Luna features research 5 and 6): a dose in mSv that builds
+//! with exposure and fades slowly, its rate the open sky's (`data/radiation.toml`, the Moon's measured surface rate
+//! times a play scale) cut by the mass along the way to the sky: blocks by their density along a few rays up, the
+//! body's air as its column, and a body's magnetic field (ADR 0185's `World::field`). Solar storms are a schedule of
+//! the seed and the world's clock alone, on every body at once; a field turns them away and air soaks them up.
+use crate::blocks::{Def, BLOCKS};
+use crate::world::World;
+use glam::DVec3;
+use serde::Deserialize;
+
+pub const RADIATION_TOML: &str = include_str!("../../../data/radiation.toml");
+
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Params {
+    pub surface_msv_day: f64,
+    pub play: f64,
+    pub storm: f64,
+    pub gcr_gcm2: f64,
+    pub storm_gcm2: f64,
+    pub field_gcr: f64,
+    pub fade_day: f64,
+    pub sick_msv: f64,
+    pub sick_s: f64,
+    pub deadly_msv: f64,
+    pub deadly_s: f64,
+    pub every_days: f64,
+    pub hours: f64,
+    pub warn_s: f64,
+}
+
+impl Params {
+    pub fn parse(text: &str) -> Result<Params, String> {
+        let p: Params = toml::from_str(text).map_err(|e| format!("data/radiation.toml: {e}"))?;
+        let pos = [p.surface_msv_day, p.play, p.storm, p.gcr_gcm2, p.storm_gcm2, p.sick_msv, p.sick_s, p.deadly_s, p.every_days, p.hours, p.warn_s];
+        if pos.iter().any(|x| !x.is_finite() || *x <= 0.0) {
+            return Err("data/radiation.toml: every rate, length, threshold and time is above 0".into());
+        }
+        if !(0.0..=1.0).contains(&p.field_gcr) || !(0.0..1.0).contains(&p.fade_day) || p.deadly_msv <= p.sick_msv {
+            return Err("data/radiation.toml: field_gcr in 0..=1, fade_day in 0..1, deadly_msv over sick_msv".into());
+        }
+        if p.hours / 24.0 + p.warn_s / crate::sky::DAY >= p.every_days {
+            return Err("data/radiation.toml: a storm and its warning fit in its window".into());
+        }
+        Ok(p)
+    }
+}
+
+pub static RAD: std::sync::LazyLock<Params> = std::sync::LazyLock::new(|| Params::parse(RADIATION_TOML).unwrap_or_else(|e| panic!("{e}")));
+
+/// A block's density, g/cm3, from what the row says it is.
+/// shortcut: by kind, not a row value (rock 2.7, soil and rubble 1.6, wood 0.6, a plant 0.1, metal 7.9); a
+/// `density` key in data/blocks.toml when a block must shield otherwise (lead, packed regolith). Liquids not counted.
+pub fn density(d: &Def) -> f64 {
+    if !d.solid {
+        0.0
+    } else if d.metal > 0.5 {
+        7.9
+    } else if d.soft || d.see == crate::blocks::See::Cutout {
+        0.1
+    } else if d.wood {
+        0.6
+    } else if d.loose || d.falls || d.rubble_of.is_some() {
+        1.6
+    } else {
+        2.7
+    }
+}
+
+/// The rays up from the eye: equal shares of the sky's half, cos of the zenith angle evenly spaced, round by the
+/// golden angle.
+pub const RAYS: usize = 10;
+/// How far a ray looks, m, and its step.
+/// shortcut: rock farther than 32 m along a ray is not counted (any roof that far is a shelter by its first metres).
+pub const REACH: f64 = 32.0;
+pub const STEP: f64 = 0.5;
+
+/// The share of the open sky's dose (cosmic rays, storm) that reaches the eye at `eye` (up `up`) through the blocks
+/// over it: the mean over `RAYS` of e^-(g/cm2 along the ray / the source's length).
+pub fn shade(world: &World, eye: DVec3, up: DVec3) -> [f64; 2] {
+    let p = &*RAD;
+    let (a, b) = up.any_orthonormal_pair();
+    let mut out = [0.0; 2];
+    for k in 0..RAYS {
+        let cz = 1.0 - (k as f64 + 0.5) / RAYS as f64;
+        let (sz, phi) = ((1.0 - cz * cz).sqrt(), k as f64 * 2.399_963);
+        let dir = up * cz + (a * phi.cos() + b * phi.sin()) * sz;
+        let mut gcm2 = 0.0;
+        let mut s = STEP * 0.5;
+        while s < REACH && gcm2 < 20.0 * p.gcr_gcm2 {
+            let id = world.block(world.block_at(eye + dir * s));
+            gcm2 += BLOCKS.get(id).map_or(0.0, density) * STEP * 100.0;
+            s += STEP;
+        }
+        out[0] += (-gcm2 / p.gcr_gcm2).exp() / RAYS as f64;
+        out[1] += (-gcm2 / p.storm_gcm2).exp() / RAYS as f64;
+    }
+    out
+}
+
+/// The sky's own shares for each source over a body: its air's column `air_gcm2` (the pressure over g), and its
+/// field (`World::field`, Terra's 1) turning away `field_gcr` of the cosmic rays and all of a storm.
+pub fn sky(air_gcm2: f64, field: f64) -> [f64; 2] {
+    let (p, f) = (&*RAD, field.clamp(0.0, 1.0));
+    [(-air_gcm2 / p.gcr_gcm2).exp() * (1.0 - p.field_gcr * f), (-air_gcm2 / p.storm_gcm2).exp() * (1.0 - f)]
+}
+
+/// The dose rate, mSv a second of the world's clock, at shares `through` (`shade` times `sky`) with a storm on or
+/// not; `worn` g/cm2 is what the player wears (the suit's shielding goes here; none yet).
+pub fn rate(through: [f64; 2], storm: bool, worn: f64) -> f64 {
+    let (p, worn) = (&*RAD, worn.max(0.0));
+    let open = p.surface_msv_day * p.play / crate::sky::DAY;
+    open * (through[0] * (-worn / p.gcr_gcm2).exp() + if storm { p.storm * through[1] * (-worn / p.storm_gcm2).exp() } else { 0.0 })
+}
+
+/// Where the storms stand at time `t` (s of the world's clock).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Storm {
+    Calm,
+    /// It comes in this many seconds.
+    Warn(f64),
+    /// It is on, this many seconds left.
+    On(f64),
+}
+
+/// The storm of window k starts (s): at a time in the window from the seed, never in its first fifth.
+pub fn storm_start(seed: i32, k: u64) -> f64 {
+    let p = &*RAD;
+    let (window, len) = (p.every_days * crate::sky::DAY, p.hours * crate::sky::DAY / 24.0);
+    let mut h = (seed as u32 as u64) ^ k.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0x5241_4449;
+    h = (h ^ (h >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    h = (h ^ (h >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    let u = ((h ^ (h >> 31)) >> 11) as f64 / (1u64 << 53) as f64;
+    k as f64 * window + (0.2 + 0.8 * u) * (window - len)
+}
+
+pub fn storm(seed: i32, t: f64) -> Storm {
+    let p = &*RAD;
+    let (window, len) = (p.every_days * crate::sky::DAY, p.hours * crate::sky::DAY / 24.0);
+    let k = (t.max(0.0) / window) as u64;
+    // this window's storm, or the next's warning reaching back over its edge
+    for k in [k, k + 1] {
+        let s = storm_start(seed, k);
+        if t >= s && t < s + len {
+            return Storm::On(s + len - t);
+        }
+        if t >= s - p.warn_s && t < s {
+            return Storm::Warn(s - t);
+        }
+    }
+    Storm::Calm
+}
+
+/// A player's dose, mSv (the server's; not saved, as the breath), and its harm's clock.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Dose {
+    pub msv: f64,
+    pub clock: u32,
+}
+
+impl Dose {
+    /// `dt` seconds at `rate` mSv/s: it builds, and the body repairs `fade_day` of it a game day.
+    pub fn step(&mut self, rate: f64, dt: f64) {
+        let k = -(1.0 - RAD.fade_day).ln() / crate::sky::DAY;
+        self.msv = (self.msv + rate * dt) * (-k * dt).exp();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_data_parses_and_its_ranges_hold() {
+        let p = Params::parse(RADIATION_TOML).unwrap();
+        assert_eq!(p.surface_msv_day, 1.4);
+        assert!(Params::parse(&RADIATION_TOML.replace("fade_day = 0.1", "fade_day = 1.5")).is_err());
+        assert!(Params::parse(&RADIATION_TOML.replace("deadly_msv = 4000.0", "deadly_msv = 10.0")).is_err());
+        assert!(Params::parse(&format!("{RADIATION_TOML}\nglow = 1\n")).unwrap_err().contains("glow"));
+    }
+
+    /// The open sky on an airless body: the play rate, 140 mSv a game day; a storm 51 times it; air and a field.
+    #[test]
+    fn the_open_rate_and_what_the_sky_takes() {
+        let day = |r: f64| r * crate::sky::DAY;
+        assert!((day(rate([1.0; 2], false, 0.0)) - 140.0).abs() < 1e-9);
+        assert!((day(rate([1.0; 2], true, 0.0)) - 140.0 * 51.0).abs() < 1e-6);
+        // Terra: 101 kPa over 9.8 m/s2 is 1033 g/cm2 of air, and her field: next to nothing reaches the ground (under
+        // the real sea level's cosmic dose, about 1e-3 mSv a day)
+        let terra = sky(101_325.0 / 9.81 / 10.0, 1.0);
+        assert!(day(rate(terra, true, 0.0)) < 0.01, "{terra:?}");
+        // Luna: no air, a field of 0.0025: the open rate, a storm all but whole
+        let luna = sky(0.0, 0.0025);
+        assert!(luna[0] > 0.99 && luna[1] > 0.99, "{luna:?}");
+        // a suit's few g/cm2 take a share of a storm
+        assert!(rate([1.0; 2], true, 5.0) < rate([1.0; 2], true, 0.0));
+        assert_eq!(rate([1.0; 2], true, -50.0), rate([1.0; 2], true, 0.0), "nothing worn adds no dose");
+    }
+
+    #[test]
+    fn the_dose_builds_and_fades() {
+        let mut d = Dose::default();
+        let r = rate([1.0; 2], false, 0.0);
+        for _ in 0..1800 {
+            d.step(r, 1.0);
+        }
+        assert!(d.msv > 125.0 && d.msv < 140.0, "a day in the open {}", d.msv);
+        let was = d.msv;
+        for _ in 0..1800 {
+            d.step(0.0, 1.0);
+        }
+        assert!((d.msv / was - 0.9).abs() < 1e-6, "a day out of it repairs a tenth: {}", d.msv / was);
+    }
+
+    /// The schedule is the seed's and the clock's alone: the same twice, one storm a window, its warning first.
+    #[test]
+    fn storms_are_the_seeds_and_warned() {
+        let p = &*RAD;
+        let len = p.hours * crate::sky::DAY / 24.0;
+        let window = p.every_days * crate::sky::DAY;
+        for seed in [1, 7, -12345] {
+            for k in 0..20 {
+                let s = storm_start(seed, k);
+                assert_eq!(s, storm_start(seed, k));
+                assert!(s >= k as f64 * window + 0.2 * (window - len) && s + len <= (k + 1) as f64 * window);
+                assert_eq!(storm(seed, s - p.warn_s + 1.0), Storm::Warn(p.warn_s - 1.0));
+                assert_eq!(storm(seed, s + 10.0), Storm::On(len - 10.0));
+                assert_eq!(storm(seed, s + len + 1.0), Storm::Calm);
+                assert_eq!(storm(seed, s - p.warn_s - 1.0), Storm::Calm);
+            }
+        }
+        assert_ne!(storm_start(1, 3), storm_start(2, 3), "another seed, another time");
+        // about one storm-hours' share of the time on
+        let on = (0..20_000).filter(|i| matches!(storm(5, *i as f64 * 9.0), Storm::On(_))).count() as f64 / 20_000.0;
+        assert!((on - len / window).abs() < 0.01, "{on}");
+    }
+}

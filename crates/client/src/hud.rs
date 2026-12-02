@@ -1614,6 +1614,26 @@ pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
     }
 }
 
+/// The radiation readout beside the core's sign (`ToClient::Radiation`): the dose, mSv, and the rate, mSv a game
+/// hour, yellow, orange from half the sick dose, red past it; under it a solar storm coming or on, its seconds
+/// counted down from `ago` s since it was told. Nothing while there is no dose, rate or storm to show.
+pub fn radiation(p: &mut Paint, dose: f32, rate: f32, storm: Option<(bool, u32)>, ago: f32, t: f32) {
+    if dose < 0.05 && rate < 0.05 && storm.is_none() {
+        return;
+    }
+    let sick = engine::radiation::RAD.sick_msv as f32;
+    let colour = if dose >= sick { [1.0, 0.3, 0.25, 1.0] } else if dose >= sick / 2.0 { [1.0, 0.6, 0.2, 1.0] } else { [0.95, 0.9, 0.35, 1.0] };
+    // (two lines from a line over the core's sign: the second clear of the hunger row under it)
+    let (x, y) = (p.w / 2.0 + 16.0 + 10.0, core_y(p.h) + 28.0 - 2.0 * LINE);
+    p.text(x, y, &format!("{dose:.1} mSv  +{rate:.1}/h"), colour);
+    if let Some((on, secs)) = storm {
+        let left = (secs as f32 - ago).max(0.0) as u32;
+        let line = if on { format!("SOLAR STORM {}:{:02} left", left / 60, left % 60) } else { format!("solar storm in {}:{:02}", left / 60, left % 60) };
+        let blink = if on && (t * 2.0) as u32 % 2 == 0 { 0.55 } else { 1.0 };
+        p.text(x, y + LINE, &line, [1.0, 0.35 + 0.4 * (!on) as u8 as f32, 0.2, blink]);
+    }
+}
+
 /// Another player's name over its head (bugs/2026-11-30_19-46-46, as Minecraft's): centred on `at`, on a dark pane,
 /// drawn on the 2D layer so walls never hide it.
 pub fn nametag(p: &mut Paint, at: (f32, f32), name: &str) {

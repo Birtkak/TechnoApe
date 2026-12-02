@@ -296,6 +296,9 @@ pub(crate) struct App {
     /// The core body temperature as the server last sent it, tenths of a degree C (ADR 0296), and when its level
     /// (`hud::core_level`) last changed, for the sign's flash.
     pub(crate) core: (i16, Option<Instant>),
+    /// Radiation as the server last sent it (`ToClient::Radiation`): dose, mSv; rate, mSv a game hour; a solar
+    /// storm (on, seconds) and when that came.
+    pub(crate) rad: (f32, f32, Option<(bool, u32)>, Instant),
     pub(crate) flash: [(Instant, u8); 2],
     /// The clock when food was last eaten (bugs/2026-11-29_08-19-37).
     pub(crate) ate_at: f64,
