@@ -167,6 +167,8 @@ pub struct Models {
     /// The names a state or event may pick: `data/effects.toml`'s rows and groups, `data/sounds.toml`'s rows.
     effects: Vec<String>,
     sounds: Vec<String>,
+    /// Drawing and writing out all 150 models every frame for the file list cost over 100 ms a frame (2026-12-02).
+    shown: Shown,
     /// The state chosen in the inspector, the one the view plays (none: the timeline's clip), and the event
     /// chosen on the timeline; the name boxes being typed in.
     state: Option<usize>,
@@ -182,6 +184,32 @@ pub struct Models {
     /// The Paint tool's eraser, and a stroke under way (one undo step).
     erase: bool,
     stroking: bool,
+}
+
+/// The file list's thumbnail and unsaved mark of each model not open, by its key below.
+type Shown = std::cell::RefCell<std::collections::HashMap<String, (u64, Img, bool)>>;
+
+/// A model's thumbnail and whether it is unsaved, for the file list and the status line. The open model is
+/// worked out afresh; any other changes only by an undo, a save, a reload or a restore, which move its key.
+fn shown(cache: &Shown, open: Option<&str>, n: &str, d: &MDoc) -> (Img, bool) {
+    let live = || (voxel::thumb(&d.m, (d.paint.w > 0).then_some(&d.paint)), d.dirty());
+    if open == Some(n) {
+        return live();
+    }
+    let key = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (d.rev, d.hist.undo.len(), d.hist.redo.len(), &d.saved, &d.paint_saved.as_ref().map(|i| &i.px), d.paint.w, d.paint.px.len()).hash(&mut h);
+        h.finish()
+    };
+    if let Some((k, img, dirty)) = cache.borrow().get(n) {
+        if *k == key {
+            return (img.clone(), *dirty);
+        }
+    }
+    let (img, dirty) = live();
+    cache.borrow_mut().insert(n.to_string(), (key, img.clone(), dirty));
+    (img, dirty)
 }
 
 impl Models {
@@ -224,6 +252,7 @@ impl Models {
             gen: 0,
             merging: None,
             effects: std::fs::read_to_string(super::effects::EFFECTS).ok().and_then(|t| client::fx::parse_set(&t, &app.pal).ok()).map_or(vec![], |s| s.names().into_iter().map(String::from).collect()),
+            shown: Default::default(),
             sounds: std::fs::read_to_string("data/sounds.toml").ok().and_then(|t| client::audio::parse(&t).ok()).map_or(vec![], |r| r.into_iter().map(|r| r.name).collect()),
             state: None,
             playing_state: None,
@@ -1229,7 +1258,8 @@ impl Page for Models {
             .iter()
             .map(|(n, d)| {
                 let path = format!("{MODELS}/{n}.toml");
-                FileRow { id: n.clone(), label: n.clone(), thumb: Thumb::Img(voxel::thumb(&d.m, (d.paint.w > 0).then_some(&d.paint))), flags: Flags { made: d.saved.is_some(), dirty: d.dirty(), draft: app.is_draft(&path), problem: app.has_problem(&path) } }
+                let (thumb, dirty) = shown(&self.shown, self.open.as_deref(), n, d);
+                FileRow { id: n.clone(), label: n.clone(), thumb: Thumb::Img(thumb), flags: Flags { made: d.saved.is_some(), dirty, draft: app.is_draft(&path), problem: app.has_problem(&path) } }
             })
             .collect()
     }
@@ -1585,6 +1615,9 @@ impl Page for Models {
     fn unsaved(&self) -> Vec<String> {
         self.docs.iter().filter(|(_, d)| d.dirty()).map(|(n, _)| format!("{n}.toml")).collect()
     }
+    fn unsaved_count(&self) -> usize {
+        self.docs.iter().filter(|(n, d)| shown(&self.shown, self.open.as_deref(), n, d).1).count()
+    }
 
     fn save_all(&mut self, app: &mut App) {
         let keep = self.open.clone();
@@ -1645,6 +1678,23 @@ mod tests {
         let d = MDoc::load("furnace", FURNACE, &pal()).unwrap();
         let (_, back) = parse_life("furnace", &d.text(), &pal(), &|_| true, &|_| true).unwrap();
         assert_eq!(back, life, "the page's save dropped the model's life");
+    }
+
+    #[test]
+    fn the_file_list_marks_a_model_not_open_unsaved_after_an_edit_and_clean_after_a_save() {
+        let cache = Shown::default();
+        let mut d = MDoc::load("furnace", FURNACE, &pal()).unwrap();
+        assert!(!shown(&cache, None, "furnace", &d).1, "as opened: saved");
+        // an edit as the page makes one: a history step, the model changed, the edit count on
+        d.hist.push((d.m.clone(), d.life.clone(), d.paint.clone()), "Edit");
+        d.m.parts[0].pivot = [3.0, 0.0, 4.0];
+        d.rev += 1;
+        assert!(shown(&cache, None, "furnace", &d).1, "edited, yet shown as saved");
+        d.saved = Some(d.text());
+        assert!(!shown(&cache, None, "furnace", &d).1, "saved, yet shown as unsaved");
+        // the open model is worked out afresh every frame, though nothing moved its key
+        d.m.parts[0].pivot = [5.0, 0.0, 4.0];
+        assert!(shown(&cache, Some("furnace"), "furnace", &d).1, "the open model's edit not shown");
     }
 
     #[test]
@@ -1941,7 +1991,14 @@ impl Models {
     /// The model files changed by another program: an unedited one is reloaded, an edited one asks (the
     /// Textures page's rule, `shell::outside`).
     fn outside(&mut self, app: &mut App) {
-        for name in self.docs.keys().cloned().collect::<Vec<_>>() {
+        // only what the watch saw change: reading all 300 models every second froze the window 600 ms (2026-12-02)
+        let names: std::collections::BTreeSet<String> = std::mem::take(&mut app.models_changed)
+            .iter()
+            .filter_map(|p| p.strip_prefix(&format!("{MODELS}/")))
+            .map(|f| f.strip_suffix(".toml").or(f.strip_suffix(".png")).unwrap_or(f).to_string())
+            .filter(|n| self.docs.contains_key(n))
+            .collect();
+        for name in names {
             let path = format!("{MODELS}/{name}.toml");
             let Ok(text) = std::fs::read_to_string(&path) else { continue };
             // (a file the game would refuse is left to the file check)
