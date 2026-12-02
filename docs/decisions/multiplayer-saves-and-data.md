@@ -58,7 +58,7 @@ INDEX.md lists every number.
 - A joining player receives every edit in one message (`shortcut:` chunked sync when worlds grow) [0006].
 
 ### The wire's version [number at merge, 2026-12-03]
-- `net::PROTOCOL` (a u32, 1 now) is raised with every change to a message's layout. `ToServer::Hello { name,
+- `net::PROTOCOL` (a u32, 0x7A_0001 now: past any player id, which an older server's Welcome put first) is raised with every change to a message's layout. `ToServer::Hello { name,
   version }` carries the client's, `ToClient::Welcome { version, id, .. }` the server's. Hello and Welcome stay the
   first variant of their enum, Welcome's version its first field and Hello's after its name, and anything new goes
   after them, so another build's first message is read that far: a Hello ends at its version and decodes whole; a
@@ -66,7 +66,8 @@ INDEX.md lists every number.
 - A mismatch parts them with one reason both sides word alike, `server is version X, client Y: update`
   (`net::other_version`): the client returns to the title with it (a scripted run and a bot panic with it); the
   server answers a Hello of another version with it as a chat line and lets the client go.
-- Hello's version is last so a recording from before it reads (as 0, replayed as this build's client).
+- Hello's version is last so a recording from before it reads: a frame that ends at the name is this build's client
+  (`replay::read_recording`); one recorded since replays with the version it came with.
 - Builds from before this cannot read either first message of a new one: they fail at decode as before, with no
   reason shown; from this version on, a mismatch says why.
 - Alternatives rejected: a version frame under the messages in `net::tcp` (the local links need none, but the

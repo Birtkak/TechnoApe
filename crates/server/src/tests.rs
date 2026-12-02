@@ -5910,6 +5910,26 @@ fn a_strike_on_a_cell_that_does_not_exist_is_ignored() {
     assert_eq!(s.clients.len(), 1, "still served");
 }
 
+/// The review of 38cc9f0f: a recording's Hello written before the wire's version (its frame ends at the name) reads as
+/// this build's client; one recorded since keeps the version it came with, so an old client refused live is refused
+/// again on replay.
+#[test]
+fn a_recordings_hello_keeps_its_version_unless_it_is_from_before_it() {
+    let old = postcard::to_stdvec(&(3u32, 5u64, 1u32, 0u32, "ape".to_string())).unwrap();
+    let new = postcard::to_stdvec(&Ev::Msg { tick: 6, id: 2, m: ToServer::Hello { name: "bob".into(), version: 0 } }).unwrap();
+    let mut bytes = Vec::new();
+    for f in [&old, &new] {
+        bytes.extend((f.len() as u32).to_le_bytes());
+        bytes.extend(f);
+    }
+    let path = std::env::temp_dir().join(format!("technoape-hello-{}.rec", std::process::id()));
+    std::fs::write(&path, bytes).unwrap();
+    let evs = crate::replay::read_recording(&path).unwrap();
+    std::fs::remove_file(&path).ok();
+    let versions: Vec<u32> = evs.iter().filter_map(|e| if let Ev::Msg { m: ToServer::Hello { version, .. }, .. } = e { Some(*version) } else { None }).collect();
+    assert_eq!(versions, vec![engine::net::PROTOCOL, 0]);
+}
+
 /// The wire's version (ADR [number at merge, 2026-12-03], the bug hunt of 2026-12-02's N1): a client's Hello of
 /// another version is answered with the reason, and the client let go; its Welcome named the server's version.
 #[test]

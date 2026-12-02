@@ -11,7 +11,8 @@ use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
-pub const PROTOCOL: u32 = 1;
+/// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
+pub const PROTOCOL: u32 = 0x7A_0001;
 
 impl ToServer {
     /// This build's first message.
@@ -931,6 +932,16 @@ mod tests {
             other => panic!("{other:?}"),
         }
         assert_eq!(other_version(PROTOCOL, PROTOCOL), None);
+        // (the review of 38cc9f0f) a server from before the version: its Welcome began with the player's id, from 1
+        // up; read as this layout that id is the version, which must never match
+        for id in [1u32, 2, 1000, 1 << 20] {
+            let old = postcard::to_stdvec(&(0u32, id, 7i32, vec![(1536i32, Some(42u64))], 9u64, 8u64, 2u8, Vec::<crate::bodies::Fragment>::new())).unwrap();
+            let version = match postcard::from_bytes::<ToClient>(&old).ok().or_else(|| ToClient::other_version(&old)) {
+                Some(ToClient::Welcome { version, .. }) => version,
+                other => panic!("{other:?}"),
+            };
+            assert_ne!(version, PROTOCOL, "an old server's id {id} names another version");
+        }
         // a recording's Hello of the old layout, its name last
         let old = postcard::to_stdvec(&(0u32, "ape".to_string())).unwrap();
         assert_eq!(postcard::from_bytes::<ToServer>(&old).unwrap(), ToServer::Hello { name: "ape".into(), version: 0 });

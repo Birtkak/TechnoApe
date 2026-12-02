@@ -39,7 +39,15 @@ pub fn read_recording(path: &Path) -> std::io::Result<Vec<Ev>> {
     while at + 4 <= bytes.len() {
         let n = u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
         let Some(b) = bytes.get(at + 4..at + 4 + n) else { break };
-        evs.push(postcard::from_bytes(b).map_err(std::io::Error::other)?);
+        let mut ev: Ev = postcard::from_bytes(b).map_err(std::io::Error::other)?;
+        // a Hello recorded before the wire's version ends at its name (read as 0; written again it is longer): it was
+        // this build's client's. One recorded since keeps the version it came with, refused on replay as it was live.
+        if matches!(&ev, Ev::Msg { m: ToServer::Hello { version: 0, .. }, .. }) && postcard::to_stdvec(&ev).map_or(0, |e| e.len()) > b.len() {
+            if let Ev::Msg { m: ToServer::Hello { version, .. }, .. } = &mut ev {
+                *version = engine::net::PROTOCOL;
+            }
+        }
+        evs.push(ev);
         at += 4 + n;
     }
     Ok(evs)
@@ -137,11 +145,7 @@ pub fn replay(path: &Path, until: Option<u64>) -> std::io::Result<Replayed> {
             }
             Ev::Msg { id, m, .. } => {
                 if let Some(l) = links.get(id) {
-                    // (a Hello recorded before the wire's version, read as 0, was this build's client's)
-                    l.send(match m {
-                        ToServer::Hello { name, version: 0 } => ToServer::hello(name.clone()),
-                        m => m.clone(),
-                    });
+                    l.send(m.clone());
                 }
             }
             Ev::Leave { id, .. } => {

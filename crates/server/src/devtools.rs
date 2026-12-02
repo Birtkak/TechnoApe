@@ -405,7 +405,8 @@ impl Server {
                 continue;
             }
             // warmed to its melt: it melts, its heat spent on it (what burns waits for the beam: shortcut)
-            if *left > 0 && q > 0.0 && engine::fire::catches(m) == 0.0 && BLOCKS.solid(m) && now >= *melts.entry(m).or_insert_with(|| engine::fluids::melt_of(m).2) {
+            // (a closed floor never melts, `melt_cell` refused: it is not asked, so it spends none of the edits)
+            if *left > 0 && q > 0.0 && !self.world.closed_floor(b) && engine::fire::catches(m) == 0.0 && BLOCKS.solid(m) && now >= *melts.entry(m).or_insert_with(|| engine::fluids::melt_of(m).2) {
                 *left -= 1;
                 if self.melt_cell(b, m, changed) {
                     melted += now;

@@ -797,7 +797,10 @@ fn a_closed_floor_cell_pours_no_lava() {
     }
     let erupted = s.world.water.erupted;
     let mut changed = Vec::new();
-    s.dev_conduct(1.0, &mut changed);
+    // (the review of 38cc9f0f: a cell that cannot melt does not ask, so it spends none of the tick's edits)
+    let mut left = 1;
+    s.dev_conduct_part(1.0, None, &mut left, &mut changed);
+    assert_eq!(left, 1, "no edit spent on the floor");
     assert_eq!(s.world.block(floor), m, "the floor stays");
     assert_eq!(s.world.water.erupted, erupted, "no lava poured");
     assert!(changed.iter().all(|e| e.0.pos.z > 0), "no floor cell told: {changed:?}");
