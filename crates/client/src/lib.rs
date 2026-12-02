@@ -409,10 +409,6 @@ pub fn main() {
     // a panic writes bugs/<UTC time>-crash/ first (bugs/2026-11-29_15-30-09: the release build aborts, its message was lost)
     engine::crash::install(concat!("technoape ", env!("TECHNOAPE_BUILD")), console::crash_tail);
     console::attach();
-    if let Err(e) = gpu::bodies_fit(BODIES.len()) {
-        eprintln!("[technoape] {e}");
-        std::process::exit(1);
-    }
     let mut args = parse_args(std::env::args().skip(1));
     // crash=1: a panic on purpose, to see the crash's report written
     assert!(args.get("crash", 0) != 1, "crash=1: a panic on purpose");
@@ -708,7 +704,6 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     let waypoint_file = save_path.as_ref().map(|s| format!("{s}.waypoints"));
     // the server spawns players on the +y pole; the client starts its prediction there too
     let spawn = world.bodies[0].spawn_point();
-    gpu::bodies_fit(world.bodies.len()).unwrap_or_else(|e| panic!("{e}"));
     // run=sim stands at the spawn, among its players (sim.rs)
     if (run == "sim" || run == "view") && !args.0.contains_key("at") {
         let s = world.bodies[0].spawn;

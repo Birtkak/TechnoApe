@@ -140,20 +140,80 @@ pub(crate) const CPU_STAGES: [&str; 16] =
 pub(crate) const MAX_FX: usize = crate::fx::CAP[2] + crate::fx::CRACKS;
 /// The most bodies the GPU holds (WGSL `MAX_BODIES`, the size of `bodies` and `far` in shader_vertex.wgsl; a body
 /// rides 8 bits of a chunk's, a G-buffer's and a water quad's word, a lane of 4 a particle's, fx.rs `lanes_for`): a
-/// stated limit (step 6b, was 4, then 16), checked at start by `bodies_fit`. A world may hold more
-/// (`engine::bodies::MAX`, 1024: ADR 0355).
-/// shortcut: a world of more than 256 bodies is refused by the client; give the nearest 256 the GPU's slots when
-/// a world first grows past it (ADR 0340 stage 4b's fragments)
+/// stated limit (step 6b, was 4, then 16). A world may hold more (`engine::bodies::MAX`, 1024: ADR 0355): the
+/// GPU's words carry a body's slot (`slot`), which the 256 nearest have (ADR 0356).
 pub(crate) const MAX_BODIES: usize = 256;
 /// The bodies whose wind seas are drawn (`waves_tex`: six layers each; 6 x 256 would pass wgpu's 256 layers).
 /// shortcut: a body past the first 16 has a calm sea; give the waves a texture of their own per body when a fragment
 /// with open sea is played on
 pub(crate) const WAVES_BODIES: usize = 16;
 
-/// Whether `n` bodies (`data/bodies.toml`'s rows) fit on the GPU; a world of more is refused at start, never
-/// drawn with a body id wrapped onto another body.
-pub(crate) fn bodies_fit(n: usize) -> Result<(), String> {
-    if n <= MAX_BODIES { Ok(()) } else { Err(format!("data/bodies.toml has {n} bodies; the renderer holds at most {MAX_BODIES} (gpu.rs MAX_BODIES, the `bodies` of shader.wgsl)")) }
+/// A body without a GPU slot (`slots_for`): past the 256 nearest, not drawn.
+pub(crate) const NO_SLOT: u16 = u16::MAX;
+/// Each body's GPU slot (ADR 0356): every word the GPU reads a body from (a chunk's info, a water quad, the
+/// G-buffer, a lamp, the far lights, a particle's lane) holds its slot, the index of `Globals::bodies`. A world of
+/// up to 256 bodies has each in its own (every word as before); past that the 256 nearest the camera (`dist`, one
+/// a body; the home always among them) have one, each keeping its slot while it stays among them, and the one that
+/// comes takes a slot one that left freed.
+/// shortcut: a body past the 256 nearest is not drawn at all (no point of light either); give the far ones a cheaper
+/// list of their own when a field of more than 256 fragments is seen to lack its far ones
+pub(crate) fn slots_for(prev: &[u16], dist: &[f64]) -> Vec<u16> {
+    let n = dist.len();
+    if n <= MAX_BODIES {
+        return (0..n as u16).collect();
+    }
+    let mut by: Vec<usize> = (0..n).collect();
+    by.sort_by(|&a, &b| (a != 0).cmp(&(b != 0)).then(dist[a].total_cmp(&dist[b])).then(a.cmp(&b)));
+    let near = &by[..MAX_BODIES];
+    let (mut out, mut used) = (vec![NO_SLOT; n], [false; MAX_BODIES]);
+    for &b in near {
+        // (a slot two bodies held, as a table left by a world before can say, goes to the nearer one)
+        if let Some(&s) = prev.get(b).filter(|&&s| s != NO_SLOT && !used[s as usize]) {
+            (out[b], used[s as usize]) = (s, true);
+        }
+    }
+    let mut free = (0..MAX_BODIES).filter(|&s| !used[s]);
+    for &b in near {
+        if out[b] == NO_SLOT {
+            out[b] = free.next().expect("a slot free for each of the nearest") as u16;
+        }
+    }
+    out
+}
+/// This frame's slots (`set_slots`), by body: the identity until a world of more than 256 bodies sets them.
+static SLOT: [std::sync::atomic::AtomicU16; engine::bodies::MAX] = {
+    let mut a = [const { std::sync::atomic::AtomicU16::new(NO_SLOT) }; engine::bodies::MAX];
+    let mut b = 0;
+    while b < MAX_BODIES {
+        a[b] = std::sync::atomic::AtomicU16::new(b as u16);
+        b += 1;
+    }
+    a
+};
+/// Body `body`'s GPU slot this frame, None past the 256 nearest.
+pub(crate) fn slot(body: u16) -> Option<usize> {
+    SLOT.get(body as usize).map(|s| s.load(std::sync::atomic::Ordering::Relaxed)).filter(|&s| s != NO_SLOT).map(|s| s as usize)
+}
+/// The slot a GPU word packs for `body`: its own, 0 for one without (whose words are not drawn).
+pub(crate) fn gpu_body(body: u16) -> u16 {
+    slot(body).map_or(0, |s| s as u16)
+}
+/// This frame's slots (`slots_for`), once a frame before any word is packed: each slot's body (NO_SLOT for an empty
+/// one), and the bodies whose slot changed (their chunks' entries and water are written again).
+pub(crate) fn set_slots(dist: &[f64]) -> ([u16; MAX_BODIES], Vec<u16>) {
+    let prev: Vec<u16> = SLOT[..dist.len()].iter().map(|s| s.load(std::sync::atomic::Ordering::Relaxed)).collect();
+    let now = slots_for(&prev, dist);
+    let (mut body, mut moved) = ([NO_SLOT; MAX_BODIES], Vec::new());
+    for (b, (&p, &s)) in prev.iter().zip(&now).enumerate() {
+        if p != s {
+            SLOT[b].store(s, std::sync::atomic::Ordering::Relaxed);
+            moved.push(b as u16);
+        }
+        if s != NO_SLOT {
+            body[s as usize] = b as u16;
+        }
+    }
+    (body, moved)
 }
 /// A body in the G-buffer's albedo alpha: shader_vertex.wgsl `gb_alpha` on the CPU, for the test that holds it.
 #[cfg(test)]
@@ -442,14 +502,39 @@ fn a_wind_seas_bands_move_at_its_own_bodys_gravity() {
     assert!(!f.contains("for (var bi = 0u;") && !f.contains("g.waves[band]"), "no band counter standing for the body");
 }
 
-/// More bodies than the GPU holds are refused with a message naming the limit (0163-n-bodies); this build's
-/// rows fit.
+/// The GPU's slots (ADR 0356): a world of up to 256 bodies has each body in its own slot (every word as before);
+/// past that the 256 nearest the camera have one, each keeping it while it stays among them, the one that comes
+/// taking the slot the one that left freed, and the rest none (not drawn).
 #[test]
-fn more_bodies_than_the_gpu_holds_are_refused() {
-    assert!(bodies_fit(engine::bodies::BODIES.len()).is_ok());
-    assert!(bodies_fit(MAX_BODIES).is_ok());
-    let e = bodies_fit(MAX_BODIES + 1).expect_err("257 bodies refused");
-    assert!(e.contains("257 bodies") && e.contains("at most 256"), "{e}");
+fn the_nearest_256_bodies_hold_the_gpus_slots() {
+    let none = vec![NO_SLOT; 0];
+    let few = slots_for(&none, &[5.0, 1.0, 9.0, 2.0, 7.0]);
+    assert_eq!(few, [0, 1, 2, 3, 4]);
+    let all = slots_for(&none, &vec![1.0; MAX_BODIES]);
+    assert!(all.iter().enumerate().all(|(b, &s)| s as usize == b), "256 bodies: the slot is the body");
+    // 300 bodies, body b at distance b: the 256 nearest (0..256) hold slots, each once
+    let n = 300;
+    let mut dist: Vec<f64> = (0..n).map(|b| b as f64).collect();
+    let a = slots_for(&none, &dist);
+    assert!((0..256).all(|b| a[b] != NO_SLOT) && (256..n).all(|b| a[b] == NO_SLOT));
+    let mut seen = a.iter().filter(|&&s| s != NO_SLOT).copied().collect::<Vec<_>>();
+    seen.sort();
+    seen.dedup();
+    assert_eq!(seen.len(), 256, "each slot once");
+    // body 10 goes far, body 299 comes near: 299 takes 10's slot, every other body keeps its own
+    dist[10] = 1e9;
+    dist[299] = 0.5;
+    let b = slots_for(&a, &dist);
+    assert_eq!((b[10], b[299]), (NO_SLOT, a[10]));
+    assert!((0..256).filter(|&k| k != 10).all(|k| b[k] == a[k]), "the slots that stay do not move");
+    // a slot two bodies held before (a world loaded after another) is held by one of them only
+    let mut twice = a.clone();
+    twice[299] = twice[5];
+    let c = slots_for(&twice, &dist);
+    let mut held: Vec<u16> = c.iter().filter(|&&s| s != NO_SLOT).copied().collect();
+    held.sort();
+    held.dedup();
+    assert_eq!(held.len(), 256, "each slot once");
 }
 
 /// 256 bodies (step 6b, then the fragments): a body's number up to 255 survives every packer that carries one,

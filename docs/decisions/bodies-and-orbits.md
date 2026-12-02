@@ -223,6 +223,20 @@ calls: gas planets after Mars; a gas planet "can be entered and has a solid core
   stream keeps Mars's coarse chunks though it is a point: the "Mars a body" row); 0164's curtains on any body but the
   home; a second gas body drawn; the giant casting a shadow on the sky (its eclipses of the sun for its moons).
 
+### The nearest 256 bodies hold the GPU's slots [0356, 2026-12-02]
+The GPU holds 256 bodies (ADR 0354), a world up to 1024 (0355): every word the GPU reads a body from carries its
+**slot** (`gpu::slot`), the index of `Globals::bodies`: a chunk's info and table entry, a traced instance and the
+TLAS lanes, a water quad, a lamp, the far lights and the giant's index, a particle's or model's lane.
+- Up to 256 bodies the slot is the body (every word as before; the fixed views unchanged). Past that the 256 nearest
+  the camera have one (the home always), each keeping it while it stays among them; one that comes takes a freed
+  slot (`slots_for`, once a frame before any word is packed, `set_slots`). A moved body's chunk entries are written
+  again and its water quads repacked (`WaterMesh::reslot`).
+- CPU-side lists (the cameras, models, the map's globe, players' proxies) stay by body.
+- Shortcuts: a body past the 256 nearest is not drawn at all, not even as a point; past 256 bodies only a body whose
+  slot is its number has wind seas.
+- The client no longer refuses a world of more than 256 bodies (`bodies_fit` is gone).
+Replaces: 0355's refusal of more than 256 bodies by the client.
+
 ### 1024 bodies: the body index a u16 [0355, 2026-12-02]
 A world holds up to **1024 bodies** (`bodies::MAX`; a 1025th is refused), the developer's "limited by 1048 or
 something" (2026-12-02) taken as 1024. A `Block`'s, chunk `Key`'s, `Shape`'s and `Totals`' body, the scars' and

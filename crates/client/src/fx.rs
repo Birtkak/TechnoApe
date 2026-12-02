@@ -860,9 +860,10 @@ static LANE: [AtomicU8; crate::gpu::MAX_BODIES] = {
     }
     a
 };
-/// A body's lane this frame (`set_lanes`): models write it into their pieces' body as particles into `info`.
+/// A body's lane this frame (`set_lanes`): models write it into their pieces' body as particles into `info`. Lanes
+/// go by GPU slot (ADR 0356); a body without one is `CULLED`.
 pub(crate) fn lane(body: u16) -> u32 {
-    LANE[body as usize].load(Ordering::Relaxed) as u32
+    crate::gpu::slot(body).map_or(CULLED, |s| LANE[s].load(Ordering::Relaxed)) as u32
 }
 /// Each body's lane and each lane's body (`Globals::lanes`), from the lanes before and every body's distance from
 /// the camera (one a body). A particle's and a model's word has 4 bits for its body (step 6b): with 16 bodies or
@@ -886,7 +887,7 @@ pub(crate) fn lanes_for(prev: &[u8; crate::gpu::MAX_BODIES], dist: &[f64]) -> ([
     (lane, table)
 }
 /// This frame's lanes (`lanes_for`), set before its particles, piles, debris and models are packed; the table
-/// for `Globals::lanes`.
+/// for `Globals::lanes`. `dist` is by GPU slot (`gpu::set_slots`), one a slot in use.
 pub(crate) fn set_lanes(dist: &[f64]) -> [[u32; 4]; 4] {
     let (lane, table) = lanes_for(&LANE.each_ref().map(|l| l.load(Ordering::Relaxed)), dist);
     for (a, l) in LANE.iter().zip(lane) {
