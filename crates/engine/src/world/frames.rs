@@ -430,11 +430,15 @@ impl World {
     /// body as its row turns it; any other on its analytic orbit (`rail_pose`).
     pub fn pose(&self, f: usize, t: f64) -> Pose {
         match self.free.get(f).copied().flatten() {
-            Some(s) => {
-                let rot = if self.is_fragment(f) { s.base * DQuat::from_rotation_z(s.angle + s.spin * (t - s.t)) } else { self.rail_pose(f, t).rot };
-                Pose { centre: self.centre_at(f as u16, t), rot }
-            }
+            Some(_) => Pose { centre: self.centre_at(f as u16, t), rot: self.turn(f, t) },
             None => self.rail_pose(f, t),
+        }
+    }
+    /// `pose`'s turning alone: a free body's centre (its two-body orbit, solved) is not asked for it.
+    pub(super) fn turn(&self, f: usize, t: f64) -> DQuat {
+        match self.free.get(f).copied().flatten() {
+            Some(s) if self.is_fragment(f) => s.base * DQuat::from_rotation_z(s.angle + s.spin * (t - s.t)),
+            _ => self.rail_pose(f, t).rot,
         }
     }
     /// Body f's pose on its analytic orbit, posed on its parent's pose down the rows (0163-n-bodies): the home by the

@@ -354,7 +354,7 @@ impl World {
             let holes: Vec<Vec<(DVec3, f64)>> = live.iter().map(|&i| self.holes(i)).collect();
             for step in 0..n {
                 let now = t + hs * (step + 1) as f64;
-                let rots: Vec<Option<DQuat>> = live.iter().zip(&holes).map(|(&i, hl)| (!hl.is_empty()).then(|| self.pose(i, now).rot)).collect();
+                let rots: Vec<Option<DQuat>> = live.iter().zip(&holes).map(|(&i, hl)| (!hl.is_empty()).then(|| self.turn(i, now))).collect();
                 for k in 0..live.len() {
                     u[k] += a[k] * (0.5 * hs);
                     x[k] += u[k] * hs;
@@ -376,7 +376,7 @@ impl World {
                     // any other its sphere
                     let ext = |p: usize, n: DVec3| -> f64 {
                         let b = &self.bodies[live[p]];
-                        if b.piece.is_none() { rl[p] } else { b.extent(self.pose(live[p], now).rot.inverse() * n) }
+                        if b.piece.is_none() { rl[p] } else { b.extent(self.turn(live[p], now).inverse() * n) }
                     };
                     // a body whose centre is in another's hole meets that hole's floor, not its sphere
                     let floor = |p: usize, o: usize| -> Option<(DVec3, f64)> {

@@ -1701,12 +1701,12 @@ fn step_free_cost_at_many_bodies() {
     }
 }
 
-/// `World::step_free` per server tick after the destroyer breaks the 1536 planet (pieces of a power law of sizes,
+/// `World::step_free` per server tick after the destroyer breaks the 4 km planet (pieces of a power law of sizes,
 /// touching from `KIN_S` on): the mean over the first 5 s, 30 to 35 s and 55 to 60 s after. Printed.
 #[test]
 #[ignore = "measures: step_free per tick after a break"]
 fn step_free_cost_after_a_break() {
-    let mut w = World::new(1536, 256, 7);
+    let mut w = World::new(6144, crate::bodies::moon_columns(6144), 7);
     let r = w.bodies[0].radius;
     let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 256).unwrap();
     let added = w.shatter(&p).unwrap();
