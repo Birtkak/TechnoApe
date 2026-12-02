@@ -672,6 +672,15 @@ impl App {
                 }
                 // each body's whole air and liquids (ADR 0333): the map's panels
                 Recv::Msg(ToClient::Totals(t)) => self.globe.totals = t,
+                // scars on the land (ADR 0351): its heights made again, every chunk over it meshed again
+                Recv::Msg(ToClient::Scars(v)) => {
+                    for (b, s) in v {
+                        if (b as usize) < self.world.bodies.len() {
+                            self.world.add_scar(b as usize, s);
+                            self.streamer.touch_region(&self.world, b, s.dir, 3.0 * s.radius + 64.0);
+                        }
+                    }
+                }
                 // furnaces holding a crucible (ADR 0325): drawn standing in the fire
                 Recv::Msg(ToClient::Pots(v)) => {
                     for (b, on) in v {

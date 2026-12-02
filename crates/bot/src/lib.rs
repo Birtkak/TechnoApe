@@ -338,6 +338,16 @@ impl Bot {
                     // bots build in creative: a script places without digging first
                     self.link.send(ToServer::Creative(true));
                 }
+                // scars on the land (ADR 0351): a bot walks the reshaped ground
+                Recv::Msg(ToClient::Scars(v)) => {
+                    if let Some(w) = self.world.as_mut() {
+                        for (b, s) in v {
+                            if (b as usize) < w.bodies.len() {
+                                w.add_scar(b as usize, s);
+                            }
+                        }
+                    }
+                }
                 Recv::Msg(ToClient::Edits(v)) => {
                     if let Some(w) = self.world.as_mut() {
                         for (b, m) in v {

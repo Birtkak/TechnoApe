@@ -470,6 +470,9 @@ pub struct Body {
     ore_z: Vec<(f64, f64)>,
     /// The column heights of chunk footprints, shared by every consumer (ADR 0025, E).
     tiles: HeightCache,
+    /// Impacts too wide for blocks (ADR 0351): the ground lowered in a bowl and raised in a rim round each
+    /// (`Body::add_scar`), in every height made after.
+    scars: std::sync::RwLock<Vec<Scar>>,
     /// A baked planet's map and the noise over it (ADR 0043); None: the noise land of ADR 0021.
     baked: Option<Box<Baked>>,
 }
@@ -552,12 +555,41 @@ pub struct HeightTile {
     pub max: f32,
 }
 
+/// An impact's scar on a body's land (ADR 0351): a crater too wide to dig in blocks, made by reshaping the ground's
+/// height, a simple crater's form: a paraboloid bowl `depth` deep to the rim `rim` over the old ground at `radius`
+/// m from the middle (unit direction `dir` from the body's centre), the rim's blanket falling off as the cube of the
+/// distance out to three radii (`impact::BLANKET`).
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Scar {
+    pub dir: DVec3,
+    pub radius: f64,
+    pub depth: f64,
+    pub rim: f64,
+}
+
+impl Scar {
+    /// What it adds to the ground `s` m along the surface from its middle.
+    pub fn offset(&self, s: f64) -> f64 {
+        let r = self.radius.max(1.0);
+        if s < r {
+            -self.depth + (self.depth + self.rim) * (s / r).powi(2)
+        } else if s < 3.0 * r {
+            self.rim * ((r / s).powi(3) - 1.0 / 27.0) * 27.0 / 26.0
+        } else {
+            0.0
+        }
+    }
+}
+
 /// Tiles by (face, level, x, y) with the tick each was last used; past `HEIGHT_TILES` the older half goes.
 /// The seam for world generation: per-column layers computed once, then sampled by every consumer.
 #[derive(Default)]
 struct HeightCache {
     map: std::sync::Mutex<FxMap<(u8, u8, i32, i32), (Arc<HeightTile>, u64)>>,
     tick: std::sync::atomic::AtomicU64,
+    /// How many scars the body has had (ADR 0351): a tile, plant spot or water level made while it changed is not
+    /// kept (it may have been made without the new scar); 0, none, the heights' fast path.
+    epoch: std::sync::atomic::AtomicU64,
     /// The walk's ceiling (`Body::ceiling`), made when a streamer first asks; built tiles raise it.
     ceil: std::sync::OnceLock<Ceiling>,
 }

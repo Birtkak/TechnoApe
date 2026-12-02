@@ -155,6 +155,11 @@ pub fn strength(block: u16) -> f64 {
 /// transient crater 2 Kr V^(1/3) across, the final 1.25 times it (Collins et al. 2005). Small strikes are held by the
 /// ground's strength, large ones by gravity; at most `MAX_DIAMETER`.
 pub fn crater_m(s: &Strike, g: f64, y: f64) -> f64 {
+    crater_full(s, g, y).min(MAX_DIAMETER)
+}
+
+/// `crater_m` without its cap (ADR 0351): past `MAX_DIAMETER` the crater is a scar on the land (`scar`).
+pub fn crater_full(s: &Strike, g: f64, y: f64) -> f64 {
     let u = s.speed * s.angle.to_radians().sin().max(0.0);
     if u <= 0.0 || s.size <= 0.0 {
         return 0.0;
@@ -165,7 +170,178 @@ pub fn crater_m(s: &Strike, g: f64, y: f64) -> f64 {
     let pi3 = y / (GROUND_RHO * u * u);
     let sum = pi2 * r.powf((6.0 * NU - 2.0 - MU) / (3.0 * MU)) + (K2 * pi3 * r.powf((6.0 * NU - 2.0) / (3.0 * MU))).powf((2.0 + MU) / 2.0);
     let volume = K1 * sum.powf(-3.0 * MU / (2.0 + MU)) * mass / GROUND_RHO;
-    (1.25 * 2.0 * KR * volume.cbrt()).min(MAX_DIAMETER)
+    1.25 * 2.0 * KR * volume.cbrt()
+}
+
+/// The scar of a crater `diameter` m across at unit direction `up` from the body's centre (ADR 0351): the bowl `DEPTH`
+/// of its width deep, the rim 0.036 of it high (Pike's simple craters), the blanket out to `BLANKET` radii.
+pub fn scar(up: DVec3, diameter: f64) -> crate::world::Scar {
+    crate::world::Scar { dir: up.normalize(), radius: diameter / 2.0, depth: DEPTH * diameter, rim: 0.036 * diameter }
+}
+
+
+/// Points a scar's bowl is sampled at for its water and rock (`scar_heat`).
+const SCAR_SAMPLES: usize = 2048;
+/// The most iron cells a scar's floor is given (`scar_lens`): 1 million, a lens of some 78 m.
+const LENS_MAX: f64 = 1.0e6;
+
+/// What a scar's strike does with its heat and its rock (ADR 0351), as `dig` and `boil` do for a crater of blocks,
+/// reckoned from `SCAR_SAMPLES` points over its bowl before it is reshaped: the water there boiled first by its share of
+/// what the bowl held, the rest of the heat melting rock (at most the bowl); the gas each kind of block gives off where
+/// the shock passes its pressure (and the lime left as dust); the impactor's iron left unless it was vaporised.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ScarHeat {
+    pub water_m3: f64,
+    pub steam_kg: f64,
+    pub melt_m3: f64,
+    /// (`gas::SPECIES`, kg)
+    pub gas: Vec<(usize, f64)>,
+    /// The dust it lofts, kg: the rock its shock vaporises (a half sphere out to where it falls to `ROCK_VAPOUR`,
+    /// within the bowl) and the impactor past `IRON_VAPOUR`, less the gas-bearing rock's share driven off as gas,
+    /// plus that rock's residue.
+    pub dust: f64,
+    pub iron_m3: f64,
+}
+
+pub fn scar_heat(world: &World, hit: Block, s: &Strike, radius: f64, depth: f64, seed: u64) -> ScarHeat {
+    let mut rng = Rng(seed);
+    let body = &world.bodies[hit.body as usize];
+    let up = (world.block_centre(hit) - body.centre).normalize();
+    let (e1, e2) = (up.any_orthonormal_vector(), up.cross(up.any_orthonormal_vector()));
+    let g0 = world.ground();
+    let (mut water_m, mut kinds) = (0.0, std::collections::HashMap::<u16, usize>::new());
+    for _ in 0..SCAR_SAMPLES {
+        let (x, a) = (radius * rng.f().sqrt(), rng.f() * std::f64::consts::TAU);
+        let q = (up * (x / body.radius).cos() + (e1 * a.cos() + e2 * a.sin()) * (x / body.radius).sin()).normalize();
+        let top = world.air_over_ground(hit.body as usize, q);
+        let (lo, hi) = crate::liquid::Ground::generated(&g0, World::col(top));
+        water_m += (hi - lo).max(0) as f64 / crate::liquid::U as f64;
+        // shortcut: the rock's kinds are the ground's top blocks (a soil cap hides limestone under it); upgrade by
+        // sampling down the bowl's depth
+        *kinds.entry(world.block(Block { pos: top.pos - IVec3::Z, ..top })).or_default() += 1;
+    }
+    let area = std::f64::consts::PI * radius * radius;
+    let water_m3 = water_m / SCAR_SAMPLES as f64 * area;
+    let bowl = area * depth / 2.0;
+    let rows = crate::fluids::FLUIDS.now();
+    let wr = rows.get(crate::fluids::WATER);
+    let h = wr.heat.as_ref().expect("data/fluids.toml's water has its heat");
+    let j_kg = h.capacity as f64 * (wr.boil.as_ref().map_or(100.0, |b| b.at as f64) - h.pour as f64).max(0.0) + h.vaporise as f64;
+    let joules = heat(s);
+    let steam_kg = (water_m3 * wr.density as f64).min(joules * water_m3 / (water_m3 + bowl).max(1.0) / j_kg);
+    let melt_m3 = melt(joules - steam_kg * j_kg).min(bowl);
+    // the gas: each kind's share of the samples, out to where the shock falls to its pressure
+    let (p0, a, n) = (shock(s), s.size / 2.0, decay(s));
+    // (each shell within the bowl: a strike larger than its scar's cap drives off no more than the bowl held)
+    let shell = |p: f64| if p0 > p { 2.0 / 3.0 * std::f64::consts::PI * ((a * (p0 / p).powf(1.0 / n)).min(radius).powi(3) - a.min(radius).powi(3)).max(0.0) } else { 0.0 };
+    let iron_gone = p0 >= IRON_VAPOUR;
+    let (mut gas, mut dust) = (Vec::new(), shell(ROCK_VAPOUR) * GROUND_RHO + if iron_gone { IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi(3) } else { 0.0 });
+    let mut kinds: Vec<(u16, usize)> = kinds.into_iter().collect();
+    kinds.sort();
+    for (m, k) in kinds {
+        let Some((name, share, at)) = BLOCKS.get(m).and_then(|d| d.gas.as_ref()) else { continue };
+        let f = k as f64 / SCAR_SAMPLES as f64;
+        let kg = f * shell(*at as f64 * 1e9) * GROUND_RHO;
+        if kg <= 0.0 {
+            continue;
+        }
+        let sp = crate::gas::SPECIES.iter().position(|x| x.name == *name).expect("blocks.rs checks a gas's species");
+        gas.push((sp, kg * *share as f64));
+        // (its rock inside the vapour's shell counted there as dust: gassed instead, its lime the dust)
+        dust += kg * (1.0 - *share as f64) - f * shell(ROCK_VAPOUR) * GROUND_RHO;
+    }
+    let iron_m3 = if iron_gone { 0.0 } else { std::f64::consts::PI / 6.0 * s.size.powi(3) };
+    ScarHeat { water_m3, steam_kg, melt_m3, gas, dust: dust.max(0.0), iron_m3 }
+}
+
+/// The impactor's iron in a scar's floor (ADR 0351): a half sphere of `m3` (at most `LENS_MAX` cells) under the ground
+/// at unit direction `up` on body `bi`, as it is after the scar, `iron` in each cell.
+pub fn scar_lens(world: &World, bi: usize, up: DVec3, m3: f64, iron: u16) -> Vec<(Block, u16)> {
+    let rho = (3.0 * m3.min(LENS_MAX) / std::f64::consts::TAU).cbrt();
+    let mut out = Vec::new();
+    for (top, r) in disc(world, bi, up, rho) {
+        for dz in 1..=((rho * rho - r * r).sqrt().round() as i32).max(1) {
+            let b = Block { pos: top.pos - IVec3::Z * dz, ..top };
+            if b.pos.z >= 0 {
+                out.push((b, iron));
+            }
+        }
+    }
+    out
+}
+
+/// How deep a scar's melt is poured on its floor, m, and the most poured (`scar_pool`): 20,000 m3, a pool some 56 m
+/// round.
+const POOL_M: f64 = 2.0;
+const POOL_MAX: f64 = 20_000.0;
+
+/// Where a scar's melt of `m3` is poured (ADR 0351): `POOL_M` deep over the floor round unit direction `up`, as (the
+/// air cell over a column's ground, m3). shortcut: at most `POOL_MAX` poured, the rest of the melt counted but not
+/// placed (a sheet of lava km wide the liquids would carry for minutes); upgrade with a melt sheet laid as rock.
+pub fn scar_pool(world: &World, bi: usize, up: DVec3, m3: f64) -> Vec<(Block, i64)> {
+    let rho = (m3.min(POOL_MAX) / (std::f64::consts::PI * POOL_M)).sqrt();
+    disc(world, bi, up, rho).into_iter().map(|(top, _)| (top, POOL_M as i64)).collect()
+}
+
+/// The columns of body `bi` within `rho` m along the ground of unit direction `up`: (the air cell over each one's
+/// ground, its distance, m).
+fn disc(world: &World, bi: usize, up: DVec3, rho: f64) -> Vec<(Block, f64)> {
+    let body = &world.bodies[bi];
+    if rho < 0.5 {
+        return Vec::new();
+    }
+    let mid = world.air_over_ground(bi, up);
+    let k = (rho / 0.6).ceil() as i32 + 1;
+    let mut out = Vec::new();
+    for di in -k..=k {
+        for dj in -k..=k {
+            let (f, i, j) = fold(mid.face as usize, mid.pos.x + di, mid.pos.y + dj, body.n);
+            let col = Block { body: mid.body, face: f as u8, pos: IVec3::new(i, j, mid.pos.z) };
+            let d = (world.block_centre(col) - body.centre).normalize();
+            let r = d.dot(up).clamp(-1.0, 1.0).acos() * body.radius;
+            if r < rho {
+                out.push((world.air_over_ground(bi, d), r));
+            }
+        }
+    }
+    // (near a cube's corner `fold` gives some columns twice: each once; shortcut: the third face's wedge there is
+    // left out)
+    out.sort_by_key(|(b, _)| (b.face, b.pos.x, b.pos.y));
+    out.dedup_by_key(|(b, _)| (b.face, b.pos.x, b.pos.y));
+    out
+}
+
+/// The blocks a scar's strike throws (ADR 0351), `THROWN` of them from its bowl's ground before the land is reshaped:
+/// each the top block of a point spread evenly over the bowl `radius` m round `hit`, as `dig`'s by Housen's speeds
+/// from where it lay, at least enough to land past the rim, 45 degrees up and outward.
+pub fn scar_ejecta(world: &World, hit: Block, s: &Strike, dir: DVec3, radius: f64, seed: u64) -> Vec<Thrown> {
+    let mut rng = Rng(seed);
+    let body = &world.bodies[hit.body as usize];
+    let up = (world.block_centre(hit) - body.centre).normalize();
+    let g = world.gravity(world.block_centre(hit)).length().max(0.1);
+    let ahead = (dir - up * dir.dot(up)).normalize_or_zero();
+    let fastest = s.speed * s.angle.to_radians().sin().max(0.0) / 2.0;
+    let (e1, e2) = (up.any_orthonormal_vector(), up.cross(up.any_orthonormal_vector()));
+    let mut out = Vec::new();
+    for _ in 0..THROWN {
+        // (within 0.9 radii: past it the rim has risen over where it lay)
+        let (x, a) = (0.9 * radius * rng.f().sqrt(), rng.f() * std::f64::consts::TAU);
+        let side = e1 * a.cos() + e2 * a.sin();
+        let q = (up * (x / body.radius).cos() + side * (x / body.radius).sin()).normalize();
+        let top = world.air_over_ground(hit.body as usize, q);
+        let ground = Block { pos: top.pos - IVec3::Z, ..top };
+        let m = world.block(ground);
+        if !BLOCKS.solid(m) {
+            continue;
+        }
+        let housen = 0.55 * (g * radius).sqrt() * (x.max(s.size / 2.0) / radius).powf(-1.0 / MU);
+        let speed = housen.min(fastest).max((1.2 * g * radius).sqrt());
+        let flat = (side + ahead * 0.3).normalize();
+        let lift = (40.0 + 10.0 * rng.f()).to_radians();
+        let w = DVec3::new(rng.f() - 0.5, rng.f() - 0.5, rng.f() - 0.5) * 8.0;
+        out.push(Thrown { block: m, pos: world.block_centre(ground), v: (flat * lift.cos() + q * lift.sin()) * speed, w });
+    }
+    out
 }
 
 /// How many speeds an impact's plume is split into (`plume`).
@@ -885,6 +1061,47 @@ mod tests {
             }
         }
         c
+    }
+
+    /// ADR 0351 (the review): a scar's rock driven off as gas and dust is at most its bowl's half sphere, however
+    /// large the strike (a 100 km rock's shells ran to hundreds of km, more than the planet).
+    #[test]
+    fn a_scars_gas_and_dust_come_from_its_bowl_only() {
+        let w = World::new(512, 32, 5);
+        let d = DVec3::new(0.3, 0.5, 0.8).normalize();
+        let top = w.air_over_ground(0, d);
+        let hit = Block { pos: top.pos - IVec3::Z, ..top };
+        let s = Strike { size: 100_000.0, speed: 20_000.0, angle: 60.0 };
+        let radius = 300.0;
+        let h = scar_heat(&w, hit, &s, radius, radius * 0.4, 7);
+        let iron = IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi(3);
+        let rock = h.dust - iron + h.gas.iter().map(|g| g.1).sum::<f64>();
+        let most = 2.0 / 3.0 * std::f64::consts::PI * radius.powi(3) * GROUND_RHO;
+        assert!(rock.is_finite() && rock <= most * 1.0001, "{rock:.3e} kg of rock against a bowl of {most:.3e}");
+    }
+
+    /// ADR 0351: a scar reshapes the land itself, also where its heights were made before: its middle lowered by
+    /// its depth, its rim raised, the land three radii out as it was.
+    #[test]
+    fn a_scar_lowers_its_bowl_raises_its_rim_and_leaves_the_land_beyond() {
+        let mut w = World::new(512, 32, 5);
+        let d = DVec3::new(0.3, 0.5, 0.8).normalize();
+        let r = w.bodies[0].radius;
+        let at = |w: &World, x: f64| {
+            let side = d.any_orthonormal_vector();
+            let q = (d * (x / r).cos() + side * (x / r).sin()).normalize();
+            w.bodies[0].layer_r(w.air_over_ground(0, q).pos.z as f64)
+        };
+        let (s0, s1, s4) = (at(&w, 0.0), at(&w, 60.0), at(&w, 200.0));
+        let scar = crate::world::Scar { dir: d, radius: 60.0, depth: 24.0, rim: 4.0 };
+        w.add_scar(0, scar);
+        let (t0, t1, t4) = (at(&w, 0.0), at(&w, 60.0), at(&w, 200.0));
+        assert!((s0 - t0 - 24.0).abs() < 2.0, "the middle {s0:.1} -> {t0:.1}");
+        assert!((t1 - s1 - 4.0).abs() < 2.0, "the rim {s1:.1} -> {t1:.1}");
+        assert!((t4 - s4).abs() < 1.0, "beyond {s4:.1} -> {t4:.1}");
+        assert_eq!(scar.offset(0.0), -24.0);
+        assert!((scar.offset(60.0) - 4.0).abs() < 1e-9 && (scar.offset(60.0 - 1e-9) - 4.0).abs() < 1e-6, "no step at the rim");
+        assert!(scar.offset(180.0).abs() < 1e-9);
     }
 
     #[test]
