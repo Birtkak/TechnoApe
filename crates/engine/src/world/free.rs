@@ -518,12 +518,17 @@ pub fn kepler(p: DVec3, v: DVec3, mu: f64, dt: f64) -> (DVec3, DVec3) {
     };
     // bracketed Newton: [lo, hi] holds the root, a Newton step that leaves it bisects
     let (mut lo, mut hi) = (0.0_f64, (sm * dt / r0).abs().max(1e-12) * dt.signum());
-    while (time(hi).0 - dt) * dt.signum() < 0.0 {
-        lo = hi;
-        hi *= 2.0;
-        if !hi.is_finite() || !time(hi).0.is_finite() {
+    // (the time rises with x, so one that overflows, cosh far out on a hyperbola, lies past `dt`: the root is inside)
+    loop {
+        if !hi.is_finite() {
             return (p + v * dt, v);
         }
+        let t = time(hi).0;
+        if !t.is_finite() || (t - dt) * dt.signum() >= 0.0 {
+            break;
+        }
+        lo = hi;
+        hi *= 2.0;
     }
     let (mut lo, mut hi) = if lo < hi { (lo, hi) } else { (hi, lo) };
     let mut x = if alpha > 0.0 { (sm * alpha * dt).clamp(lo, hi) } else { 0.5 * (lo + hi) };
@@ -532,7 +537,8 @@ pub fn kepler(p: DVec3, v: DVec3, mu: f64, dt: f64) -> (DVec3, DVec3) {
     let mut last = hi - lo;
     for _ in 0..200 {
         let (t, rate) = time(x);
-        if t < dt {
+        // (an overflowed time is past `dt` on x's side; NaN would compare false and shut the wrong end)
+        if if t.is_finite() && rate.is_finite() { t < dt } else { x < 0.0 } {
             lo = x;
         } else {
             hi = x;

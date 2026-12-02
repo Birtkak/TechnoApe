@@ -1650,7 +1650,6 @@ fn server_ticks_and_client_frames_diverge_this_much() {
 
 /// A hyperbola stepped a huge time back: finite state, energy kept.
 #[test]
-#[ignore = "bug: kepler returns NaN on a fast hyperbola (f 5 times escape speed) stepped -1e12 s"]
 fn kepler_huge_negative_dt_on_a_fast_hyperbola_is_finite() {
     // (also -1.6e12 s, as the huge-dt test found it)
     let mut g = Lcg(5);
