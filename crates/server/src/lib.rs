@@ -352,6 +352,8 @@ struct Client {
     /// moves it, worked out every `net::AIR_EVERY` ticks.
     core: vitals::Core,
     felt: Option<f64>,
+    /// Units of the ice it carries gone to vapour in the sun of a body without air, short of a block (not saved).
+    sublimed: f64,
     /// Radiation (`radiation`; not saved, as the breath): its dose, the shares of the sky's cosmic rays and storm
     /// that reach its eye through the blocks over it (`shade`) and through the body's air and field (`sky`), worked
     /// out once a second; the rate, mSv/s, every tick; what its client was last told (dose and rate in tenths).

@@ -2233,3 +2233,19 @@ colour = [0.20, 0.20, 0.20]
 colour2 = [0.85, 0.50, 0.30]
 pattern = "frame"
 metal = 0.3
+
+# The electrolyser (Luna's water, air and suit, [number at merge, 2026-12-02]): an iron cell of glass-walled
+# baths over a hearth. It splits water into hydrogen and oxygen at 80 C and molten regolith at 1400 C; its works
+# (data/recipes.toml `machine`) run in it alone. shortcut: it runs on its hearth's fuel until there is electric
+# power; each work books the electricity it will draw (`energy`).
+[[block]]
+id = 322
+name = "electrolyser"
+window = "crucible"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.46, 0.50, 0.54]
+colour2 = [0.30, 0.33, 0.36]
+pattern = "bricks"

@@ -257,6 +257,42 @@ fn with_no_air_ice_goes_to_vapour_without_making_water() {
     assert_eq!((w.total(), w.vapour[&0], ledger(&w)), (0, U, 0), "all of it to vapour, booked from ice");
 }
 
+/// Luna's polar ice dug out (her water, air and suit): in no air at -200 C (a polar crater's floor, Diviner's 25 to
+/// 110 K) a block in shade keeps, near enough for ever; in the sun it sublimates at the energy balance, the sunlight its
+/// top absorbs (`ICE_ALBEDO` back) paying the latent heat of sublimation. By hand: 0.5 x 1361 W/m2 on 1 m2 against
+/// 1000 kg x 2.83 MJ/kg is 4.2e6 s real for a fixed face, a shrinking cube's law 3 times that, the world's a 300th:
+/// 41,600 s (her day is 28,800).
+#[test]
+fn polar_ice_sublimates_in_sunlight_and_keeps_in_shade() {
+    let block = |sun: f64| {
+        let mut g = Box3::new(3, 3, 3);
+        (g.air, g.sun) = ((-200.0, 0.0), sun);
+        g.set(1, 1, 0, true);
+        g.ice.push((1, 1, 0));
+        let mut w = stored(&g);
+        w.watch_ice(col(1, 1), 0);
+        (g, w)
+    };
+    let (mut g, mut w) = block(0.0);
+    for _ in 0..(1e5 / 60.0) as u32 {
+        let cells = w.cool(&g, 60.0);
+        apply(&mut g, &mut w, cells);
+    }
+    let kept = w.ice_melted(col(1, 1), 0).expect("still ice");
+    assert!(kept < 0.01 * U as f64, "in shade {kept} units went in 1e5 s");
+    let (mut g, mut w) = block(1361.0);
+    let mut t = 0.0f64;
+    while !g.ice.is_empty() && t < 1e6 {
+        let cells = w.cool(&g, 60.0);
+        apply(&mut g, &mut w, cells);
+        assert_eq!(w.total(), 0, "no water at {t} s");
+        t += 60.0;
+    }
+    eprintln!("in the sun: sublimated in {t:.0} s");
+    assert!((t - 41_600.0).abs() < 0.15 * 41_600.0, "in the sun: {t} s");
+    assert_eq!((w.vapour[&0], ledger(&w)), (U, 0), "all of it to vapour, booked from ice");
+}
+
 /// Ice under freezing air on Terra (ADR 0249): into dry air it sublimates, its units to `vapour` and no water made;
 /// in saturated air (saturated over water, so over ice it would frost) it keeps; one that went part way and then
 /// melts pours only what is left, the rest booked as vapour.

@@ -2143,7 +2143,9 @@ impl App {
     /// Whether the hand holds a food (an item whose row `feeds`, ADR 0210), in survival.
     pub(crate) fn food_in_hand(&self) -> bool {
         let st = self.inv.get(self.slot).copied().flatten();
-        !self.creative && !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0)
+        // (and an oxygen tank while it can fill the suit worn: the same button and test as the server's `items::refill`)
+        let tank = || engine::items::refill(&mut self.inv.clone(), self.slot).is_some();
+        !self.creative && !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0 || d.breathes.is_some() && tank())
     }
 
     /// The air cell before the aim, within `items::PILE_REACH`, where the thing in hand is put down: one that is no
@@ -2656,6 +2658,11 @@ impl App {
             let ages = self.flash.map(|(at, from)| (at.elapsed().as_secs_f32(), from));
             hud::vitals(&mut p, self.vitals, ages, self.start.elapsed().as_secs_f32());
             hud::breath(&mut p, self.breath);
+            // a suit worn: its tank and battery, from its stack's payload (the inventory the server sends)
+            if let Some((k, s)) = engine::items::suit_worn(&self.inv) {
+                let (air, charge) = engine::items::suit_left(&s, self.inv[k].unwrap().payload);
+                hud::suit(&mut p, (air / s.air_s) as f32, (charge / s.battery_j) as f32);
+            }
             hud::core(&mut p, self.core.0, self.core.1.map_or(f32::MAX, |s| s.elapsed().as_secs_f32()), self.start.elapsed().as_secs_f32());
             hud::radiation(&mut p, self.rad.0, self.rad.1, self.rad.2, self.rad.3.elapsed().as_secs_f32(), self.start.elapsed().as_secs_f32());
             rects.extend(p.out);

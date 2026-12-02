@@ -877,7 +877,6 @@ Amended [2026-12-02] (three limits lifted):
 Shortcuts left: the heat map is not saved (a load forgets it); the air at an open face is 15 C and a fluid there is
 air; every block conducts and stores heat as rock; heat conducted in lights nothing; a cell over a face's edge is not
 reached; an ore melts into lava only (its 1 to 3 ingots are well under a unit of molten metal).
-
 Amended again [2026-12-02] (four more limits lifted):
 - **The heat map is saved**: save version 25 keeps `dev_heat` after `gen`, the held cells sorted with their joules
   and the fluid the melts still owe by kind (below); a 24 lies on disk as `Save<_, _, ()>` and loads with none. A
@@ -953,6 +952,42 @@ overloads or networks across a face seam; glass cannot be made yet, so the panel
 not given back; a rim across a face seam counts twice in the report; a machine on a body that never loads (a piece
 of a broken body that is not in) waits outside every network.
 Open: the motor the brief names beside the tracker (no motor exists yet); the suit's battery (agent A).
+
+### Luna's water, air and suit [0366, 2026-12-02]
+The research's features 1 to 3 (`reports/Luna features research.md`). **Ice**: the polar shadow's band digs as `ice`
+(no new block). On a body without air the band's generated ice is ice to the water's phases (`Solid::ice`), and a
+followed ice block's open top takes the sun (`Ground::sun`: S times the sun's height, none under the horizon, under
+any solid cell over it or in the bake's polar shadow) at `phases::ICE_ALBEDO` 0.5 (dusty cold-trap ice), paying the
+latent heat of sublimation on the one ledger (0183): a block in her equatorial sun goes in 41,600 s by the shrinking
+cube's law, in shade at -200 C it keeps. Carried ice sublimates the same way, one face of a block in the sun
+(`phases::carried_sublimation`, the server per player each `AIR_EVERY`), each block gone booked out of the items.
+**Oxygen**: gases are in tanks (`empty tank`, eight iron ingots, 8 kg; stack 1), each holding what a block of ice gives,
+50 kmol of water, or what it splits into (50 kmol H2, 25 kmol O2). Furnace works (0141): ice + empty tank -> water
+tank (any fire); in the new `electrolyser` furnace alone (`machine`): water tank + empty tank -> oxygen tank, the water's
+tank left holding the hydrogen (`leaves` is a container's own empty one, or a pair of `recipes::TANK_LEAVES`; a
+machine runs only the works that name it, never a fire's), and 2 regolith + empty tank -> 2 silicon + an
+oxygen tank at 1400 C (molten regolith electrolysis); in a furnace at 1000 C (the bloomery): hydrogen tank + 8 ilmenite
+rubble -> 8 reduced ilmenite (iron and rutile) + the tank holding the water, which splits again (its hydrogen back).
+A hydrogen and an oxygen tank make `rocket propellant`, a plain item until a rocket; a grid takes no stack partly
+used (a tank drawn from: `recipes::make`). `[chem]` in recipes.toml says
+what each holds (kmol, `recipes::elements`); tests hold every work to its elements and every tank's `mass` to its
+contents at IUPAC weights. Each work's `energy` (J) is real: Robie and Hemingway 1995's and NIST's formation
+enthalpies, 52.5 kWh/kg H2 for electrolysis (IEA 2021): 24 MJ/kg O2 from ice, 36 from molten dust.
+**Suit**: `space suit` (chest; `suit = { air_s, air_kg, battery_j, heater, warm }`), its payload the shares of air and
+charge used. Where the head cannot breathe or the air harms, it breathes from the tank, and only while the tank has
+air does the air outside harm nothing (an empty suit is no gas mask); its heater draws `heater` W/K under `warm`
+(`vitals::suit_power_draw`) and while charged the core feels at least `warm`. It does not cool: over `warm` the heat
+comes through (shortcut: a real suit's water sublimator, when Luna's day or lava asks for it).
+An oxygen tank in hand, the place button, fills it while the suit lacks air (`items::refill`, the tank's grams drawn; dry, its empty tank).
+`items::charge` is the hook for power (the sun's panels). No suit: the 30-second breath rule stays. HUD: O2 and BAT
+bars right of the core's sign, from the worn stack's payload (no wire change).
+Taste defaults, the developer may change: sublimation at the real energy balance; a tank 20 minutes (`air_s` 1200);
+a battery one Luna hour of her night (1200 s at -180 C felt: 240 kJ at 1 W/K to 20 C); the suit's warmth 10 C.
+Shortcuts: the electrolyser's energy is only booked, not drawn: it burns fuel until it is wired to Luna's solar power
+(a later step); its works are listed in the recipe viewer under the fire of their heat;
+regolith counted as its silica alone; a pit's walls cast no shade on ice; a stack carried shows one face to the sun;
+volatiles (CO, NH3, CH4) not added (nothing uses them yet); a sealed room's own air does not reach ice (0254's store
+is not stepped), so ice melts to water only where a body's air is over 0 C or in a furnace.
 
 ## No longer holds
 
