@@ -1205,13 +1205,13 @@ fn the_grid_makes_its_pattern_from_its_cells_or_nothing_changes() {
     let l = &links[0];
     let id = |n: &str| ITEMS.named(n).unwrap();
     let (head, stick, pick, flint) = (id("copper pick head"), id("stick"), id("copper pick"), id("flint"));
-    l.send(ToServer::Chat("/give copper_pick_head 2".into()));
+    l.send(ToServer::Chat("/give copper_pick_head 1".into()));
     l.send(ToServer::Chat("/give stick 3".into()));
     s.tick();
     // the head above the sticks, in the 2 x 2's right column
-    shift(&mut s, l, 0, items::CRAFT_AT + 1, 2);
+    shift(&mut s, l, 0, items::CRAFT_AT + 1, 1);
     shift(&mut s, l, 1, items::CRAFT_AT + 4, 3);
-    assert_eq!((s.clients[0].slots[items::CRAFT_AT + 1], s.clients[0].slots[items::CRAFT_AT + 4]), (Some(Stack::new(head, 2)), Some(Stack::new(stick, 3))));
+    assert_eq!((s.clients[0].slots[items::CRAFT_AT + 1], s.clients[0].slots[items::CRAFT_AT + 4]), (Some(Stack::new(head, 1)), Some(Stack::new(stick, 3))));
     let craft = |s: &mut Server, recipe: &str, n: u16| {
         drain(l);
         l.send(ToServer::Craft { recipe: recipe.into(), n });
@@ -1220,12 +1220,12 @@ fn the_grid_makes_its_pattern_from_its_cells_or_nothing_changes() {
     };
     assert_eq!(craft(&mut s, "copper axe", 1).0, vec![], "the grid holds no axe: nothing");
     assert!(events(&drain(l)).is_empty(), "nothing made, no event");
-    // three asked: two made, then the head's cell is empty
+    // three asked: one made (heads stack 1, ADR 0323), then the head's cell is empty
     let (got, cells) = craft(&mut s, "copper pick", 3);
-    assert_eq!((got, cells[1], cells[4]), (vec![(pick, 2)], None, Some(stick)));
-    assert_eq!(events(&drain(l)), vec![Event::Craft { recipe: "copper pick".into(), n: 2, by: s.clients[0].player.id }], "a craft is an event (ADR 0149)");
+    assert_eq!((got, cells[1], cells[4]), (vec![(pick, 1)], None, Some(stick)));
+    assert_eq!(events(&drain(l)), vec![Event::Craft { recipe: "copper pick".into(), n: 1, by: s.clients[0].player.id }], "a craft is an event (ADR 0149)");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
-    assert_eq!(craft(&mut s, "copper pick", 1).0, vec![(pick, 2)], "no head: nothing");
+    assert_eq!(craft(&mut s, "copper pick", 1).0, vec![(pick, 1)], "no head: nothing");
     // no room: every usable slot full
     l.send(ToServer::Chat("/give copper_pick_head 1".into()));
     s.tick();
@@ -1245,7 +1245,7 @@ fn the_grid_makes_its_pattern_from_its_cells_or_nothing_changes() {
     *s.item_made.entry(flint).or_default() -= 16;
     l.send(ToServer::Creative(true));
     s.tick();
-    assert!(craft(&mut s, "copper pick", 1).0.contains(&(pick, 3)));
+    assert!(craft(&mut s, "copper pick", 1).0.contains(&(pick, 2)));
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
@@ -3959,12 +3959,19 @@ fn a_cliff_on_luna_costs_what_its_landing_speed_says() {
     let (up, g) = phys::pull(&s.world, feet);
     l.send(ToServer::Move { pos: (feet + up * 18.0).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     l.send(ToServer::Input(Input::default()));
+    // Luna has no air and a vacuum harms on its own clock (ADR 0334): only the landing tick's loss is the impact
+    // (give or take a point of the vacuum's, the tolerance below)
+    let mut before = s.clients[0].vitals.health;
     for _ in 0..400 {
+        before = s.clients[0].vitals.health;
         s.tick();
+        if s.clients[0].phys.on_ground {
+            break;
+        }
     }
     let want = vitals::impact_damage((2.0 * g * 18.0).sqrt());
     assert!(s.clients[0].phys.on_ground);
-    assert!((20 - s.clients[0].vitals.health).abs_diff(want) <= 1, "{} left, {want} expected under a pull of {g}", s.clients[0].vitals.health);
+    assert!(before.saturating_sub(s.clients[0].vitals.health).abs_diff(want) <= 1, "{} left of {before}, {want} expected under a pull of {g}", s.clients[0].vitals.health);
 }
 
 #[test]
@@ -5858,7 +5865,9 @@ fn a_generation_4_save_keeps_two_bodies_and_a_generation_5_world_has_mars() {
     assert_eq!((s.world.bodies.len(), s.world.hash()), (2, 0xf920c8a94873c097), "as the build before made it");
     // the generated ground of both bodies, taken with this sampler on the build before Mars (7367e176)
     let grounds = [0, 1].map(|b| format!("{:016x}", ground_hash(&s.world, b)));
-    assert_eq!(grounds, ["19f7bbb8ae2d0bc6", "c6c6da9d37d2afbe"],"Terra's and Luna's generated blocks as the build before made them");
+    // Terra's hash was 19f7bbb8ae2d0bc6 until ADR 0327 (alpine turf, scree, snow and crags, data and code for every
+    // generation, as the developer allows old worlds' ground to follow); Luna's is unchanged.
+    assert_eq!(grounds, ["930c90c34d4bbdb2", "c6c6da9d37d2afbe"], "Terra's (as ADR 0327 makes it) and Luna's generated blocks");
     assert_eq!(s.snapshot().bodies.len(), 2);
     // (a world of generation 5 has no giant: 6's, step 6a)
     let s = Server::baked_warp(256, 64, 3, 0.0, 5, channel().1);
