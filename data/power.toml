@@ -29,7 +29,7 @@ tracks = true
 # An iron flywheel: a rotor 1 m across and 0.3 m thick (1850 kg), spun to a third of what iron's strength allows
 # (0.6 x 200 MPa / 7870 kg/m3 / 3, about 5 kJ/kg): 9 MJ, 2.5 kWh. About ten lamps through Luna's night (14,400 s).
 [[machine]]
-block = "flywheel"
+block = "electric flywheel"
 kind = "store"
 capacity = 9.0e6
 rate = 10000.0

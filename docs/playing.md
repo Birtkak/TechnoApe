@@ -154,7 +154,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Luna's lit rims and solar power (research features 7 and 8): polar ground lit 80 % of the year or more is
   speckled regolith (the `lit rim` kind); `report=1`'s `luna.lit_rims` counts them and gives `nearest_ice_at`, a
   stand line on the rim nearest the polar ice (`run=stand body=1 at=...`). Electric machines (`data/power.toml`):
-  `solar panel`, `solar tracker`, `flywheel`, `electric lamp`, `copper cable`; put them face to face (or joined by
+  `solar panel`, `solar tracker`, `electric flywheel`, `electric lamp`, `copper cable`; put them face to face (or joined by
   cable) and they are one network: the lamp lights while it has its full 60 W, from the panels by day and the
   flywheel by night. No keys: place them as any block (creative or `/give solar_tracker 4`). In the bloomery:
   merrillite rubble + charcoal makes rare earth oxide; a water bucket + 10 oxide thorium oxide; oxide + 2 iron

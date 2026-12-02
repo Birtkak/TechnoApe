@@ -20,15 +20,16 @@ use std::f64::consts::TAU;
 use std::sync::Arc;
 
 /// Changes whenever this bake makes other ground or bytes: 100 + Luna's own version (102: the map gained W4's
-/// empty rock field; 103: her later kinds, ADR 0330, `MORE`; 104: the lit rims, `LIT_RIM`). A world on her map of
-/// 103 is an old generation, dropped: its save names a hash no bake makes now.
+/// empty rock field; 103: her later kinds, ADR 0330, `MORE`; 104: the lit rims, `LIT_RIM`). A new world takes it.
 pub const VERSION: u32 = 104;
+/// Her map before the lit rims: a world made on it keeps it, found by the hash its save names (`for_hash`).
+pub const BEFORE_RIMS: u32 = 103;
 /// Her map before the later kinds: the worlds before generation 29 (`world::ISLES`) keep it (`get_at`).
 pub const BEFORE_MORE: u32 = 102;
 
-/// Whether a map of `version` is Luna's, of either version.
+/// Whether a map of `version` is Luna's, of any of her versions.
 pub fn is(version: u32) -> bool {
-    version == VERSION || version == BEFORE_MORE
+    version == VERSION || version == BEFORE_RIMS || version == BEFORE_MORE
 }
 
 /// The kinds, rows of `data/biomes.toml` after Terra's 15: what the surface is and how deep its dust.
@@ -292,7 +293,13 @@ pub fn bake(seed: i32, n: i32) -> Map {
 /// this map is (`World::with_grid`).
 pub fn bake_stats(seed: i32, n: i32) -> (Map, Stats) {
     let luna = &crate::bodies::BODIES[crate::bodies::moon(&crate::bodies::BODIES).expect("the home has a moon (bodies::parse)")];
-    run_more(&super::Stage::LUNA, seed, n, sun_high(luna.size, luna.orbit), true)
+    run_more(&super::Stage::LUNA, seed, n, sun_high(luna.size, luna.orbit), VERSION)
+}
+
+/// Luna's map before the lit rims (version 103): the worlds made on it before them.
+pub fn bake_v103(seed: i32, n: i32) -> Map {
+    let luna = &crate::bodies::BODIES[crate::bodies::moon(&crate::bodies::BODIES).expect("the home has a moon (bodies::parse)")];
+    run_more(&super::Stage::LUNA, seed, n, sun_high(luna.size, luna.orbit), BEFORE_RIMS).0
 }
 
 /// Luna's map before her later kinds (version 102): the worlds before generation 29.
@@ -312,12 +319,12 @@ pub fn sun_high(size: Option<f64>, orbit: Option<(f64, f64)>) -> f64 {
 /// The bake of a list (`super::check`ed) on a crust without plates, the stages in its order, and what it
 /// measured; `high` is `sun_high` of the body baked.
 pub fn run(stages: &[super::Stage], seed: i32, n: i32, high: f64) -> (Map, Stats) {
-    run_more(stages, seed, n, high, false)
+    run_more(stages, seed, n, high, BEFORE_MORE)
 }
 
-/// `run`, with Luna's later kinds (`more_kinds`) laid last when `more`: her map of `VERSION`, every other of
-/// `BEFORE_MORE` as before.
-fn run_more(stages: &[super::Stage], seed: i32, n: i32, high: f64, more: bool) -> (Map, Stats) {
+/// `run`, as her map of `version`: with Luna's later kinds (`more_kinds`) laid last from `BEFORE_RIMS`, and the lit
+/// rims with them at `VERSION`; every other body's of `BEFORE_MORE` as before.
+fn run_more(stages: &[super::Stage], seed: i32, n: i32, high: f64, version: u32) -> (Map, Stats) {
     use super::Stage::*;
     super::check(stages, true).unwrap_or_else(|e| panic!("a bake of {stages:?}: {e}"));
     let mut w = crust(seed, n);
@@ -329,9 +336,9 @@ fn run_more(stages: &[super::Stage], seed: i32, n: i32, high: f64, more: bool) -
             Plates | Crust | Erosion | Climate | Life => unreachable!("checked: one crust, nothing of plates on it"),
         }
     }
-    if more {
-        more_kinds(&mut w);
-        return w.finish_as(VERSION);
+    if version != BEFORE_MORE {
+        more_kinds(&mut w, version == VERSION);
+        return w.finish_as(version);
     }
     w.finish()
 }
@@ -339,7 +346,7 @@ fn run_more(stages: &[super::Stage], seed: i32, n: i32, high: f64, more: bool) -
 /// Her later kinds (ADR 0330) laid over the kinds her stages left, from her craters: melt on a large young crater's
 /// floor, the floor of a basin no lava filled, dark mantle round vents at a mare's edge, one swirl on the widest mare.
 /// Its own draws, so her heights, her tubes and every older kind stay as they were.
-fn more_kinds(w: &mut Work) {
+fn more_kinds(w: &mut Work, rims: bool) {
     let mut kind = std::mem::take(&mut w.land.kind);
     let (r, land, craters) = (w.r, &w.land, &w.craters);
     let mut rng = Rng::new(w.seed as u32 as u64 ^ 0x6d6f_7265);
@@ -392,7 +399,7 @@ fn more_kinds(w: &mut Work) {
     // the lit rims: an 8 m cell the sun lights `LIT` of the year or more (not a metal crater's floor)
     let q = land.g.m / 4;
     let mut lit_rim = Vec::new();
-    for &(c, frac) in w.sunlit.iter().filter(|s| s.1 >= LIT) {
+    for &(c, frac) in w.sunlit.iter().filter(|s| rims && s.1 >= LIT) {
         let (f, i, j) = (c / (q * q), c % q, (c / q) % q);
         for b in 0..4 {
             for a in 0..4 {
@@ -763,10 +770,11 @@ pub fn file_at(seed: i32, n: i32, gen: u8) -> std::path::PathBuf {
     super::file_v(seed, n, if gen >= crate::world::ISLES { VERSION } else { BEFORE_MORE })
 }
 
-/// The map a save names by `hash`: kept, or baked now (of either version); None if this bake makes another.
+/// The map a save names by `hash`: kept, or baked now (of any version); None if this bake makes another.
 pub fn for_hash(seed: i32, n: i32, hash: u64) -> Option<Arc<Map>> {
-    super::find_in(seed, n, Some(hash), &[VERSION, BEFORE_MORE])
+    super::find_in(seed, n, Some(hash), &[VERSION, BEFORE_RIMS, BEFORE_MORE])
         .or_else(|| Some(super::keep(bake(seed, n))).filter(|m| m.hash == hash))
+        .or_else(|| Some(super::keep(bake_v103(seed, n))).filter(|m| m.hash == hash))
         .or_else(|| Some(super::keep(bake_v102(seed, n))).filter(|m| m.hash == hash))
 }
 
@@ -915,6 +923,18 @@ mod tests {
             };
             assert!(took, "cell {c}: {a} became {b}");
         }
+    }
+
+    /// A world made on her map before the lit rims (version 103: every Luna until 2026-12-02, the home server's
+    /// too) finds it again by the hash its save names, without them; a new world's map has them.
+    #[test]
+    fn a_save_on_her_map_before_the_lit_rims_finds_it_again() {
+        let (old, new) = (bake_v103(5, 416), bake(5, 416));
+        assert_eq!((old.version, new.version), (BEFORE_RIMS, VERSION));
+        assert!(!old.biome.contains(&LIT_RIM) && new.biome.contains(&LIT_RIM) && old.h == new.h);
+        assert!(is(BEFORE_RIMS));
+        assert_eq!(for_hash(5, 416, old.hash).map(|m| (m.version, m.hash)), Some((BEFORE_RIMS, old.hash)));
+        let _ = std::fs::remove_file(super::super::file_v(5, 416, BEFORE_RIMS));
     }
 
     /// A new world of a generation before 29 is made on her map before the later kinds, one of 29 on hers now

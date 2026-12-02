@@ -2189,7 +2189,7 @@ metal = 0.4
 # The flywheel: an iron rotor spinning in its case, the energy store.
 [[block]]
 id = 342
-name = "flywheel"
+name = "electric flywheel"
 hardness = 4.0
 tool = "pick"
 loose = true

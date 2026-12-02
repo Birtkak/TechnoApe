@@ -261,7 +261,7 @@ mod tests {
         let m = &*MACHINES;
         assert_eq!(m.of(id("solar panel")).map(|m| m.kind), Some(Kind::Panel { area: 1.0, efficiency: 0.2, tracks: false }));
         assert_eq!(m.of(id("solar tracker")).map(|m| m.kind), Some(Kind::Panel { area: 1.0, efficiency: 0.2, tracks: true }));
-        assert_eq!(m.of(id("flywheel")).map(|m| m.kind), Some(Kind::Store { capacity: 9.0e6, rate: 1.0e4 }));
+        assert_eq!(m.of(id("electric flywheel")).map(|m| m.kind), Some(Kind::Store { capacity: 9.0e6, rate: 1.0e4 }));
         let lamp = m.of(id("electric lamp lit")).unwrap();
         assert_eq!((lamp.block, lamp.kind), (id("electric lamp"), Kind::Use { watts: 60.0, lit: Some(id("electric lamp lit")) }));
         assert_eq!(m.of(id("copper cable")).map(|m| m.kind), Some(Kind::Wire));
@@ -328,7 +328,7 @@ mod tests {
             Kind::Use { watts, .. } => watts,
             _ => unreachable!(),
         };
-        let Kind::Store { capacity, rate } = MACHINES.of(id("flywheel")).unwrap().kind else { unreachable!() };
+        let Kind::Store { capacity, rate } = MACHINES.of(id("electric flywheel")).unwrap().kind else { unreachable!() };
         for with in [true, false] {
             let mut stores = if with { vec![Store { energy: 0.0, capacity, rate }] } else { Vec::new() };
             let (mut sum, mut worst_night) = (Ledger::default(), 1f64);
@@ -386,7 +386,7 @@ mod tests {
         // the tracker is the panel and the magnet; the cable a third of three ingots each
         assert!((m("solar tracker") - m("solar panel") - m("rare earth magnet")).abs() < 1e-9);
         assert!((m("solar panel") - 3.0 * m("glass") - 3.0 * m("copper ingot")).abs() < 1e-9);
-        assert!((m("flywheel") - 8.0 * m("iron ingot")).abs() < 1e-9 && (m("copper cable") - m("copper ingot")).abs() < 1e-9);
+        assert!((m("electric flywheel") - 8.0 * m("iron ingot")).abs() < 1e-9 && (m("copper cable") - m("copper ingot")).abs() < 1e-9);
         // every machine can be made, the lit lamp only by its network
         for r in &MACHINES.rows {
             assert!(RECIPES.rows.iter().any(|x| x.out.0 == r.block), "no recipe makes '{}'", BLOCKS.get(r.block).unwrap().name);
@@ -399,5 +399,26 @@ mod tests {
         let b = |x: i32, y: i32, z: i32| Block { body: 1, face: 0, pos: IVec3::new(x, y, z) };
         let cells = [b(0, 0, 0), b(1, 0, 0), b(1, 1, 0), b(3, 0, 0), b(1, 1, 1), Block { face: 1, ..b(2, 0, 0) }];
         assert_eq!(networks(&cells), vec![vec![0, 1, 2, 4], vec![3], vec![5]]);
+    }
+
+    /// The cost of a field of 200 trackers on Luna (docs/perf-debt.md): each one's look at the sun, and their network
+    /// found. Printed; held only loosely here (a test build).
+    #[test]
+    fn a_field_of_200_panels_costs_what_perf_debt_says() {
+        let mut w = World::new(256, crate::bodies::moon_columns(256), 1);
+        let s = to_sun(&w, 1);
+        let at = w.air_over_ground(1, s);
+        let cells: Vec<Block> = (0..200).map(|i| Block { pos: at.pos + IVec3::new(i % 20, i / 20, 0), ..at }).collect();
+        for &c in &cells {
+            w.set_block(c, id("solar tracker"));
+        }
+        let t = std::time::Instant::now();
+        let lit = cells.iter().filter(|&&c| sunlight(&w, c).2).count();
+        let look = t.elapsed().as_secs_f64() * 1e6;
+        let t = std::time::Instant::now();
+        let nets = networks(&cells).len();
+        let net = t.elapsed().as_secs_f64() * 1e6;
+        eprintln!("200 panels: {look:.0} us to look at the sun ({:.1} us each, {lit} lit), {net:.0} us for their {nets} network(s)", look / 200.0);
+        assert!(lit > 0 && nets == 1 && look < 200_000.0, "{look} us");
     }
 }

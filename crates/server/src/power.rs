@@ -1,62 +1,147 @@
 //! Server: electricity in the world (research features 7 and 8, `engine::power`): the machines of
-//! `data/power.toml` by their cells, their networks stepped once a second by the world's clock, a lamp lit while its
-//! network gives it its full power, and the stores' charge.
-//! shortcut: the stores' charge is not saved (a restart finds every flywheel stopped); the machines are found again
-//! among the edits, as the crops are.
+//! `data/power.toml` by their cells, their networks kept between edits and stepped once a second by the world's
+//! clock, each panel's sunlight looked at once a second, a twentieth of them a tick; a lamp lit while its network
+//! gives it its full power, and the stores' charge.
+//! shortcut: the stores' charge is not saved (a restart finds every store empty); the machines are found again
+//! among the edits, as the crops are. A machine on a body that never loads (a piece of a broken body that is not
+//! in) waits, left out of every network.
 use super::*;
 use engine::power::{self, Kind, Store, MACHINES};
+use std::collections::HashMap;
+
+/// The electricity the server keeps.
+pub(super) struct Power {
+    /// Every machine, by its cell; each store's charge, J; each panel's power at its last look, W.
+    machines: BTreeSet<PileKey>,
+    stored: BTreeMap<PileKey, f64>,
+    sun: HashMap<PileKey, f64>,
+    /// The networks of the machines on loaded bodies; None after an edit that adds or takes one, a load, or a body
+    /// coming in (`loaded`, how many were in at the last build).
+    nets: Option<Vec<Vec<Block>>>,
+    loaded: usize,
+    /// The world time of the last step; NaN until the first (after a start or a load), which only sets it.
+    t: f64,
+    /// Every step's energy summed: made + drawn = used + charged + spilled.
+    pub ledger: power::Ledger,
+}
+
+impl Default for Power {
+    fn default() -> Power {
+        Power { machines: BTreeSet::new(), stored: BTreeMap::new(), sun: HashMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default() }
+    }
+}
+
+impl Power {
+    /// Cell k is no machine now: its charge is spilled, its look forgotten.
+    fn forget(&mut self, k: PileKey) {
+        if self.machines.remove(&k) {
+            self.nets = None;
+        }
+        if let Some(j) = self.stored.remove(&k) {
+            self.ledger.spilled += j;
+        }
+        self.sun.remove(&k);
+    }
+}
 
 impl Server {
-    /// Every machine an edit put down (`changed`, or a save's edits), kept by its cell.
+    /// What the edits did to the machines (`changed`, or a save's edits): one put down joins, one taken away or
+    /// built over leaves (its store's charge spilled); a store replaced by another machine loses its charge. A lamp
+    /// lit or put out stays where it was.
     pub(super) fn note_power(&mut self, changed: &[(Block, u16)]) {
+        let e = &mut self.elec;
         for &(b, m) in changed {
-            if MACHINES.of(m).is_some() {
-                self.machines.insert(key(b));
+            let k = key(b);
+            match MACHINES.of(m) {
+                Some(row) => {
+                    if e.machines.insert(k) {
+                        e.nets = None;
+                    }
+                    if !matches!(row.kind, Kind::Store { .. }) {
+                        if let Some(j) = e.stored.remove(&k) {
+                            e.ledger.spilled += j;
+                        }
+                    }
+                }
+                None if e.machines.contains(&k) => e.forget(k),
+                None => {}
             }
         }
     }
 
-    /// Once a second: every network's panels by the sunlight on them now, its lamps lit or not by the share it
-    /// served, its stores charged or drawn over the world time since the last step (a time warp's too). A machine
-    /// dug drops out and its store's charge with it (booked as spilled).
-    pub(super) fn power(&mut self, changed: &mut Vec<(Block, u16)>) {
-        if self.tick % TICK_HZ as u64 != 0 {
-            return;
-        }
-        // (the first step after a start only sets the clock)
-        let dt = (self.world.time - self.power_t).min(3600.0);
-        self.power_t = self.world.time;
-        if self.machines.is_empty() || !(dt > 0.0) {
+    /// The networks, built again when an edit, a load or a body coming in made them stale: a cell that is no
+    /// machine now (built over by no edit this server saw) leaves.
+    fn power_nets(&mut self) {
+        let loaded = (0..self.world.bodies.len()).filter(|&i| self.world.loaded(i)).count();
+        if self.elec.nets.is_some() && loaded == self.elec.loaded {
             return;
         }
         let mut cells = Vec::new();
-        for k in self.machines.clone() {
+        for k in self.elec.machines.clone() {
             let b = unkey(k);
             // (a body not loaded yet reads as air: its machines wait for it)
             if !self.world.loaded(b.body as usize) {
                 continue;
             }
             if MACHINES.of(self.world.block(b)).is_none() {
-                self.machines.remove(&k);
-                if let Some(j) = self.stored.remove(&k) {
-                    self.power_ledger.spilled += j;
-                }
+                self.elec.forget(k);
                 continue;
             }
             cells.push(b);
         }
-        for net in power::networks(&cells) {
+        self.elec.nets = Some(power::networks(&cells).into_iter().map(|n| n.into_iter().map(|i| cells[i]).collect()).collect());
+        self.elec.loaded = loaded;
+    }
+
+    /// Every tick a twentieth of the panels look at the sun; once a second every network steps over the world time
+    /// since the last step (a time warp's too): its panels' power, its lamps lit or not by the share it served, its
+    /// stores charged or drawn.
+    pub(super) fn power(&mut self, changed: &mut Vec<(Block, u16)>) {
+        if self.elec.machines.is_empty() {
+            return;
+        }
+        self.power_nets();
+        let nets = self.elec.nets.take().unwrap_or_default();
+        let hz = TICK_HZ as u64;
+        for (n, &b) in nets.iter().flatten().enumerate() {
+            if n as u64 % hz == self.tick % hz && MACHINES.of(self.world.block(b)).is_some_and(|m| matches!(m.kind, Kind::Panel { .. })) {
+                let w = self.panel_watts(b);
+                self.elec.sun.insert(key(b), w);
+            }
+        }
+        if self.tick % hz != 0 {
+            self.elec.nets = Some(nets);
+            return;
+        }
+        // (the first step after a start or a load only sets the clock: none of the time before it is credited)
+        let first = self.elec.t.is_nan();
+        let dt = (self.world.time - self.elec.t).min(3600.0);
+        self.elec.t = self.world.time;
+        if first || !(dt > 0.0) {
+            self.elec.nets = Some(nets);
+            return;
+        }
+        let mut stale = false;
+        for net in &nets {
             let (mut made, mut want, mut stores, mut lamps) = (0.0, 0.0, Vec::new(), Vec::new());
-            for &i in &net {
-                let b = cells[i];
+            for &b in net {
                 let m = self.world.block(b);
-                let row = MACHINES.of(m).unwrap();
+                let Some(row) = MACHINES.of(m) else {
+                    stale = true;
+                    continue;
+                };
                 match row.kind {
                     Kind::Panel { .. } => {
-                        let (flux, cos, seen) = power::sunlight(&self.world, b);
-                        made += row.watts(flux, cos, seen);
+                        made += match self.elec.sun.get(&key(b)) {
+                            Some(&w) => w,
+                            None => {
+                                let w = self.panel_watts(b);
+                                self.elec.sun.insert(key(b), w);
+                                w
+                            }
+                        }
                     }
-                    Kind::Store { capacity, rate } => stores.push((key(b), Store { energy: self.stored.get(&key(b)).copied().unwrap_or(0.0), capacity, rate })),
+                    Kind::Store { capacity, rate } => stores.push((key(b), Store { energy: self.elec.stored.get(&key(b)).copied().unwrap_or(0.0), capacity, rate })),
                     Kind::Use { watts, lit } => {
                         want += watts;
                         lamps.push((b, m, row.block, lit));
@@ -67,9 +152,10 @@ impl Server {
             let mut s: Vec<Store> = stores.iter().map(|x| x.1).collect();
             let (share, l) = power::step(made, want, &mut s, dt);
             for ((k, _), st) in stores.iter().zip(&s) {
-                self.stored.insert(*k, st.energy);
+                self.elec.stored.insert(*k, st.energy);
             }
-            for (a, b) in [(&mut self.power_ledger.made, l.made), (&mut self.power_ledger.drawn, l.drawn), (&mut self.power_ledger.used, l.used), (&mut self.power_ledger.charged, l.charged), (&mut self.power_ledger.spilled, l.spilled)] {
+            let led = &mut self.elec.ledger;
+            for (a, b) in [(&mut led.made, l.made), (&mut led.drawn, l.drawn), (&mut led.used, l.used), (&mut led.charged, l.charged), (&mut led.spilled, l.spilled)] {
                 *a += b;
             }
             // a lamp is lit only with its full power (shortcut: no dimming)
@@ -81,34 +167,46 @@ impl Server {
                 }
             }
         }
+        // (a machine gone by no edit this server saw: the networks are built again next tick)
+        self.elec.nets = if stale { None } else { Some(nets) };
+    }
+
+    /// Panel b's power now, W (`power::sunlight`).
+    fn panel_watts(&self, b: Block) -> f64 {
+        let Some(row) = MACHINES.of(self.world.block(b)) else { return 0.0 };
+        let (flux, cos, seen) = power::sunlight(&self.world, b);
+        row.watts(flux, cos, seen)
     }
 
     /// The charge API (a suit's battery later): up to `joules` taken now from the stores of the network the machine
     /// at `at` is in, each at most its rate over a second; what was given. 0 where no machine stands.
     pub fn draw_power(&mut self, at: Block, joules: f64) -> f64 {
-        let cells: Vec<Block> = self.machines.iter().map(|k| unkey(*k)).filter(|b| MACHINES.of(self.world.block(*b)).is_some()).collect();
-        let Some(k) = cells.iter().position(|&b| b == at) else { return 0.0 };
-        let net = power::networks(&cells).into_iter().find(|n| n.contains(&k)).unwrap();
-        let mut stores: Vec<(PileKey, Store)> = net
+        self.power_nets();
+        let Some(net) = self.elec.nets.as_ref().and_then(|n| n.iter().find(|n| n.contains(&at))) else { return 0.0 };
+        let stores: Vec<(PileKey, Store)> = net
             .iter()
-            .filter_map(|&i| match MACHINES.of(self.world.block(cells[i]))?.kind {
-                Kind::Store { capacity, rate } => Some((key(cells[i]), Store { energy: self.stored.get(&key(cells[i])).copied().unwrap_or(0.0), capacity, rate })),
+            .filter_map(|&b| match MACHINES.of(self.world.block(b))?.kind {
+                Kind::Store { capacity, rate } => Some((key(b), Store { energy: self.elec.stored.get(&key(b)).copied().unwrap_or(0.0), capacity, rate })),
                 _ => None,
             })
             .collect();
         let mut s: Vec<Store> = stores.iter().map(|x| x.1).collect();
         let given = power::draw(&mut s, joules, 1.0);
-        for ((k, st), new) in stores.iter_mut().zip(&s) {
-            *st = *new;
-            self.stored.insert(*k, new.energy);
+        for ((k, _), new) in stores.iter().zip(&s) {
+            self.elec.stored.insert(*k, new.energy);
         }
-        self.power_ledger.drawn += given;
-        self.power_ledger.used += given;
+        self.elec.ledger.drawn += given;
+        self.elec.ledger.used += given;
         given
     }
 
     /// The energy every store holds now, J.
     pub fn stored_energy(&self) -> f64 {
-        self.stored.values().sum()
+        self.elec.stored.values().sum()
+    }
+
+    /// Every step's energy summed.
+    pub fn power_ledger(&self) -> power::Ledger {
+        self.elec.ledger
     }
 }

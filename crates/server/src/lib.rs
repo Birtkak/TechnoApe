@@ -538,12 +538,9 @@ pub struct Server {
     /// Every crop in the world (simple farming, ADR 0285), by its cell: what `grow` looks at. Not saved: the
     /// stages are blocks, so a load finds them again among the edits.
     crops: BTreeSet<PileKey>,
-    /// Every electric machine (`engine::power`), by its cell, found as the crops are; each store's charge, J; the
-    /// world time of the last power step; every step's energy summed (made + drawn = used + charged + spilled).
-    machines: BTreeSet<PileKey>,
-    stored: BTreeMap<PileKey, f64>,
-    power_t: f64,
-    pub power_ledger: engine::power::Ledger,
+    /// Every electric machine (`engine::power`), by its cell, found as the crops are; their networks, charge and
+    /// ledger (`power::Power`).
+    elec: power::Power,
     fires_changed: Vec<(Block, bool)>,
     /// The furnaces with a crucible in them as everyone was last told (`ToClient::Pots`, ADR 0325).
     pots: BTreeSet<PileKey>,

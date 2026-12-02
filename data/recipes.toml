@@ -334,10 +334,10 @@ key = { P = "solar panel", M = "rare earth magnet" }
 out = ["solar tracker", 1]
 
 [[recipe]]
-name = "flywheel"
+name = "electric flywheel"
 grid = ["III", "I I", "III"]
 key = { I = "iron ingot" }
-out = ["flywheel", 1]
+out = ["electric flywheel", 1]
 
 [[recipe]]
 name = "electric lamp"
