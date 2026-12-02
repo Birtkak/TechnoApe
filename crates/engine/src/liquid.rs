@@ -410,7 +410,7 @@ const H_AIR: f64 = 10.0;
 /// What a body at `t` C gives a second through `r_in` m^2 K/W of itself (the world's, its conductivity paced) and
 /// then from its surface of emissivity `e` to air at `ta` C by radiation and convection, both at `HEAT_PACE`, W/m^2:
 /// the surface's heat found where the two flows meet (the real one: every flow carries the same factor).
-fn surface(t: f64, ta: f64, r_in: f64, e: f64) -> f64 {
+pub fn surface(t: f64, ta: f64, r_in: f64, e: f64) -> f64 {
     let k4 = |c: f64| (c + 273.15).powi(4);
     let (mut lo, mut hi) = (t.min(ta), t.max(ta));
     for _ in 0..48 {

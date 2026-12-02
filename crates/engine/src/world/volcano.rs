@@ -574,6 +574,53 @@ mod tests {
         }
     }
 
+    /// Molten metals (ADR draft-molten-metals) are fluids like lava: molten copper poured on a pit's floor runs into a
+    /// hole a layer under it, glows, and on cold ground freezes back into blocks of copper, every unit booked, so the
+    /// metal poured is the metal frozen, a block for each U.
+    #[test]
+    fn molten_copper_runs_into_a_hole_and_freezes_back_into_copper_its_mass_kept() {
+        let mut w = world(false);
+        let rows = crate::fluids::FLUIDS.now();
+        let kind = rows.kind("molten copper").expect("the molten copper row");
+        assert!(rows.get(kind).glows());
+        let (cols, z0) = pit(&mut w, 2, 2, 1, kind);
+        let cell = |c: Col, z: i32| Block { body: 0, face: c.face(), pos: IVec3::new(c.i(), c.j(), z) };
+        // a hole a layer deep under the far column, then two blocks of it poured at the near one
+        let hole = cell(cols[3], z0 - 1);
+        w.set_block(hole, AIR);
+        w.regap(hole);
+        let poured = {
+            let World { bodies, edits, water, sky, time, .. } = &mut w;
+            let g = Solid::at(bodies, edits, sky, *time);
+            assert!(water.pour_kind(&g, cols[0], z0, 2 * U, kind));
+            water.total_of(kind)
+        };
+        let ledger = |w: &World| w.water.counted_of(kind) + w.water.froze.get(&kind).copied().unwrap_or(0);
+        assert_eq!(ledger(&w), poured);
+        for _ in 0..600 {
+            w.step_water();
+        }
+        let g = w.ground();
+        assert_eq!(w.water.kind_in(&g, cols[3], z0 - 1), Some(kind), "it ran into the hole");
+        drop(g);
+        let copper = crate::blocks::BLOCKS.id("copper");
+        let mut t = 0;
+        while w.water.total_of(kind) > 0 && t < 100_000 {
+            w.cool_fluids(10.0, |_| false);
+            w.step_water();
+            t += 1;
+            assert_eq!(ledger(&w), poured, "the ledger at step {t}");
+        }
+        assert_eq!(w.water.total_of(kind), 0, "frozen through");
+        let blocks = cols.iter().flat_map(|&c| (z0 - 1..z0 + 3).map(move |z| cell(c, z))).filter(|&b| w.block(b) == copper).count() as i64;
+        eprintln!("froze in {} s: {blocks} blocks of copper, {} units frozen", t * 10, w.water.froze[&kind]);
+        assert_eq!(w.block(hole), copper, "the hole holds copper");
+        // what froze short of a block (a thin sheet's crust, `hand_crust`) is kept in `crust` until its column's next
+        // freeze makes it a block: blocks and crust are all that was poured
+        let crust: i64 = w.water.crust.iter().filter(|(k, _)| k.1 == kind).map(|(_, c)| c.1).sum();
+        assert_eq!(blocks * U + crust, poured, "{blocks} blocks and {crust} units of crust");
+    }
+
     /// Freezing buries nothing: while the cell is taken (a player in it) the lava sets no block there and every unit
     /// stays booked; once it is free the lava freezes through as before, and the edit names the air it filled.
     #[test]
