@@ -91,9 +91,14 @@ mod tests {
         assert_eq!(of("copper"), (401.0, 3.45e6));
         assert!(of("snow").1 < 0.1 * of("granite").1);
         assert_eq!(of("granite rubble"), of("gravel"), "rubble is loose");
+        // (the review of 3815b871: every rubble block, whatever its id, is in the table)
+        for d in BLOCKS.placeable().filter(|d| d.rubble_of.is_some()) {
+            assert_eq!(t.of(d.id), of("gravel"), "{}", d.name);
+        }
         let b = BLOCKS.now();
         let bad = |s: &str| Thermal::parse(s, b).err().unwrap_or_default();
         assert!(bad("[[class]]\nname = \"rock\"\nconduct = 2.0\ncapacity = 1.0\nblocks = [\"nothing\"]\n").contains("nothing"));
+        assert!(bad("[[class]]\nname = \"rock\"\nconduct = 2.0\ncapacity = 1.0\nblocks = [\"air\"]\n").contains("'air'"), "air is no block of a class: refused, no panic");
         assert!(bad("[[class]]\nname = \"rock\"\nconduct = 0.0\ncapacity = 1.0\n").contains("'rock'"));
         assert!(bad("[[class]]\nname = \"a\"\nconduct = 1.0\ncapacity = 1.0\nblocks = [\"ice\"]\n[[class]]\nname = \"b\"\nconduct = 1.0\ncapacity = 1.0\nblocks = [\"ice\"]\n").contains("'ice'"));
         assert!(bad("[[class]]\nname = \"rock\"\nconduct = 2.0\ncapacity = 1.0\nsmell = 1\n").contains("smell"));

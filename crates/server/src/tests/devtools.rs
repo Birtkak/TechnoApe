@@ -607,3 +607,64 @@ fn heat_and_the_beams_ball_cross_a_face_edge() {
     once.dedup();
     assert_eq!(once.len(), cells.len(), "each cell once");
 }
+
+/// The review of 3815b871: a cell whose melt finds no room (its gap at its most layers, none of lava) stays the
+/// block it was and keeps its heat; no joule is lost.
+#[test]
+fn a_melt_with_no_room_keeps_its_heat() {
+    let (mut s, _links) = server_with(1);
+    let (_, ground) = on_land(&s);
+    let (tin, granite) = (BLOCKS.id("tin"), BLOCKS.id("granite"));
+    s.world.set_block(ground, tin);
+    let rows = engine::fluids::FLUIDS.now();
+    {
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        for name in ["water", "oil", "molten copper", "molten iron"] {
+            assert!(water.pour_kind(&g, World::col(ground), ground.pos.z, 64, rows.kind(name).unwrap()), "{name} poured");
+        }
+    }
+    // tin just short of its melt (no layer of molten tin can be added), warmed past it by hot rock round it
+    let melt = engine::fluids::melt_of(tin).2;
+    for d in [glam::IVec3::X, glam::IVec3::NEG_X, glam::IVec3::Y, glam::IVec3::NEG_Y, glam::IVec3::NEG_Z] {
+        let hot = Block { pos: ground.pos + d, ..ground };
+        s.world.set_block(hot, granite);
+        s.dev_heat.1.insert(hot, 1000.0 * crate::devtools::cap_of(granite));
+    }
+    s.dev_heat.1.insert(ground, melt - 1.0);
+    let e0: f64 = s.dev_heat.1.values().sum();
+    let (f, g, m) = s.dev_conduct(1.0, &mut Vec::new());
+    assert_eq!(s.world.block(ground), tin, "no room: not melted");
+    assert_eq!(m, 0.0);
+    assert!(s.dev_heat.1.get(&ground).is_some_and(|&e| e >= melt), "its heat kept");
+    let err = (s.dev_heat.1.values().sum::<f64>() + f + g - e0).abs();
+    assert!(err < 1e-6 * e0, "{err} J lost");
+}
+
+/// The review of 3815b871: every ore a furnace melt turns into an ingot or nugget of a metal with a molten row (by
+/// the block's own item or its rubble's) has that metal in `ore_metal`, at the melt's mass a block.
+#[test]
+fn every_smelted_ore_has_its_metal() {
+    let rows = engine::fluids::FLUIDS.now();
+    let mut seen = 0;
+    for w in engine::recipes::RECIPES.works.iter().filter(|w| w.mould.is_none() && w.with.is_none()) {
+        let Some(out) = ITEMS.get(w.out.0) else { continue };
+        let Some(metal) = out.name.strip_suffix(" ingot").or_else(|| out.name.strip_suffix(" nugget")) else { continue };
+        let Some(k) = rows.kind(&format!("molten {metal}")) else { continue };
+        // the block the input is, or the block whose rubble it is
+        let Some(d) = BLOCKS.get(w.input.0) else { continue };
+        let ore = d.rubble_of.unwrap_or(d.id);
+        if engine::fluids::melt_of(ore).0 != rows.kind("lava").unwrap() {
+            continue;
+        }
+        let kg = w.out.1 as f64 * engine::recipes::mass(w.out.0) / w.input.1 as f64;
+        assert_eq!(crate::devtools::ore_metal(ore), Some((k, kg)), "{} ({})", BLOCKS.get(ore).unwrap().name, w.name);
+        seen += 1;
+    }
+    for (ore, kg) in [("malachite", 1.0), ("chalcopyrite", 1.0), ("cassiterite", 1.0), ("bog iron", 1.0), ("hematite", 1.0), ("tin gravel", 0.5)] {
+        assert_eq!(crate::devtools::ore_metal(BLOCKS.id(ore)).map(|m| m.1), Some(kg), "{ore}");
+    }
+    assert!(crate::devtools::ore_metal(BLOCKS.id("copper gravel")).is_some_and(|m| (m.1 - 1.0 / 9.0).abs() < 1e-12));
+    assert_eq!(crate::devtools::ore_metal(BLOCKS.id("granite")), None, "plain rock holds none");
+    assert!(seen >= 7, "{seen} melts");
+}

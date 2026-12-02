@@ -657,6 +657,13 @@ impl Save {
         if let Some((i, _)) = s.free.iter().find(|(i, f)| *i as usize >= n || !f.finite() || (f.around != engine::bodies::SUN && (f.around as usize >= n || f.around == *i))) {
             return Err(format!("the save's free state of body {i} is of no body here or out of reach"));
         }
+        // (the dev heat's cells on a body the save has, on its grid: another would index past the bodies; dropped)
+        let before = s.dev_heat.0.len();
+        let bodies = s.bodies.clone();
+        s.dev_heat.0.retain(|(b, e)| e.is_finite() && b.face < 6 && b.pos.z >= 0 && bodies.get(b.body as usize).is_some_and(|&(n, _)| (0..n).contains(&b.pos.x) && (0..n).contains(&b.pos.y)));
+        if s.dev_heat.0.len() < before {
+            eprintln!("the save's dev heat: {} cells of no body here dropped", before - s.dev_heat.0.len());
+        }
         if s.version < 10 {
             let deep: Vec<i32> = s.bodies.iter().map(|b| engine::world::deep_layers(b.0)).collect();
             for (b, _) in &mut s.edits {
@@ -810,6 +817,17 @@ mod tests {
         let old = Save { version: 24, ..s.clone() };
         let old = old.clone().with(old.fragments, old.free, ());
         assert_eq!(Save::from_bytes(&old.to_bytes()).unwrap(), Save { version: 24, dev_heat: DevHeat::default(), ..s });
+    }
+
+    /// The review of 3815b871: a saved heat cell of no body here, or off its body's grid, is dropped on reading (it
+    /// would index past the bodies); the rest are kept.
+    #[test]
+    fn a_saved_heat_cell_of_no_body_is_dropped() {
+        let ok = Block { body: 1, face: 5, pos: IVec3::new(31, 0, 4) };
+        let bad = [Block { body: 7, ..ok }, Block { face: 6, ..ok }, Block { pos: IVec3::new(32, 0, 4), ..ok }, Block { pos: IVec3::new(0, -1, 4), ..ok }, Block { pos: IVec3::new(0, 0, -1), ..ok }];
+        let cells = std::iter::once((ok, 5.0)).chain(bad.iter().map(|b| (*b, 1.0))).collect();
+        let s = Save { dev_heat: (cells, Vec::new()), ..Save::from(save(VERSION, registry())) };
+        assert_eq!(Save::from_bytes(&s.to_bytes()).unwrap().dev_heat.0, vec![(ok, 5.0)]);
     }
 
     fn save(version: u32, blocks: Vec<(u16, String)>) -> Save21 {

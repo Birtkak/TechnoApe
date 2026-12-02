@@ -176,16 +176,24 @@ fn conductance(ka: f64, ca: f64, kb: f64, cb: f64, dt: f64) -> f64 {
 /// The metal an ore block holds, by the furnaces' melts of it or its rubble (data/recipes.toml, ADR 0323-0326, 0284):
 /// the molten fluid of the ingot or nugget it gives (`molten <metal>`) and its kg a block (the output's mass, an ingot
 /// 1 kg and a nugget a ninth, over the inputs it takes). None: no melt of it gives a metal that has a molten row.
+/// Read once from the rows (`ORES`).
 pub(super) fn ore_metal(m: u16) -> Option<(u8, f64)> {
-    let rubble = BLOCKS.get(m).and_then(|d| d.rubble);
-    let rows = engine::fluids::FLUIDS.now();
-    engine::recipes::RECIPES.works.iter().filter(|w| w.mould.is_none() && w.with.is_none() && (w.input.0 == m || Some(w.input.0) == rubble)).find_map(|w| {
-        let name = &ITEMS.get(w.out.0)?.name;
-        let metal = name.strip_suffix(" ingot").or_else(|| name.strip_suffix(" nugget"))?;
-        let k = rows.kind(&format!("molten {metal}"))?;
-        Some((k, w.out.1 as f64 * engine::recipes::mass(w.out.0) / w.input.1 as f64))
-    })
+    ORES.get(&m).copied()
 }
+
+/// `ore_metal` by block, the first melt of a block (or of its rubble, by the block it is rubble of) that gives one.
+static ORES: std::sync::LazyLock<FxMap<u16, (u8, f64)>> = std::sync::LazyLock::new(|| {
+    let rows = engine::fluids::FLUIDS.now();
+    let mut ores = FxMap::default();
+    for w in engine::recipes::RECIPES.works.iter().filter(|w| w.mould.is_none() && w.with.is_none()) {
+        let Some(d) = BLOCKS.get(w.input.0) else { continue };
+        let Some(name) = ITEMS.get(w.out.0).map(|o| &o.name) else { continue };
+        let Some(metal) = name.strip_suffix(" ingot").or_else(|| name.strip_suffix(" nugget")) else { continue };
+        let Some(k) = rows.kind(&format!("molten {metal}")) else { continue };
+        ores.entry(d.rubble_of.unwrap_or(d.id)).or_insert((k, w.out.1 as f64 * engine::recipes::mass(w.out.0) / w.input.1 as f64));
+    }
+    ores
+});
 
 /// The bodies', fragments' and removed cells' counts the heat map is kept under (`Server::dev_heat`: a change forgets it).
 pub(super) fn heat_key(w: &World) -> (usize, usize, usize) {
@@ -408,7 +416,6 @@ impl Server {
     /// and nothing changed, when its gap has no room (at its most layers).
     fn melt_cell(&mut self, b: Block, m: u16, changed: &mut Vec<(Block, u16)>) -> bool {
         let (into, share, _) = engine::fluids::melt_of(m);
-        self.dev_heat.1.remove(&b);
         self.world.set_block(b, AIR);
         self.world.regap(b);
         let units = (share * U as f64).round() as i64;
@@ -437,18 +444,22 @@ impl Server {
             ok
         };
         if !poured {
+            // (no room: the block stays, its heat with it)
             self.world.set_block(b, m);
             self.world.regap(b);
             return false;
         }
+        self.dev_heat.1.remove(&b);
         changed.push((b, AIR));
         self.dev_taken += 1;
         true
     }
 
     /// Pours `units` of fluid k into cell b's gap with what k was owed (`dev_owed`): the whole units, the fraction
-    /// owed on (never rounded away); lava booked as erupted, another fluid out of `froze` as a thaw is. When the gap
-    /// has no room: false, and with `must` nothing changed, else all of it owed on.
+    /// owed on (never rounded away); lava booked as erupted, another fluid out of `froze` as a thaw is (as a metal
+    /// block's melt is: `froze` below 0 is metal that was never frozen fluid, and every ledger sums `counted_of + froze`
+    /// by kind, none asks it to be 0 or more). When the gap has no room: false, and with `must` nothing changed, else
+    /// all of it owed on.
     fn pour_owed(&mut self, b: Block, k: u8, units: f64, must: bool) -> bool {
         let owed = self.dev_owed.get(&k).copied().unwrap_or(0.0) + units;
         let whole = owed.floor() as i64;
