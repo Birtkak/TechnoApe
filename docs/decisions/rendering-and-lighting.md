@@ -422,6 +422,23 @@ the spike first. Replaces: the flat fade's colour and rate (post.wgsl `air`, a t
 low-sun red while it is on. Open: its cost; the moon's light is not scattered (night is the old glow); the fog
 march's haze (0275) still adds over it near the eye.
 
+### The air before land is a long path's light by what the land loses [0353, 2026-12-02]
+A ray of `atmo_ray` that ends in the air (on land, the sea, a cloud: `t1 < top.y`) takes, for the air's light, the
+light of a long path through that same air times what the land loses: `ATMO_ROLL * (1 - exp(-l / (1 - T) * gain)) *
+(1 - T)`, a channel each; a ray to the air's far side keeps `ATMO_ROLL * (1 - exp(-l * gain))`. What comes through,
+`T`, is as before, and so are the sky, the sun's reddening and the rim from orbit. Why: the developer, 2026-12-02,
+of the views from 150 to 400 m: "make the blue less intense". The sky's gain (72) and soft roll on a short path
+made 300 m of air before land shine three times (blue) to four times (red) what a long path's light gives for that
+loss, a blue wash over all that is seen from a hill and a sand hill 1 km off blue-white. It is the textbook rule
+of aerial perspective and has no constant of its own. Far clouds are no longer whitened by the air before them:
+they show their own shading, greyer. Test: gi.rs `the_air_scatters_as_air_does`.
+Alternatives rejected: a fixed share of the gain for such rays (a number to tune); the share of the sky's own
+light that way gathered by the land (marching the whole ray: it broke along the line where a ray stops meeting
+the sea, an arc of clear land past it).
+Amends: 0342's `c * T + L` for a ray that ends in the air.
+Open: the far sea's horizon and a far ridge are now darker than the sky just over them, which real ones are, but
+the step is the developer's to judge; far clouds' grey.
+
 ## Texel relief [0290, 2026-11-29]
 A Graphics setting, **Texel relief** (`texel_relief`, off by default; `bump=k` on the command line, 0 off, 1..15 the
 tilt, the setting's on is 2): on a full-texel face that is not sloped or joined, each texel's shading normal is tilted

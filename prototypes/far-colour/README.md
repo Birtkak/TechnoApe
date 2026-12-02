@@ -7,10 +7,10 @@ First spike of `reports/Distant rendering and LOD options.md` (2026-11-30), on b
 colour of the highest crown found. Does colouring it by what its whole area holds remove the speckle, and what
 does that cost a far tile?
 
-**Answer: yes, in four steps, and no cause was the one expected.** Decision entry (draft):
+**Answer: yes, in four steps, and no cause was the one expected.** Decision: ADR 0352,
 `docs/decisions/streaming-and-meshing.md`, "A far cell by what its area holds". The leaves by area calm the forest; the white
 dots were the ground's patches, cured by the ground by area (step 3), at no cost of its own. The code is in the
-engine behind `farcolour=1` (off by default), not in this folder.
+engine, on by default since ADR 0352 (`farcolour=0` the rules before), not in this folder.
 
 ## What speckles a far forest, by experiment
 
@@ -168,5 +168,5 @@ Two things step 2's rule changes besides: a plant whose top is not leaves (a cac
 - The counted trees' job time: by tree, not by column (docs/perf-debt.md).
 
 To see it: `technoape.exe run=stand at=-0.708737,0.618796,-0.338797 yaw=-115.4 pitch=-87.4 eye=3000
-time=2716113.9 seed=1337 planet=6144 farcolour=1 capture_ms=400 capture_w=1600 sheet=out/x.png`, or
-`farcolour=1` on any run.
+time=2716113.9 seed=1337 planet=6144 capture_ms=400 capture_w=1600 sheet=out/x.png`, and with `farcolour=0` for
+the rules before.

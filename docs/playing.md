@@ -74,8 +74,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   the sky (ADR 0275); any run's `vfog=off|low|high` sets it, `fog_k=2` doubles its density to judge it.
   Sky and effects' Sky and air (scattered by default; flat the old hand-made sky): the sun's light scattered
   through the planet's air, so the sky is blue overhead and paler at the horizon, far land sinks into a blue
-  haze, a low sun reddens it, and from orbit the air is a lit rim round the planet (ADR 0342); any run's `atmo=0|1`.
-- **Far colour** (a trial, off by default; prototypes/far-colour): any run's `farcolour=1` colours a far cell
+  haze (as much as real air gives for what the land loses, ADR 0353), a low sun reddens it, and from orbit the air
+  is a lit rim round the planet (ADR 0342); any run's `atmo=0|1`.
+- **Far colour** (ADR 0352; on, any run's `farcolour=0` the rules before): a far cell is coloured
   (8 m and up) by what its whole area holds: its ground and its canopy mixed by how much of it the crowns cover,
   its biome's commonest ground with the patches as a tint; and makes the trees of the 2 m and 4 m levels their
   own blocks counted into the larger cells (crowns over air, trunks), not columns of leaves. No keys or commands.

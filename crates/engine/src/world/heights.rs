@@ -7,7 +7,7 @@ pub const FLAT_CANOPY: u8 = 3;
 
 /// Built tiles that reached over their footprint's ceiling estimate (`Ceiling::raise`), for the tests and gauges.
 pub static CEILING_RAISED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-/// Far colour's spike (`farcolour=1`, prototypes/far-colour): from `FLAT_CANOPY` up a cell under trees stays its
+/// Far colour (ADR 0352; the client sets it unless `farcolour=0`; prototypes/far-colour): from `FLAT_CANOPY` up a cell under trees stays its
 /// ground and carries its canopy: how many of sixteen points in it lie under leaves, and the commonest of those
 /// leaves (not the highest crown of four points in the ground's place). The renderer mixes the ground's colour and
 /// the leaves' by that cover and takes the leaves' mean over the season's spread. Its ground is its biome's

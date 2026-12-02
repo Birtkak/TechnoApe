@@ -140,9 +140,10 @@ Open: the colour speckle left (leaf tops against bare ground, column by column, 
 the grassland's flat saturated green from orbit; the 10-20 m step where a level 2 chunk's raised canopy meets
 a level 3 chunk's flat one (not seen at 150 m over forest, out/wl/ring150_0.png; watch it in flight).
 
-### A far cell by what its area holds: far colour [draft, 2026-12-02]
-Behind any run's `farcolour=1` (`world::FAR_COVER`, off by default; the first step is on main since 2026-12-01), a
-cell from level 3 up (`FLAT_CANOPY`) is coloured by its whole area, not by one point of it:
+### A far cell by what its area holds: far colour [0352, 2026-12-02]
+On by default (the developer's word, 2026-12-02; any run's `farcolour=0` the rules before, `world::FAR_COVER`): a
+cell from level 3 up (`FLAT_CANOPY`) is coloured by its whole area, not by one point of it, and a tree of levels 1
+and 2 is its own blocks:
 - **It stays its ground and carries its canopy.** Sixteen points in it (four a side) are asked for a crown: how many
   lie under leaves is its cover, 1..=15, in the four bits over the block's 12 (a quad's bits 20-23, by `mesh::id_bits`;
   the mesher is not touched and cells of unlike cover do not merge); the commonest of those leaves goes as its place
@@ -158,8 +159,7 @@ cell from level 3 up (`FLAT_CANOPY`) is coloured by its whole area, not by one p
   trees); or, on a top face under no canopy, the ground and the other block's one colour by its share. The lists are
   in the look rows' last word (`Look.leaf`: row k the k-th cutout block, row 256 + k the k-th patch block). A ray's
   hit on such a cell throws back the same mix (shader_light.wgsl).
-- **At levels 1 and 2 a tree is its own blocks, counted** (replacing, behind the argument, [0100]'s raised canopy
-  there): the ground keeps its height and block, and the tile lists (`HeightTile::plants`, which `generate`
+- **At levels 1 and 2 a tree is its own blocks, counted** (replacing [0100]'s raised canopy there): the ground keeps its height and block, and the tile lists (`HeightTile::plants`, which `generate`
   already stamps into a chunk's cells at any level) the 2 m or 4 m cells that are half full or more of the
   level-0 trees' wood and leaves over their columns, or a quarter full of wood, each as what it holds most of. So
   a crown hangs over air, a trunk alone is a cell at 2 m and none at 4 m (only a trunk of 2 x 2 is one), and a
@@ -176,8 +176,9 @@ Alternatives rejected: the commonest leaves of the whole tile (calm, but every f
 averaged with the eight cells around (little change); a cell of the first flat level standing one cell over its
 ground where the 16 m cell holding it is half under crowns (built with its test, filmed 150 m and 400 m up: about
 3,000 of 1.4 million pixels changed, the level starts too far out at the default detail; taken out).
-Open: whether it becomes the rule (the developer's eye: a far forest is calmer and darker, its thin places show
-their ground); the tile cache has no key for the argument, so a setting must drop the tiles; one patch a cell and
+Replaces: 0100's raised canopy at levels 1 and 2; 0305's leaves in the ground's place from level 3 (its flat canopy
+stays).
+Open: the tile cache has no key for the argument, so a setting must drop the tiles; one patch a cell and
 none under a canopy; a plant topped by something else than leaves (a cactus) has no far colour; a far leaf cell is
 one flat colour (no painting, no holes), and where the 4 m level meets the flat 8 m one a forest still loses its
 thickness; the counted trees' job time (docs/perf-debt.md).
