@@ -188,6 +188,13 @@ impl World {
         self.rows.push(Row::fragment(&self.rows, &f));
         let n = crate::bodies::sizes(&self.rows, self.bodies[0].n, self.bodies[self.moon].n)[i];
         let (b, _) = make_body(&self.rows, i, n, Source::Now(None), -MOON_AT * i as f64, &self.bodies, &self.sky, self.seed, self.bodies[0].warp, self.bodies[0].gen);
+        // one a player on it would stand outside of its own frame in is refused: its sphere of influence holds
+        // its radius half again (`reframe` would hand them to its parent)
+        let soi = self.soi_of(&b, i);
+        if b.radius * 1.5 > soi {
+            self.rows.pop();
+            return Err(format!("fragment '{}': {:.0} m across does not fit in its sphere of influence ({:.0} m): make it smaller or farther out", f.name, 2.0 * b.radius, soi));
+        }
         Arc::make_mut(&mut self.bodies).push(b);
         self.lazy.push(None);
         if !self.gases.is_empty() {
@@ -325,11 +332,14 @@ impl World {
     }
     /// A body's sphere of influence: within it, a position belongs to the body's frame.
     pub fn soi(&self, i: usize) -> f64 {
+        self.soi_of(&self.bodies[i], i)
+    }
+    /// `soi` of body `b` as body `i` (`add_fragment` asks it of one not in the list yet).
+    fn soi_of(&self, b: &Body, i: usize) -> f64 {
         // a moon of the home a quarter of its orbit; a moon of another body by Laplace's rule against its parent, at
         // most that (the giant's icy moon's 16 km, inside the giant's); one that circles the sun the home's, or by
         // Laplace's rule from its mass and orbit against the home's where that is larger (the giant's 7.5 Mm;
         // Mars's would be 0.65 of the home's)
-        let b = &self.bodies[i];
         if b.parent == 0 {
             return b.orbit * 0.25;
         }

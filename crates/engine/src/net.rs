@@ -891,9 +891,15 @@ mod tests {
         let f = crate::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0) };
         assert!(fits(&w, &ToClient::Fragment(f.clone())));
         use crate::bodies::Fragment as F;
-        for bad in [F { from: 2, ..f.clone() }, F { size: 0.0, ..f.clone() }, F { size: f64::NAN, ..f.clone() }, F { orbit: (f64::INFINITY, 0.0), ..f.clone() }, F { orbit: (3.0, -1.0), ..f.clone() }, F { name: "x".repeat(65), ..f.clone() }] {
+        for bad in [F { from: 2, ..f.clone() }, F { size: 0.0, ..f.clone() }, F { size: f64::NAN, ..f.clone() }, F { orbit: (f64::INFINITY, 0.0), ..f.clone() }, F { orbit: (3.0, -1.0), ..f.clone() }, F { name: "x".repeat(65), ..f.clone() }, F { size: 1e-300, ..f.clone() }, F { size: 0.5, ..f.clone() }, F { size: 1e300, ..f.clone() }, F { orbit: (1e300, 0.0), ..f.clone() }, F { orbit: (3.0, 1e300), ..f.clone() }] {
             assert!(!fits(&w, &ToClient::Fragment(bad.clone())), "{bad:?}");
         }
+        // one too big for its own sphere of influence (a player on it would be in its parent's frame) is refused
+        let mut w = w;
+        let big = F { size: 1.0, ..f.clone() };
+        let e = w.add_fragment(big).unwrap_err();
+        assert!(e.contains("sphere of influence") && w.bodies.len() == 2 && w.rows.len() == 2, "{e}");
+        assert_eq!(w.add_fragment(f).unwrap(), 2, "one that fits still goes in");
     }
 
     /// A client that lacks the map gets it in pieces, and what the server sent meanwhile still comes, in order.

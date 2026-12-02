@@ -305,16 +305,18 @@ pub struct Fragment {
 }
 
 impl Fragment {
-    /// Whether it can be added to a world of `rows`: from a rocky body there, its numbers finite and over 0
-    /// (the orbit's metres at least 0), and room for one more (`MAX`).
+    /// Whether it can be added to a world of `rows`: from a rocky body there, no bigger than the home and at most
+    /// 10,000 times smaller (`size` 1 to 1e4: past that its columns overflow), its orbit over 0 and at most 1,000 of
+    /// its parent's radii and 1e10 m, and room for one more (`MAX`). (`World::add_fragment` also asks that it fits in
+    /// its sphere of influence.)
     pub fn check(&self, rows: &[Row]) -> Result<(), String> {
         let (k, min) = self.orbit;
         match rows.get(self.from as usize) {
             None => Err(format!("fragment '{}': no body {} to come from", self.name, self.from)),
             Some(r) if r.gas() => Err(format!("fragment '{}': {} is a gas body, it does not break", self.name, r.name)),
             _ if rows.len() >= MAX => Err(format!("fragment '{}': a world holds at most {MAX} bodies", self.name)),
-            _ if !(self.size.is_finite() && self.size > 0.0 && k.is_finite() && k > 0.0 && min.is_finite() && min >= 0.0) => {
-                Err(format!("fragment '{}': size {} and orbit {:?} are finite and over 0", self.name, self.size, self.orbit))
+            _ if !((1.0..=1e4).contains(&self.size) && k > 0.0 && k <= 1e3 && (0.0..=1e10).contains(&min)) => {
+                Err(format!("fragment '{}': size {} is 1 to 10,000 and orbit {:?} over 0, at most 1,000 radii and 1e10 m", self.name, self.size, self.orbit))
             }
             _ => Ok(()),
         }
