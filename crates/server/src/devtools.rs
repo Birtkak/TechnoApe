@@ -103,7 +103,8 @@ fn meet(world: &World, eye: DVec3, dir: DVec3, fluids: bool) -> Option<Hit> {
 }
 
 /// The cells of the ball of radius `r` about cell `hit`'s middle, on its face, that `keep` takes, nearest first (by
-/// cell after that: the same on every run). shortcut: the cells of `hit`'s face only; a ball over a face's edge is cut
+/// cell after that: the same on every run); never a closed floor nor a gas body's cell, which `set_block` refuses (as
+/// `edit::changes` leaves them out). shortcut: the cells of `hit`'s face only; a ball over a face's edge is cut
 /// there, until the grid's neighbours are walked across the edge.
 fn ball(world: &World, hit: Block, r: f64, keep: impl Fn(Block) -> bool) -> Vec<Block> {
     let n = world.bodies[hit.body as usize].n;
@@ -118,7 +119,7 @@ fn ball(world: &World, hit: Block, r: f64, keep: impl Fn(Block) -> bool) -> Vec<
                     continue;
                 }
                 let d = world.block_centre(b).distance(p);
-                if d <= r && keep(b) {
+                if d <= r && !world.closed_floor(b) && !world.bodies[b.body as usize].gas && keep(b) {
                     cells.push((d, b));
                 }
             }
@@ -135,6 +136,39 @@ fn rock_heat() -> (f64, f64) {
     let h = rows.kind("lava").and_then(|k| rows.get(k).heat.clone()).expect("data/fluids.toml's lava has its heat");
     let per_k = h.capacity as f64 * engine::rigid::BLOCK_KG;
     (per_k * (h.pour as f64 - engine::liquid::AMBIENT as f64) + h.latent as f64 * engine::rigid::BLOCK_KG, per_k)
+}
+
+/// What a block the heat gun melts becomes (`melt_of`).
+enum Melt {
+    /// Lava, a cubic metre (`pour_melt`).
+    Lava,
+    /// Water, this many units, poured where it stood (ice, snow).
+    Water(i64),
+}
+
+/// Packed snow's water, a share of a block's (some 300 kg/m3).
+const SNOW_SHARE: f64 = 0.3;
+
+/// What block m melts into and the heat that takes from the place's rest, J. Frozen water (the water row's `freeze`
+/// block, and snow) melts at water ice's latent heat, taken as at its melting point, into its units of water: a block
+/// of ice `U` units (as a thaw pours it), packed snow `SNOW_SHARE` of that. Everything else melts as rock into lava.
+/// shortcut: metal and ore blocks melt at rock's heat into lava; the block rows carry no melting heat of their own yet
+/// (a crucible's melts are items' at a furnace's heat). Give them one when a block row has it.
+fn melt_of(m: u16) -> (Melt, f64) {
+    let rows = engine::fluids::FLUIDS.now();
+    let wr = rows.get(engine::fluids::WATER);
+    let ice = wr.freeze.as_ref().map(|f| BLOCKS.id(&f.into));
+    let units = if Some(m) == ice {
+        U
+    } else if m == BLOCKS.id("snow") {
+        (U as f64 * SNOW_SHARE) as i64
+    } else {
+        0
+    };
+    match wr.heat.as_ref() {
+        Some(h) if units > 0 => (Melt::Water(units), units as f64 * wr.density as f64 / U as f64 * h.latent as f64),
+        _ => (Melt::Lava, rock_heat().0),
+    }
 }
 
 /// The heat to boil a unit of water from its pour heat, J (`impact::boil`'s), its kg, and its boiling point, K.
@@ -158,26 +192,40 @@ impl Server {
         };
     }
 
-    /// The dev tool client i may fire: in hand, the player an operator (`admin`; everyone on singleplayer's server),
-    /// alive, no spectator, on a body whose ground is in.
+    /// The dev tool client i holds and may fire: in hand, the player an operator (`admin`; everyone on singleplayer's
+    /// server), no spectator. Without one its beam is let go.
     pub(super) fn dev_in_hand(&self, i: usize) -> Option<Dev> {
         let c = &self.clients[i];
-        let body = self.world.frame_at(c.phys.pos);
-        if !self.admin(i) || c.spectator || c.vitals.dead.is_some() || body >= self.world.bodies.len() || !self.world.loaded(body) {
+        if !self.admin(i) || c.spectator {
             return None;
         }
         c.slots.get(c.hand as usize).copied().flatten().and_then(|s| dev_of(s.item))
+    }
+
+    /// Whether client i cannot fire this tick but keeps its beam: dead (a respawn's tick), or on a body whose ground
+    /// is not in.
+    fn dev_waits(&self, i: usize) -> bool {
+        let c = &self.clients[i];
+        let body = self.world.frame_at(c.phys.pos);
+        c.vitals.dead.is_some() || body >= self.world.bodies.len() || !self.world.loaded(body)
     }
 
     /// The temperature the heat gun has brought rock cell b to, C (the place's rest when it has put nothing in).
     #[cfg(test)]
     pub(super) fn dev_heat_at(&self, b: Block) -> f64 {
         let (_, per_k) = rock_heat();
-        engine::liquid::AMBIENT as f64 + self.dev_heat.get(&b).copied().unwrap_or(0.0) / per_k
+        engine::liquid::AMBIENT as f64 + self.dev_heat.1.get(&b).copied().unwrap_or(0.0) / per_k
     }
 
     /// One tick of every beam held: its edits into `changed`, `BEAM_EDITS` of them at most in all.
     pub(super) fn dev_tools(&mut self, changed: &mut Vec<(Block, u16)>) {
+        // a body added or broken, a fragment made, a cell taken (ADR 0357, 0360): the heat kept by cell may name other
+        // ground now, so it is forgotten
+        let w = &self.world;
+        let bodies = (w.bodies.len(), w.fragments.len(), w.bodies.iter().map(|b| b.removed().len()).sum::<usize>());
+        if bodies != self.dev_heat.0 {
+            self.dev_heat = (bodies, FxMap::default());
+        }
         let mut left = BEAM_EDITS;
         for i in 0..self.clients.len() {
             let Some(beam) = self.clients[i].beam else { continue };
@@ -185,6 +233,9 @@ impl Server {
                 self.clients[i].beam = None;
                 continue;
             };
+            if self.dev_waits(i) {
+                continue;
+            }
             let pos = self.clients[i].phys.pos;
             let eye = pos + phys::up(&self.world, pos) * phys::EYE;
             let due = match dev {
@@ -246,9 +297,9 @@ impl Server {
         if hit.fluid {
             return self.boil_at(hit, beam.due + joules);
         }
-        let (melt, per_k) = rock_heat();
+        let (rock, per_k) = rock_heat();
         let w = &self.world;
-        let r = ball_r(joules / melt);
+        let r = ball_r(joules / rock);
         let cells = ball(w, hit.at, r, |b| BLOCKS.solid(w.block(b)));
         let mut j = joules;
         for b in cells {
@@ -256,32 +307,48 @@ impl Server {
                 break;
             }
             let m = self.world.block(b);
-            let has = self.dev_heat.get(&b).copied().unwrap_or(0.0);
+            let (into, melt) = melt_of(m);
+            let has = self.dev_heat.1.get(&b).copied().unwrap_or(0.0);
             let put = j.min(melt - has);
             j -= put;
             let now = has + put;
+            if self.dev_heat.1.len() >= HEAT_CELLS {
+                self.dev_heat.1.clear();
+            }
             if engine::fire::catches(m) > 0.0 {
                 // what burns catches once hot, its heat spent on it (shortcut: warmed as rock is)
-                self.dev_heat.insert(b, now);
+                self.dev_heat.1.insert(b, now);
                 if now / per_k + engine::liquid::AMBIENT as f64 >= IGNITES && super::fire::breath(&self.world, &self.gas, b) >= engine::fire::MIN_O2 {
                     let (seed, tick) = (self.seed, self.tick);
                     self.burning.light(&mut self.world, b, seed, tick);
-                    self.dev_heat.remove(&b);
+                    self.dev_heat.1.remove(&b);
                 }
                 continue;
             }
             if now < melt {
-                if self.dev_heat.len() >= HEAT_CELLS {
-                    self.dev_heat.clear();
-                }
-                self.dev_heat.insert(b, now);
+                self.dev_heat.1.insert(b, now);
                 continue;
             }
-            // molten: lava where it stood, a cubic metre (shortcut: ice and snow melt as rock does, into lava)
-            self.dev_heat.remove(&b);
+            // molten: lava where it stood, a cubic metre; frozen water its water, booked out of `froze` as a thaw is
+            self.dev_heat.1.remove(&b);
             self.world.set_block(b, AIR);
             self.world.regap(b);
-            self.world.pour_melt(b, 1);
+            match into {
+                Melt::Lava => {
+                    self.world.pour_melt(b, 1);
+                }
+                Melt::Water(units) => {
+                    let World { bodies, edits, water, sky, time, .. } = &mut self.world;
+                    if water.pour(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(b), b.pos.z, units) {
+                        *water.froze.entry(engine::fluids::WATER).or_default() -= units;
+                    } else {
+                        // no room for its water (the gap at its most layers): it stays frozen
+                        self.world.set_block(b, m);
+                        self.world.regap(b);
+                        continue;
+                    }
+                }
+            }
             changed.push((b, AIR));
             *left -= 1;
             self.dev_taken += 1;

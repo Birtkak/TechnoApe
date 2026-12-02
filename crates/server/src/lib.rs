@@ -563,7 +563,8 @@ pub struct Server {
     /// A scar's pool still to pour (ADR 0351, `pour_scars`): (a cell of the column, m3), the next last.
     pouring: Vec<(Block, i64)>,
     /// The heat the dev heat gun put into rock cells, J over the place's rest (`devtools`), until each melts.
-    dev_heat: FxMap<Block, f64>,
+    /// With the bodies', fragments' and removed cells' counts it was kept under (a change forgets it).
+    dev_heat: ((usize, usize, usize), FxMap<Block, f64>),
     /// The blocks the dev tools took away, all told (`devtools`).
     dev_taken: u64,
     /// The cells burning (fire that spreads, ADR 0286; their blocks kept, what catches or goes out told as a

@@ -53,12 +53,14 @@ impl App {
         TOOLS.iter().position(|t| t.0 == name).filter(|_| !self.hammer && !self.spectator)
     }
 
-    /// Each frame with the eye `eye`: the beam sent when it starts, stops or changes (at most a tick apart), and drawn.
+    /// Each frame with the eye `eye`: the beam sent when it starts, stops or changes (at most a tick apart) and each second while held, and drawn.
     pub(crate) fn dev_frame(&mut self, eye: &Pose) {
         let tool = self.dev_tool().filter(|_| self.dev.firing && self.dead.is_none() && self.menu.is_none());
         let want = tool.map(|k| (eye.fwd.as_vec3().to_array(), self.dev.power[k]));
         let now = self.start.elapsed().as_secs_f64();
-        if want != self.dev.sent && (want.is_none() || self.dev.sent.is_none() || now - self.dev.sent_at >= 1.0 / engine::net::TICK_HZ) {
+        let changed = want != self.dev.sent && (want.is_none() || self.dev.sent.is_none() || now - self.dev.sent_at >= 1.0 / engine::net::TICK_HZ);
+        // while firing, sent again each second: a beam the server let go (a lost state) comes back
+        if changed || (want.is_some() && now - self.dev.sent_at >= 1.0) {
             self.link.send(ToServer::Beam(want));
             (self.dev.sent, self.dev.sent_at) = (want, now);
         }

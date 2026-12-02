@@ -144,7 +144,7 @@ impl Server {
             digs: Vec::new(),
             forming: Vec::new(),
             pouring: Vec::new(),
-            dev_heat: FxMap::default(),
+            dev_heat: ((0, 0, 0), FxMap::default()),
             dev_taken: 0,
             burning: Default::default(),
             tiles_asked: Default::default(),
