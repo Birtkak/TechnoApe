@@ -128,7 +128,7 @@ pub struct Save<F = Vec<engine::bodies::Fragment>> {
     /// The scars on the bodies' land (ADR 0351): after the rigid bodies and their loose stacks, flagged by
     /// `SCARS_BIT` in their `next`, so a save without them reads as it was.
     #[serde(skip)]
-    pub scars: Vec<(u8, engine::world::Scar)>,
+    pub scars: Vec<(u16, engine::world::Scar)>,
 }
 
 /// `Liquids::chambers` and `Liquids::erupted`.
@@ -564,7 +564,7 @@ impl Save {
                                                                                                                                         // the scars (ADR 0351), flagged in `next`
                                                                                                                                         let land = if s.rigid.next & SCARS_BIT != 0 {
                                                                                                                                             s.rigid.next &= !SCARS_BIT;
-                                                                                                                                            match postcard::take_from_bytes::<Vec<(u8, engine::world::Scar)>>(land) {
+                                                                                                                                            match postcard::take_from_bytes::<Vec<(u16, engine::world::Scar)>>(land) {
                                                                                                                                                 Ok((v, land)) => {
                                                                                                                                                     s.scars = v;
                                                                                                                                                     land

@@ -406,7 +406,7 @@ impl Server {
             looks: self.worn.iter().map(|(n, l)| (n.clone(), l.clone())).collect(),
             rigid: self.world.rigid.clone(),
             land: self.weather.as_ref().and_then(|w| w.land_state()),
-            scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u8, s))).collect(),
+            scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect(),
         }
     }
 
