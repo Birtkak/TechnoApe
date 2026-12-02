@@ -239,7 +239,9 @@ fn vs_water(@builtin(vertex_index) vi: u32) -> WOut {
     let c = tri[vi % 6u];
     let hh = mix(q.prev, q.cur, clamp((g.sun.w - q.t0) / MOVE_S, 0.0, 1.0));
     let face = q.info & 7u;
-    let bi = (q.info >> 3u) & 15u;
+    // (the body's high 4 bits in j's top byte, water.rs `col_j`)
+    let bi = ((q.info >> 3u) & 15u) | ((u32(q.j) >> 24u) << 4u);
+    let qj = f32(u32(q.j) & 0xffffffu);
     let b = g.bodies[bi];
     let kind = (q.info >> 7u) & 7u;
     var du = 0.0;
@@ -256,7 +258,7 @@ fn vs_water(@builtin(vertex_index) vi: u32) -> WOut {
         z = hh[c];
         if (kind == 0u) {
             // the wind sea over the stored water near the players (ADR 0255), as `vs_sea` lays it
-            z += sea_wave(bi, face, vec2f(f32(q.i) + du, f32(q.j) + dv), z, g.water.x, 1.0).x / (b.r0 * exp(z * b.lnq) * b.lnq);
+            z += sea_wave(bi, face, vec2f(f32(q.i) + du, qj + dv), z, g.water.x, 1.0).x / (b.r0 * exp(z * b.lnq) * b.lnq);
         }
     } else {
         // the edge's two ends A and B; corners 0 A low, 1 B low, 2 B high, 3 A high
@@ -271,7 +273,7 @@ fn vs_water(@builtin(vertex_index) vi: u32) -> WOut {
         var zs = array<f32, 4>(hh.z, hh.w, hh.y, hh.x);
         z = zs[c];
     }
-    let f = frame_at(face, b, f32(q.i) + du, f32(q.j) + dv);
+    let f = frame_at(face, b, f32(q.i) + du, qj + dv);
     var normal = f.up;
     if (top) {
         // the slope from the corners: a layer is r * lnq high, a column r * theta wide
@@ -290,7 +292,7 @@ fn vs_water(@builtin(vertex_index) vi: u32) -> WOut {
     let tint = (glow >> 21u) != 0u;
     var o = wout(bi, f.up, z, normal, u32(!top) | select(select(0u, 6u, glow != 0u), 8u, tint));
     o.flow = vec4f(vec3f(f32(glow & 127u), f32((glow >> 7u) & 127u), f32((glow >> 14u) & 127u)) * select(4.0 / 127.0, 1.0 / 127.0, tint), 0.0);
-    o.grid = vec3f(f32(q.i) + du, f32(q.j) + dv, z);
+    o.grid = vec3f(f32(q.i) + du, qj + dv, z);
     o.face = face;
     return o;
 }

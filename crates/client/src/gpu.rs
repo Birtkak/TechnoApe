@@ -139,9 +139,13 @@ pub(crate) const CPU_STAGES: [&str; 16] =
 /// The particles the GPU holds (ADR 0031): the largest pool, "many".
 pub(crate) const MAX_FX: usize = crate::fx::CAP[2] + crate::fx::CRACKS;
 /// The most bodies the GPU holds (WGSL `MAX_BODIES`, the size of `bodies` and `far` in shader_vertex.wgsl; a body
-/// rides 4 bits of a particle's and a water quad's word): a stated limit (step 6b, was 4), checked at start by
-/// `bodies_fit`.
+/// rides 8 bits of a chunk's, a G-buffer's and a water quad's word, a lane of 4 a particle's, fx.rs `lanes_for`): a
+/// stated limit (step 6b, was 4, then 16), checked at start by `bodies_fit`.
 pub(crate) const MAX_BODIES: usize = engine::bodies::MAX;
+/// The bodies whose wind seas are drawn (`waves_tex`: six layers each; 6 x 256 would pass wgpu's 256 layers).
+/// shortcut: a body past the first 16 has a calm sea; give the waves a texture of their own per body when a fragment
+/// with open sea is played on
+pub(crate) const WAVES_BODIES: usize = 16;
 
 /// Whether `n` bodies (`data/bodies.toml`'s rows) fit on the GPU; a world of more is refused at start, never
 /// drawn with a body id wrapped onto another body.
@@ -151,7 +155,7 @@ pub(crate) fn bodies_fit(n: usize) -> Result<(), String> {
 /// A body in the G-buffer's albedo alpha: shader_vertex.wgsl `gb_alpha` on the CPU, for the test that holds it.
 #[cfg(test)]
 pub(crate) fn gb_alpha(body: u8) -> f32 {
-    body as f32 / 15.0
+    body as f32 / 255.0
 }
 /// The full moon's light, a quarter of the sun's direct light and bluish: night stays readable (ADR 0022).
 pub(crate) const MOON_LIGHT: Vec3 = Vec3::new(0.12, 0.14, 0.18);
@@ -428,53 +432,87 @@ fn refl_share_sets_the_shader_and_falls_back_without_subgroups() {
 fn more_bodies_than_the_gpu_holds_are_refused() {
     assert!(bodies_fit(engine::bodies::BODIES.len()).is_ok());
     assert!(bodies_fit(MAX_BODIES).is_ok());
-    let e = bodies_fit(MAX_BODIES + 1).expect_err("seventeen bodies refused");
-    assert!(e.contains("17 bodies") && e.contains("at most 16"), "{e}");
+    let e = bodies_fit(MAX_BODIES + 1).expect_err("257 bodies refused");
+    assert!(e.contains("257 bodies") && e.contains("at most 256"), "{e}");
 }
 
-/// Sixteen bodies (step 6b): a body's number above 3 (and 15) survives every packer that carries one, and is
-/// what each shader's unpacking reads (the WGSL lines held letter for letter, and what they compute mirrored
-/// here): the chunk's info (8 bits), a particle's and a model's info (`fx::body_bits`), a water quad's
-/// (`water::info`), the G-buffer's albedo alpha (`gb_alpha`), and the shaders' body arrays and loops.
+/// 256 bodies (step 6b, then the fragments): a body's number up to 255 survives every packer that carries one,
+/// and is what each shader's unpacking reads (the WGSL lines held letter for letter, and what they compute
+/// mirrored here): the chunk's info (8 bits), a particle's and a model's info (a lane, `fx::lanes_for`), a water
+/// quad's (`water::info` and `water::col_j`), the G-buffer's albedo alpha (`gb_alpha`), the eclipse masks (32 bits),
+/// and the shaders' body arrays and loops. Bodies under 16 keep the bytes they had.
 #[test]
-fn a_body_past_three_survives_every_packer_and_shader() {
+fn a_body_past_fifteen_survives_every_packer_and_shader() {
     let vertex = include_str!("shader_vertex.wgsl");
-    assert!(vertex.contains(&format!("const MAX_BODIES: u32 = {MAX_BODIES}u;")) && MAX_BODIES == 16, "shader_vertex.wgsl MAX_BODIES");
-    assert!(vertex.contains("bodies: array<Body, MAX_BODIES>,") && vertex.contains("far: array<vec4f, MAX_BODIES>,"));
+    assert!(vertex.contains(&format!("const MAX_BODIES: u32 = {MAX_BODIES}u;")) && MAX_BODIES == 256, "shader_vertex.wgsl MAX_BODIES");
+    assert!(vertex.contains("bodies: array<Body, MAX_BODIES>,") && vertex.contains("far: array<vec4f, MAX_BODIES>,") && vertex.contains("lanes: array<vec4u, 4>,"));
     assert!(include_str!("overlay.wgsl").contains(&format!("bodies: array<Body, {MAX_BODIES}>,")), "overlay.wgsl's copy of the globals");
-    assert_eq!(std::mem::size_of::<Globals>() % 16, 0);
+    // (wgpu's default uniform binding, which the device asks for)
+    assert!(std::mem::size_of::<Globals>() % 16 == 0 && std::mem::size_of::<Globals>() <= 65536, "{}", std::mem::size_of::<Globals>());
     let all = [vertex, include_str!("shader_light.wgsl"), include_str!("shader.wgsl"), include_str!("shader_water.wgsl"), include_str!("shader_sky_fx.wgsl"), include_str!("shader_models.wgsl"), include_str!("post.wgsl")];
     for (k, s) in all.iter().enumerate() {
-        // no body read through two bits, no body loop of four, no G-buffer body in thirds
-        for old in ["info >> 8u) & 3u", "info >> 3u) & 3u", "i < 4u; i++) {\n        if (i != body", "i < 4u; i++) {\n                if (i != mi", "i < 4u; i++) {\n        let f = g.far", "i = 1u; i < 4u;", "f32(body) / 3.0)", ".a * 3.0)"] {
-            assert!(!s.contains(old), "shader part {k} still has `{old}`");
+        // no body read through two or four bits, no body loop of four, no G-buffer body in thirds or fifteenths,
+        // no mask bit shifted by a body unguarded
+        for old in ["info >> 8u) & 3u", "info >> 3u) & 3u", "i < 4u; i++) {\n        if (i != body", "i < 4u; i++) {\n                if (i != mi", "i < 4u; i++) {\n        let f = g.far", "i = 1u; i < 4u;", "f32(body) / 3.0)", ".a * 3.0)", "f32(body) / 15.0", ".a * 15.0)", "~(1u << body)", "~(1u << mi)", "f32(q.j)"] {
+            assert!(!s.replace("\r\n", "\n").contains(old), "shader part {k} still has `{old}`");
         }
     }
-    // a particle's (and a model's, a contact shadow's) body and look, as shader_sky_fx.wgsl reads them
+    let light = include_str!("shader_light.wgsl");
+    assert!(light.contains("g.n_lamps.z & ~select(0u, 1u << body, body < 32u)") && light.contains("g.n_lamps.w & ~select(0u, 1u << mi, mi < 32u)"));
+    // a particle's (and a model's, a contact shadow's) body and look, as shader_sky_fx.wgsl reads them: a lane
+    // through `Globals::lanes`
     let fx = include_str!("shader_sky_fx.wgsl");
-    assert!(fx.contains("fn fx_body(info: u32) -> u32 { return (info >> 8u) & 15u; }") && fx.contains("fn fx_look(info: u32) -> u32 { return (info >> 12u) & 3u; }"));
-    let (wgsl_fx_body, wgsl_fx_look) = (|i: u32| (i >> 8) & 15, |i: u32| (i >> 12) & 3);
-    // a water quad's (shader_water.wgsl)
+    assert!(fx.contains("fn fx_body(info: u32) -> u32 { let l = (info >> 8u) & 15u; return g.lanes[l / 4u][l % 4u]; }") && fx.contains("fn fx_look(info: u32) -> u32 { return (info >> 12u) & 3u; }"));
+    let (wgsl_fx_body, wgsl_fx_look) = (|i: u32, t: &[u32; 16]| t[((i >> 8) & 15) as usize], |i: u32| (i >> 12) & 3);
+    // a water quad's (shader_water.wgsl): the low 4 bits in info, the high 4 in j's top byte
     let water = include_str!("shader_water.wgsl");
-    assert!(water.contains("let bi = (q.info >> 3u) & 15u;") && water.contains("let kind = (q.info >> 7u) & 7u;"));
-    let (wgsl_w_body, wgsl_w_kind) = (|i: u32| (i >> 3) & 15, |i: u32| (i >> 7) & 7);
-    // the G-buffer's (an 8-bit unorm alpha: k / 15 is k * 17 / 255 exactly)
-    assert!(vertex.contains("fn gb_alpha(body: u32) -> f32 { return f32(body) / 15.0; }") && vertex.contains("fn gb_body(a: f32) -> u32 { return u32(round(a * 15.0)); }"));
-    assert!(include_str!("post.wgsl").contains("round(textureLoad(albedo_t, px, 0).a * 15.0) == u.amb.w"));
-    for b in 0..MAX_BODIES as u8 {
-        for look in 0..4 {
-            let info = crate::fx::block_bits(4095) | crate::fx::body_bits(b) | crate::fx::look_bits(look) | 3 << 16 | 1 << 18 | 1 << 19 | 255 << 24;
-            assert_eq!((wgsl_fx_body(info), wgsl_fx_look(info), info & crate::fx::BLOCK_BITS), (b as u32, look, crate::fx::block_bits(4095)), "body {b} look {look}");
-        }
+    assert!(water.contains("let bi = ((q.info >> 3u) & 15u) | ((u32(q.j) >> 24u) << 4u);") && water.contains("let qj = f32(u32(q.j) & 0xffffffu);") && water.contains("let kind = (q.info >> 7u) & 7u;"));
+    let (wgsl_w_body, wgsl_w_kind) = (|i: u32, j: i32| ((i >> 3) & 15) | ((j as u32 >> 24) << 4), |i: u32| (i >> 7) & 7);
+    // the G-buffer's (an 8-bit unorm alpha: k / 255 exactly)
+    assert!(vertex.contains("fn gb_alpha(body: u32) -> f32 { return f32(body) / 255.0; }") && vertex.contains("fn gb_body(a: f32) -> u32 { return u32(round(a * 255.0)); }"));
+    assert!(include_str!("post.wgsl").contains("round(textureLoad(albedo_t, px, 0).a * 255.0) == u.amb.w"));
+    // a chunk's info: body << 8, read with `& 255u`
+    assert!(vertex.contains("g.bodies[(c.info >> 8u) & 255u]"));
+    // the lanes of today's worlds (16 bodies or fewer) are the bodies: their particles' bytes do not change
+    let (lane, table) = crate::fx::lanes_for(&[crate::rt::NO_LANE; MAX_BODIES], &[1.0; 5]);
+    assert_eq!((lane[..16].to_vec(), table), ((0..16).collect::<Vec<u8>>(), std::array::from_fn(|l| l as u32)));
+    for b in 0..16u8 {
+        assert_eq!(crate::fx::body_bits(b), (b as u32) << 8, "body {b}'s particles as before");
+    }
+    // with 40 bodies the 15 nearest the camera (25..40) take lanes, the rest pack lane 15, whose body is none
+    let dist: Vec<f64> = (0..40).map(|b| 40.0 - b as f64).collect();
+    let (lane, table) = crate::fx::lanes_for(&[crate::rt::NO_LANE; MAX_BODIES], &dist);
+    assert_eq!(table[15], crate::fx::NO_BODY);
+    for b in 0..=255u8 {
+        let info = crate::fx::block_bits(4095) | (lane[b as usize] as u32) << 8 | crate::fx::look_bits(3) | 3 << 16 | 1 << 18 | 1 << 19 | 255 << 24;
+        let want = if (25..40).contains(&b) { b as u32 } else { crate::fx::NO_BODY };
+        assert_eq!((wgsl_fx_body(info, &table), wgsl_fx_look(info), info & crate::fx::BLOCK_BITS), (want, 3, crate::fx::block_bits(4095)), "body {b}");
+    }
+    // a body keeps its lane while it stays among the nearest; one that leaves frees it for the one that came
+    let mut d2 = dist.clone();
+    (d2[25], d2[10]) = (100.0, 0.5);
+    let (lane2, _) = crate::fx::lanes_for(&lane, &d2);
+    assert!((26..40).all(|b| lane2[b] == lane[b]) && lane2[10] == lane[25] && lane2[25] == crate::fx::CULLED);
+    for b in 0..=255u8 {
         for kind in 0..8 {
-            let i = crate::water::info(5, b, kind);
-            assert_eq!((i & 7, wgsl_w_body(i), wgsl_w_kind(i)), (5, b as u32, kind), "water body {b} kind {kind}");
+            let (i, j) = (crate::water::info(5, b, kind), crate::water::col_j(12_345, b));
+            assert_eq!((i & 7, wgsl_w_body(i, j), wgsl_w_kind(i), j & 0xff_ffff), (5, b as u32, kind, 12_345), "water body {b} kind {kind}");
+            if b < 16 {
+                assert_eq!((i, j), (5 | (b as u32) << 3 | kind << 7, 12_345), "water body {b}'s bytes as before");
+            }
         }
         let unorm = (gb_alpha(b) * 255.0).round() / 255.0;
-        assert_eq!((unorm * 15.0).round() as u8, b, "the G-buffer's body {b}");
-        // a chunk's info: body << 8, read with `& 255u`
-        assert!(vertex.contains("g.bodies[(c.info >> 8u) & 255u]"));
+        assert_eq!((unorm * 255.0).round() as u8, b, "the G-buffer's body {b}");
     }
+    // the eclipse masks hold 32 bodies; one past them casts none, and the masks are built without overflow
+    let mut g: Globals = bytemuck::Zeroable::zeroed();
+    g.moon_col[3] = 1.0;
+    g.sun_pos = [-1.0e8, 0.0, 0.0, 7.0e5];
+    for (i, b) in g.bodies.iter_mut().enumerate().take(40) {
+        b.ctr = [i as f32 * 3000.0, 0.0, 0.0, 1000.0];
+    }
+    let m = eclipse_masks(&g);
+    assert!(m[0] & 2 != 0, "body 1 shades body 2: {:b}", m[0]);
 }
 
 #[cfg(test)]
@@ -576,7 +614,9 @@ pub(crate) fn eclipse_masks(g: &Globals) -> [u32; 2] {
     let lights = [v(g.sun_pos), bodies[mi]];
     let mut out = [0u32; 2];
     for (li, &(l, lr)) in lights.iter().enumerate() {
-        for (i, &(c, r)) in bodies.iter().enumerate() {
+        // shortcut: a mask has 32 bits, so a body past the first 32 casts no eclipse; take a list when a fragment
+        // that far is seen to cast none
+        for (i, &(c, r)) in bodies.iter().enumerate().take(32) {
             if r <= 0.0 || (li == 1 && i == mi) {
                 continue;
             }
@@ -657,6 +697,8 @@ pub(crate) struct Globals {
     /// The wind seas (ADR 0255, frame.rs `Sea`), by body: x its surface gravity, m/s^2, y its cells a face edge, z the
     /// texture's side (`WAVES_TEX`), w 1 once a cell came (0: a flat sea).
     pub(crate) waves: [[f32; 4]; MAX_BODIES],
+    /// The particles' and models' lanes (fx.rs `set_lanes`): lane l's body at [l / 4][l % 4], `fx::NO_BODY` none.
+    pub(crate) lanes: [[u32; 4]; 4],
 }
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -1364,8 +1406,8 @@ impl Gpu {
         let warp_view = warp_view(&device, &queue);
         let waves_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("waves"),
-            // six layers a body: 0.9 MB each, 14 MB for MAX_BODIES
-            size: wgpu::Extent3d { width: WAVES_TEX, height: WAVES_TEX, depth_or_array_layers: 6 * MAX_BODIES as u32 },
+            // six layers a body: 0.9 MB each, 14 MB for WAVES_BODIES
+            size: wgpu::Extent3d { width: WAVES_TEX, height: WAVES_TEX, depth_or_array_layers: 6 * WAVES_BODIES as u32 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,

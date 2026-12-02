@@ -499,8 +499,16 @@ impl World {
         let f = self.frame_at(p);
         // (the frame's own pose once, not once a body: this is asked for every body that moves, every tick)
         let (pf, nf) = (self.pose(f, self.time), self.nominal(f));
-        let mut centre = [DVec3::ZERO; crate::bodies::MAX];
-        for (i, c) in centre.iter_mut().enumerate().take(self.bodies.len()) {
+        // (on the stack for up to 16 bodies, the heap past them: an array of `bodies::MAX` would be 6 KB cleared on
+        // every call, and a Vec for every call an allocation)
+        let (mut few, mut many) = ([DVec3::ZERO; 16], Vec::new());
+        let centre: &mut [DVec3] = if self.bodies.len() <= few.len() {
+            &mut few[..self.bodies.len()]
+        } else {
+            many.resize(self.bodies.len(), DVec3::ZERO);
+            &mut many
+        };
+        for (i, c) in centre.iter_mut().enumerate() {
             *c = if i == f { nf } else { pf.from_inertial(nf, self.pose(i, self.time).centre) };
         }
         let pull_at = |x: DVec3| -> DVec3 {

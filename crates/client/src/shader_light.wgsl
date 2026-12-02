@@ -536,7 +536,8 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
     var ecl = 1.0;
     var copper = 0.0;
     // (the mask's bits one by one, not every slot of MAX_BODIES)
-    var em = g.n_lamps.z & ~(1u << body);
+    // (a body past 31 has no bit: guarded, as WGSL shifts by the amount modulo 32)
+    var em = g.n_lamps.z & ~select(0u, 1u << body, body < 32u);
     while (em != 0u) {
         let i = firstTrailingBit(em);
         em &= em - 1u;
@@ -571,7 +572,7 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
         let ndm = shade_dot(n, md);
         if (ndm > 0.0) {
             var mv = 1.0;
-            var mm = g.n_lamps.w & ~(1u << mi);
+            var mm = g.n_lamps.w & ~select(0u, 1u << mi, mi < 32u);
             while (mm != 0u) {
                 let i = firstTrailingBit(mm);
                 mm &= mm - 1u;

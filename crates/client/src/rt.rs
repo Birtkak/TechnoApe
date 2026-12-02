@@ -1,6 +1,6 @@
 //! The traced terrain (ADR 0022): a BLAS for every chunk mesh the streamer selects, drawn or hidden, under one
 //! TLAS. Every instance has the identity transform and the mask `1 << lane`, its body's lane (`lanes`: the mask
-//! has 8 bits, four lanes, for up to 16 bodies): rays are turned into their body's
+//! has 8 bits, four lanes, for the four bodies nearest): rays are turned into their body's
 //! frame in the shader, so the TLAS is rebuilt only when its instances change, not when the camera moves
 //! (ADR 0025, B). A new mesh's quads are expanded into triangles on the GPU
 //! (`expand` in shader.wgsl, the drawn geometry slightly grown) into a scratch buffer its BLAS is built from;
@@ -44,10 +44,15 @@ const LANES: usize = 4;
 /// on them meets nothing (at least the fifth body out, a few pixels across). A lane does not move while its body
 /// stays, so its slots are not written again; with Terra and Luna alone they are 0 and 1, the masks of before.
 pub fn lanes(prev: &[u8; crate::gpu::MAX_BODIES], near: &[(usize, f64)]) -> [u8; crate::gpu::MAX_BODIES] {
+    lanes_n(prev, near, LANES)
+}
+
+/// `lanes` with `n` lanes (the particles' and models' 15, fx.rs `lanes_for`).
+pub fn lanes_n(prev: &[u8; crate::gpu::MAX_BODIES], near: &[(usize, f64)], n: usize) -> [u8; crate::gpu::MAX_BODIES] {
     let mut by: Vec<(usize, f64)> = near.to_vec();
     by.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
     by.dedup_by_key(|b| b.0);
-    let keep: Vec<usize> = by.iter().take(LANES).map(|b| b.0).collect();
+    let keep: Vec<usize> = by.iter().take(n).map(|b| b.0).collect();
     let mut out = [NO_LANE; crate::gpu::MAX_BODIES];
     for &b in &keep {
         if prev[b] != NO_LANE {
@@ -56,7 +61,7 @@ pub fn lanes(prev: &[u8; crate::gpu::MAX_BODIES], near: &[(usize, f64)]) -> [u8;
     }
     for &b in &keep {
         if out[b] == NO_LANE {
-            out[b] = (0..LANES as u8).find(|l| !out.contains(l)).expect("a lane free for each of four");
+            out[b] = (0..n as u8).find(|l| !out.contains(l)).expect("a lane free for each of the nearest");
         }
     }
     out

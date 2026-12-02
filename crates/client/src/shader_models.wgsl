@@ -297,6 +297,8 @@ fn vs_model(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
     if ((m._b & 1u) == 1u) { o.clip.z = o.clip.w * 0.9 + o.clip.z * 0.1; }
     o.normal = vec3f(dot(m.x0, n), dot(m.x1, n), dot(m.x2, n));
     o.info = m.body << 8u;
+    // (a body without a lane, fx.rs `lanes_for`, is not drawn)
+    if (fx_body(o.info) == NO_BODY) { o.clip = vec4f(0.0, 0.0, -1.0, 1.0); }
     // hurt: its red flash over its colours, bits 8-15 of `_b` (models.rs `flash`, ADR 0349)
     let c = unpack4x8unorm(q.z);
     o.b = pack4x8unorm(vec4f(mix(c.rgb, vec3f(0.9, 0.06, 0.04), f32((m._b >> 8u) & 255u) / 255.0 * 0.6), c.a));
@@ -311,10 +313,17 @@ fn vs_model(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
 @vertex
 fn vs_shade(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> FxOut {
     let q = fxp[ii];
-    let b = g.bodies[fx_body(q.info)];
+    let bi = fx_body(q.info);
+    // (clamped: a culled one's NO_BODY is read before it returns)
+    let b = g.bodies[min(bi, MAX_BODIES - 1u)];
     var cx = array<f32, 6>(-1., 1., 1., -1., 1., -1.);
     var cy = array<f32, 6>(-1., -1., 1., -1., 1., 1.);
     let k = vi % 6u;
+    if (bi == NO_BODY) {
+        var o: FxOut;
+        o.clip = vec4f(0.0, 0.0, -1.0, 1.0);
+        return o;
+    }
     let up = normalize(q.p);
     let s = normalize(vec3f(f32(q.a & 1023u), f32((q.a >> 10u) & 1023u), f32((q.a >> 20u) & 1023u)) / 511.5 - 1.0);
     let t = normalize(cross(up, s));
