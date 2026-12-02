@@ -27,6 +27,8 @@ mod frames;
 pub use frames::lazy_row;
 mod free;
 pub use free::kepler;
+mod shatter;
+pub use shatter::{Shatter, PER_BREAK, R_MIN};
 mod edits;
 mod far;
 mod water;
@@ -960,6 +962,9 @@ mod water_tests;
 
 #[cfg(test)]
 mod break_tests;
+
+#[cfg(test)]
+mod shatter_tests;
 
 #[cfg(test)]
 mod frame_tests {

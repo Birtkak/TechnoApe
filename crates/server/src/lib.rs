@@ -409,6 +409,43 @@ use engine::edit::DIG_LAG_S;
 /// And a share of the dig's time: the server's clock drops the time of a late tick, the client's does not.
 const DIG_LAG_SHARE: f32 = 0.05;
 
+/// Ticks from a breaking strike to its break (`BREAK_TICKS`, 3 s): the worker plans it meanwhile (some 2 s on every
+/// core of the dev PC for the 4 km planet's destroyer).
+pub const BREAK_TICKS: u64 = 60;
+
+/// A break planned on a worker, applied at tick `tick` (`Server::apply_break`): the struck body, its Q_R over Q_RD*,
+/// the remnant's share and the masses' total (for the chat), the strike's crater (dug instead where the worker fails;
+/// None after a load, its plan done), and the plan with its time, s: from the worker (`plan`), or done.
+pub struct Breaking {
+    pub tick: u64,
+    pub body: usize,
+    pub ratio: f64,
+    pub lr: f64,
+    pub m_tot: f64,
+    pub crater: Option<Crater>,
+    pub worker: std::sync::mpsc::Receiver<(engine::world::Shatter, f64)>,
+    pub done: std::sync::OnceLock<(engine::world::Shatter, f64)>,
+}
+
+impl Breaking {
+    /// The plan and its time, waited for; None where the worker failed (it panicked: its sender is gone).
+    pub fn plan(&self) -> Option<&(engine::world::Shatter, f64)> {
+        if self.done.get().is_none() {
+            let _ = self.done.set(self.worker.recv().ok()?);
+        }
+        self.done.get()
+    }
+}
+
+/// A strike's crater as `meteor_scar` digs it: the block struck, the direction, the strike, its diameter and matter.
+pub struct Crater {
+    pub hit: Block,
+    pub dir: DVec3,
+    pub strike: engine::impact::Strike,
+    pub diameter: f64,
+    pub block: Option<u16>,
+}
+
 pub struct Server {
     pub world: World,
     seed: i32,
@@ -507,6 +544,10 @@ pub struct Server {
     /// they meet something (ADR 0350, `fly_ejecta`): each body's id and the tick it was thrown. shortcut: not saved; a
     /// save made while they fly loads them as ordinary bodies.
     pub flying: Vec<(u32, u64)>,
+    /// A break on its way (`meteor_break`, ADR 0362). shortcut: not saved; a save made in its `BREAK_TICKS` loses it.
+    pub breaking: Option<Breaking>,
+    /// How long the last break's applying took, ms (`apply_break`).
+    pub last_break_ms: f64,
     /// Lava bombs in flight as of the last tick, hot or cooled to scoria (`bombs_step`): a crater throws no more while
     /// `MAX_BOMBS` fly. shortcut: any flying body all of scoria counts, until a body carries a bomb flag.
     pub bombs: usize,
@@ -571,6 +612,9 @@ pub struct Server {
     /// The heat the dev heat gun put into rock cells, J over the place's rest (`devtools`), until each melts.
     /// With the bodies', fragments' and removed cells' counts it was kept under (a change forgets it).
     dev_heat: ((usize, usize, usize), FxMap<Block, f64>),
+    /// The fluid the dev tools' melts owe by kind, units: what was short of a whole unit (an ore's metal, its lava
+    /// less that metal), poured once it is one (`Server::pour_owed`).
+    dev_owed: FxMap<u8, f64>,
     /// The blocks the dev tools took away, all told (`devtools`).
     dev_taken: u64,
     /// The cells burning (fire that spreads, ADR 0286; their blocks kept, what catches or goes out told as a

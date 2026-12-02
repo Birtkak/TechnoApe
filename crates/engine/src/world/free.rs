@@ -37,7 +37,7 @@ impl World {
         }
     }
     /// Whether body i was added at runtime (the fragments are the last bodies).
-    pub(super) fn is_fragment(&self, i: usize) -> bool {
+    pub fn is_fragment(&self, i: usize) -> bool {
         i + self.fragments.len() >= self.bodies.len()
     }
     /// G times the masses of body i and the body `around` its state is relative to: its two-body orbit's.
@@ -75,7 +75,7 @@ impl World {
         }
     }
     /// The time every free state is at (they move together), or the world's with none.
-    fn free_time(&self) -> f64 {
+    pub(super) fn free_time(&self) -> f64 {
         self.free.iter().flatten().next().map_or(self.time, |s| s.t)
     }
     /// Fragment `i`'s free state started on the analytic circle it is posed on now (ADR 0358): there, at the circle's
@@ -102,7 +102,7 @@ impl World {
     }
     /// Free body k moved by `dx` and `dv` by something not gravity (a recoil): the bodies whose states are relative to
     /// it keep their own inertial motion.
-    fn jolt(&mut self, k: usize, dx: DVec3, dv: DVec3) {
+    pub(super) fn jolt(&mut self, k: usize, dx: DVec3, dv: DVec3) {
         for (j, s) in self.free.iter_mut().enumerate() {
             if let Some(s) = s.as_mut() {
                 let sign = if j == k {
@@ -119,7 +119,7 @@ impl World {
     }
     /// A row's body leaves its analytic orbit (something came near, or has it as its dominant body, or its mass is
     /// set): its free state where its poses have it, relative to `around`; its turning stays its row's.
-    fn free_row(&mut self, k: usize, around: u16, t: f64) {
+    pub(super) fn free_row(&mut self, k: usize, around: u16, t: f64) {
         let ((r, v), (rd, vd)) = (self.motion(k as u16, t), self.motion(around, t));
         let base = self.pose(k, t).rot;
         self.free[k] = Some(Free { t, around, p: r - rd, v: v - vd, base, angle: 0.0, spin: 0.0, m: self.bodies[k].interior.mass, live: true });
@@ -322,7 +322,12 @@ impl World {
             let mut jolts = vec![(DVec3::ZERO, DVec3::ZERO); live.len()];
             let mut a = vec![DVec3::ZERO; live.len()];
             near(&x, &ml, g, &mut a);
-            for _ in 0..n {
+            // a break's pieces (ADR 0340 4b): which break each came from, and each body's holes (its removed caps)
+            let kin: Vec<Option<(usize, f64)>> = live.iter().map(|&i| self.kin(i)).collect();
+            let holes: Vec<Vec<(DVec3, f64)>> = live.iter().map(|&i| self.holes(i)).collect();
+            for step in 0..n {
+                let now = t + hs * (step + 1) as f64;
+                let rots: Vec<Option<DQuat>> = live.iter().zip(&holes).map(|(&i, hl)| (!hl.is_empty()).then(|| self.pose(i, now).rot)).collect();
                 for k in 0..live.len() {
                     u[k] += a[k] * (0.5 * hs);
                     x[k] += u[k] * hs;
@@ -333,8 +338,27 @@ impl World {
                 }
                 let mut moved = false;
                 for (i, k) in touching(&x, &rl) {
+                    // pieces of one break, and a piece and its parent, part freely while they still overlap from
+                    // where they were cut: their cells meet, their spheres overlap
+                    let born = |j: usize, o: usize| kin[j].is_some_and(|(from, b)| (from == live[o] || kin[o].is_some_and(|ko| ko == (from, b))) && now < b + super::shatter::KIN_S);
+                    if born(i, k) || born(k, i) {
+                        continue;
+                    }
                     let before = [(x[i], u[i]), (x[k], u[k])];
-                    moved |= contact(&mut x, &mut u, &ml, &rl, &spin, i, k);
+                    // a body whose centre is in another's hole meets that hole's floor, not its sphere
+                    let floor = |p: usize, o: usize| -> Option<(DVec3, f64)> {
+                        let rot = rots[p]?;
+                        holes[p].iter().find_map(|&(d, s0)| {
+                            let axis = rot * d;
+                            let h = axis.dot(x[o] - x[p]) - s0;
+                            (h >= 0.0).then_some((axis, rl[o] - h))
+                        })
+                    };
+                    moved |= match (floor(i, k), floor(k, i)) {
+                        (Some((n, over)), _) => over > 0.0 && contact_along(&mut x, &mut u, &ml, &rl, &spin, i, k, n, over),
+                        (_, Some((n, over))) => over > 0.0 && contact_along(&mut x, &mut u, &ml, &rl, &spin, i, k, -n, over),
+                        _ => contact(&mut x, &mut u, &ml, &rl, &spin, i, k),
+                    };
                     for (j, (bx, bu)) in [i, k].into_iter().zip(before) {
                         jolts[j].0 += x[j] - bx;
                         jolts[j].1 += u[j] - bu;
@@ -467,9 +491,13 @@ fn contact(x: &mut [DVec3], u: &mut [DVec3], m: &[f64], r: &[f64], spin: &[DVec3
     if dp.length_squared() >= reach * reach {
         return false;
     }
-    let n = dp.normalize_or(DVec3::X);
+    contact_along(x, u, m, r, spin, i, k, dp.normalize_or(DVec3::X), reach - dp.length())
+}
+
+/// `contact` along unit `n` (from i to k) by `over` m deep: a sphere's, or a hole's floor (ADR 0340 4b).
+#[allow(clippy::too_many_arguments)]
+fn contact_along(x: &mut [DVec3], u: &mut [DVec3], m: &[f64], r: &[f64], spin: &[DVec3], i: usize, k: usize, n: DVec3, over: f64) -> bool {
     let (wi, wk) = (m[k] / (m[i] + m[k]), m[i] / (m[i] + m[k]));
-    let over = reach - dp.length();
     x[i] -= n * (over * wi);
     x[k] += n * (over * wk);
     let rel = (u[k] + spin[k].cross(-n * r[k])) - (u[i] + spin[i].cross(n * r[i]));

@@ -980,7 +980,7 @@ fn a_fragment_added_is_the_body_its_row_builds() {
         let sizes = crate::bodies::sizes(&rows, 512, 128);
         let make = || World::of(&rows, sizes.iter().map(|&n| (n, None)).collect(), 3, 0.0, gen);
         let (before, mut w) = (make(), make());
-        let f = crate::bodies::Fragment { name: "B fragment 1".into(), from: 1, size: 8.0, orbit: (3.0, 0.0) };
+        let f = crate::bodies::Fragment { name: "B fragment 1".into(), from: 1, size: 8.0, orbit: (3.0, 0.0), cut: None };
         assert!(w.add_fragment(crate::bodies::Fragment { from: 4, ..f.clone() }).is_err(), "no body 4 yet");
         assert_eq!(w.add_fragment(f.clone()), Ok(4));
         let mut all = rows.clone();
@@ -1021,7 +1021,7 @@ fn free_world() -> World {
     World::of(&rows, sizes.iter().map(|&n| (n, None)).collect(), 3, 0.0, GENERATION)
 }
 fn piece(k: usize, orbit: f64) -> crate::bodies::Fragment {
-    crate::bodies::Fragment { name: format!("A fragment {k}"), from: 0, size: 8.0, orbit: (orbit, 0.0) }
+    crate::bodies::Fragment { name: format!("A fragment {k}"), from: 0, size: 8.0, orbit: (orbit, 0.0), cut: None }
 }
 /// The world's clock and its free bodies a tick on, as the server's tick moves them.
 fn tick_free(w: &mut World) {
@@ -1190,7 +1190,7 @@ fn a_free_pose_an_hour_ahead_is_where_stepping_takes_it() {
 #[test]
 fn a_free_fragment_feels_the_tides_of_other_bodies() {
     let mut w = free_world();
-    let i = w.add_fragment(crate::bodies::Fragment { name: "B fragment 1".into(), from: 1, size: 32.0, orbit: (4.0, 0.0) }).unwrap();
+    let i = w.add_fragment(crate::bodies::Fragment { name: "B fragment 1".into(), from: 1, size: 32.0, orbit: (4.0, 0.0), cut: None }).unwrap();
     let (s0, period) = (w.free[i].unwrap(), w.bodies[i].period);
     let mu = w.big_g() * (w.bodies[1].interior.mass + w.bodies[i].interior.mass);
     for _ in 0..(period * crate::net::TICK_HZ) as usize {
@@ -1236,7 +1236,7 @@ fn the_home_recoils_from_a_heavy_piece() {
     let mut plain = free_world();
     plain.set_mass(0, plain.mass(0));
     let mut w = free_world();
-    let i = w.add_fragment(crate::bodies::Fragment { name: "A fragment 1".into(), from: 0, size: 2.0, orbit: (3.0, 0.0) }).unwrap();
+    let i = w.add_fragment(crate::bodies::Fragment { name: "A fragment 1".into(), from: 0, size: 2.0, orbit: (3.0, 0.0), cut: None }).unwrap();
     let centre = |w: &World| (w.pose(0, w.time).centre * w.mass(0) + w.pose(i, w.time).centre * w.mass(i)) / (w.mass(0) + w.mass(i));
     let start = centre(&w) - plain.pose(0, w.time).centre;
     for _ in 0..(120.0 * crate::net::TICK_HZ) as usize {
@@ -1289,7 +1289,7 @@ fn a_mass_set_pulls_with_it_and_keeps_the_velocity() {
 #[test]
 fn a_piece_half_the_homes_mass_fits_beside_it() {
     let mut w = big_world();
-    let i = w.add_fragment(crate::bodies::Fragment { name: "A fragment 1".into(), from: 0, size: 2f64.cbrt(), orbit: (2.5, 0.0) }).unwrap();
+    let i = w.add_fragment(crate::bodies::Fragment { name: "A fragment 1".into(), from: 0, size: 2f64.cbrt(), orbit: (2.5, 0.0), cut: None }).unwrap();
     assert!((w.mass(i) / w.mass(0) - 0.5).abs() < 0.1, "{}", w.mass(i) / w.mass(0));
     let top = w.bodies[i].centre + DVec3::new(0.2, -0.3, 0.9).normalize() * (w.bodies[i].radius + 1.0);
     for k in 0..(30.0 * crate::net::TICK_HZ) as usize {
@@ -1375,7 +1375,7 @@ fn big_world() -> World {
 #[test]
 fn a_player_on_the_home_under_a_big_piece_keeps_the_homes_frame() {
     let mut w = big_world();
-    let i = w.add_fragment(crate::bodies::Fragment { name: "A fragment 1".into(), from: 0, size: 1.25f64.cbrt(), orbit: (2.5, 0.0) }).unwrap();
+    let i = w.add_fragment(crate::bodies::Fragment { name: "A fragment 1".into(), from: 0, size: 1.25f64.cbrt(), orbit: (2.5, 0.0), cut: None }).unwrap();
     let (pi, p0) = (w.pose(i, w.time), w.pose(0, w.time));
     let up = p0.rot.inverse() * (pi.centre - p0.centre).normalize();
     let (mut pos, mut vel) = (w.bodies[0].centre + up * (w.bodies[0].radius + 1.0), DVec3::ZERO);
@@ -1403,7 +1403,7 @@ fn a_piece_made_leaves_the_parents_other_satellites_moving_as_they_were() {
     let mut w = free_world();
     let a = w.add_fragment(piece(1, 6.0)).unwrap();
     let before = w.motion(a as u16, w.time);
-    w.add_fragment(crate::bodies::Fragment { name: "A fragment 2".into(), from: 0, size: 2.0, orbit: (3.0, 0.0) }).unwrap();
+    w.add_fragment(crate::bodies::Fragment { name: "A fragment 2".into(), from: 0, size: 2.0, orbit: (3.0, 0.0), cut: None }).unwrap();
     let after = w.motion(a as u16, w.time);
     assert!((after.1 - before.1).length() < 1e-9 * before.1.length().max(1.0), "{:.4} m/s", (after.1 - before.1).length());
     assert!((after.0 - before.0).length() < 1e-6, "{:.6} m", (after.0 - before.0).length());
@@ -1467,6 +1467,21 @@ fn free_states_told_replace_every_free_state() {
     w.set_free(told.clone());
     assert!(w.free[3].is_none());
     assert_eq!(w.free_states(), told);
+}
+
+/// One in an old `/fragment`'s frame inside a smaller fragment's sphere is handed to that one (the review of
+/// 0a4f21d6: the hold that keeps a break's rider on its piece kept them on the outer fragment).
+#[test]
+fn one_inside_a_fragments_moon_is_handed_to_it() {
+    let mut w = big_world();
+    let a = w.add_fragment(crate::bodies::Fragment { name: "A fragment 1".into(), from: 0, size: 2.0, orbit: (6.0, 0.0), cut: None }).unwrap();
+    let b = w.add_fragment(crate::bodies::Fragment { name: "A fragment 1 fragment 1".into(), from: a as u16, size: 64.0, orbit: (3.0, 0.0), cut: None }).unwrap();
+    let pb = w.pose(b, w.time);
+    let x = pb.to_inertial(w.bodies[b].centre, w.bodies[b].centre + DVec3::Y * (w.bodies[b].radius + 2.0));
+    let (mut pos, mut vel) = (w.from_inertial(a, x), DVec3::ZERO);
+    assert_eq!(w.frame_at(pos), a);
+    assert!((x - pb.centre).length() < 0.97 * w.soi(b) && (x - w.pose(a, w.time).centre).length() < w.soi(a), "in both spheres");
+    assert!(w.reframe(&mut pos, &mut vel).is_some() && w.frame_at(pos) == b, "kept in the outer fragment's frame");
 }
 
 // ---- `kepler`'s properties, `step_free` at many bodies, and the server's ticks against a client's frames ----
