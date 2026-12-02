@@ -555,8 +555,9 @@ pub struct State {
     /// one is on a worker now, and its ground's lowest and highest (`height_range`) for the legend.
     pub mode: Mode,
     pub drawn: Vec<(Mode, f64)>,
-    /// Each body's scars (ADR 0351), drawn on its picture.
+    /// Each body's scars (ADR 0351), drawn on its picture; and whether they changed since its picture was begun.
     pub scars: Vec<Scars>,
+    scars_new: Vec<bool>,
     pub busy: Vec<bool>,
     pub range: Vec<(f32, f32)>,
     /// Each body's map as its last picture was made from, so a body not loaded (its bake on the worker) is drawn
@@ -626,6 +627,7 @@ impl State {
             mode: Mode::Terrain,
             drawn: vec![(Mode::Terrain, 0.0); n],
             scars: vec![Scars::default(); n],
+            scars_new: vec![false; n],
             busy: vec![false; n],
             range: vec![(0.0, 0.0); n],
             maps: vec![None; n],
@@ -664,13 +666,14 @@ impl State {
     /// Whether body b's picture is to be made again for the mode shown and the air's `stamp` (`weather::Sky::stamp`;
     /// 0 for a mode that is not live): its first is in and none is on a worker.
     pub fn stale(&self, b: usize, stamp: f64) -> bool {
-        self.got.get(b).is_some_and(|g| *g) && !self.busy[b] && self.drawn[b] != (self.mode, if self.mode.live() { stamp } else { 0.0 })
+        self.got.get(b).is_some_and(|g| *g) && !self.busy[b] && (self.scars_new[b] || self.drawn[b] != (self.mode, if self.mode.live() { stamp } else { 0.0 }))
     }
     /// Body b's scars are now `list` (ADR 0351): its picture is drawn again with them (`stale`).
     pub fn set_scars(&mut self, b: usize, list: Vec<engine::world::Scar>, radius: f64) {
-        if let (Some(s), Some(d)) = (self.scars.get_mut(b), self.drawn.get_mut(b)) {
+        // (marked apart from `drawn`: a picture on a worker, begun without them, sets that when it comes)
+        if let (Some(s), Some(new)) = (self.scars.get_mut(b), self.scars_new.get_mut(b)) {
             *s = Scars { list, radius };
-            d.1 = f64::NAN;
+            *new = true;
         }
     }
     /// Makes body b's picture again in the mode shown (`stale`), from its map and the air's columns then.
@@ -682,6 +685,7 @@ impl State {
         let Some(Some(slot)) = self.slots.get(b) else { return };
         let (size, zero, cap, tx) = (slot.pic_size, self.zeros[b], self.caps[b], self.pictures.0.clone());
         let scars = self.scars[b].clone();
+        self.scars_new[b] = false;
         self.busy[b] = true;
         let _ = std::thread::Builder::new().name("globe picture".into()).spawn(move || {
             // (a map that cannot be had sends nothing, and the body stays busy: it is never asked again, as before)
@@ -1537,6 +1541,23 @@ mod tests {
         let small = [Dot { r: 20.0, ..d[0] }, d[1]];
         assert_eq!(system_click(&small, 0, 505.0, 405.0, 40.0), SystemClick::Focus(0));
         assert_eq!(system_click(&d, 0, 10.0, 10.0, 40.0), SystemClick::Nothing);
+    }
+
+    /// ADR 0351, the review: a scar that comes while body b's picture is on a worker (the scars sent on joining, as
+    /// the first pictures are made) is drawn: the picture that comes, made without it, leaves b to be made again.
+    #[test]
+    fn a_scar_that_comes_while_the_picture_is_made_is_drawn_after() {
+        let b = 0;
+        let mut g = level(b, 100, 0.1);
+        assert!(!g.stale(b, 0.0), "drawn as shown");
+        g.busy[b] = true;
+        g.set_scars(b, vec![engine::impact::scar(DVec3::Y, 30.0)], 40.0);
+        assert!(!g.stale(b, 0.0), "not asked again while one is on a worker");
+        // the picture begun before the scar comes in
+        let map = std::sync::Arc::new(Map::empty());
+        g.pictures.0.send(Made { b, mode: Mode::Terrain, stamp: 0.0, pic: (Vec::new(), 0.1), heights: g.heights[b].clone(), range: (0.0, 1.0), map }).unwrap();
+        assert!(g.take().is_some());
+        assert!(g.stale(b, 0.0), "made again, with the scar");
     }
 
     /// A State with body b's picture of one height everywhere (`height`, 1..=255) and `relief`.
