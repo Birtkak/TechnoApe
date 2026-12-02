@@ -321,3 +321,43 @@ fn a_moving_body_carries_its_rider() {
     assert!(off < 0.1, "the rider kept its place on it: {off} m off (the body moved {moved} m)");
     assert!(!phys::in_a_body(&s.world, s.clients[0].phys.pos));
 }
+
+/// /fragment (ADR 0357): a creative player's makes a moon of the body it stands on, every client is told it, one that
+/// joins later has it in its welcome, and a save keeps it (version 23): the server that carries on from it has it
+/// again, the same body to the bit.
+#[test]
+fn a_fragment_is_told_to_everyone_welcomed_and_saved() {
+    let (tx, rx) = channel();
+    let mut s = Server::new(256, 32, 1, rx);
+    let join = || {
+        let (c, sv) = local();
+        tx.send(sv).unwrap();
+        c
+    };
+    let links = [join(), join()];
+    s.tick();
+    let n = s.world.bodies.len();
+    links[0].send(ToServer::Chat("/fragment".into()));
+    s.tick();
+    assert_eq!(s.world.bodies.len(), n, "survival's is refused");
+    links[0].send(ToServer::Creative(true));
+    links[0].send(ToServer::Chat("/fragment 16".into()));
+    s.tick();
+    s.tick();
+    let f = engine::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 16.0, orbit: (3.0, 0.0) };
+    assert_eq!((s.world.bodies.len(), &s.world.fragments), (n + 1, &vec![f.clone()]));
+    for l in &links {
+        assert!(drain(l).contains(&ToClient::Fragment(f.clone())), "every client is told");
+    }
+    let later = join();
+    s.tick();
+    let (bodies, fragments, gen) = drain(&later).into_iter().find_map(|m| if let ToClient::Welcome { bodies, fragments, gen, .. } = m { Some((bodies, fragments, gen)) } else { None }).unwrap();
+    assert_eq!((bodies.len(), &fragments), (n + 1, &vec![f.clone()]));
+    assert!(engine::bodies::known_bodies(bodies.len(), gen, fragments.len()).is_ok());
+    let save = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    assert_eq!((save.version, save.bodies.len(), &save.fragments), (crate::save::VERSION, n + 1, &vec![f]));
+    let back = Server::from_save(save, channel().1);
+    let (a, b) = (&s.world.bodies[n], &back.world.bodies[n]);
+    assert_eq!((&b.name, b.n, b.centre, b.orbit.to_bits(), b.period.to_bits()), (&a.name, a.n, a.centre, a.orbit.to_bits(), a.period.to_bits()));
+    assert_eq!((&back.world.rows, back.world.pose(n, 1234.5)), (&s.world.rows, s.world.pose(n, 1234.5)));
+}

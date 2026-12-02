@@ -133,8 +133,9 @@ pub enum ToClient {
     /// and the hash of the baked map it stands on (ADR 0043, 0070), None for the seed's noise; a client that
     /// lacks a map asks for it (`fetch_map`). `items`: the item
     /// registry's hash (`ITEMS.hash`, ADR 0074), refused the same way as `blocks`. `gen`: the world's generation (`Body::gen`; from 1 the planet's grid
-    /// goes down through the mantle, ADR 0152), which the client builds its world of (`World::of`).
-    Welcome { id: u32, seed: i32, bodies: Vec<(i32, Option<u64>)>, blocks: u64, items: u64, gen: u8 },
+    /// goes down through the mantle, ADR 0152), which the client builds its world of (`World::of`). `fragments`: the
+    /// bodies added at runtime (ADR 0357), the last of `bodies`, which the client adds in order (`World::add_fragment`).
+    Welcome { id: u32, seed: i32, bodies: Vec<(i32, Option<u64>)>, blocks: u64, items: u64, gen: u8, fragments: Vec<crate::bodies::Fragment> },
     /// The block and item files' text in force on the server (`live::apply`, ADR 0134): to everyone when the
     /// server reloads them, and before `Welcome` to a client that joins a server whose files are not the build's.
     Defs { blocks: String, items: String },
@@ -260,8 +261,11 @@ pub enum ToClient {
     /// overlay (F7) draws them.
     Gas(Vec<(Block, [f32; crate::gas::NS], f32)>),
     /// Scars on bodies' land (ADR 0351, `World::add_scar`): every one on join, each new one to everyone as it is
-    /// made, wherever they are (the land is everyone's). Last of the variants.
+    /// made, wherever they are (the land is everyone's).
     Scars(Vec<(u16, crate::world::Scar)>),
+    /// A body added at runtime (ADR 0357), to everyone as the server adds it: the client adds it too
+    /// (`World::add_fragment`), so it is the next body. Last of the variants.
+    Fragment(crate::bodies::Fragment),
 }
 
 /// The step a furnace's heat is told to everyone in (`ToClient::Heats`), C.
@@ -430,6 +434,8 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         // (a scar on a body there is, its numbers finite: ADR 0351)
         ToClient::Scars(v) => v.iter().all(|(b, s)| (*b as usize) < crate::bodies::MAX && s.dir.is_finite() && s.dir.length() > 0.5 && [s.radius, s.depth, s.rim].iter().all(|x| x.is_finite() && *x >= 0.0)),
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
+        // (from a rocky body there is, its numbers finite and over 0, room for it, a name a line long: ADR 0357)
+        ToClient::Fragment(f) => f.check(&world.rows).is_ok() && f.name.len() <= 64,
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
         ToClient::Chest { at, slots } => ok(at) && slots.len() == crate::items::CHEST_SLOTS,
@@ -657,6 +663,8 @@ pub const HELP: &[&str] = &[
     "  /meteor [ahead] [size a meteorite (ADR 0226) at the",
     "    speed angle]       crosshair, or 60 m ahead: 1.9 m of",
     "                       iron at 1000 m/s, 30 degrees up",
+    "  /fragment [size]     a piece of the body you stand on that",
+    "                       circles it, size times under the home",
     "  /erupt               fills the nearest live volcano's",
     "                       chamber to bursting: it erupts",
     "  /ignite [r]          sets alight what burns within r m",
@@ -780,8 +788,8 @@ mod tests {
         client.send(e.clone());
         assert_eq!(server.rx.recv().unwrap(), ToServer::Hello { name: "bot".into() });
         assert_eq!(server.rx.recv().unwrap(), e);
-        server.send(ToClient::Welcome { id: 1, seed: 7, bodies: vec![(1536, Some(42)), (416, Some(43)), (128, None)], blocks: 9, items: 8, gen: 2 });
-        assert_eq!(client.rx.recv().unwrap(), ToClient::Welcome { id: 1, seed: 7, bodies: vec![(1536, Some(42)), (416, Some(43)), (128, None)], blocks: 9, items: 8, gen: 2 });
+        server.send(ToClient::Welcome { id: 1, seed: 7, bodies: vec![(1536, Some(42)), (416, Some(43)), (128, None)], blocks: 9, items: 8, gen: 2, fragments: Vec::new() });
+        assert_eq!(client.rx.recv().unwrap(), ToClient::Welcome { id: 1, seed: 7, bodies: vec![(1536, Some(42)), (416, Some(43)), (128, None)], blocks: 9, items: 8, gen: 2, fragments: Vec::new() });
         drop(server);
         assert!(client.rx.recv().is_err(), "a dropped peer closes the link");
     }
@@ -873,6 +881,18 @@ mod tests {
             ] {
                 assert!(!fits(&w, &m), "{m:?}");
             }
+        }
+    }
+
+    /// A fragment (ADR 0357) fits when it comes from a rocky body the world has, its numbers finite and over 0.
+    #[test]
+    fn a_fragment_of_no_body_or_bad_numbers_does_not_fit() {
+        let w = crate::world::World::new(1536, 64, 1337);
+        let f = crate::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0) };
+        assert!(fits(&w, &ToClient::Fragment(f.clone())));
+        use crate::bodies::Fragment as F;
+        for bad in [F { from: 2, ..f.clone() }, F { size: 0.0, ..f.clone() }, F { size: f64::NAN, ..f.clone() }, F { orbit: (f64::INFINITY, 0.0), ..f.clone() }, F { orbit: (3.0, -1.0), ..f.clone() }, F { name: "x".repeat(65), ..f.clone() }] {
+            assert!(!fits(&w, &ToClient::Fragment(bad.clone())), "{bad:?}");
         }
     }
 
@@ -980,7 +1000,7 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "meteor", "erupt", "ignite", "heal", "feed", "hurt", "journal", "look", "players", "help"];
+        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "meteor", "fragment", "erupt", "ignite", "heal", "feed", "hurt", "journal", "look", "players", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
         assert_eq!(c("/h"), (1, ["heat", "heal", "hurt", "help"].map(String::from).to_vec()));

@@ -671,6 +671,10 @@ impl App {
                 }
                 // each body's whole air and liquids (ADR 0333): the map's panels
                 Recv::Msg(ToClient::Totals(t)) => self.globe.totals = t,
+                // a body added at runtime (ADR 0357; `fits` checked it): the world, the streamer and the map add it
+                Recv::Msg(ToClient::Fragment(f)) => {
+                    add_fragment(&mut self.world, &mut self.streamer, &mut self.globe, f);
+                }
                 // scars on the land (ADR 0351): its heights made again, every chunk over it meshed again
                 Recv::Msg(ToClient::Scars(v)) => {
                     for (b, s) in v {
@@ -2273,6 +2277,14 @@ fn a_held_point_never_sits_on_a_wide_disc() {
 /// `sky_c`); the giant's slot only while its disc is a pixel or more, in the frustum and not wholly behind a body,
 /// so the shader skips it otherwise. `px` a pixel's angle, `bodies` this frame's slots, `planes` the camera-centred
 /// frustum, `field` the `field=` scale.
+/// Fragment `f` added to the client's world (ADR 0357) and to every list it keeps by body: the streamer's and the
+/// map's (the GPU's tables are of `gpu::MAX_BODIES` slots and the wind seas grow as told).
+pub(crate) fn add_fragment(world: &mut World, streamer: &mut engine::stream::Streamer, globe: &mut crate::globe::State, f: engine::bodies::Fragment) {
+    let b = world.add_fragment(f).unwrap_or_else(|e| panic!("the server's {e}"));
+    streamer.add_body(world, b);
+    globe.grow(&world.rows[b]);
+}
+
 pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, bodies: &[BodyGpu], planes: &[Vec4; 6], field: f64, held: &[bool]) -> ([[f32; 4]; MAX_BODIES], [f32; 4], [f32; 4]) {
     let t = world.time;
     let sun = world.sky.sun(t);
@@ -2293,14 +2305,14 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, bodies
         // a body `held` (loaded on approach, its ground not yet drawn whole: step 6b) keeps its point till its disc
         // is 6 to 16 pixels across (`held_px`), so no frame shows neither and none a point on a wide disc
         let b = engine::sky::point_light(r, dist, home_sun / (c - sun).length(), phase, held_px(px, held.get(i) == Some(&true)), dark);
-        let col = engine::bodies::BODIES[i].colour;
+        let col = world.rows[i].colour;
         far[s] = [col[0] * b as f32, col[1] * b as f32, col[2] * b as f32, 0.0];
         if world.bodies[i].gas {
             let share = engine::sky::disc_share(r, dist, px);
             let ctr = Vec3::new(bodies[s].ctr[0], bodies[s].ctr[1], bodies[s].ctr[2]);
             let seen = planes.iter().all(|p| p.truncate().dot(ctr) + p.w >= -(r as f32));
             if share > 0.0 && seen {
-                let day = engine::bodies::BODIES[i].day.map_or(f64::INFINITY, |d| d * engine::sky::DAY);
+                let day = world.rows[i].day.map_or(f64::INFINITY, |d| d * engine::sky::DAY);
                 let a = engine::sky::aurora(world.field(i) * field);
                 gas = [s as f32, (std::f64::consts::TAU * t.rem_euclid(world.sky.repeat) / day).rem_euclid(std::f64::consts::TAU) as f32, share as f32, a.colat as f32];
                 gas2[0] = a.bright as f32;
@@ -2450,6 +2462,28 @@ mod tests {
     }
 
     use super::*;
+
+    /// A client told of a fragment (ADR 0357) adds it to its world, streamer and map: every list it keeps by body
+    /// holds the new one, and asking them of it does not panic.
+    #[test]
+    fn a_fragment_told_grows_the_clients_lists() {
+        let mut w = World::new(1536, 64, 1337);
+        let opts = engine::stream::Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let mut s = engine::stream::Streamer::new(&w, 1 << 20, opts);
+        let mut g = crate::globe::State::new(&w.rows, vec![-DVec3::X; w.rows.len()], None);
+        let f = engine::bodies::Fragment { name: "Luna fragment 1".into(), from: 1, size: 40.0, orbit: (3.0, 0.0) };
+        assert!(engine::net::fits(&w, &ToClient::Fragment(f.clone())));
+        add_fragment(&mut w, &mut s, &mut g, f);
+        let b = w.bodies.len() - 1;
+        assert_eq!((b, w.rows.len(), w.lazy.len(), g.slots.len(), g.seen.len(), g.zeros.len(), g.caps.len()), (2, 3, 3, 3, 3, 3, 3));
+        assert!(!s.ready(b) && !g.stale(b, 0.0));
+        g.ask_with(b, || None);
+        g.set_scars(b, w.bodies[b].scars(), w.bodies[b].radius);
+        let cam = w.bodies[b].centre + DVec3::Z * (w.bodies[b].radius + 10.0);
+        let view = engine::stream::View::new(cam, [glam::Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
+        s.seen(&w, &view, 1000.0);
+        assert_eq!(hud::air_dot(&w, w.block_at(cam)), engine::gas::VACUUM, "airless");
+    }
 
     /// A clear sky is left as it was; dust dims the sun by its optical depth and the sky with it, the thicker the
     /// darker and the browner (red over blue).

@@ -967,6 +967,33 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let id = self.world.rigid.spawn(glam::IVec3::splat(n), vec![d.id; (n * n * n) as usize], at, turn, !build);
                 format!("body {id}: {n}x{n}x{n} {}, {}", d.name, if build { "a build" } else { "debris" })
             }
+            Some("fragment") => {
+                // a body added at runtime (ADR 0357), to try what the break will make: a piece of the body you stand
+                // on, a moon of it 3 of its radii out
+                let usage = "usage: /fragment [size]: a piece of the body you stand on that circles it, size times smaller than the home (8 if left out)";
+                if !self.clients[i].creative {
+                    return "/fragment is creative's: /playmode creative first".into();
+                }
+                let Some(size) = w.get(1).map_or(Some(8.0), |s| s.parse::<f64>().ok()).filter(|s| s.is_finite() && *s >= 1.0) else {
+                    return usage.into();
+                };
+                let from = self.world.frame_at(self.clients[i].phys.pos);
+                if from >= self.world.bodies.len() {
+                    return "you stand on no body".into();
+                }
+                let parent = self.world.bodies[from].name.clone();
+                let k = 1 + self.world.fragments.iter().filter(|f| f.from as usize == from).count();
+                let f = engine::bodies::Fragment { name: format!("{parent} fragment {k}"), from: from as u16, size, orbit: (3.0, 0.0) };
+                match self.world.add_fragment(f.clone()) {
+                    Ok(b) => {
+                        for c in &self.clients {
+                            c.link.send(ToClient::Fragment(f.clone()));
+                        }
+                        format!("body {b}: {}, {size} times smaller than the home, round {parent}", f.name)
+                    }
+                    Err(e) => e,
+                }
+            }
             Some("meteor") => {
                 // the meteorite playtest (ADR 0230): at the crosshair, or `ahead` 60 m on the ground
                 // before you; it comes in from beyond that point, towards you, and strikes in METEOR_S

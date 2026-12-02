@@ -626,9 +626,11 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
             first = link.rx.recv_timeout(Duration::from_secs(10));
         }
         let (my_id, mut world, seed) = match first {
-            Ok(ToClient::Welcome { id, seed, bodies, blocks, items, gen }) => {
+            Ok(ToClient::Welcome { id, seed, mut bodies, blocks, items, gen, fragments }) => {
                 let gen = engine::world::known_generation(gen).unwrap_or_else(|e| panic!("{e}"));
-                engine::bodies::known_bodies(bodies.len(), gen).unwrap_or_else(|e| panic!("{e}"));
+                engine::bodies::known_bodies(bodies.len(), gen, fragments.len()).unwrap_or_else(|e| panic!("{e}"));
+                // (the fragments, ADR 0357, the last bodies: added once the rows' bodies are built)
+                bodies.truncate(bodies.len() - fragments.len());
                 if let Some(why) = other_build(blocks, items) {
                     // a player goes back to the title with the reason; a scripted or measured run fails loudly
                     if to_title(&run, &args) {
@@ -669,7 +671,11 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                         h => (n, engine::world::Source::Now(h.map(|h| k.map_or_else(|| engine::net::fetch_map(&mut link, seed, n, h), Ok).unwrap_or_else(|e| panic!("{e}"))))),
                     })
                     .collect();
-                (id, World::of_sources(rows, list, seed, 0.0, gen), seed)
+                let mut world = World::of_sources(rows, list, seed, 0.0, gen);
+                for f in fragments {
+                    world.add_fragment(f).unwrap_or_else(|e| panic!("the server's {e}"));
+                }
+                (id, world, seed)
             }
             other => panic!("no welcome from the server: {other:?}"),
         };
@@ -851,8 +857,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     // the globe's pictures start on a worker now; what was seen is kept beside the save (ADR 0077); the
     // meridians as `App::meridian` has them
     let mut globe = globe::State::new(
-        &engine::bodies::BODIES,
-        (0..engine::bodies::BODIES.len()).map(|b| if b == 0 { world.bodies[0].spawn_point() - world.bodies[0].centre } else { -DVec3::X }).collect(),
+        &world.rows,
+        (0..world.rows.len()).map(|b| if b == 0 { world.bodies[0].spawn_point() - world.bodies[0].centre } else { -DVec3::X }).collect(),
         save_path.as_ref().map(|s| format!("{s}.seen")),
     );
     globe.id = my_id;

@@ -40,20 +40,25 @@ use std::path::Path;
 /// generation 1 with the mantle and 0 without. 22 keeps every body's columns and map as a list in
 /// `data/bodies.toml`'s row order (0163-n-bodies) in place of the planet's and the moon's: a 21 or older lies
 /// on disk as a `Save21` and reads as its two bodies, Terra (`planet_n`, `map`) and Luna (`moon_n`, `luna`).
-pub const VERSION: u32 = 22;
+/// 23 keeps the bodies added at runtime (ADR 0357: `fragments`, after `bodies`, which lists theirs last too); a 22 lies
+/// on disk as a `Save<()>` and reads with none.
+pub const VERSION: u32 = 23;
 /// Set in the saved bodies' id counter when their loose stacks follow them (ADR 0341).
 const LOOSE_BIT: u32 = 1 << 31;
 /// `next`'s bit that says the scars follow the bodies (ADR 0351).
 const SCARS_BIT: u32 = 1 << 30;
 
-/// A save of this version (22): `Save21`'s fields, every body in a list.
+/// A save of this version (23): `Save21`'s fields, every body in a list, and the fragments; `Save<()>` is a 22 (`()` is
+/// no bytes).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Save {
+pub struct Save<F = Vec<engine::bodies::Fragment>> {
     pub version: u32,
     pub seed: i32,
     /// Every body's columns per face edge and the hash of the baked map it stands on (None: the seed's noise
-    /// alone), in row order.
+    /// alone), in row order, the fragments' last.
     pub bodies: Vec<(i32, Option<u64>)>,
+    /// The bodies added at runtime (ADR 0357), in the order they were added: the world adds them again on loading.
+    pub fragments: F,
     pub blocks: Vec<(u16, String)>,
     pub edits: Vec<(Block, u16)>,
     pub players: Vec<Saved>,
@@ -140,7 +145,7 @@ impl From<Save21> for Save {
     /// Terra and Luna, as a 21 or older names them.
     fn from(s: Save21) -> Save {
         let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen } = s;
-        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new(), rigid: Default::default(), land: None, scars: Vec::new() }
+        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], fragments: Vec::new(), blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new(), rigid: Default::default(), land: None, scars: Vec::new() }
     }
 }
 
@@ -409,7 +414,15 @@ impl Save21 {
     }
 }
 
-impl Save {
+impl<F> Save<F> {
+    /// This save with `fragments` in place of its own (a 22's none).
+    fn with<G>(self, fragments: G) -> Save<G> {
+        let Save { version, seed, bodies, fragments: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars } = self;
+        Save { version, seed, bodies, fragments, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars }
+    }
+}
+
+impl<F: Serialize> Save<F> {
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut b = postcard::to_allocvec(self).expect("a save serialises");
         let land = self.land.is_some();
@@ -477,9 +490,13 @@ impl Save {
         b
     }
 
+}
+
+impl Save {
     /// Reads a save and checks it is this version (or 4 to 21, carried over) and its blocks are this build's blocks.
     pub fn from_bytes(b: &[u8]) -> Result<Save, String> {
-        let now = postcard::take_from_bytes::<Save>(b).ok().filter(|s| s.0.version == VERSION);
+        // (a 22 has no fragments: its tails follow `bodies`' fields as they do a 23's)
+        let now = postcard::take_from_bytes::<Save>(b).ok().filter(|s| s.0.version == VERSION).or_else(|| postcard::take_from_bytes::<Save<()>>(b).ok().filter(|s| s.0.version == 22).map(|(s, rest)| (s.with(Vec::new()), rest)));
         let mut s = match now {
             Some((mut s, rest)) => {
                 if !rest.is_empty() {
@@ -727,6 +744,18 @@ mod tests {
         let s = Save { bodies: vec![(256, Some(0x5eed)), (64, Some(0x1a2a)), (32, None)], ..Save::from(save(VERSION, registry())) };
         assert_eq!(Save::from_bytes(&s.to_bytes()).unwrap(), s);
         assert!(postcard::from_bytes::<Save21>(&s.to_bytes()).map_or(true, |o| o.version != 21 && o.version != 20));
+    }
+
+    /// 23 keeps the bodies added at runtime (ADR 0357) after the bodies' list; a 22, written without them, reads as it
+    /// was with none, its tails (the looks here) still read.
+    #[test]
+    fn a_save_keeps_its_fragments_and_a_22_reads_with_none() {
+        let f = engine::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0) };
+        let s = Save { bodies: vec![(256, Some(0x5eed)), (64, Some(0x1a2a)), (64, None)], fragments: vec![f], looks: vec![("anna".into(), "ape yeti grey".into())], ..Save::from(save(VERSION, registry())) };
+        assert_eq!((VERSION, Save::from_bytes(&s.to_bytes()).unwrap()), (23, s.clone()));
+        let old = Save { version: 22, bodies: s.bodies[..2].to_vec(), ..s.clone() }.with(());
+        let back = Save::from_bytes(&old.to_bytes()).unwrap();
+        assert_eq!(back, Save { version: 22, bodies: s.bodies[..2].to_vec(), fragments: Vec::new(), ..s });
     }
 
     fn save(version: u32, blocks: Vec<(u16, String)>) -> Save21 {

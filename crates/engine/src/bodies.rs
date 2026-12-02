@@ -2,7 +2,7 @@
 //! Built into the binary like the blocks, so a client and a server from one build agree.
 use crate::bake::Stage;
 use crate::blocks::BLOCKS;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -293,6 +293,34 @@ pub struct Row {
     pub gases: Option<Gases>,
 }
 
+/// A body added at runtime (ADR 0357, step 2 of ADR 0340 4b): a piece of body `from`, `size` as `Row::size` (the home's
+/// radius over its own) and `orbit` as `Row::orbit` (radii of `from`, at least metres). Saved and sent as it is; its
+/// row is `Row::fragment`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Fragment {
+    pub name: String,
+    pub from: u16,
+    pub size: f64,
+    pub orbit: (f64, f64),
+}
+
+impl Fragment {
+    /// Whether it can be added to a world of `rows`: from a rocky body there, its numbers finite and over 0
+    /// (the orbit's metres at least 0), and room for one more (`MAX`).
+    pub fn check(&self, rows: &[Row]) -> Result<(), String> {
+        let (k, min) = self.orbit;
+        match rows.get(self.from as usize) {
+            None => Err(format!("fragment '{}': no body {} to come from", self.name, self.from)),
+            Some(r) if r.gas() => Err(format!("fragment '{}': {} is a gas body, it does not break", self.name, r.name)),
+            _ if rows.len() >= MAX => Err(format!("fragment '{}': a world holds at most {MAX} bodies", self.name)),
+            _ if !(self.size.is_finite() && self.size > 0.0 && k.is_finite() && k > 0.0 && min.is_finite() && min >= 0.0) => {
+                Err(format!("fragment '{}': size {} and orbit {:?} are finite and over 0", self.name, self.size, self.orbit))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
 /// The real Sun's mean density, kg/m3: the sun's when the home's row names none.
 pub const SUN_DENSITY: f64 = 1408.0;
 
@@ -307,6 +335,12 @@ impl Row {
     /// A gas body (step 6a): no blocks, so no grid, map, chunks, bake or save data; drawn by the sky's shader.
     pub fn gas(&self) -> bool {
         self.makeup.kind == Kind::Gas
+    }
+    /// Fragment `f`'s row: its parent's, of its own name, size and orbit, a moon of the body it came from, generated
+    /// from the seed (no bake, no words, no day of its own). shortcut: a fragment is airless; give it its share of
+    /// the parent's air when the break is played (step 4).
+    pub fn fragment(rows: &[Row], f: &Fragment) -> Row {
+        Row { name: f.name.clone(), home: false, parent: Some(f.from as usize), orbit: Some(f.orbit), size: Some(f.size), sun: None, bake: None, words: Vec::new(), since: 0, day: None, sun_density: None, air: false, gases: None, ..rows[f.from as usize].clone() }
     }
     /// Whether /goto `w` (any case) means this body.
     pub fn named(&self, w: &str) -> bool {
@@ -465,8 +499,9 @@ pub const MAX: usize = 1024;
 
 /// A welcome's body list against this build's rows for the world's generation (the welcome has no version):
 /// one of another length is a server of another build, refused as `world::known_generation` refuses a newer world.
-pub fn known_bodies(n: usize, gen: u8) -> Result<(), String> {
-    let mine = of(gen).len();
+/// The welcome's `fragments` (ADR 0357) are the last `fragments` of its bodies.
+pub fn known_bodies(n: usize, gen: u8, fragments: usize) -> Result<(), String> {
+    let mine = of(gen).len() + fragments;
     if n == mine { Ok(()) } else { Err(format!("the server has {n} bodies, this game {mine}: update the game")) }
 }
 
@@ -622,9 +657,9 @@ mix = { xe = 1.0 }
         // (ADR 0160's rule: old worlds as they were)
         assert_eq!([0, 4, 5, 6, 7].map(|g| of(g).len()), [2, 2, 3, 4, 5]);
         assert_eq!(BODIES.iter().map(|r| r.since).collect::<Vec<_>>(), [0, 0, 5, 6, 7]);
-        assert!(known_bodies(2, 4).is_ok() && known_bodies(3, 5).is_ok() && known_bodies(4, 6).is_ok() && known_bodies(5, 7).is_ok());
-        assert!(known_bodies(3, 6).unwrap_err().contains("the server has 3 bodies, this game 4"));
-        let e = known_bodies(2, 5).unwrap_err();
+        assert!(known_bodies(2, 4, 0).is_ok() && known_bodies(3, 5, 0).is_ok() && known_bodies(4, 6, 0).is_ok() && known_bodies(5, 7, 0).is_ok());
+        assert!(known_bodies(3, 6, 0).unwrap_err().contains("the server has 3 bodies, this game 4"));
+        let e = known_bodies(2, 5, 0).unwrap_err();
         assert!(e.contains("the server has 2 bodies, this game 3") && e.contains("update the game"), "{e}");
         assert_eq!(find("mars"), Some(2));
         let two = of(4);
@@ -773,7 +808,7 @@ mix = { xe = 1.0 }
         assert_eq!((c.name.as_str(), c.parent, c.home, c.since, c.makeup.kind), ("Callisto", Some(3), false, 7, Kind::Icy));
         assert_eq!((c.n, c.n / crate::world::CS, c.orbit, c.size), (1536, 48, Some((8.0, 0.0)), Some(4.0)));
         assert_eq!([4, 5, 6, 7].map(|g| of(g).len()), [2, 3, 4, 5], "a world of generation 6 has four bodies, of 7 five");
-        assert!(known_bodies(5, 7).is_ok() && known_bodies(4, 7).is_err());
+        assert!(known_bodies(5, 7, 0).is_ok() && known_bodies(4, 7, 0).is_err());
         assert_eq!(find("callisto"), Some(4));
         assert_eq!(moon(&BODIES), Some(1), "the home's moon is still Luna");
         assert_eq!(sizes(&BODIES, 6144, 1664), [6144, 1664, 3328, 67584, 1536]);
@@ -868,8 +903,11 @@ mix = { xe = 1.0 }
         };
         let rows = parse(&file(MAX)).unwrap();
         assert_eq!(MAX, 1024);
-        let w = crate::world::World::of(&rows, rows.iter().map(|r| (r.n, None)).collect(), 1, 0.0, crate::world::GENERATION);
+        let mut w = crate::world::World::of(&rows, rows.iter().map(|r| (r.n, None)).collect(), 1, 0.0, crate::world::GENERATION);
         assert_eq!(w.bodies.len(), MAX);
+        // a fragment past the limit is refused (ADR 0357)
+        let e = w.add_fragment(Fragment { name: "B fragment 1".into(), from: 1, size: 8.0, orbit: (3.0, 0.0) }).unwrap_err();
+        assert!(e.contains("at most 1024") && w.bodies.len() == MAX, "{e}");
         // each body's grid is its own frame, and the last one's gravity is its own
         for i in 0..MAX {
             assert_eq!(w.frame_at(w.bodies[i].centre + glam::DVec3::Y * w.bodies[i].radius), i, "body {i}");

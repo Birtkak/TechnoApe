@@ -3357,7 +3357,7 @@ fn goto_jupiter_stands_on_the_cloud_tops_and_saves() {
     let welcome = drain(&c).into_iter().find_map(|m| if let ToClient::Welcome { bodies, gen, .. } = m { Some((bodies, gen)) } else { None }).unwrap();
     assert_eq!((welcome.0.len(), welcome.1), (4, 6));
     assert_eq!(welcome.0[3], (256 * 11, None), "the giant: its columns' worth of radius and no map");
-    assert!(engine::bodies::known_bodies(welcome.0.len(), welcome.1).is_ok());
+    assert!(engine::bodies::known_bodies(welcome.0.len(), welcome.1, 0).is_ok());
     c.send(ToServer::Chat("/goto jupiter".into()));
     c.send(ToServer::Input(Input::default())); // walking, so the server steps the fall
     for _ in 0..120 {
@@ -3475,7 +3475,7 @@ fn goto_callisto_waits_for_its_ground_and_leaves_the_player_on_it() {
     let welcome = drain(&c).into_iter().find_map(|m| if let ToClient::Welcome { bodies, gen, .. } = m { Some((bodies, gen)) } else { None }).unwrap();
     assert_eq!((welcome.0.len(), welcome.1), (5, 7));
     assert_eq!((welcome.0[4].0, welcome.0[4].1), (64, s.world.map_hash(4)));
-    assert!(welcome.0[4].1.is_some() && engine::bodies::known_bodies(5, 7).is_ok());
+    assert!(welcome.0[4].1.is_some() && engine::bodies::known_bodies(5, 7, 0).is_ok());
     c.send(ToServer::Chat("/goto callisto".into()));
     s.tick();
     let got = drain(&c);
@@ -5826,7 +5826,7 @@ fn a_version_21_save_and_recordings_load_as_terra_and_luna() {
 #[test]
 #[should_panic(expected = "this world has 0 bodies")]
 fn a_save_without_bodies_says_so() {
-    Server::on_map(&[], 3, engine::world::GENERATION, channel().1);
+    Server::on_map(&[], &[], 3, engine::world::GENERATION, channel().1);
 }
 
 /// A body's generated blocks (edits not seen): an FNV over every 97th column, 30 m under its ground to a metre over,

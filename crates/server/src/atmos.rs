@@ -15,7 +15,7 @@ impl Server {
         }
         if self.atmos.get(b)?.is_none() {
             let body = &self.world.bodies[b];
-            let row = engine::bodies::BODIES.iter().find(|r| r.name == body.name)?.gases?;
+            let row = self.world.rows.get(b)?.gases?;
             let r = body.sea.map_or(body.radius, |s| body.layer_r(s));
             let g = self.world.ground().g(b as u16);
             self.atmos[b] = Some(Atmos::new(&row, 4.0 * std::f64::consts::PI * r * r, g));
