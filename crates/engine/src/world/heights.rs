@@ -171,7 +171,8 @@ impl Body {
     /// The ground (`material`) of level-0 column (i, j) of a face: from its cached tile, else computed.
     /// `height`: the column's surface radius when the caller has it (`col_height`'s, to the bit).
     pub fn col_ground(&self, face: u8, i: i32, j: i32, height: Option<f64>) -> [u16; 3] {
-        if self.baked.is_none() {
+        // (a cut moves the epoch)
+        if self.baked.is_none() && self.piece.is_none() && self.scar_epoch() == 0 {
             return self.ground;
         }
         let (x, y) = (i.div_euclid(CS), j.div_euclid(CS));
@@ -180,7 +181,12 @@ impl Body {
         }
         let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
         let d = self.dir(face as usize, ci, cj);
-        self.ground_at(face as usize, ci, cj, d, height.unwrap_or_else(|| self.height_at(face as usize, ci, cj, d, 0)))
+        let h = height.unwrap_or_else(|| self.height_at(face as usize, ci, cj, d, 0));
+        let g = match &self.piece {
+            Some(pc) => self.piece_ground(pc, d, h),
+            None => self.ground_at(face as usize, ci, cj, d, h),
+        };
+        if self.on_cut(d, h) { self.cut_ground(self.rock_at(face as usize, ci, cj, d), h, g) } else { g }
     }
     /// The body with continents, oceans and a sea (ADR 0020, 0021), and its spawn on land.
     pub fn with_continents(mut self, seed: i32) -> Self {
@@ -499,6 +505,14 @@ impl Body {
                         }
                     }
                 }
+                // a fragment's ground is its parent's, a removed cell's face bare deep rock (step 4a of ADR 0340's 4b)
+                if let Some(pc) = &self.piece {
+                    t.g[u + v * P] = self.piece_ground(pc, d, hv);
+                }
+                // (not where a crown or the ice raised a far cell over it)
+                if self.on_cut(d, hv) && t.h[u + v * P] == hv {
+                    t.g[u + v * P] = self.cut_ground(t.rock[u + v * P], hv, t.g[u + v * P]);
+                }
             }
         }
         // the trunks among the spots looked at (this face's only: a seam's columns ask their own face)
@@ -537,10 +551,23 @@ impl Body {
             let (f, i, j) = self.locate(d);
             return self.height_at(f, i, j, d, 0);
         }
+        self.cut(self.height_uncut(d), d)
+    }
+    /// `height` without the removed cells (step 4a of ADR 0340's 4b): the land before the break, its scars on it,
+    /// which a fragment carries away. A fragment's: the outermost of its parent's ground in its cell (`piece_height`).
+    pub fn height_uncut(&self, d: DVec3) -> f64 {
+        if self.gas {
+            return self.radius;
+        }
+        if self.baked.is_some() {
+            let (f, i, j) = self.locate(d);
+            return self.height_uncut_at(f, i, j, d, 0);
+        }
         let p = d * self.radius;
-        let h = match &self.land {
-            Some(l) => l.sea_r + l.over_sea(p),
-            None => self.radius + HILLS * self.noise.get_noise_3d(p.x as f32, p.y as f32, p.z as f32) as f64,
+        let h = match (&self.piece, &self.land) {
+            (Some(pc), _) => return Body::piece_height(pc, d),
+            (None, Some(l)) => l.sea_r + l.over_sea(p),
+            (None, None) => self.radius + HILLS * self.noise.get_noise_3d(p.x as f32, p.y as f32, p.z as f32) as f64,
         };
         // (the noise land's scars, ADR 0351; a map's are in `height_at`)
         self.scarred(h, d)

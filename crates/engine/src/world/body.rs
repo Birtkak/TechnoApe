@@ -20,7 +20,7 @@ impl Body {
         // small bodies keep half their radius; the deep ground lies under the old floor, layer for layer
         let r0 = (radius - CRUST.min(radius * 0.5)) * (-lnq * deep_layers(n) as f64).exp();
         let layers = (((radius + AMP + BUILD_HEADROOM) / r0).ln() / lnq).ceil() as i32;
-        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ocean: glam::DMat3::from_diagonal(DVec3::splat(1.0 / 3.0)), ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), scars: Default::default(), baked: None }
+        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ocean: glam::DMat3::from_diagonal(DVec3::splat(1.0 / 3.0)), ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), scars: Default::default(), removed: Default::default(), piece: None, baked: None }
     }
     /// The body as it was before its map (step 6b): a stub of a body whose ground is not in, and what `World::loader`
     /// gives its map to, its noise made again of its seed `seed`. Only for a body not yet on a map (its land is none).
@@ -38,6 +38,8 @@ impl Body {
             ore_z: Vec::new(),
             tiles: HeightCache::default(),
             scars: Default::default(),
+            removed: Default::default(),
+            piece: None,
             baked: None,
             land: None,
             ..*self
@@ -260,8 +262,12 @@ impl Body {
     /// `water_at` with the sea at `tide` (ADR 0067) instead of its mean: the tidal band goes wet and dry, and a
     /// river's last columns under the high sea are the sea's.
     pub fn water_tide(&self, face: u8, i: i32, j: i32, tide: Option<&Tide>) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
-        let sea = self.sea_tide(face, i, j, tide).map(|s| (s, crate::liquid::SEA, None));
-        match self.land_water(face, i, j) {
+        self.water_with(face, i, j, tide, true)
+    }
+    /// `water_tide`; `cut`: without the cells taken out of it counted (the land before its break, which a fragment carries).
+    pub(super) fn water_with(&self, face: u8, i: i32, j: i32, tide: Option<&Tide>, cut: bool) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
+        let sea = self.sea_tide_with(face, i, j, tide, cut).map(|s| (s, crate::liquid::SEA, None));
+        match if cut { self.land_water(face, i, j) } else { self.land_water_uncut(face, i, j) } {
             Some(w) if !sea.is_some_and(|s| s.0 >= w.0) => Some(w),
             _ => sea,
         }
@@ -269,11 +275,15 @@ impl Body {
     /// The sea's top over column (i, j) at `tide` (its mean without), as a layer coordinate: `water_tide`'s part
     /// the tide moves.
     pub fn sea_tide(&self, face: u8, i: i32, j: i32, tide: Option<&Tide>) -> Option<f64> {
+        self.sea_tide_with(face, i, j, tide, true)
+    }
+    fn sea_tide_with(&self, face: u8, i: i32, j: i32, tide: Option<&Tide>, cut: bool) -> Option<f64> {
         let d = || self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5);
         if self.scar_dry(face, i, j) {
             return None;
         }
-        self.sea.map(|s| s + tide.map_or(0.0, |t| self.tide_layers(t, d())))
+        // (none where it would stand in a cell that flew off)
+        self.sea.map(|s| s + tide.map_or(0.0, |t| self.tide_layers(t, d()))).filter(|&s| !cut || !self.cut_dry(face, i, j, s))
     }
     /// Whether column (i, j) lies in the bowl of a scar struck on land (its middle over the sea before it, ADR
     /// 0351): the sea is not there (an inland crater fills by rain, or a breach of its rim, not at once); a crater
@@ -288,6 +298,13 @@ impl Body {
     /// The river or lake generation puts over column (i, j), the sea left out: `water_tide`'s part no tide
     /// moves (it is the sea's where the sea stands at or over its top).
     pub fn land_water(&self, face: u8, i: i32, j: i32) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
+        self.land_water_uncut(face, i, j).filter(|w| !self.cut_dry(face, i, j, w.0))
+    }
+    /// Whether water standing to layer `top` over column (i, j) would have its top in a removed cell: no water there.
+    fn cut_dry(&self, face: u8, i: i32, j: i32, top: f64) -> bool {
+        self.scar_epoch() != 0 && self.in_removed(self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5) * self.layer_r(top))
+    }
+    fn land_water_uncut(&self, face: u8, i: i32, j: i32) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
         let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
         let b = self.baked.as_ref()?;
         // (no river or lake stands where a scar lowered its ground: its level was the old ground's; ADR 0351)
@@ -311,6 +328,13 @@ impl Body {
     /// The surface radius at face point (i, j) in columns, d its direction, for chunks of `level`: from the
     /// map's mip whose cells are about as wide as the columns, plus the detail; or the noise land.
     pub(crate) fn height_at(&self, face: usize, i: f64, j: f64, d: DVec3, level: u8) -> f64 {
+        self.cut(self.height_uncut_at(face, i, j, d, level), d)
+    }
+    /// `height_at` without the removed cells.
+    pub(super) fn height_uncut_at(&self, face: usize, i: f64, j: f64, d: DVec3, level: u8) -> f64 {
+        if self.baked.is_none() {
+            return self.height_uncut(d);
+        }
         let h = self.height_raw(face, i, j, d, level);
         if level == 0 && self.gen >= LAKE_SILLS && self.baked.is_some() {
             let (i, j) = (i.floor() as i32, j.floor() as i32);
@@ -418,13 +442,17 @@ impl Body {
     /// A scar on its land (ADR 0351): every height made from now on has it; the heights, plant feet and water
     /// levels made before are dropped, so whatever is built again is built on it.
     pub fn add_scar(&self, s: Scar) {
-        use std::sync::atomic::Ordering::SeqCst;
         // dry when the ground at its middle stood over the sea before it (`scar_dry`): looked at once, here, as the
         // ground before a scar is a map's uncached heights (per column it held the frame thread for minutes)
         let (f, i, j) = self.locate(s.dir);
         let before = if self.baked.is_some() { self.height_unscarred(f, i, j, s.dir, 0) } else { self.height(s.dir) - self.scar_offset(s.dir) };
         let dry = self.sea.is_some_and(|sea| before > self.layer_r(sea));
         self.scars.write().unwrap_or_else(|e| e.into_inner()).push((s, dry));
+        self.reshaped();
+    }
+    /// Drops what was made of its heights before a scar or a removed cell: tiles, plant spots, water levels.
+    pub(super) fn reshaped(&self) {
+        use std::sync::atomic::Ordering::SeqCst;
         // (the epoch moves under each cache's lock, so a worker that began before it does not put back what it made;
         // what was cached is freed outside the locks: the frame thread's physics takes them per column)
         let tiles = {
@@ -817,14 +845,15 @@ impl Body {
     /// The plant at candidate spot (cx, cy) of a face (one each `SPACING` x `SPACING` columns), if one grows
     /// there: on a baked planet, over the sea, its foot inside the face (its crown may reach over the seam, ADR 0100).
     pub fn candidate(&self, face: usize, cx: i32, cy: i32) -> Option<Foot> {
-        self.candidate_of(face, cx, cy, false)
+        self.candidate_of(face, cx, cy, false, false)
     }
     /// `candidate` of the trees alone (`candidate(..).filter(trunk)`, to the bit): a spot that grows no tree is
     /// turned down before its ground is looked at (the far tiles' canopy, ADR 0100, 0102).
     pub fn tree_candidate(&self, face: usize, cx: i32, cy: i32) -> Option<Foot> {
-        self.candidate_of(face, cx, cy, true)
+        self.candidate_of(face, cx, cy, true, false)
     }
-    fn candidate_of(&self, face: usize, cx: i32, cy: i32, trees: bool) -> Option<Foot> {
+    /// `candidate`; `uncut`: of the land before its break (the removed cells not counted), what a fragment carries.
+    pub(super) fn candidate_of(&self, face: usize, cx: i32, cy: i32, trees: bool, uncut: bool) -> Option<Foot> {
         let b = self.baked.as_ref()?;
         let r = mix(b.seed.wrapping_mul(0x2545f4914f6cdd1d) ^ (face as u64) << 58 ^ (cx as u32 as u64) << 29 ^ cy as u32 as u64);
         let (i, j) = (cx * SPACING + (r % SPACING as u64) as i32, cy * SPACING + ((r >> 8) % SPACING as u64) as i32);
@@ -846,7 +875,11 @@ impl Body {
         if trees && !tree || clearing && tree {
             return None;
         }
-        let h = self.height_at(face, i as f64 + 0.5, j as f64 + 0.5, d, 0);
+        let h = if uncut { self.height_uncut_at(face, i as f64 + 0.5, j as f64 + 0.5, d, 0) } else { self.height_at(face, i as f64 + 0.5, j as f64 + 0.5, d, 0) };
+        // nor on a removed cell's face: the planet's broken inside
+        if !uncut && self.on_cut(d, h) {
+            return None;
+        }
         let z = self.first_air(h);
         if z as f64 <= self.sea? {
             return None;
@@ -857,7 +890,7 @@ impl Body {
         }
         // nor in a river or a lake (W5)
         // (from generation 21 a lake's top is a whole layer: the cell at it is dry)
-        if self.water_at(face as u8, i, j).is_some_and(|w| z as f64 <= w.0 && (self.gen < LAKE_SILLS || (z as f64) < w.0)) {
+        if self.water_with(face as u8, i, j, None, !uncut).is_some_and(|w| z as f64 <= w.0 && (self.gen < LAKE_SILLS || (z as f64) < w.0)) {
             return None;
         }
         // nor in a volcano's crater, nor with its crown over it (a map of version 9 on): its lava lies in the gaps
@@ -890,7 +923,7 @@ impl Body {
         if p.trunk != 0 && p.radius >= 2 {
             let over = |di: i32, dj: i32| {
                 let (g, a, c) = fold(face, i + di, j + dj, self.n);
-                self.water_at(g as u8, a, c).is_some_and(|w| w.2.is_some())
+                self.water_with(g as u8, a, c, None, !uncut).is_some_and(|w| w.2.is_some())
             };
             let (r, s) = (p.radius, (p.radius * 7 + 5) / 10);
             for (di, dj) in [(r, 0), (-r, 0), (0, r), (0, -r), (s, s), (s, -s), (-s, s), (-s, -s)] {

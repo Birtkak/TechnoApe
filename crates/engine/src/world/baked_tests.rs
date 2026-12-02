@@ -2975,3 +2975,54 @@ fn the_map_ceiling_holds_the_built_tiles() {
     println!("{{\"map_ceiling\":{{\"tiles\":{n},\"over\":{over},\"worst_layers\":{worst}}}}}");
     assert_eq!(over, 0, "{over} of {n} tiles reach over the map's ceiling, by up to {worst} layers");
 }
+
+/// A cell taken out of a baked planet (step 4a of ADR 0340's 4b): its face is the deep rock, without a plant or
+/// water, the same asked by column and by tile; and a fragment of it carries its ground and its plants.
+#[test]
+fn a_removed_cells_face_on_a_map_is_bare_dry_rock_and_its_fragment_keeps_the_plants() {
+    let w = world();
+    let b = w.bodies[0].clone();
+    // a direction over a wood
+    let dir = lattice(4096).find(|&d| {
+        let (f, i, j) = b.locate(d);
+        (-6..=6).filter(|k| !b.col_plants(f as u8, i as i32 + 3 * k, j as i32).is_empty()).count() > 6
+    }).expect("a wood");
+    let (f, ci, cj) = b.locate(dir);
+    let cols: Vec<(i32, i32)> = (-60..60).step_by(3).flat_map(|di| (-60..60).step_by(3).map(move |dj| (di, dj))).map(|(di, dj)| (ci as i32 + di, cj as i32 + dj)).filter(|&(i, j)| (0..b.n).contains(&i) && (0..b.n).contains(&j)).collect();
+    let lush = |i: i32, j: i32| b.water_at(f as u8, i, j).is_some() || !b.col_plants(f as u8, i, j).is_empty();
+    let before: Vec<bool> = cols.iter().map(|&(i, j)| lush(i, j)).collect();
+    // the plant blocks of the columns over their ground, before the break
+    let bb = &b;
+    let plants: Vec<(DVec3, u16)> = cols.iter().flat_map(|&(i, j)| {
+        let b = bb;
+        let d = b.dir(f, i as f64 + 0.5, j as f64 + 0.5);
+        b.col_plants(f as u8, i, j).into_iter().map(move |(z, m)| (d * b.layer_r(z as f64 + 0.5), m))
+    }).filter(|&(q, m)| w.generated_block(w.block_at(b.centre + q)) == m).collect();
+    let cell = Cell::cap(dir, b.radius, 30.0);
+    let t = glam::DAffine3::from_translation(-dir * b.radius);
+    let frag = Body::from_cell(b.clone(), cell.clone(), t);
+    b.remove(cell.clone());
+    let (mut cut, mut was) = (0, 0);
+    for (&(i, j), &l) in cols.iter().zip(&before) {
+        let d = b.dir(f, i as f64 + 0.5, j as f64 + 0.5);
+        let h = b.col_height(f as u8, i, j);
+        if !b.on_cut(d, h) {
+            continue;
+        }
+        cut += 1;
+        was += l as u32;
+        assert!(!lush(i, j), "({i}, {j}): water or a plant on the face");
+        let g = b.col_ground(f as u8, i, j, None);
+        assert_eq!(g[0], b.rock(b.col_rock(f as u8, i, j), (h - 0.5) as f32, g[2]), "({i}, {j}) {g:?}");
+        let t = b.tile(f as u8, 0, i.div_euclid(CS), j.div_euclid(CS));
+        assert_eq!(t.g[(i - i.div_euclid(CS) * CS + 1) as usize + (j - j.div_euclid(CS) * CS + 1) as usize * P], g, "({i}, {j}) by tile");
+    }
+    assert!(cut > 100 && was > 10, "{cut} columns cut, {was} of them had water or plants");
+    // every plant block that was in the cell is on the fragment, none on the planet
+    let carried: Vec<&(DVec3, u16)> = plants.iter().filter(|p| cell.inside(p.0)).collect();
+    assert!(carried.len() > 20, "{} plant blocks in the cell", carried.len());
+    for &&(q, m) in &carried {
+        assert_eq!(frag.piece_block(t.transform_point3(q)), m, "{q}");
+        assert_eq!(w.generated_block(w.block_at(b.centre + q)), AIR, "{q}");
+    }
+}
