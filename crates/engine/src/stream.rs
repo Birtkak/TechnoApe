@@ -1246,11 +1246,8 @@ impl Streamer {
         let keys: Vec<Key> = self.slots.iter_mut().filter(|(k, sl)| k.body == body && near(&sl.bounds)).map(|(k, _)| k).collect();
         for k in keys {
             if let Some(sl) = self.slots.get_mut(&k) {
+                // (not urgent: a scar's region is thousands of chunks)
                 sl.want_v += 1;
-                sl.urgent = sl.want_v;
-                if sl.inflight {
-                    self.jobs.lock().unwrap().hurry(k);
-                }
                 self.touched.push(k);
             }
         }

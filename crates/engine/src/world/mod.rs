@@ -582,6 +582,9 @@ impl Scar {
 struct HeightCache {
     map: std::sync::Mutex<FxMap<(u8, u8, i32, i32), (Arc<HeightTile>, u64)>>,
     tick: std::sync::atomic::AtomicU64,
+    /// How many scars the body has had (ADR 0351): a tile, plant spot or water level made while it changed is not
+    /// kept (it may have been made without the new scar); 0, none, the heights' fast path.
+    epoch: std::sync::atomic::AtomicU64,
     /// The walk's ceiling (`Body::ceiling`), made when a streamer first asks; built tiles raise it.
     ceil: std::sync::OnceLock<Ceiling>,
 }

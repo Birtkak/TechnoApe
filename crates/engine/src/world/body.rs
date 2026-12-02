@@ -405,22 +405,40 @@ impl Body {
     /// A scar on its land (ADR 0351): every height made from now on has it; the heights, plant feet and water
     /// levels made before are dropped, so whatever is built again is built on it.
     pub fn add_scar(&self, s: Scar) {
+        use std::sync::atomic::Ordering::SeqCst;
         self.scars.write().unwrap_or_else(|e| e.into_inner()).push(s);
-        self.tiles.map.lock().unwrap_or_else(|e| e.into_inner()).clear();
-        if let Some(b) = &self.baked {
-            b.spots.lock().unwrap_or_else(|e| e.into_inner()).clear();
-            b.levels.lock().unwrap_or_else(|e| e.into_inner()).clear();
-        }
+        // (the epoch moves under each cache's lock, so a worker that began before it does not put back what it made;
+        // what was cached is freed outside the locks: the frame thread's physics takes them per column)
+        let tiles = {
+            let mut m = self.tiles.map.lock().unwrap_or_else(|e| e.into_inner());
+            self.tiles.epoch.fetch_add(1, SeqCst);
+            std::mem::take(&mut *m)
+        };
+        let (spots, levels) = match &self.baked {
+            Some(b) => (std::mem::take(&mut *b.spots.lock().unwrap_or_else(|e| e.into_inner())), std::mem::take(&mut *b.levels.lock().unwrap_or_else(|e| e.into_inner()))),
+            None => Default::default(),
+        };
+        drop((tiles, spots, levels));
+    }
+    /// The scars' epoch (`HeightCache::epoch`): read before making what a cache keeps, kept only if unchanged.
+    pub(super) fn scar_epoch(&self) -> u64 {
+        self.tiles.epoch.load(std::sync::atomic::Ordering::SeqCst)
     }
     /// What the scars add to the ground at unit direction `d`, m.
     pub fn scar_offset(&self, d: DVec3) -> f64 {
+        if self.scar_epoch() == 0 {
+            return 0.0;
+        }
         let s = self.scars.read().unwrap_or_else(|e| e.into_inner());
-        s.iter().map(|c| c.offset(self.radius * d.dot(c.dir).clamp(-1.0, 1.0).acos())).sum()
+        s.iter()
+            .filter(|c| d.dot(c.dir) > (3.0 * c.radius.max(1.0) / self.radius).min(std::f64::consts::PI).cos())
+            .map(|c| c.offset(self.radius * d.dot(c.dir).clamp(-1.0, 1.0).acos()))
+            .sum()
     }
     /// Surface radius `h` at unit direction `d` with the scars on it, kept within the heights generation's
     /// early-outs know (`AMP` over and under the radius: a bowl no deeper).
     pub(super) fn scarred(&self, h: f64, d: DVec3) -> f64 {
-        if self.scars.read().unwrap_or_else(|e| e.into_inner()).is_empty() {
+        if self.scar_epoch() == 0 {
             return h;
         }
         (h + self.scar_offset(d)).clamp(self.radius - AMP + 8.0, self.radius + AMP - 8.0 - TALLEST as f64)

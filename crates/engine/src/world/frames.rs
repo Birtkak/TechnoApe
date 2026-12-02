@@ -303,7 +303,12 @@ impl World {
         assert!(self.ore_left.is_none(), "a world with a ledger keeps what it loaded");
         let Some(l) = self.lazy[i].as_mut().filter(|l| l.loaded) else { return };
         l.loaded = false;
-        Arc::make_mut(&mut self.bodies)[i] = l.stub.clone();
+        // (the scars made while it was loaded go onto its stub, shared with `lazy`: ADR 0351)
+        let (scars, stub) = (self.bodies[i].scars(), l.stub.clone());
+        for s in scars.into_iter().skip(stub.scars().len()) {
+            stub.add_scar(s);
+        }
+        Arc::make_mut(&mut self.bodies)[i] = stub;
         self.water.forget_generated(i as u8);
     }
     /// Opens the ore ledger: every ore body of every body (world body by world body, each's in its order) as

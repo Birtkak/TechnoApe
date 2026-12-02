@@ -24,6 +24,8 @@ pub struct Forming {
     /// The matter of the ejecta that struck it (ADR 0350), laid in its floor for the meteorite's iron and its crater
     /// not told in chat; None for a meteorite.
     pub block: Option<u16>,
+    /// A scar's iron laid over ticks (ADR 0351): its heat, gas and dust were reckoned as it struck.
+    pub scar: bool,
 }
 
 /// Gas let out by an impact into the near gas's queue, nearest first, up to `NEAR_KG` in all: the kg taken.
@@ -173,13 +175,18 @@ impl Server {
     /// A crater too wide for blocks (ADR 0351): the land itself reshaped, a scar `diameter` m across on the body's
     /// heights (`impact::scar`), told to every client; what stands in its blast dies; its bowl's ground thrown
     /// (`impact::scar_ejecta`) before it is reshaped, the fast ones flying by gravity; its vaporised rock lofted as
-    /// dust as its plume throws it. shortcut: no heat, melt, steam or gas yet; builds and stored water in its bowl
-    /// stay where they were, over the lowered ground.
+    /// dust as its plume throws it; its heat boils the water there and melts rock, poured as lava on its floor, the gas
+    /// its rock gives off goes into the air, and the impactor's iron lies in its floor, laid over ticks as a crater's
+    /// edits are (`impact::scar_heat`). shortcut: builds and stored water in its bowl stay where they were, over the
+    /// lowered ground; its water boiled is counted, the sea's rule fills the bowl again.
     pub(super) fn meteor_scar(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, diameter: f64, block: Option<u16>) {
         let t0 = Instant::now();
         let body = hit.body as usize;
         let mid = self.world.block_centre(hit);
         let up = (mid - self.world.bodies[body].centre).normalize();
+        // shortcut: its blanket kept within a quarter of the way round the body (a larger one flattened all of it); a
+        // strike past the body's binding energy breaks it, stage 4b
+        let diameter = diameter.min(self.world.bodies[body].radius * std::f64::consts::FRAC_PI_2 / 1.5);
         let radius = diameter / 2.0;
         let reach = radius * engine::impact::LETHAL;
         let dead: Vec<u32> = self.herds.all().filter(|a| a.p.pos.distance(mid) < reach).map(|a| a.id).collect();
@@ -191,7 +198,38 @@ impl Server {
         let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ self.tick;
         let thrown = engine::impact::scar_ejecta(&self.world, hit, s, dir, radius, seed);
         let scar = engine::impact::scar(up, diameter);
+        let heat = engine::impact::scar_heat(&self.world, hit, s, radius, scar.depth, seed ^ 0x5CA7);
         self.world.add_scar(body, scar);
+        // the melt on its floor, the iron under it (over ticks, as a crater's edits)
+        let mut poured = 0;
+        if !self.world.bodies[body].gas {
+            for (b, m3) in engine::impact::scar_pool(&self.world, body, up, heat.melt_m3) {
+                if self.world.pour_melt(b, m3) {
+                    poured += m3;
+                }
+            }
+        }
+        // whoever stands where the rim rose stands on it (the review)
+        for c in self.clients.iter_mut().filter(|c| self.world.frame_at(c.phys.pos) == body && c.phys.pos.distance(mid) < 3.0 * radius + 64.0) {
+            engine::phys::onto_ground(&self.world, &mut c.phys);
+            c.player.pos = c.phys.pos.to_array();
+        }
+        let lens = engine::impact::scar_lens(&self.world, body, up, heat.iron_m3, BLOCKS.id(engine::impact::IMPACTOR));
+        let iron = lens.len();
+        if !lens.is_empty() {
+            let c = engine::impact::Crater { edits: lens, ..Default::default() };
+            self.forming.push(Forming { hit, s: *s, c, next: 0, thrown: true, t0, block, scar: true });
+        }
+        // the steam and the gas near it as far as the near gas takes them, all of the gas into the body's air
+        let floor = self.world.air_over_ground(body, up);
+        let tb = engine::fluids::FLUIDS.now().get(engine::fluids::WATER).boil.as_ref().map_or(100.0, |b| b.at as f64) + 273.15;
+        let near_steam = near_gas(std::iter::once((floor, engine::gas::H2O, heat.steam_kg, tb)), &mut self.gas_due);
+        near_gas(heat.gas.iter().map(|&(sp, kg)| (floor, sp, kg, engine::impact::GAS_K)), &mut self.gas_due);
+        for &(sp, kg) in heat.gas.iter().filter(|g| g.0 < 4) {
+            if let Some(a) = self.atmos_mut(body) {
+                a.add(sp, kg);
+            }
+        }
         for c in &mut self.clients {
             c.link.send(ToClient::Scars(vec![(hit.body, scar)]));
         }
@@ -202,16 +240,21 @@ impl Server {
             }
         }
         self.events.push(Event::Impact { at: hit, radius: radius as f32, joules: engine::impact::energy(s) as f32 });
-        let dust = engine::impact::vapour_kg(s);
-        self.loft(hit.body, up, dust, 0.0, s, radius);
+        self.loft(hit.body, up, heat.dust, heat.steam_kg - near_steam, s, radius);
         if block.is_none() {
             self.say(format!(
-                "meteorite struck: the land reshaped, a crater {:.0} m across, {:.0} m deep (past the blocks' {:.0} m); {} blocks thrown, {:.2e} kg of dust into the air ({:.0} ms)",
+                "meteorite struck: the land reshaped, a crater {:.0} m across, {:.0} m deep (past the blocks' {:.0} m); {} blocks thrown; {} of {} in its floor; {:.0} m\u{b3} of melt ({} poured); {:.2e} kg of water boiled, {:.2e} kg of gas, {:.2e} kg of dust into the air ({:.0} ms)",
                 diameter,
                 scar.depth,
                 engine::impact::MAX_DIAMETER,
                 thrown.len(),
-                dust,
+                iron,
+                engine::impact::IMPACTOR,
+                heat.melt_m3,
+                poured,
+                heat.steam_kg,
+                heat.gas.iter().map(|g| g.1).sum::<f64>().abs(),
+                heat.dust,
                 t0.elapsed().as_secs_f64() * 1000.0
             ));
         }
@@ -311,7 +354,7 @@ impl Server {
         // its dust goes up as it strikes, not once its crater has formed (ADR 0339)
         let up = (mid - self.world.bodies[hit.body as usize].centre).normalize();
         self.loft(hit.body, up, c.dust, 0.0, s, c.radius);
-        self.forming.push(Forming { hit, s: *s, c, next: 0, thrown: false, t0, block });
+        self.forming.push(Forming { hit, s: *s, c, next: 0, thrown: false, t0, block, scar: false });
     }
 
     /// The craters forming (ADR 0338): `FORM_EDITS` of their edits a tick, the bowl's from its middle out and then
@@ -352,7 +395,10 @@ impl Server {
 
     /// A crater's edits are all in (`form`): its heat, gas and dust.
     fn formed(&mut self, f: Forming) {
-        let Forming { hit, s, c, t0, block, .. } = f;
+        let Forming { hit, s, c, t0, block, scar, .. } = f;
+        if scar {
+            return;
+        }
         // its melt poured in the floor over the hit's column (bugs/2026-11-30_19-04-25): up out of what lies there,
         // down to the first floor, a few layers at most (the review: bounded as `lay` is)
         let mut at = hit;
