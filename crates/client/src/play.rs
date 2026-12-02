@@ -2583,8 +2583,9 @@ impl App {
             edit::Look::Block(b) if self.piles.contains_key(&b) => Some(b),
             _ => None,
         });
-        if body.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile {
-            self.ghost_pile = pile;
+        let slots = crate::gpu::SLOTS_MOVED.load(std::sync::atomic::Ordering::Relaxed);
+        if body.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots {
+            (self.ghost_pile, self.ghost_slots) = (pile, slots);
             let colour = if self.body_dig.is_some_and(|d| d.2.is_finite()) { [255, 90, 60, 230] } else { crate::settings::outline_colour(&self.settings) };
             let verts = match (body, thing) {
                 (Some((b, hit)), _) => hud::body_ghost(&self.world, b, hit, colour),

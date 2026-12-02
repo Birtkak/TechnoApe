@@ -1084,6 +1084,45 @@ fn free_fragments_that_meet_settle_touching() {
     assert!((pb.v - pa.v).length() < 0.5, "they move together: {:.2} m/s apart", (pb.v - pa.v).length());
 }
 
+/// Two fragments on one circle and phase (two `/fragment 8` from one body: the bug hunt's W1) start all but on top of
+/// each other: their pull inside each other is a ball's, bounded, not a point's, so the contact parts them to touching
+/// at walking speed instead of flinging them apart faster than light.
+#[test]
+fn two_fragments_on_one_circle_part_gently() {
+    let mut w = free_world();
+    // (the second a minute after the first: the first has left the circle by the tides' millimetres)
+    let a = w.add_fragment(piece(1, 6.0)).unwrap();
+    for _ in 0..(60.0 * crate::net::TICK_HZ) as usize {
+        tick_free(&mut w);
+    }
+    let b = w.add_fragment(piece(2, 6.0)).unwrap();
+    let gap = (w.pose(b, w.time).centre - w.pose(a, w.time).centre).length();
+    assert!(gap < 1.0, "on top of each other: {gap} m");
+    for k in 0..(10.0 * crate::net::TICK_HZ) as usize {
+        tick_free(&mut w);
+        let (sa, sb) = (w.free[a].unwrap(), w.free[b].unwrap());
+        assert!(sa.finite() && sb.finite(), "tick {k}: {sa:?} {sb:?}");
+        assert!((sb.v - sa.v).length() < 20.0, "tick {k}: flung apart at {:.3e} m/s", (sb.v - sa.v).length());
+    }
+}
+
+/// A free home (ADR 0358: its fragment pulls it) falls with everything in its frame (the bug hunt's W3): at its centre
+/// nothing is left of the other bodies' pull, and on its surface their pull is a tide, the same out on both sides.
+#[test]
+fn a_free_homes_frame_falls_with_it() {
+    let mut w = free_world();
+    let i = w.add_fragment(crate::bodies::Fragment { name: "A fragment 1".into(), from: 0, size: 2.0, orbit: (4.0, 0.0), cut: None }).unwrap();
+    tick_free(&mut w);
+    assert!(w.free[0].is_some() && w.bodies[0].parent == INERTIAL);
+    let c = w.nominal(0);
+    assert!(w.gravity(c).length() < 1e-9, "at the centre {:e} m/s2", w.gravity(c).length());
+    // toward the piece and away from it, a radius out: the home's own pull the same, each side's left over pulled out
+    let to = (w.pose(0, w.time).from_inertial(c, w.pose(i, w.time).centre) - c).normalize();
+    let r = w.bodies[0].radius;
+    let (near, far) = (w.gravity(c + to * r) + to * w.surface_g(0), w.gravity(c - to * r) - to * w.surface_g(0));
+    assert!(near.dot(to) > 0.0 && far.dot(to) < 0.0, "a tide stretches it: {near} {far}");
+}
+
 /// With no fragment nothing is free (ADR 0358): stepping leaves every body on its analytic orbit to the bit. With one,
 /// the home leaves its orbit (its piece pulls it) but turns as its row does, and a free body's pose does not jump across
 /// a step: the pose extrapolated before it is the stepped one after.
@@ -1627,6 +1666,24 @@ fn step_free_cost_at_many_bodies() {
         let live = w.free.iter().flatten().filter(|s| s.live).count();
         println!("step_free, {} bodies ({live} live): {:.3} ms a tick", w.bodies.len(), t.elapsed().as_secs_f64() / ticks as f64 * 1e3);
     }
+}
+
+/// A client's frame under the fastest sleep warp (0.1 s at 10,000 times: 1000 s of world time; the bug hunt's W4) with
+/// 256 bodies: `free_to` (100 chunks of the n-body) against the frame's `free_to_within` one chunk (the jump). Printed.
+#[test]
+#[ignore = "measures: a warped frame's free step at 256 bodies, all chunks against one"]
+fn a_warped_frames_free_step_is_bounded() {
+    let (mut full, mut one) = (crowd(256), crowd(256));
+    let t = full.time + 1000.0;
+    let at = std::time::Instant::now();
+    full.free_to(t);
+    let full_ms = at.elapsed().as_secs_f64() * 1e3;
+    let at = std::time::Instant::now();
+    one.free_to_within(t, 1);
+    let one_ms = at.elapsed().as_secs_f64() * 1e3;
+    println!("a 1000 s frame step, 256 bodies: free_to {full_ms:.1} ms, free_to_within 1 chunk {one_ms:.1} ms");
+    assert!(one.free.iter().flatten().all(|s| (s.t - t).abs() < 1e-6 && s.finite()), "the jump lands at the frame's time");
+    assert!(one_ms * 10.0 < full_ms, "bounded: {one_ms:.1} ms against {full_ms:.1} ms");
 }
 
 /// Pieces in contact, one world stepped at the server's 20 Hz and another at a client's 144 Hz frames for a second

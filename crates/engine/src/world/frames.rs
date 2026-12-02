@@ -417,9 +417,10 @@ impl World {
         let s = self.free.get(i).copied().flatten();
         let (d, around) = s.map_or((b.orbit, b.parent as u16), |s| (s.p.length(), s.around));
         let m = s.map_or(b.interior.mass, |s| s.m);
-        // (its highest ground: a map's AMP, the noise land's NOISE_AMP)
+        // (its highest ground: a map's AMP, the noise land's NOISE_AMP; a stub's its map's, loaded or not, so a server
+        // and a client agree, W2)
         let ground = match self.bodies.get(around as usize) {
-            Some(a) => d - a.radius - if a.map().is_some() { AMP } else { NOISE_AMP },
+            Some(a) => d - a.radius - if self.map_hash(around as usize).is_some() { AMP } else { NOISE_AMP },
             None => f64::INFINITY,
         };
         (d * (m / (3.0 * self.mass_of(around))).cbrt()).min(ground)
@@ -587,8 +588,8 @@ impl World {
                 .sum()
         };
         let g = pull_at(p);
-        // (one on rails round the sun falls round nothing that pulls)
-        if f == INERTIAL || self.bodies[f].parent == INERTIAL {
+        // (one on rails round the sun falls round nothing that pulls; a free one falls with what pulls it, ADR 0358, W3)
+        if f == INERTIAL || self.bodies[f].parent == INERTIAL && self.free[f].is_none() {
             return g;
         }
         let k = 1.0 - smooth01(((p - self.nominal(f)).length() / self.soi(f) - 0.5) / 0.47);

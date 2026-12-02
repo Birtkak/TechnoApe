@@ -877,7 +877,7 @@ pub fn bug_form(p: &mut Paint, text: &str, marks: Marks) {
 /// The edges of every face of the thing `th` in air cell `b` (a plant's: its box) (ADR 0144): the outline on the thing.
 pub fn thing_ghost(world: &World, still: &engine::clutter::Still, b: engine::world::Block, th: &engine::clutter::Thing, colour: [u8; 4]) -> Vec<GhostVert> {
     let c = world.bodies[b.body as usize].centre;
-    let v = |p: glam::DVec3| GhostVert { pos: (p - c).as_vec3().to_array(), body: b.body as u32, colour };
+    let v = |p: glam::DVec3| GhostVert { pos: (p - c).as_vec3().to_array(), body: crate::gpu::gpu_body(b.body) as u32, colour };
     let mut out = Vec::new();
     for [o, u, e] in engine::clutter::thing_faces(world, still, b, th) {
         let q = [o, u, u + e - o, e];
@@ -895,7 +895,7 @@ pub fn thing_ghost(world: &World, still: &engine::clutter::Still, b: engine::wor
 pub fn body_ghost(world: &World, b: &engine::rigid::Rigid, c: IVec3, colour: [u8; 4]) -> Vec<GhostVert> {
     let bi = world.nearest(b.pos);
     let centre = world.bodies[bi].centre;
-    let v = |k: IVec3| GhostVert { pos: (b.to_world((c + k).as_dvec3()) - centre).as_vec3().to_array(), body: bi as u32, colour };
+    let v = |k: IVec3| GhostVert { pos: (b.to_world((c + k).as_dvec3()) - centre).as_vec3().to_array(), body: crate::gpu::gpu_body(bi as u16) as u32, colour };
     let mut out = Vec::new();
     for a in 0..3 {
         for k in 0..4 {
@@ -1065,7 +1065,7 @@ pub fn gas(world: &World, cells: &[(engine::world::Block, [f32; engine::gas::NS]
                 v[(ax + 2) % 3] = 1;
                 let mut o = b.pos;
                 o[ax] += side;
-                let q = [o, o + u, o + u + v, o + v].map(|p| GhostVert { pos: corner(p), body: b.body as u32, colour });
+                let q = [o, o + u, o + u + v, o + v].map(|p| GhostVert { pos: corner(p), body: crate::gpu::gpu_body(b.body) as u32, colour });
                 out.extend([q[0], q[1], q[2], q[0], q[2], q[3]]);
             }
         }
@@ -1076,7 +1076,7 @@ pub fn gas(world: &World, cells: &[(engine::world::Block, [f32; engine::gas::NS]
 pub fn ghost(world: &World, s: &Shape, colour: [u8; 4]) -> Vec<GhostVert> {
     let cells: FxMap<IVec3, ()> = s.cells().map(|b| (b.pos, ())).collect();
     let at = grid_point(world, s.body, s.face);
-    let corner = |p: IVec3| GhostVert { pos: at(p), body: s.body as u32, colour };
+    let corner = |p: IVec3| GhostVert { pos: at(p), body: crate::gpu::gpu_body(s.body) as u32, colour };
     let mut out = Vec::new();
     for p in cells.keys() {
         for a in 0..3 {

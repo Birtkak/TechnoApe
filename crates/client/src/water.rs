@@ -366,7 +366,8 @@ impl Sea {
 impl WaterMesh {
     /// The spray over every side that drops more than half a block (a fall or a front): droplets of the
     /// effects' `spray` row (ADR 0031), which splash where they land.
-    pub fn spray(&mut self, world: &World, dt: f32, fx: &mut crate::fx::Fx) {
+    /// A quad's body word is a GPU slot (ADR 0356): `of_slot` (`gpu::set_slots`) is each slot's body.
+    pub fn spray(&mut self, world: &World, of_slot: &[u16; crate::gpu::MAX_BODIES], dt: f32, fx: &mut crate::fx::Fx) {
         let mut r = self.rng.max(1);
         let mut rnd = move || {
             r ^= r << 13;
@@ -382,8 +383,9 @@ impl WaterMesh {
             if !(1..=4).contains(&kind) || q.info >> 10 != 0 || fall < 1.0 || rnd().0 > dt * 12.0 * fall.min(8.0) {
                 continue;
             }
-            let (face, bi) = ((q.info & 7) as usize, (q.info >> 3 & 15 | (q.j as u32 >> 24) << 4) as usize);
-            let b = &world.bodies[bi];
+            let (face, slot) = ((q.info & 7) as usize, (q.info >> 3 & 15 | (q.j as u32 >> 24) << 4) as usize);
+            let bi = of_slot[slot] as usize;
+            let Some(b) = world.bodies.get(bi) else { continue };
             // (the quad's layers count from the GPU's floor, `mesh`)
             let m = b.mantle as f64;
             let (out_u, out_v, edge_u, edge_v) = match kind {
