@@ -426,6 +426,19 @@ fn refl_share_sets_the_shader_and_falls_back_without_subgroups() {
     assert!(plain.contains("const REFL_SHARE: u32 = 0u;") && !plain.contains("quadSwap"));
 }
 
+/// A wind sea's bands move at its own body's gravity (ADR 0255): the band loop's counter is not the body, so the
+/// deep-water speed is read once before it (it was `g.waves[bi].x` inside, the band's number standing for the body:
+/// Terra's bands 1-3 ran at other bodies' gravity, 0 for one without a sea).
+#[test]
+fn a_wind_seas_bands_move_at_its_own_bodys_gravity() {
+    let w = include_str!("shader_water.wgsl");
+    let f = &w[w.find("fn sea_wave(").unwrap()..];
+    let f = &f[..f.find("\n}").unwrap()];
+    let (grav, band) = (f.find("let grav = g.waves[bi].x;").expect("the body's gravity read once"), f.find("for (var band = 0u; band < WAVE_BANDS").expect("the band loop"));
+    assert!(grav < band, "read before the band loop");
+    assert!(!f.contains("for (var bi = 0u;") && !f.contains("g.waves[band]"), "no band counter standing for the body");
+}
+
 /// More bodies than the GPU holds are refused with a message naming the limit (0163-n-bodies); this build's
 /// rows fit.
 #[test]

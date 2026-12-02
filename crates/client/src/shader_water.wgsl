@@ -100,23 +100,25 @@ fn sea_wave(bi: u32, face: u32, gp: vec2f, layer: f32, t: f32, foot: f32) -> vec
     let x = gp * colw;
     var w2 = 0.0;
     var out = vec3f(0.0);
-    for (var bi = 0u; bi < WAVE_BANDS; bi++) {
-        let lam = 4.0 * f32(1u << bi);
+    // (the body's deep-water gravity, once: the loop's counter is the band, not the body)
+    let grav = g.waves[bi].x;
+    for (var band = 0u; band < WAVE_BANDS; band++) {
+        let lam = 4.0 * f32(1u << band);
         let oct = log2(lam / f.y);
         let wb = exp(-oct * oct);
         let k = 6.2831853 / lam;
         // whole turns an hour, so the clock's hourly wrap (frame.rs) leaves no jump
-        let om = round(sqrt(g.waves[bi].x * k) * (3600.0 / 6.2831853)) * (6.2831853 / 3600.0);
+        let om = round(sqrt(grav * k) * (3600.0 / 6.2831853)) * (6.2831853 / 3600.0);
         // shortcut: the stored water's tops (foot 1) and the chunks' sea (foot their spacing) fade different bands, so
         // their edge can step a little where they meet; give both the chunk spacing's fade when it shows
         let fade = select(1.0 - smoothstep(0.1 * lam, 0.5 * lam, foot), 1.0, foot <= 0.0);
         for (var di = 0u; di < WAVE_DIRS; di++) {
-            let th = (f32(di) + 0.37 * f32(bi)) * (6.2831853 / f32(WAVE_DIRS));
+            let th = (f32(di) + 0.37 * f32(band)) * (6.2831853 / f32(WAVE_DIRS));
             let u = vec2f(cos(th), sin(th));
             let cd = max(dot(u, f.zw), 0.0);
             let wgt = wb * cd * cd;
             w2 += wgt * wgt;
-            let ph = k * dot(u, x) - om * t + hash1(bi * 7u + di) * 6.2831853;
+            let ph = k * dot(u, x) - om * t + hash1(band * 7u + di) * 6.2831853;
             out += wgt * fade * vec3f(cos(ph), -k * u.x * sin(ph), -k * u.y * sin(ph));
         }
     }
