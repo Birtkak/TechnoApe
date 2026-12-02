@@ -66,6 +66,10 @@ pub struct WaterMesh {
     /// The coarse copies of far tiles (ADR 0250, `ToClient::FarWater`), meshed: one top a cell, drawn while the tile is
     /// not held whole.
     far: FxMap<Col, Vec<WQuad>>,
+    /// Tiles meshed (tests).
+    pub(crate) meshed: usize,
+    /// The wet tiles' border columns as `edge_sig` last saw them (none: 0).
+    edges: FxMap<Col, u64>,
 }
 
 impl WaterMesh {
@@ -76,16 +80,29 @@ impl WaterMesh {
             return;
         }
         let g = world.ground();
+        // what generation's water is in the dry columns the meshes look at: asked once an update (uncached heights
+        // beside a scar's pool, 67 ms a frame; docs/perf-debt.md)
+        let memo = std::cell::RefCell::new(FxMap::default());
         let mut again: Vec<Col> = Vec::new();
         for &t in ts {
             let wet = self.shown(world, t);
-            for (di, dj) in [(0, 0), (-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1)] {
-                if t.i() + di >= 0 && t.j() + dj >= 0 {
-                    again.push(Col::new(t.body(), t.face(), t.i() + di, t.j() + dj));
-                }
-            }
+            let stored = world.water.wet(t);
+            again.push(t);
             for c in tile_cols(t) {
-                match (wet, surface(world, &g, c)) {
+                // a neighbour tile reads only t's border columns: it is meshed again when one of those changed
+                let (li, lj) = (c.i() - t.i() * TILE, c.j() - t.j() * TILE);
+                if li == 0 || lj == 0 || li == TILE - 1 || lj == TILE - 1 {
+                    let s = edge_sig(world, c, stored);
+                    let was = if s == 0 { self.edges.remove(&c) } else { self.edges.insert(c, s) };
+                    if was.unwrap_or(0) != s {
+                        for (di, dj) in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1)] {
+                            if c.i() + di >= 0 && c.j() + dj >= 0 {
+                                again.push(Col::new(t.body(), t.face(), c.i() + di, c.j() + dj).tile());
+                            }
+                        }
+                    }
+                }
+                match (wet, surface_in(&memo, world, &g, c)) {
                     (true, Some((h, f, top))) => {
                         let shown = self.surf.get(&c).map(|&(p, q, t0, _, _)| shown(p, q, t0, now));
                         self.surf.insert(c, (shown.unwrap_or(h), h, now, f, top));
@@ -102,7 +119,12 @@ impl WaterMesh {
         // rebuilt (the reference)
         let mut rebuild = false;
         for t in again {
-            let q = if self.shown(world, t) { Some(self.mesh(world, t)) } else { self.far.get(&t).cloned() };
+            let q = if self.shown(world, t) {
+                self.meshed += 1;
+                Some(self.mesh(world, t, &memo))
+            } else {
+                self.far.get(&t).cloned()
+            };
             if let Some(q) = q {
                 match self.at.get(&t) {
                     Some(r) if r.len() == q.len() => {
@@ -196,7 +218,7 @@ impl WaterMesh {
         world.water.wet(t) || self.lava.as_ref().is_some_and(|l| l.binary_search(&t).is_ok())
     }
 
-    fn mesh(&self, world: &World, t: Col) -> Vec<WQuad> {
+    fn mesh(&self, world: &World, t: Col, memo: &Memo) -> Vec<WQuad> {
         let n = world.bodies[t.body() as usize].n;
         let info = info(t.face(), crate::gpu::gpu_body(t.body()), 0);
         let g = world.ground();
@@ -213,7 +235,7 @@ impl WaterMesh {
                 Some(&(p, q, _, f, top)) if f < hi && top > lo => Some((p.max(f + THICK), q.max(f + THICK))),
                 Some(_) => None,
                 // past the wet tiles: the generated sea, still
-                None if !world.water.wet(c.tile()) => surface(world, &g, c).filter(|&(_, f, top)| f < hi && top > lo).map(|(h, _, _)| (h, h)),
+                None if !world.water.wet(c.tile()) => surface_in(memo, world, &g, c).filter(|&(_, f, top)| f < hi && top > lo).map(|(h, _, _)| (h, h)),
                 None => None,
             }
         };
@@ -427,6 +449,28 @@ fn surface(world: &World, g: &impl engine::liquid::Ground, c: Col) -> Option<(f3
             }
             open_other(g, c).map(|(lo, hi, _)| (hi as f32 / U as f32, lo as f32 / U as f32, f32::MAX))
         }
+    }
+}
+
+/// `surface` of the columns an update asked already.
+type Memo = std::cell::RefCell<FxMap<Col, Option<(f32, f32, f32)>>>;
+
+/// `surface`, asked once an update (`Memo`).
+fn surface_in(memo: &Memo, world: &World, g: &impl engine::liquid::Ground, c: Col) -> Option<(f32, f32, f32)> {
+    if let Some(&s) = memo.borrow().get(&c) {
+        return s;
+    }
+    let s = surface(world, g, c);
+    memo.borrow_mut().insert(c, s);
+    s
+}
+
+/// What a neighbour tile's mesh reads of column c of a tile (`stored`: it holds stored fluid), as a number: its
+/// stored nodes' floors, ceilings, units and fluids; 1 for none in a stored tile; 0 for none.
+fn edge_sig(world: &World, c: Col, stored: bool) -> u64 {
+    match world.water.column(c) {
+        Some(ns) => ns.fold(2, |h, n| (h ^ (n.floor as u64) ^ (n.ceil as u64) << 20 ^ (n.water as u64) << 40 ^ (n.kind as u64) << 58).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 2),
+        None => stored as u64,
     }
 }
 
@@ -791,5 +835,55 @@ mod tests {
         m.update(&w, &[c0.tile()], 1.5);
         check(&m, "tile 0 dry");
         assert_eq!(m.all.len(), 2);
+    }
+
+    /// A tile whose border columns did not change is meshed alone: its neighbours read only those (a flowing scar
+    /// pool's 3 tiles a tick meshed 27, 67 ms a frame; docs/perf-debt.md). The quads stay those of a mesh made
+    /// afresh of every tile (the reference).
+    #[test]
+    fn a_tile_changed_inside_is_meshed_alone() {
+        use engine::liquid::Ground;
+        let mut w = World::new(256, 512, 1);
+        let n = w.bodies[0].n / TILE;
+        let (t, u, f) = {
+            let g = w.ground();
+            let dry = |t: Col| tile_cols(t).all(|c| { let (lo, hi) = g.generated(c); lo >= hi });
+            let t = (0..n * (n - 1)).map(|k| Col::new(0, 2, k % (n - 1), k / (n - 1))).find(|&t| dry(t) && dry(Col::new(0, 2, t.i() + 1, t.j()))).expect("two dry tiles");
+            let c = Col::new(0, 2, t.i() * TILE + 8, t.j() * TILE + 8);
+            (t, Col::new(0, 2, t.i() + 1, t.j()), g.gaps(c).last().unwrap().0)
+        };
+        let at = |t: Col, i: i32| Col::new(0, 2, t.i() * TILE + i, t.j() * TILE + 8);
+        let pour = |w: &mut World, c: Col, water: i64| {
+            let floor = w.ground().gaps(c).last().unwrap().0;
+            w.water.set_column(&(c, vec![(floor, OPEN, water)]));
+        };
+        let _ = f;
+        pour(&mut w, at(t, 8), U / 2);
+        pour(&mut w, at(t, TILE - 1), U / 2);
+        pour(&mut w, at(u, 0), U / 2);
+        let mut m = WaterMesh::default();
+        m.update(&w, &[t, u], 1.0);
+        let quads = |m: &WaterMesh| {
+            let mut v: Vec<(i32, i32, u32, [u32; 4])> = m.tiles.values().flatten().map(|q| (q.i, q.j, q.info, q.cur.map(f32::to_bits))).collect();
+            v.sort();
+            v
+        };
+        let fresh = |w: &World| {
+            let mut r = WaterMesh::default();
+            r.update(w, &[t, u], 1.0);
+            quads(&r)
+        };
+        // inside: t alone
+        pour(&mut w, at(t, 8), U / 4);
+        m.meshed = 0;
+        m.update(&w, &[t], 1.1);
+        assert_eq!(m.meshed, 1, "tiles meshed for a change inside one");
+        assert_eq!(quads(&m), fresh(&w), "inside");
+        // on its border with u: both
+        pour(&mut w, at(t, TILE - 1), U / 4);
+        m.meshed = 0;
+        m.update(&w, &[t], 1.2);
+        assert_eq!(m.meshed, 2, "tiles meshed for a change on the border");
+        assert_eq!(quads(&m), fresh(&w), "the border");
     }
 }
