@@ -47,7 +47,7 @@ pub fn lanes(prev: &[u8; crate::gpu::MAX_BODIES], near: &[(usize, f64)]) -> [u8;
     lanes_n(prev, near, LANES)
 }
 
-/// `lanes` with `n` lanes (the particles' and models' 15, fx.rs `lanes_for`).
+/// `lanes` with `n` lanes.
 pub fn lanes_n(prev: &[u8; crate::gpu::MAX_BODIES], near: &[(usize, f64)], n: usize) -> [u8; crate::gpu::MAX_BODIES] {
     let mut by: Vec<(usize, f64)> = near.to_vec();
     by.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));

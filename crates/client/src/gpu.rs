@@ -139,43 +139,50 @@ pub(crate) const CPU_STAGES: [&str; 16] =
 /// The particles the GPU holds (ADR 0031): the largest pool, "many".
 pub(crate) const MAX_FX: usize = crate::fx::CAP[2] + crate::fx::CRACKS;
 /// The most bodies the GPU holds (WGSL `MAX_BODIES`, the size of `bodies` and `far` in shader_vertex.wgsl; a body
-/// rides 8 bits of a chunk's, a G-buffer's and a water quad's word, a lane of 4 a particle's, fx.rs `lanes_for`): a
+/// rides 8 bits of a chunk's, a G-buffer's and a water quad's word, a word of its own a particle's, fx.rs `slot_word`): a
 /// stated limit (step 6b, was 4, then 16). A world may hold more (`engine::bodies::MAX`, 1024: ADR 0355): the
 /// GPU's words carry a body's slot (`slot`), which the 256 nearest have (ADR 0356).
 pub(crate) const MAX_BODIES: usize = 256;
-/// The bodies whose wind seas are drawn (`waves_tex`: six layers each; 6 x 256 would pass wgpu's 256 layers).
-/// shortcut: a body past the first 16 has a calm sea; give the waves a texture of their own per body when a fragment
-/// with open sea is played on
-pub(crate) const WAVES_BODIES: usize = 16;
+/// The most wind seas drawn at once (`waves_tex`: a block of six layers each, 0.9 MB; ADR 0359): the device's
+/// layers allow at least 42 (wgpu's 256), and this many when they allow more. A block goes to the nearest bodies
+/// with a sea (water.rs `Sea::place`); a sea past them is calm, too far for its waves to show.
+pub(crate) const SEA_BLOCKS_MAX: u32 = 64;
 
 /// A body without a GPU slot (`slots_for`): past the 256 nearest, not drawn.
 pub(crate) const NO_SLOT: u16 = u16::MAX;
 /// Each body's GPU slot (ADR 0356): every word the GPU reads a body from (a chunk's info, a water quad, the
-/// G-buffer, a lamp, the far lights, a particle's lane) holds its slot, the index of `Globals::bodies`. A world of
+/// G-buffer, a lamp, the far lights, a particle's body word) holds its slot, the index of `Globals::bodies`. A world of
 /// up to 256 bodies has each in its own (every word as before); past that the 256 nearest the camera (`dist`, one
 /// a body; the home always among them) have one, each keeping its slot while it stays among them, and the one that
-/// comes takes a slot one that left freed.
-/// shortcut: a body past the 256 nearest is not drawn at all (no point of light either); give the far ones a cheaper
-/// list of their own when a field of more than 256 fragments is seen to lack its far ones
+/// comes takes a slot one that left freed. A body past them is drawn as a point of light only (frame.rs
+/// `far_lights`' far list, ADR 0359).
 pub(crate) fn slots_for(prev: &[u16], dist: &[f64]) -> Vec<u16> {
     let n = dist.len();
     if n <= MAX_BODIES {
         return (0..n as u16).collect();
     }
-    let mut by: Vec<usize> = (0..n).collect();
-    by.sort_by(|&a, &b| (a != 0).cmp(&(b != 0)).then(dist[a].total_cmp(&dist[b])).then(a.cmp(&b)));
-    let near = &by[..MAX_BODIES];
-    let (mut out, mut used) = (vec![NO_SLOT; n], [false; MAX_BODIES]);
+    // (the home always among them; every body wants one, so none is left out by its distance alone)
+    let d: Vec<f64> = dist.iter().enumerate().map(|(b, &d)| if b == 0 { f64::NEG_INFINITY } else if d < f64::INFINITY { d } else { f64::MAX }).collect();
+    keep_nearest(prev, &d, MAX_BODIES)
+}
+/// Up to `n` places for the nearest bodies (`dist`, one a body; infinite or NaN for one that wants none), each
+/// body keeping its place from `prev` while it stays among them, the one that comes taking a place one that left
+/// freed; NO_SLOT for the rest. The GPU's slots (`slots_for`) and the wind seas' layer blocks (water.rs `Sea::place`).
+pub(crate) fn keep_nearest(prev: &[u16], dist: &[f64], n: usize) -> Vec<u16> {
+    let mut by: Vec<usize> = (0..dist.len()).filter(|&b| dist[b] < f64::INFINITY).collect();
+    by.sort_by(|&a, &b| dist[a].total_cmp(&dist[b]).then(a.cmp(&b)));
+    let near = &by[..by.len().min(n)];
+    let (mut out, mut used) = (vec![NO_SLOT; dist.len()], vec![false; n]);
     for &b in near {
-        // (a slot two bodies held, as a table left by a world before can say, goes to the nearer one)
-        if let Some(&s) = prev.get(b).filter(|&&s| s != NO_SLOT && !used[s as usize]) {
+        // (a place two bodies held, as a table left by a world before can say, goes to the nearer one)
+        if let Some(&s) = prev.get(b).filter(|&&s| (s as usize) < n && !used[s as usize]) {
             (out[b], used[s as usize]) = (s, true);
         }
     }
-    let mut free = (0..MAX_BODIES).filter(|&s| !used[s]);
+    let mut free = (0..n).filter(|&s| !used[s]);
     for &b in near {
         if out[b] == NO_SLOT {
-            out[b] = free.next().expect("a slot free for each of the nearest") as u16;
+            out[b] = free.next().expect("a place free for each of the nearest") as u16;
         }
     }
     out
@@ -470,7 +477,7 @@ mod eclipse_tests {
                         let sep = ld.angle_between(bv);
                         if sep < (lr / ld.length()).min(1.0).asin() + (r / bv.length()).min(1.0).asin() {
                             overlaps_seen[li] += 1;
-                            assert_eq!(masks[li] >> i & 1, 1, "light {li} body {i} at step {k}");
+                            assert_eq!(masks[li][i / 32] >> (i % 32) & 1, 1,"light {li} body {i} at step {k}");
                         }
                     }
                 }
@@ -537,16 +544,38 @@ fn the_nearest_256_bodies_hold_the_gpus_slots() {
     assert_eq!(held.len(), 256, "each slot once");
 }
 
+/// ADR 0359: a particle, a pile, a debris cube, a contact shadow and a model piece carry their body's whole GPU slot
+/// (`fx::slot_word`; the shaders read it as it is, `q.body`, `m.body`), so each of the 256 slotted bodies of a world
+/// of 300 shows them, and a body without a slot packs `NO_BODY` (not drawn).
+#[test]
+fn every_slotted_body_packs_its_own_slot() {
+    // a world of 300 (the process's table, not moved here: other tests read it): the first 256 hold slots 0..255,
+    // each packed whole, the rest none
+    assert!((0..300u16).all(|b| crate::fx::slot_word(b) == if b < 256 { b as u32 } else { crate::fx::NO_BODY }));
+    assert!((0..300u16).all(|b| crate::fx::slot_word(b) == slot(b).map_or(crate::fx::NO_BODY, |s| s as u32)), "the slot as it is");
+    // a wind sea's layers are its block's (`Globals::waves` z, ADR 0359), not the slot's
+    assert!(include_str!("shader_water.wgsl").contains("u32(wv.z) + face"));
+    // every packer of a particle's or a piece's body word packs `slot_word`
+    for (name, src) in [("fx.rs", include_str!("fx.rs")), ("piles.rs", include_str!("piles.rs")), ("rigid.rs", include_str!("rigid.rs")), ("models.rs", include_str!("models.rs"))] {
+        let src = src.replace("\r\n", "\n");
+        let lits: Vec<&str> = src.match_indices("FxGpu { p:").chain(src.match_indices("Piece { x:")).map(|(i, _)| &src[i..i + src[i..].find(" }").unwrap()]).collect();
+        assert!(!lits.is_empty(), "{name}");
+        for l in lits {
+            assert!(l.contains("body: crate::fx::slot_word(") || l.contains("body: fx::slot_word(") || l.contains("body: slot_word("), "{name}: {l}");
+        }
+    }
+}
+
 /// 256 bodies (step 6b, then the fragments): a body's number up to 255 survives every packer that carries one,
 /// and is what each shader's unpacking reads (the WGSL lines held letter for letter, and what they compute
-/// mirrored here): the chunk's info (8 bits), a particle's and a model's info (a lane, `fx::lanes_for`), a water
-/// quad's (`water::info` and `water::col_j`), the G-buffer's albedo alpha (`gb_alpha`), the eclipse masks (32 bits),
-/// and the shaders' body arrays and loops. Bodies under 16 keep the bytes they had.
+/// mirrored here): the chunk's info (8 bits), a particle's and a model's body word (its slot, ADR 0359), a water
+/// quad's (`water::info` and `water::col_j`), the G-buffer's albedo alpha (`gb_alpha`), the eclipse masks (a bit a
+/// slot), and the shaders' body arrays and loops. Bodies under 16 keep the bytes they had.
 #[test]
 fn a_body_past_fifteen_survives_every_packer_and_shader() {
     let vertex = include_str!("shader_vertex.wgsl");
     assert!(vertex.contains(&format!("const MAX_BODIES: u32 = {MAX_BODIES}u;")) && MAX_BODIES == 256, "shader_vertex.wgsl MAX_BODIES");
-    assert!(vertex.contains("bodies: array<Body, MAX_BODIES>,") && vertex.contains("far: array<vec4f, MAX_BODIES>,") && vertex.contains("lanes: array<vec4u, 4>,"));
+    assert!(vertex.contains("bodies: array<Body, MAX_BODIES>,") && vertex.contains("far: array<vec4f, MAX_BODIES>,") && vertex.contains("eclipse: array<vec4u, 4>,"));
     assert!(include_str!("overlay.wgsl").contains(&format!("bodies: array<Body, {MAX_BODIES}>,")), "overlay.wgsl's copy of the globals");
     // (wgpu's default uniform binding, which the device asks for)
     assert!(std::mem::size_of::<Globals>() % 16 == 0 && std::mem::size_of::<Globals>() <= 65536, "{}", std::mem::size_of::<Globals>());
@@ -558,13 +587,21 @@ fn a_body_past_fifteen_survives_every_packer_and_shader() {
             assert!(!s.replace("\r\n", "\n").contains(old), "shader part {k} still has `{old}`");
         }
     }
+    // the eclipse masks (ADR 0359): eight words a light, the body's own bit cleared in its own word
     let light = include_str!("shader_light.wgsl");
-    assert!(light.contains("g.n_lamps.z & ~select(0u, 1u << body, body < 32u)") && light.contains("g.n_lamps.w & ~select(0u, 1u << mi, mi < 32u)"));
-    // a particle's (and a model's, a contact shadow's) body and look, as shader_sky_fx.wgsl reads them: a lane
-    // through `Globals::lanes`
+    assert!(light.contains("var em = g.eclipse[w / 4u][w % 4u] & ~select(0u, 1u << (body % 32u), body / 32u == w);") && light.contains("var mm = g.eclipse[2u + w / 4u][w % 4u] & ~select(0u, 1u << (mi % 32u), mi / 32u == w);"));
+    assert!(include_str!("shader_sky_fx.wgsl").contains("var em = g.eclipse[w / 4u][w % 4u];"));
+    // a particle's (and a model's, a contact shadow's) body: its whole slot in a word of its own (ADR 0359), its
+    // look in its info
     let fx = include_str!("shader_sky_fx.wgsl");
-    assert!(fx.contains("fn fx_body(info: u32) -> u32 { let l = (info >> 8u) & 15u; return g.lanes[l / 4u][l % 4u]; }") && fx.contains("fn fx_look(info: u32) -> u32 { return (info >> 12u) & 3u; }"));
-    let (wgsl_fx_body, wgsl_fx_look) = (|i: u32, t: &[u32; 16]| t[((i >> 8) & 15) as usize], |i: u32| (i >> 12) & 3);
+    let models = include_str!("shader_models.wgsl");
+    assert!(fx.contains("struct FxP { p: array<f32, 3>, size: f32, info: u32, angle: f32, a: u32, b: u32, body: u32 };") && fx.contains("fn fx_look(info: u32) -> u32 { return (info >> 12u) & 3u; }"));
+    assert_eq!(std::mem::size_of::<crate::fx::FxGpu>(), 36, "FxP's stride: nine words, aligned to 4");
+    assert!(fx.contains("let bi = q.body;") && models.contains("let bi = q.body;") && models.contains("o.body = m.body;"));
+    for s in [fx, models] {
+        assert!(!s.contains("fx_body(") && !s.contains("g.lanes"), "no lane left");
+    }
+    let wgsl_fx_look = |i: u32| (i >> 12) & 3;
     // a water quad's (shader_water.wgsl): the low 4 bits in info, the high 4 in j's top byte
     let water = include_str!("shader_water.wgsl");
     assert!(water.contains("let bi = ((q.info >> 3u) & 15u) | ((u32(q.j) >> 24u) << 4u);") && water.contains("let qj = f32(u32(q.j) & 0xffffffu);") && water.contains("let kind = (q.info >> 7u) & 7u;"));
@@ -574,26 +611,9 @@ fn a_body_past_fifteen_survives_every_packer_and_shader() {
     assert!(include_str!("post.wgsl").contains("round(textureLoad(albedo_t, px, 0).a * 255.0) == u.amb.w"));
     // a chunk's info: body << 8, read with `& 255u`
     assert!(vertex.contains("g.bodies[(c.info >> 8u) & 255u]"));
-    // the lanes of today's worlds (16 bodies or fewer) are the bodies: their particles' bytes do not change
-    let (lane, table) = crate::fx::lanes_for(&[crate::rt::NO_LANE; MAX_BODIES], &[1.0; 5]);
-    assert_eq!((lane[..16].to_vec(), table), ((0..16).collect::<Vec<u8>>(), std::array::from_fn(|l| l as u32)));
-    for b in 0..16u16 {
-        assert_eq!(crate::fx::body_bits(b), (b as u32) << 8, "body {b}'s particles as before");
-    }
-    // with 40 bodies the 15 nearest the camera (25..40) take lanes, the rest pack lane 15, whose body is none
-    let dist: Vec<f64> = (0..40).map(|b| 40.0 - b as f64).collect();
-    let (lane, table) = crate::fx::lanes_for(&[crate::rt::NO_LANE; MAX_BODIES], &dist);
-    assert_eq!(table[15], crate::fx::NO_BODY);
-    for b in 0..=255u16 {
-        let info = crate::fx::block_bits(4095) | (lane[b as usize] as u32) << 8 | crate::fx::look_bits(3) | 3 << 16 | 1 << 18 | 1 << 19 | 255 << 24;
-        let want = if (25..40).contains(&b) { b as u32 } else { crate::fx::NO_BODY };
-        assert_eq!((wgsl_fx_body(info, &table), wgsl_fx_look(info), info & crate::fx::BLOCK_BITS), (want, 3, crate::fx::block_bits(4095)), "body {b}");
-    }
-    // a body keeps its lane while it stays among the nearest; one that leaves frees it for the one that came
-    let mut d2 = dist.clone();
-    (d2[25], d2[10]) = (100.0, 0.5);
-    let (lane2, _) = crate::fx::lanes_for(&lane, &d2);
-    assert!((26..40).all(|b| lane2[b] == lane[b]) && lane2[10] == lane[25] && lane2[25] == crate::fx::CULLED);
+    // every info bit but the body's is where it was: block, look, face, texture, offset, glow
+    let info = crate::fx::block_bits(4095) | crate::fx::look_bits(3) | 3 << 16 | 1 << 18 | 1 << 19 | 255 << 24;
+    assert_eq!((wgsl_fx_look(info), info & crate::fx::BLOCK_BITS, info >> 8 & 15), (3, crate::fx::block_bits(4095), 0));
     for b in 0..=255u16 {
         for kind in 0..8 {
             let (i, j) = (crate::water::info(5, b, kind), crate::water::col_j(12_345, b));
@@ -605,15 +625,36 @@ fn a_body_past_fifteen_survives_every_packer_and_shader() {
         let unorm = (gb_alpha(b) * 255.0).round() / 255.0;
         assert_eq!((unorm * 255.0).round() as u16, b, "the G-buffer's body {b}");
     }
-    // the eclipse masks hold 32 bodies; one past them casts none, and the masks are built without overflow
+    // the eclipse masks hold every slot (ADR 0359), built without overflow
     let mut g: Globals = bytemuck::Zeroable::zeroed();
     g.moon_col[3] = 1.0;
     g.sun_pos = [-1.0e8, 0.0, 0.0, 7.0e5];
-    for (i, b) in g.bodies.iter_mut().enumerate().take(40) {
+    for (i, b) in g.bodies.iter_mut().enumerate() {
         b.ctr = [i as f32 * 3000.0, 0.0, 0.0, 1000.0];
     }
     let m = eclipse_masks(&g);
-    assert!(m[0] & 2 != 0, "body 1 shades body 2: {:b}", m[0]);
+    assert!(m[0][0] & 2 != 0 && m[0][7] >> 30 & 1 != 0, "body 1 shades body 2, 254 shades 255: {:b} {:b}", m[0][0], m[0][7]);
+}
+
+/// ADR 0359: any slot casts an eclipse. A body in slot 200 between the planet's day side and the sun sets bit 200 of
+/// the sun's mask (word 6, bit 8), and the words reach the shader as `Globals::eclipse` packs them: the sun's
+/// eight in rows 0-1, the moon's in rows 2-3 (shader_light.wgsl reads `g.eclipse[w / 4u][w % 4u]` and `[2u + w / 4u]`).
+#[test]
+fn a_body_in_slot_200_eclipses_the_sun() {
+    let mut g: Globals = bytemuck::Zeroable::zeroed();
+    g.moon_col[3] = 1.0;
+    g.sun_pos = [1.0e8, 0.0, 0.0, 7.0e5];
+    g.bodies[0].ctr = [0.0, -4000.0, 0.0, 3900.0];
+    // the moon far off to the side, behind the planet from the sun
+    g.bodies[1].ctr = [-1.0e9, 0.0, 0.0, 1000.0];
+    g.bodies[200].ctr = [50_000.0, -4000.0, 0.0, 1000.0];
+    let m = eclipse_masks(&g);
+    assert_eq!(m[0][6] >> 8 & 1, 1, "slot 200 covers the sun: {:?}", m[0]);
+    assert_eq!(m[0][0] >> 1 & 1, 0, "the moon behind the planet does not: {:?}", m[0]);
+    let e: [[u32; 4]; 4] = eclipse_words(m);
+    for w in 0..8 {
+        assert_eq!((e[w / 4][w % 4], e[2 + w / 4][w % 4]), (m[0][w], m[1][w]), "word {w}");
+    }
 }
 
 #[cfg(test)]
@@ -708,16 +749,15 @@ mod lamp_grid_tests {
 /// another body's surface this frame (ADR 0025, J): `light()` runs `left_by` only for those, and where none can,
 /// `left_by` would return exactly 1. Conservative: from anywhere within `AMP` and a margin of a body's radius,
 /// the two directions are at least their angle from its centre less how far that ball turns each.
-pub(crate) fn eclipse_masks(g: &Globals) -> [u32; 2] {
+/// A mask has a bit a slot, eight words (ADR 0359).
+pub(crate) fn eclipse_masks(g: &Globals) -> [[u32; 8]; 2] {
     let v = |a: [f32; 4]| (DVec3::new(a[0] as f64, a[1] as f64, a[2] as f64), a[3] as f64);
     let bodies: Vec<(DVec3, f64)> = g.bodies.iter().map(|b| v(b.ctr)).collect();
     let mi = g.moon_col[3] as usize;
     let lights = [v(g.sun_pos), bodies[mi]];
-    let mut out = [0u32; 2];
+    let mut out = [[0u32; 8]; 2];
     for (li, &(l, lr)) in lights.iter().enumerate() {
-        // shortcut: a mask has 32 bits, so a body past the first 32 casts no eclipse; take a list when a fragment
-        // that far is seen to cast none
-        for (i, &(c, r)) in bodies.iter().enumerate().take(32) {
+        for (i, &(c, r)) in bodies.iter().enumerate() {
             if r <= 0.0 || (li == 1 && i == mi) {
                 continue;
             }
@@ -731,10 +771,14 @@ pub(crate) fn eclipse_masks(g: &Globals) -> [u32; 2] {
                 let apart = dl.angle_between(dc) - (rho / nl).asin() - (rho / nc).asin();
                 apart < (lr / (nl - rho)).min(1.0).asin() + (r / (nc - rho)).min(1.0).asin()
             });
-            out[li] |= (can as u32) << i;
+            out[li][i / 32] |= (can as u32) << (i % 32);
         }
     }
     out
+}
+/// `eclipse_masks` as `Globals::eclipse` holds them: the sun's eight words in rows 0-1, the moon's in rows 2-3.
+pub(crate) fn eclipse_words(m: [[u32; 8]; 2]) -> [[u32; 4]; 4] {
+    bytemuck::cast(m)
 }
 
 #[repr(C)]
@@ -795,12 +839,23 @@ pub(crate) struct Globals {
     /// its aurora oval's colatitude (0164's rule from its field); and x the oval's brightness.
     pub(crate) gas: [f32; 4],
     pub(crate) gas2: [f32; 4],
-    /// The wind seas (ADR 0255, frame.rs `Sea`), by body: x its surface gravity, m/s^2, y its cells a face edge, z the
-    /// texture's side (`WAVES_TEX`), w 1 once a cell came (0: a flat sea).
+    /// The wind seas (ADR 0255, water.rs `Sea`), by slot: x its surface gravity, m/s^2, y its cells a face edge, z its
+    /// first layer in `waves_tex` (ADR 0359: `Sea::place`'s block), w 1 once a cell came and it holds a block (0: a flat sea).
     pub(crate) waves: [[f32; 4]; MAX_BODIES],
-    /// The particles' and models' lanes (fx.rs `set_lanes`): lane l's body at [l / 4][l % 4], `fx::NO_BODY` none.
-    pub(crate) lanes: [[u32; 4]; 4],
+    /// The eclipse masks (`eclipse_masks`, `eclipse_words`; ADR 0359): a bit a slot, the sun's eight words in rows
+    /// 0-1, the moon's in rows 2-3.
+    pub(crate) eclipse: [[u32; 4]; 4],
 }
+/// A body past the GPU's slots as a point of light (frame.rs `far_lights`, shader_sky_fx.wgsl `FarP`; ADR 0359): its
+/// centre from the camera in the camera's frame, w its radius; its row's colour times its brightness here, w 0.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub(crate) struct FarGpu {
+    pub(crate) pos: [f32; 4],
+    pub(crate) col: [f32; 4],
+}
+/// The far points the GPU holds: every body a world can have past the slots.
+pub(crate) const MAX_FAR: usize = engine::bodies::MAX - MAX_BODIES;
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct ChunkGpu {
@@ -951,6 +1006,11 @@ pub(crate) struct Gpu {
     pub(crate) wquads: wgpu::Buffer,
     /// The effects (ADR 0031): the particles, drawn into the G-buffer lit per pixel.
     pub(crate) fx_buf: wgpu::Buffer,
+    /// The bodies past the GPU's slots as points of light (frame.rs `far_lights`, `FarGpu`; ADR 0359), read by
+    /// `fs_sky` up to `Globals::n_lamps` z.
+    pub(crate) far_buf: wgpu::Buffer,
+    /// The wind seas' layer blocks `waves_tex` holds (`SEA_BLOCKS_MAX` at most; ADR 0359).
+    pub(crate) sea_blocks: u32,
     pub(crate) fx_pipeline: wgpu::RenderPipeline,
     pub(crate) shade_pipeline: wgpu::RenderPipeline,
     pub mquads: wgpu::Buffer,
@@ -1044,10 +1104,10 @@ const TEX_LAYERS: u32 = 2048;
 /// What the hotbar and the "looking at" cube show of a painted block: its top's mean and its side's, per look
 /// row (`looks_of`: IDS a season).
 /// The terrain's bind group: `b` the buffers globals, quads, chunks, looks, water quads, lamps, lamp cells, effects,
-/// paintings, model quads, model pieces, globe, still faces, still paintings
+/// paintings, model quads, model pieces, globe, still faces, still paintings, far points
 #[allow(clippy::too_many_arguments)]
-fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buffer; 14], tlas: &wgpu::Tlas, sky: (&wgpu::TextureView, &wgpu::Sampler), warp: &wgpu::TextureView, sway: (&wgpu::TextureView, &wgpu::Sampler), waves: &wgpu::TextureView) -> wgpu::BindGroup {
-    let [globals, quads, chunks, looks, wquads, lamps, lamp_cells, fx_buf, tex, mquads, mpieces, globe_buf, sfaces, spaint] = b;
+fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buffer; 15], tlas: &wgpu::Tlas, sky: (&wgpu::TextureView, &wgpu::Sampler), warp: &wgpu::TextureView, sway: (&wgpu::TextureView, &wgpu::Sampler), waves: &wgpu::TextureView) -> wgpu::BindGroup {
+    let [globals, quads, chunks, looks, wquads, lamps, lamp_cells, fx_buf, tex, mquads, mpieces, globe_buf, sfaces, spaint, far_buf] = b;
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: None,
         layout: bgl,
@@ -1073,6 +1133,7 @@ fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buff
             wgpu::BindGroupEntry { binding: 19, resource: wgpu::BindingResource::TextureView(sway.0) },
             wgpu::BindGroupEntry { binding: 21, resource: wgpu::BindingResource::Sampler(sway.1) },
             wgpu::BindGroupEntry { binding: 22, resource: wgpu::BindingResource::TextureView(waves) },
+            wgpu::BindGroupEntry { binding: 23, resource: far_buf.as_entire_binding() },
         ],
     })
 }
@@ -1099,7 +1160,7 @@ impl Gpu {
 
     /// The terrain's bind group again with a new TLAS (rt.rs `grew`, ADR 0111).
     pub(crate) fn rebind(&mut self, tlas: &wgpu::Tlas) {
-        let b = [&self.globals, &self.quads, &self.chunks, &self.looks, &self.wquads, &self.lamps, &self.lamp_cells, &self.fx_buf, &self.tex, &self.mquads, &self.mpieces, &self.globe_buf, &self.sfaces, &self.spaint];
+        let b = [&self.globals, &self.quads, &self.chunks, &self.looks, &self.wquads, &self.lamps, &self.lamp_cells, &self.fx_buf, &self.tex, &self.mquads, &self.mpieces, &self.globe_buf, &self.sfaces, &self.spaint, &self.far_buf];
         self.bind = main_bind(&self.device, &self.bgl, b, tlas, (&self.sky_view, &self.sky_samp), &self.warp_view, (&self.sway_view, &self.sway_samp), &self.waves_view);
     }
 }
@@ -1413,6 +1474,8 @@ impl Gpu {
         limits.max_buffer_size = al.max_buffer_size;
         // the models' two buffers (ADR 0047) take the main bind group past the default 8 storage buffers a stage
         limits.max_storage_buffers_per_shader_stage = al.max_storage_buffers_per_shader_stage;
+        // the wind seas' layer blocks (ADR 0359): more than wgpu's 256 layers where the GPU has them
+        limits.max_texture_array_layers = al.max_texture_array_layers.max(limits.max_texture_array_layers);
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: None,
             required_features: feats,
@@ -1469,6 +1532,7 @@ impl Gpu {
         });
         let wquads = buf("wquads", (MAX_WQUADS * std::mem::size_of::<water::WQuad>()) as u64, U::STORAGE | U::COPY_DST);
         let fx_buf = buf("fx", (MAX_FX * std::mem::size_of::<crate::fx::FxGpu>()) as u64, U::STORAGE | U::COPY_DST);
+        let far_buf = buf("far", (MAX_FAR * std::mem::size_of::<FarGpu>()) as u64, U::STORAGE | U::COPY_DST);
         // every block's look from the registry (ADR 0013, 0039), shader.wgsl `Look`, 80 bytes each: colour rgb,
         // pattern | metal << 16 | gives light << 24 ...; colour2, size; colour3, amount; contrast (`looks_of`)
         let looks = buf("looks", (4 * IDS * 80) as u64, U::STORAGE | U::COPY_DST);
@@ -1505,10 +1569,12 @@ impl Gpu {
         let sky_view = sky_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
         let sky_samp = device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
         let warp_view = warp_view(&device, &queue);
+        let sea_blocks = (device.limits().max_texture_array_layers / 6).min(SEA_BLOCKS_MAX);
+        eprintln!("[technoape] wind seas: {sea_blocks} drawn at once");
         let waves_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("waves"),
-            // six layers a body: 0.9 MB each, 14 MB for WAVES_BODIES
-            size: wgpu::Extent3d { width: WAVES_TEX, height: WAVES_TEX, depth_or_array_layers: 6 * WAVES_BODIES as u32 },
+            // six layers a sea: 0.9 MB each, 57 MB for SEA_BLOCKS_MAX
+            size: wgpu::Extent3d { width: WAVES_TEX, height: WAVES_TEX, depth_or_array_layers: 6 * sea_blocks },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -1579,6 +1645,7 @@ impl Gpu {
                 storage(12),
                 storage(13),
                 storage(20),
+                storage(23),
                 wgpu::BindGroupLayoutEntry {
                     binding: 14,
                     visibility: wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE,
@@ -1610,7 +1677,7 @@ impl Gpu {
             ],
         });
         let rt = rt::Rt::new(&device, &shader, &globals, &quads, &sfaces, &warp_view, MAX_CHUNKS as u32, pc);
-        let bind = main_bind(&device, &bgl, [&globals, &quads, &chunks, &looks, &wquads, &lamps, &lamp_cells, &fx_buf, &tex, &mquads, &mpieces, &globe_buf, &sfaces, &spaint], &rt.tlas, (&sky_view, &sky_samp), &warp_view, (&sway_view, &sway_samp), &waves_view);
+        let bind = main_bind(&device, &bgl, [&globals, &quads, &chunks, &looks, &wquads, &lamps, &lamp_cells, &fx_buf, &tex, &mquads, &mpieces, &globe_buf, &sfaces, &spaint, &far_buf], &rt.tlas, (&sky_view, &sky_samp), &warp_view, (&sway_view, &sway_samp), &waves_view);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
             bind_group_layouts: &[Some(&bgl)],
@@ -1863,6 +1930,7 @@ impl Gpu {
         let gpu = Gpu {
             pipes: pipes.map(|p| p.cache),
             waves_tex,
+            sea_blocks,
             waves_view,
             warp_view,
             sky_tex,
@@ -1887,6 +1955,7 @@ impl Gpu {
             glass_pipeline,
             wquads,
             fx_buf,
+            far_buf,
             fx_pipeline,
             shade_pipeline,
             mquads,
