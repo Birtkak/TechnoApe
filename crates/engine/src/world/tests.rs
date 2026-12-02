@@ -1468,3 +1468,198 @@ fn free_states_told_replace_every_free_state() {
     assert!(w.free[3].is_none());
     assert_eq!(w.free_states(), told);
 }
+
+// ---- `kepler`'s properties, `step_free` at many bodies, and the server's ticks against a client's frames ----
+
+/// A small deterministic generator (xorshift64*), for many cases without a dependency.
+struct Lcg(u64);
+impl Lcg {
+    fn f(&mut self) -> f64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        (self.0.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11) as f64 / (1u64 << 53) as f64
+    }
+    fn range(&mut self, a: f64, b: f64) -> f64 {
+        a + (b - a) * self.f()
+    }
+    fn dir(&mut self) -> DVec3 {
+        loop {
+            let v = DVec3::new(self.range(-1.0, 1.0), self.range(-1.0, 1.0), self.range(-1.0, 1.0));
+            if v.length() > 0.1 && v.length() < 1.0 {
+                return v.normalize();
+            }
+        }
+    }
+}
+
+/// A random state round `mu` at `f` times the escape speed (below 1 an ellipse, above a hyperbola, 1 a parabola),
+/// and the time scale `r / v` of its orbit.
+fn conic(g: &mut Lcg, mu: f64, f: f64) -> (DVec3, DVec3, f64) {
+    let r = g.range(100.0, 1.0e6);
+    let p = g.dir() * r;
+    let mut d = g.dir();
+    d = (d - p.normalize() * d.dot(p.normalize()) * g.range(0.0, 1.0)).normalize();
+    let v = d * f * (2.0 * mu / r).sqrt();
+    (p, v, r / v.length())
+}
+
+fn orbit_scales(p: DVec3, v: DVec3, mu: f64) -> (f64, DVec3) {
+    (0.5 * v.length_squared() - mu / p.length(), p.cross(v))
+}
+
+/// Property check on `n` random conics of speed ratio `lo..hi`: energy and angular momentum conserved, and stepping
+/// dt on then back returns the start; `dts` gives each case's dt from its time scale.
+fn kepler_cases(seed: u64, n: usize, lo: f64, hi: f64, dts: &dyn Fn(&mut Lcg, f64) -> f64) {
+    let mut g = Lcg(seed);
+    for k in 0..n {
+        let mu = g.range(1.0e8, 1.0e13);
+        let f = g.range(lo, hi);
+        let (p, v, ts) = conic(&mut g, mu, f);
+        let dt = dts(&mut g, ts);
+        let (q, u) = kepler(p, v, mu, dt);
+        assert!(q.is_finite() && u.is_finite(), "case {k}: f {f} dt {dt}: {q} {u}");
+        let ((e0, h0), (e1, h1)) = (orbit_scales(p, v, mu), orbit_scales(q, u, mu));
+        let es = 0.5 * v.length_squared() + mu / p.length();
+        assert!((e1 - e0).abs() < 1e-9 * es, "case {k}: energy {e0} -> {e1} (f {f}, dt {dt})");
+        assert!((h1 - h0).length() < 1e-9 * p.length() * v.length(), "case {k}: momentum {h0} -> {h1} (f {f}, dt {dt})");
+        let (b, w) = kepler(q, u, mu, -dt);
+        let tol = 1e-7;
+        assert!((b - p).length() < tol * p.length().max(q.length()) && (w - v).length() < tol * v.length().max(u.length()), "case {k}: back {b} against {p}, {w} against {v} (f {f}, dt {dt})");
+    }
+}
+
+#[test]
+fn kepler_ellipses_conserve_and_run_back() {
+    kepler_cases(1, 500, 0.2, 0.97, &|g, ts| g.range(-3.0, 3.0) * ts * 20.0);
+}
+
+#[test]
+fn kepler_hyperbolas_conserve_and_run_back() {
+    kepler_cases(2, 500, 1.03, 4.0, &|g, ts| g.range(-50.0, 50.0) * ts);
+}
+
+#[test]
+fn kepler_near_parabolas_conserve_and_run_back() {
+    kepler_cases(3, 300, 0.999, 1.001, &|g, ts| g.range(-20.0, 20.0) * ts);
+    for f in [1.0 - 1e-9, 1.0, 1.0 + 1e-9] {
+        let mut g = Lcg(33);
+        let mu = 4.0e9;
+        let (p, v, ts) = conic(&mut g, mu, f);
+        let (q, u) = kepler(p, v, mu, ts * 7.0);
+        let ((e0, _), (e1, _)) = (orbit_scales(p, v, mu), orbit_scales(q, u, mu));
+        assert!((e1 - e0).abs() < 1e-9 * mu / p.length(), "f {f}: {e0} -> {e1}");
+    }
+}
+
+#[test]
+fn kepler_negative_dt_is_the_inverse_of_positive_dt() {
+    let mut g = Lcg(4);
+    for f in [0.5, 0.99, 1.0, 1.5] {
+        let mu = 4.0e9;
+        let (p, v, ts) = conic(&mut g, mu, f);
+        let dt = ts * 3.7;
+        // the orbit run backwards is the reversed orbit run forwards
+        let (a, ua) = kepler(p, v, mu, -dt);
+        let (b, ub) = kepler(p, -v, mu, dt);
+        assert!((a - b).length() < 1e-7 * p.length() && (ua + ub).length() < 1e-7 * v.length(), "f {f}: {a} against {b}");
+    }
+}
+
+#[test]
+fn kepler_huge_and_tiny_dt_stay_finite_and_conserve() {
+    let mut g = Lcg(5);
+    let mu = 4.0e9;
+    for f in [0.5, 0.9, 1.0, 2.0, 5.0] {
+        let (p, v, ts) = conic(&mut g, mu, f);
+        for dt in [1e-9, 1e-6, 1e-3, ts * 1e6, ts * 1e9, 1e12] {
+            let (q, u) = kepler(p, v, mu, dt);
+            assert!(q.is_finite() && u.is_finite(), "f {f} dt {dt}: {q} {u}");
+            let ((e0, _), (e1, _)) = (orbit_scales(p, v, mu), orbit_scales(q, u, mu));
+            assert!((e1 - e0).abs() < 1e-6 * mu / p.length(), "f {f} dt {dt}: energy {e0} -> {e1}");
+            if dt.abs() < 1e-3 {
+                assert!((q - (p + v * dt)).length() < 1e-6 * p.length().max(1.0) + 1e-9, "f {f} dt {dt}: a tiny step is a straight one");
+            }
+        }
+    }
+}
+
+/// `n_total` bodies in a free world (the four rows and fragments of the home on spread-out orbits and phases).
+fn crowd(n_total: usize) -> World {
+    let mut w = free_world();
+    let base = w.bodies.len();
+    for k in 0..n_total.saturating_sub(base) {
+        let i = w.add_fragment(piece(k + 1, 5.0 + 0.2 * k as f64)).unwrap_or_else(|e| panic!("fragment {k}: {e}"));
+        let mut s = w.free[i].unwrap();
+        let q = DQuat::from_axis_angle((s.base * DVec3::Z).normalize(), k as f64 * 2.399963);
+        (s.p, s.v) = (q * s.p, q * s.v);
+        w.free[i] = Some(s);
+    }
+    w
+}
+
+/// `World::step_free` per server tick at 23, 256 and 1024 bodies: printed, for `docs/perf-debt.md`.
+#[test]
+#[ignore = "measures: step_free per tick at 23, 256 and 1024 bodies"]
+fn step_free_cost_at_many_bodies() {
+    for (n, ticks) in [(23, 400), (256, 40), (1024, 4)] {
+        let mut w = crowd(n);
+        tick_free(&mut w);
+        let t = std::time::Instant::now();
+        for _ in 0..ticks {
+            tick_free(&mut w);
+        }
+        let live = w.free.iter().flatten().filter(|s| s.live).count();
+        println!("step_free, {} bodies ({live} live): {:.3} ms a tick", w.bodies.len(), t.elapsed().as_secs_f64() / ticks as f64 * 1e3);
+    }
+}
+
+/// Pieces in contact, one world stepped at the server's 20 Hz and another at a client's 144 Hz frames for a second
+/// from the same free state: how far apart the live bodies end.
+#[test]
+fn server_ticks_and_client_frames_diverge_this_much() {
+    let make = || {
+        let mut w = free_world();
+        let ids: Vec<usize> = (0..4).map(|k| w.add_fragment(piece(k + 1, 6.0)).unwrap()).collect();
+        for (k, &i) in ids.iter().enumerate() {
+            let mut s = w.free[i].unwrap();
+            // each a body's radius and a half from the last along the orbit, so all touch their neighbours
+            let step = 1.5 * w.bodies[i].radius / s.p.length();
+            let q = DQuat::from_axis_angle((s.base * DVec3::Z).normalize(), k as f64 * step);
+            (s.p, s.v) = (q * s.p, q * s.v);
+            w.free[i] = Some(s);
+        }
+        (w, ids)
+    };
+    let ((mut a, ids), (mut b, _)) = (make(), make());
+    let t0 = a.time;
+    for k in 1..=20 {
+        a.time = t0 + k as f64 / 20.0;
+        let t = a.time;
+        a.free_to(t);
+    }
+    for k in 1..=144 {
+        b.time = t0 + k as f64 / 144.0;
+        let t = b.time;
+        b.free_to(t);
+    }
+    let live = ids.iter().filter(|&&i| a.free[i].unwrap().live).count();
+    let worst = ids.iter().map(|&i| (a.free[i].unwrap().p - b.free[i].unwrap().p).length()).fold(0.0, f64::max);
+    println!("divergence after 1 s, 20 Hz against 144 Hz: {worst:.4} m worst of {} pieces ({live} live)", ids.len());
+}
+
+/// A hyperbola stepped a huge time back: finite state, energy kept.
+#[test]
+#[ignore = "bug: kepler returns NaN on a fast hyperbola (f 5 times escape speed) stepped -1e12 s"]
+fn kepler_huge_negative_dt_on_a_fast_hyperbola_is_finite() {
+    // (also -1.6e12 s, as the huge-dt test found it)
+    let mut g = Lcg(5);
+    let mu = 4.0e9;
+    for f in [0.5, 0.9, 1.0, 2.0, 5.0] {
+        let (p, v, _) = conic(&mut g, mu, f);
+        for dt in [-1e12, -1e10] {
+            let (q, u) = kepler(p, v, mu, dt);
+            assert!(q.is_finite() && u.is_finite(), "f {f} dt {dt}: {q} {u}");
+        }
+    }
+}

@@ -2817,3 +2817,39 @@ fn lying(corpses: &mut Vec<(crate::models::Corpse, Instant)>, world: &engine::wo
     }
     out
 }
+
+#[cfg(test)]
+mod many_body_cost {
+    use super::*;
+
+    /// `far_lights` at 23, 256 and 1024 bodies (fragments of the home on a line of orbits, the eye far across them,
+    /// each body its own point): printed, for `docs/perf-debt.md`.
+    #[test]
+    #[ignore = "measures: far_lights at 23, 256 and 1024 bodies"]
+    fn far_lights_cost_at_many_bodies() {
+        for n in [23, 256, 1024] {
+            let mut w = World::new(1536, 64, 1337);
+            let opts = engine::stream::Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+            let mut s = engine::stream::Streamer::new(&w, 1 << 20, opts);
+            let mut g = crate::globe::State::new(&w.rows, vec![-DVec3::X; w.rows.len()], None);
+            let mut k = 0;
+            while w.bodies.len() < n {
+                let f = engine::bodies::Fragment { name: format!("Terra fragment {k}"), from: 0, size: 200.0, orbit: (3.0 + k as f64 * 0.05, 0.0) };
+                add_fragment(&mut w, &mut s, &mut g, f);
+                k += 1;
+            }
+            let home = w.pose(0, w.time).centre;
+            let along = (w.pose(w.bodies.len() - 1, w.time).centre - home).normalize();
+            let eye = home + along.cross(DVec3::Z).normalize() * w.bodies[0].radius * 400.0;
+            let ctrs: Vec<[f32; 4]> = (0..w.bodies.len()).map(|b| { let c = (w.pose(b, w.time).centre - eye).as_vec3(); [c.x, c.y, c.z, w.bodies[b].radius as f32] }).collect();
+            let planes = [Vec4::new(0.0, 0.0, 0.0, 1.0); 6];
+            let reps = if n > 256 { 5 } else { 50 };
+            let mut points = 0;
+            let t = std::time::Instant::now();
+            for _ in 0..reps {
+                points = far_lights(&w, eye, Vec3::ZERO, 1e-3, &ctrs, &planes, 1.0, &[]).3.len();
+            }
+            println!("far_lights, {} bodies ({points} far points): {:.3} ms", w.bodies.len(), t.elapsed().as_secs_f64() / reps as f64 * 1e3);
+        }
+    }
+}

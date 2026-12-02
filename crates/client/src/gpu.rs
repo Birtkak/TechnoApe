@@ -2200,3 +2200,33 @@ colour = [0.5, 0.5, 0.5]
         }
     }
 }
+
+#[cfg(test)]
+mod eclipse_cost {
+    use super::*;
+
+    /// `eclipse_masks` with 23, 256 and (a frame holds at most `MAX_BODIES` slots) 1024 bodies asked of it: printed,
+    /// for `docs/perf-debt.md`.
+    #[test]
+    #[ignore = "measures: eclipse_masks at 23 and 256 slots (1024 bodies fill only the 256 slots)"]
+    fn eclipse_masks_cost_at_many_bodies() {
+        for n in [23usize, 256, 1024] {
+            let mut g: Globals = bytemuck::Zeroable::zeroed();
+            g.moon_col[3] = 1.0;
+            g.sun_pos = [-1.0e8, 0.0, 0.0, 7.0e5];
+            for (i, b) in g.bodies.iter_mut().enumerate().take(n) {
+                // spread over a ring and a few shells, so the tests do not all exit at once
+                let a = i as f32 * 2.399_963;
+                b.ctr = [a.cos() * (2.0e4 + i as f32 * 300.0), a.sin() * (2.0e4 + i as f32 * 300.0), (i % 7) as f32 * 1000.0, 1000.0];
+            }
+            let reps = 20;
+            let t = std::time::Instant::now();
+            let mut m = [[0u32; 8]; 2];
+            for _ in 0..reps {
+                m = eclipse_masks(std::hint::black_box(&g));
+            }
+            let set: u32 = m.iter().flatten().map(|w| w.count_ones()).sum();
+            println!("eclipse_masks, {n} bodies ({} slots in use, {set} bits set): {:.3} ms", n.min(MAX_BODIES), t.elapsed().as_secs_f64() / reps as f64 * 1e3);
+        }
+    }
+}
