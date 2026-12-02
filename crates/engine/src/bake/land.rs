@@ -518,12 +518,37 @@ fn quantile_without(h: &[f32], share: f32, skip: &[bool]) -> f32 {
     if skip.is_empty() {
         return quantile(h, share);
     }
-    quantile(&h.iter().zip(skip).map(|(&v, &s)| if s { f32::NEG_INFINITY } else { v }).collect::<Vec<f32>>(), share)
+    quantile(&h.par_iter().zip(skip).map(|(&v, &s)| if s { f32::NEG_INFINITY } else { v }).collect::<Vec<f32>>(), share)
 }
 
 fn quantile(h: &[f32], share: f32) -> f32 {
+    let k = ((h.len() as f32 * share) as usize).min(h.len() - 1);
+    if h.len() < 1 << 16 {
+        return quantile_ref(h, k);
+    }
+    // the k-th by `total_cmp` is one bit pattern: counted on the pool by its key's top 16 bits, then chosen among
+    // the few in its bucket (a serial select over the whole grid was a tenth of a fine erosion step)
+    let key = |v: f32| (v.to_bits() ^ if v.is_sign_negative() { u32::MAX } else { 1 << 31 }) >> 16;
+    let count = h.par_chunks(1 << 16).map(|c| {
+        let mut n = vec![0u32; 1 << 16];
+        c.iter().for_each(|&v| n[key(v) as usize] += 1);
+        n
+    }).reduce(|| vec![0u32; 1 << 16], |mut a, b| {
+        a.iter_mut().zip(&b).for_each(|(a, b)| *a += b);
+        a
+    });
+    let (mut b, mut below) = (0, 0usize);
+    while below + count[b] as usize <= k {
+        below += count[b] as usize;
+        b += 1;
+    }
+    let mut v: Vec<f32> = h.par_iter().copied().filter(|&v| key(v) as usize == b).collect();
+    *v.select_nth_unstable_by(k - below, f32::total_cmp).1
+}
+
+/// `quantile`'s reference: the k-th of `h` by `total_cmp`.
+fn quantile_ref(h: &[f32], k: usize) -> f32 {
     let mut v = h.to_vec();
-    let k = ((v.len() as f32 * share) as usize).min(v.len() - 1);
     *v.select_nth_unstable_by(k, f32::total_cmp).1
 }
 
@@ -561,15 +586,119 @@ const EPS: f32 = 1e-4;
 pub fn oceans(g: &Grid, h: &[f32], sea: f32) -> Vec<bool> {
     let n = g.n();
     let first = components(g, |c| h[c] < sea);
+    // each group's size: a chunk's runs of one group counted on the pool (a group's cells lie in runs along the
+    // rows), added up here
+    let runs: Vec<Vec<(u32, u32)>> = first
+        .par_chunks(1 << 16)
+        .map(|ch| {
+            let (mut v, mut cur, mut k) = (Vec::new(), NONE, 0u32);
+            for &f in ch {
+                if f != cur {
+                    if cur != NONE {
+                        v.push((cur, k));
+                    }
+                    (cur, k) = (f, 0);
+                }
+                k += 1;
+            }
+            if cur != NONE {
+                v.push((cur, k));
+            }
+            v
+        })
+        .collect();
     let mut count = vec![0u32; n];
-    first.iter().filter(|&&f| f != NONE).for_each(|&f| count[f as usize] += 1);
+    runs.iter().flatten().for_each(|&(f, k)| count[f as usize] += k);
     first.par_iter().map(|&f| f != NONE && count[f as usize] as usize * 500 >= n).collect()
 }
 
 /// The connected groups of the cells where `inside` holds: per cell the lowest cell of its group (NONE
-/// outside). Union-find, the lower cell the root: each face on its own thread along its rows (a cell's
-/// neighbours inside its face are at fixed steps), then the seams between the faces.
+/// outside). Union-find, the lower cell the root: each band of a face's rows on its own thread along its rows (a
+/// cell's neighbours inside its face are at fixed steps), then the rows where the bands meet and the seams between
+/// the faces. (The lowest cell of a group is the same however the unions go: `components_ref` the face a thread.)
 fn components(g: &Grid, inside: impl Fn(usize) -> bool + Sync) -> Vec<u32> {
+    let (n, m) = (g.n(), g.m);
+    let mut up: Vec<u32> = (0..n as u32).collect();
+    let rows = (m / 4).max(16).min(m);
+    let mut bands: Vec<(u32, usize, &mut [u32])> = Vec::new();
+    for (f, face) in up.chunks_mut(m * m).enumerate() {
+        for (b, band) in face.chunks_mut(rows * m).enumerate() {
+            bands.push(((f * m * m + b * rows * m) as u32, b * rows, band));
+        }
+    }
+    bands.into_par_iter().for_each(|(base, _, up)| {
+        for j in 0..up.len() / m {
+            for i in 0..m {
+                let k = j * m + i;
+                if !inside(base as usize + k) {
+                    up[k] = NONE;
+                    continue;
+                }
+                // the neighbours before it: to the left, and the three in the row under (in the band)
+                let lower = [(i > 0).then(|| k - 1), (j > 0 && i > 0).then(|| k - m - 1), (j > 0).then(|| k - m), (j > 0 && i + 1 < m).then(|| k - m + 1)];
+                for o in lower.into_iter().flatten() {
+                    if up[o] != NONE {
+                        let (a, b) = (find_in(up, base, base + k as u32), find_in(up, base, base + o as u32));
+                        up[(a.max(b) - base) as usize] = a.min(b);
+                    }
+                }
+            }
+        }
+    });
+    let union = |up: &mut [u32], c: u32, o: u32| {
+        if up[c as usize] != NONE && up[o as usize] != NONE {
+            let (a, b) = (find_in(up, 0, c), find_in(up, 0, o));
+            up[a.max(b) as usize] = a.min(b);
+        }
+    };
+    // where the bands meet: a band's first row and the three under each of its cells
+    for f in 0..6 {
+        for j in (rows..m).step_by(rows) {
+            for i in 0..m {
+                let c = g.idx(f, i, j);
+                for ii in i.saturating_sub(1)..(i + 2).min(m) {
+                    union(&mut up, c, g.idx(f, ii, j - 1));
+                }
+            }
+        }
+    }
+    for f in 0..6 {
+        for t in 0..m {
+            for (i, j) in [(t, 0), (t, m - 1), (0, t), (m - 1, t)] {
+                let c = g.idx(f, i, j);
+                for o in g.around(c) {
+                    if o as usize / (m * m) != f {
+                        union(&mut up, c, o);
+                    }
+                }
+            }
+        }
+    }
+    // each cell to its root, on the pool (every link points lower, to the root at the end of the chain)
+    (0..n)
+        .into_par_iter()
+        .map(|c| {
+            let mut r = up[c];
+            while r != NONE && up[r as usize] != r {
+                r = up[r as usize];
+            }
+            r
+        })
+        .collect()
+}
+
+/// The root of `c` in `up`, whose first entry is cell `base` (halving the path).
+fn find_in(up: &mut [u32], base: u32, mut c: u32) -> u32 {
+    while up[(c - base) as usize] != c {
+        up[(c - base) as usize] = up[(up[(c - base) as usize] - base) as usize];
+        c = up[(c - base) as usize];
+    }
+    c
+}
+
+/// `components` a face a thread, then the seams: its reference.
+#[cfg(test)]
+fn components_ref(g: &Grid, inside: impl Fn(usize) -> bool + Sync) -> Vec<u32> {
     let (n, m) = (g.n(), g.m);
     let mut up: Vec<u32> = (0..n as u32).collect();
     /// The root of `c` in `up`, whose first entry is cell `base`.
@@ -732,6 +861,23 @@ impl Buckets {
     }
 }
 
+/// Empty buckets kept between the big floods of one erosion (2^20 of them, 24 MB, were made and freed every
+/// step), at most one a flood running at once; freed when the erosion drops it.
+#[derive(Default)]
+pub struct Kept(std::sync::Mutex<Vec<Buckets>>);
+impl Kept {
+    /// Runs `f` on empty buckets. A flood pops its queue empty; an unwinding one leaves none behind.
+    fn with<R>(&self, f: impl FnOnce(&mut Buckets) -> R) -> R {
+        let mut b = self.0.lock().unwrap().pop().unwrap_or_else(Buckets::new);
+        b.cur = 0;
+        b.heap.clear();
+        debug_assert!(b.b.iter().all(|v| v.is_empty()));
+        let out = f(&mut b);
+        self.0.lock().unwrap().push(b);
+        out
+    }
+}
+
 pub trait Queue {
     fn push(&mut self, x: u64);
     fn pop(&mut self) -> Option<u64>;
@@ -742,6 +888,14 @@ impl Queue for Radix {
     }
     fn pop(&mut self) -> Option<u64> {
         Radix::pop(self)
+    }
+}
+impl Queue for &mut Buckets {
+    fn push(&mut self, x: u64) {
+        Buckets::push(self, x)
+    }
+    fn pop(&mut self) -> Option<u64> {
+        Buckets::pop(self)
     }
 }
 impl Queue for Buckets {
@@ -869,17 +1023,10 @@ impl<T: Copy> Shared<T> {
 fn masses(g: &Grid, ocean: &[bool], coast: &[u32]) -> Vec<Vec<u32>> {
     let first = components(g, |c| !ocean[c]);
     // a mass is named by its first cell: numbered in that order
-    let mut index = vec![NONE; g.n()];
-    let mut k = 0u32;
-    for (c, &f) in first.iter().enumerate() {
-        if f == c as u32 {
-            index[c] = k;
-            k += 1;
-        }
-    }
-    let mut seeds = vec![Vec::new(); k as usize];
+    let roots: Vec<u32> = (0..g.n() as u32).into_par_iter().filter(|&c| first[c as usize] == c).collect();
+    let mut seeds = vec![Vec::new(); roots.len()];
     for &c in coast {
-        seeds[index[first[c as usize] as usize] as usize].push(c);
+        seeds[roots.binary_search(&first[c as usize]).expect("a coast cell's mass")].push(c);
     }
     seeds
 }
@@ -915,17 +1062,22 @@ fn masses_ref(g: &Grid, ocean: &[bool], coast: &[u32]) -> Vec<Vec<u32>> {
 }
 
 pub fn drain(g: &Grid, h: &[f32], sea: f32) -> Drainage {
+    drain_in(g, h, sea, &Kept::default())
+}
+
+/// `drain`, its big floods' buckets taken from `kept` (an erosion keeps them over its steps).
+fn drain_in(g: &Grid, h: &[f32], sea: f32, kept: &Kept) -> Drainage {
     // (a height that is not a number goes the slow way too)
-    drain_by(g, h, sea, h.par_iter().any(|v| !(v.abs() < 1024.0)))
+    drain_by(g, h, sea, h.par_iter().any(|v| !(v.abs() < 1024.0)), kept)
 }
 
 /// `drain`, by the slow flood if `slow` (its reference).
-fn drain_by(g: &Grid, h: &[f32], sea: f32, slow: bool) -> Drainage {
+fn drain_by(g: &Grid, h: &[f32], sea: f32, slow: bool, kept: &Kept) -> Drainage {
     let n = g.n();
     let ocean = oceans(g, h, sea);
-    let mut w: Vec<f32> = h.iter().zip(&ocean).map(|(&v, &o)| if o { sea } else { v }).collect();
-    let mut lvl = w.clone();
-    let mut done = ocean.clone();
+    let mut w: Vec<f32> = h.par_iter().zip(&ocean).map(|(&v, &o)| if o { sea } else { v }).collect();
+    let mut lvl = w.par_iter().copied().collect::<Vec<f32>>();
+    let mut done = ocean.par_iter().copied().collect::<Vec<bool>>();
     let coast: Vec<u32> = (0..n as u32).into_par_iter().filter(|&c| !ocean[c as usize] && g.around(c).any(|o| ocean[o as usize])).collect();
     let seeds = masses(g, &ocean, &coast);
     let (ws, ls, ds) = (Shared(w.as_mut_ptr()), Shared(lvl.as_mut_ptr()), Shared(done.as_mut_ptr()));
@@ -936,7 +1088,7 @@ fn drain_by(g: &Grid, h: &[f32], sea: f32, slow: bool) -> Drainage {
             // a long coast means a big mass: buckets beat the radix heap there, a small one needs no 2^20 buckets
             unsafe {
                 match (slow, coast.len() > 20_000) {
-                    (false, true) => flood(Buckets::new(), coast, g, h, ws, ls, ds),
+                    (false, true) => kept.with(|b| flood(b, coast, g, h, ws, ls, ds)),
                     (false, false) => flood(Radix::new(), coast, g, h, ws, ls, ds),
                     (true, true) => flood_ref(Buckets::new(), coast, g, h, ws, ls, ds),
                     (true, false) => flood_ref(Radix::new(), coast, g, h, ws, ls, ds),
@@ -1025,11 +1177,12 @@ fn drain_by(g: &Grid, h: &[f32], sea: f32, slow: bool) -> Drainage {
 pub fn erode(g: &Grid, h: &mut [f32], u: &[f32], p: &Params, iters: usize, dt: f32, skip: &[bool]) -> f32 {
     let mut last = 0.0;
     let n = g.n();
+    let kept = Kept::default();
     for k in 0..iters {
         super::within(k as f32 / iters as f32);
         let sea = quantile_without(h, p.ocean_share, skip);
-        let d = drain(g, h, sea);
-        let before = h.to_vec();
+        let d = drain_in(g, h, sea, &kept);
+        let before: Vec<f32> = h.par_iter().copied().collect();
         let hs = Shared(h.as_mut_ptr());
         (0..d.start.len() - 1).into_par_iter().for_each(|k| {
             for &c in &d.cells[d.start[k]..d.start[k + 1]] {
@@ -1050,7 +1203,7 @@ pub fn erode(g: &Grid, h: &mut [f32], u: &[f32], p: &Params, iters: usize, dt: f
         // the sea floor rises with the arcs and sinks into the trenches, within bounds
         h.par_iter_mut().enumerate().filter(|(c, _)| d.ocean[*c]).for_each(|(c, hc)| *hc = (*hc + dt * u[c] * 0.5).max(-120.0));
         // hillslope diffusion on land; the sea's neighbours count at the waterline, so coasts stay
-        let snap = h.to_vec();
+        let snap: Vec<f32> = h.par_iter().copied().collect();
         h.par_iter_mut().enumerate().for_each(|(c, hv)| {
             if d.ocean[c] {
                 return;
@@ -1202,15 +1355,16 @@ pub fn erosion(c: Crust, planet_n: u32, seed: u64, p: &Params) -> Bake {
     let u = upsample(&gc, &gf, &tc.uplift);
     let detail = noise(seed as i32 ^ 0x3c3c, 3);
     h.par_iter_mut().enumerate().for_each(|(c, v)| *v += 0.4 * at(&detail, gf.d(c as u32), r / 12.0));
-    let to_fine = |v: &Vec<u8>| -> Vec<u8> {
-        (0..gf.n() as u32).map(|c| v[gc.locate(gf.d(c)) as usize]).collect()
-    };
+    // each fine cell's coarse cell, found once on the pool (five serial passes of it were most of the refine)
+    let loc: Vec<u32> = (0..gf.n() as u32).into_par_iter().map(|c| gc.locate(gf.d(c))).collect();
+    let to_fine = |v: &Vec<u8>| -> Vec<u8> { loc.par_iter().map(|&k| v[k as usize]).collect() };
     let (plate, boundary) = (to_fine(&tc.plate), to_fine(&tc.boundary));
     let rock = to_fine(&super::rock::provinces(&gc, &tc, seed, p));
-    let continental: Vec<bool> = (0..gf.n() as u32).map(|c| tc.continental[gc.locate(gf.d(c)) as usize]).collect();
+    let continental: Vec<bool> = loc.par_iter().map(|&k| tc.continental[k as usize]).collect();
     lap("refine", &mut times);
     // the island chains' cells on the fine grid (none without them), for the sea's level
-    let isle: Vec<bool> = if tc.isle.is_empty() { Vec::new() } else { (0..gf.n() as u32).map(|c| tc.isle[gc.locate(gf.d(c)) as usize]).collect() };
+    let isle: Vec<bool> = if tc.isle.is_empty() { Vec::new() } else { loc.par_iter().map(|&k| tc.isle[k as usize]).collect() };
+    drop(loc);
     let conv_f = erode(&gf, &mut h, &u, p, p.fine_iters, p.fine_dt, &isle);
     lap("erosion, fine", &mut times);
     if std::env::var("SEAMS").is_ok() {
@@ -1221,9 +1375,10 @@ pub fn erosion(c: Crust, planet_n: u32, seed: u64, p: &Params) -> Bake {
     // the sea level that puts `ocean_share` of the surface under the ocean (basins inland are not ocean)
     // (the cells the island chains raise counted as the sea they were, as the erosion's sea)
     let raised = |c: usize| !isle.is_empty() && isle[c];
+    let all = (0..gf.n()).map(|c| gf.area(c as u32) as f64).sum::<f64>();
     let share = |sea: f32| {
         let o = oceans(&gf, &h, sea);
-        (0..gf.n()).filter(|&c| o[c] || raised(c)).map(|c| gf.area(c as u32) as f64).sum::<f64>() / (0..gf.n()).map(|c| gf.area(c as u32) as f64).sum::<f64>()
+        (0..gf.n()).filter(|&c| o[c] || raised(c)).map(|c| gf.area(c as u32) as f64).sum::<f64>() / all
     };
     let (mut lo, mut hi) = (quantile_without(&h, p.ocean_share * 0.9, &isle), quantile_without(&h, (p.ocean_share * 1.2).min(0.95), &isle));
     for _ in 0..10 {
@@ -1330,8 +1485,10 @@ fn rise(gc: &Grid, gf: &Grid, hm: &[f32], ocean: &[bool], order: &[u32], recv: &
     // the land's height and the land itself (1 on land, 0 on the sea), blurred together
     // (gathered from the fine cells: the coarse erosion's heights do not stand on the fine sea's level)
     let mut sum = vec![[0f32; 3]; gc.n()];
+    // (the coarse cells found on the pool, the sums in the cells' order)
+    let loc: Vec<u32> = (0..gf.n() as u32).into_par_iter().map(|c| gc.locate(gf.d(c))).collect();
     for c in 0..gf.n() {
-        let k = gc.locate(gf.d(c as u32)) as usize;
+        let k = loc[c] as usize;
         let land = !ocean[c] && hm[c] > 0.0;
         sum[k][0] += if land { hm[c] } else { 0.0 };
         sum[k][1] += land as u8 as f32;
@@ -1384,7 +1541,8 @@ fn rise(gc: &Grid, gf: &Grid, hm: &[f32], ocean: &[bool], order: &[u32], recv: &
         }
     }
     // how much the broadest highland is raised: so the highest land stands at `top` (the raised top grows with it)
-    let high = |k: f32| (0..gf.n()).filter(|&c| !ocean[c]).map(|c| hm[c] + k * shape[c]).fold(f32::MIN, f32::max);
+    // (a largest is the same in any order but for a zero's sign, which the comparison below does not see)
+    let high = |k: f32| (0..gf.n()).into_par_iter().filter(|&c| !ocean[c]).map(|c| hm[c] + k * shape[c]).reduce(|| f32::MIN, f32::max);
     let (mut lo, mut hi) = (0f32, 4.0 * top);
     for _ in 0..30 {
         let mid = 0.5 * (lo + hi);
@@ -1471,7 +1629,10 @@ mod tests {
         for (k, h) in fields.iter().enumerate() {
             let sea = quantile(h, p.ocean_share);
             assert_eq!(oceans(g, h, sea), oceans_ref(g, h, sea), "field {k}: the seas");
-            let (a, b) = (drain(g, h, sea), drain_by(g, h, sea, true));
+            for inside in [&|c: usize| h[c] < sea, &|c: usize| h[c] >= sea + 5.0 * (c % 3) as f32] as [&(dyn Fn(usize) -> bool + Sync); 2] {
+                assert_eq!(components(g, inside), components_ref(g, inside), "field {k}: the groups");
+            }
+            let (a, b) = (drain(g, h, sea), drain_by(g, h, sea, true, &Kept::default()));
             let coast: Vec<u32> = (0..g.n() as u32).filter(|&c| !a.ocean[c as usize] && g.around(c).any(|o| a.ocean[o as usize])).collect();
             assert_eq!(masses(g, &a.ocean, &coast), masses_ref(g, &a.ocean, &coast), "field {k}: the masses");
             let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
@@ -1483,6 +1644,31 @@ mod tests {
             assert_eq!(a.cells, b.cells, "field {k}: cells");
             assert_eq!(a.start, b.start, "field {k}: start");
             assert_eq!(bits(&a.area), bits(&b.area), "field {k}: area");
+        }
+    }
+
+    /// The fast drainage on grids whose last band of rows is short (102 = 4 x 25 + 2, 37 = 2 x 16 + 5), with seas
+    /// over every cell, under every cell and between.
+    #[test]
+    fn the_fast_drainage_holds_on_short_bands_and_all_or_no_sea() {
+        for m in [102, 37] {
+            let g = Grid::new(m, 3000.0);
+            let h: Vec<f32> = (0..g.n()).map(|c| {
+                let d = g.d(c as u32);
+                (100.0 * (5.0 * d.x).sin() * (4.0 * d.y).cos() + 50.0 * (7.0 * d.z).sin()) as f32
+            }).collect();
+            for sea in [-1000.0, 0.0, 20.0, 1000.0] {
+                assert_eq!(oceans(&g, &h, sea), oceans_ref(&g, &h, sea), "m {m} sea {sea}: the seas");
+                for inside in [&|c: usize| h[c] < sea, &|c: usize| h[c] >= sea] as [&(dyn Fn(usize) -> bool + Sync); 2] {
+                    assert_eq!(components(&g, inside), components_ref(&g, inside), "m {m} sea {sea}: the groups");
+                }
+                let (a, b) = (drain(&g, &h, sea), drain_by(&g, &h, sea, true, &Kept::default()));
+                let coast: Vec<u32> = (0..g.n() as u32).filter(|&c| !a.ocean[c as usize] && g.around(c).any(|o| a.ocean[o as usize])).collect();
+                assert_eq!(masses(&g, &a.ocean, &coast), masses_ref(&g, &a.ocean, &coast), "m {m} sea {sea}: the masses");
+                let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+                assert_eq!((bits(&a.w), bits(&a.lvl), bits(&a.area)), (bits(&b.w), bits(&b.lvl), bits(&b.area)), "m {m} sea {sea}: w, lvl, area");
+                assert_eq!((&a.order, &a.recv, &a.cells, &a.start), (&b.order, &b.recv, &b.cells, &b.start), "m {m} sea {sea}: the order");
+            }
         }
     }
 
@@ -1715,6 +1901,21 @@ mod tests {
         }
         assert_eq!((b.pop(), r.pop()), (None, None));
         assert!(popped > 200_000);
+    }
+
+    #[test]
+    fn the_bucketed_quantile_is_the_sorted_one() {
+        // heights round a sea level with ties, both zeros and the island chains' minus infinity
+        let mut rng = Rng::new(7);
+        let mut h: Vec<f32> = (0..300_000).map(|_| ((rng.f() - 0.55) * 400.0) as f32).collect();
+        h.iter_mut().step_by(97).for_each(|v| *v = 0.0);
+        h.iter_mut().step_by(89).for_each(|v| *v = -0.0);
+        h.iter_mut().step_by(83).for_each(|v| *v = f32::NEG_INFINITY);
+        h.iter_mut().step_by(5).for_each(|v| *v = (*v * 4.0).round() / 4.0);
+        for share in [0.0, 0.1, 0.3, 0.495, 0.55, 0.66, 0.9, 1.0] {
+            let k = ((h.len() as f32 * share) as usize).min(h.len() - 1);
+            assert_eq!(quantile(&h, share).to_bits(), quantile_ref(&h, k).to_bits(), "share {share}");
+        }
     }
 
     #[test]
