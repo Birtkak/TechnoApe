@@ -112,6 +112,20 @@ under it, the walk at detail 8 in flight (4.1 ms a frame).
 Work too big for a pass of small fixes, noted so a later session knows where the time is and what was already
 tried. Newest first; strike a line out when it is done.
 
+- **The bake by stage after the 2026-12-02 batch** (`play` build, seed 1337, `report=1`, before and after run
+  interleaved on a shared PC, the 4 km pair repeated within 0.1 s; every map's file the same bytes). 4 km Terra
+  36.4 -> 30.5 s: climate 17.1 -> 12.6 (the forces' air step fused into six sweeps over the columns with scratch
+  kept across steps, the year's means and the next step's sun counted in the last sweep), fine erosion 8.1 -> 7.1,
+  coarse 3.15 -> 2.95 (components in bands of rows, oceans counted by runs, the quantile by a 16-bit histogram,
+  buckets reused), refine 0.46 -> 0.12, sea and coast 0.47 -> 0.28, gentle rise 1.19 -> 1.06, ground water 3.95
+  (unchanged). 8 km Terra 93.0 -> 82.4 s (one run each): climate 45.6 -> 38.5, fine erosion 22.5 -> 20.3, coarse
+  8.5 -> 7.5, refine 1.14 -> 0.31, rise 6.5 -> 5.9. Unexplained: water on land, soil and biomes got slower together
+  (4 km 0.83 -> 1.19 s, 8 km 2.23 -> 3.52), already in the first step of the batch. Tried and dropped: basins by
+  pointer jumping or a sort (no gain), a parallel flood (bits change), a pipelined Gauss-Seidel for ground water
+  (seam links), atomic counts (contention). Left: the flood is serial per land mass (Barnes' tiled flood would need
+  a map version), the rise's 9,000 blur steps on the coarse 8 km grid pay rayon's fork each step, ground water wants
+  a better first guess (changes bits).
+
 - **The gate's time (2026-11-25, second round).** The full gate took 42 minutes, 35 of them the tests; the engine's
   test binary alone 2,070 s and the server's 1,180 s, because many tests bake planets cold and every bake's climate
   ran its ~13,000 steps on the whole pool even on the 256 and 1536 planets (384 and 864 air columns): with every
