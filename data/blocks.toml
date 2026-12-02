@@ -45,6 +45,9 @@
 # `burns` (0..600 s) and `catches` (0..1), together: it burns (fire that spreads, ADR 0286): a cell alight burns that
 # long, and a burning neighbour sets it alight by that chance a second, more upwards and downwind; `ash`: the block a
 # burnt-out cell leaves (air when none). `radiates`: the C its flame shows the felt temperature's rays (the fire).
+# `melts`: [fluid, share]: heated through (the dev heat gun), the block becomes `share` of a block of that fluid
+# (data/fluids.toml); without it a block that a fluid's `freeze` names (or its rubble) melts back into that fluid, a
+# block of it, and any other into lava, a block (rock and ore). The heat that takes is the fluid's (ADR draft-molten-metals).
 
 [[block]]
 id = 0
@@ -153,6 +156,8 @@ tool = "shovel"
 loose = true
 sound = "dust"
 colour = [0.93, 0.95, 0.97]
+# fresh snow at 125 kg/m3 (fresh snow is 50-300; the snow store's `snow::DENSITY`, its block U / 8 units)
+melts = ["water", 0.125]
 
 [[block]]
 id = 10
@@ -1754,6 +1759,38 @@ sound = "dirt"
 colour = [0.78, 0.70, 0.52]
 colour2 = [0.55, 0.40, 0.24]
 pattern = "planks"
+
+# Cast metal (molten metals, ADR draft-molten-metals): what a molten metal of data/fluids.toml freezes back into, a
+# block of its U units. Native copper (id 4) and iron-nickel (204) are their own metals' blocks.
+[[block]]
+id = 252
+name = "tin"
+hardness = 6.0
+tool = "pick"
+grade = 1
+sound = "metal"
+colour = [0.74, 0.74, 0.76]
+metal = 0.6
+
+[[block]]
+id = 253
+name = "bronze"
+hardness = 15.0
+tool = "pick"
+grade = 2
+sound = "metal"
+colour = [0.72, 0.52, 0.28]
+metal = 0.6
+
+[[block]]
+id = 254
+name = "iron"
+hardness = 20.0
+tool = "pick"
+grade = 3
+sound = "metal"
+colour = [0.48, 0.47, 0.46]
+metal = 0.6
 # Simple farming (ADR 0285; crates/engine/src/farm.rs). Ids from 300 so the blocks appended before them keep theirs.
 # Farmland: dirt or grass with its top open, turned by a hoe's place button; dug, it gives dirt back.
 [[block]]

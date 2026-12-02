@@ -1465,6 +1465,27 @@ Open: depth-tested boxes instead of seen through the ground, if wanted.
 - Open: the dust's absorbed heat warming the upper air (a real impact winter's stratosphere), settling by size, the
   dimming at the slant of a low sun, dust on other bodies' grids (Luna has none).
 
+### Molten metals: a fluid for every metal [0363, 2026-12-02]
+Every metal with a block or an ingot has a molten fluid row in `data/fluids.toml`, appended after oil: molten copper,
+tin, bronze, iron and iron-nickel (the developer, 2026-12-02: "Add molten metals"). Gold and lead have only nuggets
+and pebbles, so none yet. They are ordinary fluid rows on the one liquid model (0186, 0193): they flow by their
+viscosity (times water's: copper 4, tin 2, bronze 4, iron and iron-nickel 6), sink through lighter fluids by their
+density, and cool and freeze by `Liquids::cool` on the world's heat. Each one freezes into its metal's block, at a
+block for U units, so a melted block is U units and freezes back into one block (native copper and iron-nickel's own
+blocks; new cast blocks `tin` 252, `bronze` 253, `iron` 254). What froze short of a block waits in `crust` as lava's
+does. Real numbers: the liquid's density at its melting point (copper 8020, tin 6990, bronze 7800, iron 6980,
+iron-nickel 7050 kg/m3), the melting point (1085, 232, 800 for the crucible's 25 % tin bronze, 1538, 1500 C), poured
+about 100 K over it, the solid's mean heat capacity to its melting point, its heat of fusion, the liquid's
+conductivity and a clean melt's emissivity (CRC Handbook; Assael et al. 2006, 2010; NIST-JANAF; the Cu-Sn diagram).
+They glow by `light` as lava does (the glow of a body at its pour heat; tin at 300 C none): one light a row, not
+following the temperature as it cools. Water meeting one boils off and its skin freezes into the metal (`reacts`, as
+lava's, by the rows' real heats). Any fluid poured at 200 C or more burns a player or animal in it as lava does
+(`World::lava_at`, `world::BURNS_C`).
+Alternatives rejected: a metal melting into lava (the developer: a metal is kept); a metal block's U units of liquid at
+the liquid's density is not the solid's mass (a liquid metal is 5-12 % less dense): units count the metal, not kg.
+Open: an ore's metal share melting out of it (ore rows give 1 to 3 ingots, under a unit: it melts into lava now);
+the crucible and bloomery pouring molten metal into the world; a glow that follows the melt's temperature.
+
 ## No longer holds
 
 - 0187, "Weather-driven heat runs at the calendar's pace" (2026-11-23), both its paces: heat exchanged with the air

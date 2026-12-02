@@ -383,6 +383,8 @@ struct Client {
     sent_seat: Option<(DVec3, DVec3)>,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
     beam: Option<devtools::Beam>,
+    /// The other players' beams it was last told (`ToClient::Beams`) and the tick it was. Not saved.
+    beams_sent: (Vec<engine::net::Beam>, u64),
 }
 
 impl Client {

@@ -276,9 +276,26 @@ pub enum ToClient {
     /// (`World::add_fragment`), so it is the next body.
     Fragment(crate::bodies::Fragment),
     /// Every free body's state at the server's time (ADR 0358), to everyone once a second and on join: the client sets
-    /// them and steps them on to its own clock (`World::free_to`). Last of the variants.
+    /// them and steps them on to its own clock (`World::free_to`).
     Free(Vec<(u16, crate::bodies::Free)>),
+    /// The other players' dev tool beams firing near this player (ADR 0361), each drawn as its own: sent when one
+    /// starts, changes or stops, and once a second while any fire; empty once the last stops. Last of the variants.
+    Beams(Vec<Beam>),
 }
+
+/// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
+/// coordinates), along which unit direction, which tool (0 the laser, 1 the heat gun) and at what power (`DEV_POWER`).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct Beam {
+    pub id: u32,
+    pub from: [f64; 3],
+    pub dir: [f32; 3],
+    pub tool: u8,
+    pub power: f32,
+}
+
+/// Beams a `ToClient::Beams` holds at most.
+pub const BEAMS_MAX: usize = 64;
 
 /// The step a furnace's heat is told to everyone in (`ToClient::Heats`), C.
 pub const HEAT_STEP: f32 = 25.0;
@@ -488,6 +505,14 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
             let b = Block { body: c.body(), face: c.face(), pos: glam::IVec3::new(c.i(), c.j(), s.map_or(0, |s| s.z)) };
             ok(&b) && s.is_none_or(|s| crate::blocks::BLOCKS.get(s.block).is_some())
         }),
+        // (a few, each from a finite place along a unit direction, a tool there is, a power within its bounds)
+        ToClient::Beams(v) => {
+            v.len() <= BEAMS_MAX
+                && v.iter().all(|b| {
+                    let d = glam::Vec3::from_array(b.dir);
+                    b.from.iter().all(|x| x.is_finite()) && d.is_finite() && (d.length() - 1.0).abs() < 1e-3 && b.tool < 2 && (DEV_POWER.0..=DEV_POWER.1).contains(&b.power)
+                })
+        }
         ToClient::Events(v) => v.iter().all(|e| e.cell().iter().chain(if let crate::events::Event::Fall { from, .. } = e { Some(from) } else { None }).all(ok)),
         _ => true,
     }

@@ -169,6 +169,31 @@ pub static FLUIDS: crate::live::Live<Fluids> = crate::live::Live::new(|| Fluids:
 /// Water's kind.
 pub const WATER: u8 = 0;
 
+/// What block `m` melts into when heated through (the dev heat gun; ADR draft-molten-metals): a fluid's kind, the
+/// share of a block of it, and the heat that takes from the place's rest, J. By the data: the block's `melts` row
+/// (snow's water); else the fluid whose `freeze` makes it (or its rubble's block), a block of it (ice into water,
+/// copper into molten copper, basalt into lava); else lava, a block (rock and ore). The heat is the fluid's: warmed
+/// from `liquid::AMBIENT` to its pour heat, then its latent heat, its density's worth for each cubic metre (for lava
+/// `impact::melt`'s rock); a fluid poured no hotter than the rest (water) takes its latent heat only.
+/// shortcut: an ore melts into lava only; its metal (1 to 3 ingots, ore.rs: well under a unit of molten metal) is
+/// not given, until ore rows carry their metal's share.
+pub fn melt_of(m: u16) -> (u8, f64, f64) {
+    let rows = FLUIDS.now();
+    let def = crate::blocks::BLOCKS.get(m);
+    let named = |id: u16| crate::blocks::BLOCKS.get(id).map(|d| d.name.clone());
+    let froze = |name: Option<String>| rows.rows.iter().position(|r| r.freeze.as_ref().is_some_and(|f| Some(&f.into) == name.as_ref()));
+    let (kind, share) = match def.and_then(|d| d.melts.clone()) {
+        Some((f, share)) => (rows.kind(&f).expect("a block's melts names a fluid"), share as f64),
+        None => {
+            let k = froze(named(m)).or_else(|| froze(def.and_then(|d| d.rubble_of).and_then(named)));
+            (k.map_or_else(|| rows.kind("lava").expect("data/fluids.toml's lava"), |k| k as u8), 1.0)
+        }
+    };
+    let r = rows.get(kind);
+    let per_m3 = r.heat.as_ref().map_or(0.0, |h| r.density as f64 * (h.capacity as f64 * (h.pour as f64 - crate::liquid::AMBIENT as f64).max(0.0) + h.latent as f64));
+    (kind, share, share * per_m3)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -208,6 +233,42 @@ mod tests {
         let heat = "viscosity = 8\nheat = { pour = 200.0, capacity = 1.0, latent = 1.0, conduct = 1.0, emissivity = 0.5";
         let e = Fluids::parse(&row(&format!("{heat}, pace = 0.0 }}"))).unwrap_err();
         assert!(e.contains("'tar'") && e.contains("pace"), "{e}");
+    }
+
+    /// Molten metals (ADR draft-molten-metals): every metal with an ingot or a block of its own has a molten fluid that
+    /// freezes into a block which melts back into it, a block for a block; snow melts to the snow store's water; rock
+    /// and ore into lava at `impact::melt`'s heat; the heats are a real metal's, per cubic metre.
+    #[test]
+    fn every_metal_melts_into_its_own_liquid_and_freezes_back_into_its_block() {
+        use crate::blocks::BLOCKS;
+        let rows = FLUIDS.now();
+        let items = crate::items::ITEMS.now();
+        let ingots: Vec<String> = items.all().filter_map(|i| items.get(i)?.name.strip_suffix(" ingot").map(str::to_owned)).collect();
+        assert!(ingots.len() >= 4, "{ingots:?}");
+        for metal in ingots.iter().map(String::as_str).chain(["copper", "iron-nickel"]) {
+            let kind = rows.kind(&format!("molten {metal}")).unwrap_or_else(|| panic!("no molten {metal}"));
+            let r = rows.get(kind);
+            let block = BLOCKS.id(&r.freeze.as_ref().expect("it freezes").into);
+            assert!(BLOCKS.solid(block), "{metal}");
+            let (back, share, j) = melt_of(block);
+            assert_eq!((back, share), (kind, 1.0), "{metal}'s block melts back into its own liquid, a block");
+            assert!(r.heat.is_some() && j > 5.0e8 && j < 2.0e10, "{metal}: {j} J/m3");
+        }
+        let gj = |name: &str| melt_of(BLOCKS.id(name)).2 / 1e9;
+        // copper: 8020 kg/m3 x (425 J/(kg K) x 1170 K + 209 kJ/kg), some 5.7 GJ; iron about twice that; tin a sixth
+        assert!((gj("copper") - 5.66).abs() < 0.05, "{}", gj("copper"));
+        assert!(gj("iron") > 1.8 * gj("copper") && gj("tin") < 0.2 * gj("copper"));
+        let lava = rows.kind("lava").unwrap();
+        for rock in ["stone", "granite", "malachite", "basalt"] {
+            let (k, share, j) = melt_of(BLOCKS.id(rock));
+            assert_eq!((k, share), (lava, 1.0), "{rock}");
+            assert!((crate::impact::melt(j) - 1.0).abs() < 1e-9, "{rock} melts at the crater's rock heat");
+        }
+        let (k, share, _) = melt_of(BLOCKS.id("snow"));
+        assert_eq!((k, share), (WATER, crate::snow::BLOCK as f64 / crate::liquid::U as f64), "snow's water is the snow store's");
+        let (k, share, j) = melt_of(BLOCKS.id("ice"));
+        assert_eq!((k, share), (WATER, 1.0), "a block of ice holds the U units its freeze took");
+        assert!((j - 334.0e6).abs() < 1.0, "ice takes its latent heat: {j}");
     }
 
     /// The heat loss's pace against the calendar's: 1 where a row gives none (water), lava's the developer's 0.5.
