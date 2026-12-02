@@ -191,4 +191,48 @@ fn bodies_without_cells_keep_their_ground() {
     assert!(!b.in_removed(DVec3::Y * (b.radius - 3.0)));
     assert_eq!(b.height(DVec3::NEG_Y), before);
     assert!(b.piece_transform().is_none());
+    // and a scarred body asks no cell
+    assert!(!b.has_removed());
+}
+
+#[test]
+fn stacked_cells_lower_the_ground_to_the_lower_ones_face() {
+    let w = World::new(1536, 512, 7);
+    let b = &w.bodies[0];
+    let r = b.radius;
+    b.remove(Cell::cap(DVec3::Y, r, 100.0));
+    b.remove(Cell::new([Plane { n: -DVec3::Y, d: -(r - 200.0) }, Plane { n: DVec3::Y, d: r - 100.0 }], 0, 0.0));
+    assert!((b.height(DVec3::Y) - (r - 200.0)).abs() < 1e-9, "{} m over the radius", b.height(DVec3::Y) - r);
+}
+
+#[test]
+fn a_cell_deep_in_the_core_leaves_air_in_a_chunk_under_layer_0() {
+    let w = World::new(1536, 512, 7);
+    let b = &w.bodies[0];
+    // a narrow cell from the centre out to layer -30 only: it reaches the chunk under layer 0 at its foot alone
+    let (d, e) = (DVec3::new(1.0, 1.0, 0.0).normalize(), DVec3::Z);
+    let s = d.cross(e);
+    let reach = b.layer_r(-30.0);
+    b.remove(Cell::new([Plane { n: d, d: reach }, Plane { n: -d, d: 0.0 }, Plane { n: e, d: 20.0 }, Plane { n: -e, d: 20.0 }, Plane { n: s, d: 20.0 }, Plane { n: -s, d: 20.0 }], 0, 0.0));
+    let c = w.block_at(b.centre + d * b.layer_r(-31.5));
+    assert_eq!(c.pos.z, -32);
+    let key = Key { body: 0, face: c.face, level: 0, pos: IVec3::new(c.pos.x.div_euclid(CS), c.pos.y.div_euclid(CS), -1) };
+    let q = c.pos - (key.pos * CS - 1);
+    match generate(b, key, &[]) {
+        Gen::Cells(cells) => assert_eq!(cells[pidx(q.x as usize, q.y as usize, q.z as usize)], AIR),
+        Gen::Empty => {}
+        Gen::Solid => panic!("a chunk under layer 0 that the cell reaches is solid"),
+    }
+}
+
+#[test]
+fn a_removed_cell_takes_the_sea_in_it() {
+    let mut w = World::new(1536, 512, 7);
+    let b = w.bodies[0].clone();
+    let sea = b.layer_r(b.sea.expect("a sea"));
+    let d = lattice(4096).find(|&d| b.height(d) < sea - 10.0).expect("a sea column");
+    let p = b.centre + d * (sea - 2.0);
+    assert!(w.water_surface(p).is_some(), "the sea is there before");
+    w.remove_cell(0, Cell::cap(d, b.radius, 30.0));
+    assert!(w.water_surface(p).is_none(), "the sea stands in the cell");
 }

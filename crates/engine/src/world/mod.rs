@@ -482,6 +482,8 @@ pub struct Body {
     scars: std::sync::RwLock<Vec<(Scar, bool)>>,
     /// The cells that flew off it when it broke (`Body::remove`): air at every depth inside each.
     removed: std::sync::RwLock<Vec<Cell>>,
+    /// How many: the cells' fast path (a body with scars alone asks no cell).
+    removed_n: std::sync::atomic::AtomicUsize,
     /// A fragment's land: its parent's inside a cell, moved (`Body::with_cell`); None for every other body.
     piece: Option<Box<cells::Piece>>,
     /// A baked planet's map and the noise over it (ADR 0043); None: the noise land of ADR 0021.

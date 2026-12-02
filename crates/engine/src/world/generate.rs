@@ -30,9 +30,10 @@ pub fn generate_raw(body: &Body, key: Key, edits: &[(u32, u16)]) -> Gen {
     });
     let ored = key.level == 0 && body.tile_ores(key.face, key.pos.x, key.pos.y).iter().any(|&k| body.ore_z[k as usize].0 < (c0.z + P as i32) as f64 && body.ore_z[k as usize].1 > c0.z as f64);
     // a cell taken out of it reaching the chunk (step 4a of ADR 0340's 4b): its cells are asked one by one
-    let holed = body.scar_epoch() != 0 && {
+    // (`bounds` stops at layer 0: a chunk under it is holed by any cell reaching under layer 0)
+    let holed = body.has_removed() && {
         let b = body.bounds(key);
-        body.removed_near(b.c - body.centre, b.rad)
+        body.removed_near(b.c - body.centre, b.rad) || key.pos.z < 0 && body.removed_near(DVec3::ZERO, body.layer_r(0.0))
     };
     let plain = edits.is_empty() && !caved && !ored && !holed;
     if plain {

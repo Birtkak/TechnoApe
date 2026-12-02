@@ -171,8 +171,7 @@ impl Body {
     /// The ground (`material`) of level-0 column (i, j) of a face: from its cached tile, else computed.
     /// `height`: the column's surface radius when the caller has it (`col_height`'s, to the bit).
     pub fn col_ground(&self, face: u8, i: i32, j: i32, height: Option<f64>) -> [u16; 3] {
-        // (a cut moves the epoch)
-        if self.baked.is_none() && self.piece.is_none() && self.scar_epoch() == 0 {
+        if self.baked.is_none() && self.piece.is_none() && !self.has_removed() {
             return self.ground;
         }
         let (x, y) = (i.div_euclid(CS), j.div_euclid(CS));

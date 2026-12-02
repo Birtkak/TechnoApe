@@ -141,33 +141,38 @@ impl Body {
     /// heights, plant feet and water levels made before are dropped, as `add_scar`'s.
     pub fn remove(&self, cell: Cell) {
         self.removed.write().unwrap_or_else(|e| e.into_inner()).push(cell);
+        self.removed_n.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.reshaped();
+    }
+    /// Whether any cell was taken out of it.
+    pub fn has_removed(&self) -> bool {
+        self.removed_n.load(std::sync::atomic::Ordering::Relaxed) != 0
     }
     /// Whether point q (from its centre, its frame) lies in a cell taken out of it.
     pub fn in_removed(&self, q: DVec3) -> bool {
-        // (a removed cell moves the epoch: none yet, the fast path)
-        if self.scar_epoch() == 0 {
+        if !self.has_removed() {
             return false;
         }
         self.removed.read().unwrap_or_else(|e| e.into_inner()).iter().any(|c| c.inside(q))
     }
     /// Whether a removed cell may reach the ball of radius `rad` round q.
     pub(super) fn removed_near(&self, q: DVec3, rad: f64) -> bool {
-        self.scar_epoch() != 0 && self.removed.read().unwrap_or_else(|e| e.into_inner()).iter().any(|c| c.margin(q) <= rad + c.reach())
+        self.has_removed() && self.removed.read().unwrap_or_else(|e| e.into_inner()).iter().any(|c| c.margin(q) <= rad + c.reach())
     }
     /// Surface radius `h` along unit direction d with the removed cells out of it: a column whose top lies in one
     /// ends at its face.
     // shortcut: a warped face is found by halving between the cell's planes and the old top, so a column the warp
     // takes in and out more than once may keep a sliver over the face; upgrade if a rough face shows floating bits
     pub(super) fn cut(&self, h: f64, d: DVec3) -> f64 {
-        if self.scar_epoch() == 0 {
+        if !self.has_removed() {
             return h;
         }
         let cells = self.removed.read().unwrap_or_else(|e| e.into_inner());
-        let mut h = h;
-        // (a column through several cells: each one under the last one's face)
-        for _ in 0..cells.len() {
-            let Some(c) = cells.iter().find(|c| c.inside(d * h)) else { break };
+        let (mut h, mut last) = (h, usize::MAX);
+        // (a column through several cells: each one under the last one's face, which is in the last one still)
+        for _ in 0..=cells.len() {
+            let Some((k, c)) = cells.iter().enumerate().find(|&(k, c)| k != last && c.inside(d * h)) else { break };
+            last = k;
             let lo = c.span(DVec3::ZERO, d).0.max(0.0);
             let was = h;
             h = if c.noise_amp == 0.0 {
@@ -180,7 +185,7 @@ impl Body {
                 }
                 a
             };
-            if h == was {
+            if h == was && c.noise_amp != 0.0 {
                 break;
             }
         }
