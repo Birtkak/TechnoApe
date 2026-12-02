@@ -5,7 +5,7 @@ enable wgpu_ray_query;
 // grid coordinates (column i, column j, layer) onto the cube-sphere (ADR 0003).
 // Every vertex is computed from its global integer grid point, so neighbouring quads and chunks agree exactly.
 // The most bodies (gpu.rs MAX_BODIES, engine bodies::MAX; step 6b): a chunk's and a water quad's word carries a body
-// in 8 bits, a particle's a lane of 4 (`Globals::lanes`); the G-buffer's albedo alpha in 255ths (`gb_alpha`)
+// in 8 bits, a particle's a word of its own (shader_sky_fx.wgsl `FxP::body`); the G-buffer's albedo alpha in 255ths (`gb_alpha`)
 const MAX_BODIES: u32 = 256u;
 fn gb_alpha(body: u32) -> f32 { return f32(body) / 255.0; }
 fn gb_body(a: f32) -> u32 { return u32(round(a * 255.0)); }
@@ -35,8 +35,8 @@ struct Globals {
     sun_col: vec4f,
     moon_col: vec4f,
     sky: vec4f,
-    n_lamps: vec4u, // x: lamps in `lamps`, y: the frame number (the bounce rays' seed); z, w: the bodies that
-                    // can cover the sun's and the moon's discs, a bit each (`eclipse_masks` in main.rs)
+    n_lamps: vec4u, // x: lamps in `lamps`, y: the frame number (the bounce rays' seed); z: the far points in
+                    // `farp` (shader_sky_fx.wgsl, ADR 0359)
     // the camera's frame turned into the inertial one (the stars'), as columns; x.w the air around the
     // camera (0 in space .. 1), y.w the sun's height over the horizon (sine)
     stars: array<vec4f, 3>,
@@ -68,11 +68,12 @@ struct Globals {
     // gas2.z 1 plus the sun's share an eclipse leaves for the scattered air (ADR 0342, atmo.wgsl; 0 the flat), gas2.w the overcast's share of the flat sky under it
     gas: vec4f,
     gas2: vec4f,
-    // the wind seas (ADR 0255, gpu.rs `Globals::waves`), by body: x its gravity, y its cells a face edge, z the
-    // texture's side, w 1 once a cell came
+    // the wind seas (ADR 0255, gpu.rs `Globals::waves`), by slot: x its gravity, y its cells a face edge, z its first
+    // layer in `waves_t` (ADR 0359), w 1 once a cell came and it holds layers
     waves: array<vec4f, MAX_BODIES>,
-    // the particles' and models' lanes (gpu.rs `Globals::lanes`, shader_sky_fx.wgsl `fx_body`): lane l's body at [l / 4][l % 4]
-    lanes: array<vec4u, 4>,
+    // the bodies that can cover the sun's and the moon's discs (gpu.rs `eclipse_masks`, ADR 0359): a bit a slot,
+    // the sun's eight words in rows 0-1, the moon's in rows 2-3
+    eclipse: array<vec4u, 4>,
 };
 // base in columns and layers; info = face | level << 3 | body << 8; off: its first quad
 // opq: its opaque land quads; the cutout ones follow them, the BLAS's second geometry (ADR 0069)

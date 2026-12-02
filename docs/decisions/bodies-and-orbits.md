@@ -223,6 +223,68 @@ calls: gas planets after Mars; a gas planet "can be entered and has a solid core
   stream keeps Mars's coarse chunks though it is a point: the "Mars a body" row); 0164's curtains on any body but the
   home; a second gas body drawn; the giant casting a shadow on the sky (its eclipses of the sun for its moons).
 
+### A broken body's cells: the parent loses them, a fragment is the parent's grid inside one [0360, 2026-12-02]
+Step 4a of 0340's stage 4b, the terrain half of a break (the developer, 2026-12-02: the biggest piece stays Terra, on its
+grid; the others carry their piece of the planet; then convex cells in place of a hemisphere's remap). A break is a set
+of convex **cells** (`world::Cell`: unit-normal `Plane`s n.q <= d in the body's frame from its centre, a `noise_seed`
+and `noise_amp`); `Cell::cap(dir, radius, depth)` is the one-plane cell beyond a plane, `Cell::for_fraction(R, kept)`
+its depth for a kept share of the volume (the cap's pi h^2 (3R - h) / 3).
+- **One predicate** (`Cell::inside`) decides both sides, so their faces meet exactly. A face is roughened by one warp of
+  the point before the planes are asked (value noise on a 6 m lattice, `noise_amp` a way): every cell of one break shares
+  its seed, so they still divide space exactly, and a point farther than the warp's reach from every face skips it. The
+  warp stands in for "noise on the faces, faded where they meet": the fade was there so pieces still fit, which a shared
+  warp gives by itself.
+- **The parent** (`Body::remove(cell)`, kept and invalidating as `add_scar`): a column whose top lies in a removed cell
+  ends at its face (`height`, the far tiles too; under the old `AMP` clamp, down to the centre), every cell inside is air
+  at every depth (`generated_under`, `generate` asks a chunk a cell reaches cell by cell, plants, caves, ores and the deep
+  layers too), and the face (`on_cut`) is the body's deep rock at that depth (the mantle's where it has one) with no
+  plant, soil or water (the sea and a river or lake whose top lies in a cell are none).
+- **A fragment** (`Body::from_cell(parent, cell, t)`, or `with_cell` on a body already made) keeps an `Arc` of its parent
+  and reads it through `t`'s inverse: its block at p is the parent's before the break at T^-1 p inside the cell, air
+  outside (`piece_block`: height, ground, rock, caves, ores and plants of the land before the break); its height along a
+  ray from its centre is the outermost of that ground (`piece_height`), so its old surface tilts towards its rim (down is
+  its own centre; the developer accepted it). It has its **own grid** (n from the farthest of its ground over 4096
+  directions; layers down to an eighth of its radius), whose `generate` asks the predicate at every cell's middle: the
+  streamer, mesher and physics need nothing new, where drawing the parent's chunks under a model matrix needs the
+  renderer and the streamer. `radii(res)` is a body's height over a small cube map, for the far impostor.
+- **Cost** (test profile, `a_fragments_block_and_tile_cost`, the 1536 noise planet): a block asked alone about 4 us, the same as a plain body's (3.9 against 4.0); a
+  height tile 23 ms against a plain body's 4.1 (5.6 times; 0.2 s before the search stepped by the gap) (the ray's search asks the parent's height about six times a column).
+- Shortcuts: the fragment's blocks are the parent's resampled on its own grid (a one-block feature can show twice or not
+  at all); a fragment's deep chunks under the parent's lowest ground show their caves and ores only once dug; its ground
+  under an eighth of its radius is not stored; a ray's search can step over a ridge narrower than its step; a warped face
+  that a column crosses more than once may keep a sliver; a river bed by a face reads the water after the break; "uncut"
+  is the parent without any of its removed cells (a body broken twice gives a second fragment the first one's rock too).
+- Left for 4b: the strike making the cells and calling `remove` and `from_cell`; `Fragment`, saves and the wire
+  carrying a break as its cells and transforms (a few hundred bytes, nothing regenerated); a fragment's edits through
+  its parent's store (`World::block` on a fragment reading the parent's block at T^-1 p); collision against the cell
+  rather than a sphere.
+
+### The drawing limits past 256 bodies lifted [0359, 2026-12-02]
+The developer: "fix shortcuts". A shattered planet's fragments (0357) make worlds of dozens to hundreds of bodies;
+four limits of 0354 and 0356 on what such a world draws are gone.
+- **Particles, piles, debris, contact shadows and model pieces carry their body's whole GPU slot** (`fx::slot_word`),
+  not a 4-bit lane: `FxGpu` grows a word (`body`; 32 to 36 bytes, the WGSL `FxP`'s `p` an `array<f32, 3>` so the
+  stride is 36, not 48: the "many" pool of 16,448 is 592 KB, was 526 KB), `Piece::body` holds the slot, and the
+  shaders pass it on in `FxOut::body`. `NO_BODY` (u32::MAX) is a body without a slot, culled. The lanes
+  (`lanes_for`, `set_lanes`, `Globals::lanes`, `CULLED`) are gone; info's bits 8-11 are free.
+- **Wind seas by layer block** (`water::Sea::place`, `gpu::keep_nearest`): the client keeps every body's sea; the
+  nearest bodies with a sea hold a block of six layers in `waves_tex`, each keeping it while it stays among them, and
+  a body's sea is uploaded into its block when it takes one. `Globals::waves[slot].z` is its first layer (the
+  texture's side, which it held, the shader reads with `textureDimensions`). The device asks the adapter's texture
+  layers: 64 blocks at most (`SEA_BLOCKS_MAX`, 57 MB of VRAM, was 14 MB for 16), 42 on a GPU with wgpu's 256. A sea
+  past them is calm: so far its waves would not show.
+- **Every slot can cast an eclipse**: a 256-bit mask a light (`eclipse_masks`, eight words each), in
+  `Globals::eclipse` where the lanes were (the uniform's size unchanged); `n_lamps` z and w no longer hold masks.
+  The shaders loop the eight words. `eclipse_masks` looks at every slot now, not 32 (256 x 256 tests a light with
+  256 bodies about, on the frame thread: in `docs/perf-debt.md`).
+- **A body past the 256 nearest is a point of light**: `far_lights` lists each (its centre from the camera, its colour
+  times its brightness; `gpu::FarGpu`, 32 bytes) into a storage buffer of 768 (binding 23, 24 KB, `n_lamps.z` of
+  them), which `fs_sky` loops after the slots' points with the same code (`far_point`), hidden by the sun and the
+  giant as they are. The main bind group has 14 storage buffers.
+- For 5 bodies nothing drawn changed: the fixed views as before (`lake` flaky as on main).
+Replaces: 0354's lanes and its "only the first 16 get wind seas" and "only the first 32 can cast an eclipse"; 0356's
+"a body past the 256 nearest is not drawn at all" and "only a body whose slot is its number has wind seas".
+
 ### Bodies added at runtime: fragments [0357, 2026-12-02]
 Step 2 of 0340's stage 4b (a planet struck past its binding energy breaks into fragment bodies): a body can be added to
 a running world, saved and sent. A **fragment** (`bodies::Fragment`: name, the body it came from, size, orbit) is the
@@ -252,8 +314,8 @@ TLAS lanes, a water quad, a lamp, the far lights and the giant's index, a partic
   slot (`slots_for`, once a frame before any word is packed, `set_slots`). A moved body's chunk entries are written
   again and its water quads repacked (`WaterMesh::reslot`).
 - CPU-side lists (the cameras, models, the map's globe, players' proxies) stay by body.
-- Shortcuts: a body past the 256 nearest is not drawn at all, not even as a point; past 256 bodies only a body whose
-  slot is its number has wind seas.
+- Shortcuts (both replaced by 0359): a body past the 256 nearest is not drawn at all, not even as a point; past 256
+  bodies only a body whose slot is its number has wind seas.
 - The client no longer refuses a world of more than 256 bodies (`bodies_fit` is gone).
 Replaces: 0355's refusal of more than 256 bodies by the client.
 
@@ -282,9 +344,9 @@ stage 4b). The developer (2026-12-02): remove the 16-body limit, "limited by 104
 - A particle's, a pile's, a debris block's and a model piece's 4 bits hold a **lane**: up to 16 bodies the lane is
   the body (every byte as before); past that the 15 nearest the camera take lanes 0-14 (sticky, `rt::lanes_n`), the
   rest lane 15, which maps to no body (`Globals.lanes`, `fx::set_lanes` once a frame before any of them is packed),
-  and the vertex shaders drop it. Shortcuts: only the 15 nearest bodies show particles, piles, debris and models;
-  only the first 16 get wind seas (`WAVES_BODIES`, the waves texture's 96 layers); only the first 32 can cast an
-  eclipse (the masks' bits).
+  and the vertex shaders drop it. Shortcuts (all three replaced by 0359: a word for the slot, seas by layer block,
+  a bit a slot): only the 15 nearest bodies show particles, piles, debris and models; only the first 16 get wind seas
+  (`WAVES_BODIES`, the waves texture's 96 layers); only the first 32 can cast an eclipse (the masks' bits).
 - Nothing drawn changed for the 5 bodies: 11 of the 12 fixed views identical; the lake view moves by 3,000 pixels
   between two runs of the same build, on main as here.
 Replaces: 0175's 16 (its loading on approach holds).

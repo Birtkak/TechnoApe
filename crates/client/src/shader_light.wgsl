@@ -535,15 +535,16 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
     // its rim bent and reddened (a lunar eclipse: the whole moon copper, ADR 0037)
     var ecl = 1.0;
     var copper = 0.0;
-    // (the mask's bits one by one, not every slot of MAX_BODIES)
-    // (a body past 31 has no bit: guarded, as WGSL shifts by the amount modulo 32)
-    var em = g.n_lamps.z & ~select(0u, 1u << body, body < 32u);
-    while (em != 0u) {
-        let i = firstTrailingBit(em);
-        em &= em - 1u;
-        let l = left_by(i, p, g.sun_pos.xyz, g.sun_pos.w);
-        ecl *= l;
-        if (g.bodies[i].sea >= 0.0) { copper = max(copper, 1.0 - l); }
+    // (the masks' bits one by one, not every slot of MAX_BODIES: eight words, the body's own cleared in its own)
+    for (var w = 0u; w < 8u; w++) {
+        var em = g.eclipse[w / 4u][w % 4u] & ~select(0u, 1u << (body % 32u), body / 32u == w);
+        while (em != 0u) {
+            let i = w * 32u + firstTrailingBit(em);
+            em &= em - 1u;
+            let l = left_by(i, p, g.sun_pos.xyz, g.sun_pos.w);
+            ecl *= l;
+            if (g.bodies[i].sea >= 0.0) { copper = max(copper, 1.0 - l); }
+        }
     }
     var o: Light;
     o.day = smoothstep(-0.2, 0.15, dot(up, sd)) * ecl;
@@ -572,11 +573,13 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
         let ndm = shade_dot(n, md);
         if (ndm > 0.0) {
             var mv = 1.0;
-            var mm = g.n_lamps.w & ~select(0u, 1u << mi, mi < 32u);
-            while (mm != 0u) {
-                let i = firstTrailingBit(mm);
-                mm &= mm - 1u;
-                mv *= left_by(i, p, mc.xyz, mc.w);
+            for (var w = 0u; w < 8u; w++) {
+                var mm = g.eclipse[2u + w / 4u][w % 4u] & ~select(0u, 1u << (mi % 32u), mi / 32u == w);
+                while (mm != 0u) {
+                    let i = w * 32u + firstTrailingBit(mm);
+                    mm &= mm - 1u;
+                    mv *= left_by(i, p, mc.xyz, mc.w);
+                }
             }
             // faded in as the sun's ambient fades out, not switched on at once (ADR 0038 C)
             mv *= 1.0 - smoothstep(0.3, 0.5, o.day);
