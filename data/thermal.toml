@@ -1,0 +1,146 @@
+# What a block holds and passes of heat (ADR 0361 amended; schema and checks in crates/engine/src/thermal.rs).
+# Each class: `conduct` its conductivity, W/(m K); `capacity` the heat that warms a cubic metre of it a kelvin,
+# J/(m3 K) (density x specific heat); `blocks` the block rows of it (by name, each in one class at most).
+# `rubble = true`: every rubble block too (loose broken rock, `<name> rubble`). The first class is every other
+# block's. Real values at room temperature; the dev heat gun's map stores joules, a cell's temperature is its heat
+# over its capacity, and two cells pass heat through the two half-cells in series.
+
+# Rock (basalt, granite and the rest, the ores in them too): Turcotte and Schubert, Geodynamics, table 4.1
+# (basalt 1.3-2.9, granite 2.4-3.8 W/(m K)); basalt 2900 kg/m3 x 840 J/(kg K) (Robertson 1988, USGS OFR 88-441).
+[[class]]
+name = "rock"
+conduct = 2.0
+capacity = 2.4e6
+
+# Soil, moist: between Oke, Boundary Layer Climates, table 2.1's dry clay soil (0.25, 1.42e6) and its saturated one.
+[[class]]
+name = "soil"
+conduct = 0.9
+capacity = 2.2e6
+blocks = ["grass", "dirt", "farmland", "tundra grass", "cold grass", "meadow grass", "scrub grass", "savanna grass",
+    "jungle grass", "marsh grass", "bog iron", "bauxite", "gossan"]
+
+# Wet soil: Oke table 2.1, saturated clay soil.
+[[class]]
+name = "wet soil"
+conduct = 1.58
+capacity = 3.1e6
+blocks = ["clay", "mud"]
+
+# Dry sand: Oke table 2.1, dry sandy soil; volcanic ash alike.
+[[class]]
+name = "sand"
+conduct = 0.3
+capacity = 1.28e6
+blocks = ["sand", "basalt sand", "ash"]
+
+# Gravel and rubble, dry and loose: 1700 kg/m3 x 840 J/(kg K), some 0.6 W/(m K) (Engineering ToolBox, gravel).
+[[class]]
+name = "gravel"
+conduct = 0.6
+capacity = 1.4e6
+rubble = true
+blocks = ["gravel", "copper gravel", "tin gravel", "gold gravel", "lava bomb", "scoria"]
+
+# Lunar regolith: some 0.01 W/(m K) below the top centimetres (Langseth et al. 1976, Apollo 15 and 17 heat flow);
+# 1800 kg/m3 x 760 J/(kg K) (Hemingway et al. 1973).
+[[class]]
+name = "lunar regolith"
+conduct = 0.01
+capacity = 1.37e6
+blocks = ["regolith", "mare regolith", "fresh regolith", "dark lag"]
+
+# Martian soil: InSight's HP3, 0.039 W/(m K), 1211 kg/m3 x 630 J/(kg K) (Grott et al. 2021).
+[[class]]
+name = "martian soil"
+conduct = 0.039
+capacity = 0.76e6
+blocks = ["mars regolith", "red dust"]
+
+# Fresh snow: Oke table 2.1 (100 kg/m3).
+[[class]]
+name = "snow"
+conduct = 0.08
+capacity = 0.21e6
+blocks = ["snow", "frost"]
+
+# Ice at 0 C: Oke table 2.1.
+[[class]]
+name = "ice"
+conduct = 2.24
+capacity = 1.93e6
+blocks = ["ice", "dusty ice"]
+
+# Wood across the grain at 12 % moisture: 0.10-0.17 W/(m K), 1.7 kJ/(kg K) at some 600 kg/m3 (Wood Handbook,
+# FPL-GTR-190, chapter 4).
+[[class]]
+name = "wood"
+conduct = 0.14
+capacity = 1.0e6
+blocks = ["log", "birch log", "oak log", "pine log", "willow log", "palm log", "bamboo", "planks", "workbench",
+    "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top", "chest", "bed",
+    "bed foot", "bed head", "bed foot 1", "bed head 1", "bed foot 2", "bed head 2", "bed foot 3", "bed head 3",
+    "ladder", "ladder 1", "ladder 2", "ladder 3"]
+
+# A crown, a shrub, reed: mostly air. An estimate: some 50 kg of wet leaf a cubic metre at 3.5 kJ/(kg K), and twice
+# still air's 0.025 W/(m K).
+[[class]]
+name = "plant"
+conduct = 0.05
+capacity = 0.18e6
+blocks = ["spruce leaves", "broadleaf leaves", "jungle leaves", "acacia leaves", "shrub", "reed", "birch leaves",
+    "oak leaves", "pine leaves", "willow leaves", "palm leaves", "bamboo leaves", "cactus"]
+
+# Bituminous coal: 0.26 W/(m K), 1350 kg/m3 x 1260 J/(kg K) (Engineering ToolBox).
+[[class]]
+name = "coal"
+conduct = 0.26
+capacity = 1.7e6
+blocks = ["coal"]
+
+# Soda-lime glass: 1.0 W/(m K), 2500 kg/m3 x 840 J/(kg K).
+[[class]]
+name = "glass"
+conduct = 1.0
+capacity = 2.1e6
+blocks = ["glass", "green glass", "amber glass", "lamp", "blue lamp"]
+
+# Diamond: some 2200 W/(m K), 3510 kg/m3 x 509 J/(kg K) (CRC Handbook).
+[[class]]
+name = "diamond"
+conduct = 2200.0
+capacity = 1.79e6
+blocks = ["diamond"]
+
+# The metals (CRC Handbook, 300 K): copper 401 W/(m K), 8960 kg/m3 x 385 J/(kg K); tin 66.8, 7265 x 228; iron
+# 80.4, 7874 x 449; bronze (copper with a quarter tin) some 50, 8800 x 380; meteoritic iron-nickel (kamacite)
+# some 30, 7900 x 450.
+[[class]]
+name = "copper"
+conduct = 401.0
+capacity = 3.45e6
+blocks = ["copper"]
+
+[[class]]
+name = "tin"
+conduct = 66.8
+capacity = 1.66e6
+blocks = ["tin"]
+
+[[class]]
+name = "iron"
+conduct = 80.4
+capacity = 3.54e6
+blocks = ["iron"]
+
+[[class]]
+name = "bronze"
+conduct = 50.0
+capacity = 3.34e6
+blocks = ["bronze"]
+
+[[class]]
+name = "iron-nickel"
+conduct = 30.0
+capacity = 3.56e6
+blocks = ["iron-nickel"]

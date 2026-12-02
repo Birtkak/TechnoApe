@@ -567,6 +567,9 @@ pub struct Server {
     /// The heat the dev heat gun put into rock cells, J over the place's rest (`devtools`), until each melts.
     /// With the bodies', fragments' and removed cells' counts it was kept under (a change forgets it).
     dev_heat: ((usize, usize, usize), FxMap<Block, f64>),
+    /// The fluid the dev tools' melts owe by kind, units: what was short of a whole unit (an ore's metal, its lava
+    /// less that metal), poured once it is one (`Server::pour_owed`).
+    dev_owed: FxMap<u8, f64>,
     /// The blocks the dev tools took away, all told (`devtools`).
     dev_taken: u64,
     /// The cells burning (fire that spreads, ADR 0286; their blocks kept, what catches or goes out told as a
