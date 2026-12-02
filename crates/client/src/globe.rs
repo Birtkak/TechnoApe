@@ -94,13 +94,30 @@ const MARS: [[u8; 3]; 11] = [
 /// Some tens of ms: a worker's.
 #[cfg(test)]
 pub fn image(map: &Map, zero: DVec3, size: (usize, usize), cap: f64) -> (Vec<u32>, f64) {
-    picture(map, zero, size, cap, Mode::Terrain, None, None)
+    picture(map, zero, size, cap, Mode::Terrain, None, None, &Scars::default())
+}
+
+/// A body's scars (ADR 0351) for its picture: and its radius, m, that their reach is measured on.
+#[derive(Clone, Debug, Default)]
+pub struct Scars {
+    pub list: Vec<engine::world::Scar>,
+    pub radius: f64,
+}
+
+impl Scars {
+    /// What they add to the ground at unit direction `d` of the body, m.
+    fn offset(&self, d: DVec3) -> f64 {
+        self.list.iter().map(|s| s.offset(self.radius * d.dot(s.dir).clamp(-1.0, 1.0).acos())).sum()
+    }
 }
 
 /// `image` in a view mode (`Mode`): the same heights and relief, the colours of its field; `sky` the server's air
 /// columns (`weather::Sky::cur`) for the live modes. A data mode leaves the shading to the shader's light on the slopes.
 /// An alpine texel's colour from its height over the sea and its cell's slope, as the ground shows it (ADR 0327).
 /// The zones' heights are the biome row's (`turf`, `snow_over`), blended over the 30 m their lines wander.
+/// A scar's bare floor where it lies dry under the sea's level (ADR 0351): broken grey-brown rock.
+const CRATER: [f32; 3] = [112.0, 102.0, 94.0];
+
 fn alpine_rgb(z: f32, slope: f32) -> [f32; 3] {
     const TURF: [f32; 3] = [118.0, 148.0, 88.0];
     const SCREE: [f32; 3] = [142.0, 139.0, 135.0];
@@ -116,7 +133,7 @@ fn alpine_rgb(z: f32, slope: f32) -> [f32; 3] {
     mix(mix(TURF, SCREE, up(turf)), SNOW, up(snow))
 }
 
-pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mode, sky: Option<&[engine::weather::Cell]>, dust: Option<&engine::world::Dust>) -> (Vec<u32>, f64) {
+pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mode, sky: Option<&[engine::weather::Cell]>, dust: Option<&engine::world::Dust>, scars: &Scars) -> (Vec<u32>, f64) {
     let (w, h) = size;
     let air = if mode.live() { Fields::of(sky) } else { Fields(None) };
     let heights = if mode == Mode::Height { let (lo, hi) = height_range(map); height_stops(lo, hi, !map.crust()) } else { Vec::new() };
@@ -131,13 +148,20 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
             grid.locate(dir(lat, lon, zero)) as usize
         })
         .collect();
-    let height: Vec<f32> = cells.iter().map(|&c| map.h[c]).collect();
+    // the scars' offsets on the map's heights; a scar dry under the sea (as `Body::scar_dry`) is its crater's rock
+    let off: Vec<f32> = if scars.list.is_empty() {
+        Vec::new()
+    } else {
+        (0..w * h).into_par_iter().map(|k| { let (lat, lon) = texel_geo(k % w, k / w, size); scars.offset(dir(lat, lon, zero)) as f32 }).collect()
+    };
+    let height: Vec<f32> = cells.iter().enumerate().map(|(k, &c)| map.h[c] + off.get(k).copied().unwrap_or(0.0)).collect();
+    let dry: Vec<bool> = cells.iter().enumerate().map(|(k, &c)| off.get(k).is_some_and(|&o| o < -1.0 && map.h[c] >= 0.0)).collect();
     let lake: std::collections::HashSet<u32> = map.lakes.iter().map(|l| l.0).collect();
     // an airless crust's map (Luna's, Mars's): its kinds' colours and relief below the datum too
     let (luna, mars, icy) = (map.crust(), engine::bake::mars::is(map.version), map.version == engine::bake::icy::VERSION);
     // the ground's height a texel, the sea's level over a sea: its span over the body's radius (the columns, a metre
     // each, 4 n round) is how far the globe's surface stands out (`RELIEF`)
-    let ground: Vec<f32> = height.iter().map(|&z| if luna { z } else { z.max(0.0) }).collect();
+    let ground: Vec<f32> = height.iter().zip(&dry).map(|(&z, &dry)| if luna || dry { z } else { z.max(0.0) }).collect();
     let (lo, hi) = ground.iter().fold((f32::MAX, f32::MIN), |(a, b), &z| (a.min(z), b.max(z)));
     let span = (hi - lo).max(1e-3);
     let r = map.n as f64 * 2.0 / PI;
@@ -162,6 +186,8 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
             } else if map.biome[c] == engine::bake::life::ICE {
                 // the polar caps over land, lake and sea alike (ADR 0107)
                 engine::bake::life::BIOMES[0].1.map(f32::from)
+            } else if dry[k] {
+                CRATER
             } else if lake.contains(&(c as u32)) {
                 [60.0, 120.0, 190.0]
             } else if z < 0.0 {
@@ -175,7 +201,7 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
             };
             // every slope shaded to a light in the north-west, so the small relief reads under the real sun's (the
             // shader's, on the coarser height it stands out by)
-            if luna || z >= 0.0 {
+            if luna || z >= 0.0 || dry[k] {
                 let lat = texel_geo(x, y, size).0.to_radians();
                 let dx = (2.0 * PI * r * lat.cos() / w as f64).max(1.0);
                 let at = |x: usize, y: usize| ground[y.min(h - 1) * w + x % w] as f64;
@@ -529,6 +555,8 @@ pub struct State {
     /// one is on a worker now, and its ground's lowest and highest (`height_range`) for the legend.
     pub mode: Mode,
     pub drawn: Vec<(Mode, f64)>,
+    /// Each body's scars (ADR 0351), drawn on its picture.
+    pub scars: Vec<Scars>,
     pub busy: Vec<bool>,
     pub range: Vec<(f32, f32)>,
     /// Each body's map as its last picture was made from, so a body not loaded (its bake on the worker) is drawn
@@ -597,6 +625,7 @@ impl State {
             got: vec![false; n],
             mode: Mode::Terrain,
             drawn: vec![(Mode::Terrain, 0.0); n],
+            scars: vec![Scars::default(); n],
             busy: vec![false; n],
             range: vec![(0.0, 0.0); n],
             maps: vec![None; n],
@@ -637,6 +666,13 @@ impl State {
     pub fn stale(&self, b: usize, stamp: f64) -> bool {
         self.got.get(b).is_some_and(|g| *g) && !self.busy[b] && self.drawn[b] != (self.mode, if self.mode.live() { stamp } else { 0.0 })
     }
+    /// Body b's scars are now `list` (ADR 0351): its picture is drawn again with them (`stale`).
+    pub fn set_scars(&mut self, b: usize, list: Vec<engine::world::Scar>, radius: f64) {
+        if let (Some(s), Some(d)) = (self.scars.get_mut(b), self.drawn.get_mut(b)) {
+            *s = Scars { list, radius };
+            d.1 = f64::NAN;
+        }
+    }
     /// Makes body b's picture again in the mode shown (`stale`), from its map and the air's columns then.
     pub fn redraw(&mut self, b: usize, map: std::sync::Arc<Map>, sky: Option<Vec<engine::weather::Cell>>, dust: Option<engine::world::Dust>, stamp: f64) {
         let mode = self.mode;
@@ -645,14 +681,15 @@ impl State {
     fn make(&mut self, b: usize, mode: Mode, sky: Option<Vec<engine::weather::Cell>>, dust: Option<engine::world::Dust>, stamp: f64, map: impl FnOnce() -> Option<std::sync::Arc<Map>> + Send + 'static) {
         let Some(Some(slot)) = self.slots.get(b) else { return };
         let (size, zero, cap, tx) = (slot.pic_size, self.zeros[b], self.caps[b], self.pictures.0.clone());
+        let scars = self.scars[b].clone();
         self.busy[b] = true;
         let _ = std::thread::Builder::new().name("globe picture".into()).spawn(move || {
             // (a map that cannot be had sends nothing, and the body stays busy: it is never asked again, as before)
             if let Some(map) = map() {
                 // on two threads of its own: the global pool is the stream's meshing (the review of the finer picture)
                 let pic = match rayon::ThreadPoolBuilder::new().num_threads(2).build() {
-                    Ok(pool) => pool.install(|| picture(&map, zero, size, cap, mode, sky.as_deref(), dust.as_ref())),
-                    Err(_) => picture(&map, zero, size, cap, mode, sky.as_deref(), dust.as_ref()),
+                    Ok(pool) => pool.install(|| picture(&map, zero, size, cap, mode, sky.as_deref(), dust.as_ref(), &scars)),
+                    Err(_) => picture(&map, zero, size, cap, mode, sky.as_deref(), dust.as_ref(), &scars),
                 };
                 let heights = pic.0.iter().map(|t| (t >> 24) as u8).collect();
                 let _ = tx.send(Made { b, mode, stamp, pic, heights, range: height_range(&map), map });
@@ -1209,7 +1246,7 @@ mod tests {
         let map = if std::env::var("PROBE_LUNA").is_ok() { engine::bake::luna::get(seed, n) } else { engine::bake::get(seed, n) };
         let size = (2048, 1024);
         let mode = std::env::var("PROBE_MODE").map_or(Mode::Terrain, |k| Mode::ALL[k.parse::<usize>().unwrap()]);
-        let img = picture(&map, DVec3::Y, size, 10.0, mode, None, None).0;
+        let img = picture(&map, DVec3::Y, size, 10.0, mode, None, None, &Scars::default()).0;
         let px: Vec<u8> = img.iter().flat_map(|&p| [p as u8, (p >> 8) as u8, (p >> 16) as u8]).collect();
         image::save_buffer(var("PROBE_PNG"), &px, size.0 as u32, size.1 as u32, image::ColorType::Rgb8).unwrap();
     }
@@ -1700,6 +1737,22 @@ mod tests {
         assert!(horizon(r, 1e7) > 1.5 && horizon(r, 1e7) < FRAC_PI_2);
     }
 
+    /// ADR 0351: a scar shows on the globe, its bowl lower than the land round it and, dry under the sea's level,
+    /// bare rock, not sea.
+    #[test]
+    fn a_scar_shows_on_the_globe_as_a_dry_bowl() {
+        let m = 8;
+        let map = Map { version: engine::bake::VERSION, n: 64, m, h: vec![50.0; 6 * 64], biome: vec![4; 6 * 64], ..Map::empty() };
+        let size = (64, 32);
+        let scars = Scars { list: vec![engine::impact::scar(DVec3::Y, 30.0)], radius: 40.0 };
+        let scars = Scars { list: vec![engine::world::Scar { depth: 100.0, ..scars.list[0] }], ..scars };
+        let (img, _) = picture(&map, DVec3::Y, size, 10.0, Mode::Terrain, None, None, &scars);
+        let (mid, far) = (img[texel(0.0, 0.0, size)], img[texel(0.0, 90.0, size)]);
+        assert!(mid >> 24 < far >> 24, "the bowl lower: {} against {}", mid >> 24, far >> 24);
+        let (r, b) = (mid & 0xff, (mid >> 16) & 0xff);
+        assert!(r > b, "bare rock, not sea: {mid:08x}");
+    }
+
     #[test]
     fn the_picture_shows_land_and_sea_where_the_map_has_them() {
         // a tiny map: one face's cells over the sea, the rest under it
@@ -1796,7 +1849,7 @@ mod tests {
         let (here, there) = (texel(0.0, 0.0, size), texel(0.0, 180.0, size));
         let terrain = image(&map, DVec3::Y, size, 10.0);
         let rgb = |mode| {
-            let (img, relief) = picture(&map, DVec3::Y, size, 10.0, mode, Some(&sky), None);
+            let (img, relief) = picture(&map, DVec3::Y, size, 10.0, mode, Some(&sky), None, &Scars::default());
             assert_eq!(relief, terrain.1, "{mode:?}: the same relief");
             assert!(img.iter().zip(&terrain.0).all(|(a, b)| a >> 24 == b >> 24), "{mode:?}: the same heights");
             let c = |k: usize| [img[k] & 255, img[k] >> 8 & 255, img[k] >> 16 & 255];
@@ -1814,16 +1867,16 @@ mod tests {
         assert_ne!(shield, ocean, "every province its own colour");
         // Luna keeps no rock field: her provinces come from her kinds
         let luna = Map { version: engine::bake::luna::VERSION, n: 64, m, h: vec![0.0; 6 * 64], biome: vec![engine::bake::luna::HIGHLAND; 6 * 64], ..Map::empty() };
-        let c = picture(&luna, DVec3::Y, size, 10.0, Mode::Rock, None, None).0[here] & 0xff_ffff;
+        let c = picture(&luna, DVec3::Y, size, 10.0, Mode::Rock, None, None, &Scars::default()).0[here] & 0xff_ffff;
         assert_eq!(c, pack(ROCK[engine::bake::rock::LUNA_HIGHLAND as usize], 1) & 0xff_ffff, "Luna's highlands in their province's colour");
         // Luna has no air: her heat is her dust's, hot under the sun and cold on her night side (bugs/2026-11-28_22-41-54)
         let dust = engine::world::Dust { to_sun: dir(0.0, 0.0, DVec3::Y), sign: 1.0, s: 1361.0, cycle: None };
-        let img = picture(&luna, DVec3::Y, size, 10.0, Mode::Heat, None, Some(&dust)).0;
+        let img = picture(&luna, DVec3::Y, size, 10.0, Mode::Heat, None, Some(&dust), &Scars::default()).0;
         let c = |k: usize| [img[k] & 255, img[k] >> 8 & 255, img[k] >> 16 & 255];
         let (noon, night) = (c(here), c(there));
         assert!(noon[0] > noon[2] + 60 && night[2] > night[0] + 60, "Luna's noon red, her night blue: {noon:?} {night:?}");
         // without the server's sky: the year's means where the map has them, a flat grey where it has none
-        let (a, b) = (picture(&map, DVec3::Y, size, 10.0, Mode::Heat, None, None).0, picture(&map, DVec3::Y, size, 10.0, Mode::Wind, None, None).0);
+        let (a, b) = (picture(&map, DVec3::Y, size, 10.0, Mode::Heat, None, None, &Scars::default()).0, picture(&map, DVec3::Y, size, 10.0, Mode::Wind, None, None, &Scars::default()).0);
         let grey = pack(NONE, 1) & 0xff_ffff;
         assert_eq!((a[here] & 0xff_ffff, b[here] & 0xff_ffff), (grey, grey), "no climate on this map: the grey");
         assert_eq!(sky_at(&sky, dir(0.0, 0.0, DVec3::Y)), Some(sky[2 * 16]), "the column over a place");

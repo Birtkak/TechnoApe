@@ -359,6 +359,9 @@ impl App {
         // catching up a held tick sends one a tick, back to back, each with seconds of steps to replay); any other
         // message first takes the one waiting, so the order against seats and edits holds
         let mut you: Option<(u32, phys::Player, f64)> = None;
+        // the liquids' tiles the messages changed, meshed once after them (`water.update`): meshed a message at a
+        // time, a flowing lava pool's 20 a second outran the frame and held it in this loop for minutes (ADR 0351)
+        let mut wet_tiles: Vec<engine::liquid::Col> = Vec::new();
         loop {
             let got = self.link.try_recv();
             // a cell or block id the world lacks would index past its tables and abort the game
@@ -607,7 +610,6 @@ impl App {
                     self.vitals_in(health, hunger, dead)
                 },
                 Recv::Msg(ToClient::Water(v)) => {
-                    let mut ts = Vec::with_capacity(v.len());
                     for (t, cols) in &v {
                         let was = self.world.water.wet(*t);
                         self.world.water.set_tile(*t, cols);
@@ -616,19 +618,16 @@ impl App {
                             // the chunks' sea leaves this tile out, or covers it again
                             self.streamer.touch_tile(&self.world, *t);
                         }
-                        ts.push(*t);
+                        wet_tiles.push(*t);
                     }
-                    self.water.update(&self.world, &ts, self.start.elapsed().as_secs_f32());
                 }
                 Recv::Msg(ToClient::FarWater(v)) => {
-                    let now = self.start.elapsed().as_secs_f32();
                     for (t, cells) in &v {
                         if self.water.set_far(&mut self.world, *t, cells) {
                             self.streamer.touch_tile(&self.world, *t);
                         }
+                        wet_tiles.push(*t);
                     }
-                    let ts: Vec<engine::liquid::Col> = v.iter().map(|w| w.0).collect();
-                    self.water.update(&self.world, &ts, now);
                 }
                 Recv::Msg(ToClient::Waves { body, m, cells }) => self.sea.take(body as usize, m as usize, &cells),
                 Recv::Msg(ToClient::Air(h)) => self.air = Some(h),
@@ -678,6 +677,7 @@ impl App {
                         if (b as usize) < self.world.bodies.len() {
                             self.world.add_scar(b as usize, s);
                             self.streamer.touch_region(&self.world, b, s.dir, 3.0 * s.radius + 64.0);
+                            self.globe.set_scars(b as usize, self.world.bodies[b as usize].scars(), self.world.bodies[b as usize].radius);
                         }
                     }
                 }
@@ -750,6 +750,9 @@ impl App {
                 }
             }
         }
+        wet_tiles.sort_unstable();
+        wet_tiles.dedup();
+        self.water.update(&self.world, &wet_tiles, self.start.elapsed().as_secs_f32());
         // the server answered a try: joined again as the same player, the way the title's Multiplayer joins
         if let Some((r, at)) = &mut self.reconnect {
             if r.tick((now - *at).as_secs_f64()) == crate::reconnect::Step::Rejoin {

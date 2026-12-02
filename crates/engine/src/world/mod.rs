@@ -471,8 +471,8 @@ pub struct Body {
     /// The column heights of chunk footprints, shared by every consumer (ADR 0025, E).
     tiles: HeightCache,
     /// Impacts too wide for blocks (ADR 0351): the ground lowered in a bowl and raised in a rim round each
-    /// (`Body::add_scar`), in every height made after.
-    scars: std::sync::RwLock<Vec<Scar>>,
+    /// (`Body::add_scar`), in every height made after; and whether each is dry (`Body::scar_dry`).
+    scars: std::sync::RwLock<Vec<(Scar, bool)>>,
     /// A baked planet's map and the noise over it (ADR 0043); None: the noise land of ADR 0021.
     baked: Option<Box<Baked>>,
 }

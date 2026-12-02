@@ -557,6 +557,8 @@ pub struct Server {
     digs: Vec<((Block, u64), std::thread::JoinHandle<engine::impact::Crater>)>,
     /// The craters forming, their edits put in a share a tick (`form`, ADR 0338).
     forming: Vec<commands::Forming>,
+    /// A scar's pool still to pour (ADR 0351, `pour_scars`): (a cell of the column, m3), the next last.
+    pouring: Vec<(Block, i64)>,
     /// The cells burning (fire that spreads, ADR 0286; their blocks kept, what catches or goes out told as a
     /// furnace's fire is, `fires_changed`).
     burning: engine::fire::Fires,

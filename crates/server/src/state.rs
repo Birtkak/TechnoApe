@@ -135,6 +135,7 @@ impl Server {
             gas_due: Vec::new(),
             digs: Vec::new(),
             forming: Vec::new(),
+            pouring: Vec::new(),
             burning: Default::default(),
             tiles_asked: Default::default(),
             events: Vec::new(),

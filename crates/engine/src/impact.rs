@@ -270,22 +270,51 @@ pub fn scar_lens(world: &World, bi: usize, up: DVec3, m3: f64, iron: u16) -> Vec
     out
 }
 
-/// How deep a scar's melt is poured on its floor, m, and the most poured (`scar_pool`): 20,000 m3, a pool some 56 m
-/// round.
-const POOL_M: f64 = 2.0;
-const POOL_MAX: f64 = 20_000.0;
+/// The most columns a scar's melt is poured into at once (`scar_pool`): the liquids' cooling costs by the column (at
+/// 40,000, 0.55 s of the tick once a second).
+const POOL_COLS: f64 = 10_000.0;
 
-/// Where a scar's melt of `m3` is poured (ADR 0351): `POOL_M` deep over the floor round unit direction `up`, as (the
-/// air cell over a column's ground, m3). shortcut: at most `POOL_MAX` poured, the rest of the melt counted but not
-/// placed (a sheet of lava km wide the liquids would carry for minutes); upgrade with a melt sheet laid as rock.
-pub fn scar_pool(world: &World, bi: usize, up: DVec3, m3: f64) -> Vec<(Block, i64)> {
-    let rho = (m3.min(POOL_MAX) / (std::f64::consts::PI * POOL_M)).sqrt();
-    disc(world, bi, up, rho).into_iter().map(|(top, _)| (top, POOL_M as i64)).collect()
+/// Where a scar's melt of `m3` is poured (ADR 0351): all of it, as a pool stands in its paraboloid bowl `scar`, its
+/// level h over the floor's middle where pi R^2 h^2 / (2 D) holds it (D the bowl's depth to its rim's top), each column
+/// as deep as the level over its floor; as (a cell of the column, its layer not its ground's, m3), the middle first
+/// (`pour_column` finds its ground). A pool wider than `POOL_COLS` columns is poured deeper over that many in its
+/// middle, and the liquids spread it.
+pub fn scar_pool(world: &World, bi: usize, scar: &crate::world::Scar, m3: f64) -> Vec<(Block, i64)> {
+    use std::f64::consts::PI;
+    let (r, d) = (scar.radius.max(1.0), (scar.depth + scar.rim).max(1.0));
+    let h = (2.0 * d * m3.max(0.0) / (PI * r * r)).sqrt().min(d);
+    let wide = (r * (h / d).sqrt()).min((POOL_COLS / PI).sqrt()).max(1.0);
+    let mut cols = disc_cols(world, bi, scar.dir, wide);
+    cols.sort_by(|a, b| a.1.total_cmp(&b.1).then(key(a.0).cmp(&key(b.0))));
+    // each column's share of the lens (as deep as the level over its floor), scaled so all of `m3` is poured
+    let share: Vec<f64> = cols.iter().map(|&(_, x)| (1.0 - (x / wide).powi(2)).max(0.0) + 0.05).collect();
+    let sum: f64 = share.iter().sum::<f64>().max(1e-9);
+    let mut left = m3.round() as i64;
+    let mut out: Vec<(Block, i64)> = Vec::with_capacity(cols.len());
+    for (k, &(top, _)) in cols.iter().enumerate() {
+        let m = if k + 1 == cols.len() { left } else { ((m3 * share[k] / sum).round() as i64).min(left) };
+        if m > 0 {
+            out.push((top, m));
+            left -= m;
+        }
+    }
+    out
+}
+
+/// The air cell over the ground of `col`'s column (ADR 0351: a scar's pool poured a column a time).
+pub fn pour_column(world: &World, col: Block) -> Block {
+    let body = &world.bodies[col.body as usize];
+    world.air_over_ground(col.body as usize, (world.block_centre(col) - body.centre).normalize())
 }
 
 /// The columns of body `bi` within `rho` m along the ground of unit direction `up`: (the air cell over each one's
 /// ground, its distance, m).
 fn disc(world: &World, bi: usize, up: DVec3, rho: f64) -> Vec<(Block, f64)> {
+    disc_cols(world, bi, up, rho).into_iter().map(|(c, r)| (pour_column(world, c), r)).collect()
+}
+
+/// `disc` without each column's ground: a cell of each, at the middle's layer.
+fn disc_cols(world: &World, bi: usize, up: DVec3, rho: f64) -> Vec<(Block, f64)> {
     let body = &world.bodies[bi];
     if rho < 0.5 {
         return Vec::new();
@@ -300,7 +329,7 @@ fn disc(world: &World, bi: usize, up: DVec3, rho: f64) -> Vec<(Block, f64)> {
             let d = (world.block_centre(col) - body.centre).normalize();
             let r = d.dot(up).clamp(-1.0, 1.0).acos() * body.radius;
             if r < rho {
-                out.push((world.air_over_ground(bi, d), r));
+                out.push((col, r));
             }
         }
     }
