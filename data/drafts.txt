@@ -591,3 +591,7 @@ data/models/raw hoe head mould.toml
 data/models/raw hoe head mould.png
 data/models/raw crucible.toml
 data/models/raw crucible.png
+data/models/dev laser.toml
+data/models/dev laser.png
+data/models/dev heat gun.toml
+data/models/dev heat gun.png

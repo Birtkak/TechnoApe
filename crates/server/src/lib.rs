@@ -42,6 +42,7 @@ mod fire;
 mod tiles;
 mod water;
 mod replay;
+mod devtools;
 pub use replay::*;
 
 /// Hash checkpoints in a recording: one a second.
@@ -380,6 +381,8 @@ struct Client {
     /// what its client was last told. Not saved: a load stands.
     seat: Option<(DVec3, DVec3)>,
     sent_seat: Option<(DVec3, DVec3)>,
+    /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
+    beam: Option<devtools::Beam>,
 }
 
 impl Client {
@@ -559,6 +562,11 @@ pub struct Server {
     forming: Vec<commands::Forming>,
     /// A scar's pool still to pour (ADR 0351, `pour_scars`): (a cell of the column, m3), the next last.
     pouring: Vec<(Block, i64)>,
+    /// The heat the dev heat gun put into rock cells, J over the place's rest (`devtools`), until each melts.
+    /// With the bodies', fragments' and removed cells' counts it was kept under (a change forgets it).
+    dev_heat: ((usize, usize, usize), FxMap<Block, f64>),
+    /// The blocks the dev tools took away, all told (`devtools`).
+    dev_taken: u64,
     /// The cells burning (fire that spreads, ADR 0286; their blocks kept, what catches or goes out told as a
     /// furnace's fire is, `fires_changed`).
     burning: engine::fire::Fires,

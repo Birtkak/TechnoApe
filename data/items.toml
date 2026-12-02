@@ -304,6 +304,22 @@ stack = 1
 look = "copper"
 tip = ["yellow: Hold right click to look through it", "yellow: The wheel zooms it while you look"]
 
+# The dev tools (ADR draft-dev-tools): an operator's, no recipe; /give or creative's items tab. Held, the use button
+# fires the beam and the wheel sets its power, 1x to 10,000x (crates/server/src/devtools.rs).
+[[item]]
+name = "dev laser"
+mass = 1.0
+stack = 1
+look = "glass"
+tip = ["purple: Dev tool", "yellow: Hold a mouse button to cut blocks away", "yellow: The wheel sets its power"]
+
+[[item]]
+name = "dev heat gun"
+mass = 2.5
+stack = 1
+look = "copper"
+tip = ["purple: Dev tool", "yellow: Hold a mouse button to heat what it points at", "yellow: The wheel sets its power"]
+
 [[item]]
 name = "copper pick head"
 stack = 1

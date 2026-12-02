@@ -1122,9 +1122,40 @@ def fish_items():
     return written
 
 
+def glowing(ramp, seed):
+    """A lit part (ADR draft-dev-tools): its ramp's brightest tones, a white-hot middle on each side face."""
+    def p(face, x, y, w, h):
+        hot = face == "top" or (w > 2 and 0 < x < w - 1)
+        return "lamp light" if hot and rnd(seed, face, x, y) > 0.35 else R(ramp, 6.2 + rnd(seed, face, x, y))
+    return p
+
+
+def dev_tools():
+    """The dev laser and dev heat gun (ADR draft-dev-tools), standing as the hand holds a tool, the business end up: the
+    laser a slim grey emitter on a grip, copper rings, its tip glowing red; the heat gun a chunky body on a grip, its
+    wide nozzle glowing orange at the mouth."""
+    written = []
+    m = Model("dev laser")
+    m.box((15, 0, 15), (2, 10, 2), haft("laser grip", grip=0.9))
+    m.box((14.5, 10, 14.5), (3, 2, 3), metal("laser ring", None))
+    m.box((15, 12, 15), (2, 12, 2), metal("laser body", "x-", "wrought iron"))
+    m.box((14.5, 20, 14.5), (3, 1, 3), metal("laser ring 2", None))
+    m.box((14.5, 24, 14.5), (3, 2, 3), metal("laser head", "y+", "wrought iron"))
+    m.box((15, 26, 15), (2, 3, 2), glowing("berry", "laser tip"))
+    written += m.write("stone", "a slim emitter, its tip glowing", item=0.7)
+    m = Model("dev heat gun")
+    m.box((14.5, 0, 14.5), (3, 9, 3), haft("gun grip", grip=0.95))
+    m.box((12, 9, 12), (8, 8, 8), metal("gun body", None, "wrought iron"))
+    m.box((13, 17, 13), (6, 3, 6), metal("gun neck", None))
+    m.box((11, 20, 11), (10, 3, 10), metal("gun nozzle", "y+"))
+    m.box((12, 23, 12), (8, 1, 8), glowing("ember", "gun mouth"))
+    written += m.write("copper", "a chunky body and a wide nozzle, its mouth glowing", item=0.8)
+    return written
+
+
 def make():
     written = cast() + cast("bronze", "bronze") + ingot("tin", "tin", "cassiterite") + forged_iron() + fire_kit() + crucible() + crucible(raw=True) + bloomery() + campfire() + workbench() + chest()
-    written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming() + fish_items()
+    written += woodwork() + ladder() + flint_tools() + saw() + carried() + farming() + fish_items() + dev_tools()
     # (grass tuft, fern and flowers became plants of planes: tools/paint_plants.py, ADR 0091)
     m = Model("fallen leaves")
     for k, (x, z) in enumerate([(6, 8), (16, 14), (11, 20), (20, 6)]):
