@@ -609,6 +609,8 @@ struct HeightCache {
     epoch: std::sync::atomic::AtomicU64,
     /// The walk's ceiling (`Body::ceiling`), made when a streamer first asks; built tiles raise it.
     ceil: std::sync::OnceLock<Ceiling>,
+    /// Each column's part of the rock's heat (`Body::heat_part`) by (face, i, j), dropped with the tiles.
+    heat: std::sync::Mutex<FxMap<(u8, i32, i32), Option<(f32, f32, f64)>>>,
 }
 
 /// About 9 KB each: 37 MB at most, more than the streamer's footprints at default detail.

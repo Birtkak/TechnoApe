@@ -5,6 +5,11 @@ thread_local! {
     /// How many of a body's scars its ground has on this thread (`with_scars`): all but while a piece reads its parent.
     static SCARS_SEEN: std::cell::Cell<usize> = const { std::cell::Cell::new(usize::MAX) };
 }
+#[cfg(test)]
+thread_local! {
+    /// Columns' heat parts made on this thread (`Body::heat_part_made`): what a test bounds.
+    pub(crate) static PARTS_MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
 /// `f` with only the first `n` scars of every body on its ground: a piece reads its parent as it was at its break
 /// (`Cut::scars`), so a crater dug by the hole later does not move a piece's ground, and a reload builds the same.
@@ -479,7 +484,9 @@ impl Body {
             Some(b) => (std::mem::take(&mut *b.spots.lock().unwrap_or_else(|e| e.into_inner())), std::mem::take(&mut *b.levels.lock().unwrap_or_else(|e| e.into_inner()))),
             None => Default::default(),
         };
-        drop((tiles, spots, levels));
+        // (after the epoch moved: a part made before it is either dropped here or not kept, `heat_part`)
+        let heat = std::mem::take(&mut *self.tiles.heat.lock().unwrap_or_else(|e| e.into_inner()));
+        drop((tiles, spots, levels, heat));
     }
     /// The scars' epoch (`HeightCache::epoch`): read before making what a cache keeps, kept only if unchanged.
     pub(super) fn scar_epoch(&self) -> u64 {
@@ -677,19 +684,63 @@ impl Body {
     /// `heat` at several layers of one column, its column's part (the map's air, the rock, the height) asked once.
     pub fn heats<const N: usize>(&self, face: u8, i: i32, j: i32, zs: [f64; N]) -> Option<[f32; N]> {
         let b = self.baked.as_ref()?;
-        let s = b.map.m as f64 / self.n as f64;
-        let (x, y) = self.map_xy(s, i as f64 + 0.5, j as f64 + 0.5);
-        let air = b.map.temp(face as usize, x, y)?;
-        let p = ROCKS.provinces.get(self.col_rock(face, i, j).province as usize)?;
-        let h = self.col_height(face, i, j);
+        let (air, heat, h) = self.heat_part(face, i, j)?;
         Some(zs.map(|z| {
-            let far = air + self.geotherm(p.heat, h, self.layer_r(z));
+            let far = air + self.geotherm(heat, h, self.layer_r(z));
             if b.craters.is_empty() {
                 return far;
             }
             // a live volcano's chamber and conduit warm the rock round them (generation 10's map)
             self.volcano_heat(self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5) * self.layer_r(z), far)
         }))
+    }
+    /// Column (face, i, j)'s part of `heats`: the map's air, its province's heat flow and its height. Kept until the
+    /// land is reshaped (`reshaped`): a scar's lava pool asked it of every node once a second, its heights uncached,
+    /// 360-585 ms (docs/perf-debt.md).
+    fn heat_part(&self, face: u8, i: i32, j: i32) -> Option<(f32, f32, f64)> {
+        // (a piece reading its parent's ground under fewer scars is not kept)
+        if SCARS_SEEN.get() != usize::MAX {
+            return self.heat_part_made(face, i, j);
+        }
+        let key = (face, i, j);
+        if let Some(&p) = self.tiles.heat.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+            return p;
+        }
+        let epoch = self.scar_epoch();
+        let p = self.heat_part_made(face, i, j);
+        let mut m = self.tiles.heat.lock().unwrap_or_else(|e| e.into_inner());
+        if self.scar_epoch() == epoch {
+            // (a column a key: some 40 MB before it starts again)
+            if m.len() >= 1 << 20 {
+                m.clear();
+            }
+            m.insert(key, p);
+        }
+        p
+    }
+    /// `heats` with its column's part made afresh (the reference of `heat_part`'s keeping).
+    #[cfg(test)]
+    pub(crate) fn heats_made<const N: usize>(&self, face: u8, i: i32, j: i32, zs: [f64; N]) -> Option<[f32; N]> {
+        let b = self.baked.as_ref()?;
+        let (air, heat, h) = self.heat_part_made(face, i, j)?;
+        Some(zs.map(|z| {
+            let far = air + self.geotherm(heat, h, self.layer_r(z));
+            if b.craters.is_empty() {
+                return far;
+            }
+            self.volcano_heat(self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5) * self.layer_r(z), far)
+        }))
+    }
+    /// `heat_part` made afresh.
+    pub(crate) fn heat_part_made(&self, face: u8, i: i32, j: i32) -> Option<(f32, f32, f64)> {
+        #[cfg(test)]
+        PARTS_MADE.with(|n| n.set(n.get() + 1));
+        let b = self.baked.as_ref()?;
+        let s = b.map.m as f64 / self.n as f64;
+        let (x, y) = self.map_xy(s, i as f64 + 0.5, j as f64 + 0.5);
+        let air = b.map.temp(face as usize, x, y)?;
+        let p = ROCKS.provinces.get(self.col_rock(face, i, j).province as usize)?;
+        Some((air, p.heat, self.col_height(face, i, j)))
     }
     /// The rock at face point (i, j) in columns, d its direction (ADR 0063): the province of the map cell, its
     /// border wandering as the biomes' do, and its layers' top, folded. `Rock::NONE` without a map's rock, and on
