@@ -80,7 +80,7 @@ One look for every page, so a tool learned once works everywhere.
   circle's middle when it walks one.
 - **Where the developer was:** the Studio starts on the page it was closed on, each page with the file it
   had open (`studio.txt`: `page=`, `open.<Page>=`; a file that is gone is skipped; `open=` on the command
-  line wins). Ctrl+1 to Ctrl+7 go to the pages. The inspector's top names the open file in the page's colour.
+  line wins). Ctrl+1 to Ctrl+9 go to the pages. The inspector's top names the open file in the page's colour.
 - **Try in game (F5):** saves the open file and starts the game on it: a creative world that keeps no save,
   the model, effect, structure or creature standing ahead at the spawn (a texture's block is given, to
   place). The game then shows every later save within a second, so the Studio and the game stay side by

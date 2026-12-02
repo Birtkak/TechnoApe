@@ -248,6 +248,12 @@ impl Fauna {
         self.dist = (self.dist + speed * self.last.elapsed().as_secs_f32().min(0.1)) % (RADIUS * std::f32::consts::TAU);
         self.last = std::time::Instant::now();
         app.view.show_model_placed(Some("creature"), Some(&clip.name), t, c.scale, self.circle.then(|| on_circle(self.dist)));
+        // the camera goes round with the walker, so it never leaves the frame (the turn, tilt and distance stay
+        // as dragged); its floor centre is the cell's middle moved along the circle (the renderer's FLOOR)
+        if self.circle {
+            let ([x, z], _) = on_circle(self.dist);
+            app.view.orbit.target = Vec3::new(0.5 + x, 0.4 * c.scale, 0.5 + z);
+        }
         app.view.show_state(None);
         app.view.live = true;
         Some(format!("{}: one cycle {:.2} s", clip.name, clip.length))
@@ -262,7 +268,7 @@ impl Fauna {
             return;
         }
         app.view.orbit.target = Vec3::new(0.5, 0.4, 0.5);
-        app.view.orbit.dist = if self.circle { 5.5 } else { 3.0 };
+        app.view.orbit.dist = if self.circle { 4.0 } else { 3.0 };
         app.view.orbit.pitch = if self.circle { 0.45 } else { 0.2 };
     }
 

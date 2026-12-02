@@ -510,7 +510,7 @@ impl Studio {
             Cmd::new("frame:reset", "Layout as new", "on every page: both panels shown, every section open and in its own order, every divider where it started"),
         ]
         .into_iter()
-        .chain(look::PAGES.iter().zip([Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7]).map(|((name, _), k)| Cmd::new(format!("page:{name}"), format!("{name} page"), format!("go to the {name} page")).key(Modifiers::COMMAND, k)))
+        .chain(look::PAGES.iter().zip([Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9]).map(|((name, _), k)| Cmd::new(format!("page:{name}"), format!("{name} page"), format!("go to the {name} page")).key(Modifiers::COMMAND, k)))
         .collect()
     }
 
@@ -1067,19 +1067,26 @@ impl Studio {
                 p.rect_stroke(thumb.expand(2.0), 6.0, egui::Stroke::new(4.0, behind), egui::StrokeKind::Inside);
                 let mut right = rect.max.x - 6.0;
                 let small = egui::FontId::proportional(look::small());
+                let x = thumb.max.x + GAP;
                 if row.flags.draft {
                     let g = p.layout_no_wrap("draft".into(), small.clone(), look::DRAFT);
                     let w = g.size().x;
-                    let pill = Rect::from_center_size(Pos2::new(right - w / 2.0 - 5.0, rect.center().y), Vec2::new(w + 10.0, g.size().y + 2.0));
-                    p.rect_filled(pill, pill.height() / 2.0, look::DRAFT.gamma_multiply(0.2));
-                    p.galley(pill.center() - g.size() / 2.0, g, look::DRAFT);
-                    right = pill.min.x - 4.0;
+                    let name_w = p.layout_no_wrap(name.into(), egui::FontId::proportional(look::body()), look::TEXT).size().x;
+                    if x + name_w + w + 16.0 + if row.flags.problem { 16.0 } else { 0.0 } <= right {
+                        let pill = Rect::from_center_size(Pos2::new(right - w / 2.0 - 5.0, rect.center().y), Vec2::new(w + 10.0, g.size().y + 2.0));
+                        p.rect_filled(pill, pill.height() / 2.0, look::DRAFT.gamma_multiply(0.2));
+                        p.galley(pill.center() - g.size() / 2.0, g, look::DRAFT);
+                        right = pill.min.x - 4.0;
+                    } else {
+                        // a name the pill would cut short keeps its room: the draft is a ring (unsaved is a dot)
+                        p.circle_stroke(Pos2::new(right - 4.0, rect.center().y), 3.5, egui::Stroke::new(1.5, look::DRAFT));
+                        right -= 14.0;
+                    }
                 }
                 if row.flags.problem {
                     p.circle_filled(Pos2::new(right - 4.0, rect.center().y), 4.0, look::BAD);
                     right -= 16.0;
                 }
-                let x = thumb.max.x + GAP;
                 let text_col = if on { Color32::WHITE } else if row.flags.made { look::TEXT } else { look::TEXT2 };
                 // a name too long for its row ends in "…", not under the badge
                 let mut job = egui::text::LayoutJob::simple_singleline(name.into(), egui::FontId::proportional(look::body()), text_col);
@@ -1094,7 +1101,8 @@ impl Studio {
                     p.circle_filled(Pos2::new((end + 9.0).min(right - 6.0), rect.center().y), 3.5, look::DRAFT);
                 }
                 let what = if row.flags.dirty { "not saved" } else if row.flags.made { "painted" } else { "not painted yet" };
-                if look::tip(resp, &format!("{}: {what}; a click opens it", row.label), "").clicked() {
+                let draft = if row.flags.draft { ", Claude's draft" } else { "" };
+                if look::tip(resp, &format!("{}: {what}{draft}; a click opens it", row.label), "").clicked() {
                     open = Some(row.id.clone());
                 }
             }
