@@ -1288,7 +1288,7 @@ fn a_mass_set_pulls_with_it_and_keeps_the_velocity() {
 /// its frame as it moves.
 #[test]
 fn a_piece_half_the_homes_mass_fits_beside_it() {
-    let mut w = free_world();
+    let mut w = big_world();
     let i = w.add_fragment(crate::bodies::Fragment { name: "A fragment 1".into(), from: 0, size: 2f64.cbrt(), orbit: (2.5, 0.0) }).unwrap();
     assert!((w.mass(i) / w.mass(0) - 0.5).abs() < 0.1, "{}", w.mass(i) / w.mass(0));
     let top = w.bodies[i].centre + DVec3::new(0.2, -0.3, 0.9).normalize() * (w.bodies[i].radius + 1.0);
@@ -1320,4 +1320,151 @@ fn the_sweep_finds_every_touching_pair() {
     got.sort();
     assert!(!every.is_empty());
     assert_eq!(got, every);
+}
+
+/// The home made lighter than its moon (`set_mass`, the break) hands the two's dominance over without a loop: the
+/// moon's state was relative to the home, the home's now to the moon, and the step neither overflows the stack nor
+/// moves either body off its inertial motion.
+#[test]
+fn a_home_made_lighter_than_its_moon_swaps_dominance_in_one_step() {
+    let mut w = free_world();
+    w.set_mass(1, 1000.0 * w.mass(0));
+    w.set_mass(0, w.mass(0));
+    assert_eq!(w.free[1].unwrap().around, 0);
+    let t = w.time;
+    let before = [w.motion(0, t), w.motion(1, t)];
+    tick_free(&mut w);
+    assert_eq!(w.free[0].unwrap().around, 1, "the home now round its heavier moon");
+    let dt = w.time - t;
+    for (k, (x, v)) in before.into_iter().enumerate() {
+        // (the other's pull over the tick: Terra falls hard towards a moon a thousand times its mass)
+        let d = before[1 - k].0 - x;
+        let a = d / d.length().powi(3) * (w.big_g() * w.mass(1 - k));
+        let (x1, v1) = w.motion(k as u16, w.time);
+        assert!((x1 - (x + v * dt)).length() < 0.5 && (v1 - v - a * dt).length() < 0.1, "body {k}: {:.3} m, {:.3} m/s off", (x1 - (x + v * dt)).length(), (v1 - v - a * dt).length());
+    }
+}
+
+/// A small piece dropped onto the home stops on its ground (ADR 0358): the piece grazing its dominant body takes
+/// that body live with it, so the two touch.
+#[test]
+fn a_piece_dropped_on_the_home_stops_at_its_ground() {
+    let mut w = free_world();
+    let i = w.add_fragment(piece(1, 6.0)).unwrap();
+    let touch = w.bodies[0].radius + w.bodies[i].radius;
+    let mut s = w.free[i].unwrap();
+    let up = s.p.normalize();
+    (s.around, s.p, s.v) = (0, up * (touch + 5.0), -up * 2.0);
+    w.free[i] = Some(s);
+    for k in 0..(30.0 * crate::net::TICK_HZ) as usize {
+        tick_free(&mut w);
+        let d = (w.centre_at(i as u16, w.time) - w.centre_at(0, w.time)).length();
+        assert!(d > touch * (1.0 - 1e-3), "tick {k}: {d:.2} m from the home's centre against {touch:.2}");
+    }
+}
+
+/// FOUR's rows with a home of 2048 columns (a radius over 2 * AMP: the frames' tests of a big piece beside it).
+fn big_world() -> World {
+    let rows = crate::bodies::parse(FOUR).unwrap();
+    let sizes = crate::bodies::sizes(&rows, 2048, 512);
+    World::of(&rows, sizes.iter().map(|&n| (n, None)).collect(), 3, 0.0, GENERATION)
+}
+
+/// A big piece beside the home does not take a player standing on the home under it into its frame (ADR 0358: its
+/// sphere ends `AMP` short of the home's ground).
+#[test]
+fn a_player_on_the_home_under_a_big_piece_keeps_the_homes_frame() {
+    let mut w = big_world();
+    let i = w.add_fragment(crate::bodies::Fragment { name: "A fragment 1".into(), from: 0, size: 1.25f64.cbrt(), orbit: (2.5, 0.0) }).unwrap();
+    let (pi, p0) = (w.pose(i, w.time), w.pose(0, w.time));
+    let up = p0.rot.inverse() * (pi.centre - p0.centre).normalize();
+    let (mut pos, mut vel) = (w.bodies[0].centre + up * (w.bodies[0].radius + 1.0), DVec3::ZERO);
+    assert_eq!(w.reframe(&mut pos, &mut vel), None, "handed over: the piece's sphere {:.0} m, {:.0} m off", w.soi(i), (pi.centre - p0.centre).length() - w.bodies[0].radius);
+}
+
+/// A player standing on a piece that rests on the home keeps its frame (ADR 0358: a piece's sphere holds its ground,
+/// however small its Hill sphere there).
+#[test]
+fn a_player_on_a_piece_resting_on_the_home_keeps_its_frame() {
+    let mut w = free_world();
+    let i = w.add_fragment(piece(1, 6.0)).unwrap();
+    let mut s = w.free[i].unwrap();
+    let up = s.p.normalize();
+    (s.around, s.p, s.v) = (0, up * (w.bodies[0].radius + w.bodies[i].radius), DVec3::ZERO);
+    w.free[i] = Some(s);
+    let away = w.pose(i, w.time).rot.inverse() * up;
+    let (mut pos, mut vel) = (w.bodies[i].centre + away * (w.bodies[i].radius + 1.0), DVec3::ZERO);
+    assert_eq!(w.reframe(&mut pos, &mut vel), None, "handed over: its sphere {:.1} m, its radius {:.1}", w.soi(i), w.bodies[i].radius);
+}
+
+/// A piece made of the home (its recoil) does not drag the home's other satellites: their inertial motion stays.
+#[test]
+fn a_piece_made_leaves_the_parents_other_satellites_moving_as_they_were() {
+    let mut w = free_world();
+    let a = w.add_fragment(piece(1, 6.0)).unwrap();
+    let before = w.motion(a as u16, w.time);
+    w.add_fragment(crate::bodies::Fragment { name: "A fragment 2".into(), from: 0, size: 2.0, orbit: (3.0, 0.0) }).unwrap();
+    let after = w.motion(a as u16, w.time);
+    assert!((after.1 - before.1).length() < 1e-9 * before.1.length().max(1.0), "{:.4} m/s", (after.1 - before.1).length());
+    assert!((after.0 - before.0).length() < 1e-6, "{:.6} m", (after.0 - before.0).length());
+}
+
+/// A body on rails round the sun is kicked by every other body's pull alone (the sun does not move, ADR 0358: no
+/// planet's pull on it is taken off).
+#[test]
+fn a_body_on_rails_round_the_sun_feels_every_other_pull_whole() {
+    let mut w = free_world();
+    w.set_mass(0, w.mass(0));
+    tick_free(&mut w);
+    let s0 = w.free[0].unwrap();
+    assert!(!s0.live && s0.around == crate::bodies::SUN, "{s0:?}");
+    let (t, g) = (s0.t, w.big_g());
+    let want: DVec3 = (1..w.bodies.len())
+        .map(|j| {
+            let d = w.centre_at(j as u16, t) - w.centre_at(0, t);
+            d / d.length().powi(3) * (g * w.mass(j))
+        })
+        .sum();
+    w.kick_rails(t, 1.0, g);
+    let dv = w.free[0].unwrap().v - s0.v;
+    assert!((dv - want).length() < 1e-6 * want.length(), "{dv} against {want}");
+}
+
+/// A piece at 500 m/s does not pass through another (ADR 0358): neither ticked nor in one step of ten seconds (a
+/// client catching up).
+#[test]
+fn a_fast_piece_does_not_pass_through_another() {
+    let run = |ticked: bool| {
+        let mut w = free_world();
+        let (a, b) = (w.add_fragment(piece(1, 6.0)).unwrap(), w.add_fragment(piece(2, 6.0)).unwrap());
+        let sa = w.free[a].unwrap();
+        let n = (sa.base * DVec3::Z).normalize();
+        w.free[b] = Some(crate::bodies::Free { p: sa.p + n * 2250.0, v: sa.v - n * 500.0, ..sa });
+        if ticked {
+            for _ in 0..(10.0 * crate::net::TICK_HZ) as usize {
+                tick_free(&mut w);
+            }
+        } else {
+            w.time += 10.0;
+            let t = w.time;
+            w.free_to(t);
+        }
+        (w.centre_at(b as u16, w.time) - w.centre_at(a as u16, w.time)).dot(n)
+    };
+    for ticked in [true, false] {
+        let d = run(ticked);
+        assert!(d > 0.0, "ticked {ticked}: through, {d:.1} m on the other side");
+    }
+}
+
+/// The free states told (`set_free`) are all there are: a body free here but not in them is on its rails again.
+#[test]
+fn free_states_told_replace_every_free_state() {
+    let mut w = free_world();
+    w.add_fragment(piece(1, 6.0)).unwrap();
+    let told = w.free_states();
+    w.set_mass(3, w.mass(3));
+    w.set_free(told.clone());
+    assert!(w.free[3].is_none());
+    assert_eq!(w.free_states(), told);
 }

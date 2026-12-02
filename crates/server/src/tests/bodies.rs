@@ -418,6 +418,12 @@ fn a_free_fragment_moves_is_told_saved_and_gone_to() {
     assert_eq!(save.free, s.world.free_states());
     let back = Server::from_save(save.clone(), channel().1);
     assert_eq!(back.world.free[n], s.world.free[n]);
+    // a save with the free state of a body it has not, or not finite, is refused, not a panic
+    let (i0, f0) = save.free[0];
+    for bad in [(99, f0), (i0, engine::bodies::Free { p: glam::DVec3::NAN, ..f0 })] {
+        let e = Save::from_bytes(&Save { free: vec![bad], ..save.clone() }.to_bytes()).err().expect("refused");
+        assert!(e.contains("free state"), "{e}");
+    }
     // one without the states starts on its circle at its time
     let old = Server::from_save(Save { version: 23, free: Vec::new(), ..save }, channel().1);
     let (w, f) = (&old.world, &old.world.bodies[n]);

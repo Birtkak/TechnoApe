@@ -640,6 +640,11 @@ impl Save {
             None => Save21::from_bytes(b)?.into(),
         };
         engine::world::known_generation(s.gen)?;
+        // (each free state of a body the save has, round the sun or another of them, its numbers in reach, ADR 0358)
+        let n = s.bodies.len();
+        if let Some((i, _)) = s.free.iter().find(|(i, f)| *i as usize >= n || !f.finite() || (f.around != engine::bodies::SUN && (f.around as usize >= n || f.around == *i))) {
+            return Err(format!("the save's free state of body {i} is of no body here or out of reach"));
+        }
         if s.version < 10 {
             let deep: Vec<i32> = s.bodies.iter().map(|b| engine::world::deep_layers(b.0)).collect();
             for (b, _) in &mut s.edits {

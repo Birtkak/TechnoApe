@@ -441,7 +441,21 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Fragment(f) => f.check(&world.rows).is_ok() && f.name.len() <= 64,
         // (bodies there are, each relative to the sun or another body there, every number finite and its mass over 0:
         // ADR 0358)
-        ToClient::Free(v) => v.iter().all(|(i, s)| (*i as usize) < world.bodies.len() && (s.around == crate::bodies::SUN || (s.around as usize) < world.bodies.len() && s.around != *i) && s.finite()),
+        ToClient::Free(v) => {
+            let n = world.bodies.len();
+            // (one time for all; and every chain of bodies round bodies ends at the sun, no loop: `World::motion` follows them)
+            let ends = |i: u16| {
+                let mut k = i;
+                for _ in 0..=v.len() {
+                    match v.iter().find(|(j, _)| *j == k) {
+                        Some((_, s)) => k = s.around,
+                        None => return true,
+                    }
+                }
+                false
+            };
+            v.iter().all(|(i, s)| (*i as usize) < n && (s.around == crate::bodies::SUN || (s.around as usize) < n && s.around != *i) && s.finite() && s.t == v[0].1.t && ends(*i))
+        }
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
         ToClient::Chest { at, slots } => ok(at) && slots.len() == crate::items::CHEST_SLOTS,
@@ -913,6 +927,11 @@ mod tests {
         use crate::bodies::Free as R;
         for bad in [(3, s), (2, R { around: 2, ..s }), (2, R { around: 7, ..s }), (2, R { v: glam::DVec3::NAN, ..s }), (2, R { t: f64::INFINITY, ..s }), (2, R { m: 0.0, ..s })] {
             assert!(!fits(&w, &ToClient::Free(vec![bad])), "{bad:?}");
+        }
+        // nor a loop of bodies round each other, states of two times, or numbers past any world's
+        let home = R { around: 2, ..s };
+        for bad in [vec![(2, s), (0, home)], vec![(2, s), (0, R { around: crate::bodies::SUN, t: s.t + 1.0, ..s })], vec![(2, R { p: glam::DVec3::X * 1e300, ..s })], vec![(2, R { v: glam::DVec3::X * 1e300, ..s })], vec![(2, R { t: 1e300, ..s })]] {
+            assert!(!fits(&w, &ToClient::Free(bad.clone())), "{bad:?}");
         }
     }
 

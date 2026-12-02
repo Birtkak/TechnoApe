@@ -345,9 +345,10 @@ pub struct Free {
 pub const SUN: u16 = u16::MAX;
 
 impl Free {
-    /// Every number finite (`net::fits`).
+    /// Every number finite and within any world's (`net::fits`, a save's): a clock within 30,000 years, a place within
+    /// 1e15 m, speeds under light's, a mass over 0 and under 1e40 kg, so `World::kepler` stays finite on them.
     pub fn finite(&self) -> bool {
-        self.t.is_finite() && self.p.is_finite() && self.v.is_finite() && self.base.is_finite() && self.angle.is_finite() && self.spin.is_finite() && self.m.is_finite() && self.m > 0.0
+        self.t.abs() < 1e12 && self.p.length() < 1e15 && self.v.length() < 3e8 && self.base.is_finite() && self.angle.is_finite() && self.spin.abs() < 1e3 && self.m > 0.0 && self.m < 1e40
     }
 }
 

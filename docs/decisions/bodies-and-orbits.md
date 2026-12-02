@@ -236,18 +236,21 @@ round each other (the developer's calls, 2026-12-02: "fix shortcuts", then no fi
   as its row does). With no fragment nothing is free and every body is on its analytic orbit, to the bit.
 - **Made with its momentum**: `add_fragment` starts a piece on the circle it was posed on, at that circle's speed and
   spin, and takes its momentum from its parent (the parent leaves its analytic orbit), so the two's common centre keeps
-  the parent's motion.
-- **Modes** (`modes`, each step, in a fixed order: heaviest first, then by index): a free body is on **Kepler rails**
-  round its dominant body while no other body (but its own satellites, down the line) is within 3 of its Hill radii and
-  its orbit does not graze its dominant body; else **live**, and so is every free body within 3 Hill radii of a live
-  one. A body whose dominant body changes is re-expressed on the new one. A piece under a ninth of its parent's mass
+  the parent's motion; the parent's other satellites keep theirs (as after a contact pushes a live body).
+- **Modes** (`modes`, each chunk, in a fixed order: heaviest first, then by index): a free body is on **Kepler rails**
+  round its dominant body while no other body (but its own satellites, down the line) is, or could come in the chunk at
+  their speed apart, within 3 of its Hill radii and its orbit does not graze its dominant body; else **live**, and so is
+  every free body within 3 Hill radii of a live one, and the dominant body of one that grazes it (so they touch). A body
+  whose dominant body changes is re-expressed on the new one from every body's inertial motion taken first (Terra made
+  lighter than Luna swaps them in one step). A piece under a ninth of its parent's mass
   alone beside it rides rails; a heavier one is live with its parent, which then recoils from it.
 - **Step** (`step_free`, `free_to`): chunks of at most 10 s; in each, a half kick, the drift, a half kick (velocity
   Verlet). A body on rails drifts on its two-body orbit (`kepler`: universal variables, exact on any conic, mu the two
-  masses) and is kicked by every other body and the sun less what they pull its dominant body by (the tides). The live
+  masses) and is kicked by every other body and the sun less what they pull its dominant body by (the tides; round the sun, which does not move, nothing less). The live
   bodies drift together in the inertial frame under their **direct pairwise pull** on each other (each pair once, its
   force shared, a fixed order, no fused multiply-adds), in substeps of at most 1 s (8 or more, of at most 0.125 s,
-  while any pair is within twice its radii), and are kicked by every body not live and the sun **once a chunk** at its
+  while any pair is within twice its radii; and short enough that no pair which could meet moves along each other more
+  than half their radii in one, so nothing passes through, a client's catch-up too), and are kicked by every body not live and the sun **once a chunk** at its
   ends (one chunk a tick). A step past an hour (a clock set far, a client's first frame) is every free body's two-body
   orbit alone. G is the one of real gravity (ADR 0180).
 - **Contact** (`contact`, after every substep, the pairs from a **sorted sweep** along x): live bodies that overlap
@@ -258,15 +261,19 @@ round each other (the developer's calls, 2026-12-02: "fix shortcuts", then no fi
 - **Pose** (`World::pose`, `centre_at`, `motion`): a free body at its state's time where the step has it, away from
   it on its two-body orbit round its dominant body (a local hour's search, eclipses, a prediction). A row's body still
   on its analytic orbit (Luna round a free Terra) is posed on its parent's centre where that is now.
-- **Frames**: a fragment's sphere of influence is its Hill sphere round its dominant body at its distance now (at most a
-  quarter of the grids' spacing), so a piece half Terra's mass beside it keeps a frame its size; `add_fragment` refuses
-  only a piece bigger than its Hill sphere. A player on a moving piece stays in its frame. A row's body keeps its sphere
+- **Frames**: a fragment's sphere of influence is its Hill sphere round its dominant body at its distance now, ended
+  `AMP` short of that body's ground (a player on Terra under a big piece stays Terra's) but at least its own radius and
+  `AMP` (a player on a piece resting on Terra stays the piece's), at most a quarter of the grids' spacing; so a piece
+  most of Terra's mass beside it keeps a frame its size. `add_fragment` refuses a piece bigger than that sphere before
+  its floor. A player on a moving piece stays in its frame. A row's body keeps its sphere
   of influence when free.
 - **Sync**: the server steps them every tick (the authority; deterministic, so a replay steps them the same) and sends
   `ToClient::Free` (every free body's state with its dominant body, mass and mode; the last variant) to everyone once a
   second and to a joining client right after its welcome; a client (and a bot, which stands on them) sets them and
   steps the same code on its own clock (`set_free`, `free_to`). `net::fits` asks that every body named is there, its
-  dominant body is the sun or another body there, every number is finite and its mass over 0.
+  dominant body is the sun or another body there with no loop of bodies round each other, all states are of one time,
+  and every number is within reach (`Free::finite`); the states told replace all a client had. A save's are checked the
+  same way on reading.
 - **Saves v24** keep the states after the fragments (`Save::free`); a 23 reads with none and its fragments start on
   their circles at its time. A recording that starts from a save of 23 or older (`Ev::Loaded`) no longer reads.
 - `/goto <name>` takes the whole rest of the line and the world's rows (`World::find`): `/goto Terra fragment 1`.

@@ -218,9 +218,9 @@ impl Server {
         // step's tide, and the next step retides exactly when the running world's did (ADR 0067)
         s.world.time = save.tick.saturating_sub(1) as f64 / TICK_HZ;
         // the fragments where the save had them moving (ADR 0358); a 23's start on their circles at its time
+        // (`Save::from_bytes` refused one of no body)
         let n = s.world.free.len();
-        for (i, f) in &save.free {
-            assert!((*i as usize) < n, "this world's free state of body {i} is of no body: it cannot be carried on");
+        for (i, f) in save.free.iter().filter(|(i, _)| (*i as usize) < n) {
             s.world.free[*i as usize] = Some(*f);
         }
         if save.free.is_empty() {
