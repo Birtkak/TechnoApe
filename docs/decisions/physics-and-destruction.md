@@ -142,15 +142,22 @@ where it falls to rock's vapour pressure, the impactor too past iron's) by its p
 The developer: it carries heat and its own matter as a crater of blocks does (`impact::scar_heat`, reckoned from 2048
 points over the bowl before it is reshaped, as `boil` and `dig` walk a small one's cells): the water there boils first
 by its share of what the bowl held (steam to the near gas and the air grid), the rest of the heat melts rock, at most
-the bowl, poured as lava 2 m deep on the floor; each kind of block gives off its gas where the shock passes its
+the bowl, all of it poured as lava on the floor as a pool stands in the bowl (deepest in the middle, at most 10,000
+columns, deeper where it is wider, the liquids spreading it; 300 columns a tick from the middle out, once its iron is
+laid); each kind of block gives off its gas where the shock passes its
 pressure (into the near gas and the body's air for good, its lime to the dust); the impactor's iron, unless vaporised,
 lies in the floor as a half sphere of its volume (at most a million cells), laid over ticks as a crater's edits are.
 Whoever stands within 3 radii is set on the new ground. On the 4 km planet 60 m of iron at 2.5 km/s makes a scar
-757 m across and 151 m deep. Shortcuts: at most 20,000 m3 of the melt poured (the rest counted); the water it boils is
-counted, not taken (the sea's rule fills a bowl under sea level again, a crater lake); a scar's blanket reaches at most
+757 m across and 151 m deep and pours 180,000 m3 of lava. The developer (2026-12-02): pour all of it, the lava to glow,
+the scar on the map. A scar struck on land (its middle over the sea's level before it) is dry in all its bowl
+(`Body::scar_dry`, decided once when it is made): the sea's rule does not fill it (it filled the bowl at once and
+quenched the lava to basalt within 5 s), rain or a breach of its rim does; one struck in the sea is the sea's
+(shortcut: a scar on a coast is all dry or all sea, its rim taken to hold the sea out). The client meshes the liquids'
+tiles of a frame's messages once (a flowing pool's twenty a second, meshed one by one, held the frame for minutes). The map's globe draws each body's scars on its heights, a dry one as bare grey-brown
+rock (`globe::Scars`). Shortcuts: the water it boils is taken from the open water's account, not from cells; a save made
+while it pours keeps what was poured; a scar's blanket reaches at most
 a quarter of the way round its body (larger ones are capped until the body breaks, stage 4b); builds, edits and stored
-water in a scar's bowl stay at their cells over the lowered ground; scars add (a second in a first's bowl deepens it);
-the map's globe does not show them. Review: a height tile, plant spot or water level made while a scar came is not
+water in a scar's bowl stay at their cells over the lowered ground; scars add (a second in a first's bowl deepens it). Review: a height tile, plant spot or water level made while a scar came is not
 kept (the scars' epoch), the caches are freed outside their locks, a lazy body unloaded keeps its scars on its stub,
 the re-meshing is not urgent, ejecta come from within 0.9 radii (past it the rim rose over them). Also: `acts=` keeps a
 comma that starts no timed act in its act, so `1:say:/goto x,y,z` plays.

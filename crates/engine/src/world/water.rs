@@ -30,7 +30,7 @@ pub fn sea_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]>
         for x in 0..n {
             let (ci, cj) = (base.x + x as i32 * s, base.y + y as i32 * s);
             // the same sample as `generate`: the middle of the (coarse) column
-            if wet.binary_search(&Col::new(key.body, key.face, ci, cj).tile()).is_err() && heights.h[x + 1 + (y + 1) * P] < r {
+            if wet.binary_search(&Col::new(key.body, key.face, ci, cj).tile()).is_err() && heights.h[x + 1 + (y + 1) * P] < r && !body.scar_dry(key.face, ci, cj) {
                 let solid = match gen {
                     Gen::Cells(c) => c[pidx(x + 1, y + 1, zl + 1)] != 0,
                     Gen::Solid => true,

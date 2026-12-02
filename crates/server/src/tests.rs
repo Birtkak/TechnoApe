@@ -7615,6 +7615,12 @@ fn a_strike_past_the_blocks_limit_reshapes_the_land() {
     let lava0 = s.world.water.erupted;
     s.meteor_contact(hit, hit, m, None, None, &mut changed);
     assert_eq!(s.world.bodies[0].scars().len(), 1, "a scar");
+    // its melt poured a few hundred columns a tick, the middle first
+    assert!(!s.pouring.is_empty(), "its melt pouring");
+    for _ in 0..1000 {
+        s.pour_scars();
+    }
+    assert!(s.pouring.is_empty(), "all of its melt poured: {} columns left", s.pouring.len());
     // (at 20 km/s its iron is vaporised: none laid in the floor)
     assert!(s.forming.is_empty() && changed.is_empty(), "nothing dug in blocks");
     assert!(s.world.water.erupted > lava0, "its melt poured as lava");
@@ -7644,8 +7650,10 @@ fn a_scars_iron_lies_in_its_floor_under_its_melt() {
     let mut changed = Vec::new();
     s.meteor_contact(hit, hit, m, None, None, &mut changed);
     assert_eq!(s.world.bodies[0].scars().len(), 1, "a scar");
-    assert!(s.world.water.erupted > lava0, "its melt poured as lava");
+    assert!(!s.pouring.is_empty(), "its melt pouring");
     assert!(!s.forming.is_empty(), "its iron forming");
+    s.pour_scars();
+    assert_eq!(s.world.water.erupted, lava0, "its melt waits for its iron to be laid");
     for _ in 0..200 {
         if s.forming.is_empty() {
             break;
@@ -7659,4 +7667,20 @@ fn a_scars_iron_lies_in_its_floor_under_its_melt() {
     let d = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
     let floor = s.world.air_over_ground(0, d);
     assert_eq!(s.world.block(Block { pos: floor.pos - glam::IVec3::Z, ..floor }), iron, "iron under its middle");
+    // then its melt poured a few hundred columns a tick, the middle first: all of it, not the 20,000 m3 it was held to
+    for _ in 0..1000 {
+        s.pour_scars();
+    }
+    assert!(s.pouring.is_empty(), "all of its melt poured: {} columns left", s.pouring.len());
+    assert!(s.world.water.erupted - lava0 > 20_000 * engine::liquid::U, "its melt poured as lava: {} m3", (s.world.water.erupted - lava0) / engine::liquid::U);
+    // its bowl under the sea's level stays dry: no sea in it, so its lava stays lava (it was quenched to basalt)
+    let body = &s.world.bodies[0];
+    assert!(body.sea.is_some_and(|sea| (floor.pos.z as f64) < sea), "the floor under the sea's level ({} against {:?})", floor.pos.z, body.sea);
+    assert_eq!(body.sea_tide(floor.face, floor.pos.x, floor.pos.y, None), None, "no sea in the bowl");
+    for _ in 0..100 {
+        s.tick();
+    }
+    let lava = engine::fluids::FLUIDS.now().kind("lava").unwrap();
+    let g = s.world.ground();
+    assert_eq!(s.world.water.kind_in(&g, engine::world::World::col(floor), floor.pos.z), Some(lava), "its lava still lava 5 s on");
 }

@@ -562,6 +562,7 @@ impl Server {
         // tick of 60,000), until a fall checked once a column is done
         let mut forming = Vec::new();
         self.form(&mut forming);
+        self.pour_scars();
         // rigid bodies (ADR 0226): they move, and debris at rest goes back into the grid as this tick's edits, so the
         // falls below wake over it
         // (out of the world while they step: they read its ground)

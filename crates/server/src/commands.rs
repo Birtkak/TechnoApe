@@ -28,6 +28,10 @@ pub struct Forming {
     pub scar: bool,
 }
 
+/// How many columns of a scar's pool are poured a tick (`pour_scars`): about 100 us each, its ground found and
+/// poured.
+const POUR_COLS: usize = 300;
+
 /// Gas let out by an impact into the near gas's queue, nearest first, up to `NEAR_KG` in all: the kg taken.
 fn near_gas(list: impl Iterator<Item = (Block, usize, f64, f64)>, due: &mut Vec<(Block, usize, f64, f64)>) -> f64 {
     let mut left = NEAR_KG;
@@ -201,14 +205,11 @@ impl Server {
         let heat = engine::impact::scar_heat(&self.world, hit, s, radius, scar.depth, seed ^ 0x5CA7);
         self.world.add_scar(body, scar);
         // the melt on its floor, the iron under it (over ticks, as a crater's edits)
-        let mut poured = 0;
-        if !self.world.bodies[body].gas {
-            for (b, m3) in engine::impact::scar_pool(&self.world, body, up, heat.melt_m3) {
-                if self.world.pour_melt(b, m3) {
-                    poured += m3;
-                }
-            }
-        }
+        // (poured `POUR_COLS` columns a tick from the middle out: `pour_scars`; at once it held the tick 4 s)
+        let mut pool = if self.world.bodies[body].gas { Vec::new() } else { engine::impact::scar_pool(&self.world, body, &scar, heat.melt_m3) };
+        let poured: i64 = pool.iter().map(|p| p.1).sum();
+        pool.reverse();
+        self.pouring.extend(pool);
         // whoever stands where the rim rose stands on it (the review; shortcut: bodies, stacks and items there stay
         // where they were, in the new ground)
         for c in self.clients.iter_mut().filter(|c| self.world.frame_at(c.phys.pos) == body && c.phys.pos.distance(mid) < 3.0 * radius + 64.0) {
@@ -252,7 +253,7 @@ impl Server {
         self.loft(hit.body, up, heat.dust, heat.steam_kg - near_steam, s, radius);
         if block.is_none() {
             self.say(format!(
-                "meteorite struck: the land reshaped, a crater {:.0} m across, {:.0} m deep (past the blocks' {:.0} m); {} blocks thrown; {} of {} in its floor; {:.0} m\u{b3} of melt ({} poured); {:.2e} kg of water boiled, {:.2e} kg of gas, {:.2e} kg of dust into the air ({:.0} ms)",
+                "meteorite struck: the land reshaped, a crater {:.0} m across, {:.0} m deep (past the blocks' {:.0} m); {} blocks thrown; {} of {} in its floor; {:.0} m\u{b3} of melt ({} pouring); {:.2e} kg of water boiled, {:.2e} kg of gas, {:.2e} kg of dust into the air ({:.0} ms)",
                 diameter,
                 scar.depth,
                 engine::impact::MAX_DIAMETER,
@@ -364,6 +365,21 @@ impl Server {
         let up = (mid - self.world.bodies[hit.body as usize].centre).normalize();
         self.loft(hit.body, up, c.dust, 0.0, s, c.radius);
         self.forming.push(Forming { hit, s: *s, c, next: 0, thrown: false, t0, block, scar: false });
+    }
+
+    /// A scar's melt (ADR 0351): `POUR_COLS` of its columns a tick, the middle first (`pouring` holds them last first).
+    /// shortcut: a save made while it pours keeps what was poured, not what was still to pour.
+    pub(super) fn pour_scars(&mut self) {
+        // (once its iron is laid: laid under lava, each tick's 15,000 edits had its stored columns' gaps found again,
+        // 100-280 ms a tick; on the dry floor they are passed)
+        if self.forming.iter().any(|f| f.scar) {
+            return;
+        }
+        for _ in 0..POUR_COLS {
+            let Some((col, m3)) = self.pouring.pop() else { return };
+            let at = engine::impact::pour_column(&self.world, col);
+            self.world.pour_melt(at, m3);
+        }
     }
 
     /// The craters forming (ADR 0338): `FORM_EDITS` of their edits a tick, the bowl's from its middle out and then

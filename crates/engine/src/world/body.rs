@@ -270,7 +270,20 @@ impl Body {
     /// the tide moves.
     pub fn sea_tide(&self, face: u8, i: i32, j: i32, tide: Option<&Tide>) -> Option<f64> {
         let d = || self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5);
+        if self.scar_dry(face, i, j) {
+            return None;
+        }
         self.sea.map(|s| s + tide.map_or(0.0, |t| self.tide_layers(t, d())))
+    }
+    /// Whether column (i, j) lies in the bowl of a scar struck on land (its middle over the sea before it, ADR
+    /// 0351): the sea is not there (an inland crater fills by rain, or a breach of its rim, not at once); a crater
+    /// struck in the sea is the sea's. shortcut: a scar's middle decides for all of its bowl (a scar on a coast is
+    /// all dry or all sea), its rim taken to hold the sea out; upgrade with the rim's lowest point against the sea.
+    pub fn scar_dry(&self, face: u8, i: i32, j: i32) -> bool {
+        if self.scar_epoch() == 0 || self.sea.is_none() {
+            return false;
+        }
+        self.scars_offset(self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5), true) < -1.0
     }
     /// The river or lake generation puts over column (i, j), the sea left out: `water_tide`'s part no tide
     /// moves (it is the sea's where the sea stands at or over its top).
@@ -400,13 +413,18 @@ impl Body {
     }
     /// The scars on it (ADR 0351).
     pub fn scars(&self) -> Vec<Scar> {
-        self.scars.read().unwrap_or_else(|e| e.into_inner()).clone()
+        self.scars.read().unwrap_or_else(|e| e.into_inner()).iter().map(|s| s.0).collect()
     }
     /// A scar on its land (ADR 0351): every height made from now on has it; the heights, plant feet and water
     /// levels made before are dropped, so whatever is built again is built on it.
     pub fn add_scar(&self, s: Scar) {
         use std::sync::atomic::Ordering::SeqCst;
-        self.scars.write().unwrap_or_else(|e| e.into_inner()).push(s);
+        // dry when the ground at its middle stood over the sea before it (`scar_dry`): looked at once, here, as the
+        // ground before a scar is a map's uncached heights (per column it held the frame thread for minutes)
+        let (f, i, j) = self.locate(s.dir);
+        let before = if self.baked.is_some() { self.height_unscarred(f, i, j, s.dir, 0) } else { self.height(s.dir) - self.scar_offset(s.dir) };
+        let dry = self.sea.is_some_and(|sea| before > self.layer_r(sea));
+        self.scars.write().unwrap_or_else(|e| e.into_inner()).push((s, dry));
         // (the epoch moves under each cache's lock, so a worker that began before it does not put back what it made;
         // what was cached is freed outside the locks: the frame thread's physics takes them per column)
         let tiles = {
@@ -429,10 +447,14 @@ impl Body {
         if self.scar_epoch() == 0 {
             return 0.0;
         }
+        self.scars_offset(d, false)
+    }
+    /// `scar_offset` of every scar, or of the dry ones only.
+    fn scars_offset(&self, d: DVec3, dry_only: bool) -> f64 {
         let s = self.scars.read().unwrap_or_else(|e| e.into_inner());
         s.iter()
-            .filter(|c| d.dot(c.dir) > (3.0 * c.radius.max(1.0) / self.radius).min(std::f64::consts::PI).cos())
-            .map(|c| c.offset(self.radius * d.dot(c.dir).clamp(-1.0, 1.0).acos()))
+            .filter(|c| (c.1 || !dry_only) && d.dot(c.0.dir) > (3.0 * c.0.radius.max(1.0) / self.radius).min(std::f64::consts::PI).cos())
+            .map(|c| c.0.offset(self.radius * d.dot(c.0.dir).clamp(-1.0, 1.0).acos()))
             .sum()
     }
     /// Surface radius `h` at unit direction `d` with the scars on it, kept within the heights generation's
