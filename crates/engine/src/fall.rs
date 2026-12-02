@@ -16,7 +16,7 @@ pub const BUDGET: usize = 1024;
 pub const SLOPES_AND_SLIDES: bool = false;
 
 /// (body, face, layer, i, j): layer first, so a tick visits bottom up and a stack falls together.
-type Key = (u8, u8, i32, i32, i32);
+type Key = (u16, u8, i32, i32, i32);
 
 fn key(b: Block) -> Key {
     (b.body, b.face, b.pos.z, b.pos.x, b.pos.y)

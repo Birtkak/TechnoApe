@@ -207,7 +207,7 @@ pub fn cells(world: &World, pos: DVec3) -> impl Iterator<Item = Block> + '_ {
         js.clone().flat_map(move |j| {
             ls.clone().filter_map(move |l| {
                 if (0..b.n).contains(&i) && (0..b.n).contains(&j) {
-                    Some(Block { body: bi as u8, face: face as u8, pos: glam::IVec3::new(i, j, l) })
+                    Some(Block { body: bi as u16, face: face as u8, pos: glam::IVec3::new(i, j, l) })
                 } else if warped {
                     None
                 } else {
@@ -246,7 +246,7 @@ pub fn in_ground(world: &World, pos: DVec3) -> bool {
         return true;
     }
     // `cells` walks the layers of one column after another: one terrain lookup per column, not per cell
-    let mut col: Option<((u8, u8, i32, i32), f64)> = None;
+    let mut col: Option<((u16, u8, i32, i32), f64)> = None;
     cells(world, pos).any(|b| {
         if let Some(m) = world.edit(b) {
             return BLOCKS.solid(m);

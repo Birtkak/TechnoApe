@@ -38,7 +38,7 @@ impl Server {
         // follows the hour: asked each step); given before the sources, which may make cells
         // (and the planet's whole air, ADR 0333: its mix and pressure are the air at rest's)
         let air = world.gases.first().copied().flatten().map_or(0, |g| g.pa.to_bits() ^ g.mix[engine::gas::O2].to_bits().rotate_left(13) ^ g.mix[engine::gas::CO2].to_bits().rotate_left(29));
-        let key = weather.as_ref().map(|w| (0u8, w.view().hash ^ w.view().t.to_bits().rotate_left(21) ^ (w.heat.to_bits() as u64).rotate_left(42) ^ air));
+        let key = weather.as_ref().map(|w| (0u16, w.view().hash ^ w.view().t.to_bits().rotate_left(21) ^ (w.heat.to_bits() as u64).rotate_left(42) ^ air));
         gas.key(key);
         // what was let out since (ADR 0332): in its cell, or the first open one over it; none where there is no air
         // (Luna: it is gone to space)

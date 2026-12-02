@@ -520,10 +520,10 @@ pub fn march_steps(chord: f64, width: usize) -> usize {
 }
 
 /// A column's key on the map: its body, face and column.
-pub type Column = (u8, u8, i32, i32);
+pub type Column = (u16, u8, i32, i32);
 /// The edited columns are kept by tiles of `TILE` x `TILE` columns (its body, face and tile), so the screen's
 /// share of them is found without walking the rest (`State::visible`).
-pub type Tile = (u8, u8, i32, i32);
+pub type Tile = (u16, u8, i32, i32);
 pub const TILE: i32 = 64;
 fn tile_of(k: Column) -> Tile {
     (k.0, k.1, k.2.div_euclid(TILE), k.3.div_euclid(TILE))
@@ -869,7 +869,7 @@ impl State {
         for (f, bx) in boxes.iter().enumerate() {
             let Some([i0, j0, i1, j1]) = *bx else { continue };
             for ti in i0 - 1..=i1 + 1 {
-                for tile in self.tops.range((b as u8, f as u8, ti, j0 - 1)..=(b as u8, f as u8, ti, j1 + 1)).map(|e| e.1) {
+                for tile in self.tops.range((b as u16, f as u8, ti, j0 - 1)..=(b as u16, f as u8, ti, j1 + 1)).map(|e| e.1) {
                     for t in tile.values() {
                         if out.len() >= cap {
                             return out;

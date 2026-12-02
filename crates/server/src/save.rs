@@ -783,7 +783,7 @@ mod tests {
     fn a_save_from_before_the_deep_ground_moves_up() {
         let (n, m) = (1536, 32);
         assert_eq!((engine::world::deep_layers(n), engine::world::deep_layers(m)), (146, 0));
-        let at = |body: u8, z: i32| Block { body, face: 1, pos: IVec3::new(3, 4, z) };
+        let at = |body: u16, z: i32| Block { body, face: 1, pos: IVec3::new(3, 4, z) };
         let col = engine::liquid::Col::new(0, 1, 3, 4);
         let mut s = Save21 { planet_n: n, moon_n: m, edits: vec![(at(0, 70), 0), (at(1, 70), 0)], water: vec![(col, vec![(60, 62, 5), (70, engine::liquid::OPEN, 0)])], ..save(9, registry()) };
         let mut bytes = s.to_bytes();

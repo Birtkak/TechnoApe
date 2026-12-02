@@ -270,6 +270,11 @@ impl Hasher for Fx {
     fn write_u8(&mut self, v: u8) {
         self.write_u64(v as u64)
     }
+    // a body (u16 since ADR 0355) hashes as the byte it was: maps keyed by blocks keep their order, and with it the
+    // ground generated from them
+    fn write_u16(&mut self, v: u16) {
+        self.write_u64(v as u64)
+    }
     fn write_i32(&mut self, v: i32) {
         self.write_u64(v as u32 as u64)
     }
@@ -729,7 +734,7 @@ pub fn material(depth: f64, ground: &[u16; 3]) -> u16 {
 /// One block of a body: pos = (column i, column j, layer).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Block {
-    pub body: u8,
+    pub body: u16,
     pub face: u8,
     pub pos: IVec3,
 }
@@ -893,7 +898,7 @@ pub struct FarSnap {
 /// A chunk of the LOD octree in grid space: level L has cells of 2^L columns and layers, 32 cells per edge.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Key {
-    pub body: u8,
+    pub body: u16,
     pub face: u8,
     pub level: u8,
     pub pos: IVec3,

@@ -416,7 +416,7 @@ fn folded_columns_are_neighbours_in_space() {
 #[test]
 fn block_at_finds_the_block_of_its_centre() {
     let w = World::new(96, 32, 1337);
-    for body in 0..2u8 {
+    for body in 0..2u16 {
         let n = w.bodies[body as usize].n;
         for face in 0..6u8 {
             for (i, j, l) in [(0, 0, 0), (n - 1, 0, 40), (n / 2, n / 3, 17), (5, n - 1, 99), (n - 1, n - 1, 3)] {
@@ -667,7 +667,7 @@ fn a_body_without_a_metal_sea_has_a_closed_floor() {
     let mut w = World::with_grid(1536, crate::bodies::moon_columns(1536), 1, None, None, 0.0, 7);
     for (i, name) in [(1, "Luna"), (2, "Mars"), (4, "Callisto")] {
         assert_eq!(w.bodies[i].name, name);
-        let b = Block { body: i as u8, face: 3, pos: IVec3::new(100, 80, 0) };
+        let b = Block { body: i as u16, face: 3, pos: IVec3::new(100, 80, 0) };
         assert!(crate::blocks::BLOCKS.solid(w.block(b)), "{name}: its floor is rock");
         assert!(changes(&w, &Shape::one(b), AIR, |_| false).is_empty(), "{name}: a dig at layer 0 is refused");
         w.set_block(b, AIR);
@@ -720,7 +720,7 @@ fn a_deep_body_ends_on_its_core_a_metal_sea_or_a_closed_floor_of_metal() {
     for (i, name, liquid, floor) in [(1, "Luna", true, false), (2, "Mars", true, false), (4, "Callisto", false, false)] {
         let b = &w.bodies[i];
         assert_eq!((b.interior.liquid > 0.0, b.core.is_some()), (liquid, liquid), "{name}: liquid in its core, a metal sea");
-        let at = |z: i32| Block { body: i as u8, face: 3, pos: IVec3::new(100, 80, z) };
+        let at = |z: i32| Block { body: i as u16, face: 3, pos: IVec3::new(100, 80, z) };
         let k = b.mantle;
         assert_eq!(changes(&w, &Shape::one(at(k)), AIR, |_| false).len(), 1, "{name}: the old floor's layer digs");
         for z in (1..k).step_by(97) {
@@ -943,4 +943,29 @@ fn lunas_geotherm_is_shallower_than_terras_by_the_same_rule() {
     for d in [10.0, 50.0, 200.0, 900.0] {
         assert!(luna.geotherm(gl, rl, rl - d) < terra.geotherm(gt, terra.radius, terra.radius - d), "{d} m down");
     }
+}
+
+/// A body past 255 keeps its number (ADR 0355, 1024 bodies): in a block, its chunk, a liquid column and an aquifer
+/// cell; and a body under 128 is the same bytes in a save or a message as when it was one byte (postcard writes a
+/// u16 under 128 as that byte), so old saves load as they are.
+#[test]
+fn a_body_past_255_keeps_its_number_and_old_bytes_still_read() {
+    use crate::liquid::Col;
+    for body in [0u16, 1, 4, 255, 256, 700, 1023] {
+        let b = Block { body, face: 5, pos: IVec3::new(-3, 7, 2) };
+        assert_eq!(b.chunk().body, body);
+        let c = Col::new(body, 5, 0xFF_FFFF, 12_345);
+        assert_eq!((c.body(), c.face(), c.i(), c.j()), (body, 5, 0xFF_FFFF, 12_345), "column of body {body}");
+        assert_eq!(crate::liquid::word_body(crate::liquid::body_word(body) | 0xF_FFFF_FFFF_FFFF), body);
+    }
+    // a column of a body under 256 is the number it was (saves hold them)
+    assert_eq!(Col::new(4, 3, 9, 8).0, 4u64 << 56 | 3u64 << 48 | 9 << 24 | 8);
+    #[derive(serde::Serialize)]
+    struct Was {
+        body: u16,
+        face: u8,
+        pos: IVec3,
+    }
+    let was = postcard::to_allocvec(&Was { body: 4, face: 2, pos: IVec3::new(1, -2, 3) }).unwrap();
+    assert_eq!(postcard::from_bytes::<Block>(&was).unwrap(), Block { body: 4, face: 2, pos: IVec3::new(1, -2, 3) });
 }

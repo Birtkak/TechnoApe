@@ -282,7 +282,7 @@ impl Server {
     pub(super) fn send_waves(&mut self) {
         for s in &self.seas {
             let Some(waves) = &s.waves else { continue };
-            let (b, bi) = (&self.world.bodies[s.body], s.body as u8);
+            let (b, bi) = (&self.world.bodies[s.body], s.body as u16);
             // each cell's sea as sent, made once a round for the cells some client is near
             let mut sent: Vec<Option<[u8; 3]>> = vec![None; waves.cells.len()];
             for c in &mut self.clients {

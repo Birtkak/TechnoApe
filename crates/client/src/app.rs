@@ -306,7 +306,7 @@ pub(crate) struct App {
     pub(crate) sea: water::Sea,
     pub(crate) wquad_n: u32,
     /// The lamps near the camera (`gather_lamps`), and the frame and edit count they were gathered at.
-    pub(crate) lamps: Vec<(u8, DVec3, [f32; 3])>,
+    pub(crate) lamps: Vec<(u16, DVec3, [f32; 3])>,
     pub(crate) lamps_at: (u64, u64),
     /// The local server's tick lengths in ms, for every run but play (ADR 0025, S).
     pub(crate) tick_log: Option<Arc<std::sync::Mutex<Vec<f32>>>>,

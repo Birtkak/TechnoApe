@@ -170,7 +170,7 @@ pub enum ToClient {
     /// The wind sea on the planet's open sea (ADR 0255, `waves::Waves`): `m` cells a face edge, and the cells that
     /// changed past a step since this client was last told, each (face m^2 + j m + i, `Waves::sent`: Hs in 2 cm, the
     /// peak period in 0.1 s, the direction in 256ths of a turn from the face's +i toward +j). A cell never sent is calm.
-    Waves { body: u8, m: u16, cells: Vec<(u32, [u8; 3])> },
+    Waves { body: u16, m: u16, cells: Vec<(u32, [u8; 3])> },
     /// A line for the chat (ADR 0023): a player's words, an answer to a command, someone joining or leaving.
     Chat(String),
     /// This player's health, hunger and breath, 0 to `vitals::MAX` (ADR 0040, draft breath; the
@@ -261,7 +261,7 @@ pub enum ToClient {
     Gas(Vec<(Block, [f32; crate::gas::NS], f32)>),
     /// Scars on bodies' land (ADR 0351, `World::add_scar`): every one on join, each new one to everyone as it is
     /// made, wherever they are (the land is everyone's). Last of the variants.
-    Scars(Vec<(u8, crate::world::Scar)>),
+    Scars(Vec<(u16, crate::world::Scar)>),
 }
 
 /// The step a furnace's heat is told to everyone in (`ToClient::Heats`), C.

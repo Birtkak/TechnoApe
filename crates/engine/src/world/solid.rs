@@ -176,15 +176,15 @@ impl Ground for Solid<'_> {
     }
     fn aquifer(&self, c: Col) -> Option<crate::liquid::Aq> {
         let mut a = self.bodies[c.body() as usize].aquifer(c.face(), c.i(), c.j())?;
-        a.cell |= (c.body() as u64) << 56;
-        a.nb = a.nb.map(|n| n | (c.body() as u64) << 56);
+        a.cell |= crate::liquid::body_word(c.body());
+        a.nb = a.nb.map(|n| n | crate::liquid::body_word(c.body()));
         Some(a)
     }
     fn aquifer_cell(&self, cell: u64) -> Option<crate::liquid::Aq> {
-        let body = (cell >> 56) as usize;
-        let mut a = self.bodies.get(body)?.aquifer_cell(cell & ((1 << 56) - 1))?;
+        let body = crate::liquid::word_body(cell);
+        let mut a = self.bodies.get(body as usize)?.aquifer_cell(cell & ((1 << 52) - 1))?;
         a.cell = cell;
-        a.nb = a.nb.map(|n| n | (body as u64) << 56);
+        a.nb = a.nb.map(|n| n | crate::liquid::body_word(body));
         Some(a)
     }
     fn heat(&self, c: Col, z: f64) -> f32 {
@@ -207,7 +207,7 @@ impl Ground for Solid<'_> {
             None => (crate::liquid::AMBIENT as f64, crate::liquid::phases::ATM),
         }
     }
-    fn gases(&self, body: u8) -> Option<crate::bodies::Gases> {
+    fn gases(&self, body: u16) -> Option<crate::bodies::Gases> {
         self.gases.get(body as usize).copied().flatten().or_else(|| crate::bodies::BODIES.get(body as usize).and_then(|r| r.gases))
     }
     fn humidity(&self, c: Col, z: f64) -> Option<f64> {
@@ -241,7 +241,7 @@ impl Ground for Solid<'_> {
         let b = &self.bodies[0];
         (b.tide_layers(t, b.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5)) * U as f64).round() as i64
     }
-    fn g(&self, body: u8) -> f64 {
+    fn g(&self, body: u16) -> f64 {
         // `step` asks for every slot up to `bodies::MAX`, more than a world may have
         match self.bodies.get(body as usize) {
             Some(b) if b.gen >= crate::world::REAL => b.interior.surface_g,

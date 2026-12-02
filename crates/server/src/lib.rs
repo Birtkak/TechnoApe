@@ -78,7 +78,7 @@ pub enum Ev {
     /// them all from the start, and its replay loads them so.
     Lazy,
     /// Body `body`'s ground went in at the start of tick `tick` (step 6b): its replay puts it in there too.
-    Body { tick: u64, body: u8 },
+    Body { tick: u64, body: u16 },
     /// Right after `Loaded` when the save has tails (heats, booked, kinds, chambers; serde skips them): the whole
     /// save as `Save::to_bytes` writes it, which the replay starts from instead.
     Tails(Vec<u8>),
@@ -246,7 +246,7 @@ fn landing(c: &Client, world: &World) -> DVec3 {
 }
 
 /// A pile's cell as a key that sorts (by body, face, column, layer: the piles' fixed order, items.md).
-type PileKey = (u8, u8, i32, i32, i32);
+type PileKey = (u16, u8, i32, i32, i32);
 fn key(b: Block) -> PileKey {
     (b.body, b.face, b.pos.x, b.pos.y, b.pos.z)
 }
@@ -333,7 +333,7 @@ struct Client {
     /// The version of each water tile whose coarse copy this client was last sent (`send_far`).
     far: FxMap<Col, u64>,
     /// The wind sea's cells as this client was last told them, by body and cell (`send_waves`).
-    waves: FxMap<(u8, u32), [u8; 3]>,
+    waves: FxMap<(u16, u32), [u8; 3]>,
     /// The answers to this tick's edits, sent after its `Edits`.
     done: Vec<(u32, bool)>,
     /// The inventory changed this tick (or the player just joined).
@@ -563,7 +563,7 @@ pub struct Server {
     /// furnace's fire is, `fires_changed`).
     burning: engine::fire::Fires,
     /// The height tiles asked of a worker (`warm_tiles`) by (body, face, x, y), and the tick each was asked.
-    tiles_asked: FxMap<(u8, u8, i32, i32), u64>,
+    tiles_asked: FxMap<(u16, u8, i32, i32), u64>,
     /// What happened this tick (`engine::events`, ADR 0149), in the order the tick's systems pushed it;
     /// sent to the clients that perceive it before the tick's edits, then cleared.
     events: Vec<engine::events::Event>,

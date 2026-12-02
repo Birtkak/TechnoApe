@@ -230,7 +230,7 @@ impl World {
     /// A scar on body `i`'s land (ADR 0351, `Body::add_scar`), its generated water asked again.
     pub fn add_scar(&mut self, i: usize, s: Scar) {
         self.bodies[i].add_scar(s);
-        self.water.forget_generated(i as u8);
+        self.water.forget_generated(i as u16);
     }
     /// Body `i` to change, in a test or as it is made: shared with no one yet.
     pub fn body_mut(&mut self, i: usize) -> &mut Body {
@@ -282,7 +282,7 @@ impl World {
         }
         let at = self.ore_base(i);
         Arc::make_mut(&mut self.bodies)[i] = body;
-        self.water.forget_generated(i as u8);
+        self.water.forget_generated(i as u16);
         // the ledger (the server's) takes the body's ore bodies in as opened, less its cells edited before (a
         // save's): as `open_ledger` and `tally` would have had them with the body in from the start
         if self.ore_left.is_some() {
@@ -309,7 +309,7 @@ impl World {
             stub.add_scar(s);
         }
         Arc::make_mut(&mut self.bodies)[i] = stub;
-        self.water.forget_generated(i as u8);
+        self.water.forget_generated(i as u16);
     }
     /// Opens the ore ledger: every ore body of every body (world body by world body, each's in its order) as
     /// generated (`ore::count`), before any edit.

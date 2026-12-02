@@ -1024,10 +1024,10 @@ mod tests {
             for o in &s.openings {
                 let p = s.axis[(o.0 + o.1) / 2];
                 let (f, i, j) = (s.face, p.x.floor() as i32, p.y.floor() as i32);
-                let top = w.column_height(Block { body: luna as u8, face: f, pos: glam::IVec3::new(i, j, 0) });
+                let top = w.column_height(Block { body: luna as u16, face: f, pos: glam::IVec3::new(i, j, 0) });
                 let (lo, hi) = (b.layer_of(p.z + 3.5).floor() as i32, b.layer_of(top).floor() as i32);
                 skylights += 1;
-                open += (lo..hi).all(|z| w.generated_block(Block { body: luna as u8, face: f, pos: glam::IVec3::new(i, j, z) }) == crate::blocks::AIR) as usize;
+                open += (lo..hi).all(|z| w.generated_block(Block { body: luna as u16, face: f, pos: glam::IVec3::new(i, j, z) }) == crate::blocks::AIR) as usize;
             }
         }
         assert!(open * 10 >= skylights * 9, "{open} of {skylights} skylights open from the sky into the tube");
@@ -1047,7 +1047,7 @@ mod tests {
         assert_eq!(open.len(), base + w.bodies[luna].ores.len());
         assert_eq!(open[base..].to_vec(), count(&w.bodies[luna]).iter().map(|h| h.blocks as i64).collect::<Vec<_>>());
         let cell = crate::ore::cells(&w.bodies[luna], 0)[0];
-        let blk = Block { body: luna as u8, face: w.bodies[luna].ores[0].face, pos: cell };
+        let blk = Block { body: luna as u16, face: w.bodies[luna].ores[0].face, pos: cell };
         assert_eq!(w.ore_cell(blk), Some(0));
         w.set_block(blk, crate::blocks::AIR);
         let left = w.ore_left.clone().unwrap();

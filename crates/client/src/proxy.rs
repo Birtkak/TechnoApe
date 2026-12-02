@@ -58,7 +58,7 @@ pub fn triangles(boxes: &[[Vec3; 2]]) -> Vec<[f32; 3]> {
 /// from the body's centre (rows of a 3 x 4, as a TLAS instance takes it), and its player.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Proxy {
-    pub body: u8,
+    pub body: u16,
     pub x: [f32; 12],
     pub id: u32,
 }
@@ -82,7 +82,7 @@ pub fn near(world: &World, me: Option<(u32, DVec3, DVec3)>, others: &[Player], c
             let t = feet - b.centre;
             let r = |a: usize| [x[a] as f32, up[a] as f32, z[a] as f32, t[a] as f32];
             let [r0, r1, r2] = [r(0), r(1), r(2)];
-            Some(Proxy { body: body as u8, x: [r0, r1, r2].concat().try_into().unwrap(), id })
+            Some(Proxy { body: body as u16, x: [r0, r1, r2].concat().try_into().unwrap(), id })
         })
         .take(PROXY_MAX)
         .collect()

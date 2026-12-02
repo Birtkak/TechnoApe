@@ -140,8 +140,11 @@ pub(crate) const CPU_STAGES: [&str; 16] =
 pub(crate) const MAX_FX: usize = crate::fx::CAP[2] + crate::fx::CRACKS;
 /// The most bodies the GPU holds (WGSL `MAX_BODIES`, the size of `bodies` and `far` in shader_vertex.wgsl; a body
 /// rides 8 bits of a chunk's, a G-buffer's and a water quad's word, a lane of 4 a particle's, fx.rs `lanes_for`): a
-/// stated limit (step 6b, was 4, then 16), checked at start by `bodies_fit`.
-pub(crate) const MAX_BODIES: usize = engine::bodies::MAX;
+/// stated limit (step 6b, was 4, then 16), checked at start by `bodies_fit`. A world may hold more
+/// (`engine::bodies::MAX`, 1024: ADR 0355).
+/// shortcut: a world of more than 256 bodies is refused by the client; give the nearest 256 the GPU's slots when
+/// a world first grows past it (ADR 0340 stage 4b's fragments)
+pub(crate) const MAX_BODIES: usize = 256;
 /// The bodies whose wind seas are drawn (`waves_tex`: six layers each; 6 x 256 would pass wgpu's 256 layers).
 /// shortcut: a body past the first 16 has a calm sea; give the waves a texture of their own per body when a fragment
 /// with open sea is played on
@@ -154,7 +157,7 @@ pub(crate) fn bodies_fit(n: usize) -> Result<(), String> {
 }
 /// A body in the G-buffer's albedo alpha: shader_vertex.wgsl `gb_alpha` on the CPU, for the test that holds it.
 #[cfg(test)]
-pub(crate) fn gb_alpha(body: u8) -> f32 {
+pub(crate) fn gb_alpha(body: u16) -> f32 {
     body as f32 / 255.0
 }
 /// The full moon's light, a quarter of the sun's direct light and bluish: night stays readable (ADR 0022).
@@ -175,8 +178,8 @@ pub(crate) const LAMP_GRID_LEN: usize = LAMP_G * LAMP_G * LAMP_G + 1 + MAX_LAMPS
 
 /// The blocks that give light within LAMP_REACH of the camera, and the glowing fluids' surfaces (lava,
 /// `World::fluid_lamps`), nearest first: (body, middle, light). `cams` is the camera in each body's coordinates.
-pub(crate) fn gather_lamps(w: &World, cams: &[DVec3]) -> Vec<(u8, DVec3, [f32; 3])> {
-    let mut out: Vec<(f64, u8, DVec3, [f32; 3])> = w
+pub(crate) fn gather_lamps(w: &World, cams: &[DVec3]) -> Vec<(u16, DVec3, [f32; 3])> {
+    let mut out: Vec<(f64, u16, DVec3, [f32; 3])> = w
         .lights
         .iter()
         .map(|(b, l)| (b.body, w.block_centre(*b), *l))
@@ -192,11 +195,11 @@ pub(crate) fn gather_lamps(w: &World, cams: &[DVec3]) -> Vec<(u8, DVec3, [f32; 3
 
 /// The world's lamps with the effects' and the models' states' added (ADR 0050), held to the Lamps setting's
 /// `cap` in all: when there are more, the nearest to the camera, as `gather_lamps` keeps them.
-pub(crate) fn cap_lamps<'a>(all: impl Iterator<Item = &'a (u8, DVec3, [f32; 3])>, cams: &[DVec3], cap: usize) -> Vec<(u8, DVec3, [f32; 3])> {
+pub(crate) fn cap_lamps<'a>(all: impl Iterator<Item = &'a (u16, DVec3, [f32; 3])>, cams: &[DVec3], cap: usize) -> Vec<(u16, DVec3, [f32; 3])> {
     let mut out: Vec<_> = all.copied().collect();
     // (sorted only when over: the usual frame keeps the world's own order, already nearest first)
     if out.len() > cap {
-        let d = |l: &(u8, DVec3, [f32; 3])| (l.1 - cams[l.0 as usize]).length_squared();
+        let d = |l: &(u16, DVec3, [f32; 3])| (l.1 - cams[l.0 as usize]).length_squared();
         out.sort_by(|a, b| d(a).total_cmp(&d(b)));
         out.truncate(cap);
     }
@@ -206,7 +209,7 @@ pub(crate) fn cap_lamps<'a>(all: impl Iterator<Item = &'a (u8, DVec3, [f32; 3])>
 /// The lamp of the block in hand (bug 2026-11-13_14-31-01): a block that gives light lights the world from the
 /// hand, 0.4 m ahead of the eye and 0.3 m under it, as `cap_lamps` takes it (body `cf`, world place, light).
 /// A flame (a torch, ADR 0117) under water there is out: none.
-pub(crate) fn held_lamp(world: &World, d: Option<&engine::blocks::Def>, cf: u8, eye: DVec3, fwd: DVec3, up: DVec3) -> Option<(u8, DVec3, [f32; 3])> {
+pub(crate) fn held_lamp(world: &World, d: Option<&engine::blocks::Def>, cf: u16, eye: DVec3, fwd: DVec3, up: DVec3) -> Option<(u16, DVec3, [f32; 3])> {
     let at = eye + fwd * 0.4 - up * 0.3;
     d.filter(|d| d.light != [0.0; 3] && !(d.flame && world.water_surface(at).is_some())).map(|d| (cf, at, d.light))
 }
@@ -215,7 +218,7 @@ pub(crate) fn held_lamp(world: &World, d: Option<&engine::blocks::Def>, cf: u8, 
 /// second), at its hand as `held_lamp` puts this player's, its eye 1.5 m over its feet, each with its holder's
 /// id; `me` is left out.
 /// (shortcut: a light moves with the roster's once a second; with the players' own moves when they are sent)
-pub(crate) fn others_lamps(world: &World, others: &[engine::net::Player], me: u32) -> Vec<(u32, (u8, DVec3, [f32; 3]))> {
+pub(crate) fn others_lamps(world: &World, others: &[engine::net::Player], me: u32) -> Vec<(u32, (u16, DVec3, [f32; 3]))> {
     others
         .iter()
         .filter(|o| o.id != me && (o.hand != 0 || o.off != 0))
@@ -226,7 +229,7 @@ pub(crate) fn others_lamps(world: &World, others: &[engine::net::Player], me: u3
             let fwd = DVec3::from_array(o.fwd.map(f64::from));
             let fwd = (fwd - up * fwd.dot(up)).normalize_or(up.any_orthonormal_vector());
             // the hand's light, else the offhand's (ADR 0321)
-            [o.hand, o.off].into_iter().find_map(|m| held_lamp(world, engine::blocks::BLOCKS.get(m), body as u8, pos + up * 1.5, fwd, up)).map(|l| (o.id, l))
+            [o.hand, o.off].into_iter().find_map(|m| held_lamp(world, engine::blocks::BLOCKS.get(m), body as u16, pos + up * 1.5, fwd, up)).map(|l| (o.id, l))
         })
         .collect()
 }
@@ -261,7 +264,7 @@ mod lamp_tests {
 
     #[test]
     fn the_lamps_of_effects_and_models_count_against_the_cap() {
-        let lamp = |d: f64| (0u8, DVec3::X * d, [1.0f32; 3]);
+        let lamp = |d: f64| (0u16, DVec3::X * d, [1.0f32; 3]);
         let world = [lamp(1.0), lamp(2.0)];
         let extra = [lamp(9.0), lamp(0.5)];
         let kept = cap_lamps(world.iter().chain(&extra), &[DVec3::ZERO], 2);
@@ -489,14 +492,14 @@ fn a_body_past_fifteen_survives_every_packer_and_shader() {
     // the lanes of today's worlds (16 bodies or fewer) are the bodies: their particles' bytes do not change
     let (lane, table) = crate::fx::lanes_for(&[crate::rt::NO_LANE; MAX_BODIES], &[1.0; 5]);
     assert_eq!((lane[..16].to_vec(), table), ((0..16).collect::<Vec<u8>>(), std::array::from_fn(|l| l as u32)));
-    for b in 0..16u8 {
+    for b in 0..16u16 {
         assert_eq!(crate::fx::body_bits(b), (b as u32) << 8, "body {b}'s particles as before");
     }
     // with 40 bodies the 15 nearest the camera (25..40) take lanes, the rest pack lane 15, whose body is none
     let dist: Vec<f64> = (0..40).map(|b| 40.0 - b as f64).collect();
     let (lane, table) = crate::fx::lanes_for(&[crate::rt::NO_LANE; MAX_BODIES], &dist);
     assert_eq!(table[15], crate::fx::NO_BODY);
-    for b in 0..=255u8 {
+    for b in 0..=255u16 {
         let info = crate::fx::block_bits(4095) | (lane[b as usize] as u32) << 8 | crate::fx::look_bits(3) | 3 << 16 | 1 << 18 | 1 << 19 | 255 << 24;
         let want = if (25..40).contains(&b) { b as u32 } else { crate::fx::NO_BODY };
         assert_eq!((wgsl_fx_body(info, &table), wgsl_fx_look(info), info & crate::fx::BLOCK_BITS), (want, 3, crate::fx::block_bits(4095)), "body {b}");
@@ -506,7 +509,7 @@ fn a_body_past_fifteen_survives_every_packer_and_shader() {
     (d2[25], d2[10]) = (100.0, 0.5);
     let (lane2, _) = crate::fx::lanes_for(&lane, &d2);
     assert!((26..40).all(|b| lane2[b] == lane[b]) && lane2[10] == lane[25] && lane2[25] == crate::fx::CULLED);
-    for b in 0..=255u8 {
+    for b in 0..=255u16 {
         for kind in 0..8 {
             let (i, j) = (crate::water::info(5, b, kind), crate::water::col_j(12_345, b));
             assert_eq!((i & 7, wgsl_w_body(i, j), wgsl_w_kind(i), j & 0xff_ffff), (5, b as u32, kind, 12_345), "water body {b} kind {kind}");
@@ -515,7 +518,7 @@ fn a_body_past_fifteen_survives_every_packer_and_shader() {
             }
         }
         let unorm = (gb_alpha(b) * 255.0).round() / 255.0;
-        assert_eq!((unorm * 255.0).round() as u8, b, "the G-buffer's body {b}");
+        assert_eq!((unorm * 255.0).round() as u16, b, "the G-buffer's body {b}");
     }
     // the eclipse masks hold 32 bodies; one past them casts none, and the masks are built without overflow
     let mut g: Globals = bytemuck::Zeroable::zeroed();

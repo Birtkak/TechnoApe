@@ -21,7 +21,7 @@ pub struct Lying {
     pub item: bool,
     /// A tool (its item row has `tool`): it lies larger (`models::TOOL_LYING`), in the middle of its quarter.
     pub tool: bool,
-    pub body: u8,
+    pub body: u16,
     pub p: Vec3,
     pub axes: [Vec3; 3],
     pub turn: f32,

@@ -48,7 +48,7 @@ pub struct Burn {
     pub until: u64,
 }
 
-type K = (u8, u8, i32, i32, i32);
+type K = (u16, u8, i32, i32, i32);
 fn key(b: Block) -> K {
     (b.body, b.face, b.pos.x, b.pos.y, b.pos.z)
 }
@@ -239,7 +239,7 @@ impl Fires {
 }
 
 fn key_hash(k: K) -> u64 {
-    mix((k.0 as u64) << 56 ^ (k.1 as u64) << 48 ^ (k.2 as u32 as u64)) ^ mix((k.3 as u32 as u64) << 32 ^ k.4 as u32 as u64)
+    mix(crate::liquid::body_word(k.0) ^ (k.1 as u64) << 48 ^ (k.2 as u32 as u64)) ^ mix((k.3 as u32 as u64) << 32 ^ k.4 as u32 as u64)
 }
 
 /// Whether rain reaches cell b: no opaque block in the `ROOF` cells over it.

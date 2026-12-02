@@ -487,7 +487,7 @@ impl Server {
     /// An impact's dust and the steam the near gas does not take, into body `body`'s air grid over unit direction
     /// `up` (ADR 0338, 0339), as far as strike `s`'s plume throws them on its body (ADR 0346: `impact::plume`), the
     /// wind taking them on from there.
-    fn loft(&mut self, body: u8, up: DVec3, dust: f64, vapour: f64, s: &engine::impact::Strike, radius: f64) {
+    fn loft(&mut self, body: u16, up: DVec3, dust: f64, vapour: f64, s: &engine::impact::Strike, radius: f64) {
         let (g, r) = (self.world.surface_g(body as usize), self.world.bodies[body as usize].radius);
         // (only Terra has an air grid; elsewhere they are gone)
         if let (0, Some(w)) = (body, self.weather.as_mut()) {
@@ -1162,7 +1162,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 }
                 let b = match at {
                     // (a face that is no face, a negative one too, fails `fits` below)
-                    Some(n) => Block { body: body as u8, face: u8::try_from(n[3]).unwrap_or(u8::MAX), pos: glam::IVec3::new(n[2], n[1], n[0]) },
+                    Some(n) => Block { body: body as u16, face: u8::try_from(n[3]).unwrap_or(u8::MAX), pos: glam::IVec3::new(n[2], n[1], n[0]) },
                     None => world.block_at(feet - phys::up(world, feet) * 0.5),
                 };
                 if !Shape::one(b).fits(world) {
