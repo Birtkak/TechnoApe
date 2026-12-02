@@ -95,6 +95,8 @@ pub enum Cmd {
     /// Look at the middle of the block at this offset from the feet, until the next walk (sent as the
     /// player's look; nothing reads it for the journal any more, draft ADR journal-open).
     Look(DVec3),
+    /// A dev tool's beam (ADR draft-dev-tools) at this power, fired straight down from the eye until `beam 0`.
+    Beam(f32),
     Quit,
 }
 
@@ -141,6 +143,7 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
         "eat" => Cmd::Eat,
         "hit" => Cmd::Hit,
         "look" => Cmd::Look(v()?),
+        "beam" => Cmd::Beam(num(1)? as f32),
         "sprint" => match w.get(1).copied() {
             Some("on") => Cmd::Sprint(true),
             Some("off") => Cmd::Sprint(false),
@@ -594,6 +597,10 @@ impl Bot {
             Cmd::Sprint(on) => self.sprint = *on,
             Cmd::Crouch(on) => self.crouch = *on,
             Cmd::Eat => self.link.send(ToServer::Eat),
+            Cmd::Beam(p) => {
+                let down = -phys::up(w, self.pos);
+                self.link.send(ToServer::Beam((*p > 0.0).then(|| (down.as_vec3().to_array(), *p))));
+            }
             Cmd::Hit => {
                 let me = self.feet();
                 if let Some(a) = self.animals.values().min_by(|x, y| (DVec3::from_array(x.pos) - me).length().total_cmp(&(DVec3::from_array(y.pos) - me).length())) {

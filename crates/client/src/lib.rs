@@ -9,6 +9,7 @@ mod body;
 mod book;
 mod clip;
 mod console;
+mod devtools;
 mod boot;
 pub mod frame;
 pub mod fx;
@@ -312,6 +313,7 @@ impl ApplicationHandler for App {
                     self.dig_again = false;
                     self.held = None;
                     self.looking = false;
+                    self.dev.firing = false;
                     (self.body_held, self.body_dig) = (false, None);
                 }
                 // the pointer's hold is set again on coming back
@@ -1125,6 +1127,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         glass: crate::play::GLASS,
         scope: None,
         watch_sent: None,
+        dev: Default::default(),
         sprint_latch: false,
         focused: true,
         audio: audio::Audio::new(),

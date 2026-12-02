@@ -807,3 +807,51 @@ rows = ["impact fireball flash", "impact fireball rise", "impact fireball spray"
 [[group]]
 name = "impact cloud"
 rows = ["impact cloud column"]
+
+# ---- the dev tools (ADR draft-dev-tools; crates/client/src/devtools.rs plays them each frame the beam is held) ----
+# the laser's beam: glowing red dots from the hand to what it cuts, a few frames' dots filling the line
+[[effect]]
+name = "laser beam"
+count = 1
+start = "point"
+speed = [0.0, 0.0]
+gravity = 0.0
+life = [0.04, 0.07]
+size = [0.08, 0.12]
+look = "square"
+gradient = [[0.0, "berry r8"], [1.0, "berry r6"]]
+glow = 2.5
+
+# the heat gun's beam: a faint orange shimmer along the line
+[[effect]]
+name = "heat beam"
+count = 1
+start = "point"
+speed = [0.0, 0.15]
+gravity = 0.0
+life = [0.05, 0.09]
+size = [0.08, 0.12]
+shrink = 0.5
+look = "square"
+gradient = [[0.0, "ember r7"], [1.0, "ember r5"]]
+glow = 1.0
+
+# where the heat gun points: a glow rising off the hot spot
+[[effect]]
+name = "heat shimmer"
+count = 2
+start = "box"
+box = [0.6, 0.1, 0.6]
+speed = [0.0, 0.2]
+up = 0.6
+gravity = 0.0
+rise = 0.8
+drag = 1.0
+life = [0.3, 0.6]
+size = [0.08, 0.16]
+size_curve = [[0.0, 0.6], [1.0, 1.4]]
+shrink = 0.4
+look = "square"
+gradient = [[0.0, "lamp light"], [0.4, "ember r7"], [1.0, "copper dark"]]
+glow = 3.0
+noise = { strength = 1.5, scale = 0.4, speed = 1.2 }

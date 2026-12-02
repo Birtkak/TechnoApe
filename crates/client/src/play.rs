@@ -747,6 +747,15 @@ impl App {
     /// m:dx:dy turns the look.
     pub(crate) fn act(&mut self, a: &str) {
         match a {
+            // a dev tool in hand (ADR draft-dev-tools, `devtools`): either button held fires it, the wheel sets its
+            // power, `devpower:<p>` too (off-screen films)
+            "L" | "R" if self.dev_tool().is_some() => self.dev.firing = true,
+            "up" | "down" if self.dev.wheel(self.dev_tool(), a == "up") => {}
+            a if a.starts_with("devpower:") => {
+                if let (Some(k), Ok(p)) = (self.dev_tool(), a[9..].parse::<f32>()) {
+                    self.dev.power[k] = p.clamp(engine::net::DEV_POWER.0, engine::net::DEV_POWER.1);
+                }
+            }
             // the telescope in hand (bugs/2026-11-30_19-20-07): the place button held looks through it, a
             // spectator's too; the wheel zooms it while looking, `glass:<zoom>` sets it (off-screen films)
             "R" if self.telescope_in_hand() => self.looking = true,
@@ -840,6 +849,7 @@ impl App {
                 }
             }
             "l" | "r" => {
+                self.dev.firing = false;
                 if a == "r" {
                     self.picking = None;
                     self.looking = false;
@@ -2836,6 +2846,10 @@ impl App {
         if self.looking && !title {
             let s = format!("Telescope {:.0}x", self.glass);
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
+        }
+        if let Some(k) = self.dev_tool().filter(|_| !title) {
+            let s = crate::devtools::label(k, self.dev.power[k]);
+            paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 0.85, 0.6, 0.95], hud::SMALL);
         }
         if let Some(s) = self.scope.filter(|_| !title) {
             let live = if s.reach / s.zoom <= SCOPE_LIVE { ", live" } else { "" };
