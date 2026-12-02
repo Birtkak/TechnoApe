@@ -113,6 +113,10 @@ pub trait Page {
     fn unsaved(&self) -> Vec<String> {
         vec![]
     }
+    /// How many files `unsaved` would name, for the status line every frame: a page may answer from a cache.
+    fn unsaved_count(&self) -> usize {
+        self.unsaved().len()
+    }
     fn save_all(&mut self, _app: &mut App) {}
     /// Its unsaved work as files for its recovery set (`recover.rs`, `studio-recovery/<page>/`); None: the page
     /// keeps none (the textures are the frame's).
@@ -160,6 +164,8 @@ pub struct App {
     pub view: viewport::Viewport,
     /// A shot: no sound card is opened.
     pub quiet: bool,
+    /// Model files the watch saw change since the Models page last looked (it reads only these).
+    pub models_changed: std::collections::BTreeSet<String>,
 }
 
 impl App {
@@ -245,6 +251,9 @@ impl App {
         let changed = self.watch.poll();
         for p in &changed {
             let s = p.to_string_lossy().replace('\\', "/");
+            if s.starts_with(models::MODELS) {
+                self.models_changed.insert(s.clone());
+            }
             if s == PAL {
                 match std::fs::read_to_string(PAL).map_err(|e| e.to_string()).and_then(|t| Palette::parse(&t)) {
                     Ok(p) if p != self.pal => {
@@ -419,6 +428,7 @@ impl Studio {
             now: 0.0,
             view: viewport::Viewport::new(),
             quiet: false,
+            models_changed: Default::default(),
         };
         for r in refused {
             app.refuse(format!("Skipped on load: {r}. Fix or delete that file."));
@@ -942,9 +952,8 @@ impl Studio {
     }
 
     fn status_line(&mut self, ui: &mut Ui) {
-        let page = &self.pages[self.page];
-        let help = self.help.clone().unwrap_or_else(|| page.help());
-        let unsaved = self.app.docs.values().filter(|d| d.dirty()).count() + self.pages.iter().map(|p| p.unsaved().len()).sum::<usize>();
+        let help = self.help.clone().unwrap_or_else(|| self.pages[self.page].help());
+        let unsaved = self.app.docs.values().filter(|d| d.dirty()).count() + self.pages.iter().map(|p| p.unsaved_count()).sum::<usize>();
         ui.horizontal_centered(|ui| {
             let full = ui.available_width();
             ui.allocate_ui(Vec2::new(full * 0.5, 18.0), |ui| {
@@ -1028,6 +1037,9 @@ impl Studio {
                 heading = group;
                 let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW), Sense::click());
                 crate::drive::mark(ui.ctx(), format!("file:{}", row.id), rect);
+                if !ui.is_rect_visible(rect) {
+                    continue;
+                }
                 let p = ui.painter();
                 let on = cur.as_deref() == Some(row.id.as_str());
                 if on {
@@ -1446,6 +1458,10 @@ impl Studio {
     }
 
     fn close_check(&mut self, ctx: &egui::Context) {
+        // the pages' unsaved lists write every document out to compare (80-150 ms): only when closing
+        if !self.quit && !self.closing && !ctx.input(|i| i.viewport().close_requested()) {
+            return;
+        }
         let mut unsaved: Vec<String> = self.app.docs.iter().filter(|(_, d)| d.dirty()).map(|(n, _)| n.clone()).collect();
         unsaved.extend(self.pages.iter().flat_map(|p| p.unsaved()));
         // a clean close keeps nothing to offer next time
