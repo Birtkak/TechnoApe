@@ -223,6 +223,32 @@ calls: gas planets after Mars; a gas planet "can be entered and has a solid core
   stream keeps Mars's coarse chunks though it is a point: the "Mars a body" row); 0164's curtains on any body but the
   home; a second gas body drawn; the giant casting a shadow on the sky (its eclipses of the sun for its moons).
 
+### The drawing limits past 256 bodies lifted [0359, 2026-12-02]
+The developer: "fix shortcuts". A shattered planet's fragments (0357) make worlds of dozens to hundreds of bodies;
+four limits of 0354 and 0356 on what such a world draws are gone.
+- **Particles, piles, debris, contact shadows and model pieces carry their body's whole GPU slot** (`fx::slot_word`),
+  not a 4-bit lane: `FxGpu` grows a word (`body`; 32 to 36 bytes, the WGSL `FxP`'s `p` an `array<f32, 3>` so the
+  stride is 36, not 48: the "many" pool of 16,448 is 592 KB, was 526 KB), `Piece::body` holds the slot, and the
+  shaders pass it on in `FxOut::body`. `NO_BODY` (u32::MAX) is a body without a slot, culled. The lanes
+  (`lanes_for`, `set_lanes`, `Globals::lanes`, `CULLED`) are gone; info's bits 8-11 are free.
+- **Wind seas by layer block** (`water::Sea::place`, `gpu::keep_nearest`): the client keeps every body's sea; the
+  nearest bodies with a sea hold a block of six layers in `waves_tex`, each keeping it while it stays among them, and
+  a body's sea is uploaded into its block when it takes one. `Globals::waves[slot].z` is its first layer (the
+  texture's side, which it held, the shader reads with `textureDimensions`). The device asks the adapter's texture
+  layers: 64 blocks at most (`SEA_BLOCKS_MAX`, 57 MB of VRAM, was 14 MB for 16), 42 on a GPU with wgpu's 256. A sea
+  past them is calm: so far its waves would not show.
+- **Every slot can cast an eclipse**: a 256-bit mask a light (`eclipse_masks`, eight words each), in
+  `Globals::eclipse` where the lanes were (the uniform's size unchanged); `n_lamps` z and w no longer hold masks.
+  The shaders loop the eight words. `eclipse_masks` looks at every slot now, not 32 (256 x 256 tests a light with
+  256 bodies about, on the frame thread: in `docs/perf-debt.md`).
+- **A body past the 256 nearest is a point of light**: `far_lights` lists each (its centre from the camera, its colour
+  times its brightness; `gpu::FarGpu`, 32 bytes) into a storage buffer of 768 (binding 23, 24 KB, `n_lamps.z` of
+  them), which `fs_sky` loops after the slots' points with the same code (`far_point`), hidden by the sun and the
+  giant as they are. The main bind group has 14 storage buffers.
+- For 5 bodies nothing drawn changed: the fixed views as before (`lake` flaky as on main).
+Replaces: 0354's lanes and its "only the first 16 get wind seas" and "only the first 32 can cast an eclipse"; 0356's
+"a body past the 256 nearest is not drawn at all" and "only a body whose slot is its number has wind seas".
+
 ### Bodies added at runtime: fragments [0357, 2026-12-02]
 Step 2 of 0340's stage 4b (a planet struck past its binding energy breaks into fragment bodies): a body can be added to
 a running world, saved and sent. A **fragment** (`bodies::Fragment`: name, the body it came from, size, orbit) is the
@@ -252,8 +278,8 @@ TLAS lanes, a water quad, a lamp, the far lights and the giant's index, a partic
   slot (`slots_for`, once a frame before any word is packed, `set_slots`). A moved body's chunk entries are written
   again and its water quads repacked (`WaterMesh::reslot`).
 - CPU-side lists (the cameras, models, the map's globe, players' proxies) stay by body.
-- Shortcuts: a body past the 256 nearest is not drawn at all, not even as a point; past 256 bodies only a body whose
-  slot is its number has wind seas.
+- Shortcuts (both replaced by 0359): a body past the 256 nearest is not drawn at all, not even as a point; past 256
+  bodies only a body whose slot is its number has wind seas.
 - The client no longer refuses a world of more than 256 bodies (`bodies_fit` is gone).
 Replaces: 0355's refusal of more than 256 bodies by the client.
 
@@ -282,9 +308,9 @@ stage 4b). The developer (2026-12-02): remove the 16-body limit, "limited by 104
 - A particle's, a pile's, a debris block's and a model piece's 4 bits hold a **lane**: up to 16 bodies the lane is
   the body (every byte as before); past that the 15 nearest the camera take lanes 0-14 (sticky, `rt::lanes_n`), the
   rest lane 15, which maps to no body (`Globals.lanes`, `fx::set_lanes` once a frame before any of them is packed),
-  and the vertex shaders drop it. Shortcuts: only the 15 nearest bodies show particles, piles, debris and models;
-  only the first 16 get wind seas (`WAVES_BODIES`, the waves texture's 96 layers); only the first 32 can cast an
-  eclipse (the masks' bits).
+  and the vertex shaders drop it. Shortcuts (all three replaced by 0359: a word for the slot, seas by layer block,
+  a bit a slot): only the 15 nearest bodies show particles, piles, debris and models; only the first 16 get wind seas
+  (`WAVES_BODIES`, the waves texture's 96 layers); only the first 32 can cast an eclipse (the masks' bits).
 - Nothing drawn changed for the 5 bodies: 11 of the 12 fixed views identical; the lake view moves by 3,000 pixels
   between two runs of the same build, on main as here.
 Replaces: 0175's 16 (its loading on approach holds).

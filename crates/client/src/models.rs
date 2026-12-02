@@ -27,8 +27,8 @@ const POT_LIFT: f32 = 1.0 / 32.0;
 /// Cells with a model block are drawn this near the camera, metres.
 const NEAR_M: f64 = 128.0;
 
-/// A part drawn: its transform from its voxels to the camera's frame (3 rows), its first quad, its body's lane
-/// (fx.rs `lane`, as a particle's).
+/// A part drawn: its transform from its voxels to the camera's frame (3 rows), its first quad, its body's GPU slot
+/// (fx.rs `slot_word`, as a particle's; ADR 0359).
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Piece {
@@ -1519,11 +1519,11 @@ impl Models {
                     let hand = if held == Some((m, k)) { self.hand } else { tweaks.get(&(m, k)).map_or(0, |w| w.0) };
                     // (bit 0: the first person's view model, drawn in front of the world; bits 8-15 its red flash; vs_model)
                     let look = (held == Some((m, k))) as u32 | flashes.get(&(m, k)).copied().unwrap_or(0) << 8;
-                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::lane(*body as u16), _p: [hand, look] });
+                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::slot_word(*body as u16), _p: [hand, look] });
                 }
                 if let Some((_, _, x)) = bare.filter(|_| pi < rest.len() && arm(owner(pi))) {
                     let r = (x * rest[pi]).transpose();
-                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::lane(cf as u16), _p: [self.hand, 1] });
+                    self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::slot_word(cf as u16), _p: [self.hand, 1] });
                 }
                 let count = self.pieces.len() as u32 - first;
                 if count > 0 {

@@ -1130,9 +1130,6 @@ impl App {
         }
         self.wquad_n = n as u32;
         lap!("table");
-        // the particles' and models' lanes (fx.rs `lanes_for`), before any is packed: by each body's distance from the camera
-        // (by slot: a lane's entry is the slot the shaders read, ADR 0356)
-        let fx_lanes = crate::fx::set_lanes(&of_slot.iter().take_while(|&&b| b != crate::gpu::NO_SLOT).map(|&b| body_dist[b as usize]).collect::<Vec<f64>>());
         // the effects (ADR 0031): the water's spray, every particle moved on, the pool to the GPU
         self.fx_n = 0;
         self.shade_n = 0;
@@ -1330,6 +1327,8 @@ impl App {
         let b0 = &self.world.bodies[0];
         let per_m = b0.sea.map_or(0.0, |s| 1.0 / (b0.layer_r(s) * b0.lnq));
         let pull = |d: DVec3, a: f64| [d.x as f32, d.y as f32, d.z as f32, (1.5 * a * per_m) as f32];
+        // the wind seas' layer blocks (ADR 0359), before `Globals::waves` reads them
+        self.sea.place(&body_dist, gpu.sea_blocks as usize);
         let mut g = Globals {
             tide: [pull(tide.luna, tide.h_luna), pull(tide.sun, tide.h_sun)],
             // a shot's ripples stand still: it is taken after as many frames as the PC draws, the clock in wall time
@@ -1349,15 +1348,14 @@ impl App {
             far: [[0.0; 4]; MAX_BODIES],
             gas: [-1.0, 0.0, 0.0, 0.0],
             gas2: [0.0; 4],
-            // shortcut: past 256 bodies a body whose slot is not its number has a calm sea (the waves' layers go by
-            // body); give the waves a slot's layers when a fragment with open sea is played on
+            // by slot, each body's own layers (`Sea::place`, ADR 0359)
             waves: std::array::from_fn(|s| {
-                let bi = if of_slot[s] as usize == s { s } else { usize::MAX };
-                let m = self.sea.m(bi);
+                let bi = of_slot[s] as usize;
+                let (m, layer) = (self.sea.m(bi), self.sea.layer(bi));
                 let g = self.world.bodies.get(bi).map_or(0.0, |b| b.interior.surface_g);
-                [g as f32, m as f32, crate::gpu::WAVES_TEX as f32, (m > 0) as u32 as f32]
+                [g as f32, m as f32, layer.map_or(-1.0, |l| l as f32), (m > 0 && layer.is_some()) as u32 as f32]
             }),
-            lanes: fx_lanes,
+            eclipse: [[0; 4]; 4],
             view_proj: vp.to_cols_array_2d(),
             sun: [sun.x, sun.y, sun.z, clock],
             bodies: bytemuck::Zeroable::zeroed(),
@@ -1378,8 +1376,10 @@ impl App {
                 [to_stars.z_axis.x, to_stars.z_axis.y, to_stars.z_axis.z, 1.0 - dust_sun],
             ],
         };
-        // per body: the camera in its coordinates, and its frame in the camera's
+        // per body: the camera in its coordinates, and its frame in the camera's; its centre from the camera (`ctrs`,
+        // for the far points of those without a slot)
         let mut cams = vec![(DVec3::ZERO, glam::DMat3::IDENTITY); self.world.bodies.len()];
+        let mut ctrs = vec![[0.0f32; 4]; self.world.bodies.len()];
         for (bi, b) in self.world.bodies.iter().enumerate() {
             // the camera in the body's frame, relative to its centre, in two floats per axis: one float is
             // 0.1 mm coarse at 1 km; and the body's frame turned into the camera's
@@ -1402,6 +1402,7 @@ impl App {
                 rot: [[m.x_axis.x, m.x_axis.y, m.x_axis.z, b.warp as f32], col(m.y_axis), col(m.z_axis)],
                 ctr: { let v = (m.as_dmat3() * -c).as_vec3(); [v.x, v.y, v.z, b.radius as f32] },
             };
+            ctrs[bi] = o.ctr;
             if let Some(s) = crate::gpu::slot(bi as u16) {
                 g.bodies[s] = o;
             }
@@ -1422,7 +1423,11 @@ impl App {
                 [s.x, s.y, s.z, 0.0]
             },
         ];
-        (g.far, g.gas, g.gas2) = far_lights(&self.world, self.world.to_inertial(p.pos), sky_c, px, &g.bodies, &frustum_planes(vp), field_scale(&self.args), &held);
+        let far_points;
+        (g.far, g.gas, g.gas2, far_points) = far_lights(&self.world, self.world.to_inertial(p.pos), sky_c, px, &ctrs, &frustum_planes(vp), field_scale(&self.args), &held);
+        if !far_points.is_empty() {
+            gpu.queue.write_buffer(&gpu.far_buf, 0, bytemuck::cast_slice(&far_points));
+        }
         (g.gas2[2], g.gas2[3]) = (if scatter { 1.0 + lit } else { 0.0 }, grey);
         gpu.take_textures();
         // the players' bodies in the traced scene (ADR 0119): this one's while playing, the roster's near, and
@@ -1617,6 +1622,8 @@ impl App {
             .collect();
         g.n_lamps[0] = lamps.len() as u32;
         g.n_lamps[1] = self.gi.as_ref().unwrap().frame() as u32;
+        // the far points `fs_sky` loops (ADR 0359)
+        g.n_lamps[2] = far_points.len() as u32;
         if !lamps.is_empty() {
             gpu.queue.write_buffer(&gpu.lamps, 0, bytemuck::cast_slice(&lamps));
             gpu.queue.write_buffer(&gpu.lamp_cells, 0, bytemuck::cast_slice(&lamp_grid(&lamps)));
@@ -1682,7 +1689,7 @@ impl App {
                 b.rot[1][3] = if lane == rt::NO_LANE { -1.0 } else { lane as f32 };
             }
         }
-        [g.n_lamps[2], g.n_lamps[3]] = eclipse_masks(&g);
+        g.eclipse = crate::gpu::eclipse_words(eclipse_masks(&g));
         gpu.queue.write_buffer(&gpu.globals, 0, bytemuck::bytes_of(&g));
         self.slots.sweep(frame_no);
         for (ci, c) in &table {
@@ -2272,11 +2279,6 @@ fn a_held_point_never_sits_on_a_wide_disc() {
     assert_eq!((share(1.0, false), share(4.0, false)), (0.0, 1.0), "not held: handed over at 1.5 to 4 px");
 }
 
-/// each body's point by `sky::point_light` from the eye at inertial `eye`, in its row's colour, none where another
-/// body is in the way (`sky::hidden`: the eye's own horizon too) or the sky is light (the stars' darkness from
-/// `sky_c`); the giant's slot only while its disc is a pixel or more, in the frustum and not wholly behind a body,
-/// so the shader skips it otherwise. `px` a pixel's angle, `bodies` this frame's slots, `planes` the camera-centred
-/// frustum, `field` the `field=` scale.
 /// Fragment `f` added to the client's world (ADR 0357) and to every list it keeps by body: the streamer's and the
 /// map's (the GPU's tables are of `gpu::MAX_BODIES` slots and the wind seas grow as told).
 pub(crate) fn add_fragment(world: &mut World, streamer: &mut engine::stream::Streamer, globe: &mut crate::globe::State, f: engine::bodies::Fragment) {
@@ -2285,7 +2287,14 @@ pub(crate) fn add_fragment(world: &mut World, streamer: &mut engine::stream::Str
     globe.grow(&world.rows[b]);
 }
 
-pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, bodies: &[BodyGpu], planes: &[Vec4; 6], field: f64, held: &[bool]) -> ([[f32; 4]; MAX_BODIES], [f32; 4], [f32; 4]) {
+/// The far bodies' points of light and the gas giant's disc (step 6a): `Globals::far` by slot, `gas`, `gas2`, and
+/// the points of the bodies without a slot (ADR 0359: past the 256 nearest, a point is all they show). Each body's
+/// point by `sky::point_light` from the eye at inertial `eye`, in its row's colour, none where another body is in the
+/// way (`sky::hidden`: the eye's own horizon too) or the sky is light (the stars' darkness from `sky_c`); the giant's
+/// slot only while its disc is a pixel or more, in the frustum and not wholly behind a body, so the shader skips it
+/// otherwise. `px` a pixel's angle, `ctrs` each body's centre from the camera in the camera's frame, w its radius
+/// (`BodyGpu::ctr`, one a body), `planes` the camera-centred frustum, `field` the `field=` scale.
+pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: &[[f32; 4]], planes: &[Vec4; 6], field: f64, held: &[bool]) -> ([[f32; 4]; MAX_BODIES], [f32; 4], [f32; 4], Vec<crate::gpu::FarGpu>) {
     let t = world.time;
     let sun = world.sky.sun(t);
     let balls: Vec<(DVec3, f64)> = (0..world.bodies.len()).map(|i| (world.pose(i, t).centre, world.bodies[i].radius)).collect();
@@ -2293,23 +2302,34 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, bodies
     let x = (sky_c.dot(Vec3::new(0.3, 0.5, 0.2)) as f64 - 0.004) / (0.08 - 0.004);
     let dark = 1.0 - x.clamp(0.0, 1.0).powi(2) * (3.0 - 2.0 * x.clamp(0.0, 1.0));
     // (by slot, ADR 0356; gas2.y the slots in use, the sky's loops)
-    let (mut far, mut gas, mut gas2) = ([[0.0; 4]; MAX_BODIES], [-1.0, 0.0, 0.0, 0.0], [0.0, world.bodies.len().min(MAX_BODIES) as f32, 0.0, 0.0]);
+    let (mut far, mut gas, mut gas2, mut points) = ([[0.0; 4]; MAX_BODIES], [-1.0, 0.0, 0.0, 0.0], [0.0, world.bodies.len().min(MAX_BODIES) as f32, 0.0, 0.0], Vec::new());
     for (i, &(c, r)) in balls.iter().enumerate() {
-        let Some(s) = crate::gpu::slot(i as u16) else { continue };
+        let slot = crate::gpu::slot(i as u16);
         let dist = (c - eye).length();
-        let others: Vec<(DVec3, f64)> = balls.iter().enumerate().filter(|&(j, _)| j != i).map(|(_, b)| *b).collect();
-        if dist <= r || engine::sky::hidden(eye, c, &others) {
+        if dist <= r {
             continue;
         }
         let phase = (sun - c).normalize().dot((eye - c).normalize());
         // a body `held` (loaded on approach, its ground not yet drawn whole: step 6b) keeps its point till its disc
         // is 6 to 16 pixels across (`held_px`), so no frame shows neither and none a point on a wide disc
         let b = engine::sky::point_light(r, dist, home_sun / (c - sun).length(), phase, held_px(px, held.get(i) == Some(&true)), dark);
+        // a dark slotless body needs no occlusion test; the rest test the others in place (no list a body: 1024
+        // bodies would copy a million balls a frame)
+        if (slot.is_none() && b <= 0.0) || engine::sky::hidden(eye, c, &balls[..i]) || engine::sky::hidden(eye, c, &balls[i + 1..]) {
+            continue;
+        }
         let col = world.rows[i].colour;
-        far[s] = [col[0] * b as f32, col[1] * b as f32, col[2] * b as f32, 0.0];
+        let lit = [col[0] * b as f32, col[1] * b as f32, col[2] * b as f32, 0.0];
+        let Some(s) = slot else {
+            if b > 0.0 && points.len() < crate::gpu::MAX_FAR {
+                points.push(crate::gpu::FarGpu { pos: ctrs[i], col: lit });
+            }
+            continue;
+        };
+        far[s] = lit;
         if world.bodies[i].gas {
             let share = engine::sky::disc_share(r, dist, px);
-            let ctr = Vec3::new(bodies[s].ctr[0], bodies[s].ctr[1], bodies[s].ctr[2]);
+            let ctr = Vec3::new(ctrs[i][0], ctrs[i][1], ctrs[i][2]);
             let seen = planes.iter().all(|p| p.truncate().dot(ctr) + p.w >= -(r as f32));
             if share > 0.0 && seen {
                 let day = world.rows[i].day.map_or(f64::INFINITY, |d| d * engine::sky::DAY);
@@ -2319,7 +2339,7 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, bodies
             }
         }
     }
-    (far, gas, gas2)
+    (far, gas, gas2, points)
 }
 
 /// The aurora's numbers for post.wgsl (`Post::aurora`, 0164-magnetic-field): the oval's colatitude, its
@@ -2483,6 +2503,37 @@ mod tests {
         let view = engine::stream::View::new(cam, [glam::Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
         s.seen(&w, &view, 1000.0);
         assert_eq!(hud::air_dot(&w, w.block_at(cam)), engine::gas::VACUUM, "airless");
+    }
+
+    /// ADR 0359: a body past the 256 nearest is still a point of light. A world of 400 bodies: the 144 without a GPU
+    /// slot each have a point in the far list (its centre from the camera, finite, and its colour lit), and the
+    /// slotted ones keep theirs in `Globals::far`.
+    #[test]
+    fn the_bodies_without_a_slot_are_far_points() {
+        let mut w = World::new(1536, 64, 1337);
+        let opts = engine::stream::Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let mut s = engine::stream::Streamer::new(&w, 1 << 20, opts);
+        let mut g = crate::globe::State::new(&w.rows, vec![-DVec3::X; w.rows.len()], None);
+        let mut k = 0;
+        while w.bodies.len() < 400 {
+            let f = engine::bodies::Fragment { name: format!("Terra fragment {k}"), from: 0, size: 200.0, orbit: (3.0 + k as f64 * 0.05, 0.0) };
+            add_fragment(&mut w, &mut s, &mut g, f);
+            k += 1;
+        }
+        // far out across the line the fragments stand on (each its own point, none behind another; the slots are the
+        // process's default: the first 256 bodies)
+        let home = w.pose(0, w.time).centre;
+        let along = (w.pose(300, w.time).centre - home).normalize();
+        let eye = home + along.cross(DVec3::Z).normalize() * w.bodies[0].radius * 400.0;
+        let ctrs: Vec<[f32; 4]> = (0..w.bodies.len()).map(|b| { let c = (w.pose(b, w.time).centre - eye).as_vec3(); [c.x, c.y, c.z, w.bodies[b].radius as f32] }).collect();
+        let planes = [Vec4::new(0.0, 0.0, 0.0, 1.0); 6];
+        let (far, _, _, points) = far_lights(&w, eye, Vec3::ZERO, 1e-3, &ctrs, &planes, 1.0, &[]);
+        assert_eq!(points.len(), 144, "every body without a slot");
+        for p in &points {
+            assert!(p.pos.iter().all(|v| v.is_finite()) && p.col[..3].iter().all(|v| v.is_finite()) && p.col[..3].iter().sum::<f32>() > 0.0, "{p:?}");
+            assert!(ctrs[256..].iter().any(|c| c[..3] == p.pos[..3]), "{p:?} at a far body's centre");
+        }
+        assert!(far[255][..3].iter().sum::<f32>() > 0.0, "slot 255's point as before");
     }
 
     /// A clear sky is left as it was; dust dims the sun by its optical depth and the sky with it, the thicker the

@@ -84,9 +84,9 @@ pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
         let com = s.body.shape.as_ref().expect("made in Seen::new").com;
         for &(c, m) in &s.shell {
             let wp = pos + rot * (c.as_dvec3() + 0.5 - com);
-            let info = fx::block_bits(m) | fx::body_bits(bi as u16) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT;
+            let info = fx::block_bits(m) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT;
             let seed = (s.body.id.wrapping_mul(0x9e37_79b9)) ^ (c.x as u32) ^ (c.y as u32).rotate_left(10) ^ (c.z as u32).rotate_left(20);
-            out.push(FxGpu { p: (wp - centre).as_vec3().to_array(), size: 1.0, info, angle: angle as f32, a, b: seed });
+            out.push(FxGpu { p: (wp - centre).as_vec3().to_array(), size: 1.0, info, angle: angle as f32, a, b: seed, body: fx::slot_word(bi as u16) });
         }
     }
     out
@@ -117,8 +117,8 @@ pub(crate) fn loose(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
             continue;
         }
         let (axis, angle) = rot.to_axis_angle();
-        let info = fx::block_bits(engine::items::ITEMS.look(item)) | fx::body_bits(bi as u16) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT;
-        cubes.push(FxGpu { p: (pos - centre).as_vec3().to_array(), size: l.size.x as f32, info, angle: angle as f32, a: fx::pack_dir(axis.as_vec3()), b: s.body.id.wrapping_mul(0x9e37_79b9) });
+        let info = fx::block_bits(engine::items::ITEMS.look(item)) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT;
+        cubes.push(FxGpu { p: (pos - centre).as_vec3().to_array(), size: l.size.x as f32, info, angle: angle as f32, a: fx::pack_dir(axis.as_vec3()), b: s.body.id.wrapping_mul(0x9e37_79b9), body: fx::slot_word(bi as u16) });
     }
     (models, cubes)
 }
