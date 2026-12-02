@@ -256,8 +256,8 @@ its depth for a kept share of the volume (the cap's pi h^2 (3R - h) / 3).
   is the parent without any of its removed cells (a body broken twice gives a second fragment the first one's rock too).
 - Done by 0362: the strike making the cells and calling `remove` and `from_cell`; `Fragment`, saves and the wire.
   Still left: a fragment's edits through
-  its parent's store (`World::block` on a fragment reading the parent's block at T^-1 p); collision against the cell
-  rather than a sphere (0362 gives a hole's floor only).
+  its parent's store (`World::block` on a fragment reading the parent's block at T^-1 p). Collision against the cell
+  rather than a sphere is done (2026-12-02, the speed batch: `Body::extent`, 0358's contact).
 
 ### The drawing limits past 256 bodies lifted [0359, 2026-12-02]
 The developer: "fix shortcuts". A shattered planet's fragments (0357) make worlds of dozens to hundreds of bodies;
@@ -316,7 +316,9 @@ round each other (the developer's calls, 2026-12-02: "fix shortcuts", then no fi
   ends (one chunk a tick). A step past an hour (a clock set far, a client's first frame) is every free body's two-body
   orbit alone. G is the one of real gravity (ADR 0180).
 - **Contact** (`contact`, after every substep, the pairs from a **sorted sweep** along x): live bodies that overlap
-  are pushed apart along the line between their centres to just touching, by each other's share of their mass (the
+  are pushed apart along the line between their centres to just touching (a break's piece reaching along that line to
+  its cell's planes or its parent's sphere, `Body::extent`, so it rests on its flat cut face; any other body its
+  sphere; 2026-12-02), by each other's share of their mass (the
   parent moves as any body does); the closing speed along that line goes (restitution 0) and Coulomb friction
   (mu 0.6) takes up to 0.6 times that from the slide of their grounds along each other (their turning with them), so
   pieces come to rest on each other: the settling. Friction does not turn them: a body's spin is about its own +z alone.
