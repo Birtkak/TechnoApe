@@ -1,0 +1,497 @@
+//! Bodies that move by live gravity (ADR 0358): their free states, the hybrid step (each body on Kepler rails round
+//! its dominant body with every other body's pull as kicks, the n-body for close encounters), contact, and the
+//! two-body orbit. A world with no fragment has no free body: every row's body stays on its analytic orbit.
+use super::*;
+use crate::bodies::{Free, SUN};
+
+/// Coulomb friction between touching pieces: rock on rock.
+const FRICTION: f64 = 0.6;
+/// A free body rides Kepler rails while no other body (but its own satellites) is within this many of its Hill radii.
+const RAILS_HILL: f64 = 3.0;
+/// A step longer than this (a clock set far, a client's first frame) is every free body's Kepler orbit alone.
+const JUMP_S: f64 = 3600.0;
+/// The longest kick of the far pull: a step is cut into chunks of at most this.
+const FAR_S: f64 = 10.0;
+/// The longest substep of the near (n-body) pull, and the longest, at least 8 a chunk, while a pair is close.
+const NEAR_S: f64 = 1.0;
+const CLOSE_S: f64 = 0.125;
+
+impl World {
+    /// The body named `w` (any case; a row's name or word, or a fragment's name, ADR 0358): `/goto`'s.
+    pub fn find(&self, w: &str) -> Option<usize> {
+        self.rows.iter().position(|r| r.named(w))
+    }
+    /// The one G of real gravity (ADR 0180), m3/(kg s2), as `make_body` reckons it.
+    pub fn big_g(&self) -> f64 {
+        crate::interior::constant(self.rows[0].makeup_at(self.bodies[0].gen), self.bodies[0].radius)
+    }
+    /// Body i's mass now, kg: its free state's (`set_mass`), else its interior's.
+    pub fn mass(&self, i: usize) -> f64 {
+        self.free.get(i).copied().flatten().map_or(self.bodies[i].interior.mass, |s| s.m)
+    }
+    pub(super) fn mass_of(&self, k: u16) -> f64 {
+        if k == SUN {
+            self.sky.sun_mass
+        } else {
+            self.mass(k as usize)
+        }
+    }
+    /// Whether body i was added at runtime (the fragments are the last bodies).
+    pub(super) fn is_fragment(&self, i: usize) -> bool {
+        i + self.fragments.len() >= self.bodies.len()
+    }
+    /// G times the masses of body i and the body `around` its state is relative to: its two-body orbit's.
+    fn mu(&self, i: usize, around: u16) -> f64 {
+        self.big_g() * (self.mass_of(around) + self.mass(i))
+    }
+    /// The inertial centre of body k (`SUN` the sun) at t: a free body's from its state (on its two-body orbit away
+    /// from the state's time), any other's from its pose.
+    pub fn centre_at(&self, k: u16, t: f64) -> DVec3 {
+        if k == SUN {
+            return self.sky.sun(t);
+        }
+        match self.free.get(k as usize).copied().flatten() {
+            Some(s) => self.centre_at(s.around, t) + kepler(s.p, s.v, self.mu(k as usize, s.around), t - s.t).0,
+            None => self.pose(k as usize, t).centre,
+        }
+    }
+    /// `centre_at` and the inertial velocity there (a body on its analytic orbit by its poses half a second either
+    /// side).
+    pub fn motion(&self, k: u16, t: f64) -> (DVec3, DVec3) {
+        if k == SUN {
+            return (self.sky.sun(t), DVec3::ZERO);
+        }
+        match self.free.get(k as usize).copied().flatten() {
+            Some(s) => {
+                let (c, w) = self.motion(s.around, t);
+                let (q, u) = kepler(s.p, s.v, self.mu(k as usize, s.around), t - s.t);
+                (c + q, w + u)
+            }
+            None => {
+                const H: f64 = 0.5;
+                let i = k as usize;
+                (self.pose(i, t).centre, (self.pose(i, t + H).centre - self.pose(i, t - H).centre) / (2.0 * H))
+            }
+        }
+    }
+    /// The time every free state is at (they move together), or the world's with none.
+    fn free_time(&self) -> f64 {
+        self.free.iter().flatten().next().map_or(self.time, |s| s.t)
+    }
+    /// Fragment `i`'s free state started on the analytic circle it is posed on now (ADR 0358): there, at the circle's
+    /// speed and spin, so its pose does not jump (`add_fragment`; a save from before free states, at its time).
+    pub fn start_free(&mut self, i: usize) {
+        let t = self.free_time();
+        let b = &self.bodies[i];
+        let (around, (k, period, orbit)) = (b.parent as u16, (b.parent, b.period, b.orbit));
+        let c0 = self.centre_at(k as u16, t);
+        let c = self.sky.circle(c0, orbit, period, t);
+        // (the circle's rate, `Sky::circle`: its centre and its face turn together about its +z, the orbit's pole)
+        let w = std::f64::consts::TAU * (1.0 / period + 1.0 / self.sky.against);
+        let p = c.centre - c0;
+        let (m, v) = (self.bodies[i].interior.mass, w * (c.rot * DVec3::Z).cross(p));
+        self.free[i] = Some(Free { t, around, p, v, base: c.rot, angle: 0.0, spin: w, m, live: true });
+        // its parent gives it its momentum: the two's common centre keeps the parent's motion (the parent leaves its
+        // analytic orbit for it)
+        if self.free[k].is_none() {
+            let up = self.bodies[k].parent;
+            self.free_row(k, if up == INERTIAL { SUN } else { up as u16 }, t);
+        }
+        let mk = self.mass(k);
+        self.free[k].as_mut().unwrap().v -= v * (m / (mk + m));
+    }
+    /// A row's body leaves its analytic orbit (something came near, or has it as its dominant body, or its mass is
+    /// set): its free state where its poses have it, relative to `around`; its turning stays its row's.
+    fn free_row(&mut self, k: usize, around: u16, t: f64) {
+        let ((r, v), (rd, vd)) = (self.motion(k as u16, t), self.motion(around, t));
+        let base = self.pose(k, t).rot;
+        self.free[k] = Some(Free { t, around, p: r - rd, v: v - vd, base, angle: 0.0, spin: 0.0, m: self.bodies[k].interior.mass, live: true });
+    }
+    /// Body i's mass to `m` kg (the break, step 4): its pull with it. It keeps its velocity, so the mass that left it
+    /// took its share of the momentum at its speed: the break's pieces carry that. A body on its analytic orbit leaves
+    /// it.
+    pub fn set_mass(&mut self, i: usize, m: f64) {
+        assert!(m.is_finite() && m > 0.0, "a mass over 0: {m}");
+        if self.free[i].is_none() {
+            let parent = self.bodies[i].parent;
+            self.free_row(i, if parent == INERTIAL { SUN } else { parent as u16 }, self.free_time());
+        }
+        self.free[i].as_mut().unwrap().m = m;
+    }
+    /// Every free state (ADR 0358), by body: what a save keeps and `ToClient::Free` sends.
+    pub fn free_states(&self) -> Vec<(u16, Free)> {
+        self.free.iter().enumerate().filter_map(|(i, s)| s.map(|s| (i as u16, s))).collect()
+    }
+    /// The free states the server sent (`ToClient::Free`, which `net::fits` checked), stepped on to this world's clock
+    /// (a client's, a bot's).
+    pub fn set_free(&mut self, v: Vec<(u16, Free)>) {
+        for (i, s) in v {
+            self.free[i as usize] = Some(s);
+        }
+        self.free_to(self.time);
+    }
+    /// The free states to `t` (`step_free` from where they are: the server's tick, a client's frame).
+    pub fn free_to(&mut self, t: f64) {
+        if self.free.iter().any(Option::is_some) {
+            self.step_free(t - self.free_time());
+        }
+    }
+    /// Moves every free body `dt` seconds on (ADR 0358), a hybrid of the kind of REBOUND's MERCURIUS: first each free
+    /// body's dominant body (the smallest Hill sphere it lies in) and its mode (`modes`); then, in chunks of at most
+    /// `FAR_S`, a kick of half the chunk by the far pull, the drift (a body on rails along its two-body orbit round its
+    /// dominant body, the live ones together by velocity Verlet under their pull on each other, in substeps, pushed
+    /// apart where they touch: `contact`), and the other half kick. A step over `JUMP_S` is every free body's two-body
+    /// orbit alone. shortcut: over such a jump free bodies neither pull nor touch each other; step them through when
+    /// /time should play pieces' meetings.
+    pub fn step_free(&mut self, dt: f64) {
+        if dt == 0.0 || !dt.is_finite() || self.free.iter().all(Option::is_none) {
+            return;
+        }
+        let t0 = self.free_time();
+        self.modes(t0);
+        if dt.abs() > JUMP_S {
+            for i in 0..self.free.len() {
+                if let Some(mut s) = self.free[i] {
+                    (s.p, s.v) = kepler(s.p, s.v, self.mu(i, s.around), dt);
+                    self.free[i] = Some(s);
+                }
+            }
+            self.clocks_on(dt);
+            return;
+        }
+        let n = (dt.abs() / FAR_S).ceil().max(1.0) as usize;
+        let h = dt / n as f64;
+        for c in 0..n {
+            self.chunk(t0 + c as f64 * h, h);
+        }
+    }
+    /// Every free state's clock and spin `dt` on.
+    fn clocks_on(&mut self, dt: f64) {
+        for s in self.free.iter_mut().flatten() {
+            s.t += dt;
+            s.angle = (s.angle + s.spin * dt).rem_euclid(std::f64::consts::TAU);
+        }
+    }
+    /// Each free body's dominant body and mode at t, in a fixed order (handovers are deterministic): the heaviest
+    /// first, each body's dominant the heavier one of the smallest Hill sphere that holds it (else the sun). A row's
+    /// body leaves its analytic orbit when a free body has it as its dominant one or comes within `RAILS_HILL` of its
+    /// own Hill radii. A free body is re-anchored on its dominant body, and is live (on the n-body) when another body
+    /// (not its own satellite, nor a satellite's) is within `RAILS_HILL` of its Hill radii, when its orbit would graze its dominant body,
+    /// or when a live body has it that near; else on rails.
+    fn modes(&mut self, t: f64) {
+        let nb = self.bodies.len();
+        let r: Vec<DVec3> = (0..nb).map(|k| self.centre_at(k as u16, t)).collect();
+        let m: Vec<f64> = (0..nb).map(|k| self.mass(k)).collect();
+        let mut order: Vec<usize> = (0..nb).collect();
+        order.sort_by(|&a, &b| m[b].total_cmp(&m[a]).then(a.cmp(&b)));
+        let (mut dom, mut hill) = (vec![SUN; nb], vec![0.0; nb]);
+        let sun = self.sky.sun(t);
+        for (n, &b) in order.iter().enumerate() {
+            let mut best: Option<usize> = None;
+            for &k in &order[..n] {
+                if m[k] > m[b] && (r[b] - r[k]).length() < hill[k] && best.is_none_or(|j| hill[k] < hill[j]) {
+                    best = Some(k);
+                }
+            }
+            dom[b] = best.map_or(SUN, |k| k as u16);
+            let (rd, md) = best.map_or((sun, self.sky.sun_mass), |k| (r[k], m[k]));
+            hill[b] = (r[b] - rd).length() * (m[b] / (3.0 * md)).cbrt();
+        }
+        let free: Vec<bool> = self.free.iter().map(Option::is_some).collect();
+        for k in (0..nb).filter(|&k| !free[k]) {
+            let near = |j: usize| free[j] && j != k && (dom[j] == k as u16 || (r[j] - r[k]).length() < RAILS_HILL * hill[j]);
+            if (0..nb).any(near) {
+                self.free_row(k, dom[k], t);
+            }
+        }
+        for b in 0..nb {
+            let Some(mut s) = self.free[b] else { continue };
+            if s.around != dom[b] {
+                let ((x, v), (xd, vd)) = (self.motion(b as u16, t), self.motion(dom[b], t));
+                (s.around, s.p, s.v) = (dom[b], x - xd, v - vd);
+            }
+            let close = (0..nb).any(|k| k != b && !under(&dom, k, b) && (r[k] - r[b]).length() < RAILS_HILL * hill[b]);
+            s.live = close || self.grazes(b, &s);
+            self.free[b] = Some(s);
+        }
+        for j in 0..nb {
+            if self.free[j].is_some_and(|s| s.live) {
+                for k in (0..nb).filter(|&k| k != j && !under(&dom, k, j) && (r[k] - r[j]).length() < RAILS_HILL * hill[j]) {
+                    if let Some(s) = self.free[k].as_mut() {
+                        s.live = true;
+                    }
+                }
+            }
+        }
+    }
+    /// Whether body b's two-body orbit round its dominant body passes within their radii of it (a body on rails does
+    /// not touch: it goes live first).
+    fn grazes(&self, b: usize, s: &Free) -> bool {
+        if s.around == SUN {
+            return false;
+        }
+        let mu = self.mu(b, s.around);
+        let h = s.p.cross(s.v);
+        let e = (s.v.cross(h) / mu - s.p / s.p.length()).length();
+        h.length_squared() / mu / (1.0 + e) < self.bodies[b].radius + self.bodies[s.around as usize].radius
+    }
+    /// One chunk of `step_free` from t, h long: kick, drift, kick. The live bodies are kicked and moved in the inertial
+    /// frame and written back relative to their dominant bodies after (so a kick to a dominant body never moves them
+    /// twice); a body on rails is kicked in its state, relative to its dominant body.
+    fn chunk(&mut self, t: f64, h: f64) {
+        let g = self.big_g();
+        let nb = self.bodies.len();
+        let live: Vec<usize> = (0..nb).filter(|&i| self.free[i].is_some_and(|s| s.live)).collect();
+        // the live bodies in the inertial frame, and their turning (what the ground slides at under a touch)
+        let (mut x, mut u): (Vec<DVec3>, Vec<DVec3>) = live.iter().map(|&i| self.motion(i as u16, t)).unzip();
+        let ml: Vec<f64> = live.iter().map(|&i| self.mass(i)).collect();
+        let rl: Vec<f64> = live.iter().map(|&i| self.bodies[i].radius).collect();
+        let spin: Vec<DVec3> = live
+            .iter()
+            .map(|&i| {
+                let s = self.free[i].unwrap();
+                if self.is_fragment(i) {
+                    (s.base * DVec3::Z) * s.spin
+                } else {
+                    let (axis, a) = (self.pose(i, t + 1.0).rot * self.pose(i, t).rot.inverse()).to_axis_angle();
+                    axis * a
+                }
+            })
+            .collect();
+        let anchors: Vec<u16> = live.iter().map(|&i| self.free[i].unwrap().around).collect();
+        for (u, a) in u.iter_mut().zip(self.far(&live, &x, t, g)) {
+            *u += a * (0.5 * h);
+        }
+        self.kick_rails(t, 0.5 * h, g);
+        // the rails: each on its two-body orbit
+        for i in 0..nb {
+            if let Some(mut s) = self.free[i].filter(|s| !s.live) {
+                (s.p, s.v) = kepler(s.p, s.v, self.mu(i, s.around), h);
+                self.free[i] = Some(s);
+            }
+        }
+        if !live.is_empty() {
+            let doubled: Vec<f64> = rl.iter().map(|r| 2.0 * r).collect();
+            let n = if touching(&x, &doubled).is_empty() { ((h.abs() / NEAR_S).ceil() as usize).max(1) } else { ((h.abs() / CLOSE_S).ceil() as usize).max(8) };
+            let hs = h / n as f64;
+            let mut a = vec![DVec3::ZERO; live.len()];
+            near(&x, &ml, g, &mut a);
+            for _ in 0..n {
+                for k in 0..live.len() {
+                    u[k] += a[k] * (0.5 * hs);
+                    x[k] += u[k] * hs;
+                }
+                near(&x, &ml, g, &mut a);
+                for k in 0..live.len() {
+                    u[k] += a[k] * (0.5 * hs);
+                }
+                let mut moved = false;
+                for (i, k) in touching(&x, &rl) {
+                    moved |= contact(&mut x, &mut u, &ml, &rl, &spin, i, k);
+                }
+                if moved {
+                    near(&x, &ml, g, &mut a);
+                }
+            }
+        }
+        self.clocks_on(h);
+        self.put_live(&live, &anchors, &x, &u, t + h);
+        for (u, a) in u.iter_mut().zip(self.far(&live, &x, t + h, g)) {
+            *u += a * (0.5 * h);
+        }
+        self.kick_rails(t + h, 0.5 * h, g);
+        self.put_live(&live, &anchors, &x, &u, t + h);
+    }
+    /// The live bodies' states from their inertial `x`, `u` at t (all states at t): first relative to the sun, then each
+    /// on its dominant body (`anchors`), which may be one of them.
+    fn put_live(&mut self, live: &[usize], anchors: &[u16], x: &[DVec3], u: &[DVec3], t: f64) {
+        let sun = self.motion(SUN, t);
+        for (k, &i) in live.iter().enumerate() {
+            let s = self.free[i].as_mut().unwrap();
+            (s.around, s.p, s.v) = (SUN, x[k] - sun.0, u[k] - sun.1);
+        }
+        for (k, &i) in live.iter().enumerate() {
+            let (xd, vd) = self.motion(anchors[k], t);
+            let s = self.free[i].as_mut().unwrap();
+            (s.around, s.p, s.v) = (anchors[k], x[k] - xd, u[k] - vd);
+        }
+    }
+    /// The far pull at t on the live bodies (at `x`): every body not live and the sun, m/s2.
+    fn far(&self, live: &[usize], x: &[DVec3], t: f64, g: f64) -> Vec<DVec3> {
+        let nb = self.bodies.len();
+        let others: Vec<(DVec3, f64)> = (0..nb).filter(|&j| !self.free[j].is_some_and(|s| s.live)).map(|j| (self.centre_at(j as u16, t), self.mass(j))).chain([(self.sky.sun(t), self.sky.sun_mass)]).collect();
+        (0..live.len()).map(|k| others.iter().map(|&(r, m)| pull(r - x[k]) * (g * m)).sum()).collect()
+    }
+    /// Every body on rails kicked by the far pull at t for `k` seconds: by every body and the sun but its dominant one,
+    /// less what they pull its dominant body by (the tides: its rails are its two-body orbit round it).
+    fn kick_rails(&mut self, t: f64, k: f64, g: f64) {
+        let nb = self.bodies.len();
+        if self.free.iter().flatten().all(|s| s.live) {
+            return;
+        }
+        let r: Vec<DVec3> = (0..nb).map(|j| self.centre_at(j as u16, t)).chain([self.sky.sun(t)]).collect();
+        let m: Vec<f64> = (0..nb).map(|j| self.mass(j)).chain([self.sky.sun_mass]).collect();
+        for i in 0..nb {
+            let Some(mut s) = self.free[i].filter(|s| !s.live) else { continue };
+            let d = if s.around == SUN { nb } else { s.around as usize };
+            let mut a = DVec3::ZERO;
+            for j in (0..=nb).filter(|&j| j != i && j != d) {
+                a += (pull(r[j] - r[i]) - pull(r[j] - r[d])) * (g * m[j]);
+            }
+            s.v += a * k;
+            self.free[i] = Some(s);
+        }
+    }
+}
+
+/// The pull towards `d` at unit G and mass, 1/m2 along it.
+fn pull(d: DVec3) -> DVec3 {
+    d / (d.length_squared() * d.length())
+}
+
+/// Whether body k is b's satellite, or a satellite's, down the dominant bodies `dom`.
+fn under(dom: &[u16], k: usize, b: usize) -> bool {
+    let mut d = dom[k];
+    while d != SUN {
+        if d as usize == b {
+            return true;
+        }
+        d = dom[d as usize];
+    }
+    false
+}
+
+/// The live bodies' pull on each other at `x` (of masses `m`), each pair once in a fixed order, its force shared (the
+/// third law): `a` m/s2.
+fn near(x: &[DVec3], m: &[f64], g: f64, a: &mut [DVec3]) {
+    a.fill(DVec3::ZERO);
+    for i in 0..x.len() {
+        for j in i + 1..x.len() {
+            let d = x[j] - x[i];
+            let f = d * (g / (d.length_squared() * d.length()).max(1e-9));
+            a[i] += f * m[j];
+            a[j] -= f * m[i];
+        }
+    }
+}
+
+/// The pairs of spheres at `x` of radii `r` that overlap, by a sorted sweep along x (the reference is every pair:
+/// the test `the_sweep_finds_every_touching_pair`), in a fixed order.
+pub(super) fn touching(x: &[DVec3], r: &[f64]) -> Vec<(usize, usize)> {
+    let mut order: Vec<usize> = (0..x.len()).collect();
+    order.sort_by(|&a, &b| (x[a].x - r[a]).total_cmp(&(x[b].x - r[b])).then(a.cmp(&b)));
+    let mut pairs = Vec::new();
+    for (n, &i) in order.iter().enumerate() {
+        for &k in &order[n + 1..] {
+            if x[k].x - r[k] > x[i].x + r[i] {
+                break;
+            }
+            if (x[k] - x[i]).length_squared() < (r[i] + r[k]) * (r[i] + r[k]) {
+                pairs.push((i.min(k), i.max(k)));
+            }
+        }
+    }
+    pairs
+}
+
+/// The contact of live bodies i and k (ADR 0358, how pieces settle), inertial positions `x`, velocities `u`: pushed
+/// apart along the line between their centres to just touching, each by the other's share of their mass; what they
+/// close at along that line goes (restitution 0), and what their grounds slide at along each other (their turning
+/// `spin` with it) is slowed by Coulomb friction, `FRICTION` times what closing went, shared the same way. Whether
+/// they touched. Friction does not turn them: a body's spin is about its own +z alone, which a push off that axis could
+/// not keep. shortcut: resting pieces are not welded into one compound (a body that sleeps); weld them when settled
+/// heaps cost too much to step.
+fn contact(x: &mut [DVec3], u: &mut [DVec3], m: &[f64], r: &[f64], spin: &[DVec3], i: usize, k: usize) -> bool {
+    let (dp, reach) = (x[k] - x[i], r[i] + r[k]);
+    if dp.length_squared() >= reach * reach {
+        return false;
+    }
+    let n = dp.normalize_or(DVec3::X);
+    let (wi, wk) = (m[k] / (m[i] + m[k]), m[i] / (m[i] + m[k]));
+    let over = reach - dp.length();
+    x[i] -= n * (over * wi);
+    x[k] += n * (over * wk);
+    let rel = (u[k] + spin[k].cross(-n * r[k])) - (u[i] + spin[i].cross(n * r[i]));
+    let close = rel.dot(n).min(0.0);
+    let slide = rel - n * rel.dot(n);
+    let dv = n * close + slide.normalize_or_zero() * slide.length().min(FRICTION * -close);
+    u[i] += dv * wi;
+    u[k] -= dv * wk;
+    true
+}
+
+/// Where a body on a two-body orbit round a centre of `mu` (G times both masses) is `dt` seconds on from `p`, `v`
+/// (ADR 0358: universal variables, Curtis's algorithm 3.4, exact on any conic): the rails, a free body's pose away
+/// from its state's time, and a jump of the clock.
+pub fn kepler(p: DVec3, v: DVec3, mu: f64, dt: f64) -> (DVec3, DVec3) {
+    let r0 = p.length();
+    if dt == 0.0 || !(r0 > 0.0 && mu > 0.0) {
+        return (p, v);
+    }
+    let sm = mu.sqrt();
+    let alpha = 2.0 / r0 - v.length_squared() / mu;
+    // (whole orbits off an ellipse's time: the root is then near)
+    let dt = if alpha > 0.0 { dt % (std::f64::consts::TAU / (mu * alpha.powi(3)).sqrt()) } else { dt };
+    if dt == 0.0 {
+        return (p, v);
+    }
+    let vr = p.dot(v) / r0;
+    let stumpff = |z: f64| -> (f64, f64) {
+        if z > 1e-3 {
+            let q = z.sqrt();
+            ((1.0 - q.cos()) / z, (q - q.sin()) / (q * q * q))
+        } else if z < -1e-3 {
+            let q = (-z).sqrt();
+            ((q.cosh() - 1.0) / -z, (q.sinh() - q) / (q * q * q))
+        } else {
+            (0.5 - z / 24.0 + z * z / 720.0, 1.0 / 6.0 - z / 120.0 + z * z / 5040.0)
+        }
+    };
+    // the time to universal anomaly x and its rate (r / sqrt(mu)), both rising with x
+    let time = |x: f64| -> (f64, f64) {
+        let z = alpha * x * x;
+        let (c, s) = stumpff(z);
+        let t = (r0 * vr / sm * x * x * c + (1.0 - alpha * r0) * x * x * x * s + r0 * x) / sm;
+        let r = r0 * vr / sm * x * (1.0 - z * s) + (1.0 - alpha * r0) * x * x * c + r0;
+        (t, r / sm)
+    };
+    // bracketed Newton: [lo, hi] holds the root, a Newton step that leaves it bisects
+    let (mut lo, mut hi) = (0.0_f64, (sm * dt / r0).abs().max(1e-12) * dt.signum());
+    while (time(hi).0 - dt) * dt.signum() < 0.0 {
+        lo = hi;
+        hi *= 2.0;
+        if !hi.is_finite() || !time(hi).0.is_finite() {
+            return (p + v * dt, v);
+        }
+    }
+    let (mut lo, mut hi) = if lo < hi { (lo, hi) } else { (hi, lo) };
+    let mut x = if alpha > 0.0 { (sm * alpha * dt).clamp(lo, hi) } else { 0.5 * (lo + hi) };
+    // (Newton's step taken only while it at least halves the step before, as `rtsafe`: far out on a hyperbola it
+    // crawls)
+    let mut last = hi - lo;
+    for _ in 0..200 {
+        let (t, rate) = time(x);
+        if t < dt {
+            lo = x;
+        } else {
+            hi = x;
+        }
+        let mut next = x - (t - dt) / rate;
+        if !(next > lo && next < hi) || (next - x).abs() > 0.5 * last {
+            next = 0.5 * (lo + hi);
+        }
+        last = (next - x).abs();
+        if (next - x).abs() <= 1e-13 * x.abs().max(1e-9) {
+            x = next;
+            break;
+        }
+        x = next;
+    }
+    let z = alpha * x * x;
+    let (c, s) = stumpff(z);
+    let (f, g) = (1.0 - x * x / r0 * c, dt - x * x * x / sm * s);
+    let q = p * f + v * g;
+    let r = q.length();
+    let (fd, gd) = (sm / (r * r0) * (z * x * s - x), 1.0 - x * x / r * c);
+    (q, p * fd + v * gd)
+}

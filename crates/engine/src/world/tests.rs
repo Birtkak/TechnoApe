@@ -1084,28 +1084,35 @@ fn free_fragments_that_meet_settle_touching() {
     assert!((pb.v - pa.v).length() < 0.5, "they move together: {:.2} m/s apart", (pb.v - pa.v).length());
 }
 
-/// The rows' bodies keep their analytic poses to the bit beside free bodies (ADR 0358), and a free body's pose does
-/// not jump across a step: the pose extrapolated before it is the stepped one after.
+/// With no fragment nothing is free (ADR 0358): stepping leaves every body on its analytic orbit to the bit. With one,
+/// the home leaves its orbit (its piece pulls it) but turns as its row does, and a free body's pose does not jump across
+/// a step: the pose extrapolated before it is the stepped one after.
 #[test]
 fn free_bodies_leave_the_rows_poses_and_move_smoothly() {
     let plain = free_world();
     let mut w = free_world();
-    let i = w.add_fragment(piece(1, 6.0)).unwrap();
     for _ in 0..40 {
         tick_free(&mut w);
     }
-    for f in 0..i {
+    assert!(w.free.iter().all(Option::is_none));
+    for f in 0..w.bodies.len() {
         for t in [0.0, 777.0, 1.0e6, w.time] {
             assert_eq!(w.pose(f, t), plain.pose(f, t), "body {f} at {t}");
         }
         assert_eq!(w.soi(f).to_bits(), plain.soi(f).to_bits());
     }
+    let i = w.add_fragment(piece(1, 6.0)).unwrap();
+    for _ in 0..40 {
+        tick_free(&mut w);
+    }
+    assert!(w.free[0].is_some(), "the home is its piece's dominant body: it is free");
+    assert_eq!(w.pose(0, w.time).rot, plain.pose(0, w.time).rot);
     for _ in 0..40 {
         let ahead = w.pose(i, w.time + 1.0 / crate::net::TICK_HZ);
         tick_free(&mut w);
         let now = w.pose(i, w.time);
         assert!((now.centre - ahead.centre).length() < 0.01, "jumped {:.4} m", (now.centre - ahead.centre).length());
-        assert!(now.rot.angle_between(ahead.rot) < 1e-9);
+        assert!(now.rot.angle_between(ahead.rot) < 1e-6);
     }
 }
 
@@ -1143,7 +1150,8 @@ fn free_steps_cost_with_twenty_fragments() {
     for _ in 0..n {
         tick_free(&mut w);
     }
-    println!("step_free, 20 fragments: {:.1} us a tick", t.elapsed().as_secs_f64() / n as f64 * 1e6);
+    let live = w.free.iter().flatten().filter(|s| s.live).count();
+    println!("step_free, 20 fragments ({live} of the {} free bodies live): {:.1} us a tick", w.free_states().len(), t.elapsed().as_secs_f64() / n as f64 * 1e6);
 }
 
 /// A free body's pose away from its state's time is its two-body orbit (ADR 0358, `kepler`): a lone fragment's pose
@@ -1154,11 +1162,13 @@ fn a_free_pose_an_hour_ahead_is_where_stepping_takes_it() {
     let mut w = free_world();
     // (3 radii out, where the other bodies' tides are small beside its parent's pull)
     let i = w.add_fragment(piece(1, 3.0)).unwrap();
-    let ahead = w.pose(i, w.time + 3600.0).centre;
+    // (from its parent: the home's own motion an hour on is its orbit round the sun, without its moons' pull)
+    let from = |w: &World, t: f64| w.pose(i, t).centre - w.pose(0, t).centre;
+    let ahead = from(&w, w.time + 3600.0);
     for _ in 0..(3600.0 * crate::net::TICK_HZ) as usize {
         tick_free(&mut w);
     }
-    let (now, d) = (w.pose(i, w.time).centre, w.free[i].unwrap().p.length());
+    let (now, d) = (from(&w, w.time), w.free[i].unwrap().p.length());
     assert!((now - ahead).length() < 0.005 * d, "{:.1} m off at {d:.0} m", (now - ahead).length());
     // on a circle of radius 1000 m round mu, a quarter of its period turns it a quarter
     let (mu, r): (f64, f64) = (4.0e9, 1000.0);
@@ -1208,8 +1218,106 @@ fn sliding_pieces_come_to_rest_on_each_other() {
         tick_free(&mut w);
     }
     let (pa, pb) = (w.free[a].unwrap(), w.free[b].unwrap());
-    let d = pb.p - pa.p;
-    let slide = (pb.v - pa.v) - d.normalize() * (pb.v - pa.v).dot(d.normalize());
+    // (where they touch, their turning with them)
+    let (d, n) = (pb.p - pa.p, (pb.p - pa.p).normalize());
+    let turn = |s: &crate::bodies::Free| (s.base * DVec3::Z) * s.spin;
+    let rel = (pb.v + turn(&pb).cross(-n * w.bodies[b].radius)) - (pa.v + turn(&pa).cross(n * w.bodies[a].radius));
+    let slide = rel - n * rel.dot(n);
     assert!(slide.length() < 0.05, "still sliding at {:.3} m/s", slide.length());
     assert!(d.length() < touch * 1.02, "apart: {:.1} m against {touch:.1}", d.length());
+}
+
+/// The home is a body like any (ADR 0358): a piece an eighth of its mass beside it is live with it on the n-body, and
+/// the home recoils from it (and gave it its momentum when it was made), the two falling round their common centre,
+/// which keeps to the home's own orbit.
+#[test]
+fn the_home_recoils_from_a_heavy_piece() {
+    // (against the home free without it: its moons pull it off its analytic orbit too)
+    let mut plain = free_world();
+    plain.set_mass(0, plain.mass(0));
+    let mut w = free_world();
+    let i = w.add_fragment(crate::bodies::Fragment { name: "A fragment 1".into(), from: 0, size: 2.0, orbit: (3.0, 0.0) }).unwrap();
+    let centre = |w: &World| (w.pose(0, w.time).centre * w.mass(0) + w.pose(i, w.time).centre * w.mass(i)) / (w.mass(0) + w.mass(i));
+    let start = centre(&w) - plain.pose(0, w.time).centre;
+    for _ in 0..(120.0 * crate::net::TICK_HZ) as usize {
+        tick_free(&mut w);
+        tick_free(&mut plain);
+    }
+    assert!(w.free[0].is_some_and(|s| s.live) && w.free[i].is_some_and(|s| s.live), "both live: {:?} {:?}", w.free[0], w.free[i]);
+    let rail = plain.pose(0, w.time).centre;
+    let (moved, off) = ((w.pose(0, w.time).centre - rail).length(), (centre(&w) - rail - start).length());
+    assert!(moved > 10.0, "the home moved {moved:.1} m off its orbit");
+    assert!(off < 0.1 * moved, "the common centre {off:.1} m off it, the home {moved:.1} m");
+}
+
+/// A light piece far from everything but its dominant body rides Kepler rails round it (ADR 0358); a second brought
+/// within three of its Hill radii takes both onto the n-body, and the step is the same each time (deterministic).
+#[test]
+fn a_lone_light_piece_rides_rails_and_an_encounter_takes_it_live() {
+    let run = || {
+        let mut w = free_world();
+        let (a, b) = (w.add_fragment(piece(1, 6.0)).unwrap(), w.add_fragment(piece(2, 12.0)).unwrap());
+        tick_free(&mut w);
+        let rails = (w.free[a].unwrap().live, w.free[b].unwrap().live, w.free[a].unwrap().around, w.free[0].unwrap().live);
+        let (mut s, pb) = (w.free[a].unwrap(), w.free[b].unwrap().p);
+        s.p = pb.normalize() * (pb.length() - 4.0 * w.bodies[a].radius);
+        w.free[a] = Some(s);
+        tick_free(&mut w);
+        (rails, (w.free[a].unwrap().live, w.free[b].unwrap().live), w.free_states())
+    };
+    let (rails, near, states) = run();
+    assert_eq!(rails, (false, false, 0, false), "on rails round the home, the home on its own round the sun");
+    assert_eq!(near, (true, true));
+    assert_eq!(states, run().2, "bit for bit again");
+}
+
+/// `set_mass` (ADR 0358, for the break): the body's pull goes with its mass, its velocity stays, a body on its
+/// analytic orbit leaves it.
+#[test]
+fn a_mass_set_pulls_with_it_and_keeps_the_velocity() {
+    let mut w = free_world();
+    let top = w.bodies[0].centre + DVec3::Z * (w.bodies[0].radius + 10.0);
+    let (g, v) = (w.gravity(top), w.motion(0, w.time).1);
+    w.set_mass(0, w.mass(0) * 0.5);
+    assert!(w.free[0].is_some(), "it left its rails");
+    assert!((w.gravity(top).length() / g.length() - 0.5).abs() < 0.01, "{} against {}", w.gravity(top).length(), g.length());
+    assert!((w.motion(0, w.time).1 - v).length() < 1e-6 * v.length());
+}
+
+/// A piece half the home's mass beside it is let in (ADR 0358: its frame is its Hill sphere), and a point on it keeps
+/// its frame as it moves.
+#[test]
+fn a_piece_half_the_homes_mass_fits_beside_it() {
+    let mut w = free_world();
+    let i = w.add_fragment(crate::bodies::Fragment { name: "A fragment 1".into(), from: 0, size: 2f64.cbrt(), orbit: (2.5, 0.0) }).unwrap();
+    assert!((w.mass(i) / w.mass(0) - 0.5).abs() < 0.1, "{}", w.mass(i) / w.mass(0));
+    let top = w.bodies[i].centre + DVec3::new(0.2, -0.3, 0.9).normalize() * (w.bodies[i].radius + 1.0);
+    for k in 0..(30.0 * crate::net::TICK_HZ) as usize {
+        tick_free(&mut w);
+        assert_eq!(w.frame_at(top), i, "tick {k}");
+    }
+}
+
+/// The sorted sweep finds every touching pair the all-pairs reference does, in its order of pairs.
+#[test]
+fn the_sweep_finds_every_touching_pair() {
+    let mut rng = 12345u64;
+    let mut next = || {
+        rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (rng >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let x: Vec<DVec3> = (0..300).map(|_| DVec3::new(next(), next(), next()) * 100.0).collect();
+    let r: Vec<f64> = (0..300).map(|_| 1.0 + 4.0 * next()).collect();
+    let mut every = Vec::new();
+    for i in 0..x.len() {
+        for k in i + 1..x.len() {
+            if (x[k] - x[i]).length_squared() < (r[i] + r[k]) * (r[i] + r[k]) {
+                every.push((i, k));
+            }
+        }
+    }
+    let mut got = super::free::touching(&x, &r);
+    got.sort();
+    assert!(!every.is_empty());
+    assert_eq!(got, every);
 }

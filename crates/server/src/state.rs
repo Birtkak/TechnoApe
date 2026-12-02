@@ -220,10 +220,14 @@ impl Server {
         // the fragments where the save had them moving (ADR 0358); a 23's start on their circles at its time
         let n = s.world.free.len();
         for (i, f) in &save.free {
-            assert!((*i as usize) < n && s.world.free[*i as usize].is_some(), "this world's free state of body {i} is of no fragment: it cannot be carried on");
+            assert!((*i as usize) < n, "this world's free state of body {i} is of no body: it cannot be carried on");
             s.world.free[*i as usize] = Some(*f);
         }
         if save.free.is_empty() {
+            // (none free first, so they start at the save's time)
+            for i in 0..n {
+                s.world.free[i] = None;
+            }
             for i in n - save.fragments.len()..n {
                 s.world.start_free(i);
             }

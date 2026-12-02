@@ -439,8 +439,9 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         // (from a rocky body there is, its numbers finite and over 0, room for it, a name a line long: ADR 0357)
         ToClient::Fragment(f) => f.check(&world.rows).is_ok() && f.name.len() <= 64,
-        // (bodies there are that move freely, every number finite: ADR 0358)
-        ToClient::Free(v) => v.iter().all(|(i, s)| world.free.get(*i as usize).is_some_and(Option::is_some) && s.finite()),
+        // (bodies there are, each relative to the sun or another body there, every number finite and its mass over 0:
+        // ADR 0358)
+        ToClient::Free(v) => v.iter().all(|(i, s)| (*i as usize) < world.bodies.len() && (s.around == crate::bodies::SUN || (s.around as usize) < world.bodies.len() && s.around != *i) && s.finite()),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
         ToClient::Chest { at, slots } => ok(at) && slots.len() == crate::items::CHEST_SLOTS,
@@ -899,16 +900,18 @@ mod tests {
         for bad in [F { from: 2, ..f.clone() }, F { size: 0.0, ..f.clone() }, F { size: f64::NAN, ..f.clone() }, F { orbit: (f64::INFINITY, 0.0), ..f.clone() }, F { orbit: (3.0, -1.0), ..f.clone() }, F { name: "x".repeat(65), ..f.clone() }, F { size: 1e-300, ..f.clone() }, F { size: 0.5, ..f.clone() }, F { size: 1e300, ..f.clone() }, F { orbit: (1e300, 0.0), ..f.clone() }, F { orbit: (3.0, 1e300), ..f.clone() }] {
             assert!(!fits(&w, &ToClient::Fragment(bad.clone())), "{bad:?}");
         }
-        // one too big for its own sphere of influence (a player on it would be in its parent's frame) is refused
+        // one too big for its own sphere of influence (its Hill sphere, ADR 0358: a player on it would be in its
+        // parent's frame) is refused: one as big as Terra all but touching it
         let mut w = w;
-        let big = F { size: 1.0, ..f.clone() };
+        let big = F { size: 1.0, orbit: (1.2, 0.0), ..f.clone() };
         let e = w.add_fragment(big).unwrap_err();
         assert!(e.contains("sphere of influence") && w.bodies.len() == 2 && w.rows.len() == 2, "{e}");
         assert_eq!(w.add_fragment(f).unwrap(), 2, "one that fits still goes in");
-        // its free state (ADR 0358) fits; one of a body that does not move freely, or not there, or not finite, does not
+        // its free state (ADR 0358) fits; one of a body not there, round itself or none, or not finite, does not
         let s = w.free[2].unwrap();
-        assert!(fits(&w, &ToClient::Free(vec![(2, s)])));
-        for bad in [(0, s), (3, s), (2, crate::bodies::Free { v: glam::DVec3::NAN, ..s }), (2, crate::bodies::Free { t: f64::INFINITY, ..s })] {
+        assert!(fits(&w, &ToClient::Free(vec![(2, s), (0, crate::bodies::Free { around: crate::bodies::SUN, ..s })])));
+        use crate::bodies::Free as R;
+        for bad in [(3, s), (2, R { around: 2, ..s }), (2, R { around: 7, ..s }), (2, R { v: glam::DVec3::NAN, ..s }), (2, R { t: f64::INFINITY, ..s }), (2, R { m: 0.0, ..s })] {
             assert!(!fits(&w, &ToClient::Free(vec![bad])), "{bad:?}");
         }
     }

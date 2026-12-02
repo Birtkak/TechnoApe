@@ -323,23 +323,31 @@ impl Fragment {
     }
 }
 
-/// A fragment's free state (ADR 0358): where it is and how it moves at world time `t`, relative to its parent's
-/// centre (body `Fragment::from`) in the inertial axes, m and m/s, and its spin about its own +z: `angle` (rad) turned
-/// since `base`, the orientation its analytic pose had when it started, at `spin` rad/s. `World::step_free` moves it.
+/// A free body's state (ADR 0358: every fragment, and a row's body once something came near it): where it is and how
+/// it moves at world time `t`, relative to the centre of its dominant body `around` (`SUN` the sun) in the inertial
+/// axes, m and m/s; a fragment's spin about its own +z, `angle` (rad) turned since `base`, the orientation its analytic
+/// pose had when it started, at `spin` rad/s (a row's body turns as its row does); its mass now (`World::set_mass`);
+/// and its mode: `live` on the n-body step, else on Kepler rails round `around`. `World::step_free` moves it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Free {
     pub t: f64,
+    pub around: u16,
     pub p: glam::DVec3,
     pub v: glam::DVec3,
     pub base: glam::DQuat,
     pub angle: f64,
     pub spin: f64,
+    pub m: f64,
+    pub live: bool,
 }
+
+/// `Free::around` of a body relative to the sun.
+pub const SUN: u16 = u16::MAX;
 
 impl Free {
     /// Every number finite (`net::fits`).
     pub fn finite(&self) -> bool {
-        self.t.is_finite() && self.p.is_finite() && self.v.is_finite() && self.base.is_finite() && self.angle.is_finite() && self.spin.is_finite()
+        self.t.is_finite() && self.p.is_finite() && self.v.is_finite() && self.base.is_finite() && self.angle.is_finite() && self.spin.is_finite() && self.m.is_finite() && self.m > 0.0
     }
 }
 

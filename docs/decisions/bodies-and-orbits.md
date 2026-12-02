@@ -224,45 +224,58 @@ calls: gas planets after Mars; a gas planet "can be entered and has a solid core
   home; a second gas body drawn; the giant casting a shadow on the sky (its eclipses of the sun for its moons).
 
 ### Fragments move by live gravity [0358, 2026-12-02]
-Step 3 of 0340's stage 4b: a fragment is no longer posed on its analytic circle but moves by a live n-body step the
-server runs, so pieces settle round each other (the developer's call, 2026-12-02, and "fix shortcuts" the same day).
-- **Free state** (`bodies::Free`, `World::free` per body: None for every row of data/bodies.toml, Some for every
-  fragment): its world time, position and velocity relative to its parent's centre in the inertial axes, and its spin
-  about its own +z (an angle from the orientation its analytic pose had when it started, a rate). `add_fragment`
-  starts it on the circle it was posed on, at that circle's speed and spin (`start_free`), so nothing jumps.
-- **Step** (`World::step_free`, `free_to`): velocity Verlet (kick, drift, kick) in substeps of at most dt/8 and 1 s.
-  Every free body is pulled by **every body and the sun** where they are at the substep's time (the rows' bodies by
-  their poses, free ones from their states), relative to its parent's centre: -G(M_P + m)p/|p|^3 plus, for every other
-  body j, G m_j ((r_j - r)/|r_j - r|^3 - (r_j - r_P)/|r_j - r_P|^3), the indirect term (the parent falls too): the
-  sun's and the moons' tides, and pieces of different parents pull each other. G is the one of real gravity (ADR 0180),
-  the masses the interiors'. A clock jump past an hour (a `/time` set, a client's first frame) moves each piece on its
-  two-body Kepler orbit round its parent instead.
-- **Contact** (`settle`, after every substep): pieces of one parent that overlap are pushed apart along the line between
-  their centres to just touching, by each other's share of their mass, and one inside its parent out of it (the parent
-  does not move); the closing speed along that line goes (restitution 0) and Coulomb friction (mu 0.6) takes up to
-  0.6 times that from their slide along each other (against the parent, over its turning ground). Pieces come to rest
-  on each other: that is the settling. Friction does not turn them: a piece spins about its own +z alone, and a push
-  off that axis could not be kept.
-- **Pose** (`World::pose`): at its state's time where the step has it; away from it (a local hour's search, eclipses, a
-  prediction, a frame's velocity) on its two-body orbit round its parent (`kepler`: universal variables, exact on any
-  conic), its spin on at its rate. `soi` of a free body takes its distance from its parent now for its orbit, so
-  `frame_at`, `reframe`, `locate` and `gravity` carry a player standing on a moving piece with it.
+Step 3 of 0340's stage 4b: fragments, and every body near them, move by live gravity the server steps, so pieces settle
+round each other (the developer's calls, 2026-12-02: "fix shortcuts", then no fixed orbits by rule; the method is
+`reports/Planet break research.md`, "Verlet stays; substeps, rails and snapshots change").
+- **Free bodies** (`bodies::Free`, `World::free` per body): every fragment from when it is made, and a row's body
+  (Terra too, as just the biggest body) from when something touches its motion: a free body has it as its dominant
+  body, one comes within 3 of its own Hill radii, or its mass is set. Its state: the world time, its position and
+  velocity relative to the centre of its **dominant body** `around` (the heavier body of the smallest Hill sphere it lies
+  in, or the sun) in the inertial axes, its mass (`World::set_mass`: the pull goes with it, the velocity stays, so the
+  mass that left took its share of the momentum), its mode, and a fragment's spin about its own +z (a row's body turns
+  as its row does). With no fragment nothing is free and every body is on its analytic orbit, to the bit.
+- **Made with its momentum**: `add_fragment` starts a piece on the circle it was posed on, at that circle's speed and
+  spin, and takes its momentum from its parent (the parent leaves its analytic orbit), so the two's common centre keeps
+  the parent's motion.
+- **Modes** (`modes`, each step, in a fixed order: heaviest first, then by index): a free body is on **Kepler rails**
+  round its dominant body while no other body (but its own satellites, down the line) is within 3 of its Hill radii and
+  its orbit does not graze its dominant body; else **live**, and so is every free body within 3 Hill radii of a live
+  one. A body whose dominant body changes is re-expressed on the new one. A piece under a ninth of its parent's mass
+  alone beside it rides rails; a heavier one is live with its parent, which then recoils from it.
+- **Step** (`step_free`, `free_to`): chunks of at most 10 s; in each, a half kick, the drift, a half kick (velocity
+  Verlet). A body on rails drifts on its two-body orbit (`kepler`: universal variables, exact on any conic, mu the two
+  masses) and is kicked by every other body and the sun less what they pull its dominant body by (the tides). The live
+  bodies drift together in the inertial frame under their **direct pairwise pull** on each other (each pair once, its
+  force shared, a fixed order, no fused multiply-adds), in substeps of at most 1 s (8 or more, of at most 0.125 s,
+  while any pair is within twice its radii), and are kicked by every body not live and the sun **once a chunk** at its
+  ends (one chunk a tick). A step past an hour (a clock set far, a client's first frame) is every free body's two-body
+  orbit alone. G is the one of real gravity (ADR 0180).
+- **Contact** (`contact`, after every substep, the pairs from a **sorted sweep** along x): live bodies that overlap
+  are pushed apart along the line between their centres to just touching, by each other's share of their mass (the
+  parent moves as any body does); the closing speed along that line goes (restitution 0) and Coulomb friction
+  (mu 0.6) takes up to 0.6 times that from the slide of their grounds along each other (their turning with them), so
+  pieces come to rest on each other: the settling. Friction does not turn them: a body's spin is about its own +z alone.
+- **Pose** (`World::pose`, `centre_at`, `motion`): a free body at its state's time where the step has it, away from
+  it on its two-body orbit round its dominant body (a local hour's search, eclipses, a prediction). A row's body still
+  on its analytic orbit (Luna round a free Terra) is posed on its parent's centre where that is now.
+- **Frames**: a fragment's sphere of influence is its Hill sphere round its dominant body at its distance now (at most a
+  quarter of the grids' spacing), so a piece half Terra's mass beside it keeps a frame its size; `add_fragment` refuses
+  only a piece bigger than its Hill sphere. A player on a moving piece stays in its frame. A row's body keeps its sphere
+  of influence when free.
 - **Sync**: the server steps them every tick (the authority; deterministic, so a replay steps them the same) and sends
-  `ToClient::Free` (every state at its time, the last variant) to everyone once a second and to a joining client right
-  after its welcome (and the edits that follow it); a client (and a bot, which stands on them) sets them and steps them
-  on its own clock every frame (`set_free`, `free_to`). `net::fits` asks that every body named is there and free and
-  every number finite.
+  `ToClient::Free` (every free body's state with its dominant body, mass and mode; the last variant) to everyone once a
+  second and to a joining client right after its welcome; a client (and a bot, which stands on them) sets them and
+  steps the same code on its own clock (`set_free`, `free_to`). `net::fits` asks that every body named is there, its
+  dominant body is the sun or another body there, every number is finite and its mass over 0.
 - **Saves v24** keep the states after the fragments (`Save::free`); a 23 reads with none and its fragments start on
   their circles at its time. A recording that starts from a save of 23 or older (`Ev::Loaded`) no longer reads.
-- `/goto <name>` takes the whole rest of the line and the world's rows (`World::find`), so `/goto Terra fragment 1`
-  goes to a fragment.
-- What stays out: the rows' bodies keep their analytic orbits and are not pushed by the pieces (their orbits are the
-  data file's and the sky's: eclipses, tides and the calendar are worked out from them; a piece heavy enough to move
-  its parent is step 4's break, which makes the pieces from the parent); pieces do not merge (a body's index cannot
-  go: saves and clients hold them; with friction touching pieces rest together); pieces of different parents never
-  touch; the command line does not complete a fragment's name; a world before real gravity (generation under 8) starts
-  its pieces at its circle's speed, which is not that gravity's, so they swing out. Cost: about 60 us a server tick
-  with 20 fragments and FOUR's 4 bodies (`docs/perf-debt.md`); it grows as pieces times bodies.
+- `/goto <name>` takes the whole rest of the line and the world's rows (`World::find`): `/goto Terra fragment 1`.
+- What stays out: pieces do not merge, and resting pieces are not yet welded into compounds (a `shortcut:` in
+  `contact`; the research's weld and sleep rule is a later step); over a clock jump past an hour pieces neither pull nor
+  touch; a row's body still on its analytic orbit is not pushed (it leaves that orbit when something comes near);
+  the sun does not move; Kepler's trig is the platform's (the client takes the server's states once a second); the
+  command line does not complete a fragment's name; a world before real gravity starts its pieces at its circle's
+  speed, not that gravity's. Cost: `docs/perf-debt.md`.
 Replaces: 0357's analytic circle for a fragment ("live n-body motion is step 3").
 
 ### Bodies added at runtime: fragments [0357, 2026-12-02]

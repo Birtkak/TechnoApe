@@ -774,7 +774,7 @@ mod tests {
     #[test]
     fn a_save_keeps_its_free_states_and_a_23_reads_with_none() {
         let f = engine::bodies::Fragment { name: "Terra fragment 1".into(), from: 0, size: 8.0, orbit: (3.0, 0.0) };
-        let free = engine::bodies::Free { t: 99.5, p: glam::DVec3::new(1.0, 2.0, 3.0), v: glam::DVec3::new(-4.0, 5.0, 0.5), base: glam::DQuat::from_rotation_x(0.3), angle: 1.25, spin: 0.01 };
+        let free = engine::bodies::Free { t: 99.5, around: 0, p: glam::DVec3::new(1.0, 2.0, 3.0), v: glam::DVec3::new(-4.0, 5.0, 0.5), base: glam::DQuat::from_rotation_x(0.3), angle: 1.25, spin: 0.01, m: 7.5e9, live: false };
         let s = Save { bodies: vec![(256, Some(0x5eed)), (64, Some(0x1a2a)), (64, None)], fragments: vec![f], free: vec![(2, free)], looks: vec![("anna".into(), "ape yeti grey".into())], ..Save::from(save(VERSION, registry())) };
         assert_eq!((VERSION, Save::from_bytes(&s.to_bytes()).unwrap()), (24, s.clone()));
         let old = Save { version: 23, ..s.clone() };
