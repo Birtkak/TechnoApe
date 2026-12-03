@@ -297,6 +297,10 @@ impl World {
         for s in self.bodies[i].scars() {
             body.add_scar(s);
         }
+        // and the cells it lost (a save's, a late client's `Removed`: the bug hunt's T1, the cap came back)
+        for c in self.bodies[i].removed() {
+            body.remove(c);
+        }
         let at = self.ore_base(i);
         Arc::make_mut(&mut self.bodies)[i] = body;
         self.water.forget_generated(i as u16);
@@ -324,6 +328,10 @@ impl World {
         let (scars, stub) = (self.bodies[i].scars(), l.stub.clone());
         for s in scars.into_iter().skip(stub.scars().len()) {
             stub.add_scar(s);
+        }
+        let removed = self.bodies[i].removed();
+        for c in removed.into_iter().skip(stub.removed().len()) {
+            stub.remove(c);
         }
         Arc::make_mut(&mut self.bodies)[i] = stub;
         self.water.forget_generated(i as u16);

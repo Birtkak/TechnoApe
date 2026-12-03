@@ -1201,6 +1201,27 @@ mod tests {
         }
     }
 
+    /// A cell taken out of Mars while it is a stub (a save's, a late client's `Removed`) stays out once its ground is
+    /// in, and one taken out while it is in stays out on its stub (the bug hunt's T1: the cap came back and the next
+    /// save dropped it).
+    #[test]
+    fn a_broken_stub_keeps_its_hole_when_it_loads() {
+        use crate::world::{Cell, Source};
+        let map = || Arc::new(Map::from_bytes(&shared(1, 832).0.to_bytes()).unwrap());
+        let mut w = crate::world::World::of_sources(crate::bodies::of(5), vec![(1536, Source::Now(None)), (32, Source::Now(None)), (832, Source::Later(map().hash))], 1, 0.0, 5);
+        let r = w.bodies[2].radius;
+        w.bodies[2].remove(Cell::cap(DVec3::Y, r, 200.0));
+        let b = w.loader(2).unwrap()().unwrap();
+        w.put(2, b);
+        assert_eq!(w.bodies[2].removed().len(), 1, "the stub's hole on the loaded body");
+        w.bodies[2].remove(Cell::cap(-DVec3::Y, r, 200.0));
+        w.unload(2);
+        assert_eq!(w.bodies[2].removed().len(), 2, "the loaded body's holes on its stub");
+        let b = w.loader(2).unwrap()().unwrap();
+        w.put(2, b);
+        assert_eq!(w.bodies[2].removed().len(), 2, "in again, both holes and no more");
+    }
+
     /// A fragment of Mars is taken or refused alike whether Mars's map is in or not (the bug hunt's W2: the server held
     /// Mars as a stub and took it, a client with the map in refused the server's fragment and panicked).
     #[test]
