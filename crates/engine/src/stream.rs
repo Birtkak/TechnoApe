@@ -948,8 +948,9 @@ impl Streamer {
             .map(|b| {
                 let body = &world.bodies[b];
                 let root = Key { body: b as u16, face: 0, level: body.root_level, pos: IVec3::ZERO };
-                // (a root's bounds lie within the top layer's sphere, its edge within twice the nominal one)
-                draw || self.slow_walk || (cams[b] - body.centre).length() - body.layer_r(body.layers as f64) < kk * 2.0 * root.edge()
+                // (a root's bounds lie within the top layer's sphere, so the distance to that sphere is no more than
+                // any root's own: a body that far is drawn as its roots, which the drawn walk asks)
+                draw || self.slow_walk || (cams[b] - body.centre).length() - body.layer_r(body.layers as f64) < kk * edge(world, &root)
             })
             .collect();
         let mut stack: Vec<(Key, bool, u32, u32)> = (self.roots.iter().zip(&self.root_ids).enumerate())
@@ -2164,14 +2165,15 @@ mod tests {
 
     /// The look-ahead over a break's pieces (bugs/2026-12-03_17-28-50: riding one, or flying, it walked all 170 bodies
     /// every fourth frame): it passes over the bodies too far for its camera to split a root, whose roots the drawn
-    /// walk asks for already.
+    /// walk asks for already. The camera stands on the home's far side, so the break's pieces lie beyond their own
+    /// split distance (the home's roots are larger and stay walked).
     #[test]
     fn the_look_ahead_passes_over_far_pieces() {
-        let mut w = World::new(768, 256, 7);
+        let mut w = World::new(1536, 256, 7);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
         let r = w.bodies[0].radius;
-        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 24).unwrap();
+        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 256).unwrap();
         let added = w.shatter(&p).unwrap();
         for b in added.clone() {
             s.add_body(&w, b);
@@ -2197,9 +2199,19 @@ mod tests {
         let (looked, got) = look(&mut s);
         // (what it leaves out, the far bodies' roots, the drawn walk asks)
         assert!(got.iter().all(|k| want.contains(k)), "an ask the walk of every body does not make");
-        let missed: Vec<&Key> = want.iter().filter(|k| !got.contains(k) && !reqs.iter().any(|r| r.1 == **k)).collect();
+        // the pieces beyond the look-ahead's split distance are passed over: each root it does not walk is a visit
+        // saved, and a body walked would visit its roots at least (the home is nearer and stays walked, so the walk
+        // is not halved: it is the share the far pieces no longer cost)
+        let far: Vec<usize> = added.clone().filter(|&b| {
+            let bd = &w.bodies[b];
+            let root = Key { body: b as u16, face: 0, level: bd.root_level, pos: IVec3::ZERO };
+            (view.cam_in(b as u16) - bd.centre).length() - bd.layer_r(bd.layers as f64) >= opts.k * 1.1 * edge(&w, &root)
+        }).collect();
+        assert!(!far.is_empty(), "no piece is beyond the look-ahead's split distance");
+        // (a far piece's roots are the drawn walk's, which is why the look-ahead may pass them over)
+        let missed: Vec<&Key> = want.iter().filter(|k| !got.contains(k) && !reqs.iter().any(|r| r.1 == **k) && !far.contains(&(k.body as usize))).collect();
         assert!(missed.is_empty(), "asked by neither walk: {:?}", &missed[..missed.len().min(4)]);
-        assert!(looked * 2 < all, "the look-ahead walked {looked} chunks against {all}");
+        assert!(all - looked >= far.len() as u64, "the look-ahead walked {looked} chunks of {all}: it passed over fewer than the {} far pieces' roots", far.len());
     }
 
     /// What a walk costs over a broken planet's pieces as they fly (`--ignored --nocapture`).
@@ -2527,6 +2539,11 @@ mod tests {
         let w = World::new(1536, 64, 1337);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
+        // (only the home: the look-ahead now passes bodies beyond its split distance over, which the far-pieces test
+        // covers; this one compares what the two walks make of one body's chunks)
+        for on in s.on.iter_mut().skip(1) {
+            *on = false;
+        }
         let b = &w.bodies[0];
         let ground = b.spawn_point() + b.spawn * 1.7;
         settle(&mut s, &w, ground);
