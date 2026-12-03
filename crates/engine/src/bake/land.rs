@@ -1108,6 +1108,10 @@ fn drain_by(g: &Grid, h: &[f32], sea: f32, slow: bool, kept: &Kept) -> Drainage 
             for o in g.around(c) {
                 // the sea's surface, a hair under the coast, so a coast cell at the waterline still drains
                 let wo = if ocean[o as usize] { sea - EPS } else { w[o as usize] };
+                // a neighbour not below never wins (the slope must beat 0), so its distance is not needed
+                if !slow && !(wc - wo > 0.0) {
+                    continue;
+                }
                 let s = (wc - wo) / g.dist(c, o);
                 if s > best.0 || (s == best.0 && s > 0.0 && o < best.1) {
                     best = (s, o);
