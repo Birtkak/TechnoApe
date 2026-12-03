@@ -53,7 +53,9 @@ pub fn run(stages: &[Stage], seed: i32, n: i32, high: f64) -> (Map, Stats) {
     use Stage::*;
     super::check(stages, true).unwrap_or_else(|e| panic!("a bake of {stages:?}: {e}"));
     assert!(stages[0] == Crust && !stages.contains(&Volcanism), "an icy crust: {stages:?}");
+    let mut t = std::time::Instant::now();
     let mut w = luna::crust(seed, n);
+    super::body_lap("icy", "crust", &mut t);
     let mut stats = Stats::default();
     for &st in &stages[1..] {
         match st {
@@ -64,8 +66,11 @@ pub fn run(stages: &[Stage], seed: i32, n: i32, high: f64) -> (Map, Stats) {
             Ice => luna::ice(&mut w, high),
             Plates | Crust | Erosion | Climate | Life | Volcanism => unreachable!("checked: one crust, no plates, air or lava on it"),
         }
+        super::body_lap("icy", &format!("{st:?}"), &mut t);
     }
-    finish(w, stats)
+    let out = finish(w, stats);
+    super::body_lap("icy", "finish", &mut t);
+    out
 }
 
 /// The two widest basins (far enough apart) made multi-ring: the middle flattened toward its mean and made

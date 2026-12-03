@@ -835,6 +835,15 @@ pub(crate) fn lap(name: &str) {
     within(0.0);
 }
 
+/// BAKE_LAPS=1: a body's stage `name` took the seconds since `t` (the crusts bake beside Terra, on other threads,
+/// where `lap` would move Terra's bar), and `t` starts again.
+pub(crate) fn body_lap(body: &str, name: &str, t: &mut std::time::Instant) {
+    if std::env::var_os("BAKE_LAPS").is_some() {
+        eprintln!("[bake] {body} lap {name}: {:.2} s", t.elapsed().as_secs_f64());
+    }
+    *t = std::time::Instant::now();
+}
+
 /// The stage under way is `f` done (an erosion's steps).
 pub(crate) fn within(f: f32) {
     SINK.with(|s| {
