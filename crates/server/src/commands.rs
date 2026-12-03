@@ -191,6 +191,17 @@ impl Server {
         self.meteor_crater(hit, dir, s, diameter, block);
     }
 
+    /// A scar's `units` of boiled water on body `body`, booked: on Terra taken from the open sea's account into steam.
+    /// The sea's account is Terra's alone (`atmos::totals`); another body's generated water is in no account, so its
+    /// steam is booked nowhere (bug hunt S14). shortcut: no water account per body until another body's water is kept.
+    pub(super) fn book_boiled(&mut self, body: usize, units: i64) {
+        if body != 0 {
+            return;
+        }
+        self.world.water.sea_extra -= units;
+        *self.world.water.vapour.entry(engine::fluids::WATER).or_default() += units;
+    }
+
     /// `meteor_scar`'s crater, the strike not breaking the body (or its break's worker failed).
     fn meteor_crater(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, diameter: f64, block: Option<u16>) {
         let t0 = Instant::now();
@@ -238,8 +249,7 @@ impl Server {
         let units = (heat.steam_kg / kg_unit).round() as i64;
         let mut heat = heat;
         heat.steam_kg = units as f64 * kg_unit;
-        self.world.water.sea_extra -= units;
-        *self.world.water.vapour.entry(engine::fluids::WATER).or_default() += units;
+        self.book_boiled(body, units);
         let tb = wr.boil.as_ref().map_or(100.0, |b| b.at as f64) + 273.15;
         let near_steam = near_gas(std::iter::once((floor, engine::gas::H2O, heat.steam_kg, tb)), &mut self.gas_due);
         near_gas(heat.gas.iter().map(|&(sp, kg)| (floor, sp, kg, engine::impact::GAS_K)), &mut self.gas_due);

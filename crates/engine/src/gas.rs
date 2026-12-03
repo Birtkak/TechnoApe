@@ -367,18 +367,36 @@ impl Gas {
 
     /// Layer z of column c was edited (a block placed or dug): a cell there that is now solid gives what it holds back
     /// to the air at rest (the block displaced it), and the cells beside it see it shut or open.
-    /// shortcut: a scan of every cell; a map from place to the faces on it if edits under gas get many.
     pub fn edited(&mut self, g: &dyn Ground, c: Col, z: i32) {
-        let p = (c, z);
-        let shut = !open(&g.gaps(c), z);
-        if let (true, Some(&i)) = (shut, self.at.get(&p)) {
-            self.dissolve(i);
+        self.edited_all(g, &[(c, z)]);
+    }
+
+    /// `edited` for a tick's edits at once: one scan of the cells however many there are (a crater's thousands), and
+    /// a column's gaps asked only where a cell is or faces the place.
+    pub fn edited_all(&mut self, g: &dyn Ground, places: &[(Col, i32)]) {
+        if self.cells.is_empty() || places.is_empty() {
+            return;
+        }
+        // each place's shut, None until asked
+        let mut shut: FxMap<Pos, Option<bool>> = places.iter().map(|&p| (p, None)).collect();
+        let ask = |p: Pos, shut: &mut FxMap<Pos, Option<bool>>| -> Option<bool> {
+            let s = shut.get_mut(&p)?;
+            Some(*s.get_or_insert_with(|| !open(&g.gaps(p.0), p.1)))
+        };
+        for &p in places {
+            if let Some(&i) = self.at.get(&p) {
+                if ask(p, &mut shut) == Some(true) {
+                    self.dissolve(i);
+                }
+            }
         }
         for cell in &mut self.cells {
             for d in 0..6 {
-                if cell.np[d] == Some(p) && cell.nb[d] >= BG {
-                    cell.nb[d] = if shut { SOLID } else { BG };
-                    cell.v[d] = 0.0;
+                if cell.nb[d] >= BG {
+                    if let Some(s) = cell.np[d].and_then(|p| ask(p, &mut shut)) {
+                        cell.nb[d] = if s { SOLID } else { BG };
+                        cell.v[d] = 0.0;
+                    }
                 }
             }
         }

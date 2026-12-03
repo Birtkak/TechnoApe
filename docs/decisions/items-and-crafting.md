@@ -988,6 +988,12 @@ Shortcuts: the electrolyser's energy is only booked, not drawn: it burns fuel un
 regolith counted as its silica alone; a pit's walls cast no shade on ice; a stack carried shows one face to the sun;
 volatiles (CO, NH3, CH4) not added (nothing uses them yet); a sealed room's own air does not reach ice (0254's store
 is not stepped), so ice melts to water only where a body's air is over 0 C or in a furnace.
+*Amended 2026-12-03:* furnaces that burn fuel need oxygen as fire does (0311): one does not light under `fire::MIN_O2`
+and chokes when the air round it falls under it, and while it burns near a player it breathes its oxygen out of the
+near gas at its own heat release (`hrr` on its row: the campfire 20 kW, the bloomery 75 kW). One with no open cell
+beside it (packed among others, in a wall) draws the air at rest of its place, its chimney and draught. The electrolyser is exempt by a data flag on its furnace row (`electric = true` in recipes.toml, not a
+name check): it is electric in reality, its fuel only a stand-in for the electrical energy booked, so it runs on Luna
+until it is wired.
 
 ## No longer holds
 

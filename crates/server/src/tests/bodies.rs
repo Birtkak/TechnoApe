@@ -651,3 +651,15 @@ fn a_breaks_cap_takes_its_animals() {
     assert!(n > s.herds.all().count(), "herds round the spawn, in the cap");
     assert_eq!(s.herds.all().filter(|a| cap.inside(a.p.pos - centre)).count(), 0, "none left in the cap");
 }
+
+/// Bug hunt S14: water a scar boils on Terra comes off her open sea's account; on any other body it does not (the
+/// sea's account is Terra's alone, `atmos::totals`), and the water ledger holds either way.
+#[test]
+fn a_scars_boiled_water_leaves_only_its_own_bodys_sea() {
+    let (mut s, _l) = server_with(0);
+    let (sea0, ledger0) = (s.world.water.sea_extra, s.water_ledger());
+    s.book_boiled(1, 100);
+    assert_eq!((s.world.water.sea_extra, s.water_ledger()), (sea0, ledger0), "Luna's steam is not Terra's sea");
+    s.book_boiled(0, 100);
+    assert_eq!((s.world.water.sea_extra, s.water_ledger()), (sea0 - 100, ledger0), "Terra's is");
+}

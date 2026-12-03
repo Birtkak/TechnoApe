@@ -912,6 +912,9 @@ impl Server {
         for b in cols {
             self.world.regap(b);
         }
+        // the near gas: a cell built into gives its air back, the faces beside an edit shut or open (bug hunt S10)
+        let places: Vec<_> = changed.iter().map(|(b, _)| (World::col(*b), b.pos.z)).collect();
+        self.gas.edited_all(&self.world.ground(), &places);
         lap.mark("c_regap");
         // an ice block placed, or one an edit beside it laid open, is followed from now on (water's phases)
         // (not round a crater's edits: shortcut, ice its blast laid open is not followed)
@@ -1053,6 +1056,12 @@ impl Server {
             // once a second, the players spread over it; the rate every tick (a storm bites at once)
             if c.spectator || c.creative || c.vitals.dead.is_some() {
                 c.rad_rate = 0.0;
+                // the HUD told once that no dose comes now (bug hunt S13), not left on the last survival numbers
+                let shown = ((c.dose.msv * 10.0).round() as u32, 0, None);
+                if c.sent_rad.is_some_and(|s| s != shown) {
+                    c.sent_rad = Some(shown);
+                    c.link.send(ToClient::Radiation { dose: c.dose.msv as f32, rate: 0.0, storm: None });
+                }
             } else {
                 if (self.tick + i as u64).is_multiple_of(TICK_HZ as u64) {
                     let up = phys::up(&self.world, c.phys.pos);

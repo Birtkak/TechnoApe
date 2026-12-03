@@ -35,6 +35,38 @@ pub(super) fn breath(w: &World, gas: &engine::gas::Gas, b: Block) -> f64 {
     breathes(w, b).filter_map(|(c, z, p)| gas.o2_share(&g, c, z, p)).fold(0.0, f64::max)
 }
 
+/// The oxygen a furnace's fire in cell b draws on: `breath`, but where neither b nor any cell beside it is open (a
+/// furnace packed in among others or in a wall) the air at rest of its place, as its chimney and draught bring it
+/// (the review of S11: such a furnace choked on an old save and could never be lit again); 0 on a body without air.
+pub(super) fn furnace_breath(w: &World, gas: &engine::gas::Gas, b: Block) -> f64 {
+    let g = w.ground();
+    let shares: Vec<f64> = breathes(w, b).filter_map(|(c, z, p)| gas.o2_share(&g, c, z, p)).collect();
+    if !shares.is_empty() {
+        return shares.into_iter().fold(0.0, f64::max);
+    }
+    use engine::gas::{moles, MU_PER_KG, O2, SPECIES};
+    engine::gas::amb(&g, World::col(b), b.pos.z).map_or(0.0, |a| {
+        let all = moles(&a.m);
+        if all > 0.0 { a.m[O2] as f64 / MU_PER_KG as f64 / SPECIES[O2].molar / all } else { 0.0 }
+    })
+}
+
+/// A fire of `hrr` W in cell b breathes a tick's oxygen out of the near gas, by Thornton's rule, shared by the open
+/// cells beside it, and gives back its CO2, mole for mole, and its smoke where it took it (ADR 0335): a closed room
+/// fills. A spreading fire's (`burn`, `fire::HRR`) and a furnace's at its own (`furnaces`, ADR 0311).
+pub(super) fn breathe_out(w: &World, gas: &mut engine::gas::Gas, b: Block, hrr: f64) {
+    let g = w.ground();
+    let kg = hrr / fire::J_PER_KG_O2 / TICK_HZ;
+    let open: Vec<_> = breathes(w, b).filter(|&(c, z, _)| gas.o2_share(&g, c, z, false).is_some()).collect();
+    for &(c, z, _) in &open {
+        let took = gas.take_o2(&g, c, z, kg / open.len() as f64);
+        let t = engine::gas::amb(&g, c, z).map_or(293.15, |a| a.t);
+        let o2 = engine::gas::SPECIES[engine::gas::O2].molar;
+        gas.release(&g, c, z, engine::gas::CO2, took / o2 * engine::gas::SPECIES[engine::gas::CO2].molar, t);
+        gas.release(&g, c, z, engine::gas::SMOKE, took * fire::SMOKE_PER_O2, t);
+    }
+}
+
 impl Server {
     /// One tick of the fires: a fire placed this tick (creative, a command) taken in to burn out, the cells players
     /// stand in kept from catching, then once a second the cells by lava's surfaces near players and over
@@ -63,12 +95,13 @@ impl Server {
                 .collect();
             hot.sort_by_key(order);
             hot.dedup();
-            hot.retain(|&b| breath(w, gas, b) >= fire::MIN_O2);
+            // (what cannot burn first: nearly every cell by lava is stone or air, and the air's look-up reads 7 places)
+            hot.retain(|&b| fire::catches(w.block(b)) > 0.0 && breath(w, gas, b) >= fire::MIN_O2);
             self.burning.heat(&mut self.world, &hot, LAVA, seed, tick);
             let w = &self.world;
             let mut over: Vec<Block> = w.fires.iter().filter(|b| RECIPES.furnace(w.block(**b)).is_some_and(|f| f.open)).map(|b| Block { pos: b.pos + IVec3::Z, ..*b }).collect();
             over.sort_by_key(order);
-            over.retain(|&b| breath(w, &self.gas, b) >= fire::MIN_O2);
+            over.retain(|&b| fire::catches(w.block(b)) > 0.0 && breath(w, &self.gas, b) >= fire::MIN_O2);
             self.burning.heat(&mut self.world, &over, CAMPFIRE, seed, tick);
         }
         let Server { world, weather, burning, force, gas, .. } = self;
@@ -88,20 +121,10 @@ impl Server {
         // by the open cells (bugs/2026-11-29_15-25-59): a closed room runs out, the open air flows back in. Only near a
         // player, where the near gas keeps its cells (the review: a far forest fire made thousands a second for nothing)
         // shortcut: a fire far from every player breathes the air at rest and never chokes, as the near gas is not there.
-        let g = world.ground();
-        let kg = fire::HRR / fire::J_PER_KG_O2 / TICK_HZ;
         let players: Vec<DVec3> = self.clients.iter().map(|c| c.phys.pos).collect();
         let near = |b: &Block| players.iter().any(|p| (world.block_centre(*b) - *p).length() < super::gas::KEEP);
         for b in burning.cells().filter(near).collect::<Vec<_>>() {
-            let open: Vec<_> = breathes(world, b).filter(|&(c, z, _)| gas.o2_share(&g, c, z, false).is_some()).collect();
-            // and gives back its CO2, mole for mole, and its smoke where it took it (ADR 0335): a closed room fills
-            for &(c, z, _) in &open {
-                let took = gas.take_o2(&g, c, z, kg / open.len() as f64);
-                let t = engine::gas::amb(&g, c, z).map_or(293.15, |a| a.t);
-                let o2 = engine::gas::SPECIES[engine::gas::O2].molar;
-                gas.release(&g, c, z, engine::gas::CO2, took / o2 * engine::gas::SPECIES[engine::gas::CO2].molar, t);
-                gas.release(&g, c, z, engine::gas::SMOKE, took * fire::SMOKE_PER_O2, t);
-            }
+            breathe_out(world, gas, b, fire::HRR);
         }
         for (b, was, now) in edits {
             changed.push((b, now));
