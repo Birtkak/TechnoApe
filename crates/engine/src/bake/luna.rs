@@ -327,7 +327,9 @@ pub fn run(stages: &[super::Stage], seed: i32, n: i32, high: f64) -> (Map, Stats
 fn run_more(stages: &[super::Stage], seed: i32, n: i32, high: f64, version: u32) -> (Map, Stats) {
     use super::Stage::*;
     super::check(stages, true).unwrap_or_else(|e| panic!("a bake of {stages:?}: {e}"));
+    let mut t = std::time::Instant::now();
     let mut w = crust(seed, n);
+    super::body_lap("luna", "crust", &mut t);
     for &st in &stages[1..] {
         match st {
             Impacts => impacts(&mut w, stages.contains(&Volcanism)),
@@ -335,12 +337,17 @@ fn run_more(stages: &[super::Stage], seed: i32, n: i32, high: f64, version: u32)
             Volcanism => volcanism(&mut w),
             Plates | Crust | Erosion | Climate | Life => unreachable!("checked: one crust, nothing of plates on it"),
         }
+        super::body_lap("luna", &format!("{st:?}"), &mut t);
     }
-    if version != BEFORE_MORE {
+    let out = if version != BEFORE_MORE {
         more_kinds(&mut w, version == VERSION);
-        return w.finish_as(version);
-    }
-    w.finish()
+        super::body_lap("luna", "more kinds", &mut t);
+        w.finish_as(version)
+    } else {
+        w.finish()
+    };
+    super::body_lap("luna", "finish", &mut t);
+    out
 }
 
 /// Her later kinds (ADR 0330) laid over the kinds her stages left, from her craters: melt on a large young crater's

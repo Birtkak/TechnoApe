@@ -212,6 +212,7 @@ pub fn run_as(stages: &[Stage], seed: i32, n: i32, age: f64, domes: bool) -> (Ma
     let mut w = crust(seed, n);
     w.domes = domes;
     w.stats.stages.push(("crust", lap.elapsed().as_secs_f64()));
+    super::body_lap("mars", "crust", &mut lap);
     for (k, &st) in stages.iter().enumerate().skip(1) {
         say(k);
         lap = Instant::now();
@@ -223,8 +224,11 @@ pub fn run_as(stages: &[Stage], seed: i32, n: i32, age: f64, domes: bool) -> (Ma
             Plates | Crust | Climate | Life => unreachable!("checked: one crust, nothing of plates or air on it"),
         };
         w.stats.stages.push((name, lap.elapsed().as_secs_f64()));
+        super::body_lap("mars", name, &mut lap);
     }
-    w.finish()
+    let out = w.finish();
+    super::body_lap("mars", "finish", &mut lap);
+    out
 }
 
 /// The `crust` stage: the dichotomy. The plains are a cap round a centre near the north pole (the seed tilts it),

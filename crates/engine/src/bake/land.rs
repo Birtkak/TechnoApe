@@ -1108,6 +1108,10 @@ fn drain_by(g: &Grid, h: &[f32], sea: f32, slow: bool, kept: &Kept) -> Drainage 
             for o in g.around(c) {
                 // the sea's surface, a hair under the coast, so a coast cell at the waterline still drains
                 let wo = if ocean[o as usize] { sea - EPS } else { w[o as usize] };
+                // a neighbour not below never wins (the slope must beat 0), so its distance is not needed
+                if !slow && !(wc - wo > 0.0) {
+                    continue;
+                }
                 let s = (wc - wo) / g.dist(c, o);
                 if s > best.0 || (s == best.0 && s > 0.0 && o < best.1) {
                     best = (s, o);
@@ -1497,10 +1501,7 @@ fn rise(gc: &Grid, gf: &Grid, hm: &[f32], ocean: &[bool], order: &[u32], recv: &
     let mut a: Vec<[f32; 2]> = sum.iter().map(|s| if s[2] > 0.0 { [s[0] / s[2], s[1] / s[2]] } else { [0.0; 2] }).collect();
     let mut b = vec![[0f32; 2]; a.len()];
     for _ in 0..steps {
-        b.par_iter_mut().enumerate().for_each(|(c, v)| {
-            let (s, n) = gc.around(c as u32).fold((a[c], 1.0f32), |(s, n), o| ([s[0] + a[o as usize][0], s[1] + a[o as usize][1]], n + 1.0));
-            *v = [s[0] / n, s[1] / n];
-        });
+        blur_step(gc, &a, &mut b);
         std::mem::swap(&mut a, &mut b);
     }
     let broad = upsample(gc, gf, &a.iter().map(|v| v[0]).collect::<Vec<f32>>());
@@ -1549,6 +1550,45 @@ fn rise(gc: &Grid, gf: &Grid, hm: &[f32], ocean: &[bool], order: &[u32], recv: &
         if high(mid) < top { lo = mid } else { hi = mid }
     }
     shape.iter().map(|&s| s * lo).collect()
+}
+
+/// One of the rise's blur steps: each cell the mean of itself and its neighbours (`blur_step_ref`'s sums in its
+/// order, so its bits), a face's row at a time on the pool; a row's inner cells read their neighbours straight from
+/// the rows above and below (9,000 steps on the 8 km planet's coarse grid: the lookups were most of the stage).
+fn blur_step(gc: &Grid, a: &[[f32; 2]], b: &mut [[f32; 2]]) {
+    let m = gc.m;
+    b.par_chunks_mut(m).enumerate().for_each(|(row, out)| {
+        let j = row % m;
+        let c0 = row * m;
+        let one = |c: usize| {
+            let (s, n) = gc.around(c as u32).fold((a[c], 1.0f32), |(s, n), o| ([s[0] + a[o as usize][0], s[1] + a[o as usize][1]], n + 1.0));
+            [s[0] / n, s[1] / n]
+        };
+        if j == 0 || j + 1 == m {
+            out.iter_mut().enumerate().for_each(|(i, v)| *v = one(c0 + i));
+            return;
+        }
+        out[0] = one(c0);
+        out[m - 1] = one(c0 + m - 1);
+        // the grid's neighbour order: the row below (j - 1), this row, the row above, each from i - 1 up
+        let (lo, mid, hi) = (&a[c0 - m..c0], &a[c0..c0 + m], &a[c0 + m..c0 + 2 * m]);
+        for i in 1..m - 1 {
+            let mut s = mid[i];
+            for o in [lo[i - 1], lo[i], lo[i + 1], mid[i - 1], mid[i + 1], hi[i - 1], hi[i], hi[i + 1]] {
+                s = [s[0] + o[0], s[1] + o[1]];
+            }
+            out[i] = [s[0] / 9.0, s[1] / 9.0];
+        }
+    });
+}
+
+/// `blur_step` as it was, cell by cell through the grid's lookup: the reference its test holds it to.
+#[cfg(test)]
+fn blur_step_ref(gc: &Grid, a: &[[f32; 2]], b: &mut [[f32; 2]]) {
+    b.par_iter_mut().enumerate().for_each(|(c, v)| {
+        let (s, n) = gc.around(c as u32).fold((a[c], 1.0f32), |(s, n), o| ([s[0] + a[o as usize][0], s[1] + a[o as usize][1]], n + 1.0));
+        *v = [s[0] / n, s[1] / n];
+    });
 }
 
 /// Land under this height, metres over the sea, is never stretched (`stretch`).
@@ -1610,6 +1650,24 @@ impl Bake {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The rise's blur by rows is the cell-by-cell one's to the bit, seams and corners too, over many steps.
+    #[test]
+    fn the_rise_blur_by_rows_is_the_cell_by_cell_one() {
+        for m in [8, 25, 64] {
+            let g = Grid::new(m, 1000.0);
+            let rough = noise(3, 3);
+            let mut a: Vec<[f32; 2]> = (0..g.n()).map(|c| [at(&rough, g.d(c as u32), 5.0) * 900.0, (c % 7) as f32 / 7.0]).collect();
+            let (mut r, mut b, mut rb) = (a.clone(), vec![[0f32; 2]; g.n()], vec![[0f32; 2]; g.n()]);
+            for _ in 0..40 {
+                blur_step(&g, &a, &mut b);
+                blur_step_ref(&g, &r, &mut rb);
+                std::mem::swap(&mut a, &mut b);
+                std::mem::swap(&mut r, &mut rb);
+                assert!(a.iter().zip(&r).all(|(x, y)| x[0].to_bits() == y[0].to_bits() && x[1].to_bits() == y[1].to_bits()), "m {m}");
+            }
+        }
+    }
 
     /// The drainage by the fast flood and the union-find is the slow one's to the bit: on the crust as the
     /// plates leave it (flats everywhere), with noise on it (pits everywhere), and as the erosion goes.
