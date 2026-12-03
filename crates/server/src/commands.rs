@@ -32,6 +32,21 @@ pub struct Forming {
 /// poured.
 const POUR_COLS: usize = 300;
 
+/// /meteor's size units, in metres (a plain number is metres).
+pub(super) const SIZE_UNITS: &[(&str, f64)] = &[("km", 1000.0), ("cm", 0.01), ("mm", 0.001), ("m", 1.0)];
+/// /meteor's speed units, in m/s (a plain number is m/s).
+pub(super) const SPEED_UNITS: &[(&str, f64)] = &[("km/s", 1000.0), ("km/h", 1.0 / 3.6), ("m/s", 1.0)];
+
+/// A number with one of `units` after it (no space, any case), in the base unit; a plain number as it is.
+pub(super) fn with_unit(t: &str, units: &[(&str, f64)]) -> Option<f64> {
+    let t = t.to_lowercase();
+    if let Ok(v) = t.parse::<f64>() {
+        return Some(v);
+    }
+    // (the longer units first in the lists: "km" before "m")
+    units.iter().find_map(|&(u, k)| t.strip_suffix(u)?.parse::<f64>().ok().map(|v| v * k))
+}
+
 /// Gas let out by an impact into the near gas's queue, nearest first, up to `NEAR_KG` in all: the kg taken.
 fn near_gas(list: impl Iterator<Item = (Block, usize, f64, f64)>, due: &mut Vec<(Block, usize, f64, f64)>) -> f64 {
     let mut left = NEAR_KG;
@@ -1156,7 +1171,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
             Some("meteor") => {
                 // the meteorite playtest (ADR 0230): at the crosshair, or `ahead` 60 m on the ground
                 // before you; it comes in from beyond that point, towards you, and strikes in METEOR_S
-                let usage = "usage: /meteor [ahead] [size m 0.3-100000] [speed m/s 1-20000] [angle 10-90], or /meteor [ahead] destroyer";
+                let usage = "usage: /meteor [ahead] [size 0.3-100000 m] [speed 1-20000 m/s] [angle 10-90], a plain number metres and m/s, or with a unit: 30cm, 2m, 1.5km; 250m/s, 20km/s, 3600km/h; or /meteor [ahead] destroyer";
                 let c = &self.clients[i];
                 // it makes iron from nothing and digs a crater: creative's, or a spectator's watching a playtest
                 if !c.creative && !c.spectator {
@@ -1175,7 +1190,9 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     let b = &self.world.bodies[self.world.frame_at(c.phys.pos)];
                     (engine::impact::destroyer(b.radius), DESTROYER_S)
                 } else {
-                    let Ok(v) = w.iter().skip(1 + ahead as usize).map(|s| s.parse::<f64>()).collect::<Result<Vec<f64>, _>>() else {
+                    // size and speed with a unit or none (metres, m/s), the angle in degrees
+                    let units = [SIZE_UNITS, SPEED_UNITS, &[][..]];
+                    let Some(v) = w.iter().skip(1 + ahead as usize).enumerate().map(|(k, s)| with_unit(s, units.get(k).copied().unwrap_or(&[]))).collect::<Option<Vec<f64>>>() else {
                         return usage.into();
                     };
                     let d = engine::impact::DEFAULT;
