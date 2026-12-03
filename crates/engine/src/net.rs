@@ -777,6 +777,8 @@ pub const HELP: &[&str] = &[
     "  /meteor [ahead] [size a meteorite (ADR 0226) at the",
     "    speed angle]       crosshair, or 60 m ahead: 1.9 m of",
     "                       iron at 1000 m/s, 30 degrees up",
+    "                       (a unit or none: 1.5km 20km/s;",
+    "                       a plain number metres, m/s)",
     "  /meteor [ahead]      the destroyer: breaks the body",
     "    destroyer          you stand on into pieces",
     "  /dust <kg> [reach]   fine dust lofted over you (1e7:",
