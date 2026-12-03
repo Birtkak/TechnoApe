@@ -48,14 +48,29 @@ impl App {
         });
         for (b, r) in done {
             match r {
-                Ok(body) => self.world.put(b, body),
+                Ok(body) => {
+                    self.world.put(b, body);
+                    // its pieces cut while it was a stub are cut again from its map (`World::put`): meshed again
+                    for j in self.world.pieces_of(b) {
+                        self.streamer.touch_region(&self.world, j as u16, glam::DVec3::Y, f64::INFINITY);
+                    }
+                }
                 Err(e) => {
                     eprintln!("[technoape] {}: {e}", self.world.bodies[b].name);
                     self.body_loads.1.push(b);
                 }
             }
         }
-        for &b in want {
+        // a body with pieces is wanted while they last: their ground is its map's, loaded here off the frame thread
+        // and never let go (the review of T2: a break or a joining client baked it on the frame thread, and the
+        // next frame unloaded it)
+        let mut want = want.to_vec();
+        for b in self.world.cut_parents() {
+            if !want.contains(&b) {
+                want.push(b);
+            }
+        }
+        for &b in &want {
             let (loads, failed) = &mut self.body_loads;
             if failed.contains(&b) || loads.iter().any(|l| l.0 == b) {
                 continue;

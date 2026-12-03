@@ -1223,7 +1223,8 @@ mod tests {
     }
 
     /// A piece of Mars added while Mars is a stub (a save's fragments, a joining client's) is cut from Mars's map, as
-    /// the server's was, not from the stub's noise land (the bug hunt's T2).
+    /// the server's was, not from the stub's noise land (the bug hunt's T2): once Mars's map comes in, which it does
+    /// not on the thread that added the piece (the review of T2: a client baked Mars on its frame thread).
     #[test]
     fn a_piece_of_a_stub_is_cut_from_its_map() {
         use crate::world::{Cell, Plane, Source};
@@ -1238,6 +1239,9 @@ mod tests {
         let cut = crate::bodies::Cut { cell, t, born: w.time, far: 60.0, scars: 0 };
         let f = crate::bodies::Fragment { name: "Mars fragment 1".into(), from: 2, size: 20.0, orbit: (mid.length() / r, 0.0), cut: Some(cut) };
         let i = w.add_fragment(f.clone()).unwrap();
+        assert!(!w.loaded(2), "Mars loaded on the thread that added its piece");
+        let b = w.loader(2).unwrap()().unwrap();
+        w.put(2, b);
         let mut eager = world();
         let j = eager.add_fragment(f).unwrap();
         // its blocks over the box and the ground over it, every 3 m: Mars's from its map
@@ -1254,7 +1258,6 @@ mod tests {
         }
         assert!(solid > 100, "the box holds ground: {solid} solid");
         assert_eq!(differ, 0, "{differ} of the piece's blocks are not the eager Mars's");
-        assert!(w.loaded(2), "Mars in before its piece was cut");
     }
 
     /// A fragment of Mars is taken or refused alike whether Mars's map is in or not (the bug hunt's W2: the server held

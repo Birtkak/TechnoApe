@@ -317,8 +317,6 @@ impl World {
             f.check(&self.rows)?;
             f.cut.as_ref().ok_or_else(|| format!("fragment '{}' of a break has no cut", f.name))?;
         }
-        // (its pieces are cut from its map: `load_now`)
-        self.load_now(b)?;
         self.free_to(s.t);
         if self.free[b].is_none() {
             let parent = self.bodies[b].parent;

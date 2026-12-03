@@ -524,7 +524,8 @@ impl Bot {
         // it, else built (some tenths of a second, this thread) and handed to them; one this build cannot make
         // stays a stub, as the client's (the server holds or lets go a player there by its own rule)
         if let (Some(w), Some(key)) = (self.world.as_mut(), self.welcome.as_ref()) {
-            let i = w.frame_at(self.pos);
+            // (on a piece of a break, the body its ground is of: one Mars for all of this driver's bots)
+            let i = w.land_of(w.frame_at(self.pos));
             if !w.loaded(i) && !self.failed.contains(&i) {
                 if let Some(b) = self.shared.body(key, i) {
                     w.put(i, b);

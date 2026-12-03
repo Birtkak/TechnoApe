@@ -196,9 +196,6 @@ impl World {
     /// `add_fragment`, a piece's body built already (`shatter` builds them on every core).
     pub(super) fn push_fragment(&mut self, f: crate::bodies::Fragment, built: Option<Body>) -> Result<usize, String> {
         f.check(&self.rows)?;
-        if f.cut.is_some() {
-            self.load_now(f.from as usize)?;
-        }
         let i = self.bodies.len();
         let b = match (&f.cut, built) {
             (Some(_), Some(b)) => {
@@ -284,16 +281,32 @@ impl World {
             Ok(b)
         })
     }
-    /// Body `i`'s ground in now, on this thread, when it is a stub (`loader` and `put`): a piece of a break is cut
-    /// from its parent's map, never from its stub's noise land (the bug hunt's T2: a joining client's and a restarted
-    /// server's pieces were other ground than the server's). Whether it came in now.
-    // shortcut: the load (the map from memory or disk, else baked) waits on this thread: a client sees the break of a
-    // far stub as a stall; load it on a worker when the break is planned if that is seen
+    /// Body `i`'s ground in now, on this thread, when it is a stub (`loader` and `put`): a server's at its start before
+    /// the pieces of a save are cut from it (the bug hunt's T2). Whether it came in now. Never a frame thread's: a
+    /// client cuts pieces from a stub and has them cut again when its map comes in off the frame (`put`).
     pub fn load_now(&mut self, i: usize) -> Result<bool, String> {
         let Some(load) = self.loader(i) else { return Ok(false) };
         let b = load()?;
         self.put(i, b);
         Ok(true)
+    }
+    /// The pieces of the breaks of body `i` (its fragments with a cut).
+    pub fn pieces_of(&self, i: usize) -> Vec<usize> {
+        let first = self.bodies.len() - self.fragments.len();
+        self.fragments.iter().enumerate().filter(|(_, f)| f.from as usize == i && f.cut.is_some()).map(|(k, _)| first + k).collect()
+    }
+    /// The bodies loaded on approach that have pieces, in order: their pieces' ground is their maps' (a client keeps
+    /// them in).
+    pub fn cut_parents(&self) -> Vec<usize> {
+        let mut v: Vec<usize> = self.fragments.iter().filter(|f| f.cut.is_some()).map(|f| f.from as usize).filter(|&b| self.lazy.get(b).is_some_and(Option::is_some)).collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    }
+    /// The body whose map body `i`'s ground is of: a piece's parent, else itself.
+    pub fn land_of(&self, i: usize) -> usize {
+        let first = self.bodies.len() - self.fragments.len();
+        i.checked_sub(first).and_then(|k| self.fragments.get(k)).filter(|f| f.cut.is_some()).map_or(i, |f| f.from as usize)
     }
     /// `loader`'s second half: body `i` built on `map`.
     pub fn builder(&self, i: usize) -> Option<impl FnOnce(Arc<Map>) -> Body + Send + 'static> {
@@ -322,6 +335,22 @@ impl World {
         let at = self.ore_base(i);
         Arc::make_mut(&mut self.bodies)[i] = body;
         self.water.forget_generated(i as u16);
+        // its pieces cut while it was a stub (a joining client's, a far break's) are cut again from its map, as the
+        // server's were (the review of T2), keeping what was done to them since
+        for j in self.pieces_of(i) {
+            if self.bodies[j].piece.as_ref().is_some_and(|p| p.parent.map().is_none()) {
+                let f = self.fragments[j + self.fragments.len() - self.bodies.len()].clone();
+                let b = self.cut_body(j, &f, f.cut.as_ref().expect("a piece has its cut"));
+                for s in self.bodies[j].scars() {
+                    b.add_scar(s);
+                }
+                for c in self.bodies[j].removed() {
+                    b.remove(c);
+                }
+                Arc::make_mut(&mut self.bodies)[j] = Arc::new(b);
+                self.water.forget_generated(j as u16);
+            }
+        }
         // the ledger (the server's) takes the body's ore bodies in as opened, less its cells edited before (a
         // save's): as `open_ledger` and `tally` would have had them with the body in from the start
         if self.ore_left.is_some() {
