@@ -236,3 +236,15 @@ fn a_second_break_ejects_no_mass_of_the_first_ones_hole() {
     let pieces: f64 = second.pieces.iter().map(|(_, f)| f.m).sum();
     assert!((pieces + second.returned + second.lost.0 - ejecta).abs() < 1e-9 * m_tot, "every kg somewhere");
 }
+
+/// A break's seeds are distinct points however many points its cap holds (the review of T3: every 7919th repeated
+/// where the count was a multiple of 7919, and two seeds at one point have no plane between them).
+#[test]
+fn a_breaks_seeds_are_distinct_points() {
+    for (np, ns) in [(120_000, 24), (2 * 7919, 24), (7919, 40), (24, 24), (1, 1)] {
+        let mut k = super::shatter::seed_points(np, ns);
+        k.sort();
+        k.dedup();
+        assert_eq!(k.len(), ns, "{ns} seeds of {np} points");
+    }
+}

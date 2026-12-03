@@ -72,6 +72,23 @@ pub struct BreakJob {
     scars: usize,
 }
 
+/// `ns` distinct indices of `np` points (ns at most np) for a break's seeds: every 7919th from the 13th, the next
+/// free one where that one was taken (the review of T3: `k * 7919 % np` repeats where np shares a factor with 7919 or
+/// is under ns, and two seeds at one point have no plane between them).
+pub(super) fn seed_points(np: usize, ns: usize) -> Vec<usize> {
+    assert!(ns <= np, "{ns} seeds of {np} points");
+    let (mut used, mut out, mut j) = (vec![false; np], Vec::with_capacity(ns), 13 % np);
+    for _ in 0..ns {
+        while used[j] {
+            j = (j + 1) % np;
+        }
+        used[j] = true;
+        out.push(j);
+        j = (j + 7919) % np;
+    }
+    out
+}
+
 /// A small deterministic stream of numbers in [0, 1).
 struct Rng(u64);
 impl Rng {
@@ -192,12 +209,16 @@ impl BreakJob {
         while want.iter().sum::<f64>() > 0.9 * m_ej {
             want.pop();
         }
+        // (fewer points than cells: no piece, the cap all dust; the review of T3: seeds repeated had no plane between)
+        if np < 2 * want.len().max(1) {
+            want.clear();
+        }
         let dust = (m_ej - want.iter().sum::<f64>()).max(0.0);
         let nd = want.len().max(1);
         let targets: Vec<f64> = want.iter().copied().chain(std::iter::repeat_n(dust / nd as f64, nd)).collect();
         // a power diagram fitted to the targets: seeds at points, moved to their cells' middles, weighted
         let ns = targets.len();
-        let mut seeds: Vec<DVec3> = (0..ns).map(|k| pts[(k * 7919 + 13) % np]).collect();
+        let mut seeds: Vec<DVec3> = seed_points(np, ns).into_iter().map(|j| pts[j]).collect();
         let mut w = vec![0.0f64; ns];
         let per = (PI * depth * depth * (3.0 * r - depth) / 3.0) / drawn.max(1) as f64;
         let rad = |n: f64| (3.0 * n * per / (4.0 * PI)).cbrt();
