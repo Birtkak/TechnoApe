@@ -49,7 +49,7 @@ impl Server {
         for (i, r) in done {
             match r {
                 Ok(b) => {
-                    self.put_body(i, b);
+                    let _ = self.put_body(i, b);
                 }
                 Err(e) => {
                     let line = format!("{}'s ground cannot be loaded: {e}", self.world.bodies[i].name);
@@ -136,12 +136,13 @@ impl Server {
     }
 
     /// Body i's ground in now, on this thread, as `put_body` takes it (a break's body: its pieces are cut from its map,
-    /// `World::load_now`); one that cannot be loaded stays a stub, and the break then fails as `shatter` refuses it.
+    /// `World::load_now`); one that cannot be loaded (another map of its hash) stays a stub, which `shatter` would
+    /// cut from its noise land, so the callers then dig the crater instead of the break.
     pub(super) fn load_now(&mut self, i: usize) {
         let Some(load) = self.world.loader(i) else { return };
         match load() {
             Ok(b) => {
-                self.put_body(i, b);
+                let _ = self.put_body(i, b);
             }
             Err(e) => eprintln!("[technoape-server] {}'s ground cannot be loaded for its break: {e}", self.world.bodies[i].name),
         }

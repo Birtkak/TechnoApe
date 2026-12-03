@@ -297,7 +297,7 @@ impl Server {
     /// `BREAK_TICKS` after (ADR 0340 4b, 0362): the strike's flash and event now, the break planned on a worker from
     /// the body's numbers at that tick, and applied there by `apply_break`. False where it does not break it, or while
     /// another break is on its way (shortcut: one at a time; a strike meanwhile digs its crater).
-    fn meteor_break(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, diameter: f64, block: Option<u16>) -> bool {
+    pub(super) fn meteor_break(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, diameter: f64, block: Option<u16>) -> bool {
         if self.breaking.is_some() {
             return false;
         }
@@ -310,6 +310,9 @@ impl Server {
         // a stub that breaks is planned on its map, not its noise land (the pieces' reach)
         if !self.world.loaded(body) {
             self.load_now(body);
+            if !self.world.loaded(body) {
+                return false;
+            }
             let Some(again) = self.world.break_job(body, site, s, dir, seed, engine::world::PER_BREAK, at) else { return false };
             job = again;
         }
@@ -358,6 +361,13 @@ impl Server {
         let t1 = Instant::now();
         // its ground in through the ledger's way before `shatter` cuts from it (a save's break of a stub)
         self.load_now(b.body);
+        if !self.world.loaded(b.body) {
+            self.say(format!("{}'s ground cannot be loaded: a crater instead of the break", self.world.bodies[b.body].name));
+            if let Some(c) = b.crater {
+                self.meteor_crater(c.hit, c.dir, &c.strike, c.diameter, c.block);
+            }
+            return;
+        }
         // the world as it is now: room for the pieces and their names (a `/fragment` meanwhile)
         self.world.fit_break(&mut plan);
         let first = self.world.bodies.len();
