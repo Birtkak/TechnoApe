@@ -256,8 +256,9 @@ its depth for a kept share of the volume (the cap's pi h^2 (3R - h) / 3).
   is the parent without any of its removed cells (a body broken twice gives a second fragment the first one's rock too).
 - Done by 0362: the strike making the cells and calling `remove` and `from_cell`; `Fragment`, saves and the wire.
   Still left: a fragment's edits through
-  its parent's store (`World::block` on a fragment reading the parent's block at T^-1 p); collision against the cell
-  rather than a sphere (0362 gives a hole's floor only).
+  its parent's store (`World::block` on a fragment reading the parent's block at T^-1 p). Collision against the cell
+  rather than a sphere is done (2026-12-02, the speed batch; its hull and separating axes 2026-12-03:
+  `Body::support`, 0358's contact).
 
 ### The drawing limits past 256 bodies lifted [0359, 2026-12-02]
 The developer: "fix shortcuts". A shattered planet's fragments (0357) make worlds of dozens to hundreds of bodies;
@@ -310,16 +311,33 @@ round each other (the developer's calls, 2026-12-02: "fix shortcuts", then no fi
   Verlet). A body on rails drifts on its two-body orbit (`kepler`: universal variables, exact on any conic, mu the two
   masses) and is kicked by every other body and the sun less what they pull its dominant body by (the tides; round the sun, which does not move, nothing less). The live
   bodies drift together in the inertial frame under their **direct pairwise pull** on each other (each pair once, its
-  force shared, a fixed order, no fused multiply-adds), in substeps of at most 1 s (8 or more, of at most 0.125 s,
-  while any pair is within twice its radii; and short enough that no pair which could meet moves along each other more
-  than half their radii in one, so nothing passes through, a client's catch-up too), and are kicked by every body not live and the sun **once a chunk** at its
+  force shared, a fixed order, no fused multiply-adds), in substeps of at most 1 s (of at most the server's tick in
+  eight, 1/160 s, while any pair is within twice its radii; and short enough that no pair which could meet moves along
+  each other more than half their half-thicknesses in one, `Body::thin`, so nothing passes through, a sliver and a
+  client's catch-up too), and are kicked by every body not live and the sun **once a chunk** at its
   ends (one chunk a tick). A step past an hour (a clock set far, a client's first frame) is every free body's two-body
   orbit alone. G is the one of real gravity (ADR 0180).
-- **Contact** (`contact`, after every substep, the pairs from a **sorted sweep** along x): live bodies that overlap
-  are pushed apart along the line between their centres to just touching, by each other's share of their mass (the
-  parent moves as any body does); the closing speed along that line goes (restitution 0) and Coulomb friction
+- **Contact** (`contact_along`, after every substep, the pairs from a **sorted sweep** along x): live bodies that
+  overlap are pushed apart to just touching along the axis they overlap least on, of the line between their centres
+  and each one's faces (separating axes; a break's piece is its hull, its cell's planes and tangent planes of its
+  parent's sphere, `Body::support`, so it rests on its flat cut face; any other body its sphere, the line alone), by
+  each other's share of their mass (the
+  parent moves as any body does); the closing speed along that axis goes (restitution 0) and Coulomb friction
   (mu 0.6) takes up to 0.6 times that from the slide of their grounds along each other (their turning with them), so
   pieces come to rest on each other: the settling. Friction does not turn them: a body's spin is about its own +z alone.
+- **Amended 2026-12-03** (the review of the speed batch): the push along the line between the centres, with each
+  piece's reach along that line as the depth, was no face's normal, so a piece resting off the middle of another's face
+  was pushed off sideways; now along the separating axis above (the axes across two edges are left out, a shortcut).
+  The substeps' pass-through bound was half the spheres' radii, through which a sliver passed; now its thickness. The
+  close substeps were at least 8 a chunk, so a client's frame of 7 ms took as many as the server's 50 ms tick; now by
+  time, the tick's eighth at most (the server's tick still 8, the same states), so a frame takes what its time needs.
+  The client takes its substeps by its frames' time, not the server's ticks, so a tumbling heap it steps may drift
+  from the server's states between them and snap back when the next one corrects it.
+  A step under a warp (over a tick and a half) holds its substeps to a budget, substeps times live bodies times
+  (live bodies + 32) at most 1e6 (`WORK`, shared by its chunks): past it they are longer than the rules above ask,
+  so a sleep warp beside a heap does not stall the server's tick (a warp of 1800 beside 20 resting pieces: within the
+  budget, 8.6 ms a tick, was 159), a coarser settling then. A step of a tick has no budget: however many pieces, it
+  keeps every substep the pass-through bound asks.
 - **Pose** (`World::pose`, `centre_at`, `motion`): a free body at its state's time where the step has it, away from
   it on its two-body orbit round its dominant body (a local hour's search, eclipses, a prediction). A row's body still
   on its analytic orbit (Luna round a free Terra) is posed on its parent's centre where that is now.

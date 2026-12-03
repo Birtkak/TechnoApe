@@ -345,9 +345,20 @@ impl World {
 /// The planes (by index) that bound the convex cell `n.q <= d` of all `planes` inside the cube of half-side `reach`:
 /// a convex polyhedron clipped by each in turn, a plane kept when a face of it is left.
 fn faces(planes: &[Plane], reach: f64) -> Vec<usize> {
-    const BOX: usize = usize::MAX;
+    let mut kept: Vec<usize> = clip(planes, DVec3::ZERO, reach).iter().map(|f| f.1).filter(|&t| t != BOX).collect();
+    kept.sort_unstable();
+    kept.dedup();
+    kept
+}
+
+/// The face of `clip`'s polyhedron left of its cube.
+pub(super) const BOX: usize = usize::MAX;
+
+/// The faces of the convex cell `n.q <= d` of all `planes` inside the cube of half-side `reach` round `mid`: each a
+/// polygon and the plane it lies on (by index, `BOX` for the cube's), the cube clipped by each plane in turn.
+pub(super) fn clip(planes: &[Plane], mid: DVec3, reach: f64) -> Vec<(Vec<DVec3>, usize)> {
     let l = reach;
-    let c = |x: f64, y: f64, z: f64| DVec3::new(x, y, z) * l;
+    let c = |x: f64, y: f64, z: f64| mid + DVec3::new(x, y, z) * l;
     // the cube's six faces
     let mut poly: Vec<(Vec<DVec3>, usize)> = vec![
         (vec![c(-1., -1., -1.), c(-1., 1., -1.), c(-1., 1., 1.), c(-1., -1., 1.)], BOX),
@@ -396,8 +407,5 @@ fn faces(planes: &[Plane], reach: f64) -> Vec<usize> {
             return Vec::new();
         }
     }
-    let mut kept: Vec<usize> = poly.iter().map(|f| f.1).filter(|&t| t != BOX).collect();
-    kept.sort_unstable();
-    kept.dedup();
-    kept
+    poly
 }

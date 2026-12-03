@@ -1402,6 +1402,220 @@ fn a_piece_dropped_on_the_home_stops_at_its_ground() {
     }
 }
 
+/// A piece of a break set down on its flat cut face rests on that face, not on its sphere (ADR 0358's contact by
+/// `Body::extent`): a box of the home 60 m on a side, its centre 30 m over the home's sphere, neither floating nor
+/// sinking.
+#[test]
+fn a_piece_resting_on_its_flat_face_neither_floats_nor_sinks() {
+    let mut w = free_world();
+    let home = w.bodies[0].clone();
+    let r = home.radius;
+    let planes = [(-DVec3::Y, -(r - 60.0)), (DVec3::X, 30.0), (-DVec3::X, 30.0), (DVec3::Z, 30.0), (-DVec3::Z, 30.0)];
+    let cell = Cell::new(planes.map(|(n, d)| Plane { n, d }), 7, 0.0);
+    let mid = DVec3::Y * (r - 30.0);
+    let t = glam::DAffine3::from_translation(-mid);
+    let far = Body::piece_reach(&home, &cell, t, 0);
+    let cut = crate::bodies::Cut { cell, t, born: w.time - 1000.0, far, scars: 0 };
+    let i = w.add_fragment(crate::bodies::Fragment { name: "A fragment 1".into(), from: 0, size: 6.0, orbit: (mid.length() / r, 0.0), cut: Some(cut) }).unwrap();
+    // (on the home's pole: a piece that does not spin elsewhere is tilted by the ground turning under it)
+    let rot = w.pose(0, w.time).rot * pole();
+    let (m, t0) = (w.bodies[i].interior.mass, w.free_time());
+    // its frame the home's moved by `mid`: its -y, its flat face's normal, straight down
+    w.free[i] = Some(crate::bodies::Free { t: t0, around: 0, p: rot * DVec3::Y * (r + 30.5), v: DVec3::ZERO, base: rot, angle: 0.0, spin: 0.0, m, live: true });
+    let over = |w: &World| (w.centre_at(i as u16, w.time) - w.centre_at(0, w.time)).length() - r;
+    let mut low = f64::MAX;
+    for _ in 0..(30.0 * crate::net::TICK_HZ) as usize {
+        tick_free(&mut w);
+        low = low.min(over(&w));
+    }
+    let end = over(&w);
+    println!("a piece on its face: its centre {end:.2} m over the home's sphere at the end, {low:.2} at the lowest (its sphere {far:.1} m)");
+    assert!((end - 30.0).abs() < 1.0, "rests {end:.2} m over the home's sphere, its face 30 m under its centre (its sphere {far:.1} m)");
+    assert!(low > 29.0, "sank to {low:.2} m");
+}
+
+/// A box piece of the home of half-sides `half`, cut deep under its ground (every face flat), live at `p` (from the
+/// home's centre) moving at `v`, turned by `turn` from the home's axes.
+fn box_piece(w: &mut World, name: &str, half: DVec3, p: DVec3, v: DVec3, turn: DQuat) -> usize {
+    let home = w.bodies[0].clone();
+    let mid = DVec3::Y * (home.radius - 20.0 - half.y);
+    let faces = [(DVec3::X, half.x), (-DVec3::X, half.x), (DVec3::Y, half.y), (-DVec3::Y, half.y), (DVec3::Z, half.z), (-DVec3::Z, half.z)];
+    let cell = Cell::new(faces.map(|(n, d)| Plane { n, d: d + n.dot(mid) }), 7, 0.0);
+    let t = glam::DAffine3::from_translation(-mid);
+    let far = Body::piece_reach(&home, &cell, t, 0);
+    let cut = crate::bodies::Cut { cell, t, born: w.time - 1000.0, far, scars: 0 };
+    let i = w.add_fragment(crate::bodies::Fragment { name: name.into(), from: 0, size: 6.0, orbit: (mid.length() / home.radius, 0.0), cut: Some(cut) }).unwrap();
+    let rot = w.pose(0, w.time).rot * pole();
+    let (m, t0) = (w.bodies[i].interior.mass, w.free_time());
+    w.free[i] = Some(crate::bodies::Free { t: t0, around: 0, p: rot * p, v: rot * v, base: rot * turn, angle: 0.0, spin: 0.0, m, live: true });
+    i
+}
+
+/// The home's +y turned to its +z, its spin axis: a piece that does not spin set on its pole is not tilted by the
+/// ground turning under it.
+fn pole() -> DQuat {
+    DQuat::from_rotation_arc(DVec3::Y, DVec3::Z)
+}
+
+/// A piece resting on another's face off its centre stays where it was set (ADR 0358's contact along the face's
+/// normal, amended 2026-12-03: along the line between their centres it was pushed off sideways): a 20 m cube on a
+/// slab 120 m across and 40 m thick, 40 m off its middle, for a minute.
+#[test]
+fn a_piece_resting_off_the_middle_of_anothers_face_stays_put() {
+    let mut w = free_world();
+    let r = w.bodies[0].radius;
+    let a = box_piece(&mut w, "A fragment 1", DVec3::new(60.0, 20.0, 60.0), DVec3::Y * (r + 20.5), DVec3::ZERO, DQuat::IDENTITY);
+    let b = box_piece(&mut w, "A fragment 2", DVec3::splat(10.0), DVec3::new(40.0, r + 51.0, 0.0), DVec3::ZERO, DQuat::IDENTITY);
+    let local = |w: &World| w.pose(a, w.time).rot.inverse() * (w.centre_at(b as u16, w.time) - w.centre_at(a as u16, w.time));
+    let start = local(&w);
+    let mut worst = 0.0f64;
+    for _ in 0..(60.0 * crate::net::TICK_HZ) as usize {
+        tick_free(&mut w);
+        let d = local(&w) - start;
+        worst = worst.max((d - DVec3::Y * d.y).length());
+    }
+    let end = local(&w);
+    println!("off the middle: slid {worst:.3} m at most, its centre {:.2} m over the slab's at the end", end.y);
+    assert!(worst < 0.5, "slid {worst:.2} m along the slab's face");
+    assert!(end.y > 29.0, "sank to {:.2} m over the slab's centre", end.y);
+}
+
+/// A piece falling corner first onto another's face, off its middle, does not sink into it (the face's normal, not
+/// the line between their centres): its lowest corner never more than half a metre under the face.
+#[test]
+fn a_corner_falling_into_a_face_does_not_sink() {
+    let mut w = free_world();
+    let r = w.bodies[0].radius;
+    let a = box_piece(&mut w, "A fragment 1", DVec3::new(60.0, 20.0, 60.0), DVec3::Y * (r + 20.5), DVec3::ZERO, DQuat::IDENTITY);
+    // a corner straight down: (1, 1, 1) of its frame turned to -y
+    let turn = DQuat::from_rotation_arc(DVec3::ONE.normalize(), -DVec3::Y);
+    let corner = 10.0 * 3f64.sqrt();
+    let b = box_piece(&mut w, "A fragment 2", DVec3::splat(10.0), DVec3::new(40.0, r + 41.0 + corner + 2.0, 0.0), -DVec3::Y * 3.0, turn);
+    let mut low = f64::MAX;
+    for _ in 0..(20.0 * crate::net::TICK_HZ) as usize {
+        tick_free(&mut w);
+        let d = w.pose(a, w.time).rot.inverse() * (w.centre_at(b as u16, w.time) - w.centre_at(a as u16, w.time));
+        low = low.min(d.y - corner - 20.0);
+    }
+    println!("a corner into a face: its corner {low:.3} m over the face at the lowest");
+    assert!(low > -0.5, "its corner sank {:.2} m into the face", -low);
+}
+
+/// A sleep warp (1800 times: 90 s a tick) beside a heap of 20 pieces resting on the home keeps the server's tick
+/// within its substep budget (ADR 0358's `WORK`, amended 2026-12-03; without it the tick does more), and the heap
+/// neither flies apart nor sinks.
+#[test]
+fn a_sleep_warp_beside_a_heap_keeps_the_tick_bounded() {
+    for off in [true, false] {
+        super::free::NO_BUDGET.with(|a| a.set(off));
+        let (most, ms) = warp_beside_a_heap();
+        super::free::NO_BUDGET.with(|a| a.set(false));
+        println!("budget {}: {most:.0} units a tick at most ({:.0} the budget), {ms:.2} ms a tick", if off { "off" } else { "on" }, super::free::WORK);
+        if off {
+            assert!(most > super::free::WORK, "the warp is a test of the budget: {most:.0} units without it");
+        } else {
+            assert!(most <= super::free::WORK, "{most:.0} units a tick");
+        }
+    }
+}
+
+/// 512 live pieces close together at the normal clock keep every substep the rules ask (the budget bites only under
+/// a warp): no fresh fast piece passes through another for a tick's budget.
+#[test]
+fn many_pieces_at_the_normal_clock_keep_their_substeps() {
+    let mut w = crowd(512);
+    // every piece on one circle of five home radii, some 20 m apart: close pairs, 8 substeps a tick
+    let r = w.bodies[0].radius;
+    for i in 0..w.free.len() {
+        let piece = w.is_fragment(i);
+        if let Some(s) = w.free[i].as_mut().filter(|s| piece && s.around == 0) {
+            s.p = s.p.normalize() * 5.0 * r;
+        }
+    }
+    tick_free(&mut w);
+    super::free::SPENT.with(|s| s.set((0.0, 0)));
+    for _ in 0..4 {
+        tick_free(&mut w);
+    }
+    let live = w.free.iter().flatten().filter(|s| s.live).count();
+    let (_, cut) = super::free::SPENT.with(|s| s.get());
+    println!("{live} live, {cut} chunks cut by the budget");
+    assert!(live > 300, "{live} live: a crowd past the budget's normal tick");
+    assert_eq!(cut, 0, "chunks cut by the budget at the normal clock");
+}
+
+/// A piece whose centre lies outside its own hull reaches no less than nothing along any way (ADR 0358's contact:
+/// a negative reach would pull two touching pieces into each other), and keeps a thickness.
+#[test]
+fn a_piece_centred_outside_its_hull_reaches_no_less_than_nothing() {
+    let w = free_world();
+    let home = w.bodies[0].clone();
+    let mid = DVec3::Y * (home.radius - 40.0);
+    let faces = [(DVec3::X, 10.0), (-DVec3::X, 10.0), (DVec3::Y, 10.0), (-DVec3::Y, 10.0), (DVec3::Z, 10.0), (-DVec3::Z, 10.0)];
+    let cell = Cell::new(faces.map(|(n, d)| Plane { n, d: d + n.dot(mid) }), 7, 0.0);
+    // its centre 30 m off the box's middle along -x: the box lies 20 to 40 m along +x of it
+    let b = Body::of_cell(home, cell, glam::DAffine3::from_translation(-(mid - DVec3::X * 30.0)), 60.0, 0);
+    let least = lattice(256).map(|d| b.support(d)).fold(f64::MAX, f64::min);
+    println!("centred outside its hull: its least reach {least:.2} m, half its thickness {:.2} m", b.thin());
+    assert!(least >= 0.0, "a reach of {least:.2} m");
+    assert!(b.thin() > 0.0);
+}
+
+/// The warp beside a heap: the most substep work a tick did, its mean wall time; the heap's pieces asserted to stay
+/// between face down and corner down on the home.
+fn warp_beside_a_heap() -> (f64, f64) {
+    let mut w = free_world();
+    let r = w.bodies[0].radius;
+    let heap: Vec<usize> = (0..20)
+        .map(|k| {
+            let (x, z) = ((k % 5) as f64 * 20.2 - 40.4, (k / 5) as f64 * 20.2 - 30.3);
+            let up = DVec3::new(x, 0.0, z) + DVec3::Y * ((r + 10.0).powi(2) - x * x - z * z).sqrt();
+            box_piece(&mut w, &format!("A fragment {}", k + 1), DVec3::splat(10.0), up, DVec3::ZERO, DQuat::IDENTITY)
+        })
+        .collect();
+    let height = |w: &World| heap.iter().map(|&i| (w.centre_at(i as u16, w.time) - w.centre_at(0, w.time)).length() - r).collect::<Vec<_>>();
+    // settle at the normal clock first
+    for _ in 0..(10.0 * crate::net::TICK_HZ) as usize {
+        tick_free(&mut w);
+    }
+    let (mut most, mut total, mut lo, mut hi) = (0.0f64, 0.0, f64::MAX, f64::MIN);
+    let ticks = 40;
+    for _ in 0..ticks {
+        w.time += 1800.0 / crate::net::TICK_HZ;
+        super::free::SPENT.with(|s| s.set((0.0, 0)));
+        let at = std::time::Instant::now();
+        let t = w.time;
+        w.free_to(t);
+        total += at.elapsed().as_secs_f64() * 1e3;
+        most = most.max(super::free::SPENT.with(|s| s.get().0));
+        for h in height(&w) {
+            (lo, hi) = (lo.min(h), hi.max(h));
+        }
+    }
+    println!("a warp beside a heap: the pieces' centres {lo:.2} to {hi:.2} m over the home's sphere");
+    // a cube 20 m across, not turning, rests on a face (10 m) to a corner (17.3 m) as the ground turns under it
+    assert!(lo > 9.5, "a piece sank to {lo:.2} m");
+    assert!(hi < 18.5, "a piece rose to {hi:.2} m");
+    (most, total / ticks as f64)
+}
+
+/// Two slivers 2 m thick closing at 1 km/s do not pass through each other (ADR 0358's substeps bounded by a piece's
+/// thickness, amended 2026-12-03: by half their spheres a substep took them through).
+#[test]
+fn a_fast_sliver_does_not_pass_through_another() {
+    let mut w = free_world();
+    let r = w.bodies[0].radius;
+    let half = DVec3::new(40.0, 1.0, 40.0);
+    let lo = box_piece(&mut w, "A fragment 1", half, DVec3::Y * (r + 500.0), DVec3::Y * 500.0, DQuat::IDENTITY);
+    let hi = box_piece(&mut w, "A fragment 2", half, DVec3::Y * (r + 540.0), -DVec3::Y * 500.0, DQuat::IDENTITY);
+    let up = (w.centre_at(hi as u16, w.time) - w.centre_at(lo as u16, w.time)).normalize();
+    for k in 0..10 {
+        tick_free(&mut w);
+        let gap = (w.centre_at(hi as u16, w.time) - w.centre_at(lo as u16, w.time)).dot(up);
+        assert!(gap > 1.5, "tick {k}: the upper sliver's centre {gap:.2} m over the lower's");
+    }
+}
+
 /// FOUR's rows with a home of 2048 columns (a radius over 2 * AMP: the frames' tests of a big piece beside it).
 fn big_world() -> World {
     let rows = crate::bodies::parse(FOUR).unwrap();
@@ -1640,10 +1854,14 @@ fn kepler_huge_and_tiny_dt_stay_finite_and_conserve() {
 
 /// `n_total` bodies in a free world (the four rows and fragments of the home on spread-out orbits and phases).
 fn crowd(n_total: usize) -> World {
+    crowd_of(n_total, |_| 8.0)
+}
+/// `crowd` of fragments of the home's radius over `size(k)`.
+fn crowd_of(n_total: usize, size: impl Fn(usize) -> f64) -> World {
     let mut w = free_world();
     let base = w.bodies.len();
     for k in 0..n_total.saturating_sub(base) {
-        let i = w.add_fragment(piece(k + 1, 5.0 + 0.2 * k as f64)).unwrap_or_else(|e| panic!("fragment {k}: {e}"));
+        let i = w.add_fragment(crate::bodies::Fragment { size: size(k), ..piece(k + 1, 5.0 + 0.2 * k as f64) }).unwrap_or_else(|e| panic!("fragment {k}: {e}"));
         let mut s = w.free[i].unwrap();
         let q = DQuat::from_axis_angle((s.base * DVec3::Z).normalize(), k as f64 * 2.399963);
         (s.p, s.v) = (q * s.p, q * s.v);
@@ -1656,7 +1874,9 @@ fn crowd(n_total: usize) -> World {
 #[test]
 #[ignore = "measures: step_free per tick at 23, 256 and 1024 bodies"]
 fn step_free_cost_at_many_bodies() {
-    for (n, ticks) in [(23, 400), (256, 40), (1024, 4)] {
+    for (n, ticks, all) in [(23, 400, false), (256, 40, true), (256, 40, false), (1024, 4, true), (1024, 4, false)] {
+        super::free::ALL_PAIRS.with(|a| a.set(all));
+        println!("{}", if all { "every pair (the reference):" } else { "the sweep:" });
         let mut w = crowd(n);
         tick_free(&mut w);
         let t = std::time::Instant::now();
@@ -1665,6 +1885,88 @@ fn step_free_cost_at_many_bodies() {
         }
         let live = w.free.iter().flatten().filter(|s| s.live).count();
         println!("step_free, {} bodies ({live} live): {:.3} ms a tick", w.bodies.len(), t.elapsed().as_secs_f64() / ticks as f64 * 1e3);
+    }
+}
+
+/// `World::step_free` per server tick after the destroyer breaks the 4 km planet (pieces of a power law of sizes,
+/// touching from `KIN_S` on): the mean over the first 5 s, 30 to 35 s and 55 to 60 s after. Printed.
+#[test]
+#[ignore = "measures: step_free per tick after a break"]
+fn step_free_cost_after_a_break() {
+    for again in [true, false] {
+        super::free::REPULL.with(|a| a.set(again));
+        println!("{}", if again { "the pull asked again after contacts (the reference):" } else { "the pull once a substep:" });
+        let mut w = World::new(6144, crate::bodies::moon_columns(6144), 7);
+        let r = w.bodies[0].radius;
+        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 256).unwrap();
+        let added = w.shatter(&p).unwrap();
+        let per = crate::net::TICK_HZ as usize;
+        let mut tick = 0;
+        for (from, to) in [(0, 5), (30, 35), (55, 60)] {
+            while tick < from * per {
+                tick_free(&mut w);
+                tick += 1;
+            }
+            let t = std::time::Instant::now();
+            while tick < to * per {
+                tick_free(&mut w);
+                tick += 1;
+            }
+            let n = ((to - from) * per) as f64;
+            let live = w.free.iter().flatten().filter(|s| s.live).count();
+            println!("after a break, {} pieces ({live} live), {from}-{to} s: {:.3} ms a tick", added.len(), t.elapsed().as_secs_f64() * 1e3 / n);
+        }
+    }
+    super::free::REPULL.with(|a| a.set(false));
+}
+
+/// The pull asked once a substep, not again after the contacts' pushes (`REPULL`): four pieces resting on each other
+/// on the home's orbit, a minute each way, end within a millimetre of each other.
+#[test]
+fn the_pull_left_as_it_was_before_contacts_moves_resting_pieces_under_a_millimetre() {
+    let run = |again: bool| {
+        super::free::REPULL.with(|a| a.set(again));
+        let mut w = free_world();
+        let ids: Vec<usize> = (0..4).map(|k| w.add_fragment(piece(k + 1, 6.0)).unwrap()).collect();
+        for (k, &i) in ids.iter().enumerate() {
+            let mut s = w.free[i].unwrap();
+            // each a body's radius and a half from the last along the orbit, so all touch their neighbours
+            let step = 1.5 * w.bodies[i].radius / s.p.length();
+            let q = DQuat::from_axis_angle((s.base * DVec3::Z).normalize(), k as f64 * step);
+            (s.p, s.v) = (q * s.p, q * s.v);
+            w.free[i] = Some(s);
+        }
+        for _ in 0..(60.0 * crate::net::TICK_HZ) as usize {
+            tick_free(&mut w);
+        }
+        super::free::REPULL.with(|a| a.set(false));
+        ids.iter().map(|&i| w.centre_at(i as u16, w.time)).collect::<Vec<DVec3>>()
+    };
+    let (again, once) = (run(true), run(false));
+    let worst = again.iter().zip(&once).map(|(a, b)| (*a - *b).length()).fold(0.0, f64::max);
+    println!("the pull once a substep: the worst piece {worst:.5} m from the pull asked again after a minute");
+    assert!(worst < 0.001, "a piece {worst:.5} m off");
+}
+
+/// `modes`' sweep finds what every pair does: 256 bodies stepped 40 ticks each way end in the same free states, bit
+/// for bit.
+#[test]
+fn the_modes_sweep_matches_every_pair() {
+    // fragments all of one size, and of sizes 20 times apart (a big one's Hill sphere reaching over small ones)
+    let sizes: [fn(usize) -> f64; 2] = [|_| 8.0, |k| if k % 2 == 0 { 3.0 } else { 60.0 }];
+    for size in sizes {
+        let run = |all: bool| {
+            super::free::ALL_PAIRS.with(|a| a.set(all));
+            let mut w = crowd_of(256, size);
+            for _ in 0..40 {
+                tick_free(&mut w);
+            }
+            super::free::ALL_PAIRS.with(|a| a.set(false));
+            w.free_states()
+        };
+        let (every, sweep) = (run(true), run(false));
+        assert!(sweep.iter().filter(|s| s.1.live).count() > 100, "a crowd of live bodies");
+        assert_eq!(every, sweep);
     }
 }
 

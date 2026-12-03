@@ -12,9 +12,14 @@ const RAILS_HILL: f64 = 3.0;
 const JUMP_S: f64 = 3600.0;
 /// The longest kick of the far pull: a step is cut into chunks of at most this.
 const FAR_S: f64 = 10.0;
-/// The longest substep of the near (n-body) pull, and the longest, at least 8 a chunk, while a pair is close.
+/// The longest substep of the near (n-body) pull, and the longest while a pair is close: the server's tick in eight
+/// (ADR 0358, amended 2026-12-03: by time, so a client's short frame takes what its time needs, not eight).
 const NEAR_S: f64 = 1.0;
-const CLOSE_S: f64 = 0.125;
+const CLOSE_S: f64 = 1.0 / (8.0 * crate::net::TICK_HZ);
+/// A step's most substep work under a warp (a step over a tick and a half), substeps times live bodies times (live
+/// bodies + 32): past it the substeps are longer, so a server tick's free step stays bounded however far a sleep
+/// warp takes it (ADR 0358, amended 2026-12-03). A step of a tick has no budget.
+pub(super) const WORK: f64 = 1e6;
 
 impl World {
     /// The body named `w` (any case; a row's name or word, or a fragment's name, ADR 0358): `/goto`'s.
@@ -190,9 +195,11 @@ impl World {
             return;
         }
         let h = dt / n as f64;
+        // the budget only under a warp: a step of a tick keeps every substep its rules ask, however many pieces
+        let work = if dt.abs() > 1.5 / crate::net::TICK_HZ { WORK / n as f64 } else { f64::INFINITY };
         for c in 0..n {
             self.modes(t0 + c as f64 * h, h);
-            self.chunk(t0 + c as f64 * h, h);
+            self.chunk(t0 + c as f64 * h, h, work);
         }
     }
     /// Every free state's clock and spin `dt` on.
@@ -239,7 +246,24 @@ impl World {
             }
         }
         // (in the chunk: what their speed apart could close of it too)
-        let near = |b: usize, k: usize| k != b && !under(&dom, k, b) && (r[k] - r[b]).length() < RAILS_HILL * hill[b] + (u[k] - u[b]).length() * h.abs();
+        // (the distance first: `under` walks the dominant bodies, and most pairs are far apart)
+        let near = |b: usize, k: usize| k != b && (r[k] - r[b]).length() < RAILS_HILL * hill[b] + (u[k] - u[b]).length() * h.abs() && !under(&dom, k, b);
+        // the bodies `near` could take for body b, by a sweep along x (every body under `ALL_PAIRS`, the reference): no
+        // farther off than its Hill term and what the two close at, at most each one's speed off one velocity
+        let c = u.first().copied().unwrap_or_default();
+        let w: Vec<f64> = u.iter().map(|v| (*v - c).length()).collect();
+        let wmax = w.iter().copied().fold(0.0, f64::max);
+        let mut by_x: Vec<usize> = (0..nb).collect();
+        by_x.sort_by(|&a, &b| r[a].x.total_cmp(&r[b].x));
+        let xs: Vec<f64> = by_x.iter().map(|&k| r[k].x).collect();
+        let window = |b: usize| -> std::ops::Range<usize> {
+            if all_pairs() {
+                return 0..nb;
+            }
+            // (a hair wider than the bound: rounding never leaves out a pair `near` takes)
+            let reach = (RAILS_HILL * hill[b] + (wmax + w[b]) * h.abs()) * (1.0 + 1e-9) + 1e-6;
+            xs.partition_point(|&x| x < r[b].x - reach)..xs.partition_point(|&x| x <= r[b].x + reach)
+        };
         let mut grazed = Vec::new();
         for b in 0..nb {
             let Some(mut s) = self.free[b] else { continue };
@@ -248,7 +272,7 @@ impl World {
                 (s.around, s.p, s.v) = (dom[b], x - xd, v - vd);
             }
             let grazes = self.grazes(b, &s);
-            s.live = grazes || (0..nb).any(|k| near(b, k));
+            s.live = grazes || by_x[window(b)].iter().any(|&k| near(b, k));
             if grazes {
                 grazed.push(dom[b] as usize);
             }
@@ -261,7 +285,7 @@ impl World {
         }
         for j in 0..nb {
             if self.free[j].is_some_and(|s| s.live) {
-                for k in (0..nb).filter(|&k| near(j, k)) {
+                for &k in by_x[window(j)].iter().filter(|&&k| near(j, k)) {
                     if let Some(s) = self.free[k].as_mut() {
                         s.live = true;
                     }
@@ -283,7 +307,7 @@ impl World {
     /// One chunk of `step_free` from t, h long: kick, drift, kick. The live bodies are kicked and moved in the inertial
     /// frame and written back relative to their dominant bodies after (so a kick to a dominant body never moves them
     /// twice); a body on rails is kicked in its state, relative to its dominant body.
-    fn chunk(&mut self, t: f64, h: f64) {
+    fn chunk(&mut self, t: f64, h: f64, work: f64) {
         let g = self.big_g();
         let nb = self.bodies.len();
         let live: Vec<usize> = (0..nb).filter(|&i| self.free[i].is_some_and(|s| s.live)).collect();
@@ -291,6 +315,8 @@ impl World {
         let (mut x, mut u): (Vec<DVec3>, Vec<DVec3>) = live.iter().map(|&i| self.motion(i as u16, t)).unzip();
         let ml: Vec<f64> = live.iter().map(|&i| self.mass(i)).collect();
         let rl: Vec<f64> = live.iter().map(|&i| self.bodies[i].radius).collect();
+        let thin: Vec<f64> = live.iter().map(|&i| self.bodies[i].thin()).collect();
+        let pieces: Vec<bool> = live.iter().map(|&i| self.bodies[i].piece.is_some()).collect();
         let spin: Vec<DVec3> = live
             .iter()
             .map(|&i| {
@@ -317,17 +343,26 @@ impl World {
         }
         if !live.is_empty() {
             let doubled: Vec<f64> = rl.iter().map(|r| 2.0 * r).collect();
-            let mut n = if touching(&x, &doubled).is_empty() { ((h.abs() / NEAR_S).ceil() as usize).max(1) } else { ((h.abs() / CLOSE_S).ceil() as usize).max(8) };
-            // no pair that could meet in the chunk moves along the other more than half their radii in a substep, so
-            // none passes through (its first overlap is less than their radii deep, on the side it came from)
+            // (a hair under the tick's eight, so a tick's float error never makes it nine)
+            let most = if touching(&x, &doubled).is_empty() { NEAR_S } else { CLOSE_S };
+            let mut n = ((h.abs() / most * (1.0 - 1e-9)).ceil() as usize).max(1);
+            // no pair that could meet in the chunk moves along the other more than half their thicknesses in a
+            // substep, so none passes through (its first overlap is less deep than they are thick together, on the
+            // side it came from)
             for i in 0..live.len() {
                 for k in i + 1..live.len() {
-                    let (w, reach) = ((u[k] - u[i]).length() * h.abs(), rl[i] + rl[k]);
-                    if (x[k] - x[i]).length() - reach < w {
-                        n = n.max((w / (0.5 * reach)).ceil().min(1e6) as usize);
+                    let w = (u[k] - u[i]).length() * h.abs();
+                    if (x[k] - x[i]).length() - (rl[i] + rl[k]) < w {
+                        n = n.max((w / (0.5 * (thin[i] + thin[k]))).ceil().min(1e6) as usize);
                     }
                 }
             }
+            // shortcut: past the budget the substeps are longer than the rules above ask, so a fast pair may pass
+            // through and a heap settles coarser; weld resting heaps if a warp is seen to shake them
+            let lf = live.len() as f64;
+            let cap = if no_budget() { usize::MAX } else { ((work / (lf * (lf + 32.0))) as usize).max(1) };
+            spent(n.min(cap) as f64 * lf * (lf + 32.0), cap < n);
+            n = n.min(cap);
             let hs = h / n as f64;
             let mut jolts = vec![(DVec3::ZERO, DVec3::ZERO); live.len()];
             let mut a = vec![DVec3::ZERO; live.len()];
@@ -337,7 +372,7 @@ impl World {
             let holes: Vec<Vec<(DVec3, f64)>> = live.iter().map(|&i| self.holes(i)).collect();
             for step in 0..n {
                 let now = t + hs * (step + 1) as f64;
-                let rots: Vec<Option<DQuat>> = live.iter().zip(&holes).map(|(&i, hl)| (!hl.is_empty()).then(|| self.pose(i, now).rot)).collect();
+                let rots: Vec<Option<DQuat>> = live.iter().zip(&holes).map(|(&i, hl)| (!hl.is_empty()).then(|| self.turn(i, now))).collect();
                 for k in 0..live.len() {
                     u[k] += a[k] * (0.5 * hs);
                     x[k] += u[k] * hs;
@@ -347,7 +382,10 @@ impl World {
                     u[k] += a[k] * (0.5 * hs);
                 }
                 let mut moved = false;
-                for (i, k) in touching(&x, &rl) {
+                let pairs = touching(&x, &rl);
+                // each piece's turning now, what its hull is asked through
+                let turns: Vec<DQuat> = if pairs.is_empty() { Vec::new() } else { live.iter().zip(&pieces).map(|(&i, &p)| if p { self.turn(i, now) } else { DQuat::IDENTITY }).collect() };
+                for (i, k) in pairs {
                     // pieces of one break, and a piece and its parent, part freely while they still overlap from
                     // where they were cut: their cells meet, their spheres overlap
                     let born = |j: usize, o: usize| kin[j].is_some_and(|(from, b)| (from == live[o] || kin[o].is_some_and(|ko| ko == (from, b))) && now < b + super::shatter::KIN_S);
@@ -355,26 +393,52 @@ impl World {
                         continue;
                     }
                     let before = [(x[i], u[i]), (x[k], u[k])];
+                    // how far a body reaches along inertial unit n: a piece of a break its hull (`Body::support`), any
+                    // other its sphere
+                    let ext = |p: usize, n: DVec3| -> f64 { if pieces[p] { self.bodies[live[p]].support(turns[p].inverse() * n) } else { rl[p] } };
                     // a body whose centre is in another's hole meets that hole's floor, not its sphere
                     let floor = |p: usize, o: usize| -> Option<(DVec3, f64)> {
                         let rot = rots[p]?;
                         holes[p].iter().find_map(|&(d, s0)| {
                             let axis = rot * d;
                             let h = axis.dot(x[o] - x[p]) - s0;
-                            (h >= 0.0).then_some((axis, rl[o] - h))
+                            (h >= 0.0).then(|| (axis, ext(o, -axis) - h))
                         })
                     };
-                    moved |= match (floor(i, k), floor(k, i)) {
-                        (Some((n, over)), _) => over > 0.0 && contact_along(&mut x, &mut u, &ml, &rl, &spin, i, k, n, over),
-                        (_, Some((n, over))) => over > 0.0 && contact_along(&mut x, &mut u, &ml, &rl, &spin, i, k, -n, over),
-                        _ => contact(&mut x, &mut u, &ml, &rl, &spin, i, k),
+                    let (fi, fk) = (floor(i, k), floor(k, i));
+                    let (n, over) = match (fi, fk) {
+                        (Some(f), _) => f,
+                        (_, Some((n, over))) => (-n, over),
+                        _ => {
+                            // separating axes: the line between their centres and each one's faces (k's turned to
+                            // push k off i), the touch along the one they overlap least on; spheres the line alone.
+                            // shortcut: the axes across an edge of each are left out, so two edges crossing push along
+                            // a face, a little deep; add them if pieces are seen jumping off each other's edges
+                            let d = x[k] - x[i];
+                            let line = d.normalize_or(DVec3::X);
+                            let mut best = (line, ext(i, line) + ext(k, -line) - d.length());
+                            let faces = self.bodies[live[i]].axes().iter().map(|&(a, r)| (turns[i] * a, r, i)).chain(self.bodies[live[k]].axes().iter().map(|&(a, r)| (-(turns[k] * a), r, k)));
+                            for (n, r, of) in faces {
+                                if best.1 <= 0.0 {
+                                    break;
+                                }
+                                let over = if of == i { r + ext(k, -n) } else { ext(i, n) + r } - n.dot(d);
+                                if over < best.1 {
+                                    best = (n, over);
+                                }
+                            }
+                            best
+                        }
                     };
+                    moved |= over > 0.0 && contact_along(&mut x, &mut u, &ml, (ext(i, n), ext(k, -n)), &spin, i, k, n, over, hs);
                     for (j, (bx, bu)) in [i, k].into_iter().zip(before) {
                         jolts[j].0 += x[j] - bx;
                         jolts[j].1 += u[j] - bu;
                     }
                 }
-                if moved {
+                // (the pull stays where the bodies were before the contacts' pushes of a few cm: asking it again
+                // doubled the pull's work in a settling heap's substeps; the reference asks it again, `REPULL`)
+                if moved && repull() {
                     near(&x, &ml, &rl, g, &mut a);
                 }
             }
@@ -439,6 +503,44 @@ impl World {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// `modes` asks every pair, not its sweep's: the reference its tests hold it to.
+    pub(super) static ALL_PAIRS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The pull is asked again after a substep's contacts moved bodies: the reference its tests hold `chunk` to.
+    pub(super) static REPULL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// No substep budget (`WORK`): the reference its tests hold the budget to.
+    pub(super) static NO_BUDGET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The substep work done (`WORK`'s units) and the chunks whose substeps the budget cut, since the test zeroed it.
+    pub(super) static SPENT: std::cell::Cell<(f64, usize)> = const { std::cell::Cell::new((0.0, 0)) };
+}
+fn no_budget() -> bool {
+    #[cfg(test)]
+    if NO_BUDGET.with(|a| a.get()) {
+        return true;
+    }
+    false
+}
+#[allow(unused_variables)]
+fn spent(work: f64, cut: bool) {
+    #[cfg(test)]
+    SPENT.with(|s| s.set((s.get().0 + work, s.get().1 + cut as usize)));
+}
+fn all_pairs() -> bool {
+    #[cfg(test)]
+    if ALL_PAIRS.with(|a| a.get()) {
+        return true;
+    }
+    false
+}
+fn repull() -> bool {
+    #[cfg(test)]
+    if REPULL.with(|a| a.get()) {
+        return true;
+    }
+    false
+}
+
 /// The pull towards `d` at unit G and mass, 1/m2 along it.
 fn pull(d: DVec3) -> DVec3 {
     d / (d.length_squared() * d.length())
@@ -492,32 +594,29 @@ pub(super) fn touching(x: &[DVec3], r: &[f64]) -> Vec<(usize, usize)> {
 }
 
 /// The contact of live bodies i and k (ADR 0358, how pieces settle), inertial positions `x`, velocities `u`: pushed
-/// apart along the line between their centres to just touching, each by the other's share of their mass; what they
-/// close at along that line goes (restitution 0), and what their grounds slide at along each other (their turning
-/// `spin` with it) is slowed by Coulomb friction, `FRICTION` times what closing went, shared the same way. Whether
-/// they touched. Friction does not turn them: a body's spin is about its own +z alone, which a push off that axis could
+/// apart along unit `n` (from i to k: the face or line they overlap least along, or a hole's floor) by `over` m, the
+/// depth they overlap by, each by the other's share of their mass; what they close at along that line goes
+/// (restitution 0), and what their grounds slide at along each other (their turning `spin` with it, at `lever`, how far
+/// each reaches along n to the touch; `hs` the substep) is slowed by Coulomb friction,
+/// `FRICTION` times what closing went, shared the same way. Whether they touched. Friction does not turn them: a body's spin is about its own +z alone, which a push off that axis could
 /// not keep. shortcut: resting pieces are not welded into one compound (a body that sleeps); weld them when settled
 /// heaps cost too much to step.
-fn contact(x: &mut [DVec3], u: &mut [DVec3], m: &[f64], r: &[f64], spin: &[DVec3], i: usize, k: usize) -> bool {
-    let (dp, reach) = (x[k] - x[i], r[i] + r[k]);
-    if dp.length_squared() >= reach * reach {
-        return false;
-    }
-    contact_along(x, u, m, r, spin, i, k, dp.normalize_or(DVec3::X), reach - dp.length())
-}
-
-/// `contact` along unit `n` (from i to k) by `over` m deep: a sphere's, or a hole's floor (ADR 0340 4b).
 #[allow(clippy::too_many_arguments)]
-fn contact_along(x: &mut [DVec3], u: &mut [DVec3], m: &[f64], r: &[f64], spin: &[DVec3], i: usize, k: usize, n: DVec3, over: f64) -> bool {
+fn contact_along(x: &mut [DVec3], u: &mut [DVec3], m: &[f64], lever: (f64, f64), spin: &[DVec3], i: usize, k: usize, n: DVec3, over: f64, hs: f64) -> bool {
     let (wi, wk) = (m[k] / (m[i] + m[k]), m[i] / (m[i] + m[k]));
     x[i] -= n * (over * wi);
     x[k] += n * (over * wk);
-    let rel = (u[k] + spin[k].cross(-n * r[k])) - (u[i] + spin[i].cross(n * r[i]));
+    let rel = (u[k] + spin[k].cross(-n * lever.1)) - (u[i] + spin[i].cross(n * lever.0));
     let close = rel.dot(n).min(0.0);
     let slide = rel - n * rel.dot(n);
-    let dv = n * close + slide.normalize_or_zero() * slide.length().min(FRICTION * -close);
+    let grip = slide.normalize_or_zero() * slide.length().min(FRICTION * -close);
+    let dv = n * close + grip;
     u[i] += dv * wi;
     u[k] -= dv * wk;
+    // the substep's drift moved them by half the slide friction takes back (the half kick before it): taken back
+    // too, so a piece held by friction stays where it is, not creeping downhill at the pull times hs / 2
+    x[i] += grip * (wi * 0.5 * hs);
+    x[k] -= grip * (wk * 0.5 * hs);
     true
 }
 
