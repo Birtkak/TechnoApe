@@ -19,6 +19,9 @@ pub(super) struct Power {
     machines: BTreeSet<PileKey>,
     stored: BTreeMap<PileKey, f64>,
     sun: HashMap<PileKey, f64>,
+    /// Each panel's shade at its last look while the sun was over its horizon: whether it saw the sun (a warped step
+    /// takes it for the whole step rather than march every panel's ray at every sub-step).
+    clear: HashMap<PileKey, bool>,
     /// The networks of the machines on loaded bodies; None after an edit that adds or takes one, a load, or a body
     /// coming in (`loaded`, how many were in at the last build).
     nets: Option<Vec<Vec<Block>>>,
@@ -31,7 +34,7 @@ pub(super) struct Power {
 
 impl Default for Power {
     fn default() -> Power {
-        Power { machines: BTreeSet::new(), stored: BTreeMap::new(), sun: HashMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default() }
+        Power { machines: BTreeSet::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default() }
     }
 }
 
@@ -45,6 +48,7 @@ impl Power {
             self.ledger.spilled += j;
         }
         self.sun.remove(&k);
+        self.clear.remove(&k);
     }
 }
 
@@ -109,8 +113,7 @@ impl Server {
         let hz = TICK_HZ as u64;
         for (n, &b) in nets.iter().flatten().enumerate() {
             if n as u64 % hz == self.tick % hz && MACHINES.of(self.world.block(b)).is_some_and(|m| matches!(m.kind, Kind::Panel { .. })) {
-                let w = self.panel_watts(b);
-                self.elec.sun.insert(key(b), w);
+                self.look(b);
             }
         }
         if self.tick % hz != 0 {
@@ -122,11 +125,15 @@ impl Server {
         let t0 = self.elec.t;
         let dt = self.world.time - t0;
         self.elec.t = self.world.time;
-        // a step longer than SUB (a time warp's, a /time jump) is credited whole, in sub-steps that each look at the
-        // panels' sun at their middle (bug hunt S12: one look over hours filled the stores or not by aliasing); at most
-        // MAX_SUB looks a panel a step. A step of a second uses each panel's look of the last second.
+        // a step longer than SUB (a time warp's, a /time jump) is credited whole, in sub-steps that each take the sun
+        // at their middle (bug hunt S12: one look over hours filled the stores or not by aliasing), at most MAX_SUB.
+        // The sun's direction and flux are worked out once a sub-step for each body; a panel then costs a dot product a
+        // sub-step, its shade its last look's while the sun was up (the review: marching every panel's ray every
+        // sub-step stalled the tick). shortcut: a shade that changes with the sun's path through the day (a wall to the
+        // east) is the last look's all step. A step of a second uses each panel's look of the last second.
         let n = if dt <= SUB { 1 } else { (dt / SUB).ceil().min(MAX_SUB) as usize };
         let h = dt / n as f64;
+        let mut suns: HashMap<u16, Vec<(glam::DVec3, f64)>> = HashMap::new();
         if first || !(dt > 0.0) {
             self.elec.nets = Some(nets);
             return;
@@ -145,11 +152,7 @@ impl Server {
                         panels.push(b);
                         made += match self.elec.sun.get(&key(b)) {
                             Some(&w) => w,
-                            None => {
-                                let w = self.panel_watts(b);
-                                self.elec.sun.insert(key(b), w);
-                                w
-                            }
+                            None => self.look(b),
                         }
                     }
                     Kind::Store { capacity, rate } => stores.push((key(b), Store { energy: self.elec.stored.get(&key(b)).copied().unwrap_or(0.0), capacity, rate })),
@@ -160,10 +163,27 @@ impl Server {
                     Kind::Wire => {}
                 }
             }
+            let mut made_k = vec![made; n];
+            if n > 1 {
+                made_k.fill(0.0);
+                for &b in &panels {
+                    let sun = suns.entry(b.body).or_insert_with(|| (0..n).map(|k| power::sun_at(&self.world, b.body as usize, t0 + (k as f64 + 0.5) * h)).collect());
+                    let up = power::up_of(&self.world, b);
+                    let clear = match self.elec.clear.get(&key(b)) {
+                        Some(&c) => c,
+                        // (never looked at with the sun up: one march, toward the step's highest sun)
+                        None => sun.iter().max_by(|x, y| x.0.dot(up).total_cmp(&y.0.dot(up))).is_none_or(|x| x.0.dot(up) <= 0.0 || power::sees(&self.world, b, x.0)),
+                    };
+                    let Some(row) = MACHINES.of(self.world.block(b)) else { continue };
+                    for (m, (dir, flux)) in made_k.iter_mut().zip(sun.iter()) {
+                        let cos = dir.dot(up);
+                        *m += row.watts(*flux, cos, clear && cos > 0.0);
+                    }
+                }
+            }
             let mut s: Vec<Store> = stores.iter().map(|x| x.1).collect();
             let mut share = 1.0;
-            for k in 0..n {
-                let made = if n == 1 { made } else { panels.iter().map(|&b| self.panel_watts_at(b, t0 + (k as f64 + 0.5) * h)).sum() };
+            for &made in &made_k {
                 let (sh, l) = power::step(made, want, &mut s, h);
                 share = sh;
                 let led = &mut self.elec.ledger;
@@ -187,16 +207,17 @@ impl Server {
         self.elec.nets = if stale { None } else { Some(nets) };
     }
 
-    /// Panel b's power now, W (`power::sunlight`).
-    fn panel_watts(&self, b: Block) -> f64 {
-        self.panel_watts_at(b, self.world.time)
-    }
-
-    /// Panel b's power at world time t, W (`power::sunlight_at`).
-    fn panel_watts_at(&self, b: Block, t: f64) -> f64 {
+    /// Panel b looks at the sun now (`power::sunlight`): its power kept, W, and returned; its shade kept while the
+    /// sun is over its horizon.
+    fn look(&mut self, b: Block) -> f64 {
         let Some(row) = MACHINES.of(self.world.block(b)) else { return 0.0 };
-        let (flux, cos, seen) = power::sunlight_at(&self.world, b, t);
-        row.watts(flux, cos, seen)
+        let (flux, cos, seen) = power::sunlight(&self.world, b);
+        if cos > 0.0 {
+            self.elec.clear.insert(key(b), seen);
+        }
+        let w = row.watts(flux, cos, seen);
+        self.elec.sun.insert(key(b), w);
+        w
     }
 
     /// The charge API (a suit's battery later): up to `joules` taken now from the stores of the network the machine

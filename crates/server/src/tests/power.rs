@@ -130,3 +130,35 @@ fn a_warped_step_credits_the_sun_through_all_of_it() {
         .sum();
     assert!(want > 0.0 && (made / want - 1.0).abs() < 0.05, "{made:.0} J credited, the sun gave {want:.0} J");
 }
+
+/// Review of S12: a warped step stays cheap. 200 trackers at a warp of 1800 (a step of 1800 s, 30 sub-steps) are
+/// stepped in under 5 ms: the sun's direction is worked out once a sub-step for the body, each panel's shade is its
+/// last look's, and no panel marches its ray in the step.
+#[test]
+fn a_warped_step_of_200_panels_is_cheap() {
+    let (mut s, _l) = server_with(0);
+    s.world.time += 4.0 * engine::sky::DAY;
+    let (panel, ..) = panel_wheel_lamp(&mut s);
+    let tracker = BLOCKS.id("solar tracker");
+    let edits: Vec<(Block, u16)> = (0..20).flat_map(|i| (0..10).map(move |j| (i, j))).map(|(i, j)| (Block { pos: panel.pos + glam::IVec3::new(i, j + 1, 0), ..panel }, tracker)).collect();
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_power(&edits);
+    wait(&mut s, 2.0);
+    // a step of a second, then one of 1800 s, at the same tick of the second (the same twentieth of the panels look
+    // at the sun in both, a march each): the warp adds under 5 ms
+    let hz = TICK_HZ as u64;
+    let step = |s: &mut Server, dt: f64| {
+        s.tick = (s.tick / hz + 1) * hz;
+        s.elec.t = s.world.time - dt;
+        let t = std::time::Instant::now();
+        s.power(&mut Vec::new());
+        t.elapsed().as_secs_f64()
+    };
+    let plain = step(&mut s, 1.0);
+    let made0 = s.power_ledger().made;
+    let warped = step(&mut s, 1800.0);
+    assert!(s.power_ledger().made > made0, "the step credited the sun");
+    assert!(warped - plain < 0.005, "the warped step took {:.1} ms, a plain one {:.1} ms", warped * 1e3, plain * 1e3);
+}

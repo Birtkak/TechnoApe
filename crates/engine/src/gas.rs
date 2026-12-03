@@ -374,7 +374,7 @@ impl Gas {
     /// `edited` for a tick's edits at once: one scan of the cells however many there are (a crater's thousands), and
     /// a column's gaps asked only where a cell is or faces the place.
     pub fn edited_all(&mut self, g: &dyn Ground, places: &[(Col, i32)]) {
-        if self.cells.is_empty() {
+        if self.cells.is_empty() || places.is_empty() {
             return;
         }
         // each place's shut, None until asked

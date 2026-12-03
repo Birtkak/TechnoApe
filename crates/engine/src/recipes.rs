@@ -76,6 +76,9 @@ struct FurnaceRow {
     crucible: Option<(String, f32)>,
     #[serde(default)]
     electric: bool,
+    /// Its fire's heat release, W (what it breathes); none for an electric one.
+    #[serde(default)]
+    hrr: f64,
 }
 
 #[derive(Deserialize)]
@@ -143,6 +146,8 @@ pub struct FurnaceDef {
     /// Electric in reality (the electrolyser, ADR 0366 amended): its fuel stands for the electrical energy booked, so
     /// it needs no oxygen; every other furnace's fire does (ADR 0311).
     pub electric: bool,
+    /// Its fire's heat release while it burns, W: the oxygen it breathes out of the air (`fire::J_PER_KG_O2`).
+    pub hrr: f64,
 }
 
 /// The hottest a fire, a work or a furnace may name (C).
@@ -565,11 +570,14 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if !(r.rise > 0.0 && r.fall > 0.0) {
             return Err(format!("{who}: rise and fall over 0"));
         }
+        if !r.electric && !(r.hrr > 0.0 && r.hrr <= 10e6) {
+            return Err(format!("{who}: a fire's hrr, W, over 0 and at most 10 MW"));
+        }
         let crucible = match &r.crucible {
             Some((n, t)) => Some((item(&who, n)?, heat(&format!("{who} crucible"), *t)?)),
             None => None,
         };
-        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, electric: r.electric });
+        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, electric: r.electric, hrr: r.hrr });
     }
     Ok((works, fuels, furnaces))
 }
@@ -843,7 +851,7 @@ seconds=8
         let alloy = |name: &str, inp: &str, with: &str| melt(name, inp, "['bronze ingot', 4]", &format!("with={with}\n"));
         let two = alloy("a", "['copper ingot', 3]", "['tin ingot', 1]");
         assert_eq!(Recipes::parse(&format!("{two}{}", melt("t", "['tin ingot', 1]", "['flint', 1]", "")), &ITEMS).map(|r| r.works[0].with), Ok(Some((id("tin ingot"), 1))));
-        let furnace = |block: &str, top: &str| format!("[[furnace]]\nblock='{block}'\ntop={top}\nrise=100\nfall=25\n");
+        let furnace = |block: &str, top: &str| format!("[[furnace]]\nblock='{block}'\ntop={top}\nrise=100\nfall=25\nhrr=20000\n");
         let fuel = |item: &str, s: &str, h: &str| format!("[[fuel]]\nitem='{item}'\nseconds={s}\nheat={h}\n");
         assert!(Recipes::parse(&format!("{}{}", furnace("campfire", "1100"), fuel("stick", "8", "700")), &ITEMS).is_ok());
         for (text, who, says) in [

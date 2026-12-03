@@ -196,6 +196,7 @@ fn a_campfire_needs_oxygen_to_light_and_to_burn() {
     light(&mut s, l, 0, at, true);
     assert!(!furnace_of(&s, at).burning(), "no fire in Luna's vacuum: {:?}", furnace_of(&s, at));
     assert_eq!(items::count(&s.clients[0].slots, ITEMS.named("tinder").unwrap()), 1, "the tinder kept");
+    assert!(drain(l).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("oxygen"))), "the player is told why");
 
     // Terra: a campfire in a sealed pocket of stone lights, then chokes
     let (mut s, links, at, _) = at_crucible(1);
@@ -210,13 +211,53 @@ fn a_campfire_needs_oxygen_to_light_and_to_burn() {
         }
     }
     s.world.set_block(at, BLOCKS.id("campfire"));
-    feed(&mut s, l, 0, at, "oak log", 3, FUEL as u16);
+    feed(&mut s, l, 0, at, "oak log", 9, FUEL as u16);
     light(&mut s, l, 0, at, true);
     assert!(furnace_of(&s, at).burning(), "lit while the pocket holds air");
-    wait(&mut s, 20.0);
+    wait(&mut s, 300.0);
     let f = furnace_of(&s, at);
     assert!(!f.burning() && f.slots[FUEL].is_some(), "choked, its fuel left: {f:?}");
     assert!(s.gas.closes(), "the gas's ledger");
+}
+
+/// Review of S11: a campfire breathes at its own heat release (about 20 kW, data/recipes.toml), not a spreading
+/// fire's 500 kW: in a sealed hut of 4 x 4 x 3 m of air it burns on for five minutes (its air lasts tens of them).
+#[test]
+fn a_campfire_in_a_sealed_hut_burns_for_minutes() {
+    use engine::furnace::FUEL;
+    let (mut s, links, at, _) = at_crucible(1);
+    let l = &links[0];
+    for di in -1..=4 {
+        for dj in -2..=3 {
+            for dz in -1..=3 {
+                let inside = (0..=3).contains(&di) && (-1..=2).contains(&dj) && (0..=2).contains(&dz);
+                s.world.set_block(Block { pos: at.pos + IVec3::new(di, dj, dz), ..at }, if inside { AIR } else { BLOCKS.id("stone") });
+            }
+            s.world.regap(Block { pos: at.pos + IVec3::new(di, dj, 0), ..at });
+        }
+    }
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    feed(&mut s, l, 0, at, "oak log", 9, FUEL as u16);
+    light(&mut s, l, 0, at, true);
+    wait(&mut s, 300.0);
+    assert!(furnace_of(&s, at).burning(), "five minutes on in the hut: {:?}", furnace_of(&s, at));
+    assert!(s.gas.closes(), "the gas's ledger");
+}
+
+/// Review of S11: a bloomery packed in among other furnaces (no open cell beside it) burns on: it draws the air at
+/// rest of its place (its chimney and draught), not none.
+#[test]
+fn a_bloomery_among_furnaces_stays_lit() {
+    let (mut s, _links, at, _) = at_crucible(1);
+    s.world.set_block(at, BLOCKS.id("bloomery"));
+    for d in [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y] {
+        s.world.set_block(Block { pos: at.pos + d, ..at }, BLOCKS.id("bloomery"));
+    }
+    s.world.set_block(Block { pos: at.pos + IVec3::Z, ..at }, BLOCKS.id("crucible"));
+    s.world.set_block(Block { pos: at.pos - IVec3::Z, ..at }, BLOCKS.id("stone"));
+    s.furnaces.insert(key(at), engine::furnace::Furnace { burn: 60.0, flame: 1200.0, heat: 900.0, ..Default::default() });
+    wait(&mut s, 2.0);
+    assert!(furnace_of(&s, at).burning(), "lit among the furnaces: {:?}", furnace_of(&s, at));
 }
 
 /// A log alight in a ball of leaves (the heart of a tree's crown) burns on: leaves and plants let the air through, so

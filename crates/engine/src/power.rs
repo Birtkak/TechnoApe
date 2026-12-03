@@ -134,12 +134,28 @@ pub fn sunlight(w: &World, b: Block) -> (f64, f64, bool) {
 
 /// `sunlight` at world time t (a time warp's step looks at the sun through it: the server's `power`).
 pub fn sunlight_at(w: &World, b: Block, t: f64) -> (f64, f64, bool) {
-    let bi = b.body as usize;
+    let (s, flux) = sun_at(w, b.body as usize, t);
+    let up = up_of(w, b);
+    (flux, s.dot(up), sees(w, b, s))
+}
+
+/// The sun from body bi at world time t, in the body's frame: its direction and its flux, W/m2. One for every panel
+/// on the body (a time warp's sub-steps work it out once each).
+pub fn sun_at(w: &World, bi: usize, t: f64) -> (DVec3, f64) {
     let (pose, sun) = (w.pose(bi, t), w.sky.sun(t));
     let to = pose.rot.inverse() * (sun - pose.centre);
     let flux = crate::world::S0 * ((w.pose(0, t).centre - sun).length() / to.length()).powi(2);
-    let s = to.normalize();
-    let body = &w.bodies[bi];
+    (to.normalize(), flux)
+}
+
+/// Block b's up, in its body's frame.
+pub fn up_of(w: &World, b: Block) -> DVec3 {
+    (w.block_centre(b) - w.bodies[b.body as usize].centre).normalize()
+}
+
+/// Whether the sun in direction s is seen from block b's top face (`sunlight`'s rule): the ray march, the costly part.
+pub fn sees(w: &World, b: Block, s: DVec3) -> bool {
+    let body = &w.bodies[b.body as usize];
     let p = w.block_centre(b);
     let up = (p - body.centre).normalize();
     let top = p + up * 0.51;
@@ -147,25 +163,25 @@ pub fn sunlight_at(w: &World, b: Block, t: f64) -> (f64, f64, bool) {
     // water over the panel does. shortcut: only the cell over the panel is asked for a fluid (one look-up, not one a
     // cell of the ray); water the slanting ray crosses beside it lets the sun through.
     if w.fluid_at(top).is_some() {
-        return (flux, s.dot(up), false);
+        return false;
     }
     let mut d = 0.25;
     while d < 48.0 {
         let c = w.block_at(top + s * d);
         let m = w.block(c);
         if c != b && (BLOCKS.opaque(m) || BLOCKS.solid(m)) {
-            return (flux, s.dot(up), false);
+            return false;
         }
         d += 0.25;
     }
     while d < 2000.0 {
         let x = top + s * d - body.centre;
         if body.height(x.normalize()) > x.length() {
-            return (flux, s.dot(up), false);
+            return false;
         }
         d *= 1.1;
     }
-    (flux, s.dot(up), true)
+    true
 }
 
 /// A store's charge: J held, of `capacity`, at most `rate` W in or out.

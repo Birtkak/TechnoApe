@@ -37,7 +37,8 @@ impl Server {
             return;
         }
         // no flame where the air holds too little oxygen (ADR 0311: Luna, a room burnt out), but in an electric machine
-        if !def.electric && super::fire::breath(&self.world, &self.gas, at) < engine::fire::MIN_O2 {
+        if !def.electric && super::fire::furnace_breath(&self.world, &self.gas, at) < engine::fire::MIN_O2 {
+            self.clients[i].link.send(ToClient::Chat("It will not catch: too little oxygen here".into()));
             return;
         }
         let f = self.furnaces.entry(key(at)).or_default();
@@ -103,9 +104,10 @@ impl Server {
             // player it breathes its oxygen out of the near gas, as a spreading fire does, so a sealed room runs out.
             // An electric machine needs none (ADR 0366 amended).
             let breathes = !def.electric && self.furnaces[&k].burning();
-            let choked = breathes && super::fire::breath(&self.world, &self.gas, b) < engine::fire::MIN_O2;
+            // shortcut: `furnace_breath` reads 7 places a burning furnace a tick (docs/perf-debt.md)
+            let choked = breathes && super::fire::furnace_breath(&self.world, &self.gas, b) < engine::fire::MIN_O2;
             if breathes && !choked && players.iter().any(|p| (self.world.block_centre(b) - *p).length() < super::gas::KEEP) {
-                super::fire::breathe_out(&self.world, &mut self.gas, b);
+                super::fire::breathe_out(&self.world, &mut self.gas, b, def.hrr);
             }
             let f = self.furnaces.get_mut(&k).unwrap();
             let was = f.burning();
