@@ -571,6 +571,49 @@ mod eclipse_tests {
         assert!(seen > 0, "Luna covered the sun from Terra at some step");
     }
 
+    /// A ray that leaves Terra and hits a piece is lit by the piece's row (shader_light.wgsl `seen`): a piece in
+    /// another's shadow is in that piece's row and not in Terra's, so the start body's row would light it in full sun.
+    #[test]
+    fn a_ray_hitting_another_body_is_lit_by_that_bodys_row() {
+        let mut g: Globals = bytemuck::Zeroable::zeroed();
+        g.moon_col[3] = 1.0;
+        g.sun_pos = [1.0e8, 0.0, 0.0, 7.0e5];
+        g.bodies[0].ctr = [0.0, 0.0, 0.0, 3600.0];
+        g.bodies[1].ctr = [0.0, 3.0e5, 0.0, 1000.0];
+        // piece A beside Terra off the sun line, piece B between A and the sun
+        g.bodies[2].ctr = [0.0, 2.0e4, 0.0, 200.0];
+        g.bodies[3].ctr = [5000.0, 2.0e4, 0.0, 300.0];
+        let rows = eclipse_masks_by_receiver(&g);
+        let (v, c) = (DVec3::new(0.0, 2.0e4, 200.0), DVec3::new(5000.0, 2.0e4, 0.0));
+        assert!(left_by(c, 300.0, v + DVec3::new(0.0, 0.0, -200.0) + DVec3::new(200.0, 0.0, 0.0), DVec3::new(1.0e8, 0.0, 0.0), 7.0e5) < 1.0, "B shades A's sunward side");
+        assert_eq!((rows[2][0][0] >> 3 & 1, rows[0][0][0] >> 3 & 1), (1, 0), "B in A's row, not in Terra's");
+        let s = include_str!("shader_light.wgsl").replace("\r\n", "\n");
+        let f = &s[s.find("fn seen(").unwrap()..];
+        assert!(f[..f.find("\n}").unwrap()].contains("let l = light(p + d * h.t, brot(b, hn), (c.info >> 8u) & 255u);"), "seen() lights a hit by its chunk's body");
+    }
+
+    /// A point farther over its body than `ECL_REACH` (a player 20 km over Terra) can be shaded by a body Terra's
+    /// row leaves out; `light()` tests every body there, at the same reach as the rows'.
+    #[test]
+    fn a_point_far_over_its_body_tests_every_body() {
+        let mut g: Globals = bytemuck::Zeroable::zeroed();
+        g.moon_col[3] = 1.0;
+        g.sun_pos = [1.0e8, 0.0, 0.0, 7.0e5];
+        g.bodies[0].ctr = [0.0, 0.0, 0.0, 3600.0];
+        g.bodies[1].ctr = [0.0, 3.0e5, 0.0, 1000.0];
+        // a piece between the sun and a point 20 km over Terra's pole, off Terra's own line to the sun
+        g.bodies[2].ctr = [8000.0, 0.0, 23_600.0, 300.0];
+        let rows = eclipse_masks_by_receiver(&g);
+        let p = DVec3::new(0.0, 0.0, 23_600.0);
+        assert!(left_by(DVec3::new(8000.0, 0.0, 23_600.0), 300.0, p, DVec3::new(1.0e8, 0.0, 0.0), 7.0e5) < 1.0, "the piece covers the sun there");
+        assert_eq!(rows[0][0][0] >> 2 & 1, 0, "Terra's row leaves it out");
+        let s = include_str!("shader_light.wgsl").replace("\r\n", "\n");
+        assert!(s.contains(&format!("const ECL_REACH: f32 = {:.1};", ECL_REACH)), "the shader's reach is the rows'");
+        assert!(s.contains("let far_off = length(p - g.bodies[body].ctr.xyz) > g.bodies[body].ctr.w + ECL_REACH;")
+            && s.contains("var em = select(ecl_rx[body][w / 4u][w % 4u], ~select(0u, 1u << (body % 32u), body / 32u == w), far_off);")
+            && s.contains("var mm = select(ecl_rx[body][2u + w / 4u][w % 4u], ~select(0u, 1u << (mi % 32u), mi / 32u == w), far_off);"), "every body past the reach");
+    }
+
     /// A broken body: 150 pieces round Terra on rings and shells, the same light from every receiver's row as from
     /// every body tested.
     #[test]
@@ -707,7 +750,7 @@ fn a_body_past_fifteen_survives_every_packer_and_shader() {
     // the eclipse masks (ADR 0359): eight words a light, the receiving body's own row (`eclipse_masks_by_receiver`,
     // which never holds the body itself)
     let light = include_str!("shader_light.wgsl");
-    assert!(light.contains("var em = ecl_rx[body][w / 4u][w % 4u];") && light.contains("var mm = ecl_rx[body][2u + w / 4u][w % 4u];"));
+    assert!(light.contains("var em = select(ecl_rx[body][w / 4u][w % 4u],") && light.contains("var mm = select(ecl_rx[body][2u + w / 4u][w % 4u],"));
     assert!(include_str!("shader_sky_fx.wgsl").contains("var em = g.eclipse[w / 4u][w % 4u];"));
     // a particle's (and a model's, a contact shadow's) body: its whole slot in a word of its own (ADR 0359), its
     // look in its info
@@ -885,6 +928,9 @@ pub(crate) fn eclipse_union(rows: &[[[u32; 8]; 2]]) -> [[u32; 8]; 2] {
 /// `eclipse_masks` per receiving slot (`ecl_buf`, shader_light.wgsl `light()`): row j holds the bodies that can cover
 /// a light from some point of body j's surface, so a pixel loops only the bodies between its own body and the light
 /// (the union, `eclipse_masks`, loops every body that shades any: a broken body's pieces on every pixel).
+/// How far over a body's radius its eclipse row holds: the terrain's reach `AMP` and a margin (shader_light.wgsl
+/// `ECL_REACH`, which tests every body for a point farther out).
+pub(crate) const ECL_REACH: f64 = engine::world::AMP + 100.0;
 pub(crate) fn eclipse_masks_by_receiver(g: &Globals) -> Vec<[[u32; 8]; 2]> {
     let v = |a: [f32; 4]| (DVec3::new(a[0] as f64, a[1] as f64, a[2] as f64), a[3] as f64);
     let bodies: Vec<(DVec3, f64)> = g.bodies.iter().map(|b| v(b.ctr)).collect();
@@ -900,7 +946,7 @@ pub(crate) fn eclipse_masks_by_receiver(g: &Globals) -> Vec<[[u32; 8]; 2]> {
             if rj <= 0.0 {
                 continue;
             }
-            let rho = rj + engine::world::AMP + 100.0;
+            let rho = rj + ECL_REACH;
             let dl = l - cj;
             let nl = dl.length();
             let near = nl <= rho + lr;

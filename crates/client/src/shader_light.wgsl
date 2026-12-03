@@ -537,6 +537,9 @@ fn lamp_seen(p: vec3f, n: vec3f, lp: Lamp, body: u32) -> f32 {
 
 // the eclipse masks per receiving slot (gpu.rs `ecl_buf`): the sun's eight words in rows 0-1, the moon's in 2-3
 @group(0) @binding(24) var<storage, read> ecl_rx: array<array<vec4u, 4>>;
+// how far over its body's radius a row holds (gpu.rs `ECL_REACH`: AMP and a margin); a point farther out (a player
+// in orbit, a model on a flying piece) tests every body instead
+const ECL_REACH: f32 = 500.0;
 
 fn light(p: vec3f, n: vec3f, body: u32) -> Light {
     let up = normalize(p - g.bodies[body].ctr.xyz);
@@ -547,8 +550,9 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
     var copper = 0.0;
     // (the bits of this body's own row one by one, gpu.rs `eclipse_masks_by_receiver`: only the bodies that can
     // shade it, never itself)
+    let far_off = length(p - g.bodies[body].ctr.xyz) > g.bodies[body].ctr.w + ECL_REACH;
     for (var w = 0u; w < 8u; w++) {
-        var em = ecl_rx[body][w / 4u][w % 4u];
+        var em = select(ecl_rx[body][w / 4u][w % 4u], ~select(0u, 1u << (body % 32u), body / 32u == w), far_off);
         while (em != 0u) {
             let i = w * 32u + firstTrailingBit(em);
             em &= em - 1u;
@@ -585,7 +589,7 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
         if (ndm > 0.0) {
             var mv = 1.0;
             for (var w = 0u; w < 8u; w++) {
-                var mm = ecl_rx[body][2u + w / 4u][w % 4u];
+                var mm = select(ecl_rx[body][2u + w / 4u][w % 4u], ~select(0u, 1u << (mi % 32u), mi / 32u == w), far_off);
                 while (mm != 0u) {
                     let i = w * 32u + firstTrailingBit(mm);
                     mm &= mm - 1u;
@@ -692,7 +696,8 @@ fn seen(p: vec3f, d: vec3f, body: u32, px: vec2u, bounce: bool, tmax: f32) -> ve
     let m = quad_id(q.y);
     if (((looks[m].info >> 24u) & 1u) == 1u) { return select(seen_colour(m, vec3f(0.0)), vec3f(0.0), bounce) * tint; }
     one_ray = true;
-    let l = light(p + d * h.t, brot(b, hn), body);
+    // (lit as the hit chunk's body, whose eclipse row holds what shades it: not the ray's start body's)
+    let l = light(p + d * h.t, brot(b, hn), (c.info >> 8u) & 255u);
     one_ray = false;
     // the light from around at the hit: a flat share, the second bounce
     let sn = season(b, p + d * h.t);
