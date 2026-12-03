@@ -728,7 +728,8 @@ pub fn rough(slope: f32, biome: u8, h: f32) -> f32 {
 fn spawn(b: &land::Bake, l: &life::Life) -> [f64; 3] {
     let g = &b.g;
     let slope = life::slope(b);
-    let water = life::distance(g, |c| b.ocean[c] || b.lake(c));
+    // (only cells within 160 m of it are scored)
+    let water = life::distance_within(g, |c| b.ocean[c] || b.lake(c), 160.0);
     let lon = |c: usize| {
         let d = g.d(c as u32);
         (d.y.atan2(d.x) - std::f64::consts::FRAC_PI_2).abs()

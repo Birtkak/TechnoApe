@@ -245,7 +245,37 @@ impl Life {
     }
 }
 
-/// Metres per step from cells to the nearest source cell (breadth first over the 8 neighbours).
+/// The sea floor this near the land (and shallower than the shelf) is sand, metres.
+const SHELF_SAND_M: f32 = 400.0;
+
+/// `distance` out to `cap` metres: a cell within it gets `distance`'s bits (its shortest path's every step lies
+/// within it too, the steps adding up from 0), one beyond it infinity. The bake only asks whether a cell lies within
+/// some tens of metres, and the whole planet's search was most of the life stage.
+pub(super) fn distance_within(g: &Grid, source: impl Fn(usize) -> bool, cap: f32) -> Vec<f32> {
+    let n = g.n();
+    let mut d = vec![f32::INFINITY; n];
+    let mut q = VecDeque::new();
+    for c in 0..n {
+        if source(c) {
+            d[c] = 0.0;
+            q.push_back(c as u32);
+        }
+    }
+    while let Some(c) = q.pop_front() {
+        for o in g.around(c) {
+            let nd = d[c as usize] + g.dist(c, o);
+            if nd < d[o as usize] && nd <= cap {
+                d[o as usize] = nd;
+                q.push_back(o);
+            }
+        }
+    }
+    d
+}
+
+/// Metres per step from cells to the nearest source cell (breadth first over the 8 neighbours): `distance_within`'s
+/// reference.
+#[cfg(test)]
 pub(super) fn distance(g: &Grid, source: impl Fn(usize) -> bool) -> Vec<f32> {
     let n = g.n();
     let mut d = vec![f32::INFINITY; n];
@@ -477,8 +507,10 @@ pub fn life_of(b: &Bake, seed: u64, p: &LifeParams, y: Year) -> Life {
     let flow: Vec<f32> = flow.iter().map(|&v| v as f32).collect();
     let sl = slope(b);
     let lake: Vec<bool> = (0..n).map(|c| b.lake(c)).collect();
-    let to_lake = distance(g, |c| lake[c]);
-    let to_sea = distance(g, |c| b.ocean[c]);
+    // (only asked within these: the wet ground, the beach and the salt coast)
+    let to_lake = distance_within(g, |c| lake[c], p.wet_lake_m);
+    let sea_cap = p.wet_coast_m.max(p.beach_m).max(if p.more { p.salt_m } else { 0.0 });
+    let to_sea = distance_within(g, |c| b.ocean[c], sea_cap);
     let by_lake: Vec<bool> = (0..n).map(|c| to_lake[c] <= p.wet_lake_m || (to_sea[c] <= p.wet_coast_m && b.h[c] < 2.0 * p.beach_h)).collect();
     let wet: Vec<bool> = (0..n)
         .into_par_iter()
@@ -511,12 +543,12 @@ pub fn life_of(b: &Bake, seed: u64, p: &LifeParams, y: Year) -> Life {
     lap("water on land", &mut times);
 
     // stage 7: soil
-    let to_land = distance(g, |c| b.land(c));
+    let to_land = distance_within(g, |c| b.land(c), SHELF_SAND_M);
     let soil: Vec<u8> = (0..n)
         .into_par_iter()
         .map(|c| {
             if !b.land(c) {
-                return if -b.h[c] < p.shelf_m && to_land[c] < 400.0 { SAND } else { CLAY };
+                return if -b.h[c] < p.shelf_m && to_land[c] < SHELF_SAND_M { SAND } else { CLAY };
             }
             let arid = rain[c] < 0.5 * pet(c) || rain[c] < 0.1;
             if sl[c] > 0.6 {
@@ -552,7 +584,7 @@ pub fn life_of(b: &Bake, seed: u64, p: &LifeParams, y: Year) -> Life {
     for rv in &b.rivers {
         river[rv.cell as usize] = true;
     }
-    let to_river = if p.more { distance(g, |c| river[c]) } else { Vec::new() };
+    let to_river = if p.more { distance_within(g, |c| river[c], p.salt_m.max(p.oasis_m)) } else { Vec::new() };
     let biome: Vec<u8> = (0..n)
         .into_par_iter()
         .map(|c| {
@@ -696,6 +728,26 @@ fn more_biome(p: &LifeParams, tt: f32, rr: f32, h: f32, sl: f32, soil: u8, wet: 
 #[cfg(test)]
 mod more_tests {
     use super::*;
+
+    /// The capped search gives every cell within its cap the whole search's bits, and infinity past it: on a coast
+    /// of noise over the seams, a few sources, none.
+    #[test]
+    fn the_distance_within_a_cap_is_the_whole_search_to_the_bit() {
+        let g = Grid::new(48, 500.0);
+        let land = noise(5, 3);
+        let sources: [Box<dyn Fn(usize) -> bool>; 3] =
+            [Box::new(|c| at(&land, g.d(c as u32), 3.0) > 0.0), Box::new(|c| c % 997 == 0), Box::new(|_| false)];
+        for s in &sources {
+            let all = distance(&g, s);
+            for cap in [24.0, 64.0, 400.0, 1e9] {
+                let part = distance_within(&g, s, cap);
+                for c in 0..g.n() {
+                    let want = if all[c] <= cap { all[c] } else { f32::INFINITY };
+                    assert_eq!(part[c].to_bits(), want.to_bits(), "cell {c} cap {cap}: {} against {}", part[c], all[c]);
+                }
+            }
+        }
+    }
 
     /// ADR 0329's table: each later biome where its heat and water put it, and the old ones keep their places.
     #[test]
