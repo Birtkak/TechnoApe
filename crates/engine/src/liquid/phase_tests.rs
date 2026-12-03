@@ -737,3 +737,29 @@ fn generation_is_not_asked_again_every_moment() {
     // (the dry half is asked once as the water reaches it; before, every awake column every moment: 25,440)
     assert!(again <= (side * side / 2) as usize, "{again} asks over nine moments' steps for {} awake columns", side * side);
 }
+
+/// A scar's lava pool on the 4 km planet (ADR 0351, docs/perf-debt.md "A scar's strike and its heat"): the flow's
+/// step and the heat's second timed as the server runs them. By hand:
+/// cargo test -p engine --profile play --lib a_scar_pools_cost -- --ignored --nocapture
+#[test]
+#[ignore]
+fn a_scar_pools_cost() {
+    let mut w = crate::world::World::baked(6144, crate::bodies::moon_columns(6144), 1337);
+    let scar = crate::impact::scar(w.bodies[0].spawn, 757.0);
+    w.add_scar(0, scar);
+    for (col, m3) in crate::impact::scar_pool(&w, 0, &scar, 180_000.0) {
+        let at = crate::impact::pour_column(&w, col);
+        w.pour_melt(at, m3);
+    }
+    for s in 0..12 {
+        let t = std::time::Instant::now();
+        for _ in 0..20 {
+            w.step_water();
+        }
+        let flow = t.elapsed().as_secs_f64() * 1000.0 / 20.0;
+        let t = std::time::Instant::now();
+        let made = w.cool_fluids(1.0, |_| false).len();
+        let cool = t.elapsed().as_secs_f64() * 1000.0;
+        println!("{{\"s\":{s},\"water_ms\":{flow:.2},\"cool_ms\":{cool:.1},\"hot\":{},\"stored\":{},\"made\":{made}}}", w.water.heat.len(), w.water.cols.len());
+    }
+}

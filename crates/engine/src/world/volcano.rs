@@ -479,6 +479,40 @@ mod tests {
         (cols, z0)
     }
 
+    /// The rock's heat a column (`Body::heats`) is made from its column's part once and kept until the land is
+    /// reshaped: a scar's pool asked it of every lava node once a second, 360-585 ms (docs/perf-debt.md). What is kept
+    /// gives the very heat made afresh (the reference), round the spawn and the live volcano, before a scar and after.
+    #[test]
+    fn a_columns_rock_heat_is_made_once_and_kept_until_a_scar() {
+        use super::body::PARTS_MADE;
+        let w = world(false);
+        let b = w.bodies[0].clone();
+        let c = live(&w);
+        let (f, i, j) = b.locate(b.spawn);
+        let mut cols: Vec<(u8, i32, i32)> = (0..20).flat_map(|a| (0..20).map(move |e| (f as u8, i as i32 + a, j as i32 + e))).collect();
+        cols.extend((-10..10).flat_map(|a| (-10..10).map(move |e| (c.face, c.at.0 as i32 + a * 3, c.at.1 as i32 + e * 3))));
+        // (at the layers of the ground before the scar)
+        let tops: Vec<f64> = cols.iter().map(|&(f, i, j)| b.first_air(b.col_height(f, i, j)) as f64).collect();
+        let heats = |made: bool| -> Vec<Option<[f32; 3]>> {
+            cols.iter().zip(&tops).map(|(&(f, i, j), &top)| {
+                let zs = [top - 3.0, top, top + 0.4];
+                if made { b.heats_made(f, i, j, zs) } else { b.heats(f, i, j, zs) }
+            }).collect()
+        };
+        let before = heats(true);
+        PARTS_MADE.with(|n| n.set(0));
+        assert_eq!(heats(false), before, "kept and made afresh");
+        let first = PARTS_MADE.with(|n| n.get());
+        assert!(first <= cols.len(), "{first} parts for {} columns", cols.len());
+        assert_eq!(heats(false), before);
+        assert_eq!(PARTS_MADE.with(|n| n.get()), first, "the second time, none made");
+        // a scar at the spawn: its columns' heights are new, and so their heats
+        b.add_scar(crate::world::Scar { dir: b.spawn, radius: 12.0, depth: 6.0, rim: 1.0 });
+        let after = heats(true);
+        assert_ne!(after, before, "the scar moved no heat");
+        assert_eq!(heats(false), after, "kept across the scar");
+    }
+
     /// Lava lights what is round it as a lamp block does (lava basics): a lamp at a stored pool's surface beside the
     /// block next to it, in lava's light, and none for water; a live crater's lake, untouched, gives lamps too.
     #[test]
