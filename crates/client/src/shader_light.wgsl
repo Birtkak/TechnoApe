@@ -541,6 +541,16 @@ fn lamp_seen(p: vec3f, n: vec3f, lp: Lamp, body: u32) -> f32 {
 // in orbit, a model on a flying piece) tests every body instead
 const ECL_REACH: f32 = 500.0;
 
+// the slots in use in mask word w (gas2.y, as the sky's loops): the far-off test loops no empty slot. The own body's
+// sphere is not in the sun's loop: `occ` below is its shadow, for a point anywhere outside it (a player in orbit on
+// the night side); the moon's loop keeps it, its sphere over the moon where the terrain's ray does not reach
+fn used_bits(w: u32) -> u32 {
+    let n = u32(g.gas2.y);
+    if (n >= 32u * (w + 1u)) { return ~0u; }
+    if (n <= 32u * w) { return 0u; }
+    return (1u << (n - 32u * w)) - 1u;
+}
+
 fn light(p: vec3f, n: vec3f, body: u32) -> Light {
     let up = normalize(p - g.bodies[body].ctr.xyz);
     let sd = normalize(g.sun_pos.xyz - p);
@@ -552,7 +562,7 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
     // shade it, never itself)
     let far_off = length(p - g.bodies[body].ctr.xyz) > g.bodies[body].ctr.w + ECL_REACH;
     for (var w = 0u; w < 8u; w++) {
-        var em = select(ecl_rx[body][w / 4u][w % 4u], ~select(0u, 1u << (body % 32u), body / 32u == w), far_off);
+        var em = select(ecl_rx[body][w / 4u][w % 4u], used_bits(w) & ~select(0u, 1u << (body % 32u), body / 32u == w), far_off);
         while (em != 0u) {
             let i = w * 32u + firstTrailingBit(em);
             em &= em - 1u;
@@ -589,7 +599,7 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
         if (ndm > 0.0) {
             var mv = 1.0;
             for (var w = 0u; w < 8u; w++) {
-                var mm = select(ecl_rx[body][2u + w / 4u][w % 4u], ~select(0u, 1u << (mi % 32u), mi / 32u == w), far_off);
+                var mm = select(ecl_rx[body][2u + w / 4u][w % 4u], used_bits(w) & ~select(0u, 1u << (mi % 32u), mi / 32u == w), far_off);
                 while (mm != 0u) {
                     let i = w * 32u + firstTrailingBit(mm);
                     mm &= mm - 1u;

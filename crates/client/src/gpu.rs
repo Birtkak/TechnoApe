@@ -610,8 +610,21 @@ mod eclipse_tests {
         let s = include_str!("shader_light.wgsl").replace("\r\n", "\n");
         assert!(s.contains(&format!("const ECL_REACH: f32 = {:.1};", ECL_REACH)), "the shader's reach is the rows'");
         assert!(s.contains("let far_off = length(p - g.bodies[body].ctr.xyz) > g.bodies[body].ctr.w + ECL_REACH;")
-            && s.contains("var em = select(ecl_rx[body][w / 4u][w % 4u], ~select(0u, 1u << (body % 32u), body / 32u == w), far_off);")
-            && s.contains("var mm = select(ecl_rx[body][2u + w / 4u][w % 4u], ~select(0u, 1u << (mi % 32u), mi / 32u == w), far_off);"), "every body past the reach");
+            && s.contains("var em = select(ecl_rx[body][w / 4u][w % 4u], used_bits(w) & ~select(0u, 1u << (body % 32u), body / 32u == w), far_off);")
+            && s.contains("var mm = select(ecl_rx[body][2u + w / 4u][w % 4u], used_bits(w) & ~select(0u, 1u << (mi % 32u), mi / 32u == w), far_off);"), "every body in use past the reach");
+        // the empty slots: zero centre and radius leave the light whole, no NaN, even at the origin
+        for q in [DVec3::ZERO, p, DVec3::new(1.0, 2.0, 3.0)] {
+            assert_eq!(left_by(DVec3::ZERO, 0.0, q, DVec3::new(1.0e8, 0.0, 0.0), 7.0e5), 1.0, "an empty slot at {q}");
+        }
+        assert!(s.contains("if (bc.w <= 0.0 || dist <= bc.w || dist - bc.w > ll) { return 1.0; }"), "the shader's left_by returns first for an empty slot");
+        let used = s.find("fn used_bits(w: u32) -> u32 {").map(|k| &s[k..k + s[k..].find("\n}").unwrap()]).expect("used_bits");
+        assert!(used.contains("let n = u32(g.gas2.y);") && used.contains("return (1u << (n - 32u * w)) - 1u;"), "{used}");
+        // the own body: Terra hides the sun from a point 20 km over its night side, and `occ` (its own left_by, outside
+        // the masks) is that shadow, far from its limb too; the moon's far-off loop keeps the own body's bit
+        let night = DVec3::new(-23_600.0, 0.0, 0.0);
+        assert_eq!(left_by(DVec3::ZERO, 3600.0, night, DVec3::new(1.0e8, 0.0, 0.0), 7.0e5), 0.0, "Terra eclipses the sun there");
+        assert_eq!(left_by(DVec3::ZERO, 3600.0, DVec3::new(0.0, 23_600.0, 0.0), DVec3::new(1.0e8, 0.0, 0.0), 7.0e5), 1.0, "and not off its limb");
+        assert!(s.contains("let occ = left_by(body, p, g.sun_pos.xyz, g.sun_pos.w) * sunset(up, sd, body);"), "the own body's shadow for any point");
     }
 
     /// A broken body: 150 pieces round Terra on rings and shells, the same light from every receiver's row as from
