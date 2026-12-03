@@ -72,8 +72,8 @@ pub struct Gi {
 }
 
 /// The trace's group 0 from the terrain's resources (`Gi::new`'s `shared`), the TLAS among them
-fn trace0(device: &wgpu::Device, trace: &wgpu::ComputePipeline, shared: [wgpu::BindingResource; 13]) -> wgpu::BindGroup {
-    let [r0, r1, r2, r3, r5, r8, r9, r11, r14, r15, r16, r17, r18] = shared;
+fn trace0(device: &wgpu::Device, trace: &wgpu::ComputePipeline, shared: [wgpu::BindingResource; 14]) -> wgpu::BindGroup {
+    let [r0, r1, r2, r3, r5, r8, r9, r11, r14, r15, r16, r17, r18, r24] = shared;
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: None,
         layout: &trace.get_bind_group_layout(0),
@@ -95,13 +95,15 @@ fn trace0(device: &wgpu::Device, trace: &wgpu::ComputePipeline, shared: [wgpu::B
             wgpu::BindGroupEntry { binding: 17, resource: r17 },
             // the warp's table: the texels' grid (ADR 0131)
             wgpu::BindGroupEntry { binding: 18, resource: r18 },
+            // the eclipse rows: a bounce ray's light (`light()`) loops its body's row
+            wgpu::BindGroupEntry { binding: 24, resource: r24 },
         ],
     })
 }
 
 impl Gi {
     /// The trace's terrain resources again, with a new TLAS (rt.rs `grew`).
-    pub fn rebind(&mut self, device: &wgpu::Device, shared: [wgpu::BindingResource; 13]) {
+    pub fn rebind(&mut self, device: &wgpu::Device, shared: [wgpu::BindingResource; 14]) {
         self.trace0 = trace0(device, &self.trace, shared);
     }
 
@@ -110,7 +112,7 @@ impl Gi {
     pub fn new(
         device: &wgpu::Device,
         shader: &wgpu::ShaderModule,
-        shared: [wgpu::BindingResource; 13],
+        shared: [wgpu::BindingResource; 14],
         sky: (&wgpu::TextureView, &wgpu::Sampler),
         screen: wgpu::TextureFormat,
         w: u32,

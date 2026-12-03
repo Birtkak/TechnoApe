@@ -1754,7 +1754,9 @@ impl App {
                 b.rot[1][3] = if lane == rt::NO_LANE { -1.0 } else { lane as f32 };
             }
         }
-        g.eclipse = crate::gpu::eclipse_words(eclipse_masks(&g));
+        let rows = crate::gpu::eclipse_masks_by_receiver(&g);
+        g.eclipse = crate::gpu::eclipse_words(crate::gpu::eclipse_union(&rows));
+        gpu.queue.write_buffer(&gpu.ecl_buf, 0, bytemuck::cast_slice(&rows));
         // the small pieces outside the view are not drawn: a sphere test each (its centre and reach, camera frame)
         let planes = frustum_planes(vp);
         self.pieces.draws.retain(|&(_, s)| {

@@ -495,6 +495,98 @@ mod eclipse_tests {
         }
         assert!(overlaps_seen[0] > 0 && overlaps_seen[1] > 0, "the test saw no eclipse: {overlaps_seen:?}");
     }
+
+    // shader_light.wgsl `left_by` without its early out: what body (c, r) leaves of a light disc (l, lr) seen from p
+    fn left_by(c: DVec3, r: f64, p: DVec3, l: DVec3, lr: f64) -> f64 {
+        let (v, ld) = (c - p, l - p);
+        let (dist, ll) = (v.length(), ld.length());
+        if r <= 0.0 || dist <= r || dist - r > ll {
+            return 1.0;
+        }
+        let (rs, rb) = ((lr / ll).min(1.0).asin(), (r / dist).asin());
+        let d = ld.cross(v).length().atan2(ld.dot(v));
+        let lens = |a: f64, b: f64| a * a * ((d * d + a * a - b * b) / (2.0 * d * a)).clamp(-1.0, 1.0).acos();
+        let k = ((-d + rs + rb) * (d + rs - rb) * (d - rs + rb) * (d + rs + rb)).max(0.0).sqrt() * 0.5;
+        1.0 - ((lens(rs, rb) + lens(rb, rs) - k) / (std::f64::consts::PI * rs * rs)).clamp(0.0, 1.0)
+    }
+
+    // the light left at points over every receiver's surface (up to AMP above it): every other body tested (the
+    // reference) against only the bodies in that receiver's row; returns the eclipses seen
+    fn rows_match_the_full_test(g: &Globals) -> usize {
+        let v = |a: [f32; 4]| (DVec3::new(a[0] as f64, a[1] as f64, a[2] as f64), a[3] as f64);
+        let rows = eclipse_masks_by_receiver(g);
+        let mi = g.moon_col[3] as usize;
+        let lights = [v(g.sun_pos), v(g.bodies[mi].ctr)];
+        let mut seen = 0;
+        for (j, b) in g.bodies.iter().enumerate().filter(|(_, b)| b.ctr[3] > 0.0) {
+            let (cj, rj) = v(b.ctr);
+            for s in 0..300 {
+                let (u, w) = (s as f64 * 0.618_034 % 1.0, s as f64 / 300.0);
+                let (th, z) = (u * std::f64::consts::TAU, 2.0 * w - 1.0);
+                let p = cj + DVec3::new((1.0 - z * z).sqrt() * th.cos(), (1.0 - z * z).sqrt() * th.sin(), z) * (rj + engine::world::AMP * w);
+                for (li, &(l, lr)) in lights.iter().enumerate() {
+                    let (mut full, mut row) = (1.0, 1.0);
+                    for (i, o) in g.bodies.iter().enumerate() {
+                        if i == j || (li == 1 && i == mi) {
+                            continue;
+                        }
+                        let (c, r) = v(o.ctr);
+                        let left = left_by(c, r, p, l, lr);
+                        full *= left;
+                        if rows[j][li][i / 32] >> (i % 32) & 1 == 1 {
+                            row *= left;
+                        }
+                    }
+                    assert_eq!(full, row, "receiver {j}, light {li}, point {s}");
+                    seen += (full < 1.0) as usize;
+                }
+            }
+        }
+        seen
+    }
+
+    /// A mask per receiving body (the 0368 row's idea): Luna passing between Terra and the sun covers the same share
+    /// of the sun with Terra's row as with every body tested, and Terra's row leaves out a body that shades only
+    /// another one far off.
+    #[test]
+    fn a_receivers_row_gives_the_same_eclipse_as_every_body() {
+        let mut g: Globals = bytemuck::Zeroable::zeroed();
+        g.moon_col[3] = 1.0;
+        g.sun_pos = [1.0e8, 0.0, 0.0, 7.0e5];
+        g.bodies[0].ctr = [0.0, 0.0, 0.0, 3900.0];
+        // a body far off, and one between it and the sun: it shades the far one only
+        g.bodies[2].ctr = [0.0, 1.0e6, 0.0, 800.0];
+        g.bodies[3].ctr = [5.0e5, 1.0e6, 0.0, 400.0];
+        let mut seen = 0;
+        for k in 0..40 {
+            let a = (k as f64 / 40.0 - 0.5) * 0.4;
+            let m = DVec3::new(a.cos(), a.sin(), 0.02) * 60_000.0;
+            g.bodies[1].ctr = [m.x as f32, m.y as f32, m.z as f32, 1000.0];
+            seen += rows_match_the_full_test(&g);
+            let rows = eclipse_masks_by_receiver(&g);
+            assert_eq!(rows[0][0][0] >> 3 & 1, 0, "Terra's row leaves out body 3 at step {k}: {:b}", rows[0][0][0]);
+            assert_eq!(rows[2][0][0] >> 3 & 1, 1, "body 2's row holds it");
+            assert_eq!(eclipse_masks(&g)[0][0] >> 3 & 1, 1, "the union holds it");
+        }
+        assert!(seen > 0, "Luna covered the sun from Terra at some step");
+    }
+
+    /// A broken body: 150 pieces round Terra on rings and shells, the same light from every receiver's row as from
+    /// every body tested.
+    #[test]
+    fn a_broken_bodys_rows_give_the_same_light_as_every_body() {
+        let mut g: Globals = bytemuck::Zeroable::zeroed();
+        g.moon_col[3] = 1.0;
+        g.sun_pos = [1.0e8, 2.0e7, 0.0, 7.0e5];
+        g.bodies[0].ctr = [0.0, 0.0, 0.0, 3600.0];
+        g.bodies[1].ctr = [3.0e5, 1.0e5, 0.0, 1000.0];
+        for i in 2..152 {
+            let a = i as f32 * 2.399_963;
+            let d = 4500.0 + i as f32 * 40.0;
+            g.bodies[i].ctr = [a.cos() * d, a.sin() * d, (i % 9) as f32 * 300.0 - 1200.0, 20.0 + (i % 13) as f32 * 30.0];
+        }
+        assert!(rows_match_the_full_test(&g) > 0, "some piece shaded another");
+    }
 }
 
 /// `refl_share=` reaches the shader's `REFL_SHARE`, and without subgroups no quad op is left and none is shared.
@@ -612,9 +704,10 @@ fn a_body_past_fifteen_survives_every_packer_and_shader() {
             assert!(!s.replace("\r\n", "\n").contains(old), "shader part {k} still has `{old}`");
         }
     }
-    // the eclipse masks (ADR 0359): eight words a light, the body's own bit cleared in its own word
+    // the eclipse masks (ADR 0359): eight words a light, the receiving body's own row (`eclipse_masks_by_receiver`,
+    // which never holds the body itself)
     let light = include_str!("shader_light.wgsl");
-    assert!(light.contains("var em = g.eclipse[w / 4u][w % 4u] & ~select(0u, 1u << (body % 32u), body / 32u == w);") && light.contains("var mm = g.eclipse[2u + w / 4u][w % 4u] & ~select(0u, 1u << (mi % 32u), mi / 32u == w);"));
+    assert!(light.contains("var em = ecl_rx[body][w / 4u][w % 4u];") && light.contains("var mm = ecl_rx[body][2u + w / 4u][w % 4u];"));
     assert!(include_str!("shader_sky_fx.wgsl").contains("var em = g.eclipse[w / 4u][w % 4u];"));
     // a particle's (and a model's, a contact shadow's) body: its whole slot in a word of its own (ADR 0359), its
     // look in its info
@@ -774,29 +867,62 @@ mod lamp_grid_tests {
 /// another body's surface this frame (ADR 0025, J): `light()` runs `left_by` only for those, and where none can,
 /// `left_by` would return exactly 1. Conservative: from anywhere within `AMP` and a margin of a body's radius,
 /// the two directions are at least their angle from its centre less how far that ball turns each.
-/// A mask has a bit a slot, eight words (ADR 0359).
+/// A mask has a bit a slot, eight words (ADR 0359). The frame sends the rows and their union (`eclipse_union`).
+#[cfg(test)]
 pub(crate) fn eclipse_masks(g: &Globals) -> [[u32; 8]; 2] {
+    eclipse_union(&eclipse_masks_by_receiver(g))
+}
+/// The receivers' rows (`eclipse_masks_by_receiver`) joined: every body that can cover a light from any body.
+pub(crate) fn eclipse_union(rows: &[[[u32; 8]; 2]]) -> [[u32; 8]; 2] {
+    let mut out = [[0u32; 8]; 2];
+    for row in rows {
+        for (o, r) in out.iter_mut().flatten().zip(row.iter().flatten()) {
+            *o |= r;
+        }
+    }
+    out
+}
+/// `eclipse_masks` per receiving slot (`ecl_buf`, shader_light.wgsl `light()`): row j holds the bodies that can cover
+/// a light from some point of body j's surface, so a pixel loops only the bodies between its own body and the light
+/// (the union, `eclipse_masks`, loops every body that shades any: a broken body's pieces on every pixel).
+pub(crate) fn eclipse_masks_by_receiver(g: &Globals) -> Vec<[[u32; 8]; 2]> {
     let v = |a: [f32; 4]| (DVec3::new(a[0] as f64, a[1] as f64, a[2] as f64), a[3] as f64);
     let bodies: Vec<(DVec3, f64)> = g.bodies.iter().map(|b| v(b.ctr)).collect();
     let mi = g.moon_col[3] as usize;
     let lights = [v(g.sun_pos), bodies[mi]];
-    let mut out = [[0u32; 8]; 2];
+    let mut out = vec![[[0u32; 8]; 2]; MAX_BODIES];
+    // (to the last slot in use; the bodies' coordinates apart, so the bound's loop vectorises)
+    let n = bodies.iter().rposition(|b| b.1 > 0.0).map_or(0, |k| k + 1);
+    let (xs, ys, zs, rs): (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) = (bodies[..n].iter().map(|b| b.0.x).collect(), bodies[..n].iter().map(|b| b.0.y).collect(), bodies[..n].iter().map(|b| b.0.z).collect(), bodies[..n].iter().map(|b| b.1).collect());
+    let mut maybe = vec![false; n];
     for (li, &(l, lr)) in lights.iter().enumerate() {
-        for (i, &(c, r)) in bodies.iter().enumerate() {
-            if r <= 0.0 || (li == 1 && i == mi) {
+        for (j, &(cj, rj)) in bodies[..n].iter().enumerate() {
+            if rj <= 0.0 {
                 continue;
             }
-            let can = bodies.iter().enumerate().filter(|&(j, b)| j != i && b.1 > 0.0).any(|(_, &(cj, rj))| {
-                let rho = rj + engine::world::AMP + 100.0;
-                let (dl, dc) = (l - cj, c - cj);
-                let (nl, nc) = (dl.length(), dc.length());
-                if nl <= rho + lr || nc <= rho + r {
-                    return true;
+            let rho = rj + engine::world::AMP + 100.0;
+            let dl = l - cj;
+            let nl = dl.length();
+            let near = nl <= rho + lr;
+            let (u, a) = (dl / nl, if near { 0.0 } else { (rho / nl).asin() + (lr / (nl - rho)).min(1.0).asin() });
+            // every body against a bound first, without branches: the angle is under the sum below only if its cosine
+            // is over 1 - b^2 / 2 (cos x >= 1 - x^2 / 2, and asin x <= x pi / 2); most pairs end here, before the asins
+            for i in 0..n {
+                let (dx, dy, dz) = (xs[i] - cj.x, ys[i] - cj.y, zs[i] - cj.z);
+                let nc = (dx * dx + dy * dy + dz * dz).sqrt();
+                let b = a + std::f64::consts::FRAC_PI_2 * (rho / nc + (rs[i] / (nc - rho)).min(1.0));
+                maybe[i] = near | (nc <= rho + rs[i]) | (u.x * dx + u.y * dy + u.z * dz > nc * (1.0 - b * b * 0.5));
+            }
+            for i in (0..n).filter(|&i| maybe[i]) {
+                let (c, r) = bodies[i];
+                if i == j || r <= 0.0 || (li == 1 && i == mi) {
+                    continue;
                 }
-                let apart = dl.angle_between(dc) - (rho / nl).asin() - (rho / nc).asin();
-                apart < (lr / (nl - rho)).min(1.0).asin() + (r / (nc - rho)).min(1.0).asin()
-            });
-            out[li][i / 32] |= (can as u32) << (i % 32);
+                let dc = c - cj;
+                let nc = dc.length();
+                let can = near || nc <= rho + r || dl.angle_between(dc) - (rho / nc).asin() < a + (r / (nc - rho)).min(1.0).asin();
+                out[j][li][i / 32] |= (can as u32) << (i % 32);
+            }
         }
     }
     out
@@ -1034,6 +1160,9 @@ pub(crate) struct Gpu {
     /// The bodies past the GPU's slots as points of light (frame.rs `far_lights`, `FarGpu`; ADR 0359), read by
     /// `fs_sky` up to `Globals::n_lamps` z.
     pub(crate) far_buf: wgpu::Buffer,
+    /// The eclipse masks per receiving slot (`eclipse_masks_by_receiver`, 64 bytes a slot as `Globals::eclipse`),
+    /// read by shader_light.wgsl `light()` at binding 24.
+    pub(crate) ecl_buf: wgpu::Buffer,
     /// The wind seas' layer blocks `waves_tex` holds (`SEA_BLOCKS_MAX` at most; ADR 0359).
     pub(crate) sea_blocks: u32,
     pub(crate) fx_pipeline: wgpu::RenderPipeline,
@@ -1135,8 +1264,8 @@ const TEX_LAYERS: u32 = 2048;
 /// The terrain's bind group: `b` the buffers globals, quads, chunks, looks, water quads, lamps, lamp cells, effects,
 /// paintings, model quads, model pieces, globe, still faces, still paintings, far points
 #[allow(clippy::too_many_arguments)]
-fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buffer; 15], tlas: &wgpu::Tlas, sky: (&wgpu::TextureView, &wgpu::Sampler), warp: &wgpu::TextureView, sway: (&wgpu::TextureView, &wgpu::Sampler), waves: &wgpu::TextureView) -> wgpu::BindGroup {
-    let [globals, quads, chunks, looks, wquads, lamps, lamp_cells, fx_buf, tex, mquads, mpieces, globe_buf, sfaces, spaint, far_buf] = b;
+fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buffer; 16], tlas: &wgpu::Tlas, sky: (&wgpu::TextureView, &wgpu::Sampler), warp: &wgpu::TextureView, sway: (&wgpu::TextureView, &wgpu::Sampler), waves: &wgpu::TextureView) -> wgpu::BindGroup {
+    let [globals, quads, chunks, looks, wquads, lamps, lamp_cells, fx_buf, tex, mquads, mpieces, globe_buf, sfaces, spaint, far_buf, ecl_buf] = b;
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: None,
         layout: bgl,
@@ -1163,13 +1292,14 @@ fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buff
             wgpu::BindGroupEntry { binding: 21, resource: wgpu::BindingResource::Sampler(sway.1) },
             wgpu::BindGroupEntry { binding: 22, resource: wgpu::BindingResource::TextureView(waves) },
             wgpu::BindGroupEntry { binding: 23, resource: far_buf.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 24, resource: ecl_buf.as_entire_binding() },
         ],
     })
 }
 
 impl Gpu {
     /// The bounce's share of the terrain's resources (`Gi::new`), with `tlas`.
-    pub(crate) fn shared<'a>(&'a self, tlas: &'a wgpu::Tlas) -> [wgpu::BindingResource<'a>; 13] {
+    pub(crate) fn shared<'a>(&'a self, tlas: &'a wgpu::Tlas) -> [wgpu::BindingResource<'a>; 14] {
         [
             self.globals.as_entire_binding(),
             self.quads.as_entire_binding(),
@@ -1184,12 +1314,13 @@ impl Gpu {
             self.sfaces.as_entire_binding(),
             self.spaint.as_entire_binding(),
             wgpu::BindingResource::TextureView(&self.warp_view),
+            self.ecl_buf.as_entire_binding(),
         ]
     }
 
     /// The terrain's bind group again with a new TLAS (rt.rs `grew`, ADR 0111).
     pub(crate) fn rebind(&mut self, tlas: &wgpu::Tlas) {
-        let b = [&self.globals, &self.quads, &self.chunks, &self.looks, &self.wquads, &self.lamps, &self.lamp_cells, &self.fx_buf, &self.tex, &self.mquads, &self.mpieces, &self.globe_buf, &self.sfaces, &self.spaint, &self.far_buf];
+        let b = [&self.globals, &self.quads, &self.chunks, &self.looks, &self.wquads, &self.lamps, &self.lamp_cells, &self.fx_buf, &self.tex, &self.mquads, &self.mpieces, &self.globe_buf, &self.sfaces, &self.spaint, &self.far_buf, &self.ecl_buf];
         self.bind = main_bind(&self.device, &self.bgl, b, tlas, (&self.sky_view, &self.sky_samp), &self.warp_view, (&self.sway_view, &self.sway_samp), &self.waves_view);
     }
 }
@@ -1562,6 +1693,7 @@ impl Gpu {
         let wquads = buf("wquads", (MAX_WQUADS * std::mem::size_of::<water::WQuad>()) as u64, U::STORAGE | U::COPY_DST);
         let fx_buf = buf("fx", (MAX_FX * std::mem::size_of::<crate::fx::FxGpu>()) as u64, U::STORAGE | U::COPY_DST);
         let far_buf = buf("far", (MAX_FAR * std::mem::size_of::<FarGpu>()) as u64, U::STORAGE | U::COPY_DST);
+        let ecl_buf = buf("eclipse rows", (MAX_BODIES * 64) as u64, U::STORAGE | U::COPY_DST);
         // every block's look from the registry (ADR 0013, 0039), shader.wgsl `Look`, 80 bytes each: colour rgb,
         // pattern | metal << 16 | gives light << 24 ...; colour2, size; colour3, amount; contrast (`looks_of`)
         let looks = buf("looks", (4 * IDS * 80) as u64, U::STORAGE | U::COPY_DST);
@@ -1675,6 +1807,7 @@ impl Gpu {
                 storage(13),
                 storage(20),
                 storage(23),
+                storage(24),
                 wgpu::BindGroupLayoutEntry {
                     binding: 14,
                     visibility: wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE,
@@ -1706,7 +1839,7 @@ impl Gpu {
             ],
         });
         let rt = rt::Rt::new(&device, &shader, &globals, &quads, &sfaces, &warp_view, MAX_CHUNKS as u32, pc);
-        let bind = main_bind(&device, &bgl, [&globals, &quads, &chunks, &looks, &wquads, &lamps, &lamp_cells, &fx_buf, &tex, &mquads, &mpieces, &globe_buf, &sfaces, &spaint, &far_buf], &rt.tlas, (&sky_view, &sky_samp), &warp_view, (&sway_view, &sway_samp), &waves_view);
+        let bind = main_bind(&device, &bgl, [&globals, &quads, &chunks, &looks, &wquads, &lamps, &lamp_cells, &fx_buf, &tex, &mquads, &mpieces, &globe_buf, &sfaces, &spaint, &far_buf, &ecl_buf], &rt.tlas, (&sky_view, &sky_samp), &warp_view, (&sway_view, &sway_samp), &waves_view);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
             bind_group_layouts: &[Some(&bgl)],
@@ -1982,6 +2115,7 @@ impl Gpu {
                 sfaces.as_entire_binding(),
                 spaint.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&warp_view),
+                ecl_buf.as_entire_binding(),
             ],
             (&sky_view, &sky_samp),
             format,
@@ -2023,6 +2157,7 @@ impl Gpu {
             wquads,
             fx_buf,
             far_buf,
+            ecl_buf,
             fx_pipeline,
             shade_pipeline,
             mquads,

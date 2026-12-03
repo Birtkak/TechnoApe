@@ -535,6 +535,9 @@ fn lamp_seen(p: vec3f, n: vec3f, lp: Lamp, body: u32) -> f32 {
     return v / k;
 }
 
+// the eclipse masks per receiving slot (gpu.rs `ecl_buf`): the sun's eight words in rows 0-1, the moon's in 2-3
+@group(0) @binding(24) var<storage, read> ecl_rx: array<array<vec4u, 4>>;
+
 fn light(p: vec3f, n: vec3f, body: u32) -> Light {
     let up = normalize(p - g.bodies[body].ctr.xyz);
     let sd = normalize(g.sun_pos.xyz - p);
@@ -542,9 +545,10 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
     // its rim bent and reddened (a lunar eclipse: the whole moon copper, ADR 0037)
     var ecl = 1.0;
     var copper = 0.0;
-    // (the masks' bits one by one, not every slot of MAX_BODIES: eight words, the body's own cleared in its own)
+    // (the bits of this body's own row one by one, gpu.rs `eclipse_masks_by_receiver`: only the bodies that can
+    // shade it, never itself)
     for (var w = 0u; w < 8u; w++) {
-        var em = g.eclipse[w / 4u][w % 4u] & ~select(0u, 1u << (body % 32u), body / 32u == w);
+        var em = ecl_rx[body][w / 4u][w % 4u];
         while (em != 0u) {
             let i = w * 32u + firstTrailingBit(em);
             em &= em - 1u;
@@ -581,7 +585,7 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
         if (ndm > 0.0) {
             var mv = 1.0;
             for (var w = 0u; w < 8u; w++) {
-                var mm = g.eclipse[2u + w / 4u][w % 4u] & ~select(0u, 1u << (mi % 32u), mi / 32u == w);
+                var mm = ecl_rx[body][2u + w / 4u][w % 4u];
                 while (mm != 0u) {
                     let i = w * 32u + firstTrailingBit(mm);
                     mm &= mm - 1u;
