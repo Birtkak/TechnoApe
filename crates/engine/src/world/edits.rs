@@ -19,7 +19,10 @@ impl World {
     /// Where world point p lies in the grid of the nearest body: (body, face, (column i, column j, layer)) with
     /// fractions, so column 3.5 is the middle of column 3. The columns are not clamped to the face.
     pub fn grid_at(&self, p: DVec3) -> (usize, usize, DVec3) {
-        let bi = self.nearest(p);
+        self.grid_in(self.nearest(p), p)
+    }
+    /// `grid_at` in body bi's grid (one known nearest: a felt ray's steps, `nearest` a walk over every body).
+    pub(super) fn grid_in(&self, bi: usize, p: DVec3) -> (usize, usize, DVec3) {
         let b = &self.bodies[bi];
         let v = p - b.centre;
         let a = v.abs();

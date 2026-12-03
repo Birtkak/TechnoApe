@@ -1920,6 +1920,37 @@ fn step_free_cost_after_a_break() {
     super::free::REPULL.with(|a| a.set(false));
 }
 
+/// What a client's frame asks of the bodies after a break (ADR 0358's poses): every body's pose at the frame's time,
+/// and gravity at a point (a moving thing's, each tick). Printed.
+#[test]
+#[ignore = "measures: poses and gravity after a break"]
+fn poses_cost_after_a_break() {
+    let mut w = World::new(6144, crate::bodies::moon_columns(6144), 7);
+    let r = w.bodies[0].radius;
+    let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 256).unwrap();
+    w.shatter(&p).unwrap();
+    // two seconds of a client's frames of 7 ms
+    for _ in 0..285 {
+        w.time += 0.007;
+        let t = w.time;
+        w.free_to_within(t, 1);
+    }
+    let (n, at) = (200, std::time::Instant::now());
+    let mut sum = DVec3::ZERO;
+    for _ in 0..n {
+        for i in 0..w.bodies.len() {
+            sum += w.pose(i, w.time).centre;
+        }
+    }
+    let poses = at.elapsed().as_secs_f64() * 1e9 / (n * w.bodies.len()) as f64;
+    let (spot, at) = (w.bodies[0].centre + DVec3::Y * (r + 2.0), std::time::Instant::now());
+    for _ in 0..n {
+        sum += w.gravity(spot);
+    }
+    let gravity = at.elapsed().as_secs_f64() * 1e6 / n as f64;
+    println!("after a break, {} bodies: a pose {poses:.0} ns, gravity at a point {gravity:.1} us ({:.0})", w.bodies.len(), sum.x.signum());
+}
+
 /// The pull asked once a substep, not again after the contacts' pushes (`REPULL`): four pieces resting on each other
 /// on the home's orbit, a minute each way, end within a millimetre of each other.
 #[test]
