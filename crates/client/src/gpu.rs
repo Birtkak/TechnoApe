@@ -1047,6 +1047,10 @@ pub(crate) struct Gpu {
     pub(crate) still_depth_pipeline: wgpu::RenderPipeline,
     pub(crate) still_pipeline: wgpu::RenderPipeline,
     pub(crate) model_pipeline: wgpu::RenderPipeline,
+    /// A broken body's pieces small on screen (far_piece.rs): the pipeline, the vertices by body, the indices.
+    pub(crate) piece_pipeline: wgpu::RenderPipeline,
+    pub(crate) piece_vb: std::sync::OnceLock<wgpu::Buffer>,
+    pub(crate) piece_ib: wgpu::Buffer,
     pub(crate) bind: wgpu::BindGroup,
     /// `bind`'s layout, for a new TLAS (`rebind`)
     pub(crate) bgl: wgpu::BindGroupLayout,
@@ -1802,6 +1806,44 @@ impl Gpu {
         let still_pipeline = gbuffer_pass("vs_still", "fs_still", None, true, wgpu::CompareFunction::Equal);
         // the models (ADR 0047): into the G-buffer with the terrain
         let model_pipeline = gbuffer_pipeline("vs_model", "fs_model", Some(wgpu::Face::Back));
+        // a broken body's pieces small on screen (far_piece.rs): one mesh each from a vertex buffer, a body's room at
+        // its index, and one index list for all
+        let piece_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Snorm8x4, 2 => Uint32];
+        let piece_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("fs_piece"),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_piece"),
+                buffers: &[Some(wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<crate::far_piece::Vert>() as u64, step_mode: wgpu::VertexStepMode::Vertex, attributes: &piece_attrs })],
+                compilation_options: Default::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_piece"),
+                targets: &gi::TARGETS.map(|f| Some(wgpu::ColorTargetState { format: f, blend: None, write_mask: wgpu::ColorWrites::ALL })),
+                compilation_options: Default::default(),
+            }),
+            primitive: wgpu::PrimitiveState { cull_mode: Some(wgpu::Face::Back), ..Default::default() },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Greater),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: pc,
+        });
+        // (its 35 MB made at the first piece's mesh, `piece_verts`: none in a world that never breaks)
+        let piece_vb = std::sync::OnceLock::new();
+        let piece_ib = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("piece indices"),
+            size: (crate::far_piece::INDICES * 4) as u64,
+            usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         // water: blended over the terrain, tested against its depth but not writing it, seen from both sides
         let liquid = |vs, fs, cull| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -1990,6 +2032,9 @@ impl Gpu {
             still_depth_pipeline,
             still_pipeline,
             model_pipeline,
+            piece_pipeline,
+            piece_vb,
+            piece_ib,
             ghost_pipeline,
             ghost_buf,
             gas_pipeline,
@@ -2091,6 +2136,17 @@ impl Gpu {
 
     pub(crate) fn upload(&self, off: u32, q: &[[u32; 2]]) {
         self.queue.write_buffer(&self.quads, off as u64 * 8, bytemuck::cast_slice(q));
+    }
+    /// The broken pieces' vertex buffer (far_piece.rs), a body's room at its index: made at the first use.
+    pub(crate) fn piece_verts(&self) -> &wgpu::Buffer {
+        self.piece_vb.get_or_init(|| {
+            self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("piece verts"),
+                size: (engine::bodies::MAX * crate::far_piece::VERTS * std::mem::size_of::<crate::far_piece::Vert>()) as u64,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        })
     }
 }
 

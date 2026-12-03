@@ -10,6 +10,7 @@ mod book;
 mod clip;
 mod console;
 mod devtools;
+mod far_piece;
 mod boot;
 pub mod frame;
 pub mod fx;
@@ -965,6 +966,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         fx,
         models,
         fx_n: 0,
+        pieces: Default::default(),
         shade_n: 0,
         dip: fx::Track { tween: fx::Tween::new(-10.0, 0.18, fx::Curve::Pulse), from: [0.0; 2], to: [0.0; 2] },
         growing: Vec::new(),
