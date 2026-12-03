@@ -982,7 +982,10 @@ impl App {
         // a released mesh's BLAS goes the same frame (ADR 0025, G)
         for off in self.streamer.released.drain(..) {
             rt.forget(off);
-            self.sea_big.remove(&off);
+            // (one released and uploaded again this frame keeps the fresh runs)
+            if !ups.contains(&off) {
+                self.sea_big.remove(&off);
+            }
         }
         for off in ups {
             rt.forget(off);
@@ -1065,6 +1068,7 @@ impl App {
             let rt = self.rt.as_mut().unwrap();
             for off in self.streamer.released.drain(..) {
                 rt.forget(off);
+                self.sea_big.remove(&off);
             }
         }
 
