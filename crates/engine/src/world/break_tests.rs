@@ -261,3 +261,25 @@ fn a_removed_cell_takes_the_sea_in_it() {
     w.remove_cell(0, Cell::cap(d, b.radius, 30.0));
     assert!(w.water_surface(p).is_none(), "the sea stands in the cell");
 }
+
+#[test]
+fn a_cells_footprint_on_the_sphere_holds_its_surface() {
+    let r = 1000.0;
+    // a cap 200 m deep: its rim is where the plane meets the sphere
+    let cap = Cell::cap(DVec3::X, r, 200.0);
+    let (d, c) = cap.footprint(r).unwrap();
+    assert!((d - DVec3::X).length() < 1e-9 && (c - 0.8).abs() < 1e-9, "{d} {c}");
+    // the same cap as a cell of two planes, the second far off: found by samples, about as wide
+    let two = Cell::new([cap.planes[0], Plane { n: DVec3::Y, d: 1e6 }], 0, 0.0);
+    let (d2, c2) = two.footprint(r).unwrap();
+    assert!(d2.dot(DVec3::X) > 0.999 && c2 <= 0.8 && c2 > 0.7, "{d2} {c2}");
+    // every point of the surface the cell holds is in the cone (a lattice other than the one it samples)
+    for q in lattice(20011) {
+        if two.inside(q * r) {
+            assert!(q.dot(d2) >= c2 - 1e-9);
+        }
+    }
+    // a cell that never reaches the surface has none
+    assert!(Cell::cap(DVec3::X, r, -10.0).footprint(r).is_none());
+    assert!(Cell::new([Plane { n: DVec3::X, d: 100.0 }, Plane { n: -DVec3::X, d: 100.0 }, Plane { n: DVec3::Y, d: 100.0 }, Plane { n: -DVec3::Y, d: 100.0 }, Plane { n: DVec3::Z, d: 100.0 }, Plane { n: -DVec3::Z, d: 100.0 }], 0, 0.0).footprint(r).is_none());
+}

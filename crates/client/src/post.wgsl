@@ -35,6 +35,9 @@ struct Post {
     // y the overcast's share (that flat fade's under cloud); atmo_sun the sun's light above the air
     atmo: vec4f,
     atmo_sun: vec4f,
+    // the holes broken into the planet (ADR 0340 4b, gi.rs `holes`): a cone from its centre each, xyz its middle in
+    // its frame, w the cosine of its half angle (2: none); the clouds keep out of them
+    holes: array<vec4f, 8>,
 };
 
 @group(0) @binding(0) var<uniform> u: Post;
@@ -179,6 +182,20 @@ fn cl_hg(c: f32, g: f32) -> f32 {
     return (1.0 - g * g) / (k * sqrt(k));
 }
 
+// how much cloud there may be at q (the planet's frame): none over a hole broken into it, thinning in over a rim
+// a tenth of the hole's angle wide (the holes come widest first, the unused last)
+fn cl_open(q: vec3f) -> f32 {
+    let e = normalize(q);
+    var k = 1.0;
+    for (var i = 0; i < 8; i++) {
+        let h = u.holes[i];
+        if (h.w > 1.5) { break; }
+        let f = max(0.1 * (1.0 - h.w), 1e-4);
+        k *= 1.0 - smoothstep(h.w - f, h.w, dot(e, h.xyz));
+    }
+    return k;
+}
+
 fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32>) -> vec4f {
     *a_near = 0.0;
     let sea = u.ctr.w;
@@ -240,6 +257,8 @@ fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32
             let q = o + d * t;
             var cs: ClS;
             if (vol) { cs = cl_vol(q, sea, u.cloud); } else { cs = cl_sample(q, sea, wind, u.cloud); }
+            if (cs.d <= 0.0) { continue; }
+            cs.d *= cl_open(q);
             if (cs.d <= 0.0) { continue; }
             if (first < 0.0) { first = t; }
             let r = length(q);

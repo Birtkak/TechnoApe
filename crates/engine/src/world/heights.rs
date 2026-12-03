@@ -571,11 +571,11 @@ impl Body {
         // (the noise land's scars, ADR 0351; a map's are in `height_at`)
         self.scarred(h, d)
     }
-    /// Bounding sphere of a chunk, clamped to the streamed layers.
+    /// Bounding sphere of a chunk, clamped to the streamed layers (under layer 0 only the core under a hole streams).
     pub fn bounds(&self, k: Key) -> Bounds {
         let (b, s) = (k.base(), k.span());
         let (i0, i1, j0, j1) = (b.x as f64, (b.x + s) as f64, b.y as f64, (b.y + s) as f64);
-        let r_in = self.layer_r(b.z.max(0) as f64);
+        let r_in = self.layer_r(b.z as f64);
         let r_out = self.layer_r((b.z + s).min(self.layers) as f64);
         let f = k.face as usize;
         let c = self.dir(f, (i0 + i1) * 0.5, (j0 + j1) * 0.5) * ((r_in + r_out) * 0.5);

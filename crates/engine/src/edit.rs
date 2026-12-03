@@ -57,7 +57,8 @@ impl Shape {
     /// True for a sane box whose every cell exists in `world`; reach is the server's to check.
     pub fn fits(&self, world: &World) -> bool {
         let Some(body) = world.bodies.get(self.body as usize) else { return false };
-        let inside = |v: IVec3| (0..body.n).contains(&v.x) && (0..body.n).contains(&v.y) && (0..body.layers).contains(&v.z);
+        // (under layer 0 only where a break opened the core, `World::in_grid`)
+        let inside = |v: IVec3| (0..body.n).contains(&v.x) && (0..body.n).contains(&v.y) && v.z < body.layers && world.in_grid(Block { body: self.body, face: self.face, pos: v });
         self.face < 6 && self.sane() && inside(self.min) && inside(self.max)
     }
 
@@ -225,7 +226,7 @@ pub fn aim(world: &World, eye: DVec3, dir: DVec3, reach: f64) -> Option<(Block, 
     let mut prev = world.block_at(eye);
     // an eye inside a block (buried, ADR 0079) aims at that block: the way out; not a seat's, where one lies on a
     // bed with the eye in its cell: that aims past it
-    if prev.pos.z >= 0 && BLOCKS.solid(world.block(prev)) && !BLOCKS.get(world.block(prev)).is_some_and(|d| d.seat) {
+    if world.in_grid(prev) && BLOCKS.solid(world.block(prev)) && !BLOCKS.get(world.block(prev)).is_some_and(|d| d.seat) {
         return Some((prev, prev));
     }
     let mut t = 0.0;
@@ -252,7 +253,7 @@ pub fn aim(world: &World, eye: DVec3, dir: DVec3, reach: f64) -> Option<(Block, 
 /// Whether cell b stops an aim: a solid block, or one drawn as a model (a torch, ADR 0117), aimed at by its cell
 /// though rays and walkers pass it.
 fn aimed(world: &World, b: Block) -> bool {
-    b.pos.z >= 0 && BLOCKS.get(world.block(b)).is_some_and(|d| d.solid || d.model.is_some())
+    world.in_grid(b) && BLOCKS.get(world.block(b)).is_some_and(|d| d.solid || d.model.is_some())
 }
 
 /// What the look-at panel names (draft 2026-11-24, "Felt temperature"): the block `aim` meets, or a fluid's cell
@@ -267,7 +268,7 @@ pub enum Look {
 /// into a fluid other than the one the eye is in. Looking from inside water sees through it to what is beyond.
 pub fn look(world: &World, eye: DVec3, dir: DVec3, reach: f64) -> Option<Look> {
     let mut prev = world.block_at(eye);
-    if prev.pos.z >= 0 && BLOCKS.solid(world.block(prev)) {
+    if world.in_grid(prev) && BLOCKS.solid(world.block(prev)) {
         return Some(Look::Block(prev));
     }
     let mine = world.fluid_at(eye);
@@ -353,7 +354,7 @@ pub fn other_half(world: &World, b: Block, m: u16) -> Option<(Block, u16)> {
     let step = if d.lie { IVec3::new(TURNS[d.turn as usize][0], TURNS[d.turn as usize][1], 0) } else { IVec3::Z };
     let p = Block { pos: b.pos + step * s, ..b };
     let n = world.bodies[b.body as usize].n;
-    ((0..n).contains(&p.pos.x) && (0..n).contains(&p.pos.y) && p.pos.z >= 0).then_some((p, want))
+    ((0..n).contains(&p.pos.x) && (0..n).contains(&p.pos.y) && world.in_grid(p)).then_some((p, want))
 }
 
 /// What a place of `m` puts in cell `b` for a player looking along `fwd`: the bed item a bed's foot turned the
@@ -448,6 +449,27 @@ impl Predictor {
 
 #[cfg(test)]
 mod tests {
+    /// A break's floor in the core (ADR 0340 4b) is ground like any other: looked at from over it, the aim meets its
+    /// block under layer 0, and a dig there leaves air.
+    #[test]
+    fn a_holes_floor_in_the_core_is_aimed_at_and_dug() {
+        use super::*;
+        let mut w = World::new(768, 256, 7);
+        let r = w.bodies[0].radius;
+        w.remove_cell(0, crate::world::Cell { planes: vec![crate::world::Plane { n: DVec3::NEG_Y, d: -0.3 * r }], noise_seed: 1, noise_amp: 0.0 });
+        let c = w.bodies[0].centre;
+        let floor = c + DVec3::new(0.05 * r, 0.3 * r, 0.02 * r);
+        let up = (floor - c).normalize();
+        let (b, prev) = aim(&w, floor + up * 2.0, -up, 5.0).expect("the floor is aimed at");
+        assert!(b.pos.z < 0 && BLOCKS.solid(w.block(b)) && w.block(prev) == crate::blocks::AIR, "{b:?} {prev:?}");
+        // the dig and the place pass the game's own check of a shape (the client sends nothing else, the server
+        // takes nothing else); on a body with no break the core is still no cell of the world
+        assert!(Shape::one(b).fits(&w) && Shape::one(prev).fits(&w), "the core's cells fit");
+        assert!(!Shape::one(b).fits(&World::new(768, 256, 7)), "a whole body's core does not");
+        w.set_block(b, crate::blocks::AIR);
+        assert_eq!(w.block(b), crate::blocks::AIR, "dug");
+    }
+
     /// The two-cell bed (the developer, 2026-11-28): a place of the bed item faces the look, each of the four
     /// ways, its head one cell on; each half finds the other; lain on from either half the seat point is on the
     /// head half by its pillow, head to feet back toward the foot; a lone half is a one-cell bed.

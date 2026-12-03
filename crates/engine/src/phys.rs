@@ -1316,6 +1316,25 @@ mod tests {
         assert!(p.up.angle_between(-u0) < 1e-3 && p.fwd.angle_between(f0) < 1e-3, "rolled upside down");
     }
 
+    /// A break's hole reaching under layer 0 (ADR 0340 4b) has a floor of the core's rock to stand on: dropped over
+    /// it, a player lands there and stands on a solid block, not falling on into the core.
+    #[test]
+    fn lands_on_a_holes_floor_in_the_core() {
+        let mut w = World::new(768, 256, 7);
+        let r = w.bodies[0].radius;
+        // the cap over the plane 0.3 R up +y: its floor is under layer 0 and faces away from the centre
+        w.remove_cell(0, crate::world::Cell { planes: vec![crate::world::Plane { n: DVec3::NEG_Y, d: -0.3 * r }], noise_seed: 1, noise_amp: 0.0 });
+        let b = &w.bodies[0];
+        let floor = b.centre + DVec3::new(0.05 * r, 0.3 * r, 0.02 * r);
+        assert!((floor - b.centre).length() < b.r0, "the floor is under layer 0");
+        let up = up(&w, floor);
+        let mut p = Player::at(floor + up * 3.0, DVec3::X);
+        run(&w, &mut p, &Input::default(), 3.0);
+        assert!(p.on_ground, "stands: {:.2} m from the centre, the floor at {:.2}", (p.pos - b.centre).length(), (floor - b.centre).length());
+        let below = w.block(w.block_at(p.pos - up * 0.01));
+        assert!(below != 0 && (p.pos - floor).dot(up).abs() < 1.5, "on the floor's rock: block {below}, {:.2} m off it", (p.pos - floor).dot(up));
+    }
+
     #[test]
     fn falls_and_lands_on_the_surface() {
         let w = world();

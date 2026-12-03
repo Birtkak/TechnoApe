@@ -711,13 +711,13 @@ impl App {
                         self.streamer.add_body(&self.world, b);
                         self.globe.grow(&self.world.rows[b]);
                     }
-                    touch_cell(&self.world, &mut self.streamer, s.body, &s.cap);
+                    self.streamer.cut_out(&self.world, s.body, &s.cap);
                 }
                 // the cells broken bodies lost (ADR 0340 4b), on joining
                 Recv::Msg(ToClient::Removed(v)) => {
                     for (b, c) in v {
                         self.world.remove_cell(b as usize, c.clone());
-                        touch_cell(&self.world, &mut self.streamer, b, &c);
+                        self.streamer.cut_out(&self.world, b, &c);
                     }
                 }
                 // the fragments' free states at the server's time (ADR 0358; `fits` checked them), on to this clock
@@ -987,14 +987,20 @@ impl App {
         let mut st = FrameStats::default();
         let budget = (upload_mb * 1e6) as usize;
         let mut ups = Vec::new();
+        let sea_big = &mut self.sea_big;
         self.streamer.apply(budget, &mut st, |off, q| {
             gpu.upload(off, q);
+            sea_big.insert(off, crate::gpu::sea_runs(q));
             ups.push(off);
         });
         let rt = self.rt.as_mut().unwrap();
         // a released mesh's BLAS goes the same frame (ADR 0025, G)
         for off in self.streamer.released.drain(..) {
             rt.forget(off);
+            // (one released and uploaded again this frame keeps the fresh runs)
+            if !ups.contains(&off) {
+                self.sea_big.remove(&off);
+            }
         }
         for off in ups {
             rt.forget(off);
@@ -1077,6 +1083,7 @@ impl App {
             let rt = self.rt.as_mut().unwrap();
             for off in self.streamer.released.drain(..) {
                 rt.forget(off);
+                self.sea_big.remove(&off);
             }
         }
 
@@ -1126,6 +1133,7 @@ impl App {
         let mut insts: Vec<rt::Inst> = Vec::with_capacity(draws.len());
         let frame_no = self.streamer.frame;
         let no_cast = self.args.0.get("plant_shadows").is_some_and(|v| v == "0");
+        let px = (self.fov() as f64).to_radians() / h() as f64;
         for d in draws.iter().take(MAX_CHUNKS) {
             let k = d.key;
             let Some(gs) = crate::gpu::slot(k.body) else { continue };
@@ -1170,9 +1178,11 @@ impl App {
             quad_draws(&mut glass_args, d.centre, d.off + opq + draw_cut, d.glass, ci);
             quad_draws(&mut still_args, d.dist, d.off + land, d.still, ci);
             if d.water > 0 {
-                // vs_sea draws each sea quad in SEA_SUB^2 pieces, one instance each: instance = chunk * pieces + piece
-                let pieces = SEA_SUB * SEA_SUB;
-                sea_args.push(DrawArgs { vertex_count: d.water * 6, instance_count: pieces, first_vertex: (d.off + land + d.still) * 6, first_instance: ci * pieces });
+                // vs_sea draws each sea quad in pieces, one instance each: instance = chunk * SEA_STRIDE + grid + piece,
+                // the grid as fine as the chunk's distance needs (`sea_grid`)
+                let big = self.sea_big.get(&d.off).map_or(32, |r| crate::gpu::sea_big(r, d.len - d.water));
+                let (start, n) = crate::gpu::sea_grid(d.dist, px, self.world.bodies[k.body as usize].radius, k.level, big);
+                sea_args.push(DrawArgs { vertex_count: d.water * 6, instance_count: n * n, first_vertex: (d.off + land + d.still) * 6, first_instance: ci * crate::gpu::SEA_STRIDE + start });
             }
             nquads += d.len as u64;
         }
@@ -1722,6 +1732,7 @@ impl App {
                 g.cloud[1] = 0.0;
             }
         }
+        let holes = self.holes.update(&self.world.bodies[0]);
         let mut cl = {
             let b = &g.bodies[crate::gpu::gpu_body(0) as usize];
             let sky_amb = Vec3::new(0.42, 0.55, 0.75) * 0.6 * dust_sky;
@@ -2018,7 +2029,7 @@ impl App {
                 }
             }
             stamp(&mut enc, 3);
-            gi.record(&gpu.queue, &mut enc, vp, p.pos, cf, self.shot.is_some(), tune, cl, atmo, &mut |e, k| stamp(e, 4 + k));
+            gi.record(&gpu.queue, &mut enc, vp, p.pos, cf, self.shot.is_some(), tune, cl, atmo, holes, &mut |e, k| stamp(e, 4 + k));
             if let Some(f) = vfog {
                 gi.fog_march(&gpu.queue, &mut enc, f, &gpu.bind);
             }
@@ -2383,14 +2394,6 @@ fn a_held_point_never_sits_on_a_wide_disc() {
     assert_eq!((share(1.0, true), share(5.0, true)), (0.0, 0.0), "the whole point while it is small");
     assert_eq!((share(16.0, true), share(1744.0, true)), (1.0, 1.0), "the disc's alone once wide");
     assert_eq!((share(1.0, false), share(4.0, false)), (0.0, 1.0), "not held: handed over at 1.5 to 4 px");
-}
-
-/// Every chunk of body `body` a cell taken out of it reaches (its first plane's cap, as far round as it goes)
-/// meshed again.
-fn touch_cell(world: &World, streamer: &mut engine::stream::Streamer, body: u16, cell: &engine::world::Cell) {
-    let r = world.bodies[body as usize].radius;
-    let p = cell.planes[0];
-    streamer.touch_region(world, body, -p.n, (-p.d / r).clamp(-1.0, 1.0).acos() * r + 64.0);
 }
 
 /// Fragment `f` added to the client's world (ADR 0357) and to every list it keeps by body: the streamer's and the

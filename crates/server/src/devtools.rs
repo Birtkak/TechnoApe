@@ -97,7 +97,7 @@ fn meet(world: &World, eye: DVec3, dir: DVec3, fluids: bool) -> Option<Hit> {
         if at == before {
             continue;
         }
-        if at.pos.z >= 0 && BLOCKS.solid(world.block(at)) {
+        if world.in_grid(at) && BLOCKS.solid(world.block(at)) {
             return Some(Hit { at, before, fluid: false });
         }
         if fluids && at.pos.z >= 0 && world.water.kind_in(&g, World::col(at), at.pos.z) == Some(engine::fluids::WATER) {
@@ -121,7 +121,7 @@ pub(super) fn ball(world: &World, hit: Block, r: f64, keep: impl Fn(Block) -> bo
             for dl in -k..=k {
                 let (f, i, j) = engine::world::fold(hit.face as usize, hit.pos.x + di, hit.pos.y + dj, n);
                 let b = Block { face: f as u8, pos: glam::IVec3::new(i, j, hit.pos.z + dl), ..hit };
-                if b.pos.z < 0 {
+                if !world.in_grid(b) {
                     continue;
                 }
                 let d = world.block_centre(b).distance(p);
@@ -145,7 +145,7 @@ fn beside(w: &World, a: Block) -> impl Iterator<Item = Block> {
         let (f, i, j) = engine::world::fold(a.face as usize, a.pos.x + di, a.pos.y + dj, n);
         Block { face: f as u8, pos: glam::IVec3::new(i, j, a.pos.z), ..a }
     });
-    side.into_iter().chain([1, -1].map(|dz| Block { pos: a.pos + glam::IVec3::Z * dz, ..a })).filter(|b| b.pos.z >= 0)
+    side.into_iter().chain([1, -1].map(|dz| Block { pos: a.pos + glam::IVec3::Z * dz, ..a })).filter(|b| w.in_grid(*b)).collect::<Vec<_>>().into_iter()
 }
 
 /// Block m's heat capacity, J/K a cell (`data/thermal.toml`).
