@@ -308,6 +308,8 @@ impl World {
         let (mut x, mut u): (Vec<DVec3>, Vec<DVec3>) = live.iter().map(|&i| self.motion(i as u16, t)).unzip();
         let ml: Vec<f64> = live.iter().map(|&i| self.mass(i)).collect();
         let rl: Vec<f64> = live.iter().map(|&i| self.bodies[i].radius).collect();
+        let thin: Vec<f64> = live.iter().map(|&i| self.bodies[i].thin()).collect();
+        let pieces: Vec<bool> = live.iter().map(|&i| self.bodies[i].piece.is_some()).collect();
         let spin: Vec<DVec3> = live
             .iter()
             .map(|&i| {
@@ -335,13 +337,14 @@ impl World {
         if !live.is_empty() {
             let doubled: Vec<f64> = rl.iter().map(|r| 2.0 * r).collect();
             let mut n = if touching(&x, &doubled).is_empty() { ((h.abs() / NEAR_S).ceil() as usize).max(1) } else { ((h.abs() / CLOSE_S).ceil() as usize).max(8) };
-            // no pair that could meet in the chunk moves along the other more than half their radii in a substep, so
-            // none passes through (its first overlap is less than their radii deep, on the side it came from)
+            // no pair that could meet in the chunk moves along the other more than half their thicknesses in a
+            // substep, so none passes through (its first overlap is less deep than they are thick together, on the
+            // side it came from)
             for i in 0..live.len() {
                 for k in i + 1..live.len() {
-                    let (w, reach) = ((u[k] - u[i]).length() * h.abs(), rl[i] + rl[k]);
-                    if (x[k] - x[i]).length() - reach < w {
-                        n = n.max((w / (0.5 * reach)).ceil().min(1e6) as usize);
+                    let w = (u[k] - u[i]).length() * h.abs();
+                    if (x[k] - x[i]).length() - (rl[i] + rl[k]) < w {
+                        n = n.max((w / (0.5 * (thin[i] + thin[k]))).ceil().min(1e6) as usize);
                     }
                 }
             }
@@ -364,7 +367,10 @@ impl World {
                     u[k] += a[k] * (0.5 * hs);
                 }
                 let mut moved = false;
-                for (i, k) in touching(&x, &rl) {
+                let pairs = touching(&x, &rl);
+                // each piece's turning now, what its hull is asked through
+                let turns: Vec<DQuat> = if pairs.is_empty() { Vec::new() } else { live.iter().zip(&pieces).map(|(&i, &p)| if p { self.turn(i, now) } else { DQuat::IDENTITY }).collect() };
+                for (i, k) in pairs {
                     // pieces of one break, and a piece and its parent, part freely while they still overlap from
                     // where they were cut: their cells meet, their spheres overlap
                     let born = |j: usize, o: usize| kin[j].is_some_and(|(from, b)| (from == live[o] || kin[o].is_some_and(|ko| ko == (from, b))) && now < b + super::shatter::KIN_S);
@@ -372,12 +378,9 @@ impl World {
                         continue;
                     }
                     let before = [(x[i], u[i]), (x[k], u[k])];
-                    // what a body touches with along inertial unit n: a piece of a break its own shape (`Body::extent`),
-                    // any other its sphere
-                    let ext = |p: usize, n: DVec3| -> f64 {
-                        let b = &self.bodies[live[p]];
-                        if b.piece.is_none() { rl[p] } else { b.extent(self.turn(live[p], now).inverse() * n) }
-                    };
+                    // how far a body reaches along inertial unit n: a piece of a break its hull (`Body::support`), any
+                    // other its sphere
+                    let ext = |p: usize, n: DVec3| -> f64 { if pieces[p] { self.bodies[live[p]].support(turns[p].inverse() * n) } else { rl[p] } };
                     // a body whose centre is in another's hole meets that hole's floor, not its sphere
                     let floor = |p: usize, o: usize| -> Option<(DVec3, f64)> {
                         let rot = rots[p]?;
@@ -392,12 +395,27 @@ impl World {
                         (Some(f), _) => f,
                         (_, Some((n, over))) => (-n, over),
                         _ => {
+                            // separating axes: the line between their centres and each one's faces (k's turned to
+                            // push k off i), the touch along the one they overlap least on; spheres the line alone.
+                            // shortcut: the axes across an edge of each are left out, so two edges crossing push along
+                            // a face, a little deep; add them if pieces are seen jumping off each other's edges
                             let d = x[k] - x[i];
-                            let n = d.normalize_or(DVec3::X);
-                            (n, ext(i, n) + ext(k, -n) - d.length())
+                            let line = d.normalize_or(DVec3::X);
+                            let mut best = (line, ext(i, line) + ext(k, -line) - d.length());
+                            let faces = self.bodies[live[i]].axes().iter().map(|&(a, r)| (turns[i] * a, r, i)).chain(self.bodies[live[k]].axes().iter().map(|&(a, r)| (-(turns[k] * a), r, k)));
+                            for (n, r, of) in faces {
+                                if best.1 <= 0.0 {
+                                    break;
+                                }
+                                let over = if of == i { r + ext(k, -n) } else { ext(i, n) + r } - n.dot(d);
+                                if over < best.1 {
+                                    best = (n, over);
+                                }
+                            }
+                            best
                         }
                     };
-                    moved |= over > 0.0 && contact_along(&mut x, &mut u, &ml, &rl, &spin, i, k, n, over);
+                    moved |= over > 0.0 && contact_along(&mut x, &mut u, &ml, (ext(i, n), ext(k, -n)), &spin, i, k, n, over, hs);
                     for (j, (bx, bu)) in [i, k].into_iter().zip(before) {
                         jolts[j].0 += x[j] - bx;
                         jolts[j].1 += u[j] - bu;
@@ -545,23 +563,29 @@ pub(super) fn touching(x: &[DVec3], r: &[f64]) -> Vec<(usize, usize)> {
 }
 
 /// The contact of live bodies i and k (ADR 0358, how pieces settle), inertial positions `x`, velocities `u`: pushed
-/// apart along unit `n` (from i to k: the line between their centres, or a hole's floor) by `over` m, the depth they
-/// overlap by, each by the other's share of their mass; what they close at along that line goes (restitution 0), and
-/// what their grounds slide at along each other (their turning `spin` with it) is slowed by Coulomb friction,
+/// apart along unit `n` (from i to k: the face or line they overlap least along, or a hole's floor) by `over` m, the
+/// depth they overlap by, each by the other's share of their mass; what they close at along that line goes
+/// (restitution 0), and what their grounds slide at along each other (their turning `spin` with it, at `lever`, how far
+/// each reaches along n to the touch; `hs` the substep) is slowed by Coulomb friction,
 /// `FRICTION` times what closing went, shared the same way. Whether they touched. Friction does not turn them: a body's spin is about its own +z alone, which a push off that axis could
 /// not keep. shortcut: resting pieces are not welded into one compound (a body that sleeps); weld them when settled
 /// heaps cost too much to step.
 #[allow(clippy::too_many_arguments)]
-fn contact_along(x: &mut [DVec3], u: &mut [DVec3], m: &[f64], r: &[f64], spin: &[DVec3], i: usize, k: usize, n: DVec3, over: f64) -> bool {
+fn contact_along(x: &mut [DVec3], u: &mut [DVec3], m: &[f64], lever: (f64, f64), spin: &[DVec3], i: usize, k: usize, n: DVec3, over: f64, hs: f64) -> bool {
     let (wi, wk) = (m[k] / (m[i] + m[k]), m[i] / (m[i] + m[k]));
     x[i] -= n * (over * wi);
     x[k] += n * (over * wk);
-    let rel = (u[k] + spin[k].cross(-n * r[k])) - (u[i] + spin[i].cross(n * r[i]));
+    let rel = (u[k] + spin[k].cross(-n * lever.1)) - (u[i] + spin[i].cross(n * lever.0));
     let close = rel.dot(n).min(0.0);
     let slide = rel - n * rel.dot(n);
-    let dv = n * close + slide.normalize_or_zero() * slide.length().min(FRICTION * -close);
+    let grip = slide.normalize_or_zero() * slide.length().min(FRICTION * -close);
+    let dv = n * close + grip;
     u[i] += dv * wi;
     u[k] -= dv * wk;
+    // the substep's drift moved them by half the slide friction takes back (the half kick before it): taken back
+    // too, so a piece held by friction stays where it is, not creeping downhill at the pull times hs / 2
+    x[i] += grip * (wi * 0.5 * hs);
+    x[k] -= grip * (wk * 0.5 * hs);
     true
 }
 

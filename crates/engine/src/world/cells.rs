@@ -84,10 +84,7 @@ impl Cell {
     /// The span [lo, hi] of t >= 0 of the ray o + t e (e unit) within its planes widened by the warp's reach: empty
     /// (lo > hi) where it misses them.
     pub fn span(&self, o: DVec3, e: DVec3) -> (f64, f64) {
-        self.span_by(o, e, self.reach())
-    }
-    /// `span` with its planes widened by `a` m.
-    fn span_by(&self, o: DVec3, e: DVec3, a: f64) -> (f64, f64) {
+        let a = self.reach();
         let (mut lo, mut hi) = (0.0f64, f64::INFINITY);
         for p in &self.planes {
             let (k, c) = (p.n.dot(e), p.d + a - p.n.dot(o));
@@ -130,6 +127,62 @@ pub(super) struct Piece {
     pub inv: DAffine3,
     /// The parent's scars it was cut with (`Cut::scars`): one dug later is not on its ground (`with_scars`).
     pub scars: usize,
+    /// Its hull's corners, its frame (`hull`): what it touches with (ADR 0358's contact).
+    pub hull: Vec<DVec3>,
+    /// Its hull's faces: each outward unit normal, its frame, and how far the face lies from its centre.
+    pub axes: Vec<(DVec3, f64)>,
+    /// Half its thickness: the least of its faces' depths across it, m.
+    pub thin: f64,
+}
+
+/// A piece's hull (`Piece::hull`, `axes`, `thin`) of its parent `parent`'s cell `cell` carried by `t`, `far` its
+/// reach: its cell's planes and tangent planes of the parent's sphere over it (one at its middle, two rings of eight
+/// round it), clipped to the cube round its centre.
+// shortcut: the parent's sphere stands in for its ground (a hill over it is left out), beyond the rings it is the cube,
+// and only the cell's faces and the middle tangent are faces to push along (the rings lie within far/R of it); ask
+// the ground if a piece is seen resting in or over it
+fn hull(parent: &Body, cell: &Cell, t: DAffine3, far: f64) -> (Vec<DVec3>, Vec<(DVec3, f64)>, f64) {
+    let (c, r) = (t.inverse().translation, parent.radius);
+    let up = c.normalize_or(DVec3::Y);
+    let (a, b) = up.any_orthonormal_pair();
+    let mut planes = cell.planes.clone();
+    planes.push(Plane { n: up, d: r });
+    for k in 1..=2 {
+        let th = k as f64 * far / (2.0 * r);
+        for j in 0..8 {
+            let ph = j as f64 * std::f64::consts::TAU / 8.0;
+            planes.push(Plane { n: up * th.cos() + (a * ph.cos() + b * ph.sin()) * th.sin(), d: r });
+        }
+    }
+    let faces = super::shatter::clip(&planes, c, far);
+    // each corner once (it is on three faces or more)
+    let mut hull: Vec<DVec3> = Vec::new();
+    for p in faces.iter().flat_map(|f| f.0.iter()).map(|&p| t.transform_point3(p)) {
+        if !hull.iter().any(|q| (*q - p).length_squared() < 1e-12 * far * far) {
+            hull.push(p);
+        }
+    }
+    let reach = |n: DVec3| hull.iter().map(|p| p.dot(n)).fold(f64::MIN, f64::max).min(far);
+    let mut axes: Vec<(DVec3, f64)> = Vec::new();
+    for (poly, k) in &faces {
+        if *k != super::shatter::BOX && *k > cell.planes.len() {
+            continue;
+        }
+        let n = if *k == super::shatter::BOX {
+            // the cube's face: outward from its middle
+            let m = poly.iter().sum::<DVec3>() / poly.len() as f64;
+            let n = (poly[1] - poly[0]).cross(poly[2] - poly[0]).normalize_or_zero();
+            if n.dot(m - c) < 0.0 { -n } else { n }
+        } else {
+            planes[*k].n
+        };
+        let n = t.transform_vector3(n).normalize_or_zero();
+        if n != DVec3::ZERO && !axes.iter().any(|(a, _)| a.dot(n) > 1.0 - 1e-9) {
+            axes.push((n, reach(n)));
+        }
+    }
+    let thin = axes.iter().map(|&(n, d)| 0.5 * (d + reach(-n))).fold(far, f64::min);
+    (hull, axes, thin)
 }
 
 /// What a fragment's cells read of its parent, by parent column (face, i, j): its height, ground, rock and plants
@@ -227,14 +280,15 @@ impl Body {
         assert!(self.baked.is_none() && self.land.is_none(), "a fragment's land is its parent's");
         self.r0 = self.radius / 8.0;
         self.layers = (((self.radius + AMP + BUILD_HEADROOM) / self.r0).ln() / self.lnq).ceil() as i32;
-        self.piece = Some(Box::new(Piece { parent, cell, inv: t.inverse(), t, scars }));
+        let (hull, axes, thin) = hull(&parent, &cell, t, self.radius);
+        self.piece = Some(Box::new(Piece { parent, cell, inv: t.inverse(), t, scars, hull, axes, thin }));
         self
     }
     /// The reach of the piece of `parent` in `cell` carried by `t`: the farthest of its ground over 1024 directions
     /// and 8 m (a break's pieces' on its worker, sent with the cut; a ridge between the directions is under the
     /// grid's headroom over the reach, `AMP` and more).
     pub fn piece_reach(parent: &Arc<Body>, cell: &Cell, t: DAffine3, scars: usize) -> f64 {
-        let probe = Piece { parent: parent.clone(), cell: cell.clone(), inv: t.inverse(), t, scars };
+        let probe = Piece { parent: parent.clone(), cell: cell.clone(), inv: t.inverse(), t, scars, hull: Vec::new(), axes: Vec::new(), thin: 0.0 };
         lattice(1024).map(|d| Body::piece_height(&probe, d)).fold(0.0, f64::max) + 8.0
     }
     /// `with_cell` on a body just big enough for the piece (`piece_reach`), its noise from the cell's seed.
@@ -400,17 +454,22 @@ impl Body {
         }
         material(depth, &g)
     }
-    /// How far a piece of a break reaches from its centre along its unit direction d (its frame): to its cell's planes
-    /// or its parent's sphere, whichever is nearer (ADR 0358's contact: it rests on its flat cut face, not on its
-    /// sphere); its radius for any other body.
-    // shortcut: the cut faces' warp (a few m) and the parent's ground over or under its radius are left out; ask
-    // `piece_height` (far dearer) if a piece is seen resting in or over its ground by them
-    pub(super) fn extent(&self, d: DVec3) -> f64 {
-        let Some(pc) = &self.piece else { return self.radius };
-        let (o, e) = (pc.inv.translation, pc.inv.transform_vector3(d));
-        let (lo, hi) = pc.cell.span_by(o, e, 0.0);
-        let top = hi.min(sphere_exit(o, e, pc.parent.radius));
-        if lo <= top { top.clamp(0.0, self.radius) } else { 0.0 }
+    /// How far a piece of a break reaches from its centre along its unit direction d (its frame), its hull's support
+    /// (ADR 0358's contact: it rests on its flat cut faces, not on its sphere); its radius for any other body.
+    // shortcut: the cut faces' warp (a few m) is left out
+    pub(super) fn support(&self, d: DVec3) -> f64 {
+        match &self.piece {
+            Some(pc) if !pc.hull.is_empty() => pc.hull.iter().map(|p| p.dot(d)).fold(f64::MIN, f64::max).min(self.radius),
+            _ => self.radius,
+        }
+    }
+    /// Its faces to push a touch along (`Piece::axes`): none for a body that is no piece.
+    pub(super) fn axes(&self) -> &[(DVec3, f64)] {
+        self.piece.as_ref().map_or(&[], |pc| &pc.axes)
+    }
+    /// Half its thickness (`Piece::thin`), its radius for a body that is no piece.
+    pub(super) fn thin(&self) -> f64 {
+        self.piece.as_ref().filter(|pc| !pc.hull.is_empty()).map_or(self.radius, |pc| pc.thin)
     }
     /// Its surface radius over a cube map of `res` x `res` points a face (face, then row, then column), m: a
     /// fragment's shape for its far impostor.
