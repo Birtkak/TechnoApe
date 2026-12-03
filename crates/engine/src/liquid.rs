@@ -725,6 +725,10 @@ pub struct Liquids {
     wake_at: Option<Col>,
     /// The last ice block `thaw` stepped, when a call steps only a share of them: the next goes on after it (not saved).
     ice_at: Option<(Col, i32)>,
+    /// The followed ice blocks and the stored columns in order, listed on a round's first call (`cool_turn`) for
+    /// `thaw` and `wake_water` (not saved).
+    ice_order: Vec<(Col, i32)>,
+    wake_order: Vec<Col>,
     /// Each stored column's aquifer as `seep` last looked it up (not saved).
     aq_of: FxMap<Col, Option<Aq>>,
     /// Units of each fluid that froze (`cool`): into its `freeze` block, a block for every U, or, a sheet thinner
@@ -1992,8 +1996,8 @@ impl Liquids {
         // water's phases (liquids.md step 5): stored water off its rest is given a heat, ice blocks followed melt
         let ph = phases::Phases::of(rows.get(crate::fluids::WATER));
         if let Some(ph) = &ph {
-            self.wake_water(g, ph, phases::WAKE_COLS.div_ceil(of as usize));
-            self.thaw(g, dt, of, ph);
+            self.wake_water(g, ph, phases::WAKE_COLS.div_ceil(of as usize), k == 0);
+            self.thaw(g, dt, of, k == 0, ph);
             if k == 0 {
                 self.dry_films(g, dt, ph);
             }
@@ -2001,6 +2005,8 @@ impl Liquids {
         if self.heat.is_empty() {
             return out;
         }
+        // shortcut: heat that flows into another node mid-round is stepped by that node's turn, so it can miss or take
+        // a second step in the round; fix (a step's time kept per node) if a flowing melt's cooling is seen off
         let mut ids: Vec<u32> = self.heat.keys().copied().filter(|a| a % of == k).collect();
         ids.sort_unstable();
         for a in ids {
