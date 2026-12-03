@@ -34,6 +34,9 @@ pub(crate) struct App {
     /// The traced terrain (ADR 0022), beside the GPU it lives on.
     pub(crate) rt: Option<rt::Rt>,
     pub(crate) slots: ChunkSlots,
+    /// Each mesh's sea quads' largest side from any quad on (`gpu::sea_runs`), by its place in the quad buffer: how
+    /// coarse its far sea may be drawn.
+    pub(crate) sea_big: std::collections::HashMap<u32, Vec<(u32, u8)>>,
     /// The bounce light (ADR 0022).
     pub(crate) gi: Option<gi::Gi>,
     pub(crate) world: World,

@@ -127,6 +127,50 @@ pub(crate) const MAX_CHUNKS: usize = 1 << 16;
 pub(crate) const MAX_WQUADS: usize = 1 << 18;
 /// The sea's quads are drawn in SEA_SUB x SEA_SUB pieces (shader.wgsl vs_sea has the same number).
 pub(crate) const SEA_SUB: u32 = 8;
+/// A chunk's sea instances: chunk * SEA_STRIDE + the first of its grid (`sea_grid`), as vs_sea reads them.
+pub(crate) const SEA_STRIDE: u32 = 2048;
+
+/// A mesh's sea quads' largest side, from any quad to its end (the sea's lie last): (from, cells) where it grows,
+/// walking back from the end. A dozen entries at most; read by `sea_big`.
+pub(crate) fn sea_runs(q: &[[u32; 2]]) -> Vec<(u32, u8)> {
+    let mut out = Vec::new();
+    let mut big = 0;
+    for (i, w) in q.iter().enumerate().rev() {
+        let side = ((w[0] >> 18) & 31).max((w[0] >> 23) & 31) as u8 + 1;
+        if side > big {
+            big = side;
+            out.push((i as u32, side));
+        }
+    }
+    out
+}
+
+/// The largest side, in cells, of the quads from `from` on (1 when there are none).
+pub(crate) fn sea_big(runs: &[(u32, u8)], from: u32) -> u32 {
+    runs.iter().rev().find(|r| r.0 >= from).map_or(1, |r| r.1 as u32)
+}
+
+/// The grid a chunk's sea quads are cut into, as (its first instance in the chunk's SEA_STRIDE, pieces a side).
+/// Near, where a wave or a sag could show, every quad in SEA_SUB^2 as ever (start 0). Far (a 2 m wave under a
+/// quarter pixel), only as fine as keeps a piece's sag, the seam it would open onto the seabed, under a quarter pixel
+/// for the chunk's largest sea quad, `big` cells of its level (rounded up to B, a power of two): the grid
+/// 64 + (log2 B * 4 + log2 n) * 64, in which vs_sea gives each quad only as many pieces as its own size needs. A broken
+/// planet's far chunks drew 64 pieces a quad, 2.7 ms of the screen pass at 20 km. `px` is radians a pixel, `radius`
+/// the body's, `dist` to the chunk.
+pub(crate) fn sea_grid(dist: f32, px: f64, radius: f64, level: u8, big: u32) -> (u32, u32) {
+    // a 2 m wave (the longest band's height, and more) under a quarter pixel
+    if (dist as f64) * px * 0.25 <= 2.0 {
+        return (0, SEA_SUB);
+    }
+    let b2 = big.clamp(1, 32).next_power_of_two();
+    // the longest piece whose chord sags L^2 / 8R under a quarter pixel, and the fewest pieces a side to keep to it
+    let lp = (8.0 * radius * 0.25 * px * dist as f64).sqrt();
+    let mut n = 1u32;
+    while n < SEA_SUB && b2 as f64 * (1u64 << level) as f64 / n as f64 > lp {
+        n *= 2;
+    }
+    (64 + (b2.trailing_zeros() * 4 + n.trailing_zeros()) * 64, n)
+}
 pub(crate) const TS_RING: usize = 8;
 /// Timestamps a frame writes (ADR 0025): before the ray-tracing builds, after them, after the G-buffer, after
 /// the effects (ADR 0031), after `gi_trace`, after `temporal`, after the `atrous` passes, after the screen pass.
@@ -2523,6 +2567,60 @@ colour = [0.5, 0.5, 0.5]
             assert!(cut.iter().enumerate().all(|(k, &id)| t[s * IDS + k + 1][19] == id as u32), "leaves, season {s}");
             assert!(mix.iter().enumerate().all(|(k, &id)| t[s * IDS + k + 257][19] == id as u32), "patches, season {s}");
         }
+    }
+}
+
+#[cfg(test)]
+mod sea_grid_tests {
+    use super::*;
+
+    /// A sea quad's word as the mesher packs it: w and h cells (1..32) at bits 18 and 23.
+    fn quad(w: u32, h: u32) -> [u32; 2] {
+        [(w - 1) << 18 | (h - 1) << 23, 0]
+    }
+
+    #[test]
+    fn a_meshs_largest_quad_from_any_quad_on() {
+        let q = [quad(32, 1), quad(3, 9), quad(2, 2), quad(5, 1), quad(1, 1)];
+        let runs = sea_runs(&q);
+        for (from, big) in [(0, 32), (1, 9), (2, 5), (3, 5), (4, 1), (5, 1)] {
+            assert_eq!(sea_big(&runs, from), big, "from quad {from}");
+        }
+        assert_eq!(runs.len(), 4, "only where the largest grows: {runs:?}");
+        assert_eq!(sea_big(&sea_runs(&[]), 0), 1);
+    }
+
+    #[test]
+    fn near_seas_keep_every_piece_far_ones_only_what_hides_the_sag() {
+        let px = 70f64.to_radians() / 1080.0;
+        for level in 0..8u8 {
+            assert_eq!(sea_grid(0.0, px, 3600.0, level, 32), (0, SEA_SUB), "round the camera");
+            assert_eq!(sea_grid(2000.0, px, 3600.0, level, 32), (0, SEA_SUB), "where a wave shows");
+        }
+        let mut coarse = false;
+        for dist in [8000.0f32, 20_000.0, 60_000.0, 300_000.0] {
+            for r in [3600.0, 400.0, 7200.0] {
+                for level in 0..10u8 {
+                    for big in [1u32, 3, 8, 17, 32] {
+                        let (start, n) = sea_grid(dist, px, r, level, big);
+                        // the encoding: 64 + (log2 B * 4 + log2 n) * 64, B the largest quad's cells to a power of two
+                        let b2 = big.next_power_of_two();
+                        assert!([1, 2, 4, 8].contains(&n));
+                        assert_eq!(start, 64 + (b2.trailing_zeros() * 4 + n.trailing_zeros()) * 64);
+                        let sag = |n: u32| (b2 as f64 * (1u64 << level) as f64 / n as f64).powi(2) / (8.0 * r) / dist as f64 / px;
+                        assert!(n == SEA_SUB || sag(n) <= 0.25, "a piece's sag under a quarter pixel: {dist} {r} {level} {big}");
+                        assert!(n == 1 || sag(n / 2) > 0.25, "no finer than that: {dist} {r} {level} {big}");
+                        coarse |= n < SEA_SUB;
+                    }
+                }
+            }
+        }
+        assert!(coarse, "some far chunk drawn coarser");
+        // every grid in the stride, the chunk's own instances
+        assert!(64 + 24 * 64 <= SEA_STRIDE && (MAX_CHUNKS as u64) * SEA_STRIDE as u64 <= u32::MAX as u64 + 1);
+        let s = include_str!("shader_water.wgsl").replace("\r\n", "\n");
+        assert!(s.contains("const SEA_STRIDE: u32 = 2048u;"), "vs_sea reads the same stride");
+        assert!(s.contains("let grid = (local - 64u) / 64u;") && s.contains("n = 1u << (grid % 4u);") && s.contains("big = 1u << (grid / 4u);"), "vs_sea's grids");
     }
 }
 
