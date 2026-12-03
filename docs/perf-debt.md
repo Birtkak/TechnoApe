@@ -179,8 +179,24 @@ tried. Newest first; strike a line out when it is done.
   - Keep one `Drainage` and its scratch across the steps instead of allocating about ten arrays of the grid's
     size each step (page faults; the "other" second).
   - Skipping `drain` on some steps changes the land: a taste call and a map version.
-- **The bake's climate (2026-11-25).** 155 s of the 8 km planet's 340 s after the coarse year (ADR 0204);
-  `bake/life.rs` and the air model. Not profiled since the coarse grid.
+- **The bake's climate (2026-11-25; profiled 2026-12-03).** 155 s of the 8 km planet's 340 s after the coarse year (ADR 0204);
+  `bake/life.rs` and the air model. On 2026-12-03 (bake3, play build, seed 1337), the `climate (air model)` lap
+  takes 12.5 s of the 4 km planet's 26.6 s and 38.0 s of the 8 km planet's 67.1 s. It is the coarse year: 3,456
+  columns at 4 km and 13,824 at 8 km, a 20 s step, about 31,700 and 44,100 steps, so about 400 and 860 µs a step on
+  the pool. Per sweep of `Air::step_forces` on one thread, µs a step on the 3072 grid (3,456 columns, `air_cost` with
+  temporary timers): sun and heat over 238, column wind 495, edge wind and fractions 214, give scale 122, carry 608,
+  lift and rain 370; 2,050 in all. The pool cuts that to only about 420 (5x on 12 threads); at 13,824 columns
+  9,300 -> 2,700 (3.4x). The pool numbers moved 2x between runs while other jobs shared the PC.
+  - Done on branch `bake4-climate-wip` (the air state hashes for 1536 and 3072 and the fused-step tests match; the
+    maps' md5s are still to run): carry and give scale a column at a time, each edge read once for all four layers
+    (608 -> about 365 and 122 -> about 86 µs); each column's wind kept as vectors between steps (east * u +
+    north * v, made again seven times a step before; `draw` clears it); the latitudes' `sin_cos` kept; `exp(-tau)`
+    skipped without dust. Timed so far: about 2,050 -> 1,850 µs a step on one thread; the vector wind's gain was lost in
+    the PC's noise.
+  - Left: five `expf` a column a step in the rain (saturation) and `acos` and `sin` in `day_sun` are most of the
+    rain and sun sweeps, and they cannot change and keep the bits. The pool's six hand-offs a step cost about as much
+    as the work at 3,456 columns: fewer sweeps (the edges' wind and fractions done by both columns beside the scale)
+    or a pool of 6 threads (it was faster than 12 in one noisy run) are where the 4 km year gains most. Neither changes the bits.
 - **The ground water's solve on hill country (2026-11-25).** The 1536 test planet, seed 5: 8,675 sweeps and
   200 s against 6,875 and 118 s on the land before the hills; the 512 planet 3,625 sweeps against 1,925
   (`world/ground*.rs`, `baked_tests.rs`'s sweep bound). Steeper land converges slower: a multigrid or a better
