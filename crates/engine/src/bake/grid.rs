@@ -196,4 +196,16 @@ mod tests {
             }
         }
     }
+
+    /// `around` is symmetric, across the seams and at the corners too: o lists c whenever c lists o. The drainage's
+    /// tiled flood leans on it (`land::flood_tiled` takes a lake cell's lvl from the cells it lists, the slow flood from
+    /// the cells that list it). 192, 384, 768 and 1536: the 4 km and 8 km planets' erosion grids.
+    #[test]
+    fn around_is_symmetric() {
+        for m in [24, 25, 48, 102, 192, 256, 384, 768, 1536] {
+            let g = &Grid::new(m, m as f64 * 0.6);
+            let bad: Vec<(u32, u32)> = (0..g.n() as u32).flat_map(|c| g.around(c).filter(move |&o| !g.around(o).any(|x| x == c)).map(move |o| (c, o)).collect::<Vec<_>>()).collect();
+            assert!(bad.is_empty(), "m {m}: {} one-way pairs, as {:?}", bad.len(), &bad[..bad.len().min(4)]);
+        }
+    }
 }
