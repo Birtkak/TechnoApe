@@ -176,6 +176,56 @@ fn the_kept_air_and_the_cheaper_transport_give_the_reference_numbers() {
     }
 }
 
+/// A full store steps as the reference does too (`rest` tries no growth while it is full): a lava plume against a cap
+/// of 400 cells, stepped 300 times both ways, cells dissolving and growing again at the cap.
+#[test]
+fn a_full_store_gives_the_reference_numbers() {
+    let mut g = Box3::new(16, 16, 40);
+    g.fill(0..16, 0..16, 0..4, true);
+    let (mut a, mut b) = (Gas::default(), Gas::default());
+    (a.most, b.most) = (400, 400);
+    let mut full = 0;
+    for _ in 0..300 {
+        for gas in [&mut a, &mut b] {
+            for (x, y) in (6..10).flat_map(|x| (6..10).map(move |y| (x, y))) {
+                gas.hot_surface(&g, col(x, y), 4, 1100.0);
+            }
+        }
+        a.step_ref(&g);
+        b.step(&g);
+        full += (a.len() == 400) as usize;
+        assert_eq!((a.len(), a.lent, a.lent_e, a.made_cells, a.gone_cells), (b.len(), b.lent, b.lent_e, b.made_cells, b.gone_cells));
+        for (x, y) in a.cells.iter().zip(&b.cells) {
+            assert_eq!((x.p, x.m, x.e, x.v.map(f64::to_bits), x.nb), (y.p, y.m, y.e, y.v.map(f64::to_bits), y.nb));
+        }
+    }
+    assert!(full > 100 && a.gone_cells > 0, "full {full} steps, {} cells dissolved", a.gone_cells);
+}
+
+/// The cost of a step of a store at its cap over a big lava field (the 70 s /meteor run's: 1600 hot surfaces, 20,000
+/// cells, docs/perf-debt.md "A scar's strike and its heat"), keyed as the server steps it.
+/// cargo test -p engine --profile play --lib a_full_stores_cost -- --ignored --nocapture
+#[test]
+#[ignore]
+fn a_full_stores_cost() {
+    let mut g = Box3::new(64, 64, 48);
+    g.fill(0..64, 0..64, 0..4, true);
+    let body = col(0, 0).body();
+    let (mut gas, mut ms) = (Gas::default(), 0.0);
+    for k in 0..900 {
+        for (x, y) in (12..52).flat_map(|x| (12..52).map(move |y| (x, y))) {
+            gas.hot_surface(&g, col(x, y), 4, 1100.0);
+        }
+        let t = std::time::Instant::now();
+        gas.step_keyed(&g, Some((body, 0)));
+        ms += t.elapsed().as_secs_f64() * 1e3;
+        if k % 100 == 99 {
+            println!("{{\"steps\":{k},\"cells\":{},\"step_ms_mean\":{:.2}}}", gas.len(), ms / 100.0);
+            ms = 0.0;
+        }
+    }
+}
+
 /// ADR 0332: a meteorite into a lake lets tonnes of steam into a few cells at once: the store stays finite and every
 /// ledger closes while it spreads.
 #[test]

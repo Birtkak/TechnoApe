@@ -213,6 +213,9 @@ pub struct Gas {
     amb_key: Option<(u16, u64)>,
     amb_stale: bool,
     amb_stand: Vec<Pos>,
+    /// Cells the store holds at most (tests: a full store of a few hundred; 0: `MAX_CELLS`).
+    #[cfg(test)]
+    pub(crate) most: usize,
 }
 
 /// The value at a face from the cell behind the donor, the donor and the cell the flow goes to, at a Courant number
@@ -437,7 +440,7 @@ impl Gas {
         if let Some(&i) = self.at.get(&p) {
             return Some(i);
         }
-        if self.cells.len() >= MAX_CELLS || !open(&g.gaps(p.0), p.1) {
+        if self.cells.len() >= self.most() || !open(&g.gaps(p.0), p.1) {
             return None;
         }
         let a = self.amb_at(g, p)?;
@@ -469,6 +472,15 @@ impl Gas {
         self.at.insert(p, n);
         self.made_cells += 1;
         Some(n)
+    }
+
+    /// Cells the store holds at most: `MAX_CELLS` (a test's fewer).
+    fn most(&self) -> usize {
+        #[cfg(test)]
+        if self.most > 0 {
+            return self.most;
+        }
+        MAX_CELLS
     }
 
     /// Gives cell i back to the air at rest.
@@ -522,22 +534,26 @@ impl Gas {
             self.amb.clear();
             self.amb_stand.clear();
         }
-        self.fill_amb(g);
-        self.transport(g);
-        self.rest(g);
+        let ca = self.fill_amb(g);
+        self.transport(g, &ca);
+        self.rest(g, &ca);
         self.steps += 1;
     }
 
-    /// The air at rest at every cell and every open place beside one.
-    fn fill_amb(&mut self, g: &dyn Ground) {
+    /// The air at rest at every cell and every open place beside one; the cells', in their order.
+    fn fill_amb(&mut self, g: &dyn Ground) -> Vec<Amb> {
+        let mut ca = Vec::with_capacity(self.cells.len());
         for i in 0..self.cells.len() {
             let (p, nb, np) = (self.cells[i].p, self.cells[i].nb, self.cells[i].np);
-            if self.amb_in(g, p, true).is_none() {
+            if let Some(a) = self.amb_in(g, p, true) {
+                ca.push(a);
+            } else {
                 // shortcut: the world's air went at a cell (a body without air); its last at-rest air stands in
                 let c = &self.cells[i];
                 let a = Amb { m: c.m, e: c.e, rho: mass(&c.m), t: temp(&c.m, c.e), p: moles(&c.m) * R * temp(&c.m, c.e) };
                 self.amb.insert(p, (a, self.steps));
                 self.amb_stand.push(p);
+                ca.push(a);
             }
             for d in 0..6 {
                 if let (BG, Some(q)) = (nb[d], np[d]) {
@@ -549,6 +565,7 @@ impl Gas {
                 }
             }
         }
+        ca
     }
 
     /// The reference `step`: the air at rest asked anew each step and the transport as first written.
@@ -562,7 +579,7 @@ impl Gas {
         (self.amb_key, self.amb_stale) = (None, false);
         self.fill_amb(g);
         self.transport_ref(g);
-        self.rest(g);
+        self.rest_ref(g);
         self.steps += 1;
     }
 
@@ -574,14 +591,15 @@ impl Gas {
 
     /// The faces' speeds and the units across them: `transport_ref`'s numbers, each cell's air at rest and shares
     /// found once a step instead of once a face.
-    fn transport(&mut self, g: &dyn Ground) {
+    fn transport(&mut self, g: &dyn Ground, ca: &[Amb]) {
         let n = self.cells.len();
-        let ca: Vec<Amb> = self.cells.iter().map(|c| self.amb[&c.p].0).collect();
         let sh: Vec<([f64; NS], f64)> = self.cells.iter().map(|c| share(&c.m, c.e)).collect();
         let rho: Vec<f64> = self.cells.iter().map(|c| mass(&c.m)).collect();
         let pp: Vec<f64> = (0..n).map(|i| over(&self.cells[i], &ca[i])).collect();
         // the air at rest through each face onto it, by its index in `bg`
         let mut bg: Vec<Amb> = Vec::with_capacity(n);
+        // each cell's `bg` index through each face (the air at rest behind a donor, read again below)
+        let mut bgk: Vec<[u32; 6]> = vec![[u32::MAX; 6]; n];
         // (cell, slot, the other side: a cell or BG, speed out of the cell, its `bg` or u32::MAX)
         let mut faces: Vec<(u32, usize, u32, f64, u32)> = Vec::with_capacity(n * 3);
         for a in 0..n {
@@ -594,6 +612,7 @@ impl Gas {
                 }
                 let k = if o == BG {
                     bg.push(self.amb[&self.cells[a].np[d].unwrap()].0);
+                    bgk[a][d] = bg.len() as u32 - 1;
                     bg.len() as u32 - 1
                 } else {
                     u32::MAX
@@ -640,11 +659,12 @@ impl Gas {
                 (self.cells[i].m, self.cells[i].e)
             };
             let mut mv = [0i64; NS];
-            let mut ev = part(e, f);
-            for s in 0..NS {
-                mv[s] = part(m[s], f);
-            }
-            if donor != BG {
+            let ev = if donor == BG {
+                for s in 0..NS {
+                    mv[s] = part(m[s], f);
+                }
+                part(e, f)
+            } else {
                 // each species' share (and the heat a unit) at the face from the donor's and its neighbours' on the
                 // line of the flow, van Leer limited; whole units still leave the donor
                 let i = donor as usize;
@@ -653,7 +673,7 @@ impl Gas {
                 let (qb, hb) = match dc.nb[dd ^ 1] {
                     SOLID => sh[i],
                     BG => {
-                        let x = dc.np[dd ^ 1].and_then(|q| self.amb.get(&q)).map_or(&ca[i], |x| &x.0);
+                        let x = &bg[bgk[i][dd ^ 1] as usize];
                         share(&x.m, x.e)
                     }
                     o => sh[o as usize],
@@ -662,10 +682,13 @@ impl Gas {
                 let (qt, ht) = if to == BG { share(&bg[k as usize].m, bg[k as usize].e) } else { sh[to as usize] };
                 let units = f * m.iter().sum::<i64>() as f64;
                 for s in 0..NS {
-                    mv[s] = ((face(qb[s], qd[s], qt[s], f) * units).floor() as i64).clamp(0, part(m[s], 2.0 * f));
+                    // (none of a species the donor holds none of: its cap, `part(0, 2 f)`, is 0)
+                    if m[s] != 0 {
+                        mv[s] = ((face(qb[s], qd[s], qt[s], f) * units).floor() as i64).clamp(0, part(m[s], 2.0 * f));
+                    }
                 }
-                ev = ((face(hb, hd, ht, f) * units).floor() as i64).clamp(0, part(e, 2.0 * f));
-            }
+                ((face(hb, hd, ht, f) * units).floor() as i64).clamp(0, part(e, 2.0 * f))
+            };
             for (side, sign) in [(donor, -1), (to, 1)] {
                 if side == BG {
                     // the air at rest gives (or takes) it: booked as lent
@@ -812,9 +835,8 @@ impl Gas {
     }
 
     /// Cell i is off the air at rest: a species, its temperature, its pressure, or a face moving.
-    fn off(&self, i: usize) -> bool {
+    fn off(&self, i: usize, a: &Amb) -> bool {
         let c = &self.cells[i];
-        let a = &self.amb[&c.p].0;
         if (0..NS).any(|s| ((c.m[s] - a.m[s]) as f64 / MU_PER_KG as f64).abs() > SPECIES[s].tol) {
             return true;
         }
@@ -823,9 +845,36 @@ impl Gas {
     }
 
     /// Dissolves cells at rest among cells at rest; grows cells into the air at rest beside cells off it.
-    fn rest(&mut self, g: &dyn Ground) {
+    fn rest(&mut self, g: &dyn Ground, ca: &[Amb]) {
         let n = self.cells.len();
-        let off: Vec<bool> = (0..n).map(|i| self.off(i)).collect();
+        let off: Vec<bool> = (0..n).map(|i| self.off(i, &ca[i])).collect();
+        let (mut gone, mut grow) = (Vec::new(), Vec::new());
+        for i in 0..n {
+            let c = &mut self.cells[i];
+            c.hold = c.hold.saturating_sub(1);
+            let c = &self.cells[i];
+            if off[i] {
+                grow.extend((0..6).filter(|&d| c.nb[d] == BG).filter_map(|d| c.np[d]));
+            } else if c.hold == 0 && c.nb.iter().all(|&o| o >= BG || !off[o as usize]) {
+                gone.push(i as u32);
+            }
+        }
+        for &i in gone.iter().rev() {
+            self.dissolve(i);
+        }
+        // (a full store grows nothing: `activate` finds what is there or is refused)
+        if self.cells.len() < self.most() {
+            for q in grow {
+                self.activate(g, q);
+            }
+        }
+    }
+
+    /// `rest` as first written (tests: the reference): each cell's air at rest looked up, every growth tried.
+    #[cfg(test)]
+    fn rest_ref(&mut self, g: &dyn Ground) {
+        let n = self.cells.len();
+        let off: Vec<bool> = (0..n).map(|i| self.off(i, &self.amb[&self.cells[i].p].0)).collect();
         let (mut gone, mut grow) = (Vec::new(), Vec::new());
         for i in 0..n {
             let c = &mut self.cells[i];
