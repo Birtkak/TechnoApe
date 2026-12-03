@@ -839,6 +839,44 @@ mod tests {
         assert!(tried > 10 && hit > tried * 2 / 3, "{hit} of {tried} river columns drawn");
     }
 
+    /// Generation's lakes and rivers are drawn at least `THICK` over a floor right under them, as the stored water is:
+    /// a swamp's water a centimetre over its dirt was drawn in its plane and the two fought for the pixels, the dirt
+    /// in spikes over the water (bugs/2026-12-03_14-33-41).
+    #[test]
+    fn rivers_and_lakes_are_drawn_clear_of_the_floor_under_them() {
+        use crate::world::{generate, pidx, river_quads, Gen, Key, CS, THICK};
+        use glam::IVec3;
+        let map = MAP.clone();
+        let w = World::with_map(map.n, 32, map.seed, Some(map.clone()));
+        let b = &w.bodies[0];
+        let (mut floors, mut low) = (0, Vec::new());
+        for d in map.lines.segs.iter().filter(|g| g.fill[0] > 0.1).step_by(3).map(|g| g.a.normalize()).take(200) {
+            let blk = w.block_at(d * b.radius);
+            let Some((top, acct, _)) = b.water_at(blk.face, blk.pos.x, blk.pos.y) else { continue };
+            if acct == crate::liquid::SEA {
+                continue;
+            }
+            let key = Key { body: 0, face: blk.face, level: 0, pos: IVec3::new(blk.pos.x.div_euclid(CS), blk.pos.y.div_euclid(CS), (top.floor() as i32).div_euclid(CS)) };
+            let gen = generate(b, key, &[]);
+            let Gen::Cells(c) = &gen else { continue };
+            for q in river_quads(b, key, &[], &gen) {
+                let (qx, qy, z, qw, qh) = ((q[0] & 63) as usize, (q[0] >> 6 & 63) as usize, (q[0] >> 12 & 63) as usize, (q[0] >> 18 & 31) as usize + 1, (q[0] >> 23 & 31) as usize + 1);
+                // (a flat quad's level; a sloped one's at its middle)
+                let over = (q[1] & 0x3ffff) as f32 / 64.0 - (z - 1) as f32;
+                for (x, y) in (qx..qx + qw).flat_map(|x| (qy..qy + qh).map(move |y| (x, y))) {
+                    if c[pidx(x + 1, y + 1, z - 1)] != 0 {
+                        floors += 1;
+                        if over < THICK - 1.0 / 128.0 {
+                            low.push(over);
+                        }
+                    }
+                }
+            }
+        }
+        assert!(floors > 100, "{floors} columns on a floor looked at");
+        assert!(low.is_empty(), "{} of {floors} drawn closer than THICK over their floor: {:?}", low.len(), &low[..low.len().min(8)]);
+    }
+
     /// A walker follows a river from its spring to the sea (W5, ADR 0059): the longest river wet all the way,
     /// walked and swum by the player's own physics, is in the water nearly all the way and reaches the sea.
     #[test]

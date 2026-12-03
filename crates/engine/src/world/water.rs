@@ -1,6 +1,10 @@
 //! The sea's and rivers' quads of a chunk and the chunks water stands in.
 use super::*;
 
+/// Generation's water is drawn at least this far (layers) over a floor right under it, as the client's stored
+/// water is (`water.rs` THICK): in its plane the two fought for the pixels (bugs/2026-12-03_14-33-41).
+pub const THICK: f32 = 0.1;
+
 /// Generate the padded cell grid of a chunk: x, y, z = column i, column j, layer.
 /// The cell (at chunk `key`'s level) that holds the sea's mean surface, if it is in this chunk; the derived tide
 /// (ADR 0236 stage 2: a millimetre at most) never leaves it, as the mean lies an eighth under a layer's top.
@@ -171,6 +175,9 @@ pub fn river_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2
                     continue;
                 }
                 (l, gx, gy) = (((cz + 1) * s) as f64, 0.0, 0.0);
+            } else if matches!(gen, Gen::Cells(c) if c[pidx(x + 1, y + 1, zl)] != 0) {
+                // a floor right under it: drawn at least THICK over it, never in its plane
+                l = l.max((cz * s) as f64 + THICK as f64);
             }
             let q = |g: f64| ((g * 256.0).round().clamp(-63.0, 63.0) as i32 & 127) as u32;
             let lvl = ((l - base.z as f64) * 64.0).round().clamp(0.0, (1 << 18) as f64 - 1.0) as u32;
