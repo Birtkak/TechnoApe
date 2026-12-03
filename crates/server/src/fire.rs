@@ -35,6 +35,26 @@ pub(super) fn breath(w: &World, gas: &engine::gas::Gas, b: Block) -> f64 {
     breathes(w, b).filter_map(|(c, z, p)| gas.o2_share(&g, c, z, p)).fold(0.0, f64::max)
 }
 
+/// The cells lava heats (`Fires::heat`, once a second): the lava's top cell under each surface the gas found (ADR 0257,
+/// `sources`), the cells beside it and over it, and those beside the cell over it, that can catch where the air holds
+/// enough oxygen.
+pub(super) fn by_lava(w: &World, gas: &engine::gas::Gas, sources: &[(engine::liquid::Col, i32, f64)]) -> Vec<Block> {
+    let mut hot: Vec<Block> = sources
+        .iter()
+        .flat_map(|&(c, z, _)| {
+            let over = Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) };
+            let lava = Block { pos: over.pos - IVec3::Z, ..over };
+            fire::beside(w, lava).chain(fire::beside(w, over).filter(move |b| b.pos.z == over.pos.z)).collect::<Vec<_>>()
+        })
+        .collect();
+    hot.sort_by_key(order);
+    hot.dedup();
+    // only what can catch asks the air (seven cells' each): round a scar's pool nearly none does, and asking all was
+    // 30-42 ms once a second (docs/perf-debt.md); `Fires::heat` lights no other
+    hot.retain(|&b| fire::catches(w.block(b)) > 0.0 && breath(w, gas, b) >= fire::MIN_O2);
+    hot
+}
+
 impl Server {
     /// One tick of the fires: a fire placed this tick (creative, a command) taken in to burn out, the cells players
     /// stand in kept from catching, then once a second the cells by lava's surfaces near players and over
@@ -49,21 +69,7 @@ impl Server {
         let w = &self.world;
         self.burning.held = self.clients.iter().filter(|c| !c.spectator).flat_map(|c| phys::cells(w, c.phys.pos).collect::<Vec<_>>()).collect();
         if tick % fire::STEP == 0 {
-            let (w, gas) = (&self.world, &self.gas);
-            // the lava's top cell under each surface the gas found (ADR 0257), the cells beside it and over it, and
-            // those beside the cell over it
-            let mut hot: Vec<Block> = self
-                .gas_sources
-                .iter()
-                .flat_map(|&(c, z, _)| {
-                    let over = Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) };
-                    let lava = Block { pos: over.pos - IVec3::Z, ..over };
-                    fire::beside(w, lava).chain(fire::beside(w, over).filter(move |b| b.pos.z == over.pos.z)).collect::<Vec<_>>()
-                })
-                .collect();
-            hot.sort_by_key(order);
-            hot.dedup();
-            hot.retain(|&b| breath(w, gas, b) >= fire::MIN_O2);
+            let hot = by_lava(&self.world, &self.gas, &self.gas_sources);
             self.burning.heat(&mut self.world, &hot, LAVA, seed, tick);
             let w = &self.world;
             let mut over: Vec<Block> = w.fires.iter().filter(|b| RECIPES.furnace(w.block(**b)).is_some_and(|f| f.open)).map(|b| Block { pos: b.pos + IVec3::Z, ..*b }).collect();
