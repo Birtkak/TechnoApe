@@ -3518,6 +3518,22 @@ fn goto_callisto_waits_for_its_ground_and_leaves_the_player_on_it() {
     assert_eq!(engine::bodies::find("callisto"), Some(4));
 }
 
+/// A load of Mars on its way when a break took Mars in (`load_now`) changes nothing when it lands: the ledger's
+/// opening spliced once, the body the break cut from kept (the review of T2: `put_body` ignores a body in).
+#[test]
+fn a_late_load_of_a_body_a_break_took_in_changes_nothing() {
+    let (_tx, rx) = channel();
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, 6, rx);
+    assert!(!s.world.loaded(2), "Mars is a stub");
+    let late = s.world.loader(2).unwrap()().unwrap();
+    s.load_now(2);
+    assert!(s.world.loaded(2), "in for the break");
+    let (open, body) = (s.ore_open.clone(), s.world.bodies[2].clone());
+    assert!(!s.put_body(2, late), "a body in already is not put in again");
+    assert_eq!(s.ore_open, open, "the ledger's opening spliced once");
+    assert!(std::sync::Arc::ptr_eq(&s.world.bodies[2], &body), "the body the break cut from kept");
+}
+
 /// Step 6b review: with Mars's map on no disk its loader bakes it, and the bake runs on rayon's global pool; the
 /// ticks still never wait for it (the pool held through five of them), and Mars comes in once the pool is free.
 #[test]

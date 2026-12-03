@@ -48,7 +48,9 @@ impl Server {
         }
         for (i, r) in done {
             match r {
-                Ok(b) => self.put_body(i, b),
+                Ok(b) => {
+                    self.put_body(i, b);
+                }
                 Err(e) => {
                     let line = format!("{}'s ground cannot be loaded: {e}", self.world.bodies[i].name);
                     eprintln!("[technoape-server] {line}");
@@ -114,11 +116,12 @@ impl Server {
         self.loads.running.push((i, rx));
     }
 
-    /// Body i's ground goes in: the world's, the ore ledger's opening, the recording's.
-    fn put_body(&mut self, i: usize, b: engine::world::Body) {
+    /// Body i's ground goes in: the world's, the ore ledger's opening, the recording's. Whether it went in (not one in
+    /// already).
+    pub(super) fn put_body(&mut self, i: usize, b: engine::world::Body) -> bool {
         // (a load on its way when a break took the body in, `load_now`)
         if self.world.loaded(i) {
-            return;
+            return false;
         }
         let at = self.world.ore_base(i);
         self.ore_open.splice(at..at, engine::ore::count(&b).into_iter().map(|h| h.blocks as i64));
@@ -129,6 +132,7 @@ impl Server {
             c.player.pos = c.phys.pos.to_array();
         }
         self.log(Ev::Body { tick: self.tick, body: i as u16 });
+        true
     }
 
     /// Body i's ground in now, on this thread, as `put_body` takes it (a break's body: its pieces are cut from its map,
@@ -136,7 +140,9 @@ impl Server {
     pub(super) fn load_now(&mut self, i: usize) {
         let Some(load) = self.world.loader(i) else { return };
         match load() {
-            Ok(b) => self.put_body(i, b),
+            Ok(b) => {
+                self.put_body(i, b);
+            }
             Err(e) => eprintln!("[technoape-server] {}'s ground cannot be loaded for its break: {e}", self.world.bodies[i].name),
         }
     }
