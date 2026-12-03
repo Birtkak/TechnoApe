@@ -36,6 +36,10 @@ impl Server {
         if c.vitals.dead.is_some() || c.spectator || !self.reaches_furnace(at, c.phys.pos) {
             return;
         }
+        // no flame where the air holds too little oxygen (ADR 0311: Luna, a room burnt out), but in an electric machine
+        if !def.electric && super::fire::breath(&self.world, &self.gas, at) < engine::fire::MIN_O2 {
+            return;
+        }
         let f = self.furnaces.entry(key(at)).or_default();
         let in_fire = f.slots[engine::furnace::FUEL].is_some_and(|s| s.item == tinder);
         if !in_fire && items::count(&c.slots, tinder) == 0 {
@@ -77,6 +81,7 @@ impl Server {
     pub(super) fn furnaces(&mut self) {
         let dt = self.dt as f32;
         let keys: Vec<PileKey> = self.furnaces.keys().copied().collect();
+        let players: Vec<DVec3> = self.clients.iter().map(|c| c.phys.pos).collect();
         for k in keys {
             let b = unkey(k);
             // (a body not loaded yet reads as air: its furnaces wait for it, their stacks not laid at the spawn)
@@ -94,9 +99,17 @@ impl Server {
             // an open fire is not solid: water in its cell puts it out, as it does a torch (the review of
             // bugs/2026-11-30_19-47-34)
             let wet = def.open && self.world.water_surface(self.world.block_centre(b) - phys::up(&self.world, self.world.block_centre(b)) * 0.4).is_some();
+            // a fire burning chokes where the air holds too little oxygen, and needs a spark again (ADR 0311); near a
+            // player it breathes its oxygen out of the near gas, as a spreading fire does, so a sealed room runs out.
+            // An electric machine needs none (ADR 0366 amended).
+            let breathes = !def.electric && self.furnaces[&k].burning();
+            let choked = breathes && super::fire::breath(&self.world, &self.gas, b) < engine::fire::MIN_O2;
+            if breathes && !choked && players.iter().any(|p| (self.world.block_centre(b) - *p).length() < super::gas::KEEP) {
+                super::fire::breathe_out(&self.world, &mut self.gas, b);
+            }
             let f = self.furnaces.get_mut(&k).unwrap();
             let was = f.burning();
-            if wet {
+            if wet || choked {
                 f.douse();
             }
             // water a work takes out of a container leaves the world's water as steam: booked as removed

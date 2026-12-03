@@ -9,6 +9,10 @@ use super::*;
 use engine::power::{self, Kind, Store, MACHINES};
 use std::collections::HashMap;
 
+/// A step's longest sub-step, s, and the most sub-steps a step takes (a sleep's step of about 5,760 s: 96 of 60 s).
+const SUB: f64 = 60.0;
+const MAX_SUB: f64 = 128.0;
+
 /// The electricity the server keeps.
 pub(super) struct Power {
     /// Every machine, by its cell; each store's charge, J; each panel's power at its last look, W.
@@ -20,7 +24,7 @@ pub(super) struct Power {
     nets: Option<Vec<Vec<Block>>>,
     loaded: usize,
     /// The world time of the last step; NaN until the first (after a start or a load), which only sets it.
-    t: f64,
+    pub(super) t: f64,
     /// Every step's energy summed: made + drawn = used + charged + spilled.
     pub ledger: power::Ledger,
 }
@@ -115,15 +119,21 @@ impl Server {
         }
         // (the first step after a start or a load only sets the clock: none of the time before it is credited)
         let first = self.elec.t.is_nan();
-        let dt = (self.world.time - self.elec.t).min(3600.0);
+        let t0 = self.elec.t;
+        let dt = self.world.time - t0;
         self.elec.t = self.world.time;
+        // a step longer than SUB (a time warp's, a /time jump) is credited whole, in sub-steps that each look at the
+        // panels' sun at their middle (bug hunt S12: one look over hours filled the stores or not by aliasing); at most
+        // MAX_SUB looks a panel a step. A step of a second uses each panel's look of the last second.
+        let n = if dt <= SUB { 1 } else { (dt / SUB).ceil().min(MAX_SUB) as usize };
+        let h = dt / n as f64;
         if first || !(dt > 0.0) {
             self.elec.nets = Some(nets);
             return;
         }
         let mut stale = false;
         for net in &nets {
-            let (mut made, mut want, mut stores, mut lamps) = (0.0, 0.0, Vec::new(), Vec::new());
+            let (mut made, mut want, mut stores, mut lamps, mut panels) = (0.0, 0.0, Vec::new(), Vec::new(), Vec::new());
             for &b in net {
                 let m = self.world.block(b);
                 let Some(row) = MACHINES.of(m) else {
@@ -132,6 +142,7 @@ impl Server {
                 };
                 match row.kind {
                     Kind::Panel { .. } => {
+                        panels.push(b);
                         made += match self.elec.sun.get(&key(b)) {
                             Some(&w) => w,
                             None => {
@@ -150,13 +161,18 @@ impl Server {
                 }
             }
             let mut s: Vec<Store> = stores.iter().map(|x| x.1).collect();
-            let (share, l) = power::step(made, want, &mut s, dt);
+            let mut share = 1.0;
+            for k in 0..n {
+                let made = if n == 1 { made } else { panels.iter().map(|&b| self.panel_watts_at(b, t0 + (k as f64 + 0.5) * h)).sum() };
+                let (sh, l) = power::step(made, want, &mut s, h);
+                share = sh;
+                let led = &mut self.elec.ledger;
+                for (a, b) in [(&mut led.made, l.made), (&mut led.drawn, l.drawn), (&mut led.used, l.used), (&mut led.charged, l.charged), (&mut led.spilled, l.spilled)] {
+                    *a += b;
+                }
+            }
             for ((k, _), st) in stores.iter().zip(&s) {
                 self.elec.stored.insert(*k, st.energy);
-            }
-            let led = &mut self.elec.ledger;
-            for (a, b) in [(&mut led.made, l.made), (&mut led.drawn, l.drawn), (&mut led.used, l.used), (&mut led.charged, l.charged), (&mut led.spilled, l.spilled)] {
-                *a += b;
             }
             // a lamp is lit only with its full power (shortcut: no dimming)
             for (b, m, dark, lit) in lamps {
@@ -173,8 +189,13 @@ impl Server {
 
     /// Panel b's power now, W (`power::sunlight`).
     fn panel_watts(&self, b: Block) -> f64 {
+        self.panel_watts_at(b, self.world.time)
+    }
+
+    /// Panel b's power at world time t, W (`power::sunlight_at`).
+    fn panel_watts_at(&self, b: Block, t: f64) -> f64 {
         let Some(row) = MACHINES.of(self.world.block(b)) else { return 0.0 };
-        let (flux, cos, seen) = power::sunlight(&self.world, b);
+        let (flux, cos, seen) = power::sunlight_at(&self.world, b, t);
         row.watts(flux, cos, seen)
     }
 

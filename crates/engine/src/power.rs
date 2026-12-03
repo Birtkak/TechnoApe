@@ -127,9 +127,14 @@ pub static MACHINES: LazyLock<Machines> = LazyLock::new(|| Machines::parse(inclu
 
 /// The sunlight on the top face of block b now: its flux, W/m2 (`world::S0` at the home's distance from the sun, by
 /// the inverse square to b's body), the cosine of the sun from b's up, and whether the sun is seen from the face: no
-/// opaque block along the ray within 48 m, then no ground over it (the body's height) out to 2 km.
+/// water over it, no solid or opaque block along the ray within 48 m, then no ground over it (the body's height) out to 2 km.
 pub fn sunlight(w: &World, b: Block) -> (f64, f64, bool) {
-    let (bi, t) = (b.body as usize, w.time);
+    sunlight_at(w, b, w.time)
+}
+
+/// `sunlight` at world time t (a time warp's step looks at the sun through it: the server's `power`).
+pub fn sunlight_at(w: &World, b: Block, t: f64) -> (f64, f64, bool) {
+    let bi = b.body as usize;
     let (pose, sun) = (w.pose(bi, t), w.sky.sun(t));
     let to = pose.rot.inverse() * (sun - pose.centre);
     let flux = crate::world::S0 * ((w.pose(0, t).centre - sun).length() / to.length()).powi(2);
@@ -138,10 +143,17 @@ pub fn sunlight(w: &World, b: Block) -> (f64, f64, bool) {
     let p = w.block_centre(b);
     let up = (p - body.centre).normalize();
     let top = p + up * 0.51;
+    // (bug hunt S16) what a block lets through: no block row says, so a solid one takes the sun (glass, leaves), and
+    // water over the panel does. shortcut: only the cell over the panel is asked for a fluid (one look-up, not one a
+    // cell of the ray); water the slanting ray crosses beside it lets the sun through.
+    if w.fluid_at(top).is_some() {
+        return (flux, s.dot(up), false);
+    }
     let mut d = 0.25;
     while d < 48.0 {
         let c = w.block_at(top + s * d);
-        if c != b && BLOCKS.opaque(w.block(c)) {
+        let m = w.block(c);
+        if c != b && (BLOCKS.opaque(m) || BLOCKS.solid(m)) {
             return (flux, s.dot(up), false);
         }
         d += 0.25;
@@ -315,6 +327,32 @@ mod tests {
         let night = w.air_over_ground(1, -s);
         let (f4, c4, s4) = sunlight(&w, night);
         assert!(!s4 && c4 < -0.99 && panel.watts(f4, c4, s4) == 0.0, "{f4} {c4} {s4}");
+        // (bug hunt S16) glass and leaves overhead shade it too: a block that is solid takes the sun
+        for roof in ["glass", "oak leaves"] {
+            w.set_block(over, id(roof));
+            assert!(!sunlight(&w, b).2, "under {roof}");
+        }
+        w.set_block(over, AIR);
+        assert!(sunlight(&w, b).2, "the roof gone");
+    }
+
+    /// (bug hunt S16) A panel on the sea floor under the sun sees none of it: the water over it takes the light.
+    #[test]
+    fn a_panel_under_water_sees_no_sun() {
+        let w = World::new(256, crate::bodies::moon_columns(256), 1);
+        let (s, body) = (to_sun(&w, 0), &w.bodies[0]);
+        let sea = body.layer_r(body.sea.expect("Terra has a sea"));
+        let d = (0..4000)
+            .map(|k| {
+                let z = 1.0 - 2.0 * (k as f64 + 0.5) / 4000.0;
+                let t = k as f64 * 2.4;
+                DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
+            })
+            .find(|&d| d.dot(s) > 0.9 && body.height(d) < sea - 4.0)
+            .expect("sea under the sun");
+        let b = w.air_over_ground(0, d);
+        assert!(w.fluid_at(w.block_centre(b)).is_some(), "the panel's cell is under water");
+        assert!(!sunlight(&w, b).2, "the sea takes the sun");
     }
 
     /// A flat panel on Luna's equator through three of her days (28,800 s each, half of it night) with a lamp: with a

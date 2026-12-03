@@ -74,6 +74,8 @@ struct FurnaceRow {
     /// The crucible item its fire takes in its crucible slot, and the heat it is then held to (ADR 0324: the fire
     /// banked round the pot).
     crucible: Option<(String, f32)>,
+    #[serde(default)]
+    electric: bool,
 }
 
 #[derive(Deserialize)]
@@ -138,6 +140,9 @@ pub struct FurnaceDef {
     pub open: bool,
     /// The crucible item it takes (its crucible slot) and its top while one is in it (ADR 0324).
     pub crucible: Option<(u16, f32)>,
+    /// Electric in reality (the electrolyser, ADR 0366 amended): its fuel stands for the electrical energy booked, so
+    /// it needs no oxygen; every other furnace's fire does (ADR 0311).
+    pub electric: bool,
 }
 
 /// The hottest a fire, a work or a furnace may name (C).
@@ -564,7 +569,7 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
             Some((n, t)) => Some((item(&who, n)?, heat(&format!("{who} crucible"), *t)?)),
             None => None,
         };
-        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible });
+        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, electric: r.electric });
     }
     Ok((works, fuels, furnaces))
 }

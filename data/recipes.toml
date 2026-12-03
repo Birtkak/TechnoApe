@@ -899,11 +899,14 @@ key = { H = "hydrogen tank", O = "oxygen tank" }
 out = ["rocket propellant", 1]
 
 # The electrolyser: to 1450 C on charcoal, so molten regolith's 1400 C (mare basalt melts by about 1250 C).
+# `electric`: its fuel stands for the electrical energy booked, so it needs no oxygen (ADR 0366 amended); every
+# other furnace's fire needs the air's (ADR 0311).
 [[furnace]]
 block = "electrolyser"
 top = 1450
 rise = 80
 fall = 25
+electric = true
 
 # Ice melted into a tank, by any fire: 50 kmol x 6.01 kJ/mol of fusion.
 [[melt]]

@@ -142,6 +142,83 @@ fn a_fire_in_a_sealed_pocket_breathes_its_air_out_and_goes_out() {
     }
 }
 
+/// The near gas hears of edits (bug hunt S10): a stone placed into a pocket whose fire breathed its air out displaces
+/// the pocket's gas cell there (its air given back, nothing read in the stone), and the gas's ledger holds.
+#[test]
+fn a_block_placed_in_a_gas_cell_takes_its_place() {
+    let (mut s, links, at, _) = at_crucible(1);
+    let l = &links[0];
+    l.send(ToServer::Creative(true));
+    s.tick();
+    let cell = |dz: i32| Block { pos: at.pos + IVec3::new(0, 0, dz), ..at };
+    for di in -1..=1 {
+        for dj in -1..=1 {
+            for dz in -1..=2 {
+                let inside = di == 0 && dj == 0 && (0..=1).contains(&dz);
+                s.world.set_block(Block { pos: at.pos + IVec3::new(di, dj, dz), ..at }, if inside { AIR } else { BLOCKS.id("stone") });
+            }
+            s.world.regap(Block { pos: at.pos + IVec3::new(di, dj, 0), ..at });
+        }
+    }
+    s.world.set_block(at, BLOCKS.id("log"));
+    let (seed, tick) = (s.seed, s.tick);
+    s.burning.light(&mut s.world, at, seed, tick);
+    wait(&mut s, 15.0);
+    let o2 = |s: &Server| s.gas.o2_share(&s.world.ground(), World::col(cell(1)), at.pos.z + 1, false);
+    assert!(!alight(&s, at) && o2(&s).is_some_and(|o| o < fire::MIN_O2 + 0.02), "burnt out: {:?}", o2(&s));
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(cell(1)), material: BLOCKS.id("stone") });
+    s.tick();
+    assert_eq!(s.world.block(cell(1)), BLOCKS.id("stone"), "placed");
+    assert_eq!(o2(&s), None, "no air read in the stone");
+    wait(&mut s, 1.0);
+    assert!(s.gas.closes(), "the gas's ledger");
+}
+
+/// A furnace's fire needs oxygen as fire does (ADR 0311, bug hunt S11): a campfire on Luna does not light, its tinder
+/// kept; one lit in a sealed pocket of stone breathes the pocket out and chokes, its fuel left.
+#[test]
+fn a_campfire_needs_oxygen_to_light_and_to_burn() {
+    use engine::furnace::FUEL;
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::hello("ape".into()));
+    l.send(ToServer::Creative(true));
+    l.send(ToServer::Chat("/goto luna".into()));
+    wait(&mut s, 2.0);
+    let me = s.world.block_at(s.clients[0].phys.pos);
+    let top = |x: i32| (me.pos.z - 30..me.pos.z + 30).rev().find(|&z| BLOCKS.solid(s.world.block(Block { pos: IVec3::new(x, 16, z), ..me }))).expect("ground");
+    let feet = Block { pos: IVec3::new(16, 16, top(16) + 1), ..me };
+    let at = Block { pos: IVec3::new(18, 16, top(18) + 1), ..me };
+    l.send(ToServer::Move { pos: (s.world.block_centre(feet) - phys::up(&s.world, s.world.block_centre(feet)) * 0.45).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    s.tick();
+    feed(&mut s, l, 0, at, "stick", 2, FUEL as u16);
+    light(&mut s, l, 0, at, true);
+    assert!(!furnace_of(&s, at).burning(), "no fire in Luna's vacuum: {:?}", furnace_of(&s, at));
+    assert_eq!(items::count(&s.clients[0].slots, ITEMS.named("tinder").unwrap()), 1, "the tinder kept");
+
+    // Terra: a campfire in a sealed pocket of stone lights, then chokes
+    let (mut s, links, at, _) = at_crucible(1);
+    let l = &links[0];
+    for di in -1..=1 {
+        for dj in -1..=1 {
+            for dz in -1..=2 {
+                let inside = di == 0 && dj == 0 && (0..=1).contains(&dz);
+                s.world.set_block(Block { pos: at.pos + IVec3::new(di, dj, dz), ..at }, if inside { AIR } else { BLOCKS.id("stone") });
+            }
+            s.world.regap(Block { pos: at.pos + IVec3::new(di, dj, 0), ..at });
+        }
+    }
+    s.world.set_block(at, BLOCKS.id("campfire"));
+    feed(&mut s, l, 0, at, "oak log", 3, FUEL as u16);
+    light(&mut s, l, 0, at, true);
+    assert!(furnace_of(&s, at).burning(), "lit while the pocket holds air");
+    wait(&mut s, 20.0);
+    let f = furnace_of(&s, at);
+    assert!(!f.burning() && f.slots[FUEL].is_some(), "choked, its fuel left: {f:?}");
+    assert!(s.gas.closes(), "the gas's ledger");
+}
+
 /// A log alight in a ball of leaves (the heart of a tree's crown) burns on: leaves and plants let the air through, so
 /// a crown's fire is not choked for want of an open cell beside it (no fire without oxygen must not weaken spread).
 #[test]

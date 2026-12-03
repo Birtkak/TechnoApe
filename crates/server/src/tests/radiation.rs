@@ -57,6 +57,24 @@ fn the_dose_builds_on_luna_in_the_open_and_not_under_rock_and_terra_shields() {
     assert!(s.dose_rate(0) < 1e-3 * open(), "under rock: {} of {}", s.dose_rate(0), open());
 }
 
+/// Bug hunt S13: a player who goes creative on Luna takes no dose, and the HUD is told so (the rate 0), not left on
+/// the last survival numbers.
+#[test]
+fn going_creative_tells_the_hud_the_rate_is_gone() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::hello("ape".into()));
+    l.send(ToServer::Chat("/goto luna".into()));
+    l.send(ToServer::Input(Input::default()));
+    run(&mut s, 3.0);
+    assert!(s.dose_rate(0) > 0.5 * open(), "Luna in the open");
+    drop(drain(l));
+    l.send(ToServer::Chat("/playmode creative".into()));
+    run(&mut s, 2.0);
+    let told = drain(l).iter().filter_map(|m| if let ToClient::Radiation { rate, storm, .. } = m { Some((*rate, *storm)) } else { None }).last();
+    assert_eq!(told, Some((0.0, None)), "the HUD is told the rate is gone");
+}
+
 /// The storms are the seed's: the warning reaches every client exposed to them in chat and on the HUD before one,
 /// the rate is the storm's while it is on, and it is said when it is over.
 #[test]
