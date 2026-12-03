@@ -232,9 +232,10 @@ struct Walk {
     /// Per body: the visible chunks still pending, and those of them with nothing drawn over them.
     missing: Vec<u32>,
     holes: Vec<u32>,
-    /// Per body: the chunks it asked jobs for (a body with some is walked again, not kept: its asks are dropped when
-    /// the workers are full).
-    asked: Vec<u32>,
+    /// The jobs it asked for, which a body kept from it asks again (they are dropped when the workers are full).
+    reqs: Vec<(f64, Key)>,
+    /// Per body: a child left out of view held its cover, a choice a new look may change (such a body is walked).
+    by_view: Vec<bool>,
     /// Per body: the camera in its frame when it was last walked.
     cams: Vec<DVec3>,
     /// The look it was walked for (`View::planes`).
@@ -365,11 +366,10 @@ pub struct Streamer {
     walk: Option<Walk>,
     /// The frame of the last walk; slots age from it.
     walk_frame: u64,
-    /// A job was applied or a slot evicted since the last walk: the next frame walks.
+    /// A slot was evicted or every one changed since the last walk: the next frame walks them all.
     dirty: bool,
-    /// Per body: a fragment (ADR 0362), walked on its own when a job of its lands (`dirty_on`) as when it moves, the
-    /// last walk's chunks of the others kept: a break's pieces move every frame.
-    partial_ok: Vec<bool>,
+    /// Per body: a job of its landed, so it is walked again (on its own when nothing else changed, the last walk's
+    /// chunks of the others kept, as when it moves: a break's pieces move every frame, ADR 0362).
     dirty_on: Vec<bool>,
     /// Counts the drawn walks, the partial ones too (`Walk::stamp`), and the partial ones since the last full one.
     draw_no: u64,
@@ -658,7 +658,6 @@ impl Streamer {
             raised_seen: 0,
             walk_no: 0,
             on: world.bodies.iter().enumerate().map(|(i, b)| !b.gas && world.loaded(i)).collect(),
-            partial_ok: (0..world.bodies.len()).map(|i| world.is_fragment(i)).collect(),
             dirty_on: vec![false; world.bodies.len()],
             draw_no: 0,
             partials: 0,
@@ -676,7 +675,6 @@ impl Streamer {
         self.root_ids.resize(self.root_ids.len() + self.roots.len() - n, NONE);
         self.on.push(!world.bodies[bi].gas && world.loaded(bi));
         self.ready.push(false);
-        self.partial_ok.push(world.is_fragment(bi));
         self.dirty_on.push(false);
         self.dirty = true;
     }
@@ -843,6 +841,8 @@ impl Streamer {
         // the walk depends on the camera's place and the slots only: a frame where neither changed culls the
         // last walk's chunks for this look instead (ADR 0025, F)
         let cams: Vec<DVec3> = (0..world.bodies.len()).map(|b| view.cam_in(b as u16)).collect();
+        // (the asks from here on are this walk's, which the next one that keeps a body asks again)
+        let req0 = reqs.len();
         // the bodies this walk walks (None: all), and the last walk, whose chunks of the others it keeps
         let (mut walked, mut old): (Option<Vec<bool>>, Option<Walk>) = (None, None);
         if draw {
@@ -864,33 +864,36 @@ impl Streamer {
                 self.cull(view, prio_mul, out, reqs, st);
                 return;
             }
-            // only other bodies than the camera's moved (or a fragment's job landed): they are walked alone, every
-            // other body's chunks kept as the last walk drew them (a break's 170 pieces move every frame, ADR 0362),
-            // unless one of those still asks for jobs; a full walk at least every `FULL_EVERY` frames, which slots
-            // age from
-            let partial = !self.dirty
-                && !turned
-                && !lifted
-                && self.walk.as_ref().is_some_and(|w| w.cams.len() == cams.len())
-                && self.partials < FULL_EVERY
-                && (0..moved.len()).all(|b| if moved[b] { b != cf } else { self.walk.as_ref().is_some_and(|w| w.asked[b] == 0) });
+            // only the bodies that moved (or a fragment's job landed), the camera's own if the look turned, and those
+            // whose cover hung on the look are walked; every other body's chunks are kept as the last walk drew them,
+            // its asks asked again (a break's 170 pieces move every frame, ADR 0362; riding one, its own meshes land
+            // every frame and the rest still wait for theirs: a full walk of all, 15 ms a frame, bugs/2026-12-03_17-28-50);
+            // a full walk at least every `FULL_EVERY` frames, which slots age from
+            let walk_b: Vec<bool> = match &self.walk {
+                // (`by_view` is a look-dependent choice: a frame whose look did not turn re-picks the same cover)
+                Some(w) if w.cams.len() == cams.len() => (0..moved.len()).map(|b| moved[b] || (turned && (w.by_view[b] || b == cf))).collect(),
+                _ => vec![true; moved.len()],
+            };
+            let partial = !self.dirty && !lifted && self.partials < FULL_EVERY && walk_b.contains(&false);
             if partial {
                 // the others' touched chunks, as a frame that only culls asks them
                 for k in std::mem::take(&mut self.touched) {
                     let Some(s) = self.slots.get(&k) else { continue };
-                    if !moved[k.body as usize] && s.leaf_at == self.walk_frame && s.needs_job() {
+                    if !walk_b[k.body as usize] && s.leaf_at == self.walk_frame && s.needs_job() {
                         let d = ((s.bounds.c - view.cam_in(k.body)).length() - s.bounds.rad).max(0.0);
                         let hidden = self.hidden(view, k.body, &s.bounds);
                         reqs.push((d * prio_mul * if hidden { 3.0 } else { 1.0 } + if s.hurry() { 0.0 } else { REFINE }, k));
                         st.requests += 1;
                     }
                 }
-                for (b, m) in moved.iter().enumerate() {
+                for (b, m) in walk_b.iter().enumerate() {
                     if *m {
                         self.dirty_on[b] = false;
                     }
                 }
-                walked = Some(moved);
+                // the walked bodies set it again
+                self.look_dirty = false;
+                walked = Some(walk_b);
                 old = self.walk.take();
                 self.partials += 1;
             } else {
@@ -908,6 +911,15 @@ impl Streamer {
         self.mark_edited(world);
         self.drawn.clear();
         let first = out.len();
+        // the kept bodies' asks, those still waiting
+        if let (Some(w), Some(o)) = (&walked, &old) {
+            for &(p, k) in &o.reqs {
+                if !w[k.body as usize] && self.slots.get(&k).is_some_and(|s| s.needs_job()) {
+                    reqs.push((p, k));
+                    st.requests += 1;
+                }
+            }
+        }
         // the kept chunks of the bodies not walked, culled for this view and in this walk's list
         if let (Some(w), Some(o)) = (&walked, &old) {
             for (d, bd) in &o.draws {
@@ -926,15 +938,28 @@ impl Streamer {
         // (chunk, covered, its slot's place when its parent knew it, which root it is or `NONE`)
         let slots = &self.slots;
         let known = |k: &Key, i: u32| (!self.slow_walk && i != NONE && slots.slab[i as usize].live && slots.slab[i as usize].key == *k).then_some(i);
-        let mut stack: Vec<(Key, bool, u32, u32)> = (self.roots.iter().zip(&self.root_ids).enumerate())
-            .filter(|(_, (k, _))| self.on[k.body as usize] && walked.as_ref().is_none_or(|w| w[k.body as usize]) && self.in_band(world, **k))
-            .map(|(r, (k, &i))| (*k, false, known(k, i).unwrap_or(NONE), r as u32))
-            .collect();
-        let (mut holes_on, mut missing_on, mut asked_on) = (vec![0u32; self.on.len()], vec![0u32; self.on.len()], vec![0u32; self.on.len()]);
-        let (stamp, leaf_stamp) = (self.draw_no, self.walk_frame);
+        // the look-ahead passes over a body too far for its camera to split a root (its roots would only repeat the
+        // drawn walk's asks): riding a break's piece, or flying, it walked all 170 bodies every fourth frame
+        // (bugs/2026-12-03_17-28-50); the slow walk, the reference, walks them all
         // The look-ahead splits 10 % earlier: its camera is a straight-line guess, and a chunk the real camera
         // only grazes (a few frames inside the split distance) would otherwise never be requested ahead.
         let kk = if draw { self.opts.k } else { self.opts.k * 1.1 };
+        let reach: Vec<bool> = (0..cams.len())
+            .map(|b| {
+                let body = &world.bodies[b];
+                let root = Key { body: b as u16, face: 0, level: body.root_level, pos: IVec3::ZERO };
+                // (a root's bounds lie within the top layer's sphere, so the distance to that sphere is no more than
+                // any root's own: a body that far is drawn as its roots, which the drawn walk asks)
+                draw || self.slow_walk || (cams[b] - body.centre).length() - body.layer_r(body.layers as f64) < kk * edge(world, &root)
+            })
+            .collect();
+        let mut stack: Vec<(Key, bool, u32, u32)> = (self.roots.iter().zip(&self.root_ids).enumerate())
+            .filter(|(_, (k, _))| self.on[k.body as usize] && reach[k.body as usize] && walked.as_ref().is_none_or(|w| w[k.body as usize]) && self.in_band(world, **k))
+            .map(|(r, (k, &i))| (*k, false, known(k, i).unwrap_or(NONE), r as u32))
+            .collect();
+        let (mut holes_on, mut missing_on) = (vec![0u32; self.on.len()], vec![0u32; self.on.len()]);
+        let mut by_view_on = vec![false; self.on.len()];
+        let (stamp, leaf_stamp) = (self.draw_no, self.walk_frame);
         let frame = self.frame;
         while let Some((k, covered, id, root)) = stack.pop() {
             self.visits += 1;
@@ -1007,7 +1032,9 @@ impl Streamer {
                 let all = covered || all;
                 // that choice depends on the look, which a frame that only culls does not check: walk again until
                 // the hidden child is in, or turning round shows its hole (the review of ADR 0073)
-                self.look_dirty |= by_view && all && !covered;
+                if by_view && all && !covered {
+                    (self.look_dirty, by_view_on[k.body as usize]) = (true, true);
+                }
                 let mut cov = covered;
                 if !all && !covered && draw && self.emit_at(view, id, None, out) {
                     cov = true;
@@ -1056,7 +1083,6 @@ impl Streamer {
                     reqs.push((p, k));
                 }
                 st.requests += 1;
-                asked_on[k.body as usize] += 1;
             }
             if pending {
                 if draw && !hidden {
@@ -1080,7 +1106,7 @@ impl Streamer {
             // the bodies not walked keep their counts and the camera they were walked for
             if let (Some(w), Some(o)) = (&walked, &old) {
                 for b in (0..w.len()).filter(|&b| !w[b]) {
-                    (missing_on[b], holes_on[b], asked_on[b], cams[b]) = (o.missing[b], o.holes[b], o.asked[b], o.cams[b]);
+                    (missing_on[b], holes_on[b], cams[b], by_view_on[b]) = (o.missing[b], o.holes[b], o.cams[b], o.by_view[b]);
                     (st.missing, st.holes) = (st.missing + o.missing[b], st.holes + o.holes[b]);
                 }
             }
@@ -1091,7 +1117,8 @@ impl Streamer {
             }
             debug_assert_eq!(out.len() - first, self.drawn.len());
             let draws = out[first..].iter().copied().zip(self.drawn.drain(..)).collect();
-            self.walk = Some(Walk { draws, first: first as u32, stamp, missing: missing_on, holes: holes_on, asked: asked_on, cams, planes: view.planes });
+            let reqs = reqs[req0..].to_vec();
+            self.walk = Some(Walk { draws, first: first as u32, stamp, missing: missing_on, holes: holes_on, reqs, by_view: by_view_on, cams, planes: view.planes });
         }
     }
 
@@ -1329,8 +1356,9 @@ impl Streamer {
                     let d = &mut w.draws[(s.drawn_at.1 - w.first) as usize].0;
                     (d.off, d.len, d.water, d.cut, d.ray_cut, d.fluff, d.glass, d.still) = (off, len, water, cut, ray_cut, fluff, glass, still);
                 }
-                _ if self.partial_ok[r.key.body as usize] => self.dirty_on[r.key.body as usize] = true,
-                _ => self.dirty = true,
+                // (its body walked again, alone if nothing else changed: while a break's world streams in, its home's
+                // and moon's meshes landing walked all 170 bodies every few frames, bugs/2026-12-03_17-28-50)
+                _ => self.dirty_on[r.key.body as usize] = true,
             }
             s.state = new;
             s.shown_v = r.version;
@@ -1755,6 +1783,12 @@ mod tests {
         }
         assert_eq!(keys.len(), 8, "{keys:?}");
     }
+    /// The parallel tests share the world's raised-ceiling counter (`CEILING_RAISED`): a walk that must be partial
+    /// sets it as seen, so a tile another test builds does not turn it into a full walk (the flake in
+    /// `a_coarse_chunk_does_not_cover_once_its_visible_children_are_in`).
+    fn no_raise(s: &mut Streamer) {
+        s.raised_seen = crate::world::CEILING_RAISED.load(std::sync::atomic::Ordering::Relaxed);
+    }
     /// Selects, meshes and applies until nothing is missing or asked for; the chunks it draws.
     fn settle(s: &mut Streamer, w: &World, cam: DVec3) -> Vec<DrawChunk> {
         let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], w);
@@ -1763,6 +1797,7 @@ mod tests {
             s.apply(usize::MAX, &mut st, |_, _| {});
             s.frame += 1;
             s.select(w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
+            no_raise(s);
             s.dispatch(w, &mut reqs);
             if s.frame % 30 == 0 {
                 s.evict(120); // as the client does
@@ -2076,6 +2111,126 @@ mod tests {
             assert_eq!(keys(&out), keys(&full), "the same chunks drawn");
             assert_eq!((st.missing, st.holes), (st2.missing, st2.holes));
         }
+    }
+
+    /// Riding a piece after a break (bugs/2026-12-03_17-28-50, 5 fps): its own meshes land every frame, the look turns
+    /// and the other pieces still wait for jobs, yet a frame walks only the piece ridden; the rest are kept, their asks
+    /// carried, and it draws and asks what a walk of every body does.
+    #[test]
+    fn riding_a_piece_walks_it_alone_while_the_others_still_ask() {
+        let mut w = World::new(768, 256, 7);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let mut s = Streamer::new(&w, 1 << 22, opts);
+        let r = w.bodies[0].radius;
+        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 6).unwrap();
+        let added = w.shatter(&p).unwrap();
+        for b in added.clone() {
+            s.add_body(&w, b);
+        }
+        let rode = added.start;
+        let f = &w.bodies[rode];
+        let cam = f.centre + DVec3::Z * (f.height(DVec3::Z) + 300.0);
+        assert!(s.seen(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), 1e-3).is_empty());
+        settle(&mut s, &w, cam);
+        let keys = |out: &[DrawChunk]| {
+            let mut v: Vec<(Key, bool)> = out.iter().map(|d| (d.key, d.hidden)).collect();
+            v.sort_by_key(|(k, h)| (k.body, k.face, k.level, k.pos.x, k.pos.y, k.pos.z, *h));
+            v
+        };
+        let asks = |r: &[(f64, Key)]| {
+            let mut v: Vec<Key> = r.iter().map(|r| r.1).collect();
+            v.sort_by_key(|k| (k.body, k.face, k.level, k.pos.x, k.pos.y, k.pos.z));
+            v.dedup();
+            v
+        };
+        // another piece's drawn chunk changed and waits for its job
+        let other = s.walk.as_ref().unwrap().draws.iter().map(|d| d.0.key).find(|k| k.body as usize != rode && k.body as usize >= added.start).unwrap();
+        s.slots.get_mut(&other).unwrap().want_v += 1;
+        s.touched.push(other); // as `touch_block` does
+        // (the pieces held still: their moves are `moving_pieces_walk_alone_and_draw_as_a_full_walk`'s)
+        // a look that turned, without culling anything differently: the last plane still holds every point
+        let mut planes = [Vec4::new(0.0, 0.0, 0.0, 1.0); 6];
+        planes[0].w = 1e6;
+        for _ in 0..3 {
+            let view = View::new(cam, planes, &w);
+            // the ridden piece's mesh landed, the look turned
+            (s.dirty_on[rode], s.look_dirty) = (true, true);
+            let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
+            let v0 = s.visits;
+            no_raise(&mut s);
+            s.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
+            let part = s.visits - v0;
+            let (mut full, mut reqs2, mut st2) = (Vec::new(), Vec::new(), FrameStats::default());
+            s.dirty = true;
+            let v0 = s.visits;
+            no_raise(&mut s);
+            s.select(&w, &view, true, 1.0, &mut full, &mut reqs2, &mut st2);
+            let all = s.visits - v0;
+            assert!(part > 0 && part * 2 < all, "the ridden piece walked alone: {part} visits against {all}");
+            assert_eq!(keys(&out), keys(&full), "the same chunks drawn");
+            assert!(asks(&reqs).contains(&other), "the other piece's ask carried");
+            assert_eq!(asks(&reqs), asks(&reqs2), "the same chunks asked");
+            assert_eq!((st.missing, st.holes), (st2.missing, st2.holes));
+        }
+    }
+
+    /// The look-ahead over a break's pieces (bugs/2026-12-03_17-28-50: riding one, or flying, it walked all 170 bodies
+    /// every fourth frame): it passes over the bodies too far for its camera to split a root, whose roots the drawn
+    /// walk asks for already. The camera stands on the home's far side, so the break's pieces lie beyond their own
+    /// split distance (the home's roots are larger and stay walked).
+    #[test]
+    fn the_look_ahead_passes_over_far_pieces() {
+        let mut w = World::new(1536, 256, 7);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let mut s = Streamer::new(&w, 1 << 22, opts);
+        let r = w.bodies[0].radius;
+        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 256).unwrap();
+        let added = w.shatter(&p).unwrap();
+        for b in added.clone() {
+            s.add_body(&w, b);
+        }
+        let cam = w.bodies[0].centre + DVec3::X * (r + 300.0);
+        let planes = [Vec4::new(0.0, 0.0, 0.0, 1.0); 6];
+        let view = View::new(cam, planes, &w);
+        assert!(s.seen(&w, &view, 1e-3).is_empty());
+        let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
+        s.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
+        let ahead = View::ahead(&w, cam, DVec3::Z * 20.0, planes);
+        let look = |s: &mut Streamer| {
+            let (mut sink, mut asks, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
+            let v0 = s.visits;
+            no_raise(s);
+            s.select(&w, &ahead, false, 1.5, &mut sink, &mut asks, &mut st);
+            let mut keys: Vec<Key> = asks.iter().map(|r| r.1).collect();
+            keys.sort_by_key(|k| (k.body, k.face, k.level, k.pos.x, k.pos.y, k.pos.z));
+            (s.visits - v0, keys)
+        };
+        s.slow_walk = true;
+        let (all, want) = look(&mut s);
+        s.slow_walk = false;
+        let (looked, got) = look(&mut s);
+        // (what it leaves out, the far bodies' roots, the drawn walk asks)
+        assert!(got.iter().all(|k| want.contains(k)), "an ask the walk of every body does not make");
+        // the pieces beyond the look-ahead's split distance are passed over: each root it does not walk is a visit
+        // saved, and a body walked would visit its roots at least (the home is nearer and stays walked, so the walk
+        // is not halved: it is the share the far pieces no longer cost)
+        let far: Vec<usize> = added.clone().filter(|&b| {
+            let bd = &w.bodies[b];
+            let root = Key { body: b as u16, face: 0, level: bd.root_level, pos: IVec3::ZERO };
+            (ahead.cam_in(b as u16) - bd.centre).length() - bd.layer_r(bd.layers as f64) >= opts.k * 1.1 * edge(&w, &root)
+        }).collect();
+        assert!(!far.is_empty(), "no piece is beyond the look-ahead's split distance");
+        // (the drawn walk asks each far piece's own root: that is why the look-ahead may pass them over)
+        let far_roots: Vec<Key> = far.iter().map(|&b| Key { body: b as u16, face: 0, level: w.bodies[b].root_level, pos: IVec3::ZERO }).collect();
+        assert!(
+            far_roots.iter().all(|k| reqs.iter().any(|r| r.1 == *k)),
+            "the drawn walk does not ask every far piece's root: {:?}",
+            far_roots.iter().find(|k| !reqs.iter().any(|r| r.1 == **k))
+        );
+        // (a far piece's roots are the drawn walk's, which is why the look-ahead may pass them over)
+        let missed: Vec<&Key> = want.iter().filter(|k| !got.contains(k) && !reqs.iter().any(|r| r.1 == **k) && !far.contains(&(k.body as usize))).collect();
+        assert!(missed.is_empty(), "asked by neither walk: {:?}", &missed[..missed.len().min(4)]);
+        assert!(all - looked >= far.len() as u64, "the look-ahead walked {looked} chunks of {all}: it passed over fewer than the {} far pieces' roots", far.len());
     }
 
     /// What a walk costs over a broken planet's pieces as they fly (`--ignored --nocapture`).
@@ -2403,6 +2558,11 @@ mod tests {
         let w = World::new(1536, 64, 1337);
         let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
         let mut s = Streamer::new(&w, 1 << 22, opts);
+        // (only the home: the look-ahead now passes bodies beyond its split distance over, which the far-pieces test
+        // covers; this one compares what the two walks make of one body's chunks)
+        for on in s.on.iter_mut().skip(1) {
+            *on = false;
+        }
         let b = &w.bodies[0];
         let ground = b.spawn_point() + b.spawn * 1.7;
         settle(&mut s, &w, ground);
@@ -2414,6 +2574,7 @@ mod tests {
                 (s.slow_walk, s.dirty, s.frame) = (slow, true, s.frame + 1);
                 let v0 = s.visits;
                 let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
+                no_raise(s);
                 s.select(&w, &view, draw, 1.0, &mut out, &mut reqs, &mut st);
                 let key = |k: &Key| (k.face, k.level, k.pos.x, k.pos.y, k.pos.z);
                 let mut o: Vec<_> = out.iter().map(|d| (key(&d.key), d.off, d.len, d.hidden, d.dist.to_bits())).collect();
