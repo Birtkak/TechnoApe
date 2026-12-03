@@ -359,3 +359,37 @@ fn solid_ice_cost_on_an_airless_body() {
     assert!(w.bodies[0].air && !w.bodies[1].air);
     println!("Solid::ice: {:.0} ns a cell with air ({} cells), {:.0} ns airless ({} cells, {} ice)", terra.0, terra.2, luna.0, luna.2, luna.1);
 }
+
+/// A broken Terra's hole (ADR 0340 4b) holds no generated sea: no sea quad lies over a column whose sea level is in
+/// the removed cap (the far view drew the whole ball back in water, the hole unseen: overnight 2026-12-03).
+#[test]
+fn a_breaks_hole_draws_no_sea() {
+    let mut w = World::new(768, 256, 7);
+    let r = w.bodies[0].radius;
+    let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 3).unwrap();
+    w.shatter(&p).unwrap();
+    let b = &w.bodies[0];
+    let sea_r = b.layer_r(b.sea.expect("Terra has a sea"));
+    let (mut drawn, mut in_hole) = (0, 0);
+    for level in [2u8, 4] {
+        let s = 1i32 << level;
+        let n = (b.n as i32 >> level) / CS;
+        for face in 0..6u8 {
+            for (x, y) in (0..n).flat_map(|x| (0..n).map(move |y| (x, y))) {
+                let cz = (b.sea.unwrap() / s as f64).floor() as i32;
+                let key = Key { body: 0, face, level, pos: IVec3::new(x, y, cz.div_euclid(CS)) };
+                let base = key.base();
+                for q in sea_quads(b, key, &[], &generate_raw(b, key, &[])) {
+                    let (qx, qy, qw, qh) = (q[0] & 63, (q[0] >> 6) & 63, ((q[0] >> 18) & 31) + 1, ((q[0] >> 23) & 31) + 1);
+                    for (u, v) in (qx..qx + qw).flat_map(|u| (qy..qy + qh).map(move |v| (u as i32, v as i32))) {
+                        let (ci, cj) = (base.x + u * s, base.y + v * s);
+                        drawn += 1;
+                        in_hole += b.in_removed(b.dir(face as usize, ci as f64 + 0.5, cj as f64 + 0.5) * sea_r) as usize;
+                    }
+                }
+            }
+        }
+    }
+    assert!(drawn > 0, "the sea is drawn elsewhere");
+    assert_eq!(in_hole, 0, "{in_hole} of {drawn} sea columns drawn in the hole");
+}

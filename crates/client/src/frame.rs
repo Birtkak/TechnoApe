@@ -711,13 +711,13 @@ impl App {
                         self.streamer.add_body(&self.world, b);
                         self.globe.grow(&self.world.rows[b]);
                     }
-                    touch_cell(&self.world, &mut self.streamer, s.body, &s.cap);
+                    self.streamer.cut_out(&self.world, s.body, &s.cap);
                 }
                 // the cells broken bodies lost (ADR 0340 4b), on joining
                 Recv::Msg(ToClient::Removed(v)) => {
                     for (b, c) in v {
                         self.world.remove_cell(b as usize, c.clone());
-                        touch_cell(&self.world, &mut self.streamer, b, &c);
+                        self.streamer.cut_out(&self.world, b, &c);
                     }
                 }
                 // the fragments' free states at the server's time (ADR 0358; `fits` checked them), on to this clock
@@ -2393,14 +2393,6 @@ fn a_held_point_never_sits_on_a_wide_disc() {
     assert_eq!((share(1.0, true), share(5.0, true)), (0.0, 0.0), "the whole point while it is small");
     assert_eq!((share(16.0, true), share(1744.0, true)), (1.0, 1.0), "the disc's alone once wide");
     assert_eq!((share(1.0, false), share(4.0, false)), (0.0, 1.0), "not held: handed over at 1.5 to 4 px");
-}
-
-/// Every chunk of body `body` a cell taken out of it reaches (its first plane's cap, as far round as it goes)
-/// meshed again.
-fn touch_cell(world: &World, streamer: &mut engine::stream::Streamer, body: u16, cell: &engine::world::Cell) {
-    let r = world.bodies[body as usize].radius;
-    let p = cell.planes[0];
-    streamer.touch_region(world, body, -p.n, (-p.d / r).clamp(-1.0, 1.0).acos() * r + 64.0);
 }
 
 /// Fragment `f` added to the client's world (ADR 0357) and to every list it keeps by body: the streamer's and the

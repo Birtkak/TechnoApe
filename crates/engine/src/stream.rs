@@ -1365,6 +1365,32 @@ impl Streamer {
         }
     }
 
+    /// Cell `cell` taken out of body `body` (ADR 0340 4b): every chunk it reaches meshed again, and one wholly in it
+    /// emptied at once, no job asked (a break's cap is thousands of chunks, which took half a minute to mesh away).
+    pub fn cut_out(&mut self, world: &World, body: u16, cell: &crate::world::Cell) {
+        let b = &world.bodies[body as usize];
+        let p = cell.planes[0];
+        self.touch_region(world, body, -p.n, (-p.d / b.radius).clamp(-1.0, 1.0).acos() * b.radius + 64.0);
+        // (`Cell::inside`'s rule for a ball: its warp moves no point farther than noise_amp * sqrt 3)
+        let gone = |bd: &Bounds| cell.margin(bd.c - b.centre) < -bd.rad - cell.noise_amp * 3f64.sqrt();
+        let (alloc, released) = (&mut self.alloc, &mut self.released);
+        for (k, sl) in self.slots.iter_mut() {
+            if k.body != body || !gone(&sl.bounds) {
+                continue;
+            }
+            if let State::Ready { off, len, .. } = sl.state {
+                alloc.release(off, len);
+                released.push(off);
+            }
+            // (a job in flight lands older than this and is dropped, `apply`; the touch above may miss a slot over a
+            // small cap's rim, so the version moves here too)
+            sl.state = State::Empty;
+            sl.want_v += 1;
+            sl.shown_v = sl.want_v;
+        }
+        self.dirty = true;
+    }
+
     /// Tile `t` became wet or dry: the chunks that draw its generated water (levels up to 4) are meshed again.
     pub fn touch_tile(&mut self, world: &World, t: Col) {
         for k in crate::world::water_keys(&world.bodies[t.body() as usize], t) {
@@ -1725,6 +1751,59 @@ mod tests {
         assert!(s.seen(&w, &view, 1000.0).is_empty());
         let out = settle(&mut s, &w, cam);
         assert!(out.iter().any(|d| d.key.body as usize == b && d.len > 0), "the piece's chunks are drawn");
+    }
+
+    /// The home's hole after a break (ADR 0340 4b) is drawn from far by a streamer that had settled over it
+    /// before, as the client cuts the cap out (`cut_out`): the same chunks a fresh streamer draws.
+    #[test]
+    fn a_breaks_hole_is_drawn_by_a_streamer_that_saw_the_ground_before() {
+        let mut w = World::new(768, 256, 7);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let r = w.bodies[0].radius;
+        let cam = w.bodies[0].centre + DVec3::new(0.3, 1.0, 0.2).normalize() * (r * 4.0);
+        let mut old = Streamer::new(&w, 1 << 22, opts);
+        old.seen(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), 1e-3);
+        settle(&mut old, &w, cam);
+        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 3).unwrap();
+        let added = w.shatter(&p).unwrap();
+        for b in added.clone() {
+            old.add_body(&w, b);
+        }
+        old.cut_out(&w, 0, &p.cap);
+        // the next frame, before any job lands, draws nothing wholly in the cap: the hole shows at once
+        let inside = |s: &Streamer, k: &Key| s.slots.get(k).is_some_and(|sl| p.cap.margin(sl.bounds.c - w.bodies[0].centre) < -sl.bounds.rad - p.cap.noise_amp * 3f64.sqrt());
+        let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
+        old.frame += 1;
+        old.select(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), true, 1.0, &mut out, &mut reqs, &mut st);
+        let held = out.iter().filter(|d| d.key.body == 0 && d.len > 0 && inside(&old, &d.key)).count();
+        assert_eq!(held, 0, "{held} of {} chunks drawn wholly in the cap", out.len());
+        old.dispatch(&w, &mut reqs);
+        // the pieces fly every frame as in the game: the walks are the pieces' alone (ADR 0362)
+        for _ in 0..600 {
+            w.time += 1.0 / 60.0;
+            w.free_to(w.time);
+            let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
+            let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
+            old.apply(usize::MAX, &mut st, |_, _| {});
+            old.frame += 1;
+            old.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
+            old.dispatch(&w, &mut reqs);
+            if old.frame % 30 == 0 {
+                old.evict(120);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let mut fresh = Streamer::new(&w, 1 << 22, opts);
+        let home = |s: &mut Streamer| {
+            s.seen(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), 1e-3);
+            let mut v: Vec<(Key, u32)> = settle(s, &w, cam).into_iter().filter(|d| d.key.body == 0).map(|d| (d.key, d.len)).collect();
+            v.sort_by_key(|(k, n)| (k.face, k.level, k.pos.x, k.pos.y, k.pos.z, *n));
+            v
+        };
+        let (a, b) = (home(&mut old), home(&mut fresh));
+        let only_old: Vec<_> = a.iter().filter(|x| !b.contains(x)).collect();
+        let only_fresh: Vec<_> = b.iter().filter(|x| !a.contains(x)).collect();
+        assert!(only_old.is_empty() && only_fresh.is_empty(), "{} drawn, {} only by the old streamer {:?}, {} only by a fresh one {:?}", a.len(), only_old.len(), &only_old[..only_old.len().min(5)], only_fresh.len(), &only_fresh[..only_fresh.len().min(5)]);
     }
 
     /// A break's pieces moving walk only themselves (ADR 0362): the frame after they moved draws what a walk of every
