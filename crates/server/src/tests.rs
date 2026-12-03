@@ -2776,10 +2776,13 @@ fn lava_poured_on_land_reaches_the_client_and_the_save() {
         }
     }
     assert_eq!(s.world.water.awake(), 0, "the lava settles");
-    assert_eq!((client.all(), client.counted_of(lava)), (s.world.water.all(), 3 * U), "the client holds what the server does");
-    assert_eq!((s.world.water.counted_of(lava), s.water_ledger(), s.world.water.counted()), (3 * U, 0, 0), "water's ledger is untouched");
+    // (its thinnest edge may have crusted over already: the heat steps a twentieth of the nodes a tick, so some come
+    // before the second is out)
+    let (held, froze) = (s.world.water.counted_of(lava), s.world.water.froze.get(&lava).copied().unwrap_or(0));
+    assert_eq!((client.all(), client.counted_of(lava)), (s.world.water.all(), held), "the client holds what the server does");
+    assert_eq!((held + froze, s.water_ledger(), s.world.water.counted()), (3 * U, 0, 0), "water's ledger is untouched");
     let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
-    assert_eq!((back.world.water.all(), back.world.water.counted_of(lava)), (s.world.water.all(), 3 * U), "the save keeps the lava");
+    assert_eq!((back.world.water.all(), back.world.water.counted_of(lava)), (s.world.water.all(), held), "the save keeps the lava");
 }
 
 /// Oil poured on water in a pit lies on it, and the client and the save hold the two layers (liquids.md step 4); then

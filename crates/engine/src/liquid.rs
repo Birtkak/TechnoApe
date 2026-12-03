@@ -723,6 +723,8 @@ pub struct Liquids {
     heat: FxMap<u32, Therm>,
     /// The last column `wake_water` looked at: the next call goes on after it (not saved).
     wake_at: Option<Col>,
+    /// The last ice block `thaw` stepped, when a call steps only a share of them: the next goes on after it (not saved).
+    ice_at: Option<(Col, i32)>,
     /// Each stored column's aquifer as `seep` last looked it up (not saved).
     aq_of: FxMap<Col, Option<Aq>>,
     /// Units of each fluid that froze (`cool`): into its `freeze` block, a block for every U, or, a sheet thinner
@@ -1971,20 +1973,35 @@ impl Liquids {
     /// block is nothing. Every unit frozen is booked to `froze`. A node back at rest, liquid, is forgotten.
     /// Fluids that react meet first (`react`). Heat runs on the world's two constants (`interior::HEAT_PACE`, `LIGHT`).
     pub fn cool(&mut self, g: &impl Ground, dt: f64) -> Vec<(Col, i32, u8)> {
+        self.cool_turn(g, dt, 0, 1)
+    }
+    /// `cool` spread over `of` calls a second (the server's ticks: a once-a-second step of a scar's lava pool was a
+    /// 50 ms hitch, docs/perf-debt.md "A scar's strike and its heat"): call `k` (0 to of - 1) steps the hot nodes whose
+    /// id is k modulo `of`, each by the whole second's `dt`, so each node is stepped once a second exactly as `cool`
+    /// steps it (a node's while it stays: flowing lava's heat moves to the nodes it flows into, stepped once a second
+    /// on the whole); the reactions and the films on call 0 (and the ground water's seep, the caller's: the reactions
+    /// in turns let a bucket of lava into water freeze as crusts in several nodes as it sank, never a block); stored
+    /// water woken and ice thawed a share each call (`thaw`: each block by the time since its last turn). `cool` is
+    /// call 0 of 1.
+    pub fn cool_turn(&mut self, g: &impl Ground, dt: f64, k: u32, of: u32) -> Vec<(Col, i32, u8)> {
         let mut out = std::mem::take(&mut self.waiting);
-        out.extend(self.react(g));
+        if k == 0 {
+            out.extend(self.react(g));
+        }
         let rows = crate::fluids::FLUIDS.now();
         // water's phases (liquids.md step 5): stored water off its rest is given a heat, ice blocks followed melt
         let ph = phases::Phases::of(rows.get(crate::fluids::WATER));
         if let Some(ph) = &ph {
-            self.wake_water(g, ph);
-            self.thaw(g, dt, ph);
-            self.dry_films(g, dt, ph);
+            self.wake_water(g, ph, phases::WAKE_COLS.div_ceil(of as usize));
+            self.thaw(g, dt, of, ph);
+            if k == 0 {
+                self.dry_films(g, dt, ph);
+            }
         }
         if self.heat.is_empty() {
             return out;
         }
-        let mut ids: Vec<u32> = self.heat.keys().copied().collect();
+        let mut ids: Vec<u32> = self.heat.keys().copied().filter(|a| a % of == k).collect();
         ids.sort_unstable();
         for a in ids {
             let n = &self.nodes[a as usize];
