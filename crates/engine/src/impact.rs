@@ -320,6 +320,10 @@ pub fn scar_lens(world: &World, bi: usize, up: DVec3, m3: f64, iron: u16) -> Vec
 /// The most columns a scar's melt is poured into at once (`scar_pool`): the liquids' cooling costs by the column (at
 /// 40,000, 0.55 s of the tick once a second).
 const POOL_COLS: f64 = 10_000.0;
+/// The most of a scar's melt poured as live lava (`scar_pool`): the pool `a_scar_pools_cost` timed. The rest is left
+/// as the scar's floor, its melt sheet frozen at once: poured, a 1 km meteorite's 133 million m3 spread over its 3.7 km
+/// bowl and held the tick at half a second (ADR 0369; bugs/2026-12-03_14-40-19).
+pub const LIVE_MELT: f64 = 180_000.0;
 
 /// Where a scar's melt of `m3` is poured (ADR 0351): all of it, as a pool stands in its paraboloid bowl `scar`, its
 /// level h over the floor's middle where pi R^2 h^2 / (2 D) holds it (D the bowl's depth to its rim's top), each column
@@ -328,6 +332,7 @@ const POOL_COLS: f64 = 10_000.0;
 /// middle, and the liquids spread it.
 pub fn scar_pool(world: &World, bi: usize, scar: &crate::world::Scar, m3: f64) -> Vec<(Block, i64)> {
     use std::f64::consts::PI;
+    let m3 = m3.min(LIVE_MELT);
     let (r, d) = (scar.radius.max(1.0), (scar.depth + scar.rim).max(1.0));
     let h = (2.0 * d * m3.max(0.0) / (PI * r * r)).sqrt().min(d);
     let wide = (r * (h / d).sqrt()).min((POOL_COLS / PI).sqrt()).max(1.0);
@@ -1066,6 +1071,18 @@ mod flight_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A strike past the blocks' crater pours no more live lava than `LIVE_MELT` (bugs/2026-12-03_14-40-19: a 1 km
+    /// meteorite's 133 million m3 spread over its 3.7 km bowl held the tick at half a second); a small one's pool is
+    /// all of its melt.
+    #[test]
+    fn a_huge_scars_live_melt_is_capped() {
+        let w = World::new(512, 32, 5);
+        let scar = scar(w.bodies[0].spawn, 300.0);
+        let poured = |m3: f64| scar_pool(&w, 0, &scar, m3).iter().map(|p| p.1).sum::<i64>();
+        assert_eq!(poured(1.3e8), LIVE_MELT as i64);
+        assert_eq!(poured(5_000.0), 5_000);
+    }
 
     /// Leinhardt and Stewart (2012) as the research report reads them: equal masses need no ratio factor, a hundredth
     /// some 16 times the energy; a strike of the binding energy 3GM^2/5R leaves some 74% (its Q_R is 1 / 1.9 of

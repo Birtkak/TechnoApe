@@ -777,6 +777,10 @@ pub const HELP: &[&str] = &[
     "  /meteor [ahead] [size a meteorite (ADR 0226) at the",
     "    speed angle]       crosshair, or 60 m ahead: 1.9 m of",
     "                       iron at 1000 m/s, 30 degrees up",
+    "  /meteor [ahead]      the destroyer: breaks the body",
+    "    destroyer          you stand on into pieces",
+    "  /dust <kg> [reach]   fine dust lofted over you (1e7:",
+    "                       night at noon)",
     "  /fragment [size]     a piece of the body you stand on that",
     "                       circles it, size times under the home",
     "  /erupt               fills the nearest live volcano's",
@@ -840,13 +844,19 @@ pub fn complete(line: &str) -> (usize, Vec<String>) {
             let names: Vec<String> = crate::bodies::BODIES.iter().flat_map(|r| std::iter::once(r.name.to_lowercase()).chain(r.words.clone())).collect();
             let places: Vec<&str> = names.iter().map(String::as_str).chain(["sun"]).collect();
             let cmds = commands();
+            let fluids: Vec<String> = crate::fluids::FLUIDS.now().names().split(", ").map(str::to_string).collect();
+            let fluids: Vec<&str> = fluids.iter().map(String::as_str).collect();
             let words: &[&str] = match (first, before.get(1).map(String::as_str), before.len()) {
                 (None, _, _) => &cmds,
                 (Some("timewarp" | "warp"), None, 1) => &["1", "10", "100", "1000", "10000", "up", "down"],
                 (Some("time"), None, 1) => &["set", "add"],
                 (Some("sleep"), None, 1) => &["yes", "8"],
                 (Some("time"), Some("set"), 2) => &["sunrise", "day", "noon", "sunset", "night", "midnight", "spring", "summer", "autumn", "winter"],
-                (Some("playmode" | "gamemode"), None, 1) => &["creative", "survival"],
+                (Some("playmode" | "gamemode"), None, 1) => &["creative", "survival", "spectator"],
+                (Some("weather"), None, 1) => &["clear", "cloudy", "rain", "storm", "snow", "auto"],
+                (Some("fluid"), None, 1) => &fluids,
+                (Some("meteor"), None, 1) => &["ahead", "destroyer"],
+                (Some("meteor"), Some("ahead"), 2) => &["destroyer"],
                 (Some("goto"), None, 1) => &places,
                 _ => &[],
             };
@@ -862,6 +872,20 @@ pub fn complete(line: &str) -> (usize, Vec<String>) {
 mod tests {
     use super::*;
     use glam::IVec3;
+
+    /// Every command the server runs is in /help and completes, and so do the words its commands take
+    /// (the developer, 2026-12-03: the list was behind the commands).
+    #[test]
+    fn help_and_completions_cover_the_commands_and_their_words() {
+        assert!(commands().contains(&"dust"), "{:?}", commands());
+        let c = |l: &str| complete(l).1;
+        assert_eq!(c("/weather st"), ["storm"]);
+        assert!(c("/weather ").contains(&"auto".to_string()));
+        assert_eq!(c("/fluid la"), ["lava"]);
+        assert_eq!(c("/meteor d"), ["destroyer"]);
+        assert_eq!(c("/meteor ahead "), ["destroyer"]);
+        assert_eq!(c("/playmode sp"), ["spectator"]);
+    }
 
     /// The sprint bit (ADR 0118) survives the bytes, and an input in the bytes from before reads as not sprinting.
     #[test]
@@ -1203,7 +1227,7 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "meteor", "fragment", "erupt", "ignite", "heal", "feed", "hurt", "journal", "look", "players", "help"];
+        let all = ["time", "sleep", "playmode", "give", "place", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "meteor", "dust", "fragment", "erupt", "ignite", "heal", "feed", "hurt", "journal", "look", "players", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
         assert_eq!(c("/h"), (1, ["heat", "heal", "hurt", "help"].map(String::from).to_vec()));

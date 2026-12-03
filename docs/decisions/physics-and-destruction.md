@@ -162,6 +162,15 @@ kept (the scars' epoch), the caches are freed outside their locks, a lazy body u
 the re-meshing is not urgent, ejecta come from within 0.9 radii (past it the rim rose over them). Also: `acts=` keeps a
 comma that starts no timed act in its act, so `1:say:/goto x,y,z` plays.
 
+### A reshaping strike pours at most 180,000 m3 of live lava and buries what lies loose near it [0369, 2026-12-03]
+A scar's melt is poured as live lava up to `impact::LIVE_MELT` (180,000 m3, the pool whose cost was measured); the rest
+is the scar's floor, its melt sheet taken as frozen at once (the chat still counts all of it, and what pours). Loose
+stacks and debris bodies within its lethal reach (2 crater radii) are buried with the land it reshapes; builds and a player's death pile stay.
+Both because a 1 km meteorite on the 8 km planet held the tick at 0.5 a second (bugs/2026-12-03_14-40-19): its 133
+million m3 spread over the whole bowl, and 1,605 stacks left in the new rock were thrown out at up to 486 m/s.
+Alternatives rejected: all the melt as hot rock under a thin pool (as many edits again as the lens); waking the stacks
+and lifting each onto the new ground (a stack 700 m over a bowl still falls at once, all together).
+
 ### A strike past binding energy breaks the body [0362, 2026-12-02]
 Stage 4b of 0340 (the developer's calls, 2026-12-02: a strike past the body's binding energy breaks it; the biggest
 piece stays Terra, same index and grid, lighter by `set_mass`; the pieces settle round each other by 0358's live

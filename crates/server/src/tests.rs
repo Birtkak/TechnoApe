@@ -3234,7 +3234,8 @@ fn commands_complete_to_known_words() {
     let mut full = Vec::new();
     while let Some(l) = lines.pop() {
         let (at, opts) = engine::net::complete(&l);
-        if opts.is_empty() {
+        // (the planet destroyer is never set off here, whatever the player's mode)
+        if opts.is_empty() && !l.contains("destroyer") {
             full.push(l.trim_end().to_string());
         }
         lines.extend(opts.iter().map(|o| format!("{}{o} ", &l[..at])));
@@ -3252,7 +3253,7 @@ fn commands_complete_to_known_words() {
     let answers: Vec<String> = drain(&links[0]).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
     assert_eq!(answers.len(), full.len(), "{answers:?}");
     for (l, a) in full.iter().zip(&answers) {
-        assert!(!["unknown command", "no play mode", "no block", "not a"].iter().any(|bad| a.starts_with(bad)), "{l}: {a}");
+        assert!(!["unknown command", "no play mode", "no block", "not a", "no fluid"].iter().any(|bad| a.starts_with(bad)), "{l}: {a}");
     }
 }
 
@@ -7826,6 +7827,33 @@ fn a_strike_past_the_blocks_limit_reshapes_the_land() {
     assert!(drain(&c).iter().any(|m| matches!(m, ToClient::Scars(v) if v.len() == 1)), "told");
     let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
     assert_eq!(back.world.bodies[0].scars(), s.world.bodies[0].scars(), "kept by a save");
+}
+
+/// A strike that reshapes the land buries what lies loose within its lethal reach (bugs/2026-12-03_14-40-19:
+/// left there, 1,605 stacks woke in the new rock and over the new bowl, were thrown out at up to 486 m/s and held the
+/// tick at half a second); stacks beyond it stay.
+#[test]
+fn a_scar_buries_the_loose_stacks_near_it() {
+    let (tx, rx) = channel();
+    let mut s = Server::new(2048, 32, 1, rx);
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    c.send(ToServer::hello("a".into()));
+    s.tick();
+    let (pole, _) = on_land(&s);
+    let up = phys::up(&s.world, pole);
+    let (hit, _) = engine::edit::aim(&s.world, pole + up * 50.0, -up, 200.0).expect("ground");
+    let mid = s.world.block_centre(hit);
+    let dirt = Stack::new(BLOCKS.id("dirt"), 4);
+    let near = s.let_go(mid + up * 3.0, DVec3::ZERO, vec![dirt; 5], (0, 0), 0);
+    let far_at = s.world.bodies[0].centre - (mid - s.world.bodies[0].centre);
+    let far = s.let_go(far_at, DVec3::ZERO, vec![dirt; 2], (0, 0), 0);
+    let m = engine::impact::Meteoroid { p: mid + up * 5.0, v: -up * 2_500.0, size: 60.0 };
+    s.meteor_contact(hit, hit, m, None, None, &mut Vec::new());
+    assert_eq!(s.world.bodies[0].scars().len(), 1, "a scar");
+    assert!(near.iter().all(|id| s.world.rigid.get(*id).is_none()), "the stacks at its middle buried");
+    assert!(far.iter().all(|id| s.world.rigid.get(*id).is_some()), "the stacks round the planet left");
 }
 
 /// ADR 0351: a slower scar's iron is left in its floor, laid over ticks, and its melt lies on it.
