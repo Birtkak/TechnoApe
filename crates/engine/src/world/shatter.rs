@@ -155,23 +155,11 @@ impl BreakJob {
         let BreakJob { body, parent, m_t, m_imp, dir, site, seed, rot, omega, t, made, .. } = self;
         let r = parent.radius;
         let m_tot = m_t + m_imp;
-        let m_lr = self.lr * m_tot;
-        let m_ej = m_tot - m_lr;
         let axis = site.normalize();
         let depth = Cell::for_fraction(r, self.lr);
         let s0 = r - depth;
         let mut rng = Rng(seed ^ 0x5a7e_b12e);
         let noise_seed = mix(seed ^ 0xce11);
-        // the pieces' masses by the power law from the second largest down to R_MIN or the room
-        let rho = m_t / (4.0 / 3.0 * PI * r.powi(3));
-        let r2 = (3.0 * SECOND * m_ej / (4.0 * PI * rho)).cbrt();
-        let mut want: Vec<f64> = (1..=self.room).map(|k| r2 * (k as f64).powf(-1.0 / SLOPE)).take_while(|&rk| rk >= R_MIN).map(|rk| 4.0 / 3.0 * PI * rho * rk.powi(3)).collect();
-        while want.iter().sum::<f64>() > 0.9 * m_ej {
-            want.pop();
-        }
-        let dust = (m_ej - want.iter().sum::<f64>()).max(0.0);
-        let nd = want.len().max(1);
-        let targets: Vec<f64> = want.iter().copied().chain(std::iter::repeat_n(dust / nd as f64, nd)).collect();
         // the cap's points, uniform in the ball beyond its plane
         let (u, v) = axis.any_orthonormal_pair();
         let side = if s0 > 0.0 { (r * r - s0 * s0).sqrt() } else { r };
@@ -193,6 +181,20 @@ impl BreakJob {
             pts.push(axis * r);
         }
         let np = pts.len();
+        // the ejecta: the law's share of the masses, less what of the cap an old hole left empty (the review of T3),
+        // which the body keeps
+        let m_ej = (1.0 - self.lr) * m_tot * (np as f64 / drawn.max(1) as f64).min(1.0);
+        let m_lr = m_tot - m_ej;
+        // the pieces' masses by the power law from the second largest down to R_MIN or the room
+        let rho = m_t / (4.0 / 3.0 * PI * r.powi(3));
+        let r2 = (3.0 * SECOND * m_ej / (4.0 * PI * rho)).cbrt();
+        let mut want: Vec<f64> = (1..=self.room).map(|k| r2 * (k as f64).powf(-1.0 / SLOPE)).take_while(|&rk| rk >= R_MIN).map(|rk| 4.0 / 3.0 * PI * rho * rk.powi(3)).collect();
+        while want.iter().sum::<f64>() > 0.9 * m_ej {
+            want.pop();
+        }
+        let dust = (m_ej - want.iter().sum::<f64>()).max(0.0);
+        let nd = want.len().max(1);
+        let targets: Vec<f64> = want.iter().copied().chain(std::iter::repeat_n(dust / nd as f64, nd)).collect();
         // a power diagram fitted to the targets: seeds at points, moved to their cells' middles, weighted
         let ns = targets.len();
         let mut seeds: Vec<DVec3> = (0..ns).map(|k| pts[(k * 7919 + 13) % np]).collect();

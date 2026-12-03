@@ -201,3 +201,38 @@ fn a_second_break_holds_none_of_the_first_ones_hole() {
     assert!(inside > 100, "{inside} points in the first hole");
     assert_eq!(held, 0, "{held} points of the first hole in a piece of the second break");
 }
+
+/// A second break's ejecta are the law's share less what of its cap the first hole left empty (the review of T3: the
+/// pieces' masses spread the hole's share over the ground there is): the body keeps it, every kg still somewhere.
+#[test]
+fn a_second_break_ejects_no_mass_of_the_first_ones_hole() {
+    let mut w = world();
+    let r = w.bodies[0].radius;
+    let first = w.plan_break(0, DVec3::Y * r, &strike(&w), DVec3::NEG_Y, 99, FEW).unwrap();
+    w.shatter(&first).unwrap();
+    let s = strike(&w);
+    let second = w.plan_break(0, DVec3::Y * r, &s, DVec3::NEG_Y, 7, FEW).expect("the destroyer breaks it again");
+    let m_tot = w.mass(0) + impactor_kg(&s);
+    let d = disruption(w.mass(0), r, impactor_kg(&s), s.speed, w.big_g());
+    // the share of the second cap the first hole leaves as ground, on a lattice (the warps' few metres aside)
+    let (mut cap, mut ground) = (0usize, 0usize);
+    for x in -40..=40 {
+        for y in -40..=40 {
+            for z in -40..=40 {
+                let q = DVec3::new(x as f64, y as f64, z as f64) * (r / 40.0);
+                if q.length() <= r && second.cap.margin(q) <= 0.0 {
+                    cap += 1;
+                    ground += (first.cap.margin(q) > 0.0) as usize;
+                }
+            }
+        }
+    }
+    let kept = ground as f64 / cap as f64;
+    let ejecta = m_tot - (second.mass - second.returned);
+    let share = ejecta / ((1.0 - d.lr) * m_tot);
+    println!("the second cap {kept:.3} ground on the lattice, its ejecta {share:.3} of the law's");
+    assert!(kept < 0.9, "a test of a cap the first hole takes some of: {kept:.3} ground");
+    assert!((share - kept).abs() < 0.03, "ejecta {share:.3} of the law's share, the cap {kept:.3} ground");
+    let pieces: f64 = second.pieces.iter().map(|(_, f)| f.m).sum();
+    assert!((pieces + second.returned + second.lost.0 - ejecta).abs() < 1e-9 * m_tot, "every kg somewhere");
+}
