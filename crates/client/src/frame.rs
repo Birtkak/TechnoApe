@@ -972,14 +972,17 @@ impl App {
         let mut st = FrameStats::default();
         let budget = (upload_mb * 1e6) as usize;
         let mut ups = Vec::new();
+        let sea_big = &mut self.sea_big;
         self.streamer.apply(budget, &mut st, |off, q| {
             gpu.upload(off, q);
+            sea_big.insert(off, crate::gpu::sea_runs(q));
             ups.push(off);
         });
         let rt = self.rt.as_mut().unwrap();
         // a released mesh's BLAS goes the same frame (ADR 0025, G)
         for off in self.streamer.released.drain(..) {
             rt.forget(off);
+            self.sea_big.remove(&off);
         }
         for off in ups {
             rt.forget(off);
@@ -1111,6 +1114,7 @@ impl App {
         let mut insts: Vec<rt::Inst> = Vec::with_capacity(draws.len());
         let frame_no = self.streamer.frame;
         let no_cast = self.args.0.get("plant_shadows").is_some_and(|v| v == "0");
+        let px = (self.fov() as f64).to_radians() / h() as f64;
         for d in draws.iter().take(MAX_CHUNKS) {
             let k = d.key;
             let Some(gs) = crate::gpu::slot(k.body) else { continue };
@@ -1155,9 +1159,11 @@ impl App {
             quad_draws(&mut glass_args, d.centre, d.off + opq + draw_cut, d.glass, ci);
             quad_draws(&mut still_args, d.dist, d.off + land, d.still, ci);
             if d.water > 0 {
-                // vs_sea draws each sea quad in SEA_SUB^2 pieces, one instance each: instance = chunk * pieces + piece
-                let pieces = SEA_SUB * SEA_SUB;
-                sea_args.push(DrawArgs { vertex_count: d.water * 6, instance_count: pieces, first_vertex: (d.off + land + d.still) * 6, first_instance: ci * pieces });
+                // vs_sea draws each sea quad in pieces, one instance each: instance = chunk * SEA_STRIDE + grid + piece,
+                // the grid as fine as the chunk's distance needs (`sea_grid`)
+                let big = self.sea_big.get(&d.off).map_or(32, |r| crate::gpu::sea_big(r, d.len - d.water));
+                let (start, n) = crate::gpu::sea_grid(d.dist, px, self.world.bodies[k.body as usize].radius, k.level, big);
+                sea_args.push(DrawArgs { vertex_count: d.water * 6, instance_count: n * n, first_vertex: (d.off + land + d.still) * 6, first_instance: ci * crate::gpu::SEA_STRIDE + start });
             }
             nquads += d.len as u64;
         }

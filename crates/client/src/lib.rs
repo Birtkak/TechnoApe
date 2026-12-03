@@ -880,6 +880,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         gpu: None,
         rt: None,
         slots: ChunkSlots::default(),
+        sea_big: Default::default(),
         gi: None,
         lamps: Vec::new(),
         lamps_at: (0, u64::MAX),

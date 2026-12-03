@@ -156,20 +156,46 @@ fn wout(bi: u32, up: vec3f, layer: f32, normal: vec3f, side: u32) -> WOut {
 // A sea quad is drawn as SEA_SUB x SEA_SUB pieces: one flat chord sags under the sphere (0.25 m for a 90 m
 // quad), and where a neighbour's corner meets its edge mid-way that sag opened a seam onto the seabed. In
 // pieces the sag is SEA_SUB^2 times smaller (4 mm). Each piece is an instance: chunk * SEA_SUB^2 + piece
-// (main.rs SEA_SUB is the same).
+// (main.rs SEA_SUB is the same). Far off, where neither a wave nor the sag shows, coarser: the instance is
+// chunk * SEA_STRIDE + local, local 0..63 the near grid (every quad in all SEA_SUB^2), else a far grid of n a side
+// sized for the chunk's largest sea quad, `big` cells (gpu.rs sea_grid), in which a quad takes only as many pieces as
+// its own size needs, the rest dropped before any work.
 const SEA_SUB: u32 = 8u;
+const SEA_STRIDE: u32 = 2048u;
 
 @vertex
 fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) -> WOut {
     let q = quads[vi / 6u];
     let k = vi % 6u;
-    let ii = inst / (SEA_SUB * SEA_SUB);
-    let piece = inst % (SEA_SUB * SEA_SUB);
-    let sub = vec2f(f32(piece % SEA_SUB), f32(piece / SEA_SUB));
+    let ii = inst / SEA_STRIDE;
+    let local = inst % SEA_STRIDE;
+    var n = SEA_SUB;
+    var piece = local;
+    var big = 32u;
+    let far = local >= 64u;
+    if (far) {
+        let grid = (local - 64u) / 64u;
+        piece = (local - 64u) % 64u;
+        n = 1u << (grid % 4u);
+        big = 1u << (grid / 4u);
+    }
     let lo = q.x;
     let p = vec2f(f32(lo & 63u), f32((lo >> 6u) & 63u));
-    let w = f32(((lo >> 18u) & 31u) + 1u);
-    let h = f32(((lo >> 23u) & 31u) + 1u);
+    let wi = ((lo >> 18u) & 31u) + 1u;
+    let hi = ((lo >> 23u) & 31u) + 1u;
+    let w = f32(wi);
+    let h = f32(hi);
+    // far: this quad's share of the chunk's grid, its size against the largest, in a power of two
+    var nq = n;
+    if (far) {
+        let need = (max(wi, hi) * n + big - 1u) / big;
+        nq = 1u;
+        while (nq < need) { nq *= 2u; }
+    }
+    let px_ = piece % n;
+    let py_ = piece / n;
+    if (px_ >= nq || py_ >= nq) { var o: WOut; o.clip = vec4f(0.0, 0.0, -1.0, 1.0); return o; }
+    let sub = vec2f(f32(px_), f32(py_));
     var cu = array<f32, 6>(0., 1., 1., 0., 1., 0.);
     var cv = array<f32, 6>(0., 0., 1., 0., 1., 1.);
     let c = chunks[ii];
@@ -178,7 +204,7 @@ fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) ->
     // the liquid metal sea's quads (kind 6, world/water.rs metal_quads) are laid as a flat river's
     let metal = (lo >> 28u) == 6u;
     let river = (lo >> 28u) == 5u || metal;
-    var at = (sub + vec2f(cu[k], cv[k])) / f32(SEA_SUB);
+    var at = (sub + vec2f(cu[k], cv[k])) / f32(nq);
     if (river && w * h == 1.0) {
         // a river's column is small: one piece draws it, the others are empty
         if (piece != 0u) { var o: WOut; o.clip = vec4f(0.0, 0.0, -1.0, 1.0); return o; }
@@ -194,7 +220,7 @@ fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) ->
         var layer = f32(c.base.z) + f32(q.y & 0x3ffffu) / 64.0 + dot(fall, (at * vec2f(w, h) - 0.5) * s);
         if (!metal && fall.x == 0.0 && fall.y == 0.0) {
             // a lake: the wind sea's height (ADR 0255), in layers at its surface
-            layer += sea_wave(bi, c.info & 7u, gp, layer, g.water.x, max(w, h) * s / f32(SEA_SUB)).x / (b.r0 * exp(layer * b.lnq) * b.lnq);
+            layer += sea_wave(bi, c.info & 7u, gp, layer, g.water.x, max(w, h) * s / f32(nq)).x / (b.r0 * exp(layer * b.lnq) * b.lnq);
         }
         let tilt = f.s * fall.x + f.t * fall.y;
         var o = wout(bi, f.up, layer, normalize(f.up - tilt * (b.lnq / b.theta)), select(0u, 2u, metal));
@@ -228,7 +254,7 @@ fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) ->
     }
     // the wind sea's height (ADR 0255), in layers at the sea (a layer is r lnq thick)
     // (bands finer than the pieces' spacing left out: they would alias)
-    layer += sea_wave(bi, c.info & 7u, gp, layer, g.water.x, max(w, h) * s / f32(SEA_SUB)).x / (b.r0 * exp(layer * b.lnq) * b.lnq);
+    layer += sea_wave(bi, c.info & 7u, gp, layer, g.water.x, max(w, h) * s / f32(nq)).x / (b.r0 * exp(layer * b.lnq) * b.lnq);
     var o = wout(bi, f.up, layer, f.up, 0u);
     o.grid = vec3f(gp, layer);
     o.face = c.info & 7u;
