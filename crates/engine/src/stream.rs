@@ -557,23 +557,22 @@ fn roots_of(world: &World, bi: usize, roots: &mut Vec<Key>) {
             }
         }
     }
-    for c in b.removed() {
-        core_roots(world, bi, &c, roots);
+    // one walk down to the deepest floor (`core_open` asks every cell)
+    let lo = if world.is_fragment(bi) { Some(MIN_CORE) } else { b.removed().iter().map(floor_lo).reduce(f64::min) };
+    if let Some(lo) = lo {
+        core_roots(world, bi, lo, roots);
     }
     b.ceiling();
 }
 
-/// The roots under layer 0 that removed cell `cell` of body `bi` has a face in, those not in `roots` yet: the core
-/// is walked only where a break's hole opens it (step 4a of ADR 0340's 4b), down to its floor's nearest point to the
-/// centre (a twentieth of the radius at least: a floor through the centre has its layers shrink without end).
-fn core_roots(world: &World, bi: usize, cell: &crate::world::Cell, roots: &mut Vec<Key>) {
+/// The roots under layer 0 of body `bi` that may show ground there (`Body::core_open`), those not in `roots` yet,
+/// down to radius `lo`: the core is walked only where a break's hole opens it, or a piece's cell lies (step 4a of
+/// ADR 0340's 4b).
+fn core_roots(world: &World, bi: usize, lo: f64, roots: &mut Vec<Key>) {
     let b = &world.bodies[bi];
     if b.gas {
         return;
     }
-    // (the warp lowers the floor up to noise_amp sqrt 3, dozens of the core's thin layers)
-    // shortcut: a floor through the centre stays open within a twentieth of the radius of it; walk deeper if one is seen
-    let lo = if cell.planes.len() == 1 { cell.planes[0].d.abs() - cell.noise_amp * 3f64.sqrt() } else { 0.0 }.max(0.05 * b.radius);
     let span = CS << b.root_level;
     let bottom = (b.layer_of(lo) - 1.0).floor() as i32;
     if bottom >= 0 {
@@ -585,7 +584,7 @@ fn core_roots(world: &World, bi: usize, cell: &crate::world::Cell, roots: &mut V
                 for x in 0..b.roots() {
                     let k = Key { body: bi as u16, face, level: b.root_level, pos: IVec3::new(x, y, z) };
                     let bd = b.bounds(k);
-                    if b.cut_face_near(bd.c - b.centre, bd.rad) && !roots.contains(&k) {
+                    if b.core_open(bd.c - b.centre, bd.rad) && !roots.contains(&k) {
                         roots.push(k);
                     }
                 }
@@ -593,6 +592,28 @@ fn core_roots(world: &World, bi: usize, cell: &crate::world::Cell, roots: &mut V
         }
     }
 }
+
+/// Chunk k's edge for its detail, m: its nominal one (`Key::edge`), or under layer 0 its real one, as much smaller
+/// as its layers are nearer the centre (with the nominal edge a core near the camera split to its finest everywhere,
+/// its columns all meeting there: 12,000 chunks and 18 ms a walk 10 m from the centre).
+fn edge(world: &World, k: &Key) -> f64 {
+    if k.pos.z >= 0 {
+        return k.edge();
+    }
+    let b = &world.bodies[k.body as usize];
+    k.edge() * b.layer_r((k.base().z + k.span()) as f64) / b.r0
+}
+
+/// How deep `core_roots` goes under removed cell `cell`: its floor's nearest point to the centre, less the warp
+/// (dozens of the core's thin layers).
+fn floor_lo(cell: &crate::world::Cell) -> f64 {
+    if cell.planes.len() == 1 { cell.planes[0].d.abs() - cell.noise_amp * 3f64.sqrt() } else { 0.0 }.max(MIN_CORE)
+}
+
+/// The ball round a body's centre, m, the core's walk leaves out (`core_roots`): its layers shrink without end there.
+/// Each halving of it costs a few hundred chunks more near the centre (the core's chunks by their real size,
+/// `edge`), so a floor through the centre is open only within a block's half of it.
+const MIN_CORE: f64 = 0.25;
 
 impl Streamer {
     pub fn new(world: &World, cap: u32, opts: Opts) -> Self {
@@ -711,9 +732,9 @@ impl Streamer {
         let b = &world.bodies[k.body as usize];
         k.pos.z * s < b.layers
             && ((k.pos.z + 1) * s > 0 || {
-                // under layer 0 only where a hole's face is (`core_roots`)
+                // under layer 0 only where a hole's face or a piece's cell is (`core_roots`)
                 let bd = b.bounds(k);
-                b.cut_face_near(bd.c - b.centre, bd.rad)
+                b.core_open(bd.c - b.centre, bd.rad)
             })
             && (!self.ceiling || k.pos.z * s - (1 << k.level) <= b.ceiling().layer(k.face, k.level, k.pos.x, k.pos.y) || self.edited.contains(&k))
     }
@@ -740,7 +761,7 @@ impl Streamer {
     /// Chunk `k` splits for this view: the camera is nearer than `kk` of its edges.
     fn splits(&self, world: &World, view: &View, k: &Key, kk: f64) -> bool {
         let bd = self.slots.get(k).map_or_else(|| world.bodies[k.body as usize].bounds(*k), |s| s.bounds);
-        k.level > 0 && ((bd.c - view.cam_in(k.body)).length() - bd.rad).max(0.0) < kk * k.edge()
+        k.level > 0 && ((bd.c - view.cam_in(k.body)).length() - bd.rad).max(0.0) < kk * edge(world, k)
     }
 
     /// Chunk `k` draws without its parent's cover: it has a mesh (or is empty), or it splits and all its
@@ -771,7 +792,7 @@ impl Streamer {
             return s.complete.1;
         }
         let bd = s.bounds;
-        let splits = k.level > 0 && ((bd.c - view.cam_in(k.body)).length() - bd.rad).max(0.0) < kk * k.edge();
+        let splits = k.level > 0 && ((bd.c - view.cam_in(k.body)).length() - bd.rad).max(0.0) < kk * edge(world, k);
         let done = splits
             && (0..8).all(|i| {
                 let c = k.child(i);
@@ -925,8 +946,8 @@ impl Streamer {
             slot.last_seen = frame;
             let (bd, needs_job, pending, hurry) = (slot.bounds, slot.needs_job(), slot.state == State::Pending, slot.hurry());
             let d = ((bd.c - view.cam_in(k.body)).length() - bd.rad).max(0.0);
-            if k.level > 0 && d < kk * k.edge() {
-                if !draw && d >= self.opts.k * k.edge() && needs_job {
+            if k.level > 0 && d < kk * edge(world, &k) {
+                if !draw && d >= self.opts.k * edge(world, &k) && needs_job {
                     // split only because of the look-ahead margin: the real camera may still want this chunk itself
                     reqs.push((d * prio_mul + REFINE, k));
                 }
@@ -970,7 +991,7 @@ impl Streamer {
                     empty_leaves &= s.is_some_and(|s| {
                         s.state == State::Empty
                             && !s.needs_job()
-                            && !(c.level > 0 && ((s.bounds.c - view.cam_in(c.body)).length() - s.bounds.rad).max(0.0) < kk * c.edge())
+                            && !(c.level > 0 && ((s.bounds.c - view.cam_in(c.body)).length() - s.bounds.rad).max(0.0) < kk * edge(world, &c))
                     });
                     // as `all` over the children, stopping at the first that neither draws nor is out of view
                     let bounds = s.map(|s| s.bounds);
@@ -1412,7 +1433,7 @@ impl Streamer {
         let p = cell.planes[0];
         self.touch_region(world, body, -p.n, (-p.d / b.radius).clamp(-1.0, 1.0).acos() * b.radius + 64.0);
         let n = self.roots.len();
-        core_roots(world, body as usize, cell, &mut self.roots);
+        core_roots(world, body as usize, floor_lo(cell), &mut self.roots);
         self.root_ids.resize(self.root_ids.len() + self.roots.len() - n, NONE);
         // (`Cell::inside`'s rule for a ball: its warp moves no point farther than noise_amp * sqrt 3)
         let gone = |bd: &Bounds| cell.margin(bd.c - b.centre) < -bd.rad - cell.noise_amp * 3f64.sqrt();
@@ -1905,6 +1926,114 @@ mod tests {
                 .collect();
             assert!(open.is_empty(), "{name}: {} of {} floor cells under layer 0 in no drawn chunk, as {:?}", open.len(), floor.len(), open.first());
         }
+    }
+
+    /// A floor through the centre is drawn close to it (`floor_lo`: its plane's distance, here half a metre, or
+    /// `MIN_CORE`): seen from inside the hole, every point of the plane from 1 m out to a twentieth of the radius lies
+    /// in a drawn chunk (there the core's walk stopped before).
+    #[test]
+    fn a_floor_through_the_centre_is_drawn_near_it() {
+        let mut w = World::new(768, 256, 7);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let r = w.bodies[0].radius;
+        // the cap over the plane 0.001 R under the centre
+        w.remove_cell(0, crate::world::Cell { planes: vec![crate::world::Plane { n: DVec3::NEG_Y, d: 0.001 * r }], noise_seed: 1, noise_amp: 0.0 });
+        let b = &w.bodies[0];
+        let cam = b.centre + DVec3::new(0.01, 0.3, 0.02) * r;
+        let mut s = Streamer::new(&w, 1 << 22, opts);
+        s.seen(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), 1e-3);
+        let out = settle(&mut s, &w, cam);
+        let holds = |f: u8, c: IVec3| out.iter().any(|q| q.key.body == 0 && q.key.face == f && q.len > 0 && !q.hidden && (c - q.key.base()).cmpge(IVec3::ZERO).all() && (c - q.key.base()).cmplt(IVec3::splat(q.key.span())).all());
+        let (mut n, mut open) = (0, Vec::new());
+        for k in 0..24 {
+            let rho = 1.0 * (0.05 * r / 1.0f64).powf(k as f64 / 23.0);
+            for m in 0..8 {
+                let t = m as f64 * std::f64::consts::TAU / 8.0 + k as f64;
+                let q = DVec3::new(rho * t.cos(), -0.001 * r, rho * t.sin());
+                n += 1;
+                // the cell just under the plane
+                let x = q - DVec3::Y * 0.02 * q.length().max(1.0);
+                let (f, i, j) = b.locate(x.normalize());
+                // a point on a cube edge locates one past the face's last cell
+                let last = b.n - 1;
+                if !holds(f as u8, IVec3::new((i.floor() as i32).min(last), (j.floor() as i32).min(last), b.layer_of(x.length()).floor() as i32)) {
+                    open.push(q);
+                }
+            }
+        }
+        assert!(open.is_empty(), "{} of {n} floor points near the centre in no drawn chunk, the nearest {:.2} m from it", open.len(), open.iter().map(|q| q.length()).fold(f64::MAX, f64::min));
+    }
+
+    /// What the core's walk costs under a floor through the centre, the camera near it and far (`--ignored
+    /// --nocapture`): slots, visits and chunks drawn.
+    #[test]
+    #[ignore]
+    fn a_floor_through_the_centre_walk_cost() {
+        let mut w = World::new(1536, 256, 7);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let r = w.bodies[0].radius;
+        w.remove_cell(0, crate::world::Cell { planes: vec![crate::world::Plane { n: DVec3::NEG_Y, d: -0.001 * r }], noise_seed: 1, noise_amp: 0.0 });
+        let c = w.bodies[0].centre;
+        for (name, cam) in [("3 R over", c + DVec3::Y * 3.0 * r), ("0.3 R over", c + DVec3::Y * 0.3 * r), ("10 m over the centre", c + DVec3::new(0.0, 10.0, 0.0)), ("2 m over the centre", c + DVec3::new(0.3, 2.0, 0.1))] {
+            let mut s = Streamer::new(&w, 1 << 24, opts);
+            let t = Instant::now();
+            s.seen(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), 1e-3);
+            let out = settle(&mut s, &w, cam);
+            let core = out.iter().filter(|d| d.key.pos.z < 0 && d.len > 0).count();
+            s.dirty = true;
+            let (mut o, mut q, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
+            let (t2, v0) = (Instant::now(), s.visits);
+            s.select(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), true, 1.0, &mut o, &mut q, &mut st);
+            eprintln!("{name}: settled in {:.1} s, {} slots, {} drawn ({core} in the core), a walk {:.2} ms and {} visits", t.elapsed().as_secs_f64(), s.slots.len(), out.len(), t2.elapsed().as_secs_f64() * 1e3, s.visits - v0);
+        }
+    }
+
+    /// A break's piece has its ground drawn under its own layer 0 too (an eighth of its radius from its centre, where
+    /// its grid stopped: a slab cut near its centre was open there): every change between rock and air along rays
+    /// from its centre under that layer lies in a drawn chunk that is not hidden.
+    #[test]
+    fn a_pieces_ground_under_its_layer_0_is_drawn() {
+        let mut w = World::new(768, 256, 7);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let r = w.bodies[0].radius;
+        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 6).unwrap();
+        let added = w.shatter(&p).unwrap();
+        let mut s = Streamer::new(&w, 1 << 22, opts);
+        let (mut faces, mut open) = (0, Vec::new());
+        for bi in added {
+            let b = &w.bodies[bi];
+            // the rock and air changes under its layer 0, down to a twentieth of its radius
+            let mut at: Vec<DVec3> = Vec::new();
+            for k in 0..400 {
+                let (z, t) = (1.0 - 2.0 * (k as f64 + 0.5) / 400.0, k as f64 * 2.399963);
+                let u = DVec3::new((1.0 - z * z).sqrt() * t.cos(), (1.0 - z * z).sqrt() * t.sin(), z);
+                let mut q = 0.05 * b.radius;
+                while q + 0.25 < b.r0 {
+                    if (b.piece_block(u * q) != 0) != (b.piece_block(u * (q + 0.25)) != 0) {
+                        at.push(u * (q + 0.125));
+                    }
+                    q += 0.25;
+                }
+            }
+            if at.is_empty() {
+                continue;
+            }
+            faces += at.len();
+            let cam = b.centre + DVec3::new(0.3, 1.0, 0.2).normalize() * (3.0 * b.radius);
+            s.seen(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), 1e-3);
+            let out = settle(&mut s, &w, cam);
+            let holds = |f: u8, c: IVec3| out.iter().any(|q| q.key.body as usize == bi && q.key.face == f && q.len > 0 && !q.hidden && (c - q.key.base()).cmpge(IVec3::ZERO).all() && (c - q.key.base()).cmplt(IVec3::splat(q.key.span())).all());
+            for x in at {
+                let (f, i, j) = b.locate(x.normalize());
+                // (a point on a cube edge locates one past the face's last cell)
+                let last = b.n - 1;
+                if !holds(f as u8, IVec3::new((i.floor() as i32).min(last), (j.floor() as i32).min(last), b.layer_of(x.length()).floor() as i32)) {
+                    open.push((bi, x));
+                }
+            }
+        }
+        assert!(faces > 0, "a piece has ground under its layer 0");
+        assert!(open.is_empty(), "{} of {faces} changes of rock and air under a piece's layer 0 in no drawn chunk, as {:?}", open.len(), open.first());
     }
 
     /// A break's pieces moving walk only themselves (ADR 0362): the frame after they moved draws what a walk of every

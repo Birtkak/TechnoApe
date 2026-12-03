@@ -920,6 +920,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         animal_hits: Default::default(),
         corpses: Vec::new(),
         aim_animal: None,
+        holes: Default::default(),
         streamer,
         run,
         start: Instant::now(),

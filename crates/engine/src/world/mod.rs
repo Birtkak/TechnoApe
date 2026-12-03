@@ -432,7 +432,7 @@ pub struct Body {
     /// Columns per face edge: 32 * m * 2^root_level with a small m, so the chunk quadtree tiles the face.
     pub n: i32,
     pub root_level: u8,
-    /// Radius of the bottom of layer 0. Nothing below it is stored, meshed or dug.
+    /// Radius of the bottom of layer 0. Below it is the core: generated, drawn and dug only where a break opened it.
     pub r0: f64,
     /// Each layer is exp(lnq) times thicker than the one below.
     pub lnq: f64,

@@ -65,6 +65,23 @@ impl Cell {
     pub fn margin(&self, q: DVec3) -> f64 {
         self.planes.iter().map(|p| p.n.dot(q) - p.d).fold(f64::MIN, f64::max)
     }
+    /// What it takes of the sphere of `radius` (its body's surface) as a cone from the centre: the unit direction
+    /// of its middle and the cosine of its half angle, every surface point in the cell within it; None where it
+    /// takes none. Exact for one plane (a cap), else from 4096 samples, widened by one sample's spacing.
+    pub fn footprint(&self, radius: f64) -> Option<(DVec3, f64)> {
+        if let [p] = self.planes[..] {
+            // n.q <= d on the sphere: the side -n, down to cos = -d / radius
+            let c = -p.d / radius;
+            return (c < 1.0).then(|| (-p.n, c.max(-1.0)));
+        }
+        const N: usize = 4096;
+        let inside: Vec<DVec3> = lattice(N).filter(|&q| self.inside(q * radius)).collect();
+        let mid = inside.iter().sum::<DVec3>().try_normalize()?;
+        let c = inside.iter().map(|q| q.dot(mid)).fold(1.0f64, f64::min);
+        // one sample's spacing, about sqrt(4 pi / N) rad
+        let a = c.clamp(-1.0, 1.0).acos() + (4.0 * std::f64::consts::PI / N as f64).sqrt();
+        Some((mid, a.min(std::f64::consts::PI).cos()))
+    }
     /// How far the warp moves a point at most, m.
     fn reach(&self) -> f64 {
         self.noise_amp * 3f64.sqrt()
@@ -215,6 +232,10 @@ impl Body {
         self.removed_n.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.reshaped();
     }
+    /// How many cells were taken out of it: a new one changes it.
+    pub fn removed_count(&self) -> usize {
+        self.removed_n.load(std::sync::atomic::Ordering::Relaxed)
+    }
     /// Whether any cell was taken out of it.
     pub fn has_removed(&self) -> bool {
         self.removed_n.load(std::sync::atomic::Ordering::Relaxed) != 0
@@ -235,9 +256,21 @@ impl Body {
     pub fn cut_face_near(&self, q: DVec3, rad: f64) -> bool {
         self.has_removed() && self.removed.read().unwrap_or_else(|e| e.into_inner()).iter().any(|c| c.margin(q).abs() <= rad + c.reach())
     }
-    /// The radius of the ball round its centre that no removed cell reaches (infinite when none was taken): what
-    /// still hides what lies behind it. A cell of one plane keeps the ball under its plane's distance; any other none.
+    /// Whether the ball of radius `rad` round q (from its centre) may hold ground under its layer 0 that shows: a
+    /// removed cell's face (`cut_face_near`), or on a piece any of its cell (a slab's faces can pass its centre).
+    pub fn core_open(&self, q: DVec3, rad: f64) -> bool {
+        match &self.piece {
+            Some(pc) => pc.cell.margin(pc.inv.transform_point3(q)) <= rad + pc.cell.reach(),
+            None => self.cut_face_near(q, rad),
+        }
+    }
+    /// The radius of the ball round its centre that no removed cell reaches (infinite when none was taken, none on a
+    /// piece): what still hides what lies behind it. A cell of one plane keeps the ball under its plane's distance; any other none.
     pub fn intact_r(&self) -> f64 {
+        // (a piece's middle may be open: none)
+        if self.piece.is_some() {
+            return 0.0;
+        }
         if !self.has_removed() {
             return f64::INFINITY;
         }

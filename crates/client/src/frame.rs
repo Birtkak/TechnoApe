@@ -1732,6 +1732,7 @@ impl App {
                 g.cloud[1] = 0.0;
             }
         }
+        let holes = self.holes.update(&self.world.bodies[0]);
         let mut cl = {
             let b = &g.bodies[crate::gpu::gpu_body(0) as usize];
             let sky_amb = Vec3::new(0.42, 0.55, 0.75) * 0.6 * dust_sky;
@@ -2028,7 +2029,7 @@ impl App {
                 }
             }
             stamp(&mut enc, 3);
-            gi.record(&gpu.queue, &mut enc, vp, p.pos, cf, self.shot.is_some(), tune, cl, atmo, &mut |e, k| stamp(e, 4 + k));
+            gi.record(&gpu.queue, &mut enc, vp, p.pos, cf, self.shot.is_some(), tune, cl, atmo, holes, &mut |e, k| stamp(e, 4 + k));
             if let Some(f) = vfog {
                 gi.fog_march(&gpu.queue, &mut enc, f, &gpu.bind);
             }

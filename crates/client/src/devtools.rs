@@ -89,7 +89,7 @@ impl App {
         let w = &self.world;
         let g = w.ground();
         let water = |b: Block| k == 1 && b.pos.z >= 0 && w.water.kind_in(&g, World::col(b), b.pos.z) == Some(engine::fluids::WATER);
-        let solid = |b: Block| b.pos.z >= 0 && BLOCKS.solid(w.block(b));
+        let solid = |b: Block| w.in_grid(b) && BLOCKS.solid(w.block(b));
         let t = (1..).map(|n| n as f64 * 0.25).take_while(|t| *t < BEAM_REACH).find(|t| {
             let b = w.block_at(eye + fwd * *t);
             solid(b) || water(b)

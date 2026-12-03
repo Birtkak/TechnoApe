@@ -99,6 +99,9 @@ pub(crate) struct App {
     /// The animal the dig button would hit (ADR 0211): nearer than the aimed block, within `herds::HIT_REACH`.
     pub(crate) aim_animal: Option<u32>,
     pub(crate) streamer: Streamer,
+    /// The holes broken into the planet (ADR 0340 4b): each removed cell's `Cell::footprint` so far, and the cones
+    /// as `post.wgsl`'s `holes` (`gi::Holes`).
+    pub(crate) holes: crate::gi::Holes,
     /// The bodies loading on approach (step 6b, `App::bodies_in`), each on a thread of its own, and those whose
     /// map this build cannot make (they stay points).
     pub(crate) body_loads: (Vec<(usize, std::sync::mpsc::Receiver<Result<engine::world::Body, String>>)>, Vec<usize>),
