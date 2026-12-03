@@ -624,7 +624,7 @@ mod eclipse_tests {
         let night = DVec3::new(-23_600.0, 0.0, 0.0);
         assert_eq!(left_by(DVec3::ZERO, 3600.0, night, DVec3::new(1.0e8, 0.0, 0.0), 7.0e5), 0.0, "Terra eclipses the sun there");
         assert_eq!(left_by(DVec3::ZERO, 3600.0, DVec3::new(0.0, 23_600.0, 0.0), DVec3::new(1.0e8, 0.0, 0.0), 7.0e5), 1.0, "and not off its limb");
-        assert!(s.contains("let occ = left_by(body, p, g.sun_pos.xyz, g.sun_pos.w) * select(sunset(up, sd, body), 1.0, far_off);"), "the own body's shadow for any point");
+        assert!(s.contains("let occ = left_by(body, p, g.sun_pos.xyz, g.sun_pos.w) * sunset_at(up, sd, body, dip);"), "the own body's shadow for any point");
     }
 
     /// A point 20 km over Terra just past the terminator still sees the whole sun round the limb, where the sunset's
@@ -633,20 +633,39 @@ mod eclipse_tests {
     #[test]
     fn a_point_high_past_the_terminator_keeps_the_sun() {
         let sun = DVec3::new(1.0e8, 0.0, 0.0);
-        let sunset = |up: DVec3, sd: DVec3| {
-            let x = ((up.dot(sd) + 0.03) / 0.15).clamp(0.0, 1.0);
-            x * x * (3.0 - 2.0 * x)
+        let smooth = |a: f64, b: f64, x: f64| {
+            let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
         };
+        // the shader's: the fade's band lowered by the geometric horizon's dip at radius r, counted from the terrain's
+        // reach over the body's radius R (so all ground, mountains too, keeps the old fade)
+        let dip = |r: f64| (1.0 - ((3600.0 + ECL_REACH) / r).powi(2)).max(0.0).sqrt();
+        let fade = |up: DVec3, sd: DVec3, r: f64| smooth(-0.03 - dip(r), 0.12 - dip(r), up.dot(sd));
+        let day = |up: DVec3, sd: DVec3, r: f64| smooth(-0.2 - dip(r), 0.15 - dip(r), up.dot(sd));
         let up = DVec3::new(-0.1, 0.0, 1.0).normalize();
         let high = up * (3600.0 + 20_000.0);
-        assert!(high.length() - 3600.0 > ECL_REACH);
+        let sd = (sun - high).normalize();
         assert_eq!(left_by(DVec3::ZERO, 3600.0, high, sun, 7.0e5), 1.0, "the sun clear of Terra's limb");
-        assert_eq!(sunset(up, (sun - high).normalize()), 0.0, "where the fade leaves nothing");
-        // on the ground there, Terra's sphere hides the sun by itself
-        let low = up * 3600.5;
-        assert!(left_by(DVec3::ZERO, 3600.0, low, sun, 7.0e5) < 1.0 || sunset(up, (sun - low).normalize()) == 0.0);
+        assert!(smooth(-0.03, 0.12, up.dot(sd)) == 0.0 && fade(up, sd, high.length()) == 1.0, "the old fade left none, the dip all of it");
+        // on the ground (r = R, and under it) the fade and the day are the old ones, for every sun height
+        for k in -20..=20 {
+            let x: f64 = k as f64 * 0.025;
+            let s2 = DVec3::new((1.0 - x * x).sqrt(), 0.0, x);
+            for r in [3600.0, 3590.0, 4000.0, 3600.0 + ECL_REACH] {
+                assert_eq!(fade(DVec3::Z, s2, r), smooth(-0.03, 0.12, x), "fade at sun height {x}, r {r}");
+                assert_eq!(day(DVec3::Z, s2, r), smooth(-0.2, 0.15, x), "day at sun height {x}, r {r}");
+            }
+        }
+        // continuous across ECL_REACH (no jump at 500 m) in the twilight band
+        for x in [-0.4f64, -0.3, -0.1, -0.05] {
+            let s2 = DVec3::new((1.0 - x * x).sqrt(), 0.0, x);
+            let (a, b) = (fade(DVec3::Z, s2, 3600.0 + ECL_REACH - 0.1), fade(DVec3::Z, s2, 3600.0 + ECL_REACH + 0.1));
+            assert!((a - b).abs() < 1e-3, "sun height {x}: {a} under the reach, {b} over");
+        }
         let s = include_str!("shader_light.wgsl").replace("\r\n", "\n");
-        assert!(s.contains("let occ = left_by(body, p, g.sun_pos.xyz, g.sun_pos.w) * select(sunset(up, sd, body), 1.0, far_off);"), "the fade only under the reach");
+        assert!(s.contains("let dip = sqrt(max(0.0, 1.0 - pow((g.bodies[body].ctr.w + ECL_REACH) / length(p - g.bodies[body].ctr.xyz), 2.0)));"), "the dip");
+        assert!(s.contains("return select(1.0, smoothstep(-0.03 - dip, 0.12 - dip, dot(up, sd)), g.bodies[body].sea >= 0.0);"), "the fade by the dip");
+        assert!(s.contains("let occ = left_by(body, p, g.sun_pos.xyz, g.sun_pos.w) * sunset_at(up, sd, body, dip);") && s.contains("o.day = smoothstep(-0.2 - dip, 0.15 - dip, dot(up, sd)) * ecl;"), "the sun and the day by the same dip");
     }
 
     /// A broken body: 150 pieces round Terra on rings and shells, the same light from every receiver's row as from
