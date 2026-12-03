@@ -129,6 +129,26 @@ impl World {
     }
 }
 
+impl Shatter {
+    /// Whether it is a break to take, without a world (`net::fits` adds the world's own checks; a save's break on its
+    /// way, the bug hunt's T4): its cap of reach, its numbers finite, its mass over 0 (`set_mass`), each piece of its
+    /// body with a cut and a finite state at its time.
+    pub fn sane(&self) -> bool {
+        let fin = |x: f64| x.is_finite() && x.abs() < 1e40;
+        self.cap.valid()
+            && fin(self.t)
+            && self.t.abs() < crate::bodies::T_MAX
+            && self.mass > 0.0
+            && fin(self.mass)
+            && self.dv.is_finite()
+            && self.dv.length() < 3e8
+            && fin(self.returned)
+            && fin(self.lost.0)
+            && self.lost.1.is_finite()
+            && self.pieces.iter().all(|(f, st)| f.from == self.body && f.cut.is_some() && f.name.len() <= 64 && st.finite() && st.around == self.body && st.t == self.t)
+    }
+}
+
 impl BreakJob {
     /// The break (seconds of work on every core: the power diagram, each piece's reach).
     pub fn plan(self) -> Shatter {
