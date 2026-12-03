@@ -179,15 +179,16 @@ pub fn cells(world: &World, pos: DVec3) -> impl Iterator<Item = Block> + '_ {
     // a cell [k, k + 1) overlaps the open interval (lo, hi) when k < hi and k + 1 > lo
     let span = |lo: f64, hi: f64| (lo.floor() as i32)..(hi.ceil() as i32);
     let (is, js, ls) = (span(g.x - hi, g.x + hi), span(g.y - hj, g.y + hj), span(g.z, g.z + ht));
-    // A box that comes out in the thousands of columns is not on the grid as a step walks it: deep under a warped
-    // body's ground the columns are thinner than the box, and the last one before the centre is a speck. The few
-    // cells its middle covers answer for it, so no position stalls a tick (bugs/2026-12-03_17-28-50: a spawn 1.1 m
-    // from Terra's centre asked 56,402,685 cells, 50 s of one `blocked`).
-    let (is, js, ls) = if is.len().saturating_mul(js.len()).saturating_mul(ls.len()) > 4096 {
-        let (i, j, l) = (g.x.floor() as i32, g.y.floor() as i32, g.z.floor() as i32);
-        (i..i + 1, j..j + 1, l..l + ht.ceil() as i32)
+    // A box that comes out in the hundreds of columns is off the grid as a step walks it: below the body's stored
+    // ground the columns are thinner than the box, so its one column of columns answers for it (a depth no player
+    // reaches; `open_ground` stops at r0 + 1). The layers stay the box's own. Without this, a spawn 1.1 m from
+    // Terra's centre asked 56,402,685 cells, 50 s of one `blocked` (bugs/2026-12-03_17-28-50).
+    let (is, js) = if is.len().saturating_mul(js.len()).saturating_mul(ls.len()) > 256 {
+        debug_assert!((pos - world.bodies[bi].centre).length() < world.bodies[bi].r0, "a box off the grid over its ground: {} cells", is.len() * js.len() * ls.len());
+        let (i, j) = (g.x.floor() as i32, g.y.floor() as i32);
+        (i..i + 1, j..j + 1)
     } else {
-        (is, js, ls)
+        (is, js)
     };
     // On the warped grid the columns over a seam are not this face's lattice carried on (near a corner one is
     // narrower than half of those, so a sample a cell met the second column, not the first): the part of the box
@@ -842,8 +843,8 @@ mod tests {
     /// spawn 1.1 m from Terra's centre asked 56,402,685 cells).
     #[test]
     fn a_box_under_the_ground_asks_a_few_cells() {
-        // (the 8 km planet's conformal grid, whose columns shrink with the layer: deep under the ground a 0.7 m box
-        // comes out in the thousands of them)
+        // (a conformal grid at warp 0.05, whose columns shrink with the layer: deep under the ground a 0.7 m box
+        // comes out in the thousands of them; the 8 km planet is the one that plays this way)
         let w = World::with_grid(1536, 3328, 1337, None, None, 0.05, 0);
         let b = &w.bodies[0];
         let n = cells(&w, b.centre + DVec3::X * 0.5).take(4096).count();

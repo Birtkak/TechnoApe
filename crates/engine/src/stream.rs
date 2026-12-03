@@ -232,8 +232,6 @@ struct Walk {
     /// Per body: the visible chunks still pending, and those of them with nothing drawn over them.
     missing: Vec<u32>,
     holes: Vec<u32>,
-    /// Per body: the chunks it asked jobs for.
-    asked: Vec<u32>,
     /// The jobs it asked for, which a body kept from it asks again (they are dropped when the workers are full).
     reqs: Vec<(f64, Key)>,
     /// Per body: a child left out of view held its cover, a choice a new look may change (such a body is walked).
@@ -872,7 +870,8 @@ impl Streamer {
             // every frame and the rest still wait for theirs: a full walk of all, 15 ms a frame, bugs/2026-12-03_17-28-50);
             // a full walk at least every `FULL_EVERY` frames, which slots age from
             let walk_b: Vec<bool> = match &self.walk {
-                Some(w) if w.cams.len() == cams.len() => (0..moved.len()).map(|b| moved[b] || w.by_view[b] || (b == cf && turned)).collect(),
+                // (`by_view` is a look-dependent choice: a frame whose look did not turn re-picks the same cover)
+                Some(w) if w.cams.len() == cams.len() => (0..moved.len()).map(|b| moved[b] || (turned && (w.by_view[b] || b == cf))).collect(),
                 _ => vec![true; moved.len()],
             };
             let partial = !self.dirty && !lifted && self.partials < FULL_EVERY && walk_b.contains(&false);
@@ -917,6 +916,7 @@ impl Streamer {
             for &(p, k) in &o.reqs {
                 if !w[k.body as usize] && self.slots.get(&k).is_some_and(|s| s.needs_job()) {
                     reqs.push((p, k));
+                    st.requests += 1;
                 }
             }
         }
@@ -957,7 +957,7 @@ impl Streamer {
             .filter(|(_, (k, _))| self.on[k.body as usize] && reach[k.body as usize] && walked.as_ref().is_none_or(|w| w[k.body as usize]) && self.in_band(world, **k))
             .map(|(r, (k, &i))| (*k, false, known(k, i).unwrap_or(NONE), r as u32))
             .collect();
-        let (mut holes_on, mut missing_on, mut asked_on) = (vec![0u32; self.on.len()], vec![0u32; self.on.len()], vec![0u32; self.on.len()]);
+        let (mut holes_on, mut missing_on) = (vec![0u32; self.on.len()], vec![0u32; self.on.len()]);
         let mut by_view_on = vec![false; self.on.len()];
         let (stamp, leaf_stamp) = (self.draw_no, self.walk_frame);
         let frame = self.frame;
@@ -1083,7 +1083,6 @@ impl Streamer {
                     reqs.push((p, k));
                 }
                 st.requests += 1;
-                asked_on[k.body as usize] += 1;
             }
             if pending {
                 if draw && !hidden {
@@ -1107,7 +1106,7 @@ impl Streamer {
             // the bodies not walked keep their counts and the camera they were walked for
             if let (Some(w), Some(o)) = (&walked, &old) {
                 for b in (0..w.len()).filter(|&b| !w[b]) {
-                    (missing_on[b], holes_on[b], asked_on[b], cams[b], by_view_on[b]) = (o.missing[b], o.holes[b], o.asked[b], o.cams[b], o.by_view[b]);
+                    (missing_on[b], holes_on[b], cams[b], by_view_on[b]) = (o.missing[b], o.holes[b], o.cams[b], o.by_view[b]);
                     (st.missing, st.holes) = (st.missing + o.missing[b], st.holes + o.holes[b]);
                 }
             }
@@ -1119,7 +1118,7 @@ impl Streamer {
             debug_assert_eq!(out.len() - first, self.drawn.len());
             let draws = out[first..].iter().copied().zip(self.drawn.drain(..)).collect();
             let reqs = reqs[req0..].to_vec();
-            self.walk = Some(Walk { draws, first: first as u32, stamp, missing: missing_on, holes: holes_on, asked: asked_on, reqs, by_view: by_view_on, cams, planes: view.planes });
+            self.walk = Some(Walk { draws, first: first as u32, stamp, missing: missing_on, holes: holes_on, reqs, by_view: by_view_on, cams, planes: view.planes });
         }
     }
 
@@ -1784,6 +1783,12 @@ mod tests {
         }
         assert_eq!(keys.len(), 8, "{keys:?}");
     }
+    /// The parallel tests share the world's raised-ceiling counter (`CEILING_RAISED`): a walk that must be partial
+    /// sets it as seen, so a tile another test builds does not turn it into a full walk (the flake in
+    /// `a_coarse_chunk_does_not_cover_once_its_visible_children_are_in`).
+    fn no_raise(s: &mut Streamer) {
+        s.raised_seen = crate::world::CEILING_RAISED.load(std::sync::atomic::Ordering::Relaxed);
+    }
     /// Selects, meshes and applies until nothing is missing or asked for; the chunks it draws.
     fn settle(s: &mut Streamer, w: &World, cam: DVec3) -> Vec<DrawChunk> {
         let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], w);
@@ -1792,6 +1797,7 @@ mod tests {
             s.apply(usize::MAX, &mut st, |_, _| {});
             s.frame += 1;
             s.select(w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
+            no_raise(s);
             s.dispatch(w, &mut reqs);
             if s.frame % 30 == 0 {
                 s.evict(120); // as the client does
@@ -2142,17 +2148,22 @@ mod tests {
         s.slots.get_mut(&other).unwrap().want_v += 1;
         s.touched.push(other); // as `touch_block` does
         // (the pieces held still: their moves are `moving_pieces_walk_alone_and_draw_as_a_full_walk`'s)
+        // a look that turned, without culling anything differently: the last plane still holds every point
+        let mut planes = [Vec4::new(0.0, 0.0, 0.0, 1.0); 6];
+        planes[0].w = 1e6;
         for _ in 0..3 {
-            let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
+            let view = View::new(cam, planes, &w);
             // the ridden piece's mesh landed, the look turned
             (s.dirty_on[rode], s.look_dirty) = (true, true);
             let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
             let v0 = s.visits;
+            no_raise(&mut s);
             s.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
             let part = s.visits - v0;
             let (mut full, mut reqs2, mut st2) = (Vec::new(), Vec::new(), FrameStats::default());
             s.dirty = true;
             let v0 = s.visits;
+            no_raise(&mut s);
             s.select(&w, &view, true, 1.0, &mut full, &mut reqs2, &mut st2);
             let all = s.visits - v0;
             assert!(part > 0 && part * 2 < all, "the ridden piece walked alone: {part} visits against {all}");
@@ -2188,6 +2199,7 @@ mod tests {
         let look = |s: &mut Streamer| {
             let (mut sink, mut asks, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
             let v0 = s.visits;
+            no_raise(s);
             s.select(&w, &ahead, false, 1.5, &mut sink, &mut asks, &mut st);
             let mut keys: Vec<Key> = asks.iter().map(|r| r.1).collect();
             keys.sort_by_key(|k| (k.body, k.face, k.level, k.pos.x, k.pos.y, k.pos.z));
@@ -2205,9 +2217,16 @@ mod tests {
         let far: Vec<usize> = added.clone().filter(|&b| {
             let bd = &w.bodies[b];
             let root = Key { body: b as u16, face: 0, level: bd.root_level, pos: IVec3::ZERO };
-            (view.cam_in(b as u16) - bd.centre).length() - bd.layer_r(bd.layers as f64) >= opts.k * 1.1 * edge(&w, &root)
+            (ahead.cam_in(b as u16) - bd.centre).length() - bd.layer_r(bd.layers as f64) >= opts.k * 1.1 * edge(&w, &root)
         }).collect();
         assert!(!far.is_empty(), "no piece is beyond the look-ahead's split distance");
+        // (the drawn walk asks each far piece's own root: that is why the look-ahead may pass them over)
+        let far_roots: Vec<Key> = far.iter().map(|&b| Key { body: b as u16, face: 0, level: w.bodies[b].root_level, pos: IVec3::ZERO }).collect();
+        assert!(
+            far_roots.iter().all(|k| reqs.iter().any(|r| r.1 == *k)),
+            "the drawn walk does not ask every far piece's root: {:?}",
+            far_roots.iter().find(|k| !reqs.iter().any(|r| r.1 == **k))
+        );
         // (a far piece's roots are the drawn walk's, which is why the look-ahead may pass them over)
         let missed: Vec<&Key> = want.iter().filter(|k| !got.contains(k) && !reqs.iter().any(|r| r.1 == **k) && !far.contains(&(k.body as usize))).collect();
         assert!(missed.is_empty(), "asked by neither walk: {:?}", &missed[..missed.len().min(4)]);
@@ -2555,6 +2574,7 @@ mod tests {
                 (s.slow_walk, s.dirty, s.frame) = (slow, true, s.frame + 1);
                 let v0 = s.visits;
                 let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
+                no_raise(s);
                 s.select(&w, &view, draw, 1.0, &mut out, &mut reqs, &mut st);
                 let key = |k: &Key| (k.face, k.level, k.pos.x, k.pos.y, k.pos.z);
                 let mut o: Vec<_> = out.iter().map(|d| (key(&d.key), d.off, d.len, d.hidden, d.dist.to_bits())).collect();
