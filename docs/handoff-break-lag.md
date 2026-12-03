@@ -91,13 +91,17 @@ rides one) is larger than the skip's effect, so the save gave no clean A/B; the 
 above. After the load the frame is still over budget: G-buffer about 6.7, trace 1.6, atrous 1.9, screen 2.7 ms (GPU
 12.8), and `acquire` waits on it.
 
-**Item 3's cause, found**: the server's tick 0 `messages` stage (49-55 s) is **`Server::spawn()`**, called in the join
-block; every send there (`Welcome`, removed cells, freed bodies, scars, the 2,897 edits, rigid, piles, totals, snow
-layers) is under 50 ms, and `snow layers` is empty. the cost is `phys::in_ground` (50-69 s for one call, returning false), not `in_a_body`
-(0 ms) nor `open_ground` (0 ms). Each cell of the player's box asks `generated_under`, which asks `in_removed`: a
-linear walk over every removed cell of the broken body. First fix to try: index the removed cells (a coarse grid over
-the body's directions, or buckets by face, rebuilt at load off the join), with a test that `in_removed` answers the
-same as the linear walk; then cache the spawn until an edit blocks it.
+**Item 3's cause, found and fixed** (`b5236a7e`): the server's tick 0 `messages` stage (49-55 s) was **`Server::spawn()`**,
+called in the join block; every send there was under 50 ms and `snow layers` was empty. The cost was one
+`phys::in_ground`: on this save body 0 is Terra with `height(spawn)` **0**, so the spawn fell 1.1 m from its centre;
+the 0.7 m box there spans 56,402,685 columns of the warped grid (the columns shrink with the layer), and `blocked`
+walked every cell: 50 s. `cells` now falls back to the cells the box's middle covers when the span passes 4,096
+(`phys::tests::a_box_under_the_ground_asks_a_few_cells`). On the save the tick 0 goes from 52-69 s to **3.0 s**
+(messages 18 ms); `s_cool` 2.9 s is what is left of it. Left open: a new player still spawns at Terra's centre when a
+broken body's `height` is 0 (a named player is restored to their own place, which is why the replays land on fragment
+141) — load the body's map before spawning, or spawn at its `radius` along `spawn`; and the box cap samples the
+middle, which is the right answer under the ground but a cavern there would be glanced over.
 
 **Still to do, in order**: the 1.9 s first-frame `msgs`; `s_cool` 26-40 ms a tick; `build_far` 2 -> 18 ms over the
-first 20 ticks; `pose` 2.5-10 ms a frame; the visual glitches need the developer's call.
+first 20 ticks; `pose` 2.5-10 ms a frame; the client's own 60 s to stream a broken save in (37,191 chunks); the
+spawn placement above; the visual glitches need the developer's call.
