@@ -3518,6 +3518,38 @@ fn goto_callisto_waits_for_its_ground_and_leaves_the_player_on_it() {
     assert_eq!(engine::bodies::find("callisto"), Some(4));
 }
 
+/// A load of Mars on its way when a break took Mars in (`load_now`) changes nothing when it lands: the ledger's
+/// opening spliced once, the body the break cut from kept (the review of T2: `put_body` ignores a body in).
+#[test]
+fn a_late_load_of_a_body_a_break_took_in_changes_nothing() {
+    let (_tx, rx) = channel();
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, 6, rx);
+    assert!(!s.world.loaded(2), "Mars is a stub");
+    let late = s.world.loader(2).unwrap()().unwrap();
+    s.load_now(2);
+    assert!(s.world.loaded(2), "in for the break");
+    let (open, body) = (s.ore_open.clone(), s.world.bodies[2].clone());
+    assert!(!s.put_body(2, late), "a body in already is not put in again");
+    assert_eq!(s.ore_open, open, "the ledger's opening spliced once");
+    assert!(std::sync::Arc::ptr_eq(&s.world.bodies[2], &body), "the body the break cut from kept");
+}
+
+/// A stub whose map cannot come in (this build bakes another than its hash) is not broken on its noise land: the
+/// strike digs its crater (the review of tfix2: the server simulated noise-land pieces its clients cut from the map).
+#[test]
+fn a_stub_whose_map_cannot_load_is_not_broken_on_its_noise_land() {
+    let (_tx, rx) = channel();
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, 6, rx);
+    s.world.lazy[2].as_mut().unwrap().hash ^= 1;
+    let (centre, top, r) = (s.world.bodies[2].centre, s.world.bodies[2].top(glam::DVec3::Y), s.world.bodies[2].radius);
+    let hit = s.world.block_at(centre + glam::DVec3::Y * (top - 0.5));
+    let strike = engine::impact::destroyer(r);
+    let site = s.world.block_centre(hit) - centre;
+    assert!(s.world.break_job(2, site, &strike, -glam::DVec3::Y, 1, engine::world::PER_BREAK, 0.0).is_some(), "a test of a strike that breaks Mars");
+    assert!(!s.meteor_break(hit, -glam::DVec3::Y, &strike, 100.0, None), "no break of a stub whose map cannot load");
+    assert!(s.breaking.is_none() && !s.world.loaded(2));
+}
+
 /// Step 6b review: with Mars's map on no disk its loader bakes it, and the bake runs on rayon's global pool; the
 /// ticks still never wait for it (the pool held through five of them), and Mars comes in once the pool is free.
 #[test]

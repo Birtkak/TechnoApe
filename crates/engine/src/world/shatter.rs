@@ -72,6 +72,23 @@ pub struct BreakJob {
     scars: usize,
 }
 
+/// `ns` distinct indices of `np` points (ns at most np) for a break's seeds: every 7919th from the 13th, the next
+/// free one where that one was taken (the review of T3: `k * 7919 % np` repeats where np shares a factor with 7919 or
+/// is under ns, and two seeds at one point have no plane between them).
+pub(super) fn seed_points(np: usize, ns: usize) -> Vec<usize> {
+    assert!(ns <= np, "{ns} seeds of {np} points");
+    let (mut used, mut out, mut j) = (vec![false; np], Vec::with_capacity(ns), 13 % np);
+    for _ in 0..ns {
+        while used[j] {
+            j = (j + 1) % np;
+        }
+        used[j] = true;
+        out.push(j);
+        j = (j + 7919) % np;
+    }
+    out
+}
+
 /// A small deterministic stream of numbers in [0, 1).
 struct Rng(u64);
 impl Rng {
@@ -129,19 +146,62 @@ impl World {
     }
 }
 
+impl Shatter {
+    /// Whether it is a break to take, without a world (`net::fits` adds the world's own checks; a save's break on its
+    /// way, the bug hunt's T4): its cap of reach, its numbers finite, its mass over 0 (`set_mass`), each piece of its
+    /// body with a cut and a finite state at its time.
+    pub fn sane(&self) -> bool {
+        let fin = |x: f64| x.is_finite() && x.abs() < 1e40;
+        self.cap.valid()
+            && fin(self.t)
+            && self.t.abs() < crate::bodies::T_MAX
+            && self.mass > 0.0
+            && fin(self.mass)
+            && self.dv.is_finite()
+            && self.dv.length() < 3e8
+            && fin(self.returned)
+            && fin(self.lost.0)
+            && self.lost.1.is_finite()
+            && self.pieces.iter().all(|(f, st)| f.from == self.body && f.cut.is_some() && f.name.len() <= 64 && st.finite() && st.around == self.body && st.t == self.t)
+    }
+}
+
 impl BreakJob {
     /// The break (seconds of work on every core: the power diagram, each piece's reach).
     pub fn plan(self) -> Shatter {
         let BreakJob { body, parent, m_t, m_imp, dir, site, seed, rot, omega, t, made, .. } = self;
         let r = parent.radius;
         let m_tot = m_t + m_imp;
-        let m_lr = self.lr * m_tot;
-        let m_ej = m_tot - m_lr;
         let axis = site.normalize();
         let depth = Cell::for_fraction(r, self.lr);
         let s0 = r - depth;
         let mut rng = Rng(seed ^ 0x5a7e_b12e);
         let noise_seed = mix(seed ^ 0xce11);
+        // the cap's points, uniform in the ball beyond its plane
+        let (u, v) = axis.any_orthonormal_pair();
+        let side = if s0 > 0.0 { (r * r - s0 * s0).sqrt() } else { r };
+        // and out of the cells a break took before (the bug hunt's T3: a second break copied the first one's land and
+        // counted its empty room as mass)
+        let gone = parent.has_removed();
+        let (mut pts, mut drawn) = (Vec::with_capacity(SAMPLES), 0usize);
+        while pts.len() < SAMPLES && drawn < 64 * SAMPLES {
+            let q = axis * (s0 + (r - s0) * rng.next()) + u * side * (2.0 * rng.next() - 1.0) + v * side * (2.0 * rng.next() - 1.0);
+            if q.length_squared() <= r * r {
+                drawn += 1;
+                if !(gone && parent.in_removed(q)) {
+                    pts.push(q);
+                }
+            }
+        }
+        // (a cap wholly in an old hole has no ground: one point, under `MIN_SAMPLES`, makes no piece)
+        if pts.is_empty() {
+            pts.push(axis * r);
+        }
+        let np = pts.len();
+        // the ejecta: the law's share of the masses, less what of the cap an old hole left empty (the review of T3),
+        // which the body keeps
+        let m_ej = (1.0 - self.lr) * m_tot * (np as f64 / drawn.max(1) as f64).min(1.0);
+        let m_lr = m_tot - m_ej;
         // the pieces' masses by the power law from the second largest down to R_MIN or the room
         let rho = m_t / (4.0 / 3.0 * PI * r.powi(3));
         let r2 = (3.0 * SECOND * m_ej / (4.0 * PI * rho)).cbrt();
@@ -149,26 +209,20 @@ impl BreakJob {
         while want.iter().sum::<f64>() > 0.9 * m_ej {
             want.pop();
         }
+        // (fewer points than cells: no piece, the cap all dust; the review of T3: seeds repeated had no plane between)
+        if np < 2 * want.len().max(1) {
+            want.clear();
+        }
         let dust = (m_ej - want.iter().sum::<f64>()).max(0.0);
         let nd = want.len().max(1);
         let targets: Vec<f64> = want.iter().copied().chain(std::iter::repeat_n(dust / nd as f64, nd)).collect();
-        // the cap's points, uniform in the ball beyond its plane
-        let (u, v) = axis.any_orthonormal_pair();
-        let side = if s0 > 0.0 { (r * r - s0 * s0).sqrt() } else { r };
-        let mut pts = Vec::with_capacity(SAMPLES);
-        while pts.len() < SAMPLES {
-            let q = axis * (s0 + (r - s0) * rng.next()) + u * side * (2.0 * rng.next() - 1.0) + v * side * (2.0 * rng.next() - 1.0);
-            if q.length_squared() <= r * r {
-                pts.push(q);
-            }
-        }
         // a power diagram fitted to the targets: seeds at points, moved to their cells' middles, weighted
         let ns = targets.len();
-        let mut seeds: Vec<DVec3> = (0..ns).map(|k| pts[(k * 7919 + 13) % SAMPLES]).collect();
+        let mut seeds: Vec<DVec3> = seed_points(np, ns).into_iter().map(|j| pts[j]).collect();
         let mut w = vec![0.0f64; ns];
-        let per = (PI * depth * depth * (3.0 * r - depth) / 3.0) / SAMPLES as f64;
+        let per = (PI * depth * depth * (3.0 * r - depth) / 3.0) / drawn.max(1) as f64;
         let rad = |n: f64| (3.0 * n * per / (4.0 * PI)).cbrt();
-        let tn: Vec<f64> = targets.iter().map(|m| m / m_ej * SAMPLES as f64).collect();
+        let tn: Vec<f64> = targets.iter().map(|m| m / m_ej * np as f64).collect();
         let assign = |seeds: &[DVec3], w: &[f64]| -> (Vec<usize>, Vec<DVec3>) {
             let own: Vec<usize> = pts.par_iter().map(|q| (0..ns).min_by(|&a, &b| ((*q - seeds[a]).length_squared() - w[a]).total_cmp(&((*q - seeds[b]).length_squared() - w[b]))).unwrap()).collect();
             let (mut n, mut c) = (vec![0usize; ns], vec![DVec3::ZERO; ns]);
@@ -192,6 +246,10 @@ impl BreakJob {
         // each piece that holds enough of the cap: its cell (the cap's plane and its neighbours' faces)
         let reach = r + AMP + BUILD_HEADROOM + 2.0 * WARP_AMP;
         let cap = Cell::new([Plane { n: -axis, d: -s0 }], noise_seed, WARP_AMP);
+        // an earlier break's hole (a cap: one plane) bounds every piece, so none holds the land it took (T3).
+        // shortcut: the hole's face is warped by its own break's seed and the piece's by this one's, so a sliver up to
+        // 2 WARP_AMP deep along it is held twice or by neither; warp the face by the hole's seed if one is seen
+        let holes: Vec<Plane> = parent.removed().iter().filter(|c| c.planes.len() == 1).map(|c| Plane { n: -c.planes[0].n, d: -c.planes[0].d }).collect();
         let cells: Vec<Option<Cell>> = (0..want.len())
             .into_par_iter()
             .map(|k| {
@@ -201,6 +259,7 @@ impl BreakJob {
                 let mut others: Vec<usize> = (0..ns).filter(|&j| j != k).collect();
                 others.sort_by(|&a, &b| (seeds[a] - seeds[k]).length_squared().total_cmp(&(seeds[b] - seeds[k]).length_squared()));
                 let mut planes = vec![cap.planes[0]];
+                planes.extend(holes.iter().copied());
                 planes.extend(others.iter().map(|&j| {
                     let nn = seeds[j] - seeds[k];
                     let l = nn.length();
@@ -223,7 +282,7 @@ impl BreakJob {
             let speed = v_esc * (SPEED_MIN - SPEED_TAIL * (1.0 - rng.next()).ln());
             let spin = omega.dot(rot * DVec3::Z) + SPIN_RAND * (2.0 * rng.next() - 1.0);
             let Some(cell) = cell else { continue };
-            let (c, m) = (centroid[k], n[k] as f64 / SAMPLES as f64 * m_ej);
+            let (c, m) = (centroid[k], n[k] as f64 / np as f64 * m_ej);
             let vel = rot * ((c - lr_mid).normalize() * speed) + omega.cross(rot * c);
             let r_eq = (3.0 * m / (4.0 * PI * rho)).cbrt();
             let f = Fragment {

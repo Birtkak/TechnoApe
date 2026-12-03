@@ -1201,6 +1201,65 @@ mod tests {
         }
     }
 
+    /// A cell taken out of Mars while it is a stub (a save's, a late client's `Removed`) stays out once its ground is
+    /// in, and one taken out while it is in stays out on its stub (the bug hunt's T1: the cap came back and the next
+    /// save dropped it).
+    #[test]
+    fn a_broken_stub_keeps_its_hole_when_it_loads() {
+        use crate::world::{Cell, Source};
+        let map = || Arc::new(Map::from_bytes(&shared(1, 832).0.to_bytes()).unwrap());
+        let mut w = crate::world::World::of_sources(crate::bodies::of(5), vec![(1536, Source::Now(None)), (32, Source::Now(None)), (832, Source::Later(map().hash))], 1, 0.0, 5);
+        let r = w.bodies[2].radius;
+        w.bodies[2].remove(Cell::cap(DVec3::Y, r, 200.0));
+        let b = w.loader(2).unwrap()().unwrap();
+        w.put(2, b);
+        assert_eq!(w.bodies[2].removed().len(), 1, "the stub's hole on the loaded body");
+        w.bodies[2].remove(Cell::cap(-DVec3::Y, r, 200.0));
+        w.unload(2);
+        assert_eq!(w.bodies[2].removed().len(), 2, "the loaded body's holes on its stub");
+        let b = w.loader(2).unwrap()().unwrap();
+        w.put(2, b);
+        assert_eq!(w.bodies[2].removed().len(), 2, "in again, both holes and no more");
+    }
+
+    /// A piece of Mars added while Mars is a stub (a save's fragments, a joining client's) is cut from Mars's map, as
+    /// the server's was, not from the stub's noise land (the bug hunt's T2): once Mars's map comes in, which it does
+    /// not on the thread that added the piece (the review of T2: a client baked Mars on its frame thread).
+    #[test]
+    fn a_piece_of_a_stub_is_cut_from_its_map() {
+        use crate::world::{Cell, Plane, Source};
+        let map = || Arc::new(Map::from_bytes(&shared(1, 832).0.to_bytes()).unwrap());
+        let mut w = crate::world::World::of_sources(crate::bodies::of(5), vec![(1536, Source::Now(None)), (32, Source::Now(None)), (832, Source::Later(map().hash))], 1, 0.0, 5);
+        let r = w.bodies[2].radius;
+        let planes = [(-DVec3::Y, -(r - 60.0)), (DVec3::X, 30.0), (-DVec3::X, 30.0), (DVec3::Z, 30.0), (-DVec3::Z, 30.0)];
+        let cell = Cell::new(planes.map(|(n, d)| Plane { n, d }), 7, 0.0);
+        let mid = DVec3::Y * (r - 30.0);
+        let t = glam::DAffine3::from_translation(-mid);
+        // (its reach a box's: 30 m half-sides, 60 m deep)
+        let cut = crate::bodies::Cut { cell, t, born: w.time, far: 60.0, scars: 0 };
+        let f = crate::bodies::Fragment { name: "Mars fragment 1".into(), from: 2, size: 20.0, orbit: (mid.length() / r, 0.0), cut: Some(cut) };
+        let i = w.add_fragment(f.clone()).unwrap();
+        assert!(!w.loaded(2), "Mars loaded on the thread that added its piece");
+        let b = w.loader(2).unwrap()().unwrap();
+        w.put(2, b);
+        let mut eager = world();
+        let j = eager.add_fragment(f).unwrap();
+        // its blocks over the box and the ground over it, every 3 m: Mars's from its map
+        let (mut differ, mut solid) = (0, 0);
+        for x in (-28..=28).step_by(3) {
+            for y in (-28..=40).step_by(3) {
+                for z in (-28..=28).step_by(3) {
+                    let p = DVec3::new(x as f64, y as f64, z as f64);
+                    let (a, e) = (w.bodies[i].piece_block(p), eager.bodies[j].piece_block(p));
+                    differ += (a != e) as usize;
+                    solid += (e != crate::blocks::AIR) as usize;
+                }
+            }
+        }
+        assert!(solid > 100, "the box holds ground: {solid} solid");
+        assert_eq!(differ, 0, "{differ} of the piece's blocks are not the eager Mars's");
+    }
+
     /// A fragment of Mars is taken or refused alike whether Mars's map is in or not (the bug hunt's W2: the server held
     /// Mars as a stub and took it, a client with the map in refused the server's fragment and panicked).
     #[test]

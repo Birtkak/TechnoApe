@@ -32,6 +32,10 @@ impl Server {
         let bodies = &bodies[..rows.len()];
         let add = |mut w: World| {
             for f in fragments {
+                // a piece is cut from its parent's map: a body loaded on approach in first, at the start (T2)
+                if f.cut.is_some() {
+                    w.load_now(f.from as usize).unwrap_or_else(|e| panic!("this world's {e}: it cannot be carried on"));
+                }
                 w.add_fragment(f.clone()).unwrap_or_else(|e| panic!("this world's {e}: it cannot be carried on"));
             }
             w

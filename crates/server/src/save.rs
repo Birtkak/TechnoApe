@@ -711,6 +711,11 @@ impl Save {
         if s.breaking.as_ref().is_some_and(|p| p.body as usize >= n || p.left > crate::BREAK_TICKS) {
             return Err("a break on its way of no body".into());
         }
+        // (its plan one a client would take, of its own body; another would panic the tick it lands at: dropped)
+        if s.breaking.as_ref().is_some_and(|p| p.plan.body != p.body || !p.plan.sane()) {
+            eprintln!("the save's break on its way has a plan that is no break of its body: dropped, the world goes on without it");
+            s.breaking = None;
+        }
         // (each cell of a body the save has, within reach; each fragment's cut too: ADR 0340 4b)
         if let Some((i, _)) = s.cells.iter().find(|(i, c)| *i as usize >= n || !c.valid()) {
             return Err(format!("the save's broken cell of body {i} is of no body here or out of reach"));
@@ -890,6 +895,28 @@ mod tests {
         let old = Save { version: 25, fragments: s.fragments.iter().map(|f| engine::bodies::Fragment { cut: None, ..f.clone() }).collect(), cells: Vec::new(), breaking: None, dev_heat: (Vec::new(), vec![(2, 0.5)]), ..s };
         let back = old.clone().with(old.fragments.iter().map(f24).collect::<Vec<_>>(), old.free.clone(), old.dev_heat.clone(), (), ());
         assert_eq!(Save::from_bytes(&back.to_bytes()).unwrap(), old);
+    }
+
+    /// A save's break on its way whose plan is no break (a mass of 0 or NaN, a cap out of reach, another body's plan)
+    /// is dropped as it loads, the rest of the world kept (the bug hunt's T4: it panicked the tick at the break).
+    #[test]
+    fn a_save_drops_a_bad_break_on_its_way() {
+        let w = engine::world::World::new(768, 256, 7);
+        let p = w.plan_break(0, glam::DVec3::Y * w.bodies[0].radius, &engine::impact::destroyer(w.bodies[0].radius), glam::DVec3::NEG_Y, 3, 2).unwrap();
+        let (fragments, free): (Vec<_>, Vec<_>) = p.pieces.iter().cloned().enumerate().map(|(k, (f, st))| (f, (2 + k as u16, st))).unzip();
+        let bodies = vec![(256, Some(0x5eed)), (64, Some(0x1a2a)), (64, None), (64, None)];
+        let s = Save { bodies, fragments, free, ..Save::from(save(VERSION, registry())) };
+        let pending = Pending { left: 30, body: 0, ratio: 1.3, lr: 0.35, m_tot: 1e12, plan: p.clone(), worker_s: 0.5 };
+        let mut nan_cap = p.clone();
+        nan_cap.cap.planes[0].d = f64::NAN;
+        for plan in [engine::world::Shatter { mass: 0.0, ..p.clone() }, engine::world::Shatter { mass: f64::NAN, ..p.clone() }, nan_cap, engine::world::Shatter { body: 1, ..p.clone() }] {
+            let bad = Save { breaking: Some(Pending { plan: plan.clone(), ..pending.clone() }), ..s.clone() };
+            let back = Save::from_bytes(&bad.to_bytes()).unwrap_or_else(|e| panic!("{e}: the world is kept"));
+            assert_eq!(back.breaking, None, "a plan of mass {} on body {} dropped", plan.mass, plan.body);
+            assert_eq!(back.fragments, s.fragments);
+        }
+        let good = Save { breaking: Some(pending), ..s };
+        assert!(Save::from_bytes(&good.to_bytes()).unwrap().breaking.is_some(), "a good one kept");
     }
 
     /// 25 and later keep the dev heat gun's heat by cell and the fluid it owes (ADR 0361 amended), the tails after it still

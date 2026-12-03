@@ -281,6 +281,33 @@ impl World {
             Ok(b)
         })
     }
+    /// Body `i`'s ground in now, on this thread, when it is a stub (`loader` and `put`): a server's at its start before
+    /// the pieces of a save are cut from it (the bug hunt's T2). Whether it came in now. Never a frame thread's: a
+    /// client cuts pieces from a stub and has them cut again when its map comes in off the frame (`put`).
+    pub fn load_now(&mut self, i: usize) -> Result<bool, String> {
+        let Some(load) = self.loader(i) else { return Ok(false) };
+        let b = load()?;
+        self.put(i, b);
+        Ok(true)
+    }
+    /// The pieces of the breaks of body `i` (its fragments with a cut).
+    pub fn pieces_of(&self, i: usize) -> Vec<usize> {
+        let first = self.bodies.len() - self.fragments.len();
+        self.fragments.iter().enumerate().filter(|(_, f)| f.from as usize == i && f.cut.is_some()).map(|(k, _)| first + k).collect()
+    }
+    /// The bodies loaded on approach that have pieces, in order: their pieces' ground is their maps' (a client keeps
+    /// them in).
+    pub fn cut_parents(&self) -> Vec<usize> {
+        let mut v: Vec<usize> = self.fragments.iter().filter(|f| f.cut.is_some()).map(|f| f.from as usize).filter(|&b| self.lazy.get(b).is_some_and(Option::is_some)).collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    }
+    /// The body whose map body `i`'s ground is of: a piece's parent, else itself.
+    pub fn land_of(&self, i: usize) -> usize {
+        let first = self.bodies.len() - self.fragments.len();
+        i.checked_sub(first).and_then(|k| self.fragments.get(k)).filter(|f| f.cut.is_some()).map_or(i, |f| f.from as usize)
+    }
     /// `loader`'s second half: body `i` built on `map`.
     pub fn builder(&self, i: usize) -> Option<impl FnOnce(Arc<Map>) -> Body + Send + 'static> {
         let l = self.lazy.get(i).and_then(Option::as_ref).filter(|l| !l.loaded)?;
@@ -292,14 +319,38 @@ impl World {
         let body = body.into();
         let l = self.lazy[i].as_mut().expect("a lazy body");
         assert!(body.map().is_some_and(|m| m.hash == l.hash), "the body of its hash");
+        // (a load that was on its way when a break loaded it, `load_now`: it is in already)
+        if l.loaded {
+            return;
+        }
         l.loaded = true;
         // (the scars made while it was a stub, ADR 0351)
         for s in self.bodies[i].scars() {
             body.add_scar(s);
         }
+        // and the cells it lost (a save's, a late client's `Removed`: the bug hunt's T1, the cap came back)
+        for c in self.bodies[i].removed() {
+            body.remove(c);
+        }
         let at = self.ore_base(i);
         Arc::make_mut(&mut self.bodies)[i] = body;
         self.water.forget_generated(i as u16);
+        // its pieces cut while it was a stub (a joining client's, a far break's) are cut again from its map, as the
+        // server's were (the review of T2), keeping what was done to them since
+        for j in self.pieces_of(i) {
+            if self.bodies[j].piece.as_ref().is_some_and(|p| p.parent.map().is_none()) {
+                let f = self.fragments[j + self.fragments.len() - self.bodies.len()].clone();
+                let b = self.cut_body(j, &f, f.cut.as_ref().expect("a piece has its cut"));
+                for s in self.bodies[j].scars() {
+                    b.add_scar(s);
+                }
+                for c in self.bodies[j].removed() {
+                    b.remove(c);
+                }
+                Arc::make_mut(&mut self.bodies)[j] = Arc::new(b);
+                self.water.forget_generated(j as u16);
+            }
+        }
         // the ledger (the server's) takes the body's ore bodies in as opened, less its cells edited before (a
         // save's): as `open_ledger` and `tally` would have had them with the body in from the start
         if self.ore_left.is_some() {
@@ -324,6 +375,10 @@ impl World {
         let (scars, stub) = (self.bodies[i].scars(), l.stub.clone());
         for s in scars.into_iter().skip(stub.scars().len()) {
             stub.add_scar(s);
+        }
+        let removed = self.bodies[i].removed();
+        for c in removed.into_iter().skip(stub.removed().len()) {
+            stub.remove(c);
         }
         Arc::make_mut(&mut self.bodies)[i] = stub;
         self.water.forget_generated(i as u16);

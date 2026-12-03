@@ -532,21 +532,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         // round it at the break's time, every number finite: ADR 0340 4b)
         ToClient::Shatter(s) => {
             let n = world.bodies.len();
-            let fin = |x: f64| x.is_finite() && x.abs() < 1e40;
-            (s.body as usize) < n
-                && !world.bodies[s.body as usize].gas
-                && s.cap.valid()
-                && fin(s.t)
-                && s.t.abs() < crate::bodies::T_MAX
-                && s.mass > 0.0
-                && fin(s.mass)
-                && s.dv.is_finite()
-                && s.dv.length() < 3e8
-                && fin(s.returned)
-                && fin(s.lost.0)
-                && s.lost.1.is_finite()
-                && n + s.pieces.len() <= crate::bodies::MAX
-                && s.pieces.iter().all(|(f, st)| f.from == s.body && f.cut.is_some() && f.check(&world.rows).is_ok() && f.name.len() <= 64 && st.finite() && st.around == s.body && st.t == s.t)
+            (s.body as usize) < n && !world.bodies[s.body as usize].gas && s.sane() && n + s.pieces.len() <= crate::bodies::MAX && s.pieces.iter().all(|(f, _)| f.check(&world.rows).is_ok())
         }
         ToClient::Removed(v) => v.iter().all(|(b, c)| (*b as usize) < world.bodies.len() && c.valid()),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),

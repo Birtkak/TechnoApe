@@ -173,3 +173,78 @@ fn one_standing_in_a_cell_rides_its_piece() {
     assert!((rider - w.pose(k, w.time).to_inertial(w.nominal(k), w.bodies[k].centre)).length() < 1e-6);
     assert!((rider - w.to_inertial(w.bodies[0].centre + q)).length() > 100.0, "the piece left the body: {}", (rider - x_on_body).length());
 }
+
+/// A second break at the first one's site makes no piece of the land the first took away (the bug hunt's T3: its
+/// pieces held the first cap's ground again, ores and all, and their masses counted its empty room).
+#[test]
+fn a_second_break_holds_none_of_the_first_ones_hole() {
+    let mut w = world();
+    let r = w.bodies[0].radius;
+    let first = w.plan_break(0, DVec3::Y * r, &strike(&w), DVec3::NEG_Y, 99, FEW).unwrap();
+    w.shatter(&first).unwrap();
+    let second = w.plan_break(0, DVec3::Y * r, &strike(&w), DVec3::NEG_Y, 7, FEW).expect("the destroyer breaks it again");
+    // points well inside the first hole (past both warps), on a lattice through it
+    let (mut inside, mut held) = (0, 0);
+    for x in -20..=20 {
+        for y in 0..=40 {
+            for z in -20..=20 {
+                let q = DVec3::new(x as f64, y as f64, z as f64) * (r / 40.0);
+                if q.length() > r || first.cap.margin(q) > -12.0 {
+                    continue;
+                }
+                inside += 1;
+                held += second.pieces.iter().any(|(f, _)| f.cut.as_ref().unwrap().cell.inside(q)) as usize;
+            }
+        }
+    }
+    println!("{} pieces of the second break, {held} of {inside} points of the first hole in one", second.pieces.len());
+    assert!(inside > 100, "{inside} points in the first hole");
+    assert_eq!(held, 0, "{held} points of the first hole in a piece of the second break");
+}
+
+/// A second break's ejecta are the law's share less what of its cap the first hole left empty (the review of T3: the
+/// pieces' masses spread the hole's share over the ground there is): the body keeps it, every kg still somewhere.
+#[test]
+fn a_second_break_ejects_no_mass_of_the_first_ones_hole() {
+    let mut w = world();
+    let r = w.bodies[0].radius;
+    let first = w.plan_break(0, DVec3::Y * r, &strike(&w), DVec3::NEG_Y, 99, FEW).unwrap();
+    w.shatter(&first).unwrap();
+    let s = strike(&w);
+    let second = w.plan_break(0, DVec3::Y * r, &s, DVec3::NEG_Y, 7, FEW).expect("the destroyer breaks it again");
+    let m_tot = w.mass(0) + impactor_kg(&s);
+    let d = disruption(w.mass(0), r, impactor_kg(&s), s.speed, w.big_g());
+    // the share of the second cap the first hole leaves as ground, on a lattice (the warps' few metres aside)
+    let (mut cap, mut ground) = (0usize, 0usize);
+    for x in -40..=40 {
+        for y in -40..=40 {
+            for z in -40..=40 {
+                let q = DVec3::new(x as f64, y as f64, z as f64) * (r / 40.0);
+                if q.length() <= r && second.cap.margin(q) <= 0.0 {
+                    cap += 1;
+                    ground += (first.cap.margin(q) > 0.0) as usize;
+                }
+            }
+        }
+    }
+    let kept = ground as f64 / cap as f64;
+    let ejecta = m_tot - (second.mass - second.returned);
+    let share = ejecta / ((1.0 - d.lr) * m_tot);
+    println!("the second cap {kept:.3} ground on the lattice, its ejecta {share:.3} of the law's");
+    assert!(kept < 0.9, "a test of a cap the first hole takes some of: {kept:.3} ground");
+    assert!((share - kept).abs() < 0.03, "ejecta {share:.3} of the law's share, the cap {kept:.3} ground");
+    let pieces: f64 = second.pieces.iter().map(|(_, f)| f.m).sum();
+    assert!((pieces + second.returned + second.lost.0 - ejecta).abs() < 1e-9 * m_tot, "every kg somewhere");
+}
+
+/// A break's seeds are distinct points however many points its cap holds (the review of T3: every 7919th repeated
+/// where the count was a multiple of 7919, and two seeds at one point have no plane between them).
+#[test]
+fn a_breaks_seeds_are_distinct_points() {
+    for (np, ns) in [(120_000, 24), (2 * 7919, 24), (7919, 40), (24, 24), (1, 1)] {
+        let mut k = super::shatter::seed_points(np, ns);
+        k.sort();
+        k.dedup();
+        assert_eq!(k.len(), ns, "{ns} seeds of {np} points");
+    }
+}
