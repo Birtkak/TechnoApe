@@ -173,3 +173,31 @@ fn one_standing_in_a_cell_rides_its_piece() {
     assert!((rider - w.pose(k, w.time).to_inertial(w.nominal(k), w.bodies[k].centre)).length() < 1e-6);
     assert!((rider - w.to_inertial(w.bodies[0].centre + q)).length() > 100.0, "the piece left the body: {}", (rider - x_on_body).length());
 }
+
+/// A second break at the first one's site makes no piece of the land the first took away (the bug hunt's T3: its
+/// pieces held the first cap's ground again, ores and all, and their masses counted its empty room).
+#[test]
+fn a_second_break_holds_none_of_the_first_ones_hole() {
+    let mut w = world();
+    let r = w.bodies[0].radius;
+    let first = w.plan_break(0, DVec3::Y * r, &strike(&w), DVec3::NEG_Y, 99, FEW).unwrap();
+    w.shatter(&first).unwrap();
+    let second = w.plan_break(0, DVec3::Y * r, &strike(&w), DVec3::NEG_Y, 7, FEW).expect("the destroyer breaks it again");
+    // points well inside the first hole (past both warps), on a lattice through it
+    let (mut inside, mut held) = (0, 0);
+    for x in -20..=20 {
+        for y in 0..=40 {
+            for z in -20..=20 {
+                let q = DVec3::new(x as f64, y as f64, z as f64) * (r / 40.0);
+                if q.length() > r || first.cap.margin(q) > -12.0 {
+                    continue;
+                }
+                inside += 1;
+                held += second.pieces.iter().any(|(f, _)| f.cut.as_ref().unwrap().cell.inside(q)) as usize;
+            }
+        }
+    }
+    println!("{} pieces of the second break, {held} of {inside} points of the first hole in one", second.pieces.len());
+    assert!(inside > 100, "{inside} points in the first hole");
+    assert_eq!(held, 0, "{held} points of the first hole in a piece of the second break");
+}

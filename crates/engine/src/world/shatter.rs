@@ -155,20 +155,31 @@ impl BreakJob {
         // the cap's points, uniform in the ball beyond its plane
         let (u, v) = axis.any_orthonormal_pair();
         let side = if s0 > 0.0 { (r * r - s0 * s0).sqrt() } else { r };
-        let mut pts = Vec::with_capacity(SAMPLES);
-        while pts.len() < SAMPLES {
+        // and out of the cells a break took before (the bug hunt's T3: a second break copied the first one's land and
+        // counted its empty room as mass)
+        let gone = parent.has_removed();
+        let (mut pts, mut drawn) = (Vec::with_capacity(SAMPLES), 0usize);
+        while pts.len() < SAMPLES && drawn < 64 * SAMPLES {
             let q = axis * (s0 + (r - s0) * rng.next()) + u * side * (2.0 * rng.next() - 1.0) + v * side * (2.0 * rng.next() - 1.0);
             if q.length_squared() <= r * r {
-                pts.push(q);
+                drawn += 1;
+                if !(gone && parent.in_removed(q)) {
+                    pts.push(q);
+                }
             }
         }
+        // (a cap wholly in an old hole has no ground: one point, under `MIN_SAMPLES`, makes no piece)
+        if pts.is_empty() {
+            pts.push(axis * r);
+        }
+        let np = pts.len();
         // a power diagram fitted to the targets: seeds at points, moved to their cells' middles, weighted
         let ns = targets.len();
-        let mut seeds: Vec<DVec3> = (0..ns).map(|k| pts[(k * 7919 + 13) % SAMPLES]).collect();
+        let mut seeds: Vec<DVec3> = (0..ns).map(|k| pts[(k * 7919 + 13) % np]).collect();
         let mut w = vec![0.0f64; ns];
-        let per = (PI * depth * depth * (3.0 * r - depth) / 3.0) / SAMPLES as f64;
+        let per = (PI * depth * depth * (3.0 * r - depth) / 3.0) / drawn.max(1) as f64;
         let rad = |n: f64| (3.0 * n * per / (4.0 * PI)).cbrt();
-        let tn: Vec<f64> = targets.iter().map(|m| m / m_ej * SAMPLES as f64).collect();
+        let tn: Vec<f64> = targets.iter().map(|m| m / m_ej * np as f64).collect();
         let assign = |seeds: &[DVec3], w: &[f64]| -> (Vec<usize>, Vec<DVec3>) {
             let own: Vec<usize> = pts.par_iter().map(|q| (0..ns).min_by(|&a, &b| ((*q - seeds[a]).length_squared() - w[a]).total_cmp(&((*q - seeds[b]).length_squared() - w[b]))).unwrap()).collect();
             let (mut n, mut c) = (vec![0usize; ns], vec![DVec3::ZERO; ns]);
@@ -192,6 +203,10 @@ impl BreakJob {
         // each piece that holds enough of the cap: its cell (the cap's plane and its neighbours' faces)
         let reach = r + AMP + BUILD_HEADROOM + 2.0 * WARP_AMP;
         let cap = Cell::new([Plane { n: -axis, d: -s0 }], noise_seed, WARP_AMP);
+        // an earlier break's hole (a cap: one plane) bounds every piece, so none holds the land it took (T3).
+        // shortcut: the hole's face is warped by its own break's seed and the piece's by this one's, so a sliver up to
+        // 2 WARP_AMP deep along it is held twice or by neither; warp the face by the hole's seed if one is seen
+        let holes: Vec<Plane> = parent.removed().iter().filter(|c| c.planes.len() == 1).map(|c| Plane { n: -c.planes[0].n, d: -c.planes[0].d }).collect();
         let cells: Vec<Option<Cell>> = (0..want.len())
             .into_par_iter()
             .map(|k| {
@@ -201,6 +216,7 @@ impl BreakJob {
                 let mut others: Vec<usize> = (0..ns).filter(|&j| j != k).collect();
                 others.sort_by(|&a, &b| (seeds[a] - seeds[k]).length_squared().total_cmp(&(seeds[b] - seeds[k]).length_squared()));
                 let mut planes = vec![cap.planes[0]];
+                planes.extend(holes.iter().copied());
                 planes.extend(others.iter().map(|&j| {
                     let nn = seeds[j] - seeds[k];
                     let l = nn.length();
@@ -223,7 +239,7 @@ impl BreakJob {
             let speed = v_esc * (SPEED_MIN - SPEED_TAIL * (1.0 - rng.next()).ln());
             let spin = omega.dot(rot * DVec3::Z) + SPIN_RAND * (2.0 * rng.next() - 1.0);
             let Some(cell) = cell else { continue };
-            let (c, m) = (centroid[k], n[k] as f64 / SAMPLES as f64 * m_ej);
+            let (c, m) = (centroid[k], n[k] as f64 / np as f64 * m_ej);
             let vel = rot * ((c - lr_mid).normalize() * speed) + omega.cross(rot * c);
             let r_eq = (3.0 * m / (4.0 * PI * rho)).cbrt();
             let f = Fragment {
