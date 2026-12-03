@@ -3227,6 +3227,18 @@ fn heat_warms_and_cools_the_whole_planet() {
     assert_eq!(s.weather.as_ref().unwrap().heat, 0.0);
 }
 
+/// /meteor's size and speed take a unit or none (the developer, 2026-12-03): a plain number is metres and m/s.
+#[test]
+fn meteor_numbers_take_their_units() {
+    use super::commands::{with_unit, SIZE_UNITS, SPEED_UNITS};
+    let size = |t: &str| with_unit(t, SIZE_UNITS);
+    let speed = |t: &str| with_unit(t, SPEED_UNITS);
+    assert_eq!((size("100"), size("1km"), size("1.5KM"), size("30cm"), size("2m"), size("500mm")), (Some(100.0), Some(1000.0), Some(1500.0), Some(0.3), Some(2.0), Some(0.5)));
+    assert_eq!((speed("1000"), speed("1km/s"), speed("20km/s"), speed("3600km/h"), speed("250m/s")), (Some(1000.0), Some(1000.0), Some(20000.0), Some(1000.0), Some(250.0)));
+    // a unit of the other kind, an unknown one, or none of a number: not taken
+    assert_eq!((size("1km/s"), speed("1km"), size("1parsec"), size("km"), size(""), speed("fast")), (None, None, None, None, None, None));
+}
+
 #[test]
 fn commands_complete_to_known_words() {
     // every line the completion list builds (engine::net::complete) is one the commands know
