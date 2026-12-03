@@ -174,7 +174,7 @@ impl World {
         // each column's ground and generated fluid, worked out once a call: the rays cross the same columns
         let mut seen = FxMap::default();
         while r.done < RAYS && (r.probes - start).saturating_add(RAY_CELLS) <= budget {
-            if let Some((t, eps)) = self.ray(&g, rows, p, ray_dir(r.done), &mut r.probes, Some(&mut seen)) {
+            if let Some((t, eps)) = self.ray(&g, rows, p, ray_dir(r.done), &mut r.probes, Some(&mut seen), Some(bi)) {
                 r.eps += eps;
                 r.eps_t4 += eps * (t + 273.15).powi(4);
             }
@@ -188,15 +188,21 @@ impl World {
     /// glass, leaves and plants let it through.
     /// shortcut: a wall blocks all radiant heat and passes none by conduction, until blocks' rows carry conductivity,
     /// heat capacity and emissivity.
-    fn ray(&self, g: &Solid<'_>, rows: &crate::fluids::Fluids, p: DVec3, dir: DVec3, probes: &mut u64, mut seen: Option<&mut FxMap<Col, Column>>) -> Option<(f64, f64)> {
+    /// In body `bi`'s grid, the one nearest its start (asking `nearest` at each step, None, was most of a frame's rays
+    /// with a break's pieces about: the reference).
+    /// shortcut: a ray never crosses into another body's grid, so a piece touching the one it starts in is not felt;
+    /// upgrade if the heat of a neighbouring piece matters.
+    #[allow(clippy::too_many_arguments)]
+    fn ray(&self, g: &Solid<'_>, rows: &crate::fluids::Fluids, p: DVec3, dir: DVec3, probes: &mut u64, mut seen: Option<&mut FxMap<Col, Column>>, bi: Option<usize>) -> Option<(f64, f64)> {
+        let grid_at = |q: DVec3| self.grid_in(bi.unwrap_or_else(|| self.nearest(q)), q);
         // where the ray is now, in the grid: placed once a step (placing a point is the dear part)
-        let mut here = self.grid_at(p);
+        let mut here = grid_at(p);
         let mut cell = self.block_of(here);
         let (mut t, mut looked, mut steps) = (0.0, 0, 0);
         while t < RAY_REACH && looked < RAY_CELLS && steps < 4 * RAY_CELLS {
             steps += 1;
             let (_, f0, g0) = here;
-            let (_, f1, g1) = self.grid_at(p + dir * (t + 0.01));
+            let (_, f1, g1) = grid_at(p + dir * (t + 0.01));
             let wall = if f0 == f1 {
                 let d = (g1 - g0) / 0.01;
                 let exit = |g: f64, d: f64| if d > 1e-9 { (g.floor() + 1.0 - g) / d } else if d < -1e-9 { (g - g.floor()) / -d } else { f64::INFINITY };
@@ -205,7 +211,7 @@ impl World {
                 0.0
             };
             t += wall + 1e-3;
-            here = self.grid_at(p + dir * t);
+            here = grid_at(p + dir * t);
             let next = self.block_of(here);
             if next == cell {
                 continue;
@@ -271,7 +277,7 @@ impl World {
         let rows = crate::fluids::FLUIDS.now();
         let start = r.probes;
         while r.done < RAYS && (r.probes - start).saturating_add(RAY_CELLS) <= budget {
-            if let Some((t, eps)) = self.ray(&g, rows, p, ray_dir(r.done), &mut r.probes, None) {
+            if let Some((t, eps)) = self.ray(&g, rows, p, ray_dir(r.done), &mut r.probes, None, None) {
                 r.eps += eps;
                 r.eps_t4 += eps * (t + 273.15).powi(4);
             }
@@ -572,6 +578,25 @@ mod tests {
             let mut r = Rays::default();
             w.march(p, &mut r, u64::MAX);
             eprintln!("{} of 384 rays met a glow, {} cells looked at", r.eps.signum() as i32 * (r.eps / 0.95).round() as i32, r.probes);
+        }
+    }
+
+    /// With a break's worth of pieces about, a march's rays read their start's body's grid and give the reference's
+    /// sets (`nearest` asked at every step) to the bit.
+    #[test]
+    fn rays_among_many_bodies_give_the_reference_rays() {
+        let mut w = volcano_world();
+        for k in 0..40 {
+            let f = crate::bodies::Fragment { name: format!("A fragment {}", k + 1), from: 0, size: 8.0, orbit: (5.0 + 0.3 * k as f64, 0.0), cut: None };
+            w.add_fragment(f).unwrap();
+        }
+        let b = &w.bodies[0];
+        let p = b.centre + b.spawn * (b.height(b.spawn) + 1.6);
+        let (mut kept, mut reference) = (Rays::default(), Rays::default());
+        while kept.done < RAYS {
+            w.march(p, &mut kept, FRAME_PROBES);
+            w.march_ref(p, &mut reference, FRAME_PROBES);
+            assert_eq!(kept, reference);
         }
     }
 
