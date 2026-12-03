@@ -179,6 +179,16 @@ pub fn cells(world: &World, pos: DVec3) -> impl Iterator<Item = Block> + '_ {
     // a cell [k, k + 1) overlaps the open interval (lo, hi) when k < hi and k + 1 > lo
     let span = |lo: f64, hi: f64| (lo.floor() as i32)..(hi.ceil() as i32);
     let (is, js, ls) = (span(g.x - hi, g.x + hi), span(g.y - hj, g.y + hj), span(g.z, g.z + ht));
+    // A box that comes out in the thousands of columns is not on the grid as a step walks it: deep under a warped
+    // body's ground the columns are thinner than the box, and the last one before the centre is a speck. The few
+    // cells its middle covers answer for it, so no position stalls a tick (bugs/2026-12-03_17-28-50: a spawn 1.1 m
+    // from Terra's centre asked 56,402,685 cells, 50 s of one `blocked`).
+    let (is, js, ls) = if is.len().saturating_mul(js.len()).saturating_mul(ls.len()) > 4096 {
+        let (i, j, l) = (g.x.floor() as i32, g.y.floor() as i32, g.z.floor() as i32);
+        (i..i + 1, j..j + 1, l..l + ht.ceil() as i32)
+    } else {
+        (is, js, ls)
+    };
     // On the warped grid the columns over a seam are not this face's lattice carried on (near a corner one is
     // narrower than half of those, so a sample a cell met the second column, not the first): the part of the box
     // past the edge is met point by point, every 0.2 m, which no column is narrower than.
@@ -826,6 +836,19 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A box whose grid comes out in the thousands is not on it (under layer 0, or a broken body's centre): it
+    /// asks the few cells its middle covers instead, so no position stalls a tick (bugs/2026-12-03_17-28-50: a
+    /// spawn 1.1 m from Terra's centre asked 56,402,685 cells).
+    #[test]
+    fn a_box_under_the_ground_asks_a_few_cells() {
+        // (the 8 km planet's conformal grid, whose columns shrink with the layer: deep under the ground a 0.7 m box
+        // comes out in the thousands of them)
+        let w = World::with_grid(1536, 3328, 1337, None, None, 0.05, 0);
+        let b = &w.bodies[0];
+        let n = cells(&w, b.centre + DVec3::X * 0.5).take(4096).count();
+        assert!(n < 4096, "a box at the centre asks {n}+ cells");
+    }
 
     /// A bed is lain on (the developer, 2026-11-28): the seat point is its head's end, level with the mattress,
     /// the eye low over it; a chair is sat on as before, in the middle, the eye a sitter's.
