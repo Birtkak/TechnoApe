@@ -67,3 +67,37 @@ With the look-ahead off, p50 was 8.8 ms. Item 3 should land close to that, **but
   Then merge `break-lag` into main and run `bash tools/playtest.sh build`.
 - Record costs in `docs/perf-debt.md`. Commit bodies explain why. Stage files explicitly.
 - No gates, soaks or full benches: per the developer, tests plus a build plus the save replay are enough.
+
+## Night of 2026-12-03 (written after the above)
+
+**Item 1 is done**, commit `e65ba155`:
+- the look-ahead's skip uses the split distance itself, `k * edge`, not twice it: a body farther than that is drawn
+  as its roots, which the drawn walk asks;
+- `the_look_ahead_passes_over_far_pieces` runs on the 1536 world with 256 pieces and its camera on the home's far
+  side, where the pieces really are beyond that distance; it checks the asks still cover every chunk (a far piece's
+  roots are the drawn walk's) and that the walk saves at least one visit per far piece. The old half-walk assert was
+  wrong: the near home dominates the walk and stays walked;
+- `the_walk_passes_over_empty_leaves_and_picks_the_same` keeps to the home body, whose walk the skip does not change;
+- all 33 `stream::` tests pass (36 s). `a_coarse_chunk_does_not_cover_once_its_visible_children_are_in` and
+  `a_fast_flight_never_leaves_a_hole_where_a_coarse_chunk_was_drawn` still fail now and then under the parallel
+  tests' load and pass alone (the flake noted above).
+
+**Replaying the save** (`bugs/2026-12-03_17-28-50/world.sav` and `saves/world-1.sav`): the player is restored on
+fragment 141 at -1.45e9 m (the save's pieces lie 1e7 m apart). Two traps: `run=play save=` autosaves over the file
+every 30 s, so copy it fresh before every run; and `Start-Process -ArgumentList` splits at the space in the repo's
+path, so quote the `save=` and `out=` values. On a quiet PC (play build): load 52-59 s, frame p50 15.7-66.9 ms across
+four runs, `select` p50 6.3-40.3 ms, `missing_chunks_max` 12-1222. The run-to-run noise (the pieces orbit, the camera
+rides one) is larger than the skip's effect, so the save gave no clean A/B; the deterministic saving is in the test
+above. After the load the frame is still over budget: G-buffer about 6.7, trace 1.6, atrous 1.9, screen 2.7 ms (GPU
+12.8), and `acquire` waits on it.
+
+**Item 3's cause, found**: the server's tick 0 `messages` stage (49-55 s) is **`Server::spawn()`**, called in the join
+block; every send there (`Welcome`, removed cells, freed bodies, scars, the 2,897 edits, rigid, piles, totals, snow
+layers) is under 50 ms, and `snow layers` is empty. `phys::open_ground` is the only scan inside it: from
+`radius + AMP + 64` down in 0.25 m steps, some 34,000 rungs, each `blocked` about 1.4 ms on the broken body (a block
+query against its removed cells). Time the two calls apart to confirm. First fix to try: start the scan at the
+column's height (`b.height(d)`) and refine, with a test that a spawn on a broken body is the same point to the bit and
+that a build over it is still found; then cache the spawn until an edit blocks it.
+
+**Still to do, in order**: the 1.9 s first-frame `msgs`; `s_cool` 26-40 ms a tick; `build_far` 2 -> 18 ms over the
+first 20 ticks; `pose` 2.5-10 ms a frame; the visual glitches need the developer's call.
