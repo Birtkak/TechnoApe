@@ -4,7 +4,7 @@
 //! while the piece is under SMALL_IN pixels across; they are drawn again past SMALL_OUT, once they are ready.
 use engine::world::Body;
 use glam::DVec3;
-use std::sync::{mpsc, Arc};
+use std::sync::{mpsc, Arc, Weak};
 
 pub const RES: usize = 16;
 /// Vertices a piece: (RES + 1)^2 a face, the faces' edges each their own.
@@ -103,14 +103,14 @@ pub fn build(b: &Body) -> Vec<Vert> {
     }).collect()
 }
 
-/// The client's pieces: which are drawn small, whose mesh is made (for which body, by its address) and the worker
-/// that makes them.
+/// The client's pieces: which are drawn small, whose mesh is made and asked for (for which body: another world's
+/// or a later body at the index is none of them) and the worker that makes them.
 pub struct Pieces {
     pub small: Vec<bool>,
-    made: Vec<usize>,
-    asked: Vec<usize>,
+    made: Vec<Weak<Body>>,
+    asked: Vec<Weak<Body>>,
     to: mpsc::Sender<(usize, Arc<Body>)>,
-    from: mpsc::Receiver<(usize, usize, Vec<Vert>)>,
+    from: mpsc::Receiver<(usize, Weak<Body>, Vec<Vert>)>,
     pub indices_up: bool,
     /// (body, slot) drawn small this frame.
     pub draws: Vec<(usize, usize)>,
@@ -124,7 +124,7 @@ impl Default for Pieces {
         let _ = std::thread::Builder::new().name("far pieces".into()).spawn(move || {
             for (i, b) in jobs {
                 let v = build(&b);
-                if done.send((i, Arc::as_ptr(&b) as usize, v)).is_err() {
+                if done.send((i, Arc::downgrade(&b), v)).is_err() {
                     break;
                 }
             }
@@ -136,30 +136,41 @@ impl Default for Pieces {
 impl Pieces {
     /// Asks for the mesh of every fragment that has none (or a body since put at its index), and takes those made:
     /// `up(body, vertices)` uploads each.
-    pub fn update(&mut self, world: &engine::world::World, mut up: impl FnMut(usize, &[Vert])) {
-        let n = world.bodies.len();
+    pub fn update(&mut self, world: &engine::world::World, up: impl FnMut(usize, &[Vert])) {
+        self.update_bodies(&world.bodies, |i| world.is_fragment(i), up);
+    }
+    /// `update` over a list of bodies, `frag` saying which are fragments.
+    pub fn update_bodies(&mut self, bodies: &[Arc<Body>], frag: impl Fn(usize) -> bool, mut up: impl FnMut(usize, &[Vert])) {
+        let n = bodies.len();
         self.small.resize(n, false);
-        self.made.resize(n, 0);
-        self.asked.resize(n, 0);
+        self.made.resize(n, Weak::new());
+        self.asked.resize(n, Weak::new());
         for i in 0..n {
-            let b = &world.bodies[i];
-            let ptr = Arc::as_ptr(b) as usize;
-            if world.is_fragment(i) && !b.gas && self.asked[i] != ptr {
-                self.asked[i] = ptr;
+            let b = &bodies[i];
+            if frag(i) && !b.gas && !same(&self.asked[i], b) {
+                self.asked[i] = Arc::downgrade(b);
                 let _ = self.to.send((i, b.clone()));
             }
         }
-        while let Ok((i, ptr, v)) = self.from.try_recv() {
-            if i < n && Arc::as_ptr(&world.bodies[i]) as usize == ptr {
+        while let Ok((i, made, v)) = self.from.try_recv() {
+            if i < n && same(&made, &bodies[i]) {
                 up(i, &v);
-                self.made[i] = ptr;
+                self.made[i] = made;
             }
         }
     }
     /// Body i's mesh is made, for the body there now.
     pub fn built(&self, world: &engine::world::World, i: usize) -> bool {
-        self.made.get(i).is_some_and(|&p| p != 0 && p == Arc::as_ptr(&world.bodies[i]) as usize)
+        self.built_in(&world.bodies, i)
     }
+    pub fn built_in(&self, bodies: &[Arc<Body>], i: usize) -> bool {
+        self.made.get(i).is_some_and(|m| same(m, &bodies[i]))
+    }
+}
+
+/// Whether `w` is body `b` (a `Weak` keeps its allocation, so no later body takes its address).
+fn same(w: &Weak<Body>, b: &Arc<Body>) -> bool {
+    std::ptr::eq(w.as_ptr(), Arc::as_ptr(b))
 }
 
 #[cfg(test)]
@@ -174,6 +185,53 @@ mod tests {
         assert!(!small(true, 120.0, true, true), "over SMALL_OUT: chunks");
         assert!(small(true, 500.0, true, false), "chunks not ready: stays small");
         assert!(!small(false, 5.0, false, true), "no mesh yet: chunks");
+    }
+
+    fn piece(w: &engine::world::World, depth: f64) -> Body {
+        let r = w.bodies[0].radius;
+        Body::from_cell(w.bodies[0].clone(), engine::world::Cell::cap(DVec3::X, r, depth), glam::DAffine3::from_translation(-DVec3::X * (r - depth / 2.0)))
+    }
+
+    /// Waits up to 10 s for body i's mesh, the uploads counted.
+    fn wait_built(p: &mut Pieces, bodies: &[Arc<Body>], i: usize, ups: &mut usize) -> bool {
+        let t = std::time::Instant::now();
+        while t.elapsed().as_secs() < 10 {
+            p.update_bodies(bodies, |k| k == i, |_, _| *ups += 1);
+            if p.built_in(bodies, i) {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        false
+    }
+
+    #[test]
+    fn a_body_made_where_one_was_dropped_has_no_mesh_till_its_own_is_made() {
+        let w = engine::world::World::new(1536, 512, 7);
+        let mut p = Pieces::default();
+        let mut ups = 0;
+        for round in 0..16 {
+            // the body at index 1 dropped and a new one made: the allocator may give it the old one's address
+            let bodies = vec![w.bodies[0].clone(), Arc::new(piece(&w, 100.0 + round as f64))];
+            let mut got = 0;
+            p.update_bodies(&bodies, |k| k == 1, |_, _| got += 1);
+            // (built already only if its own mesh came in that fast)
+            assert!(!p.built_in(&bodies, 1) || got == 1, "round {round}: a new body takes no old mesh");
+            ups += got;
+            assert!(wait_built(&mut p, &bodies, 1, &mut ups), "round {round}: its own is made");
+        }
+        assert_eq!(ups, 16, "one mesh a body");
+    }
+
+    #[test]
+    fn every_body_shares_the_index_winding() {
+        // one index list serves every body (frame.rs): their cube maps are of one handedness
+        let w = engine::world::World::new(1536, 512, 7);
+        let small = engine::world::World::new(768, 512, 3);
+        let ix = indices(&w.bodies[0]);
+        for b in [&*w.bodies[0], &piece(&w, 120.0), &*small.bodies[0], &*w.bodies[1]] {
+            assert!(indices(b) == ix, "a body of {} columns turns its triangles alike", b.n);
+        }
     }
 
     #[test]

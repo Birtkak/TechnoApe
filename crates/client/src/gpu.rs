@@ -1049,7 +1049,7 @@ pub(crate) struct Gpu {
     pub(crate) model_pipeline: wgpu::RenderPipeline,
     /// A broken body's pieces small on screen (far_piece.rs): the pipeline, the vertices by body, the indices.
     pub(crate) piece_pipeline: wgpu::RenderPipeline,
-    pub(crate) piece_vb: wgpu::Buffer,
+    pub(crate) piece_vb: std::sync::OnceLock<wgpu::Buffer>,
     pub(crate) piece_ib: wgpu::Buffer,
     pub(crate) bind: wgpu::BindGroup,
     /// `bind`'s layout, for a new TLAS (`rebind`)
@@ -1836,12 +1836,8 @@ impl Gpu {
             multiview_mask: None,
             cache: pc,
         });
-        let piece_vb = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("piece verts"),
-            size: (engine::bodies::MAX * crate::far_piece::VERTS * std::mem::size_of::<crate::far_piece::Vert>()) as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        // (its 35 MB made at the first piece's mesh, `piece_verts`: none in a world that never breaks)
+        let piece_vb = std::sync::OnceLock::new();
         let piece_ib = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("piece indices"),
             size: (crate::far_piece::INDICES * 4) as u64,
@@ -2140,6 +2136,17 @@ impl Gpu {
 
     pub(crate) fn upload(&self, off: u32, q: &[[u32; 2]]) {
         self.queue.write_buffer(&self.quads, off as u64 * 8, bytemuck::cast_slice(q));
+    }
+    /// The broken pieces' vertex buffer (far_piece.rs), a body's room at its index: made at the first use.
+    pub(crate) fn piece_verts(&self) -> &wgpu::Buffer {
+        self.piece_vb.get_or_init(|| {
+            self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("piece verts"),
+                size: (engine::bodies::MAX * crate::far_piece::VERTS * std::mem::size_of::<crate::far_piece::Vert>()) as u64,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        })
     }
 }
 

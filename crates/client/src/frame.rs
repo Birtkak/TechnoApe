@@ -1084,7 +1084,7 @@ impl App {
                         pieces.indices_up = true;
                     }
                 }
-                pieces.update(world, |b, v| gpu.queue.write_buffer(&gpu.piece_vb, (b * fp::VERTS * std::mem::size_of::<fp::Vert>()) as u64, bytemuck::cast_slice(v)));
+                pieces.update(world, |b, v| gpu.queue.write_buffer(gpu.piece_verts(), (b * fp::VERTS * std::mem::size_of::<fp::Vert>()) as u64, bytemuck::cast_slice(v)));
             }
             pieces.small.resize(world.bodies.len(), false);
             pieces.draws.clear();
@@ -1755,6 +1755,12 @@ impl App {
             }
         }
         g.eclipse = crate::gpu::eclipse_words(eclipse_masks(&g));
+        // the small pieces outside the view are not drawn: a sphere test each (its centre and reach, camera frame)
+        let planes = frustum_planes(vp);
+        self.pieces.draws.retain(|&(_, s)| {
+            let c = g.bodies[s].ctr;
+            planes.iter().all(|p| p.truncate().dot(Vec3::new(c[0], c[1], c[2])) + p.w >= -c[3])
+        });
         gpu.queue.write_buffer(&gpu.globals, 0, bytemuck::bytes_of(&g));
         self.slots.sweep(frame_no);
         for (ci, c) in &table {
@@ -1948,7 +1954,7 @@ impl App {
             if !self.pieces.draws.is_empty() {
                 use crate::far_piece as fp;
                 rp.set_pipeline(&gpu.piece_pipeline);
-                rp.set_vertex_buffer(0, gpu.piece_vb.slice(..));
+                rp.set_vertex_buffer(0, gpu.piece_verts().slice(..));
                 rp.set_index_buffer(gpu.piece_ib.slice(..), wgpu::IndexFormat::Uint32);
                 for &(b, s) in &self.pieces.draws {
                     rp.draw_indexed(0..fp::INDICES as u32, (b * fp::VERTS) as i32, s as u32..s as u32 + 1);

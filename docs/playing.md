@@ -153,6 +153,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   look=jupiter` stands under the giant (`at=1,0,0` the far side); `report=1` prints a `callisto` section.
 - Far bodies are points of light under a pixel (Mars, the giant, Terra from Mars, Luna), brightest at night,
   hidden by day and under the horizon: `run=stand time=900 look=Jupiter` (or `look=Mars`) faces one at night.
+- A broken body's pieces under some 100 px across are drawn as one small mesh each, their chunks again when they come
+  nearer (rendering-and-lighting: a broken body's small pieces); any run's `pieces=0` draws their chunks at every size,
+  to compare (the destroyer's acts under `/meteor`).
 - Under the mantle's floor (layer 0 of a new world) lies the liquid outer core, a white-hot sea of iron and
   nickel: dig out a floor block and it glows up the hole, calm, at the floor's bottom; it holds you up like the
   floor did, but feet in it burn, a point of health every 0.1 s (survival; "<name> burned in the liquid metal").
