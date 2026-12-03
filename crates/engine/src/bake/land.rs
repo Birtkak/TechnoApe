@@ -861,23 +861,6 @@ impl Buckets {
     }
 }
 
-/// Empty buckets kept between the big floods of one erosion (2^20 of them, 24 MB, were made and freed every
-/// step), at most one a flood running at once; freed when the erosion drops it.
-#[derive(Default)]
-pub struct Kept(std::sync::Mutex<Vec<Buckets>>);
-impl Kept {
-    /// Runs `f` on empty buckets. A flood pops its queue empty; an unwinding one leaves none behind.
-    fn with<R>(&self, f: impl FnOnce(&mut Buckets) -> R) -> R {
-        let mut b = self.0.lock().unwrap().pop().unwrap_or_else(Buckets::new);
-        b.cur = 0;
-        b.heap.clear();
-        debug_assert!(b.b.iter().all(|v| v.is_empty()));
-        let out = f(&mut b);
-        self.0.lock().unwrap().push(b);
-        out
-    }
-}
-
 pub trait Queue {
     fn push(&mut self, x: u64);
     fn pop(&mut self) -> Option<u64>;
@@ -1003,6 +986,165 @@ unsafe fn flood_ref<Q: Queue>(mut q: Q, coast: &[u32], g: &Grid, h: &[f32], ws: 
     }
 }
 
+/// The side, in cells, of a square tile of `flood_tiled` (32 and 128 were slower).
+const TILE: usize = 64;
+
+/// `flood`'s result for one big land mass, on the pool: the filled surface is the one fixed point of
+/// w = max(h, the lowest land neighbour's w + EPS) with the coast at its ground (each step only rises, so every
+/// cell's w comes down a chain to the coast), which the priority flood reaches by settling each cell from its lowest
+/// neighbour. Here tiles of `TILE` x `TILE` cells of a face each run a priority flood of their own from what they hold, every cell
+/// lowered whenever a lower way reaches it, and hand what crosses into another tile over at the round's end, until
+/// nothing is lowered: the same fixed point, so the same bits. `lvl` follows each cell's lowest neighbour (the one
+/// the priority flood settled it from) in the order of (w, cell), which every cell comes after that neighbour in.
+/// SAFETY: as `flood_ref`; a tile writes only its own cells, the hand-over runs between the rounds.
+unsafe fn flood_tiled(coast: &[u32], g: &Grid, h: &[f32], ocean: &[bool], ws: Shared<f32>, ls: Shared<f32>, ds: Shared<bool>) -> Vec<u32> {
+    unsafe {
+        let m = g.m;
+        let k = m.div_ceil(TILE);
+        let tile = |c: u32| {
+            let c = c as usize;
+            (c / (m * m) * k + c / m % m / TILE) * k + c % m / TILE
+        };
+        let at = |c: u32| (key(ws.get(c as usize)) as u64) << 32 | c as u64;
+        let mut seeds: Vec<Vec<u32>> = vec![Vec::new(); 6 * k * k];
+        for &c in coast {
+            ds.set(c as usize, true);
+            seeds[tile(c)].push(c);
+        }
+        let mut all: Vec<u32> = coast.to_vec();
+        loop {
+            let active: Vec<(usize, Vec<u32>)> = seeds.iter_mut().enumerate().filter(|(_, s)| !s.is_empty()).map(|(t, s)| (t, std::mem::take(s))).collect();
+            if active.is_empty() {
+                break;
+            }
+            let rounds: Vec<(Vec<u32>, Vec<(u32, f32)>)> = active
+                .into_par_iter()
+                .map(|(t, s)| {
+                    let mut q: BinaryHeap<Reverse<u64>> = s.into_iter().map(|c| Reverse(at(c))).collect();
+                    let (mut new, mut away, mut walk) = (Vec::new(), Vec::new(), Vec::new());
+                    loop {
+                        // a cell at its own ground can be lowered no more: its neighbours are walked to at once
+                        let c = match walk.pop() {
+                            Some(c) => c,
+                            None => {
+                                let Some(Reverse(x)) = q.pop() else { break };
+                                // (lowered again since it was queued: its lower entry came first)
+                                if at(x as u32) != x {
+                                    continue;
+                                }
+                                x as u32
+                            }
+                        };
+                        let up = ws.get(c as usize) + EPS;
+                        for o in g.around(c) {
+                            if ocean[o as usize] {
+                                continue;
+                            }
+                            let nw = h[o as usize].max(up);
+                            if tile(o) != t {
+                                away.push((o, nw));
+                                continue;
+                            }
+                            if !ds.get(o as usize) {
+                                ds.set(o as usize, true);
+                                new.push(o);
+                            } else if !(nw < ws.get(o as usize)) {
+                                continue;
+                            }
+                            ws.set(o as usize, nw);
+                            if nw == h[o as usize] {
+                                walk.push(o);
+                            } else {
+                                q.push(Reverse(at(o)));
+                            }
+                        }
+                    }
+                    (new, away)
+                })
+                .collect();
+            for (new, away) in rounds {
+                all.extend(new);
+                for (o, nw) in away {
+                    if !ds.get(o as usize) {
+                        ds.set(o as usize, true);
+                        all.push(o);
+                    } else if !(nw < ws.get(o as usize)) {
+                        continue;
+                    }
+                    ws.set(o as usize, nw);
+                    seeds[tile(o)].push(o);
+                }
+            }
+        }
+        let mut order: Vec<u64> = all.par_iter().map(|&c| at(c)).collect();
+        order.par_sort_unstable();
+        // a cell at its own ground keeps it as its lvl (what the lowest neighbour's chain brings lies under its w, so
+        // under this ground); a cell under a lake (none on the coast) takes its lowest neighbour's, in order
+        let low: Vec<(u32, u32)> = order
+            .par_iter()
+            .filter(|&&x| ws.get(x as u32 as usize).to_bits() != h[x as u32 as usize].to_bits())
+            .map(|&x| {
+                let c = x as u32;
+                (c, g.around(c).map(|o| at(o)).min().map_or(NONE, |y| y as u32))
+            })
+            .collect();
+        for &(c, p) in &low {
+            ls.set(c as usize, h[c as usize].max(ls.get(p as usize)));
+        }
+        order.into_iter().map(|x| x as u32).collect()
+    }
+}
+
+/// A big land mass's basins on the pool: `drain_by`'s grouping of `order` (the flood's, every cell after the one it
+/// drains to) into the basins of the cells that drain into the sea, the basins in the order of those cells and each
+/// basin's cells in flood order; the cells and each basin's count. Places in `order` stand for the cells: each one's
+/// root is found within a run of places on its own thread (or the place in an earlier run it leads to), the runs then
+/// settled in order, each on the pool; the cells sorted by (their root's place, their own).
+/// SAFETY: `pos` is written at this mass's cells only.
+unsafe fn basins_par(order: &[u32], recv: &[u32], ocean: &[bool], pos: Shared<u32>) -> (Vec<u32>, Vec<usize>) {
+    unsafe {
+        order.par_iter().enumerate().for_each(|(i, &c)| pos.set(c as usize, i as u32));
+        let run = order.len().div_ceil(rayon::current_num_threads() * 8).max(4096);
+        let mut root = vec![0u32; order.len()];
+        root.par_chunks_mut(run).enumerate().for_each(|(k, out)| {
+            let a = k * run;
+            for (j, &c) in order[a..a + out.len()].iter().enumerate() {
+                let r = recv[c as usize];
+                out[j] = if ocean[r as usize] {
+                    (a + j) as u32
+                } else {
+                    let p = pos.get(r as usize) as usize;
+                    // (within this run: settled above; else the earlier place, settled below)
+                    if p >= a { out[p - a] } else { p as u32 }
+                };
+            }
+        });
+        for k in 1..root.len().div_ceil(run) {
+            let (done, rest) = root.split_at_mut(k * run);
+            let a = k * run;
+            let take = run.min(rest.len());
+            rest[..take].par_iter_mut().for_each(|v| {
+                if (*v as usize) < a {
+                    *v = done[*v as usize];
+                }
+            });
+        }
+        let mut key: Vec<u64> = root.par_iter().enumerate().map(|(i, &r)| (r as u64) << 32 | i as u64).collect();
+        key.par_sort_unstable();
+        let cells = key.par_iter().map(|&x| order[x as u32 as usize]).collect();
+        let mut count: Vec<usize> = Vec::new();
+        let mut last = u64::MAX;
+        for &x in &key {
+            if x >> 32 != last {
+                last = x >> 32;
+                count.push(0);
+            }
+            *count.last_mut().unwrap() += 1;
+        }
+        (cells, count)
+    }
+}
+
 /// Writes from parallel land masses or basins into one slice: sound because they share no cell.
 #[derive(Clone, Copy)]
 struct Shared<T>(*mut T);
@@ -1062,17 +1204,20 @@ fn masses_ref(g: &Grid, ocean: &[bool], coast: &[u32]) -> Vec<Vec<u32>> {
 }
 
 pub fn drain(g: &Grid, h: &[f32], sea: f32) -> Drainage {
-    drain_in(g, h, sea, &Kept::default())
+    drain_in(g, h, sea)
 }
 
-/// `drain`, its big floods' buckets taken from `kept` (an erosion keeps them over its steps).
-fn drain_in(g: &Grid, h: &[f32], sea: f32, kept: &Kept) -> Drainage {
+/// `drain`, by the fast floods unless a height is not a number.
+fn drain_in(g: &Grid, h: &[f32], sea: f32) -> Drainage {
     // (a height that is not a number goes the slow way too)
-    drain_by(g, h, sea, h.par_iter().any(|v| !(v.abs() < 1024.0)), kept)
+    drain_by(g, h, sea, h.par_iter().any(|v| !(v.abs() < 1024.0)), TILED_FROM)
 }
 
-/// `drain`, by the slow flood if `slow` (its reference).
-fn drain_by(g: &Grid, h: &[f32], sea: f32, slow: bool, kept: &Kept) -> Drainage {
+/// A land mass with a coast this long floods by tiles on the pool (`flood_tiled`).
+const TILED_FROM: usize = 2_000;
+
+/// `drain`, by the slow flood if `slow` (its reference); a mass with a coast of `tiled` cells or more by tiles.
+fn drain_by(g: &Grid, h: &[f32], sea: f32, slow: bool, tiled: usize) -> Drainage {
     let n = g.n();
     let ocean = oceans(g, h, sea);
     let mut w: Vec<f32> = h.par_iter().zip(&ocean).map(|(&v, &o)| if o { sea } else { v }).collect();
@@ -1081,19 +1226,21 @@ fn drain_by(g: &Grid, h: &[f32], sea: f32, slow: bool, kept: &Kept) -> Drainage 
     let coast: Vec<u32> = (0..n as u32).into_par_iter().filter(|&c| !ocean[c as usize] && g.around(c).any(|o| ocean[o as usize])).collect();
     let seeds = masses(g, &ocean, &coast);
     let (ws, ls, ds) = (Shared(w.as_mut_ptr()), Shared(lvl.as_mut_ptr()), Shared(done.as_mut_ptr()));
-    let floods: Vec<Vec<u32>> = seeds
+    let floods: Vec<(Vec<u32>, bool)> = seeds
         .par_iter()
         .map(|coast| {
+            let big = !slow && coast.len() >= tiled;
             // SAFETY: a mass's cells and their land neighbours belong to it alone; the sea is only read
-            // a long coast means a big mass: buckets beat the radix heap there, a small one needs no 2^20 buckets
-            unsafe {
+            // a long coast (a big mass) floods by tiles; the reference takes buckets there, a small one needs no 2^20
+            let order = unsafe {
                 match (slow, coast.len() > 20_000) {
-                    (false, true) => kept.with(|b| flood(b, coast, g, h, ws, ls, ds)),
-                    (false, false) => flood(Radix::new(), coast, g, h, ws, ls, ds),
+                    (false, _) if big => flood_tiled(coast, g, h, &ocean, ws, ls, ds),
+                    (false, _) => flood(Radix::new(), coast, g, h, ws, ls, ds),
                     (true, true) => flood_ref(Buckets::new(), coast, g, h, ws, ls, ds),
                     (true, false) => flood_ref(Radix::new(), coast, g, h, ws, ls, ds),
                 }
-            }
+            };
+            (order, big)
         })
         .collect();
     // the receivers: the steepest way down the filled surface
@@ -1125,9 +1272,13 @@ fn drain_by(g: &Grid, h: &[f32], sea: f32, slow: bool, kept: &Kept) -> Drainage 
     let (roots, idx) = (Shared(root.as_mut_ptr()), Shared(index.as_mut_ptr()));
     let parts: Vec<(Vec<u32>, Vec<u32>, Vec<usize>)> = floods
         .into_par_iter()
-        .map(|order| {
+        .map(|(order, big)| {
             // SAFETY: as the flood: a basin lies inside one mass
             unsafe {
+                if big {
+                    let (cells, count) = basins_par(&order, &recv, &ocean, idx);
+                    return (order, cells, count);
+                }
                 let mut count: Vec<usize> = Vec::new();
                 for &c in &order {
                     let r = recv[c as usize];
@@ -1181,11 +1332,10 @@ fn drain_by(g: &Grid, h: &[f32], sea: f32, slow: bool, kept: &Kept) -> Drainage 
 pub fn erode(g: &Grid, h: &mut [f32], u: &[f32], p: &Params, iters: usize, dt: f32, skip: &[bool]) -> f32 {
     let mut last = 0.0;
     let n = g.n();
-    let kept = Kept::default();
     for k in 0..iters {
         super::within(k as f32 / iters as f32);
         let sea = quantile_without(h, p.ocean_share, skip);
-        let d = drain_in(g, h, sea, &kept);
+        let d = drain_in(g, h, sea);
         let before: Vec<f32> = h.par_iter().copied().collect();
         let hs = Shared(h.as_mut_ptr());
         (0..d.start.len() - 1).into_par_iter().for_each(|k| {
@@ -1690,7 +1840,7 @@ mod tests {
             for inside in [&|c: usize| h[c] < sea, &|c: usize| h[c] >= sea + 5.0 * (c % 3) as f32] as [&(dyn Fn(usize) -> bool + Sync); 2] {
                 assert_eq!(components(g, inside), components_ref(g, inside), "field {k}: the groups");
             }
-            let (a, b) = (drain(g, h, sea), drain_by(g, h, sea, true, &Kept::default()));
+            let (a, b) = (drain(g, h, sea), drain_by(g, h, sea, true, TILED_FROM));
             let coast: Vec<u32> = (0..g.n() as u32).filter(|&c| !a.ocean[c as usize] && g.around(c).any(|o| a.ocean[o as usize])).collect();
             assert_eq!(masses(g, &a.ocean, &coast), masses_ref(g, &a.ocean, &coast), "field {k}: the masses");
             let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
@@ -1702,6 +1852,10 @@ mod tests {
             assert_eq!(a.cells, b.cells, "field {k}: cells");
             assert_eq!(a.start, b.start, "field {k}: start");
             assert_eq!(bits(&a.area), bits(&b.area), "field {k}: area");
+            // every mass by tiles, however small
+            let t = drain_by(g, h, sea, false, 0);
+            assert_eq!((bits(&t.w), bits(&t.lvl), bits(&t.area)), (bits(&b.w), bits(&b.lvl), bits(&b.area)), "field {k}: by tiles, w, lvl, area");
+            assert_eq!((&t.order, &t.recv, &t.cells, &t.start), (&b.order, &b.recv, &b.cells, &b.start), "field {k}: by tiles, the order");
         }
     }
 
@@ -1720,12 +1874,15 @@ mod tests {
                 for inside in [&|c: usize| h[c] < sea, &|c: usize| h[c] >= sea] as [&(dyn Fn(usize) -> bool + Sync); 2] {
                     assert_eq!(components(&g, inside), components_ref(&g, inside), "m {m} sea {sea}: the groups");
                 }
-                let (a, b) = (drain(&g, &h, sea), drain_by(&g, &h, sea, true, &Kept::default()));
+                let (a, b) = (drain(&g, &h, sea), drain_by(&g, &h, sea, true, TILED_FROM));
                 let coast: Vec<u32> = (0..g.n() as u32).filter(|&c| !a.ocean[c as usize] && g.around(c).any(|o| a.ocean[o as usize])).collect();
                 assert_eq!(masses(&g, &a.ocean, &coast), masses_ref(&g, &a.ocean, &coast), "m {m} sea {sea}: the masses");
                 let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
                 assert_eq!((bits(&a.w), bits(&a.lvl), bits(&a.area)), (bits(&b.w), bits(&b.lvl), bits(&b.area)), "m {m} sea {sea}: w, lvl, area");
                 assert_eq!((&a.order, &a.recv, &a.cells, &a.start), (&b.order, &b.recv, &b.cells, &b.start), "m {m} sea {sea}: the order");
+                let t = drain_by(&g, &h, sea, false, 0);
+                assert_eq!((bits(&t.w), bits(&t.lvl), bits(&t.area)), (bits(&b.w), bits(&b.lvl), bits(&b.area)), "m {m} sea {sea}: by tiles, w, lvl, area");
+                assert_eq!((&t.order, &t.recv, &t.cells, &t.start), (&b.order, &b.recv, &b.cells, &b.start), "m {m} sea {sea}: by tiles, the order");
             }
         }
     }
