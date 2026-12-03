@@ -1502,9 +1502,68 @@ fn a_corner_falling_into_a_face_does_not_sink() {
 }
 
 /// A sleep warp (1800 times: 90 s a tick) beside a heap of 20 pieces resting on the home keeps the server's tick
-/// bounded (ADR 0358's substep budget, amended 2026-12-03), and the heap neither flies apart nor sinks.
+/// within its substep budget (ADR 0358's `WORK`, amended 2026-12-03; without it the tick does more), and the heap
+/// neither flies apart nor sinks.
 #[test]
 fn a_sleep_warp_beside_a_heap_keeps_the_tick_bounded() {
+    for off in [true, false] {
+        super::free::NO_BUDGET.with(|a| a.set(off));
+        let (most, ms) = warp_beside_a_heap();
+        super::free::NO_BUDGET.with(|a| a.set(false));
+        println!("budget {}: {most:.0} units a tick at most ({:.0} the budget), {ms:.2} ms a tick", if off { "off" } else { "on" }, super::free::WORK);
+        if off {
+            assert!(most > super::free::WORK, "the warp is a test of the budget: {most:.0} units without it");
+        } else {
+            assert!(most <= super::free::WORK, "{most:.0} units a tick");
+        }
+    }
+}
+
+/// 512 live pieces close together at the normal clock keep every substep the rules ask (the budget bites only under
+/// a warp): no fresh fast piece passes through another for a tick's budget.
+#[test]
+fn many_pieces_at_the_normal_clock_keep_their_substeps() {
+    let mut w = crowd(512);
+    // every piece on one circle of five home radii, some 20 m apart: close pairs, 8 substeps a tick
+    let r = w.bodies[0].radius;
+    for i in 0..w.free.len() {
+        let piece = w.is_fragment(i);
+        if let Some(s) = w.free[i].as_mut().filter(|s| piece && s.around == 0) {
+            s.p = s.p.normalize() * 5.0 * r;
+        }
+    }
+    tick_free(&mut w);
+    super::free::SPENT.with(|s| s.set((0.0, 0)));
+    for _ in 0..4 {
+        tick_free(&mut w);
+    }
+    let live = w.free.iter().flatten().filter(|s| s.live).count();
+    let (_, cut) = super::free::SPENT.with(|s| s.get());
+    println!("{live} live, {cut} chunks cut by the budget");
+    assert!(live > 300, "{live} live: a crowd past the budget's normal tick");
+    assert_eq!(cut, 0, "chunks cut by the budget at the normal clock");
+}
+
+/// A piece whose centre lies outside its own hull reaches no less than nothing along any way (ADR 0358's contact:
+/// a negative reach would pull two touching pieces into each other), and keeps a thickness.
+#[test]
+fn a_piece_centred_outside_its_hull_reaches_no_less_than_nothing() {
+    let w = free_world();
+    let home = w.bodies[0].clone();
+    let mid = DVec3::Y * (home.radius - 40.0);
+    let faces = [(DVec3::X, 10.0), (-DVec3::X, 10.0), (DVec3::Y, 10.0), (-DVec3::Y, 10.0), (DVec3::Z, 10.0), (-DVec3::Z, 10.0)];
+    let cell = Cell::new(faces.map(|(n, d)| Plane { n, d: d + n.dot(mid) }), 7, 0.0);
+    // its centre 30 m off the box's middle along -x: the box lies 20 to 40 m along +x of it
+    let b = Body::of_cell(home, cell, glam::DAffine3::from_translation(-(mid - DVec3::X * 30.0)), 60.0, 0);
+    let least = lattice(256).map(|d| b.support(d)).fold(f64::MAX, f64::min);
+    println!("centred outside its hull: its least reach {least:.2} m, half its thickness {:.2} m", b.thin());
+    assert!(least >= 0.0, "a reach of {least:.2} m");
+    assert!(b.thin() > 0.0);
+}
+
+/// The warp beside a heap: the most substep work a tick did, its mean wall time; the heap's pieces asserted to stay
+/// between face down and corner down on the home.
+fn warp_beside_a_heap() -> (f64, f64) {
     let mut w = free_world();
     let r = w.bodies[0].radius;
     let heap: Vec<usize> = (0..20)
@@ -1519,25 +1578,25 @@ fn a_sleep_warp_beside_a_heap_keeps_the_tick_bounded() {
     for _ in 0..(10.0 * crate::net::TICK_HZ) as usize {
         tick_free(&mut w);
     }
-    let (mut worst, mut total, mut lo, mut hi) = (0.0f64, 0.0, f64::MAX, f64::MIN);
+    let (mut most, mut total, mut lo, mut hi) = (0.0f64, 0.0, f64::MAX, f64::MIN);
     let ticks = 40;
     for _ in 0..ticks {
         w.time += 1800.0 / crate::net::TICK_HZ;
+        super::free::SPENT.with(|s| s.set((0.0, 0)));
         let at = std::time::Instant::now();
         let t = w.time;
         w.free_to(t);
-        let ms = at.elapsed().as_secs_f64() * 1e3;
-        (worst, total) = (worst.max(ms), total + ms);
+        total += at.elapsed().as_secs_f64() * 1e3;
+        most = most.max(super::free::SPENT.with(|s| s.get().0));
         for h in height(&w) {
             (lo, hi) = (lo.min(h), hi.max(h));
         }
     }
-    let mean = total / ticks as f64;
-    println!("a warp beside a heap: {mean:.2} ms a tick on average, {worst:.2} at most; the pieces' centres {lo:.2} to {hi:.2} m over the home's sphere");
-    assert!(mean < 20.0, "{mean:.1} ms a tick");
+    println!("a warp beside a heap: the pieces' centres {lo:.2} to {hi:.2} m over the home's sphere");
     // a cube 20 m across, not turning, rests on a face (10 m) to a corner (17.3 m) as the ground turns under it
     assert!(lo > 9.5, "a piece sank to {lo:.2} m");
     assert!(hi < 18.5, "a piece rose to {hi:.2} m");
+    (most, total / ticks as f64)
 }
 
 /// Two slivers 2 m thick closing at 1 km/s do not pass through each other (ADR 0358's substeps bounded by a piece's

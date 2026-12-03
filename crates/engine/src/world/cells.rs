@@ -162,7 +162,8 @@ fn hull(parent: &Body, cell: &Cell, t: DAffine3, far: f64) -> (Vec<DVec3>, Vec<(
             hull.push(p);
         }
     }
-    let reach = |n: DVec3| hull.iter().map(|p| p.dot(n)).fold(f64::MIN, f64::max).min(far);
+    // (at least 0: a centre outside its hull, cut by the parent's sphere, must not pull a touch in)
+    let reach = |n: DVec3| hull.iter().map(|p| p.dot(n)).fold(f64::MIN, f64::max).clamp(0.0, far);
     let mut axes: Vec<(DVec3, f64)> = Vec::new();
     for (poly, k) in &faces {
         if *k != super::shatter::BOX && *k > cell.planes.len() {
@@ -181,7 +182,8 @@ fn hull(parent: &Body, cell: &Cell, t: DAffine3, far: f64) -> (Vec<DVec3>, Vec<(
             axes.push((n, reach(n)));
         }
     }
-    let thin = axes.iter().map(|&(n, d)| 0.5 * (d + reach(-n))).fold(far, f64::min);
+    // (at least a block's half: the pass-through bound divides by it)
+    let thin = axes.iter().map(|&(n, d)| 0.5 * (d + reach(-n))).fold(far, f64::min).max(0.5 * BLOCK);
     (hull, axes, thin)
 }
 
@@ -459,7 +461,7 @@ impl Body {
     // shortcut: the cut faces' warp (a few m) is left out
     pub(super) fn support(&self, d: DVec3) -> f64 {
         match &self.piece {
-            Some(pc) if !pc.hull.is_empty() => pc.hull.iter().map(|p| p.dot(d)).fold(f64::MIN, f64::max).min(self.radius),
+            Some(pc) if !pc.hull.is_empty() => pc.hull.iter().map(|p| p.dot(d)).fold(f64::MIN, f64::max).clamp(0.0, self.radius),
             _ => self.radius,
         }
     }

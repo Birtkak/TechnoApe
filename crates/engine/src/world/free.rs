@@ -16,10 +16,10 @@ const FAR_S: f64 = 10.0;
 /// (ADR 0358, amended 2026-12-03: by time, so a client's short frame takes what its time needs, not eight).
 const NEAR_S: f64 = 1.0;
 const CLOSE_S: f64 = 1.0 / (8.0 * crate::net::TICK_HZ);
-/// A step's most substep work, substeps times live bodies times (live bodies + 32): past it the substeps are
-/// longer, so a server tick's free step stays bounded however far a sleep warp takes it (ADR 0358, amended
-/// 2026-12-03). A tick at the normal clock (8 substeps) stays under it up to some 330 live bodies.
-const WORK: f64 = 1e6;
+/// A step's most substep work under a warp (a step over a tick and a half), substeps times live bodies times (live
+/// bodies + 32): past it the substeps are longer, so a server tick's free step stays bounded however far a sleep
+/// warp takes it (ADR 0358, amended 2026-12-03). A step of a tick has no budget.
+pub(super) const WORK: f64 = 1e6;
 
 impl World {
     /// The body named `w` (any case; a row's name or word, or a fragment's name, ADR 0358): `/goto`'s.
@@ -195,9 +195,11 @@ impl World {
             return;
         }
         let h = dt / n as f64;
+        // the budget only under a warp: a step of a tick keeps every substep its rules ask, however many pieces
+        let work = if dt.abs() > 1.5 / crate::net::TICK_HZ { WORK / n as f64 } else { f64::INFINITY };
         for c in 0..n {
             self.modes(t0 + c as f64 * h, h);
-            self.chunk(t0 + c as f64 * h, h, WORK / n as f64);
+            self.chunk(t0 + c as f64 * h, h, work);
         }
     }
     /// Every free state's clock and spin `dt` on.
@@ -358,7 +360,9 @@ impl World {
             // shortcut: past the budget the substeps are longer than the rules above ask, so a fast pair may pass
             // through and a heap settles coarser; weld resting heaps if a warp is seen to shake them
             let lf = live.len() as f64;
-            n = n.min(((work / (lf * (lf + 32.0))) as usize).max(1));
+            let cap = if no_budget() { usize::MAX } else { ((work / (lf * (lf + 32.0))) as usize).max(1) };
+            spent(n.min(cap) as f64 * lf * (lf + 32.0), cap < n);
+            n = n.min(cap);
             let hs = h / n as f64;
             let mut jolts = vec![(DVec3::ZERO, DVec3::ZERO); live.len()];
             let mut a = vec![DVec3::ZERO; live.len()];
@@ -505,6 +509,22 @@ thread_local! {
     pub(super) static ALL_PAIRS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The pull is asked again after a substep's contacts moved bodies: the reference its tests hold `chunk` to.
     pub(super) static REPULL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// No substep budget (`WORK`): the reference its tests hold the budget to.
+    pub(super) static NO_BUDGET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The substep work done (`WORK`'s units) and the chunks whose substeps the budget cut, since the test zeroed it.
+    pub(super) static SPENT: std::cell::Cell<(f64, usize)> = const { std::cell::Cell::new((0.0, 0)) };
+}
+fn no_budget() -> bool {
+    #[cfg(test)]
+    if NO_BUDGET.with(|a| a.get()) {
+        return true;
+    }
+    false
+}
+#[allow(unused_variables)]
+fn spent(work: f64, cut: bool) {
+    #[cfg(test)]
+    SPENT.with(|s| s.set((s.get().0 + work, s.get().1 + cut as usize)));
 }
 fn all_pairs() -> bool {
     #[cfg(test)]

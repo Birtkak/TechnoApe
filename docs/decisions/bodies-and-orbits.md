@@ -331,10 +331,13 @@ round each other (the developer's calls, 2026-12-02: "fix shortcuts", then no fi
   The substeps' pass-through bound was half the spheres' radii, through which a sliver passed; now its thickness. The
   close substeps were at least 8 a chunk, so a client's frame of 7 ms took as many as the server's 50 ms tick; now by
   time, the tick's eighth at most (the server's tick still 8, the same states), so a frame takes what its time needs.
-  A step's substeps are held to a budget, substeps times live bodies times (live bodies + 32) at most 1e6 (`WORK`,
-  shared by its chunks): past it they are longer than the rules above ask, so a sleep warp beside a heap does not
-  stall the server's tick (a warp of 1800 beside 20 resting pieces: 8.6 ms a tick, was 159), a coarser settling
-  then. A tick at the normal clock is under it up to some 330 live bodies.
+  The client takes its substeps by its frames' time, not the server's ticks, so a tumbling heap it steps may drift
+  from the server's states between them and snap back when the next one corrects it.
+  A step under a warp (over a tick and a half) holds its substeps to a budget, substeps times live bodies times
+  (live bodies + 32) at most 1e6 (`WORK`, shared by its chunks): past it they are longer than the rules above ask,
+  so a sleep warp beside a heap does not stall the server's tick (a warp of 1800 beside 20 resting pieces: within the
+  budget, 8.6 ms a tick, was 159), a coarser settling then. A step of a tick has no budget: however many pieces, it
+  keeps every substep the pass-through bound asks.
 - **Pose** (`World::pose`, `centre_at`, `motion`): a free body at its state's time where the step has it, away from
   it on its two-body orbit round its dominant body (a local hour's search, eclipses, a prediction). A row's body still
   on its analytic orbit (Luna round a free Terra) is posed on its parent's centre where that is now.
