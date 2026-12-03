@@ -636,13 +636,16 @@ impl Server {
                 rigid.list.iter().filter(move |b| !b.asleep && b.shape.as_ref().is_some_and(|s| (b.pos - p).length() < s.radius + phys::HEIGHT + 1.0)).map(move |b| (i, b.id, b.to_local(p), b.rot.inverse() * c.phys.fwd))
             })
             .collect();
+        lap.mark("r_wake");
         rigid.step(&self.world);
+        lap.mark("r_step");
         self.carry(&rigid, &near);
         // lava bombs cool as they fly, and one at rest still hot splashes (`bombs_step`), before debris settles
         self.bombs = self.bombs_step(&mut rigid);
         rigid.list.extend(aloft);
         // a body that moved this tick: awake as it began, or woken in it by a strike
         let moving: Vec<u32> = rigid.list.iter().filter(|b| !b.asleep || was.contains(&b.id)).map(|b| b.id).collect();
+        lap.mark("r_bombs");
         rigid.settle(&mut self.world, &mut changed);
         self.world.rigid = rigid;
         // the crops grow, or die (simple farming, ADR 0285)

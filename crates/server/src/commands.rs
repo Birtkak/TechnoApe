@@ -218,6 +218,13 @@ impl Server {
                 self.killed(id, kind, at, fwd);
             }
         }
+        // what lies loose within that reach (stacks, debris; a build and a player's death pile stay) is buried with the land it reshapes: left,
+        // it woke in the new rock and over the new bowl, all at once, and was thrown out at hundreds of m/s
+        // (ADR 0369; bugs/2026-12-03_14-40-19: 1,605 stacks held the tick at half a second)
+        let buried: Vec<u32> = self.world.rigid.list.iter().filter(|b| (b.loose.as_ref().is_some_and(|l| l.mark == 0) || b.debris) && b.pos.distance(mid) < reach).map(|b| b.id).collect();
+        for id in buried {
+            self.world.rigid.remove(id);
+        }
         let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ self.tick;
         let thrown = engine::impact::scar_ejecta(&self.world, hit, s, dir, radius, seed);
         let scar = engine::impact::scar(up, diameter);
@@ -1077,7 +1084,8 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
             Some("fluid") => {
                 let f = engine::fluids::FLUIDS.now();
                 let c = &mut self.clients[i];
-                match w.get(1).map(|s| s.to_lowercase()) {
+                // (a name may have spaces: "molten copper")
+                match (w.len() > 1).then(|| w[1..].join(" ").to_lowercase()) {
                     None => format!("creative's bucket pours {}\nusage: /fluid <{}>", f.get(c.fluid).name, f.names()),
                     Some(n) => match f.kind(&n) {
                         Some(k) => {
