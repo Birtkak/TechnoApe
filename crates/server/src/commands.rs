@@ -305,7 +305,14 @@ impl Server {
         let site = self.world.block_centre(hit) - self.world.bodies[body].centre;
         let tick = self.tick + BREAK_TICKS;
         let at = self.tick0.wrapping_add(tick) as f64 / TICK_HZ;
-        let Some(job) = self.world.break_job(body, site, s, dir, self.break_seed(), engine::world::PER_BREAK, at) else { return false };
+        let seed = self.break_seed();
+        let Some(mut job) = self.world.break_job(body, site, s, dir, seed, engine::world::PER_BREAK, at) else { return false };
+        // a stub that breaks is planned on its map, not its noise land (the pieces' reach)
+        if !self.world.loaded(body) {
+            self.load_now(body);
+            let Some(again) = self.world.break_job(body, site, s, dir, seed, engine::world::PER_BREAK, at) else { return false };
+            job = again;
+        }
         let m_imp = engine::impact::impactor_kg(s);
         let d = engine::impact::disruption(self.world.mass(body), self.world.bodies[body].radius, m_imp, s.speed, self.world.big_g());
         // (its own pool of half the cores: the global one's mesh jobs and the frame thread are not queued behind it)
@@ -349,6 +356,8 @@ impl Server {
         let waited = t0.elapsed().as_secs_f64();
         let late = waited > 0.001;
         let t1 = Instant::now();
+        // its ground in through the ledger's way before `shatter` cuts from it (a save's break of a stub)
+        self.load_now(b.body);
         // the world as it is now: room for the pieces and their names (a `/fragment` meanwhile)
         self.world.fit_break(&mut plan);
         let first = self.world.bodies.len();

@@ -196,6 +196,9 @@ impl World {
     /// `add_fragment`, a piece's body built already (`shatter` builds them on every core).
     pub(super) fn push_fragment(&mut self, f: crate::bodies::Fragment, built: Option<Body>) -> Result<usize, String> {
         f.check(&self.rows)?;
+        if f.cut.is_some() {
+            self.load_now(f.from as usize)?;
+        }
         let i = self.bodies.len();
         let b = match (&f.cut, built) {
             (Some(_), Some(b)) => {
@@ -281,6 +284,17 @@ impl World {
             Ok(b)
         })
     }
+    /// Body `i`'s ground in now, on this thread, when it is a stub (`loader` and `put`): a piece of a break is cut
+    /// from its parent's map, never from its stub's noise land (the bug hunt's T2: a joining client's and a restarted
+    /// server's pieces were other ground than the server's). Whether it came in now.
+    // shortcut: the load (the map from memory or disk, else baked) waits on this thread: a client sees the break of a
+    // far stub as a stall; load it on a worker when the break is planned if that is seen
+    pub fn load_now(&mut self, i: usize) -> Result<bool, String> {
+        let Some(load) = self.loader(i) else { return Ok(false) };
+        let b = load()?;
+        self.put(i, b);
+        Ok(true)
+    }
     /// `loader`'s second half: body `i` built on `map`.
     pub fn builder(&self, i: usize) -> Option<impl FnOnce(Arc<Map>) -> Body + Send + 'static> {
         let l = self.lazy.get(i).and_then(Option::as_ref).filter(|l| !l.loaded)?;
@@ -292,6 +306,10 @@ impl World {
         let body = body.into();
         let l = self.lazy[i].as_mut().expect("a lazy body");
         assert!(body.map().is_some_and(|m| m.hash == l.hash), "the body of its hash");
+        // (a load that was on its way when a break loaded it, `load_now`: it is in already)
+        if l.loaded {
+            return;
+        }
         l.loaded = true;
         // (the scars made while it was a stub, ADR 0351)
         for s in self.bodies[i].scars() {
