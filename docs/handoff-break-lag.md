@@ -93,11 +93,11 @@ above. After the load the frame is still over budget: G-buffer about 6.7, trace 
 
 **Item 3's cause, found**: the server's tick 0 `messages` stage (49-55 s) is **`Server::spawn()`**, called in the join
 block; every send there (`Welcome`, removed cells, freed bodies, scars, the 2,897 edits, rigid, piles, totals, snow
-layers) is under 50 ms, and `snow layers` is empty. `phys::open_ground` is the only scan inside it: from
-`radius + AMP + 64` down in 0.25 m steps, some 34,000 rungs, each `blocked` about 1.4 ms on the broken body (a block
-query against its removed cells). Time the two calls apart to confirm. First fix to try: start the scan at the
-column's height (`b.height(d)`) and refine, with a test that a spawn on a broken body is the same point to the bit and
-that a build over it is still found; then cache the spawn until an edit blocks it.
+layers) is under 50 ms, and `snow layers` is empty. the cost is `phys::in_ground` (50-69 s for one call, returning false), not `in_a_body`
+(0 ms) nor `open_ground` (0 ms). Each cell of the player's box asks `generated_under`, which asks `in_removed`: a
+linear walk over every removed cell of the broken body. First fix to try: index the removed cells (a coarse grid over
+the body's directions, or buckets by face, rebuilt at load off the join), with a test that `in_removed` answers the
+same as the linear walk; then cache the spawn until an edit blocks it.
 
 **Still to do, in order**: the 1.9 s first-frame `msgs`; `s_cool` 26-40 ms a tick; `build_far` 2 -> 18 ms over the
 first 20 ticks; `pose` 2.5-10 ms a frame; the visual glitches need the developer's call.
