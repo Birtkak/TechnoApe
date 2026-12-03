@@ -372,7 +372,8 @@ fn fx_look(info: u32) -> u32 { return (info >> 12u) & 3u; }
 @group(0) @binding(10) var<storage, read> fxp: array<FxP>;
 
 struct FxOut {
-    @builtin(position) clip: vec4f,
+    // invariant: a broken body's pieces' depth and colour passes meet with Equal (frame.rs, `fs_piece_depth`)
+    @builtin(position) @invariant clip: vec4f,
     @location(0) rel: vec3f,
     @location(1) normal: vec3f,
     @location(2) uvw: vec3f, // in the cube, 0..1 a side

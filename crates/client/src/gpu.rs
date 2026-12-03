@@ -1259,6 +1259,9 @@ pub(crate) struct Gpu {
     pub(crate) model_pipeline: wgpu::RenderPipeline,
     /// A broken body's pieces small on screen (far_piece.rs): the pipeline, the vertices by body, the indices.
     pub(crate) piece_pipeline: wgpu::RenderPipeline,
+    /// The pieces' depth pass and their light where it left its depth (`Equal`), as the land's (frame.rs).
+    pub(crate) piece_depth_pipeline: wgpu::RenderPipeline,
+    pub(crate) piece_lit_pipeline: wgpu::RenderPipeline,
     pub(crate) piece_vb: std::sync::OnceLock<wgpu::Buffer>,
     pub(crate) piece_ib: wgpu::Buffer,
     pub(crate) bind: wgpu::BindGroup,
@@ -2023,8 +2026,8 @@ impl Gpu {
         // a broken body's pieces small on screen (far_piece.rs): one mesh each from a vertex buffer, a body's room at
         // its index, and one index list for all
         let piece_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Snorm8x4, 2 => Uint32];
-        let piece_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("fs_piece"),
+        let piece_pass = |fs: &'static str, colour: bool, compare| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(fs),
             layout: Some(&layout),
             vertex: wgpu::VertexState {
                 module: &shader,
@@ -2034,15 +2037,15 @@ impl Gpu {
             },
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
-                entry_point: Some("fs_piece"),
-                targets: &gi::TARGETS.map(|f| Some(wgpu::ColorTargetState { format: f, blend: None, write_mask: wgpu::ColorWrites::ALL })),
+                entry_point: Some(fs),
+                targets: &gi::TARGETS.map(|f| Some(wgpu::ColorTargetState { format: f, blend: None, write_mask: if colour { wgpu::ColorWrites::ALL } else { wgpu::ColorWrites::empty() } })),
                 compilation_options: Default::default(),
             }),
             primitive: wgpu::PrimitiveState { cull_mode: Some(wgpu::Face::Back), ..Default::default() },
             depth_stencil: Some(wgpu::DepthStencilState {
                 format: wgpu::TextureFormat::Depth32Float,
-                depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::Greater),
+                depth_write_enabled: Some(compare == wgpu::CompareFunction::Greater),
+                depth_compare: Some(compare),
                 stencil: Default::default(),
                 bias: Default::default(),
             }),
@@ -2050,6 +2053,10 @@ impl Gpu {
             multiview_mask: None,
             cache: pc,
         });
+        // depth first, then the light where it was left (`prepass=0`: lit in one pass, as the land)
+        let piece_depth_pipeline = piece_pass("fs_piece_depth", false, wgpu::CompareFunction::Greater);
+        let piece_lit_pipeline = piece_pass("fs_piece", true, wgpu::CompareFunction::Equal);
+        let piece_pipeline = piece_pass("fs_piece", true, wgpu::CompareFunction::Greater);
         // (its 35 MB made at the first piece's mesh, `piece_verts`: none in a world that never breaks)
         let piece_vb = std::sync::OnceLock::new();
         let piece_ib = device.create_buffer(&wgpu::BufferDescriptor {
@@ -2249,6 +2256,8 @@ impl Gpu {
             still_pipeline,
             model_pipeline,
             piece_pipeline,
+            piece_depth_pipeline,
+            piece_lit_pipeline,
             piece_vb,
             piece_ib,
             ghost_pipeline,

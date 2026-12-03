@@ -1910,6 +1910,24 @@ impl App {
                 rp.set_pipeline(&gpu.sky_pipeline);
                 rp.draw(0..3, 0..1);
             }
+            // a broken body's pieces small on screen (far_piece.rs): one mesh each, the instance its body's slot; their
+            // depth before the land's light, so neither is lit where the other hides it (`prepass=0` one pass after)
+            let prepass = self.args.get("prepass", 1) == 1;
+            let pieces = |rp: &mut wgpu::RenderPass, p: &wgpu::RenderPipeline| {
+                use crate::far_piece as fp;
+                if self.pieces.draws.is_empty() {
+                    return;
+                }
+                rp.set_pipeline(p);
+                rp.set_vertex_buffer(0, gpu.piece_verts().slice(..));
+                rp.set_index_buffer(gpu.piece_ib.slice(..), wgpu::IndexFormat::Uint32);
+                for &(b, s) in &self.pieces.draws {
+                    rp.draw_indexed(0..fp::INDICES as u32, (b * fp::VERTS) as i32, s as u32..s as u32 + 1);
+                }
+            };
+            if prepass {
+                pieces(&mut rp, &gpu.piece_depth_pipeline);
+            }
             if bare {
                 // (the land is still there for the light: only its picture is left out)
             } else {
@@ -1933,7 +1951,6 @@ impl App {
                 };
                 let no: &[DrawIndexed] = &[];
                 // the land's depth first, so its costly light (`fs`) runs once a pixel; `prepass=0` the old one pass
-                let prepass = self.args.get("prepass", 1) == 1;
                 if prepass {
                     each(&mut rp, &gpu.land_depth_pipeline, IND_LAND, &args);
                 }
@@ -1952,16 +1969,7 @@ impl App {
                     rp.draw(0..d.quads * 6, d.first..d.first + d.count);
                 }
             }
-            // a broken body's pieces small on screen (far_piece.rs): one mesh each, the instance its body's slot
-            if !self.pieces.draws.is_empty() {
-                use crate::far_piece as fp;
-                rp.set_pipeline(&gpu.piece_pipeline);
-                rp.set_vertex_buffer(0, gpu.piece_verts().slice(..));
-                rp.set_index_buffer(gpu.piece_ib.slice(..), wgpu::IndexFormat::Uint32);
-                for &(b, s) in &self.pieces.draws {
-                    rp.draw_indexed(0..fp::INDICES as u32, (b * fp::VERTS) as i32, s as u32..s as u32 + 1);
-                }
-            }
+            pieces(&mut rp, if prepass { &gpu.piece_lit_pipeline } else { &gpu.piece_pipeline });
             drop(rp);
             stamp(&mut enc, 2);
             // the effects (ADR 0031): over the terrain into the same G-buffer, in a pass of their own to time it
