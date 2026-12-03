@@ -172,7 +172,8 @@ impl Phases {
         let pv = if p > 0.0 { rh.clamp(0.0, 1.0) * self.p_sat(ta, false) } else { 0.0 };
         let vap = |ts: f64| self.flux(ts, p, pv) * area * HEAT_PACE * LIGHT / self.mu;
         let (mut lo, mut hi) = (1.0 - T0K, self.tf);
-        for _ in 0..48 {
+        // (32 halvings of the 273 K span: 6e-8 K, past what a unit of vapour tells; 48 were a third more of `thaw`)
+        for _ in 0..32 {
             let ts = 0.5 * (lo + hi);
             if ha * area * (ta - ts) + src > vap(ts) * (self.lf + self.lv) {
                 lo = ts;
@@ -201,6 +202,9 @@ pub fn carried_sublimation(ph: &Phases, sun: f64, ta: f64) -> f64 {
 
 /// Stored columns `wake_water` looks at a call (a second on the server).
 pub const WAKE_COLS: usize = 2500;
+
+/// Followed ice blocks `thaw` steps a second at most (L1 of the bug hunt, 2026-12-03: every one was, each second).
+pub const ICE_SECOND: usize = 5000;
 
 impl Liquids {
     /// Ice block `z` of column `c` is followed from now on (placed, frozen, or an edit beside it): its heat is
@@ -248,14 +252,19 @@ impl Liquids {
     /// WAKE_COLS stored columns are looked at a call, in column order on from the last call's (11 us a column with
     /// the live air, 26,000 columns after rain: 300 ms on the server's tick every second, F9 2026-11-28_22-43-26), so
     /// water that starts to freeze or boil takes heat up to a sweep later (10 s at 25,000 columns).
-    pub(super) fn wake_water(&mut self, g: &impl Ground, ph: &Phases) {
-        let mut cols: Vec<Col> = self.cols.keys().copied().collect();
-        cols.sort_unstable();
+    /// (`take` columns a call: WAKE_COLS a second, spread over the calls of `cool_turn`; the columns listed in order on
+    /// the round's first call, `fresh`, and kept for the round: one stored during it waits for the next.)
+    pub(super) fn wake_water(&mut self, g: &impl Ground, ph: &Phases, take: usize, fresh: bool) {
+        if fresh || self.wake_order.is_empty() {
+            self.wake_order = self.cols.keys().copied().collect();
+            self.wake_order.sort_unstable();
+        }
+        let cols = &self.wake_order;
         let from = self.wake_at.map_or(0, |at| cols.partition_point(|&c| c <= at));
-        let turn: Vec<Col> = cols[from..].iter().chain(&cols[..from]).take(WAKE_COLS).copied().collect();
+        let turn: Vec<Col> = cols[from..].iter().chain(&cols[..from]).take(take).copied().collect();
         self.wake_at = turn.last().copied();
         let mut wake = Vec::new();
-        for &a in turn.iter().flat_map(|c| &self.cols[c]) {
+        for &a in turn.iter().filter_map(|c| self.cols.get(c)).flatten() {
             let n = &self.nodes[a as usize];
             if n.kind != crate::fluids::WATER || n.water == 0 || n.stack != 1 || self.heat.contains_key(&a) {
                 continue;
@@ -534,15 +543,33 @@ impl Liquids {
     /// poured where it stood and those that sublimated in `vapour` (`thawed` for the caller). A block dug is forgotten.
     /// shortcut: water beside a block gives it no heat; frost growing on ice in air past its saturation is not
     /// followed.
-    pub(super) fn thaw(&mut self, g: &impl Ground, dt: f64, ph: &Phases) {
+    /// A call is one of `of` a `dt` (`cool_turn`): it steps its share of the blocks, at most ICE_SECOND a second (L1
+    /// of the bug hunt: every block was, each second), in order on from the last call's, each by the time a sweep of
+    /// them takes, so each still takes its `dt` a `dt` (exactly while their number holds; a sweep later at worst).
+    /// The blocks are listed in order on the round's first call (`fresh`) and kept for the round: one placed during it
+    /// waits for the next, one gone is passed over.
+    pub(super) fn thaw(&mut self, g: &impl Ground, dt: f64, of: u32, fresh: bool, ph: &Phases) {
         if self.ice.is_empty() {
             return;
         }
         let water = crate::fluids::WATER;
         let rows = crate::fluids::FLUIDS.now();
-        let mut cells: Vec<(Col, i32)> = self.ice.keys().copied().collect();
-        cells.sort_unstable();
-        for (c, z) in cells {
+        if fresh || self.ice_order.is_empty() {
+            self.ice_order = self.ice.keys().copied().collect();
+            self.ice_order.sort_unstable();
+        }
+        let cells = &self.ice_order;
+        let of = of.max(1) as usize;
+        let take = cells.len().div_ceil(of).min(ICE_SECOND.div_ceil(of));
+        // (all of them in order, as once a second, when the call takes them all)
+        let from = if take < cells.len() { self.ice_at.map_or(0, |at| cells.partition_point(|&c| c <= at)) } else { 0 };
+        let dt = dt / of as f64 * cells.len() as f64 / take as f64;
+        let turn: Vec<(Col, i32)> = cells[from..].iter().chain(&cells[..from]).take(take).copied().collect();
+        self.ice_at = turn.last().copied();
+        for (c, z) in turn {
+            if !self.ice.contains_key(&(c, z)) {
+                continue;
+            }
             if !g.ice(c, z) {
                 self.ice.remove(&(c, z));
                 continue;
@@ -558,6 +585,9 @@ impl Liquids {
                     None => open += 1,
                     Some((k, t)) if k != water => {
                         if let Some(hr) = rows.get(k).heat.as_ref() {
+                            // shortcut: over ICE_SECOND blocks the lava books `ice_given` every second but a block takes
+                            // it once a sweep, at the face's heat then; the two ledgers drift apart until the sweep
+                            // integrates the lava's heat over the time since its last turn, when a lava-on-ice test needs it
                             src += super::ice_face(t, ph.tf, hr.conduct);
                         }
                     }

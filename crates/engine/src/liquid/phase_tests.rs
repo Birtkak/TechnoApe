@@ -763,3 +763,90 @@ fn a_scar_pools_cost() {
         println!("{{\"s\":{s},\"water_ms\":{flow:.2},\"cool_ms\":{cool:.1},\"hot\":{},\"stored\":{},\"made\":{made}}}", w.water.heat.len(), w.water.cols.len());
     }
 }
+
+/// A lava pool's heat stepped in turns, as the server does (`cool_turn`: a twentieth of the hot nodes a tick, each
+/// still by the whole second, docs/perf-debt.md "A scar's strike and its heat"), is the once-a-second step's
+/// (`cool`, the reference): exactly, every whole second, until a node freezes (a node's open sides go by its
+/// neighbours' depths, which freezing changes, and the turns take the nodes in another order than the id order a
+/// once-a-second step does); within 1 % in heat held and units frozen once it does.
+#[test]
+fn a_pools_heat_stepped_in_turns_is_the_once_a_second_steps() {
+    let lava = crate::fluids::FLUIDS.now().kind("lava").unwrap();
+    let pool = || {
+        let mut g = Box3::new(6, 6, 8);
+        g.fill(0..6, 0..6, 0..1, true);
+        let mut w = stored(&g);
+        for (x, y) in (0..6).flat_map(|x| (0..6).map(move |y| (x, y))) {
+            assert!(w.pour_kind(&g, col(x, y), 1, 3 * U + (x * 6 + y) as i64 * 97, lava));
+        }
+        (g, w)
+    };
+    let ((ga, mut a), (gb, mut b)) = (pool(), pool());
+    let (mut rock_a, mut rock_b) = (0, 0);
+    let froze = |w: &Liquids| w.froze.get(&lava).copied().unwrap_or(0);
+    // the sensible heat held, unit-degrees over the freeze point
+    let held = |w: &Liquids| w.heat.iter().map(|(&i, h)| w.nodes[i as usize].water as f64 * (h.t - 1000.0)).sum::<f64>();
+    // (at a time warp of 30, so it crusts)
+    for s in 0..120 {
+        rock_a += a.cool(&ga, 30.0).len();
+        for k in 0..20 {
+            rock_b += b.cool_turn(&gb, 30.0, k, 20).len();
+        }
+        if froze(&a) == 0 {
+            assert_eq!((&a.heat, froze(&b)), (&b.heat, 0), "the heats after second {s}");
+        }
+    }
+    let (fa, fb, ha, hb) = (froze(&a), froze(&b), held(&a), held(&b));
+    eprintln!("once a second: {fa} units frozen, {rock_a} blocks, {ha:.4e} held; in turns: {fb}, {rock_b}, {hb:.4e}");
+    assert!(fa > 0 && (fb as f64 / fa as f64 - 1.0).abs() < 0.01, "frozen {fa} once a second, {fb} in turns");
+    assert!(ha > 0.0 && (hb / ha - 1.0).abs() < 0.01, "held {ha} once a second, {hb} in turns");
+}
+
+/// A field of `n` x `n` ice blocks on rock in air at `air` C (humidity `humid`), every one followed.
+fn ice_field(n: i32, air: f64, humid: Option<f64>) -> (Box3, Liquids) {
+    let mut g = Box3::new(n, n, 3);
+    (g.air, g.humid) = ((air, ATM), humid);
+    g.fill(0..n, 0..n, 0..2, true);
+    let mut w = stored(&g);
+    for (x, y) in (0..n).flat_map(|x| (0..n).map(move |y| (x, y))) {
+        g.ice.push((x, y, 1));
+        w.watch_ice(col(x, y), 1);
+    }
+    (g, w)
+}
+
+/// Ice thawed in turns (`cool_turn`: a share of the followed blocks a tick, each by the time since its last turn)
+/// melts and sublimates what the once-a-second step does, within 1 %: in warm air and into dry freezing air.
+#[test]
+fn ice_thawed_in_turns_goes_as_the_once_a_second_step_does() {
+    for (air, humid) in [(10.0, None), (-10.0, Some(0.2))] {
+        let ((ga, mut a), (gb, mut b)) = (ice_field(7, air, humid), ice_field(7, air, humid));
+        // (an hour: short of the 4,500 s a lone block in warm air takes)
+        for _ in 0..60 {
+            a.cool(&ga, 60.0);
+            for k in 0..20 {
+                b.cool_turn(&gb, 60.0, k, 20);
+            }
+        }
+        // what went of the blocks followed and of those gone through
+        let gone = |w: &Liquids| w.ice.values().map(|m| m.0).sum::<f64>() + (w.thawed.len() as i64 * U) as f64;
+        let (ga_, gb_) = (gone(&a), gone(&b));
+        eprintln!("air {air} C: once a second {ga_:.0} units gone, in turns {gb_:.0}");
+        assert!(ga_ > 0.0 && (gb_ / ga_ - 1.0).abs() < 0.01, "air {air} C: {ga_} once a second, {gb_} in turns");
+    }
+}
+
+/// L1 of the bug hunt (2026-12-03): every followed ice block was stepped each second, a 48-step bisection each in
+/// freezing air with a humidity: a frozen winter's 10^4 blocks, or a base in Luna's polar ice, some 200 ms of a tick.
+/// A tick's turn steps a bounded share of them, whatever their number.
+#[test]
+fn a_ticks_turn_of_ten_thousand_ice_blocks_steps_a_bounded_share() {
+    let (g, mut w) = ice_field(100, -10.0, Some(0.2));
+    let before = w.ice.clone();
+    let t = std::time::Instant::now();
+    w.cool_turn(&g, 1.0, 0, 20);
+    let ms = t.elapsed().as_secs_f64() * 1000.0;
+    let stepped = w.ice.iter().filter(|(k, v)| before[*k] != **v).count();
+    eprintln!("{} blocks followed: {stepped} stepped in a tick's turn, {ms:.1} ms", before.len());
+    assert!(stepped > 0 && stepped <= ICE_SECOND.div_ceil(20), "{stepped} stepped in one turn");
+}

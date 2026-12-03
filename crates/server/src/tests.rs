@@ -2776,10 +2776,13 @@ fn lava_poured_on_land_reaches_the_client_and_the_save() {
         }
     }
     assert_eq!(s.world.water.awake(), 0, "the lava settles");
-    assert_eq!((client.all(), client.counted_of(lava)), (s.world.water.all(), 3 * U), "the client holds what the server does");
-    assert_eq!((s.world.water.counted_of(lava), s.water_ledger(), s.world.water.counted()), (3 * U, 0, 0), "water's ledger is untouched");
+    // (its thinnest edge may have crusted over already: the heat steps a twentieth of the nodes a tick, so some come
+    // before the second is out)
+    let (held, froze) = (s.world.water.counted_of(lava), s.world.water.froze.get(&lava).copied().unwrap_or(0));
+    assert_eq!((client.all(), client.counted_of(lava)), (s.world.water.all(), held), "the client holds what the server does");
+    assert_eq!((held + froze, s.water_ledger(), s.world.water.counted()), (3 * U, 0, 0), "water's ledger is untouched");
     let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
-    assert_eq!((back.world.water.all(), back.world.water.counted_of(lava)), (s.world.water.all(), 3 * U), "the save keeps the lava");
+    assert_eq!((back.world.water.all(), back.world.water.counted_of(lava)), (s.world.water.all(), held), "the save keeps the lava");
 }
 
 /// Oil poured on water in a pit lies on it, and the client and the save hold the two layers (liquids.md step 4); then
@@ -7306,6 +7309,49 @@ fn lava_near_a_player_is_the_lakes_columns_within_reach() {
         .collect();
     assert!(want.len() > 100, "a lake round the player: {}", want.len());
     assert_eq!(found, want);
+}
+
+/// Fire's lava heat (`fire::by_lava`, once a second) asks the air only of cells that can catch: a scar's pool held its
+/// second's tick 30-42 ms, every cell round 1,800 surfaces breathing seven cells' air (docs/perf-debt.md). What it gives
+/// is the slow path's (every cell round the surfaces with air enough) that can catch, which is all `Fires::heat` lights.
+#[test]
+fn fires_lava_heat_asks_the_air_only_of_what_can_catch() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked(768, 256, 2, rx);
+    let c = s.world.bodies[0].craters().iter().find(|c| c.lake.is_some()).expect("a live crater with a lake").clone();
+    let (lake, (i, j)) = (c.lake.unwrap(), c.lake_cols[c.lake_cols.len() / 2]);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    l.send(ToServer::hello("ape".into()));
+    s.tick();
+    s.clients[0].phys.pos = s.world.block_centre(Block { body: 0, face: c.face, pos: glam::IVec3::new(i, j, lake + 2) });
+    let sources = s.lava_near();
+    // logs over the surfaces' edges, where lava's heat reaches them
+    let log = BLOCKS.id("oak log");
+    for &(col, z, _) in sources.iter().step_by(7) {
+        let b = Block { body: col.body(), face: col.face(), pos: glam::IVec3::new(col.i(), col.j(), z) };
+        if s.world.block(b) == AIR {
+            s.world.set_block(b, log);
+        }
+    }
+    let w = &s.world;
+    let mut slow: Vec<Block> = sources
+        .iter()
+        .flat_map(|&(c, z, _)| {
+            let over = Block { body: c.body(), face: c.face(), pos: glam::IVec3::new(c.i(), c.j(), z) };
+            let lava = Block { pos: over.pos - glam::IVec3::Z, ..over };
+            engine::fire::beside(w, lava).chain(engine::fire::beside(w, over).filter(move |b| b.pos.z == over.pos.z)).collect::<Vec<_>>()
+        })
+        .collect();
+    slow.sort_by_key(|b| (b.body, b.face, b.pos.x, b.pos.y, b.pos.z));
+    slow.dedup();
+    let near = slow.len();
+    slow.retain(|&b| crate::fire::breath(w, &s.gas, b) >= engine::fire::MIN_O2 && engine::fire::catches(w.block(b)) > 0.0);
+    let fast = crate::fire::by_lava(w, &s.gas, &sources);
+    eprintln!("{} surfaces, {near} cells round them, {} can catch", sources.len(), fast.len());
+    assert!(!slow.is_empty(), "logs by the lava");
+    assert_eq!(fast, slow);
 }
 
 /// The height tiles round a player are built for the server's physics (`warm_tiles`): from a built tile a step's

@@ -743,10 +743,12 @@ impl Server {
         self.gas_tick();
         // what burnt this tick out of the body's whole air, and once a second its air at rest (ADR 0333)
         self.atmos_tick();
-        // once a second stored lava gives its heat to the air and rock round it, and what froze through is basalt
-        // (lava basics, draft decision): through the edits as any other block, so the clients and the save see it
+        // stored lava gives its heat to the air and rock round it, and what froze through is basalt (lava basics, draft
+        // decision): through the edits as any other block, so the clients and the save see it
         lap.mark("gas");
-        if self.tick % TICK_HZ as u64 == 0 {
+        // a twentieth of the liquids' heat a tick (`cool_fluids_turn`), each node still stepped once a second by the
+        // second's time (a scar's lava pool stepped whole once a second was a 40-75 ms hitch); the rest once a second
+        {
             // a player's cells stay liquid this second, so freezing never buries one
             // shortcut: the cells over the feet's column only (a 0.6 m body can lean into the next one) and no
             // animals, until a body standing at a freezing edge is seen caught
@@ -771,123 +773,125 @@ impl Server {
                 let w = weather.as_ref().filter(|_| c.body() == 0)?;
                 Some(w.humidity(b0.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5)) as f64)
             };
-            for (b, was, m) in world.cool_fluids_with(self.warp as f64, |b| taken.contains_key(&b), Some(&live), Some(&humid)) {
+            for (b, was, m) in world.cool_fluids_turn(self.warp as f64, (self.tick % TICK_HZ as u64) as u32, TICK_HZ as u32, |b| taken.contains_key(&b), Some(&live), Some(&humid)) {
                 changed.push((b, m));
                 self.events.push(Event::Edit { at: b, was, now: m, by: None });
             }
             lap.mark("s_cool");
-            // snow in eighths on the columns round the players (ADR 0189) by the same air and clock: the live
-            // air's snowfall where it is under freezing at the column's height, from the air column's account; eight
-            // eighths a block of snow through the edits; the ice and rock short of a block shown with it
-            let feet: Vec<DVec3> = self.clients.iter().map(|c| c.phys.pos).collect();
-            // Where it cannot snow the second is passed over: nothing held, lent or owed, no weather forced, and
-            // round every player on Terra no snow lying in the air's cells and the air over freezing: 2 C to spare,
-            // read at the square's corners and middle 40 m over the ground there or the feet, whichever is higher
-            // (the air cools 0.1 C a metre: a player in a mine reads the surface over it, not its own depth). The
-            // live columns are then made when it can snow, as when a player walks into the cold: with the cell's
-            // lying snow as they join, where the full step's columns, live since it was warm, had none (the review).
-            let snow_due = self.snow_always || force.is_some() || !world.snow.bare() || weather.as_ref().is_some_and(|w| {
-                let reach = engine::snow::LIVE as f64 + 1.0;
-                feet.iter().filter(|p| world.frame_at(**p) == 0).any(|p| {
-                    let (_, f, g) = world.grid_at(*p);
-                    let (feet_r, sea_r) = ((*p - b0.centre).length(), b0.sea.map_or(b0.radius, |s| b0.layer_r(s)));
-                    [(0.0, 0.0), (-reach, -reach), (reach, -reach), (-reach, reach), (reach, reach)].iter().any(|&(a, b)| {
-                        let d = b0.dir(f, g.x + a, g.y + b);
-                        w.lying(w.column(d)) > 0.0 || w.here(d, feet_r.max(b0.height(d)) - sea_r + 40.0).temp < 2.0
+            if self.tick % TICK_HZ as u64 == 0 {
+                // snow in eighths on the columns round the players (ADR 0189) by the same air and clock: the live
+                // air's snowfall where it is under freezing at the column's height, from the air column's account; eight
+                // eighths a block of snow through the edits; the ice and rock short of a block shown with it
+                let feet: Vec<DVec3> = self.clients.iter().map(|c| c.phys.pos).collect();
+                // Where it cannot snow the second is passed over: nothing held, lent or owed, no weather forced, and
+                // round every player on Terra no snow lying in the air's cells and the air over freezing: 2 C to spare,
+                // read at the square's corners and middle 40 m over the ground there or the feet, whichever is higher
+                // (the air cools 0.1 C a metre: a player in a mine reads the surface over it, not its own depth). The
+                // live columns are then made when it can snow, as when a player walks into the cold: with the cell's
+                // lying snow as they join, where the full step's columns, live since it was warm, had none (the review).
+                let snow_due = self.snow_always || force.is_some() || !world.snow.bare() || weather.as_ref().is_some_and(|w| {
+                    let reach = engine::snow::LIVE as f64 + 1.0;
+                    feet.iter().filter(|p| world.frame_at(**p) == 0).any(|p| {
+                        let (_, f, g) = world.grid_at(*p);
+                        let (feet_r, sea_r) = ((*p - b0.centre).length(), b0.sea.map_or(b0.radius, |s| b0.layer_r(s)));
+                        [(0.0, 0.0), (-reach, -reach), (reach, -reach), (-reach, reach), (reach, reach)].iter().any(|&(a, b)| {
+                            let d = b0.dir(f, g.x + a, g.y + b);
+                            w.lying(w.column(d)) > 0.0 || w.here(d, feet_r.max(b0.height(d)) - sea_r + 40.0).temp < 2.0
+                        })
                     })
-                })
-            });
-            lap.mark("s_snow_due");
-            let near = if snow_due { engine::snow::near(world, &feet) } else { Default::default() };
-            lap.mark("s_near");
-            let wet: std::collections::BTreeSet<Col> = near.iter().copied().filter(|&c| world.water.open_water(c)).collect();
-            // a layer's floor cell a block of snow may be set in: empty air no player stands in (a plant, a torch or a
-            // pair of feet keeps it at seven eighths)
-            let room: std::collections::BTreeMap<(Col, i32), bool> = near
-                .iter()
-                .filter_map(|&c| {
-                    let z = world.snow.cols.get(&c)?.floor;
-                    let b = Block { body: c.body(), face: c.face(), pos: glam::IVec3::new(c.i(), c.j(), z) };
-                    (z != engine::snow::NOWHERE && world.block(b) == AIR && !taken.contains_key(&b)).then_some(((c, z), world.edit(b).is_none()))
-                })
-                .collect();
-            let sea = b0.sea.map_or(b0.radius, |s| b0.layer_r(s));
-            let here = |c: Col, z: i32| {
-                let w = weather.as_ref().filter(|_| c.body() == 0 && !wet.contains(&c))?;
-                let d = b0.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5);
-                let cell = w.column(d);
-                // a forced weather (`/weather`, for filming) lays and melts the snow near the players too; the grid
-                // and the water's heat stay the air's own
-                let h = force.map_or(w.here(d, b0.layer_r(z as f64) - sea), |f| f.here(w.here(d, b0.layer_r(z as f64) - sea), w.view().theta[cell]));
-                let fall = if h.temp < 0.0 { h.rain.max(0.0) as f64 / 3600.0 * engine::snow::PER_MM } else { 0.0 };
-                Some(engine::snow::Here { cell: cell as u32, formula: w.lying(cell) as f64 * engine::snow::PER_MM, fall, has: w.has(cell), room: room.contains_key(&(c, z)), fresh: room.get(&(c, z)).copied().unwrap_or(false) })
-            };
-            let snow_air = |c: Col, z: f64| {
-                let t = live(c, z)?;
-                let (Some(ft), Some(w)) = (force.and_then(|f| f.temp), weather.as_ref()) else { return Some(t) };
-                let cell = w.column(b0.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5));
-                Some(t - w.view().theta[cell] as f64 + ft as f64)
-            };
-            lap.mark("s_room");
-            if !snow_due {
-                world.show_frozen();
-            }
-            for (b, was, m) in if snow_due { world.step_snow(self.warp as f64, &near, Some(&snow_air), &here) } else { Vec::new() } {
-                match m {
-                    Some(m) => {
-                        changed.push((b, m));
-                        self.events.push(Event::Edit { at: b, was, now: m, by: None });
-                    }
-                    None => unset.push(b),
-                }
-            }
-            lap.mark("s_snow");
-            // a column is sent when it passes an eighth: a snowfall sends a few a second, never the whole view
-            let layers = world.snow.changes();
-            if !layers.is_empty() {
-                for c in &self.clients {
-                    c.link.send(ToClient::Layers(layers.clone()));
-                }
-            }
-            lap.mark("s_layers");
-            // lava meeting water boiled it off there (liquids.md step 4): its steam, by the events' path to the clients
-            // and its steam into the near gas (ADR 0332), at its boil
-            for (at, kind, units) in self.world.take_boils() {
-                self.events.push(Event::Boil { at, kind });
-                let rows = engine::fluids::FLUIDS.now();
-                let f = rows.get(kind);
-                let t = f.boil.as_ref().map_or(100.0, |b| b.at as f64) + 273.15;
-                self.gas_due.push((at, engine::gas::H2O, units as f64 / engine::liquid::U as f64 * f.density as f64, t));
-            }
-            // the volcanoes' chambers fill and erupt by the same clock (draft eruptions): their lava is poured in
-            // the water's columns, which the step below runs and sends; the warning and the eruption are chat lines
-            // and each second a conduit is open its `Event::Erupt` at the crater's lake: the clients' ash, glow and rumble
-            for (k, stage) in self.world.erupt(self.warp as f64) {
-                let b = &self.world.bodies[0];
-                let c = &b.craters()[k];
-                let d = b.dir(c.face as usize, c.at.0, c.at.1);
-                let at = format!("the volcano at {:.3},{:.3},{:.3}", d.x, d.y, d.z);
-                self.say(match stage {
-                    engine::world::Stage::Stirs => format!("{at} stirs: its chamber is near bursting"),
-                    engine::world::Stage::Erupts => format!("{at} erupts"),
-                    engine::world::Stage::Ends => format!("{at} is quiet again"),
                 });
-            }
-            let b = &self.world.bodies[0];
-            for (k, c) in b.craters().iter().enumerate() {
-                if let (Some(l), Some((_, true))) = (c.lake, self.world.water.chambers.get(k)) {
-                    self.events.push(Event::Erupt { at: Block { body: 0, face: c.face, pos: glam::IVec3::new(c.at.0.floor() as i32, c.at.1.floor() as i32, l) } });
+                lap.mark("s_snow_due");
+                let near = if snow_due { engine::snow::near(world, &feet) } else { Default::default() };
+                lap.mark("s_near");
+                let wet: std::collections::BTreeSet<Col> = near.iter().copied().filter(|&c| world.water.open_water(c)).collect();
+                // a layer's floor cell a block of snow may be set in: empty air no player stands in (a plant, a torch or a
+                // pair of feet keeps it at seven eighths)
+                let room: std::collections::BTreeMap<(Col, i32), bool> = near
+                    .iter()
+                    .filter_map(|&c| {
+                        let z = world.snow.cols.get(&c)?.floor;
+                        let b = Block { body: c.body(), face: c.face(), pos: glam::IVec3::new(c.i(), c.j(), z) };
+                        (z != engine::snow::NOWHERE && world.block(b) == AIR && !taken.contains_key(&b)).then_some(((c, z), world.edit(b).is_none()))
+                    })
+                    .collect();
+                let sea = b0.sea.map_or(b0.radius, |s| b0.layer_r(s));
+                let here = |c: Col, z: i32| {
+                    let w = weather.as_ref().filter(|_| c.body() == 0 && !wet.contains(&c))?;
+                    let d = b0.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5);
+                    let cell = w.column(d);
+                    // a forced weather (`/weather`, for filming) lays and melts the snow near the players too; the grid
+                    // and the water's heat stay the air's own
+                    let h = force.map_or(w.here(d, b0.layer_r(z as f64) - sea), |f| f.here(w.here(d, b0.layer_r(z as f64) - sea), w.view().theta[cell]));
+                    let fall = if h.temp < 0.0 { h.rain.max(0.0) as f64 / 3600.0 * engine::snow::PER_MM } else { 0.0 };
+                    Some(engine::snow::Here { cell: cell as u32, formula: w.lying(cell) as f64 * engine::snow::PER_MM, fall, has: w.has(cell), room: room.contains_key(&(c, z)), fresh: room.get(&(c, z)).copied().unwrap_or(false) })
+                };
+                let snow_air = |c: Col, z: f64| {
+                    let t = live(c, z)?;
+                    let (Some(ft), Some(w)) = (force.and_then(|f| f.temp), weather.as_ref()) else { return Some(t) };
+                    let cell = w.column(b0.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5));
+                    Some(t - w.view().theta[cell] as f64 + ft as f64)
+                };
+                lap.mark("s_room");
+                if !snow_due {
+                    world.show_frozen();
                 }
-            }
-            // and throws its lava bombs (`World::bombs`), bodies that fly by the planet's gravity
-            // (only while the home is loaded, as its lava pours: a body falls through ground not there)
-            let open: Vec<usize> = self.world.water.chambers.iter().enumerate().filter(|(_, c)| c.1 && self.world.loaded(0)).map(|(k, _)| k).collect();
-            for k in open {
-                // (the world's clock, the same after a save: the session's tick starts at 0 again)
-                let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ self.tick0.wrapping_add(self.tick);
-                for t in self.world.bombs(k, seed).into_iter().take(crate::commands::MAX_BOMBS.saturating_sub(self.bombs)) {
-                    self.throw_body(&t);
-                    self.bombs += 1;
+                for (b, was, m) in if snow_due { world.step_snow(self.warp as f64, &near, Some(&snow_air), &here) } else { Vec::new() } {
+                    match m {
+                        Some(m) => {
+                            changed.push((b, m));
+                            self.events.push(Event::Edit { at: b, was, now: m, by: None });
+                        }
+                        None => unset.push(b),
+                    }
+                }
+                lap.mark("s_snow");
+                // a column is sent when it passes an eighth: a snowfall sends a few a second, never the whole view
+                let layers = world.snow.changes();
+                if !layers.is_empty() {
+                    for c in &self.clients {
+                        c.link.send(ToClient::Layers(layers.clone()));
+                    }
+                }
+                lap.mark("s_layers");
+                // lava meeting water boiled it off there (liquids.md step 4): its steam, by the events' path to the clients
+                // and its steam into the near gas (ADR 0332), at its boil
+                for (at, kind, units) in self.world.take_boils() {
+                    self.events.push(Event::Boil { at, kind });
+                    let rows = engine::fluids::FLUIDS.now();
+                    let f = rows.get(kind);
+                    let t = f.boil.as_ref().map_or(100.0, |b| b.at as f64) + 273.15;
+                    self.gas_due.push((at, engine::gas::H2O, units as f64 / engine::liquid::U as f64 * f.density as f64, t));
+                }
+                // the volcanoes' chambers fill and erupt by the same clock (draft eruptions): their lava is poured in
+                // the water's columns, which the step below runs and sends; the warning and the eruption are chat lines
+                // and each second a conduit is open its `Event::Erupt` at the crater's lake: the clients' ash, glow and rumble
+                for (k, stage) in self.world.erupt(self.warp as f64) {
+                    let b = &self.world.bodies[0];
+                    let c = &b.craters()[k];
+                    let d = b.dir(c.face as usize, c.at.0, c.at.1);
+                    let at = format!("the volcano at {:.3},{:.3},{:.3}", d.x, d.y, d.z);
+                    self.say(match stage {
+                        engine::world::Stage::Stirs => format!("{at} stirs: its chamber is near bursting"),
+                        engine::world::Stage::Erupts => format!("{at} erupts"),
+                        engine::world::Stage::Ends => format!("{at} is quiet again"),
+                    });
+                }
+                let b = &self.world.bodies[0];
+                for (k, c) in b.craters().iter().enumerate() {
+                    if let (Some(l), Some((_, true))) = (c.lake, self.world.water.chambers.get(k)) {
+                        self.events.push(Event::Erupt { at: Block { body: 0, face: c.face, pos: glam::IVec3::new(c.at.0.floor() as i32, c.at.1.floor() as i32, l) } });
+                    }
+                }
+                // and throws its lava bombs (`World::bombs`), bodies that fly by the planet's gravity
+                // (only while the home is loaded, as its lava pours: a body falls through ground not there)
+                let open: Vec<usize> = self.world.water.chambers.iter().enumerate().filter(|(_, c)| c.1 && self.world.loaded(0)).map(|(k, _)| k).collect();
+                for k in open {
+                    // (the world's clock, the same after a save: the session's tick starts at 0 again)
+                    let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ self.tick0.wrapping_add(self.tick);
+                    for t in self.world.bombs(k, seed).into_iter().take(crate::commands::MAX_BOMBS.saturating_sub(self.bombs)) {
+                        self.throw_body(&t);
+                        self.bombs += 1;
+                    }
                 }
             }
         }
