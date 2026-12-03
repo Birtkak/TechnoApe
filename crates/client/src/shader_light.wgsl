@@ -578,7 +578,9 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
     o.l = vec3f(0.0);
     let ndl = shade_dot(n, sd);
     // (the sun's light fades as it nears the horizon on a body with air, ADR 0038 C)
-    let occ = left_by(body, p, g.sun_pos.xyz, g.sun_pos.w) * sunset(up, sd, body);
+    // (the sunset's fade is the air's near the ground: a point past ECL_REACH over it, a player in orbit, sees the sun
+    // round the limb, and its own sphere's cover alone says how much)
+    let occ = left_by(body, p, g.sun_pos.xyz, g.sun_pos.w) * select(sunset(up, sd, body), 1.0, far_off);
     if (ndl > 0.0 && occ > 0.0 && max(ecl, copper) > 0.0) {
         var seen = occ * sun_seen(p, n, sd, g.sun_pos.w / length(g.sun_pos.xyz - p), body);
         // the planet's clouds (ADR 0076), where the sun is not already hidden
