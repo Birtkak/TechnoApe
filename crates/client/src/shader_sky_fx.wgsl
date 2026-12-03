@@ -33,13 +33,10 @@ fn fs_sky(i: SkyOut) -> GOut {
     let in_sun = dot(d, g.sun_pos.xyz / sd) > cos(g.sun_pos.w / sd);
     if (in_sun && gi_dist(d) > sd) { gi.a = 0.0; }
     var c = sky_colour(d) + st;
-    // (to the world's body count, gas2.y: not MAX_BODIES's empty slots)
-    for (var i = 0u; i < u32(g.gas2.y); i++) {
-        c += far_point(g.far[i].rgb, g.bodies[i].ctr.xyz, d, px, in_sun, sd, select(0.0, gi.a, i32(i) != i32(g.gas.x)));
-    }
-    // the bodies past the slots, points only (ADR 0359; never the giant, whose disc has a slot)
+    // every lit point in the view, slotted or past the slots (frame.rs `far_lights`; ADR 0359): a giant's own (w 1)
+    // never hidden by its disc
     for (var i = 0u; i < g.n_lamps.z; i++) {
-        c += far_point(farp[i].col.rgb, farp[i].pos.xyz, d, px, in_sun, sd, gi.a);
+        c += far_point(farp[i].col.rgb, farp[i].pos.xyz, d, px, in_sun, sd, select(gi.a, 0.0, farp[i].col.w > 0.5));
     }
     c += moon_aureole(d);
     // the air in front of it lightens it as it does the sky; in space it hides the sun and the stars behind it

@@ -2411,22 +2411,29 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: 
         }
         let col = world.rows[i].colour;
         let lit = [col[0] * b as f32, col[1] * b as f32, col[2] * b as f32, 0.0];
+        // every lit point the sky draws, slotted or not, in one list (fs_sky loops it alone): only those whose glow
+        // reaches the view (the shader's pixel up to twice `px`, its glow out to 3 of its widths: 10 `px` a sqrt of
+        // its brightness over the cap is past it), w 1 for the giant drawn (its own disc never hides it)
+        let ctr = Vec3::new(ctrs[i][0], ctrs[i][1], ctrs[i][2]);
+        let reach = (10.0 * px * (b * col.iter().fold(0.0f32, |m, &c| m.max(c)) as f64).max(1.0).sqrt()).min(1.0) as f32 * ctr.length();
+        if b > 0.0 && points.len() < crate::gpu::MAX_FAR && planes.iter().all(|p| p.truncate().dot(ctr) + p.w >= -reach) {
+            points.push(crate::gpu::FarGpu { pos: ctrs[i], col: lit });
+        }
         let Some(s) = slot else {
-            if b > 0.0 && points.len() < crate::gpu::MAX_FAR {
-                points.push(crate::gpu::FarGpu { pos: ctrs[i], col: lit });
-            }
             continue;
         };
         far[s] = lit;
         if world.bodies[i].gas {
             let share = engine::sky::disc_share(r, dist, px);
-            let ctr = Vec3::new(ctrs[i][0], ctrs[i][1], ctrs[i][2]);
             let seen = planes.iter().all(|p| p.truncate().dot(ctr) + p.w >= -(r as f32));
             if share > 0.0 && seen {
                 let day = world.rows[i].day.map_or(f64::INFINITY, |d| d * engine::sky::DAY);
                 let a = engine::sky::aurora(world.field(i) * field);
                 gas = [s as f32, (std::f64::consts::TAU * t.rem_euclid(world.sky.repeat) / day).rem_euclid(std::f64::consts::TAU) as f32, share as f32, a.colat as f32];
                 gas2[0] = a.bright as f32;
+                if let Some(p) = points.last_mut().filter(|p| p.pos == ctrs[i]) {
+                    p.col[3] = 1.0;
+                }
             }
         }
     }
@@ -2620,7 +2627,7 @@ mod tests {
 
     /// ADR 0359: a body past the 256 nearest is still a point of light. A world of 400 bodies: the 144 without a GPU
     /// slot each have a point in the far list (its centre from the camera, finite, and its colour lit), and the
-    /// slotted ones keep theirs in `Globals::far`.
+    /// slotted ones keep theirs in `Globals::far` and in the same list.
     #[test]
     fn the_bodies_without_a_slot_are_far_points() {
         let mut w = World::new(1536, 64, 1337);
@@ -2641,11 +2648,17 @@ mod tests {
         let ctrs: Vec<[f32; 4]> = (0..w.bodies.len()).map(|b| { let c = (w.pose(b, w.time).centre - eye).as_vec3(); [c.x, c.y, c.z, w.bodies[b].radius as f32] }).collect();
         let planes = [Vec4::new(0.0, 0.0, 0.0, 1.0); 6];
         let (far, _, _, points) = far_lights(&w, eye, Vec3::ZERO, 1e-3, &ctrs, &planes, 1.0, &[]);
-        assert_eq!(points.len(), 144, "every body without a slot");
+        assert_eq!(points.iter().filter(|p| ctrs[256..].iter().any(|c| c[..3] == p.pos[..3])).count(), 144, "every body without a slot");
         for p in &points {
             assert!(p.pos.iter().all(|v| v.is_finite()) && p.col[..3].iter().all(|v| v.is_finite()) && p.col[..3].iter().sum::<f32>() > 0.0, "{p:?}");
-            assert!(ctrs[256..].iter().any(|c| c[..3] == p.pos[..3]), "{p:?} at a far body's centre");
         }
+        assert!(points.iter().any(|p| p.pos == ctrs[255]), "slot 255's point in the list the sky loops");
+        // a view of half the sky (x >= 0) keeps only the points whose glow reaches it
+        let half = [Vec4::new(1.0, 0.0, 0.0, 0.0), planes[1], planes[2], planes[3], planes[4], planes[5]];
+        let kept = far_lights(&w, eye, Vec3::ZERO, 1e-3, &ctrs, &half, 1.0, &[]).3;
+        let reach = |p: &crate::gpu::FarGpu| Vec3::from_slice(&p.pos[..3]).length() * 0.05;
+        assert!(kept.iter().all(|p| p.pos[0] >= -reach(p)), "none far behind the view");
+        assert!(kept.len() >= points.iter().filter(|p| p.pos[0] >= 0.0).count() && kept.len() < points.len(), "{} of {}", kept.len(), points.len());
         assert!(far[255][..3].iter().sum::<f32>() > 0.0, "slot 255's point as before");
     }
 

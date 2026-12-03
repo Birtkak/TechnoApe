@@ -1005,8 +1005,8 @@ pub(crate) struct FarGpu {
     pub(crate) pos: [f32; 4],
     pub(crate) col: [f32; 4],
 }
-/// The far points the GPU holds: every body a world can have past the slots.
-pub(crate) const MAX_FAR: usize = engine::bodies::MAX - MAX_BODIES;
+/// The far points the GPU holds: every body a world can have (the slotted ones' points are in the list too).
+pub(crate) const MAX_FAR: usize = engine::bodies::MAX;
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct ChunkGpu {
