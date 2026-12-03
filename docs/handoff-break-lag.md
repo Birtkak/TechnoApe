@@ -1,0 +1,69 @@
+# Handoff: lag after a planet break (bugs/2026-12-03_17-28-50, 17-31-46)
+
+You are continuing work in the TechnoApe repo (Rust + wgpu voxel planet game). Read `CLAUDE.md` first.
+Work in the git worktree `.claude/worktrees/break-lag` on branch `break-lag`. Do not touch the main checkout:
+another session is working there.
+
+## What is reproduced and how
+
+The developer broke Terra with `/meteor ahead destroyer` (164 pieces) and reported it "still way too laggy"
+(5 fps, 5 s hitches, standing on Terra fragment 141). The save is replayed off-screen like this, from the
+repository root (the bakes in `saves/bakes/` are found there):
+
+```
+W=.claude/worktrees/break-lag
+cp bugs/2026-12-03_17-28-50/world.sav $W/out/broken.sav
+timeout 300 $W/target/play/technoape.exe run=play save=$W/out/broken.sav seconds=40 mode=creative moon=3328 planet=12288 seed=700714300 out=$W/out/x.jsonl 2>$W/out/x.err >/dev/null
+```
+
+Read `frame_p50_ms`, `frame_p99_ms`, `cpu_p50`, `cpu_p99` (per frame stage) and `spikes` from the last JSON line of
+`x.jsonl`. Server tick costs are the `slow tick N: ms (part ms, ...)` lines in `x.err`. Build with
+`cargo build --profile play --bin technoape` (about 1 min). `cargo build --release` takes about 6 min; use it only for final numbers.
+
+## Done on the branch (engine, `crates/engine/src/stream.rs`)
+
+1. The partial walk now works per body: a frame walks only the bodies that moved, had a mesh land, or whose cover
+   depended on the look (plus the camera's own body if the look turned). Every other body's chunks are kept from the
+   last walk and its pending asks are carried over (`Walk::reqs`, `Walk::by_view`). Before this, riding a fragment
+   forced a full walk of all 169 bodies every frame (15 ms).
+2. A mesh landing on any body marks only that body (`dirty_on`). `partial_ok` is removed.
+3. The look-ahead walk (`draw == false`) skips bodies too far for its camera to split a root. Riding a moving
+   fragment gives the camera a large world velocity, so this walk used to cover all bodies every 4th frame (22 ms spikes).
+4. Tests: `riding_a_piece_walks_it_alone_while_the_others_still_ask` and `the_look_ahead_passes_over_far_pieces`.
+
+Measured on the save (play build): frame p50 went from 26.6 ms to 13.2 ms with items 1-2; `select` p50 went from 16.2 to 4.9 ms.
+With the look-ahead off, p50 was 8.8 ms. Item 3 should land close to that, **but it is not measured yet**.
+
+## Still to do, in order
+
+1. **Finish item 3.** `the_look_ahead_passes_over_far_pieces` passes its asks checks but fails its last assert
+   (`the look-ahead walked 8677 chunks against 8689`). The 768-column test world puts the camera near Terra and most of its 24
+   pieces, so little is skipped. Put the camera where pieces are far (for example `World::new(1536, ...)`, 256 pieces as in
+   `a_walk_over_a_breaks_pieces_cost`, the camera on the home's far side) so the assert tests the real case. If the
+   skip still saves little, check the `reach` bound in `select` (`layer_r(layers)` and `2 * root.edge()`). Then run `cargo test --release -p engine --lib stream::` until it is green. The test
+   `a_coarse_chunk_does_not_cover_once_its_visible_children_are_in` once failed with "never settled" under
+   load from the parallel tests. Its last 1000 frames were all full walks, so it looks like a timing flake: confirm by running it alone.
+   Then re-measure the save as above and record before and after.
+2. **The look-ahead's velocity** (`crates/client/src/frame.rs` ~line 366: `vel = (eye.pos - self.last_pos)/dt`) is
+   world-space. Riding a piece, it should be relative to the camera's body (`world.frame_at`). Otherwise prefetch aims
+   along the piece's orbit. Consider measuring it in the body's frame.
+3. **Load of the broken save takes 60 s.** The server's tick 0 takes 50 s in `messages` (47.7 s) and `s_cool`
+   (2.8 s), and tick 20 has `weather` at 4.4 s. Find what scales with 169 bodies at join or load (likely per-body
+   work done for every body when a client joins: sends of bodies, maps, coolers). Add a test or bench first.
+4. **The first frames after load** have one `msgs` stage of 1.9 s (the client applying a huge message, probably all
+   bodies' state). Split it over frames or move it to a worker. Rule: never stall the frame thread.
+5. **Server steady cost after a break**, ms per tick at 50 ms budget: `build_far` ~17 every tick, `s_cool` ~22 avg,
+   `water` ~53 avg on 1/3 of ticks, `weather` occasional. Find what `build_far` does per body (grep in
+   `crates/server/src`) and skip unchanged far bodies, the same idea as the walk.
+6. **`acquire` p99 ~23 ms and `pose` ~2.5-6 ms** a frame on the client. `pose` likely loops all bodies; check.
+7. **Visual glitches** (bugs/2026-12-03_17-31-46, Terra seen from 7 km after the break): the full atmosphere ring and
+   aurora are still drawn around the broken Terra, a straight dark edge cuts across the land (the break's hole?), and
+   the pieces look dark. Ask the developer which one they mean before changing shaders. The stand line is in that report.
+
+## Rules that matter here
+
+- Red, then green: write the test first and see it fail for the right reason.
+- Engine, server, client or shader changes need a review by a fresh reader of the diff before merge (CLAUDE.md principle 12).
+  Then merge `break-lag` into main and run `bash tools/playtest.sh build`.
+- Record costs in `docs/perf-debt.md`. Commit bodies explain why. Stage files explicitly.
+- No gates, soaks or full benches: per the developer, tests plus a build plus the save replay are enough.
