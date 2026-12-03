@@ -656,6 +656,9 @@ pub struct Liquids {
     /// The walks of the water by a map of the nodes seen, `forget_matching_ref` in its place (tests: the reference).
     #[cfg(test)]
     pub(crate) slow_walks: bool,
+    /// The heat riding the flow by `mix_heat_ref` (tests: the reference).
+    #[cfg(test)]
+    pub(crate) slow_heat: bool,
     /// Columns the clients must hear about.
     dirty: FxMap<Col, ()>,
     /// What generation put into each stored column, and its sum.
@@ -1917,7 +1920,61 @@ impl Liquids {
     }
     /// Node heats mixed by what flows this step (`step`, before the units move): a node's new heat is its own
     /// that stays and what flows in, by units. Nodes at rest that send are given their rest's heat to carry.
+    /// (One pass, a look-up a link: `mix_heat_ref`'s numbers, its pass over the senders at rest first was a third of
+    /// the cost on a scar's lava pool, docs/perf-debt.md "A scar's strike and its heat".)
     fn mix_heat(&mut self, g: &impl Ground, touched: &[u32]) {
+        #[cfg(test)]
+        if self.slow_heat {
+            return self.mix_heat_ref(g, touched);
+        }
+        let rows = crate::fluids::FLUIDS.now();
+        let hot = |n: &Node| n.kind != crate::fluids::WATER && rows.get(n.kind).heat.is_some();
+        // (a sender at rest carries its rest's heat, which it is given after; a node given it that mixes takes it as its own)
+        let (mut rest, mut mixed) = (Vec::new(), Vec::new());
+        for &a in touched {
+            let n = &self.nodes[a as usize];
+            if !hot(n) {
+                continue;
+            }
+            let (mut inn, mut sum, mut gone) = (0i64, 0.0, 0i64);
+            // (only its own fluid mixes in: another's goes to its own layer, `layers_after`)
+            for l in &n.links {
+                gone += l.out as i64;
+                let b = &self.nodes[l.to as usize];
+                let m = b.links[l.back as usize];
+                if m.out > 0 && b.kind == n.kind {
+                    inn += m.out as i64;
+                    let t = match self.heat.get(&l.to) {
+                        Some(h) => h.t,
+                        None => {
+                            let t = self.rest_of(g, l.to);
+                            rest.push((l.to, t));
+                            t
+                        }
+                    };
+                    sum += m.out as f64 * t;
+                }
+            }
+            if inn == 0 {
+                continue;
+            }
+            let own = (n.water - gone).max(0);
+            let h = self.heat.get(&a).copied();
+            let had = h.filter(|_| own > 0);
+            let t0 = if own > 0 { h.map_or_else(|| self.rest_of(g, a), |h| h.t) } else { 0.0 };
+            let t = (t0 * own as f64 + sum) / (own + inn) as f64;
+            mixed.push((a, Therm { t, ..had.unwrap_or(Therm { t, age: 0.0, frac: 0.0, solid: 0 }) }));
+        }
+        for (a, t) in rest {
+            self.heat.insert(a, Therm { t, age: 0.0, frac: 0.0, solid: 0 });
+        }
+        for (a, h) in mixed {
+            self.heat.insert(a, h);
+        }
+    }
+    /// The heat riding the flow as first written (tests: `mix_heat`'s reference).
+    #[cfg(test)]
+    fn mix_heat_ref(&mut self, g: &impl Ground, touched: &[u32]) {
         let rows = crate::fluids::FLUIDS.now();
         let hot = |n: &Node| n.kind != crate::fluids::WATER && rows.get(n.kind).heat.is_some();
         let mut rest = Vec::new();
@@ -4616,6 +4673,48 @@ mod tests {
         };
         let (by_water, by_lava) = (loss(WATER), loss(LAVA));
         assert!((by_water / by_lava - 1.0).abs() < 1e-9, "beside water {by_water} W, beside lava {by_lava} W");
+    }
+
+    /// The heat riding the flow (`mix_heat`: one pass, one look-up a link) is the reference's (`mix_heat_ref`: the
+    /// senders at rest given their heat in a pass of their own) to the bit: lava run over a floor and into water, a third
+    /// of the heats dropped now and then so that nodes at rest send, a heat step each second, stepped both ways.
+    #[test]
+    fn the_heat_riding_the_flow_is_the_references_to_the_bit() {
+        let run = |slow: bool| {
+            let mut g = Box3::new(10, 10, 8);
+            g.fill(0..10, 0..10, 0..1, true);
+            let mut w = stored(&g);
+            w.slow_heat = slow;
+            for (x, y) in (6..10).flat_map(|x| (0..10).map(move |y| (x, y))) {
+                assert!(w.pour_kind(&g, col(x, y), 1, 2 * U, WATER));
+            }
+            for (x, y) in [(0, 0), (1, 3), (2, 7), (0, 9)] {
+                assert!(w.pour_kind(&g, col(x, y), 1, 5 * U, LAVA));
+            }
+            let mut seen = Vec::new();
+            for s in 0..600 {
+                if s % 50 == 25 {
+                    let mut ids: Vec<u32> = w.heat.keys().copied().collect();
+                    ids.sort_unstable();
+                    for a in ids.into_iter().step_by(3) {
+                        w.heat.remove(&a);
+                    }
+                }
+                w.step(&g);
+                if s % 60 == 59 {
+                    w.cool(&g, 1.0);
+                }
+                let mut h: Vec<(u32, [u64; 3], i64)> = w.heat.iter().map(|(&a, t)| (a, [t.t.to_bits(), t.age.to_bits(), t.frac.to_bits()], t.solid)).collect();
+                h.sort_unstable();
+                seen.push((h, w.nodes.iter().map(|n| (n.water, n.kind)).collect::<Vec<_>>()));
+            }
+            seen
+        };
+        let (a, b) = (run(true), run(false));
+        assert!(a.iter().any(|s| s.0.len() > 20), "a flow of hot lava");
+        for (s, (x, y)) in a.iter().zip(&b).enumerate() {
+            assert!(x == y, "step {s}: the heats or the nodes differ");
+        }
     }
 
     /// One flow at a face of lava on ice (the review): what lava gives an ice block through their face is what the block
