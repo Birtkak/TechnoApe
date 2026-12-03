@@ -381,6 +381,12 @@ fn vs_piece(v: PieceIn, @builtin(instance_index) slot: u32) -> FxOut {
     o.k = 2.0 + 0.04 * b.ctr.w;
     return o;
 }
+// the pieces' depth first (frame.rs), so their light runs once a pixel and not on the land behind them: the targets
+// are masked off, nothing but the depth written
+@fragment
+fn fs_piece_depth(i: FxOut) -> GOut {
+    return GOut(vec4f(0.0), vec4f(0.0), vec2u(0u));
+}
 @fragment
 fn fs_piece(i: FxOut) -> GOut {
     let n = normalize(i.normal);

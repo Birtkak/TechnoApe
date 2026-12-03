@@ -624,7 +624,48 @@ mod eclipse_tests {
         let night = DVec3::new(-23_600.0, 0.0, 0.0);
         assert_eq!(left_by(DVec3::ZERO, 3600.0, night, DVec3::new(1.0e8, 0.0, 0.0), 7.0e5), 0.0, "Terra eclipses the sun there");
         assert_eq!(left_by(DVec3::ZERO, 3600.0, DVec3::new(0.0, 23_600.0, 0.0), DVec3::new(1.0e8, 0.0, 0.0), 7.0e5), 1.0, "and not off its limb");
-        assert!(s.contains("let occ = left_by(body, p, g.sun_pos.xyz, g.sun_pos.w) * sunset(up, sd, body);"), "the own body's shadow for any point");
+        assert!(s.contains("let occ = left_by(body, p, g.sun_pos.xyz, g.sun_pos.w) * sunset_at(up, sd, body, dip);"), "the own body's shadow for any point");
+    }
+
+    /// A point 20 km over Terra just past the terminator still sees the whole sun round the limb, where the sunset's
+    /// near-ground fade (shader_light.wgsl `sunset`, on a body with a sea) would leave none: past `ECL_REACH` the own
+    /// sphere's cover alone; under it, the fade as before.
+    #[test]
+    fn a_point_high_past_the_terminator_keeps_the_sun() {
+        let sun = DVec3::new(1.0e8, 0.0, 0.0);
+        let smooth = |a: f64, b: f64, x: f64| {
+            let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+        // the shader's: the fade's band lowered by the geometric horizon's dip at radius r, counted from the terrain's
+        // reach over the body's radius R (so all ground, mountains too, keeps the old fade)
+        let dip = |r: f64| (1.0 - ((3600.0 + ECL_REACH) / r).powi(2)).max(0.0).sqrt();
+        let fade = |up: DVec3, sd: DVec3, r: f64| smooth(-0.03 - dip(r), 0.12 - dip(r), up.dot(sd));
+        let day = |up: DVec3, sd: DVec3, r: f64| smooth(-0.2 - dip(r), 0.15 - dip(r), up.dot(sd));
+        let up = DVec3::new(-0.1, 0.0, 1.0).normalize();
+        let high = up * (3600.0 + 20_000.0);
+        let sd = (sun - high).normalize();
+        assert_eq!(left_by(DVec3::ZERO, 3600.0, high, sun, 7.0e5), 1.0, "the sun clear of Terra's limb");
+        assert!(smooth(-0.03, 0.12, up.dot(sd)) == 0.0 && fade(up, sd, high.length()) == 1.0, "the old fade left none, the dip all of it");
+        // on the ground (r = R, and under it) the fade and the day are the old ones, for every sun height
+        for k in -20..=20 {
+            let x: f64 = k as f64 * 0.025;
+            let s2 = DVec3::new((1.0 - x * x).sqrt(), 0.0, x);
+            for r in [3600.0, 3590.0, 4000.0, 3600.0 + ECL_REACH] {
+                assert_eq!(fade(DVec3::Z, s2, r), smooth(-0.03, 0.12, x), "fade at sun height {x}, r {r}");
+                assert_eq!(day(DVec3::Z, s2, r), smooth(-0.2, 0.15, x), "day at sun height {x}, r {r}");
+            }
+        }
+        // continuous across ECL_REACH (no jump at 500 m) in the twilight band
+        for x in [-0.4f64, -0.3, -0.1, -0.05] {
+            let s2 = DVec3::new((1.0 - x * x).sqrt(), 0.0, x);
+            let (a, b) = (fade(DVec3::Z, s2, 3600.0 + ECL_REACH - 0.1), fade(DVec3::Z, s2, 3600.0 + ECL_REACH + 0.1));
+            assert!((a - b).abs() < 1e-3, "sun height {x}: {a} under the reach, {b} over");
+        }
+        let s = include_str!("shader_light.wgsl").replace("\r\n", "\n");
+        assert!(s.contains("let dip = sqrt(max(0.0, 1.0 - pow((g.bodies[body].ctr.w + ECL_REACH) / length(p - g.bodies[body].ctr.xyz), 2.0)));"), "the dip");
+        assert!(s.contains("return select(1.0, smoothstep(-0.03 - dip, 0.12 - dip, dot(up, sd)), g.bodies[body].sea >= 0.0);"), "the fade by the dip");
+        assert!(s.contains("let occ = left_by(body, p, g.sun_pos.xyz, g.sun_pos.w) * sunset_at(up, sd, body, dip);") && s.contains("o.day = smoothstep(-0.2 - dip, 0.15 - dip, dot(up, sd)) * ecl;"), "the sun and the day by the same dip");
     }
 
     /// A broken body: 150 pieces round Terra on rings and shells, the same light from every receiver's row as from
@@ -1237,6 +1278,9 @@ pub(crate) struct Gpu {
     pub(crate) model_pipeline: wgpu::RenderPipeline,
     /// A broken body's pieces small on screen (far_piece.rs): the pipeline, the vertices by body, the indices.
     pub(crate) piece_pipeline: wgpu::RenderPipeline,
+    /// The pieces' depth pass and their light where it left its depth (`Equal`), as the land's (frame.rs).
+    pub(crate) piece_depth_pipeline: wgpu::RenderPipeline,
+    pub(crate) piece_lit_pipeline: wgpu::RenderPipeline,
     pub(crate) piece_vb: std::sync::OnceLock<wgpu::Buffer>,
     pub(crate) piece_ib: wgpu::Buffer,
     pub(crate) bind: wgpu::BindGroup,
@@ -2001,8 +2045,8 @@ impl Gpu {
         // a broken body's pieces small on screen (far_piece.rs): one mesh each from a vertex buffer, a body's room at
         // its index, and one index list for all
         let piece_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Snorm8x4, 2 => Uint32];
-        let piece_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("fs_piece"),
+        let piece_pass = |fs: &'static str, colour: bool, compare| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(fs),
             layout: Some(&layout),
             vertex: wgpu::VertexState {
                 module: &shader,
@@ -2012,15 +2056,15 @@ impl Gpu {
             },
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
-                entry_point: Some("fs_piece"),
-                targets: &gi::TARGETS.map(|f| Some(wgpu::ColorTargetState { format: f, blend: None, write_mask: wgpu::ColorWrites::ALL })),
+                entry_point: Some(fs),
+                targets: &gi::TARGETS.map(|f| Some(wgpu::ColorTargetState { format: f, blend: None, write_mask: if colour { wgpu::ColorWrites::ALL } else { wgpu::ColorWrites::empty() } })),
                 compilation_options: Default::default(),
             }),
             primitive: wgpu::PrimitiveState { cull_mode: Some(wgpu::Face::Back), ..Default::default() },
             depth_stencil: Some(wgpu::DepthStencilState {
                 format: wgpu::TextureFormat::Depth32Float,
-                depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::Greater),
+                depth_write_enabled: Some(compare == wgpu::CompareFunction::Greater),
+                depth_compare: Some(compare),
                 stencil: Default::default(),
                 bias: Default::default(),
             }),
@@ -2028,6 +2072,10 @@ impl Gpu {
             multiview_mask: None,
             cache: pc,
         });
+        // depth first, then the light where it was left (`prepass=0`: lit in one pass, as the land)
+        let piece_depth_pipeline = piece_pass("fs_piece_depth", false, wgpu::CompareFunction::Greater);
+        let piece_lit_pipeline = piece_pass("fs_piece", true, wgpu::CompareFunction::Equal);
+        let piece_pipeline = piece_pass("fs_piece", true, wgpu::CompareFunction::Greater);
         // (its 35 MB made at the first piece's mesh, `piece_verts`: none in a world that never breaks)
         let piece_vb = std::sync::OnceLock::new();
         let piece_ib = device.create_buffer(&wgpu::BufferDescriptor {
@@ -2227,6 +2275,8 @@ impl Gpu {
             still_pipeline,
             model_pipeline,
             piece_pipeline,
+            piece_depth_pipeline,
+            piece_lit_pipeline,
             piece_vb,
             piece_ib,
             ghost_pipeline,

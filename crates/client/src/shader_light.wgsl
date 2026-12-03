@@ -388,7 +388,12 @@ fn sky_light(p: vec3f, body: u32) -> vec3f {
 // it fades over the last few degrees, so the line where the sun sets behind the body's sphere is a gradient
 // seen from far away, not a hard edge (ADR 0038 C); 1 on a body without air
 fn sunset(up: vec3f, sd: vec3f, body: u32) -> f32 {
-    return select(1.0, smoothstep(-0.03, 0.12, dot(up, sd)), g.bodies[body].sea >= 0.0);
+    return sunset_at(up, sd, body, 0.0);
+}
+// the same with the band lowered by `dip`, the sine of the angle the horizon lies under the level (light()): a point
+// high in the air or in orbit keeps the sun round the limb, smoothly with height; 0 on the ground, the fade as it was
+fn sunset_at(up: vec3f, sd: vec3f, body: u32, dip: f32) -> f32 {
+    return select(1.0, smoothstep(-0.03 - dip, 0.12 - dip, dot(up, sd)), g.bodies[body].sea >= 0.0);
 }
 
 // a flat stand-in for the light from around, where no bounce ray is traced: water, and what rays hit
@@ -572,13 +577,17 @@ fn light(p: vec3f, n: vec3f, body: u32) -> Light {
         }
     }
     var o: Light;
-    o.day = smoothstep(-0.2, 0.15, dot(up, sd)) * ecl;
+    // (the horizon's dip over the terrain's reach, ECL_REACH: 0 for all ground, mountains too, so its look is as it
+    // was; rising smoothly from 500 m up, to a player in orbit; the day's light and the sun's fade by it)
+    let dip = sqrt(max(0.0, 1.0 - pow((g.bodies[body].ctr.w + ECL_REACH) / length(p - g.bodies[body].ctr.xyz), 2.0)));
+    o.day = smoothstep(-0.2 - dip, 0.15 - dip, dot(up, sd)) * ecl;
     let mi = u32(g.moon_col.w);
     let moon = g.moon_col.rgb * select(1.0, 0.0, body == mi);
     o.l = vec3f(0.0);
     let ndl = shade_dot(n, sd);
     // (the sun's light fades as it nears the horizon on a body with air, ADR 0038 C)
-    let occ = left_by(body, p, g.sun_pos.xyz, g.sun_pos.w) * sunset(up, sd, body);
+    // (the sunset's fade lowered by the horizon's dip at this height; the own sphere's cover takes the rest)
+    let occ = left_by(body, p, g.sun_pos.xyz, g.sun_pos.w) * sunset_at(up, sd, body, dip);
     if (ndl > 0.0 && occ > 0.0 && max(ecl, copper) > 0.0) {
         var seen = occ * sun_seen(p, n, sd, g.sun_pos.w / length(g.sun_pos.xyz - p), body);
         // the planet's clouds (ADR 0076), where the sun is not already hidden
