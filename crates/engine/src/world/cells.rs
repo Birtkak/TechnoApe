@@ -230,6 +230,20 @@ impl Body {
     pub(super) fn removed_near(&self, q: DVec3, rad: f64) -> bool {
         self.has_removed() && self.removed.read().unwrap_or_else(|e| e.into_inner()).iter().any(|c| c.margin(q) <= rad + c.reach())
     }
+    /// Whether a removed cell's face may cross the ball of radius `rad` round q: a ball wholly in a cell or wholly out
+    /// of every one has no face of a hole in it (`Streamer` walks the core only where one does).
+    pub fn cut_face_near(&self, q: DVec3, rad: f64) -> bool {
+        self.has_removed() && self.removed.read().unwrap_or_else(|e| e.into_inner()).iter().any(|c| c.margin(q).abs() <= rad + c.reach())
+    }
+    /// The radius of the ball round its centre that no removed cell reaches (infinite when none was taken): what
+    /// still hides what lies behind it. A cell of one plane keeps the ball under its plane's distance; any other none.
+    pub fn intact_r(&self) -> f64 {
+        if !self.has_removed() {
+            return f64::INFINITY;
+        }
+        let cells = self.removed.read().unwrap_or_else(|e| e.into_inner());
+        cells.iter().map(|c| if c.planes.len() == 1 && -c.planes[0].d > 0.0 { (-c.planes[0].d - c.reach()).max(0.0) } else { 0.0 }).fold(f64::INFINITY, f64::min)
+    }
     /// Surface radius `h` along unit direction d with the removed cells out of it: a column whose top lies in one
     /// ends at its face.
     // shortcut: a warped face is found by halving between the cell's planes and the old top, so a column the warp

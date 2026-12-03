@@ -459,13 +459,15 @@ impl View {
         let hz = world.bodies.iter().enumerate().filter_map(|(i, b)| {
             let cv = at[i].1 * (b.centre - at[i].0);
             let dc = cv.length();
+            // the core hides what is behind it, less what a break's hole took of it (its floor is drawn in there)
+            let occ = b.r0.min(b.intact_r());
             // (a fragment's core under 3 degrees across hides next to nothing: 170 pieces' cones were most of a
-            // frame's cull, ADR 0362)
-            if dc <= b.r0 || (world.is_fragment(i) && b.r0 < 0.025 * dc) {
+            // frame's cull, ADR 0362; so does a core a hole left a small ball of)
+            if dc <= occ || (world.is_fragment(i) && occ < 0.025 * dc) || occ < 0.1 * b.r0 {
                 return None;
             }
-            let t2 = dc * dc - b.r0 * b.r0;
-            Some(Horizon { u: cv / dc, plane: t2 / dc, sin: b.r0 / dc, cos: t2.sqrt() / dc })
+            let t2 = dc * dc - occ * occ;
+            Some(Horizon { u: cv / dc, plane: t2 / dc, sin: occ / dc, cos: t2.sqrt() / dc })
         }).collect();
         View { cam, planes, hz, at }
     }
@@ -555,7 +557,41 @@ fn roots_of(world: &World, bi: usize, roots: &mut Vec<Key>) {
             }
         }
     }
+    for c in b.removed() {
+        core_roots(world, bi, &c, roots);
+    }
     b.ceiling();
+}
+
+/// The roots under layer 0 that removed cell `cell` of body `bi` has a face in, those not in `roots` yet: the core
+/// is walked only where a break's hole opens it (step 4a of ADR 0340's 4b), down to its floor's nearest point to the
+/// centre (a twentieth of the radius at least: a floor through the centre has its layers shrink without end).
+fn core_roots(world: &World, bi: usize, cell: &crate::world::Cell, roots: &mut Vec<Key>) {
+    let b = &world.bodies[bi];
+    if b.gas {
+        return;
+    }
+    // (the warp lowers the floor up to noise_amp sqrt 3, dozens of the core's thin layers)
+    // shortcut: a floor through the centre stays open within a twentieth of the radius of it; walk deeper if one is seen
+    let lo = if cell.planes.len() == 1 { cell.planes[0].d.abs() - cell.noise_amp * 3f64.sqrt() } else { 0.0 }.max(0.05 * b.radius);
+    let span = CS << b.root_level;
+    let bottom = (b.layer_of(lo) - 1.0).floor() as i32;
+    if bottom >= 0 {
+        return;
+    }
+    for face in 0..6 {
+        for z in bottom.div_euclid(span)..0 {
+            for y in 0..b.roots() {
+                for x in 0..b.roots() {
+                    let k = Key { body: bi as u16, face, level: b.root_level, pos: IVec3::new(x, y, z) };
+                    let bd = b.bounds(k);
+                    if b.cut_face_near(bd.c - b.centre, bd.rad) && !roots.contains(&k) {
+                        roots.push(k);
+                    }
+                }
+            }
+        }
+    }
 }
 
 impl Streamer {
@@ -674,7 +710,11 @@ impl Streamer {
         let s = k.span();
         let b = &world.bodies[k.body as usize];
         k.pos.z * s < b.layers
-            && (k.pos.z + 1) * s > 0
+            && ((k.pos.z + 1) * s > 0 || {
+                // under layer 0 only where a hole's face is (`core_roots`)
+                let bd = b.bounds(k);
+                b.cut_face_near(bd.c - b.centre, bd.rad)
+            })
             && (!self.ceiling || k.pos.z * s - (1 << k.level) <= b.ceiling().layer(k.face, k.level, k.pos.x, k.pos.y) || self.edited.contains(&k))
     }
 
@@ -1371,6 +1411,9 @@ impl Streamer {
         let b = &world.bodies[body as usize];
         let p = cell.planes[0];
         self.touch_region(world, body, -p.n, (-p.d / b.radius).clamp(-1.0, 1.0).acos() * b.radius + 64.0);
+        let n = self.roots.len();
+        core_roots(world, body as usize, cell, &mut self.roots);
+        self.root_ids.resize(self.root_ids.len() + self.roots.len() - n, NONE);
         // (`Cell::inside`'s rule for a ball: its warp moves no point farther than noise_amp * sqrt 3)
         let gone = |bd: &Bounds| cell.margin(bd.c - b.centre) < -bd.rad - cell.noise_amp * 3f64.sqrt();
         let (alloc, released) = (&mut self.alloc, &mut self.released);
@@ -1804,6 +1847,64 @@ mod tests {
         let only_old: Vec<_> = a.iter().filter(|x| !b.contains(x)).collect();
         let only_fresh: Vec<_> = b.iter().filter(|x| !a.contains(x)).collect();
         assert!(only_old.is_empty() && only_fresh.is_empty(), "{} drawn, {} only by the old streamer {:?}, {} only by a fresh one {:?}", a.len(), only_old.len(), &only_old[..only_old.len().min(5)], only_fresh.len(), &only_fresh[..only_fresh.len().min(5)]);
+    }
+
+    /// A break's hole reaching under layer 0 has its floor drawn there too, in the core (no layer under 0 was ever
+    /// streamed: one saw the stars through the planet): over the hole, every floor cell under layer 0 is in a drawn
+    /// chunk that is not hidden, whether the streamer saw the break come (`cut_out`) or began after it.
+    #[test]
+    fn a_breaks_floor_in_the_core_is_drawn() {
+        floor_drawn(World::new(768, 256, 7));
+    }
+
+    /// `a_breaks_floor_in_the_core_is_drawn` on the baked 4 km Terra (the bake cached in saves/bakes; `--ignored`).
+    #[test]
+    #[ignore]
+    fn a_breaks_floor_in_the_core_is_drawn_baked() {
+        floor_drawn(World::with_map(6144, crate::bodies::moon_columns(6144), 1337, Some(crate::bake::get(1337, 6144))));
+    }
+
+    fn floor_drawn(mut w: World) {
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let r = w.bodies[0].radius;
+        let mut old = Streamer::new(&w, 1 << 22, opts);
+        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 3).unwrap();
+        let added = w.shatter(&p).unwrap();
+        for bi in added {
+            old.add_body(&w, bi);
+        }
+        old.cut_out(&w, 0, &p.cap);
+        let b = &w.bodies[0];
+        let (a, d) = (-p.cap.planes[0].n, -p.cap.planes[0].d);
+        assert!(d < b.r0, "the destroyer's cap reaches under layer 0: its floor {d:.0} m from the centre, layer 0 at {:.0} m", b.r0);
+        let cam = b.centre + a * (3.0 * r);
+        // points of the cut plane under layer 0 (its own ground there: no other cell over it), as directions
+        let side = a.any_orthonormal_vector();
+        let floor: Vec<DVec3> = (1..40)
+            .flat_map(|k| (0..12).map(move |m| (k, m)))
+            .map(|(k, m)| a * d + DQuat::from_axis_angle(a, m as f64 * std::f64::consts::TAU / 12.0) * side * (r * k as f64 / 40.0))
+            .filter(|&q| (0.1 * r..b.r0).contains(&q.length()) && b.in_removed(q + a * 8.0) && !b.in_removed(q - a * 8.0))
+            .collect();
+        assert!(floor.len() > 50, "{} floor points under layer 0", floor.len());
+        eprintln!("the floor {d:.0} m from the centre, layer 0 at {:.0} m, {} points", b.r0, floor.len());
+        for (name, s) in [("cut out", &mut old), ("fresh", &mut Streamer::new(&w, 1 << 22, opts))] {
+            s.seen(&w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w), 1e-3);
+            let out = settle(s, &w, cam);
+            let holds = |f: u8, c: IVec3| out.iter().any(|q| q.key.body == 0 && q.key.face == f && q.len > 0 && !q.hidden && (c - q.key.base()).cmpge(IVec3::ZERO).all() && (c - q.key.base()).cmplt(IVec3::splat(q.key.span())).all());
+            // the cell just under the face or just over it (the warp moves the face up to 7 m)
+            let open: Vec<DVec3> = floor
+                .iter()
+                .copied()
+                .filter(|&q| {
+                    !(-8..=8).any(|o| {
+                        let x = q + a * o as f64;
+                        let (f, i, j) = b.locate(x.normalize());
+                        holds(f as u8, IVec3::new(i.floor() as i32, j.floor() as i32, b.layer_of(x.length()).floor() as i32))
+                    })
+                })
+                .collect();
+            assert!(open.is_empty(), "{name}: {} of {} floor cells under layer 0 in no drawn chunk, as {:?}", open.len(), floor.len(), open.first());
+        }
     }
 
     /// A break's pieces moving walk only themselves (ADR 0362): the frame after they moved draws what a walk of every
