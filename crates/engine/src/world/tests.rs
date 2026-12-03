@@ -1501,6 +1501,45 @@ fn a_corner_falling_into_a_face_does_not_sink() {
     assert!(low > -0.5, "its corner sank {:.2} m into the face", -low);
 }
 
+/// A sleep warp (1800 times: 90 s a tick) beside a heap of 20 pieces resting on the home keeps the server's tick
+/// bounded (ADR 0358's substep budget, amended 2026-12-03), and the heap neither flies apart nor sinks.
+#[test]
+fn a_sleep_warp_beside_a_heap_keeps_the_tick_bounded() {
+    let mut w = free_world();
+    let r = w.bodies[0].radius;
+    let heap: Vec<usize> = (0..20)
+        .map(|k| {
+            let (x, z) = ((k % 5) as f64 * 20.2 - 40.4, (k / 5) as f64 * 20.2 - 30.3);
+            let up = DVec3::new(x, 0.0, z) + DVec3::Y * ((r + 10.0).powi(2) - x * x - z * z).sqrt();
+            box_piece(&mut w, &format!("A fragment {}", k + 1), DVec3::splat(10.0), up, DVec3::ZERO, DQuat::IDENTITY)
+        })
+        .collect();
+    let height = |w: &World| heap.iter().map(|&i| (w.centre_at(i as u16, w.time) - w.centre_at(0, w.time)).length() - r).collect::<Vec<_>>();
+    // settle at the normal clock first
+    for _ in 0..(10.0 * crate::net::TICK_HZ) as usize {
+        tick_free(&mut w);
+    }
+    let (mut worst, mut total, mut lo, mut hi) = (0.0f64, 0.0, f64::MAX, f64::MIN);
+    let ticks = 40;
+    for _ in 0..ticks {
+        w.time += 1800.0 / crate::net::TICK_HZ;
+        let at = std::time::Instant::now();
+        let t = w.time;
+        w.free_to(t);
+        let ms = at.elapsed().as_secs_f64() * 1e3;
+        (worst, total) = (worst.max(ms), total + ms);
+        for h in height(&w) {
+            (lo, hi) = (lo.min(h), hi.max(h));
+        }
+    }
+    let mean = total / ticks as f64;
+    println!("a warp beside a heap: {mean:.2} ms a tick on average, {worst:.2} at most; the pieces' centres {lo:.2} to {hi:.2} m over the home's sphere");
+    assert!(mean < 20.0, "{mean:.1} ms a tick");
+    // a cube 20 m across, not turning, rests on a face (10 m) to a corner (17.3 m) as the ground turns under it
+    assert!(lo > 9.5, "a piece sank to {lo:.2} m");
+    assert!(hi < 18.5, "a piece rose to {hi:.2} m");
+}
+
 /// Two slivers 2 m thick closing at 1 km/s do not pass through each other (ADR 0358's substeps bounded by a piece's
 /// thickness, amended 2026-12-03: by half their spheres a substep took them through).
 #[test]

@@ -331,7 +331,10 @@ round each other (the developer's calls, 2026-12-02: "fix shortcuts", then no fi
   The substeps' pass-through bound was half the spheres' radii, through which a sliver passed; now its thickness. The
   close substeps were at least 8 a chunk, so a client's frame of 7 ms took as many as the server's 50 ms tick; now by
   time, the tick's eighth at most (the server's tick still 8, the same states), so a frame takes what its time needs.
-  A long chunk while pairs are close (a sleep warp beside a heap) now takes 160 a second of it, not 8.
+  A step's substeps are held to a budget, substeps times live bodies times (live bodies + 32) at most 1e6 (`WORK`,
+  shared by its chunks): past it they are longer than the rules above ask, so a sleep warp beside a heap does not
+  stall the server's tick (a warp of 1800 beside 20 resting pieces: 8.6 ms a tick, was 159), a coarser settling
+  then. A tick at the normal clock is under it up to some 330 live bodies.
 - **Pose** (`World::pose`, `centre_at`, `motion`): a free body at its state's time where the step has it, away from
   it on its two-body orbit round its dominant body (a local hour's search, eclipses, a prediction). A row's body still
   on its analytic orbit (Luna round a free Terra) is posed on its parent's centre where that is now.
