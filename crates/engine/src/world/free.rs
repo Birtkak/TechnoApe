@@ -12,9 +12,10 @@ const RAILS_HILL: f64 = 3.0;
 const JUMP_S: f64 = 3600.0;
 /// The longest kick of the far pull: a step is cut into chunks of at most this.
 const FAR_S: f64 = 10.0;
-/// The longest substep of the near (n-body) pull, and the longest, at least 8 a chunk, while a pair is close.
+/// The longest substep of the near (n-body) pull, and the longest while a pair is close: the server's tick in eight
+/// (ADR 0358, amended 2026-12-03: by time, so a client's short frame takes what its time needs, not eight).
 const NEAR_S: f64 = 1.0;
-const CLOSE_S: f64 = 0.125;
+const CLOSE_S: f64 = 1.0 / (8.0 * crate::net::TICK_HZ);
 
 impl World {
     /// The body named `w` (any case; a row's name or word, or a fragment's name, ADR 0358): `/goto`'s.
@@ -336,7 +337,9 @@ impl World {
         }
         if !live.is_empty() {
             let doubled: Vec<f64> = rl.iter().map(|r| 2.0 * r).collect();
-            let mut n = if touching(&x, &doubled).is_empty() { ((h.abs() / NEAR_S).ceil() as usize).max(1) } else { ((h.abs() / CLOSE_S).ceil() as usize).max(8) };
+            // (a hair under the tick's eight, so a tick's float error never makes it nine)
+            let most = if touching(&x, &doubled).is_empty() { NEAR_S } else { CLOSE_S };
+            let mut n = ((h.abs() / most * (1.0 - 1e-9)).ceil() as usize).max(1);
             // no pair that could meet in the chunk moves along the other more than half their thicknesses in a
             // substep, so none passes through (its first overlap is less deep than they are thick together, on the
             // side it came from)
