@@ -117,6 +117,7 @@ impl Server {
             herds: engine::herds::compiled(seed),
             defs_seen: None,
             live_data: false,
+            still_water: false,
             herds_loaded: None,
             atmos_loaded: None,
             falls: Default::default(),
