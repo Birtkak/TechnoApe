@@ -58,10 +58,12 @@ With the look-ahead off, p50 was 8.8 ms. Item 3 should land close to that, **but
 5. **Server steady cost after a break**, ms per tick at 50 ms budget: `build_far` ~17 every tick, `s_cool` ~22 avg,
    `water` ~53 avg on 1/3 of ticks, `weather` occasional. Find what `build_far` does per body (grep in
    `crates/server/src`) and skip unchanged far bodies, the same idea as the walk.
-   **Measured 2026-12-04** (the 17:28 save, play build): `s_cool` 2.94 s on tick 0 and 21-25 ms every tick after.
-   A shard index (the ids in sorted per-shard buckets, the scan and sort gone) was written and measured: the tick did
-   not move, so what is left is the share's own step (wake_water, thaw, the heat loop) and tick 0's `react`. The row
-   in `docs/perf-debt.md` says to time the four apart before changing any.
+   **Measured 2026-12-04** (the 17:28 save, play build, parts timed in `cool_fluids_turn`): `s_cool` is 2.94 s on
+   tick 0, then 80 ms on every tick whose shard is 0 (seep 19 + `cool_turn` 61) and 17-24 ms on the other 19 of each
+   second (all in `cool_turn`); `build_far` is 16-23 ms on the first 40 ticks, then 2 ms. The 2.94 s is the **first**
+   `water.seep` (later calls 19 ms) - a one-time build, so move it off the tick. A shard index that removed the heat
+   map's scan and sort changed nothing, so the per-node step is the cost; the row in `docs/perf-debt.md` says what to
+   try.
 6. **`acquire` p99 ~23 ms and `pose` ~2.5-6 ms** a frame on the client. `pose` likely loops all bodies; check.
 7. **Visual glitches** (bugs/2026-12-03_17-31-46, Terra seen from 7 km after the break): the full atmosphere ring and
    aurora are still drawn around the broken Terra, a straight dark edge cuts across the land (the break's hole?), and
