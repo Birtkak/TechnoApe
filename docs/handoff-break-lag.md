@@ -13,7 +13,7 @@ What landed on `main` overnight (each with its test; `main` at `6edede7c`, `buil
   look-ahead aiming over the ground instead of along an 87 km/s orbit (`3440b1ef`).
 - **The water:** the sweep halved and the films sharded by column (`9fadaf31`): median `s_cool` 17.7 → 12.3 ms,
   the k=0 tick 122-134 → 80-106 ms; a cover cell's water asked before its sixteen points (`528da047`): the far
-  colour's job 1,693-1,708 → 1,611-1,620 us.
+  colour's job 1,693-1,708 → 1,611-1,620 us. Its slow path is now a test's reference (`a_wet_cover_cells_skip_builds_the_slow_paths_tile`, seen failing with the skip broken).
 - **The client's failure path:** a lost GPU device or swapchain ends a run in ~20 s with the error instead of spinning
   240 s (`293ae5c2`); the flight tests get 60,000 frames under the gate's load.
 - `voxel::tests::a_voxel_starter_becomes_a_painted_figure` on main expected the old 63 px box cap; it follows the
