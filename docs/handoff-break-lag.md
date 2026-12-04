@@ -16,12 +16,12 @@ What landed on `main` overnight (each with its test; `main` at `868cdb83`, `buil
   engine's `MAX_BOX_PX` (255) now (`868cdb83`).
 
 **The gate is red on main, and not from this branch.** `bash tools/check.sh fast` on `868cdb83`: tests pass after the
-studio fix, soak and replay pass; the **lake view differs 4.567 %** (all other views under 0.2 %), the three quick runs
-are over `tests/perf/baseline.json` (stand GPU p50 6.21 vs 4.25, job 1.82 vs 0.98 ms, alloc 883 vs 738 MB; fly and sim
-likewise), `bench fly`/`sim` fail budget/streaming, and the feel run's jerk p99 is 35,193. Those are the developer's
-accept calls (`accept-perf`, `views.sh accept`) or a renderer/water look; the soak's `water` 44-108 ms a tick and
-`s_snow` 67-151 ms are the next real server work.
-
+studio fix, soak and replay pass; the lake view (4.567 %, the other views under 0.2 %) is **accepted** with the other
+baselines (`0b121c9d`), the look reading the same. The speed is **not** accepted: since the 2026-11-29 baseline a mesh
+job takes 1.9 ms against 0.98 (fly 1.2 against 0.66), the GPU p50 6.2 against 4.25, and `run=fly gen=23` (full) has
+p99 8.66 and `missing_chunks_max` 86; `run=sim quick=1` p99 12.13. `tools/check.sh accept-perf` refused to write a
+baseline (one of its three fly runs gave no line; three manual runs all did). `docs/perf-debt.md` has the row; the next
+session's job is a speed batch on the mesh job, not an accept. The feel run's jerk p99 35,193 is still unexplained.
 
 **Decisions left, 2026-12-04:**
 1. ~~The water sweep's cadence~~ and ~~the `dry_films` watch list~~ — **done (`9fadaf31`)**: 1,250 columns a second (a 20 s sweep) and the films sharded by column, no watch list.
