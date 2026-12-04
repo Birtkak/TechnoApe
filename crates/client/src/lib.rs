@@ -584,6 +584,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                     server.herds = engine::herds::Herds::parse(include_str!("../../../data/creatures.toml"), "", seed).unwrap();
                     server.live_data = false;
                 }
+                // flow=0: the water lies as it was (`Server::still_water`): a fixed view's shore is the same however
+                // many ticks its load took
+                server.still_water = args.get("flow", 1) == 0;
                 save_path = save;
                 if let Some(r) = rec.filter(|r| r != "0") {
                     rec_path = Some(r.clone());

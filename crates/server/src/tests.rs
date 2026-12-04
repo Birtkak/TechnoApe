@@ -6035,6 +6035,26 @@ fn a_generation_4_save_keeps_two_bodies_and_a_generation_5_world_has_mars() {
     assert_eq!((back.world.bodies.len(), back.world.hash(), back.snapshot().bodies), (3, s.world.hash(), save.bodies));
 }
 
+/// A still view (`still_water`, the client's `flow=0`): the water lies as it was, however many ticks a load took
+/// (the lake's fixed view differed by its shore from run to run, 1.7 to 2 % of its pixels), and moves again once
+/// the switch is off.
+#[test]
+fn still_water_lies_as_it_was() {
+    let (mut s, _links) = server_with(1);
+    flood(&mut s, 6);
+    let before = s.world.water.all();
+    s.still_water = true;
+    for _ in 0..40 {
+        s.tick();
+    }
+    assert!(s.world.water.all() == before, "the water moved under still_water");
+    s.still_water = false;
+    for _ in 0..40 {
+        s.tick();
+    }
+    assert!(s.world.water.all() != before, "the water stayed with still_water off");
+}
+
 /// Pours a fresh U into each land column of a square `r` columns round the first land off the spawn.
 fn flood(s: &mut Server, r: i32) {
     let (_, k) = on_land(s);

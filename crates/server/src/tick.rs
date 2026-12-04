@@ -964,16 +964,19 @@ impl Server {
         }
         self.pick_up();
         // lakes that spill over a drop near a player are stored, so their falls run (ADR 0236 stage 1)
-        if self.tick0.wrapping_add(self.tick) % (2 * TICK_HZ as u64) == 0 {
+        if self.tick0.wrapping_add(self.tick) % (2 * TICK_HZ as u64) == 0 && !self.still_water {
             let at: Vec<glam::DVec3> = self.clients.iter().map(|c| glam::DVec3::from_array(c.player.pos)).collect();
             self.world.store_falls(&at);
         }
         lap.mark("furnaces_chests");
-        self.world.work_falls(engine::world::FALL_WORK);
+        if !self.still_water {
+            self.world.work_falls(engine::world::FALL_WORK);
+        }
         lap.mark("work_falls");
         let can = (WATER_BUDGET / self.world.water.awake().max(1)) as u32;
-        let wsteps = if can == 0 && self.tick % 4 == 0 { 1 } else { steps.min(can) };
-        self.water_skipped += (steps - wsteps) as u64;
+        // (a still view's water lies as it was: `still_water`)
+        let wsteps = if self.still_water { 0 } else if can == 0 && self.tick % 4 == 0 { 1 } else { steps.min(can) };
+        self.water_skipped += if self.still_water { 0 } else { (steps - wsteps) as u64 };
         for _ in 0..wsteps {
             self.world.step_water();
         }

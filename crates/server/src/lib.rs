@@ -542,6 +542,10 @@ pub struct Server {
     /// Whether `data/` is watched (`watch_defs`): the game's servers; never a soak, a replay or a test, which
     /// run on the build's rows whatever lies beside them.
     pub live_data: bool,
+    /// No water moves (the client's `flow=0`): a fixed view's shore is the same however long its load took. Only
+    /// the flow, the falls' store and work and the water's step: rain's runoff, freezing and eruptions still run.
+    /// Not saved or recorded: a recording made with it replays with the water moving.
+    pub still_water: bool,
     /// The herds read beside a save (`read_herds`), until the recorder has logged them.
     herds_loaded: Option<Vec<u8>>,
     /// The bodies' air read beside the save, recorded once (`Ev::Atmos`).
