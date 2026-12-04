@@ -1042,7 +1042,13 @@ impl App {
         let pf = self.streamer.opts.prefetch_s;
         // the look-ahead only requests chunks, so every `prefetch_every`th frame is enough
         let every: u64 = self.args.get("prefetch_every", 4);
-        if pf > 0.0 && vel.length() > 1.0 {
+        // (a drawn walk that asks many times what the workers hold has its own backlog: the look-ahead's asks would
+        // only wait behind it, and its walk cost 35 ms every fourth frame among a break's pieces, bugs/2026-12-04_18-48-59)
+        let backlog = reqs.len() > 16 * self.streamer.opts.max_inflight;
+        if backlog {
+            self.streamer.ahead_reqs.clear();
+        }
+        if pf > 0.0 && vel.length() > 1.0 && !backlog {
             // between refreshes the last look-ahead requests stay in the queue, or the workers fill up with
             // low-priority hidden chunks and the look-ahead arrives late
             let mut ahead_reqs = std::mem::take(&mut self.streamer.ahead_reqs);

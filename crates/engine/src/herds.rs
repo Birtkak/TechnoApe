@@ -12,6 +12,8 @@ pub const SITE: i32 = 64;
 /// A site wakes when a player is this near (metres, sampled), and sleeps `SLEEP_TICKS` after the last one left.
 pub const WAKE: f64 = 96.0;
 pub const SLEEP_TICKS: u64 = 200;
+/// A player farther than this from the ground, m, wakes no herd (a deep cave is nearer; bugs/2026-12-04_18-48-59).
+pub const WAKE_ALT: f64 = 4.0 * WAKE;
 /// At most this many animals are stepped a tick: the tick's cost cap.
 pub const MAX_AWAKE: usize = 600;
 /// A player this near who comes at an animal faster than `SCARE` m/s makes it flee.
@@ -274,6 +276,10 @@ impl Herds {
     pub fn wake(&mut self, world: &World, feet: DVec3, tick: u64) {
         let b = &world.bodies[0];
         let up = (feet - b.centre).normalize_or(DVec3::Z);
+        // only near the ground, where they live: from far under or over it its sites sweep the surface as one moves
+        if ((feet - b.centre).length() - b.height(up)).abs() > WAKE_ALT {
+            return;
+        }
         let (e1, e2) = (up.any_orthonormal_vector(), up.cross(up.any_orthonormal_vector()));
         for x in -2..=2 {
             for y in -2..=2 {
@@ -862,6 +868,22 @@ mod tests {
         let gone = format!("{}{}", &c[..cut], &c[cut + c[cut + 1..].find("[[creature]]").unwrap() + 1..]);
         let e = h.reload(&gone, hf).unwrap_err();
         assert!(e.contains("boar") && h.kinds[boar].run == 9.5, "{e}");
+    }
+
+    /// Herds live on the ground: a player far under it or high over it wakes none (bugs/2026-12-04_18-48-59: flying near
+    /// a broken Terra's centre, the sites under the player swept the whole surface and made 25 herds a tick, 400 ms),
+    /// one at the ground or in a cave wakes those round it.
+    #[test]
+    fn only_a_player_near_the_ground_wakes_herds() {
+        let w = World::new(768, 32, 1337);
+        let b = &w.bodies[0];
+        let up = (spawn(&w) - b.centre).normalize();
+        let ground = b.height(up);
+        for (r, wakes) in [(ground + 1.0, true), (ground - 100.0, true), (0.1 * ground, false), (ground + 2000.0, false)] {
+            let mut h = herds();
+            h.wake(&w, b.centre + up * r, 1);
+            assert_eq!(!h.sites.is_empty(), wakes, "{:.0} m from the ground", r - ground);
+        }
     }
 
     #[test]
