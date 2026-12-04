@@ -136,6 +136,15 @@ impl World {
     pub fn ground(&self) -> Solid<'_> {
         Solid { gases: &self.gases, ..Solid::at(&self.bodies, &self.edits, &self.sky, self.time) }
     }
+    /// Fills the water's aquifer cache for every stored column before the first tick (the first `seep` otherwise
+    /// asks the map for a broken world's thousands of columns on the tick: 2.9 s, `docs/perf-debt.md`). A load may
+    /// wait; the tick may not.
+    pub fn warm_aquifers(&mut self) {
+        let World { bodies, edits, sky, time, water, gases, .. } = self;
+        let mut g = Solid::at(bodies, edits, sky, *time);
+        g.gases = gases;
+        water.warm_aquifers(&g);
+    }
     /// The planet's tide now, to the frame (`Solid` takes it at the whole second): what the sea's shader is given.
     pub fn tide(&self) -> Tide {
         self.sky.tide(self.time, &self.bodies[0].ocean)
