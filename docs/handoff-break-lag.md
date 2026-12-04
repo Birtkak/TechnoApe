@@ -32,8 +32,9 @@ with the error instead of hanging; a reboot should clear it. The speed is not ac
 2. Which of the three 17:31 glitches you meant (the limb streak, the dark edge, the dark pieces).
 3. The speed batch, when you want it: the far colour is the whole *job* regression (a cover cell's block 2-32 us;
    the crown cache did not pay), and its rewrite needs your eye on the orbit look; the GPU's 5.4 vs 4.25 (6.2 was a busy PC) is
-   **the scattered air** (`b069b70e`, ADR 0342; bisected 2026-12-04, `atmo=0` gives 4.22): a known feature cost whose
-   cure, Hillaire's tables, is in its perf-debt row. Nothing is accepted until the job's is fixed.
+   **the scattered air** (`b069b70e`, ADR 0342; bisected 2026-12-04, `atmo=0` gives 4.22), **won back the same day**:
+   the air is read from a table built once a frame (`c3408ad2`): stand 5.32 -> 4.01 ms, impact 12.74 -> 7.98.
+   Nothing is accepted until the job's is fixed.
 
 You are continuing work in the TechnoApe repo (Rust + wgpu voxel planet game). Read `CLAUDE.md` first.
 Work in the git worktree `.claude/worktrees/break-lag` on branch `break-lag`. Do not touch the main checkout:
