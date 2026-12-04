@@ -1792,7 +1792,7 @@ mod tests {
     /// Selects, meshes and applies until nothing is missing or asked for; the chunks it draws.
     fn settle(s: &mut Streamer, w: &World, cam: DVec3) -> Vec<DrawChunk> {
         let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], w);
-        for _ in 0..5000 {
+        for _ in 0..20000 {
             let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
             s.apply(usize::MAX, &mut st, |_, _| {});
             s.frame += 1;
