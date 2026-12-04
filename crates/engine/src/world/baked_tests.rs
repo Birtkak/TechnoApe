@@ -2873,6 +2873,40 @@ fn a_far_forest_cell_carries_its_canopy_cover() {
     assert!(patches > 0 && speckle == 0, "{speckle} far cells are one snow patch ({patches} by the one-point rule)");
 }
 
+/// A far cover cell whose middle is under water skips its sixteen points (`528da047`: the far colour's job 1.70 ->
+/// 1.61 ms), and its tile is the one the slow path builds, which asks them and then throws them away.
+#[test]
+fn a_wet_cover_cells_skip_builds_the_slow_paths_tile() {
+    let w = world_bands();
+    let b = &w.bodies[0];
+    let mut wet = 0;
+    for level in heights::FLAT_CANOPY..heights::FLAT_CANOPY + 2 {
+        let q = 1i32 << level;
+        let n = b.n >> level;
+        // every tile of every face: forest, sea and the shores between (the 512 planet has a few a face)
+        let tiles: Vec<(usize, i32, i32)> = (0..6).flat_map(|f| (0..n / CS).flat_map(move |x| (0..n / CS).map(move |y| (f, x, y)))).collect();
+        for &(face, x, y) in &tiles {
+            let fast = b.build_tile_as(face, level, x, y, true);
+            heights::COVER_ASKS_WET.set(true);
+            let slow = b.build_tile_as(face, level, x, y, true);
+            heights::COVER_ASKS_WET.set(false);
+            let at = format!("face {face} level {level} tile {x},{y}");
+            assert!(fast.h == slow.h && fast.g == slow.g && fast.leaf == slow.leaf && fast.rock == slow.rock && fast.biome == slow.biome, "{at}: the columns differ");
+            assert_eq!((&fast.plants, &fast.trees, fast.min, fast.max), (&slow.plants, &slow.trees, slow.min, slow.max), "{at}");
+            // the cells that took the skip (the tile's inside: its rim may fold over a seam)
+            for u in 1..P as i32 - 1 {
+                for v in 1..P as i32 - 1 {
+                    let (i, j) = (((x * CS - 1 + u) << level) + q / 2, ((y * CS - 1 + v) << level) + q / 2);
+                    let hv = fast.h[(u + v * P as i32) as usize];
+                    wet += b.water_at(face as u8, i, j).is_some_and(|w| w.0 > b.layer_of(hv)) as u32;
+                }
+            }
+        }
+    }
+    eprintln!("{wet} wet cover cells");
+    assert!(wet > 1000, "only {wet} wet cover cells were held to the slow path");
+}
+
 /// The far canopy is no salt and pepper (bug 2026-11-29_15-19-14, "the LODs are still ugly": from orbit a forest
 /// was a field of lone cubes, lit tops and dark sides: each coarse column raised by its own trees' tallest crown,
 /// less than a cell, rounded to a cell or none). From `FLAT_CANOPY` up a far forest is leaves on its own ground.

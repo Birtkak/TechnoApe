@@ -15,6 +15,11 @@ pub static CEILING_RAISED: std::sync::atomic::AtomicU64 = std::sync::atomic::Ato
 // shortcut: one switch for the process, read when a far tile is built; a setting or the only rule once it is chosen
 pub static FAR_COVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+// the slow path the wet cover cell's skip is held to: its sixteen points asked anyway (a thread's own, as tests run
+// side by side)
+#[cfg(test)]
+thread_local! { pub(super) static COVER_ASKS_WET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+
 impl Body {
     /// The surface radius at face point (i, j) in columns, as level 0 makes it.
     pub fn ground_r(&self, face: usize, i: f64, j: f64) -> f64 {
@@ -450,7 +455,11 @@ impl Body {
                             // throws the cover away, so it is asked first: a sea's cells take no sixteen points
                             let wet = self.water_at(f as u8, (fi << level) + q / 2, (fj << level) + q / 2).is_some_and(|w| w.0 > self.layer_of(hv));
                             let mut tops: Vec<(usize, u16)> = Vec::new();
-                            if !wet {
+                            #[cfg(test)]
+                            let skip = wet && !COVER_ASKS_WET.get();
+                            #[cfg(not(test))]
+                            let skip = wet;
+                            if !skip {
                                 for k in 0..16 {
                                     let top = self.plant_top_with(f, (fi << level) + q / 8 + (k % 4) * q / 4, (fj << level) + q / 8 + (k / 4) * q / 4, &mut spots);
                                     if let Some(l) = top.filter(|o| self.layer_r(o.0 as f64 + 1.0) > hv).and_then(|o| leaves.iter().position(|&l| l == o.1)) {
