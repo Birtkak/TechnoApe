@@ -116,5 +116,5 @@ broken body's `height` is 0 (a named player is restored to their own place, whic
 middle, which is the right answer under the ground but a cavern there would be glanced over.
 
 **Still to do, in order**: the 1.9 s first-frame `msgs`; `s_cool` 26-40 ms a tick; `build_far` 2 -> 18 ms over the
-first 20 ticks; `pose` 2.5-10 ms a frame; the client's own 60 s to stream a broken save in (37,191 chunks); the
+first 20 ticks; `pose` 2.5-10 ms a frame; the client's own 60 s to stream a broken save in (37,191 chunks) - **walk-bound**: `stream_log=1` shows `stream_t` 190 ms a frame, 33,499 requests, 320 inflight, because every height tile a worker builds bumps the global `CEILING_RAISED` and `select` turns any bump into a full walk of all 164 bodies; a per-body ceiling version (the `Ceiling` already lives per body) walks only the raised body. Then the
 spawn placement above; the visual glitches need the developer's call.
