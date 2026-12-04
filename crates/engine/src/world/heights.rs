@@ -446,19 +446,22 @@ impl Body {
                         }
                         if cover {
                             // sixteen points, four a side: how many lie under leaves is the cell's cover, the
-                            // commonest of those leaves its canopy's (a tie to the lower id)
+                            // commonest of those leaves its canopy's (a tie to the lower id). The middle's water
+                            // throws the cover away, so it is asked first: a sea's cells take no sixteen points
+                            let wet = self.water_at(f as u8, (fi << level) + q / 2, (fj << level) + q / 2).is_some_and(|w| w.0 > self.layer_of(hv));
                             let mut tops: Vec<(usize, u16)> = Vec::new();
-                            for k in 0..16 {
-                                let top = self.plant_top_with(f, (fi << level) + q / 8 + (k % 4) * q / 4, (fj << level) + q / 8 + (k / 4) * q / 4, &mut spots);
-                                if let Some(l) = top.filter(|o| self.layer_r(o.0 as f64 + 1.0) > hv).and_then(|o| leaves.iter().position(|&l| l == o.1)) {
-                                    match tops.iter_mut().find(|c| c.0 == l) {
-                                        Some(c) => c.1 += 1,
-                                        None => tops.push((l, 1)),
+                            if !wet {
+                                for k in 0..16 {
+                                    let top = self.plant_top_with(f, (fi << level) + q / 8 + (k % 4) * q / 4, (fj << level) + q / 8 + (k / 4) * q / 4, &mut spots);
+                                    if let Some(l) = top.filter(|o| self.layer_r(o.0 as f64 + 1.0) > hv).and_then(|o| leaves.iter().position(|&l| l == o.1)) {
+                                        match tops.iter_mut().find(|c| c.0 == l) {
+                                            Some(c) => c.1 += 1,
+                                            None => tops.push((l, 1)),
+                                        }
                                     }
                                 }
                             }
                             let n: u16 = tops.iter().map(|c| c.1).sum();
-                            let wet = self.water_at(f as u8, (fi << level) + q / 2, (fj << level) + q / 2).is_some_and(|w| w.0 > self.layer_of(hv));
                             if let (Some(&(l, _)), false) = (tops.iter().max_by_key(|c| (c.1, std::cmp::Reverse(c.0))), wet) {
                                 // the cell stays its ground. Its cover, 1..=15, rides over the block's 12 bits: the
                                 // mesher carries them into the quad's bits 20-23; its leaves go beside it, for
