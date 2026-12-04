@@ -47,6 +47,9 @@ With the look-ahead off, p50 was 8.8 ms. Item 3 should land close to that, **but
 2. **The look-ahead's velocity** (`crates/client/src/frame.rs` ~line 366: `vel = (eye.pos - self.last_pos)/dt`) is
    world-space. Riding a piece, it should be relative to the camera's body (`world.frame_at`). Otherwise prefetch aims
    along the piece's orbit. Consider measuring it in the body's frame.
+   **Done 2026-12-04:** `World::ground_vel(was, pos, dt)` subtracts the body's carry (`frame_vel` at the point, in the
+   body's own coordinates); the client uses it. `world::tests::a_point_at_rest_on_a_body_has_no_ground_velocity` holds
+   a point at rest to under a thousandth of the 87 km/s it rides (it read 87 km/s before).
 3. **Load of the broken save takes 60 s.** The server's tick 0 takes 50 s in `messages` (47.7 s) and `s_cool`
    (2.8 s), and tick 20 has `weather` at 4.4 s. Find what scales with 169 bodies at join or load (likely per-body
    work done for every body when a client joins: sends of bodies, maps, coolers). Add a test or bench first.
