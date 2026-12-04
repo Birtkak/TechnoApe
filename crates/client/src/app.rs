@@ -114,6 +114,9 @@ pub(crate) struct App {
     /// When the view's chunks first were all in (the load's short grace starts here: the drawn walk also asks for
     /// chunks behind the horizon, and a world that meshes them quickly keeps the old turn-around guarantee).
     pub(crate) settled_at: Option<Instant>,
+    /// Frames in a row the swapchain gave no texture: an off-screen run gives up on the third (`surface_gives_up`),
+    /// a played window keeps trying (it may come back from minimised or a locked desktop).
+    pub(crate) surface_misses: u32,
     /// The streamer's frame when the world had loaded: a shot counts its frames from here.
     pub(crate) loaded_frame: u64,
     pub(crate) last_frame: Instant,
