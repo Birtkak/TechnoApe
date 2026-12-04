@@ -2282,7 +2282,12 @@ impl App {
         // a shot waits longer than a run for the whole world: one of half of it on a busy PC was compared (ADR 0073)
         if self.loaded_at.is_none() {
             let el = self.start.elapsed().as_secs_f64();
-            if (self.streamer.idle() && st.missing == 0 && rt_pending == 0 && self.streamer.frame > 10) || el > if self.shot.is_some() { 180.0 } else { 60.0 } {
+            // (what is drawn, not an idle streamer: the look-ahead asks for chunks beyond the view for as long as the
+            // game runs, so `idle` never holds on a big world - a broken save waited out the 60 s cap and entered with
+            // thousands of chunks missing; the visible chunks are in at 45 s, perf-debt. A shot still waits for idle: it
+            // is one frame's look)
+            let settled = st.missing == 0 && rt_pending == 0 && self.streamer.frame > 10 && (self.shot.is_none() || self.streamer.idle());
+            if settled || el > if self.shot.is_some() { 180.0 } else { 60.0 } {
                 eprintln!("[technoape] loaded in {:.2} s, {} chunks, {} quads", el, self.streamer.slot_count(), self.streamer.alloc.used);
                 self.loaded_at = Some(Instant::now());
                 self.loaded_frame = self.streamer.frame;
