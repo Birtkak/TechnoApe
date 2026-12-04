@@ -925,6 +925,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         run,
         start: Instant::now(),
         loaded_at: None,
+        settled_at: None,
         loaded_frame: 0,
         last_frame: Instant::now(),
         ts_slot: 0,
