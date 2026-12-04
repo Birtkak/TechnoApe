@@ -767,8 +767,10 @@ mod tests {
         add_box(&mut m, &mut paint, 1, [4, 4, 2], [0x40; 3]).unwrap();
         assert_eq!((m.parts[1].boxes.len(), m.parts[1].boxes[1].uv), (2, [0, h as u32]));
         assert!(paint.h == h + 6 && paint.px[(h + 2) * paint.w + 3] == [0x40; 3]);
-        assert!(add_box(&mut m, &mut paint, 0, [64, 4, 4], [0x40; 3]).unwrap_err().contains("63"));
-        assert!(add_box(&mut m, &mut paint, 0, [60, 60, 60], [0x40; 3]).is_err(), "the painting would pass 128");
+        // (the side limit is the engine's own `MAX_BOX_PX`, 255 since ADR 0323 took the 63 px cap away: one past it
+        // is refused, and a big box is no mistake)
+        let over = BOX_SIDE + 1;
+        assert!(add_box(&mut m, &mut paint, 0, [over, 4, 4], [0x40; 3]).unwrap_err().contains(&over.to_string()));
     }
 
     #[test]
