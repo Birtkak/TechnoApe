@@ -1,5 +1,34 @@
 # Handoff: lag after a planet break (bugs/2026-12-03_17-28-50, 17-31-46)
 
+## Morning, 2026-12-04 — read this first
+
+What landed on `main` overnight (each with its test; `main` at `868cdb83`, `build/TechnoApe.exe` current for code):
+
+- **A broken save's server tick 0: 52-69 s → 155 ms.** A physics box 1.1 m from Terra's centre asked 56 million
+  cells (`phys::cells` bounded, `b5236a7e`); the first `water.seep` asked the map for every stored column on the
+  tick, now warmed at load (`76b3bca0`).
+- **The client's load of a broken save: the 60 s cap with thousands of chunks missing → 46 s with 0 visible missing.**
+  The screen waited for an idle streamer, which the drawn walk's asks behind the horizon keep busy; now the visible
+  view plus a 2 s grace, shots still idle (`10d95d58`, reviewed). 624,732 quads at entry.
+- **The streamer:** the per-body partial walk and the look-ahead's far-piece skip (`e65ba155`, reviewed), the
+  look-ahead aiming over the ground instead of along an 87 km/s orbit (`3440b1ef`).
+- `voxel::tests::a_voxel_starter_becomes_a_painted_figure` on main expected the old 63 px box cap; it follows the
+  engine's `MAX_BOX_PX` (255) now (`868cdb83`).
+
+**The gate is red on main, and not from this branch.** `bash tools/check.sh fast` on `868cdb83`: tests pass after the
+studio fix, soak and replay pass; the **lake view differs 4.567 %** (all other views under 0.2 %), the three quick runs
+are over `tests/perf/baseline.json` (stand GPU p50 6.21 vs 4.25, job 1.82 vs 0.98 ms, alloc 883 vs 738 MB; fly and sim
+likewise), `bench fly`/`sim` fail budget/streaming, and the feel run's jerk p99 is 35,193. Those are the developer's
+accept calls (`accept-perf`, `views.sh accept`) or a renderer/water look; the soak's `water` 44-108 ms a tick and
+`s_snow` 67-151 ms are the next real server work.
+
+**Decisions needed** (none can be made by a session):
+1. The water sweep's cadence (`wake_water`, 286 ms/s; its own comment allows a 10 s round) — how late water may freeze
+   or boil is a taste call.
+2. A `dry_films` watch list (42-45 ms/s) — a design change whose registration must cover every path that thins a film.
+3. Which of the three 17:31 glitches you meant (the limb streak, the dark edge, the dark pieces).
+4. Whether the gate's lake look and costs are accepted.
+
 You are continuing work in the TechnoApe repo (Rust + wgpu voxel planet game). Read `CLAUDE.md` first.
 Work in the git worktree `.claude/worktrees/break-lag` on branch `break-lag`. Do not touch the main checkout:
 another session is working there.
