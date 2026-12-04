@@ -62,9 +62,12 @@ With the look-ahead off, p50 was 8.8 ms. Item 3 should land close to that, **but
    tick 0 — the **first** `water.seep`, a one-time 2.90 s build — and is 159 ms there now that `World::warm_aquifers`
    fills its cache in `from_save` (`liquid::tests::the_aquifers_warm_for_every_stored_column`); after it, 80 ms on
    every tick whose shard is 0 (seep 19 + `cool_turn` 61) and 17-24 ms on the other 19 of each second (all in
-   `cool_turn`); `build_far` is 16-23 ms on the first 40 ticks (its `FAR_BUILD_MS` budget), then 2 ms. A shard index
-   that removed the heat map's scan and sort changed nothing, so the per-node step is the cost; the row in
-   `docs/perf-debt.md` says what to try.
+   `cool_turn`); `build_far` is 16-23 ms on the first 40 ticks (its `FAR_BUILD_MS` budget), then 2 ms. The heat map
+   is **empty** on this save: what the 15-24 ms is, is `wake_water` (2,500 stored columns swept a second, three looks
+   each at about 60 us: the air, `gen_of`, the rock heat - a sweep is 286 ms a second, which `wake_water`'s own
+   comment records as 300 ms, F9 2026-11-28) and `dry_films` (42-45 ms on the k=0 call). The shard index that changed
+   nothing was therefore measuring the wrong thing; the row says what to try (a slower sweep is the developer's call:
+   how late water may freeze or boil).
 6. **`acquire` p99 ~23 ms and `pose` ~2.5-6 ms** a frame on the client. `pose` likely loops all bodies; check.
 7. **Visual glitches** (bugs/2026-12-03_17-31-46, Terra seen from 7 km after the break): the full atmosphere ring and
    aurora are still drawn around the broken Terra, a straight dark edge cuts across the land (the break's hole?), and
