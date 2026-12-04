@@ -678,6 +678,33 @@ fn a_film_on_a_ledge_evaporates_into_dry_air_and_a_puddle_keeps() {
     assert_eq!(w.column(col(0, 0)).unwrap().last().unwrap().water, 2);
 }
 
+/// The film sweep, sharded: a field of films dries the same in one call and in `of` calls of a round, each looking at
+/// its share (perf-debt: the 42-45 ms k=0 tick; every node is seen once a second either way).
+#[test]
+fn a_film_field_dries_the_same_in_shards_as_in_one_call() {
+    let dry = |of: u32| {
+        let mut g = Box3::new(4, 4, 4);
+        g.fill(0..4, 0..4, 0..1, true);
+        (g.air, g.humid) = ((15.0, ATM), Some(0.7));
+        let mut w = stored(&g);
+        for i in 0..4 {
+            for j in 0..4 {
+                assert!(w.pour(&g, col(i, j), 1, 2));
+            }
+        }
+        let ph = Phases::water();
+        // one second's worth: a round of `of` calls, each with its share of the nodes and the second's dt
+        for k in 0..of {
+            w.dry_films(&g, 1.0, &ph, k, of);
+        }
+        let mut left: Vec<i64> = (0..4).flat_map(|i| (0..4).map(move |j| (i, j))).map(|(i, j)| w.column(col(i, j)).unwrap().last().unwrap().water).collect();
+        left.sort_unstable();
+        left
+    };
+    assert_eq!(dry(1), dry(4), "four calls of a quarter each");
+    assert_eq!(dry(1), dry(20), "a server tick's twenty");
+}
+
 /// Stored water is looked at a bounded number of columns a second, round the columns in turn (the server tick's
 /// 170-200 ms spikes, F9 2026-11-28_22-43-26: 26,000 stored columns after rain, each looked at every second): a
 /// field of puddles under freezing air takes heat WAKE_COLS columns a call, every one within a sweep.

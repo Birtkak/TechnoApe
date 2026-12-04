@@ -778,6 +778,10 @@ pub struct Liquids {
     pub rim: i64,
     /// `dry_films`: what each film has given the air short of a unit. Not saved (a second's worth at most is lost).
     films: FxMap<u32, f64>,
+    /// Every stored column, ascending, listed on a round's first call for `dry_films`: each call takes its share of
+    /// them (every `of`th) and every node of each, so the whole world is looked at once a second without a tick
+    /// carrying the sweep (not saved; 26,000 columns sort in a millisecond, where a node list's sort took 100).
+    film_cols: Vec<Col>,
 }
 
 /// What a level difference needs to move fluid (`pushes`): each body's speed-up a step, each fluid's friction, the
@@ -2075,9 +2079,8 @@ impl Liquids {
         if let Some(ph) = &ph {
             self.wake_water(g, ph, phases::WAKE_COLS.div_ceil(of as usize), k == 0);
             self.thaw(g, dt, of, k == 0, ph);
-            if k == 0 {
-                self.dry_films(g, dt, ph);
-            }
+            // (every call takes its share of the nodes; `dt` is the whole second's, as for the heat's share)
+            self.dry_films(g, dt, ph, k, of);
         }
         if self.heat.is_empty() {
             return out;
