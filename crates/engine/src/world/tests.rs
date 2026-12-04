@@ -2067,3 +2067,25 @@ fn kepler_huge_negative_dt_on_a_fast_hyperbola_is_finite() {
         }
     }
 }
+
+/// The look-ahead's step is the camera's motion over the ground it streams, not its motion in the shared
+/// coordinates: a point at rest on a body rides that body's orbit and spin, and must read nothing
+/// (bugs/2026-12-03_17-28-50: riding a break's piece, the prefetch aimed along the piece's orbit).
+#[test]
+fn a_point_at_rest_on_a_body_has_no_ground_velocity() {
+    let mut w = World::new(1536, 64, 1337);
+    let h = 1.0 / 60.0;
+    let t0 = w.time;
+    let x0 = w.bodies[0].spawn_point();
+    let f = w.frame_at(x0);
+    let local = w.pose(f, t0).from_inertial(w.nominal(f), x0);
+    w.time = t0 - h;
+    let was = w.pose(f, t0 - h).to_inertial(w.nominal(f), local);
+    w.time = t0 + h;
+    let now = w.pose(f, t0 + h).to_inertial(w.nominal(f), local);
+    w.time = t0;
+    let raw = (now - was) / (2.0 * h);
+    let v = w.ground_vel(was, now, 2.0 * h);
+    // (it rides the body: 87 km/s here, and what is left is the finite differences' quadrature, a part in 10,000)
+    assert!(v.length() < raw.length() * 1e-3, "a point at rest on body {f} reads {v} m/s against the {:.0} m/s it rides", raw.length());
+}
