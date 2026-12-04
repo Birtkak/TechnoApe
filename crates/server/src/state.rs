@@ -273,6 +273,9 @@ impl Server {
         });
         // the stored lakes that fall are held and fed again (ADR 0236 stage 1; not saved)
         s.world.restore_falls();
+        // the aquifers of what was stored are warmed before the first tick: the first seep would otherwise ask the
+        // map for every column of a broken world on the tick (2.9 s, docs/perf-debt.md)
+        s.world.warm_aquifers();
         // the air carries on from the save; an older save on a map with a climate starts from the map's
         if let (Some(state), Some(m)) = (&save.air, s.world.bodies[0].map().filter(|m| m.climate.is_some())) {
             match engine::weather::Weather::new(m.climate.as_ref().unwrap(), Some(state), s.world.sky.year) {

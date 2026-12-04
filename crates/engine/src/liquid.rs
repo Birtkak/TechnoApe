@@ -930,6 +930,26 @@ impl Liquids {
     /// rest; a touched cell back within 1/64 m of its rest with nothing owed is dropped, its last bit given to the rest.
     /// shortcut: the cell's head rises over the ground without seeping (water poured into a well runs off through the
     /// rim), only its four neighbours are drawn from (a pump's wider cone needs more), a layered gap takes no part.
+    /// Fills the aquifer cache for every stored column the home has (the first `seep` otherwise asks the map for
+    /// every one of a broken world's columns at once: 2.9 s on the tick, `docs/perf-debt.md`). Call it where a wait is
+    /// a load, before the first tick; what it fills is what `seep` would, so the sim sees the same answers.
+    pub fn warm_aquifers(&mut self, g: &impl Ground) {
+        if !g.ground_water() {
+            return;
+        }
+        let cols: Vec<Col> = self.cols.keys().copied().collect();
+        for c in cols {
+            if self.aq_of.contains_key(&c) {
+                continue;
+            }
+            let aq = g.aquifer(c);
+            // (as `seep` caches: the home's none too, another body's only once it has one)
+            if aq.is_some() || c.body() == 0 {
+                self.aq_of.insert(c, aq);
+            }
+        }
+    }
+
     pub fn seep(&mut self, g: &impl Ground, dt: f64) {
         if !g.ground_water() {
             return;
@@ -4657,6 +4677,23 @@ mod tests {
     fn lava_loss(w: &Liquids, g: &Box3, a: u32) -> f64 {
         let hr = crate::fluids::FLUIDS.now().get(LAVA).heat.clone().unwrap();
         w.loss(g, a, &w.heat[&a], w.rest_of(g, a), &hr).0
+    }
+
+    /// `warm_aquifers` leaves no stored column for `seep` to ask the map for: a broken world's melt is thousands of
+    /// columns, and the first `seep` spent 2.9 s asking (perf-debt). The map gives `Cross`'s aquifer where it has one
+    /// and none elsewhere; the home's are cached either way, as `seep` caches them.
+    #[test]
+    fn the_aquifers_warm_for_every_stored_column() {
+        let g = Cross { k: 1.0 };
+        let mut w = Liquids::default();
+        for x in 0..4 {
+            for y in 0..4 {
+                w.materialize(&g, col(x, y));
+            }
+        }
+        assert!(w.cols.len() >= 16, "the fixture stores columns");
+        w.warm_aquifers(&g);
+        assert_eq!(w.aq_of.len(), w.cols.len(), "every stored column warmed, so `seep` looks none up");
     }
 
     /// A face lava shares with another fluid gives nothing to the air (the review): that exchange is `react`'s alone.
