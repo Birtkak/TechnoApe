@@ -1,8 +1,7 @@
 # Handoff: lag after a planet break (bugs/2026-12-03_17-28-50, 17-31-46)
 
 ## Morning, 2026-12-04 — read this first
-
-What landed on `main` overnight (each with its test; `main` at `868cdb83`, `build/TechnoApe.exe` current for code):
+What landed on `main` overnight (each with its test; `main` at `6edede7c`, `build/TechnoApe.exe` current for code):
 
 - **A broken save's server tick 0: 52-69 s → 155 ms.** A physics box 1.1 m from Terra's centre asked 56 million
   cells (`phys::cells` bounded, `b5236a7e`); the first `water.seep` asked the map for every stored column on the
@@ -12,22 +11,28 @@ What landed on `main` overnight (each with its test; `main` at `868cdb83`, `buil
   view plus a 2 s grace, shots still idle (`10d95d58`, reviewed). 624,732 quads at entry.
 - **The streamer:** the per-body partial walk and the look-ahead's far-piece skip (`e65ba155`, reviewed), the
   look-ahead aiming over the ground instead of along an 87 km/s orbit (`3440b1ef`).
+- **The water:** the sweep halved and the films sharded by column (`9fadaf31`): median `s_cool` 17.7 → 12.3 ms,
+  the k=0 tick 122-134 → 80-106 ms; a cover cell's water asked before its sixteen points (`528da047`): the far
+  colour's job 1,693-1,708 → 1,611-1,620 us.
+- **The client's failure path:** a lost GPU device or swapchain ends a run in ~20 s with the error instead of spinning
+  240 s (`293ae5c2`); the flight tests get 60,000 frames under the gate's load.
 - `voxel::tests::a_voxel_starter_becomes_a_painted_figure` on main expected the old 63 px box cap; it follows the
   engine's `MAX_BOX_PX` (255) now (`868cdb83`).
 
-**The gate is red on main, and not from this branch.** `bash tools/check.sh fast` on the worktree: tests now pass (the flight
-test's 20,000-frame cap expired under the gate's parallel load; it is 60,000 there and in `settle`), soak and replay
-pass. The views are **0.0 %** where the GPU survives once `target/release/technoape.exe` is rebuilt - the earlier
-98 % diffs were that stale binary, not the code - but five views (seam, coast, lake, both seasons) hit a real
-**device loss** ("driver implementation is at fault"), which the new surface fix now reports and exits on in about
-20 s where it used to hang its 240 s cap; a reboot should clear it. The speed is not accepted: job 1.6 against
-0.98 ms (the far colour), GPU 6.2 against 4.25, fly 75 chunks missing, sim p99 11.7, feel jerk 35,193.
+**The gate is red on main, and not from this branch.** `bash tools/check.sh fast` on the worktree: tests pass (the
+flight test's 20,000-frame cap expired under the gate's parallel load; it is 60,000 there and in `settle`), soak
+and replay pass, the views 0.0 % once `target/release/technoape.exe` is rebuilt (the 98 % diffs were that stale
+binary), but five views hit a real GPU device loss ("driver implementation is at fault") that now exits in ~20 s
+with the error instead of hanging; a reboot should clear it. The speed is not accepted: job 1.6 against 0.98 ms
+(the far colour), GPU 6.2 against 4.25, fly 75 chunks missing, sim p99 11.7, feel jerk 35,193.
 
 **Decisions left, 2026-12-04:**
-1. ~~The water sweep's cadence~~ and ~~the `dry_films` watch list~~ — **done (`9fadaf31`)**: 1,250 columns a second (a 20 s sweep) and the films sharded by column, no watch list.
+1. ~~The sweep and the films~~ and ~~the gate's lake look~~ — **done**: the sweep is 1,250 columns a second, the films
+   sharded (`9fadaf31`); the views are accepted and read 0.0 % with a fresh release (`0b121c9d`).
 2. Which of the three 17:31 glitches you meant (the limb streak, the dark edge, the dark pieces).
-3. Whether the gate's lake look and costs are accepted (`accept-perf`, `views.sh accept`), or a renderer/water look.
-
+3. The speed batch, when you want it: the far colour is the whole *job* regression (a cover cell's block 2-32 us;
+   the crown cache did not pay), and its rewrite needs your eye on the orbit look; the GPU's 6.2 vs 4.25 is a
+   separate change and needs a bisect. Nothing is accepted until either is named.
 
 You are continuing work in the TechnoApe repo (Rust + wgpu voxel planet game). Read `CLAUDE.md` first.
 Work in the git worktree `.claude/worktrees/break-lag` on branch `break-lag`. Do not touch the main checkout:
