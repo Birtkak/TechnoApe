@@ -678,6 +678,38 @@ fn a_film_on_a_ledge_evaporates_into_dry_air_and_a_puddle_keeps() {
     assert_eq!(w.column(col(0, 0)).unwrap().last().unwrap().water, 2);
 }
 
+/// The film sweep, sharded: a field of films gives the air the same progress in one call, four and twenty, each
+/// looking at its share of the columns (perf-debt: the 42-45 ms k=0 tick; every node is seen once a second either
+/// way). The progress is compared, not the whole units: one second of a 2-unit film is under a unit.
+#[test]
+fn a_film_field_dries_the_same_in_shards_as_in_one_call() {
+    let dry = |of: u32| {
+        let mut g = Box3::new(6, 6, 4);
+        g.fill(0..6, 0..6, 0..1, true);
+        (g.air, g.humid) = ((15.0, ATM), Some(0.7));
+        let mut w = stored(&g);
+        for i in 0..6 {
+            for j in 0..6 {
+                assert!(w.pour(&g, col(i, j), 1, 2));
+            }
+        }
+        let ph = Phases::water();
+        // (the round's column list, which the sweep shares with the wake; 36 columns, so of=20 takes two a call)
+        w.wake_water(&g, &ph, 0, true);
+        for k in 0..of {
+            w.dry_films(&g, 1.0, &ph, k, of);
+        }
+        let mut films: Vec<(u32, u64)> = w.films.iter().map(|(a, p)| (*a, p.to_bits())).collect();
+        films.sort_unstable();
+        (films, w.column(col(0, 0)).unwrap().last().unwrap().water)
+    };
+    let one = dry(1);
+    assert_eq!(one.0.len(), 36, "every film has its progress, so none is skipped and none is seen twice");
+    assert_eq!(one.1, 2, "a second of a 2-unit film is under a unit");
+    assert_eq!(one, dry(4), "four calls of a quarter each");
+    assert_eq!(one, dry(20), "a server tick's twenty");
+}
+
 /// Stored water is looked at a bounded number of columns a second, round the columns in turn (the server tick's
 /// 170-200 ms spikes, F9 2026-11-28_22-43-26: 26,000 stored columns after rain, each looked at every second): a
 /// field of puddles under freezing air takes heat WAKE_COLS columns a call, every one within a sweep.

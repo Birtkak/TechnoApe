@@ -200,8 +200,10 @@ pub fn carried_sublimation(ph: &Phases, sun: f64, ta: f64) -> f64 {
     ph.sublimation(ph.h(ta, 0.0), 1.0, ta, 0.0, sunlit(sun, 1.0), 0.0)
 }
 
-/// Stored columns `wake_water` looks at a call (a second on the server).
-pub const WAKE_COLS: usize = 2500;
+/// Stored columns `wake_water` looks at a second on the server (a round of 25,000 columns takes 20 s; the developer's
+/// call of 2026-12-04: half the old 2,500, as a look costs about 120 us with the live air and the tick's s_cool was
+/// 15-21 ms of its 50 ms. Water that starts to freeze or boil takes heat up to a round later, 20 s at 25,000).
+pub const WAKE_COLS: usize = 1250;
 
 /// Followed ice blocks `thaw` steps a second at most (L1 of the bug hunt, 2026-12-03: every one was, each second).
 pub const ICE_SECOND: usize = 5000;
@@ -249,10 +251,10 @@ impl Liquids {
     /// Stored water off its rest is given a heat: water alone in its gap, open to the air (or under ice) where the
     /// air is under its freeze point or too thin for a liquid, or on rock over its boiling point. Liquid at rest it
     /// carries none and costs a look at its air a second.
-    /// WAKE_COLS stored columns are looked at a call, in column order on from the last call's (11 us a column with
-    /// the live air, 26,000 columns after rain: 300 ms on the server's tick every second, F9 2026-11-28_22-43-26), so
-    /// water that starts to freeze or boil takes heat up to a sweep later (10 s at 25,000 columns).
-    /// (`take` columns a call: WAKE_COLS a second, spread over the calls of `cool_turn`; the columns listed in order on
+    /// `WAKE_COLS` stored columns are looked at a second, in column order on from the last call's (about 120 us a
+    /// column with the live air: 143 ms a second, and a round of 25,000 columns takes 20 s), so water that starts to
+    /// freeze or boil takes heat up to a round later.
+    /// (`take` columns a call: `WAKE_COLS` a second, spread over the calls of `cool_turn`; the columns listed in order on
     /// the round's first call, `fresh`, and kept for the round: one stored during it waits for the next.)
     pub(super) fn wake_water(&mut self, g: &impl Ground, ph: &Phases, take: usize, fresh: bool) {
         if fresh || self.wake_order.is_empty() {
@@ -301,51 +303,65 @@ impl Liquids {
     /// alone in an open gap, in liquid air whose humidity is followed (`Ground::humidity`), evaporates into it
     /// (`Phases::evaporation`, a column's square metre), booked to `vapour`; what is short of a unit waits in `films`.
     /// A film in a well (its floor under the column's table, `seep` feeds it) or on generated water is left.
-    pub(super) fn dry_films(&mut self, g: &impl Ground, dt: f64, ph: &Phases) {
+    /// **Sharded by column**: each call looks at its share of the stored columns (every `of`th) and every node of
+    /// each, so every node is seen once a second and no tick carries the whole sweep (perf-debt: 42-45 ms on the k=0
+    /// tick; the columns sort in a millisecond where the node list's sort took a hundred).
+    pub(super) fn dry_films(&mut self, g: &impl Ground, dt: f64, ph: &Phases, k: u32, of: u32) {
         let water = crate::fluids::WATER;
-        let mut ids: Vec<u32> = self
-            .cols
-            .values()
-            .flatten()
-            .copied()
-            .filter(|&a| {
+        let of = of.max(1) as usize;
+        debug_assert!((k as usize) < of, "a call k of the second's of");
+        // (the columns `wake_water` listed on the round's first call, taken as a stride: one list for both)
+        let cols: Vec<Col> = self.wake_order.iter().copied().skip(k as usize).step_by(of).collect();
+        // (the progress map persists: this call's share updates its own entries, the other shards' stay)
+        let mut left = std::mem::take(&mut self.films);
+        for c in cols {
+            let Some(len) = self.cols.get(&c).map(Vec::len) else { continue };
+            for j in 0..len {
+                let a = self.cols[&c][j];
                 let n = &self.nodes[a as usize];
-                n.kind == water && n.water > 0 && n.water < MIN && n.stack == 1 && n.ceil == OPEN && !self.heat.contains_key(&a)
-            })
-            .collect();
-        ids.sort_unstable();
-        let mut left = FxMap::default();
-        for a in ids {
-            let n = &self.nodes[a as usize];
-            let (c, z) = (n.col, n.surface() as f64 / U as f64);
-            let (lo, hi) = g.generated(c);
-            // (seep's own lookup where it has one)
-            let aq = match self.aq_of.get(&c) {
-                Some(a) => *a,
-                None => g.aquifer(c),
-            };
-            if lo < hi || aq.is_some_and(|aq| (n.floor as f64) < aq.table) {
-                continue;
-            }
-            let (ta, p) = g.air(c, z);
-            let Some(rh) = g.humidity(c, z) else { continue };
-            if ta <= ph.tf || p < ph.pt {
-                continue;
-            }
-            let gone = self.films.get(&a).copied().unwrap_or(0.0) + ph.evaporation(1.0, ta, p, rh) * dt;
-            let whole = (gone.floor() as i64).min(n.water);
-            if whole < n.water {
-                left.insert(a, gone - whole as f64);
-            }
-            if whole > 0 {
-                let n = &mut self.nodes[a as usize];
-                n.water -= whole;
-                if n.water == 0 {
-                    n.kind = 0;
+                let film = n.kind == water && n.water > 0 && n.water < MIN && n.stack == 1 && n.ceil == OPEN && !self.heat.contains_key(&a);
+                if !film {
+                    left.remove(&a);
+                    continue;
                 }
-                *self.vapour.entry(water).or_default() += whole;
-                self.wake(a);
-                self.dirty.insert(c, ());
+                let z = n.surface() as f64 / U as f64;
+                let (lo, hi) = g.generated(c);
+                // (seep's own lookup where it has one)
+                let aq = match self.aq_of.get(&c) {
+                    Some(a) => *a,
+                    None => g.aquifer(c),
+                };
+                if lo < hi || aq.is_some_and(|aq| (n.floor as f64) < aq.table) {
+                    left.remove(&a);
+                    continue;
+                }
+                let (ta, p) = g.air(c, z);
+                let Some(rh) = g.humidity(c, z) else {
+                    left.remove(&a);
+                    continue;
+                };
+                if ta <= ph.tf || p < ph.pt {
+                    left.remove(&a);
+                    continue;
+                }
+                let gone = left.get(&a).copied().unwrap_or(0.0) + ph.evaporation(1.0, ta, p, rh) * dt;
+                let whole = (gone.floor() as i64).min(n.water);
+                // (what is left of a film that dried through keeps no progress: its node id may be reused)
+                if whole < n.water {
+                    left.insert(a, gone - whole as f64);
+                } else {
+                    left.remove(&a);
+                }
+                if whole > 0 {
+                    let n = &mut self.nodes[a as usize];
+                    n.water -= whole;
+                    if n.water == 0 {
+                        n.kind = 0;
+                    }
+                    *self.vapour.entry(water).or_default() += whole;
+                    self.wake(a);
+                    self.dirty.insert(c, ());
+                }
             }
         }
         self.films = left;

@@ -22,12 +22,12 @@ likewise), `bench fly`/`sim` fail budget/streaming, and the feel run's jerk p99 
 accept calls (`accept-perf`, `views.sh accept`) or a renderer/water look; the soak's `water` 44-108 ms a tick and
 `s_snow` 67-151 ms are the next real server work.
 
-**Decisions needed** (none can be made by a session):
-1. The water sweep's cadence (`wake_water`, 286 ms/s; its own comment allows a 10 s round) — how late water may freeze
-   or boil is a taste call.
-2. A `dry_films` watch list (42-45 ms/s) — a design change whose registration must cover every path that thins a film.
-3. Which of the three 17:31 glitches you meant (the limb streak, the dark edge, the dark pieces).
-4. Whether the gate's lake look and costs are accepted.
+
+**Decisions left, 2026-12-04:**
+1. ~~The water sweep's cadence~~ and ~~the `dry_films` watch list~~ — **done (`9fadaf31`)**: 1,250 columns a second (a 20 s sweep) and the films sharded by column, no watch list.
+2. Which of the three 17:31 glitches you meant (the limb streak, the dark edge, the dark pieces).
+3. Whether the gate's lake look and costs are accepted (`accept-perf`, `views.sh accept`), or a renderer/water look.
+
 
 You are continuing work in the TechnoApe repo (Rust + wgpu voxel planet game). Read `CLAUDE.md` first.
 Work in the git worktree `.claude/worktrees/break-lag` on branch `break-lag`. Do not touch the main checkout:
@@ -89,11 +89,11 @@ With the look-ahead off, p50 was 8.8 ms. Item 3 should land close to that, **but
    `crates/server/src`) and skip unchanged far bodies, the same idea as the walk.
    **Measured 2026-12-04** (the 17:28 save, play build, parts timed in `cool_fluids_turn`): `s_cool` was 2.94 s on
    tick 0 — the **first** `water.seep`, a one-time 2.90 s build — and is 159 ms there now that `World::warm_aquifers`
-   fills its cache in `from_save` (`liquid::tests::the_aquifers_warm_for_every_stored_column`); after it, 80 ms on
-   every tick whose shard is 0 (seep 19 + `cool_turn` 61) and 17-24 ms on the other 19 of each second (all in
-   `cool_turn`); `build_far` is 16-23 ms on the first 40 ticks (its `FAR_BUILD_MS` budget), then 2 ms. The heat map
-   is **empty** on this save: what the 15-24 ms is, is `wake_water` (2,500 stored columns swept a second, three looks
-   each at about 60 us: the air, `gen_of`, the rock heat - a sweep is 286 ms a second, which `wake_water`'s own
+   fills its cache in `from_save` (`liquid::tests::the_aquifers_warm_for_every_stored_column`). The heat map is
+   **empty** on this save: the tick's `s_cool` was `wake_water` (2,500 columns swept a second, three looks each at
+   about 60 us: 286 ms a second) and `dry_films` (42-45 ms on the k=0 call). **Halved and spread 2026-12-04**
+   (`9fadaf31`, the developer's call): 1,250 columns a second and `dry_films` sharded by column, so the median `s_cool`
+   is 13.1 ms, the k=0 call 44-50 ms, the k=0 tick 83-103 ms; `build_far` is still its 16-23 ms budget early on.
    comment records as 300 ms, F9 2026-11-28) and `dry_films` (42-45 ms on the k=0 call). The shard index that changed
    nothing was therefore measuring the wrong thing; the row says what to try (a slower sweep is the developer's call:
    how late water may freeze or boil).
