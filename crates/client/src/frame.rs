@@ -1822,9 +1822,25 @@ impl App {
         lap!("table");
 
         let frame = match gpu.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
+            wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => {
+                self.surface_misses = 0;
+                f
+            }
             other => {
-                eprintln!("[technoape] surface: {:?}", std::mem::discriminant(&other));
+                self.surface_misses += 1;
+                eprintln!("[technoape] surface: {other:?} ({} in a row)", self.surface_misses);
+                // (a lost device never comes back: every texture behind it is gone. A views batch spun on this for
+                // its 240 s cap, 2026-12-04, saying only `surface: Discriminant(6)`; an off-screen run with no one
+                // at the window gives up too. An on-screen window may be back next frame - minimised, locked.)
+                let lost = crate::gpu::DEVICE_LOST.load(std::sync::atomic::Ordering::Relaxed);
+                if lost || surface_gives_up(!self.onscreen, self.surface_misses) {
+                    eprintln!(
+                        "[technoape] giving up: the surface gave no texture in {} frames{}",
+                        self.surface_misses,
+                        if lost { ", the GPU device is lost" } else { "" }
+                    );
+                    std::process::exit(2);
+                }
                 gpu.surface.configure(&gpu.device, &gpu.config);
                 return;
             }
@@ -2624,8 +2640,22 @@ pub(crate) fn view_complete(missing: u32, rt_pending: usize, frame: u64) -> bool
     missing == 0 && rt_pending == 0 && frame > 10
 }
 
+/// Whether a run with no one at the window gives up on a lost surface: an **off-screen** run (a shot, a bench)
+/// stops instead of retrying every frame (a views batch hung its 240 s cap on it, 2026-12-04), while an on-screen
+/// window may come back (minimised, the desktop locked). Three frames: the miss rate off-screen is thousands a second.
+pub(crate) fn surface_gives_up(off_screen: bool, misses: u32) -> bool {
+    off_screen && misses >= 3
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_off_screen_run_gives_up_on_a_lost_surface_and_an_on_screen_one_does_not() {
+        assert!(!super::surface_gives_up(true, 1), "one miss: the surface may be back next frame");
+        assert!(super::surface_gives_up(true, 3), "an off-screen run's third miss stops it");
+        assert!(!super::surface_gives_up(false, 100), "an on-screen window waits for its player");
+    }
+
     #[test]
     fn the_load_waits_for_the_view_not_an_idle_streamer() {
         assert!(super::view_complete(0, 0, 11), "the visible view in, a streamer still asking behind the horizon");

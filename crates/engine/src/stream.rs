@@ -1792,7 +1792,8 @@ mod tests {
     /// Selects, meshes and applies until nothing is missing or asked for; the chunks it draws.
     fn settle(s: &mut Streamer, w: &World, cam: DVec3) -> Vec<DrawChunk> {
         let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], w);
-        for _ in 0..20000 {
+        // (generous under the gate's parallel load, as the flight test's cap is: a real failure still says so)
+        for _ in 0..60000 {
             let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
             s.apply(usize::MAX, &mut st, |_, _| {});
             s.frame += 1;
@@ -2495,7 +2496,9 @@ mod tests {
         let mut planes = [Vec4::new(0.0, 0.0, 0.0, 1.0); 6];
         planes[0] = Vec4::new(look.x as f32, look.y as f32, look.z as f32, 0.0);
         let view = View::new(cam, planes, &w);
-        for f in 0..20000 {
+        // (the gate runs this beside the soak and the bench: a frame is cheap, a worker's job is not, so the frame
+        // budget is generous - 200 us a frame, 12 s at the cap, and a real failure still says so)
+        for f in 0..60000 {
             let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
             std::thread::sleep(std::time::Duration::from_micros(200));
             s.apply(usize::MAX, &mut st, |_, _| {});

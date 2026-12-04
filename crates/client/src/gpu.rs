@@ -1243,6 +1243,11 @@ pub(crate) const IND_GLASS: u64 = IND_CUT + MAX_CHUNKS as u64 * 20;
 pub(crate) const IND_STILL: u64 = IND_GLASS + MAX_CHUNKS as u64 * 20;
 pub(crate) const IND_FLUFF: u64 = IND_STILL + MAX_CHUNKS as u64 * 20;
 
+/// Set when wgpu reports the device lost: every buffer, texture and bind group behind it is gone, so no frame can go
+/// on (the swapchain then fails with `Validation` on every attempt; a views batch spun on it for its 240 s cap,
+/// 2026-12-04).
+pub(crate) static DEVICE_LOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub(crate) struct Gpu {
     /// The clouds' map (ADR 0076), filled by `sky::Sky::upload`.
     pub(crate) sky_tex: wgpu::Texture,
@@ -1796,7 +1801,10 @@ impl Gpu {
         .expect("device");
         // wgpu's own words on an error or a lost device, on stderr (else only the surface's failures show)
         device.on_uncaptured_error(std::sync::Arc::new(|e: wgpu::Error| eprintln!("[technoape] wgpu error: {e}")));
-        device.set_device_lost_callback(|why, msg| eprintln!("[technoape] GPU device lost ({why:?}): {msg}"));
+        device.set_device_lost_callback(|why, msg| {
+        DEVICE_LOST.store(true, std::sync::atomic::Ordering::Relaxed);
+        eprintln!("[technoape] GPU device lost ({why:?}): {msg}");
+    });
         let pipes = PipeCache::open(&device, &info);
         let pc = pipes.as_ref().map(|p| &p.cache);
         let caps = surface.get_capabilities(&adapter);
