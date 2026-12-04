@@ -596,11 +596,17 @@ fn core_roots(world: &World, bi: usize, lo: f64, roots: &mut Vec<Key>) {
 /// Chunk k's edge for its detail, m: its nominal one (`Key::edge`), or under layer 0 its real one, as much smaller
 /// as its layers are nearer the centre (with the nominal edge a core near the camera split to its finest everywhere,
 /// its columns all meeting there: 12,000 chunks and 18 ms a walk 10 m from the centre).
+/// On a break's piece, its grid resampled from its own small floor (`r0` an eighth of its radius), every chunk under
+/// its top is as much smaller as its layers are nearer the centre, over layer 0 too (bugs/2026-12-04_18-48-59: buried
+/// near a piece's floor, 72,000 chunks of 2 m asked as if 32 m, 80 ms a walk).
 fn edge(world: &World, k: &Key) -> f64 {
+    let b = &world.bodies[k.body as usize];
+    if world.is_fragment(k.body as usize) {
+        return k.edge() * (b.layer_r((k.base().z + k.span()) as f64) / b.radius).min(1.0);
+    }
     if k.pos.z >= 0 {
         return k.edge();
     }
-    let b = &world.bodies[k.body as usize];
     k.edge() * b.layer_r((k.base().z + k.span()) as f64) / b.r0
 }
 
@@ -730,9 +736,9 @@ impl Streamer {
         let b = &world.bodies[k.body as usize];
         k.pos.z * s < b.layers
             && ((k.pos.z + 1) * s > 0 || {
-                // under layer 0 only where a hole's face or a piece's cell is (`core_roots`)
+                // under layer 0 only where a hole's or a piece's cell's face is, or a dug cell (`core_roots`)
                 let bd = b.bounds(k);
-                b.core_open(bd.c - b.centre, bd.rad)
+                b.core_face_near(bd.c - b.centre, bd.rad) || self.edited.contains(&k)
             })
             && (!self.ceiling || k.pos.z * s - (1 << k.level) <= b.ceiling().layer(k.face, k.level, k.pos.x, k.pos.y) || self.edited.contains(&k))
     }
@@ -743,10 +749,15 @@ impl Streamer {
             return;
         }
         self.edited.clear();
-        for k in world.edits.keys() {
-            let mut k = *k;
-            while self.edited.insert(k) && k.level < world.bodies[k.body as usize].root_level {
-                k = Key { level: k.level + 1, pos: k.pos.div_euclid(IVec3::splat(2)), ..k };
+        // a dug chunk and the 26 round it: a tunnel's wall at its border is the next chunk's face, which under a
+        // piece's layer 0 is walked only for the dig (`in_band`)
+        // shortcut: a neighbour over a face's edge is left out; upgrade if a dig at a face's edge deep in a piece shows a hole
+        for e in world.edits.keys() {
+            for n in 0..27 {
+                let mut k = Key { pos: e.pos + IVec3::new(n % 3 - 1, n / 3 % 3 - 1, n / 9 - 1), ..*e };
+                while self.edited.insert(k) && k.level < world.bodies[k.body as usize].root_level {
+                    k = Key { level: k.level + 1, pos: k.pos.div_euclid(IVec3::splat(2)), ..k };
+                }
             }
         }
         self.edited_n = Some(world.edits.len());
@@ -950,7 +961,7 @@ impl Streamer {
                 let root = Key { body: b as u16, face: 0, level: body.root_level, pos: IVec3::ZERO };
                 // (a root's bounds lie within the top layer's sphere, so the distance to that sphere is no more than
                 // any root's own: a body that far is drawn as its roots, which the drawn walk asks)
-                draw || self.slow_walk || (cams[b] - body.centre).length() - body.layer_r(body.layers as f64) < kk * edge(world, &root)
+                draw || self.slow_walk || (cams[b] - body.centre).length() - body.layer_r(body.layers as f64) < kk * root.edge()
             })
             .collect();
         let mut stack: Vec<(Key, bool, u32, u32)> = (self.roots.iter().zip(&self.root_ids).enumerate())
@@ -2070,6 +2081,72 @@ mod tests {
         }
         assert!(faces > 0, "a piece has ground under its layer 0");
         assert!(open.is_empty(), "{} of {faces} changes of rock and air under a piece's layer 0 in no drawn chunk, as {:?}", open.len(), open.first());
+    }
+
+    /// A camera in a piece's rock near its centre (bugs/2026-12-04_18-48-59: 200,000 visits and 60,000 asks a walk,
+    /// 100 ms) walks only the chunks near its cell's faces under layer 0: a chunk wholly inside the cell there is
+    /// solid rock and shows nothing, unless it was dug.
+    #[test]
+    fn a_camera_inside_a_pieces_rock_walks_only_its_faces() {
+        let mut w = World::new(768, 256, 7);
+        let opts = Opts { k: 4.0, greedy: false, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+        let r = w.bodies[0].radius;
+        let p = w.plan_break(0, DVec3::Y * r, &crate::impact::destroyer(r), DVec3::NEG_Y, 5, 6).unwrap();
+        let added: Vec<usize> = w.shatter(&p).unwrap().collect();
+        // the piece with the most rock round a point a tenth of its radius from its centre
+        let mut best = None;
+        for &bi in &added {
+            let b = &w.bodies[bi];
+            for k in 0..200 {
+                let (z, t) = (1.0 - 2.0 * (k as f64 + 0.5) / 200.0, k as f64 * 2.399963);
+                let u = DVec3::new((1.0 - z * z).sqrt() * t.cos(), (1.0 - z * z).sqrt() * t.sin(), z);
+                let q = u * 0.1 * b.radius;
+                let solid = (0..26).filter(|&n| b.piece_block(q + DVec3::new((n % 3) as f64 - 1.0, (n / 3 % 3) as f64 - 1.0, (n / 9) as f64 - 1.0) * 0.05 * b.radius) != 0).count();
+                if best.is_none_or(|(_, _, s)| solid > s) {
+                    best = Some((bi, q, solid));
+                }
+            }
+        }
+        let (bi, q, solid) = best.unwrap();
+        assert!(solid >= 20, "no piece has rock round a point near its centre ({solid} of 26)");
+        // one walk's asks on the piece, and its visits, from a fresh streamer with the camera at `cam`
+        let asks = |w: &World, cam: DVec3| {
+            let mut s = Streamer::new(w, 1 << 22, opts);
+            let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], w);
+            s.seen(w, &view, 1e-3);
+            let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
+            s.select(w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
+            (reqs.iter().filter(|r| r.1.body as usize == bi).count(), s.visits)
+        };
+        let mut s = Streamer::new(&w, 1 << 22, opts);
+        let cam = w.bodies[bi].centre + q;
+        let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
+        s.seen(&w, &view, 1e-3);
+        let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
+        s.select(&w, &view, true, 1.0, &mut out, &mut reqs, &mut st);
+        let under: Vec<&Key> = reqs.iter().map(|r| &r.1).filter(|k| k.body as usize == bi && k.pos.z < 0).collect();
+        let b = &w.bodies[bi];
+        let inside: Vec<&&Key> = under.iter().filter(|k| { let bd = b.bounds(***k); !b.core_face_near(bd.c - b.centre, bd.rad) }).collect();
+        assert!(inside.is_empty(), "{} of {} asks under layer 0 wholly inside the piece's cell, as {:?}", inside.len(), under.len(), inside.first());
+        // a dug cell deep inside is walked all the same: the level-0 chunk under the camera
+        let (f, i, j) = b.locate(q.normalize());
+        let at = IVec3::new(i.floor() as i32, j.floor() as i32, b.layer_of(q.length()).floor() as i32);
+        let k = Key { body: bi as u16, face: f as u8, level: 0, pos: at.div_euclid(IVec3::splat(CS)) };
+        let bd = b.bounds(k);
+        assert!(!b.core_face_near(bd.c - b.centre, bd.rad), "the camera's chunk is near a face: pick another point");
+        assert!(!s.in_band(&w, k), "an undug chunk wholly inside the cell is walked");
+        let dug = Block { body: bi as u16, face: f as u8, pos: at };
+        w.set_block(dug, crate::blocks::AIR);
+        assert_eq!(w.edit(dug), Some(crate::blocks::AIR), "the dig did not take");
+        s.mark_edited(&w);
+        assert!(s.in_band(&w, k), "a dug chunk inside the cell is not walked");
+        // buried over its layer 0, where its grid's columns crowd (each chunk a fraction of its nominal edge), the walk
+        // splits chunks by their real size (`edge`)
+        let b = &w.bodies[bi];
+        let cam = b.centre + q.normalize() * b.layer_r(b.layer_of(b.r0) + 0.25 * (b.layer_of(b.radius) - b.layer_of(b.r0)));
+        // (31,407 asks split by the nominal edge, 20,034 by the real one)
+        let (asked, visits) = asks(&w, cam);
+        assert!(asked <= 25_000, "buried near the piece's floor: {asked} asks, {visits} visits");
     }
 
     /// A break's pieces moving walk only themselves (ADR 0362): the frame after they moved draws what a walk of every

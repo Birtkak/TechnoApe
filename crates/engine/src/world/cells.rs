@@ -264,6 +264,21 @@ impl Body {
             None => self.cut_face_near(q, rad),
         }
     }
+    /// Whether the ball may hold a face of rock and air under layer 0 that was not dug: a removed cell's face, or on
+    /// a piece its cell's face or its parent's ground over the parent's layer 0 (a piece's centre is its own, so its
+    /// parent's surface and caves can pass under its layer 0). A ball wholly inside a piece's cell and under its
+    /// parent's layer 0 is solid rock, as the core of a body is (bugs/2026-12-04_18-48-59: a camera near a piece's
+    /// centre walked every chunk of it, 200,000 a frame); `core_open` still lets one dig it.
+    pub fn core_face_near(&self, q: DVec3, rad: f64) -> bool {
+        match &self.piece {
+            Some(pc) => {
+                // (a block more: a ball inside by less than one has a neighbour block over the face, air)
+                let (p, rad) = (pc.inv.transform_point3(q), rad + 1.0);
+                pc.cell.margin(p).abs() <= rad + pc.cell.reach() || p.length() + rad >= pc.parent.r0
+            }
+            None => self.cut_face_near(q, rad),
+        }
+    }
     /// The radius of the ball round its centre that no removed cell reaches (infinite when none was taken, none on a
     /// piece): what still hides what lies behind it. A cell of one plane keeps the ball under its plane's distance; any other none.
     pub fn intact_r(&self) -> f64 {

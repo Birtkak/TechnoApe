@@ -945,6 +945,9 @@ impl P {
         let (body, frame) = (self.body, self.col.key());
         let level = |held: &std::collections::HashSet<FineCell>, a: i32, b: i32| (0..8).find(|k| !held.contains(&(body, frame, IVec3::new(a, b, *k)))).unwrap_or(8);
         let n = [(self.col.w[0] * r / FINE).floor() as i32, (self.col.w[1] * r / FINE).floor() as i32];
+        if n[0] < 1 || n[1] < 1 {
+            return; // no column under it (`Column::NONE`) or one narrower than a fine cell: it lies where it fell
+        }
         let inside = |a: i32, b: i32| (-n[0]..n[0]).contains(&a) && (-n[1]..n[1]).contains(&b);
         // the cell under it, kept inside its column (a chip at rest a hair past the edge is over this floor)
         let (mut a, mut b) = (((self.p.dot(s) / FINE).floor() as i32).clamp(-n[0], n[0] - 1), ((self.p.dot(t) / FINE).floor() as i32).clamp(-n[1], n[1] - 1));
@@ -2154,6 +2157,18 @@ mod tests {
             }
         }
         assert!(lying.iter().any(|p| p.p.length() - p.floor > FINE), "nothing piled on another");
+    }
+
+    /// A chip at rest over no column (`Column::NONE`, a lookup that found nothing: bugs/2026-12-04_18-49-09-crash,
+    /// a broken Terra) or one narrower than a fine cell lies where it fell instead of panicking.
+    #[test]
+    fn a_chip_over_no_column_lies_where_it_fell() {
+        for col in [Column::NONE, Column { s: Vec3::X, t: Vec3::Y, w: [1e-6, 1e-6], deep: false }] {
+            let p0 = Vec3::new(0.3, 0.2, 100.0);
+            let mut p = P { p: p0, v: Vec3::ZERO, age: 0.0, life: 1.0, size: 0.1, angle: 0.0, spin: 0.0, floor: 99.9, col, row: 0, body: 0, block: 0, rest: true, a: 0, b: 0, tag: 0, push: Vec3::ZERO };
+            p.pile(&mut Default::default());
+            assert_eq!(p.p, p0);
+        }
     }
 
     /// A chip whose support fades first (lives differ) falls on to what is under it: none hangs in the air.
