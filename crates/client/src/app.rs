@@ -111,6 +111,9 @@ pub(crate) struct App {
     pub(crate) time0: f64,
     pub(crate) start: Instant,
     pub(crate) loaded_at: Option<Instant>,
+    /// When the view's chunks first were all in (the load's short grace starts here: the drawn walk also asks for
+    /// chunks behind the horizon, and a world that meshes them quickly keeps the old turn-around guarantee).
+    pub(crate) settled_at: Option<Instant>,
     /// The streamer's frame when the world had loaded: a shot counts its frames from here.
     pub(crate) loaded_frame: u64,
     pub(crate) last_frame: Instant,

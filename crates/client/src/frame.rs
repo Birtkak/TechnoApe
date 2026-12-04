@@ -2282,8 +2282,30 @@ impl App {
         // a shot waits longer than a run for the whole world: one of half of it on a busy PC was compared (ADR 0073)
         if self.loaded_at.is_none() {
             let el = self.start.elapsed().as_secs_f64();
-            if (self.streamer.idle() && st.missing == 0 && rt_pending == 0 && self.streamer.frame > 10) || el > if self.shot.is_some() { 180.0 } else { 60.0 } {
-                eprintln!("[technoape] loaded in {:.2} s, {} chunks, {} quads", el, self.streamer.slot_count(), self.streamer.alloc.used);
+            // (the visible view, not an idle streamer: the drawn walk also asks for chunks behind the horizon and out
+            // of the view, so on a big world `idle` lags the view by far - a broken save waited out the 60 s cap and
+            // entered with chunks missing. A short grace lets a world that meshes the hidden asks quickly keep the old
+            // turn-around guarantee; a shot waits for idle itself, being one frame's look)
+            let visible = view_complete(st.missing, rt_pending, self.streamer.frame);
+            if visible && self.settled_at.is_none() {
+                self.settled_at = Some(Instant::now());
+            }
+            let ready = visible
+                && match (self.shot.is_some(), self.settled_at) {
+                    (true, _) => self.streamer.idle(),
+                    (false, Some(t)) => self.streamer.idle() || t.elapsed().as_secs_f64() > 2.0,
+                    (false, None) => false,
+                };
+            let cap = if self.shot.is_some() { 180.0 } else { 60.0 };
+            if ready || el > cap {
+                eprintln!(
+                    "[technoape] loaded in {:.2} s{}, {} chunks, {} quads, {} visible missing",
+                    el,
+                    if el > cap { " (capped)" } else { "" },
+                    self.streamer.slot_count(),
+                    self.streamer.alloc.used,
+                    st.missing
+                );
                 self.loaded_at = Some(Instant::now());
                 self.loaded_frame = self.streamer.frame;
                 if let (Some(gi), true) = (self.gi.as_mut(), self.shot.is_some()) {
@@ -2595,8 +2617,23 @@ pub(crate) fn dusty(sky: Vec3, tau: f32) -> (Vec3, f32, f32) {
     (sky.lerp(brown, 1.0 - sun) * light, sun, light)
 }
 
+/// The load's view is in: every visible chunk drawn and no ray-tracing build pending, after the first walk. What the
+/// load waits for is this, not an idle streamer: the drawn walk also asks for chunks behind the horizon, so `idle`
+/// lags the view by far on a big world (perf-debt, 2026-12-04: a broken save waited out the 60 s cap).
+pub(crate) fn view_complete(missing: u32, rt_pending: usize, frame: u64) -> bool {
+    missing == 0 && rt_pending == 0 && frame > 10
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_load_waits_for_the_view_not_an_idle_streamer() {
+        assert!(super::view_complete(0, 0, 11), "the visible view in, a streamer still asking behind the horizon");
+        assert!(!super::view_complete(1, 0, 11), "a visible chunk still pending");
+        assert!(!super::view_complete(0, 1, 11), "a ray-tracing build pending");
+        assert!(!super::view_complete(0, 0, 10), "before the first walk");
+    }
+
     #[test]
     fn a_prospect_reads_in_plain_words() {
         use engine::ore::Bearing;
