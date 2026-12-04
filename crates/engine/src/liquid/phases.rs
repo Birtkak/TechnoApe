@@ -309,18 +309,15 @@ impl Liquids {
     pub(super) fn dry_films(&mut self, g: &impl Ground, dt: f64, ph: &Phases, k: u32, of: u32) {
         let water = crate::fluids::WATER;
         let of = of.max(1) as usize;
-        if k == 0 {
-            self.film_cols = self.cols.keys().copied().collect();
-            self.film_cols.sort_unstable();
-        }
-        let cols = std::mem::take(&mut self.film_cols);
+        debug_assert!((k as usize) < of, "a call k of the second's of");
+        // (the columns `wake_water` listed on the round's first call, taken as a stride: one list for both)
+        let cols: Vec<Col> = self.wake_order.iter().copied().skip(k as usize).step_by(of).collect();
         // (the progress map persists: this call's share updates its own entries, the other shards' stay)
         let mut left = std::mem::take(&mut self.films);
-        for i in (k as usize..cols.len()).step_by(of) {
-            let c = cols[i];
-            let Some(v) = self.cols.get_mut(&c) else { continue };
-            let ids = std::mem::take(v);
-            for &a in &ids {
+        for c in cols {
+            let Some(len) = self.cols.get(&c).map(Vec::len) else { continue };
+            for j in 0..len {
+                let a = self.cols[&c][j];
                 let n = &self.nodes[a as usize];
                 let film = n.kind == water && n.water > 0 && n.water < MIN && n.stack == 1 && n.ceil == OPEN && !self.heat.contains_key(&a);
                 if !film {
@@ -349,8 +346,11 @@ impl Liquids {
                 }
                 let gone = left.get(&a).copied().unwrap_or(0.0) + ph.evaporation(1.0, ta, p, rh) * dt;
                 let whole = (gone.floor() as i64).min(n.water);
+                // (what is left of a film that dried through keeps no progress: its node id may be reused)
                 if whole < n.water {
                     left.insert(a, gone - whole as f64);
+                } else {
+                    left.remove(&a);
                 }
                 if whole > 0 {
                     let n = &mut self.nodes[a as usize];
@@ -363,12 +363,8 @@ impl Liquids {
                     self.dirty.insert(c, ());
                 }
             }
-            if let Some(v) = self.cols.get_mut(&c) {
-                *v = ids;
-            }
         }
         self.films = left;
-        self.film_cols = cols;
     }
 
     /// What drives node a's heat: its held rock (`Ground::held`), steady through `ROCK_LAYER` of rock and through half

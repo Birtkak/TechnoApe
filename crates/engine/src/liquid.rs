@@ -778,10 +778,6 @@ pub struct Liquids {
     pub rim: i64,
     /// `dry_films`: what each film has given the air short of a unit. Not saved (a second's worth at most is lost).
     films: FxMap<u32, f64>,
-    /// Every stored column, ascending, listed on a round's first call for `dry_films`: each call takes its share of
-    /// them (every `of`th) and every node of each, so the whole world is looked at once a second without a tick
-    /// carrying the sweep (not saved; 26,000 columns sort in a millisecond, where a node list's sort took 100).
-    film_cols: Vec<Col>,
 }
 
 /// What a level difference needs to move fluid (`pushes`): each body's speed-up a step, each fluid's friction, the
@@ -1764,6 +1760,8 @@ impl Liquids {
             self.nodes[a as usize].quiet = 0;
             self.free.push(a);
             self.heat.remove(&a);
+            // (its id may come back as a film: no progress from the water that was here)
+            self.films.remove(&a);
         }
         self.awake.retain(|a| !ids.contains(a));
     }
@@ -2064,10 +2062,10 @@ impl Liquids {
     /// 50 ms hitch, docs/perf-debt.md "A scar's strike and its heat"): call `k` (0 to of - 1) steps the hot nodes whose
     /// id is k modulo `of`, each by the whole second's `dt`, so each node is stepped once a second exactly as `cool`
     /// steps it (a node's while it stays: flowing lava's heat moves to the nodes it flows into, stepped once a second
-    /// on the whole); the reactions and the films on call 0 (and the ground water's seep, the caller's: the reactions
-    /// in turns let a bucket of lava into water freeze as crusts in several nodes as it sank, never a block); stored
-    /// water woken and ice thawed a share each call (`thaw`: each block by the time since its last turn). `cool` is
-    /// call 0 of 1.
+    /// on the whole); the reactions on call 0 (and the ground water's seep, the caller's: the reactions in turns let a
+    /// bucket of lava into water freeze as crusts in several nodes as it sank, never a block), the films a share of the
+    /// stored columns each call; stored water woken and ice thawed a share each call (`thaw`: each block by the time
+    /// since its last turn). `cool` is call 0 of 1.
     pub fn cool_turn(&mut self, g: &impl Ground, dt: f64, k: u32, of: u32) -> Vec<(Col, i32, u8)> {
         let mut out = std::mem::take(&mut self.waiting);
         if k == 0 {
