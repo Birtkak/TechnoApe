@@ -15,13 +15,13 @@ What landed on `main` overnight (each with its test; `main` at `868cdb83`, `buil
 - `voxel::tests::a_voxel_starter_becomes_a_painted_figure` on main expected the old 63 px box cap; it follows the
   engine's `MAX_BOX_PX` (255) now (`868cdb83`).
 
-**The gate is red on main, and not from this branch.** `bash tools/check.sh fast` on `868cdb83`: tests pass after the
-studio fix, soak and replay pass; the lake view (4.567 %, the other views under 0.2 %) is **accepted** with the other
-baselines (`0b121c9d`), the look reading the same. The speed is **not** accepted: since the 2026-11-29 baseline a mesh
-job takes 1.9 ms against 0.98 (fly 1.2 against 0.66), the GPU p50 6.2 against 4.25, and `run=fly gen=23` (full) has
-p99 8.66 and `missing_chunks_max` 86; `run=sim quick=1` p99 12.13. `tools/check.sh accept-perf` refused to write a
-baseline (one of its three fly runs gave no line; three manual runs all did). `docs/perf-debt.md` has the row; the next
-session's job is a speed batch on the mesh job, not an accept. The feel run's jerk p99 35,193 is still unexplained.
+**The gate is red on main, and not from this branch.** `bash tools/check.sh fast` on the worktree: tests now pass (the flight
+test's 20,000-frame cap expired under the gate's parallel load; it is 60,000 there and in `settle`), soak and replay
+pass. The views are **0.0 %** where the GPU survives once `target/release/technoape.exe` is rebuilt - the earlier
+98 % diffs were that stale binary, not the code - but five views (seam, coast, lake, both seasons) hit a real
+**device loss** ("driver implementation is at fault"), which the new surface fix now reports and exits on in about
+20 s where it used to hang its 240 s cap; a reboot should clear it. The speed is not accepted: job 1.6 against
+0.98 ms (the far colour), GPU 6.2 against 4.25, fly 75 chunks missing, sim p99 11.7, feel jerk 35,193.
 
 **Decisions left, 2026-12-04:**
 1. ~~The water sweep's cadence~~ and ~~the `dry_films` watch list~~ — **done (`9fadaf31`)**: 1,250 columns a second (a 20 s sweep) and the films sharded by column, no watch list.
