@@ -169,6 +169,10 @@ fn atrous(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(8) var bounce_t: texture_2d<f32>;
 @group(0) @binding(9) var cl_tex: texture_2d_array<f32>;
 @group(0) @binding(10) var cl_samp: sampler;
+// the air's table (atmo.wgsl `atmo_look`, gpu.rs `AirTable`)
+@group(0) @binding(11) var air_l: texture_3d<f32>;
+@group(0) @binding(12) var air_o: texture_3d<f32>;
+@group(0) @binding(13) var air_s: sampler;
 
 // the clouds between the camera and what a pixel shows `dist` metres away along view ray `dir` (0: the sky),
 // premultiplied (rgb) with the share of what is behind them they hide (a): the slab's one or two pieces in
@@ -297,7 +301,7 @@ fn clouds(px: vec2i, dir: vec3f, dist: f32, near: f32, a_near: ptr<function, f32
         // far clouds fade into the air as far ground does (from orbit too, scattered)
         let flat = mix(col, u.air.rgb * (1.0 - tr), 1.0 - exp(-first * u.air.w));
         if (u.atmo.x > 0.0) {
-            let a = atmo_ray(o, d, first, normalize(sd), u.atmo_sun.rgb, u.atmo.x);
+            let a = atmo_look(air_l, air_o, air_s, o, d, first, normalize(sd), u.atmo_sun.rgb, u.atmo.x);
             col = mix(col * a.trans + a.light * (1.0 - tr), flat, u.atmo.y);
         } else {
             col = flat;
@@ -421,7 +425,7 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
         }
         // the scattered air (ADR 0342): what any body's ground lets through the planet's air, and the air's own light
         if (u.atmo.x > 0.0) {
-            let a = atmo_ray(-u.ctr.xyz, normalize(point_at(px, 1.0)), gb.w, normalize(u.sun.xyz), u.atmo_sun.rgb, u.atmo.x);
+            let a = atmo_look(air_l, air_o, air_s, -u.ctr.xyz, normalize(point_at(px, 1.0)), gb.w, normalize(u.sun.xyz), u.atmo_sun.rgb, u.atmo.x);
             c = mix(c * a.trans + a.light, flat, u.atmo.y);
         } else {
             c = flat;

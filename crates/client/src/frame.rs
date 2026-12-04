@@ -1508,7 +1508,9 @@ impl App {
         // (the share of the sun's disc an eclipse leaves: the scattered sky darkens with it as `day` darkens the flat)
         let lit = 1.0 - sky_m.eclipse(wt, self.world.to_inertial(p.pos)) as f32;
         let atmo = [
-            [if scatter { b0.layer_r(b0.sea.unwrap()) as f32 } else { 0.0 }, grey, 0.0, 0.0],
+            // (the sea radius as `sky_colour` and the air's table take it, the tide's base in it: the composite reads
+            // the same table, and a radius of its own put its horizon a row or two off and its near haze out on a beach)
+            [if scatter { g.bodies[0].r0 * (g.bodies[0]._p[0] * g.bodies[0].lnq).exp() } else { 0.0 }, grey, 0.0, 0.0],
             {
                 let s = Vec3::new(0.65, 0.97 * 0.65, 0.9 * 0.65).lerp(Vec3::splat(0.65), 1.0 - air) * dust_sun * lit;
                 [s.x, s.y, s.z, 0.0]
@@ -1851,6 +1853,12 @@ impl App {
         let cpu1 = Instant::now();
         let fview = frame.texture.create_view(&Default::default());
         let mut enc = gpu.device.create_command_encoder(&Default::default());
+        // the air's table before anything reads it (gpu.rs `AirTable`): the eye from the planet's centre, the sun and
+        // the sea radius as `sky_colour` takes them
+        if g.gas2[2] > 0.5 && g.bodies[0]._p[0] >= 0.0 {
+            let b0 = &g.bodies[0];
+            gpu.air.record(&gpu.queue, &mut enc, [-b0.ctr[0], -b0.ctr[1], -b0.ctr[2]], [g.sun_pos[0], g.sun_pos[1], g.sun_pos[2]], b0.r0 * (b0._p[0] * b0.lnq).exp());
+        }
         // timestamp slot: read a finished one, then reuse
         let mut ts_use = None;
         if let Some((_, _, ring)) = &gpu.ts {

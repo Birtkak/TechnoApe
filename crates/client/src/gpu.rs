@@ -1253,6 +1253,8 @@ pub(crate) struct Gpu {
     pub(crate) sky_tex: wgpu::Texture,
     pub(crate) sky_view: wgpu::TextureView,
     pub(crate) sky_samp: wgpu::Sampler,
+    /// The air's table (`AirTable`), marched before the G-buffer.
+    pub(crate) air: AirTable,
     /// The pipelines' cache (`PipeCache`), for those made after the start.
     pub(crate) pipes: Option<wgpu::PipelineCache>,
     /// The wind sea (ADR 0255): a texel a cell, a layer a face (`WAVES_TEX` a side), filled by frame.rs `Sea`.
@@ -1416,7 +1418,7 @@ const TEX_LAYERS: u32 = 2048;
 /// The terrain's bind group: `b` the buffers globals, quads, chunks, looks, water quads, lamps, lamp cells, effects,
 /// paintings, model quads, model pieces, globe, still faces, still paintings, far points
 #[allow(clippy::too_many_arguments)]
-fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buffer; 16], tlas: &wgpu::Tlas, sky: (&wgpu::TextureView, &wgpu::Sampler), warp: &wgpu::TextureView, sway: (&wgpu::TextureView, &wgpu::Sampler), waves: &wgpu::TextureView) -> wgpu::BindGroup {
+fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buffer; 16], tlas: &wgpu::Tlas, sky: (&wgpu::TextureView, &wgpu::Sampler), warp: &wgpu::TextureView, sway: (&wgpu::TextureView, &wgpu::Sampler), waves: &wgpu::TextureView, air: &AirTable) -> wgpu::BindGroup {
     let [globals, quads, chunks, looks, wquads, lamps, lamp_cells, fx_buf, tex, mquads, mpieces, globe_buf, sfaces, spaint, far_buf, ecl_buf] = b;
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: None,
@@ -1445,13 +1447,87 @@ fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buff
             wgpu::BindGroupEntry { binding: 22, resource: wgpu::BindingResource::TextureView(waves) },
             wgpu::BindGroupEntry { binding: 23, resource: far_buf.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 24, resource: ecl_buf.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 25, resource: wgpu::BindingResource::TextureView(&air.light) },
+            wgpu::BindGroupEntry { binding: 26, resource: wgpu::BindingResource::TextureView(&air.depth) },
         ],
     })
 }
 
+/// The air's table (atmo.wgsl `atmo_look`, atmo_table.wgsl): the scattered air (ADR 0342) marched once a frame per
+/// direction from the eye, ATMO_STEPS + 1 slices of its light and depth, read by the sky, the bounce's misses, the
+/// water's reflections and the composite instead of a march a pixel (1.15 ms of the GPU's frame, docs/perf-debt.md).
+pub(crate) struct AirTable {
+    pipe: wgpu::ComputePipeline,
+    bind: wgpu::BindGroup,
+    ubuf: wgpu::Buffer,
+    pub(crate) light: wgpu::TextureView,
+    pub(crate) depth: wgpu::TextureView,
+    pub(crate) samp: wgpu::Sampler,
+}
+
+/// atmo.wgsl's ATMO_TW, ATMO_TH and ATMO_STEPS + 1
+const AIR_TABLE: (u32, u32, u32) = (128, 97, 13);
+
+impl AirTable {
+    pub(crate) fn new(device: &wgpu::Device, cache: Option<&wgpu::PipelineCache>) -> AirTable {
+        let (w, h, d) = AIR_TABLE;
+        let tex = |label| {
+            device
+                .create_texture(&wgpu::TextureDescriptor {
+                    label: Some(label),
+                    size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: d },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D3,
+                    format: wgpu::TextureFormat::Rgba16Float,
+                    usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                })
+                .create_view(&Default::default())
+        };
+        let (light, depth) = (tex("air light"), tex("air depth"));
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("air table"),
+            source: wgpu::ShaderSource::Wgsl(concat!(include_str!("atmo.wgsl"), include_str!("atmo_table.wgsl")).into()),
+        });
+        let pipe = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("air table"),
+            layout: None,
+            module: &module,
+            entry_point: Some("air_table"),
+            compilation_options: Default::default(),
+            cache,
+        });
+        let ubuf = device.create_buffer(&wgpu::BufferDescriptor { label: Some("air table"), size: 32, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("air table"),
+            layout: &pipe.get_bind_group_layout(0),
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&light) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&depth) },
+            ],
+        });
+        // (clamped at the edges: the first and last columns are towards and away from the sun, the rows the zenith
+        // and the nadir)
+        let samp = device.create_sampler(&wgpu::SamplerDescriptor { label: Some("air table"), mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
+        AirTable { pipe, bind, ubuf, light, depth, samp }
+    }
+
+    /// Marches the table for an eye at `o` from the planet's centre, the sun towards `s` (both in the camera's
+    /// frame) and the sea radius `rg`.
+    pub(crate) fn record(&self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, o: [f32; 3], s: [f32; 3], rg: f32) {
+        queue.write_buffer(&self.ubuf, 0, bytemuck::cast_slice(&[o[0], o[1], o[2], rg, s[0], s[1], s[2], 0.0]));
+        let mut cp = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("air table"), timestamp_writes: None });
+        cp.set_pipeline(&self.pipe);
+        cp.set_bind_group(0, &self.bind, &[]);
+        cp.dispatch_workgroups(AIR_TABLE.0.div_ceil(8), AIR_TABLE.1.div_ceil(8), 1);
+    }
+}
+
 impl Gpu {
     /// The bounce's share of the terrain's resources (`Gi::new`), with `tlas`.
-    pub(crate) fn shared<'a>(&'a self, tlas: &'a wgpu::Tlas) -> [wgpu::BindingResource<'a>; 14] {
+    pub(crate) fn shared<'a>(&'a self, tlas: &'a wgpu::Tlas) -> [wgpu::BindingResource<'a>; 16] {
         [
             self.globals.as_entire_binding(),
             self.quads.as_entire_binding(),
@@ -1467,13 +1543,15 @@ impl Gpu {
             self.spaint.as_entire_binding(),
             wgpu::BindingResource::TextureView(&self.warp_view),
             self.ecl_buf.as_entire_binding(),
+            wgpu::BindingResource::TextureView(&self.air.light),
+            wgpu::BindingResource::TextureView(&self.air.depth),
         ]
     }
 
     /// The terrain's bind group again with a new TLAS (rt.rs `grew`, ADR 0111).
     pub(crate) fn rebind(&mut self, tlas: &wgpu::Tlas) {
         let b = [&self.globals, &self.quads, &self.chunks, &self.looks, &self.wquads, &self.lamps, &self.lamp_cells, &self.fx_buf, &self.tex, &self.mquads, &self.mpieces, &self.globe_buf, &self.sfaces, &self.spaint, &self.far_buf, &self.ecl_buf];
-        self.bind = main_bind(&self.device, &self.bgl, b, tlas, (&self.sky_view, &self.sky_samp), &self.warp_view, (&self.sway_view, &self.sway_samp), &self.waves_view);
+        self.bind = main_bind(&self.device, &self.bgl, b, tlas, (&self.sky_view, &self.sky_samp), &self.warp_view, (&self.sway_view, &self.sway_samp), &self.waves_view, &self.air);
     }
 }
 
@@ -1991,10 +2069,24 @@ impl Gpu {
                     ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false },
                     count: None,
                 },
+                // the air's table: its light and depth (`AirTable`)
+                wgpu::BindGroupLayoutEntry {
+                    binding: 25,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 26,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false },
+                    count: None,
+                },
             ],
         });
+        let air = AirTable::new(&device, pc);
         let rt = rt::Rt::new(&device, &shader, &globals, &quads, &sfaces, &warp_view, MAX_CHUNKS as u32, pc);
-        let bind = main_bind(&device, &bgl, [&globals, &quads, &chunks, &looks, &wquads, &lamps, &lamp_cells, &fx_buf, &tex, &mquads, &mpieces, &globe_buf, &sfaces, &spaint, &far_buf, &ecl_buf], &rt.tlas, (&sky_view, &sky_samp), &warp_view, (&sway_view, &sway_samp), &waves_view);
+        let bind = main_bind(&device, &bgl, [&globals, &quads, &chunks, &looks, &wquads, &lamps, &lamp_cells, &fx_buf, &tex, &mquads, &mpieces, &globe_buf, &sfaces, &spaint, &far_buf, &ecl_buf], &rt.tlas, (&sky_view, &sky_samp), &warp_view, (&sway_view, &sway_samp), &waves_view, &air);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
             bind_group_layouts: &[Some(&bgl)],
@@ -2275,8 +2367,11 @@ impl Gpu {
                 spaint.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&warp_view),
                 ecl_buf.as_entire_binding(),
+                wgpu::BindingResource::TextureView(&air.light),
+                wgpu::BindingResource::TextureView(&air.depth),
             ],
             (&sky_view, &sky_samp),
+            &air,
             format,
             sw(),
             sh(),
@@ -2296,6 +2391,7 @@ impl Gpu {
             sky_tex,
             sky_view,
             sky_samp,
+            air,
             window,
             sky_pipeline,
             ts_period: queue.get_timestamp_period(),
