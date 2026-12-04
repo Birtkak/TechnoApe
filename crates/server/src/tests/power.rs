@@ -156,9 +156,10 @@ fn a_warped_step_of_200_panels_is_cheap() {
         s.power(&mut Vec::new());
         t.elapsed().as_secs_f64()
     };
-    let plain = step(&mut s, 1.0);
+    // (the best of five each: one timing beside the full gate's soak, views and benchmarks took 25 ms against 13)
+    let plain = (0..5).map(|_| step(&mut s, 1.0)).fold(f64::MAX, f64::min);
     let made0 = s.power_ledger().made;
-    let warped = step(&mut s, 1800.0);
+    let warped = (0..5).map(|_| step(&mut s, 1800.0)).fold(f64::MAX, f64::min);
     assert!(s.power_ledger().made > made0, "the step credited the sun");
     assert!(warped - plain < 0.005, "the warped step took {:.1} ms, a plain one {:.1} ms", warped * 1e3, plain * 1e3);
 }
