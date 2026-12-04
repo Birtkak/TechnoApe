@@ -848,10 +848,11 @@ mod tests {
         assert!(((l(14) - l(15)) / l(15)).abs().max_element() < 0.05 && l(15).z > 0.01, "over the sea's horizon {} and under it {}", l(14), l(15));
     }
 
-    /// For an eye at `o` (and the sea radius in w), the sun towards `s`: the air's table built as the frame builds it
+    /// Per eye at `o` (and the sea radius in w), the sun towards `s`: the air's table built as the frame builds it
     /// (gpu.rs `AirTable`), then per ray (direction and tmax) `atmo_ray`'s light and through, and `atmo_look`'s
-    /// from the table; None on a PC without a Vulkan GPU.
-    fn air_table_on_gpu(o: [f32; 4], s: [f32; 3], rays: &[[f32; 4]]) -> Option<Vec<[[f32; 4]; 4]>> {
+    /// from the table; None on a PC without a Vulkan GPU. One device for every eye: a device a call, twelve of them
+    /// while the suite's other GPU tests made theirs, crashed the test binary under the gate's load (4 runs in 6).
+    fn air_table_on_gpu(eyes: &[([f32; 4], [f32; 3])], rays: &[[f32; 4]]) -> Option<Vec<Vec<[[f32; 4]; 4]>>> {
         let wgsl = format!(
             "{}\n@group(0) @binding(0) var<storage, read> rays: array<vec4f>;\n@group(0) @binding(1) var<storage, read_write> outs: array<array<vec4f, 4>>;\n\
              @group(0) @binding(2) var air_l: texture_3d<f32>;\n@group(0) @binding(3) var air_o: texture_3d<f32>;\n@group(0) @binding(4) var air_s: sampler;\n\
@@ -875,7 +876,7 @@ mod tests {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(wgsl.into()) });
         let pipe = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: None, layout: None, module: &module, entry_point: Some("main"), compilation_options: Default::default(), cache: None });
         let input = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(rays), usage: wgpu::BufferUsages::STORAGE });
-        let eye = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(&[o, [s[0], s[1], s[2], 0.0]]), usage: wgpu::BufferUsages::UNIFORM });
+        let eye = device.create_buffer(&wgpu::BufferDescriptor { label: None, size: 32, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let size = (rays.len() * 64) as u64;
         let out = device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
         let read = device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -891,20 +892,26 @@ mod tests {
                 wgpu::BindGroupEntry { binding: 5, resource: eye.as_entire_binding() },
             ],
         });
-        let mut enc = device.create_command_encoder(&Default::default());
-        table.record(&queue, &mut enc, [o[0], o[1], o[2]], s, o[3]);
-        {
-            let mut cp = enc.begin_compute_pass(&Default::default());
-            cp.set_pipeline(&pipe);
-            cp.set_bind_group(0, &bind, &[]);
-            cp.dispatch_workgroups(rays.len() as u32, 1, 1);
+        let mut all = Vec::new();
+        for &(o, s) in eyes {
+            // (a submit an eye: the table and the eye's numbers are each written once before it)
+            queue.write_buffer(&eye, 0, bytemuck::cast_slice(&[o, [s[0], s[1], s[2], 0.0]]));
+            let mut enc = device.create_command_encoder(&Default::default());
+            table.record(&queue, &mut enc, [o[0], o[1], o[2]], s, o[3]);
+            {
+                let mut cp = enc.begin_compute_pass(&Default::default());
+                cp.set_pipeline(&pipe);
+                cp.set_bind_group(0, &bind, &[]);
+                cp.dispatch_workgroups(rays.len() as u32, 1, 1);
+            }
+            enc.copy_buffer_to_buffer(&out, 0, &read, 0, size);
+            queue.submit([enc.finish()]);
+            read.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+            let _ = device.poll(wgpu::PollType::wait_indefinitely());
+            all.push(bytemuck::cast_slice::<u8, [[f32; 4]; 4]>(&read.slice(..).get_mapped_range().unwrap()[..]).to_vec());
+            read.unmap();
         }
-        enc.copy_buffer_to_buffer(&out, 0, &read, 0, size);
-        queue.submit([enc.finish()]);
-        read.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        let _ = device.poll(wgpu::PollType::wait_indefinitely());
-        let v = bytemuck::cast_slice::<u8, [[f32; 4]; 4]>(&read.slice(..).get_mapped_range().unwrap()[..]).to_vec();
-        Some(v)
+        Some(all)
     }
 
     /// The frame reads the air from its table (gpu.rs `AirTable`: 5.3 -> 4.0 ms of the GPU on the stand run), and
@@ -927,22 +934,25 @@ mod tests {
                 [r * a.cos(), r * a.sin(), z, if k % 3 == 0 { 1e9 } else { 30.0 * 400.0f32.powf(rnd()) }]
             })
             .collect();
+        let eyes: Vec<([f32; 4], [f32; 3])> = [2.0f32, 150.0, 1400.0, 20000.0]
+            .iter()
+            .flat_map(|&h| {
+                [70.0f32, 8.0, -4.0].map(|el| {
+                    // (the eye off the sun's plane: its up not along an axis)
+                    let up = glam::Vec3::new(0.3, -0.2, 1.0).normalize() * (rg + h);
+                    ([up.x, up.y, up.z, rg], [el.to_radians().cos(), 0.0, el.to_radians().sin()])
+                })
+            })
+            .collect();
+        let Some(outs) = air_table_on_gpu(&eyes, &rays) else { return };
         let (mut n, mut close, mut worst) = (0, 0, 0.0f32);
-        for h in [2.0f32, 150.0, 1400.0, 20000.0] {
-            for el in [70.0f32, 8.0, -4.0] {
-                let s = [el.to_radians().cos(), 0.0, el.to_radians().sin()];
-                // (the eye off the sun's plane: its up not along an axis)
-                let up = glam::Vec3::new(0.3, -0.2, 1.0).normalize() * (rg + h);
-                let Some(out) = air_table_on_gpu([up.x, up.y, up.z, rg], s, &rays) else { return };
-                for c in &out {
-                    let (la, ta, lb, tb) = (glam::Vec3::from_slice(&c[0][..3]), glam::Vec3::from_slice(&c[1][..3]), glam::Vec3::from_slice(&c[2][..3]), glam::Vec3::from_slice(&c[3][..3]));
-                    let e = (la - lb).abs().max_element().max((ta - tb).abs().max_element());
-                    assert!(e.is_finite(), "a table read is not a number: {lb} {tb}");
-                    n += 1;
-                    close += (e < 0.02) as u32;
-                    worst = worst.max(e);
-                }
-            }
+        for c in outs.iter().flatten() {
+            let (la, ta, lb, tb) = (glam::Vec3::from_slice(&c[0][..3]), glam::Vec3::from_slice(&c[1][..3]), glam::Vec3::from_slice(&c[2][..3]), glam::Vec3::from_slice(&c[3][..3]));
+            let e = (la - lb).abs().max_element().max((ta - tb).abs().max_element());
+            assert!(e.is_finite(), "a table read is not a number: {lb} {tb}");
+            n += 1;
+            close += (e < 0.02) as u32;
+            worst = worst.max(e);
         }
         eprintln!("{close} of {n} reads within 0.02 of the march, the worst {worst}");
         assert!(close as f32 > 0.999 * n as f32, "only {close} of {n} reads within 0.02 of the march (worst {worst})");
