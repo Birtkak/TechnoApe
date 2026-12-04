@@ -106,8 +106,8 @@ pub struct Gi {
 }
 
 /// The trace's group 0 from the terrain's resources (`Gi::new`'s `shared`), the TLAS among them
-fn trace0(device: &wgpu::Device, trace: &wgpu::ComputePipeline, shared: [wgpu::BindingResource; 14]) -> wgpu::BindGroup {
-    let [r0, r1, r2, r3, r5, r8, r9, r11, r14, r15, r16, r17, r18, r24] = shared;
+fn trace0(device: &wgpu::Device, trace: &wgpu::ComputePipeline, shared: [wgpu::BindingResource; 16]) -> wgpu::BindGroup {
+    let [r0, r1, r2, r3, r5, r8, r9, r11, r14, r15, r16, r17, r18, r24, r25, r26] = shared;
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: None,
         layout: &trace.get_bind_group_layout(0),
@@ -131,13 +131,16 @@ fn trace0(device: &wgpu::Device, trace: &wgpu::ComputePipeline, shared: [wgpu::B
             wgpu::BindGroupEntry { binding: 18, resource: r18 },
             // the eclipse rows: a bounce ray's light (`light()`) loops its body's row
             wgpu::BindGroupEntry { binding: 24, resource: r24 },
+            // the air's table: a bounce ray that leaves sees the sky (gpu.rs `AirTable`)
+            wgpu::BindGroupEntry { binding: 25, resource: r25 },
+            wgpu::BindGroupEntry { binding: 26, resource: r26 },
         ],
     })
 }
 
 impl Gi {
     /// The trace's terrain resources again, with a new TLAS (rt.rs `grew`).
-    pub fn rebind(&mut self, device: &wgpu::Device, shared: [wgpu::BindingResource; 14]) {
+    pub fn rebind(&mut self, device: &wgpu::Device, shared: [wgpu::BindingResource; 16]) {
         self.trace0 = trace0(device, &self.trace, shared);
     }
 
@@ -146,8 +149,9 @@ impl Gi {
     pub fn new(
         device: &wgpu::Device,
         shader: &wgpu::ShaderModule,
-        shared: [wgpu::BindingResource; 14],
+        shared: [wgpu::BindingResource; 16],
         sky: (&wgpu::TextureView, &wgpu::Sampler),
+        air: &crate::gpu::AirTable,
         screen: wgpu::TextureFormat,
         w: u32,
         h: u32,
@@ -323,6 +327,10 @@ impl Gi {
                     count: None,
                 },
                 wgpu::BindGroupLayoutEntry { binding: 10, visibility: fs, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+                // the air's table (gpu.rs `AirTable`): its light, its depth and their sampler
+                wgpu::BindGroupLayoutEntry { binding: 11, visibility: fcs, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false }, count: None },
+                wgpu::BindGroupLayoutEntry { binding: 12, visibility: fcs, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false }, count: None },
+                wgpu::BindGroupLayoutEntry { binding: 13, visibility: fcs, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
             ],
         });
         // the full-resolution G-buffer of the frame's parity guides the upsampling
@@ -338,6 +346,9 @@ impl Gi {
                     wgpu::BindGroupEntry { binding: 8, resource: view(&a) },
                     wgpu::BindGroupEntry { binding: 9, resource: view(sky.0) },
                     wgpu::BindGroupEntry { binding: 10, resource: wgpu::BindingResource::Sampler(sky.1) },
+                    wgpu::BindGroupEntry { binding: 11, resource: view(&air.light) },
+                    wgpu::BindGroupEntry { binding: 12, resource: view(&air.depth) },
+                    wgpu::BindGroupEntry { binding: 13, resource: wgpu::BindingResource::Sampler(&air.samp) },
                 ],
             })
         });
@@ -835,6 +846,107 @@ mod tests {
         assert!(((l(13) - zen) / zen).abs().max_element() < 0.1, "a cloud under the air's top {} against the zenith {zen}", l(13));
         // and no seam where a ray stops meeting the sea: the unbroken ray goes on through its sphere
         assert!(((l(14) - l(15)) / l(15)).abs().max_element() < 0.05 && l(15).z > 0.01, "over the sea's horizon {} and under it {}", l(14), l(15));
+    }
+
+    /// For an eye at `o` (and the sea radius in w), the sun towards `s`: the air's table built as the frame builds it
+    /// (gpu.rs `AirTable`), then per ray (direction and tmax) `atmo_ray`'s light and through, and `atmo_look`'s
+    /// from the table; None on a PC without a Vulkan GPU.
+    fn air_table_on_gpu(o: [f32; 4], s: [f32; 3], rays: &[[f32; 4]]) -> Option<Vec<[[f32; 4]; 4]>> {
+        let wgsl = format!(
+            "{}\n@group(0) @binding(0) var<storage, read> rays: array<vec4f>;\n@group(0) @binding(1) var<storage, read_write> outs: array<array<vec4f, 4>>;\n\
+             @group(0) @binding(2) var air_l: texture_3d<f32>;\n@group(0) @binding(3) var air_o: texture_3d<f32>;\n@group(0) @binding(4) var air_s: sampler;\n\
+             @group(0) @binding(5) var<uniform> eye: array<vec4f, 2>;\n\
+             @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {{\n\
+             let r = rays[id.x];\n let sun = vec3f(0.65, 0.63, 0.585);\n\
+             let a = atmo_ray(eye[0].xyz, normalize(r.xyz), r.w, normalize(eye[1].xyz), sun, eye[0].w);\n\
+             let b = atmo_look(air_l, air_o, air_s, eye[0].xyz, normalize(r.xyz), r.w, normalize(eye[1].xyz), sun, eye[0].w);\n\
+             outs[id.x] = array<vec4f, 4>(vec4f(a.light, 0.0), vec4f(a.trans, 0.0), vec4f(b.light, 0.0), vec4f(b.trans, 0.0));\n}}",
+            include_str!("atmo.wgsl")
+        );
+        let mut idesc = wgpu::InstanceDescriptor::new_without_display_handle();
+        idesc.backends = wgpu::Backends::VULKAN;
+        let instance = wgpu::Instance::new(idesc);
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("skipped: no Vulkan GPU to run the air on");
+            return None;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        let table = crate::gpu::AirTable::new(&device, None);
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(wgsl.into()) });
+        let pipe = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: None, layout: None, module: &module, entry_point: Some("main"), compilation_options: Default::default(), cache: None });
+        let input = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(rays), usage: wgpu::BufferUsages::STORAGE });
+        let eye = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(&[o, [s[0], s[1], s[2], 0.0]]), usage: wgpu::BufferUsages::UNIFORM });
+        let size = (rays.len() * 64) as u64;
+        let out = device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+        let read = device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &pipe.get_bind_group_layout(0),
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: input.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: out.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&table.light) },
+                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&table.depth) },
+                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&table.samp) },
+                wgpu::BindGroupEntry { binding: 5, resource: eye.as_entire_binding() },
+            ],
+        });
+        let mut enc = device.create_command_encoder(&Default::default());
+        table.record(&queue, &mut enc, [o[0], o[1], o[2]], s, o[3]);
+        {
+            let mut cp = enc.begin_compute_pass(&Default::default());
+            cp.set_pipeline(&pipe);
+            cp.set_bind_group(0, &bind, &[]);
+            cp.dispatch_workgroups(rays.len() as u32, 1, 1);
+        }
+        enc.copy_buffer_to_buffer(&out, 0, &read, 0, size);
+        queue.submit([enc.finish()]);
+        read.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        let v = bytemuck::cast_slice::<u8, [[f32; 4]; 4]>(&read.slice(..).get_mapped_range().unwrap()[..]).to_vec();
+        Some(v)
+    }
+
+    /// The frame reads the air from its table (gpu.rs `AirTable`: 5.3 -> 4.0 ms of the GPU on the stand run), and
+    /// the table is held to the march it replaces: from the ground, a hill, the air's top and orbit, under a high,
+    /// a low and a set sun, for rays all round and ending anywhere, the light and what is let through are the
+    /// march's but for the few rays the table's texels blur across an edge (the sea's horizon, the air's rim).
+    #[test]
+    fn the_air_table_reads_as_the_march() {
+        let rg = 3911.0f32;
+        // a fixed scatter of directions and ends: a small LCG, rays all round and 1 in 3 unbroken
+        let mut seed = 12345u32;
+        let mut rnd = || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 8) as f32 / (1u32 << 24) as f32
+        };
+        let rays: Vec<[f32; 4]> = (0..3000)
+            .map(|k| {
+                let (z, a) = (rnd() * 2.0 - 1.0, rnd() * std::f32::consts::TAU);
+                let r = (1.0 - z * z).sqrt();
+                [r * a.cos(), r * a.sin(), z, if k % 3 == 0 { 1e9 } else { 30.0 * 400.0f32.powf(rnd()) }]
+            })
+            .collect();
+        let (mut n, mut close, mut worst) = (0, 0, 0.0f32);
+        for h in [2.0f32, 150.0, 1400.0, 20000.0] {
+            for el in [70.0f32, 8.0, -4.0] {
+                let s = [el.to_radians().cos(), 0.0, el.to_radians().sin()];
+                // (the eye off the sun's plane: its up not along an axis)
+                let up = glam::Vec3::new(0.3, -0.2, 1.0).normalize() * (rg + h);
+                let Some(out) = air_table_on_gpu([up.x, up.y, up.z, rg], s, &rays) else { return };
+                for c in &out {
+                    let (la, ta, lb, tb) = (glam::Vec3::from_slice(&c[0][..3]), glam::Vec3::from_slice(&c[1][..3]), glam::Vec3::from_slice(&c[2][..3]), glam::Vec3::from_slice(&c[3][..3]));
+                    let e = (la - lb).abs().max_element().max((ta - tb).abs().max_element());
+                    assert!(e.is_finite(), "a table read is not a number: {lb} {tb}");
+                    n += 1;
+                    close += (e < 0.02) as u32;
+                    worst = worst.max(e);
+                }
+            }
+        }
+        eprintln!("{close} of {n} reads within 0.02 of the march, the worst {worst}");
+        assert!(close as f32 > 0.999 * n as f32, "only {close} of {n} reads within 0.02 of the march (worst {worst})");
+        assert!(worst < 0.05, "a read {worst} off the march");
     }
 
     const SNAP: &str = " let at = tx_grid_of(c.xyz, gr);\n let gs = tx_snap(at.g, u32(c.w), 16.0);\n \

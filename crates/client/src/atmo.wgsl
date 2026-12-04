@@ -67,6 +67,55 @@ fn atmo_sphere(o: vec3f, d: vec3f, r: f32) -> vec2f {
 
 struct Atmo { light: vec3f, trans: vec3f };
 
+struct AtmoStep { add: vec3f, step: vec3f };
+
+// one step of the march at t along the ray (`atmo_ray`, and per direction `air_table`): the light it adds and its
+// optical depth; od the depth before it
+fn atmo_step(o: vec3f, d: vec3f, t: f32, dt: f32, s: vec3f, rg: f32, eye_up: vec3f, k: f32, ph: vec2f, od: vec3f) -> AtmoStep {
+    let p = o + d * t;
+    let r = length(p);
+    let h = max(r - rg, 0.0);
+    let rr = exp(-h / ATMO_HR);
+    let rm = exp(-h / ATMO_HM);
+    let step = (ATMO_BR * rr + vec3f(ATMO_BME * rm)) * dt;
+    let tv = exp(-(od + step * 0.5));
+    let up = normalize(mix(p / r, eye_up, k));
+    let ts = exp(-atmo_sun_od(p, up, s, rg));
+    // the light scattered again: from a sun a little higher, so the twilight sky away from it is not black
+    let ts2 = exp(-atmo_sun_od(p, up, normalize(s + up * 0.1), rg));
+    let sc = ATMO_BR * rr;
+    let sm = ATMO_BM * rm;
+    return AtmoStep(tv * (ts * (sc * ph.x + vec3f(sm * ph.y)) + ts2 * (sc + vec3f(sm)) * (ATMO_MS / (4.0 * 3.14159265))) * dt, step);
+}
+
+// Rayleigh's and Mie's phase for the cosine mu between the view and the sun
+fn atmo_phase(mu: f32) -> vec2f {
+    let g2 = ATMO_G * ATMO_G;
+    return vec2f(3.0 / (16.0 * 3.14159265) * (1.0 + mu * mu), 3.0 / (8.0 * 3.14159265) * (1.0 - g2) * (1.0 + mu * mu) / ((2.0 + g2) * pow(1.0 + g2 - 2.0 * ATMO_G * mu, 1.5)));
+}
+
+// where the ray from o along d is marched: the air's near and far side (t0, t1), where it ends (tc: tmax, the sea),
+// and whether it has any air (an eye under the sea level out of the water, a dry crater or a cave: a ray down goes
+// into the planet, no air)
+struct AtmoSpan { t0: f32, t1: f32, tc: f32, any: bool };
+fn atmo_span(o: vec3f, d: vec3f, tmax: f32, rg: f32) -> AtmoSpan {
+    var out = AtmoSpan(0.0, 0.0, 0.0, false);
+    if (dot(o, o) < rg * rg && dot(o, d) < 0.0) { return out; }
+    let top = atmo_sphere(o, d, rg + ATMO_TOP);
+    out.t0 = max(top.x, 0.0);
+    out.t1 = top.y;
+    out.tc = min(out.t1, tmax);
+    let sea = atmo_sphere(o, d, rg);
+    if (sea.y >= sea.x && sea.x > 0.0) { out.tc = min(out.tc, sea.x); }
+    out.any = out.tc > out.t0;
+    return out;
+}
+
+// the eye's horizon in the air (each step's own from orbit), eased between over the air's top half
+fn atmo_k(o: vec3f, rg: f32) -> f32 {
+    return 1.0 - smoothstep(ATMO_TOP * 0.5, ATMO_TOP, length(o) - rg);
+}
+
 // The light the air adds along a ray from o (from the planet's centre) along d up to tmax metres, and what it lets
 // through; s towards the sun, sun its light above the air, rg the sea radius. The ray stops at the sea's sphere
 // (a sky pixel below the horizon is the ground's or the sea's) and outside the air there is nothing.
@@ -76,58 +125,106 @@ struct Atmo { light: vec3f, trans: vec3f };
 // step. By the gain's curve of the short path alone, 300 m of air before land shone half as much again in blue as
 // in red and a third of the whole sky's light: a blue wash over all that is seen from a hill (the developer,
 // 2026-12-02: "make the blue less intense"; ADR 0353, gi.rs `the_air_scatters_as_air_does`).
+// The frame reads the air from its table (`atmo_look`); this march is what the table is held to.
 fn atmo_ray(o: vec3f, d: vec3f, tmax: f32, s: vec3f, sun: vec3f, rg: f32) -> Atmo {
     // (sun is the light above the air, an eclipse's share already taken off: the caller's)
     var out = Atmo(vec3f(0.0), vec3f(1.0));
-    // an eye under the sea level out of the water (a dry crater, a cave): a ray down goes into the planet, no air
-    if (dot(o, o) < rg * rg && dot(o, d) < 0.0) { return out; }
-    let top = atmo_sphere(o, d, rg + ATMO_TOP);
-    let t0 = max(top.x, 0.0);
-    let t1 = top.y;
-    var tc = min(t1, tmax);
-    let sea = atmo_sphere(o, d, rg);
-    if (sea.y >= sea.x && sea.x > 0.0) { tc = min(tc, sea.x); }
-    if (tc <= t0) { return out; }
-    let dt = (t1 - t0) / f32(ATMO_STEPS);
-    let mu = dot(d, s);
-    let pr = 3.0 / (16.0 * 3.14159265) * (1.0 + mu * mu);
-    let g2 = ATMO_G * ATMO_G;
-    let pm = 3.0 / (8.0 * 3.14159265) * (1.0 - g2) * (1.0 + mu * mu) / ((2.0 + g2) * pow(1.0 + g2 - 2.0 * ATMO_G * mu, 1.5));
-    // the eye's horizon in the air, each step's own from orbit, eased between over the air's top half
+    let sp = atmo_span(o, d, tmax, rg);
+    if (!sp.any) { return out; }
+    let dt = (sp.t1 - sp.t0) / f32(ATMO_STEPS);
+    let ph = atmo_phase(dot(d, s));
     let eye_up = normalize(o);
-    let k = 1.0 - smoothstep(ATMO_TOP * 0.5, ATMO_TOP, length(o) - rg);
+    let k = atmo_k(o, rg);
     var od = vec3f(0.0);
     var l = vec3f(0.0);
     // the same up to where the ray ends, `tc`
     var odc = vec3f(0.0);
     var lc = vec3f(0.0);
     for (var i = 0u; i < ATMO_STEPS; i++) {
-        let p = o + d * (t0 + (f32(i) + 0.5) * dt);
-        let r = length(p);
-        let h = max(r - rg, 0.0);
-        let rr = exp(-h / ATMO_HR);
-        let rm = exp(-h / ATMO_HM);
-        let step = (ATMO_BR * rr + vec3f(ATMO_BME * rm)) * dt;
-        let tv = exp(-(od + step * 0.5));
-        let up = normalize(mix(p / r, eye_up, k));
-        let ts = exp(-atmo_sun_od(p, up, s, rg));
-        // the light scattered again: from a sun a little higher, so the twilight sky away from it is not black
-        let ts2 = exp(-atmo_sun_od(p, up, normalize(s + up * 0.1), rg));
-        let sc = ATMO_BR * rr;
-        let sm = ATMO_BM * rm;
-        let part = clamp((tc - t0) / dt - f32(i), 0.0, 1.0);
-        let add = tv * (ts * (sc * pr + vec3f(sm * pm)) + ts2 * (sc + vec3f(sm)) * (ATMO_MS / (4.0 * 3.14159265))) * dt;
-        l += add;
-        lc += add * part;
-        od += step;
-        odc += step * part;
+        let a = atmo_step(o, d, sp.t0 + (f32(i) + 0.5) * dt, dt, s, rg, eye_up, k, ph, od);
+        let part = clamp((sp.tc - sp.t0) / dt - f32(i), 0.0, 1.0);
+        l += a.add;
+        lc += a.add * part;
+        od += a.step;
+        odc += a.step * part;
     }
     out.light = ATMO_ROLL * (1.0 - exp(-l * sun * ATMO_GAIN * mix(ATMO_SPACE, 1.0, k)));
     out.trans = exp(-od);
-    if (tc < t1) {
+    if (sp.tc < sp.t1) {
         out.light *= lc / max(l, vec3f(1e-12));
         out.trans = exp(-odc);
     }
+    return out;
+}
+
+// ---- the air's table (the scattered air's cost, docs/perf-debt.md) ----
+// Every ray the frame asks the air about starts at the eye, so the march is done once a frame per direction into
+// a table, not once a pixel: the light gathered (times ATMO_GAIN) and the optical depth after each of the march's
+// steps, ATMO_STEPS + 1 slices from none to the whole ray, so a ray that ends in the air reads between two slices
+// exactly what the march's `part` gives it. A direction is its angle from the eye's up and its turn from the sun
+// about it (the air is the same either side of the plane of the eye, the centre and the sun); the angle is
+// squeezed towards the horizon as in Hillaire's sky-view table (EGSR 2020), where the air changes fastest.
+const ATMO_TW: u32 = 128u;
+// odd: the middle row is the horizon itself
+const ATMO_TH: u32 = 97u;
+
+struct AtmoFrame { up: vec3f, hs: vec3f, ws: vec3f, zh: f32, beta: f32 };
+
+// the table's frame for an eye at o and a sun towards s: up, the sun's way across it and the third axis, the
+// horizon's angle from up (zh) and how far the planet reaches under it (beta)
+fn atmo_frame(o: vec3f, s: vec3f, rg: f32) -> AtmoFrame {
+    let up = normalize(o);
+    var hs = s - up * dot(s, up);
+    if (dot(hs, hs) < 1e-12) {
+        // the sun straight over or under the eye: any way across will do, the air is the same all round
+        hs = select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(up.x) > 0.9);
+        hs = hs - up * dot(hs, up);
+    }
+    hs = normalize(hs);
+    let beta = asin(clamp(rg / length(o), 0.0, 1.0));
+    return AtmoFrame(up, hs, cross(up, hs), 3.14159265 - beta, beta);
+}
+
+// the table's coordinates (0..1 each) of direction d
+fn atmo_uv(f: AtmoFrame, d: vec3f) -> vec2f {
+    let th = acos(clamp(dot(d, f.up), -1.0, 1.0));
+    var v: f32;
+    if (th < f.zh) {
+        v = 0.5 * (1.0 - sqrt(max(1.0 - th / f.zh, 0.0)));
+    } else {
+        v = 0.5 + 0.5 * sqrt(clamp((th - f.zh) / max(f.beta, 1e-6), 0.0, 1.0));
+    }
+    return vec2f(atan2(abs(dot(d, f.ws)), dot(d, f.hs)) / 3.14159265, v);
+}
+
+// the direction at the table's coordinates, `atmo_uv`'s inverse
+fn atmo_dir(f: AtmoFrame, uv: vec2f) -> vec3f {
+    var th: f32;
+    if (uv.y < 0.5) {
+        let c = 1.0 - 2.0 * uv.y;
+        th = f.zh * (1.0 - c * c);
+    } else {
+        let c = 2.0 * uv.y - 1.0;
+        th = f.zh + f.beta * c * c;
+    }
+    let ph = uv.x * 3.14159265;
+    return f.up * cos(th) + (f.hs * cos(ph) + f.ws * sin(ph)) * sin(th);
+}
+
+// `atmo_ray` from the table (tl the light, to the depth, sm a clamped linear sampler) for an eye at o, the table's
+fn atmo_look(tl: texture_3d<f32>, to: texture_3d<f32>, sm: sampler, o: vec3f, d: vec3f, tmax: f32, s: vec3f, sun: vec3f, rg: f32) -> Atmo {
+    var out = Atmo(vec3f(0.0), vec3f(1.0));
+    let sp = atmo_span(o, d, tmax, rg);
+    if (!sp.any) { return out; }
+    let uv = atmo_uv(atmo_frame(o, s, rg), d);
+    // (texel centres at both ends: the first and last rows are the zenith and the nadir, the middle the horizon)
+    let c = (uv * vec2f(f32(ATMO_TW - 1u), f32(ATMO_TH - 1u)) + 0.5) / vec2f(f32(ATMO_TW), f32(ATMO_TH));
+    let n = f32(ATMO_STEPS + 1u);
+    let fc = clamp((sp.tc - sp.t0) / (sp.t1 - sp.t0) * f32(ATMO_STEPS), 0.0, f32(ATMO_STEPS));
+    let l = textureSampleLevel(tl, sm, vec3f(c, (f32(ATMO_STEPS) + 0.5) / n), 0.0).rgb;
+    let lc = textureSampleLevel(tl, sm, vec3f(c, (fc + 0.5) / n), 0.0).rgb;
+    out.light = ATMO_ROLL * (1.0 - exp(-l * sun * mix(ATMO_SPACE, 1.0, atmo_k(o, rg)))) * lc / max(l, vec3f(1e-12));
+    out.trans = exp(-textureSampleLevel(to, sm, vec3f(c, (fc + 0.5) / n), 0.0).rgb);
     return out;
 }
 // ---- end of the air's scattering ----

@@ -97,6 +97,10 @@ fn sun_tint() -> vec3f {
     return mix(vec3f(1.0), exp(-vec3f(0.02, 0.06, 0.16) * mass) / exp(-vec3f(0.02, 0.06, 0.16)), g.stars[0].w);
 }
 
+// the air's table (atmo.wgsl `atmo_look`, gpu.rs `AirTable`), read through the clouds' sampler (clamped, linear)
+@group(0) @binding(25) var air_l: texture_3d<f32>;
+@group(0) @binding(26) var air_o: texture_3d<f32>;
+
 // the sky in direction d
 fn sky_colour(d: vec3f) -> vec3f {
     let s = normalize(g.sun_pos.xyz);
@@ -119,7 +123,7 @@ fn sky_colour(d: vec3f) -> vec3f {
     let scattered = g.gas2.z > 0.5 && g.bodies[0].sea >= 0.0;
     if (scattered) {
         let b0 = g.bodies[0];
-        let a = atmo_ray(-b0.ctr.xyz, d, 1e9, s, g.sun_col.rgb / max(tint, vec3f(1e-3)) * (g.gas2.z - 1.0), b0.r0 * exp(b0.sea * b0.lnq));
+        let a = atmo_look(air_l, air_o, cl_samp, -b0.ctr.xyz, d, 1e9, s, g.sun_col.rgb / max(tint, vec3f(1e-3)) * (g.gas2.z - 1.0), b0.r0 * exp(b0.sea * b0.lnq));
         c = mix(a.light + g.sky.rgb * (1.0 - air), c, g.gas2.w);
     }
     // a night in the air is never black: airglow and starlight, a faint blue, brighter towards the horizon,
