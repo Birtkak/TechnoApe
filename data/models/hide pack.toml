@@ -1,7 +1,7 @@
-# A draft hide pack (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a hide sack with a flap, a buckle and a rolled cord on top); made by tools/paint_clutter.py.
+# A hide backpack: barrel body laced up the middle, a stitched flap with two bronze buckles, side pockets, a bedroll and a handle on top
+# Painted boxes at 32 px a metre from the palette's ramps; made by tools/paint_packs.py.
 colours = ["mud"]
-item = 0.7
+item = 0.72
 
 [[part]]
 name = "body"
@@ -9,21 +9,86 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [9.0, 0.0, 12.0]
-size = [14, 16, 8]
+at = [9.0, 1.0, 12.0]
+size = [14, 13, 8]
 uv = [0, 0]
 
 [[part.boxes]]
+at = [8.0, 0.0, 11.0]
+size = [16, 2, 10]
+uv = [44, 0]
+
+[[part.boxes]]
+at = [8.0, 14.0, 11.0]
+size = [16, 2, 10]
+uv = [0, 21]
+
+[[part.boxes]]
 at = [9.0, 9.0, 20.0]
-size = [14, 7, 1]
-uv = [0, 24]
+size = [14, 5, 1]
+uv = [52, 21]
 
 [[part.boxes]]
-at = [15.0, 6.0, 20.5]
-size = [2, 4, 1]
-uv = [30, 24]
+at = [12.0, 4.0, 21.0]
+size = [2, 11, 1]
+uv = [82, 21]
 
 [[part.boxes]]
-at = [8.0, 16.0, 13.0]
-size = [16, 2, 6]
-uv = [0, 32]
+at = [11.0, 3.0, 22.0]
+size = [3, 2, 1]
+uv = [88, 21]
+
+[[part.boxes]]
+at = [19.0, 4.0, 21.0]
+size = [2, 11, 1]
+uv = [0, 33]
+
+[[part.boxes]]
+at = [18.0, 3.0, 22.0]
+size = [3, 2, 1]
+uv = [6, 33]
+
+[[part.boxes]]
+at = [7.0, 2.0, 13.0]
+size = [2, 6, 6]
+uv = [14, 33]
+
+[[part.boxes]]
+at = [7.0, 8.0, 13.0]
+size = [2, 1, 6]
+uv = [30, 33]
+
+[[part.boxes]]
+at = [23.0, 2.0, 13.0]
+size = [2, 6, 6]
+uv = [46, 33]
+
+[[part.boxes]]
+at = [23.0, 8.0, 13.0]
+size = [2, 1, 6]
+uv = [62, 33]
+
+[[part.boxes]]
+at = [7.0, 16.0, 12.0]
+size = [18, 4, 8]
+uv = [0, 45]
+
+[[part.boxes]]
+at = [12.0, 16.0, 20.0]
+size = [1, 4, 1]
+uv = [52, 45]
+
+[[part.boxes]]
+at = [19.0, 16.0, 20.0]
+size = [1, 4, 1]
+uv = [56, 45]
+
+[[part.boxes]]
+at = [11.0, 2.0, 11.0]
+size = [2, 13, 1]
+uv = [60, 45]
+
+[[part.boxes]]
+at = [19.0, 2.0, 11.0]
+size = [2, 13, 1]
+uv = [66, 45]

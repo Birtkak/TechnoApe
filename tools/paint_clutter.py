@@ -771,27 +771,8 @@ def meat(seed):
 # each its own model, so its picture says what it is.
 def carried():
     written = []
-    m = Model("basket")
-    m.box((9, 0, 11), (14, 10, 10), topped(weave("basket"), mouth("reed", 1.5, "reed", 5)))
-    m.box((8, 10, 10), (16, 2, 12), topped(weave("basket rim"), mouth("reed", 1.5, "reed", 5.5)))
-    for k, (at, size) in enumerate([((9, 12, 15.5), (2, 8, 1)), ((21, 12, 15.5), (2, 8, 1)), ((11, 19, 15.5), (10, 2, 1))]):
-        m.box(at, size, weave(("basket handle", k)))
-    written += m.write("reed", "a woven reed basket with a handle", item=0.6)
-    m = Model("hide pack")
-    m.box((9, 0, 12), (14, 16, 8), rock("leather", "pack body", 0.5))
-    m.box((9, 9, 20), (14, 7, 1), rock("leather", "pack flap", 1.3))
-    m.box((15, 6, 20.5), (2, 4, 1), metal("pack buckle", None))
-    m.box((8, 16, 13), (16, 2, 6), cord("pack roll"))
-    written += m.write("mud", "a hide sack with a flap, a buckle and a rolled cord on top", item=0.7)
-    m = Model("frame pack")
-    for k, x in enumerate([8, 22]):
-        m.box((x, 0, 13), (2, 28, 2), wood(("frame post", k)))
-    for k, y in enumerate([4, 24]):
-        m.box((10, y, 13), (12, 2, 2), wood(("frame rung", k)))
-    m.box((10, 7, 12), (12, 14, 7), rock("leather", "frame load", 0.8))
-    for k, y in enumerate([10, 17]):
-        m.box((9, y, 19), (14, 1, 1), cord(("frame lash", k)))
-    written += m.write("log", "a wooden frame with a hide load lashed on", item=0.9)
+    # the three worn packs (basket, hide pack, frame pack) moved to tools/paint_packs.py (2026-12-05): they are
+    # finished models now, not drafts, and that script owns their files
     m = Model("raw meat")
     m.box((9, 0, 11), (14, 5, 10), meat("raw meat"))
     m.box((23, 1.5, 14), (4, 2, 3), rock("fat", "meat bone", 1.5))

@@ -1,7 +1,7 @@
-# A draft basket (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a woven reed basket with a handle); made by tools/paint_clutter.py.
+# A gathering basket: woven body, bound rim, coiled lid, a handle with a grip and shoulder cords
+# Painted boxes at 32 px a metre from the palette's ramps; made by tools/paint_packs.py.
 colours = ["reed"]
-item = 0.6
+item = 0.62
 
 [[part]]
 name = "body"
@@ -9,26 +9,66 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [9.0, 0.0, 11.0]
-size = [14, 10, 10]
+at = [9.0, 0.0, 12.0]
+size = [14, 5, 8]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [8.0, 10.0, 10.0]
-size = [16, 2, 12]
-uv = [0, 20]
+at = [8.0, 5.0, 11.0]
+size = [16, 6, 10]
+uv = [44, 0]
 
 [[part.boxes]]
-at = [9.0, 12.0, 15.5]
-size = [2, 8, 1]
-uv = [56, 20]
+at = [9.0, 11.0, 12.0]
+size = [14, 3, 8]
+uv = [0, 16]
 
 [[part.boxes]]
-at = [21.0, 12.0, 15.5]
-size = [2, 8, 1]
-uv = [0, 34]
+at = [7.0, 14.0, 10.0]
+size = [18, 2, 12]
+uv = [0, 27]
 
 [[part.boxes]]
-at = [11.0, 19.0, 15.5]
+at = [8.0, 16.0, 11.0]
+size = [16, 2, 10]
+uv = [0, 41]
+
+[[part.boxes]]
+at = [14.0, 18.0, 15.0]
+size = [4, 1, 3]
+uv = [52, 41]
+
+[[part.boxes]]
+at = [15.0, 15.0, 20.0]
+size = [2, 3, 1]
+uv = [66, 41]
+
+[[part.boxes]]
+at = [14.0, 14.0, 21.0]
+size = [4, 1, 1]
+uv = [72, 41]
+
+[[part.boxes]]
+at = [9.0, 18.0, 15.0]
+size = [2, 6, 1]
+uv = [82, 41]
+
+[[part.boxes]]
+at = [21.0, 18.0, 15.0]
+size = [2, 6, 1]
+uv = [88, 41]
+
+[[part.boxes]]
+at = [11.0, 23.0, 15.0]
 size = [10, 2, 1]
-uv = [6, 34]
+uv = [0, 53]
+
+[[part.boxes]]
+at = [11.0, 2.0, 11.0]
+size = [1, 13, 1]
+uv = [22, 53]
+
+[[part.boxes]]
+at = [20.0, 2.0, 11.0]
+size = [1, 13, 1]
+uv = [26, 53]

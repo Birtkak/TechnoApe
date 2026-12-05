@@ -158,6 +158,8 @@ pub struct Models {
     show_block: bool,
     show_player: bool,
     show_grid: bool,
+    /// The chosen part's boxes outlined over the view: off, the model is seen as the game draws it.
+    show_boxes: bool,
     part_name: String,
     /// What the renderer was last given: the model's name, edit count, and when its painting was written.
     written: Option<(String, u64, Option<std::time::SystemTime>)>,
@@ -247,6 +249,7 @@ impl Models {
             show_block: false,
             show_player: false,
             show_grid: true,
+            show_boxes: true,
             part_name: String::new(),
             written: None,
             gen: 0,
@@ -794,28 +797,30 @@ impl Models {
         }
         let Some(part) = m.parts.get(self.part) else { return };
         let pose = poses[self.part];
-        // the chosen part's boxes, outlined
-        let s = Stroke::new(1.0, look::ACCENT.gamma_multiply(0.6));
-        for f in m.box_faces().into_iter().filter(|f| f.part == self.part) {
-            let q = [f.o, f.o + f.eu, f.o + f.eu + f.ev, f.o + f.ev].map(|v| pose.transform_point3(v));
-            for i in 0..4 {
-                line(q[i], q[(i + 1) % 4], s);
-            }
-        }
-        // the pixel under the pointer, outlined in the colour it would take
-        if let Some(h) = self.hover.filter(|_| self.drag.is_none()) {
-            if let Some(f) = m.box_faces().get(h.face).filter(|f| h.x as u32 >= f.rect[0] && h.y as u32 >= f.rect[1]) {
-                let (u, v) = ((h.x as u32 - f.rect[0]) as f32, (h.y as u32 - f.rect[1]) as f32);
-                let (eu, ev) = (f.eu / f.rect[2] as f32, f.ev / f.rect[3] as f32);
-                let o = f.o + eu * u + ev * v;
-                let q = [o, o + eu, o + eu + ev, o + ev].map(|c| poses[f.part].transform_point3(c));
-                let col = match self.tool {
-                    Tool::Paint if self.erase => Color32::from_rgb(235, 60, 50),
-                    Tool::Paint => c32(self.first),
-                    _ => Color32::WHITE,
-                };
+        if self.show_boxes {
+            // the chosen part's boxes, outlined
+            let s = Stroke::new(1.0, look::ACCENT.gamma_multiply(0.6));
+            for f in m.box_faces().into_iter().filter(|f| f.part == self.part) {
+                let q = [f.o, f.o + f.eu, f.o + f.eu + f.ev, f.o + f.ev].map(|v| pose.transform_point3(v));
                 for i in 0..4 {
-                    line(q[i], q[(i + 1) % 4], Stroke::new(2.0, col));
+                    line(q[i], q[(i + 1) % 4], s);
+                }
+            }
+            // the pixel under the pointer, outlined in the colour it would take
+            if let Some(h) = self.hover.filter(|_| self.drag.is_none()) {
+                if let Some(f) = m.box_faces().get(h.face).filter(|f| h.x as u32 >= f.rect[0] && h.y as u32 >= f.rect[1]) {
+                    let (u, v) = ((h.x as u32 - f.rect[0]) as f32, (h.y as u32 - f.rect[1]) as f32);
+                    let (eu, ev) = (f.eu / f.rect[2] as f32, f.ev / f.rect[3] as f32);
+                    let o = f.o + eu * u + ev * v;
+                    let q = [o, o + eu, o + eu + ev, o + ev].map(|c| poses[f.part].transform_point3(c));
+                    let col = match self.tool {
+                        Tool::Paint if self.erase => Color32::from_rgb(235, 60, 50),
+                        Tool::Paint => c32(self.first),
+                        _ => Color32::WHITE,
+                    };
+                    for i in 0..4 {
+                        line(q[i], q[(i + 1) % 4], Stroke::new(2.0, col));
+                    }
                 }
             }
         }
@@ -1299,6 +1304,7 @@ impl Page for Models {
             let mods = if k % 2 == 0 { Modifiers::NONE } else { Modifiers::SHIFT };
             v.push(Cmd::new(format!("view:{id}"), format!("View from the {}", name.to_lowercase()), "look at the model from that side (the view cube's face)").key(mods, key));
         }
+        v.push(Cmd::new("show.boxes", "Boxes on or off", "the chosen part's boxes outlined over the view; off, the model is seen as the game draws it").key(Modifiers::NONE, Key::B));
         v.push(Cmd::new("view.flat", "Flat view on or off", "no perspective, so rows and sizes line up").key(Modifiers::NONE, Key::Num5));
         v.push(Cmd::new("view.frame", "Frame", "fill the view with the chosen part").key(Modifiers::NONE, Key::F));
         v
@@ -1360,6 +1366,7 @@ impl Page for Models {
                 "show" => match arg {
                     "block" => self.show_block = !self.show_block,
                     "player" => self.show_player = !self.show_player,
+                    "boxes" => self.show_boxes = !self.show_boxes,
                     _ => self.show_grid = !self.show_grid,
                 },
                 _ => {}
@@ -1369,6 +1376,7 @@ impl Page for Models {
         let part = self.part;
         match id {
             "erase" => self.erase = !self.erase,
+            "show.boxes" => self.show_boxes = !self.show_boxes,
             "play" => self.playing = !self.playing && self.clip.is_some(),
             "save" => self.save(app),
             "box.add" => {
@@ -1580,6 +1588,7 @@ impl Page for Models {
                 look::tip(look::toggle(ui, &mut self.show_block, "1 m block"), "A real stone block two cells away, for scale", "");
                 look::tip(look::toggle(ui, &mut self.show_player, "Player"), "A player's outline (0.6 x 1.8 m) beside the cell", "");
                 look::tip(look::toggle(ui, &mut self.show_grid, "Grid"), "The floor's 1 m lines", "");
+                look::tip(look::toggle(ui, &mut self.show_boxes, "Boxes"), "The chosen part's boxes outlined over the view; off, the model is seen as the game draws it", "");
             });
         }
     }

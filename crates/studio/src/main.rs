@@ -14,7 +14,9 @@
 //! `input="move 400 300; down; drag @canvas:0.1,0.1 @canvas:0.9,0.1; key Ctrl+S"` drives the shot with real
 //! input first (`drive.rs`); `shot=-` draws nothing; `rects=1` adds the pages' named rects; `root=dir` works in
 //! that folder's `data/` (a scratch copy) instead of the working folder's; `recover=1` offers (and answers) the
-//! unsaved work a crash left in `studio-recovery/`, which a shot otherwise leaves alone.
+//! unsaved work a crash left in `studio-recovery/`, which a shot otherwise leaves alone; `view_log=1` prints the
+//! renderer's own stderr as it comes (a model refused, a place that missed) and `view_dump=<path>` writes the last
+//! frame it sent (raw RGBA, `<path>.txt` its size), so a view that draws too little can be read.
 mod art;
 mod drive;
 mod effect;
@@ -270,6 +272,12 @@ fn main() {
     let get = |k: &str| args.get(k).map(String::as_str);
     if let Some(r) = get("renderer").or(get("view").filter(|v| *v == "0")) {
         let _ = ui::viewport::RENDERER.set(r.to_string());
+    }
+    if get("view_log").is_some() {
+        let _ = ui::viewport::VIEW_LOG.set(true);
+    }
+    if let Some(d) = get("view_dump") {
+        let _ = ui::viewport::VIEW_DUMP.set(d.to_string());
     }
     // the shot's file stays where it was named; the data is the root's
     let shot_path = get("shot").map(|p| if p == "-" { p.to_string() } else { std::path::absolute(p).map_or(p.to_string(), |a| a.to_string_lossy().into_owned()) });

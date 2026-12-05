@@ -1,5 +1,5 @@
-# A draft frame pack (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a wooden frame with a hide load lashed on); made by tools/paint_clutter.py.
+# A frame pack: sawn frame and shelf, a hide load cross-lashed, a bedroll, a hanging sack, a hook
+# Painted boxes at 32 px a metre from the palette's ramps; made by tools/paint_packs.py.
 colours = ["log"]
 item = 0.9
 
@@ -9,36 +9,83 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [8.0, 0.0, 13.0]
-size = [2, 28, 2]
+at = [7.0, 0.0, 13.0]
+size = [2, 30, 2]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [22.0, 0.0, 13.0]
-size = [2, 28, 2]
+at = [23.0, 0.0, 13.0]
+size = [2, 30, 2]
 uv = [8, 0]
 
 [[part.boxes]]
-at = [10.0, 4.0, 13.0]
-size = [12, 2, 2]
+at = [9.0, 28.0, 13.0]
+size = [14, 2, 2]
 uv = [16, 0]
 
 [[part.boxes]]
-at = [10.0, 24.0, 13.0]
-size = [12, 2, 2]
-uv = [0, 30]
+at = [9.0, 2.0, 13.0]
+size = [14, 2, 2]
+uv = [48, 0]
 
 [[part.boxes]]
-at = [10.0, 7.0, 12.0]
-size = [12, 14, 7]
-uv = [0, 34]
+at = [4.0, 1.0, 10.0]
+size = [24, 1, 10]
+uv = [0, 32]
 
 [[part.boxes]]
-at = [9.0, 10.0, 19.0]
-size = [14, 1, 1]
-uv = [0, 55]
+at = [10.0, 5.0, 13.0]
+size = [12, 19, 8]
+uv = [0, 43]
 
 [[part.boxes]]
-at = [9.0, 17.0, 19.0]
-size = [14, 1, 1]
-uv = [30, 55]
+at = [16.0, 5.0, 21.0]
+size = [1, 20, 1]
+turn = [0.0, 0.0, 38.0]
+uv = [40, 43]
+
+[[part.boxes]]
+at = [16.0, 5.0, 21.6]
+size = [1, 20, 1]
+turn = [0.0, 0.0, -38.0]
+uv = [44, 43]
+
+[[part.boxes]]
+at = [10.0, 7.0, 21.2]
+size = [12, 1, 1]
+uv = [48, 43]
+
+[[part.boxes]]
+at = [10.0, 21.0, 21.2]
+size = [12, 1, 1]
+uv = [0, 70]
+
+[[part.boxes]]
+at = [9.0, 24.0, 11.0]
+size = [14, 4, 6]
+uv = [26, 70]
+
+[[part.boxes]]
+at = [11.0, 24.0, 10.6]
+size = [1, 4, 1]
+uv = [66, 70]
+
+[[part.boxes]]
+at = [21.0, 24.0, 10.6]
+size = [1, 4, 1]
+uv = [70, 70]
+
+[[part.boxes]]
+at = [24.0, 0.0, 12.0]
+size = [4, 4, 6]
+uv = [74, 70]
+
+[[part.boxes]]
+at = [25.0, 4.0, 13.0]
+size = [1, 2, 1]
+uv = [0, 80]
+
+[[part.boxes]]
+at = [7.0, 18.0, 15.0]
+size = [1, 2, 1]
+uv = [4, 80]

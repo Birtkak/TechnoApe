@@ -16,6 +16,12 @@ use std::time::{Duration, Instant};
 
 /// `renderer=` on the Studio's command line: the game's exe to draw with.
 pub static RENDERER: OnceLock<String> = OnceLock::new();
+/// `view_log=1` on the Studio's command line: the renderer's own stderr is printed as it comes (a model refused,
+/// a place that missed), instead of kept only for a failure's message.
+pub static VIEW_LOG: OnceLock<bool> = OnceLock::new();
+/// `view_dump=<path>` on the Studio's command line: the last frame the renderer sent is written there (raw RGBA,
+/// with `<path>.txt` its width and height), to see what the view actually got.
+pub static VIEW_DUMP: OnceLock<String> = OnceLock::new();
 /// Where the Studio puts what the renderer reads: its settings, the open model, the textures in memory.
 pub const DIR: &str = "out/studio-view";
 
@@ -164,6 +170,9 @@ pub struct Viewport {
     delays: Vec<f32>,
     /// The image's rectangle on screen and the part of the frame it shows (cropped to fill).
     shown: Option<(Rect, Rect)>,
+    /// The size the view had last frame, before the renderer is started: the first frame's rect can still be the
+    /// window's whole size, and starting a renderer at it costs a big surface made and thrown away a frame later.
+    start_size: Option<(u32, u32)>,
 }
 
 impl Viewport {
@@ -195,6 +204,7 @@ impl Viewport {
             startup_s: None,
             delays: vec![],
             shown: None,
+            start_size: None,
         }
     }
 
@@ -274,6 +284,9 @@ impl Viewport {
         let err = BufReader::new(child.stderr.take().unwrap());
         std::thread::spawn(move || {
             for line in err.lines().map_while(Result::ok) {
+                if VIEW_LOG.get().copied().unwrap_or(false) {
+                    eprintln!("[studio] view: {line}");
+                }
                 let mut l = l.lock().unwrap();
                 l.push(line);
                 let n = l.len().saturating_sub(30);
@@ -359,6 +372,12 @@ impl Viewport {
     /// Everything the page set, sent; frames asked for; the newest frame taken.
     fn pump(&mut self, ctx: &egui::Context, w: u32, h: u32) {
         if matches!(self.state, State::Off) {
+            // the view's size one frame may still be the window's whole size (the layout not split yet): start the
+            // renderer once it has settled, so it is not made at 1920 x 1200 and resized a frame later
+            if self.start_size != Some((w, h)) {
+                self.start_size = Some((w, h));
+                return;
+            }
             self.start(w, h);
         }
         let Some(p) = &mut self.proc else { return };
@@ -370,6 +389,10 @@ impl Viewport {
             last = Some(f);
         }
         if let Some(f) = last {
+            if let Some(d) = VIEW_DUMP.get() {
+                let _ = std::fs::write(format!("{d}.txt"), format!("{} {}", f.w, f.h));
+                let _ = std::fs::write(d, &f.px);
+            }
             if let Some((id, at)) = self.pending {
                 if f.id == id {
                     self.delays.push(at.elapsed().as_secs_f32() * 1000.0);
